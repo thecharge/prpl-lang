@@ -1,0 +1,98 @@
+use `std/queue`
+
+/// A board adapter handles one operation at a time under a shared transaction deadline.
+/// Control operations return zero. Read and exchange operations return an unsigned byte.
+/// Negative codes mean refusal (-1), timeout (-2), lost arbitration (-3) or other I/O failure.
+export enum BusOp {
+    I2cStartWrite,
+    I2cWrite,
+    I2cRestartRead,
+    I2cReadAck,
+    I2cReadLast,
+    I2cStop,
+    SpiConfigure,
+    SpiSelect,
+    SpiExchange,
+    SpiRelease
+}
+
+export enum BusStatus { Ok, Invalid, Refused, Timeout, Lost, Fault }
+
+/// Preserve the original failure even if releasing the bus also fails.
+export type BusResult = { status: BusStatus, cleanup: BusStatus, bytes: int[] }
+
+fn bus_status(code: int): BusStatus {
+    if code == 0 { return BusStatus.Ok }
+    if code == -1 { return BusStatus.Refused }
+    if code == -2 { return BusStatus.Timeout }
+    if code == -3 { return BusStatus.Lost }
+    return BusStatus.Fault
+}
+
+fn no_transfer(status: BusStatus): BusResult {
+    return { status: status, cleanup: BusStatus.Ok, bytes: [] }
+}
+
+fn bus_finish(code: int, release: int, rx: Ring<int>): BusResult {
+    let outcome = code == 0? release: code
+    return { status: bus_status(outcome), cleanup: bus_status(release), bytes: queue.items(rx) }
+}
+
+fn i2c_begin(address: int, prefix: int[], step: fn(BusOp, int): int): int {
+    let start = step(BusOp.I2cStartWrite, address)
+    if start != 0 { return start }
+    for byte in prefix {
+        let written = step(BusOp.I2cWrite, byte)
+        if written != 0 { return written }
+    }
+    return step(BusOp.I2cRestartRead, address)
+}
+
+fn i2c_receive(count: int, rx: Ring<int>, step: fn(BusOp, int): int): int {
+    for index in 0..count {
+        let op = index + 1 == count? BusOp.I2cReadLast: BusOp.I2cReadAck
+        let byte = step(op, 0)
+        if byte < 0 { return byte }
+        if byte > 255 { return -4 }
+        queue.push(rx, byte)
+    }
+    return 0
+}
+
+/// Write a register prefix, issue a repeated START and read without an intervening STOP.
+/// Pass an unshifted, non-reserved seven-bit address. Send prefix bytes in wire order.
+export fn i2c_register_read(address: int, prefix: int[], count: int, step: fn(BusOp, int): int): BusResult {
+    if address < 8 || address > 119 || count < 1 || count > 65535 { return no_transfer(BusStatus.Invalid) }
+    if len(prefix) < 1 || len(prefix) > 65535 || !valid_octets(prefix) { return no_transfer(BusStatus.Invalid) }
+    let rx: Ring<int> = queue.ring(count)
+    let mut code = i2c_begin(address, prefix, step)
+    if code == 0 { code = i2c_receive(count, rx, step) }
+    // A competing controller owns the wires after arbitration loss.
+    if code == -3 { return bus_finish(code, 0, rx) }
+    let release = step(BusOp.I2cStop, 0)
+    return bus_finish(code, release, rx)
+}
+
+fn spi_exchange(data: int[], rx: Ring<int>, step: fn(BusOp, int): int): int {
+    for byte in data {
+        let received = step(BusOp.SpiExchange, byte)
+        if received < 0 { return received }
+        if received > 255 { return -4 }
+        queue.push(rx, received)
+    }
+    return 0
+}
+
+/// Exchange one full-duplex buffer under one chip select. The adapter owns the clock rate.
+/// Mode is twice the clock polarity plus the clock phase. Release even after a select error.
+export fn spi_transfer(mode: int, data: int[], step: fn(BusOp, int): int): BusResult {
+    if mode < 0 || mode > 3 || len(data) < 1 || len(data) > 65535 { return no_transfer(BusStatus.Invalid) }
+    if !valid_octets(data) { return no_transfer(BusStatus.Invalid) }
+    let rx: Ring<int> = queue.ring(len(data))
+    let setup = step(BusOp.SpiConfigure, mode)
+    if setup != 0 { return no_transfer(bus_status(setup)) }
+    let mut code = step(BusOp.SpiSelect, 0)
+    if code == 0 { code = spi_exchange(data, rx, step) }
+    let release = step(BusOp.SpiRelease, 0)
+    return bus_finish(code, release, rx)
+}

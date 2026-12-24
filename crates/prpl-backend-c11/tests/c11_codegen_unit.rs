@@ -25,6 +25,87 @@ fn lower(src: &str) -> prpl_pir::PirModule {
     lower_program(&parsed.program, &checked)
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn shared_bpe_concurrent_reloads_under_sanitizers() {
+    let dir = tempdir().unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let module = lower("use `std/bpe`\nexport fn size(): int { return bpe.vocab_size() }");
+    let (source, header) =
+        prpl_backend_c11::shared_abi::emit_shared_c_and_header(&module, &[], "PRPL_BPE_H").unwrap();
+    fs::write(dir.path().join("prpl_bpe.h"), header).unwrap();
+    fs::write(dir.path().join("bpe.c"), source).unwrap();
+    for sanitizer in ["-fsanitize=address,undefined", "-fsanitize=thread"] {
+        let build = Command::new("cc")
+            .current_dir(dir.path())
+            .args([
+                "-std=c11",
+                "-O1",
+                "-g",
+                sanitizer,
+                "-fno-sanitize-recover=all",
+                "-fno-pie",
+                "-no-pie",
+                "-I.",
+                "bpe.c",
+            ])
+            .arg(root.join("tests/language/bpe/consumer.c"))
+            .args(["-lm", "-pthread", "-o", "consumer"])
+            .status()
+            .unwrap();
+        assert!(build.success());
+        let binary = dir.path().join("consumer");
+        let mut cmd = if sanitizer == "-fsanitize=thread" {
+            let mut runner = Command::new("setarch");
+            runner.args([std::env::consts::ARCH, "-R"]).arg(binary);
+            runner
+        } else {
+            Command::new(binary)
+        };
+        let run = cmd
+            .arg(root.join("examples/bpe_tokenizer/tokenizer.json"))
+            .env("TSAN_OPTIONS", "halt_on_error=1")
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{sanitizer}: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn shared_buffers_preserve_signed_strides_and_recover_under_sanitizers() {
+    let dir = tempdir().unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/language/native_buffers");
+    let module = lower(&fs::read_to_string(fixture.join("series.prpl")).unwrap());
+    let (source, header) =
+        prpl_backend_c11::shared_abi::emit_shared_c_and_header(&module, &[], "SERIES_H").unwrap();
+    fs::write(dir.path().join("series.h"), header).unwrap();
+    fs::write(dir.path().join("series.c"), source).unwrap();
+    let build = Command::new("cc")
+        .current_dir(dir.path())
+        .args([
+            "-std=c11",
+            "-O1",
+            "-g",
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+            "-no-pie",
+            "-I.",
+            "series.c",
+        ])
+        .arg(fixture.join("consumer.c"))
+        .args(["-lm", "-pthread", "-o", "consumer"])
+        .status()
+        .unwrap();
+    assert!(build.success());
+    let run = Command::new(dir.path().join("consumer")).status().unwrap();
+    assert!(run.success());
+}
+
 fn compile_and_run_fast(c_src: &str, cwd: Option<&Path>, env: &[(&str, &str)]) -> (i32, String) {
     let dir = tempdir().unwrap();
     let bin = dir.path().join("fast_bin");
@@ -33,6 +114,7 @@ fn compile_and_run_fast(c_src: &str, cwd: Option<&Path>, env: &[(&str, &str)]) -
         deterministic: false,
         sanitize: false,
         tsan: false,
+        small: false,
         target: CrossTarget::HostNative,
     };
     compile_c11_with_options(c_src, &bin, &opts).expect("fast C11 compile");
@@ -209,6 +291,52 @@ print(true)
 stream_sm(true)
 defer print(`main-defer`)
 ";
+
+#[test]
+fn scalar_statemachine_resumes_at_the_correct_loop_and_branch() {
+    let pir = lower(
+        r"
+fn series(flag: bool): yield int {
+    defer print(`first`)
+    defer print(`second`)
+    if flag { yield 11 } else { yield 12 }
+    for i in 1..4 {
+        yield i
+        for j in 5..7 { yield j }
+    }
+    for k in 4..4 { yield k }
+}
+",
+    );
+    assert!(!needs_value_emitter(&pir, None));
+    let mut c = emit_c11(&pir, None)
+        .unwrap()
+        .replace("int main(void)", "int prpl_example(void)");
+    c.push_str(
+        r#"
+int main(void) {
+    for (int pass = 0; pass <= 1; ++pass) {
+        prpl_frame_series frame = {0};
+        frame.prpl_v_flag = pass;
+        int64_t value = 0;
+        for (int n = 0; n < 10; ++n) {
+            if (!prpl_step_series(&frame, &value) || !frame.hdr.yielded) return 1;
+            printf("%d ", (int)value);
+        }
+        if (prpl_step_series(&frame, &value) || !frame.hdr.done || frame.hdr.defer_mask) return 2;
+        if (prpl_step_series(&frame, NULL)) return 3;
+    }
+    return 0;
+}
+"#,
+    );
+    let (code, output) = compile_and_run_fast(&c, None, &[]);
+    assert_eq!(code, 0);
+    assert_eq!(
+        output,
+        "12 1 5 6 2 5 6 3 5 6 second\nfirst\n11 1 5 6 2 5 6 3 5 6 second\nfirst\n"
+    );
+}
 
 #[test]
 fn simple_sync_lib_statemachine_and_schemata_full_semantics() {

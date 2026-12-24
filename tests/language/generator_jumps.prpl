@@ -1,0 +1,33 @@
+fn nested(): yield int {
+    for k in 0..4 {
+        if k == 1 { skip }
+        if k == 3 { stop }
+        for item in [0, 1, 2, 3] {
+            if item == 1 { skip }
+            if item == 3 { stop }
+            yield k * 10 + item
+        }
+        yield 99
+    }
+}
+
+@allow_mutation(`advance one counter across two suspended loops`)
+fn counter(): yield int {
+    let mut i = 0
+    for i < 6 {
+        i += 1
+        if i == 2 { skip }
+        if i == 4 { stop }
+        yield i
+    }
+    for {
+        i += 1
+        if i == 5 { skip }
+        if i == 7 { stop }
+        yield i
+    }
+    yield 100
+}
+
+print(collect(nested()), collect(counter()))
+print(collect(nested()), collect(counter()))

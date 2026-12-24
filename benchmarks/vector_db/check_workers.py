@@ -14,10 +14,13 @@ def check(source):
         worker, body = match.groups()
         if f"prpl_cap_submit(&{worker}_job, {worker}_entry," not in source:
             raise ValueError(f"Missing pool submission for {worker}")
-        for operation in ("quantize_sq8", "plan_links", "compute_reverse", "score", "score_cosine_norm", "segment_hits_coded"):
+        for operation in ("pack_vector", "plan_links", "compute_reverse", "score", "score_cosine_norm", "segment_hits_coded"):
             if f"_{operation}(NULL," in body:
                 workers[operation] += 1
-    expected = Counter(quantize_sq8=1, plan_links=1, compute_reverse=1, score=1, score_cosine_norm=1, segment_hits_coded=1)
+    expected = Counter(pack_vector=1, plan_links=1, compute_reverse=1, score=1, score_cosine_norm=1, segment_hits_coded=1)
+    pack = re.search(r"static prpl_val_t \w+_pack_vector\([^\n]+\{(.*?)\n}", source, re.S)
+    if not pack or 'pv_std_array("quantize_sq8", 3,' not in pack[1]:
+        raise ValueError("Missing packed array quantization")
     if workers != expected:
         raise ValueError(f"Expected {expected}, found {workers}")
     if "if (!pv_equal_byte_pair(" not in source:

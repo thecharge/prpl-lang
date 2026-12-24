@@ -160,6 +160,28 @@ fn package_capabilities_default_to_denied() {
 }
 
 #[test]
+fn capability_intersections_only_retain_common_operations() {
+    use prpl_config::manifest::Capabilities;
+    let flags = ["net", "exec", "env", "ffi", "gpu", "stage"];
+    let levels = ["none", "read", "write"];
+    for (i, left) in levels.iter().enumerate() {
+        for (j, right) in levels.iter().enumerate() {
+            for name in flags {
+                let a: Capabilities =
+                    toml::from_str(&format!("fs = \"{left}\"\n{name} = true")).unwrap();
+                let b: Capabilities = toml::from_str(&format!("fs = \"{right}\"")).unwrap();
+                let common = a.intersection(&b);
+                assert_eq!(common.fs, levels[i.min(j)]);
+                assert_eq!(common, b.intersection(&a));
+                assert_eq!(a.intersection(&a), a);
+                assert!(a.permits(name));
+                assert!(flags.iter().all(|flag| !common.permits(flag)));
+            }
+        }
+    }
+}
+
+#[test]
 fn pointer_width_support_matches_numeric_and_text_modes() {
     use prpl_config::manifest::PointerBits;
     for bits in [0, 16, 32, 64, 128] {

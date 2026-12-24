@@ -10,72 +10,186 @@ export fn validate_invoice(inv: record): bool {
     let ccy = `{map.get(inv, `currency`) or ``}`
     let email = `{map.get(inv, `counterparty_email`) or ``}`
     let ts = `{map.get(inv, `issued_at`) or ``}`
-    if !iso.iban(iban) || !iso.currency(ccy) || !iso.email(email) {
+    let bic = `{map.get(inv, `bic`) or ``}`
+    if iso.iban_info(iban) is ValidationError {
+        return false
+    }
+    if iso.bic_info(bic) is ValidationError {
+        return false
+    }
+    if iso.email(email) is ValidationError {
+        return false
+    }
+    let unit = iso.currency_info(ccy) or return false
+    if unit.code != ccy {
         return false
     }
     let parsed_ts = time.parse_rfc3339(ts) or return false
     return parsed_ts > 0
 }
 
-fn sum_lines_12dp(lines: any): text {
+fn amount(row: record, key: text, at: text): text {
+    let raw = map.get(row, key) or exit `{at} missing {key}`
+    if !(raw is text) { exit `{at} expected decimal text for {key}` }
+    let value = decimal.parse(raw) or exit `{at} invalid {key}`
+    if decimal.cmp(value, `0`) < 0 { exit `{at} negative {key}` }
+    return value
+}
+
+fn rounded(value: text, at: text): text {
+    return decimal.round(value, 12) or exit `{at} cannot round settlement`
+}
+
+fn product(a: text, b: text, at: text): text {
+    let raw = decimal.mul(a, b) or exit `{at} multiplication failed`
+    return rounded(raw, at)
+}
+
+fn sum_lines_12dp(inv: record, id: text): text {
+    let lines = map.get(inv, `lines`) or exit `{id} missing lines`
+    if !(lines is list) { exit `{id} expected invoice lines` }
     let mut subtotal = `0.000000000000`
+    let mut index = 0
     for line in lines {
-        let qty = `{map.get(line, `qty`) or `0`}`
-        let price = `{map.get(line, `unit_price`) or `0`}`
-        let line_raw = decimal.mul(qty, price) or `0`
-        let line_12 = decimal.round(line_raw, 12) or `0`
-        subtotal = decimal.add(subtotal, line_12) or subtotal
+        index = index + 1
+        let at = `{id} line {index}`
+        if !(line is record) { exit `{at} expected an item` }
+        let qty = amount(line, `qty`, at)
+        let price = amount(line, `unit_price`, at)
+        let value = product(qty, price, at)
+        subtotal = decimal.add(subtotal, value) or exit `{at} cannot add line`
     }
+    if index == 0 { exit `{id} empty invoice` }
     return subtotal
 }
 
-/// Compute an exact 12-decimal invoice settlement (subtotal, discount, VAT, total, EUR equivalent).
+fn exchange_rate(rates: record, ccy: text, id: text): text {
+    let rate = map.get(rates, ccy) or exit `{id} missing exchange rate for {ccy}`
+    if !(rate is text) { exit `{id} expected decimal rate for {ccy}` }
+    let verified = decimal.parse(rate) or exit `{id} invalid rate for {ccy}`
+    if decimal.cmp(verified, `0`) <= 0 { exit `{id} expected a positive rate for {ccy}` }
+    if ccy == `EUR` && decimal.cmp(verified, `1`) != 0 { exit `{id} EUR base rate must be one` }
+    return verified
+}
+
+/// Round each line, discount, tax and conversion at the stated boundary.
 export fn settle_invoice_12dp(inv: record, rates: record): record {
-    let ccy = `{map.get(inv, `currency`) or `EUR`}`
-    let rate = `{map.get(rates, ccy) or `1.000000000000`}`
-    let vat_rate = `{map.get(inv, `vat_rate`) or `0`}`
-    let disc_rate = `{map.get(inv, `discount_rate`) or `0`}`
-    let subtotal = sum_lines_12dp(map.get(inv, `lines`) or [])
-    let discount = decimal.round(decimal.mul(subtotal, disc_rate) or `0`, 12) or `0`
-    let net = decimal.sub(subtotal, discount) or `0`
-    let vat = decimal.round(decimal.mul(net, vat_rate) or `0`, 12) or `0`
-    let total = decimal.add(net, vat) or `0`
-    let eur_total = decimal.div(total, rate, 12) or `0`
+    let id = map.get(inv, `invoice_no`) or exit `Missing invoice number`
+    let ccy = map.get(inv, `currency`) or exit `{id} missing currency`
+    let rate = exchange_rate(rates, ccy, id)
+    let vat_rate = amount(inv, `vat_rate`, id)
+    let disc_rate = amount(inv, `discount_rate`, id)
+    if decimal.cmp(disc_rate, `1`) > 0 { exit `{id} discount exceeds subtotal` }
+    let subtotal = sum_lines_12dp(inv, id)
+    let discount = product(subtotal, disc_rate, id)
+    let net = decimal.sub(subtotal, discount) or exit `{id} cannot apply discount`
+    let vat = product(net, vat_rate, id)
+    let total = decimal.add(net, vat) or exit `{id} cannot add tax`
+    let eur_total = decimal.div(total, rate, 12) or exit `{id} cannot convert {ccy}`
     return {
-        invoice_no: `{map.get(inv, `invoice_no`) or ``}`,
+        invoice_no: id,
         tx_id: iso.uuid_v7(),
         currency: ccy,
-        subtotal: decimal.round(subtotal, 12) or `0`,
+        rate: rate,
+        subtotal: rounded(subtotal, id),
         discount: discount,
-        net: decimal.round(net, 12) or `0`,
+        net: rounded(net, id),
         vat: vat,
-        total: decimal.round(total, 12) or `0`,
+        total: rounded(total, id),
         eur_total: eur_total,
     }
 }
 
-/// Reconcile a full batch of multi-currency invoices to 12 decimal places with double-entry check.
+/// Accept an exact, nonnegative amount only if the currency has a defined scale.
+export fn minor_amount(raw: text, currency: text): int? {
+    let unit = iso.currency_info(currency) or return null
+    if unit.code != currency || unit.minor_units == null { return null }
+    let value = decimal.parse(raw) or return null
+    if decimal.cmp(value, `0`) < 0 { return null }
+    let mut factor = `1`
+    for i in 0..unit.minor_units { factor = factor + `0` }
+    let scaled = decimal.mul(value, factor) or return null
+    let integral = decimal.round(scaled, 0) or return null
+    if decimal.cmp(scaled, integral) != 0 { return null }
+    if decimal.cmp(integral, `9223372036854775807`) > 0 { return null }
+    return int(integral) or return null
+}
+
+type Accounts = { cash: int, expense: int, receivable: int }
+
+type Entry = { id: text, currency: text, gross: int, fee: int, posted: Accounts, reversed: bool }
+
+fn add_balance(before: int, change: int): int? {
+    let maximum = 9223372036854775807
+    let minimum = -maximum - 1
+    if change > 0 && before > maximum - change { return null }
+    if change < 0 && before < minimum - change { return null }
+    return before + change
+}
+
+fn apply_entry(before: Accounts, gross: int, fee: int): Accounts? {
+    let cash = add_balance(before.cash, gross - fee) or return null
+    let expense = add_balance(before.expense, fee) or return null
+    let receivable = add_balance(before.receivable, -gross) or return null
+    return { cash: cash, expense: expense, receivable: receivable }
+}
+
+/// Post one payment against its opening balances. A refused entry leaves them intact.
+export fn post_payment(before: Accounts, id: text, currency: text, total: text, cost: text): Entry? {
+    if id == `` { return null }
+    let gross = minor_amount(total, currency) or return null
+    let fee = minor_amount(cost, currency) or return null
+    if gross == 0 || fee > gross { return null }
+    let posted = apply_entry(before, gross, fee) or return null
+    return { id: id, currency: currency, gross: gross, fee: fee, posted: posted, reversed: false }
+}
+
+/// A replay of this reversal returns the same closed journal entry.
+export fn reverse_payment(entry: Entry, id: text): Entry? {
+    if id != entry.id || entry.gross <= 0 || entry.fee < 0 || entry.fee > entry.gross { return null }
+    if entry.reversed { return entry }
+    let posted = apply_entry(entry.posted, -entry.gross, -entry.fee) or return null
+    return { id: id, currency: entry.currency, gross: entry.gross, fee: entry.fee, posted: posted, reversed: true }
+}
+
+/// Reconcile each account with its own independently supplied closing value.
+export fn matches_accounts(actual: Accounts, expected: Accounts): bool {
+    return actual.cash == expected.cash && actual.expense == expected.expense && actual.receivable == expected.receivable
+}
+
+fn settle_credit(s: record, row: int): text {
+    let gross = decimal.add(s.subtotal, s.vat) or exit `Row {row} cannot add revenue and tax`
+    let due = decimal.sub(gross, s.discount) or exit `Row {row} cannot subtract discount`
+    return decimal.div(due, s.rate, 12) or exit `Row {row} cannot convert revenue`
+}
+
+/// Exercise the same invoice fixture repeatedly. Derive credits from revenue and tax.
 export fn reconcile_ledger(invoices: list < record >, rates: record, rounds: int): record {
+    if rounds < 1 || len(invoices) == 0 { exit `Expected invoices and positive rounds` }
     let mut debits_eur = `0.000000000000`
     let mut credits_eur = `0.000000000000`
     let mut settled_count = 0
     for _r in 0..rounds {
+        let mut row = 0
         for inv in invoices {
-            if validate_invoice(inv) {
-                let s = settle_invoice_12dp(inv, rates)
-                debits_eur = decimal.add(debits_eur, s.eur_total) or debits_eur
-                credits_eur = decimal.add(credits_eur, s.eur_total) or credits_eur
-                settled_count = settled_count + 1
-            }
+            row = row + 1
+            if !validate_invoice(inv) { exit `Invalid invoice at row {row}` }
+            let s = settle_invoice_12dp(inv, rates)
+            let credit = settle_credit(s, row)
+            debits_eur = decimal.add(debits_eur, s.eur_total) or exit `Row {row} cannot add debit`
+            credits_eur = decimal.add(credits_eur, credit) or exit `Row {row} cannot add credit`
+            settled_count = settled_count + 1
         }
     }
-    let variance = decimal.sub(debits_eur, credits_eur) or `0`
-    let balanced = decimal.cmp(debits_eur, credits_eur) == 0
+    let variance = decimal.sub(debits_eur, credits_eur) or exit `Cannot compare totals`
+    let balance_cmp = decimal.cmp(debits_eur, credits_eur) or exit `Cannot compare totals`
     return {
+        fixture_invoices: len(invoices),
+        rounds: rounds,
         settled_invoices: settled_count,
-        debits_eur: decimal.round(debits_eur, 12) or `0`,
-        credits_eur: decimal.round(credits_eur, 12) or `0`,
-        variance_eur: decimal.round(variance, 12) or `0`,
-        trial_balance_ok: balanced,
+        debits_eur: rounded(debits_eur, `Debit`),
+        credits_eur: rounded(credits_eur, `Credit`),
+        variance_eur: rounded(variance, `Variance`),
+        trial_balance_ok: balance_cmp == 0,
     }
 }

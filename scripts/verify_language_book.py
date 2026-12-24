@@ -25,8 +25,11 @@ def required_outputs(checkout):
     curriculum = checkout / CURRICULUM
     if not curriculum.is_file():
         raise ValueError(f"Missing required lesson curriculum: {CURRICULUM}")
-    lessons = tomllib.loads(curriculum.read_text())["lessons"]
-    pages = {Path("docs", slug + ".md") for slug in lessons}
+    manifest = tomllib.loads(curriculum.read_text())
+    lessons = manifest["lessons"]
+    pages = {Path("docs", slug + ".md") for slug in lessons if not slug.startswith("syntax/")}
+    if any(slug.startswith("syntax/") for slug in lessons) and not manifest.get("syntax_reference"):
+        raise ValueError("Inline programs require the syntax reference")
     for book in BOOKS:
         if not any(path.parent == book for path in pages):
             raise ValueError(f"Missing required lessons for {book}")

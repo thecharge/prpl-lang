@@ -1,0 +1,58 @@
+fn sample_bytes(boot: int, sequence: int): int[] {
+    let frame = telemetry_frame({ boot: boot, sequence: sequence, sample: 73 }) or return []
+    return frame.bytes
+}
+
+fn replay(cursor: StreamCursor, bytes: int[]): SampleRead {
+    let rx = uart_open(32) or return rejected_sample(cursor, SampleStatus.BadFrame)
+    uart_feed(rx, bytes)
+    return stream_read(cursor, uart_read(rx, 0, 0, 0))
+}
+
+test `telemetry uses little endian fields and checks unsigned ranges` {
+    let data = { boot: 4294967295, sequence: 65535, sample: 65535 }
+    let frame = telemetry_frame(data)
+    assert(frame != null, `maxima`)
+    let good = frame or return
+    assert(good.bytes == [126, 9, 130, 255, 255, 255, 255, 255, 255, 255, 255, 125], `wire`)
+    let result = replay(stream_start(), good.bytes)
+    assert(result.status is SampleStatus.First && (result.sample or -1) == 65535, `value`)
+    assert(result.cursor.boot == 4294967295 && result.cursor.sequence == 65535, `counter widths`)
+    assert(telemetry_frame({ ...data, boot: -1 }) == null, `negative boot`)
+    assert(telemetry_frame({ ...data, sequence: 65536 }) == null, `overflow counter`)
+    assert(telemetry_frame({ ...data, sample: 65536 }) == null, `overflow sample`)
+}
+
+@integration
+test `corruption and duplicates never move the stream cursor` {
+    let first = replay(stream_start(), [126, 9, 130, 1, 0, 0, 0, 254, 255, 73, 0, 46])
+    assert(first.status is SampleStatus.First && first.cursor.sequence == 65534, `header`)
+    let bad = replay(first.cursor, [126, 9, 130, 1, 0, 0, 0, 255, 255, 73, 0, 46])
+    assert(bad.status is SampleStatus.BadChecksum && bad.sample == null, `checksum`)
+    let wrong = replay(bad.cursor, [126, 1, 0, 255])
+    assert(wrong.status is SampleStatus.BadFrame, `wrong shape`)
+    let later = replay(wrong.cursor, sample_bytes(1, 1))
+    assert(later.missing == 2 && (later.sample or -1) == 73, `gap across wrap`)
+    let again = replay(later.cursor, sample_bytes(1, 1))
+    assert(again.status is SampleStatus.Duplicate && again.sample == null, `duplicate`)
+    let stale = replay(again.cursor, sample_bytes(1, 0))
+    assert(stale.status is SampleStatus.Stale && stale.cursor.sequence == 1, `older`)
+    let half = replay(stale.cursor, sample_bytes(1, 32769))
+    assert(half.status is SampleStatus.Stale && half.sample == null, `ambiguous`)
+    let next = replay(half.cursor, sample_bytes(1, 2))
+    assert(next.status is SampleStatus.Accepted && next.missing == 0, `recovery`)
+}
+
+@e2e
+test `a serial reconnect preserves sequence while a new boot starts over` {
+    let first = replay(stream_start(), sample_bytes(65537, 65535))
+    let bad = replay(stream_detach(first.cursor), [126, 0, 1])
+    assert(bad.cursor.detached, `keep state until valid data`)
+    let same = replay(bad.cursor, sample_bytes(65537, 0))
+    assert(same.reconnected && same.missing == 0 && (same.sample or -1) == 73, `wrapped`)
+    let next = replay(same.cursor, sample_bytes(65537, 1))
+    assert(!next.reconnected && next.status is SampleStatus.Accepted, `once`)
+    let reset = replay(stream_detach(next.cursor), sample_bytes(1, 0))
+    assert(!reset.reconnected && reset.status is SampleStatus.Reset, `new boot`)
+    assert(reset.cursor.boot == 1 && reset.missing == 0, `no phantom losses`)
+}

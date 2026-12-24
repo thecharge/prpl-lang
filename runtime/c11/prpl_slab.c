@@ -9,6 +9,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #if !defined(_WIN32)
@@ -149,24 +150,45 @@ static bool live_in_region(const prpl_slab_t *slab, size_t i, uint32_t rid) {
 
 static bool region_forbids_spill(const prpl_slab_t *slab, uint32_t rid) {
     for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
+        if (slab->region_id[i] != rid)
+            continue;
+        if ((slab->ctrl[i] & 0xC0u) == PRPL_SLOT_PINNED)
+            return true;
         if (live_in_region(slab, i, rid)) {
             const prpl_owner_entry_t *owner = prpl_owner_get(slab->owner_pkg[i]);
-            if (owner && owner->spill_policy == PRPL_SPILL_FORBID)
+            if (!slab->region_paused[i] || (owner && owner->spill_policy == PRPL_SPILL_FORBID))
                 return true;
         }
     }
     return false;
 }
 
+static bool transfer_slot(prpl_slab_t *slab, size_t i, bool writing) {
+    size_t done = 0;
+    while (done < PRPL_SLAB_SLOT_BYTES) {
+        off_t off = (off_t)(i * PRPL_SLAB_SLOT_BYTES + done);
+        uint8_t *ptr = slab->data[i] + done;
+        size_t remaining = PRPL_SLAB_SLOT_BYTES - done;
+        ssize_t n = writing ? pwrite(slab->spill_fd, ptr, remaining, off)
+                            : pread(slab->spill_fd, ptr, remaining, off);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return false;
+        done += (size_t)n;
+    }
+    return true;
+}
+
 static bool spill_region(prpl_slab_t *slab, uint32_t rid) {
     uint64_t t0 = monotonic_ns();
+    /* A failed write must leave the entire live region readable. */
+    for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
+        if (live_in_region(slab, i, rid) && !transfer_slot(slab, i, true))
+            return false;
+    }
     for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
         if (live_in_region(slab, i, rid)) {
-            off_t off = (off_t)(i * PRPL_SLAB_SLOT_BYTES);
-            if (pwrite(slab->spill_fd, slab->data[i], PRPL_SLAB_SLOT_BYTES, off) !=
-                (ssize_t)PRPL_SLAB_SLOT_BYTES) {
-                return false;
-            }
             prpl_volatile_zero(slab->data[i], PRPL_SLAB_SLOT_BYTES);
             slab->ctrl[i] = (uint8_t)(PRPL_SLOT_SPILLED | (slab->ctrl[i] & 0x3Fu));
             size_t cls_bytes = prpl_slab_class_bytes(slab->size_class[i]);
@@ -182,7 +204,7 @@ static bool spill_region(prpl_slab_t *slab, uint32_t rid) {
     return true;
 }
 
-static bool clock_evict_one_region(prpl_slab_t *slab) {
+static bool clock_evict_one_region(prpl_slab_t *slab, uint32_t active) {
     if (slab->spill_fd < 0) {
         return false;
     }
@@ -192,7 +214,7 @@ static bool clock_evict_one_region(prpl_slab_t *slab) {
         if ((slab->ctrl[idx] & 0xC0u) != PRPL_SLOT_LIVE) {
             continue;
         }
-        if (!slab->region_paused[idx]) {
+        if (!slab->region_paused[idx] || slab->region_id[idx] == active) {
             continue;
         }
         const prpl_owner_entry_t *owner = prpl_owner_get(slab->owner_pkg[idx]);
@@ -212,57 +234,68 @@ static bool clock_evict_one_region(prpl_slab_t *slab) {
     return false;
 }
 
+static size_t vacant_slot(const prpl_slab_t *slab) {
+    for (size_t base = 0; base < PRPL_SLAB_MAX_SLOTS; base += 16u) {
+        uint16_t empty = prpl_slab_probe_simd(&slab->ctrl[base], PRPL_SLOT_EMPTY);
+        if (!empty)
+            continue;
+        for (size_t bit = 0; bit < 16u; ++bit) {
+            if (empty & (1u << bit))
+                return base + bit;
+        }
+    }
+    return PRPL_SLAB_MAX_SLOTS;
+}
+
+static size_t vacant_handle(const prpl_slab_t *slab, size_t preferred) {
+    for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
+        size_t h = (preferred + i) % PRPL_SLAB_MAX_SLOTS;
+        /* A retired handle must never wrap around to its first generation. */
+        if (!slab->handle_active[h] && slab->generation[h] <= (INT_MAX - h) / PRPL_SLAB_MAX_SLOTS)
+            return h;
+    }
+    return PRPL_SLAB_MAX_SLOTS;
+}
+
 int prpl_slab_alloc(prpl_slab_t *slab, uint16_t owner_pkg, uint32_t region_id, const void *payload,
                     size_t len, bool pinned) {
-    if (!slab || len > PRPL_SLAB_SLOT_BYTES) {
+    if (!slab || len > PRPL_SLAB_SLOT_BYTES)
         return -1;
-    }
     uint8_t cls = prpl_slab_size_class(len);
     size_t charge = prpl_slab_class_bytes(cls);
-    while (slab->live_ram_bytes + charge > slab->ram_budget_bytes) {
-        if (!clock_evict_one_region(slab)) {
+    size_t idx = vacant_slot(slab);
+    size_t handle = vacant_handle(slab, idx);
+    if (idx == PRPL_SLAB_MAX_SLOTS || handle == PRPL_SLAB_MAX_SLOTS ||
+        charge > slab->ram_budget_bytes)
+        return -1;
+    if (slab->spill_events != slab->reload_events) {
+        for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
+            if (slab->region_id[i] == region_id && (slab->ctrl[i] & 0xC0u) == PRPL_SLOT_SPILLED)
+                return -1;
+        }
+    }
+    while (slab->live_ram_bytes > slab->ram_budget_bytes - charge) {
+        if (!clock_evict_one_region(slab, region_id))
             return -1;
-        }
     }
-    for (size_t base = 0; base < PRPL_SLAB_MAX_SLOTS; base += 16u) {
-        uint16_t empty_mask = prpl_slab_probe_simd(&slab->ctrl[base], PRPL_SLOT_EMPTY);
-        if (empty_mask != 0u) {
-            for (size_t bit = 0; bit < 16u; ++bit) {
-                if ((empty_mask & (1u << bit)) != 0u) {
-                    size_t idx = base + bit;
-                    uint8_t state = pinned ? PRPL_SLOT_PINNED : PRPL_SLOT_LIVE;
-                    uint8_t h7 = prpl_owner_hash7(owner_pkg);
-                    slab->ctrl[idx] = (uint8_t)(state | (h7 & 0x3Fu));
-                    slab->owner_hash7[idx] = h7;
-                    slab->ref_bit[idx] = 1u;
-                    slab->size_class[idx] = cls;
-                    slab->owner_pkg[idx] = owner_pkg;
-                    slab->region_id[idx] = region_id;
-                    slab->region_paused[idx] = false;
-                    memset(slab->data[idx], 0, PRPL_SLAB_SLOT_BYTES);
-                    if (payload && len > 0u) {
-                        memcpy(slab->data[idx], payload, len);
-                    }
-                    slab->live_ram_bytes += charge;
-                    prpl_owner_add_bytes(owner_pkg, (uint64_t)charge);
-                    size_t handle = idx;
-                    if (slab->handle_active[handle]) {
-                        for (size_t h = 0; h < PRPL_SLAB_MAX_SLOTS; ++h) {
-                            if (!slab->handle_active[h]) {
-                                handle = h;
-                                break;
-                            }
-                        }
-                    }
-                    slab->handle_active[handle] = 1u;
-                    slab->handle_to_slot[handle] = (uint16_t)idx;
-                    slab->slot_to_handle[idx] = (uint16_t)handle;
-                    return (int)handle;
-                }
-            }
-        }
-    }
-    return -1;
+    uint8_t state = pinned ? PRPL_SLOT_PINNED : PRPL_SLOT_LIVE;
+    uint8_t h7 = prpl_owner_hash7(owner_pkg);
+    slab->ctrl[idx] = (uint8_t)(state | (h7 & 0x3Fu));
+    slab->owner_hash7[idx] = h7;
+    slab->ref_bit[idx] = 1u;
+    slab->size_class[idx] = cls;
+    slab->owner_pkg[idx] = owner_pkg;
+    slab->region_id[idx] = region_id;
+    slab->region_paused[idx] = false;
+    memset(slab->data[idx], 0, PRPL_SLAB_SLOT_BYTES);
+    if (payload && len > 0u)
+        memcpy(slab->data[idx], payload, len);
+    slab->live_ram_bytes += charge;
+    prpl_owner_add_bytes(owner_pkg, (uint64_t)charge);
+    slab->handle_active[handle] = 1u;
+    slab->handle_to_slot[handle] = (uint16_t)idx;
+    slab->slot_to_handle[idx] = (uint16_t)handle;
+    return (int)(slab->generation[handle] * PRPL_SLAB_MAX_SLOTS + handle);
 }
 
 void prpl_slab_pause_region(prpl_slab_t *slab, uint32_t region_id) {
@@ -276,6 +309,23 @@ void prpl_slab_pause_region(prpl_slab_t *slab, uint32_t region_id) {
     }
 }
 
+static bool cold_slot(const prpl_slab_t *slab, size_t i, uint32_t rid) {
+    return slab->region_id[i] == rid && (slab->ctrl[i] & 0xC0u) == PRPL_SLOT_SPILLED;
+}
+
+static bool read_region(prpl_slab_t *slab, uint32_t rid) {
+    for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
+        if (!cold_slot(slab, i, rid) || transfer_slot(slab, i, false))
+            continue;
+        for (size_t j = 0; j <= i; ++j) {
+            if (cold_slot(slab, j, rid))
+                prpl_volatile_zero(slab->data[j], PRPL_SLAB_SLOT_BYTES);
+        }
+        return false;
+    }
+    return true;
+}
+
 static bool prpl_slab_reload_region(prpl_slab_t *slab, uint32_t rid) {
     if (slab->spill_fd < 0)
         return false;
@@ -285,18 +335,17 @@ static bool prpl_slab_reload_region(prpl_slab_t *slab, uint32_t rid) {
             need += prpl_slab_class_bytes(slab->size_class[i]);
         }
     }
-    while (slab->live_ram_bytes + need > slab->ram_budget_bytes) {
-        if (!clock_evict_one_region(slab))
+    if (need > slab->ram_budget_bytes)
+        return false;
+    while (slab->live_ram_bytes > slab->ram_budget_bytes - need) {
+        if (!clock_evict_one_region(slab, rid))
             return false;
     }
     uint64_t t0 = monotonic_ns();
+    if (!read_region(slab, rid))
+        return false;
     for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
-        if (slab->region_id[i] == rid && (slab->ctrl[i] & 0xC0u) == PRPL_SLOT_SPILLED) {
-            off_t off = (off_t)(i * PRPL_SLAB_SLOT_BYTES);
-            if (pread(slab->spill_fd, slab->data[i], PRPL_SLAB_SLOT_BYTES, off) !=
-                (ssize_t)PRPL_SLAB_SLOT_BYTES) {
-                return false;
-            }
+        if (cold_slot(slab, i, rid)) {
             slab->ctrl[i] = (uint8_t)(PRPL_SLOT_LIVE | (slab->ctrl[i] & 0x3Fu));
             slab->ref_bit[i] = 1u;
             slab->region_paused[i] = false;
@@ -309,12 +358,12 @@ static bool prpl_slab_reload_region(prpl_slab_t *slab, uint32_t rid) {
 }
 
 bool prpl_slab_read(prpl_slab_t *slab, int slot_idx, void *out_buf, size_t len) {
-    if (!slab || !out_buf || slot_idx < 0 || (size_t)slot_idx >= PRPL_SLAB_MAX_SLOTS ||
-        len > PRPL_SLAB_SLOT_BYTES) {
+    if (!slab || !out_buf || slot_idx < 0 || len > PRPL_SLAB_SLOT_BYTES) {
         return false;
     }
-    size_t handle = (size_t)slot_idx;
-    if (!slab->handle_active[handle]) {
+    size_t handle = (size_t)slot_idx % PRPL_SLAB_MAX_SLOTS;
+    if (!slab->handle_active[handle] ||
+        (size_t)slot_idx / PRPL_SLAB_MAX_SLOTS != slab->generation[handle]) {
         return false;
     }
     size_t idx = (size_t)slab->handle_to_slot[handle];
@@ -436,6 +485,7 @@ void prpl_slab_free_region(prpl_slab_t *slab, uint32_t region_id) {
             prpl_owner_sub_bytes(slab->owner_pkg[i], (uint64_t)cls_bytes);
             uint16_t h = slab->slot_to_handle[i];
             slab->handle_active[h] = 0u;
+            ++slab->generation[h];
             slab->handle_to_slot[h] = 0u;
             slab->slot_to_handle[i] = 0u;
             slab->ctrl[i] = PRPL_SLOT_EMPTY;
@@ -455,10 +505,13 @@ void prpl_slab_destroy(prpl_slab_t *slab) {
     }
     for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
         if ((slab->ctrl[i] & 0xC0u) != PRPL_SLOT_EMPTY) {
+            prpl_owner_sub_bytes(slab->owner_pkg[i], prpl_slab_class_bytes(slab->size_class[i]));
+            slab->handle_active[slab->slot_to_handle[i]] = 0;
             prpl_volatile_zero(slab->data[i], PRPL_SLAB_SLOT_BYTES);
             slab->ctrl[i] = PRPL_SLOT_EMPTY;
         }
     }
+    slab->live_ram_bytes = 0;
     if (slab->spill_fd >= 0) {
         while (ftruncate(slab->spill_fd, 0) < 0 && errno == EINTR) {
             /* Finish truncating after an interrupted system call. */

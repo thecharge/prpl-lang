@@ -66,13 +66,20 @@ impl ValEmitter<'_> {
                     right,
                     ..
                 },
+            ..
         } = statement
         else {
             return None;
         };
         let a = indexed(left, counter)?;
         let b = indexed(right, counter)?;
-        if name == counter || ![a, b, name].iter().all(|v| self.is_any_local(v)) {
+        if name == counter
+            || self.cleanup_vars.contains(name)
+            || self.mut_ref_vars.contains(name)
+            || a == name
+            || b == name
+            || ![a, b, name].iter().all(|v| self.is_any_local(v))
+        {
             return None;
         }
         Some((name, a, b))

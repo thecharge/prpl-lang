@@ -31,8 +31,8 @@ PRPL_TOKEN_RE = re.compile(
     r'|(?P<str>`(?:\\[\s\S]|[^`\\])*`)'
     r'|(?P<dec>@[A-Za-z_][A-Za-z0-9_]*)'
     r'|(?P<num>\b(?:0x[0-9a-fA-F_]+|0b[01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)\b)'
+    r'|(?P<op>\|>|=>|\.\.\.|\.\.=|\.\.|[=!<>]=|&&|\|\||>>>|>>|<<|[+\-*/%^=<>!?~&|]|\bxor(?=\s+[-~(\w]))'
     r'|(?P<ident>\b[A-Za-z_][A-Za-z0-9_]*\b)'
-    r'|(?P<op>\|>|=>|\.\.\.|\.\.=|\.\.|[=!<>]=|&&|\|\||[+\-*/%^=<>!?])'
 )
 
 def slugify(text: str) -> str:
@@ -150,6 +150,11 @@ def highlight_bash(code: str) -> str:
     return "\n".join(out_lines)
 
 
+# A run closes only a span opened with exactly the same number of backticks.
+CODE_SPAN = r"(?<!`)(`+)(?!`)([^\n]+?)(?<!`)\1(?!`)"
+TABLE_TOKEN = re.compile(CODE_SPAN + r"|\\[\\|`]|\|")
+
+
 def inline_md(text: str, md_rel_dir: str = "") -> str:
     codes: list[str] = []
 
@@ -158,7 +163,7 @@ def inline_md(text: str, md_rel_dir: str = "") -> str:
         codes.append(f"<code>{html.escape(inner)}</code>")
         return f"\x00CODE{len(codes) - 1}\x00"
 
-    protected = re.sub(r"(``|`)([^\n]+?)\1", stash_code, text)
+    protected = re.sub(CODE_SPAN, stash_code, text)
     escaped = html.escape(protected)
 
     def repl_link(m: re.Match[str]) -> str:
@@ -175,17 +180,54 @@ def inline_md(text: str, md_rel_dir: str = "") -> str:
 
 
 def split_table_row(line: str) -> list[str]:
-    stripped = line.strip().strip("|")
-    return [cell.strip() for cell in stripped.split("|")]
+    row = line.strip().removeprefix("|")
+    cells, start = [], 0
+    for token in TABLE_TOKEN.finditer(row):
+        if token[0] == "|":
+            cells.append(row[start:token.start()].strip())
+            start = token.end()
+    if start < len(row):
+        cells.append(row[start:].strip())
+    return [cell.replace(r"\|", "|") for cell in cells]
 
 
-def render_code_block(language: str, code: str, ide_href: str) -> str:
+def starts_table(lines: list[str], i: int) -> bool:
+    return (lines[i].lstrip().startswith("|") and i + 1 < len(lines)
+            and re.fullmatch(r"\|[\s:|\-]+", lines[i + 1].strip()) is not None)
+
+
+def help_tables(markdown: str, source: str) -> str:
+    """Render tables before Marked can interpret literal bars as extra columns."""
+    lines = markdown.splitlines(keepends=True)
+    output = []
+    i, fenced = 0, False
+    while i < len(lines):
+        if lines[i].startswith("```"):
+            fenced = not fenced
+        if not fenced and starts_table(lines, i):
+            table, i = render_table(lines, i, "", source)
+            output.append(table + "\n\n")
+        else:
+            output.append(lines[i])
+            i += 1
+    return "".join(output)
+
+
+def render_code_block(language: str, code: str, ide_href: str, *, syntax=False) -> str:
     if language == "mermaid":
         return f'<div class="mermaid-wrap"><div class="mermaid">{html.escape(code)}</div></div>'
     try_link = ""
-    if language == "prpl":
+    if language in ("prpl", "prpl local"):
         rendered = highlight_prpl(code)
-        try_link = f'<a href="{ide_href}{encode_code_hash(code)}">Try in Browser IDE →</a>'
+        if language == "prpl":
+            try_link = f'<a href="{ide_href}{encode_code_hash(code)}">Try in Browser IDE →</a>'
+            if syntax:
+                action, level = ("Test", 2) if re.search(r"^test\s+`", code, re.M) else ("Run", 1)
+                url = f"{ide_href}{encode_code_hash(code)}&amp;level={level}"
+                try_link = f'<a href="{url}">{action} in Browser IDE · Level {level} →</a>'
+        else:
+            language = "prpl"
+            try_link = "<span>Local program</span>"
     elif language in ("bash", "sh", "shell"):
         rendered = highlight_bash(code)
     else:
@@ -197,18 +239,28 @@ def render_code_block(language: str, code: str, ide_href: str) -> str:
     )
 
 
-def render_table(lines: list[str], i: int, md_rel_dir: str) -> tuple[str, int]:
+def render_table(lines: list[str], i: int, md_rel_dir: str, source: str = "<markdown>", syntax=None) -> tuple[str, int]:
     headers = split_table_row(lines[i])
-    i += 2
+    i += 1
+    divider = i
     rows: list[list[str]] = []
     while i < len(lines) and lines[i].strip().startswith("|"):
-        rows.append(split_table_row(lines[i]))
+        cells = split_table_row(lines[i])
+        if len(cells) != len(headers):
+            raise ValueError(f"{source}:{i + 1}: expected {len(headers)} cells, got {len(cells)}")
+        if i == divider:
+            if not all(re.fullmatch(r":?-+:?", cell) for cell in cells):
+                raise ValueError(f"{source}:{i + 1}: invalid table divider")
+        else:
+            rows.append(cells)
         i += 1
     th_html = "".join(f"<th>{inline_md(h, md_rel_dir)}</th>" for h in headers)
-    tr_html = "".join(
-        "<tr>" + "".join(f"<td>{inline_md(c, md_rel_dir)}</td>" for c in r) + "</tr>"
-        for r in rows
-    )
+    tr_html = ""
+    for row in rows:
+        cells = [inline_md(c, md_rel_dir) for c in row]
+        if syntax:
+            cells[0] = syntax.row(headers, row) + cells[0]
+        tr_html += "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
     table = f'<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr>{th_html}</tr></thead><tbody>{tr_html}</tbody></table></div>'
     return table, i
 
@@ -218,6 +270,8 @@ def md_to_html(
     ide_href: str,
     md_rel_dir: str = "",
     include_h1_in_toc: bool = False,
+    source: str = "<markdown>",
+    syntax=None,
 ) -> tuple[str, list[tuple[int, str, str]]]:
     lines = md_text.splitlines()
     out: list[str] = []
@@ -256,7 +310,8 @@ def md_to_html(
             while i < len(lines) and not lines[i].startswith("```"):
                 i += 1
             if i < len(lines):
-                out.append(render_code_block(line[3:].strip().lower(), "\n".join(lines[start:i]), ide_href))
+                out.append(render_code_block(line[3:].strip().lower(), "\n".join(lines[start:i]), ide_href,
+                                             syntax=syntax is not None))
             i += 1
             continue
 
@@ -266,9 +321,9 @@ def md_to_html(
             i += 1
             continue
 
-        if stripped.startswith("|") and i + 1 < len(lines) and re.match(r"^\|[\s:\-|]+\|?$", lines[i + 1].strip()):
+        if starts_table(lines, i):
             close_list()
-            table, i = render_table(lines, i, md_rel_dir)
+            table, i = render_table(lines, i, md_rel_dir, source, syntax)
             out.append(table)
             continue
 

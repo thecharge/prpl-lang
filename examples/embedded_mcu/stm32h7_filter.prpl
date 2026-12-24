@@ -1,0 +1,13 @@
+// Smooth integer sensor readings with a three-tap filter. Repeat the first sample at startup.
+fn main() {
+    let mut first = 120
+    let mut second = 120
+    let mut checksum = 0
+    for sample in [120, 124, 132, 160, 148, 120] {
+        let filtered = div(first + 2 * second + sample, 4)
+        checksum += filtered
+        first = second
+        second = sample
+    }
+    print(`stm32h7_sum={checksum}`)
+}

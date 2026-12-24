@@ -1,0 +1,47 @@
+test `deadline follows a wrapping 32 bit counter and rejects ambiguous samples` {
+    assert((tick_elapsed(4294967295, 0) or -1) == 1, `one tick`)
+    assert(tick_elapsed(1, 0) == null, `backwards`)
+    assert(tick_elapsed(0, 2147483648) == null, `half range`)
+    assert(tick_elapsed(-1, 0) == null && tick_elapsed(0, 4294967296) == null, `counter range`)
+    assert(!(deadline_due(4294967290, 8, 1) or true), `before`)
+    assert(deadline_due(4294967290, 8, 2) or false, `at`)
+    assert(deadline_due(4294967290, 8, 3) or false, `after`)
+    assert(deadline_due(0, 2147483648, 1) == null, `ambiguous wait`)
+    assert(deadline_due(55, 0, 55) or false, `immediate`)
+}
+
+@integration
+test `a delayed periodic handler skips missed ticks without drifting` {
+    assert(timer_start(1, 0) == null, `zero period`)
+    let initial = timer_start(4294967290, 4)
+    assert(initial != null, `start`)
+    let timer = initial or return
+    let sample = timer_poll(timer, 9)
+    assert(sample != null, `across wrap`)
+    let late = sample or return
+    assert(late.due && late.missed == 2 && late.timer.anchor == 6, `three deadlines`)
+    assert(timer_poll(late.timer, 5) == null, `old sample`)
+    let idle = timer_poll(late.timer, 9) or late
+    assert(!idle.due && idle.missed == 0, `no duplicate`)
+    let next = timer_poll(idle.timer, 10) or idle
+    assert(next.due && next.missed == 0 && next.timer.anchor == 10, `phase`)
+}
+
+@e2e
+test `button bounce across wrap emits one press and one release` {
+    let initial = button_start(false, 4294967290, 5)
+    assert(initial != null, `start`)
+    let mut button = initial or return
+    let times = [4294967291, 4294967292, 4294967294, 0, 2, 3, 5, 6, 8, 9, 14]
+    let inputs = [true, false, true, true, true, true, true, false, true, false, false]
+    let mut events: int[] = []
+    for i in 0..len(times) {
+        let sample = button_sample(button, inputs[i], times[i])
+        assert(sample != null, `in order`)
+        let next = sample or return
+        if next.stable != button.stable { events = events.push(times[i]) }
+        button = next
+    }
+    assert(events == [3, 14] && !button.stable, `two edges`)
+    assert(button_sample(button, true, 12) == null, `ignore stale record`)
+}

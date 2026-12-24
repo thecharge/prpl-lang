@@ -2,13 +2,15 @@
 
 use crate::runner::{SeededRng, TestRunConfig, run_test_source};
 use prpl_diag::Diagnostic;
-use prpl_syntax::ast::{BinOp, Block, ElseBranch, Expr, FnDecl, Item, Stmt, StrPart, TypeExpr};
+use prpl_syntax::ast::{
+    ArrayDim, BinOp, Block, ElseBranch, Expr, FnDecl, Item, Stmt, StrPart, TypeExpr,
+};
 use prpl_syntax::{lex, parse};
 use prpl_vm::{VmConfig, run_program};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// One generated source mutant for `prpl mutate`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,7 +95,15 @@ pub fn run_mutation_suite(file: &str, src: &str, cfg: &TestRunConfig) -> Mutatio
     }
 
     // Collect target code files: sibling non-test files in a package dir, or `file` itself.
-    let target_files = collect_code_files(file, src, &cfg.base_dir);
+    let target_files = match collect_code_files(file, src, &cfg.base_dir) {
+        Ok(files) => files,
+        Err(diagnostics) => {
+            return MutationReport {
+                diagnostics,
+                ..MutationReport::default()
+            };
+        }
+    };
     let mut by_line: BTreeMap<(String, usize), String> = BTreeMap::new();
     let mut by_fn: BTreeMap<(String, String), String> = BTreeMap::new();
 
@@ -112,24 +122,12 @@ pub fn run_mutation_suite(file: &str, src: &str, cfg: &TestRunConfig) -> Mutatio
     if !report.diagnostics.is_empty() {
         return report;
     }
-
-    // Collect every AST mutant across all target code files
-    let mut sites = Vec::new();
-    let mut file_sources: BTreeMap<String, String> = BTreeMap::new();
-    for (base, f_src, f_prog, is_test_file) in target_files {
-        file_sources.insert(base.clone(), f_src);
-        let mut line_occ: BTreeMap<(usize, String), usize> = BTreeMap::new();
-        for item in &f_prog.items {
-            let inner = match item {
-                Item::Export { item, .. } => item.as_ref(),
-                other => other,
-            };
-            if let Item::FnDecl(fd) = inner {
-                collect_fn_mutants(&base, is_test_file, fd, &mut line_occ, &mut sites);
-            }
-        }
+    if let Err(diagnostics) = check_baseline(file, src, cfg) {
+        report.diagnostics = diagnostics;
+        return report;
     }
 
+    let (sites, file_sources) = mutation_sites(target_files);
     let mut next_id = 1usize;
     for site in sites {
         if let Some(reason) = by_fn
@@ -173,52 +171,64 @@ pub fn run_mutation_suite(file: &str, src: &str, cfg: &TestRunConfig) -> Mutatio
     report
 }
 
+type CodeFile = (String, String, prpl_syntax::ast::Program, bool);
+
+fn mutation_sites(target_files: Vec<CodeFile>) -> (Vec<MutantSite>, BTreeMap<String, String>) {
+    let mut sites = Vec::new();
+    let mut file_sources = BTreeMap::new();
+    for (base, f_src, f_prog, is_test_file) in target_files {
+        file_sources.insert(base.clone(), f_src);
+        let mut line_occ = BTreeMap::new();
+        for item in &f_prog.items {
+            let inner = match item {
+                Item::Export { item, .. } => item.as_ref(),
+                other => other,
+            };
+            if let Item::FnDecl(fd) = inner {
+                collect_fn_mutants(&base, is_test_file, fd, &mut line_occ, &mut sites);
+            }
+        }
+    }
+    (sites, file_sources)
+}
+
+fn check_baseline(
+    file: &str,
+    src: &str,
+    cfg: &TestRunConfig,
+) -> Result<(), Vec<prpl_diag::Diagnostic>> {
+    let baseline = run_test_source(file, src, cfg);
+    if !baseline.cases.is_empty() && baseline.is_ok() {
+        return Ok(());
+    }
+    let mut errors = baseline.diagnostics;
+    errors.push(prpl_diag::testing::mutation_baseline(file));
+    Err(errors)
+}
+
 fn collect_code_files(
     file: &str,
     src: &str,
     base_dir: &Path,
-) -> Vec<(String, String, prpl_syntax::ast::Program, bool)> {
-    let mut out = Vec::new();
-    let is_pkg = base_dir.join("pkg.toml").is_file();
-    if is_pkg && let Ok(entries) = fs::read_dir(base_dir) {
-        let mut files: Vec<PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| {
-                p.extension().and_then(|e| e.to_str()) == Some("prpl")
-                    && !p
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .is_some_and(|s| s.ends_with("_test.prpl"))
-            })
-            .collect();
-        files.sort();
-        for f in files {
-            if let Ok(f_src) = fs::read_to_string(&f) {
-                let parsed = parse(&f_src, &f.display().to_string());
-                if parsed.diags.is_empty() {
-                    let base = f
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("")
-                        .to_owned();
-                    let is_entry =
-                        Path::new(file).file_name().and_then(|n| n.to_str()) == Some(base.as_str());
-                    out.push((base, f_src, parsed.program, is_entry));
-                }
-            }
-        }
+) -> Result<Vec<CodeFile>, Vec<Diagnostic>> {
+    let mut files = Vec::new();
+    let entry = Path::new(file)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(file);
+    for source in crate::sources::package(base_dir)? {
+        let current = source.name == entry;
+        files.push((source.name, source.text, source.program, current));
     }
-    if out.is_empty() {
-        let parsed = parse(src, file);
-        let base = Path::new(file)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(file)
-            .to_owned();
-        out.push((base, src.to_owned(), parsed.program, true));
+    if files.is_empty() {
+        files.push((
+            entry.to_owned(),
+            src.to_owned(),
+            parse(src, file).program,
+            true,
+        ));
     }
-    out
+    Ok(files)
 }
 
 fn collect_source_exclusions(
@@ -514,6 +524,7 @@ impl prpl_syntax::visitor::AstVisitor for MutantCollector<'_> {
                 value,
                 line,
                 unit: None,
+                ..
             } => Some((
                 *line,
                 (value.to_string(), value.saturating_add(1).to_string()),
@@ -643,7 +654,7 @@ pub fn run_type_fuzzer(file: &str, src: &str, seed: u64, iterations: usize) -> V
             continue;
         }
         for iter in 0..iterations {
-            let args: Vec<String> = fd
+            let args: Option<Vec<String>> = fd
                 .params
                 .iter()
                 .map(|p| {
@@ -653,6 +664,7 @@ pub fn run_type_fuzzer(file: &str, src: &str, seed: u64, iterations: usize) -> V
                     fuzz_arg_literal(limits.unwrap_or(&p.ty), iter, &mut rng)
                 })
                 .collect();
+            let Some(args) = args else { continue };
             let call = format!("{}({})", fd.name, args.join(", "));
             let harness = format!("{src}\nlet _fuzz_out = {call}\n");
             let harness_parsed = parse(&harness, file);
@@ -682,7 +694,7 @@ pub fn run_type_fuzzer(file: &str, src: &str, seed: u64, iterations: usize) -> V
     crashes
 }
 
-fn fuzz_arg_literal(ty: &TypeExpr, iter: usize, rng: &mut SeededRng) -> String {
+fn fuzz_arg_literal(ty: &TypeExpr, iter: usize, rng: &mut SeededRng) -> Option<String> {
     if let Some((lo, hi)) = prpl_syntax::aliases::integer_endpoints(ty) {
         let sample = match iter {
             0 => lo,
@@ -690,20 +702,44 @@ fn fuzz_arg_literal(ty: &TypeExpr, iter: usize, rng: &mut SeededRng) -> String {
             _ => rng.integer_in(lo, hi),
         };
         // The positive magnitude of the minimum value cannot be an integer token.
-        return if sample == i64::MIN {
+        return Some(if sample == i64::MIN {
             format!("(-{} - 1)", i64::MAX)
         } else {
             sample.to_string()
-        };
+        });
     }
-    match ty {
+    Some(match ty {
         TypeExpr::Named { path, .. } => {
             fuzz_scalar(path.last().map_or("", String::as_str), iter, rng)
         }
-        TypeExpr::Limits { base, .. } => fuzz_arg_literal(base, iter, rng),
+        TypeExpr::Limits { base, .. } => fuzz_arg_literal(base, iter, rng)?,
         TypeExpr::List(_) => "[]".to_owned(),
+        TypeExpr::Array { elem, dims } => fuzz_array(elem, dims, iter, rng)?,
         _ => "0".to_owned(),
+    })
+}
+
+// Bound source construction even for enormous fixed dimensions. Generate each
+// symbolic dimension deterministically across the entire invocation.
+fn fuzz_array(
+    elem: &TypeExpr,
+    dims: &[ArrayDim],
+    iter: usize,
+    rng: &mut SeededRng,
+) -> Option<String> {
+    const SOURCE_LIMIT: usize = 50_000;
+    let mut row = fuzz_arg_literal(elem, iter, rng)?;
+    for dim in dims.iter().rev() {
+        let n = match dim {
+            ArrayDim::Fixed(n) => *n,
+            ArrayDim::Named(_) => iter % 3,
+        };
+        if (row.len() + 2).checked_mul(n)? > SOURCE_LIMIT {
+            return None;
+        }
+        row = format!("[{}]", vec![row.as_str(); n].join(", "));
     }
+    Some(row)
 }
 
 fn fuzz_float_like(iter: usize, rng: &mut SeededRng, suffix: &str) -> String {

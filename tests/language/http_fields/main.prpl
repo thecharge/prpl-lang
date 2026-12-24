@@ -1,0 +1,77 @@
+use `std/http`
+use `std/log`
+
+type PageSize = int(1, 100)
+type Page = { limit: PageSize, name: text }
+
+type Change = { id: int, note: text? }
+
+fn bad(): record {
+    return http.json(400, { error: `invalid query` })
+}
+
+@get(`/search`)
+fn search(req: record): record {
+    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {
+        return bad()
+    }
+    let raw = req.query_params.get(`limit`, `10`)
+    let count = int(raw) or return bad()
+    let limit = count as PageSize or return bad()
+    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }
+    let _ = log.info(`search.accepted`, { limit: limit })
+    return http.json(200, page)
+}
+
+@validate(Change)
+@post(`/search`)
+fn change(req: record): record {
+    let patch = req.body as Change or return http.json(400, {})
+    return http.json(201, { id: patch.id, note: patch.note or `unset` })
+}
+
+@get(`/`)
+fn form(req: record): record {
+    let html = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Search with PRPL</title>
+<h1>Search with PRPL</h1>
+<form action="/search">
+  <label>Name <input name="name" value="Eve + Я"></label>
+  <label>Page size <input name="limit" value="101"></label>
+  <button>Search</button>
+</form>
+<p><output aria-live="polite"></output></p>
+<script>
+const form = document.querySelector("form")
+const result = document.querySelector("output")
+form.onsubmit = async event => \{
+  event.preventDefault()
+  const query = new URLSearchParams(new FormData(form))
+  const button = form.querySelector("button")
+  button.disabled = true
+  try \{
+    const reply = await fetch("/search?" + query)
+    const page = await reply.json()
+    result.textContent = reply.status + " · " +
+      (reply.ok ? page.name + " · page size " + page.limit : page.error)
+  } catch \{
+    result.textContent = "Could not read the response. Try again."
+  } finally \{
+    button.disabled = false
+  }
+}
+</script>
+</html>`
+    return { status: 200, content_type: `text/html; charset=utf-8`, body: html }
+}
+
+fn main(args: text[]) {
+    let port = args.get(0) or exit `port required`
+    let count = int(args.get(1) or `0`)
+    let served = http.serve(`127.0.0.1:{port}`, http.app(), count, { stream_json: true }) or exit `Cannot listen. Run locally with network access and a free port.`
+    print(served)
+}

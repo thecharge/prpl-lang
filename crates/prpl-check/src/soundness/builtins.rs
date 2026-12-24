@@ -1,7 +1,6 @@
 //! Check catalog constraints before runtime dispatch or target specialization.
-use super::{EvalScope, LocalBindings, SoundTy, SoundnessCtx, describe_sound_ty};
+use super::{SoundTy, SoundnessCtx, describe_sound_ty};
 use prpl_stdlib::builtins::Parameter;
-use prpl_syntax::ast::{Expr, LambdaBody};
 
 fn numeric(value: &SoundTy) -> bool {
     matches!(
@@ -17,7 +16,14 @@ fn list(value: &SoundTy) -> bool {
 fn numeric_elements(value: &SoundTy) -> bool {
     match value {
         SoundTy::List(inner) | SoundTy::Array(inner, _) => {
-            numeric(inner) || matches!(**inner, SoundTy::Unknown | SoundTy::Generic(_))
+            matches!(
+                **inner,
+                SoundTy::Int(..)
+                    | SoundTy::Float(_)
+                    | SoundTy::Unknown
+                    | SoundTy::Any
+                    | SoundTy::Generic(_)
+            )
         }
         _ => false,
     }
@@ -25,11 +31,15 @@ fn numeric_elements(value: &SoundTy) -> bool {
 
 fn integer_elements(value: &SoundTy) -> bool {
     matches!(value, SoundTy::List(inner) | SoundTy::Array(inner, _)
-            if matches!(**inner, SoundTy::Int(..) | SoundTy::Unknown | SoundTy::Generic(_)))
+            if matches!(**inner, SoundTy::Int(..) | SoundTy::Unknown | SoundTy::Any | SoundTy::Generic(_)))
+}
+
+fn convertible(value: &SoundTy) -> bool {
+    numeric(value) || matches!(value, SoundTy::Text | SoundTy::Bool)
 }
 
 fn accepts(param: Parameter, value: &SoundTy) -> bool {
-    if matches!(value, SoundTy::Unknown | SoundTy::Generic(_)) {
+    if matches!(value, SoundTy::Unknown | SoundTy::Any | SoundTy::Generic(_)) {
         return true;
     }
     match param {
@@ -41,14 +51,13 @@ fn accepts(param: Parameter, value: &SoundTy) -> bool {
         Parameter::List => list(value),
         Parameter::Numbers => numeric_elements(value),
         Parameter::Sequence => list(value) || *value == SoundTy::Text,
-        Parameter::Convertible => numeric(value) || matches!(value, SoundTy::Text | SoundTy::Bool),
+        Parameter::Convertible => convertible(value),
         Parameter::Result => matches!(
             value,
             SoundTy::Result(..) | SoundTy::Data | SoundTy::Optional(_)
         ),
-        Parameter::Type | Parameter::Callback | Parameter::Handle | Parameter::OptionalHandle => {
-            false
-        }
+        Parameter::Callback => matches!(value, SoundTy::Callback(..)),
+        Parameter::Type | Parameter::Handle | Parameter::OptionalHandle => false,
         Parameter::Value | Parameter::Variadic => true,
     }
 }
@@ -98,47 +107,4 @@ impl SoundnessCtx<'_> {
     }
 }
 
-impl SoundnessCtx<'_> {
-    pub(super) fn infer_filter(
-        &mut self,
-        input: &SoundTy,
-        predicate: &Expr,
-        line: usize,
-        env: &LocalBindings,
-        scope: EvalScope<'_>,
-    ) -> SoundTy {
-        let element = match input {
-            SoundTy::List(elem) | SoundTy::Array(elem, _) => elem.as_ref().clone(),
-            SoundTy::Text => SoundTy::Text,
-            _ => SoundTy::Unknown,
-        };
-        if let Expr::Lambda { params, body, .. } = predicate {
-            let mut local = env.clone();
-            if let [(pattern, _)] = params.as_slice() {
-                super::patterns::bind_pattern(&mut local, pattern, element.clone());
-            } else {
-                self.diags
-                    .push(prpl_diag::expressions::filter_arity(self.file, line));
-            }
-            match body {
-                LambdaBody::Expr(expr) => {
-                    let result = self.infer_expr(expr, &local, scope);
-                    if !matches!(result, SoundTy::Unknown | SoundTy::Bool) {
-                        self.diags
-                            .push(prpl_diag::expressions::filter_type(self.file, line));
-                    }
-                }
-                LambdaBody::Block(block) => {
-                    if !crate::checker::block_always_returns(block) {
-                        self.diags
-                            .push(prpl_diag::expressions::filter_type(self.file, line));
-                    }
-                    let outer = self.current_ret.replace((SoundTy::Bool, false));
-                    self.check_block(block, &mut local, scope);
-                    self.current_ret = outer;
-                }
-            }
-        }
-        SoundTy::List(Box::new(element))
-    }
-}
+impl SoundnessCtx<'_> {}

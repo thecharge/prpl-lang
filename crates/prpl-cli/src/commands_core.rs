@@ -14,7 +14,7 @@ use prpl_expand::shake_program;
 use prpl_pir::{PirModule, lower_program};
 use prpl_pkg::{ComplianceConfig, check_package_graph, load_manifest};
 use prpl_syntax::ast::Program;
-use prpl_syntax::{format_source, is_canonical, parse};
+use prpl_syntax::{format_source_checked, is_canonical, parse};
 use std::path::{Path, PathBuf};
 
 pub(crate) fn read_and_parse(path: &Path) -> Result<(String, Program), Vec<Diagnostic>> {
@@ -37,7 +37,7 @@ fn read_source(path: &Path) -> Result<String, Vec<Diagnostic>> {
 /// Validate imports before bundling erases module boundaries and visibility.
 pub(crate) fn read_checked_entry(path: &Path) -> Result<(String, Program), Vec<Diagnostic>> {
     let (src, prog) = read_and_parse(path)?;
-    let diags = check_package_graph(path, &prog);
+    let diags = prpl_pkg::graph_check::check_link_inputs(path, &prog);
     if diags.iter().any(|d| d.severity == Severity::Error) {
         return Err(diags);
     }
@@ -111,6 +111,9 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--target"
                 | "--fail-stage"
                 | "--tier"
+                | "--filter"
+                | "--seed"
+                | "--timeout-ms"
                 | "--min"
                 | "--min-epoch"
                 | "--expect-sha256"
@@ -154,8 +157,36 @@ pub(crate) fn load_dir_cluster_and_compliance(
             Err(d) => diags.push(*d),
         }
     }
-    let compliance = load_manifest(dir).map(|m| m.compliance).unwrap_or_default();
+    let manifest = prpl_pkg::manifest::load_runtime_settings(dir).ok();
+    if !cluster_path.exists() {
+        cluster.memory.backend = manifest
+            .as_ref()
+            .and_then(|m| m.memory.preferred.clone())
+            .unwrap_or_else(|| prpl_constants::memory::TREE.to_owned());
+        if manifest
+            .as_ref()
+            .is_some_and(|m| m.memory.spill_policy == "forbid")
+        {
+            "none".clone_into(&mut cluster.memory.spill);
+        }
+    }
+    if cluster.memory.budget.is_none() {
+        cluster.memory.budget = manifest.as_ref().and_then(|m| m.memory.limit.clone());
+    }
+    let member_compliance = manifest.map(|m| m.compliance).unwrap_or_default();
+    let compliance = merge_workspace_compliance(dir, &member_compliance);
     (cluster, compliance)
+}
+
+fn merge_workspace_compliance(dir: &Path, member: &ComplianceOverrides) -> ComplianceOverrides {
+    let ws_root = prpl_pkg::resolver::find_workspace_root(dir);
+    let Ok(ws_manifest) = prpl_pkg::manifest::load_manifest(&ws_root) else {
+        return member.clone();
+    };
+    match ws_manifest.workspace.and_then(|ws| ws.compliance) {
+        Some(ws_comp) => ws_comp.merge_stricter(member),
+        None => member.clone(),
+    }
 }
 
 pub(crate) fn resolve_effective_level(args: &[String], dir: &Path) -> u8 {
@@ -170,32 +201,50 @@ pub(crate) fn resolve_effective_level(args: &[String], dir: &Path) -> u8 {
 
 pub(crate) fn cmd_check(args: &[String]) -> u8 {
     let json = args.iter().any(|a| a == "--json");
+    let show_types = args.iter().any(|a| a == "--types");
     let Some(file) = find_positional(args) else {
         eprintln!(cli_message!(check_usage));
         return 3;
     };
     let path = Path::new(file);
-    let dir = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let level = resolve_effective_level(args, dir);
-    let diags = match crate::package_check::check_package(path, level, false) {
-        Ok(package) => package.diagnostics,
-        Err(diags) => {
-            print_diags(&diags, json);
-            return 3;
-        }
-    };
+    let diags = crate::source_directory::check(path, args);
     let has_errors = diags.iter().any(|d| d.severity == Severity::Error);
+    if show_types {
+        print_type_stats(path, json);
+    }
     if diags.is_empty() {
-        if json {
+        if json && !show_types {
             println!("[]");
         }
         0
     } else {
         print_diags(&diags, json);
         if has_errors { 3 } else { 0 }
+    }
+}
+
+fn print_type_stats(path: &Path, json: bool) {
+    let Ok(src) = std::fs::read_to_string(path) else {
+        return;
+    };
+    let parsed = parse(&src, &path.display().to_string());
+    let stats =
+        prpl_check::soundness::collect_type_stats(&parsed.program, &path.display().to_string());
+    if json {
+        if let Ok(out) = serde_json::to_string_pretty(&stats) {
+            println!("{out}");
+        }
+    } else {
+        println!(
+            "{}: checked={} any={} unresolved={}",
+            stats.source, stats.checked, stats.any, stats.unresolved
+        );
+        for (kind, counts) in &stats.by_kind {
+            println!(
+                "  {kind}: checked={} any={} unresolved={}",
+                counts.checked, counts.any, counts.unresolved
+            );
+        }
     }
 }
 
@@ -273,31 +322,8 @@ pub(crate) fn cmd_fmt(args: &[String]) -> u8 {
     }
     let mut non_canonical = 0usize;
     for path in &files {
-        let Ok(src) = std::fs::read_to_string(path) else {
-            eprintln!(cli_message!(cannot_read), path.display());
-            return 3;
-        };
-        if check_only {
-            if !is_canonical(&src) {
-                println!(
-                    "not canonical: {}\nFix: run prpl fmt {}.",
-                    path.display(),
-                    path.display()
-                );
-                non_canonical += 1;
-            }
-            continue;
-        }
-        let formatted = format_source(&src);
-        if to_stdout {
-            print!("{formatted}");
-            continue;
-        }
-        if formatted != src
-            && let Err(e) = std::fs::write(path, formatted)
-        {
-            eprintln!(cli_message!(cannot_write), path.display(), e);
-            return 3;
+        if let Err(code) = fmt_one_file(path, check_only, to_stdout, &mut non_canonical) {
+            return code;
         }
     }
     if check_only {
@@ -307,6 +333,56 @@ pub(crate) fn cmd_fmt(args: &[String]) -> u8 {
         println!("canonical");
     }
     0
+}
+
+fn fmt_one_file(
+    path: &Path,
+    check_only: bool,
+    to_stdout: bool,
+    non_canonical: &mut usize,
+) -> Result<(), u8> {
+    let src = match read_and_parse(path) {
+        Ok((source, _)) => source,
+        Err(diags) => {
+            print_diags(&diags, false);
+            return Err(3);
+        }
+    };
+    if check_only {
+        if !is_canonical(&src) {
+            println!(
+                "not canonical: {}\nFix: run prpl fmt {}.",
+                path.display(),
+                path.display()
+            );
+            *non_canonical += 1;
+        }
+        return Ok(());
+    }
+    let Some(formatted) = checked_format(&src, path) else {
+        return Err(3);
+    };
+    if to_stdout {
+        print!("{formatted}");
+        return Ok(());
+    }
+    if formatted != src
+        && let Err(e) = std::fs::write(path, formatted)
+    {
+        eprintln!(cli_message!(cannot_write), path.display(), e);
+        return Err(3);
+    }
+    Ok(())
+}
+
+fn checked_format(src: &str, path: &Path) -> Option<String> {
+    match format_source_checked(src, &path.display().to_string()) {
+        Ok(text) => Some(text),
+        Err(diags) => {
+            print_diags(&diags, false);
+            None
+        }
+    }
 }
 
 fn collect_prpl_files_depth(

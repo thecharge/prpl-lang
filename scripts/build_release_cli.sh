@@ -8,12 +8,13 @@ build_cargo_target() (
   shift
   check_release_compiler_environment || return 1
   export PATH="$(release_tool_path)"
-  run_release_compiler ARFLAGS=crD CMAKE_BUILD_PARALLEL_LEVEL="$(nproc 2>/dev/null || echo 4)" \
+  # cc-rs supplies the operation (cq or s). Only pass the deterministic modifier.
+  run_release_compiler ARFLAGS=-D CMAKE_BUILD_PARALLEL_LEVEL="$(nproc 2>/dev/null || echo 4)" \
   RUSTC="$(type -P rustc)" RUSTC_WRAPPER="" RUSTC_WORKSPACE_WRAPPER="" \
   CARGO_TARGET_DIR="$tdir" \
   RUSTFLAGS="--remap-path-prefix=${HOME}=/home --remap-path-prefix=${ROOT}=/src --remap-path-prefix=${tdir}=/target -C codegen-units=1 -C link-arg=-Wl,--build-id=none" \
-  CXXFLAGS="-ffile-prefix-map=${tdir}=/target -ffile-prefix-map=${ROOT}=/src -ffile-prefix-map=${HOME}=/home -frandom-seed=prpl" \
-  CFLAGS="-ffile-prefix-map=${tdir}=/target -ffile-prefix-map=${ROOT}=/src -ffile-prefix-map=${HOME}=/home -frandom-seed=prpl" \
+  CXXFLAGS="-ffile-prefix-map=${ROOT}=/src -ffile-prefix-map=${HOME}=/home -frandom-seed=prpl" \
+  CFLAGS="-frandom-seed=prpl" \
     cargo build --release --locked -q "$@"
 )
 

@@ -1,6 +1,14 @@
+static PRPL_TLS uint64_t prpl_socket_read_ns;
+
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(memory_sanitizer)
+#define PRPL_SANITIZED_CONTEXT 1
+#endif
+#endif
+
 #if (defined(__unix__) || defined(__APPLE__)) && (defined(__x86_64__) || defined(__aarch64__)) &&  \
     !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__SANITIZE_THREAD__) &&       \
-    !defined(__SANITIZE_MEMORY__)
+    !defined(__SANITIZE_MEMORY__) && !defined(PRPL_SANITIZED_CONTEXT)
 #define PRPL_ASYNC_FIBERS 1
 #ifdef __linux__
 #define PRPL_REACTOR_EPOLL 1
@@ -72,6 +80,76 @@ typedef struct {
 typedef struct prpl_fiber prpl_fiber;
 typedef struct prpl_reactor prpl_reactor;
 
+// Request arenas may finish in a different order than they were created.
+typedef struct {
+    prpl_storage storage;
+#ifdef PRPL_PACKAGE_COUNT
+    size_t package;
+#endif
+    prpl_unwind_frame_t *unwind;
+    prpl_scope *scope;
+    prpl_mem_budget_t *mem;
+    size_t call_depth;
+    unsigned depth, read_depth;
+    atomic_uint *readers;
+    bool conflict;
+    int span_depth;
+    prpl_trace_context trace;
+    uint64_t socket_read_ns;
+#if defined(PRPL_MEM_ENGINE_TREE)
+    size_t spare_pages;
+#endif
+    uint64_t spans[64];
+} prpl_fiber_locals;
+
+static void prpl_fiber_save(prpl_fiber_locals *state) {
+    state->storage = prpl_storage_take();
+#ifdef PRPL_PACKAGE_COUNT
+    state->package = prpl_package_id;
+#endif
+    state->depth = prpl_depth;
+    state->call_depth = g_prpl_call_depth;
+    state->unwind = g_prpl_unwind;
+    state->scope = prpl_current_scope;
+    state->mem = g_prpl_mem;
+    state->read_depth = prpl_read_depth;
+    state->readers = prpl_request_readers;
+    state->conflict = prpl_read_conflict;
+    state->span_depth = g_prpl_otel_depth;
+    state->trace = prpl_request_trace;
+    state->socket_read_ns = prpl_socket_read_ns;
+#if defined(PRPL_MEM_ENGINE_TREE)
+    state->spare_pages = prpl_spare_pages;
+#endif
+    if (state->span_depth)
+        memcpy(state->spans, g_prpl_otel_stack, (size_t)state->span_depth * sizeof(uint64_t));
+}
+
+static void prpl_fiber_restore(const prpl_fiber_locals *state) {
+    prpl_storage_restore(state->storage);
+#ifdef PRPL_PACKAGE_COUNT
+    prpl_package_id = state->package;
+#endif
+    g_prpl_live_bytes = state->storage.mark.live;
+    prpl_owned_bytes = state->storage.mark.owned;
+    prpl_depth = state->depth;
+    g_prpl_call_depth = state->call_depth;
+    g_prpl_unwind = state->unwind;
+    prpl_current_scope = state->scope;
+    g_prpl_mem = state->mem;
+    prpl_read_depth = state->read_depth;
+    prpl_request_readers = state->readers;
+    prpl_read_conflict = state->conflict;
+    g_prpl_otel_depth = state->span_depth;
+    prpl_request_trace = state->trace;
+    prpl_socket_read_ns = state->socket_read_ns;
+#if defined(PRPL_MEM_ENGINE_TREE)
+    prpl_spare_pages = state->spare_pages;
+#endif
+    if (state->span_depth)
+        memcpy(g_prpl_otel_stack, state->spans, (size_t)state->span_depth * sizeof(uint64_t));
+}
+
 struct prpl_fiber {
     prpl_fiber_ctx ctx;
     uint8_t *stack;
@@ -83,11 +161,7 @@ struct prpl_fiber {
     int fd_ready;
     int64_t wake_ns;
     void *asan_fake;
-    prpl_unwind_frame_t *saved_unwind;
-    prpl_scope *saved_scope;
-    prpl_mem_budget_t *saved_mem;
-    unsigned saved_read_depth;
-    atomic_uint *saved_readers;
+    prpl_fiber_locals locals;
     pthread_rwlock_t *held_rdlock;
     bool holding_wrlock;
 };
@@ -99,7 +173,8 @@ struct prpl_reactor {
     const void *sched_stack_bottom;
     size_t sched_stack_size;
     prpl_fiber *current;
-    size_t active;
+    size_t active, suspended_reads;
+    bool closing;
     prpl_fiber slots[PRPL_FIBER_MAX];
 };
 
@@ -164,26 +239,16 @@ extern void prpl_ctx_swap(prpl_fiber_ctx *from, prpl_fiber_ctx *to);
 #endif
 
 static void prpl_fiber_yield_to_sched(prpl_reactor *r, prpl_fiber *f) {
-    pthread_rwlock_t *lock = f->held_rdlock;
-    if (lock)
-        pthread_rwlock_unlock(lock);
-    f->saved_unwind = g_prpl_unwind;
-    f->saved_scope = prpl_current_scope;
-    f->saved_mem = g_prpl_mem;
-    f->saved_read_depth = prpl_read_depth;
-    f->saved_readers = prpl_request_readers;
+    // Board references remain borrowed until the handler finishes, including I/O waits.
+    if (f->held_rdlock)
+        ++r->suspended_reads;
     r->current = NULL;
     PRPL_ASAN_START_SWITCH(&f->asan_fake, r->sched_stack_bottom, r->sched_stack_size);
     prpl_ctx_swap(&f->ctx, &r->sched_ctx);
     PRPL_ASAN_FINISH_SWITCH(f->asan_fake, &r->sched_stack_bottom, &r->sched_stack_size);
     r->current = f;
-    g_prpl_unwind = f->saved_unwind;
-    prpl_current_scope = f->saved_scope;
-    g_prpl_mem = f->saved_mem;
-    prpl_read_depth = f->saved_read_depth;
-    prpl_request_readers = f->saved_readers;
-    if (lock)
-        pthread_rwlock_rdlock(lock);
+    if (f->held_rdlock)
+        --r->suspended_reads;
 }
 
 static void prpl_fiber_trampoline(void) {
@@ -216,26 +281,16 @@ static void prpl_fiber_init_ctx(prpl_fiber *f) {
 }
 
 static void prpl_reactor_resume(prpl_reactor *r, prpl_fiber *f) {
-    prpl_unwind_frame_t *su = g_prpl_unwind;
-    prpl_scope *ss = prpl_current_scope;
-    prpl_mem_budget_t *sm = g_prpl_mem;
-    unsigned sd = prpl_read_depth;
-    atomic_uint *sr = prpl_request_readers;
+    prpl_fiber_locals scheduler;
+    prpl_fiber_save(&scheduler);
     r->current = f;
-    g_prpl_unwind = f->saved_unwind;
-    prpl_current_scope = f->saved_scope;
-    g_prpl_mem = f->saved_mem;
-    prpl_read_depth = f->saved_read_depth;
-    prpl_request_readers = f->saved_readers;
+    prpl_fiber_restore(&f->locals);
     PRPL_ASAN_START_SWITCH(&r->sched_asan_fake, f->stack, PRPL_FIBER_STACK_SIZE);
     prpl_ctx_swap(&r->sched_ctx, &f->ctx);
     PRPL_ASAN_FINISH_SWITCH(r->sched_asan_fake, NULL, NULL);
     r->current = NULL;
-    g_prpl_unwind = su;
-    prpl_current_scope = ss;
-    g_prpl_mem = sm;
-    prpl_read_depth = sd;
-    prpl_request_readers = sr;
+    prpl_fiber_save(&f->locals);
+    prpl_fiber_restore(&scheduler);
     if (f->state == PRPL_FIBER_DONE) {
         f->state = PRPL_FIBER_FREE;
         if (r->active > 0)
@@ -264,11 +319,7 @@ static bool prpl_reactor_spawn(prpl_reactor *r, void (*entry)(void *), void *arg
         f->fd_ready = 0;
         f->wake_ns = 0;
         f->asan_fake = NULL;
-        f->saved_unwind = NULL;
-        f->saved_scope = NULL;
-        f->saved_mem = g_prpl_mem;
-        f->saved_read_depth = 0;
-        f->saved_readers = NULL;
+        f->locals = (prpl_fiber_locals){.mem = g_prpl_mem, .depth = prpl_depth};
         f->held_rdlock = NULL;
         f->holding_wrlock = false;
         prpl_fiber_init_ctx(f);
@@ -281,6 +332,8 @@ static bool prpl_reactor_spawn(prpl_reactor *r, void (*entry)(void *), void *arg
 
 static bool prpl_async_yield_timer(int64_t ms) {
     prpl_reactor *r = g_prpl_reactor;
+    if (r && r->closing)
+        return true;
     if (!r || !r->current || r->current->holding_wrlock || ms <= 0)
         return false;
     prpl_fiber *f = r->current;
@@ -333,6 +386,8 @@ static void prpl_reactor_disarm_fd(prpl_reactor *r, int fd, uint32_t events) {
 
 static int prpl_async_wait_fd(int fd, uint32_t events, int64_t timeout_ms) {
     prpl_reactor *r = g_prpl_reactor;
+    if (r && r->closing)
+        return 0;
     if (!r || !r->current || r->current->holding_wrlock) {
         struct pollfd pfd = {.fd = fd, .events = (short)((events & EPOLLOUT) ? POLLOUT : POLLIN)};
         return poll(&pfd, 1, (int)(timeout_ms > 0 ? timeout_ms : 2000)) > 0 ? 1 : 0;
@@ -396,7 +451,21 @@ static void prpl_reactor_release_idle(prpl_reactor *r) {
 }
 
 static void prpl_reactor_destroy(prpl_reactor *r) {
+    // Resume suspended calls with a failed wait so their normal unwind releases
+    // the socket, arena and snapshot. Parked writers may run once readers finish.
+    r->closing = true;
     for (size_t i = 0; i < PRPL_FIBER_MAX; ++i) {
+        prpl_fiber *f = &r->slots[i];
+        if (f->held_rdlock) {
+            f->fd_ready = 0;
+            prpl_reactor_resume(r, f);
+        }
+    }
+    for (size_t i = 0; i < PRPL_FIBER_MAX; ++i) {
+        if (r->slots[i].state != PRPL_FIBER_FREE) {
+            r->slots[i].fd_ready = 0;
+            prpl_reactor_resume(r, &r->slots[i]);
+        }
         if (r->slots[i].stack) {
             munmap(r->slots[i].stack - 4096u, PRPL_FIBER_STACK_SIZE + 4096u);
             r->slots[i].stack = NULL;

@@ -71,3 +71,28 @@ def isolated_suite(candidate, suite=SUITE):
             candidate.verify()
             if any(cache.iterdir()):
                 raise ValueError("Conformance wrote to the disabled native cache")
+
+def paired_tests(candidate, tree, env, path, args):
+    """Run each engine from identical inputs and a stable absolute path."""
+    import subprocess
+
+    results = []
+    effects = []
+    with tempfile.TemporaryDirectory(prefix="prpl-paired-tests-", dir=tree.parent) as temp:
+        folder = Path(temp) / "conformance"
+        entry = folder / path.relative_to(tree)
+        for engine, mode in (("vm", ["--vm"]), ("c11", [])):
+            candidate.check_identity()
+            shutil.copytree(tree, folder)
+            results.append(subprocess.run(
+                [candidate.path, "test", *mode, entry, *args], cwd=entry.parent,
+                env=dict(env, PRPL_REGISTRY=str(folder / "registry")),
+                text=True, capture_output=True, timeout=180,
+            ))
+            candidate.check_identity()
+            effects.append({p.relative_to(folder): digest(p)
+                            for p in folder.rglob("*") if p.is_file()})
+            folder.rename(Path(temp) / engine)
+    if effects[0] != effects[1]:
+        raise ValueError("VM and native tests left different fixture files")
+    return results

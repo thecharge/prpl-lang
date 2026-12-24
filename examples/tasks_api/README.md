@@ -1,13 +1,14 @@
 # Tasks API Example
 
-This package shows a production HTTP API in PRPL.
-It uses native bounded types, Bearer auth, an LRU cache, pagination, and SSE events.
-Every route emits structured JSON logs and OpenTelemetry spans.
+Run a local task list with bounded types, Bearer authentication, a cache, pagination and server-sent events.
+Start with an empty process. The live test creates task 1 and updates it.
+The test checks each response status. The VM tests inspect response contents.
+The service keeps tasks in memory. An optional snapshot records updates but cannot restore them on restart.
 
 ## Files
 
 - `types.prpl`: Defines bounded types and JSON response records.
-- `cache.prpl`: Implements a bounded LRU cache on `Board` and `Ring`.
+- `cache.prpl` uses a Board for entries and a Ring to track insertion order.
 - `server.prpl`: Declares routes, middleware, validation, logging, and `/metrics`.
 - `tasks_api_test.prpl`: Tests all endpoints in both VM memory backends.
 - `build.sh`: Checks, tests, and compiles the native binary.
@@ -33,5 +34,5 @@ In a second terminal, run the live checks:
 
 - `TASKS_LISTEN`: Listen address. Default is `127.0.0.1:8090`.
 - `TASKS_API_TOKEN`: Bearer token for `/api/v1/*` routes. Default is `secret123`.
-- `TASKS_DATA_FILE`: Path for the JSON snapshot file.
+- Set `TASKS_DB_PATH` to an unused writable path for JSON snapshots. Leave it empty to disable writes.
 - `PRPL_OTEL_MODE`: Set to `stream` to print OTel spans on `stderr`.

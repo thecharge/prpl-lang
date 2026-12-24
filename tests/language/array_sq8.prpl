@@ -1,0 +1,11 @@
+use `std/array` as num
+
+let samples = [-1000.0, -127.0, -126.5001, -126.5, -126.4999, -1.5, -0.5, 0.0, 0.5, 1.5, 126.4999, 126.5, 127.0, 1000.0]
+let codes = num.quantize_sq8(samples, -127.0, 127.0)
+let packed = num.values(num.array(samples))
+print(codes)
+print(num.quantize_sq8(packed, -127.0, 127.0))
+print(dot_i8(codes, codes), norm2_i8(codes))
+print(num.quantize_sq8([-2.0, 0.0, 2.0], -1.0, 1.0))
+print(num.quantize_sq8(num.values(num.sqrt(num.array([-1.0, 0.0, 1.0, 4.0]))), 0.0, 2.0))
+print(num.quantize_sq8(num.values(num.zeros([0])), -1.0, 1.0))

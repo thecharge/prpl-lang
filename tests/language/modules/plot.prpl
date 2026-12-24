@@ -1,0 +1,52 @@
+// lesson: Compare two series in the same units. Keep the missing reading as a gap. Save the drawing as SVG text and PNG bytes.
+use `std/plot` as p
+use `std/frame` as df
+
+let canvas = p.figure(8.0, 4.0, 100, `#ffffff`)
+let panels = p.subplots(canvas, 1, 2)
+let left = p.axes(panels, 0)
+let timed = p.xlim(left, 0.0, 4.0)
+let ranged = p.ylim(timed, 0.0, 10.0)
+let ticks = p.xticks(ranged, [0.0, 2.0, 4.0], [`0`, `2`, `4`])
+let scale = p.yticks(ticks, [0.0, 5.0, 10.0], [`0`, `5`, `10`])
+let named = p.title(scale, `Sofia`)
+let time = p.xlabel(named, `Time (s)`)
+let height = p.ylabel(time, `Height (m)`)
+let samples = p.plot(height, [0.0, 1.0, 2.0, 3.0, 4.0], [2.0, 4.0, null, 6.0, 8.0], `Sensor`, `#1646be`)
+let checks = p.scatter(samples, [1.0, 3.0], [4.1, 6.1], `Manual`, [`#b33712`, `#098367`])
+let note = p.text(checks, 2.0, 5.0, `Gap`)
+let key = p.legend(note)
+let first = p.tight_layout(key)
+let right = p.axes(first, 1)
+let frame = p.axis(p.ylim(p.xlim(right, 0.0, 3.0), -2.0, 4.0), `equal`)
+let bars = p.bar(frame, [1.0, 2.0], [-1.0, 3.0], `Change`, `#315bc2`)
+let ranges = p.errorbar(bars, [1.0, 2.0], [-1.0, 3.0], [0.2, 0.5], `Uncertainty`, `#202530`)
+let chart = p.title(ranges, `Change in height (m)`)
+let svg = p.save_svg(chart)
+print(canvas.width, canvas.height, chart.columns, svg.len > 0)
+let screen = p.linear_scale(3.0, 0.0, 10.0, 0.0, 100.0, false)
+print(screen, p.linear_scale(screen, 0.0, 10.0, 0.0, 100.0, true))
+print(p.log_scale(10.0, 1.0, 100.0, 0.0, 100.0, false))
+// Compare the distribution with a second view of the same readings.
+let distribution = p.ylim(p.xlim(canvas, 0.0, 10.0), 0.0, 4.0)
+let readings = [2.0, 4.0, 6.0, 8.0]
+let counts = p.hist(distribution, readings, [0.0, 5.0, 10.0], `Count`, `#204db4`)
+let summary = p.boxplot(ranged, readings, `Height`, `#7948a9`)
+let interval = p.fill_between(ranged, [0.0, 1.0], [1.8, 3.8], [2.2, 4.2], `Band`, `#a6c2ff`)
+let grid = [[2.0, 4.0], [6.0, 8.0]]
+let image = p.imshow(canvas, grid, 2.0, 8.0)
+let level = p.contour(image, grid, 5.0, `5 m`, `#101010`)
+let heat = p.colorbar(level)
+print(p.save_svg(counts).len > 0, p.save_svg(summary).len > 0, p.save_svg(interval).len > 0, p.save_svg(heat).len > 0)
+let readings_table = df.read_csv([`seconds,height\n0,2.0\n1,4.0\n2,NA\n3,6.0\n4,8.0`], [`i32`, `f64`], `NA`)
+let pairs = p.scatter_matrix(canvas, readings_table, [`height`, `seconds`])
+let page = p.show(pairs)
+print(pairs.rows, pairs.columns, page.len > 0)
+let png = p.save_png(chart)
+print(png[0], png[1], png[2], png[3])
+// expect: 800 400 2 true
+// expect: 30.0 3.0
+// expect: 50.0
+// expect: true true true true
+// expect: 2 2 true
+// expect: 137 80 78 71

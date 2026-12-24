@@ -1,59 +1,53 @@
-# Structured Logging and Observability (OTel)
+# Find the request behind a log entry
 
-PRPL provides built-in structured JSON logging, automatic OpenTelemetry (OTel) spans, and native OTLP telemetry.
+Follow [Serve a typed HTTP request](http-services.md) first.
+The compiled server writes both structured logs and timed spans to `search.jsonl` through standard error.
+A log tells you what the handler accepted. A span tells you how long the handler ran.
 
-## 1. Structured JSON Logging
+## Find the two accepted searches
 
-PRPL HTTP servers emit structured newline-delimited JSON logs (`level`, `time`, `msg`, `trace_id`).
-For application logs, format structured records with `std/json` and `std/time`:
+The handler records only the validated page size.
 
-```prpl
-use `std/json`
-use `std/time`
-
-fn log_event(level: text, msg: text, req_id: text) {
-    let entry = {
-        ts_ms: time.utc_now_ms(),
-        level: level,
-        msg: msg,
-        request_id: req_id,
-    }
-    print(json.format(entry))
-}
+```prpl local
+let _ = log.info(`search.accepted`, { limit: limit })
 ```
 
-## 2. Automatic OpenTelemetry Spans (`@span`)
+Read the file with a text editor or use `jq` from the directory where you started the server.
 
-Attach `` @span(`name`) `` to any function or HTTP handler:
-
-```prpl
-@span(`orders.create`)
-@post(`/orders`)
-fn create_order(req: record): record {
-    return http.json(201, { ok: true })
-}
+```sh
+jq -c 'select(.msg == "search.accepted") | [.msg,.limit]' search.jsonl
 ```
 
-Enable OTel export in `pkg.toml` or via environment variables:
+The five requests produce two matching log entries.
 
-```toml
-[otel]
-mode = "json"
+```text
+["search.accepted",2]
+["search.accepted",10]
 ```
 
-Every completed span records:
-- `trace_id`, `span_id`, and `parent_span_id` (W3C `traceparent` compatible)
-- `duration_ns`, `rss_bytes`, `rss_peak_bytes`, and `arena_resets`
-- JSON-escaped span names and node IDs.
+The duplicate page size returns before the log call. The two POST requests use a different handler.
+The VM writes these application logs to standard output. The example uses the standalone binary for request tracing.
 
-## 3. Request Tracing Across Services (`x-request-id` + `traceparent`)
+## Match a log to its span
 
-Forward `x-request-id` (RFC 9562 UUIDv7 via `iso.uuid_v7()`) and `traceparent` on outbound `http.fetch` calls so traces stay connected end to end.
-See `examples/opencode_server/provider/lib.prpl` for a full working production example.
+```sh
+jq -c 'select(.msg == "search.accepted" or .name == "http.GET /search") | [.trace_id,.span_id,.duration_ns]' search.jsonl
+```
 
-## 4. Production OTLP + PromQL Engine (`examples/observability_otlp`)
+Look for the same `trace_id` and `span_id` on a log and a timed record.
+The log has no duration, so the last column shows `null`. The handler span reports nanoseconds.
+The second accepted search has its own trace ID. Look at [parent spans](observability-otel.md) to follow nested calls.
 
-PRPL ships a full 3-package OTLP + PromQL observability engine running inside a 64 MB memory budget:
-- Ingests real wire-format OTLP protobuf metrics (`/v1/metrics`), logs (`/v1/logs`), traces (`/v1/traces`), and Prometheus text lines.
-- Evaluates PromQL instant, range, subquery, and `{label="val"}` queries.
-- Supports disaster-recovery snapshots and cold-restart recovery.
+## Follow an upstream call
+
+The native gateway in `examples/gateway/server.prpl` names its calls `gateway.failover` and `gateway.forward`.
+With tracing enabled, a valid version 00 `traceparent` supplies the trace and parent IDs.
+Malformed or repeated headers start a fresh trace. Each forwarded lookup carries the active span as its parent.
+The separate `x-request-id` identifies the lookup for the application.
+
+Keep request bodies, authorization values and cookies out of log fields.
+The gateway benchmark tests a synthetic private value and verifies its absence from captured traces.
+The test covers the example's selected fields. Review your own application fields before sharing a capture.
+
+The local JSON lines are useful without a collector.
+For a separate ingestion example, inspect `examples/observability_otlp` and its fixtures.

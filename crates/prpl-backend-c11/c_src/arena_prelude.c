@@ -55,6 +55,43 @@ static inline const uint8_t *prpl_memchr_simd(const uint8_t *hay, size_t len, ui
     return NULL;
 }
 
+static inline uint8_t prpl_byte_freq_rank(uint8_t b) {
+    /* Lower rank = rarer byte in logs/English text (R12). */
+    static const uint8_t k_common[26] = {/* a..z */ 22,
+                                         10,
+                                         15,
+                                         16,
+                                         25,
+                                         12,
+                                         11,
+                                         18,
+                                         21,
+                                         3,
+                                         7,
+                                         15,
+                                         13,
+                                         20,
+                                         21,
+                                         11,
+                                         1,
+                                         18,
+                                         19,
+                                         24,
+                                         14,
+                                         8,
+                                         9,
+                                         4,
+                                         10,
+                                         2};
+    if (b >= 'a' && b <= 'z')
+        return k_common[b - 'a'];
+    if (b >= 'A' && b <= 'Z')
+        return (uint8_t)(k_common[b - 'A'] / 2u);
+    if (b == ' ' || b == '0' || b == '1' || b == '2' || b == '=' || b == '-' || b == ':')
+        return 26u;
+    return 6u;
+}
+
 static inline const uint8_t *prpl_memmem_simd(const uint8_t *hay, size_t hlen, const uint8_t *ned,
                                               size_t nlen) {
     if (nlen == 0u)
@@ -63,19 +100,27 @@ static inline const uint8_t *prpl_memmem_simd(const uint8_t *hay, size_t hlen, c
         return NULL;
     if (nlen == 1u)
         return prpl_memchr_simd(hay, hlen, ned[0]);
-    uint8_t first = ned[0];
-    uint8_t last = ned[nlen - 1u];
+    size_t anchor = 0u;
+    uint8_t best_rank = prpl_byte_freq_rank(ned[0]);
+    for (size_t i = 1u; i < nlen; ++i) {
+        uint8_t r = prpl_byte_freq_rank(ned[i]);
+        if (r < best_rank) {
+            best_rank = r;
+            anchor = i;
+        }
+    }
+    uint8_t needle_byte = ned[anchor];
+    uint8_t check_byte = ned[anchor == 0u ? nlen - 1u : 0u];
+    size_t check_off = anchor == 0u ? nlen - 1u : 0u;
     size_t limit = hlen - nlen + 1u;
     size_t pos = 0u;
     while (pos < limit) {
-        const uint8_t *hit = prpl_memchr_simd(hay + pos, limit - pos, first);
+        const uint8_t *hit = prpl_memchr_simd(hay + pos + anchor, limit - pos, needle_byte);
         if (!hit)
             return NULL;
-        size_t idx = (size_t)(hit - hay);
-        if (hay[idx + nlen - 1u] == last &&
-            (nlen <= 2u || memcmp(hay + idx + 1u, ned + 1u, nlen - 2u) == 0)) {
+        size_t idx = (size_t)(hit - hay) - anchor;
+        if (hay[idx + check_off] == check_byte && memcmp(hay + idx, ned, nlen) == 0)
             return hay + idx;
-        }
         pos = idx + 1u;
     }
     return NULL;
@@ -108,13 +153,20 @@ static void prpl_volatile_zero_rt(void *p, size_t n) {
 #define ASAN_UNPOISON_MEMORY_REGION(p, n) ((void)0)
 #endif
 
+static PRPL_TLS int g_prpl_allocation_line = 0;
+static inline int prpl_allocation_site(int line) {
+    volatile int previous = g_prpl_allocation_line;
+    g_prpl_allocation_line = line;
+    return previous;
+}
+
 static PRPL_TLS int64_t g_prpl_live_bytes = 0;
 static void pv_mem_account(int64_t bytes);
 static void pv_mem_release(int64_t bytes);
 
 static void prpl_charge_raw(size_t n) {
     if (n > (size_t)INT64_MAX - 16u) {
-        prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, 0);
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, g_prpl_allocation_line);
         return;
     }
     pv_mem_account((int64_t)(((n ? n : 1u) + 15u) & ~(size_t)15u));

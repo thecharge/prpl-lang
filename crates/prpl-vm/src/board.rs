@@ -61,14 +61,15 @@ impl Slot {
 
 #[derive(Default)]
 struct Interns {
-    rows: BTreeMap<String, usize>,
+    // JSON provenance belongs to the slot. Plain text can share its bytes.
+    rows: BTreeMap<String, (usize, bool)>,
     ids: HashMap<Arc<str>, usize>,
     blocks: Vec<Option<(Arc<str>, usize)>>,
     free: Vec<usize>,
 }
 
 impl Interns {
-    fn insert(&mut self, key: String, text: String) {
+    fn insert(&mut self, key: String, text: String, json: bool) {
         let id = if let Some(id) = self.ids.get(text.as_str()) {
             *id
         } else {
@@ -84,11 +85,11 @@ impl Interns {
         if let Some((_, count)) = &mut self.blocks[id] {
             *count += 1;
         }
-        self.rows.insert(key, id);
+        self.rows.insert(key, (id, json));
     }
 
     fn remove(&mut self, key: &str) -> bool {
-        let Some(id) = self.rows.remove(key) else {
+        let Some((id, _)) = self.rows.remove(key) else {
             return false;
         };
         if let Some((text, count)) = &mut self.blocks[id] {
@@ -102,10 +103,14 @@ impl Interns {
         true
     }
 
-    fn text(&self, key: &str) -> Option<&str> {
-        self.blocks[*self.rows.get(key)?]
-            .as_ref()
-            .map(|(text, _)| text.as_ref())
+    fn value(&self, key: &str) -> Option<Value> {
+        let &(id, json) = self.rows.get(key)?;
+        let text = self.blocks[id].as_ref()?.0.to_string();
+        Some(if json {
+            Value::JsonText(text)
+        } else {
+            Value::Text(text)
+        })
     }
 }
 
@@ -118,16 +123,20 @@ fn dense(key: &str, len: usize) -> Option<usize> {
 impl Board {
     pub(crate) fn open(args: &[Value], line: usize) -> Result<Self, Control> {
         let field = match args {
-            [] | [Value::Text(_)] => return Ok(Self::default()),
+            [] | [Value::Text(_) | Value::JsonText(_)] => return Ok(Self::default()),
             [Value::Record(fields)] if fields.len() == 1 => {
                 fields.get(prpl_constants::memory::FIELD)
             }
             _ => None,
         };
         let policy = match field {
-            Some(Value::Text(s)) if s == EXCLUSIVE => Policy::Exclusive(Vec::new()),
-            Some(Value::Text(s)) if s == COW => Policy::Cow(BTreeMap::new()),
-            Some(Value::Text(s)) if s == DEDUP => Policy::Dedup(Interns::default()),
+            Some(Value::Text(s) | Value::JsonText(s)) if s == EXCLUSIVE => {
+                Policy::Exclusive(Vec::new())
+            }
+            Some(Value::Text(s) | Value::JsonText(s)) if s == COW => Policy::Cow(BTreeMap::new()),
+            Some(Value::Text(s) | Value::JsonText(s)) if s == DEDUP => {
+                Policy::Dedup(Interns::default())
+            }
             _ => {
                 return Err(Control::Fault(VmFault::new(
                     prpl_diag::code::F005,
@@ -150,7 +159,7 @@ impl Board {
             return slot.as_ref().map(Slot::load);
         }
         match key {
-            Value::Text(name) => self.get(name),
+            Value::Text(name) | Value::JsonText(name) => self.get(name),
             other => self.get(&crate::value::show_value(other)),
         }
     }
@@ -166,8 +175,8 @@ impl Board {
             }
             Policy::Cow(rows) => return rows.get(key).map(|v| (**v).clone()),
             Policy::Dedup(pool) => {
-                if let Some(text) = pool.text(key) {
-                    return Some(Value::Text(text.to_owned()));
+                if let Some(value) = pool.value(key) {
+                    return Some(value);
                 }
             }
             Policy::Default => {}
@@ -215,7 +224,8 @@ impl Board {
             Policy::Dedup(pool) => {
                 let found = pool.remove(&key) | self.named.remove(&key).is_some();
                 match value {
-                    Some(Value::Text(text)) => pool.insert(key, text),
+                    Some(Value::Text(text)) => pool.insert(key, text, false),
+                    Some(Value::JsonText(text)) => pool.insert(key, text, true),
                     Some(other) => {
                         self.named.insert(key, other);
                     }
@@ -342,6 +352,40 @@ mod tests {
     }
 
     #[test]
+    fn deleting_nested_storage_releases_only_the_selected_payload() {
+        for policy in [
+            Policy::Default,
+            Policy::Exclusive(Vec::new()),
+            Policy::Cow(BTreeMap::new()),
+            Policy::Dedup(Interns::default()),
+        ] {
+            let mut board = Board {
+                policy,
+                ..Board::default()
+            };
+            let mut insert = |key: &str| {
+                let items: Arc<[Value]> = Arc::from([Value::Text(key.to_owned())]);
+                let weak = Arc::downgrade(&items);
+                let row = Value::Record(indexmap::IndexMap::from([(
+                    "items".to_owned(),
+                    Value::InputList(items),
+                )]));
+                board.replace(key.to_owned(), Some(Value::List(vec![row])));
+                weak
+            };
+            let neighbor = insert("0");
+            let removed = insert("1");
+            assert!(removed.upgrade().is_some());
+            assert!(board.replace("1".to_owned(), None));
+            assert!(removed.upgrade().is_none());
+            assert_eq!(neighbor.strong_count(), 1);
+            assert_eq!(board.keys(), ["0"]);
+            drop(board);
+            assert!(neighbor.upgrade().is_none());
+        }
+    }
+
+    #[test]
     fn shared_journal_detaches_only_after_a_loan() {
         let mut b = Board {
             policy: Policy::Cow(BTreeMap::new()),
@@ -369,7 +413,7 @@ mod tests {
     fn intern_handles_retire_only_on_last_delete() {
         let mut pool = Interns::default();
         for i in 0..80 {
-            pool.insert(i.to_string(), format!("group {}", i % 12));
+            pool.insert(i.to_string(), format!("group {}", i % 12), false);
         }
         assert_eq!(pool.ids.len(), 12);
         assert_eq!(pool.rows["0"], pool.rows["12"]);
@@ -378,8 +422,65 @@ mod tests {
             assert!(pool.remove(&i.to_string()));
         }
         assert!(!pool.ids.contains_key("group 0"));
-        pool.insert("new".into(), "fresh".into());
+        pool.insert("new".into(), "fresh".into(), false);
         assert_eq!(pool.rows["new"], handle);
         assert_eq!(pool.blocks.len(), 12);
+        assert_eq!(pool.value("new"), Some(Value::Text("fresh".into())));
+        pool.insert("j".into(), "{\"ok\":true}".into(), true);
+        assert_eq!(
+            pool.value("j"),
+            Some(Value::JsonText("{\"ok\":true}".into()))
+        );
+        assert_eq!(pool.value("missing"), None);
+    }
+
+    #[test]
+    fn board_open_selects_requested_policy_or_faults() {
+        let mk = |name: &str| {
+            Value::Record(indexmap::IndexMap::from([(
+                prpl_constants::memory::FIELD.to_owned(),
+                Value::Text(name.to_owned()),
+            )]))
+        };
+        assert!(matches!(
+            Board::open(&[mk(EXCLUSIVE)], 1),
+            Ok(Board {
+                policy: Policy::Exclusive(_),
+                ..
+            })
+        ));
+        assert!(matches!(
+            Board::open(&[mk(COW)], 1),
+            Ok(Board {
+                policy: Policy::Cow(_),
+                ..
+            })
+        ));
+        assert!(matches!(
+            Board::open(&[mk(DEDUP)], 1),
+            Ok(Board {
+                policy: Policy::Dedup(_),
+                ..
+            })
+        ));
+        assert!(Board::open(&[], 1).is_ok());
+        assert!(matches!(
+            Board::open(&[mk("bogus")], 7),
+            Err(Control::Fault(f)) if f.code == prpl_diag::code::F005 && f.line == 7
+        ));
+    }
+
+    #[test]
+    fn dense_key_validation_rejects_noncanonical_indices() {
+        for (key, len, want) in [
+            ("0", 0, Some(0)),
+            ("1", 1, Some(1)),
+            ("2", 1, None),
+            ("01", 5, None),
+            ("+1", 5, None),
+            ("abc", 5, None),
+        ] {
+            assert_eq!(dense(key, len), want);
+        }
     }
 }

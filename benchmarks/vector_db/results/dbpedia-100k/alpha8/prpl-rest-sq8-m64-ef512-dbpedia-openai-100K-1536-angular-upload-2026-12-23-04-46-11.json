@@ -1,0 +1,28 @@
+{
+  "params": {
+    "experiment": "prpl-rest-sq8-m64-ef512",
+    "engine": "qdrant_native",
+    "dataset": "dbpedia-openai-100K-1536-angular",
+    "parallel": 16,
+    "batch_size": 1024,
+    "hnsw_config": {
+      "m": 64,
+      "ef_construct": 512
+    },
+    "quantization_config": {
+      "scalar": {
+        "type": "int8",
+        "quantile": 0.99,
+        "always_ram": true
+      }
+    },
+    "optimizers_config": {
+      "max_optimization_threads": 0
+    }
+  },
+  "results": {
+    "post_upload": {},
+    "upload_time": 16.361657727044076,
+    "total_time": 56.37671739212237
+  }
+}

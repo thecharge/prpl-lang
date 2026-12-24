@@ -1,0 +1,107 @@
+// lesson: Keep missing readings separate from real zeroes. Choose rows by station label or position.
+use `std/frame` as df
+
+let stations = df.Index([`bay`, `hill`, `hill`, `lake`])
+let counts = df.column(`count`, `i64`, [0, 9, 0, 7], [true, true, false, true])
+let notes = df.column(`note`, `text`, [``, `sun`, ``, `rain`], [true, true, false, true])
+let readings = df.new(stations, [`note`, `count`], [counts, notes])
+print(readings.rows, readings.names)
+print(df.values(readings, `count`), df.isna(readings, `count`))
+let hills = df.loc(readings, `hill`, `hill`)
+print(hills.index, df.values(hills, `note`))
+print(df.iloc(readings, -2, 4).index)
+print(df.head(readings, 10).index, df.tail(readings, -1).index)
+let valid = df.filter(readings, [true, true, false, true])
+let view = df.select(valid, [`count`, `note`])
+print(view.names, df.values(view, `count`))
+let revised = df.rename(df.drop(view, `note`), `count`, `total`)
+print(revised.names, readings.names)
+let zones = df.Categorical([`west`, `east`, `west`], [`east`, `west`, `north`])
+print(zones.categories, zones.codes)
+
+print(df.positions(stations, `hill`))
+let indexed = df.reset_index(readings, `station`)
+print(df.values(df.unique(indexed, `station`), `station`))
+let totals = df.value_counts(indexed, `station`, true)
+print(df.values(totals, `value`), df.values(totals, `count`))
+print(df.sort_values(readings, `count`, true).index)
+let joined = df.concat(df.head(readings, 2), df.tail(readings, 2))
+print(df.values(df.drop_duplicates(df.reset_index(joined, `name`), [`name`], `last`), `name`))
+print(df.dropna(readings, [`count`]).index)
+let filled = df.fillna(readings, `count`, -1)
+print(df.values(filled, `count`), df.values(readings, `count`))
+let site = df.column(`site`, `i32`, [1, 2, 2, 3], [true, true, true, true])
+let numbered = df.assign(indexed, site)
+print(numbered.names, numbered.index)
+let corrected = df.replace(df.copy(readings), `count`, 9, 10)
+print(df.values(corrected, `count`))
+
+let groups = df.groupby(indexed, [`station`], true)
+print(groups.sizes, df.values(df.count(groups, `count`), `count`), df.values(df.sum(groups, `count`), `sum`))
+print(df.values(df.mean(groups, `count`), `mean`), df.values(df.min(groups, `count`), `min`), df.values(df.max(groups, `count`), `max`))
+print(df.agg(groups, `count`, [`count`, `sum`, `mean`]).names)
+
+let regions = df.new([`bay`, `hill`, `lake`], [`region`], [df.column(`region`, `i32`, [1, 2, 3], [true, true, true])])
+let enriched = df.join(readings, regions, `left`)
+print(enriched.index, df.values(enriched, `region`))
+let matched = df.merge(indexed, df.reset_index(regions, `station`), [`station`], `inner`)
+print(matched.names, df.values(matched, `region`))
+
+// Read two chunks. Midnight in Sofia is 22:00 UTC before the spring clock change.
+let chunks = [`ms,station,litres\n1743285600000,bay,3\n1743289200000,hill,`, `2\n1743292800000,bay,5`]
+let samples = df.read_csv(chunks, [`i64`, `text`, `text`], `NA`)
+let litres = df.astype(samples, `litres`, `i64`)
+let scaled = df.rename(df.apply(litres, `litres`, `i64`, `i64`, n => n * 1000), `litres`, `ml`)
+let daily = df.resample(scaled, `ms`, `ml`, `day`, `Europe/Sofia`, `sum`)
+print(daily.index, df.values(daily, `ml`))
+let window = df.rolling(litres, `litres`, 2, 1, `mean`, df.head(litres, 0))
+print(df.values(window.result, `litres`), window.carry.rows)
+let summary = df.describe(litres, [`litres`])
+print(df.values(df.loc(summary, `25%`, `75%`), `litres`))
+let by_time = df.pivot_table(litres, `ms`, `station`, `litres`, `sum`)
+let long = df.melt(df.reset_index(by_time, `ms`), [`ms`], [`bay`, `hill`])
+let observed = df.dropna(long, [`value`])
+let csv = df.to_csv(observed, `NA`)
+let copy = df.read_csv([csv], [`i64`, `text`, `i64`], `NA`)
+print(df.values(copy, `variable`), df.values(copy, `value`))
+
+// Store all columns, then read just the measurements. The byte list stays in memory.
+let archived = df.to_parquet(litres)
+let projected = df.read_parquet(archived, [`litres`])
+print(projected.names, df.values(projected, `litres`))
+
+// Keep tenths as integers. A bad row returns its number and no partial totals.
+let batch = df.group_fixed(`bay;1.2\nhill;0.0\nbay;-0.1`, `;`, 1)
+for row in batch.groups { print(row.key, row.total, row.count) }
+let rejected = df.group_fixed(`bay;1.2\nhill;?`, `;`, 1)
+print(rejected.error_row, rejected.groups.len)
+// expect: 4 ["note", "count"]
+// expect: [0, 9, 0, 7] [false, false, true, false]
+// expect: ["hill", "hill"] ["sun", ""]
+// expect: ["hill", "lake"]
+// expect: ["bay", "hill", "hill", "lake"] ["hill", "hill", "lake"]
+// expect: ["count", "note"] [0, 9, 7]
+// expect: ["total"] ["note", "count"]
+// expect: ["east", "west", "north"] [1, 0, 1]
+// expect: [1, 2]
+// expect: ["bay", "hill", "lake"]
+// expect: ["hill", "bay", "lake"] [2, 1, 1]
+// expect: ["bay", "lake", "hill", "hill"]
+// expect: ["bay", "hill", "lake"]
+// expect: ["bay", "hill", "lake"]
+// expect: [0, 9, -1, 7] [0, 9, 0, 7]
+// expect: ["station", "note", "count", "site"] [0, 1, 2, 3]
+// expect: [0, 10, 0, 7]
+// expect: [1, 2, 1] [1, 1, 1] [0, 9, 7]
+// expect: [0.0, 9.0, 7.0] [0, 9, 7] [0, 9, 7]
+// expect: ["station", "count", "sum", "mean"]
+// expect: ["bay", "hill", "hill", "lake"] [1, 2, 2, 3]
+// expect: ["station", "note", "count", "region"] [1, 2, 2, 3]
+// expect: ["2025-03-30"] [10000]
+// expect: [3.0, 2.5, 3.5] 1
+// expect: [2.5, 3.0, 4.0]
+// expect: ["bay", "bay", "hill"] [3, 5, 2]
+// expect: ["litres"] [3, 2, 5]
+// expect: bay 11 2
+// expect: hill 0 1
+// expect: 2 0

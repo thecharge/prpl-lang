@@ -1,24 +1,20 @@
 # Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`
-PRPL uses zero garbage collection.
-Scoped arenas free every allocation in O(1) time when a block exits.
-`mem.limit(14<MB>)` caps all allocations inside the block.
+Keep three recent readings and a separate counter. Which values survive the fourth write?
+A ring has a fixed number of positions. A board associates a value with a name.
 
-## Swappable Memory Backends (`pkg.toml`)
-Choose a backend in `[memory]` without changing PRPL code.
+## Follow the writes
+1. Add the integers from one through ten. The sum is 55.
+2. Push 10, 20 and 30 into the ring. All three positions are full.
+3. Push 40. It replaces 10. Reading from oldest to newest now gives 20, 30 and 40.
+4. Store 7 under `hits` on the board. The ring still contains the same three readings.
 
-| Backend | Best For | Limits & Spill |
-| :--- | :--- | :--- |
-| `tree` | Request-scoped APIs and pipelines | 64 KiB arena pages; O(1) bulk reset; optional disk spill |
-| `slab` | Long-lived services with mixed object sizes | Segregated size classes with CLOCK eviction |
-| `fixed_slab` | Bare-metal embedded MCUs (`no_std`) | Static pre-allocated buffer; zero OS heap |
-| `heap` | FFI interop and standard allocator parity | Direct OS allocator under `mem.limit` accounting |
+## Limit the calculation
+`mem.limit` sets a budget for managed storage inside the block. The example uses 14 MB.
+The fallback ends the program if the calculation exceeds that budget.
+The ring and board are created after the block. They have separate lifetimes.
 
-<!-- ANIM:memory-backends -->
-
-## Step-by-Step: Bound Memory, Ring, and Board
-1. Wrap work in `mem.limit(14<MB>) { ... } or exit ...`.
-2. Use `Ring<T>` (`queue.ring(N)`) for fixed sliding windows.
-3. Use `Board<T>` (`board.open()`) for lock-free MVCC state across workers.
+[Compare four storage engines](../guides/memory-and-cluster.md#replay) with two ring sizes.
+Follow the copy of the first reading on the board after it leaves the ring.
 
 ```prpl
 use `std/mem`

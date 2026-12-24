@@ -1,0 +1,58 @@
+use `std/queue`
+
+fn probe_fixture(log: Ring<int>, data: int[], op: BusOp, value: int): int {
+    if op is BusOp.SpiConfigure { queue.push(log, -10 - value) }
+    if op is BusOp.SpiSelect { queue.push(log, -20) }
+    if op is BusOp.SpiExchange {
+        queue.push(log, value)
+        return data[queue.len(log) - 3]
+    }
+    if op is BusOp.SpiRelease {
+        queue.push(log, -30)
+        return data[6]
+    }
+    return 0
+}
+
+fn read_fixture(data: int[]): CanIdentity {
+    let events: Ring<int> = queue.ring(16)
+    return mcp2518fd_probe(3, 18, (op, value) => probe_fixture(events, data, op, value))
+}
+
+fn unexpected_probe(op: BusOp, value: int): int {
+    assert(false, `invalid probe touched SPI`)
+    return -4
+}
+
+test `MCP2518FD rejects unsupported modes and ambiguous expected IDs before select` {
+    for mode in [-1, 1, 2, 4] {
+        let reply = mcp2518fd_probe(mode, 18, unexpected_probe)
+        assert(reply.transfer.status is BusStatus.Invalid && !reply.matched, `mode`)
+    }
+    for id in [-1, 0, 255, 256] {
+        assert(!mcp2518fd_probe(3, id, unexpected_probe).matched, `ambiguous ID`)
+    }
+}
+
+@integration
+test `MCP2518FD reads DEVID and leaves other registers untouched` {
+    let events: Ring<int> = queue.ring(16)
+    let data = [11, 22, 18, 0, 0, 0, 0]
+    let id = mcp2518fd_probe(0, 18, (op, n) => probe_fixture(events, data, op, n))
+    assert(id.matched && id.device == 1 && id.revision == 2, `decode nibbles`)
+    assert(queue.items(events) == [-10, -20, 62, 20, 0, 0, 0, 0, -30], `one READ`)
+}
+
+@e2e
+test `MCP2518FD refuses incomplete or incompatible replies and retries cleanly` {
+    let short = read_fixture([0, 0, 18, -2, 0, 0, 0])
+    assert(!short.matched && short.transfer.status is BusStatus.Timeout, `timeout`)
+    let release = read_fixture([0, 0, 18, 0, 0, 0, -4])
+    assert(!release.matched && release.transfer.cleanup is BusStatus.Fault, `bad release`)
+    assert(!read_fixture([0, 0, 0, 0, 0, 0, 0]).matched, `all low`)
+    assert(!read_fixture([255, 255, 255, 255, 255, 255, 0]).matched, `all high`)
+    assert(!read_fixture([0, 0, 18, 0, 0, 1, 0]).matched, `reserved bits`)
+    let other = read_fixture([0, 0, 19, 0, 0, 0, 0])
+    assert(!other.matched && other.revision == 3, `revision mismatch`)
+    assert(read_fixture([0, 0, 18, 0, 0, 0, 0]).matched, `recovery`)
+}

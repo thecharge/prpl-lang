@@ -1,82 +1,79 @@
-# PRPL Design System, Day-0 Kit, and TUI Guide
+# Build a thermostat with two views
 
-PRPL treats visual design, motion, interaction, and accessibility as one typed contract.
-One DTCG 2025.10 token source drives TUI, Web, Desktop, Mobile, Embedded, and GPU targets.
+Open the [climate controller](../design-system.html). Raise the temperature to 22 °C.
+The slider moves and the terminal bar grows by one block.
+Both views get the new temperature from [the PRPL program](../examples/design_tokens_tui/main.prpl).
 
-Open the live interactive playground on [Design System & TUI Lab](../design-system.html).
+## Cancel a reset
 
-## Four Contracts in One Pipeline
+1. Focus **Control** and press the right arrow to open **Settings**.
+2. Enable **Eco mode** with Space. Move to **Heat** with the arrow keys.
+3. Enter `31` and press Enter. The field keeps focus and explains the valid range.
+4. Enter `22` and press Enter. Open **Reset** and press Escape.
+5. Check that the terminal still shows 22 °C on **Control**. Settings retains Eco and Heat.
+6. Open **Reset** again. Choose **Confirm reset** to return to 21 °C, Auto and Eco off.
 
-| Contract | Source | Checked For |
-| :--- | :--- | :--- |
-| Visual | DTCG 2025.10 JSON (`*.tokens.json`, `*.resolver.json`) | WCAG 2.2 AA/AAA contrast, Porter-Duff alpha, gamut, RGB565 drift |
-| Motion | DTCG durations + typed PRPL springs | Spring stability, reduced-motion policy, WCAG 2.3.1 flash safety (`<= 3 Hz`) |
-| Interaction | Typed PRPL state machines and intents | Keyboard reachability, zero keyboard traps, pointer cancellation |
-| Accessibility | Typed `Semantics` records (`role`, `name`, `live`) | Non-empty names per locale, valid role states, closed-functionality prompts |
+The example changes only its own state. It has no connection to a heating system.
 
-## Day-0 Kit Summary
+## Replay the same choices
 
-The Day-0 Kit ships ready for production with zero waivers:
-
-- **53 DTCG tokens + 3 springs:** surfaces, content, actions, status, borders, focus rings, spacing, radii, typography, and `spatial_default` / `spatial_fast` / `effects_default`.
-- **19 components on 10 state machines:** Screen, Stack, Scroll, Text, Icon, Button, Link, Checkbox, Switch, RadioGroup, and Tabs. It also includes Slider, TextField, Select, Disclosure, Dialog, Tooltip/Toggletip, Notice, and Progress.
-- **2 locales:** English (`en`) and Bulgarian (`bg` Cyrillic) to test glyph coverage and text growth.
-- **5 target paths + TUI + GPU/CPU fallback:**
-  - **TUI:** Live terminal dashboard with ANSI colors, contrast badges, and keyboard intents.
-  - **Web:** Semantic HTML, `@layer tokens`, `light-dark()`, `forced-colors`, and CSS `linear()` springs.
-  - **Desktop:** Slint `.slint` output with lazy AccessKit semantics.
-  - **Mobile:** SwiftUI and Android Jetpack Compose bindings with native springs.
-  - **Embedded:** Freestanding C11 LVGL `const` RGB565 + `Q2.14` flash tables (0 RAM) plus a 128-byte page renderer for CH32V003 1-bit displays.
-  - **GPU / CPU fallback:** WGSL compute compositing with bit-identical CPU fallback.
-
-## Reference App: Smart Climate Controller
-
-The full runnable package lives in [examples/design_tokens_tui/main.prpl](../examples/design_tokens_tui/main.prpl).
-It models all three reference screens from one typed PRPL source:
-
-1. **Control screen:** Target temperature slider (`16..30 °C`), eco-mode switch, Heat/Cool/Auto radio group, sync button, and progress bar.
-2. **Settings screen:** General/Network/Alerts tabs, advanced disclosure, Wi-Fi select, masked secret password, and email alert field.
-3. **Reset screen:** Consequential factory-reset confirmation dialog (`alertdialog`) and polite/assertive status notice.
-
-## Live Verified Screenshots
-
-Headless Chrome renders both interactive pages directly from PRPL inside WebAssembly with zero console errors.
-
-![Live btop TrueColor TUI and multi-target Design System Studio running in PRPL WASM](../assets/design-system-tui-live.png)
-
-![Live PRPL Pulse Monitor and Benchmark Lab running in PRPL WASM](../assets/pulse-live-wasm.png)
-
-## Keyboard Shortcuts and Accessibility
-
-Both studios support full keyboard control, `aria-pressed` states, and polite live regions:
-
-| Page | Keys | Action |
-| :--- | :--- | :--- |
-| Design System | `1`–`5` | Switch target (`TUI`, `Web`, `Desktop`, `LVGL`, `CH32V003`) |
-| Design System | `+` / `-`, `e`, `m` | Adjust target temperature, toggle Eco mode, cycle HVAC mode |
-| Design System | `t`, `c`, `l` | Toggle dark/light theme, high contrast, and EN/BG locale |
-| PRPL Pulse | `1`–`6`, `Space`, `r`, `l` | Switch target (`T1`–`T6`), pause monitor, open lab, switch locale |
-
-## Run, Test, and Prove Locally
+Run these commands from the PRPL checkout. Each invocation starts at 21 °C and prints the final frame.
 
 ```bash
-prpl prove examples/design_tokens_tui/main.prpl
+prpl run --vm examples/design_tokens_tui/main.prpl -- --terminal + settings eco heat reset cancel control
+prpl run --vm examples/design_tokens_tui/main.prpl -- --terminal + settings eco heat reset confirm
+```
+
+The first frame shows `22 °C`, a filled circle and `heat`. The second shows `21 °C`, an empty circle and `auto`.
+Omit the last word to inspect the preceding screen.
+
+Follow `action` in the program. It turns a key such as `+` into the intent `Intent.Increment`.
+The function `climate_step` applies that change and clamps the temperature.
+During reset it accepts only cancellation or confirmation.
+The browser passes each action to the same program in WebAssembly and updates existing controls to preserve focus.
+
+## Try another theme
+
+Choose **Light theme** and then **More contrast**. The text changes to black in both views.
+Choose **Български** to check how longer labels fit. Change **Motion** to **Off** to skip movement.
+
+The [token source](../examples/design_tokens_tui/brand.tokens.json) defines colors, sizes, spacing and durations.
+A role connects a purpose to a color. For example, `role.accent.dark` points to `color.accent.dark`.
+Edit that reference to `{color.blue.dark}` to try the blue accent.
+Run the generator again after restoring your choice.
+
+```bash
+python3 scripts/design_tokens.py --write
+python3 scripts/design_tokens.py
+```
+
+The first command updates the PRPL palette and editor stylesheet.
+The second checks for stale output. The site builder reads the same roles for documentation and benchmarks.
+
+## Read the source previews
+
+Choose **Desktop** under **Source previews**. Move the slider and find the new value in `target-c`.
+The mobile samples use the selected surface color. The MCU snippet packs red, green and blue into 5, 6 and 5 bits.
+The motion table stores every second sample as an integer. Divide a value by 16384 to recover its approximate position.
+
+The desktop, mobile and MCU snippets have no running target here.
+The color blend uses the CPU. The page has no GPU readback for this calculation.
+
+## Check the limits
+
+```bash
 prpl test examples/design_tokens_tui/main.prpl
-prpl run examples/design_tokens_tui/main.prpl
+prpl prove examples/design_tokens_tui/main.prpl
 python3 examples/design_tokens_tui/bench_design_system.py
 ```
 
-Verified Z3 SMT proof output from `prpl prove`:
+The tests compare each channel with integer rounding.
+Z3 checks the packed range and all three extracted channels for every 8-bit RGB input.
+It also checks the temperature clamp for inputs from −50 to 120 °C.
 
-```text
-PROVED RGB565 quantization always fits in 16 bits for every 8-bit channel: 1 obligation(s)
-PROVED climate target temperature slider always stays inside 16..30 C: 1 obligation(s)
-PROVED positive stiffness, damping, and mass guarantee a stable spring: 1 obligation(s)
-PROVED WCAG 2.3.1 rejects any animation above 3 flashes per second: 1 obligation(s)
-4 proved, 0 not proved
+The graph shows 21 positions over the selected duration. Full motion uses a unit mass starting at rest.
+A lightly damped spring can travel beyond the target and still be moving at the last sample.
+Reduced motion changes opacity in place. Off shows the final state immediately.
 
-PROVED MET-2 efficiency inherits the weakest source provenance label: 2 obligation(s)
-PROVED LAB-2 checksum mismatch always fails backend agreement: 1 obligation(s)
-PROVED MET-5 sampling rate stays strictly inside 0.2 to 10.0 Hz: 1 obligation(s)
-3 proved, 0 not proved
-```
+The [benchmark](../benchmarks.html?suite=design_tokens_tui) times native process startup, terminal output and source generation together.
+It measures 100 launches. Browser rendering and physical display updates need separate measurements.

@@ -18,6 +18,9 @@ pub struct LessonManifest {
 /// Published syntax reference consumed by the website and release bundle.
 pub const SYNTAX_REFERENCE: &str = "docs/PRPL-Syntax.md";
 
+/// Inline syntax programs have no separate chapter on disk.
+pub const SYNTAX_PROGRAMS: &str = "syntax/";
+
 /// Render the recipe, output and identity of a passing example.
 pub fn verified_example(recipe: &str, output: &str, name: &str, fingerprint: &str) -> String {
     format!(
@@ -59,6 +62,24 @@ impl LessonManifest {
 
 /// Published built-in guide generated after all catalog examples pass.
 pub const BUILTIN_REFERENCE: &str = "docs/guides/stdlib-reference.md";
+
+/// Render offline output next to the separately checked loopback example.
+pub fn clock_reference(source: &str, output: &str) -> String {
+    format!(
+        include_str!("../templates/clock-reference.md.in"),
+        source = source,
+        output = output.trim_end()
+    )
+}
+
+/// Render validated operations and their compiler-owned diagnostics.
+pub fn validation_reference(rows: &str, diagnostics: &str) -> String {
+    format!(
+        include_str!("../templates/validation-reference.md.in"),
+        rows = rows,
+        diagnostics = diagnostics
+    )
+}
 
 /// Show a tested call with its registered signature and captured output.
 pub fn builtin_example(

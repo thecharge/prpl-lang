@@ -21,13 +21,40 @@ pub struct Decorator {
     pub line: usize,
 }
 
+/// A file-local import name and its exact source range.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImportAlias {
+    /// Identifier after `as`.
+    pub name: String,
+    /// Identifier bytes without the `as` keyword.
+    pub span: Span,
+    /// Qualified uses of this local name, excluding shadowed expressions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<Span>,
+}
+
+/// Name used to select module exports inside the importing file.
+pub fn import_name<'a>(path: &'a str, alias: Option<&'a ImportAlias>) -> &'a str {
+    if let Some(alias) = alias {
+        return &alias.name;
+    }
+    let tail = path.rsplit('/').next().unwrap_or(path);
+    tail.split('@').next().unwrap_or(tail)
+}
+
 /// Top-level declaration or statement.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Item {
-    /// `use "pkg/path"`
+    /// A canonical package path with an optional local name.
     Use {
         /// Package path string without quotes.
         path: String,
+        /// Range of the original path literal including delimiters.
+        #[serde(default)]
+        path_span: Span,
+        /// Local binding, independent of resolution and lock identity.
+        #[serde(default)]
+        alias: Option<ImportAlias>,
         /// 1-based line.
         line: usize,
     },
@@ -304,10 +331,19 @@ pub enum Stmt {
     },
 }
 
-/// Check for yields owned by this loop, excluding nested loops.
+/// Statement loops and branches share the current yield destination. A loop
+/// used as the value of a binding or another expression has its own collector.
 pub fn block_has_yield(block: &Block) -> bool {
-    block.stmts.iter().any(|s| match s {
+    block.stmts.iter().any(statement_yields)
+}
+
+fn statement_yields(stmt: &Stmt) -> bool {
+    match stmt {
         Stmt::Yield { .. } => true,
+        Stmt::Expr {
+            expr: Expr::For { body, .. },
+            ..
+        } => block_has_yield(body),
         Stmt::If {
             then_block,
             else_branch,
@@ -316,11 +352,12 @@ pub fn block_has_yield(block: &Block) -> bool {
             block_has_yield(then_block)
                 || match else_branch {
                     Some(ElseBranch::Block(b)) => block_has_yield(b),
-                    _ => false,
+                    Some(ElseBranch::ElseIf(next)) => statement_yields(next),
+                    None => false,
                 }
         }
         _ => false,
-    })
+    }
 }
 
 /// Else branch of an `if` statement.
@@ -345,19 +382,6 @@ pub enum AssignOp {
     Mul,
     /// `/=`
     Div,
-}
-
-impl AssignOp {
-    /// Map a compound assignment operator to its binary operator (`+=` → `+`).
-    pub const fn binary(self) -> Option<BinOp> {
-        match self {
-            AssignOp::Set => None,
-            AssignOp::Add => Some(BinOp::Add),
-            AssignOp::Sub => Some(BinOp::Sub),
-            AssignOp::Mul => Some(BinOp::Mul),
-            AssignOp::Div => Some(BinOp::Div),
-        }
-    }
 }
 
 /// Binary operator.
@@ -391,6 +415,8 @@ pub enum BinOp {
     Rem,
     /// `^`
     Pow,
+    /// Integer mask or shift.
+    Bit(crate::bitwise::BitOp),
 }
 
 /// Unary operator.
@@ -400,6 +426,8 @@ pub enum UnaryOp {
     Neg,
     /// `!x`
     Not,
+    /// `~x`
+    Complement,
 }
 
 /// Segment of an interpolated string literal.
@@ -470,6 +498,9 @@ pub enum Expr {
     Int {
         /// Numeric value.
         value: i64,
+        /// A prefixed literal whose high bit represents an unsigned magnitude.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unsigned_pattern: bool,
         /// Optional physical unit text.
         unit: Option<String>,
         /// 1-based line.
@@ -514,6 +545,9 @@ pub enum Expr {
     },
     /// Identifier reference.
     Ident {
+        /// Whether the caller wrote an explicit mutable argument marker.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        mut_arg: bool,
         /// Source token for diagnostics and editor selections.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         span: Option<crate::Span>,
@@ -599,6 +633,9 @@ pub enum Expr {
     },
     /// Error/optional handler `x or action`.
     Or {
+        /// Operator and unparenthesized operand boundaries for a word default.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        boundary: Option<std::sync::Arc<crate::word_or::Boundary>>,
         /// Left fallible/optional expression.
         left: Box<Expr>,
         /// Handler action.
@@ -770,6 +807,17 @@ pub enum ListPatItem {
 /// Type expression (`S-TYP-1` to `S-TYP-35`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum TypeExpr {
+    /// A mapped declaration before specialization.
+    Mapped(Box<crate::mapped::Mapping>),
+    /// One exact scalar value with its original source range.
+    Literal(LiteralType, Span),
+    /// A text dictionary with optional narrower, explicitly declared fields.
+    Indexed {
+        /// Ordered, canonical named fields.
+        fields: Vec<RecordFieldDecl>,
+        /// The constraint shared by every present key.
+        index: Box<TextIndex>,
+    },
     /// Named type with optional generic/unit arguments (`int`, `float<m/s>`, `Page<T, 10>`).
     Named {
         /// 1 or 2 path segments (`Person` or `pkg.Person`).
@@ -860,9 +908,45 @@ pub enum LimitBound {
     Ident(String),
 }
 
+/// A literal type cannot contain an expression evaluated at runtime.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LiteralType {
+    /// Exact text.
+    Text(String),
+    /// Exact signed integer.
+    Int(i64),
+    /// Exact truth value.
+    Bool(bool),
+}
+
+/// A text index signature. Its binder does not declare a field.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TextIndex {
+    /// Restrict writes through a mapped view.
+    #[serde(default)]
+    pub readonly: bool,
+    /// Local key name.
+    pub binder: String,
+    /// Bracketed key range.
+    pub span: Span,
+    /// First source line.
+    pub line: usize,
+    /// Permitted type of each present entry.
+    pub value: TypeExpr,
+}
+
 /// Field declaration inside a record type.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RecordFieldDecl {
+    /// Whether a projected field is readonly. Ordinary fields carry no modifier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projected: Option<bool>,
+    /// Original key range including any brackets.
+    #[serde(default)]
+    pub key_span: Span,
+    /// First line of the field key.
+    #[serde(default)]
+    pub key_line: usize,
     /// Field name.
     pub name: String,
     /// Optional `?` marker.

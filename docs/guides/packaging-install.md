@@ -1,13 +1,13 @@
 # Packaging and Clean-Host Install Guide
 
-PRPL `v1.0.0-alpha.5` ships under the MIT license.
+PRPL uses the MIT license. The commands below use the alpha.8 file names.
 The Linux archive includes the compiler and command-line tools.
 Install Zig for static Linux builds. Host builds can also use GCC or Clang.
 
 ```mermaid
 flowchart LR
   Archive["Release Tarball + SHA256SUMS.txt"] --> Verify["install.sh (SHA-256 Check)"]
-  Verify --> Bin["~/.local/bin/prpl + man(1)"]
+  Verify --> Bin["Installed prpl compiler"]
   Bin --> Run["prpl run --vm / prpl build"]
 ```
 
@@ -19,7 +19,7 @@ Download the Linux archive, `install.sh`, and `SHA256SUMS.txt` from the same rel
 Open a shell in the download directory.
 
 ```bash
-bash install.sh --archive prpl-v1.0.0-alpha.7-linux-x86_64.tar.gz
+bash install.sh --archive prpl-v1.0.0-alpha.8-linux-x86_64.tar.gz
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
@@ -28,8 +28,8 @@ export PATH="$HOME/.local/bin:$PATH"
 For individual tools, download the corresponding archives from the same release. Extract them in your download directory.
 
 ```bash
-tar -xzf prpl-jq-v1.0.0-alpha.5-linux-x86_64.tar.gz
-tar -xzf prpl-grep-v1.0.0-alpha.5-linux-x86_64.tar.gz
+tar -xzf prpl-jq-v1.0.0-alpha.8-linux-x86_64.tar.gz
+tar -xzf prpl-grep-v1.0.0-alpha.8-linux-x86_64.tar.gz
 ```
 
 ### Rootless OCI Toolchain Container
@@ -37,8 +37,8 @@ tar -xzf prpl-grep-v1.0.0-alpha.5-linux-x86_64.tar.gz
 Install Docker. Run these commands from the PRPL source checkout.
 
 ```bash
-docker build -f packaging/Dockerfile.toolchain -t prpl-toolchain:1.0.0-alpha.5 .
-docker run --rm prpl-toolchain:1.0.0-alpha.5 --version
+docker build -f packaging/Dockerfile.toolchain -t prpl-toolchain:1.0.0-alpha.8 .
+docker run --rm prpl-toolchain:1.0.0-alpha.8 --version
 ```
 
 The toolchain container runs as non-root user `10001:10001`. It includes `gcc` for native builds out of the box.
@@ -47,12 +47,12 @@ The toolchain container runs as non-root user `10001:10001`. It includes `gcc` f
 
 | Platform | Manifest Path | Status |
 | :--- | :--- | :--- |
-| Linux x86_64 Tarball + `install.sh` | `dist/prpl-v1.0.0-alpha.5-linux-x86_64.tar.gz` | Shipped |
-| Browser WASM Bundle | `dist/prpl-v1.0.0-alpha.5-wasm-bundle.tar.gz` | Shipped |
+| Linux x86_64 Tarball + `install.sh` | `dist/prpl-v1.0.0-alpha.8-linux-x86_64.tar.gz` | Shipped |
+| Browser WASM Bundle | `dist/prpl-v1.0.0-alpha.8-wasm-bundle.tar.gz` | Shipped |
 | OCI Toolchain Container | `packaging/Dockerfile.toolchain` | Shipped |
 | Debian / Ubuntu APT | `packaging/apt/control` | Package spec |
-| Homebrew (macOS & Linux) | `packaging/homebrew/prpl.rb` | Multi-OS CI template |
-| Windows WinGet | `packaging/winget/prpl.yaml` | Multi-OS CI template |
+| Homebrew (macOS & Linux) | `packaging/homebrew/prpl.rb` | Template |
+| Windows WinGet | `packaging/winget/prpl.yaml` | Template |
 
 The Linux installer also installs `prpl-grep` and `prpl-jq` under the selected prefix.
 

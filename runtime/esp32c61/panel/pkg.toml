@@ -1,0 +1,20 @@
+[package]
+name = "button_lamp"
+version = "0.1.0"
+license = "MIT"
+level = 3
+description = "Debounce the boot button and set a dim lamp after startup."
+
+[capabilities]
+ffi = true
+
+[dependencies]
+peripherals = { path = "../../embedded" }
+
+[build]
+board = "../../../boards/esp32c61_devkitc1_v2.toml"
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "fixed_slab"
+spill_policy = "forbid"

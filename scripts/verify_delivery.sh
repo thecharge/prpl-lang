@@ -30,8 +30,15 @@ tooling/standards/run.sh tooling/standards/backend_parity.py
 tooling/standards/run.sh tooling/standards/test_native_format.py
 tooling/standards/run.sh tooling/standards/native_format.py
 python3 -B scripts/verify_source_secrets.py
-mkdir -p target/delivery
-work="$(mktemp -d "$ROOT/target/delivery/run.XXXXXXXX")"
+make_delivery_work() {
+    mkdir -p "$ROOT/target/delivery"
+    if [[ -d /dev/shm && -w /dev/shm ]] && (( $(df -Pk /dev/shm | awk 'NR==2 {print $4}') >= 4194304 )); then
+        mktemp -d /dev/shm/prpl-delivery.XXXXXXXX
+    else
+        mktemp -d "$ROOT/target/delivery/run.XXXXXXXX"
+    fi
+}
+work="$(make_delivery_work)"
 trap 'rm -rf "$work"' EXIT
 [[ -z "${PYTHONOPTIMIZE:-}" ]] || { echo "Python assertions must be enabled." >&2; exit 1; }
 export INSTA_PENDING_DIR="$ROOT/target/insta-pending"
@@ -52,25 +59,147 @@ check_candidate_identity "$candidate"
 candidate="$(realpath "$candidate")"
 command -v vale >/dev/null
 openspec validate --all --strict
+PRPL_NO_CACHE=1 python3 -B tests/hooks/test_alpha8_baseline.py
+python3 -B tests/hooks/test_alpha8_scope.py
+env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 python3 -B tests/hooks/test_proof_trust.py
+env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 python3 -B tests/hooks/test_runner_trust.py
+python3 -B tests/hooks/test_runner_inventory.py
+env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 python3 -B scripts/verify_test_inventory.py
+python3 -B tests/hooks/test_collection_growth.py
+python3 -B tests/hooks/test_engine_contracts.py "$candidate" Collections
+python3 -B benchmarks/collection_growth/verify.py "$candidate"
+env PRPL_BIN="$candidate" bash scripts/verify_policy.sh
+cargo test --locked -p prpl-check --lib provider_matrix_matches_reviewed_operations
+python3 -B tests/hooks/test_type_contract.py
+PRPL_NO_CACHE=1 python3 -B tests/hooks/test_indexed_records.py "$candidate"
+PRPL_NO_CACHE=1 python3 -B tests/hooks/test_word_or.py "$candidate"
+PRPL_NO_CACHE=1 python3 -B tests/hooks/test_integer_ops.py "$candidate"
+python3 -B tests/hooks/test_module_aliases.py "$candidate"
+python3 -B tests/hooks/test_iso_registry.py "$candidate"
+python3 -B tests/hooks/test_clock.py "$candidate"
+python3 -B tests/hooks/test_host_outputs.py "$candidate"
+python3 -B tests/hooks/test_host_install.py
+bash scripts/verify_buffers.sh "$candidate"
+bash scripts/verify_agent_workspace.sh "$candidate"
+python3 -B tests/hooks/test_workspace_results.py
+node web/test_workspace_results.mjs
+bash scripts/verify_bpe.sh "$candidate"
+bash scripts/verify_scalar_math.sh "$candidate"
+python3 -B tests/hooks/test_numeric_contracts.py
+PRPL_NO_CACHE=1 python3 -B tests/hooks/test_science_providers.py "$candidate"
+python3 -B tests/hooks/test_array_shapes.py "$candidate"
+python3 -B tests/hooks/test_array_simd.py "$candidate"
+PRPL_NO_CACHE=1 python3 -B tests/hooks/test_product_lanes.py "$candidate"
+PRPL_NO_CACHE=1 node web/test_compiled_arrays.mjs "$candidate"
+cargo test --locked -p prpl-backend-c11 --test wasm_digits
+PRPL_NO_CACHE=1 python3 -B tests/hooks/test_product_host.py "$candidate"
+python3 -B benchmarks/products/test_paired.py
+PRPL_NO_CACHE=1 python3 -B benchmarks/products/paired.py "$candidate" "$work/product-pairs.json"
+python3 -B scripts/execution_capture.py "$candidate"
+python3 -B scripts/request_capture.py "$candidate" "$work/requests.json"
+python3 -B scripts/stage_capture.py "$candidate" "$work/stages.json"
+python3 -B tests/hooks/test_execution_capture.py
+node web/test_replay.mjs
+node web/test_stage_reports.mjs
+node web/test_guide_figures.mjs
+PRPL_NO_CACHE=1 UBSAN_OPTIONS=halt_on_error=1 python3 -B tests/hooks/test_household.py "$candidate"
+PRPL_NO_CACHE=1 UBSAN_OPTIONS=halt_on_error=1 uv run --no-project --with numpy==2.2.6 python -B tests/hooks/test_fft.py "$candidate"
+PRPL_NO_CACHE=1 uv run --no-project --with numpy==2.2.6 python -B tests/hooks/test_household_signal.py "$candidate"
+PRPL_NO_CACHE=1 UBSAN_OPTIONS=halt_on_error=1 uv run --no-project --with scipy==1.15.3 --with numpy==2.2.6 python -B tests/hooks/test_signal.py "$candidate"
+PRPL_NO_CACHE=1 UBSAN_OPTIONS=halt_on_error=1 uv run --no-project --with scipy==1.15.3 --with numpy==2.2.6 python -B tests/hooks/test_inference.py "$candidate"
+PRPL_NO_CACHE=1 UBSAN_OPTIONS=halt_on_error=1 uv run --no-project --with scipy==1.15.3 --with numpy==2.2.6 python -B tests/hooks/test_science.py "$candidate"
+PRPL_NO_CACHE=1 UBSAN_OPTIONS=halt_on_error=1 uv run --no-project --with numpy==2.2.6 python -B tests/hooks/test_linalg.py "$candidate"
+uv run --no-project --with pandas==2.2.3 --with numpy==2.2.6 python -B tests/hooks/test_frame.py "$candidate"
+uv run --no-project --with numpy==2.2.6 python -B tests/hooks/test_array_npy.py "$candidate"
+cargo build --locked -p prpl-interop --example station_archive
+cargo test --locked -p prpl-interop --test frame
+"$candidate" test --level 3 --tier unit examples/etl_1brc/analysis/main.prpl
+PRPL_NO_CACHE=1 python3 -B tests/hooks/test_station_windows.py "$candidate"
+uv run --no-project --with pyarrow==19.0.1 python -B tests/hooks/test_station_analysis.py "$candidate" target/debug/examples/station_archive
+uv run --no-project --with nvidia-cuda-nvcc-cu12==12.6.85 python -B tests/hooks/test_gpu_artifacts.py "$candidate"
+bash scripts/verify_hip.sh "$candidate"
+python3 -B tests/hooks/test_cuda_loader.py "$candidate" -v
+python3 -B tests/hooks/test_vulkan_dispatch.py "$candidate" -v
+cargo test --locked -p prpl-backend-gpu --test group_failures --test transfer --test gpu_spirv_ptx
+cargo test --locked -p prpl-backend-c11 --test device_groups
+cargo run --quiet --locked -p prpl-backend-gpu --example group > "$work/host-group.txt"
+python3 -B scripts/verify_group_trace.py "$work/host-group.txt"
+python3 -B tests/hooks/test_memory_contracts.py "$candidate"
+python3 -B tests/hooks/test_http_admission.py "$candidate"
+python3 -B tests/hooks/test_http_errors.py "$candidate"
+python3 -B tests/hooks/test_http_flow.py "$candidate"
+PRPL_FLOW_SAN=1 python3 -B tests/hooks/test_http_flow.py "$candidate"
+python3 -B tests/hooks/test_http_pool.py "$candidate"
+python3 -B tests/hooks/test_http_binary.py "$candidate"
+python3 -B tests/hooks/test_https_pool.py "$candidate"
+python3 -B tests/hooks/test_gateway_lifecycle.py "$candidate"
+python3 -B tests/hooks/test_gateway_monitor.py "$candidate"
+uv run --no-project --with openapi-spec-validator==0.7.2 python -B tests/hooks/test_gateway_contract.py "$candidate"
+PRPL_NO_CACHE=1 python3 -B benchmarks/gateway/body_cost.py "$candidate"
+python3 -B tests/hooks/test_http_fields.py "$candidate"
+python3 -B tests/hooks/test_nested_validation.py "$candidate"
+python3 -B tests/hooks/test_engine_contracts.py "$candidate"
+python3 -B tests/hooks/test_list_operators.py "$candidate"
+python3 -B tests/hooks/test_value_parity.py "$candidate"
+python3 -B tests/hooks/test_range_writes.py "$candidate"
+python3 -B tests/hooks/test_regex_parity.py "$candidate"
+python3 -B tests/hooks/test_json_text.py "$candidate"
+python3 -B tests/hooks/test_compiler_cycles.py "$candidate" FunctionOrder
+cargo test --locked -p prpl-backend-cranelift --test direct_pir --test jit_and_repl
+python3 -B tests/hooks/test_types_review.py "$candidate" Collectors ValueRules.test_elementwise ValueRules.test_present Operands ReturnValues MapReads Totals Callbacks CallableValues Parameters ValueRules.test_marker Mutable TextParameters DataRules.test_shadow_initializers
+python3 -B tests/hooks/test_trace_lesson.py "$candidate"
+bash scripts/verify_otlp.sh "$candidate"
+python3 -B tests/hooks/test_gateway_chart.py
+python3 -B benchmarks/gateway/pressure/receipt.py
+python3 -B benchmarks/gateway/pressure/test_pressure.py
+node --test benchmarks/gateway/traffic.test.mjs
+python3 -B tests/hooks/test_chunk_records.py "$candidate"
+python3 -B scripts/verify_alpha7_stderr.py "$candidate"
 python3 -B tests/hooks/test_candidate_cli.py "$candidate"
+python3 -B tests/hooks/test_embedded_uart.py "$candidate"
+python3 -B tests/hooks/test_c61_sdk.py "$candidate"
+python3 -B tests/hooks/test_c61_panel.py "$candidate"
+uv run --no-project --with pyelftools==0.32 --with unicorn==2.1.4 python -B tests/hooks/test_c61_filter.py "$candidate"
+python3 -B runtime/esp32c61/build.py "$candidate" "${PRPL_C61_SDK:-$ROOT/target/c61-sdk}" "$work/c61"
+python3 -B runtime/esp32c61/build.py "$candidate" "${PRPL_C61_SDK:-$ROOT/target/c61-sdk}" "$work/c61-panel" --panel
+python3 -B tests/hooks/test_embedded_restart.py "$candidate"
+python3 -B tests/hooks/test_embedded_media.py "$candidate"
+python3 -B tests/hooks/test_embedded_streams.py "$candidate"
+python3 -B tests/hooks/test_embedded_camera.py "$candidate"
+uv run --no-project --with pyelftools==0.32 --with unicorn==2.1.4 python -B tests/hooks/test_embedded_results.py "$candidate" --emulate
+python3 -B tests/hooks/test_mcu_presets.py "$candidate"
+uv run --no-project --with pyelftools==0.32 --with unicorn==2.1.4 python -B tests/hooks/test_pwm_firmware.py "$candidate"
+uv run --no-project --with pyelftools==0.32 --with unicorn==2.1.4 python -B tests/hooks/test_cortex_firmware.py "$candidate"
+uv run --no-project --with pyelftools==0.32 --with esptool==5.1.0 --with unicorn==2.1.4 python -B tests/hooks/test_esp_firmware.py "$candidate"
+uv run --no-project --with pyelftools==0.32 --with unicorn==2.1.4 python -B tests/hooks/test_mcu_math.py "$candidate"
+uv run --no-project --with pyelftools==0.32 --with unicorn==2.1.4 python -B tests/hooks/test_embedded_cleanup.py "$candidate"
+PRPL_NO_CACHE=1 python3 -B scripts/verify_peripheral_faults.py "$candidate"
+python3 -B tests/hooks/test_serial_bridges.py
+"$candidate" fmt --check runtime/embedded
+for suite in runtime/embedded/*_test.prpl; do
+    "$candidate" test --vm "$suite"
+    "$candidate" test "$suite"
+done
 env -u PRPL_WRITE_DOCS PRPL_BIN="$candidate" cargo test --locked -p prpl-cli --test integer_ranges --test module_bindings --test runtime_parity --test runtime_environment --test delivery_e2e --test cli_options
 record_gate checkpoint env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 cargo test --locked -p prpl-cli --test cli_p7_checkpoint_resume
 record_gate catalog env -u PRPL_WRITE_DOCS PRPL_BIN="$candidate" cargo test --locked -p prpl-cli --test builtin_reference
+env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 cargo test --locked -p prpl-cli --test generated_parity
 if prpl_should_run_test fuzz; then
     record_gate fuzz python3 -B scripts/stage_cache.py run --stage delivery-fuzz --compiler "$candidate" \
-        --inputs crates/prpl-syntax crates/prpl-check crates/prpl-pir crates/prpl-vm fuzz scripts/verify_fuzz_smoke.sh -- \
+        --inputs crates/prpl-syntax crates/prpl-check crates/prpl-pir crates/prpl-vm crates/prpl-backend-c11 crates/prpl-test-support crates/prpl-cli/tests/generated_parity.rs fuzz scripts/verify_fuzz_smoke.sh -- \
         env PRPL_BIN="$candidate" scripts/verify_fuzz_smoke.sh
 fi
 check_candidate_identity "$candidate"
 python3 -B scripts/verify_native_units.py "$candidate"
 python3 -B scripts/stage_cache.py run --stage delivery-spelling --compiler "$candidate" \
-    --inputs docs examples README.md crates/prpl-spell scripts/verify_spelling.py scripts/spelling_inventory.py tests/hooks/test_spelling_workspace.py -- \
+    --inputs docs examples runtime/embedded README.md crates/prpl-spell scripts/verify_spelling.py scripts/spelling_inventory.py tests/hooks/test_spelling_workspace.py -- \
     bash -euo pipefail -c '
         python3 -B tests/hooks/test_spelling_workspace.py "$1"
         python3 -B scripts/verify_spelling.py "$1"
         python3 -B scripts/spelling_inventory.py "$1"
         "$1" spell --check docs
         "$1" spell --check examples
+        "$1" spell --check runtime/embedded
         "$1" spell --check README.md
     ' _ "$candidate"
 python3 -B tests/hooks/test_published_prose.py
@@ -81,6 +210,7 @@ python3 -B tests/hooks/test_lesson_generation.py "$candidate"
 python3 -B scripts/verify_language_book.py "$candidate"
 python3 -B tests/hooks/test_language_book.py "$candidate"
 python3 -B tests/hooks/test_site_verification.py
+python3 -B tests/hooks/test_operator_tables.py
 record_gate site python3 -B scripts/verify_site_delivery.py "$ROOT/target/delivery/${work##*/}-site.json"
 python3 -B tests/hooks/test_ide_examples.py "$candidate"
 python3 scripts/check_prose.py docs/dev/*.md docs/guidelines/*.md benchmarks/http_ping/REVIEW.md
@@ -96,6 +226,10 @@ for test_name in indexed_reading_preserves_its_fields checks_each_destructured_s
     cargo nextest run --locked -p prpl-check --test typed_csv --no-tests=fail -E "test(=$test_name)"
 done
 bash benchmarks/grep_rg/test_parity.sh "$(dirname "$candidate")/prpl-grep"
+python3 -B benchmarks/regex_cache/compare.py "$candidate"
+python3 -B benchmarks/workers/check.py "$candidate"
+bash scripts/verify_blis.sh "$candidate"
+python3 -B benchmarks/wasm_edge/replies.py "$candidate" "$work"
 python3 -B scripts/stage_cache.py run --stage compatibility --compiler "$candidate" \
     --inputs scripts/verify_compatibility.py tests/language crates/prpl-config -- \
     python3 -B scripts/verify_compatibility.py "$candidate" "${compat_options[@]}"
@@ -149,6 +283,29 @@ python3 -B scripts/stage_cache.py run --stage stryker-web \
     --inputs web/app.js web/commands.js web/messages.js web/monaco-lsp.js web/telemetry.js web/wasm-bridge.js web/test_web.mjs web/package.json web/stryker.config.json -- \
     npm --prefix web run mutate
 node --test web/test_web.mjs
+node web/test_operator_tables.mjs
+node web/test_first_project.mjs
+node web/test_mapped_types.mjs "$candidate"
+node web/test_iso_registry.mjs
+node web/test_package_policy.mjs
+PRPL_NO_CACHE=1 node web/test_scalar_math.mjs "$candidate"
+python3 -B tests/hooks/test_math_evidence.py
+node web/test_math_results.mjs
+python3 -B tests/hooks/test_demand_results.py
+node web/test_demand.mjs
+node web/test_array_shapes.mjs
+node web/test_frame.mjs
+node web/test_household.mjs "$candidate"
+node web/test_fft.mjs
+node web/test_gpu_kernels.mjs "$candidate"
+node web/test_webgpu_math.mjs "$candidate"
+python3 -B tests/hooks/test_climate.py "$candidate"
+node web/test_climate.mjs "$candidate"
+node web/test_sections.mjs
+node web/test_ide_panes.mjs
+node web/test_book_engines.mjs
+node web/test_syntax_journeys.mjs
+node web/test_search_form.mjs "$candidate"
 node web/test_http_ping.mjs
 node web/test_vector_db.mjs
 node web/test_gauntlet.mjs
@@ -168,6 +325,7 @@ python3 -B scripts/stage_cache.py run --stage journeys --compiler "$candidate" \
 node web/test_spelling_editor.mjs
 node web/test_typed_files.mjs
 node web/test_portal.mjs
+node web/test_reference_access.mjs
 PRPL_BIN="$candidate" node web/test_experiments.mjs
 node web/test_lessons.mjs
 if prpl_should_run_test playwright; then

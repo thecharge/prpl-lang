@@ -2,6 +2,19 @@
 
 use crate::catalog::{StdMemberSpec, std_m};
 
+pub(crate) const GPU_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "run",
+        "gpu.run(kernel, count: int, ...args): void",
+        "Run a pure @gpu kernel for each index on the host.",
+    ),
+    std_m(
+        "dispatch",
+        "gpu.dispatch(provider: text, kernel, count: int, ...args): record",
+        "Run and return requested, provider, count and reason. Use auto for fallback or cpu to select the host.",
+    ),
+];
+
 pub(crate) const DECIMAL_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "parse",
@@ -52,24 +65,129 @@ pub(crate) const DECIMAL_MEMBERS: &[StdMemberSpec] = &[
 
 pub(crate) const ISO_MEMBERS: &[StdMemberSpec] = &[
     std_m(
+        "language_tag",
+        "iso.language_tag(raw: text): text or ValidationError",
+        "Check an ASCII language of two or three letters with optional script and region.",
+    ),
+    std_m(
+        "ulid",
+        "iso.ulid(raw: text): text or ValidationError",
+        "Check 26 Crockford digits and reject overflow before converting to uppercase.",
+    ),
+    std_m(
+        "cidr",
+        "iso.cidr(raw: text): text or ValidationError",
+        "Check an IPv4 or IPv6 address and its prefix length without masking host bits.",
+    ),
+    std_m(
+        "mac_addr",
+        "iso.mac_addr(raw: text): text or ValidationError",
+        "Normalize six hexadecimal octets with consistent colon or hyphen separators.",
+    ),
+    std_m(
+        "hostname",
+        "iso.hostname(raw: text): text or ValidationError",
+        "Lowercase an ASCII DNS host with labels of up to 63 characters.",
+    ),
+    std_m(
+        "mime_type",
+        "iso.mime_type(raw: text): text or ValidationError",
+        "Check a type and subtype without parameters and return lowercase text.",
+    ),
+    std_m(
+        "phone",
+        "iso.phone(raw: text): Phone or ValidationError",
+        "Separate an assigned geographic calling code from the remaining digits.",
+    ),
+    std_m(
+        "iban_info",
+        "iso.iban_info(raw: text): Iban or ValidationError",
+        "Return the assigned country, check digits and basic account number after Mod-97 validation.",
+    ),
+    std_m(
+        "bic",
+        "iso.bic(raw: text): text or ValidationError",
+        "Normalize an 8 or 11 character business identifier with an assigned country.",
+    ),
+    std_m(
+        "bic_info",
+        "iso.bic_info(raw: text): Bic or ValidationError",
+        "Read a business identifier with an optional branch.",
+    ),
+    std_m(
+        "email_info",
+        "iso.email_info(raw: text): Email or ValidationError",
+        "Preserve the local part and lowercase the domain of a simple ASCII mailbox.",
+    ),
+    std_m(
+        "uuid_info",
+        "iso.uuid_info(raw: text): Uuid or ValidationError",
+        "Read versions 1 to 8 with the RFC variant.",
+    ),
+    std_m(
+        "url_info",
+        "iso.url_info(raw: text): Url or ValidationError",
+        "Split a basic HTTP or HTTPS address without decoding escapes.",
+    ),
+    std_m(
+        "ip_info",
+        "iso.ip_info(raw: text): IpAddress or ValidationError",
+        "Read the network order bytes and address version.",
+    ),
+    std_m(
+        "semver_info",
+        "iso.semver_info(raw: text): Version or ValidationError",
+        "Check the numeric core, prerelease identifiers and build metadata.",
+    ),
+    std_m(
+        "semver_compare",
+        "iso.semver_compare(left: text, right: text): int or ValidationError",
+        "Compare complete versions by precedence, ignoring build metadata.",
+    ),
+    std_m(
         "email",
         "iso.email(raw: text): text or ValidationError",
-        "Validate and normalize an RFC 5322 email address.",
+        "Check a simple ASCII mailbox and lowercase its domain.",
     ),
     std_m(
         "e164",
         "iso.e164(raw: text): text or ValidationError",
-        "Validate an ITU-T E.164 international telephone number.",
+        "Check a plus sign and 7 to 15 digits starting with a nonzero digit.",
     ),
     std_m(
         "country_code",
         "iso.country_code(raw: text): text or ValidationError",
-        "Validate and uppercase an ISO 3166-1 alpha-2 country code.",
+        "Uppercase two ASCII letters without checking assignment.",
     ),
     std_m(
         "currency",
         "iso.currency(raw: text): text or ValidationError",
-        "Validate and uppercase an ISO 4217 currency code.",
+        "Uppercase three ASCII letters without checking assignment.",
+    ),
+    std_m(
+        "countries",
+        "iso.countries(): list<Country>",
+        "List assigned countries and territories in alpha-2 order.",
+    ),
+    std_m(
+        "country",
+        "iso.country(raw: text): Country or ValidationError",
+        "Look up a country by its two-letter code.",
+    ),
+    std_m(
+        "currencies",
+        "iso.currencies(): list<CurrencyInfo>",
+        "List current currency, fund and special codes in alphabetic order.",
+    ),
+    std_m(
+        "currency_info",
+        "iso.currency_info(raw: text): CurrencyInfo or ValidationError",
+        "Look up a code and its optional minor unit count.",
+    ),
+    std_m(
+        "country_currencies",
+        "iso.country_currencies(raw: text): list<CurrencyPeriod> or ValidationError",
+        "List recorded currency intervals for a country, including historical codes.",
     ),
     std_m(
         "iban",
@@ -79,22 +197,22 @@ pub(crate) const ISO_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "uuid",
         "iso.uuid(raw: text): text or ValidationError",
-        "Validate and lowercase an RFC 9562 UUID.",
+        "Check the 8-4-4-4-12 hexadecimal pattern and lowercase the digits.",
     ),
     std_m(
         "uuid_v7",
         "iso.uuid_v7(): text",
-        "Generate a time-ordered RFC 9562 UUIDv7 (48-bit Unix ms + CSPRNG).",
+        "Generate a version 7 UUID with a millisecond timestamp.",
     ),
     std_m(
         "uuid_v4",
         "iso.uuid_v4(): text",
-        "Generate a random RFC 9562 UUIDv4 from the OS CSPRNG.",
+        "Generate a version 4 UUID.",
     ),
     std_m(
         "url",
         "iso.url(raw: text): text or ValidationError",
-        "Validate an RFC 3986 HTTP/HTTPS URL.",
+        "Check a basic HTTP or HTTPS address and reject spaces and control characters.",
     ),
     std_m(
         "ip_addr",
@@ -104,7 +222,7 @@ pub(crate) const ISO_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "semver",
         "iso.semver(raw: text): text or ValidationError",
-        "Validate a SemVer 2.0.0 version string.",
+        "Check three numeric version components before the first hyphen or plus sign.",
     ),
 ];
 
@@ -372,12 +490,12 @@ pub(crate) const CRYPTO_MEMBERS: &[StdMemberSpec] = &[
     ),
     std_m(
         "encrypt",
-        "crypto.encrypt(key_hex: text, nonce_hex: text, plaintext: text, aad: text): text or ValidationError",
+        "crypto.encrypt(key_hex: text, nonce_hex: text, plaintext: text, aad?: text): text or ValidationError",
         "Encrypt and authenticate UTF-8 plaintext with RFC 8439 ChaCha20-Poly1305 AEAD.",
     ),
     std_m(
         "decrypt",
-        "crypto.decrypt(key_hex: text, nonce_hex: text, sealed_hex: text, aad: text): text or ValidationError",
+        "crypto.decrypt(key_hex: text, nonce_hex: text, sealed_hex: text, aad?: text): text or ValidationError",
         "Verify tag in constant time and decrypt RFC 8439 ChaCha20-Poly1305 ciphertext.",
     ),
     std_m(
@@ -393,6 +511,31 @@ pub(crate) const CRYPTO_MEMBERS: &[StdMemberSpec] = &[
 ];
 
 pub(crate) const BPE_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "encode_pair",
+        "bpe.encode_pair(handle: int, first: text, second: text): record",
+        "Encode two sequences separately and return IDs, segment numbers, attention and special token masks.",
+    ),
+    std_m(
+        "encode_literal",
+        "bpe.encode_literal(handle: int, input: text): list<int>",
+        "Encode the input as ordinary text even when it contains a special marker.",
+    ),
+    std_m(
+        "offsets",
+        "bpe.offsets(handle: int, input: text, original: bool): list<int>",
+        "Return successive start and exclusive end byte offsets in the original or normalized input.",
+    ),
+    std_m(
+        "close",
+        "bpe.close(handle: int): bool",
+        "Release a model handle. The default model and stale handles return false.",
+    ),
+    std_m(
+        "last_error",
+        "bpe.last_error(): text",
+        "Read the failure stage after loading or decoding. A successful load or decode clears the stage.",
+    ),
     std_m(
         "load",
         "bpe.load(path: text): int",

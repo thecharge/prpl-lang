@@ -120,6 +120,7 @@ pub fn build_rootless_container_bundle_with_caps(
         tsan: false,
         deterministic: true,
         opt_level: 2,
+        small: false,
     };
     compile_c11_with_options(&c_src, &bin_path, &opts)?;
 

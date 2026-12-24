@@ -84,17 +84,63 @@ pub(crate) fn build_shared_target(
                 return 3;
             }
         };
-    if let Err(err) = prpl_backend_c11::shared_abi::compile_c11_to_shared(&c_src, &lib_path) {
-        eprintln!("{err}");
-        return 3;
-    }
-    if let Err(err) = std::fs::write(&hdr_path, hdr_src) {
+    if let Err(err) = install_shared(&c_src, &hdr_src, &lib_path, &hdr_path) {
         eprintln!("{err}");
         return 3;
     }
     println!("Built shared library: {}", lib_path.display());
     println!("Generated C header:   {}", hdr_path.display());
     0
+}
+
+fn validate_destinations(library: &Path, declarations: &Path) -> std::io::Result<()> {
+    use std::{fs, io};
+
+    let conflict = || io::Error::other(prpl_diag::error_text!(shared_output_conflict));
+    if library == declarations {
+        return Err(conflict());
+    }
+    for path in [library, declarations] {
+        match fs::symlink_metadata(path) {
+            Ok(meta) if !meta.is_file() => return Err(conflict()),
+            Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn install_shared(
+    c: &str,
+    header: &str,
+    library: &Path,
+    declarations: &Path,
+) -> std::io::Result<()> {
+    use std::{fs, io};
+
+    validate_destinations(library, declarations)?;
+    let parent = prpl_backend_c11::cas_cache::output_directory(library);
+    fs::create_dir_all(parent)?;
+    let stage = tempfile::tempdir_in(parent)?;
+    let binary = stage.path().join("library");
+    let staged = stage.path().join("header");
+    let backup = stage.path().join("old");
+    fs::write(&staged, header)?;
+    prpl_backend_c11::shared_abi::compile_c11_to_shared(c, &binary)
+        .map_err(|err| io::Error::other(err.to_string()))?;
+    if declarations.try_exists()? {
+        fs::copy(declarations, &backup)?;
+    }
+    fs::rename(staged, declarations)?;
+    if let Err(err) = fs::rename(binary, library) {
+        if backup.try_exists()? {
+            fs::rename(backup, declarations)?;
+        } else {
+            fs::remove_file(declarations)?;
+        }
+        return Err(err);
+    }
+    Ok(())
 }
 
 pub(crate) fn flush_build_otel_spans(
@@ -106,14 +152,19 @@ pub(crate) fn flush_build_otel_spans(
         return;
     }
     let mut buf = String::new();
+    let trace_id = tracer.trace_id();
     for (idx, sp) in tracer.spans().iter().enumerate() {
         let dur_ns = sp.duration_us.saturating_mul(1000);
-        let line = format!(
-            "{{\"trace_id\":\"00000000000000000000000000000001\",\"span_id\":\"{:016x}\",\"parent_span_id\":\"0000000000000000\",\"name\":\"build.{}\",\"node_id\":\"compiler\",\"transport\":\"local\",\"duration_ns\":{dur_ns}}}\n",
-            idx + 1,
-            sp.name.replace('"', "\\\"")
-        );
-        buf.push_str(&line);
+        let end = sp.end_time_unix_nano;
+        let line = serde_json::json!({
+            "trace_id": trace_id, "span_id": format!("{:016x}", idx + 1),
+            "parent_span_id": "0000000000000000", "name": format!("build.{}", sp.name),
+            "node_id": "compiler", "transport": "local", "duration_ns": dur_ns,
+            "start_time_unix_nano": end.saturating_sub(dur_ns), "end_time_unix_nano": end,
+            "status": sp.status,
+        });
+        buf.push_str(&line.to_string());
+        buf.push('\n');
     }
     if mode == "stream" {
         eprint!("{buf}");

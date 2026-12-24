@@ -1,0 +1,19 @@
+use `std/math`
+
+@gpu
+@allow_mutation(`write the binary32 result to the corresponding output element`)
+fn map_abs(i: int, x: float[], mut y: float[]) {
+    y[i] = math.abs_f32(x[i])
+}
+
+@gpu
+@allow_mutation(`write the binary32 result to the corresponding output element`)
+fn map_copysign(i: int, x: float[], mut y: float[]) {
+    y[i] = math.copysign_f32(x[i], y[i])
+}
+
+@gpu
+@allow_mutation(`write the binary32 result to the corresponding output element`)
+fn map_ceil(i: int, x: float[], mut y: float[]) {
+    y[i] = math.ceil_f32(x[i])
+}

@@ -1,5 +1,6 @@
 //! UTF-8 longest-match lexer for PRPL (`S-LEX-1` to `S-LEX-8`).
 
+use crate::simd_lex;
 use crate::token::{Span, SyntaxKind, Token};
 use prpl_diag::Diagnostic;
 
@@ -22,7 +23,7 @@ struct Lexer<'a> {
 }
 
 impl<'a> Lexer<'a> {
-    const fn new(src: &'a str, file: &'a str) -> Self {
+    fn new(src: &'a str, file: &'a str) -> Self {
         Self {
             src,
             bytes: src.as_bytes(),
@@ -30,7 +31,7 @@ impl<'a> Lexer<'a> {
             pos: 0,
             line: 1,
             col: 1,
-            tokens: Vec::new(),
+            tokens: Vec::with_capacity(src.len() / 4 + 1),
             diags: Vec::new(),
         }
     }
@@ -103,9 +104,9 @@ impl<'a> Lexer<'a> {
     }
 
     fn scan_whitespace(&mut self) -> SyntaxKind {
-        while matches!(self.peek_at(0), Some(b' ' | b'\t')) {
-            self.advance_byte();
-        }
+        let end = simd_lex::scan_ws_end(self.bytes, self.pos);
+        self.col += end - self.pos;
+        self.pos = end;
         SyntaxKind::Whitespace
     }
 
@@ -121,12 +122,13 @@ impl<'a> Lexer<'a> {
 
     fn scan_comment(&mut self) -> SyntaxKind {
         let is_doc = self.peek_at(2) == Some(b'/') && self.peek_at(3) != Some(b'/');
-        while let Some(b) = self.peek_at(0) {
-            if b == b'\n' || b == b'\r' {
-                break;
-            }
-            self.advance_char();
+        let (end, non_ascii) = simd_lex::scan_comment_end(self.bytes, self.pos);
+        if non_ascii {
+            self.col += self.src[self.pos..end].chars().count();
+        } else {
+            self.col += end - self.pos;
         }
+        self.pos = end;
         if is_doc {
             SyntaxKind::DocComment
         } else {
@@ -184,6 +186,14 @@ impl<'a> Lexer<'a> {
         self.advance_byte();
         let mut brace_depth = 0usize;
         while self.pos < self.bytes.len() {
+            let run_end = simd_lex::scan_backtick_run_end(self.bytes, self.pos);
+            if run_end > self.pos {
+                self.col += run_end - self.pos;
+                self.pos = run_end;
+                if self.pos >= self.bytes.len() {
+                    break;
+                }
+            }
             match self.bytes[self.pos] {
                 b'\\' => {
                     self.advance_byte();
@@ -214,9 +224,13 @@ impl<'a> Lexer<'a> {
     }
 
     fn advance_while(&mut self, pred: impl Fn(u8) -> bool) {
-        while self.peek_at(0).is_some_and(&pred) {
-            self.advance_byte();
+        let start = self.pos;
+        let mut i = start;
+        while i < self.bytes.len() && pred(self.bytes[i]) {
+            i += 1;
         }
+        self.col += i - start;
+        self.pos = i;
     }
 
     fn try_scan_prefixed_int(&mut self) -> bool {
@@ -273,13 +287,10 @@ impl<'a> Lexer<'a> {
 
     fn scan_ident(&mut self) -> SyntaxKind {
         let start = self.pos;
-        while matches!(
-            self.peek_at(0),
-            Some(b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_')
-        ) {
-            self.advance_byte();
-        }
-        let word = &self.src[start..self.pos];
+        let end = simd_lex::scan_ident_end(self.bytes, start);
+        self.col += end - start;
+        self.pos = end;
+        let word = &self.src[start..end];
         SyntaxKind::keyword_from_str(word).unwrap_or(SyntaxKind::Ident)
     }
 
@@ -339,6 +350,7 @@ const SINGLE_PUNCT: [SyntaxKind; 256] = {
     table[b'/' as usize] = SyntaxKind::Slash;
     table[b'%' as usize] = SyntaxKind::Percent;
     table[b'^' as usize] = SyntaxKind::Caret;
+    table[b'~' as usize] = SyntaxKind::Tilde;
     table[b'!' as usize] = SyntaxKind::Bang;
     table[b'&' as usize] = SyntaxKind::Amp;
     table[b'|' as usize] = SyntaxKind::Pipe;

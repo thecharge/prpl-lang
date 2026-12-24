@@ -13,6 +13,8 @@ typedef void (*prpl_ssl_ctx_free_fn)(void *);
 typedef int (*prpl_ssl_ctx_int_fn)(void *);
 typedef void (*prpl_ssl_ctx_verify_fn)(void *, int, void *);
 typedef int (*prpl_ssl_ctx_file_fn)(void *, const char *);
+typedef int (*prpl_ssl_ca_fn)(void *, const char *, const char *);
+typedef void *(*prpl_ssl_param_fn)(void *);
 typedef int (*prpl_ssl_ctx_key_fn)(void *, const char *, int);
 typedef void *(*prpl_ssl_new_fn)(void *);
 typedef void (*prpl_ssl_free_fn)(void *);
@@ -31,6 +33,9 @@ typedef struct {
     prpl_ssl_ctx_new_fn ctx_new;
     prpl_ssl_ctx_free_fn ctx_free;
     prpl_ssl_ctx_int_fn ctx_default_paths;
+    prpl_ssl_ca_fn ctx_load_verify;
+    prpl_ssl_param_fn ssl_param;
+    prpl_ssl_set1_host_fn set_ip;
     prpl_ssl_ctx_verify_fn ctx_set_verify;
     prpl_ssl_ctx_file_fn ctx_use_cert_chain;
     prpl_ssl_ctx_key_fn ctx_use_privkey;
@@ -58,6 +63,9 @@ static bool prpl_tls_load_syms(void *h) {
     *(void **)&g_prpl_tls.ctx_new = prpl_tls_sym(h, "SSL_CTX_new");
     *(void **)&g_prpl_tls.ctx_free = prpl_tls_sym(h, "SSL_CTX_free");
     *(void **)&g_prpl_tls.ctx_default_paths = prpl_tls_sym(h, "SSL_CTX_set_default_verify_paths");
+    *(void **)&g_prpl_tls.ctx_load_verify = prpl_tls_sym(h, "SSL_CTX_load_verify_locations");
+    *(void **)&g_prpl_tls.ssl_param = prpl_tls_sym(h, "SSL_get0_param");
+    *(void **)&g_prpl_tls.set_ip = prpl_tls_sym(h, "X509_VERIFY_PARAM_set1_ip_asc");
     *(void **)&g_prpl_tls.ctx_set_verify = prpl_tls_sym(h, "SSL_CTX_set_verify");
     *(void **)&g_prpl_tls.ctx_use_cert_chain =
         prpl_tls_sym(h, "SSL_CTX_use_certificate_chain_file");
@@ -103,24 +111,38 @@ static bool prpl_tls_init(void) {
     return ok;
 }
 
-static bool prpl_tls_client_open(int fd, const char *host, void **ssl_out, void **ctx_out) {
+static bool prpl_tls_peer(void *ssl, const char *host) {
+    struct in_addr ip;
+    if (inet_pton(AF_INET, host, &ip) == 1) {
+        void *param = g_prpl_tls.ssl_param ? g_prpl_tls.ssl_param(ssl) : NULL;
+        return param && g_prpl_tls.set_ip && g_prpl_tls.set_ip(param, host) == 1;
+    }
+    return *host && *host != '.' && g_prpl_tls.ssl_ctrl &&
+           g_prpl_tls.ssl_ctrl(ssl, 55 /* SSL_CTRL_SET_TLSEXT_HOSTNAME */, 0, (void *)host) == 1 &&
+           g_prpl_tls.ssl_set1_host(ssl, host) == 1;
+}
+
+static bool prpl_tls_client_open(int fd, const char *host, const char *bundle, void **ssl_out,
+                                 void **ctx_out) {
     if (!prpl_tls_init())
         return false;
     void *ctx = g_prpl_tls.ctx_new(g_prpl_tls.client_method());
     if (!ctx)
         return false;
-    if (g_prpl_tls.ctx_default_paths)
-        g_prpl_tls.ctx_default_paths(ctx);
-    if (g_prpl_tls.ctx_set_verify)
-        g_prpl_tls.ctx_set_verify(ctx, 1 /* SSL_VERIFY_PEER */, NULL);
+    bool loaded =
+        bundle ? g_prpl_tls.ctx_load_verify && g_prpl_tls.ctx_load_verify(ctx, bundle, NULL) == 1
+               : g_prpl_tls.ctx_default_paths(ctx) == 1;
+    if (!loaded) {
+        g_prpl_tls.ctx_free(ctx);
+        return false;
+    }
+    g_prpl_tls.ctx_set_verify(ctx, 1 /* SSL_VERIFY_PEER */, NULL);
     void *ssl = g_prpl_tls.ssl_new(ctx);
     if (!ssl) {
         g_prpl_tls.ctx_free(ctx);
         return false;
     }
-    if (g_prpl_tls.ssl_ctrl)
-        g_prpl_tls.ssl_ctrl(ssl, 55 /* SSL_CTRL_SET_TLSEXT_HOSTNAME */, 0, (void *)host);
-    if (g_prpl_tls.ssl_set1_host(ssl, host) != 1 || !g_prpl_tls.ssl_set_fd(ssl, fd) ||
+    if (!prpl_tls_peer(ssl, host) || g_prpl_tls.ssl_set_fd(ssl, fd) != 1 ||
         g_prpl_tls.ssl_connect(ssl) != 1) {
         g_prpl_tls.ssl_free(ssl);
         g_prpl_tls.ctx_free(ctx);
@@ -250,6 +272,10 @@ static bool prpl_tls_dispatch_buf(void *ssl, int cfd, prpl_val_t handler, const 
     in.header = hlen;
     in.size = hlen;
     prpl_val_t req = prpl_http_request(&in, pv_text(sep ? sep + 4u : ""));
+    if (req.tag != PV_REC) {
+        prpl_tls_write_all(ssl, PRPL_HTTP_BAD_REQUEST, strlen(PRPL_HTTP_BAD_REQUEST));
+        return false;
+    }
     prpl_val_t resp = pv_call_val(handler, 1, &req);
     prpl_http_output out = {.fd = cfd};
     prpl_http_prepare(&out, resp, false);
@@ -286,97 +312,64 @@ static bool prpl_tls_handle_conn(void *ctx, int cfd, prpl_val_t handler) {
     return dispatched;
 }
 
-static char *prpl_tls_read_pipe(int fd, size_t *out_len) {
-    size_t cap = 8192u, len = 0;
-    char *buf = malloc(cap);
-    while (buf) {
-        if (len + 4096u > cap) {
-            size_t next = cap * 2u;
-            if (next > 4u * 1024u * 1024u)
-                break;
-            char *grown = realloc(buf, next);
-            if (!grown) {
-                free(buf);
-                return NULL;
-            }
-            buf = grown;
-            cap = next;
-        }
-        ssize_t n = read(fd, buf + len, cap - len - 1u);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n <= 0)
-            break;
-        len += (size_t)n;
-    }
-    *out_len = len;
-    return buf;
-}
+#ifdef __linux__
+#include <sys/syscall.h>
 
-static void prpl_tls_write_pipe(int fd, const char *wire, size_t wlen) {
-    size_t off = 0;
-    while (off < wlen) {
-        ssize_t n = write(fd, wire + off, wlen - off);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n <= 0)
-            break;
-        off += (size_t)n;
-    }
-    close(fd);
-}
-
-static char *prpl_tls_sclient_exec(const char *host, const char *port, const char *wire,
-                                   size_t wlen, size_t *out_len) {
-    int in_p[2], out_p[2];
-    if (pipe(in_p) < 0)
-        return NULL;
-    if (pipe(out_p) < 0) {
-        close(in_p[0]);
-        close(in_p[1]);
-        return NULL;
-    }
+// Static Linux binaries cannot load libssl. Keep a single verified OpenSSL stream
+// behind a socket, so both clients use the same framing, timeouts and idle limits.
+static int prpl_tls_helper(const char *host, const char *port, const char *bundle, pid_t *child) {
     char target[280];
     snprintf(target, sizeof(target), "%s:%s", host, port);
+    struct in_addr address;
+    bool ip = inet_pton(AF_INET, host, &address) == 1;
+    const char *verify = ip ? "-verify_ip" : "-verify_hostname";
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair))
+        return -1;
     pid_t pid = fork();
     if (pid == 0) {
-        dup2(in_p[0], STDIN_FILENO);
-        dup2(out_p[1], STDOUT_FILENO);
-        int devnull = open("/dev/null", O_WRONLY);
-        if (devnull >= 0) {
-            dup2(devnull, STDERR_FILENO);
-            close(devnull);
+        if (dup2(pair[1], STDIN_FILENO) < 0 || dup2(pair[1], STDOUT_FILENO) < 0)
+            _exit(127);
+        int silence = open("/dev/null", O_WRONLY);
+        if (silence < 0 || dup2(silence, STDERR_FILENO) < 0)
+            _exit(127);
+#ifdef SYS_close_range
+        if (syscall(SYS_close_range, 3u, ~0u, 0u))
+#endif
+        {
+            long cap = sysconf(_SC_OPEN_MAX);
+            if (cap < 0)
+                _exit(127);
+            for (long i = 3; i < cap; ++i)
+                close((int)i);
         }
-        close(in_p[0]);
-        close(in_p[1]);
-        close(out_p[0]);
-        close(out_p[1]);
-        execlp("openssl", "openssl", "s_client", "-quiet", "-no_ign_eof", "-verify_return_error",
-               "-verify_hostname", host, "-servername", host, "-connect", target, (char *)NULL);
+        execlp("openssl", "openssl", "s_client", "-quiet", "-no_ign_eof", "-nocommands",
+               "-verify_return_error", verify, host, "-connect", target,
+               bundle ? "-verifyCAfile" : NULL, bundle, (char *)NULL);
         _exit(127);
     }
-    close(in_p[0]);
-    close(out_p[1]);
+    close(pair[1]);
     if (pid < 0) {
-        close(in_p[1]);
-        close(out_p[0]);
-        return NULL;
+        close(pair[0]);
+        return -1;
     }
-    prpl_tls_write_pipe(in_p[1], wire, wlen);
-    size_t len = 0;
-    char *buf = prpl_tls_read_pipe(out_p[0], &len);
-    close(out_p[0]);
-    int status = 0;
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-    }
-    if (!buf || !len || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        free(buf);
-        return NULL;
-    }
-    buf[len] = '\0';
-    *out_len = len;
-    return buf;
+    *child = pid;
+    return pair[0];
 }
+
+static void prpl_tls_reap(pid_t child) {
+    int status;
+    pid_t rc;
+    do {
+        rc = waitpid(child, &status, WNOHANG);
+    } while (rc < 0 && errno == EINTR);
+    if (rc == 0) {
+        kill(child, SIGKILL);
+        while (waitpid(child, &status, 0) < 0 && errno == EINTR) {
+        }
+    }
+}
+#endif
 
 static void prpl_tls_dispatch_pipe(int write_fd, prpl_val_t handler, const char *buf, size_t len) {
     prpl_scope scope;
@@ -390,6 +383,12 @@ static void prpl_tls_dispatch_pipe(int write_fd, prpl_val_t handler, const char 
         in.header = hlen;
         in.size = hlen;
         prpl_val_t req = prpl_http_request(&in, pv_text(sep ? sep + 4u : ""));
+        if (req.tag != PV_REC) {
+            ssize_t w = write(write_fd, PRPL_HTTP_BAD_REQUEST, strlen(PRPL_HTTP_BAD_REQUEST));
+            (void)w;
+            prpl_scope_end(&scope, pv_null(), true);
+            return;
+        }
         prpl_val_t resp = pv_call_val(handler, 1, &req);
         prpl_http_output out = {.fd = -1};
         prpl_http_prepare(&out, resp, false);
@@ -461,7 +460,12 @@ static int prpl_tls_sserver_once(const char *addr, const char *cert, const char 
     close(in_p[1]);
     close(out_p[0]);
     int st = 0;
-    waitpid(pid, &st, 0);
+    pid_t waited;
+    do {
+        waited = waitpid(pid, &st, 0);
+    } while (waited < 0 && errno == EINTR);
+    if (waited != pid || !WIFEXITED(st) || WEXITSTATUS(st) != 0)
+        return -1;
     return len > 0 ? 1 : 0;
 }
 
@@ -478,19 +482,23 @@ static prpl_val_t pv_std_http_serve_tls_cli(const char *addr, prpl_val_t tls_opt
             unlink(tmp_cert);
         if (tmp_key[0])
             unlink(tmp_key);
-        return pv_err("HttpError", PRPL_MSG_HTTP_INVALID_LIMITS);
+        return pv_err("HttpError", PRPL_MSG_HTTP_TLS_LISTENER);
     }
     int64_t served = 0;
     while (maximum <= 0 || served < maximum) {
         int rc = prpl_tls_sserver_once(addr, cert, key, handler);
-        if (rc < 0)
+        if (rc < 0) {
+            served = -1;
             break;
+        }
         served += rc;
     }
     if (tmp_cert[0])
         unlink(tmp_cert);
     if (tmp_key[0])
         unlink(tmp_key);
+    if (served < 0)
+        return pv_err("HttpError", PRPL_MSG_HTTP_TLS_LISTENER);
     return pv_int(served);
 }
 
@@ -502,7 +510,7 @@ static prpl_val_t pv_std_http_serve_tls(const char *addr, prpl_val_t tls_opts, p
         return pv_std_http_serve_tls_cli(addr, tls_opts, handler, maximum);
     void *ctx = prpl_tls_make_server_ctx(tls_opts);
     if (!ctx)
-        return pv_err("HttpError", PRPL_MSG_HTTP_INVALID_LIMITS);
+        return pv_err("HttpError", PRPL_MSG_HTTP_TLS_LISTENER);
     int srv = -1;
     const char *err = prpl_http_listen(addr, &srv);
     if (err) {

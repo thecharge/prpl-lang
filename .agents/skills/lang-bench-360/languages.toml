@@ -1,0 +1,57 @@
+# Configurable target languages for the mandatory 360-degree release benchmark.
+# Edit this list at any time to add, swap, or remove languages for future releases.
+# PRPL is always benchmarked against the current release candidate binary.
+
+[[language]]
+id = "blood"
+name = "Blood"
+url = "https://blood-lang.org/"
+notes = "Install via official script; typed effects, refinement types, model checking"
+
+[[language]]
+id = "rattle"
+name = "Rattle"
+url = "https://rattlelang.net/"
+notes = "AnTT formal contracts, proof-elided bounds checks, x86-64 Linux"
+
+[[language]]
+id = "koru"
+name = "Koru"
+url = "https://korulang.org/blog/signal-primitives"
+notes = "Explicit continuations, phantom obligations, taps, std/signal"
+
+[[language]]
+id = "prpl"
+name = "PRPL"
+url = "https://prpl.sndv.xyz/"
+notes = "Current release candidate built from this repository before tagging"
+
+[[language]]
+id = "c3"
+name = "C3"
+url = "https://c3-lang.org/"
+notes = "Latest release"
+
+[[language]]
+id = "rust"
+name = "Rust"
+url = "https://www.rust-lang.org/"
+notes = "Latest stable"
+
+[[language]]
+id = "zig"
+name = "Zig"
+url = "https://ziglang.org/"
+notes = "Latest stable"
+
+[[language]]
+id = "odin"
+name = "Odin"
+url = "https://odin-lang.org/"
+notes = "Latest stable"
+
+[[language]]
+id = "c"
+name = "C"
+url = "https://clang.llvm.org/"
+notes = "Clang/GCC latest stable (C23/C11)"

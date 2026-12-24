@@ -1,0 +1,35 @@
+# Check file permissions
+A permission mask stores several yes or no answers in one integer.
+Assign reading to bit zero and writing to bit one. A file with both permissions has mask three.
+Clear the write bit with `& ~write_bit`. Check the remaining mask before granting access.
+
+A plain Boolean combines conditions with `or` or `||`. An optional Boolean only takes the default when missing.
+In alpha.7, `false or true` returned false. Keep just the first operand to preserve the old result.
+
+```prpl
+test `Check file permissions` {
+    let read_bit = 1
+    let write_bit = 1 << 1
+    let flags = read_bit | write_bit
+    let limited = flags & ~write_bit
+    let can_read = (limited & read_bit) != 0
+    let can_write = (limited & write_bit) != 0
+    let override: bool? = false
+    let missing: bool? = null
+    let allowed = can_write or can_read
+    assert(allowed == (can_write || can_read))
+    assert((flags xor write_bit) == limited)
+    assert((override or allowed) == false)
+    assert(missing or allowed)
+    assert((-8 >> 2) == -2 && (-1 >>> 63) == 1)
+    print(`mask={limited} read={can_read} write={can_write} allowed={allowed}`)
+}
+```
+
+Output:
+
+```text
+mask=1 read=true write=false allowed=true
+```
+
+Verified test: `Check file permissions` (`a1528ddeb901`).

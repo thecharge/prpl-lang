@@ -154,11 +154,14 @@ pub struct OtelSpan {
     pub name: String,
     /// Duration in microseconds.
     pub duration_us: u64,
+    /// UTC completion time in nanoseconds since the Unix epoch.
+    #[serde(default)]
+    pub end_time_unix_nano: u64,
     /// Status (`"OK"` or `"ERROR"`).
     pub status: String,
 }
 
-/// Lightweight deterministic OpenTelemetry pass tracer (`B-OBS-1`).
+/// Lightweight OpenTelemetry pass tracer (`B-OBS-1`).
 #[derive(Debug, Default)]
 pub struct PassTracer {
     spans: Vec<OtelSpan>,
@@ -170,19 +173,19 @@ impl PassTracer {
         let start = Instant::now();
         let out = f();
         let duration_us = u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX);
-        self.spans.push(OtelSpan {
-            name: name.to_owned(),
-            duration_us,
-            status: "OK".to_owned(),
-        });
+        self.record(name, duration_us, true);
         out
     }
 
     /// Record a span with explicit status.
     pub fn record(&mut self, name: &str, duration_us: u64, ok: bool) {
+        let elapsed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
         self.spans.push(OtelSpan {
             name: name.to_owned(),
             duration_us,
+            end_time_unix_nano: u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX),
             status: if ok { "OK" } else { "ERROR" }.to_owned(),
         });
     }
@@ -192,14 +195,36 @@ impl PassTracer {
         &self.spans
     }
 
+    /// Identity shared by the compiler's JSON lines and its OTLP representation.
+    pub fn trace_id(&self) -> String {
+        let first = self.spans.first().map_or(0, |span| span.end_time_unix_nano);
+        format!("{first:016x}{:016x}", std::process::id())
+    }
+
     /// Export spans in OTLP-compatible JSON structure (`resourceSpans`).
     pub fn to_otlp_json(&self) -> String {
+        let trace_id = self.trace_id();
+        let spans: Vec<_> = self
+            .spans
+            .iter()
+            .enumerate()
+            .map(|(index, span)| {
+                let end = span.end_time_unix_nano;
+                let start = end.saturating_sub(span.duration_us.saturating_mul(1000));
+                serde_json::json!({
+                    "traceId": trace_id, "spanId": format!("{:016x}", index + 1),
+                    "name": format!("build.{}", span.name),
+                    "startTimeUnixNano": start.to_string(), "endTimeUnixNano": end.to_string(),
+                    "status": {"code": if span.status == "OK" {1} else {2}}
+                })
+            })
+            .collect();
         let payload = serde_json::json!({
             "resourceSpans": [{
                 "resource": { "attributes": [{ "key": "service.name", "value": { "stringValue": "prpl-compiler" } }] },
                 "scopeSpans": [{
                     "scope": { "name": "prpl-pir" },
-                    "spans": self.spans,
+                    "spans": spans,
                 }]
             }]
         });

@@ -41,7 +41,7 @@ fn dependencies(emitter: &ValEmitter<'_>) -> BTreeMap<String, BTreeSet<String>> 
         .iter()
         .filter_map(|function| {
             let sig = emitter.unboxed_sigs.get(&function.name)?;
-            if sig.allocates_locals {
+            if sig.allocates_locals || sig.has_mut_params() {
                 return None;
             }
             let mut calls = UnitCalls::default();

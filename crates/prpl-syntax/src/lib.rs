@@ -2,24 +2,39 @@
 //! typed AST parser matching `prpl.gbnf`, and canonical formatter (`prpl fmt`).
 
 pub mod aliases;
+pub mod arena;
+pub mod art;
 pub mod ast;
 pub mod bindings;
+pub mod bitwise;
+pub mod coverage;
 pub mod cst;
+pub mod dependencies;
 pub mod fmt;
+mod imports;
 mod interp_fmt;
 pub mod lexer;
+pub mod link;
+pub mod mapped;
+mod operators;
+pub mod origins;
 pub mod parser;
 mod parser_expr;
+mod parser_keys;
 mod parser_type;
 pub mod primary;
+pub mod range_guard;
 mod record_composition;
+pub mod record_contract;
 pub mod record_ranges;
+pub mod simd_lex;
 pub mod token;
 pub mod visitor;
+pub mod word_or;
 
 pub use ast::{Program, Stmt};
 pub use cst::SyntaxNode;
-pub use fmt::{format_source, is_canonical};
+pub use fmt::{format_source, format_source_checked, is_canonical};
 pub use interp_fmt::interpolation_ranges;
 pub use lexer::lex;
 pub use parser::{ParseOutput, parse};

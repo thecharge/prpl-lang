@@ -1,0 +1,8 @@
+// The last byte of each one MiB response is the newline from print.
+export fn main(args: text[]) {
+    let padding = `.`.repeat(32768).repeat(31) + `.`.repeat(32764)
+    for ticket in args {
+        assert(ticket.len == 3, `Supply three ASCII digits`)
+        print(`{ticket}{padding}`)
+    }
+}

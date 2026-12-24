@@ -1,0 +1,14 @@
+[package]
+name = "fixed_math"
+version = "0.1.0"
+level = 2
+license = "MIT"
+description = "Mix four sensor readings in a fixed amount of memory."
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"

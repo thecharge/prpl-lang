@@ -1,0 +1,29 @@
+prpl 1.0.0-alpha.7
+Stages: 1 tagged values  2 typed rows  3 range-sized columns  4 text dictionary  5 reuse upper()  6 SIMD
+stage 1 few total 30145747656 build_ms 76.2 query_ms 11.514 data_mb 152.6 peak_mb 154.1
+stage 2 few total 30145747656 build_ms 20.2 query_ms 5.526 data_mb 38.3 peak_mb 39.7
+stage 3 few total 30145747656 build_ms 13.6 query_ms 5.901 data_mb 21.1 peak_mb 22.5
+stage 4 few total 30145747656 build_ms 15.2 query_ms 5.695 data_mb 6.7 peak_mb 8.2
+stage 5 few total 30145747656 build_ms 15.4 query_ms 3.227 data_mb 6.7 peak_mb 8.2
+stage 6 few total 30145747656 build_ms 15.2 query_ms 0.062 data_mb 6.7 peak_mb 8.2
+stage 1 all total 25263567834937 build_ms 68.4 query_ms 19.139 data_mb 152.6 peak_mb 154.1
+stage 2 all total 25263567834937 build_ms 19.9 query_ms 1.928 data_mb 38.3 peak_mb 39.6
+stage 3 all total 25263567834937 build_ms 13.9 query_ms 1.935 data_mb 21.1 peak_mb 22.5
+stage 4 all total 25263567834937 build_ms 16.1 query_ms 2.052 data_mb 6.7 peak_mb 8.2
+stage 5 all total 25263567834937 build_ms 15.8 query_ms 2.019 data_mb 6.7 peak_mb 8.2
+stage 6 all total 25263567834937 build_ms 15.7 query_ms 0.078 data_mb 6.7 peak_mb 8.2
+Idempotent blocks (4,096 items fit in the CPU cache; 4,000,000 do not):
+items 4096: checked one by one 207 ms, speculative SIMD 79 ms, 2.6x; planted fault 2049 found at 2049 and 2049
+items 4000000: checked one by one 318 ms, speculative SIMD 265 ms, 1.2x; planted fault 2000001 found at 2000001 and 2000001
+PRPL few (1,000,000 rows, build plus one query):
+8721299902
+
+real	0m0.311s
+user	0m0.136s
+sys	0m0.173s
+PRPL all (1,000,000 rows, build plus one query):
+25249987446509
+
+real	0m0.259s
+user	0m0.111s
+sys	0m0.148s

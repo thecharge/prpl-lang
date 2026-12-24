@@ -92,6 +92,9 @@ Each harness limits the number of loop iterations. The check fails if a loop nee
 | `harness_tree.c` | 4 | Allocation errors and region cleanup |
 | `harness_slab.c` | 18 | Slot sizes, lookup results, and memory use |
 | `harness_mem.c` | 8 with `strncpy.0:33` | Memory limits, ring order, and board snapshots |
+| `harness_embedded_slab.c` | 10 with `prpl_slot_free_end.0:6,prpl_slot_alloc.0:6` | Four slots, hole reuse, scratch rewind, full arena and reset |
+| `harness_embedded_irq.c` | 10 | Interrupt queue overflow, cancellation, stale tokens and replacement |
+| `harness_embedded_dma.c` | 10 | Buffer handoff, cancellation, failed cache maintenance and stale tokens |
 
 For the signed range check, run this command.
 

@@ -71,9 +71,13 @@ def verify(out, version, revision, compiler_sha256):
         require(not required, f"Missing members: {required}")
 
     with tarfile.open(out / cli) as bundle:
-        inventory(bundle, base, ("prpl", "prpl-grep", "prpl-jq", "LICENSE", "libyaml-LICENSE", "man/prpl.1", "install.sh", "vector_db.zip"))
-        source = subprocess.check_output(["git", "show", f"{revision}:site/benchmarks/vector_db.zip"], cwd=ROOT)
-        require(bundle.extractfile(f"{base}/vector_db.zip").read() == source, "Vector workspace mismatch")
+        inventory(bundle, base, ("prpl", "prpl-grep", "prpl-jq", "LICENSE", "libyaml-LICENSE", "UNICODE-LICENSE",
+                                 "man/prpl.1", "install.sh", "vector_db.zip", "gateway.zip", "peripherals.zip"))
+        require(bundle.extractfile(f"{base}/UNICODE-LICENSE").read()
+                == (ROOT / "crates/prpl-stdlib/src/iso/UNICODE-LICENSE").read_bytes(), "Unicode notice mismatch")
+        for project in ("vector_db", "gateway", "peripherals"):
+            source = subprocess.check_output(["git", "show", f"{revision}:site/benchmarks/{project}.zip"], cwd=ROOT)
+            require(bundle.extractfile(f"{base}/{project}.zip").read() == source, f"{project} workspace mismatch")
         check_compiler_digest(bundle, f"{base}/prpl", compiler_sha256)
         for name in ("prpl-jq", "prpl-grep"):
             with tarfile.open(out / f"{name}-v{version}-linux-x86_64.tar.gz") as tool:
@@ -98,6 +102,7 @@ def verify_wasm_bundle(archive, version, revision):
         subprocess.run(["git", "diff", "--exit-code", "--quiet", revision, "--", "site/ide"], cwd=ROOT, check=True)
         expected["LICENSE"] = ROOT / "LICENSE"
         expected["libyaml-LICENSE"] = ROOT / "crates/prpl-backend-c11/vendor/libyaml/License"
+        expected["UNICODE-LICENSE"] = ROOT / "crates/prpl-stdlib/src/iso/UNICODE-LICENSE"
         for entry in bundle:
             if entry.isdir():
                 continue

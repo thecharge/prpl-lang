@@ -1,7 +1,24 @@
 """Recompute the winning configurations from the upstream runner's individual reports."""
 
+from hashlib import sha256
 import json
 import math
+
+
+ALPHA8_DIGEST = "88a298160861ab0dec48163f52dab7efb183b6c3f2be150a8d80f2b2c0de063b"
+
+
+def reviewed_comparison(folder):
+    """Pin the sampled peaks too. The upstream search reports omit process memory."""
+    manifest = sha256()
+    files = sorted(folder.iterdir())
+    for path in files:
+        manifest.update(f"{sha256(path.read_bytes()).hexdigest()}  {path.name}\n".encode())
+    if len(files) != 13 or manifest.hexdigest() != ALPHA8_DIGEST:
+        raise ValueError("Missing or substituted alpha.8 DBpedia measurement")
+    return {label: engine_rows(folder, label.lower() + "-rest-sq8-m64-ef512",
+                               "dbpedia-openai-100K-1536-angular", qualify=True)
+            for label in ("PRPL", "Qdrant")}
 
 
 def measured(value):
@@ -75,7 +92,7 @@ def qualify_100k(rows):
     serial, _, concurrent, _ = rows
     if serial["upload"] >= 10 or serial["uploadAndIndex"] > 39.6 or serial["peakKiB"] > 1.6 * 1024**2:
         raise ValueError("DBpedia 100K ef=64 upload, indexing or peak RSS gate failed")
-    if serial["rps"] < 360 or concurrent["rps"] < 1270 or any(row["recall"] < 0.99 for row in rows):
+    if serial["rps"] < 360 or concurrent["rps"] < 1270 or any(row["recall"] < 0.997 for row in rows):
         raise ValueError("DBpedia 100K ef=64 throughput or recall gate failed")
 
 

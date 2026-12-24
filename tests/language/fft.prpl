@@ -1,0 +1,18 @@
+use `std/fft` as fourier
+
+fn probe(n: int) {
+    let a = for i in 0..n { yield float((17 * i + 1) % 31 - 15) / 8.0 }
+    let b = for i in 0..n { yield float((23 * i + 3) % 13 - 6) / 4.0 }
+    let full = fourier.fft(a, b)
+    let back = fourier.ifft(full.real, full.imag)
+    let half = fourier.rfft(a)
+    print(full.real)
+    print(full.imag)
+    print(back.real)
+    print(back.imag)
+    print(half.real)
+    print(half.imag)
+    print(fourier.irfft(half.real, half.imag, n))
+}
+
+for length in [1, 2, 3, 4, 5, 6, 9, 16, 29, 64, 97, 257, 1024, 1440] { probe(length) }

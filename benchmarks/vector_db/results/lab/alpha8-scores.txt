@@ -1,0 +1,8 @@
+schema_dedup rows=0 unique_types=0 ratio=N/A
+client_batch_encoding_ns 371137083
+rows=10000 upload=1.456268 upload_and_index=1.989705
+%CPU NLWP
+ 621   33
+exact=True matches=1280 recall=1.00000000 max_score_error=5.05329412e-09
+exact=False matches=1276 recall=0.99687500 max_score_error=5.05329412e-09
+285

@@ -1,0 +1,38 @@
+use `std/integrate` as calc
+use `std/math`
+
+fn square(x: float): float { return x * x }
+
+fn decay(t: float, y: float): float { return -y }
+
+fn ramp(t: float, y: float): float { return 2.0 * t }
+
+fn measure(f: fn(float): float, a: float, b: float) {
+    let area = calc.quad(f, a, b, 1.0e-11, 256)
+    print(area.value)
+    print(area.error)
+    print(area.intervals)
+    print(area.evaluations)
+}
+
+fn follow(f: fn(float, float): float, a: float, b: float, y: float) {
+    let path = calc.solve_ivp(f, a, b, y, 1.0e-11, 256)
+    print(path.times)
+    print(path.values)
+    print(path.steps)
+    print(path.attempts)
+    print(path.evaluations)
+}
+
+measure(square, 0.0, 1.0)
+measure(square, 1.0, 0.0)
+measure(square, 2.0, 2.0)
+measure(x => math.expm1(x) + 1.0, -2.0, 3.0)
+let corner = 0.3
+measure(x => abs(x - corner), 0.0, 1.0)
+follow(decay, 0.0, 1.0, 1.0)
+follow(decay, 1.0, 0.0, 1.0)
+follow(ramp, 0.0, 3.0, 0.5)
+follow(ramp, 1.0, 1.0, 4.0)
+let coefficient = 2.0
+follow((t, y) => -coefficient * y, 0.0, 1.0, 1.0)

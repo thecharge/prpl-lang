@@ -1,11 +1,17 @@
 //! Runtime built-in and `std/*` execution helpers for `prpl-vm`.
 
+mod clock;
 mod collections;
 mod collections_calls;
 #[cfg(not(target_arch = "wasm32"))]
 mod db_client_vm;
 mod durable;
+mod fft;
+mod frame;
 mod fs_regex;
+mod grid;
+#[cfg(not(target_arch = "wasm32"))]
+mod http_authority;
 #[cfg(not(target_arch = "wasm32"))]
 mod http_client_vm;
 mod http_helpers;
@@ -14,11 +20,31 @@ mod http_input;
 #[cfg(not(target_arch = "wasm32"))]
 mod http_json;
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod http_pool;
+#[cfg(not(target_arch = "wasm32"))]
+mod http_transport;
+#[cfg(not(target_arch = "wasm32"))]
 mod http_upload;
+mod inference;
+mod integrate;
+mod interpolate;
 mod io;
-mod pure_calls;
+pub(crate) mod json_output;
+mod linalg;
+mod ndimage;
+mod num;
+mod optimize;
+mod plot;
+pub(crate) mod pure_calls;
+mod registry;
+#[cfg(test)]
+mod scalar_math;
+mod signal;
+mod sparse;
+mod spatial;
 mod state_calls;
 mod std_calls;
+mod temporal;
 mod testing_calls;
 
 use crate::eval::{Control, Vm};
@@ -35,8 +61,46 @@ impl Vm<'_> {
         args: &[Value],
         line: usize,
     ) -> Result<Option<Value>, Control> {
+        match module {
+            "fft" => return fft::call(self, func, args, line).map(Some),
+            "stats" if prpl_stdlib::inference::arity(func).is_some() => {
+                return inference::call(self, func, args, line).map(Some);
+            }
+            "interpolate" => return interpolate::call(self, func, args, line).map(Some),
+            "sparse" => return sparse::call(self, func, args, line).map(Some),
+            "spatial" => return spatial::call(self, func, args, line).map(Some),
+            "ndimage" => return ndimage::call(self, func, args, line).map(Some),
+            "integrate" => return integrate::call(self, func, args, line).map(Some),
+            "optimize" => return optimize::call(self, func, args, line).map(Some),
+            "plot" => return plot::call(self, func, args, line).map(Some),
+            "linalg" => return linalg::call(self, func, args, line).map(Some),
+            "signal" => return signal::call(self, func, args, line).map(Some),
+            "frame" => return frame::call(self, func, args, line).map(Some),
+            "array" => return num::call(self, func, args, line).map(Some),
+            _ => {}
+        }
+        self.eval_catalog_call(module, func, args, line)
+    }
+
+    fn eval_catalog_call(
+        &mut self,
+        module: &str,
+        func: &str,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
+        if module == "time" && matches!(func, "sample" | "utc_now_ms" | "utc_now_ns") {
+            return Ok(Some(clock::read(func, self.cfg)));
+        }
         if let Some(v) = pure_calls::eval_std_pure_call(module, func, args) {
             return Ok(Some(v));
+        }
+        if module == "math" && prpl_stdlib::math::lookup(func).is_some() {
+            return Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F002,
+                line,
+                prpl_diag::native::MATH_OPERAND,
+            )));
         }
         self.eval_std_state_call(module, func, args, line)
     }
@@ -63,6 +127,16 @@ impl Vm<'_> {
         self.eval_collection_builtin(name, args, line)
     }
 
+    fn print_values(&mut self, args: &[Value], line: usize) -> Result<Option<Value>, Control> {
+        if let [Value::Text(text) | Value::JsonText(text)] = args {
+            self.write_line(text, line)?;
+        } else {
+            let rendered: Vec<String> = args.iter().map(show_value).collect();
+            self.write_line(&rendered.join(" "), line)?;
+        }
+        Ok(Some(Value::Void))
+    }
+
     fn eval_io_and_core_builtin(
         &mut self,
         name: &str,
@@ -70,12 +144,7 @@ impl Vm<'_> {
         line: usize,
     ) -> Result<Option<Value>, Control> {
         match name {
-            "print" => {
-                let rendered: Vec<String> = args.iter().map(show_value).collect();
-                self.stdout.push_str(&rendered.join(" "));
-                self.stdout.push('\n');
-                Ok(Some(Value::Void))
-            }
+            "print" => self.print_values(args, line),
             "assert" => {
                 if !matches!(args.first(), Some(Value::Bool(true))) {
                     let msg = args
@@ -92,7 +161,7 @@ impl Vm<'_> {
             "len" => Ok(Some(Value::Int(self.value_length(args.first())))),
             "byte_len" => {
                 let bytes = match args.first() {
-                    Some(Value::Text(s)) => utf8_byte_len(s),
+                    Some(Value::Text(s) | Value::JsonText(s)) => utf8_byte_len(s),
                     _ => 0,
                 };
                 Ok(Some(Value::Int(i64::try_from(bytes).unwrap_or(0))))
@@ -121,7 +190,7 @@ impl Vm<'_> {
     fn value_length(&self, value: Option<&Value>) -> i64 {
         let length = match value {
             Some(Value::List(items)) => items.len(),
-            Some(Value::Text(text)) => unicode_scalar_len(text),
+            Some(Value::Text(text) | Value::JsonText(text)) => unicode_scalar_len(text),
             Some(Value::Record(fields)) => fields.len(),
             Some(Value::RingHandle(id)) => self.rings.get(*id).map_or(0, RingBuf::len),
             _ => 0,
@@ -216,5 +285,33 @@ impl Vm<'_> {
             ))
         })?;
         Ok(list)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{VmConfig, run_program};
+
+    #[test]
+    fn catalog_math_rejects_bad_operand_and_accepts_valid_call() {
+        let ok_prog = prpl_syntax::parse("use `std/math`\nprint(math.sqrt(9.0))\n", "test.prpl");
+        assert!(ok_prog.diags.is_empty());
+        let ok = run_program(&ok_prog.program, &VmConfig::default());
+        assert!(ok.fault.is_none());
+        assert_eq!(ok.stdout.trim(), "3.0");
+        let bad_prog = prpl_syntax::parse("use `std/math`\nprint(math.sqrt(`bad`))\n", "test.prpl");
+        assert!(bad_prog.diags.is_empty());
+        let err = run_program(&bad_prog.program, &VmConfig::default());
+        assert_eq!(
+            err.fault.as_ref().map(|f| f.code),
+            Some(prpl_diag::code::F002)
+        );
+        let clock_prog = prpl_syntax::parse(
+            "use `std/time`\nprint(time.utc_now_ms() >= 0)\n",
+            "test.prpl",
+        );
+        let clock_out = run_program(&clock_prog.program, &VmConfig::default());
+        assert!(clock_out.fault.is_none());
+        assert_eq!(clock_out.stdout.trim(), "true");
     }
 }

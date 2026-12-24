@@ -1,50 +1,16 @@
 //! Whole-package static checks (`S-PKG-1..27`, `E002`, `E013`, `E014`, `E015`, `E033`, `E034`).
 
+mod cycles;
+
 use prpl_diag::Diagnostic;
-use prpl_syntax::ast::{Block, ElseBranch, Expr, Item, Program, Stmt, TypeArg, TypeExpr};
+use prpl_syntax::ast::{Item, Program, Stmt};
 use prpl_syntax::parse;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Default, Clone)]
-pub(crate) struct ImportedExports {
-    exported_values: BTreeSet<String>,
-    private_values: BTreeSet<String>,
-    exported_types: BTreeSet<String>,
-    private_types: BTreeSet<String>,
-}
-
-impl ImportedExports {
-    pub(crate) fn record_declaration(&mut self, item: &Item, exported: bool) -> bool {
-        let (values, types) = if exported {
-            (&mut self.exported_values, &mut self.exported_types)
-        } else {
-            (&mut self.private_values, &mut self.private_types)
-        };
-        match item {
-            Item::FnDecl(fd) => {
-                values.insert(fd.name.clone());
-            }
-            Item::TypeDecl(td) => {
-                types.insert(td.name.clone());
-            }
-            Item::EnumDecl(ed) => {
-                types.insert(ed.name.clone());
-                values.insert(ed.name.clone());
-            }
-            Item::Stmt(Stmt::Let {
-                pat: prpl_syntax::ast::Pattern::Ident(name),
-                ..
-            }) => {
-                values.insert(name.clone());
-            }
-            _ => return false,
-        }
-        true
-    }
-}
+pub(crate) use prpl_syntax::link::ModuleSymbols as ImportedExports;
 
 /// Run static package-graph checks for a file inside a package folder (`pkg.toml`):
 /// - `E014`: dependency name collides with local subpackage folder
@@ -54,14 +20,45 @@ impl ImportedExports {
 /// - `E015`: missing `[capabilities]` entry (e.g. `net = true` for `std/http`)
 /// - `E002`: accessing a non-exported function/value/type from an imported module
 pub fn check_package_graph(entry_path: &Path, entry_program: &Program) -> Vec<Diagnostic> {
+    check_graph(entry_path, entry_program, true)
+}
+
+/// Check the graph before the compiler links sources. The linker will apply
+/// the intersection to each actual operation, including transitive imports.
+/// Standalone metadata audits still report excessive declared requirements.
+pub fn check_link_inputs(entry_path: &Path, entry_program: &Program) -> Vec<Diagnostic> {
+    check_graph(entry_path, entry_program, false)
+}
+
+fn check_dep_collisions<V>(
+    entry_dir: &Path,
+    file_str: &str,
+    deps: &BTreeMap<String, V>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    for dep_alias in deps.keys() {
+        let local_sub = entry_dir.join(dep_alias);
+        if local_sub.is_dir() && dir_has_prpl_files(&local_sub) {
+            diags.push(prpl_diag::dependencies::dependency_collision(
+                file_str, 1, dep_alias,
+            ));
+        }
+    }
+}
+
+fn check_graph(entry_path: &Path, entry_program: &Program, audit_grants: bool) -> Vec<Diagnostic> {
     let entry_dir = entry_path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let pkg_toml_path = entry_dir.join("pkg.toml");
-    if !pkg_toml_path.is_file() {
+    if !crate::manifest::has_manifest(entry_dir) {
         return Vec::new();
     }
+    let settings = match crate::manifest::load_runtime_settings(entry_dir) {
+        Ok(settings) => settings,
+        Err(error) => return vec![*error],
+    };
 
     let file_str = entry_path.display().to_string();
     let mut diags = Vec::new();
@@ -76,50 +73,64 @@ pub fn check_package_graph(entry_path: &Path, entry_program: &Program) -> Vec<Di
         .and_then(toml::Value::as_str)
         .map(ToOwned::to_owned);
 
-    // 1. Check dependency vs local subfolder collisions (E014)
+    // 1. Check dependency vs local subfolder collisions (E014) and workspace inheritance (PKG6)
+    check_workspace_dep_inheritance(entry_dir, &settings.dependencies, &mut diags);
     let deps = parse_dep_paths(entry_dir, pkg_val.as_ref());
-    for dep_alias in deps.keys() {
-        let local_sub = entry_dir.join(dep_alias);
-        if local_sub.is_dir() && dir_has_prpl_files(&local_sub) {
-            diags.push(prpl_diag::dependencies::dependency_collision(
-                &file_str, 1, dep_alias,
-            ));
-        }
-    }
+    check_dep_collisions(entry_dir, &file_str, &deps, &mut diags);
 
     // 2. Check prpl.lock SHA-256 integrity (E033)
     check_lockfile(entry_dir, &file_str, &mut diags);
 
     // 3. Check capabilities against std/* imports (E015)
-    check_capabilities(entry_program, pkg_val.as_ref(), &file_str, &mut diags);
+    diags.extend(crate::permissions::check_imports(
+        entry_program,
+        &settings.capabilities,
+        &file_str,
+    ));
 
     // 3b. Check [licenses] policy (E052) and [memory] contracts (E049)
-    check_manifest_policies(entry_dir, &deps, &file_str, &mut diags);
+    check_manifest_policies(entry_dir, &deps, &file_str, audit_grants, &mut diags);
 
     // 4. Recursively walk imports: detect cycles (E013), entry-only statements (E034),
     //    and collect exported vs private symbols (E002).
     let mut module_exports: BTreeMap<String, ImportedExports> = BTreeMap::new();
     let mut visiting: Vec<PathBuf> = Vec::new();
+    let mut visiting_edges: Vec<cycles::ImportEdge> = Vec::new();
     let mut visited: BTreeSet<PathBuf> = BTreeSet::new();
-    if let Ok(canon_entry) = fs::canonicalize(entry_dir) {
-        visiting.push(canon_entry);
+    let is_test_root = entry_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|s| s.ends_with("_test.prpl"));
+    let canon_entry = fs::canonicalize(entry_dir).unwrap_or_else(|_| entry_dir.to_path_buf());
+    if !is_test_root {
+        visiting.push(canon_entry.clone());
     }
 
     let mut walk_ctx = ImportWalkCtx {
         root_dir: entry_dir,
         root_pkg_name: pkg_name.as_deref(),
         visiting: &mut visiting,
+        visiting_edges: &mut visiting_edges,
         visited: &mut visited,
         diags: &mut diags,
     };
     for item in &entry_program.items {
-        if let Item::Use { path, line } = item {
+        if let Item::Use {
+            path, line, alias, ..
+        } = item
+        {
             if path.starts_with("std/") {
                 continue;
             }
-            let alias = path.rsplit('/').next().unwrap_or(path).to_owned();
+            let alias = prpl_syntax::ast::import_name(path, alias.as_ref()).to_owned();
             if let Some(target_dir) = resolve_dep_dir(path, entry_dir, pkg_name.as_deref(), &deps) {
-                let exports = walk_imported_dir(&mut walk_ctx, &target_dir, &file_str, *line);
+                let edge = cycles::ImportEdge {
+                    file: file_str.clone(),
+                    line: *line,
+                    alias: alias.clone(),
+                    used: cycles::program_uses_alias(entry_program, &alias),
+                };
+                let exports = walk_imported_dir(&mut walk_ctx, &target_dir, edge);
                 module_exports.insert(alias, exports);
             }
         }
@@ -131,6 +142,42 @@ pub fn check_package_graph(entry_path: &Path, entry_program: &Program) -> Vec<Di
     }
 
     diags
+}
+
+fn check_workspace_dep_inheritance(
+    entry_dir: &Path,
+    deps: &BTreeMap<String, crate::manifest::DepSpec>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let has_ws_dep = deps.values().any(|s| s.detailed().workspace);
+    if !has_ws_dep {
+        return;
+    }
+    let mfile = entry_dir.join("pkg.toml").display().to_string();
+    let ws_root = crate::resolver::find_workspace_root(entry_dir);
+    let ws_manifest = crate::manifest::load_manifest(&ws_root).ok();
+    let ws = ws_manifest.as_ref().and_then(|m| m.workspace.as_ref());
+    let ws_deps = ws.map(|w| &w.dependencies);
+    let member_names: BTreeSet<String> = crate::resolver::load_workspace(&ws_root)
+        .map(|loaded| loaded.members.keys().cloned().collect())
+        .unwrap_or_default();
+    for (alias, spec) in deps {
+        let d = spec.detailed();
+        if !d.workspace {
+            continue;
+        }
+        if d.path.is_some() || d.git.is_some() || d.version.is_some() || d.registry.is_some() {
+            diags.push(prpl_diag::manifest::conflicting_workspace_dep(
+                &mfile, alias,
+            ));
+            continue;
+        }
+        let target = d.package.as_deref().unwrap_or(alias.as_str());
+        let declared = ws_deps.is_some_and(|w| w.contains_key(target));
+        if !declared && !member_names.contains(target) {
+            diags.push(prpl_diag::manifest::unknown_workspace_dep(&mfile, target));
+        }
+    }
 }
 
 fn parse_dep_paths(dir: &Path, pkg_val: Option<&toml::Value>) -> BTreeMap<String, Option<PathBuf>> {
@@ -192,7 +239,12 @@ fn resolve_dep_dir(
 }
 
 fn check_lockfile(entry_dir: &Path, file: &str, diags: &mut Vec<Diagnostic>) {
-    let lock_path = entry_dir.join("prpl.lock");
+    let lock_dir = if entry_dir.join("prpl.lock").is_file() {
+        entry_dir.to_path_buf()
+    } else {
+        crate::find_workspace_root(entry_dir)
+    };
+    let lock_path = lock_dir.join("prpl.lock");
     let Ok(raw) = fs::read_to_string(&lock_path) else {
         return;
     };
@@ -204,7 +256,7 @@ fn check_lockfile(entry_dir: &Path, file: &str, diags: &mut Vec<Diagnostic>) {
         return;
     };
     for entry in pkgs {
-        check_locked_package(entry_dir, file, entry, diags);
+        check_locked_package(&lock_dir, file, entry, diags);
     }
 }
 
@@ -292,62 +344,21 @@ fn hash_package_dir(dir: &Path) -> String {
     hex
 }
 
-fn check_capabilities(
-    program: &Program,
-    pkg_val: Option<&toml::Value>,
-    file: &str,
-    diags: &mut Vec<Diagnostic>,
-) {
-    let caps = pkg_val
-        .and_then(|v| v.get("capabilities"))
-        .and_then(toml::Value::as_table);
-    let has_bool_cap = |k: &str| {
-        caps.and_then(|t| t.get(k))
-            .and_then(toml::Value::as_bool)
-            .unwrap_or(false)
-    };
-    let has_fs_cap = |need_write: bool| -> bool {
-        match caps.and_then(|t| t.get("fs")) {
-            Some(toml::Value::String(s)) => {
-                if need_write {
-                    s == "write"
-                } else {
-                    s == "read" || s == "write"
-                }
+/// Apply the same standard-module policy to an editor's manifest snapshot.
+pub fn import_permissions(program: &Program, manifest: &str, file: &str) -> Vec<Diagnostic> {
+    let path = Path::new(file).with_file_name(prpl_constants::MANIFEST_FILE);
+    match crate::manifest::parse_runtime_settings(manifest, &path.display().to_string()) {
+        Ok(settings) => {
+            let grants = &settings.capabilities;
+            let mut errors = crate::permissions::check_imports(program, grants, file);
+            let mut local = program.clone();
+            if !grants.env {
+                crate::bundle::use_environment_defaults(&mut local);
             }
-            Some(toml::Value::Boolean(b)) => *b,
-            _ => false,
+            errors.extend(crate::permissions::check(&local, Some(grants), file));
+            errors
         }
-    };
-    for item in &program.items {
-        let Item::Use { path, line } = item else {
-            continue;
-        };
-        let Some(spec) = prpl_stdlib::lookup_std_module(path) else {
-            continue;
-        };
-        let Some(cap) = spec.capability else {
-            continue;
-        };
-        let (granted, fix_hint) = match cap {
-            "fs:read" => (
-                has_fs_cap(false),
-                "Add fs = \"read\" (or \"write\") under [capabilities] in pkg.toml.".to_owned(),
-            ),
-            "fs:write" => (
-                has_fs_cap(true),
-                "Add fs = \"write\" under [capabilities] in pkg.toml.".to_owned(),
-            ),
-            other => (
-                has_bool_cap(other),
-                format!("Add {other} = true under [capabilities] in pkg.toml."),
-            ),
-        };
-        if !granted {
-            diags.push(prpl_diag::imports::missing_capability(
-                file, *line, cap, path, fix_hint,
-            ));
-        }
+        Err(error) => vec![*error],
     }
 }
 
@@ -355,6 +366,7 @@ fn check_manifest_policies(
     entry_dir: &Path,
     deps: &BTreeMap<String, Option<PathBuf>>,
     file: &str,
+    audit_grants: bool,
     diags: &mut Vec<Diagnostic>,
 ) {
     let Ok(manifest) = crate::load_manifest(entry_dir) else {
@@ -376,7 +388,7 @@ fn check_manifest_policies(
     collect_dep_policy_subjects(
         deps,
         root_name,
-        &manifest.capabilities,
+        audit_grants.then_some(&manifest.capabilities),
         app_mem.as_ref(),
         file,
         &mut seen,
@@ -427,7 +439,7 @@ fn load_cluster_memory_config(entry_dir: &Path) -> Option<crate::AppMemoryConfig
 fn collect_dep_policy_subjects(
     deps: &BTreeMap<String, Option<PathBuf>>,
     parent_name: &str,
-    parent_caps: &crate::Capabilities,
+    parent_caps: Option<&crate::Capabilities>,
     app_mem: Option<&crate::AppMemoryConfig>,
     file: &str,
     seen: &mut BTreeSet<PathBuf>,
@@ -449,12 +461,14 @@ fn collect_dep_policy_subjects(
             .package
             .as_ref()
             .map_or(alias.as_str(), |p| p.name.as_str());
-        diags.extend(crate::check_capability_attenuation(
-            dep_name,
-            &dep_manifest.capabilities,
-            parent_caps,
-            file,
-        ));
+        if let Some(grants) = parent_caps {
+            diags.extend(crate::check_capability_attenuation(
+                dep_name,
+                &dep_manifest.capabilities,
+                grants,
+                file,
+            ));
+        }
         if let Some(app_cfg) = app_mem {
             diags.extend(crate::check_memory_compatibility(
                 dep_name,
@@ -489,7 +503,7 @@ fn collect_dep_policy_subjects(
         collect_dep_policy_subjects(
             &sub_deps,
             dep_name,
-            &dep_manifest.capabilities,
+            parent_caps.map(|_| &dep_manifest.capabilities),
             app_mem,
             file,
             seen,
@@ -503,6 +517,7 @@ struct ImportWalkCtx<'a> {
     root_dir: &'a Path,
     root_pkg_name: Option<&'a str>,
     visiting: &'a mut Vec<PathBuf>,
+    visiting_edges: &'a mut Vec<cycles::ImportEdge>,
     visited: &'a mut BTreeSet<PathBuf>,
     diags: &'a mut Vec<Diagnostic>,
 }
@@ -510,20 +525,22 @@ struct ImportWalkCtx<'a> {
 fn walk_imported_dir(
     ctx: &mut ImportWalkCtx<'_>,
     dir: &Path,
-    caller_file: &str,
-    caller_line: usize,
+    incoming_edge: cycles::ImportEdge,
 ) -> ImportedExports {
     let mut exports = ImportedExports::default();
     let canon = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
     if ctx.visiting.contains(&canon) {
-        ctx.diags.push(prpl_diag::imports::circular_import(
-            caller_file,
-            caller_line,
+        ctx.diags.push(cycles::build_cycle_diagnostic(
+            ctx.visiting,
+            ctx.visiting_edges,
+            &canon,
+            &incoming_edge,
         ));
         return exports;
     }
     ctx.visiting.push(canon.clone());
-    let already_walked = !ctx.visited.insert(canon);
+    ctx.visiting_edges.push(incoming_edge);
+    let already_walked = !ctx.visited.insert(canon.clone());
 
     let sub_pkg_val = fs::read_to_string(dir.join("pkg.toml"))
         .ok()
@@ -545,21 +562,28 @@ fn walk_imported_dir(
         .collect();
     files.sort();
 
-    let mut child_uses: Vec<(String, String, usize)> = Vec::new();
+    let mut child_uses: Vec<(String, String, usize, String, bool)> = Vec::new();
     for f in files {
         collect_module_file_symbols(&f, already_walked, &mut exports, &mut child_uses, ctx.diags);
     }
 
     if !already_walked {
-        for (u, f_str, u_line) in child_uses {
+        for (u, f_str, u_line, alias, used) in child_uses {
             let target = resolve_dep_dir(&u, dir, ctx.root_pkg_name, &sub_deps)
                 .or_else(|| resolve_dep_dir(&u, ctx.root_dir, ctx.root_pkg_name, &sub_deps));
             if let Some(tdir) = target {
-                let _ = walk_imported_dir(ctx, &tdir, &f_str, u_line);
+                let edge = cycles::ImportEdge {
+                    file: f_str,
+                    line: u_line,
+                    alias,
+                    used,
+                };
+                let _ = walk_imported_dir(ctx, &tdir, edge);
             }
         }
     }
 
+    let _ = ctx.visiting_edges.pop();
     let _ = ctx.visiting.pop();
     exports
 }
@@ -568,7 +592,7 @@ fn collect_module_file_symbols(
     f: &Path,
     already_walked: bool,
     exports: &mut ImportedExports,
-    child_uses: &mut Vec<(String, String, usize)>,
+    child_uses: &mut Vec<(String, String, usize, String, bool)>,
     diags: &mut Vec<Diagnostic>,
 ) {
     let Ok(src) = fs::read_to_string(f) else {
@@ -578,8 +602,12 @@ fn collect_module_file_symbols(
     let parsed = parse(&src, &f_str);
     for item in &parsed.program.items {
         match item {
-            Item::Use { path, line } if !path.starts_with("std/") => {
-                child_uses.push((path.clone(), f_str.clone(), *line));
+            Item::Use {
+                path, line, alias, ..
+            } if !path.starts_with("std/") => {
+                let local_alias = prpl_syntax::ast::import_name(path, alias.as_ref()).to_owned();
+                let used = cycles::program_uses_alias(&parsed.program, &local_alias);
+                child_uses.push((path.clone(), f_str.clone(), *line, local_alias, used));
             }
             Item::Export { item, .. } => {
                 exports.record_declaration(item, true);
@@ -614,166 +642,10 @@ pub(crate) fn check_private_access_program(
     file: &str,
     diags: &mut Vec<Diagnostic>,
 ) {
+    let local = ImportedExports::collect(String::new(), items);
+    let resolver = prpl_syntax::link::Rewriter::new(&local, mods);
     for item in items {
-        let inner = match item {
-            Item::Export { item, .. } => item.as_ref(),
-            other => other,
-        };
-        match inner {
-            Item::FnDecl(fd) => {
-                for p in &fd.params {
-                    check_private_type_expr(&p.ty, p.line, mods, file, diags);
-                }
-                if let Some(r) = &fd.ret {
-                    check_private_type_expr(&r.ok_ty, fd.line, mods, file, diags);
-                }
-                check_private_block(&fd.body, mods, file, diags);
-            }
-            Item::TypeDecl(td) => {
-                check_private_type_expr(&td.ty, td.line, mods, file, diags);
-            }
-            Item::Stmt(s) => check_private_stmt(s, mods, file, diags),
-            Item::TestDecl(td) => check_private_block(&td.body, mods, file, diags),
-            _ => {}
-        }
-    }
-}
-
-fn check_private_block(
-    block: &Block,
-    mods: &BTreeMap<String, ImportedExports>,
-    file: &str,
-    diags: &mut Vec<Diagnostic>,
-) {
-    for s in &block.stmts {
-        check_private_stmt(s, mods, file, diags);
-    }
-}
-
-fn check_private_stmt(
-    stmt: &Stmt,
-    mods: &BTreeMap<String, ImportedExports>,
-    file: &str,
-    diags: &mut Vec<Diagnostic>,
-) {
-    match stmt {
-        Stmt::Let {
-            ty, value, line, ..
-        } => {
-            if let Some(t) = ty {
-                check_private_type_expr(t, *line, mods, file, diags);
-            }
-            check_private_expr(value, mods, file, diags);
-        }
-        Stmt::Assign { target, value, .. } => {
-            check_private_expr(target, mods, file, diags);
-            check_private_expr(value, mods, file, diags);
-        }
-        Stmt::If {
-            cond,
-            then_block,
-            else_branch,
-            ..
-        } => {
-            check_private_expr(cond, mods, file, diags);
-            check_private_block(then_block, mods, file, diags);
-            if let Some(ElseBranch::Block(b)) = else_branch {
-                check_private_block(b, mods, file, diags);
-            } else if let Some(ElseBranch::ElseIf(inner)) = else_branch {
-                check_private_stmt(inner, mods, file, diags);
-            }
-        }
-        Stmt::Expr { expr, .. }
-        | Stmt::Yield { value: expr, .. }
-        | Stmt::Defer { expr, .. }
-        | Stmt::Return {
-            value: Some(expr), ..
-        }
-        | Stmt::Exit {
-            message: Some(expr),
-            ..
-        } => check_private_expr(expr, mods, file, diags),
-        _ => {}
-    }
-}
-
-fn check_private_expr(
-    expr: &Expr,
-    mods: &BTreeMap<String, ImportedExports>,
-    file: &str,
-    diags: &mut Vec<Diagnostic>,
-) {
-    match expr {
-        Expr::Field {
-            value, field, line, ..
-        } => {
-            if let Expr::Ident { name: mod_name, .. } = value.as_ref()
-                && let Some(exp) = mods.get(mod_name)
-                && !exp.exported_values.contains(field)
-                && exp.private_values.contains(field)
-            {
-                diags.push(prpl_diag::imports::private_member(
-                    file, *line, mod_name, field,
-                ));
-            }
-            check_private_expr(value, mods, file, diags);
-        }
-        Expr::Call { callee, args, .. } => {
-            check_private_expr(callee, mods, file, diags);
-            for (_, a) in args {
-                check_private_expr(a, mods, file, diags);
-            }
-        }
-        Expr::Binary { left, right, .. } | Expr::Pipe { left, right, .. } => {
-            check_private_expr(left, mods, file, diags);
-            check_private_expr(right, mods, file, diags);
-        }
-        Expr::Or { left, .. } | Expr::Unary { expr: left, .. } | Expr::As { expr: left, .. } => {
-            check_private_expr(left, mods, file, diags);
-        }
-        Expr::List { items, .. } => {
-            for (_, it) in items {
-                check_private_expr(it, mods, file, diags);
-            }
-        }
-        Expr::For { body, .. } => check_private_block(body, mods, file, diags),
-        _ => {}
-    }
-}
-
-fn check_private_type_expr(
-    te: &TypeExpr,
-    line: usize,
-    mods: &BTreeMap<String, ImportedExports>,
-    file: &str,
-    diags: &mut Vec<Diagnostic>,
-) {
-    match te {
-        TypeExpr::Named { path, args } => {
-            if path.len() == 2
-                && let Some(exp) = mods.get(&path[0])
-                && !exp.exported_types.contains(&path[1])
-                && exp.private_types.contains(&path[1])
-            {
-                diags.push(prpl_diag::imports::private_type(
-                    file, line, &path[0], &path[1],
-                ));
-            }
-            for a in args {
-                if let TypeArg::Type(inner) = a {
-                    check_private_type_expr(inner, line, mods, file, diags);
-                }
-            }
-        }
-        TypeExpr::Optional(inner) | TypeExpr::List(inner) | TypeExpr::Array { elem: inner, .. } => {
-            check_private_type_expr(inner, line, mods, file, diags);
-        }
-        TypeExpr::Record(fields) => {
-            for f in fields {
-                check_private_type_expr(&f.ty, line, mods, file, diags);
-            }
-        }
-        _ => {}
+        resolver.checked_item(&mut item.clone(), file, diags);
     }
 }
 

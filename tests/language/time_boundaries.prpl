@@ -1,0 +1,39 @@
+use `std/time`
+let hi = 9223372036854775807
+let lo = -9223372036854775807 - 1
+print(time.from_secs(hi), time.from_days(lo))
+print(time.add_ms(hi, 1), time.diff_ms(lo, 1))
+print(time.to_unix_secs(lo), time.to_unix_secs(hi))
+print(time.format_rfc3339(lo))
+print(time.format_rfc3339(hi))
+assert(time.from_ms(lo) == lo)
+assert(time.from_mins(hi) == hi)
+assert(time.from_hours(lo) == lo)
+assert(time.from_unix_secs(lo) == lo)
+assert(time.add_ms(lo, -1) == lo)
+assert(time.diff_ms(hi, -1) == hi)
+assert(time.diff_ms(0, lo) == hi)
+assert(time.add_days(hi, 1) is ValidationError)
+assert(time.add_days(lo, -1) is ValidationError)
+assert(time.add_days(0, hi) is ValidationError)
+assert(time.add_days(0, lo) is ValidationError)
+print(time.add_days(lo, 106751991168) or exit)
+print(time.add_days(hi, -106751991168) or exit)
+let leap = time.parse_rfc3339(`2024-02-28T13:05:01.123Z`) or exit
+let extra = time.add_days(leap, 1) or exit
+print(time.format_rfc3339(extra))
+print(time.format_date(time.add_days(extra, 1) or exit))
+let new_year = time.parse_date(`2026-01-01`) or exit
+print(time.format_date(time.add_days(new_year, -1) or exit))
+print(time.format_date(time.add_days(new_year, 31) or exit))
+// expect: 9223372036854775807 -9223372036854775808
+// expect: 9223372036854775807 -9223372036854775808
+// expect: -9223372036854776 9223372036854775
+// expect: -292275055-05-16T16:47:04.192Z
+// expect: 292278994-08-17T07:12:55.807Z
+// expect: 60424192
+// expect: -60424193
+// expect: 2024-02-29T13:05:01.123Z
+// expect: 2024-03-01
+// expect: 2025-12-31
+// expect: 2026-02-01

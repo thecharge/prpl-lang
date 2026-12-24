@@ -1,36 +1,9 @@
-"""Build the live PRPL-in-WASM Design System, Day-0 Kit & btop TUI Studio (`site/design-system.html`)."""
+"""Build the interactive climate controller and source inspector."""
 
 from __future__ import annotations
 
-import json
-import re
 from pathlib import Path
 from prpl_highlight import highlight_prpl
-
-
-def brand_css(root: Path) -> str:
-    """Resolve the site palette and motion from the same DTCG files as the design lab."""
-    package = root / "examples/design_tokens_tui"
-    resolver = json.loads((package / "brand.resolver.json").read_text(encoding="utf-8"))
-    source, = resolver["sets"]["core"]["sources"]
-    tokens = json.loads((package / source).read_text(encoding="utf-8"))
-    theme = resolver["modifiers"]["theme"]["default"]
-    roles = {"paper": "paper", "bg": "surface", "ink": "text", "accent": "accent",
-             "blue": "blue", "sage": "sage", "red": "red", "violet": "violet"}
-    colors = {role: tokens["color"][name][theme] for role, name in roles.items()}
-    colors["surface"] = tokens["color"]["surface"]["panel"]
-    lines = [":root {"]
-    for role, token in colors.items():
-        color = token["$value"]["hex"]
-        if not re.fullmatch(r"#[a-fA-F0-9]{6}", color):
-            raise ValueError(f"Invalid color for {role}")
-        lines.append(f"  --c-{role}: {color};")
-    for speed in ("fast", "base", "slow"):
-        duration = tokens["motion"]["duration"][speed]["$value"]
-        if duration["unit"] != "ms" or type(duration["value"]) is not int or duration["value"] < 0:
-            raise ValueError(f"Invalid duration for {speed}")
-        lines.append(f"  --duration-{speed}: {duration['value']}ms;")
-    return "\n".join([*lines, "}", ""])
 
 
 def build_design_system_html(root: Path) -> tuple[str, list[tuple[int, str, str]]]:
@@ -39,73 +12,114 @@ def build_design_system_html(root: Path) -> tuple[str, list[tuple[int, str, str]
     highlighted = highlight_prpl(display_src)
 
     toc = [
-        (2, "live-multi-target-lab", "Live btop TUI & Multi-Target Studio"),
-        (2, "spring-physics-playground", "Animated Spring Physics & Math Lab"),
-        (2, "color-wcag-rgb565", "sndv.xyz Palette, WCAG 2.2 & RGB565"),
-        (2, "z3-proof-certificates", "Formal Z3 SMT Proof Certificates"),
-        (2, "prpl-source-contract", "Runnable PRPL Experience Contract"),
+        (2, "Climate controls", "live-multi-target-lab"),
+        (2, "Source previews", "bindings"),
+        (2, "Motion samples", "spring-physics-playground"),
+        (2, "Color and contrast", "color-wcag-rgb565"),
+        (2, "What Z3 checks", "z3-proof-certificates"),
+        (2, "PRPL source", "prpl-source-contract"),
     ]
-
     body = f"""
-<section class="hero" style="padding:0 0 1.25rem">
-  <span class="kicker">Day-0 Kit · PRPL WASM</span>
-  <h1>One Typed Contract for TUI, Web, Desktop, Mobile &amp; Embedded</h1>
-  <p class="lead">Runs <code>examples/design_tokens_tui/main.prpl</code> live in Rust WebAssembly. Zero duplicated JS math, zero waivers, four Z3 proofs.</p>
-  <div class="hero-actions">
-    <a class="btn-primary" href="ide/index.html">Open in Browser IDE</a>
-    <a class="btn-secondary" href="pulse.html">Open PRPL Pulse</a>
-    <a class="btn-secondary" href="event-horizon.html">Event Horizon TUI</a>
-    <a class="btn-secondary" href="guides/design-system-and-tui.html">TUI &amp; Day-0 Guide</a>
+<header>
+  <span class="kicker">Design system · PRPL in WebAssembly</span>
+  <h1>One thermostat, two views</h1>
+  <p class="lead">Change the temperature and watch the terminal follow. Both views use the same PRPL function to update the thermostat.</p>
+  <div class="ds-toolbar">
+    <a class="ds-link" href="guides/design-system-and-tui.html">Follow the code</a>
+    <a class="ds-link" href="event-horizon.html">Explore another terminal example</a>
   </div>
-</section>
+</header>
 
-<div id="prpl-design-lab" class="ds-lab" tabindex="0" aria-label="PRPL Design System Interactive Studio">
-  <h2 id="live-multi-target-lab">Live btop TUI &amp; Multi-Target Studio</h2>
-  <p>Drive the Smart Climate Controller with mouse or keyboard shortcuts. Every frame renders live from PRPL inside WebAssembly.</p>
-
-  <div class="ds-control-deck">
-    <div class="ds-toolbar" role="toolbar" aria-label="Target platform">
-      <button type="button" class="btn-secondary on" aria-pressed="true" data-action="target" data-val="tui">1 · TUI (btop)</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="web">2 · Web CSS</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="desktop">3 · Desktop Slint</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="lvgl">4 · MCU LVGL</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="micro">5 · CH32V003 1-bit</button>
-    </div>
-
-    <div class="ds-toolbar" role="toolbar" aria-label="Screen and environmental axes">
-      <button type="button" class="btn-secondary on" aria-pressed="true" data-action="screen" data-val="control">Control</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="screen" data-val="settings">Settings</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="screen" data-val="reset">Reset Dialog</button>
-      <button type="button" class="btn-secondary" data-action="theme">Theme [t]</button>
-      <button type="button" class="btn-secondary" data-action="contrast">Contrast [c]</button>
-      <button type="button" class="btn-secondary" data-action="motion">Motion</button>
-      <button type="button" class="btn-secondary" data-action="locale">EN / BG [l]</button>
-    </div>
-
-    <div class="ds-toolbar" role="toolbar" aria-label="Climate intents">
-      <button type="button" class="btn-secondary" data-action="temp-dn">− 1 °C [-]</button>
-      <button type="button" class="btn-secondary" data-action="temp-up">+ 1 °C [+]</button>
-      <button type="button" class="btn-secondary" data-action="eco">Eco [e]</button>
-      <button type="button" class="btn-secondary" data-action="mode">Mode [m]</button>
-      <button type="button" class="btn-secondary" data-action="confirm-reset">Confirm Reset</button>
-    </div>
+<div id="prpl-design-lab" class="ds-lab" aria-busy="true">
+  <h2 id="live-multi-target-lab">Climate controls</h2>
+  <progress id="ds-loading" aria-label="Loading PRPL"></progress>
+  <div class="ds-flex">
+    <button class="ds-control" data-action="theme" aria-pressed="false">Light theme</button>
+    <span class="ds-help"><button class="ds-control" data-action="contrast" aria-describedby="ds-tip" aria-pressed="false">More contrast</button>
+      <span role="tooltip" id="ds-tip" hidden>Use pure white or black text in the preview.</span></span>
+    <button class="ds-control" data-action="locale" aria-pressed="false" lang="bg">Български</button>
+    <label>Motion <select id="ds-motion"><option value="full">Full</option><option value="reduced">Reduced</option><option value="none">Off</option></select></label>
   </div>
-
-  <div class="ds-split">
-    <div class="ds-term-window">
-      <div class="ds-term-bar">
-        <span class="ds-dot ds-dot-red"></span>
-        <span class="ds-dot ds-dot-amber"></span>
-        <span class="ds-dot ds-dot-sage"></span>
-        <span id="ds-term-title" class="ds-term-title">prpl run examples/design_tokens_tui/main.prpl · WASM</span>
+  <div class="ds-grid">
+    <section class="ds-surface ds-stack" id="ds-web" data-ds-theme="dark" aria-label="Thermostat">
+      <div role="tablist" aria-label="Controller" class="ds-flex">
+        <button id="ds-control" class="ds-control" role="tab" data-key="control" aria-controls="ds-temperature" aria-selected="true">Control</button>
+        <button id="ds-settings" class="ds-control" role="tab" data-key="settings" aria-controls="ds-options" aria-selected="false" tabindex="-1">Settings</button>
       </div>
-      <div id="ds-target-preview" aria-live="polite"></div>
-    </div>
-    <pre id="ds-semantics-out" class="ds-sem-box" aria-label="Generated ARIA and AccessKit semantics tree"></pre>
+      <div id="ds-temperature" class="ds-stack" role="tabpanel" aria-labelledby="ds-control">
+        <label id="ds-temperature-name" for="ds-temp">Target temperature</label>
+        <output for="ds-temp" id="ds-reading">21 °C</output>
+        <input type="range" min="16" max="30" value="21" step="1" id="ds-temp">
+        <div class="ds-flex">
+          <button class="ds-control" data-key="-">− 1 °C</button>
+          <button class="ds-control" data-key="+">+ 1 °C</button>
+        </div>
+      </div>
+      <div id="ds-options" class="ds-stack" role="tabpanel" aria-labelledby="ds-settings" hidden>
+        <label><input id="ds-eco" type="checkbox" role="switch"> <span id="ds-eco-name">Eco mode</span></label>
+        <fieldset class="ds-flex"><legend id="ds-mode-name">Mode</legend>
+          <label><input name="climate" type="radio" value="auto" checked> <span id="ds-auto">Auto</span></label>
+          <label><input name="climate" type="radio" value="heat"> <span id="ds-heat">Heat</span></label>
+          <label><input name="climate" type="radio" value="cool"> <span id="ds-cool">Cool</span></label>
+        </fieldset>
+        <form id="ds-set" novalidate class="ds-stack">
+          <label for="ds-number" id="ds-number-name">Set a target from 16 to 30 °C</label>
+          <div class="ds-flex">
+            <input id="ds-number" required type="number" step="1" min="16" max="30" aria-describedby="ds-error">
+            <button type="submit" class="ds-control" id="ds-save">Apply</button>
+          </div>
+          <span id="ds-error" role="alert"></span>
+        </form>
+      </div>
+      <div class="ds-flex">
+        <button class="ds-control" data-key="reset" id="ds-reset" aria-haspopup="dialog">Reset…</button>
+        <span id="ds-status" role="status"></span>
+      </div>
+      <dialog id="ds-dialog" role="alertdialog" aria-labelledby="ds-prompt" aria-describedby="ds-warning" class="ds-surface">
+        <strong id="ds-prompt">Reset thermostat?</strong>
+        <p id="ds-warning">Restore 21 °C, auto mode and Eco off.</p>
+        <div class="ds-flex">
+          <button class="ds-control" data-key="cancel" autofocus>Cancel</button>
+          <button class="ds-control" data-key="confirm">Confirm reset</button>
+        </div>
+      </dialog>
+    </section>
+    <section class="ds-term-window" aria-label="Terminal">
+      <div class="ds-term-bar">Terminal · ANSI</div>
+      <pre class="ds-tui-box" id="ds-target-preview" tabindex="0">Loading PRPL…</pre>
+      <div class="ds-term-bar" id="ds-term-title" role="status">Starting the VM</div>
+    </section>
   </div>
+  <details>
+    <summary>Keyboard shortcuts and current state</summary>
+    <p>Use + and − for temperature, E for Eco, M for mode, T for theme, C for contrast and L for language. Press Escape to cancel a reset.</p>
+    <pre id="ds-semantics-out" class="ds-sem-box" tabindex="0"></pre>
+  </details>
 
-  <h2 id="spring-physics-playground">Animated Spring Physics &amp; Math Lab</h2>
-  <p>Watch the harmonic oscillator respond live from PRPL WASM samples. Click Play Spring to see full, reduced, or instant motion.</p>
+  <h2 id="bindings">Source previews</h2>
+  <p>These snippets update with the thermostat. This page runs only the browser controls and terminal view.</p>
+  <div class="ds-flex">
+    <label>Target <select id="ds-source">
+      <option value="web">Web CSS</option><option value="desktop">Desktop · Slint</option>
+      <option value="swift">Mobile · SwiftUI</option><option value="compose">Mobile · Compose</option>
+      <option value="lvgl">MCU · LVGL</option><option value="micro">MCU · CH32V003</option>
+    </select></label>
+    <label><input type="checkbox" id="ds-wrap" checked> Wrap lines</label>
+  </div>
+  <div class="ds-flex">
+    <span class="ds-help">
+      <button id="ds-jump" class="ds-control" aria-haspopup="menu" aria-controls="ds-menu" aria-expanded="false">Go to…</button>
+      <div id="ds-menu" role="menu" class="ds-stack" aria-labelledby="ds-jump" hidden>
+        <a role="menuitem" tabindex="-1" href="#spring-physics-playground">Motion</a>
+        <a role="menuitem" tabindex="-1" href="#color-wcag-rgb565">Palette</a>
+        <a role="menuitem" tabindex="-1" href="#prpl-source-contract">PRPL program</a>
+      </div>
+    </span>
+  </div>
+  <pre id="ds-binding" class="ds-sem-box" aria-label="Generated source" tabindex="0"></pre>
+
+  <h2 id="spring-physics-playground">Motion samples</h2>
+  <p>Compare 21 samples of a spring starting at rest. Reduced motion fades in place. Off shows the final state immediately.</p>
   <div class="ds-toolbar">
     <button type="button" class="btn-primary" data-action="play-spring">Play Spring</button>
     <button type="button" class="btn-secondary" data-action="preset-spring" data-val="default">Standard (k=700, ζ=0.9)</button>
@@ -122,27 +136,34 @@ def build_design_system_html(root: Path) -> tuple[str, list[tuple[int, str, str]
   <p id="ds-spring-stats" class="muted" aria-live="polite"></p>
   <pre id="ds-spring-lut" class="ds-sem-box"></pre>
 
-  <h2 id="color-wcag-rgb565">sndv.xyz Palette, WCAG 2.2 &amp; RGB565</h2>
-  <p>Slide alpha to inspect Porter-Duff compositing and WCAG 2.2 ratios. GPU WGSL and CPU fallback produce identical RGB565 output.</p>
+  <h2 id="color-wcag-rgb565">Color and contrast</h2>
+  <p>Change the opacity of the accent over the background. The CPU packs the result into 16 bits for small displays.</p>
   <div class="ds-toolbar">
     <label>Accent Alpha α <input id="ds-alpha" type="range" min="0.2" max="1.0" step="0.05" value="0.75"></label>
   </div>
+  <fieldset class="ds-flex"><legend>Visible colors</legend>
+    <label><input id="ds-all" type="checkbox" checked> All</label>
+    <label><input name="role" type="checkbox" checked value="surface"> Surface</label>
+    <label><input name="role" type="checkbox" checked value="text"> Text</label>
+    <label><input name="role" type="checkbox" checked value="accent"> Accent</label>
+    <label><input name="role" type="checkbox" checked value="ok"> Status</label>
+  </fieldset>
   <div id="ds-palette-strip" class="ds-palette-strip" aria-label="Active sndv.xyz color tokens"></div>
   <div id="ds-contrast-swatch" class="ds-swatch" aria-live="polite"></div>
   <p id="ds-contrast-out" class="muted"></p>
+  <div class="ds-scroll" tabindex="0" role="region" aria-label="Palette values">
+    <table><caption>Selected colors on the display</caption>
+      <thead><tr><th scope="col">Role</th><th scope="col">sRGB</th><th scope="col">RGB565</th></tr></thead>
+      <tbody id="ds-colors"></tbody>
+    </table>
+  </div>
 </div>
 
-<h2 id="z3-proof-certificates">Formal Z3 SMT Proof Certificates</h2>
-<p>Every invariant below is checked mathematically by vendored Z3 before execution.</p>
-<div class="ds-proof-grid">
-  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>RGB565 16-Bit Bounds</strong><p>Every 8-bit RGB channel quantizes cleanly inside 0..65535.</p></div>
-  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>Climate Slider Range</strong><p>Target temperature clamps strictly inside 16..30 °C.</p></div>
-  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>Spring Stability</strong><p>Positive stiffness, damping, and mass stay physically stable.</p></div>
-  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>WCAG 2.3.1 Flash Limit</strong><p>Any animation above 3 flashes per second is rejected.</p></div>
-</div>
-
-<h2 id="prpl-source-contract">Runnable PRPL Experience Contract</h2>
-<p>Every live value above runs from <a href="examples/design_tokens_tui/main.prpl"><code>examples/design_tokens_tui/main.prpl</code></a> (4 Z3 proofs, 0 waivers, 0.43 ms emit).</p>
+<h2 id="z3-proof-certificates">What Z3 checks</h2>
+<p>For every 8-bit RGB input, the packed value fits in 16 bits and preserves each quantized channel. The temperature proof covers integer inputs from −50 to 120 °C.</p>
+<p>Run <code>prpl prove examples/design_tokens_tui/main.prpl</code> locally to check both properties.</p>
+<h2 id="prpl-source-contract">PRPL source</h2>
+<p><a href="examples/design_tokens_tui/main.prpl">Open the program</a> and follow <code>action</code> into <code>climate_step</code>.</p>
 <pre class="code-block"><code class="language-prpl">{highlighted}</code></pre>
 """
     return body, toc

@@ -1,0 +1,14 @@
+use `std/array` as num
+
+let data = for i in 0..132 { yield i % 251 - 125 }
+let weights = for i in 0..132 { yield i % 19 - 9 }
+let left = num.astype(num.array(data), `i8`)
+let right = num.astype(num.array(weights), `i8`)
+for n in [0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129] {
+    let a = num.slice(left, 0, 1, n + 1, 1)
+    let b = num.slice(right, 0, 3, n + 3, 1)
+    let result = num.dot(a, b)
+    let reverse = num.dot(num.reverse(a, 0), b)
+    print(num.values(result), num.values(reverse), num.values(num.dot(a, a)))
+}
+print(dot_i8(data, weights), norm2_i8(data))

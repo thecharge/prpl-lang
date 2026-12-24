@@ -130,7 +130,7 @@ echo "  [OK] examples/14_distributed_stage_checkpoint.prpl (L3 Native)"
 "$PRPL" run --otel file --otel-out "$TMP_DIR/spans.jsonl" examples/15_otel_observability.prpl | grep -q "otel_traced_sum=6325"
 grep -q "pipeline_root" "$TMP_DIR/spans.jsonl"
 grep -q "compute_step" "$TMP_DIR/spans.jsonl"
-echo "  [OK] examples/15_otel_observability.prpl (Native + OTLP JSON spans)"
+echo "  [OK] examples/15_otel_observability.prpl (native JSON span capture)"
 
 # 16: WebAssembly target
 "$PRPL" check --level 1 examples/16_wasm_target.prpl

@@ -37,7 +37,7 @@ def probe(root):
         'let flags = [' + ",".join(f"probe::flag{i}()" for i in range(12)) + '];\n'
         'if let Some(index) = flags.iter().position(|v| !v) {\n'
         'let now = || std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();\n'
-        'let start = now(); std::thread::sleep(std::time::Duration::from_millis(100));\n'
+        'let start = now(); std::thread::sleep(std::time::Duration::from_millis(250));\n'
         'let worker = root.file_name().unwrap().to_string_lossy();\n'
         'std::fs::write(path.join(index.to_string()), format!("{start} {} {worker}", now())).unwrap(); }\n'
         + "".join(f"assert!(probe::flag{i}());\n" for i in range(12)) + "}\n"

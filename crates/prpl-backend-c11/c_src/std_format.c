@@ -26,7 +26,7 @@ static size_t pv_read_uint_cap(const char *s, size_t n, size_t i, int cap, int *
 
 static pv_fmt_spec_t pv_parse_fmt_spec(const char *s) {
     pv_fmt_spec_t sp = {' ', '\0', 0, 0, 0, 0, '\0'};
-    if (!s)
+    if (!s || !*s)
         return sp;
     size_t n = strlen(s);
     size_t i = 0;
@@ -127,10 +127,9 @@ static void pv_fmt_fixed_f64(double val, int prec, char *out) {
     out[pos] = '\0';
 }
 
-static prpl_val_t pv_fmt_apply_pad(const char *core, pv_fmt_spec_t sp, int is_num) {
-    size_t len = strlen(core);
-    if ((int)len >= sp.width)
-        return pv_text(prpl_rt_strdup(core));
+static prpl_val_t pv_fmt_apply_pad(const char *core, size_t len, pv_fmt_spec_t sp, int is_num) {
+    if (sp.width <= 0 || len >= (size_t)sp.width)
+        return pv_text_segment(core, len);
     int pad = sp.width - (int)len;
     char align = sp.align != '\0' ? sp.align : (is_num ? '>' : '<');
     char *out = (char *)prpl_rt_alloc(len + (size_t)pad + 1);
@@ -161,7 +160,7 @@ static prpl_val_t pv_fmt_apply_pad(const char *core, pv_fmt_spec_t sp, int is_nu
             out[pos++] = sp.fill;
     }
     out[pos] = '\0';
-    return pv_text(out);
+    return pv_text_n(out, pos);
 }
 
 static prpl_val_t pv_format_with_spec(prpl_val_t val, const char *spec_str) {
@@ -180,21 +179,22 @@ static prpl_val_t pv_format_with_spec(prpl_val_t val, const char *spec_str) {
             pv_fmt_fixed_f64((double)val.as.i, sp.has_prec ? sp.prec : 6, buf);
         else
             pv_fmt_int_radix(val.as.i, 10, 0, buf);
-        return pv_fmt_apply_pad(buf, sp, 1);
+        return pv_fmt_apply_pad(buf, strlen(buf), sp, 1);
     }
     if (val.tag == PV_FLOAT) {
         if (sp.kind == 'f' || sp.kind == 'F' || sp.has_prec) {
             pv_fmt_fixed_f64(val.as.f, sp.has_prec ? sp.prec : 6, buf);
-            return pv_fmt_apply_pad(buf, sp, 1);
+            return pv_fmt_apply_pad(buf, strlen(buf), sp, 1);
         }
-        return pv_fmt_apply_pad(pv_to_str(val), sp, 1);
+        const char *number = pv_to_str(val);
+        return pv_fmt_apply_pad(number, strlen(number), sp, 1);
     }
-    return pv_fmt_apply_pad(pv_to_str(val), sp, 0);
+    prpl_val_t text = pv_as_text_value(val);
+    return pv_fmt_apply_pad(text.as.s, pv_text_bytes(text), sp, 0);
 }
 
-static prpl_val_t pv_text_url_encode(const char *s) {
+static prpl_val_t pv_text_url_encode(const char *s, size_t n) {
     static const char HEX[] = "0123456789ABCDEF";
-    size_t n = s ? strlen(s) : 0;
     char *out = (char *)prpl_rt_alloc(n * 3 + 1);
     size_t pos = 0;
     for (size_t i = 0; i < n; i++) {
@@ -210,11 +210,10 @@ static prpl_val_t pv_text_url_encode(const char *s) {
         }
     }
     out[pos] = '\0';
-    return pv_text(out);
+    return pv_text_n(out, pos);
 }
 
-static prpl_val_t pv_text_shell_escape(const char *s) {
-    size_t n = s ? strlen(s) : 0;
+static prpl_val_t pv_text_shell_escape(const char *s, size_t n) {
     char *out = (char *)prpl_rt_alloc(n * 4 + 3);
     size_t pos = 0;
     out[pos++] = '\'';
@@ -230,7 +229,7 @@ static prpl_val_t pv_text_shell_escape(const char *s) {
     }
     out[pos++] = '\'';
     out[pos] = '\0';
-    return pv_text(out);
+    return pv_text_n(out, pos);
 }
 
 static int pv_is_regex_meta(char c) {
@@ -242,8 +241,7 @@ static int pv_is_regex_meta(char c) {
     return 0;
 }
 
-static prpl_val_t pv_text_regex_escape(const char *s) {
-    size_t n = s ? strlen(s) : 0;
+static prpl_val_t pv_text_regex_escape(const char *s, size_t n) {
     char *out = (char *)prpl_rt_alloc(n * 2 + 1);
     size_t pos = 0;
     for (size_t i = 0; i < n; i++) {
@@ -252,5 +250,5 @@ static prpl_val_t pv_text_regex_escape(const char *s) {
         out[pos++] = s[i];
     }
     out[pos] = '\0';
-    return pv_text(out);
+    return pv_text_n(out, pos);
 }

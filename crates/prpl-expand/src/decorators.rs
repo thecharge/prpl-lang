@@ -233,6 +233,7 @@ fn make_trace_stmt(fn_name: &str, line: usize) -> Stmt {
     Stmt::Expr {
         expr: Expr::Call {
             callee: Box::new(Expr::Ident {
+                mut_arg: false,
                 span: None,
                 name: "print".to_owned(),
                 line,
@@ -295,11 +296,13 @@ fn retry_for(body: Block, loop_iters: i64, line: usize) -> Stmt {
                 pat: Pattern::Ident("_".to_owned()),
                 iter: Box::new(Expr::Range {
                     start: Box::new(Expr::Int {
+                        unsigned_pattern: false,
                         value: 0,
                         unit: None,
                         line,
                     }),
                     end: Box::new(Expr::Int {
+                        unsigned_pattern: false,
                         value: loop_iters,
                         unit: None,
                         line,

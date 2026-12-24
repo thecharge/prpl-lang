@@ -21,7 +21,14 @@ impl Invocation {
 }
 
 pub(super) fn session(file: &str, files: BTreeMap<String, String>) -> VmConfig {
+    let path = std::path::Path::new(file).with_file_name(prpl_constants::MANIFEST_FILE);
+    let ntp = path
+        .to_str()
+        .and_then(|name| prpl_pkg::manifest::parse_runtime_settings(files.get(name)?, name).ok())
+        .and_then(|m| m.ntp.map(|server| (server, m.capabilities.net)));
     VmConfig {
+        ntp,
+        wall_ns: Some(browser_wall),
         source_file: Some(file.into()),
         virtual_files: files,
         virtual_only: true,
@@ -49,6 +56,25 @@ pub(super) fn tree_shaking(flags: u8) -> bool {
 extern "C" {
     #[wasm_bindgen(js_namespace = performance, js_name = now)]
     fn performance_now() -> f64;
+    #[wasm_bindgen(js_namespace = Date, js_name = now)]
+    fn date_now() -> f64;
+}
+
+fn browser_wall() -> i64 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        nanos(date_now())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+        )
+        .unwrap_or(i64::MAX)
+    }
 }
 
 fn browser_clock() -> i64 {

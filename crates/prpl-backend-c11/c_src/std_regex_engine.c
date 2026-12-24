@@ -1,7 +1,7 @@
-/* ---- Linear-Time Thompson NFA Regex Engine (O(N * M), zero ReDoS) ---- */
-
+/* Bounded Thompson compiler. Literal strings and offsets use UTF-8 bytes.
+ * Each consuming instruction advances by exactly one scalar. */
 typedef enum {
-    RX_BYTE = 0,
+    RX_SCALAR = 0,
     RX_ANY,
     RX_CLASS,
     RX_BOL,
@@ -14,15 +14,22 @@ typedef enum {
 
 typedef struct {
     prpl_rx_op_t op;
-    uint8_t ch;
-    bool negated;
-    uint8_t bits[32];
+
+    uint32_t ch;
+    bool negated, icase;
+    uint8_t include, exclude;
+    uint8_t bits[16];
+    uint16_t first, ranges;
     int out1;
     int out2;
 } prpl_rx_inst_t;
 
 typedef struct {
     prpl_rx_inst_t insts[PRPL_RX_MAX_STATES];
+
+    uint32_t ranges[PRPL_RX_MAX_STATES][2];
+    unsigned range_count;
+    bool scoped_flags;
     int count;
     int start;
     bool icase;
@@ -36,24 +43,23 @@ typedef struct {
 
 typedef struct {
     int start;
-    int outs[PRPL_RX_MAX_STATES];
-    uint8_t out_slot[PRPL_RX_MAX_STATES];
-    int out_len;
+
+    /* Stitch unfinished transitions through the out slots themselves.
+     * Each fragment stays constant size even inside nested groups. */
+    int head, tail;
 } prpl_rx_frag_t;
 
 static inline uint8_t prpl_ascii_low(uint8_t b) {
     return (b >= 'A' && b <= 'Z') ? (uint8_t)(b + 32u) : b;
 }
 
-static inline bool prpl_is_word_byte(uint8_t b) {
-    return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_';
-}
+static inline bool prpl_is_word_byte(uint8_t b) { return (prpl_rx_flags[b] & PRPL_RX_WORD) != 0; }
 
-static inline void prpl_rx_bit_set(uint8_t bits[32], uint8_t b) {
+static inline void prpl_rx_bit_set(uint8_t bits[16], uint8_t b) {
     bits[b >> 3u] |= (uint8_t)(1u << (b & 7u));
 }
 
-static inline bool prpl_rx_bit_get(const uint8_t bits[32], uint8_t b) {
+static inline bool prpl_rx_bit_get(const uint8_t bits[16], uint8_t b) {
     return (bits[b >> 3u] & (uint8_t)(1u << (b & 7u))) != 0u;
 }
 
@@ -64,34 +70,44 @@ static int prpl_rx_emit(prpl_rx_prog_t *p, prpl_rx_op_t op) {
     }
     int idx = p->count++;
     memset(&p->insts[idx], 0, sizeof(prpl_rx_inst_t));
+
+    p->insts[idx].icase = p->icase;
     p->insts[idx].op = op;
     p->insts[idx].out1 = -1;
     p->insts[idx].out2 = -1;
     return idx;
 }
 
+static int *prpl_rx_slot_at(prpl_rx_prog_t *p, int edge) {
+    prpl_rx_inst_t *in = &p->insts[(edge - 1) / 2];
+    return edge & 1 ? &in->out1 : &in->out2;
+}
+
+static prpl_rx_frag_t prpl_rx_frag(prpl_rx_prog_t *p, int state, bool second) {
+    if (state < 0)
+        return (prpl_rx_frag_t){0};
+    int edge = state * 2 + (second ? 2 : 1);
+    *prpl_rx_slot_at(p, edge) = 0;
+    return (prpl_rx_frag_t){state, edge, edge};
+}
+
 static void prpl_rx_patch(prpl_rx_prog_t *p, const prpl_rx_frag_t *f, int target) {
-    for (int i = 0; i < f->out_len; ++i) {
-        int s = f->outs[i];
-        if (s < 0 || s >= p->count)
-            continue;
-        if (f->out_slot[i] == 0u)
-            p->insts[s].out1 = target;
-        else
-            p->insts[s].out2 = target;
+    int edge = f->head;
+    while (edge) {
+        int *slot = prpl_rx_slot_at(p, edge);
+        edge = *slot;
+        *slot = target;
     }
 }
 
 static void prpl_rx_frag_append(prpl_rx_prog_t *p, prpl_rx_frag_t *dst, const prpl_rx_frag_t *src) {
-    for (int i = 0; i < src->out_len; ++i) {
-        if (dst->out_len < (int)PRPL_RX_MAX_STATES) {
-            dst->outs[dst->out_len] = src->outs[i];
-            dst->out_slot[dst->out_len] = src->out_slot[i];
-            dst->out_len++;
-        } else {
-            p->ok = false;
-        }
-    }
+    if (!src->head)
+        return;
+    if (dst->tail)
+        *prpl_rx_slot_at(p, dst->tail) = src->head;
+    else
+        dst->head = src->head;
+    dst->tail = src->tail;
 }
 
 typedef struct {
@@ -104,168 +120,169 @@ typedef struct {
 
 static prpl_rx_frag_t prpl_rx_parse_alt(prpl_rx_parser_t *ps);
 
-static bool prpl_rx_is_shorthand(uint8_t escape) {
-    return escape != 0 && strchr("dDwWsS", escape) != NULL;
+static prpl_rx_frag_t prpl_rx_make_empty(prpl_rx_prog_t *prog);
+
+static size_t prpl_rx_scalar(const uint8_t *buf, size_t len, size_t pos, uint32_t *unit) {
+    size_t n = buf[pos] < 128 ? 1 : pv_utf8_step(buf, len, pos);
+    if (n < 2) {
+        *unit = n ? buf[pos] : 0xfffd;
+        return 1;
+    }
+    uint32_t code = buf[pos] & (0x7fu >> n);
+    for (size_t j = 1; j < n; ++j)
+        code = (code << 6) | (buf[pos + j] & 63u);
+    *unit = code;
+    return n;
 }
 
-static bool prpl_rx_class_member(uint8_t kind, uint8_t byte) {
-    switch (kind) {
-    case 'd':
-        return byte >= '0' && byte <= '9';
-    case 'w':
-        return prpl_is_word_byte(byte);
-    case 's':
-        return byte == ' ' || (byte >= '\t' && byte <= '\r');
-    default:
+static size_t prpl_rx_next(const uint8_t *buf, size_t len, size_t pos) {
+    uint32_t unused;
+    return pos + (pos < len ? prpl_rx_scalar(buf, len, pos, &unused) : 1);
+}
+
+static bool prpl_rx_take(prpl_rx_parser_t *ps, uint8_t want) {
+    if (ps->pos == ps->len || ps->pat[ps->pos] != want)
         return false;
+    ++ps->pos;
+    return true;
+}
+
+static uint32_t prpl_rx_read(prpl_rx_parser_t *ps, bool escaped) {
+    if (ps->pos == ps->len) {
+        ps->prog->ok = false;
+        return 0;
     }
+    uint32_t c;
+    ps->pos += prpl_rx_scalar(ps->pat, ps->len, ps->pos, &c);
+    return escaped && c < 128 ? prpl_rx_escaped[c] : c;
 }
 
-static void prpl_rx_fill_shorthand(uint8_t bits[32], uint8_t escape) {
-    uint8_t kind = prpl_ascii_low(escape);
-    bool inverted = kind != escape;
-    for (int c = 0; c < 256; ++c) {
-        if (prpl_rx_class_member(kind, (uint8_t)c) != inverted)
-            prpl_rx_bit_set(bits, (uint8_t)c);
+static void prpl_rx_fill_shorthand(prpl_rx_inst_t *in, uint8_t e) {
+    if (e >= 'A' && e <= 'Z')
+        in->exclude |= prpl_rx_shorthand[e];
+    else
+        in->include |= prpl_rx_shorthand[e];
+}
+
+static void prpl_rx_range(prpl_rx_prog_t *p, prpl_rx_inst_t *in, uint32_t lo, uint32_t hi) {
+    if (lo > hi) {
+        p->ok = false;
+        return;
     }
-}
-
-static uint8_t prpl_rx_decode_esc_byte(uint8_t e) {
-    if (e == 'n')
-        return '\n';
-    if (e == 'r')
-        return '\r';
-    if (e == 't')
-        return '\t';
-    return e;
-}
-
-static uint8_t prpl_rx_range_high(prpl_rx_parser_t *ps) {
-    uint8_t c = ps->pat[ps->pos++];
-    if (c == '\\' && ps->pos < ps->len)
-        return prpl_rx_decode_esc_byte(ps->pat[ps->pos++]);
-    return c;
+    for (uint32_t c = lo; c < 128 && c <= hi; ++c)
+        prpl_rx_bit_set(in->bits, (uint8_t)c);
+    if (hi < 128)
+        return;
+    if (p->range_count == PRPL_RX_MAX_STATES) {
+        p->ok = false;
+        return;
+    }
+    uint32_t *range = p->ranges[p->range_count++];
+    range[0] = lo;
+    range[1] = hi;
+    ++in->ranges;
 }
 
 static prpl_rx_frag_t prpl_rx_parse_class(prpl_rx_parser_t *ps) {
-    prpl_rx_frag_t f;
-    memset(&f, 0, sizeof(f));
-    int s = prpl_rx_emit(ps->prog, RX_CLASS);
+    prpl_rx_prog_t *p = ps->prog;
+    int s = prpl_rx_emit(p, RX_CLASS);
     if (s < 0)
-        return f;
-    bool neg = false;
-    if (ps->pos < ps->len && ps->pat[ps->pos] == '^') {
-        neg = true;
-        ps->pos++;
-    }
-    ps->prog->insts[s].negated = neg;
+        return (prpl_rx_frag_t){0};
+    prpl_rx_inst_t *in = &p->insts[s];
+    in->first = (uint16_t)p->range_count;
+    in->negated = prpl_rx_take(ps, '^');
     bool first = true;
-    while (ps->pos < ps->len) {
-        uint8_t c = ps->pat[ps->pos++];
-        if (c == ']' && !first) {
-            f.start = s;
-            f.outs[0] = s;
-            f.out_slot[0] = 0u;
-            f.out_len = 1;
-            return f;
-        }
+    while (ps->pos < ps->len && p->ok) {
+        if (!first && prpl_rx_take(ps, ']'))
+            return prpl_rx_frag(p, s, false);
         first = false;
-        if (c == '\\' && ps->pos < ps->len) {
-            uint8_t e = ps->pat[ps->pos++];
-            if (prpl_rx_is_shorthand(e)) {
-                prpl_rx_fill_shorthand(ps->prog->insts[s].bits, e);
-                continue;
-            }
-            c = prpl_rx_decode_esc_byte(e);
+        bool escaped = prpl_rx_take(ps, '\\');
+        if (escaped && ps->pos < ps->len && prpl_rx_shorthand[ps->pat[ps->pos]]) {
+            prpl_rx_fill_shorthand(in, ps->pat[ps->pos++]);
+            continue;
         }
-        if (ps->pos + 1u < ps->len && ps->pat[ps->pos] == '-' && ps->pat[ps->pos + 1u] != ']') {
-            ps->pos++;
-            uint8_t hi = prpl_rx_range_high(ps);
-            for (int v = (int)c; v <= (int)hi; ++v)
-                prpl_rx_bit_set(ps->prog->insts[s].bits, (uint8_t)v);
-        } else {
-            prpl_rx_bit_set(ps->prog->insts[s].bits, c);
+        uint32_t lo = prpl_rx_read(ps, escaped);
+        uint32_t hi = lo;
+        if (ps->pos + 1u < ps->len && ps->pat[ps->pos + 1] != ']' && prpl_rx_take(ps, '-')) {
+            hi = prpl_rx_read(ps, prpl_rx_take(ps, '\\'));
         }
+        prpl_rx_range(p, in, lo, hi);
     }
-    ps->prog->ok = false;
-    return f;
+    p->ok = false;
+    return (prpl_rx_frag_t){0};
 }
 
 static prpl_rx_frag_t prpl_rx_parse_group(prpl_rx_parser_t *ps) {
-    if (ps->pos + 1u < ps->len && ps->pat[ps->pos] == '?' && ps->pat[ps->pos + 1u] == ':') {
-        ps->pos += 2u; /* non-capturing group (?:...) */
+    prpl_rx_prog_t *p = ps->prog;
+    bool outer = p->icase;
+    if (prpl_rx_take(ps, '?') && !prpl_rx_take(ps, ':')) {
+        p->scoped_flags = true;
+        p->icase = !prpl_rx_take(ps, '-');
+        if (!prpl_rx_take(ps, 'i'))
+            p->ok = false;
+        if (prpl_rx_take(ps, ')'))
+            return prpl_rx_make_empty(p);
+        if (!prpl_rx_take(ps, ':'))
+            p->ok = false;
+    }
+    if (!p->ok || ps->depth >= PRPL_RX_MAX_DEPTH) {
+        p->ok = false;
+        return (prpl_rx_frag_t){0};
     }
     ps->depth++;
     prpl_rx_frag_t f = prpl_rx_parse_alt(ps);
     ps->depth--;
-    if (ps->pos >= ps->len || ps->pat[ps->pos] != ')') {
-        ps->prog->ok = false;
-        return f;
-    }
-    ps->pos++;
+    p->icase = outer;
+    if (!prpl_rx_take(ps, ')'))
+        p->ok = false;
     return f;
 }
 
-static int prpl_rx_emit_escape(prpl_rx_parser_t *ps) {
-    int s;
-    if (ps->pos >= ps->len) {
-        ps->prog->ok = false;
-        return -1;
-    }
-    uint8_t e = ps->pat[ps->pos++];
-    if (e == 'b') {
-        s = prpl_rx_emit(ps->prog, RX_WORD_BOUND);
-    } else if (e == 'B') {
-        s = prpl_rx_emit(ps->prog, RX_NOT_WORD_BOUND);
-    } else if (prpl_rx_is_shorthand(e)) {
-        s = prpl_rx_emit(ps->prog, RX_CLASS);
-        if (s >= 0)
-            prpl_rx_fill_shorthand(ps->prog->insts[s].bits, e);
-    } else {
-        s = prpl_rx_emit(ps->prog, RX_BYTE);
-        if (s >= 0)
-            ps->prog->insts[s].ch = prpl_rx_decode_esc_byte(e);
-    }
-    return s;
+static prpl_rx_op_t prpl_rx_escape_op(uint32_t unit) {
+    if (unit == 'b')
+        return RX_WORD_BOUND;
+    if (unit == 'B')
+        return RX_NOT_WORD_BOUND;
+    if (unit < 128 && prpl_rx_shorthand[unit])
+        return RX_CLASS;
+    return RX_SCALAR;
+}
+
+static bool prpl_rx_bare_suffix(const prpl_rx_parser_t *ps, uint32_t unit) {
+    if (unit < 128 && (prpl_rx_flags[unit] & PRPL_RX_REPEAT))
+        return true;
+    return unit == '{' && ps->pos < ps->len && ps->pat[ps->pos] >= '0' && ps->pat[ps->pos] <= '9';
 }
 
 static prpl_rx_frag_t prpl_rx_parse_atom(prpl_rx_parser_t *ps) {
-    prpl_rx_frag_t f;
-    memset(&f, 0, sizeof(f));
-    if (ps->pos >= ps->len || !ps->prog->ok) {
-        ps->prog->ok = false;
-        return f;
-    }
-    if (ps->depth >= PRPL_RX_MAX_DEPTH) {
-        ps->prog->ok = false;
-        return f;
-    }
-    uint8_t b = ps->pat[ps->pos++];
-    if (b == '(')
+    prpl_rx_prog_t *p = ps->prog;
+    if (prpl_rx_take(ps, '('))
         return prpl_rx_parse_group(ps);
-    if (b == '[')
+    if (prpl_rx_take(ps, '['))
         return prpl_rx_parse_class(ps);
-    int s = -1;
-    if (b == '.') {
-        s = prpl_rx_emit(ps->prog, RX_ANY);
-    } else if (b == '^') {
-        s = prpl_rx_emit(ps->prog, RX_BOL);
-    } else if (b == '$') {
-        s = prpl_rx_emit(ps->prog, RX_EOL);
-    } else if (b == '\\') {
-        s = prpl_rx_emit_escape(ps);
-    } else {
-        s = prpl_rx_emit(ps->prog, RX_BYTE);
-        if (s >= 0)
-            ps->prog->insts[s].ch = b;
-    }
+    prpl_rx_op_t op = RX_SCALAR;
+    bool escaped = prpl_rx_take(ps, '\\');
+    uint32_t unit = prpl_rx_read(ps, escaped);
+    if (escaped)
+        op = prpl_rx_escape_op(unit);
+    else if (unit == '.')
+        op = RX_ANY;
+    else if (unit == '^')
+        op = RX_BOL;
+    else if (unit == '$')
+        op = RX_EOL;
+    else if (prpl_rx_bare_suffix(ps, unit))
+        p->ok = false;
+    if (!p->ok)
+        return (prpl_rx_frag_t){0};
+    int s = prpl_rx_emit(p, op);
     if (s >= 0) {
-        f.start = s;
-        f.outs[0] = s;
-        f.out_slot[0] = 0u;
-        f.out_len = 1;
+        if (op == RX_CLASS)
+            prpl_rx_fill_shorthand(&p->insts[s], (uint8_t)unit);
+        else
+            p->insts[s].ch = unit;
     }
-    return f;
+    return prpl_rx_frag(p, s, false);
 }
 
 static bool prpl_rx_repeat_count(prpl_rx_parser_t *ps, size_t *pos, int *count) {
@@ -307,24 +324,16 @@ static bool prpl_rx_try_parse_brace(prpl_rx_parser_t *ps, int *min_out, int *max
     return true;
 }
 
-static prpl_rx_frag_t prpl_rx_make_empty(prpl_rx_prog_t *prog) {
-    prpl_rx_frag_t f;
-    memset(&f, 0, sizeof(f));
-    int sp = prpl_rx_emit(prog, RX_SPLIT);
-    if (sp >= 0) {
-        f.start = sp;
-        f.outs[0] = sp;
-        f.out_slot[0] = 0u;
-        f.outs[1] = sp;
-        f.out_slot[1] = 1u;
-        f.out_len = 2;
-    }
+static prpl_rx_frag_t prpl_rx_make_empty(prpl_rx_prog_t *p) {
+    int s = prpl_rx_emit(p, RX_SPLIT);
+    prpl_rx_frag_t f = prpl_rx_frag(p, s, false);
+    prpl_rx_frag_t b = prpl_rx_frag(p, s, true);
+    prpl_rx_frag_append(p, &f, &b);
     return f;
 }
-
 static void prpl_rx_join(prpl_rx_prog_t *prog, prpl_rx_frag_t *left, const prpl_rx_frag_t *right) {
     prpl_rx_patch(prog, left, right->start);
-    left->out_len = 0;
+    left->head = left->tail = 0;
     prpl_rx_frag_append(prog, left, right);
 }
 
@@ -335,14 +344,10 @@ static void prpl_rx_repeat(prpl_rx_prog_t *prog, prpl_rx_frag_t *atom, uint8_t q
     prog->insts[split].out1 = atom->start;
     if (quantifier != '?') {
         prpl_rx_patch(prog, atom, split);
-        atom->out_len = 0;
+        atom->head = atom->tail = 0;
     }
-    if (atom->out_len == PRPL_RX_MAX_STATES) {
-        prog->ok = false;
-        return;
-    }
-    atom->outs[atom->out_len] = split;
-    atom->out_slot[atom->out_len++] = 1u;
+    prpl_rx_frag_t out = prpl_rx_frag(prog, split, true);
+    prpl_rx_frag_append(prog, atom, &out);
     if (quantifier != '+')
         atom->start = split;
 }
@@ -370,21 +375,21 @@ static void prpl_rx_braced(prpl_rx_parser_t *ps, size_t atom_start, prpl_rx_frag
 static prpl_rx_frag_t prpl_rx_parse_quant(prpl_rx_parser_t *ps) {
     size_t atom_start = ps->pos;
     prpl_rx_frag_t f = prpl_rx_parse_atom(ps);
-    while (ps->pos < ps->len && ps->prog->ok) {
+
+    if (ps->pos < ps->len && ps->prog->ok) {
         uint8_t q = ps->pat[ps->pos];
-        if (q == '{') {
+        if (q == '{' && ps->pos + 1u < ps->len && ps->pat[ps->pos + 1] >= '0' &&
+            ps->pat[ps->pos + 1] <= '9') {
             int lo, hi;
             bool unbounded;
             if (!prpl_rx_try_parse_brace(ps, &lo, &hi, &unbounded))
-                break;
-            prpl_rx_braced(ps, atom_start, &f, lo, hi, unbounded);
-        } else if (q == '*' || q == '+' || q == '?') {
+                ps->prog->ok = false;
+            else
+                prpl_rx_braced(ps, atom_start, &f, lo, hi, unbounded);
+        } else if (prpl_rx_flags[q] & PRPL_RX_REPEAT) {
             ps->pos++;
             prpl_rx_repeat(ps->prog, &f, q);
-        } else
-            break;
-        if (ps->pos < ps->len && ps->pat[ps->pos] == '?')
-            ps->pos++;
+        }
     }
     return f;
 }
@@ -522,7 +527,7 @@ static void prpl_rx_extract_prefilter(prpl_rx_prog_t *prog, const char *pat, siz
             c = (uint8_t)pat[pos++];
             if (strchr("dDwWsSbBn", c))
                 break;
-            c = prpl_rx_decode_esc_byte(c);
+            c = prpl_rx_escaped[c];
             prpl_rx_push_literal(&run, c, icase);
             continue;
         default:
@@ -601,16 +606,23 @@ static const uint8_t *prpl_memmem_icase_simd(const uint8_t *hay, size_t hlen,
     return NULL;
 }
 
-static bool prpl_rx_has_meta(const char *pat) {
-    for (; *pat; ++pat) {
-        if (strchr(".^$*+?()[]{}|\\", *pat))
-            return true;
+static bool prpl_rx_ascii_complete(const char *pat, size_t len) {
+    for (size_t i = 0; i < len; ++i) {
+        uint8_t c = (uint8_t)pat[i];
+        if (c >= 128 || (prpl_rx_flags[c] & PRPL_RX_WIDE_ALIAS))
+            return false;
     }
+    return true;
+}
+
+static bool prpl_rx_has_meta(const char *pat, size_t len) {
+    for (size_t i = 0; i < len; ++i)
+        if (prpl_rx_flags[(uint8_t)pat[i]] & PRPL_RX_META)
+            return true;
     return false;
 }
 
-static size_t prpl_rx_size(const char *pattern) {
-    size_t len = strlen(pattern);
+static size_t prpl_rx_size(size_t len) {
     size_t extra = len > sizeof(((prpl_rx_prog_t *)0)->lit) ? len : 0;
     if (extra > SIZE_MAX - sizeof(prpl_rx_prog_t))
         return 0;
@@ -618,7 +630,7 @@ static size_t prpl_rx_size(const char *pattern) {
 }
 
 static prpl_rx_prog_t *prpl_rx_new(const char *pattern) {
-    size_t bytes = prpl_rx_size(pattern);
+    size_t bytes = prpl_rx_size(strlen(pattern));
     return bytes ? malloc(bytes) : NULL;
 }
 
@@ -626,12 +638,21 @@ static const uint8_t *prpl_rx_needle(const prpl_rx_prog_t *prog) {
     return prog->lit_len > sizeof(prog->lit) ? prog->extended_literal : prog->lit;
 }
 
-static bool prpl_rx_compile(prpl_rx_prog_t *prog, const char *pat, bool icase, bool fixed) {
+static bool prpl_rx_prefilter_safe(const char *pat, size_t plen) {
+    for (size_t i = 0; i < plen; ++i)
+        if ((uint8_t)pat[i] >= 128 || !pat[i])
+            return false;
+    return true;
+}
+
+static bool prpl_rx_compile_n(prpl_rx_prog_t *prog, const char *pat, size_t plen, bool icase,
+                              bool fixed) {
     memset(prog, 0, sizeof(*prog));
     prog->icase = icase;
     prog->ok = true;
-    size_t plen = strlen(pat);
-    if (fixed || !prpl_rx_has_meta(pat)) {
+
+    bool complete = !icase || prpl_rx_ascii_complete(pat, plen);
+    if (fixed || (complete && !prpl_rx_has_meta(pat, plen))) {
         uint8_t *literal = plen > sizeof(prog->lit) ? prog->extended_literal : prog->lit;
         prog->is_pure_lit = true;
         prog->lit_len = plen;
@@ -649,197 +670,16 @@ static bool prpl_rx_compile(prpl_rx_prog_t *prog, const char *pat, bool icase, b
     int m = prpl_rx_emit(prog, RX_MATCH);
     prpl_rx_patch(prog, &f, m);
     prog->start = f.start;
-    if (prog->ok)
+
+    prog->icase = icase;
+    /* Byte prefilters cannot discard candidates with folded scalars or
+     * variable-width quantified atoms. */
+    if (prog->ok && complete && !prog->scoped_flags && prpl_rx_prefilter_safe(pat, plen)) {
         prpl_rx_extract_prefilter(prog, pat, plen, icase);
+    }
     return prog->ok;
 }
 
-typedef struct {
-    int list_a[PRPL_RX_MAX_STATES];
-    int list_b[PRPL_RX_MAX_STATES];
-    uint32_t seen[PRPL_RX_MAX_STATES];
-    uint32_t gen;
-} prpl_rx_vm_t;
-
-static inline bool prpl_at_word_bound(const uint8_t *buf, size_t len, size_t pos) {
-    bool left = (pos > 0u) && prpl_is_word_byte(buf[pos - 1u]);
-    bool right = (pos < len) && prpl_is_word_byte(buf[pos]);
-    return left != right;
-}
-
-static inline void prpl_rx_push_unseen(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm, int pc,
-                                       int *stack, int *sp) {
-    if (pc < 0 || pc >= p->count || vm->seen[pc] == vm->gen || *sp >= (int)PRPL_RX_MAX_STATES)
-        return;
-    vm->seen[pc] = vm->gen;
-    stack[(*sp)++] = pc;
-}
-
-static void prpl_rx_add_state(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm, int *list, int *llen,
-                              int pc, const uint8_t *buf, size_t len, size_t pos) {
-    int stack[PRPL_RX_MAX_STATES];
-    int sp = 0;
-    prpl_rx_push_unseen(p, vm, pc, stack, &sp);
-    while (sp > 0) {
-        int s = stack[--sp];
-        const prpl_rx_inst_t *in = &p->insts[s];
-        if (in->op == RX_SPLIT) {
-            prpl_rx_push_unseen(p, vm, in->out2, stack, &sp);
-            prpl_rx_push_unseen(p, vm, in->out1, stack, &sp);
-        } else if (in->op == RX_BOL) {
-            if (pos == 0u || buf[pos - 1u] == '\n')
-                prpl_rx_push_unseen(p, vm, in->out1, stack, &sp);
-        } else if (in->op == RX_EOL) {
-            if (pos == len || buf[pos] == '\n')
-                prpl_rx_push_unseen(p, vm, in->out1, stack, &sp);
-        } else if (in->op == RX_WORD_BOUND || in->op == RX_NOT_WORD_BOUND) {
-            if (prpl_at_word_bound(buf, len, pos) == (in->op == RX_WORD_BOUND))
-                prpl_rx_push_unseen(p, vm, in->out1, stack, &sp);
-        } else {
-            list[(*llen)++] = s;
-        }
-    }
-}
-
-static bool prpl_rx_step_inst(const prpl_rx_prog_t *p, const prpl_rx_inst_t *in, uint8_t b) {
-    if (in->op == RX_BYTE) {
-        return p->icase ? (prpl_ascii_low(b) == prpl_ascii_low(in->ch)) : (b == in->ch);
-    }
-    if (in->op == RX_ANY)
-        return p->dotall || (b != '\n');
-    if (in->op == RX_CLASS) {
-        bool h = prpl_rx_bit_get(in->bits, b);
-        if (!h && p->icase) {
-            h = prpl_rx_bit_get(in->bits, prpl_ascii_low(b)) ||
-                prpl_rx_bit_get(in->bits, (b >= 'a' && b <= 'z') ? (uint8_t)(b - 32u) : b);
-        }
-        return in->negated ? !h : h;
-    }
-    return false;
-}
-
-typedef struct {
-    int *current;
-    int *next;
-    int count;
-} prpl_rx_frontier;
-
-static void prpl_rx_next_generation(prpl_rx_vm_t *vm) {
-    if (++vm->gen == 0) {
-        memset(vm->seen, 0, sizeof(vm->seen));
-        vm->gen = 1;
-    }
-}
-
-static bool prpl_rx_accepting(const prpl_rx_prog_t *p, const prpl_rx_frontier *states) {
-    for (int i = 0; i < states->count; ++i)
-        if (p->insts[states->current[i]].op == RX_MATCH)
-            return true;
-    return false;
-}
-
-static void prpl_rx_advance(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm, prpl_rx_frontier *states,
-                            const uint8_t *buf, size_t len, size_t pos) {
-    int count = 0;
-    prpl_rx_next_generation(vm);
-    for (int i = 0; i < states->count; ++i) {
-        const prpl_rx_inst_t *inst = &p->insts[states->current[i]];
-        if (prpl_rx_step_inst(p, inst, buf[pos]) && inst->out1 >= 0)
-            prpl_rx_add_state(p, vm, states->next, &count, inst->out1, buf, len, pos + 1);
-    }
-    int *old = states->current;
-    states->current = states->next;
-    states->next = old;
-    states->count = count;
-}
-
-static const uint8_t *prpl_rx_literal_hit(const prpl_rx_prog_t *p, const uint8_t *buf, size_t len) {
-    return p->icase ? prpl_memmem_icase_simd(buf, len, prpl_rx_needle(p), p->lit_len)
-                    : prpl_memmem_simd(buf, len, prpl_rx_needle(p), p->lit_len);
-}
-
-static bool prpl_rx_match_line(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm, const uint8_t *buf,
-                               size_t len) {
-    if (p->is_pure_lit)
-        return !p->lit_len || prpl_rx_literal_hit(p, buf, len) != NULL;
-    prpl_rx_frontier states = {vm->list_a, vm->list_b, 0};
-    prpl_rx_next_generation(vm);
-    for (size_t pos = 0; pos <= len; ++pos) {
-        prpl_rx_add_state(p, vm, states.current, &states.count, p->start, buf, len, pos);
-        if (prpl_rx_accepting(p, &states))
-            return true;
-        if (pos == len)
-            break;
-        prpl_rx_advance(p, vm, &states, buf, len, pos);
-    }
-    return false;
-}
-
-static bool prpl_rx_end_allowed(const uint8_t *buf, size_t len, size_t pos, bool word, bool line) {
-    return pos == len || (!line && !(word && prpl_is_word_byte(buf[pos])));
-}
-
-static bool prpl_rx_start_allowed(const uint8_t *buf, size_t pos, bool word, bool line) {
-    return pos == 0 || (!line && !(word && prpl_is_word_byte(buf[pos - 1])));
-}
-
-static bool prpl_rx_literal_span(const prpl_rx_prog_t *p, const uint8_t *buf, size_t len,
-                                 size_t pos, bool word, bool line, size_t *start, size_t *end) {
-    if (!p->lit_len) {
-        if (line && len)
-            return false;
-        *start = *end = pos;
-        return true;
-    }
-    while (p->lit_len <= len - pos) {
-        const uint8_t *hit = prpl_rx_literal_hit(p, buf + pos, len - pos);
-        if (!hit)
-            break;
-        size_t begin = (size_t)(hit - buf);
-        size_t after = begin + p->lit_len;
-        if (prpl_rx_start_allowed(buf, begin, word, line) &&
-            prpl_rx_end_allowed(buf, len, after, word, line)) {
-            *start = begin;
-            *end = after;
-            return true;
-        }
-        pos = begin + 1;
-    }
-    return false;
-}
-
-static bool prpl_rx_longest_at(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm, const uint8_t *buf,
-                               size_t len, size_t start, bool word, bool line, size_t *end) {
-    prpl_rx_frontier states = {vm->list_a, vm->list_b, 0};
-    prpl_rx_next_generation(vm);
-    prpl_rx_add_state(p, vm, states.current, &states.count, p->start, buf, len, start);
-    bool found = false;
-    for (size_t pos = start; states.count; ++pos) {
-        if (prpl_rx_end_allowed(buf, len, pos, word, line) && prpl_rx_accepting(p, &states)) {
-            found = true;
-            *end = pos;
-        }
-        if (pos == len)
-            break;
-        prpl_rx_advance(p, vm, &states, buf, len, pos);
-    }
-    return found;
-}
-
-static bool prpl_rx_find_span(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm, const uint8_t *buf,
-                              size_t len, size_t from, bool word, bool line, size_t *out_s,
-                              size_t *out_e) {
-    if (from > len)
-        return false;
-    if (p->is_pure_lit)
-        return prpl_rx_literal_span(p, buf, len, from, word, line, out_s, out_e);
-    size_t last = line ? 0 : len;
-    for (size_t pos = from; pos <= last; ++pos) {
-        if (prpl_rx_start_allowed(buf, pos, word, line) &&
-            prpl_rx_longest_at(p, vm, buf, len, pos, word, line, out_e)) {
-            *out_s = pos;
-            return true;
-        }
-    }
-    return false;
+static bool prpl_rx_compile(prpl_rx_prog_t *prog, const char *pat, bool icase, bool fixed) {
+    return prpl_rx_compile_n(prog, pat, strlen(pat), icase, fixed);
 }

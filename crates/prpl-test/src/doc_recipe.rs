@@ -115,7 +115,11 @@ fn reachable_declarations(test: &str, declarations: &[(String, String)]) -> Vec<
         if let Some(matches) = pending.remove(name.as_str()) {
             for index in matches {
                 selected[index] = true;
-                needed.extend(collect_ident_tokens(&declarations[index].1));
+                let source = &declarations[index].1;
+                // A package path is a literal. Its components never name local dependencies.
+                if !source.trim_start().starts_with("use ") {
+                    needed.extend(collect_ident_tokens(source));
+                }
             }
         }
     }
@@ -124,8 +128,10 @@ fn reachable_declarations(test: &str, declarations: &[(String, String)]) -> Vec<
 
 fn extract_decl_name_and_source(item: &Item, lines: &[&str]) -> Option<(String, String)> {
     match item {
-        Item::Use { path, line } => {
-            let alias = path.rsplit('/').next()?.to_owned();
+        Item::Use {
+            path, line, alias, ..
+        } => {
+            let alias = prpl_syntax::ast::import_name(path, alias.as_ref()).to_owned();
             let slice = slice_lines(lines, *line, *line)?;
             Some((alias, slice))
         }
@@ -212,6 +218,18 @@ fn recipe_lines_are_one_based_inclusive_and_keep_final_identifiers() {
         assert_eq!(slice_lines(&lines, start, end), None);
     }
     assert!(collect_ident_tokens("let name = final_value").contains("final_value"));
+}
+
+#[test]
+fn import_path_components_do_not_pull_in_other_bindings() {
+    let declarations = [
+        ("map".to_owned(), "use `std/map`".to_owned()),
+        ("limits".to_owned(), "use `std/map` as limits".to_owned()),
+    ];
+    assert_eq!(
+        reachable_declarations("limits.get()", &declarations),
+        [false, true]
+    );
 }
 
 #[test]

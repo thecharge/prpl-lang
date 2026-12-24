@@ -58,7 +58,7 @@ find . -maxdepth 4 \
     -exec rm -rf {} +
 
 if [[ "$MODE" == "clean" ]]; then
-    rm -rf runtime/c11/build site/.preview
+    rm -rf runtime/c11/build site/.preview target/*.* target/delivery/fuzz.* target/delivery/run.*
 fi
 
 echo "Cleaned transient artifacts."

@@ -1,11 +1,21 @@
-//! PIR optimization passes (`Task 11.1`, `R-BLD-6`):
-//! 1. Overflow-safe constant folding & dead-branch pruning (preserves `F002` faults)
-//! 2. Small leaf `Sync` function inlining
-//! 3. Escape analysis (stack promotion vs region allocation)
-//! 4. Proof/assert/range-driven bounds-check elimination (preserves `F003` faults)
-//! 5. Pull-based stream/pipeline fusion (`map`/`filter`/`take`)
+//! PIR optimization passes (`Task 11.1`, `R-BLD-6`, `R25`–`R34`, `46.5`–`46.9`):
+#![allow(clippy::cast_possible_truncation)]
+//! 1. Unified PIR fact, purity, read-only borrow, and SCC catalog (`facts`)
+//! 2. Polyhedral L1 cache tiling and unit-stride loop interchange (`polyhedral`)
+//! 3. E-Graph equality saturation with hardware cycle-cost extraction (`egraph`)
+//! 4. Pure-call CSE (`R26`), guarded LICM (`R27`), constant folding, inlining, stream fusion (`passes`)
 //!
 //! Every optimized [`PirModule`] is validated by [`pir_verify`] before return.
+
+pub mod egraph;
+pub mod facts;
+pub mod passes;
+pub mod polyhedral;
+
+pub use egraph::{EClassId, EGraph, ENode, saturate_int_expr};
+pub use facts::{EffectClass, FnFacts, ModuleFacts, classify_builtin};
+pub use passes::{PassReport, run_egraph_pass, run_licm, run_pure_cse};
+pub use polyhedral::{L1_TILE_SIZE, PolyhedralReport, optimize_polyhedral_fn};
 
 use prpl_check::WaitKind;
 use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt, pir_verify};
@@ -27,6 +37,14 @@ pub struct OptReport {
     pub bounds_checks_eliminated: usize,
     /// Adjacent stream pipeline stages fused into single pull passes.
     pub streams_fused: usize,
+    /// Pure calls reused inside a block (`R26`).
+    pub pure_calls_reused: usize,
+    /// Loop-invariant pure bindings hoisted out of loops (`R27`).
+    pub invariants_hoisted: usize,
+    /// Expressions simplified through E-graph equality saturation (`46.9`).
+    pub egraph_rewrites: usize,
+    /// Affine loop nests tiled and interchanged by the polyhedral optimizer (`46.7`).
+    pub polyhedral_nests_tiled: usize,
 }
 
 /// One pull-based stream pipeline stage for fusion (`map`/`filter`/`take`).
@@ -69,23 +87,33 @@ pub fn fuse_stream_pipeline(stages: &[StreamStage]) -> FusedPipeline {
 
 /// Run all semantics-preserving PIR optimization passes and verify the result.
 pub fn optimize_pir(module: &PirModule) -> Result<(PirModule, OptReport), String> {
+    optimize_pir_with_seed(module, None)
+}
+
+/// Run all PIR optimization passes, optionally shuffling independent pass order
+/// deterministically from `chaos_seed` for IR chaos testing (`46.15`).
+pub fn optimize_pir_with_seed(
+    module: &PirModule,
+    chaos_seed: Option<u64>,
+) -> Result<(PirModule, OptReport), String> {
     pir_verify(module)?;
     let mut out = module.clone();
     let mut report = OptReport::default();
+    let facts = ModuleFacts::analyze(&out);
 
-    let inline_map = collect_inlineable_fns(&out.functions);
-    for f in &mut out.functions {
-        inline_stmts(&mut f.body, &inline_map, &mut report);
-        fold_stmts(&mut f.body, &mut report);
-        report.stack_promoted_locals += count_stack_promotable(&f.body);
-        report.bounds_checks_eliminated += count_proven_bounds(&f.body, &BTreeSet::new());
+    let mut pass_order = [0u8, 1, 2, 3, 4];
+    if let Some(mut seed) = chaos_seed {
+        for i in (1..pass_order.len()).rev() {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let j = (seed as usize) % (i + 1);
+            pass_order.swap(i, j);
+        }
     }
-    let inline_map = collect_inlineable_fns(&out.functions);
-    inline_stmts(&mut out.main_stmts, &inline_map, &mut report);
-    fold_stmts(&mut out.main_stmts, &mut report);
 
-    report.stack_promoted_locals += count_stack_promotable(&out.main_stmts);
-    report.bounds_checks_eliminated += count_proven_bounds(&out.main_stmts, &BTreeSet::new());
+    for pass in pass_order {
+        run_opt_stage(pass, &mut out, &facts, &mut report);
+    }
+
     if !out.functions.iter().any(|f| f.name == "take") {
         fuse_stmts_streams(&mut out.main_stmts, &mut report);
         for f in &mut out.functions {
@@ -93,8 +121,64 @@ pub fn optimize_pir(module: &PirModule) -> Result<(PirModule, OptReport), String
         }
     }
 
+    // Re-analyze after passes and annotate PirFn::markers for all downstream backends.
+    let final_facts = ModuleFacts::analyze(&out);
+    final_facts.annotate(&mut out);
+
     pir_verify(&out)?;
     Ok((out, report))
+}
+
+fn run_opt_stage(pass: u8, out: &mut PirModule, facts: &ModuleFacts, report: &mut OptReport) {
+    match pass {
+        0 => {
+            let inline_map = collect_inlineable_fns(&out.functions);
+            for f in &mut out.functions {
+                inline_stmts(&mut f.body, &inline_map, report);
+                fold_stmts(&mut f.body, report);
+                report.stack_promoted_locals += count_stack_promotable(&f.body);
+                report.bounds_checks_eliminated += count_proven_bounds(&f.body, &BTreeSet::new());
+            }
+            let inline_map = collect_inlineable_fns(&out.functions);
+            inline_stmts(&mut out.main_stmts, &inline_map, report);
+            fold_stmts(&mut out.main_stmts, report);
+            report.stack_promoted_locals += count_stack_promotable(&out.main_stmts);
+            report.bounds_checks_eliminated +=
+                count_proven_bounds(&out.main_stmts, &BTreeSet::new());
+        }
+        1 => {
+            let mut pr = PassReport::default();
+            for f in &mut out.functions {
+                run_pure_cse(&mut f.body, facts, &mut pr);
+            }
+            run_pure_cse(&mut out.main_stmts, facts, &mut pr);
+            report.pure_calls_reused += pr.pure_calls_reused;
+        }
+        2 => {
+            let mut pr = PassReport::default();
+            for f in &mut out.functions {
+                run_licm(&mut f.body, facts, &mut pr);
+            }
+            run_licm(&mut out.main_stmts, facts, &mut pr);
+            report.invariants_hoisted += pr.invariants_hoisted;
+        }
+        3 => {
+            let mut pr = PassReport::default();
+            for f in &mut out.functions {
+                run_egraph_pass(&mut f.body, &mut pr);
+            }
+            run_egraph_pass(&mut out.main_stmts, &mut pr);
+            report.egraph_rewrites += pr.egraph_rewrites;
+        }
+        4 => {
+            for f in &mut out.functions {
+                report.polyhedral_nests_tiled += optimize_polyhedral_fn(f).nests_tiled;
+            }
+            report.polyhedral_nests_tiled +=
+                polyhedral::optimize_polyhedral_stmts(&mut out.main_stmts).nests_tiled;
+        }
+        _ => {}
+    }
 }
 
 fn collect_inlineable_fns(fns: &[PirFn]) -> BTreeMap<String, (Vec<String>, PirExpr)> {
@@ -114,6 +198,8 @@ fn collect_inlineable_fns(fns: &[PirFn]) -> BTreeMap<String, (Vec<String>, PirEx
 fn supports_scalar_inlining(f: &PirFn) -> bool {
     f.wait_kind == WaitKind::Sync
         && !f.is_generator
+        && f.arrays.params.is_empty()
+        && f.arrays.result.is_none()
         && f.params.len() <= 4
         && !f.is_isolated
         && !f.is_gpu
@@ -140,7 +226,8 @@ fn scalar_body(expr: &PirExpr, params: &[(String, prpl_check::Ty)]) -> bool {
 fn substitute_vars(expr: &PirExpr, env: &BTreeMap<String, PirExpr>) -> PirExpr {
     match expr {
         PirExpr::Var(name, _) => env.get(name).cloned().unwrap_or_else(|| expr.clone()),
-        PirExpr::Unary { op, expr } => PirExpr::Unary {
+        PirExpr::Unary { line, op, expr } => PirExpr::Unary {
+            line: *line,
             op: *op,
             expr: Box::new(substitute_vars(expr, env)),
         },
@@ -149,11 +236,13 @@ fn substitute_vars(expr: &PirExpr, env: &BTreeMap<String, PirExpr>) -> PirExpr {
             left,
             right,
             ty,
+            line,
         } => PirExpr::Binary {
             op: *op,
             left: Box::new(substitute_vars(left, env)),
             right: Box::new(substitute_vars(right, env)),
             ty: ty.clone(),
+            line: *line,
         },
         PirExpr::Call {
             callee,
@@ -286,8 +375,11 @@ fn inline_stmts(
             PirStmt::Let { value, .. }
             | PirStmt::Assign { value, .. }
             | PirStmt::Expr(value)
-            | PirStmt::Assert { cond: value, .. }
             | PirStmt::Return(Some(value)) => inline_expr(value, inline_map, report),
+            PirStmt::Assert { cond, message, .. } => {
+                inline_expr(cond, inline_map, report);
+                inline_expr(message, inline_map, report);
+            }
             PirStmt::If {
                 cond,
                 then_body,
@@ -327,8 +419,11 @@ fn fold_stmts(stmts: &mut Vec<PirStmt>, report: &mut OptReport) {
             PirStmt::Let { value, .. }
             | PirStmt::Assign { value, .. }
             | PirStmt::Expr(value)
-            | PirStmt::Assert { cond: value, .. }
             | PirStmt::Return(Some(value)) => fold_expr(value, report),
+            PirStmt::Assert { cond, message, .. } => {
+                fold_expr(cond, report);
+                fold_expr(message, report);
+            }
             PirStmt::If {
                 cond,
                 then_body,
@@ -389,11 +484,17 @@ fn fold_stmts(stmts: &mut Vec<PirStmt>, report: &mut OptReport) {
 
 fn fold_expr(expr: &mut PirExpr, report: &mut OptReport) {
     match expr {
-        PirExpr::Unary { op, expr: inner } => {
+        PirExpr::CheckContract { expr: inner, .. }
+        | PirExpr::CheckRecord { expr: inner, .. }
+        | PirExpr::CheckRange { expr: inner, .. } => fold_expr(inner, report),
+        PirExpr::Unary {
+            op, expr: inner, ..
+        } => {
             fold_expr(inner, report);
             let folded = match (*op, inner.as_ref()) {
                 (UnaryOp::Neg, PirExpr::Int(v)) => v.checked_neg().map(PirExpr::Int),
                 (UnaryOp::Not, PirExpr::Bool(b)) => Some(PirExpr::Bool(!b)),
+                (UnaryOp::Complement, PirExpr::Int(v)) => Some(PirExpr::Int(!v)),
                 _ => None,
             };
             if let Some(res) = folded {
@@ -441,6 +542,7 @@ fn fold_bin_const(op: BinOp, left: &PirExpr, right: &PirExpr) -> Option<PirExpr>
 fn fold_integer_constant(op: BinOp, a: i64, b: i64) -> Option<PirExpr> {
     match op {
         BinOp::Add => a.checked_add(b).map(PirExpr::Int),
+        BinOp::Bit(bit) => bit.apply(a, b).map(PirExpr::Int),
         BinOp::Sub => a.checked_sub(b).map(PirExpr::Int),
         BinOp::Mul => a.checked_mul(b).map(PirExpr::Int),
         // Int / Int is rejected by the checker (RS6) and falls through to `_ => None`.

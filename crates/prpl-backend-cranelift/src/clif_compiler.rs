@@ -26,12 +26,15 @@ pub struct CompiledCraneliftArtifact {
     pub object_bytes: Vec<u8>,
 }
 
-/// Compile all numeric/integer PIR functions in `module` to real native host
+/// Compile the functions of an integer PIR module in `module` to real native host
 /// machine code via Cranelift (`ObjectModule`), verifying every CLIF function.
 pub fn compile_module_with_cranelift(
     module: &PirModule,
 ) -> Result<CompiledCraneliftArtifact, String> {
     pir_verify(module)?;
+    for function in &module.functions {
+        require_eligible(function)?;
+    }
     compile_fns_with_cranelift(&module.functions)
 }
 
@@ -112,6 +115,7 @@ pub fn compile_single_fn_with_cranelift(
     func: &PirFn,
     peers: &[PirFn],
 ) -> Result<CompiledCraneliftArtifact, String> {
+    require_eligible(func)?;
     let mut batch = vec![func.clone()];
     for peer in peers {
         if peer.name != func.name && is_cranelift_eligible(peer) {
@@ -131,7 +135,23 @@ pub fn is_cranelift_eligible(f: &PirFn) -> bool {
             f.ret,
             prpl_check::Ty::Int | prpl_check::Ty::Bool | prpl_check::Ty::Void
         );
-    !f.is_generator && types_ok && f.body.iter().all(stmt_eligible)
+    !f.is_generator
+        && !f.has_rest_param
+        && !f.mut_params.iter().any(|m| *m)
+        && f.param_defaults.iter().all(Option::is_none)
+        && types_ok
+        && f.body.iter().all(stmt_eligible)
+}
+
+fn require_eligible(function: &PirFn) -> Result<(), String> {
+    if is_cranelift_eligible(function) {
+        Ok(())
+    } else {
+        Err(format!(
+            prpl_diag::error_text!(unsupported_cranelift_function),
+            function.name
+        ))
+    }
 }
 
 fn stmt_eligible(s: &PirStmt) -> bool {
@@ -160,7 +180,9 @@ fn stmt_eligible(s: &PirStmt) -> bool {
 
 fn expr_eligible(e: &PirExpr) -> bool {
     match e {
-        PirExpr::Int(_) | PirExpr::Bool(_) | PirExpr::Var(_, _) => true,
+        PirExpr::Int(_)
+        | PirExpr::Bool(_)
+        | PirExpr::Var(_, prpl_check::Ty::Int | prpl_check::Ty::Bool) => true,
         PirExpr::Unary { expr, .. } => expr_eligible(expr),
         PirExpr::Binary {
             op, left, right, ..
@@ -209,7 +231,9 @@ impl ClifLowerer<'_, '_> {
                 self.builder.def_var(var, v);
                 Ok(false)
             }
-            PirStmt::Assign { name, op, value } => {
+            PirStmt::Assign {
+                name, op, value, ..
+            } => {
                 self.lower_assignment(name, *op, value)?;
                 Ok(false)
             }
@@ -230,14 +254,15 @@ impl ClifLowerer<'_, '_> {
                 var,
                 start,
                 end,
+                inclusive,
                 body,
-            } => self.lower_for_range(var, start, end, body),
+            } => self.lower_for_range(var, start, end, *inclusive, body),
             PirStmt::While { cond, body } => self.lower_while(cond, body),
             PirStmt::Expr(e) => {
                 let _ = self.lower_expr(e)?;
                 Ok(false)
             }
-            _ => Ok(false),
+            _ => Err(prpl_diag::error_text!(unsupported_cranelift_statement).to_owned()),
         }
     }
 
@@ -301,6 +326,7 @@ impl ClifLowerer<'_, '_> {
         var: &str,
         start: &PirExpr,
         end: &PirExpr,
+        inclusive: bool,
         body: &[PirStmt],
     ) -> Result<bool, String> {
         let s_val = self.lower_expr(start)?;
@@ -315,7 +341,12 @@ impl ClifLowerer<'_, '_> {
 
         self.builder.switch_to_block(hdr);
         let cur = self.builder.use_var(iv);
-        let cond = self.builder.ins().icmp(IntCC::SignedLessThan, cur, e_val);
+        let cmp = if inclusive {
+            IntCC::SignedLessThanOrEqual
+        } else {
+            IntCC::SignedLessThan
+        };
+        let cond = self.builder.ins().icmp(cmp, cur, e_val);
         self.builder.ins().brif(cond, bblk, &[], exit, &[]);
 
         self.builder.switch_to_block(bblk);
@@ -323,6 +354,13 @@ impl ClifLowerer<'_, '_> {
         let body_ret = self.lower_stmts(body)?;
         if !body_ret {
             let cur2 = self.builder.use_var(iv);
+            if inclusive {
+                let advance = self.builder.create_block();
+                let more = self.builder.ins().icmp(IntCC::SignedLessThan, cur2, e_val);
+                self.builder.ins().brif(more, advance, &[], exit, &[]);
+                self.builder.switch_to_block(advance);
+                self.builder.seal_block(advance);
+            }
             let one = self.builder.ins().iconst(types::I64, 1);
             let next = self.builder.ins().iadd(cur2, one);
             self.builder.def_var(iv, next);
@@ -364,13 +402,14 @@ impl ClifLowerer<'_, '_> {
                 let v = self.var_for(name);
                 Ok(self.builder.use_var(v))
             }
-            PirExpr::Unary { op, expr } => {
+            PirExpr::Unary { op, expr, .. } => {
                 let inner = self.lower_expr(expr)?;
                 match op {
                     UnaryOp::Neg => {
                         let zero = self.builder.ins().iconst(types::I64, 0);
                         Ok(self.emit_checked_sub(zero, inner))
                     }
+                    UnaryOp::Complement => Ok(self.builder.ins().bnot(inner)),
                     UnaryOp::Not => {
                         let zero = self.builder.ins().iconst(types::I64, 0);
                         let is_z = self.builder.ins().icmp(IntCC::Equal, inner, zero);
@@ -407,8 +446,28 @@ impl ClifLowerer<'_, '_> {
         }
     }
 
+    fn emit_bit(&mut self, bit: prpl_syntax::bitwise::BitOp, l: Value, r: Value) -> Value {
+        use prpl_syntax::bitwise::BitOp;
+        if bit.is_shift() {
+            let bad = self
+                .builder
+                .ins()
+                .icmp_imm(IntCC::UnsignedGreaterThan, r, bit.limit());
+            self.builder.ins().trapnz(bad, TrapCode::INTEGER_OVERFLOW);
+        }
+        match bit {
+            BitOp::And => self.builder.ins().band(l, r),
+            BitOp::Or => self.builder.ins().bor(l, r),
+            BitOp::Xor => self.builder.ins().bxor(l, r),
+            BitOp::Shl | BitOp::LimitedLeft(_) => self.builder.ins().ishl(l, r),
+            BitOp::Shr | BitOp::LimitedRight(_) => self.builder.ins().sshr(l, r),
+            BitOp::Ushr | BitOp::LimitedLogical(_) => self.builder.ins().ushr(l, r),
+        }
+    }
+
     fn emit_binary(&mut self, op: BinOp, l: Value, r: Value) -> Value {
         match op {
+            BinOp::Bit(bit) => self.emit_bit(bit, l, r),
             BinOp::Add => self.emit_checked_add(l, r),
             BinOp::Sub => self.emit_checked_sub(l, r),
             BinOp::Mul => self.emit_checked_mul(l, r),

@@ -33,17 +33,17 @@ fn check_rows() {
     board.put(rows, `01`, 91)
     board.put(rows, 1000000000, 7)
     for row in 0..256 { board.put(rows, row, row + 1) }
-    assert(board.get(rows, 1) == 2 && board.get(rows, `01`) == 91)
-    assert(board.get(rows, 1000000000) == 7)
+    assert((board.get(rows, 1) or -1) == 2 && (board.get(rows, `01`) or -1) == 91)
+    assert((board.get(rows, 1000000000) or -1) == 7)
     let rejected = mem.limit(1<MB>) {
         board.delete(rows, `1`)
         assert(board.get(rows, 1) == null)
         return allocate(3000000)
     }
-    assert(rejected is MemoryError && board.get(rows, 1) == 2)
+    assert(rejected is MemoryError && (board.get(rows, 1) or -1) == 2)
     assert(board.delete(rows, `1`) && board.get(rows, 1) == null)
     board.put(rows, `1`, 31)
-    assert(board.get(rows, 1) == 31)
+    assert((board.get(rows, 1) or -1) == 31)
     let mut flags = for i in 0..64 { yield false }
     flags[3] = true
     let snapshot = flags

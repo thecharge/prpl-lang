@@ -7,7 +7,8 @@ static prpl_vrec_t *prpl_promote_record(prpl_vrec_t *source) {
     prpl_vrec_t *copy = pv_rec_alloc(source->len);
     for (int64_t i = 0; i < source->len; ++i) {
         prpl_kv_t field = source->entries[i];
-        pv_rec_set_mut(copy, field.key, prpl_promote(field.val));
+        pv_rec_set_mut_n(copy, field.key, pv_map_key_size(source, (size_t)i),
+                         prpl_promote(field.val));
     }
     return copy;
 }
@@ -15,6 +16,20 @@ static prpl_vrec_t *prpl_promote_record(prpl_vrec_t *source) {
 static prpl_vlist_t *prpl_promote_list(prpl_vlist_t *source) {
     if (!source)
         return NULL;
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(PRPL_WASM_FREESTANDING)
+    if (source->packing) {
+        prpl_vlist_t *copy = pv_list_alloc(0);
+        copy->packing = source->packing;
+        copy->len = source->len;
+        copy->shared = true;
+        size_t bytes = (size_t)source->len * (size_t)pv_packed_width(source->packing);
+        if (bytes) {
+            copy->packed = prpl_rt_alloc_raw(bytes);
+            memcpy(copy->packed, source->packed, bytes);
+        }
+        return copy;
+    }
+#endif
     if (source->singles) {
         prpl_vlist_t *packed = pv_list_alloc(0);
         size_t bytes = (size_t)source->len * sizeof(float);
@@ -38,6 +53,19 @@ static prpl_vlist_t *prpl_promote_list(prpl_vlist_t *source) {
         packed->numbers = prpl_rt_alloc_raw(bytes);
         memcpy(packed->numbers, source->numbers, bytes);
         packed->len = source->len;
+        packed->shared = true;
+        return packed;
+    }
+    if (pv_list_wide(source) && source->integers) {
+        prpl_vlist_t *packed = pv_list_alloc(0);
+        size_t bytes = sizeof(prpl_int_buffer) + (size_t)source->len * sizeof(int64_t);
+        packed->integers = prpl_rt_alloc_raw(bytes);
+        packed->integers->len = packed->integers->capacity = source->len;
+        if (source->len > 0)
+            memcpy(packed->integers->values, source->integers->values,
+                   (size_t)source->len * sizeof(int64_t));
+        packed->len = source->len;
+        packed->cap = source->len;
         packed->shared = true;
         return packed;
     }
@@ -86,11 +114,19 @@ static prpl_vboard_t *prpl_promote_board(prpl_vboard_t *board) {
 
 static prpl_val_t prpl_promote(prpl_val_t v) {
     switch (v.tag) {
+    case PV_WORD:
+        return pv_word_value(*v.as.word);
     case PV_CSV:
     case PV_DECIMAL:
-    case PV_TEXT:
         v.as.s = prpl_rt_strdup(v.as.s);
         return v;
+    case PV_TEXT: {
+        size_t bytes = pv_text_bytes(v);
+        char *copy = prpl_rt_alloc(bytes + 1);
+        memcpy(copy, v.as.s, bytes + 1);
+        v.as.s = copy;
+        return v;
+    }
     case PV_LIST:
         v.as.list = prpl_promote_list(v.as.list);
         break;
@@ -182,7 +218,7 @@ static prpl_val_t prpl_scope_end(prpl_scope *scope, prpl_val_t result, bool comm
     prpl_storage_restore(scope->parent);
     pv_mem_release(g_prpl_live_bytes - scope->parent.mark.live);
     prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
-    g_prpl_unwind = &guard;
+    prpl_enter_frame(&guard);
     if (commit) {
         if (setjmp(guard.jb) == 0) {
             result = prpl_promote(result);
@@ -203,7 +239,7 @@ static prpl_val_t prpl_scope_end(prpl_scope *scope, prpl_val_t result, bool comm
 // Keep the mutable budget and write log outside the function containing setjmp.
 static prpl_val_t prpl_protected_call(prpl_val_t action) {
     prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
-    g_prpl_unwind = &guard;
+    prpl_enter_frame(&guard);
     if (setjmp(guard.jb) != 0) {
         g_prpl_unwind = guard.prev;
         return pv_null();

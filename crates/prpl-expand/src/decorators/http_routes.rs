@@ -8,6 +8,9 @@ use prpl_syntax::ast::{
 };
 use std::borrow::Cow;
 
+mod body;
+mod methods;
+
 const DISPATCH_FN: &str = "__prpl_http_app_dispatch";
 const ROUTER_VAR: &str = "__prpl_http_router";
 
@@ -54,7 +57,7 @@ pub fn lower_http_routes(program: &Program) -> Cow<'_, Program> {
             operation_id: &r.fn_name,
             is_sse: r.kind == RouteKind::Sse,
             is_stream: r.kind == RouteKind::Stream,
-            body_ty: r.body_ty.as_deref(),
+            body_schema: r.body_ty.as_deref().map(|name| body::schema(program, name)),
         })
         .collect();
     let has_mw = !middlewares.is_empty();
@@ -77,6 +80,7 @@ pub fn lower_http_routes(program: &Program) -> Cow<'_, Program> {
             .insert(insert_at, build_router_item(&routes, anchor_line));
     }
     out.items.push(Item::FnDecl(build_dispatch_fn(
+        program,
         &routes,
         &middlewares,
         anchor_line,
@@ -308,6 +312,7 @@ fn strip_and_instrument_http(
 
 fn ident(name: &str, line: usize) -> Expr {
     Expr::Ident {
+        mut_arg: false,
         span: None,
         name: name.to_owned(),
         line,
@@ -402,18 +407,28 @@ fn build_middleware_stmt(mw: &MiddlewareEntry) -> Stmt {
             line,
         };
     };
-    let clean = prefix.trim_end_matches("/**");
+    let clean = prefix.trim_end_matches("/**").trim_end_matches('/');
     let starts = call_expr(
         field_access(
             field_access(ident("req", line), "path", line),
             "starts_with",
             line,
         ),
-        vec![str_lit(clean, line)],
+        vec![str_lit(&format!("{clean}/"), line)],
         line,
     );
     Stmt::If {
-        cond: starts,
+        cond: Expr::Binary {
+            op: BinOp::Or,
+            left: Box::new(Expr::Binary {
+                op: BinOp::Eq,
+                left: Box::new(field_access(ident("req", line), "path", line)),
+                right: Box::new(str_lit(clean, line)),
+                line,
+            }),
+            right: Box::new(starts),
+            line,
+        },
         then_block: Block {
             stmts: check_block,
             line,
@@ -443,6 +458,7 @@ fn make_validate_stmt(
         field_access(ident("http", line), "json", line),
         vec![
             Expr::Int {
+                unsigned_pattern: false,
                 value: 400,
                 unit: None,
                 line,
@@ -463,6 +479,7 @@ fn make_validate_stmt(
         pat: Pattern::Ident(format!("__v_{field}")),
         ty: None,
         value: Expr::Or {
+            boundary: None,
             left: Box::new(target),
             action: OrAction::Return(Some(Box::new(bad_req))),
             line,
@@ -471,7 +488,7 @@ fn make_validate_stmt(
     }
 }
 
-fn build_route_branch(idx: usize, route: &RouteEntry) -> Stmt {
+fn build_route_branch(program: &Program, idx: usize, route: &RouteEntry) -> Stmt {
     let line = route.line;
     let has_params = route.path.contains(':') || route.path.contains("**");
     let req_expr = if has_params {
@@ -492,11 +509,12 @@ fn build_route_branch(idx: usize, route: &RouteEntry) -> Stmt {
         line,
     }];
     if let Some(bt) = &route.body_ty {
+        body::guard_fields(program, bt, line, &mut branch_stmts);
         branch_stmts.push(make_validate_stmt(
             "__arg",
             "body",
             bt,
-            "invalid request body",
+            prpl_diag::runtime::INVALID_HTTP_BODY,
             line,
         ));
     }
@@ -536,6 +554,7 @@ fn build_route_branch(idx: usize, route: &RouteEntry) -> Stmt {
             op: BinOp::Eq,
             left: Box::new(ident("__idx", line)),
             right: Box::new(Expr::Int {
+                unsigned_pattern: false,
                 value: i64::try_from(idx).unwrap_or(i64::MAX),
                 unit: None,
                 line,
@@ -553,6 +572,7 @@ fn build_route_branch(idx: usize, route: &RouteEntry) -> Stmt {
 }
 
 fn build_dispatch_fn(
+    program: &Program,
     routes: &[RouteEntry],
     middlewares: &[MiddlewareEntry],
     line: usize,
@@ -580,29 +600,12 @@ fn build_dispatch_fn(
             line,
         });
         for (idx, route) in routes.iter().enumerate() {
-            stmts.push(build_route_branch(idx, route));
+            stmts.push(build_route_branch(program, idx, route));
         }
+        methods::append_mismatch(&mut stmts, routes, line);
     }
-    let not_found = call_expr(
-        field_access(ident("http", line), "json", line),
-        vec![
-            Expr::Int {
-                value: 404,
-                unit: None,
-                line,
-            },
-            Expr::Record {
-                fields: vec![RecordFieldInit::Field {
-                    name: "error".to_owned(),
-                    value: str_lit("not found", line),
-                }],
-                line,
-            },
-        ],
-        line,
-    );
     stmts.push(Stmt::Return {
-        value: Some(not_found),
+        value: Some(not_found_response(line)),
         line,
     });
     let record_ty = TypeExpr::Named {
@@ -636,6 +639,28 @@ fn build_dispatch_fn(
         line,
         end_line: line,
     }
+}
+
+fn not_found_response(line: usize) -> Expr {
+    call_expr(
+        field_access(ident("http", line), "json", line),
+        vec![
+            Expr::Int {
+                unsigned_pattern: false,
+                value: 404,
+                unit: None,
+                line,
+            },
+            Expr::Record {
+                fields: vec![RecordFieldInit::Field {
+                    name: "error".to_owned(),
+                    value: str_lit("not found", line),
+                }],
+                line,
+            },
+        ],
+        line,
+    )
 }
 
 fn rewrite_item_http_app(

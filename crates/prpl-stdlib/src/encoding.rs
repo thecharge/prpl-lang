@@ -89,6 +89,18 @@ impl EncodingError {
     }
 }
 
+/// Compute the IEEE checksum over a byte sequence.
+pub fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = u32::MAX;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb8_8320u32 & (crc & 1).wrapping_neg());
+        }
+    }
+    !crc
+}
+
 fn b64_encode_impl(bytes: &[u8], alpha: &[u8; 64], pad: bool) -> String {
     let mut out = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
     let mut chunks = bytes.chunks_exact(6);

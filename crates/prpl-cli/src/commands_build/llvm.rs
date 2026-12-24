@@ -1,0 +1,61 @@
+//! Share native target selection, memory policy and LLVM flags between build and run.
+use super::{compiler_flag, find_flag_value, load_manifest, resolve_mem_engine};
+use prpl_backend_llvm::{LlvmOptConfig, SimdIsa};
+use prpl_diag::cli_message;
+use std::path::Path;
+
+pub(super) fn selection(args: &[String], work_dir: &Path) -> prpl_backend::BackendSelection {
+    prpl_backend::BackendSelection {
+        cli_backend: find_flag_value(args, "--backend").map(str::to_owned),
+        stage_backend: None,
+        build_backend: load_manifest(work_dir).ok().and_then(|m| m.build.backend),
+    }
+}
+
+pub(super) fn run_options(args: &[String], work_dir: &Path) -> Result<Option<LlvmOptConfig>, u8> {
+    let count = args
+        .iter()
+        .filter(|arg| arg.as_str() == "--backend")
+        .count();
+    let vm = compiler_flag(args, "--vm");
+    if count > 1 || (count == 1 && (vm || find_flag_value(args, "--backend").is_none())) {
+        eprintln!(cli_message!(run_backend));
+        return Err(3);
+    }
+    if vm {
+        return Ok(None);
+    }
+    match selection(args, work_dir).resolve() {
+        "c11" => Ok(None),
+        "llvm" => options(args, work_dir).map(Some),
+        _ => {
+            eprintln!(cli_message!(run_backend));
+            Err(3)
+        }
+    }
+}
+
+pub(super) fn options(args: &[String], work_dir: &Path) -> Result<LlvmOptConfig, u8> {
+    let simd_isa = match find_flag_value(args, "--simd").unwrap_or("auto") {
+        "auto" => SimdIsa::Auto,
+        "avx2" => SimdIsa::Avx2,
+        "avx512" => SimdIsa::Avx512,
+        "neon" => SimdIsa::ArmNeon,
+        "sve" => SimdIsa::ArmSve,
+        other => {
+            eprintln!(cli_message!(unsupported_simd), other);
+            return Err(3);
+        }
+    };
+    let spill_forbid = load_manifest(work_dir).is_ok_and(|m| m.memory.spill_policy == "forbid");
+    Ok(LlvmOptConfig {
+        opt_level_3: true,
+        lto: !args.iter().any(|a| a == "--no-lto"),
+        pgo_generate: find_flag_value(args, "--pgo-generate").map(ToOwned::to_owned),
+        pgo_profile: find_flag_value(args, "--pgo-use").map(ToOwned::to_owned),
+        simd_vectorize: true,
+        simd_isa,
+        mem_engine: Some(resolve_mem_engine(work_dir, args)),
+        spill_forbid,
+    })
+}

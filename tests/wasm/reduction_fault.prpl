@@ -1,0 +1,4 @@
+fn item(x: any): any { return x }
+let xs = [item(1), item(`x` as int)]
+print(xs.sum())
+// fault: F003: expected numbers with matching physical units in reduction (line 3)

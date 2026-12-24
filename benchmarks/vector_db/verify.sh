@@ -96,7 +96,7 @@ auth=tests/language/native_auth/main.prpl
 gcc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie "$work/auth.c" -lm -pthread -o "$work/auth"
 node "$bench/auth_trace.mjs" "$work/auth"
 gcc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie -I "$work" \
-    -Wl,--wrap=recv tests/language/native_scopes/interrupted_http.c -lm -pthread -o "$work/interrupted"
+    -Wl,--wrap=recv,--wrap=__recv_chk tests/language/native_scopes/interrupted_http.c -lm -pthread -o "$work/interrupted"
 "$work/interrupted"
 for case_name in regex_repetition safe_path; do
     fixture="tests/language/$case_name.prpl"
@@ -122,9 +122,8 @@ node "$bench/filters.mjs" "$compiler" run --vm "$server" --
 node "$bench/filters.mjs" "$work/test_server"
 node "$bench/filters.mjs" "$work/test_server-san"
 node "$bench/incremental.mjs" "$work/test_server"
-# Deferred to v1.0.0-alpha.6 backlog (vector_db RSS retention, read scaling, and throughput tuning):
-# node "$bench/index_memory.mjs" "$work/test_server"
-# node "$bench/index_memory.mjs" "$compiler" run --vm "$server" --
+node "$bench/index_memory.mjs" "$work/test_server"
+node "$bench/index_memory.mjs" "$compiler" run --vm "$server" --
 node "$bench/incremental.mjs" "$work/test_server-san"
 node "$bench/chaos.mjs" "$work/test_server"
 node "$bench/chaos.mjs" "$compiler" run --vm "$server" --

@@ -2,7 +2,7 @@
 // Supports stdin, multi-pattern -e/-f, -F -i -S -s -w -x -v -U, -A -B -C context,
 // -o -r --column -b --vimgrep --json --color --stats, -c --count-matches -l --files-without-match -q,
 // -g (with !neg), -t/-T types, nested .gitignore/.ignore/.rgignore, -L, --max-depth, -a, -j pthreads,
-// mem.limit(14<MB>), @span OpenTelemetry tracing, and distributed @stage("grep") RPC.
+// mem.limit(14<MB>), @span OpenTelemetry tracing, and distributed @stage(`grep`) RPC.
 use `std/fs`
 use `std/mem`
 use `std/meta`
@@ -46,11 +46,11 @@ type GrepOpts = {
     after_ctx: int,
     before_ctx: int,
     threads: int,
-    patterns: list<text>,
-    globs: list<text>,
-    types: list<text>,
-    types_not: list<text>,
-    paths: list<text>,
+    patterns: list < text >,
+    globs: list < text >,
+    types: list < text >,
+    types_not: list < text >,
+    paths: list < text >,
     help: bool,
     version: bool,
     err_msg: text,
@@ -220,7 +220,7 @@ fn is_val_flag(f: text): bool {
     return flags.contains(f)
 }
 
-fn append_nonempty(dst: list<text>, src: list<text>, i: int): list<text> {
+fn append_nonempty(dst: list < text >, src: list < text >, i: int): list < text > {
     if i >= src.len { return dst }
     let line = src[i]
     if line != `` {
@@ -266,7 +266,7 @@ fn apply_val_all(o: GrepOpts, f: text, v: text): GrepOpts {
     return apply_val_3(apply_val_2(apply_val_1(o, f, v), f, v), f, v)
 }
 
-fn expand_short_cluster(a: text, j: int, acc: list<text>): list<text> {
+fn expand_short_cluster(a: text, j: int, acc: list < text >): list < text > {
     if j >= a.len { return acc }
     let flag = `-{a.slice(j, j + 1)}`
     let next = acc.push(flag)
@@ -276,7 +276,7 @@ fn expand_short_cluster(a: text, j: int, acc: list<text>): list<text> {
     return expand_short_cluster(a, j + 1, next)
 }
 
-fn expand_one_arg(a: text, acc: list<text>): list<text> {
+fn expand_one_arg(a: text, acc: list < text >): list < text > {
     if a.starts_with(`--`) && a.contains(`=`) {
         let parts = a.split(`=`)
         return acc.push(parts[0]).push(a.slice(parts[0].len + 1, a.len))
@@ -288,8 +288,8 @@ fn expand_one_arg(a: text, acc: list<text>): list<text> {
 }
 
 @allow_mutation(`expand combined short flags and --key=value arguments`)
-fn expand_cli_args(raw: list<text>): list<text> {
-    let mut out: list<text> = []
+fn expand_cli_args(raw: list < text >): list < text > {
+    let mut out: list < text > = []
     let mut stop_flags = false
     for a in raw {
         if stop_flags {
@@ -304,7 +304,7 @@ fn expand_cli_args(raw: list<text>): list<text> {
     return out
 }
 
-fn finalize_positionals(o: GrepOpts, pos: list<text>): GrepOpts {
+fn finalize_positionals(o: GrepOpts, pos: list < text >): GrepOpts {
     if o.patterns.len == 0 && !o.list_files && pos.len > 0 {
         let tail = append_nonempty(o.paths, pos, 1)
         return { ...o, patterns: o.patterns.push(pos[0]), paths: tail }
@@ -312,11 +312,17 @@ fn finalize_positionals(o: GrepOpts, pos: list<text>): GrepOpts {
     return { ...o, paths: append_nonempty(o.paths, pos, 0) }
 }
 
+fn parse_args(raw: list < text >): GrepOpts {
+    return mem.limit(14<MB>) {
+        return parse_flags(raw)
+    } or exit `argument memory limit exceeded`
+}
+
 @allow_mutation(`parse expanded CLI flags`)
-fn parse_args(raw: list<text>): GrepOpts {
+fn parse_flags(raw: list < text >): GrepOpts {
     let args = expand_cli_args(raw)
     let mut o = default_opts()
-    let mut pos: list<text> = []
+    let mut pos: list < text > = []
     let mut after_sep = false
     let mut i = 0
     for i < args.len {
@@ -338,7 +344,7 @@ fn parse_args(raw: list<text>): GrepOpts {
     return finalize_positionals(o, pos)
 }
 
-fn has_uppercase(pats: list<text>): bool {
+fn has_uppercase(pats: list < text >): bool {
     for p in pats {
         if p != p.lower() {
             return true
@@ -361,7 +367,7 @@ fn effective_color(o: GrepOpts): bool {
 }
 
 @allow_mutation(`collect files from all target paths`)
-fn collect_files(o: GrepOpts): list<text> {
+fn collect_files(o: GrepOpts): list < text > {
     let mut targets = o.paths
     if targets.len == 0 {
         if fs.is_stdin_pipe() {
@@ -379,7 +385,7 @@ fn collect_files(o: GrepOpts): list<text> {
         text_binary: o.text_binary || o.list_files,
         max_depth: o.max_depth,
     }
-    let mut files: list<text> = []
+    let mut files: list < text > = []
     for t in targets {
         let walked = fs.walk_opts(t, wopts)
         for wf in walked {
@@ -446,7 +452,7 @@ fn report_stage_file(o: GrepOpts, f: text, m: int, show_fn: bool) {
     }
 }
 
-fn run_stage_loop(o: GrepOpts, files: list<text>, show_fn: bool, i: int, acc: int): int {
+fn run_stage_loop(o: GrepOpts, files: list < text >, show_fn: bool, i: int, acc: int): int {
     if i >= files.len {
         if acc > 0 { return 0 }
         return 1
@@ -487,7 +493,7 @@ fn execute_search(o: GrepOpts): int {
 }
 
 @span(`grep_search`)
-fn run_grep(args: list<text>): int {
+fn run_grep(args: list < text >): int {
     let o = parse_args(args)
     if o.err_msg != `` {
         print(o.err_msg)
@@ -511,9 +517,9 @@ fn run_grep(args: list<text>): int {
     }
     return mem.limit(14<MB>) {
         return execute_search(o)
-    }
+    } or exit `search memory limit exceeded`
 }
 
-fn main(args: list<text>): int {
+fn main(args: list < text >): int {
     return run_grep(args)
 }

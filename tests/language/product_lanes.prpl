@@ -1,0 +1,4 @@
+let samples = for i in 0..129 { yield i % 251 - 125 }
+let weights = for i in 0..129 { yield i % 19 - 9 }
+print(dot_i8(samples, weights), norm2_i8(samples))
+// expect: 3820 658889

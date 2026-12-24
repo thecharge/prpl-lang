@@ -1,0 +1,66 @@
+use `std/queue`
+
+test `PDM checks the complete input before publishing a sample` {
+    assert(pdm_sample(0, 0, 0, false, i => 0, (offset, value) => true) == null, `empty`)
+    assert(pdm_sample(0, 9, 0, false, i => 0, (offset, value) => true) == null, `partial byte`)
+    assert(pdm_sample(0, 264, 0, false, i => 0, (offset, value) => true) == null, `rate`)
+    assert(pdm_sample(0, 8, 29, false, i => 0, (offset, value) => true) == null, `high carry`)
+    assert(pdm_sample(0, 8, -29, false, i => 0, (offset, value) => true) == null, `low carry`)
+    assert(pdm_sample(9223372036854775807, 8, 0, false, i => 0, (offset, value) => true) == null, `next offset`)
+    assert(pdm_sample(0, 16, 0, false, i => i == 1? -1: 255, (offset, value) => true) == null, `short read`)
+    assert(pdm_sample(0, 8, 0, false, i => 256, (offset, value) => true) == null, `bad byte`)
+}
+
+@integration
+test `PDM preserves the previous block and respects wire order` {
+    let warm = pdm_sample(0, 8, 0, false, i => 255, (offset, v) => v == 18431) or 0
+    assert(warm == 28, `startup`)
+    let high = pdm_sample(1, 8, warm, false, i => 255, (offset, v) => v == 32767 && offset == 1) or 0
+    assert(high == 28, `positive`)
+    let edge = pdm_sample(2, 8, high, false, i => 0, (offset, v) => v == -4096) or 0
+    assert(edge == -28, `falling edge`)
+    let low = pdm_sample(3, 8, edge, false, i => 0, (offset, v) => v == -32767) or 0
+    assert(low == -28, `negative`)
+    let left = pdm_sample(0, 8, 0, false, i => 128, (offset, v) => v == -10240)
+    let right = pdm_sample(0, 8, 0, true, i => 128, (offset, v) => v == -17407)
+    assert(left != null && right != null, `bit order`)
+    assert(pdm_sample(4, 8, low, false, i => 255, (offset, v) => false) == null, `sink refused`)
+}
+
+fn panel_test(): DisplayWindow {
+    return { x: 1, y: 1, width: 3, height: 3, bus_bits: 8 }
+}
+
+fn display_test(): PixelRows {
+    return { width: 2, height: 2, stride: 3, capacity: 5 }
+}
+
+fn record_word(log: Ring<int>, x: int, y: int, value: int): bool {
+    queue.push(log, x * 1000000 + y * 100000 + value)
+    return true
+}
+
+@integration
+test `display rejects an invalid rectangle before the first write` {
+    let panel = panel_test()
+    let source = display_test()
+    assert(display_parallel(panel, { ...source, capacity: 4 }, i => i, (x, y, v) => false) == -1, `short`)
+    assert(display_parallel(panel, { ...source, stride: 1 }, i => i, (x, y, v) => false) == -1, `stride`)
+    assert(display_parallel({ ...panel, x: 2 }, source, i => i, (x, y, v) => false) == -1, `column`)
+    assert(display_parallel({ ...panel, y: 2 }, source, i => i, (x, y, v) => false) == -1, `row`)
+    assert(display_parallel({ ...panel, bus_bits: 7 }, source, i => i, (x, y, v) => false) == -1, `bus`)
+}
+
+@e2e
+test `display counts complete pixels and skips row padding` {
+    let panel = panel_test()
+    let source = display_test()
+    let log: Ring<int> = queue.ring(8)
+    let sent = display_parallel(panel, source, i => 256 + i, (x, y, v) => record_word(log, x, y, v))
+    assert(sent == 4, `four pixels`)
+    assert(queue.items(log) == [1100001, 1100000, 2100001, 2100001, 1200001, 1200003, 2200001, 2200004], `wire bytes`)
+    assert(display_parallel(panel, source, i => 256 + i, (x, y, v) => v != 3) == 2, `partial word`)
+    assert(display_parallel(panel, source, i => i == 1? 65536: i, (x, y, v) => true) == 1, `bad source`)
+    let wide = { ...panel, bus_bits: 16 }
+    assert(display_parallel(wide, source, i => 65535, (x, y, v) => v == 65535) == 4, `wide bus`)
+}

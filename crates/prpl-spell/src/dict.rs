@@ -28,6 +28,15 @@ mod tests {
             ("loom", "looom"),
             ("tour", "touur"),
             ("pow", "poww"),
+            ("descriptor", "descriptr"),
+            ("processor", "procesor"),
+            ("shader", "shadr"),
+            ("transmit", "transmt"),
+            ("readback", "readbck"),
+            ("ROCm", "roccm"),
+            ("UART", "uaart"),
+            ("affinity", "affinitty"),
+            ("operand", "operrand"),
         ] {
             assert!(checker.check_word(typo).is_some());
             assert_eq!(checker.check_word(term), None);

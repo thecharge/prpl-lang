@@ -4,22 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>PRPL Hybrid Regex Engine Research &amp; Architecture — PRPL Docs</title>
+  <title>Regular expressions in PRPL — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/dev/REGEX_ENGINE_RESEARCH.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body data-prefix="../">
+<body data-prefix="../" data-section="Reference">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="../docs.html">Documentation</a>
-      <a href="../language/index.html">Language Book</a>
-      <a href="../examples/README.html">Examples</a>
-      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">Benchmarks</a>
-      <a href="../guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html" aria-current="location">Reference</a><a href="../docs.html">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="../index.html">Overview</a></li>
-<li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
-<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html" class="active" aria-current="page">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
-<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,54 +108,98 @@
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
-<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="../internals/index.html">Internals Index</a></li>
-<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Local Development</span> / <strong>PRPL Hybrid Regex Engine Research &amp; Architecture</strong></div>
-<h1 id="prpl-hybrid-regex-engine-research-architecture">PRPL Hybrid Regex Engine Research &amp; Architecture</h1>
-<p>This document records the research pass behind PRPL&#x27;s <code>std/regex</code> engine.</p>
-<h2 id="candidate-engines-evaluated">Candidate Engines Evaluated</h2>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Engine</th><th>Worst-Case Time</th><th>Memory Bound</th><th>Binary / ABI Footprint</th><th>ReDoS Risk</th></tr></thead><tbody><tr><td>PCRE2 (backtracking)</td><td>Exponential <code>O(2^n)</code></td><td>Unbounded stack</td><td>Large C library</td><td>High</td></tr><tr><td>Hyperscan / Vectorscan</td><td>Linear <code>O(n)</code></td><td>Scratch buffers</td><td>Heavy C++ / SIMD runtime</td><td>None</td></tr><tr><td>RE2 / Rust <code>regex</code> (hybrid)</td><td>Linear <code>O(n)</code></td><td>Fixed DFA cache</td><td>Pure MIT Rust + ISO C11</td><td>None</td></tr></tbody></table></div>
-<h2 id="chosen-architecture-3-tier-hybrid-engine">Chosen Architecture: 3-Tier Hybrid Engine</h2>
-<p>PRPL adopts the RE2 and Rust <code>regex</code> three-tier design across both the Rust VM and the ISO C11 runtime:</p>
-<ol>
-<li><strong>Tier 1 — Literal and First-Byte Prefilter:</strong> Pure literal patterns scan with <code>memchr</code>-style byte search. General patterns compute a 256-bit first-byte acceptance mask from the NFA start closure to skip non-matching spans.</li>
-<li><strong>Tier 2 — Bounded-Cache Lazy DFA:</strong> Patterns with up to 64 NFA states and no anchors use a fixed transition cache. Hot loops run one table lookup per byte with zero heap growth.</li>
-<li><strong>Tier 3 — Guaranteed Linear-Time Thompson NFA:</strong> Larger or anchored patterns fall back to the lockstep Thompson NFA (<code>O(N * M)</code>). Exponential backtracking is structurally impossible.</li>
-</ol>
-<h2 id="parity-guarantees">Parity &amp; Guarantees</h2>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../PRPL-Syntax.html">Reference</a> / <strong>Regular expressions in PRPL</strong></div>
+<h1 id="regular-expressions-in-prpl">Regular expressions in PRPL</h1>
+<p>The runtime compiles patterns to Thompson instructions. The VM, hosted C and</p>
+<p>WebAssembly engines read one Unicode scalar per character transition.</p>
+<p>They report byte offsets into the original UTF-8. A combining mark counts</p>
+<p>as its own scalar. This distinction follows the terminology in</p>
+<p><a href="https://www.unicode.org/reports/tr18/">Unicode Technical Standard 18</a>.</p>
+<h2 id="matching-rules">Matching rules</h2>
 <ul>
-<li><code>regex.is_match</code>, <code>regex.is_match_i</code>, <code>regex.find_all</code>, <code>regex.replace</code>, and <code>regex.split</code> share identical semantics across VM, C11, and LLVM.</li>
-<li>Pathological inputs such as <code>(a+)+b</code> against 20,000 bytes complete in linear time (under 5 ms).</li>
-<li>Compiled pattern caching avoids repeated compilation overhead in tight loops.</li>
+<li>Select the first start and the longest match at that start. A zero-width</li>
 </ul>
-
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+<p>match advances the next search by one scalar without deleting that scalar</p>
+<p>from replacement or split output. An empty match at the end stops the search.</p>
+<ul>
+<li>Dot excludes a newline in ordinary matching. Bracket ranges use scalar order.</li>
+</ul>
+<p>Anchors also recognize line boundaries. <code>\w</code> uses ASCII letters, digits and</p>
+<p>underscore. <code>\b</code> and <code>\B</code> compare word membership on either side. The</p>
+<p><a href="https://github.com/google/re2/wiki/Syntax">RE2 syntax reference</a></p>
+<p>describes the ASCII convention used for these predicates.</p>
+<ul>
+<li><code>(?i)</code> turns on case folding, <code>(?-i)</code> turns it off and</li>
+</ul>
+<p><code>(?i:...)</code> limits it to a group. Equivalence uses a single-scalar upper</p>
+<p>then lower mapping, leaving unmappable expansions unchanged. <code>ß</code> can match</p>
+<p><code>ẞ</code> and cannot consume two letters. The ASCII shorthand classes stay ASCII.</p>
+<ul>
+<li>An invalid pattern raises <code>F010</code> at the call line before a file is opened.</li>
+</ul>
+<p>Numeric repetition must fit the state budget. The compiler allows 2,048</p>
+<p>instructions including the accepting state and 64 nested groups. Independent</p>
+<p>file patterns share a 32-pattern limit. Fixed file searches treat syntax</p>
+<p>as literal and use ASCII folding when ignoring case.</p>
+<h2 id="shared-rules-and-implementation">Shared rules and implementation</h2>
+<p><code>crates/prpl-constants/src/regex.rs</code> and <code>crates/prpl-constants/src/lib.rs</code> supply both runtimes.</p>
+<p>The C generator in <code>crates/prpl-backend-c11/build.rs</code> emits the same</p>
+<p>escape, shorthand and case data used by Rust. The</p>
+<p>Rust compiler (<code>crates/prpl-stdlib/src/regex_engine/parser.rs</code>) and</p>
+<p>C compiler (<code>crates/prpl-backend-c11/c_src/std_regex_engine.c</code>)</p>
+<p>remain separate to keep native programs independent of a Rust runtime.</p>
+<p>The VM (<code>crates/prpl-stdlib/src/regex_engine.rs</code>) and</p>
+<p>C matcher (<code>crates/prpl-backend-c11/c_src/regex_match.c</code>) process</p>
+<p>active instructions in order of start position. The first visit to a</p>
+<p>state at a given position dominates later visits. This is the thread</p>
+<p>deduplication approach described in</p>
+<p><a href="https://swtch.com/~rsc/regexp/regexp2.html">Regular Expression Matching, the Virtual Machine Approach</a>.</p>
+<p>One search processes at most the instruction set at each scalar boundary,</p>
+<p>plus class membership checks. A sequence of searches can revisit suffixes</p>
+<p>when finding all matches. Measure that workload separately.</p>
+<p>The VM caches transitions for ASCII boolean searches with at most 64</p>
+<p>instructions and no position assertions. Native workers can share cached</p>
+<p>immutable programs while keeping their own frontier. Only a span query</p>
+<p>needs start offsets. Literal byte searches bypass general matching where</p>
+<p>folding cannot create a missed match. For example, the Kelvin sign can</p>
+<p>match <code>k</code> and long s can match <code>s</code>.</p>
+<h2 id="evidence">Evidence</h2>
+<p>Run <code>tests/hooks/test_regex_parity.py</code> with the compiler path for Unicode,</p>
+<p>file searches, bounds, invalid syntax, provider behavior and recovery.</p>
+<p><code>benchmarks/regex_cache/README.md</code> covers</p>
+<p>concurrent use, eviction, retained storage and sanitizers.</p>
+<p><code>benchmarks/grep_rg/search_times.py</code> checks stdout,</p>
+<p>stderr and status for each sample before recording medians. Keep the</p>
+<p>workload, binary hashes and competing load with any quoted timings.</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../dev/LOCAL_SETUP.html"><span class="dir">← Previous</span><span class="title">Local Development Setup</span></a><a class="next" href="../dev/WORKFLOW.html"><span class="dir">Next →</span><span class="title">Local Development Workflow</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#candidate-engines-evaluated">Candidate Engines Evaluated</a></li><li class="lvl2"><a href="#chosen-architecture-3-tier-hybrid-engine">Chosen Architecture: 3-Tier Hybrid Engine</a></li><li class="lvl2"><a href="#parity-guarantees">Parity &amp; Guarantees</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#matching-rules">Matching rules</a></li><li class="lvl2"><a href="#shared-rules-and-implementation">Shared rules and implementation</a></li><li class="lvl2"><a href="#evidence">Evidence</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

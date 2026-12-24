@@ -1,0 +1,50 @@
+use `std/queue`
+
+/// Use one monotonic time source for capture and enqueue timestamps.
+export type CanPacket = { header: CanHeader, payload: int[], timestamp_us: int }
+
+export type CanChannel = { capacity: int, pending: Ring<CanPacket>, losses: Ring<int> }
+
+export type CanQueues = { tx: CanChannel, rx: CanChannel }
+
+export type CanAdmission = { accepted: bool, full: bool, invalid: bool }
+
+fn can_channel(capacity: int): CanChannel {
+    let pending: Ring<CanPacket> = queue.ring(capacity)
+    let losses: Ring<int> = queue.ring(1)
+    queue.push(losses, 0)
+    return { capacity: capacity, pending: pending, losses: losses }
+}
+
+/// Each depth fits an unsigned 16-bit slot count. Choose depths within the board memory budget.
+/// Both channels have a single owner. Serialize calls from different tasks or interrupt handlers.
+export fn can_queues(tx: int, rx: int): CanQueues? {
+    if tx < 1 || rx < 1 || tx > 65535 || rx > 65535 { return null }
+    return { tx: can_channel(tx), rx: can_channel(rx) }
+}
+
+export fn can_pending(channel: CanChannel): int {
+    return queue.len(channel.pending)
+}
+
+export fn can_overruns(channel: CanChannel): int {
+    return queue.items(channel.losses)[0]
+}
+
+/// Refuse the newest packet when full. Keep the FIFO and report the loss to the producer.
+export fn can_offer(channel: CanChannel, packet: CanPacket): CanAdmission {
+    if packet.timestamp_us < 0 || !can_frame_valid(packet.header, packet.payload) {
+        return { accepted: false, full: false, invalid: true }
+    }
+    if can_pending(channel) >= channel.capacity {
+        let count = can_overruns(channel)
+        if count < 9223372036854775807 { queue.push(channel.losses, count + 1) }
+        return { accepted: false, full: true, invalid: false }
+    }
+    queue.push(channel.pending, packet)
+    return { accepted: true, full: false, invalid: false }
+}
+
+export fn can_take(channel: CanChannel): CanPacket? {
+    return queue.pop(channel.pending)
+}

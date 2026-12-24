@@ -156,9 +156,14 @@ Build the server from the repository root. Choose a new trace filename each time
 ```sh
 runner=target/delivery/vector-runner
 "$PRPL_BIN" build --optimize examples/vector_db/server/mini_qdrant_server.prpl -o target/vector-server
+OPENBLAS_NUM_THREADS=2 "$runner/.venv/bin/python" -B benchmarks/vector_db/score_gate.py target/vector-server "$runner"
 OPENBLAS_NUM_THREADS=2 "$runner/.venv/bin/python" -B benchmarks/vector_db/prefix_gate.py \
   target/vector-server "$runner" target/prefix-spans.jsonl
 ```
+
+The score check samples 128 queries across the complete file. It sorts every cosine score for the first 10,000 points.
+Exact search must match all ten IDs in order. Packed search must recover at least 99% of those neighbors.
+Both paths must return scores within one millionth of a scalar sum. The timed run starts a fresh process.
 
 The test computes exact cosine rankings for 5,000 queries against those rows.
 Each query requests ten points at search width 64. One wrong neighbor counts as one miss.

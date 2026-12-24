@@ -1,35 +1,24 @@
-# Internals 1: Lossless CST Frontend and Static Checker
-Every PRPL file flows through one deterministic Rust frontend (`prpl-syntax` and `prpl-check`).
-The parser produces a lossless `rowan` concrete syntax tree so comments and spacing survive formatting.
-Static passes check types, units, memory regions, capabilities, taint flows, and compliance before lowering.
+# What the compiler checks
+The lexer separates names, numbers and operators. The parser groups them into expressions.
+The concrete syntax tree keeps spaces and comments for the formatter.
+The type checker uses the abstract syntax tree to check operations before execution.
 
-```mermaid
-flowchart TD
-    Source["PRPL Source (.prpl)"] --> Lexer["UTF-8 Lexer (prpl-syntax)"]
-    Lexer --> CST["Lossless Rowan CST + Typed AST"]
-    CST --> Check["Static Checker (prpl-check): Types, Units, Taint, Memory"]
-    Check --> Expand["Macro Expand & Tree Shake (prpl-expand)"]
-    Expand --> PIR["Typed SSA PIR + pir_verify (prpl-pir)"]
-    PIR --> Opt["Optimizer Passes (prpl-opt)"]
-    Opt --> C11["ISO C11 Backend + gcc/zig"]
-    Opt --> WasmLite["Browser WASM-Lite JIT"]
-    Opt --> SMT["Vendored Z3 SMT-LIB2 Prover"]
-    CST --> VM["Tier-0 Reference VM (prpl-vm)"]
-```
+In this example the multiplication runs before addition. Parentheses change the grouping.
+Try replacing the final number with `true`. The checker rejects that operand.
 
 ```prpl
-test `Frontend CST Pipeline` {
-    let stages = [`lex`, `cst`, `ast`, `check`, `pir`]
-    assert(stages.len == 5, `five core frontend stages`)
-    let joined = stages.join(` -> `)
-    print(`stages = {joined}`)
+test `Check how expressions group` {
+    let a = 2 + 3 * 4
+    let b = (2 + 3) * 4
+    assert(a == 14 && b == 20)
+    print(`default={a} grouped={b}`)
 }
 ```
 
 Output:
 
 ```text
-stages = lex -> cst -> ast -> check -> pir
+default=14 grouped=20
 ```
 
-Verified test: `Frontend CST Pipeline` (`528ba41daf53`).
+Verified test: `Check how expressions group` (`be90363e6048`).

@@ -43,18 +43,19 @@ static bool fx_accept_header(const char *p, const char *end, fx_headers *headers
     const char *colon = memchr(p, ':', (size_t)(end - p));
     if (!colon || colon == p)
         return false;
+    size_t key = (size_t)(colon - p);
+    if (fx_token(p, key, "Host", 4)) {
+        if (headers->host || !prpl_http_host(colon + 1, end))
+            return false;
+        headers->host = true;
+        return true;
+    }
     const char *value = colon + 1;
     while (value < end && *value == ' ')
         ++value;
     if (!fx_ascii(value, end, ' '))
         return false;
-    size_t key = (size_t)(colon - p), n = (size_t)(end - value);
-    if (fx_token(p, key, "Host", 4)) {
-        if (headers->host || !n || memchr(value, ' ', n))
-            return false;
-        headers->host = true;
-        return true;
-    }
+    size_t n = (size_t)(end - value);
     if (fx_token(p, key, "Connection", 10)) {
         if (headers->connection)
             return false;

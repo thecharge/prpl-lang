@@ -1,38 +1,38 @@
 /* g_prpl_http_mocks and g_prpl_snap_seq are declared in otel_types.c */
 
 static const char *prpl_http_status_reason(int64_t code) {
-    switch (code) {
-    case 200:
-        return "OK";
-    case 201:
-        return "Created";
-    case 204:
-        return "No Content";
-    case 400:
-        return "Bad Request";
-    case 401:
-        return "Unauthorized";
-    case 403:
-        return "Forbidden";
-    case 404:
-        return "Not Found";
-    case 405:
-        return "Method Not Allowed";
-    case 413:
-        return "Payload Too Large";
-    case 409:
-        return "Conflict";
-    case 501:
-        return "Not Implemented";
-    case 502:
-        return "Bad Gateway";
-    case 503:
-        return "Service Unavailable";
-    case 500:
-        return "Internal Server Error";
-    default:
-        return "OK";
+    static const struct {
+        int64_t code;
+        const char *text;
+    } reasons[] = {
+        {200, "OK"},
+        {201, "Created"},
+        {202, "Accepted"},
+        {204, "No Content"},
+        {301, "Moved Permanently"},
+        {302, "Found"},
+        {303, "See Other"},
+        {304, "Not Modified"},
+        {307, "Temporary Redirect"},
+        {308, "Permanent Redirect"},
+        {400, "Bad Request"},
+        {401, "Unauthorized"},
+        {403, "Forbidden"},
+        {404, "Not Found"},
+        {405, "Method Not Allowed"},
+        {409, "Conflict"},
+        {413, "Payload Too Large"},
+        {429, "Too Many Requests"},
+        {500, "Internal Server Error"},
+        {501, "Not Implemented"},
+        {502, "Bad Gateway"},
+        {503, "Service Unavailable"},
+    };
+    for (size_t i = 0; i < sizeof(reasons) / sizeof(reasons[0]); ++i) {
+        if (reasons[i].code == code)
+            return reasons[i].text;
     }
+    return "";
 }
 
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
@@ -135,28 +135,55 @@ static prpl_val_t prpl_http_headers(const char *fl_end, const char *end) {
     return hdrs;
 }
 
-static prpl_val_t prpl_http_query_params(const char *query) {
-    prpl_val_t params = pv_rec_new();
-    const char *cur = query;
-    while (cur && *cur) {
+static int prpl_query_hex(char c) {
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+static char *prpl_query_text(const char *p, const char *end) {
+    char *result = prpl_rt_alloc((size_t)(end - p) + 1);
+    size_t n = 0;
+    while (p < end) {
+        char c = *p++;
+        if (c == '+') {
+            c = ' ';
+        } else if (c == '%') {
+            if (end - p < 2)
+                return NULL;
+            int hi = prpl_query_hex(*p++), lo = prpl_query_hex(*p++);
+            if (hi < 0 || lo < 0 || !(hi | lo))
+                return NULL;
+            c = (char)((hi << 4) | lo);
+        }
+        result[n++] = c;
+    }
+    result[n] = 0;
+    return http_utf8((const unsigned char *)result, n) ? result : NULL;
+}
+
+static bool prpl_http_query_params(const char *cur, prpl_val_t req) {
+    prpl_val_t params = pv_rec_new(), duplicates = pv_rec_new();
+    while (*cur) {
         const char *amp = strchr(cur, '&');
         const char *end = amp ? amp : cur + strlen(cur);
         const char *eq = memchr(cur, '=', (size_t)(end - cur));
-        size_t klen = eq ? (size_t)(eq - cur) : (size_t)(end - cur);
-        if (klen > 0) {
-            char *kbuf = (char *)prpl_rt_alloc(klen + 1u);
-            memcpy(kbuf, cur, klen);
-            kbuf[klen] = '\0';
-            const char *vstart = eq ? eq + 1u : end;
-            size_t vlen = (size_t)(end - vstart);
-            char *vbuf = (char *)prpl_rt_alloc(vlen + 1u);
-            memcpy(vbuf, vstart, vlen);
-            vbuf[vlen] = '\0';
-            pv_rec_set_mut(params.as.rec, kbuf, pv_text(vbuf));
+        char *key = prpl_query_text(cur, eq ? eq : end);
+        char *value = prpl_query_text(eq ? eq + 1 : end, end);
+        if (!key || !value)
+            return false;
+        if (*key) {
+            if (pv_record_lookup(params.as.rec, key))
+                pv_rec_set_mut(duplicates.as.rec, key, pv_bool(true));
+            pv_rec_set_mut(params.as.rec, key, pv_text(value));
         }
         cur = amp ? amp + 1u : end;
     }
-    return params;
+    pv_rec_set_mut(req.as.rec, "query_params", params);
+    pv_rec_set_mut(req.as.rec, "query_duplicates", duplicates);
+    return true;
 }
 
 static prpl_val_t prpl_http_request(const prpl_http_input *input, prpl_val_t body) {
@@ -184,7 +211,8 @@ static prpl_val_t prpl_http_request(const prpl_http_input *input, prpl_val_t bod
     pv_rec_set_mut(req.as.rec, "method", pv_text(prpl_rt_strdup(method)));
     pv_rec_set_mut(req.as.rec, "path", pv_text(prpl_rt_strdup(path_str)));
     pv_rec_set_mut(req.as.rec, "query", pv_text(prpl_rt_strdup(query_str)));
-    pv_rec_set_mut(req.as.rec, "query_params", prpl_http_query_params(query_str));
+    if (!prpl_http_query_params(query_str, req))
+        return pv_null();
     if (input->upload[0])
         pv_rec_set_mut(req.as.rec, "upload", pv_text(prpl_rt_strdup(input->upload)));
     pv_rec_set_mut(req.as.rec, "body", body);
@@ -193,31 +221,69 @@ static prpl_val_t prpl_http_request(const prpl_http_input *input, prpl_val_t bod
     return req;
 }
 
-static void prpl_http_send_response(int fd, char *head, size_t n, const char *body, size_t len) {
+// A response can outlive the request arena. Only the unsent suffix crosses that boundary.
+static bool prpl_http_hold(prpl_http_tail *tail, size_t size) {
+    if (size > tail->limit || size > prpl_http_remaining() || !prpl_credit)
+        return false;
+    int64_t left = atomic_load(prpl_credit);
+    for (unsigned i = 0; i < PRPL_MAX_BUDGET_RETRIES && left >= (int64_t)size; ++i) {
+        if (!atomic_compare_exchange_weak(prpl_credit, &left, left - (int64_t)size))
+            continue;
+        tail->bytes = malloc(size);
+        if (!tail->bytes) {
+            prpl_refund((int64_t)size);
+            return false;
+        }
+        tail->size = size;
+        return true;
+    }
+    return false;
+}
+
+static void prpl_http_release_tail(prpl_http_tail *tail) {
+    if (tail->bytes) {
+        free(tail->bytes);
+        prpl_refund((int64_t)tail->size);
+        *tail = (prpl_http_tail){0};
+    }
+}
+
+static int prpl_http_send_flags(void) {
+    int flags = MSG_DONTWAIT;
+#ifdef MSG_NOSIGNAL
+    flags |= MSG_NOSIGNAL;
+#endif
+    return flags;
+}
+
+static bool prpl_http_send_response(int fd, char *head, size_t n, const char *body, size_t len,
+                                    prpl_http_tail *tail) {
     struct iovec parts[] = {{.iov_base = head, .iov_len = n},
                             {.iov_base = (void *)body, .iov_len = len}};
     struct msghdr message = {.msg_iov = parts, .msg_iovlen = 2};
-    int flags = 0;
-#ifdef MSG_NOSIGNAL
-    flags = MSG_NOSIGNAL;
-#endif
     ssize_t written;
     do {
-        written = sendmsg(fd, &message, flags);
+        written = sendmsg(fd, &message, prpl_http_send_flags());
     } while (written < 0 && errno == EINTR);
-    if (written < 0)
-        return;
-    size_t sent = (size_t)written;
-    if (sent < n && !prpl_http_send_all(fd, head + sent, n - sent))
-        return;
-    size_t offset = sent > n ? sent - n : 0;
-    if (offset < len)
-        prpl_http_send_all(fd, body + offset, len - offset);
+    if (written < 0 && errno != EAGAIN && errno != EWOULDBLOCK)
+        return false;
+    size_t sent = written < 0 ? 0 : (size_t)written;
+    if (sent == n + len)
+        return true;
+    if (!tail || !prpl_http_hold(tail, n + len - sent))
+        return false;
+    size_t header = sent < n ? n - sent : 0;
+    if (header)
+        memcpy(tail->bytes, head + sent, header);
+    if (len)
+        memcpy(tail->bytes + header, body + (sent > n ? sent - n : 0), tail->size - header);
+    return true;
 }
 
 typedef struct {
     int fd;
     char head[512];
+    prpl_http_tail *tail;
     int length;
     const char *body;
     size_t size;
@@ -225,8 +291,12 @@ typedef struct {
 
 static void prpl_http_reply(void *context) {
     prpl_http_output *out = context;
+    bool sent = false;
     if (out->length > 0 && (size_t)out->length < sizeof(out->head))
-        prpl_http_send_response(out->fd, out->head, (size_t)out->length, out->body, out->size);
+        sent = prpl_http_send_response(out->fd, out->head, (size_t)out->length, out->body,
+                                       out->size, out->tail);
+    if (out->tail)
+        out->tail->failed = !sent;
 }
 
 static bool prpl_http_prepare_special(prpl_http_output *out, prpl_val_t resp, int64_t status,
@@ -240,6 +310,11 @@ static bool prpl_http_hdr_has_crlf(const char *s) {
     return false;
 }
 
+static bool prpl_http_reserved_header(const char *k) {
+    return strcasecmp(k, "content-type") == 0 || strcasecmp(k, "content-length") == 0 ||
+           strcasecmp(k, "connection") == 0 || strcasecmp(k, "transfer-encoding") == 0;
+}
+
 static size_t prpl_http_append_headers(char *buf, size_t cap, size_t pos, prpl_val_t hv) {
     if (hv.tag != PV_REC || !hv.as.rec)
         return pos;
@@ -248,8 +323,7 @@ static size_t prpl_http_append_headers(char *buf, size_t cap, size_t pos, prpl_v
         const char *v = pv_to_str(hv.as.rec->entries[i].val);
         if (!k || !k[0] || !v || prpl_http_hdr_has_crlf(k) || prpl_http_hdr_has_crlf(v))
             continue;
-        if (strcasecmp(k, "content-type") == 0 || strcasecmp(k, "content-length") == 0 ||
-            strcasecmp(k, "connection") == 0)
+        if (prpl_http_reserved_header(k) || strchr(k, ':') || !prpl_http_key(k, k + strlen(k)))
             continue;
         int n = snprintf(buf + pos, cap - pos, "%s: %s\r\n", k, v);
         if (n > 0 && (size_t)n < cap - pos)
@@ -272,10 +346,26 @@ static const char *prpl_http_header_ctype(prpl_val_t hv, const char *fallback) {
     return fallback;
 }
 
+static bool prpl_http_body_out(prpl_http_output *out, prpl_val_t resp) {
+    const prpl_val_t *encoded = pv_record_lookup(resp.as.rec, "body_base64");
+    if (encoded) {
+        if (encoded->tag != PV_TEXT || !encoded->as.s)
+            return false;
+        prpl_val_t raw = pv_enc_b64_decode_bytes(encoded->as.s, false, false, &out->size);
+        if (raw.tag != PV_TEXT)
+            return false;
+        out->body = raw.as.s;
+    } else {
+        prpl_val_t body = pv_rec_get_field(resp, "body");
+        out->body = body.tag == PV_NULL ? "" : pv_to_str(body);
+        out->size = strlen(out->body);
+    }
+    return true;
+}
+
 static void prpl_http_prepare(prpl_http_output *out, prpl_val_t resp, bool reuse) {
     int64_t status = 200;
     const char *ctype = "application/json";
-    const char *rbody = "";
     prpl_val_t hv = pv_null();
     if (resp.tag == PV_REC && resp.as.rec) {
         prpl_val_t sv = pv_rec_get_field(resp, "status");
@@ -284,19 +374,22 @@ static void prpl_http_prepare(prpl_http_output *out, prpl_val_t resp, bool reuse
         if (prpl_http_prepare_special(out, resp, status, reuse))
             return;
         prpl_val_t cv = pv_rec_get_field(resp, "content_type");
-        if (cv.tag == PV_TEXT && cv.as.s && cv.as.s[0])
+        if (cv.tag == PV_TEXT && cv.as.s && cv.as.s[0] && !prpl_http_hdr_has_crlf(cv.as.s))
             ctype = cv.as.s;
         hv = pv_rec_get_field(resp, "headers");
         ctype = prpl_http_header_ctype(hv, ctype);
-        prpl_val_t bv = pv_rec_get_field(resp, "body");
-        if (bv.tag != PV_NULL)
-            rbody = pv_to_str(bv);
+        if (!prpl_http_body_out(out, resp) || strlen(ctype) > sizeof(out->head) / 2u) {
+            hv = pv_null();
+            status = 500;
+            ctype = "text/plain";
+            out->body = "";
+            out->size = 0;
+        }
     } else {
         ctype = "text/plain; charset=utf-8";
-        rbody = pv_to_str(resp);
+        out->body = pv_to_str(resp);
+        out->size = strlen(out->body);
     }
-    out->body = rbody;
-    out->size = strlen(rbody);
     int head_n = snprintf(out->head, sizeof(out->head),
                           "HTTP/1.1 %" PRId64
                           " %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: %s\r\n",

@@ -1,0 +1,67 @@
+use `std/queue`
+
+fn snapshot(bytes: int[], total: int, next: int, last: int, now: int): UartSnapshot {
+    return { data: bytes, total: total, next: next, last_ms: last, now_ms: now }
+}
+
+test `UART rejects impossible DMA pointers, counters and timestamps before copying` {
+    for size in [-1, 0, 65536] {
+        assert(uart_dma_open(size, 1, 0, 0, 0) == null, `size`)
+    }
+    assert(uart_dma_open(3, 0, 0, 0, 0) == null, `delay`)
+    assert(uart_dma_open(3, 1, 0, 3, 0) == null, `offset`)
+    let cursor = uart_dma_open(3, 2, 4, 0, 7) or exit (1)
+    let rx = uart_open(4) or exit (1)
+    let good = snapshot([42, 0, 0], 5, 1, 8, 9)
+    assert(uart_dma_poll(cursor, rx, { ...good, data: [1, 2] }) == null, `changed length`)
+    assert(uart_dma_poll(cursor, rx, { ...good, data: [1, 2, 256] }) == null, `bad byte`)
+    assert(uart_dma_poll(cursor, rx, { ...good, total: 3 }) == null, `counter went back`)
+    assert(uart_dma_poll(cursor, rx, { ...good, total: 2147483652 }) == null, `ambiguous count`)
+    assert(uart_dma_poll(cursor, rx, { ...good, next: 2 }) == null, `incoherent index`)
+    assert(uart_dma_poll(cursor, rx, { ...good, last_ms: 6 }) == null, `stale byte time`)
+    assert(uart_dma_poll(cursor, rx, { ...good, last_ms: 10 }) == null, `future time`)
+    assert(uart_dma_poll(cursor, rx, { ...good, now_ms: 6 }) == null, `stale clock`)
+    assert(queue.len(rx.pending) == 0, `validation before copy`)
+    let valid = uart_dma_poll(cursor, rx, good) or exit (1)
+    assert(valid.accepted == 1 && !valid.idle && queue.items(rx.pending) == [42], `recovery`)
+}
+
+@integration
+test `UART handles a full DMA turn under backpressure and reports idle once` {
+    let cursor = uart_dma_open(5, 3, 4294967294, 3, 4294967294) or exit (1)
+    let rx = uart_open(5) or exit (1)
+    let buffered = uart_feed(rx, [126, 0, 0])
+    assert(buffered.accepted == 3, `initial frame`)
+    let sample = snapshot([9, 8, 237, 126, 2], 3, 3, 4294967295, 1)
+    let a = uart_dma_poll(cursor, rx, sample) or exit (1)
+    assert(a.accepted == 2 && a.cursor.waiting == 3 && a.lost == 0 && !a.idle, `partial`)
+    let due = { ...sample, now_ms: 2 }
+    let b = uart_dma_poll(a.cursor, rx, due) or exit (1)
+    assert(!b.idle && b.accepted == 0 && b.cursor.remaining == 0, `blocked idle`)
+    assert(uart_read(rx, 0, 0, 0).status is UartStatus.Frame, `drain`)
+    let c = uart_dma_poll(b.cursor, rx, due) or exit (1)
+    assert(c.accepted == 3 && c.idle && c.lost == 0, `accept suffix`)
+    let msg = uart_read(rx, 0, 0, 0)
+    assert(msg.payload == [9, 8], `new frame`)
+    let d = uart_dma_poll(c.cursor, rx, { ...due, now_ms: 30 }) or exit (1)
+    assert(!d.idle && d.accepted == 0, `no duplicate`)
+    let again = uart_dma_poll(d.cursor, rx, snapshot([9, 8, 237, 0, 2], 4, 4, 31, 34)) or exit (1)
+    assert(again.idle && again.accepted == 1, `new burst`)
+}
+
+@e2e
+test `UART counts overwritten bytes and never joins fragments across a gap` {
+    let rx = uart_open(4) or exit (1)
+    let start = uart_dma_open(4, 2, 0, 0, 0) or exit (1)
+    let partial = uart_dma_poll(start, rx, snapshot([126, 1, 0, 0], 2, 2, 1, 1)) or exit (1)
+    let a = uart_dma_poll(partial.cursor, rx, snapshot([126, 1, 6, 249], 12, 0, 2, 2)) or exit (1)
+    assert(a.lost == 6 && a.cursor.gap && a.accepted == 0, `two turns plus two`)
+    let sample = snapshot([126, 1, 7, 248], 16, 0, 3, 5)
+    let b = uart_dma_poll(a.cursor, rx, sample) or exit (1)
+    assert(b.lost == 4 && b.cursor.waiting == 4 && !b.idle, `lost while blocked`)
+    assert(queue.items(rx.pending) == [126, 1], `isolate fragment`)
+    assert(uart_read(rx, 0, 0, 0).status is UartStatus.Timeout, `discard stale partial frame`)
+    let c = uart_dma_poll(b.cursor, rx, sample) or exit (1)
+    assert(c.lost == 0 && c.accepted == 4 && !c.cursor.gap && c.idle, `resume`)
+    assert(uart_read(rx, 0, 0, 0).payload == [7], `recovered payload`)
+}

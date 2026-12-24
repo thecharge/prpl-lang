@@ -80,6 +80,11 @@ class Wire(unittest.TestCase):
             GET.replace(b"/ping", b"/p\x7fng"),
             b"GET /ping HTTP/1.1\r\n\r\n",
             GET.replace(b"Host", b"Ho\0st"),
+            GET.replace(b"localhost", b"localhost:not-a-port"),
+            GET.replace(b"localhost", b"[1:23]"),
+            GET.replace(b"localhost", b"local%xx"),
+            GET.replace(b"localhost", b"local,remote"),
+            GET.replace(b"localhost", b"local/remote"),
             b"x" * 2048,
             *[
                 GET[:-2] + h + b"\r\n\r\n"

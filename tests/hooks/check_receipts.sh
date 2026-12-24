@@ -34,5 +34,13 @@ cp /usr/bin/false "$candidate"
 if seal_delivery; then exit 1; fi
 cp /usr/bin/true "$candidate"
 [[ ! -e "$work-qualified.txt" ]]
+cp "$work/identities.jsonl" "$work/complete"
+for field in compiler data host tools; do
+    sed "1s/\"$field\":/\"missing\":/" "$work/complete" > "$work/identities.jsonl"
+    if seal_delivery; then exit 1; fi
+    [[ ! -e "$work-qualified.jsonl" ]]
+done
+cp "$work/complete" "$work/identities.jsonl"
 seal_delivery
+cmp "$work-qualified.jsonl" "$work/complete"
 cmp "$work-qualified.txt" "$work/original"

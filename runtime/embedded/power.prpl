@@ -1,0 +1,53 @@
+/// Stable application codes. A board adapter maps its own reset register before clearing it.
+export enum ResetReason { PowerOn, Software, Watchdog, Brownout, External, Unknown }
+
+export fn reset_reason(code: int): ResetReason {
+    if code == 1 { return ResetReason.PowerOn }
+    if code == 2 { return ResetReason.Software }
+    if code == 3 { return ResetReason.Watchdog }
+    if code == 4 { return ResetReason.Brownout }
+    if code == 5 { return ResetReason.External }
+    return ResetReason.Unknown
+}
+
+/// Reserve a separate slot pair for boot history. Keep unknown raw codes for later analysis.
+export fn record_boot(code: int, io: fn(NvOp, int, int): int): NvHistory {
+    if code < 0 || code > 65535 { return nv_missing(NvStatus.Invalid) }
+    return nv_store(code, io)
+}
+
+/// The driver arms a timer independent of the main loop. Refresh only after useful progress.
+/// The callback returns true only after applying the request at the requested timeout.
+export enum WatchdogOp { Arm, Refresh, Stop }
+
+export type Watchdog = { timeout_ms: int, last_ms: int }
+
+export fn watchdog_arm(timeout_ms: int, now_ms: int, apply: fn(WatchdogOp, int): bool): Watchdog? {
+    if timeout_ms < 1 || timeout_ms >= 2147483648 || !tick_valid(now_ms) { return null }
+    if !apply(WatchdogOp.Arm, timeout_ms) { return null }
+    return { timeout_ms: timeout_ms, last_ms: now_ms }
+}
+
+export fn watchdog_refresh(timer: Watchdog, now_ms: int, apply: fn(WatchdogOp, int): bool): Watchdog? {
+    let expired = deadline_due(timer.last_ms, timer.timeout_ms, now_ms) or return
+    if expired || !apply(WatchdogOp.Refresh, timer.timeout_ms) { return null }
+    return { ...timer, last_ms: now_ms }
+}
+
+/// Some timers cannot be stopped. A refusal leaves the timer armed.
+export fn watchdog_stop(apply: fn(WatchdogOp, int): bool): bool {
+    return apply(WatchdogOp.Stop, 0)
+}
+
+/// The clock must keep counting through sleep. Wake returns the retained word or a negative error.
+export type WakeSample = { elapsed_ms: int, early: bool, retained: int, intact: bool }
+
+export fn timed_sleep(delay_ms: int, token: int, clock: fn(): int, wake: fn(int, int): int): WakeSample? {
+    if delay_ms < 1 || delay_ms >= 2147483648 || !tick_valid(token) { return null }
+    let start = clock()
+    if !tick_valid(start) { return null }
+    let retained = wake(delay_ms, token)
+    if !tick_valid(retained) { return null }
+    let elapsed = tick_elapsed(start, clock()) or return
+    return { elapsed_ms: elapsed, early: elapsed < delay_ms, retained: retained, intact: retained == token }
+}

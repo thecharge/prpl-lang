@@ -160,7 +160,10 @@ class CandidateCliTests(unittest.TestCase):
                 self.assertEqual(self.call(*command, self.root, status=3), "")
                 result = self.call(*command, output)
                 self.assertGreater(output.stat().st_size, 0)
-                self.assertIn(f"{output} (entry=saxpy, {output.stat().st_size} bytes,", result)
+                target = "target=sm_52, " if fmt == "ptx" else ""
+                if fmt == "ptx":
+                    self.assertIn(".target sm_52", output.read_text().splitlines())
+                self.assertIn(f"{output} ({target}entry=saxpy, {output.stat().st_size} bytes,", result)
 
     def test_staged_example_uses_the_index(self):
         source = self.root / "examples/nested/main.prpl"

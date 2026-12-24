@@ -1,0 +1,15 @@
+// lesson: Separate a steady two-watt load from a one-watt alternating signal and restore each reading.
+use `std/fft`
+
+let watts = [3.0, 1.0, 3.0, 1.0]
+let bins = fft.rfft(watts)
+print(bins.real)
+print(fft.irfft(bins.real, bins.imag, watts.len))
+let wave = fft.fft([0.0, 0.0], [1.0, -1.0])
+print(wave.imag)
+let original = fft.ifft(wave.real, wave.imag)
+print(original.imag)
+// expect: [8.0, 0.0, 4.0]
+// expect: [3.0, 1.0, 3.0, 1.0]
+// expect: [0.0, 2.0]
+// expect: [1.0, -1.0]

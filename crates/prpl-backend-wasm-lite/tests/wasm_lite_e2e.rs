@@ -166,6 +166,44 @@ fn compare(source: &str, expected: &str) {
 }
 
 #[test]
+fn bit_patterns_and_invalid_counts() {
+    let source = include_str!("../../../tests/language/bit_patterns.prpl");
+    for expr in [
+        "1 << 64", "1 >> -1", "1 >>> 65", "x << 8", "y >>> 16", "z >> 32",
+    ] {
+        let (_, module) = lower(&format!(
+            "let x: u8 = 1\nlet y: i16 = -1\nlet z: i32 = 1\nprint({expr})"
+        ));
+        let (ok, _, err) = run_in_node_wasm_status(&emit_wasm_bytes(&module).unwrap());
+        assert!(!ok && err.contains("unreachable"), "{err}");
+    }
+    compare(source, "8\n-3\n1\n-2\n-9223372036854775808\n0\n");
+    compare(
+        "let x: u8 = 255\nlet y: i16 = -1\nlet z: i32 = 1\nprint(x << 1)\nprint(y >>> 15)\nprint(z << 31)",
+        "254\n1\n-2147483648\n",
+    );
+}
+
+#[test]
+fn closed_range_can_skip_its_maximum_without_wrapping() {
+    compare(
+        r"
+let limit = 9223372036854775807
+let mut visits = 0
+for i in limit - 1..=limit {
+    visits += 1
+    if visits > 2 { stop }
+    if i == limit { skip }
+    print(i)
+}
+for i in limit..=limit - 1 { print(i) }
+print(visits)
+",
+        "9223372036854775806\n2\n",
+    );
+}
+
+#[test]
 fn range_skip_advances_and_nested_stop_only_leaves_the_inner_loop() {
     compare(
         r"

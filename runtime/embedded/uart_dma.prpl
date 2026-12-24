@@ -1,0 +1,76 @@
+use `std/queue`
+
+/// A board freezes a coherent ring and samples its 32-bit total byte count and millisecond clock.
+/// next points to the next write. last_ms timestamps the most recent byte, including one at time zero.
+export type UartSnapshot = { data: int[], total: int, next: int, last_ms: int, now_ms: int }
+
+/// Keep one cursor per source. Reopen after a counter reset. Poll within half a turn of both counters.
+export type UartCursor = {
+    capacity: int,
+    idle_ms: int,
+    total: int,
+    next: int,
+    now_ms: int,
+    remaining: int,
+    waiting: int,
+    gap: bool,
+    active: bool
+}
+
+/// lost counts overwritten bytes since the last poll. Drain or discard pre-gap data before continuing.
+export type UartDrain = { cursor: UartCursor, accepted: int, lost: int, idle: bool }
+
+export fn uart_dma_open(capacity: int, idle_ms: int, total: int, next: int, now_ms: int): UartCursor? {
+    if capacity < 1 || capacity > 65535 || next < 0 || next >= capacity { return null }
+    if idle_ms < 1 || idle_ms >= 2147483648 || !tick_valid(total) || !tick_valid(now_ms) { return null }
+    return {
+        capacity: capacity, idle_ms: idle_ms, total: total, next: next, now_ms: now_ms,
+        remaining: 0, waiting: 0, gap: false, active: false
+    }
+}
+
+fn idle_delay(cursor: UartCursor, sample: UartSnapshot, count: int): int? {
+    let interval = tick_elapsed(cursor.now_ms, sample.now_ms) or return
+    if count == 0 { return interval >= cursor.remaining? 0: cursor.remaining - interval }
+    let age = tick_elapsed(sample.last_ms, sample.now_ms) or return
+    if age > interval { return null }
+    return age >= cursor.idle_ms? 0: cursor.idle_ms - age
+}
+
+fn uart_snapshot_count(cursor: UartCursor, sample: UartSnapshot): int? {
+    if cursor.capacity < 1 || cursor.capacity > 65535 || len(sample.data) != cursor.capacity { return null }
+    if cursor.waiting < 0 || cursor.waiting > cursor.capacity || !valid_octets(sample.data) { return null }
+    let count = tick_elapsed(cursor.total, sample.total) or return
+    if sample.next != (cursor.next + count) % cursor.capacity { return null }
+    return count
+}
+
+fn uart_copy(rx: UartReceiver, sample: UartSnapshot, waiting: int, free: int): int {
+    let count = waiting < free? waiting: free
+    let size = len(sample.data)
+    let first = sample.next + size - waiting
+    for i in 0..count {
+        queue.push(rx.pending, sample.data[(first + i) % size])
+    }
+    return count
+}
+
+/// A full parser queue leaves the suffix in the producer ring. Only overwritten bytes are lost.
+/// Hold post-gap data while any pre-gap bytes remain. Signal idle once the burst reaches the parser.
+export fn uart_dma_poll(cursor: UartCursor, rx: UartReceiver, sample: UartSnapshot): UartDrain? {
+    let arrived = uart_snapshot_count(cursor, sample) or return
+    let delay = idle_delay(cursor, sample, arrived) or return
+    let total = cursor.waiting + arrived
+    let lost = total > cursor.capacity? total - cursor.capacity: 0
+    let waiting = total - lost
+    let used = queue.len(rx.pending)
+    let gap = (lost > 0 || cursor.gap) && used > 0
+    let count = uart_copy(rx, sample, waiting, gap? 0: rx.capacity - used)
+    let active = cursor.active || arrived > 0
+    let idle = active && delay == 0 && count == waiting
+    let next = {
+        capacity: cursor.capacity, idle_ms: cursor.idle_ms, total: sample.total, next: sample.next,
+        now_ms: sample.now_ms, remaining: delay, waiting: waiting - count, gap: gap, active: active && !idle
+    }
+    return { cursor: next, accepted: count, lost: lost, idle: idle }
+}

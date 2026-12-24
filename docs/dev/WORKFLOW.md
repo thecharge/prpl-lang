@@ -46,6 +46,45 @@ python3 -B scripts/verify_quickstart.py target/debug/prpl --write
 
 ### Required regression checks
 
+For each pull request, test the proposed revision locally with its own compiler.
+Run the following checks after each update. A failed comparison blocks review.
+
+```sh
+bash scripts/verify_review.sh
+```
+
+The runner and proof checks replay the pinned alpha.7 failures and check the proposed compiler. The test inventory compares VM and native cases, names, trials, results and memory backends. Update `tests/language/test_inventory.csv` from reviewed expectations when adding a test or changing an expected result. The inventory includes intentional failures and checks published example copies against their sources.
+
+The independent source scan and the compiler parser must both agree with the inventory.
+To check the parser alone, run
+`cargo test --locked -p prpl-cli --test generated_parity inventory_matches_parsed_declarations`.
+For a backend difference, inspect the failing trial and its reported fields.
+Compare tree and slab results before interpreting partial coverage.
+
+The collection checks test integer lists, float lists, records, texts, maps and sets.
+They run at 1,000, 2,000 and 4,000 items on each engine. They verify the contents and
+reject missing measurements or peak growth above 2.5 times per doubling.
+To repeat this step alone, run `python3 -B benchmarks/collection_growth/verify.py target/debug/prpl`.
+Read `measurements.json` and `comparison.json` in the directory the command prints.
+
+The generated cases compare both native build modes against the VM and independent
+expected results. Fault cases also compare the error code, message, line and output
+order across both streams. The fuzzer changes the operands and control flow.
+Replay failures with the saved input and same compiler. The local push and release
+checks also run these comparisons.
+
+The local delivery command checks the C61 board preset and links the UART
+console. Prepare ESP-IDF once (`runtime/esp32c61/README.md`) under
+`target/c61-sdk` or set `PRPL_C61_SDK` to the prepared SDK directory.
+This build does not open a serial port. A physical run needs separate approval.
+The same gate replays both recorded UART traces on the host.
+It passes their readings through the fixed-size filter on a simulated RV32 CPU.
+It also links the optional button and LED firmware separately.
+It checks the PRPL debounce logic and encoded pulses on the host.
+Neither build opens a serial port. The console
+manifest identifies the tested firmware. A new build needs separate physical
+evidence if its bootloader, partition table, application or linked ELF changes.
+
 The [language feature tests](feature-tests.md) connect each listed feature to three test tiers.
 Run `python3 -B scripts/verify_feature_cases.py target/debug/prpl` to replay the named cases and check the page.
 

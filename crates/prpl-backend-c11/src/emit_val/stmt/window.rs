@@ -24,7 +24,11 @@ impl Visitor for Observer<'_> {
         match expr {
             PirExpr::Var(name, _) if name == self.0 => Err(()),
             PirExpr::Lambda { .. } => Err(()),
-            PirExpr::FieldExpr { base, field, .. } if field == "len" && self.input(base) => Ok(()),
+            PirExpr::FieldExpr { base, field, .. }
+                if matches!(field.as_str(), "len" | "byte_len") && self.input(base) =>
+            {
+                Ok(())
+            }
             PirExpr::MethodCall {
                 receiver,
                 method,
@@ -46,6 +50,15 @@ impl Observer<'_> {
     ) -> Result<(), ()> {
         if self.input(receiver) && matches!(method, "trim" | "ends_with") {
             return args.iter().try_for_each(|arg| self.expr(arg));
+        }
+        // group_fixed joins every reader and copies keys before returning.
+        if method == "group_fixed"
+            && matches!(receiver, PirExpr::Var(module, _) if module == "frame")
+            && let [block, separator, places] = args
+            && self.input(block)
+        {
+            self.expr(separator)?;
+            return self.expr(places);
         }
         if method == "limit" && matches!(receiver, PirExpr::Var(module, _) if module == "mem") {
             let [budget, PirExpr::Lambda { body, .. }] = args else {

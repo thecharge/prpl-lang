@@ -1,0 +1,19 @@
+// Compare the telemetry replay filter with physical inputs in bounded RV32 memory.
+@allow_unsafe(`bounded access to count, prior output and unsigned 16-bit inputs`)
+extern fn window_read(index: int): int
+@allow_unsafe(`overwrite the consumed 16-bit sample and retain filter state`)
+extern fn window_store(index: int, value: int): int
+
+@allow_mutation(`retain the previous output between successive readings`)
+fn main(): int {
+    let count = window_read(-1)
+    if count < 1 || count > 256 { return 1 }
+    let mut previous = window_read(-2)
+    for i in 0..count {
+        let sample = window_read(i)
+        if sample < 0 { return 2 }
+        previous = filter(previous, sample, false)
+        if window_store(i, previous) != 1 { return 3 }
+    }
+    return 0
+}

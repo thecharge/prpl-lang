@@ -1,8 +1,7 @@
 use super::LocalBindings;
 use super::types::{
-    check_record_literal_compat, classify_type_mismatch, describe_sound_ty,
-    infer_list_literal_shape, is_type_compatible, lower_sound_ty_ctx, shape_matches_dims,
-    type_expr_short_name,
+    check_record_literal_compat, classify_type_mismatch, describe_sound_ty, is_type_compatible,
+    lower_sound_ty_ctx, type_expr_short_name,
 };
 use super::{EvalScope, SoundFnSig, SoundRecordDef, SoundTy, SoundnessCtx};
 use prpl_syntax::ast::{
@@ -11,20 +10,51 @@ use prpl_syntax::ast::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(super) enum BindingSite {
+    Default,
+    Local,
+    Assign,
+    Field,
+}
+
+impl BindingSite {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Local => "`let` binding",
+            Self::Assign => "assignment",
+            Self::Default => "parameter default",
+            Self::Field => "field assignment",
+        }
+    }
+}
+
 impl<'a> SoundnessCtx<'a> {
     pub(super) fn new(program: &'a Program, file: &'a str) -> Self {
+        Self::with_sources(program, prpl_syntax::origins::Sources::single(file))
+    }
+
+    pub(super) fn with_sources(
+        program: &'a Program,
+        sources: prpl_syntax::origins::Sources<'a>,
+    ) -> Self {
         let mut ctx = Self {
+            sources,
+            fn_sources: BTreeMap::new(),
+            words: None,
             declarations: prpl_syntax::aliases::declarations(program),
-            file,
+            file: sources.entry,
             field_query: None,
             enums: BTreeMap::new(),
             enum_payloads: BTreeMap::new(),
             records: BTreeMap::new(),
             fn_sigs: BTreeMap::new(),
             fn_decls: BTreeMap::new(),
+            external_arities: BTreeMap::new(),
             used_std: BTreeSet::new(),
+            standard_receivers: prpl_syntax::aliases::standard_receivers(program),
             current_ret: None,
             active_instantiations: BTreeSet::new(),
+            stats: super::type_stats::TypeStats::new(sources.entry),
             diags: Vec::new(),
         };
         ctx.collect_imports_and_enums(program);
@@ -35,11 +65,17 @@ impl<'a> SoundnessCtx<'a> {
     }
 
     fn collect_imports_and_enums(&mut self, program: &Program) {
-        for item in &program.items {
-            if let Item::Use { path, .. } = item
+        for (item, file) in self.sources.items(program) {
+            self.file = file;
+            if let Item::Use { path, line, .. } = item
                 && let Some(mod_name) = path.strip_prefix("std/")
             {
-                self.used_std.insert(mod_name.to_owned());
+                if prpl_stdlib::lookup_std_module(path).is_some() {
+                    self.used_std.insert(mod_name.to_owned());
+                } else {
+                    self.diags
+                        .push(prpl_diag::modules::unknown_module(self.file, *line, path));
+                }
             }
             if let Item::EnumDecl(ed) = unwrap_export(item) {
                 self.enums.insert(
@@ -52,7 +88,8 @@ impl<'a> SoundnessCtx<'a> {
 
     fn collect_payloads_and_records(&mut self, program: &Program) {
         let empty_tp = BTreeSet::new();
-        for item in &program.items {
+        for (item, file) in self.sources.items(program) {
+            self.file = file;
             match unwrap_export(item) {
                 Item::EnumDecl(ed) => {
                     for v in &ed.variants {
@@ -113,17 +150,40 @@ impl<'a> SoundnessCtx<'a> {
             base = inner;
         }
         let TypeExpr::Record(fields) = base else {
-            if td.tparams.is_empty() {
-                let ty = lower_sound_ty_ctx(base, &self.enums, &self.records, &BTreeSet::new());
-                if matches!(
-                    ty,
-                    SoundTy::Text | SoundTy::Bool | SoundTy::Int(..) | SoundTy::Float(_)
-                ) {
-                    self.register_alias(td, ty);
-                }
-            }
+            self.register_simple_alias(td, base);
             return;
         };
+        if fields.iter().any(|f| f.projected.is_some()) {
+            self.register_simple_alias(td, base);
+            return;
+        }
+        self.register_fields(td, fields);
+    }
+
+    fn register_simple_alias(&mut self, td: &TypeDecl, base: &TypeExpr) {
+        if td.tparams.is_empty() {
+            let ty = lower_sound_ty_ctx(base, &self.enums, &self.records, &BTreeSet::new());
+            if matches!(
+                ty,
+                SoundTy::Text
+                    | SoundTy::Bool
+                    | SoundTy::Int(..)
+                    | SoundTy::Float(_)
+                    | SoundTy::List(_)
+                    | SoundTy::Array(..)
+                    | SoundTy::Optional(_)
+                    | SoundTy::Decimal
+                    | SoundTy::UInt64
+                    | SoundTy::TextValue(_)
+                    | SoundTy::BoolValue(_)
+                    | SoundTy::Indexed { .. }
+            ) {
+                self.register_alias(td, ty);
+            }
+        }
+    }
+
+    fn register_fields(&mut self, td: &TypeDecl, fields: &[prpl_syntax::ast::RecordFieldDecl]) {
         let type_params: Option<Vec<_>> = td
             .tparams
             .iter()
@@ -170,8 +230,17 @@ impl<'a> SoundnessCtx<'a> {
     }
 
     fn collect_fn_signatures(&mut self, program: &Program) {
-        for item in &program.items {
+        for (item, file) in self.sources.items(program) {
+            self.file = file;
+            if let Item::ExternDecl(ex) = unwrap_export(item) {
+                self.external_arities
+                    .insert(ex.name.clone(), ex.params.len());
+            }
             if let Item::FnDecl(fd) = unwrap_export(item) {
+                self.fn_sources
+                    .entry(fd.name.clone())
+                    .or_default()
+                    .push(file);
                 let sig = self.lower_fn_sig(fd);
                 self.fn_sigs.entry(fd.name.clone()).or_default().push(sig);
                 self.fn_decls
@@ -187,12 +256,7 @@ impl<'a> SoundnessCtx<'a> {
         let params = fd
             .params
             .iter()
-            .map(|p| {
-                (
-                    p.is_mut,
-                    lower_sound_ty_ctx(&p.ty, &self.enums, &self.records, &tp_set),
-                )
-            })
+            .map(|p| (p.is_mut, self.parameter_type(p, &tp_set)))
             .collect();
         let ret = fd.ret.as_ref().map_or(SoundTy::Void, |r| {
             let ok = lower_sound_ty_ctx(&r.ok_ty, &self.enums, &self.records, &tp_set);
@@ -206,10 +270,12 @@ impl<'a> SoundnessCtx<'a> {
     }
 
     pub(super) fn run(&mut self, program: &Program) {
+        self.check_declarations(program);
         let mut top_env = LocalBindings::default();
         let top_scope = EvalScope::new(false);
         let test_scope = EvalScope::new(true);
-        for item in &program.items {
+        for (item, file) in self.sources.items(program) {
+            self.file = file;
             match item {
                 Item::FnDecl(fd) => self.check_fn(fd, &top_env),
                 Item::Export { item: inner, .. } => {
@@ -262,18 +328,7 @@ impl<'a> SoundnessCtx<'a> {
     fn check_fn(&mut self, fd: &FnDecl, outer: &LocalBindings) {
         let tp_set: BTreeSet<String> = fd.tparams.iter().map(|t| t.name.clone()).collect();
         let mut env = outer.clone();
-        for p in &fd.params {
-            if let Pattern::Ident(name) = &p.pat {
-                let ty = lower_sound_ty_ctx(&p.ty, &self.enums, &self.records, &tp_set);
-                if let Some((_, limits)) =
-                    prpl_syntax::aliases::parameter_limits(p, |n| self.declarations.get(n).copied())
-                {
-                    env.insert_bounded(name.clone(), ty, limits);
-                } else {
-                    env.insert(name.clone(), ty);
-                }
-            }
-        }
+        self.check_parameters(fd, &tp_set, &mut env);
         let ret_ty = fd.ret.as_ref().map_or(SoundTy::Void, |r| {
             let ok = lower_sound_ty_ctx(&r.ok_ty, &self.enums, &self.records, &tp_set);
             if let Some(err) = &r.err_ty {
@@ -282,9 +337,17 @@ impl<'a> SoundnessCtx<'a> {
                 ok
             }
         });
+        let needs_value = fd.ret.as_ref().is_some_and(|r| !r.is_yield)
+            && !matches!(&ret_ty, SoundTy::Void)
+            && !matches!(&ret_ty, SoundTy::Result(ok, _) if **ok == SoundTy::Void);
         let prev_ret = self.enter_function_result(fd, ret_ty);
         self.check_block(&fd.body, &mut env, EvalScope::new(false));
-        self.check_enum_exhaustiveness(&fd.body, &env);
+        let exhaustive = self.check_enum_exhaustiveness(&fd.body, &env);
+        if needs_value && exhaustive && !self.returns_on_all_paths(&fd.body, &env) {
+            self.diags.push(prpl_diag::soundness::missing_return(
+                self.file, fd.line, &fd.name,
+            ));
+        }
         self.current_ret = prev_ret;
     }
 
@@ -331,15 +394,23 @@ impl<'a> SoundnessCtx<'a> {
                 else_branch,
                 ..
             } => self.check_if_stmt(cond, then_block, else_branch.as_ref(), env, scope),
-            Stmt::Expr { expr, .. }
-            | Stmt::Yield { value: expr, .. }
-            | Stmt::Defer { expr, .. } => {
-                let _ = self.infer_expr(expr, env, scope);
+            Stmt::Yield { value, .. } => {
+                let item = self.infer_expr(value, env, scope);
+                scope.record_yield(item);
+            }
+            Stmt::Expr { expr, .. } | Stmt::Defer { expr, .. } => {
+                let value = self.infer_expr(expr, env, scope);
+                scope.forward_yields(expr, value);
             }
             Stmt::Return {
                 value: Some(v),
                 line,
             } => self.check_return_stmt(v, *line, env, scope),
+            Stmt::Return { value: None, .. } if scope.returns.is_some() => {
+                if let Some(output) = scope.returns {
+                    output.observe(SoundTy::Void);
+                }
+            }
             Stmt::Return { value: None, line }
                 if matches!(self.current_ret, Some((SoundTy::Bool, _))) =>
             {
@@ -364,7 +435,7 @@ impl<'a> SoundnessCtx<'a> {
         env: &mut LocalBindings,
         scope: EvalScope<'_>,
     ) {
-        if let Expr::Ident { name, .. } = target
+        if let Some(name) = crate::checker::assign_root_name(target)
             && let Some(outer) = scope.cap_outer
             && outer.contains(name)
         {
@@ -384,13 +455,26 @@ impl<'a> SoundnessCtx<'a> {
             }
             None => self.infer_expr(value, env, scope),
         };
+        if actual == SoundTy::Void {
+            self.diags
+                .push(prpl_diag::soundness::void_value(self.file, line));
+        }
         if let Expr::Ident { name, .. } = target
             && let Some(declared) = env.get(name)
             && !(env.limits(name).is_some() && computed_integer(value, &actual, declared, op))
         {
-            self.check_declared_type(false, value, &actual, declared, line, "assignment");
+            self.check_declared_type(false, value, &actual, declared, line, BindingSite::Assign);
+        }
+        if let Some(declared) = self.store_type(target, env, scope) {
+            self.check_declared_type(false, value, &actual, &declared, line, BindingSite::Field);
+        }
+        env.present.write(target);
+        if actual == SoundTy::Void {
+            self.diags
+                .push(prpl_diag::soundness::void_value(self.file, line));
         }
         if let Expr::Ident { name, .. } = target {
+            env.closures.remove(name);
             env.handled.remove(name);
         }
     }
@@ -402,7 +486,10 @@ impl<'a> SoundnessCtx<'a> {
         env: &LocalBindings,
         scope: EvalScope<'_>,
     ) {
-        let got = self.infer_expr(value, env, scope);
+        let mut got = self.infer_expr(value, env, scope);
+        if let Some(returns) = scope.returns {
+            returns.observe(got.clone());
+        }
         if let Some((expected, guarded)) = &self.current_ret {
             if *guarded && computed_integer(value, &got, expected, AssignOp::Set) {
                 return;
@@ -413,6 +500,7 @@ impl<'a> SoundnessCtx<'a> {
                 return;
             };
             // T is fixed by the caller. A concrete value cannot satisfy every T.
+            super::indexed::specialize(value, &mut got, exp_ok);
             if matches!(exp_ok, SoundTy::Generic(_))
                 && !matches!(got, SoundTy::Unknown)
                 && &got != exp_ok
@@ -425,12 +513,25 @@ impl<'a> SoundnessCtx<'a> {
                         &describe_sound_ty(&got),
                     ));
             }
-            if requires_return_check(exp_ok)
-                && !matches!(&got, SoundTy::Generic(_))
-                && !is_type_compatible(&got, exp_ok, false)
-                && !check_record_literal_compat(&got, exp_ok, &self.records)
-            {
-                self.diags.push(prpl_diag::soundness::return_mismatch(
+            if super::arrays::Dimensions::rigid(exp_ok).check(
+                value,
+                &got,
+                (false, exp_ok),
+                self.file,
+                line,
+                &mut self.diags,
+            ) {
+                return;
+            }
+            if requires_return_check(exp_ok, &got) && !self.return_compatible(&got, exp_ok) {
+                // Plain integers are checked in both passes. Use the same error there
+                // so the merger keeps one occurrence. Refined returns have their own explanation.
+                let mismatch = if matches!(exp_ok, SoundTy::Int(None, None)) {
+                    prpl_diag::statements::return_type_mismatch
+                } else {
+                    prpl_diag::soundness::return_mismatch
+                };
+                self.diags.push(mismatch(
                     self.file,
                     line,
                     &describe_sound_ty(exp_ok),
@@ -448,6 +549,12 @@ impl<'a> SoundnessCtx<'a> {
                 ));
             }
         }
+    }
+
+    fn return_compatible(&self, got: &SoundTy, expected: &SoundTy) -> bool {
+        matches!(got, SoundTy::Generic(_))
+            || is_type_compatible(got, expected, false)
+            || check_record_literal_compat(got, expected, &self.records)
     }
 
     fn check_if_stmt(
@@ -479,14 +586,18 @@ impl<'a> SoundnessCtx<'a> {
             );
             then_env.insert(name.clone(), ty);
         }
+        then_env.assume(cond, true);
         self.check_block(then_block, &mut then_env, scope);
+        env.present.intersect(&then_env.present);
         self.apply_early_exit_narrowing(cond, then_block, env);
         if let Some(eb) = else_branch {
             let mut else_env = env.clone();
+            else_env.assume(cond, false);
             match eb {
                 ElseBranch::Block(b) => self.check_block(b, &mut else_env, scope),
                 ElseBranch::ElseIf(inner) => self.check_stmt(inner, &mut else_env, scope),
             }
+            env.present.intersect(&else_env.present);
         }
     }
 
@@ -496,13 +607,16 @@ impl<'a> SoundnessCtx<'a> {
         then_block: &Block,
         env: &mut LocalBindings,
     ) {
-        let then_exits = then_block
-            .stmts
-            .iter()
-            .any(|s| matches!(s, Stmt::Return { .. } | Stmt::Exit { .. }));
+        let then_exits = then_block.stmts.iter().any(|s| {
+            matches!(
+                s,
+                Stmt::Return { .. } | Stmt::Exit { .. } | Stmt::Stop { .. } | Stmt::Skip { .. }
+            )
+        });
         if !then_exits {
             return;
         }
+        env.assume(cond, false);
         let Expr::Is { expr, target, .. } = cond else {
             return;
         };
@@ -524,13 +638,10 @@ impl<'a> SoundnessCtx<'a> {
                     }
                 }
             }
-            (IsTarget::Null, SoundTy::Optional(inner)) => {
-                env.insert(name.clone(), *inner);
-            }
             (IsTarget::Named { path, .. }, SoundTy::Result(inner, err_name))
                 if self.error_handled_by(env, name, path, &err_name) =>
             {
-                env.insert(name.clone(), *inner);
+                env.bindings.insert(name.clone(), *inner);
             }
             _ => {}
         }
@@ -565,72 +676,112 @@ impl<'a> SoundnessCtx<'a> {
         if let Some(ty) = binding.ty {
             self.check_record_args(ty, binding.line);
         }
-        let mut actual = self.infer_expr(binding.value, env, scope);
-        let guards = prpl_syntax::record_ranges::field_guards(binding.value, binding.ty, |name| {
-            self.declarations.get(name).copied()
-        });
-        refine_guarded_fields(&mut actual, &guards);
-        let empty_tp = BTreeSet::new();
-        let declared = binding
+        let mut declared = binding
             .ty
-            .map(|t| lower_sound_ty_ctx(t, &self.enums, &self.records, &empty_tp));
+            .map(|ty| lower_sound_ty_ctx(ty, &self.enums, &self.records, &BTreeSet::new()));
+        let mut actual = self.infer_expected(binding.value, declared.as_ref(), env, scope);
+        self.check_let_specials(&binding, &actual);
+        let lookup = |name: &str| self.declarations.get(name).copied();
+        let merged = prpl_syntax::record_ranges::merged_ranges(binding.value, binding.ty, lookup);
+        if merged.is_empty() {
+            let guards =
+                prpl_syntax::record_ranges::field_guards(binding.value, binding.ty, lookup);
+            refine_guarded_fields(&mut actual, &guards);
+        } else {
+            refine_merged(&mut actual, Some(binding.value), &merged, 0);
+        }
         let limits = binding.ty.and_then(|ty| {
             prpl_syntax::aliases::binding_limits(ty, |name| self.declarations.get(name).copied())
         });
-        if let Some(exp) = &declared
+        if let Some(exp) = &mut declared
             && !(matches!(binding.pat, Pattern::Ident(_))
                 && limits.is_some()
                 && computed_integer(binding.value, &actual, exp, AssignOp::Set))
         {
-            self.check_declared_type(
+            let dims = self.check_declared_type(
                 binding.is_mut,
                 binding.value,
                 &actual,
                 exp,
                 binding.line,
-                "`let` binding",
+                BindingSite::Local,
             );
+            dims.resolve(exp);
         }
         let ty = match declared {
-            None if binding.is_mut && matches!(actual, SoundTy::Int(_, _)) => {
-                SoundTy::Int(None, None)
-            }
+            None if binding.is_mut => super::indexed::mutable_type(binding.value, actual),
             _ => declared.unwrap_or(actual),
         };
-        if let (Pattern::Ident(name), Some(limits)) = (binding.pat, limits) {
+        if !binding.is_mut
+            && binding.ty.is_none()
+            && let Pattern::Ident(name) = binding.pat
+            && let Some(f) = super::callbacks::Closure::capture(binding.value, env)
+        {
+            env.insert(name.clone(), ty);
+            env.closures.insert(name.clone(), f);
+        } else if let (Pattern::Ident(name), Some(limits)) = (binding.pat, limits) {
             env.insert_bounded(name.clone(), ty, limits);
         } else {
             super::patterns::bind_pattern(env, binding.pat, ty);
         }
+        if binding.is_mut {
+            env.make_writable(binding.pat);
+        }
     }
 
-    fn check_declared_type(
+    fn check_let_specials(&mut self, binding: &LetBinding<'_>, actual: &SoundTy) {
+        if *actual == SoundTy::Void {
+            self.diags
+                .push(prpl_diag::soundness::void_value(self.file, binding.line));
+        }
+        if is_char_annotation(binding.ty) && invalid_char_literal(binding.value) {
+            self.diags
+                .push(prpl_diag::soundness::invalid_char(self.file, binding.line));
+        }
+    }
+
+    pub(super) fn check_declared_type(
         &mut self,
         is_mut: bool,
         value: &Expr,
         actual: &SoundTy,
         exp: &SoundTy,
         line: usize,
-        ctx: &str,
-    ) {
-        // Static multi-dimensional array literal shape check (S-TYP-35)
-        if let SoundTy::Array(_, exp_shape) = exp
-            && let Some(lit_dims) = infer_list_literal_shape(value)
-            && !shape_matches_dims(exp_shape, &lit_dims)
-        {
-            self.diags
-                .push(prpl_diag::soundness::array_literal_shape(self.file, line));
+        ctx: BindingSite,
+    ) -> super::arrays::Dimensions {
+        let actual = super::indexed::contextual(value, actual, exp);
+        let actual = actual.as_ref();
+        let is_mut = is_mut
+            && !matches!(
+                (value, exp),
+                (_, SoundTy::Optional(_))
+                    | (Expr::Record { .. }, SoundTy::Indexed { .. })
+                    | (Expr::Str { .. }, SoundTy::Text)
+                    | (Expr::Bool { .. }, SoundTy::Bool)
+            );
+        let mut dims = if matches!(ctx, BindingSite::Local) {
+            super::arrays::Dimensions::guarded_binding()
+        } else {
+            super::arrays::Dimensions::rigid(exp)
+        };
+        if dims.check(
+            value,
+            actual,
+            (is_mut, exp),
+            self.file,
+            line,
+            &mut self.diags,
+        ) {
+            return dims;
         }
         let compatible_integer = matches!((actual, exp), (SoundTy::Int(_, _), SoundTy::Int(_, _)))
             && is_type_compatible(actual, exp, false);
-        let is_literal_mut_list = is_mut
+        let compatible_integer_list = is_mut
             && matches!(
                 (actual, exp),
                 (SoundTy::List(a), SoundTy::List(e))
-                    if matches!((a.as_ref(), e.as_ref()), (SoundTy::Int(_, _), SoundTy::Int(_, _)))
+                    if matches!((a.as_ref(), e.as_ref()), (SoundTy::Int(_, _), SoundTy::Int(_, _))) && is_type_compatible(a, e, false)
             );
-        let is_array_literal =
-            matches!(exp, SoundTy::Array(_, _)) && matches!(actual, SoundTy::List(_));
         let is_record_with_defaults = check_record_literal_compat(actual, exp, &self.records);
         if matches!(actual, SoundTy::Result(_, _)) && !matches!(exp, SoundTy::Result(_, _)) {
             self.diags
@@ -638,12 +789,11 @@ impl<'a> SoundnessCtx<'a> {
                     self.file, line,
                 ));
         } else if !compatible_integer
-            && !is_literal_mut_list
-            && !is_array_literal
+            && !compatible_integer_list
             && !is_record_with_defaults
             && !is_type_compatible(actual, exp, is_mut)
         {
-            let (code, msg) = classify_type_mismatch(actual, exp, ctx);
+            let (code, msg) = classify_type_mismatch(actual, exp, ctx.label());
             self.diags.push(
                 prpl_diag::soundness::assignment_type(
                     self.file,
@@ -656,41 +806,7 @@ impl<'a> SoundnessCtx<'a> {
                 .with_span(value.name_span()),
             );
         }
-    }
-
-    fn check_enum_exhaustiveness(&mut self, block: &Block, env: &LocalBindings) {
-        // If the block ends with a fallback return statement, remaining variants are handled.
-        if matches!(block.stmts.last(), Some(Stmt::Return { .. })) {
-            return;
-        }
-        // Group top-level `if x is Enum.Variant` checks on enum variables.
-        let mut handled: BTreeMap<(String, String), (usize, BTreeSet<String>)> = BTreeMap::new();
-        for stmt in &block.stmts {
-            if let Stmt::If {
-                cond,
-                else_branch,
-                line,
-                ..
-            } = stmt
-            {
-                collect_enum_is_arms(cond, else_branch.as_ref(), *line, env, &mut handled);
-            }
-        }
-        for ((var_name, enum_name), (line, seen)) in handled {
-            if let Some(all_variants) = self.enums.get(&enum_name) {
-                let missing: Vec<&String> = all_variants.difference(&seen).collect();
-                if !missing.is_empty() {
-                    let miss_list: Vec<&str> = missing.iter().map(|s| s.as_str()).collect();
-                    self.diags.push(prpl_diag::soundness::missing_variants(
-                        self.file,
-                        line,
-                        &enum_name,
-                        &var_name,
-                        &miss_list.join(", "),
-                    ));
-                }
-            }
-        }
+        dims
     }
 }
 
@@ -710,40 +826,6 @@ fn unwrap_export(item: &Item) -> &Item {
     }
 }
 
-fn collect_enum_is_arms(
-    cond: &Expr,
-    else_branch: Option<&ElseBranch>,
-    line: usize,
-    env: &LocalBindings,
-    handled: &mut BTreeMap<(String, String), (usize, BTreeSet<String>)>,
-) {
-    if let Expr::Is {
-        expr,
-        target: IsTarget::Named { path, .. },
-        ..
-    } = cond
-        && let Expr::Ident { name: var, .. } = expr.as_ref()
-        && let Some(SoundTy::Enum(enum_name)) = env.get(var)
-        && path.len() == 2
-        && path[0] == *enum_name
-    {
-        let entry = handled
-            .entry((var.clone(), enum_name.clone()))
-            .or_insert_with(|| (line, BTreeSet::new()));
-        entry.1.insert(path[1].clone());
-    }
-    if let Some(ElseBranch::ElseIf(inner)) = else_branch
-        && let Stmt::If {
-            cond: c2,
-            else_branch: e2,
-            line: l2,
-            ..
-        } = inner.as_ref()
-    {
-        collect_enum_is_arms(c2, e2.as_ref(), *l2, env, handled);
-    }
-}
-
 pub(super) fn computed_integer(
     value: &Expr,
     actual: &SoundTy,
@@ -758,18 +840,44 @@ pub(super) fn computed_integer(
     op != AssignOp::Set || !literal
 }
 
-fn requires_return_check(expected: &SoundTy) -> bool {
-    matches!(
+fn requires_return_check(expected: &SoundTy, actual: &SoundTy) -> bool {
+    // Preserve existing block returns such as mem.limit while the block's
+    // success type is unknown. A known optional integer needs unwrapping.
+    if matches!(expected, SoundTy::Int(None, None))
+        && matches!(actual, SoundTy::Result(inner, _) if **inner == SoundTy::Unknown)
+    {
+        return false;
+    }
+    // Float unit mismatches are reported by `return_unit` (E012).
+    if matches!((expected, actual), (SoundTy::Float(u2), SoundTy::Float(u1)) if u1 != u2) {
+        return false;
+    }
+    !matches!(
         expected,
-        SoundTy::Int(Some(_), _)
-            | SoundTy::Int(_, Some(_))
-            | SoundTy::Text
-            | SoundTy::Bool
-            | SoundTy::Null
-            | SoundTy::Record { .. }
-            | SoundTy::Union(_)
-            | SoundTy::AppliedRecord(..)
+        SoundTy::Unknown | SoundTy::Any | SoundTy::Generic(_)
     )
+}
+
+fn is_char_annotation(ty: Option<&TypeExpr>) -> bool {
+    matches!(
+        ty,
+        Some(TypeExpr::Named { path, args })
+            if args.is_empty() && path.last().map(String::as_str) == Some(prpl_constants::types::CHAR)
+    )
+}
+
+fn invalid_char_literal(expr: &Expr) -> bool {
+    let Expr::Str { parts, .. } = expr else {
+        return false;
+    };
+    let mut text = String::new();
+    for part in parts {
+        match part {
+            prpl_syntax::ast::StrPart::Literal(s) => text.push_str(s),
+            prpl_syntax::ast::StrPart::Interp(_) => return false,
+        }
+    }
+    text.chars().count() != 1
 }
 
 fn success_return_type<'a>(
@@ -797,6 +905,50 @@ fn success_return_type<'a>(
         }
         _ => Some(ok),
     }
+}
+
+// A spread validates the surviving fields as one record before binding it.
+// Follow the finite inferred value, even if the validation graph is recursive.
+fn refine_merged(
+    actual: &mut SoundTy,
+    source: Option<&Expr>,
+    rules: &[prpl_syntax::record_ranges::MergedRange],
+    node: usize,
+) {
+    use prpl_syntax::record_ranges::MergedRange;
+    match &rules[node] {
+        MergedRange::Integer { lo, hi, .. } => {
+            if source.is_none() || matches!(actual, SoundTy::Int(None, None)) {
+                *actual = SoundTy::Int(Some(*lo), Some(*hi));
+            }
+        }
+        MergedRange::Record(edges) => {
+            let SoundTy::Record { fields, .. } = actual else {
+                return;
+            };
+            for edge in edges {
+                if let Some(field) = fields.get_mut(&edge.name) {
+                    let value = source.and_then(|expr| explicit_field(expr, &edge.name));
+                    refine_merged(field, value, rules, edge.target);
+                }
+            }
+        }
+    }
+}
+
+fn explicit_field<'a>(expr: &'a Expr, key: &str) -> Option<&'a Expr> {
+    use prpl_syntax::ast::RecordFieldInit;
+    let Expr::Record { fields, .. } = expr else {
+        return None;
+    };
+    for field in fields.iter().rev() {
+        match field {
+            RecordFieldInit::Field { name, value } if name == key => return Some(value),
+            RecordFieldInit::Spread(_) => break,
+            RecordFieldInit::Field { .. } => {}
+        }
+    }
+    None
 }
 
 fn refine_guarded_fields(actual: &mut SoundTy, guards: &prpl_syntax::record_ranges::FieldGuards) {

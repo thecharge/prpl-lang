@@ -1,0 +1,15 @@
+use `std/array` as num
+
+fn sample(i: int): float {
+    let slot = i % 4
+    if slot == 0 { return 1e16 }
+    if slot == 1 { return 1.0 }
+    if slot == 2 { return -1e16 }
+    return 2.0
+}
+
+let data = for i in 0..32771 cap 4 {
+    yield sample(i)
+}
+let values = num.array(data)
+print(num.values(num.sum(values, 0)))

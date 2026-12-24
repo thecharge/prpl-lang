@@ -2,7 +2,6 @@
 use crate::eval::{Control, HttpMockEntry, Vm, VmConfig, as_i64, run_program};
 use crate::value::{Value, VmFault, show_value};
 use indexmap::IndexMap;
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -68,7 +67,7 @@ impl Vm<'_> {
                 return Ok(Value::Err {
                     kind: "IoError".to_owned(),
                     message: prpl_diag::native::CANNOT_CREATE_TEMP_DIRECTORY.to_owned(),
-                    fields: BTreeMap::new(),
+                    fields: std::collections::BTreeMap::new(),
                 });
             };
             let path = dir.path().display().to_string();
@@ -79,79 +78,18 @@ impl Vm<'_> {
 
     fn eval_testing_snapshot(&mut self, args: &[Value], line: usize) -> Result<Value, Control> {
         self.snap_count += 1;
-        let tname = self.cfg.test_name.as_deref().unwrap_or("test");
-        let key = if let Some(label) = args.get(1) {
-            format!("{tname} / {}", show_value(label))
-        } else {
-            format!("{tname} #{}", self.snap_count)
-        };
-        let got = match args.first() {
-            Some(Value::Text(s)) => s.clone(),
-            Some(other) => show_value(other),
-            None => String::new(),
-        };
-        let snap_path = self.cfg.source_file.as_ref().map(|p| {
-            let dir = p.parent().unwrap_or_else(|| Path::new("."));
-            let base = p
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("test.prpl");
-            dir.join("__snapshots__").join(format!("{base}.snap"))
-        });
-        let entries = snap_path
-            .as_ref()
-            .map(|p| {
-                let key_str = p.to_string_lossy().replace('\\', "/");
-                let norm_key = key_str.strip_prefix("./").unwrap_or(&key_str);
-                if let Some(vraw) = self
-                    .virtual_fs
-                    .get(&key_str)
-                    .or_else(|| self.virtual_fs.get(norm_key))
-                {
-                    parse_p0_snapshots(vraw)
-                } else if cfg!(target_arch = "wasm32") {
-                    BTreeMap::new()
-                } else {
-                    load_p0_snapshots(p)
-                }
-            })
-            .unwrap_or_default();
-        match entries.get(&key) {
-            None => {
-                if self.cfg.snapshot_ci {
-                    return Err(Control::Fault(VmFault::new(
-                        prpl_diag::code::F001,
-                        line,
-                        prpl_diag::runtime::snapshot_missing(&key),
-                    )));
-                }
-                self.snapshot_writes.insert(key, got);
-                Ok(Value::Void)
-            }
-            Some(want) if want == &got => Ok(Value::Void),
-            Some(want) => {
-                if self.cfg.snapshot_update {
-                    self.snapshot_writes.insert(key, got);
-                    return Ok(Value::Void);
-                }
-                let mut diff = String::new();
-                for w in want.lines() {
-                    diff.push('-');
-                    diff.push_str(w);
-                    diff.push('\n');
-                }
-                for g in got.lines() {
-                    diff.push('+');
-                    diff.push_str(g);
-                    diff.push('\n');
-                }
-                Err(Control::Fault(VmFault::new(
-                    prpl_diag::code::F001,
-                    line,
-                    prpl_diag::runtime::snapshot_changed(&key, &diff),
-                )))
-            }
-        }
+        let label = args.get(1).map(show_value);
+        let got = args.first().map(show_value).unwrap_or_default();
+        crate::snapshots::observe(
+            self.cfg,
+            &self.virtual_fs,
+            &mut self.snapshot_writes,
+            self.snap_count,
+            label.as_deref(),
+            got,
+        )
+        .map(|()| Value::Void)
+        .map_err(|message| Control::Fault(VmFault::new(prpl_diag::code::F001, line, message)))
     }
 
     fn eval_testing_run(&mut self, args: &[Value], line: usize) -> Result<Value, Control> {
@@ -165,23 +103,6 @@ impl Vm<'_> {
         }
         let rel = show_value(args.first().unwrap_or(&Value::Void));
         let target = self.cfg.base_dir.join(&rel);
-        let file_base = target
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(&rel)
-            .to_owned();
-        let src = self.load_testing_run_source(&rel, &target, &file_base, line)?;
-        let parsed = prpl_syntax::parse(&src, &target.display().to_string());
-        if !parsed.diags.is_empty() {
-            let mut rec = IndexMap::new();
-            rec.insert("exit".to_owned(), Value::Int(3));
-            rec.insert("stdout".to_owned(), Value::Text(String::new()));
-            rec.insert(
-                "stderr".to_owned(),
-                Value::Text(format!("{}", parsed.diags[0])),
-            );
-            return Ok(Value::Record(rec));
-        }
         let mut cli_args = Vec::new();
         let mut env_vars = self.cfg.env_vars.clone();
         if let Some(Value::Record(opts)) = args.get(1) {
@@ -197,17 +118,38 @@ impl Vm<'_> {
             }
         }
         let child_cfg = VmConfig {
+            statement_coverage: self.cfg.statement_coverage
+                && target.parent().and_then(|p| p.canonicalize().ok())
+                    == self.cfg.base_dir.canonicalize().ok(),
             base_dir: target
                 .parent()
                 .unwrap_or_else(|| Path::new("."))
                 .to_path_buf(),
             cli_args,
             env_vars,
-            source_file: Some(target),
+            source_file: Some(target.clone()),
             max_steps: self.cfg.max_steps,
+            test_deadline: self.cfg.test_deadline,
+            mutated_files: self.cfg.mutated_files.clone(),
             ..VmConfig::default()
         };
-        let out = run_program(&parsed.program, &child_cfg);
+        let result = if let Some(host) = self.cfg.test_program
+            && self.cfg.mutated_files.is_empty()
+        {
+            host(&target, child_cfg)
+        } else {
+            self.run_test_source(&rel, &target, &child_cfg, line)?
+        };
+        let out = match result {
+            Ok(out) => out,
+            Err(error) => {
+                let mut rec = IndexMap::new();
+                rec.insert("exit".to_owned(), Value::Int(3));
+                rec.insert("stdout".to_owned(), Value::Text(String::new()));
+                rec.insert("stderr".to_owned(), Value::Text(error));
+                return Ok(Value::Record(rec));
+            }
+        };
         self.covered_lines.extend(out.covered_lines);
         let mut stderr = out.stderr;
         if let Some(msg) = out.exit_message {
@@ -222,6 +164,29 @@ impl Vm<'_> {
         rec.insert("stdout".to_owned(), Value::Text(out.stdout));
         rec.insert("stderr".to_owned(), Value::Text(stderr));
         Ok(Value::Record(rec))
+    }
+
+    fn run_test_source(
+        &self,
+        rel: &str,
+        target: &Path,
+        cfg: &VmConfig,
+        line: usize,
+    ) -> Result<Result<crate::eval::VmOutcome, String>, Control> {
+        let file_base = target.file_name().and_then(|n| n.to_str()).unwrap_or(rel);
+        let src = self.load_testing_run_source(rel, target, file_base, line)?;
+        let file = target.display().to_string();
+        let mut parsed = prpl_syntax::parse(&src, &file);
+        if let Some(error) = parsed.diags.first() {
+            return Ok(Err(error.to_string()));
+        }
+        if cfg.statement_coverage {
+            prpl_syntax::coverage::instrument(
+                &mut parsed.program,
+                prpl_syntax::origins::Sources::single(&file),
+            );
+        }
+        Ok(Ok(run_program(&parsed.program, cfg)))
     }
 
     fn load_testing_run_source(
@@ -249,34 +214,4 @@ impl Vm<'_> {
             ))
         })
     }
-}
-
-fn load_p0_snapshots(path: &Path) -> BTreeMap<String, String> {
-    let Ok(raw) = fs::read_to_string(path) else {
-        return BTreeMap::new();
-    };
-    parse_p0_snapshots(&raw)
-}
-
-fn parse_p0_snapshots(raw: &str) -> BTreeMap<String, String> {
-    let mut entries = BTreeMap::new();
-    let mut key: Option<String> = None;
-    let mut lines: Vec<String> = Vec::new();
-    for line in raw.lines() {
-        if let Some(rest) = line.strip_prefix("== ") {
-            if let Some(k) = key.take() {
-                entries.insert(k, lines.join("\n"));
-                lines.clear();
-            }
-            key = Some(rest.to_owned());
-        } else if let Some(rest) = line.strip_prefix("| ") {
-            lines.push(rest.to_owned());
-        } else if line == "|" {
-            lines.push(String::new());
-        }
-    }
-    if let Some(k) = key {
-        entries.insert(k, lines.join("\n"));
-    }
-    entries
 }

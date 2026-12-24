@@ -1,4 +1,4 @@
-//! Complete 22-module `std/*` registry with capability, taint, and target gating
+//! Complete `std/*` registry with capability, taint, and target gating
 //! plus effectful runtime primitives (`std/fs`, `std/board`, `std/mem`, `std/probe`, `Task 5.3`).
 
 use crate::builtins::{TaintRole, TargetProfile, TargetSupport};
@@ -21,8 +21,116 @@ pub struct StdModuleSpec {
     pub taint: TaintRole,
 }
 
-/// Complete catalog of all 22 normative `std/*` modules.
+impl StdModuleSpec {
+    /// Return the declared profiles for a registered operation. Importing a
+    /// mixed module does not grant access to all of its hosted methods.
+    #[must_use]
+    pub fn member_targets(&self, method: &str) -> Option<TargetSupport> {
+        let short = self.path.strip_prefix("std/")?;
+        if !crate::std_module_has_member(short, method) {
+            return None;
+        }
+        let mut targets = self.targets;
+        if short == "stats" && crate::inference::arity(method).is_some() {
+            targets.embedded = false;
+        }
+        Some(targets)
+    }
+}
+
+/// Complete catalog of standard modules.
 pub const STD_MODULES: &[StdModuleSpec] = &[
+    StdModuleSpec {
+        path: "std/interpolate",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/sparse",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/spatial",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/ndimage",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/integrate",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/optimize",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/plot",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/linalg",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/signal",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/fft",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/frame",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/array",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/math",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
     // 12 Pure / Data modules (Task 5.2)
     StdModuleSpec {
         path: "std/bits",

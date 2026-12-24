@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use z3::ast::{BV, Bool};
 use z3::{SatResult, Solver};
 
-/// Exact symbolic 64-bit PRPL state: value + fault code (`0=OK, 2=F002, 4=F004`).
+/// Exact symbolic 64-bit PRPL state: value + fault code (`0=OK, 2=F002, 4=F004, 5=F005`).
 #[derive(Clone)]
 struct SymVal {
     val: BV,
@@ -31,13 +31,37 @@ impl SymVal {
 
 fn eval_pir_expr(module: &PirModule, expr: &PirExpr, env: &BTreeMap<String, SymVal>) -> SymVal {
     match expr {
+        PirExpr::CheckContract {
+            expr,
+            guard,
+            fallible: false,
+            ..
+        } => {
+            let input = eval_pir_expr(module, expr, env);
+            let (lo, hi) = guard
+                .word()
+                .and_then(prpl_syntax::bitwise::IntFormat::narrow_bounds)
+                .expect("integer validator requires a narrow integer contract");
+            let fits = Bool::and(&[
+                input.val.bvsge(BV::from_i64(lo, 64)),
+                input.val.bvsle(BV::from_i64(hi, 64)),
+            ]);
+            let fault = input
+                .fault
+                .eq(BV::from_i64(0, 8))
+                .ite(&fits.ite(&input.fault, &BV::from_i64(5, 8)), &input.fault);
+            SymVal {
+                val: input.val,
+                fault,
+            }
+        }
         PirExpr::Int(n) => SymVal::ok(BV::from_i64(*n, 64)),
         PirExpr::Bool(b) => SymVal::ok(BV::from_i64(i64::from(*b), 64)),
         PirExpr::Var(name, _) => env
             .get(name)
             .cloned()
             .unwrap_or_else(|| SymVal::ok(BV::new_const(name.as_str(), 64))),
-        PirExpr::Unary { op, expr } => {
+        PirExpr::Unary { op, expr, .. } => {
             let inner = eval_pir_expr(module, expr, env);
             match op {
                 UnaryOp::Neg => {
@@ -51,6 +75,10 @@ fn eval_pir_expr(module: &PirModule, expr: &PirExpr, env: &BTreeMap<String, SymV
                         fault,
                     }
                 }
+                UnaryOp::Complement => SymVal {
+                    val: inner.val.bvnot(),
+                    fault: inner.fault,
+                },
                 UnaryOp::Not => {
                     let zero = BV::from_i64(0, 64);
                     let one = BV::from_i64(1, 64);
@@ -96,6 +124,21 @@ fn eval_pir_binary(
     let prior_fault = l.fault.eq(&zero8).ite(&r.fault, &l.fault);
 
     let (val, op_fault) = match op {
+        BinOp::Bit(bit) => {
+            use prpl_syntax::bitwise::BitOp;
+            let bad_count = r
+                .val
+                .bvugt(BV::from_i64(bit.limit(), 64))
+                .ite(&f002, &zero8);
+            match bit {
+                BitOp::And => (l.val.bvand(&r.val), zero8.clone()),
+                BitOp::Or => (l.val.bvor(&r.val), zero8.clone()),
+                BitOp::Xor => (l.val.bvxor(&r.val), zero8.clone()),
+                BitOp::Shl | BitOp::LimitedLeft(_) => (l.val.bvshl(&r.val), bad_count),
+                BitOp::Shr | BitOp::LimitedRight(_) => (l.val.bvashr(&r.val), bad_count),
+                BitOp::Ushr | BitOp::LimitedLogical(_) => (l.val.bvlshr(&r.val), bad_count),
+            }
+        }
         BinOp::Add => {
             let s = l.val.bvadd(&r.val);
             let ov = l.val.bvadd_no_overflow(&r.val, true).not()
@@ -228,6 +271,33 @@ fn assert_pir_opt_refines_z3(src: &str, fn_name: &str) {
         "Refinement counterexample found for {fn_name}: {:?}",
         solver.get_model()
     );
+}
+
+#[test]
+fn bit_patterns_refine_integer_constants_and_faults() {
+    for expr in ["x << 1", "x << 8", "x >>> n", "x >> n"] {
+        assert_pir_opt_refines_z3(
+            &format!(
+                "fn mask(n: int): int {{ let x: u8 = 250 + 5\nreturn {expr} }}\nprint(mask(3))"
+            ),
+            "mask",
+        );
+    }
+    for expr in [
+        "~(5 & 3)",
+        "5 | 3",
+        "5 xor 3",
+        "-8 >> 2",
+        "-1 >>> 63",
+        "-1 << 63",
+        "1 << 64",
+        "1 >> -1",
+    ] {
+        assert_pir_opt_refines_z3(
+            &format!("fn mask(n: int): int {{ return n xor ({expr}) }}\nprint(mask(3))"),
+            "mask",
+        );
+    }
 }
 
 #[test]

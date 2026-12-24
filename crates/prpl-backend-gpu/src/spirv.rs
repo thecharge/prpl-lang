@@ -156,6 +156,7 @@ pub fn emit_spirv_words(kernel: &GpuKernelSpec) -> Result<Vec<u32>, String> {
     let c1_u32 = b.constant_bit32(c.u32_ty, 1);
 
     match &kernel.kind {
+        GpuKernelKind::WebMath(_) => Err(prpl_diag::error_text!(gpu_math_wgsl).to_owned()),
         GpuKernelKind::AffineI64 { scale, bias } => {
             emit_affine_i64_spirv(b, &c, c0_u32, *scale, *bias, kernel)
         }

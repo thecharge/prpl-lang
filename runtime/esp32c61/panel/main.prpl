@@ -1,0 +1,30 @@
+use `peripherals`
+
+@allow_unsafe(`read one field of a fixed button sample from the adapter`)
+extern fn panel_input(slot: int): int
+@allow_unsafe(`commit the button filter and one dim colour to the adapter`)
+extern fn panel_commit(stable: int, candidate: int, remaining: int, lamp: int): int
+
+fn colour(elapsed: int, pressed: bool): int {
+    if elapsed < 1500 { return 1 }
+    if elapsed < 3000 { return 2 }
+    if elapsed < 4500 { return 3 }
+    if pressed { return 4 }
+    return 0
+}
+
+fn main(): int {
+    let previous = {
+        stable: panel_input(0) == 1,
+        candidate: panel_input(1) == 1,
+        last: panel_input(2),
+        remaining: panel_input(3),
+        delay: 30,
+    }
+    let raw = panel_input(4) == 1
+    let now = panel_input(5)
+    let elapsed = panel_input(6)
+    let state = peripherals.button_sample(previous, raw, now) or return 1
+    let lamp = colour(elapsed, state.stable)
+    return panel_commit(state.stable ? 1 : 0, state.candidate ? 1 : 0, state.remaining, lamp)
+}

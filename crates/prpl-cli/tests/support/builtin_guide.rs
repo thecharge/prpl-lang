@@ -43,7 +43,16 @@ pub(super) fn reference(examples: &str, recipes: &str) -> String {
             .map(|member| member.name)
             .collect();
         let mark = |ok: bool| if ok { "Yes" } else { "-" };
-        let gpu_ok = matches!(short, "math" | "bits");
+        let embedded = if short == "stats" {
+            names(
+                all.iter()
+                    .copied()
+                    .filter(|name| module.member_targets(name).is_some_and(|t| t.embedded)),
+            )
+        } else {
+            mark(module.targets.embedded && short != "iso").to_owned()
+        };
+        let gpu_ok = short == "bits";
         let compat = format!(
             "{} | {} | {} | {} | {} | {}",
             mark(true),
@@ -51,7 +60,7 @@ pub(super) fn reference(examples: &str, recipes: &str) -> String {
             mark(module.targets.native),
             mark(module.targets.wasm),
             mark(gpu_ok),
-            mark(module.targets.embedded),
+            embedded,
         );
         let mut rows = all.chunks(12);
         let first = names(rows.next().unwrap_or_default().iter().copied());

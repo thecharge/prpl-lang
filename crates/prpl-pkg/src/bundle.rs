@@ -5,7 +5,7 @@
 
 use crate::fetch::{FetchOptions, fetch_dependency_with_options};
 use crate::manifest::{AuthEnvConfig, DetailedDep, load_manifest};
-mod rewrite;
+use prpl_syntax::link as rewrite;
 pub mod workspace;
 use prpl_syntax::ast::{Item, Program};
 use prpl_syntax::parse;
@@ -46,7 +46,25 @@ pub struct BundleSource<'a> {
 
 type SourceVisitor<'a> = dyn FnMut(BundleSource<'_>) + 'a;
 
+/// Compiler input with original declaration locations and resolution errors.
+pub struct LinkedPackage {
+    /// Resolved imports before the module boundaries are erased.
+    pub imports: Vec<crate::permissions::Import>,
+    /// Program with canonical linker names.
+    pub program: Program,
+    /// Function ownership for runtime memory contracts.
+    pub owners: BTreeMap<String, String>,
+    /// Source file per rewritten declaration.
+    pub origins: prpl_syntax::origins::Origins,
+    /// Resolution errors at the actual import sites.
+    pub diagnostics: Vec<prpl_diag::Diagnostic>,
+}
+
 struct BundleCtx<'a> {
+    imports: Vec<crate::permissions::Import>,
+    owners: BTreeMap<String, String>,
+    origins: prpl_syntax::origins::Origins,
+    diagnostics: Vec<prpl_diag::Diagnostic>,
     visit: &'a mut SourceVisitor<'a>,
     mvs: BTreeMap<(String, u64), Version>,
     modules: BTreeMap<PathBuf, ModuleSymbols>,
@@ -114,8 +132,52 @@ pub fn bundle_with_cache(
     offline_cache: Option<&Path>,
     visit: &mut dyn FnMut(BundleSource<'_>),
 ) -> Program {
+    bundle_with_owners(
+        entry_program,
+        entry_dir,
+        entry_file,
+        registry_dir,
+        offline_cache,
+        visit,
+    )
+    .0
+}
+
+/// Retain function ownership when local aliases become linker symbols.
+pub fn bundle_with_owners(
+    entry_program: &Program,
+    entry_dir: &Path,
+    entry_file: Option<&Path>,
+    registry_dir: Option<&Path>,
+    offline_cache: Option<&Path>,
+    visit: &mut dyn FnMut(BundleSource<'_>),
+) -> (Program, BTreeMap<String, String>) {
+    let linked = link_package(
+        entry_program,
+        entry_dir,
+        entry_file,
+        registry_dir,
+        offline_cache,
+        visit,
+    );
+    (linked.program, linked.owners)
+}
+
+/// Link one program and retain resolution and source information for checking.
+pub fn link_package(
+    entry_program: &Program,
+    entry_dir: &Path,
+    entry_file: Option<&Path>,
+    registry_dir: Option<&Path>,
+    offline_cache: Option<&Path>,
+    visit: &mut dyn FnMut(BundleSource<'_>),
+) -> LinkedPackage {
     let root_fetch_cfg = load_pkg_fetch_config(entry_dir);
     let mut ctx = BundleCtx {
+        imports: Vec::new(),
+        owners: BTreeMap::new(),
+        origins: prpl_syntax::origins::Origins::default(),
+        diagnostics: Vec::new(),
         visit,
         mvs: BTreeMap::new(),
         modules: BTreeMap::new(),
@@ -141,39 +203,67 @@ pub fn bundle_with_cache(
 
     let siblings = sibling_items(entry_dir, entry_file, ctx.visit);
     let mut alias_map = AliasMap::new();
-    for item in entry_program.items.iter().chain(&siblings) {
-        if let Item::Use { path, .. } = item
-            && !path.starts_with("std/")
-        {
-            let alias = path.rsplit('/').next().unwrap_or(path).to_owned();
-            if let Some(dir) =
-                ctx.resolve_import_dir(path, entry_dir, pkg_name.as_deref(), &deps, &root_fetch_cfg)
-            {
-                alias_map.insert(alias, ctx.load_module_dir(&dir));
-            }
+    let source = entry_file.unwrap_or(entry_dir);
+    let inputs = entry_program
+        .items
+        .iter()
+        .map(|item| (source, item))
+        .chain(siblings.iter().map(|(f, item)| (f.as_path(), item)));
+    for (file, item) in inputs {
+        if let Some(request) = Import::new(item, file) {
+            let target = ctx.resolve_import_dir(
+                &request.path,
+                entry_dir,
+                pkg_name.as_deref(),
+                &deps,
+                &root_fetch_cfg,
+            );
+            ctx.link_import(request, target, &mut alias_map);
         }
     }
 
     let mut out_items = ctx.emitted_items;
-    let entry = ModuleSymbols::default();
+    let mut entry = ModuleSymbols::collect(String::new(), &entry_program.items);
+    for (_, item) in &siblings {
+        let inner = match item {
+            Item::Export { item, .. } => item.as_ref(),
+            other => other,
+        };
+        entry.record_declaration(inner, false);
+    }
     let rewrite = Rewriter::new(&entry, &alias_map);
 
-    for mut item in siblings {
+    for (file, mut item) in siblings {
         if !matches!(&item, Item::Use { path, .. } if !path.starts_with("std/")) {
-            rewrite.item(&mut item);
+            rewrite.checked_item(&mut item, &file.display().to_string(), &mut ctx.diagnostics);
+            ctx.origins.record(&item, &file.display().to_string());
             out_items.push(item);
         }
     }
 
     for mut it in entry_program.items.clone() {
-        rewrite.item(&mut it);
+        rewrite.checked_item(&mut it, &source.display().to_string(), &mut ctx.diagnostics);
+        ctx.origins.record(&it, &source.display().to_string());
         out_items.push(it);
     }
 
-    Program { items: out_items }
+    LinkedPackage {
+        imports: ctx.imports,
+        program: Program { items: out_items },
+        owners: ctx.owners,
+        origins: ctx.origins,
+        diagnostics: ctx.diagnostics,
+    }
 }
 
-/// Files linked beside the entry, excluding application entry points and dependencies.
+/// A sibling exporting its own main function is a separate application.
+pub fn exports_main(program: &Program) -> bool {
+    program.items.iter().any(|item| matches!(
+        item, Item::Export { item, .. } if matches!(item.as_ref(), Item::FnDecl(f) if f.name == "main")
+    ))
+}
+
+/// Candidate siblings, excluding the conventional main file and dependencies.
 pub fn sibling_paths(entry_dir: &Path, entry_file: Option<&Path>) -> Vec<PathBuf> {
     if !entry_dir.join("pkg.toml").is_file() {
         return Vec::new();
@@ -191,11 +281,14 @@ fn sibling_items(
     entry_dir: &Path,
     entry_file: Option<&Path>,
     visit: &mut SourceVisitor<'_>,
-) -> Vec<Item> {
+) -> Vec<(PathBuf, Item)> {
     let mut items = Vec::new();
     for sibling in sibling_paths(entry_dir, entry_file) {
         if let Ok(src) = fs::read_to_string(&sibling) {
-            let parsed = parse(&src, &sibling.display().to_string());
+            let mut parsed = parse(&src, &sibling.display().to_string());
+            if parsed.diags.is_empty() && exports_main(&parsed.program) {
+                continue;
+            }
             visit(BundleSource {
                 path: &sibling,
                 text: &src,
@@ -203,14 +296,72 @@ fn sibling_items(
                 diagnostics: &parsed.diags,
             });
             if parsed.diags.is_empty() {
-                items.extend(parsed.program.items);
+                rewrite::scope_imports(&mut parsed.program.items);
+                items.extend(
+                    parsed
+                        .program
+                        .items
+                        .into_iter()
+                        .map(|item| (sibling.clone(), item)),
+                );
             }
         }
     }
     items
 }
 
+struct Import {
+    name: String,
+    path: String,
+    source: String,
+    line: usize,
+    span: prpl_diag::Span,
+}
+
+impl Import {
+    fn new(item: &Item, file: &Path) -> Option<Self> {
+        let Item::Use {
+            path,
+            alias,
+            line,
+            path_span,
+        } = item
+        else {
+            return None;
+        };
+        if path.starts_with("std/") {
+            return None;
+        }
+        Some(Self {
+            name: prpl_syntax::ast::import_name(path, alias.as_ref()).to_owned(),
+            path: path.clone(),
+            source: file.display().to_string(),
+            line: *line,
+            span: *path_span,
+        })
+    }
+}
+
 impl BundleCtx<'_> {
+    fn link_import(&mut self, request: Import, target: Option<PathBuf>, aliases: &mut AliasMap) {
+        if let Some(dir) = target.filter(|dir| !collect_pkg_prpl_files(dir).is_empty()) {
+            self.imports.push(crate::permissions::Import {
+                source: PathBuf::from(request.source),
+                path: request.path,
+                target: dir.clone(),
+            });
+            let loaded = self.load_module_dir(&dir);
+            aliases.insert(request.name, loaded);
+        } else {
+            self.diagnostics.push(prpl_diag::imports::unresolved(
+                &request.source,
+                request.line,
+                request.span,
+                &request.path,
+            ));
+        }
+    }
+
     fn load_module_dir(&mut self, dir: &Path) -> ModuleSymbols {
         let canon = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
         if let Some(symbols) = self.modules.get(&canon) {
@@ -218,14 +369,22 @@ impl BundleCtx<'_> {
         }
         let prefix = format!("__m{}__", self.next_id);
         self.next_id += 1;
-        let pkg_name = read_pkg_name(dir);
-        let deps = parse_pkg_deps(dir);
-        let fetch_cfg = load_pkg_fetch_config(dir);
+        let root = manifest_root(&canon);
+        let pkg_name = read_pkg_name(root);
+        // Subfolders share dependency resolution with their package. The memory
+        // profile still identifies the imported module selected by cluster.toml.
+        let owner = pkg_name
+            .as_deref()
+            .filter(|_| root == canon)
+            .or_else(|| canon.file_name()?.to_str());
+        let deps = parse_pkg_deps(root);
+        let fetch_cfg = load_pkg_fetch_config(root);
         let mut raw_items = Vec::new();
+        let mut files = Vec::new();
         let mut uses = Vec::new();
         for f in collect_pkg_prpl_files(dir) {
             if let Ok(src) = fs::read_to_string(&f) {
-                let parsed = parse(&src, &f.display().to_string());
+                let mut parsed = parse(&src, &f.display().to_string());
                 (self.visit)(BundleSource {
                     path: &f,
                     text: &src,
@@ -233,15 +392,18 @@ impl BundleCtx<'_> {
                     diagnostics: &parsed.diags,
                 });
                 if parsed.diags.is_empty() {
+                    rewrite::scope_imports(&mut parsed.program.items);
                     for item in parsed.program.items {
-                        if let Item::Use { path, .. } = &item {
-                            if path.starts_with("std/") {
-                                self.emitted_items.push(item);
-                            } else {
-                                uses.push(path.clone());
-                            }
+                        if let Some(request) = Import::new(&item, &f) {
+                            uses.push(request);
                             continue;
                         }
+                        if matches!(item, Item::Use { .. }) {
+                            self.origins.record(&item, &f.display().to_string());
+                            self.emitted_items.push(item);
+                            continue;
+                        }
+                        files.push(f.display().to_string());
                         raw_items.push(item);
                     }
                 }
@@ -249,32 +411,59 @@ impl BundleCtx<'_> {
         }
 
         let symbols = ModuleSymbols::collect(prefix, &raw_items);
-        self.modules.insert(canon, symbols.clone());
+        self.modules.insert(canon.clone(), symbols.clone());
         let mut child_aliases = BTreeMap::new();
-        for u in uses {
-            let alias = u.rsplit('/').next().unwrap_or(&u).to_owned();
-            if let Some(tdir) =
-                self.resolve_import_dir(&u, dir, pkg_name.as_deref(), &deps, &fetch_cfg)
-            {
-                let loaded = self.load_module_dir(&tdir);
-                child_aliases.insert(alias, loaded);
-            }
+        for request in uses {
+            let target = self.resolve_import_dir(
+                &request.path,
+                root,
+                pkg_name.as_deref(),
+                &deps,
+                &fetch_cfg,
+            );
+            self.link_import(request, target, &mut child_aliases);
         }
 
         let rewrite = Rewriter::new(&symbols, &child_aliases);
-        for item in raw_items {
-            let mut inner = match item {
-                Item::Export { item, .. } => *item,
-                other => other,
-            };
+        for (item, file) in raw_items.into_iter().zip(files) {
+            let mut inner = module_item(item);
             if matches!(inner, Item::TestDecl(_) | Item::ProveDecl(_)) {
                 continue;
             }
-            rewrite.item(&mut inner);
+            rewrite.checked_item(&mut inner, &file, &mut self.diagnostics);
+            if let Item::FnDecl(function) = &inner
+                && let Some(owner) = owner
+            {
+                self.owners.insert(function.name.clone(), owner.to_owned());
+            }
+            self.origins.record(&inner, &file);
             self.emitted_items.push(inner);
         }
         symbols
     }
+}
+
+/// Nested source folders use the nearest package's name and dependencies.
+fn manifest_root(dir: &Path) -> &Path {
+    dir.ancestors()
+        .find(|p| p.join(prpl_constants::MANIFEST_FILE).is_file())
+        .unwrap_or(dir)
+}
+
+fn module_item(item: Item) -> Item {
+    let Item::Export {
+        mut decorators,
+        mut item,
+        ..
+    } = item
+    else {
+        return item;
+    };
+    if let Item::FnDecl(function) = item.as_mut() {
+        decorators.append(&mut function.decorators);
+        function.decorators = decorators;
+    }
+    *item
 }
 
 fn collect_pkg_prpl_files(dir: &Path) -> Vec<PathBuf> {
@@ -449,8 +638,11 @@ impl BundleCtx<'_> {
         if let Some(dep) = deps.get(use_path) {
             return self.resolve_dep_dir(use_path, dep, cur_dir, fetch_cfg);
         }
+        if cur_pkg_name == Some(use_path) {
+            return Some(cur_dir.to_owned());
+        }
         let local = cur_dir.join(use_path);
-        local.is_dir().then_some(local)
+        (local.is_dir() && !local.join(prpl_constants::MANIFEST_FILE).exists()).then_some(local)
     }
 
     fn resolve_dep_dir(
@@ -584,24 +776,35 @@ fn find_workspace_member(start_dir: &Path, target_name: &str) -> Option<PathBuf>
         if let Ok(raw) = fs::read_to_string(dir.join("pkg.toml"))
             && let Ok(val) = toml::from_str::<toml::Value>(&raw)
             && let Some(ws) = val.get("workspace")
-            && let Some(members) = ws.get("members").and_then(toml::Value::as_array)
         {
-            for m in members.iter().filter_map(toml::Value::as_str) {
-                let cdirs: Vec<PathBuf> = if let Some(prefix) = m.strip_suffix("/*") {
-                    fs::read_dir(dir.join(prefix))
-                        .ok()
-                        .into_iter()
-                        .flatten()
-                        .flatten()
-                        .map(|e| e.path())
-                        .filter(|p| p.is_dir())
-                        .collect()
-                } else {
-                    vec![dir.join(m)]
-                };
-                for cdir in cdirs {
-                    if read_pkg_name(&cdir).as_deref() == Some(target_name) {
-                        return Some(cdir);
+            if let Some(dep_path) = ws
+                .get("dependencies")
+                .and_then(toml::Value::as_table)
+                .and_then(|deps| deps.get(target_name))
+                .and_then(toml::Value::as_table)
+                .and_then(|t| t.get("path"))
+                .and_then(toml::Value::as_str)
+            {
+                return Some(dir.join(dep_path));
+            }
+            if let Some(members) = ws.get("members").and_then(toml::Value::as_array) {
+                for m in members.iter().filter_map(toml::Value::as_str) {
+                    let cdirs: Vec<PathBuf> = if let Some(prefix) = m.strip_suffix("/*") {
+                        fs::read_dir(dir.join(prefix))
+                            .ok()
+                            .into_iter()
+                            .flatten()
+                            .flatten()
+                            .map(|e| e.path())
+                            .filter(|p| p.is_dir())
+                            .collect()
+                    } else {
+                        vec![dir.join(m)]
+                    };
+                    for cdir in cdirs {
+                        if read_pkg_name(&cdir).as_deref() == Some(target_name) {
+                            return Some(cdir);
+                        }
                     }
                 }
             }

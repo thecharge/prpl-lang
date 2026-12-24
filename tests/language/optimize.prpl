@@ -1,0 +1,91 @@
+use `std/optimize` as opt
+use `std/math`
+
+fn crossing(f: fn(float): float, lo: float, hi: float) {
+    let result = opt.brentq(f, lo, hi, 1.0e-12, 128)
+    print(result.root)
+    print(result.value)
+    print(result.iterations)
+    print(result.evaluations)
+}
+crossing(x => x * x - 2.0, 1.0, 2.0)
+crossing(x => x - 1.0, 1.0, 2.0)
+crossing(x => math.expm1(x) - 1.0, 0.0, 3.0)
+let target = 0.2
+crossing(x => (x - target) * (x - target) * (x - target), -1.0, 1.0)
+
+fn minimize(f: fn(float[]): float, g: fn(float[]): float[], x: float[], lo: float[], hi: float[]) {
+    let r = opt.minimize(f, g, x, lo, hi, 1.0e-8, 256)
+    print(r.solution)
+    print(r.gradient)
+    print(r.value)
+    print(r.optimality)
+    print(r.iterations)
+    print(r.evaluations)
+}
+
+fn bowl(x: float[]): float {
+    let a = x[0] - 1.0
+    let b = x[1] + 2.0
+    return 3.0 * a * a + 2.0 * a * b + 2.0 * b * b
+}
+
+fn slope(x: float[]): float[] {
+    let a = x[0] - 1.0
+    let b = x[1] + 2.0
+    return [6.0 * a + 2.0 * b, 2.0 * a + 4.0 * b]
+}
+
+fn valley(x: float[]): float {
+    let a = 1.0 - x[0]
+    let b = x[1] - x[0] * x[0]
+    return a * a + 100.0 * b * b
+}
+
+fn gradient(x: float[]): float[] {
+    let b = x[1] - x[0] * x[0]
+    return [2.0 * (x[0] - 1.0) - 400.0 * x[0] * b, 200.0 * b]
+}
+minimize(x => (x[0] - 3.0) * (x[0] - 3.0), x => [2.0 * (x[0] - 3.0)], [1.0], [0.0], [2.0])
+minimize(bowl, slope, [4.0, 3.0], [-5.0, -5.0], [5.0, 5.0])
+minimize(bowl, slope, [4.0, 3.0], [0.0, -5.0], [0.0, 5.0])
+minimize(valley, gradient, [-1.2, 1.0], [-2.0, -2.0], [2.0, 2.0])
+
+fn solve_system(f: fn(float[]): float[], x: float[], zero: bool) {
+    if zero {
+        let r = opt.root(f, x, 1.0e-9, 128)
+        print(r.solution)
+        print(r.residuals)
+        print(r.cost)
+        print(r.optimality)
+        print(r.iterations)
+        print(r.evaluations)
+    } else {
+        let r = opt.least_squares(f, x, 1.0e-9, 128)
+        print(r.solution)
+        print(r.residuals)
+        print(r.cost)
+        print(r.optimality)
+        print(r.iterations)
+        print(r.evaluations)
+    }
+}
+solve_system(x => [x[0] - 1.0, x[0] - 3.0], [0.0], false)
+solve_system(x => [x[0] + x[1] - 3.0, x[0] - x[1] - 1.0], [0.0, 0.0], true)
+solve_system(x => [x[0] * x[0] + x[1] - 5.0, x[1] * x[1] + x[0] - 3.0], [1.5, 0.5], true)
+fn fit(f: fn(float, float[]): float, x: float[], y: float[], start: float[]) {
+    let r = opt.curve_fit(f, x, y, start, 1.0e-9, 128)
+    print(r.solution)
+    print(r.residuals)
+    print(r.cost)
+    print(r.optimality)
+    print(r.iterations)
+    print(r.evaluations)
+}
+fit((t, p) => p[0] * t + p[1], [0.0, 1.0, 2.0], [1.0, 3.0, 5.0], [0.0, 0.0])
+let samples = [0.0, 0.25, 0.5, 1.0, 1.5, 2.0]
+fn decay(t: float, p: float[]): float { return p[0] * (math.expm1(-p[1] * t) + 1.0) }
+let readings = for t in samples { yield decay(t, [2.5, 0.7]) }
+fit(decay, samples, readings, [1.0, 0.1])
+print(samples)
+print(readings)

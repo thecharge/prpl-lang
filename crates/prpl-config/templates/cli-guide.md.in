@@ -1,17 +1,40 @@
 # PRPL CLI Reference
 
-The `prpl` command provides one unified CLI for every stage of development.
-Commands fall into three groups: Develop, Verify, and Package & Tooling.
+Which command checks a file, and which one runs it?
+Try the [scan example](distributed-stages.md#stage-replay) from the checkout.
+
+```sh
+prpl check --level 3 examples/14_distributed_stage_checkpoint.prpl
+prpl run --level 3 --vm examples/14_distributed_stage_checkpoint.prpl
+```
+
+The checker verifies the file. The VM runs the example locally and prints `stage_checkpoint_total=12`.
 
 ```mermaid
 flowchart LR
-  Dev["Develop: init / run / build / repl / fmt / lsp"] --> Ver["Verify: check / test / mutate / prove / sec / spell / profile"]
-  Ver --> Pkg["Package: lock / audit / publish / resume / about"]
+  Source["14_distributed_stage_checkpoint.prpl"] --> Check["prpl check"]
+  Check --> Pass["No errors"]
+  Source --> Run["prpl run --vm"]
+  Run --> Result["stage_checkpoint_total=12"]
 ```
 
 Square brackets mark optional arguments. Replace each value in angle brackets with your input.
 
 {commands}
+
+## Running tests
+
+Run `prpl check .` to check the package and `prpl test .` to run the current directory's `_test.prpl` files in filename order. Pass an individual source file to select its tests, including inline tests. Each table row gets its own name. Use `--filter` with the full expanded name. Repeating a test name in one package is an error.
+
+Both runners use tree and slab memory for each trial. A difference in output or outcome fails the suite. Run `prpl test --json .` to see case names, trials, output, faults and execution counts for each backend.
+
+A property with `any()` runs 100 trials unless a trial fails. Repeat a failing trial with its reported `--seed`. Each trial has a 30 second limit by default. Change it with `--timeout-ms`.
+
+A passing suite saves new snapshots. Use `--ci` to reject missing snapshots and `--update` to replace changed ones after review. The two options are mutually exclusive. Use `--coverage` for statement counts and lines missed by file. A package's `[compliance].min_coverage` applies even without the flag. Both percentage settings take whole numbers from 0 to 100.
+
+## Checking proofs
+
+A loop that can exceed the checked bound gives a `BOUNDED` result. The command fails unless you explicitly accept that limit with `--accept-bounded`. The flag never accepts a counterexample, an empty proof, impossible assumptions or an unknown result.
 
 ## Choose option values
 

@@ -1,0 +1,103 @@
+/// Two dedicated, independently erasable slots. Each exposes six unsigned 32-bit words.
+/// Serialize the entire operation. The driver returns a word for Read and zero for a durable write.
+/// Erase resets six words starting at the given index. Return a negative number on failure.
+export enum NvOp { Read, Erase, Program }
+
+export enum NvStatus {
+    Empty,
+    Ok,
+    Invalid,
+    Corrupt,
+    Conflict,
+    ReadFault,
+    EraseFault,
+    ProgramFault,
+    VerifyFault,
+    Uncertain
+}
+
+export type NvRecord = { slot: int, generation: int, value: int }
+
+export type NvHistory = { status: NvStatus, current: NvRecord?, previous: NvRecord? }
+
+fn nv_missing(status: NvStatus): NvHistory {
+    return { status: status, current: null, previous: null }
+}
+
+fn nv_success(slot: int, generation: int, value: int): NvHistory {
+    return { status: NvStatus.Ok, current: { slot: slot, generation: generation, value: value }, previous: null }
+}
+
+/// A zero marker follows the format tag, generation, value and their bitwise complements.
+/// Complement pairs detect a partial one-way program or erase. They do not authenticate data.
+fn nv_slot(slot: int, io: fn(NvOp, int, int): int): NvHistory {
+    let words = for i in 0..6 { yield io(NvOp.Read, slot * 6 + i, 0) }
+    for word in words {
+        if !tick_valid(word) { return nv_missing(NvStatus.ReadFault) }
+    }
+    if words[5] != 0 { return nv_missing(NvStatus.Empty) }
+    if words[0] != 1347571713 { return nv_missing(NvStatus.Corrupt) }
+    if words[1] + words[3] != 4294967295 { return nv_missing(NvStatus.Corrupt) }
+    if words[2] + words[4] != 4294967295 { return nv_missing(NvStatus.Corrupt) }
+    return nv_success(slot, words[1], words[2])
+}
+
+fn nv_pair(left: NvHistory, right: NvHistory): NvHistory {
+    let a = left.current or return right
+    let b = right.current or return left
+    if (a.generation + 1) % 4294967296 == b.generation { return { ...right, previous: a } }
+    if (b.generation + 1) % 4294967296 == a.generation { return { ...left, previous: b } }
+    return nv_missing(NvStatus.Conflict)
+}
+
+/// Only consecutive generations form a valid pair, including 4294967295 followed by zero.
+export fn nv_load(io: fn(NvOp, int, int): int): NvHistory {
+    let left = nv_slot(0, io)
+    let right = nv_slot(1, io)
+    if left.status is NvStatus.ReadFault { return left }
+    if right.status is NvStatus.ReadFault { return right }
+    if left.current == null && right.current == null && left.status is NvStatus.Corrupt { return left }
+    return nv_pair(left, right)
+}
+
+fn nv_stage(base: int, words: int[], io: fn(NvOp, int, int): int): NvStatus {
+    if io(NvOp.Erase, base, 0) != 0 { return NvStatus.EraseFault }
+    for i in 0..6 {
+        if io(NvOp.Read, base + i, 0) != 4294967295 { return NvStatus.EraseFault }
+    }
+    for i in 0..5 {
+        if io(NvOp.Program, base + i, words[i]) != 0 { return NvStatus.ProgramFault }
+    }
+    for i in 0..5 {
+        if io(NvOp.Read, base + i, 0) != words[i] { return NvStatus.VerifyFault }
+    }
+    return NvStatus.Ok
+}
+
+fn nv_retained(before: NvRecord?, after: NvRecord?): bool {
+    if before == null { return after == null }
+    let prior = before or return false
+    let previous = after or return false
+    return previous.slot == prior.slot && previous.generation == prior.generation && previous.value == prior.value
+}
+
+/// Always append, even for repeated values such as two identical boot causes.
+/// After Uncertain, reload before deciding whether another write is needed.
+/// Return the verified pair so callers need no extra read after the commit.
+export fn nv_store(value: int, io: fn(NvOp, int, int): int): NvHistory {
+    if !tick_valid(value) { return nv_missing(NvStatus.Invalid) }
+    let history = nv_load(io)
+    if !(history.status is NvStatus.Empty) && !(history.status is NvStatus.Ok) { return history }
+    let prior = history.current or { slot: 1, generation: 4294967295, value: 0 }
+    let base = (1 - prior.slot) * 6
+    let generation = (prior.generation + 1) % 4294967296
+    let words = [1347571713, generation, value, 4294967295 - generation, 4294967295 - value]
+    let stage = nv_stage(base, words, io)
+    if !(stage is NvStatus.Ok) { return nv_missing(stage) }
+    if io(NvOp.Program, base + 5, 0) != 0 { return nv_missing(NvStatus.Uncertain) }
+    let verified = nv_load(io)
+    let current = verified.current or return nv_missing(NvStatus.Uncertain)
+    if current.generation != generation || current.value != value { return nv_missing(NvStatus.Uncertain) }
+    if !nv_retained(history.current, verified.previous) { return nv_missing(NvStatus.Uncertain) }
+    return verified
+}

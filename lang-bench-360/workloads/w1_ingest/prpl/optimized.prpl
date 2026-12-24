@@ -1,0 +1,99 @@
+use `std/mem`
+use `std/bits`
+use `std/text`
+
+fn mix64(x0: int): int {
+    let x1 = bits.xor(x0, bits.shr(x0, 30))
+    let x2 = bits.wrap_mul(x1, -4658895280553007687)
+    let x3 = bits.xor(x2, bits.shr(x2, 27))
+    let x4 = bits.wrap_mul(x3, -7723592293110705685)
+    return bits.xor(x4, bits.shr(x4, 31))
+}
+
+@allow_mutation(`hex string formatting`)
+fn hex64(v: int): text {
+    let digits = `0123456789abcdef`
+    let mut out = ``
+    for i in 0..16 {
+        let d = bits.and(bits.shr(v, (15 - i) * 4), 15)
+        out = out + text.slice(digits, d, d + 1)
+    }
+    return out
+}
+
+@allow_mutation(`zero-copy positional byte scanner`)
+fn parse_int_at(s: text, start: int, n: int): int {
+    let mut v = 0
+    for p in start..n {
+        let b = text.byte_at(s, p)
+        if b < 48 || b > 57 { return v }
+        v = v * 10 + (b - 48)
+    }
+    return v
+}
+
+fn skip_digits(s: text, start: int, n: int): int {
+    for p in start..n {
+        let b = text.byte_at(s, p)
+        if b < 48 || b > 57 { return p }
+    }
+    return n
+}
+
+fn match_svc_len(line: text, p1: int): int {
+    let b0 = text.byte_at(line, p1)
+    let b1 = text.byte_at(line, p1 + 1)
+    if b0 == 99 && b1 == 104 { return 9 }
+    if b0 == 98 && b1 == 105 { return 8 }
+    return 0
+}
+
+fn match_lvl_len(line: text, p2: int): int {
+    let b0 = text.byte_at(line, p2)
+    let b1 = text.byte_at(line, p2 + 1)
+    if b0 == 101 && b1 == 114 { return 6 }
+    if b0 == 119 && b1 == 97 { return 5 }
+    return 0
+}
+
+@allow_mutation(`fast streaming aggregation`)
+fn run_ingest_fast(path: text) {
+    let mut total = 0
+    let mut matched = 0
+    let mut sum_lat = 0
+    let mut max_lat = 0
+    let mut sum_bytes = 0
+    let mut hash = 1469598103934665603
+
+    for line in read_lines(path) {
+        let n = text.byte_len(line)
+        if n < 40 || text.byte_at(line, 0) != 123 { skip }
+        total = total + 1
+        let ts = parse_int_at(line, 6, n)
+        let p1 = skip_digits(line, 6, n) + 8
+        let svc_len = match_svc_len(line, p1)
+        if svc_len == 0 { skip }
+        let p2 = p1 + svc_len + 8
+        let lvl_len = match_lvl_len(line, p2)
+        if lvl_len == 0 { skip }
+        let p3 = p2 + lvl_len + 7
+        let lat = parse_int_at(line, p3, n)
+        if lat >= 250 {
+            let bytes = parse_int_at(line, skip_digits(line, p3, n) + 9, n)
+            matched = matched + 1
+            sum_lat = sum_lat + lat
+            if lat > max_lat { max_lat = lat }
+            sum_bytes = sum_bytes + bytes
+            hash = bits.xor(hash, mix64(bits.xor(bits.xor(ts, bits.shl(lat, 17)), bits.shl(bytes, 33))))
+        }
+    }
+    print(`W1 total={total} matched={matched} sum_lat={sum_lat} max_lat={max_lat} sum_bytes={sum_bytes} hash={hex64(hash)}`)
+}
+
+export fn main(args: text[]) {
+    if len(args) < 1 { exit `usage: w1 <ndjson>` }
+    mem.limit(14<MB>) {
+        run_ingest_fast(args[0])
+        return true
+    } or exit `memory limit exceeded`
+}

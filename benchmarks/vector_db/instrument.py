@@ -35,11 +35,11 @@ def locks(source):
 def observe(source):
     source = locks(source)
     source = once(source, '#define PRPL_ATOMIC_WRITE "atomic"', '#include "lock_trace.h"')
-    source = once(source, "static bool prpl_http_handle(prpl_http_server *server, int fd) {",
+    source = once(source, "prpl_http_input *in = *parked ? *parked : &stack_in;",
                   "trace_request = (trace_http){.recv = trace_now()};")
-    source = once(source, "status = prpl_http_decode(fd, &input, server->limits, &req);",
+    source = once(source, "status = prpl_http_decode(fd, input, server->limits, &req);",
                   "trace_request.decode = trace_now();")
-    source = once(source, "prpl_http_send_response(out->fd, out->head, (size_t)out->length, out->body, out->size);",
+    source = once(source, "out->tail->failed = !sent;",
                   "trace_request.reply = trace_now();")
     source = once(source, "atomic_fetch_add(&server->queued, 1);", """
         trace_request.enqueue = trace_now();

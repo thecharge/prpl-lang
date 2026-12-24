@@ -3,6 +3,8 @@
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
 typedef struct {
     int fd, error;
+    int64_t deadline;
+    uint64_t read_ns;
     prpl_wire_schema schema;
     const unsigned char *data;
     unsigned char *window;
@@ -10,16 +12,14 @@ typedef struct {
     size_t at, end, unread, chunk, token_cap, budget;
 } prpl_json_stream;
 
-static PRPL_TLS uint64_t prpl_socket_read_ns;
-
 static int http_peek(prpl_json_stream *s) {
     if (s->at == s->end && s->unread) {
         size_t want = s->unread < s->chunk ? s->unread : s->chunk;
         bool measure = g_prpl_otel_mode != PRPL_OTEL_RT_OFF;
         int64_t start = measure ? pv_monotonic_now_ns() : 0;
-        ssize_t got = prpl_http_recv(s->fd, s->window, want, 0);
+        ssize_t got = prpl_http_body_recv(s->fd, s->window, want, s->deadline);
         if (measure)
-            prpl_socket_read_ns += (uint64_t)(pv_monotonic_now_ns() - start);
+            s->read_ns += (uint64_t)(pv_monotonic_now_ns() - start);
         if (got <= 0) {
             s->error = 400;
             return -1;

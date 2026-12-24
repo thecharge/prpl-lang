@@ -315,6 +315,36 @@ fn calls_pure() { let _ = pure_fn(5) }
 }
 
 #[test]
+fn recursive_work_requires_every_entry_to_be_bounded() {
+    let cluster = parse_cluster_toml("[memory]\nspill = \"none\"\n", "cluster.toml").unwrap();
+    let guarded = "fn rec(n: int): int { return rec(n - 1) }
+fn inner(): int { return rec(2) }
+fn main() { let _ = mem.limit(4096, () => inner()) }
+";
+    for (suffix, expected) in [
+        ("", false),
+        ("let _ = inner()", true),
+        ("let alias = inner", true),
+        ("export fn external(): int { return inner() }", true),
+        (
+            "@stage(`worker`)\nfn worker(): int { return inner() }",
+            true,
+        ),
+        ("let _ = mem.limit(inner(), () => 1)", true),
+    ] {
+        let parsed = parse(&format!("{guarded}{suffix}"), "entry.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let result =
+            check_memory_boundaries(&parsed.program, &cluster, &BTreeMap::new(), "entry.prpl");
+        assert_eq!(
+            result.diags.iter().any(|d| d.code == "E046"),
+            expected,
+            "{suffix}"
+        );
+    }
+}
+
+#[test]
 fn soundness_isolated_positive_and_negative_cases() {
     let run = |s: &str| {
         check_soundness_passes(&parse(s, "s.prpl").program, "s.prpl")

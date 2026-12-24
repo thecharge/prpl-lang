@@ -19,14 +19,31 @@ static bool prpl_http_matches(const char *route, const char *method, const char 
     return !*path;
 }
 
-static bool prpl_http_reader(prpl_val_t routes, prpl_val_t req) {
+#ifdef PRPL_HAS_APP_ROUTES
+static bool prpl_http_selected(prpl_val_t handler, prpl_val_t method, prpl_val_t path,
+                               const char **name);
+#endif
+
+static bool prpl_http_reader(prpl_val_t handler, prpl_val_t routes, prpl_val_t req) {
     if (routes.tag != PV_LIST)
         return false;
-    const char *method = pv_rec_get_field(req, "method").as.s;
-    const char *path = pv_rec_get_field(req, "path").as.s;
+    prpl_val_t method = pv_rec_get_field(req, "method");
+    prpl_val_t path = pv_rec_get_field(req, "path");
+    if (method.tag != PV_TEXT || path.tag != PV_TEXT)
+        return false;
+    const char *selected = NULL;
+#ifdef PRPL_HAS_APP_ROUTES
+    if (prpl_http_selected(handler, method, path, &selected) && !selected)
+        return false;
+#else
+    (void)handler;
+#endif
     for (int64_t i = 0; i < routes.as.list->len; ++i) {
         prpl_val_t rule = pv_at(routes.as.list, i);
-        if (rule.tag == PV_TEXT && prpl_http_matches(rule.as.s, method, path))
+        if (rule.tag != PV_TEXT)
+            continue;
+        if (selected ? !strcmp(rule.as.s, selected)
+                     : prpl_http_matches(rule.as.s, method.as.s, path.as.s))
             return true;
     }
     return false;

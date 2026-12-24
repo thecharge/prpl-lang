@@ -1,0 +1,94 @@
+/// Full-speed control endpoint. IN always means device to host.
+export enum UsbPhase {
+    Idle,
+    DataIn,
+    DataOut,
+    StatusIn,
+    StatusOut,
+    Stalled
+}
+
+export type UsbControl = {
+    address: UsbAddress,
+    phase: UsbPhase,
+    transfer: int,
+    packet_size: int,
+    requested: int,
+    transferred: int
+}
+
+export fn usb_control_open(packet_size: int): UsbControl? {
+    if packet_size != 8 && packet_size != 16 && packet_size != 32 && packet_size != 64 { return null }
+    return {
+        address: usb_address_reset(),
+        phase: UsbPhase.Idle,
+        transfer: 0,
+        packet_size: packet_size,
+        requested: 0,
+        transferred: 0
+    }
+}
+
+fn next_transfer(id: int): int {
+    if id == 9223372036854775807 { return 1 }
+    return id + 1
+}
+
+/// Reset invalidates completions already in the controller queue.
+export fn usb_control_reset(state: UsbControl): UsbControl {
+    return {
+        ...state,
+        address: usb_address_reset(),
+        phase: UsbPhase.Idle,
+        transfer: next_transfer(state.transfer),
+        requested: 0,
+        transferred: 0
+    }
+}
+
+/// A class handler can refuse a request without losing the device's active address.
+export fn usb_control_stall(state: UsbControl): UsbControl {
+    return { ...state, address: usb_address_status(state.address, false), phase: UsbPhase.Stalled }
+}
+
+fn usb_data_phase(packet: UsbSetup): UsbPhase {
+    if packet.length == 0 { return UsbPhase.StatusIn }
+    if packet.request_type >= 128 { return UsbPhase.DataIn }
+    return UsbPhase.DataOut
+}
+
+/// Parse a new SETUP. A malformed request must also cancel any pending address.
+export fn usb_control_setup(state: UsbControl, bytes: int[]): UsbControl {
+    let base = { ...state, transfer: next_transfer(state.transfer), requested: 0, transferred: 0 }
+    let packet = usb_setup(bytes) or return usb_control_stall(base)
+    let address = usb_address_setup(state.address, packet)
+    let standard = div(packet.request_type, 32) % 4 == 0
+    if standard && packet.request == 5 && address.pending == null { return usb_control_stall(base) }
+    return { ...base, address: address, phase: usb_data_phase(packet), requested: packet.length }
+}
+
+fn usb_control_data(state: UsbControl, inbound: bool, size: int): UsbControl {
+    let remaining = state.requested - state.transferred
+    if size < 0 || size > remaining || size > state.packet_size { return usb_control_stall(state) }
+    let short = size < state.packet_size
+    if !inbound && short && size != remaining { return usb_control_stall(state) }
+    let count = state.transferred + size
+    if short || size == remaining {
+        let status = inbound? UsbPhase.StatusOut: UsbPhase.StatusIn
+        return { ...state, phase: status, transferred: count }
+    }
+    return { ...state, transferred: count }
+}
+
+/// Advance only acknowledged packets. Tag completions with the transfer that submitted them.
+export fn usb_control_packet(state: UsbControl, transfer: int, inbound: bool, size: int, ack: bool): UsbControl {
+    if transfer != state.transfer || !ack { return state }
+    if state.phase is UsbPhase.Idle || state.phase is UsbPhase.Stalled { return state }
+    let expects_in = state.phase is UsbPhase.DataIn || state.phase is UsbPhase.StatusIn
+    if expects_in != inbound { return usb_control_stall(state) }
+    if state.phase is UsbPhase.DataIn || state.phase is UsbPhase.DataOut {
+        return usb_control_data(state, inbound, size)
+    }
+    if size != 0 { return usb_control_stall(state) }
+    return { ...state, phase: UsbPhase.Idle, address: usb_address_status(state.address, true) }
+}

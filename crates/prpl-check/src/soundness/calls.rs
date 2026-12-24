@@ -8,6 +8,18 @@ use crate::units::ArrayShape;
 use prpl_syntax::ast::{Expr, FnDecl, Pattern, StrPart, UnaryOp};
 use std::collections::BTreeMap;
 
+fn reduction_type(ty: &SoundTy, mean: bool) -> Option<SoundTy> {
+    let (SoundTy::List(elem) | SoundTy::Array(elem, _)) = ty else {
+        return None;
+    };
+    match elem.as_ref() {
+        SoundTy::Float(dims) => Some(SoundTy::Float(dims.clone())),
+        SoundTy::Int(..) if mean => Some(SoundTy::Float(crate::units::UnitDim::default())),
+        SoundTy::Int(..) => Some(SoundTy::Int(None, None)),
+        _ => None,
+    }
+}
+
 impl SoundnessCtx<'_> {
     pub(super) fn infer_call(
         &mut self,
@@ -17,33 +29,57 @@ impl SoundnessCtx<'_> {
         env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
-        let arg_tys: Vec<SoundTy> = args
+        let user_call = matches!(callee, Expr::Ident { name, .. }
+            if self.fn_sigs.contains_key(name) && !env.contains_key(name));
+        if !user_call {
+            self.check_indirect_modes(callee, args, env, line);
+        }
+        if let Some(mapped) = self.mapped_call(callee, args, line, env, scope) {
+            return mapped;
+        }
+        self.check_frame_apply(callee, args, line, env, scope);
+        let arg_tys = self.infer_arguments(callee, args, env, scope);
+        if arg_tys
             .iter()
-            .map(|(_, a)| self.infer_expr(a, env, scope))
-            .collect();
+            .any(|ty| matches!(ty, SoundTy::Indexed { .. }))
+        {
+            env.present.clear();
+        }
         if let Expr::Field { value, field, .. } = callee {
-            return self.infer_field_call(value, field, args, &arg_tys, line);
+            if self.is_module_or_enum(value, env) {
+                return self.infer_field_call(value, field, args, &arg_tys, line);
+            }
+            let receiver = self.infer_expr(value, env, scope);
+            return self.infer_method(&receiver, field, args, &arg_tys, line);
         }
         let Expr::Ident { name, .. } = callee else {
-            return SoundTy::Unknown;
+            let value = self.infer_expr(callee, env, scope);
+            return self.invoke_value("expression", &value, args, &arg_tys, line);
         };
-        if !self.fn_sigs.contains_key(name) {
-            if let Some(ty) = self.infer_builtin_call(
+        if let Some(output) = self.local_call(name, args, &arg_tys, line, env, scope) {
+            return output;
+        }
+        if let Some(count) = self.external_arities.get(name) {
+            self.check_fixed_arity(name, *count, args, line);
+            return SoundTy::Unknown;
+        }
+        if !self.fn_sigs.contains_key(name)
+            && let Some(ty) = self.infer_builtin_call(
                 name,
                 &arg_tys,
                 args.get(2).map(|(_, arg)| arg),
                 line,
                 scope,
-            ) {
-                return ty;
-            }
-            if name == "filter"
-                && let [(_, _), (_, predicate)] = args
-            {
-                return self.infer_filter(&arg_tys[0], predicate, line, env, scope);
-            }
+            )
+        {
+            return ty;
         }
-        self.infer_user_fn_call(name, args, &arg_tys, line, scope)
+        self.infer_user_fn_call(name, args, arg_tys, line, env, scope)
+    }
+
+    pub(super) fn infer_list_sum(&mut self, ty: &SoundTy, line: usize) -> SoundTy {
+        self.check_builtin_parameters("sum", std::slice::from_ref(ty), line, false);
+        reduction_type(ty, false).unwrap_or(SoundTy::Unknown)
     }
 
     fn infer_field_call(
@@ -68,6 +104,9 @@ impl SoundnessCtx<'_> {
             .get(&(mod_name.clone(), field.to_owned()))
             .cloned()
         {
+            if !self.check_fixed_arity(field, payload_tys.len(), args, line) {
+                return SoundTy::Unknown;
+            }
             for (exp_ty, arg_ty) in payload_tys.iter().zip(arg_tys.iter()) {
                 if !is_type_compatible(arg_ty, exp_ty, false) {
                     self.diags.push(prpl_diag::expressions::payload_type(
@@ -77,7 +116,75 @@ impl SoundnessCtx<'_> {
             }
             return SoundTy::Enum(mod_name.clone());
         }
+        if self.enums.contains_key(mod_name) {
+            self.diags.push(prpl_diag::soundness::unknown_enum_variant(
+                self.file, line, mod_name, field,
+            ));
+            return SoundTy::Unknown;
+        }
+        let before = self.diags.len();
+        let result = self.infer_module_call(mod_name, field, args, arg_tys, line);
+        if before == self.diags.len() && self.used_std.contains(mod_name) {
+            self.check_export_arity(mod_name, field, args, line);
+        }
+        result
+    }
+
+    fn infer_module_call(
+        &mut self,
+        mod_name: &str,
+        field: &str,
+        args: &[(bool, Expr)],
+        arg_tys: &[SoundTy],
+        line: usize,
+    ) -> SoundTy {
+        if self.used_std.contains(mod_name) {
+            match mod_name {
+                "gpu" if field == "dispatch" => return self.infer_dispatch(args, arg_tys, line),
+                "optimize" => return self.infer_optimize(field, args, arg_tys, line),
+                "integrate" => return self.infer_integrate(field, args, arg_tys, line),
+                "iso" => return self.infer_registry(field, arg_tys, line),
+                "decimal" => self.check_decimal_operands(field, arg_tys, line),
+                "time" => {
+                    if let Some(output) = self.infer_temporal(field, arg_tys, line) {
+                        return output;
+                    }
+                }
+                _ => {
+                    if let Some(output) = self.infer_numeric_module(mod_name, field, arg_tys, line)
+                    {
+                        return output;
+                    }
+                }
+            }
+        }
         self.infer_stdlib_field_call(mod_name, field, args, arg_tys, line)
+    }
+
+    fn infer_numeric_module(
+        &mut self,
+        module: &str,
+        field: &str,
+        args: &[SoundTy],
+        line: usize,
+    ) -> Option<SoundTy> {
+        Some(match module {
+            "math" => self.infer_math(field, args, line),
+            "stats" if prpl_stdlib::inference::arity(field).is_some() => {
+                self.infer_statistic(field, args, line)
+            }
+            "fft" => self.infer_fft(field, args, line),
+            "interpolate" => self.infer_interpolate(field, args, line),
+            "sparse" => self.infer_sparse(field, args, line),
+            "spatial" => self.infer_spatial(field, args, line),
+            "ndimage" => self.infer_ndimage(field, args, line),
+            "plot" => self.infer_plot(field, args, line),
+            "linalg" => self.infer_linalg(field, args, line),
+            "signal" => self.infer_signal(field, args, line),
+            "frame" => self.infer_frame(field, args, line),
+            "array" => self.infer_num(field, args, line),
+            _ => return None,
+        })
     }
 
     fn infer_stdlib_field_call(
@@ -92,8 +199,9 @@ impl SoundnessCtx<'_> {
             ("data", "parse" | "format") if self.used_std.contains(mod_name) => {
                 self.infer_data_codec(field, arg_tys, line)
             }
-            ("board", "put") => self.infer_board_put(arg_tys, line),
-            ("queue", "pop") => popped_type(arg_tys.first()),
+            ("board" | "map" | "queue", _) if self.used_std.contains(mod_name) => {
+                self.infer_collection_call(mod_name, field, arg_tys, line)
+            }
             ("http", "Router" | "route") if self.used_std.contains(mod_name) => {
                 self.infer_router(field, args, arg_tys, line)
             }
@@ -119,6 +227,27 @@ impl SoundnessCtx<'_> {
             ("mem", "used" | "peak" | "rss_bytes") | ("text", "byte_at" | "byte_len") => {
                 SoundTy::Int(None, None)
             }
+            _ => SoundTy::Unknown,
+        }
+    }
+
+    fn infer_collection_call(
+        &mut self,
+        module: &str,
+        field: &str,
+        args: &[SoundTy],
+        line: usize,
+    ) -> SoundTy {
+        match (module, field) {
+            ("board", "put") => self.infer_board_put(args, line),
+            ("board" | "map", "get") => {
+                let item = match args.first() {
+                    Some(SoundTy::MutContainer(_, inner)) => inner.clone(),
+                    _ => Box::new(SoundTy::Unknown),
+                };
+                SoundTy::Optional(item)
+            }
+            ("queue", "pop") => popped_type(args.first()),
             _ => SoundTy::Unknown,
         }
     }
@@ -221,14 +350,32 @@ impl SoundnessCtx<'_> {
                 .push(prpl_diag::expressions::misplaced_any(self.file, line));
             return Some(SoundTy::Unknown);
         }
+        self.builtin_result(name, arg_tys, line)
+    }
+
+    fn builtin_result(&mut self, name: &str, arg_tys: &[SoundTy], line: usize) -> Option<SoundTy> {
         match name {
             "read" => Some(SoundTy::Data),
+            "write" | "write_csv" | "write_json" => Some(SoundTy::Result(
+                Box::new(SoundTy::Bool),
+                "IoError".to_owned(),
+            )),
+            "print" | "eprint" | "assert" | "sleep" => Some(SoundTy::Void),
+            "decimal" => Some(SoundTy::Decimal),
             "read_lines" | "read_chunks" => Some(SoundTy::List(Box::new(SoundTy::Text))),
-            "now_ms" | "now_ns" | "dot_i8" | "norm2_i8" => Some(SoundTy::Int(None, None)),
+            "now_ms" | "now_ns" | "dot_i8" | "norm2_i8" | "int" | "len" | "byte_len" | "div" => {
+                Some(SoundTy::Int(None, None))
+            }
+            "text" => Some(SoundTy::Text),
+            "float" => Some(SoundTy::Float(crate::units::UnitDim::default())),
+            "range" => Some(SoundTy::List(Box::new(SoundTy::Int(None, None)))),
             "fill" => Some(SoundTy::List(Box::new(
                 arg_tys.get(1).cloned().unwrap_or(SoundTy::Int(None, None)),
             ))),
             "matmul" => self.infer_matmul_call(arg_tys, line),
+            "sum" | "mean" => arg_tys
+                .first()
+                .and_then(|ty| reduction_type(ty, name == "mean")),
             _ => None,
         }
     }
@@ -258,8 +405,9 @@ impl SoundnessCtx<'_> {
         &mut self,
         name: &str,
         args: &[(bool, Expr)],
-        arg_tys: &[SoundTy],
+        mut arg_tys: Vec<SoundTy>,
         line: usize,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
         let (Some(sigs), Some(decls)) = (
@@ -268,48 +416,55 @@ impl SoundnessCtx<'_> {
         ) else {
             return SoundTy::Unknown;
         };
-        if !self.check_call_arity(name, &decls, args, line) {
+        let count = super::methods::fixed_count(args);
+        let Some(chosen_idx) = select_overload_index(&decls, &sigs, &arg_tys, count) else {
+            self.diags.push(prpl_diag::expressions::argument_count(
+                self.file, line, name,
+            ));
+            return SoundTy::Unknown;
+        };
+        // Arity is known in the generic body, but dispatch on a bare type
+        // variable is not. Revisit this call for each concrete substitution
+        // before using an overload's result, including any error alternative.
+        if sigs.len() > 1 && matches!(arg_tys.first(), Some(SoundTy::Generic(_))) {
             return SoundTy::Unknown;
         }
-        let chosen_idx = select_overload_index(&sigs, arg_tys);
         let Some(((params, ret), decl)) = sigs.get(chosen_idx).zip(decls.get(chosen_idx)) else {
             return SoundTy::Unknown;
         };
-        let subst = self.check_call_arguments(decl, params, args, arg_tys, line, scope);
+        let fixed = decl.params.iter().take_while(|p| !p.is_rest).count();
+        if args.iter().take(fixed).any(|(spread, _)| *spread) {
+            self.diags
+                .push(prpl_diag::soundness::fixed_spread(self.file, line));
+        }
+        // A writable slot retains its declared type even when a guard refined the current value.
+        for (((writable, _), (_, arg)), actual) in params.iter().zip(args).zip(&mut arg_tys) {
+            if *writable
+                && let Expr::Ident { name, .. } = arg
+                && let Some(declared) = env.get(name)
+            {
+                actual.clone_from(declared);
+            }
+        }
+        let (subst, dims) = self.check_call_arguments(decl, params, args, &arg_tys, line, scope);
+        self.check_argument_modes(&decl.params, args, env, line);
+        let caller = self.file;
+        if let Some(path) = self
+            .fn_sources
+            .get(name)
+            .and_then(|paths| paths.get(chosen_idx))
+        {
+            self.file = path;
+        }
         self.instantiate_generic_fn_body(decl, params, ret, &subst, scope.allow_any);
-        let result = substitute_sound_ty(ret, &subst);
+        self.file = caller;
+        let mut result = substitute_sound_ty(ret, &subst);
+        dims.resolve(&mut result);
         if decl.ret.as_ref().is_some_and(|ret| ret.is_yield) {
             SoundTy::List(Box::new(result))
         } else {
             result
         }
-    }
-
-    fn check_call_arity(
-        &mut self,
-        name: &str,
-        decls: &[FnDecl],
-        args: &[(bool, Expr)],
-        line: usize,
-    ) -> bool {
-        if args.iter().any(|(sp, _)| *sp) {
-            return true;
-        }
-        let arity_ok = decls.iter().any(|d| {
-            let min_args = d
-                .params
-                .iter()
-                .filter(|p| p.default.is_none() && !p.optional && !p.is_rest)
-                .count();
-            let has_rest = d.params.iter().any(|p| p.is_rest);
-            args.len() >= min_args && (has_rest || args.len() <= d.params.len())
-        });
-        if !arity_ok {
-            self.diags.push(prpl_diag::expressions::argument_count(
-                self.file, line, name,
-            ));
-        }
-        arity_ok
     }
 
     fn check_call_arguments(
@@ -320,7 +475,8 @@ impl SoundnessCtx<'_> {
         arg_tys: &[SoundTy],
         line: usize,
         scope: EvalScope<'_>,
-    ) -> BTreeMap<String, SoundTy> {
+    ) -> (BTreeMap<String, SoundTy>, super::arrays::Dimensions) {
+        let mut dims = super::arrays::Dimensions::default();
         let mut subst = BTreeMap::new();
         let rest = decl.params.last().is_some_and(|p| p.is_rest);
         let bindings = params.iter().enumerate().chain(
@@ -349,6 +505,11 @@ impl SoundnessCtx<'_> {
                     self.file, line, aname,
                 ));
             }
+            if *arg_ty == SoundTy::Void {
+                self.diags
+                    .push(prpl_diag::soundness::void_value(self.file, line));
+                continue;
+            }
             unify_generic(exp_ty, arg_ty, &mut subst);
             let resolved_exp = substitute_sound_ty(exp_ty, &subst);
             if !*is_mut
@@ -365,23 +526,42 @@ impl SoundnessCtx<'_> {
             {
                 continue;
             }
-            if !is_type_compatible(arg_ty, &resolved_exp, *is_mut) {
-                let (code, msg) = classify_type_mismatch(
-                    arg_ty,
-                    &resolved_exp,
-                    &format!("call to '{}'", decl.name),
-                );
-                self.diags.push(prpl_diag::expressions::argument_type(
-                    self.file,
-                    line,
-                    msg,
-                    &describe_sound_ty(&resolved_exp),
-                    &describe_sound_ty(arg_ty),
-                    code,
-                ));
+            let actual = super::indexed::contextual(arg_expr, arg_ty, &resolved_exp);
+            if dims.check(
+                arg_expr,
+                &actual,
+                (*is_mut, &resolved_exp),
+                self.file,
+                line,
+                &mut self.diags,
+            ) {
+                continue;
             }
+            self.check_argument_type(&decl.name, line, &actual, &resolved_exp, *is_mut);
         }
-        subst
+        (subst, dims)
+    }
+
+    pub(super) fn check_argument_type(
+        &mut self,
+        name: &str,
+        line: usize,
+        actual: &SoundTy,
+        expected: &SoundTy,
+        is_mut: bool,
+    ) {
+        if !is_type_compatible(actual, expected, is_mut) {
+            let (code, msg) =
+                classify_type_mismatch(actual, expected, &format!("call to '{name}'"));
+            self.diags.push(prpl_diag::expressions::argument_type(
+                self.file,
+                line,
+                msg,
+                &describe_sound_ty(expected),
+                &describe_sound_ty(actual),
+                code,
+            ));
+        }
     }
 
     fn instantiate_generic_fn_body(
@@ -409,6 +589,9 @@ impl SoundnessCtx<'_> {
         for (p, (_, pty)) in decl.params.iter().zip(params.iter()) {
             if let Pattern::Ident(pname) = &p.pat {
                 inst_env.insert(pname.clone(), substitute_sound_ty(pty, subst));
+                if p.is_mut {
+                    inst_env.make_writable(&p.pat);
+                }
             }
         }
         let prev_ret = self.enter_function_result(decl, substitute_sound_ty(ret, subst));
@@ -461,23 +644,33 @@ impl SoundnessCtx<'_> {
     }
 }
 
-fn select_overload_index(sigs: &[SoundFnSig], arg_tys: &[SoundTy]) -> usize {
+fn select_overload_index(
+    decls: &[FnDecl],
+    sigs: &[SoundFnSig],
+    arg_tys: &[SoundTy],
+    count: Option<usize>,
+) -> Option<usize> {
+    let mut viable = decls
+        .iter()
+        .enumerate()
+        .filter(|(_, decl)| count.is_none_or(|n| decl.accepts_count(n)));
+    let first = viable.clone().next()?.0;
     if sigs.len() <= 1 {
-        return 0;
+        return Some(first);
     }
-    sigs.iter()
-        .position(|(params, _)| {
-            let mut s = BTreeMap::new();
-            params
-                .iter()
-                .zip(arg_tys.iter())
-                .all(|((is_mut, exp), arg)| {
-                    unify_generic(exp, arg, &mut s);
-                    let res = substitute_sound_ty(exp, &s);
-                    is_type_compatible(arg, &res, *is_mut)
-                })
-        })
-        .unwrap_or(0)
+    let matched = viable.find(|(index, _)| {
+        let (params, _) = &sigs[*index];
+        let mut s = BTreeMap::new();
+        params
+            .iter()
+            .zip(arg_tys.iter())
+            .all(|((is_mut, exp), arg)| {
+                unify_generic(exp, arg, &mut s);
+                let res = substitute_sound_ty(exp, &s);
+                is_type_compatible(arg, &res, *is_mut)
+            })
+    });
+    Some(matched.map_or(first, |(idx, _)| idx))
 }
 
 fn popped_type(queue: Option<&SoundTy>) -> SoundTy {

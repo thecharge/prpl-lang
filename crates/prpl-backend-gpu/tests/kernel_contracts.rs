@@ -56,6 +56,34 @@ fn binary_kernels_keep_the_operator_and_operand_order() {
 }
 
 #[test]
+fn web_math_is_explicit_and_target_specific() {
+    let mut matched = 0;
+    for operation in prpl_stdlib::math::OPERATIONS {
+        assert!(operation.web_math(false).is_none());
+        let Some(op) = operation.web_math(true) else {
+            continue;
+        };
+        let kernel = GpuKernelSpec {
+            name: "prpl_root".to_owned(),
+            kind: GpuKernelKind::WebMath(op),
+            local_size_x: 64,
+        };
+        assert_eq!(kernel.safe_entry_name(), "prpl_k_prpl_root");
+        let shader = emit_wgsl(&kernel).unwrap();
+        assert!(shader.contains("fn prpl_k_prpl_root("));
+        assert!(!shader.contains("PRPL_OPERATION"));
+        let mut partial = String::from("earlier");
+        assert!(prpl_backend_gpu::emit_ptx_entry(&mut partial, &kernel).is_err());
+        assert_eq!(partial, "earlier");
+        assert!(prpl_backend_gpu::emit_hip(&kernel).is_err());
+        assert!(emit_spirv_words(&kernel).is_err());
+        assert!(kernel.kind.bind(3, None, 64, 128).is_err());
+        matched += 1;
+    }
+    assert_eq!(matched, 8);
+}
+
+#[test]
 fn reject_cross_lane_and_wrong_array_inputs() {
     for body in [
         "y[i] += x[j]",

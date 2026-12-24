@@ -17,4 +17,4 @@ fails()
 // expect: defer runs on a fault
 // expect-fault: F001
 // vm-fault: F001: boom (line 11)
-// native-fault: F001: assert failed: boom (line 11)
+// native-fault: F001: boom (line 11)

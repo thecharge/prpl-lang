@@ -30,9 +30,9 @@ test `Bindings, Functions, and Checked Math` {
     port += 1
     assert(port == 445, `the next port fits the same range`)
     let channels: int(0b0001, 0x10) = 0B10_10
-    let pow_val = 2^3^2
-    let poly = 3 + 4^2
-    let sign = -5 < 0 ? -1 : 1
+    let pow_val = 2 ^ 3 ^ 2
+    let poly = 3 + 4 ^ 2
+    let sign = -5 < 0? -1: 1
     let half = div(20, 2)
     let neg = -half
     assert(channels == 10 && pow_val == 512 && poly == 19, `power and binary bounds`)
@@ -47,4 +47,4 @@ Output:
 port=445 pow=512 poly=19 sign=-1
 ```
 
-Verified test: `Bindings, Functions, and Checked Math` (`e5858cf82773`).
+Verified test: `Bindings, Functions, and Checked Math` (`677686a9ef66`).

@@ -462,7 +462,7 @@ fn value_to_prpl_literal(v: &Value) -> Option<String> {
         }
         Value::Bool(b) => Some(b.to_string()),
         Value::Null => Some("null".to_owned()),
-        Value::Text(s) => Some(quoted_text(s)),
+        Value::Text(s) | Value::JsonText(s) => Some(quoted_text(s)),
         Value::List(items) => {
             let mut parts = Vec::with_capacity(items.len());
             for item in items {

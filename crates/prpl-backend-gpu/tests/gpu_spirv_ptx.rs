@@ -37,7 +37,10 @@ fn assert_affine_ptx(ptx: &str) {
         ".version 7.0",
         ".target sm_52",
         ".reqntid 64, 1, 1",
-        "mad.lo.u32 %gid, %ctaid, %ntid, %tid;",
+        "mov.u32 %block, %ctaid.x;",
+        "mov.u32 %width, %ntid.x;",
+        "mov.u32 %thread, %tid.x;",
+        "mad.lo.u32 %gid, %block, %width, %thread;",
         ".visible .entry affine_step",
         "mul.lo.s64 %res, %val, 3;",
         "add.s64 %res, %res, 5;",
@@ -73,6 +76,7 @@ for i in 1..17 {
     validate_spirv_words(&spirv).expect("spirv valid");
 
     assert_affine_ptx(&emit_ptx(&kernel).expect("emit ptx"));
+    assert_eq!(GpuBackend.emit(&pir).unwrap(), emit_ptx(&kernel).unwrap());
     assert!(
         GpuBackend
             .emit(&pir)
@@ -134,7 +138,7 @@ for v in y {
     validate_spirv_words(&saxpy_spv).expect("saxpy spirv valid");
     let saxpy_ptx = emit_ptx(&saxpy_kernel).expect("emit saxpy ptx");
     assert!(saxpy_ptx.contains(".reqntid 64, 1, 1"));
-    assert!(saxpy_ptx.contains("mad.lo.u32 %gid, %ctaid, %ntid, %tid;"));
+    assert!(saxpy_ptx.contains("mad.lo.u32 %gid, %block, %width, %thread;"));
     assert!(saxpy_ptx.contains("mul.f32 %res, %a, %xv;"));
     assert!(saxpy_ptx.contains("add.f32 %res, %res, %yv;"));
 
@@ -300,12 +304,7 @@ fn driver() {
     assert_ne!(vm_out.exit_code, 0, "negative gpu.run count must fault");
 }
 
-fn run_lavapipe_vulkan_e2e(
-    affine_kernel: &GpuKernelSpec,
-    saxpy_kernel: &GpuKernelSpec,
-    expected_affine: &str,
-    expected_saxpy: &str,
-) {
+fn lavapipe_image() -> String {
     let config =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docker/toolchain-image");
     let result = Command::new(config)
@@ -323,6 +322,16 @@ fn run_lavapipe_vulkan_e2e(
         has_img,
         "{image} Docker image is required for spirv-val + Mesa Lavapipe Vulkan E2E (no silent skip)"
     );
+    image.to_owned()
+}
+
+fn run_lavapipe_vulkan_e2e(
+    affine_kernel: &GpuKernelSpec,
+    saxpy_kernel: &GpuKernelSpec,
+    expected_affine: &str,
+    expected_saxpy: &str,
+) {
+    let image = lavapipe_image();
     let dir = tempdir().expect("tmp");
     #[cfg(unix)]
     {
@@ -343,28 +352,40 @@ fn run_lavapipe_vulkan_e2e(
         .join("../../scripts/run_vulkan_compute.c")
         .canonicalize()
         .expect("runner c");
+    let adapter = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../runtime/vulkan")
+        .canonicalize()
+        .expect("Vulkan adapter");
+    let root = adapter.parent().unwrap().parent().unwrap();
+    let check = root.join("scripts/verify_vulkan.sh");
+    let lifecycle = root.join("tests/hooks/vulkan_lifecycle.c");
 
     let out = Command::new("docker")
         .args([
             "run",
             "--rm",
+            "--network=none",
+            "--pull=never",
             "-e",
             "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json",
             "-v",
             &format!("{}:/spv:ro", dir.path().display()),
             "-v",
             &format!("{}:/runner.c:ro", runner_c.display()),
-            image,
+            "-v",
+            &format!("{}:/vk:ro", adapter.display()),
+            "-v",
+            &format!("{}:/lifecycle.c:ro", lifecycle.display()),
+            "-v",
+            &format!("{}:/verify.sh:ro", check.display()),
+            &image,
             "bash",
             "-c",
             "set -euo pipefail; \
              spirv-val /spv/affine_step.spv; \
              spirv-val /spv/saxpy.spv; \
-             cd `$(mktemp -d)`; \
-             clang-16 -std=c11 -O2 -Wall -Wextra -Werror /runner.c -lvulkan -o ./vk_run; \
-             ./vk_run /spv/affine_step.spv affine_step 16; \
-             echo ---SAXPY---; \
-             ./vk_run /spv/saxpy.spv saxpy 16 saxpy_f32 2.0",
+             cd $(mktemp -d); \
+             bash /verify.sh",
         ])
         .output()
         .expect("run spirv-val + lavapipe");
@@ -375,6 +396,7 @@ fn run_lavapipe_vulkan_e2e(
         String::from_utf8_lossy(&out.stderr)
     );
     let combined = String::from_utf8_lossy(&out.stdout);
+    eprint!("{}", String::from_utf8_lossy(&out.stderr));
     let (got_affine, got_saxpy) = combined
         .split_once("---SAXPY---\n")
         .expect("expected ---SAXPY--- marker");

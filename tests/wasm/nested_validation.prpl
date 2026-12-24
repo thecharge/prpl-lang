@@ -1,0 +1,18 @@
+// level: 2
+type Small = int(0, 9)
+type Row = { score: Small?, tags: text(1, 2)[], samples: int(1, 5)[2, 2] }
+
+type Check = { rows: Row[] }
+let invalid = { rows: [
+        { score: 2, tags: [`ok`], samples: [[1, 2], [5, 4]] },
+        { score: null, tags: [`ok`], samples: [[1, 2], [5, 6]] }
+    ] } as Check
+if invalid is ValidationError { print(invalid.path) } else { print(`accepted`) }
+let repaired = { rows: [
+        { score: 9, tags: [`ok`], samples: [[1, 2], [5, 4]] }
+    ] } as Check
+if repaired is ValidationError { print(`failed`) } else { print(`ok`) }
+print([`1`, `x`, `2`].map(s => (s as int) or 0).sum())
+// expect: rows[1].samples[1][1]
+// expect: ok
+// expect: 3

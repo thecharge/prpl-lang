@@ -1,0 +1,62 @@
+/// Edge-aligned PWM with integer clock division. Counts are lengths, not register encodings.
+export type PwmClock = { hz: int, max_divider: int, max_ticks: int }
+
+export type PwmTiming = { divider: int, period_ticks: int, active_ticks: int }
+
+fn clock_valid(clock: PwmClock): bool {
+    if clock.hz < 1 || clock.hz > 4294967295 { return false }
+    if clock.max_divider < 1 || clock.max_divider > 65536 { return false }
+    return clock.max_ticks > 0 && clock.max_ticks <= 4294967295
+}
+
+/// Choose the smallest fitting divider for exact frequency and duty. One permille is 0.1 percent.
+export fn pwm_timing(clock: PwmClock, hz: int, permille: int): PwmTiming? {
+    if !clock_valid(clock) || hz < 1 || hz > clock.hz { return null }
+    if permille < 0 || permille > 1000 || clock.hz % hz != 0 { return null }
+    let cycles = div(clock.hz, hz)
+    let minimum = div(cycles + clock.max_ticks - 1, clock.max_ticks)
+    let maximum = cycles < clock.max_divider? cycles: clock.max_divider
+    if minimum > maximum { return null }
+    for divider in minimum..=maximum {
+        if cycles % divider == 0 {
+            let ticks = div(cycles, divider)
+            let active = ticks * permille
+            if active % 1000 == 0 {
+                return { divider: divider, period_ticks: ticks, active_ticks: div(active, 1000) }
+            }
+        }
+    }
+    return null
+}
+
+/// The adapter commits all three settings together. It must handle constant low and high explicitly.
+export fn pwm_set(clock: PwmClock, hz: int, permille: int, apply: fn(PwmTiming): bool): PwmTiming? {
+    let timing = pwm_timing(clock, hz, permille) or return
+    if !apply(timing) { return null }
+    return timing
+}
+
+/// Two measured reference points from the same unipolar ADC channel and gain setting.
+export type AdcCalibration = { low_raw: int, high_raw: int, low_uv: int, high_uv: int }
+
+export type AdcSample = { raw: int, microvolts: int }
+
+fn adc_valid(cal: AdcCalibration): bool {
+    if cal.low_raw < 0 || cal.high_raw > 16777215 || cal.low_raw >= cal.high_raw { return false }
+    return cal.low_uv >= 0 && cal.low_uv < cal.high_uv && cal.high_uv <= 1000000000
+}
+
+/// Interpolate to the nearest microvolt, rounding ties up. Reject extrapolation.
+export fn adc_calibrate(cal: AdcCalibration, raw: int): AdcSample? {
+    if !adc_valid(cal) || raw < cal.low_raw || raw > cal.high_raw { return null }
+    let span = cal.high_raw - cal.low_raw
+    let scaled = (raw - cal.low_raw) * (cal.high_uv - cal.low_uv)
+    return { raw: raw, microvolts: cal.low_uv + div(scaled + div(span, 2), span) }
+}
+
+/// The adapter validates channel availability and returns a negative number on failure.
+export fn adc_read(channel: int, cal: AdcCalibration, read_raw: fn(int): int): AdcSample? {
+    if channel < 0 || !adc_valid(cal) { return null }
+    let raw = read_raw(channel)
+    return adc_calibrate(cal, raw)
+}

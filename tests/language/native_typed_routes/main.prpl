@@ -1,0 +1,48 @@
+use `std/board`
+use `std/http`
+
+let state: Board<int> = board.open()
+
+@get(`/items/*`)
+fn other(req: record): record {
+    return http.json(200, { kind: `wildcard` })
+}
+
+@get(`/items/:int`)
+fn item(req: record): record {
+    let n = board.get(state, `version`) or 0
+    return http.json(200, { kind: `integer`, version: n })
+}
+
+@get(`/items/42`)
+fn update(req: record): record {
+    let n = board.get(state, `version`) or 0
+    board.put(state, `version`, n + 1)
+    return http.json(200, { kind: `literal`, version: n + 1 })
+}
+
+@get(`/assets/*`)
+fn asset(req: record): record {
+    return http.json(200, { kind: `asset` })
+}
+
+@get(`/hold`)
+fn hold(req: record): record {
+    let before = board.get(state, `version`) or 0
+    sleep(120)
+    let after = board.get(state, `version`) or 0
+    return http.json(200, { before: before, after: after })
+}
+
+@get(`/assets/write`)
+fn write_asset(req: record): record {
+    return update(req)
+}
+
+fn main(args: text[]) {
+    let port = args.get(0) or exit `port required`
+    let maximum = int(args.get(1) or `0`)
+    let reads = [`GET /items/:int`, `GET /assets/*`, `GET /hold`]
+    let served = http.serve(`127.0.0.1:{port}`, http.app(), maximum, { read_routes: reads }) or exit `server failed`
+    print(served)
+}

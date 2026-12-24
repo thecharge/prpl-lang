@@ -11,6 +11,7 @@ name = "prpl"
 path = "src/main.rs"
 
 [dependencies]
+object = { version = "0.36.7", default-features = false, features = ["elf", "read_core"] }
 prpl-backend.workspace = true
 prpl-backend-c11.workspace = true
 prpl-backend-cranelift.workspace = true

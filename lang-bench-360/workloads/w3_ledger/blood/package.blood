@@ -1,0 +1,5 @@
+Package {
+    name: "w3_blood"
+    version: "0.1.0"
+    entry: "w3_blood.main"
+}

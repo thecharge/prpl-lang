@@ -1,7 +1,7 @@
 //! Expression, pattern, and string-interpolation parsing for PRPL (`S-SYN-8`).
 
 use crate::ast::{
-    BinOp, CapSpec, Expr, ForKind, IndexItem, IsTarget, LambdaBody, ListPatItem, OrAction, Pattern,
+    BinOp, CapSpec, Expr, ForKind, IndexItem, IsTarget, LambdaBody, ListPatItem, Pattern,
     RecPatField, RecordFieldInit, StrPart, UnaryOp,
 };
 use crate::interp_fmt::{decode_escape, interpolation_end, split_interp_format_spec};
@@ -15,6 +15,7 @@ impl Parser<'_> {
             self.leave_depth();
             return Expr::Null { line };
         }
+        let siblings = std::mem::take(&mut self.expr_height);
         let res = if self.at(SyntaxKind::KwFor) {
             self.parse_for_expr()
         } else if self.is_lambda_start() {
@@ -23,7 +24,12 @@ impl Parser<'_> {
             self.parse_or_expr()
         };
         self.leave_depth();
-        res
+        self.expr_height = siblings.max(self.expr_height);
+        if self.depth_exceeded {
+            Expr::Null { line }
+        } else {
+            res
+        }
     }
 
     fn is_lambda_start(&self) -> bool {
@@ -72,7 +78,8 @@ impl Parser<'_> {
 
     fn parse_for_expr(&mut self) -> Expr {
         let line = self.bump().line;
-        if self.at(SyntaxKind::LBrace) {
+        let for_in = self.is_for_in_header();
+        if self.at(SyntaxKind::LBrace) && !for_in {
             let body = self.parse_block();
             return Expr::For {
                 kind: ForKind::Forever,
@@ -80,7 +87,7 @@ impl Parser<'_> {
                 line,
             };
         }
-        if self.is_for_in_header() {
+        if for_in {
             let pat = self.parse_pattern();
             self.expect(SyntaxKind::KwIn, "'in'");
             let iter = self.parse_expr();
@@ -139,112 +146,12 @@ impl Parser<'_> {
         }
     }
 
-    fn parse_or_expr(&mut self) -> Expr {
-        let mut left = self.parse_ternary_expr();
-        while self.at(SyntaxKind::KwOr) {
-            let line = self.bump().line;
-            let action = match self.cur().kind {
-                SyntaxKind::KwReturn => {
-                    self.bump();
-                    if self.is_or_action_end() {
-                        OrAction::Return(None)
-                    } else {
-                        OrAction::Return(Some(Box::new(self.parse_ternary_expr())))
-                    }
-                }
-                SyntaxKind::KwExit => {
-                    self.bump();
-                    if self.is_or_action_end() {
-                        OrAction::Exit(None)
-                    } else {
-                        OrAction::Exit(Some(Box::new(self.parse_ternary_expr())))
-                    }
-                }
-                SyntaxKind::KwSkip => {
-                    self.bump();
-                    OrAction::Skip
-                }
-                SyntaxKind::KwStop => {
-                    self.bump();
-                    OrAction::Stop
-                }
-                _ => OrAction::Default(Box::new(self.parse_ternary_expr())),
-            };
-            let is_terminal = !matches!(action, OrAction::Default(_));
-            left = Expr::Or {
-                left: Box::new(left),
-                action,
-                line,
-            };
-            if is_terminal {
-                break;
-            }
-        }
-        left
-    }
-
-    fn parse_ternary_expr(&mut self) -> Expr {
-        let cond = self.parse_pipe_expr();
-        if self.at(SyntaxKind::Question) {
-            let line = self.bump().line;
-            self.skip_blank_lines();
-            let then_expr = self.parse_expr();
-            self.skip_blank_lines();
-            self.expect(SyntaxKind::Colon, "':'");
-            self.skip_blank_lines();
-            let else_expr = self.parse_ternary_expr();
-            return Expr::Ternary {
-                cond: Box::new(cond),
-                then_expr: Box::new(then_expr),
-                else_expr: Box::new(else_expr),
-                line,
-            };
-        }
-        cond
-    }
-
-    fn is_or_action_end(&self) -> bool {
-        matches!(
-            self.cur().kind,
-            SyntaxKind::Newline
-                | SyntaxKind::RBrace
-                | SyntaxKind::RParen
-                | SyntaxKind::RBracket
-                | SyntaxKind::Comma
-                | SyntaxKind::Eof
-                | SyntaxKind::Semicolon
-        )
-    }
-
-    fn parse_pipe_expr(&mut self) -> Expr {
-        let mut left = self.parse_logic_or();
-        loop {
-            let saved = self.pos;
-            while self.at(SyntaxKind::Newline) {
-                self.bump();
-            }
-            if self.at(SyntaxKind::PipeGt) {
-                let line = self.bump().line;
-                let right = self.parse_logic_or();
-                left = Expr::Pipe {
-                    left: Box::new(left),
-                    right: Box::new(right),
-                    line,
-                };
-            } else {
-                self.pos = saved;
-                break;
-            }
-        }
-        left
-    }
-
-    fn parse_logic_or(&mut self) -> Expr {
+    pub(super) fn parse_logic_or(&mut self) -> Expr {
         let mut left = self.parse_logic_and();
         while self.at(SyntaxKind::PipePipe) {
             let line = self.bump().line;
             self.skip_blank_lines();
-            let right = self.parse_logic_and();
+            let right = self.extend_expr(line, Self::parse_logic_and);
             left = Expr::Binary {
                 op: BinOp::Or,
                 left: Box::new(left),
@@ -256,11 +163,11 @@ impl Parser<'_> {
     }
 
     fn parse_logic_and(&mut self) -> Expr {
-        let mut left = self.parse_equality();
+        let mut left = self.parse_mask();
         while self.at(SyntaxKind::AmpAmp) {
             let line = self.bump().line;
             self.skip_blank_lines();
-            let right = self.parse_equality();
+            let right = self.extend_expr(line, Self::parse_mask);
             left = Expr::Binary {
                 op: BinOp::And,
                 left: Box::new(left),
@@ -271,7 +178,7 @@ impl Parser<'_> {
         left
     }
 
-    fn parse_equality(&mut self) -> Expr {
+    pub(super) fn parse_equality(&mut self) -> Expr {
         let left = self.parse_comparison();
         let op = match self.cur().kind {
             SyntaxKind::EqEq => BinOp::Eq,
@@ -280,7 +187,7 @@ impl Parser<'_> {
         };
         let line = self.bump().line;
         self.skip_blank_lines();
-        let right = self.parse_comparison();
+        let right = self.extend_expr(line, Self::parse_comparison);
         if matches!(self.cur().kind, SyntaxKind::EqEq | SyntaxKind::BangEq) {
             self.diags.push(prpl_diag::syntax::chained_equality(
                 self.file,
@@ -299,7 +206,7 @@ impl Parser<'_> {
         let left = self.parse_range();
         if self.at(SyntaxKind::KwIs) {
             let line = self.bump().line;
-            let target = self.parse_is_target();
+            let target = self.extend_expr(line, Self::parse_is_target);
             return Expr::Is {
                 expr: Box::new(left),
                 target,
@@ -315,7 +222,7 @@ impl Parser<'_> {
         };
         let line = self.bump().line;
         self.skip_blank_lines();
-        let right = self.parse_range();
+        let right = self.extend_expr(line, Self::parse_range);
         if matches!(
             self.cur().kind,
             SyntaxKind::Lt | SyntaxKind::LtEq | SyntaxKind::Gt | SyntaxKind::GtEq
@@ -364,7 +271,7 @@ impl Parser<'_> {
         {
             let inclusive = self.cur().kind == SyntaxKind::DotDotEq;
             let line = self.bump().line;
-            let right = self.parse_cast();
+            let right = self.extend_expr(line, Self::parse_cast);
             return Expr::Range {
                 start: Box::new(left),
                 end: Box::new(right),
@@ -376,10 +283,10 @@ impl Parser<'_> {
     }
 
     fn parse_cast(&mut self) -> Expr {
-        let left = self.parse_additive();
+        let left = self.parse_shift();
         if self.at(SyntaxKind::KwAs) {
             let line = self.bump().line;
-            let ty = self.parse_type_expr();
+            let ty = self.extend_expr(line, Self::parse_type_expr);
             return Expr::As {
                 expr: Box::new(left),
                 ty,
@@ -389,7 +296,7 @@ impl Parser<'_> {
         left
     }
 
-    fn parse_additive(&mut self) -> Expr {
+    pub(super) fn parse_additive(&mut self) -> Expr {
         let mut left = self.parse_multiplicative();
         while matches!(self.cur().kind, SyntaxKind::Plus | SyntaxKind::Minus) {
             let op = if self.cur().kind == SyntaxKind::Plus {
@@ -399,7 +306,7 @@ impl Parser<'_> {
             };
             let line = self.bump().line;
             self.skip_blank_lines();
-            let right = self.parse_multiplicative();
+            let right = self.extend_expr(line, Self::parse_multiplicative);
             left = Expr::Binary {
                 op,
                 left: Box::new(left),
@@ -423,7 +330,7 @@ impl Parser<'_> {
             };
             let line = self.bump().line;
             self.skip_blank_lines();
-            let right = self.parse_unary();
+            let right = self.extend_expr(line, Self::parse_unary);
             left = Expr::Binary {
                 op,
                 left: Box::new(left),
@@ -435,11 +342,14 @@ impl Parser<'_> {
     }
 
     fn parse_unary(&mut self) -> Expr {
-        if matches!(self.cur().kind, SyntaxKind::Minus | SyntaxKind::Bang) {
-            let op = if self.cur().kind == SyntaxKind::Minus {
-                UnaryOp::Neg
-            } else {
-                UnaryOp::Not
+        if matches!(
+            self.cur().kind,
+            SyntaxKind::Minus | SyntaxKind::Bang | SyntaxKind::Tilde
+        ) {
+            let op = match self.cur().kind {
+                SyntaxKind::Minus => UnaryOp::Neg,
+                SyntaxKind::Tilde => UnaryOp::Complement,
+                _ => UnaryOp::Not,
             };
             let line = self.bump().line;
             if matches!(op, UnaryOp::Neg)
@@ -451,12 +361,13 @@ impl Parser<'_> {
                 let end = self.bump().span.end;
                 let unit = self.parse_opt_unit_suffix(end);
                 return Expr::Int {
+                    unsigned_pattern: false,
                     value: i64::MIN,
                     unit,
                     line,
                 };
             }
-            let expr = self.parse_unary();
+            let expr = self.parse_nested_unary(line);
             return Expr::Unary {
                 op,
                 expr: Box::new(expr),
@@ -466,12 +377,22 @@ impl Parser<'_> {
         self.parse_power()
     }
 
+    fn parse_nested_unary(&mut self, line: usize) -> Expr {
+        if !self.enter_depth() {
+            self.leave_depth();
+            return Expr::Null { line };
+        }
+        let operand = self.extend_expr(line, Self::parse_unary);
+        self.leave_depth();
+        operand
+    }
+
     fn parse_power(&mut self) -> Expr {
         let base = self.parse_postfix();
         if self.at(SyntaxKind::Caret) {
             let line = self.bump().line;
             self.skip_blank_lines();
-            let exp = self.parse_unary();
+            let exp = self.parse_nested_unary(line);
             return Expr::Binary {
                 op: BinOp::Pow,
                 left: Box::new(base),
@@ -486,13 +407,13 @@ impl Parser<'_> {
         let mut expr = self.parse_primary();
         loop {
             if self.at(SyntaxKind::LParen) {
-                expr = self.parse_call_suffix(expr);
+                expr = self.extend_expr(self.cur().line, |p| p.parse_call_suffix(expr));
             } else if self.at(SyntaxKind::LBracket) {
-                expr = self.parse_index_suffix(expr);
+                expr = self.extend_expr(self.cur().line, |p| p.parse_index_suffix(expr));
             } else if self.at(SyntaxKind::Dot) {
                 let line = self.bump().line;
                 let span = Some(self.cur().span);
-                let field = self.expect_field_name();
+                let field = self.extend_expr(line, Self::expect_field_name);
                 expr = Expr::Field {
                     span,
                     value: Box::new(expr),
@@ -511,8 +432,18 @@ impl Parser<'_> {
         self.skip_newlines();
         let mut args = Vec::new();
         while !self.at(SyntaxKind::RParen) && !self.at(SyntaxKind::Eof) {
-            let is_spread = self.eat(SyntaxKind::DotDotDot);
-            args.push((is_spread, self.parse_expr()));
+            if self.eat(SyntaxKind::KwMut) {
+                let marked = Expr::Ident {
+                    mut_arg: true,
+                    line: self.cur().line,
+                    span: Some(self.cur().span),
+                    name: self.expect_ident("mutable argument name"),
+                };
+                args.push((false, marked));
+            } else {
+                let is_spread = self.eat(SyntaxKind::DotDotDot);
+                args.push((is_spread, self.parse_expr()));
+            }
             self.skip_newlines();
             if !self.eat(SyntaxKind::Comma) {
                 break;
@@ -664,6 +595,7 @@ impl Parser<'_> {
             }
             SyntaxKind::StringLit | SyntaxKind::RawStringLit => self.parse_string_expr(),
             SyntaxKind::Ident => Expr::Ident {
+                mut_arg: false,
                 span: Some(self.cur().span),
                 name: self.bump().text,
                 line,
@@ -699,7 +631,12 @@ impl Parser<'_> {
             return Expr::Null { line };
         };
         let unit = self.parse_opt_unit_suffix(tok.span.end);
-        Expr::Int { value, unit, line }
+        Expr::Int {
+            unsigned_pattern: value < 0,
+            value,
+            unit,
+            line,
+        }
     }
 
     fn parse_float_lit(&mut self) -> Expr {
@@ -711,7 +648,10 @@ impl Parser<'_> {
     }
 
     fn parse_opt_unit_suffix(&mut self, prev_end: usize) -> Option<String> {
-        if self.at(SyntaxKind::Lt) && self.cur().span.start == prev_end {
+        if self.at(SyntaxKind::Lt)
+            && self.cur().span.start == prev_end
+            && self.peek_kind(1) != SyntaxKind::Lt
+        {
             self.bump();
             Some(self.scan_unit_until_gt())
         } else {
@@ -757,6 +697,7 @@ impl Parser<'_> {
                     self.parse_expr()
                 } else {
                     Expr::Ident {
+                        mut_arg: false,
                         span,
                         name: name.clone(),
                         line: fline,

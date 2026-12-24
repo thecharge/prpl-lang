@@ -38,7 +38,7 @@ impl Vm<'_> {
             )),
             Value::Stream(op) => LoopInput::Stream(op),
             Value::List(items) => LoopInput::Items(Box::new(items.into_iter())),
-            Value::Text(text) => {
+            Value::Text(text) | Value::JsonText(text) => {
                 let items: Vec<_> = text.chars().map(|c| Value::Text(c.to_string())).collect();
                 LoopInput::Items(Box::new(items.into_iter()))
             }

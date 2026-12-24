@@ -2,6 +2,192 @@
 use super::*;
 
 #[test]
+fn interpreter_reports_recursion_before_exhausting_the_callers_stack() {
+    std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(|| {
+            let depth = prpl_constants::memory::VM_CALL_LIMIT;
+            let code =
+                "fn down(n: int): int {\n    if n == 0 { return 7 }\n    return down(n - 1) + 0\n}\n";
+            let cfg = VmConfig::default();
+            for n in [depth - 1, depth, 10_000, 20] {
+                let source = format!("{code}defer print(`cleanup`)\nprint(down({n}))\n");
+                let parsed = prpl_syntax::parse(&source, "depth.prpl");
+                assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+                let out = run_bundle(parsed.program, &cfg);
+                if n < depth {
+                    assert_eq!(out.exit_code, 0);
+                    assert_eq!(out.stdout, "7\ncleanup\n");
+                } else {
+                    assert_eq!(out.exit_code, 2);
+                    assert_eq!(out.stdout, "cleanup\n");
+                    assert_eq!(
+                        out.fault,
+                        Some(VmFault::new(
+                            prpl_diag::code::F008,
+                            3,
+                            prpl_diag::runtime::CALL_DEPTH,
+                        ))
+                    );
+                }
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn scalar_slots_exclude_closure_maps_and_clones_keep_captures() {
+    assert!(size_of::<Value>() <= 10 * size_of::<u64>());
+    let src = "let n = 3\nlet f = (x: int) => x + n\nlet g = f\nprint(f(2), g(4))";
+    let parsed = prpl_syntax::parse(src, "capture.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let outcome = run_bundle(parsed.program, &VmConfig::default());
+    assert_eq!(outcome.stdout, "5 7\n");
+}
+
+#[test]
+fn owned_bundle_moves_bodies_and_preserves_entry_order() {
+    let source = "print(first())\nexport fn first(): int { return 7 }\nprint(8)\n";
+    let parsed = prpl_syntax::parse(source, "move.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let cfg = VmConfig::default();
+    assert_eq!(run_bundle(parsed.program.clone(), &cfg).stdout, "7\n8\n");
+    let Item::Export { item, .. } = &parsed.program.items[1] else {
+        panic!()
+    };
+    let Item::FnDecl(decl) = item.as_ref() else {
+        panic!()
+    };
+    let statements = decl.body.stmts.as_ptr();
+    let mut vm = Vm::new(&cfg);
+    let entry = vm.take_declarations(parsed.program);
+    assert_eq!(entry.items.len(), 2);
+    assert_eq!(vm.functions["first"][0].body.stmts.as_ptr(), statements);
+}
+
+#[test]
+fn streamed_output_preserves_lines_and_prior_output_on_exit() {
+    let cfg = VmConfig::default();
+    for ending in ["", "exit `finished`", "assert(false, `stop`)"] {
+        let src = format!("print(`α`)\nprint(7, `β`)\nprint(``)\n{ending}\n");
+        let program = prpl_syntax::parse(&src, "stream.prpl").program;
+        let reference = run_bundle(program.clone(), &cfg);
+        let mut bytes = Vec::new();
+        let actual = run_bundle_to(program, &cfg, &mut bytes);
+        assert_eq!(reference.stdout, "α\n7 β\n\n");
+        assert_eq!(bytes, reference.stdout.as_bytes());
+        assert_eq!(actual.exit_code, reference.exit_code);
+        assert_eq!(actual.exit_message, reference.exit_message);
+        assert!(actual.stdout.is_empty());
+    }
+}
+
+#[test]
+fn short_output_stops_at_first_write_failure() {
+    let parsed = prpl_syntax::parse("print(`a`)\nprint(`long`)\nexit `late`", "short.prpl");
+    let mut buffer = [0; 4];
+    let outcome = run_bundle_to(parsed.program, &VmConfig::default(), &mut &mut buffer[..]);
+    assert_eq!(&buffer, b"a\nlo");
+    assert_eq!(outcome.exit_code, 2);
+    assert!(outcome.stdout.is_empty());
+    let fault = outcome.fault.unwrap();
+    assert_eq!(fault.line, 2);
+    assert_eq!(fault.code, prpl_diag::code::F001);
+}
+
+#[test]
+fn interrupted_wave_restores_parent_scope_and_yields() {
+    let parsed = prpl_syntax::parse(
+        "let results = for i in 0..4 cap 4 { let xs = [i, i + 1] yield xs }",
+        "cancel.prpl",
+    );
+    let Item::Stmt(stmt) = &parsed.program.items[0] else {
+        panic!("expected loop binding")
+    };
+    for backend in ["tree", "slab", "fixed_slab"] {
+        let mut interrupted = 0;
+        for max_steps in 1..100 {
+            let cfg = VmConfig {
+                max_steps,
+                memory: Some(MemoryPlan {
+                    root: "caller".into(),
+                    backend: backend.into(),
+                    owners: std::collections::BTreeMap::new(),
+                    overrides: std::collections::BTreeMap::new(),
+                }),
+                ..VmConfig::default()
+            };
+            let mut vm = Vm::new(&cfg);
+            vm.boundaries.push(MemBoundary::new(4096));
+            vm.yield_line = 42;
+            vm.yield_buf = Some(vec![Value::Int(73)]);
+            vm.push_mem_scope();
+            assert!(vm.charge_alloc(32, 1).is_ok());
+            match vm.exec_stmt(stmt) {
+                Control::Next => break,
+                Control::Fault(f) => assert_eq!(f.code, "F006"),
+                other => panic!("unexpected {other:?}"),
+            }
+            interrupted += 1;
+            assert_eq!(vm.yield_line, 42);
+            assert_eq!(vm.yield_buf, Some(vec![Value::Int(73)]));
+            assert_eq!(vm.live_bytes, 32, "step {max_steps}");
+            vm.pop_mem_scope(0);
+            assert_eq!(vm.live_bytes, 0, "step {max_steps}");
+            assert_eq!(vm.boundaries[0].used_bytes, 0);
+            assert_eq!(vm.slots.acquired, vm.slots.released);
+        }
+        // The binding takes one step, then each round and inner let take one each.
+        assert_eq!(interrupted, 8);
+    }
+}
+
+#[test]
+fn rejected_range_leaves_nested_accounts_unchanged() {
+    let cfg = VmConfig {
+        global_mem_budget: Some(64),
+        ..VmConfig::default()
+    };
+    let mut vm = Vm::new(&cfg);
+    vm.boundaries.push(MemBoundary::new(48));
+    vm.push_mem_scope();
+    assert!(vm.range_values(0, 2, false, 1).is_ok());
+    vm.boundaries.push(MemBoundary::new(64));
+    assert!(matches!(
+        vm.range_values(0, 1, false, 2),
+        Err(Control::MemFull(_))
+    ));
+    assert_eq!(vm.boundaries[0].used_bytes, 32);
+    assert_eq!(vm.boundaries[1].used_bytes, 0);
+    assert_eq!(vm.live_bytes, 32);
+    assert_eq!(vm.probe.bytes, 32);
+    assert_eq!(vm.slots.acquired, 2);
+    vm.boundaries.pop();
+    vm.pop_mem_scope(0);
+    assert_eq!(vm.live_bytes, 0);
+    assert_eq!(vm.boundaries[0].used_bytes, 0);
+}
+
+#[test]
+fn rejected_range_leaves_global_budget_available() {
+    let cfg = VmConfig {
+        global_mem_budget: Some(64),
+        ..VmConfig::default()
+    };
+    let mut vm = Vm::new(&cfg);
+    assert!(matches!(
+        vm.range_values(0, i64::MAX / 16, false, 3),
+        Err(Control::Fault(_))
+    ));
+    assert_eq!(vm.probe.bytes, 0);
+    assert!(vm.range_values(0, 6, false, 4).is_ok());
+    assert_eq!(vm.live_bytes, 64);
+    assert_eq!(vm.slots.released, 0);
+}
+
+#[test]
 fn empty_or_disabled_spans_do_not_pop_an_active_trace() {
     for enabled in [false, true] {
         let config = VmConfig {
@@ -104,6 +290,7 @@ fn packed_arguments_keep_their_storage_in_records() {
     let floats = Arc::new(crate::float_row::FloatRow::plain(vec![1.25, 2.5]));
     vm.scopes[0].insert("input".into(), Value::FloatList(floats.clone()));
     let ident = |name: &str| Expr::Ident {
+        mut_arg: false,
         span: None,
         name: name.into(),
         line: 1,

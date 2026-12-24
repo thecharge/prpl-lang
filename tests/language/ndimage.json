@@ -1,0 +1,23 @@
+{
+  "E005": [
+    "ndimage.label([[1.0]])",
+    "ndimage.label([[1.0]],`four`)",
+    "ndimage.gaussian_filter([1.0],1.0,`wrap`)",
+    "ndimage.gaussian_filter([[1.0]],1.0,1.0)"
+  ],
+  "E002": [
+    "ndimage.labels([[1.0]],4)"
+  ],
+  "F009": [
+    "ndimage.label([],4)",
+    "ndimage.label([[]],4)",
+    "ndimage.label([[1.0],[1.0,2.0]],8)",
+    "ndimage.label([[math.sqrt(-1.0)]],8)",
+    "ndimage.label([[0.0]],6)",
+    "ndimage.gaussian_filter([[1.0]],-0.1,`reflect`)",
+    "ndimage.gaussian_filter([[1.0]],64.1,`reflect`)",
+    "ndimage.gaussian_filter([[1.0]],math.sqrt(-1.0),`reflect`)",
+    "ndimage.gaussian_filter([[1.0]],1.0,`none`)",
+    "ndimage.gaussian_filter(fill(257,fill(256,1.0)),64.0,`wrap`)"
+  ]
+}

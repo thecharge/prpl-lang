@@ -1,0 +1,59 @@
+## Read the clock
+
+A timestamp describes when something happened. Measure a duration with `time.monotonic_ns()` instead.
+It never requests network time. Imports, checking, compilation and formatting also work offline.
+
+Save this program as `main.prpl`. First run it without an `[ntp]` section.
+
+```prpl
+{source}
+```
+
+With only the host clock available, the program prints these lines.
+
+```text
+{output}
+```
+
+To request a sample, add these settings to the project's `pkg.toml`.
+Replace the loopback address and port with your server's address and port.
+The example uses a local test responder. PRPL does not start a server.
+
+```toml
+[capabilities]
+net = true
+
+[ntp]
+host = "127.0.0.1"
+port = 123
+deadline_ms = 1000
+retries = 1
+```
+
+Run the program again. Rebuild standalone executables after changing these settings.
+When the server answers the first request with a valid sample, the program prints these lines.
+
+```text
+ntp unauthenticated 1
+received network time
+```
+
+The client reads the host first. Only the configured server receives requests.
+The default port is 123. A deadline of 1 to 10,000 milliseconds covers lookup and all attempts.
+The defaults are 1,000 milliseconds and zero retries. You can request up to three retries.
+The native client runs on supported Unix hosts. The browser reports network time as unavailable.
+
+| Field | How to use it |
+| --- | --- |
+| `host_ms` | Keep the original reading for comparison. |
+| `epoch_ms` | Use the selected time. A failed request preserves the original reading. |
+| `source`, `quality` | Check for `host local`, `host fallback` or `ntp unauthenticated`. |
+| `synchronized`, `reason` | Reject a fallback when a network sample is required. Inspect the reason on failure. |
+| `attempts`, `stratum` | Count requests and read the responding server's distance from its reference clock. |
+| `offset_us`, `delay_us` | Read the estimated correction and round-trip delay in microseconds. |
+| `uncertainty_us` | Estimate uncertainty from half the delay, root distance and microsecond rounding. |
+
+Use the last three measurements only when `synchronized` is true.
+A valid response gives a timing estimate. It cannot establish the server's identity.
+No read changes the system clock. `time.utc_now_ms()` and `time.utc_now_ns()` follow the same selection policy.
+Use `time.sample()` when you need the source or the reason for a fallback.

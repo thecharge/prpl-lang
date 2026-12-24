@@ -1,0 +1,60 @@
+test `USB endpoint zero rejects invalid packet sizes and stale status completions` {
+    assert(usb_control_open(0) == null && usb_control_open(12) == null, `bad sizes`)
+    assert(usb_control_open(16) != null && usb_control_open(32) != null, `full speed sizes`)
+    let initial = usb_control_open(64)
+    assert(initial != null, `64 bytes`)
+    let idle = initial or return
+    let bad = usb_control_setup(idle, [0, 5, 128, 0, 0, 0, 0, 0])
+    assert(bad.phase is UsbPhase.Stalled, `address overflow`)
+    let a = usb_control_setup(bad, [0, 5, 12, 0, 0, 0, 0, 0])
+    assert(a.address.active == 0 && a.phase is UsbPhase.StatusIn, `status deferred`)
+    let retry = usb_control_packet(a, a.transfer, true, 0, false)
+    assert(retry.address.active == 0, `no ack`)
+    let b = usb_control_setup(retry, [0, 5, 21, 0, 0, 0, 0, 0])
+    let stale = usb_control_packet(b, a.transfer, true, 0, true)
+    assert(stale.address.active == 0 && (stale.address.pending or -1) == 21, `late completion`)
+    let done = usb_control_packet(stale, b.transfer, true, 0, true)
+    assert(done.address.active == 21 && done.phase is UsbPhase.Idle, `ack`)
+    let reset = usb_control_reset(b)
+    let late = usb_control_packet(reset, b.transfer, true, 0, true)
+    assert(late.address.active == 0 && late.address.pending == null, `reset`)
+}
+
+@integration
+test `USB read supports short packets and the terminating zero length packet` {
+    let initial = usb_control_open(8)
+    assert(initial != null, `eight bytes`)
+    let idle = initial or return
+    let start = usb_control_setup(idle, [128, 6, 0, 1, 0, 0, 18, 0])
+    let part = usb_control_packet(start, start.transfer, true, 8, true)
+    assert(part.transferred == 8 && part.phase is UsbPhase.DataIn, `first chunk`)
+    let short = usb_control_packet(part, part.transfer, true, 3, true)
+    assert(short.transferred == 11 && short.phase is UsbPhase.StatusOut, `short`)
+    let zero = usb_control_packet(part, part.transfer, true, 0, true)
+    assert(zero.transferred == 8 && zero.phase is UsbPhase.StatusOut, `zero ends read`)
+    let second = usb_control_packet(part, part.transfer, true, 8, true)
+    let final = usb_control_packet(second, second.transfer, true, 2, true)
+    assert(final.transferred == 18 && final.phase is UsbPhase.StatusOut, `exact length`)
+    let done = usb_control_packet(final, final.transfer, false, 0, true)
+    assert(done.phase is UsbPhase.Idle, `status`)
+    assert(usb_control_packet(second, second.transfer, true, 3, true).phase is UsbPhase.Stalled, `overflow`)
+}
+
+@e2e
+test `USB control write recovers on SETUP after a stalled transfer` {
+    let initial = usb_control_open(8)
+    assert(initial != null, `open`)
+    let idle = initial or return
+    let start = usb_control_setup(idle, [64, 5, 1, 0, 0, 0, 10, 0])
+    assert(start.phase is UsbPhase.DataOut && start.address.pending == null, `vendor write`)
+    let bad = usb_control_packet(start, start.transfer, false, 7, true)
+    assert(bad.phase is UsbPhase.Stalled && bad.transferred == 0, `short write`)
+    let retry = usb_control_setup(bad, [64, 5, 1, 0, 0, 0, 10, 0])
+    let first = usb_control_packet(retry, retry.transfer, false, 8, true)
+    let status = usb_control_packet(first, first.transfer, false, 2, true)
+    assert(status.phase is UsbPhase.StatusIn && status.transferred == 10, `complete`)
+    assert(usb_control_packet(status, status.transfer, false, 0, true).phase is UsbPhase.Stalled, `direction`)
+    assert(usb_control_packet(status, status.transfer, true, 1, true).phase is UsbPhase.Stalled, `nonempty status`)
+    let done = usb_control_packet(status, status.transfer, true, 0, true)
+    assert(done.phase is UsbPhase.Idle && done.address.active == 0, `vendor request preserved address`)
+}

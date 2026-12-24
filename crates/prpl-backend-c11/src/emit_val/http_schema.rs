@@ -78,25 +78,32 @@ impl ValEmitter<'_> {
                 continue;
             }
             if let Some(record) = self.module.type_checks.get(&ty) {
-                for field in &record.fields {
+                for (ordinal, field) in record.fields.iter().enumerate() {
                     let base = field.base.trim_end_matches('?');
                     pending.push(base.trim_end_matches("[]").to_string());
-                    rows.push(format!(
-                        "{{\"{}\", \"{}\", \"{}\"}}",
-                        escape_c_str(&ty),
-                        escape_c_str(&field.name),
-                        escape_c_str(base)
-                    ));
+                    rows.push((ty.clone(), field.info.name.as_str(), base, ordinal));
                 }
             }
         }
         if rows.is_empty() {
             return None;
         }
+        rows.sort_unstable();
+        let fields = rows
+            .iter()
+            .map(|(ty, name, base, ordinal)| {
+                format!(
+                    "{{\"{}\", \"{}\", \"{}\", {ordinal}}}",
+                    escape_c_str(ty),
+                    escape_c_str(name),
+                    escape_c_str(base)
+                )
+            })
+            .collect::<Vec<_>>();
         let _ = writeln!(
             out,
             "{pad}static const prpl_wire_field {id}[] = {{ {} }};",
-            rows.join(", ")
+            fields.join(", ")
         );
         Some(format!(
             "(prpl_wire_schema){{\"{}\", {id}, {}}}",

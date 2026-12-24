@@ -1,8 +1,8 @@
 //! Collection, stream, numeric, matrix, and checksum built-ins for `prpl-vm`.
 
-use crate::eval::{Control, Vm, as_f64, as_i64, as_u64, extract_floats};
+use crate::eval::{Control, Vm, as_f64, as_i64, as_u64};
 use crate::value::{StreamOp, Value, VmFault, show_value};
-use prpl_stdlib::{checked_div_i64, checked_float_to_i64, floor_f64, round_f64, tree_sum_f64};
+use prpl_stdlib::{checked_div_i64, checked_float_to_i64, floor_f64, round_f64};
 
 impl Vm<'_> {
     pub(super) fn eval_collection_builtin(
@@ -44,7 +44,7 @@ impl Vm<'_> {
     fn collect_values(&mut self, args: &[Value]) -> Result<Option<Value>, Control> {
         match args.first().cloned() {
             Some(Value::Stream(op)) => Ok(Some(Value::List(self.materialize_stream(*op)?))),
-            Some(Value::Text(s)) => Ok(Some(Value::List(
+            Some(Value::Text(s) | Value::JsonText(s)) => Ok(Some(Value::List(
                 s.chars().map(|c| Value::Text(c.to_string())).collect(),
             ))),
             Some(other) => Ok(Some(other)),
@@ -65,7 +65,7 @@ impl Vm<'_> {
                 }
                 Ok(Value::List(out))
             }
-            Some(Value::Text(s)) => {
+            Some(Value::Text(s) | Value::JsonText(s)) => {
                 let mut out = Vec::new();
                 for ch in s.chars() {
                     out.push(self.invoke_value(
@@ -98,7 +98,7 @@ impl Vm<'_> {
                 }
                 Ok(Value::List(out))
             }
-            Some(Value::Text(s)) => {
+            Some(Value::Text(s) | Value::JsonText(s)) => {
                 let mut out = Vec::new();
                 for ch in s.chars() {
                     let v = Value::Text(ch.to_string());
@@ -117,7 +117,7 @@ impl Vm<'_> {
 fn first_value(value: Option<&Value>) -> Value {
     match value {
         Some(Value::List(items)) => items.first().cloned().unwrap_or(Value::Null),
-        Some(Value::Text(text)) => text
+        Some(Value::Text(text) | Value::JsonText(text)) => text
             .chars()
             .next()
             .map_or(Value::Null, |c| Value::Text(c.to_string())),
@@ -130,7 +130,7 @@ fn take_values(args: &[Value]) -> Value {
     match args.first().cloned() {
         Some(Value::Stream(inner)) => Value::Stream(Box::new(StreamOp::Take { inner, limit: n })),
         Some(Value::List(xs)) => Value::List(xs.into_iter().take(n).collect()),
-        Some(Value::Text(s)) => Value::List(
+        Some(Value::Text(s) | Value::JsonText(s)) => Value::List(
             s.chars()
                 .take(n)
                 .map(|c| Value::Text(c.to_string()))
@@ -140,22 +140,33 @@ fn take_values(args: &[Value]) -> Value {
     }
 }
 
+fn integer_quotient(args: &[Value], line: usize) -> Result<Value, Control> {
+    match args {
+        [Value::Int(a), Value::Int(b)] => checked_div_i64(*a, *b).map(Value::Int).map_err(|code| {
+            Control::Fault(VmFault::new(
+                code,
+                line,
+                prpl_diag::runtime::division_fault(code),
+            ))
+        }),
+        [a, b] if crate::eval::words::wide_pair(a, b) => {
+            crate::eval::words::binary(prpl_syntax::ast::BinOp::Div, None, a, b, line)
+        }
+        _ => Err(Control::Fault(VmFault::new(
+            prpl_diag::code::F002,
+            line,
+            prpl_diag::native::EXPECTED_INT,
+        ))),
+    }
+}
+
 pub(super) fn eval_math_builtin(
     name: &str,
     args: &[Value],
     line: usize,
 ) -> Result<Option<Value>, Control> {
     match name {
-        "div" => {
-            let q = checked_div_i64(as_i64(args.first()), as_i64(args.get(1))).map_err(|code| {
-                Control::Fault(VmFault::new(
-                    code,
-                    line,
-                    prpl_diag::runtime::division_fault(code),
-                ))
-            })?;
-            Ok(Some(Value::Int(q)))
-        }
+        "div" => integer_quotient(args, line).map(Some),
         "abs" => absolute(args, line),
         "dot_i8" | "norm2_i8" => signed_product(name, args, line).map(Some),
         "sqrt" => Ok(Some(Value::Float(as_f64(args.first()).sqrt()))),
@@ -174,8 +185,7 @@ pub(super) fn eval_math_builtin(
         "int" => eval_int_cast(args.first(), line).map(Some),
         "float" => Ok(Some(Value::Float(as_f64(args.first())))),
         "decimal" => eval_decimal_cast(args.first(), line).map(Some),
-        "sum" => eval_sum(args.first(), line).map(Some),
-        "mean" => eval_mean(args.first(), line).map(Some),
+        "sum" | "mean" => reduce_numbers(args.first(), name == "mean", line).map(Some),
         _ => Ok(None),
     }
 }
@@ -194,25 +204,12 @@ fn absolute(args: &[Value], line: usize) -> Result<Option<Value>, Control> {
     }
 }
 
-fn eval_mean(arg: Option<&Value>, line: usize) -> Result<Value, Control> {
-    let fs = extract_floats(arg);
-    if fs.is_empty() {
-        return Err(Control::Fault(VmFault::new(
-            prpl_diag::code::F004,
-            line,
-            prpl_diag::native::MEAN_OF_EMPTY_LIST,
-        )));
-    }
-    #[allow(clippy::cast_precision_loss)]
-    Ok(Value::Float(tree_sum_f64(&fs) / (fs.len() as f64)))
-}
-
 fn eval_decimal_cast(arg: Option<&Value>, line: usize) -> Result<Value, Control> {
     let raw = match arg {
         Some(Value::Decimal(s)) => return Ok(Value::Decimal(s.clone())),
         Some(Value::Int(i)) => return Ok(Value::Decimal(prpl_stdlib::decimal::from_int(*i))),
         Some(Value::Float(f)) => format!("{f}"),
-        Some(Value::Text(s)) => s.trim().to_owned(),
+        Some(Value::Text(s) | Value::JsonText(s)) => s.trim().to_owned(),
         _ => {
             return Err(Control::Fault(VmFault::new(
                 prpl_diag::code::F002,
@@ -233,32 +230,83 @@ fn eval_int_cast(arg: Option<&Value>, line: usize) -> Result<Value, Control> {
         }),
         Some(Value::Int(i)) => Ok(Value::Int(*i)),
         Some(Value::Bool(b)) => Ok(Value::Int(i64::from(*b))),
-        Some(Value::Text(s)) => Ok(Value::Int(s.trim().parse::<i64>().unwrap_or(0))),
+        Some(Value::Text(s) | Value::JsonText(s)) => {
+            Ok(Value::Int(s.trim().parse::<i64>().unwrap_or(0)))
+        }
         _ => Ok(Value::Int(0)),
     }
 }
 
-fn eval_sum(arg: Option<&Value>, line: usize) -> Result<Value, Control> {
-    let Value::List(xs) = arg.cloned().unwrap_or(Value::List(Vec::new())) else {
-        return Ok(Value::Int(0));
-    };
-    if xs.first().is_some_and(|v| matches!(v, Value::Float(_))) {
-        let fs = extract_floats(Some(&Value::List(xs)));
-        return Ok(Value::Float(tree_sum_f64(&fs)));
-    }
-    let mut total = 0i64;
+fn reduction_error(line: usize) -> Control {
+    Control::Fault(VmFault::new(
+        prpl_diag::code::F003,
+        line,
+        prpl_diag::native::REDUCTION_INPUTS,
+    ))
+}
+
+fn integer_sum(xs: &[Value], line: usize) -> Result<Value, Control> {
+    let mut total = 0_i64;
     for v in xs {
-        if let Value::Int(n) = v {
-            total = total.checked_add(n).ok_or_else(|| {
-                Control::Fault(VmFault::new(
-                    prpl_diag::code::F002,
-                    line,
-                    prpl_diag::runtime::INTEGER_OVERFLOW,
-                ))
-            })?;
-        }
+        let Value::Int(n) = v else {
+            return Err(reduction_error(line));
+        };
+        total = total.checked_add(*n).ok_or_else(|| {
+            Control::Fault(VmFault::new(
+                prpl_diag::code::F002,
+                line,
+                prpl_diag::native::WHOLE_NUMBER_OVERFLOW,
+            ))
+        })?;
     }
     Ok(Value::Int(total))
+}
+
+fn average_or_sum(
+    n: usize,
+    mean: bool,
+    line: usize,
+    at: impl FnMut(usize) -> f64,
+) -> Result<f64, Control> {
+    if mean && n == 0 {
+        return Err(Control::Fault(VmFault::new(
+            prpl_diag::code::F004,
+            line,
+            prpl_diag::native::MEAN_OF_EMPTY_LIST,
+        )));
+    }
+    let sum = prpl_stdlib::builtins::tree_sum_indexed(n, at);
+    #[allow(clippy::cast_precision_loss)]
+    Ok(if mean { sum / n as f64 } else { sum })
+}
+
+fn reduce_numbers(arg: Option<&Value>, mean: bool, line: usize) -> Result<Value, Control> {
+    let xs: &[Value] = match arg {
+        Some(Value::List(values)) => values,
+        Some(Value::InputList(values)) => values,
+        Some(Value::FloatList(values)) => {
+            return average_or_sum(values.len(), mean, line, |i| values[i]).map(Value::Float);
+        }
+        _ => return Err(reduction_error(line)),
+    };
+    if !mean && matches!(xs.first(), None | Some(Value::Int(_))) {
+        return integer_sum(xs, line);
+    }
+    let unit = match xs.first() {
+        Some(Value::Quantity(_, dims)) => Some(dims),
+        _ => None,
+    };
+    for x in xs {
+        match x {
+            Value::Quantity(_, dims) if Some(dims) == unit => {}
+            Value::Float(_) | Value::Int(_) if unit.is_none() => {}
+            _ => return Err(reduction_error(line)),
+        }
+    }
+    let result = average_or_sum(xs.len(), mean, line, |i| as_f64(Some(&xs[i])))?;
+    Ok(unit.map_or(Value::Float(result), |dims| {
+        Value::Quantity(result, dims.clone())
+    }))
 }
 
 pub(super) fn eval_matmul(args: &[Value], line: usize) -> Result<Value, Control> {

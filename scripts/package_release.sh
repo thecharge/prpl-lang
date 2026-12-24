@@ -42,26 +42,7 @@ BIN_SHA2="$(sha256sum "$BIN2" | awk '{print $1}')"
 
 "$BIN1" help --man > "$OUT_DIR/prpl.1"
 
-pack_cli_archive() {
-  local bin_path="$1"
-  local stage_root="$2"
-  local archive_path="$3"
-  local stage="$stage_root/prpl-v${VERSION}"
-  mkdir -p "$stage/man"
-  cp "$bin_path" "$stage/prpl"
-  run_release_compiler "$bin_path" build --level 3 "$ROOT/examples/prpl_jq/main.prpl" -o "$stage/prpl-jq"
-  run_release_compiler "$bin_path" build --level 3 "$ROOT/benchmarks/grep_rg/prpl_grep.prpl" -o "$stage/prpl-grep"
-  chmod 0755 "$stage/prpl-jq" "$stage/prpl-grep"
-  chmod 0755 "$stage/prpl"
-  cp "$OUT_DIR/prpl.1" "$stage/man/prpl.1"
-  cp "$ROOT/LICENSE" "$stage/LICENSE"
-  cp "$ROOT/crates/prpl-backend-c11/vendor/libyaml/License" "$stage/libyaml-LICENSE"
-  cp "$ROOT/scripts/install.sh" "$stage/install.sh"
-  cp "$ROOT/site/benchmarks/vector_db.zip" "$stage/vector_db.zip"
-  chmod 0755 "$stage/install.sh"
-  tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
-      -C "$stage_root" -cf - "prpl-v${VERSION}" | gzip -n > "$archive_path"
-}
+source "$ROOT/scripts/pack_cli_archive.sh"
 
 ARCHIVE_NAME="prpl-v${VERSION}-linux-x86_64.tar.gz"
 ARCHIVE="$OUT_DIR/$ARCHIVE_NAME"
@@ -110,6 +91,7 @@ test -s "$ROOT/site/ide/pkg/prpl_wasm_web_bg.wasm"
 cp -a "$ROOT/site/ide/." "$WASM_STAGE/"
 cp "$ROOT/LICENSE" "$WASM_STAGE/LICENSE"
 cp "$ROOT/crates/prpl-backend-c11/vendor/libyaml/License" "$WASM_STAGE/libyaml-LICENSE"
+cp "$ROOT/crates/prpl-stdlib/src/iso/UNICODE-LICENSE" "$WASM_STAGE/UNICODE-LICENSE"
 WASM_ARCHIVE="prpl-v${VERSION}-wasm-bundle.tar.gz"
 tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
     -C "$OUT_DIR/wasm_stage" -cf - "prpl-wasm-v${VERSION}" | gzip -n > "$OUT_DIR/$WASM_ARCHIVE"

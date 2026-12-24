@@ -11,6 +11,8 @@ pub mod licenses;
 pub mod loader;
 pub mod lockfile;
 pub mod manifest;
+pub mod manifest_schema;
+pub mod permissions;
 pub mod project;
 pub mod resolver;
 pub mod versioning;
@@ -50,8 +52,8 @@ pub use manifest::{
 };
 pub use resolver::{
     ActiveFreeze, LoadedWorkspace, PackageIndex, RegistryRelease, Resolution, ResolvedPackage,
-    WorkspaceMember, collect_freezes, load_workspace, merge_non_loosening_compliance,
-    normalize_freeze_identity, package_identity, resolve_mvs,
+    WorkspaceMember, collect_freezes, find_workspace_root, load_workspace,
+    merge_non_loosening_compliance, normalize_freeze_identity, package_identity, resolve_mvs,
 };
 pub use versioning::{
     ApiSurface, BumpKind, ExportedFnSig, ExportedTypeSig, ParamSig, SurfaceDiff, VersionPlan,

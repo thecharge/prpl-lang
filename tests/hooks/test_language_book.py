@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import re
+import os
 import shutil
 import subprocess
 import sys
@@ -43,7 +44,8 @@ class LanguageBookTests(unittest.TestCase):
         self.source.write_text(self.original)
         self.assertEqual(self.generate().returncode, 0)
         for lesson in curriculum["lessons"]:
-            page = Path("docs", lesson).with_suffix(".md")
+            page = (Path("docs/PRPL-Syntax.md") if lesson.startswith("syntax/")
+                    else Path("docs", lesson).with_suffix(".md"))
             self.assertEqual((self.root / page).read_bytes(), (ROOT / page).read_bytes())
 
     def test_csv_lesson_runs_with_its_declared_tier_and_real_fixture(self):
@@ -130,15 +132,51 @@ class LanguageBookTests(unittest.TestCase):
         self.assertEqual(self.generate().returncode, 0)
         published = (self.root / "docs/PRPL-Syntax.md").read_text()
         recipes = re.findall(r"^```prpl\n(.*?)\n```$", published, re.MULTILINE | re.DOTALL)
-        self.assertGreater(len(recipes), 0)
+        self.assertEqual(len(recipes), 16)
         source = self.root / "docs/syntax-example.prpl"
-        for recipe in recipes:
+        for recipe in recipes[1:]:
             with self.subTest(recipe=recipe):
-                source.write_text(recipe)
-                result = subprocess.run([self.cli, "test", "--level", "3", source], cwd=source.parent,
+                source.write_text(recipe + "\n")
+                subprocess.run([self.cli, "fmt", "--check", source], check=True, capture_output=True)
+                result = subprocess.run([self.cli, "test", "--level", "2", source], cwd=source.parent,
+                                        env=dict(os.environ, PRPL_NO_CACHE="1"),
                                         capture_output=True, text=True, timeout=90)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("1 passed, 0 failed (native C11", result.stdout)
+                self.assertIn("engine: native C11", result.stdout)
+                self.assertIn("1 passed, 0 failed", result.stdout)
+
+    def test_published_program_edit_and_repair(self):
+        self.assertEqual(self.generate().returncode, 0)
+        published = (self.root / "docs/PRPL-Syntax.md").read_text()
+        recipe, output = re.search(r"```prpl\n(.*?)```\n\nOutput:\n\n```text\n(.*?)```",
+                                   published, re.DOTALL).groups()
+        values = "[10, 20, 30, 40, 50]"
+        original = "[10, 20, 90, 40, 50]"
+        expected = f"[10, 20]\n[40, 50]\n{values}\n{original}\n[20, 30, 40]\n50\n"
+        self.assertEqual(output, expected)
+        wrong = f"[10, 20, 90]\n[40, 50]\n[10, 20, 90, 30, 40, 50]\n{original}\n[20, 90, 30]\n50\n"
+        source = self.root / "readings.prpl"
+        for program, answer in ((recipe, expected), (recipe.replace("[..2]", "[..3]"), wrong), (recipe, expected)):
+            source.write_text(program)
+            subprocess.run([self.cli, "fmt", "--check", source], check=True, capture_output=True)
+            for mode in ([], ["--vm"]):
+                result = subprocess.run([self.cli, "run", *mode, "--level", "1", source], cwd=self.root,
+                                        env=dict(os.environ, PRPL_NO_CACHE="1"), capture_output=True,
+                                        text=True, timeout=90, check=True)
+                self.assertEqual(result.stdout, answer)
+
+    def test_inline_program_rejects_missing_dependencies(self):
+        self.assertEqual(self.generate().returncode, 0)
+        reference = self.root / "docs/PRPL-Syntax.md"
+        original = reference.read_bytes()
+        self.source.write_text(self.original.replace("print(before)", "print(correct(before, 0, 0))"))
+        result = self.generate()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("syntax/replace-reading", result.stderr)
+        self.assertEqual(reference.read_bytes(), original)
+        self.source.write_text(self.original)
+        self.assertEqual(self.generate().returncode, 0)
+        self.assertEqual(reference.read_bytes(), original)
 
     def test_invalid_curriculum_reports_file_and_preserves_existing_reference(self):
         self.assertEqual(self.generate().returncode, 0)

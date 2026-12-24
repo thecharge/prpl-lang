@@ -24,11 +24,12 @@ static void prpl_claim(int64_t bytes) {
     unsigned attempts = 0;
     do {
         if (++attempts > PRPL_MAX_BUDGET_RETRIES) {
-            prpl_fault(PRPL_CODE_F008, PRPL_MSG_DISPATCH_LIMIT, 0);
+            prpl_fault(PRPL_CODE_F008, PRPL_MSG_DISPATCH_LIMIT, g_prpl_allocation_line);
             return;
         }
         if (need > available) {
-            prpl_fault(PRPL_CODE_F008, PRPL_MSG_MEMORY_BUDGET_EXCEEDED_OUTSIDE_MEM_LIMIT, 0);
+            prpl_fault(PRPL_CODE_F008, PRPL_MSG_MEMORY_BUDGET_EXCEEDED_OUTSIDE_MEM_LIMIT,
+                       g_prpl_allocation_line);
             return;
         }
         debit = need;

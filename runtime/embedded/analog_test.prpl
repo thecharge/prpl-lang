@@ -1,0 +1,87 @@
+use `std/queue`
+
+fn test_clock(): PwmClock {
+    return { hz: 48000000, max_divider: 256, max_ticks: 10000 }
+}
+
+fn program_timer(log: Ring<int>, plan: PwmTiming): bool {
+    queue.push(log, plan.divider)
+    queue.push(log, plan.period_ticks)
+    queue.push(log, plan.active_ticks)
+    return true
+}
+
+test `PWM rejects fractional frequency, fractional duty and impossible timer sizes` {
+    let clock = test_clock()
+    assert(pwm_timing(clock, 0, 0) == null, `zero rate`)
+    assert(pwm_timing(clock, 1001, 0) == null, `fractional rate`)
+    assert(pwm_timing(clock, 800000, 333) == null, `partial tick`)
+    assert(pwm_timing(clock, 1, 500) == null, `timer too short`)
+    assert(pwm_timing(clock, 1, 1001) == null, `invalid duty`)
+    assert(pwm_timing({ ...clock, max_ticks: 0 }, 1, 500) == null, `zero counter`)
+    assert(pwm_timing({ ...clock, max_divider: 65537 }, 1, 500) == null, `divider overflow`)
+    assert(pwm_timing({ ...clock, hz: 4294967296 }, 1, 500) == null, `clock overflow`)
+}
+
+@integration
+test `PWM finds the first exact divider and handles both constant outputs` {
+    let clock = { hz: 1000000, max_ticks: 300, max_divider: 8 }
+    let low = pwm_timing(clock, 1000, 0)
+    assert(low != null, `low`)
+    let off = low or return
+    assert(off.period_ticks == 250 && off.active_ticks == 0 && off.divider == 4, `first divider`)
+    let high = pwm_timing(clock, 1000, 1000) or off
+    assert(high.active_ticks == high.period_ticks, `full on`)
+    let duty = pwm_timing(clock, 1000, 5) or off
+    assert(duty.divider == 5 && duty.period_ticks == 200 && duty.active_ticks == 1, `skip inexact duty`)
+}
+
+@e2e
+test `PWM validates before touching the adapter and recovers after refusal` {
+    let clock = test_clock()
+    let log: Ring<int> = queue.ring(8)
+    let invalid = pwm_set(clock, 1001, 500, timing => program_timer(log, timing))
+    assert(invalid == null && queue.len(log) == 0, `no write`)
+    let refused = pwm_set(clock, 1000, 250, timing => false)
+    assert(refused == null, `driver refused`)
+    let ok = pwm_set(clock, 1000, 250, timing => program_timer(log, timing))
+    assert(ok != null && queue.items(log) == [5, 9600, 2400], `1 kHz at 25 percent`)
+}
+
+fn reference(): AdcCalibration {
+    return { low_raw: 100, high_raw: 4100, low_uv: 10000, high_uv: 3310000 }
+}
+
+test `ADC rejects out of range samples and invalid calibration before interpolation` {
+    let cal = reference()
+    assert(adc_calibrate(cal, 99) == null && adc_calibrate(cal, 4101) == null, `no extrapolation`)
+    assert(adc_calibrate({ ...cal, low_raw: 4100 }, 4100) == null, `zero span`)
+    assert(adc_calibrate({ ...cal, high_raw: 16777216 }, 101) == null, `out of range`)
+    assert(adc_calibrate({ ...cal, high_uv: 10000 }, 101) == null, `invalid slope`)
+    assert(adc_calibrate({ ...cal, high_uv: 1000000001 }, 101) == null, `voltage range`)
+}
+
+@integration
+test `ADC rounds ties up and preserves the raw code at 24 bits` {
+    let cal = { low_raw: 0, high_raw: 2, low_uv: 0, high_uv: 3 }
+    let mid = adc_calibrate(cal, 1)
+    assert(mid != null, `midpoint`)
+    let rounded = mid or return
+    assert(rounded.raw == 1 && rounded.microvolts == 2, `rounding`)
+    let wide = { ...cal, high_raw: 16777215, high_uv: 1000000000 }
+    let top = adc_calibrate(wide, 16777215) or rounded
+    assert(top.raw == 16777215 && top.microvolts == 1000000000, `no intermediate overflow`)
+}
+
+fn synthetic_sample(channel: int): int {
+    return channel == 3? 2100: -1
+}
+
+@e2e
+test `ADC reports adapter errors and returns raw and calibrated values separately` {
+    assert(adc_read(2, reference(), synthetic_sample) == null, `missing channel`)
+    let reading = adc_read(3, reference(), synthetic_sample)
+    assert(reading != null, `good channel`)
+    let value = reading or return
+    assert(value.raw == 2100 && value.microvolts == 1660000, `units`)
+}

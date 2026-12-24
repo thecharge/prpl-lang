@@ -1,0 +1,136 @@
+namespace w2_blood
+
+@overflow(wrap)
+fn mix64(x0: u64) -> u64 {
+    let x = x0
+    x = x ^ (x >> 30u64)
+    x = x * 0xbf58476d1ce4e5b9u64
+    x = x ^ (x >> 27u64)
+    x = x * 0x94d049bb133111ebu64
+    x = x ^ (x >> 31u64)
+    x
+}
+
+fn hex64(v: u64) -> str {
+    let digits = "0123456789abcdef"
+    let b = std.bytes.Bytes.with_capacity(16u64)
+    let i: u64 = 0u64
+    while i < 16u64 {
+        let shift = (15u64 - i) * 4u64
+        let d = (v >> shift) & 15u64
+        b.push_byte(digits.byte(d))
+        i = i + 1u64
+    }
+    try { b.to_str()? } catch { std.Malformed { .. } => "" }
+}
+
+@overflow(wrap)
+fn run_signal(n_events: i64) -> (i64, i64, i64, i64, u64) {
+    let windows: Vec<i64> = Vec.with_capacity(512u64)
+    let k: u64 = 0u64
+    while k < 512u64 { windows.push(0i64); k = k + 1u64 }
+
+    let win_sum: Vec<i64> = Vec.with_capacity(16u64)
+    let win_idx: Vec<u64> = Vec.with_capacity(16u64)
+    let win_count: Vec<i64> = Vec.with_capacity(16u64)
+    let ema_q16: Vec<i64> = Vec.with_capacity(16u64)
+    let tokens: Vec<i64> = Vec.with_capacity(16u64)
+    let last_ts: Vec<i64> = Vec.with_capacity(16u64)
+    let state: Vec<i64> = Vec.with_capacity(16u64)
+    let cooldown: Vec<i64> = Vec.with_capacity(16u64)
+    let s: u64 = 0u64
+    while s < 16u64 {
+        win_sum.push(0i64)
+        win_idx.push(0u64)
+        win_count.push(0i64)
+        ema_q16.push(500i64 << 16i64)
+        tokens.push(100i64)
+        last_ts.push(0i64)
+        state.push(0i64)
+        cooldown.push(0i64)
+        s = s + 1u64
+    }
+
+    let rng: u64 = 0x123456789ABCDEF0u64
+    let alerts: i64 = 0i64
+    let suppressed: i64 = 0i64
+    let transitions: i64 = 0i64
+    let checksum: u64 = 0x9E3779B97F4A7C15u64
+
+    let i: i64 = 0i64
+    while i < n_events {
+        rng = rng * 6364136223846793005u64 + 1442695040888963407u64
+        let sid = (rng >> 32u64) & 15u64
+        let base = ((rng >> 40u64) % 1000u64).to_i64()
+        let val = if (i & 255i64) < 12i64 { base + 900i64 } else { base }
+        let ts = i * 2i64
+
+        let dt = ts - last_ts[sid]
+        if dt >= 20i64 {
+            let nt = tokens[sid] + dt / 20i64
+            tokens[sid] = if nt > 100i64 { 100i64 } else { nt }
+            last_ts[sid] = ts
+        }
+
+        let idx = win_idx[sid]
+        let woff = sid * 32u64 + idx
+        if win_count[sid] == 32i64 {
+            win_sum[sid] = win_sum[sid] - windows[woff]
+        } else {
+            win_count[sid] = win_count[sid] + 1i64
+        }
+        windows[woff] = val
+        win_sum[sid] = win_sum[sid] + val
+        win_idx[sid] = (idx + 1u64) & 31u64
+        let win_avg = win_sum[sid] / win_count[sid]
+
+        ema_q16[sid] = ema_q16[sid] + (((val << 16i64) - ema_q16[sid]) >> 3i64)
+        let ema_int = ema_q16[sid] >> 16i64
+
+        let is_anom = val > win_avg + 350i64 && ema_int > 520i64
+        let prev = state[sid]
+        if prev == 0i64 {
+            if is_anom { state[sid] = 1i64 }
+        } else if prev == 1i64 {
+            if is_anom {
+                state[sid] = 2i64
+                if tokens[sid] >= 10i64 {
+                    tokens[sid] = tokens[sid] - 10i64
+                    alerts = alerts + 1i64
+                    checksum = checksum ^ mix64(i.to_u64() ^ (sid << 24u64) ^ ema_int.to_u64())
+                } else {
+                    suppressed = suppressed + 1i64
+                }
+            } else {
+                state[sid] = 0i64
+            }
+        } else if prev == 2i64 {
+            state[sid] = 3i64
+            cooldown[sid] = 4i64
+        } else {
+            cooldown[sid] = cooldown[sid] - 1i64
+            if cooldown[sid] <= 0i64 { state[sid] = 0i64 }
+        }
+        if state[sid] != prev { transitions = transitions + 1i64 }
+        i = i + 1i64
+    }
+
+    let final_ema: i64 = 0i64
+    let j: u64 = 0u64
+    while j < 16u64 {
+        final_ema = final_ema + (ema_q16[j] >> 16i64)
+        j = j + 1u64
+    }
+    (alerts, suppressed, transitions, final_ema, checksum)
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let n_events: i64 = 2000000i64
+    if args.len() > 0u64 {
+        n_events = try { std.num.parse_i64(args[0u64])? } catch { std.Malformed { .. } => 2000000i64, std.Overflow { .. } => 2000000i64 }
+    }
+    let (alerts, suppressed, transitions, final_ema, checksum) = run_signal(n_events)
+    let out = "W2 events=${n_events} alerts=${alerts} suppressed=${suppressed} transitions=${transitions} final_ema=${final_ema} checksum=${hex64(checksum)}\n"
+    std.sys.Stdio.write_out(out)?
+}

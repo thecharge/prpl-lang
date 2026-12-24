@@ -52,6 +52,62 @@ fn link(files: &BTreeMap<PathBuf, String>) -> (Vec<String>, Vec<String>) {
 }
 
 #[test]
+fn path_dependencies_in_virtual_projects_do_not_need_a_workspace_root() {
+    let app = |grant| {
+        ManifestBuilder::new("app", "1.0.0")
+            .raw_section(&format!(
+                "[capabilities]\nfs = \"read\"\n[dependencies]\ndata = {{ path = \"../money\", capabilities = {{ fs = \"{grant}\" }} }}\n"
+            ))
+            .build_toml()
+    };
+    let lib = Path::new("money/lib.prpl");
+    let read = "fn value(): bool { return is_ok(`fixture` |> read) }\n";
+    let mut files = BTreeMap::from([
+        (ENTRY.into(), "use `data`\nprint(data.value())".into()),
+        ("app/pkg.toml".into(), app("none")),
+        (
+            "money/pkg.toml".into(),
+            "[capabilities]\nfs = \"read\"\n".into(),
+        ),
+        (lib.to_owned(), format!("export {read}")),
+    ]);
+    assert_eq!(link(&files).1, ["E015"]);
+    files.insert("app/pkg.toml".into(), app("read"));
+    files.insert(lib.to_owned(), read.to_owned());
+    assert_eq!(link(&files).1, ["E002"]);
+    files.insert(lib.to_owned(), format!("export {read}"));
+    let (names, diags) = link(&files);
+    assert!(diags.is_empty(), "{diags:?}");
+    assert_eq!(names.len(), 1);
+    files.insert("money/pkg.toml".into(), "[capabilities]\nfs = true".into());
+    assert_eq!(link(&files).1, ["E050"]);
+    files.remove(Path::new("money/pkg.toml"));
+    assert_eq!(link(&files).1, ["E050"]);
+}
+
+#[test]
+fn declared_subdirectories_in_a_virtual_snapshot_retain_permissions() {
+    let files = BTreeMap::from([
+        (ENTRY.into(), "use `data`\nprint(data.value())".into()),
+        (
+            "app/pkg.toml".into(),
+            ManifestBuilder::new("app", "1.0.0")
+                .dep_path("data", "./money")
+                .build_toml(),
+        ),
+        (
+            "app/money/pkg.toml".into(),
+            "[capabilities]\nfs = \"read\"\n".into(),
+        ),
+        (
+            "app/money/lib.prpl".into(),
+            "export fn value(): bool { return is_ok(`fixture` |> read) }\n".into(),
+        ),
+    ]);
+    assert_eq!(link(&files).1, ["E015"]);
+}
+
+#[test]
 fn shared_dependency_is_emitted_once_and_unreferenced_members_stay_out() {
     let mut files = snapshot();
     let (names, diagnostics) = link(&files);
@@ -93,4 +149,21 @@ fn reject_cycles_private_calls_and_import_time_side_effects_then_recover() {
     assert!(link(&files).1.iter().any(|code| code == "E013"));
     files.insert("money/lib.prpl".into(), original);
     assert!(link(&files).1.is_empty());
+}
+
+#[test]
+fn virtual_paths_do_not_escape_or_expand_missing_packages() {
+    for target in ["../../outside", "/absolute", "missing"] {
+        let files = BTreeMap::from([
+            (ENTRY.into(), "use `data`\nprint(data.value())".into()),
+            (
+                "app/pkg.toml".into(),
+                ManifestBuilder::new("app", "1.0.0")
+                    .dep_path("data", target)
+                    .build_toml(),
+            ),
+        ]);
+        let expected = if target == "missing" { "E050" } else { "E001" };
+        assert_eq!(link(&files).1, [expected], "{target}");
+    }
 }

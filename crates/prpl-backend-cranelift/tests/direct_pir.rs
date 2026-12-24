@@ -14,6 +14,32 @@ fn lower(source: &str) -> (Program, PirModule) {
 }
 
 #[test]
+fn bit_patterns_and_invalid_counts() {
+    let mut engine = TierUpJitEngine::new(2);
+    for expr in [
+        "1 << 64", "1 >> -1", "1 >>> 65", "x << 8", "y >>> 16", "z >> 32",
+    ] {
+        let (_, module) = lower(&format!(
+            "let x: u8 = 1\nlet y: i16 = -1\nlet z: i32 = 1\nprint({expr})"
+        ));
+        assert!(engine.run_module(&module).unwrap_err().starts_with("F002"));
+    }
+    let source = include_str!("../../../tests/language/bit_patterns.prpl");
+    let (_, module) = lower(source);
+    assert_eq!(
+        engine.run_module(&module).unwrap().stdout,
+        "8\n-3\n1\n-2\n-9223372036854775808\n0\n"
+    );
+    let (_, module) = lower(
+        "let x: u8 = 255\nlet y: i16 = -1\nlet z: i32 = 1\nprint(x << 1)\nprint(y >>> 15)\nprint(z << 31)",
+    );
+    assert_eq!(
+        engine.run_module(&module).unwrap().stdout,
+        format!("254\n1\n{}\n", i32::MIN)
+    );
+}
+
+#[test]
 fn arithmetic_faults_do_not_poison_later_calls() {
     let mut engine = TierUpJitEngine::new(2);
     for (expression, message) in [
@@ -38,6 +64,33 @@ fn arithmetic_faults_do_not_poison_later_calls() {
         result.stdout,
         run_program(&program, &VmConfig::default()).stdout
     );
+}
+
+#[test]
+fn closed_range_retains_its_last_value_at_each_tier() {
+    let (program, module) = lower(
+        r"
+fn count(lo: int, hi: int): int {
+    let mut n = 0
+    for i in lo..=hi {
+        n += 1
+        if n > 3 { return -1 }
+    }
+    return n
+}
+let last = 9223372036854775807
+print(count(last, last))
+print(count(last - 2, last))
+print(count(last, last - 1))
+",
+    );
+    let expected = "1\n3\n0\n";
+    assert_eq!(run_program(&program, &VmConfig::default()).stdout, expected);
+    for threshold in [1, 100] {
+        let mut engine = TierUpJitEngine::new(threshold);
+        assert_eq!(engine.run_module(&module).unwrap().stdout, expected);
+        assert_eq!(engine.clif_ir_for("count").is_some(), threshold == 1);
+    }
 }
 
 #[test]
@@ -179,4 +232,84 @@ fn ternaries_evaluate_only_the_selected_branch() {
     let mut engine = TierUpJitEngine::new(2);
     let (_, module) = lower("print(2 > 1 ? 42 : 7 / 0)\nprint(1 > 2 ? 8 / 0 : 17)");
     assert_eq!(engine.run_module(&module).unwrap().stdout, "42\n17\n");
+}
+
+#[test]
+fn values_use_the_vm_tier_and_reject_integer_only_compilation() {
+    use prpl_backend::BackendAdapter;
+    use prpl_backend_cranelift::{CraneliftJitBackend, compile_single_fn_with_cranelift};
+    let cases = [
+        (
+            "fn value(x: int = 4): int { return x }\nprint(value())",
+            "4\n",
+        ),
+        (
+            "fn last(...xs: int[]): int { return xs[1] }\nprint(last(1, 2))",
+            "2\n",
+        ),
+        (
+            "fn inc(mut x: int) { x += 1 }\nlet mut n = 1\ninc(n)\nprint(n)",
+            "2\n",
+        ),
+        (
+            include_str!("../../../tests/hooks/providers/record.prpl"),
+            "20\n1\n1\n1\n",
+        ),
+        (
+            include_str!("../../../tests/hooks/providers/text.prpl"),
+            "zebra\naa\nab猫\n",
+        ),
+    ];
+    for (src, expected) in cases {
+        let (program, module) = lower(src);
+        let mut engine = TierUpJitEngine::new(1);
+        let result = engine
+            .run_program_with_tier_up(&program, &module, &VmConfig::default())
+            .unwrap();
+        assert_eq!(result.stdout, expected);
+        assert_eq!(result.exit_code, 0);
+        assert!(result.tiered_up_fns.is_empty());
+        let err = engine.run_module(&module).unwrap_err();
+        assert!(err.contains("Cranelift"), "{err}");
+        let err = CraneliftJitBackend.emit(&module).unwrap_err();
+        assert!(err.contains(&module.functions[0].name), "{err}");
+        for f in &module.functions {
+            let err = compile_single_fn_with_cranelift(f, &module.functions).unwrap_err();
+            assert!(err.contains(&f.name), "{err}");
+        }
+    }
+}
+
+#[test]
+fn direct_pir_does_not_ignore_unsupported_stores() {
+    let (_, mut module) = lower("let mut x = {n: 1}\nx.n += 1");
+    module.main_stmts.remove(0);
+    let error = TierUpJitEngine::new(1).run_module(&module).unwrap_err();
+    assert!(
+        error.contains("Cranelift") && error.contains("(line 2)"),
+        "{error}"
+    );
+}
+
+#[test]
+fn direct_pir_preserves_narrow_assignment_limits() {
+    let mut engine = TierUpJitEngine::new(2);
+    for (ty, lo, hi) in [
+        ("u8", 0_i64, 255_i64),
+        ("i8", -128, 127),
+        ("u16", 0, 65535),
+        ("i16", -32768, 32767),
+        ("u32", 0, 4_294_967_295),
+        ("i32", -2_147_483_648, 2_147_483_647),
+    ] {
+        for n in [lo, hi, lo - 1, hi + 1] {
+            let (_, module) = lower(&format!("let x: {ty} = {n}\nprint(x)"));
+            let result = engine.run_module(&module);
+            if (lo..=hi).contains(&n) {
+                assert_eq!(result.unwrap().stdout, format!("{n}\n"));
+            } else {
+                assert_eq!(result.unwrap_err(), "F005: int out of range (line 1)");
+            }
+        }
+    }
 }

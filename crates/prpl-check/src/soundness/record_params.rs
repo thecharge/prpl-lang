@@ -4,7 +4,8 @@ use prpl_syntax::ast::{Item, Program, TypeArg, TypeExpr};
 
 impl SoundnessCtx<'_> {
     pub(super) fn check_record_annotations(&mut self, program: &Program) {
-        for item in &program.items {
+        for (item, file) in self.sources.items(program) {
+            self.file = file;
             let item = if let Item::Export { item, .. } = item {
                 item.as_ref()
             } else {
@@ -25,43 +26,53 @@ impl SoundnessCtx<'_> {
         }
     }
 
+    fn fits_index(dims: &[prpl_syntax::ast::ArrayDim]) -> bool {
+        use prpl_syntax::ast::ArrayDim;
+        if dims.contains(&ArrayDim::Fixed(0)) {
+            return true;
+        }
+        dims.iter()
+            .try_fold(1_i64, |product, dim| match dim {
+                ArrayDim::Fixed(n) => product.checked_mul(i64::try_from(*n).ok()?),
+                ArrayDim::Named(_) => Some(product),
+            })
+            .is_some()
+    }
+
     pub(super) fn check_record_args(&mut self, ty: &TypeExpr, line: usize) {
         match ty {
-            TypeExpr::Named { path, args } => {
-                if let [name] = path.as_slice()
-                    && let Some(params) = self
-                        .records
-                        .get(name)
-                        .and_then(|rec| rec.type_params.as_ref())
-                    && (params.len() != args.len()
-                        || args.iter().any(|a| !matches!(a, TypeArg::Type(_))))
-                {
-                    self.diags.push(prpl_diag::soundness::type_argument_count(
-                        self.file,
-                        line,
-                        name,
-                        params.len(),
-                    ));
-                }
-                for arg in args {
-                    if let TypeArg::Type(t) = arg {
-                        self.check_record_args(t, line);
-                    }
-                }
-            }
+            TypeExpr::Named { path, args } => self.check_named_args(path, args, line),
             TypeExpr::Union(parts) | TypeExpr::Intersection(parts) => {
                 for part in parts {
                     self.check_record_args(part, line);
                 }
             }
-            TypeExpr::Record(fields) => {
+            TypeExpr::Literal(..) => {}
+            TypeExpr::Mapped(map) => {
+                self.check_record_args(&map.domain, map.line);
+                self.check_record_args(&map.value, map.line);
+            }
+            TypeExpr::Record(fields) | TypeExpr::Indexed { fields, .. } => {
+                if let TypeExpr::Indexed { index, .. } = ty {
+                    self.check_record_args(&index.value, index.line);
+                    self.check_index_fields(fields, index);
+                }
                 for field in fields {
                     self.check_record_args(&field.ty, line);
                 }
             }
+            TypeExpr::Array { elem, dims } => {
+                if !Self::fits_index(dims) {
+                    self.diags.push(prpl_diag::expressions::static_array_shape(
+                        self.file,
+                        line,
+                        prpl_diag::error_text!(array_size_overflow),
+                    ));
+                }
+                self.check_record_args(elem, line);
+            }
             TypeExpr::Optional(t)
             | TypeExpr::List(t)
-            | TypeExpr::Array { elem: t, .. }
             | TypeExpr::Limits { base: t, .. }
             | TypeExpr::Check { base: t, .. } => self.check_record_args(t, line),
             TypeExpr::Fn { params, ret } => {
@@ -71,6 +82,27 @@ impl SoundnessCtx<'_> {
                 if let Some(r) = ret {
                     self.check_record_args(&r.ok_ty, line);
                 }
+            }
+        }
+    }
+    fn check_named_args(&mut self, path: &[String], args: &[TypeArg], line: usize) {
+        if let [name] = path
+            && let Some(params) = self
+                .records
+                .get(name)
+                .and_then(|rec| rec.type_params.as_ref())
+            && (params.len() != args.len() || args.iter().any(|a| !matches!(a, TypeArg::Type(_))))
+        {
+            self.diags.push(prpl_diag::soundness::type_argument_count(
+                self.file,
+                line,
+                name,
+                params.len(),
+            ));
+        }
+        for arg in args {
+            if let TypeArg::Type(t) = arg {
+                self.check_record_args(t, line);
             }
         }
     }

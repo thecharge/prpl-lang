@@ -264,6 +264,7 @@ fn memory_contracts_and_capability_attenuation_emit_e049_w002_and_e015() {
         spill_policy: "forbid".to_owned(),
         pointer_bits: PointerBits::Bits(64),
         isolation: "isolated_arena".to_owned(),
+        limit: None,
     };
     let app = AppMemoryConfig {
         backend: "tree".to_owned(),
@@ -284,6 +285,7 @@ fn memory_contracts_and_capability_attenuation_emit_e049_w002_and_e015() {
         spill_policy: "allow".to_owned(),
         pointer_bits: PointerBits::Mode("any".to_owned()),
         isolation: "shared_owner_table".to_owned(),
+        limit: None,
     };
     let w_diags = check_memory_compatibility("flex", &flex_pkg, &app, "cluster.toml");
     assert_eq!(w_diags.len(), 1);

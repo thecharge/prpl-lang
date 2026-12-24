@@ -1,7 +1,7 @@
 use super::{OverloadCandidate, OverloadSpecificity, SoundRecordDef, SoundTy};
 use crate::units::{ArrayShape, ShapeDim, UnitDim};
 use prpl_diag::Diagnostic;
-use prpl_syntax::ast::{Expr, LimitBound, TypeArg, TypeExpr};
+use prpl_syntax::ast::{LimitBound, TypeArg, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -10,8 +10,11 @@ use std::sync::Arc;
 /// - Immutable reads allow covariant refinement & structural width subtyping.
 /// - `is_mut == true` and mutable containers (`Ring`, `Board`, `Map`, `Set`, `Buf`) are strictly invariant (`E005`).
 pub fn is_type_compatible(actual: &SoundTy, expected: &SoundTy, is_mut: bool) -> bool {
-    if matches!(actual, SoundTy::Unknown)
-        || matches!(expected, SoundTy::Unknown | SoundTy::Generic(_))
+    if matches!(actual, SoundTy::Unknown | SoundTy::Any)
+        || matches!(
+            expected,
+            SoundTy::Unknown | SoundTy::Any | SoundTy::Generic(_)
+        )
     {
         return true;
     }
@@ -39,8 +42,9 @@ pub fn is_type_compatible(actual: &SoundTy, expected: &SoundTy, is_mut: bool) ->
 }
 
 fn is_mut_type_compatible(actual: &SoundTy, expected: &SoundTy) -> bool {
-    if let (SoundTy::List(a), SoundTy::List(_)) = (actual, expected)
-        && matches!(a.as_ref(), SoundTy::Unknown)
+    if let (SoundTy::List(a), SoundTy::List(e)) = (actual, expected)
+        && (matches!(a.as_ref(), SoundTy::Unknown | SoundTy::Any)
+            || matches!(e.as_ref(), SoundTy::Any))
     {
         return true;
     }
@@ -49,14 +53,39 @@ fn is_mut_type_compatible(actual: &SoundTy, expected: &SoundTy) -> bool {
 
 fn is_immut_type_compatible(actual: &SoundTy, expected: &SoundTy) -> bool {
     match (actual, expected) {
+        (SoundTy::Callback(a, result), SoundTy::Callback(e, required)) => {
+            // The caller supplies the declared inputs. It receives the actual result.
+            a.len() == e.len()
+                && a.iter()
+                    .zip(e)
+                    .all(|(param, supplied)| is_type_compatible(supplied, param, false))
+                && is_type_compatible(result, required, false)
+        }
+        (SoundTy::TextValue(_), SoundTy::Text) | (SoundTy::BoolValue(_), SoundTy::Bool) => true,
+        (
+            _,
+            SoundTy::Indexed {
+                fields,
+                optional,
+                value,
+                ..
+            },
+        ) => super::indexed::accepts(actual, fields, optional, value.as_deref()),
+        _ => compatible_shapes(actual, expected),
+    }
+}
+
+fn compatible_shapes(actual: &SoundTy, expected: &SoundTy) -> bool {
+    match (actual, expected) {
         (SoundTy::AppliedRecord(a, aa), SoundTy::AppliedRecord(e, ea)) => {
             applied_records_compatible(a, aa, e, ea)
         }
-        (SoundTy::Record { name: None, .. }, SoundTy::AppliedRecord(record, _))
-        | (SoundTy::AppliedRecord(record, _), SoundTy::Record { name: None, .. }) => match actual {
-            SoundTy::AppliedRecord(..) => is_type_compatible(record, expected, false),
-            _ => is_type_compatible(actual, record, false),
-        },
+        (SoundTy::Record { name: None, .. }, SoundTy::AppliedRecord(record, _)) => {
+            is_type_compatible(actual, record, false)
+        }
+        (SoundTy::AppliedRecord(record, _), SoundTy::Record { name: None, .. }) => {
+            is_type_compatible(record, expected, false)
+        }
         (SoundTy::Int(alo, ahi), SoundTy::Int(elo, ehi)) => {
             int_bounds_compatible((*alo, *ahi), (*elo, *ehi))
         }
@@ -190,7 +219,14 @@ pub(super) fn lower_sound_ty_ctx(
     records: &BTreeMap<String, SoundRecordDef>,
     tparams: &BTreeSet<String>,
 ) -> SoundTy {
+    use prpl_syntax::ast::LiteralType;
     match te {
+        TypeExpr::Literal(LiteralType::Text(s), _) => SoundTy::TextValue(s.clone()),
+        TypeExpr::Literal(LiteralType::Bool(b), _) => SoundTy::BoolValue(*b),
+        TypeExpr::Literal(LiteralType::Int(i), _) => SoundTy::Int(Some(*i), Some(*i)),
+        TypeExpr::Indexed { fields, index } => super::indexed::shape(fields, Some(index), |ty| {
+            lower_sound_ty_ctx(ty, enums, records, tparams)
+        }),
         TypeExpr::Limits { base, lo, hi, .. } => {
             lower_limits_ty(base, lo.as_ref(), hi.as_ref(), enums, records, tparams)
         }
@@ -219,23 +255,21 @@ pub(super) fn lower_sound_ty_ctx(
                 ArrayShape { dims: sdims },
             )
         }
-        TypeExpr::Record(fields) => {
-            let map = fields
-                .iter()
-                .map(|f| {
-                    (
-                        f.name.clone(),
-                        lower_sound_ty_ctx(&f.ty, enums, records, tparams),
-                    )
-                })
-                .collect();
-            SoundTy::Record {
-                name: None,
-                fields: map,
-                nominal: false,
-            }
-        }
+        TypeExpr::Record(fields) => super::indexed::shape(fields, None, |ty| {
+            lower_sound_ty_ctx(ty, enums, records, tparams)
+        }),
         TypeExpr::Named { path, args } => lower_named_ty(path, args, enums, records, tparams),
+        TypeExpr::Fn { params, ret } => {
+            let lower = |ty: &TypeExpr| lower_sound_ty_ctx(ty, enums, records, tparams);
+            let result = ret.as_ref().map_or(SoundTy::Void, |r| {
+                let ok = lower(&r.ok_ty);
+                match &r.err_ty {
+                    Some(err) => SoundTy::Result(Box::new(ok), type_expr_short_name(err)),
+                    None => ok,
+                }
+            });
+            SoundTy::Callback(params.iter().map(lower).collect(), Box::new(result))
+        }
         _ => SoundTy::Unknown,
     }
 }
@@ -282,6 +316,14 @@ fn lower_named_ty(
             name.to_owned(),
             Box::new(lower_sound_ty_ctx(t, enums, records, tparams)),
         );
+    }
+    if name == "list"
+        && let Some(TypeArg::Type(t)) = args.first()
+    {
+        let inner = lower_sound_ty_ctx(t, enums, records, tparams);
+        if inner == SoundTy::Any {
+            return SoundTy::List(Box::new(SoundTy::Any));
+        }
     }
     if matches!(name, "float" | "f64" | "f32" | "f16" | "bf16" | "f128") {
         let dim = args
@@ -359,33 +401,6 @@ pub(super) fn type_expr_short_name(te: &TypeExpr) -> String {
     }
 }
 
-pub(super) fn infer_list_literal_shape(expr: &Expr) -> Option<Vec<usize>> {
-    let Expr::List { items, .. } = expr else {
-        return None;
-    };
-    let mut dims = vec![items.len()];
-    if let Some((_, first)) = items.first()
-        && let Some(sub) = infer_list_literal_shape(first)
-    {
-        dims.extend(sub);
-    }
-    Some(dims)
-}
-
-pub(super) fn shape_matches_dims(shape: &ArrayShape, dims: &[usize]) -> bool {
-    if shape.dims.len() != dims.len() {
-        return false;
-    }
-    shape
-        .dims
-        .iter()
-        .zip(dims.iter())
-        .all(|(sd, &actual)| match sd {
-            ShapeDim::Fixed(exp) => *exp == actual,
-            ShapeDim::Named(_) => true,
-        })
-}
-
 pub(super) fn check_record_literal_compat(
     actual: &SoundTy,
     expected: &SoundTy,
@@ -393,6 +408,11 @@ pub(super) fn check_record_literal_compat(
 ) -> bool {
     if let SoundTy::AppliedRecord(record, _) = expected {
         return check_record_literal_compat(actual, record, records);
+    }
+    if let (SoundTy::List(a), SoundTy::List(e)) | (SoundTy::Optional(a), SoundTy::Optional(e)) =
+        (actual, expected)
+    {
+        return check_record_literal_compat(a, e, records);
     }
     let (
         SoundTy::Record {
@@ -414,6 +434,7 @@ pub(super) fn check_record_literal_compat(
     ef.iter().all(|(k, et)| {
         if let Some(at) = af.get(k) {
             is_type_compatible(at, et, false)
+                || matches!((at, et), (SoundTy::Int(None, None), SoundTy::Int(_, _)))
         } else {
             defaults.is_some_and(|d| d.contains(k))
         }
@@ -447,15 +468,24 @@ fn format_record_shape(name: Option<&str>, fields: &BTreeMap<String, SoundTy>) -
     format!("{{ {body} }}")
 }
 
+fn describe_integer(lo: Option<i64>, hi: Option<i64>) -> String {
+    match (lo, hi) {
+        (Some(lo), Some(hi)) => format!("int({lo}, {hi})"),
+        (Some(lo), None) => format!("int({lo}, _)"),
+        (None, Some(hi)) => format!("int(_, {hi})"),
+        (None, None) => prpl_constants::types::INT.to_owned(),
+    }
+}
+
 /// Render a checked type using PRPL notation for diagnostics and editor hints.
 pub fn describe_sound_ty(ty: &SoundTy) -> String {
     match ty {
-        SoundTy::Int(Some(lo), Some(hi)) => format!("int({lo}, {hi})"),
-        SoundTy::Int(Some(lo), None) => format!("int({lo}, _)"),
-        SoundTy::Int(None, Some(hi)) => format!("int(_, {hi})"),
+        SoundTy::TextValue(_) | SoundTy::BoolValue(_) | SoundTy::Indexed { .. } => {
+            describe_constraint(ty)
+        }
+        SoundTy::Int(lo, hi) => describe_integer(*lo, *hi),
         SoundTy::Float(u) if !u.is_dimensionless() => format!("float<{}>", u.format_canonical()),
-        SoundTy::Int(None, None)
-        | SoundTy::UInt64
+        SoundTy::UInt64
         | SoundTy::Float(_)
         | SoundTy::Decimal
         | SoundTy::Text
@@ -463,6 +493,7 @@ pub fn describe_sound_ty(ty: &SoundTy) -> String {
         | SoundTy::Void
         | SoundTy::Null
         | SoundTy::Data
+        | SoundTy::Any
         | SoundTy::Unknown => scalar_name(ty).expect("scalar type").to_owned(),
         SoundTy::Union(parts) => parts
             .iter()
@@ -475,6 +506,15 @@ pub fn describe_sound_ty(ty: &SoundTy) -> String {
         }
         SoundTy::Optional(inner) => format!("{}?", describe_sound_ty(inner)),
         SoundTy::Result(ok, err) => format!("{} or {err}", describe_sound_ty(ok)),
+        SoundTy::Callback(params, ret) => format!(
+            "fn({}): {}",
+            params
+                .iter()
+                .map(describe_sound_ty)
+                .collect::<Vec<_>>()
+                .join(", "),
+            describe_sound_ty(ret)
+        ),
         SoundTy::Record { name, fields, .. } => format_record_shape(name.as_deref(), fields),
         SoundTy::AppliedRecord(record, args) => format!(
             "{}<{}>",
@@ -486,6 +526,35 @@ pub fn describe_sound_ty(ty: &SoundTy) -> String {
         ),
         SoundTy::Enum(name) | SoundTy::Generic(name) | SoundTy::StaticValue(name) => name.clone(),
         SoundTy::MutContainer(kind, inner) => format!("{kind}<{}>", describe_sound_ty(inner)),
+    }
+}
+
+fn describe_constraint(ty: &SoundTy) -> String {
+    match ty {
+        SoundTy::TextValue(s) => format!("`{}`", s.replace('`', "\\`")),
+        SoundTy::BoolValue(b) => b.to_string(),
+        SoundTy::Indexed {
+            fields,
+            optional,
+            value,
+            projection,
+        } => {
+            let mut parts = Vec::new();
+            if let Some(value) = value {
+                parts.push(format!("[k: text]: {}", describe_sound_ty(value)));
+            }
+            for (name, ty) in fields {
+                let marker = if optional.contains(name) { "?" } else { "" };
+                let prefix = if projection.frozen(Some(name)) {
+                    "readonly "
+                } else {
+                    ""
+                };
+                parts.push(format!("{prefix}{name}{marker}: {}", describe_sound_ty(ty)));
+            }
+            format!("{{ {} }}", parts.join(", "))
+        }
+        _ => unreachable!("expected a literal or index constraint"),
     }
 }
 
@@ -501,6 +570,7 @@ fn scalar_name(ty: &SoundTy) -> Option<&'static str> {
         SoundTy::Void => Some(types::VOID),
         SoundTy::Null => Some(types::NULL),
         SoundTy::Data => Some(types::DATA),
+        SoundTy::Any => Some("any"),
         SoundTy::Unknown => Some(types::UNKNOWN),
         _ => None,
     }
@@ -555,6 +625,12 @@ pub(super) fn unify_generic(param: &SoundTy, arg: &SoundTy, subst: &mut BTreeMap
         return;
     }
     match (param, arg) {
+        (SoundTy::Callback(ps, pr), SoundTy::Callback(args, ret)) => {
+            for (p, a) in ps.iter().zip(args) {
+                unify_generic(p, a, subst);
+            }
+            unify_generic(pr, ret, subst);
+        }
         (SoundTy::AppliedRecord(record, params), arg) => {
             if let SoundTy::AppliedRecord(_, args) = arg {
                 for (p, a) in params.iter().zip(args.iter()) {
@@ -577,7 +653,11 @@ pub(super) fn unify_generic(param: &SoundTy, arg: &SoundTy, subst: &mut BTreeMap
             }
         }
         (SoundTy::Generic(tp), _) => {
-            subst.entry(tp.clone()).or_insert_with(|| arg.clone());
+            if let Some(prev) = subst.get_mut(tp) {
+                *prev = widen_generic_arg(prev, arg);
+            } else {
+                subst.insert(tp.clone(), arg.clone());
+            }
         }
         (SoundTy::List(p), SoundTy::List(a))
         | (SoundTy::Array(p, _), SoundTy::Array(a, _))
@@ -626,6 +706,13 @@ pub(super) fn substitute_sound_ty(ty: &SoundTy, subst: &BTreeMap<String, SoundTy
         SoundTy::Result(ok, err) => {
             SoundTy::Result(Box::new(substitute_sound_ty(ok, subst)), err.clone())
         }
+        SoundTy::Callback(params, ret) => SoundTy::Callback(
+            params
+                .iter()
+                .map(|p| substitute_sound_ty(p, subst))
+                .collect(),
+            Box::new(substitute_sound_ty(ret, subst)),
+        ),
         SoundTy::MutContainer(k, inner) => {
             SoundTy::MutContainer(k.clone(), Box::new(substitute_sound_ty(inner, subst)))
         }
@@ -658,6 +745,7 @@ fn named_int_ty(name: &str) -> Option<SoundTy> {
         | types::U64
         | types::U128
         | types::U256
+        | types::ISIZE
         | types::USIZE => Some(SoundTy::Int(None, None)),
         types::UINT64 => Some(SoundTy::UInt64),
         _ => None,
@@ -696,8 +784,23 @@ pub(super) fn named_scalar_ty(name: &str, enums: &BTreeMap<String, BTreeSet<Stri
         types::VOID => SoundTy::Void,
         types::NULL => SoundTy::Null,
         types::DATA => SoundTy::Data,
+        "any" => SoundTy::Any,
         other if enums.contains_key(other) => SoundTy::Enum(other.to_owned()),
         _ => SoundTy::Unknown,
+    }
+}
+
+fn widen_generic_arg(prev: &SoundTy, next: &SoundTy) -> SoundTy {
+    match (prev, next) {
+        (SoundTy::Int(l1, h1), SoundTy::Int(l2, h2)) => SoundTy::Int(
+            l1.zip(*l2).map(|(a, b)| a.min(b)),
+            h1.zip(*h2).map(|(a, b)| a.max(b)),
+        ),
+        (SoundTy::TextValue(_), SoundTy::Text | SoundTy::TextValue(_))
+        | (SoundTy::Text, SoundTy::TextValue(_)) => SoundTy::Text,
+        (SoundTy::BoolValue(_), SoundTy::Bool | SoundTy::BoolValue(_))
+        | (SoundTy::Bool, SoundTy::BoolValue(_)) => SoundTy::Bool,
+        _ => prev.clone(),
     }
 }
 

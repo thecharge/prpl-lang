@@ -145,7 +145,10 @@ fn apply_unit_term(
     } else {
         (term, 1)
     };
-    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphabetic() || c == '_') {
+    if name.is_empty()
+        || !name.chars().all(|c| c.is_ascii_alphabetic() || c == '_')
+        || !is_known_unit_symbol(name)
+    {
         return Err(format!(prpl_diag::error_text!(invalid_unit_name), name));
     }
     let next = factors.get(name).copied().unwrap_or(0) + sign * exp;
@@ -155,6 +158,95 @@ fn apply_unit_term(
         factors.insert(name.to_owned(), next);
     }
     Ok(())
+}
+
+/// Known SI, time, angle, electrical, and information unit symbols (`T4.9`).
+#[allow(clippy::too_many_lines)]
+pub fn is_known_unit_symbol(name: &str) -> bool {
+    matches!(
+        name,
+        "m" | "km"
+            | "cm"
+            | "mm"
+            | "um"
+            | "nm"
+            | "mi"
+            | "ft"
+            | "in"
+            | "s"
+            | "ms"
+            | "us"
+            | "ns"
+            | "min"
+            | "h"
+            | "hr"
+            | "d"
+            | "day"
+            | "g"
+            | "kg"
+            | "mg"
+            | "ug"
+            | "lb"
+            | "A"
+            | "mA"
+            | "uA"
+            | "K"
+            | "C"
+            | "degC"
+            | "mol"
+            | "cd"
+            | "rad"
+            | "deg"
+            | "sr"
+            | "Hz"
+            | "kHz"
+            | "MHz"
+            | "GHz"
+            | "N"
+            | "Pa"
+            | "kPa"
+            | "MPa"
+            | "bar"
+            | "J"
+            | "kJ"
+            | "MJ"
+            | "Wh"
+            | "kWh"
+            | "W"
+            | "mW"
+            | "kW"
+            | "MW"
+            | "V"
+            | "mV"
+            | "kV"
+            | "Ohm"
+            | "F"
+            | "uF"
+            | "nF"
+            | "pF"
+            | "H"
+            | "mH"
+            | "uH"
+            | "T"
+            | "Wb"
+            | "lm"
+            | "lx"
+            | "L"
+            | "mL"
+            | "B"
+            | "KB"
+            | "MB"
+            | "GB"
+            | "TB"
+            | "KiB"
+            | "MiB"
+            | "GiB"
+            | "bit"
+            | "bps"
+            | "px"
+            | "pct"
+            | "ppm"
+    )
 }
 
 /// One static dimension of a PRPL fixed/symbolic array (`S-TYP-32`).

@@ -66,27 +66,25 @@ fn verify_ssa_fn(f: &SsaFn) -> Result<(), String> {
 
 fn verify_inst_operands(f: &SsaFn, vid: ValueId, val_count: usize) -> Result<(), String> {
     let sv = &f.arena.values[vid.0 as usize];
-    let check_ref = |r: ValueId| -> Result<(), String> {
-        if r.0 as usize >= val_count || r.0 >= vid.0 {
-            return Err(format!(
-                prpl_diag::error_text!(ssa_dominance),
-                f.name, vid.0, r.0
-            ));
-        }
-        Ok(())
-    };
+    let check_ref = |r| verify_reference(f, vid, val_count, r);
     match &sv.inst {
+        SsaInst::Word { operation, .. } => operation.try_for_each(|id| check_ref(*id)),
         SsaInst::StoreVar { val, .. }
         | SsaInst::Unary { val, .. }
-        | SsaInst::Assert { cond: val, .. }
         | SsaInst::RegisterDefer { action: val, .. }
         | SsaInst::Yield(val)
         | SsaInst::CheckRange { val, .. }
+        | SsaInst::CheckContract { val, .. }
         | SsaInst::CheckRecord { val, .. }
         | SsaInst::ValidateAs { val, .. }
         | SsaInst::TypeIs { val, .. }
         | SsaInst::FieldAccess { base: val, .. } => check_ref(*val),
         SsaInst::Binary { lhs, rhs, .. }
+        | SsaInst::Assert {
+            cond: lhs,
+            message: rhs,
+            ..
+        }
         | SsaInst::Index {
             base: lhs,
             index: rhs,
@@ -145,6 +143,16 @@ fn verify_inst_operands(f: &SsaFn, vid: ValueId, val_count: usize) -> Result<(),
         | SsaInst::MemLimitExit
         | SsaInst::MakeClosure { .. } => Ok(()),
     }
+}
+
+fn verify_reference(f: &SsaFn, vid: ValueId, val_count: usize, r: ValueId) -> Result<(), String> {
+    if r.0 as usize >= val_count || r.0 >= vid.0 {
+        return Err(format!(
+            prpl_diag::error_text!(ssa_dominance),
+            f.name, vid.0, r.0
+        ));
+    }
+    Ok(())
 }
 
 fn verify_terminator(

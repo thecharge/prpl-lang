@@ -1,0 +1,25 @@
+#ledger-scale { scroll-margin-top: 7rem; font-variant-numeric: tabular-nums; }
+#ledger-scale .ledger-run { display:grid; grid-template-columns:5rem minmax(0,1fr) 5rem 7rem; align-items:center; gap:1rem; padding:.7rem 0; border-top:1px solid var(--c-surface); }
+#ledger-scale .ledger-head { border:0; font-size:.85rem; }
+#ledger-scale svg { display:block; width:100%; overflow:visible; }
+#ledger-scale .ledger-axis, #ledger-scale .ledger-legend { display:flex; justify-content:space-between; }
+#ledger-scale .ledger-legend { justify-content:flex-start; flex-wrap:wrap; gap:.3rem 1.25rem; font-weight:600; }
+#ledger-scale .ledger-fast, #ledger-scale .ledger-mid { display:grid; gap:.15rem; }
+#ledger-scale .ledger-mid span:first-child, #ledger-scale .ledger-legend span:first-child { color:var(--c-blue); }
+#ledger-scale .ledger-mid span:last-child, #ledger-scale .ledger-legend span:last-child { color:var(--c-accent); }
+#ledger-scale .ledger-fast small { font-size:.75rem; }
+#ledger-scale .ledger-legend span::before { content:"●"; padding-right:.3rem; }
+#ledger-scale th { white-space:nowrap; }
+#ledger-scale td { text-align:right; white-space:nowrap; }
+@media (max-width:760px) {
+  #ledger-scale :is(table,tbody,caption,tr,th) { display:block; width:100%; }
+  #ledger-scale thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+  #ledger-scale td { display:flex; flex-wrap:wrap; gap:.3rem; justify-content:space-between; padding:.45rem; }
+  #ledger-scale td::before { content:attr(data-field); }
+  #ledger-scale .ledger-run { grid-template-columns:1fr 1fr 1fr; gap:.25rem; font-size:.88rem; }
+  #ledger-scale .ledger-axis, #ledger-scale svg { grid-area:2/1/3/4; }
+  #ledger-scale .ledger-head { padding-bottom:0; }
+  #ledger-scale .ledger-fast { justify-items:end; }
+  #ledger-scale .ledger-mid, #ledger-scale .ledger-head>span:nth-child(3) { text-align:center; }
+  #ledger-scale .ledger-head>span:last-child { text-align:right; }
+}

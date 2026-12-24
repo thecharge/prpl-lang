@@ -66,6 +66,20 @@ pub fn format_source(source: &str) -> String {
     result
 }
 
+/// Format PRPL source text and verify the output still parses cleanly (`MIS1`).
+pub fn format_source_checked(
+    source: &str,
+    file: &str,
+) -> Result<String, Vec<prpl_diag::Diagnostic>> {
+    let formatted = format_source(source);
+    let parsed = crate::parse(&formatted, file);
+    if parsed.diags.is_empty() {
+        Ok(formatted)
+    } else {
+        Err(parsed.diags)
+    }
+}
+
 /// True when `source` already matches canonical `prpl fmt` output (`S-SYN-2`).
 pub fn is_canonical(source: &str) -> bool {
     format_source(source) == source
@@ -168,7 +182,8 @@ fn format_line(tokens: &[&Token]) -> String {
     for (idx, tok) in tokens.iter().enumerate() {
         let closing_angle = tok.kind == SyntaxKind::Gt && angle_depth > 0;
         let opening_angle = idx > 0 && tok.kind == SyntaxKind::Lt && is_opening_angle(tokens, idx);
-        let in_slice_brackets = delims.last().copied() == Some(SyntaxKind::LBracket);
+        let in_slice_brackets =
+            delims.last().copied() == Some(SyntaxKind::LBracket) && !index_domain(tokens, idx);
         if idx > 0 {
             let tight_angle = opening_angle || closing_angle;
             if spaced_token(
@@ -212,6 +227,16 @@ fn spaced_token(
 ) -> bool {
     let prev = tokens[index - 1];
     let tok = tokens[index];
+    if prev.kind == tok.kind
+        && matches!(tok.kind, SyntaxKind::Lt | SyntaxKind::Gt)
+        && prev.span.end == tok.span.start
+        && !after_angle
+    {
+        return false;
+    }
+    if let Some(space) = mapping_spacing(tokens, index) {
+        return space;
+    }
     if at_angle
         || (prev.kind == SyntaxKind::Lt && depth > 0)
         || (after_angle && matches!(tok.kind, SyntaxKind::LParen | SyntaxKind::LBracket))
@@ -219,7 +244,36 @@ fn spaced_token(
         return false;
     }
     let prev2 = index.checked_sub(2).map(|i| tokens[i]);
+    if prev.text == "xor"
+        && tok.kind == SyntaxKind::LParen
+        && prev2.is_some_and(|t| {
+            matches!(
+                t.kind,
+                SyntaxKind::Ident | SyntaxKind::IntLit | SyntaxKind::RParen | SyntaxKind::RBracket
+            )
+        })
+    {
+        return true;
+    }
     needs_space(prev2, prev, tok, depth > 0, in_slice)
+}
+
+fn mapping_spacing(tokens: &[&Token], i: usize) -> Option<bool> {
+    use SyntaxKind as K;
+    let prev = tokens[i - 1];
+    let current = tokens[i];
+    let sign = matches!(current.kind, K::Plus | K::Minus);
+    if prev.kind == K::RBracket && sign && tokens.get(i + 1)?.kind == K::Question {
+        return Some(false);
+    }
+    let start = i - usize::from(prev.text == "readonly");
+    if matches!(&tokens[start..], [modifier, open, key, op, ..]
+        if modifier.text == "readonly" && open.kind == K::LBracket
+            && key.kind == K::Ident && op.kind == K::KwIn)
+    {
+        return Some(start < i || !matches!(prev.kind, K::Plus | K::Minus));
+    }
+    None
 }
 
 fn is_opening_angle(tokens: &[&Token], lt_idx: usize) -> bool {
@@ -249,17 +303,27 @@ fn is_unit_angle(tokens: &[&Token], lt_idx: usize) -> bool {
     let Some(first) = tokens.get(lt_idx + 1) else {
         return false;
     };
-    if first.kind != SyntaxKind::Ident {
+    let dimensionless = first.kind == SyntaxKind::IntLit
+        && first.text == "1"
+        && tokens
+            .get(lt_idx + 2)
+            .is_some_and(|t| t.kind == SyntaxKind::Slash);
+    if first.kind != SyntaxKind::Ident && !dimensionless {
         return false;
     }
     let mut i = lt_idx + 1;
+    let mut has_ident = false;
     while i < tokens.len() {
         match tokens[i].kind {
-            SyntaxKind::Gt => return true,
-            SyntaxKind::Ident
-            | SyntaxKind::Star
+            SyntaxKind::Gt => return has_ident,
+            SyntaxKind::Ident => {
+                has_ident = true;
+                i += 1;
+            }
+            SyntaxKind::Star
             | SyntaxKind::Slash
             | SyntaxKind::Caret
+            | SyntaxKind::Minus
             | SyntaxKind::IntLit => i += 1,
             _ => return false,
         }
@@ -333,6 +397,18 @@ fn needs_space(
     !(in_angle && (is_angle_tight_op(prev.kind) || is_angle_tight_op(cur.kind)))
 }
 
+fn index_domain(tokens: &[&Token], idx: usize) -> bool {
+    use SyntaxKind as K;
+    idx >= 3
+        && matches!(
+            &tokens[idx - 3..],
+            [open, binder, colon, domain, close, field, ..]
+                if open.kind == K::LBracket && binder.kind == K::Ident
+                    && colon.kind == K::Colon && domain.text == "text"
+                    && close.kind == K::RBracket && field.kind == K::Colon
+        )
+}
+
 fn must_separate_dots(prev: SyntaxKind, cur: SyntaxKind) -> bool {
     use SyntaxKind as K;
     let prev_is_dot = matches!(prev, K::Dot | K::DotDot | K::DotDotEq | K::DotDotDot);
@@ -352,6 +428,7 @@ fn is_tight_punct_pair(prev: SyntaxKind, cur: SyntaxKind, in_slice_brackets: boo
                 | K::DotDotEq
                 | K::DotDotDot
                 | K::Bang
+                | K::Tilde
                 | K::LParen
                 | K::LBracket
         )
@@ -431,6 +508,9 @@ fn is_unary_minus_ctx(prev2: Option<&Token>) -> bool {
                 | K::Slash
                 | K::Percent
                 | K::Caret
+                | K::Amp
+                | K::Pipe
+                | K::Tilde
                 | K::AmpAmp
                 | K::PipePipe
                 | K::Question
@@ -455,4 +535,12 @@ fn closing_angle_must_balance_the_type_arguments() {
         let refs = tokens.iter().collect::<Vec<_>>();
         assert_eq!(has_type_arg_gt(&refs, 0), expected, "{source}");
     }
+}
+
+#[test]
+fn unit_powers_and_dimensionless_numerators_stay_canonical() {
+    let source = "let k: float<1/s^2> = 4.0<1/s^2>\nlet c: float<1/s> = 0.2<1/s>\nlet a = 1.0<m*s^-2>\nlet cmp = 1 < 2\n";
+    let formatted = format_source_checked(source, "science.prpl").expect("valid formatted output");
+    assert_eq!(formatted, source);
+    assert_eq!(format_source(&formatted), formatted);
 }

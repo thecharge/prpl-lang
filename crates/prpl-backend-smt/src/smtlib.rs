@@ -42,11 +42,21 @@ pub struct SmtVarInfo {
     pub display_name: String,
     /// SMT sort for decoding counterexample values from solver models.
     pub sort: SmtSort,
+    /// Original bit-vector width and extension, when narrower than a PRPL int.
+    pub narrow: Option<prpl_syntax::bitwise::IntFormat>,
 }
 
 /// Lowered SMT-LIB2 obligation scripts for one `prove` block.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SmtObligation {
+    /// First unsupported operation, or the proof declaration for block-wide results.
+    pub line: usize,
+    /// The solver must find an input satisfying all active assumptions.
+    pub assumptions_check_smt2: Option<String>,
+    /// Whether a reachable path needs another loop iteration.
+    pub bound_check_smt2: Option<String>,
+    /// Whether any conditional user assertion can be reached.
+    pub reachability_smt2: Option<String>,
     /// Reason this proof needs a theory outside the supported fragment.
     pub unsupported: Option<&'static str>,
     /// Human-readable proof name.
@@ -122,6 +132,7 @@ pub fn expr_to_smt2(expr: &Expr) -> String {
         Expr::Ident { name, .. } => name.clone(),
         Expr::Unary { op, expr, .. } => match op {
             UnaryOp::Not => format!("(not {})", expr_to_smt2(expr)),
+            UnaryOp::Complement => format!("(bvnot {})", expr_to_smt2(expr)),
             UnaryOp::Neg => format!("(bvneg {})", expr_to_smt2(expr)),
         },
         Expr::Binary {
@@ -151,8 +162,21 @@ pub fn expr_to_smt2(expr: &Expr) -> String {
     }
 }
 
+pub(crate) fn bit_symbol(bit: prpl_syntax::bitwise::BitOp) -> &'static str {
+    use prpl_syntax::bitwise::BitOp;
+    match bit {
+        BitOp::And => "bvand",
+        BitOp::Or => "bvor",
+        BitOp::Xor => "bvxor",
+        BitOp::Shl | BitOp::LimitedLeft(_) => "bvshl",
+        BitOp::Shr | BitOp::LimitedRight(_) => "bvashr",
+        BitOp::Ushr | BitOp::LimitedLogical(_) => "bvlshr",
+    }
+}
+
 fn binary_term(op: BinOp, l: &str, r: &str, exponent: Option<i64>) -> String {
     let smt_op = match op {
+        BinOp::Bit(bit) => bit_symbol(bit),
         BinOp::Add => "bvadd",
         BinOp::Sub => "bvsub",
         BinOp::Mul => "bvmul",

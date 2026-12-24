@@ -1,0 +1,50 @@
+/// Use pins already claimed by the board adapter. Only request a pull the pin can supply.
+export enum GpioPull { Floating, Up, Down }
+
+export type GpioInput = { pin: int, active_low: bool, pull_up: bool, pull_down: bool }
+
+export type GpioOutput = { pin: int, active_low: bool }
+
+/// The adapter configures the requested pull and returns a physical low or high as 0 or 1.
+export fn gpio_read(input: GpioInput, pull: GpioPull, sample: fn(int, GpioPull): int): bool? {
+    if input.pin < 0 || input.pin > 65535 { return null }
+    if pull is GpioPull.Up && !input.pull_up { return null }
+    if pull is GpioPull.Down && !input.pull_down { return null }
+    let level = sample(input.pin, pull)
+    if level != 0 && level != 1 { return null }
+    return (level == 1) != input.active_low
+}
+
+/// Apply polarity once. True means the adapter accepted the physical level.
+export fn gpio_write(output: GpioOutput, active: bool, drive: fn(int, bool): bool): bool {
+    if output.pin < 0 || output.pin > 65535 { return false }
+    return drive(output.pin, active != output.active_low)
+}
+
+/// Capture three successive edges in one unsigned 32-bit timer domain.
+/// The interval between rising edges must be shorter than half the timer range.
+export type PulseCapture = { period_ticks: int, high_ticks: int, low_ticks: int }
+
+export fn capture_pulse(rising: int, falling: int, next_rising: int): PulseCapture? {
+    let high = tick_elapsed(rising, falling) or return
+    let period = tick_elapsed(rising, next_rising) or return
+    if high == 0 || high >= period { return null }
+    return { period_ticks: period, high_ticks: high, low_ticks: period - high }
+}
+
+/// Positive rotation follows AB states 00, 01, 11, 10. A two-bit jump loses direction.
+export type EncoderStep = { delta: int, missed: bool }
+
+fn encoder_phase(a: bool, b: bool): int {
+    if a { return b? 2: 3 }
+    return b? 1: 0
+}
+
+/// Advance the caller's previous sample even after a missed transition to resynchronize.
+/// A missed transition reports an ambiguous jump. It cannot count unseen full revolutions.
+export fn encoder_step(old_a: bool, old_b: bool, a: bool, b: bool): EncoderStep {
+    let index = (encoder_phase(a, b) - encoder_phase(old_a, old_b) + 4) % 4
+    if index == 1 { return { delta: 1, missed: false } }
+    if index == 3 { return { delta: -1, missed: false } }
+    return { delta: 0, missed: index == 2 }
+}

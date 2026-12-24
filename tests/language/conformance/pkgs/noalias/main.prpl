@@ -1,4 +1,4 @@
 // covers: S-PKG-5
-use `std/bits` as b
+use `std/bits` as
 print(1)
 // expect-error: E001

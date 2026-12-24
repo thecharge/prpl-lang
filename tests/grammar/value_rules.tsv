@@ -1,0 +1,15 @@
+accept	inc(r)
+accept	inc(mut r)
+accept	adjust(x, mut r, y)
+reject	inc(mut r + 1)
+reject	inc(mut 1)
+reject	inc(mut r.x)
+reject	inc(mut ...r)
+accept	let xs: any[] = [1, true]
+accept	let x = [1, 2] + [3, 4]
+accept	let y = [2, 3] * [4, 5]
+accept	let joined = [...left, ...right]
+accept	let joined = [...[1, 2], ...[3, 4]]
+accept	let ok = x != null && x == 1
+accept	let code = word as int or -1
+accept	write(path, row) or return false

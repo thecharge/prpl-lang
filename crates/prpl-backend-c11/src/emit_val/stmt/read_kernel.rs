@@ -159,6 +159,7 @@ impl Visitor for Reads<'_> {
                 if !matches!(
                     (name.as_str(), method.as_str()),
                     ("board", "get")
+                        | ("array", "quantize_sq8")
                         | ("queue", "ring" | "push")
                         | ("regex", "is_match")
                         | ("bits", "and" | "or" | "xor" | "not" | "shl" | "shr")

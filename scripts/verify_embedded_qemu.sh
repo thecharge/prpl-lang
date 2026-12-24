@@ -2,8 +2,7 @@
 # Task 10.2 verification gate:
 # 1. Compiles PRPL programs with `prpl build --profile embedded` for ARM Cortex-M4 & RISC-V 32
 # 2. Audits `nm -u` confirming zero OS syscalls, libc heap, or thread references
-# 3. Executes compiled `no_std` embedded code on real QEMU ARM (`qemu-arm-static`) and
-#    QEMU RISC-V (`qemu-riscv64-static`), asserting 100% stdout parity with `prpl-vm` and
+# 3. Runs Linux user-mode ARM, RV32 and RV64 harnesses under QEMU, checking VM output and
 #    live static ring-buffer telemetry + fixed_slab bounds.
 set -euo pipefail
 
@@ -11,7 +10,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 toolchain_image="$(docker/toolchain-image)"
 
-PRPL_BIN="$ROOT_DIR/target/debug/prpl"
+PRPL_BIN="${PRPL_BIN:-$ROOT_DIR/target/debug/prpl}"
 if [[ ! -x "$PRPL_BIN" ]]; then
   cargo build -q -p prpl-cli
 fi
@@ -81,7 +80,7 @@ for obj in "$TMP_DIR/mcu_arm_cm4.o" "$TMP_DIR/mcu_rv32.o"; do
 done
 echo "PASS [1/3]: Bare-metal ARM Cortex-M4 & RISC-V 32 -nostdlib ELF link + 0 OS syscalls + negative subset verified."
 
-# 2. Run the embedded PRPL program inside QEMU ARM & QEMU RISC-V using the exact emitted no_std object
+# 2. Check the backend, then run Linux user-mode builds of the freestanding C.
 cargo test -q -p prpl-backend-c11 --test embedded_and_container
 
 cat > "$TMP_DIR/qemu_harness.c" <<'C'
@@ -119,29 +118,62 @@ int main(void) {
 }
 C
 
-# Emit the exact freestanding no_std C source via prpl CLI helper test or --emit-c
-"$PRPL_BIN" build --profile embedded --emit-c --slab-bytes 16384 "$TMP_DIR/mcu_sensor.prpl" > "$TMP_DIR/mcu_embedded.c"
+# User-mode QEMU runs the generated C with Linux harnesses, separately from the bare ELF links.
+check_user_mode() {
+    local program="$1" slab="$2" label="$3" expected="${4:-0}" arch target emulator
+    local work="$TMP_DIR/$label"
+    local harness="$TMP_DIR/qemu_harness.c" vm_rc=0 target_rc=0
+    mkdir "$work"
+    "$PRPL_BIN" build --profile embedded --emit-c --slab-bytes "$slab" "$program" > "$work/program.c"
+    "$PRPL_BIN" run --vm "$program" > "$work/vm.out" 2> "$work/vm.err" || vm_rc=$?
+    if [[ $vm_rc != "$expected" ]]; then
+        cat "$work/vm.err" >&2
+        echo "$label: expected exit $expected, VM returned $vm_rc" >&2
+        exit 1
+    fi
+    if [[ $expected == 0 ]]; then
+        test -s "$work/vm.out"
+    else
+        harness="$ROOT_DIR/tests/hooks/engine_embedded.c"
+        sed -n 's|^// fault: ||p' "$program" > "$work/expected.err"
+        test -s "$work/expected.err"
+        cmp "$work/expected.err" "$work/vm.err"
+    fi
+    for arch in arm riscv32 riscv64; do
+        case "$arch" in
+            arm) target=arm-linux-musleabihf ;;
+            riscv32) target=riscv32-linux-musl ;;
+            riscv64) target=riscv64-linux-musl ;;
+        esac
+        emulator="qemu-$arch-static"
+        zig cc -target "$target" -std=c11 -Os -ffreestanding -fno-builtin -Wall -Wextra \
+            -Wno-unused-function -Werror -c "$work/program.c" -o "$work/$arch.o"
+        zig cc -target "$target" -static -I "$ROOT_DIR/crates/prpl-backend-c11/c_src" \
+            "$work/$arch.o" "$harness" -o "$work/$arch"
+        chmod 0755 "$work/$arch"
+        target_rc=0
+        docker run --rm --network none --pull never --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" \
+            -v "$work:/replay:ro" "$toolchain_image" "$emulator" "/replay/$arch" \
+            > "$work/$arch.out" 2> "$work/$arch.err" || target_rc=$?
+        if [[ $target_rc != "$expected" ]]; then
+            cat "$work/$arch.err" >&2
+            echo "$label on $target: expected exit $expected, received $target_rc" >&2
+            exit 1
+        fi
+        cmp "$work/vm.out" "$work/$arch.out"
+        cmp "$work/vm.err" "$work/$arch.err"
+        echo "PASS: $label, QEMU user mode $target matched VM bytes. No board boot."
+        sha256sum "$work/vm.out" "$work/$arch.out" "$work/vm.err" "$work/$arch.err"
+    done
+}
 
-zig cc -target arm-linux-musleabihf -std=c11 -Os -ffreestanding -fno-builtin -Wall -Wextra -Wno-unused-function -Werror -c "$TMP_DIR/mcu_embedded.c" -o "$TMP_DIR/mcu_arm_run.o"
-zig cc -target arm-linux-musleabihf -static "$TMP_DIR/mcu_arm_run.o" "$TMP_DIR/qemu_harness.c" -o "$TMP_DIR/qemu_arm_bin"
-
-zig cc -target riscv64-linux-musl -std=c11 -Os -ffreestanding -fno-builtin -Wall -Wextra -Wno-unused-function -Werror -c "$TMP_DIR/mcu_embedded.c" -o "$TMP_DIR/mcu_rv_run.o"
-zig cc -target riscv64-linux-musl -static "$TMP_DIR/mcu_rv_run.o" "$TMP_DIR/qemu_harness.c" -o "$TMP_DIR/qemu_rv_bin"
-chmod 0755 "$TMP_DIR/qemu_arm_bin" "$TMP_DIR/qemu_rv_bin"
-
-VM_OUT="$("$PRPL_BIN" run --vm "$TMP_DIR/mcu_sensor.prpl")"
-ARM_OUT="$(docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -v "$TMP_DIR:$TMP_DIR:ro" "$toolchain_image" qemu-arm-static "$TMP_DIR/qemu_arm_bin")"
-RV_OUT="$(docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -v "$TMP_DIR:$TMP_DIR:ro" "$toolchain_image" qemu-riscv64-static "$TMP_DIR/qemu_rv_bin")"
-
-if [[ "$ARM_OUT" != "$VM_OUT" ]]; then
-  echo "FAIL: QEMU ARM output mismatch: got '$ARM_OUT' want '$VM_OUT'" >&2
-  exit 1
-fi
-echo "PASS [2/3]: QEMU ARM (qemu-arm-static) executed no_std embedded PRPL with 100% VM parity ($ARM_OUT)."
-
-if [[ "$RV_OUT" != "$VM_OUT" ]]; then
-  echo "FAIL: QEMU RISC-V output mismatch: got '$RV_OUT' want '$VM_OUT'" >&2
-  exit 1
-fi
-echo "PASS [3/3]: QEMU RISC-V (qemu-riscv64-static) executed no_std embedded PRPL with 100% VM parity ($RV_OUT)."
-echo "Task 10.2 embedded no_std (nm + QEMU ARM & RISC-V) gate passed."
+check_user_mode "$TMP_DIR/mcu_sensor.prpl" 16384 sensor
+check_user_mode "$ROOT_DIR/tests/wasm/nested_validation.prpl" 131072 nested_validation
+check_user_mode "$ROOT_DIR/tests/wasm/reduction_fault.prpl" 131072 reduction_fault 2
+check_user_mode "$ROOT_DIR/examples/embedded_mcu/peripheral_loop/main.prpl" 32768 peripheral_loop
+check_user_mode "$ROOT_DIR/examples/embedded_mcu/register_probe/main.prpl" 32768 register_probe
+check_user_mode "$ROOT_DIR/examples/embedded_mcu/signal_loop/main.prpl" 32768 signal_loop
+check_user_mode "$ROOT_DIR/examples/embedded_mcu/hid_input/main.prpl" 32768 hid_input
+check_user_mode "$ROOT_DIR/examples/embedded_mcu/serial_capture/main.prpl" 16384 serial_capture
+check_user_mode "$ROOT_DIR/examples/embedded_mcu/usb_composite/main.prpl" 16384 usb_composite
+echo "Task 10.2 bare ELF links and QEMU user-mode checks passed."

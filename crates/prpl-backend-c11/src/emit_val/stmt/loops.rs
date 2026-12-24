@@ -2,7 +2,52 @@
 
 use super::*;
 
+#[derive(Clone, Copy)]
+enum StreamMode {
+    Owned,
+    Scoped,
+    Guarded,
+}
+
+// Only counters whose iterations install a setjmp frame need to survive a jump.
+fn iterator_qualifier(body: &[PirStmt]) -> &'static str {
+    use prpl_pir::visit::{Visitor, walk_stmt};
+    struct Guard;
+    impl Visitor for Guard {
+        type Break = ();
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            if matches!(stmt, PirStmt::Defer(_) | PirStmt::CapFor { .. }) {
+                return Err(());
+            }
+            walk_stmt(self, stmt)
+        }
+    }
+    if Guard.block(body).is_err() {
+        "volatile "
+    } else {
+        ""
+    }
+}
+
 impl ValEmitter<'_> {
+    // A jump leaves the current iteration, but enclosing scopes stay live.
+    fn emit_iteration(&mut self, out: &mut String, body: &[PirStmt], indent: usize, in_fn: bool) {
+        self.emit_guarded_iteration(out, body, indent, in_fn);
+        out.push_str("#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n    if (g_prpl_in_fault) break;\n#endif\n");
+    }
+
+    fn emit_guarded_iteration(
+        &mut self,
+        out: &mut String,
+        body: &[PirStmt],
+        indent: usize,
+        in_fn: bool,
+    ) {
+        let outer = std::mem::replace(&mut self.loop_defer_base, self.active_defers.len());
+        self.emit_block(out, body, indent, in_fn);
+        self.loop_defer_base = outer;
+    }
+
     pub(super) fn emit_loop_stmt(
         &mut self,
         out: &mut String,
@@ -21,15 +66,17 @@ impl ValEmitter<'_> {
                 var,
                 start,
                 end,
+                inclusive,
                 body,
-            } => self.emit_for_range(out, bctx, var, (start, end), body),
+            } => self.emit_for_range(out, bctx, var, (start, end, *inclusive), body),
             PirStmt::CapFor {
                 var,
                 start,
                 end,
+                inclusive,
                 cap,
                 body,
-            } => self.emit_cap_for(out, bctx, var, (start, end), *cap, body),
+            } => self.emit_cap_for(out, bctx, var, (start, end, *inclusive), *cap, body),
             PirStmt::ForRecordList {
                 var,
                 list_var,
@@ -38,16 +85,17 @@ impl ValEmitter<'_> {
             } => {
                 let lv = self.var_ref(list_var);
                 let iv = self.fresh("i");
+                let qualifier = iterator_qualifier(body);
                 let _ = writeln!(
                     out,
-                    "{pad}if (({lv}).tag == PV_LIST && ({lv}).as.list) for (int64_t {iv} = 0; {iv} < ({lv}).as.list->len; ++{iv}) {{"
+                    "{pad}if (({lv}).tag == PV_LIST && ({lv}).as.list) for ({qualifier}int64_t {iv} = 0; {iv} < ({lv}).as.list->len; ++{iv}) {{"
                 );
                 let _ = writeln!(
                     out,
                     "{pad}    prpl_val_t prpl_v_{var} = pv_at(({lv}).as.list, {iv});"
                 );
                 self.push_scope_var(var);
-                self.emit_block(out, body, indent + 1, in_fn);
+                self.emit_iteration(out, body, indent + 1, in_fn);
                 self.local_vars.pop();
                 let _ = writeln!(out, "{pad}}}");
             }
@@ -79,26 +127,22 @@ impl ValEmitter<'_> {
         indent: usize,
         in_fn: bool,
     ) {
-        let release_temp = super::super::helpers::can_rewind_loop(self.module, cond, body);
-        let mark = self.fresh("lmark");
-        if release_temp {
-            let _ = writeln!(out, "{pad}prpl_arena_mark_t {mark} = prpl_arena_save();");
-        }
+        let rewind = self.loop_mark(out, pad, cond, body);
         let _ = writeln!(out, "{pad}for (;;) {{");
         let cpad = format!("{pad}    ");
-        if release_temp {
-            let _ = writeln!(out, "{cpad}prpl_arena_rewind({mark});");
+        if let Some(mark) = &rewind {
+            mark.emit(out, &cpad);
         }
         if let Some(c) = cond {
             let cv = self.emit_expr(out, c, &cpad);
             let _ = writeln!(out, "{cpad}if (!pv_truthy({cv})) break;");
         }
         self.local_vars.push(BTreeSet::new());
-        self.emit_block(out, body, indent + 1, in_fn);
+        self.emit_iteration(out, body, indent + 1, in_fn);
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}}}");
-        if release_temp {
-            let _ = writeln!(out, "{pad}prpl_arena_rewind({mark});");
+        if let Some(mark) = rewind {
+            mark.emit(out, pad);
         }
     }
 
@@ -140,41 +184,38 @@ impl ValEmitter<'_> {
         out: &mut String,
         ctx: BlockCtx<'_>,
         var: &str,
-        (start, end): (&PirExpr, &PirExpr),
+        (start, end, inclusive): (&PirExpr, &PirExpr, bool),
         body: &[PirStmt],
     ) {
         let BlockCtx { pad, indent, in_fn } = ctx;
         let sv = self.emit_expr(out, start, pad);
+        let lo = self.fresh("start");
+        let _ = writeln!(out, "{pad}int64_t {lo} = ({sv}).as.i;");
         let ev = self.emit_expr(out, end, pad);
         let hi = self.fresh("end");
         let iv = self.fresh("idx");
-        let release_temp = !body_retains_loop_alloc(self.module, body);
-        let amark = self.fresh("amark");
+        let qualifier = iterator_qualifier(body);
         let _ = writeln!(out, "{pad}int64_t {hi} = ({ev}).as.i;");
-        let guard = matches!(start, PirExpr::Int(0))
+        let guard = (!inclusive && matches!(start, PirExpr::Int(0)))
             .then(|| self.packed_reduction(var, body, &hi))
             .flatten();
         if let Some(test) = &guard {
             let _ = writeln!(out, "{pad}if (!{test}) {{");
         }
-        if release_temp {
-            let _ = writeln!(out, "{pad}prpl_arena_mark_t {amark} = prpl_arena_save();");
-        }
-        let _ = writeln!(
-            out,
-            "{pad}for (int64_t {iv} = ({sv}).as.i; {iv} < {hi}; ++{iv}) {{"
-        );
-        if release_temp {
-            let _ = writeln!(out, "{pad}    prpl_arena_rewind({amark});");
+        let rewind = self.loop_mark(out, pad, None, body);
+        let head = crate::range::header(&iv, &lo, &hi, inclusive, qualifier);
+        let _ = writeln!(out, "{pad}{head}");
+        if let Some(mark) = &rewind {
+            mark.emit(out, &format!("{pad}    "));
         }
         let _ = writeln!(out, "{pad}    prpl_val_t prpl_v_{var} = pv_int({iv});");
         let _ = writeln!(out, "{pad}    (void)prpl_v_{var};");
         self.push_scope_var(var);
-        self.emit_block(out, body, indent + 1, in_fn);
+        self.emit_iteration(out, body, indent + 1, in_fn);
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}}}");
-        if release_temp {
-            let _ = writeln!(out, "{pad}prpl_arena_rewind({amark});");
+        if let Some(mark) = rewind {
+            mark.emit(out, pad);
         }
         if guard.is_some() {
             let _ = writeln!(out, "{pad}}}");
@@ -186,7 +227,7 @@ impl ValEmitter<'_> {
         out: &mut String,
         ctx: BlockCtx<'_>,
         var: &str,
-        (start, end): (&PirExpr, &PirExpr),
+        (start, end, inclusive): (&PirExpr, &PirExpr, bool),
         cap: usize,
         body: &[PirStmt],
     ) {
@@ -199,7 +240,7 @@ impl ValEmitter<'_> {
                 out,
                 ctx,
                 var,
-                (start, end),
+                (start, end, inclusive),
                 cap,
                 yield_expr,
                 &target_var,
@@ -210,7 +251,7 @@ impl ValEmitter<'_> {
         if cap != 1 {
             out.push_str("#pragma message(PRPL_MSG_CAP_ORDERED)\n");
         }
-        self.emit_cap_for_sequential(out, ctx, var, (start, end), cap, body);
+        self.emit_cap_for_sequential(out, ctx, var, (start, end, inclusive), cap, body);
     }
 
     fn is_parallel_safe_yield(&self, expr: &PirExpr) -> bool {
@@ -278,11 +319,7 @@ impl ValEmitter<'_> {
             h,
             "    _Atomic int faulted;\n    const char *fault_code;\n    char fault_msg[256];\n    int fault_line;\n}} {wid}_ctx_t;"
         );
-        let _ = writeln!(
-            h,
-            "static void {wid}_run({wid}_ctx_t *_ctx, bool _cleanup_tls) {{"
-        );
-        let _ = writeln!(h, "    if (_cleanup_tls) g_prpl_is_worker_thread = true;");
+        let _ = writeln!(h, "static void {wid}_run({wid}_ctx_t *_ctx) {{");
         if self.read_kernel(yield_expr) {
             h.push_str("    unsigned saved_depth = prpl_depth, saved_read = prpl_read_depth;\n    prpl_read_depth = prpl_depth = _ctx->depth + 1;\n");
         }
@@ -294,7 +331,7 @@ impl ValEmitter<'_> {
         }
         let _ = writeln!(
             h,
-            "    for (volatile uint64_t _slot = prpl_lane; _slot < _ctx->count; _slot += prpl_stride) {{\n        int64_t _wi = _ctx->lo + (int64_t)_slot;\n        if (atomic_load_explicit(&_ctx->faulted, memory_order_relaxed)) break;\n        prpl_unwind_frame_t _wuf;\n        memset(&_wuf, 0, sizeof(_wuf));\n        _wuf.prev = g_prpl_unwind;\n        g_prpl_unwind = &_wuf;\n        if (setjmp(_wuf.jb) == 0) {{\n            prpl_val_t prpl_v_{var} = _ctx->rows ? pv_at(_ctx->rows, _wi) : pv_int(_wi); (void)prpl_v_{var};"
+            "    for (volatile uint64_t _slot = prpl_lane; _slot < _ctx->count; _slot += prpl_stride) {{\n        int64_t _wi = _ctx->lo + (int64_t)_slot;\n        if (atomic_load_explicit(&_ctx->faulted, memory_order_relaxed)) break;\n        PRPL_OBSERVE_CAP(start, _wi, prpl_stride, prpl_lane);\n        prpl_unwind_frame_t _wuf;\n        memset(&_wuf, 0, sizeof(_wuf));\n        _wuf.prev = g_prpl_unwind;\n        prpl_enter_frame(&_wuf);\n        if (setjmp(_wuf.jb) == 0) {{\n            prpl_val_t prpl_v_{var} = _ctx->rows ? pv_at(_ctx->rows, _wi) : pv_int(_wi); (void)prpl_v_{var};"
         );
         let saved_locals = std::mem::take(&mut self.local_vars);
         let saved_muts = std::mem::take(&mut self.mut_ref_vars);
@@ -317,7 +354,7 @@ impl ValEmitter<'_> {
         self.mut_ref_vars = saved_muts;
         let _ = writeln!(
             h,
-            "            _ctx->slots[_slot] = {ye_c};\n        }}\n        g_prpl_unwind = _wuf.prev;\n        if (g_prpl_in_fault) {{\n            if (atomic_exchange(&_ctx->faulted, 1) == 0) {{\n                _ctx->fault_code = g_prpl_fault_code;\n                memcpy(_ctx->fault_msg, g_prpl_fault_msg, sizeof(_ctx->fault_msg));\n                _ctx->fault_line = g_prpl_fault_line;\n            }}\n            g_prpl_in_fault = false;\n            break;\n        }}\n    }}\n{restore}}}\nstatic void *{wid}_entry(void *_arg) {{ {wid}_run(({wid}_ctx_t *)_arg, true); return NULL; }}\n#endif\n"
+            "            _ctx->slots[_slot] = {ye_c};\n            PRPL_OBSERVE_CAP(finish, _wi, prpl_stride, prpl_lane);\n        }}\n        g_prpl_unwind = _wuf.prev;\n        if (g_prpl_in_fault) {{\n            PRPL_OBSERVE_CAP(fault, _wi, prpl_stride, prpl_lane);\n            if (atomic_exchange(&_ctx->faulted, 1) == 0) {{\n                _ctx->fault_code = g_prpl_fault_code;\n                memcpy(_ctx->fault_msg, g_prpl_fault_msg, sizeof(_ctx->fault_msg));\n                _ctx->fault_line = g_prpl_fault_line;\n            }}\n            g_prpl_in_fault = false;\n            break;\n        }}\n    }}\n{restore}}}\nstatic void *{wid}_entry(void *_arg) {{ {wid}_run(({wid}_ctx_t *)_arg); return NULL; }}\n#endif\n"
         );
         self.hoisted_lambdas.push_str(&h);
     }
@@ -328,7 +365,7 @@ impl ValEmitter<'_> {
         out: &mut String,
         ctx: BlockCtx<'_>,
         var: &str,
-        (start, end): (&PirExpr, &PirExpr),
+        (start, end, inclusive): (&PirExpr, &PirExpr, bool),
         cap: usize,
         yield_expr: &PirExpr,
         target_var: &str,
@@ -337,9 +374,13 @@ impl ValEmitter<'_> {
         self.cap_width = self.cap_width.max(cap);
         self.auto_cap |= cap == 0;
         let BlockCtx { pad, indent, in_fn } = ctx;
+        let _ = writeln!(
+            out,
+            "#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)"
+        );
         let sv = self.emit_expr(out, start, pad);
-        let ev = self.emit_expr(out, end, pad);
         let lo = self.fresh("clo");
+        let _ = writeln!(out, "{pad}int64_t {lo} = ({sv}).as.i;");
         let hi = self.fresh("chi");
         let cnt = self.fresh("ccnt");
         let wid = self.fresh("capw");
@@ -357,7 +398,15 @@ impl ValEmitter<'_> {
         let upper = if rows.is_some() {
             format!("{row_ptr}->len")
         } else {
+            let ev = self.emit_expr(out, end, pad);
             format!("({ev}).as.i")
+        };
+        let extra = if inclusive {
+            format!(
+                "if ({hi} >= {lo}) {{ if ({cnt}_size == UINT64_MAX) prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, g_prpl_allocation_line); ++{cnt}_size; }}"
+            )
+        } else {
+            String::new()
         };
         let max_t = if cap == 0 {
             "((int64_t)sysconf(_SC_NPROCESSORS_ONLN) > 0 ? (int64_t)sysconf(_SC_NPROCESSORS_ONLN) : 4)".to_owned()
@@ -366,7 +415,7 @@ impl ValEmitter<'_> {
         };
         let _ = writeln!(
             out,
-            "#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)\n{pad}int64_t {lo} = ({sv}).as.i;\n{pad}int64_t {hi} = {upper};\n{pad}uint64_t {cnt}_size = ({hi} > {lo}) ? (uint64_t){hi} - (uint64_t){lo} : 0;\n{pad}if ({cnt}_size > SIZE_MAX / sizeof(prpl_val_t)) prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, 0);\n{pad}int64_t {cnt} = (int64_t){cnt}_size;\n{pad}if ({cnt} > 0) {{\n{pad}    {wid}_ctx_t {wid}_c;\n{pad}    memset(&{wid}_c, 0, sizeof({wid}_c));\n{pad}    {wid}_c.lo = {lo};\n{pad}    {wid}_c.count = {cnt}_size;\n{pad}    {wid}_c.rows = {row_ptr};\n{pad}    atomic_init(&{wid}_c.faulted, 0);\n{pad}    {wid}_c.slots = prpl_rt_alloc((size_t){cnt} * sizeof(prpl_val_t));\n{pad}    if (!{wid}_c.slots) prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);"
+            "{pad}int64_t {hi} = {upper};\n{pad}uint64_t {cnt}_size = ({hi} > {lo}) ? (uint64_t){hi} - (uint64_t){lo} : 0;\n{pad}{extra}\n{pad}if ({cnt}_size > SIZE_MAX / sizeof(prpl_val_t)) prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, g_prpl_allocation_line);\n{pad}int64_t {cnt} = (int64_t){cnt}_size;\n{pad}if ({cnt} > 0) {{\n{pad}    {wid}_ctx_t {wid}_c;\n{pad}    memset(&{wid}_c, 0, sizeof({wid}_c));\n{pad}    {wid}_c.lo = {lo};\n{pad}    {wid}_c.count = {cnt}_size;\n{pad}    {wid}_c.rows = {row_ptr};\n{pad}    atomic_init(&{wid}_c.faulted, 0);\n{pad}    {wid}_c.slots = prpl_rt_alloc((size_t){cnt} * sizeof(prpl_val_t));\n{pad}    if (!{wid}_c.slots) prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);"
         );
         let collect = if self.read_kernel(yield_expr) {
             let _ = writeln!(
@@ -379,11 +428,11 @@ impl ValEmitter<'_> {
         };
         for c in &captures {
             let vr = self.var_ref(c);
-            let _ = writeln!(out, "{pad}    {wid}_c.cap_{c} = {vr};");
+            let _ = writeln!(out, "{pad}    {wid}_c.cap_{c} = pv_share({vr});");
         }
         let _ = writeln!(
             out,
-            "{pad}    int64_t {wid}_nt = {max_t};\n{pad}    if ({wid}_nt > {cnt}) {wid}_nt = {cnt};\n{pad}    if ({wid}_nt > 64) {wid}_nt = 64;\n{pad}    if ({wid}_nt < 1) {wid}_nt = 1;\n{pad}    prpl_cap_job {wid}_job = {{0}};\n{pad}    size_t {wid}_lane = prpl_lane, {wid}_stride = prpl_stride;\n{pad}    prpl_cap_submit(&{wid}_job, {wid}_entry, &{wid}_c, (size_t){wid}_nt);\n{pad}    prpl_lane = 0; prpl_stride = {wid}_job.width;\n{pad}    {wid}_run(&{wid}_c, false);\n{pad}    prpl_lane = {wid}_lane; prpl_stride = {wid}_stride;\n{pad}    prpl_cap_finish(&{wid}_job);\n{collect}{pad}    if (atomic_load(&{wid}_c.faulted)) {{\n{pad}        g_prpl_in_fault = true; g_prpl_fault_code = {wid}_c.fault_code; memcpy(g_prpl_fault_msg, {wid}_c.fault_msg, sizeof(g_prpl_fault_msg)); g_prpl_fault_line = {wid}_c.fault_line;\n{pad}        prpl_rethrow_fault();\n{pad}    }} else {{\n{pad}        for (int64_t _ri = 0; _ri < {cnt}; ++_ri) pv_list_push_mut({target_var}.as.list, {wid}_c.slots[_ri]);\n{pad}    }}\n{pad}}}\n#else"
+            "{pad}    int64_t {wid}_nt = {max_t};\n{pad}    if ({wid}_nt > {cnt}) {wid}_nt = {cnt};\n{pad}    if ({wid}_nt > 64) {wid}_nt = 64;\n{pad}    if ({wid}_nt < 1) {wid}_nt = 1;\n{pad}    prpl_cap_job {wid}_job = {{0}};\n{pad}    size_t {wid}_lane = prpl_lane, {wid}_stride = prpl_stride;\n{pad}    prpl_cap_submit(&{wid}_job, {wid}_entry, &{wid}_c, (size_t){wid}_nt);\n{pad}    prpl_lane = 0; prpl_stride = {wid}_job.width;\n{pad}    {wid}_run(&{wid}_c);\n{pad}    prpl_lane = {wid}_lane; prpl_stride = {wid}_stride;\n{pad}    prpl_cap_finish(&{wid}_job);\n{collect}{pad}    if (atomic_load(&{wid}_c.faulted)) {{\n{pad}        g_prpl_in_fault = true; g_prpl_fault_code = {wid}_c.fault_code; memcpy(g_prpl_fault_msg, {wid}_c.fault_msg, sizeof(g_prpl_fault_msg)); g_prpl_fault_line = {wid}_c.fault_line;\n{pad}        prpl_rethrow_fault();\n{pad}    }} else {{\n{pad}        for (int64_t _ri = 0; _ri < {cnt}; ++_ri) pv_list_push_mut({target_var}.as.list, {wid}_c.slots[_ri]);\n{pad}    }}\n{pad}}}\n#else"
         );
         out.push_str("#pragma message(PRPL_MSG_CAP_TARGET)\n");
         let fallback_body = [PirStmt::Yield(yield_expr.clone())];
@@ -396,11 +445,47 @@ impl ValEmitter<'_> {
             out,
             BlockCtx { pad, indent, in_fn },
             var,
-            (start, end),
+            (start, end, inclusive),
             cap,
             &fallback_body,
         );
         let _ = writeln!(out, "#endif");
+    }
+
+    fn emit_wave_head(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        (start, end, inclusive): (&PirExpr, &PirExpr, bool),
+        cap: usize,
+        w: &str,
+        wend: &str,
+    ) -> String {
+        let sv = self.emit_expr(out, start, pad);
+        let lo = self.fresh("clo");
+        let hi = self.fresh("chi");
+        let _ = writeln!(out, "{pad}volatile int64_t {lo} = ({sv}).as.i;");
+        let ev = self.emit_expr(out, end, pad);
+        // The sequential fallback has one worker. Fixed caps still define
+        // the fault boundary for a wave, as they do on the Tier-0 VM.
+        let wave_sz = cap.max(1);
+
+        let _ = writeln!(out, "{pad}volatile int64_t {hi} = ({ev}).as.i;");
+        let cmp = if inclusive { "<=" } else { "<" };
+        let last = if inclusive {
+            hi.clone()
+        } else {
+            format!("({hi} - 1)")
+        };
+        let _ = writeln!(
+            out,
+            "{pad}for (volatile int64_t {w} = {lo}; {w} {cmp} {hi};) {{"
+        );
+        let _ = writeln!(
+            out,
+            "{pad}    volatile int64_t {wend} = ((uint64_t){last} - (uint64_t){w} >= UINT64_C({wave_sz})) ? {w} + INT64_C({wave_sz}) - 1 : {last};"
+        );
+        last
     }
 
     fn emit_cap_for_sequential(
@@ -408,49 +493,34 @@ impl ValEmitter<'_> {
         out: &mut String,
         ctx: BlockCtx<'_>,
         var: &str,
-        (start, end): (&PirExpr, &PirExpr),
+        bounds: (&PirExpr, &PirExpr, bool),
         cap: usize,
         body: &[PirStmt],
     ) {
         let BlockCtx { pad, indent, in_fn } = ctx;
-        let sv = self.emit_expr(out, start, pad);
-        let ev = self.emit_expr(out, end, pad);
-        let lo = self.fresh("clo");
-        let hi = self.fresh("chi");
         let w = self.fresh("cw");
         let wend = self.fresh("cwe");
+        let last = self.emit_wave_head(out, pad, bounds, cap, &w, &wend);
+        let offset = self.fresh("coff");
         let iv = self.fresh("ci");
         let uf = self.fresh("cuf");
         let wf = self.fresh("cwf");
         let wcode = self.fresh("cwcd");
         let wmsg = self.fresh("cwmg");
         let wline = self.fresh("cwln");
-        // The sequential fallback has one worker. Fixed caps still define
-        // the fault boundary for a wave, as they do on the Tier-0 VM.
-        let wave_sz = cap.max(1);
-
-        let _ = writeln!(out, "{pad}volatile int64_t {lo} = ({sv}).as.i;");
-        let _ = writeln!(out, "{pad}volatile int64_t {hi} = ({ev}).as.i;");
-        let _ = writeln!(
-            out,
-            "{pad}for (volatile int64_t {w} = {lo}; {w} < {hi};) {{"
-        );
-        let _ = writeln!(
-            out,
-            "{pad}    volatile int64_t {wend} = ((uint64_t){hi} - (uint64_t){w} > UINT64_C({wave_sz})) ? {w} + INT64_C({wave_sz}) : {hi};"
-        );
         let _ = writeln!(
             out,
             "{pad}    volatile bool {wf} = false; const char *volatile {wcode} = NULL; char {wmsg}[256] = {{0}}; volatile int {wline} = 0;"
         );
         let _ = writeln!(
             out,
-            "{pad}    for (volatile int64_t {iv} = {w}; {iv} < {wend}; ++{iv}) {{"
+            "{pad}    volatile int64_t {offset} = 0;\n{pad}    for (; {offset} <= {wend} - {w}; ++{offset}) {{\n{pad}        const int64_t {iv} = {w} + {offset};"
         );
+        let _ = writeln!(out, "{pad}        PRPL_OBSERVE_CAP(start, {iv}, 1, 0);");
         let _ = writeln!(out, "{pad}        prpl_unwind_frame_t {uf};");
         let _ = writeln!(out, "{pad}        memset(&{uf}, 0, sizeof({uf}));");
         let _ = writeln!(out, "{pad}        {uf}.prev = g_prpl_unwind;");
-        let _ = writeln!(out, "{pad}        g_prpl_unwind = &{uf};");
+        let _ = writeln!(out, "{pad}        prpl_enter_frame(&{uf});");
         let _ = writeln!(out, "{pad}        if (setjmp({uf}.jb) == 0) {{");
         let _ = writeln!(
             out,
@@ -458,11 +528,22 @@ impl ValEmitter<'_> {
         );
         let _ = writeln!(out, "{pad}            (void)prpl_v_{var};");
         self.push_scope_var(var);
+        // A skip, stop or return must unlink the wave's setjmp frame. Keep
+        // it below block defers so that cleanup faults reach the wave guard.
+        let outer = std::mem::replace(&mut self.loop_defer_base, self.active_defers.len());
+        self.active_defers.push((uf.clone(), Cleanup::Unlink));
         self.emit_block(out, body, indent + 3, in_fn);
+        self.active_defers.pop();
+        self.loop_defer_base = outer;
         self.local_vars.pop();
+        let _ = writeln!(
+            out,
+            "{pad}            PRPL_OBSERVE_CAP(finish, {iv}, 1, 0);"
+        );
         let _ = writeln!(out, "{pad}        }}");
         let _ = writeln!(out, "{pad}        g_prpl_unwind = {uf}.prev;");
         let _ = writeln!(out, "{pad}        if (g_prpl_in_fault) {{");
+        let _ = writeln!(out, "{pad}            PRPL_OBSERVE_CAP(fault, {iv}, 1, 0);");
         let _ = writeln!(out, "{pad}            if (!{wf}) {{");
         let _ = writeln!(
             out,
@@ -482,7 +563,12 @@ impl ValEmitter<'_> {
             "{pad}        prpl_rethrow_fault();\n{pad}        break;"
         );
         let _ = writeln!(out, "{pad}    }}");
-        let _ = writeln!(out, "{pad}    {w} = {wend};");
+        // A stop exits the entire ordered loop, even in the middle of a wave.
+        let _ = writeln!(
+            out,
+            "{pad}    if ({offset} <= {wend} - {w} || {wend} == {last}) break;"
+        );
+        let _ = writeln!(out, "{pad}    {w} = {wend} + 1;");
         let _ = writeln!(out, "{pad}}}");
     }
 
@@ -518,6 +604,9 @@ impl ValEmitter<'_> {
         binding: &str,
         body: &[PirStmt],
     ) -> usize {
+        if self.file_mark.is_some() {
+            return 0;
+        }
         let Some(flags) = self.marked_guard(binding, body) else {
             return 0;
         };
@@ -525,6 +614,9 @@ impl ValEmitter<'_> {
             target: PirExpr::Index { base, index, .. },
             op: AssignOp::Set,
             value: PirExpr::Bool(true),
+            guard: None,
+            contract: None,
+            ..
         }) = body.get(1)
         else {
             return 0;
@@ -532,7 +624,11 @@ impl ValEmitter<'_> {
         let (PirExpr::Var(name, _), PirExpr::Var(key, _)) = (base.as_ref(), index.as_ref()) else {
             return 0;
         };
-        if key != binding || self.var_ref(name) != flags {
+        if key != binding
+            || self.var_ref(name) != flags
+            || self.cleanup_vars.contains(name)
+            || self.mut_ref_vars.contains(name)
+        {
             return 0;
         }
         let _ = writeln!(
@@ -553,19 +649,18 @@ impl ValEmitter<'_> {
     ) {
         let BlockCtx { pad, indent, in_fn } = ctx;
         let iv = self.fresh("i");
-        let lmark = self.fresh("lmark");
-        if release_temp {
-            let _ = writeln!(
-                out,
-                "{pad}    prpl_arena_mark_t {lmark} = prpl_arena_save();"
-            );
-        }
+        let qualifier = iterator_qualifier(body);
+        let rewind = if release_temp {
+            self.loop_mark(out, &format!("{pad}    "), None, body)
+        } else {
+            None
+        };
         let _ = writeln!(
             out,
-            "{pad}    for (int64_t {iv} = 0; {iv} < {col}.as.list->len; ++{iv}) {{"
+            "{pad}    for ({qualifier}int64_t {iv} = 0; {iv} < {col}.as.list->len; ++{iv}) {{"
         );
-        if release_temp {
-            let _ = writeln!(out, "{pad}        prpl_arena_rewind({lmark});");
+        if let Some(mark) = &rewind {
+            mark.emit(out, &format!("{pad}        "));
         }
         self.local_vars.push(BTreeSet::new());
         let mut consumed = 0;
@@ -580,11 +675,11 @@ impl ValEmitter<'_> {
                 s.insert(first.clone());
             }
         }
-        self.emit_block(out, &body[consumed..], indent + 2, in_fn);
+        self.emit_iteration(out, &body[consumed..], indent + 2, in_fn);
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}    }}");
-        if release_temp {
-            let _ = writeln!(out, "{pad}    prpl_arena_rewind({lmark});");
+        if let Some(mark) = rewind {
+            mark.emit(out, &format!("{pad}    "));
         }
     }
 
@@ -614,7 +709,7 @@ impl ValEmitter<'_> {
                 out,
                 ctx,
                 var,
-                (&PirExpr::Int(0), &PirExpr::Int(0)),
+                (&PirExpr::Int(0), &PirExpr::Int(0), false),
                 width,
                 expr,
                 &target,
@@ -624,14 +719,53 @@ impl ValEmitter<'_> {
             if cap.is_some_and(|width| width != 1) {
                 out.push_str("#pragma message(PRPL_MSG_CAP_ORDERED)\n");
             }
-            self.emit_for_each_list(out, ctx, &col, pat_names, body, release_temp);
+            self.emit_for_each_list(out, ctx, &col, pat_names, body, true);
         }
         let _ = writeln!(
             out,
             "{pad}}} else if ({col}.tag == PV_STREAM && {col}.as.stream) {{"
         );
+        let guarded = !release_temp
+            && self.file_mark.is_none()
+            && cap.is_none()
+            && super::super::helpers::guarded_file_loop(self.module, iter, body);
+        let mode = if guarded {
+            StreamMode::Guarded
+        } else if release_temp {
+            StreamMode::Scoped
+        } else {
+            StreamMode::Owned
+        };
+        self.emit_stream(out, ctx, &col, (pat_names, iter), body, mode);
+        self.emit_for_each_text(out, &col, pat_names, body, indent, in_fn);
+        let _ = writeln!(out, "{pad}}}");
+    }
+
+    fn emit_stream(
+        &mut self,
+        out: &mut String,
+        ctx: BlockCtx<'_>,
+        col: &str,
+        binding: (&[String], &PirExpr),
+        body: &[PirStmt],
+        mode: StreamMode,
+    ) {
+        let BlockCtx { pad, indent, in_fn } = ctx;
+        let (pat_names, iter) = binding;
+        let guarded = matches!(mode, StreamMode::Guarded);
+        let release_temp = !matches!(mode, StreamMode::Owned);
         let sit = self.fresh("sit");
         let smark = self.fresh("smark");
+        let _ = writeln!(out, "{pad}    {col} = pv_stream_open({col});");
+        let guard = self.fresh("stream_guard");
+        let _ = writeln!(
+            out,
+            "{pad}    prpl_unwind_frame_t {guard} = {{.prev = g_prpl_unwind}};"
+        );
+        let _ = writeln!(out, "{pad}    prpl_enter_frame(&{guard});");
+        let _ = writeln!(out, "{pad}    if (setjmp({guard}.jb) == 0) {{");
+        self.active_defers
+            .push((guard, Cleanup::Stream(col.to_owned())));
         let _ = writeln!(out, "{pad}    prpl_val_t {sit};");
         if release_temp {
             let _ = writeln!(
@@ -653,6 +787,26 @@ impl ValEmitter<'_> {
                 }
             );
         }
+        self.bind_stream_item(out, pad, pat_names, &sit);
+        if guarded {
+            self.file_mark = Some(smark.clone());
+        }
+        self.emit_iteration(out, body, indent + 2, in_fn);
+        if guarded {
+            self.file_mark = None;
+        }
+        self.local_vars.pop();
+        let _ = writeln!(out, "{pad}    }}");
+        if release_temp {
+            let _ = writeln!(out, "{pad}    prpl_arena_rewind({smark});");
+        }
+        let _ = writeln!(out, "{pad}    }}");
+        let (guard, cleanup) = self.active_defers.pop().expect("registered stream");
+        self.emit_cleanup(out, pad, &guard, &cleanup);
+        let _ = writeln!(out, "{pad}    if (g_prpl_in_fault) prpl_rethrow_fault();");
+    }
+
+    fn bind_stream_item(&mut self, out: &mut String, pad: &str, pat_names: &[String], sit: &str) {
         self.local_vars.push(BTreeSet::new());
         if let Some(first) = pat_names.first() {
             let _ = writeln!(out, "{pad}        prpl_val_t prpl_v_{first} = {sit};");
@@ -661,14 +815,6 @@ impl ValEmitter<'_> {
                 s.insert(first.clone());
             }
         }
-        self.emit_block(out, body, indent + 2, in_fn);
-        self.local_vars.pop();
-        let _ = writeln!(out, "{pad}    }}");
-        if release_temp {
-            let _ = writeln!(out, "{pad}    prpl_arena_rewind({smark});");
-        }
-        self.emit_for_each_text(out, &col, pat_names, body, indent, in_fn);
-        let _ = writeln!(out, "{pad}}}");
     }
 
     fn emit_for_each_text(
@@ -681,26 +827,25 @@ impl ValEmitter<'_> {
         in_fn: bool,
     ) {
         let pad = "    ".repeat(indent);
-        let release_temp = !body_retains_loop_alloc(self.module, body);
         let _ = writeln!(
             out,
             "{pad}}} else if ({col}.tag == PV_TEXT && {col}.as.s) {{"
         );
         let tp = self.fresh("tp");
-        let tmark = self.fresh("tmark");
+        let qualifier = iterator_qualifier(body);
+        let rewind = self.loop_mark(out, &format!("{pad}    "), None, body);
         let _ = writeln!(
             out,
-            "{pad}    const unsigned char *{tp} = (const unsigned char *){col}.as.s;"
+            "{pad}    const unsigned char *{qualifier}{tp} = (const unsigned char *){col}.as.s;"
         );
-        if release_temp {
-            let _ = writeln!(
-                out,
-                "{pad}    prpl_arena_mark_t {tmark} = prpl_arena_save();"
-            );
-        }
-        let _ = writeln!(out, "{pad}    while (*{tp}) {{");
-        if release_temp {
-            let _ = writeln!(out, "{pad}        prpl_arena_rewind({tmark});");
+        let end = self.fresh("text_end");
+        let _ = writeln!(
+            out,
+            "{pad}    const unsigned char *{end} = {tp} + pv_text_bytes({col});"
+        );
+        let _ = writeln!(out, "{pad}    while ({tp} < {end}) {{");
+        if let Some(mark) = &rewind {
+            mark.emit(out, &format!("{pad}        "));
         }
         let clen = self.fresh("clen");
         let cbuf = self.fresh("cbuf");
@@ -711,24 +856,24 @@ impl ValEmitter<'_> {
         );
         let _ = writeln!(
             out,
-            "{pad}        char *{cbuf} = (char *)prpl_rt_alloc({clen} + 1); memcpy({cbuf}, {tp}, {clen}); {cbuf}[{clen}] = '\\0'; {tp} += {clen};"
+            "{pad}        char *{cbuf} = (char *)prpl_rt_alloc(5); if ({cbuf}) memcpy({cbuf}, {tp}, {clen}); {tp} += {clen};"
         );
         self.local_vars.push(BTreeSet::new());
         if let Some(first) = pat_names.first() {
             let _ = writeln!(
                 out,
-                "{pad}        prpl_val_t prpl_v_{first} = pv_text({cbuf});"
+                "{pad}        prpl_val_t prpl_v_{first} = pv_text_n({cbuf}, {clen});"
             );
             let _ = writeln!(out, "{pad}        (void)prpl_v_{first};");
             if let Some(s) = self.local_vars.last_mut() {
                 s.insert(first.clone());
             }
         }
-        self.emit_block(out, body, indent + 2, in_fn);
+        self.emit_iteration(out, body, indent + 2, in_fn);
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}    }}");
-        if release_temp {
-            let _ = writeln!(out, "{pad}    prpl_arena_rewind({tmark});");
+        if let Some(mark) = rewind {
+            mark.emit(out, &format!("{pad}    "));
         }
     }
 }
@@ -750,8 +895,8 @@ mod cap_parallel_tests {
             assert!(parsed.diags.is_empty());
             let checked = check_program(&parsed.program, "wave.prpl");
             let c = emit_c11(&lower_program(&parsed.program, &checked), None).unwrap();
-            assert!(c.contains(&format!("> UINT64_C({width})) ?")), "{cap}");
-            assert!(c.contains(&format!("+ INT64_C({width}) :")), "{cap}");
+            assert!(c.contains(&format!(">= UINT64_C({width})) ?")), "{cap}");
+            assert!(c.contains(&format!("+ INT64_C({width}) - 1 :")), "{cap}");
         }
     }
 
@@ -762,6 +907,7 @@ mod cap_parallel_tests {
             line: 1,
             args: vec![
                 PirExpr::Unary {
+                    line: 1,
                     op: UnaryOp::Neg,
                     expr: Box::new(PirExpr::Var("u".into(), Ty::Int)),
                 },
@@ -771,13 +917,16 @@ mod cap_parallel_tests {
                     left: Box::new(PirExpr::Var("l".into(), Ty::Int)),
                     right: Box::new(PirExpr::Var("r".into(), Ty::Int)),
                     ty: Ty::Int,
+                    line: 1,
                 },
                 PirExpr::Index {
+                    line: 1,
                     base: Box::new(PirExpr::Var("arr".into(), Ty::Int)),
                     index: Box::new(PirExpr::Var("idx".into(), Ty::Int)),
                     ty: Ty::Int,
                 },
                 PirExpr::MethodCall {
+                    line: 1,
                     receiver: Box::new(PirExpr::Var("obj".into(), Ty::Text)),
                     method: "byte_at".into(),
                     args: vec![PirExpr::Var("argm".into(), Ty::Int)],
@@ -810,8 +959,10 @@ print(len(par_fixed) + len(seq_cap1) + len(seq_text))
         let pir = lower_program(&parsed.program, &checked);
         let c = emit_c11(&pir, None).expect("emit c11");
         assert!(
-            c.contains("g_prpl_is_worker_thread = true;"),
-            "hoist_cap_parallel_worker must emit worker runner body"
+            c.contains("g_prpl_is_worker_thread = true;")
+                && c.contains("PRPL_OBSERVE_CAP(start, _wi, prpl_stride, prpl_lane)")
+                && !c.contains("_cleanup_tls"),
+            "only actual pool threads own worker cleanup, including during nested dispatch"
         );
         assert!(c.contains("INT64_C(4)"), "cap 4 must emit fixed cap 4");
         assert!(

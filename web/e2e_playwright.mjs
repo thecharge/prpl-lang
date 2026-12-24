@@ -79,12 +79,15 @@ try {
     assert.equal(resp.status(), 200, `${route} returned ${resp.status()}`);
   }
 
-  await page.goto(`${baseUrl}/language/05-schemas-and-validation.html`, { waitUntil: "networkidle" });
-  await page.waitForFunction(() => document.querySelectorAll(".mermaid svg").length >= 1, {
+  // The book uses executable examples. Exercise the diagram renderer on the CLI reference.
+  await page.goto(`${baseUrl}/guides/cli-reference.html`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => document.querySelectorAll(".mermaid svg").length >= 1, null, {
     timeout: 15000,
   });
+  const mermaidSvgs = await page.locator(".mermaid svg").count();
+  await page.goto(`${baseUrl}/language/05-schemas-and-validation.html`, { waitUntil: "networkidle" });
+  assert.match(await page.textContent("main code.lang-prpl"), /data\/people\.csv/);
   const docsCheck = await page.evaluate(() => ({
-    mermaidSvgs: document.querySelectorAll(".mermaid svg").length,
     prplTokens: document.querySelectorAll("code.lang-prpl .tok-kw").length,
     sidebarLinks: document.querySelectorAll("aside.sidebar .nav-list a").length,
     activeLinks: document.querySelectorAll("aside.sidebar a.active").length,
@@ -93,7 +96,7 @@ try {
     hasCsp: Boolean(document.querySelector('meta[http-equiv="Content-Security-Policy"]')),
     tryHref: document.querySelector(".code-bar a")?.getAttribute("href") || "",
   }));
-  assert.ok(docsCheck.mermaidSvgs >= 1, `Expected rendered Mermaid SVG, got ${docsCheck.mermaidSvgs}`);
+  assert.ok(mermaidSvgs >= 1, `Expected rendered Mermaid SVG, got ${mermaidSvgs}`);
   assert.ok(docsCheck.prplTokens >= 3, `Expected highlighted PRPL tokens, got ${docsCheck.prplTokens}`);
   assert.ok(docsCheck.sidebarLinks >= 20, `Expected full hierarchical sidebar, got ${docsCheck.sidebarLinks}`);
   assert.equal(docsCheck.activeLinks, 1, "Expected exactly 1 active sidebar item");
@@ -117,7 +120,7 @@ try {
   assert.ok(!bookToc.tocText.includes("`"), "TOC labels must strip raw markdown backticks");
   assert.ok(bookToc.hasPager, "book.html must include Prev/Next pager");
   console.log(
-    `PASS 1/10: Docs Portal verified (Mermaid SVG=${docsCheck.mermaidSvgs}, sidebar=${docsCheck.sidebarLinks}, book TOC=${bookToc.h1Links}, search + #code= + CSP OK)`,
+    `PASS 1/10: Docs Portal verified (Mermaid SVG=${mermaidSvgs}, sidebar=${docsCheck.sidebarLinks}, book TOC=${bookToc.h1Links}, search + #code= + CSP OK)`,
   );
 
   // 2. Verify Interactive 1.00 GiB Benchmark & OTel Trace Explorer (`site/benchmarks.html`)
@@ -322,12 +325,15 @@ try {
   // 11. Verify live PRPL-in-WASM interactive pages (Design System, PRPL Pulse, OpenTUI+Rune)
   await page.goto(`${baseUrl}/design-system.html`, { waitUntil: "networkidle" });
   await page.waitForFunction(
-    () => (document.querySelector("#ds-target-preview")?.textContent || "").includes("PRPL Day-0 Kit"),
+    () => (document.querySelector("#ds-target-preview")?.textContent || "").includes("Climate Control"),
     { timeout: 15000 },
   );
   assert.ok(await page.locator("#ds-target-preview span").count() >= 15, "Design System must render TrueColor ANSI spans");
-  await page.keyboard.press("2");
-  await page.waitForFunction(() => (document.querySelector("#ds-target-preview")?.textContent || "").includes("@layer tokens"));
+  await page.locator("#ds-temp").press("ArrowRight");
+  assert.match(await page.textContent("#ds-target-preview"), /22 °C/);
+  assert.match(await page.textContent("#ds-binding"), /@layer tokens/);
+  await page.selectOption("#ds-source", "desktop");
+  assert.match(await page.textContent("#ds-binding"), /target-c: 22;/);
 
   await page.goto(`${baseUrl}/pulse.html`, { waitUntil: "networkidle" });
   await page.waitForFunction(

@@ -17,7 +17,7 @@ decl ::= type-decl | enum-decl | fn-decl | extern-decl
 decorators ::= (decorator eol blank)+
 decorator ::= "@" ident ("(" blank arg-list blank ")")?
 
-use-decl ::= "use " string-lit
+use-decl ::= "use " string-lit (" as " ident)?
 export-decl ::= "export " (type-decl | enum-decl | fn-decl | let-stmt)
 test-decl ::= "test " string-lit (" for " bind-pat " in " expr)? " " block
 prove-decl ::= "prove " string-lit " " block
@@ -46,14 +46,18 @@ limits ::= "(" limit ", " limit (", " string-lit)? ")"
 limit ::= "-"? (float-lit | int-lit) | ident
 check ::= " check(" ident " => " expr ", " string-lit ")"
 
-type-atom ::= "null" | fn-type | record-type | "(" type-expr ")" | type-name type-args?
+type-atom ::= "null" | type-literal | fn-type | record-type | "(" type-expr ")" | type-name type-args?
+type-literal ::= static-text | "-"? int-lit | "true" | "false"
+static-text ::= "`" ([^`\\{] | escape)* "`"
 type-name ::= ident ("." ident)?
 type-args ::= "<" blank type-arg ("," blank type-arg)* blank ">"
 type-arg ::= type-expr | unit-expr | "-"? (float-lit | int-lit) | string-lit
 fn-type ::= "fn(" (type-expr (", " type-expr)*)? ")" (": " type-expr (" or " type-expr)?)?
 
-record-type ::= "{" blank (field-decl (item-sep field-decl)* item-sep?)? blank "}"
-field-decl ::= "..." type-expr | name "?"? ": " type-expr (" = " expr)?
+record-type ::= "{" blank (mapped-body | field-decl (item-sep field-decl)* item-sep?)? blank "}"
+mapped-body ::= (("+" | "-")? "readonly ")? "[" ident " in " "keyof "? type-expr (" as " string-lit)? "]" (("+" | "-")? "?")? ": " type-expr ","?
+field-decl ::= "..." type-expr | field-key "?"? ": " type-expr (" = " expr)? | "[" ident ": text]: " type-expr
+field-key ::= name | static-text | "[" static-text (" + " static-text)* "]"
 
 unit-expr ::= unit-term (("*" | "/") unit-term)*
 unit-term ::= (ident | "1") ("^" "-"? [0-9]+)?
@@ -96,15 +100,19 @@ pipe-expr ::= logic-or (pipe-join logic-or)*
 pipe-join ::= (" " | eol blank) "|> "
 
 logic-or ::= logic-and (" ||" op-end logic-and)*
-logic-and ::= equality (" &&" op-end equality)*
+logic-and ::= bit-or (" &&" op-end bit-or)*
+bit-or ::= bit-xor (" |" op-end bit-xor)*
+bit-xor ::= bit-and (" xor" op-end bit-and)*
+bit-and ::= equality (" &" op-end equality)*
 equality ::= comparison ((" ==" | " !=") op-end comparison)?
 comparison ::= range-expr ((" <=" | " >=" | " <" | " >") op-end range-expr | " is " is-target)?
 is-target ::= "null" | ident ("." ident)? ("(" bind-pat (", " bind-pat)* ")")?
 range-expr ::= int-dots cast-expr | cast-expr (".." cast-expr)?
-cast-expr ::= additive (" as " type-expr)?
+cast-expr ::= shift (" as " type-expr)?
+shift ::= additive ((" <<" | " >>>" | " >>") op-end additive)*
 additive ::= multiplicative ((" +" | " -") op-end multiplicative)*
 multiplicative ::= unary ((" *" | " /" | " %") op-end unary)*
-unary ::= ("-" | "!") unary | power
+unary ::= ("-" | "!" | "~") unary | power
 power ::= postfix-expr (" ^" op-end unary)?
 
 # A line that ends with an operator continues on the next line.
@@ -113,7 +121,7 @@ op-end ::= " " | eol blank
 postfix-expr ::= primary (call-suffix | index-suffix | field-suffix)*
 call-suffix ::= "(" blank arg-list? blank ")"
 arg-list ::= arg (item-sep arg)* item-sep?
-arg ::= "..." expr | expr
+arg ::= "..." expr | "mut " ident | expr
 index-suffix ::= "[" index-item (", " index-item)* "]"
 index-item ::= expr? ":" expr? | expr
 field-suffix ::= "." name

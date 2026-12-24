@@ -39,6 +39,7 @@ pub fn content_hash(c_source: &str, opts: &BuildOptions) -> String {
         u8::from(opts.sanitize),
         u8::from(opts.tsan),
         u8::from(opts.deterministic),
+        u8::from(opts.small),
     ]);
     h.update(b":");
     h.update(c_source.as_bytes());
@@ -86,6 +87,9 @@ pub(crate) fn tool_key(source_key: &str, compiler: &Path) -> io::Result<String> 
     let path = compiler.canonicalize()?;
     let metadata = path.metadata()?;
     let mut hash = Sha256::new();
+    // Debug flags and staging paths changed. Invalidate compiled artifacts while
+    // keeping the source identity stable for tools that compare semantic keys.
+    hash.update(b"prpl-compiler-output-v3:");
     hash.update(source_key);
     hash.update(path.as_os_str().as_encoded_bytes());
     hash.update(metadata.len().to_le_bytes());
@@ -119,7 +123,8 @@ fn cache_entry(hash: &str, extension: &str) -> Option<(PathBuf, PathBuf)> {
 
 fn validate_to(entry: &Path, checksum: &Path, mut output: impl Write) -> io::Result<()> {
     for file in [entry, checksum] {
-        if !fs::symlink_metadata(file)?.is_file() {
+        let meta = fs::symlink_metadata(file)?;
+        if !meta.is_file() || meta.len() == 0 {
             return Err(io::ErrorKind::InvalidData.into());
         }
     }
@@ -247,6 +252,20 @@ mod tests {
     }
 
     #[test]
+    fn matching_digest_does_not_authorize_an_empty_binary() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let entry = temp.path().join("entry");
+        let receipt = temp.path().join("receipt");
+        let output = temp.path().join("previous");
+        fs::write(&output, b"previous")?;
+        fs::write(&entry, b"")?;
+        fs::write(&receipt, format!("{:x}", Sha256::digest(b"")))?;
+        assert!(checked_copy(&entry, &receipt, &output, false).is_err());
+        assert_eq!(fs::read(&output)?, b"previous");
+        Ok(())
+    }
+
+    #[test]
     fn corrupted_and_linked_cache_entries_preserve_the_output() -> io::Result<()> {
         let temp = tempfile::tempdir()?;
         let entry = temp.path().join("entry");
@@ -254,8 +273,8 @@ mod tests {
         let output = temp.path().join("previous");
         let content = vec![42; 8193];
         let digest = format!("{:x}", Sha256::digest(&content));
-        fs::write(&entry, &content)?;
         fs::write(&output, b"previous")?;
+        fs::write(&entry, &content)?;
         for invalid in [String::new(), "0".repeat(64), format!("{digest}0")] {
             fs::write(&receipt, invalid)?;
             assert!(checked_copy(&entry, &receipt, &output, false).is_err());

@@ -1,0 +1,57 @@
+/// Use samples from a single unsigned 32-bit counter. Poll within half a turn.
+fn tick_valid(tick: int): bool {
+    return tick >= 0 && tick <= 4294967295
+}
+
+export fn tick_elapsed(start: int, now: int): int? {
+    if !tick_valid(start) || !tick_valid(now) { return null }
+    let elapsed = (now - start + 4294967296) % 4294967296
+    if elapsed >= 2147483648 { return null }
+    return elapsed
+}
+
+/// Check the deadline within half a turn of its start, including the exact deadline.
+export fn deadline_due(start: int, delay: int, now: int): bool? {
+    if delay < 0 || delay >= 2147483648 { return null }
+    let elapsed = tick_elapsed(start, now) or return
+    return elapsed >= delay
+}
+
+export type TickTimer = { anchor: int, last: int, period: int }
+
+export type TimerPoll = { timer: TickTimer, due: bool, missed: int }
+
+export fn timer_start(now: int, period: int): TickTimer? {
+    if !tick_valid(now) || period <= 0 || period >= 2147483648 { return null }
+    return { anchor: now, last: now, period: period }
+}
+
+/// Preserve the original cadence. Deliver one event and count the other deadlines.
+export fn timer_poll(timer: TickTimer, now: int): TimerPoll? {
+    if timer.period <= 0 || timer.period >= 2147483648 { return null }
+    let since = tick_elapsed(timer.last, now) or return
+    let carried = tick_elapsed(timer.anchor, timer.last) or return
+    if carried >= timer.period { return null }
+    let count = div(carried + since, timer.period)
+    let anchor = (timer.anchor + count * timer.period) % 4294967296
+    let next = { ...timer, anchor: anchor, last: now }
+    return { timer: next, due: count > 0, missed: count > 0? count - 1: 0 }
+}
+
+export type Button = { stable: bool, candidate: bool, last: int, remaining: int, delay: int }
+
+export fn button_start(pressed: bool, now: int, delay: int): Button? {
+    if !tick_valid(now) || delay < 0 || delay >= 2147483648 { return null }
+    return { stable: pressed, candidate: pressed, last: now, remaining: 0, delay: delay }
+}
+
+/// Pass the logical pressed state after applying the board's polarity.
+export fn button_sample(button: Button, pressed: bool, now: int): Button? {
+    let elapsed = tick_elapsed(button.last, now) or return
+    let mut remaining = button.remaining - elapsed
+    if pressed != button.candidate { remaining = button.delay }
+    if remaining <= 0 {
+        return { ...button, stable: pressed, candidate: pressed, last: now, remaining: 0 }
+    }
+    return { ...button, candidate: pressed, last: now, remaining: remaining }
+}

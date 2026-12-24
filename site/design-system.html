@@ -4,22 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>PRPL Design System, Day-0 Kit &amp; Live TUI Lab — PRPL Docs</title>
+  <title>PRPL design system and terminal controls — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/design-system.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/site.css">
 </head>
-<body data-prefix="">
+<body data-prefix="" data-section="Examples">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="docs.html">Documentation</a>
-      <a href="language/index.html">Language Book</a>
-      <a href="examples/README.html">Examples</a>
-      <a href="guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="benchmarks.html">Benchmarks</a>
-      <a href="guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="README.html">Start</a><a href="language/index.html">Learn</a><a href="PRPL-Syntax.html">Reference</a><a href="docs.html">Guides</a><a href="examples/README.html" aria-current="location">Examples</a><a href="benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="index.html">Overview</a></li>
-<li><a href="README.html">Quick Start &amp; Install</a></li>
-<li><a href="PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
-<li><a href="guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="design-system.html" class="active">Design System &amp; TUI Lab</a></li>
-<li><a href="pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="benchmarks.html">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="README.html">Install and run</a></li>
+<li><a href="index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="language/index.html">Language Book Index</a></li>
 <li><a href="language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="language/book.html">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="guides/cli-reference.html">Command line</a></li>
+<li><a href="guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="internals/index.html">Internals Index</a></li>
+<li><a href="internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="docs.html">Guides by task</a></li>
 <li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
-<li><a href="guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,93 +108,133 @@
 <li><a href="guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="examples/README.html">Runnable Examples</a></li>
-<li><a href="hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="examples/README.html#lab">Interactive lab</a></li>
+<li><a href="design-system.html" class="active" aria-current="page">Thermostat and terminal</a></li>
+<li><a href="pulse.html">PRPL Pulse</a></li>
+<li><a href="opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="hopf-loom.html">Hopf Loom</a></li>
+<li><a href="yesterday.html">Yesterday</a></li>
+<li><a href="bloody-good.html">Bloody Good</a></li>
+<li><a href="event-horizon.html">Event Horizon</a></li>
+<li><a href="echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="internals/index.html">Internals Index</a></li>
-<li><a href="internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="benchmarks.html">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Design System</span> / <strong>PRPL Design System, Day-0 Kit &amp; Live TUI Lab</strong></div>
+      <div class="breadcrumbs"><a href="index.html">PRPL</a> / <a href="examples/README.html">Examples</a> / <a href="examples/README.html#lab">Lab</a> / <strong>PRPL design system and terminal controls</strong></div>
 
-<section class="hero" style="padding:0 0 1.25rem">
-  <span class="kicker">Day-0 Kit · PRPL WASM</span>
-  <h1>One Typed Contract for TUI, Web, Desktop, Mobile &amp; Embedded</h1>
-  <p class="lead">Runs <code>examples/design_tokens_tui/main.prpl</code> live in Rust WebAssembly. Zero duplicated JS math, zero waivers, four Z3 proofs.</p>
-  <div class="hero-actions">
-    <a class="btn-primary" href="ide/index.html">Open in Browser IDE</a>
-    <a class="btn-secondary" href="pulse.html">Open PRPL Pulse</a>
-    <a class="btn-secondary" href="event-horizon.html">Event Horizon TUI</a>
-    <a class="btn-secondary" href="guides/design-system-and-tui.html">TUI &amp; Day-0 Guide</a>
+<header>
+  <span class="kicker">Design system · PRPL in WebAssembly</span>
+  <h1>One thermostat, two views</h1>
+  <p class="lead">Change the temperature and watch the terminal follow. Both views use the same PRPL function to update the thermostat.</p>
+  <div class="ds-toolbar">
+    <a class="ds-link" href="guides/design-system-and-tui.html">Follow the code</a>
+    <a class="ds-link" href="event-horizon.html">Explore another terminal example</a>
   </div>
-</section>
+</header>
 
-<div id="prpl-design-lab" class="ds-lab" tabindex="0" aria-label="PRPL Design System Interactive Studio">
-  <h2 id="live-multi-target-lab">Live btop TUI &amp; Multi-Target Studio</h2>
-  <p>Drive the Smart Climate Controller with mouse or keyboard shortcuts. Every frame renders live from PRPL inside WebAssembly.</p>
-
-  <div class="ds-control-deck">
-    <div class="ds-toolbar" role="toolbar" aria-label="Target platform">
-      <button type="button" class="btn-secondary on" aria-pressed="true" data-action="target" data-val="tui">1 · TUI (btop)</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="web">2 · Web CSS</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="desktop">3 · Desktop Slint</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="lvgl">4 · MCU LVGL</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="micro">5 · CH32V003 1-bit</button>
-    </div>
-
-    <div class="ds-toolbar" role="toolbar" aria-label="Screen and environmental axes">
-      <button type="button" class="btn-secondary on" aria-pressed="true" data-action="screen" data-val="control">Control</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="screen" data-val="settings">Settings</button>
-      <button type="button" class="btn-secondary" aria-pressed="false" data-action="screen" data-val="reset">Reset Dialog</button>
-      <button type="button" class="btn-secondary" data-action="theme">Theme [t]</button>
-      <button type="button" class="btn-secondary" data-action="contrast">Contrast [c]</button>
-      <button type="button" class="btn-secondary" data-action="motion">Motion</button>
-      <button type="button" class="btn-secondary" data-action="locale">EN / BG [l]</button>
-    </div>
-
-    <div class="ds-toolbar" role="toolbar" aria-label="Climate intents">
-      <button type="button" class="btn-secondary" data-action="temp-dn">− 1 °C [-]</button>
-      <button type="button" class="btn-secondary" data-action="temp-up">+ 1 °C [+]</button>
-      <button type="button" class="btn-secondary" data-action="eco">Eco [e]</button>
-      <button type="button" class="btn-secondary" data-action="mode">Mode [m]</button>
-      <button type="button" class="btn-secondary" data-action="confirm-reset">Confirm Reset</button>
-    </div>
+<div id="prpl-design-lab" class="ds-lab" aria-busy="true">
+  <h2 id="live-multi-target-lab">Climate controls</h2>
+  <progress id="ds-loading" aria-label="Loading PRPL"></progress>
+  <div class="ds-flex">
+    <button class="ds-control" data-action="theme" aria-pressed="false">Light theme</button>
+    <span class="ds-help"><button class="ds-control" data-action="contrast" aria-describedby="ds-tip" aria-pressed="false">More contrast</button>
+      <span role="tooltip" id="ds-tip" hidden>Use pure white or black text in the preview.</span></span>
+    <button class="ds-control" data-action="locale" aria-pressed="false" lang="bg">Български</button>
+    <label>Motion <select id="ds-motion"><option value="full">Full</option><option value="reduced">Reduced</option><option value="none">Off</option></select></label>
   </div>
-
-  <div class="ds-split">
-    <div class="ds-term-window">
-      <div class="ds-term-bar">
-        <span class="ds-dot ds-dot-red"></span>
-        <span class="ds-dot ds-dot-amber"></span>
-        <span class="ds-dot ds-dot-sage"></span>
-        <span id="ds-term-title" class="ds-term-title">prpl run examples/design_tokens_tui/main.prpl · WASM</span>
+  <div class="ds-grid">
+    <section class="ds-surface ds-stack" id="ds-web" data-ds-theme="dark" aria-label="Thermostat">
+      <div role="tablist" aria-label="Controller" class="ds-flex">
+        <button id="ds-control" class="ds-control" role="tab" data-key="control" aria-controls="ds-temperature" aria-selected="true">Control</button>
+        <button id="ds-settings" class="ds-control" role="tab" data-key="settings" aria-controls="ds-options" aria-selected="false" tabindex="-1">Settings</button>
       </div>
-      <div id="ds-target-preview" aria-live="polite"></div>
-    </div>
-    <pre id="ds-semantics-out" class="ds-sem-box" aria-label="Generated ARIA and AccessKit semantics tree"></pre>
+      <div id="ds-temperature" class="ds-stack" role="tabpanel" aria-labelledby="ds-control">
+        <label id="ds-temperature-name" for="ds-temp">Target temperature</label>
+        <output for="ds-temp" id="ds-reading">21 °C</output>
+        <input type="range" min="16" max="30" value="21" step="1" id="ds-temp">
+        <div class="ds-flex">
+          <button class="ds-control" data-key="-">− 1 °C</button>
+          <button class="ds-control" data-key="+">+ 1 °C</button>
+        </div>
+      </div>
+      <div id="ds-options" class="ds-stack" role="tabpanel" aria-labelledby="ds-settings" hidden>
+        <label><input id="ds-eco" type="checkbox" role="switch"> <span id="ds-eco-name">Eco mode</span></label>
+        <fieldset class="ds-flex"><legend id="ds-mode-name">Mode</legend>
+          <label><input name="climate" type="radio" value="auto" checked> <span id="ds-auto">Auto</span></label>
+          <label><input name="climate" type="radio" value="heat"> <span id="ds-heat">Heat</span></label>
+          <label><input name="climate" type="radio" value="cool"> <span id="ds-cool">Cool</span></label>
+        </fieldset>
+        <form id="ds-set" novalidate class="ds-stack">
+          <label for="ds-number" id="ds-number-name">Set a target from 16 to 30 °C</label>
+          <div class="ds-flex">
+            <input id="ds-number" required type="number" step="1" min="16" max="30" aria-describedby="ds-error">
+            <button type="submit" class="ds-control" id="ds-save">Apply</button>
+          </div>
+          <span id="ds-error" role="alert"></span>
+        </form>
+      </div>
+      <div class="ds-flex">
+        <button class="ds-control" data-key="reset" id="ds-reset" aria-haspopup="dialog">Reset…</button>
+        <span id="ds-status" role="status"></span>
+      </div>
+      <dialog id="ds-dialog" role="alertdialog" aria-labelledby="ds-prompt" aria-describedby="ds-warning" class="ds-surface">
+        <strong id="ds-prompt">Reset thermostat?</strong>
+        <p id="ds-warning">Restore 21 °C, auto mode and Eco off.</p>
+        <div class="ds-flex">
+          <button class="ds-control" data-key="cancel" autofocus>Cancel</button>
+          <button class="ds-control" data-key="confirm">Confirm reset</button>
+        </div>
+      </dialog>
+    </section>
+    <section class="ds-term-window" aria-label="Terminal">
+      <div class="ds-term-bar">Terminal · ANSI</div>
+      <pre class="ds-tui-box" id="ds-target-preview" tabindex="0">Loading PRPL…</pre>
+      <div class="ds-term-bar" id="ds-term-title" role="status">Starting the VM</div>
+    </section>
   </div>
+  <details>
+    <summary>Keyboard shortcuts and current state</summary>
+    <p>Use + and − for temperature, E for Eco, M for mode, T for theme, C for contrast and L for language. Press Escape to cancel a reset.</p>
+    <pre id="ds-semantics-out" class="ds-sem-box" tabindex="0"></pre>
+  </details>
 
-  <h2 id="spring-physics-playground">Animated Spring Physics &amp; Math Lab</h2>
-  <p>Watch the harmonic oscillator respond live from PRPL WASM samples. Click Play Spring to see full, reduced, or instant motion.</p>
+  <h2 id="bindings">Source previews</h2>
+  <p>These snippets update with the thermostat. This page runs only the browser controls and terminal view.</p>
+  <div class="ds-flex">
+    <label>Target <select id="ds-source">
+      <option value="web">Web CSS</option><option value="desktop">Desktop · Slint</option>
+      <option value="swift">Mobile · SwiftUI</option><option value="compose">Mobile · Compose</option>
+      <option value="lvgl">MCU · LVGL</option><option value="micro">MCU · CH32V003</option>
+    </select></label>
+    <label><input type="checkbox" id="ds-wrap" checked> Wrap lines</label>
+  </div>
+  <div class="ds-flex">
+    <span class="ds-help">
+      <button id="ds-jump" class="ds-control" aria-haspopup="menu" aria-controls="ds-menu" aria-expanded="false">Go to…</button>
+      <div id="ds-menu" role="menu" class="ds-stack" aria-labelledby="ds-jump" hidden>
+        <a role="menuitem" tabindex="-1" href="#spring-physics-playground">Motion</a>
+        <a role="menuitem" tabindex="-1" href="#color-wcag-rgb565">Palette</a>
+        <a role="menuitem" tabindex="-1" href="#prpl-source-contract">PRPL program</a>
+      </div>
+    </span>
+  </div>
+  <pre id="ds-binding" class="ds-sem-box" aria-label="Generated source" tabindex="0"></pre>
+
+  <h2 id="spring-physics-playground">Motion samples</h2>
+  <p>Compare 21 samples of a spring starting at rest. Reduced motion fades in place. Off shows the final state immediately.</p>
   <div class="ds-toolbar">
     <button type="button" class="btn-primary" data-action="play-spring">Play Spring</button>
     <button type="button" class="btn-secondary" data-action="preset-spring" data-val="default">Standard (k=700, ζ=0.9)</button>
@@ -191,32 +251,36 @@
   <p id="ds-spring-stats" class="muted" aria-live="polite"></p>
   <pre id="ds-spring-lut" class="ds-sem-box"></pre>
 
-  <h2 id="color-wcag-rgb565">sndv.xyz Palette, WCAG 2.2 &amp; RGB565</h2>
-  <p>Slide alpha to inspect Porter-Duff compositing and WCAG 2.2 ratios. GPU WGSL and CPU fallback produce identical RGB565 output.</p>
+  <h2 id="color-wcag-rgb565">Color and contrast</h2>
+  <p>Change the opacity of the accent over the background. The CPU packs the result into 16 bits for small displays.</p>
   <div class="ds-toolbar">
     <label>Accent Alpha α <input id="ds-alpha" type="range" min="0.2" max="1.0" step="0.05" value="0.75"></label>
   </div>
+  <fieldset class="ds-flex"><legend>Visible colors</legend>
+    <label><input id="ds-all" type="checkbox" checked> All</label>
+    <label><input name="role" type="checkbox" checked value="surface"> Surface</label>
+    <label><input name="role" type="checkbox" checked value="text"> Text</label>
+    <label><input name="role" type="checkbox" checked value="accent"> Accent</label>
+    <label><input name="role" type="checkbox" checked value="ok"> Status</label>
+  </fieldset>
   <div id="ds-palette-strip" class="ds-palette-strip" aria-label="Active sndv.xyz color tokens"></div>
   <div id="ds-contrast-swatch" class="ds-swatch" aria-live="polite"></div>
   <p id="ds-contrast-out" class="muted"></p>
+  <div class="ds-scroll" tabindex="0" role="region" aria-label="Palette values">
+    <table><caption>Selected colors on the display</caption>
+      <thead><tr><th scope="col">Role</th><th scope="col">sRGB</th><th scope="col">RGB565</th></tr></thead>
+      <tbody id="ds-colors"></tbody>
+    </table>
+  </div>
 </div>
 
-<h2 id="z3-proof-certificates">Formal Z3 SMT Proof Certificates</h2>
-<p>Every invariant below is checked mathematically by vendored Z3 before execution.</p>
-<div class="ds-proof-grid">
-  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>RGB565 16-Bit Bounds</strong><p>Every 8-bit RGB channel quantizes cleanly inside 0..65535.</p></div>
-  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>Climate Slider Range</strong><p>Target temperature clamps strictly inside 16..30 °C.</p></div>
-  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>Spring Stability</strong><p>Positive stiffness, damping, and mass stay physically stable.</p></div>
-  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>WCAG 2.3.1 Flash Limit</strong><p>Any animation above 3 flashes per second is rejected.</p></div>
-</div>
-
-<h2 id="prpl-source-contract">Runnable PRPL Experience Contract</h2>
-<p>Every live value above runs from <a href="examples/design_tokens_tui/main.prpl"><code>examples/design_tokens_tui/main.prpl</code></a> (4 Z3 proofs, 0 waivers, 0.43 ms emit).</p>
-<pre class="code-block"><code class="language-prpl"><span class="tok-com">// PRPL Day-0 Kit &amp; Experience Contract — Smart Climate Controller Reference App.</span>
-<span class="tok-com">// One DTCG 2025.10 contract -&gt; TUI, Web (CSS light-dark/linear/forced-colors),</span>
-<span class="tok-com">// Desktop (Slint + AccessKit), Mobile (SwiftUI/Compose), Embedded (LVGL + CH32V003 Micro),</span>
-<span class="tok-com">// and GPU WGSL with deterministic CPU fallback.</span>
-<span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
+<h2 id="z3-proof-certificates">What Z3 checks</h2>
+<p>For every 8-bit RGB input, the packed value fits in 16 bits and preserves each quantized channel. The temperature proof covers integer inputs from −50 to 120 °C.</p>
+<p>Run <code>prpl prove examples/design_tokens_tui/main.prpl</code> locally to check both properties.</p>
+<h2 id="prpl-source-contract">PRPL source</h2>
+<p><a href="examples/design_tokens_tui/main.prpl">Open the program</a> and follow <code>action</code> into <code>climate_step</code>.</p>
+<pre class="code-block"><code class="language-prpl"><span class="tok-com">// Climate controller. The terminal and browser share the same state transitions.</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/math`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
@@ -254,8 +318,8 @@
 }
 
 <span class="tok-kw">enum</span> <span class="tok-ty">Intent</span> {
-    <span class="tok-ty">FocusNext</span>,
-    <span class="tok-ty">FocusPrev</span>,
+    <span class="tok-ty">Control</span>,
+    <span class="tok-ty">Settings</span>,
     <span class="tok-ty">Increment</span>,
     <span class="tok-ty">Decrement</span>,
     <span class="tok-ty">ToggleEco</span>,
@@ -267,52 +331,37 @@
 
 <span class="tok-com">// --- Formally verified Experience Contract invariants (Z3 SMT) ---</span>
 
+<span class="tok-com">// For 0..16192 this equals floor(n / 255). The channel tests compare every input.</span>
+<span class="tok-kw">fn</span> scale_channel(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">return</span> (n + <span class="tok-num">1</span> + (n <span class="tok-op">&gt;&gt;</span> <span class="tok-num">8</span>)) <span class="tok-op">&gt;&gt;</span> <span class="tok-num">8</span>
+}
+
 <span class="tok-kw">fn</span> rgb565_pack(r8: <span class="tok-ty">int</span>, g8: <span class="tok-ty">int</span>, b8: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
-    <span class="tok-kw">let</span> r5 = div(r8 * <span class="tok-num">31</span> + <span class="tok-num">127</span>, <span class="tok-num">255</span>)
-    <span class="tok-kw">let</span> g6 = div(g8 * <span class="tok-num">63</span> + <span class="tok-num">127</span>, <span class="tok-num">255</span>)
-    <span class="tok-kw">let</span> b5 = div(b8 * <span class="tok-num">31</span> + <span class="tok-num">127</span>, <span class="tok-num">255</span>)
-    <span class="tok-kw">return</span> r5 * <span class="tok-num">2048</span> + g6 * <span class="tok-num">32</span> + b5
+    <span class="tok-kw">let</span> r5 = scale_channel(r8 * <span class="tok-num">31</span> + <span class="tok-num">127</span>)
+    <span class="tok-kw">let</span> g6 = scale_channel(g8 * <span class="tok-num">63</span> + <span class="tok-num">127</span>)
+    <span class="tok-kw">let</span> b5 = scale_channel(b8 * <span class="tok-num">31</span> + <span class="tok-num">127</span>)
+    <span class="tok-kw">return</span> (r5 <span class="tok-op">&lt;&lt;</span> <span class="tok-num">11</span>) <span class="tok-op">|</span> (g6 <span class="tok-op">&lt;&lt;</span> <span class="tok-num">5</span>) <span class="tok-op">|</span> (b5 <span class="tok-op">&amp;</span> <span class="tok-num">31</span>)
 }
 
 <span class="tok-kw">fn</span> clamp_temp_c(t: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> t &lt; <span class="tok-num">16</span><span class="tok-op">?</span> <span class="tok-num">16</span>: (t &gt; <span class="tok-num">30</span><span class="tok-op">?</span> <span class="tok-num">30</span>: t)
 }
 
-<span class="tok-kw">fn</span> spring_is_stable(stiffness: <span class="tok-ty">int</span>, damping_x100: <span class="tok-ty">int</span>, mass_x100: <span class="tok-ty">int</span>): <span class="tok-ty">bool</span> {
-    <span class="tok-kw">return</span> stiffness &gt; <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> damping_x100 &gt; <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> mass_x100 &gt; <span class="tok-num">0</span>
-}
-
-<span class="tok-kw">fn</span> flash_safe(flashes_per_sec: <span class="tok-ty">int</span>): <span class="tok-ty">bool</span> {
-    <span class="tok-kw">return</span> flashes_per_sec <span class="tok-op">&lt;=</span> <span class="tok-num">3</span>
-}
-
 <span class="tok-kw">prove</span> <span class="tok-str">`RGB565 quantization always fits in 16 bits for every 8-bit channel`</span> {
     <span class="tok-kw">let</span> r: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">255</span>) = any()
     <span class="tok-kw">let</span> g: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">255</span>) = any()
     <span class="tok-kw">let</span> b: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">255</span>) = any()
-    <span class="tok-kw">let</span> r5 = r <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> r <span class="tok-op">&lt;=</span> <span class="tok-num">255</span><span class="tok-op">?</span> <span class="tok-num">31</span>: <span class="tok-num">0</span>
-    <span class="tok-kw">let</span> g6 = g <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> g <span class="tok-op">&lt;=</span> <span class="tok-num">255</span><span class="tok-op">?</span> <span class="tok-num">63</span>: <span class="tok-num">0</span>
-    <span class="tok-kw">let</span> b5 = b <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> b <span class="tok-op">&lt;=</span> <span class="tok-num">255</span><span class="tok-op">?</span> <span class="tok-num">31</span>: <span class="tok-num">0</span>
-    <span class="tok-kw">let</span> packed_max = r5 * <span class="tok-num">2048</span> + g6 * <span class="tok-num">32</span> + b5
-    <span class="tok-kw">assert</span>(packed_max <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> packed_max <span class="tok-op">&lt;=</span> <span class="tok-num">65535</span>, <span class="tok-str">`RGB565 fits in u16`</span>)
+    <span class="tok-kw">let</span> packed = rgb565_pack(r, g, b)
+    <span class="tok-kw">assert</span>((packed <span class="tok-op">&amp;</span> <span class="tok-num">31</span>) <span class="tok-op">==</span> scale_channel(b * <span class="tok-num">31</span> + <span class="tok-num">127</span>), <span class="tok-str">`blue survives packing`</span>)
+    <span class="tok-kw">assert</span>(((packed <span class="tok-op">&gt;&gt;</span> <span class="tok-num">5</span>) <span class="tok-op">&amp;</span> <span class="tok-num">63</span>) <span class="tok-op">==</span> scale_channel(g * <span class="tok-num">63</span> + <span class="tok-num">127</span>), <span class="tok-str">`green survives packing`</span>)
+    <span class="tok-kw">assert</span>((packed <span class="tok-op">&gt;&gt;</span> <span class="tok-num">11</span>) <span class="tok-op">==</span> scale_channel(r * <span class="tok-num">31</span> + <span class="tok-num">127</span>), <span class="tok-str">`red survives packing`</span>)
+    <span class="tok-kw">assert</span>(packed <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> packed <span class="tok-op">&lt;=</span> <span class="tok-num">65535</span>, <span class="tok-str">`RGB565 fits in u16`</span>)
 }
 
 <span class="tok-kw">prove</span> <span class="tok-str">`climate target temperature slider always stays inside 16..30 C`</span> {
     <span class="tok-kw">let</span> raw: <span class="tok-ty">int</span>(-<span class="tok-num">50</span>, <span class="tok-num">120</span>) = any()
     <span class="tok-kw">let</span> clamped = clamp_temp_c(raw)
     <span class="tok-kw">assert</span>(clamped <span class="tok-op">&gt;=</span> <span class="tok-num">16</span> <span class="tok-op">&amp;&amp;</span> clamped <span class="tok-op">&lt;=</span> <span class="tok-num">30</span>, <span class="tok-str">`temperature stays inside 16..30 C`</span>)
-}
-
-<span class="tok-kw">prove</span> <span class="tok-str">`positive stiffness, damping, and mass guarantee a stable spring`</span> {
-    <span class="tok-kw">let</span> k: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">5000</span>) = any()
-    <span class="tok-kw">let</span> z: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">200</span>) = any()
-    <span class="tok-kw">let</span> m: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">1000</span>) = any()
-    <span class="tok-kw">assert</span>(spring_is_stable(k, z, m), <span class="tok-str">`spring parameters stay physically stable`</span>)
-}
-
-<span class="tok-kw">prove</span> <span class="tok-str">`WCAG 2.3.1 rejects any animation above 3 flashes per second`</span> {
-    <span class="tok-kw">let</span> fps: <span class="tok-ty">int</span>(<span class="tok-num">4</span>, <span class="tok-num">60</span>) = any()
-    <span class="tok-kw">assert</span>(!flash_safe(fps), <span class="tok-str">`flashing above 3 Hz is rejected`</span>)
 }
 
 <span class="tok-com">// --- Color Math: sRGB luminance, Porter-Duff alpha compositing, WCAG 2.2 contrast ---</span>
@@ -359,17 +408,46 @@
 
 <span class="tok-com">// --- DTCG 2025.10 Token Resolution for Environmental Axes ---</span>
 
+<span class="tok-kw">fn</span> rgb_token(red: <span class="tok-ty">int</span>, green: <span class="tok-ty">int</span>, blue: <span class="tok-ty">int</span>, hex: <span class="tok-ty">text</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">return</span> {
+        r: <span class="tok-ty">float</span>(red) / <span class="tok-num">255.0</span>,
+        g: <span class="tok-ty">float</span>(green) / <span class="tok-num">255.0</span>,
+        b: <span class="tok-ty">float</span>(blue) / <span class="tok-num">255.0</span>,
+        hex: hex,
+        ansi: <span class="tok-str">`\x1b[38;2;{red};{green};{blue}m`</span>,
+    }
+}
+
+<span class="tok-com">// Generated by scripts/design_tokens.py</span>
+<span class="tok-kw">fn</span> palette(is_dark: <span class="tok-ty">bool</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">return</span> {
+        surface: is_dark<span class="tok-op">?</span> rgb_token(<span class="tok-num">43</span>, <span class="tok-num">43</span>, <span class="tok-num">43</span>, <span class="tok-str">`#2b2b2b`</span>): rgb_token(<span class="tok-num">250</span>, <span class="tok-num">249</span>, <span class="tok-num">247</span>, <span class="tok-str">`#faf9f7`</span>),
+        <span class="tok-ty">text</span>: is_dark<span class="tok-op">?</span> rgb_token(<span class="tok-num">243</span>, <span class="tok-num">245</span>, <span class="tok-num">246</span>, <span class="tok-str">`#f3f5f6`</span>): rgb_token(<span class="tok-num">36</span>, <span class="tok-num">36</span>, <span class="tok-num">36</span>, <span class="tok-str">`#242424`</span>),
+        highlight: is_dark<span class="tok-op">?</span> rgb_token(<span class="tok-num">255</span>, <span class="tok-num">255</span>, <span class="tok-num">255</span>, <span class="tok-str">`#ffffff`</span>): rgb_token(<span class="tok-num">0</span>, <span class="tok-num">0</span>, <span class="tok-num">0</span>, <span class="tok-str">`#000000`</span>),
+        accent: is_dark<span class="tok-op">?</span> rgb_token(<span class="tok-num">248</span>, <span class="tok-num">187</span>, <span class="tok-num">92</span>, <span class="tok-str">`#f8bb5c`</span>): rgb_token(<span class="tok-num">138</span>, <span class="tok-num">82</span>, <span class="tok-num">5</span>, <span class="tok-str">`#8a5205`</span>),
+        ok: is_dark<span class="tok-op">?</span> rgb_token(<span class="tok-num">151</span>, <span class="tok-num">196</span>, <span class="tok-num">207</span>, <span class="tok-str">`#97c4cf`</span>): rgb_token(<span class="tok-num">30</span>, <span class="tok-num">90</span>, <span class="tok-num">107</span>, <span class="tok-str">`#1e5a6b`</span>),
+        space: { small: <span class="tok-num">0.5</span>, medium: <span class="tok-num">1.0</span>, large: <span class="tok-num">1.5</span> },
+        size: { label: <span class="tok-num">0.875</span>, body: <span class="tok-num">1.0</span>, reading: <span class="tok-num">2.5</span> },
+        fast_ms: <span class="tok-num">140</span>,
+        base_ms: <span class="tok-num">220</span>,
+        slow_ms: <span class="tok-num">360</span>,
+    }
+}
+<span class="tok-com">// End generated roles</span>
+
 <span class="tok-kw">fn</span> resolve_tokens(theme: <span class="tok-ty">Theme</span>, contrast: <span class="tok-ty">Contrast</span>, motion: <span class="tok-ty">MotionPref</span>): <span class="tok-ty">record</span> {
-    <span class="tok-com">// Strict sndv.xyz brand palette (#242424, #2b2b2b, #333333, #f3f5f6, #f8bb5c, #97c4cf, #8caeaf, #ee8f7d, #a79bc8).</span>
     <span class="tok-kw">let</span> is_dark = theme <span class="tok-kw">is</span> <span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>
     <span class="tok-kw">let</span> is_more = contrast <span class="tok-kw">is</span> <span class="tok-ty">Contrast</span>.<span class="tok-ty">More</span>
-    <span class="tok-kw">let</span> surface = is_dark<span class="tok-op">?</span> { r: <span class="tok-num">0.169</span>, g: <span class="tok-num">0.169</span>, b: <span class="tok-num">0.169</span>, hex: <span class="tok-str">`#2b2b2b`</span> }: { r: <span class="tok-num">0.980</span>, g: <span class="tok-num">0.976</span>, b: <span class="tok-num">0.969</span>, hex: <span class="tok-str">`#faf9f7`</span> }
-    <span class="tok-kw">let</span> text_col = is_dark<span class="tok-op">?</span> (is_more<span class="tok-op">?</span> { r: <span class="tok-num">1.0</span>, g: <span class="tok-num">1.0</span>, b: <span class="tok-num">1.0</span>, hex: <span class="tok-str">`#ffffff`</span> }: { r: <span class="tok-num">0.953</span>, g: <span class="tok-num">0.961</span>, b: <span class="tok-num">0.965</span>, hex: <span class="tok-str">`#f3f5f6`</span> }): (is_more<span class="tok-op">?</span> { r: <span class="tok-num">0.0</span>, g: <span class="tok-num">0.0</span>, b: <span class="tok-num">0.0</span>, hex: <span class="tok-str">`#000000`</span> }: { r: <span class="tok-num">0.141</span>, g: <span class="tok-num">0.141</span>, b: <span class="tok-num">0.141</span>, hex: <span class="tok-str">`#242424`</span> })
-    <span class="tok-kw">let</span> accent = is_dark<span class="tok-op">?</span> { r: <span class="tok-num">0.973</span>, g: <span class="tok-num">0.733</span>, b: <span class="tok-num">0.361</span>, hex: <span class="tok-str">`#f8bb5c`</span> }: { r: <span class="tok-num">0.541</span>, g: <span class="tok-num">0.322</span>, b: <span class="tok-num">0.020</span>, hex: <span class="tok-str">`#8a5205`</span> }
-    <span class="tok-kw">let</span> ok = is_dark<span class="tok-op">?</span> { r: <span class="tok-num">0.592</span>, g: <span class="tok-num">0.769</span>, b: <span class="tok-num">0.812</span>, hex: <span class="tok-str">`#97c4cf`</span> }: { r: <span class="tok-num">0.118</span>, g: <span class="tok-num">0.353</span>, b: <span class="tok-num">0.420</span>, hex: <span class="tok-str">`#1e5a6b`</span> }
-    <span class="tok-kw">let</span> motion_ms = motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span><span class="tok-op">?</span> <span class="tok-num">168</span>: (motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span><span class="tok-op">?</span> <span class="tok-num">90</span>: <span class="tok-num">0</span>)
-    <span class="tok-kw">let</span> motion_kind = motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span><span class="tok-op">?</span> <span class="tok-str">`spring(k=700,z=0.9)`</span>: (motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span><span class="tok-op">?</span> <span class="tok-str">`cross-fade(90ms)`</span>: <span class="tok-str">`instant(0ms)`</span>)
+    <span class="tok-kw">let</span> roles = palette(is_dark)
+    <span class="tok-kw">let</span> surface = roles.surface
+    <span class="tok-kw">let</span> text_col = is_more<span class="tok-op">?</span> roles.highlight: roles.<span class="tok-ty">text</span>
+    <span class="tok-kw">let</span> accent = roles.accent
+    <span class="tok-kw">let</span> ok = roles.ok
+    <span class="tok-kw">let</span> motion_ms = motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span><span class="tok-op">?</span> roles.slow_ms: (motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span><span class="tok-op">?</span> roles.fast_ms: <span class="tok-num">0</span>)
     <span class="tok-kw">return</span> {
+        space: roles.space,
+        size: roles.size,
+        fast_ms: roles.fast_ms,
         theme: is_dark<span class="tok-op">?</span> <span class="tok-str">`dark`</span>: <span class="tok-str">`light`</span>,
         contrast: is_more<span class="tok-op">?</span> <span class="tok-str">`more`</span>: <span class="tok-str">`standard`</span>,
         motion: motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span><span class="tok-op">?</span> <span class="tok-str">`full`</span>: (motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span><span class="tok-op">?</span> <span class="tok-str">`reduced`</span>: <span class="tok-str">`none`</span>),
@@ -378,7 +456,7 @@
         accent: accent,
         ok: ok,
         motion_ms: motion_ms,
-        motion_kind: motion_kind,
+        motion_kind: motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span><span class="tok-op">?</span> <span class="tok-str">`spring`</span>: (motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span><span class="tok-op">?</span> <span class="tok-str">`fade`</span>: <span class="tok-str">`instant`</span>),
         text_ratio: contrast_ratio(text_col, surface),
         accent_ratio: contrast_ratio(accent, surface),
         ok_ratio: contrast_ratio(ok, surface),
@@ -391,31 +469,62 @@
 
 <span class="tok-com">// --- Smart Climate Controller State Machine, Locales (EN/BG) &amp; Semantics ---</span>
 
-<span class="tok-kw">fn</span> screen_step(scr: <span class="tok-ty">ClimateScreen</span>, intent: <span class="tok-ty">Intent</span>): <span class="tok-ty">ClimateScreen</span> {
-    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">FocusNext</span> {
-        <span class="tok-kw">if</span> scr <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span> }
-        <span class="tok-kw">if</span> scr <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> }
-        <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>
+<span class="tok-kw">fn</span> climate_step(st: <span class="tok-ty">record</span>, intent: <span class="tok-ty">Intent</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">if</span> st.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> {
+        <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">ConfirmReset</span> {
+            <span class="tok-kw">return</span> { screen: <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, temp_c: <span class="tok-num">21</span>, eco: <span class="tok-kw">false</span>, mode: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Auto</span>, notice: <span class="tok-str">`reset`</span> }
+        }
+        <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">Dismiss</span> {
+            <span class="tok-kw">let</span> from = st.notice <span class="tok-op">==</span> <span class="tok-str">`settings`</span><span class="tok-op">?</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span>: <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>
+            <span class="tok-kw">return</span> { screen: from, temp_c: st.temp_c, eco: st.eco, mode: st.mode, notice: <span class="tok-str">`cancel`</span> }
+        }
+        <span class="tok-kw">return</span> st
     }
-    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">FocusPrev</span> {
-        <span class="tok-kw">if</span> scr <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> }
-        <span class="tok-kw">if</span> scr <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span> }
-        <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>
-    }
-    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">OpenReset</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> }
-    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">Dismiss</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span> }
-    <span class="tok-kw">return</span> scr
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> next = st.screen
+    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">OpenReset</span> { next = <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> }
+    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">Settings</span> { next = <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span> }
+    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">Control</span> { next = <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span> }
+    <span class="tok-kw">let</span> notice = next <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> <span class="tok-op">&amp;&amp;</span> st.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span><span class="tok-op">?</span> <span class="tok-str">`settings`</span>: <span class="tok-str">``</span>
+    <span class="tok-kw">let</span> temp = intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">Increment</span><span class="tok-op">?</span> clamp_temp_c(st.temp_c + <span class="tok-num">1</span>): (intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">Decrement</span><span class="tok-op">?</span> clamp_temp_c(st.temp_c - <span class="tok-num">1</span>): st.temp_c)
+    <span class="tok-kw">let</span> eco = intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">ToggleEco</span><span class="tok-op">?</span> !st.eco: st.eco
+    <span class="tok-kw">let</span> mode = intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">CycleMode</span><span class="tok-op">?</span> (st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span><span class="tok-op">?</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Cool</span>: (st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Cool</span><span class="tok-op">?</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Auto</span>: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span>)): st.mode
+    <span class="tok-kw">return</span> { screen: next, temp_c: temp, eco: eco, mode: mode, notice: notice }
 }
 
-<span class="tok-kw">fn</span> climate_step(st: <span class="tok-ty">record</span>, intent: <span class="tok-ty">Intent</span>): <span class="tok-ty">record</span> {
-    <span class="tok-kw">let</span> next_screen = screen_step(st.screen, intent)
-    <span class="tok-kw">let</span> next_temp = intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">Increment</span><span class="tok-op">?</span> clamp_temp_c(st.temp_c + <span class="tok-num">1</span>): (intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">Decrement</span><span class="tok-op">?</span> clamp_temp_c(st.temp_c - <span class="tok-num">1</span>): st.temp_c)
-    <span class="tok-kw">let</span> next_eco = intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">ToggleEco</span><span class="tok-op">?</span> !st.eco: st.eco
-    <span class="tok-kw">let</span> next_mode = intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">CycleMode</span><span class="tok-op">?</span> (st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span><span class="tok-op">?</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Cool</span>: (st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Cool</span><span class="tok-op">?</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Auto</span>: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span>)): st.mode
-    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">ConfirmReset</span> {
-        <span class="tok-kw">return</span> { screen: <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, temp_c: <span class="tok-num">21</span>, eco: <span class="tok-kw">false</span>, mode: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Auto</span>, notice: <span class="tok-str">`Reset complete`</span> }
+<span class="tok-kw">fn</span> action(st: <span class="tok-ty">record</span>, key: <span class="tok-ty">text</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`cancel`</span> { <span class="tok-kw">return</span> climate_step(st, <span class="tok-ty">Intent</span>.<span class="tok-ty">Dismiss</span>) }
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`confirm`</span> { <span class="tok-kw">return</span> climate_step(st, <span class="tok-ty">Intent</span>.<span class="tok-ty">ConfirmReset</span>) }
+    <span class="tok-kw">if</span> st.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> { <span class="tok-kw">return</span> st }
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`reset`</span> { <span class="tok-kw">return</span> climate_step(st, <span class="tok-ty">Intent</span>.<span class="tok-ty">OpenReset</span>) }
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`control`</span> { <span class="tok-kw">return</span> climate_step(st, <span class="tok-ty">Intent</span>.<span class="tok-ty">Control</span>) }
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`settings`</span> { <span class="tok-kw">return</span> climate_step(st, <span class="tok-ty">Intent</span>.<span class="tok-ty">Settings</span>) }
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`+`</span> { <span class="tok-kw">return</span> climate_step(st, <span class="tok-ty">Intent</span>.<span class="tok-ty">Increment</span>) }
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`-`</span> { <span class="tok-kw">return</span> climate_step(st, <span class="tok-ty">Intent</span>.<span class="tok-ty">Decrement</span>) }
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`eco`</span> { <span class="tok-kw">return</span> climate_step(st, <span class="tok-ty">Intent</span>.<span class="tok-ty">ToggleEco</span>) }
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`mode`</span> { <span class="tok-kw">return</span> climate_step(st, <span class="tok-ty">Intent</span>.<span class="tok-ty">CycleMode</span>) }
+    <span class="tok-kw">return</span> change_setting(st, key)
+}
+
+<span class="tok-kw">fn</span> change_setting(st: <span class="tok-ty">record</span>, key: <span class="tok-ty">text</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`heat`</span> <span class="tok-op">||</span> key <span class="tok-op">==</span> <span class="tok-str">`cool`</span> <span class="tok-op">||</span> key <span class="tok-op">==</span> <span class="tok-str">`auto`</span> {
+        <span class="tok-kw">let</span> mode = key <span class="tok-op">==</span> <span class="tok-str">`heat`</span><span class="tok-op">?</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span>: (key <span class="tok-op">==</span> <span class="tok-str">`cool`</span><span class="tok-op">?</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Cool</span>: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Auto</span>)
+        <span class="tok-kw">return</span> { screen: st.screen, temp_c: st.temp_c, eco: st.eco, mode: mode, notice: <span class="tok-str">``</span> }
     }
-    <span class="tok-kw">return</span> { screen: next_screen, temp_c: next_temp, eco: next_eco, mode: next_mode, notice: st.notice }
+    <span class="tok-kw">if</span> key.starts_with(<span class="tok-str">`set=`</span>) {
+        <span class="tok-kw">let</span> temp = clamp_temp_c(<span class="tok-ty">int</span>(key.slice(<span class="tok-num">4</span>, key.len)))
+        <span class="tok-kw">return</span> { screen: st.screen, temp_c: temp, eco: st.eco, mode: st.mode, notice: <span class="tok-str">``</span> }
+    }
+    <span class="tok-kw">return</span> st
+}
+
+<span class="tok-kw">fn</span> public_state(st: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">return</span> {
+        temp_c: st.temp_c,
+        eco: st.eco,
+        mode: st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span><span class="tok-op">?</span> <span class="tok-str">`heat`</span>: (st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Cool</span><span class="tok-op">?</span> <span class="tok-str">`cool`</span>: <span class="tok-str">`auto`</span>),
+        screen: st.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span><span class="tok-op">?</span> <span class="tok-str">`reset`</span>: (st.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span><span class="tok-op">?</span> <span class="tok-str">`settings`</span>: <span class="tok-str">`control`</span>),
+        notice: st.notice,
+    }
 }
 
 <span class="tok-kw">fn</span> screen_semantics(scr: <span class="tok-ty">ClimateScreen</span>, loc: <span class="tok-ty">Locale</span>): <span class="tok-ty">record</span> {
@@ -424,55 +533,41 @@
         <span class="tok-kw">return</span> { role: <span class="tok-str">`main`</span>, name: is_bg<span class="tok-op">?</span> <span class="tok-str">`Климатичен контрол`</span>: <span class="tok-str">`Climate Control`</span>, live: <span class="tok-str">`polite`</span> }
     }
     <span class="tok-kw">if</span> scr <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span> {
-        <span class="tok-kw">return</span> { role: <span class="tok-str">`region`</span>, name: is_bg<span class="tok-op">?</span> <span class="tok-str">`Настройки и мрежа`</span>: <span class="tok-str">`Settings and Network`</span>, live: <span class="tok-str">`polite`</span> }
+        <span class="tok-kw">return</span> { role: <span class="tok-str">`region`</span>, name: is_bg<span class="tok-op">?</span> <span class="tok-str">`Настройки на климатика`</span>: <span class="tok-str">`Climate settings`</span>, live: <span class="tok-str">`polite`</span> }
     }
     <span class="tok-kw">return</span> { role: <span class="tok-str">`alertdialog`</span>, name: is_bg<span class="tok-op">?</span> <span class="tok-str">`Нулиране на устройството`</span>: <span class="tok-str">`Factory Reset Confirmation`</span>, live: <span class="tok-str">`assertive`</span> }
 }
 
-<span class="tok-com">// --- Multi-Target Emitters: TUI, Web, Desktop (Slint), Mobile, Embedded (LVGL + Micro), GPU+CPU ---</span>
-
-<span class="tok-kw">fn</span> tui_bar(filled: <span class="tok-ty">int</span>, width: <span class="tok-ty">int</span>): <span class="tok-ty">text</span> {
-    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> out = <span class="tok-str">``</span>
-    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>width {
-        out = <span class="tok-str">`{out}{i &lt; filled ? `</span>█<span class="tok-str">` : `</span>░<span class="tok-str">`}`</span>
-    }
-    <span class="tok-kw">return</span> out
-}
-
-<span class="tok-kw">fn</span> tui_braille_curve(motion: <span class="tok-ty">MotionPref</span>): <span class="tok-ty">text</span> {
-    <span class="tok-kw">if</span> motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">None</span> {
-        <span class="tok-kw">return</span> <span class="tok-str">`⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿`</span>
-    }
-    <span class="tok-kw">if</span> motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span> {
-        <span class="tok-kw">return</span> <span class="tok-str">`⠀⣀⣀⣤⣤⣶⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿`</span>
-    }
-    <span class="tok-kw">return</span> <span class="tok-str">`⠀⢀⣠⣴⣾⣿⣿⣿⣿⡿⠿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿`</span>
-}
+<span class="tok-com">// Terminal and source previews</span>
 
 <span class="tok-kw">fn</span> render_tui_frame(tok: <span class="tok-ty">record</span>, st: <span class="tok-ty">record</span>, loc: <span class="tok-ty">Locale</span>): <span class="tok-ty">text</span> {
     <span class="tok-kw">let</span> sem = screen_semantics(st.screen, loc)
-    <span class="tok-kw">let</span> badge = tok.text_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">7.0</span><span class="tok-op">?</span> <span class="tok-str">`AAA`</span>: (tok.text_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">4.5</span><span class="tok-op">?</span> <span class="tok-str">`AA`</span>: <span class="tok-str">`FAIL`</span>)
-    <span class="tok-kw">let</span> tr = <span class="tok-ty">float</span>(round(tok.text_ratio * <span class="tok-num">10.0</span>)) / <span class="tok-num">10.0</span>
-    <span class="tok-kw">let</span> ar = <span class="tok-ty">float</span>(round(tok.accent_ratio * <span class="tok-num">10.0</span>)) / <span class="tok-num">10.0</span>
-    <span class="tok-kw">let</span> okr = <span class="tok-ty">float</span>(round(tok.ok_ratio * <span class="tok-num">10.0</span>)) / <span class="tok-num">10.0</span>
-    <span class="tok-kw">let</span> mode_txt = st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span><span class="tok-op">?</span> <span class="tok-str">`HEAT`</span>: (st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Cool</span><span class="tok-op">?</span> <span class="tok-str">`COOL`</span>: <span class="tok-str">`AUTO`</span>)
-    <span class="tok-kw">let</span> eco_txt = st.eco<span class="tok-op">?</span> <span class="tok-str">`● ON `</span>: <span class="tok-str">`○ OFF`</span>
-    <span class="tok-kw">let</span> temp_fill = st.temp_c - <span class="tok-num">15</span>
-    <span class="tok-kw">let</span> bar = tui_bar(temp_fill, <span class="tok-num">15</span>)
-    <span class="tok-kw">let</span> wave = tui_braille_curve(tok.motion <span class="tok-op">==</span> <span class="tok-str">`none`</span><span class="tok-op">?</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">None</span>: (tok.motion <span class="tok-op">==</span> <span class="tok-str">`reduced`</span><span class="tok-op">?</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span>: <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>))
-    <span class="tok-kw">let</span> c_acc = tok.theme <span class="tok-op">==</span> <span class="tok-str">`dark`</span><span class="tok-op">?</span> <span class="tok-str">`\x1b[38;2;248;187;92m`</span>: <span class="tok-str">`\x1b[38;2;138;82;5m`</span>
-    <span class="tok-kw">let</span> c_blu = tok.theme <span class="tok-op">==</span> <span class="tok-str">`dark`</span><span class="tok-op">?</span> <span class="tok-str">`\x1b[38;2;151;196;207m`</span>: <span class="tok-str">`\x1b[38;2;30;90;107m`</span>
-    <span class="tok-kw">let</span> c_sag = tok.theme <span class="tok-op">==</span> <span class="tok-str">`dark`</span><span class="tok-op">?</span> <span class="tok-str">`\x1b[38;2;140;174;175m`</span>: <span class="tok-str">`\x1b[38;2;37;93;95m`</span>
-    <span class="tok-kw">let</span> c_vio = tok.theme <span class="tok-op">==</span> <span class="tok-str">`dark`</span><span class="tok-op">?</span> <span class="tok-str">`\x1b[38;2;167;155;200m`</span>: <span class="tok-str">`\x1b[38;2;82;66;124m`</span>
-    <span class="tok-kw">let</span> c_dim = tok.theme <span class="tok-op">==</span> <span class="tok-str">`dark`</span><span class="tok-op">?</span> <span class="tok-str">`\x1b[38;2;185;186;187m`</span>: <span class="tok-str">`\x1b[38;2;102;102;102m`</span>
-    <span class="tok-kw">let</span> c_rst = <span class="tok-str">`\x1b[0m`</span>
-    <span class="tok-kw">return</span> <span class="tok-str">`{c_acc}╭─[1] PRPL Day-0 Kit · {sem.name} ({sem.role}) ─[{tok.theme}/{tok.contrast}/{tok.motion}]─╮{c_rst}
-{c_acc}│{c_rst} {c_blu}Climate Target{c_rst} {c_acc}{st.temp_c}°C{c_rst} {c_acc}{bar}{c_rst}  {c_sag}Eco:{c_rst} {eco_txt}  {c_vio}Mode:{c_rst} {mode_txt}
-{c_acc}│{c_rst} {c_blu}Spring Curve  {c_rst} {c_blu}{wave}{c_rst} {c_dim}{tok.motion_kind}{c_rst}
-{c_acc}├─[2] sndv.xyz DTCG 2025.10 Tokens &amp; WCAG 2.2 Contrast ───────────────────────┤{c_rst}
-{c_acc}│{c_rst} surface {tok.surface.hex} {c_dim}RGB565={tok.surface_565}{c_rst} │ text   {tok.text.hex} {c_acc}{tr}:1 [{badge}]{c_rst}
-{c_acc}│{c_rst} accent  {tok.accent.hex} {c_acc}{ar}:1 [AA+]  {c_rst} │ teal   {tok.ok.hex} {c_blu}{okr}:1 [AA+]{c_rst}
-{c_acc}╰─{c_dim}[Tab] Screen  [+/-] Temp  [e] Eco  [m] Mode  [t] Theme  [c] Contrast  [l] EN/BG{c_acc}─╯{c_rst}`</span>
+    <span class="tok-kw">let</span> bg = loc <span class="tok-kw">is</span> <span class="tok-ty">Locale</span>.<span class="tok-ty">Bg</span>
+    <span class="tok-kw">let</span> gold = tok.accent.ansi
+    <span class="tok-kw">let</span> blue = tok.ok.ansi
+    <span class="tok-kw">let</span> ink = tok.<span class="tok-ty">text</span>.ansi
+    <span class="tok-kw">let</span> end = <span class="tok-str">`\x1b[0m`</span>
+    <span class="tok-kw">let</span> top = <span class="tok-str">`{gold}PRPL{end}  {ink}{sem.name}{end}  {blue}{tok.theme} / {tok.contrast}{end}`</span>
+    <span class="tok-kw">let</span> mode = public_state(st).mode
+    <span class="tok-kw">let</span> eco = st.eco<span class="tok-op">?</span> <span class="tok-str">`●`</span>: <span class="tok-str">`○`</span>
+    <span class="tok-kw">if</span> st.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> {
+        <span class="tok-kw">let</span> prompt = bg<span class="tok-op">?</span> <span class="tok-str">`Връщане към 21 °C без икономия?`</span>: <span class="tok-str">`Restore 21 °C, auto mode and Eco off?`</span>
+        <span class="tok-kw">return</span> <span class="tok-str">`{top}\n\n{ink}{prompt}{end}\n{blue}[cancel]{end}    {gold}[confirm]{end}`</span>
+    }
+    <span class="tok-kw">if</span> st.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span> {
+        <span class="tok-kw">return</span> <span class="tok-str">`{top}\n\n{blue}[eco]{end} {eco} Eco    {blue}[mode]{end} {mode}\n{ink}{tok.motion_kind} · {tok.motion_ms} ms{end}\n\n{gold}[control]{end}    {blue}[reset]{end}`</span>
+    }
+    <span class="tok-kw">let</span> target = bg<span class="tok-op">?</span> <span class="tok-str">`Зададена температура`</span>: <span class="tok-str">`Target temperature`</span>
+    <span class="tok-kw">let</span> n = st.temp_c - <span class="tok-num">15</span>
+    <span class="tok-kw">let</span> bar = <span class="tok-str">`███████████████`</span>.slice(<span class="tok-num">0</span>, n)
+    <span class="tok-kw">let</span> rest = <span class="tok-str">`░░░░░░░░░░░░░░░`</span>.slice(n, <span class="tok-num">15</span>)
+    <span class="tok-kw">return</span> <span class="tok-str">`{top}
+
+{ink}{target}{end}    {gold}{st.temp_c} °C{end}
+{blue}16{end}  {gold}{bar}{end}{ink}{rest}{end}  {blue}30{end}
+{ink}{eco} Eco{end}    {blue}{mode}{end}
+
+{gold}[-] [+]{end}    {blue}[settings]{end}    {blue}[reset]{end}`</span>
 }
 
 <span class="tok-kw">fn</span> emit_web_css(dark_tok: <span class="tok-ty">record</span>, light_tok: <span class="tok-ty">record</span>): <span class="tok-ty">text</span> {
@@ -482,11 +577,10 @@
     --color-surface: light-dark({light_tok.surface.hex}, {dark_tok.surface.hex});
     --color-text: light-dark({light_tok.text.hex}, {dark_tok.text.hex});
     --color-accent: light-dark({light_tok.accent.hex}, {dark_tok.accent.hex});
-    --motion-spring: linear(0, 0.38 15%, 0.84 40%, 1.001 75%, 1);
-    --motion-duration: 168ms;
+    --motion-duration: {dark_tok.motion_ms}ms;
   }
   @media (prefers-reduced-motion: reduce) \{
-    :root \{ --motion-duration: 90ms; --motion-spring: ease-out; }
+    :root \{ --motion-duration: {dark_tok.motion_ms == 0 ? 0 : dark_tok.fast_ms}ms; }
   }
   @media (forced-colors: active) \{
     :root \{ --color-surface: Canvas; --color-text: CanvasText; --color-accent: Highlight; }
@@ -495,31 +589,22 @@
 }
 
 <span class="tok-kw">fn</span> emit_desktop_slint(tok: <span class="tok-ty">record</span>, st: <span class="tok-ty">record</span>): <span class="tok-ty">text</span> {
-    <span class="tok-kw">return</span> <span class="tok-str">`export global Theme \{ out property &lt;color&gt; surface: {tok.surface.hex}; out property &lt;color&gt; text: {tok.text.hex}; }\n// AccessKit: role=Slider min=16 max=30 value={st.temp_c} unit=&quot;C&quot;`</span>
+    <span class="tok-kw">return</span> <span class="tok-str">`export global Theme \{ out property &lt;color&gt; surface: {tok.surface.hex}; out property &lt;color&gt; text: {tok.text.hex}; out property &lt;int&gt; target-c: {st.temp_c}; }`</span>
 }
 
 <span class="tok-kw">fn</span> emit_mobile_bindings(tok: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
     <span class="tok-kw">return</span> {
-        swift: <span class="tok-str">`static let surface = Color(hex: &quot;{tok.surface.hex}&quot;) // spring(stiffness: 700, damping: 0.9)`</span>,
-        compose: <span class="tok-str">`val Surface = Color(0xFF{tok.surface.hex}) // spring(dampingRatio = 0.9f, stiffness = 700f)`</span>,
+        swift: <span class="tok-str">`static let surface = Color(red: {tok.surface.r}, green: {tok.surface.g}, blue: {tok.surface.b})`</span>,
+        compose: <span class="tok-str">`val Surface = Color(0xFF{tok.surface.hex.slice(1, 7)})`</span>,
     }
 }
 
-<span class="tok-kw">fn</span> emit_embedded_lvgl_and_micro(tok: <span class="tok-ty">record</span>, st: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
+<span class="tok-kw">fn</span> emit_embedded_lvgl_and_micro(tok: <span class="tok-ty">record</span>, st: <span class="tok-ty">record</span>, samples: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> values = json.format(samples.q214)
+    <span class="tok-kw">let</span> body = values.slice(<span class="tok-num">1</span>, values.len - <span class="tok-num">1</span>)
     <span class="tok-kw">return</span> {
-        lvgl: <span class="tok-str">`static const uint16_t PRPL_SURFACE_565 = {tok.surface_565}u;\nstatic const int16_t PRPL_SPRING_Q2_14[10] = \{0, 3277, 7864, 11796, 14418, 15728, 16220, 16351, 16384, 16384};`</span>,
-        micro_ch32v003: <span class="tok-str">`/* 128x64 1-bit page buffer (128B RAM): &quot;TEMP {st.temp_c}C ECO {st.eco ? 1 : 0}&quot; */`</span>,
-    }
-}
-
-<span class="tok-kw">fn</span> gpu_or_cpu_composite(fg: <span class="tok-ty">record</span>, bg: <span class="tok-ty">record</span>, alpha: <span class="tok-ty">float</span>, use_gpu: <span class="tok-ty">bool</span>): <span class="tok-ty">record</span> {
-    <span class="tok-kw">let</span> blended = composite_over(fg, bg, alpha)
-    <span class="tok-kw">return</span> {
-        backend: use_gpu<span class="tok-op">?</span> <span class="tok-str">`gpu_wgsl`</span>: <span class="tok-str">`cpu_fallback`</span>,
-        r: blended.r,
-        g: blended.g,
-        b: blended.b,
-        rgb565: rgb_to_rgb565(blended),
+        lvgl: <span class="tok-str">`static const uint16_t PRPL_SURFACE_565 = {tok.surface_565}u;\nstatic const int16_t PRPL_SPRING_Q2_14[{samples.q214.len}] = \{{body}};`</span>,
+        micro_ch32v003: <span class="tok-str">`static const char label[] = &quot;TEMP {st.temp_c}C ECO {st.eco ? 1 : 0}&quot;;`</span>,
     }
 }
 
@@ -527,7 +612,7 @@
     <span class="tok-kw">let</span> summary = <span class="tok-kw">mem</span>.limit(<span class="tok-num">4</span><span class="tok-unit">&lt;MB&gt;</span>) {
         <span class="tok-kw">let</span> dark = resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">Standard</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>)
         <span class="tok-kw">let</span> light = resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Light</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">More</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span>)
-        <span class="tok-kw">assert</span>(dark.text_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">4.5</span> <span class="tok-op">&amp;&amp;</span> light.text_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">7.0</span>, <span class="tok-str">`WCAG AA/AAA contrast proved`</span>)
+        <span class="tok-kw">assert</span>(dark.text_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">4.5</span> <span class="tok-op">&amp;&amp;</span> light.text_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">7.0</span>, <span class="tok-str">`text contrast threshold`</span>)
         <span class="tok-kw">assert</span>(dark.surface_565 <span class="tok-op">!=</span> dark.text_565 <span class="tok-op">&amp;&amp;</span> dark.accent_565 <span class="tok-op">!=</span> dark.ok_565, <span class="tok-str">`no RGB565 collapse`</span>)
 
         <span class="tok-kw">let</span> s0 = { screen: <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, temp_c: <span class="tok-num">21</span>, eco: <span class="tok-kw">false</span>, mode: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Auto</span>, notice: <span class="tok-str">``</span> }
@@ -536,46 +621,45 @@
         <span class="tok-kw">let</span> css = emit_web_css(dark, light)
         <span class="tok-kw">let</span> slint = emit_desktop_slint(dark, s1)
         <span class="tok-kw">let</span> mob = emit_mobile_bindings(dark)
-        <span class="tok-kw">let</span> emb = emit_embedded_lvgl_and_micro(dark, s1)
-        <span class="tok-kw">let</span> gpu = gpu_or_cpu_composite(dark.accent, dark.surface, <span class="tok-num">0.75</span>, <span class="tok-kw">true</span>)
-        <span class="tok-kw">let</span> cpu = gpu_or_cpu_composite(dark.accent, dark.surface, <span class="tok-num">0.75</span>, <span class="tok-kw">false</span>)
-        <span class="tok-kw">assert</span>(gpu.rgb565 <span class="tok-op">==</span> cpu.rgb565, <span class="tok-str">`GPU WGSL and CPU fallback match exactly`</span>)
+        <span class="tok-kw">let</span> emb = emit_embedded_lvgl_and_micro(dark, s1, spring_samples(<span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>, dark.motion_ms, <span class="tok-num">700</span>, <span class="tok-num">90</span>))
         print(frame)
         <span class="tok-kw">return</span> {
             css_len: len(css),
-            slint_ok: slint.contains(<span class="tok-str">`AccessKit`</span>),
+            slint_ok: slint.contains(<span class="tok-str">`target-c: 22`</span>),
             swift_ok: mob.swift.contains(<span class="tok-str">`Color`</span>),
             lvgl_ok: emb.lvgl.contains(<span class="tok-str">`Q2_14`</span>),
-            micro_ok: emb.micro_ch32v003.contains(<span class="tok-str">`128B RAM`</span>),
+            micro_ok: emb.micro_ch32v003.contains(<span class="tok-str">`TEMP 22C`</span>),
         }
     } <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`design_tokens_tui exceeded 4 MB arena`</span>
-    print(<span class="tok-str">`experience_tui_ok=true targets=tui,web,desktop,mobile,embedded,micro,gpu_cpu_fallback css_bytes={summary.css_len} mem_used={mem.used()}`</span>)
+    <span class="tok-kw">assert</span>(summary.slint_ok <span class="tok-op">&amp;&amp;</span> summary.swift_ok <span class="tok-op">&amp;&amp;</span> summary.lvgl_ok <span class="tok-op">&amp;&amp;</span> summary.micro_ok, <span class="tok-str">`missing source snippet`</span>)
+    print(<span class="tok-str">`experience_tui_ok=true render=tui previews=web,desktop,mobile,embedded,micro css_bytes={summary.css_len} mem_used={mem.used()}`</span>)
 }
 
-<span class="tok-kw">fn</span> spring_samples(motion: <span class="tok-ty">MotionPref</span>, k: <span class="tok-ty">int</span>, zeta_x100: <span class="tok-ty">int</span>): <span class="tok-ty">record</span> {
-    <span class="tok-kw">let</span> kf = <span class="tok-ty">float</span>(k)
+<span class="tok-com">// Unit mass, unit step, starting at rest. Sample the configured duration only.</span>
+<span class="tok-kw">fn</span> response(x: <span class="tok-ty">float</span>, z: <span class="tok-ty">float</span>): <span class="tok-ty">float</span> {
+    <span class="tok-kw">if</span> z <span class="tok-op">==</span> <span class="tok-num">1.0</span> { <span class="tok-kw">return</span> <span class="tok-num">1.0</span> - (<span class="tok-num">1.0</span> + x) * math.exp(-x) }
+    <span class="tok-kw">if</span> z &lt; <span class="tok-num">1.0</span> {
+        <span class="tok-kw">let</span> w = sqrt(<span class="tok-num">1.0</span> - z * z)
+        <span class="tok-kw">return</span> <span class="tok-num">1.0</span> - math.exp(-z * x) * (math.cos(w * x) + z * math.sin(w * x) / w)
+    }
+    <span class="tok-kw">let</span> d = sqrt(z * z - <span class="tok-num">1.0</span>)
+    <span class="tok-kw">return</span> <span class="tok-num">1.0</span> - ((z + d) * math.exp((-z + d) * x) - (z - d) * math.exp((-z - d) * x)) / (<span class="tok-num">2.0</span> * d)
+}
+
+<span class="tok-kw">fn</span> spring_samples(motion: <span class="tok-ty">MotionPref</span>, ms: <span class="tok-ty">int</span>, k: <span class="tok-ty">int</span>, zeta_x100: <span class="tok-ty">int</span>): <span class="tok-ty">record</span> {
     <span class="tok-kw">let</span> z = <span class="tok-ty">float</span>(zeta_x100) / <span class="tok-num">100.0</span>
-    <span class="tok-kw">let</span> w0 = sqrt(kf)
-    <span class="tok-kw">let</span> settle_ms = round((<span class="tok-num">4.0</span> / (z * w0)) * <span class="tok-num">1000.0</span>)
+    <span class="tok-kw">let</span> w0 = sqrt(<span class="tok-ty">float</span>(k))
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> pts: <span class="tok-ty">float</span>[] = []
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> q214: <span class="tok-ty">int</span>[] = []
     <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..=</span><span class="tok-num">20</span> {
         <span class="tok-kw">let</span> u = <span class="tok-ty">float</span>(i) / <span class="tok-num">20.0</span>
-        <span class="tok-kw">let</span> <span class="tok-kw">mut</span> y = u
-        <span class="tok-kw">if</span> motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">None</span> {
-            y = <span class="tok-num">1.0</span>
-        } <span class="tok-kw">else</span> <span class="tok-kw">if</span> motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span> {
-            <span class="tok-com">// Damped harmonic step response approximation using native ^ and exp decay.</span>
-            <span class="tok-kw">let</span> decay = (<span class="tok-num">2.718281828</span> <span class="tok-op">^</span> (-z * w0 * (u * <span class="tok-num">0.35</span>)))
-            <span class="tok-kw">let</span> osc = z &lt; <span class="tok-num">1.0</span><span class="tok-op">?</span> (<span class="tok-num">1.0</span> - decay * (<span class="tok-num">1.0</span> - (<span class="tok-num">1.0</span> - z) * <span class="tok-num">0.45</span> * (<span class="tok-num">1.0</span> - u))): (<span class="tok-num">1.0</span> - decay)
-            y = osc
-        }
+        <span class="tok-kw">let</span> y = motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">None</span><span class="tok-op">?</span> <span class="tok-num">1.0</span>: (motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span><span class="tok-op">?</span> u: response(w0 * u * <span class="tok-ty">float</span>(ms) / <span class="tok-num">1000.0</span>, z))
         pts = pts.push(<span class="tok-ty">float</span>(round(y * <span class="tok-num">1000.0</span>)) / <span class="tok-num">1000.0</span>)
         <span class="tok-kw">if</span> i % <span class="tok-num">2</span> <span class="tok-op">==</span> <span class="tok-num">0</span> {
             q214 = q214.push(round(y * <span class="tok-num">16384.0</span>))
         }
     }
-    <span class="tok-kw">return</span> { w0_x10: round(w0 * <span class="tok-num">10.0</span>), settle_ms: settle_ms, pts: pts, q214: q214 }
+    <span class="tok-kw">return</span> { duration_ms: ms, k: k, damping: z, pts: pts, q214: q214 }
 }
 
 <span class="tok-kw">fn</span> emit_json_state(args: <span class="tok-ty">text</span>[]): <span class="tok-ty">text</span> {
@@ -597,23 +681,30 @@
     <span class="tok-kw">let</span> tok = resolve_tokens(theme, contrast, motion)
     <span class="tok-kw">let</span> light_tok = resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Light</span>, contrast, motion)
     <span class="tok-kw">let</span> dark_tok = resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>, contrast, motion)
-    <span class="tok-kw">let</span> st = { screen: scr, temp_c: temp_c, eco: eco, mode: mode, notice: <span class="tok-str">`Computed live in PRPL WASM`</span> }
+    <span class="tok-kw">assert</span>(k <span class="tok-op">&gt;=</span> <span class="tok-num">100</span> <span class="tok-op">&amp;&amp;</span> k <span class="tok-op">&lt;=</span> <span class="tok-num">1200</span> <span class="tok-op">&amp;&amp;</span> z100 <span class="tok-op">&gt;=</span> <span class="tok-num">30</span> <span class="tok-op">&amp;&amp;</span> z100 <span class="tok-op">&lt;=</span> <span class="tok-num">120</span>, <span class="tok-str">`outside motion range`</span>)
+    <span class="tok-kw">assert</span>(a100 <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> a100 <span class="tok-op">&lt;=</span> <span class="tok-num">100</span>, <span class="tok-str">`alpha outside 0..100`</span>)
+    <span class="tok-kw">let</span> previous = args.get(<span class="tok-num">12</span>) <span class="tok-kw">or</span> <span class="tok-str">``</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> st = { screen: scr, temp_c: temp_c, eco: eco, mode: mode, notice: previous }
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">13</span><span class="tok-op">..</span>args.len {
+        st = action(st, args[i])
+    }
     <span class="tok-kw">let</span> alpha = <span class="tok-ty">float</span>(a100) / <span class="tok-num">100.0</span>
-    <span class="tok-kw">let</span> gpu = gpu_or_cpu_composite(tok.accent, tok.surface, alpha, <span class="tok-kw">true</span>)
-    <span class="tok-kw">let</span> cpu = gpu_or_cpu_composite(tok.accent, tok.surface, alpha, <span class="tok-kw">false</span>)
-    <span class="tok-kw">let</span> emb = emit_embedded_lvgl_and_micro(tok, st)
+    <span class="tok-kw">let</span> blended = composite_over(tok.accent, tok.surface, alpha)
+    <span class="tok-kw">let</span> samples = spring_samples(motion, tok.motion_ms, k, z100)
+    <span class="tok-kw">let</span> emb = emit_embedded_lvgl_and_micro(tok, st, samples)
     <span class="tok-kw">return</span> json.format({
-            engine: <span class="tok-str">`PRPL Tier-0 VM (WASM)`</span>,
+            engine: <span class="tok-str">`PRPL climate controller`</span>,
             tokens: tok,
-            semantics: screen_semantics(scr, loc),
-            state: { temp_c: temp_c, eco: eco, mode: mode_raw, screen: scr_raw },
+            semantics: screen_semantics(st.screen, loc),
+            state: public_state(st),
             tui: render_tui_frame(tok, st, loc),
             web_css: emit_web_css(dark_tok, light_tok),
             desktop_slint: emit_desktop_slint(tok, st),
+            mobile: emit_mobile_bindings(tok),
             embedded_lvgl: emb.lvgl,
             micro_ch32v003: emb.micro_ch32v003,
-            spring: spring_samples(motion, k, z100),
-            composite: { alpha: alpha, rgb565: gpu.rgb565, gpu_cpu_parity: gpu.rgb565 <span class="tok-op">==</span> cpu.rgb565 },
+            spring: samples,
+            composite: { alpha: alpha, rgb565: rgb_to_rgb565(blended), backend: <span class="tok-str">`CPU`</span>, unavailable: <span class="tok-str">`No GPU readback for this blend`</span> },
             mem_used: <span class="tok-kw">mem</span>.used(),
         })
 }
@@ -623,10 +714,19 @@
         print(emit_json_state(args))
         <span class="tok-kw">return</span>
     }
+    <span class="tok-kw">if</span> (args.get(<span class="tok-num">0</span>) <span class="tok-kw">or</span> <span class="tok-str">``</span>) <span class="tok-op">==</span> <span class="tok-str">`--terminal`</span> {
+        <span class="tok-kw">let</span> tok = resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">Standard</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>)
+        <span class="tok-kw">let</span> <span class="tok-kw">mut</span> st = { screen: <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, temp_c: <span class="tok-num">21</span>, eco: <span class="tok-kw">false</span>, mode: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Auto</span>, notice: <span class="tok-str">``</span> }
+        <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..</span>args.len {
+            st = action(st, args[i])
+        }
+        print(render_tui_frame(tok, st, <span class="tok-ty">Locale</span>.<span class="tok-ty">En</span>))
+        <span class="tok-kw">return</span>
+    }
     run_demo()
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">`all theme and contrast permutations pass WCAG 2.2 AA/AAA and avoid RGB565 collapse`</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`all theme and contrast pairs exceed 4.5 and preserve distinct colors`</span> {
     <span class="tok-kw">let</span> perms = [
         resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">Standard</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>),
         resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">More</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span>),
@@ -641,30 +741,35 @@
     }
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">`climate state machine is keyboard reachable in EN and BG with zero traps and GPU/CPU parity`</span> {
-    <span class="tok-kw">let</span> s0 = { screen: <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, temp_c: <span class="tok-num">29</span>, eco: <span class="tok-kw">false</span>, mode: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span>, notice: <span class="tok-str">``</span> }
-    <span class="tok-kw">let</span> s1 = climate_step(climate_step(s0, <span class="tok-ty">Intent</span>.<span class="tok-ty">Increment</span>), <span class="tok-ty">Intent</span>.<span class="tok-ty">Increment</span>)
-    <span class="tok-kw">assert</span>(s1.temp_c <span class="tok-op">==</span> <span class="tok-num">30</span>, <span class="tok-str">`slider clamps at 30C`</span>)
-    <span class="tok-kw">let</span> s2 = climate_step(s1, <span class="tok-ty">Intent</span>.<span class="tok-ty">FocusNext</span>)
-    <span class="tok-kw">let</span> s3 = climate_step(s2, <span class="tok-ty">Intent</span>.<span class="tok-ty">FocusNext</span>)
-    <span class="tok-kw">let</span> s4 = climate_step(s3, <span class="tok-ty">Intent</span>.<span class="tok-ty">FocusNext</span>)
-    <span class="tok-kw">assert</span>(s4.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, <span class="tok-str">`3 FocusNext steps cycle cleanly with no trap`</span>)
-    <span class="tok-kw">let</span> reset = climate_step(s3, <span class="tok-ty">Intent</span>.<span class="tok-ty">ConfirmReset</span>)
-    <span class="tok-kw">assert</span>(reset.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span> <span class="tok-op">&amp;&amp;</span> reset.temp_c <span class="tok-op">==</span> <span class="tok-num">21</span>, <span class="tok-str">`consequential reset returns to Control`</span>)
-    <span class="tok-kw">assert</span>(len(screen_semantics(<span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, <span class="tok-ty">Locale</span>.<span class="tok-ty">Bg</span>).name) &gt; <span class="tok-num">0</span>, <span class="tok-str">`Bulgarian Cyrillic name present`</span>)
-    <span class="tok-kw">assert</span>(len(screen_semantics(<span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span>, <span class="tok-ty">Locale</span>.<span class="tok-ty">En</span>).name) &gt; <span class="tok-num">0</span>, <span class="tok-str">`Reset dialog has name`</span>)
+<span class="tok-kw">test</span> <span class="tok-str">`RGB565 rounds each channel to its own width`</span> {
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..=</span><span class="tok-num">255</span> {
+        <span class="tok-kw">let</span> small = div(i * <span class="tok-num">31</span> + <span class="tok-num">127</span>, <span class="tok-num">255</span>)
+        <span class="tok-kw">let</span> large = div(i * <span class="tok-num">63</span> + <span class="tok-num">127</span>, <span class="tok-num">255</span>)
+        <span class="tok-kw">assert</span>(rgb565_pack(i, <span class="tok-num">0</span>, <span class="tok-num">0</span>) <span class="tok-op">==</span> small * <span class="tok-num">2048</span>, <span class="tok-str">`red`</span>)
+        <span class="tok-kw">assert</span>(rgb565_pack(<span class="tok-num">0</span>, i, <span class="tok-num">0</span>) <span class="tok-op">==</span> large * <span class="tok-num">32</span>, <span class="tok-str">`green`</span>)
+        <span class="tok-kw">assert</span>(rgb565_pack(<span class="tok-num">0</span>, <span class="tok-num">0</span>, i) <span class="tok-op">==</span> small, <span class="tok-str">`blue`</span>)
+    }
+}
 
-    <span class="tok-kw">let</span> dark = resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">Standard</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>)
-    <span class="tok-kw">let</span> gpu = gpu_or_cpu_composite(dark.accent, dark.surface, <span class="tok-num">0.6</span>, <span class="tok-kw">true</span>)
-    <span class="tok-kw">let</span> cpu = gpu_or_cpu_composite(dark.accent, dark.surface, <span class="tok-num">0.6</span>, <span class="tok-kw">false</span>)
-    <span class="tok-kw">assert</span>(gpu.rgb565 <span class="tok-op">==</span> cpu.rgb565, <span class="tok-str">`GPU WGSL and CPU fallback match exactly`</span>)
+<span class="tok-kw">test</span> <span class="tok-str">`climate changes lock during reset and cancellation restores settings`</span> {
+    <span class="tok-kw">let</span> s0 = { screen: <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, temp_c: <span class="tok-num">29</span>, eco: <span class="tok-kw">false</span>, mode: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span>, notice: <span class="tok-str">``</span> }
+    <span class="tok-kw">let</span> s1 = action(action(s0, <span class="tok-str">`+`</span>), <span class="tok-str">`+`</span>)
+    <span class="tok-kw">assert</span>(s1.temp_c <span class="tok-op">==</span> <span class="tok-num">30</span> <span class="tok-op">&amp;&amp;</span> action(s1, <span class="tok-str">`confirm`</span>).temp_c <span class="tok-op">==</span> <span class="tok-num">30</span>, <span class="tok-str">`clamp and ignore unsolicited reset`</span>)
+    <span class="tok-kw">let</span> s2 = action(action(s1, <span class="tok-str">`settings`</span>), <span class="tok-str">`eco`</span>)
+    <span class="tok-kw">let</span> s3 = action(s2, <span class="tok-str">`reset`</span>)
+    <span class="tok-kw">let</span> cancel = action(action(s3, <span class="tok-str">`-`</span>), <span class="tok-str">`cancel`</span>)
+    <span class="tok-kw">assert</span>(cancel.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span> <span class="tok-op">&amp;&amp;</span> cancel.temp_c <span class="tok-op">==</span> <span class="tok-num">30</span> <span class="tok-op">&amp;&amp;</span> cancel.eco, <span class="tok-str">`cancel`</span>)
+    <span class="tok-kw">let</span> reset = action(s3, <span class="tok-str">`confirm`</span>)
+    <span class="tok-kw">assert</span>(reset.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span> <span class="tok-op">&amp;&amp;</span> reset.temp_c <span class="tok-op">==</span> <span class="tok-num">21</span> <span class="tok-op">&amp;&amp;</span> !reset.eco, <span class="tok-str">`reset`</span>)
+    <span class="tok-kw">assert</span>(len(screen_semantics(<span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, <span class="tok-ty">Locale</span>.<span class="tok-ty">Bg</span>).name) &gt; <span class="tok-num">0</span>, <span class="tok-str">`Bulgarian name`</span>)
+    <span class="tok-kw">assert</span>(len(screen_semantics(<span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span>, <span class="tok-ty">Locale</span>.<span class="tok-ty">En</span>).name) &gt; <span class="tok-num">0</span>, <span class="tok-str">`dialog name`</span>)
 }
 </code></pre>
 
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="guides/diagnostics.html"><span class="dir">← Previous</span><span class="title">Diagnostics Catalog (E001–F009)</span></a><a class="next" href="pulse.html"><span class="dir">Next →</span><span class="title">PRPL Pulse (Live WASM)</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <nav class="pager" aria-label="Topic navigation"><div></div><a class="next" href="pulse.html"><span class="dir">Next →</span><span class="title">PRPL Pulse</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#Live btop TUI & Multi-Target Studio">live-multi-target-lab</a></li><li class="lvl2"><a href="#Animated Spring Physics & Math Lab">spring-physics-playground</a></li><li class="lvl2"><a href="#sndv.xyz Palette, WCAG 2.2 & RGB565">color-wcag-rgb565</a></li><li class="lvl2"><a href="#Formal Z3 SMT Proof Certificates">z3-proof-certificates</a></li><li class="lvl2"><a href="#Runnable PRPL Experience Contract">prpl-source-contract</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#live-multi-target-lab">Climate controls</a></li><li class="lvl2"><a href="#bindings">Source previews</a></li><li class="lvl2"><a href="#spring-physics-playground">Motion samples</a></li><li class="lvl2"><a href="#color-wcag-rgb565">Color and contrast</a></li><li class="lvl2"><a href="#z3-proof-certificates">What Z3 checks</a></li><li class="lvl2"><a href="#prpl-source-contract">PRPL source</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
   <script src="assets/explore.js" defer></script>

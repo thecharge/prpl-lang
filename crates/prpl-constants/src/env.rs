@@ -24,6 +24,8 @@ environment! {
     TLS_KEY;
     /// Registry certificate authority path.
     TLS_CA;
+    /// Dedicated PEM trust bundle for outgoing application HTTPS requests.
+    HTTP_CA_FILE;
     /// Git identity file.
     SSH_KEY;
     /// Memory backend selected for a test.
@@ -50,8 +52,10 @@ environment! {
     VM_SANDBOX;
     /// Regenerate documentation from verified test outputs.
     WRITE_DOCS;
-    /// Override the native worker thread count.
+    /// Limit native worker threads within the process CPU allowance.
     THREADS;
+    /// Report the native worker budget and observed CPUs to standard error.
+    TRACE_WORKERS;
     /// Comma-separated test suites explicitly excluded for this release invocation.
     EXCLUDE_TESTS;
     /// Benchmark execution mode: all, none, or comma-separated benchmark suite names.
@@ -84,8 +88,20 @@ environment! {
     FAIL_STAGE;
     /// Process setting read by the native runtime.
     STAGE_TOKEN;
-    /// Process setting read by the native runtime.
+    /// Private binary stream of executed statement IDs from a test worker.
+    TEST_HITS;
+    /// Per-trial file reporting the memory policy compiled into the native test.
+    TEST_ENGINE;
+    /// Uncaught fault code, source line and message for the selected trial.
+    TEST_FAULT;
+    /// Ordered, seeded property inputs for a trial.
+    TEST_INPUTS;
+    /// Name of the selected case, used for snapshots.
     TEST_NAME;
+    /// Path to the private snapshot request from a compiled test.
+    TEST_REQUEST;
+    /// Temporary file used to write an entire request before publishing it.
+    TEST_STAGING;
     /// Process setting read by the native runtime.
     TRACEPARENT;
     /// Process setting read by the native runtime.
@@ -103,6 +119,7 @@ macro_rules! host_keys {
 
 host_keys!(
     PATH,
+    TMPDIR,
     CC,
     XDG_CACHE_HOME,
     HOME,

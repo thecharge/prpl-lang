@@ -59,11 +59,12 @@ window.registerPrpl = function registerPrpl(monaco) {
         [/\/\/.*$/, "comment"],
         [/@[a-zA-Z_]\w*/, "annotation"],
         [/`/, "string", "@string"],
-        [/(\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)(<[^>\s]+>)/, ["number", "type.unit"]],
+        [/(\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)(<[A-Za-z][^>\s]*>)/, ["number", "type.unit"]],
         [/\d[\d_]*(?:\.\d[\d_]*)?d\b/, "number"],
         [/0x[0-9a-fA-F_]+|0b[01_]+/, "number.hex"],
         [/\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?/, "number"],
         [/[A-Z]\w*/, "type.identifier"],
+        [/xor(?=\s+[-~(\w])/, "operator"],
         [
           /[a-z_]\w*/,
           {
@@ -76,7 +77,7 @@ window.registerPrpl = function registerPrpl(monaco) {
             },
           },
         ],
-        [/\|>|=>|\.\.\.|\.\.=|\.\.|[=!<>]=|&&|\|\||[+\-*/%^=<>!?]/, "operator"],
+        [/\|>|=>|\.\.\.|\.\.=|\.\.|[=!<>]=|&&|\|\||>>>|>>|<<|[+\-*/%^=<>!?~&|]/, "operator"],
         [/[{}()[\]]/, "@brackets"],
         [/[,.:]/, "delimiter"],
       ],

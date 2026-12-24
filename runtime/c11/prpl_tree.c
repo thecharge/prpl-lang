@@ -1,5 +1,5 @@
 /* Tasks 8.2 & 8.4: Pure-MIT C11 `tree` 64 KiB hierarchical arena allocator,
- * O(1) scope reset, O(1) page adoption (head/tail splice), NO_SPILL volatile
+ * Bounded page retention, O(1) page adoption (head/tail splice), NO_SPILL volatile
  * zero-wipe, isolated package arena attribution, and std/pool / @pin memory.
  */
 #include "prpl_rt.h"
@@ -165,6 +165,10 @@ void prpl_tree_adopt(prpl_tree_region_t *parent, prpl_tree_region_t *child) {
     }
     parent->page_count += child->page_count;
     parent->total_bytes += child->total_bytes;
+    if (parent->owner_pkg_id != child->owner_pkg_id) {
+        prpl_owner_sub_bytes(child->owner_pkg_id, child->total_bytes);
+        prpl_owner_add_bytes(parent->owner_pkg_id, child->total_bytes);
+    }
     child->head = NULL;
     child->tail = NULL;
     child->page_count = 0;

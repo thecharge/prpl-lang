@@ -32,6 +32,7 @@ fn fallback(req: record): record {
 
 export fn main(args: text[]) {
     let addr = args.get(0) or `127.0.0.1:8080`
-    let served = http.serve(addr, http.app(), 0, { read_routes: [`GET /*`] }) or exit `listener failed`
+    let reads = [`GET /items/new`, `GET /items/:int`, `GET /items/*`, `GET /healthz`, `GET /*`]
+    let served = http.serve(addr, http.app(), 0, { read_routes: reads }) or exit `listener failed`
     print(served)
 }

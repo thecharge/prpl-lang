@@ -4,6 +4,7 @@ mcu = "esp32c3"
 arch = "riscv32"
 clock_hz = 160_000_000
 ram_bytes = 409_600
+stack_bytes = 4096
 flash_bytes = 4_194_304
 
 [pins]

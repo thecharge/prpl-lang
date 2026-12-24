@@ -7,6 +7,7 @@
 typedef struct {
     int listener;
     _Atomic int64_t served;
+    _Atomic int64_t drain_until;
     int64_t maximum;
     prpl_val_t handler;
     prpl_http_limits limits;
@@ -43,8 +44,13 @@ static int prpl_http_decode(int fd, prpl_http_input *in, prpl_http_limits limits
     } else if (!status) {
         status = http_read_body(fd, in, limits, &body);
     }
-    if (!status)
+    if (!status) {
         *req = prpl_http_request(in, body);
+        if (req->tag != PV_REC)
+            status = 400;
+        else if (limits.notice_ms)
+            pv_rec_set_mut(req->as.rec, "draining", pv_bool(atomic_load(&prpl_http_quiesce)));
+    }
     g_prpl_unwind = guard.prev;
     return status;
 }
@@ -110,16 +116,18 @@ static void prpl_http_admit_reply(void *context) {
 }
 
 static bool prpl_http_invoke(prpl_http_server *server, prpl_scope *scope, prpl_download *download,
-                             prpl_val_t req, bool reuse) {
+                             prpl_val_t req, bool reuse, prpl_http_tail *tail) {
     int fd = download->client;
+    size_t saved_call_depth = g_prpl_call_depth;
     prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
     g_prpl_unwind = &guard;
     if (setjmp(guard.jb)) {
         g_prpl_unwind = guard.prev;
+        g_prpl_call_depth = saved_call_depth;
         if (prpl_current_scope == scope)
             prpl_scope_end(scope, pv_null(), false);
         g_prpl_in_fault = false;
-        const char *error = prpl_read_conflict ? PRPL_HTTP_CONFLICT : PRPL_HTTP_TOO_LARGE;
+        const char *error = prpl_read_conflict ? PRPL_HTTP_CONFLICT : PRPL_HTTP_HANDLER_ERROR;
         prpl_http_send_all(fd, error, strlen(error));
         return false;
     }
@@ -133,9 +141,12 @@ static bool prpl_http_invoke(prpl_http_server *server, prpl_scope *scope, prpl_d
     bool drain = prpl_http_fence(server, result);
     if (!prpl_read_depth && !prpl_http_append(server, scope, result))
         prpl_http_invalidate(server);
-    prpl_http_receipt receipt = {.server = server, .output = {.fd = fd}};
+    prpl_http_receipt receipt = {.server = server, .output = {.fd = fd, .tail = tail}};
     prpl_val_t leaf = result.tag == PV_REC ? pv_rec_get_field(result, "download") : pv_null();
-    if (leaf.tag == PV_TEXT) {
+    if (prpl_relay_select(&download->relay, server->limits.relays, result)) {
+        scope->committed = prpl_relay_pin;
+        scope->context = &download->relay;
+    } else if (leaf.tag == PV_TEXT) {
         download->leaf = leaf.as.s;
         scope->committed = prpl_download_pin;
         scope->context = download;
@@ -149,6 +160,7 @@ static bool prpl_http_invoke(prpl_http_server *server, prpl_scope *scope, prpl_d
         scope->committed = prpl_http_admit_reply;
         scope->context = &receipt;
     }
+    prpl_observe_response(result);
     prpl_scope_end(scope, pv_null(), true);
     if (drain) {
         pthread_mutex_lock(&server->schedule);
@@ -638,11 +650,26 @@ static bool prpl_http_blocked(prpl_http_server *server, bool reader) {
             (!reader && atomic_load(&server->queued) >= PRPL_MAINTENANCE_CAPACITY));
 }
 
-static bool prpl_http_lock_request(prpl_http_server *server, prpl_val_t req) {
-    // Bounded servers serialize admission so errors never consume the last request.
-    bool reader = !server->maximum && prpl_http_reader(server->limits.reads, req);
+static bool prpl_http_wait_readers(prpl_http_server *server, bool reader) {
+#if PRPL_ASYNC_FIBERS
+    // A writer or a maintenance fence must let this thread's readers resume.
+    while (g_prpl_reactor && g_prpl_reactor->suspended_reads &&
+           (!reader || prpl_http_blocked(server, reader))) {
+        if (g_prpl_reactor->closing || !prpl_async_yield_timer(1))
+            return false;
+    }
+#else
+    (void)server;
+    (void)reader;
+#endif
+    return true;
+}
+
+static bool prpl_http_lock_request(prpl_http_server *server, bool reader) {
     // A synchronous change fences later requests without holding the writer lock.
     for (unsigned attempt = 0;; ++attempt) {
+        if (!prpl_http_wait_readers(server, reader))
+            return false;
         if (attempt == PRPL_MAX_FENCE_RETRIES)
             prpl_http_fail(server);
         atomic_fetch_add(&server->waiting_clients, 1);
@@ -655,6 +682,10 @@ static bool prpl_http_lock_request(prpl_http_server *server, prpl_val_t req) {
         if (!prpl_http_blocked(server, reader))
             break;
         pthread_rwlock_unlock(&server->state);
+#if PRPL_ASYNC_FIBERS
+        if (g_prpl_reactor && g_prpl_reactor->suspended_reads)
+            continue;
+#endif
         pthread_mutex_lock(&server->schedule);
         atomic_fetch_add(&server->parked, 1);
         for (unsigned wake = 0; prpl_http_blocked(server, reader) && wake < PRPL_MAX_DRAIN_TICKS;
@@ -663,7 +694,7 @@ static bool prpl_http_lock_request(prpl_http_server *server, prpl_val_t req) {
         atomic_fetch_sub(&server->parked, 1);
         pthread_mutex_unlock(&server->schedule);
     }
-    return reader;
+    return true;
 }
 
 static bool prpl_http_enter(prpl_http_server *server, prpl_scope *scope, int fd, prpl_val_t req,
@@ -673,7 +704,12 @@ static bool prpl_http_enter(prpl_http_server *server, prpl_scope *scope, int fd,
         prpl_http_send_all(fd, PRPL_HTTP_CONFLICT, strlen(PRPL_HTTP_CONFLICT));
         return false;
     }
-    *reader = prpl_http_lock_request(server, req);
+    // Bounded servers serialize admission so errors never consume the last request.
+    *reader = !server->maximum && prpl_http_reader(server->handler, server->limits.reads, req);
+    if (!prpl_http_lock_request(server, *reader)) {
+        prpl_scope_end(scope, pv_null(), false);
+        return false;
+    }
     if (atomic_load(&server->stop)) {
         pthread_rwlock_unlock(&server->state);
         prpl_scope_end(scope, pv_null(), false);
@@ -685,13 +721,13 @@ static bool prpl_http_enter(prpl_http_server *server, prpl_scope *scope, int fd,
 }
 
 static bool prpl_http_dispatch(prpl_http_server *server, prpl_scope *scope, prpl_download *download,
-                               prpl_val_t req, bool reuse, bool reader) {
+                               prpl_val_t req, bool reuse, bool reader, prpl_http_tail *tail) {
     if (!reader) {
 #if PRPL_ASYNC_FIBERS
         if (g_prpl_reactor && g_prpl_reactor->current)
             g_prpl_reactor->current->holding_wrlock = true;
 #endif
-        bool ok = prpl_http_invoke(server, scope, download, req, reuse);
+        bool ok = prpl_http_invoke(server, scope, download, req, reuse, tail);
 #if PRPL_ASYNC_FIBERS
         if (g_prpl_reactor && g_prpl_reactor->current)
             g_prpl_reactor->current->holding_wrlock = false;
@@ -704,7 +740,7 @@ static bool prpl_http_dispatch(prpl_http_server *server, prpl_scope *scope, prpl
     if (g_prpl_reactor && g_prpl_reactor->current)
         g_prpl_reactor->current->held_rdlock = &server->state;
 #endif
-    bool ok = prpl_http_invoke(server, scope, download, req, reuse);
+    bool ok = prpl_http_invoke(server, scope, download, req, reuse, tail);
 #if PRPL_ASYNC_FIBERS
     if (g_prpl_reactor && g_prpl_reactor->current)
         g_prpl_reactor->current->held_rdlock = NULL;
@@ -714,8 +750,13 @@ static bool prpl_http_dispatch(prpl_http_server *server, prpl_scope *scope, prpl
     return ok;
 }
 
+static bool prpl_http_last(prpl_http_server *server) {
+    return atomic_load(&server->drain_until) ||
+           (server->maximum > 0 && server->served + 1 >= server->maximum);
+}
+
 static bool prpl_http_apply(prpl_http_server *server, prpl_scope *scope, int fd, prpl_val_t req,
-                            bool reuse) {
+                            bool reuse, prpl_http_tail *tail) {
     bool reader;
     if (!prpl_http_enter(server, scope, fd, req, &reader))
         return false;
@@ -724,10 +765,10 @@ static bool prpl_http_apply(prpl_http_server *server, prpl_scope *scope, int fd,
         prpl_http_pin_reader();
     else
         prpl_http_attach(server, scope);
-    if (server->maximum > 0 && server->served + 1 >= server->maximum)
+    if (prpl_http_last(server))
         reuse = false;
     prpl_download download = {.directory = server->limits.downloads, .file = -1, .client = fd};
-    bool ok = prpl_http_dispatch(server, scope, &download, req, reuse, reader);
+    bool ok = prpl_http_dispatch(server, scope, &download, req, reuse, reader, tail);
     prpl_read_depth = 0;
     if (!reader) {
         prpl_http_detach(server);
@@ -737,12 +778,11 @@ static bool prpl_http_apply(prpl_http_server *server, prpl_scope *scope, int fd,
     }
     if (ok && ++server->served == server->maximum)
         atomic_store(&server->stop, true);
+    prpl_observe_relay(&download.relay);
     pthread_rwlock_unlock(&server->state);
-    if (ok && download.requested) {
-        prpl_download_send(&download);
+    if (!ok || prpl_download_dispatch(&download))
         return false;
-    }
-    return ok && reuse;
+    return reuse && !tail->failed;
 }
 
 static bool prpl_http_finish(prpl_http_server *server, int fd, prpl_http_input *input, int status) {
@@ -767,7 +807,9 @@ static bool prpl_http_finish(prpl_http_server *server, int fd, prpl_http_input *
         }
     }
     if (!status) {
-        bool again = prpl_http_apply(server, &scope, fd, req, input->reuse);
+        prpl_observe_request(true);
+        bool again = prpl_http_apply(server, &scope, fd, req, input->reuse, &input->tail);
+        prpl_observe_request(false);
         if (input->upload[0])
             unlink(input->upload);
         return again;
@@ -785,33 +827,6 @@ static bool prpl_http_finish(prpl_http_server *server, int fd, prpl_http_input *
     return false;
 }
 
-static int prpl_http_handle_async(prpl_http_server *server, int fd, prpl_http_input **parked) {
-    prpl_http_input stack_in = {0};
-    prpl_http_input *in = *parked ? *parked : &stack_in;
-    int status = prpl_http_head_step(fd, in, &server->limits);
-    if (status == -2) {
-        if (!*parked) {
-            *parked = (prpl_http_input *)malloc(sizeof(prpl_http_input));
-            if (!*parked)
-                return 0;
-            **parked = stack_in;
-        }
-        return 2;
-    }
-    bool keep = prpl_http_finish(server, fd, in, status);
-    if (*parked) {
-        free(*parked);
-        *parked = NULL;
-    }
-    return keep ? 1 : 0;
-}
-
-static bool prpl_http_handle(prpl_http_server *server, int fd) {
-    prpl_http_input input = {0};
-    int status = prpl_http_head(fd, &input, &server->limits);
-    return prpl_http_finish(server, fd, &input, status);
-}
-
 static void *prpl_http_worker(void *arg);
 
 static bool prpl_http_start_worker(prpl_http_worker_slot *slot, prpl_http_server *server) {
@@ -823,13 +838,35 @@ static bool prpl_http_start_worker(prpl_http_worker_slot *slot, prpl_http_server
     return false;
 }
 
-static atomic_bool *g_prpl_http_sig_stop = NULL;
-
 static void prpl_http_sig_handler(int sig) {
     (void)sig;
-    atomic_bool *flag = g_prpl_http_sig_stop;
-    if (flag)
-        atomic_store(flag, true);
+    atomic_store(&prpl_http_quiesce, true);
+}
+
+static bool prpl_http_enable_shutdown(struct sigaction *previous_term,
+                                      struct sigaction *previous_int) {
+    atomic_store(&prpl_http_quiesce, false);
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sigemptyset(&sa.sa_mask);
+    sa.sa_handler = prpl_http_sig_handler;
+    if (sigaction(SIGTERM, &sa, previous_term))
+        return false;
+    if (sigaction(SIGINT, &sa, previous_int)) {
+        sigaction(SIGTERM, previous_term, NULL);
+        return false;
+    }
+    return true;
+}
+
+static void prpl_http_close_admission(prpl_http_server *server, bool ok) {
+    shutdown(server->listener, SHUT_RDWR);
+    if (ok && atomic_load(&prpl_http_quiesce))
+        atomic_store(&server->drain_until,
+                     pv_monotonic_now_ns() + PRPL_HTTP_IDLE * INT64_C(1000000000));
+    else
+        atomic_store(&server->stop, true);
+    prpl_http_wake(server);
 }
 
 static bool prpl_http_run(prpl_http_server *server) {
@@ -840,12 +877,9 @@ static bool prpl_http_run(prpl_http_server *server) {
     size_t available = prpl_http_remaining();
     atomic_init(&server->available, available > INT64_MAX ? INT64_MAX : (int64_t)available);
     atomic_init(&server->stop, false);
-    g_prpl_http_sig_stop = &server->stop;
-    struct sigaction sa;
-    memset(&sa, 0, sizeof(sa));
-    sa.sa_handler = prpl_http_sig_handler;
-    (void)sigaction(SIGTERM, &sa, NULL);
-    (void)sigaction(SIGINT, &sa, NULL);
+    struct sigaction previous_term, previous_int;
+    if (!prpl_http_enable_shutdown(&previous_term, &previous_int))
+        return false;
     server->parent = prpl_storage_take();
     server->depth = prpl_depth;
     server->outer = prpl_current_scope;
@@ -857,17 +891,21 @@ static bool prpl_http_run(prpl_http_server *server) {
     pthread_t background;
     bool enabled = server->limits.maintenance.tag == PV_FN;
     bool started = enabled && !pthread_create(&background, NULL, prpl_http_background, server);
-    bool ok = count == width && (!enabled || started) &&
-              prpl_http_admit(server->listener, workers, width, &server->stop);
+    bool ok =
+        count == width && (!enabled || started) &&
+        prpl_http_admit(server->listener, workers, width, &server->stop, server->limits.notice_ms);
+    prpl_http_close_admission(server, ok);
+    for (size_t i = 0; i < count; ++i) {
+        pthread_join(workers[i].thread, NULL);
+        prpl_http_dispose(&workers[i]);
+    }
     atomic_store(&server->stop, true);
     if (started) {
         prpl_http_wake(server);
         pthread_join(background, NULL);
     }
-    for (size_t i = 0; i < count; ++i) {
-        pthread_join(workers[i].thread, NULL);
-        prpl_http_dispose(&workers[i]);
-    }
+    sigaction(SIGINT, &previous_int, NULL);
+    sigaction(SIGTERM, &previous_term, NULL);
     prpl_storage_restore(server->parent);
     prpl_owned_bytes = server->parent.mark.owned;
     int64_t delta = server->parent.mark.live - g_prpl_live_bytes;

@@ -38,6 +38,7 @@ try {
     ["Web", "api_crud_metrics", "guides/http-services.html", "POST 201 PUT 200 GET 200 DELETE 200"],
     ["Math", "quadratic_math", "PRPL-Syntax.html", "Complex roots -1.0 +/- 2.0i"],
     ["Lazy", "lazy_jsonl_data", "benchmarks.html", "Accepted 2, skipped 3, total 100.50"],
+    ["ESP32", "esp32c61_neopixel", "guides/mcu-esp32c61.html", "GPIO9 BOOT -> white (12 bytes)"],
   ];
   assert.deepEqual(await examples.locator(".poster-tab").allTextContents(), cases.map(row => row[0]));
   for (const [tab, id, guide, output] of cases) {
@@ -80,7 +81,7 @@ try {
         await page.setViewportSize({width:width/zoom, height:900/zoom});
         await page.goto(baseUrl + "/" + file);
         if (file === "index.html") {
-          assert.equal(await page.locator(".home-intro .poster-tab:visible").count(), 3);
+          assert.equal(await page.locator(".home-intro .poster-tab:visible").count(), 4);
           assert.equal(await page.locator(".home-intro .poster-pane:visible pre").count(), 1);
         }
         if (file === "ide/index.html") await page.waitForSelector(".monaco-editor .view-line");

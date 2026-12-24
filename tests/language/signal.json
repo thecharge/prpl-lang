@@ -1,0 +1,23 @@
+{
+  "E005": [
+    "signal.find_peaks(`x`)",
+    "signal.correlate([1.0],[1.0])",
+    "signal.sosfilt([1.0],[1.0],[[0.0,0.0]])"
+  ],
+  "F009": [
+    "signal.convolve([], [1.0], `same`)",
+    "signal.convolve(fill(8193,1.0),fill(8192,1.0),`valid`)",
+    "signal.correlate([1.0], [], `full`)",
+    "signal.fftconvolve([1.0],[2.0],`wrap`)",
+    "signal.find_peaks([math.sqrt(-1.0)])",
+    "signal.sosfilt([[1.0]], [1.0], [[0.0,0.0]])",
+    "signal.sosfilt([[1.0,0.0,0.0,0.0,0.0,0.0]], [1.0], [[0.0,0.0]])",
+    "signal.sosfilt([[1.0,0.0,0.0,1.0,0.0,0.0]], [1.0], [[0.0]])",
+    "signal.sosfilt([[1.0,0.0,0.0,1.0,0.0,0.0]], [1.0], [])"
+  ],
+  "F002": [
+    "signal.fftconvolve([1.0e308],[2.0],`full`)",
+    "signal.convolve([1.0e308],[2.0],`full`)",
+    "signal.sosfilt([[2.0,0.0,0.0,1.0,0.0,0.0]], [1.0e308], [[0.0,0.0]])"
+  ]
+}

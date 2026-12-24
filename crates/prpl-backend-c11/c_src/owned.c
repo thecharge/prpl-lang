@@ -11,8 +11,14 @@ typedef struct prpl_owner {
     void *bytes;
     size_t capacity;
     bool mapped;
+    bool growing;
     bool self_contained;
+#ifdef PRPL_EMBEDDED_NO_STD
+    // The freestanding arena has a single foreground owner. ISRs only post copied events.
+    bool borrowed;
+#else
     _Atomic bool borrowed;
+#endif
     bool marks;
     bool pending;
 } prpl_owner;
@@ -23,9 +29,11 @@ typedef struct {
 } prpl_marks;
 
 // Reuse nested boolean buffers without sharing live generations. Bound idle bytes per thread.
+#ifndef PRPL_EMBEDDED_NO_STD
 enum { PRPL_MARK_SLOTS = 8 };
 static PRPL_TLS prpl_owner prpl_mark_pool[PRPL_MARK_SLOTS];
 static PRPL_TLS size_t prpl_mark_bytes;
+#endif
 
 static PRPL_TLS prpl_owner *prpl_owners;
 static PRPL_TLS bool prpl_detached_cleanup;
@@ -56,6 +64,10 @@ static void *prpl_owner_resize(prpl_owner *owner, size_t size) {
 }
 
 static bool prpl_cache_marks(prpl_owner *owner) {
+#ifdef PRPL_EMBEDDED_NO_STD
+    (void)owner;
+    return false;
+#else
     if (!owner->marks || owner->capacity > 64u * PRPL_TREE_PAGE_BYTES - prpl_mark_bytes)
         return false;
     for (size_t i = 0; i < PRPL_MARK_SLOTS; ++i) {
@@ -67,15 +79,21 @@ static bool prpl_cache_marks(prpl_owner *owner) {
         return true;
     }
     return false;
+#endif
 }
 
 static void prpl_owner_reset(prpl_owner *owner) {
     if (!owner || !owner->bytes)
         return;
+    if (owner->growing)
+        prpl_slots_drop(owner->capacity);
     if (prpl_cache_marks(owner)) {
         ASAN_POISON_MEMORY_REGION(owner->bytes, owner->capacity);
     } else {
         prpl_volatile_zero_rt(owner->bytes, owner->capacity);
+#ifdef PRPL_EMBEDDED_NO_STD
+        prpl_slot_release(owner->bytes);
+#else
 #ifdef PRPL_LARGE_OWNERS
         if (owner->mapped) {
             munmap(owner->bytes, owner->capacity);
@@ -83,6 +101,7 @@ static void prpl_owner_reset(prpl_owner *owner) {
         } else
 #endif
             free(owner->bytes);
+#endif
     }
     owner->bytes = NULL;
     if (owner->pending) {
@@ -96,6 +115,7 @@ static void prpl_owner_reset(prpl_owner *owner) {
     owner->capacity = 0;
 }
 
+#ifndef PRPL_EMBEDDED_NO_STD
 static void prpl_discard_marks(prpl_owner *spare) {
     if (!spare->bytes)
         return;
@@ -108,13 +128,20 @@ static void prpl_discard_marks(prpl_owner *spare) {
     prpl_owner_reset(spare);
     prpl_detached_cleanup = saved;
 }
+#endif
 
 static void prpl_release_marks(void) {
+#ifndef PRPL_EMBEDDED_NO_STD
     for (size_t i = 0; i < PRPL_MARK_SLOTS; ++i)
         prpl_discard_marks(&prpl_mark_pool[i]);
+#endif
 }
 
 static prpl_owner *prpl_find_marks(size_t size) {
+#ifdef PRPL_EMBEDDED_NO_STD
+    (void)size;
+    return NULL;
+#else
     prpl_owner *small = NULL;
     for (size_t i = 0; i < PRPL_MARK_SLOTS; ++i) {
         prpl_owner *slot = &prpl_mark_pool[i];
@@ -126,6 +153,7 @@ static prpl_owner *prpl_find_marks(size_t size) {
     if (small)
         prpl_discard_marks(small);
     return NULL;
+#endif
 }
 
 // Register the first loan in the reader's arena. Later reads share its lifetime.
@@ -166,10 +194,48 @@ static void *prpl_owner_reserve(prpl_owner **slot, size_t needed) {
     prpl_owner_reset(owner);
     prpl_charge_raw(needed);
     owner->capacity = (needed + 15u) & ~(size_t)15u;
+#ifdef PRPL_EMBEDDED_NO_STD
+    owner->bytes = prpl_slot_alloc(owner->capacity);
+#else
     owner->bytes = prpl_owner_resize(owner, owner->capacity);
+#endif
     if (owner->bytes)
         prpl_owned_bytes += (int64_t)owner->capacity;
     if (!owner->bytes)
-        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, g_prpl_allocation_line);
     return owner->bytes;
 }
+
+#if defined(PRPL_MEM_ENGINE_TREE) && !defined(PRPL_PACKAGE_COUNT) && !defined(__wasm__) &&         \
+    !defined(PRPL_EMBEDDED_NO_STD)
+#define PRPL_RESIZABLE_OWNER 1
+// Grow a collection without publishing a new allocation until it succeeds.
+// The arena owns the handle and the slot profiler includes the actual capacity.
+static void *prpl_owner_grow(prpl_owner **slot, size_t bytes) {
+    prpl_owner *owner = *slot;
+    if (!owner) {
+        owner = prpl_rt_alloc(sizeof(*owner));
+        owner->growing = true;
+    }
+    if (bytes <= owner->capacity)
+        return owner->bytes;
+    size_t extra = bytes - owner->capacity;
+    prpl_charge_raw(extra);
+    void *larger = prpl_owner_resize(owner, bytes);
+    if (!larger) {
+        pv_mem_release((int64_t)extra);
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, g_prpl_allocation_line);
+        return NULL;
+    }
+    if (!*slot) {
+        owner->next = prpl_owners;
+        prpl_owners = owner;
+        *slot = owner;
+    }
+    owner->bytes = larger;
+    owner->capacity = bytes;
+    prpl_owned_bytes += (int64_t)extra;
+    prpl_slots_take(extra);
+    return larger;
+}
+#endif

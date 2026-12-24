@@ -1,0 +1,28 @@
+{
+  "E005": [
+    "integrate.quad(x=>x,0.0,1.0,0.1)",
+    "integrate.quad(1.0,0.0,1.0,0.1,1)",
+    "integrate.quad((x,y)=>x+y,0.0,1.0,0.1,1)",
+    "integrate.solve_ivp(t=>t,0.0,1.0,0.0,0.1,10)",
+    "integrate.solve_ivp((t,y)=>y,0.0,1.0,0.0,0.1,`bad`)"
+  ],
+  "E002": [
+    "integrate.trap(x=>x,0.0,1.0,0.1,1)"
+  ],
+  "F009": [
+    "integrate.quad(x=>x,0.0,math.sqrt(-1.0),0.1,1)",
+    "integrate.quad(x=>x,0.0,1.0,1.0e-15,1)",
+    "integrate.quad(x=>x,0.0,1.0,1.0,1)",
+    "integrate.quad(x=>x,0.0,1.0,0.1,0)",
+    "integrate.solve_ivp((t,y)=>y,0.0,1.0,math.sqrt(-1.0),0.1,1)",
+    "integrate.solve_ivp((t,y)=>y,0.0,1.0,0.0,0.1,4097)"
+  ],
+  "F002": [
+    "integrate.quad(x=>math.sqrt(-1.0),0.0,1.0,0.1,1)",
+    "integrate.quad(x=>abs(x-0.3),0.0,1.0,1.0e-11,1)",
+    "integrate.quad(x=>x,1.0,1.0000000000000002,0.1,1)",
+    "integrate.solve_ivp((t,y)=> -y,0.0,1.0,1.0,1.0e-11,1)",
+    "integrate.solve_ivp((t,y)=>math.sqrt(-1.0),0.0,1.0,1.0,0.1,10)",
+    "integrate.solve_ivp((t,y)=>1.0e308,0.0,3.0,1.0,0.1,10)"
+  ]
+}

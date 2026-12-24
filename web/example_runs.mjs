@@ -12,6 +12,7 @@ export async function verifyExampleRuns(page) {
     ["gateway", '{"route":"assets","file":"logo","upstream":"127.0.0.1:8082"}'],
     ["redis_lite", "INCR hits -> :42"],
     ["etl_1brc", "Port;-1;1;4;3;2"],
+    ["station_analysis", "peak Port, East|4|16"],
     ["wasm_edge", "1,2,12"],
     ["vector_db", "exit 0"],
   ];

@@ -34,6 +34,14 @@ EXAMPLES = (
         "benchmarks.html",
         "See Benchmarks",
     ),
+    (
+        "tab-mcu",
+        "ESP32",
+        "Encode ESP32-C61 GPIO8 WS2812B NeoPixel frames and GPIO9 BOOT override.",
+        SHOWCASE_DIR / "esp32c61_neopixel" / "esp32c61_neopixel.prpl",
+        "guides/mcu-esp32c61.html",
+        "ESP32-C61 Guide",
+    ),
 )
 
 

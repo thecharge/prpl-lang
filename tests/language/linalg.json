@@ -1,0 +1,33 @@
+{
+  "E005": [
+    "linalg.svd([[1.0]]).singular_values",
+    "linalg.lstsq([[1.0]], [[2.0]])",
+    "linalg.norm(`x`)",
+    "linalg.solve([[1.0]])",
+    "linalg.det([1.0])"
+  ],
+  "F009": [
+    "linalg.svd([[1.0], [2.0, 3.0]])",
+    "linalg.lstsq([[1.0, 2.0]], [1.0, 2.0])",
+    "linalg.eigh([[1.0, 2.0]])",
+    "linalg.solve([[1.0]], [])",
+    "linalg.solve([[1.0, 2.0]], [1.0])",
+    "linalg.det([])",
+    "linalg.cholesky([[1.0], [1.0, 2.0]])",
+    "linalg.qr([[]])",
+    "linalg.qr([fill(1025, 0.0)])",
+    "linalg.qr(fill(407, fill(407, 0.0)))",
+    "linalg.qr([[math.sqrt(-1.0)]])",
+    "linalg.norm([math.sqrt(-1.0)])"
+  ],
+  "F002": [
+    "linalg.eigh([[1.0, 1.0], [0.0, 2.0]])",
+    "linalg.svd([[1.7e308], [1.7e308]])",
+    "linalg.solve([[0.0, 2.0], [0.0, 1.0]], [4.0, 7.0])",
+    "linalg.solve([[1.0, 2.0], [2.0, 4.0]], [1.0, 1.0])",
+    "linalg.cholesky([[2.0, 3.0], [3.0, 2.0]])",
+    "linalg.cholesky([[1.0, 0.0], [0.5, 1.0]])",
+    "linalg.det([[1.0e200, 0.0], [0.0, 1.0e200]])",
+    "linalg.norm([1.7e308, 1.7e308])"
+  ]
+}

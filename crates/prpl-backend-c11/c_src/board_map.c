@@ -135,10 +135,49 @@ static bool pv_board_remove(prpl_board_map **table, const char *key) {
     return true;
 }
 
+// The shared Board core uses terminated keys. Encode 0 and 1 as 1,1 and
+// 1,2. This preserves prefix order, so strcmp is also UTF-8 byte order.
+// Common keys pass through without allocating.
+static const char *pv_board_key(prpl_val_t value) {
+    if (value.tag != PV_TEXT)
+        return pv_to_str(value);
+    const char *key = value.as.s;
+    size_t n = pv_text_bytes(value);
+    size_t start = 0;
+    while (start < n && (uint8_t)key[start] > 1)
+        ++start;
+    if (start == n)
+        return key;
+    prpl_sbuf_t result = {0};
+    sb_append_n(&result, key, start);
+    for (size_t i = start; i < n; ++i) {
+        uint8_t c = (uint8_t)key[i];
+        if (c <= 1) {
+            sb_append_n(&result, "\1", 1);
+            ++c;
+        }
+        sb_append_n(&result, (const char *)&c, 1);
+    }
+    return result.data;
+}
+
+static prpl_val_t pv_board_key_text(const char *key) {
+    char *result = prpl_rt_strdup(key);
+    size_t n = 0;
+    for (size_t i = 0; key[i]; ++i) {
+        if (key[i] == 1 && (key[i + 1] == 1 || key[i + 1] == 2))
+            result[n++] = (char)(key[++i] - 1);
+        else
+            result[n++] = key[i];
+    }
+    result[n] = 0;
+    return pv_text_n(result, n);
+}
+
 static int pv_key_order(const void *left, const void *right) {
     const prpl_board_slot *a = *(const prpl_board_slot *const *)left;
     const prpl_board_slot *b = *(const prpl_board_slot *const *)right;
-    return (a->sequence > b->sequence) - (a->sequence < b->sequence);
+    return strcmp(a->key, b->key);
 }
 
 static prpl_val_t pv_board_keys(const prpl_board_map *map) {
@@ -157,7 +196,7 @@ static prpl_val_t pv_board_keys(const prpl_board_map *map) {
     }
     qsort(ordered, n, sizeof(*ordered), pv_key_order);
     for (size_t i = 0; i < n; ++i)
-        pv_list_push_mut(out.as.list, pv_text(prpl_rt_strdup(ordered[i]->key)));
+        pv_list_push_mut(out.as.list, pv_board_key_text(ordered[i]->key));
     return out;
 }
 

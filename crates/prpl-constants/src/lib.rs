@@ -11,15 +11,22 @@ pub mod http;
 pub const REGEX_STATES: usize = 2048;
 /// Maximum nesting of regex groups.
 pub const REGEX_DEPTH: usize = 64;
+/// Maximum alternatives supplied as separate file-search patterns.
+pub const REGEX_PATTERNS: usize = 32;
+/// Bound the independent runs in one fixed-point aggregation.
+pub const FRAME_GROUP_LANES: usize = 16;
 
 /// Emit the same limits for the hosted and embedded C engines.
 #[must_use]
 pub fn regex_limits() -> String {
-    format!("#define PRPL_RX_MAX_STATES {REGEX_STATES}u\n#define PRPL_RX_MAX_DEPTH {REGEX_DEPTH}\n")
+    format!(
+        "#define PRPL_RX_MAX_STATES {REGEX_STATES}u\n#define PRPL_RX_MAX_DEPTH {REGEX_DEPTH}\n#define PRPL_RX_MAX_PATTERNS {REGEX_PATTERNS}\n"
+    )
 }
 
 pub mod integer;
 pub mod memory;
+pub mod regex;
 pub mod security;
 pub mod types;
 
@@ -101,12 +108,16 @@ pub const SECRET_REDACT_KEYS: &[&str] = &[
     "secret",
     "token",
     "api_key",
+    "api-key",
     "apikey",
     "authorization",
     "private_key",
     "access_key",
     "client_secret",
 ];
+
+/// Replacement used for a complete log field, regardless of its original type.
+pub const REDACTED_LOG_VALUE: &str = "[REDACTED]";
 
 /// Environment variable keys scrubbed from git/registry diagnostics.
 pub const DEFAULT_SECRET_ENV_KEYS: &[&str] =

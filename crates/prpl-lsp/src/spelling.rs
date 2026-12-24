@@ -91,12 +91,8 @@ impl Workspace {
             .iter()
             .filter_map(|change| file_path(change["uri"].as_str()?))
             .any(|changed| {
-                if changed.file_name().and_then(|name| name.to_str())
-                    == Some(prpl_constants::MANIFEST_FILE)
-                {
-                    return changed
-                        .parent()
-                        .is_some_and(|parent| document.starts_with(parent));
+                if crate::project::is_manifest(&changed) {
+                    return self.affected_by_manifest(&document, &changed, &BTreeMap::new());
                 }
                 if prpl_pkg::project::sibling(&document, &changed) && self.has_manifest(&document) {
                     return true;

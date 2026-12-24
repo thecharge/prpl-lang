@@ -1,23 +1,16 @@
 static bool http_document(prpl_json_stream *s, unsigned depth, prpl_val_t *out, const char *type);
 
-static bool http_field(prpl_json_stream *s, unsigned depth, prpl_val_t *out, const char *type) {
+static bool http_field(prpl_json_stream *s, unsigned depth, prpl_val_t *out) {
     prpl_val_t key, value;
     if (http_next(s) != '"' || !http_scalar(s, &key))
         return false;
-    if (pv_record_lookup(out->as.rec, key.as.s) || http_next(s) != ':')
+    if (pv_record_lookup_n(out->as.rec, key.as.s, pv_text_bytes(key)) || http_next(s) != ':')
         return false;
     ++s->at;
-    const char *field_type = NULL;
-    for (size_t i = 0; type && i < s->schema.count; ++i) {
-        const prpl_wire_field *field = &s->schema.fields[i];
-        if (!strcmp(type, field->record) && !strcmp(key.as.s, field->field)) {
-            field_type = field->type;
-            break;
-        }
-    }
-    if (!http_document(s, depth + 1u, &value, field_type))
+    // http_document already routed every known record shape to http_typed_record.
+    if (!http_document(s, depth + 1u, &value, NULL))
         return false;
-    pv_rec_set_mut(out->as.rec, key.as.s, value);
+    pv_rec_set_mut_n(out->as.rec, key.as.s, pv_text_bytes(key), value);
     return true;
 }
 
@@ -67,8 +60,7 @@ static bool http_container(prpl_json_stream *s, unsigned depth, prpl_val_t *out,
         return true;
     }
     for (;;) {
-        bool ok =
-            object ? http_field(s, depth, out, type) : http_element(s, depth, out, type, &numbers);
+        bool ok = object ? http_field(s, depth, out) : http_element(s, depth, out, type, &numbers);
         if (!ok)
             return false;
         int sep = http_next(s);
@@ -110,6 +102,7 @@ static int http_stream_body(int fd, const prpl_http_input *in, prpl_http_limits 
     size_t chunk = limits.chunk;
     size_t buffered = in->size - in->header;
     prpl_json_stream s = {.fd = fd,
+                          .deadline = in->deadline,
                           .schema = limits.schema,
                           .data = (const unsigned char *)in->bytes + in->header,
                           .end = buffered,
@@ -128,6 +121,7 @@ static int http_stream_body(int fd, const prpl_http_input *in, prpl_http_limits 
     s.token = (char *)(s.window + s.chunk);
     bool valid =
         http_document(&s, 0, body, limits.schema.root) && http_next(&s) == -1 && s.unread == 0;
+    prpl_socket_read_ns = s.read_ns;
     if (s.error)
         return s.error;
     if (!valid)
@@ -168,7 +162,7 @@ static int http_read_body(int fd, const prpl_http_input *in, prpl_http_limits li
     char *data = prpl_rt_alloc_raw(in->body + 1u);
     memcpy(data, in->bytes + in->header, size);
     while (size < in->body) {
-        ssize_t got = prpl_http_recv(fd, data + size, in->body - size, 0);
+        ssize_t got = prpl_http_body_recv(fd, data + size, in->body - size, in->deadline);
         if (got <= 0)
             return 400;
         size += (size_t)got;
@@ -176,23 +170,7 @@ static int http_read_body(int fd, const prpl_http_input *in, prpl_http_limits li
     if (memchr(data, 0, size) || !http_utf8((const unsigned char *)data, size)) {
         if (!http_is_binary_content_type(in))
             return 400;
-        static const char b64[] =
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        size_t b64_len = ((size + 2u) / 3u) * 4u;
-        char *enc = prpl_rt_alloc_raw(b64_len + 1u);
-        size_t j = 0u;
-        const unsigned char *u = (const unsigned char *)data;
-        for (size_t i = 0u; i < size; i += 3u) {
-            uint32_t v = ((uint32_t)u[i] << 16) |
-                         (i + 1u < size ? ((uint32_t)u[i + 1u] << 8) : 0u) |
-                         (i + 2u < size ? (uint32_t)u[i + 2u] : 0u);
-            enc[j++] = b64[(v >> 18) & 63u];
-            enc[j++] = b64[(v >> 12) & 63u];
-            enc[j++] = (i + 1u < size) ? b64[(v >> 6) & 63u] : '=';
-            enc[j++] = (i + 2u < size) ? b64[v & 63u] : '=';
-        }
-        enc[j] = 0;
-        *body = pv_text(enc);
+        *body = pv_enc_b64_bytes(data, size, prpl_enc_b64_std, true);
         return 0;
     }
     data[size] = 0;

@@ -1,9 +1,54 @@
-use crate::{CheckResult, FieldInfo, FnSig, RecordSchema, Ty, callee_dotted_name};
+use crate::{CheckResult, FieldInfo, FnSig, RecordSchema, Ty};
 use prpl_syntax::ast::{
     BinOp, Block, ElseBranch, Expr, FnDecl, IsTarget, Item, LimitBound, ListPatItem, Pattern,
     Program, RecPatField, Stmt, StrPart, TypeDecl, TypeExpr,
 };
 use std::collections::{BTreeMap, BTreeSet};
+
+impl FieldInfo {
+    /// Resolve scalar defaults and optionality for named and inline record validators.
+    pub fn from_decl(
+        f: &prpl_syntax::ast::RecordFieldDecl,
+        ty: Ty,
+        min_bound: Option<i64>,
+        max_bound: Option<i64>,
+    ) -> Self {
+        let default_text = match &f.default {
+            Some(Expr::Str { parts, .. }) => Some(
+                parts
+                    .iter()
+                    .filter_map(|p| match p {
+                        StrPart::Literal(s) => Some(s.as_str()),
+                        StrPart::Interp(_) => None,
+                    })
+                    .collect::<String>(),
+            ),
+            _ => None,
+        };
+        let default_int = match &f.default {
+            Some(Expr::Int { value, .. }) => Some(*value),
+            _ => None,
+        };
+        Self {
+            guard_scalar: f.guard_scalar(),
+            optional: f.optional,
+            name: f.name.clone(),
+            ty,
+            min_bound,
+            max_bound,
+            default_text,
+            default_int,
+            default_bool: match &f.default {
+                Some(Expr::Bool { value, .. }) => Some(*value),
+                _ => None,
+            },
+            default_float_bits: match &f.default {
+                Some(Expr::Float { value, .. }) => Some(value.to_bits()),
+                _ => None,
+            },
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct Binding {
@@ -16,9 +61,11 @@ pub(crate) struct Binding {
 
 pub(crate) struct Checker<'a> {
     pub(crate) file: &'a str,
+    pub(crate) sources: prpl_syntax::origins::Sources<'a>,
     pub(crate) type_decls: BTreeMap<&'a str, &'a TypeDecl>,
     pub(crate) imports_regex: bool,
     pub(crate) scopes: Vec<BTreeMap<String, Binding>>,
+    pub(crate) local_lets: Vec<BTreeMap<String, usize>>,
     pub(crate) current_ret: Option<Ty>,
     pub(crate) loop_depth: usize,
     pub(crate) value_loop_depth: usize,
@@ -32,9 +79,11 @@ impl<'a> Checker<'a> {
     pub(crate) fn new(file: &'a str) -> Self {
         Self {
             file,
+            sources: prpl_syntax::origins::Sources::single(file),
             type_decls: BTreeMap::new(),
             imports_regex: false,
             scopes: vec![BTreeMap::new()],
+            local_lets: vec![BTreeMap::new()],
             current_ret: None,
             loop_depth: 0,
             value_loop_depth: 0,
@@ -47,9 +96,10 @@ impl<'a> Checker<'a> {
 
     pub(crate) fn collect_decls(&mut self, program: &'a Program) {
         self.type_decls = prpl_syntax::aliases::declarations(program);
-        for item in &program.items {
+        for (item, file) in self.sources.items(program) {
+            self.file = file;
             match item {
-                Item::Use { path, line } => {
+                Item::Use { path, line, .. } => {
                     self.imports_regex |= path == "std/regex";
                     let mod_name = path
                         .rsplit('/')
@@ -105,40 +155,7 @@ impl<'a> Checker<'a> {
             let mut infos = Vec::new();
             for f in fields {
                 let (ty, min_bound, max_bound) = self.resolve_type_with_bounds(&f.ty);
-                let default_text = match &f.default {
-                    Some(Expr::Str { parts, .. }) => Some(
-                        parts
-                            .iter()
-                            .filter_map(|p| match p {
-                                StrPart::Literal(s) => Some(s.as_str()),
-                                StrPart::Interp(_) => None,
-                            })
-                            .collect::<String>(),
-                    ),
-                    _ => None,
-                };
-                let default_int = match &f.default {
-                    Some(Expr::Int { value, .. }) => Some(*value),
-                    _ => None,
-                };
-                infos.push(FieldInfo {
-                    guard_scalar: f.guard_scalar(),
-                    optional: f.optional,
-                    name: f.name.clone(),
-                    ty,
-                    min_bound,
-                    max_bound,
-                    default_text,
-                    default_int,
-                    default_bool: match &f.default {
-                        Some(Expr::Bool { value, .. }) => Some(*value),
-                        _ => None,
-                    },
-                    default_float_bits: match &f.default {
-                        Some(Expr::Float { value, .. }) => Some(value.to_bits()),
-                        _ => None,
-                    },
-                });
+                infos.push(FieldInfo::from_decl(f, ty, min_bound, max_bound));
             }
             self.result.records.insert(
                 td.name.clone(),
@@ -220,10 +237,11 @@ impl<'a> Checker<'a> {
             }
             other if self.result.records.contains_key(other) => Ty::Record(other.to_owned()),
             _ => {
-                if let Some(limits) = prpl_syntax::aliases::binding_limits(te, |name| {
-                    self.type_decls.get(name).copied()
-                }) {
-                    return self.resolve_type_with_bounds(limits);
+                let lookup = |name: &str| self.type_decls.get(name).copied();
+                if let Some(base) = prpl_syntax::aliases::binding_limits(te, lookup)
+                    .or_else(|| prpl_syntax::aliases::scalar_alias(te, lookup))
+                {
+                    return self.resolve_type_with_bounds(base);
                 }
                 Ty::Unknown
             }
@@ -309,16 +327,19 @@ impl<'a> Checker<'a> {
 
     pub(crate) fn push_scope(&mut self) {
         self.scopes.push(BTreeMap::new());
+        self.local_lets.push(BTreeMap::new());
     }
 
     pub(crate) fn pop_scope(&mut self) {
         self.scopes.pop();
+        self.local_lets.pop();
     }
 
     pub(crate) fn check_unit_test_tier(&mut self, block: &Block, test_name: &str) {
         let mut calls = UnitCalls {
             file: self.file,
             name: test_name,
+            functions: &self.result.functions,
             diags: &mut self.result.diags,
         };
         prpl_syntax::walk_block(&mut calls, block);
@@ -357,19 +378,6 @@ pub(crate) fn types_compatible(got: &Ty, expected: &Ty) -> bool {
 
 pub(crate) use prpl_syntax::ast::block_has_yield;
 
-pub(crate) fn block_ends_with_is_chain(block: &Block) -> bool {
-    block.stmts.iter().any(|s| {
-        matches!(
-            s,
-            Stmt::If {
-                cond: Expr::Is { .. },
-                then_block,
-                ..
-            } if block_always_returns(then_block)
-        )
-    })
-}
-
 pub(crate) fn block_always_returns(block: &Block) -> bool {
     block.stmts.iter().any(statement_returns)
 }
@@ -397,7 +405,12 @@ pub(crate) fn assign_root_name(target: &Expr) -> Option<&str> {
     loop {
         match cur {
             Expr::Ident { name, .. } => return Some(name.as_str()),
-            Expr::Field { value, .. } | Expr::Index { value, .. } => cur = value,
+            Expr::Field { value, .. } => cur = value,
+            Expr::Index { value, indices, .. }
+                if matches!(indices.as_slice(), [prpl_syntax::ast::IndexItem::Single(_)]) =>
+            {
+                cur = value;
+            }
             _ => return None,
         }
     }
@@ -414,17 +427,19 @@ pub(crate) fn expr_allocates_heap(expr: &Expr) -> bool {
 struct UnitCalls<'a> {
     file: &'a str,
     name: &'a str,
+    functions: &'a BTreeMap<String, FnSig>,
     diags: &'a mut Vec<prpl_diag::Diagnostic>,
 }
 
 impl prpl_syntax::AstVisitor for UnitCalls<'_> {
     fn visit_expr(&mut self, expr: &Expr) {
-        if let Expr::Call { callee, line, .. } = expr
-            && callee_dotted_name(callee).as_deref() == Some("testing.run")
-        {
-            self.diags.push(prpl_diag::compliance::e2e_required(
-                self.file, *line, self.name,
-            ));
+        if let Some((op, line)) = crate::test_tiers::denied(expr, self.functions) {
+            self.diags
+                .push(if op == crate::test_tiers::Restricted::Run {
+                    prpl_diag::compliance::e2e_required(self.file, line, self.name)
+                } else {
+                    prpl_diag::testing::unit_operation(self.file, line, &op.message(self.name))
+                });
         }
         prpl_syntax::walk_expr(self, expr);
     }

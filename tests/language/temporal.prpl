@@ -1,0 +1,80 @@
+use `std/time`
+let zone = `Europe/Sofia`
+let pattern = `%d/%m/%Y %H:%M %z`
+let noon = time.parse_rfc3339(`2026-01-15T12:05:00Z`) or exit
+let instant = time.instant(noon, `ms`) or exit
+let there = time.zoned(instant.epoch_ms, zone) or exit
+print(there.zone, there.offset_seconds, there.hour, there.minute)
+let shown = time.format(noon, zone, pattern) or exit
+print(shown)
+let recovered = time.parse(shown, zone, pattern, `reject`) or exit
+assert(recovered == noon)
+print(time.format_rfc3339(recovered))
+let bad = time.format(noon, zone, `%Y-%Q`)
+if bad is ValidationError {
+    print(bad.path)
+}
+assert(time.parse(`15/01/2026 14:05 +03:00`, zone, pattern, `reject`) is ValidationError)
+assert(time.parse(shown, zone, pattern, `nearest`) is ValidationError)
+assert(time.zoned(noon, `Europe/Unknown`) is ValidationError)
+assert(time.zoned(-1, `UTC`) is ValidationError)
+assert(time.zoned(4133980800000, `UTC`) is ValidationError)
+assert(time.instant(999999, `ns`) is ValidationError)
+assert(time.duration(9223372036854775807, `h`) is ValidationError)
+assert(time.duration(-9223372036854775807, `s`) is ValidationError)
+assert(time.duration(1, `years`) is ValidationError)
+let before = time.instant(-2000000, `ns`) or exit
+let span = time.duration(1000, `us`) or exit
+print(before.epoch_ms, span.elapsed_ms)
+assert(time.plain_date(`2025-02-29`) is ValidationError)
+let leap = time.plain_date(`2024-02-29`) or exit
+print(leap.year, leap.month, leap.day)
+assert(time.plain_time(`23:59:59.0001`) is ValidationError)
+assert(time.plain_time(`23:59:60`) is ValidationError)
+let clock = time.plain_time(`23:59:59.01`) or exit
+print(clock.hour, clock.minute, clock.second, clock.millis)
+assert(time.plain_datetime(`2024-04-31T12:00:00`) is ValidationError)
+assert(time.plain_datetime(`2024-02-29T24:00:00`) is ValidationError)
+let gap = time.plain_datetime(`2026-03-29T03:30:00`) or exit
+assert(time.resolve(gap.local_ms, zone, `reject`) is ValidationError)
+print(time.format_rfc3339(time.resolve(gap.local_ms, zone, `earlier`) or exit))
+print(time.format_rfc3339(time.resolve(gap.local_ms, zone, `later`) or exit))
+let fold = time.plain_datetime(`2026-10-25T03:30:00`) or exit
+assert(time.resolve(fold.local_ms, zone, `reject`) is ValidationError)
+let first = time.resolve(fold.local_ms, zone, `earlier`) or exit
+let last = time.resolve(fold.local_ms, zone, `later`) or exit
+print(time.format_rfc3339(first))
+print(time.format_rfc3339(last))
+let repeated = time.format(last, zone, pattern) or exit
+assert((time.parse(repeated, zone, pattern, `reject`) or exit) == last)
+let start = time.parse_rfc3339(`2026-03-28T10:00:00Z`) or exit
+let next = time.add_calendar_days(start, 1, zone, `reject`) or exit
+let day = time.duration(24, `h`) or exit
+let elapsed = time.add_ms(start, day.elapsed_ms)
+print(time.format(next, zone, pattern) or exit)
+print(time.format(elapsed, zone, pattern) or exit)
+assert(time.diff_ms(next, start) == time.from_hours(23))
+let skipped_date = time.plain_datetime(`2011-12-30T12:00:00`) or exit
+assert(time.resolve(skipped_date.local_ms, `Pacific/Apia`, `reject`) is ValidationError)
+let half = time.plain_datetime(`2026-04-05T01:45:00`) or exit
+let a = time.resolve(half.local_ms, `Australia/Lord_Howe`, `earlier`) or exit
+let b = time.resolve(half.local_ms, `Australia/Lord_Howe`, `later`) or exit
+assert(time.diff_ms(b, a) == time.from_mins(30))
+let full = `%Y-%m-%dT%H:%M:%S.%L %%`
+let raw = `2024-02-29T23:59:59.321 %`
+let ms = time.parse(raw, zone, full, `reject`) or exit
+print(time.format(ms, zone, full) or exit)
+// expect: Europe/Sofia 7200 14 5
+// expect: 15/01/2026 14:05 +02:00
+// expect: 2026-01-15T12:05:00Z
+// expect: pattern[3]
+// expect: -2 1
+// expect: 2024 2 29
+// expect: 23 59 59 10
+// expect: 2026-03-29T00:30:00Z
+// expect: 2026-03-29T01:30:00Z
+// expect: 2026-10-25T00:30:00Z
+// expect: 2026-10-25T01:30:00Z
+// expect: 29/03/2026 12:00 +03:00
+// expect: 29/03/2026 13:00 +03:00
+// expect: 2024-02-29T23:59:59.321 %

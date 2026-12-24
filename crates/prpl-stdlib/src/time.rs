@@ -7,10 +7,19 @@ use std::sync::OnceLock;
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+pub mod temporal;
+pub mod zones;
+
 const MS_PER_SEC: i64 = 1_000;
 const MS_PER_MIN: i64 = 60 * MS_PER_SEC;
 const MS_PER_HOUR: i64 = 60 * MS_PER_MIN;
 const MS_PER_DAY: i64 = 24 * MS_PER_HOUR;
+
+/// Add whole UTC days. Only the final timestamp must fit a signed millisecond count.
+pub fn add_days(ms: i64, days: i64) -> Result<i64, &'static str> {
+    let result = i128::from(ms) + i128::from(days) * i128::from(MS_PER_DAY);
+    i64::try_from(result).map_err(|_| prpl_diag::native::TIME_OVERFLOW)
+}
 
 /// Civil UTC calendar date-time components.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

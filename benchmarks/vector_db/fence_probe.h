@@ -13,8 +13,10 @@ static void *read_fence(void *opaque) {
     prpl_val_t request = pv_rec_new();
     pv_rec_set_mut(request.as.rec, "method", pv_text("GET"));
     pv_rec_set_mut(request.as.rec, "path", pv_text("/status"));
-    assert(prpl_http_reader(reader->server->limits.reads, request));
-    assert(!prpl_http_apply(reader->server, &scope, reader->pair[1], request, false));
+    assert(prpl_http_reader(reader->server->handler, reader->server->limits.reads, request));
+    prpl_http_tail tail = {0};
+    assert(!prpl_http_apply(reader->server, &scope, reader->pair[1], request, false, &tail));
+    assert(!tail.bytes);
     close(reader->pair[1]);
     prpl_rt_thread_cleanup();
     return NULL;

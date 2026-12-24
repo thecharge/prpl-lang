@@ -4,7 +4,8 @@ use `settings_profile/geo`
 print(len(geo.squares(800)))
 // expect-contains: settings: cluster.toml; memory slab, spill disk, scheduler work_stealing, cores auto, telemetry file
 // expect-contains: package geo: backend tree, 6416 bytes allocated
-// expect-contains: budget: 4096 bytes; peak 65536 bytes is ABOVE the budget
+// expect-contains: region peak: slab backend 6416 bytes
+// expect-contains: budget: 4096 bytes; peak 6416 bytes is ABOVE the budget
 // expect-contains: telemetry: 2 spans to {package}/spans.jsonl, 0 dropped
 // expect-stderr: W002: the package geo hints the slab backend, but this program runs it with tree
 // telemetry: file

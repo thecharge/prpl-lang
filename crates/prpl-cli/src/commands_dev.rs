@@ -350,6 +350,23 @@ fn verify_publish_policy(
     branch: &str,
     allow_dirty: bool,
 ) -> Result<(), u8> {
+    let mut diagnostics = Vec::new();
+    let (cluster, _) = crate::commands_core::load_dir_cluster_and_compliance(dir, &mut diagnostics);
+    if let Some(pkg) = &manifest.package {
+        diagnostics.extend(prpl_pkg::check_memory_compatibility(
+            &pkg.name,
+            &manifest.memory,
+            &cluster.to_app_memory_config(Vec::new()),
+            prpl_constants::MANIFEST_FILE,
+        ));
+    }
+    if diagnostics
+        .iter()
+        .any(|d| d.severity == prpl_diag::Severity::Error)
+    {
+        print_diags(&diagnostics, false);
+        return Err(3);
+    }
     let git_clean = check_git_clean(dir);
     let ctx = ValidationContext {
         pkg_dir: Some(dir),

@@ -196,6 +196,17 @@ fn run_book_file_native_asan(path: &Path, work_dir: &Path, out_dir: &Path, opts:
     let checked = check_program(&bundled, &label);
     let pir = lower_program(&bundled, &checked);
     assert!(!pir.tests.is_empty(), "{label} should contain tests");
+    let expected = label.ends_with("_doc_test.prpl").then(|| {
+        let config = prpl_test::TestRunConfig {
+            base_dir: work_dir.to_owned(),
+            source_file: Some(path.to_owned()),
+            ..Default::default()
+        };
+        let report = prpl_test::run_test_source(&label, &src, &config);
+        assert!(report.is_ok(), "{label}: {:?}", report.diagnostics);
+        assert_eq!(report.cases.len(), pir.tests.len(), "{label}");
+        report.cases
+    });
 
     for (idx, t) in pir.tests.iter().enumerate() {
         let c_src = emit_c11(&pir, Some(idx))
@@ -216,5 +227,14 @@ fn run_book_file_native_asan(path: &Path, work_dir: &Path, out_dir: &Path, opts:
             out.status.code(),
             String::from_utf8_lossy(&out.stderr)
         );
+        if let Some(cases) = &expected {
+            assert_eq!(cases[idx].name, t.name);
+            assert_eq!(
+                out.stdout,
+                cases[idx].stdout.as_bytes(),
+                "{label}: {}",
+                t.name
+            );
+        }
     }
 }

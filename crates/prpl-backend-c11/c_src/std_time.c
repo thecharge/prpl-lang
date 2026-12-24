@@ -39,7 +39,9 @@ static int64_t pv_days_from_civil(int64_t y, int m, int d) {
 
 static pv_civil_t pv_parts_from_unix_ms(int64_t ms) {
     int64_t days = pv_div_floor(ms, PV_MS_PER_DAY);
-    int64_t rem = ms - days * PV_MS_PER_DAY;
+    int64_t rem = ms % PV_MS_PER_DAY;
+    if (rem < 0)
+        rem += PV_MS_PER_DAY;
     int64_t z = days + 719468;
     int64_t era = pv_div_floor(z, 146097);
     int64_t doe = z - era * 146097;
@@ -149,13 +151,23 @@ static int pv_parse_rfc3339_ms(const char *s, size_t len, int64_t *out_ms) {
     return 1;
 }
 
+#if defined(_WIN32) || defined(PRPL_TEST_FILETIME)
+static int64_t pv_filetime_ns(uint32_t high, uint32_t low) {
+    const uint64_t ticks = ((uint64_t)high << 32u) | low;
+    const uint64_t epoch = UINT64_C(116444736000000000);
+    if (ticks <= epoch)
+        return 0;
+    if (ticks - epoch > INT64_MAX / 100u)
+        return INT64_MAX;
+    return (int64_t)(ticks - epoch) * 100;
+}
+#endif
+
 static int64_t pv_utc_now_ns(void) {
 #if defined(_WIN32)
     FILETIME ft;
     GetSystemTimeAsFileTime(&ft);
-    uint64_t t100ns = (((uint64_t)ft.dwHighDateTime) << 32u) | (uint64_t)ft.dwLowDateTime;
-    const uint64_t EPOCH_DIFF = UINT64_C(116444736000000000);
-    return t100ns >= EPOCH_DIFF ? (int64_t)((t100ns - EPOCH_DIFF) * 100u) : 0;
+    return pv_filetime_ns(ft.dwHighDateTime, ft.dwLowDateTime);
 #elif defined(PRPL_EMBEDDED_NO_STD) || defined(__wasm__)
     return 0;
 #else
@@ -194,23 +206,59 @@ static prpl_val_t pv_time_component(const char *method, int64_t ms) {
     return pv_null();
 }
 
+/* Match the legacy VM's saturating conversions without evaluating a signed overflow. */
+static int64_t pv_time_scale(int64_t value, int64_t unit) {
+    if (value > INT64_MAX / unit)
+        return INT64_MAX;
+    if (value < INT64_MIN / unit)
+        return INT64_MIN;
+    return value * unit;
+}
+
+static int64_t pv_time_add(int64_t a, int64_t b) {
+    if (b > 0 && a > INT64_MAX - b)
+        return INT64_MAX;
+    if (b < 0 && a < INT64_MIN - b)
+        return INT64_MIN;
+    return a + b;
+}
+
+static int64_t pv_time_sub(int64_t a, int64_t b) {
+    if (b < 0 && a > INT64_MAX + b)
+        return INT64_MAX;
+    if (b > 0 && a < INT64_MIN + b)
+        return INT64_MIN;
+    return a - b;
+}
+
+/* Bound the final timestamp. The intermediate duration may exceed INT64_MAX. */
+static prpl_val_t pv_time_add_days(int64_t ms, int64_t days) {
+    uint64_t room =
+        days < 0 ? (uint64_t)ms - (uint64_t)INT64_MIN : (uint64_t)INT64_MAX - (uint64_t)ms;
+    uint64_t count = days < 0 ? 0u - (uint64_t)days : (uint64_t)days;
+    if (count > room / PV_MS_PER_DAY)
+        return pv_err_path("ValidationError", PRPL_MSG_TIME_OVERFLOW, "days");
+    uint64_t delta = count * PV_MS_PER_DAY;
+    return pv_int(prpl_pattern(days < 0 ? (uint64_t)ms - delta : (uint64_t)ms + delta));
+}
+
 static prpl_val_t pv_time_duration(const char *method, int64_t a, int64_t b) {
     if (strcmp(method, "from_ms") == 0)
         return pv_int(a);
-    if (strcmp(method, "from_secs") == 0)
-        return pv_int(a * PV_MS_PER_SEC);
+    if (strcmp(method, "from_secs") == 0 || strcmp(method, "from_unix_secs") == 0)
+        return pv_int(pv_time_scale(a, PV_MS_PER_SEC));
     if (strcmp(method, "from_mins") == 0)
-        return pv_int(a * PV_MS_PER_MIN);
+        return pv_int(pv_time_scale(a, PV_MS_PER_MIN));
     if (strcmp(method, "from_hours") == 0)
-        return pv_int(a * PV_MS_PER_HOUR);
+        return pv_int(pv_time_scale(a, PV_MS_PER_HOUR));
     if (strcmp(method, "from_days") == 0)
-        return pv_int(a * PV_MS_PER_DAY);
+        return pv_int(pv_time_scale(a, PV_MS_PER_DAY));
     if (strcmp(method, "add_ms") == 0)
-        return pv_int(a + b);
+        return pv_int(pv_time_add(a, b));
     if (strcmp(method, "diff_ms") == 0)
-        return pv_int(a - b);
-    if (strcmp(method, "from_unix_secs") == 0)
-        return pv_int(a * PV_MS_PER_SEC);
+        return pv_int(pv_time_sub(a, b));
+    if (strcmp(method, "add_days") == 0)
+        return pv_time_add_days(a, b);
     if (strcmp(method, "to_unix_secs") == 0)
         return pv_int(pv_div_floor(a, PV_MS_PER_SEC));
     return pv_null();
@@ -243,16 +291,17 @@ static prpl_val_t pv_time_parse_or_format(const char *method, int argc, const pr
     return pv_null();
 }
 
+static prpl_val_t pv_time_civil(const char *method, int argc, const prpl_val_t *argv);
+static prpl_val_t pv_wall_read(const char *method);
+
 static prpl_val_t pv_std_time(const char *method, int argc, const prpl_val_t *argv) {
     int64_t a = argc > 0 ? argv[0].as.i : 0;
     int64_t b = argc > 1 ? argv[1].as.i : 0;
     prpl_val_t pf = pv_time_parse_or_format(method, argc, argv);
     if (pf.tag != PV_NULL)
         return pf;
-    if (strcmp(method, "utc_now_ms") == 0)
-        return pv_int(pv_utc_now_ns() / 1000000LL);
-    if (strcmp(method, "utc_now_ns") == 0)
-        return pv_int(pv_utc_now_ns());
+    if (!strcmp(method, "utc_now_ms") || !strcmp(method, "utc_now_ns") || !strcmp(method, "sample"))
+        return pv_wall_read(method);
     if (strcmp(method, "monotonic_ns") == 0)
         return pv_int(pv_monotonic_now_ns());
     prpl_val_t dur = pv_time_duration(method, a, b);
@@ -261,5 +310,5 @@ static prpl_val_t pv_std_time(const char *method, int argc, const prpl_val_t *ar
     prpl_val_t comp = pv_time_component(method, a);
     if (comp.tag != PV_NULL)
         return comp;
-    return pv_null();
+    return pv_time_civil(method, argc, argv);
 }

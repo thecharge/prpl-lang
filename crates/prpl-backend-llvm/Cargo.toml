@@ -13,6 +13,7 @@ prpl-backend-c11 = { workspace = true }
 prpl-check = { workspace = true }
 prpl-opt = { workspace = true }
 prpl-pir = { workspace = true }
+prpl-syntax = { workspace = true }
 sha2 = "0.10"
 tempfile.workspace = true
 wasmparser = { version = "0.214", default-features = false, features = ["std", "validate"] }

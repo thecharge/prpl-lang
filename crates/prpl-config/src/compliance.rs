@@ -5,6 +5,12 @@ use serde::{Deserialize, Serialize};
 /// Settings explicitly present in a package or workspace manifest.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComplianceOverrides {
+    /// Minimum package statement coverage as a whole percentage.
+    #[serde(default, deserialize_with = "percentage")]
+    pub min_coverage: Option<u8>,
+    /// Minimum mutation score as a whole percentage.
+    #[serde(default, deserialize_with = "percentage")]
+    pub min_mutation_score: Option<u8>,
     /// Formatting gate: `"off"`, `"warn"`, or `"error"`.
     pub format: Option<String>,
     /// Maximum function lines.
@@ -27,7 +33,64 @@ pub struct ComplianceOverrides {
     pub max_escape_hatches: Option<usize>,
 }
 
+fn stricter_gate_str(a: &str, b: &str) -> String {
+    let rank = |s: &str| match s {
+        "off" => 0,
+        "warn" => 1,
+        _ => 2,
+    };
+    if rank(a) >= rank(b) {
+        a.to_owned()
+    } else {
+        b.to_owned()
+    }
+}
+
+fn percentage<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<u8>, D::Error> {
+    let value = u8::deserialize(input)?;
+    if value > 100 {
+        return Err(serde::de::Error::custom(
+            prpl_diag::testing::INVALID_MINIMUM,
+        ));
+    }
+    Ok(Some(value))
+}
+
 impl ComplianceOverrides {
+    /// Combine two compliance override sets using the stricter rule for every field (`PKG7`).
+    #[must_use]
+    pub fn merge_stricter(&self, other: &Self) -> Self {
+        let min_opt = |a: Option<usize>, b: Option<usize>| match (a, b) {
+            (Some(x), Some(y)) => Some(x.min(y)),
+            (Some(x), None) | (None, Some(x)) => Some(x),
+            (None, None) => None,
+        };
+        let max_u8 = |a: Option<u8>, b: Option<u8>| match (a, b) {
+            (Some(x), Some(y)) => Some(x.max(y)),
+            (Some(x), None) | (None, Some(x)) => Some(x),
+            (None, None) => None,
+        };
+        let gate = |a: Option<&str>, b: Option<&str>| match (a, b) {
+            (Some(x), Some(y)) => Some(stricter_gate_str(x, y)),
+            (Some(x), None) | (None, Some(x)) => Some(x.to_owned()),
+            (None, None) => None,
+        };
+        Self {
+            min_coverage: max_u8(self.min_coverage, other.min_coverage),
+            min_mutation_score: max_u8(self.min_mutation_score, other.min_mutation_score),
+            format: gate(self.format.as_deref(), other.format.as_deref()),
+            max_fn_lines: min_opt(self.max_fn_lines, other.max_fn_lines),
+            max_complexity: min_opt(self.max_complexity, other.max_complexity),
+            max_nesting: min_opt(self.max_nesting, other.max_nesting),
+            taint: gate(self.taint.as_deref(), other.taint.as_deref()),
+            secrets: gate(self.secrets.as_deref(), other.secrets.as_deref()),
+            weak_crypto: gate(self.weak_crypto.as_deref(), other.weak_crypto.as_deref()),
+            max_file_lines: min_opt(self.max_file_lines, other.max_file_lines),
+            max_params: min_opt(self.max_params, other.max_params),
+            max_escape_hatches: min_opt(self.max_escape_hatches, other.max_escape_hatches),
+        }
+    }
+
     /// Apply only declared settings to the selected language level.
     pub fn resolve(&self, level: u8) -> ComplianceConfig {
         let defaults = ComplianceConfig::for_level(level);

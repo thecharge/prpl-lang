@@ -27,7 +27,33 @@ fn all_builtins_are_registered_with_taint_metadata() {
 
 #[test]
 fn all_std_modules_are_registered_with_target_support() {
-    assert_eq!(STD_MODULES.len(), 32);
+    assert_eq!(STD_MODULES.len(), 45);
+    for hosted in [
+        "std/signal",
+        "std/fft",
+        "std/frame",
+        "std/interpolate",
+        "std/sparse",
+        "std/spatial",
+        "std/ndimage",
+        "std/integrate",
+        "std/optimize",
+        "std/plot",
+        "std/linalg",
+        "std/array",
+        "std/math",
+    ] {
+        assert_eq!(
+            lookup_std_module(hosted).unwrap().targets,
+            prpl_stdlib::TargetSupport::HOSTED
+        );
+        assert_eq!(
+            check_module_target_support(hosted, TargetProfile::Embedded, "a.prpl", 1)
+                .unwrap_err()
+                .code,
+            "E015"
+        );
+    }
     for m in STD_MODULES {
         assert_eq!(lookup_std_module(m.path), Some(m));
     }

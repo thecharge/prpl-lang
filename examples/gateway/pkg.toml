@@ -1,9 +1,10 @@
 [package]
 name = "gateway"
-version = "1.0.0-alpha.5"
+version = "1.0.0-alpha.8"
 level = 2
 license = "MIT"
 
 [capabilities]
 net = true
 env = true
+fs = "read"

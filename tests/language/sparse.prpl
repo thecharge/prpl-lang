@@ -1,0 +1,37 @@
+use `std/sparse` as sp
+
+let row = [3, 0, 3, 0, 0, 3, 3, 3, 3]
+let col = [2, 1, 0, 1, 2, 2, 1, 1, 1]
+let weights = [5.0, 1.0, 2.0, 6.0, -2.0, -5.0, 1.0e16, -1.0e16, 1.0]
+let a = sp.csr(4, 3, row, col, weights)
+print(a.indptr)
+print(a.indices)
+print(a.data)
+print(sp.matvec(a, [2.0, 3.0, 4.0]))
+print(sp.matvec(sp.csr(2, 2, [1, 1], [0, 1], [2.0, 3.0]), [1.0, 2.0]))
+print(row)
+print(col)
+print(weights)
+print(sp.matvec(sp.csr(2, 3, [], [], []), [1.0, 2.0, 3.0]))
+let wide = sp.csr(65537, 65538, [65536], [0], [1.0])
+let big = sp.matvec(wide, fill(65538, 1.0))
+print(big.len)
+print(big[0])
+print(big[65536])
+
+let diag = for i in 0..64 { yield i }
+let early = for i in 0..63 { yield i }
+let late = for i in 1..64 { yield i }
+let main_values = fill(64, 4.0)
+let sides = fill(126, -1.0)
+let band = sp.csr(64, 64, [...diag, ...early, ...late], [...diag, ...late, ...early], [...main_values, ...sides])
+let rhs = for i in 0..64 { yield float(i + 1) / 7.0 }
+print(sp.matvec(band, rhs))
+let fit = sp.cg(band, rhs, 1.0e-12, 64)
+print(fit.solution)
+print(fit.iterations)
+print(fit.residual)
+let zero = sp.cg(band, fill(64, 0.0), 1.0e-12, 1)
+print(zero.solution)
+print(zero.iterations)
+print(zero.residual)

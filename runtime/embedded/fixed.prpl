@@ -1,0 +1,13 @@
+/// Limit one reading to a signed byte before mixing it with other samples.
+export fn clamp_i8(value: int): int {
+    if value < -128 { return -128 }
+    if value > 127 { return 127 }
+    return value
+}
+
+/// Clamp two samples and two weights, then add their products to the caller's running sum.
+/// Each pair adds between -32512 and 32768. The accumulator uses checked integer addition.
+export fn mac2_i8(total: int, first: int, second: int, x: int, y: int): int {
+    let pair = clamp_i8(first) * clamp_i8(x) + clamp_i8(second) * clamp_i8(y)
+    return total + pair
+}

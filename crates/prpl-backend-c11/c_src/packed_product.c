@@ -1,30 +1,73 @@
 // Each block fits in a signed 32-bit accumulator even for (-128) * (-128).
 // Views may begin at any byte. Unaligned loads also handle aligned owners.
-#if defined(__x86_64__) && defined(__GNUC__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+#if defined(__x86_64__) && defined(__GNUC__) && !defined(PRPL_EMBEDDED_NO_STD) &&                  \
+    !defined(__wasm__) && !defined(PRPL_FORCE_SCALAR)
 #include <cpuid.h>
 #include <immintrin.h>
 #define PRPL_WIDE_PRODUCTS 1
-// Static drivers may omit libgcc's CPU dispatcher. Check OS register support too.
-__attribute__((target("xsave"))) static bool pv_vector_state(void) {
-    return (_xgetbv(0) & 0xe6u) == 0xe6u;
+// Match the width required by Clang 19's 512-bit intrinsic headers, only inside gated kernels.
+#if defined(__clang__) && __clang_major__ >= 19
+#define PRPL_EVEX512 ",evex512"
+#else
+#define PRPL_EVEX512 ""
+#endif
+// Static drivers may omit libgcc's dispatcher. Never execute XGETBV without OS support.
+enum { PV_SCALAR = -1, PV_AVX2 = 1, PV_AVX512 = 2, PV_VNNI = 3 };
+static bool pv_avx_enabled(unsigned features) {
+    unsigned required = bit_XSAVE | bit_OSXSAVE | bit_AVX;
+    return (features & required) == required;
 }
-
+static int pv_vector_level(unsigned features, unsigned extended, unsigned extra,
+                           uint64_t registers) {
+    unsigned wide = bit_AVX512F | bit_AVX512BW;
+    if (!pv_avx_enabled(features) || (registers & 6) != 6 || !(extended & bit_AVX2))
+        return PV_SCALAR;
+    if ((registers & 0xe6u) != 0xe6u || (extended & wide) != wide)
+        return PV_AVX2;
+    return (extra & (1u << 11)) ? PV_VNNI : PV_AVX512;
+}
+__attribute__((target("xsave"))) static uint64_t pv_vector_state(void) {
+    return (uint64_t)_xgetbv(0);
+}
 static int pv_simd_tier(void) {
     static PRPL_TLS int state;
     if (!state) {
-        unsigned a, b, c, d;
-        const unsigned base = bit_AVX512F | bit_AVX512BW;
-        bool has_512 = __get_cpuid(1, &a, &b, &c, &d) && (c & bit_OSXSAVE) && pv_vector_state() &&
-                       __get_cpuid_count(7, 0, &a, &b, &c, &d) && (b & base) == base;
-        bool has_vnni = has_512 && (c & (1u << 11)) != 0;
-        state = has_vnni ? 2 : (has_512 ? 1 : -1);
+        unsigned a, b, c, d, features;
+        state = PV_SCALAR;
+        if (__get_cpuid(1, &a, &b, &features, &d) && pv_avx_enabled(features) &&
+            __get_cpuid_count(7, 0, &a, &b, &c, &d))
+            state = pv_vector_level(features, b, c, pv_vector_state());
     }
     return state;
 }
+static bool pv_wide_available(void) { return pv_simd_tier() >= PV_AVX512; }
 
-static bool pv_wide_available(void) { return pv_simd_tier() > 0; }
+// Sign-extend before multiplying. A block has at most 2^16 * 2^14 total magnitude.
+__attribute__((target("avx2"))) static int64_t pv_signed_avx2(const int8_t *a, const int8_t *b,
+                                                              int64_t n) {
+    int64_t sum = 0;
+    while (n >= 16) {
+        int64_t count = n > 65536 ? 65536 : n - n % 16;
+        __m256i acc = _mm256_setzero_si256();
+        for (int64_t i = 0; i < count; i += 16) {
+            __m256i left = _mm256_cvtepi8_epi16(_mm_loadu_si128((const __m128i *)(a + i)));
+            __m256i right = _mm256_cvtepi8_epi16(_mm_loadu_si128((const __m128i *)(b + i)));
+            acc = _mm256_add_epi32(acc, _mm256_madd_epi16(left, right));
+        }
+        _Alignas(32) int32_t lanes[8];
+        _mm256_storeu_si256((__m256i *)lanes, acc);
+        for (int j = 0; j < 8; j++)
+            sum += lanes[j];
+        a += count;
+        b += count;
+        n -= count;
+    }
+    for (int64_t i = 0; i < n; ++i)
+        sum += a[i] * b[i];
+    return sum;
+}
 
-__attribute__((target("avx512f,avx512bw,avx512vnni"))) static int64_t
+__attribute__((target("avx512f,avx512bw,avx512vnni" PRPL_EVEX512))) static int64_t
 pv_signed_vnni(const int8_t *a, const int8_t *b, int64_t n) {
     const __m512i flip = _mm512_set1_epi8((char)0x80);
     const __m512i zero = _mm512_setzero_si512();
@@ -61,7 +104,7 @@ pv_signed_vnni(const int8_t *a, const int8_t *b, int64_t n) {
     return sum;
 }
 
-__attribute__((target("avx512f,avx512bw,avx512vnni"))) static void
+__attribute__((target("avx512f,avx512bw,avx512vnni" PRPL_EVEX512))) static void
 pv_signed_pair_vnni(const int8_t *query, const int8_t *a, const int8_t *b, int64_t n, int64_t *x,
                     int64_t *y) {
     const __m512i flip = _mm512_set1_epi8((char)0x80);
@@ -102,7 +145,7 @@ pv_signed_pair_vnni(const int8_t *query, const int8_t *a, const int8_t *b, int64
     }
 }
 
-__attribute__((target("avx512f,avx512bw"))) static int64_t
+__attribute__((target("avx512f,avx512bw" PRPL_EVEX512))) static int64_t
 pv_signed_wide(const int8_t *a, const int8_t *b, int64_t n) {
     int64_t sum = 0;
     while (n >= 32) {
@@ -133,10 +176,9 @@ pv_signed_wide(const int8_t *a, const int8_t *b, int64_t n) {
 }
 
 // A shared input feeds two independent dot products. The caller bounds each partial sum.
-__attribute__((target("avx512f,avx512bw"))) static void pv_signed_pair(const int8_t *query,
-                                                                       const int8_t *a,
-                                                                       const int8_t *b, int64_t n,
-                                                                       int64_t *x, int64_t *y) {
+__attribute__((target("avx512f,avx512bw" PRPL_EVEX512))) static void
+pv_signed_pair(const int8_t *query, const int8_t *a, const int8_t *b, int64_t n, int64_t *x,
+               int64_t *y) {
     __m512i f0 = _mm512_setzero_si512(), f1 = _mm512_setzero_si512();
     __m512i s0 = _mm512_setzero_si512(), s1 = _mm512_setzero_si512();
     int64_t i = 0;
@@ -167,116 +209,86 @@ __attribute__((target("avx512f,avx512bw"))) static void pv_signed_pair(const int
     }
 }
 
-// Widen binary32 inputs and accumulate with AVX-512F FMA.
-__attribute__((target("avx512f"))) static double
-pv_float_wide(const prpl_vlist_t *a, const prpl_vlist_t *b, int64_t n, double sum) {
-    __m512d acc0 = _mm512_setzero_pd(), acc1 = _mm512_setzero_pd();
-    int64_t i = 0;
-    for (; i + 16 <= n; i += 16) {
-        __m512d x0 = a->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(a->singles + i))
-                                : _mm512_loadu_pd(a->numbers + i);
-        __m512d y0 = b->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(b->singles + i))
-                                : _mm512_loadu_pd(b->numbers + i);
-        __m512d x1 = a->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(a->singles + i + 8))
-                                : _mm512_loadu_pd(a->numbers + i + 8);
-        __m512d y1 = b->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(b->singles + i + 8))
-                                : _mm512_loadu_pd(b->numbers + i + 8);
-        acc0 = _mm512_fmadd_pd(x0, y0, acc0);
-        acc1 = _mm512_fmadd_pd(x1, y1, acc1);
-    }
-    for (; i + 8 <= n; i += 8) {
-        __m512d x0 = a->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(a->singles + i))
-                                : _mm512_loadu_pd(a->numbers + i);
-        __m512d y0 = b->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(b->singles + i))
-                                : _mm512_loadu_pd(b->numbers + i);
-        acc0 = _mm512_fmadd_pd(x0, y0, acc0);
-    }
-    return sum + _mm512_reduce_add_pd(_mm512_add_pd(acc0, acc1));
+// Products are independent. Add them in source order with a separate rounding step.
+__attribute__((target("avx512f" PRPL_EVEX512))) static __m512d pv_load_eight(const prpl_vlist_t *v,
+                                                                             int64_t i) {
+    return v->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(v->singles + i))
+                      : _mm512_loadu_pd(v->numbers + i);
 }
-// Asymmetric float x int8 dot product using AVX-512F FMA (zero query quantization).
-__attribute__((target("avx512f"))) static double
+__attribute__((target("avx512f" PRPL_EVEX512))) static __m512d pv_load_codes(const int8_t *v,
+                                                                             int64_t i) {
+    return _mm512_cvtepi32_pd(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(v + i))));
+}
+__attribute__((target("avx512f" PRPL_EVEX512))) static double pv_add_eight(double sum, __m512d x,
+                                                                           __m512d y) {
+    _Alignas(64) double values[8];
+    _mm512_storeu_pd(values, _mm512_mul_pd(x, y));
+    for (int j = 0; j < 8; j++)
+        sum += values[j];
+    return sum;
+}
+__attribute__((target("avx512f" PRPL_EVEX512))) static double
+pv_float_wide(const prpl_vlist_t *a, const prpl_vlist_t *b, int64_t n, double sum) {
+    for (int64_t i = 0; i + 8 <= n; i += 8)
+        sum = pv_add_eight(sum, pv_load_eight(a, i), pv_load_eight(b, i));
+    return sum;
+}
+__attribute__((target("avx512f" PRPL_EVEX512))) static double
 pv_float_signed_wide(const prpl_vlist_t *q, const int8_t *code, int64_t n, double sum) {
-    __m512d acc0 = _mm512_setzero_pd(), acc1 = _mm512_setzero_pd();
     int64_t i = 0;
-    for (; i + 16 <= n; i += 16) {
-        __m512d q0 = q->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(q->singles + i))
-                                : _mm512_loadu_pd(q->numbers + i);
-        __m512d q1 = q->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(q->singles + i + 8))
-                                : _mm512_loadu_pd(q->numbers + i + 8);
-        __m512d c0 =
-            _mm512_cvtepi32_pd(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(code + i))));
-        __m512d c1 = _mm512_cvtepi32_pd(
-            _mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(code + i + 8))));
-        acc0 = _mm512_fmadd_pd(q0, c0, acc0);
-        acc1 = _mm512_fmadd_pd(q1, c1, acc1);
-    }
-    for (; i + 8 <= n; i += 8) {
-        __m512d q0 = q->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(q->singles + i))
-                                : _mm512_loadu_pd(q->numbers + i);
-        __m512d c0 =
-            _mm512_cvtepi32_pd(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(code + i))));
-        acc0 = _mm512_fmadd_pd(q0, c0, acc0);
-    }
-    sum += _mm512_reduce_add_pd(_mm512_add_pd(acc0, acc1));
-    for (; i < n; ++i) {
+    for (; i + 8 <= n; i += 8)
+        sum = pv_add_eight(sum, pv_load_eight(q, i), pv_load_codes(code, i));
+    for (; i < n; i++) {
         double qv = q->singles ? (double)q->singles[i] : q->numbers[i];
-        sum += qv * (double)code[i];
+        volatile double product = qv * (double)code[i];
+        sum += product;
     }
     return sum;
 }
-
-__attribute__((target("avx512f"))) static void pv_float_signed_pair(const prpl_vlist_t *q,
-                                                                    const int8_t *a,
-                                                                    const int8_t *b, int64_t n,
-                                                                    double *x, double *y) {
-    __m512d ax0 = _mm512_setzero_pd(), ax1 = _mm512_setzero_pd();
-    __m512d ay0 = _mm512_setzero_pd(), ay1 = _mm512_setzero_pd();
+__attribute__((target("avx512f" PRPL_EVEX512))) static void
+pv_float_signed_pair(const prpl_vlist_t *q, const int8_t *a, const int8_t *b, int64_t n, double *x,
+                     double *y) {
     int64_t i = 0;
-    for (; i + 16 <= n; i += 16) {
-        __m512d q0 = q->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(q->singles + i))
-                                : _mm512_loadu_pd(q->numbers + i);
-        __m512d q1 = q->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(q->singles + i + 8))
-                                : _mm512_loadu_pd(q->numbers + i + 8);
-        __m512d a0 =
-            _mm512_cvtepi32_pd(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(a + i))));
-        __m512d b0 =
-            _mm512_cvtepi32_pd(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(b + i))));
-        __m512d a1 =
-            _mm512_cvtepi32_pd(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(a + i + 8))));
-        __m512d b1 =
-            _mm512_cvtepi32_pd(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(b + i + 8))));
-        ax0 = _mm512_fmadd_pd(q0, a0, ax0);
-        ay0 = _mm512_fmadd_pd(q0, b0, ay0);
-        ax1 = _mm512_fmadd_pd(q1, a1, ax1);
-        ay1 = _mm512_fmadd_pd(q1, b1, ay1);
-    }
     for (; i + 8 <= n; i += 8) {
-        __m512d q0 = q->singles ? _mm512_cvtps_pd(_mm256_loadu_ps(q->singles + i))
-                                : _mm512_loadu_pd(q->numbers + i);
-        __m512d a0 =
-            _mm512_cvtepi32_pd(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(a + i))));
-        __m512d b0 =
-            _mm512_cvtepi32_pd(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(b + i))));
-        ax0 = _mm512_fmadd_pd(q0, a0, ax0);
-        ay0 = _mm512_fmadd_pd(q0, b0, ay0);
+        __m512d query = pv_load_eight(q, i);
+        *x = pv_add_eight(*x, query, pv_load_codes(a, i));
+        *y = pv_add_eight(*y, query, pv_load_codes(b, i));
     }
-    *x += _mm512_reduce_add_pd(_mm512_add_pd(ax0, ax1));
-    *y += _mm512_reduce_add_pd(_mm512_add_pd(ay0, ay1));
-    for (; i < n; ++i) {
+    for (; i < n; i++) {
         double qv = q->singles ? (double)q->singles[i] : q->numbers[i];
-        *x += qv * (double)a[i];
-        *y += qv * (double)b[i];
+        volatile double first = qv * (double)a[i], second = qv * (double)b[i];
+        *x += first;
+        *y += second;
     }
 }
+#undef PRPL_EVEX512
+#endif
+
+/* Internal dot ABI v1. Borrow n readable contiguous bytes per operand, alignment
+ * one, including when both views alias. The caller proves 0 <= n <= INT64_MAX/16384.
+ * The signed 64-bit result is returned by value. No workspace or retained pointers. */
+typedef int64_t pv_dot_i8_v1(const int8_t *, const int8_t *, int64_t);
+static pv_dot_i8_v1 pv_signed_product;
+#ifdef PRPL_WIDE_PRODUCTS
+static pv_dot_i8_v1 pv_signed_avx2, pv_signed_wide, pv_signed_vnni;
+#endif
+#ifdef PRPL_PRODUCT_KERNEL
+static pv_dot_i8_v1 PRPL_PRODUCT_KERNEL;
 #endif
 
 static int64_t pv_signed_product(const int8_t *a, const int8_t *b, int64_t n) {
+#ifdef PRPL_PRODUCT_KERNEL
+    if (n >= 16)
+        return PRPL_PRODUCT_KERNEL(a, b, n);
+#endif
 #ifdef PRPL_WIDE_PRODUCTS
     int tier = pv_simd_tier();
-    if (n >= 64 && tier >= 2)
+    if (n >= 64 && tier >= PV_VNNI)
         return pv_signed_vnni(a, b, n);
-    if (n >= 32 && tier >= 1)
+    if (n >= 32 && tier >= PV_AVX512)
         return pv_signed_wide(a, b, n);
+    if (n >= 16 && tier >= PV_AVX2)
+        return pv_signed_avx2(a, b, n);
 #endif
     int64_t sum = 0;
     for (int64_t i = 0; i < n; ++i)
@@ -329,7 +341,8 @@ static bool pv_float_product(prpl_val_t *total, const prpl_vlist_t *a, const prp
     for (; i < n; ++i) {
         double x = a->singles ? (double)a->singles[i] : a->numbers[i];
         double y = b->singles ? (double)b->singles[i] : b->numbers[i];
-        sum += x * y;
+        volatile double product = x * y;
+        sum += product;
     }
     total->as.f = sum;
     return true;

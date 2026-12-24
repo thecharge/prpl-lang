@@ -6,9 +6,9 @@ use crate::compliance::callee_dotted_name;
 use prpl_diag::Diagnostic;
 use prpl_pkg::{MemoryContract, check_memory_compatibility};
 use prpl_syntax::ast::{
-    Block, ElseBranch, Expr, FnDecl, ForKind, Item, LambdaBody, Pattern, Program, Stmt, TypeArg,
-    TypeExpr,
+    Block, ElseBranch, Expr, FnDecl, ForKind, Item, Pattern, Program, Stmt, TypeArg, TypeExpr,
 };
+use prpl_syntax::visitor::{self, AstVisitor};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -47,18 +47,7 @@ pub fn check_memory_boundaries(
     let zero_storage = cluster.memory.spill == "none";
     let recursive = find_recursive_functions(&call_graph);
     let mut mem_limit_wrapped_pkgs = Vec::new();
-    let mut limit_protected_fns = BTreeSet::new();
-    let mut top_unprotected_calls = BTreeSet::new();
-    for item in &program.items {
-        if let Item::Stmt(s) = item {
-            collect_stmt_limit_protection(
-                s,
-                false,
-                &mut limit_protected_fns,
-                &mut top_unprotected_calls,
-            );
-        }
-    }
+    let limit_protected_fns = protected_functions(program, &fns);
     let mut ctx = MemWalkCtx {
         recursive: &recursive,
         zero_storage,
@@ -68,8 +57,7 @@ pub fn check_memory_boundaries(
     };
 
     for (name, fd) in &fns {
-        let protected = limit_protected_fns.contains(name.as_str())
-            && !top_unprotected_calls.contains(name.as_str());
+        let protected = limit_protected_fns.contains(name);
         let mut outer_muts = BTreeSet::new();
         let scope = WalkScope {
             fn_name: name,
@@ -275,7 +263,7 @@ fn block_directly_waits(block: &Block) -> bool {
 }
 
 fn is_direct_wait_builtin(name: &str) -> bool {
-    matches!(name, "sleep" | "gpu.run")
+    matches!(name, "sleep" | "gpu.run" | "gpu.dispatch")
         || name.starts_with("http.")
         || name.starts_with("db.")
         || name.starts_with("board.")
@@ -468,8 +456,12 @@ impl MemWalkCtx<'_> {
     ) {
         if let Some(name) = callee_dotted_name(callee) {
             if name == "mem.limit" {
-                let limit_scope = scope.in_limit();
-                for (_, a) in args {
+                for (index, (_, a)) in args.iter().enumerate() {
+                    let limit_scope = if index == 1 && matches!(a, Expr::Lambda { .. }) {
+                        scope.in_limit()
+                    } else {
+                        scope
+                    };
                     if let Expr::Lambda {
                         body: prpl_syntax::ast::LambdaBody::Block(b),
                         ..
@@ -552,85 +544,90 @@ fn e046(file: &str, line: usize, fn_name: &str, kind: &str) -> Diagnostic {
     prpl_diag::checking::unbounded_container(file, line, kind, fn_name)
 }
 
-fn collect_stmt_limit_protection(
-    stmt: &Stmt,
-    inside_limit: bool,
-    protected: &mut BTreeSet<String>,
-    unprotected: &mut BTreeSet<String>,
-) {
-    match stmt {
-        Stmt::Let { value, .. }
-        | Stmt::Expr { expr: value, .. }
-        | Stmt::Yield { value, .. }
-        | Stmt::Defer { expr: value, .. }
-        | Stmt::Return {
-            value: Some(value), ..
-        } => collect_expr_limit_protection(value, inside_limit, protected, unprotected),
-        Stmt::Assign { value, .. } => {
-            collect_expr_limit_protection(value, inside_limit, protected, unprotected);
-        }
-        Stmt::If {
-            cond,
-            then_block,
-            else_branch,
-            ..
-        } => {
-            collect_expr_limit_protection(cond, inside_limit, protected, unprotected);
-            for s in &then_block.stmts {
-                collect_stmt_limit_protection(s, inside_limit, protected, unprotected);
+// A direct call inherits its caller's memory boundary. Only the body of
+// mem.limit executes inside the new boundary, never the budget expression.
+#[derive(Default)]
+struct Calls {
+    bounded: BTreeSet<String>,
+    inherited: BTreeSet<String>,
+    escaped: BTreeSet<String>,
+    in_boundary: bool,
+}
+
+impl AstVisitor for Calls {
+    fn visit_expr(&mut self, expr: &Expr) {
+        let Expr::Call { callee, args, .. } = expr else {
+            if let Expr::Ident { name, .. } = expr {
+                self.escaped.insert(name.clone());
             }
-            if let Some(ElseBranch::Block(b)) = else_branch {
-                for s in &b.stmts {
-                    collect_stmt_limit_protection(s, inside_limit, protected, unprotected);
-                }
+            visitor::walk_expr(self, expr);
+            return;
+        };
+        let limit = callee_dotted_name(callee).as_deref() == Some("mem.limit");
+        if let Expr::Ident { name, .. } = callee.as_ref() {
+            if self.in_boundary {
+                self.bounded.insert(name.clone());
+            } else {
+                self.inherited.insert(name.clone());
             }
+        } else {
+            self.visit_expr(callee);
         }
-        _ => {}
+        let outer = self.in_boundary;
+        for (index, (_, arg)) in args.iter().enumerate() {
+            self.in_boundary = outer || (limit && index == 1 && matches!(arg, Expr::Lambda { .. }));
+            self.visit_expr(arg);
+        }
+        self.in_boundary = outer;
     }
 }
 
-fn collect_expr_limit_protection(
-    expr: &Expr,
-    inside_limit: bool,
-    protected: &mut BTreeSet<String>,
-    unprotected: &mut BTreeSet<String>,
-) {
-    match expr {
-        Expr::Call { callee, args, .. } => {
-            let is_mem_lim = callee_dotted_name(callee).as_deref() == Some("mem.limit");
-            if let Expr::Ident { name, .. } = callee.as_ref() {
-                if inside_limit {
-                    protected.insert(name.clone());
-                } else {
-                    unprotected.insert(name.clone());
+fn propagate(seeds: &mut BTreeSet<String>, graph: &BTreeMap<&str, BTreeSet<String>>) {
+    let mut queue: Vec<_> = seeds.iter().cloned().collect();
+    while let Some(caller) = queue.pop() {
+        if let Some(children) = graph.get(caller.as_str()) {
+            for name in children {
+                if seeds.insert(name.clone()) {
+                    queue.push(name.clone());
                 }
             }
-            for (_, a) in args {
-                collect_expr_limit_protection(
-                    a,
-                    inside_limit || is_mem_lim,
-                    protected,
-                    unprotected,
-                );
-            }
         }
-        Expr::Lambda { body, .. } => match body {
-            LambdaBody::Expr(e) => {
-                collect_expr_limit_protection(e, inside_limit, protected, unprotected);
-            }
-            LambdaBody::Block(b) => {
-                for s in &b.stmts {
-                    collect_stmt_limit_protection(s, inside_limit, protected, unprotected);
-                }
-            }
-        },
-        Expr::Or { left, .. } => {
-            collect_expr_limit_protection(left, inside_limit, protected, unprotected);
-        }
-        Expr::Pipe { left, right, .. } | Expr::Binary { left, right, .. } => {
-            collect_expr_limit_protection(left, inside_limit, protected, unprotected);
-            collect_expr_limit_protection(right, inside_limit, protected, unprotected);
-        }
-        _ => {}
     }
+}
+
+fn protected_functions(program: &Program, fns: &BTreeMap<String, &FnDecl>) -> BTreeSet<String> {
+    let mut roots = Calls::default();
+    roots.inherited.insert("main".to_owned());
+    for item in &program.items {
+        match item {
+            Item::Stmt(_) | Item::TestDecl(_) | Item::ProveDecl(_) => roots.visit_item(item),
+            Item::Export { item, .. } => {
+                if let Item::FnDecl(fd) = item.as_ref() {
+                    roots.inherited.insert(fd.name.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut graph = BTreeMap::new();
+    for (name, fd) in fns {
+        let mut calls = Calls::default();
+        calls.visit_block(&fd.body);
+        if fd
+            .decorators
+            .iter()
+            .any(|d| matches!(d.name.as_str(), "stage" | "route"))
+        {
+            roots.inherited.insert(name.clone());
+        }
+        roots.escaped.extend(calls.escaped);
+        roots.bounded.extend(calls.bounded);
+        graph.insert(name.as_str(), calls.inherited);
+    }
+    // A second unguarded path invalidates the proof even for mutually recursive functions.
+    propagate(&mut roots.bounded, &graph);
+    roots.inherited.extend(roots.escaped);
+    propagate(&mut roots.inherited, &graph);
+    roots.bounded.retain(|name| !roots.inherited.contains(name));
+    roots.bounded
 }

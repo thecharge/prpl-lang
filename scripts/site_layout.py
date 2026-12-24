@@ -13,32 +13,37 @@ CSP_META = (
     "object-src 'none'; base-uri 'self'"
 )
 
-def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tuple[str, str]]]:
-    lang_dir = ROOT / "docs" / "language"
-    int_dir = ROOT / "docs" / "internals"
-    guides_dir = ROOT / "docs" / "guides"
+LAB = [
+    ("Thermostat and terminal", "design-system.html"),
+    ("PRPL Pulse", "pulse.html"),
+    ("OpenTUI and Rune", "opentui-rune.html"),
+    ("Hopf Loom", "hopf-loom.html"),
+    ("Yesterday", "yesterday.html"),
+    ("Bloody Good", "bloody-good.html"),
+    ("Event Horizon", "event-horizon.html"),
+    ("Echo Vault", "echo-vault.html"),
+]
+LAB_PATHS = {path for _, path in LAB}
 
-    overview = [
-        ("Overview", "index.html"),
-        ("Quick Start & Install", "README.html"),
-        ("Language Reference", "PRPL-Syntax.html"),
-        ("Types, Units & Conversions", "guides/types-and-conversions.html"),
-        ("Standard Library (32 Modules)", "guides/stdlib-reference.html"),
-        ("Diagnostics Catalog (E001–F009)", "guides/diagnostics.html"),
-        ("Design System & TUI Lab", "design-system.html"),
-        ("PRPL Pulse (Live WASM)", "pulse.html"),
-        ("OpenTUI + Rune Adapter (WASM)", "opentui-rune.html"),
-        ("Performance Lab (15 Suites)", "benchmarks.html"),
+
+def pages(folder, exclude=()):
+    for md in sorted((ROOT / "docs" / folder).glob("*.md")):
+        if md.stem not in exclude and public_file(md):
+            yield extract_md_title(md), f"{folder}/{md.stem}.html"
+
+
+def build_nav_model():
+    reference = [
+        ("Syntax and operators", "PRPL-Syntax.html"),
+        ("Types, units and conversions", "guides/types-and-conversions.html"),
+        ("Standard library", "guides/stdlib-reference.html"),
+        ("Diagnostics", "guides/diagnostics.html"),
+        ("Command line", "guides/cli-reference.html"),
+        ("Compiler configuration", "guides/config-manifest.html"),
     ]
-
     lang_items: list[tuple[str, str]] = [("Language Book Index", "language/index.html")]
-    for md in sorted(lang_dir.glob("*.md")):
-        if not public_file(md):
-            continue
-        if md.stem in ("index", "book"):
-            continue
-        lang_items.append((extract_md_title(md), f"language/{md.stem}.html"))
-    if (lang_dir / "book.md").is_file():
+    lang_items.extend(pages("language", {"index", "book"}))
+    if public_file(ROOT / "docs/language/book.md"):
         lang_items.append(("Complete Single-Page Book", "language/book.html"))
 
     guide_nav_titles = {
@@ -47,54 +52,42 @@ def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tup
         "logging-and-observability": "Logging & Observability (OTel)",
         "memory-and-cluster": "Memory Model & Backends",
         "distributed-stages": "Distributed @stage & Checkpoints",
-        "http-services": "HTTP Services & APIs",
-        "config-manifest": "Compiler Config Manifest",
+        "http-services": "Web · browser and HTTP server",
         "editors-and-lsp": "Editors, LSP & DAP Debugger",
     }
 
     examples_stems = {"design-patterns", "conformance-cases"}
-    overview_stems = {"types-and-conversions", "stdlib-reference", "diagnostics"}
+    reference_paths = {path for _, path in reference}
 
-    guide_items: list[tuple[str, str]] = []
-    for md in sorted(guides_dir.glob("*.md")):
-        if not public_file(md):
-            continue
-        if md.stem in examples_stems or md.stem in overview_stems:
-            continue
-        label = guide_nav_titles.get(md.stem, extract_md_title(md))
-        guide_items.append((label, f"guides/{md.stem}.html"))
+    guide_items = [("Guides by task", "docs.html")]
+    for title, path in pages("guides", examples_stems):
+        if path not in reference_paths:
+            stem = path.removeprefix("guides/").removesuffix(".html")
+            guide_items.append((guide_nav_titles.get(stem, title), path))
 
     example_items: list[tuple[str, str]] = [
         ("Runnable Examples", "examples/README.html"),
-        ("Hopf Loom · 3D WASM", "hopf-loom.html"),
-        ("Yesterday · Life WASM", "yesterday.html"),
-        ("Bloody Good · Motion WASM", "bloody-good.html"),
-        ("Event Horizon · TUI WASM", "event-horizon.html"),
-        ("Echo Vault · Play WASM", "echo-vault.html"),
         ("All 23 GoF Design Patterns", "guides/design-patterns.html"),
         ("Conformance Cases", "guides/conformance-cases.html"),
     ]
 
     int_items: list[tuple[str, str]] = [("Internals Index", "internals/index.html")]
-    for md in sorted(int_dir.glob("*.md")):
-        if not public_file(md):
-            continue
-        if md.stem == "index":
-            continue
-        int_items.append((extract_md_title(md), f"internals/{md.stem}.html"))
+    int_items.extend(pages("internals", {"index"}))
+    for folder in ("dev", "guidelines"):
+        reference.extend(pages(folder))
 
     groups = [
-        ("Start Here", overview),
-        ("PRPL Language Book", lang_items),
-        ("Systems & Production Guides", guide_items),
-        ("Examples & Patterns", example_items),
-        ("Compiler Internals", int_items),
+        ("Start", [("Install and run", "README.html"), ("Home", "index.html")]),
+        ("Learn", lang_items),
+        ("Reference", reference + int_items),
+        ("Guides", guide_items),
+        ("Examples", example_items + LAB),
+        ("Performance", [("Workloads and results", "benchmarks.html")]),
     ]
-    flat: list[tuple[str, str]] = []
-    for _, items in groups:
-        for title, href in items:
-            flat.append((title, href))
-    return groups, flat
+    sections = {path: name for name, items in groups for _, path in items}
+    if len(sections) != sum(len(items) for _, items in groups):
+        raise ValueError("A page has more than one section")
+    return groups, sections
 
 
 def render_sidebar(
@@ -109,19 +102,16 @@ def render_sidebar(
         "</div>"
     ]
     for group_title, items in groups:
-        parts.append('<div class="nav-group">')
-        parts.append(f'<div class="nav-group-title">{html.escape(group_title)}</div>')
+        opened = " open" if any(path == current_rel for _, path in items) else ""
+        parts.append(f'<details class="nav-group"{opened}>')
+        parts.append(f'<summary class="nav-group-title">{html.escape(group_title)}</summary>')
         parts.append('<ul class="nav-list">')
         for title, rel in items:
-            cls = ' class="active"' if rel == current_rel else ""
+            if rel == LAB[0][1]:
+                parts.append(f'<li class="lab-heading"><a href="{prefix}examples/README.html#lab">Interactive lab</a></li>')
+            cls = ' class="active" aria-current="page"' if rel == current_rel else ""
             parts.append(f'<li><a href="{prefix}{rel}"{cls}>{html.escape(title)}</a></li>')
-        parts.append("</ul></div>")
-    parts.append(
-        '<div class="nav-group"><div class="nav-group-title">Interactive</div>'
-        f'<ul class="nav-list"><li><a href="{prefix}ide/index.html">Browser WASM-JIT IDE ↗</a></li>'
-        f'<li><a href="{prefix}ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li>'
-        f'<li><a href="{prefix}ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>'
-    )
+        parts.append("</ul></details>")
     return "\n".join(parts)
 
 
@@ -165,18 +155,27 @@ def page_shell(
     current_rel: str,
     breadcrumb_section: str,
     groups: list[tuple[str, list[tuple[str, str]]]],
-    flat: list[tuple[str, str]],
+    sections: dict[str, str],
     toc: list[tuple[int, str, str]],
     extra_scripts: list[str] | None = None,
 ) -> str:
     sidebar_html = render_sidebar(groups, current_rel, prefix)
-    pager_html = render_pager(flat, current_rel, prefix)
+    section = sections[current_rel]
+    entries = dict(groups)[section]
+    in_lab = current_rel in LAB_PATHS
+    peers = [(label, path) for label, path in entries if (path in LAB_PATHS) == in_lab]
+    pager_html = render_pager(peers, current_rel, prefix)
     toc_html = render_toc(toc)
+    lab = f' / <a href="{prefix}examples/README.html#lab">Lab</a>' if in_lab else ""
     crumbs = (
-        f'<div class="breadcrumbs"><a href="{prefix}index.html">PRPL Docs</a>'
-        + (f" / <span>{html.escape(breadcrumb_section)}</span>" if breadcrumb_section else "")
-        + f" / <strong>{html.escape(title)}</strong></div>"
+        f'<div class="breadcrumbs"><a href="{prefix}index.html">PRPL</a>'
+        f' / <a href="{prefix}{entries[0][1]}">{section}</a>{lab}'
+        f' / <strong>{html.escape(title)}</strong></div>'
     )
+    destinations = []
+    for name, items in groups:
+        active = ' aria-current="location"' if name == section else ''
+        destinations.append(f'<a href="{prefix}{items[0][1]}"{active}>{name}</a>')
     scripts: list[str] = []
     if 'class="mermaid"' in body_html:
         scripts.append(f'<script src="{prefix}assets/mermaid.min.js" defer></script>')
@@ -200,17 +199,12 @@ def page_shell(
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="{prefix}assets/site.css">
 </head>
-<body data-prefix="{prefix}">
+<body data-prefix="{prefix}" data-section="{section}">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
     <a class="brand-link" href="{prefix}index.html">PRPL <span class="brand-ver">v{html.escape(prpl_ver)}</span></a>
-    <nav>
-      <a href="{prefix}docs.html">Documentation</a>
-      <a href="{prefix}language/index.html">Language Book</a>
-      <a href="{prefix}examples/README.html">Examples</a>
-      <a href="{prefix}guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="{prefix}benchmarks.html">Benchmarks</a>
-      <a href="{prefix}guides/language-comparison.html">Comparison</a>
+    <nav aria-label="Sections">
+      {"".join(destinations)}
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="{prefix}ide/index.html">Browser IDE ↗</a>
     </nav>

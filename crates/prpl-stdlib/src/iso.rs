@@ -2,6 +2,11 @@
 //! RFC 5322 `email`, ITU-T `e164`, ISO 3166-1 `country_code`, ISO 4217 `currency`,
 //! ISO 13616 `iban` (Mod-97 checksum), RFC 9562 `uuid`, RFC 3986 `url`, `ip_addr`, and `semver`.
 
+pub mod formats;
+pub mod parts;
+pub mod registry;
+pub mod versions;
+
 fn valid_email_part(part: &str, extra: &[u8]) -> bool {
     !part.is_empty()
         && !part.starts_with('.')

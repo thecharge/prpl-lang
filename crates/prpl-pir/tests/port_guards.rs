@@ -28,8 +28,33 @@ fn checked(value: int): int {
             })
             .unwrap();
         let checked = &values[id.0 as usize];
+        let checked = if name == "cfg" {
+            let SsaInst::CheckContract {
+                val,
+                line: at,
+                guard,
+                fallible: false,
+            } = &checked.inst
+            else {
+                panic!("missing whole-record check before store at {line}: {checked:?}");
+            };
+            assert_eq!(*at, line);
+            assert!(guard.nodes().iter().any(|node| matches!(
+                node,
+                prpl_syntax::range_guard::Node::Limits { message, .. } if message == "choose a port"
+            )));
+            let merged = &values[val.0 as usize];
+            assert_eq!(
+                (&checked.ty, checked.taint, &checked.bounds),
+                (&merged.ty, merged.taint, &merged.bounds)
+            );
+            merged
+        } else {
+            checked
+        };
         let operand = match &checked.inst {
             SsaInst::CheckRange {
+                scalar: prpl_syntax::range_guard::Scalar::Int,
                 val,
                 limits,
                 line: at,

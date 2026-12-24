@@ -179,16 +179,7 @@ impl AstVisitor for References<'_> {
 
 fn collect_type_refs(ty: &TypeExpr, out: &mut BTreeSet<String>) {
     match ty {
-        TypeExpr::Named { path, args } => {
-            if let Some(last) = path.last() {
-                out.insert(last.clone());
-            }
-            for a in args {
-                if let TypeArg::Type(t) = a {
-                    collect_type_refs(t, out);
-                }
-            }
-        }
+        TypeExpr::Named { path, args } => collect_named_refs(path, args, out),
         TypeExpr::List(i) | TypeExpr::Optional(i) | TypeExpr::Array { elem: i, .. } => {
             collect_type_refs(i, out);
         }
@@ -204,7 +195,15 @@ fn collect_type_refs(ty: &TypeExpr, out: &mut BTreeSet<String>) {
                 collect_type_refs(t, out);
             }
         }
-        TypeExpr::Record(fields) => {
+        TypeExpr::Mapped(map) => {
+            collect_type_refs(&map.domain, out);
+            collect_type_refs(&map.value, out);
+        }
+        TypeExpr::Literal(..) => {}
+        TypeExpr::Record(fields) | TypeExpr::Indexed { fields, .. } => {
+            if let TypeExpr::Indexed { index, .. } = ty {
+                collect_type_refs(&index.value, out);
+            }
             for f in fields {
                 collect_type_refs(&f.ty, out);
                 if let Some(default) = &f.default {
@@ -217,6 +216,21 @@ fn collect_type_refs(ty: &TypeExpr, out: &mut BTreeSet<String>) {
                 collect_type_refs(p, out);
             }
             References(out).signature(&[], ret.as_deref());
+        }
+    }
+}
+
+fn collect_named_refs(
+    path: &[String],
+    args: &[prpl_syntax::ast::TypeArg],
+    out: &mut BTreeSet<String>,
+) {
+    if let Some(last) = path.last() {
+        out.insert(last.clone());
+    }
+    for a in args {
+        if let TypeArg::Type(t) = a {
+            collect_type_refs(t, out);
         }
     }
 }

@@ -102,7 +102,7 @@ async function main() {
       await page.click("#doc-search-results a.search-hit");
       await page.waitForLoadState("networkidle");
       await page.waitForTimeout(900);
-      await page.goto(`${baseUrl}/guides/language-comparison.html`, { waitUntil: "networkidle" });
+      await page.goto(`${baseUrl}/guides/typed-csv.html`, { waitUntil: "networkidle" });
       await page.waitForTimeout(900);
     });
 

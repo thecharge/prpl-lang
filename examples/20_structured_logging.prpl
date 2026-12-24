@@ -1,0 +1,22 @@
+// Structured logging with levels, fields, redaction, error handling, and trace correlation.
+use `std/log`
+
+@span(`handle_order`)
+fn handle_order(id: int, secret_token: text): text {
+    let line = log.info(`order accepted`, {
+            order_id: id,
+            token: secret_token,
+            level: `business_tier`,
+        })
+    return line
+}
+
+fn main() {
+    let _ = log.set_level(`info`) or exit `unexpected log level error`
+    let bad = log.set_level(`not_a_level`) or `rejected`
+    let skipped = log.debug(`suppressed debug line`)
+    let emitted = handle_order(42, `tok_live_secret_99`)
+    print(bad)
+    print(skipped)
+    print(emitted)
+}

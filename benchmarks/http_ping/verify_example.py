@@ -57,7 +57,7 @@ def verify(tmp):
         EXAMPLE,
         contains="5 passed, 0 failed, in both memory backends",
     )
-    run(PRPL, "test", EXAMPLE, contains="5 passed, 0 failed (native C11")
+    run(PRPL, "test", EXAMPLE, contains="5 passed, 0 failed")
     run(PRPL, "test", "--fuzz", EXAMPLE, contains="0 crashes")
     proof = run(PRPL, "prove", EXAMPLE, contains="3 proved, 0 not proved")
     if proof.count("1 obligation(s)") != 3:

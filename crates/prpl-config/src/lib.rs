@@ -11,6 +11,7 @@ pub mod cluster;
 pub mod compliance;
 pub mod lessons;
 pub mod manifest;
+pub mod ntp;
 pub mod readme;
 pub mod release;
 pub mod spell;

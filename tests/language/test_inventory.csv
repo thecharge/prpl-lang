@@ -1,0 +1,365 @@
+source,template,case,tier,runs,expected
+crates/prpl-config/templates/starter/main_test.prpl,greet returns greeting,greet returns greeting,Unit,1,pass
+docs/books_doc_test.prpl,Hello World and First Function,Hello World and First Function,Unit,1,pass
+docs/books_doc_test.prpl,"Bindings, Functions, and Checked Math","Bindings, Functions, and Checked Math",Unit,1,pass
+docs/books_doc_test.prpl,Check file permissions,Check file permissions,Unit,1,pass
+docs/books_doc_test.prpl,Unified Backtick Strings and Templating,Unified Backtick Strings and Templating,Unit,1,pass
+docs/books_doc_test.prpl,"Lists, Slices, Spreads, and Nested Destructuring","Lists, Slices, Spreads, and Nested Destructuring",Unit,1,pass
+docs/books_doc_test.prpl,Save a corrected report,Save a corrected report,Unit,1,pass
+docs/books_doc_test.prpl,Repair one bad reading,Repair one bad reading,Unit,1,pass
+docs/books_doc_test.prpl,Multi-Type Spreads and Custom Validation Messages,Multi-Type Spreads and Custom Validation Messages,E2e,1,pass
+docs/books_doc_test.prpl,Choose keys for a report,Choose keys for a report,Unit,1,pass
+docs/books_doc_test.prpl,"Explicit Errors, Enums, and Enum-Keyed Maps","Explicit Errors, Enums, and Enum-Keyed Maps",Unit,1,pass
+docs/books_doc_test.prpl,"Bounded Memory, Ring Buffer, and MVCC Board","Bounded Memory, Ring Buffer, and MVCC Board",Unit,1,pass
+docs/books_doc_test.prpl,Give imports local names,Give imports local names,Unit,1,pass
+docs/books_doc_test.prpl,Bounded Parallel Loops with cap,Bounded Parallel Loops with cap,Unit,1,pass
+docs/books_doc_test.prpl,Lazy JSONL Streaming Pipeline and Safe Recovery,Lazy JSONL Streaming Pipeline and Safe Recovery,E2e,1,pass
+docs/books_doc_test.prpl,Physical Units and Native Decimal Equations,Physical Units and Native Decimal Equations,Unit,1,pass
+docs/books_doc_test.prpl,Formal Invariants and Verified Clamping,Formal Invariants and Verified Clamping,Unit,1,pass
+docs/books_doc_test.prpl,Check how expressions group,Check how expressions group,Unit,1,pass
+docs/books_doc_test.prpl,Compare computed and constant masks,Compare computed and constant masks,Unit,1,pass
+docs/books_doc_test.prpl,Observe cleanup after skip,Observe cleanup after skip,Unit,1,pass
+docs/books_doc_test.prpl,Check the limits of a function,Check the limits of a function,Unit,1,pass
+docs/books_doc_test.prpl,"HTTP Route Decorators, Health, Validation, and Streams","HTTP Route Decorators, Health, Validation, and Streams",Unit,1,pass
+docs/readme_doc_test.prpl,compiled native functions,compiled native functions,Unit,1,pass
+docs/readme_doc_test.prpl,native csv validation matches oracle,native csv validation matches oracle,Integration,1,pass
+examples/account_types/main.prpl,import applies defaults and validates both contact variants,import applies defaults and validates both contact variants,Unit,1,pass
+examples/account_types/main.prpl,seat limits include both endpoints and reject outside values,seat limits include both endpoints and reject outside values,Unit,1,pass
+examples/account_types/main.prpl,email length and format produce different validation messages,email length and format produce different validation messages,Unit,1,pass
+examples/account_types/main.prpl,access windows validate both fields together,access windows validate both fields together,Unit,1,pass
+examples/account_types/main.prpl,batch errors locate the failing row and nested field,batch errors locate the failing row and nested field,Unit,1,pass
+examples/account_types/main.prpl,"omitted fields, overrides and generic receipts keep their contracts","omitted fields, overrides and generic receipts keep their contracts",Unit,1,pass
+examples/account_types/main.prpl,import reports short usernames and invalid contact shapes,import reports short usernames and invalid contact shapes,Unit,1,pass
+examples/bloody_good/main.prpl,letter holes and legs remain distinct,letter holes and legs remain distinct,Unit,1,pass
+examples/bloody_good/main.prpl,a fall hits the surface before bouncing and settling,a fall hits the surface before bouncing and settling,Integration,1,pass
+examples/bloody_good/main.prpl,reverse playback returns every drop to the wordmark,reverse playback returns every drop to the wordmark,E2e,1,pass
+examples/bpe_tokenizer/core/bpe_test.prpl,Byte-Level BPE loads Hugging Face tokenizer.json and round-trips arbitrary UTF-8,Byte-Level BPE loads Hugging Face tokenizer.json and round-trips arbitrary UTF-8,Integration,1,pass
+examples/bpe_tokenizer/core/bpe_test.prpl,Byte-Level BPE trains valid Hugging Face tokenizer.json natively,Byte-Level BPE trains valid Hugging Face tokenizer.json natively,Unit,1,pass
+examples/browser/examples/00_hello.prpl,bulk discount starts at ten,bulk discount starts at ten,Unit,1,pass
+examples/browser/examples/01_adults.prpl,every exported row belongs to an adult,every exported row belongs to an adult,Integration,1,pass
+examples/browser/examples/adults_bounded.prpl,filters valid adults from CSV and writes validated JSONL,filters valid adults from CSV and writes validated JSONL,Integration,1,pass
+examples/browser/examples/orders_bounded.prpl,exact decimal totals and bulk discount apply without float drift,exact decimal totals and bulk discount apply without float drift,Unit,1,pass
+examples/browser/jq_streaming/streaming_jq.prpl,typed JSONL stream filters errors and isolates corrupt rows,typed JSONL stream filters errors and isolates corrupt rows,Unit,1,pass
+examples/browser/levenshtein/levenshtein_demo.prpl,Wagner-Fischer and Myers64 agree and satisfy symmetry,Wagner-Fischer and Myers64 agree and satisfy symmetry,Unit,1,pass
+examples/browser/prpl_grep/prpl_grep_demo.prpl,timeout regex matches all 3 log alerts and resists ReDoS,timeout regex matches all 3 log alerts and resists ReDoS,Integration,1,pass
+examples/browser/shop/checkout_test.prpl,net_cents stays monotonic and bounded for any valid subtotal,net_cents stays monotonic and bounded for any valid subtotal,Unit,100,pass
+examples/browser/shop/checkout_test.prpl,tier discount for {c.sub} cents is {c.want}%,tier discount for 2500 cents is 0%,Unit,1,pass
+examples/browser/shop/checkout_test.prpl,tier discount for {c.sub} cents is {c.want}%,tier discount for 5000 cents is 5%,Unit,1,pass
+examples/browser/shop/checkout_test.prpl,tier discount for {c.sub} cents is {c.want}%,tier discount for 10000 cents is 10%,Unit,1,pass
+examples/browser/shop/checkout_test.prpl,tier discount for {c.sub} cents is {c.want}%,tier discount for 25000 cents is 10%,Unit,1,pass
+examples/browser/shop/checkout_test.prpl,exact decimal invoice avoids IEEE-754 rounding drift,exact decimal invoice avoids IEEE-754 rounding drift,Unit,1,pass
+examples/browser/shop/shop_test.prpl,double is always even,double is always even,Unit,100,pass
+examples/browser/shop/shop_test.prpl,grade {c.score} is {c.want},grade 50 is pass,Unit,1,pass
+examples/browser/shop/shop_test.prpl,grade {c.score} is {c.want},grade 49 is fail,Unit,1,pass
+examples/browser/shop/shop_test.prpl,grade {c.score} is {c.want},grade 95 is pass,Unit,1,pass
+examples/classical_mechanics/mechanics_test.prpl,unit conversions match SI definitions,unit conversions match SI definitions,Unit,1,pass
+examples/classical_mechanics/mechanics_test.prpl,"classical mechanics kinematics, energy, and ISS LEO orbit","classical mechanics kinematics, energy, and ISS LEO orbit",Unit,1,pass
+examples/cluster_pipeline/main.prpl,cluster processes all 4 shards deterministically,cluster processes all 4 shards deterministically,Unit,1,pass
+examples/cluster_pipeline/main.prpl,pino logger redacts secret fields and preserves trace context,pino logger redacts secret fields and preserves trace context,Unit,1,pass
+examples/design_tokens_tui/main.prpl,all theme and contrast pairs exceed 4.5 and preserve distinct colors,all theme and contrast pairs exceed 4.5 and preserve distinct colors,Unit,1,pass
+examples/design_tokens_tui/main.prpl,RGB565 rounds each channel to its own width,RGB565 rounds each channel to its own width,Unit,1,pass
+examples/design_tokens_tui/main.prpl,climate changes lock during reset and cancellation restores settings,climate changes lock during reset and cancellation restores settings,Unit,1,pass
+examples/durable_orchestrator/engine/engine_test.prpl,Durable workflow records activities and runs reverse-order Saga compensation,Durable workflow records activities and runs reverse-order Saga compensation,Unit,1,pass
+examples/durable_orchestrator/engine/engine_test.prpl,"Task queue, timers, and idempotent tool checkpoints work end-to-end","Task queue, timers, and idempotent tool checkpoints work end-to-end",Unit,1,pass
+examples/echo_vault/main.prpl,walls block shots and movement,walls block shots and movement,Unit,1,pass
+examples/echo_vault/main.prpl,fixed point rays find the gate behind the first guard,fixed point rays find the gate behind the first guard,Integration,1,pass
+examples/echo_vault/main.prpl,the exit requires a cleared vault and a living player,the exit requires a cleared vault and a living player,E2e,1,pass
+examples/etl_1brc/analysis/main.prpl,flip the vertical axis and lift the pen after a missing minute,flip the vertical axis and lift the pen after a missing minute,Unit,1,pass
+examples/event_horizon/main.prpl,light curves repeat and stars stay dim,light curves repeat and stars stay dim,Unit,1,pass
+examples/event_horizon/main.prpl,the light bends over an empty shadow,the light bends over an empty shadow,Integration,1,pass
+examples/event_horizon/main.prpl,the terminal has 41 rows of 121 characters,the terminal has 41 rows of 121 characters,E2e,1,pass
+examples/finance_ledger/finance_test.prpl,12-decimal financial ledger settles four fixture invoices,12-decimal financial ledger settles four fixture invoices,Integration,1,pass
+examples/finance_ledger/finance_test.prpl,invalid IBAN or currency is rejected before settlement,invalid IBAN or currency is rejected before settlement,Unit,1,pass
+examples/finance_ledger/finance_test.prpl,currency scale is exact before journal posting,currency scale is exact before journal posting,Unit,1,pass
+examples/finance_ledger/finance_test.prpl,journal refuses overflow before posting any account,journal refuses overflow before posting any account,Unit,1,pass
+examples/finance_ledger/finance_test.prpl,the cash fee and receivable each reconcile through one reversal,the cash fee and receivable each reconcile through one reversal,Unit,1,pass
+examples/hopf_loom/main.prpl,reject malformed and extreme arguments then accept the boundary,reject malformed and extreme arguments then accept the boundary,Unit,1,pass
+examples/hopf_loom/main.prpl,unit circle and plane intersections,unit circle and plane intersections,Unit,1,pass
+examples/hopf_loom/main.prpl,every point lies on its circle and in its plane,every point lies on its circle and in its plane,Integration,1,pass
+examples/hopf_loom/main.prpl,the CAD script shares a wire radius and moves every body,the CAD script shares a wire radius and moves every body,E2e,1,pass
+examples/hopf_loom/main.prpl,every pair links once before separation,every pair links once before separation,E2e,1,pass
+examples/hopf_loom/main.prpl,two stacks keep only links within each stack,two stacks keep only links within each stack,E2e,1,pass
+examples/http_api_service/main.prpl,"health, openapi, valid echo, and bad-input recovery","health, openapi, valid echo, and bad-input recovery",Unit,1,pass
+examples/http_ping/main.prpl,offline entrypoint,offline entrypoint,Integration,1,pass
+examples/http_ping/main.prpl,preview and native configuration,preview and native configuration,Unit,1,pass
+examples/http_ping/main.prpl,exact route and response,exact route and response,Unit,1,pass
+examples/http_ping/main.prpl,custom payloads preserve their types,custom payloads preserve their types,Unit,1,pass
+examples/http_ping/main.prpl,listener bounds,listener bounds,Unit,1,pass
+examples/levenshtein/main.prpl,classic edit distance cases,classic edit distance cases,Unit,1,pass
+examples/levenshtein_myers/main.prpl,myers 64-bit short and multi-word exactness,myers 64-bit short and multi-word exactness,Unit,1,pass
+examples/observability_otlp/promql/promql_test.prpl,"PromQL evaluates instant, sum, avg, max, min, count, rate, and label selectors","PromQL evaluates instant, sum, avg, max, min, count, rate, and label selectors",Unit,1,pass
+examples/observability_otlp/storage/storage_test.prpl,"TSDB writes samples, ingests OTLP JSON & protobuf values, and snapshots cleanly","TSDB writes samples, ingests OTLP JSON & protobuf values, and snapshots cleanly",Unit,1,pass
+examples/opencode_server/config/config_test.prpl,built-in encoding.basic_auth matches RFC 7617,built-in encoding.basic_auth matches RFC 7617,Unit,1,pass
+examples/opencode_server/config/config_test.prpl,ChaCha20-Poly1305 credential vault seals and unseals,ChaCha20-Poly1305 credential vault seals and unseals,Unit,1,pass
+examples/opencode_server/config/config_test.prpl,MCP store registers and lists servers,MCP store registers and lists servers,Unit,1,pass
+examples/opencode_server/protocol/protocol_test.prpl,request_id mints valid RFC 9562 UUIDv7 when missing,request_id mints valid RFC 9562 UUIDv7 when missing,Unit,1,pass
+examples/opencode_server/protocol/protocol_test.prpl,request_id preserves valid caller UUID,request_id preserves valid caller UUID,Unit,1,pass
+examples/opencode_server/protocol/protocol_test.prpl,bad_request formats OpenCode BadRequestError envelope,bad_request formats OpenCode BadRequestError envelope,Unit,1,pass
+examples/opencode_server/protocol/protocol_test.prpl,unauthorized and not_found return expected statuses,unauthorized and not_found return expected statuses,Unit,1,pass
+examples/opencode_server/provider/provider_test.prpl,make_traceparent produces valid 55-char W3C traceparent,make_traceparent produces valid 55-char W3C traceparent,Unit,1,pass
+examples/opencode_server/provider/provider_test.prpl,resolve_model honors explicit payload override,resolve_model honors explicit payload override,Unit,1,pass
+examples/opencode_server/server/server_test.prpl,extract_prompt_text joins multi-part OpenCode text parts,extract_prompt_text joins multi-part OpenCode text parts,Unit,1,pass
+examples/opencode_server/server/server_test.prpl,emit_event appends to bounded SSE event log,emit_event appends to bounded SSE event log,Unit,1,pass
+examples/opencode_server/server/server_test.prpl,journal recovery keeps whole records through the last newline,journal recovery keeps whole records through the last newline,Unit,1,pass
+examples/opencode_server/workspace/workspace_test.prpl,parse_git_head extracts branch name or short SHA,parse_git_head extracts branch name or short SHA,Unit,1,pass
+examples/opencode_server/workspace/workspace_test.prpl,read_file_safe rejects path traversal,read_file_safe rejects path traversal,Unit,1,pass
+examples/opentui_rune_adapter/main.prpl,Yoga/Taffy flexbox layout computes non-overlapping rects and responds to resize,Yoga/Taffy flexbox layout computes non-overlapping rects and responds to resize,Unit,1,pass
+examples/opentui_rune_adapter/main.prpl,OpenTUI dirty-cell diff skips unchanged cells on single interaction,OpenTUI dirty-cell diff skips unchanged cells on single interaction,Unit,1,pass
+examples/opentui_rune_adapter/main.prpl,"Rune edit undo stack, virtual_rows paging, and DEC 2031 theme switch work end-to-end","Rune edit undo stack, virtual_rows paging, and DEC 2031 theme switch work end-to-end",Unit,1,pass
+examples/patterns/01_factory_method/main.prpl,factory creators produce mode-specific delivery plans,factory creators produce mode-specific delivery plans,Unit,1,pass
+examples/patterns/01_factory_method/main.prpl,factory rejects invalid capacity and unknown modes,factory rejects invalid capacity and unknown modes,Unit,1,pass
+examples/patterns/02_abstract_factory/main.prpl,light and dark factories produce coherent widget families,light and dark factories produce coherent widget families,Unit,1,pass
+examples/patterns/02_abstract_factory/main.prpl,dialog renderer reflects unchecked state consistently across themes,dialog renderer reflects unchecked state consistently across themes,Unit,1,pass
+examples/patterns/03_builder/main.prpl,fluent builder pipeline constructs customized request immutably,fluent builder pipeline constructs customized request immutably,Unit,1,pass
+examples/patterns/03_builder/main.prpl,builder rejects out-of-range ports and empty hosts,builder rejects out-of-range ports and empty hosts,Unit,1,pass
+examples/patterns/04_prototype/main.prpl,cloning prototype customizes fields without mutating template,cloning prototype customizes fields without mutating template,Unit,1,pass
+examples/patterns/04_prototype/main.prpl,registry returns null for unknown prototype keys,registry returns null for unknown prototype keys,Unit,1,pass
+examples/patterns/05_singleton/main.prpl,singleton initializes exactly once via board.get_or_make,singleton initializes exactly once via board.get_or_make,Unit,1,pass
+examples/patterns/05_singleton/main.prpl,separate boards isolate singleton instances across environments,separate boards isolate singleton instances across environments,Unit,1,pass
+examples/patterns/06_adapter/main.prpl,adapter converts freezing and boiling points accurately,adapter converts freezing and boiling points accurately,Unit,1,pass
+examples/patterns/06_adapter/main.prpl,adapter preserves negative crossover temperature at minus forty,adapter preserves negative crossover temperature at minus forty,Unit,1,pass
+examples/patterns/07_bridge/main.prpl,same remote abstraction controls distinct device implementations,same remote abstraction controls distinct device implementations,Unit,1,pass
+examples/patterns/07_bridge/main.prpl,bridge clamps volume at device ceiling and supports advanced mute,bridge clamps volume at device ceiling and supports advanced mute,Unit,1,pass
+examples/patterns/08_composite/main.prpl,composite tree aggregates leaf sizes and counts recursively,composite tree aggregates leaf sizes and counts recursively,Unit,1,pass
+examples/patterns/08_composite/main.prpl,empty composite folder has zero size and zero files,empty composite folder has zero size and zero files,Unit,1,pass
+examples/patterns/09_decorator/main.prpl,compile-time decorators stack tax and handling fee in order,compile-time decorators stack tax and handling fee in order,Unit,1,pass
+examples/patterns/09_decorator/main.prpl,"runtime function decorators compose trimming, uppercasing, and prefixing","runtime function decorators compose trimming, uppercasing, and prefixing",Unit,1,pass
+examples/patterns/10_facade/main.prpl,"facade coordinates inventory, billing, and shipping into one receipt","facade coordinates inventory, billing, and shipping into one receipt",Unit,1,pass
+examples/patterns/10_facade/main.prpl,facade short-circuits with typed errors on stock or budget failures,facade short-circuits with typed errors on stock or budget failures,Unit,1,pass
+examples/patterns/11_flyweight/main.prpl,flyweight factory reuses first interned intrinsic species state,flyweight factory reuses first interned intrinsic species state,Unit,1,pass
+examples/patterns/11_flyweight/main.prpl,unknown species key degrades cleanly to fallback metadata,unknown species key degrades cleanly to fallback metadata,Unit,1,pass
+examples/patterns/12_proxy/main.prpl,proxy caches computed result for subsequent authorized callers,proxy caches computed result for subsequent authorized callers,Unit,1,pass
+examples/patterns/12_proxy/main.prpl,proxy blocks guest callers and blank keys with typed errors,proxy blocks guest callers and blank keys with typed errors,Unit,1,pass
+examples/patterns/13_chain_of_responsibility/main.prpl,chain routes each expense to lowest-authority capable handler,chain routes each expense to lowest-authority capable handler,Unit,1,pass
+examples/patterns/13_chain_of_responsibility/main.prpl,chain rejects non-positive and over-limit expenses,chain rejects non-positive and over-limit expenses,Unit,1,pass
+examples/patterns/14_command/main.prpl,command log replays deterministically and supports exact undo,command log replays deterministically and supports exact undo,Unit,1,pass
+examples/patterns/14_command/main.prpl,single command undo restores empty initial document,single command undo restores empty initial document,Unit,1,pass
+examples/patterns/15_interpreter/main.prpl,interpreter evaluates nested arithmetic expressions with bound variables,interpreter evaluates nested arithmetic expressions with bound variables,Unit,1,pass
+examples/patterns/15_interpreter/main.prpl,interpreter returns UnknownVar error when variable is unbound,interpreter returns UnknownVar error when variable is unbound,Unit,1,pass
+examples/patterns/16_iterator/main.prpl,yield generators stream stepped ranges and fibonacci values lazily,yield generators stream stepped ranges and fibonacci values lazily,Unit,1,pass
+examples/patterns/16_iterator/main.prpl,iterator handles empty or invalid step ranges cleanly,iterator handles empty or invalid step ranges cleanly,Unit,1,pass
+examples/patterns/17_mediator/main.prpl,mediator delivers messages only to active non-sender peers,mediator delivers messages only to active non-sender peers,Unit,1,pass
+examples/patterns/17_mediator/main.prpl,mediator suppresses messages from muted or unregistered senders,mediator suppresses messages from muted or unregistered senders,Unit,1,pass
+examples/patterns/18_memento/main.prpl,caretaker restores exact prior snapshot state after further edits,caretaker restores exact prior snapshot state after further edits,Unit,1,pass
+examples/patterns/18_memento/main.prpl,restoring from empty caretaker history returns EmptyHistory error,restoring from empty caretaker history returns EmptyHistory error,Unit,1,pass
+examples/patterns/19_observer/main.prpl,publishing price ticks notifies every subscriber and updates alert counters,publishing price ticks notifies every subscriber and updates alert counters,Unit,1,pass
+examples/patterns/19_observer/main.prpl,threshold subscriber stays silent when no alerts are triggered,threshold subscriber stays silent when no alerts are triggered,Unit,1,pass
+examples/patterns/20_state/main.prpl,order state machine advances through valid fulfillment lifecycle,order state machine advances through valid fulfillment lifecycle,Unit,1,pass
+examples/patterns/20_state/main.prpl,order state machine rejects illegal transitions from draft and delivered,order state machine rejects illegal transitions from draft and delivered,Unit,1,pass
+examples/patterns/21_strategy/main.prpl,swapping rate strategies computes distinct quotes for identical parcel,swapping rate strategies computes distinct quotes for identical parcel,Unit,1,pass
+examples/patterns/21_strategy/main.prpl,strategy handles bulk discount threshold and zero-weight edge cases,strategy handles bulk discount threshold and zero-weight edge cases,Unit,1,pass
+examples/patterns/22_template_method/main.prpl,template skeleton runs identical parsing with distinct transform and render hooks,template skeleton runs identical parsing with distinct transform and render hooks,Unit,1,pass
+examples/patterns/22_template_method/main.prpl,template method handles blank input without invoking transform on empty tokens,template method handles blank input without invoking transform on empty tokens,Unit,1,pass
+examples/patterns/23_visitor/main.prpl,independent visitors compute word counts and HTML over the same AST,independent visitors compute word counts and HTML over the same AST,Unit,1,pass
+examples/patterns/23_visitor/main.prpl,visitors handle blank content nodes safely,visitors handle blank content nodes safely,Unit,1,pass
+examples/prpl_grep/main.prpl,prpl-grep parses combined short flags and --key=value,prpl-grep parses combined short flags and --key=value,Unit,1,pass
+examples/prpl_grep/main.prpl,prpl-grep smart-case and PCRE2 honest rejection,prpl-grep smart-case and PCRE2 honest rejection,Unit,1,pass
+examples/prpl_jq/main.prpl,select orders null before non-null values,select orders null before non-null values,Unit,1,pass
+examples/prpl_jq/main.prpl,"object and array construction, type, sort_by, group_by, test, try/catch","object and array construction, type, sort_by, group_by, test, try/catch",Unit,1,pass
+examples/prpl_jq/main.prpl,"sort, unique, min, max, sort_by, group_by","sort, unique, min, max, sort_by, group_by",Unit,1,pass
+examples/pulse/main.prpl,honest provenance never hides Unavailable and Lab workloads agree across backends,honest provenance never hides Unavailable and Lab workloads agree across backends,Unit,1,pass
+examples/site_showcase/api_crud_metrics/api_crud_metrics.prpl,"health, OpenAPI, CRUD, metrics, and bad-input recovery","health, OpenAPI, CRUD, metrics, and bad-input recovery",Unit,1,pass
+examples/site_showcase/esp32c61_neopixel/esp32c61_neopixel.prpl,"ESP32-C61 WS2812B GRB timing and BOOT override","ESP32-C61 WS2812B GRB timing and BOOT override",Unit,1,pass
+examples/site_showcase/lazy_jsonl_data/lazy_jsonl_data.prpl,"lazy JSONL file stream validates types, sums decimals, and skips bad rows","lazy JSONL file stream validates types, sums decimals, and skips bad rows",E2e,1,pass
+examples/site_showcase/quadratic_math/quadratic_math.prpl,"irreducible quadratic solver with ^, ternary, pipes, and 4 MB arena","irreducible quadratic solver with ^, ternary, pipes, and 4 MB arena",Unit,1,pass
+examples/tasks_api/tasks_api_test.prpl,"tasks_api auth, validation, CRUD, LRU cache, pagination, and SSE","tasks_api auth, validation, CRUD, LRU cache, pagination, and SSE",Unit,1,pass
+examples/typed_files/csv_rows/main.prpl,reject a count that contains text,reject a count that contains text,Integration,1,pass
+examples/vector_db/kernel/batch.prpl,reverse patches keep source order at equal destinations,reverse patches keep source order at equal destinations,Unit,1,pass
+examples/vector_db/kernel/connectivity.prpl,duplicate neighborhoods preserve bounded reciprocal paths,duplicate neighborhoods preserve bounded reciprocal paths,Unit,1,pass
+examples/vector_db/kernel/connectivity.prpl,near duplicates leave room for a different direction,near duplicates leave room for a different direction,Unit,1,pass
+examples/vector_db/kernel/connectivity.prpl,one closer neighbor cannot remove the only alternate route,one closer neighbor cannot remove the only alternate route,Unit,1,pass
+examples/vector_db/kernel/hnsw_sq8.prpl,signed codes saturate and preserve the midpoint,signed codes saturate and preserve the midpoint,Unit,1,pass
+examples/vector_db/kernel/hnsw_sq8.prpl,ties use row order even when traversal differs,ties use row order even when traversal differs,Unit,1,pass
+examples/vector_db/kernel/hnsw_sq8.prpl,upper layers guide a selective seven dimensional search,upper layers guide a selective seven dimensional search,Unit,1,pass
+examples/vector_db/server/points.prpl,retries preserve graph revisions,retries preserve graph revisions,Unit,1,pass
+examples/vector_db/server/policies.prpl,metric direction and invalid names,metric direction and invalid names,Unit,1,pass
+examples/vector_db/server/quantization.prpl,calibration includes alternating coordinates,calibration includes alternating coordinates,Unit,1,pass
+examples/vector_db/server/timestamp.prpl,calendar boundaries,calendar boundaries,Unit,1,pass
+examples/web_multi_session/main.prpl,cross-session isolation blocks unauthorized access and prevents secret leakage,cross-session isolation blocks unauthorized access and prevents secret leakage,Unit,1,pass
+examples/web_multi_session/main.prpl,program A OOM cannot interfere with program B and repeated sessions do not leak,program A OOM cannot interfere with program B and repeated sessions do not leak,Unit,1,pass
+examples/yesterday/main.prpl,"dead edges, births, survival and overcrowding","dead edges, births, survival and overcrowding",Unit,1,pass
+examples/yesterday/main.prpl,reject malformed images and recover without losing a column bit,reject malformed images and recover without losing a column bit,Unit,1,pass
+examples/yesterday/main.prpl,all 4096 packed neighborhoods match direct simulation,all 4096 packed neighborhoods match direct simulation,Integration,1,pass
+examples/yesterday/main.prpl,compare every one-column target against every possible past,compare every one-column target against every possible past,Integration,1,pass
+examples/yesterday/main.prpl,a square has 21 exact histories including three-cell seeds,a square has 21 exact histories including three-cell seeds,Integration,1,pass
+examples/yesterday/main.prpl,a blank frame has more than ten billion exact histories,a blank frame has more than ten billion exact histories,E2e,1,pass
+examples/yesterday/main.prpl,recover from a bad frame and find an exact predecessor,recover from a bad frame and find an exact predecessor,E2e,1,pass
+examples/yesterday/main.prpl,the PRPL logo misses by four pixels in exactly three histories,the PRPL logo misses by four pixels in exactly three histories,E2e,1,pass
+runtime/embedded/analog_test.prpl,"PWM rejects fractional frequency, fractional duty and impossible timer sizes","PWM rejects fractional frequency, fractional duty and impossible timer sizes",Unit,1,pass
+runtime/embedded/analog_test.prpl,PWM finds the first exact divider and handles both constant outputs,PWM finds the first exact divider and handles both constant outputs,Integration,1,pass
+runtime/embedded/analog_test.prpl,PWM validates before touching the adapter and recovers after refusal,PWM validates before touching the adapter and recovers after refusal,E2e,1,pass
+runtime/embedded/analog_test.prpl,ADC rejects out of range samples and invalid calibration before interpolation,ADC rejects out of range samples and invalid calibration before interpolation,Unit,1,pass
+runtime/embedded/analog_test.prpl,ADC rounds ties up and preserves the raw code at 24 bits,ADC rounds ties up and preserves the raw code at 24 bits,Integration,1,pass
+runtime/embedded/analog_test.prpl,ADC reports adapter errors and returns raw and calibrated values separately,ADC reports adapter errors and returns raw and calibrated values separately,E2e,1,pass
+runtime/embedded/bus_test.prpl,bus validation precedes any adapter call,bus validation precedes any adapter call,Unit,1,pass
+runtime/embedded/bus_test.prpl,I2C combined read keeps bus ownership until the last byte,I2C combined read keeps bus ownership until the last byte,Integration,1,pass
+runtime/embedded/bus_test.prpl,SPI exchanges arbitrary binary data in each mode,SPI exchanges arbitrary binary data in each mode,E2e,1,pass
+runtime/embedded/bus_test.prpl,I2C reports partial data and never sends STOP after losing arbitration,I2C reports partial data and never sends STOP after losing arbitration,Integration,1,pass
+runtime/embedded/bus_test.prpl,I2C refuses each command phase and then reads again on the same adapter,I2C refuses each command phase and then reads again on the same adapter,E2e,1,pass
+runtime/embedded/bus_test.prpl,"SPI setup, select and cleanup failures have distinct effects","SPI setup, select and cleanup failures have distinct effects",Integration,1,pass
+runtime/embedded/bus_test.prpl,SPI releases chip select on a partial exchange and recovers,SPI releases chip select on a partial exchange and recovers,E2e,1,pass
+runtime/embedded/can_queue_test.prpl,CAN queue bounds and malformed packets,CAN queue bounds and malformed packets,Unit,1,pass
+runtime/embedded/can_queue_test.prpl,CAN keeps earlier frames on overflow and separates transmit from receive,CAN keeps earlier frames on overflow and separates transmit from receive,Integration,1,pass
+runtime/embedded/can_queue_test.prpl,CAN burst counts every rejection across repeated wraps,CAN burst counts every rejection across repeated wraps,E2e,1,pass
+runtime/embedded/fixed_test.prpl,signed byte clipping keeps the two endpoints,signed byte clipping keeps the two endpoints,Unit,1,pass
+runtime/embedded/fixed_test.prpl,four fixed inputs use a wide sum after clipping each operand,four fixed inputs use a wide sum after clipping each operand,Unit,1,pass
+runtime/embedded/handles_test.prpl,port scopes release a handle on an isolated fault,port scopes release a handle on an isolated fault,Unit,1,pass
+runtime/embedded/handles_test.prpl,port scopes return ownership after success and early return,port scopes return ownership after success and early return,Unit,1,pass
+runtime/embedded/handles_test.prpl,port rejects stale copies before and after the next claim,port rejects stale copies before and after the next claim,Unit,1,pass
+runtime/embedded/handles_test.prpl,port generations retire instead of wrapping,port generations retire instead of wrapping,Unit,1,pass
+runtime/embedded/hid_test.prpl,HID packet limits include the optional ID byte,HID packet limits include the optional ID byte,Unit,1,pass
+runtime/embedded/hid_test.prpl,HID requests check the recipient and exact packet fields,HID requests check the recipient and exact packet fields,Integration,1,pass
+runtime/embedded/hid_test.prpl,HID retries unacknowledged input and suppresses unchanged absolute values,HID retries unacknowledged input and suppresses unchanged absolute values,E2e,1,pass
+runtime/embedded/hid_test.prpl,HID new intervals apply at four milliseconds remaining and defer below four,HID new intervals apply at four milliseconds remaining and defer below four,E2e,1,pass
+runtime/embedded/hid_test.prpl,HID unnumbered input reaches the maximum idle interval across wrap,HID unnumbered input reaches the maximum idle interval across wrap,Integration,1,pass
+runtime/embedded/mcp2518fd_test.prpl,MCP2518FD rejects unsupported modes and ambiguous expected IDs before select,MCP2518FD rejects unsupported modes and ambiguous expected IDs before select,Unit,1,pass
+runtime/embedded/mcp2518fd_test.prpl,MCP2518FD reads DEVID and leaves other registers untouched,MCP2518FD reads DEVID and leaves other registers untouched,Integration,1,pass
+runtime/embedded/mcp2518fd_test.prpl,MCP2518FD refuses incomplete or incompatible replies and retries cleanly,MCP2518FD refuses incomplete or incompatible replies and retries cleanly,E2e,1,pass
+runtime/embedded/media_test.prpl,media validates geometry and caller capacity before access,media validates geometry and caller capacity before access,Unit,1,pass
+runtime/embedded/media_test.prpl,media checks the last full sector before signed address overflow,media checks the last full sector before signed address overflow,Unit,1,pass
+runtime/embedded/media_test.prpl,QSPI checks every page before mutation and stops after a late refusal,QSPI checks every page before mutation and stops after a late refusal,Integration,1,pass
+runtime/embedded/media_test.prpl,SDMMC reports only confirmed bytes on short reads and rejects invalid driver counts,SDMMC reports only confirmed bytes on short reads and rejects invalid driver counts,E2e,1,pass
+runtime/embedded/peripherals_test.prpl,CAN accepts exact identifier limits and masks without mixing formats,CAN accepts exact identifier limits and masks without mixing formats,Unit,1,pass
+runtime/embedded/peripherals_test.prpl,CAN FD wire length table is exact,CAN FD wire length table is exact,Unit,1,pass
+runtime/embedded/peripherals_test.prpl,CAN rejects illegal combinations before queuing,CAN rejects illegal combinations before queuing,Unit,1,pass
+runtime/embedded/peripherals_test.prpl,USB headers use little endian words and reject malformed packets,USB headers use little endian words and reject malformed packets,Unit,1,pass
+runtime/embedded/peripherals_test.prpl,USB endpoints exclude all reserved address bits,USB endpoints exclude all reserved address bits,Unit,1,pass
+runtime/embedded/peripherals_test.prpl,USB descriptor traversal checks the suffix after a match,USB descriptor traversal checks the suffix after a match,Unit,1,pass
+runtime/embedded/peripherals_test.prpl,CAN clock division rejects rounding and invalid segment counts,CAN clock division rejects rounding and invalid segment counts,Unit,1,pass
+runtime/embedded/peripherals_test.prpl,USB status acknowledgment and reset cancel stale addresses,USB status acknowledgment and reset cancel stale addresses,Integration,1,pass
+runtime/embedded/peripherals_test.prpl,decode a LIN header and check the response checksum,decode a LIN header and check the response checksum,E2e,1,pass
+runtime/embedded/peripherals_test.prpl,ISO-TP rejects missing or out of order frames and skips final padding,ISO-TP rejects missing or out of order frames and skips final padding,Integration,1,pass
+runtime/embedded/peripherals_test.prpl,ISO-TP sequence wraps from fifteen to zero,ISO-TP sequence wraps from fifteen to zero,Unit,1,pass
+runtime/embedded/peripherals_test.prpl,ISO-TP enforces the full twelve bit length before allocating the output,ISO-TP enforces the full twelve bit length before allocating the output,Unit,1,pass
+runtime/embedded/power_test.prpl,watchdog rejects invalid starts and expired refreshes across wrap,watchdog rejects invalid starts and expired refreshes across wrap,Unit,1,pass
+runtime/embedded/power_test.prpl,boot causes distinguish a watchdog from brownout without guessing unknown codes,boot causes distinguish a watchdog from brownout without guessing unknown codes,Integration,1,pass
+runtime/embedded/power_test.prpl,timed wake measures elapsed time separately from retained state,timed wake measures elapsed time separately from retained state,E2e,1,pass
+runtime/embedded/signals_test.prpl,GPIO validates requested pulls and adapter levels,GPIO validates requested pulls and adapter levels,Unit,1,pass
+runtime/embedded/signals_test.prpl,GPIO loopback preserves physical levels and applies both polarities,GPIO loopback preserves physical levels and applies both polarities,E2e,1,pass
+runtime/embedded/signals_test.prpl,input capture measures PWM high time and period across rollover,input capture measures PWM high time and period across rollover,Integration,1,pass
+runtime/embedded/signals_test.prpl,encoder accepts all adjacent transitions and flags opposite states,encoder accepts all adjacent transitions and flags opposite states,Unit,1,pass
+runtime/embedded/signals_test.prpl,encoder tracks reversals and resumes after missed edges without guessing position,encoder tracks reversals and resumes after missed edges without guessing position,E2e,1,pass
+runtime/embedded/storage_test.prpl,storage rejects unknown generations and bad reads before erase,storage rejects unknown generations and bad reads before erase,Unit,1,pass
+runtime/embedded/storage_test.prpl,storage orders wrapped generations and both unsigned value limits,storage orders wrapped generations and both unsigned value limits,Integration,1,pass
+runtime/embedded/storage_test.prpl,storage reports uncertain when the prior slot changes at commit,storage reports uncertain when the prior slot changes at commit,Integration,1,pass
+runtime/embedded/storage_test.prpl,storage preserves the prior value across each failed write and permits recovery,storage preserves the prior value across each failed write and permits recovery,E2e,1,pass
+runtime/embedded/streams_test.prpl,PDM checks the complete input before publishing a sample,PDM checks the complete input before publishing a sample,Unit,1,pass
+runtime/embedded/streams_test.prpl,PDM preserves the previous block and respects wire order,PDM preserves the previous block and respects wire order,Integration,1,pass
+runtime/embedded/streams_test.prpl,display rejects an invalid rectangle before the first write,display rejects an invalid rectangle before the first write,Integration,1,pass
+runtime/embedded/streams_test.prpl,display counts complete pixels and skips row padding,display counts complete pixels and skips row padding,E2e,1,pass
+runtime/embedded/targets_test.prpl,I2C target accepts exactly its write and read addresses,I2C target accepts exactly its write and read addresses,Unit,1,pass
+runtime/embedded/targets_test.prpl,I2C stretching has one deadline across wrap and repeated checks,I2C stretching has one deadline across wrap and repeated checks,Integration,1,pass
+runtime/embedded/targets_test.prpl,SPI target rejects inactive clocks and respects distinct chip selections,SPI target rejects inactive clocks and respects distinct chip selections,Unit,1,pass
+runtime/embedded/targets_test.prpl,SPI controller clocks a target through a long transaction then an exact one,SPI controller clocks a target through a long transaction then an exact one,E2e,1,pass
+runtime/embedded/telemetry_test.prpl,telemetry uses little endian fields and checks unsigned ranges,telemetry uses little endian fields and checks unsigned ranges,Unit,1,pass
+runtime/embedded/telemetry_test.prpl,corruption and duplicates never move the stream cursor,corruption and duplicates never move the stream cursor,Integration,1,pass
+runtime/embedded/telemetry_test.prpl,a serial reconnect preserves sequence while a new boot starts over,a serial reconnect preserves sequence while a new boot starts over,E2e,1,pass
+runtime/embedded/timing_test.prpl,deadline follows a wrapping 32 bit counter and rejects ambiguous samples,deadline follows a wrapping 32 bit counter and rejects ambiguous samples,Unit,1,pass
+runtime/embedded/timing_test.prpl,a delayed periodic handler skips missed ticks without drifting,a delayed periodic handler skips missed ticks without drifting,Integration,1,pass
+runtime/embedded/timing_test.prpl,button bounce across wrap emits one press and one release,button bounce across wrap emits one press and one release,E2e,1,pass
+runtime/embedded/uart_dma_test.prpl,"UART rejects impossible DMA pointers, counters and timestamps before copying","UART rejects impossible DMA pointers, counters and timestamps before copying",Unit,1,pass
+runtime/embedded/uart_dma_test.prpl,UART handles a full DMA turn under backpressure and reports idle once,UART handles a full DMA turn under backpressure and reports idle once,Integration,1,pass
+runtime/embedded/uart_dma_test.prpl,UART counts overwritten bytes and never joins fragments across a gap,UART counts overwritten bytes and never joins fragments across a gap,E2e,1,pass
+runtime/embedded/uart_test.prpl,"UART wire frame has explicit length, zero bytes and a checked sum","UART wire frame has explicit length, zero bytes and a checked sum",Unit,1,pass
+runtime/embedded/uart_test.prpl,UART preserves fragmented packets and retries the unaccepted suffix,UART preserves fragmented packets and retries the unaccepted suffix,Integration,1,pass
+runtime/embedded/uart_test.prpl,UART deadline expires across wrap and the next valid packet is readable,UART deadline expires across wrap and the next valid packet is readable,E2e,1,pass
+runtime/embedded/usb_control_test.prpl,USB endpoint zero rejects invalid packet sizes and stale status completions,USB endpoint zero rejects invalid packet sizes and stale status completions,Unit,1,pass
+runtime/embedded/usb_control_test.prpl,USB read supports short packets and the terminating zero length packet,USB read supports short packets and the terminating zero length packet,Integration,1,pass
+runtime/embedded/usb_control_test.prpl,USB control write recovers on SETUP after a stalled transfer,USB control write recovers on SETUP after a stalled transfer,E2e,1,pass
+runtime/embedded/usb_routes_test.prpl,USB configuration rejects truncation and conflicting interface assignments,USB configuration rejects truncation and conflicting interface assignments,Unit,1,pass
+runtime/embedded/usb_routes_test.prpl,USB endpoint directions have distinct owners and only legal addresses can be claimed,USB endpoint directions have distinct owners and only legal addresses can be claimed,Integration,1,pass
+runtime/embedded/usb_routes_test.prpl,USB routes dispatch bulk requests and interrupt notifications independently,USB routes dispatch bulk requests and interrupt notifications independently,E2e,1,pass
+tests/language/board_storage/main.prpl,dense numeric keys keep distinct sparse and text keys,dense numeric keys keep distinct sparse and text keys,Unit,1,pass
+tests/language/board_storage/main.prpl,shared snapshots survive changes and failed scopes,shared snapshots survive changes and failed scopes,Unit,1,pass
+tests/language/board_storage/main.prpl,interned values survive eviction and rollback,interned values survive eviction and rollback,Unit,1,pass
+tests/language/board_storage/main.prpl,empty posting list accepts the first replacement,empty posting list accepts the first replacement,Unit,1,pass
+tests/language/book/01_start_test.prpl,say hello,say hello,Unit,1,pass
+tests/language/book/01_start_test.prpl,give a value a name,give a value a name,Unit,1,pass
+tests/language/book/01_start_test.prpl,change a value,change a value,Unit,1,pass
+tests/language/book/02_values_test.prpl,whole numbers and decimals,whole numbers and decimals,Unit,1,pass
+tests/language/book/02_values_test.prpl,lists,lists,Unit,1,pass
+tests/language/book/02_values_test.prpl,records,records,Unit,1,pass
+tests/language/book/02_values_test.prpl,copy with changes,copy with changes,Unit,1,pass
+tests/language/book/03_choices_test.prpl,choose with if,choose with if,Unit,1,pass
+tests/language/book/03_choices_test.prpl,ask what a value is,ask what a value is,Unit,1,pass
+tests/language/book/04_loops_test.prpl,do something for each value,do something for each value,Unit,1,pass
+tests/language/book/04_loops_test.prpl,count,count,Unit,1,pass
+tests/language/book/04_loops_test.prpl,repeat while a test is true,repeat while a test is true,Unit,1,pass
+tests/language/book/04_loops_test.prpl,skip a value or stop the loop,skip a value or stop the loop,Unit,1,pass
+tests/language/book/04_loops_test.prpl,make a list with a loop,make a list with a loop,Unit,1,pass
+tests/language/book/05_errors_test.prpl,use a backup value,use a backup value,Unit,1,pass
+tests/language/book/05_errors_test.prpl,say what went wrong,say what went wrong,Unit,1,pass
+tests/language/book/05_errors_test.prpl,limits on values,limits on values,Unit,1,pass
+tests/language/book/06_functions_test.prpl,make a function,make a function,Unit,1,pass
+tests/language/book/06_functions_test.prpl,small functions and pipes,small functions and pipes,Unit,1,pass
+tests/language/book/06_functions_test.prpl,values on demand,values on demand,Unit,1,pass
+tests/language/book/06_functions_test.prpl,wrap a function,wrap a function,Unit,1,pass
+tests/language/book/07_shop_test.prpl,build test data with a factory,build test data with a factory,Unit,100,pass
+tests/language/book/07_shop_test.prpl,apply {c.label},apply nothing,Unit,1,pass
+tests/language/book/07_shop_test.prpl,apply {c.label},apply 25 percent,Unit,1,pass
+tests/language/book/07_shop_test.prpl,apply {c.label},apply 3.00 off,Unit,1,pass
+tests/language/book/07_shop_test.prpl,apply {c.label},apply 10.00 off,Unit,1,pass
+tests/language/book/07_shop_test.prpl,apply {c.label},apply 5.00 off a small total,Unit,1,pass
+tests/language/book/07_shop_test.prpl,apply {c.label},apply 0 percent,Unit,1,pass
+tests/language/book/07_shop_test.prpl,a rule that holds for every value,a rule that holds for every value,Unit,100,pass
+tests/language/book/07_shop_test.prpl,money({c.cents}) is {c.want},money(5) is 0.05,Unit,1,pass
+tests/language/book/07_shop_test.prpl,money({c.cents}) is {c.want},money(10) is 0.10,Unit,1,pass
+tests/language/book/07_shop_test.prpl,money({c.cents}) is {c.want},money(50) is 0.50,Unit,1,pass
+tests/language/book/07_shop_test.prpl,money({c.cents}) is {c.want},money(1234) is 12.34,Unit,1,pass
+tests/language/book/07_shop_test.prpl,money({c.cents}) is {c.want},money(123456) is 1234.56,Unit,1,pass
+tests/language/book/07_shop_test.prpl,the receipt layout,the receipt layout,Unit,1,pass
+tests/language/book/07_shop_test.prpl,convert to dollars with a price feed,convert to dollars with a price feed,Unit,1,pass
+tests/language/book/07_shop_test.prpl,load a cart from a file,load a cart from a file,Integration,1,pass
+tests/language/book/07_shop_test.prpl,the program prints a receipt,the program prints a receipt,E2e,1,pass
+tests/language/book/08_together_test.prpl,run rounds at the same time,run rounds at the same time,Unit,1,pass
+tests/language/book/08_together_test.prpl,give a task a memory limit,give a task a memory limit,Unit,1,pass
+tests/language/book/08_together_test.prpl,keep the last values in a ring,keep the last values in a ring,Unit,1,pass
+tests/language/book/09_testing_test.prpl,how this book is made,how this book is made,Unit,1,pass
+tests/language/conformance/cases/tst_coverage.prpl,a high score passes,a high score passes,Unit,1,pass
+tests/language/conformance/cases/tst_each.prpl,double {c.n} is {c.want},double 1 is 2,Unit,1,pass
+tests/language/conformance/cases/tst_each.prpl,double {c.n} is {c.want},double 5 is 10,Unit,1,pass
+tests/language/conformance/cases/tst_each.prpl,double {c.n} is {c.want},double 0 is 0,Unit,1,pass
+tests/language/conformance/cases/tst_each_duplicate.prpl,case {c},case {c} (cases),Unit,0,E042
+tests/language/conformance/cases/tst_each_isolated.prpl,half of {c.n},half of 4,Unit,1,pass
+tests/language/conformance/cases/tst_each_isolated.prpl,half of {c.n},half of 5,Unit,1,F001
+tests/language/conformance/cases/tst_each_isolated.prpl,half of {c.n},half of 8,Unit,1,pass
+tests/language/conformance/cases/tst_factory.prpl,a factory fixes some fields and fills the rest,a factory fixes some fields and fills the rest,Unit,100,pass
+tests/language/conformance/cases/tst_mock.prpl,a mock keeps it a unit test,a mock keeps it a unit test,Unit,1,pass
+tests/language/conformance/cases/tst_mock.prpl,an unmocked call in a unit test fails,an unmocked call in a unit test fails,Unit,1,F007
+tests/language/conformance/cases/tst_mutate.prpl,high and low scores,high and low scores,Unit,1,pass
+tests/language/conformance/cases/tst_mutate_exclude.prpl,clamp,clamp,Unit,1,pass
+tests/language/conformance/cases/tst_mutate_killed.prpl,the edge of a pass,the edge of a pass,Unit,1,pass
+tests/language/conformance/cases/tst_mutate_loop.prpl,three steps,three steps,Unit,1,pass
+tests/language/conformance/cases/tst_mutate_no_reason.prpl,clamp,clamp,Unit,1,pass
+tests/language/conformance/cases/tst_property.prpl,double works,double works,Unit,1,pass
+tests/language/conformance/cases/tst_property.prpl,double is always even,double is always even,Unit,100,pass
+tests/language/conformance/cases/tst_property.prpl,this test fails,this test fails,Unit,1,F001
+tests/language/conformance/cases/tst_tier_filter.prpl,a unit test,a unit test,Unit,1,pass
+tests/language/conformance/cases/tst_tier_filter.prpl,an integration test,an integration test,Integration,1,pass
+tests/language/conformance/cases/tst_tier_guard.prpl,a unit test that writes a file,a unit test that writes a file,Unit,1,F007
+tests/language/conformance/cases/tst_tier_static.prpl,a unit test that starts a program,a unit test that starts a program,Unit,0,E043
+tests/language/conformance/pkgs/doc_drift/book_test.prpl,double a number,double a number,Unit,1,pass
+tests/language/conformance/pkgs/doc_dup/book_test.prpl,first,first,Unit,1,pass
+tests/language/conformance/pkgs/doc_dup/book_test.prpl,second,second,Unit,1,pass
+tests/language/conformance/pkgs/doc_fail/book_test.prpl,wrong sum,wrong sum,Unit,1,F001
+tests/language/conformance/pkgs/doc_long/book_test.prpl,long,long,Unit,1,pass
+tests/language/conformance/pkgs/doc_nosection/book_test.prpl,lost page,lost page,Unit,1,pass
+tests/language/conformance/pkgs/doc_notitle/book_test.prpl,untitled,untitled,Unit,1,pass
+tests/language/conformance/pkgs/doc_ok/book_test.prpl,double a number,double a number,Unit,1,pass
+tests/language/conformance/pkgs/doc_ok/book_test.prpl,no page,no page,Unit,1,pass
+tests/language/conformance/pkgs/e2e_app/app_test.prpl,the program greets,the program greets,E2e,1,pass
+tests/language/conformance/pkgs/e2e_mutate/app_test.prpl,the program greets,the program greets,E2e,1,pass
+tests/language/conformance/pkgs/mutate_toml/lib_test.prpl,add,add,Unit,1,pass
+tests/language/conformance/pkgs/snap/card_test.prpl,the card,the card,Unit,1,pass
+tests/language/conformance/pkgs/snap_changed/card_test.prpl,the card,the card,Unit,1,F001
+tests/language/conformance/pkgs/snap_ci/card_test.prpl,a new snapshot,a new snapshot,Unit,1,F001
+tests/language/conformance/pkgs/ws/libs/money/money_test.prpl,adding euros keeps euros,adding euros keeps euros,Unit,1,pass
+tests/language/conformance/pkgs/ws/libs/money/money_test.prpl,a sum of money is never negative,a sum of money is never negative,Unit,100,pass
+tests/language/examples/06_proofs.prpl,carry survives when b is the maximum and carry is 1,carry survives when b is the maximum and carry is 1,Unit,1,pass
+tests/language/memory_backend_drift.prpl,backend output must match,backend output must match,Unit,1,drift
+tests/language/native_readers/retry_test.prpl,retry returns the final result,retry returns the final result,Unit,1,pass
+tests/language/native_scopes/main.prpl,fresh lists keep snapshots after mutation,fresh lists keep snapshots after mutation,Unit,1,pass
+tests/language/native_scopes/main.prpl,pinned list rows follow resize rollback commit and deletion,pinned list rows follow resize rollback commit and deletion,Unit,1,pass
+tests/language/native_scopes/main.prpl,outer failure undoes committed child changes and ring eviction,outer failure undoes committed child changes and ring eviction,Unit,1,pass
+tests/language/native_scopes/main.prpl,packed arrays detach before updates and expand on append,packed arrays detach before updates and expand on append,Unit,1,pass
+tests/language/scalar_defaults.prpl,missing numeric and boolean fields use their declared defaults,missing numeric and boolean fields use their declared defaults,Unit,1,pass

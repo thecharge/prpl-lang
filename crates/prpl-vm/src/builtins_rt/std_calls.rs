@@ -22,7 +22,8 @@ impl Vm<'_> {
             "fs" if func == "sha256" => self.file_digest(args, line).map(Some),
             "queue" => self.eval_std_queue_call(func, args, line),
             "board" => self.eval_std_board_call(func, args, line),
-            "log" => Ok(self.eval_std_log_call(func, args)),
+            "log" => self.eval_std_log_call(func, args, line),
+            "regex" => self.eval_std_regex(func, args, line),
             "http" => self.eval_std_http_call(func, args, line),
             "testing" => self.eval_std_testing_call(func, args, line),
             "os" if func == "run" => Ok(Some(eval_os_run(args))),
@@ -30,56 +31,68 @@ impl Vm<'_> {
         }
     }
 
-    fn eval_std_log_call(&mut self, func: &str, args: &[Value]) -> Option<Value> {
+    fn eval_std_log_call(
+        &mut self,
+        func: &str,
+        args: &[Value],
+        source_line: usize,
+    ) -> Result<Option<Value>, Control> {
         if func == "set_level" {
             let lvl = args.first().map_or_else(String::new, show_value);
-            self.log_level = crate::eval::parse_log_level(&lvl);
-            return Some(Value::Void);
+            let Some(parsed) = parse_strict_log_level(&lvl) else {
+                return Ok(Some(Value::Err {
+                    kind: "LogError".to_owned(),
+                    message: prpl_diag::native::INVALID_LOG_LEVEL.to_owned(),
+                    fields: BTreeMap::new(),
+                }));
+            };
+            self.log_level = parsed;
+            return Ok(Some(Value::Void));
         }
         if func == "child" {
             let out = match args.first() {
                 Some(Value::Record(r)) => Value::Record(r.clone()),
                 _ => Value::Record(IndexMap::new()),
             };
-            return Some(out);
+            return Ok(Some(out));
         }
         let level_num: u8 = match func {
             "debug" => 20,
             "info" => 30,
             "warn" => 40,
             "error" => 50,
-            _ => return None,
+            _ => return Ok(None),
         };
         if level_num < self.log_level {
-            return Some(Value::Text(String::new()));
+            return Ok(Some(Value::Text(String::new())));
         }
         let msg = args.first().map_or_else(String::new, show_value);
-        let mut obj = serde_json::Map::new();
-        obj.insert("level".to_owned(), serde_json::json!(level_num));
-        obj.insert(
-            "time".to_owned(),
-            serde_json::json!(super::monotonic_now_ns() / 1_000_000),
-        );
-        obj.insert("msg".to_owned(), serde_json::json!(msg));
+        let mut obj = IndexMap::new();
+        obj.insert("level".to_owned(), Value::Int(i64::from(level_num)));
+        let time = if self.cfg.test_mode {
+            0
+        } else {
+            i64::try_from(crate::eval::vm_unix_ns() / 1_000_000).unwrap_or(0)
+        };
+        obj.insert("time".to_owned(), Value::Int(time));
+        obj.insert("msg".to_owned(), Value::Text(msg));
         if !self.otel_trace_id.is_empty() {
-            obj.insert("trace_id".to_owned(), serde_json::json!(self.otel_trace_id));
+            obj.insert(
+                "trace_id".to_owned(),
+                Value::Text(self.otel_trace_id.clone()),
+            );
         }
         if let Some(span_id) = self.otel_stack.last() {
-            obj.insert("span_id".to_owned(), serde_json::json!(span_id));
+            obj.insert("span_id".to_owned(), Value::Text(span_id.clone()));
         }
-        if let Some(Value::Record(fields)) = args.get(1) {
-            for (k, v) in fields {
-                if prpl_constants::is_secret_log_key(k) {
-                    obj.insert(k.clone(), serde_json::json!("[REDACTED]"));
-                } else {
-                    obj.insert(k.clone(), vm_val_to_log_json(v));
-                }
-            }
+        let line = super::json_output::log(&obj, args.get(1));
+        if self.cfg.test_mode {
+            self.stderr.push_str(&line);
+            self.stderr.push('\n');
+        } else {
+            self.write_line(&line, source_line)?;
         }
-        let line = serde_json::Value::Object(obj).to_string();
-        self.stdout.push_str(&line);
-        self.stdout.push('\n');
-        Some(Value::Text(line))
+        Ok(Some(Value::Text(line)))
     }
 
     fn eval_std_http_call(
@@ -131,7 +144,6 @@ impl Vm<'_> {
             ("mem", "rss_bytes") => Some(Value::Int(read_process_rss_bytes(self.peak_bytes))),
             ("meta", name) => module_metadata(name),
             ("fs", _) => self.eval_std_fs(func, args),
-            ("regex", _) => self.eval_std_regex(func, args),
             _ => None,
         }
     }
@@ -150,7 +162,7 @@ impl Vm<'_> {
         let rules = items
             .iter()
             .map(|value| match value {
-                Value::Text(rule) => Ok(rule.as_str()),
+                Value::Text(rule) | Value::JsonText(rule) => Ok(rule.as_str()),
                 _ => Err(invalid()),
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -167,7 +179,12 @@ impl Vm<'_> {
     }
 
     fn resolve_http_route(&self, args: &[Value]) -> Value {
-        let [Value::Int(id), Value::Text(method), Value::Text(path)] = args else {
+        let [
+            Value::Int(id),
+            Value::Text(method) | Value::JsonText(method),
+            Value::Text(path) | Value::JsonText(path),
+        ] = args
+        else {
             return Value::Int(-1);
         };
         let result = usize::try_from(*id)
@@ -177,7 +194,7 @@ impl Vm<'_> {
         Value::Int(result.and_then(|i| i64::try_from(i).ok()).unwrap_or(-1))
     }
 
-    fn eval_http_get(&self, args: &[Value], line: usize) -> Result<Value, Control> {
+    fn eval_http_get(&mut self, args: &[Value], line: usize) -> Result<Value, Control> {
         let url = show_value(args.first().unwrap_or(&Value::Void));
         if let Some(mock) = self.http_mocks.get(&url).cloned() {
             if mock.down {
@@ -204,16 +221,21 @@ impl Vm<'_> {
             )));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if url.starts_with("http://") {
+        if url.starts_with("http://") || url.starts_with("https://") {
             return Ok(super::http_client_vm::send_live_http(
-                "GET", &url, None, None, 5000,
+                &mut self.http_pool,
+                "GET",
+                &url,
+                None,
+                None,
+                5000,
             ));
         }
         Ok(unavailable(prpl_diag::native::HTTP_CLIENT_UNAVAILABLE))
     }
 
     fn eval_http_method(
-        &self,
+        &mut self,
         method: &str,
         args: &[Value],
         line: usize,
@@ -226,6 +248,7 @@ impl Vm<'_> {
         {
             let body = args.get(1).map(show_value);
             Ok(super::http_client_vm::send_live_http(
+                &mut self.http_pool,
                 method,
                 &url,
                 None,
@@ -299,7 +322,12 @@ impl Vm<'_> {
         }
     }
 
-    fn eval_http_fetch(&self, args: &[Value], stream: bool, line: usize) -> Result<Value, Control> {
+    fn eval_http_fetch(
+        &mut self,
+        args: &[Value],
+        stream: bool,
+        line: usize,
+    ) -> Result<Value, Control> {
         let url = show_value(args.first().unwrap_or(&Value::Void));
         if self.http_mocks.contains_key(&url) || self.cfg.forbid_io {
             return self.eval_http_get(&[Value::Text(url)], line);
@@ -311,9 +339,9 @@ impl Vm<'_> {
                 _ => None,
             };
             Ok(if stream {
-                super::http_client_vm::send_fetch_stream(&url, init)
+                super::http_client_vm::send_fetch_stream(&mut self.http_pool, &url, init)
             } else {
-                super::http_client_vm::send_fetch(&url, init)
+                super::http_client_vm::send_fetch(&mut self.http_pool, &url, init)
             })
         }
         #[cfg(target_arch = "wasm32")]
@@ -323,7 +351,7 @@ impl Vm<'_> {
         }
     }
 
-    fn eval_http_request(&self, args: &[Value], line: usize) -> Result<Value, Control> {
+    fn eval_http_request(&mut self, args: &[Value], line: usize) -> Result<Value, Control> {
         let Some(Value::Record(opts)) = args.first() else {
             return Ok(unavailable(prpl_diag::native::HTTP_CLIENT_UNAVAILABLE));
         };
@@ -348,6 +376,7 @@ impl Vm<'_> {
                 _ => 5000,
             };
             Ok(super::http_client_vm::send_live_http(
+                &mut self.http_pool,
                 &method,
                 &url,
                 hdrs,
@@ -416,9 +445,7 @@ impl Vm<'_> {
     ) -> std::io::Result<std::net::TcpStream> {
         listener.set_nonblocking(polling)?;
         let (stream, _) = listener.accept()?;
-        if polling {
-            stream.set_nonblocking(false)?;
-        }
+        stream.set_nonblocking(true)?;
         Ok(stream)
     }
 
@@ -484,15 +511,22 @@ impl Vm<'_> {
         &mut self,
         stream: std::net::TcpStream,
         resp: Value,
-        downloads: Option<&str>,
+        limits: super::http_input::Limits<'_>,
         line: usize,
     ) -> Result<(), Control> {
         if let Value::Record(fields) = &resp
-            && let Some(Value::Text(leaf)) = fields.get("download")
+            && let Some(urls) = limits.relays
+            && fields
+                .get("relay_index")
+                .is_some_and(|v| !matches!(v, Value::Null))
         {
-            self.download(stream, downloads, leaf, line)?;
+            super::http_pool::relay(stream, urls, fields);
+        } else if let Value::Record(fields) = &resp
+            && let Some(Value::Text(leaf) | Value::JsonText(leaf)) = fields.get("download")
+        {
+            self.download(stream, limits.downloads, leaf, line)?;
         } else {
-            send_response(stream, resp);
+            send_response(&stream, resp);
         }
         Ok(())
     }
@@ -558,11 +592,9 @@ impl Vm<'_> {
                 Err(error) => return Ok(error),
             };
             let available = self.http_available();
-            let timeout = Some(std::time::Duration::from_secs(5));
-            let _ = stream.set_read_timeout(timeout);
-            let _ = stream.set_write_timeout(timeout);
+            let reader = PollingStream::new(&stream, HTTP_IO_TIMEOUT);
             let (req, reserved, _upload) =
-                match super::http_input::request(&mut rows, &stream, limits, available) {
+                match super::http_input::request(&mut rows, reader, limits, available) {
                     Ok(req) => req,
                     Err(response) => {
                         pending = limits.maintenance.filter(|_| max_requests <= 0);
@@ -576,10 +608,16 @@ impl Vm<'_> {
                 .charge_alloc(reserved, line)
                 .and_then(|()| self.invoke_value(handler.clone(), vec![req], line));
             self.pop_mem_scope(0);
+            if handler_failed(&response) {
+                super::http_input::reject(stream, prpl_constants::http::HANDLER_ERROR);
+                self.complete_request(start_steps, max_requests);
+                pending = limits.maintenance.filter(|_| max_requests <= 0);
+                continue;
+            }
             let response = response?;
             let drain = matches!(&response, Value::Record(fields)
                 if fields.get("drain_maintenance") == Some(&Value::Bool(true)));
-            self.reply_http(stream, response, limits.downloads, line)?;
+            self.reply_http(stream, response, limits, line)?;
             served += 1;
             self.complete_request(start_steps, max_requests);
             // Finite programs still charge the complete drain to their original budget.
@@ -596,8 +634,108 @@ impl Vm<'_> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn send_response(mut stream: std::net::TcpStream, resp: Value) {
+fn handler_failed(result: &Result<Value, Control>) -> bool {
+    // The test runner's step budget applies to the whole process.
+    matches!(result, Err(Control::Fault(fault)) if fault.code != prpl_diag::code::F006)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn response_headers(resp: &Value) -> String {
+    use std::fmt::Write;
+    let mut lines = String::new();
+    let Value::Record(fields) = resp else {
+        return lines;
+    };
+    let Some(Value::Record(headers)) = fields.get("headers") else {
+        return lines;
+    };
+    for (name, value) in headers {
+        if name.is_empty()
+            || !name.bytes().all(|b| b.is_ascii_graphic() && b != b':')
+            || matches!(
+                name.to_ascii_lowercase().as_str(),
+                "connection" | "transfer-encoding" | "content-type" | "content-length"
+            )
+        {
+            continue;
+        }
+        let value = show_value(value);
+        if !value.contains(['\r', '\n', '\0']) {
+            let _ = write!(lines, "{name}: {value}\r\n");
+        }
+    }
+    lines
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const POLL_INITIAL_BACKOFF: std::time::Duration = std::time::Duration::from_millis(1);
+#[cfg(not(target_arch = "wasm32"))]
+const POLL_MAX_BACKOFF: std::time::Duration = std::time::Duration::from_millis(16);
+#[cfg(not(target_arch = "wasm32"))]
+const HTTP_IO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+#[cfg(not(target_arch = "wasm32"))]
+struct PollingStream<'a> {
+    stream: &'a std::net::TcpStream,
+    deadline: std::time::Instant,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<'a> PollingStream<'a> {
+    fn new(stream: &'a std::net::TcpStream, timeout: std::time::Duration) -> Self {
+        let now = std::time::Instant::now();
+        Self {
+            stream,
+            deadline: now.checked_add(timeout).unwrap_or(now),
+        }
+    }
+
+    fn poll<T>(&self, mut op: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+        let mut backoff = POLL_INITIAL_BACKOFF;
+        loop {
+            match op() {
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    let remaining = self
+                        .deadline
+                        .saturating_duration_since(std::time::Instant::now());
+                    if remaining.is_zero() {
+                        return Err(std::io::Error::from(std::io::ErrorKind::TimedOut));
+                    }
+                    std::thread::sleep(backoff.min(remaining));
+                    backoff = backoff.saturating_mul(2).min(POLL_MAX_BACKOFF);
+                }
+                other => return other,
+            }
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl std::io::Read for PollingStream<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let mut stream = self.stream;
+        self.poll(|| std::io::Read::read(&mut stream, buf))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl std::io::Write for PollingStream<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let mut stream = self.stream;
+        self.poll(|| std::io::Write::write(&mut stream, buf))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let mut stream = self.stream;
+        self.poll(|| std::io::Write::flush(&mut stream))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn send_response(stream: &std::net::TcpStream, resp: Value) {
     use std::io::Write;
+    let mut writer = PollingStream::new(stream, HTTP_IO_TIMEOUT);
     if let Value::Record(ref fields) = resp {
         if let Some(sse) = fields.get("sse") {
             let status = match fields.get("status") {
@@ -609,9 +747,9 @@ fn send_response(mut stream: std::net::TcpStream, resp: Value) {
                 "HTTP/1.1 {status} {}\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
                 http_status_reason(status)
             );
-            let _ = stream.write_all(head.as_bytes());
-            let _ = stream.write_all(wire.as_bytes());
-            let _ = stream.flush();
+            let _ = writer.write_all(head.as_bytes());
+            let _ = writer.write_all(wire.as_bytes());
+            let _ = writer.flush();
             return;
         }
         if let Some(chunks) = fields.get("stream") {
@@ -620,7 +758,7 @@ fn send_response(mut stream: std::net::TcpStream, resp: Value) {
                 _ => 200,
             };
             let ct = match fields.get("content_type") {
-                Some(Value::Text(s)) if !s.is_empty() => s.as_str(),
+                Some(Value::Text(s) | Value::JsonText(s)) if !s.is_empty() => s.as_str(),
                 _ => "application/octet-stream",
             };
             let wire = super::http_helpers::format_chunked_wire(chunks);
@@ -628,21 +766,21 @@ fn send_response(mut stream: std::net::TcpStream, resp: Value) {
                 "HTTP/1.1 {status} {}\r\nContent-Type: {ct}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
                 http_status_reason(status)
             );
-            let _ = stream.write_all(head.as_bytes());
-            let _ = stream.write_all(wire.as_bytes());
-            let _ = stream.flush();
+            let _ = writer.write_all(head.as_bytes());
+            let _ = writer.write_all(wire.as_bytes());
+            let _ = writer.flush();
             return;
         }
     }
-    let (status, content_type, resp_body) = extract_http_response(resp);
+    let (status, content_type, resp_body, headers) = extract_http_response(resp);
     let reason = http_status_reason(status);
     let head = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n{headers}\r\n",
         resp_body.len()
     );
-    let _ = stream.write_all(head.as_bytes());
-    let _ = stream.write_all(resp_body.as_bytes());
-    let _ = stream.flush();
+    let _ = writer.write_all(head.as_bytes());
+    let _ = writer.write_all(&resp_body);
+    let _ = writer.flush();
 }
 
 fn module_metadata(name: &str) -> Option<Value> {
@@ -659,70 +797,46 @@ fn module_metadata(name: &str) -> Option<Value> {
     }
 }
 
-fn vm_val_to_log_json(v: &Value) -> serde_json::Value {
-    match v {
-        Value::InputList(xs) => {
-            serde_json::Value::Array(xs.iter().map(vm_val_to_log_json).collect())
-        }
-        Value::FloatList(xs) => serde_json::json!(xs.as_ref()),
-        Value::Unsigned(i) => serde_json::json!(i),
-        Value::Int(i) => serde_json::json!(i),
-        Value::Float(f) => serde_json::json!(f),
-        Value::Bool(b) => serde_json::json!(b),
-        Value::Null | Value::Void => serde_json::Value::Null,
-        Value::Text(s) => serde_json::json!(s),
-        Value::List(xs) => serde_json::Value::Array(xs.iter().map(vm_val_to_log_json).collect()),
-        Value::Record(m) => {
-            let mut obj = serde_json::Map::new();
-            for (k, val) in m {
-                if prpl_constants::is_secret_log_key(k) {
-                    obj.insert(k.clone(), serde_json::json!("[REDACTED]"));
-                } else {
-                    obj.insert(k.clone(), vm_val_to_log_json(val));
-                }
-            }
-            serde_json::Value::Object(obj)
-        }
-        other => serde_json::json!(show_value(other)),
-    }
-}
-
 #[cfg(not(target_arch = "wasm32"))]
-fn extract_http_response(resp: Value) -> (i64, String, String) {
+fn extract_http_response(resp: Value) -> (i64, String, Vec<u8>, String) {
+    let headers = response_headers(&resp);
     match resp {
         Value::Record(m) => {
             let st = m.get("status").map_or(200, |v| as_i64(Some(v)));
             let ct = m
                 .get("content_type")
                 .map_or_else(|| "application/json".to_owned(), show_value);
-            let bd = m.get("body").map_or_else(String::new, show_value);
-            (st, ct, bd)
+            let body = match m.get("body_base64") {
+                Some(Value::Text(s) | Value::JsonText(s)) => {
+                    prpl_stdlib::encoding::base64_decode_bytes(s).ok()
+                }
+                Some(_) => None,
+                None => Some(
+                    m.get("body")
+                        .map_or_else(String::new, show_value)
+                        .into_bytes(),
+                ),
+            };
+            if let Some(bytes) = body
+                && !ct.contains(['\r', '\n', '\0'])
+            {
+                (st, ct, bytes, headers)
+            } else {
+                (500, "text/plain".into(), Vec::new(), String::new())
+            }
         }
         other => (
             200,
             "text/plain; charset=utf-8".to_owned(),
-            show_value(&other),
+            show_value(&other).into_bytes(),
+            headers,
         ),
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn http_status_reason(code: i64) -> &'static str {
-    match code {
-        201 => "Created",
-        204 => "No Content",
-        400 => "Bad Request",
-        401 => "Unauthorized",
-        403 => "Forbidden",
-        404 => "Not Found",
-        405 => "Method Not Allowed",
-        409 => "Conflict",
-        413 => "Payload Too Large",
-        501 => "Not Implemented",
-        503 => "Service Unavailable",
-        500 => "Internal Server Error",
-        _ => "OK",
-    }
+    super::http_client_vm::status_reason(code)
 }
 
 fn unavailable(message: &str) -> Value {
@@ -765,5 +879,59 @@ fn eval_os_run(args: &[Value]) -> Value {
             }
         }
         Value::Record(rec)
+    }
+}
+
+fn parse_strict_log_level(raw: &str) -> Option<u8> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "debug" | "trace" => Some(20),
+        "info" => Some(30),
+        "warn" | "warning" => Some(40),
+        "error" => Some(50),
+        "silent" | "off" => Some(100),
+        _ => None,
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use std::io::{ErrorKind, Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn nonblocking_polling_stream_handles_timeout_and_delayed_read_write() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let addr = listener.local_addr().expect("local addr");
+        let mut client = TcpStream::connect(addr).expect("connect loopback");
+        let mut accepted = Vm::accept_http(&listener, false).expect("accept nonblocking");
+
+        let mut probe = [0u8; 8];
+        let direct_err = accepted.read(&mut probe).expect_err("must be nonblocking");
+        assert_eq!(direct_err.kind(), ErrorKind::WouldBlock);
+
+        let start = Instant::now();
+        let mut poller = PollingStream::new(&accepted, Duration::from_millis(35));
+        let timeout_err = poller.read(&mut probe).expect_err("must time out");
+        assert_eq!(timeout_err.kind(), ErrorKind::TimedOut);
+        assert!(start.elapsed() >= Duration::from_millis(30));
+
+        let writer_handle = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(15));
+            client.write_all(b"ping").expect("client write");
+            let mut reply = [0u8; 4];
+            client.read_exact(&mut reply).expect("client read");
+            reply
+        });
+
+        let mut poller = PollingStream::new(&accepted, Duration::from_millis(500));
+        let mut buf = [0u8; 4];
+        poller.read_exact(&mut buf).expect("delayed read");
+        assert_eq!(&buf, b"ping");
+        poller.write_all(b"pong").expect("nonblocking write");
+        poller.flush().expect("flush");
+
+        assert_eq!(&writer_handle.join().expect("client join"), b"pong");
     }
 }

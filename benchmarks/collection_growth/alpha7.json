@@ -1,0 +1,1105 @@
+{
+  "baseline": true,
+  "address_limit": 2147483648,
+  "host": {
+    "cli": "792c781b74b2c2a637b742bd87cdbc6adc43123b46791ce1453f600d3deb6544",
+    "version": "prpl 1.0.0-alpha.7",
+    "cpu": "AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics",
+    "machine": "x86_64",
+    "kernel": "6.17.0-1033-oem",
+    "cores": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "cc": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "python": "3.12.3",
+    "runner": "a812282b214f3459d564f00342ee2a859a01f43c123a3dbd1e063b4a4fda0c50"
+  },
+  "measurements": [
+    {
+      "engine": "native",
+      "case": "int",
+      "size": 1000,
+      "source": "f7fcbdd27d2e61b103c278488332d84f3be8d3e2e789e3d4702e76e2dd9a5cbf",
+      "samples": [
+        {
+          "elapsed_ns": 4257310,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 172032,
+          "rss_after_build_bytes": 172032
+        },
+        {
+          "elapsed_ns": 3664559,
+          "max_rss_bytes": 2105344,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 172032,
+          "rss_after_build_bytes": 172032
+        },
+        {
+          "elapsed_ns": 11210306,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 172032,
+          "rss_after_build_bytes": 176128
+        }
+      ],
+      "executable": "8d2132d5602df0c5a1ff56a486265fa0fbd18fb171961e65b088000a31707251"
+    },
+    {
+      "engine": "native",
+      "case": "int",
+      "size": 2000,
+      "source": "54f37796f07be25b43a5e8643cc73bc84e391ac85813ca486d7a8375acf695b4",
+      "samples": [
+        {
+          "elapsed_ns": 4051560,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 196608,
+          "rss_after_build_bytes": 196608
+        },
+        {
+          "elapsed_ns": 11141445,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 192512,
+          "rss_after_build_bytes": 196608
+        },
+        {
+          "elapsed_ns": 3767995,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 196608,
+          "rss_after_build_bytes": 196608
+        }
+      ],
+      "executable": "15fb131de1db56f5c479a206720ed2c505df3c9e6bce55b34fb49874b36e0737"
+    },
+    {
+      "engine": "native",
+      "case": "int",
+      "size": 4000,
+      "source": "81d431ca1ad94261255a0744b41c92382e40ddd4887e4d846a81385b98b7884e",
+      "samples": [
+        {
+          "elapsed_ns": 3619152,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 299008,
+          "rss_after_build_bytes": 299008
+        },
+        {
+          "elapsed_ns": 10809077,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 299008,
+          "rss_after_build_bytes": 299008
+        },
+        {
+          "elapsed_ns": 3188418,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 299008,
+          "rss_after_build_bytes": 299008
+        }
+      ],
+      "executable": "776c8ffea4c78d7879dc9297238aceeec08e545ff5eb1967d51a96af498ea333"
+    },
+    {
+      "engine": "vm",
+      "case": "int",
+      "size": 1000,
+      "source": "f7fcbdd27d2e61b103c278488332d84f3be8d3e2e789e3d4702e76e2dd9a5cbf",
+      "samples": [
+        {
+          "elapsed_ns": 17648558,
+          "max_rss_bytes": 30789632,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30900224
+        },
+        {
+          "elapsed_ns": 17590980,
+          "max_rss_bytes": 30240768,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30330880
+        },
+        {
+          "elapsed_ns": 17644951,
+          "max_rss_bytes": 29655040,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 29765632
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "int",
+      "size": 2000,
+      "source": "54f37796f07be25b43a5e8643cc73bc84e391ac85813ca486d7a8375acf695b4",
+      "samples": [
+        {
+          "elapsed_ns": 86287034,
+          "max_rss_bytes": 30621696,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30269440
+        },
+        {
+          "elapsed_ns": 92451509,
+          "max_rss_bytes": 30044160,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 29736960
+        },
+        {
+          "elapsed_ns": 95369386,
+          "max_rss_bytes": 30646272,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30208000
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "int",
+      "size": 4000,
+      "source": "81d431ca1ad94261255a0744b41c92382e40ddd4887e4d846a81385b98b7884e",
+      "samples": [
+        {
+          "elapsed_ns": 514122258,
+          "max_rss_bytes": 31023104,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 31129600
+        },
+        {
+          "elapsed_ns": 425862898,
+          "max_rss_bytes": 31772672,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 31645696
+        },
+        {
+          "elapsed_ns": 430910552,
+          "max_rss_bytes": 31899648,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 31633408
+        }
+      ]
+    },
+    {
+      "engine": "native",
+      "case": "float",
+      "size": 1000,
+      "source": "0a243da0eeb46f0d45a45de080f0c88e97fa8bceafa275b20d91f6ca42732c64",
+      "samples": [
+        {
+          "elapsed_ns": 4288228,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 167936,
+          "rss_after_build_bytes": 167936
+        },
+        {
+          "elapsed_ns": 10019985,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 167936,
+          "rss_after_build_bytes": 172032
+        },
+        {
+          "elapsed_ns": 2555481,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 167936,
+          "rss_after_build_bytes": 167936
+        }
+      ],
+      "executable": "e9d82c974d815612f9fffb96e24ac9dce658243170f98932260599b16b882479"
+    },
+    {
+      "engine": "native",
+      "case": "float",
+      "size": 2000,
+      "source": "de3263c89d86c42b59e23fe62b3fc804e135cec00f105d6af4b5c305c33e177a",
+      "samples": [
+        {
+          "elapsed_ns": 4433983,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 192512,
+          "rss_after_build_bytes": 192512
+        },
+        {
+          "elapsed_ns": 3593414,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 192512,
+          "rss_after_build_bytes": 192512
+        },
+        {
+          "elapsed_ns": 3838748,
+          "max_rss_bytes": 2195456,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 192512,
+          "rss_after_build_bytes": 192512
+        }
+      ],
+      "executable": "57c8e773b445853cfb22953153e7533befb5ca782bc2334bf718637f8f0a8e91"
+    },
+    {
+      "engine": "native",
+      "case": "float",
+      "size": 4000,
+      "source": "0f2e68e0666f39a012f89328202c7081356b8918f6e346a8ef51ede42acc53ef",
+      "samples": [
+        {
+          "elapsed_ns": 4207425,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 290816,
+          "rss_after_build_bytes": 290816
+        },
+        {
+          "elapsed_ns": 9894628,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 290816,
+          "rss_after_build_bytes": 294912
+        },
+        {
+          "elapsed_ns": 3174753,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 294912,
+          "rss_after_build_bytes": 294912
+        }
+      ],
+      "executable": "c4a42d0dc16602e94575e895257ddba3423a2acb8eccf6e8cbef38512b876bce"
+    },
+    {
+      "engine": "vm",
+      "case": "float",
+      "size": 1000,
+      "source": "0a243da0eeb46f0d45a45de080f0c88e97fa8bceafa275b20d91f6ca42732c64",
+      "samples": [
+        {
+          "elapsed_ns": 17933277,
+          "max_rss_bytes": 30216192,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30306304
+        },
+        {
+          "elapsed_ns": 17507923,
+          "max_rss_bytes": 30687232,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30892032
+        },
+        {
+          "elapsed_ns": 17457638,
+          "max_rss_bytes": 30298112,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30224384
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "float",
+      "size": 2000,
+      "source": "de3263c89d86c42b59e23fe62b3fc804e135cec00f105d6af4b5c305c33e177a",
+      "samples": [
+        {
+          "elapsed_ns": 87614376,
+          "max_rss_bytes": 30576640,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30625792
+        },
+        {
+          "elapsed_ns": 96652445,
+          "max_rss_bytes": 30314496,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30326784
+        },
+        {
+          "elapsed_ns": 94403853,
+          "max_rss_bytes": 30818304,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30646272
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "float",
+      "size": 4000,
+      "source": "0f2e68e0666f39a012f89328202c7081356b8918f6e346a8ef51ede42acc53ef",
+      "samples": [
+        {
+          "elapsed_ns": 449557803,
+          "max_rss_bytes": 31297536,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30777344
+        },
+        {
+          "elapsed_ns": 450609522,
+          "max_rss_bytes": 31227904,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30392320
+        },
+        {
+          "elapsed_ns": 432890611,
+          "max_rss_bytes": 31674368,
+          "mem_start": 16,
+          "mem_used": 16,
+          "mem_peak": 16,
+          "rss_after_build_bytes": 30752768
+        }
+      ]
+    },
+    {
+      "engine": "native",
+      "case": "record",
+      "size": 1000,
+      "source": "4a6924b36f39af866fc7be2a01399cba3af56b8772806b81bcba6fd9c5fb084f",
+      "samples": [
+        {
+          "elapsed_ns": 4694536,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 352256,
+          "rss_after_build_bytes": 352256
+        },
+        {
+          "elapsed_ns": 10665436,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 356352,
+          "rss_after_build_bytes": 360448
+        },
+        {
+          "elapsed_ns": 3173330,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 356352,
+          "rss_after_build_bytes": 356352
+        }
+      ],
+      "executable": "dda28101208e645c6122e05f57999de178b2d53f425bb4d569573da806917917"
+    },
+    {
+      "engine": "native",
+      "case": "record",
+      "size": 2000,
+      "source": "5a6225317b845b9ae49f56704a5d7e9d195598f322125ab5099329d0f6ae0e1f",
+      "samples": [
+        {
+          "elapsed_ns": 4625476,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 569344,
+          "rss_after_build_bytes": 569344
+        },
+        {
+          "elapsed_ns": 12003045,
+          "max_rss_bytes": 2113536,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 565248,
+          "rss_after_build_bytes": 569344
+        },
+        {
+          "elapsed_ns": 4328524,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 569344,
+          "rss_after_build_bytes": 573440
+        }
+      ],
+      "executable": "1330a991d1ead4a7bcb4829114e601f021372af18180a25e332b9aaa16910055"
+    },
+    {
+      "engine": "native",
+      "case": "record",
+      "size": 4000,
+      "source": "2c2de7552a94496250ee2d046045775122aff75cafd9d14b7a23efa2fc50300e",
+      "samples": [
+        {
+          "elapsed_ns": 4766312,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 987136,
+          "rss_after_build_bytes": 991232
+        },
+        {
+          "elapsed_ns": 11252717,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 991232,
+          "rss_after_build_bytes": 991232
+        },
+        {
+          "elapsed_ns": 4258482,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 991232,
+          "rss_after_build_bytes": 991232
+        }
+      ],
+      "executable": "83be4018041489ad2a678095dd2973b465a17ccba25fe3feacac7b24e28ae085"
+    },
+    {
+      "engine": "vm",
+      "case": "record",
+      "size": 1000,
+      "source": "4a6924b36f39af866fc7be2a01399cba3af56b8772806b81bcba6fd9c5fb084f",
+      "samples": [
+        {
+          "elapsed_ns": 211827769,
+          "max_rss_bytes": 31744000,
+          "mem_start": 16,
+          "mem_used": 40016,
+          "mem_peak": 40016,
+          "rss_after_build_bytes": 32043008
+        },
+        {
+          "elapsed_ns": 210648019,
+          "max_rss_bytes": 31326208,
+          "mem_start": 16,
+          "mem_used": 40016,
+          "mem_peak": 40016,
+          "rss_after_build_bytes": 31637504
+        },
+        {
+          "elapsed_ns": 208458178,
+          "max_rss_bytes": 31940608,
+          "mem_start": 16,
+          "mem_used": 40016,
+          "mem_peak": 40016,
+          "rss_after_build_bytes": 32047104
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "record",
+      "size": 2000,
+      "source": "5a6225317b845b9ae49f56704a5d7e9d195598f322125ab5099329d0f6ae0e1f",
+      "samples": [
+        {
+          "elapsed_ns": 806626008,
+          "max_rss_bytes": 34459648,
+          "mem_start": 16,
+          "mem_used": 80016,
+          "mem_peak": 80016,
+          "rss_after_build_bytes": 34422784
+        },
+        {
+          "elapsed_ns": 833593061,
+          "max_rss_bytes": 34185216,
+          "mem_start": 16,
+          "mem_used": 80016,
+          "mem_peak": 80016,
+          "rss_after_build_bytes": 34426880
+        },
+        {
+          "elapsed_ns": 876810232,
+          "max_rss_bytes": 34664448,
+          "mem_start": 16,
+          "mem_used": 80016,
+          "mem_peak": 80016,
+          "rss_after_build_bytes": 34897920
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "record",
+      "size": 4000,
+      "source": "2c2de7552a94496250ee2d046045775122aff75cafd9d14b7a23efa2fc50300e",
+      "samples": [
+        {
+          "elapsed_ns": 3185816622,
+          "max_rss_bytes": 39792640,
+          "mem_start": 16,
+          "mem_used": 160016,
+          "mem_peak": 160016,
+          "rss_after_build_bytes": 40103936
+        },
+        {
+          "elapsed_ns": 3107954096,
+          "max_rss_bytes": 38981632,
+          "mem_start": 16,
+          "mem_used": 160016,
+          "mem_peak": 160016,
+          "rss_after_build_bytes": 39235584
+        },
+        {
+          "elapsed_ns": 3061176491,
+          "max_rss_bytes": 38899712,
+          "mem_start": 16,
+          "mem_used": 160016,
+          "mem_peak": 160016,
+          "rss_after_build_bytes": 39346176
+        }
+      ]
+    },
+    {
+      "engine": "native",
+      "case": "text",
+      "size": 1000,
+      "source": "b137e21138d21a4a1e0bbb9829022685f0494f695c234304e88e66da76518b44",
+      "samples": [
+        {
+          "elapsed_ns": 3022996,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 262144,
+          "rss_after_build_bytes": 262144
+        },
+        {
+          "elapsed_ns": 2565181,
+          "max_rss_bytes": 2240512,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 262144,
+          "rss_after_build_bytes": 262144
+        },
+        {
+          "elapsed_ns": 2436818,
+          "max_rss_bytes": 2236416,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 258048,
+          "rss_after_build_bytes": 262144
+        }
+      ],
+      "executable": "8595aa9164b0ea05cb0fd73445e904d50c888184c147181b14b4bd7eb3c5a91c"
+    },
+    {
+      "engine": "native",
+      "case": "text",
+      "size": 2000,
+      "source": "4199f61bd7bc8ece61f0d686c4a61dfdcf14ed106d82d58b9fad083428da9950",
+      "samples": [
+        {
+          "elapsed_ns": 3882782,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 385024,
+          "rss_after_build_bytes": 385024
+        },
+        {
+          "elapsed_ns": 10939616,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 385024,
+          "rss_after_build_bytes": 385024
+        },
+        {
+          "elapsed_ns": 2852173,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 385024,
+          "rss_after_build_bytes": 385024
+        }
+      ],
+      "executable": "084627a58ed5ec32d6c12bf6292b6f8ec4d551b960c5bae0aad8087896006fdc"
+    },
+    {
+      "engine": "native",
+      "case": "text",
+      "size": 4000,
+      "source": "712bbb3e72182b7ef07e5818fc14dd5a1622a2f08a3e12e2e230cd349d981f3f",
+      "samples": [
+        {
+          "elapsed_ns": 4277348,
+          "max_rss_bytes": 2326528,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 622592,
+          "rss_after_build_bytes": 622592
+        },
+        {
+          "elapsed_ns": 10371471,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 622592,
+          "rss_after_build_bytes": 622592
+        },
+        {
+          "elapsed_ns": 7186489,
+          "max_rss_bytes": 2326528,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 618496,
+          "rss_after_build_bytes": 618496
+        }
+      ],
+      "executable": "88da35233af739703a020f06a9f8083c9f6f52ddba96aa5ecb60b0167b111cdd"
+    },
+    {
+      "engine": "vm",
+      "case": "text",
+      "size": 1000,
+      "source": "b137e21138d21a4a1e0bbb9829022685f0494f695c234304e88e66da76518b44",
+      "samples": [
+        {
+          "elapsed_ns": 45100781,
+          "max_rss_bytes": 30060544,
+          "mem_start": 16,
+          "mem_used": 19906,
+          "mem_peak": 19906,
+          "rss_after_build_bytes": 29990912
+        },
+        {
+          "elapsed_ns": 45168559,
+          "max_rss_bytes": 29663232,
+          "mem_start": 16,
+          "mem_used": 19906,
+          "mem_peak": 19906,
+          "rss_after_build_bytes": 29818880
+        },
+        {
+          "elapsed_ns": 47185673,
+          "max_rss_bytes": 30138368,
+          "mem_start": 16,
+          "mem_used": 19906,
+          "mem_peak": 19906,
+          "rss_after_build_bytes": 30232576
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "text",
+      "size": 2000,
+      "source": "4199f61bd7bc8ece61f0d686c4a61dfdcf14ed106d82d58b9fad083428da9950",
+      "samples": [
+        {
+          "elapsed_ns": 190940209,
+          "max_rss_bytes": 31342592,
+          "mem_start": 16,
+          "mem_used": 40906,
+          "mem_peak": 40906,
+          "rss_after_build_bytes": 31031296
+        },
+        {
+          "elapsed_ns": 189866859,
+          "max_rss_bytes": 30871552,
+          "mem_start": 16,
+          "mem_used": 40906,
+          "mem_peak": 40906,
+          "rss_after_build_bytes": 30724096
+        },
+        {
+          "elapsed_ns": 194957506,
+          "max_rss_bytes": 30699520,
+          "mem_start": 16,
+          "mem_used": 40906,
+          "mem_peak": 40906,
+          "rss_after_build_bytes": 30720000
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "text",
+      "size": 4000,
+      "source": "712bbb3e72182b7ef07e5818fc14dd5a1622a2f08a3e12e2e230cd349d981f3f",
+      "samples": [
+        {
+          "elapsed_ns": 696019627,
+          "max_rss_bytes": 32030720,
+          "mem_start": 16,
+          "mem_used": 82906,
+          "mem_peak": 82906,
+          "rss_after_build_bytes": 31584256
+        },
+        {
+          "elapsed_ns": 692222051,
+          "max_rss_bytes": 33095680,
+          "mem_start": 16,
+          "mem_used": 82906,
+          "mem_peak": 82906,
+          "rss_after_build_bytes": 32698368
+        },
+        {
+          "elapsed_ns": 693439827,
+          "max_rss_bytes": 32071680,
+          "mem_start": 16,
+          "mem_used": 82906,
+          "mem_peak": 82906,
+          "rss_after_build_bytes": 31588352
+        }
+      ]
+    },
+    {
+      "engine": "native",
+      "case": "map",
+      "size": 1000,
+      "source": "8b3984665d1a1a0dffcff45d9fad29d93f00007bebefd899b69fb49d19338875",
+      "samples": [
+        {
+          "elapsed_ns": 384629747,
+          "max_rss_bytes": 77725696,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 78753792,
+          "rss_after_build_bytes": 78753792
+        },
+        {
+          "elapsed_ns": 378757022,
+          "max_rss_bytes": 78381056,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 78753792,
+          "rss_after_build_bytes": 78753792
+        },
+        {
+          "elapsed_ns": 368426518,
+          "max_rss_bytes": 78643200,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 78749696,
+          "rss_after_build_bytes": 78749696
+        }
+      ],
+      "executable": "b0e0fe4e2817b020b3f049095bac14ba436f581353752601d7d3f060958edd04"
+    },
+    {
+      "engine": "native",
+      "case": "map",
+      "size": 2000,
+      "source": "d2891de198ed969e12a67d8f8f376bbd1ca60f0110274e53ada66d5b67fb63e1",
+      "samples": [
+        {
+          "elapsed_ns": 2789716063,
+          "max_rss_bytes": 318111744,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 318689280,
+          "rss_after_build_bytes": 318689280
+        },
+        {
+          "elapsed_ns": 2830911493,
+          "max_rss_bytes": 317849600,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 318689280,
+          "rss_after_build_bytes": 318689280
+        },
+        {
+          "elapsed_ns": 2839723699,
+          "max_rss_bytes": 317980672,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 318685184,
+          "rss_after_build_bytes": 318685184
+        }
+      ],
+      "executable": "964987bdeff3e15ee16f57336403a1082f3eca1979baf8470f714244d6dd29d8"
+    },
+    {
+      "engine": "native",
+      "case": "map",
+      "size": 4000,
+      "source": "b9ce03d0cd4abba4a003b1b555d93b9722a87cf99085d283dcba21b12e428109",
+      "samples": [
+        {
+          "elapsed_ns": 21020155779,
+          "max_rss_bytes": 1265238016,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 1265975296,
+          "rss_after_build_bytes": 1265975296
+        },
+        {
+          "elapsed_ns": 20871015436,
+          "max_rss_bytes": 1264975872,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 1265971200,
+          "rss_after_build_bytes": 1265971200
+        },
+        {
+          "elapsed_ns": 21373543846,
+          "max_rss_bytes": 1264844800,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 1265971200,
+          "rss_after_build_bytes": 1265975296
+        }
+      ],
+      "executable": "d9cf91fe99c63fd09fc9b3124cafe29d71405ba8c364a4eee9fd64dcc0c8d900"
+    },
+    {
+      "engine": "vm",
+      "case": "map",
+      "size": 1000,
+      "source": "8b3984665d1a1a0dffcff45d9fad29d93f00007bebefd899b69fb49d19338875",
+      "samples": [
+        {
+          "elapsed_ns": 130421036,
+          "max_rss_bytes": 30269440,
+          "mem_start": 0,
+          "mem_used": 19890,
+          "mem_peak": 19890,
+          "rss_after_build_bytes": 30343168
+        },
+        {
+          "elapsed_ns": 134530840,
+          "max_rss_bytes": 30351360,
+          "mem_start": 0,
+          "mem_used": 19890,
+          "mem_peak": 19890,
+          "rss_after_build_bytes": 30711808
+        },
+        {
+          "elapsed_ns": 139158814,
+          "max_rss_bytes": 30171136,
+          "mem_start": 0,
+          "mem_used": 19890,
+          "mem_peak": 19890,
+          "rss_after_build_bytes": 30408704
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "map",
+      "size": 2000,
+      "source": "d2891de198ed969e12a67d8f8f376bbd1ca60f0110274e53ada66d5b67fb63e1",
+      "samples": [
+        {
+          "elapsed_ns": 526672694,
+          "max_rss_bytes": 31277056,
+          "mem_start": 0,
+          "mem_used": 40890,
+          "mem_peak": 40890,
+          "rss_after_build_bytes": 31129600
+        },
+        {
+          "elapsed_ns": 518009279,
+          "max_rss_bytes": 31330304,
+          "mem_start": 0,
+          "mem_used": 40890,
+          "mem_peak": 40890,
+          "rss_after_build_bytes": 31264768
+        },
+        {
+          "elapsed_ns": 518225210,
+          "max_rss_bytes": 30994432,
+          "mem_start": 0,
+          "mem_used": 40890,
+          "mem_peak": 40890,
+          "rss_after_build_bytes": 30851072
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "map",
+      "size": 4000,
+      "source": "b9ce03d0cd4abba4a003b1b555d93b9722a87cf99085d283dcba21b12e428109",
+      "samples": [
+        {
+          "elapsed_ns": 2104167048,
+          "max_rss_bytes": 32493568,
+          "mem_start": 0,
+          "mem_used": 82890,
+          "mem_peak": 82890,
+          "rss_after_build_bytes": 32227328
+        },
+        {
+          "elapsed_ns": 2100871213,
+          "max_rss_bytes": 32243712,
+          "mem_start": 0,
+          "mem_used": 82890,
+          "mem_peak": 82890,
+          "rss_after_build_bytes": 32206848
+        },
+        {
+          "elapsed_ns": 2102010797,
+          "max_rss_bytes": 32546816,
+          "mem_start": 0,
+          "mem_used": 82890,
+          "mem_peak": 82890,
+          "rss_after_build_bytes": 32227328
+        }
+      ]
+    },
+    {
+      "engine": "native",
+      "case": "set",
+      "size": 1000,
+      "source": "f1f0061fbae54d344540cb4d7c8e8bd6fbaf3e478deb3263cef762507b87fed2",
+      "failed": "['/usr/bin/time', '-q', '-f', '%M', '-o', PosixPath('<work>/peak'), 'prlimit', '--as=2147483648', '--core=0', '--', 'timeout', '-k', '2s', '60s', PosixPath('<work>/case')] returned 2: F008: out of memory (line 0)\n",
+      "max_rss_bytes": 2142109696
+    },
+    {
+      "engine": "native",
+      "case": "set",
+      "size": 2000,
+      "source": "da4926048f4639bec89e91ac7e093062b84d120a17b9d3bad378562b16af9e44",
+      "failed": "['/usr/bin/time', '-q', '-f', '%M', '-o', PosixPath('<work>/peak'), 'prlimit', '--as=2147483648', '--core=0', '--', 'timeout', '-k', '2s', '60s', PosixPath('<work>/case')] returned 2: F008: out of memory (line 0)\n",
+      "max_rss_bytes": 2142240768
+    },
+    {
+      "engine": "native",
+      "case": "set",
+      "size": 4000,
+      "source": "c089fd7ee3ce7dae7683bb1a8352c966a24292f7a4e60ab3197e0b025fc73136",
+      "failed": "['/usr/bin/time', '-q', '-f', '%M', '-o', PosixPath('<work>/peak'), 'prlimit', '--as=2147483648', '--core=0', '--', 'timeout', '-k', '2s', '60s', PosixPath('<work>/case')] returned 2: F008: out of memory (line 0)\n",
+      "max_rss_bytes": 2142765056
+    },
+    {
+      "engine": "vm",
+      "case": "set",
+      "size": 1000,
+      "source": "f1f0061fbae54d344540cb4d7c8e8bd6fbaf3e478deb3263cef762507b87fed2",
+      "samples": [
+        {
+          "elapsed_ns": 5467065954,
+          "max_rss_bytes": 29683712,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 0,
+          "rss_after_build_bytes": 29753344
+        },
+        {
+          "elapsed_ns": 5402818242,
+          "max_rss_bytes": 29974528,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 0,
+          "rss_after_build_bytes": 29958144
+        },
+        {
+          "elapsed_ns": 5377189834,
+          "max_rss_bytes": 29253632,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 0,
+          "rss_after_build_bytes": 29720576
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "set",
+      "size": 2000,
+      "source": "da4926048f4639bec89e91ac7e093062b84d120a17b9d3bad378562b16af9e44",
+      "samples": [
+        {
+          "elapsed_ns": 44283178517,
+          "max_rss_bytes": 29732864,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 0,
+          "rss_after_build_bytes": 30158848
+        },
+        {
+          "elapsed_ns": 42386015209,
+          "max_rss_bytes": 30654464,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 0,
+          "rss_after_build_bytes": 31043584
+        },
+        {
+          "elapsed_ns": 41797025124,
+          "max_rss_bytes": 30662656,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 0,
+          "rss_after_build_bytes": 30793728
+        }
+      ]
+    },
+    {
+      "engine": "vm",
+      "case": "set",
+      "size": 4000,
+      "source": "c089fd7ee3ce7dae7683bb1a8352c966a24292f7a4e60ab3197e0b025fc73136",
+      "failed": "['/usr/bin/time', '-q', '-f', '%M', '-o', PosixPath('<work>/peak'), 'prlimit', '--as=2147483648', '--core=0', '--', 'timeout', '-k', '2s', '60s', PosixPath('<cli>'), 'run', '--level', '2', '--vm', 'case.prpl'] returned 124: ",
+      "max_rss_bytes": 30130176
+    }
+  ]
+}

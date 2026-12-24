@@ -1,5 +1,6 @@
 //! Stateless standard library functions and document codecs.
 use crate::eval::{as_i64, as_u64, extract_floats, json_to_value, validation_err};
+use crate::value::sets::{self, SetIndex};
 use crate::value::{Value, show_value};
 use indexmap::IndexMap;
 use prpl_stdlib::{bits, html, json, stats, text};
@@ -26,7 +27,7 @@ fn eval_std_json_call(func: &str, args: &[Value]) -> Option<Value> {
         }
         "format" => {
             let val = args.first().unwrap_or(&Value::Null);
-            Some(Value::Text(vm_val_to_raw_json(val).to_string()))
+            Some(Value::Text(super::json_output::format(val)))
         }
         _ => None,
     }
@@ -53,6 +54,7 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
     }
     match (module, func) {
         ("bits", f) => eval_bits_call(f, args),
+        ("math", f) => eval_math_call(f, args),
         ("html", "escape") => Some(Value::Text(html::escape(&show_value(
             args.first().unwrap_or(&Value::Void),
         )))),
@@ -111,10 +113,6 @@ fn eval_std_map_call(func: &str, args: &[Value]) -> Option<Value> {
     }
 }
 
-fn value_eq_set(a: &Value, b: &Value) -> bool {
-    show_value(a) == show_value(b) && std::mem::discriminant(a) == std::mem::discriminant(b)
-}
-
 fn list_items_owned(val: Option<&Value>) -> Vec<Value> {
     match val {
         Some(Value::List(xs)) => xs.clone(),
@@ -123,60 +121,58 @@ fn list_items_owned(val: Option<&Value>) -> Vec<Value> {
     }
 }
 
-fn dedup_items(items: Vec<Value>, skip: Option<&Value>) -> Vec<Value> {
-    let mut out = Vec::new();
-    for item in items {
-        if skip.is_some_and(|s| value_eq_set(&item, s)) {
-            continue;
-        }
-        if !out.iter().any(|existing| value_eq_set(existing, &item)) {
-            out.push(item);
-        }
-    }
-    out
-}
-
 fn eval_std_set_call(func: &str, args: &[Value]) -> Option<Value> {
     if func == "new" {
         return Some(Value::List(Vec::new()));
     }
     let a = list_items_owned(args.first());
     match func {
-        "from_list" => Some(Value::List(dedup_items(a, None))),
+        "from_list" => Some(Value::List(sets::unique(a, None))),
         "len" => Some(Value::Int(i64::try_from(a.len()).unwrap_or(0))),
         "has" => {
             let needle = args.get(1).unwrap_or(&Value::Null);
-            Some(Value::Bool(a.iter().any(|x| value_eq_set(x, needle))))
+            Some(Value::Bool(sets::contains(&a, needle)))
         }
         "add" => {
-            let mut out = dedup_items(a, None);
-            if let Some(item) = args.get(1)
-                && !out.iter().any(|x| value_eq_set(x, item))
-            {
-                out.push(item.clone());
+            let mut items = a;
+            if let Some(item) = args.get(1) {
+                items.push(item.clone());
             }
-            Some(Value::List(out))
+            Some(Value::List(sets::unique(items, None)))
         }
-        "remove" => Some(Value::List(dedup_items(a, args.get(1)))),
+        "remove" => Some(Value::List(sets::unique(a, args.get(1)))),
         "union" => {
             let mut combined = a;
             combined.extend(list_items_owned(args.get(1)));
-            Some(Value::List(dedup_items(combined, None)))
+            Some(Value::List(sets::unique(combined, None)))
         }
         "intersection" | "difference" => {
-            let b = list_items_owned(args.get(1));
+            let mut b = SetIndex::default();
+            for v in list_items_owned(args.get(1)) {
+                b.insert(&v);
+            }
             let want_in_b = func == "intersection";
             let filtered = a
                 .into_iter()
-                .filter(|x| b.iter().any(|y| value_eq_set(x, y)) == want_in_b)
+                .filter(|x| b.contains(x) == want_in_b)
                 .collect();
-            Some(Value::List(dedup_items(filtered, None)))
+            Some(Value::List(sets::unique(filtered, None)))
         }
         _ => None,
     }
 }
 
+fn invalid_decimal_operands(func: &str, args: &[Value]) -> bool {
+    args.iter()
+        .any(|arg| matches!(arg, Value::Float(_) | Value::Quantity(..)))
+        || matches!(func, "from_int" | "round" | "div")
+            && !matches!(args.last(), Some(Value::Int(_)))
+}
+
 fn eval_std_decimal_call(func: &str, args: &[Value]) -> Option<Value> {
+    if invalid_decimal_operands(func, args) {
+        return Some(validation_err("", prpl_diag::native::INVALID_DECIMAL));
+    }
     let a = show_value(args.first().unwrap_or(&Value::Void));
     let b = show_value(args.get(1).unwrap_or(&Value::Void));
     let scale = u8::try_from(as_i64(args.get(2).or_else(|| args.get(1)))).unwrap_or(255);
@@ -226,7 +222,7 @@ fn eval_std_iso_call(func: &str, args: &[Value]) -> Option<Value> {
         "url" => prpl_stdlib::iso::url(&raw),
         "ip_addr" => prpl_stdlib::iso::ip_addr(&raw),
         "semver" => prpl_stdlib::iso::semver(&raw),
-        _ => return None,
+        _ => return super::registry::call(func, &raw, args.get(1)),
     };
     Some(match res {
         Ok(text) => Value::Text(text),
@@ -242,6 +238,10 @@ fn eval_std_time_duration(func: &str, a: i64, b: i64) -> Option<Value> {
         "from_hours" => Some(Value::Int(a.saturating_mul(3_600_000))),
         "from_days" => Some(Value::Int(a.saturating_mul(86_400_000))),
         "add_ms" => Some(Value::Int(a.saturating_add(b))),
+        "add_days" => Some(
+            prpl_stdlib::time::add_days(a, b)
+                .map_or_else(|error| validation_err("days", error), Value::Int),
+        ),
         "diff_ms" => Some(Value::Int(a.saturating_sub(b))),
         "to_unix_secs" => Some(Value::Int(a.div_euclid(1_000))),
         _ => None,
@@ -281,10 +281,10 @@ fn eval_std_time_call(func: &str, args: &[Value]) -> Option<Value> {
         }
         "format_rfc3339" => Some(Value::Text(prpl_stdlib::time::format_rfc3339(a))),
         "format_date" => Some(Value::Text(prpl_stdlib::time::format_date(a))),
-        "utc_now_ms" => Some(Value::Int(prpl_stdlib::time::utc_now_ms())),
-        "utc_now_ns" => Some(Value::Int(prpl_stdlib::time::utc_now_ns())),
         "monotonic_ns" => Some(Value::Int(prpl_stdlib::time::monotonic_ns())),
-        _ => eval_std_time_duration(func, a, b).or_else(|| eval_std_time_component(func, a)),
+        _ => eval_std_time_duration(func, a, b)
+            .or_else(|| eval_std_time_component(func, a))
+            .or_else(|| super::temporal::call(func, args)),
     }
 }
 
@@ -315,6 +315,9 @@ fn eval_std_text_call(func: &str, args: &[Value]) -> Option<Value> {
         return Some(v);
     }
     match func {
+        "contains" | "starts_with" | "ends_with" | "slice" => {
+            crate::methods::eval_text_method(&first, func, args.get(1..)?)
+        }
         "trim" => Some(Value::Text(text::trim(&first))),
         "upper" => Some(Value::Text(first.to_uppercase())),
         "lower" => Some(Value::Text(first.to_lowercase())),
@@ -379,12 +382,20 @@ fn eval_std_stats_call(func: &str, args: &[Value]) -> Option<Value> {
 pub(super) fn eval_data_call(func: &str, args: &[Value]) -> Value {
     match args {
         [error @ Value::Err { .. }, _] => error.clone(),
-        [value, Value::Text(format)] if func == "format" => {
+        [value, Value::Text(format) | Value::JsonText(format)] if func == "format" => {
             if !is_document_value(value) {
                 return validation_err(
                     "",
                     prpl_diag::native::EXPECTED_A_FINITE_SCALAR_RECORD_OR_LIST,
                 );
+            }
+            match format.as_str() {
+                "json" => return Value::Text(super::json_output::format(value)),
+                "jsonl" => {
+                    return super::json_output::lines(value)
+                        .map_or_else(|message| validation_err("", message), Value::Text);
+                }
+                _ => {}
             }
             match prpl_stdlib::data::encode(&vm_val_to_raw_json(value), format) {
                 Ok(text) => Value::Text(text),
@@ -392,10 +403,12 @@ pub(super) fn eval_data_call(func: &str, args: &[Value]) -> Value {
             }
         }
         [
-            Value::Text(raw) | Value::Data { raw, .. },
-            Value::Text(format),
+            Value::Text(raw) | Value::JsonText(raw) | Value::Data { raw, .. },
+            Value::Text(format) | Value::JsonText(format),
         ] => match prpl_stdlib::data::decode(raw, format) {
-            Ok(value) => json_to_value(value),
+            Ok(value) => {
+                crate::eval::decoded_value(value, matches!(format.as_str(), "json" | "jsonl"))
+            }
             Err(message) => validation_err("", &message),
         },
         _ => validation_err("", prpl_diag::native::EXPECTED_A_VALUE_AND_A_FORMAT_NAME),
@@ -405,10 +418,12 @@ pub(super) fn eval_data_call(func: &str, args: &[Value]) -> Value {
 fn is_document_value(value: &Value) -> bool {
     match value {
         Value::Text(_)
+        | Value::JsonText(_)
         | Value::Decimal(_)
         | Value::Int(_)
         | Value::Null
         | Value::Bool(_)
+        | Value::Wide(_)
         | Value::Unsigned(_) => true,
         Value::FloatList(xs) => xs.iter().all(|x| x.is_finite()),
         Value::Float(number) => number.is_finite(),
@@ -419,18 +434,19 @@ fn is_document_value(value: &Value) -> bool {
     }
 }
 
-pub(super) fn vm_val_to_raw_json(v: &Value) -> serde_json::Value {
+pub(crate) fn vm_val_to_raw_json(v: &Value) -> serde_json::Value {
     match v {
         Value::InputList(xs) => {
             serde_json::Value::Array(xs.iter().map(vm_val_to_raw_json).collect())
         }
         Value::FloatList(xs) => serde_json::json!(xs.as_ref()),
         Value::Unsigned(i) => serde_json::json!(i),
+        Value::Wide(i) => serde_json::Value::String(i.to_string()),
         Value::Int(i) => serde_json::json!(i),
         Value::Float(f) => serde_json::json!(f),
         Value::Bool(b) => serde_json::json!(b),
         Value::Null | Value::Void => serde_json::Value::Null,
-        Value::Text(s) => serde_json::json!(s),
+        Value::Text(s) | Value::JsonText(s) => serde_json::json!(s),
         Value::List(xs) => serde_json::Value::Array(xs.iter().map(vm_val_to_raw_json).collect()),
         Value::Record(m) => {
             let mut obj = serde_json::Map::new();
@@ -443,27 +459,84 @@ pub(super) fn vm_val_to_raw_json(v: &Value) -> serde_json::Value {
     }
 }
 
-fn eval_bits_call(func: &str, args: &[Value]) -> Option<Value> {
-    match func {
-        "and" => Some(Value::Int(
-            bits::and(as_u64(args.first()), as_u64(args.get(1))).cast_signed(),
-        )),
-        "or" => Some(Value::Int(
-            bits::or(as_u64(args.first()), as_u64(args.get(1))).cast_signed(),
-        )),
-        "xor" => Some(Value::Int(
-            bits::xor(as_u64(args.first()), as_u64(args.get(1))).cast_signed(),
-        )),
-        "not" => Some(Value::Int((!as_u64(args.first())).cast_signed())),
-        "shl" => {
-            let v = as_u64(args.first());
-            let s = u32::try_from(as_u64(args.get(1)) & 63).unwrap_or(0);
-            Some(Value::Int(v.wrapping_shl(s).cast_signed()))
+fn math_operand(op: &str, value: &Value) -> bool {
+    match value {
+        Value::Float(_) | Value::Int(_) => true,
+        Value::Quantity(_, dims) => {
+            dims.is_empty()
+                || (matches!(op, "sin" | "cos" | "tan")
+                    && dims.len() == 1
+                    && dims.get("rad") == Some(&1))
         }
-        "shr" => {
-            let v = as_u64(args.first());
-            let s = u32::try_from(as_u64(args.get(1)) & 63).unwrap_or(0);
-            Some(Value::Int(v.wrapping_shr(s).cast_signed()))
+        _ => false,
+    }
+}
+
+fn eval_math_call(func: &str, args: &[Value]) -> Option<Value> {
+    let (op, single) = prpl_stdlib::math::lookup(func)?;
+    if args.len() != op.arity() {
+        return None;
+    }
+    let mut operands = [0.0; 3];
+    let mut exponent = 0;
+    for (i, arg) in args.iter().enumerate() {
+        if op.name == "ldexp" && i == 1 {
+            let Value::Int(e) = arg else {
+                return None;
+            };
+            exponent = i32::try_from(*e).unwrap_or(if *e < 0 { i32::MIN } else { i32::MAX });
+        } else if math_operand(op.name, arg) {
+            operands[i] = crate::eval::as_f64(Some(arg));
+        } else {
+            return None;
+        }
+    }
+    let (number, exp) = op.evaluate(single, operands, exponent);
+    if let Some(e) = exp {
+        let mut out = IndexMap::new();
+        out.insert("fraction".to_owned(), Value::Float(number));
+        out.insert("exponent".to_owned(), Value::Int(i64::from(e)));
+        return Some(Value::Record(out));
+    }
+    Some(Value::Float(number))
+}
+
+fn eval_bits_call(func: &str, args: &[Value]) -> Option<Value> {
+    let word = as_u64(args.first());
+    let count = u32::try_from(as_u64(args.get(1)) & 63).unwrap_or(0);
+    match func {
+        "rotl" => Some(Value::Int(bits::rotl(word, count).cast_signed())),
+        "rotr" => Some(Value::Int(bits::rotr(word, count).cast_signed())),
+        "popcount" => Some(Value::Int(i64::from(bits::popcount(word)))),
+        "clz" => Some(Value::Int(i64::from(bits::clz(word)))),
+        "ctz" => Some(Value::Int(i64::from(bits::ctz(word)))),
+        "add_carry" | "sub_borrow" if args.len() == 2 => {
+            let other = as_u64(args.get(1));
+            let (field, (value, flag)) = if func == "add_carry" {
+                ("carry", bits::add_carry(word, other))
+            } else {
+                ("borrow", bits::sub_borrow(word, other))
+            };
+            Some(Value::Record(IndexMap::from([
+                ("value".to_owned(), Value::Int(value.cast_signed())),
+                (field.to_owned(), Value::Bool(flag)),
+            ])))
+        }
+        _ => eval_word_arithmetic(func, args, word),
+    }
+}
+
+fn eval_word_arithmetic(func: &str, args: &[Value], word: u64) -> Option<Value> {
+    let other = as_u64(args.get(1));
+    match func {
+        "and" => Some(Value::Int(bits::and(word, other).cast_signed())),
+        "or" => Some(Value::Int(bits::or(word, other).cast_signed())),
+        "xor" => Some(Value::Int(bits::xor(word, other).cast_signed())),
+        "not" => Some(Value::Int((!word).cast_signed())),
+        "shl" | "shr" => {
+            let count = u32::try_from(other & 63).unwrap_or(0);
+            let shift = if func == "shl" { bits::shl } else { bits::shr };
+            Some(Value::Int(shift(word, count).cast_signed()))
         }
         "wrap_add" => Some(Value::Int(bits::wrap_add(
             as_i64(args.first()),
@@ -510,7 +583,7 @@ mod document_tests {
             Value::Text("001".into()),
         ]);
         let record = Value::Record([("values".into(), list)].into_iter().collect());
-        let Value::Text(raw) = json_call("format", record.clone()) else {
+        let (Value::Text(raw) | Value::JsonText(raw)) = json_call("format", record.clone()) else {
             panic!("expected encoded JSON")
         };
         assert_eq!(json_call("parse", Value::Text(raw.clone())), record);

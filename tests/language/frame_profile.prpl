@@ -1,0 +1,33 @@
+use `std/frame` as df
+
+let data = df.read_csv([`x,lone,empty\n3,NA,NA\n1,9,NA\nNA,NA,NA\n2,NA,NA`], [`i64`,`i32`,`f64`], `NA`)
+let summary = df.describe(data, [`empty`,`x`,`lone`])
+print(summary.index, summary.names)
+print(df.values(summary,`x`))
+print(df.values(summary,`lone`), df.isna(summary,`lone`))
+print(df.values(summary,`empty`), df.isna(summary,`empty`))
+let huge = df.read_csv([`x\n1.7e308\n1.7e308`], [`f64`], `NA`)
+let magnitudes = df.describe(huge,[`x`])
+let rendered = df.values(df.astype(magnitudes,`x`,`text`),`x`)
+print(len(rendered[1]), rendered[2], rendered[1] == rendered[6])
+let tiny = df.read_csv([`x\n-1.25e-7\n1.2e18\n5e-324`], [`f64`], `NA`)
+let displays = df.values(df.astype(tiny,`x`,`text`),`x`)
+print(displays[0], displays[1], len(displays[2]))
+
+let spring = df.read_csv([
+    `ts,x\n1743368400000,8\n1743285600000,2\n1743368399999,3\n1743285599999,1`
+], [`i64`,`i64`], `NA`)
+let daily = df.resample(spring, `ts`, `x`, `day`, `Europe/Sofia`, `sum`)
+print(daily.index, df.values(daily,`x`))
+let fall = df.read_csv([
+    `ts,x\n1761515999999,5\n1761426000000,3\n1761516000000,6\n1761425999999,2`
+], [`i64`,`i64`], `NA`)
+let late = df.resample(fall, `ts`, `x`, `day`, `Europe/Sofia`, `mean`)
+print(late.index, df.values(late,`x`))
+let months = df.resample(df.concat(fall,spring), `ts`, `x`, `month`, `Europe/Sofia`, `count`)
+print(months.index, df.values(months,`x`))
+let epoch = df.read_csv([`ts,x\n0,2\n176400000,5`], [`i64`,`i64`], `NA`)
+let before = df.resample(epoch, `ts`, `x`, `day`, `America/New_York`, `max`)
+print(before.index, df.values(before,`x`), df.isna(before,`x`))
+let empty = df.resample(df.head(epoch,0), `ts`, `x`, `day`, `UTC`, `min`)
+print(empty.index, empty.names)

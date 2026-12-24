@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { checkStarterEditors } from "./starter_editor_test.mjs";
@@ -16,14 +16,15 @@ try {
   await page.locator('a[href="README.html#install-and-hello-world"]').first().click();
   const blocks = await page.locator("#install-and-hello-world").evaluate(heading => {
     const found = [];
-    for (let node = heading.nextElementSibling; node && node.tagName !== "H2"; node = node.nextElementSibling) {
+    for (let node = heading.nextElementSibling; node; node = node.nextElementSibling) {
+      if (node.tagName === "H2" && node.id !== "build-your-first-project") break;
       const code = node.querySelector("pre code");
       if (code) found.push(code.textContent.trim());
     }
     return found;
   });
-  const [install, create, run, greeting, test, passed, implementation, unitTest] = blocks;
-  assert.equal(blocks.length, 8);
+  const [install, create, run, greeting, test, passed, build, launch, nativeGreeting, implementation, unitTest] = blocks;
+  assert.equal(blocks.length, 11);
   const filename = basename(archive);
   assert.match(filename, /^prpl-v[0-9A-Za-z.-]+-linux-x86_64\.tar\.gz$/);
   assert.equal(install, `bash install.sh --archive ${filename}\nexport PATH="$HOME/.local/bin:$PATH"`);
@@ -41,6 +42,10 @@ try {
   });
   const cli = join(work, ".local/bin/prpl");
   assert.equal(installLog.trim().split("\n").at(-1), cli);
+  const gateway = join(work, ".local/share/prpl/examples/gateway.zip");
+  assert.deepEqual(readFileSync(gateway), readFileSync("site/benchmarks/gateway.zip"));
+  const peripherals = join(work, ".local/share/prpl/examples/peripherals.zip");
+  assert.deepEqual(readFileSync(peripherals), readFileSync("site/benchmarks/peripherals.zip"));
   const workspace = join(work, "vectors");
   const zip = join(work, ".local/share/prpl/examples/vector_db.zip");
   assert.deepEqual(readFileSync(zip), readFileSync("site/benchmarks/vector_db.zip"));
@@ -64,6 +69,17 @@ try {
   assert.ok(replay(test, "test").split("\n").includes(passed));
   assert.equal(readFileSync(join(project, "hello/greeting.prpl"), "utf8").trim(), implementation);
   assert.equal(readFileSync(join(project, "hello/main_test.prpl"), "utf8").trim(), unitTest);
+  // Expose only the documented compiler prerequisite beyond the clean host environment.
+  const tools = join(work, "tools");
+  mkdirSync(tools);
+  const zig = execFileSync("sh", ["-ec", "command -v zig"], {encoding:"utf8"}).trim();
+  symlinkSync(zig, join(tools, "zig"));
+  env.PATH = tools + ":" + env.PATH;
+  assert.equal(build, "prpl build hello/main.prpl -o greet");
+  replay(build, "build");
+  assert.equal(launch, "./greet");
+  assert.equal(nativeGreeting, greeting);
+  assert.equal(execFileSync(launch, [], {cwd:project, env, encoding:"utf8"}).trim(), nativeGreeting);
   await checkStarterEditors(page, baseUrl, cli, join(project, "hello"));
   console.log("The installer, published starter commands, native LSP, and browser autocomplete passed.");
 } finally {

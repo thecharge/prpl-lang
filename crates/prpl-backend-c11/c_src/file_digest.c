@@ -74,10 +74,9 @@ static prpl_val_t pv_digest_hex(const uint32_t state[8]) {
     return pv_text(result);
 }
 
-static prpl_val_t pv_text_digest(const char *text) {
+static prpl_val_t pv_text_digest(const char *text, size_t size) {
     uint32_t state[8];
     memcpy(state, pv_digest_initial, sizeof(state));
-    size_t size = strlen(text);
     const uint8_t *bytes = (const uint8_t *)text;
     size_t at = 0;
     while (size - at >= 64) {

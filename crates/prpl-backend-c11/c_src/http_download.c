@@ -7,6 +7,7 @@ typedef struct {
     int file;
     int client;
     bool requested;
+    prpl_relay relay;
 } prpl_download;
 
 static int prpl_download_open(prpl_download *download) {
@@ -60,5 +61,15 @@ static void prpl_download_send(prpl_download *download) {
         }
     }
     close(download->file);
+}
+
+static bool prpl_download_dispatch(prpl_download *download) {
+    if (download->relay.requested)
+        prpl_relay_send(download->client, &download->relay);
+    else if (download->requested)
+        prpl_download_send(download);
+    else
+        return false;
+    return true;
 }
 #endif

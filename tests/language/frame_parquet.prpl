@@ -1,0 +1,24 @@
+use `std/frame` as df
+
+let source = df.read_csv([`a,b\n0,3\nNA,NA`], [`i32`, `i32`], `NA`)
+let file = df.to_parquet(source)
+let b = df.read_parquet(file, [`b`])
+print(file.len, b.names, b.index)
+print(df.values(b, `b`), df.isna(b, `b`))
+let a = df.read_parquet(file, [`a`])
+print(df.values(a, `a`), df.isna(a, `a`))
+let orders = df.read_csv([
+        `name,price,sold,id\n"",1.25,true,-9223372036854775808\nСофия,NA,false,0\n`,
+        `NA,0.0,NA,9223372036854775807\n"hill, east",-4.5,true,NA`
+    ], [`text`, `f64`, `bool`, `i64`], `NA`)
+let subset = df.read_parquet(df.to_parquet(orders), [`id`, `sold`, `name`, `price`])
+print(subset.names, subset.rows)
+print(df.values(subset, `name`), df.isna(subset, `name`))
+print(df.values(subset, `id`), df.isna(subset, `id`))
+print(df.values(subset, `sold`), df.isna(subset, `sold`))
+print(df.values(subset, `price`), df.isna(subset, `price`))
+let empty = df.read_parquet(df.to_parquet(df.head(orders, 0)), [])
+print(empty.names, empty.rows)
+let flags = df.read_csv([`flag\ntrue\nfalse\nNA\ntrue\nfalse\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue`], [`bool`], `NA`)
+let packed = df.read_parquet(df.to_parquet(flags), [])
+print(df.values(packed, `flag`), df.isna(packed, `flag`))

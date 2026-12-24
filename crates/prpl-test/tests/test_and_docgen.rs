@@ -134,7 +134,10 @@ test `add works` {
     assert!(bad_rep.diagnostics.iter().any(|d| d.code == "E044"));
 
     let ok_excl = "@mutate(`debug helper`)\nfn f(): int {\n    return 1 + 2\n}\n";
-    let ok_rep = run_mutation_suite("ok_mut.prpl", ok_excl, &TestRunConfig::default());
+    let empty_rep = run_mutation_suite("ok_mut.prpl", ok_excl, &TestRunConfig::default());
+    assert!(empty_rep.diagnostics.iter().any(|d| d.code == "E041"));
+    let tested = format!("{ok_excl}test `f` {{ assert(f() == 3) }}\n");
+    let ok_rep = run_mutation_suite("ok_mut.prpl", &tested, &TestRunConfig::default());
     assert!(ok_rep.diagnostics.is_empty());
 
     // Type-driven fuzzer catches F004 div by zero on iter 0 (x = 0)

@@ -99,6 +99,15 @@ pub enum SsaInst {
         /// Stored SSA value.
         val: ValueId,
     },
+    /// A fixed-width integer binding or calculation.
+    Word {
+        /// Declared width and signedness, independent of any literal value.
+        format: prpl_syntax::bitwise::IntFormat,
+        /// Operands are SSA references in evaluation order.
+        operation: crate::PirWord<ValueId>,
+        /// Source location for the first fault.
+        line: usize,
+    },
     /// Unary operation.
     Unary {
         /// Operator.
@@ -144,8 +153,8 @@ pub enum SsaInst {
     Assert {
         /// Condition value.
         cond: ValueId,
-        /// Failure message.
-        message: String,
+        /// Evaluated failure message.
+        message: ValueId,
         /// Source line.
         line: usize,
     },
@@ -184,11 +193,24 @@ pub enum SsaInst {
     },
     /// Preserve a numeric refinement and its source fault before the value is used.
     CheckRange {
+        /// Declared scalar kind.
+        scalar: prpl_syntax::range_guard::Scalar,
         /// Evaluated operand.
         val: ValueId,
         /// Inclusive endpoints and optional source diagnostic.
         limits: crate::PirLimits,
         /// Source binding line.
+        line: usize,
+    },
+    /// Validate the declared ranges before publishing a value.
+    CheckContract {
+        /// Value evaluated exactly once.
+        val: ValueId,
+        /// Recursive plan shared with the interpreter.
+        guard: prpl_syntax::range_guard::Guard,
+        /// A fallible function can return its error unchanged.
+        fallible: bool,
+        /// Source line of this store, argument or return.
         line: usize,
     },
     /// Validate the final record after spread evaluation.

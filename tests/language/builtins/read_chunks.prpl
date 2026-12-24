@@ -1,5 +1,5 @@
 // reject: read_chunks()
-// lesson: Read a file in blocks. The minimum block size is 1024 bytes.
+// lesson: Read complete lines in blocks of 1024 bytes to 4 MiB. A longer line can extend the requested block. Each line including its ending must fit in 4 MiB. An oversized line reports its starting byte, counting from zero.
 // input: sample
 let parts = read_chunks(`input.txt`, 1024) or exit `read failed`
 for part in parts {

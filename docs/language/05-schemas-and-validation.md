@@ -8,13 +8,6 @@ Attach custom error messages to range bounds like `int(1, 9999, \`id out of boun
 2. Validate untrusted input with `value as Schema`.
 3. Recover cleanly with `or fallback` or `if res is ValidationError`.
 
-```mermaid
-flowchart LR
-    Raw["Untrusted Input"] --> Cast["as Account"]
-    Cast -->|Valid| Typed["Typed Account"]
-    Cast -->|Invalid| Safe["or fallback / is ValidationError"]
-```
-
 ## Verified Schema and Recovery Example
 
 ```prpl

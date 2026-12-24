@@ -1,0 +1,19 @@
+use `std/math`
+
+@gpu
+@allow_mutation(`write the binary32 result to the corresponding output element`)
+fn map_floor(i: int, x: float[], mut y: float[]) {
+    y[i] = math.floor_f32(x[i])
+}
+
+@gpu
+@allow_mutation(`write the binary32 result to the corresponding output element`)
+fn map_trunc(i: int, x: float[], mut y: float[]) {
+    y[i] = math.trunc_f32(x[i])
+}
+
+@gpu
+@allow_mutation(`write the binary32 result to the corresponding output element`)
+fn map_round_even(i: int, x: float[], mut y: float[]) {
+    y[i] = math.round_even_f32(x[i])
+}

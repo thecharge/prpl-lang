@@ -539,9 +539,11 @@ static void test_slab_class_capacity_and_compaction(void) {
     int c0 = prpl_slab_alloc(&cs, sec, 10u, b1, 16u, false);
     int c1 = prpl_slab_alloc(&cs, sec, 11u, b2, 16u, false);
     int c2 = prpl_slab_alloc(&cs, sec, 12u, b3, 16u, false);
-    assert(c0 == 0 && c1 == 1 && c2 == 2);
+    assert(c0 == (int)PRPL_SLAB_MAX_SLOTS && c1 == 1 && c2 == 2);
+    assert(cs.handle_to_slot[(size_t)c0 % PRPL_SLAB_MAX_SLOTS] == 0);
+    assert(!prpl_slab_read(&cs, full_slot, b1, 16u));
     assert(!prpl_slab_read(&cs, -1, b1, 16u));
-    assert(!prpl_slab_read(&cs, (int)PRPL_SLAB_MAX_SLOTS, b1, 16u));
+    assert(!prpl_slab_read(&cs, (int)PRPL_SLAB_MAX_SLOTS + 1, b1, 16u));
     assert(!prpl_slab_read(&cs, c0, b1, 257u));
     /* Free middle slot 1 (leaving slot 0 LIVE and slot 2 LIVE), then compact! */
     prpl_slab_free_region(&cs, 11u);

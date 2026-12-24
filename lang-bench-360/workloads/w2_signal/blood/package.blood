@@ -1,0 +1,5 @@
+Package {
+    name: "w2_blood"
+    version: "0.1.0"
+    entry: "w2_blood.main"
+}

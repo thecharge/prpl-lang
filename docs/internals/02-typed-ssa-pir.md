@@ -1,31 +1,24 @@
-# Internals 2: Typed SSA PIR and Optimizer
-Checked AST modules lower exhaustively into an arena-backed SSA IR called PIR (`prpl-pir`).
-PIR erases physical units after checking and tags every function as `Sync` or `MayWait`.
-A mandatory verifier checks dominance, region lifetimes, and defer bitmask bounds before optimization.
+# Follow a value through optimization
+PRPL lowers checked expressions into an intermediate representation called PIR.
+The optimizer can replace a constant expression with its result.
+A replacement must preserve faults and the order of effects.
 
-```mermaid
-flowchart LR
-    AST["Checked AST"] --> PIR["Typed PIR (PirModule)"]
-    PIR --> SSA["Arena SSA (SsaModule)"]
-    SSA --> Verify["verify_ssa_module (Dominance + Regions + <=64 Defers)"]
-    Verify --> Opt["prpl-opt (Inline, Escape, Bounds, Stream Fusion)"]
-    Opt --> Backends["Native C11 / LLVM / Cranelift / GPU / WASM"]
-```
+Here the shift selects bit three. The second assertion compares it with a precomputed mask.
+The test checks the result. Inspect the optimizer report to see which expressions it folded.
 
 ```prpl
-test `Typed SSA PIR` {
-    let a = 6
-    let b = 7
-    let product = a * b
-    assert(product == 42, `ssa constant folding matches runtime`)
-    print(`pir result = {product}`)
+test `Compare computed and constant masks` {
+    let mask = 1 << 3
+    assert(mask == 8)
+    assert((13 & mask) == (13 & 8))
+    print(`mask={mask}`)
 }
 ```
 
 Output:
 
 ```text
-pir result = 42
+mask=8
 ```
 
-Verified test: `Typed SSA PIR` (`2ef64c975808`).
+Verified test: `Compare computed and constant masks` (`7bd91d90bceb`).

@@ -4,6 +4,7 @@ mod board_lsp;
 pub mod complete;
 pub mod dap;
 pub mod features;
+mod imports;
 mod project;
 pub mod server;
 mod spelling;

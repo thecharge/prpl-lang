@@ -1,8 +1,55 @@
 # PRPL Language Reference
 
-PRPL uses one consistent syntax across three progressive levels.
-End each statement with a newline.
-Every code example below comes from a passing compiler test.
+## Replace one reading
+
+How can you replace one value without changing the original list?
+The sensor recorded 90 instead of 30. Index zero is the first reading, so the mistake sits at index two.
+Save this level 1 program as `readings.prpl`. Run it with `prpl run readings.prpl` or open it in the editor.
+
+```prpl
+let readings = [10, 20, 90, 40, 50]
+let before = readings[..2]
+let after = readings[3..]
+let fixed = [...before, 30, ...after]
+let report = { values: readings, checked: false }
+let reviewed = { ...report, values: fixed, checked: true }
+
+print(before)
+print(after)
+print(reviewed.values)
+print(report.values)
+print(reviewed.values[1..=3])
+print(reviewed.values[-1])
+```
+
+Output:
+
+```text
+[10, 20]
+[40, 50]
+[10, 20, 30, 40, 50]
+[10, 20, 90, 40, 50]
+[20, 30, 40]
+50
+```
+
+Verified test: `Save a corrected report` (`05f76a7994e2`).
+
+| Expression | Indices | Values |
+| --- | --- | --- |
+| `readings[..2]` | 0 and 1, stopping before 2 | `[10, 20]` |
+| `readings[3..]` | 3 and 4, through the end | `[40, 50]` |
+| `reviewed.values[1..=3]` | 1 through 3, including 3 | `[20, 30, 40]` |
+| `reviewed.values[-1]` | Last item, index 4 here | `50` |
+
+Change `[..2]` to `[..3]` and run again. Line three now reads `[10, 20, 90, 30, 40, 50]`.
+The first slice kept the faulty reading at index two. Restore `[..2]` to drop it.
+
+The spread `...before` inserts each item into the list. The record spread `...report` copies fields instead.
+Later fields override the copies. The original report still holds the faulty reading.
+
+The remaining programs use Test at level 2. Open one in the editor to load its fixtures and compare the output.
+Short examples inside tables are fragments.
 
 ## 1. Reserved Keywords
 
@@ -32,7 +79,7 @@ Do not use these words as variable or function names.
 | `cap` | Concurrency | Bound concurrent workers in a `for` loop. | `for id in ids cap 4 { ... }` |
 | `as` | Validation | Validate or cast a value to a target type. | `raw as User` |
 | `is` | Validation | Test a type or unpack an enum variant. | `if res is Status.Ok { ... }` |
-| `or` | Validation | Recover safely from an error or `null`. | `val or 0` |
+| `or` | Logic and recovery | Combine Boolean conditions or handle an absent value. | `ready or cached`, `val or 0` |
 | `test` | Verification | Define a runnable test block. | ``test `adds` { assert(1 + 1 == 2) }`` |
 | `prove` | Verification | Define a formal SMT proof block. | ``prove `abs` { ... }`` |
 | `true` | Literal | Boolean true value. | `let ok = true` |
@@ -42,25 +89,82 @@ Do not use these words as variable or function names.
 ## 2. Operators and Precedence
 
 Operators are listed from highest to lowest precedence.
-Every arithmetic operator checks integer overflow and traps `F002`.
+Checked integer arithmetic reports `F002` on overflow.
 
 | Precedence | Category | Operators | Meaning and Example |
 | :---: | :--- | :--- | :--- |
 | 1 | Member, Index, Call | `x.f`, `x[i]`, `x[a..b]`, `f(a)` | Access field, index, slice, or call. |
-| 2 | **Power** | `^` | Right-associative power: `2^3^2 == 512`, `a + b^2`. |
-| 3 | **Unary** | `-x`, `!x` | Numeric negation (`-7`, `-1.5d`) and boolean NOT (`!ok`). |
-| 4 | Multiplicative | `*`, `/`, `%` | `/` yields `float` or `decimal`; use `div(a, b)` for `int`. |
-| 5 | Additive | `+`, `-` | Checked math; widens `int`/`float` with `decimal`. |
-| 6 | Cast | `as` | Validate or convert: `raw as decimal`, `body as User`. |
-| 7 | Range | `..`, `..=` | Half-open (`0..5`) and inclusive (`0..=5`) ranges. |
-| 8 | Comparison & Type Test | `<`, `<=`, `>`, `>=`, `is` | Ordering and pattern/type checks (`x is Role.Admin`). |
-| 9 | Equality | `==`, `!=` | Structural equality; numeric equality on `decimal`. |
-| 10 | Logical AND | `&&` | Short-circuiting boolean AND. |
-| 11 | Logical OR | `\|\|` | Short-circuiting boolean OR. |
-| 12 | **Ternary** | `cond ? a : b` | Right-associative lazy single-line branch (`x < 0 ? -x : x`). |
-| 13 | Pipeline | `\|>` | Pass left value as first argument: `xs \|> filter(f)`. |
-| 14 | Fallback | `or` | Unwrap error or `null`: `x or 0`, `x or return`, `x or skip`. |
-| 15 | Assignment | `=`, `+=`, `-=`, `*=`, `/=` | Mutate a `let mut` variable. |
+| 2 | Power | `^` | Powers group from the right. `2 ^ 3 ^ 2` gives 512. |
+| 3 | Unary | `-x`, `!x`, `~x` | Negate a number, reverse a Boolean or flip each bit. |
+| 4 | Multiplicative | `*`, `/`, `%` | Use `div(a, b)` for whole number division. |
+| 5 | Additive | `+`, `-` | Add or subtract values. |
+| 6 | Shifts | `<<`, `>>`, `>>>` | `1 << 3` gives 8. |
+| 7 | Cast | `as` | Validate input with `body as User`. |
+| 8 | Range | `..`, `..=` | `0..5` excludes 5. `0..=5` includes it. |
+| 9 | Comparison and type test | `<`, `<=`, `>`, `>=`, `is` | Compare values or check a variant. |
+| 10 | Equality | `==`, `!=` | Compare two values for equality. |
+| 11 | Bitwise AND | `&` | `5 & 3` gives 1. |
+| 12 | Bitwise XOR | `xor` | `5 xor 3` gives 6. |
+| 13 | Bitwise OR | `\|` | `5 \| 3` gives 7. |
+| 14 | Logical AND | `&&` | Stop at the first false condition. |
+| 15 | Logical OR | `\|\|`, `or` | Stop at the first true condition. |
+| 16 | Pipeline | `\|>` | Pass the result as the first argument in `xs \|> filter(f)`. |
+| 17 | Ternary | `cond ? a : b` | Evaluate only the chosen branch. |
+| 18 | Fallback | `or` | Handle absence or errors with `x or 0`, `x or return` or `x or skip`. |
+| 19 | Assignment | `=`, `+=`, `-=`, `*=`, `/=` | Change a mutable variable. |
+
+### Read a permission mask
+
+Each permission occupies one bit. Reading uses bit zero and writing uses bit one.
+Combine flags with `|`. Test one flag with `&`, then compare the result with zero.
+Write parentheses around the mask because equality binds first.
+
+A plain Boolean uses `or` like `||`. If the first condition succeeds, PRPL skips the second.
+An optional Boolean uses `or` for a missing value. An explicit denial therefore stays false.
+In alpha.7 a plain Boolean always kept its first value. Keep only the left expression to preserve that behavior.
+
+```prpl
+test `Check file permissions` {
+    let read_bit = 1
+    let write_bit = 1 << 1
+    let flags = read_bit | write_bit
+    let limited = flags & ~write_bit
+    let can_read = (limited & read_bit) != 0
+    let can_write = (limited & write_bit) != 0
+    let override: bool? = false
+    let missing: bool? = null
+    let allowed = can_write or can_read
+    assert(allowed == (can_write || can_read))
+    assert((flags xor write_bit) == limited)
+    assert((override or allowed) == false)
+    assert(missing or allowed)
+    assert((-8 >> 2) == -2 && (-1 >>> 63) == 1)
+    print(`mask={limited} read={can_read} write={can_write} allowed={allowed}`)
+}
+```
+
+Output:
+
+```text
+mask=1 read=true write=false allowed=true
+```
+
+Verified test: `Check file permissions` (`a1528ddeb901`).
+
+Use a count from zero up to one less than the width of the left operand.
+For `int` that means 0 through 63. For `u8` it means 0 through 7.
+An invalid count raises `F002` at the shift.
+
+| Declaration | Expression | Result | Reason |
+| --- | --- | --- | --- |
+| `let flags: u8 = 255` | `flags << 1` | `254` | The top bit falls off the left edge. |
+| `let delta: i8 = -1` | `delta >> 1` | `-1` | The sign bit fills the gap. |
+| `let delta: i8 = -1` | `delta >>> 1` | `127` | A zero fills the gap. |
+| `let flags: u8 = 1` | `flags << 8` | `F002` | Eight reaches the width of the value. |
+
+Use `i8`, `u8`, `i16`, `u16`, `i32` or `u32` to limit the result to that many bits.
+The engines store a 64-bit pattern as a signed `int`. Full 128-bit and 256-bit shifts remain unavailable.
+The library calls `bits.shl` and `bits.shr` use the low six bits of the count.
 
 ## 3. Progressive Levels
 
@@ -99,9 +203,9 @@ test `Bindings, Functions, and Checked Math` {
     port += 1
     assert(port == 445, `the next port fits the same range`)
     let channels: int(0b0001, 0x10) = 0B10_10
-    let pow_val = 2^3^2
-    let poly = 3 + 4^2
-    let sign = -5 < 0 ? -1 : 1
+    let pow_val = 2 ^ 3 ^ 2
+    let poly = 3 + 4 ^ 2
+    let sign = -5 < 0? -1: 1
     let half = div(20, 2)
     let neg = -half
     assert(channels == 10 && pow_val == 512 && poly == 19, `power and binary bounds`)
@@ -116,7 +220,7 @@ Output:
 port=445 pow=512 poly=19 sign=-1
 ```
 
-Verified test: `Bindings, Functions, and Checked Math` (`e5858cf82773`).
+Verified test: `Bindings, Functions, and Checked Math` (`677686a9ef66`).
 
 ## 5. Exhaustive Type System
 
@@ -133,39 +237,119 @@ PRPL enforces static types at compile time and validates external data at runtim
 | `text`, `char`, `bytes` | `` `hello {name}` `` | Unified UTF-8 backtick strings, Unicode scalars, and raw byte buffers. |
 | `bool`, `null`, `void` | `true`, `false`, `null` | Booleans, optional absence (`T?`), and empty return type. |
 
-### Exact Temporal Types (`std/time`)
+### Work with UTC milliseconds (`std/time`)
 
-| Type | Meaning | Validation / Parsing |
-| :--- | :--- | :--- |
-| `Timestamp` | UTC instant in milliseconds since Unix epoch. | `time.parse_rfc3339(text)` / `time.format_rfc3339(ts)` |
-| `Date` | Calendar date (`YYYY-MM-DD`). | `time.format_date(ts)`, `time.year`, `time.month`, `time.day` |
-| `Time` | Wall-clock time of day (`HH:MM:SS`). | `time.hour`, `time.minute`, `time.second` |
-| `DateTime` | Combined calendar date and wall-clock time. | `time.parse_rfc3339` / `time.add_days` |
-| `Duration` | Signed elapsed span in milliseconds. | `time.diff_ms(a, b)`, `time.add_ms(ts, delta)` |
-| `Timezone` | UTC offset or IANA zone identifier. | `time.utc_offset_minutes(zone)` |
+These operations use signed integers counting milliseconds since 1970-01-01 at midnight UTC.
+Use [the timestamp example](guides/stdlib-reference.html#std-time) to parse a timestamp and advance one UTC day.
 
-### Exact Standard ISO & Network Types (`std/iso`)
+| Task | Call | Result |
+| --- | --- | --- |
+| Read a timestamp | `time.parse_rfc3339(text)` | UTC milliseconds or `ValidationError`. Fractional digits after milliseconds are discarded. |
+| Read a date | `time.parse_date(text)` | Midnight UTC or `ValidationError` for invalid dates. |
+| Show the result | `time.format_rfc3339(ms)`, `time.format_date(ms)` | UTC timestamp or date. |
+| Move by UTC days | `time.add_days(ms, days)` | Each day adds 86,400,000 milliseconds. An out-of-range result gives `ValidationError`. |
+| Add or subtract | `time.add_ms(ms, delta)`, `time.diff_ms(a, b)` | The closest representable integer on overflow. |
+| Change units | `time.from_secs(n)`, `time.from_mins(n)`, `time.from_hours(n)`, `time.from_days(n)` | Milliseconds, limited to the signed integer range. |
+| Read Unix seconds | `time.to_unix_secs(ms)` | Whole seconds rounded down, including before 1970. |
 
-| Type | Standard | Validation Function |
-| :--- | :--- | :--- |
-| `Email` | RFC 5322 / 5321 | `iso.email(text)` |
-| `E164` | ITU-T E.164 phone number | `iso.e164(text)` |
-| `CountryCode` | ISO 3166-1 alpha-2 | `iso.country_code(text)` |
-| `LanguageTag` | BCP 47 / RFC 5646 | `iso.language_tag(text)` |
-| `Currency` | ISO 4217 3-letter code | `iso.currency(text)` |
-| `Iban` | ISO 13616 bank account (Mod-97) | `iso.iban(text)` |
-| `Bic` | ISO 9362 SWIFT/BIC code | `iso.bic(text)` |
-| `Uuid` | RFC 9562 (including UUIDv7) | `iso.uuid(text)` / `iso.uuid_v7()` |
-| `Ulid` | Crockford Base32 ULID | `iso.ulid(text)` |
-| `Url` | RFC 3986 URI / URL | `iso.url(text)` |
-| `IpAddr` | IPv4 / IPv6 address | `iso.ip_addr(text)` |
-| `Cidr` | IPv4 / IPv6 CIDR block | `iso.cidr(text)` |
-| `MacAddr` | IEEE 802 MAC address | `iso.mac_addr(text)` |
-| `Hostname` | RFC 1123 DNS hostname | `iso.hostname(text)` |
-| `SemVer` | Semantic Versioning 2.0.0 | `iso.semver(text)` |
-| `MimeType` | RFC 2045 media type | `iso.mime_type(text)` |
+### Keep a local appointment
 
-See [Types, Units, Decimal & ISO Conversions](guides/types-and-conversions.html) for full conversion and financial examples.
+Use [the Sofia example](guides/stdlib-reference.html#std-time) to convert a UTC instant and schedule tomorrow's meeting.
+The clocks advance overnight. Adding one calendar day keeps noon, while adding 24 hours gives 13:00.
+
+| What you know | What to use |
+| --- | --- |
+| An exact instant | `time.instant(n, unit)` returns `epoch_ms`. |
+| An elapsed interval | `time.duration(n, unit)` returns `elapsed_ms`. A day here means 24 hours. |
+| A calendar date | `time.plain_date(text)` checks the year, month and day, including leap years. |
+| A clock reading | `time.plain_time(text)` accepts `HH:MM:SS` with up to three fractional digits. |
+| A date and clock reading | `time.plain_datetime(text)` joins both with `T`. Its `local_ms` still needs a zone. |
+| An instant and a zone | `time.zoned(ms, zone)` adds local fields and `offset_seconds` east of UTC. |
+
+These calls return a record or `ValidationError`. Exact conversions accept `ns`, `us`, `ms`, `s`, `min`, `h` and `d`.
+They reject overflow and fractions of a millisecond. Zone names follow IANA 2026f for UTC years 1970 through 2100.
+
+Pass `reject` to `time.resolve(local_ms, zone, policy)` when a skipped or repeated reading should fail.
+Choose `earlier` or `later` to select the earlier or later instant during a repeated hour.
+For a skipped hour these choices move the reading backward or forward by the size of the gap.
+Use the same policy with `time.add_calendar_days(ms, days, zone, policy)`.
+
+Use `time.format(ms, zone, pattern)` to display selected fields. Include seconds and milliseconds to preserve them.
+Read the result with `time.parse(text, zone, pattern, policy)`. Parsing requires a year, month and day.
+Missing clock fields default to zero. A signed offset must match the zone and selects the corresponding instant.
+
+| Pattern | Meaning |
+| --- | --- |
+| `%Y-%m-%d` | Four-digit year, two-digit month and two-digit day. |
+| `%H:%M:%S.%L` | Hour from 00 to 23, minutes, seconds and three millisecond digits. |
+| `%z` | Signed offset such as `+02:00`. Historical offsets with extra seconds fail here. |
+| `%%` | One literal percent sign. Other separators match exactly. |
+
+Use each field once. In `%Y-%Q`, the unknown directive gives the error path `pattern[3]`.
+Positions count UTF-8 bytes from zero.
+
+See [Read the clock](guides/stdlib-reference.html#read-the-clock) for offline time, an optional NTP server and handling failed requests.
+
+### Look up countries and currencies (`std/iso`)
+
+Choose a code from `iso.CountryCode` or `iso.CurrencyCode` in the editor.
+Use a lookup when a code comes from a form or file.
+Handle a missing entry with `or` or `is ValidationError` before reading its fields.
+
+| Call | What you get |
+| --- | --- |
+| `iso.countries()` | Countries and territories in two-letter code order. |
+| `iso.country(iso.CountryCode.BG)` | Bulgaria with `code`, `alpha3`, `numeric` and `name`. |
+| `iso.currencies()` | Current currency, fund and special codes in alphabetical order. |
+| `iso.currency_info(iso.CurrencyCode.EUR)` | Euro with `code`, `numeric`, `name` and `minor_units`. |
+| `iso.country_currencies(text)` | Rows with `country`, `currency`, `from`, `to` and `tender`. |
+
+Numeric identifiers are text so leading zeroes survive.
+The yen has zero minor digits. Gold has no defined precision and returns `null`.
+Date ranges can overlap. A historical code can appear in the history after leaving the current currency list.
+See the [executed example](guides/stdlib-reference.html#std-iso) and [data notes](guides/types-and-conversions.html).
+
+### Check the format of a value
+
+| Call | Checks and output |
+| --- | --- |
+| `iso.country_code(text)` | Uppercases two ASCII letters. Accepts unassigned codes. |
+| `iso.currency(text)` | Uppercases three ASCII letters. Accepts unassigned codes. |
+| `iso.email(text)` | Checks a simple ASCII mailbox and lowercases the domain. |
+| `iso.e164(text)` | Checks a plus sign and 7 to 15 digits with a nonzero first digit. |
+| `iso.iban(text)` | Removes whitespace and checks the header, length and Mod-97 remainder. |
+| `iso.uuid(text)` | Checks the hexadecimal groups and lowercases the digits. |
+| `iso.uuid_v4()`, `iso.uuid_v7()` | Generate a version 4 or time-based version 7 identifier. |
+| `iso.url(text)` | Checks a basic HTTP or HTTPS address for a host and forbidden whitespace. |
+| `iso.ip_addr(text)` | Checks an IPv4 or IPv6 address. |
+| `iso.semver(text)` | Checks the numeric core only. Suffixes remain unchecked. |
+| `iso.bic(text)` | Checks 8 or 11 characters, uppercases letters and checks the country. |
+| `iso.language_tag(text)` | Accepts a two or three letter language with optional script and region. |
+| `iso.ulid(text)` | Uppercases 26 Crockford digits after rejecting overflow. |
+| `iso.cidr(text)` | Checks an IP address and prefix length. Preserves host bits. |
+| `iso.mac_addr(text)` | Returns six lowercase hexadecimal octets separated by colons. |
+| `iso.hostname(text)` | Checks ASCII host labels without a final dot. No DNS lookup. |
+| `iso.mime_type(text)` | Lowercases a type and subtype without parameters. |
+
+### Read individual parts
+
+Each call below returns a record or `ValidationError`. Handle the error before selecting fields.
+Use [the worked example](guides/types-and-conversions.html#read-individual-parts) to inspect the results.
+
+| Call | Fields |
+| --- | --- |
+| `iso.phone(text)` | `normalized`, `calling_code`, `national` |
+| `iso.iban_info(text)` | `normalized`, `country`, `check_digits`, `bban` |
+| `iso.bic_info(text)` | `normalized`, `institution`, `country`, `location`, optional `branch` |
+| `iso.email_info(text)` | `normalized`, `local`, `domain` |
+| `iso.uuid_info(text)` | `normalized`, `version`, `variant` |
+| `iso.url_info(text)` | `scheme`, `authority`, `path`, optional `query` and `fragment` |
+| `iso.ip_info(text)` | `version`, `bytes` in network order |
+| `iso.semver_info(text)` | `major`, `minor`, `patch`, optional `prerelease` and `build` |
+
+Version numbers stay as decimal text to avoid overflow.
+`iso.semver_compare(left, right)` returns `-1`, `0` or `1` for two valid versions.
+It ignores build metadata and rejects malformed suffixes.
 
 ## 6. Unified Backtick Strings
 
@@ -206,9 +390,62 @@ Verified test: `Unified Backtick Strings and Templating` (`0d6ce7322c2c`).
 
 ## 7. Lists, Slices, Destructuring, Spreads, and Records
 
-Lists are ordered arrays (`[10, 20, 30]`).
-Slices use `..` (exclusive) and `..=` (inclusive).
-Spread lists with `[...a, ...b]` and records with `{ ...base, field: val }`.
+### Correct a sensor reading
+
+The sensor sent 300 instead of 30 at index two. Keep the first two readings with `[..2]`.
+Skip the faulty value and start the second slice at index three with `[3..]`.
+The spread puts each slice into the new list one element at a time.
+Using `[..=2]` would also copy the faulty value.
+
+The correction function checks both bounds before slicing. Try an index of five to keep the original readings.
+Equal endpoints give an empty slice. With both endpoints missing, `[..]` copies the whole list.
+Use `[::-2]` for every second value in reverse. A zero step causes `F003`.
+
+The updated report replaces the readings and revision after spreading the original fields.
+The nested pattern takes the station name and both end readings. The absent unit defaults to Celsius.
+
+```prpl
+type Station = { name: text, unit?: text }
+
+fn correct(values: int[], index: int, replacement: int): int[] {
+    if index < 0 || index >= values.len { return values }
+    return [...values[..index], replacement, ...values[index + 1..]]
+}
+
+test `Repair one bad reading` {
+    let readings = [10, 20, 300, 40, 50]
+    let fixed = correct(readings, 2, 30)
+    assert(readings[..=2] == [10, 20, 300])
+    assert(fixed == [10, 20, 30, 40, 50])
+    assert(fixed[2..2] == [] && fixed[..] == fixed)
+    assert(correct(readings, -1, 0) == readings)
+    assert(correct(readings, 5, 0) == readings)
+
+    let station: Station = { name: `west` }
+    let report = { station: station, values: readings, revision: 1 }
+    let updated = { ...report, values: fixed, revision: 2 }
+    let { station: { name, unit }, values: [first, ...middle, last] } = updated
+    let scale = unit or `C`
+    assert(report.revision == 1 && updated.revision == 2)
+    assert(middle == [20, 30, 40] && scale == `C`)
+    print(`{name} v{updated.revision} {first}..{last} {scale}`)
+    print(`corrected={fixed} reverse_sample={fixed[::-2]}`)
+}
+```
+
+Output:
+
+```text
+west v2 10..50 C
+corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]
+```
+
+Verified test: `Repair one bad reading` (`be8f4ac3d89c`).
+
+### Compare slice forms
+
+Slices use `..` for an exclusive end and `..=` for an inclusive end.
+An index of `-1` selects the last value.
 
 ```prpl
 test `Lists, Slices, Spreads, and Nested Destructuring` {
@@ -304,6 +541,51 @@ adults=2 err=id must be between 1 and 9999 recovered=1
 
 Verified test: `Multi-Type Spreads and Custom Validation Messages` (`1ecd203dc141`).
 
+### Choose the keys a record accepts
+
+An index like `[key: text]: int` covers every text key, including fields you name.
+That conflicts with a field like ``key_name: `value``` because its value is text.
+Widen the index to accept either an integer or that exact text. The named field still requires its declared value.
+Alternatively, put only the counters in a nested record. A missing counter then needs a default.
+
+For a fixed set of keys, map over a union with `[key in State]`.
+A mapped record defines its own fields. Keep extra named fields in a separate record.
+The patch below makes each field optional. The spread applies the patch after the saved counts.
+
+```prpl
+type Test = { [`test`]: int, [key: text]: int | `value`, `key_name`: `value` }
+
+type Report = { test: int, key_name: `value`, counts: { [key: text]: int } }
+
+type State = `ready` | `waiting` | `failed`
+
+type Counts = { [key in State]: int }
+
+type Patch<T> = { [key in keyof T]?: T[key] }
+
+test `Choose keys for a report` {
+    let row: Test = { test: 2, key_name: `value`, retries: 3 }
+    let label: `value` = row[`key_name`]
+    let report: Report = { test: 2, key_name: label, counts: { retries: 3 } }
+    let retries = report.counts[`retries`] or 0
+    let errors = report.counts[`errors`] or 0
+    let saved: Counts = { ready: 3, waiting: 1, failed: 0 }
+    let patch: Patch<Counts> = { waiting: 2 }
+    let next: Counts = { ...saved, ...patch }
+    assert(retries == 3 && errors == 0)
+    assert(next.ready == 3 && next.waiting == 2 && next.failed == 0)
+    print(`label={label} retries={retries} errors={errors} waiting={next.waiting}`)
+}
+```
+
+Output:
+
+```text
+label=value retries=3 errors=0 waiting=2
+```
+
+Verified test: `Choose keys for a report` (`a3280f725127`).
+
 ## 9. Enums, Enum-Keyed Structures, and Error Recovery
 
 Model closed states with `enum` and unpack payloads with `if x is Variant(...)`.
@@ -347,6 +629,9 @@ test `Explicit Errors, Enums, and Enum-Keyed Maps` {
     let mut extracted = 0
     if outcome is ParseOutcome.Ready(v) {
         extracted = v
+    } else if outcome is ParseOutcome.Missing(reason) {
+        assert(reason.len > 0, `missing values carry an explanation`)
+        extracted = fallback
     }
     let perms = map.new()
         |> map.set(role_key(Role.Admin), `read-write`)
@@ -365,7 +650,7 @@ Output:
 extracted=42 admin=read-write editor=none
 ```
 
-Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`f6164459e0ce`).
+Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`363b4c4734d8`).
 
 ## 10. Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`
 
@@ -516,7 +801,7 @@ test `Physical Units and Native Decimal Equations` {
     let speed = dist / elapsed
     let exact = 0.10d + 0.20d
     let invoice = (19.99d * 3) * (1 + 0.08d)
-    let quad = 1.5d + 2.5d^2
+    let quad = 1.5d + 2.5d ^ 2
     assert(speed == 10.0<m/s>, `meters divided by seconds equals m/s`)
     assert(exact == 0.3d && invoice == 64.7676d && quad == 7.75d, `exact base-10 math`)
     print(`speed={speed} exact={exact} invoice={invoice} quad={quad}`)
@@ -529,7 +814,7 @@ Output:
 speed=10.0 m/s exact=0.30 invoice=64.7676 quad=7.75
 ```
 
-Verified test: `Physical Units and Native Decimal Equations` (`b8d28d4aad90`).
+Verified test: `Physical Units and Native Decimal Equations` (`7c511cbe9370`).
 
 ## 14. Decorators Reference
 
@@ -664,6 +949,39 @@ Verified test: `HTTP Route Decorators, Health, Validation, and Streams` (`ea0abc
 
 ## 17. Packages and `pkg.toml` Configuration
 
+### Give imports local names
+
+The name after `as` belongs to this file. Keep the path in backticks.
+Both modules below export `get`. The name before the dot tells you which one runs.
+Use different names for different imports. If you reuse a name, `E014` points to both declarations.
+
+```prpl
+use `std/map` as limits
+
+use `std/board` as counters
+
+test `Give imports local names` {
+    let quota = limits.set(limits.new(), `west`, 10)
+    let hits: Board<int> = counters.open()
+    counters.put(hits, `west`, 7)
+    let maximum = limits.get(quota, `west`) or 0
+    let used = counters.get(hits, `west`) or 0
+    let remaining = maximum - used
+    assert(remaining == 3)
+    print(`west has {remaining} requests left`)
+}
+```
+
+Output:
+
+```text
+west has 3 requests left
+```
+
+Verified test: `Give imports local names` (`0503359a3cef`).
+
+### Configure a package
+
 Every PRPL package uses one `pkg.toml` manifest in the package root.
 
 ```toml
@@ -674,17 +992,38 @@ level = 2
 
 [capabilities]
 net = true
-fs_read = ["./data"]
-fs_write = ["./out"]
+fs = "read"
 
 [memory]
-backend = "tree"
-budget = "64MB"
-spill = "none"
+preferred = "tree"
+spill_policy = "forbid"
 
 [dependencies]
-shared = { path = "../shared" }
+shared = { path = "../shared", capabilities = { fs = "read" } }
 ```
+
+The compiler checks `[capabilities]` before running a package or building it.
+It checks direct calls and pipelines using the same rules. A standalone script
+without a manifest has all capabilities. An unreadable or malformed manifest
+stops the check with `E050`.
+Omit `fs` or use `fs = "none"` to deny file reads and writes.
+`fs = "read"` permits reads. `fs = "write"` permits both reads and writes.
+These grants cover every path the operating system lets the process access.
+That includes paths outside the package and paths reached through symbolic links.
+Use operating system permissions to restrict the process to a directory.
+The checker rejects unknown keys in `[capabilities]`.
+
+The `shared` package can read a file only if its own manifest also allows
+reads. The compiler takes the intersection of its permissions, the importing
+package's permissions and any limits in the dependency entry. When two imports
+reach the same package, both limits apply. Changing `fs` on the dependency
+entry to `"none"` makes a read in `shared` fail with `E015`.
+
+These compile-time checks do not isolate packages in separate processes.
+An executable does not recheck each package's manifest at every file access.
+
+The `[memory]` settings above express a preference for tree storage and forbid
+spilling. Use `mem.limit` around the work that needs a byte budget.
 
 ## 18. Standard Library, Diagnostics, and Interop
 

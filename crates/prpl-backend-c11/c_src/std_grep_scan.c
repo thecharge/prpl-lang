@@ -17,7 +17,8 @@ enum { PRPL_GREP_CHUNK = 262144, PRPL_GREP_BLOCK = 65536, PRPL_MULTILINE_MAX = 1
 
 typedef struct {
     const prpl_rx_set_t *set;
-    prpl_rx_vm_t *vm;
+    prpl_rx_span_vm_t *vm;
+    prpl_rx_spans spans;
     const prpl_grep_opts_t *opts;
     const char *path;
     prpl_outbuf_t *out;
@@ -120,12 +121,11 @@ static void prpl_grep_json_boundary(prpl_grep_scan *s, bool begin) {
     free(json.data);
 }
 
-static bool prpl_grep_line_matches(const prpl_grep_scan *s, prpl_ctx_slot_t line,
-                                   prpl_span_t *spans, int capacity, int *count) {
+static bool prpl_grep_line_matches(prpl_grep_scan *s, prpl_ctx_slot_t line, int *count) {
     const prpl_grep_opts_t *o = s->opts;
     if (!o->invert && s->spans_required) {
         *count = prpl_collect_line_spans(s->set, s->vm, line.buf, line.len, o->word_re, o->line_re,
-                                         spans, capacity);
+                                         s->quiet_output ? NULL : &s->spans);
         return *count > 0;
     }
     for (int i = 0; i < s->set->count; ++i) {
@@ -134,7 +134,7 @@ static bool prpl_grep_line_matches(const prpl_grep_scan *s, prpl_ctx_slot_t line
             if (prpl_rx_find_span(s->set->progs[i], s->vm, line.buf, line.len, 0, o->word_re,
                                   o->line_re, &start, &end))
                 return !o->invert;
-        } else if (prpl_rx_match_line(s->set->progs[i], s->vm, line.buf, line.len))
+        } else if (prpl_rx_match_line(s->set->progs[i], &s->vm->active, line.buf, line.len))
             return !o->invert;
     }
     return o->invert;
@@ -146,9 +146,12 @@ static bool prpl_grep_scan_lines(prpl_grep_scan *s, uint8_t *buf, size_t size) {
         size_t end = nl ? (size_t)(nl - buf) : size;
         prpl_ctx_slot_t line = {buf + pos, end - pos, ++s->line_number, s->file_offset + pos};
         pos = nl ? end + 1 : size;
-        prpl_span_t spans[128];
         int count = 0;
-        if (!prpl_grep_line_matches(s, line, spans, 128, &count)) {
+        if (!prpl_grep_line_matches(s, line, &count)) {
+            if (count < 0) {
+                s->result.open_err = true;
+                return true;
+            }
             prpl_grep_unmatched(s, line);
             continue;
         }
@@ -160,7 +163,7 @@ static bool prpl_grep_scan_lines(prpl_grep_scan *s, uint8_t *buf, size_t size) {
                 s->json_started = true;
             }
             prpl_grep_before(s);
-            prpl_grep_line(s, line, false, spans, count);
+            prpl_grep_line(s, line, false, s->spans.data, count);
             s->after = s->opts->after_ctx;
         }
         if (prpl_grep_finished(s))
@@ -198,7 +201,7 @@ static bool prpl_grep_scan_literal(prpl_grep_scan *s, uint8_t *buf, size_t size)
         if (s->opts->show_lno)
             s->line_number += 1 + prpl_count_newlines(buf + pos, buf + start);
         pos = nl ? end + 1 : size;
-        if (!rx->is_pure_lit && !prpl_rx_match_line(rx, s->vm, buf + start, end - start))
+        if (!rx->is_pure_lit && !prpl_rx_match_line(rx, &s->vm->active, buf + start, end - start))
             continue;
         ++s->result.matches;
         ++s->result.match_spans;
@@ -329,8 +332,10 @@ static prpl_grep_file_res_t prpl_grep_run_one_file(const prpl_rx_set_t *set, con
     prpl_grep_scan s = {
         .set = set, .opts = o, .path = is_stdin ? "<stdin>" : path, .out = ob, .lines = lines_out};
     s.vm = calloc(1, sizeof(*s.vm));
-    if (!s.vm)
+    if (!s.vm) {
+        s.result.open_err = true;
         return s.result;
+    }
     FILE *fp = is_stdin ? stdin : fopen(path, "rb");
     if (fp) {
         s.quiet_output =
@@ -341,6 +346,7 @@ static prpl_grep_file_res_t prpl_grep_run_one_file(const prpl_rx_set_t *set, con
             fclose(fp);
     } else
         s.result.open_err = true;
+    free(s.spans.data);
     free(s.vm);
     return s.result;
 #else

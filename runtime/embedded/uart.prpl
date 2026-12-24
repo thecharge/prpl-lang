@@ -1,0 +1,73 @@
+use `std/queue`
+
+/// A small example wire format. A physical UART transports the bytes unchanged.
+export type UartFrame = { bytes: int[] }
+
+export type UartReceiver = { capacity: int, pending: Ring<int> }
+
+export type UartFeed = { accepted: int, full: bool, invalid: bool }
+
+export enum UartStatus {
+    Waiting,
+    Frame,
+    Timeout,
+    BadClock,
+    BadSync,
+    BadLength,
+    BadChecksum
+}
+
+export type UartRead = { status: UartStatus, count: int, payload: int[] }
+
+/// 0x7e, byte count, binary payload, additive check byte. The sum after sync is zero modulo 256.
+export fn uart_frame(payload: int[]): UartFrame? {
+    if len(payload) > 255 || !valid_octets(payload) { return null }
+    let mut total = len(payload)
+    for octet in payload { total = total + octet }
+    let check_byte = (256 - total % 256) % 256
+    return { bytes: [126, len(payload), ...payload, check_byte] }
+}
+
+export fn uart_open(capacity: int): UartReceiver? {
+    if capacity < 3 || capacity > 65535 { return null }
+    let pending: Ring<int> = queue.ring(capacity)
+    return { capacity: capacity, pending: pending }
+}
+
+/// Validate before writing. Retain the suffix starting at accepted for a later retry.
+export fn uart_feed(rx: UartReceiver, data: int[]): UartFeed {
+    if !valid_octets(data) { return { accepted: 0, full: false, invalid: true } }
+    let free = rx.capacity - queue.len(rx.pending)
+    let count = free < len(data)? free: len(data)
+    for i in 0..count { queue.push(rx.pending, data[i]) }
+    return { accepted: count, full: count < len(data), invalid: false }
+}
+
+fn uart_consume(rx: UartReceiver, count: int, status: UartStatus): UartRead {
+    for i in 0..count { queue.pop(rx.pending) }
+    return { status: status, count: count, payload: [] }
+}
+
+fn uart_incomplete(rx: UartReceiver, expired: bool, count: int): UartRead {
+    if expired { return uart_consume(rx, count, UartStatus.Timeout) }
+    return { status: UartStatus.Waiting, count: count, payload: [] }
+}
+
+/// Read one buffered message. A complete message takes priority over a timeout.
+/// Count reports wire bytes. A timeout consumes the partial message.
+export fn uart_read(rx: UartReceiver, start: int, timeout: int, now: int): UartRead {
+    let expired = deadline_due(start, timeout, now) or return uart_consume(rx, 0, UartStatus.BadClock)
+    let data = queue.items(rx.pending)
+    if len(data) == 0 { return uart_incomplete(rx, expired, 0) }
+    if data[0] != 126 { return uart_consume(rx, 1, UartStatus.BadSync) }
+    if len(data) == 1 { return uart_incomplete(rx, expired, 1) }
+    let size = data[1] + 3
+    if size > rx.capacity { return uart_consume(rx, 2, UartStatus.BadLength) }
+    if len(data) < size { return uart_incomplete(rx, expired, len(data)) }
+    let mut total = 0
+    for i in 1..size { total = total + data[i] }
+    if total % 256 != 0 { return uart_consume(rx, size, UartStatus.BadChecksum) }
+    let good = uart_consume(rx, size, UartStatus.Frame)
+    if size == 3 { return good }
+    return { ...good, payload: data[2..size - 1] }
+}

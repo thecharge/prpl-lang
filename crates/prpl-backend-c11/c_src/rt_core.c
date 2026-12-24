@@ -33,7 +33,7 @@ static void *prpl_rt_alloc_raw(size_t n) {
     size_t need = n > 0 ? n : 1u;
     void *p = malloc(need);
     if (!p) {
-        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, g_prpl_allocation_line);
         return NULL;
     }
     return p;
@@ -45,14 +45,14 @@ static void *prpl_rt_alloc(size_t n) {
     if (p)
         memset(p, 0, need);
     if (!p) {
-        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, g_prpl_allocation_line);
         return NULL;
     }
     return p;
 }
 #else
-#if !defined(PRPL_MEM_ENGINE_SLAB) && !defined(PRPL_MEM_ENGINE_HEAP) &&                            \
-    !defined(PRPL_MEM_ENGINE_TREE)
+#if !defined(PRPL_PACKAGE_COUNT) && !defined(PRPL_MEM_ENGINE_SLAB) &&                              \
+    !defined(PRPL_MEM_ENGINE_HEAP) && !defined(PRPL_MEM_ENGINE_TREE)
 #define PRPL_MEM_ENGINE_TREE 1
 #endif
 
@@ -115,7 +115,143 @@ static void prpl_rt_init_spill_policy(void) {
 #endif
 }
 
-#if defined(PRPL_MEM_ENGINE_SLAB)
+/* Validate before alignment and leave room for allocator metadata on 32-bit hosts. */
+static size_t prpl_aligned_request(size_t n) {
+    if (n > SIZE_MAX - 65536u || n > (size_t)INT64_MAX - 16u) {
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, g_prpl_allocation_line);
+        return 0;
+    }
+    return ((n ? n : 1u) + 15u) & ~(size_t)15u;
+}
+
+#if defined(PRPL_PACKAGE_COUNT)
+// Independent bump cursors let a caller retain a result in its original package.
+// A mark records every cursor because a nested call can allocate in several packages.
+typedef struct prpl_package_page {
+    struct prpl_package_page *previous;
+    size_t capacity, filled;
+    _Alignas(16) uint8_t bytes[];
+} prpl_package_page;
+
+typedef struct {
+    prpl_package_page *head;
+    size_t used;
+} prpl_cursor;
+
+static PRPL_TLS prpl_cursor prpl_cursors[PRPL_PACKAGE_COUNT];
+static PRPL_TLS size_t prpl_package_id;
+
+typedef struct {
+    prpl_cursor saved[PRPL_PACKAGE_COUNT];
+    int64_t live;
+    prpl_owner *owners;
+    int64_t owned;
+} prpl_arena_mark_t;
+
+static prpl_arena_mark_t prpl_arena_save(void) {
+    prpl_arena_mark_t mark = {
+        .live = g_prpl_live_bytes, .owners = prpl_owners, .owned = prpl_owned_bytes};
+    memcpy(mark.saved, prpl_cursors, sizeof(prpl_cursors));
+    return mark;
+}
+
+static void prpl_cursor_rewind(prpl_cursor *cursor, prpl_cursor mark) {
+    while (cursor->head && cursor->head != mark.head) {
+        prpl_package_page *page = cursor->head;
+        if (g_prpl_spill_forbid)
+            prpl_volatile_zero_rt(page->bytes, cursor->used);
+        prpl_slots_drop(cursor->used);
+        cursor->head = page->previous;
+        cursor->used = cursor->head ? cursor->head->filled : 0;
+        free(page);
+    }
+    if (cursor->used > mark.used) {
+        size_t delta = cursor->used - mark.used;
+        uint8_t *start = cursor->head->bytes + mark.used;
+        if (g_prpl_spill_forbid)
+            prpl_volatile_zero_rt(start, delta);
+        ASAN_POISON_MEMORY_REGION(start, delta);
+        prpl_slots_drop(delta);
+        cursor->used = mark.used;
+    }
+}
+
+static void prpl_arena_rewind(prpl_arena_mark_t mark) {
+    prpl_owner_unwind(mark.owners);
+    if (!prpl_detached_cleanup)
+        pv_mem_release((g_prpl_live_bytes - prpl_owned_bytes) - (mark.live - mark.owned));
+    for (size_t i = 0; i < PRPL_PACKAGE_COUNT; ++i)
+        prpl_cursor_rewind(&prpl_cursors[i], mark.saved[i]);
+    g_prpl_arena_resets++;
+}
+
+static void prpl_rt_thread_cleanup(void) {
+    prpl_owner_unwind(NULL);
+    prpl_release_marks();
+    prpl_cleanup_temp_dirs();
+    for (size_t i = 0; i < PRPL_PACKAGE_COUNT; ++i)
+        prpl_cursor_rewind(&prpl_cursors[i], (prpl_cursor){0});
+}
+
+static size_t prpl_cursor_capacity(prpl_cursor *cursor, size_t need) {
+    switch (prpl_engine[prpl_package_id]) {
+    case PRPL_P_FIXED:
+        if (cursor->head || PRPL_PACKAGE_FIXED_BYTES > SIZE_MAX || need > PRPL_PACKAGE_FIXED_BYTES)
+            return 0;
+        return (size_t)PRPL_PACKAGE_FIXED_BYTES;
+    case PRPL_P_SLAB:
+        if (cursor->head || need > SIZE_MAX - 65536u)
+            return 0;
+        return need + 64u > 8388608u ? need + 65536u : 8388608u;
+    case PRPL_P_HEAP:
+        return need;
+    default:
+        return need > PRPL_TREE_PAGE_BYTES ? need : PRPL_TREE_PAGE_BYTES;
+    }
+}
+
+static void *prpl_rt_alloc_raw(size_t n) {
+    size_t need = prpl_aligned_request(n);
+    if (!need)
+        return NULL;
+    prpl_cursor *cursor = &prpl_cursors[prpl_package_id];
+    size_t capacity = 0;
+    if (!cursor->head || need > cursor->head->capacity - cursor->used) {
+        capacity = prpl_cursor_capacity(cursor, need);
+        if (!capacity || capacity > SIZE_MAX - sizeof(prpl_package_page)) {
+            prpl_fault(PRPL_CODE_F008, PRPL_MSG_SLAB_CAPACITY_EXCEEDED, g_prpl_allocation_line);
+            return NULL;
+        }
+    }
+    prpl_charge_raw(n);
+    prpl_rt_init_spill_policy();
+    if (capacity) {
+        if (!g_prpl_cleanup_registered && !g_prpl_is_worker_thread) {
+            g_prpl_cleanup_registered = true;
+            atexit(prpl_rt_cleanup);
+        }
+        prpl_package_page *page = malloc(sizeof(*page) + capacity);
+        if (!page) {
+            prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, g_prpl_allocation_line);
+            return NULL;
+        }
+        if (cursor->head)
+            cursor->head->filled = cursor->used;
+        page->previous = cursor->head;
+        page->capacity = capacity;
+        cursor->head = page;
+        cursor->used = 0;
+    }
+    void *ptr = cursor->head->bytes + cursor->used;
+    cursor->used += need;
+    ASAN_UNPOISON_MEMORY_REGION(ptr, need);
+    prpl_slots_take(need);
+#ifdef PRPL_PROFILE_SLOTS
+    atomic_fetch_add(&prpl_package_bytes[prpl_package_id], need);
+#endif
+    return ptr;
+}
+#elif defined(PRPL_MEM_ENGINE_SLAB)
 /* ===== Memory Engine: Contiguous Fixed-Block Bump Slab (zero malloc in hot path) ===== */
 #ifndef PRPL_SLAB_BYTES
 #define PRPL_SLAB_BYTES (8u * 1024u * 1024u)
@@ -137,6 +273,7 @@ static void prpl_rt_thread_cleanup(void) {
     prpl_release_marks();
     prpl_cleanup_temp_dirs();
     if (g_prpl_slab_buf) {
+        prpl_slots_drop(g_prpl_slab_used);
         if (g_prpl_spill_forbid && g_prpl_slab_used > 0u) {
             prpl_volatile_zero_rt(g_prpl_slab_buf, g_prpl_slab_used);
         }
@@ -158,6 +295,7 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
     if (!prpl_detached_cleanup)
         pv_mem_release((g_prpl_live_bytes - prpl_owned_bytes) - (mark.live - mark.owned));
     if (g_prpl_slab_buf && mark.used < g_prpl_slab_used) {
+        prpl_slots_drop(g_prpl_slab_used - mark.used);
         if (g_prpl_spill_forbid) {
             prpl_volatile_zero_rt(g_prpl_slab_buf + mark.used, g_prpl_slab_used - mark.used);
         }
@@ -168,6 +306,19 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
 }
 
 static void *prpl_rt_alloc_raw(size_t n) {
+    size_t need = prpl_aligned_request(n);
+    if (!need)
+        return NULL;
+    size_t cap = PRPL_SLAB_BYTES;
+#ifndef PRPL_FIXED_SLAB
+    if (n + 64u > cap)
+        cap = n + 65536u;
+#endif
+    size_t available = g_prpl_slab_buf ? g_prpl_slab_cap - g_prpl_slab_used : cap;
+    if (need > available) {
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_SLAB_CAPACITY_EXCEEDED, g_prpl_allocation_line);
+        return NULL;
+    }
     prpl_charge_raw(n);
     prpl_rt_init_spill_policy();
     if (!g_prpl_slab_buf) {
@@ -175,35 +326,17 @@ static void *prpl_rt_alloc_raw(size_t n) {
             g_prpl_cleanup_registered = true;
             atexit(prpl_rt_cleanup);
         }
-        size_t cap = PRPL_SLAB_BYTES;
-        if (n + 64u > cap)
-            cap = n + 65536u;
         g_prpl_slab_buf = (uint8_t *)malloc(cap);
         if (!g_prpl_slab_buf) {
-            prpl_fault(PRPL_CODE_F008, PRPL_MSG_SLAB_OUT_OF_MEMORY, 0);
+            prpl_fault(PRPL_CODE_F008, PRPL_MSG_SLAB_OUT_OF_MEMORY, g_prpl_allocation_line);
             return NULL;
         }
         g_prpl_slab_cap = cap;
         g_prpl_slab_used = 0;
     }
-    size_t raw = n > 0 ? n : 1u;
-    size_t need = (raw + 15u) & ~(size_t)15u;
-    if (need > g_prpl_slab_cap - g_prpl_slab_used) {
-        prpl_fault(PRPL_CODE_F008, PRPL_MSG_SLAB_CAPACITY_EXCEEDED, 0);
-        return NULL;
-    }
     void *ptr = g_prpl_slab_buf + g_prpl_slab_used;
     g_prpl_slab_used += need;
-    ASAN_UNPOISON_MEMORY_REGION(ptr, need);
-    return ptr;
-}
-
-static void *prpl_rt_alloc(size_t n) {
-    size_t raw = n > 0 ? n : 1u;
-    size_t need = (raw + 15u) & ~(size_t)15u;
-    void *ptr = prpl_rt_alloc_raw(need);
-    if (ptr)
-        memset(ptr, 0, need);
+    prpl_slots_take(need);
     ASAN_UNPOISON_MEMORY_REGION(ptr, need);
     return ptr;
 }
@@ -234,6 +367,7 @@ static void prpl_rt_thread_cleanup(void) {
     g_prpl_heap_head = NULL;
     while (cur) {
         prpl_heap_node_t *next = cur->next;
+        prpl_slots_drop(cur->bytes);
         if (g_prpl_spill_forbid && cur->bytes > 0u) {
             prpl_volatile_zero_rt(cur->data, cur->bytes);
         }
@@ -254,6 +388,7 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
     while (g_prpl_heap_head && g_prpl_heap_head != mark.page) {
         prpl_heap_node_t *node = g_prpl_heap_head;
         g_prpl_heap_head = node->next;
+        prpl_slots_drop(node->bytes);
         if (g_prpl_spill_forbid && node->bytes > 0u) {
             prpl_volatile_zero_rt(node->data, node->bytes);
         }
@@ -263,33 +398,25 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
 }
 
 static void *prpl_rt_alloc_raw(size_t n) {
+    size_t need = prpl_aligned_request(n);
+    if (!need)
+        return NULL;
     prpl_charge_raw(n);
     prpl_rt_init_spill_policy();
     if (!g_prpl_cleanup_registered && !g_prpl_is_worker_thread) {
         g_prpl_cleanup_registered = true;
         atexit(prpl_rt_cleanup);
     }
-    size_t raw = n > 0 ? n : 1u;
-    size_t need = (raw + 15u) & ~(size_t)15u;
     prpl_heap_node_t *node = (prpl_heap_node_t *)malloc(sizeof(prpl_heap_node_t) + need);
     if (!node) {
-        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, g_prpl_allocation_line);
         return NULL;
     }
     node->bytes = need;
     node->next = g_prpl_heap_head;
     g_prpl_heap_head = node;
+    prpl_slots_take(need);
     return node->data;
-}
-
-static void *prpl_rt_alloc(size_t n) {
-    size_t raw = n > 0 ? n : 1u;
-    size_t need = (raw + 15u) & ~(size_t)15u;
-    void *ptr = prpl_rt_alloc_raw(need);
-    if (ptr)
-        memset(ptr, 0, need);
-    ASAN_UNPOISON_MEMORY_REGION(ptr, need);
-    return ptr;
 }
 
 #else
@@ -365,6 +492,7 @@ static void prpl_rt_thread_cleanup(void) {
     g_prpl_tree_head = NULL;
     while (cur) {
         prpl_tree_pg_t *next = cur->next;
+        prpl_slots_drop(cur->used);
         prpl_rt_free_page(cur);
         cur = next;
     }
@@ -372,13 +500,11 @@ static void prpl_rt_thread_cleanup(void) {
 }
 
 static prpl_arena_mark_t prpl_arena_save(void) {
-    prpl_arena_mark_t m;
-    m.owned = prpl_owned_bytes;
-    m.owners = prpl_owners;
-    m.live = g_prpl_live_bytes;
-    m.page = g_prpl_tree_head;
-    m.used = g_prpl_tree_head ? g_prpl_tree_head->used : 0u;
-    return m;
+    return (prpl_arena_mark_t){.owned = prpl_owned_bytes,
+                               .owners = prpl_owners,
+                               .live = g_prpl_live_bytes,
+                               .page = g_prpl_tree_head,
+                               .used = g_prpl_tree_head ? g_prpl_tree_head->used : 0u};
 }
 
 static void prpl_arena_rewind(prpl_arena_mark_t mark) {
@@ -388,6 +514,7 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
     while (g_prpl_tree_head && g_prpl_tree_head != mark.page) {
         prpl_tree_pg_t *pg = g_prpl_tree_head;
         g_prpl_tree_head = pg->next;
+        prpl_slots_drop(pg->used);
         if (pg->cap <= 2u * PRPL_TREE_PAGE_BYTES && g_prpl_tree_cache_len < prpl_spare_pages) {
             if (g_prpl_spill_forbid && pg->used > 0u)
                 prpl_volatile_zero_rt(pg->data, pg->used);
@@ -401,6 +528,7 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
         }
     }
     if (g_prpl_tree_head && g_prpl_tree_head == mark.page && g_prpl_tree_head->used > mark.used) {
+        prpl_slots_drop(g_prpl_tree_head->used - mark.used);
         if (g_prpl_spill_forbid) {
             prpl_volatile_zero_rt(g_prpl_tree_head->data + mark.used,
                                   g_prpl_tree_head->used - mark.used);
@@ -434,29 +562,26 @@ static prpl_tree_pg_t *prpl_take_spare(size_t cap) {
 }
 
 static void *prpl_rt_alloc_raw(size_t n) {
+    size_t need = prpl_aligned_request(n);
+    if (!need)
+        return NULL;
     prpl_charge_raw(n);
     prpl_rt_init_spill_policy();
     if (!g_prpl_cleanup_registered && !g_prpl_is_worker_thread) {
         g_prpl_cleanup_registered = true;
         atexit(prpl_rt_cleanup);
     }
-    size_t raw = n > 0 ? n : 1u;
-    if (raw > SIZE_MAX - 16u) {
-        prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, 0);
-        return NULL;
-    }
-    size_t need = (raw + 15u) & ~(size_t)15u;
     if (!g_prpl_tree_head || need > g_prpl_tree_head->cap - g_prpl_tree_head->used) {
         size_t cap = prpl_page_capacity(need);
         prpl_tree_pg_t *pg = prpl_take_spare(cap);
         if (!pg) {
             if (cap > SIZE_MAX - sizeof(prpl_tree_pg_t)) {
-                prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);
+                prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, g_prpl_allocation_line);
                 return NULL;
             }
             pg = prpl_tree_new_page(cap);
             if (!pg) {
-                prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);
+                prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, g_prpl_allocation_line);
                 return NULL;
             }
             pg->cap = cap;
@@ -467,20 +592,19 @@ static void *prpl_rt_alloc_raw(size_t n) {
     }
     void *ptr = g_prpl_tree_head->data + g_prpl_tree_head->used;
     g_prpl_tree_head->used += need;
+    prpl_slots_take(need);
     ASAN_UNPOISON_MEMORY_REGION(ptr, need);
     return ptr;
 }
 
+#endif
+
 static void *prpl_rt_alloc(size_t n) {
-    size_t raw = n > 0 ? n : 1u;
-    size_t need = (raw + 15u) & ~(size_t)15u;
-    void *ptr = prpl_rt_alloc_raw(need);
+    void *ptr = prpl_rt_alloc_raw(n);
     if (ptr)
-        memset(ptr, 0, need);
-    ASAN_UNPOISON_MEMORY_REGION(ptr, need);
+        memset(ptr, 0, ((n ? n : 1u) + 15u) & ~(size_t)15u);
     return ptr;
 }
-#endif
 #endif
 
 static bool pv_charge_list_allocation(int64_t count, size_t item_size);
@@ -513,6 +637,7 @@ typedef enum {
     PV_NULL = 0,
     PV_INT,
     PV_UINT,
+    PV_WORD,
     PV_FLOAT,
     PV_DECIMAL,
     PV_BOOL,
@@ -550,6 +675,12 @@ typedef prpl_val_t (*prpl_closure_fn_t)(prpl_vrec_t *env, int argc, const prpl_v
 typedef bool (*prpl_step_val_fn_t)(void *frame, prpl_val_t *out);
 
 typedef struct prpl_unwind_frame {
+#ifdef PRPL_PACKAGE_COUNT
+    size_t package;
+#endif
+    int allocation_line;
+    int otel_depth;
+    size_t call_depth;
     uint64_t defer_mask;
     jmp_buf jb;
     struct prpl_unwind_frame *prev;
@@ -564,9 +695,37 @@ typedef struct prpl_mem_budget {
     struct prpl_mem_budget *prev;
 } prpl_mem_budget_t;
 
+static PRPL_TLS int g_prpl_otel_depth = 0;
+static void prpl_otel_unwind_to(int target_depth, bool is_error);
+
 static PRPL_TLS prpl_unwind_frame_t *g_prpl_unwind = NULL;
+
+static inline void prpl_enter_frame(prpl_unwind_frame_t *frame) {
+#ifdef PRPL_PACKAGE_COUNT
+    frame->package = prpl_package_id;
+#endif
+    frame->allocation_line = g_prpl_allocation_line;
+    frame->otel_depth = g_prpl_otel_depth;
+    frame->call_depth = g_prpl_call_depth;
+    g_prpl_unwind = frame;
+}
+
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+static void prpl_jump_to_handler(prpl_unwind_frame_t *frame, int status) {
+#ifdef PRPL_PACKAGE_COUNT
+    prpl_package_id = frame->package;
+#endif
+    g_prpl_allocation_line = frame->allocation_line;
+    g_prpl_call_depth = frame->call_depth;
+    prpl_otel_unwind_to(frame->otel_depth, true);
+    longjmp(frame->jb, status);
+}
+#endif
 static PRPL_TLS prpl_mem_budget_t *g_prpl_mem = NULL;
-static PRPL_TLS int64_t g_prpl_global_budget = -1;
+#ifndef PRPL_PACKAGE_BUDGET
+#define PRPL_PACKAGE_BUDGET (-1LL)
+#endif
+static PRPL_TLS int64_t g_prpl_global_budget = PRPL_PACKAGE_BUDGET;
 
 static PRPL_TLS int64_t g_prpl_allocated_bytes = 0;
 static PRPL_TLS bool g_prpl_in_fault = false;
@@ -574,20 +733,30 @@ static PRPL_TLS const char *g_prpl_fault_code = NULL;
 static PRPL_TLS char g_prpl_fault_msg[256];
 static PRPL_TLS int g_prpl_fault_line = 0;
 
+// Freestanding targets return to generated C after a fault. A later call in
+// the same expression must not run while the caller is unwinding.
+#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)
+#define PRPL_CALL_VALUE(...) (g_prpl_in_fault ? pv_null() : (__VA_ARGS__))
+#else
+#define PRPL_CALL_VALUE(...) (__VA_ARGS__)
+#endif
+
 static void prpl_unwind_raise(const char *code, const char *msg, int line) {
     if (g_prpl_unwind) {
+        // On targets without longjmp the rest of the C expression may still run.
+        if (g_prpl_in_fault)
+            return;
         g_prpl_in_fault = true;
         g_prpl_fault_code = code;
         snprintf(g_prpl_fault_msg, sizeof(g_prpl_fault_msg), "%s", msg ? msg : "");
         g_prpl_fault_line = line;
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
-        longjmp(g_prpl_unwind->jb, 1);
+        prpl_jump_to_handler(g_prpl_unwind, 1);
 #else
         return;
 #endif
     }
-    fprintf(stderr, PRPL_MSG_FAULT_LINE, code, msg ? msg : "", line);
-    exit(2);
+    prpl_uncaught(code, msg ? msg : "", line);
 }
 
 static void prpl_rethrow_fault(void) {
@@ -595,20 +764,53 @@ static void prpl_rethrow_fault(void) {
         return;
     if (g_prpl_unwind) {
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
-        longjmp(g_prpl_unwind->jb, 1);
+        prpl_jump_to_handler(g_prpl_unwind, 1);
 #else
         return;
 #endif
     }
-    fprintf(stderr, PRPL_MSG_FAULT_LINE, g_prpl_fault_code ? g_prpl_fault_code : "F001",
-            g_prpl_fault_msg, g_prpl_fault_line);
-    exit(2);
+    prpl_uncaught(g_prpl_fault_code ? g_prpl_fault_code : PRPL_CODE_F001, g_prpl_fault_msg,
+                  g_prpl_fault_line);
+}
+
+// Each deferred action gets a fresh handler. A failed action must neither
+// cancel earlier actions nor replace a fault already being unwound.
+typedef struct {
+    prpl_unwind_frame_t frame;
+    bool pending;
+    const char *code;
+    char message[sizeof(g_prpl_fault_msg)];
+    int line;
+} prpl_defer_guard_t;
+
+static inline void prpl_begin_defer(prpl_defer_guard_t *guard) {
+    guard->pending = g_prpl_in_fault;
+    if (guard->pending) {
+        guard->code = g_prpl_fault_code;
+        memcpy(guard->message, g_prpl_fault_msg, sizeof(guard->message));
+        guard->line = g_prpl_fault_line;
+        g_prpl_in_fault = false;
+    }
+    guard->frame.prev = g_prpl_unwind;
+    prpl_enter_frame(&guard->frame);
+}
+
+static inline void prpl_end_defer(const prpl_defer_guard_t *guard) {
+    g_prpl_unwind = guard->frame.prev;
+    if (guard->pending) {
+        g_prpl_in_fault = true;
+        g_prpl_fault_code = guard->code;
+        memcpy(g_prpl_fault_msg, guard->message, sizeof(guard->message));
+        g_prpl_fault_line = guard->line;
+    }
 }
 
 static void pv_init_global_budget(void) {
     const char *env = getenv(PRPL_ENV_MEM_BUDGET);
     if (env && env[0]) {
-        g_prpl_global_budget = strtoll(env, NULL, 10);
+        int64_t requested = strtoll(env, NULL, 10);
+        if (requested >= 0 && (g_prpl_global_budget < 0 || requested < g_prpl_global_budget))
+            g_prpl_global_budget = requested;
     }
 }
 
@@ -616,21 +818,15 @@ static void pv_mem_account(int64_t bytes) {
     if (bytes <= 0)
         return;
     if (bytes > INT64_MAX - g_prpl_live_bytes) {
-        prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, 0);
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, g_prpl_allocation_line);
         return;
     }
-    if (bytes > INT64_MAX - g_prpl_allocated_bytes)
-        g_prpl_allocated_bytes = INT64_MAX;
-    else
-        g_prpl_allocated_bytes += bytes;
     if (!g_prpl_mem) {
         if (g_prpl_global_budget >= 0 && bytes > g_prpl_global_budget - g_prpl_live_bytes) {
-            prpl_fault(PRPL_CODE_F008, PRPL_MSG_MEMORY_BUDGET_EXCEEDED_OUTSIDE_MEM_LIMIT, 0);
+            prpl_fault(PRPL_CODE_F008, PRPL_MSG_MEMORY_BUDGET_EXCEEDED_OUTSIDE_MEM_LIMIT,
+                       g_prpl_allocation_line);
             return;
         }
-        prpl_claim(bytes);
-        g_prpl_live_bytes += bytes;
-        return;
     }
     for (prpl_mem_budget_t *b = g_prpl_mem; b != NULL; b = b->prev) {
         if (bytes > b->limit - b->used) {
@@ -641,27 +837,31 @@ static void pv_mem_account(int64_t bytes) {
             g_prpl_in_fault = true;
             g_prpl_fault_code = "MEM_FULL";
             snprintf(g_prpl_fault_msg, sizeof(g_prpl_fault_msg), "memory is full");
-            g_prpl_fault_line = 0;
+            g_prpl_fault_line = g_prpl_allocation_line;
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
             if (g_prpl_unwind)
-                longjmp(g_prpl_unwind->jb, 2);
+                prpl_jump_to_handler(g_prpl_unwind, 2);
             longjmp(b->jb, 2);
 #else
             return;
 #endif
         }
     }
+    prpl_claim(bytes);
+    if (bytes > INT64_MAX - g_prpl_allocated_bytes)
+        g_prpl_allocated_bytes = INT64_MAX;
+    else
+        g_prpl_allocated_bytes += bytes;
     for (prpl_mem_budget_t *b = g_prpl_mem; b != NULL; b = b->prev) {
-        if (b == g_prpl_mem)
-            prpl_claim(bytes);
         b->used += bytes;
     }
     g_prpl_live_bytes += bytes;
+    prpl_observe_charge((uint64_t)g_prpl_live_bytes);
 }
 
 static bool pv_charge_list_allocation(int64_t count, size_t item_size) {
     if (count > (INT64_MAX - 16) / 8 || (uint64_t)count > SIZE_MAX / item_size) {
-        prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, 0);
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, g_prpl_allocation_line);
         return false;
     }
     return !g_prpl_in_fault;
@@ -677,11 +877,23 @@ static void pv_mem_release(int64_t bytes) {
     }
 }
 
+// Preserve the distinction between a document, its string tokens and plain text
+// until an explicit text conversion. This fits in the existing tag word.
+typedef enum { PRPL_PLAIN_TEXT, PRPL_JSON_SOURCE, PRPL_JSON_STRING } prpl_text_origin;
+
 struct prpl_val {
-    prpl_tag_t tag;
+    prpl_tag_t tag : 16;
+    prpl_text_origin origin : 16;
+    union {
+        /* A zero-length list cannot reveal the rank of the declared array. */
+        uint32_t array_rank;
+        /* Nonzero for text with a known byte count, including embedded zeros. */
+        uint32_t text_bytes;
+    };
     union {
         int64_t i;
         uint64_t u;
+        const prpl_word *word;
         double f;
         bool b;
         const char *s;
@@ -700,6 +912,9 @@ struct prpl_val {
         struct {
             prpl_closure_fn_t fn;
             prpl_vrec_t *env;
+#ifdef PRPL_PACKAGE_COUNT
+            size_t package;
+#endif
         } cl;
     } as;
 };
@@ -710,23 +925,46 @@ typedef struct {
     int64_t values[];
 } prpl_int_buffer;
 
+enum {
+    PRPL_WIDE,
+    PRPL_PACK_I8,
+    PRPL_PACK_U8,
+    PRPL_PACK_I16,
+    PRPL_PACK_U16,
+    PRPL_PACK_I32,
+    PRPL_PACK_U32,
+    PRPL_PACK_F32
+};
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) &&                             \
+    !defined(PRPL_EMBEDDED_NO_STD)
+typedef atomic_bool prpl_shared_flag;
+#else
+typedef bool prpl_shared_flag;
+#endif
+
 struct prpl_vlist {
     prpl_marks *marks;
     double *numbers;
     float *singles;
     int8_t *signed_bytes;
+    prpl_str_pool_t *str_pool;
+    prpl_col_list_t *cols;
     bool matrix;
     bool wire_items;
-    prpl_int_buffer *integers;
+    uint8_t packing;
+    bool indexed;
+    prpl_shared_flag shared;
+    union {
+        prpl_int_buffer *integers;
+        void *packed;
+    };
     prpl_val_t *items;
+    union {
+        uint32_t *set_slots;
+        prpl_owner *buffer;
+    };
     int64_t len;
     int64_t cap;
-#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) &&                             \
-    !defined(PRPL_EMBEDDED_NO_STD)
-    atomic_bool shared;
-#else
-    bool shared;
-#endif
 };
 
 typedef struct {
@@ -734,11 +972,17 @@ typedef struct {
     prpl_val_t val;
 } prpl_kv_t;
 
+typedef struct {
+    prpl_owner *buffer;
+    prpl_shared_flag shared;
+} prpl_map_index;
+
 struct prpl_vrec {
     const char *wire_type;
     prpl_kv_t *entries;
     int64_t len;
     int64_t cap;
+    prpl_map_index *map;
 };
 
 struct prpl_venum {

@@ -1,11 +1,19 @@
 //! Lazy stream pipelines, generators, file line/chunk streaming, and `yield`.
 
 use super::{Control, StreamConsumer, StreamStage, Vm};
-use crate::value::{StreamOp, Value, size_deep_value, size_of_value};
+use crate::value::Bindings;
+use crate::value::{StreamOp, Value, size_deep_value};
 use prpl_syntax::ast::{Block, Expr, Pattern};
-use prpl_syntax::bindings::Bindings;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
+
+fn chunk_read_error() -> Control {
+    Control::Fault(crate::value::VmFault::new(
+        prpl_diag::code::F005,
+        0,
+        prpl_diag::native::CANNOT_READ_FILE,
+    ))
+}
 
 impl Vm<'_> {
     pub(crate) fn materialize_stream(&mut self, op: StreamOp) -> Result<Vec<Value>, Control> {
@@ -19,17 +27,42 @@ impl Vm<'_> {
         body: &Block,
         line: usize,
     ) -> Result<Value, Control> {
-        let prev_yield = self.yield_buf.replace(Vec::new());
-        let res = self.drive_stream(op, Some((pat.clone(), body.clone(), line)));
-        let yielded = self.yield_buf.take().unwrap_or_default();
-        self.yield_buf = prev_yield;
-        res?;
-        if yielded.is_empty() && !prpl_syntax::ast::block_has_yield(body) {
-            Ok(Value::Void)
-        } else {
-            let val = Value::List(yielded);
-            self.charge_alloc(size_of_value(&val), line)?;
-            Ok(val)
+        self.drive_stream(op, Some((pat.clone(), body.clone(), line)))?;
+        Ok(Value::Void)
+    }
+
+    fn begin_stream(
+        &mut self,
+        stages: Vec<StreamStage>,
+        for_loop: Option<(Pattern, Block, usize)>,
+        yield_guard: Option<prpl_syntax::range_guard::Guard>,
+    ) {
+        let parent = self.stream_consumer.take();
+        self.stream_consumer = Some(Box::new(StreamConsumer {
+            level: parent.as_ref().map_or(0, |p| p.level + 1),
+            parent,
+            yield_guard,
+            returned: None,
+            caller_base: self.call_base,
+            caller_depth: self.scopes.len(),
+            suspended: Vec::new(),
+            stages,
+            out: Vec::new(),
+            for_loop,
+        }));
+    }
+
+    fn finish_stream(&mut self, term: Option<Control>) -> Result<Vec<Value>, Control> {
+        let Some(consumer) = self.stream_consumer.take() else {
+            return term.map_or_else(|| Ok(Vec::new()), Err);
+        };
+        self.stream_consumer = consumer.parent;
+        match term {
+            None => Ok(consumer.out),
+            Some(Control::StopGenerator(level)) if level == consumer.level => {
+                consumer.returned.map_or(Ok(consumer.out), Err)
+            }
+            Some(other) => Err(other),
         }
     }
 
@@ -42,22 +75,16 @@ impl Vm<'_> {
         let mut cur = op;
         loop {
             match cur {
-                StreamOp::Gen { fd, args, .. } => {
+                StreamOp::Gen { fd, args, line } => {
                     stages.reverse();
-                    let prev = self.stream_consumer.replace(StreamConsumer {
-                        stages,
-                        out: Vec::new(),
-                        for_loop,
+                    let plan = fd.ret.as_ref().and_then(|ret| {
+                        prpl_syntax::range_guard::Guard::compile(&ret.ok_ty, |key| {
+                            self.records.get(key)
+                        })
                     });
-                    let ctrl = self.run_fn_body(&fd, &args);
-                    let consumer = self.stream_consumer.take();
-                    self.stream_consumer = prev;
-                    return match ctrl {
-                        Ok(_) | Err(Control::StopGenerator) => {
-                            Ok(consumer.map_or_else(Vec::new, |c| c.out))
-                        }
-                        Err(other) => Err(other),
-                    };
+                    self.begin_stream(stages, for_loop, plan);
+                    let ctrl = self.run_fn_body(&fd, &args, line);
+                    return self.finish_stream(ctrl.err());
                 }
                 StreamOp::Filter { inner, pred, line } => {
                     stages.push(StreamStage::Filter { pred, line });
@@ -109,11 +136,7 @@ impl Vm<'_> {
         stages: Vec<StreamStage>,
         for_loop: Option<(Pattern, Block, usize)>,
     ) -> Result<Vec<Value>, Control> {
-        let prev = self.stream_consumer.replace(StreamConsumer {
-            stages,
-            out: Vec::new(),
-            for_loop,
-        });
+        self.begin_stream(stages, for_loop, None);
         let term = if let Some(raw) = virtual_content {
             self.feed_virtual_lines(raw)
         } else if path == Some(Path::new("-")) {
@@ -127,12 +150,7 @@ impl Vm<'_> {
         } else {
             None
         };
-        let consumer = self.stream_consumer.take();
-        self.stream_consumer = prev;
-        match term {
-            None | Some(Control::StopGenerator) => Ok(consumer.map_or_else(Vec::new, |c| c.out)),
-            Some(other) => Err(other),
-        }
+        self.finish_stream(term)
     }
 
     fn feed_virtual_lines(&mut self, raw: &str) -> Option<Control> {
@@ -170,36 +188,17 @@ impl Vm<'_> {
         stages: Vec<StreamStage>,
         for_loop: Option<(Pattern, Block, usize)>,
     ) -> Result<Vec<Value>, Control> {
-        let prev = self.stream_consumer.replace(StreamConsumer {
-            stages,
-            out: Vec::new(),
-            for_loop,
-        });
+        self.begin_stream(stages, for_loop, None);
         let term = if let Some(raw) = virtual_content {
-            self.feed_virtual_chunks(raw, chunk_bytes)
+            self.feed_reader_chunks(raw.as_bytes(), chunk_bytes)
         } else if let Some(p) = path
             && let Ok(file) = std::fs::File::open(p)
         {
             self.feed_reader_chunks(BufReader::with_capacity(65_536, file), chunk_bytes)
         } else {
-            None
+            Some(chunk_read_error())
         };
-        let consumer = self.stream_consumer.take();
-        self.stream_consumer = prev;
-        match term {
-            None | Some(Control::StopGenerator) => Ok(consumer.map_or_else(Vec::new, |c| c.out)),
-            Some(other) => Err(other),
-        }
-    }
-
-    fn feed_virtual_chunks(&mut self, raw: &str, chunk_bytes: usize) -> Option<Control> {
-        let mut acc = String::with_capacity(chunk_bytes.min(262_144));
-        for line in raw.split_inclusive('\n') {
-            if let Some(ctrl) = self.push_chunk_line(&mut acc, line, chunk_bytes) {
-                return Some(ctrl);
-            }
-        }
-        self.flush_chunk_tail(&mut acc)
+        self.finish_stream(term)
     }
 
     fn feed_reader_chunks<R: BufRead>(
@@ -207,47 +206,53 @@ impl Vm<'_> {
         mut reader: R,
         chunk_bytes: usize,
     ) -> Option<Control> {
-        let mut acc = String::with_capacity(chunk_bytes.min(262_144));
-        let mut line = String::new();
+        use prpl_constants::memory::MAX_RECORD_BYTES;
+        let mut acc = Vec::with_capacity(chunk_bytes);
+        let mut offset = 0u64;
         loop {
-            line.clear();
-            match reader.read_line(&mut line) {
-                Ok(0) | Err(_) => return self.flush_chunk_tail(&mut acc),
-                Ok(_) => {
-                    if let Some(ctrl) = self.push_chunk_line(&mut acc, &line, chunk_bytes) {
-                        return Some(ctrl);
-                    }
-                }
+            let Ok(block) = reader.fill_buf() else {
+                return Some(chunk_read_error());
+            };
+            if block.is_empty() && acc.is_empty() {
+                return None;
             }
-        }
-    }
-
-    fn push_chunk_line(
-        &mut self,
-        acc: &mut String,
-        line: &str,
-        chunk_bytes: usize,
-    ) -> Option<Control> {
-        if !acc.is_empty() && acc.len() + line.len() > chunk_bytes {
-            let chunk = std::mem::take(acc);
+            if acc.len() < chunk_bytes && !block.is_empty() {
+                let take = block.len().min(chunk_bytes - acc.len());
+                acc.extend_from_slice(&block[..take]);
+                reader.consume(take);
+                continue;
+            }
+            let length = if block.is_empty() {
+                acc.len()
+            } else if let Some(end) = acc.iter().rposition(|b| *b == b'\n') {
+                end + 1
+            } else {
+                let end = block.iter().position(|b| *b == b'\n');
+                let take = end.map_or(block.len(), |i| i + 1);
+                if take > MAX_RECORD_BYTES - acc.len() {
+                    let msg = format!("{} {offset}", prpl_diag::native::RECORD_TOO_LONG);
+                    return Some(Control::Fault(crate::value::VmFault::new(
+                        prpl_diag::code::F005,
+                        0,
+                        msg,
+                    )));
+                }
+                acc.extend_from_slice(&block[..take]);
+                reader.consume(take);
+                if end.is_none() {
+                    continue;
+                }
+                acc.len()
+            };
+            let tail = acc.split_off(length);
+            let Ok(chunk) = String::from_utf8(std::mem::replace(&mut acc, tail)) else {
+                return Some(chunk_read_error());
+            };
+            offset += length as u64;
             let ctrl = self.feed_stream_consumer(Value::Text(chunk));
             if !matches!(ctrl, Control::Next) {
                 return Some(ctrl);
             }
-        }
-        acc.push_str(line);
-        None
-    }
-
-    fn flush_chunk_tail(&mut self, acc: &mut String) -> Option<Control> {
-        if acc.is_empty() {
-            return None;
-        }
-        let ctrl = self.feed_stream_consumer(Value::Text(std::mem::take(acc)));
-        if matches!(ctrl, Control::Next) {
-            None
-        } else {
-            Some(ctrl)
         }
     }
 
@@ -259,8 +264,18 @@ impl Vm<'_> {
             Ok(v) => v,
             Err(c) => return c,
         };
-        if self.stream_consumer.is_some() {
+        if let Some(consumer) = &self.stream_consumer {
+            if let Some(plan) = &consumer.yield_guard
+                && let Err(failure) = crate::validate::guards::check(plan, &val, &[], line)
+            {
+                return failure;
+            }
             return self.feed_stream_consumer(val);
+        }
+        if let Some(buf) = &self.yield_buf
+            && let Err(failure) = self.check_collection(buf.len() + 1, self.yield_line)
+        {
+            return failure;
         }
         if let Some(buf) = &mut self.yield_buf {
             buf.push(val);
@@ -272,7 +287,17 @@ impl Vm<'_> {
         let Some(mut consumer) = self.stream_consumer.take() else {
             return Control::Next;
         };
+        // Hide generator bindings while the loop runs. Keep their slots so
+        // assignment still promotes values across the right number of regions.
+        let base = std::mem::replace(&mut self.call_base, consumer.caller_base);
+        let depth = consumer.caller_depth;
+        consumer
+            .suspended
+            .extend(self.scopes[depth..].iter_mut().map(std::mem::take));
         let result = self.feed_stream_value(&mut consumer, value);
+        self.scopes[depth..].swap_with_slice(&mut consumer.suspended);
+        consumer.suspended.clear();
+        self.call_base = base;
         self.stream_consumer = Some(consumer);
         result
     }
@@ -284,7 +309,7 @@ impl Vm<'_> {
                 StreamStage::Take { remaining } => {
                     *remaining -= 1;
                     if *remaining == 0 {
-                        next = Control::StopGenerator;
+                        next = Control::StopGenerator(consumer.level);
                     }
                 }
                 StreamStage::Filter { pred, line } => {
@@ -309,12 +334,20 @@ impl Vm<'_> {
             self.scopes.push(Bindings::default());
             self.push_mem_scope();
             self.bind_pattern(pat, value);
+            // The body belongs to the caller. A yield here forwards one
+            // item to that caller's consumer, not back to its own input.
+            self.stream_consumer = consumer.parent.take();
             let result = self.exec_block(body);
+            consumer.parent = self.stream_consumer.take();
             self.pop_mem_scope(0);
             self.scopes.pop();
             return match result {
                 Control::Next | Control::Skip => next,
-                Control::Stop => Control::StopGenerator,
+                Control::Stop => Control::StopGenerator(consumer.level),
+                returned @ Control::Return(..) => {
+                    consumer.returned = Some(returned);
+                    Control::StopGenerator(consumer.level)
+                }
                 other => other,
             };
         }

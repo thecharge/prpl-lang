@@ -1,0 +1,157 @@
+{
+  "compiler": "d9159efea80c7c1b3c8901ee72b4e62fab182236b646500d861e33ddb8637bfc",
+  "data": {
+    "main.prpl": "fbc8ac78003b793b7f3f5218a328c9862b591db586dfac23c543606090d2c464",
+    "pkg.toml": "de1730d2c82844cc3e2b41f33b514fb95ecc58031d34cb13174c2f47330bc231",
+    "log.csv": "4a269798d1edef7ebbcb62c1f712bf42b27c7f4522b6b926fbe7c891612f23f9",
+    "candidate.c": "f4a8f042b1b2ea39bedacb8b1fd0cfb57631bc1cf7abb4b7f67cde1e0284f746",
+    "alpha7.c": "c777e93fd3cdc607e9412ffb969bf10ab2eee159a0f8385a32c78883ce8bb22d",
+    "stations": "6850facfa410314481dd6da8c85b61dd0c13effceb5b6287764a6a039ad10486",
+    "baseline": "505b194aee95ec9e4ef0ee82a03796d1f57a1c7a78d88106326f8b3576a7fbac",
+    "script": "41492b17ce9b705f28dce8c3397afc329a16996aae046ba57ae9ed04f4058d1a"
+  },
+  "host": {
+    "os": "Linux",
+    "kernel": "6.17.0-1033-oem",
+    "arch": "x86_64",
+    "cpu": "AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics",
+    "libc": [
+      "glibc",
+      "2.39"
+    ]
+  },
+  "tools": {
+    "cargo": "cargo 1.96.0 (30a34c682 2026-05-25)",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)\nbinary: rustc\ncommit-hash: ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96\ncommit-date: 2026-05-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.96.0\nLLVM version: 22.1.2",
+    "zig": "0.14.0",
+    "node": "v24.14.1",
+    "python3": "Python 3.12.3",
+    "cc": "13.3.0"
+  },
+  "rows": 10000000,
+  "lanes": 8,
+  "expected": "a4438684c4d0c405cb9190618d4b547c29e9be66dead5a0027003f4ebffd030a",
+  "samples": [
+    {
+      "pair": 0,
+      "implementation": "candidate",
+      "seconds": 13.57139632012695,
+      "peak_kib": 9308
+    },
+    {
+      "pair": 0,
+      "implementation": "alpha7",
+      "seconds": 13.559125219937414,
+      "peak_kib": 21764
+    },
+    {
+      "pair": 1,
+      "implementation": "alpha7",
+      "seconds": 13.682432875037193,
+      "peak_kib": 21852
+    },
+    {
+      "pair": 1,
+      "implementation": "candidate",
+      "seconds": 13.898154373047873,
+      "peak_kib": 9080
+    },
+    {
+      "pair": 2,
+      "implementation": "alpha7",
+      "seconds": 13.611429859185591,
+      "peak_kib": 21804
+    },
+    {
+      "pair": 2,
+      "implementation": "candidate",
+      "seconds": 13.400749244960025,
+      "peak_kib": 9640
+    },
+    {
+      "pair": 3,
+      "implementation": "alpha7",
+      "seconds": 15.382316716015339,
+      "peak_kib": 21620
+    },
+    {
+      "pair": 3,
+      "implementation": "candidate",
+      "seconds": 14.219141857000068,
+      "peak_kib": 9456
+    },
+    {
+      "pair": 4,
+      "implementation": "candidate",
+      "seconds": 13.580048199975863,
+      "peak_kib": 9432
+    },
+    {
+      "pair": 4,
+      "implementation": "alpha7",
+      "seconds": 13.581211145035923,
+      "peak_kib": 21736
+    },
+    {
+      "pair": 5,
+      "implementation": "candidate",
+      "seconds": 13.565532650100067,
+      "peak_kib": 9584
+    },
+    {
+      "pair": 5,
+      "implementation": "alpha7",
+      "seconds": 16.08660555095412,
+      "peak_kib": 22000
+    },
+    {
+      "pair": 6,
+      "implementation": "candidate",
+      "seconds": 14.509018575074151,
+      "peak_kib": 9296
+    },
+    {
+      "pair": 6,
+      "implementation": "alpha7",
+      "seconds": 14.265389573061839,
+      "peak_kib": 21920
+    },
+    {
+      "pair": 7,
+      "implementation": "alpha7",
+      "seconds": 15.739473371999338,
+      "peak_kib": 22256
+    },
+    {
+      "pair": 7,
+      "implementation": "candidate",
+      "seconds": 18.483071752125397,
+      "peak_kib": 9320
+    },
+    {
+      "pair": 8,
+      "implementation": "alpha7",
+      "seconds": 13.932617226149887,
+      "peak_kib": 21900
+    },
+    {
+      "pair": 8,
+      "implementation": "candidate",
+      "seconds": 13.538450398016721,
+      "peak_kib": 9304
+    },
+    {
+      "pair": 9,
+      "implementation": "alpha7",
+      "seconds": 11.823251899098977,
+      "peak_kib": 21756
+    },
+    {
+      "pair": 9,
+      "implementation": "candidate",
+      "seconds": 11.761262964922935,
+      "peak_kib": 9372
+    }
+  ],
+  "seed": 810
+}

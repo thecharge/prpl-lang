@@ -1,0 +1,25 @@
+// lesson: Solve two equations for two unknowns. The first equation fixes the second unknown at two.
+use `std/linalg` as la
+
+let a = [[0.0, 2.0], [1.0, 3.0]]
+let b = [4.0, 7.0]
+print(la.solve(a, b))
+print(la.det([[0.0, 1.0], [1.0, 0.0]]))
+print(la.norm([3.0, 4.0]))
+print(la.cholesky([[4.0, 2.0], [2.0, 2.0]]))
+let factors = la.qr([[1.0, 1.0], [0.0, 1.0]])
+print(factors.q, factors.r)
+let fit = la.lstsq([[1.0], [1.0]], [2.0, 2.0])
+print(fit.rank)
+let singular = la.svd([[3.0, 0.0], [0.0, -2.0]])
+print(singular.s)
+let eigen = la.eigh([[1.0, 0.0], [0.0, 1.0]])
+print(eigen.values)
+// expect: [1.0, 2.0]
+// expect: -1.0
+// expect: 5.0
+// expect: [[2.0, 0.0], [1.0, 1.0]]
+// expect: [[-1.0, 0.0], [0.0, -1.0]] [[-1.0, -1.0], [0.0, -1.0]]
+// expect: 1
+// expect: [3.0, 2.0]
+// expect: [1.0, 1.0]

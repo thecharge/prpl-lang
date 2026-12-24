@@ -55,12 +55,45 @@ fn combine_dims(
     out
 }
 
+fn apply_bitwise(
+    bit: prpl_syntax::bitwise::BitOp,
+    lv: &Value,
+    rv: &Value,
+    line: usize,
+) -> Result<Value, Control> {
+    let fault = |msg| Control::Fault(VmFault::new(prpl_diag::code::F002, line, msg));
+    let (Value::Int(a), Value::Int(b)) = (lv, rv) else {
+        return Err(fault(prpl_diag::native::EXPECTED_INT));
+    };
+    bit.apply(*a, *b)
+        .map(Value::Int)
+        .ok_or_else(|| fault(bit.count_message()))
+}
+
 pub(super) fn apply_binary(
     op: BinOp,
     lv: &Value,
     rv: &Value,
     line: usize,
 ) -> Result<Value, Control> {
+    if op.is_arithmetic() && (super::arrays::has_axis(lv) || super::arrays::has_axis(rv)) {
+        return super::arrays::broadcast(op, lv, rv, (0, 0), line);
+    }
+    scalar_binary(op, lv, rv, line)
+}
+
+pub(super) fn scalar_binary(
+    op: BinOp,
+    lv: &Value,
+    rv: &Value,
+    line: usize,
+) -> Result<Value, Control> {
+    if super::words::wide_pair(lv, rv) {
+        return super::words::binary(op, None, lv, rv, line);
+    }
+    if let BinOp::Bit(bit) = op {
+        return apply_bitwise(bit, lv, rv, line);
+    }
     if matches!(
         (op, lv, rv),
         (BinOp::Div, Value::Quantity(..), _) | (BinOp::Div, _, Value::Quantity(..))
@@ -73,9 +106,6 @@ pub(super) fn apply_binary(
     if matches!(lv, Value::Decimal(_)) || matches!(rv, Value::Decimal(_)) {
         return apply_decimal_binary(op, lv, rv, line);
     }
-    if is_float_broadcast_pair(op, lv, rv) {
-        return apply_float_broadcast(op, lv, rv, line);
-    }
     match (op, lv, rv) {
         (BinOp::Eq, _, _) => Ok(Value::Bool(lv == rv)),
         (BinOp::Ne, _, _) => Ok(Value::Bool(lv != rv)),
@@ -83,17 +113,18 @@ pub(super) fn apply_binary(
         (_, Value::Float(a), Value::Float(b)) => float_binary(op, *a, *b, line),
         #[allow(clippy::cast_precision_loss)]
         (BinOp::Pow, Value::Float(a), Value::Int(b)) => Ok(Value::Float(a.powf(*b as f64))),
-        (BinOp::Add, Value::Text(a), Value::Text(b)) => Ok(Value::Text(format!("{a}{b}"))),
-        (_, Value::Text(a), Value::Text(b)) => Ok(ordered_result(op, a, b)),
-        (BinOp::Add, Value::List(a), Value::List(b)) => {
-            let mut out = a.clone();
-            out.extend(b.clone());
-            Ok(Value::List(out))
+        (BinOp::Add, Value::Text(a) | Value::JsonText(a), Value::Text(b) | Value::JsonText(b)) => {
+            Ok(Value::Text(format!("{a}{b}")))
+        }
+        (_, Value::Text(a) | Value::JsonText(a), Value::Text(b) | Value::JsonText(b))
+            if op.is_comparison() =>
+        {
+            Ok(ordered_result(op, a, b))
         }
         _ => Err(Control::Fault(VmFault::new(
             prpl_diag::code::F003,
             line,
-            prpl_diag::error_text!(unsupported_operands),
+            prpl_diag::native::UNSUPPORTED_OPERANDS,
         ))),
     }
 }
@@ -108,7 +139,7 @@ fn ordered_result<T: PartialOrd + Copy>(op: BinOp, a: T, b: T) -> Value {
     }
 }
 
-fn integer_binary(op: BinOp, a: i64, b: i64, line: usize) -> Result<Value, Control> {
+pub(super) fn integer_binary(op: BinOp, a: i64, b: i64, line: usize) -> Result<Value, Control> {
     let checked_int = |value: Option<i64>| {
         value.map(Value::Int).ok_or_else(|| {
             Control::Fault(VmFault::new(
@@ -149,7 +180,7 @@ fn integer_binary(op: BinOp, a: i64, b: i64, line: usize) -> Result<Value, Contr
     }
 }
 
-fn float_binary(op: BinOp, a: f64, b: f64, line: usize) -> Result<Value, Control> {
+pub(super) fn float_binary(op: BinOp, a: f64, b: f64, line: usize) -> Result<Value, Control> {
     match op {
         BinOp::Add => Ok(Value::Float(a + b)),
         BinOp::Sub => Ok(Value::Float(a - b)),
@@ -179,105 +210,6 @@ fn float_binary(op: BinOp, a: f64, b: f64, line: usize) -> Result<Value, Control
     }
 }
 
-fn is_float_array(v: &Value) -> bool {
-    match v {
-        Value::FloatList(_) => true,
-        Value::List(xs) => xs
-            .first()
-            .is_some_and(|e| matches!(e, Value::Float(_)) || is_float_array(e)),
-        _ => false,
-    }
-}
-
-fn is_float_or_array(v: &Value) -> bool {
-    matches!(v, Value::Float(_))
-        || matches!(v, Value::List(items) if items.is_empty())
-        || is_float_array(v)
-}
-
-fn array_ndim(v: &Value) -> usize {
-    match v {
-        Value::FloatList(_) => 1,
-        Value::List(xs) => 1 + xs.first().map_or(0, array_ndim),
-        _ => 0,
-    }
-}
-
-fn apply_float_broadcast(op: BinOp, lv: &Value, rv: &Value, line: usize) -> Result<Value, Control> {
-    if matches!(lv, Value::FloatList(_)) || matches!(rv, Value::FloatList(_)) {
-        return apply_float_broadcast(
-            op,
-            &lv.clone().materialize(),
-            &rv.clone().materialize(),
-            line,
-        );
-    }
-    broadcast_elements(op, lv, rv, line)
-}
-
-fn broadcast_elements(op: BinOp, lv: &Value, rv: &Value, line: usize) -> Result<Value, Control> {
-    match (lv, rv) {
-        (Value::Float(a), Value::Float(b)) => float_binary(op, *a, *b, line),
-        (Value::List(xs), Value::Float(_)) => {
-            let mut out = Vec::with_capacity(xs.len());
-            for x in xs {
-                out.push(apply_float_broadcast(op, x, rv, line)?);
-            }
-            Ok(Value::List(out))
-        }
-        (Value::Float(_), Value::List(ys)) => {
-            let mut out = Vec::with_capacity(ys.len());
-            for y in ys {
-                out.push(apply_float_broadcast(op, lv, y, line)?);
-            }
-            Ok(Value::List(out))
-        }
-        (Value::List(xs), Value::List(ys)) => {
-            let dl = array_ndim(lv);
-            let dr = array_ndim(rv);
-            if dl > dr {
-                let mut out = Vec::with_capacity(xs.len());
-                for x in xs {
-                    out.push(apply_float_broadcast(op, x, rv, line)?);
-                }
-                return Ok(Value::List(out));
-            }
-            if dr > dl {
-                let mut out = Vec::with_capacity(ys.len());
-                for y in ys {
-                    out.push(apply_float_broadcast(op, lv, y, line)?);
-                }
-                return Ok(Value::List(out));
-            }
-            broadcast_peers(op, xs, ys, line)
-        }
-        _ => Ok(Value::Null),
-    }
-}
-
-fn broadcast_peers(op: BinOp, xs: &[Value], ys: &[Value], line: usize) -> Result<Value, Control> {
-    let n = if xs.len() == ys.len() {
-        xs.len()
-    } else if xs.len() == 1 {
-        ys.len()
-    } else if ys.len() == 1 {
-        xs.len()
-    } else {
-        return Err(Control::Fault(VmFault::new(
-            prpl_diag::code::F009,
-            line,
-            prpl_diag::runtime::array_shape(xs.len(), ys.len()),
-        )));
-    };
-    let mut out = Vec::with_capacity(n);
-    for i in 0..n {
-        let a = if xs.len() == 1 { &xs[0] } else { &xs[i] };
-        let b = if ys.len() == 1 { &ys[0] } else { &ys[i] };
-        out.push(apply_float_broadcast(op, a, b, line)?);
-    }
-    Ok(Value::List(out))
-}
-
 fn divide_quantities(lv: &Value, rv: &Value, line: usize) -> Result<Value, Control> {
     let empty = BTreeMap::new();
     let parts = |value: &Value| match value {
@@ -289,7 +221,7 @@ fn divide_quantities(lv: &Value, rv: &Value, line: usize) -> Result<Value, Contr
         return Err(Control::Fault(VmFault::new(
             prpl_diag::code::F003,
             line,
-            prpl_diag::error_text!(unsupported_operands),
+            prpl_diag::native::UNSUPPORTED_OPERANDS,
         )));
     };
     if b == 0.0 {
@@ -350,6 +282,10 @@ pub(crate) fn validation_err(field: &str, msg: &str) -> Value {
 }
 
 pub(crate) fn json_to_value(v: serde_json::Value) -> Value {
+    decoded_value(v, true)
+}
+
+pub(crate) fn decoded_value(v: serde_json::Value, json: bool) -> Value {
     match v {
         serde_json::Value::Null => Value::Null,
         serde_json::Value::Bool(b) => Value::Bool(b),
@@ -362,11 +298,16 @@ pub(crate) fn json_to_value(v: serde_json::Value) -> Value {
                 Value::Float(n.as_f64().unwrap_or(0.0))
             }
         }
+        serde_json::Value::String(s) if json => Value::JsonText(s),
         serde_json::Value::String(s) => Value::Text(s),
-        serde_json::Value::Array(arr) => Value::List(arr.into_iter().map(json_to_value).collect()),
+        serde_json::Value::Array(arr) => Value::List(
+            arr.into_iter()
+                .map(|item| decoded_value(item, json))
+                .collect(),
+        ),
         serde_json::Value::Object(obj) => Value::Record(
             obj.into_iter()
-                .map(|(k, val)| (k, json_to_value(val)))
+                .map(|(k, val)| (k, decoded_value(val, json)))
                 .collect::<IndexMap<_, _>>(),
         ),
     }
@@ -381,6 +322,9 @@ pub(crate) fn as_i64(v: Option<&Value>) -> i64 {
 
 #[allow(clippy::cast_sign_loss)]
 pub(crate) fn as_u64(v: Option<&Value>) -> u64 {
+    if let Some(Value::Unsigned(n)) = v {
+        return *n;
+    }
     as_i64(v) as u64
 }
 
@@ -401,13 +345,6 @@ fn value_to_decimal_str(v: &Value) -> Option<String> {
         Value::Float(f) if f.is_finite() => Some(format!("{f}")),
         _ => None,
     }
-}
-
-fn is_float_broadcast_pair(op: BinOp, lv: &Value, rv: &Value) -> bool {
-    matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div)
-        && (is_float_array(lv) || is_float_array(rv))
-        && is_float_or_array(lv)
-        && is_float_or_array(rv)
 }
 
 fn decimal_fault(msg: &str, line: usize) -> Control {

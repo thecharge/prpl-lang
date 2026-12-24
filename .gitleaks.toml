@@ -16,3 +16,17 @@ condition = "AND"
 paths = ['''^(web/vendor|site/ide/vendor|site/assets|assets|ide/vendor)/mermaid\.min\.js$''']
 regexTarget = "match"
 regexes = ['''^g\.keyCount,v=g\.atlasCount;$''']
+
+[[allowlists]]
+description = "SHA-256 digest of http_tokens.c in gateway benchmark receipts"
+condition = "AND"
+paths = ['''^(site/)?benchmarks/gateway/(pressure/)?(comparison|pressure|soak)\.json$''']
+regexTarget = "match"
+regexes = ['''http_tokens\.c":\s*"[0-9a-f]{64}"''']
+
+[[allowlists]]
+description = "Synthetic Bearer token examples in gateway README curl snippets"
+condition = "AND"
+paths = ['''^((site/)?examples/gateway/README\.md|(web|site/ide)/projects\.json)$''']
+regexTarget = "match"
+regexes = ['''Authorization: Bearer ''']

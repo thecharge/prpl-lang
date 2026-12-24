@@ -192,7 +192,11 @@ static void prpl_format_arg(char *buf, size_t cap, size_t *pos, char code, prpl_
     case 'g':
     case 'G':
     case 'f':
+#ifndef PRPL_EMBEDDED_NO_FLOAT
         prpl_fmt_f64(buf, cap, pos, va_arg(*ap, double), spec.precision, code != 'f');
+#else
+        (void)va_arg(*ap, double);
+#endif
         break;
     }
 }

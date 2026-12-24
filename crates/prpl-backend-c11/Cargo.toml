@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 prpl-constants.workspace = true
 prpl-backend.workspace = true
+prpl-backend-gpu.workspace = true
 prpl-check.workspace = true
 prpl-diag.workspace = true
 prpl-pir.workspace = true
@@ -17,7 +18,11 @@ prpl-stdlib.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 
+[build-dependencies]
+prpl-constants.workspace = true
+
 [dev-dependencies]
+prpl-test.workspace = true
 prpl-test-support.workspace = true
 prpl-pkg.workspace = true
 prpl-vm.workspace = true

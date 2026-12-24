@@ -49,6 +49,9 @@ def prepare(folder):
         archive.chmod(0o444)
         archive.replace(folder / "libz3.a")
         seal(folder / "result.json", PURPOSE, {"inputs": folder.name, "archive": digest(folder / "libz3.a")})
+    for stale in folder.parent.iterdir():
+        if stale != folder and stale.is_dir() and not stale.is_symlink():
+            shutil.rmtree(stale, ignore_errors=True)
     print(f"Prepared vendored Z3 in {time.monotonic() - start:.2f}s", file=sys.stderr)
 
 

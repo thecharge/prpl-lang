@@ -1,6 +1,6 @@
 //! GPU compute kernel backend (`Task 11.5`, `Task 15.8`, `S-L3-5`, `S-L3-6`):
 //! lowers verified `@gpu fn` kernels to executable binary SPIR-V 1.3 compute shaders
-//! (`rspirv`, `spirv-val` + Mesa Lavapipe Vulkan validated) and PTX 8.0 compute kernels.
+//! (`rspirv`, `spirv-val` + Mesa Lavapipe Vulkan validated) and PTX compute kernels.
 //!
 //! Supported v1.0 GPU codegen subset:
 //! - Elementwise affine `i64` kernels (`y[i] = x[i] * scale + bias`)
@@ -9,13 +9,18 @@
 //!
 //! Unsupported `@gpu` bodies return explicit compile-time errors (zero silent fallbacks).
 //! In v1.0.0-alpha.1, host-side `gpu.run` executes a deterministic CPU loop while
-//! `prpl build --backend gpu` emits validated AOT SPIR-V, PTX, and WGSL shaders.
+//! `prpl build --backend gpu` emits SPIR-V, PTX, WGSL and HIP device source.
 
+mod arguments;
+pub mod group;
+mod hip;
 pub mod ptx;
 pub mod spirv;
 pub mod wgsl;
 
-pub use ptx::{emit_ptx, emit_ptx_entry};
+pub use arguments::{LaunchArguments, Parameter};
+pub use hip::{emit_hip, hip_entry};
+pub use ptx::{PtxTarget, emit_ptx, emit_ptx_entry};
 pub use spirv::{emit_spirv_bytes, emit_spirv_words, validate_spirv_words};
 pub use wgsl::emit_wgsl;
 
@@ -44,14 +49,7 @@ impl BackendAdapter for GpuBackend {
     fn emit(&self, module: &PirModule) -> Result<String, String> {
         pir_verify(module)?;
         let kernels = extract_gpu_kernels(module)?;
-        let mut combined = String::from(".version 8.0\n.target sm_80\n.address_size 64\n\n");
-        for (idx, kernel) in kernels.iter().enumerate() {
-            if idx > 0 {
-                combined.push('\n');
-            }
-            emit_ptx_entry(&mut combined, kernel)?;
-        }
-        Ok(combined)
+        PtxTarget::default().emit(&kernels)
     }
 }
 
@@ -69,6 +67,8 @@ pub enum GpuBinOp {
 /// Verified v1.0 GPU compute kernel computation pattern.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GpuKernelKind {
+    /// Explicit binary32 WebGPU map from x[i] and optionally y[i] to y[i].
+    WebMath(prpl_stdlib::math::WebMath),
     /// Elementwise affine integer kernel (`out[i] = in[i] * scale + bias`).
     AffineI64 {
         /// Multiplicative factor.
@@ -134,6 +134,11 @@ impl GpuKernelSpec {
             "discard",
             "loop",
             "switch",
+            "prpl_root",
+            "prpl_round",
+            "prpl_next",
+            "prpl_x",
+            "prpl_y",
         ];
         if RESERVED.contains(&self.name.as_str())
             || self.name.starts_with(|c: char| c.is_ascii_digit())
@@ -178,6 +183,15 @@ impl GpuKernelSpec {
     }
 }
 
+/// Return the name for mapping a failed device lowering back to its source declaration.
+pub fn unsupported_kernel(module: &PirModule) -> Option<&str> {
+    module
+        .functions
+        .iter()
+        .find(|f| f.is_gpu && match_gpu_fn_kind(f).is_none())
+        .map(|f| f.name.as_str())
+}
+
 /// Extract and validate all `@gpu fn` kernels from a verified [`PirModule`].
 ///
 /// Returns `Err` if no `@gpu` kernels exist or if any `@gpu` kernel body falls outside
@@ -200,27 +214,129 @@ pub fn extract_gpu_kernels(module: &PirModule) -> Result<Vec<GpuKernelSpec>, Str
     Ok(out)
 }
 
+fn lane_u32_guard(stmt: &PirStmt, first_param: Option<&(String, prpl_check::Ty)>) -> bool {
+    let Some((lane, prpl_check::Ty::Int)) = first_param else {
+        return false;
+    };
+    match stmt {
+        PirStmt::Expr(PirExpr::CheckRange {
+            expr,
+            lo: Some(prpl_pir::PirBound::Int(0)),
+            hi: Some(prpl_pir::PirBound::Int(4_294_967_295)),
+            ..
+        }) => matches!(expr.as_ref(), PirExpr::Var(name, _) if name == lane),
+        PirStmt::Expr(PirExpr::CheckContract { expr, guard, .. }) => {
+            guard.word() == prpl_syntax::bitwise::IntFormat::named("u32")
+                && matches!(expr.as_ref(), PirExpr::Var(name, _) if name == lane)
+        }
+        _ => false,
+    }
+}
+
 fn match_gpu_fn_kind(f: &PirFn) -> Option<GpuKernelKind> {
-    if f.body.len() != 1 {
+    use prpl_check::Ty;
+    if f.has_quantity_signature || f.has_rest_param || f.is_generator {
         return None;
     }
-    match &f.body[0] {
+    let body = match f.body.as_slice() {
+        [stmt] => stmt,
+        [guard, stmt] if lane_u32_guard(guard, f.params.first()) => stmt,
+        _ => return None,
+    };
+    match body {
         PirStmt::Return(Some(expr)) => {
-            match_affine(expr).map(|(scale, bias)| GpuKernelKind::AffineI64 { scale, bias })
-        }
-        PirStmt::AssignTarget { target, op, value } => {
-            if let Some((y_name, idx_name)) = match_var_index(target) {
-                if match_saxpy_assign(&y_name, &idx_name, *op, value) {
-                    return Some(GpuKernelKind::SaxpyF32);
-                }
-                if let Some(bin_op) = match_binary_array_assign(&y_name, &idx_name, *op, value) {
-                    return Some(GpuKernelKind::BinaryArrayF32 { op: bin_op });
-                }
+            let [(input, Ty::Int)] = f.params.as_slice() else {
+                return None;
+            };
+            if f.ret != Ty::Int || f.mut_params != [false] {
+                return None;
             }
-            None
+            match_affine(expr, input).map(|(scale, bias)| GpuKernelKind::AffineI64 { scale, bias })
+        }
+        PirStmt::AssignTarget {
+            target,
+            op,
+            value,
+            guard: None,
+            contract: None,
+            ..
+        } => {
+            let (y, index) = match_var_index(target)?;
+            match_array_kernel(f, &index, &y, *op, value)
         }
         _ => None,
     }
+}
+
+fn only_last_mutable(params: &[bool]) -> bool {
+    params
+        .split_last()
+        .is_some_and(|(last, rest)| *last && !rest.contains(&true))
+}
+
+fn match_array_kernel(
+    f: &PirFn,
+    index: &str,
+    y: &str,
+    op: AssignOp,
+    value: &PirExpr,
+) -> Option<GpuKernelKind> {
+    use prpl_check::Ty;
+    let [
+        (lane, Ty::Int),
+        scalars @ ..,
+        (input, Ty::List(x_ty)),
+        (output, Ty::List(y_ty)),
+    ] = f.params.as_slice()
+    else {
+        return None;
+    };
+    if lane != index
+        || output != y
+        || **x_ty != Ty::Float
+        || **y_ty != Ty::Float
+        || f.ret != Ty::Void
+    {
+        return None;
+    }
+    if !only_last_mutable(&f.mut_params) || input == output {
+        return None;
+    }
+    match scalars {
+        [] if op == AssignOp::Set && matches!(value, PirExpr::MethodCall { .. }) => {
+            match_web_math(value, index, input, output)
+        }
+        [(scale, Ty::Float)] if match_saxpy_assign(y, index, op, value, scale, input) => {
+            Some(GpuKernelKind::SaxpyF32)
+        }
+        [] | [(_, Ty::Int)] => match_binary_array_assign(y, index, op, value, input)
+            .map(|op| GpuKernelKind::BinaryArrayF32 { op }),
+        _ => None,
+    }
+}
+
+fn match_web_math(expr: &PirExpr, lane: &str, x: &str, y: &str) -> Option<GpuKernelKind> {
+    let PirExpr::MethodCall {
+        receiver,
+        method,
+        args,
+        ..
+    } = expr
+    else {
+        return None;
+    };
+    if !matches!(receiver.as_ref(), PirExpr::Var(name,_) if name=="math" || name=="std/math") {
+        return None;
+    }
+    let (op, single) = prpl_stdlib::math::lookup(method)?;
+    if args.len() != op.arity()
+        || !args.iter().zip([x, y]).all(|(arg, array)| {
+            match_var_index(arg).is_some_and(|(base, index)| base == array && index == lane)
+        })
+    {
+        return None;
+    }
+    op.web_math(single).map(GpuKernelKind::WebMath)
 }
 
 fn match_var_index(expr: &PirExpr) -> Option<(String, String)> {
@@ -232,7 +348,7 @@ fn match_var_index(expr: &PirExpr) -> Option<(String, String)> {
     None
 }
 
-fn match_scalar_times_index(expr: &PirExpr, idx_name: &str, y_name: &str) -> bool {
+fn match_scalar_times_index(expr: &PirExpr, idx_name: &str, x_name: &str, scale: &str) -> bool {
     if let PirExpr::Binary {
         op: BinOp::Mul,
         left,
@@ -240,18 +356,25 @@ fn match_scalar_times_index(expr: &PirExpr, idx_name: &str, y_name: &str) -> boo
         ..
     } = expr
     {
-        let left_is_x = match_var_index(left).is_some_and(|(b, i)| i == idx_name && b != y_name);
-        let right_is_x = match_var_index(right).is_some_and(|(b, i)| i == idx_name && b != y_name);
-        let left_is_scalar = matches!(left.as_ref(), PirExpr::Var(_, _) | PirExpr::Float(_));
-        let right_is_scalar = matches!(right.as_ref(), PirExpr::Var(_, _) | PirExpr::Float(_));
+        let left_is_x = match_var_index(left).is_some_and(|(b, i)| i == idx_name && b == x_name);
+        let right_is_x = match_var_index(right).is_some_and(|(b, i)| i == idx_name && b == x_name);
+        let left_is_scalar = matches!(left.as_ref(), PirExpr::Var(name, _) if name == scale);
+        let right_is_scalar = matches!(right.as_ref(), PirExpr::Var(name, _) if name == scale);
         return (left_is_scalar && right_is_x) || (right_is_scalar && left_is_x);
     }
     false
 }
 
-fn match_saxpy_assign(y_name: &str, idx_name: &str, op: AssignOp, value: &PirExpr) -> bool {
+fn match_saxpy_assign(
+    y_name: &str,
+    idx_name: &str,
+    op: AssignOp,
+    value: &PirExpr,
+    scale: &str,
+    x_name: &str,
+) -> bool {
     if op == AssignOp::Add {
-        return match_scalar_times_index(value, idx_name, y_name);
+        return match_scalar_times_index(value, idx_name, x_name, scale);
     }
     if op != AssignOp::Set {
         return false;
@@ -265,8 +388,8 @@ fn match_saxpy_assign(y_name: &str, idx_name: &str, op: AssignOp, value: &PirExp
     {
         let left_is_y = match_var_index(left).is_some_and(|(b, i)| b == y_name && i == idx_name);
         let right_is_y = match_var_index(right).is_some_and(|(b, i)| b == y_name && i == idx_name);
-        if (left_is_y && match_scalar_times_index(right, idx_name, y_name))
-            || (right_is_y && match_scalar_times_index(left, idx_name, y_name))
+        if (left_is_y && match_scalar_times_index(right, idx_name, x_name, scale))
+            || (right_is_y && match_scalar_times_index(left, idx_name, x_name, scale))
         {
             return true;
         }
@@ -279,8 +402,9 @@ fn match_binary_array_assign(
     idx_name: &str,
     op: AssignOp,
     value: &PirExpr,
+    x_name: &str,
 ) -> Option<GpuBinOp> {
-    let is_x = |e: &PirExpr| match_var_index(e).is_some_and(|(b, i)| i == idx_name && b != y_name);
+    let is_x = |e: &PirExpr| match_var_index(e).is_some_and(|(b, i)| i == idx_name && b == x_name);
     let is_y = |e: &PirExpr| match_var_index(e).is_some_and(|(b, i)| i == idx_name && b == y_name);
     let operation = match (op, value) {
         (AssignOp::Add, x) if is_x(x) => BinOp::Add,
@@ -302,7 +426,7 @@ fn match_binary_array_assign(
     }
 }
 
-fn match_affine(expr: &PirExpr) -> Option<(i64, i64)> {
+fn match_affine(expr: &PirExpr, input: &str) -> Option<(i64, i64)> {
     match expr {
         PirExpr::Binary {
             op: BinOp::Add,
@@ -310,13 +434,15 @@ fn match_affine(expr: &PirExpr) -> Option<(i64, i64)> {
             right,
             ..
         } => {
-            if let (Some(scale), PirExpr::Int(bias)) = (match_scale(left), right.as_ref()) {
+            if let (Some(scale), PirExpr::Int(bias)) = (match_scale(left, input), right.as_ref()) {
                 return Some((scale, *bias));
             }
-            if let (PirExpr::Int(bias), Some(scale)) = (left.as_ref(), match_scale(right)) {
+            if let (PirExpr::Int(bias), Some(scale)) = (left.as_ref(), match_scale(right, input)) {
                 return Some((scale, *bias));
             }
-            if let (PirExpr::Var(_, _), PirExpr::Int(bias)) = (left.as_ref(), right.as_ref()) {
+            if let (PirExpr::Var(name, _), PirExpr::Int(bias)) = (left.as_ref(), right.as_ref())
+                && name == input
+            {
                 return Some((1, *bias));
             }
             None
@@ -327,19 +453,21 @@ fn match_affine(expr: &PirExpr) -> Option<(i64, i64)> {
             right,
             ..
         } => {
-            if let (Some(scale), PirExpr::Int(bias)) = (match_scale(left), right.as_ref()) {
+            if let (Some(scale), PirExpr::Int(bias)) = (match_scale(left, input), right.as_ref()) {
                 return bias.checked_neg().map(|nb| (scale, nb));
             }
-            if let (PirExpr::Var(_, _), PirExpr::Int(bias)) = (left.as_ref(), right.as_ref()) {
+            if let (PirExpr::Var(name, _), PirExpr::Int(bias)) = (left.as_ref(), right.as_ref())
+                && name == input
+            {
                 return bias.checked_neg().map(|nb| (1, nb));
             }
             None
         }
-        other => match_scale(other).map(|scale| (scale, 0)),
+        other => match_scale(other, input).map(|scale| (scale, 0)),
     }
 }
 
-fn match_scale(expr: &PirExpr) -> Option<i64> {
+fn match_scale(expr: &PirExpr, input: &str) -> Option<i64> {
     if let PirExpr::Binary {
         op: BinOp::Mul,
         left,
@@ -347,10 +475,14 @@ fn match_scale(expr: &PirExpr) -> Option<i64> {
         ..
     } = expr
     {
-        if let (PirExpr::Var(_, _), PirExpr::Int(k)) = (left.as_ref(), right.as_ref()) {
+        if let (PirExpr::Var(name, _), PirExpr::Int(k)) = (left.as_ref(), right.as_ref())
+            && name == input
+        {
             return Some(*k);
         }
-        if let (PirExpr::Int(k), PirExpr::Var(_, _)) = (left.as_ref(), right.as_ref()) {
+        if let (PirExpr::Int(k), PirExpr::Var(name, _)) = (left.as_ref(), right.as_ref())
+            && name == input
+        {
             return Some(*k);
         }
     }

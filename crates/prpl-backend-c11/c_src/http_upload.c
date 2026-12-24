@@ -53,16 +53,23 @@ static bool prpl_upload_part(char *head, const char *boundary) {
     return !strcmp(line, "\r\n");
 }
 
+static bool prpl_upload_read(int fd, prpl_http_input *in, char *out, size_t count) {
+    size_t buffered = in->size - in->header - in->consumed;
+    size_t take = buffered < count ? buffered : count;
+    memcpy(out, in->bytes + in->header + in->consumed, take);
+    in->consumed += take;
+    return prpl_http_consume(fd, out + take, count - take, in->deadline);
+}
+
 // A storage error can precede the last client write. Consume only this admitted body.
 // Bound both time and space, even if the peer stalls after sending the part headers.
-static int prpl_upload_failed(int fd, size_t remaining) {
+static int prpl_upload_failed(int fd, const prpl_http_input *in, size_t remaining) {
+    size_t buffered = in->size - in->header - in->consumed;
+    remaining = remaining > buffered ? remaining - buffered : 0;
     char chunk[8192];
-    int64_t deadline = pv_monotonic_now_ns() + PRPL_HTTP_IDLE * INT64_C(1000000000);
-    while (remaining && pv_monotonic_now_ns() < deadline) {
+    while (remaining) {
         size_t n = remaining < sizeof(chunk) ? remaining : sizeof(chunk);
-        ssize_t got = recv(fd, chunk, n, 0);
-        if (got < 0 && errno == EINTR)
-            continue;
+        ssize_t got = prpl_http_body_recv(fd, chunk, n, in->deadline);
         if (got <= 0)
             break;
         remaining -= (size_t)got;
@@ -70,7 +77,8 @@ static int prpl_upload_failed(int fd, size_t remaining) {
     return 500;
 }
 
-static int prpl_upload_copy(int fd, int file, size_t count, const char *boundary) {
+static int prpl_upload_copy(int fd, prpl_http_input *in, int file, size_t count,
+                            const char *boundary) {
     char chunk[8192];
     char trailer[PRPL_UPLOAD_BOUNDARY + 9];
     size_t tail = (size_t)snprintf(trailer, sizeof(trailer), "\r\n--%s--\r\n", boundary);
@@ -79,7 +87,7 @@ static int prpl_upload_copy(int fd, int file, size_t count, const char *boundary
     count -= tail;
     while (count) {
         size_t n = count < sizeof(chunk) ? count : sizeof(chunk);
-        if (!prpl_http_consume(fd, chunk, n))
+        if (!prpl_upload_read(fd, in, chunk, n))
             return 400;
         size_t at = 0;
         while (at < n) {
@@ -87,12 +95,12 @@ static int prpl_upload_copy(int fd, int file, size_t count, const char *boundary
             if (wrote < 0 && errno == EINTR)
                 continue;
             if (wrote <= 0)
-                return prpl_upload_failed(fd, count - n + tail);
+                return prpl_upload_failed(fd, in, count - n + tail);
             at += (size_t)wrote;
         }
         count -= n;
     }
-    return prpl_http_consume(fd, chunk, tail) && !memcmp(chunk, trailer, tail) ? 0 : 400;
+    return prpl_upload_read(fd, in, chunk, tail) && !memcmp(chunk, trailer, tail) ? 0 : 400;
 }
 
 static int prpl_upload_receive(int fd, prpl_http_input *in, const char *root,
@@ -100,7 +108,7 @@ static int prpl_upload_receive(int fd, prpl_http_input *in, const char *root,
     char head[PRPL_HTTP_HEAD + 1u];
     size_t n = 0;
     while (n < in->body && n < PRPL_HTTP_HEAD) {
-        if (!prpl_http_consume(fd, head + n, 1) || !head[n])
+        if (!prpl_upload_read(fd, in, head + n, 1) || !head[n])
             return 400;
         n++;
         if (n >= 4 && !memcmp(head + n - 4, "\r\n\r\n", 4))
@@ -112,12 +120,12 @@ static int prpl_upload_receive(int fd, prpl_http_input *in, const char *root,
     char path[sizeof(in->upload)];
     int len = snprintf(path, sizeof(path), "%s/" PRPL_UPLOAD_PREFIX "XXXXXX", root);
     if (len <= 0 || (size_t)len >= sizeof(path))
-        return prpl_upload_failed(fd, in->body - n);
+        return prpl_upload_failed(fd, in, in->body - n);
     int file = mkstemp(path);
     if (file < 0)
-        return prpl_upload_failed(fd, in->body - n);
+        return prpl_upload_failed(fd, in, in->body - n);
     memcpy(in->upload, path, (size_t)len + 1);
-    int status = prpl_upload_copy(fd, file, in->body - n, boundary);
+    int status = prpl_upload_copy(fd, in, file, in->body - n, boundary);
     if (close(file))
         return 500;
     return status;

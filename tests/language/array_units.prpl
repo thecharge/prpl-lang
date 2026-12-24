@@ -1,0 +1,12 @@
+let lengths = [1.0<m>, 2.0<m>]
+let total_length: float<m> = sum(lengths)
+let average_length: float<m> = mean(lengths)
+print(total_length, average_length, lengths.sum())
+let intervals = [0.25<s>, 0.75<s>, 0.5<s>]
+print(sum(intervals), mean(intervals))
+print(mean([1, 2, 3]))
+let speeds = [2.0<m> / 1.0<s>, 4.0<m> / 1.0<s>]
+print(sum(speeds), mean(speeds))
+print(sum([]))
+let cancellation = [1e16, 1.0, -1e16, 2.0]
+print(sum(cancellation), cancellation.sum())

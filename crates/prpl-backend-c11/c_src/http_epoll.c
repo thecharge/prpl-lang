@@ -10,6 +10,95 @@ static int64_t prpl_idle_deadline(void) {
     return pv_monotonic_now_ns() + PRPL_HTTP_IDLE * INT64_C(1000000000);
 }
 
+enum { PRPL_CLOSE, PRPL_REUSE, PRPL_READ_MORE, PRPL_STREAM_BODY, PRPL_WRITE_MORE };
+
+static void prpl_http_forget(prpl_http_input *in) {
+    if (in) {
+        prpl_http_release_tail(&in->tail);
+        free(in);
+    }
+}
+
+static int prpl_http_park(prpl_http_input **parked, prpl_http_input *in, int action) {
+    if (!*parked) {
+        *parked = malloc(sizeof(**parked));
+        if (!*parked) {
+            prpl_http_release_tail(&in->tail);
+            return PRPL_CLOSE;
+        }
+        **parked = *in;
+    }
+    return action;
+}
+
+static int prpl_http_flush(int fd, prpl_http_input *in) {
+    prpl_http_tail *tail = &in->tail;
+    while (tail->offset < tail->size) {
+        if (pv_monotonic_now_ns() >= in->deadline)
+            return PRPL_CLOSE;
+        ssize_t sent =
+            send(fd, tail->bytes + tail->offset, tail->size - tail->offset, prpl_http_send_flags());
+        if (sent < 0 && errno == EINTR)
+            continue;
+        if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+            return PRPL_WRITE_MORE;
+        if (sent <= 0)
+            return PRPL_CLOSE;
+        tail->offset += (size_t)sent;
+    }
+    bool keep = tail->keep;
+    prpl_http_release_tail(tail);
+    return keep ? PRPL_REUSE : PRPL_CLOSE;
+}
+
+static int prpl_http_next(prpl_http_server *server, int fd, prpl_http_input *in) {
+    int status = prpl_http_head_step(fd, in, &server->limits);
+    if (status == -2)
+        return PRPL_READ_MORE;
+#if PRPL_ASYNC_FIBERS && defined(__linux__)
+    // Move streaming bodies onto a resumable stack before entering a request scope.
+    if (!status && in->body > in->size - in->header && g_prpl_reactor && !g_prpl_reactor->current)
+        return PRPL_STREAM_BODY;
+#endif
+    prpl_trace_context previous = prpl_request_trace;
+    if (g_prpl_otel_mode && !status)
+        prpl_request_trace = in->trace.parent ? in->trace : prpl_otel_new_request();
+    in->tail.limit = server->limits.body > PRPL_HTTP_BODY ? server->limits.body : PRPL_HTTP_BODY;
+    bool keep = prpl_http_finish(server, fd, in, status);
+    prpl_request_trace = previous;
+    if (in->tail.bytes) {
+        in->tail.keep = keep;
+        in->deadline = prpl_idle_deadline();
+        return PRPL_WRITE_MORE;
+    }
+    return keep ? PRPL_REUSE : PRPL_CLOSE;
+}
+
+static int prpl_http_handle_async(prpl_http_server *server, int fd, prpl_http_input **parked) {
+    prpl_http_input stack_in;
+    if (!*parked)
+        memset(&stack_in, 0, sizeof(stack_in));
+    prpl_http_input *in = *parked ? *parked : &stack_in;
+    for (;;) {
+        int action = in->tail.bytes ? prpl_http_flush(fd, in) : prpl_http_next(server, fd, in);
+        if (action >= PRPL_READ_MORE)
+            return prpl_http_park(parked, in, action);
+        if (atomic_load(&server->drain_until))
+            action = PRPL_CLOSE;
+        if (action == PRPL_CLOSE || !in->extra) {
+            prpl_http_forget(*parked);
+            *parked = NULL;
+            return action;
+        }
+        // Never start the next pipelined response until the previous one has drained.
+        memmove(in->bytes, in->bytes + in->size, in->extra);
+        in->size = in->extra;
+        in->header = in->body = in->extra = in->scan = in->consumed = 0;
+        in->upload[0] = 0;
+        in->deadline = prpl_idle_deadline();
+    }
+}
+
 static void prpl_http_accept(prpl_http_worker_slot *slot, prpl_http_clients *set) {
     int fd = prpl_http_receive(slot);
     if (fd < 0)
@@ -34,13 +123,39 @@ static void prpl_http_idle(int ready, size_t clients) {
 #endif
 }
 
+// During drain, finish admitted requests, including partial reads and parked fibers.
+// Idle keep-alive connections cannot start another request or extend the deadline.
+static bool prpl_http_running(prpl_http_worker_slot *slot, prpl_http_clients *set) {
+    prpl_http_server *server = slot->server;
+    if (atomic_load(&server->stop))
+        return false;
+    int64_t until = atomic_load(&server->drain_until);
+    if (!until)
+        return true;
+    if (pv_monotonic_now_ns() >= until)
+        return false;
+    bool busy = atomic_load(&slot->clients) > set->count;
+    for (size_t i = 1; i <= set->count; ++i) {
+        if (!set->expires[i] || set->pending[i]) {
+            busy = true;
+            continue;
+        }
+        struct pollfd fd = {.fd = set->sockets[i].fd, .events = POLLIN};
+        if (poll(&fd, 1, 0) != 0)
+            busy = true;
+        else
+            shutdown(fd.fd, SHUT_RD);
+    }
+    return busy;
+}
+
 #ifdef __linux__
 static void prpl_epoll_drop(int epfd, prpl_http_worker_slot *slot, prpl_http_clients *set,
                             size_t idx) {
     int fd = set->sockets[idx].fd;
     epoll_ctl(epfd, EPOLL_CTL_DEL, fd, NULL);
     close(fd);
-    free(set->pending[idx]);
+    prpl_http_forget(set->pending[idx]);
     atomic_fetch_sub(&slot->clients, 1);
     set->sockets[idx] = set->sockets[set->count];
     set->expires[idx] = set->expires[set->count];
@@ -62,7 +177,19 @@ static void prpl_epoll_sweep(int epfd, prpl_http_worker_slot *slot, prpl_http_cl
     }
 }
 
-#if PRPL_ASYNC_FIBERS && defined(PRPL_MODULE_HAS_ASYNC)
+static bool prpl_epoll_continue(int res, uint32_t events) {
+    if (res == PRPL_READ_MORE || res == PRPL_WRITE_MORE)
+        return true;
+    return res == PRPL_REUSE && !(events & (EPOLLERR | EPOLLHUP | EPOLLRDHUP));
+}
+
+static bool prpl_epoll_watch(int epfd, int fd, int operation, bool writing) {
+    uint32_t mask = writing ? EPOLLOUT : EPOLLIN | EPOLLRDHUP;
+    struct epoll_event ev = {.events = mask, .data = {.fd = fd}};
+    return !epoll_ctl(epfd, operation, fd, &ev);
+}
+
+#if PRPL_ASYNC_FIBERS
 typedef struct {
     int epfd;
     prpl_http_worker_slot *slot;
@@ -82,17 +209,42 @@ static void prpl_http_fiber_run(void *arg) {
     int res = prpl_http_handle_async(task.slot->server, task.fd, &parked);
     idx = prpl_epoll_find(task.set, task.fd);
     if (!idx) {
-        free(parked);
+        prpl_http_forget(parked);
         return;
     }
     task.set->pending[idx] = parked;
-    if (res == 2 || (res == 1 && !(task.events & (EPOLLERR | EPOLLHUP | EPOLLRDHUP)))) {
-        task.set->expires[idx] = prpl_idle_deadline();
-        struct epoll_event ev = {.events = EPOLLIN | EPOLLRDHUP, .data = {.fd = task.fd}};
-        epoll_ctl(task.epfd, EPOLL_CTL_ADD, task.fd, &ev);
+    if (prpl_epoll_continue(res, task.events)) {
+        task.set->expires[idx] =
+            parked && parked->deadline ? parked->deadline : prpl_idle_deadline();
+        if (!prpl_epoll_watch(task.epfd, task.fd, EPOLL_CTL_ADD, res == PRPL_WRITE_MORE))
+            prpl_epoll_drop(task.epfd, task.slot, task.set, idx);
     } else {
         prpl_epoll_drop(task.epfd, task.slot, task.set, idx);
     }
+}
+
+static bool prpl_epoll_spawn(int epfd, prpl_http_worker_slot *slot, prpl_http_clients *set,
+                             size_t idx, uint32_t events) {
+    int fd = set->sockets[idx].fd;
+    if (g_prpl_reactor && (events & (EPOLLIN | EPOLLOUT))) {
+        prpl_http_fiber_task *task = (prpl_http_fiber_task *)malloc(sizeof(*task));
+        if (task) {
+            *task = (prpl_http_fiber_task){epfd, slot, set, fd, events};
+            epoll_ctl(epfd, EPOLL_CTL_DEL, fd, NULL);
+            int64_t expiry = set->expires[idx];
+            set->expires[idx] = 0;
+            if (prpl_reactor_spawn(g_prpl_reactor, prpl_http_fiber_run, task))
+                return true;
+            set->expires[idx] = expiry;
+            free(task);
+            if (!prpl_epoll_watch(epfd, fd, EPOLL_CTL_ADD, events & EPOLLOUT)) {
+                prpl_epoll_drop(epfd, slot, set, idx);
+                return true;
+            }
+        }
+    }
+    // No fiber available. Level-triggered epoll will notify us again.
+    return g_prpl_reactor && g_prpl_reactor->suspended_reads && (events & EPOLLIN);
 }
 #endif
 
@@ -100,24 +252,25 @@ static void prpl_epoll_dispatch_client(int epfd, prpl_http_worker_slot *slot,
                                        prpl_http_clients *set, size_t idx, uint32_t events) {
     int fd = set->sockets[idx].fd;
 #if PRPL_ASYNC_FIBERS && defined(PRPL_MODULE_HAS_ASYNC)
-    if (g_prpl_reactor && (events & EPOLLIN)) {
-        prpl_http_fiber_task *task = (prpl_http_fiber_task *)malloc(sizeof(*task));
-        if (task) {
-            *task = (prpl_http_fiber_task){epfd, slot, set, fd, events};
-            epoll_ctl(epfd, EPOLL_CTL_DEL, fd, NULL);
-            set->expires[idx] = 0;
-            if (prpl_reactor_spawn(g_prpl_reactor, prpl_http_fiber_run, task))
-                return;
-            free(task);
-            struct epoll_event ev = {.events = EPOLLIN | EPOLLRDHUP, .data = {.fd = fd}};
-            epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &ev);
-        }
-    }
+    if (prpl_epoll_spawn(epfd, slot, set, idx, events))
+        return;
 #endif
-    int res = (events & EPOLLIN) ? prpl_http_handle_async(slot->server, fd, &set->pending[idx]) : 0;
-    if (res == 2 || (res == 1 && !(events & (EPOLLERR | EPOLLHUP | EPOLLRDHUP))))
-        set->expires[idx] = prpl_idle_deadline();
-    else
+    int res = (events & (EPOLLIN | EPOLLOUT))
+                  ? prpl_http_handle_async(slot->server, fd, &set->pending[idx])
+                  : PRPL_CLOSE;
+#if PRPL_ASYNC_FIBERS
+    if (res == PRPL_STREAM_BODY && prpl_epoll_spawn(epfd, slot, set, idx, EPOLLIN))
+        return;
+#endif
+    if (prpl_epoll_continue(res, events)) {
+        set->expires[idx] = set->pending[idx] && set->pending[idx]->deadline
+                                ? set->pending[idx]->deadline
+                                : prpl_idle_deadline();
+        if ((res == PRPL_WRITE_MORE) != !!(events & EPOLLOUT)) {
+            if (!prpl_epoll_watch(epfd, fd, EPOLL_CTL_MOD, res == PRPL_WRITE_MORE))
+                prpl_epoll_drop(epfd, slot, set, idx);
+        }
+    } else
         prpl_epoll_drop(epfd, slot, set, idx);
 }
 
@@ -151,7 +304,6 @@ static void prpl_epoll_step(int epfd, prpl_http_worker_slot *slot, prpl_http_cli
 }
 
 static void prpl_http_worker_loop(prpl_http_worker_slot *slot, prpl_http_clients *set) {
-    prpl_http_server *server = slot->server;
     int epfd = epoll_create1(EPOLL_CLOEXEC);
     if (epfd < 0)
         return;
@@ -166,7 +318,7 @@ static void prpl_http_worker_loop(prpl_http_worker_slot *slot, prpl_http_clients
     epoll_ctl(epfd, EPOLL_CTL_ADD, slot->channel[0], &cev);
     struct epoll_event evs[64];
     unsigned idle_ticks = 0;
-    while (!atomic_load(&server->stop)) {
+    while (prpl_http_running(slot, set)) {
 #if PRPL_ASYNC_FIBERS
         int wait_ms = prpl_reactor_tick(&reactor);
 #else
@@ -192,9 +344,9 @@ static void prpl_http_worker_loop(prpl_http_worker_slot *slot, prpl_http_clients
         prpl_epoll_sweep(epfd, slot, set);
     }
 #if PRPL_ASYNC_FIBERS
+    prpl_reactor_destroy(&reactor);
     g_prpl_async_sleep_hook = NULL;
     g_prpl_reactor = NULL;
-    prpl_reactor_destroy(&reactor);
 #endif
     close(epfd);
 }
@@ -210,12 +362,19 @@ static void prpl_http_ready(prpl_http_worker_slot *slot, prpl_http_clients *set)
             if (poll(&client, 1, 0) < 0 && errno == EINTR)
                 continue;
         }
-        if ((client.revents & POLLIN) && prpl_http_handle(server, client.fd)) {
-            set->expires[i] = prpl_idle_deadline();
+        if ((client.revents & client.events) &&
+            prpl_http_handle_async(server, client.fd, &set->pending[i])) {
+            set->sockets[i].events =
+                set->pending[i] && set->pending[i]->tail.bytes ? POLLOUT : POLLIN;
+            set->expires[i] = set->pending[i] && set->pending[i]->deadline
+                                  ? set->pending[i]->deadline
+                                  : prpl_idle_deadline();
             continue;
         }
         close(client.fd);
         atomic_fetch_sub(&slot->clients, 1);
+        prpl_http_forget(set->pending[i]);
+        set->pending[i] = set->pending[set->count];
         set->sockets[i] = set->sockets[set->count];
         set->expires[i] = set->expires[set->count--];
     }
@@ -224,7 +383,6 @@ static void prpl_http_ready(prpl_http_worker_slot *slot, prpl_http_clients *set)
 }
 
 static void prpl_http_worker_loop(prpl_http_worker_slot *slot, prpl_http_clients *set) {
-    prpl_http_server *server = slot->server;
 #if PRPL_ASYNC_FIBERS && (defined(__APPLE__) || defined(__FreeBSD__))
     prpl_reactor reactor;
     memset(&reactor, 0, sizeof(reactor));
@@ -235,7 +393,7 @@ static void prpl_http_worker_loop(prpl_http_worker_slot *slot, prpl_http_clients
         g_prpl_async_sleep_hook = prpl_async_yield_timer;
     }
 #endif
-    while (!atomic_load(&server->stop)) {
+    while (prpl_http_running(slot, set)) {
         int listener = set->count < PRPL_HTTP_CONNECTIONS ? slot->channel[0] : -1;
         set->sockets[0] = (struct pollfd){.fd = listener, .events = POLLIN};
 #if PRPL_ASYNC_FIBERS && (defined(__APPLE__) || defined(__FreeBSD__))
@@ -253,14 +411,46 @@ static void prpl_http_worker_loop(prpl_http_worker_slot *slot, prpl_http_clients
     }
 #if PRPL_ASYNC_FIBERS && (defined(__APPLE__) || defined(__FreeBSD__))
     if (reactor.kqfd >= 0) {
+        prpl_reactor_destroy(&reactor);
         g_prpl_async_sleep_hook = NULL;
         g_prpl_reactor = NULL;
-        prpl_reactor_destroy(&reactor);
         close(reactor.kqfd);
     }
 #endif
 }
 #endif
+
+// Finish committed replies concurrently. Do not start another handler during shutdown.
+static void prpl_http_drain_output(prpl_http_clients *set, int64_t stop) {
+    if (!stop)
+        stop = prpl_idle_deadline();
+    for (;;) {
+        int64_t now = pv_monotonic_now_ns();
+        if (now >= stop)
+            return;
+        int64_t nearest = stop;
+        size_t active = 0;
+        struct pollfd ready[PRPL_HTTP_CONNECTIONS];
+        for (size_t i = 1; i <= set->count; ++i) {
+            prpl_http_input *in = set->pending[i];
+            if (!in || !in->tail.bytes)
+                continue;
+            int fd = set->sockets[i].fd;
+            if (prpl_http_flush(fd, in) != PRPL_WRITE_MORE) {
+                prpl_http_release_tail(&in->tail);
+                continue;
+            }
+            if (in->deadline < nearest)
+                nearest = in->deadline;
+            ready[active++] = (struct pollfd){.fd = fd, .events = POLLOUT};
+        }
+        if (!active)
+            return;
+        int wait_ms = (int)((nearest - now + 999999) / 1000000);
+        if (poll(ready, active, wait_ms) < 0 && errno != EINTR)
+            return;
+    }
+}
 
 static void *prpl_http_worker(void *arg) {
     prpl_http_worker_slot *slot = arg;
@@ -270,13 +460,17 @@ static void *prpl_http_worker(void *arg) {
     prpl_depth = server->depth;
     prpl_http_clients set = {0};
     prpl_http_worker_loop(slot, &set);
+    int64_t until = atomic_load(&server->drain_until);
+    prpl_http_drain_output(&set, until);
     while (set.count) {
-        free(set.pending[set.count]);
+        prpl_http_forget(set.pending[set.count]);
         close(set.sockets[set.count--].fd);
     }
-    atomic_store(&server->stop, true);
+    if (!until)
+        atomic_store(&server->stop, true);
     prpl_http_wake(server);
     prpl_credit = NULL;
+    prpl_client_pool_clear();
     prpl_rt_thread_cleanup();
     return NULL;
 }

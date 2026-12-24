@@ -1,0 +1,20 @@
+/// Read-only SPI identity check. The board owner supplies a known-good DEVID byte.
+/// A match covers the ID and silicon revision, not the board wiring or bus timing.
+export type CanIdentity = { transfer: BusResult, device: int, revision: int, matched: bool }
+
+fn unknown_identity(transfer: BusResult): CanIdentity {
+    return { transfer: transfer, device: -1, revision: -1, matched: false }
+}
+
+/// Microchip DS20006027B sections 3 and 4. READ 0xE14, then clock out four bytes.
+/// Exclude all-low and all-high expectations so an undriven input cannot pass this check.
+export fn mcp2518fd_probe(mode: int, expected: int, step: fn(BusOp, int): int): CanIdentity {
+    if mode != 0 && mode != 3 { return unknown_identity(no_transfer(BusStatus.Invalid)) }
+    if expected < 1 || expected > 254 { return unknown_identity(no_transfer(BusStatus.Invalid)) }
+    let result = spi_transfer(mode, [62, 20, 0, 0, 0, 0], step)
+    if !(result.status is BusStatus.Ok) { return unknown_identity(result) }
+    let data = result.bytes
+    if data[3] != 0 || data[4] != 0 || data[5] != 0 { return unknown_identity(result) }
+    let raw = data[2]
+    return { transfer: result, device: div(raw, 16), revision: raw % 16, matched: raw == expected }
+}

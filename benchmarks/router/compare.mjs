@@ -81,7 +81,7 @@ for (const [name, command] of [
     const row = {name, clients, count, ...stats, warmKiB, finalKiB,
       peakKiB:Math.max(peakKiB, finalKiB), binary_bytes:binary};
     results.push(row);
-  }, port => "127.0.0.1:"+port);
+  }, port => "127.0.0.1:"+port, 0, command[0] === engine ? undefined : "SIGTERM");
   const records = log.split("\n").filter(line => line.startsWith("{")).map(line => JSON.parse(line));
   const spans = records.filter(record => record.name === "router.dispatch");
   assert.equal(spans.length, tracing ? warmup + count : 0);

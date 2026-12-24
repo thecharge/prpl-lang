@@ -1,0 +1,20 @@
+use `peripherals`
+
+fn main(): int {
+    let report = peripherals.hid_input(2, 7, 1, 8, 0, 0) or return 1
+    let control = peripherals.usb_control_open(8) or return 2
+    let bytes = [33, 10, 7, 2, 2, 0, 0, 0]
+    let setup = peripherals.usb_control_setup(control, bytes)
+    let request = peripherals.usb_setup(bytes) or return 3
+    let pending = peripherals.hid_set_idle(report, request, 0) or return 4
+    let status = peripherals.usb_control_packet(setup, setup.transfer, true, 0, true)
+    if !(status.phase is UsbPhase.Idle) { return 5 }
+    let first = peripherals.hid_poll(pending, [7, 42], 0, data => true) or return 6
+    let quiet = peripherals.hid_poll(first.state, [7, 42], 7, data => true) or return 7
+    let busy = peripherals.hid_poll(quiet.state, [7, 42], 8, data => false) or return 8
+    let retry = peripherals.hid_poll(busy.state, [7, 42], 9, data => true) or return 9
+    let changed = peripherals.hid_poll(retry.state, [7, 43], 10, data => true) or return 10
+    print(`HID id={report.id} idle={pending.idle * 4}ms first={first.sent} quiet={quiet.sent}`)
+    print(`busy={busy.due && !busy.sent} retry={retry.sent} value={changed.state.delivered[1]}`)
+    return 0
+}

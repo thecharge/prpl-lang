@@ -1,0 +1,8 @@
+fn square(value: int): int {
+    return value * value
+}
+
+let squares = for value in 1..8 cap 4 {
+    yield square(value)
+}
+print(squares)

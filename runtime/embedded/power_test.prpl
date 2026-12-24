@@ -1,0 +1,61 @@
+use `std/queue`
+
+fn no_watchdog(op: WatchdogOp, timeout: int): bool {
+    assert(false, `invalid watchdog operation reached the driver`)
+    return false
+}
+
+test `watchdog rejects invalid starts and expired refreshes across wrap` {
+    for delay in [-1, 0, 2147483648] {
+        assert(watchdog_arm(delay, 1, no_watchdog) == null, `delay`)
+    }
+    assert(watchdog_arm(2, -1, no_watchdog) == null, `start`)
+    assert(watchdog_arm(2, 0, (op, ms) => false) == null, `refused`)
+    let timer = watchdog_arm(10, 4294967290, (op, ms) => op is WatchdogOp.Arm && ms == 10) or exit (1)
+    assert(watchdog_refresh(timer, 4, no_watchdog) == null, `deadline`)
+    assert(watchdog_refresh(timer, 4294967289, no_watchdog) == null, `backwards`)
+    assert(watchdog_refresh(timer, 3, (op, ms) => false) == null, `refresh refused`)
+    let next = watchdog_refresh(timer, 3, (op, ms) => op is WatchdogOp.Refresh && ms == 10) or exit (1)
+    assert(next.last_ms == 3 && next.timeout_ms == 10, `new start`)
+    assert(!watchdog_stop((op, ms) => false), `stop refused`)
+    assert(watchdog_stop((op, ms) => op is WatchdogOp.Stop && ms == 0), `stop`)
+}
+
+@integration
+test `boot causes distinguish a watchdog from brownout without guessing unknown codes` {
+    assert(reset_reason(1) is ResetReason.PowerOn, `power on`)
+    assert(reset_reason(2) is ResetReason.Software, `software`)
+    assert(reset_reason(3) is ResetReason.Watchdog, `watchdog`)
+    assert(reset_reason(4) is ResetReason.Brownout, `brownout`)
+    assert(reset_reason(5) is ResetReason.External, `external`)
+    assert(reset_reason(65535) is ResetReason.Unknown, `unknown`)
+    for code in [0, 65535] {
+        let valid = record_boot(code, (op, pos, value) => -1)
+        assert(valid.status is NvStatus.ReadFault, `valid code reaches the driver`)
+    }
+    for code in [-1, 65536] {
+        let invalid = record_boot(code, (op, pos, value) => -1)
+        assert(invalid.status is NvStatus.Invalid && invalid.current == null, `out of range`)
+    }
+}
+
+fn timed_fixture(before: int, after: int, retained: int): WakeSample? {
+    let ticks: Ring<int> = queue.ring(2)
+    queue.push(ticks, before)
+    queue.push(ticks, after)
+    return timed_sleep(5, 42, () => queue.pop(ticks) or -1, (ms, token) => ms == 5 && token == 42? retained: -1)
+}
+
+@e2e
+test `timed wake measures elapsed time separately from retained state` {
+    let good = timed_fixture(4294967293, 2, 42) or exit (1)
+    assert(good.elapsed_ms == 5 && good.intact && !good.early, `wrap`)
+    let interrupted = timed_fixture(10, 13, 0) or exit (1)
+    assert(interrupted.early && !interrupted.intact && interrupted.retained == 0, `early wake and lost state`)
+    let late = timed_fixture(4, 14, 42) or exit (1)
+    assert(late.elapsed_ms == 10 && !late.early && late.intact, `late wake`)
+    assert(timed_fixture(12, 11, 42) == null, `backwards`)
+    assert(timed_fixture(10, 11, -1) == null, `sleep failed`)
+    assert(timed_sleep(0, 1, () => 0, (ms, token) => 1) == null, `zero delay`)
+    assert(timed_sleep(1, -1, () => 0, (ms, token) => 1) == null, `invalid token`)
+}

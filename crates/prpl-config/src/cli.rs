@@ -45,11 +45,18 @@ fn requires_value(command: &str, flag: &str) -> bool {
         (command, flag),
         ("check" | "run" | "build" | "profile", "--level")
             | ("run" | "profile" | "build", "--otel" | "--otel-out")
+            | ("run", "--backend")
             | (
                 "build",
-                "-o" | "--backend" | "--target" | "--mcu" | "--gpu-format"
+                "-o" | "--backend"
+                    | "--target"
+                    | "--mcu"
+                    | "--arch"
+                    | "--slab-bytes"
+                    | "--gpu-format"
             )
-            | ("test", "--tier")
+            | ("test", "--tier" | "--filter" | "--seed" | "--timeout-ms")
+            | ("config", "--board")
             | ("profile", "--flamegraph")
             | ("publish", "--registry" | "--branch")
             | ("version", "--set" | "--pre" | "--baseline")
@@ -62,6 +69,9 @@ fn valid_value(flag: &str, value: &str) -> bool {
         "--level" => value.parse().is_ok_and(crate::manifest::valid_level),
         "--otel" => crate::cluster::valid_otel_mode(value),
         "--tier" => matches!(value, "unit" | "integration" | "e2e"),
+        "--seed" => value.parse::<u64>().is_ok(),
+        "--timeout-ms" => value.parse::<u32>().is_ok_and(|ms| ms > 0),
+        "--filter" => !value.is_empty(),
         _ => true,
     }
 }
@@ -101,8 +111,8 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     },
     CliCommandSpec {
         name: "run",
-        usage: "prpl run [--vm] [--optimize] [--tree-shake] [--otel <mode>] [--otel-out <path>] [--level N] <file.prpl>",
-        summary: "Run natively (C11) or on the Tier-0 reference VM",
+        usage: "prpl run [--vm | --backend c11|llvm] [--optimize] [--tree-shake] [--otel <mode>] [--otel-out <path>] [--level N] <file.prpl>",
+        summary: "Run with C11, LLVM or the reference VM",
         group: CommandGroup::Develop,
     },
     CliCommandSpec {
@@ -156,20 +166,20 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     // Verify
     CliCommandSpec {
         name: "check",
-        usage: "prpl check [--json] [--level N] <file>",
+        usage: "prpl check [--json] [--level N] <file|directory>",
         summary: "Run static type, soundness, level, and security checks",
         group: CommandGroup::Verify,
     },
     CliCommandSpec {
         name: "test",
-        usage: "prpl test [--vm] [--tier unit|integration|e2e] [--fuzz] [--coverage] [--update] <file>",
+        usage: "prpl test [--vm] [--json] [--tier unit|integration|e2e] [--filter name] [--seed n] [--timeout-ms n] [--fuzz] [--coverage] [--ci|--update] <file|directory>",
         summary: "Run @unit, @integration, and @e2e test suites",
         group: CommandGroup::Verify,
     },
     CliCommandSpec {
         name: "config",
-        usage: "prpl config [--json|--markdown]",
-        summary: "Show compiler configuration and default settings",
+        usage: "prpl config [--json|--markdown] [--board <file.toml>]",
+        summary: "Show compiler defaults or inspect a board's peripheral declarations",
         group: CommandGroup::Verify,
     },
     CliCommandSpec {
@@ -180,8 +190,8 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     },
     CliCommandSpec {
         name: "prove",
-        usage: "prpl prove <file.prpl>",
-        summary: "Check prove blocks with the built-in Z3 solver",
+        usage: "prpl prove <file.prpl> [--accept-bounded]",
+        summary: "Check proof blocks with Z3",
         group: CommandGroup::Verify,
     },
     CliCommandSpec {
@@ -194,6 +204,12 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
         name: "sec",
         usage: "prpl sec <file.prpl>",
         summary: "Run AppSec taint, secret, crypto, freeze, and license audit",
+        group: CommandGroup::Verify,
+    },
+    CliCommandSpec {
+        name: "otlp",
+        usage: "prpl otlp <port>",
+        summary: "Send JSON lines from stdin to a local OTLP HTTP trace receiver",
         group: CommandGroup::Verify,
     },
     CliCommandSpec {
@@ -327,7 +343,7 @@ pub fn developer_reference(quickstart: &str) -> String {
         author = PRPL_AUTHOR,
         license = PRPL_LICENSE,
         quickstart = quickstart.trim_end(),
-        commands = commands,
+        commands = commands.trim_end(),
     )
 }
 

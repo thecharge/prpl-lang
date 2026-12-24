@@ -18,8 +18,11 @@ fn permissions_and_dependency_aliases_do_not_silently_change() {
     ws.write_manifest(&config);
     let source = "use `std/http`";
     assert!(codes(&ws, source).contains(&"E015".to_owned()));
+    let renamed = "use `std/http` as client\nlet response = client.get(`https://example.org`)";
+    assert_eq!(codes(&ws, renamed), ["E015"]);
     ws.write_manifest(&config.raw_section("[capabilities]\nnet = true"));
     assert!(codes(&ws, source).is_empty());
+    assert!(codes(&ws, renamed).is_empty());
     ws.write_file("tools/notes.txt", "notes");
     assert!(codes(&ws, source).is_empty());
     ws.write_prpl("tools/lib.prpl", "export let item = 1");
@@ -39,8 +42,13 @@ fn private_types_and_values_stay_inside_the_module() {
         "use `tools`\nlet n: tools.Hidden = tools.internal\nlet kind: tools.Choice = tools.shown";
     let errors = codes(&ws, source);
     assert_eq!(errors, ["E002", "E002", "E002"]);
+    let renamed = source
+        .replace("tools.", "local.")
+        .replace("use `tools`", "use `tools` as local");
+    assert_eq!(codes(&ws, &renamed), errors);
     ws.write_prpl(file,"export type Hidden = int\nexport enum Choice { First, }\nexport let internal = 42\nexport let shown = 1");
     assert!(codes(&ws, source).is_empty());
+    assert!(codes(&ws, &renamed).is_empty());
     ws.write_prpl(file, "print(1)");
     assert!(codes(&ws, source).contains(&"E034".to_owned()));
 }

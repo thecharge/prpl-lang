@@ -13,6 +13,12 @@ typedef struct {
     int64_t len;
 } prpl_uvec_text_t;
 
+typedef struct {
+    uint32_t *values;
+    uint32_t gen;
+    int64_t len;
+} prpl_uvec_bool_t;
+
 static inline prpl_utext_t prpl_utext_from_cstr(const char *s) {
     prpl_utext_t t;
     t.ptr = s ? s : "";
@@ -20,22 +26,37 @@ static inline prpl_utext_t prpl_utext_from_cstr(const char *s) {
     return t;
 }
 
-static int64_t pv_resolve_idx(int64_t idx, int64_t len, int line) {
+static __attribute__((noinline, cold)) int64_t pv_resolve_idx_slow(int64_t idx, int64_t len,
+                                                                   int line) {
     int64_t r = idx < 0 ? len + idx : idx;
     if (r < 0 || r >= len) {
         char buf[96];
         snprintf(buf, sizeof(buf), PRPL_MSG_INDEX_AND_LENGTH, (long long)idx, (long long)len);
         prpl_fault(PRPL_CODE_F003, buf, line);
+        return -1;
     }
     return r;
 }
 
-static inline int64_t prpl_uvec_i64_at(prpl_uvec_i64_t vector, int64_t index) {
-    return vector.data[pv_resolve_idx(index, vector.len, 0)];
+static inline int64_t pv_resolve_idx(int64_t idx, int64_t len, int line) {
+    if ((uint64_t)idx < (uint64_t)len)
+        return idx;
+    return pv_resolve_idx_slow(idx, len, line);
 }
 
-static inline prpl_utext_t prpl_uvec_text_at(prpl_uvec_text_t vector, int64_t index) {
-    return vector.data[pv_resolve_idx(index, vector.len, 0)];
+static inline bool prpl_uvec_bool_at(prpl_uvec_bool_t vector, int64_t index, int line) {
+    int64_t at = pv_resolve_idx(index, vector.len, line);
+    return at >= 0 && vector.values[at] == vector.gen;
+}
+
+static inline int64_t prpl_uvec_i64_at(prpl_uvec_i64_t vector, int64_t index, int line) {
+    int64_t at = pv_resolve_idx(index, vector.len, line);
+    return at < 0 ? 0 : vector.data[at];
+}
+
+static inline prpl_utext_t prpl_uvec_text_at(prpl_uvec_text_t vector, int64_t index, int line) {
+    int64_t at = pv_resolve_idx(index, vector.len, line);
+    return at < 0 ? (prpl_utext_t){0} : vector.data[at];
 }
 
 static inline int64_t prpl_utext_byte_at(prpl_utext_t text, int64_t index) {
@@ -47,6 +68,7 @@ typedef struct {
     int64_t len;
 } prpl_uvec_f64_t;
 
-static inline double prpl_uvec_f64_at(prpl_uvec_f64_t vector, int64_t index) {
-    return vector.data[pv_resolve_idx(index, vector.len, 0)];
+static inline double prpl_uvec_f64_at(prpl_uvec_f64_t vector, int64_t index, int line) {
+    int64_t at = pv_resolve_idx(index, vector.len, line);
+    return at < 0 ? 0.0 : vector.data[at];
 }

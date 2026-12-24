@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from verify_compatibility import require, sha
@@ -39,7 +40,9 @@ class Workspace:
         cwd = self.project / "app" if member else self.project
         entry = "main.prpl" if member else "app/main.prpl"
         command = [*BUILD, *flags, "--otel", "file", "--otel-out", self.trace, entry, "-o", self.exe]
+        start = time.perf_counter_ns()
         subprocess.run([self.compiler, *command], cwd=cwd, env=config, check=True)
+        self.build_ns = time.perf_counter_ns() - start
         objects = {}
         for line in self.trace.read_text().splitlines():
             match = OBJECT.fullmatch(json.loads(line)["name"])
@@ -114,8 +117,10 @@ def settings(case):
     entry.write_text(entry.read_text() + "\nfn unused_score(n: int): int { return n * 3 }\n")
     case.relock()
     original = keys(case.build())
+    unoptimized = keys(case.build("--no-optimize"))
     optimized = keys(case.build("--optimize"))
-    require(optimized["entry"] != original["entry"], "inlined calls reused stale entry code")
+    require(optimized["entry"] == original["entry"] and optimized["entry"] != unoptimized["entry"],
+            "inlined calls reused stale entry code")
     unshaken = keys(case.build("--no-tree-shake"))
     shaken = keys(case.build("--tree-shake"))
     require("unused_score" in unshaken and "unused_score" not in original and "unused_score" not in shaken,

@@ -38,6 +38,16 @@
   <p>The timed server keeps data in memory. The workspace explains how to enable local recovery. These results exclude DBpedia.</p>
   <h3 id="vector-comparison">Vector search on DBpedia</h3>
   <p>Each engine indexed 100,000 vectors with 1,536 coordinates. Both used cosine distance and eight-bit quantization.</p>
+  <details class="bench-disclosure" id="alpha8-comparison" open>
+    <summary>Alpha.8 measurements · PRPL and Qdrant 1.16.0</summary>
+    <p>Search width (ef) controls how many candidates the graph search keeps. A wider search can recover more true neighbors.</p>
+    <p>At width 64, PRPL found 99.204% of the ten nearest neighbors. It reached 99.738% at width 128.</p>
+    <p>PRPL missed the upload, indexing, single-client speed and width 64 recall targets. These measurements come from a development build.</p>
+    <p>For latency, read the time within which 99% of requests finished. Smaller times mean faster responses.</p>
+    {current}
+    <p>Download measurements for <a href="benchmarks/alpha8-prpl.json">PRPL</a> or <a href="benchmarks/alpha8-qdrant.json">Qdrant</a>.</p>
+  </details>
+  <h3>Earlier DBpedia comparison</h3>
   <div class="lab-summary">
     <article><h4>PRPL</h4><strong>{import_candidate:,.2f} seconds</strong><p>Upload and indexing. Upload alone took {candidate:.3f} seconds.</p></article>
     <article><h4>Qdrant</h4><strong>{import_reference:,.2f} seconds</strong><p>Upload and indexing. Upload alone took {reference:.3f} seconds.</p></article>

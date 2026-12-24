@@ -29,7 +29,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.0.0-alpha.7"
+version = "1.0.0-alpha.8"
 authors = ["Radoslav Sandov"]
 edition = "2024"
 license = "MIT"
@@ -40,29 +40,30 @@ rust-version = "1.88"
 [workspace.dependencies]
 percent-encoding = "2.3"
 rustix = { version = "1.1", features = ["fs"] }
-prpl-constants = { path = "crates/prpl-constants", version = "1.0.0-alpha.7" }
-prpl-config = { path = "crates/prpl-config", version = "1.0.0-alpha.7" }
-prpl-test-support = { path = "crates/prpl-test-support", version = "1.0.0-alpha.7" }
-prpl-diag = { path = "crates/prpl-diag", version = "1.0.0-alpha.7" }
-prpl-syntax = { path = "crates/prpl-syntax", version = "1.0.0-alpha.7" }
-prpl-pkg = { path = "crates/prpl-pkg", version = "1.0.0-alpha.7" }
-prpl-check = { path = "crates/prpl-check", version = "1.0.0-alpha.7" }
-prpl-expand = { path = "crates/prpl-expand", version = "1.0.0-alpha.7" }
-prpl-stdlib = { path = "crates/prpl-stdlib", version = "1.0.0-alpha.7" }
-prpl-vm = { path = "crates/prpl-vm", version = "1.0.0-alpha.7" }
-prpl-test = { path = "crates/prpl-test", version = "1.0.0-alpha.7" }
-prpl-spell = { path = "crates/prpl-spell", version = "1.0.0-alpha.7" }
-prpl-pir = { path = "crates/prpl-pir", version = "1.0.0-alpha.7" }
-prpl-backend = { path = "crates/prpl-backend", version = "1.0.0-alpha.7" }
-prpl-backend-c11 = { path = "crates/prpl-backend-c11", version = "1.0.0-alpha.7" }
-prpl-backend-llvm = { path = "crates/prpl-backend-llvm", version = "1.0.0-alpha.7" }
-prpl-backend-cranelift = { path = "crates/prpl-backend-cranelift", version = "1.0.0-alpha.7" }
-prpl-backend-gpu = { path = "crates/prpl-backend-gpu", version = "1.0.0-alpha.7" }
-prpl-backend-smt = { path = "crates/prpl-backend-smt", version = "1.0.0-alpha.7" }
-prpl-backend-wasm-lite = { path = "crates/prpl-backend-wasm-lite", version = "1.0.0-alpha.7" }
-prpl-opt = { path = "crates/prpl-opt", version = "1.0.0-alpha.7" }
-prpl-interop = { path = "crates/prpl-interop", version = "1.0.0-alpha.7" }
-prpl-lsp = { path = "crates/prpl-lsp", version = "1.0.0-alpha.7" }
+native-tls = { version = "0.2.18", features = ["vendored"] }
+prpl-constants = { path = "crates/prpl-constants", version = "1.0.0-alpha.8" }
+prpl-config = { path = "crates/prpl-config", version = "1.0.0-alpha.8" }
+prpl-test-support = { path = "crates/prpl-test-support", version = "1.0.0-alpha.8" }
+prpl-diag = { path = "crates/prpl-diag", version = "1.0.0-alpha.8" }
+prpl-syntax = { path = "crates/prpl-syntax", version = "1.0.0-alpha.8" }
+prpl-pkg = { path = "crates/prpl-pkg", version = "1.0.0-alpha.8" }
+prpl-check = { path = "crates/prpl-check", version = "1.0.0-alpha.8" }
+prpl-expand = { path = "crates/prpl-expand", version = "1.0.0-alpha.8" }
+prpl-stdlib = { path = "crates/prpl-stdlib", version = "1.0.0-alpha.8" }
+prpl-vm = { path = "crates/prpl-vm", version = "1.0.0-alpha.8" }
+prpl-test = { path = "crates/prpl-test", version = "1.0.0-alpha.8" }
+prpl-spell = { path = "crates/prpl-spell", version = "1.0.0-alpha.8" }
+prpl-pir = { path = "crates/prpl-pir", version = "1.0.0-alpha.8" }
+prpl-backend = { path = "crates/prpl-backend", version = "1.0.0-alpha.8" }
+prpl-backend-c11 = { path = "crates/prpl-backend-c11", version = "1.0.0-alpha.8" }
+prpl-backend-llvm = { path = "crates/prpl-backend-llvm", version = "1.0.0-alpha.8" }
+prpl-backend-cranelift = { path = "crates/prpl-backend-cranelift", version = "1.0.0-alpha.8" }
+prpl-backend-gpu = { path = "crates/prpl-backend-gpu", version = "1.0.0-alpha.8" }
+prpl-backend-smt = { path = "crates/prpl-backend-smt", version = "1.0.0-alpha.8" }
+prpl-backend-wasm-lite = { path = "crates/prpl-backend-wasm-lite", version = "1.0.0-alpha.8" }
+prpl-opt = { path = "crates/prpl-opt", version = "1.0.0-alpha.8" }
+prpl-interop = { path = "crates/prpl-interop", version = "1.0.0-alpha.8" }
+prpl-lsp = { path = "crates/prpl-lsp", version = "1.0.0-alpha.8" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 toml = "0.8"
@@ -90,11 +91,25 @@ must_use_candidate = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 
+# Lean dev/test builds: line-tables keep exact backtraces while cutting target/debug
+# size and NVMe writes by ~85%; compile third-party crates once at -O1 without DWARF.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 1
+
 # Build vendored Z3 in Release mode even during dev/test: avoids `-D_TRACE`
 # `.z3-trace` side-effect files in CWD and speeds up SMT solving ~10x.
 [profile.dev.package.z3-sys]
 opt-level = 2
 debug = false
+
+[profile.mutants]
+inherits = "test"
+debug = "none"
+incremental = false
 
 [profile.release]
 strip = true

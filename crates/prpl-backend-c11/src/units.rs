@@ -200,8 +200,7 @@ pub fn compile_units(
         let staged = tempfile::tempdir_in(parent).map_err(|e| file_error(&e))?;
         let binary = staged.path().join("program");
         driver.run(&objects, &binary, true)?;
-        cas_cache::store_cached_binary(&key, &binary);
-        std::fs::rename(binary, out).map_err(|e| file_error(&e))?;
+        crate::cross::publish_binary(&binary, out, Some(&key))?;
     }
     Ok(())
 }

@@ -6,8 +6,8 @@ skill = ".agents/skills/prpl-standards/SKILL.md"
 maximum = 15
 max_file_lines = 1000
 extensions = [".rs", ".c", ".h", ".cc", ".cpp", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".sh"]
-# Published copies, generated WASM bindings.
-copies = ["site/", "web/pkg/"]
+# Published copies, generated WASM bindings, external multi-language benchmark workloads.
+copies = ["site/", "web/pkg/", "lang-bench-360/"]
 
 [[complexity.vendor]]
 scope = "web/vendor/marked.umd.js"

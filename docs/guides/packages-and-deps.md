@@ -1,15 +1,15 @@
 # Packages, Private Repos & Secrets Hygiene
 
-PRPL manages workspaces, private Git repositories, registries, lockfiles, and security audits with one tool.
+Which file keeps a build on the same package versions?
+Try the [payments workspace](incremental-native-builds.md). The manifest lists dependencies. The lockfile records their resolved versions.
 
 ```mermaid
 flowchart TD
-  Manifest["pkg.toml (Specs & Auth Var Names)"] --> Env["Host Env Vars (Tokens / Keys)"]
-  Manifest --> Fetch["prpl lock"]
-  Env --> Fetch
-  Fetch --> Lock["prpl.lock (SHA-256, Scrubbed URLs)"]
-  Lock --> Audit["prpl audit --strict (SBOM & Licenses)"]
-  Lock --> Build["prpl build --frozen --offline"]
+  Manifest["pkg.toml"] --> Resolve["prpl lock --offline ."]
+  Resolve --> Lock["prpl.lock"]
+  Lock --> Build["prpl build --frozen --offline app/main.prpl"]
+  Build --> Run["Run the program"]
+  Run --> Result["net=124737"]
 ```
 
 ## Package Manifest (`pkg.toml`)

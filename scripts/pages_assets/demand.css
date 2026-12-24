@@ -1,0 +1,13 @@
+#taxi-demand {scroll-margin-top:7rem; font-variant-numeric:tabular-nums}
+#taxi-demand .demand-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr)); gap:1.75rem}
+#taxi-demand details {border-top:1px solid var(--c-surface); padding:.75rem 0}
+#taxi-demand summary {display:grid; grid-template-columns:3rem 1fr; gap:.3rem; cursor:pointer; font-size:.9rem}
+#taxi-demand summary:focus-visible {outline:2px solid currentColor; outline-offset:3px}
+#taxi-demand summary strong {grid-column:2; font-size:.85rem}
+#taxi-demand summary strong::after {content:" · Show miss +"; font-weight:400}
+#taxi-demand details[open] strong::after {content:" · Hide miss −"}
+#taxi-demand .demand-pair {display:grid; gap:.35rem}
+#taxi-demand .demand-pair span {display:flex; flex-direction:column; gap:.15rem}
+#taxi-demand i {background:var(--c-blue); height:.4rem; border-radius:.2rem}
+#taxi-demand .demand-pair span+span i {background:var(--c-accent)}
+#taxi-demand details p {font-size:.92rem; overflow-wrap:anywhere}

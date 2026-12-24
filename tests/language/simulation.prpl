@@ -1,0 +1,13 @@
+use `std/array` as num
+
+let rng = num.default_rng(17)
+print(num.words(rng, 0, 64))
+print(num.uniform(rng, 0, 1024))
+print(num.normal(rng, 0, 64))
+print(num.normal(num.default_rng(17), 0, 64))
+print(num.words(rng, 17, 47))
+print(num.words(rng, 0, 17))
+print(num.words(num.default_rng(-1), 0, 3))
+print(num.uniform(num.default_rng(7046029254386353131), 0, 1))
+print(num.normal(rng, 0, 0))
+print(num.normal(rng, 0, 1024))

@@ -1,0 +1,601 @@
+operation	native	wasm	embedded	gpu_listed	signature
+abs	true	true	true	true	fn(x: int | float): int | float
+alloc_bytes	true	true	true	false	fn(): int
+any	true	true	true	false	fn(): T
+array.abs	true	true	false	false	array.abs(a: record): record
+array.add	true	true	false	false	array.add(a: T, b: T): record
+array.arange	true	true	false	false	array.arange(start: int, stop: int, step: int): record
+array.argmax	true	true	false	false	array.argmax(a: record, axis: int): record
+array.argmin	true	true	false	false	array.argmin(a: record, axis: int): record
+array.argsort	true	true	false	false	array.argsort(a: record, axis: int): record
+array.array	true	true	false	false	array.array(values: T[]): record
+array.asarray	true	true	false	false	array.asarray(a: record): record
+array.assign	true	true	false	false	array.assign(a: record, values: T[]): record
+array.astype	true	true	false	false	array.astype(a: record, dtype: text): record
+array.broadcast_to	true	true	false	false	array.broadcast_to(a: record, shape: int[]): record
+array.clip	true	true	false	false	array.clip(a: record, low: T, high: T): record
+array.concatenate	true	true	false	false	array.concatenate(a: record, b: record, axis: int): record
+array.cos	true	true	false	false	array.cos(a: record): record
+array.cumsum	true	true	false	false	array.cumsum(a: record, axis: int): record
+array.default_rng	true	true	false	false	array.default_rng(seed: int): record
+array.diag	true	true	false	false	array.diag(a: record, offset: int): record
+array.divide	true	true	false	false	array.divide(a: T, b: T): record
+array.dot	true	true	false	false	array.dot(a: record, b: record): record
+array.exp	true	true	false	false	array.exp(a: record): record
+array.eye	true	true	false	false	array.eye(rows: int, columns: int): record
+array.full	true	true	false	false	array.full(shape: int[], value: T, dtype: text): record
+array.isfinite	true	true	false	false	array.isfinite(a: record): bool[]
+array.isnan	true	true	false	false	array.isnan(a: record): bool[]
+array.linspace	true	true	false	false	array.linspace(start: float, stop: float, count: int, endpoint: bool): record
+array.load	true	true	false	false	array.load(bytes: int[]): record
+array.log	true	true	false	false	array.log(a: record): record
+array.mask	true	true	false	false	array.mask(a: record, flags: bool[]): record
+array.matmul	true	true	false	false	array.matmul(a: record, b: record): record
+array.max	true	true	false	false	array.max(a: record, axis: int): record
+array.mean	true	true	false	false	array.mean(a: record, axis: int): record
+array.meshgrid	true	true	false	false	array.meshgrid(x: record, y: record, order: text): record
+array.min	true	true	false	false	array.min(a: record, axis: int): record
+array.multiply	true	true	false	false	array.multiply(a: T, b: T): record
+array.normal	true	true	false	false	array.normal(rng: record, start: int, count: int): float[]
+array.ones	true	true	false	false	array.ones(shape: int[], dtype: text): record
+array.power	true	true	false	false	array.power(a: T, b: T): record
+array.quantile	true	true	false	false	array.quantile(a: record, q: float, axis: int): record
+array.quantize_sq8	true	true	false	false	array.quantize_sq8(values: float[], low: float, high: float): int[]
+array.ravel	true	true	false	false	array.ravel(a: record): record
+array.reshape	true	true	false	false	array.reshape(a: record, shape: int[]): record
+array.reverse	true	true	false	false	array.reverse(a: record, axis: int): record
+array.save	true	true	false	false	array.save(a: record): int[]
+array.sin	true	true	false	false	array.sin(a: record): record
+array.slice	true	true	false	false	array.slice(a: record, axis: int, start: int, stop: int, step: int): record
+array.sort	true	true	false	false	array.sort(a: record, axis: int): record
+array.sqrt	true	true	false	false	array.sqrt(a: record): record
+array.stack	true	true	false	false	array.stack(a: record, b: record, axis: int): record
+array.std	true	true	false	false	array.std(a: record, axis: int, correction: int): record
+array.subtract	true	true	false	false	array.subtract(a: T, b: T): record
+array.sum	true	true	false	false	array.sum(a: record, axis: int): record
+array.take	true	true	false	false	array.take(a: record, indices: int[]): record
+array.transpose	true	true	false	false	array.transpose(a: record): record
+array.uniform	true	true	false	false	array.uniform(rng: record, start: int, count: int): float[]
+array.unique	true	true	false	false	array.unique(a: record): record
+array.values	true	true	false	false	array.values(a: record): T[]
+array.var	true	true	false	false	array.var(a: record, axis: int, correction: int): record
+array.view	true	true	false	false	array.view(a: record, offset: int, shape: int[], strides: int[]): record
+array.where	true	true	false	false	array.where(flags: bool[], yes: T, no: T): record
+array.words	true	true	false	false	array.words(rng: record, start: int, count: int): int[]
+array.zeros	true	true	false	false	array.zeros(shape: int[]): record
+array.zeros_like	true	true	false	false	array.zeros_like(a: record): record
+assert	true	true	true	false	fn(cond: bool, msg?: text): void
+assume	true	true	true	false	fn(cond: bool): void
+bits.add_carry	true	true	true	true	bits.add_carry(a: int, b: int, carry_in?: int): { value: int, carry: bool } | { sum: int, carry: int }
+bits.and	true	true	true	true	bits.and(a: int, b: int): int
+bits.clz	true	true	true	true	bits.clz(a: int): int
+bits.ctz	true	true	true	true	bits.ctz(a: int): int
+bits.not	true	true	true	true	bits.not(a: int): int
+bits.or	true	true	true	true	bits.or(a: int, b: int): int
+bits.popcount	true	true	true	true	bits.popcount(a: int): int
+bits.rotl	true	true	true	true	bits.rotl(a: int, n: int): int
+bits.rotr	true	true	true	true	bits.rotr(a: int, n: int): int
+bits.shl	true	true	true	true	bits.shl(a: int, n: int): int
+bits.shr	true	true	true	true	bits.shr(a: int, n: int): int
+bits.sub_borrow	true	true	true	true	bits.sub_borrow(a: int, b: int): { value: int, borrow: bool }
+bits.wrap_add	true	true	true	true	bits.wrap_add(a: int, b: int): int
+bits.wrap_mul	true	true	true	true	bits.wrap_mul(a: int, b: int): int
+bits.wrap_sub	true	true	true	true	bits.wrap_sub(a: int, b: int): int
+bits.xor	true	true	true	true	bits.xor(a: int, b: int): int
+board.Board	true	true	false	false	Board<T>
+board.delete	true	true	false	false	board.delete(mut b: Board<T>, key: text): bool
+board.get	true	true	false	false	board.get(b: Board<T>, key: text): T?
+board.get_or_make	true	true	false	false	board.get_or_make(mut b: Board<T>, key: text, make: fn(): T): T
+board.keys	true	true	false	false	board.keys(b: Board<T>): text[]
+board.len	true	true	false	false	board.len(b: Board<T>): int
+board.open	true	true	false	false	board.open(options?: text | { storage: text }): Board<T>
+board.put	true	true	false	false	board.put(mut b: Board<T>, key: text, val: T): void
+bpe.close	true	true	false	false	bpe.close(handle: int): bool
+bpe.decode	true	true	false	false	bpe.decode(ids: list<int>): text
+bpe.decode_with	true	true	false	false	bpe.decode_with(handle: int, ids: list<int>): text
+bpe.encode	true	true	false	false	bpe.encode(input: text): list<int>
+bpe.encode_flat	true	true	false	false	bpe.encode_flat(joined: text, sep: text): list<int>
+bpe.encode_literal	true	true	false	false	bpe.encode_literal(handle: int, input: text): list<int>
+bpe.encode_pair	true	true	false	false	bpe.encode_pair(handle: int, first: text, second: text): record
+bpe.encode_with	true	true	false	false	bpe.encode_with(handle: int, input: text): list<int>
+bpe.last_error	true	true	false	false	bpe.last_error(): text
+bpe.load	true	true	false	false	bpe.load(path: text): int
+bpe.load_handle	true	true	false	false	bpe.load_handle(path: text): int
+bpe.offsets	true	true	false	false	bpe.offsets(handle: int, input: text, original: bool): list<int>
+bpe.vocab_size	true	true	false	false	bpe.vocab_size(): int
+buf.extend	true	true	true	false	buf.extend(b: any[], items: any[]): any[]
+buf.freeze	true	true	true	false	buf.freeze(b: any[]): any[]
+buf.is_empty	true	true	true	false	buf.is_empty(b: any[]): bool
+buf.len	true	true	true	false	buf.len(b: any[]): int
+buf.new	true	true	true	false	buf.new(): any[]
+buf.push	true	true	true	false	buf.push(b: any[], item: any): any[]
+buf.text_finish	true	true	true	false	buf.text_finish(b: text[]): text
+buf.text_new	true	true	true	false	buf.text_new(): text[]
+buf.text_push	true	true	true	false	buf.text_push(b: text[], part: text): text[]
+byte_len	true	true	true	false	fn(s: text): int
+bytes.char_code	true	true	true	false	bytes.char_code(s: text): int
+bytes.concat	true	true	true	false	bytes.concat(a: int[], b: int[]): int[]
+bytes.crc32	true	true	true	false	bytes.crc32(bs: int[]): int
+bytes.eq	true	true	true	false	bytes.eq(a: int[], b: int[]): bool
+bytes.from_char_code	true	true	true	false	bytes.from_char_code(cp: int): text
+bytes.from_hex	true	true	true	false	bytes.from_hex(hex: text): int[] or ValidationError
+bytes.from_text	true	true	true	false	bytes.from_text(s: text): int[]
+bytes.len	true	true	true	false	bytes.len(bs: int[]): int
+bytes.slice	true	true	true	false	bytes.slice(bs: int[], start: int, end: int): int[]
+bytes.to_hex	true	true	true	false	bytes.to_hex(bs: int[]): text
+bytes.to_text	true	true	true	false	bytes.to_text(bs: int[]): text
+close	true	true	false	false	fn(file: File): void
+collect	true	true	true	false	fn(xs: yield T): T[]
+crc32	true	true	true	false	fn(seed: int, bytes: int[], size: int): int
+create	true	true	false	false	fn(path: text): File or IoError
+crypto.constant_time_eq	true	true	true	false	crypto.constant_time_eq(a: text, b: text): bool
+crypto.decrypt	true	true	true	false	crypto.decrypt(key_hex: text, nonce_hex: text, sealed_hex: text, aad?: text): text or ValidationError
+crypto.encrypt	true	true	true	false	crypto.encrypt(key_hex: text, nonce_hex: text, plaintext: text, aad?: text): text or ValidationError
+crypto.hkdf_sha256	true	true	true	false	crypto.hkdf_sha256(ikm: text, salt: text, info: text, len: int): text or ValidationError
+crypto.hmac_sha256	true	true	true	false	crypto.hmac_sha256(key: text, data: text): text
+crypto.random_hex	true	true	true	false	crypto.random_hex(byte_len: int): text or ValidationError
+crypto.sha256	true	true	true	false	crypto.sha256(data: text): text
+csv.parse	true	true	true	false	csv.parse(s: text): record[]
+csv.write	true	true	true	false	csv.write(rows: record[]): text
+data.format	true	true	false	false	data.format(value: T, format: text): text or ValidationError
+data.parse	true	true	false	false	data.parse(input: text, format: text): Data or ValidationError
+db.DbError	true	false	false	false	DbError
+db.copy_in	true	false	false	false	db.copy_in(dsn: text, copy_sql: text, data: text): int or DbError
+db.exec	true	false	false	false	db.exec(dsn: text, sql: text, params?: any[]): int or DbError
+db.listen	true	false	false	false	db.listen(dsn: text, channel: text, timeout_ms: int): record[] or DbError
+db.notify	true	false	false	false	db.notify(dsn: text, channel: text, payload: text): int or DbError
+db.query	true	false	false	false	db.query(dsn: text, sql: text): record[] or DbError
+db.query_with	true	false	false	false	db.query_with(dsn: text, sql: text, params: any[]): record[] or DbError
+db.redis	true	false	false	false	db.redis(addr: text, cmd: text[]): any or DbError
+decimal	true	true	true	false	fn(x: int | float | text | decimal): decimal
+decimal.add	true	true	true	false	decimal.add(a: text, b: text): text or ValidationError
+decimal.cmp	true	true	true	false	decimal.cmp(a: text, b: text): int or ValidationError
+decimal.div	true	true	true	false	decimal.div(a: text, b: text, scale: int): text or ValidationError
+decimal.from_int	true	true	true	false	decimal.from_int(n: int): text
+decimal.mul	true	true	true	false	decimal.mul(a: text, b: text): text or ValidationError
+decimal.parse	true	true	true	false	decimal.parse(raw: text): text or ValidationError
+decimal.round	true	true	true	false	decimal.round(raw: text, scale: int): text or ValidationError
+decimal.sub	true	true	true	false	decimal.sub(a: text, b: text): text or ValidationError
+decimal.to_float	true	true	true	false	decimal.to_float(raw: text): float or ValidationError
+div	true	true	true	false	fn(a: int, b: int): int
+dot_i8	true	true	true	false	fn(a: int[], b: int[]): int
+encoding.base32_decode	true	true	true	false	encoding.base32_decode(s: text): text or ValidationError
+encoding.base32_encode	true	true	true	false	encoding.base32_encode(s: text): text
+encoding.base64_decode	true	true	true	false	encoding.base64_decode(s: text): text or ValidationError
+encoding.base64_encode	true	true	true	false	encoding.base64_encode(s: text): text
+encoding.base64url_decode	true	true	true	false	encoding.base64url_decode(s: text): text or ValidationError
+encoding.base64url_encode	true	true	true	false	encoding.base64url_encode(s: text): text
+encoding.basic_auth	true	true	true	false	encoding.basic_auth(user: text, password: text): text
+encoding.hex_decode	true	true	true	false	encoding.hex_decode(s: text): text or ValidationError
+encoding.hex_encode	true	true	true	false	encoding.hex_encode(s: text): text
+env	true	true	false	false	fn(key: text): text?
+fft.fft	true	true	false	false	fft.fft(real: float[], imag: float[]): record
+fft.ifft	true	true	false	false	fft.ifft(real: float[], imag: float[]): record
+fft.irfft	true	true	false	false	fft.irfft(real: float[], imag: float[], n: int): float[]
+fft.rfft	true	true	false	false	fft.rfft(values: float[]): record
+fill	true	true	true	false	fn(count: int, value: T): T[]
+filter	true	true	true	false	fn(xs: T[], f: fn(T): bool): T[]
+first	true	true	true	false	fn(xs: T[]): T?
+float	true	true	true	true	fn(x: int | float): float
+floor	true	true	true	true	fn(x: float): int
+frame.Categorical	true	true	false	false	frame.Categorical(values: text[], categories: text[]): record
+frame.Index	true	true	false	false	frame.Index(labels: T[]): T[]
+frame.agg	true	true	false	false	frame.agg(groups: record, name: text, operations: text[]): record
+frame.apply	true	true	false	false	frame.apply(table: record, name: text, input_type: text, output_type: text, f: fn): record
+frame.assign	true	true	false	false	frame.assign(table: record, column: record): record
+frame.astype	true	true	false	false	frame.astype(table: record, name: text, dtype: text): record
+frame.column	true	true	false	false	frame.column(name: text, dtype: text, data: T[], valid: bool[]): record
+frame.concat	true	true	false	false	frame.concat(left: record, right: record): record
+frame.copy	true	true	false	false	frame.copy(table: record): record
+frame.count	true	true	false	false	frame.count(groups: record, name: text): record
+frame.describe	true	true	false	false	frame.describe(table: record, names: text[]): record
+frame.drop	true	true	false	false	frame.drop(table: record, name: text): record
+frame.drop_duplicates	true	true	false	false	frame.drop_duplicates(table: record, names: text[], keep: text): record
+frame.dropna	true	true	false	false	frame.dropna(table: record, names: text[]): record
+frame.fillna	true	true	false	false	frame.fillna(table: record, name: text, value: T): record
+frame.filter	true	true	false	false	frame.filter(table: record, mask: bool[]): record
+frame.group_fixed	true	true	false	false	frame.group_fixed(block: text, separator: text, places: int): record
+frame.groupby	true	true	false	false	frame.groupby(table: record, names: text[], include_null: bool): record
+frame.head	true	true	false	false	frame.head(table: record, n: int): record
+frame.iloc	true	true	false	false	frame.iloc(table: record, start: int, stop: int): record
+frame.isna	true	true	false	false	frame.isna(table: record, name: text): bool[]
+frame.join	true	true	false	false	frame.join(left: record, right: record, how: text): record
+frame.loc	true	true	false	false	frame.loc(table: record, start: T, stop: T): record
+frame.max	true	true	false	false	frame.max(groups: record, name: text): record
+frame.mean	true	true	false	false	frame.mean(groups: record, name: text): record
+frame.melt	true	true	false	false	frame.melt(table: record, ids: text[], values: text[]): record
+frame.merge	true	true	false	false	frame.merge(left: record, right: record, names: text[], how: text): record
+frame.min	true	true	false	false	frame.min(groups: record, name: text): record
+frame.new	true	true	false	false	frame.new(index: T[], names: text[], columns: record[]): record
+frame.pivot_table	true	true	false	false	frame.pivot_table(table: record, index: text, columns: text, values: text, op: text): record
+frame.positions	true	true	false	false	frame.positions(labels: T[], key: T): int[]
+frame.read_csv	true	true	false	false	frame.read_csv(chunks: text[], dtypes: text[], null_marker: text): record
+frame.read_parquet	true	true	false	false	frame.read_parquet(bytes: int[], names: text[]): record
+frame.rename	true	true	false	false	frame.rename(table: record, old: text, name: text): record
+frame.replace	true	true	false	false	frame.replace(table: record, name: text, from: T, to: T): record
+frame.resample	true	true	false	false	frame.resample(table: record, time: text, name: text, unit: text, zone: text, op: text): record
+frame.reset_index	true	true	false	false	frame.reset_index(table: record, name: text): record
+frame.rolling	true	true	false	false	frame.rolling(table: record, name: text, width: int, min_periods: int, op: text, previous: record): record
+frame.select	true	true	false	false	frame.select(table: record, names: text[]): record
+frame.sort_values	true	true	false	false	frame.sort_values(table: record, name: text, ascending: bool): record
+frame.sum	true	true	false	false	frame.sum(groups: record, name: text): record
+frame.tail	true	true	false	false	frame.tail(table: record, n: int): record
+frame.to_csv	true	true	false	false	frame.to_csv(table: record, null_marker: text): text
+frame.to_parquet	true	true	false	false	frame.to_parquet(table: record): int[]
+frame.unique	true	true	false	false	frame.unique(table: record, name: text): record
+frame.value_counts	true	true	false	false	frame.value_counts(table: record, name: text, include_null: bool): record
+frame.values	true	true	false	false	frame.values(table: record, name: text): T[]
+fs.exists	true	true	false	false	fs.exists(path: text): bool
+fs.file_size	true	true	false	false	fs.file_size(path: text): int
+fs.is_dir	true	true	false	false	fs.is_dir(path: text): bool
+fs.is_file	true	true	false	false	fs.is_file(path: text): bool
+fs.is_stdin_pipe	true	true	false	false	fs.is_stdin_pipe(): bool
+fs.is_stdout_tty	true	true	false	false	fs.is_stdout_tty(): bool
+fs.lock_directory	true	true	false	false	fs.lock_directory(path: text): bool
+fs.modified_seconds	true	true	false	false	fs.modified_seconds(path: text): int
+fs.read	true	true	false	false	fs.read(path: text): Data or IoError
+fs.safe_path	true	true	false	false	fs.safe_path(base: text, rel: text): text or IoError
+fs.sha256	true	true	false	false	fs.sha256(path: text): text or IoError
+fs.walk	true	true	false	false	fs.walk(root: text, glob?: text, include_hidden?: bool, no_ignore?: bool): text[]
+fs.walk_opts	true	true	false	false	fs.walk_opts(root: text, opts: record): text[]
+fs.write	true	true	false	false	fs.write(path: text, content: text): void or IoError
+gpu.dispatch	true	false	false	false	gpu.dispatch(provider: text, kernel, count: int, ...args): record
+gpu.run	true	false	false	false	gpu.run(kernel, count: int, ...args): void
+html.escape	true	true	true	false	html.escape(s: text): text
+http.HttpError	true	true	false	false	HttpError
+http.Response	true	true	false	false	Response
+http.Router	true	true	false	false	http.Router(routes: text[]): Router
+http.app	true	true	false	false	http.app(): fn(req: record): record
+http.delete	true	true	false	false	http.delete(url: text): Response or HttpError
+http.fetch	true	true	false	false	http.fetch(url: text, init?: record): Response or HttpError
+http.fetch_stream	true	true	false	false	http.fetch_stream(url: text, init?: record): text[] or HttpError
+http.get	true	true	false	false	http.get(url: text): Response or HttpError
+http.json	true	true	false	false	http.json(status: int, payload: any): record
+http.openapi	true	true	false	false	http.openapi(title?: text, version?: text): text
+http.params	true	true	false	false	http.params(pattern: text, path: text): record
+http.post	true	true	false	false	http.post(url: text, body: text): Response or HttpError
+http.put	true	true	false	false	http.put(url: text, body: text): Response or HttpError
+http.request	true	true	false	false	http.request(opts: record): Response or HttpError
+http.route	true	true	false	false	http.route(router: Router, method: text, path: text): int
+http.serve	true	true	false	false	http.serve(addr: text, handler: fn(req: record): record, max_requests?: int, options?: { max_body_bytes?: int, stream_chunk_bytes?: int, stream_json?: bool, read_routes?: text[], api_key?: text }): int or HttpError
+http.serve_fixed	true	true	false	false	http.serve_fixed(port: int, path: text, body: text): int or HttpError
+http.serve_tls	true	true	false	false	http.serve_tls(addr: text, tls: { cert_path?: text, key_path?: text, cert_pem?: text, key_pem?: text, max_body_bytes?: int, timeout_ms?: int }, handler: fn(req: record): record, max_requests?: int): int or HttpError
+http.sse	true	true	false	false	http.sse(events: any): record
+http.stream	true	true	false	false	http.stream(chunks: any, content_type?: text): record
+http.text	true	true	false	false	http.text(status: int, body: text): record
+http.with_params	true	true	false	false	http.with_params(req: record, pattern: text): record
+int	true	true	true	true	fn(x: float | text | bool): int
+integrate.quad	true	true	false	false	integrate.quad(f: fn(float): float, a: float, b: float, tolerance: float, limit: int): record
+integrate.solve_ivp	true	true	false	false	integrate.solve_ivp(f: fn(float, float): float, start: float, end: float, initial: float, tolerance: float, limit: int): record
+interpolate.linear	true	true	false	false	interpolate.linear(x: float[], y: float[], q: float | float[]): float | float[]
+interpolate.pchip	true	true	false	false	interpolate.pchip(x: float[], y: float[], q: float | float[]): float | float[]
+is_err	true	true	true	false	fn(r: T or E): bool
+is_ok	true	true	true	false	fn(r: T or E): bool
+iso.bic	true	true	true	false	iso.bic(raw: text): text or ValidationError
+iso.bic_info	true	true	true	false	iso.bic_info(raw: text): Bic or ValidationError
+iso.cidr	true	true	true	false	iso.cidr(raw: text): text or ValidationError
+iso.countries	true	true	true	false	iso.countries(): list<Country>
+iso.country	true	true	true	false	iso.country(raw: text): Country or ValidationError
+iso.country_code	true	true	true	false	iso.country_code(raw: text): text or ValidationError
+iso.country_currencies	true	true	true	false	iso.country_currencies(raw: text): list<CurrencyPeriod> or ValidationError
+iso.currencies	true	true	true	false	iso.currencies(): list<CurrencyInfo>
+iso.currency	true	true	true	false	iso.currency(raw: text): text or ValidationError
+iso.currency_info	true	true	true	false	iso.currency_info(raw: text): CurrencyInfo or ValidationError
+iso.e164	true	true	true	false	iso.e164(raw: text): text or ValidationError
+iso.email	true	true	true	false	iso.email(raw: text): text or ValidationError
+iso.email_info	true	true	true	false	iso.email_info(raw: text): Email or ValidationError
+iso.hostname	true	true	true	false	iso.hostname(raw: text): text or ValidationError
+iso.iban	true	true	true	false	iso.iban(raw: text): text or ValidationError
+iso.iban_info	true	true	true	false	iso.iban_info(raw: text): Iban or ValidationError
+iso.ip_addr	true	true	true	false	iso.ip_addr(raw: text): text or ValidationError
+iso.ip_info	true	true	true	false	iso.ip_info(raw: text): IpAddress or ValidationError
+iso.language_tag	true	true	true	false	iso.language_tag(raw: text): text or ValidationError
+iso.mac_addr	true	true	true	false	iso.mac_addr(raw: text): text or ValidationError
+iso.mime_type	true	true	true	false	iso.mime_type(raw: text): text or ValidationError
+iso.phone	true	true	true	false	iso.phone(raw: text): Phone or ValidationError
+iso.semver	true	true	true	false	iso.semver(raw: text): text or ValidationError
+iso.semver_compare	true	true	true	false	iso.semver_compare(left: text, right: text): int or ValidationError
+iso.semver_info	true	true	true	false	iso.semver_info(raw: text): Version or ValidationError
+iso.ulid	true	true	true	false	iso.ulid(raw: text): text or ValidationError
+iso.url	true	true	true	false	iso.url(raw: text): text or ValidationError
+iso.url_info	true	true	true	false	iso.url_info(raw: text): Url or ValidationError
+iso.uuid	true	true	true	false	iso.uuid(raw: text): text or ValidationError
+iso.uuid_info	true	true	true	false	iso.uuid_info(raw: text): Uuid or ValidationError
+iso.uuid_v4	true	true	true	false	iso.uuid_v4(): text
+iso.uuid_v7	true	true	true	false	iso.uuid_v7(): text
+json.decode	true	true	true	false	json.decode(s: text): any or ValidationError
+json.format	true	true	true	false	json.format(val: T): text
+json.parse	true	true	true	false	json.parse(s: text): Data or ValidationError
+len	true	true	true	false	fn(x: text | T[]): int
+linalg.cholesky	true	true	false	false	linalg.cholesky(a: float[][]): float[][]
+linalg.det	true	true	false	false	linalg.det(a: float[][]): float
+linalg.eigh	true	true	false	false	linalg.eigh(a: float[][]): record
+linalg.lstsq	true	true	false	false	linalg.lstsq(a: float[][], b: float[]): record
+linalg.norm	true	true	false	false	linalg.norm(x: float[]): float
+linalg.qr	true	true	false	false	linalg.qr(a: float[][]): record
+linalg.solve	true	true	false	false	linalg.solve(a: float[][], b: float[]): float[]
+linalg.svd	true	true	false	false	linalg.svd(a: float[][]): record
+log.child	true	true	false	false	log.child(bindings: record): record
+log.debug	true	true	false	false	log.debug(msg: text, fields?: record): text
+log.error	true	true	false	false	log.error(msg: text, fields?: record): text
+log.info	true	true	false	false	log.info(msg: text, fields?: record): text
+log.set_level	true	true	false	false	log.set_level(level: text): void
+log.warn	true	true	false	false	log.warn(msg: text, fields?: record): text
+lower	true	true	true	false	fn(s: text): text
+map	true	true	true	false	fn(xs: T[], f: fn(T): U): U[]
+map.get	true	true	true	false	map.get(m: record, key: text): any?
+map.has	true	true	true	false	map.has(m: record, key: text): bool
+map.keys	true	true	true	false	map.keys(m: record): text[]
+map.len	true	true	true	false	map.len(m: record): int
+map.merge	true	true	true	false	map.merge(a: record, b: record): record
+map.new	true	true	true	false	map.new(): record
+map.remove	true	true	true	false	map.remove(m: record, key: text): record
+map.set	true	true	true	false	map.set(m: record, key: text, val: any): record
+map.values	true	true	true	false	map.values(m: record): any[]
+math.abs	true	true	false	false	math.abs(x: float): float
+math.abs_f32	true	true	false	true	math.abs_f32(x: float): float
+math.acos	true	true	false	false	math.acos(x: float): float
+math.acos_f32	true	true	false	false	math.acos_f32(x: float): float
+math.acosh	true	true	false	false	math.acosh(x: float): float
+math.acosh_f32	true	true	false	false	math.acosh_f32(x: float): float
+math.asin	true	true	false	false	math.asin(x: float): float
+math.asin_f32	true	true	false	false	math.asin_f32(x: float): float
+math.asinh	true	true	false	false	math.asinh(x: float): float
+math.asinh_f32	true	true	false	false	math.asinh_f32(x: float): float
+math.atan	true	true	false	false	math.atan(x: float): float
+math.atan2	true	true	false	false	math.atan2(y: float, x: float): float
+math.atan2_f32	true	true	false	false	math.atan2_f32(y: float, x: float): float
+math.atan_f32	true	true	false	false	math.atan_f32(x: float): float
+math.atanh	true	true	false	false	math.atanh(x: float): float
+math.atanh_f32	true	true	false	false	math.atanh_f32(x: float): float
+math.cbrt	true	true	false	false	math.cbrt(x: float): float
+math.cbrt_f32	true	true	false	false	math.cbrt_f32(x: float): float
+math.ceil	true	true	false	false	math.ceil(x: float): float
+math.ceil_f32	true	true	false	true	math.ceil_f32(x: float): float
+math.copysign	true	true	false	false	math.copysign(x: float, y: float): float
+math.copysign_f32	true	true	false	true	math.copysign_f32(x: float, y: float): float
+math.cos	true	true	false	false	math.cos(x: float): float
+math.cos_f32	true	true	false	false	math.cos_f32(x: float): float
+math.cosh	true	true	false	false	math.cosh(x: float): float
+math.cosh_f32	true	true	false	false	math.cosh_f32(x: float): float
+math.erf	true	true	false	false	math.erf(x: float): float
+math.erf_f32	true	true	false	false	math.erf_f32(x: float): float
+math.erfc	true	true	false	false	math.erfc(x: float): float
+math.erfc_f32	true	true	false	false	math.erfc_f32(x: float): float
+math.exp	true	true	false	false	math.exp(x: float): float
+math.exp2	true	true	false	false	math.exp2(x: float): float
+math.exp2_f32	true	true	false	false	math.exp2_f32(x: float): float
+math.exp_f32	true	true	false	false	math.exp_f32(x: float): float
+math.expm1	true	true	false	false	math.expm1(x: float): float
+math.expm1_f32	true	true	false	false	math.expm1_f32(x: float): float
+math.floor	true	true	false	false	math.floor(x: float): float
+math.floor_f32	true	true	false	true	math.floor_f32(x: float): float
+math.fma	true	true	false	false	math.fma(x: float, y: float, z: float): float
+math.fma_f32	true	true	false	false	math.fma_f32(x: float, y: float, z: float): float
+math.frexp	true	true	false	false	math.frexp(x: float): record
+math.frexp_f32	true	true	false	false	math.frexp_f32(x: float): record
+math.gamma	true	true	false	false	math.gamma(x: float): float
+math.gamma_f32	true	true	false	false	math.gamma_f32(x: float): float
+math.hypot	true	true	false	false	math.hypot(x: float, y: float): float
+math.hypot_f32	true	true	false	false	math.hypot_f32(x: float, y: float): float
+math.ldexp	true	true	false	false	math.ldexp(x: float, exponent: int): float
+math.ldexp_f32	true	true	false	false	math.ldexp_f32(x: float, exponent: int): float
+math.lgamma	true	true	false	false	math.lgamma(x: float): float
+math.lgamma_f32	true	true	false	false	math.lgamma_f32(x: float): float
+math.log	true	true	false	false	math.log(x: float): float
+math.log10	true	true	false	false	math.log10(x: float): float
+math.log10_f32	true	true	false	false	math.log10_f32(x: float): float
+math.log1p	true	true	false	false	math.log1p(x: float): float
+math.log1p_f32	true	true	false	false	math.log1p_f32(x: float): float
+math.log2	true	true	false	false	math.log2(x: float): float
+math.log2_f32	true	true	false	false	math.log2_f32(x: float): float
+math.log_f32	true	true	false	false	math.log_f32(x: float): float
+math.nextafter	true	true	false	false	math.nextafter(x: float, y: float): float
+math.nextafter_f32	true	true	false	true	math.nextafter_f32(x: float, y: float): float
+math.pow	true	true	false	false	math.pow(x: float, y: float): float
+math.pow_f32	true	true	false	false	math.pow_f32(x: float, y: float): float
+math.round_even	true	true	false	false	math.round_even(x: float): float
+math.round_even_f32	true	true	false	true	math.round_even_f32(x: float): float
+math.sin	true	true	false	false	math.sin(x: float): float
+math.sin_f32	true	true	false	false	math.sin_f32(x: float): float
+math.sinh	true	true	false	false	math.sinh(x: float): float
+math.sinh_f32	true	true	false	false	math.sinh_f32(x: float): float
+math.sqrt	true	true	false	false	math.sqrt(x: float): float
+math.sqrt_f32	true	true	false	true	math.sqrt_f32(x: float): float
+math.tan	true	true	false	false	math.tan(x: float): float
+math.tan_f32	true	true	false	false	math.tan_f32(x: float): float
+math.tanh	true	true	false	false	math.tanh(x: float): float
+math.tanh_f32	true	true	false	false	math.tanh_f32(x: float): float
+math.trunc	true	true	false	false	math.trunc(x: float): float
+math.trunc_f32	true	true	false	true	math.trunc_f32(x: float): float
+matmul	true	true	true	false	fn(a: float[M, K], b: float[K, N]): float[M, N]
+max	true	true	true	true	fn(xs: T[]): T?
+mean	true	true	true	false	fn(xs: int[] | float[]): float
+mem.MemoryError	true	true	true	false	MemoryError
+mem.limit	true	true	true	false	mem.limit(bytes: int, body: fn(): T): T or MemoryError
+mem.peak	true	true	true	false	mem.peak(): int
+mem.rss_bytes	true	true	true	false	mem.rss_bytes(): int
+mem.used	true	true	true	false	mem.used(): int
+meta.about	true	true	true	false	meta.about(): text
+meta.author	true	true	true	false	meta.author(): text
+meta.git_rev	true	true	true	false	meta.git_rev(): text
+meta.license	true	true	true	false	meta.license(): text
+meta.lock_sha256	true	true	true	false	meta.lock_sha256(): text
+meta.version	true	true	true	false	meta.version(): text
+min	true	true	true	true	fn(xs: T[]): T?
+ndimage.gaussian_filter	true	true	false	false	ndimage.gaussian_filter(image: float[][], sigma: float, mode: text): float[][]
+ndimage.label	true	true	false	false	ndimage.label(image: float[][], connectivity: int): record
+norm2_i8	true	true	true	false	fn(a: int[]): int
+now	true	true	false	false	fn(): int
+now_ms	true	true	false	false	fn(): int
+now_ns	true	true	false	false	fn(): int
+offsetof	true	true	true	false	fn(T, field): int
+once.get	true	true	true	false	once.get(cell: record): any?
+once.get_or	true	true	true	false	once.get_or(cell: record, fallback: any): any
+once.is_set	true	true	true	false	once.is_set(cell: record): bool
+once.new	true	true	true	false	once.new(): record
+once.set	true	true	true	false	once.set(cell: record, val: any): record
+open	true	true	false	false	fn(path: text): File or IoError
+optimize.brentq	true	true	false	false	optimize.brentq(f: fn(float): float, left: float, right: float, tolerance: float, limit: int): record
+optimize.curve_fit	true	true	false	false	optimize.curve_fit(model: fn(float, float[]): float, x: float[], y: float[], start: float[], tolerance: float, limit: int): record
+optimize.least_squares	true	true	false	false	optimize.least_squares(f: fn(float[]): float[], start: float[], tolerance: float, limit: int): record
+optimize.minimize	true	true	false	false	optimize.minimize(f: fn(float[]): float, gradient: fn(float[]): float[], start: float[], lower: float[], upper: float[], tolerance: float, limit: int): record
+optimize.root	true	true	false	false	optimize.root(f: fn(float[]): float[], start: float[], tolerance: float, limit: int): record
+os.args	true	false	false	false	os.args(): text[]
+os.env	true	false	false	false	os.env(key: text): text?
+os.run	true	false	false	false	os.run(cmd: text, args?: text[]): { exit: int, stdout: text }
+plot.axes	true	true	false	false	plot.axes(scene: record, index: int): record
+plot.axis	true	true	false	false	plot.axis(scene: record, mode: text): record
+plot.bar	true	true	false	false	plot.bar(scene: record, x: float[], y: float[], name: text, color: text): record
+plot.boxplot	true	true	false	false	plot.boxplot(scene: record, samples: float[], name: text, color: text): record
+plot.colorbar	true	true	false	false	plot.colorbar(scene: record): record
+plot.contour	true	true	false	false	plot.contour(scene: record, grid: float[][], level: float, name: text, color: text): record
+plot.errorbar	true	true	false	false	plot.errorbar(scene: record, x: float[], y: float[], error: float[], name: text, color: text): record
+plot.figure	true	true	false	false	plot.figure(width: float, height: float, dpi: int, background: text): record
+plot.fill_between	true	true	false	false	plot.fill_between(scene: record, x: float[], lower: float?[], upper: float?[], name: text, color: text): record
+plot.hist	true	true	false	false	plot.hist(scene: record, samples: float[], edges: float[], name: text, color: text): record
+plot.imshow	true	true	false	false	plot.imshow(scene: record, grid: float[][], low: float, high: float): record
+plot.legend	true	true	false	false	plot.legend(scene: record): record
+plot.linear_scale	true	true	false	false	plot.linear_scale(value: float, low: float, high: float, start: float, end: float, inverse: bool): float
+plot.log_scale	true	true	false	false	plot.log_scale(value: float, low: float, high: float, start: float, end: float, inverse: bool): float
+plot.plot	true	true	false	false	plot.plot(scene: record, x: float[], y: float?[], name: text, color: text): record
+plot.save_png	true	true	false	false	plot.save_png(scene: record): int[]
+plot.save_svg	true	true	false	false	plot.save_svg(scene: record): text
+plot.scatter	true	true	false	false	plot.scatter(scene: record, x: float[], y: float[], name: text, colors: text[]): record
+plot.scatter_matrix	true	true	false	false	plot.scatter_matrix(scene: record, table: record, names: text[]): record
+plot.show	true	true	false	false	plot.show(scene: record): text
+plot.subplots	true	true	false	false	plot.subplots(scene: record, rows: int, columns: int): record
+plot.text	true	true	false	false	plot.text(scene: record, x: float, y: float, label: text): record
+plot.tight_layout	true	true	false	false	plot.tight_layout(scene: record): record
+plot.title	true	true	false	false	plot.title(scene: record, label: text): record
+plot.xlabel	true	true	false	false	plot.xlabel(scene: record, label: text): record
+plot.xlim	true	true	false	false	plot.xlim(scene: record, start: float, end: float): record
+plot.xticks	true	true	false	false	plot.xticks(scene: record, positions: float[], labels: text[]): record
+plot.ylabel	true	true	false	false	plot.ylabel(scene: record, label: text): record
+plot.ylim	true	true	false	false	plot.ylim(scene: record, start: float, end: float): record
+plot.yticks	true	true	false	false	plot.yticks(scene: record, positions: float[], labels: text[]): record
+pool.acquire	true	true	true	false	pool.acquire(p: record): record
+pool.capacity	true	true	true	false	pool.capacity(p: record): int
+pool.len	true	true	true	false	pool.len(p: record): int
+pool.new	true	true	true	false	pool.new(capacity: int): record
+pool.release	true	true	true	false	pool.release(p: record, item: any): record
+print	true	true	true	false	fn(...args: any): void
+probe.bytes	true	true	true	false	probe.bytes(): int
+probe.steps	true	true	true	false	probe.steps(): int
+queue.Ring	true	true	true	false	Ring<T>
+queue.items	true	true	true	false	queue.items(r: Ring<T>): T[]
+queue.len	true	true	true	false	queue.len(r: Ring<T>): int
+queue.pop	true	true	true	false	queue.pop(mut r: Ring<T>): T?
+queue.push	true	true	true	false	queue.push(mut r: Ring<T>, val: T): void
+queue.ring	true	true	true	false	queue.ring(cap: int): Ring<T>
+range	true	true	true	false	fn(start: int, end: int): int[]
+read	true	true	false	false	fn(path: text): Data or IoError
+read_chunks	true	true	false	false	fn(path: text, chunk_bytes: int): stream<text> or IoError
+read_line	true	true	false	false	fn(file?: File): text or IoError
+read_lines	true	true	false	false	fn(path: text): stream<text> or IoError
+regex.find_all	true	true	false	false	regex.find_all(pattern: text, text: text): text[]
+regex.is_match	true	true	false	false	regex.is_match(pattern: text, text: text): bool
+regex.is_match_i	true	true	false	false	regex.is_match_i(pattern: text, text: text): bool
+regex.replace	true	true	false	false	regex.replace(pattern: text, text: text, replacement: text): text
+regex.search_file	true	true	false	false	regex.search_file(pattern: text, path: text, opts: record): record
+regex.search_files	true	true	false	false	regex.search_files(pattern: text, paths: text[], opts: record): record
+regex.split	true	true	false	false	regex.split(pattern: text, text: text): text[]
+round	true	true	true	true	fn(x: float): int
+set.add	true	true	true	false	set.add(s: any[], item: any): any[]
+set.difference	true	true	true	false	set.difference(a: any[], b: any[]): any[]
+set.from_list	true	true	true	false	set.from_list(xs: any[]): any[]
+set.has	true	true	true	false	set.has(s: any[], item: any): bool
+set.intersection	true	true	true	false	set.intersection(a: any[], b: any[]): any[]
+set.len	true	true	true	false	set.len(s: any[]): int
+set.new	true	true	true	false	set.new(): any[]
+set.remove	true	true	true	false	set.remove(s: any[], item: any): any[]
+set.union	true	true	true	false	set.union(a: any[], b: any[]): any[]
+signal.convolve	true	true	false	false	signal.convolve(x: float[], kernel: float[], mode: text): float[]
+signal.correlate	true	true	false	false	signal.correlate(x: float[], y: float[], mode: text): float[]
+signal.fftconvolve	true	true	false	false	signal.fftconvolve(x: float[], kernel: float[], mode: text): float[]
+signal.find_peaks	true	true	false	false	signal.find_peaks(x: float[]): int[]
+signal.sosfilt	true	true	false	false	signal.sosfilt(sos: float[][], x: float[], state: float[][]): record
+sizeof	true	true	true	false	fn(T): int
+sleep	true	true	false	false	fn(ms: int): void
+sort	true	true	true	false	fn(xs: T[]): T[]
+sparse.cg	true	true	false	false	sparse.cg(matrix: record, b: float[], rtol: float, maxiter: int): record
+sparse.csr	true	true	false	false	sparse.csr(rows: int, cols: int, row: int[], col: int[], data: float[]): record
+sparse.matvec	true	true	false	false	sparse.matvec(matrix: record, vector: float[]): float[]
+spatial.cdist	true	true	false	false	spatial.cdist(left: float[][], right: float[][]): float[][]
+spatial.kdtree	true	true	false	false	spatial.kdtree(points: float[][], queries: float[][]): record
+sqrt	true	true	true	true	fn(x: float): float
+stats.linregress	true	true	false	false	stats.linregress(x: float[], y: float[]): record
+stats.mean	true	true	true	false	stats.mean(xs: float[]): float
+stats.median	true	true	true	false	stats.median(xs: float[]): float
+stats.normal_cdf	true	true	false	false	stats.normal_cdf(x: float): float
+stats.pearsonr	true	true	false	false	stats.pearsonr(x: float[], y: float[]): record
+stats.stddev	true	true	true	false	stats.stddev(xs: float[]): float
+stats.ttest_ind	true	true	false	false	stats.ttest_ind(x: float[], y: float[]): record
+stats.variance	true	true	true	false	stats.variance(xs: float[]): float
+stats.zscore	true	true	false	false	stats.zscore(samples: float[]): float[]
+sum	true	true	true	false	fn(xs: int[] | float[]): int | float
+take	true	true	true	false	fn(xs: T[], n: int): T[]
+testing.mock	true	true	false	false	testing.mock(target: text, response: T, status?: int): void
+testing.mock_down	true	true	false	false	testing.mock_down(target: text): void
+testing.run	true	true	false	false	testing.run(cmd: text, args?: text[]): { code: int, stdout: text, stderr: text }
+testing.snapshot	true	true	false	false	testing.snapshot(value: T, label?: text): void
+testing.tempdir	true	true	false	false	testing.tempdir(): text
+text	true	true	true	false	fn(v: T): text
+text.byte_at	true	true	true	false	text.byte_at(s: text, idx: int): int
+text.byte_len	true	true	true	false	text.byte_len(s: text): int
+text.contains	true	true	true	false	text.contains(s: text, sub: text): bool
+text.ends_with	true	true	true	false	text.ends_with(s: text, suffix: text): bool
+text.fmt	true	true	true	false	text.fmt(val: any, spec: text): text
+text.join	true	true	true	false	text.join(parts: text[], sep: text): text
+text.lower	true	true	true	false	text.lower(s: text): text
+text.regex_escape	true	true	true	false	text.regex_escape(s: text): text
+text.replace	true	true	true	false	text.replace(s: text, from: text, to: text): text
+text.sha256	true	true	true	false	text.sha256(s: text): text
+text.shell_escape	true	true	true	false	text.shell_escape(s: text): text
+text.slice	true	true	true	false	text.slice(s: text, lo: int, hi: int): text
+text.split	true	true	true	false	text.split(s: text, sep: text): text[]
+text.starts_with	true	true	true	false	text.starts_with(s: text, prefix: text): bool
+text.trim	true	true	true	false	text.trim(s: text): text
+text.upper	true	true	true	false	text.upper(s: text): text
+text.url_encode	true	true	true	false	text.url_encode(s: text): text
+time.add_calendar_days	true	true	true	false	time.add_calendar_days(ms: int, days: int, zone: text, policy: text): int or ValidationError
+time.add_days	true	true	true	false	time.add_days(ms: int, days: int): int or ValidationError
+time.add_ms	true	true	true	false	time.add_ms(ts_ms: int, delta_ms: int): int
+time.day	true	true	true	false	time.day(ms: int): int
+time.diff_ms	true	true	true	false	time.diff_ms(a_ms: int, b_ms: int): int
+time.duration	true	true	true	false	time.duration(value: int, unit: text): Duration or ValidationError
+time.format	true	true	true	false	time.format(ms: int, zone: text, pattern: text): text or ValidationError
+time.format_date	true	true	true	false	time.format_date(ms: int): text
+time.format_rfc3339	true	true	true	false	time.format_rfc3339(ms: int): text
+time.from_days	true	true	true	false	time.from_days(days: int): int
+time.from_hours	true	true	true	false	time.from_hours(hours: int): int
+time.from_mins	true	true	true	false	time.from_mins(minutes: int): int
+time.from_ms	true	true	true	false	time.from_ms(ms: int): int
+time.from_secs	true	true	true	false	time.from_secs(secs: int): int
+time.from_unix_secs	true	true	true	false	time.from_unix_secs(secs: int): int
+time.hour	true	true	true	false	time.hour(ms: int): int
+time.instant	true	true	true	false	time.instant(value: int, unit: text): Instant or ValidationError
+time.minute	true	true	true	false	time.minute(ms: int): int
+time.monotonic_ns	true	true	true	false	time.monotonic_ns(): int
+time.month	true	true	true	false	time.month(ms: int): int
+time.parse	true	true	true	false	time.parse(raw: text, zone: text, pattern: text, policy: text): int or ValidationError
+time.parse_date	true	true	true	false	time.parse_date(raw: text): int or ValidationError
+time.parse_rfc3339	true	true	true	false	time.parse_rfc3339(raw: text): int or ValidationError
+time.plain_date	true	true	true	false	time.plain_date(raw: text): PlainDate or ValidationError
+time.plain_datetime	true	true	true	false	time.plain_datetime(raw: text): PlainDateTime or ValidationError
+time.plain_time	true	true	true	false	time.plain_time(raw: text): PlainTime or ValidationError
+time.resolve	true	true	true	false	time.resolve(local_ms: int, zone: text, policy: text): int or ValidationError
+time.sample	true	true	true	false	time.sample(): ClockSample
+time.second	true	true	true	false	time.second(ms: int): int
+time.to_unix_secs	true	true	true	false	time.to_unix_secs(ms: int): int
+time.utc_now_ms	true	true	true	false	time.utc_now_ms(): int
+time.utc_now_ns	true	true	true	false	time.utc_now_ns(): int
+time.year	true	true	true	false	time.year(ms: int): int
+time.zoned	true	true	true	false	time.zoned(ms: int, zone: text): ZonedDateTime or ValidationError
+upper	true	true	true	false	fn(s: text): text
+write	true	true	false	false	fn(path: text, content: text | text[], mode?: text): void or IoError
+write_csv	true	true	false	false	fn(rows: T[] | stream<T>, path: text): void or IoError
+write_json	true	true	false	false	fn(value: T | T[] | stream<T>, path: text): void or IoError
+write_jsonl	true	true	false	false	fn(rows: T[] | stream<T>, path: text): void or IoError
+write_psv	true	true	false	false	fn(rows: T[] | stream<T>, path: text): void or IoError
+write_tsv	true	true	false	false	fn(rows: T[] | stream<T>, path: text): void or IoError

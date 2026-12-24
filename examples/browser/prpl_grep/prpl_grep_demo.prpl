@@ -37,6 +37,7 @@ let redos_safe = regex.is_match(`(a+)+b`, `aaaaaaaaaaaaaaaaaaaaaaaaaaaaac`)
 assert(!redos_safe, `Thompson NFA rejects ReDoS input in linear time`)
 print(`matched_lines={hits} redos_blocked=true`)
 
+@integration
 test `timeout regex matches all 3 log alerts and resists ReDoS` {
     assert(run_search() == 3, `exact 3 timeout lines matched`)
     assert(!regex.is_match(`(a+)+b`, `aaaaaaaaaaaaaaaaaaaaaaaaaaaaac`), `linear-time NFA`)

@@ -1,0 +1,5 @@
+/// Smooth one unsigned 16-bit reading. A new boot starts with the raw reading.
+fn filter(previous: int, value: int, reset: bool): int {
+    if reset || previous < 0 { return value }
+    return div(3 * previous + value, 4)
+}

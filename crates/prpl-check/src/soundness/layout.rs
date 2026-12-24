@@ -121,16 +121,7 @@ fn find_recursive_types(edges: &BTreeMap<String, BTreeSet<String>>) -> BTreeSet<
 
 fn collect_type_refs(ty: &TypeExpr, out: &mut BTreeSet<String>) {
     match ty {
-        TypeExpr::Named { path, args } => {
-            if let Some(last) = path.last() {
-                out.insert(last.clone());
-            }
-            for a in args {
-                if let TypeArg::Type(inner) = a {
-                    collect_type_refs(inner, out);
-                }
-            }
-        }
+        TypeExpr::Named { path, args } => collect_named_refs(path, args, out),
         TypeExpr::List(i) | TypeExpr::Optional(i) | TypeExpr::Array { elem: i, .. } => {
             collect_type_refs(i, out);
         }
@@ -142,7 +133,15 @@ fn collect_type_refs(ty: &TypeExpr, out: &mut BTreeSet<String>) {
                 collect_type_refs(t, out);
             }
         }
-        TypeExpr::Record(fields) => {
+        TypeExpr::Mapped(map) => {
+            collect_type_refs(&map.domain, out);
+            collect_type_refs(&map.value, out);
+        }
+        TypeExpr::Literal(..) => {}
+        TypeExpr::Record(fields) | TypeExpr::Indexed { fields, .. } => {
+            if let TypeExpr::Indexed { index, .. } = ty {
+                collect_type_refs(&index.value, out);
+            }
             for f in fields {
                 collect_type_refs(&f.ty, out);
             }
@@ -171,5 +170,20 @@ fn type_alignment(ty: &TypeExpr) -> usize {
         },
         TypeExpr::Limits { base, .. } | TypeExpr::Check { base, .. } => type_alignment(base),
         _ => 8,
+    }
+}
+
+fn collect_named_refs(
+    path: &[String],
+    args: &[prpl_syntax::ast::TypeArg],
+    out: &mut BTreeSet<String>,
+) {
+    if let Some(last) = path.last() {
+        out.insert(last.clone());
+    }
+    for a in args {
+        if let TypeArg::Type(inner) = a {
+            collect_type_refs(inner, out);
+        }
     }
 }

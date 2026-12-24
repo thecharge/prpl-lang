@@ -13,3 +13,9 @@ test `emit_event appends to bounded SSE event log` {
     let frames = collect_event_frames()
     assert(len(frames) >= 2, `SSE frames must include server.connected + emitted event`)
 }
+
+test `journal recovery keeps whole records through the last newline` {
+    assert(complete_log(`first\nsecond\npart`) == `first\nsecond\n`, `lost prefix`)
+    assert(complete_log(`only partial`) == ``, `kept a fragment`)
+    assert(log_window(`first\n`, `second`) == `first\nsecond\n`, `lost a record`)
+}

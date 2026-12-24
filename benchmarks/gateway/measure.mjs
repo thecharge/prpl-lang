@@ -1,75 +1,55 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { writeFileSync, readFileSync } from "node:fs";
+import { once } from "node:events";
+import { fork, spawn } from "node:child_process";
+import { writeFileSync, readFileSync, openSync, closeSync } from "node:fs";
 import http from "node:http";
 import { performance } from "node:perf_hooks";
+import { outage, latency } from "./traffic.mjs";
 
 const workDir = process.argv[2];
 const binary = process.argv[3];
-const saveFlag = process.argv[4] === "--save";
-assert.ok(workDir && binary, "usage: node measure.mjs <workDir> <binary> [--save]");
+const tracing = process.argv[4] ?? "off";
+assert.ok(workDir && binary && ["off", "stream"].includes(tracing),
+  "usage: node measure.mjs <workDir> <binary> [off|stream]");
 
-const UPSTREAM_SCRIPT = `
-const http = require("node:http");
-const label = process.argv[1];
-const port = Number(process.argv[2]);
-const srv = http.createServer((req, res) => {
-  const payload = JSON.stringify({ upstream: label, path: req.url });
-  res.writeHead(200, {
-    "Content-Type": "application/json",
-    "Content-Length": Buffer.byteLength(payload),
-    Connection: "keep-alive",
-  });
-  res.end(payload);
-});
-srv.keepAliveTimeout = 30000;
-srv.on("connection", (s) => s.setNoDelay(true));
-srv.listen(port, "127.0.0.1", () => {
-  process.stdout.write(String(srv.address().port) + "\\n");
-});
-`;
+writeFileSync(workDir + "/upstreams.jsonl", "", {flag: "wx"});
 
-function startUpstream(label, port) {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(process.execPath, ["-e", UPSTREAM_SCRIPT, label, String(port)], {
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    proc.on("error", reject);
-    let out = "";
-    proc.stdout.setEncoding("utf8");
-    proc.stdout.on("data", (chunk) => {
-      out += chunk;
-      const nl = out.indexOf("\n");
-      if (nl >= 0) {
-        const boundPort = Number(out.slice(0, nl).trim());
-        resolve({
-          port: boundPort,
-          closeHard: () =>
-            new Promise((done) => {
-              if (proc.exitCode !== null || proc.killed) return done();
-              proc.once("exit", () => done());
-              proc.kill("SIGKILL");
-            }),
-        });
-      }
-    });
+async function startUpstream(label, port, mode = "serve") {
+  const proc = fork(new URL("upstream.mjs", import.meta.url),
+    [label, String(port), workDir + "/upstreams.jsonl", mode]);
+  const startup = new Promise((resolve, reject) => {
+    proc.once("error", reject);
+    proc.once("exit", code => reject(new Error(label + " exited before readiness: " + code)));
+    proc.once("message", msg => resolve(msg.port));
   });
+  const held = new Promise(resolve => proc.on("message", msg => {
+    if (msg.held) resolve(msg.held);
+  }));
+  const boundPort = await startup;
+  return {port: boundPort, held, async closeHard() {
+    if (proc.exitCode !== null || proc.signalCode) return;
+    const exited = once(proc, "exit");
+    proc.kill("SIGKILL");
+    await exited;
+  }};
 }
 
 const agent = new http.Agent({ keepAlive: true, maxSockets: 64 });
 
-function httpGetJson(url) {
+function httpGetJson(url, headers) {
   return new Promise((resolve, reject) => {
-    const req = http.get(url, { agent }, (res) => {
+    const req = http.get(url, { agent, headers }, (res) => {
       let data = "";
       res.setEncoding("utf8");
+      res.on("error", reject);
       res.on("data", (chunk) => {
         data += chunk;
       });
       res.on("end", () => {
-        resolve({ status: res.statusCode, body: data });
+        resolve({ status: res.statusCode, body: data, headers: res.headers });
       });
     });
+    req.setTimeout(8000, () => req.destroy(new Error("reply deadline")));
     req.on("error", reject);
   });
 }
@@ -102,9 +82,9 @@ function readRssKiB(pid) {
   }
 }
 
-let primary = await startUpstream("primary", 0);
+let primary = await startUpstream("primary", 0, "hold");
 const primaryPort = primary.port;
-const backup = await startUpstream("backup", 0);
+let backup = await startUpstream("backup", 0);
 const backupPort = backup.port;
 
 const probe = await startUpstream("probe", 0);
@@ -112,6 +92,8 @@ const gwPort = probe.port;
 await probe.closeHard();
 
 const gwUrl = `http://127.0.0.1:${gwPort}`;
+const log = workDir + "/stderr.log";
+const output = openSync(log, "wx");
 const child = spawn(binary, [], {
   env: {
     ...process.env,
@@ -119,96 +101,162 @@ const child = spawn(binary, [], {
     GATEWAY_PRIMARY: `127.0.0.1:${primaryPort}`,
     GATEWAY_BACKUP: `127.0.0.1:${backupPort}`,
     GATEWAY_MAX_REQUESTS: "0",
-    PRPL_OTEL_MODE: "file",
-    PRPL_OTEL_OUT: `${workDir}/otel.jsonl`,
+    PRPL_OTEL_MODE: tracing,
   },
-  stdio: ["ignore", "pipe", "pipe"],
+  stdio: ["ignore", "ignore", output],
 });
+closeSync(output);
+
+const stopped = once(child, "exit");
+const get = (path, headers) => httpGetJson(gwUrl + path, headers);
+const canary = "test-only-private-field-732";
+const parent = "0123456789abcdef";
+const traceId = id => (id + 1).toString(16).padStart(32, "0");
+
+function context(id) {
+  const valid = "00-" + traceId(id) + "-" + parent + "-01";
+  const invalid = [valid.replace(traceId(id), "0".repeat(32)), valid.replace(parent, "0".repeat(16)),
+    valid.toUpperCase(), valid.slice(1), valid + "0", [valid, valid]];
+  return {traceparent: invalid[id] ?? valid, authorization: "Bearer " + canary, cookie: "token=" + canary};
+}
+
+function verifyContexts(spans) {
+  const entries = readFileSync(workDir + "/upstreams.jsonl", "utf8").trim().split("\n").map(JSON.parse);
+  const transactions = entries.filter(row => row.path.startsWith("/v1/transactions/"));
+  assert.equal(transactions.length, 100);
+  assert.ok(entries.every(row => !row.privateHeaders));
+  const index = new Map(spans.map(span => [span.span_id, span]));
+  for (const {path, traceparent} of entries) {
+    if (!path.startsWith("/items/") || tracing === "off") continue;
+    const [, trace, client] = traceparent.split("-");
+    const forward = index.get(client);
+    const route = index.get(forward.parent_span_id);
+    const handler = index.get(route.parent_span_id);
+    assert.equal(handler.name, "http.GET /items/:int");
+    for (const span of [forward, route, handler]) assert.equal(span.trace_id, trace);
+    const id = Number(path.slice(7));
+    if (id < 10000) assert.equal(trace, traceId(1000 + id));
+  }
+  const seen = new Set();
+  for (const {path, traceparent} of transactions) {
+    if (tracing === "off") {
+      assert.equal(traceparent, undefined);
+      continue;
+    }
+    assert.match(traceparent ?? "", /^00-[a-f0-9]{32}-[a-f0-9]{16}-01$/);
+    const [, trace, client] = traceparent.split("-");
+    const id = Number(path.split("?")[0].split("/").at(-1));
+    const forward = index.get(client);
+    const route = index.get(forward.parent_span_id);
+    const handler = index.get(route.parent_span_id);
+    assert.deepEqual([forward.name, route.name, handler.name],
+      ["gateway.forward", "gateway.failover", "http.GET /v1/transactions/:int"]);
+    for (const span of [forward, route, handler]) assert.equal(span.trace_id, trace);
+    if (id < 6) {
+      assert.notEqual(trace, traceId(id));
+      assert.equal(handler.parent_span_id, "0".repeat(16));
+    } else {
+      assert.equal(trace, traceId(id));
+      assert.equal(handler.parent_span_id, parent);
+    }
+    seen.add(trace);
+  }
+  assert.equal(seen.size, tracing === "off" ? 0 : 100);
+}
+const restart = async () => { primary = await startUpstream("primary", primaryPort); };
+const concurrency = 50;
+async function weighted() {
+  let primaryCount = 0;
+  for (let id = 0; id < 100; ++id) {
+    const path = "/v1/transactions/" + id + "?unit=EUR&tag=a%2Bb&tag=b";
+    const {status, body, headers} = await get(path, context(id));
+    const upstream = id % 10 < 7 ? "primary" : "backup";
+    assert.equal(status, 200);
+    assert.deepEqual(JSON.parse(body), {path, upstream});
+    assert.equal(headers["x-request-id"], String(id));
+    assert.equal(headers["content-type"], "application/json; charset=utf-8");
+    assert.equal(headers["x-gateway-upstream"], upstream);
+    assert.equal(headers["x-gateway-attempts"], "1");
+    assert.equal(headers["x-private"], undefined);
+    primaryCount += Number(upstream === "primary");
+  }
+  assert.equal(primaryCount, 70);
+  return {primary: primaryCount, backup: 100 - primaryCount};
+}
+
+async function healthy() {
+  const times = [];
+  const count = 5000;
+  let next = 0;
+  const start = performance.now();
+  await Promise.all(Array.from({length: concurrency}, async () => {
+    while (next < count) {
+      const path = "/items/" + (10000 + next++);
+      const sent = performance.now();
+      const reply = await getJson(gwUrl + path);
+      times.push({path, start: sent, end: performance.now(), status: 200});
+      assert.deepEqual(reply, {path, upstream: "primary"});
+    }
+  }));
+  const seconds = (performance.now() - start) / 1000;
+  writeFileSync(workDir + "/healthy.json", JSON.stringify({start, seconds, times}), {flag: "wx"});
+  return {requests: count, seconds, rps: count / seconds, primaryHits: times.length,
+    healthyLatencyMs: latency(times)};
+}
 
 try {
-  await waitReady(`${gwUrl}/health`);
-
-  // Phase 1: Primary healthy — verify routing & 404 rejection
-  const missing = await httpGetJson(`${gwUrl}/missing`);
-  assert.equal(missing.status, 404);
-  for (let i = 0; i < 10; i++) {
-    const body = await getJson(`${gwUrl}/items/${i}`);
-    assert.equal(body.upstream, "primary");
-  }
-
-  // Phase 2: Kill primary under load — verify automatic failover with zero dropped requests
-  const tKill = performance.now();
-  await primary.closeHard();
-  let failedRequests = 0;
-  let backupServed = 0;
-  for (let i = 0; i < 12; i++) {
-    const body = await getJson(`${gwUrl}/items/${100 + i}`);
-    if (body.upstream === "backup") backupServed++;
-    else failedRequests++;
-  }
-  const failoverMs = performance.now() - tKill;
-  assert.equal(failedRequests, 0, "expected zero failed requests during primary outage");
-  assert.equal(backupServed, 12, "expected all 12 requests to fail over to backup");
-
-  // Phase 3: Bring primary back — verify automatic recovery
-  primary = await startUpstream("primary", primaryPort);
-  let recovered = false;
-  for (let i = 0; i < 8; i++) {
-    const body = await getJson(`${gwUrl}/assets/logo-${i}`);
-    if (body.upstream === "primary") {
-      recovered = true;
-      break;
-    }
-  }
-  assert.ok(recovered, "gateway did not recover back to primary");
-
-  // Phase 4: Concurrent keep-alive throughput benchmark (5,000 requests @ c=50)
-  const concurrency = 50;
-  const totalBench = 5000;
-  let nextId = 0;
-  let primaryHits = 0;
-  const t0 = performance.now();
-  await Promise.all(
-    Array.from({ length: concurrency }, async () => {
-      while (true) {
-        const id = nextId++;
-        if (id >= totalBench) break;
-        const r = await getJson(`${gwUrl}/items/${id}`);
-        assert.equal(r.upstream, "primary");
-        primaryHits++;
-      }
-    }),
-  );
-  const benchSeconds = (performance.now() - t0) / 1000;
-  const rps = totalBench / benchSeconds;
-
-  const health = await getJson(`${gwUrl}/health`);
-  assert.equal(health.status, "ok");
-
+  await waitReady(gwUrl + "/health");
+  const threads = Number(readFileSync(`/proc/${child.pid}/status`, "utf8").match(/^Threads:\s+(\d+)/m)[1]);
+  const workers = threads - 1;
+  if (process.env.PRPL_THREADS) assert.equal(workers, Number(process.env.PRPL_THREADS));
+  assert.equal((await get("/missing")).status, 404);
+  const weights = await weighted();
+  assert.equal((await get("/v1/transactions/missing")).status, 404);
+  const bad = await get("/assets/bad");
+  assert.equal(bad.status, 200);
+  assert.equal(bad.headers["x-gateway-attempts"], "2");
+  assert.equal(JSON.parse(bad.body).upstream, "backup");
+  const failedPaths = readFileSync(workDir + "/upstreams.jsonl", "utf8").trim()
+    .split("\n").map(JSON.parse).filter(row => row.path === "/assets/bad");
+  assert.deepEqual(failedPaths.map(row => row.label), ["primary", "backup"]);
+  const baseline = await healthy();
+  const lookup = path => get(path, {traceparent: "00-" + traceId(1000 + Number(path.slice(7))) + "-" + parent + "-01"});
+  const load = await outage({get: lookup, primary, restart, root: workDir, concurrency});
+  await Promise.all([primary.closeHard(), backup.closeHard()]);
+  assert.equal((await get("/assets/offline")).status, 503);
+  assert.equal((await getJson(gwUrl + "/health")).status, "ok");
+  backup = await startUpstream("backup", backupPort);
+  const refused = await get("/assets/one");
+  assert.equal(JSON.parse(refused.body).upstream, "backup");
+  assert.equal(refused.headers["x-gateway-attempts"], "2");
+  await restart();
+  assert.equal((await getJson(gwUrl + "/assets/both")).upstream, "primary");
   const peakKiB = readRssKiB(child.pid);
-  const report = {
-    suite: "gateway",
-    concurrency,
-    requests: totalBench,
-    seconds: Number(benchSeconds.toFixed(4)),
-    rps: Number(rps.toFixed(2)),
-    failoverMs: Number(failoverMs.toFixed(2)),
-    droppedDuringFailover: 0,
-    recoveredToPrimary: recovered,
-    primaryHits,
-    backupHits: backupServed,
-    failovers: 1,
-    peakKiB,
-  };
-  writeFileSync(`${workDir}/gateway.json`, JSON.stringify(report, null, 2) + "\n");
-  if (saveFlag) {
-    writeFileSync("benchmarks/gateway/gateway.json", JSON.stringify(report, null, 2) + "\n");
-  }
+  assert.ok(peakKiB > 0);
+  const report = {suite: "gateway", concurrency, weights, ...baseline, ...load,
+    failovers: 1, peakKiB};
+  agent.destroy();
+  assert.ok(child.kill("SIGTERM"));
+  const [code, signal] = await stopped;
+  const diagnostics = readFileSync(log, "utf8");
+  assert.ok(!diagnostics.includes(canary));
+  assert.equal(signal, null);
+  assert.equal(code, 0, diagnostics.slice(-500));
+  assert.doesNotMatch(diagnostics, /Sanitizer|runtime error:|^F\d{3}:/m);
+  const spans = diagnostics.split("\n").filter(line => line.startsWith("{")).map(JSON.parse);
+  const routes = spans.filter(s => s.name === "gateway.failover");
+  assert.equal(routes.length, tracing === "stream" ? 15104 : 0);
+  assert.equal(new Set(spans.map(s => s.span_id)).size, spans.length);
+  verifyContexts(spans);
+  report.tracing = tracing;
+  report.spans = spans.length;
+  report.workers = workers;
+  const summary = JSON.stringify(report, null, 2) + "\n";
+  writeFileSync(workDir + "/gateway.json", summary);
   console.log("Gateway failover & benchmark passed:", JSON.stringify(report));
 } finally {
   agent.destroy();
-  child.kill("SIGTERM");
-  await new Promise((r) => child.once("exit", r));
-  await primary.closeHard().catch(() => {});
-  await backup.closeHard().catch(() => {});
+  if (child.exitCode === null && !child.signalCode) child.kill("SIGTERM");
+  await Promise.all([primary.closeHard(), backup.closeHard()]);
+  await stopped;
 }

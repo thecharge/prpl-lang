@@ -1,0 +1,48 @@
+use `std/queue`
+
+/// Create one slot for each adapter port and share it among its serialized callers.
+/// A one-element ring holds the current generation. A negative generation indicates a closed slot.
+export type PortSlot = { number: int, state: Ring<int> }
+
+/// Treat this value as opaque. A copy shares the slot and loses access at the same time.
+export type PortHandle = { slot: PortSlot, generation: int }
+
+export fn port_slot(number: int): PortSlot? {
+    if number < 0 || number > 65535 { return null }
+    let state: Ring<int> = queue.ring(1)
+    queue.push(state, 0)
+    return { number: number, state: state }
+}
+
+fn port_claim(slot: PortSlot): PortHandle? {
+    if queue.len(slot.state) != 1 { return null }
+    let last = queue.items(slot.state)[0]
+    if last > 0 || last <= -9223372036854775807 { return null }
+    let generation = 1 - last
+    queue.push(slot.state, generation)
+    return { slot: slot, generation: generation }
+}
+
+export fn port_active(handle: PortHandle): bool {
+    if handle.generation < 1 || queue.len(handle.slot.state) != 1 { return false }
+    return queue.items(handle.slot.state)[0] == handle.generation
+}
+
+fn port_release(handle: PortHandle): bool {
+    if !port_active(handle) { return false }
+    queue.push(handle.slot.state, -handle.generation)
+    return true
+}
+
+/// Invoke the driver only while this borrow owns the slot.
+export fn port_transfer(handle: PortHandle, value: int, driver: fn(int, int): int): int? {
+    if !port_active(handle) { return null }
+    return driver(handle.slot.number, value)
+}
+
+/// The callback owns the slot until it returns. A busy or retired slot returns null.
+export fn with_port(slot: PortSlot, operation: fn(PortHandle): int): int? {
+    let handle = port_claim(slot) or return
+    defer port_release(handle)
+    return operation(handle)
+}

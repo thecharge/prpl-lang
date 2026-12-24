@@ -5,6 +5,18 @@ use crate::Diagnostic;
 /// Default message for text length refinements.
 pub const TEXT_LENGTH_OUTSIDE_BOUNDS: &str = "text length outside declared bounds";
 
+/// Do not silently interpret an overflowing dimension as an empty axis.
+pub fn array_extent(file: &str, line: usize) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001,
+        file,
+        line,
+        "array dimension is too large",
+        "An axis length must fit the index type.",
+        "Use a smaller nonnegative dimension.",
+    )
+}
+
 /// Report a literal outside the signed integer domain.
 pub fn integer_literal_overflow(file: &str, line: usize) -> Diagnostic {
     Diagnostic::error(

@@ -28,7 +28,7 @@ pub(super) fn receive(
     let Value::Record(fields) = headers else {
         return Err(BAD_REQUEST);
     };
-    let Some(Value::Text(media)) = fields.get("content-type") else {
+    let Some(Value::Text(media) | Value::JsonText(media)) = fields.get("content-type") else {
         return Ok(None);
     };
     let Some((prefix, boundary)) = media.split_at_checked(UPLOAD_MEDIA.len()) else {

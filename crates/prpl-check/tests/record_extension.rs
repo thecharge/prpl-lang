@@ -274,7 +274,11 @@ type Row = { code?: Code }
             );
         }
     }
-    assert!(errors("type Loop = Loop?\nlet value: Loop = `ok`").is_empty());
+    let loop_errs = errors("type Loop = Loop?\nlet value: Loop = `ok`");
+    assert!(
+        loop_errs.iter().any(|e| e.contains("cyclic type alias")),
+        "{loop_errs:?}"
+    );
 }
 
 #[test]

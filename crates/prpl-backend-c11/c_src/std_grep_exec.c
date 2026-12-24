@@ -33,14 +33,18 @@ static void prpl_parse_grep_opts(prpl_val_t opts, prpl_grep_opts_t *o) {
     o->prefix = (pfx_v.tag == PV_TEXT && pfx_v.as.s) ? pfx_v.as.s : "";
 }
 
-static bool prpl_compile_rx_set_from_opts(prpl_rx_set_t *set, const char *pat, prpl_val_t opts,
+static prpl_utext_t prpl_rx_text(prpl_val_t v) {
+    return v.tag == PV_TEXT ? pv_text_view(v) : prpl_utext_from_cstr(pv_to_str(v));
+}
+
+static bool prpl_compile_rx_set_from_opts(prpl_rx_set_t *set, prpl_utext_t pat, prpl_val_t opts,
                                           const prpl_grep_opts_t *o) {
     memset(set, 0, sizeof(*set));
     set->ok = true;
     prpl_val_t pats = pv_rec_get_field(opts, "patterns");
     if (pats.tag == PV_LIST && pats.as.list && pats.as.list->len > 0) {
         for (int64_t i = 0; i < pats.as.list->len; ++i) {
-            if (!prpl_rx_set_add(set, pv_to_str(pv_at(pats.as.list, i)), o->icase, o->fixed,
+            if (!prpl_rx_set_add(set, prpl_rx_text(pv_at(pats.as.list, i)), o->icase, o->fixed,
                                  o->multiline)) {
                 prpl_rx_set_free(set);
                 return false;
@@ -138,7 +142,7 @@ static prpl_grep_file_res_t prpl_grep_paths(const prpl_rx_set_t *set,
     prpl_grep_file_res_t total = {0};
     if (pool.paths && pool.outs && pool.results) {
         for (size_t i = 0; i < length; ++i)
-            pool.paths[i] = pv_to_str(pv_at(files, i));
+            pool.paths[i] = pv_to_str(pv_at(files, (int64_t)i));
         prpl_val_t threads = pv_rec_get_field(opts, "threads");
         size_t workers = threads.tag == PV_INT ? (size_t)pv_clamp_i64(threads.as.i, 1, 64) : 1;
         prpl_grep_scan_pool(&pool, workers > length ? length : workers);
@@ -161,19 +165,17 @@ static prpl_grep_file_res_t prpl_grep_paths(const prpl_rx_set_t *set,
 }
 #endif
 
-static prpl_val_t pv_std_regex_search_file(const char *pat, const char *path, prpl_val_t opts) {
+static prpl_val_t pv_std_regex_search_file(prpl_utext_t pat, const char *path, prpl_val_t opts,
+                                           int line) {
     prpl_grep_opts_t o;
     prpl_parse_grep_opts(opts, &o);
     prpl_val_t res = pv_rec_new();
     prpl_val_t lines = pv_list_new();
     prpl_rx_set_t set;
+
     if (!prpl_compile_rx_set_from_opts(&set, pat, opts, &o)) {
-        pv_rec_set_mut(res.as.rec, "matches", pv_int(0));
-        pv_rec_set_mut(res.as.rec, "match_spans", pv_int(0));
-        pv_rec_set_mut(res.as.rec, "bytes", pv_int(0));
-        pv_rec_set_mut(res.as.rec, "error", pv_bool(true));
-        pv_rec_set_mut(res.as.rec, "lines", lines);
-        return res;
+        prpl_fault(PRPL_CODE_F010, PRPL_MSG_REGEX_INVALID, line);
+        return pv_null();
     }
     prpl_grep_file_res_t r = prpl_grep_run_one_file(&set, path, &o, NULL, &lines);
     prpl_rx_set_free(&set);
@@ -185,7 +187,8 @@ static prpl_val_t pv_std_regex_search_file(const char *pat, const char *path, pr
     return res;
 }
 
-static prpl_val_t pv_std_regex_search_files(const char *pat, prpl_val_t paths_v, prpl_val_t opts) {
+static prpl_val_t pv_std_regex_search_files(prpl_utext_t pat, prpl_val_t paths_v, prpl_val_t opts,
+                                            int line) {
     prpl_grep_opts_t o;
     prpl_parse_grep_opts(opts, &o);
     prpl_val_t res = pv_rec_new();
@@ -202,7 +205,8 @@ static prpl_val_t pv_std_regex_search_files(const char *pat, prpl_val_t paths_v,
 #endif
         prpl_rx_set_free(&set);
     } else
-        total.open_err = true;
+
+        prpl_fault(PRPL_CODE_F010, PRPL_MSG_REGEX_INVALID, line);
     pv_rec_set_mut(res.as.rec, "matches", pv_int(total.matches));
     pv_rec_set_mut(res.as.rec, "match_spans", pv_int(total.match_spans));
     pv_rec_set_mut(res.as.rec, "files_matched", pv_int(matched));
@@ -211,196 +215,230 @@ static prpl_val_t pv_std_regex_search_files(const char *pat, prpl_val_t paths_v,
     return res;
 }
 
-static prpl_val_t pv_regex_find_all(const char *pat, const char *hay) {
-    prpl_val_t out = pv_list_new();
-    prpl_rx_prog_t *prog = prpl_rx_new(pat);
-    prpl_rx_vm_t *vm = (prpl_rx_vm_t *)calloc(1u, sizeof(prpl_rx_vm_t));
-    if (prog && vm && prpl_rx_compile(prog, pat, false, false)) {
-        const uint8_t *hb = (const uint8_t *)hay;
-        size_t hl = strlen(hay);
-        size_t pos = 0u;
-        while (pos <= hl) {
-            size_t ms = 0u, me = 0u;
-            if (!prpl_rx_find_span(prog, vm, hb, hl, pos, false, false, &ms, &me))
-                break;
-            size_t mlen = me - ms;
-            char *s = (char *)prpl_rt_alloc(mlen + 1u);
-            if (mlen > 0u)
-                memcpy(s, hb + ms, mlen);
-            s[mlen] = '\0';
-            pv_list_push_mut(out.as.list, pv_text(s));
-            pos = (me > ms) ? me : (ms + 1u);
-        }
-    }
-    free(prog);
-    free(vm);
-    return out;
-}
-
-static char *pv_rx_buf_append(char *buf, size_t *len, size_t *cap, const void *src, size_t n) {
-    if (!buf || n == 0u)
-        return buf;
-    if (*len + n + 1u > *cap) {
-        size_t next = (*len + n + 1u) * 2u;
-        char *grown = (char *)realloc(buf, next);
-        if (!grown) {
-            free(buf);
-            return NULL;
-        }
-        buf = grown;
-        *cap = next;
-    }
-    memcpy(buf + *len, src, n);
-    *len += n;
-    return buf;
-}
-
-static prpl_val_t pv_regex_replace(const char *pat, const char *hay, const char *repl) {
-    size_t hl = strlen(hay);
-    size_t rl = strlen(repl);
-    prpl_rx_prog_t *prog = prpl_rx_new(pat);
-    prpl_rx_vm_t *vm = (prpl_rx_vm_t *)calloc(1u, sizeof(prpl_rx_vm_t));
-    if (!prog || !vm || !prpl_rx_compile(prog, pat, false, false)) {
-        free(prog);
-        free(vm);
-        return pv_text(prpl_rt_strdup(hay));
-    }
-    const uint8_t *hb = (const uint8_t *)hay;
-    size_t cap = hl + rl * 4u + 32u, out_len = 0u, pos = 0u, last = 0u;
-    char *buf = (char *)malloc(cap);
-    while (buf && pos <= hl) {
-        size_t ms = 0u, me = 0u;
-        if (!prpl_rx_find_span(prog, vm, hb, hl, pos, false, false, &ms, &me))
-            break;
-        buf = pv_rx_buf_append(buf, &out_len, &cap, hb + last, ms - last);
-        buf = pv_rx_buf_append(buf, &out_len, &cap, repl, rl);
-        last = me;
-        pos = (me > ms) ? me : (ms + 1u);
-    }
-    buf = pv_rx_buf_append(buf, &out_len, &cap, hb + last, hl - last);
-    prpl_val_t res = pv_text(prpl_rt_strdup(hay));
-    if (buf) {
-        buf[out_len] = '\0';
-        res = pv_text(prpl_rt_strdup(buf));
-        free(buf);
-    }
-    free(prog);
-    free(vm);
-    return res;
-}
-
-static prpl_val_t pv_regex_split(const char *pat, const char *hay) {
-    prpl_val_t out = pv_list_new();
-    prpl_rx_prog_t *prog = prpl_rx_new(pat);
-    prpl_rx_vm_t *vm = (prpl_rx_vm_t *)calloc(1u, sizeof(prpl_rx_vm_t));
-    if (!prog || !vm || !prpl_rx_compile(prog, pat, false, false)) {
-        free(prog);
-        free(vm);
-        pv_list_push_mut(out.as.list, pv_text(prpl_rt_strdup(hay)));
-        return out;
-    }
-    const uint8_t *hb = (const uint8_t *)hay;
-    size_t hl = strlen(hay);
-    size_t pos = 0u, last = 0u;
-    while (pos <= hl) {
-        size_t ms = 0u, me = 0u;
-        if (!prpl_rx_find_span(prog, vm, hb, hl, pos, false, false, &ms, &me))
-            break;
-        size_t plen = ms - last;
-        char *s = (char *)prpl_rt_alloc(plen + 1u);
-        if (plen > 0u)
-            memcpy(s, hb + last, plen);
-        s[plen] = '\0';
-        pv_list_push_mut(out.as.list, pv_text(s));
-        last = me;
-        pos = (me > ms) ? me : (ms + 1u);
-    }
-    size_t tlen = hl - last;
-    char *tail = (char *)prpl_rt_alloc(tlen + 1u);
-    if (tlen > 0u)
-        memcpy(tail, hb + last, tlen);
-    tail[tlen] = '\0';
-    pv_list_push_mut(out.as.list, pv_text(tail));
-    free(prog);
-    free(vm);
-    return out;
-}
-
+/* Match scratch stays local to the lane. Published programs are immutable.
+ * Pin a slot before dropping the lock so replacement never frees an active reader.
+ * Compile outside the lock and discard a duplicate if another lane published first. */
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+#include <stdatomic.h>
+#define PRPL_RX_CACHE_SLOTS 16u
 typedef struct {
-    bool valid;
-    bool icase;
     char pat[128];
-    prpl_rx_prog_t prog;
-} prpl_rx_tls_slot;
+    bool occupied;
+    bool icase;
+    unsigned readers;
+    prpl_rx_prog_t *prog; /* NULL in an occupied slot records a rejected pattern. */
+} prpl_rx_slot;
 
-static PRPL_TLS prpl_rx_tls_slot g_prpl_rx_cache[16];
-static PRPL_TLS unsigned g_prpl_rx_next = 0;
+static prpl_rx_slot g_prpl_rx_cache[PRPL_RX_CACHE_SLOTS];
+static unsigned g_prpl_rx_next = 1u;
+static atomic_flag g_prpl_rx_lock = ATOMIC_FLAG_INIT;
+/* Reserve the first slot for one immutable program. Once published, an exact
+ * match can borrow it without contending on the replacement queue. */
+static atomic_bool g_prpl_rx_fixed_ready;
 static PRPL_TLS prpl_rx_vm_t g_prpl_rx_vm;
 
-static const prpl_rx_prog_t *prpl_rx_cached_compile(const char *pat, size_t plen, bool icase) {
-    if (plen >= sizeof(g_prpl_rx_cache[0].pat) || plen > sizeof(((prpl_rx_prog_t *)0)->lit))
-        return NULL;
-    for (unsigned i = 0; i < 16u; ++i) {
-        if (g_prpl_rx_cache[i].valid && g_prpl_rx_cache[i].icase == icase &&
-            memcmp(g_prpl_rx_cache[i].pat, pat, plen + 1u) == 0) {
-            return &g_prpl_rx_cache[i].prog;
+static void prpl_rx_lock(void) {
+    while (atomic_flag_test_and_set_explicit(&g_prpl_rx_lock, memory_order_acquire)) {
+    }
+}
+
+static void prpl_rx_unlock(void) {
+    atomic_flag_clear_explicit(&g_prpl_rx_lock, memory_order_release);
+}
+
+static prpl_rx_slot *prpl_rx_lookup(const char *pat, bool icase) {
+    for (unsigned i = 0; i < PRPL_RX_CACHE_SLOTS; ++i) {
+        prpl_rx_slot *slot = &g_prpl_rx_cache[i];
+        if (slot->occupied && slot->icase == icase && strcmp(slot->pat, pat) == 0) {
+            if (i)
+                slot->readers++;
+            return slot;
         }
     }
-    prpl_rx_tls_slot *slot = &g_prpl_rx_cache[g_prpl_rx_next++ & 15u];
-    slot->valid = false;
-    if (!prpl_rx_compile(&slot->prog, pat, icase, false))
-        return NULL;
-    memcpy(slot->pat, pat, plen + 1u);
-    slot->icase = icase;
-    slot->valid = true;
-    return &slot->prog;
+    return NULL;
 }
 
-static prpl_val_t pv_regex_is_match(const char *pat, const char *hay, bool icase) {
-    size_t plen = strlen(pat);
-    const prpl_rx_prog_t *cached = prpl_rx_cached_compile(pat, plen, icase);
-    if (cached)
-        return pv_bool(
-            prpl_rx_match_line(cached, &g_prpl_rx_vm, (const uint8_t *)hay, strlen(hay)));
-    size_t bytes = prpl_rx_size(pat);
+static prpl_rx_slot *prpl_rx_victim(bool valid) {
+    if (valid && !g_prpl_rx_cache[0].occupied)
+        return &g_prpl_rx_cache[0];
+    for (unsigned i = 1; i < PRPL_RX_CACHE_SLOTS; ++i) {
+        prpl_rx_slot *slot = &g_prpl_rx_cache[g_prpl_rx_next];
+        if (++g_prpl_rx_next == PRPL_RX_CACHE_SLOTS)
+            g_prpl_rx_next = 1u;
+        if (!slot->readers)
+            return slot;
+    }
+    return NULL;
+}
+
+static prpl_rx_slot *prpl_rx_publish(const char *pat, size_t plen, bool icase,
+                                     prpl_rx_prog_t **prog) {
+    prpl_rx_slot *slot = prpl_rx_victim(*prog != NULL);
+    if (!slot)
+        return NULL;
+    prpl_rx_prog_t *old = slot->prog;
+    slot->prog = *prog;
+    *prog = old;
+    memcpy(slot->pat, pat, plen + 1u);
+    slot->occupied = true;
+    slot->icase = icase;
+    if (slot == g_prpl_rx_cache)
+        atomic_store_explicit(&g_prpl_rx_fixed_ready, true, memory_order_release);
+    else
+        slot->readers = 1u;
+    return slot;
+}
+
+static prpl_rx_slot *prpl_rx_acquire(const char *pat, size_t plen, bool icase) {
+    if (plen >= sizeof(g_prpl_rx_cache[0].pat))
+        return NULL;
+    if (atomic_load_explicit(&g_prpl_rx_fixed_ready, memory_order_acquire) &&
+        g_prpl_rx_cache[0].icase == icase && strcmp(g_prpl_rx_cache[0].pat, pat) == 0)
+        return g_prpl_rx_cache;
+    prpl_rx_lock();
+    prpl_rx_slot *slot = prpl_rx_lookup(pat, icase);
+    prpl_rx_unlock();
+    if (slot)
+        return slot;
+
+    prpl_rx_prog_t *prog = prpl_rx_new(pat);
+    if (!prog)
+        return NULL;
+    if (!prpl_rx_compile(prog, pat, icase, false)) {
+        free(prog);
+        prog = NULL;
+    }
+    prpl_rx_lock();
+    slot = prpl_rx_lookup(pat, icase);
+    if (!slot)
+        slot = prpl_rx_publish(pat, plen, icase, &prog);
+    prpl_rx_unlock();
+    free(prog);
+    return slot;
+}
+
+static void prpl_rx_release(prpl_rx_slot *slot) {
+    if (slot == g_prpl_rx_cache)
+        return;
+    prpl_rx_lock();
+    slot->readers--;
+    prpl_rx_unlock();
+}
+
+static bool prpl_rx_cached_result(prpl_utext_t pat, prpl_utext_t hay, bool icase, prpl_val_t *out) {
+    prpl_rx_slot *slot = prpl_rx_acquire(pat.ptr, (size_t)pat.len, icase);
+    if (!slot)
+        return false;
+    *out = slot->prog ? pv_bool(prpl_rx_match_line(slot->prog, &g_prpl_rx_vm,
+                                                   (const uint8_t *)hay.ptr, (size_t)hay.len))
+                      : pv_null();
+    prpl_rx_release(slot);
+    return true;
+}
+#endif
+
+/* A rejected pattern is represented by PV_NULL inside the cache. Only
+ * the public dispatch has a source line and turns this into a fault. */
+static prpl_val_t pv_regex_is_match(prpl_utext_t pat, prpl_utext_t hay, bool icase) {
+    size_t plen = (size_t)pat.len;
+    prpl_val_t out = pv_null();
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+    if (!memchr(pat.ptr, 0, plen) && prpl_rx_cached_result(pat, hay, icase, &out))
+        return out;
+#endif
+    size_t bytes = prpl_rx_size(plen);
     if (!bytes)
-        return pv_bool(false);
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, g_prpl_allocation_line);
     prpl_arena_mark_t mark = prpl_arena_save();
     prpl_rx_prog_t *prog = prpl_rt_alloc_raw(bytes);
-    prpl_rx_vm_t *vm = prpl_rt_alloc(sizeof(*vm));
-    bool hit = false;
-    if (prog && vm && prpl_rx_compile(prog, pat, icase, false)) {
-        hit = prpl_rx_match_line(prog, vm, (const uint8_t *)hay, strlen(hay));
+    if (prpl_rx_compile_n(prog, pat.ptr, plen, icase, false)) {
+        prpl_rx_vm_t *vm = prpl_rt_alloc(sizeof(*vm));
+        out = pv_bool(prpl_rx_match_line(prog, vm, (const uint8_t *)hay.ptr, (size_t)hay.len));
     }
     prpl_arena_rewind(mark);
-    return pv_bool(hit);
+    return out;
 }
 
-static prpl_val_t pv_std_regex_mem(const char *method, const char *pat, int argc,
-                                   const prpl_val_t *argv) {
-    const char *hay = (argc >= 2) ? pv_to_str(argv[1]) : "";
-    if (strcmp(method, "is_match") == 0 || strcmp(method, "is_match_i") == 0)
-        return pv_regex_is_match(pat, hay, strcmp(method, "is_match_i") == 0);
-    if (strcmp(method, "find_all") == 0)
-        return pv_regex_find_all(pat, hay);
-    if (strcmp(method, "replace") == 0)
-        return pv_regex_replace(pat, hay, argc >= 3 ? pv_to_str(argv[2]) : "");
-    if (strcmp(method, "split") == 0)
-        return pv_regex_split(pat, hay);
-    return pv_null();
+static prpl_val_t prpl_rx_slice(const char *text, size_t start, size_t end) {
+    size_t n = end - start;
+    char *copy = prpl_rt_alloc_raw(n + 1);
+    memcpy(copy, text + start, n);
+    copy[n] = '\0';
+    return pv_text_n(copy, n);
 }
 
-static prpl_val_t pv_std_regex(const char *method, int argc, const prpl_val_t *argv) {
-    const char *pat = (argc >= 1) ? pv_to_str(argv[0]) : "";
+static prpl_val_t prpl_rx_collect(const prpl_rx_prog_t *prog, prpl_rx_span_vm_t *vm,
+                                  prpl_utext_t hay, const char *method, prpl_utext_t repl) {
+    bool replace = strcmp(method, "replace") == 0;
+    bool split = strcmp(method, "split") == 0;
+    prpl_val_t values = replace ? pv_null() : pv_list_new();
+    prpl_sbuf_t text = {0};
+    const uint8_t *buf = (const uint8_t *)hay.ptr;
+    size_t len = (size_t)hay.len, pos = 0, tail = 0, start, end;
+    while (prpl_rx_find_span(prog, vm, buf, len, pos, false, false, &start, &end)) {
+        if (replace) {
+            sb_append_n(&text, hay.ptr + tail, start - tail);
+            sb_append_n(&text, repl.ptr, (size_t)repl.len);
+        } else {
+            prpl_val_t item =
+                split ? prpl_rx_slice(hay.ptr, tail, start) : prpl_rx_slice(hay.ptr, start, end);
+            pv_list_push_mut(values.as.list, item);
+        }
+        tail = end;
+        pos = end > start ? end : prpl_rx_next(buf, len, end);
+    }
+    if (replace) {
+        sb_append_n(&text, hay.ptr + tail, len - tail);
+        return pv_text_n(text.data, text.len);
+    }
+    if (split)
+        pv_list_push_mut(values.as.list, prpl_rx_slice(hay.ptr, tail, len));
+    return values;
+}
+
+static prpl_val_t pv_std_regex_mem(const char *method, prpl_utext_t pat, prpl_utext_t hay,
+                                   prpl_utext_t repl, int line) {
+    bool icase = strcmp(method, "is_match_i") == 0;
+    if (icase || strcmp(method, "is_match") == 0) {
+        prpl_val_t result = pv_regex_is_match(pat, hay, icase);
+        if (result.tag != PV_BOOL)
+            prpl_fault(PRPL_CODE_F010, PRPL_MSG_REGEX_INVALID, line);
+        return result;
+    }
+    size_t plen = (size_t)pat.len;
+    /* Spans allocate their results and may unwind through mem.limit.
+     * Register scratch with the arena, never hold a cache pin across those calls. */
+    size_t bytes = prpl_rx_size(plen);
+    if (!bytes || bytes > SIZE_MAX - sizeof(prpl_rx_span_vm_t) - 15u)
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, line);
+    prpl_owner *owner = NULL;
+    prpl_rx_span_vm_t *vm = prpl_owner_reserve(&owner, bytes + sizeof(*vm));
+    memset(vm, 0, sizeof(*vm));
+    prpl_rx_prog_t *prog = (prpl_rx_prog_t *)(vm + 1);
+    if (!prpl_rx_compile_n(prog, pat.ptr, plen, icase, false)) {
+        prpl_owner_reset(owner);
+        prpl_fault(PRPL_CODE_F010, PRPL_MSG_REGEX_INVALID, line);
+        return pv_null();
+    }
+    prpl_val_t out = prpl_rx_collect(prog, vm, hay, method, repl);
+    prpl_owner_reset(owner);
+    return out;
+}
+
+static prpl_val_t pv_std_regex(const char *method, int argc, const prpl_val_t *argv, int line) {
+    prpl_utext_t empty = {"", 0};
+    prpl_utext_t pat = argc >= 1 ? prpl_rx_text(argv[0]) : empty;
     if (strcmp(method, "search_file") == 0) {
         const char *path = (argc >= 2) ? pv_to_str(argv[1]) : "";
         prpl_val_t opts = (argc >= 3) ? argv[2] : pv_rec_new();
-        return pv_std_regex_search_file(pat, path, opts);
+        return pv_std_regex_search_file(pat, path, opts, line);
     }
     if (strcmp(method, "search_files") == 0) {
         prpl_val_t paths = (argc >= 2) ? argv[1] : pv_list_new();
         prpl_val_t opts = (argc >= 3) ? argv[2] : pv_rec_new();
-        return pv_std_regex_search_files(pat, paths, opts);
+        return pv_std_regex_search_files(pat, paths, opts, line);
     }
-    return pv_std_regex_mem(method, pat, argc, argv);
+
+    return pv_std_regex_mem(method, pat, argc >= 2 ? prpl_rx_text(argv[1]) : empty,
+                            argc >= 3 ? prpl_rx_text(argv[2]) : empty, line);
 }

@@ -72,7 +72,7 @@ static prpl_val_t pv_make_once(int is_init, prpl_val_t val) {
 }
 
 static int pv_once_is_init(const prpl_vrec_t *r) {
-    int idx = pv_rec_find_idx(r, "init");
+    int64_t idx = pv_rec_position(r, "init");
     return idx >= 0 && r->entries[idx].val.tag == PV_BOOL && r->entries[idx].val.as.b;
 }
 
@@ -81,7 +81,7 @@ static prpl_val_t pv_std_once(const char *method, int argc, const prpl_val_t *ar
         return pv_make_once(0, pv_null());
     const prpl_vrec_t *r = (argc > 0 && argv[0].tag == PV_REC) ? argv[0].as.rec : NULL;
     int is_set = pv_once_is_init(r);
-    int val_idx = pv_rec_find_idx(r, "value");
+    int64_t val_idx = pv_rec_position(r, "value");
     prpl_val_t cur = (is_set && val_idx >= 0) ? r->entries[val_idx].val : pv_null();
     if (strcmp(method, "is_set") == 0)
         return pv_bool(is_set);
@@ -102,14 +102,14 @@ static prpl_val_t pv_make_pool(int64_t cap, prpl_val_t items) {
 }
 
 static int64_t pv_pool_cap(const prpl_vrec_t *r) {
-    int idx = pv_rec_find_idx(r, "cap");
+    int64_t idx = pv_rec_position(r, "cap");
     if (idx >= 0 && r->entries[idx].val.tag == PV_INT && r->entries[idx].val.as.i > 0)
         return r->entries[idx].val.as.i;
     return 0;
 }
 
 static const prpl_vlist_t *pv_pool_items(const prpl_vrec_t *r) {
-    int idx = pv_rec_find_idx(r, "items");
+    int64_t idx = pv_rec_position(r, "items");
     if (idx >= 0 && r->entries[idx].val.tag == PV_LIST)
         return r->entries[idx].val.as.list;
     return NULL;
@@ -166,43 +166,6 @@ static int pv_hex_nibble(char c) {
     if (c >= 'A' && c <= 'F')
         return c - 'A' + 10;
     return -1;
-}
-
-static int pv_utf8_cont(uint8_t b) { return (b & 0xC0) == 0x80; }
-
-static size_t pv_utf8_step_wide(const uint8_t *buf, size_t n, size_t i) {
-    uint8_t c = buf[i];
-    if ((c & 0xF0) == 0xE0 && i + 2 < n && pv_utf8_cont(buf[i + 1]) && pv_utf8_cont(buf[i + 2])) {
-        uint32_t cp = ((uint32_t)(c & 0x0F) << 12) | ((uint32_t)(buf[i + 1] & 0x3F) << 6) |
-                      (uint32_t)(buf[i + 2] & 0x3F);
-        return (cp >= 0x800 && (cp < 0xD800 || cp > 0xDFFF)) ? 3 : 0;
-    }
-    if ((c & 0xF8) == 0xF0 && i + 3 < n && pv_utf8_cont(buf[i + 1]) && pv_utf8_cont(buf[i + 2]) &&
-        pv_utf8_cont(buf[i + 3])) {
-        uint32_t cp = ((uint32_t)(c & 0x07) << 18) | ((uint32_t)(buf[i + 1] & 0x3F) << 12) |
-                      ((uint32_t)(buf[i + 2] & 0x3F) << 6) | (uint32_t)(buf[i + 3] & 0x3F);
-        return (cp >= 0x10000 && cp <= 0x10FFFF) ? 4 : 0;
-    }
-    return 0;
-}
-
-static size_t pv_utf8_step(const uint8_t *buf, size_t n, size_t i) {
-    uint8_t c = buf[i];
-    if (c < 0x80)
-        return 1;
-    if ((c & 0xE0) == 0xC0 && i + 1 < n && pv_utf8_cont(buf[i + 1]) && c >= 0xC2)
-        return 2;
-    return pv_utf8_step_wide(buf, n, i);
-}
-
-static int pv_utf8_valid_bytes(const uint8_t *buf, size_t n) {
-    for (size_t i = 0; i < n;) {
-        size_t step = pv_utf8_step(buf, n, i);
-        if (step == 0)
-            return 0;
-        i += step;
-    }
-    return 1;
 }
 
 static prpl_val_t pv_bytes_to_text(const prpl_vlist_t *list) {

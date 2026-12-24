@@ -1,7 +1,8 @@
 //! PRPL Standard Library (`crates/prpl-stdlib`):
-//! all Appendix A built-ins + `byte_len`, all 22 `std/*` modules (12 pure + 10 effectful),
+//! all Appendix A built-ins + `byte_len`, the registered `std/*` modules,
 //! target profile availability gating, taint annotations, and deterministic primitives.
 
+pub mod array;
 pub mod bpe;
 pub mod builtins;
 pub mod catalog;
@@ -13,10 +14,24 @@ pub mod data;
 pub mod decimal;
 pub mod effect_modules;
 pub mod encoding;
+pub mod fft;
+pub mod frame;
+pub mod grid;
+pub mod inference;
+pub mod integrate;
+pub mod interpolate;
 pub mod iso;
+pub mod linalg;
+pub mod math;
+pub mod ndimage;
+pub mod optimize;
+pub mod plot;
 pub mod pure_modules;
 pub mod regex_engine;
 pub mod router;
+pub mod signal;
+pub mod sparse;
+pub mod spatial;
 pub mod text_fmt;
 pub mod time;
 

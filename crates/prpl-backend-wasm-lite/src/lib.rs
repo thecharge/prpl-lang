@@ -311,7 +311,9 @@ fn emit_stmt(ctx: &mut CompileCtx<'_>, stmt: &PirStmt) -> Result<(), String> {
             let idx = ctx.declare_local(name);
             ctx.body.local_set(idx);
         }
-        PirStmt::Assign { name, op, value } => return emit_assign(ctx, name, *op, value),
+        PirStmt::Assign {
+            name, op, value, ..
+        } => return emit_assign(ctx, name, *op, value),
         PirStmt::If {
             cond,
             then_body,
@@ -321,14 +323,15 @@ fn emit_stmt(ctx: &mut CompileCtx<'_>, stmt: &PirStmt) -> Result<(), String> {
             var,
             start,
             end,
+            inclusive,
             body,
-        } => return emit_for_range(ctx, var, start, end, body),
+        } => return emit_for_range(ctx, var, start, end, *inclusive, body),
         PirStmt::While { cond, body } => return emit_loop(ctx, Some(cond), body),
         PirStmt::Forever { body } => return emit_loop(ctx, None, body),
         PirStmt::Skip | PirStmt::Stop => return emit_loop_jump(ctx, matches!(stmt, PirStmt::Stop)),
         PirStmt::Return(opt) => return emit_return(ctx, opt.as_ref()),
         PirStmt::Print(parts) => return emit_print(ctx, parts),
-        PirStmt::Assert { cond, .. } => return emit_assert(ctx, cond),
+        PirStmt::Assert { cond, message, .. } => return emit_assert(ctx, cond, message),
         PirStmt::Expr(expr) => return emit_expr_i64(ctx, expr).map(|()| ctx.body.drop_val()),
         PirStmt::MemLimit { body, .. } => {
             return emit_scope(ctx, body);
@@ -344,8 +347,25 @@ fn emit_stmt(ctx: &mut CompileCtx<'_>, stmt: &PirStmt) -> Result<(), String> {
     Ok(())
 }
 
-fn emit_assert(ctx: &mut CompileCtx<'_>, cond: &PirExpr) -> Result<(), String> {
+fn emit_assert(ctx: &mut CompileCtx<'_>, cond: &PirExpr, message: &PirExpr) -> Result<(), String> {
     emit_expr_i32_bool(ctx, cond)?;
+    // The integer-only target traps without a text sink. Still evaluate the
+    // arguments of an interpolated message, in order, before testing the flag.
+    match message {
+        PirExpr::Text(_) => {}
+        PirExpr::Format(parts) => {
+            for part in parts {
+                if let prpl_pir::PirPrintPart::Expr(expr, _) = part {
+                    emit_expr_i64(ctx, expr)?;
+                    ctx.body.drop_val();
+                }
+            }
+        }
+        other => {
+            emit_expr_i64(ctx, other)?;
+            ctx.body.drop_val();
+        }
+    }
     ctx.body.op(0x45); // i32.eqz
     ctx.body.if_void();
     ctx.body.unreachable();
@@ -458,7 +478,7 @@ fn emit_expr_i64(ctx: &mut CompileCtx<'_>, expr: &PirExpr) -> Result<(), String>
                 .ok_or_else(|| format!(prpl_diag::error_text!(undefined_wasm_variable), name))?;
             ctx.body.local_get(idx);
         }
-        PirExpr::Unary { op, expr } => emit_unary(ctx, *op, expr)?,
+        PirExpr::Unary { op, expr, .. } => emit_unary(ctx, *op, expr)?,
         PirExpr::Binary {
             op, left, right, ..
         } => emit_binary(ctx, *op, left, right)?,
@@ -474,19 +494,86 @@ fn emit_expr_i64(ctx: &mut CompileCtx<'_>, expr: &PirExpr) -> Result<(), String>
             ret_ty,
             ..
         } => emit_call(ctx, callee, args, ret_ty)?,
+        other => emit_extra_expr_i64(ctx, other)?,
+    }
+    Ok(())
+}
+
+fn emit_extra_expr_i64(ctx: &mut CompileCtx<'_>, expr: &PirExpr) -> Result<(), String> {
+    match expr {
         PirExpr::OrElse {
             left,
             fallback,
             action: prpl_pir::PirOrAction::Default,
             ty: Ty::Bool,
-        } => emit_binary(ctx, BinOp::Or, left, fallback)?,
-        other => {
-            return Err(format!(
-                prpl_diag::error_text!(unsupported_wasm_expr),
-                other
-            ));
-        }
+        } => emit_binary(ctx, BinOp::Or, left, fallback),
+        PirExpr::CheckContract {
+            expr,
+            guard,
+            fallible: false,
+            ..
+        } => emit_contract_expr(ctx, expr, guard),
+        other => Err(format!(
+            prpl_diag::error_text!(unsupported_wasm_expr),
+            other
+        )),
     }
+}
+
+fn emit_contract_expr(
+    ctx: &mut CompileCtx<'_>,
+    expr: &PirExpr,
+    guard: &prpl_syntax::range_guard::Guard,
+) -> Result<(), String> {
+    let Some(fmt) = guard.word() else {
+        return Err(format!(prpl_diag::error_text!(unsupported_wasm_expr), expr));
+    };
+    emit_word_contract(ctx, expr, fmt)
+}
+
+fn word_bounds(fmt: prpl_syntax::bitwise::IntFormat) -> Option<(i64, i64)> {
+    use prpl_syntax::bitwise::Width;
+    Some(match (fmt.width, fmt.signed) {
+        (Width::Byte, false) => (0, i64::from(u8::MAX)),
+        (Width::Byte, true) => (i64::from(i8::MIN), i64::from(i8::MAX)),
+        (Width::Half, false) => (0, i64::from(u16::MAX)),
+        (Width::Half, true) => (i64::from(i16::MIN), i64::from(i16::MAX)),
+        (Width::Word | Width::Pointer, false) => (0, i64::from(u32::MAX)),
+        (Width::Word | Width::Pointer, true) => (i64::from(i32::MIN), i64::from(i32::MAX)),
+        (Width::Double, true) => (i64::MIN, i64::MAX),
+        (Width::Double, false) => (0, i64::MAX),
+        _ => return None,
+    })
+}
+
+fn emit_word_contract(
+    ctx: &mut CompileCtx<'_>,
+    expr: &PirExpr,
+    fmt: prpl_syntax::bitwise::IntFormat,
+) -> Result<(), String> {
+    let Some((lo, hi)) = word_bounds(fmt) else {
+        return Err(format!(prpl_diag::error_text!(unsupported_wasm_expr), expr));
+    };
+    let tmp = ctx.alloc_temp();
+    emit_expr_i64(ctx, expr)?;
+    ctx.body.local_set(tmp);
+    if lo > i64::MIN {
+        ctx.body.local_get(tmp);
+        ctx.body.i64_const(lo);
+        ctx.body.op(0x53); // i64.lt_s
+        ctx.body.if_void();
+        ctx.body.unreachable();
+        ctx.body.end();
+    }
+    if hi < i64::MAX {
+        ctx.body.local_get(tmp);
+        ctx.body.i64_const(hi);
+        ctx.body.op(0x55); // i64.gt_s
+        ctx.body.if_void();
+        ctx.body.unreachable();
+        ctx.body.end();
+    }
+    ctx.body.local_get(tmp);
     Ok(())
 }
 
@@ -509,6 +596,11 @@ fn emit_ternary(
 
 fn emit_unary(ctx: &mut CompileCtx<'_>, op: UnaryOp, expr: &PirExpr) -> Result<(), String> {
     match op {
+        UnaryOp::Complement => {
+            emit_expr_i64(ctx, expr)?;
+            ctx.body.i64_const(-1);
+            ctx.body.op(0x85); // i64.xor
+        }
         UnaryOp::Neg => {
             let tmp = ctx.alloc_temp();
             emit_expr_i64(ctx, expr)?;
@@ -634,6 +726,29 @@ fn emit_logical(
     Ok(())
 }
 
+fn emit_bit(ctx: &mut CompileCtx<'_>, op: prpl_syntax::bitwise::BitOp) {
+    use prpl_syntax::bitwise::BitOp;
+    if op.is_shift() {
+        let count = ctx.alloc_temp();
+        ctx.body.local_set(count);
+        ctx.body.local_get(count);
+        ctx.body.i64_const(op.limit());
+        ctx.body.op(0x56); // i64.gt_u also rejects negative counts
+        ctx.body.if_void();
+        ctx.body.unreachable();
+        ctx.body.end();
+        ctx.body.local_get(count);
+    }
+    ctx.body.op(match op {
+        BitOp::And => 0x83,
+        BitOp::Or => 0x84,
+        BitOp::Xor => 0x85,
+        BitOp::Shl | BitOp::LimitedLeft(_) => 0x86,
+        BitOp::Shr | BitOp::LimitedRight(_) => 0x87,
+        BitOp::Ushr | BitOp::LimitedLogical(_) => 0x88,
+    });
+}
+
 fn emit_binary(
     ctx: &mut CompileCtx<'_>,
     op: BinOp,
@@ -648,7 +763,15 @@ fn emit_binary(
     }
     emit_expr_i64(ctx, left)?;
     emit_expr_i64(ctx, right)?;
+    emit_stack_binary(ctx, op)
+}
+
+fn emit_stack_binary(ctx: &mut CompileCtx<'_>, op: BinOp) -> Result<(), String> {
     let opcode = match op {
+        BinOp::Bit(bit) => {
+            emit_bit(ctx, bit);
+            return Ok(());
+        }
         BinOp::Div => 0x7F,
         BinOp::Rem => {
             emit_remainder(ctx);

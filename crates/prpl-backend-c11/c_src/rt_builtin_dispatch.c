@@ -25,7 +25,7 @@ static prpl_val_t pv_builtin_range(const prpl_val_t *argv, bool inclusive) {
         return out;
     uint64_t count = (uint64_t)last - (uint64_t)first;
     if (count > (uint64_t)INT64_MAX - (uint64_t)inclusive) {
-        prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, 0);
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, g_prpl_allocation_line);
         return pv_null();
     }
     if (!pv_charge_list_allocation((int64_t)count + inclusive, sizeof(prpl_val_t)))
@@ -51,7 +51,7 @@ static prpl_val_t pv_invoke_len(const pv_builtin_args *call) {
     if (argv[0].tag == PV_LIST && argv[0].as.list)
         return pv_int(argv[0].as.list->len);
     if (argv[0].tag == PV_TEXT)
-        return pv_int((int64_t)prpl_utf8_len(argv[0].as.s));
+        return pv_int((int64_t)pv_text_scalars(argv[0]));
     if (argv[0].tag == PV_REC && argv[0].as.rec)
         return pv_int(argv[0].as.rec->len);
     return pv_int(0);
@@ -63,7 +63,7 @@ static prpl_val_t pv_invoke_byte_len(const pv_builtin_args *call) {
     const prpl_val_t *argv = call->argv;
     if (!(argv[0].tag == PV_TEXT))
         return pv_null();
-    return pv_int((int64_t)strlen(argv[0].as.s));
+    return pv_int((int64_t)pv_text_bytes(argv[0]));
 }
 
 static prpl_val_t pv_invoke_div(const pv_builtin_args *call) {
@@ -71,6 +71,10 @@ static prpl_val_t pv_invoke_div(const pv_builtin_args *call) {
         return pv_null();
     const prpl_val_t *argv = call->argv;
     int line = call->line;
+    if (pv_integer_pair(argv[0], argv[1]))
+        return pv_word_dynamic(argv[0], argv[1], PRPL_WORD_DIV, line);
+    if (argv[0].tag != PV_INT || argv[1].tag != PV_INT)
+        return pv_word_failure(PRPL_MSG_EXPECTED_INT, line);
     return pv_int(prpl_div_i64(argv[0].as.i, argv[1].as.i, line));
 }
 
@@ -113,7 +117,7 @@ static prpl_val_t pv_invoke_int(const pv_builtin_args *call) {
         return pv_checked_float_to_int(argv[0].as.f, call->line);
     if (argv[0].tag == PV_BOOL)
         return pv_int(argv[0].as.b);
-    if (argv[0].tag == PV_TEXT)
+    if (argv[0].tag == PV_TEXT && !pv_contains_zero(argv[0]))
         return pv_int(strtoll(argv[0].as.s, NULL, 10));
     return pv_int(0);
 }
@@ -122,7 +126,8 @@ static prpl_val_t pv_invoke_text(const pv_builtin_args *call) {
     if (call->argc < 1)
         return pv_null();
     const prpl_val_t *argv = call->argv;
-    return pv_text(pv_to_str(argv[0]));
+    return argv[0].tag == PV_TEXT ? pv_text_n(argv[0].as.s, pv_text_bytes(argv[0]))
+                                  : pv_text(pv_to_str(argv[0]));
 }
 
 static prpl_val_t pv_invoke_is_ok(const pv_builtin_args *call) {
@@ -222,51 +227,57 @@ static prpl_val_t pv_invoke_round(const pv_builtin_args *call) {
     return pv_round_offset(call, 0.5);
 }
 
-static prpl_val_t pv_invoke_sum(const pv_builtin_args *call) {
-    if (call->argc < 1)
+static bool pv_reduction_compatible(prpl_val_t first, prpl_val_t item) {
+    if (first.tag != PV_QTY)
+        return item.tag == PV_FLOAT || item.tag == PV_INT;
+    if (item.tag != PV_QTY)
+        return false;
+    prpl_qty_t a = first.as.qty, b = item.as.qty;
+    return a.m == b.m && a.s == b.s && a.kg == b.kg && a.a == b.a && a.rad == b.rad;
+}
+
+static prpl_val_t pv_reduce_numbers(const pv_builtin_args *call, bool mean) {
+    if (call->argc < 1 || call->argv[0].tag != PV_LIST || !call->argv[0].as.list) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_REDUCTION_INPUTS, call->line);
         return pv_null();
-    const prpl_val_t *argv = call->argv;
-    int line = call->line;
-    if (!(argv[0].tag == PV_LIST && argv[0].as.list))
-        return pv_null();
-    bool is_f = false;
-    int64_t n = argv[0].as.list->len;
-    for (int64_t i = 0; i < n; ++i) {
-        if (pv_at(argv[0].as.list, i).tag == PV_FLOAT)
-            is_f = true;
     }
-    if (is_f) {
-        double *fs = (double *)prpl_rt_alloc((size_t)(n > 0 ? n : 1) * sizeof(double));
-        for (int64_t i = 0; i < n; ++i) {
-            prpl_val_t it = pv_at(argv[0].as.list, i);
-            fs[i] = it.tag == PV_FLOAT ? it.as.f : (double)it.as.i;
+    const prpl_vlist_t *items = call->argv[0].as.list;
+    int64_t n = items->len;
+    if (!n) {
+        if (mean)
+            prpl_fault(PRPL_CODE_F004, PRPL_MSG_MEAN_OF_EMPTY_LIST, call->line);
+        return pv_int(0);
+    }
+    prpl_val_t first = pv_at(items, 0);
+    bool integers = !mean && first.tag == PV_INT;
+    int64_t total = 0;
+    for (int64_t i = 0; i < n; i++) {
+        prpl_val_t item = pv_at(items, i);
+        if (!pv_reduction_compatible(first, item) || (integers && item.tag != PV_INT)) {
+            prpl_fault(PRPL_CODE_F003, PRPL_MSG_REDUCTION_INPUTS, call->line);
+            return pv_null();
         }
-        return pv_float(pv_tree_sum_f64(fs, n));
+        if (integers)
+            total = prpl_add_i64(total, item.as.i, call->line);
     }
-    int64_t acc = 0;
-    for (int64_t i = 0; i < n; ++i)
-        acc = prpl_add_i64(acc, pv_at(argv[0].as.list, i).as.i, line);
-    return pv_int(acc);
+    if (integers)
+        return pv_int(total);
+    double sum = pv_tree_sum_range(NULL, items, 0, n);
+    if (mean)
+        sum /= (double)n;
+    if (first.tag == PV_QTY) {
+        first.as.qty.val = sum;
+        return first;
+    }
+    return pv_float(sum);
+}
+
+static prpl_val_t pv_invoke_sum(const pv_builtin_args *call) {
+    return pv_reduce_numbers(call, false);
 }
 
 static prpl_val_t pv_invoke_mean(const pv_builtin_args *call) {
-    if (call->argc < 1)
-        return pv_null();
-    const prpl_val_t *argv = call->argv;
-    int line = call->line;
-    if (!(argv[0].tag == PV_LIST && argv[0].as.list))
-        return pv_null();
-    int64_t n = argv[0].as.list->len;
-    if (n == 0) {
-        prpl_fault(PRPL_CODE_F004, PRPL_MSG_MEAN_OF_EMPTY_LIST, line);
-        return pv_float(0.0);
-    }
-    double *fs = (double *)prpl_rt_alloc((size_t)n * sizeof(double));
-    for (int64_t i = 0; i < n; ++i) {
-        prpl_val_t it = pv_at(argv[0].as.list, i);
-        fs[i] = it.tag == PV_FLOAT ? it.as.f : (double)it.as.i;
-    }
-    return pv_float(pv_tree_sum_f64(fs, n) / (double)n);
+    return pv_reduce_numbers(call, true);
 }
 
 static prpl_val_t pv_invoke_sort(const pv_builtin_args *call) {
@@ -281,7 +292,7 @@ static prpl_val_t pv_invoke_filter(const pv_builtin_args *call) {
         return pv_null();
     const prpl_val_t *argv = call->argv;
     if (argv[0].tag == PV_STREAM)
-        return pv_stream_add_op(argv[0], SOP_FILTER, argv[1], 0);
+        return pv_stream_add_op(pv_stream_copy(argv[0], false), SOP_FILTER, argv[1], 0);
     if (argv[0].tag == PV_TEXT) {
         prpl_val_t chs = pv_attr(argv[0], "chars");
         prpl_val_t out = pv_list_new();
@@ -306,12 +317,61 @@ static prpl_val_t pv_invoke_filter(const pv_builtin_args *call) {
     return pv_null();
 }
 
+static prpl_val_t pv_map_list_inplace(prpl_val_t list_val, prpl_val_t fn) {
+    prpl_vlist_t *l = list_val.as.list;
+    int64_t n = l->len;
+    if (pv_list_wide(l) && l->integers) {
+        for (int64_t i = 0; i < n; ++i) {
+            prpl_val_t it = pv_int(l->integers->values[i]);
+            prpl_val_t res = pv_call_val(fn, 1, &it);
+            if (res.tag != PV_INT) {
+                prpl_val_t out = pv_list_new();
+                for (int64_t j = 0; j < i; ++j)
+                    pv_list_push_mut(out.as.list, pv_int(l->integers->values[j]));
+                pv_list_push_mut(out.as.list, res);
+                for (int64_t j = i + 1; j < n; ++j) {
+                    prpl_val_t nxt = pv_int(l->integers->values[j]);
+                    pv_list_push_mut(out.as.list, pv_call_val(fn, 1, &nxt));
+                }
+                return out;
+            }
+            l->integers->values[i] = res.as.i;
+        }
+        return list_val;
+    }
+    if (l->numbers) {
+        for (int64_t i = 0; i < n; ++i) {
+            prpl_val_t it = pv_float(l->numbers[i]);
+            prpl_val_t res = pv_call_val(fn, 1, &it);
+            if (res.tag != PV_FLOAT) {
+                prpl_val_t out = pv_list_new();
+                for (int64_t j = 0; j < i; ++j)
+                    pv_list_push_mut(out.as.list, pv_float(l->numbers[j]));
+                pv_list_push_mut(out.as.list, res);
+                for (int64_t j = i + 1; j < n; ++j) {
+                    prpl_val_t nxt = pv_float(l->numbers[j]);
+                    pv_list_push_mut(out.as.list, pv_call_val(fn, 1, &nxt));
+                }
+                return out;
+            }
+            l->numbers[i] = res.as.f;
+        }
+        return list_val;
+    }
+    prpl_val_t out = pv_list_new();
+    for (int64_t i = 0; i < n; ++i) {
+        prpl_val_t it = pv_at(l, i);
+        pv_list_push_mut(out.as.list, pv_call_val(fn, 1, &it));
+    }
+    return out;
+}
+
 static prpl_val_t pv_invoke_map(const pv_builtin_args *call) {
     if (call->argc < 2)
         return pv_null();
     const prpl_val_t *argv = call->argv;
     if (argv[0].tag == PV_STREAM)
-        return pv_stream_add_op(argv[0], SOP_MAP, argv[1], 0);
+        return pv_stream_add_op(pv_stream_copy(argv[0], false), SOP_MAP, argv[1], 0);
     if (argv[0].tag == PV_TEXT) {
         prpl_val_t chs = pv_attr(argv[0], "chars");
         prpl_val_t out = pv_list_new();
@@ -324,6 +384,8 @@ static prpl_val_t pv_invoke_map(const pv_builtin_args *call) {
         return out;
     }
     if (argv[0].tag == PV_LIST && argv[0].as.list) {
+        if (!argv[0].as.list->shared && !argv[0].as.list->indexed)
+            return pv_map_list_inplace(argv[0], argv[1]);
         prpl_val_t out = pv_list_new();
         for (int64_t i = 0; i < argv[0].as.list->len; ++i) {
             prpl_val_t it = pv_at(argv[0].as.list, i);
@@ -340,7 +402,7 @@ static prpl_val_t pv_invoke_take(const pv_builtin_args *call) {
     const prpl_val_t *argv = call->argv;
     int64_t n = argv[1].tag == PV_INT && argv[1].as.i > 0 ? argv[1].as.i : 0;
     if (argv[0].tag == PV_STREAM)
-        return pv_stream_add_op(argv[0], SOP_TAKE, pv_null(), n);
+        return pv_stream_add_op(pv_stream_copy(argv[0], false), SOP_TAKE, pv_null(), n);
     if (argv[0].tag == PV_TEXT) {
         prpl_val_t chs = pv_attr(argv[0], "chars");
         prpl_val_t out = pv_list_new();
@@ -415,21 +477,22 @@ static prpl_val_t pv_invoke_first(const pv_builtin_args *call) {
     return pv_null();
 }
 
-static prpl_val_t pv_invoke_range(const pv_builtin_args *call) {
+static prpl_val_t pv_range_at(const pv_builtin_args *call, bool inclusive) {
     if (call->argc < 2)
         return pv_null();
-    const prpl_val_t *argv = call->argv;
-    return pv_builtin_range(argv, false);
+    int saved = prpl_allocation_site(call->line);
+    prpl_val_t out = pv_builtin_range(call->argv, inclusive);
+    prpl_allocation_site(saved);
+    return out;
 }
+
+static prpl_val_t pv_invoke_range(const pv_builtin_args *call) { return pv_range_at(call, false); }
 
 static prpl_val_t pv_invoke_range_inc(const pv_builtin_args *call) {
-    if (call->argc < 2)
-        return pv_null();
-    const prpl_val_t *argv = call->argv;
-    return pv_builtin_range(argv, true);
+    return pv_range_at(call, true);
 }
 
-static prpl_val_t pv_invoke_fill(const pv_builtin_args *call) {
+static prpl_val_t pv_builtin_fill(const pv_builtin_args *call) {
     if (call->argc < 2)
         return pv_null();
     const prpl_val_t *argv = call->argv;
@@ -448,6 +511,13 @@ static prpl_val_t pv_invoke_fill(const pv_builtin_args *call) {
         for (int64_t i = 0; i < cnt; ++i)
             out.as.list->items[i] = argv[1];
     }
+    return out;
+}
+
+static prpl_val_t pv_invoke_fill(const pv_builtin_args *call) {
+    int saved = prpl_allocation_site(call->line);
+    prpl_val_t out = pv_builtin_fill(call);
+    prpl_allocation_site(saved);
     return out;
 }
 
@@ -538,7 +608,7 @@ static prpl_val_t pv_invoke_write(const pv_builtin_args *call) {
     if (!fp)
         return pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE);
     const char *s = pv_to_str(argv[1]);
-    size_t len = strlen(s);
+    size_t len = argv[1].tag == PV_TEXT ? pv_text_bytes(argv[1]) : strlen(s);
     bool complete = fwrite(s, 1, len, fp) == len;
     if (fclose(fp) != 0 || !complete)
         return pv_err("IoError", PRPL_MSG_CANNOT_FINISH_WRITING_FILE);
@@ -554,7 +624,71 @@ static prpl_val_t pv_invoke_env(const pv_builtin_args *call) {
     return ev ? pv_text(prpl_rt_strdup(ev)) : pv_null();
 }
 
+#ifdef PRPL_TEST_RUNNER
+static prpl_val_t pv_json_parse_val_depth(const char **p, int depth);
+#endif
+
+#ifdef PRPL_TEST_COVERAGE
+/* Only the first visit per thread writes a record. Each record fits in one
+ * append, independent of buffered test output and scope arena rewinds. */
+static void prpl_test_hit(const char *file, uint64_t slot, int line) {
+    const char *path = getenv(PRPL_ENV_TEST_HITS);
+    FILE *stream = path ? fopen(path, "ab") : NULL;
+    if (stream) {
+        uint64_t fields[2] = {strlen(file), slot};
+        bool ok = fwrite(fields, sizeof(fields), 1, stream) == 1 &&
+                  fwrite(file, 1, (size_t)fields[0], stream) == fields[0];
+        if (fclose(stream) == 0 && ok)
+            return;
+    }
+    prpl_fault(PRPL_CODE_F001, PRPL_MSG_COVERAGE_IO, line);
+}
+#endif
+
 static prpl_val_t pv_invoke_any(const pv_builtin_args *call) {
-    (void)call;
-    return pv_int(0);
+#ifdef PRPL_TEST_RUNNER
+    const char *input = getenv(PRPL_ENV_TEST_INPUTS);
+    if (input && call->argc == 1 && call->argv[0].tag == PV_INT) {
+        int64_t slot = call->argv[0].as.i;
+        prpl_val_t samples = pv_json_parse_val_depth(&input, 0);
+        if (samples.tag == PV_LIST && slot >= 0 && slot < samples.as.list->len)
+            return pv_at(samples.as.list, slot);
+    }
+#endif
+    prpl_fault(PRPL_CODE_F005, PRPL_MSG_EXPECTED_TEST_INPUT, call->line);
+    return pv_null();
+}
+
+static inline prpl_utext_t prpl_utext_concat(prpl_utext_t a, prpl_utext_t b) {
+    size_t al = a.len > 0 ? (size_t)a.len : 0u;
+    size_t bl = b.len > 0 ? (size_t)b.len : 0u;
+    char *buf = (char *)prpl_rt_alloc(al + bl + 1u);
+    if (al)
+        memcpy(buf, a.ptr, al);
+    if (bl)
+        memcpy(buf + al, b.ptr, bl);
+    buf[al + bl] = '\0';
+    return (prpl_utext_t){buf, (int64_t)(al + bl)};
+}
+
+static prpl_val_t pv_method_slice(prpl_val_t recv, int argc, const prpl_val_t *argv);
+
+static inline prpl_utext_t prpl_utext_slice(prpl_utext_t t, int64_t start, int64_t end) {
+    prpl_val_t args[2] = {pv_int(start), pv_int(end)};
+    prpl_val_t res = pv_method_slice(pv_text_n(t.ptr, (size_t)t.len), 2, args);
+    return prpl_utext_from_cstr(res.tag == PV_TEXT ? res.as.s : "");
+}
+
+static inline prpl_uvec_i64_t prpl_uvec_i64_of(int64_t n, const int64_t *items) {
+    int64_t *buf = n > 0 ? (int64_t *)prpl_rt_alloc((size_t)n * sizeof(int64_t)) : NULL;
+    if (n > 0 && buf && items)
+        memcpy(buf, items, (size_t)n * sizeof(int64_t));
+    return (prpl_uvec_i64_t){buf, n};
+}
+
+static inline prpl_val_t pv_list_from_uvec_i64(prpl_uvec_i64_t v) {
+    prpl_val_t out = pv_list_new();
+    for (int64_t i = 0; i < v.len; ++i)
+        pv_list_push_mut(out.as.list, pv_int(v.data[i]));
+    return out;
 }

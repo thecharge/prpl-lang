@@ -1,0 +1,36 @@
+{
+  "E005": [
+    "optimize.brentq(x=>x,0.0,1.0,0.1)",
+    "optimize.brentq((x,y)=>x,0.0,1.0,0.1,2)",
+    "optimize.root(1.0,[0.0],0.1,1)",
+    "optimize.minimize(x=>x[0],x=>[1.0],[0.0],[0.0],1.0,0.1,1)",
+    "optimize.curve_fit(x=>x,[0.0],[1.0],[0.0],0.1,1)"
+  ],
+  "E002": [
+    "optimize.brent(x=>x,0.0,1.0,0.1,2)"
+  ],
+  "F009": [
+    "optimize.brentq(x=>x*x+1.0,-1.0,1.0,0.1,2)",
+    "optimize.brentq(x=>x,1.0,-1.0,0.1,2)",
+    "optimize.brentq(x=>x,-1.0,1.0,0.0,2)",
+    "optimize.brentq(x=>x,-1.0,1.0,0.1,0)",
+    "optimize.root(x=>x,[0.0],0.1,1025)",
+    "optimize.root(x=>x,[],0.1,2)",
+    "optimize.least_squares(x=>x,fill(33,0.0),0.1,1)",
+    "optimize.minimize(x=>x[0],x=>[1.0],[0.0],[1.0],[0.0],0.1,1)",
+    "optimize.minimize(x=>x[0],x=>[1.0],[0.0],[0.0],[1.0,2.0],0.1,1)",
+    "optimize.curve_fit((x,p)=>x,[1.0],[1.0,2.0],[0.0],0.1,1)",
+    "optimize.curve_fit((x,p)=>x,[1.0],[math.sqrt(-1.0)],[0.0],0.1,1)"
+  ],
+  "F002": [
+    "optimize.brentq(x=>x*x-2.0,1.0,2.0,1.0e-12,1)",
+    "optimize.brentq(x=>math.sqrt(x),-1.0,1.0,0.1,2)",
+    "optimize.root(x=>[1.0],[0.0],0.1,4)",
+    "optimize.root(x=>[1.0,2.0],[0.0],0.1,1)",
+    "optimize.root(x=>[x[0]-5.0],[0.0],1.0e-10,1)",
+    "optimize.least_squares(x=>[math.sqrt(-1.0)],[0.0],0.1,2)",
+    "optimize.least_squares(x=>fill(257,0.0),[0.0],0.1,2)",
+    "optimize.minimize(x=>x[0],x=>[1.0,2.0],[0.0],[-1.0],[1.0],0.1,1)",
+    "optimize.curve_fit((x,p)=>math.sqrt(-1.0),[1.0],[1.0],[0.0],0.1,1)"
+  ]
+}

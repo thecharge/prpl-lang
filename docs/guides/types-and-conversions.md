@@ -1,19 +1,23 @@
-# Types, Conversions, and Validation Guide
+# Types, conversions, and validation
 
-PRPL separates exact base-10 decimals, physical SI units, UTC timestamps, and ISO identifiers.
-Every example below is a real runnable package tested on the VM, C11, and LLVM backends.
+## 1. Check an invoice before settlement
 
-## 1. Exact 12-Decimal Financial Ledger (`examples/finance_ledger/`)
+Run the four sample invoices from the repository root.
+The fixture uses fixed exchange rates for repeatable results.
 
-IEEE-754 binary floats cannot represent base-10 fractions exactly and drift across multi-currency ledgers.
-PRPL's `std/decimal` uses 128-bit scaled integers with up to 28 fractional digits and zero drift.
+```bash
+prpl test examples/finance_ledger/finance_test.prpl
+prpl run examples/finance_ledger/main.prpl
+```
 
-The full package in `examples/finance_ledger/` settles multi-currency B2B invoices using real ECB FX reference rates (`EUR`, `USD`, `GBP`, `CHF`, `JPY`).
-Each invoice is validated with `std/iso` (IBAN mod-97, ISO-4217, email) and `std/time` (RFC 3339).
-Every settled record receives a sortable `iso.uuid_v7()` and reconciles to 12 decimal places.
+The example totals `29381.318534244553` euros. The tests compare the result with a separate Python Decimal calculation.
+Both ledger columns use the same settlement amount. Their agreement alone cannot verify the calculation.
+
+The validator checks the IBAN checksum, BIC format, a simple email address, currency membership and a positive timestamp.
+It requires uppercase currency codes because those codes also select exchange rates.
+A missing or nonpositive rate stops settlement.
 
 ```prpl
-use `std/decimal`
 use `std/iso`
 use `std/map`
 use `std/time`
@@ -23,50 +27,27 @@ export fn validate_invoice(inv: record): bool {
     let ccy = `{map.get(inv, `currency`) or ``}`
     let email = `{map.get(inv, `counterparty_email`) or ``}`
     let ts = `{map.get(inv, `issued_at`) or ``}`
-    if !iso.iban(iban) || !iso.currency(ccy) || !iso.email(email) {
+    let bic = `{map.get(inv, `bic`) or ``}`
+    if iso.iban_info(iban) is ValidationError {
+        return false
+    }
+    if iso.bic_info(bic) is ValidationError {
+        return false
+    }
+    if iso.email(email) is ValidationError {
+        return false
+    }
+    let unit = iso.currency_info(ccy) or return false
+    if unit.code != ccy {
         return false
     }
     let parsed_ts = time.parse_rfc3339(ts) or return false
     return parsed_ts > 0
 }
-
-export fn settle_invoice_12dp(inv: record, rates: record): record {
-    let ccy = `{map.get(inv, `currency`) or `EUR`}`
-    let rate = `{map.get(rates, ccy) or `1.000000000000`}`
-    let vat_rate = `{map.get(inv, `vat_rate`) or `0`}`
-    let disc_rate = `{map.get(inv, `discount_rate`) or `0`}`
-    let subtotal = sum_lines_12dp(map.get(inv, `lines`) or [])
-    let discount = decimal.round(decimal.mul(subtotal, disc_rate) or `0`, 12) or `0`
-    let net = decimal.sub(subtotal, discount) or `0`
-    let vat = decimal.round(decimal.mul(net, vat_rate) or `0`, 12) or `0`
-    let total = decimal.add(net, vat) or `0`
-    let eur_total = decimal.div(total, rate, 12) or `0`
-    return {
-        invoice_no: `{map.get(inv, `invoice_no`) or ``}`,
-        tx_id: iso.uuid_v7(),
-        currency: ccy,
-        total: decimal.round(total, 12) or `0`,
-        eur_total: eur_total,
-    }
-}
 ```
 
-### Verified 12-Decimal Benchmark (`benchmarks/finance_ledger_receipt.json`)
-
-Reconciling 10,000 multi-currency ECB invoices with full IBAN/ISO/RFC3339 validation and double-entry trial balance:
-
-| Engine | Reconciled Debits (EUR, 12 dp) | Drift vs Exact | Time (10k invoices) | Throughput |
-| --- | --- | --- | --- | --- |
-| **PRPL `std/decimal` (125 KB native)** | `73453296.335611382500` | **`0.000000000000`** | **`61.09 ms`** | **`163,689 inv/s` (`2.35×`)** |
-| Python `decimal.Decimal` (`libmpdec`) | `73453296.335611382500` | `0.000000000000` | `143.63 ms` | `69,621 inv/s` (`1.00×`) |
-| IEEE-754 `f64` binary float | `73453296.335604697466` | `0.000006685034` (FAIL) | — | Rejected for billing |
-
-Run it yourself:
-
-```bash
-prpl test examples/finance_ledger/finance_test.prpl
-python3 examples/finance_ledger/bench_finance.py
-```
+To compare native PRPL and Python on 10,000 settlements, run `python3 examples/finance_ledger/bench_finance.py`.
+This repeats four invoices 2,500 times. The benchmark records a local timing and checks the total to twelve decimal places.
 
 ## 2. Classical Mechanics & Physical Unit Conversions (`examples/classical_mechanics/`)
 
@@ -148,20 +129,72 @@ let iso_day = time.format_date(ts_ms)
 // utc = `2026-12-20T07:30:00Z`, iso_day = `2026-12-20`
 ```
 
-## 4. Built-in ISO Domain Validation (`std/iso`)
+## 4. Select a country and inspect its currency history
 
-Use `std/iso` instead of hand-written regexes for everyday business identifiers.
+Use `iso.country_code` to normalize spelling and `iso.country` to check assignment.
+For example, the normalizer accepts `ZZ` and the lookup returns a `ValidationError`.
+The same distinction applies to `iso.currency` and `iso.currency_info`.
 
 ```prpl
 use `std/iso`
-
-let email = iso.email(`Billing@SNDV.xyz`) or exit `bad email`
-let phone = iso.e164(`+4930123456`) or exit `bad phone`
-let iban  = iso.iban(`DE89 3704 0044 0532 0130 00`) or exit `bad iban`
-let bad   = iso.iban(`DE89370400440532013001`) or `REJECTED`
-let id    = iso.uuid_v7()
-// email=`Billing@sndv.xyz`, iban=`DE89370400440532013000`, bad=`REJECTED`
+let bg = iso.country(iso.CountryCode.BG) or exit
+let euro = iso.currency_info(iso.CurrencyCode.EUR) or exit
+let history = iso.country_currencies(bg.code) or exit
+let yen = iso.currency_info(`JPY`) or exit
+let gold = iso.currency_info(`XAU`) or exit
+print(bg.name, bg.alpha3, bg.numeric)
+print(euro.name, euro.minor_units)
+for period in history {
+    if period.currency == `BGN` {
+        print(period.currency, period.to)
+    }
+}
+print(yen.minor_units, gold.minor_units)
+print(iso.countries().len, iso.currencies().len)
+print(iso.country(`ZZ`) is ValidationError)
 ```
+
+Bulgaria's history includes both the euro and the lev in January 2026.
+Panama has two open intervals for PAB and USD.
+Keep all matching rows when working with historical dates. Check `tender` before treating a row as legal tender.
+An absent start or end date means the snapshot supplies no date for that boundary.
+
+The offline tables use English names and currency histories from [Unicode CLDR 49](https://cldr.unicode.org/downloads/cldr-49).
+See the [Unicode notice](../UNICODE-LICENSE) and the [complete running example](stdlib-reference.html#std-iso).
+
+### Read individual parts
+
+The following example keeps identifiers as text so the original digits survive.
+The phone prefix identifies a numbering plan. Several countries can share one prefix.
+The IBAN check verifies an assigned country and a checksum. The basic account number starts after the check digits.
+The BIC check verifies its layout and country. Neither operation checks that a bank account exists.
+
+```prpl
+use `std/iso`
+let phone = iso.phone(`+359888001234`) or exit
+let iban = iso.iban_info(`DE89 3704 0044 0532 0130 00`) or exit
+let bic = iso.bic_info(`cobadeffxxx`) or exit
+let mail = iso.email_info(`Billing@EXAMPLE.COM`) or exit
+let id = iso.uuid_info(`550e8400-e29b-41d4-a716-446655440000`) or exit
+let url = iso.url_info(`https://example.test/one/two?currency=EUR#details`) or exit
+let addr = iso.ip_info(`::ffff:192.0.2.1`) or exit
+let release = iso.semver_info(`1.0.0-alpha.8+linux`) or exit
+print(phone.calling_code, phone.national)
+print(iban.country, iban.check_digits, iban.bban)
+print(bic.institution, bic.country, bic.location, bic.branch)
+print(mail.local, mail.domain)
+print(id.version, id.variant)
+print(url.scheme, url.authority, url.path, url.query, url.fragment)
+print(addr.version, addr.bytes)
+print(release.major, release.minor, release.patch, release.prerelease, release.build)
+print(iso.semver_compare(`1.0.0-alpha.8`, `1.0.0-alpha.10`) or exit)
+```
+
+The email result keeps `Billing` and lowercases the domain.
+The UUID parser accepts versions 1 through 8 with variant bits `10`.
+The URL parser preserves escapes. It returns an empty query for a trailing question mark and `null` for no question mark.
+The address has 16 bytes because the IPv4 suffix belongs to an IPv6 address.
+The last line prints `-1` because prerelease number 8 comes before 10.
 
 ## 5. Type-to-Type Conversions & Collections (`std/set`, `std/map`, `std/json`)
 

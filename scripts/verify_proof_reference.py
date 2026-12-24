@@ -12,6 +12,9 @@ PROPERTIES = {
     "tree": "Allocation errors and region cleanup",
     "slab": "Slot sizes, lookup results, and memory use",
     "mem": "Memory limits, ring order, and board snapshots",
+    "embedded_slab": "Four slots, hole reuse, scratch rewind, full arena and reset",
+    "embedded_irq": "Interrupt queue overflow, cancellation, stale tokens and replacement",
+    "embedded_dma": "Buffer handoff, cancellation, failed cache maintenance and stale tokens",
 }
 
 

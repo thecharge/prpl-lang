@@ -7,19 +7,39 @@ static int64_t pv_resolve_bound(int64_t idx, int64_t len) {
     return r;
 }
 
+static prpl_val_t pv_record_index_value(prpl_val_t base, prpl_val_t idx, int line) {
+    if (idx.tag != PV_TEXT) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_INDEX_MUST_BE_TEXT, line);
+        return pv_null();
+    }
+    if (base.as.rec && base.as.rec->map) {
+        int64_t i = pv_map_position(base.as.rec, idx.as.s, pv_text_bytes(idx));
+        return i < 0 ? pv_null() : base.as.rec->entries[i].val;
+    }
+    const prpl_val_t *field =
+        pv_contains_zero(idx) ? NULL : pv_record_lookup(base.as.rec, idx.as.s);
+    return field ? *field : pv_null();
+}
+
 static prpl_val_t pv_index_slow(prpl_val_t base, prpl_val_t idx, int line) {
-    if (idx.tag != PV_INT)
+    if (base.tag == PV_REC)
+        return pv_record_index_value(base, idx, line);
+    if (idx.tag != PV_INT) {
         prpl_fault(PRPL_CODE_F003, PRPL_MSG_INDEX_MUST_BE_INT, line);
+        return pv_null();
+    }
     if (base.tag == PV_LIST && base.as.list) {
         int64_t u = pv_resolve_idx(idx.as.i, base.as.list->len, line);
-        return pv_at(base.as.list, u);
+        return u < 0 ? pv_null() : pv_at(base.as.list, u);
     }
     if (base.tag == PV_TEXT) {
-        int64_t len = (int64_t)prpl_utf8_len(base.as.s);
+        int64_t len = (int64_t)pv_text_scalars(base);
         int64_t u = pv_resolve_idx(idx.as.i, len, line);
+        if (u < 0)
+            return pv_null();
         const unsigned char *p = (const unsigned char *)base.as.s;
         int64_t cur = 0;
-        while (*p) {
+        while (cur < len) {
             const unsigned char *start = p;
             p++;
             while ((*p & 0xC0u) == 0x80u)
@@ -29,7 +49,7 @@ static prpl_val_t pv_index_slow(prpl_val_t base, prpl_val_t idx, int line) {
                 char *out = (char *)prpl_rt_alloc(clen + 1);
                 memcpy(out, start, clen);
                 out[clen] = '\0';
-                return pv_text(out);
+                return pv_text_n(out, clen);
             }
             cur++;
         }
@@ -96,7 +116,7 @@ static const unsigned char **pv_scalar_offsets(const char *text, int64_t len) {
 }
 
 static const unsigned char *pv_advance_scalars(const unsigned char *text, int64_t count) {
-    while (count-- > 0 && *text) {
+    while (count-- > 0) {
         ++text;
         while ((*text & 0xC0u) == 0x80u)
             ++text;
@@ -113,7 +133,7 @@ static prpl_val_t pv_contiguous_text(const char *text, pv_slice_range range) {
     char *result = prpl_rt_alloc(size + 1);
     memcpy(result, first, size);
     result[size] = 0;
-    return pv_text(result);
+    return pv_text_n(result, size);
 }
 
 // A contiguous slice pins its original backing storage until the first write.
@@ -135,9 +155,32 @@ static prpl_val_t pv_list_view(prpl_val_t base, pv_slice_range range) {
     return (prpl_val_t){.tag = PV_LIST, .as.list = view};
 }
 
+static bool pv_list_can_slice(const prpl_vlist_t *list) {
+    return pv_list_wide(list) && !list->integers && !list->marks && !list->str_pool && !list->cols;
+}
+
+static prpl_val_t pv_slice_integers(const prpl_vlist_t *src, pv_slice_range range) {
+    int64_t n = range.stop - range.start;
+    prpl_vlist_t *copy = pv_list_alloc(0);
+    size_t bytes = sizeof(prpl_int_buffer) + (size_t)n * sizeof(int64_t);
+    copy->integers = (prpl_int_buffer *)prpl_rt_alloc_raw(bytes);
+    copy->integers->len = copy->integers->capacity = n;
+    memcpy(copy->integers->values, src->integers->values + range.start,
+           (size_t)n * sizeof(int64_t));
+    copy->len = copy->cap = n;
+    return (prpl_val_t){.tag = PV_LIST, .as.list = copy};
+}
+
+static bool pv_can_slice_integers(prpl_val_t base, bool list, pv_slice_range range) {
+    return list && range.step == 1 && pv_list_wide(base.as.list) && base.as.list->integers &&
+           range.stop > range.start;
+}
+
 static prpl_val_t pv_copy_slice(prpl_val_t base, bool list, int64_t len, pv_slice_range range) {
-    if (list && range.step == 1 && !base.as.list->integers && !base.as.list->marks)
+    if (list && range.step == 1 && pv_list_can_slice(base.as.list))
         return pv_list_view(base, range);
+    if (pv_can_slice_integers(base, list, range))
+        return pv_slice_integers(base.as.list, range);
     if (!list && range.step == 1)
         return pv_contiguous_text(base.as.s, range);
     prpl_val_t result = list ? pv_list_new() : pv_null();
@@ -152,19 +195,20 @@ static prpl_val_t pv_copy_slice(prpl_val_t base, bool list, int64_t len, pv_slic
             break;
         i += range.step;
     }
-    return list ? result : pv_text(text.data ? text.data : "");
+    return list ? result : pv_text_n(text.data, text.len);
 }
 
 static prpl_val_t pv_slice_step(prpl_val_t base, bool has_lo, prpl_val_t lo, bool has_hi,
-                                prpl_val_t hi, bool has_step, prpl_val_t step, bool inclusive) {
+                                prpl_val_t hi, bool has_step, prpl_val_t step, bool inclusive,
+                                int line) {
     bool list = base.tag == PV_LIST && base.as.list;
     if (!list && !(base.tag == PV_TEXT && base.as.s))
         return pv_null();
-    int64_t len = list ? base.as.list->len : (int64_t)prpl_utf8_len(base.as.s);
+    int64_t len = list ? base.as.list->len : (int64_t)pv_text_scalars(base);
     pv_slice_range range = pv_slice_bounds(len, has_lo ? lo : pv_null(), has_hi ? hi : pv_null(),
                                            has_step ? step : pv_null(), inclusive);
     if (!range.step) {
-        prpl_fault(PRPL_CODE_F003, PRPL_MSG_SLICE_STEP_CANNOT_BE_ZERO, 0);
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_SLICE_STEP_CANNOT_BE_ZERO, line);
         return pv_null();
     }
     return pv_copy_slice(base, list, len, range);
@@ -172,7 +216,7 @@ static prpl_val_t pv_slice_step(prpl_val_t base, bool has_lo, prpl_val_t lo, boo
 
 static prpl_val_t pv_slice_ex(prpl_val_t base, bool has_lo, prpl_val_t lo_v, bool has_hi,
                               prpl_val_t hi_v, bool inclusive) {
-    return pv_slice_step(base, has_lo, lo_v, has_hi, hi_v, false, pv_int(1), inclusive);
+    return pv_slice_step(base, has_lo, lo_v, has_hi, hi_v, false, pv_int(1), inclusive, 0);
 }
 
 static prpl_val_t pv_slice(prpl_val_t base, bool has_lo, prpl_val_t lo_v, bool has_hi,
@@ -226,24 +270,55 @@ static int64_t pv_parse_mem_bytes(prpl_val_t v) {
 }
 
 PRPL_INLINE bool pv_write_unshared(prpl_vlist_t *list, int64_t at, prpl_val_t val) {
-    if (list->integers && val.tag == PV_INT)
+#if !defined(PRPL_EMBEDDED_NO_STD)
+    if (list->packing)
+        return pv_packed_list_set(list, at, val);
+#endif
+    if (pv_list_wide(list) && list->integers && val.tag == PV_INT)
         list->integers->values[at] = val.as.i;
     else if (list->numbers && val.tag == PV_FLOAT)
         list->numbers[at] = val.as.f;
     else if (list->marks && val.tag == PV_BOOL)
         list->marks->values[at] = pv_truthy(val) ? list->marks->generation : 0;
-    else if (list->items && val.tag != PV_LIST)
-        list->items[at] = val;
-    else
+    else if (list->items && val.tag != PV_LIST) {
+        pv_invalidate_index(list);
+        list->items[at] = pv_share(val);
+    } else
         return false;
     return true;
 }
 
+/* Only called on a deep pv_clone. Every cloned list has tagged slots. */
+static void pv_store_cloned(prpl_val_t base, prpl_val_t key, prpl_val_t value, int line) {
+    if (base.tag == PV_REC && key.tag == PV_TEXT &&
+        pv_record_lookup_n(base.as.rec, key.as.s, pv_text_bytes(key))) {
+        pv_rec_set_mut_n(base.as.rec, key.as.s, pv_text_bytes(key), value);
+    } else if (base.tag == PV_LIST && key.tag == PV_INT) {
+        int64_t i = pv_resolve_idx(key.as.i, base.as.list->len, line);
+        if (i < 0)
+            return;
+        if (!pv_write_unshared(base.as.list, i, value)) {
+            pv_share(value);
+            pv_list_items(base.as.list)[i] = value;
+        }
+    } else if (base.tag == PV_LIST) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_INDEX_MUST_BE_INT, line);
+    } else if (base.tag == PV_REC && key.tag != PV_TEXT) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_INDEX_MUST_BE_TEXT, line);
+    } else {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_INDEX_OUT_OF_BOUNDS, line);
+    }
+}
+
 static prpl_val_t pv_set_index_slow(prpl_val_t base, prpl_val_t idx, prpl_val_t val, int line) {
     prpl_val_t cloned = pv_clone(base);
-    if (cloned.tag == PV_LIST && cloned.as.list && idx.tag == PV_INT) {
-        int64_t u = pv_resolve_idx(idx.as.i, cloned.as.list->len, line);
-        cloned.as.list->items[u] = val;
+    if (cloned.tag == PV_REC && cloned.as.rec) {
+        if (idx.tag == PV_TEXT)
+            pv_rec_set_mut_n(cloned.as.rec, idx.as.s, pv_text_bytes(idx), val);
+        else
+            prpl_fault(PRPL_CODE_F003, PRPL_MSG_INDEX_MUST_BE_TEXT, line);
+    } else {
+        pv_store_cloned(cloned, idx, val, line);
     }
     return cloned;
 }
@@ -254,10 +329,21 @@ PRPL_INLINE prpl_val_t pv_set_index(prpl_val_t base, prpl_val_t idx, prpl_val_t 
         int64_t at = (uint64_t)idx.as.i < (uint64_t)list->len
                          ? idx.as.i
                          : pv_resolve_idx(idx.as.i, list->len, line);
-        if (pv_write_unshared(list, at, val))
+        if (at < 0 || pv_write_unshared(list, at, val))
             return base;
     }
     return pv_set_index_slow(base, idx, val, line);
+}
+
+// Only an in-place scalar update can leave the file iteration's watermark intact.
+// A detached owner or a retained pointer must survive the next rewind, including on skip.
+PRPL_INLINE prpl_val_t pv_set_index_scoped(prpl_val_t base, prpl_val_t idx, prpl_val_t val,
+                                           int line, prpl_arena_mark_t *mark) {
+    prpl_val_t result = pv_set_index(base, idx, val, line);
+    bool scalar = val.tag == PV_INT || val.tag == PV_FLOAT || val.tag == PV_BOOL;
+    if (!scalar || base.tag != PV_LIST || result.as.list != base.as.list)
+        *mark = prpl_arena_save();
+    return result;
 }
 
 // Fuse a read followed by a true assignment only for unaliased generation marks.
@@ -366,20 +452,21 @@ static prpl_val_t pv_list_attribute(prpl_val_t v, const char *field) {
 static prpl_val_t pv_text_attribute(prpl_val_t v, const char *field) {
 
     if (strcmp(field, "len") == 0)
-        return pv_int((int64_t)prpl_utf8_len(v.as.s));
+        return pv_int((int64_t)pv_text_scalars(v));
     if (strcmp(field, "byte_len") == 0)
-        return pv_int((int64_t)strlen(v.as.s));
+        return pv_int((int64_t)pv_text_bytes(v));
     if (strcmp(field, "is_empty") == 0)
-        return pv_bool(v.as.s[0] == '\0');
+        return pv_bool(pv_text_bytes(v) == 0);
     if (strcmp(field, "chars") == 0) {
         prpl_val_t out = pv_list_new();
         const unsigned char *p = (const unsigned char *)v.as.s;
-        while (*p) {
+        const unsigned char *end = p + pv_text_bytes(v);
+        while (p < end) {
             size_t clen = prpl_utf8_width(p);
-            char *ch = (char *)prpl_rt_alloc(clen + 1);
-            memcpy(ch, p, clen);
-            ch[clen] = '\0';
-            pv_list_push_mut(out.as.list, pv_text(ch));
+            char *ch = (char *)prpl_rt_alloc(5);
+            if (ch)
+                memcpy(ch, p, clen);
+            pv_list_push_mut(out.as.list, pv_text_n(ch, clen));
             p += clen;
         }
         return out;
@@ -387,14 +474,16 @@ static prpl_val_t pv_text_attribute(prpl_val_t v, const char *field) {
     if (strcmp(field, "lines") == 0) {
         prpl_val_t out = pv_list_new();
         const char *p = v.as.s;
-        while (*p) {
-            const char *nl = strchr(p, '\n');
-            size_t n = nl ? (size_t)(nl - p) : strlen(p);
+        const char *end = p + pv_text_bytes(v);
+        while (p < end) {
+            const char *nl =
+                (const char *)prpl_memchr_simd((const uint8_t *)p, (size_t)(end - p), '\n');
+            size_t n = (size_t)((nl ? nl : end) - p);
             size_t trim_n = (n > 0 && p[n - 1] == '\r') ? (n - 1) : n;
             char *seg = (char *)prpl_rt_alloc(trim_n + 1);
             memcpy(seg, p, trim_n);
             seg[trim_n] = '\0';
-            pv_list_push_mut(out.as.list, pv_text(seg));
+            pv_list_push_mut(out.as.list, pv_text_n(seg, trim_n));
             if (!nl)
                 break;
             p = nl + 1;
@@ -404,15 +493,10 @@ static prpl_val_t pv_text_attribute(prpl_val_t v, const char *field) {
     return pv_null();
 }
 
-static prpl_val_t pv_int_attribute(prpl_val_t v, const char *field) {
+static prpl_val_t pv_int_attribute(prpl_val_t v, const char *field, int line) {
 
-    if (strcmp(field, "abs") == 0) {
-        if (v.as.i == INT64_MIN) {
-            prpl_fault(PRPL_CODE_F002, PRPL_MSG_WHOLE_NUMBER_OVERFLOW, 0);
-            return pv_int(0);
-        }
-        return pv_int(v.as.i < 0 ? -v.as.i : v.as.i);
-    }
+    if (strcmp(field, "abs") == 0)
+        return pv_int(prpl_abs_i64(v.as.i, line));
     if (strcmp(field, "is_even") == 0)
         return pv_bool((v.as.i % 2) == 0);
     if (strcmp(field, "is_odd") == 0)
@@ -450,14 +534,14 @@ static prpl_val_t pv_error_attribute(prpl_val_t v, const char *field) {
         strcmp(v.as.en->enum_name, "MemoryError") == 0 && v.as.en->fields &&
         v.as.en->fields->len >= 2) {
         char buf[160];
-        snprintf(buf, sizeof(buf), PRPL_MSG_MEMORY_FULL, (long long)v.as.en->fields->items[0].as.i,
-                 (long long)v.as.en->fields->items[1].as.i);
+        snprintf(buf, sizeof(buf), PRPL_MSG_MEMORY_FULL, (long long)pv_at(v.as.en->fields, 0).as.i,
+                 (long long)pv_at(v.as.en->fields, 1).as.i);
         return pv_text(prpl_rt_strdup(buf));
     }
     return pv_null();
 }
 
-static prpl_val_t pv_attr_slow(prpl_val_t v, const char *field) {
+static prpl_val_t pv_attr_slow(prpl_val_t v, const char *field, int line) {
     if (v.tag == PV_REC && v.as.rec)
         return pv_rec_attribute(v, field);
     if (v.tag == PV_LIST && v.as.list)
@@ -465,14 +549,14 @@ static prpl_val_t pv_attr_slow(prpl_val_t v, const char *field) {
     if (v.tag == PV_TEXT)
         return pv_text_attribute(v, field);
     if (v.tag == PV_INT)
-        return pv_int_attribute(v, field);
+        return pv_int_attribute(v, field, line);
     if (v.tag == PV_FLOAT)
         return pv_float_attribute(v, field);
     return pv_error_attribute(v, field);
 }
 
 // Keep length and stored fields inline. Computed properties use the common dispatcher.
-PRPL_INLINE prpl_val_t pv_attr(prpl_val_t v, const char *field) {
+PRPL_INLINE prpl_val_t pv_attr_at(prpl_val_t v, const char *field, int line) {
     if (v.tag == PV_LIST && !strcmp(field, "len"))
         return pv_int(v.as.list->len);
     if (v.tag == PV_REC) {
@@ -480,12 +564,22 @@ PRPL_INLINE prpl_val_t pv_attr(prpl_val_t v, const char *field) {
         if (entry)
             return *entry;
     }
-    return pv_attr_slow(v, field);
+    return pv_attr_slow(v, field, line);
 }
+
+PRPL_INLINE prpl_val_t pv_attr(prpl_val_t v, const char *field) { return pv_attr_at(v, field, 0); }
 
 static prpl_val_t pv_call_val(prpl_val_t callee, int argc, const prpl_val_t *argv) {
     if (callee.tag == PV_FN && callee.as.cl.fn) {
-        return callee.as.cl.fn(callee.as.cl.env, argc, argv);
+#ifdef PRPL_PACKAGE_COUNT
+        size_t caller = prpl_package_id;
+        prpl_package_id = callee.as.cl.package;
+#endif
+        prpl_val_t result = callee.as.cl.fn(callee.as.cl.env, argc, argv);
+#ifdef PRPL_PACKAGE_COUNT
+        prpl_package_id = caller;
+#endif
+        return result;
     }
     return pv_null();
 }
@@ -556,7 +650,7 @@ static prpl_val_t pv_as_float(prpl_val_t v) {
     if (v.tag == PV_TEXT) {
         char *end = NULL;
         double parsed = strtod(v.as.s, &end);
-        if (end && end != v.as.s && *end == '\0')
+        if (end && end != v.as.s && (size_t)(end - v.as.s) == pv_text_bytes(v))
             return pv_float(parsed);
         return pv_err("ValidationError", PRPL_MSG_NOT_A_VALID_FLOAT);
     }
@@ -566,9 +660,21 @@ static prpl_val_t pv_as_float(prpl_val_t v) {
 static prpl_val_t pv_as_int(prpl_val_t v) {
     if (v.tag == PV_INT)
         return v;
-    if (v.tag == PV_TEXT)
+    if (v.tag == PV_TEXT && v.origin == PRPL_PLAIN_TEXT && !pv_contains_zero(v))
         return pv_parse_decimal_int(v.as.s);
     return pv_err("ValidationError", PRPL_MSG_EXPECTED_INT);
+}
+
+static prpl_val_t pv_as_word(prpl_val_t value, unsigned width, bool sign, bool member) {
+    if (!pv_integer_tag(value.tag)) {
+        if (member)
+            return pv_err("ValidationError", PRPL_MSG_NO_MATCHING_UNION_MEMBER);
+        value = pv_as_int(value);
+        if (value.tag == PV_ERR)
+            return value;
+    }
+    return pv_word_fits(value, width, sign) ? value
+                                            : pv_err("ValidationError", PRPL_MSG_INT_OUT_OF_RANGE);
 }
 
 static prpl_val_t pv_as_bool(prpl_val_t v) {
@@ -596,8 +702,14 @@ static prpl_val_t pv_as_cast(prpl_val_t v, const char *target) {
         return pv_as_float(v);
     if (strcmp(target, "decimal") == 0 || strcmp(target, "Decimal") == 0)
         return pv_dec_val_cast(v, 0, false);
-    if (strcmp(target, "text") == 0)
-        return pv_text(pv_to_str(v));
+    if (strcmp(target, "text") == 0) {
+        if (v.tag != PV_TEXT)
+            return pv_text(pv_to_str(v));
+        v.origin = PRPL_PLAIN_TEXT;
+        return v;
+    }
+    if (pv_contains_zero(v) && strcmp(target, "bool") == 0)
+        return pv_err("ValidationError", PRPL_MSG_EXPECTED_BOOL);
     if (strcmp(target, "bool") == 0)
         return pv_as_bool(v);
     return v;
@@ -676,10 +788,12 @@ static prpl_val_t pv_builtin_read(int argc, const prpl_val_t *argv) {
     if (fclose(fp) || !complete)
         return pv_err("IoError", PRPL_MSG_CANNOT_READ_FILE);
     buf[got] = '\0';
-    prpl_val_t data = pv_text(buf);
+    prpl_val_t data = pv_text_n(buf, got);
     const char *extension = strrchr(path, '.');
+    if (extension && !strcmp(extension, ".json"))
+        data.origin = PRPL_JSON_SOURCE;
     if (extension && !strcmp(extension, ".csv")) {
-        if (memchr(buf, 0, got))
+        if (prpl_memchr_simd((const uint8_t *)buf, got, 0))
             return pv_err("ValidationError", PRPL_MSG_EMBEDDED_NUL_IN_SCALAR);
         data.tag = PV_CSV;
     }

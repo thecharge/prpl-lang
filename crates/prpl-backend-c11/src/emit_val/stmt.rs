@@ -2,20 +2,23 @@
 
 mod cap_effects;
 mod dot_pair;
+mod nested;
+use nested::StoreCheck;
 mod read_kernel;
 mod record_sink;
 mod reduction;
+mod rewind;
 mod window;
 
-use super::ValEmitter;
 use super::helpers::body_retains_loop_alloc;
+use super::{Cleanup, ValEmitter};
 use crate::escape_c_str;
 use prpl_check::Ty;
 use prpl_pir::{
     PirExpr, PirIsTarget, PirListPatItem, PirPattern, PirPrintPart, PirRecPatField, PirStmt,
 };
 use prpl_syntax::ast::AssignOp;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 #[derive(Clone, Copy)]
@@ -23,6 +26,139 @@ struct BlockCtx<'a> {
     pad: &'a str,
     indent: usize,
     in_fn: bool,
+}
+
+#[derive(Default)]
+struct Axes {
+    names: std::collections::BTreeMap<String, usize>,
+    sizes: Vec<String>,
+}
+
+pub(super) struct ArrayGuard {
+    slots: Vec<String>,
+    line: usize,
+}
+
+impl Axes {
+    fn register(&mut self, layout: &prpl_pir::array::PirArray) -> ArrayGuard {
+        self.dimensions(&layout.shape, layout.line)
+    }
+
+    fn dimensions(&mut self, shape: &[prpl_syntax::ast::ArrayDim], line: usize) -> ArrayGuard {
+        use prpl_syntax::ast::ArrayDim;
+        let mut slots = Vec::new();
+        for dim in shape {
+            let i = self.sizes.len();
+            let slot = match dim {
+                ArrayDim::Named(name) if name != "_" => {
+                    *self.names.entry(name.clone()).or_insert(i)
+                }
+                _ => i,
+            };
+            slots.push(slot.to_string());
+            if slot == i {
+                self.sizes.push(match dim {
+                    ArrayDim::Fixed(n) => n.to_string(),
+                    ArrayDim::Named(_) => "-1".to_owned(),
+                });
+            }
+        }
+        ArrayGuard { slots, line }
+    }
+}
+
+impl ArrayGuard {
+    pub(super) fn check(&self, value: &str, sizes: &str) -> String {
+        format!(
+            "pv_checked_array({value}, {sizes}, (const int[]){{{}}}, {}, {})",
+            self.slots.join(","),
+            self.slots.len(),
+            self.line
+        )
+    }
+}
+
+pub(crate) fn array_matches(value: &str, shape: &[prpl_syntax::ast::ArrayDim]) -> String {
+    let mut axes = Axes::default();
+    let guard = axes.dimensions(shape, 0);
+    format!(
+        "pv_match_axes({value}, (int64_t[]){{{}}}, (const int[]){{{}}}, 0, {})",
+        axes.sizes.join(","),
+        guard.slots.join(","),
+        shape.len()
+    )
+}
+
+fn checked_array(value: &str, layout: &prpl_pir::array::PirArray) -> String {
+    let mut axes = Axes::default();
+    let guard = axes.register(layout);
+    guard.check(value, &format!("(int64_t[]){{{}}}", axes.sizes.join(",")))
+}
+
+impl ValEmitter<'_> {
+    pub(super) fn emit_array_signature(
+        &mut self,
+        out: &mut String,
+        f: &prpl_pir::PirFn,
+    ) -> BTreeMap<usize, String> {
+        let mut axes = Axes::default();
+        let mut checks = BTreeMap::new();
+        for (index, layout) in &f.arrays.params {
+            let var = self.var_ref(&f.params[*index].0);
+            let value = axes.register(layout).check(&var, "_prpl_axes");
+            checks.insert(*index, format!("    {var} = {value};\n"));
+        }
+        self.result_array = f.arrays.result.as_ref().map(|layout| axes.register(layout));
+        if !axes.sizes.is_empty() {
+            let _ = writeln!(
+                out,
+                "    int64_t _prpl_axes[] = {{{}}};",
+                axes.sizes.join(",")
+            );
+        }
+        checks
+    }
+}
+
+// Consume a binding only when evaluating the other argument cannot rebind it.
+fn set_item_can_borrow(item: &PirExpr) -> bool {
+    match item {
+        PirExpr::Int(_)
+        | PirExpr::Float(_)
+        | PirExpr::Bool(_)
+        | PirExpr::Null
+        | PirExpr::Decimal(_)
+        | PirExpr::Var(..)
+        | PirExpr::Text(_) => true,
+        PirExpr::Format(parts) => parts.iter().all(|part| match part {
+            PirPrintPart::Lit(_) => true,
+            PirPrintPart::Expr(value, _) => set_item_can_borrow(value),
+        }),
+        PirExpr::Unary { expr, .. } => set_item_can_borrow(expr),
+        PirExpr::Binary { left, right, .. } => {
+            set_item_can_borrow(left) && set_item_can_borrow(right)
+        }
+        _ => false,
+    }
+}
+
+fn update_arguments<'a>(
+    target: &str,
+    module: &str,
+    method: &str,
+    args: &'a [PirExpr],
+) -> Option<(Option<&'a PirExpr>, &'a PirExpr)> {
+    let (PirExpr::Var(source, _), rest) = args.split_first()? else {
+        return None;
+    };
+    if source != target {
+        return None;
+    }
+    match (module, method, rest) {
+        ("map" | "std/map", "set", [key, item]) => Some((Some(key), item)),
+        ("set" | "std/set", "add", [item]) if set_item_can_borrow(item) => Some((None, item)),
+        _ => None,
+    }
 }
 
 fn assignment_operator(op: AssignOp) -> Option<&'static str> {
@@ -41,6 +177,7 @@ impl ValEmitter<'_> {
             let value = self.emit_expr(out, expr, pad);
             let _ = writeln!(out, "{pad}fprintf(stderr, \"%s\\n\", pv_to_str({value}));");
         }
+        self.emit_active_defers_unwind(out, pad);
         let _ = writeln!(out, "{pad}exit({});", u8::from(msg.is_some()));
     }
 
@@ -51,80 +188,111 @@ impl ValEmitter<'_> {
         indent: usize,
         in_fn: bool,
     ) {
-        let pad = "    ".repeat(indent);
-        let defers: Vec<&PirExpr> = stmts
+        let target = if in_fn {
+            super::ReturnTarget::Value
+        } else {
+            super::ReturnTarget::Entry
+        };
+        let previous = std::mem::replace(&mut self.return_target, target);
+        let saved = (indent == 1).then(|| {
+            std::mem::replace(
+                &mut self.cleanup_vars,
+                super::module_bindings::deferred_reads(stmts),
+            )
+        });
+        self.emit_block_body(out, stmts, indent, in_fn);
+        if let Some(vars) = saved {
+            self.cleanup_vars = vars;
+        }
+        self.return_target = previous;
+    }
+
+    fn emit_block_body(&mut self, out: &mut String, stmts: &[PirStmt], indent: usize, in_fn: bool) {
+        if stmts.is_empty() {
+            return;
+        }
+        let base = self.active_defers.len();
+        let mut labels = vec![self.fresh("wu")];
+        if matches!(stmts.first(), Some(PirStmt::Defer(_))) {
+            Self::emit_fault_jump(out, &"    ".repeat(indent), &labels[0]);
+        }
+        let mut remaining = stmts;
+        let mut depth = indent;
+        while let Some((stmt, rest)) = remaining.split_first() {
+            let pad = "    ".repeat(depth);
+            if matches!(stmt, PirStmt::Defer(_)) {
+                // Start the guard here. Earlier returns cannot see later bindings, and
+                // the fault handler must stay inside the scope of every captured local.
+                let count = self.begin_defer_group(out, &pad, remaining);
+                remaining = &remaining[count..];
+                labels.push(self.fresh("wu"));
+                depth += 1;
+                Self::emit_fault_jump(out, &pad, &labels[depth - indent]);
+                continue;
+            }
+            if self.emit_dot_pair(out, &pad, remaining) {
+                remaining = &rest[1..];
+            } else {
+                remaining = rest;
+                match stmt {
+                    PirStmt::Return(opt) => {
+                        self.emit_return_with_defers(
+                            out,
+                            &pad,
+                            opt.as_ref(),
+                            in_fn,
+                            &labels[depth - indent],
+                        );
+                    }
+                    other => self.emit_stmt(out, other, depth, in_fn),
+                }
+            }
+            Self::emit_fault_jump(out, &pad, &labels[depth - indent]);
+        }
+        for label in labels.iter().rev() {
+            let pad = "    ".repeat(depth);
+            let _ = writeln!(
+                out,
+                "#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{label}: (void)0;\n#endif"
+            );
+            if self.active_defers.len() == base {
+                break;
+            }
+            depth -= 1;
+            let (uf, actions) = self.active_defers.pop().expect("registered defer group");
+            let _ = writeln!(out, "{pad}}}");
+            self.emit_cleanup(out, &pad, &uf, &actions);
+            let _ = writeln!(out, "{pad}if (g_prpl_in_fault) prpl_rethrow_fault();");
+        }
+    }
+
+    pub(crate) fn emit_fault_jump(out: &mut String, pad: &str, label: &str) {
+        let _ = writeln!(
+            out,
+            "#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{pad}if (g_prpl_in_fault) goto {label};\n#endif"
+        );
+    }
+
+    fn begin_defer_group(&mut self, out: &mut String, pad: &str, stmts: &[PirStmt]) -> usize {
+        let actions: Vec<_> = stmts
             .iter()
-            .filter_map(|s| match s {
-                PirStmt::Defer(e) => Some(e),
+            .take(64)
+            .map_while(|stmt| match stmt {
+                PirStmt::Defer(expr) => Some(expr.clone()),
                 _ => None,
             })
             .collect();
-        if defers.is_empty() {
-            if stmts.is_empty() {
-                return;
-            }
-            let ulbl = self.fresh("wu");
-            let mut remaining = stmts;
-            while let Some((stmt, rest)) = remaining.split_first() {
-                if self.emit_dot_pair(out, &pad, remaining) {
-                    remaining = &rest[1..];
-                } else {
-                    remaining = rest;
-                    match stmt {
-                        PirStmt::Return(opt) => {
-                            self.emit_return_with_defers(out, &pad, opt.as_ref(), in_fn);
-                        }
-                        other => self.emit_stmt(out, other, indent, in_fn),
-                    }
-                }
-                let _ = writeln!(
-                    out,
-                    "#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{pad}if (g_prpl_in_fault) goto {ulbl};\n#endif"
-                );
-            }
-            let _ = writeln!(
-                out,
-                "#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{ulbl}: (void)0;\n#endif"
-            );
-            return;
-        }
-
+        let count = actions.len();
+        let mask = u64::MAX >> (64 - count);
         let uf = self.fresh("uf");
-        let ulbl = self.fresh("wu");
         let _ = writeln!(out, "{pad}prpl_unwind_frame_t {uf};");
         let _ = writeln!(out, "{pad}memset(&{uf}, 0, sizeof({uf}));");
         let _ = writeln!(out, "{pad}{uf}.prev = g_prpl_unwind;");
-        let _ = writeln!(out, "{pad}g_prpl_unwind = &{uf};");
+        let _ = writeln!(out, "{pad}{uf}.defer_mask = {mask}ULL;");
+        let _ = writeln!(out, "{pad}prpl_enter_frame(&{uf});");
         let _ = writeln!(out, "{pad}if (setjmp({uf}.jb) == 0) {{");
-        let ip = format!("{pad}    ");
-        let owned_defers: Vec<PirExpr> = defers.iter().map(|e| (*e).clone()).collect();
-        self.active_defers.push((uf.clone(), owned_defers));
-        let mut defer_bit = 0usize;
-        for stmt in stmts {
-            match stmt {
-                PirStmt::Defer(_) => {
-                    let _ = writeln!(out, "{ip}{uf}.defer_mask |= (1ULL << {defer_bit}U);");
-                    defer_bit += 1;
-                }
-                PirStmt::Return(opt) => {
-                    self.emit_return_with_defers(out, &ip, opt.as_ref(), in_fn);
-                }
-                other => self.emit_stmt(out, other, indent + 1, in_fn),
-            }
-            let _ = writeln!(
-                out,
-                "#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{ip}if (g_prpl_in_fault) goto {ulbl};\n#endif"
-            );
-        }
-        self.active_defers.pop();
-        let _ = writeln!(out, "{pad}}}");
-        let _ = writeln!(
-            out,
-            "#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{ulbl}: (void)0;\n#endif"
-        );
-        let _ = writeln!(out, "{pad}g_prpl_unwind = {uf}.prev;");
-        self.emit_defer_mask_unwind(out, &pad, &uf, &defers);
-        let _ = writeln!(out, "{pad}if (g_prpl_in_fault) prpl_rethrow_fault();");
+        self.active_defers.push((uf, Cleanup::Actions(actions)));
+        count
     }
 
     pub(super) fn emit_defer_mask_unwind(
@@ -134,51 +302,27 @@ impl ValEmitter<'_> {
         uf: &str,
         defers: &[&PirExpr],
     ) {
-        let saved = self.fresh("df");
-        let bitv = self.fresh("db");
-        let _ = writeln!(out, "{pad}bool {saved} = g_prpl_in_fault;");
-        let _ = writeln!(out, "{pad}g_prpl_in_fault = false;");
-        let _ = writeln!(out, "{pad}for (int {bitv} = 63; {bitv} >= 0; --{bitv}) {{");
-        let _ = writeln!(
-            out,
-            "{pad}    if (({uf}.defer_mask & (1ULL << (unsigned){bitv})) != 0ULL) {{"
-        );
-        let _ = writeln!(
-            out,
-            "{pad}        {uf}.defer_mask &= ~(1ULL << (unsigned){bitv});"
-        );
-        let _ = writeln!(out, "{pad}        switch ({bitv}) {{");
-        let apad = format!("{pad}                ");
-        for (idx, dexpr) in defers.iter().enumerate() {
-            let _ = writeln!(out, "{pad}            case {idx}: {{");
-            self.emit_defer_action(out, dexpr, &apad);
-            let _ = writeln!(out, "{pad}                break;\n{pad}            }}");
+        // Emit only the registered bits, in reverse order. A setjmp inside a
+        // deferred action must not invalidate a loop counter used by cleanup.
+        let inner = format!("{pad}    ");
+        for (index, action) in defers.iter().enumerate().rev() {
+            let _ = writeln!(out, "{pad}if ({uf}.defer_mask & (1ULL << {index}u)) {{");
+            let _ = writeln!(out, "{inner}{uf}.defer_mask &= ~(1ULL << {index}u);");
+            self.emit_defer_action(out, action, &inner);
+            let _ = writeln!(out, "{pad}}}");
         }
-        let _ = writeln!(
-            out,
-            "{pad}            default: break;\n{pad}        }}\n{pad}    }}\n{pad}}}\n{pad}g_prpl_in_fault = {saved};"
-        );
     }
 
     pub(crate) fn emit_defer_action(&mut self, out: &mut String, expr: &PirExpr, pad: &str) {
-        if let PirExpr::Call { callee, args, .. } = expr
-            && callee == "print"
-        {
-            if args.is_empty() {
-                let _ = writeln!(out, "{pad}printf(\"\\n\");");
-            } else {
-                let arr = self.fresh("dp");
-                let vals: Vec<String> = args.iter().map(|a| self.emit_expr(out, a, pad)).collect();
-                let n = vals.len();
-                let _ = writeln!(
-                    out,
-                    "{pad}prpl_val_t {arr}[{n}] = {{ {} }};",
-                    vals.join(", ")
-                );
-                let _ = writeln!(out, "{pad}pv_print_parts({n}, {arr});");
-            }
-            return;
-        }
+        let guard = self.fresh("deferred");
+        let _ = writeln!(out, "{pad}prpl_defer_guard_t {guard};");
+        let _ = writeln!(out, "{pad}prpl_begin_defer(&{guard});");
+        let _ = writeln!(out, "{pad}if (setjmp({guard}.frame.jb) == 0) {{");
+        self.emit_deferred_expr(out, expr, &format!("{pad}    "));
+        let _ = writeln!(out, "{pad}}}\n{pad}prpl_end_defer(&{guard});");
+    }
+
+    fn emit_deferred_expr(&mut self, out: &mut String, expr: &PirExpr, pad: &str) {
         let v = self.emit_expr(out, expr, pad);
         let _ = writeln!(out, "{pad}(void)({v});");
     }
@@ -192,7 +336,13 @@ impl ValEmitter<'_> {
     ) {
         let pad = "    ".repeat(indent);
         match stmt {
-            PirStmt::Let { name, ty, value } => self.emit_let(out, &pad, name, ty, value),
+            PirStmt::Let {
+                name,
+                ty,
+                value,
+                array,
+                ..
+            } => self.emit_let(out, &pad, name, ty, value, array.as_deref()),
             PirStmt::LetPattern { pattern, value, .. } => {
                 let rv = self.emit_expr(out, value, &pad);
                 let tmp = self.fresh("pat");
@@ -205,9 +355,29 @@ impl ValEmitter<'_> {
                 path,
                 exit_msg,
             } => self.emit_load_csv(out, &pad, var_name, record_name, path, exit_msg),
-            PirStmt::Assign { name, op, value } => self.emit_assign(out, &pad, name, *op, value),
-            PirStmt::AssignTarget { target, op, value } => {
-                self.emit_assign_target(out, &pad, target, *op, value);
+            PirStmt::Assign {
+                name,
+                op,
+                value,
+                line,
+                ..
+            } => self.emit_assign(out, &pad, name, *op, value, *line),
+            PirStmt::AssignTarget {
+                target,
+                op,
+                value,
+                contract,
+                guard,
+                line,
+            } => {
+                self.emit_assign_target(
+                    out,
+                    &pad,
+                    target,
+                    *op,
+                    value,
+                    StoreCheck::new(contract.as_deref(), guard.as_ref(), *line),
+                );
             }
             PirStmt::If {
                 cond,
@@ -231,25 +401,14 @@ impl ValEmitter<'_> {
             | PirStmt::While { .. }
             | PirStmt::Forever { .. }
             | PirStmt::MemLimit { .. } => self.emit_loop_stmt(out, stmt, indent, in_fn),
-            PirStmt::Skip => {
-                let _ = writeln!(out, "{pad}continue;");
-            }
-            PirStmt::Stop => {
-                let _ = writeln!(out, "{pad}break;");
-            }
+            PirStmt::Skip => self.emit_loop_jump(out, &pad, "continue"),
+            PirStmt::Stop => self.emit_loop_jump(out, &pad, "break"),
             PirStmt::Print(parts) => self.emit_print_stmt(out, &pad, parts),
             PirStmt::Assert {
                 cond,
                 message,
                 line,
-            } => {
-                let cv = self.emit_expr(out, cond, &pad);
-                let _ = writeln!(
-                    out,
-                    "{pad}if (!pv_truthy({cv})) prpl_fault(PRPL_CODE_F001, PRPL_MSG_ASSERT_FAILED_PREFIX \"{}\", {line});",
-                    escape_c_str(message)
-                );
-            }
+            } => self.emit_assert(out, &pad, cond, message, *line),
             PirStmt::Exit(msg) => self.emit_exit_stmt(out, &pad, msg.as_ref()),
             PirStmt::Expr(e) => self.emit_discarded(out, &pad, e),
             PirStmt::Yield(e) => self.emit_yield(out, &pad, e),
@@ -257,7 +416,50 @@ impl ValEmitter<'_> {
         }
     }
 
+    fn emit_assert(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        cond: &PirExpr,
+        message: &PirExpr,
+        line: usize,
+    ) {
+        let cv = self.emit_expr(out, cond, pad);
+        let PirExpr::Text(message) = message else {
+            let passed = self.fresh("passed");
+            let text = self.fresh("message");
+            let _ = writeln!(out, "{pad}bool {passed} = pv_truthy({cv});");
+            let value = self.emit_expr(out, message, pad);
+            let _ = writeln!(out, "{pad}prpl_val_t {text} = {value};");
+            let _ = writeln!(
+                out,
+                "{pad}if (!{passed}) prpl_fault(PRPL_CODE_F001, pv_to_str({text}), {line});"
+            );
+            return;
+        };
+        let _ = writeln!(
+            out,
+            "{pad}if (!pv_truthy({cv})) prpl_fault(PRPL_CODE_F001, \"{}\", {line});",
+            escape_c_str(message)
+        );
+    }
+
     fn emit_discarded(&mut self, out: &mut String, pad: &str, e: &PirExpr) {
+        if let PirExpr::Call {
+            callee, args, line, ..
+        } = e
+            && callee == prpl_syntax::coverage::HIT
+            && let [PirExpr::Text(file), PirExpr::Int(slot)] = args.as_slice()
+        {
+            let seen = self.fresh("hit");
+            let file = crate::escape_c_str(file);
+            let _ = writeln!(out, "{pad}static _Thread_local bool {seen};");
+            let _ = writeln!(
+                out,
+                "{pad}if (!{seen}) {{ {seen} = true; prpl_test_hit(\"{file}\", {slot}, {line}); }}"
+            );
+            return;
+        }
         if self.emit_record_sink(out, pad, e) {
             return;
         }
@@ -266,7 +468,7 @@ impl ValEmitter<'_> {
         let _ = writeln!(out, "{pad}prpl_val_t {tmp} = {v};");
         let _ = writeln!(
             out,
-            "{pad}if ({tmp}.tag == PV_STREAM && {tmp}.as.stream) {{ prpl_val_t _ig; while (pv_stream_next({tmp}.as.stream, &_ig)) {{}} }}"
+            "{pad}if ({tmp}.tag == PV_STREAM) pv_stream_drain(pv_stream_open({tmp}), NULL);"
         );
     }
 
@@ -274,6 +476,17 @@ impl ValEmitter<'_> {
         if let Some(target) = self.yield_target.clone() {
             let yv = self.emit_expr(out, e, pad);
             let _ = writeln!(out, "{pad}pv_list_push_mut({target}.as.list, {yv});");
+        }
+    }
+
+    pub(super) fn write_binding(&mut self, out: &mut String, pad: &str, name: &str, rv: &str) {
+        let needs_decl = !self.is_declared_in_cur_scope(name);
+        self.declare_var(name);
+        if needs_decl {
+            let qualifier = self.local_qualifier(name);
+            let _ = writeln!(out, "{pad}{qualifier}prpl_val_t prpl_v_{name} = {rv};");
+        } else {
+            let _ = writeln!(out, "{pad}prpl_v_{name} = {rv};");
         }
     }
 
@@ -286,10 +499,9 @@ impl ValEmitter<'_> {
         path: &str,
         exit_msg: &str,
     ) {
-        self.declare_var(var_name);
         let source = format!("pv_read_table(\"{}\")", escape_c_str(path));
         let checked = crate::emit_val_ext::schema_call(self, &source, &format!("{record_name}[]"));
-        let _ = writeln!(out, "{pad}prpl_val_t prpl_v_{var_name} = {checked};");
+        self.write_binding(out, pad, var_name, &checked);
         let _ = writeln!(
             out,
             "{pad}if (prpl_v_{var_name}.tag == PV_ERR) {{ fprintf(stderr, \"%s\\n\", \"{}\"); exit(1); }}",
@@ -302,38 +514,16 @@ impl ValEmitter<'_> {
         let _ = writeln!(out, "{pad}pv_print_parts({n}, {array});");
     }
 
-    pub(super) fn emit_print_parts(
-        &mut self,
-        out: &mut String,
-        pad: &str,
-        parts: &[PirPrintPart],
-    ) -> (usize, String) {
-        if parts.is_empty() {
-            return (0, "NULL".to_owned());
-        }
-        let arr = self.fresh("pr");
-        let mut elems = Vec::with_capacity(parts.len());
-        for p in parts {
-            match p {
-                PirPrintPart::Lit(s) => elems.push(format!("pv_text(\"{}\")", escape_c_str(s))),
-                PirPrintPart::Expr(e, _) => elems.push(self.emit_expr(out, e, pad)),
-            }
-        }
-        let n = elems.len();
-        let _ = writeln!(
-            out,
-            "{pad}prpl_val_t {arr}[{n}] = {{ {} }};",
-            elems.join(", ")
-        );
-        (n, arr)
-    }
-
     fn emit_binding_value(&mut self, out: &mut String, pad: &str, value: &PirExpr) -> String {
         let rv = self.emit_expr(out, value, pad);
-        match value {
+        let source = match value {
+            PirExpr::CheckContract { expr, .. } => expr.as_ref(),
+            _ => value,
+        };
+        match source {
             PirExpr::List { .. }
             | PirExpr::RecordLit { .. }
-            | PirExpr::ForExpr(_)
+            | PirExpr::ForExpr(..)
             | PirExpr::Bool(_)
             | PirExpr::Int(_)
             | PirExpr::Float(_)
@@ -342,20 +532,33 @@ impl ValEmitter<'_> {
         }
     }
 
-    fn emit_let(&mut self, out: &mut String, pad: &str, name: &str, ty: &Ty, value: &PirExpr) {
-        let rv = self.emit_binding_value(out, pad, value);
-        if let Some(pfx) = self.frame_prefix.clone() {
+    fn emit_let(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        name: &str,
+        ty: &Ty,
+        value: &PirExpr,
+        array: Option<&prpl_pir::array::PirArray>,
+    ) {
+        let mut rhs = String::new();
+        let target: &mut String = if self.frame_prefix.is_none() {
+            &mut rhs
+        } else {
+            &mut *out
+        };
+        let mut rv = self.emit_binding_value(target, pad, value);
+        if let Some(layout) = array {
+            rv = checked_array(&rv, layout);
+        }
+        if let Some(pfx) = self.frame_prefix.clone()
+            && self.yield_target.is_none()
+        {
             self.declare_var(name);
             let _ = writeln!(out, "{pad}{pfx}prpl_v_{name} = {rv};");
             return;
         }
-        let needs_decl = !self.is_declared_in_cur_scope(name);
-        self.declare_var(name);
-        if needs_decl {
-            let _ = writeln!(out, "{pad}prpl_val_t prpl_v_{name} = {rv};");
-        } else {
-            let _ = writeln!(out, "{pad}prpl_v_{name} = {rv};");
-        }
+        self.write_scoped_binding(out, pad, name, &rhs, &rv);
         // Apply record schema defaults when `let u: User = { ... }`
         if let Ty::Record(rname) = ty
             && let Some(schema) = self.module.records.get(rname)
@@ -378,13 +581,31 @@ impl ValEmitter<'_> {
         let _ = writeln!(out, "{pad}(void)prpl_v_{name};");
     }
 
+    pub(super) fn local_qualifier(&self, name: &str) -> &'static str {
+        if self.cleanup_vars.contains(name) {
+            "volatile "
+        } else {
+            ""
+        }
+    }
+
     fn emit_bind_pattern(&mut self, out: &mut String, pad: &str, pat: &PirPattern, src_var: &str) {
         match pat {
             PirPattern::Ident(n) if n != "_" => {
                 let needs_decl = !self.is_declared_in_cur_scope(n);
                 self.declare_var(n);
+                if let Some(prefix) = &self.frame_prefix
+                    && self.yield_target.is_none()
+                {
+                    let _ = writeln!(out, "{pad}{prefix}prpl_v_{n} = pv_clone({src_var});");
+                    return;
+                }
                 if needs_decl {
-                    let _ = writeln!(out, "{pad}prpl_val_t prpl_v_{n} = pv_clone({src_var});");
+                    let qualifier = self.local_qualifier(n);
+                    let _ = writeln!(
+                        out,
+                        "{pad}{qualifier}prpl_val_t prpl_v_{n} = pv_clone({src_var});"
+                    );
                 } else {
                     let _ = writeln!(out, "{pad}prpl_v_{n} = pv_clone({src_var});");
                 }
@@ -517,6 +738,113 @@ impl ValEmitter<'_> {
         }
     }
 
+    fn emit_collection_update(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        name: &str,
+        value: &PirExpr,
+    ) -> bool {
+        let PirExpr::MethodCall {
+            receiver,
+            method,
+            args,
+            line,
+            ..
+        } = value
+        else {
+            return false;
+        };
+        let PirExpr::Var(module, _) = receiver.as_ref() else {
+            return false;
+        };
+        if self.is_any_local(module)
+            || !self.is_any_local(name)
+            || args
+                .iter()
+                .any(|a| matches!(a, PirExpr::Spread(_)) || self.may_write(a))
+        {
+            return false;
+        }
+        let Some((key, item)) = update_arguments(name, module, method, args) else {
+            return false;
+        };
+        let lhs = self.var_ref(name);
+        let saved = self.fresh("site");
+        let _ = writeln!(out, "{pad}int {saved} = prpl_allocation_site({line});");
+        if let Some(key) = key {
+            let key_slot = self.fresh("key");
+            let key = self.emit_expr(out, key, pad);
+            let _ = writeln!(out, "{pad}prpl_val_t {key_slot} = {key};");
+            let item = self.emit_expr(out, item, pad);
+            let _ = writeln!(
+                out,
+                "{pad}{lhs} = pv_map_update({lhs}, {key_slot}, {item}, true);"
+            );
+        } else {
+            let item = self.emit_expr(out, item, pad);
+            let _ = writeln!(out, "{pad}{lhs} = pv_set_update({lhs}, {item}, true);");
+        }
+        let _ = writeln!(out, "{pad}prpl_allocation_site({saved});");
+        true
+    }
+
+    fn emit_self_push(&mut self, out: &mut String, pad: &str, lhs: &str, item: &PirExpr) {
+        let reclaim = matches!(item, PirExpr::RecordLit { .. } | PirExpr::Format(_));
+        let mark = reclaim.then(|| {
+            let m = self.fresh("pm");
+            let _ = writeln!(out, "{pad}prpl_arena_mark_t {m} = prpl_arena_save();");
+            m
+        });
+        let rv = self.emit_expr(out, item, pad);
+        if matches!(item, PirExpr::CheckContract { .. }) {
+            let tmp = self.fresh("item");
+            let _ = writeln!(out, "{pad}prpl_val_t {tmp} = {rv};");
+            let _ = writeln!(
+                out,
+                "{pad}if (!g_prpl_in_fault) pv_self_push(&({lhs}), {tmp});"
+            );
+        } else if let Some(m) = mark {
+            let _ = writeln!(out, "{pad}pv_self_push_reclaim(&({lhs}), {rv}, {m});");
+        } else {
+            let _ = writeln!(out, "{pad}pv_self_push(&({lhs}), {rv});");
+        }
+    }
+
+    fn emit_assign_set(&mut self, out: &mut String, pad: &str, name: &str, value: &PirExpr) {
+        let lhs = self.var_ref(name);
+        if self.emit_collection_update(out, pad, name, value) {
+            return;
+        }
+        if let PirExpr::MethodCall {
+            receiver,
+            method,
+            args,
+            ..
+        } = value
+            && method == "push"
+            && let PirExpr::Var(base, Ty::List(_)) = receiver.as_ref()
+            && base == name
+            && let [item] = args.as_slice()
+            && !matches!(item, PirExpr::Spread(_))
+            && !self.may_write(item)
+        {
+            self.emit_self_push(out, pad, &lhs, item);
+            return;
+        }
+        let rv = self.emit_binding_value(out, pad, value);
+        if matches!(
+            value,
+            PirExpr::CheckContract { .. } | PirExpr::CheckRange { .. }
+        ) {
+            let tmp = self.fresh("checked");
+            let _ = writeln!(out, "{pad}prpl_val_t {tmp} = {rv};");
+            let _ = writeln!(out, "{pad}if (!g_prpl_in_fault) {lhs} = {tmp};");
+        } else {
+            let _ = writeln!(out, "{pad}{lhs} = {rv};");
+        }
+    }
+
     fn emit_assign(
         &mut self,
         out: &mut String,
@@ -524,32 +852,22 @@ impl ValEmitter<'_> {
         name: &str,
         op: AssignOp,
         value: &PirExpr,
+        line: usize,
     ) {
-        let lhs = self.var_ref(name);
         if matches!(op, AssignOp::Set) {
-            if let PirExpr::MethodCall {
-                receiver,
-                method,
-                args,
-                ..
-            } = value
-                && method == "push"
-                && let PirExpr::Var(base, Ty::List(_)) = receiver.as_ref()
-                && base == name
-                && let [item] = args.as_slice()
-                && !matches!(item, PirExpr::Spread(_))
-            {
-                let item = self.emit_expr(out, item, pad);
-                let _ = writeln!(out, "{pad}pv_self_push(&({lhs}), {item});");
-            } else {
-                let rv = self.emit_binding_value(out, pad, value);
-                let _ = writeln!(out, "{pad}{lhs} = {rv};");
-            }
+            self.emit_assign_set(out, pad, name, value);
             return;
         }
+        let lhs = self.var_ref(name);
         let rv = self.emit_expr(out, value, pad);
         if let Some(func) = assignment_operator(op) {
-            let _ = writeln!(out, "{pad}{lhs} = {func}({lhs}, {rv}, 0);");
+            let _ = writeln!(out, "{pad}{lhs} = {func}({lhs}, {rv}, {line});");
+            if let Some(mark) = &self.file_mark {
+                let _ = writeln!(
+                    out,
+                    "{pad}if ({lhs}.tag != PV_INT && {lhs}.tag != PV_FLOAT) {mark} = prpl_arena_save();"
+                );
+            }
         }
     }
 
@@ -560,7 +878,17 @@ impl ValEmitter<'_> {
         target: &PirExpr,
         op: AssignOp,
         value: &PirExpr,
+        guard: StoreCheck<'_>,
     ) {
+        let StoreCheck {
+            contract,
+            plan,
+            line,
+        } = guard;
+        if matches!(target,PirExpr::Index{base,..} if matches!(base.as_ref(),PirExpr::Index{..})) {
+            self.emit_nested_store(out, pad, target, op, value, guard);
+            return;
+        }
         let rv = self.emit_expr(out, value, pad);
         if let PirExpr::Index { base, index, .. } = target
             && let PirExpr::Var(bname, _) = base.as_ref()
@@ -574,11 +902,39 @@ impl ValEmitter<'_> {
             if let Some(func) = assignment_operator(op) {
                 let _ = writeln!(
                     out,
-                    "{pad}{rhs} = {func}(pv_index({lhs}, {index}, 0), {rhs}, 0);"
+                    "{pad}{rhs} = {func}(pv_index({lhs}, {index}, {line}), {rhs}, {line});"
                 );
             }
-            let _ = writeln!(out, "{pad}{lhs} = pv_set_index({lhs}, {index}, {rhs}, 0);");
+            if let Some(contract) = contract {
+                super::record_store::emit(out, pad, &index, &rhs, contract, line);
+            }
+            if let Some(plan) = plan {
+                if op == AssignOp::Set {
+                    let _ = writeln!(out, "{pad}(void)pv_index({lhs}, {index}, {line});");
+                }
+                self.check_store(out, pad, plan, &rhs, std::slice::from_ref(&index), line);
+            }
+            if let Some(mark) = &self.file_mark {
+                let _ = writeln!(
+                    out,
+                    "{pad}if (!g_prpl_in_fault) {lhs} = pv_set_index_scoped({lhs}, {index}, {rhs}, {line}, &{mark});"
+                );
+            } else {
+                let _ = writeln!(
+                    out,
+                    "{pad}if (!g_prpl_in_fault) {lhs} = pv_set_index({lhs}, {index}, {rhs}, {line});"
+                );
+            }
+        } else {
+            Self::invalid_store(out, pad, line);
         }
+    }
+
+    fn invalid_store(out: &mut String, pad: &str, line: usize) {
+        let _ = writeln!(
+            out,
+            "{pad}prpl_fault(PRPL_CODE_F003, PRPL_MSG_INDEX_OUT_OF_BOUNDS, {line});"
+        );
     }
 
     fn emit_if(
@@ -605,7 +961,7 @@ impl ValEmitter<'_> {
                     self.declare_var(bname);
                     let _ = writeln!(
                         out,
-                        "{pad}    prpl_val_t prpl_v_{bname} = ({iv}.tag == PV_ENUM && {iv}.as.en->fields && {bi} < {iv}.as.en->fields->len) ? {iv}.as.en->fields->items[{bi}] : pv_null();"
+                        "{pad}    prpl_val_t prpl_v_{bname} = ({iv}.tag == PV_ENUM && {iv}.as.en->fields && {bi} < {iv}.as.en->fields->len) ? pv_at({iv}.as.en->fields, {bi}) : pv_null();"
                     );
                     let _ = writeln!(out, "{pad}    (void)prpl_v_{bname};");
                 }

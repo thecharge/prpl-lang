@@ -11,11 +11,13 @@ pub mod float_row;
 mod methods;
 mod pkg_loader;
 pub mod sim;
+pub mod snapshots;
 mod validate;
 pub mod value;
 
 pub use eval::{
-    VmConfig, VmOtelSpan, VmOutcome, run_bundle, run_program, run_program_with_globals,
+    VmConfig, VmOtelSpan, VmOutcome, run_bundle, run_bundle_to, run_program,
+    run_program_with_globals,
 };
 pub use indexmap::IndexMap;
 pub use sim::{

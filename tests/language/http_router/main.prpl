@@ -1,6 +1,13 @@
 use `std/http`
+use `std/text`
 
 fn main() {
+    let name = `/items/Я🌍`
+    assert(text.starts_with(name, `/items/`))
+    assert(text.ends_with(name, `Я🌍`))
+    assert(text.contains(name, `/Я`))
+    assert(text.slice(name, 7, 9) == `Я🌍`)
+    assert(text.slice(name, 9, 7) == ``)
     let routes = http.Router([`GET /items/*`, `GET /items/:int`, `GET /items/new`, `POST /`])
     assert(http.route(routes, `GET`, `/items/new`) == 2)
     assert(http.route(routes, `GET`, `/items/45`) == 1)

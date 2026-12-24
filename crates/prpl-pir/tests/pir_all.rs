@@ -57,7 +57,7 @@ print(compute(5))
     assert_eq!(ssa.layouts["Padded"].size, 16);
 
     let rendered = render_ssa_module(&ssa);
-    insta::assert_snapshot!(rendered.lines().take(12).collect::<Vec<_>>().join("\n"), @r#"
+    insta::assert_snapshot!(rendered.lines().take(13).collect::<Vec<_>>().join("\n"), @r#"
     layout @pack Header size=9 align=1
     layout Padded size=16 align=8
     fn compute [Sync] -> Int (defers=1) {
@@ -69,7 +69,8 @@ print(compute(5))
         v4: Int [Clean] = ConstInt(0)
         v5: Int [Clean] = StoreVar { name: "acc", val: ValueId(4) }
         v6: Int [Clean] = ConstInt(0)
-        v7: Int [Clean] = StoreVar { name: "i", val: ValueId(6) }
+        v7: Int [Clean] = LoadVar("x")
+        v8: Int [Clean] = StoreVar { name: "i", val: ValueId(6) }
     "#);
 }
 

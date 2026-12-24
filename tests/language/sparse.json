@@ -1,0 +1,39 @@
+{
+  "E005": [
+    "sparse.cg(1)",
+    "sparse.matvec(1,[1.0])",
+    "sparse.csr(1,1,[`x`],[0],[1.0])"
+  ],
+  "E002": [
+    "sparse.csc(2,2,[],[],[])"
+  ],
+  "F009": [
+    "sparse.csr(0,2,[],[],[])",
+    "sparse.csr(1,1048577,[],[],[])",
+    "sparse.csr(2,2,[0],[],[1.0])",
+    "sparse.csr(1,2,[-1],[1],[2.0])",
+    "sparse.csr(1,2,[0],[2],[2.0])",
+    "sparse.csr(1,2,[0],[0],[math.sqrt(-1.0)])",
+    "sparse.matvec({rows:2,cols:2,indptr:[0,2,1],indices:[0,1],data:[1.0,1.0]},[1.0,1.0])",
+    "sparse.matvec({rows:2,cols:2,indptr:[1,1,2],indices:[0,1],data:[1.0,1.0]},[1.0,1.0])",
+    "sparse.matvec({rows:2,cols:2,indptr:[0,1,1],indices:[0,1],data:[1.0,1.0]},[1.0,1.0])",
+    "sparse.matvec({rows:2,cols:2,indptr:[0,2,2],indices:[1,0],data:[1.0,1.0]},[1.0,1.0])",
+    "sparse.matvec({rows:2,cols:2,indptr:[0,2,2],indices:[1,1],data:[1.0,1.0]},[1.0,1.0])",
+    "sparse.matvec({rows:2,cols:2,indptr:[0,1,2],indices:[1,2],data:[1.0,1.0]},[1.0,1.0])",
+    "sparse.matvec(sparse.csr(1,1,[0],[0],[1.0]),[1.0,2.0])",
+    "sparse.cg(sparse.csr(1,2,[],[],[]),[0.0,0.0],0.1,1)",
+    "sparse.cg(sparse.csr(1,1,[0],[0],[1.0]),[0.0],0.0,1)",
+    "sparse.cg(sparse.csr(1,1,[0],[0],[1.0]),[0.0],1.0,1)",
+    "sparse.cg(sparse.csr(1,1,[0],[0],[1.0]),[0.0],0.1,-1)",
+    "sparse.cg(sparse.csr(1,1,[0],[0],[1.0]),[0.0],0.1,65537)",
+    "sparse.cg(sparse.csr(1025,1025,[],[],[]),fill(1025,0.0),0.1,65536)"
+  ],
+  "F002": [
+    "sparse.csr(1,1,[0,0],[0,0],[1.7e308,1.7e308])",
+    "sparse.matvec(sparse.csr(1,1,[0],[0],[1.7e308]),[2.0])",
+    "sparse.cg(sparse.csr(1,1,[],[],[]),[0.0],0.1,1)",
+    "sparse.cg(sparse.csr(2,2,[0,0,1,1],[0,1,0,1],[1.0,2.0,2.0,1.0]),[1.0,-1.0],0.1,2)",
+    "sparse.cg(sparse.csr(2,2,[0,0,1,1],[0,1,0,1],[4.0,2.0,1.0,3.0]),[0.0,0.0],0.1,2)",
+    "sparse.cg(sparse.csr(2,2,[0,0,1,1],[0,1,0,1],[4.0,1.0,1.0,3.0]),[1.0,2.0],1.0e-12,1)"
+  ]
+}

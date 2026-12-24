@@ -16,8 +16,8 @@ static void *pv_layout_take(prpl_layout *layout, size_t count, size_t width) {
     return layout->base ? layout->base + at : NULL;
 }
 
-static const char *pv_layout_string(prpl_layout *layout, const char *s) {
-    size_t len = strlen(s) + 1;
+static const char *pv_layout_string(prpl_layout *layout, const char *s, size_t bytes) {
+    size_t len = bytes + 1;
     char *copy = pv_layout_take(layout, len, 1);
     if (copy)
         memcpy(copy, s, len);
@@ -37,6 +37,19 @@ static bool pv_lossless_singles(const prpl_vlist_t *src) {
             return false;
     }
     return true;
+}
+
+static prpl_vlist_t *pv_layout_integers(prpl_layout *layout, prpl_vlist_t *list,
+                                        const prpl_vlist_t *src) {
+    size_t bytes = sizeof(prpl_int_buffer) + (size_t)src->len * sizeof(int64_t);
+    prpl_int_buffer *buf = pv_layout_take(layout, bytes, 1);
+    if (list) {
+        *list = (prpl_vlist_t){.integers = buf, .len = src->len, .cap = src->len, .shared = true};
+        buf->len = buf->capacity = src->len;
+        if (src->len > 0)
+            memcpy(buf->values, src->integers->values, (size_t)src->len * sizeof(int64_t));
+    }
+    return list;
 }
 
 static prpl_vlist_t *pv_layout_list(prpl_layout *layout, const prpl_vlist_t *src) {
@@ -67,6 +80,8 @@ static prpl_vlist_t *pv_layout_list(prpl_layout *layout, const prpl_vlist_t *src
         }
         return list;
     }
+    if (pv_list_wide(src) && src->integers)
+        return pv_layout_integers(layout, list, src);
     prpl_val_t *items = pv_layout_take(layout, (size_t)src->len, sizeof(*items));
     if (list)
         *list = (prpl_vlist_t){.items = items, .len = src->len, .cap = src->len, .shared = true};
@@ -80,15 +95,31 @@ static prpl_vlist_t *pv_layout_list(prpl_layout *layout, const prpl_vlist_t *src
 
 static prpl_vrec_t *pv_layout_record(prpl_layout *layout, const prpl_vrec_t *src) {
     prpl_vrec_t *rec = pv_layout_take(layout, 1, sizeof(*rec));
-    prpl_kv_t *entries = pv_layout_take(layout, (size_t)src->len, sizeof(*entries));
+    size_t cap = (size_t)src->len;
+    size_t stride = pv_rec_stride(src->len);
+    prpl_map_index *map = NULL;
+    if (src->map) {
+        cap = (size_t)src->cap;
+        stride = sizeof(prpl_kv_t) + 3u * sizeof(uint32_t);
+        map = pv_layout_take(layout, 1, sizeof(*map));
+        if (map)
+            *map = (prpl_map_index){.shared = true};
+    }
+    prpl_kv_t *entries = pv_layout_take(layout, cap, stride);
     if (rec)
-        *rec = (prpl_vrec_t){.entries = entries, .len = src->len, .cap = src->len};
+        *rec = (prpl_vrec_t){.entries = entries, .len = src->len, .cap = (int64_t)cap, .map = map};
     for (int64_t i = 0; i < src->len; ++i) {
-        const char *key = pv_layout_string(layout, src->entries[i].key);
+        const char *key =
+            pv_layout_string(layout, src->entries[i].key, pv_map_key_size(src, (size_t)i));
         prpl_val_t val = pv_layout_value(layout, src->entries[i].val);
         if (entries)
             entries[i] = (prpl_kv_t){.key = key, .val = val};
     }
+    if (rec && src->map && cap) {
+        memcpy(pv_map_lengths(rec), pv_map_lengths(src), (size_t)rec->len * sizeof(uint32_t));
+        pv_map_reindex(rec);
+    } else if (rec && rec->cap >= PRPL_RECORD_INDEX_MIN)
+        memcpy(pv_rec_order(rec), pv_rec_order(src), (size_t)rec->len * sizeof(size_t));
     return rec;
 }
 
@@ -102,7 +133,7 @@ static prpl_val_t pv_layout_value(prpl_layout *layout, prpl_val_t value) {
         break;
     case PV_CSV:
     case PV_TEXT:
-        value.as.s = pv_layout_string(layout, value.as.s);
+        value.as.s = pv_layout_string(layout, value.as.s, pv_text_bytes(value));
         break;
     case PV_NULL:
     case PV_INT:
@@ -169,6 +200,6 @@ static prpl_val_t pv_board_read(const prpl_board_slot *slot, bool outer) {
     if (outer && slot->val.tag == PV_LIST)
         return slot->val;
     if (slot->val.tag == PV_TEXT)
-        return pv_text(prpl_rt_strdup(slot->val.as.s));
+        return prpl_promote(slot->val);
     return slot->owner ? prpl_promote(slot->val) : slot->val;
 }

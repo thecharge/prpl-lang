@@ -31,6 +31,41 @@ fn assert_failed_cx(outcome: &prpl_backend_smt::ProveOutcome, name: &str, needle
 }
 
 #[test]
+fn unsigned_word_obligations_retain_high_bits_and_detect_overflow() {
+    let parsed = parse(
+        r"prove `unsigned masks and comparisons` {
+    let x: u64 = any()
+    let high: u64 = 0x8000000000000000
+    assert((high >> 63) == 1)
+    assert(high > -1 && -1 < high)
+    assert(x != -1)
+    assert(~~x == x)
+}
+prove `unsigned increment can fail` {
+    let x: u64 = any()
+    assert(x + 1 > x)
+}
+prove `no truncating a wide result` {
+    let x: u128 = 1
+    assert((x << 96) == 0)
+}",
+        "widths.prpl",
+    );
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let outcomes = prove_program(&parsed.program);
+    assert_eq!(outcomes.len(), 3);
+    assert!(outcomes[0].proved, "{:?}", outcomes[0]);
+    assert!(!outcomes[1].proved);
+    assert!(
+        outcomes[1]
+            .counterexample
+            .as_deref()
+            .is_some_and(|s| s.contains("F002"))
+    );
+    assert_eq!(outcomes[2].status, prpl_backend_smt::ProofStatus::Unknown);
+}
+
+#[test]
 fn signed_integer_proof_preserves_odd_bounds_above_binary64_precision() {
     let parsed = parse(
         r"prove `odd endpoint is reachable` {
@@ -182,6 +217,40 @@ prove `neg i64 min overflows` {
         "divisor can be zero",
         "division by zero (F004)",
     );
+}
+
+#[test]
+fn inclusive_loop_proofs_cover_the_last_iteration_without_incrementing_max() {
+    let parsed = parse(
+        r"
+@bound(2)
+prove `closed literal endpoint` {
+    let mut count = 0
+    for i in 9223372036854775806..=9223372036854775807 { count += 1 }
+    assert(count == 2)
+}
+@bound(3)
+prove `closed symbolic endpoint` {
+    let lo: int(9223372036854775805, 9223372036854775807) = any()
+    let mut count = 0
+    for i in lo..=9223372036854775807 { count += 1 }
+    assert(count == 9223372036854775807 - lo + 1)
+}
+@bound(2)
+prove `false on final iteration` {
+    let hi: int(9223372036854775806, 9223372036854775807) = any()
+    for i in 9223372036854775806..=hi { assert(i != 9223372036854775807) }
+}
+",
+        "closed.prpl",
+    );
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let results = prove_program(&parsed.program);
+    assert_eq!(results.len(), 3);
+    assert!(results[0].proved, "{:?}", results[0]);
+    assert!(results[1].proved, "{:?}", results[1]);
+    assert!(!results[2].proved, "{:?}", results[2]);
+    assert!(results[2].counterexample.is_some(), "{:?}", results[2]);
 }
 
 #[test]
@@ -350,7 +419,7 @@ fn smt_literal_counterexample_and_expr_helpers() {
 
     // Verify <=20-word counterexample formatting including long-reason clamping.
     let msg = format_counterexample("range violated", &[("x", "5".to_owned())]);
-    assert_eq!(msg, "Counterexample: range violated fails with x = 5.");
+    assert_eq!(msg, "Counterexample: range violated for input x = 5.");
     let empty_msg = format_counterexample("too many words ".repeat(15).trim(), &[]);
     assert!(empty_msg.split_whitespace().count() <= 20);
 
@@ -618,4 +687,34 @@ prove `valid override` {
     assert!(outcomes[1].proved, "{:?}", outcomes[1]);
     assert_failed_cx(&outcomes[2], "invalid spread", "assertion failed");
     assert!(outcomes[3].proved, "{:?}", outcomes[3]);
+}
+
+#[test]
+fn guarded_arrays_validate_writes_negative_offsets_and_value_ranges() {
+    let source = r"
+fn store(n: int, i: int): int {
+    let mut xs: u8[2] = [3, 4]
+    xs[i] = n
+    return xs[-1]
+}
+prove `invalid high` { assert(store(256, -1) == 256) }
+prove `invalid low` { assert(store(-1, -1) == -1) }
+prove `invalid index` { assert(store(2, 2) == 4) }
+prove `valid endpoints` { assert(store(0, -1) == 0 && store(255, 1) == 255) }
+prove `unmodified element` { assert(store(1, -2) == 4) }
+";
+    let parsed = parse(source, "guarded.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let outcomes = prove_program(&parsed.program);
+    assert_eq!(outcomes.len(), 5);
+    for (outcome, name) in
+        outcomes[..3]
+            .iter()
+            .zip(["invalid high", "invalid low", "invalid index"])
+    {
+        assert_failed_cx(outcome, name, "assertion failed");
+    }
+    for outcome in &outcomes[3..] {
+        assert!(outcome.proved, "{outcome:?}");
+    }
 }

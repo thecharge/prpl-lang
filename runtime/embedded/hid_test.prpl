@@ -1,0 +1,90 @@
+fn blocked_report(data: int[]): bool {
+    assert(false, `driver called for a rejected or suppressed report`)
+    return false
+}
+
+fn input_report(rate: int): HidInput {
+    let report = hid_input(2, 7, 1, 8, rate, 0)
+    assert(report != null, `valid report`)
+    return report or exit (1)
+}
+
+fn delivered_report(state: HidInput, value: int, now: int): HidInput {
+    let result = hid_poll(state, [7, value], now, data => data == [7, value])
+    assert(result != null, `valid poll`)
+    let poll = result or exit (1)
+    assert(poll.due && poll.sent, `expected delivery`)
+    return poll.state
+}
+
+test `HID packet limits include the optional ID byte` {
+    assert(hid_input(0, 0, 64, 64, 0, 0) != null, `unnumbered`)
+    assert(hid_input(0, 255, 63, 64, 255, 0) != null, `numbered`)
+    assert(hid_input(0, 1, 64, 64, 0, 0) == null, `prefix overrun`)
+    assert(hid_input(0, 0, 0, 8, 0, 0) == null, `empty`)
+    assert(hid_input(0, 1, 2, 65, 0, 0) == null, `full speed`)
+    for bad in [-1, 256] {
+        assert(hid_input(bad, 1, 1, 2, 0, 0) == null, `interface`)
+        assert(hid_input(0, bad, 1, 2, 0, 0) == null, `id`)
+        assert(hid_input(0, 1, 1, 2, bad, 0) == null, `rate`)
+    }
+    let report = input_report(0)
+    for data in [[7], [7, 0, 0], [8, 1], [7, 256], [7, -1]] {
+        assert(hid_poll(report, data, 0, blocked_report) == null, `invalid wire data`)
+    }
+}
+
+@integration
+test `HID requests check the recipient and exact packet fields` {
+    let report = input_report(5)
+    let set = usb_setup([33, 10, 7, 3, 2, 0, 0, 0]) or exit (1)
+    let get = usb_setup([161, 2, 7, 0, 2, 0, 1, 0]) or exit (1)
+    assert((hid_get_idle(report, get) or -1) == 5, `original`)
+    let next = hid_set_idle(report, set, 0) or exit (1)
+    assert((hid_get_idle(next, get) or -1) == 3, `new`)
+    assert(hid_get_idle(next, { ...get, length: 0 }) == null, `response size`)
+    assert(hid_get_idle(next, { ...get, value: 263 }) == null, `reserved byte`)
+    assert(hid_get_idle(next, set) == null, `direction`)
+    assert(hid_set_idle(next, get, 0) == null, `wrong request`)
+    assert(hid_set_idle(next, { ...set, index: 3 }, 0) == null, `wrong interface`)
+    assert(hid_set_idle(next, { ...set, value: 8 }, 0) == null, `another id`)
+    assert(hid_set_idle(next, { ...set, length: 1 }, 0) == null, `unexpected data`)
+}
+
+@e2e
+test `HID retries unacknowledged input and suppresses unchanged absolute values` {
+    let first = delivered_report(input_report(0), 0, 0)
+    let same = hid_poll(first, [7, 0], 1024, blocked_report) or exit (1)
+    assert(!same.due && !same.sent, `silent until changed`)
+    let retry = hid_poll(same.state, [7, 1], 1025, data => false) or exit (1)
+    assert(retry.due && !retry.sent && retry.state.delivered == [7, 0], `preserve acknowledged state`)
+    let last = delivered_report(retry.state, 1, 1026)
+    assert(last.delivered == [7, 1] && last.age_ms == 0, `retry delivered`)
+    assert(hid_poll(last, [7, 1], 1025, blocked_report) == null, `clock moved back`)
+}
+
+@e2e
+test `HID new intervals apply at four milliseconds remaining and defer below four` {
+    let first = delivered_report(input_report(3), 9, 0)
+    let all = usb_setup([33, 10, 0, 1, 2, 0, 0, 0]) or exit (1)
+    let early = hid_set_idle(first, all, 8) or exit (1)
+    let fast = delivered_report(early, 9, 8)
+    assert(fast.idle == 1, `shorter interval already elapsed`)
+    let late = hid_set_idle(first, { ...all, value: 0 }, 9) or exit (1)
+    assert(late.idle == 3 && late.requested == 0, `pending`)
+    let waiting = hid_poll(late, [7, 9], 11, blocked_report) or exit (1)
+    let busy = hid_poll(waiting.state, [7, 9], 12, data => false) or exit (1)
+    assert(busy.due && !busy.sent && busy.state.age_ms == 12, `interval stays due`)
+    let after = delivered_report(busy.state, 9, 13)
+    assert(after.idle == 0, `deferred update took effect`)
+    assert(hid_poll(after, [7, 9], 25, blocked_report) != null, `no periodic repeat`)
+}
+
+@integration
+test `HID unnumbered input reaches the maximum idle interval across wrap` {
+    let report = hid_input(0, 0, 2, 2, 255, 4294967295) or exit (1)
+    let a = hid_poll(report, [91, 4], 4294967295, data => true) or exit (1)
+    let b = hid_poll(a.state, [91, 4], 1018, blocked_report) or exit (1)
+    let c = hid_poll(b.state, [91, 4], 1019, data => true) or exit (1)
+    assert(a.sent && !b.sent && c.sent, `1020 ms`)
+}

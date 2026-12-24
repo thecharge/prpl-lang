@@ -1,0 +1,61 @@
+use `std/mem`
+use `std/bits`
+
+@allow_mutation(`shard worker state`)
+fn worker_shard(tid: int): list < int > {
+    let mut values = fill(512, 1)
+    let mut rng = bits.xor(-7046029254386353131, bits.wrap_mul(tid + 1, -4658895280553007687))
+    let mut reads = 0
+    let mut writes = 0
+    let mut hits = 0
+    let mut max_dt = 0
+
+    for i in 0..500000 {
+        rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
+        let is_write = (bits.shr(rng, 32) % 5) == 0
+        let mut key = bits.and(bits.shr(rng, 40), 511)
+        if bits.and(bits.shr(rng, 35), 1) != 0 { key = bits.and(bits.shr(rng, 40), 31) }
+        let sample = bits.and(i, 63) == 0
+        let mut t0 = 0
+        if sample { t0 = now_ns() }
+        if is_write {
+            values[key] = bits.and(rng, 65535) + 1
+            writes = writes + 1
+        } else {
+            if values[key] != 0 { hits = hits + 1 }
+            reads = reads + 1
+        }
+        if sample {
+            let dt = now_ns() - t0
+            if dt > max_dt { max_dt = dt }
+        }
+    }
+    return [reads, writes, hits, max_dt]
+}
+
+@allow_mutation(`aggregate results`)
+fn run_concurrent() {
+    let results = for tid in 0..8 cap 8 {
+        yield worker_shard(tid)
+    }
+    let mut total_reads = 0
+    let mut total_writes = 0
+    let mut total_hits = 0
+    let mut max_p99 = 0
+    for r in results {
+        total_reads = total_reads + r[0]
+        total_writes = total_writes + r[1]
+        total_hits = total_hits + r[2]
+        if r[3] > max_p99 { max_p99 = r[3] }
+    }
+    let ops = total_reads + total_writes
+    assert(ops == 4000000, `exact ops`)
+    print(`W4 threads=8 ops={ops} reads={total_reads} writes={total_writes} hits={total_hits} p99_ns={max_p99}`)
+}
+
+export fn main(args: text[]) {
+    mem.limit(32<MB>) {
+        run_concurrent()
+        return true
+    } or exit `memory limit exceeded`
+}

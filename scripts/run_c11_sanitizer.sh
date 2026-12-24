@@ -16,8 +16,12 @@ case "$mode" in
         ;;
     *) echo "Unsupported native sanitizer: $mode" >&2; exit 2 ;;
 esac
+ld_flag=()
+if command -v mold >/dev/null 2>&1; then
+    ld_flag=(-fuse-ld=mold)
+fi
 gcc -std=c11 -O1 -g -Wall -Wextra -Werror -fno-omit-frame-pointer \
-    -fsanitize="$mode" -fno-sanitize-recover=all "${layout[@]}" "$@" -lm -pthread -o "$binary"
+    -fsanitize="$mode" -fno-sanitize-recover=all "${ld_flag[@]}" "${layout[@]}" "$@" -lm -pthread -o "$binary"
 nm -u "$binary" > "$binary.symbols"
 for symbol in "${symbols[@]}"; do
     grep -F "$symbol" "$binary.symbols" >/dev/null || {

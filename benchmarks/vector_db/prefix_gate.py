@@ -1,6 +1,6 @@
 """Measure the 10K prefix against exact cosine rankings before the full DBpedia comparison."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 from hashlib import file_digest
 from http.client import HTTPConnection
 from pathlib import Path
@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import time
+import uuid
 
 import numpy as np
 import orjson
@@ -136,13 +137,8 @@ def vector_storage(rows, trace):
           f"input_duplicate_ratio={len(rows) / distinct:.6f}")
 
 
-def qualify(binary, runner, trace):
-    with binary.open("rb") as stream:
-        print("SHA256", file_digest(stream, "sha256").hexdigest())
-    env = os.environ.copy()
-    trace.touch(exist_ok=False)
-    env.update(PRPL_OTEL_MODE="file", PRPL_OTEL_OUT=str(trace))
-    vectors, queries = dataset(runner)
+@contextmanager
+def serving(binary, env):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -159,13 +155,25 @@ def qualify(binary, runner, trace):
                         time.sleep(0.01)
                 else:
                     raise RuntimeError("Server failed to start")
-                elapsed, cpu = index(client, process, vectors)
-                recall, rps, error = search(client, queries, vectors)
+                yield client, process
         finally:
             process.terminate()
             process.wait(timeout=10)
+
+
+def qualify(binary, runner, trace):
+    with binary.open("rb") as stream:
+        print("SHA256", file_digest(stream, "sha256").hexdigest())
+    env = os.environ.copy()
+    trace.touch(exist_ok=False)
+    node = uuid.uuid4().hex
+    env.update(PRPL_OTEL_MODE="file", PRPL_OTEL_OUT=str(trace), PRPL_NODE_ID=node)
+    vectors, queries = dataset(runner)
+    with serving(binary, env) as (client, process):
+        elapsed, cpu = index(client, process, vectors)
+        recall, rps, error = search(client, queries, vectors)
     vector_storage(vectors, trace)
-    active, overlap = summary(trace)
+    active, overlap = summary(trace, node)
     if active >= 1_500_000_000 or overlap <= 0:
         raise SystemExit("10K qualification failed: indexing time or concurrency")
     if elapsed >= 4 or cpu < 350 or recall < 0.99 or rps < 360 or error > 1e-6:

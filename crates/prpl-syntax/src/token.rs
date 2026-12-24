@@ -191,6 +191,8 @@ pub enum SyntaxKind {
     Percent,
     /// `^`
     Caret,
+    /// Integer complement.
+    Tilde,
     /// `!`
     Bang,
     /// `&`

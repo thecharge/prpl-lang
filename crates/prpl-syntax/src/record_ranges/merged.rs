@@ -86,7 +86,7 @@ fn intern<'a>(
             Some(RangeField {
                 name: field.name.clone(),
                 allow_absent: field.optional || field.default.is_some(),
-                optional: field.optional,
+                optional: field.optional && field.projected.is_none(),
                 target: intern(&field.ty, lookup, indices, nodes)?,
             })
         })

@@ -1,0 +1,14 @@
+// Keep the newest four readings as the write position wraps.
+fn main() {
+    let mut samples = [0, 0, 0, 0]
+    let mut cursor = 0
+    for value in 1..12 {
+        samples[cursor] = value
+        cursor = (cursor + 1) % 4
+    }
+    let mut fingerprint = 0
+    for offset in 0..4 {
+        fingerprint = fingerprint * 100 + samples[(cursor + offset) % 4]
+    }
+    print(`ch32v307_next={cursor} samples={fingerprint}`)
+}

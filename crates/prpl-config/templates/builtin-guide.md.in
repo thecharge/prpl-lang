@@ -2,13 +2,6 @@
 
 Use built-in functions directly. Import a module before calling its functions.
 
-```mermaid
-flowchart LR
-  Source["PRPL file"] --> Call["Call a built-in function"]
-  Source --> Import["Import a standard module"]
-  Import --> Method["Call a module function"]
-```
-
 ## Run an example
 
 Save the example as `main.prpl`. Run these commands from its directory.
@@ -45,6 +38,31 @@ This table lists registered members and backend target compatibility for every s
 | Module | Capability | VM | C11 | LLVM | WASM | GPU | Embedded | Registered members |
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
 {modules}
+
+## Choosing a precision
+
+See the [scalar math checks](../../site/benchmarks.html#scalar-math) for the tested inputs, error bounds and execution targets.
+
+Use `math.hypot(3.0, 4.0)` to compute a length from perpendicular sides. It returns 5.0.
+The plain name uses 64-bit floats. Use `math.hypot_f32` to round both inputs and the result to 32 bits.
+Both methods return a PRPL float. The narrower method can lose information before it computes the length.
+
+Use `math.fma(x, y, z)` to compute x times y plus z with one rounding.
+Use radians for `math.sin`, `math.cos` and `math.tan`.
+Keep prices in Decimal until you choose to convert them with `float`.
+The browser runs these methods in the WASM VM. Freestanding targets reject this module.
+Eight binary32 methods also work on arrays in [WebGPU kernels](gpu-and-embedded.md#check-binary32-math).
+
+The cable example below starts with a 3 metre rise and a 4 metre run.
+Follow the values to see why you need to order 6 metres.
+
+```mermaid
+flowchart LR
+  Rise["Rise 3 m"] --> Length["hypot gives 5 m"]
+  Run["Run 4 m"] --> Length
+  Length --> Slack["fma adds 10% for 5.5 m"]
+  Slack --> Order["ceil rounds up to 6 m"]
+```
 
 ## Module examples
 

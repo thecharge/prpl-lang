@@ -9,6 +9,7 @@ pub mod kb_doc;
 mod kb_render;
 pub mod mutate;
 pub mod runner;
+mod sources;
 mod starter_doc;
 
 pub use docgen::{

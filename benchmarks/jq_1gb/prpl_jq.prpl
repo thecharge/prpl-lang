@@ -21,7 +21,7 @@ type ScanResult = {
 }
 
 @stage(`scan`)
-@allow_mutation(`aggregates matching events in a bounded 256 KiB chunk`)
+@allow_mutation(`aggregates matching events across complete records`)
 fn scan_chunk(chunk: text): ScanResult {
     let mut matches = 0
     let mut lat_sum = 0
@@ -51,11 +51,11 @@ fn run_pipeline(path: text) {
     let mut chunk_idx = 0
     let mut peak_rss = mem.rss_bytes()
 
-    for chunk in read_chunks(path, 262144) {
+    for chunk in read_chunks(path, 262144) or exit `cannot read {path}` {
         chunk_idx += 1
         let cbytes = byte_len(chunk)
         total_bytes += cbytes
-        let res = scan_chunk(chunk) or { matches: 0, lat_sum: 0, lines: 0 }
+        let res = scan_chunk(chunk) or exit `scan failed in chunk {chunk_idx}`
         total_matches += res.matches
         total_lat_sum += res.lat_sum
         total_lines += res.lines
@@ -94,5 +94,6 @@ fn main(args: text[]) {
     let path = resolve_path(args)
     let _ = mem.limit(14<MB>) {
         run_pipeline(path)
-    }
+        return true
+    } or exit `pipeline memory limit exceeded`
 }

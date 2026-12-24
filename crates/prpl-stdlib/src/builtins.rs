@@ -398,7 +398,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     BuiltinSpec {
         name: "mean",
         parameters: &[Parameter::Numbers],
-        signature: "fn(xs: float[]): float",
+        signature: "fn(xs: int[] | float[]): float",
         taint: TaintRole::Neutral,
         capability: None,
         targets: TargetSupport::ALL,
@@ -647,26 +647,38 @@ pub fn lookup_builtin(name: &str) -> Option<&'static BuiltinSpec> {
 
 /// Deterministic 4,096-element fixed binary-tree IEEE 754 float sum (`S-CON-9`).
 pub fn tree_sum_f64(values: &[f64]) -> f64 {
-    if values.is_empty() {
-        return 0.0;
-    }
-    let mut blocks: Vec<f64> = values
-        .chunks(TREE_REDUCE_BLOCK)
-        .map(|chunk| chunk.iter().copied().fold(0.0_f64, |acc, x| acc + x))
-        .collect();
-    while blocks.len() > 1 {
-        let mut next = Vec::with_capacity(blocks.len().div_ceil(2));
-        let mut i = 0;
-        while i + 1 < blocks.len() {
-            next.push(blocks[i] + blocks[i + 1]);
-            i += 2;
+    tree_sum_indexed(values.len(), |i| values[i])
+}
+
+/// Reduce a logical sequence in the same fixed block order without copying it.
+pub fn tree_sum_indexed(len: usize, mut value: impl FnMut(usize) -> f64) -> f64 {
+    sum_blocks(len.div_ceil(TREE_REDUCE_BLOCK), |block| {
+        let start = block * TREE_REDUCE_BLOCK;
+        let end = start + (len - start).min(TREE_REDUCE_BLOCK);
+        (start..end).fold(0.0, |acc, i| acc + value(i))
+    })
+}
+
+/// Merge consecutive sums of fixed-size blocks in the original reduction tree.
+/// Only the last block may be short. Callers must restore logical block order.
+pub fn merge_tree_leaves(leaves: &[f64]) -> f64 {
+    sum_blocks(leaves.len(), |index| leaves[index])
+}
+
+fn sum_blocks(count: usize, mut leaf: impl FnMut(usize) -> f64) -> f64 {
+    fn visit(start: usize, count: usize, leaf: &mut impl FnMut(usize) -> f64) -> f64 {
+        if count == 1 {
+            return leaf(start);
         }
-        if i < blocks.len() {
-            next.push(blocks[i]);
-        }
-        blocks = next;
+        let left = 1_usize << (count - 1).ilog2();
+        let first = visit(start, left, leaf);
+        first + visit(start + left, count - left, leaf)
     }
-    canonicalize_nan(blocks[0])
+    if count == 0 {
+        0.0
+    } else {
+        canonicalize_nan(visit(0, count, &mut leaf))
+    }
 }
 
 /// Canonicalize quiet `NaN` bit patterns for cross-OS determinism (`S-PER-3`).

@@ -59,7 +59,18 @@ class CompilerInputs(unittest.TestCase):
         native = CompletedProcess([], 2, "", headers["native-fault"] + "\n")
         with self.assertRaisesRegex(ValueError, "native diagnostic"):
             compare_engines(path, vm, native, dict(headers, **{"native-fault": "altered"}))
-        self.assertEqual(compare_engines(path, vm, native, headers), "runtime fault formatting")
+        self.assertEqual(compare_engines(path, vm, native, headers), "identical")
+        native.stderr = "F002: different fault (line 3)\n"
+        with self.assertRaisesRegex(ValueError, "fault diagnostics differ"):
+            compare_engines(path, vm, native, dict(headers, **{"native-fault": native.stderr.rstrip()}))
+        for line in (0, 4):
+            message = headers["native-fault"].replace("(line 3)", f"(line {line})")
+            native.stderr = message + "\n"
+            with self.assertRaisesRegex(ValueError, "source line"):
+                compare_engines(path, vm, native, dict(headers, **{"native-fault": message}))
+        vm.stderr = native.stderr = "F002: overflow (line 0)\n"
+        with self.assertRaisesRegex(ValueError, "source line"):
+            compare_engines(path, vm, native, dict(headers, **{"native-fault": native.stderr.rstrip()}))
 
     def test_scratch_is_private_and_cleaned_on_failure(self):
         candidate = Candidate(self.path, self.expected)

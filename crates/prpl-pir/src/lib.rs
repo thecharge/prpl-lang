@@ -2,6 +2,7 @@
 //! streaming `as` validator lowering, mutant-schemata instrumentation,
 //! OpenTelemetry pass tracing, and mandatory structural verifier (`Tasks 6.1–6.4`).
 
+pub mod array;
 pub mod lower;
 pub mod schemata;
 pub mod ssa;
@@ -27,9 +28,22 @@ use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Package selection for native modules with multiple allocation policies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PirMemory {
+    /// Ordered package names and concrete engines. Index zero owns top-level code.
+    pub packages: Vec<(String, String)>,
+    /// Linked function to package index.
+    pub functions: BTreeMap<String, usize>,
+    /// Maximum application storage, when supplied by the deployment.
+    pub budget: Option<u64>,
+}
+
 /// Embedded `std/meta` build metadata emitted into native C11 binaries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PirBuildMeta {
+    /// Native allocation policy selected after linking.
+    pub memory: Option<PirMemory>,
     /// Package version string.
     pub version: String,
     /// Git commit revision string.
@@ -41,6 +55,7 @@ pub struct PirBuildMeta {
 impl Default for PirBuildMeta {
     fn default() -> Self {
         Self {
+            memory: None,
             version: env!("CARGO_PKG_VERSION").to_owned(),
             git_rev: "dev".to_owned(),
             lock_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
@@ -75,6 +90,8 @@ pub struct PirExternFn {
 /// Lowered `prove "name" { ... }` block ready for SMT lowering (`Task 7.2`).
 #[derive(Debug, Clone)]
 pub struct PirProve {
+    /// One-based source location even for a proof with no statements.
+    pub line: usize,
     /// Proof block name.
     pub name: String,
     /// Optional `@bound(n)` loop unroll bound.
@@ -86,6 +103,14 @@ pub struct PirProve {
 /// Runtime validation metadata for declared `type` aliases, limits, and `check(...)` predicates.
 #[derive(Debug, Clone)]
 pub struct PirTypeCheck {
+    /// Array axes checked before recursively converting the leaf values.
+    pub axes: Vec<prpl_syntax::ast::ArrayDim>,
+    /// Exact value when the declared type is a single literal.
+    pub literal: Option<prpl_syntax::ast::LiteralType>,
+    /// Select a union member from a common literal field before validation.
+    pub discriminator: Option<prpl_syntax::record_contract::Discriminator>,
+    /// An open dictionary keeps all validated fields.
+    pub index: Option<std::sync::Arc<prpl_syntax::record_contract::RecordContract>>,
     /// Base type (`"int"`, `"float"`, `"text"`, `"bool"`, `"record"`, or named alias).
     pub base: String,
     /// Ordered alternatives of a union declaration for runtime schema validation.
@@ -103,9 +128,13 @@ pub struct PirTypeCheck {
 /// One record field's validation schema for `as T` runtime checks.
 #[derive(Debug, Clone)]
 pub struct PirFieldCheck {
-    /// Field name.
-    pub name: String,
-    /// Field base type (`"int"`, `"float"`, `"text"`, `"bool"`, or named type).
+    /// Omit a missing projected property but validate an explicit null.
+    pub exact_optional: bool,
+    /// Exact value for a directly declared literal field.
+    pub literal: Option<prpl_syntax::ast::LiteralType>,
+    /// Checked name, optionality and default value, even inside anonymous records.
+    pub info: prpl_check::FieldInfo,
+    /// Field base type or the key of a nested validation schema.
     pub base: String,
     /// Optional `(lo, hi, custom_message)` limit bounds.
     pub limits: Option<PirLimits>,
@@ -144,6 +173,39 @@ pub struct PirModule {
     pub build_meta: PirBuildMeta,
 }
 
+/// First-class optimization and formal-verification markers on a function (`46.1`).
+///
+/// Combines explicit user annotations (`@pure`, `@hot`, `@cold`, `@noalias`,
+/// `@align(N)`, `@const_eval`, `@verify`) with compiler-inferred whole-program
+/// facts so normal programs without decorators optimize automatically across
+/// native, GPU, VM, WASM, container, and embedded targets.
+#[derive(Debug, Clone, Default)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct CompilerMarkers {
+    /// `@pure` — explicit user purity contract.
+    pub is_pure: bool,
+    /// `@hot` — explicit user hot-path marker (eligible for CEGIS superopt).
+    pub is_hot: bool,
+    /// `@cold` — explicit user cold-path marker (placed in `.text.cold`).
+    pub is_cold: bool,
+    /// `@noalias` — disjoint memory guarantee; unlocks `restrict` / `noalias` SIMD.
+    pub is_noalias: bool,
+    /// `@align(N)` — explicit alignment in bytes (power of two).
+    pub align_bytes: Option<u32>,
+    /// `@const_eval` — evaluate at compile time for zero runtime cost.
+    pub is_const_eval: bool,
+    /// `@verify(pre, post)` — SMT proof obligations `(precondition, postcondition)`.
+    pub verify_contracts: Vec<(PirExpr, PirExpr)>,
+    /// Compiler-inferred purity across SCCs (zero decorators required).
+    pub inferred_pure: bool,
+    /// Compiler-inferred hot path (called inside loops).
+    pub inferred_hot: bool,
+    /// Compiler-inferred cold path (only reachable from error/exit branches).
+    pub inferred_cold: bool,
+    /// Per-parameter proven read-only non-escaping borrow flags (zero `pv_share`/`pv_clone`).
+    pub readonly_params: Vec<bool>,
+}
+
 /// Lowered function in PIR.
 #[derive(Debug, Clone)]
 #[allow(clippy::struct_excessive_bools)]
@@ -154,10 +216,15 @@ pub struct PirFn {
     pub params: Vec<(String, Ty)>,
     /// Optional default value expressions aligned with `params`.
     pub param_defaults: Vec<Option<PirExpr>>,
+    /// Exclusive end in `body` of each parameter's validation and destructuring.
+    /// A default can read any earlier binding, including a destructured field.
+    pub param_setup_ends: Vec<usize>,
     /// True when the last parameter is a `...rest` variadic slice.
     pub has_rest_param: bool,
     /// Unit-bearing floats require a tagged quantity across the call boundary.
     pub has_quantity_signature: bool,
+    /// Layouts retained across parameter binding and return.
+    pub arrays: array::ArraySignature,
     /// Which parameters are declared `mut` (pass-by-reference writeback).
     pub mut_params: Vec<bool>,
     /// Return type.
@@ -180,8 +247,17 @@ pub struct PirFn {
     pub decorators: Vec<String>,
     /// True when marked `@decorator`.
     pub is_decorator: bool,
+    /// First-class compiler optimization and verification markers.
+    pub markers: CompilerMarkers,
     /// Function body statements.
     pub body: Vec<PirStmt>,
+}
+
+impl PirFn {
+    /// Source statements after all parameter bindings and guards have run.
+    pub fn statements(&self) -> &[PirStmt] {
+        &self.body[self.param_setup_ends.last().copied().unwrap_or(0)..]
+    }
 }
 
 /// Lowered test block in PIR.
@@ -306,6 +382,10 @@ pub enum PirRecPatField {
 pub enum PirStmt {
     /// Simple identifier variable declaration.
     Let {
+        /// Declared input domain of a direct generated binding, before type erasure.
+        input: Option<Box<lower::input::PirInput>>,
+        /// Preserve rank and element layout independently of the list carrier.
+        array: Option<Box<array::PirArray>>,
         /// Variable name.
         name: String,
         /// Static type.
@@ -337,6 +417,10 @@ pub enum PirStmt {
     },
     /// Simple variable assignment.
     Assign {
+        /// Checked destination type. A scalar RHS can produce a heap-backed result.
+        ty: Ty,
+        /// Source line of the assignment operator.
+        line: usize,
         /// Target variable name.
         name: String,
         /// Assignment operator.
@@ -346,6 +430,12 @@ pub enum PirStmt {
     },
     /// Indexed or field assignment (`arr[i] = v`, `obj.field = v`).
     AssignTarget {
+        /// Constraints projected from the root of the assignment.
+        guard: Option<prpl_syntax::range_guard::Guard>,
+        /// Dictionary constraint retained from the target's lexical declaration.
+        contract: Option<std::sync::Arc<prpl_syntax::record_contract::RecordContract>>,
+        /// Original assignment line for runtime faults.
+        line: usize,
         /// Target lvalue expression.
         target: PirExpr,
         /// Assignment operator.
@@ -368,8 +458,10 @@ pub enum PirStmt {
         var: String,
         /// Inclusive start.
         start: PirExpr,
-        /// Exclusive end.
+        /// Last included value when inclusive, otherwise the first excluded value.
         end: PirExpr,
+        /// Keep the source endpoint intact, even at `i64::MAX`.
+        inclusive: bool,
         /// Body statements.
         body: Vec<PirStmt>,
     },
@@ -413,8 +505,10 @@ pub enum PirStmt {
         var: String,
         /// Inclusive start.
         start: PirExpr,
-        /// Exclusive end.
+        /// Last included value when inclusive, otherwise the first excluded value.
         end: PirExpr,
+        /// Keep the source endpoint intact, even at `i64::MAX`.
+        inclusive: bool,
         /// Concurrency cap (`0` = auto).
         cap: usize,
         /// Body statements.
@@ -443,8 +537,8 @@ pub enum PirStmt {
     Assert {
         /// Condition expression.
         cond: PirExpr,
-        /// Failure message.
-        message: String,
+        /// Failure message, evaluated after the condition, including interpolation.
+        message: PirExpr,
         /// Source line.
         line: usize,
     },
@@ -463,11 +557,48 @@ pub enum PirPrintPart {
     Expr(PirExpr, Ty),
 }
 
+/// An operation whose meaning cannot be represented by signed 64-bit PIR.
+/// Keep its input evaluation order and destination type through optimization.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum PirWord<T = Box<PirExpr>> {
+    /// A prefixed literal whose positive magnitude exceeds the signed integer domain.
+    Magnitude(u64),
+    /// Check the integer domain of a typed binding before publishing it.
+    Bind(T),
+    /// Fixed-width complement or checked negation.
+    Unary(UnaryOp, T),
+    /// Fixed-width masks, shifts, comparisons and checked arithmetic.
+    Binary(BinOp, T, T),
+}
+
+impl<T> PirWord<T> {
+    /// Visit each operand in evaluation order. A failure prevents later reads.
+    pub fn try_for_each<E>(&self, mut visit: impl FnMut(&T) -> Result<(), E>) -> Result<(), E> {
+        match self {
+            Self::Magnitude(_) => Ok(()),
+            Self::Bind(v) | Self::Unary(_, v) => visit(v),
+            Self::Binary(_, left, right) => {
+                visit(left)?;
+                visit(right)
+            }
+        }
+    }
+}
+
 /// Lowered typed expression in PIR (covers 100% of Level 1–3 AST expressions).
 #[derive(Debug, Clone)]
 pub enum PirExpr {
     /// 64-bit integer literal (physical unit erased).
     Int(i64),
+    /// Preserve a sized integer operation instead of lowering it to signed int.
+    Word {
+        /// Width (including pointer-sized) and signedness of the operand.
+        format: prpl_syntax::bitwise::IntFormat,
+        /// Operands are evaluated once, from left to right.
+        operation: PirWord,
+        /// Diagnostic location of the operation.
+        line: usize,
+    },
     /// 64-bit float literal (physical unit erased).
     Float(f64),
     /// Exact base-10 decimal literal (`19.99d`, `10d`).
@@ -496,6 +627,17 @@ pub enum PirExpr {
         /// Result type.
         ty: Ty,
     },
+    /// Validate the declared ranges before publishing a value.
+    CheckContract {
+        /// Value evaluated exactly once.
+        expr: Box<PirExpr>,
+        /// Recursive plan shared with the interpreter.
+        guard: prpl_syntax::range_guard::Guard,
+        /// A fallible function can return its error unchanged.
+        fallible: bool,
+        /// Source line of this store, argument or return.
+        line: usize,
+    },
     /// Validate surviving fields of a typed record after all its spreads.
     CheckRecord {
         /// Evaluate once before reading fields.
@@ -518,6 +660,8 @@ pub enum PirExpr {
     },
     /// Integer range `start..end` (half-open) or `start..=end` (inclusive).
     Range {
+        /// Source line of the operation.
+        line: usize,
         /// Inclusive start.
         start: Box<PirExpr>,
         /// End bound.
@@ -538,6 +682,8 @@ pub enum PirExpr {
     },
     /// General field / enum variant / module member access (`expr.field`).
     FieldExpr {
+        /// Source line of the operation.
+        line: usize,
         /// Base expression.
         base: Box<PirExpr>,
         /// Field or member name.
@@ -549,6 +695,8 @@ pub enum PirExpr {
     ListLen(String),
     /// Unary operation.
     Unary {
+        /// Source line of the operation.
+        line: usize,
         /// Operator.
         op: UnaryOp,
         /// Operand.
@@ -556,6 +704,8 @@ pub enum PirExpr {
     },
     /// Binary operation.
     Binary {
+        /// Operator source line.
+        line: usize,
         /// Operator.
         op: BinOp,
         /// Left operand.
@@ -578,6 +728,8 @@ pub enum PirExpr {
     },
     /// Module or value method call `receiver.method(args...)` (covers all `std/*` calls).
     MethodCall {
+        /// Source line of the field selection, retained for runtime faults.
+        line: usize,
         /// Receiver expression (e.g. `math`, `json`, `board`, `xs`).
         receiver: Box<PirExpr>,
         /// Method or module function name.
@@ -598,6 +750,8 @@ pub enum PirExpr {
     },
     /// Checked single-axis indexing `base[index]` (traps `F003` on out-of-bounds).
     Index {
+        /// Source line of the access.
+        line: usize,
         /// Base collection expression.
         base: Box<PirExpr>,
         /// Index expression.
@@ -607,6 +761,8 @@ pub enum PirExpr {
     },
     /// Slice or multi-axis indexing `base[lo:hi, ...]`.
     Slice {
+        /// Source line of the access.
+        line: usize,
         /// Base collection expression.
         base: Box<PirExpr>,
         /// Axis index/slice items.
@@ -636,6 +792,8 @@ pub enum PirExpr {
     },
     /// Runtime range narrowing check (`let x: int(lo, hi) = expr`, traps `F005`).
     CheckRange {
+        /// Expected scalar before measuring a numeric value or text length.
+        scalar: prpl_syntax::range_guard::Scalar,
         /// Inner expression.
         expr: Box<PirExpr>,
         /// Optional inclusive lower bound.
@@ -677,7 +835,40 @@ pub enum PirExpr {
     /// Spread argument wrapper `...expr` inside calls.
     Spread(Box<PirExpr>),
     /// Loop expression `for ... { ... }`.
-    ForExpr(Box<PirStmt>),
+    ForExpr(Box<PirStmt>, usize),
+}
+
+impl PirExpr {
+    /// True for expressions whose checked value is text. Backends must not
+    /// interpret text operands as native pointer arithmetic or ordering.
+    #[must_use]
+    pub fn is_text(&self) -> bool {
+        matches!(
+            self,
+            Self::Text(_)
+                | Self::Format(_)
+                | Self::Var(_, Ty::Text)
+                | Self::Ternary { ty: Ty::Text, .. }
+                | Self::Binary { ty: Ty::Text, .. }
+                | Self::Field { ty: Ty::Text, .. }
+                | Self::FieldExpr { ty: Ty::Text, .. }
+                | Self::Index { ty: Ty::Text, .. }
+                | Self::Slice { ty: Ty::Text, .. }
+                | Self::OrElse { ty: Ty::Text, .. }
+                | Self::Call {
+                    ret_ty: Ty::Text,
+                    ..
+                }
+                | Self::MethodCall {
+                    ret_ty: Ty::Text,
+                    ..
+                }
+                | Self::IndirectCall {
+                    ret_ty: Ty::Text,
+                    ..
+                }
+        )
+    }
 }
 
 /// Structural PIR verifier ensuring record references, nested expressions/bodies,
@@ -687,6 +878,7 @@ pub fn pir_verify(module: &PirModule) -> Result<(), String> {
     let mut verifier = RecordVerifier(&module.records);
     verifier.block(&module.main_stmts)?;
     for function in &module.functions {
+        verify_parameters(function)?;
         for expr in function.param_defaults.iter().flatten() {
             verifier.expr(expr)?;
         }
@@ -704,6 +896,22 @@ pub fn pir_verify(module: &PirModule) -> Result<(), String> {
         verifier.block(&proof.body)?;
     }
     verify_ssa_module(&lower_to_ssa(module))
+}
+
+fn verify_parameters(function: &PirFn) -> Result<(), String> {
+    let ends = &function.param_setup_ends;
+    if ends.len() != function.params.len()
+        || function.param_defaults.len() != ends.len()
+        || function.mut_params.len() != ends.len()
+        || !ends.is_sorted()
+        || ends.last().is_some_and(|end| *end > function.body.len())
+    {
+        return Err(format!(
+            prpl_diag::error_text!(invalid_pir_parameters),
+            function.name
+        ));
+    }
+    Ok(())
 }
 
 struct RecordVerifier<'a>(&'a BTreeMap<String, RecordSchema>);

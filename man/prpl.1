@@ -1,4 +1,4 @@
-.TH PRPL 1 "2026-12-12" "prpl 1.0.0-alpha.7" "PRPL Manual"
+.TH PRPL 1 "2026-12-12" "prpl 1.0.0-alpha.8" "PRPL Manual"
 .SH NAME
 prpl \- compiled zero-GC systems language toolchain
 .SH SYNOPSIS
@@ -11,8 +11,8 @@ PRPL compiles readable code to fast native binaries without garbage collection.
 .B prpl init [--force] [dir]
 Scaffold a new runnable PRPL project with pkg.toml and tests
 .TP
-.B prpl run [--vm] [--optimize] [--tree-shake] [--otel <mode>] [--otel-out <path>] [--level N] <file.prpl>
-Run natively (C11) or on the Tier-0 reference VM
+.B prpl run [--vm | --backend c11|llvm] [--optimize] [--tree-shake] [--otel <mode>] [--otel-out <path>] [--level N] <file.prpl>
+Run with C11, LLVM or the reference VM
 .TP
 .B prpl build <file.prpl> [--level N] [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] [--gpu-format F] [--container] [-o <out>]
 Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets
@@ -38,26 +38,29 @@ Interactive PRPL quick lessons with verified snippets
 .B prpl resume <checkpoint.json>
 Resume an authenticated serialized PRPL checkpoint
 .TP
-.B prpl check [--json] [--level N] <file>
+.B prpl check [--json] [--level N] <file|directory>
 Run static type, soundness, level, and security checks
 .TP
-.B prpl test [--vm] [--tier unit|integration|e2e] [--fuzz] [--coverage] [--update] <file>
+.B prpl test [--vm] [--json] [--tier unit|integration|e2e] [--filter name] [--seed n] [--timeout-ms n] [--fuzz] [--coverage] [--ci|--update] <file|directory>
 Run @unit, @integration, and @e2e test suites
 .TP
-.B prpl config [--json|--markdown]
-Show compiler configuration and default settings
+.B prpl config [--json|--markdown] [--board <file.toml>]
+Show compiler defaults or inspect a board's peripheral declarations
 .TP
 .B prpl diag [code|--json|--markdown]
 Look up a diagnostic or show the catalog
 .TP
-.B prpl prove <file.prpl>
-Check prove blocks with the built-in Z3 solver
+.B prpl prove <file.prpl> [--accept-bounded]
+Check proof blocks with Z3
 .TP
 .B prpl mutate <file.prpl>
 Run mutation testing with E044 exclusion audit
 .TP
 .B prpl sec <file.prpl>
 Run AppSec taint, secret, crypto, freeze, and license audit
+.TP
+.B prpl otlp <port>
+Send JSON lines from stdin to a local OTLP HTTP trace receiver
 .TP
 .B prpl profile [--native] [--flamegraph <out>] [--slots] [--otel <mode>] [--otel-out <path>] [--json] <file>
 Profile wall timings, allocations, slab slots, and OTel spans

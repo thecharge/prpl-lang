@@ -1,0 +1,89 @@
+use `std/linalg` as la
+
+let a = [[0.0, 2.0], [1.0, 3.0]]
+let b = [4.0, 7.0]
+print(la.solve(a, b))
+print(a)
+print(b)
+let h = for i in 0..8 {
+    yield for j in 0..8 { yield 1.0 / float(i + j + 1) }
+}
+print(la.solve(h, fill(8, 1.0)))
+print(la.det([[0.0, 1.0], [1.0, 0.0]]))
+print(la.det([[0.0, 3.0, 2.0], [2.0, 0.0, 1.0], [0.0, 2.0, 3.0]]))
+print(la.det([[2.0, 1.0], [4.0, 2.0]]))
+print(la.det([[1.0e200, 0.0, 0.0, 0.0], [0.0, 1.0e200, 0.0, 0.0], [0.0, 0.0, 1.0e-200, 0.0], [0.0, 0.0, 0.0, 1.0e-200]]))
+print(la.norm([]))
+print(la.norm([3.0e150, 4.0e150]))
+print(la.norm([3.0e-300, -4.0e-300]))
+print(la.norm([5.0e-324]))
+print(la.cholesky([[4.0, 2.0], [2.0, 2.0]]))
+print(la.cholesky(h))
+
+fn check_qr(m: float[][]) {
+    let pair = la.qr(m)
+    print(pair.q)
+    print(pair.r)
+}
+
+check_qr([[1.0, 1.0], [0.0, 1.0]])
+check_qr([[1.0, 1.0], [2.0, 3.0], [-4.0, 1.0]])
+check_qr([[1.0, 2.0, -4.0], [1.0, 3.0, 1.0]])
+check_qr([[0.0, 1.0], [0.0, 2.0], [0.0, -1.0]])
+check_qr([[1.0, 2.0], [2.0, 4.0], [3.0, 6.0]])
+check_qr(h)
+check_qr([[0.0]])
+
+fn check_svd(m: float[][]) {
+    let parts = la.svd(m)
+    print(parts.u)
+    print(parts.s)
+    print(parts.vt)
+    print(parts.rank)
+    print(parts.sweeps)
+}
+
+fn check_fit(m: float[][], y: float[]) {
+    let fit = la.lstsq(m, y)
+    print(fit.solution)
+    print(fit.residual)
+    print(fit.rank)
+    print(fit.sweeps)
+}
+
+fn check_eigen(m: float[][]) {
+    let parts = la.eigh(m)
+    print(parts.values)
+    print(parts.vectors)
+    print(parts.sweeps)
+}
+
+let tall = [[1.0, 1.0], [2.0, 3.0], [-4.0, 1.0]]
+let wide = [[1.0, 2.0, -4.0], [1.0, 3.0, 1.0]]
+let dependent = [[1.0, 2.0], [2.0, 4.0], [3.0, 6.0]]
+let repeated = [[3.0, 1.0, 1.0], [1.0, 3.0, 1.0], [1.0, 1.0, 3.0]]
+let empty = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+check_svd([[3.0, 0.0], [0.0, -2.0]])
+check_svd(tall)
+check_svd(wide)
+check_svd(dependent)
+check_svd(repeated)
+check_svd(h)
+check_svd(empty)
+check_svd([[-5.0]])
+check_svd([[3.0e180, 0.0], [4.0e180, -1.0e180]])
+check_svd([[3.0e-180, 0.0], [4.0e-180, -1.0e-180]])
+check_svd([[1.0, 0.0], [0.0, 1.0e-18]])
+check_fit([[1.0, 1.0]], [2.0])
+check_fit(tall, [1.0, -2.0, 3.0])
+check_fit(wide, [1.0, -2.0])
+check_fit(dependent, [1.0, -2.0, 3.0])
+check_fit(empty, [1.0, -2.0])
+check_eigen([[1.0, 0.0], [0.0, 1.0]])
+check_eigen(repeated)
+check_eigen(h)
+check_eigen([[0.0, -2.0], [-2.0, 0.0]])
+check_eigen([[0.0]])
+check_eigen([[-5.0]])
+print(tall)
+print(repeated)

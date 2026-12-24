@@ -285,7 +285,10 @@ static void qsort(void *base, size_t nmemb, size_t size, int (*cmp)(const void *
     }
 }
 
-static double fabs(double x) { return x < 0.0 ? -x : x; }
+static double fabs(double x) { return __builtin_fabs(x); }
+static float fabsf(float x) { return __builtin_fabsf(x); }
+static int signbit(double x) { return __builtin_signbit(x); }
+static int isfinite(double x) { return __builtin_isfinite(x); }
 static int isnan(double x) { return x != x; }
 static int isinf(double x) { return !isnan(x) && isnan(x - x); }
 static double floor(double x) {
@@ -309,79 +312,51 @@ static double fmod(double a, double b) {
     double trunc_q = (q >= 0.0) ? floor(q) : ceil(q);
     return a - trunc_q * b;
 }
-static double sqrt(double x) {
-    if (x < 0.0)
-        return 0.0 / 0.0;
-    if (x == 0.0 || isnan(x) || isinf(x))
-        return x;
-    double g = x >= 1.0 ? x : 1.0;
-    for (int i = 0; i < 64; ++i)
-        g = 0.5 * (g + x / g);
-    return g;
+/* WASM has native square-root instructions. Zig links these remaining functions
+ * from compiler-rt. The standalone module must keep its zero-import contract. */
+static double sqrt(double x) { return __builtin_sqrt(x); }
+static float sqrtf(float x) { return __builtin_sqrtf(x); }
+extern double exp(double);
+extern double log(double);
+extern double sin(double);
+extern double cos(double);
+extern float expf(float);
+extern float logf(float);
+extern float sinf(float);
+extern float cosf(float);
+
+static double prpl_wasm_powi(double a, int64_t exponent) {
+    uint64_t e = exponent < 0 ? 0u - (uint64_t)exponent : (uint64_t)exponent;
+    double acc = 1.0, base = exponent < 0 ? 1.0 / a : a;
+    while (e) {
+        if (e & 1u)
+            acc *= base;
+        base *= base;
+        e >>= 1;
+    }
+    return acc;
 }
-static double prpl_fs_exp(double x) {
-    double sum = 1.0, term = 1.0;
-    for (int i = 1; i < 40; ++i) {
-        term *= x / (double)i;
-        sum += term;
-        if (fabs(term) < 1e-16)
-            break;
-    }
-    return sum;
-}
-static double prpl_fs_log(double x) {
-    if (x <= 0.0)
-        return x == 0.0 ? -1.0 / 0.0 : 0.0 / 0.0;
-    int k = 0;
-    while (x >= 2.0) {
-        x *= 0.5;
-        ++k;
-    }
-    while (x < 1.0) {
-        x *= 2.0;
-        --k;
-    }
-    double y = (x - 1.0) / (x + 1.0);
-    double y2 = y * y, acc = 0.0, num = y;
-    for (int i = 1; i < 40; i += 2) {
-        acc += num / (double)i;
-        num *= y2;
-    }
-    return 2.0 * acc + (double)k * 0.69314718055994530942;
-}
+
 static double pow(double a, double b) {
-    if (b == 0.0)
+    if (b == 0.0 || a == 1.0)
         return 1.0;
-    if (a == 0.0)
-        return b > 0.0 ? 0.0 : 1.0 / 0.0;
-    int64_t bi = (int64_t)b;
-    if ((double)bi == b) {
-        bool neg = bi < 0;
-        uint64_t e = neg ? (uint64_t)(-bi) : (uint64_t)bi;
-        double acc = 1.0, base = a;
-        while (e > 0) {
-            if (e & 1u)
-                acc *= base;
-            base *= base;
-            e >>= 1;
-        }
-        return neg ? 1.0 / acc : acc;
-    }
-    if (a < 0.0)
+    if (isnan(a) || isnan(b))
         return 0.0 / 0.0;
-    return prpl_fs_exp(b * prpl_fs_log(a));
-}
-static double sin(double x) {
-    const double two_pi = 6.28318530717958647692;
-    x = fmod(x, two_pi);
-    double term = x, sum = x, x2 = x * x;
-    for (int i = 1; i < 20; ++i) {
-        term *= -x2 / (double)((2 * i) * (2 * i + 1));
-        sum += term;
+    if (isinf(b)) {
+        if (fabs(a) == 1.0)
+            return 1.0;
+        return (fabs(a) > 1.0) == (b > 0) ? 1.0 / 0.0 : 0.0;
     }
-    return sum;
+    if (b >= -0x1p63 && b < 0x1p63 && (double)(int64_t)b == b)
+        return prpl_wasm_powi(a, (int64_t)b);
+    if (isinf(a))
+        return b < 0 ? 0.0 : 1.0 / 0.0;
+    if (a < 0.0 && fabs(b) < 0x1p63)
+        return 0.0 / 0.0;
+    return exp(b * log(fabs(a)));
 }
-static double cos(double x) { return sin(x + 1.57079632679489661923); }
+
+static float powf(float a, float b) { return (float)pow(a, b); }
 
 #define vsnprintf prpl_fs_vsnprintf
 static int snprintf(char *buf, size_t cap, const char *fmt, ...) {

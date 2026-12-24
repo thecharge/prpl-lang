@@ -224,7 +224,7 @@ The gate opens when all seven sentries fall. Enter starts or pauses the game.</p
 """
 
 
-def write_experiments(out: Path, groups, flat):
+def write_experiments(out: Path, groups, sections):
     for asset in ("shader.js", "loom.vert", "loom.frag", "blood.wgsl",
                   "experiments.js", "experiment-worker.js", "loom-view.js", "loom.mp4", "loom.webp",
                   "bloom.solidcraft", "bloom.step", "blood.js", "blood-gpu.js", "blood-cpu.js", "horizon.js",
@@ -256,5 +256,5 @@ def write_experiments(out: Path, groups, flat):
           <button id="run-source" class="hot">Run edits</button> <button id="restore">Restore original</button>
           <a href="{file}" download>Download source</a> · <a href="examples/{name}/pkg.toml" download>pkg.toml</a>{spelling}
           </details></section>"""
-        page = page_shell(title, body, "", path, "Examples", groups, flat, [], ["assets/experiments.js"])
+        page = page_shell(title, body, "", path, "Examples", groups, sections, [], ["assets/experiments.js"])
         (out / path).write_text(page, encoding="utf-8")

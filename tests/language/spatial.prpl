@@ -1,0 +1,29 @@
+use `std/spatial` as geo
+
+fn compare(points: float[][], queries: float[][]) {
+    print(geo.cdist(points, queries))
+    let found = geo.kdtree(points, queries)
+    print(found.indices)
+    print(found.distances)
+}
+
+compare([[0.0], [2.0], [7.0]], [[3.0], [1.0], [4.5]])
+compare([[1.0, 3.0], [1.0, 3.0], [1.0, 3.0], [1.0, 3.0]], [[1.0, 3.0], [0.0, 0.0]])
+compare([[0.0, 0.0]], [[3.0, 4.0]])
+for d in [2, 17, 64] {
+    let points = for i in 0..35 {
+        let coords = for j in 0..d { yield float((i * 37 + j * j + i * j) % 97) / 8.0 }
+        yield coords
+    }
+    let samples = for i in 0..19 {
+        let coords = for j in 0..d { yield float((i * 11 + j * 7 + i * i) % 89) / 8.0 }
+        yield coords
+    }
+    compare(points, samples)
+    print(points[0])
+    print(samples[0])
+}
+print(geo.cdist([[0.0, 0.0]], [[3.0e200, 4.0e200], [3.0e-200, 4.0e-200]]))
+let extreme = geo.kdtree([[-1.7e308], [1.7e308]], [[-1.7e308]])
+print(extreme.indices)
+print(extreme.distances)

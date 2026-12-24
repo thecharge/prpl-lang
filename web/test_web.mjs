@@ -20,6 +20,21 @@ const DOCS = JSON.parse(fs.readFileSync(path.join(HERE, "docs_data.json"), "utf8
 
 const firstInit = await initPrplWasm(WASM_BYTES);
 
+test("recursive calls hit a VM fault and the same instance runs again", () => {
+  for (const n of [63, 64, 10000, 1]) {
+    const outcome = runPrplVm([
+      "fn down(n: int): int {",
+      "    if n == 0 { return 7 }",
+      "    return 1 + down(n - 1)",
+      "}",
+      "print(down(" + n + "))"
+    ].join("\n"), {level: 2});
+    assert.equal(outcome.exit_code, n < 64 ? 0 : 2);
+    assert.equal(outcome.stdout, n < 64 ? `${n + 7}\n` : "");
+    assert.equal(outcome.stderr, n < 64 ? "" : "F008: VM call depth limit exceeded (line 3)\n");
+  }
+});
+
 test("IDE errors identify the failed operation and preserve its details", () => {
   assert.equal(messages.nativeRequestFailed("/run", 503), "Native API /run failed with HTTP 503");
   assert.equal(messages.nativeRequestFailed("/check", 404), "Native API /check failed with HTTP 404");

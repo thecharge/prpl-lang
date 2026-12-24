@@ -8,12 +8,12 @@ let runtime_cfg: Board<text> = board.open(`opencode_config`)
 let auth_vault: Board<text> = board.open(`opencode_auth`)
 let mcp_store: Board<text> = board.open(`opencode_mcp`)
 
-fn ensure_vault_key(): text {
+fn ensure_vault_key(): text? {
     let existing = board.get(auth_vault, `__vault_key__`)
     if existing != null {
         return existing
     }
-    let key = crypto.random_hex(32)
+    let key = crypto.random_hex(32) or return null
     board.put(auth_vault, `__vault_key__`, key)
     return key
 }
@@ -111,8 +111,9 @@ export fn provider_url(provider_id: text): text {
 
 /// Encrypt and store a provider API key in memory with ChaCha20-Poly1305.
 export fn seal_credential(provider_id: text, auth_type: text, secret: text): bool {
-    let nonce = crypto.random_hex(12)
-    let ct = crypto.encrypt(ensure_vault_key(), nonce, secret) or return false
+    let key = ensure_vault_key() or return false
+    let nonce = crypto.random_hex(12) or return false
+    let ct = crypto.encrypt(key, nonce, secret) or return false
     board.put(auth_vault, `cred:{provider_id}`, json.format({
                 type: auth_type,
                 nonce: nonce,
@@ -133,7 +134,8 @@ export fn unseal_credential(provider_id: text): text {
     if nonce == null || ct == null {
         return ``
     }
-    return crypto.decrypt(ensure_vault_key(), `{nonce}`, `{ct}`) or ``
+    let key = ensure_vault_key() or return ``
+    return crypto.decrypt(key, `{nonce}`, `{ct}`) or ``
 }
 
 /// Check if a slash command is registered in opencode.json.

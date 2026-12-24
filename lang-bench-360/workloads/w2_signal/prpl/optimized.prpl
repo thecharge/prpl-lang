@@ -1,0 +1,127 @@
+use `std/mem`
+use `std/bits`
+use `std/text`
+
+fn mix64(x0: int): int {
+    let x1 = bits.xor(x0, bits.shr(x0, 30))
+    let x2 = bits.wrap_mul(x1, -4658895280553007687)
+    let x3 = bits.xor(x2, bits.shr(x2, 27))
+    let x4 = bits.wrap_mul(x3, -7723592293110705685)
+    return bits.xor(x4, bits.shr(x4, 31))
+}
+
+@allow_mutation(`hex formatting`)
+fn hex64(v: int): text {
+    let digits = `0123456789abcdef`
+    let mut out = ``
+    for i in 0..16 {
+        let d = bits.and(bits.shr(v, (15 - i) * 4), 15)
+        out = out + text.slice(digits, d, d + 1)
+    }
+    return out
+}
+
+fn ashr3(diff: int): int {
+    if diff >= 0 { return bits.shr(diff, 3) }
+    return -div(-diff + 7, 8)
+}
+
+fn next_fsm_state(prev: int, is_anom: bool, cd: int): int {
+    if prev == 0 {
+        if is_anom { return 1 }
+        return 0
+    }
+    if prev == 1 {
+        if is_anom { return 2 }
+        return 0
+    }
+    if prev == 2 { return 3 }
+    if cd <= 1 { return 0 }
+    return 3
+}
+
+fn refill_tokens(cur: int, dt: int): int {
+    let nt = cur + div(dt, 20)
+    if nt > 100 { return 100 }
+    return nt
+}
+
+fn next_cooldown(prev: int, cd: int): int {
+    if prev == 2 { return 4 }
+    if prev == 3 { return cd - 1 }
+    return cd
+}
+
+fn calc_val(rng: int, i: int): int {
+    let base = bits.shr(rng, 40) % 1000
+    if bits.and(i, 255) < 12 { return base + 900 }
+    return base
+}
+
+@allow_mutation(`unboxed signal pipeline`)
+fn run_signal_opt(n_events: int) {
+    let mut windows = fill(512, 0)
+    let mut win_sum = fill(16, 0)
+    let mut win_idx = fill(16, 0)
+    let mut win_count = fill(16, 0)
+    let mut ema_q16 = fill(16, 32768000)
+    let mut tokens = fill(16, 100)
+    let mut last_ts = fill(16, 0)
+    let mut state = fill(16, 0)
+    let mut cooldown = fill(16, 0)
+    let mut alerts = 0
+    let mut suppressed = 0
+    let mut transitions = 0
+    let mut checksum = -7046029254386353131
+    let mut rng = 1311768467463790320
+    for i in 0..n_events {
+        rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
+        let sid = bits.and(bits.shr(rng, 32), 15)
+        let val = calc_val(rng, i)
+        let ts = bits.shl(i, 1)
+        let dt = ts - last_ts[sid]
+        if dt >= 20 {
+            tokens[sid] = refill_tokens(tokens[sid], dt)
+            last_ts[sid] = ts
+        }
+        let widx = win_idx[sid]
+        let woff = bits.shl(sid, 5) + widx
+        let wc = win_count[sid]
+        let mut ws = win_sum[sid]
+        let mut win_avg = 0
+        if wc == 32 { ws = ws - windows[woff] + val } else { win_count[sid] = wc + 1 }
+        if wc == 32 { win_avg = bits.shr(ws, 5) } else { ws = ws + val }
+        if wc < 32 { win_avg = div(ws, wc + 1) }
+        windows[woff] = val
+        win_sum[sid] = ws
+        win_idx[sid] = bits.and(widx + 1, 31)
+        let new_ema = ema_q16[sid] + ashr3(bits.shl(val, 16) - ema_q16[sid])
+        ema_q16[sid] = new_ema
+        let ema_int = bits.shr(new_ema, 16)
+        let prev = state[sid]
+        let nxt = next_fsm_state(prev, val > win_avg + 350 && ema_int > 520, cooldown[sid])
+        state[sid] = nxt
+        if nxt != prev { transitions = transitions + 1 }
+        if prev == 1 && nxt == 2 {
+            if tokens[sid] >= 10 {
+                tokens[sid] = tokens[sid] - 10
+                alerts = alerts + 1
+                checksum = bits.xor(checksum, mix64(bits.xor(bits.xor(i, bits.shl(sid, 24)), ema_int)))
+            } else { suppressed = suppressed + 1 }
+        }
+        cooldown[sid] = next_cooldown(prev, cooldown[sid])
+    }
+    let mut final_ema = 0
+    for s in 0..16 { final_ema = final_ema + bits.shr(ema_q16[s], 16) }
+    print(`W2 events={n_events} alerts={alerts} suppressed={suppressed} transitions={transitions} final_ema={final_ema} checksum={hex64(checksum)}`)
+}
+
+@allow_mutation(`cli arg parse`)
+export fn main(args: text[]) {
+    let mut n = 2000000
+    if len(args) > 0 { n = args[0] as int or 2000000 }
+    mem.limit(14<MB>) {
+        run_signal_opt(n)
+        return true
+    } or exit `memory limit exceeded`
+}

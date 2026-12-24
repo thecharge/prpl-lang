@@ -43,8 +43,8 @@ pub fn decode(input: &str, format: &str) -> Result<Value, String> {
 
 // The CSV reader accepts malformed quotes for compatibility with loose CSV files.
 // Typed files require an unambiguous end for each quoted cell.
-fn check_quotes(input: &str, delimiter: u8) -> Result<(), String> {
-    let mut bytes = input.bytes().peekable();
+fn check_quotes(input: impl Iterator<Item = u8>, delimiter: u8) -> Result<(), String> {
+    let mut bytes = input.peekable();
     let mut at_start = true;
     let mut quoted = false;
     let mut closed = false;
@@ -72,11 +72,58 @@ fn check_quotes(input: &str, delimiter: u8) -> Result<(), String> {
     }
 }
 
+struct Chunks<'a> {
+    remaining: std::vec::IntoIter<&'a str>,
+    current: &'a [u8],
+}
+
+impl std::io::Read for Chunks<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let mut count = 0;
+        while count < buf.len() {
+            if self.current.is_empty() {
+                let Some(next) = self.remaining.next() else {
+                    break;
+                };
+                self.current = next.as_bytes();
+            }
+            count += self.current.read(&mut buf[count..])?;
+        }
+        Ok(count)
+    }
+}
+
+/// Validate quoting across chunk boundaries, then stream a header and records into a typed consumer.
+pub fn csv_rows(
+    mut chunks: Vec<&str>,
+    mut consume: impl FnMut(&csv::StringRecord) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    use prpl_diag::native::FRAME_CSV;
+    if let Some(first) = chunks.iter_mut().find(|s| !s.is_empty()) {
+        *first = first.strip_prefix('\u{feff}').unwrap_or(first);
+    }
+    check_quotes(chunks.iter().flat_map(|s| s.bytes()), b',').map_err(|_| FRAME_CSV)?;
+    let source = Chunks {
+        remaining: chunks.into_iter(),
+        current: &[],
+    };
+    let mut reader = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .from_reader(source);
+    let mut row = csv::StringRecord::new();
+    while reader.read_record(&mut row).map_err(|_| FRAME_CSV)? {
+        consume(&row)?;
+    }
+    Ok(())
+}
+
 fn decode_table(input: &str, separator: u8) -> Result<Value, String> {
     if input.is_empty() {
         return Ok(Value::Array(Vec::new()));
     }
-    check_quotes(input, separator)?;
+    // The CSV reader consumes one initial UTF-8 marker before the first field.
+    let content = input.strip_prefix('\u{feff}').unwrap_or(input);
+    check_quotes(content.bytes(), separator)?;
     let mut reader = csv::ReaderBuilder::new()
         .delimiter(separator)
         .from_reader(input.as_bytes());

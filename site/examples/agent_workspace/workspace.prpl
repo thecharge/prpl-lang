@@ -1,0 +1,43 @@
+// Leave room for host borders, the process meter, keyboard help and a spare column.
+export fn pane_width(cols: int): int {
+    if cols < 24 { return 0 }
+    return cols > 513? 512: cols - 1
+}
+
+export fn pane_height(rows: int): int {
+    if rows < 5 { return 0 }
+    return rows > 259? 256: rows - 3
+}
+
+// A busy logical core measures 100 percent. A new process needs a new baseline.
+export fn sample_cpu(first: int, second: int, elapsed_ns: int, hz: int, same_process: bool): float {
+    if !same_process || first < 0 || second < first || elapsed_ns <= 0 || hz <= 0 { return -1.0 }
+    return float(second - first) * 100000000000.0 / (float(elapsed_ns) * float(hz))
+}
+
+export fn stop_key(key: int): bool {
+    return key == 29
+}
+
+// Each pane has an independent PTY and prompt. Ctrl+F advances to the next open pane.
+export fn next_pane(active: int, count: int, mask: int): int {
+    if count < 1 || count > 4 { return -1 }
+    for step in 1..=count {
+        let candidate = (active + step) % count
+        if (mask & (1 << candidate)) != 0 { return candidate }
+    }
+    return -1
+}
+
+export fn pane_action(key: int, chat: bool): int {
+    if stop_key(key) { return 1 }
+    if chat && key == 6 { return 2 }
+    if chat && key == 7 { return 3 }
+    return 0
+}
+
+// Keep the highest observed resident count even if the kernel's estimate falls.
+export fn peak_kib(earlier: int, reported: int, current: int): int {
+    let high = reported > current? reported: current
+    return high > earlier? high: earlier
+}

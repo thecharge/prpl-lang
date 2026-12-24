@@ -1,13 +1,14 @@
 # Decorators, Code Quality, Spell Check & Profiling
 
-PRPL embeds decorators, architectural quality gates, spell checking, and native profiling directly into the toolchain.
+Which check reports a long function, and which one reports a spelling mistake?
+Set a line limit in `pkg.toml` for the first check. Use the [spelling example](package-spelling.md) for the second.
 
 ```mermaid
 flowchart LR
-  Code["Source File"] --> Expand["@decorator Sandbox"]
-  Expand --> Quality["[compliance] Gate (E017)"]
-  Code --> Spell["prpl spell + LSP W010"]
-  Quality --> Build["Compile & prpl profile"]
+  Long["Function over the line limit"] --> Check["prpl check"]
+  Check --> Quality["E017"]
+  Typo["Misspelled word in a comment"] --> Spell["prpl spell"]
+  Spell --> Warning["W010"]
 ```
 
 ## Built-In & Custom `@decorator` Sandbox

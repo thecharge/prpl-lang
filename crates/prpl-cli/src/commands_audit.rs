@@ -15,6 +15,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod board;
+
 pub(crate) fn cmd_about() -> u8 {
     println!("PRPL {}", prpl_stdlib::PRPL_VERSION);
     println!("{}", prpl_stdlib::PRPL_ABOUT);
@@ -346,6 +348,9 @@ fn collect_subjects_rec(
 }
 
 pub(crate) fn cmd_config(args: &[String]) -> u8 {
+    if args.iter().any(|arg| arg == "--board") {
+        return board::report(args);
+    }
     let manifest = prpl_config::CompilerConfigManifest::default();
     if args.iter().any(|a| a == "--json") {
         println!("{}", manifest.to_json_pretty());

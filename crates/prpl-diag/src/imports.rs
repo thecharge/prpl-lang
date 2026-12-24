@@ -2,6 +2,20 @@
 
 use crate::Diagnostic;
 
+/// A use declaration must resolve to a package containing production sources.
+pub fn unresolved(source: &str, line: usize, span: crate::Span, path: &str) -> Diagnostic {
+    let mut diagnostic = Diagnostic::error(
+        crate::code::E002,
+        source,
+        line,
+        format!("cannot resolve package '{path}'"),
+        "This import has no matching package with readable PRPL source.",
+        "Declare the dependency in pkg.toml or correct the package path in use.",
+    );
+    diagnostic.span = Some(span);
+    diagnostic
+}
+
 /// Invalid lock syntax.
 pub fn invalid_lock_syntax(source: impl Into<String>, source_line: usize) -> Diagnostic {
     Diagnostic::error(
@@ -68,6 +82,24 @@ pub fn missing_capability(
     )
 }
 
+/// Circular import with participating edges and ranked repairs (`C7`).
+pub fn circular_import_detailed(
+    source: impl Into<String>,
+    source_line: usize,
+    chain: &str,
+    edges: &str,
+    repairs: &str,
+) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E013,
+        source,
+        source_line,
+        format!("circular package import: {chain}"),
+        format!("Participating import edges: {edges}"),
+        repairs,
+    )
+}
+
 /// Circular import.
 pub fn circular_import(source: impl Into<String>, source_line: usize) -> Diagnostic {
     Diagnostic::error(
@@ -124,6 +156,36 @@ pub fn private_type(
         format!("{member} is not marked export in package {module}."),
         format!("Add `export` before type {member} in package {module}."),
     )
+}
+
+/// Two different imported packages export the same enum name.
+pub fn ambiguous_enum(
+    file: &str,
+    line: usize,
+    name: &str,
+    first: &str,
+    second: &str,
+) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E014,
+        file,
+        line,
+        format!("enum name '{name}' is ambiguous"),
+        format!("Both '{first}' and '{second}' export that enum name."),
+        "Use the package name when selecting an enum choice.",
+    )
+}
+
+/// Describe the permission required by a standard module import.
+pub fn module_capability(file: &str, line: usize, cap: &str, path: &str) -> Diagnostic {
+    let hint = match cap {
+        "fs:read" => {
+            "Add fs = \"read\" (or \"write\") under [capabilities] in pkg.toml.".to_owned()
+        }
+        "fs:write" => "Add fs = \"write\" under [capabilities] in pkg.toml.".to_owned(),
+        other => format!("Add {other} = true under [capabilities] in pkg.toml."),
+    };
+    missing_capability(file, line, cap, path, hint)
 }
 
 /// Explain which permission the owning package must grant for a free call.

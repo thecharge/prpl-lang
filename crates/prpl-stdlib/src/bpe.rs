@@ -1,15 +1,27 @@
 //! Pure-Rust Byte-Level BPE tokenizer (`std/bpe`) compatible with Hugging Face `tokenizer.json`.
 //! Supports up to 16 concurrent model handles and GPT-2 / Llama-3 contraction pre-tokenization.
 
+mod model;
+mod pipeline;
+mod queue;
+#[cfg(test)]
+mod tests;
+mod unicode;
+pub use model::last_error;
+
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 struct BpeModel {
     vocab: HashMap<String, i64>,
     id_to_tok: HashMap<i64, String>,
-    merges: HashMap<(String, String), usize>,
+    merges: HashMap<(i64, i64), (usize, i64)>,
+    cached_bytes: usize,
     cache: HashMap<Vec<u8>, Vec<i64>>,
     gpt2_contractions: bool,
+    whole: bool,
+    nfc: bool,
+    special: Option<i64>,
 }
 
 impl BpeModel {
@@ -18,14 +30,19 @@ impl BpeModel {
             vocab: HashMap::new(),
             id_to_tok: HashMap::new(),
             merges: HashMap::new(),
+            cached_bytes: 0,
             cache: HashMap::new(),
             gpt2_contractions: false,
+            whole: false,
+            nfc: false,
+            special: None,
         }
     }
 }
 
 struct BpeRegistry {
     models: Vec<BpeModel>,
+    generations: [i64; 16],
     b2u: [String; 256],
     u2b: HashMap<char, u8>,
 }
@@ -60,6 +77,7 @@ fn global_bpe() -> &'static Mutex<BpeRegistry> {
         let (b2u, u2b) = build_byte_tables();
         Mutex::new(BpeRegistry {
             models: vec![BpeModel::new()],
+            generations: [0; 16],
             b2u,
             u2b,
         })
@@ -95,21 +113,18 @@ fn match_gpt2_contraction(bs: &[u8], pos: usize) -> Option<usize> {
     if bs.get(pos) != Some(&b'\'') {
         return None;
     }
-    let c1 = bs.get(pos + 1)?.to_ascii_lowercase();
+    let c1 = *bs.get(pos + 1)?;
     if matches!(c1, b's' | b't' | b'm' | b'd') {
         return Some(pos + 2);
     }
-    let c2 = bs.get(pos + 2)?.to_ascii_lowercase();
+    let c2 = *bs.get(pos + 2)?;
     if matches!((c1, c2), (b'r' | b'v', b'e') | (b'l', b'l')) {
         return Some(pos + 3);
     }
     None
 }
 
-fn advance_piece(bs: &[u8], pos: usize, gpt2: bool) -> usize {
-    if gpt2 && let Some(end) = match_gpt2_contraction(bs, pos) {
-        return end;
-    }
+fn advance_piece(bs: &[u8], pos: usize) -> usize {
     let n = bs.len();
     let body = if bs[pos] == b' ' && pos + 1 < n && !is_ws(bs[pos + 1]) {
         pos + 1
@@ -128,76 +143,26 @@ fn bpe_piece(model: &mut BpeModel, b2u: &[String; 256], piece: &[u8]) -> Vec<i64
     if let Some(hit) = model.cache.get(piece) {
         return hit.clone();
     }
-    let mut syms: Vec<String> = piece.iter().map(|&b| b2u[usize::from(b)].clone()).collect();
-    while syms.len() >= 2 {
-        let mut best_i = None;
-        let mut best_r = usize::MAX;
-        for i in 0..(syms.len() - 1) {
-            if let Some(&r) = model.merges.get(&(syms[i].clone(), syms[i + 1].clone()))
-                && r < best_r
-            {
-                best_r = r;
-                best_i = Some(i);
-            }
-        }
-        let Some(idx) = best_i else {
-            break;
-        };
-        let merged = format!("{}{}", syms[idx], syms[idx + 1]);
-        syms[idx] = merged;
-        syms.remove(idx + 1);
-    }
-    let ids: Vec<i64> = syms
+    let base = piece
         .iter()
-        .map(|s| *model.vocab.get(s).unwrap_or(&0))
+        .map(|&b| model.vocab.get(&b2u[usize::from(b)]).copied().unwrap_or(0))
         .collect();
-    model.cache.insert(piece.to_vec(), ids.clone());
+    let ids = queue::merge(model, base);
+    if piece.len() <= 256 {
+        let cost = piece.len() + std::mem::size_of_val(ids.as_slice());
+        if model.cached_bytes + cost > 1024 * 1024 || model.cache.len() >= 16384 {
+            model.cache.clear();
+            model.cached_bytes = 0;
+        }
+        model.cache.insert(piece.to_vec(), ids.clone());
+        model.cached_bytes += cost;
+    }
     ids
-}
-
-fn parse_merges(arr: &[serde_json::Value]) -> HashMap<(String, String), usize> {
-    let mut out = HashMap::with_capacity(arr.len());
-    for (rank, m) in arr.iter().enumerate() {
-        if let Some(pair) = m.as_array()
-            && pair.len() == 2
-            && let (Some(a), Some(b)) = (pair[0].as_str(), pair[1].as_str())
-        {
-            out.insert((a.to_owned(), b.to_owned()), rank);
-        } else if let Some(s) = m.as_str()
-            && let Some((a, b)) = s.split_once(' ')
-        {
-            out.insert((a.to_owned(), b.to_owned()), rank);
-        }
-    }
-    out
-}
-
-fn parse_model_from_file(path: &str) -> Option<BpeModel> {
-    let raw = std::fs::read_to_string(path).ok()?;
-    let doc = serde_json::from_str::<serde_json::Value>(&raw).ok()?;
-    let root = doc.get("model").unwrap_or(&doc);
-    let v_obj = root.get("vocab").and_then(serde_json::Value::as_object)?;
-    let m_arr = root.get("merges").and_then(serde_json::Value::as_array)?;
-    let mut model = BpeModel::new();
-    if let Some(pt) = doc.get("pre_tokenizer")
-        && pt.get("type").and_then(serde_json::Value::as_str) == Some("ByteLevel")
-        && pt.get("use_regex").and_then(serde_json::Value::as_bool) == Some(true)
-    {
-        model.gpt2_contractions = true;
-    }
-    for (tok, id_val) in v_obj {
-        if let Some(id) = id_val.as_i64() {
-            model.vocab.insert(tok.clone(), id);
-            model.id_to_tok.insert(id, tok.clone());
-        }
-    }
-    model.merges = parse_merges(m_arr);
-    Some(model)
 }
 
 /// Load a Hugging Face `tokenizer.json` into default handle `0` and return vocab size.
 pub fn load_file(path: &str) -> i64 {
-    let Some(model) = parse_model_from_file(path) else {
+    let Some(model) = model::load(path) else {
         return -1;
     };
     let n = i64::try_from(model.vocab.len()).unwrap_or(0);
@@ -210,18 +175,45 @@ pub fn load_file(path: &str) -> i64 {
 
 /// Load a Hugging Face `tokenizer.json` into a new multi-model slot and return its handle ID.
 pub fn load_handle(path: &str) -> i64 {
-    let Some(model) = parse_model_from_file(path) else {
+    let Some(model) = model::load(path) else {
         return -1;
     };
     let Ok(mut reg) = global_bpe().lock() else {
         return -1;
     };
-    if reg.models.len() >= 16 {
+    let slot = (1..16).find(|&index| {
+        reg.generations[index] <= i64::MAX - 32
+            && reg.models.get(index).is_none_or(|m| m.vocab.is_empty())
+    });
+    let Some(slot) = slot else {
+        model::set_error(prpl_diag::native::BPE_HANDLES);
         return -1;
+    };
+    if slot == reg.models.len() {
+        reg.models.push(model);
+    } else {
+        reg.models[slot] = model;
     }
-    let handle = i64::try_from(reg.models.len()).unwrap_or(-1);
-    reg.models.push(model);
-    handle
+    reg.generations[slot] + i64::try_from(slot).unwrap_or_default()
+}
+
+fn live_slot(reg: &BpeRegistry, handle: i64) -> Option<usize> {
+    let slot = usize::try_from(handle % 16).ok()?;
+    let model = reg.models.get(slot)?;
+    (!model.vocab.is_empty() && handle - handle % 16 == reg.generations[slot]).then_some(slot)
+}
+
+/// Close a loaded handle. Handle zero belongs to the default model.
+pub fn close(handle: i64) -> bool {
+    let Ok(mut reg) = global_bpe().lock() else {
+        return false;
+    };
+    let Some(slot) = live_slot(&reg, handle).filter(|slot| *slot != 0) else {
+        return false;
+    };
+    reg.models[slot] = BpeModel::new();
+    reg.generations[slot] += 16;
+    true
 }
 
 /// Return loaded default vocabulary size.
@@ -231,29 +223,102 @@ pub fn vocab_size() -> i64 {
     })
 }
 
-/// Encode arbitrary UTF-8 text using a specific multi-model handle.
-pub fn encode_with(handle: i64, input: &str) -> Vec<i64> {
+fn segment(model: &mut BpeModel, table: &[String; 256], piece: &str, out: &mut Vec<i64>) {
+    let bs = piece.as_bytes();
+    let mut pos = 0;
+    while pos < bs.len() {
+        let end = if model.whole {
+            bs.len()
+        } else if model.gpt2_contractions {
+            match_gpt2_contraction(bs, pos)
+                .unwrap_or_else(|| pos + unicode::boundary(&piece[pos..]))
+        } else {
+            advance_piece(bs, pos)
+        };
+        out.extend(bpe_piece(model, table, &bs[pos..end]));
+        pos = end;
+    }
+}
+
+fn encode_row(model: &mut BpeModel, table: &[String; 256], input: &str, literal: bool) -> Vec<i64> {
+    let mut out = Vec::with_capacity(input.len() / 2);
+    if let Some(id) = model.special.filter(|_| !literal) {
+        for (i, piece) in input.split(pipeline::END).enumerate() {
+            if i > 0 {
+                out.push(id);
+            }
+            segment(model, table, piece, &mut out);
+        }
+    } else {
+        segment(model, table, input, &mut out);
+    }
+    out
+}
+
+fn run(handle: i64, input: &str, literal: bool, offsets: Option<bool>) -> Vec<i64> {
     let Ok(mut reg) = global_bpe().lock() else {
         return Vec::new();
     };
-    let Ok(idx) = usize::try_from(handle) else {
+    let Some(idx) = live_slot(&reg, handle) else {
         return Vec::new();
     };
-    if idx >= reg.models.len() {
-        return Vec::new();
+    let BpeRegistry { models, b2u, .. } = &mut *reg;
+    let model = &mut models[idx];
+    let mapped = model.nfc.then(|| unicode::nfc(input));
+    let normalized = mapped.as_ref().map_or(input, |x| x.0.as_str());
+    let ids = encode_row(model, b2u, normalized, literal);
+    let Some(original) = offsets else {
+        return ids;
+    };
+    let mut pairs = Vec::with_capacity(ids.len() * 2);
+    let mut start = 0;
+    for id in ids {
+        let end = start + model.id_to_tok[&id].chars().count();
+        let range = if original && let Some((_, ranges)) = &mapped {
+            ranges[start..end]
+                .iter()
+                .fold(ranges[start].clone(), |r, p| {
+                    r.start.min(p.start)..r.end.max(p.end)
+                })
+        } else {
+            unicode::align(normalized, start, end)
+        };
+        pairs.push(i64::try_from(range.start).unwrap_or_default());
+        pairs.push(i64::try_from(range.end).unwrap_or_default());
+        start = end;
     }
-    let reg_ref = &mut *reg;
-    let model = &mut reg_ref.models[idx];
-    let b2u = &reg_ref.b2u;
-    let bs = input.as_bytes();
-    let mut out = Vec::with_capacity(bs.len() / 2);
-    let mut pos = 0;
-    while pos < bs.len() {
-        let end = advance_piece(bs, pos, model.gpt2_contractions);
-        out.extend(bpe_piece(model, b2u, &bs[pos..end]));
-        pos = end;
-    }
-    out
+    pairs
+}
+
+/// Encode both sequences under one model snapshot and return the split index.
+pub fn encode_pair(handle: i64, first: &str, second: &str) -> Option<(Vec<i64>, usize)> {
+    let mut reg = global_bpe().lock().ok()?;
+    let idx = live_slot(&reg, handle)?;
+    let BpeRegistry { models, b2u, .. } = &mut *reg;
+    let model = &mut models[idx];
+    let mut encode_one = |text: &str| {
+        let normalized = model.nfc.then(|| unicode::nfc(text).0);
+        encode_row(model, b2u, normalized.as_deref().unwrap_or(text), false)
+    };
+    let mut ids = encode_one(first);
+    let boundary = ids.len();
+    ids.extend(encode_one(second));
+    Some((ids, boundary))
+}
+
+/// Encode using a specific model handle.
+pub fn encode_with(handle: i64, input: &str) -> Vec<i64> {
+    run(handle, input, false, None)
+}
+
+/// Encode special marker text as ordinary input.
+pub fn encode_literal(handle: i64, input: &str) -> Vec<i64> {
+    run(handle, input, true, None)
+}
+
+/// Return half-open byte ranges, flattened as successive start and end pairs.
+pub fn offsets(handle: i64, input: &str, original: bool) -> Vec<i64> {
+    run(handle, input, false, Some(original))
 }
 
 /// Encode arbitrary UTF-8 text using default handle `0`.
@@ -261,7 +326,7 @@ pub fn encode(input: &str) -> Vec<i64> {
     encode_with(0, input)
 }
 
-/// Encode `sep`-delimited text segments into one flat token-ID list with `-1` separators.
+/// Encode delimited text into one flat token-ID list with -1 separators.
 pub fn encode_flat(joined: &str, sep: &str) -> Vec<i64> {
     if sep.is_empty() {
         return encode(joined);
@@ -269,50 +334,123 @@ pub fn encode_flat(joined: &str, sep: &str) -> Vec<i64> {
     let Ok(mut reg) = global_bpe().lock() else {
         return Vec::new();
     };
-    let reg_ref = &mut *reg;
-    let model = &mut reg_ref.models[0];
-    let b2u = &reg_ref.b2u;
-    let mut out = Vec::with_capacity(joined.len() / 2);
-    for (idx, line) in joined.split(sep).enumerate() {
-        if idx > 0 {
+    let BpeRegistry { models, b2u, .. } = &mut *reg;
+    let model = &mut models[0];
+    if model.vocab.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (i, line) in joined.split(sep).enumerate() {
+        if i > 0 {
             out.push(-1);
         }
-        let bs = line.as_bytes();
-        let mut pos = 0;
-        while pos < bs.len() {
-            let end = advance_piece(bs, pos, model.gpt2_contractions);
-            out.extend(bpe_piece(model, b2u, &bs[pos..end]));
-            pos = end;
-        }
+        let normalized = model.nfc.then(|| unicode::nfc(line).0);
+        out.extend(encode_row(
+            model,
+            b2u,
+            normalized.as_deref().unwrap_or(line),
+            false,
+        ));
     }
     out
 }
 
 /// Decode BPE token IDs back into exact original UTF-8 text using a specific handle.
 pub fn decode_with(handle: i64, ids: &[i64]) -> String {
+    model::set_error(prpl_diag::native::BPE_HANDLES);
     let Ok(reg) = global_bpe().lock() else {
         return String::new();
     };
-    let Ok(idx) = usize::try_from(handle) else {
+    let Some(idx) = live_slot(&reg, handle) else {
         return String::new();
     };
     let Some(model) = reg.models.get(idx) else {
         return String::new();
     };
-    let mut out_bytes = Vec::with_capacity(ids.len() * 4);
+    model::set_error(prpl_diag::native::BPE_IDS);
+    let mut out_bytes = Vec::with_capacity(ids.len());
     for id in ids {
-        if let Some(tok) = model.id_to_tok.get(id) {
-            for ch in tok.chars() {
-                if let Some(&b) = reg.u2b.get(&ch) {
-                    out_bytes.push(b);
-                }
-            }
+        let Some(tok) = model.id_to_tok.get(id) else {
+            return String::new();
+        };
+        for ch in tok.chars() {
+            let Some(&byte) = reg.u2b.get(&ch) else {
+                return String::new();
+            };
+            out_bytes.push(byte);
         }
     }
-    String::from_utf8_lossy(&out_bytes).into_owned()
+    model::set_error(prpl_diag::native::BPE_TEXT);
+    let Ok(text) = String::from_utf8(out_bytes) else {
+        return String::new();
+    };
+    if text.contains('\0') {
+        return String::new();
+    }
+    model::set_error("");
+    text
 }
 
 /// Decode BPE token IDs using default handle `0`.
 pub fn decode(ids: &[i64]) -> String {
     decode_with(0, ids)
+}
+
+#[cfg(test)]
+mod unit_tests {
+    use super::{BpeModel, advance_piece, encode_row, match_gpt2_contraction, matches_class};
+
+    #[test]
+    fn gpt2_contractions_match_and_reject_boundaries() {
+        for (input, pos, want) in [
+            (&b"it's"[..], 2, Some(4)),
+            (b"can't", 3, Some(5)),
+            (b"I'm", 1, Some(3)),
+            (b"I'd", 1, Some(3)),
+            (b"we're", 2, Some(5)),
+            (b"I've", 1, Some(4)),
+            (b"I'll", 1, Some(4)),
+            (b"as", 0, None),
+            (b"a'xy", 1, None),
+            (b"'r", 0, None),
+            (b"'", 0, None),
+        ] {
+            assert_eq!(match_gpt2_contraction(input, pos), want);
+        }
+    }
+
+    #[test]
+    fn piece_boundaries_and_byte_classes() {
+        assert!(matches_class(1, b'a') && matches_class(1, b'_') && !matches_class(1, b'!'));
+        assert!(matches_class(2, b'7') && !matches_class(2, b'a'));
+        assert!(matches_class(3, b'!') && !matches_class(3, b'a'));
+        assert!(matches_class(0, b' ') && !matches_class(0, b'a'));
+        for (input, want) in [
+            (&b" hi!"[..], 3),
+            (b" ", 1),
+            (b"  a", 2),
+            (b" \ta", 2),
+            (b"!hi", 1),
+            (b"hi!", 2),
+        ] {
+            assert_eq!(advance_piece(input, 0), want);
+        }
+    }
+
+    #[test]
+    fn encode_row_handles_special_separator_and_literal_mode() {
+        let (b2u, _) = super::build_byte_tables();
+        let mut model = BpeModel::new();
+        for (i, ch) in ['a', 'b'].iter().enumerate() {
+            let tok = b2u[usize::from(*ch as u8)].clone();
+            model.vocab.insert(tok, i64::try_from(i + 1).unwrap());
+        }
+        model.special = Some(99);
+        let joined = format!("a{}b", super::pipeline::END);
+        assert_eq!(encode_row(&mut model, &b2u, &joined, false), vec![1, 99, 2]);
+        let literal_ids = encode_row(&mut model, &b2u, &joined, true);
+        assert!(!literal_ids.is_empty() && !literal_ids.contains(&99));
+        assert_eq!(encode_row(&mut model, &b2u, "ab", true), vec![1, 2]);
+        assert_eq!(encode_row(&mut model, &b2u, "ab", false), vec![1, 2]);
+    }
 }

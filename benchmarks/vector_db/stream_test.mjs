@@ -64,6 +64,8 @@ await server([...command,"--tight"],async port => {
   const post = (body,status,header) => send(port,"POST","/ingest",body,status,header);
   await post("",413,"Content-Length: 1048577");
   await post(JSON.stringify({batch:{vectors:[Array(2000).fill(0.5)]}}),413);
+  await post(JSON.stringify({batch:{vectors:[Array(2000).fill(0.5)]}}, null, 2),413);
+  await post('{"batch":{"vectors":[[' + Array(2000).fill("5e-1").join(",") + ']]}}',413);
   const split = '{"label":"🌍\\u00df","batch":{"vectors":[[1.25e-1,0.875]]}}';
   assert.deepEqual(await post(split,200),{rows:1,dimensions:2,checksum:1});
 });

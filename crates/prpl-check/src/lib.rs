@@ -2,6 +2,7 @@
 //! for PRPL (`S-LVL-1..4`, `S-TYP-1..35`, `S-CHK-1..8`, `S-CMP-1..6`, `S-SEC-1..5`,
 //! `S-SET-1..8`, `S-MEM-14..23`, `S-EXE-3`).
 
+mod call_result;
 mod checker;
 #[cfg(test)]
 mod checker_tests;
@@ -9,9 +10,11 @@ pub mod cluster;
 pub mod compliance;
 mod expr_check;
 pub mod levels;
+pub mod lint;
 pub mod memory;
 pub mod soundness;
 mod stmt_check;
+pub mod test_tiers;
 mod text_refinement;
 pub mod units;
 
@@ -132,16 +135,37 @@ pub struct CheckResult {
 
 /// Statically check a parsed PRPL `Program`.
 pub fn check_program(program: &Program, file: &str) -> CheckResult {
-    let mut checker = Checker::new(file);
+    check_linked_program(program, prpl_syntax::origins::Sources::single(file))
+}
+
+fn check_resolved(program: &Program, sources: prpl_syntax::origins::Sources<'_>) -> CheckResult {
+    let mut checker = Checker::new(sources.entry);
+    checker.sources = sources;
     checker.collect_decls(program);
     checker.check_items(program);
     checker.result
 }
 
-/// Run both type checkers and report each shared diagnostic once per occurrence.
+/// Compatibility entry point for callers that previously selected the extra checks.
 pub fn check_program_with_soundness(program: &Program, file: &str) -> CheckResult {
-    let mut result = check_program(program, file);
-    merge_diagnostics(&mut result.diags, check_soundness_passes(program, file));
+    check_program(program, file)
+}
+
+/// Preserve the original source for each declaration across both checking passes.
+pub fn check_linked_program(
+    program: &Program,
+    sources: prpl_syntax::origins::Sources<'_>,
+) -> CheckResult {
+    let resolved = soundness::words::resolve(program, sources.entry);
+    let mut result = check_resolved(&resolved, sources);
+    merge_diagnostics(
+        &mut result.diags,
+        soundness::check_resolved(&resolved, sources),
+    );
+    merge_diagnostics(
+        &mut result.diags,
+        lint::check_markers_and_lint(&resolved, sources.entry),
+    );
     result
 }
 
@@ -174,6 +198,24 @@ fn missing_record_field(
 mod tests {
     use super::*;
     use prpl_syntax::parse;
+
+    #[test]
+    fn shared_return_mismatch_is_reported_once_and_recovers() {
+        let bad = "fn pick(): int { return `text` }\n";
+        let check = |source: &str| {
+            let parsed = parse(source, "return.prpl");
+            assert!(parsed.diags.is_empty());
+            check_program_with_soundness(&parsed.program, "return.prpl").diags
+        };
+        let diags = check(bad);
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].code, "E005");
+        assert_eq!(
+            diags[0].why,
+            "The returned value does not match the function return type."
+        );
+        assert!(check(&bad.replace("`text`", "7")).is_empty());
+    }
 
     #[test]
     fn repeated_diagnostics_consume_only_matching_occurrences() {

@@ -4,7 +4,7 @@
 Enforces:
   1. ASD-STE100 + ISO 24495-1 (<=20 words/sentence, <=6 sentences/paragraph, Vale clean)
      across README.md, docs/guides/*.md, docs/llms.txt, and generated site/ HTML prose.
-  2. Valid Mermaid diagrams present in README.md and all required capability guides.
+  2. The README contains the executable starter. Required capability diagrams have valid headers.
   3. Zero broken links across built site/ HTML pages.
   4. Portal search_index.json covers all guides and reference pages.
   5. Required attribution and workspace version present.
@@ -20,7 +20,7 @@ from pathlib import Path
 
 from site_sources import ROOT, workspace_version
 from site_verification import SiteVerification
-from published_prose import check_html, published_html
+from published_prose import PublishedProse, check_html, published_html
 from reviewed_pages import INVENTORY, review_errors
 from check_prose import check_text
 
@@ -32,7 +32,7 @@ REQUIRED_GUIDES = [
     "ffi-and-interop.md",
     "gpu-and-embedded.md",
     "http-services.md",
-    "language-comparison.md",
+    "typed-csv.md",
     "logging-and-observability.md",
     "memory-and-cluster.md",
     "observability-otel.md",
@@ -42,12 +42,10 @@ REQUIRED_GUIDES = [
     "targets-and-os.md",
 ]
 MERMAID_REQUIRED = [
-    ROOT / "README.md",
     ROOT / "docs" / "guides" / "building-from-source.md",
     ROOT / "docs" / "guides" / "cli-reference.md",
     ROOT / "docs" / "guides" / "decorators-and-quality.md",
     ROOT / "docs" / "guides" / "http-services.md",
-    ROOT / "docs" / "guides" / "language-comparison.md",
     ROOT / "docs" / "guides" / "packages-and-deps.md",
     ROOT / "docs" / "guides" / "packaging-install.md",
     ROOT / "docs" / "guides" / "stdlib-reference.md",
@@ -65,6 +63,10 @@ VALID_MERMAID_PREFIXES = (
 
 
 def check_mermaid_blocks(errors: list[str]) -> None:
+    readme = (ROOT / "README.md").read_text()
+    guide = (ROOT / "docs/generated/first-project.md").read_text()
+    if readme.count(guide) != 1 or "#project=greeting" not in readme or "```mermaid" in readme:
+        errors.append("README must show the tested browser and local starter without speculative diagrams")
     fence_re = re.compile(r"```mermaid\n(.*?)```", re.S)
     for path in MERMAID_REQUIRED:
         if not path.is_file():
@@ -103,6 +105,13 @@ def check_site_and_attribution(errors: list[str]) -> None:
             if expected not in hrefs:
                 errors.append(f"search_index.json missing guide: {expected}")
 
+    legacy = "guides/language-comparison.html"
+    if not (site / legacy).is_file() or 'content="0;url=typed-csv.html"' not in (site / legacy).read_text():
+        errors.append("Missing CSV guide redirect for older bookmarks")
+    for path in [ROOT / "README.md", ROOT / "scripts/record_demos.mjs", site / "sitemap.xml",
+                 idx_path, site / "ide/docs_data.json", *published_html(site)]:
+        if path.is_file() and re.search(r"Choosing PRPL for a data tool|language-comparison\.(html|md)", path.read_text()):
+            errors.append(f"Retired comparison article linked from {path}")
     for rel in ("README.md", "site/index.html", "site/ide/index.html"):
         p = ROOT / rel
         if not p.is_file():
@@ -115,11 +124,31 @@ def check_site_and_attribution(errors: list[str]) -> None:
             errors.append(f"{rel} missing version '{workspace_version()}'")
 
 
+class HelpTableProse(PublishedProse):
+    """Keep Markdown sentence and paragraph checks for individual rendered cells."""
+
+    def inspect(self, value, line):
+        self.errors.extend(check_text(self.path, "\n" * (line - 1) + value))
+
+
+def check_help_text(path, markdown):
+    tables = HelpTableProse(path)
+    remaining = []
+    for line in markdown.splitlines():
+        if line.startswith('<div class="table-scroll"') and line.endswith("</table></div>"):
+            tables.feed(line)
+            line = ""
+        tables.feed("\n")
+        remaining.append(line)
+    tables.close()
+    return tables.errors + check_text(path, "\n".join(remaining))
+
+
 def check_ide_prose(errors: list[str]) -> None:
     ide = ROOT / "site" / "ide"
     bundle = json.loads((ide / "docs_data.json").read_text())
     for key in ("book", "syntax", "internals", "llms"):
-        errors.extend(check_text(f"ide/docs_data.json#{key}", bundle[key]))
+        errors.extend(check_help_text(f"ide/docs_data.json#{key}", bundle[key]))
     for entry in json.loads(bundle["kb_json"]):
         errors.extend(check_text(f"ide/docs_data.json#{entry['id']}", entry["summary"]))
     for project in json.loads((ide / "projects.json").read_text()):

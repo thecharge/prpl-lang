@@ -45,6 +45,9 @@ test `Explicit Errors, Enums, and Enum-Keyed Maps` {
     let mut extracted = 0
     if outcome is ParseOutcome.Ready(v) {
         extracted = v
+    } else if outcome is ParseOutcome.Missing(reason) {
+        assert(reason.len > 0, `missing values carry an explanation`)
+        extracted = fallback
     }
     let perms = map.new()
         |> map.set(role_key(Role.Admin), `read-write`)
@@ -63,4 +66,4 @@ Output:
 extracted=42 admin=read-write editor=none
 ```
 
-Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`f6164459e0ce`).
+Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`363b4c4734d8`).

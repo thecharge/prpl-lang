@@ -1,5 +1,7 @@
 //! Lossless storage for streamed numeric columns. Keep one bounded dictionary per decoder.
-use std::{collections::BTreeMap, ops::Index, sync::Arc};
+#[cfg(any(test, not(target_arch = "wasm32")))]
+use std::collections::BTreeMap;
+use std::{ops::Index, sync::Arc};
 
 /// An immutable float sequence. The representation never changes numeric precision.
 #[derive(Debug)]
@@ -8,12 +10,14 @@ pub struct FloatRow {
     codes: Option<Box<[u8]>>,
 }
 
+#[cfg(any(test, not(target_arch = "wasm32")))]
 #[derive(Default)]
 pub(crate) struct Dictionary {
     keys: BTreeMap<u64, u8>,
     values: Arc<Vec<f64>>,
 }
 
+#[cfg(any(test, not(target_arch = "wasm32")))]
 impl Dictionary {
     pub(crate) fn encode(&mut self, values: Vec<f64>) -> FloatRow {
         // Only try a byte dictionary if even a full dictionary fits within the raw size.
@@ -42,6 +46,12 @@ impl Dictionary {
 }
 
 impl FloatRow {
+    pub(crate) fn data_capacity(&self) -> usize {
+        self.values.capacity() * size_of::<f64>()
+            + self.codes.as_ref().map_or(0, |codes| codes.len())
+    }
+
+    #[cfg(any(test, not(target_arch = "wasm32")))]
     pub(crate) fn plain(values: Vec<f64>) -> Self {
         Self {
             values: Arc::new(values),
@@ -79,11 +89,13 @@ impl serde::Serialize for FloatRow {
 }
 
 /// Only weakly index live dictionary rows. Hash matches require bitwise equality.
+#[cfg(any(test, not(target_arch = "wasm32")))]
 #[derive(Default)]
 pub(crate) struct LiveRows {
     rows: std::collections::HashMap<u64, std::sync::Weak<FloatRow>>,
 }
 
+#[cfg(any(test, not(target_arch = "wasm32")))]
 impl LiveRows {
     pub(crate) fn share(&mut self, row: FloatRow) -> Arc<FloatRow> {
         use std::hash::{BuildHasher, Hasher};

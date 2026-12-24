@@ -1,7 +1,10 @@
 //! Package, versioning, profiling, and shell completion subcommands:
 //! `lock`, `version`, `profile`, and `completions`.
 
-use crate::commands_core::{find_flag_value, find_positional, print_diags, read_and_parse};
+use crate::commands_core::{
+    find_flag_value, find_positional, load_dir_cluster_and_compliance, print_diags,
+    resolve_effective_level,
+};
 use prpl_diag::cli_message;
 use prpl_pkg::{
     ApiSurface, BumpKind, FetchOptions, LOCKFILE_VERSION, LockedPackage, LockedRoot, LockedSource,
@@ -9,16 +12,19 @@ use prpl_pkg::{
     extract_api_surface, fetch_dependency_with_options, load_manifest, load_package,
     load_workspace, verify_frozen_lockfile,
 };
-use prpl_vm::{SimulatedAllocator, VmConfig, run_program};
+use prpl_vm::{VmConfig, run_bundle};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[allow(clippy::too_many_lines)]
 pub(crate) fn cmd_lock(args: &[String]) -> u8 {
     let frozen = args.iter().any(|a| a == "--frozen" || a == "--check");
     let upgrade = args.iter().any(|a| a == "--upgrade");
     let offline = args.iter().any(|a| a == "--offline");
-    let dir = Path::new(find_positional(args).unwrap_or("."));
+    let raw_dir = Path::new(find_positional(args).unwrap_or("."));
+    let root_dir = prpl_pkg::find_workspace_root(raw_dir);
+    let dir = root_dir.as_path();
     let lock_path = dir.join("prpl.lock");
 
     let manifest = match load_manifest(dir) {
@@ -134,6 +140,7 @@ fn resolve_local_lockfile(
                 });
             }
             collect_locked_deps(
+                dir,
                 &member.dir,
                 &member.manifest,
                 &cache_dir,
@@ -154,6 +161,7 @@ fn resolve_local_lockfile(
             });
         }
         collect_locked_deps(
+            dir,
             dir,
             manifest,
             &cache_dir,
@@ -177,8 +185,33 @@ fn resolve_local_lockfile(
     Ok((lock, cached_paths))
 }
 
+fn relative_path(from: &Path, to: &Path) -> String {
+    let from = std::fs::canonicalize(from).unwrap_or_else(|_| from.to_path_buf());
+    let to = std::fs::canonicalize(to).unwrap_or_else(|_| to.to_path_buf());
+    let f_parts: Vec<_> = from.components().collect();
+    let t_parts: Vec<_> = to.components().collect();
+    let common = f_parts
+        .iter()
+        .zip(&t_parts)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let mut out = PathBuf::new();
+    for _ in common..f_parts.len() {
+        out.push("..");
+    }
+    for part in &t_parts[common..] {
+        out.push(part);
+    }
+    if out.as_os_str().is_empty() {
+        ".".to_owned()
+    } else {
+        out.to_string_lossy().replace('\\', "/")
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn collect_locked_deps(
+    lock_dir: &Path,
     base_dir: &Path,
     manifest: &Manifest,
     cache_dir: &Path,
@@ -222,6 +255,13 @@ fn collect_locked_deps(
             .find(|f| f.package == identity || f.package == name)
             .map(|f| f.reason.clone());
         let child_deps: Vec<String> = dep_manifest.dependencies.keys().cloned().collect();
+        let source = match &fetched.source {
+            prpl_pkg::FetchedSource::Path { .. } => LockedSource {
+                path: Some(relative_path(lock_dir, &dep_dir)),
+                ..LockedSource::default()
+            },
+            other => LockedSource::from(other),
+        };
         locked_pkgs.insert(
             identity.clone(),
             LockedPackage {
@@ -231,7 +271,7 @@ fn collect_locked_deps(
                 license,
                 frozen: freeze_reason.is_some(),
                 freeze_reason,
-                source: LockedSource::from(&fetched.source),
+                source,
                 tree_sha256: fetched.tree_sha256,
                 artifact_sha256: fetched.artifact_sha256,
                 provenance: None,
@@ -242,6 +282,7 @@ fn collect_locked_deps(
         );
         cached_paths.insert(identity, dep_dir.clone());
         collect_locked_deps(
+            lock_dir,
             &dep_dir,
             &dep_manifest,
             cache_dir,
@@ -415,12 +456,6 @@ fn print_profile_report(
     otel_mode: &str,
     otel_out: Option<&Path>,
 ) {
-    let tree_peak = out.peak_bytes.max(out.probe.bytes);
-    let slab_peak = if tree_peak == 0 {
-        0
-    } else {
-        tree_peak.div_ceil(65_536) * 65_536
-    };
     let settings_src = if has_cluster {
         "cluster.toml"
     } else {
@@ -431,27 +466,25 @@ fn print_profile_report(
         None => "auto".to_owned(),
     };
     println!("profile:");
-    println!("  region peak: tree backend {tree_peak} bytes, slab backend {slab_peak} bytes");
+    println!(
+        "  region peak: {} backend {} bytes",
+        out.memory_backend, out.peak_bytes
+    );
     println!(
         "  settings: {settings_src}; memory {}, spill {}, scheduler {}, cores {cores_str}, telemetry {}",
         cluster.memory.backend, cluster.memory.spill, cluster.scheduler.mode, cluster.otel.mode
     );
     for (pkg, bytes) in &out.pkg_bytes {
-        let be = cluster
-            .memory
-            .packages
+        let be = out
+            .package_backends
             .get(pkg)
-            .map_or(cluster.memory.backend.as_str(), String::as_str);
+            .map_or(out.memory_backend.as_str(), String::as_str);
         println!("  package {pkg}: backend {be}, {bytes} bytes allocated");
     }
     if let Some(budget_str) = cluster.memory.budget.as_deref()
         && let Some(budget) = prpl_check::parse_budget_bytes(budget_str)
     {
-        let used_peak = if cluster.memory.backend == "slab" {
-            slab_peak
-        } else {
-            tree_peak
-        };
+        let used_peak = out.peak_bytes;
         let verdict = if used_peak <= budget {
             "within"
         } else {
@@ -488,18 +521,14 @@ fn print_profile_extras(out: &prpl_vm::VmOutcome, by_package: bool, show_slots: 
         }
     }
     if show_slots {
-        let mut sim = SimulatedAllocator::new(64, 65_536, true);
-        let r = sim.open_region("main", false);
-        let _ = sim.alloc_slot(r, out.probe.bytes.max(64), false);
-        let slots = sim.slot_profile();
+        let stats = out.slots;
         println!(
-            "slots: EMPTY={} LIVE={} PINNED={} SPILLED={} spill_events={} p99_pause_us={}",
-            slots.empty,
-            slots.live,
-            slots.pinned,
-            slots.spilled,
-            slots.spill_events,
-            slots.p99_pause_us
+            "slots: EMPTY={} LIVE={} peak={} acquired={} released={} (16-byte VM units)",
+            stats.peak - stats.live,
+            stats.live,
+            stats.peak,
+            stats.acquired,
+            stats.released
         );
     }
 }
@@ -537,9 +566,94 @@ fn build_folded_flamegraph(out: &prpl_vm::VmOutcome) -> String {
     folded
 }
 
+#[derive(Default)]
+struct NativeTotals {
+    peak_rss: u64,
+    thread_peak_charged_bytes: Option<u64>,
+    arena_resets: u64,
+    span_count: usize,
+    slots: serde_json::Value,
+    packages: BTreeMap<String, String>,
+    package_bytes: BTreeMap<String, u64>,
+}
+
+impl NativeTotals {
+    fn accept(&mut self, data: &[u8]) -> bool {
+        let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(data) else {
+            return false;
+        };
+        if parsed["slots"].is_object() {
+            self.slots = parsed["slots"].clone();
+            self.thread_peak_charged_bytes = parsed["thread_peak_charged_bytes"].as_u64();
+            return true;
+        }
+        if let (Some(name), Some(engine), Some(bytes)) = (
+            parsed["package"].as_str(),
+            parsed["engine"].as_str(),
+            parsed["arena_bytes"].as_u64(),
+        ) {
+            self.packages.insert(name.to_owned(), engine.to_owned());
+            self.package_bytes.insert(name.to_owned(), bytes);
+            return true;
+        }
+        if !parsed["trace_id"].is_string() || !parsed["span_id"].is_string() {
+            return false;
+        }
+        let attrs = &parsed["attributes"];
+        self.span_count += 1;
+        if let Some(rss) = attrs["rss_peak_bytes"].as_u64() {
+            self.peak_rss = self.peak_rss.max(rss);
+        }
+        if let Some(count) = attrs["arena_resets"].as_u64() {
+            self.arena_resets = self.arena_resets.max(count);
+        }
+        true
+    }
+}
+
+// Capture the runtime stream even in packages without permission to open a file.
+// Preserve ordinary diagnostics, including a partial line before a record separator.
+fn native_span_totals(stderr: &[u8], diagnostics: bool) -> NativeTotals {
+    let mut totals = NativeTotals::default();
+    for line in stderr.split_inclusive(|&byte| byte == b'\n') {
+        let mut visible = line;
+        if let Some(pos) = line.iter().rposition(|&b| b == 0x1e)
+            && totals.accept(&line[pos + 1..])
+        {
+            visible = &line[..pos];
+        }
+        if diagnostics && !visible.is_empty() {
+            eprint!("{}", String::from_utf8_lossy(visible));
+        }
+    }
+    totals
+}
+
+fn build_profile(path: &Path, args: &[String], bin: &Path) -> u8 {
+    let mut build_args = vec![
+        path.display().to_string(),
+        "-o".to_owned(),
+        bin.display().to_string(),
+        "--profile".to_owned(),
+        "native".to_owned(),
+    ];
+    if let Some(lvl) = find_flag_value(args, "--level") {
+        build_args.push("--level".to_owned());
+        build_args.push(lvl.to_owned());
+    }
+    if let Some(engine) = find_flag_value(args, "--mem-engine") {
+        build_args.extend(["--mem-engine".to_owned(), engine.to_owned()]);
+    }
+    if args.iter().any(|a| a == "--slots") {
+        build_args.push("--slots".to_owned());
+    }
+    crate::commands_core::cmd_build(&build_args)
+}
+
 fn run_native_profile(path: &Path, args: &[String], work_dir: &Path) -> u8 {
     let json_mode = args.iter().any(|a| a == "--json");
     let quiet = args.iter().any(|a| a == "--quiet");
+    let show_slots = args.iter().any(|a| a == "--slots");
     let tmp = match tempfile::tempdir() {
         Ok(t) => t,
         Err(e) => {
@@ -548,57 +662,47 @@ fn run_native_profile(path: &Path, args: &[String], work_dir: &Path) -> u8 {
         }
     };
     let bin = tmp.path().join("prpl_prof_bin");
-    let spans_path = tmp.path().join("spans.jsonl");
-    let mut build_args = vec![
-        path.display().to_string(),
-        "-o".to_owned(),
-        bin.display().to_string(),
-    ];
-    if let Some(lvl) = find_flag_value(args, "--level") {
-        build_args.push("--level".to_owned());
-        build_args.push(lvl.to_owned());
-    }
-    let bcode = crate::commands_core::cmd_build(&build_args);
+    let bcode = build_profile(path, args, &bin);
     if bcode != 0 {
         return bcode;
     }
     let t0 = std::time::Instant::now();
     let run = Command::new(&bin)
         .current_dir(work_dir)
-        .env(prpl_constants::env::OTEL_MODE, "file")
-        .env(prpl_constants::env::OTEL_OUT, &spans_path)
+        .env(prpl_constants::env::OTEL_MODE, "stream")
         .output();
     let wall_us = u64::try_from(t0.elapsed().as_micros()).unwrap_or(u64::MAX);
     let Ok(out) = run else {
         eprintln!(cli_message!(profile_execution));
         return 4;
     };
-    if !quiet && !out.stdout.is_empty() {
+    if !quiet && !json_mode && !out.stdout.is_empty() {
         print!("{}", String::from_utf8_lossy(&out.stdout));
     }
-    let mut peak_rss = 0u64;
-    let mut arena_resets = 0u64;
-    let mut span_count = 0usize;
-    if let Ok(raw) = std::fs::read_to_string(&spans_path) {
-        for line in raw.lines().filter(|l| !l.trim().is_empty()) {
-            span_count += 1;
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
-                if let Some(r) = v.get("rss_peak_bytes").and_then(serde_json::Value::as_u64) {
-                    peak_rss = peak_rss.max(r);
-                }
-                if let Some(a) = v.get("arena_resets").and_then(serde_json::Value::as_u64) {
-                    arena_resets = arena_resets.max(a);
-                }
-            }
-        }
+    let NativeTotals {
+        peak_rss,
+        thread_peak_charged_bytes,
+        arena_resets,
+        span_count,
+        slots,
+        packages,
+        package_bytes,
+    } = native_span_totals(&out.stderr, !quiet || !out.status.success());
+    if show_slots && slots.is_null() && out.status.success() {
+        eprintln!(cli_message!(profile_slots_missing));
+        return 4;
     }
     if json_mode {
         let payload = serde_json::json!({
             "mode": "native",
             "wall_us": wall_us,
             "os_rss_peak_bytes": peak_rss,
+            "thread_peak_charged_bytes": thread_peak_charged_bytes,
             "arena_resets": arena_resets,
             "otel_spans": span_count,
+            "slots": slots,
+            "package_backends": packages,
+            "package_arena_bytes": package_bytes,
             "exit_code": out.status.code().unwrap_or(1),
         });
         println!(
@@ -611,15 +715,17 @@ fn run_native_profile(path: &Path, args: &[String], work_dir: &Path) -> u8 {
         println!(
             "  os rss peak: {peak_rss} bytes, arena resets: {arena_resets}, spans: {span_count}"
         );
+        if show_slots {
+            println!("  slots (16-byte native arena units): {slots}");
+            for (name, bytes) in package_bytes {
+                println!("  {name} ({}): {bytes} arena bytes", packages[&name]);
+            }
+        }
     }
     u8::try_from(out.status.code().unwrap_or(1)).unwrap_or(1)
 }
 
 pub(crate) fn cmd_profile(args: &[String]) -> u8 {
-    let show_slots = args.iter().any(|a| a == "--slots");
-    let by_package = args.iter().any(|a| a == "--by-package");
-    let quiet = args.iter().any(|a| a == "--quiet");
-    let json_mode = args.iter().any(|a| a == "--json");
     let native_mode = args.iter().any(|a| a == "--native");
     let flamegraph_out = find_flag_value(args, "--flamegraph");
     let Some(file) = find_positional(args) else {
@@ -631,6 +737,9 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    if let Err(code) = crate::commands_build::check_engine_flag(args, work_dir, !native_mode) {
+        return code;
+    }
     if native_mode && flamegraph_out.is_some() {
         eprintln!(cli_message!(native_flamegraph));
         return 3;
@@ -638,26 +747,47 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
     if native_mode {
         return run_native_profile(path, args, work_dir);
     }
-    let (_, ast_prog) = match read_and_parse(path) {
+    run_vm_profile(path, args, work_dir)
+}
+
+fn run_vm_profile(path: &Path, args: &[String], work_dir: &Path) -> u8 {
+    let show_slots = args.iter().any(|a| a == "--slots");
+    let by_package = args.iter().any(|a| a == "--by-package");
+    let quiet = args.iter().any(|a| a == "--quiet");
+    let json_mode = args.iter().any(|a| a == "--json");
+    let flamegraph_out = find_flag_value(args, "--flamegraph");
+    let level = resolve_effective_level(args, work_dir);
+    let (ast_prog, mut memory) = match crate::package_check::check_package(path, level, false)
+        .and_then(crate::package_check::CheckedPackage::into_vm)
+    {
         Ok(ok) => ok,
         Err(diags) => {
             print_diags(&diags, json_mode);
             return 3;
         }
     };
-    let cluster_path = work_dir.join("cluster.toml");
-    let has_cluster = cluster_path.is_file();
-    let cluster = std::fs::read_to_string(&cluster_path)
-        .ok()
-        .and_then(|raw| prpl_check::parse_cluster_toml(&raw, "cluster.toml").ok())
-        .unwrap_or_default();
+    crate::commands_build::apply_vm_engine(&mut memory, args);
+    let has_cluster = work_dir.join("cluster.toml").is_file();
+    let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut Vec::new());
     let (otel_mode, otel_out) =
         crate::commands_core::resolve_otel_settings(args, &cluster, work_dir);
     let t0 = std::time::Instant::now();
-    let out = run_program(
-        &ast_prog,
+    let out = run_bundle(
+        ast_prog,
         &VmConfig {
+            profile_storage: show_slots,
             base_dir: work_dir.to_path_buf(),
+            memory: Some(memory),
+            // With spill enabled, profiling compares the observed peak to the requested budget.
+            global_mem_budget: cluster
+                .memory
+                .budget
+                .as_deref()
+                .filter(|_| cluster.memory.spill == "none")
+                .and_then(prpl_check::parse_budget_bytes),
+            ntp: prpl_pkg::manifest::load_runtime_settings(work_dir)
+                .ok()
+                .and_then(|m| m.ntp.map(|server| (server, m.capabilities.net))),
             telemetry_stream: otel_mode == "stream",
             otel_mode: otel_mode.clone(),
             otel_out: otel_out.clone(),
@@ -668,6 +798,14 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
     let os_rss = read_current_rss_bytes();
     if !quiet && !json_mode && !out.stdout.is_empty() {
         print!("{}", out.stdout);
+    }
+    if out.exit_code != 0 {
+        if let Some(f) = &out.fault {
+            eprintln!(cli_message!(fault_location), f.code, f.message, f.line);
+        } else if let Some(msg) = &out.exit_message {
+            eprintln!("{msg}");
+        }
+        return u8::try_from(out.exit_code).unwrap_or(1);
     }
     if let Some(fg_path) = flamegraph_out {
         let folded = build_folded_flamegraph(&out);
@@ -696,7 +834,13 @@ fn emit_vm_profile_json(out: &prpl_vm::VmOutcome, wall_us: u64, os_rss: u64) {
         "mode": "vm",
         "wall_us": wall_us,
         "os_rss_peak_bytes": os_rss,
-        "vm_peak_bytes": out.peak_bytes.max(out.probe.bytes),
+        "vm_peak_bytes": out.peak_bytes,
+        "collection_capacity_bytes":out.collection_capacity_bytes,
+        "vm_allocated_bytes":out.probe.bytes,
+        "memory_backend":out.memory_backend,
+        "package_backends":out.package_backends,
+        "package_bytes":out.pkg_bytes,
+        "slots":out.slots,
         "steps": out.probe.steps,
         "functions": out.fn_stats.iter().map(|(n, (c, b))| serde_json::json!({
             "name": n,

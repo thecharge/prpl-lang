@@ -6,6 +6,8 @@ pub const PRPL_VAL_RUNTIME_OTEL_TYPES: &str = include_str!("../../c_src/otel_typ
 /// Optional HTTP, TLS, epoll, and RESP server C11 runtime (emitted when HTTP/net is imported).
 pub const PRPL_VAL_RUNTIME_PART4B_HTTP: &str = concat!(
     "#define PRPL_ENABLE_HTTP 1\n",
+    include_str!("../../c_src/http_authority.c"),
+    "\n",
     include_str!("../../c_src/http_fixed.c"),
     "\n",
     include_str!("../../c_src/async_reactor.c"),
@@ -20,6 +22,7 @@ pub const PRPL_VAL_RUNTIME_PART4B_HTTP: &str = concat!(
     include_str!("../../c_src/http_helpers.c"),
     include_str!("../../c_src/http_tls.c"),
     include_str!("../../c_src/http_client.c"),
+    include_str!("../../c_src/http_relay.c"),
     include_str!("../../c_src/http_download.c"),
     include_str!("../../c_src/http_routes.c"),
     include_str!("../../c_src/http_upload.c"),
@@ -51,6 +54,8 @@ pub const PRPL_VAL_RUNTIME_STAGE_RPC: &str = concat!(
 /// Part 4B of the pure-MIT ISO C11 runtime: HTTP, DB, testing, memory, `OTel` telemetry, and RPC.
 pub const PRPL_VAL_RUNTIME_PART4B: &str = concat!(
     "#define PRPL_ENABLE_HTTP 1\n",
+    include_str!("../../c_src/http_authority.c"),
+    "\n",
     include_str!("../../c_src/http_fixed.c"),
     "\n",
     include_str!("../../c_src/async_reactor.c"),
@@ -65,6 +70,7 @@ pub const PRPL_VAL_RUNTIME_PART4B: &str = concat!(
     include_str!("../../c_src/http_helpers.c"),
     include_str!("../../c_src/http_tls.c"),
     include_str!("../../c_src/http_client.c"),
+    include_str!("../../c_src/http_relay.c"),
     include_str!("../../c_src/http_download.c"),
     include_str!("../../c_src/http_routes.c"),
     include_str!("../../c_src/http_upload.c"),

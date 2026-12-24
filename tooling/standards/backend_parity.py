@@ -54,7 +54,7 @@ def c11_registered_modules():
     if not hp.is_file():
         return set()
     helpers = hp.read_text(encoding="utf-8")
-    return set(re.findall(r'\(\s*"([a-z0-9_]+)",\s*&\[', helpers))
+    return set(re.findall(r'\(\s*"([a-z0-9_]+)",\s*(?:&\[|[A-Za-z0-9_:]+)', helpers))
 
 
 def check_stdlib_backend_parity():

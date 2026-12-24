@@ -1,0 +1,18 @@
+fn check_packet(index: int, rejected: int): int {
+    @allow_mutation(`combine the packet samples`)
+    let mut total = 0
+    for sample in 0..64 {
+        total = total + index + sample
+    }
+    assert(index != rejected, `rejected packet`)
+    return total
+}
+
+fn collect_packets(rejected: int): int[] {
+    let packets = for index in 0..32 cap 2 {
+        yield check_packet(index, rejected)
+    }
+    return packets
+}
+
+print(collect_packets(-1))

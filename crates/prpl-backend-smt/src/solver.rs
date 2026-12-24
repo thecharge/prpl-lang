@@ -21,9 +21,30 @@ pub enum SolverKind {
     Cvc5,
 }
 
+/// A solver result distinguishes evidence about a prefix from a complete proof.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProofStatus {
+    /// All obligations hold on reachable paths and all loops finish within the bound.
+    Proved,
+    /// A concrete failure was reached.
+    Counterexample,
+    /// More iterations are possible after the checked prefix.
+    Bounded,
+    /// There is no input in the given domain.
+    Unreachable,
+    /// No user assertion can be checked.
+    Empty,
+    /// An unsupported expression or an inconclusive solver response.
+    Unknown,
+}
+
 /// Outcome of verifying one `prove "..." { ... }` block.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProveOutcome {
+    /// Authoritative status, including incomplete checks.
+    pub status: ProofStatus,
+    /// One-based source location for reporting the result.
+    pub line: usize,
     /// Proof display name.
     pub name: String,
     /// True if all obligations were mathematically proved (UNSAT negation).
@@ -32,7 +53,7 @@ pub struct ProveOutcome {
     pub obligations: usize,
     /// Solver that produced the verdict.
     pub solver: SolverKind,
-    /// Optional plain-English counterexample summary (≤20 words, `S-VER-5`).
+    /// A counterexample on failure, or the reason the proof is inconclusive.
     pub counterexample: Option<String>,
     /// Generated SMT-LIB2 script.
     pub smt2: String,
@@ -66,10 +87,11 @@ pub fn prove_obligation_with_z3(ob: &SmtObligation) -> ProveOutcome {
         run_z3_body(body, &ob.vars)
     })
     .unwrap_or_else(|error| {
-        failed_outcome(
+        outcome(
             ob,
             SolverKind::VendoredZ3,
-            format_counterexample(&error, &[]),
+            ProofStatus::Unknown,
+            Some(error),
         )
     })
 }
@@ -88,14 +110,83 @@ pub fn prove_obligation_with_cvc5(ob: &SmtObligation) -> Result<ProveOutcome, St
     })
 }
 
+/// A missing guard denotes a syntactically unrestricted domain.
+fn reachable(
+    body: Option<&str>,
+    check: &mut impl FnMut(&str) -> Result<Verdict, String>,
+) -> Result<Option<bool>, String> {
+    let Some(body) = body else {
+        return Ok(Some(true));
+    };
+    Ok(match check(body)? {
+        Verdict::Sat(_) => Some(true),
+        Verdict::Unsat => Some(false),
+        Verdict::Unknown => None,
+    })
+}
+
 fn discharge(
     ob: &SmtObligation,
     solver: SolverKind,
     mut check: impl FnMut(&str) -> Result<Verdict, String>,
 ) -> Result<ProveOutcome, String> {
+    let report = |status, detail| outcome(ob, solver, status, Some(detail));
+    let unknown = || {
+        report(
+            ProofStatus::Unknown,
+            prpl_diag::error_text!(solver_unknown).to_owned(),
+        )
+    };
+    let empty = || {
+        report(
+            ProofStatus::Empty,
+            prpl_diag::error_text!(solver_empty).to_owned(),
+        )
+    };
     if let Some(reason) = ob.unsupported {
-        return Ok(failed_outcome(ob, solver, reason.to_owned()));
+        return Ok(report(ProofStatus::Unknown, reason.to_owned()));
     }
+    if ob.obligation_count == 0 {
+        return Ok(empty());
+    }
+    match reachable(ob.assumptions_check_smt2.as_deref(), &mut check)? {
+        Some(false) => {
+            return Ok(report(
+                ProofStatus::Unreachable,
+                prpl_diag::error_text!(solver_unreachable).to_owned(),
+            ));
+        }
+        None => return Ok(unknown()),
+        Some(true) => {}
+    }
+    if let Some((status, detail)) = check_failures(ob, &mut check)? {
+        return Ok(report(status, detail));
+    }
+    if let Some(more) = &ob.bound_check_smt2 {
+        match check(more)? {
+            Verdict::Sat(_) => {
+                return Ok(report(
+                    ProofStatus::Bounded,
+                    format!(prpl_diag::error_text!(solver_bounded), ob.unroll_bound),
+                ));
+            }
+            Verdict::Unknown => return Ok(unknown()),
+            Verdict::Unsat => {}
+        }
+    }
+    Ok(
+        match reachable(ob.reachability_smt2.as_deref(), &mut check)? {
+            Some(false) => empty(),
+            None => unknown(),
+            Some(true) => outcome(ob, solver, ProofStatus::Proved, None),
+        },
+    )
+}
+
+fn check_failures(
+    ob: &SmtObligation,
+    mut check: impl FnMut(&str) -> Result<Verdict, String>,
+) -> Result<Option<(ProofStatus, String)>, String> {
     let queries = [
         (
             ob.zero_check_smt2.as_deref(),
@@ -121,18 +212,16 @@ fn discharge(
                     .collect();
                 format_counterexample(reason, &refs)
             }
-            Verdict::Unknown => format_counterexample(prpl_diag::error_text!(solver_unknown), &[]),
+            Verdict::Unknown => {
+                return Ok(Some((
+                    ProofStatus::Unknown,
+                    prpl_diag::error_text!(solver_unknown).to_owned(),
+                )));
+            }
         };
-        return Ok(failed_outcome(ob, solver, cx));
+        return Ok(Some((ProofStatus::Counterexample, cx)));
     }
-    Ok(ProveOutcome {
-        name: ob.name.clone(),
-        proved: true,
-        obligations: ob.obligation_count,
-        solver,
-        counterexample: None,
-        smt2: ob.smt2.clone(),
-    })
+    Ok(None)
 }
 
 /// Format a plain-English counterexample sentence guaranteed to be ≤20 words (`S-VER-5`).
@@ -140,7 +229,7 @@ pub fn format_counterexample(reason: &str, bindings: &[(&str, String)]) -> Strin
     if bindings.is_empty() {
         return trim_to_20_words(&format!("Counterexample: {reason}."));
     }
-    let prefix = format!("Counterexample: {reason} fails with");
+    let prefix = format!("Counterexample: {reason} for input");
     let prefix_words = prefix.split_whitespace().count();
     let mut chosen = Vec::new();
     let mut words = prefix_words;
@@ -193,13 +282,20 @@ pub fn run_external_smt2(kind: SolverKind, smt2: &str) -> Result<String, String>
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn failed_outcome(ob: &SmtObligation, solver: SolverKind, cx: String) -> ProveOutcome {
+fn outcome(
+    ob: &SmtObligation,
+    solver: SolverKind,
+    status: ProofStatus,
+    detail: Option<String>,
+) -> ProveOutcome {
     ProveOutcome {
+        status,
+        line: ob.line,
         name: ob.name.clone(),
-        proved: false,
+        proved: status == ProofStatus::Proved,
         obligations: ob.obligation_count,
         solver,
-        counterexample: Some(cx),
+        counterexample: detail,
         smt2: ob.smt2.clone(),
     }
 }
@@ -226,9 +322,12 @@ fn extract_model_bindings(model: &Model, vars: &[SmtVarInfo]) -> Vec<(String, St
     for v in vars {
         let rendered = match v.sort {
             SmtSort::Bv64 { signed } => {
-                let ast = BV::new_const(v.smt_name.as_str(), 64);
+                let width = v.narrow.map_or(64, crate::inputs::width);
+                let ast = BV::new_const(v.smt_name.as_str(), width);
                 model.eval(&ast, true).and_then(|ev| ev.as_u64()).map(|u| {
-                    if signed {
+                    if let Some(bits) = v.narrow {
+                        bits.normalize(u.cast_signed()).to_string()
+                    } else if signed {
                         u.cast_signed().to_string()
                     } else {
                         u.to_string()
@@ -342,7 +441,7 @@ mod tests {
             ("c", "3".to_owned()),
             ("d", "4".to_owned()),
         ];
-        // Prefix has 6 words ("Counterexample: r1 r2 r3 fails with"), 4 bindings = 12 words => 18 <= 20.
+        // Prefix has 6 words ("Counterexample: r1 r2 r3 for input"), 4 bindings = 12 words => 18 <= 20.
         let fit = format_counterexample("r1 r2 r3", &bindings);
         assert_eq!(fit.split_whitespace().count(), 18);
         assert!(fit.contains("d = 4"));

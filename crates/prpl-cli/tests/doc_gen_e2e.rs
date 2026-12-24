@@ -19,6 +19,35 @@ mod guide;
 use guide::{repo_root, write_or_verify_doc};
 
 #[test]
+fn doc_help_and_invalid_arguments_never_generate_files() {
+    let ws = TempWorkspace::new("doc_usage");
+    let input = repo_root().join("docs/readme_doc_test.prpl");
+    let path = input.to_str().unwrap();
+    let output = ws.path().join("README.md");
+    fs::write(&output, "existing documentation").unwrap();
+    for (args, code) in [
+        (vec!["doc", "--help"], 0),
+        (vec!["doc", "--readme", path, "-h"], 0),
+        (vec!["doc", "--chek", path], 3),
+        (vec!["doc", path, "extra.prpl"], 3),
+    ] {
+        let run = Command::new(prpl_bin())
+            .current_dir(ws.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(run.status.code(), Some(code));
+        let message = if code == 0 { run.stdout } else { run.stderr };
+        assert!(String::from_utf8_lossy(&message).contains("prpl doc [--readme]"));
+        assert_eq!(
+            fs::read_to_string(&output).unwrap(),
+            "existing documentation"
+        );
+        assert!(!ws.path().join("docs/kb.json").exists());
+    }
+}
+
+#[test]
 fn e2e_generates_diagnostics_and_config_manifest_docs() {
     let diag_out = Command::new(prpl_bin())
         .args(["diag", "--markdown"])

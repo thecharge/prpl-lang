@@ -8,7 +8,9 @@ typedef struct {
     size_t cap;
 } prpl_numbers;
 
-enum { PRPL_INITIAL_NUMBERS = 256 };
+// Dynamic arrays each keep their initial storage until the request ends.
+// Start with one cache line. Typed matrices share a single growing buffer.
+enum { PRPL_INITIAL_NUMBERS = 8 };
 
 static inline void *http_number_data(const prpl_numbers *numbers) { return numbers->data; }
 
@@ -114,8 +116,6 @@ static inline bool http_number_append(prpl_json_stream *s, prpl_numbers *numbers
 }
 
 static bool http_number(prpl_json_stream *s, double *value) {
-    if (!http_reserve(s, PRPL_HTTP_VALUE))
-        return false;
     if (http_next(s) == '"') {
         prpl_val_t item;
         if (!http_scalar(s, &item))
@@ -126,8 +126,6 @@ static bool http_number(prpl_json_stream *s, double *value) {
         *value = item.as.f;
         return true;
     }
-    if (http_window_decimal(s, value))
-        return true;
     size_t n = http_token(s);
     const char *cursor = s->token;
     bool fractional = false;
@@ -153,6 +151,9 @@ static bool http_float_row(prpl_json_stream *s, prpl_numbers *numbers, prpl_val_
     if (http_next(s) != ']') {
         for (;;) {
             double value;
+            // Charge each coordinate once, regardless of window boundaries.
+            if (!http_reserve(s, PRPL_HTTP_VALUE))
+                return false;
             http_skip_ws_window(s);
             if (!http_window_decimal(s, &value)) {
                 if (!http_number(s, &value))

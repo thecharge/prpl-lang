@@ -21,9 +21,20 @@ SRCS="runtime/c11/prpl_owner.c runtime/c11/prpl_tree.c runtime/c11/prpl_slab.c r
 echo "== P3 Gate [1/7]: Release -O2 (Landlock LSM + seccomp-bpf + <40ns OTel) =="
 zig cc -std=c11 -O2 -Wall -Wextra -Werror -I runtime/c11 $SRCS -lm -lpthread -o "$TMPDIR_RT/test_rt_rel"
 "$TMPDIR_RT/test_rt_rel"
+pressure=(runtime/c11/{prpl_owner,prpl_tree,prpl_slab,test_pressure}.c)
+gcc -std=c11 -O2 -Wall -Wextra -Werror -Wconversion -I runtime/c11 "${pressure[@]}" \
+    -lm -pthread -o "$TMPDIR_RT/test_pressure"
+"$TMPDIR_RT/test_pressure"
 
 echo "== P3 Gate [2/7]: ASan + UBSan =="
 bash scripts/run_c11_sanitizer.sh address,undefined "$TMPDIR_RT/test_rt_asan" -I runtime/c11 $SRCS
+bash scripts/run_c11_sanitizer.sh address,undefined "$TMPDIR_RT/pressure_asan" -I runtime/c11 "${pressure[@]}"
+bash scripts/run_c11_sanitizer.sh address,undefined "$TMPDIR_RT/test_embedded_slab" \
+    -Wconversion -DPRPL_SPILL_FORBID -DPRPL_EMBEDDED_SLAB_BYTES=131u formal/cbmc/harness_embedded_slab.c
+bash scripts/run_c11_sanitizer.sh address,undefined "$TMPDIR_RT/test_embedded_irq" \
+    -Wconversion formal/cbmc/harness_embedded_irq.c
+bash scripts/run_c11_sanitizer.sh address,undefined "$TMPDIR_RT/test_embedded_dma" \
+    -Wconversion formal/cbmc/harness_embedded_dma.c
 
 echo "== P3 Gate [3/7]: TSan =="
 bash scripts/run_c11_sanitizer.sh thread "$TMPDIR_RT/test_rt_tsan" -I runtime/c11 $SRCS
@@ -71,9 +82,21 @@ if command -v docker >/dev/null 2>&1 && docker image inspect "$toolchain_image" 
         cbmc $FLAGS --unwind 4  /workspace/formal/cbmc/harness_tree.c  /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_tree.c | tail -n 2
         cbmc $FLAGS --unwind 18 /workspace/formal/cbmc/harness_slab.c  /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_slab.c | tail -n 2
         cbmc $FLAGS --unwind 8 --unwindset strncpy.0:33 /workspace/formal/cbmc/harness_mem.c /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_mem.c | tail -n 2
+        # Use the pinned Zig musl headers for the 32-bit data model in this 64-bit image.
+        for width in 64 32; do
+            model=("--$width")
+            if [[ "$width" == 32 ]]; then
+                model+=(-I /opt/zig/lib/libc/include/x86-linux-musl -I /opt/zig/lib/libc/include/generic-musl)
+            fi
+            echo "Embedded CBMC fixtures ($width-bit)"
+            cbmc $FLAGS "${model[@]}" --object-bits 14 --slice-formula --verbosity 5 --unwind 10 --unwindset prpl_slot_free_end.0:6,prpl_slot_alloc.0:6 /workspace/formal/cbmc/harness_embedded_slab.c | tail -n 2
+            cbmc $FLAGS "${model[@]}" --object-bits 14 --slice-formula --verbosity 5 --unwind 10 /workspace/formal/cbmc/harness_embedded_irq.c | tail -n 2
+            cbmc $FLAGS "${model[@]}" --object-bits 14 --slice-formula --verbosity 5 --unwind 10 /workspace/formal/cbmc/harness_embedded_dma.c | tail -n 2
+        done
     '
 
     echo "== P3 Gate [7/7]: Mull-16 C11 mutation testing (>=80% required) =="
+    bash scripts/verify_embedded_mutations.sh
     MULL_OUT="$(docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 -v "$ROOT:/workspace:ro" "$toolchain_image" bash -c '
         set -euo pipefail
         cd "$(mktemp -d)"

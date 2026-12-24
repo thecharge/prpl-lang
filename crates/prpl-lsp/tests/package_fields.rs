@@ -5,6 +5,48 @@ use serde_json::{Value, json};
 const SOURCE: &str = "let user: User = { name: `Ada` }\nprint(user.name)\n";
 const SCHEMA: &str = "type User = { name: text }\n";
 
+#[test]
+fn projected_fields_resolve_to_the_original_key() {
+    let uri = "untitled:labels.prpl";
+    let source = "type Row = { `🟣`: int, waiting: int }\ntype Labels<T> = { readonly [k in keyof T as `label_{k}`]: text }\nlet labels: Labels<Row> = { `label_🟣`: `P`, label_waiting: `W` }\nprint(labels.label_waiting)\n";
+    let mut server = LspServer::default();
+    open(&mut server, uri, source);
+    let mut request = |method: &str| {
+        let reply = server.handle_message(&json!({
+            "method": format!("textDocument/{method}"), "id": 1,
+            "params": {"textDocument":{"uri":uri}, "position":{"line":3, "character":16}}
+        }));
+        reply[0]["result"].clone()
+    };
+    let items = request("completion");
+    let item = items
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["label"] == "label_waiting")
+        .unwrap();
+    assert_eq!(item["detail"], "readonly label_waiting: text");
+    let hover = request("hover");
+    assert!(
+        hover["contents"]["value"]
+            .as_str()
+            .unwrap()
+            .contains("label_waiting: text")
+    );
+    let col = source
+        .split_once("waiting")
+        .unwrap()
+        .0
+        .encode_utf16()
+        .count();
+    assert_eq!(
+        request("definition"),
+        json!({"uri":uri, "range":{
+            "start":{"line":0,"character":col}, "end":{"line":0,"character":col+7}
+        }})
+    );
+}
+
 fn open(server: &mut LspServer, uri: &str, text: &str) -> Vec<Value> {
     server.handle_message(&json!({
         "method": "textDocument/didOpen",
@@ -70,6 +112,26 @@ fn diagnostics<'a>(messages: &'a [Value], uri: &str) -> &'a [Value] {
         .unwrap()["params"]["diagnostics"]
         .as_array()
         .unwrap()
+}
+
+#[test]
+fn local_package_grants_apply_without_publishing_metadata() {
+    let uri = "file:///local/main.prpl";
+    for (fs, denied) in [("none", true), ("read", false), ("write", false)] {
+        let mut server = LspServer::default();
+        server.handle_message(&json!({
+            "method":"initialize","params":{"initializationOptions":{"projectFiles":{
+                "file:///local/pkg.toml": format!("[capabilities]\nfs = \"{fs}\"")
+            }}}
+        }));
+        let opened = open(&mut server, uri, "print(is_ok(read(`input`)))");
+        let errors = diagnostics(&opened, uri);
+        assert_eq!(
+            errors.iter().any(|d| d["code"] == "E015"),
+            denied,
+            "{errors:?}"
+        );
+    }
 }
 
 #[test]
@@ -215,12 +277,78 @@ fn virtual_workspace_suggests_only_imported_module_exports() {
     assert!(!names(&mut server).contains(&"amount".to_owned()));
     open(&mut server, main, "use `money`\nmoney.");
     assert_eq!(names(&mut server), ["amount"]);
+    open(&mut server, main, "use `money` as price\nprice.");
+    assert_eq!(names(&mut server), ["amount"]);
     open(
         &mut server,
         library,
         "export fn currency(): text { return `EUR` }",
     );
     assert_eq!(names(&mut server), ["currency"]);
+}
+
+#[test]
+fn import_permissions_follow_the_active_manifest() {
+    let uri = "file:///workspace/alias.prpl";
+    let source = "use `std/http` as client\nlet response = client.get(`https://example.org`)";
+    for (net, count) in [(false, 1), (true, 0)] {
+        let mut server = LspServer::default();
+        let manifest = if net {
+            include_str!("../../../tests/language/conformance/pkgs/withcap/pkg.toml")
+        } else {
+            include_str!("../../../tests/language/conformance/pkgs/nocap/pkg.toml")
+        };
+        server.handle_message(
+            &json!({"method":"initialize","params":{"initializationOptions":{"projectFiles":{
+                "file:///workspace/pkg.toml":manifest
+            }}}}),
+        );
+        let messages = open(&mut server, uri, source);
+        let issues = diagnostics(&messages, uri);
+        let denied = issues
+            .iter()
+            .filter(|d| d["code"] == "E015")
+            .collect::<Vec<_>>();
+        assert_eq!(denied.len(), count, "{issues:?}");
+        if !net {
+            assert_eq!(denied[0]["range"]["start"], json!({"line":0,"character":4}));
+        }
+    }
+}
+
+#[test]
+fn import_rename_edits_only_resolved_receivers_and_types() {
+    let mut server = LspServer::default();
+    let uri = "file:///workspace/alias.prpl";
+    let text = "use `money` as usd\nlet row: usd.Row = { amount: 1 }\nfn local(usd: Row): int { return usd.amount }\nprint(`💶 usd.amount`, usd.amount(row)) // usd\n";
+    open(&mut server, uri, text);
+    let rename = |server: &mut LspServer, name: &str| {
+        let response = server
+            .handle_message(&json!({"method":"textDocument/rename","id":13,"params":{
+            "textDocument":{"uri":uri},"position":{"line":3,"character":24},"newName":name}}));
+        response[0]["result"]["changes"][uri].clone()
+    };
+    let edits = rename(&mut server, "currency");
+    let starts = edits
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|edit| {
+            assert_eq!(edit["newText"], "currency");
+            edit["range"]["start"].clone()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        starts,
+        [
+            json!({"line":0,"character":15}),
+            json!({"line":1,"character":9}),
+            json!({"line":3,"character":23})
+        ]
+    );
+    for rejected in ["row", "type", "a.b", "2"] {
+        assert_eq!(rename(&mut server, rejected), json!([]));
+    }
 }
 
 #[test]
@@ -238,4 +366,71 @@ fn loose_files_do_not_load_unopened_definitions_or_refresh_peers() {
     assert!(result[0]["result"].is_null(), "{result:?}");
     let opened = open(&mut server, "file:///workspace/peer.prpl", "print(1)");
     assert_eq!(opened.len(), 1, "{opened:?}");
+}
+
+#[test]
+fn overdeep_operator_chain_reports_once_and_recovers_in_the_same_editor() {
+    let mut server = LspServer::default();
+    let uri = "untitled:chain.prpl";
+    let source = format!("// chain\nlet x=1{}\n", "+1".repeat(20_000));
+    let opened = open(&mut server, uri, &source);
+    let errors = diagnostics(&opened, uri);
+    let depth = errors
+        .iter()
+        .filter(|d| {
+            d["code"] == "E001"
+                && d["message"]
+                    .as_str()
+                    .is_some_and(|s| s.contains("nesting depth"))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(depth.len(), 1, "{errors:?}");
+    assert_eq!(depth[0]["range"]["start"]["line"], 1);
+    let format =
+        json!({"method":"textDocument/formatting","id":13,"params":{"textDocument":{"uri":uri}}});
+    assert_eq!(server.handle_message(&format)[0]["result"], json!([]));
+    let changed = server.handle_message(&json!({
+        "method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},
+        "contentChanges":[{"text":"let x=1+2\nprint(x)\n"}]}
+    }));
+    assert!(diagnostics(&changed, uri).is_empty(), "{changed:?}");
+    assert_eq!(
+        server.handle_message(&format)[0]["result"][0]["newText"],
+        "let x = 1 + 2\nprint(x)\n"
+    );
+}
+
+#[test]
+fn mutable_arguments_survive_formatting_and_rechecking_in_the_editor() {
+    let mut server = LspServer::default();
+    let uri = "untitled:mutable.prpl";
+    let source = "fn increase(mut n: int) { n += 1 }\nlet mut n=1\nincrease(mut n)\nincrease(n)\n";
+    let opened = open(&mut server, uri, source);
+    assert!(diagnostics(&opened, uri).is_empty(), "{opened:?}");
+    let formatted = server.handle_message(&json!({
+        "method":"textDocument/formatting","id":14,"params":{"textDocument":{"uri":uri}}
+    }));
+    let text = formatted[0]["result"][0]["newText"]
+        .as_str()
+        .expect("formatted source");
+    assert!(text.contains("increase(mut n)"), "{text}");
+    for (version, content) in [
+        (2, text.replace("let mut n", "let n")),
+        (3, text.to_owned()),
+    ] {
+        let response = server.handle_message(&json!({
+            "method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":version},
+            "contentChanges":[{"text":content}]}
+        }));
+        let errors = diagnostics(&response, uri);
+        if version == 2 {
+            assert_eq!(
+                errors.iter().filter(|d| d["code"] == "E003").count(),
+                2,
+                "{errors:?}"
+            );
+        } else {
+            assert!(errors.is_empty(), "{errors:?}");
+        }
+    }
 }

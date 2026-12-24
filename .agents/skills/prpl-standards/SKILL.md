@@ -55,3 +55,10 @@ Fail delivery for missing coverage, stale examples, or skipped operations.
 Run the compiler-owned language cases with native caching disabled.
 Verify compiler identity, cache bypass, and recovery after tampering.
 Keep the requirements active after archiving the change.
+
+Refresh Rust and CI dependencies with scripts/update_deps.sh before each polish or release cycle.
+Keep dev, test, and mutation builds lean with mold, stripped profiles, and RAM-backed scratch directories.
+Run scripts/clean.sh to prune stale caches and temp directories so disk usage stays bounded.
+Keep the full end-to-end release pipeline within its 30-minute wall-clock budget.
+Spawn the `lang-bench-360` agent on every new release.
+Publish its reproducible 9-language comparison into the site.

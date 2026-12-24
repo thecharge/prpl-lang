@@ -1,0 +1,40 @@
+.replay [hidden] { display: none; }
+.replay .lesson-actions { align-items: end; }
+.replay label, .replay select { display: block; max-width: 100%; }
+.replay select { margin-block-start: .25rem; }
+.replay article { margin-block: 1rem; }
+.replay:has(.lesson-actions:not([hidden])) article pre,
+.replay:has(.lesson-actions:not([hidden])) .replay-scroll {
+  max-height: clamp(12rem, 32vh, 24rem);
+  overflow: auto;
+}
+.replay :is(th, td) { overflow-wrap: anywhere; }
+.replay .lesson-actions label { max-width: 100%; }
+.replay code { display: block; }
+.replay [data-line] {
+  display: block;
+  line-height: 1.65;
+  padding-inline: .5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.replay [data-line]::before {
+  content: attr(data-line);
+  display: inline-block;
+  padding-right: 1em;
+  width: 3em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.replay [aria-current="step"], .replay [aria-current="step"] > * {
+  background: var(--c-accent);
+  color: var(--c-paper);
+  font-weight: 700;
+}
+.replay [aria-current="step"] { outline: 2px solid currentColor; outline-offset: -2px; }
+.replay-scroll { overflow: auto; }
+.replay table { margin-block: .25rem; width: 100%; font-variant-numeric: tabular-nums; }
+.replay th, .replay td { text-align: left; white-space: normal; }
+.replay dd { margin: 0 0 .75rem; overflow-wrap: anywhere; font-family: var(--font-mono); }
+.replay output { display: block; border-inline-start: .25rem solid var(--c-accent); }
+.replay button:disabled { opacity: .6; cursor: default; }

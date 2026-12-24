@@ -100,3 +100,25 @@ fn lsp_completes_and_hovers_selected_board_pins_and_ports() {
         "expected board name in hover: {md}"
     );
 }
+
+#[test]
+fn board_bus_completion_and_hover_show_controller_details() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = format!(
+        "{}\n[ports.can0]\nkind='can_fd'\ntx=50\nrx=51\nbitrate=500000\ndata_bitrate=2000000\n[ports.usb0]\nkind='usb_device'\n",
+        include_str!("../../../boards/stm32h7_nucleo.toml")
+    );
+    std::fs::write(dir.path().join("board.toml"), board).unwrap();
+    let uri = format!("file://{}", dir.path().join("main.prpl").display());
+    let docs = BTreeMap::from([(
+        uri.clone(),
+        "fn main() {\n    let x = board.\n}\n".to_owned(),
+    )]);
+    let items = build_completions_at(&docs, &uri, 1, 18);
+    for (name, detail) in [("can0", "2000000 bit/s"), ("usb0", "USB_DEVICE")] {
+        let item = items.iter().find(|it| it["label"] == name).unwrap();
+        assert!(item["detail"].as_str().unwrap().contains(detail));
+        let card = build_hover(name, &docs, &[]).unwrap();
+        assert!(card["contents"]["value"].as_str().unwrap().contains(detail));
+    }
+}

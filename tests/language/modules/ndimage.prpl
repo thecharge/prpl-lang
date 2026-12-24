@@ -1,0 +1,15 @@
+// lesson: Count bright regions. The two corners touch only when diagonal steps count. Start with zero smoothing to preserve the original pixels.
+use `std/ndimage` as image
+
+let pixels = [[1.0, 0.0], [0.0, 1.0]]
+let original = image.gaussian_filter(pixels, 0.0, `reflect`)
+let direct = image.label(original, 4)
+let diagonal = image.label(original, 8)
+print(direct.labels)
+print(direct.count)
+print(diagonal.labels)
+print(diagonal.count)
+// expect: [[1, 0], [0, 2]]
+// expect: 2
+// expect: [[1, 0], [0, 1]]
+// expect: 1

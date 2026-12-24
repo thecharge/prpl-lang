@@ -80,7 +80,16 @@ def compare_engines(path, vm, native, headers):
         return "scheduler trace"
     if "expect-fault" in headers:
         require(native.stderr == headers["native-fault"] + "\n", "native diagnostic differs")
-        if native.stderr != vm.stderr:
-            return "runtime fault formatting"
+        source = re.search(r"\(line [1-9]\d*\)\n\Z", vm.stderr)
+        require(source and native.stderr.endswith(source[0]), "missing or different source line")
+        require(native.stderr == vm.stderr, "fault diagnostics differ")
     require(vm.stderr == native.stderr, f"unexpected native stderr: {native.stderr[:240]}")
     return "identical"
+
+def compare_tests(vm, native):
+    require(vm.returncode == native.returncode, "native test exit differs")
+    require(vm.stderr == native.stderr, "native test diagnostics differ")
+    # Only the native runner identifies the compiled engine before its case list.
+    banner = "engine: native C11, memory: tree and slab\n" if vm.stdout else ""
+    require(native.stdout == banner + vm.stdout, "native test output differs")
+    return "identical test results"

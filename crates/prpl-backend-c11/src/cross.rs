@@ -44,9 +44,13 @@ impl CrossTarget {
             }
             "linux-riscv64" | "riscv64-linux-musl" => Some(Self::LinuxRiscv64),
             "macos-x86_64" | "x86_64-macos" | "x86_64-apple-darwin" => Some(Self::MacosX86_64),
-            "macos" | "macos-aarch64" | "aarch64-macos" | "aarch64-apple-darwin" => {
-                Some(Self::MacosAarch64)
-            }
+            "macos"
+            | "macos-aarch64"
+            | "macos-arm64"
+            | "aarch64-macos"
+            | "arm64-macos"
+            | "aarch64-apple-darwin"
+            | "arm64-apple-darwin" => Some(Self::MacosAarch64),
             "windows" | "windows-x86_64" | "x86_64-windows-gnu" | "x86_64-pc-windows-gnu" => {
                 Some(Self::WindowsX86_64)
             }
@@ -92,6 +96,7 @@ impl CrossTarget {
 
 /// Build options for compiling emitted ISO C11 via `zig cc`.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct BuildOptions {
     /// Target platform triple.
     pub target: CrossTarget,
@@ -103,6 +108,8 @@ pub struct BuildOptions {
     pub deterministic: bool,
     /// Optimization level (`0`, `1`, `2`, `3`).
     pub opt_level: u8,
+    /// Opt-in small binary build (`-Os`, section GC, strip, `R30`).
+    pub small: bool,
 }
 
 impl Default for BuildOptions {
@@ -113,6 +120,7 @@ impl Default for BuildOptions {
             tsan: false,
             deterministic: true,
             opt_level: 2,
+            small: false,
         }
     }
 }
@@ -142,7 +150,7 @@ pub fn compile_c11_with_options(
     opts: &BuildOptions,
 ) -> Result<(), String> {
     opts.validate_sanitizer_target()?;
-    let parent = out_bin.parent().unwrap_or_else(|| Path::new("."));
+    let parent = crate::cas_cache::output_directory(out_bin);
     std::fs::create_dir_all(parent)
         .map_err(|e| format!(prpl_diag::error_text!(create_output_dir), e))?;
     let c_dir = tempfile::Builder::new()
@@ -153,7 +161,11 @@ pub fn compile_c11_with_options(
     std::fs::write(&c_path, c_source)
         .map_err(|e| format!(prpl_diag::error_text!(write_c11_source), e))?;
 
-    let (program, args) = build_compiler_args(&c_path, out_bin, opts)?;
+    // Keep compiler side files and failed links away from the destination.
+    let stage = tempfile::tempdir_in(parent)
+        .map_err(|e| format!(prpl_diag::error_text!(create_temp_dir), e))?;
+    let binary = stage.path().join("program");
+    let (program, args) = build_compiler_args(&c_path, &binary, opts)?;
 
     let mut cmd = toolchain::command(program)
         .map_err(|e| format!(prpl_diag::error_text!(spawn_program), program, e))?;
@@ -177,10 +189,23 @@ pub fn compile_c11_with_options(
         let stderr = String::from_utf8_lossy(&status.stderr);
         return Err(format!(prpl_diag::error_text!(c11_compile), stderr));
     }
-    if let Some(key) = cas_key {
-        crate::cas_cache::store_cached_binary(&key, out_bin);
+    publish_binary(&binary, out_bin, cas_key.as_deref())
+}
+
+pub(crate) fn publish_binary(
+    binary: &Path,
+    output: &Path,
+    key: Option<&str>,
+) -> Result<(), String> {
+    let error = |e| format!(prpl_diag::error_text!(publish_binary), e);
+    let meta = std::fs::symlink_metadata(binary).map_err(error)?;
+    if !meta.is_file() || meta.len() == 0 {
+        return Err(prpl_diag::error_text!(missing_link_output).into());
     }
-    Ok(())
+    if let Some(key) = key {
+        crate::cas_cache::store_cached_binary(key, binary);
+    }
+    std::fs::rename(binary, output).map_err(error)
 }
 
 /// Construct deterministic compiler command + argument list for inspection or execution.
@@ -206,14 +231,17 @@ pub fn build_compiler_args(
     Ok((program, args))
 }
 
-pub(crate) fn driver_flags(
-    c_path: &Path,
+fn push_opt_and_small_flags(
+    program: &str,
+    args: &mut Vec<String>,
     opts: &BuildOptions,
-) -> Result<(&'static str, Vec<String>), String> {
-    let any_san = opts.sanitize || opts.tsan;
-    let (program, mut args) = compiler_for(opts)?;
-
-    let opt_flag = format!("-O{}", opts.opt_level.min(3));
+    any_san: bool,
+) {
+    let opt_flag = if opts.small && !any_san {
+        if program == "zig" { "-Oz" } else { "-Os" }.to_owned()
+    } else {
+        format!("-O{}", opts.opt_level.min(3))
+    };
     args.extend([
         "-std=c11".into(),
         opt_flag,
@@ -221,6 +249,31 @@ pub(crate) fn driver_flags(
         "-Wextra".into(),
         "-Wno-unused-function".into(),
     ]);
+    if !opts.small || any_san {
+        return;
+    }
+    args.extend([
+        "-g0".into(),
+        "-fno-asynchronous-unwind-tables".into(),
+        "-fno-unwind-tables".into(),
+        "-ffunction-sections".into(),
+        "-fdata-sections".into(),
+    ]);
+    if !matches!(
+        opts.target,
+        CrossTarget::MacosX86_64 | CrossTarget::MacosAarch64
+    ) {
+        args.extend(["-Wl,--gc-sections".into(), "-Wl,-s".into()]);
+    }
+}
+
+pub(crate) fn driver_flags(
+    c_path: &Path,
+    opts: &BuildOptions,
+) -> Result<(&'static str, Vec<String>), String> {
+    let any_san = opts.sanitize || opts.tsan;
+    let (program, mut args) = compiler_for(opts)?;
+    push_opt_and_small_flags(program, &mut args, opts, any_san);
     if cfg!(test) || any_san {
         args.push("-Werror".into());
     }
@@ -250,6 +303,13 @@ pub(crate) fn driver_flags(
             .to_string();
         args.push(format!("-ffile-prefix-map={dir}=/prpl"));
         args.push(format!("-fdebug-prefix-map={dir}=/prpl"));
+        if matches!(
+            opts.target,
+            CrossTarget::MacosX86_64 | CrossTarget::MacosAarch64
+        ) {
+            // Mach-O debug maps contain the Zig cache object name and modification time.
+            args.push("-g0".into());
+        }
         if opts.target.is_linux_musl() && !any_san {
             args.push("-Wl,--build-id=none".into());
         }
@@ -308,6 +368,42 @@ pub(crate) fn has_tool(name: &'static str, probe_args: &[&str]) -> bool {
 #[cfg(test)]
 mod cross_pthread_tests {
     use super::*;
+
+    #[test]
+    fn failed_link_and_repair() -> Result<(), Box<dyn std::error::Error>> {
+        let tmp = tempfile::tempdir()?;
+        let path = tmp.path().join("hello.exe");
+        let opts = BuildOptions::default();
+        let bad = "extern int absent(void); int main(void) { return absent(); }";
+        assert!(compile_c11_with_options(bad, &path, &opts).is_err());
+        assert_eq!(std::fs::read_dir(tmp.path())?.count(), 0);
+        std::fs::write(&path, b"previous")?;
+        assert!(compile_c11_with_options(bad, &path, &opts).is_err());
+        assert_eq!(std::fs::read(&path)?, b"previous");
+        compile_c11_with_options("int main(void) { return 23; }", &path, &opts)?;
+        assert_eq!(std::fs::read_dir(tmp.path())?.count(), 1);
+        assert_eq!(std::process::Command::new(&path).status()?.code(), Some(23));
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_link_output_is_never_installed() -> std::io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let path = tmp.path().join("previous");
+        let stage = tmp.path().join("stage");
+        std::fs::write(&path, b"previous")?;
+        assert!(publish_binary(&stage, &path, None).is_err());
+        std::fs::write(&stage, [])?;
+        assert!(publish_binary(&stage, &path, None).is_err());
+        #[cfg(unix)]
+        {
+            std::fs::remove_file(&stage)?;
+            std::os::unix::fs::symlink(&path, &stage)?;
+            assert!(publish_binary(&stage, &path, None).is_err());
+        }
+        assert_eq!(std::fs::read(&path)?, b"previous");
+        Ok(())
+    }
 
     #[test]
     fn test_build_compiler_args_pthread_matrix() {

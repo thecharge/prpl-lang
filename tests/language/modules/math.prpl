@@ -1,0 +1,6 @@
+// lesson: Measure a cable from a 3 metre rise and a 4 metre run. Add 10 percent slack and round up.
+use `std/math`
+let length = math.hypot(3.0, 4.0)
+let order = math.ceil(math.fma(length, 0.1, length))
+print(length, order)
+// expect: 5.0 6.0

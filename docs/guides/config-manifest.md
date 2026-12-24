@@ -7,7 +7,7 @@ Run `prpl config --json` or `prpl config --markdown` to print this manifest live
 
 | Setting | Value |
 | :--- | :--- |
-| `version` | `1.0.0-alpha.7` |
+| `version` | `1.0.0-alpha.8` |
 | `author` | `Radoslav Sandov` |
 | `website` | `https://sndv.xyz` |
 | `license` | `MIT` |
@@ -51,7 +51,7 @@ These limits apply at Level 2. Each package setting overrides the default for it
 | `level_env` | `PRPL_LOG_LEVEL` | Environment variable overriding log level |
 | `pino_numeric_levels` | `true` | Emit Pino numeric codes (20/30/40/50) |
 | `inject_otel_context` | `true` | Attach active `@span` trace and span IDs |
-| `redact_keys` | `password, passwd, secret, token, api_key, apikey, authorization, private_key, access_key, client_secret` | Secret fields masked as `[REDACTED]` |
+| `redact_keys` | `password, passwd, secret, token, api_key, api-key, apikey, authorization, private_key, access_key, client_secret` | Secret fields masked as `[REDACTED]` |
 
 ## Memory and Build Defaults
 

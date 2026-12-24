@@ -2,32 +2,53 @@
 //! lexical scopes, `defer` LIFO unwind, `or`, `is`, `for`/`cap`, generators,
 //! `as` validation, `Ring<T>`, `Board<T>`, `mem.limit`, `std/probe`, and `F001`–`F009`.
 
+mod accounting;
+mod arrays;
+pub(crate) use arrays::matches_array_shape;
+mod bits;
+pub mod words;
+pub use accounting::{MemoryPlan, SlotCounts};
 mod call;
+mod collection_update;
 mod environment;
 mod expr;
+mod generate;
+pub use generate::PropertyInputs;
 mod iteration;
 mod ops;
+mod otel;
 mod pattern;
+#[cfg(test)]
+mod record_keys;
 mod regions;
+mod stack;
 mod stmt;
 mod stream;
 mod transactions;
 
-pub(crate) use ops::{as_f64, as_i64, as_u64, extract_floats, json_to_value, validation_err};
-use prpl_syntax::bindings::Bindings;
+use crate::value::Bindings;
+pub(crate) use ops::{
+    as_f64, as_i64, as_u64, decoded_value, extract_floats, json_to_value, validation_err,
+};
 
 use crate::pkg_loader::LoadedModule;
 use crate::value::{Value, VmFault};
 use prpl_stdlib::{MemBoundary, ProbeCounter, RingBuf};
-use prpl_syntax::ast::{Block, FnDecl, Item, Pattern, Program, TypeDecl};
+use prpl_syntax::ast::{Block, FnDecl, Item, Pattern, Program, Stmt, TypeDecl};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+
+/// Host entry for testing.run. The CLI loads, checks and links the child
+/// with the same package rules as a regular invocation.
+pub type TestProgram = fn(&std::path::Path, VmConfig) -> Result<VmOutcome, String>;
 
 /// Execution configuration for the Tier-0 reference VM.
 #[derive(Debug, Clone)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct VmConfig {
+    /// Sample collection capacity on exit when producing a storage profile.
+    pub profile_storage: bool,
     /// Base directory used to resolve relative `read("...")` paths.
     pub base_dir: PathBuf,
     /// Optional explicit registry root (overrides `PRPL_REGISTRY` env var).
@@ -35,12 +56,22 @@ pub struct VmConfig {
     /// Maximum VM evaluation steps before faulting with `F006`.
     /// Unbounded listeners exclude completed requests. Probe totals remain cumulative.
     pub max_steps: u64,
+    /// Monotonic deadline and configured milliseconds for a CLI test trial.
+    pub test_deadline: Option<(std::time::Instant, u64)>,
+    /// A package-aware host for end-to-end trials.
+    pub test_program: Option<TestProgram>,
     /// Optional global memory budget in bytes (`F008` outside `mem.limit`).
     pub global_mem_budget: Option<u64>,
+    /// Per-package storage choices for a linked program.
+    pub memory: Option<MemoryPlan>,
     /// Explicit input lines for a sandboxed invocation.
     pub stdin_lines: Option<Vec<String>>,
     /// Optional host monotonic clock for virtual runtimes.
     pub clock_ns: Option<fn() -> i64>,
+    /// Host epoch nanoseconds, independent of the monotonic timer.
+    pub wall_ns: Option<fn() -> i64>,
+    /// Optional endpoint and package network grant. Defaults to host-only time.
+    pub ntp: Option<(prpl_config::ntp::Endpoint, bool)>,
     /// Environment variable overrides for deterministic testing.
     pub env_vars: BTreeMap<String, String>,
     /// True when executing inside a `@unit` test (forbids real FS/net IO with `F007`).
@@ -75,6 +106,10 @@ pub struct VmConfig {
     pub snapshot_update: bool,
     /// Deterministic PRNG seed for `any()`.
     pub seed: u64,
+    /// Generated inputs, selected by position after property test expansion.
+    pub test_inputs: Vec<Value>,
+    /// Record explicit statement ordinals instead of inferring hits from lines.
+    pub statement_coverage: bool,
     /// Discard trials that violate a proof assumption.
     pub proof_trial: bool,
     /// Optional active mutant index passed into child `testing.run` runs.
@@ -98,12 +133,18 @@ impl VmConfig {
 impl Default for VmConfig {
     fn default() -> Self {
         Self {
+            profile_storage: false,
             base_dir: PathBuf::from("."),
             registry_dir: None,
             max_steps: 1_000_000,
+            test_deadline: None,
+            test_program: None,
             global_mem_budget: None,
+            memory: None,
             stdin_lines: None,
             clock_ns: None,
+            wall_ns: None,
+            ntp: None,
             env_vars: BTreeMap::new(),
             forbid_io: false,
             failed_stages: BTreeSet::new(),
@@ -121,6 +162,8 @@ impl Default for VmConfig {
             snapshot_ci: false,
             snapshot_update: false,
             seed: 1,
+            test_inputs: Vec::new(),
+            statement_coverage: false,
             proof_trial: false,
             active_mutant: None,
             mutated_files: BTreeMap::new(),
@@ -188,6 +231,14 @@ pub struct VmOutcome {
     pub excluded: bool,
     /// Peak live bytes observed during execution (tree backend).
     pub peak_bytes: u64,
+    /// Storage strategy selected for the entry package.
+    pub memory_backend: String,
+    /// Actual storage policy for each owner that allocated a value.
+    pub package_backends: BTreeMap<String, String>,
+    /// Observed occupied 16-byte VM units.
+    pub slots: SlotCounts,
+    /// Usable data capacity retained by top-level collections after execution.
+    pub collection_capacity_bytes: Option<usize>,
     /// Per-function call count and total bytes allocated.
     pub fn_stats: BTreeMap<String, (usize, u64)>,
     /// Per-function measured wall time in nanoseconds.
@@ -215,9 +266,15 @@ pub(crate) enum Control {
     MemFull(Value),
     Skip,
     Stop,
-    StopGenerator,
+    // Identify the consumer that requested the stop, including across nested yields.
+    StopGenerator(usize),
     Exit(Option<String>),
     Fault(VmFault),
+    TailCall {
+        name: String,
+        args: Vec<Value>,
+        line: usize,
+    },
 }
 
 pub(crate) enum StreamStage {
@@ -227,6 +284,14 @@ pub(crate) enum StreamStage {
 }
 
 pub(crate) struct StreamConsumer {
+    parent: Option<Box<StreamConsumer>>,
+    yield_guard: Option<prpl_syntax::range_guard::Guard>,
+    // A return in the consuming loop belongs to its caller, outside the generator.
+    returned: Option<Control>,
+    level: usize,
+    caller_base: usize,
+    caller_depth: usize,
+    suspended: Vec<Bindings<Value>>,
     pub(crate) stages: Vec<StreamStage>,
     pub(crate) out: Vec<Value>,
     pub(crate) for_loop: Option<(Pattern, Block, usize)>,
@@ -238,9 +303,15 @@ pub(crate) struct Vm<'a> {
     pub(crate) records: BTreeMap<String, TypeDecl>,
     pub(crate) enums: BTreeMap<String, Vec<String>>,
     pub(crate) modules: BTreeMap<String, LoadedModule>,
+    pub(crate) standard_receivers: BTreeMap<String, std::collections::BTreeSet<prpl_syntax::Span>>,
     pub(crate) scopes: Vec<Bindings<Value>>,
+    // The first local scope of this call. Callers' parameters are not lexical bindings.
+    call_base: usize,
+    call_depth: usize,
+    pub(crate) globals_index: usize,
     pub(crate) yield_buf: Option<Vec<Value>>,
-    pub(crate) stream_consumer: Option<StreamConsumer>,
+    yield_line: usize,
+    pub(crate) stream_consumer: Option<Box<StreamConsumer>>,
     pub(crate) rings: Vec<RingBuf<Value>>,
     pub(crate) boards: Vec<crate::board::Board>,
     savepoints: Vec<transactions::Savepoint>,
@@ -249,7 +320,8 @@ pub(crate) struct Vm<'a> {
     pub(crate) files: BTreeMap<usize, Box<dyn std::io::BufRead + Send + Sync>>,
     pub(crate) stdin_cursor: usize,
     pub(crate) next_handle: usize,
-    pub(crate) stdout: String,
+    stdout: String,
+    output: Option<&'a mut dyn std::io::Write>,
     pub(crate) stderr: String,
     pub(crate) round_sleep_ms: u64,
     pub(crate) probe: ProbeCounter,
@@ -257,11 +329,14 @@ pub(crate) struct Vm<'a> {
     pub(crate) excluded: bool,
     pub(crate) boundaries: Vec<MemBoundary>,
     regions: regions::Regions,
+    owner: Cow<'a, str>,
+    slots: SlotCounts,
     pub(crate) live_bytes: u64,
     pub(crate) peak_bytes: u64,
     pub(crate) fn_stats: BTreeMap<String, (usize, u64)>,
     pub(crate) fn_timings_ns: BTreeMap<String, u64>,
     pub(crate) pkg_bytes: BTreeMap<String, u64>,
+    package_backends: BTreeMap<String, String>,
     pub(crate) pkg_mem_hints: BTreeMap<String, String>,
     pub(crate) span_count: usize,
     pub(crate) otel_trace_id: String,
@@ -272,6 +347,8 @@ pub(crate) struct Vm<'a> {
     pub(crate) rng_state: u64,
     pub(crate) http_routers: Vec<prpl_stdlib::router::Router>,
     pub(crate) http_mocks: BTreeMap<String, HttpMockEntry>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) http_pool: crate::builtins_rt::http_pool::Pool,
     pub(crate) snap_count: usize,
     pub(crate) snapshot_writes: BTreeMap<String, String>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -284,6 +361,7 @@ pub(crate) struct Vm<'a> {
     pub(crate) virtual_fs: BTreeMap<String, String>,
     pub(crate) written_files: BTreeMap<String, String>,
     pub(crate) log_level: u8,
+    pub(crate) tail_call_eligible: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -303,45 +381,66 @@ pub fn run_program_with_globals(
     program: &Program,
     cfg: &VmConfig,
 ) -> (VmOutcome, BTreeMap<String, Value>) {
-    execute_program(Cow::Borrowed(program), cfg)
+    stack::execute(Cow::Borrowed(program), cfg, None)
 }
 
 /// Run the already linked package. Do not reopen sibling files after checking them.
 pub fn run_bundle(program: Program, cfg: &VmConfig) -> VmOutcome {
-    execute_program(Cow::Owned(program), cfg).0
+    run_bundle_with_globals(program, cfg).0
 }
 
-fn execute_program(
-    program: Cow<'_, Program>,
+/// Evaluate a checked, linked package while retaining its top-level bindings.
+pub fn run_bundle_with_globals(
+    program: Program,
     cfg: &VmConfig,
 ) -> (VmOutcome, BTreeMap<String, Value>) {
+    stack::execute(Cow::Owned(program), cfg, None)
+}
+
+/// Write each output line to the caller's sink. The returned stdout stays empty.
+/// The caller owns buffering and flushing. A rejected write stops execution.
+/// The interpreter borrows the sink for the lifetime of its scoped worker.
+pub fn run_bundle_to(
+    program: Program,
+    cfg: &VmConfig,
+    output: &mut (dyn std::io::Write + Send),
+) -> VmOutcome {
+    stack::execute(Cow::Owned(program), cfg, Some(output)).0
+}
+
+#[allow(clippy::too_many_lines)]
+fn execute_program<'a>(
+    program: Cow<'_, Program>,
+    cfg: &'a VmConfig,
+    output: Option<&'a mut dyn std::io::Write>,
+) -> (VmOutcome, BTreeMap<String, Value>) {
     let was_borrowed = matches!(&program, Cow::Borrowed(_));
+    let program = match prpl_check::soundness::words::resolve(&program, "") {
+        Cow::Borrowed(_) => program,
+        Cow::Owned(p) => Cow::Owned(p),
+    };
     let lowered = prpl_expand::decorators::lower_http_routes(&program);
     let program: Cow<'_, Program> = match lowered {
         Cow::Borrowed(_) => program,
         Cow::Owned(p) => Cow::Owned(p),
     };
     let mut vm = Vm::new(cfg);
+    vm.output = output;
     let root_span_id = vm.enter_vm_span("program");
     let prog_start_mono = vm_mono_ns();
     let prog_start_unix = vm_unix_ns();
-    vm.register_decls(&program);
-    if was_borrowed {
-        vm.load_package_context(&program, &cfg.base_dir);
-    }
+    vm.standard_receivers = prpl_syntax::aliases::standard_receivers(&program)
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect();
+    let program = vm.prepare_entry(program, was_borrowed);
 
-    for item in &program.items {
-        let ctrl = match item {
-            Item::Stmt(s) => vm.exec_stmt(s),
-            Item::Export { item: inner, .. } => {
-                if let Item::Stmt(s) = inner.as_ref() {
-                    vm.exec_stmt(s)
-                } else {
-                    Control::Next
-                }
-            }
-            _ => Control::Next,
-        };
+    let statements = program.items.iter().filter_map(Vm::entry_statement);
+    let ctrl = vm.exec_statements(statements);
+    let returned = matches!(ctrl, Control::Return(..));
+    if matches!(ctrl, Control::Exit(_) | Control::Fault(_)) {
+        vm.exit_vm_span("program", &root_span_id, prog_start_mono, prog_start_unix);
+        vm.flush_otel_outputs();
         if let Some(outcome) = vm.finish_if_terminated(ctrl) {
             return (outcome, BTreeMap::new());
         }
@@ -350,23 +449,23 @@ fn execute_program(
     drop(program);
     let mut exit_code: i32 = 0;
     // Resolving package siblings may register an application entry point during a test.
-    if cfg.test_name.is_none()
+    if !returned
+        && cfg.test_name.is_none()
         && let Some(mains) = vm.functions.get("main").cloned()
         && let Some(main_fn) = mains.first()
     {
-        let main_args = if main_fn.params.is_empty() {
-            Vec::new()
-        } else {
-            vec![Value::List(
-                cfg.cli_args
-                    .iter()
-                    .map(|s| Value::Text(s.clone()))
-                    .collect(),
-            )]
-        };
+        let main_args = entry_arguments(cfg, main_fn.params.is_empty());
         match vm.invoke_fn(main_fn, &main_args, main_fn.line) {
-            Err(Control::Exit(msg)) => return (vm.exit_outcome(msg), BTreeMap::new()),
-            Err(Control::Fault(f)) => return (vm.fault_outcome(f), BTreeMap::new()),
+            Err(Control::Exit(msg)) => {
+                vm.exit_vm_span("program", &root_span_id, prog_start_mono, prog_start_unix);
+                vm.flush_otel_outputs();
+                return (vm.exit_outcome(msg), BTreeMap::new());
+            }
+            Err(Control::Fault(f)) => {
+                vm.exit_vm_span("program", &root_span_id, prog_start_mono, prog_start_unix);
+                vm.flush_otel_outputs();
+                return (vm.fault_outcome(f), BTreeMap::new());
+            }
             Ok(Value::Int(code)) => {
                 exit_code = i32::try_from(code).unwrap_or(1);
             }
@@ -377,7 +476,15 @@ fn execute_program(
     vm.span_count += 1;
     vm.exit_vm_span("program", &root_span_id, prog_start_mono, prog_start_unix);
     vm.flush_otel_outputs();
-    let globals = vm.scopes.first().cloned().unwrap_or_default().into_values();
+    let collection_capacity_bytes = cfg
+        .profile_storage
+        .then(|| vm.scopes.first().map_or(0, accounting::collection_capacity));
+    let globals = vm
+        .scopes
+        .into_iter()
+        .next()
+        .unwrap_or_default()
+        .into_values();
     let outcome = VmOutcome {
         stdout: vm.stdout,
         stderr: vm.stderr,
@@ -387,6 +494,10 @@ fn execute_program(
         probe: vm.probe,
         excluded: vm.excluded,
         peak_bytes: vm.peak_bytes,
+        slots: vm.slots,
+        collection_capacity_bytes,
+        memory_backend: cfg.backend(cfg.root()).to_owned(),
+        package_backends: vm.package_backends,
         fn_stats: vm.fn_stats,
         fn_timings_ns: vm.fn_timings_ns,
         pkg_bytes: vm.pkg_bytes,
@@ -400,7 +511,33 @@ fn execute_program(
     (outcome, globals)
 }
 
+fn entry_arguments(cfg: &VmConfig, no_parameters: bool) -> Vec<Value> {
+    if no_parameters {
+        return Vec::new();
+    }
+    vec![Value::List(
+        cfg.cli_args.iter().cloned().map(Value::Text).collect(),
+    )]
+}
+
 impl<'a> Vm<'a> {
+    pub(crate) fn write_line(&mut self, text: &str, line: usize) -> Result<(), Control> {
+        if let Some(output) = self.output.as_mut() {
+            writeln!(output, "{text}").map_err(|error| {
+                Control::Fault(VmFault::new(
+                    prpl_diag::code::F001,
+                    line,
+                    prpl_diag::runtime::output_error(&error),
+                ))
+            })?;
+        } else {
+            self.stdout.push_str(text);
+            self.stdout.push('\n');
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_lines)]
     fn new(cfg: &'a VmConfig) -> Self {
         let (otel_trace_id, otel_root_parent) = cfg.trace_context();
         let current_file = cfg
@@ -416,8 +553,13 @@ impl<'a> Vm<'a> {
             records: BTreeMap::new(),
             enums: BTreeMap::new(),
             modules: BTreeMap::new(),
+            standard_receivers: BTreeMap::new(),
             scopes: vec![Bindings::default()],
+            call_base: 0,
+            call_depth: 0,
+            globals_index: 0,
             yield_buf: None,
+            yield_line: 0,
             stream_consumer: None,
             rings: Vec::new(),
             boards: Vec::new(),
@@ -428,18 +570,22 @@ impl<'a> Vm<'a> {
             stdin_cursor: 0,
             next_handle: 0,
             stdout: String::new(),
+            output: None,
             stderr: String::new(),
             round_sleep_ms: 0,
             probe: ProbeCounter::default(),
             completed_request_steps: 0,
             excluded: false,
             boundaries: Vec::new(),
-            regions: regions::Regions::new(cfg.env_vars.get(prpl_constants::env::MEMORY_BACKEND)),
+            regions: regions::Regions::new(cfg.backend(cfg.root())),
+            owner: Cow::Borrowed(cfg.root()),
+            slots: SlotCounts::default(),
             live_bytes: 0,
             peak_bytes: 0,
             fn_stats: BTreeMap::new(),
             fn_timings_ns: BTreeMap::new(),
             pkg_bytes: BTreeMap::new(),
+            package_backends: BTreeMap::new(),
             pkg_mem_hints: BTreeMap::new(),
             span_count: 0,
             otel_trace_id,
@@ -451,6 +597,8 @@ impl<'a> Vm<'a> {
             rng_state: (cfg.seed.max(1) ^ 0x9E37_79B9_7F4A_7C15).max(1),
             http_routers: Vec::new(),
             http_mocks: BTreeMap::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            http_pool: crate::builtins_rt::http_pool::Pool::new(cfg),
             snap_count: 0,
             snapshot_writes: BTreeMap::new(),
             temp_dirs: Vec::new(),
@@ -459,11 +607,23 @@ impl<'a> Vm<'a> {
             covered_lines: BTreeSet::new(),
             virtual_fs: cfg.virtual_files.clone(),
             written_files: BTreeMap::new(),
-            log_level: parse_log_level(
-                cfg.environment(prpl_constants::env::LOG_LEVEL)
-                    .as_deref()
-                    .unwrap_or("info"),
-            ),
+            log_level: {
+                match cfg.environment(prpl_constants::env::LOG_LEVEL) {
+                    Some(raw) if !raw.trim().is_empty() => {
+                        if let Some(level) = parse_strict_log_level(&raw) {
+                            level
+                        } else {
+                            let msg = prpl_diag::runtime::invalid_log_level_env(&raw);
+                            if !cfg.test_mode {
+                                eprintln!("{msg}");
+                            }
+                            30
+                        }
+                    }
+                    _ => 30,
+                }
+            },
+            tail_call_eligible: false,
         }
     }
 
@@ -477,9 +637,13 @@ impl<'a> Vm<'a> {
             probe: self.probe.clone(),
             excluded: self.excluded,
             peak_bytes: self.peak_bytes,
+            slots: self.slots,
+            collection_capacity_bytes: None,
+            memory_backend: self.cfg.backend(self.cfg.root()).to_owned(),
             fn_stats: self.fn_stats.clone(),
             fn_timings_ns: self.fn_timings_ns.clone(),
             pkg_bytes: self.pkg_bytes.clone(),
+            package_backends: self.package_backends.clone(),
             pkg_mem_hints: self.pkg_mem_hints.clone(),
             span_count: self.span_count,
             otel_spans: self.otel_spans.clone(),
@@ -499,9 +663,13 @@ impl<'a> Vm<'a> {
             probe: self.probe.clone(),
             excluded: self.excluded,
             peak_bytes: self.peak_bytes,
+            slots: self.slots,
+            collection_capacity_bytes: None,
+            memory_backend: self.cfg.backend(self.cfg.root()).to_owned(),
             fn_stats: self.fn_stats.clone(),
             fn_timings_ns: self.fn_timings_ns.clone(),
             pkg_bytes: self.pkg_bytes.clone(),
+            package_backends: self.package_backends.clone(),
             pkg_mem_hints: self.pkg_mem_hints.clone(),
             span_count: self.span_count,
             otel_spans: self.otel_spans.clone(),
@@ -511,69 +679,14 @@ impl<'a> Vm<'a> {
         }
     }
 
-    pub(super) fn otel_enabled(&self) -> bool {
-        self.cfg.telemetry_stream || self.cfg.otel_mode != "off"
-    }
-
-    pub(super) fn enter_vm_span(&mut self, _name: &str) -> String {
-        if !self.otel_enabled() {
-            return String::new();
-        }
-        let id = format!(
-            "{:016x}",
-            self.otel_span_seq.wrapping_mul(0x517c_c1b7_2722_0a95)
-        );
-        self.otel_span_seq += 1;
-        self.otel_stack.push(id.clone());
-        id
-    }
-
-    pub(super) fn exit_vm_span(
-        &mut self,
-        name: &str,
-        span_id: &str,
-        start_mono: u64,
-        start_unix: u64,
-    ) {
-        if !self.otel_enabled() || span_id.is_empty() {
-            return;
-        }
-        let _ = self.otel_stack.pop();
-        let parent_span_id = self
-            .otel_stack
-            .last()
-            .cloned()
-            .unwrap_or_else(|| self.otel_root_parent.clone());
-        let end_mono = vm_mono_ns();
-        let end_unix = vm_unix_ns();
-        let sp = VmOtelSpan {
-            trace_id: self.otel_trace_id.clone(),
-            span_id: span_id.to_owned(),
-            parent_span_id,
-            name: name.to_owned(),
-            start_time_unix_nano: start_unix,
-            end_time_unix_nano: end_unix,
-            duration_ns: end_mono.saturating_sub(start_mono),
-            rss_bytes: self.peak_bytes,
+    fn entry_statement(item: &Item) -> Option<&Stmt> {
+        let inner = match item {
+            Item::Export { item, .. } => item.as_ref(),
+            other => other,
         };
-        if self.cfg.telemetry_stream || self.cfg.otel_mode == "stream" {
-            self.stderr.push_str(&sp.to_jsonl_line());
-        }
-        self.otel_spans.push(sp);
-    }
-
-    fn flush_otel_outputs(&self) {
-        if self.cfg.otel_mode == "file" && !self.otel_spans.is_empty() {
-            let path = self
-                .cfg
-                .otel_out
-                .clone()
-                .unwrap_or_else(|| PathBuf::from("spans.jsonl"));
-            let mut body = String::new();
-            for sp in &self.otel_spans {
-                body.push_str(&sp.to_jsonl_line());
-            }
-            let _ = std::fs::write(path, body);
+        match inner {
+            Item::Stmt(statement) => Some(statement),
+            _ => None,
         }
     }
 
@@ -582,6 +695,16 @@ impl<'a> Vm<'a> {
             Control::Exit(msg) => Some(self.exit_outcome(msg)),
             Control::Fault(f) => Some(self.fault_outcome(f)),
             _ => None,
+        }
+    }
+
+    fn prepare_entry<'p>(&mut self, program: Cow<'p, Program>, siblings: bool) -> Cow<'p, Program> {
+        if siblings {
+            self.register_decls(&program);
+            self.load_package_context(&program, &self.cfg.base_dir);
+            program
+        } else {
+            Cow::Owned(self.take_declarations(program.into_owned()))
         }
     }
 
@@ -594,30 +717,58 @@ impl<'a> Vm<'a> {
                 } => (decorators.as_slice(), item.as_ref()),
                 other => (&[][..], other),
             };
-            match inner {
-                Item::FnDecl(fd) => {
-                    let mut decl = fd.clone();
-                    if !outer_decs.is_empty() {
-                        let mut merged = outer_decs.to_vec();
-                        merged.extend(decl.decorators);
-                        decl.decorators = merged;
-                    }
-                    self.functions
-                        .entry(fd.name.clone())
-                        .or_default()
-                        .push(decl.into());
-                }
-                Item::TypeDecl(td) => {
-                    self.records.insert(td.name.clone(), td.clone());
-                }
-                Item::EnumDecl(ed) => {
-                    self.enums.insert(
-                        ed.name.clone(),
-                        ed.variants.iter().map(|v| v.name.clone()).collect(),
-                    );
-                }
-                _ => {}
+            if matches!(
+                inner,
+                Item::FnDecl(_) | Item::TypeDecl(_) | Item::EnumDecl(_)
+            ) {
+                self.register_item(inner.clone(), outer_decs.to_vec());
             }
+        }
+    }
+
+    // An owned bundle already contains all imported declarations. Move their
+    // bodies into the VM and retain only statements for the entry pass.
+    fn take_declarations(&mut self, mut program: Program) -> Program {
+        if let Cow::Owned(lowered) = prpl_expand::decorators::lower_retries(&program) {
+            program = lowered;
+        }
+        let mut items = Vec::new();
+        for item in program.items {
+            let (inner, outer) = match item {
+                Item::Export {
+                    decorators, item, ..
+                } => (*item, decorators),
+                item => (item, Vec::new()),
+            };
+            if matches!(inner, Item::Stmt(_)) {
+                items.push(inner);
+            } else {
+                self.register_item(inner, outer);
+            }
+        }
+        Program { items }
+    }
+
+    fn register_item(&mut self, item: Item, mut outer: Vec<prpl_syntax::ast::Decorator>) {
+        match item {
+            Item::FnDecl(mut decl) => {
+                if !outer.is_empty() {
+                    outer.append(&mut decl.decorators);
+                    decl.decorators = outer;
+                }
+                self.functions
+                    .entry(decl.name.clone())
+                    .or_default()
+                    .push(decl.into());
+            }
+            Item::TypeDecl(td) => {
+                self.records.insert(td.name.clone(), td);
+            }
+            Item::EnumDecl(ed) => {
+                self.enums
+                    .insert(ed.name, ed.variants.into_iter().map(|v| v.name).collect());
+            }
+            _ => {}
         }
     }
 
@@ -636,6 +787,16 @@ impl<'a> Vm<'a> {
 
     pub(super) fn step(&mut self, line: usize) -> Result<(), Control> {
         self.probe.add_steps(1);
+        if let Some((deadline, limit)) = self.cfg.test_deadline
+            && self.probe.steps.is_multiple_of(256)
+            && std::time::Instant::now() >= deadline
+        {
+            return Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F006,
+                line,
+                prpl_diag::testing::timeout(limit),
+            )));
+        }
         if self.active_steps() > self.cfg.max_steps {
             return Err(Control::Fault(VmFault::new(
                 prpl_diag::code::F006,
@@ -647,12 +808,14 @@ impl<'a> Vm<'a> {
     }
 
     pub(super) fn push_mem_scope(&mut self) {
-        self.regions.enter(self.live_bytes);
+        self.regions
+            .enter(self.live_bytes, self.cfg.backend(&self.owner));
     }
 
     pub(super) fn pop_mem_scope(&mut self, keep_bytes: u64) {
         let freed = self.regions.leave(self.live_bytes, keep_bytes);
         self.live_bytes = self.live_bytes.saturating_sub(freed);
+        self.slots.observe(self.live_bytes);
         for b in &mut self.boundaries {
             b.release(freed);
         }
@@ -662,21 +825,60 @@ impl<'a> Vm<'a> {
         if bytes == 0 {
             return Ok(());
         }
+        self.check_alloc(bytes, line)?;
+        for boundary in &mut self.boundaries {
+            boundary.used_bytes += bytes;
+        }
         self.probe.add_bytes(bytes);
-        for boundary in self.boundaries.iter_mut().rev() {
-            if let Err((needed, limit)) = boundary.try_alloc(bytes) {
-                return Err(Control::MemFull(make_memory_error(needed, limit)));
+        self.live_bytes += bytes;
+        self.peak_bytes = self.live_bytes.max(self.peak_bytes);
+        self.slots.observe(self.live_bytes);
+        self.regions.charge(bytes);
+        if let Some(total) = self.pkg_bytes.get_mut(self.owner.as_ref()) {
+            *total = total.saturating_add(bytes);
+        } else {
+            self.pkg_bytes.insert(self.owner.to_string(), bytes);
+            self.package_backends.insert(
+                self.owner.to_string(),
+                self.cfg.backend(&self.owner).to_owned(),
+            );
+        }
+        Ok(())
+    }
+
+    fn check_collection(&self, count: usize, line: usize) -> Result<(), Control> {
+        let bytes = u64::try_from(count)
+            .unwrap_or(u64::MAX)
+            .saturating_mul(8)
+            .saturating_add(16);
+        self.check_alloc(bytes, line)
+    }
+
+    fn check_alloc(&self, bytes: u64, line: usize) -> Result<(), Control> {
+        for boundary in self.boundaries.iter().rev() {
+            if bytes > boundary.limit_bytes.saturating_sub(boundary.used_bytes) {
+                return Err(Control::MemFull(make_memory_error(
+                    bytes,
+                    boundary.limit_bytes,
+                )));
             }
         }
-        self.live_bytes += bytes;
-        if self.live_bytes > self.peak_bytes {
-            self.peak_bytes = self.live_bytes;
+        if self.live_bytes.checked_add(bytes).is_none() {
+            return Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F008,
+                line,
+                prpl_diag::native::ALLOCATION_SIZE_OVERFLOW,
+            )));
         }
-        self.regions.charge(bytes);
         if let Some(budget) = self.cfg.global_mem_budget
-            && self.live_bytes > budget
-            && self.boundaries.is_empty()
+            && bytes > budget.saturating_sub(self.live_bytes)
         {
+            if let Some(boundary) = self.boundaries.last() {
+                return Err(Control::MemFull(make_memory_error(
+                    bytes,
+                    boundary.limit_bytes,
+                )));
+            }
             return Err(Control::Fault(VmFault::new(
                 prpl_diag::code::F008,
                 line,
@@ -734,13 +936,14 @@ pub(super) fn vm_unix_ns() -> u64 {
     }
 }
 
-pub(crate) fn parse_log_level(raw: &str) -> u8 {
+pub(crate) fn parse_strict_log_level(raw: &str) -> Option<u8> {
     match raw.trim().to_ascii_lowercase().as_str() {
-        "debug" | "20" => 20,
-        "warn" | "warning" | "40" => 40,
-        "error" | "50" => 50,
-        "silent" | "off" | "100" => 100,
-        _ => 30,
+        "debug" | "trace" | "20" => Some(20),
+        "info" | "30" => Some(30),
+        "warn" | "warning" | "40" => Some(40),
+        "error" | "50" => Some(50),
+        "silent" | "off" | "100" => Some(100),
+        _ => None,
     }
 }
 

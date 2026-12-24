@@ -1,0 +1,24 @@
+{
+  "E005": [
+    "interpolate.linear([1.0], [2.0])",
+    "interpolate.pchip([1.0], [2.0], `bad`)",
+    "interpolate.pchip(1.0, 2.0, 1.0)"
+  ],
+  "E002": [
+    "interpolate.splinee([1.0], [2.0], 0.0)"
+  ],
+  "F009": [
+    "interpolate.linear([], [], 0.0)",
+    "interpolate.pchip([1.0], [2.0], 1.0)",
+    "interpolate.pchip([1.0, 2.0], [2.0], 1.0)",
+    "interpolate.linear([1.0, 1.0], [2.0, 3.0], 1.0)",
+    "interpolate.pchip([2.0, 1.0], [2.0, 3.0], 1.0)",
+    "interpolate.linear([1.0, 2.0], [2.0, 3.0], 0.0)",
+    "interpolate.pchip([1.0, 2.0], [2.0, 3.0], [1.0, 3.0])",
+    "interpolate.pchip([1.0, 2.0], [2.0, 3.0], math.sqrt(-1.0))",
+    "interpolate.linear([1.0, 2.0], [2.0, math.sqrt(-1.0)], 2.0)"
+  ],
+  "F002": [
+    "interpolate.pchip([0.0, 5.0e-324, 1.0], [0.0, 1.0, 2.0], 0.5)"
+  ]
+}

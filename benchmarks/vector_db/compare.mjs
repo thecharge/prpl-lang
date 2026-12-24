@@ -1,6 +1,7 @@
 // Both runs use the same local dataset, adapter and search parameters.
 import {qualify100K} from "./qualification.mjs";
 import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
 import {execFileSync,spawn} from "node:child_process";
 import {once} from "node:events";
 import {mkdir,readFile,readdir,writeFile,stat} from "node:fs/promises";
@@ -123,6 +124,7 @@ const baseline = await reference();
 let candidate;
 const trace = size === "100K" && !perThousand ? resolve(output, "stages.jsonl") : null;
 if (trace) {
+  process.env.PRPL_NODE_ID = randomUUID().replaceAll("-", "");
   process.env.PRPL_OTEL_MODE = "file";
   process.env.PRPL_OTEL_OUT = trace;
 }
@@ -132,7 +134,7 @@ await server([resolve(binary),"--port"],async(port,pid)=>{
 },String,6333);
 if (trace) {
   const script = new URL("stage_times.py", import.meta.url).pathname;
-  const summary = execFileSync("python3", ["-B", script, trace], {encoding:"utf8"});
+  const summary = execFileSync("python3", ["-B", script, trace, process.env.PRPL_NODE_ID], {encoding:"utf8"});
   await writeFile(join(output, "stages.txt"), summary, {flag:"wx"});
   process.stdout.write(summary);
   console.table([...baseline, ...candidate]);

@@ -1,0 +1,76 @@
+use `std/queue`
+
+fn no_media(op: MediaOp, unit: int, offset: int, size: int, buffer: int): int {
+    assert(false, `driver called for invalid or empty span`)
+    return -2
+}
+
+test `media validates geometry and caller capacity before access` {
+    let span = { units: 2, unit_bytes: 512, start: 1023, length: 1, buffer_bytes: 1 }
+    let empty = { ...span, start: 1024, length: 0, buffer_bytes: 0 }
+    assert(qspi_program(empty, no_media).status is MediaStatus.Ok, `empty program`)
+    assert(sdmmc_read(empty, no_media).status is MediaStatus.Ok, `empty read`)
+    let invalid = [
+        { ...span, units: 0 }, { ...span, unit_bytes: 0 }, { ...span, start: -1 }, { ...span, length: -1 },
+        { ...span, start: 1024 }, { ...span, buffer_bytes: 0 }, { ...empty, start: 1025 },
+        { ...span, units: 9223372036854775807 }, { ...span, start: 9223372036854775807 },
+        { ...span, length: 9223372036854775807, buffer_bytes: 9223372036854775807 }
+    ]
+    for bad in invalid {
+        assert(qspi_program(bad, no_media).status is MediaStatus.Invalid, `unsafe program`)
+        assert(sdmmc_read(bad, no_media).status is MediaStatus.Invalid, `unsafe read`)
+    }
+}
+
+fn last_unit(op: MediaOp, unit: int, offset: int, size: int, buffer: int): int {
+    assert(unit == 18014398509481982 && offset == 511, `last representable sector`)
+    assert(size == 1 && buffer == 0, `last byte`)
+    return size
+}
+
+test `media checks the last full sector before signed address overflow` {
+    let span = { units: 18014398509481983, unit_bytes: 512, start: 9223372036854775295, length: 1, buffer_bytes: 1 }
+    assert(sdmmc_read(span, last_unit).status is MediaStatus.Ok, `last byte`)
+    let huge = { ...span, units: 18014398509481984 }
+    assert(sdmmc_read(huge, no_media).status is MediaStatus.Invalid, `capacity overflow`)
+}
+
+fn flash_call(trace: Ring<int>, fail: int, op: MediaOp, page: int, offset: int, size: int, source: int): int {
+    assert(!(op is MediaOp.ReadSector), `program only`)
+    let index = page + (op is MediaOp.CheckPage? 0: 3)
+    queue.push(trace, index)
+    assert(offset == (page == 0? 255: 0), `page start`)
+    assert(size == (page == 1? 256: 1), `split`)
+    assert(source == (page == 0? 0: page == 1? 1: 257), `source`)
+    return index == fail? -1: size
+}
+
+@integration
+test `QSPI checks every page before mutation and stops after a late refusal` {
+    let span = { units: 3, unit_bytes: 256, start: 255, length: 258, buffer_bytes: 258 }
+    for fail in 0..7 {
+        let trace: Ring<int> = queue.ring(7)
+        let result = qspi_program(span, (op, page, off, n, src) => flash_call(trace, fail, op, page, off, n, src))
+        let count = fail == 6? 6: fail + 1
+        let expected = for i in 0..count { yield i }
+        assert(queue.items(trace) == expected, `order`)
+        let done = [0, 0, 0, 0, 1, 257, 258]
+        assert(result.completed == done[fail], `confirmed prefix`)
+        assert((result.status is MediaStatus.Protected) == (fail < 6), `protection`)
+    }
+    let bad = qspi_program(span, (op, page, off, n, src) => 0)
+    assert(bad.status is MediaStatus.Fault && bad.completed == 0, `incomplete check`)
+}
+
+@e2e
+test `SDMMC reports only confirmed bytes on short reads and rejects invalid driver counts` {
+    let span = { units: 3, unit_bytes: 512, start: 511, length: 514, buffer_bytes: 514 }
+    for reply in [-2, -1, 0, 511, 513] {
+        let result = sdmmc_read(span, (op, sector, off, n, dst) => sector == 1? reply: n)
+        let short = reply >= 0 && reply < 512
+        assert((result.status is MediaStatus.Short) == short, `partial or fault`)
+        assert(result.completed == (short? 1 + reply: 1), `count`)
+    }
+    let read = sdmmc_read(span, (op, sector, off, n, dst) => n)
+    assert(read.status is MediaStatus.Ok && read.completed == 514, `retry`)
+}

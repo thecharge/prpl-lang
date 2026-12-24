@@ -1,0 +1,239 @@
+{
+  "compiler": "c510d82b552855076958e91a701bc9675423396e55ff14a752b23941dbe01750",
+  "medians": {
+    "cold_ns": 554977545.0,
+    "edited_ns": 75887822.5
+  },
+  "trials": [
+    {
+      "cold_ns": 585528572,
+      "edited_ns": 83538891,
+      "score": 66,
+      "original": "56ad471f3d19d7b15fffcb54530f0a7d8a18cd618a6028dbf69f2490f9581c62",
+      "binary": "b91fdd8c6dff70554576fcf38fd5994832ee28b3a9f7d47d86349cb40efbf864",
+      "before": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "2fd88fe7cfecd3fd9f9cd5d7e49ac6efeb054dd52c526fbf0446579a23422680",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      },
+      "after": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "224eddeb853e9e6b569ed6e86157282e61be84926a1dc2773366f2a3b99297a3",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      }
+    },
+    {
+      "cold_ns": 549009047,
+      "edited_ns": 81219265,
+      "score": 67,
+      "original": "56ad471f3d19d7b15fffcb54530f0a7d8a18cd618a6028dbf69f2490f9581c62",
+      "binary": "ac126179923495c8ca52f62111660cd30e43d1bde5fe9af993e4a8172f633eac",
+      "before": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "2fd88fe7cfecd3fd9f9cd5d7e49ac6efeb054dd52c526fbf0446579a23422680",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      },
+      "after": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "5dffba13295ccc0339d20a4fa09788c283a3a7bf5f0e6b33da2e794b1d044218",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      }
+    },
+    {
+      "cold_ns": 547509024,
+      "edited_ns": 76753840,
+      "score": 68,
+      "original": "56ad471f3d19d7b15fffcb54530f0a7d8a18cd618a6028dbf69f2490f9581c62",
+      "binary": "55da20f82970527372258ed87817c367da06a7df67cc110ec8d25eace9799f3a",
+      "before": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "2fd88fe7cfecd3fd9f9cd5d7e49ac6efeb054dd52c526fbf0446579a23422680",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      },
+      "after": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "92e3b03a71cd6ebfa39fc9f29c7c1edc5a5646e2809e820a6d613964f2de9143",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      }
+    },
+    {
+      "cold_ns": 552768704,
+      "edited_ns": 80347111,
+      "score": 69,
+      "original": "56ad471f3d19d7b15fffcb54530f0a7d8a18cd618a6028dbf69f2490f9581c62",
+      "binary": "2357ff81b52cc94a582ed363f8265093741826e78f8ff548217fba8bb47f1be3",
+      "before": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "2fd88fe7cfecd3fd9f9cd5d7e49ac6efeb054dd52c526fbf0446579a23422680",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      },
+      "after": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "11b94bebd36cd4a19664dda72d2bfe4e9386b7dd5c13e5e32e34ce2158f4b120",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      }
+    },
+    {
+      "cold_ns": 562696331,
+      "edited_ns": 72263729,
+      "score": 70,
+      "original": "56ad471f3d19d7b15fffcb54530f0a7d8a18cd618a6028dbf69f2490f9581c62",
+      "binary": "13434ea2af69c10fdb4763a637e8786fe1e54eb96de2d7831221adaf26bd83af",
+      "before": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "2fd88fe7cfecd3fd9f9cd5d7e49ac6efeb054dd52c526fbf0446579a23422680",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      },
+      "after": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "da3ca2d8b22d1f3b12b73671db436bce97a06b226b6a30c2a6e931a263d2cf57",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      }
+    },
+    {
+      "cold_ns": 544480793,
+      "edited_ns": 75352533,
+      "score": 71,
+      "original": "56ad471f3d19d7b15fffcb54530f0a7d8a18cd618a6028dbf69f2490f9581c62",
+      "binary": "6557fcdc4a5d5a425457ffdf0170242815ee7d5bcb18a317f9f7f2b59001fead",
+      "before": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "2fd88fe7cfecd3fd9f9cd5d7e49ac6efeb054dd52c526fbf0446579a23422680",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      },
+      "after": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "68a505670efda388f6b7c13d7fc674b932847b88bc15b304cfa6faf66c018bc0",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      }
+    },
+    {
+      "cold_ns": 557950304,
+      "edited_ns": 74310829,
+      "score": 72,
+      "original": "56ad471f3d19d7b15fffcb54530f0a7d8a18cd618a6028dbf69f2490f9581c62",
+      "binary": "25b194f7b502d48591e5e0011fb5f5727f92c12904bfd7b66ff0738a24d0182e",
+      "before": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "2fd88fe7cfecd3fd9f9cd5d7e49ac6efeb054dd52c526fbf0446579a23422680",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      },
+      "after": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "78dbc9a2742643f8a31d60ad39045492ad545c1406db3ca6839f0a6203f1d6c8",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      }
+    },
+    {
+      "cold_ns": 571291193,
+      "edited_ns": 76423112,
+      "score": 73,
+      "original": "56ad471f3d19d7b15fffcb54530f0a7d8a18cd618a6028dbf69f2490f9581c62",
+      "binary": "845125896128b1f402a8e564124a99d172511f4ccde75c790e1a8a51772d284d",
+      "before": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "2fd88fe7cfecd3fd9f9cd5d7e49ac6efeb054dd52c526fbf0446579a23422680",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      },
+      "after": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "b0b68c71befa10ba16f3a128821c66ad75f07ad0f9b15b19d6d289119fa7f8f8",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      }
+    },
+    {
+      "cold_ns": 557186386,
+      "edited_ns": 74858186,
+      "score": 74,
+      "original": "56ad471f3d19d7b15fffcb54530f0a7d8a18cd618a6028dbf69f2490f9581c62",
+      "binary": "f90ab62a0eb26f84c0136a5f3db31541e88863e3e09c042c1b740f4a791c15af",
+      "before": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "2fd88fe7cfecd3fd9f9cd5d7e49ac6efeb054dd52c526fbf0446579a23422680",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      },
+      "after": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "6d90776a1d257293e58aa1f4ab17b179336cf35ec1d55746ad69e3352b3753da",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      }
+    },
+    {
+      "cold_ns": 547877520,
+      "edited_ns": 74987983,
+      "score": 75,
+      "original": "56ad471f3d19d7b15fffcb54530f0a7d8a18cd618a6028dbf69f2490f9581c62",
+      "binary": "912839ab190df77a52442d9a3050349894d7c742029e2bd497a7037e978e37dc",
+      "before": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "2fd88fe7cfecd3fd9f9cd5d7e49ac6efeb054dd52c526fbf0446579a23422680",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      },
+      "after": {
+        "entry": "bcac9803840a2ea17d9ad41ea50cc28836df5ff5e47d0d6fd7cd1895bdfa91b6",
+        "__m0__to_minor_units": "b052975535391116d3769e54c0cf3b74d3fbd8a571af6a1ae7c426c075c78645",
+        "__m0__fee_minor_units": "f2afd99e0c346165505cfbe456a01a564a0cf28080d3c0e27a6e5eae43dfcffa",
+        "__m1__risk_score": "c26f373bae6c5a1d4f50d6b1fbf5289c1282d3ca7ee850b735b7df3d7ce0f69a",
+        "__m1__is_approved": "b13792add8a3abf3833a9d3e5fa0b5b2c25f1a23b25ed75dd2b07d2876f1de5e",
+        "__m2__net_settlement": "c785fcd47afa92fdd363166afc5ca388abbb3ef83376bd3ba07445ebdc7fbca0"
+      }
+    }
+  ]
+}

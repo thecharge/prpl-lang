@@ -1,0 +1,43 @@
+{
+  "any": 0,
+  "checked": 279,
+  "files": 7,
+  "per_file": {
+    "01_adults.prpl": {
+      "any": 0,
+      "checked": 26,
+      "unresolved": 0
+    },
+    "02_errors.prpl": {
+      "any": 0,
+      "checked": 32,
+      "unresolved": 2
+    },
+    "03_parallel.prpl": {
+      "any": 0,
+      "checked": 24,
+      "unresolved": 0
+    },
+    "04_streams.prpl": {
+      "any": 0,
+      "checked": 26,
+      "unresolved": 3
+    },
+    "05_science.prpl": {
+      "any": 0,
+      "checked": 87,
+      "unresolved": 6
+    },
+    "06_proofs.prpl": {
+      "any": 0,
+      "checked": 64,
+      "unresolved": 9
+    },
+    "07_mistakes.prpl": {
+      "any": 0,
+      "checked": 20,
+      "unresolved": 3
+    }
+  },
+  "unresolved": 23
+}

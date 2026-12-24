@@ -2,7 +2,7 @@
 
 use crate::lower_expr::{eval_expr, merge_sym_val, smt_and, smt_implies, smt_not, sym_val_as_bool};
 use crate::smtlib::{SmtObligation, SmtSort, SmtVarInfo, bv64_lit, fp64_lit};
-use prpl_check::Ty;
+use prpl_pir::lower::input::PirInput;
 use prpl_pir::{
     PirBound, PirExpr, PirFn, PirListPatItem, PirModule, PirPattern, PirProve, PirRecPatField,
     PirStmt,
@@ -49,12 +49,15 @@ struct ExecFrame<'a> {
 
 /// Mutable lowering context for one `PirProve` obligation.
 pub(crate) struct SmtCtx<'a> {
-    pub pir: &'a PirModule,
     pub fns: BTreeMap<String, &'a PirFn>,
     pub unroll_bound: usize,
     pub decls: String,
     pub defs: String,
     pub assumptions: Vec<String>,
+    pub completed: Option<String>,
+    pub assertion_paths: Vec<String>,
+    pub unsupported_line: Option<usize>,
+    pub unsupported_input: Option<usize>,
     pub assertions: Vec<String>,
     pub zero_checks: Vec<String>,
     pub overflow_checks: Vec<String>,
@@ -73,12 +76,15 @@ impl<'a> SmtCtx<'a> {
             fns.insert(f.name.clone(), f);
         }
         Self {
-            pir,
             fns,
             unroll_bound,
             decls: String::new(),
             defs: String::new(),
             assumptions: Vec::new(),
+            completed: None,
+            assertion_paths: Vec::new(),
+            unsupported_line: None,
+            unsupported_input: None,
             assertions: Vec::new(),
             zero_checks: Vec::new(),
             overflow_checks: Vec::new(),
@@ -104,58 +110,9 @@ impl<'a> SmtCtx<'a> {
     }
 
     pub(crate) fn push_overflow(&mut self, pc: &str, ovf_expr: &str) {
-        let guarded = smt_and(pc, ovf_expr);
+        let guarded = smt_and(&self.live(pc), ovf_expr);
         let name = self.def_tmp(SmtSort::Bool, &guarded);
         self.overflow_checks.push(name);
-    }
-
-    fn declare_scalar(&mut self, smt_name: &str, display_name: &str, sort: SmtSort) -> SymVal {
-        if sort == SmtSort::Float64 {
-            self.uses_float = true;
-        }
-        let _ = writeln!(
-            self.decls,
-            "(declare-const {smt_name} {})",
-            sort.smt2_name()
-        );
-        self.vars.push(SmtVarInfo {
-            smt_name: smt_name.to_owned(),
-            display_name: display_name.to_owned(),
-            sort,
-        });
-        match sort {
-            SmtSort::Bv64 { signed } => SymVal::Bv64 {
-                term: smt_name.to_owned(),
-                signed,
-                const_val: None,
-            },
-            SmtSort::Float64 => SymVal::Float64(smt_name.to_owned()),
-            SmtSort::Bool => SymVal::Bool(smt_name.to_owned()),
-        }
-    }
-
-    fn declare_any(
-        &mut self,
-        name: &str,
-        ty: &Ty,
-        lo: Option<PirBound>,
-        hi: Option<PirBound>,
-    ) -> SymVal {
-        let sort = match ty {
-            Ty::Bool => return self.declare_scalar(name, name, SmtSort::Bool),
-            Ty::Record(record) => return self.declare_any_record(name, record),
-            Ty::Float => SmtSort::Float64,
-            _ => SmtSort::Bv64 { signed: true },
-        };
-        let value = self.declare_scalar(name, name, sort);
-        for (bound, lower) in [(lo, true), (hi, false)] {
-            if let Some(bound) = bound
-                && let Some(predicate) = self.bound_condition(name, sort, bound, lower)
-            {
-                self.assumptions.push(predicate);
-            }
-        }
-        value
     }
 
     pub(crate) fn bound_condition(
@@ -187,40 +144,6 @@ impl<'a> SmtCtx<'a> {
         Some(term)
     }
 
-    fn declare_any_record(&mut self, base: &str, rec_name: &str) -> SymVal {
-        let mut fields = BTreeMap::new();
-        let Some(schema) = self.pir.records.get(rec_name) else {
-            return SymVal::Record(fields);
-        };
-        for f in &schema.fields {
-            if let Some((elem_name, len)) = self
-                .pir
-                .record_field_arrays
-                .get(&(rec_name.to_owned(), f.name.clone()))
-            {
-                let sort = elem_name_to_sort(elem_name);
-                let mut elems = Vec::with_capacity(*len);
-                for idx in 0..*len {
-                    let smt = format!("{base}__{}__{idx}", f.name);
-                    let disp = format!("{base}.{}[{idx}]", f.name);
-                    elems.push(self.declare_scalar(&smt, &disp, sort));
-                }
-                fields.insert(f.name.clone(), SymVal::Array(elems));
-            } else {
-                let smt = format!("{base}__{}", f.name);
-                let disp = format!("{base}.{}", f.name);
-                let cty = self
-                    .pir
-                    .record_field_c_types
-                    .get(&(rec_name.to_owned(), f.name.clone()));
-                let sort = field_to_sort(&f.ty, cty.map(String::as_str));
-                let val = self.declare_scalar(&smt, &disp, sort);
-                fields.insert(f.name.clone(), val);
-            }
-        }
-        SymVal::Record(fields)
-    }
-
     pub(crate) fn exec_stmts(
         &mut self,
         stmts: &[PirStmt],
@@ -245,14 +168,36 @@ impl<'a> SmtCtx<'a> {
         ret: &mut ReturnState,
     ) {
         match stmt {
-            PirStmt::Let { name, ty, value } => self.exec_let(name, ty, value, env, pc),
+            PirStmt::Let {
+                name, input, value, ..
+            } => self.exec_let(name, input.as_deref(), value, env, pc),
             PirStmt::LetPattern { pattern, value, .. } => {
                 let val = eval_expr(self, value, env, pc);
                 bind_pattern(pattern, &val, env);
             }
-            PirStmt::Assign { name, op, value } => self.exec_assign(name, *op, value, env, pc),
-            PirStmt::AssignTarget { target, op, value } => {
-                self.exec_assign_target(target, *op, value, env, pc);
+            PirStmt::Assign {
+                name, op, value, ..
+            } => self.exec_assign(name, *op, value, env, pc),
+            PirStmt::AssignTarget {
+                contract: Some(_), ..
+            } => {
+                self.unsupported = Some(prpl_diag::error_text!(solver_record_store));
+            }
+            PirStmt::AssignTarget {
+                target,
+                op,
+                value,
+                guard,
+                ..
+            } => {
+                if *op != AssignOp::Set
+                    || self
+                        .exec_assign_target(target, value, guard.as_ref(), env, pc)
+                        .is_none()
+                {
+                    self.unsupported
+                        .get_or_insert(prpl_diag::error_text!(solver_record_store));
+                }
             }
             PirStmt::If {
                 cond,
@@ -263,34 +208,48 @@ impl<'a> SmtCtx<'a> {
                 var,
                 start,
                 end,
+                inclusive,
                 body,
-            } => self.exec_for_range(var, (start, end), body, &mut ExecFrame { env, pc, ret }),
+            } => self.exec_for_range(
+                var,
+                (start, end, *inclusive),
+                body,
+                &mut ExecFrame { env, pc, ret },
+            ),
             PirStmt::While { cond, body } => self.exec_while(cond, body, env, pc, ret),
             PirStmt::Return(opt) => self.exec_return(opt.as_ref(), env, pc, ret),
-            PirStmt::Assert { cond, .. } => {
-                let c = sym_val_as_bool(&eval_expr(self, cond, env, pc));
-                self.obligation_count += 1;
-                self.assertions.push(smt_implies(pc, &c));
+            PirStmt::Assert { cond, line, .. } => {
+                self.exec_assert(cond, env, pc);
+                self.locate_unsupported(*line);
             }
             PirStmt::Expr(expr) => self.exec_expr_stmt(expr, env, pc),
-            _ => {}
+            _ => {
+                self.unsupported
+                    .get_or_insert(prpl_diag::error_text!(solver_statement));
+            }
         }
     }
 
     fn exec_let(
         &mut self,
         name: &str,
-        ty: &Ty,
+        input: Option<&PirInput>,
         value: &PirExpr,
         env: &mut BTreeMap<String, SymVal>,
         pc: &str,
     ) {
-        if let Some((lo, hi)) = extract_any_call(value) {
-            let sym = self.declare_any(name, ty, lo, hi);
-            env.insert(name.to_owned(), sym);
-            return;
-        }
-        let val = eval_expr(self, value, env, pc);
+        let val = if let Some(input) = input {
+            let Some(domain) = &input.domain else {
+                // Prefer the first expression using an unmodelled value. If it
+                // stays unused its declaration still needs a nonempty domain.
+                self.unsupported_input.get_or_insert(input.line);
+                env.remove(name);
+                return;
+            };
+            self.declare_input(name, domain)
+        } else {
+            eval_expr(self, value, env, pc)
+        };
         env.insert(name.to_owned(), val);
     }
 
@@ -300,13 +259,11 @@ impl<'a> SmtCtx<'a> {
         {
             if callee == "assume" {
                 let c = sym_val_as_bool(&eval_expr(self, arg, env, pc));
-                self.assumptions.push(smt_implies(pc, &c));
+                self.assumptions.push(smt_implies(&self.live(pc), &c));
                 return;
             }
             if callee == "assert" {
-                let c = sym_val_as_bool(&eval_expr(self, arg, env, pc));
-                self.obligation_count += 1;
-                self.assertions.push(smt_implies(pc, &c));
+                self.exec_assert(arg, env, pc);
                 return;
             }
         }
@@ -345,24 +302,29 @@ impl<'a> SmtCtx<'a> {
     fn exec_assign_target(
         &mut self,
         target: &PirExpr,
-        op: AssignOp,
         value: &PirExpr,
+        guard: Option<&prpl_syntax::range_guard::Guard>,
         env: &mut BTreeMap<String, SymVal>,
         pc: &str,
-    ) {
-        if op != AssignOp::Set {
-            return;
-        }
+    ) -> Option<()> {
+        let PirExpr::Index { base, index, .. } = target else {
+            return None;
+        };
+        let PirExpr::Var(name, _) = base.as_ref() else {
+            return None;
+        };
         let rhs = eval_expr(self, value, env, pc);
-        if let PirExpr::Index { base, index, .. } = target
-            && let PirExpr::Var(arr_name, _) = base.as_ref()
-        {
-            let idx_val = eval_expr(self, index, env, pc);
-            if let Some(SymVal::Array(elems)) = env.get(arr_name).cloned() {
-                let updated = update_array_elem(self, elems, &idx_val, &rhs);
-                env.insert(arr_name.clone(), SymVal::Array(updated));
-            }
+        let idx = eval_expr(self, index, env, pc);
+        let SymVal::Array(elems) = env.get(name)?.clone() else {
+            return None;
+        };
+        let offset = crate::lower_expr::checked_offset(self, idx, elems.len(), pc)?;
+        let mut updated = SymVal::Array(update_array_elem(self, elems, &offset, &rhs));
+        if let Some(plan) = guard {
+            updated = crate::lower_expr::guards::evaluate(self, plan, updated, pc);
         }
+        env.insert(name.clone(), updated);
+        Some(())
     }
 
     fn exec_if(
@@ -400,7 +362,7 @@ impl<'a> SmtCtx<'a> {
     fn exec_for_range(
         &mut self,
         var: &str,
-        (start, end): (&PirExpr, &PirExpr),
+        (start, end, inclusive): (&PirExpr, &PirExpr, bool),
         body: &[PirStmt],
         frame: &mut ExecFrame<'_>,
     ) {
@@ -415,10 +377,10 @@ impl<'a> SmtCtx<'a> {
             },
         ) = (&s_val, &e_val)
         {
-            let count = usize::try_from((e - s).max(0))
-                .unwrap_or(self.unroll_bound)
-                .min(self.unroll_bound);
-            for step in 0..count {
+            let count =
+                usize::try_from((i128::from(*e) - i128::from(*s) + i128::from(inclusive)).max(0))
+                    .unwrap_or(usize::MAX);
+            for step in 0..count.min(self.unroll_bound) {
                 let cur = s + i64::try_from(step).unwrap_or(0);
                 frame.env.insert(
                     var.to_owned(),
@@ -430,29 +392,50 @@ impl<'a> SmtCtx<'a> {
                 );
                 self.exec_stmts(body, frame.env, frame.pc, frame.ret);
             }
+            if count > self.unroll_bound {
+                self.finish_loop(frame.pc, frame.ret, "true");
+            }
             return;
         }
-        self.exec_symbolic_for_range(var, (&s_val, &e_val), body, frame);
+        self.exec_symbolic_for_range(var, (&s_val, &e_val, inclusive), body, frame);
     }
 
     fn exec_symbolic_for_range(
         &mut self,
         var: &str,
-        (s_val, e_val): (&SymVal, &SymVal),
+        (s_val, e_val, inclusive): (&SymVal, &SymVal, bool),
         body: &[PirStmt],
         frame: &mut ExecFrame<'_>,
     ) {
         let (SymVal::Bv64 { term: s_term, .. }, SymVal::Bv64 { term: e_term, .. }) = (s_val, e_val)
         else {
+            self.unsupported
+                .get_or_insert(prpl_diag::error_text!(solver_expression));
             return;
         };
-        for step in 0..self.unroll_bound {
+        // For an increasing signed range the unsigned difference is its exact
+        // length, even when it exceeds i64::MAX. Do not wrap a past-end cursor.
+        let length = format!("(bvsub {e_term} {s_term})");
+        let (order, within) = if inclusive {
+            ("bvsle", "bvuge")
+        } else {
+            ("bvslt", "bvugt")
+        };
+        let increasing = format!("({order} {s_term} {e_term})");
+        for step in 0..=self.unroll_bound {
             let offset = bv64_lit(i64::try_from(step).unwrap_or(0));
+            let in_bounds = self.def_tmp(
+                SmtSort::Bool,
+                &format!("(and {increasing} ({within} {length} {offset}))"),
+            );
+            if step == self.unroll_bound {
+                self.finish_loop(frame.pc, frame.ret, &in_bounds);
+                break;
+            }
             let cur_term = self.def_tmp(
                 SmtSort::Bv64 { signed: true },
                 &format!("(bvadd {s_term} {offset})"),
             );
-            let in_bounds = self.def_tmp(SmtSort::Bool, &format!("(bvslt {cur_term} {e_term})"));
             let step_pc = smt_and(frame.pc, &in_bounds);
 
             let mut step_env = frame.env.clone();
@@ -486,9 +469,16 @@ impl<'a> SmtCtx<'a> {
         pc: &str,
         ret: &mut ReturnState,
     ) {
-        for _ in 0..self.unroll_bound {
-            let raw = sym_val_as_bool(&eval_expr(self, cond, env, pc));
-            let c = self.def_tmp(SmtSort::Bool, &raw);
+        let mut running = pc.to_owned();
+        for step in 0..=self.unroll_bound {
+            let active = self.active(&running, ret);
+            let raw = sym_val_as_bool(&eval_expr(self, cond, env, &active));
+            if step == self.unroll_bound {
+                self.finish_loop(&running, ret, &raw);
+                break;
+            }
+            let c = self.def_tmp(SmtSort::Bool, &smt_and(&active, &raw));
+            running.clone_from(&c);
             let step_pc = smt_and(pc, &c);
             let mut step_env = env.clone();
             let mut step_ret = ret.clone();
@@ -536,43 +526,13 @@ pub(crate) fn lower_one_pir_prove(pir: &PirModule, prove: &PirProve) -> SmtOblig
     let mut ret = ReturnState::default();
     ctx.exec_stmts(&prove.body, &mut env, "true", &mut ret);
 
-    crate::obligation::finish(ctx, &prove.name)
-}
-
-fn extract_any_call(expr: &PirExpr) -> Option<(Option<PirBound>, Option<PirBound>)> {
-    match expr {
-        PirExpr::Call { callee, .. } if callee == "any" => Some((None, None)),
-        PirExpr::CheckRange { expr, lo, hi, .. } => {
-            if matches!(expr.as_ref(), PirExpr::Call { callee, .. } if callee == "any") {
-                Some((*lo, *hi))
-            } else {
-                None
-            }
-        }
-        _ => None,
-    }
-}
-
-fn elem_name_to_sort(elem: &str) -> SmtSort {
-    match elem {
-        "float" | "f32" | "f64" => SmtSort::Float64,
-        "bool" => SmtSort::Bool,
-        "u8" | "u16" | "u32" | "u64" | "usize" => SmtSort::Bv64 { signed: false },
-        _ => SmtSort::Bv64 { signed: true },
-    }
-}
-
-fn field_to_sort(ty: &Ty, cty: Option<&str>) -> SmtSort {
-    if let Some(c) = cty
-        && (c.starts_with("uint") || c == "size_t")
+    if ctx.unsupported.is_none()
+        && let Some(line) = ctx.unsupported_input
     {
-        return SmtSort::Bv64 { signed: false };
+        ctx.unsupported = Some(prpl_diag::error_text!(solver_expression));
+        ctx.locate_unsupported(line);
     }
-    match ty {
-        Ty::Float => SmtSort::Float64,
-        Ty::Bool => SmtSort::Bool,
-        _ => SmtSort::Bv64 { signed: true },
-    }
+    crate::obligation::finish(ctx, prove)
 }
 
 fn bind_pattern(pat: &PirPattern, val: &SymVal, env: &mut BTreeMap<String, SymVal>) {
@@ -609,23 +569,15 @@ fn bind_pattern(pat: &PirPattern, val: &SymVal, env: &mut BTreeMap<String, SymVa
 fn update_array_elem(
     ctx: &mut SmtCtx<'_>,
     mut elems: Vec<SymVal>,
-    idx_val: &SymVal,
+    offset: &str,
     rhs: &SymVal,
 ) -> Vec<SymVal> {
-    if let SymVal::Bv64 {
-        const_val: Some(i), ..
-    } = idx_val
-        && let Ok(u) = usize::try_from(*i)
-        && u < elems.len()
-    {
-        elems[u] = rhs.clone();
-        return elems;
-    }
-    if let SymVal::Bv64 { term, .. } = idx_val {
-        for (i, elem) in elems.iter_mut().enumerate() {
-            let eq = format!("(= {term} {})", bv64_lit(i64::try_from(i).unwrap_or(0)));
-            *elem = merge_sym_val(ctx, &eq, rhs, elem);
-        }
+    for (i, elem) in elems.iter_mut().enumerate() {
+        let eq = format!(
+            "(= {offset} {})",
+            bv64_lit(i64::try_from(i).expect("array length fits i64"))
+        );
+        *elem = merge_sym_val(ctx, &eq, rhs, elem);
     }
     elems
 }

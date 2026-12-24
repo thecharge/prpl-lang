@@ -22,6 +22,8 @@ fn list_aliases_require_values_even_without_a_list_literal() {
     use super::{PirExpr, PirStmt, Ty, stmts_need_val};
     for (ty, rich) in [(Ty::List(Box::new(Ty::Int)), true), (Ty::Int, false)] {
         let alias = PirStmt::Let {
+            input: None,
+            array: None,
             name: "alias".into(),
             value: PirExpr::Var("original".into(), ty.clone()),
             ty,
@@ -37,6 +39,14 @@ fn exit_and_print_use_the_correct_representation() {
         ("exit 7", true),
         ("print(42)", false),
         ("print(0.5)", true),
+        ("defer print(`last`)\nprint(7)", false),
+        ("defer print(`last`)\nprint(1 % 0)", true),
+        ("let n = 1\ndefer print(n)", true),
+        ("if true { defer print(`nested`) }", true),
+        (
+            "fn g(): yield int { defer print(`done`)\nyield 1 % 0 }",
+            true,
+        ),
     ] {
         assert_eq!(needs_value_emitter(&lower(source), None), rich, "{source}");
     }
@@ -177,6 +187,8 @@ fn loop_reclamation_checks_effects_nested_in_conditions_and_prints() {
         assert_eq!(can_rewind_loop(&module, None, &[print]), safe);
     }
     let assign = |value| PirStmt::Assign {
+        ty: Ty::Int,
+        line: 1,
         name: "n".into(),
         op: AssignOp::Set,
         value,
@@ -203,6 +215,7 @@ fn loop_reclamation_checks_effects_nested_in_conditions_and_prints() {
         ret_ty: Ty::Void,
     };
     let update = PirExpr::MethodCall {
+        line: 1,
         receiver: Box::new(PirExpr::Var("items".into(), Ty::Unknown)),
         method: "push".into(),
         args: vec![PirExpr::Int(1)],
@@ -230,9 +243,12 @@ fn nested_yields_keep_only_effects_escaping_the_collection() {
         line: 1,
     };
     for (value, escapes) in [(PirExpr::Int(1), false), (effect, true)] {
-        let collection = PirExpr::ForExpr(Box::new(PirStmt::Forever {
-            body: vec![PirStmt::Yield(value), PirStmt::Stop],
-        }));
+        let collection = PirExpr::ForExpr(
+            Box::new(PirStmt::Forever {
+                body: vec![PirStmt::Yield(value), PirStmt::Stop],
+            }),
+            1,
+        );
         let body = [PirStmt::Expr(collection)];
         assert_eq!(body_retains_loop_alloc(&module, &body), escapes);
     }
@@ -430,7 +446,7 @@ fn function_representation_follows_the_signature_and_body() {
 
 #[test]
 fn nested_control_flow_keeps_each_body_inside_its_generated_scope() {
-    use super::{PirExpr, PirStmt, ValEmitter};
+    use super::{PirExpr, PirStmt};
     let body = || vec![PirStmt::Exit(None)];
     let cases = [
         (
@@ -465,6 +481,7 @@ fn nested_control_flow_keeps_each_body_inside_its_generated_scope() {
         ),
         (
             PirStmt::ForRange {
+                inclusive: false,
                 var: "i".into(),
                 start: PirExpr::Int(0),
                 end: PirExpr::Int(2),
@@ -476,6 +493,7 @@ fn nested_control_flow_keeps_each_body_inside_its_generated_scope() {
         ),
         (
             PirStmt::CapFor {
+                inclusive: false,
                 var: "i".into(),
                 start: PirExpr::Int(0),
                 end: PirExpr::Int(2),
@@ -498,18 +516,23 @@ fn nested_control_flow_keeps_each_body_inside_its_generated_scope() {
             3, // list, stream, text
         ),
     ];
-    let module = lower("print(1)");
     for (stmt, depth, copies, saves) in cases {
-        let mut c = String::new();
-        ValEmitter::new(&module).emit_block(&mut c, &[stmt], 3, false);
-        let expected = format!("{}exit(0);", "    ".repeat(depth));
-        assert_eq!(
-            c.lines().filter(|line| *line == expected).count(),
-            copies,
-            "{c}"
-        );
-        assert_eq!(c.matches("prpl_arena_save()").count(), saves, "{c}");
+        assert_control_flow_scope(stmt, depth, copies, saves);
     }
+}
+
+fn assert_control_flow_scope(stmt: super::PirStmt, depth: usize, copies: usize, saves: usize) {
+    use super::ValEmitter;
+    let module = lower("print(1)");
+    let mut c = String::new();
+    ValEmitter::new(&module).emit_block(&mut c, &[stmt], 3, false);
+    let expected = format!("{}exit(0);", "    ".repeat(depth));
+    assert_eq!(
+        c.lines().filter(|line| *line == expected).count(),
+        copies,
+        "{c}"
+    );
+    assert_eq!(c.matches("prpl_arena_save()").count(), saves, "{c}");
 }
 
 #[test]
@@ -636,23 +659,26 @@ fn pure(i: int): int { return i }
     }
 }
 
+mod packed;
+
 #[test]
-fn guarded_packed_reduction_preserves_checked_fallback() {
+fn parallel_quantization_preserves_order_for_effectful_wrappers() {
     let source = r"
-fn sum(a: int[], b: int[]): int {
-    let mut total = 4
-    for i in 0..a.len { total += a[i] * b[i] }
-    return total
+use `std/array`
+fn pack(xs: float[], low: float, high: float): int[] {
+    return array.quantize_sq8(xs, low, high)
 }
-fn main() { print(sum([1, 2], [3, 4])) }
-";
+fn main() {
+    let rows = [[0.0], [1.0]]
+    let codes = for row in rows cap 2 { yield pack(row, 0.0, 1.0) }
+    print(codes)
+}";
     let code = emit_sync_val_module(&lower(source), None).unwrap();
-    assert!(code.contains("if (!pv_try_packed_sum(&prpl_v_total"));
-    assert!(code.contains("pv_add(prpl_v_total, pv_mul(pv_index"));
-    for variant in [source.replace("0..", "1.."), source.replace("b[i]", "b[0]")] {
-        let code = emit_sync_val_module(&lower(&variant), None).unwrap();
-        assert!(!code.contains("if (!pv_try_packed_sum("));
-    }
+    assert!(code.contains("prpl_cap_collect(_capw"));
+    let ordered = source.replace("return array.", "print(xs)\n    return array.");
+    let code = emit_sync_val_module(&lower(&ordered), None).unwrap();
+    assert!(!code.contains("prpl_cap_collect(_capw"));
+    assert!(code.contains("#pragma message(PRPL_MSG_CAP_ORDERED)"));
 }
 
 #[test]
@@ -912,37 +938,7 @@ fn main() {
     assert_eq!(out.stdout, b"0\n0\n-1\n4\n1\n1\n");
 }
 
-#[test]
-fn suspended_generators_keep_their_rows_across_consumer_rewinds() {
-    let source = r"
-fn values(): yield text {
-    let rows = `a,b,c`.split(`,`)
-    for row in rows { yield row }
-}
-fn main() {
-    for value in values() { print(value) }
-}";
-    let out = run_value_program(source);
-    assert!(out.status.success());
-    assert_eq!(out.stdout, b"a\nb\nc\n");
-}
-
-#[test]
-fn escaping_file_windows_keep_owned_text() {
-    let source = r"
-fn main() {
-    let mut last = ``
-    for chunk in read_chunks(`test`, 1024) or exit `read` {
-        last = chunk
-    }
-    print(last)
-}";
-    let code = emit_sync_val_module(&lower(source), None).unwrap();
-    assert!(!code.contains("while (pv_next_window("));
-    let copied = source.replace("last = chunk", "last = chunk.trim()");
-    let code = emit_sync_val_module(&lower(&copied), None).unwrap();
-    assert!(code.contains("while (pv_next_window("));
-}
+mod windows;
 
 #[test]
 fn or_return_unwinds_defers_and_float_list_unboxes_zero_copy() {

@@ -7,6 +7,9 @@ use prpl_syntax::ast::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+#[cfg(test)]
+mod providers;
+
 struct GpuCheckCtx<'a> {
     fn_map: BTreeMap<String, &'a FnDecl>,
     gpu_fns: BTreeSet<String>,
@@ -165,7 +168,9 @@ impl GpuWalker<'_, '_> {
                 self.check_expr(left);
                 self.check_expr(right);
             }
-            Expr::Or { left, action, line } => self.check_or(left, action, *line),
+            Expr::Or {
+                left, action, line, ..
+            } => self.check_or(left, action, *line),
             Expr::Index {
                 value,
                 indices,
@@ -247,6 +252,8 @@ impl GpuWalker<'_, '_> {
                 self.check_block(&target_fd.body);
                 self.stack.pop();
             }
+        } else if let Some(method) = call_name.strip_prefix("math.") {
+            self.check_gpu_math(method, args, line);
         } else if !is_gpu_allowed_builtin(&call_name) {
             // Check receiver expression for method calls on non-stdlib values.
             if let Expr::Field { value, field, .. } = callee {
@@ -256,6 +263,25 @@ impl GpuWalker<'_, '_> {
                 }
             }
         }
+    }
+    fn check_gpu_math(&mut self, method: &str, args: &[(bool, Expr)], line: usize) {
+        let operation = prpl_stdlib::math::lookup(method);
+        if operation
+            .is_some_and(|(op, single)| op.arity() == args.len() && op.gpu_supported(single))
+            && args
+                .iter()
+                .all(|(spread, e)| !spread && matches!(e, Expr::Index { .. }))
+        {
+            return;
+        }
+        let precision = operation.map(|(_, single)| if single { "f32" } else { "f64" });
+        self.diags.push(prpl_diag::compliance::gpu_math(
+            self.ctx.file,
+            line,
+            self.root_fn,
+            method,
+            precision,
+        ));
     }
 }
 
@@ -305,8 +331,9 @@ fn is_gpu_allowed_builtin(name: &str) -> bool {
             | "int"
             | "float"
             | "bool"
-    ) || name.starts_with("math.")
-        || name.starts_with("bits.")
+    ) || name
+        .strip_prefix("bits.")
+        .is_some_and(|field| prpl_stdlib::std_module_has_member("bits", field))
 }
 
 fn check_gpu_run_calls_in_block(block: &Block, ctx: &GpuCheckCtx<'_>, diags: &mut Vec<Diagnostic>) {
@@ -357,8 +384,12 @@ fn check_gpu_run_calls_in_stmt(stmt: &Stmt, ctx: &GpuCheckCtx<'_>, diags: &mut V
 fn check_gpu_run_calls_in_expr(expr: &Expr, ctx: &GpuCheckCtx<'_>, diags: &mut Vec<Diagnostic>) {
     match expr {
         Expr::Call { callee, args, line } => {
-            if callee_dotted_name(callee).as_deref() == Some("gpu.run")
-                && let Some((_, Expr::Ident { name, .. })) = args.first()
+            let kernel = match callee_dotted_name(callee).as_deref() {
+                Some("gpu.run") => args.first(),
+                Some("gpu.dispatch") => args.get(1),
+                _ => None,
+            };
+            if let Some((_, Expr::Ident { name, .. })) = kernel
                 && ctx.fn_map.contains_key(name)
                 && !ctx.gpu_fns.contains(name)
             {

@@ -1,0 +1,17 @@
+// lesson: A pump delivers two liters per minute. Integrate its flow over three minutes. Then solve the same tank's rate equation from one liter.
+use `std/integrate` as calc
+
+fn flow(t: float): float {
+    return 2.0
+}
+
+fn rate(t: float, volume: float): float {
+    return flow(t)
+}
+
+let added = calc.quad(flow, 0.0, 3.0, 1.0e-10, 32)
+let tank = calc.solve_ivp(rate, 0.0, 3.0, 1.0, 1.0e-10, 32)
+print(round(added.value))
+print(round(tank.values[tank.steps]))
+// expect: 6
+// expect: 7

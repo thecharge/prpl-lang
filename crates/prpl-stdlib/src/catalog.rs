@@ -3,9 +3,14 @@
 //! Shared directly by `prpl-check`, `prpl-vm`, `prpl-backend-c11`, `prpl-lsp`, and docs
 //! so completions, type checking, native emission, and documentation never drift.
 
+mod arity;
+pub use arity::Arity;
+
 /// Metadata for one member exported by a `std/*` module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StdMemberSpec {
+    /// Accepted counts, absent for type exports.
+    pub arity: Option<Arity>,
     /// Member name (e.g. `"open"`, `"ring"`, `"stddev"`).
     pub name: &'static str,
     /// Human-readable PRPL signature (e.g. `"board.open(options?: text | { storage: text }): Board<T>"`).
@@ -28,6 +33,8 @@ pub struct DecoratorSpec {
 /// Metadata for one canonical property or method on a core PRPL type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TypeMemberSpec {
+    /// Accepted counts, absent for properties.
+    pub arity: Option<Arity>,
     /// Property or method name.
     pub name: &'static str,
     /// True for method `x.name(...)`, false for property `x.name`.
@@ -44,6 +51,7 @@ pub(crate) const fn std_m(
     doc: &'static str,
 ) -> StdMemberSpec {
     StdMemberSpec {
+        arity: Arity::of(signature),
         name,
         signature,
         doc,
@@ -52,6 +60,7 @@ pub(crate) const fn std_m(
 
 const fn prop(name: &'static str, signature: &'static str, doc: &'static str) -> TypeMemberSpec {
     TypeMemberSpec {
+        arity: None,
         name,
         is_method: false,
         signature,
@@ -61,6 +70,7 @@ const fn prop(name: &'static str, signature: &'static str, doc: &'static str) ->
 
 const fn meth(name: &'static str, signature: &'static str, doc: &'static str) -> TypeMemberSpec {
     TypeMemberSpec {
+        arity: Arity::of(signature),
         name,
         is_method: true,
         signature,
@@ -73,8 +83,8 @@ pub use crate::catalog_decorators::CANONICAL_DECORATORS;
 const MEM_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "limit",
-        "mem.limit(14<MB>) { ... }",
-        "Run a block inside a hard zero-storage byte budget.",
+        "mem.limit(bytes: int, body: fn(): T): T or MemoryError",
+        "Run a block inside a byte budget. Write `mem.limit(14<MB>) { ... }` with the block after the closing parenthesis.",
     ),
     std_m(
         "used",
@@ -298,29 +308,6 @@ const TEXT_MOD_MEMBERS: &[StdMemberSpec] = &[
     ),
 ];
 
-const STATS_MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "mean",
-        "stats.mean(xs: float[]): float",
-        "Arithmetic mean using deterministic tree sum.",
-    ),
-    std_m(
-        "median",
-        "stats.median(xs: float[]): float",
-        "Median value using total float ordering.",
-    ),
-    std_m(
-        "variance",
-        "stats.variance(xs: float[]): float",
-        "Population variance.",
-    ),
-    std_m(
-        "stddev",
-        "stats.stddev(xs: float[]): float",
-        "Population standard deviation.",
-    ),
-];
-
 const HTML_MEMBERS: &[StdMemberSpec] = &[std_m(
     "escape",
     "html.escape(s: text): text",
@@ -357,8 +344,8 @@ const BITS_MEMBERS: &[StdMemberSpec] = &[
     std_m("ctz", "bits.ctz(a: int): int", "Count trailing zero bits."),
     std_m(
         "add_carry",
-        "bits.add_carry(a: int, b: int): { value: int, carry: bool }",
-        "Wrapping addition with carry flag.",
+        "bits.add_carry(a: int, b: int, carry_in?: int): { value: int, carry: bool } | { sum: int, carry: int }",
+        "Two operands return the wrapped value and a Boolean flag. A third operand adds an incoming carry and returns the sum and integer carry.",
     ),
     std_m(
         "sub_borrow",
@@ -559,7 +546,7 @@ const FS_MEMBERS: &[StdMemberSpec] = &[
     ),
     std_m(
         "walk",
-        "fs.walk(root: text, glob: text, include_hidden: bool, no_ignore: bool): text[]",
+        "fs.walk(root: text, glob?: text, include_hidden?: bool, no_ignore?: bool): text[]",
         "Recursively list non-binary files honoring .gitignore and globs.",
     ),
     std_m(
@@ -651,16 +638,10 @@ const OS_MEMBERS: &[StdMemberSpec] = &[
     ),
 ];
 
-const GPU_MEMBERS: &[StdMemberSpec] = &[std_m(
-    "run",
-    "gpu.run(kernel, count: int, ...args): void",
-    "Dispatch a pure @gpu kernel over count threads.",
-)];
-
 const TESTING_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "snapshot",
-        "testing.snapshot(name: text, val: T): void",
+        "testing.snapshot(value: T, label?: text): void",
         "Assert value matches recorded snapshot.",
     ),
     std_m(
@@ -675,7 +656,7 @@ const TESTING_MEMBERS: &[StdMemberSpec] = &[
     ),
     std_m(
         "mock",
-        "testing.mock(target: text, response: T): void",
+        "testing.mock(target: text, response: T, status?: int): void",
         "Register a deterministic mock response for unit tests.",
     ),
     std_m(
@@ -761,39 +742,55 @@ const LOG_MEMBERS: &[StdMemberSpec] = &[
 ];
 
 const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
+    ("array", crate::array::MEMBERS),
     ("bits", BITS_MEMBERS),
     ("board", BOARD_MEMBERS),
     ("bpe", crate::catalog_types::BPE_MEMBERS),
     ("buf", crate::catalog_types::BUF_MEMBERS),
     ("bytes", crate::catalog_types::BYTES_MEMBERS),
     ("crypto", crate::catalog_types::CRYPTO_MEMBERS),
-    ("encoding", crate::catalog_types::ENCODING_MEMBERS),
     ("csv", CSV_MEMBERS),
     ("data", DATA_MEMBERS),
     ("db", DB_MEMBERS),
     ("decimal", crate::catalog_types::DECIMAL_MEMBERS),
+    ("encoding", crate::catalog_types::ENCODING_MEMBERS),
+    ("fft", crate::fft::MEMBERS),
+    ("frame", crate::frame::MEMBERS),
     ("fs", FS_MEMBERS),
-    ("gpu", GPU_MEMBERS),
+    ("gpu", crate::catalog_types::GPU_MEMBERS),
     ("html", HTML_MEMBERS),
     ("http", HTTP_MEMBERS),
+    ("integrate", crate::integrate::MEMBERS),
+    ("interpolate", crate::interpolate::MEMBERS),
     ("iso", crate::catalog_types::ISO_MEMBERS),
     ("json", JSON_MEMBERS),
+    ("linalg", crate::linalg::MEMBERS),
     ("log", LOG_MEMBERS),
     ("map", crate::catalog_types::MAP_MEMBERS),
+    ("math", crate::math::MEMBERS),
     ("mem", MEM_MEMBERS),
     ("meta", META_MEMBERS),
+    ("ndimage", crate::ndimage::MEMBERS),
     ("once", crate::catalog_types::ONCE_MEMBERS),
+    ("optimize", crate::optimize::MEMBERS),
     ("os", OS_MEMBERS),
+    ("plot", crate::plot::MEMBERS),
     ("pool", crate::catalog_types::POOL_MEMBERS),
     ("probe", PROBE_MEMBERS),
     ("queue", QUEUE_MEMBERS),
     ("regex", REGEX_MEMBERS),
     ("set", crate::catalog_types::SET_MEMBERS),
-    ("stats", STATS_MEMBERS),
+    ("signal", crate::signal::MEMBERS),
+    ("sparse", crate::sparse::MEMBERS),
+    ("spatial", crate::spatial::MEMBERS),
+    ("stats", crate::inference::MEMBERS),
     ("testing", TESTING_MEMBERS),
     ("text", TEXT_MOD_MEMBERS),
     ("time", crate::catalog_time::TIME_MEMBERS),
 ];
+
+#[cfg(test)]
+mod tests;
 
 /// Return the canonical members of a `std/*` module by short name (e.g. `"mem"`, `"board"`, `"queue"`).
 pub fn std_module_members(short_name: &str) -> &'static [StdMemberSpec] {
@@ -945,6 +942,8 @@ const FLOAT_TYPE_MEMBERS: &[TypeMemberSpec] = &[
     prop("is_finite", "bool", "True when finite."),
     prop("is_nan", "bool", "True when NaN."),
     meth("sqrt", "fn(): float", "Square root."),
+    meth("min", "fn(other: float): float", "Smaller of two floats."),
+    meth("max", "fn(other: float): float", "Larger of two floats."),
     meth(
         "clamp",
         "fn(lo: float, hi: float): float",

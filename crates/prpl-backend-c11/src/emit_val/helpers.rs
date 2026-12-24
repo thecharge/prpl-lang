@@ -5,6 +5,7 @@ use crate::escape_c_str;
 use prpl_check::Ty;
 use prpl_pir::visit::{self, Visitor};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 pub(super) fn expr_is_pure_scalar(e: &PirExpr) -> bool {
@@ -33,12 +34,40 @@ pub(super) fn expr_is_pure_scalar(e: &PirExpr) -> bool {
 
 struct OuterMutation<'a> {
     module: &'a PirModule,
+    guard_stores: bool,
     local_yield: bool,
     in_callee: bool,
     reachable: Vec<usize>,
+    decimals: BTreeMap<String, usize>,
 }
 
 impl OuterMutation<'_> {
+    fn assignment(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+        let PirStmt::Assign {
+            name,
+            op,
+            ty,
+            line,
+            value,
+        } = stmt
+        else {
+            return Ok(());
+        };
+        if op.binary().is_some() && *ty == Ty::Decimal {
+            if self.in_callee || self.guard_stores {
+                return Err(());
+            }
+            self.decimals.entry(name.clone()).or_insert(*line);
+            return Ok(());
+        }
+        if (op.binary().is_some() && !matches!(ty, Ty::Int | Ty::Float))
+            || !expr_is_pure_scalar(value)
+        {
+            return Err(());
+        }
+        Ok(())
+    }
+
     fn is_isolated_scalar_call(&self, function: &PirFn) -> bool {
         self.module.main_stmts.is_empty()
             && matches!(function.ret, Ty::Int | Ty::Float | Ty::Bool)
@@ -79,7 +108,8 @@ impl Visitor for OuterMutation<'_> {
             PirExpr::Call { callee, .. } => self.call_retains(callee),
             PirExpr::MethodCall {
                 receiver, method, ..
-            } if method == "push"
+            } if !self.guard_stores
+                && method == "push"
                 && matches!(receiver.as_ref(), PirExpr::Var(module, _) if module == "queue") =>
             {
                 false
@@ -97,7 +127,10 @@ impl Visitor for OuterMutation<'_> {
                     | "run"
             ),
             PirExpr::IndirectCall { .. } | PirExpr::Lambda { .. } => true,
-            PirExpr::ForExpr(stmt) => {
+            PirExpr::ForExpr(stmt, _) => {
+                if self.guard_stores {
+                    return Err(());
+                }
                 // This expression collects its own yields. Their operands can still mutate outer state.
                 let previous = std::mem::replace(&mut self.local_yield, true);
                 let result = self.stmt(stmt);
@@ -113,8 +146,20 @@ impl Visitor for OuterMutation<'_> {
     }
 
     fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+        if self.guard_stores && !self.in_callee {
+            match stmt {
+                PirStmt::AssignTarget {
+                    target: PirExpr::Index { base, .. },
+                    ..
+                } if matches!(base.as_ref(), PirExpr::Var(..)) => {
+                    return visit::walk_stmt(self, stmt);
+                }
+                PirStmt::ForEach { cap: Some(_), .. } | PirStmt::CapFor { .. } => return Err(()),
+                _ => {}
+            }
+        }
         match stmt {
-            PirStmt::Assign { value, .. } if !expr_is_pure_scalar(value) => return Err(()),
+            PirStmt::Assign { .. } => self.assignment(stmt)?,
             PirStmt::Yield(_) if !self.local_yield => return Err(()),
             PirStmt::Return(_) if !self.in_callee => return Err(()),
             PirStmt::AssignTarget { .. } | PirStmt::Defer(_) => return Err(()),
@@ -133,24 +178,44 @@ pub(super) fn can_rewind_loop(
     condition: Option<&PirExpr>,
     body: &[PirStmt],
 ) -> bool {
+    check_rewind(module, condition, body, false).is_some_and(|carry| carry.is_empty())
+}
+
+pub(super) fn guarded_file_loop(module: &PirModule, iter: &PirExpr, body: &[PirStmt]) -> bool {
+    let source = match iter {
+        PirExpr::OrElse { left, .. } => left.as_ref(),
+        other => other,
+    };
+    matches!(source, PirExpr::Call { callee, .. } if callee == "read_chunks")
+        && check_rewind(module, None, body, true).is_some()
+}
+
+pub(super) fn check_rewind(
+    module: &PirModule,
+    condition: Option<&PirExpr>,
+    body: &[PirStmt],
+    guard_stores: bool,
+) -> Option<BTreeMap<String, usize>> {
     let mut effects = OuterMutation {
         module,
+        guard_stores,
         local_yield: false,
         in_callee: false,
         reachable: Vec::new(),
+        decimals: BTreeMap::new(),
     };
     if condition.is_some_and(|expr| effects.expr(expr).is_err()) || effects.block(body).is_err() {
-        return false;
+        return None;
     }
     effects.in_callee = true;
     let mut next = 0;
     while let Some(&index) = effects.reachable.get(next) {
         if effects.block(&module.functions[index].body).is_err() {
-            return false;
+            return None;
         }
         next += 1;
     }
-    true
+    Some(effects.decimals)
 }
 
 pub(super) fn fn_needs_wrapper(f: &PirFn) -> bool {
@@ -201,30 +266,35 @@ pub(super) fn emit_stage_server_dispatch(out: &mut String, module: &PirModule) {
     );
 }
 
+fn marker_c_attr(f: &PirFn) -> &'static str {
+    if f.markers.is_cold || f.markers.inferred_cold {
+        "__attribute__((cold)) "
+    } else if f.markers.is_hot || f.markers.inferred_hot {
+        "__attribute__((hot)) "
+    } else {
+        ""
+    }
+}
+
 pub(super) fn fn_raw_c_signature(f: &PirFn, cid: &str) -> String {
+    let attr = marker_c_attr(f);
     if f.mut_params.iter().any(|m| *m) {
-        let params = f
-            .params
-            .iter()
-            .zip(f.mut_params.iter())
-            .map(|((n, _), is_m)| {
-                if *is_m {
-                    format!("prpl_val_t *prpl_p_{n}")
-                } else {
-                    format!("prpl_val_t prpl_v_{n}")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!("static prpl_val_t prpl_fn_raw_{cid}({params})")
+        let params = super::arguments::mutable_parameters(f);
+        format!("static {attr}prpl_val_t prpl_fn_raw_{cid}({params})")
     } else {
         format!(
-            "static prpl_val_t prpl_fn_raw_{cid}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv)"
+            "static {attr}prpl_val_t prpl_fn_raw_{cid}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv)"
         )
     }
 }
 
-pub(super) fn emit_fn_wrapper(out: &mut String, f: &PirFn, is_ov: bool, cid: &str) {
+pub(super) fn emit_fn_wrapper(
+    out: &mut String,
+    f: &PirFn,
+    is_ov: bool,
+    cid: &str,
+    package: Option<usize>,
+) {
     let pub_sig = fn_c_signature(f, is_ov);
     let _ = writeln!(out, "{pub_sig} {{");
     let has_mut = f.mut_params.iter().any(|m| *m);
@@ -235,6 +305,12 @@ pub(super) fn emit_fn_wrapper(out: &mut String, f: &PirFn, is_ov: bool, cid: &st
         && !has_mut
     {
         emit_stage_rpc_check(out, st);
+    }
+    if let Some(index) = package {
+        let _ = writeln!(
+            out,
+            "    size_t _previous_owner = prpl_package_id; prpl_package_id = {index};"
+        );
     }
     let eff_span = f
         .span_name
@@ -248,35 +324,20 @@ pub(super) fn emit_fn_wrapper(out: &mut String, f: &PirFn, is_ov: bool, cid: &st
         );
     }
     if has_mut {
-        let pass: Vec<String> = f
-            .params
-            .iter()
-            .zip(f.mut_params.iter())
-            .map(|((n, _), is_m)| {
-                if *is_m {
-                    format!("prpl_p_{n}")
-                } else {
-                    format!("prpl_v_{n}")
-                }
-            })
-            .collect();
+        let pass = super::arguments::forwarded_arguments(f);
         let _ = writeln!(
             out,
             "    prpl_val_t _res = prpl_fn_raw_{cid}({});",
             pass.join(", ")
         );
-        emit_wrapper_epilogue(out, f, eff_span.is_some());
-        return;
-    }
-    if f.is_isolated {
+    } else if f.is_isolated {
         out.push_str(
-            "    prpl_val_t _res = pv_null();\n    prpl_unwind_frame_t _iso;\n    memset(&_iso, 0, sizeof(_iso));\n    _iso.prev = g_prpl_unwind;\n    g_prpl_unwind = &_iso;\n    if (setjmp(_iso.jb) == 0) {\n",
+            "    prpl_val_t _res = pv_null();\n    prpl_unwind_frame_t _iso;\n    memset(&_iso, 0, sizeof(_iso));\n    _iso.prev = g_prpl_unwind;\n    prpl_enter_frame(&_iso);\n    if (setjmp(_iso.jb) == 0) {\n",
         );
         let _ = writeln!(
             out,
             "        _res = prpl_fn_raw_{cid}(_env, _argc, _argv);\n    }}\n    if (g_prpl_in_fault) {{\n        g_prpl_in_fault = false;\n        _res = pv_err(\"Fault\", g_prpl_fault_msg);\n    }}\n    g_prpl_unwind = _iso.prev;"
         );
-        emit_wrapper_epilogue(out, f, eff_span.is_some());
     } else if !f.decorators.is_empty() {
         let _ = writeln!(out, "    prpl_val_t _w = pv_fn(prpl_fn_raw_{cid}, NULL);");
         for dec in f.decorators.iter().rev() {
@@ -284,14 +345,16 @@ pub(super) fn emit_fn_wrapper(out: &mut String, f: &PirFn, is_ov: bool, cid: &st
             let _ = writeln!(out, "    _w = prpl_fn_{dcid}(NULL, 1, &_w);");
         }
         out.push_str("    prpl_val_t _res = pv_call_val(_w, _argc, _argv);\n");
-        emit_wrapper_epilogue(out, f, eff_span.is_some());
     } else {
         let _ = writeln!(
             out,
             "    prpl_val_t _res = prpl_fn_raw_{cid}(_env, _argc, _argv);"
         );
-        emit_wrapper_epilogue(out, f, eff_span.is_some());
     }
+    if package.is_some() {
+        out.push_str("    prpl_package_id = _previous_owner;\n");
+    }
+    emit_wrapper_epilogue(out, f, eff_span.is_some());
 }
 
 fn emit_stage_rpc_check(out: &mut String, stage_name: &str) {
@@ -336,19 +399,7 @@ pub(super) fn fn_c_signature(f: &PirFn, is_overload: bool) -> String {
     let cid = c_fn_ident(&f.name);
     let suffix = if is_overload { "__impl" } else { "" };
     if f.mut_params.iter().any(|m| *m) {
-        let params = f
-            .params
-            .iter()
-            .zip(f.mut_params.iter())
-            .map(|((n, _), is_m)| {
-                if *is_m {
-                    format!("prpl_val_t *prpl_p_{n}")
-                } else {
-                    format!("prpl_val_t prpl_v_{n}")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
+        let params = super::arguments::mutable_parameters(f);
         format!("static prpl_val_t prpl_fn_{cid}{suffix}({params})")
     } else {
         format!(
@@ -366,12 +417,25 @@ pub(super) fn scalar_c_type(ty: &Ty) -> &'static str {
     }
 }
 
-pub(super) fn is_known_c11_builtin(name: &str) -> bool {
+pub(crate) fn is_known_c11_builtin(name: &str) -> bool {
     prpl_stdlib::lookup_builtin(name).is_some()
         && !matches!(name, "print" | "assert" | "sizeof" | "offsetof" | "assume")
 }
 
 const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
+    ("math", prpl_stdlib::math::NAMES),
+    ("array", prpl_stdlib::array::NAMES),
+    ("fft", prpl_stdlib::fft::NAMES),
+    ("interpolate", prpl_stdlib::interpolate::NAMES),
+    ("sparse", prpl_stdlib::sparse::NAMES),
+    ("spatial", prpl_stdlib::spatial::NAMES),
+    ("ndimage", prpl_stdlib::ndimage::NAMES),
+    ("integrate", prpl_stdlib::integrate::NAMES),
+    ("optimize", prpl_stdlib::optimize::NAMES),
+    ("plot", prpl_stdlib::plot::NAMES),
+    ("linalg", prpl_stdlib::linalg::NAMES),
+    ("signal", prpl_stdlib::signal::NAMES),
+    ("frame", prpl_stdlib::frame::NAMES),
     ("queue", &["ring", "push", "pop", "items", "len"]),
     (
         "board",
@@ -390,6 +454,12 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
         "bits",
         &[
             "add_carry",
+            "sub_borrow",
+            "rotl",
+            "rotr",
+            "popcount",
+            "clz",
+            "ctz",
             "and",
             "or",
             "xor",
@@ -441,8 +511,29 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
         &[
             "email",
             "e164",
+            "phone",
+            "iban_info",
+            "bic",
+            "bic_info",
+            "email_info",
+            "uuid_info",
+            "url_info",
+            "ip_info",
+            "semver_info",
+            "semver_compare",
+            "language_tag",
+            "ulid",
+            "cidr",
+            "mac_addr",
+            "hostname",
+            "mime_type",
             "country_code",
             "currency",
+            "countries",
+            "country",
+            "currencies",
+            "currency_info",
+            "country_currencies",
             "iban",
             "uuid",
             "uuid_v7",
@@ -521,10 +612,15 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
         &[
             "load",
             "load_handle",
+            "close",
+            "last_error",
             "vocab_size",
             "encode",
             "encode_with",
             "encode_flat",
+            "encode_literal",
+            "encode_pair",
+            "offsets",
             "decode",
             "decode_with",
         ],
@@ -551,6 +647,7 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "parse_date",
             "format_rfc3339",
             "format_date",
+            "sample",
             "utc_now_ms",
             "utc_now_ns",
             "monotonic_ns",
@@ -560,6 +657,17 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "from_hours",
             "from_days",
             "add_ms",
+            "instant",
+            "duration",
+            "plain_date",
+            "plain_time",
+            "plain_datetime",
+            "zoned",
+            "resolve",
+            "add_calendar_days",
+            "format",
+            "parse",
+            "add_days",
             "diff_ms",
             "from_unix_secs",
             "to_unix_secs",
@@ -580,6 +688,10 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "replace",
             "join",
             "split",
+            "contains",
+            "starts_with",
+            "ends_with",
+            "slice",
             "byte_at",
             "byte_len",
             "sha256",
@@ -589,7 +701,7 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "regex_escape",
         ],
     ),
-    ("stats", &["mean", "median", "variance", "stddev"]),
+    ("stats", prpl_stdlib::inference::NAMES),
     ("json", &["parse", "decode", "format"]),
     ("csv", &["parse"]),
     ("data", &["parse", "format"]),

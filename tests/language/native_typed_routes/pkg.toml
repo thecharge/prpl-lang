@@ -1,0 +1,8 @@
+[package]
+name = "native_typed_routes"
+version = "1.0.0-alpha.8"
+level = 2
+license = "MIT"
+
+[capabilities]
+net = true

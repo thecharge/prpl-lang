@@ -1,0 +1,10 @@
+fn pattern(n: int, k: int): int {
+    return ((n << k) | (n >>> k)) xor (~n & 3)
+}
+
+print(pattern(5, 1))
+print(pattern(-8, 2))
+print(-1 >>> 63)
+print(-8 >> 2)
+print(-1 << 63)
+print(~(-1 >>> 0))

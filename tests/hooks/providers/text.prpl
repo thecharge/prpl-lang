@@ -1,0 +1,8 @@
+fn larger(a: text, b: text): text {
+    if a > b { return a }
+    return b
+}
+fn join(a: text, b: text): text { return a + b }
+print(larger(`zebra`, `apple`))
+print(larger(`a`, `aa`))
+print(join(`ab`, `猫`))

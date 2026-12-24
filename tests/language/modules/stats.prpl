@@ -1,6 +1,24 @@
-// lesson: Compute deterministic summary statistics over numeric lists.
+// lesson: Fit a line through three readings. Each step raises the reading by two, starting at one.
 use `std/stats`
+
 print(stats.mean([10.0, 20.0, 30.0]))
 print(stats.median([3.0, 1.0, 2.0]))
+print(stats.median([4.0, 1.0, 3.0, 2.0]))
+let steps = [0.0, 1.0, 2.0]
+let readings = [1.0, 3.0, 5.0]
+let line = stats.linregress(steps, readings)
+print(line.slope, line.intercept)
+let relation = stats.pearsonr(steps, readings)
+print(relation.statistic)
+let comparison = stats.ttest_ind([1.0, 3.0], [0.0, 2.0, 4.0])
+print(comparison.statistic, comparison.pvalue)
+print(stats.zscore([1.0, 3.0]))
+print(stats.normal_cdf(0.0))
 // expect: 20.0
 // expect: 2.0
+// expect: 2.5
+// expect: 2.0 1.0
+// expect: 1.0
+// expect: 0.0 1.0
+// expect: [-1.0, 1.0]
+// expect: 0.5

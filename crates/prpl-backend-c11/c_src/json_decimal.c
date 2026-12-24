@@ -154,3 +154,15 @@ static double pv_json_decimal(const char *start, const char *end) {
 #endif
     return strtod(start, NULL);
 }
+
+/* A short decimal without an exponent always fits binary64. Skipping a
+ * value must still reject out-of-range numbers, just like decoding it. */
+static bool pv_json_decimal_fits(const char *start, const char *end, bool fractional) {
+    size_t bytes = (size_t)(end - start);
+    const uint8_t *input = (const uint8_t *)start;
+    if (bytes <= 308 && (!fractional || (!prpl_memchr_simd(input, bytes, 'E') &&
+                                         !prpl_memchr_simd(input, bytes, 'e'))))
+        return true;
+    double number = pv_json_decimal(start, end);
+    return (number - number) == 0.0;
+}

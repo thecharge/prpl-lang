@@ -28,7 +28,7 @@ fn scan_billing_errors(lines: text[]): record {
     let total_ms = billing_errs
         |> map(e => e.ms)
         |> sum()
-    let avg_ms = len(billing_errs) > 0? total_ms / len(billing_errs): 0
+    let avg_ms = len(billing_errs) > 0? float(total_ms) / float(len(billing_errs)): 0.0
     return { hits: len(billing_errs), corrupt: len(corrupt), avg_ms: avg_ms }
 }
 
@@ -55,5 +55,5 @@ test `typed JSONL stream filters errors and isolates corrupt rows` {
     let res = run_pipeline()
     assert(res.hits == 3, `three billing errors matched`)
     assert(res.corrupt == 1, `malformed line recovered without crash`)
-    assert(res.avg_ms == 615, `average error latency is 615 ms`)
+    assert(res.avg_ms == 615.0, `average error latency is 615 ms`)
 }

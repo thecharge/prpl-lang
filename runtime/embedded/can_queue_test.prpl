@@ -1,0 +1,60 @@
+fn sample_can(tick: int): CanPacket {
+    let header = { id: 33, extended: false, fd: false, remote: false, brs: false, dlc: 2 }
+    return { header: header, payload: [0, tick % 256], timestamp_us: tick }
+}
+
+test `CAN queue bounds and malformed packets` {
+    assert(can_queues(0, 1) == null, `empty tx`)
+    assert(can_queues(1, -1) == null, `invalid rx`)
+    assert(can_queues(65536, 1) == null && can_queues(1, 65536) == null, `oversized`)
+    let channels = can_queues(1, 1)
+    assert(channels != null, `one slot`)
+    let pair = channels or return
+    let bad = { ...sample_can(3), payload: [256, 2] }
+    assert(can_offer(pair.tx, bad).invalid, `bad byte`)
+    assert(can_offer(pair.rx, sample_can(-1)).invalid, `negative time`)
+    assert(can_pending(pair.tx) == 0 && can_overruns(pair.tx) == 0, `invalid is not overflow`)
+    assert(can_offer(pair.tx, sample_can(0)).accepted, `valid after refusal`)
+}
+
+@integration
+test `CAN keeps earlier frames on overflow and separates transmit from receive` {
+    let channels = can_queues(2, 1)
+    assert(channels != null, `valid queues`)
+    let pair = channels or return
+    assert(can_take(pair.rx) == null, `empty`)
+    assert(can_offer(pair.tx, sample_can(1)).accepted, `first`)
+    assert(can_offer(pair.tx, sample_can(2)).accepted, `second`)
+    let refused = can_offer(pair.tx, sample_can(3))
+    assert(!refused.accepted && refused.full && !refused.invalid, `full`)
+    assert(can_offer(pair.rx, sample_can(4)).accepted, `rx independent`)
+    assert(can_overruns(pair.tx) == 1 && can_overruns(pair.rx) == 0, `per channel`)
+    let first = can_take(pair.tx) or sample_can(0)
+    assert(first.payload == [0, 1] && first.timestamp_us == 1, `first still present`)
+    assert(can_offer(pair.tx, sample_can(3)).accepted, `retry`)
+    assert((can_take(pair.tx) or sample_can(0)).timestamp_us == 2, `FIFO`)
+    assert((can_take(pair.tx) or sample_can(0)).timestamp_us == 3, `new tail`)
+    assert((can_take(pair.rx) or sample_can(0)).timestamp_us == 4, `rx`)
+    assert(can_take(pair.tx) == null && can_overruns(pair.tx) == 1, `empty after drain`)
+}
+
+@e2e
+test `CAN burst counts every rejection across repeated wraps` {
+    let channels = can_queues(1, 3)
+    assert(channels != null, `three slots`)
+    let pair = channels or return
+    for i in 0..96 {
+        let packet = sample_can(i)
+        let result = can_offer(pair.rx, packet)
+        if i % 4 == 3 {
+            assert(result.full, `fourth frame refused`)
+            for j in 0..3 {
+                let item = can_take(pair.rx) or sample_can(999)
+                assert(item.timestamp_us == i - 3 + j, `ordered`)
+            }
+        } else {
+            assert(result.accepted, `admitted`)
+        }
+    }
+    assert(can_overruns(pair.rx) == 24 && can_pending(pair.rx) == 0, `accounted`)
+}

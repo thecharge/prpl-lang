@@ -1,0 +1,64 @@
+/// Routing table for one full-speed configuration with bulk and interrupt endpoints.
+/// Endpoint zero is always owned by the control handler and cannot appear in this table.
+export type UsbRoute = { address: int, owner: int, packet_size: int, interrupt: bool, interval: int }
+
+export type UsbRoutes = { configuration: int, interfaces: int, routes: UsbRoute[] }
+
+export fn usb_route(routes: UsbRoutes, address: int): UsbRoute? {
+    for entry in routes.routes {
+        if entry.address == address { return entry }
+    }
+    return null
+}
+
+fn usb_configuration(data: int[]): bool {
+    if len(data) < 9 || len(data) > 65535 || !valid_octets(data) { return false }
+    if data[0] != 9 || data[1] != 2 || data[2] + 256 * data[3] != len(data) { return false }
+    if data[4] == 0 || data[5] == 0 { return false }
+    return data[7] >= 128 && data[7] % 32 == 0 && data[8] <= 250
+}
+
+fn usb_interface(data: int[], pos: int, owner: int): bool {
+    if pos + 9 > len(data) || data[pos] != 9 || data[pos + 1] != 4 { return false }
+    if data[pos + 2] != owner || data[pos + 3] != 0 { return false }
+    return data[pos + 4] <= 30 && data[pos + 5] != 0
+}
+
+fn usb_packet_valid(kind: int, size: int, interval: int): bool {
+    if kind == 2 { return size == 8 || size == 16 || size == 32 || size == 64 }
+    return kind == 3 && size >= 1 && size <= 64 && interval != 0
+}
+
+fn usb_read_route(data: int[], pos: int, owner: int): UsbRoute? {
+    if pos + 7 > len(data) || data[pos] != 7 || data[pos + 1] != 5 { return null }
+    let address = data[pos + 2]
+    if !usb_endpoint_valid(address) || address % 128 == 0 { return null }
+    let kind = data[pos + 3]
+    let size = data[pos + 4] + 256 * data[pos + 5]
+    let interval = data[pos + 6]
+    if !usb_packet_valid(kind, size, interval) { return null }
+    return { address: address, owner: owner, packet_size: size, interrupt: kind == 3, interval: interval }
+}
+
+/// Require interfaces in order at alternate setting zero. Reject unsupported descriptors.
+/// Build the complete table before configuring any hardware. At most 30 distinct routes can exist.
+export fn usb_routes(data: int[]): UsbRoutes? {
+    if !usb_configuration(data) { return null }
+    let mut routes: UsbRoute[] = []
+    let mut pos = 9
+    for owner in 0..data[4] {
+        if !usb_interface(data, pos, owner) { return null }
+        let count = data[pos + 4]
+        pos = pos + 9
+        for i in 0..count {
+            let route = usb_read_route(data, pos, owner) or return
+            for other in routes {
+                if other.address == route.address { return null }
+            }
+            routes = routes.push(route)
+            pos = pos + 7
+        }
+    }
+    if pos != len(data) { return null }
+    return { configuration: data[5], interfaces: data[4], routes: routes }
+}

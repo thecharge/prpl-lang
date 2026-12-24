@@ -6,9 +6,10 @@ use super::{
 use crate::{PirExpr, PirListPatItem, PirPattern, PirPrintPart, PirRecPatField, PirStmt};
 use prpl_check::Ty;
 use prpl_syntax::ast::{
-    AssignOp, BinOp, Block, CapSpec, ElseBranch, Expr, ForKind, IsTarget, LambdaBody, ListPatItem,
-    OrAction, Pattern, RecPatField, Stmt, StrPart, TypeExpr,
+    AssignOp, Block, CapSpec, ElseBranch, Expr, ForKind, IndexItem, IsTarget, LambdaBody,
+    ListPatItem, OrAction, Pattern, RecPatField, Stmt, StrPart, TypeExpr,
 };
+use prpl_syntax::range_guard::{Guard, Scalar};
 
 impl LowerCtx<'_> {
     pub(super) fn lower_block(&mut self, block: &Block) -> Vec<PirStmt> {
@@ -22,17 +23,26 @@ impl LowerCtx<'_> {
         &mut self,
         block: &Block,
         limits: Option<crate::PirLimits>,
+        guard: Option<(Guard, bool)>,
+        yield_guard: Option<Guard>,
     ) -> Vec<PirStmt> {
         let outer = std::mem::replace(&mut self.return_limits, limits);
+        let outer_guard = std::mem::replace(&mut self.return_guard, guard);
+        let outer_yield = std::mem::replace(&mut self.yield_guard, yield_guard);
         let body = self.lower_block(block);
         self.return_limits = outer;
+        self.return_guard = outer_guard;
+        self.yield_guard = outer_yield;
         body
     }
 
     pub(super) fn lower_return_value(&mut self, value: &Expr, line: usize) -> PirExpr {
         let expr = self.lower_expr(value).0;
+        if let Some((guard, fallible)) = &self.return_guard {
+            return checked_contract(expr, guard.clone(), *fallible, line);
+        }
         match self.return_limits.clone() {
-            Some(limits) => checked_range(expr, limits, line),
+            Some(limits) => checked_range(expr, limits, Scalar::Int, line),
             None => expr,
         }
     }
@@ -41,11 +51,12 @@ impl LowerCtx<'_> {
         match stmt {
             Stmt::Let {
                 pat,
+                is_mut,
                 ty,
                 value,
                 line,
                 ..
-            } => self.lower_let(pat, ty.as_ref(), value, *line),
+            } => self.lower_let(pat, ty.as_ref(), value, *line, *is_mut),
             Stmt::Assign {
                 target,
                 op,
@@ -62,7 +73,14 @@ impl LowerCtx<'_> {
                 PirStmt::Return(value.as_ref().map(|e| self.lower_return_value(e, *line)))
             }
             Stmt::Defer { expr, .. } => PirStmt::Defer(self.lower_expr(expr).0),
-            Stmt::Yield { value, .. } => PirStmt::Yield(self.lower_expr(value).0),
+            Stmt::Yield { value, line } => {
+                let expr = self.lower_expr(value).0;
+                let checked = match &self.yield_guard {
+                    Some(plan) => checked_contract(expr, plan.clone(), false, *line),
+                    None => expr,
+                };
+                PirStmt::Yield(checked)
+            }
             Stmt::Skip { .. } => PirStmt::Skip,
             Stmt::Stop { .. } => PirStmt::Stop,
             Stmt::Exit { message, .. } => {
@@ -81,19 +99,40 @@ impl LowerCtx<'_> {
     ) -> PirStmt {
         let (rhs, _) = self.lower_expr(value);
         let Expr::Ident { name, .. } = target else {
+            let target = self.lower_store_target(target);
+            let mut root = &target;
+            while let PirExpr::Index { base, .. } = root {
+                root = base;
+            }
+            let contract = match root {
+                PirExpr::Var(name, _) => self.vars.record(name).cloned(),
+                _ => None,
+            };
+            let guard = match root {
+                PirExpr::Var(name, _) => self.vars.guard(name).cloned(),
+                _ => None,
+            };
             return PirStmt::AssignTarget {
-                target: self.lower_expr(target).0,
+                guard,
+                contract,
+                line,
+                target,
                 op,
                 value: rhs,
             };
         };
-        let Some(limits) = self.vars.limits(name).and_then(extract_type_limits) else {
+        let ty = self.vars.get(name).cloned().unwrap_or(Ty::Unknown);
+        let guard = self.vars.guard(name).cloned();
+        let limits = self.vars.limits(name).and_then(scalar_limits);
+        if limits.is_none() && guard.is_none() {
             return PirStmt::Assign {
+                ty,
+                line,
                 name: name.clone(),
                 op,
                 value: rhs,
             };
-        };
+        }
         let result = if let Some(bin) = op.binary() {
             let (left, ty) = self.lower_expr(target);
             PirExpr::Binary {
@@ -101,15 +140,120 @@ impl LowerCtx<'_> {
                 left: Box::new(left),
                 right: Box::new(rhs),
                 ty,
+                line,
             }
         } else {
             rhs
         };
+        let value = match (limits, guard) {
+            (Some((limits, scalar)), _) => checked_range(result, limits, scalar, line),
+            (_, Some(guard)) => checked_assignment(name, result, &guard, line),
+            _ => result,
+        };
         PirStmt::Assign {
+            ty,
+            line,
             name: name.clone(),
             op: AssignOp::Set,
-            value: checked_range(result, limits, line),
+            value,
         }
+    }
+
+    fn lower_store_target(&mut self, target: &Expr) -> PirExpr {
+        let (value, index, line) = match target {
+            Expr::Field {
+                value, field, line, ..
+            } => (value, PirExpr::Text(field.clone()), *line),
+            Expr::Index {
+                value,
+                indices,
+                line,
+            } => {
+                let [IndexItem::Single(key)] = indices.as_slice() else {
+                    return self.lower_expr(target).0;
+                };
+                (value, self.lower_expr(key).0, *line)
+            }
+            _ => return self.lower_expr(target).0,
+        };
+        PirExpr::Index {
+            line,
+            base: Box::new(self.lower_store_target(value)),
+            index: Box::new(index),
+            ty: Ty::Unknown,
+        }
+    }
+
+    fn bind_named(
+        &mut self,
+        name: &str,
+        ann: Option<&TypeExpr>,
+        value: &Expr,
+        line: usize,
+        mut expr: PirExpr,
+        inferred: Ty,
+    ) -> (PirExpr, Ty) {
+        let limits = ann.and_then(|ty| {
+            prpl_syntax::aliases::binding_limits(ty, |name| self.declarations.get(name).copied())
+        });
+        let limits = limits.filter(|t| prpl_syntax::aliases::is_scalar_range(t));
+        let guard = match ann {
+            _ if limits.is_some() => None,
+            Some(t) => Guard::compile(t, |key| self.declarations.get(key).copied()),
+            None => self.inferred_guard(value),
+        };
+        let narrow = ann.map_or_else(|| self.operand_bits(value), |t| self.declared_bits(t));
+        let wide = narrow.filter(|f| f.needs_word());
+        let ty = match narrow {
+            Some(_) if wide.is_some() => Ty::Unknown,
+            Some(_) => Ty::Int,
+            None => limits.or(ann).map_or(inferred, type_expr_to_ty),
+        };
+        if let Some(format) = wide.filter(|_| ann.is_some()) {
+            expr = word_binding(format, value, expr, line);
+        }
+        if let Some(annotation) = limits
+            && let Some((bounds, scalar)) = scalar_limits(annotation)
+        {
+            expr = checked_range(expr, bounds, scalar, line);
+            self.vars
+                .insert_bounded(name.to_owned(), ty.clone(), annotation);
+        } else if let Some(bits) = narrow {
+            self.vars.insert_narrow(name.to_owned(), ty.clone(), bits);
+        } else if let Some(contract) = ann.and_then(|annotation| {
+            prpl_syntax::record_contract::RecordContract::resolve(annotation, |name| {
+                self.declarations.get(name).copied()
+            })
+        }) {
+            self.vars
+                .insert_record(name.to_owned(), ty.clone(), contract);
+        } else {
+            self.vars.insert(name.to_owned(), ty.clone());
+        }
+        expr = self.guard_binding(name, ann, guard, wide.is_some(), expr, line);
+        (expr, ty)
+    }
+
+    fn guard_binding(
+        &mut self,
+        name: &str,
+        ann: Option<&TypeExpr>,
+        guard: Option<Guard>,
+        bound_word: bool,
+        mut expr: PirExpr,
+        line: usize,
+    ) -> PirExpr {
+        if let Some(annotation) = ann {
+            self.vars
+                .container_bits(name, annotation, |key| self.declarations.get(key).copied());
+        }
+        if let Some(guard) = guard {
+            if ann.is_some() && !(bound_word && guard.is_word()) {
+                expr = checked_contract(expr, guard.clone(), false, line);
+            }
+            self.vars.set_guard(name, guard);
+        }
+        expr
     }
 
     fn lower_let(
@@ -118,6 +262,7 @@ impl LowerCtx<'_> {
         ann: Option<&TypeExpr>,
         value: &Expr,
         line: usize,
+        mutable: bool,
     ) -> PirStmt {
         let guards = prpl_syntax::record_ranges::field_guards(value, ann, |name| {
             self.declarations.get(name).copied()
@@ -130,35 +275,34 @@ impl LowerCtx<'_> {
                 return csv;
             }
             let (expr, inferred) = self.lower_expr(value);
-            let mut expr = checked_record(expr, &guards, ranges, line);
-            let limits = ann.and_then(|ty| {
-                prpl_syntax::aliases::binding_limits(ty, |name| {
-                    self.declarations.get(name).copied()
-                })
-            });
-            let ty = limits.or(ann).map_or(inferred, type_expr_to_ty);
-            if let Some(annotation) = limits
-                && let Some(bounds) = extract_type_limits(annotation)
-            {
-                expr = checked_range(expr, bounds, line);
-                self.vars
-                    .insert_bounded(name.clone(), ty.clone(), annotation);
-            } else {
-                self.vars.insert(name.clone(), ty.clone());
-            }
+            let expr = checked_record(expr, &guards, ranges, line);
+            let (expr, ty) = self.bind_named(name, ann, value, line, expr, inferred);
             return PirStmt::Let {
+                input: self.generated_input(value, ann),
+                array: ann
+                    .and_then(|ty| crate::array::PirArray::lower(ty, mutable, line, self.space)),
                 name: name.clone(),
                 ty,
                 value: expr,
             };
         }
         let (expr, inferred) = self.lower_expr(value);
-        let expr = checked_record(expr, &guards, ranges, line);
+        let mut expr = checked_record(expr, &guards, ranges, line);
+        let guard = match ann {
+            Some(t) => Guard::compile(t, |name| self.declarations.get(name).copied()),
+            None => self.inferred_guard(value),
+        };
         let ty = ann.map_or(inferred, type_expr_to_ty);
         let mut names = Vec::new();
         collect_pattern_names(pat, &mut names);
         for n in &names {
             self.vars.insert(n.clone(), Ty::Unknown);
+        }
+        if let Some(plan) = guard {
+            plan.bind(pat, &mut |name, part| self.vars.set_guard(name, part));
+            if ann.is_some() {
+                expr = checked_contract(expr, plan, false, line);
+            }
         }
         let lowered_pat = self.lower_pattern(pat);
         PirStmt::LetPattern {
@@ -169,7 +313,7 @@ impl LowerCtx<'_> {
         }
     }
 
-    fn lower_pattern(&mut self, pat: &Pattern) -> PirPattern {
+    pub(super) fn lower_pattern(&mut self, pat: &Pattern) -> PirPattern {
         match pat {
             Pattern::Ident(n) => PirPattern::Ident(n.clone()),
             Pattern::List(items) => PirPattern::List(
@@ -224,7 +368,7 @@ impl LowerCtx<'_> {
         let then_body = self.lower_block(then_block);
         self.vars = saved;
         let else_body = match else_branch {
-            Some(ElseBranch::Block(b)) => self.lower_function_block(b, None),
+            Some(ElseBranch::Block(b)) => self.lower_block(b),
             Some(ElseBranch::ElseIf(inner)) => vec![self.lower_stmt(inner)],
             None => Vec::new(),
         };
@@ -285,17 +429,17 @@ impl LowerCtx<'_> {
         match expr {
             Expr::Call { callee, args, .. } => {
                 if let Expr::Ident { name, .. } = callee.as_ref() {
-                    if name == "print" {
+                    if name == "print" && !args.iter().any(|(spread, _)| *spread) {
                         return PirStmt::Print(self.lower_print_args(args));
                     }
                     if name == "assert" {
                         let cond = args
                             .first()
                             .map_or(PirExpr::Bool(false), |(_, e)| self.lower_expr(e).0);
-                        let message = args
-                            .get(1)
-                            .and_then(|(_, e)| extract_plain_str(e))
-                            .unwrap_or_else(|| "the condition is false".into());
+                        let message = args.get(1).map_or_else(
+                            || PirExpr::Text("the condition is false".into()),
+                            |(_, e)| self.lower_expr(e).0,
+                        );
                         return PirStmt::Assert {
                             cond,
                             message,
@@ -355,7 +499,7 @@ impl LowerCtx<'_> {
                     body: LambdaBody::Block(b),
                     ..
                 },
-            )) => self.lower_function_block(b, None),
+            )) => self.lower_function_block(b, None, None, None),
             Some((
                 _,
                 Expr::Lambda {
@@ -392,17 +536,7 @@ impl LowerCtx<'_> {
         body: &Block,
     ) -> PirStmt {
         let (s, _) = self.lower_expr(start);
-        let (raw_e, _) = self.lower_expr(end);
-        let e = if inclusive {
-            PirExpr::Binary {
-                op: BinOp::Add,
-                left: Box::new(raw_e),
-                right: Box::new(PirExpr::Int(1)),
-                ty: Ty::Int,
-            }
-        } else {
-            raw_e
-        };
+        let (e, _) = self.lower_expr(end);
         let saved = self.vars.clone();
         self.vars.insert(var.to_owned(), Ty::Int);
         let b = self.lower_block(body);
@@ -412,6 +546,7 @@ impl LowerCtx<'_> {
                 var: var.to_owned(),
                 start: s,
                 end: e,
+                inclusive,
                 cap: cap_n,
                 body: b,
             };
@@ -420,6 +555,7 @@ impl LowerCtx<'_> {
             var: var.to_owned(),
             start: s,
             end: e,
+            inclusive,
             body: b,
         }
     }
@@ -454,6 +590,9 @@ impl LowerCtx<'_> {
                 let saved = self.vars.clone();
                 self.vars
                     .insert(var.clone(), Ty::Record(record_name.clone()));
+                if let Some(item) = self.inferred_guard(iter).and_then(|g| g.iteration_item()) {
+                    self.vars.set_guard(var, item);
+                }
                 let b = self.lower_block(body);
                 self.vars = saved;
                 return PirStmt::ForRecordList {
@@ -465,6 +604,7 @@ impl LowerCtx<'_> {
             }
         }
         let (iter_e, iter_ty) = self.lower_expr(iter);
+        let item = self.inferred_guard(iter).and_then(|g| g.iteration_item());
         let elem_ty = match iter_ty {
             Ty::List(elem) => *elem,
             Ty::Text => Ty::Text,
@@ -475,6 +615,9 @@ impl LowerCtx<'_> {
         let saved = self.vars.clone();
         for name in &pat_names {
             self.vars.insert(name.clone(), elem_ty.clone());
+        }
+        if let Some(plan) = item {
+            plan.bind(pat, &mut |name, part| self.vars.set_guard(name, part));
         }
         let b = self.lower_block(body);
         self.vars = saved;
@@ -504,16 +647,94 @@ impl LowerCtx<'_> {
     }
 }
 
+pub(super) fn scalar_limits(annotation: &TypeExpr) -> Option<(crate::PirLimits, Scalar)> {
+    Some((
+        extract_type_limits(annotation)?,
+        Scalar::from_limits(annotation)?,
+    ))
+}
+
 pub(super) fn checked_range(
     expr: PirExpr,
     (lo, hi, message): crate::PirLimits,
+    scalar: Scalar,
     line: usize,
 ) -> PirExpr {
     PirExpr::CheckRange {
+        scalar,
         expr: Box::new(expr),
         lo,
         hi,
         message,
+        line,
+    }
+}
+
+fn word_binding(
+    format: prpl_syntax::bitwise::IntFormat,
+    value: &Expr,
+    expr: PirExpr,
+    line: usize,
+) -> PirExpr {
+    let operation = match format.magnitude(value) {
+        Some(n) => crate::PirWord::Magnitude(n),
+        None => crate::PirWord::Bind(Box::new(expr)),
+    };
+    PirExpr::Word {
+        format,
+        operation,
+        line,
+    }
+}
+
+fn checked_assignment(name: &str, expr: PirExpr, guard: &Guard, line: usize) -> PirExpr {
+    // When the receiver is exactly this binding, its prefix is already valid
+    // and the method lowering checks the new item. Other receivers may have
+    // been annotated with a wider element type.
+    if let PirExpr::MethodCall {
+        receiver,
+        method,
+        args,
+        ..
+    } = &expr
+        && method == "push"
+        && matches!(receiver.as_ref(), PirExpr::Var(base,_) if base==name)
+        && matches!(args.as_slice(), [PirExpr::CheckContract { .. }])
+    {
+        return expr;
+    }
+    if matches!(&expr, PirExpr::CheckContract {guard:g,fallible:false,..} if guard==g) {
+        return expr;
+    }
+    checked_contract(expr, guard.clone(), false, line)
+}
+
+/// Check only the appended item when the prefix already satisfies this plan.
+/// A bound on the length of the list itself needs a check of the new list.
+pub(super) fn checked_method(mut expr: PirExpr, guard: &Guard, line: usize) -> PirExpr {
+    if let PirExpr::MethodCall { method, args, .. } = &mut expr
+        && method == "push"
+        && let [item] = args.as_mut_slice()
+        && !matches!(item, PirExpr::Spread(_))
+        && let Some(child) = guard.item()
+    {
+        let value = std::mem::replace(item, PirExpr::Null);
+        *item = checked_contract(value, child, false, line);
+        return expr;
+    }
+    checked_contract(expr, guard.clone(), false, line)
+}
+
+pub(super) fn checked_contract(
+    expr: PirExpr,
+    guard: Guard,
+    fallible: bool,
+    line: usize,
+) -> PirExpr {
+    PirExpr::CheckContract {
+        expr: Box::new(expr),
+        guard,
+        fallible,
         line,
     }
 }
@@ -554,7 +775,7 @@ fn guard_record_fields(
             FieldCheck::Integer(limits) => {
                 if let Some(bounds) = extract_type_limits(limits) {
                     let expr = std::mem::replace(value, PirExpr::Null);
-                    *value = checked_range(expr, bounds, line);
+                    *value = checked_range(expr, bounds, Scalar::Int, line);
                 }
             }
         }

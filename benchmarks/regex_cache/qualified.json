@@ -1,0 +1,40 @@
+{
+  "compiler": "d9159efea80c7c1b3c8901ee72b4e62fab182236b646500d861e33ddb8637bfc",
+  "data": {
+    "benchmarks/regex_cache/match.prpl": "93b4d3c758a04cf009e97b6385a2734dd6b62eda08695dfee6ca0afa75584d25",
+    "benchmarks/regex_cache/lanes.c": "4b8eb0f7482219076312438386013502ade0d9a8d9d11226c442117df0ae939b",
+    "crates/prpl-backend-c11/c_src/std_grep_exec.c": "3fca1a33ac9550a70cde8ead46b2389242d607f225023d3005f62bdf8b0b5b56",
+    "benchmarks/regex_cache/compare.py": "3febb2d2b5fd80322456f8d9850c55906cf14d5c9528b6c03879bcb8a56c205d",
+    "crates/prpl-backend-c11/c_src/std_regex_engine.c": "d9a22014a22854d892e71e42298a51e4f48be7385cc56c7391844b2f6420fcbc",
+    "alpha7_executor": "505b194aee95ec9e4ef0ee82a03796d1f57a1c7a78d88106326f8b3576a7fbac"
+  },
+  "host": {
+    "os": "Linux",
+    "kernel": "6.17.0-1033-oem",
+    "arch": "x86_64",
+    "cpu": "AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics",
+    "libc": [
+      "glibc",
+      "2.39"
+    ]
+  },
+  "tools": {
+    "cargo": "cargo 1.96.0 (30a34c682 2026-05-25)",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)\nbinary: rustc\ncommit-hash: ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96\ncommit-date: 2026-05-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.96.0\nLLVM version: 22.1.2",
+    "zig": "0.14.0",
+    "node": "v24.14.1",
+    "python3": "Python 3.12.3",
+    "cc": "13.3.0"
+  },
+  "lanes": 8,
+  "alpha7": {
+    "one_pattern": 12637216,
+    "full_cache": 12637216,
+    "lane_scratch": 196640
+  },
+  "candidate": {
+    "one_pattern": 100902,
+    "full_cache": 1579782,
+    "lane_scratch": 196640
+  }
+}

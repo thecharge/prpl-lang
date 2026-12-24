@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Execute both coverage-guided fuzzers and the candidate differential suites.
+# Execute the coverage-guided fuzzers and the candidate differential suites.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -23,6 +23,17 @@ for target in fuzz_parser_checker fuzz_prpl_smith; do
         -timeout=5 -max_len=512 -artifact_prefix="$work/$target-" 2>&1 | tee "$log" | tail -6
     grep -Eq '^#1000[[:space:]]+DONE[[:space:]]+cov: [1-9]' "$log"
 done
+export PRPL_BIN="${PRPL_BIN:?Select a compiler before running the differential fuzzer}"
+target=fuzz_prpl_parity
+corpus="$work/corpus/$target"
+mkdir -p "$corpus"
+for family in {0..9} a b c d; do
+    printf '%b' "\\x0$family\\x07\\x02\\x01\\x00" > "$corpus/$family"
+done
+log="$work/$target.log"
+timeout 300s "$build/$host/debug/$target" "$corpus" -seed=151 -runs=64 \
+    -timeout=40 -max_len=5 -artifact_prefix="$work/$target-" 2>&1 | tee "$log" | tail -6
+grep -Eq '^#64[[:space:]]+DONE[[:space:]]+cov: [1-9]' "$log"
 export PRPL_FUZZ_SECONDS="${PRPL_FUZZ_SECONDS:-5}"
 run_case() {
     cargo nextest run --locked -p prpl-cli --test "$1" --no-tests=fail -E "test(=$2)"

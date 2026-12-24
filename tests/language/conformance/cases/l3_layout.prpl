@@ -14,4 +14,4 @@ print(xs[i])
 // expect: 4
 // expect-fault: F003
 // vm-fault: F003: index 3 out of bounds for length 3 (line 11)
-// native-fault: F003: index 3 out of bounds for length 3 (line 0)
+// native-fault: F003: index 3 out of bounds for length 3 (line 11)

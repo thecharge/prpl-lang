@@ -14,7 +14,7 @@ fn module_revisits_collect_exports_without_repeating_statement_errors() {
         let mut exports = ImportedExports::default();
         let mut errors = Vec::new();
         collect_module_file_symbols(&file, visited, &mut exports, &mut Vec::new(), &mut errors);
-        assert!(exports.exported_values.contains("public_value"));
+        assert!(exports.exports_value("public_value"));
         assert_eq!(errors.len(), usize::from(!visited));
     }
 }

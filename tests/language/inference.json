@@ -1,0 +1,24 @@
+{
+  "E005": [
+    "stats.pearsonr([1.0, 2.0])",
+    "stats.ttest_ind(2.0, 3.0)",
+    "stats.zscore(`x`)",
+    "stats.linregress([1.0, 2.0], [3.0, 4.0]).rank",
+    "stats.normal_cdf([0.0])"
+  ],
+  "F009": [
+    "stats.normal_cdf(math.sqrt(-1.0))",
+    "stats.zscore([])",
+    "stats.pearsonr([1.0, 3.0], [2.0, 4.0, 6.0])",
+    "stats.linregress([1.0, 2.0], [2.0, math.sqrt(-1.0)])",
+    "stats.ttest_ind([1.0], [2.0, 3.0])"
+  ],
+  "F002": [
+    "stats.pearsonr([1.0, 1.0], [1.0, 2.0])",
+    "stats.pearsonr([1.0, 2.0], [1.0, 1.0])",
+    "stats.zscore([1.0, 1.0])",
+    "stats.linregress([1.0, 1.0], [1.0, 2.0])",
+    "stats.linregress([1.0e-300, 2.0e-300], [1.0e300, 2.0e300])",
+    "stats.ttest_ind([1.0, 1.0], [2.0, 2.0])"
+  ]
+}

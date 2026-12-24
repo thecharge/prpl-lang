@@ -23,7 +23,7 @@ fn legacy_cache_accepts_plain_builds_and_excludes_each_sanitizer() {
         opts.target.zig_triple(),
     );
     for (sanitize, tsan) in [(false, false), (true, false), (false, true)] {
-        let flags = [opts.opt_level, u8::from(sanitize), u8::from(tsan), 1];
+        let flags = [opts.opt_level, u8::from(sanitize), u8::from(tsan), 1, 0];
         let legacy = Sha256::new()
             .chain_update(&prefix)
             .chain_update(flags)

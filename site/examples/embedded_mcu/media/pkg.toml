@@ -1,0 +1,20 @@
+[package]
+name = "media"
+version = "0.1.0"
+license = "MIT"
+level = 3
+description = "Program an erased flash region or read a card using a driver-owned data buffer."
+
+[capabilities]
+ffi = true
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "fixed_slab"
+spill_policy = "forbid"
+
+[spell]
+extra_words = ["qspi", "sdmmc"]

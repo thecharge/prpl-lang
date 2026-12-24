@@ -16,6 +16,7 @@ print(`{len(adults)} adults out of {len(people)} people`)
 let _ = write_jsonl(adults, `adults.jsonl`) or exit `Cannot write adults.jsonl`
 print(`adults_count={len(adults)} written=adults.jsonl`)
 
+@integration
 test `every exported row belongs to an adult` {
     assert(len(adults) > 0, `sample includes an adult`)
     for person in adults {

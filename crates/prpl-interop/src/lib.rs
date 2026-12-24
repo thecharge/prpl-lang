@@ -1,11 +1,12 @@
 //! Python (`pyo3`) & zero-copy Apache Arrow / Parquet schema validation interop
 //! (`Task 11.6`, `S-TYP-25`, `R-TOOL-13`).
 
+pub mod frame;
+
 use arrow_array::{
     Array, ArrayRef, BooleanArray, Float64Array, Int64Array, RecordBatch, StringArray,
 };
 use arrow_schema::{DataType, Field, Schema};
-use parquet::arrow::ArrowWriter;
 use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use prpl_check::{FieldInfo, RecordSchema, Ty, check_program};
 use prpl_syntax::parse;
@@ -96,18 +97,7 @@ pub fn write_arrow_batch_to_parquet(
     path: &Path,
 ) -> Result<usize, String> {
     let rb = to_apache_record_batch(batch)?;
-    let rows = rb.num_rows();
-    let file = File::create(path)
-        .map_err(|e| format!(prpl_diag::error_text!(create_parquet), path.display(), e))?;
-    let mut writer = ArrowWriter::try_new(file, rb.schema(), None)
-        .map_err(|e| format!(prpl_diag::error_text!(initialize_parquet_writer), e))?;
-    writer
-        .write(&rb)
-        .map_err(|e| format!(prpl_diag::error_text!(write_parquet), e))?;
-    writer
-        .close()
-        .map_err(|e| format!(prpl_diag::error_text!(close_parquet), e))?;
-    Ok(rows)
+    frame::to_parquet(&rb, path)
 }
 
 /// Zero-copy validation of an official Apache Arrow [`RecordBatch`] against a PRPL `RecordSchema`.

@@ -76,6 +76,9 @@ fn try_dot_completions(
 ) -> Option<Vec<Value>> {
     let access = prefix.trim_end_matches(is_identifier_char);
     let receiver = access.strip_suffix('.')?;
+    if let Some(items) = registry_members(uri, text, receiver) {
+        return Some(items);
+    }
     let name = receiver
         .rsplit(|c| !is_identifier_char(c))
         .next()
@@ -95,7 +98,11 @@ fn try_dot_completions(
     let tail = &text[start..];
     let end = start + tail.len() - tail.trim_start_matches(is_identifier_char).len();
     let scope = scope();
-    let exports = scope.exports(name, text);
+    let imported = crate::imports::import_path(uri, text, name);
+    let exports = imported
+        .as_deref()
+        .map(|path| scope.exports(path))
+        .unwrap_or_default();
     if !exports.is_empty() {
         return Some(
             exports
@@ -108,7 +115,11 @@ fn try_dot_completions(
     let ty = receiver_at(uri, text, start..end, "", scope);
     match ty {
         None | Some(SoundTy::Unknown) => {
-            Some(std_module_member_completions(name).unwrap_or_else(common_member_completions))
+            let module = imported
+                .as_deref()
+                .and_then(|path| path.strip_prefix("std/"))
+                .unwrap_or(name);
+            Some(std_module_member_completions(module).unwrap_or_else(common_member_completions))
         }
         Some(ty) => Some(member_completions(&ty)),
     }
@@ -130,6 +141,46 @@ fn receiver_at(
     let mut program = parse(&query, uri).program;
     scope.link(&mut program);
     field_receiver_type(&program, uri, &field)
+}
+
+/// Return the source key used to create a projected field in this buffer.
+pub(crate) fn projected_definition(
+    uri: &str,
+    text: &str,
+    position: &Value,
+    scope: impl FnOnce() -> crate::project::Scope,
+) -> Option<Value> {
+    let line = usize::try_from(position["line"].as_u64()?).ok()?;
+    let ch = usize::try_from(position["character"].as_u64()?).ok()?;
+    let target = text.lines().nth(line)?;
+    let field = crate::features::identifier_span(target, ch)?;
+    if !target[..field.start].trim_end().ends_with('.') {
+        return None;
+    }
+    let start = text
+        .split_inclusive('\n')
+        .take(line)
+        .map(str::len)
+        .sum::<usize>();
+    let token = start + field.start..start + field.end;
+    let SoundTy::Indexed { projection, .. } = receiver_at(uri, text, token.clone(), "", scope())?
+    else {
+        return None;
+    };
+    let span = projection.origin(&target[field])?;
+    if span.end > token.start || span.start >= span.end {
+        return None;
+    }
+    let start = source_position(text, span.start)?;
+    let end = source_position(text, span.end)?;
+    Some(json!({"uri":uri,"range":{"start":start, "end":end}}))
+}
+
+pub(crate) fn source_position(text: &str, offset: usize) -> Option<Value> {
+    let prefix = text.get(..offset)?;
+    let row = prefix.bytes().filter(|b| *b == b'\n').count();
+    let col = prefix.rsplit('\n').next()?.encode_utf16().count();
+    Some(json!({"line":row,"character":col}))
 }
 
 /// Return a semantic hover at a value use, with the original UTF-16 source range.
@@ -168,6 +219,20 @@ fn is_identifier_char(c: char) -> bool {
 
 fn member_completions(ty: &SoundTy) -> Vec<Value> {
     match ty {
+        SoundTy::Indexed {
+            fields,
+            optional,
+            projection,
+            ..
+        } => {
+            let mut items: Vec<_> = fields.iter().map(|(name, ty)| {
+                let prefix = if projection.frozen(Some(name)) { "readonly " } else { "" };
+                let opt = if optional.contains(name) { "?" } else { "" };
+                json!({"label": name, "kind": 5, "detail": format!("{prefix}{name}{opt}: {}", describe_sound_ty(ty))})
+            }).collect();
+            items.extend(record_method_completions());
+            items
+        }
         SoundTy::Record { fields, .. } => {
             let mut items: Vec<_> = fields.iter().map(|(name, ty)| {
                 json!({"label": name, "kind": 5, "detail": format!("{name}: {}", describe_sound_ty(ty))})
@@ -235,24 +300,52 @@ fn common_member_completions() -> Vec<Value> {
     items
 }
 
+fn registry_members(uri: &str, text: &str, receiver: &str) -> Option<Vec<Value>> {
+    use prpl_stdlib::iso::registry::{COUNTRIES, CURRENCIES};
+    let (base, kind) = receiver.rsplit_once('.')?;
+    if !matches!(kind, "CountryCode" | "CurrencyCode") {
+        return None;
+    }
+    let local = base.rsplit(|c| !is_identifier_char(c)).next()?;
+    if crate::imports::import_path(uri, text, local)?.as_str() != "std/iso" {
+        return None;
+    }
+    let member = |code: &str, name: &str, number: &str| json!({"label": code, "kind": 20, "detail": format!("{name} ({number})")});
+    Some(if kind == "CountryCode" {
+        COUNTRIES
+            .iter()
+            .map(|r| member(r.code.as_str(), r.name, r.numeric))
+            .collect()
+    } else {
+        CURRENCIES
+            .iter()
+            .map(|r| member(r.code.as_str(), r.name, r.numeric))
+            .collect()
+    })
+}
+
 fn std_module_member_completions(module: &str) -> Option<Vec<Value>> {
     let members = prpl_stdlib::std_module_members(module);
     if members.is_empty() {
         return None;
     }
-    Some(
-        members
-            .iter()
-            .map(|m| {
-                json!({
-                    "label": m.name,
-                    "kind": 3,
-                    "detail": format!("std/{module}: {}", m.signature),
-                    "documentation": m.doc,
-                })
+    let mut items: Vec<_> = members
+        .iter()
+        .map(|m| {
+            json!({
+                "label": m.name,
+                "kind": 3,
+                "detail": format!("std/{module}: {}", m.signature),
+                "documentation": m.doc,
             })
-            .collect(),
-    )
+        })
+        .collect();
+    if module == "iso" {
+        for label in ["CountryCode", "CurrencyCode"] {
+            items.push(json!({"label":label, "kind":13, "detail":format!("iso.{label}")}));
+        }
+    }
+    Some(items)
 }
 
 fn decorator_completions() -> Vec<Value> {

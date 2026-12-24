@@ -1,0 +1,10 @@
+use `std/time`
+let reading = time.sample()
+print(reading.source, reading.quality, reading.attempts)
+if !reading.synchronized {
+    print(`skip this reading`)
+} else {
+    print(`received network time`)
+}
+// expect: host local 0
+// expect: skip this reading

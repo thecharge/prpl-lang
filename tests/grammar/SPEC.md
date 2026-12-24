@@ -129,7 +129,9 @@
 
 **S-TYP-3** (R-GEN-3) PRPL MUST NOT convert numbers implicitly. Mixing `int` and `float` in one operation MUST give error E010. The exponent of `^` MAY be an `int`.
 
-**S-TYP-4** (R-GEN-3) `int / int` MUST give error E009. `div(a, b)` divides whole numbers and rounds toward zero.
+**S-TYP-4** (R-GEN-3) Dividing two scalar integers with `/` MUST give error E009.
+`div(a, b)` divides whole numbers and rounds toward zero.
+With a list or array operand, `/` on integer elements applies the same checked division as `div`.
 
 **S-TYP-5** (R-GEN-3) `float(n)` converts an `int` to a `float`. `round`, `floor`, and `int` convert a `float` to an `int`.
 
@@ -141,6 +143,10 @@
 
 **S-TYP-8** (R-TYP-3) `T[]` is a list. `T[N]` is a fixed array of exactly N items.
 
+- A list MUST have one element type. Every item MUST fit it.
+- Mixing unrelated types requires an explicit `any` element type, such as `let xs: any[] = [1, true]`.
+- A declared parameter such as `params: list<any>` also supplies this type. Inference MUST NOT silently choose `any`.
+
 **S-TYP-9** (R-TYP-3) `A | B` is a union. `A & B` is an intersection. It has all fields of both records.
 
 **S-TYP-10** (R-TYP-3) `enum Name { A(T1, T2), B }` declares choices. Code MUST name a choice with its enum: `Name.A(x, y)`.
@@ -148,6 +154,11 @@
 **S-TYP-11** (R-TYP-4) `T?` holds a value of type `T` or `null`. A field `name?: T` and a parameter `name?: T` can be missing. Then they are `null`.
 
 **S-TYP-12** (R-TYP-4) Using a `T?` value as a `T` without a check MUST give error E005. A check is `if x != null`, `x or default`, or `if x is T`.
+
+- Comparisons with `null`, including `null == x`, can guard an optional.
+- Other comparisons, including `==` and `!=`, require a prior null check for each optional operand.
+- `x != null && x == 1` checks `x` before comparing it with `1`.
+- The check holds only on paths where the value cannot be null. A possible write cancels it.
 
 **S-TYP-13** (R-TYP-8) A field with `= value` has a default. Validation and record literals with a declared type MUST fill in the default.
 
@@ -181,6 +192,11 @@
 
 **S-TYP-25** (R-TYP-8) `read(path)` gives data that remembers its format. `as` MUST parse JSON, CSV, and plain lines. Parquet is optional at Level 1.
 
+- A JSON string can contain the escape `\u0000`. Parsing MUST preserve the zero character and all following characters.
+- Text operations MUST count the zero character. JSON output MUST escape it. A raw control character makes JSON invalid.
+- When validating JSON as `int`, the input MUST be a JSON integer. The JSON string `"1"` fails validation.
+- This rule applies inside records and lists, including request bodies. Explicit conversion from plain text with `as int` remains valid.
+
 **S-TYP-26** (R-TYP-8, R-GEN-2) The validator MUST read its input once. It MUST NOT allocate except for the result value.
 
 **S-TYP-27** (R-SEC-1) `as` MUST NOT remove taint.
@@ -199,7 +215,12 @@
 
 **S-TYP-32** (R-TYP-10) `T[N, M]` is an array with a fixed shape. `_` is a size known only at run time.
 
-**S-TYP-33** (R-TYP-10) Math operators work on each element. Broadcasting MUST follow NumPy rules.
+**S-TYP-33** (R-TYP-3, R-TYP-10) Arithmetic on lists and fixed arrays MUST apply the scalar operator to corresponding elements.
+
+- Broadcasting MUST follow NumPy rules. Each pair of trailing axes must match or include a size of one.
+- Scalar type rules, bounds and overflow checks apply to every element.
+- `[1, 2] + [3, 4]` gives `[4, 6]`. `[2, 3] * [4, 5]` gives `[8, 15]`.
+- Join with spread. `[...[1, 2], ...[3, 4]]` gives `[1, 2, 3, 4]`.
 
 **S-TYP-34** (R-TYP-10) `a[i, j]` reads one element. `a[lo:hi, :]` slices. `:` alone means the whole axis.
 
@@ -207,7 +228,7 @@
 
 - When known sizes conflict in math, in `matmul`, or in a `let` with a type, the result is E005.
 - A position outside a known axis is also E005.
-- When a size is known only at run time, the VM checks it. A conflict there is fault F009.
+- Each engine MUST check sizes known only at run time. A conflict there is fault F009.
 - A `let mut` list can change its length, so the checker does not keep its size.
 
 ### 3.8 Static checking
@@ -254,13 +275,34 @@ graph LR
 
 **S-VAL-1** (R-SYN-4) `let name = expr` declares a value. It MUST NOT change.
 
+- A second binding of a name in the same block MUST give E014 at the second declaration.
+- This includes `let mut` and destructuring. The discard pattern `_` binds no name.
+- A nested block MAY declare the same name. The outer binding is visible again after the block.
+
 **S-VAL-2** (R-SYN-5) `let mut name = expr` declares a value that can change.
 
 **S-VAL-3** (R-SYN-4) Assigning to a value without `mut` MUST give error E003. The fix MUST be "add mut".
 
 **S-VAL-4** (R-FN-2) Arguments pass by fixed reference. A value of 16 bytes or less SHOULD pass in registers.
 
-**S-VAL-5** (R-SYN-5) A parameter `mut x: T` lets the function change the caller's value. The caller MUST pass a `let mut` value.
+**S-VAL-5** (R-SYN-5) A parameter `mut x: T` lets the function change the caller's value.
+
+- The argument MUST name a mutable binding. A `let mut` binding or another `mut` parameter qualifies.
+- For `fn inc(mut x: int)`, both `inc(r)` and `inc(mut r)` change the same caller binding.
+- Both forms MUST reject fixed bindings and temporary values. The marker cannot make a binding mutable.
+- The caller MUST use the marker only for a mutable parameter.
+- Two mutable parameters in one call MUST use different bindings. Repeating a binding reports E003 on the second argument. A read-only argument still receives a copy of the value.
+- A generator MUST reject a `mut` parameter at its declaration with E003. Use a value parameter for a snapshot or a shared handle for shared state.
+
+```prpl
+fn inc(mut x: int) {
+    x += 1
+}
+let mut r = 3
+inc(r)
+inc(mut r)
+print(r)
+```
 
 **S-VAL-6** (R-SYN-5, R-TOOL-2) Every `mut` declaration and every assignment MUST appear in `prpl ast` as a mutation.
 
@@ -422,6 +464,11 @@ fn fetch_price(id: int): float or HttpError {
 | `x or skip` | Go to the next loop round |
 | `x or stop` | Leave the loop |
 
+For `x or d`, the fallback `d` MUST fit the success type of `x`.
+For an optional `T?`, that type is `T`. A type mismatch gives E005.
+A call returning `void or E` cannot recover with a text value.
+Forms that leave the current path, such as `or exit`, do not produce a fallback value.
+
 **S-ERR-4** (R-ERR-2) `or` MUST be on the same line as its left side.
 
 **S-ERR-5** (R-ERR-3) Using a value of type `T or E` as a `T` MUST give error E006. The fix is `or` or `if ... is`.
@@ -441,6 +488,7 @@ fn fetch_price(id: int): float or HttpError {
 | F007 | A test broke its tier, as in S-TST-11, or used `std/testing` outside a test |
 | F008 | Memory ran out outside every memory boundary, as in S-MEM-21 |
 | F009 | Array sizes known only at run time do not fit, as in S-TYP-35 |
+| F010 | A regular expression is invalid or exceeds the pattern limits |
 
 **S-ERR-8** (R-ERR-5) A fault MUST stop the current task. It MUST run that task's `defer` lines and free its region. The parent then gets the fault.
 
@@ -473,6 +521,10 @@ fn fetch_price(id: int): float or HttpError {
 ### 8.1 Generators and pipelines
 
 **S-STR-1** (R-STR-1) `fn f(): yield T` is a generator. Calling it gives a stream. The body runs only when a consumer pulls a value.
+
+A saved stream can outlive the caller. Generator parameters MUST follow the restriction on `mut` in S-VAL-5.
+
+Each traversal of a saved generator stream MUST start at the beginning with its original arguments. The generator repeats the effects of the rounds that the consumer pulls. Exhaustion, `stop` or `take` ends only that traversal. An empty `take(0)` does not enter the generator. Derived pipelines MUST leave the saved stream unchanged.
 
 **S-STR-2** (R-STR-3) A stream MUST be pull-based. A stage MUST NOT produce a value before the next stage asks for it.
 
@@ -515,7 +567,9 @@ The generator above only runs 9 rounds, because `take(5)` stops pulling after fi
 
 ### 9.2 Names and imports
 
-**S-PKG-5** (R-PKG-2, R-PKG-5) `use "p"` imports package `p`. In code, the package is then `p`. `use "p/sub"` imports a sub-folder package, named `sub` in code.
+**S-PKG-5** (R-PKG-2, R-PKG-5) ``use `p``` imports package `p`. The default name of ``use `p/sub``` is `sub`.
+Write ``use `p/sub` as reports`` to select public members with `reports` in this file.
+Each local name MUST be unique. Two names for one module share its version, capabilities and initialization.
 
 **S-PKG-6** (R-PKG-5) The first part of a `use` path MUST be one of these:
 
@@ -545,7 +599,8 @@ The generator above only runs 9 rounds, because `take(5)` stops pulling after fi
 
 **S-PKG-16** (R-PKG-8) `prpl.lock` MUST record, for each package: identity, exact version, source, and SHA-256 hash of its files.
 
-**S-PKG-17** (R-PKG-8) A build with a lock file MUST use exactly the locked versions. A hash mismatch MUST give error E033.
+**S-PKG-17** (R-PKG-8) A build with a lock file MUST use exactly the locked dependency versions.
+A dependency hash mismatch MUST give error E033. Workspace sources follow S-PKG-23.
 
 **S-PKG-18** (R-PKG-9) A dependency source is one of: a registry version, a git URL with `tag` or `rev`, or a local `path`.
 
@@ -560,6 +615,11 @@ The generator above only runs 9 rounds, because `take(5)` stops pulling after fi
 **S-PKG-22** (R-PKG-10) A root `pkg.toml` with `[workspace]` lists member folders with `members = ["libs/*", "apps/*"]`.
 
 **S-PKG-23** (R-PKG-10) A workspace MUST have one `prpl.lock` at its root. Members MUST share it.
+
+- Commands run inside a member MUST find the root lock. They MUST NOT create another lock in the member.
+- The lock records every member, including the entry package, and every external dependency, including local paths.
+- After a recorded source changes, `check`, `test`, `run` and `build` MUST report E033 before using it. Restore the source or run `prpl lock` to refresh the root lock.
+- `prpl lock --frozen` MUST verify all recorded hashes, including recorded member hashes.
 
 **S-PKG-24** (R-PKG-10) `[workspace.dependencies]` declares shared versions. A member uses one with `name = { workspace = true }`.
 
@@ -653,6 +713,8 @@ mode = "off"                # off, file, or stream
 - A board keeps values of one type: `let cache: Board<int> = board.open("cache")`.
 - `board.put` checks the value. `board.get` gives `T?`.
 - Without the declared type, `board.open` is E047.
+- `board.keys` MUST return the visible text keys in ascending UTF-8 byte order.
+- Insertion, replacement, deletion and reinsertion MUST NOT change the ordering rule.
 
 **S-MEM-15** (R-MEM-6) `board.get_or_make(b, key, make)` MUST run `make` at most once per key at a time. Other callers MUST wait for that result. A failed `make` MUST NOT be stored.
 
@@ -730,7 +792,7 @@ for i in 0..1_000_000 {
 
 ## 12. Level 3
 
-**S-L3-1** (R-TYP-1) The sized numbers are `i8`, `i16`, `i32`, `i64`, `isize`, `u8`, `u16`, `u32`, `u64`, `usize`, `f16`, `bf16`, `f32`, and `f64`.
+**S-L3-1** (R-TYP-1) The signed sizes are `i8`, `i16`, `i32`, `i64`, `i128`, `i256` and `isize`. Unsigned sizes are `u8`, `u16`, `u32`, `u64`, `u128`, `u256` and `usize`. Floating-point sizes are `f16`, `bf16`, `f32` and `f64`. The width of `isize` and `usize` is the target pointer width. Prefixed 64-bit literals can have their high bit set. Direct assignment or conversion to `u64` or a wider integer keeps their unsigned magnitude. A negative decimal value still has to fit the destination range.
 
 **S-L3-2** (R-TYP-1) `std/bits` gives `wrap_add`, `wrap_sub`, `wrap_mul`, `add_carry`, `sub_borrow`, and `mul_wide`. They MUST NOT fault on overflow.
 
@@ -791,33 +853,33 @@ for i in 0..1_000_000 {
 
 ## 14. Verification and tests
 
-**S-VER-1** (R-VER-1) `prove "name" { }` states a property. `any()` gives any value of its type. `assume` limits the values. `assert` states the fact.
+**S-VER-1** (R-VER-1) ``prove `name` { }`` states a property. `any()` gives any value of its declared type. `assume` limits the values. `assert` states the fact.
 
-**S-VER-2** (R-VER-1) `prpl prove` MUST lower each block to SMT-LIB and solve it. The result is "proved", "counterexample", or "unknown".
+**S-VER-2** (R-VER-1) `prpl prove` MUST lower each block to SMT-LIB and check that some input meets the assumptions. Impossible assumptions give `UNREACHABLE`. Without a reachable assertion, report `EMPTY`. Unsupported expressions give `UNKNOWN` with the source line. A real counterexample gives `FAILED`. Each of these results fails the command.
 
-**S-VER-3** (R-VER-1) `int` and sized numbers MUST map to bit-vectors of their exact width. So overflow is exact.
+**S-VER-3** (R-VER-1) `int` and sized integers MUST use bit-vectors of their exact input width. Reading a smaller integer extends it to `int` according to its declared sign. Limits apply in addition to the declared width. An input whose domain cannot be represented gives `UNKNOWN`. A counterexample MUST use values from the declared domain.
 
-**S-VER-4** (R-VER-1) Loops MUST be unrolled up to a bound. The default bound is 8. `@bound(n)` changes it. A proof holds up to the bound.
+**S-VER-4** (R-VER-1) The default loop bound is 8 rounds. `@bound(n)` changes it. After checking the prefix, the solver MUST check whether a reachable loop can run another round. Report `PROVED` only for a complete proof. When more rounds are possible and no counterexample was found, report `BOUNDED` with the checked limit. This fails the command unless `--accept-bounded` is given. That flag never changes the reported result or the count of proofs.
 
 **S-VER-5** (R-VER-1) A counterexample MUST be printed in plain English with the concrete values.
 
 **S-VER-6** (R-VER-2) The core rules are proven in `proofs/`. P1 to P5 are listed in section 17.
 
-**S-TST-1** (R-TST-1) `test "name" { }` runs on the real runtime. A failed `assert` fails the test.
+**S-TST-1** (R-TST-1) ``test `name` { }`` runs on the real runtime. A failed `assert` fails the test. A trial that exceeds its time limit fails with F006. The default is 30 seconds. `--timeout-ms` selects a positive limit in milliseconds.
 
-**S-TST-2** (R-TST-2) In a `test`, `any()` gives random values that obey the type's limits and checks. The test MUST run 100 times with a fixed seed.
+**S-TST-2** (R-TST-2) In a `test`, `any()` gives random values that obey the type's limits and checks. The test MUST run 100 times with a fixed seed unless a trial fails. A failing property MUST report the seed and input values. `--seed` replays the trial. A type for which the generator cannot construct a legal value fails explicitly.
 
-**S-TST-3** (R-MEM-5) `prpl test` MUST run every test in both memory backends. It MUST fail if their outputs differ.
+**S-TST-3** (R-MEM-5) `prpl test` MUST run every test in both memory backends. It MUST fail if their outputs, faults or snapshot results differ, including on failing trials. The default runner compiles test bodies with C11. `--vm` selects the interpreter. Both MUST use the same cases and generated inputs. `--json` includes trial counts and engine and memory backend identities.
 
-**S-TST-4** (R-TST-3) A test file name ends with `_test.prpl`. A test is a unit test, unless `@integration` or `@e2e` marks it.
+**S-TST-4** (R-TST-3) A test file name ends with `_test.prpl`. A directory selects those files in filename order and excludes nested packages. A file selects its own tests. The runner warns if a selected file or directory has no tests. A test is a unit test, unless `@integration` or `@e2e` marks it.
 
-**S-TST-7** (R-TST-10) `test "name" for c in cases { }` runs the body once for each case. Each case is its own test, with its own name and result. The name MAY use the case, like `"apply {c.label}"`. Two cases with the same name are E042.
+**S-TST-7** (R-TST-10) ``test `name` for c in cases { }`` runs the body once for each case. Each case is its own test, with its own name and result. The name MAY use the case, like `` `apply {c.label}` ``. Empty tables and duplicate expanded names in a package are E042. `--filter` selects an exact expanded name after validation.
 
-**S-TST-8** (R-TST-10) A factory makes test data. In a `let` with a type, `{ ...any(), name: "Tea" }` makes a valid random value of that type, then sets the named fields. The test runs 100 times, as in S-TST-2.
+**S-TST-8** (R-TST-10) A factory makes test data. In a typed `let`, ``{ ...any(), name: `Tea` }`` starts with a valid random value of that type. The named fields replace the generated fields. The test runs 100 times, as in S-TST-2.
 
 **S-TST-9** (R-TST-11) `testing.snapshot(value)` compares a value with its saved form in `__snapshots__/`.
 
-- The first run saves it. A changed value fails the test and shows a diff.
+- A changed value fails the test and shows a diff. The runner saves pending snapshots only after a passing suite.
 - `prpl test --update` saves the new value. `--ci` fails when a snapshot is missing.
 - Values are saved in PRPL's printed form, one file per test file.
 
@@ -844,14 +906,14 @@ for i in 0..1_000_000 {
 
 **S-TST-14** (R-TST-12, R-TST-5) A program that `testing.run` starts MUST use the active mutant of `prpl mutate`. It MUST also report the lines it ran to `prpl test --coverage`. So end-to-end tests count.
 
-**S-TST-5** (R-TST-4) `prpl test --coverage` MUST print how many statements in the package ran. It MUST list each line that never ran. Test files do not count. When the share is below `min_coverage` in `[compliance]`, the result is E040.
+**S-TST-5** (R-TST-4) `prpl test --coverage` MUST print how many statements in the package ran. It MUST list each line that never ran. Test files do not count. The `[compliance]` minimum `min_coverage` applies with or without `--coverage`. A result below the minimum, or no measurable statements at a positive minimum, is E040.
 
 **S-TST-6** (R-TST-5) `prpl mutate` MUST make small changes to the code under test, one at a time. It then runs every test against each change.
 
 - A change swaps a comparison or a math sign. Or it flips `true` and `false`. Or it adds 1 to a whole number. Or it removes one statement.
 - A change is killed when a test fails. A change that loops forever is killed by fault F006.
 - `prpl mutate` MUST print each change that survived, with its file and line, and the score.
-- When the score is below `--min` or `min_mutation_score`, the result is E041. E041 also applies when a test fails before any change.
+- The minimum is the larger of `--min` and `min_mutation_score` in `[compliance]`. A lower score, no mutants at a positive minimum, or a failing or empty baseline suite gives E041.
 
 A surviving change is a gap in the tests, or a change that gives the same result. People decide which one it is.
 
@@ -948,7 +1010,7 @@ It MUST delete other `.md` and `.json` files in that folder.
 | E010 | `int` and `float` mixed | S-TYP-3 |
 | E012 | Units do not match | S-TYP-29 |
 | E013 | Circular import | S-PKG-10 |
-| E014 | Two packages have the same name | S-PKG-7 |
+| E014 | Two declarations or imports bind the same name in one scope | S-VAL-1, S-PKG-7 |
 | E015 | A capability is missing | S-PKG-27 |
 | E016 | Tainted data reaches a sink | S-SEC-3 |
 | E017 | A gate limit is exceeded | S-CMP-2 |

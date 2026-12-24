@@ -2,5 +2,5 @@
 let big = 9_223_372_036_854_775_807
 print(big + 1)
 // expect-fault: F002
-// vm-fault: F002: integer overflow (line 3)
-// native-fault: F002: whole-number overflow (line 0)
+// vm-fault: F002: whole-number overflow (line 3)
+// native-fault: F002: whole-number overflow (line 3)

@@ -80,9 +80,9 @@ test `Bindings, Functions, and Checked Math` {
     port += 1
     assert(port == 445, `the next port fits the same range`)
     let channels: int(0b0001, 0x10) = 0B10_10
-    let pow_val = 2^3^2
-    let poly = 3 + 4^2
-    let sign = -5 < 0 ? -1 : 1
+    let pow_val = 2 ^ 3 ^ 2
+    let poly = 3 + 4 ^ 2
+    let sign = -5 < 0? -1: 1
     let half = div(20, 2)
     let neg = -half
     assert(channels == 10 && pow_val == 512 && poly == 19, `power and binary bounds`)
@@ -97,7 +97,43 @@ Output:
 port=445 pow=512 poly=19 sign=-1
 ```
 
-Verified test: `Bindings, Functions, and Checked Math` (`e5858cf82773`).
+Verified test: `Bindings, Functions, and Checked Math` (`677686a9ef66`).
+
+# Check file permissions
+A permission mask stores several yes or no answers in one integer.
+Assign reading to bit zero and writing to bit one. A file with both permissions has mask three.
+Clear the write bit with `& ~write_bit`. Check the remaining mask before granting access.
+
+A plain Boolean combines conditions with `or` or `||`. An optional Boolean only takes the default when missing.
+In alpha.7, `false or true` returned false. Keep just the first operand to preserve the old result.
+
+```prpl
+test `Check file permissions` {
+    let read_bit = 1
+    let write_bit = 1 << 1
+    let flags = read_bit | write_bit
+    let limited = flags & ~write_bit
+    let can_read = (limited & read_bit) != 0
+    let can_write = (limited & write_bit) != 0
+    let override: bool? = false
+    let missing: bool? = null
+    let allowed = can_write or can_read
+    assert(allowed == (can_write || can_read))
+    assert((flags xor write_bit) == limited)
+    assert((override or allowed) == false)
+    assert(missing or allowed)
+    assert((-8 >> 2) == -2 && (-1 >>> 63) == 1)
+    print(`mask={limited} read={can_read} write={can_write} allowed={allowed}`)
+}
+```
+
+Output:
+
+```text
+mask=1 read=true write=false allowed=true
+```
+
+Verified test: `Check file permissions` (`a1528ddeb901`).
 
 # Chapter 3: Unified Backtick Strings
 PRPL has one string literal form: backticks (`` `...` ``).
@@ -184,6 +220,59 @@ id=99 tail=[2, 3, 4, 5] combined=[10, 20, 99, 40, 50]
 
 Verified test: `Lists, Slices, Spreads, and Nested Destructuring` (`729fcd2d08a1`).
 
+# Repair one bad reading
+The sensor reported 300 instead of 30. The third reading has index two because indexing starts at zero.
+Copy the two readings before it with `[..2]`. Resume at index three with `[3..]`.
+Spread both slices into a new list with the correction between them. The original stays available for comparison.
+
+## Check the boundaries
+The end of `[..2]` is exclusive. Including index two with `[..=2]` would keep the bad reading.
+Equal endpoints give an empty slice. Omit both endpoints to copy the full list.
+A step of negative two takes every second reading from the end. A zero step causes `F003`.
+The function checks the index first so an invalid correction leaves the list unchanged.
+
+## Record the revision
+Fields after a spread replace earlier values. The revision changes while the nested station stays the same.
+Unpack the station and the readings in one statement. The missing unit defaults to Celsius.
+
+```prpl
+type Station = { name: text, unit?: text }
+
+fn correct(values: int[], index: int, replacement: int): int[] {
+    if index < 0 || index >= values.len { return values }
+    return [...values[..index], replacement, ...values[index + 1..]]
+}
+
+test `Repair one bad reading` {
+    let readings = [10, 20, 300, 40, 50]
+    let fixed = correct(readings, 2, 30)
+    assert(readings[..=2] == [10, 20, 300])
+    assert(fixed == [10, 20, 30, 40, 50])
+    assert(fixed[2..2] == [] && fixed[..] == fixed)
+    assert(correct(readings, -1, 0) == readings)
+    assert(correct(readings, 5, 0) == readings)
+
+    let station: Station = { name: `west` }
+    let report = { station: station, values: readings, revision: 1 }
+    let updated = { ...report, values: fixed, revision: 2 }
+    let { station: { name, unit }, values: [first, ...middle, last] } = updated
+    let scale = unit or `C`
+    assert(report.revision == 1 && updated.revision == 2)
+    assert(middle == [20, 30, 40] && scale == `C`)
+    print(`{name} v{updated.revision} {first}..{last} {scale}`)
+    print(`corrected={fixed} reverse_sample={fixed[::-2]}`)
+}
+```
+
+Output:
+
+```text
+west v2 10..50 C
+corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]
+```
+
+Verified test: `Repair one bad reading` (`be8f4ac3d89c`).
+
 # Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation
 External input from files or HTTP arrives as untrusted `Data`.
 Compose schemas by spreading multiple types (`...Identity`, `...Contact`).
@@ -193,13 +282,6 @@ Attach custom error messages to range bounds like `int(1, 9999, \`id out of boun
 1. Compose a record schema from reusable types with `...TypeA` and `...TypeB`.
 2. Validate untrusted input with `value as Schema`.
 3. Recover cleanly with `or fallback` or `if res is ValidationError`.
-
-```mermaid
-flowchart LR
-    Raw["Untrusted Input"] --> Cast["as Account"]
-    Cast -->|Valid| Typed["Typed Account"]
-    Cast -->|Invalid| Safe["or fallback / is ValidationError"]
-```
 
 ## Verified Schema and Recovery Example
 
@@ -256,6 +338,48 @@ adults=2 err=id must be between 1 and 9999 recovered=1
 
 Verified test: `Multi-Type Spreads and Custom Validation Messages` (`1ecd203dc141`).
 
+# Choose keys for a report
+The index in `Test` applies to every field. An integer index would reject the text in `key_name`.
+Widen it to include the literal or separate the counters as in `Report`.
+A dynamic read can miss. Here a missing counter contributes zero.
+
+When you know all the keys, list them once in `State`. The mapped type requires one count per state.
+The patch copies the value types and makes each key optional. Applying it changes only the waiting count.
+
+```prpl
+type Test = { [`test`]: int, [key: text]: int | `value`, `key_name`: `value` }
+
+type Report = { test: int, key_name: `value`, counts: { [key: text]: int } }
+
+type State = `ready` | `waiting` | `failed`
+
+type Counts = { [key in State]: int }
+
+type Patch<T> = { [key in keyof T]?: T[key] }
+
+test `Choose keys for a report` {
+    let row: Test = { test: 2, key_name: `value`, retries: 3 }
+    let label: `value` = row[`key_name`]
+    let report: Report = { test: 2, key_name: label, counts: { retries: 3 } }
+    let retries = report.counts[`retries`] or 0
+    let errors = report.counts[`errors`] or 0
+    let saved: Counts = { ready: 3, waiting: 1, failed: 0 }
+    let patch: Patch<Counts> = { waiting: 2 }
+    let next: Counts = { ...saved, ...patch }
+    assert(retries == 3 && errors == 0)
+    assert(next.ready == 3 && next.waiting == 2 && next.failed == 0)
+    print(`label={label} retries={retries} errors={errors} waiting={next.waiting}`)
+}
+```
+
+Output:
+
+```text
+label=value retries=3 errors=0 waiting=2
+```
+
+Verified test: `Choose keys for a report` (`a3280f725127`).
+
 # Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps
 PRPL has no hidden exceptions and no silent null crashes.
 Handle fallible values directly at the call site with `or`.
@@ -303,6 +427,9 @@ test `Explicit Errors, Enums, and Enum-Keyed Maps` {
     let mut extracted = 0
     if outcome is ParseOutcome.Ready(v) {
         extracted = v
+    } else if outcome is ParseOutcome.Missing(reason) {
+        assert(reason.len > 0, `missing values carry an explanation`)
+        extracted = fallback
     }
     let perms = map.new()
         |> map.set(role_key(Role.Admin), `read-write`)
@@ -321,29 +448,25 @@ Output:
 extracted=42 admin=read-write editor=none
 ```
 
-Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`f6164459e0ce`).
+Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`363b4c4734d8`).
 
 # Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`
-PRPL uses zero garbage collection.
-Scoped arenas free every allocation in O(1) time when a block exits.
-`mem.limit(14<MB>)` caps all allocations inside the block.
+Keep three recent readings and a separate counter. Which values survive the fourth write?
+A ring has a fixed number of positions. A board associates a value with a name.
 
-## Swappable Memory Backends (`pkg.toml`)
-Choose a backend in `[memory]` without changing PRPL code.
+## Follow the writes
+1. Add the integers from one through ten. The sum is 55.
+2. Push 10, 20 and 30 into the ring. All three positions are full.
+3. Push 40. It replaces 10. Reading from oldest to newest now gives 20, 30 and 40.
+4. Store 7 under `hits` on the board. The ring still contains the same three readings.
 
-| Backend | Best For | Limits & Spill |
-| :--- | :--- | :--- |
-| `tree` | Request-scoped APIs and pipelines | 64 KiB arena pages; O(1) bulk reset; optional disk spill |
-| `slab` | Long-lived services with mixed object sizes | Segregated size classes with CLOCK eviction |
-| `fixed_slab` | Bare-metal embedded MCUs (`no_std`) | Static pre-allocated buffer; zero OS heap |
-| `heap` | FFI interop and standard allocator parity | Direct OS allocator under `mem.limit` accounting |
+## Limit the calculation
+`mem.limit` sets a budget for managed storage inside the block. The example uses 14 MB.
+The fallback ends the program if the calculation exceeds that budget.
+The ring and board are created after the block. They have separate lifetimes.
 
-<!-- ANIM:memory-backends -->
-
-## Step-by-Step: Bound Memory, Ring, and Board
-1. Wrap work in `mem.limit(14<MB>) { ... } or exit ...`.
-2. Use `Ring<T>` (`queue.ring(N)`) for fixed sliding windows.
-3. Use `Board<T>` (`board.open()`) for lock-free MVCC state across workers.
+[Compare four storage engines](../guides/memory-and-cluster.md#replay) with two ring sizes.
+Follow the copy of the first reading on the board after it leaves the ring.
 
 ```prpl
 use `std/mem`
@@ -385,22 +508,81 @@ bounded=55 ring=[20, 30, 40] board=7
 
 Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`b6f3dd1443fa`).
 
-# Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded
-Run bounded parallel work with `for item in items cap N`.
-`cap 1` runs on one thread. `cap 4` runs up to 4 workers. `cap auto` matches CPU cores.
-Results always return in deterministic input order.
+# Give imports local names
+A report compares a configured limit with a live count.
+A map stores the limit and a board holds the count. Both modules provide a function named `get`.
+Use `as` to name each module for its job in this file.
 
-## Beyond One Machine: `@stage`, `@gpu`, and Embedded
-- Mark resumable distributed stages with `@stage` and configure peers in `cluster.toml`.
-- Mark pure numeric kernels with `@gpu` for SPIR-V / PTX compilation.
-- Target MCUs with `--profile embedded` and board TOML pin definitions.
+The first lookup reads the maximum number of requests. The second reads how many arrived.
+Each lookup handles an absent key. Subtract the count from the limit to find the remaining allowance.
+Renaming either import leaves its package path and required permissions unchanged.
 
-<!-- ANIM:execution-topology -->
+```prpl
+use `std/map` as limits
 
-## Step-by-Step: Bounded Parallel Map
+use `std/board` as counters
+
+test `Give imports local names` {
+    let quota = limits.set(limits.new(), `west`, 10)
+    let hits: Board<int> = counters.open()
+    counters.put(hits, `west`, 7)
+    let maximum = limits.get(quota, `west`) or 0
+    let used = counters.get(hits, `west`) or 0
+    let remaining = maximum - used
+    assert(remaining == 3)
+    print(`west has {remaining} requests left`)
+}
+```
+
+Output:
+
+```text
+west has 3 requests left
+```
+
+Verified test: `Give imports local names` (`0503359a3cef`).
+
+# Chapter 8: Run independent work with `cap`
+
+Imagine calculating a square for every number in a list. Each calculation can start before its neighbor finishes.
+`cap 2` lets two workers share the calculations. The output list keeps the original order.
+The cap sets a maximum. A loop with shared effects can still run sequentially.
+
+## Keep the results in order
 1. Write a pure function for one work item.
 2. Loop with `cap 2` and `yield` each result.
 3. Check that output preserves exact input order.
+
+## See which CPUs ran the workers
+
+From the repository root on Linux, build the seven-square example.
+The first setting limits the native pool to two workers. The second prints a startup trace on standard error.
+
+```sh
+prpl build --level 3 benchmarks/workers/squares.prpl -o ./squares
+PRPL_THREADS=2 PRPL_TRACE_WORKERS=1 ./squares
+```
+
+The program prints `[1, 4, 9, 16, 25, 36, 49]`. Look for three kinds of trace lines.
+
+| Line | How to read it |
+| --- | --- |
+| `workers cap=4 allowance=2 active=2 queue=shared` | The program asks for four workers. The limit allows two, including the caller. They use one queue. |
+| `cpu id=1 socket=0 core=0 node=0 l3=0` | Logical CPU 1 belongs to processor package 0, core 0, memory node 0 and level-three cache 0. |
+| `worker id=1 cpu=0` | Worker 1 started on logical CPU 0. Match the CPU number to its row to find the memory node. |
+
+CPU numbers and worker order vary. Two logical CPUs with the same socket and core share a physical core.
+A socket can contain several memory nodes. A value of `-1` means the operating system did not supply that information.
+The operating system can move workers after startup. The trace cannot tell you where every later allocation lives.
+
+Try `PRPL_THREADS=1` and compare the results. Only the caller runs the work.
+With `cap auto`, the runtime uses the available CPU budget. Process affinity and CPU quotas can lower that budget.
+
+## Work on other devices
+
+Use `@stage` to name distributed stages and configure peers in `cluster.toml`.
+Use `@gpu` for supported numeric kernels. Check the target guide before running on a device.
+For microcontrollers, select an embedded profile and verify the pins against your board.
 
 ```prpl
 fn square(n: int): int {
@@ -517,7 +699,7 @@ test `Physical Units and Native Decimal Equations` {
     let speed = dist / elapsed
     let exact = 0.10d + 0.20d
     let invoice = (19.99d * 3) * (1 + 0.08d)
-    let quad = 1.5d + 2.5d^2
+    let quad = 1.5d + 2.5d ^ 2
     assert(speed == 10.0<m/s>, `meters divided by seconds equals m/s`)
     assert(exact == 0.3d && invoice == 64.7676d && quad == 7.75d, `exact base-10 math`)
     print(`speed={speed} exact={exact} invoice={invoice} quad={quad}`)
@@ -530,7 +712,7 @@ Output:
 speed=10.0 m/s exact=0.30 invoice=64.7676 quad=7.75
 ```
 
-Verified test: `Physical Units and Native Decimal Equations` (`b8d28d4aad90`).
+Verified test: `Physical Units and Native Decimal Equations` (`7c511cbe9370`).
 
 # Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets
 PRPL builds four verification layers directly into the compiler.

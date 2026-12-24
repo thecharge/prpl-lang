@@ -24,6 +24,7 @@ fn private_name(wrapper: &FnDecl, names: &mut BTreeSet<String>) -> String {
 
 fn identifier(name: String, line: usize) -> Expr {
     Expr::Ident {
+        mut_arg: false,
         span: None,
         name,
         line,
@@ -103,6 +104,7 @@ fn retry_body(function: &FnDecl, call: &Expr, line: usize) -> Block {
         result
     } else {
         Expr::Or {
+            boundary: None,
             left: Box::new(call.clone()),
             action: OrAction::Skip,
             line,

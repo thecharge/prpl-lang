@@ -1,0 +1,14 @@
+use `std/queue`
+use `std/board`
+
+let recent: Ring<int> = queue.ring(2)
+let saved: Board<int> = board.open(`readings`)
+queue.push(recent, 10)
+queue.push(recent, 20)
+board.put(saved, `first`, 10)
+print(queue.push(recent, 30))
+print(queue.items(recent))
+print(queue.pop(recent))
+print(board.get(saved, `first`))
+print(board.delete(saved, `first`))
+print(board.len(saved))

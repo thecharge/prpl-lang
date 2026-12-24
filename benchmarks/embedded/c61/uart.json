@@ -1,0 +1,92 @@
+{
+  "kind": "physical-uart",
+  "manifest_sha256": "c9bfe17feeba93733e1ee9268ed5394ac4898a0d3317b102b20ad501182309ba",
+  "runs": [
+    {
+      "archive_sha256": "8549e96c6b2e419b6762445a0b9cd4fdd2d5fdd3bbe4d1189eb3721cacc04005",
+      "banner": "PRPL_BOOT target=esp32c61 boot=2971786700 elf=59907d2f785826cc07854df3a6b3490e4c0bc25371d8cc59f0636cc97f864452 psram=2097152 period_ms=1000 sample=uptime_ms_low16",
+      "baud": 115200,
+      "board_interval_ms": {
+        "max": 10,
+        "min": 10,
+        "p50": 10,
+        "p99": 10
+      },
+      "boot": 2971786700,
+      "elf_sha256": "59907d2f785826cc07854df3a6b3490e4c0bc25371d8cc59f0636cc97f864452",
+      "exchanges": 12,
+      "frames": 12000,
+      "heap_low": 198048,
+      "host_abs_jitter_ns": {
+        "max": 778193,
+        "min": 3,
+        "p50": 22738,
+        "p99": 431374
+      },
+      "host_bytes_per_second": 3999.9726510954765,
+      "host_elapsed_ns": 59990410168,
+      "host_interval_max_ns": 10716576,
+      "host_interval_min_ns": 9221807,
+      "host_interval_ns": {
+        "max": 10716576,
+        "min": 9221807,
+        "p50": 9999855,
+        "p99": 10308273
+      },
+      "host_minus_board_ns": 410168,
+      "missed_before_window": 0,
+      "missed_in_window": 0,
+      "path": "boot1.jsonl.gz",
+      "period_ms": 10,
+      "psram": 2097152,
+      "samples": 6000,
+      "sequence_gaps": 0,
+      "stack_low": 21936,
+      "trace_sha256": "4029090af2b9757e2f5188c62fd384dc5d18a43057fb9ff19c4a6b1ebd3cd920",
+      "zero_octets": 60719
+    },
+    {
+      "archive_sha256": "e6f3f2f5126b2b9ff8fd2289265c302dbdfcb52e8cac1c0379cdac382f13ca31",
+      "banner": "PRPL_BOOT target=esp32c61 boot=2461574201 elf=59907d2f785826cc07854df3a6b3490e4c0bc25371d8cc59f0636cc97f864452 psram=2097152 period_ms=1000 sample=uptime_ms_low16",
+      "baud": 115200,
+      "board_interval_ms": {
+        "max": 10,
+        "min": 10,
+        "p50": 10,
+        "p99": 10
+      },
+      "boot": 2461574201,
+      "elf_sha256": "59907d2f785826cc07854df3a6b3490e4c0bc25371d8cc59f0636cc97f864452",
+      "exchanges": 12,
+      "frames": 140000,
+      "heap_low": 198048,
+      "host_abs_jitter_ns": {
+        "max": 16218418,
+        "min": 1,
+        "p50": 23776,
+        "p99": 533375
+      },
+      "host_bytes_per_second": 4000.026185191201,
+      "host_elapsed_ns": 699985417687,
+      "host_interval_max_ns": 26218418,
+      "host_interval_min_ns": 122570,
+      "host_interval_ns": {
+        "max": 26218418,
+        "min": 122570,
+        "p50": 9999870,
+        "p99": 10402827
+      },
+      "host_minus_board_ns": -4582313,
+      "missed_before_window": 0,
+      "missed_in_window": 0,
+      "path": "boot2.jsonl.gz",
+      "period_ms": 10,
+      "psram": 2097152,
+      "samples": 70000,
+      "sequence_gaps": 0,
+      "stack_low": 21936,
+      "trace_sha256": "97c139e478cc7667d1f8419bfcf4e4be848fcdd1fb65305d3c7dc4fcce638f12",
+      "zero_octets": 640264
+    }
+  ]
+}

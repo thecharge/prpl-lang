@@ -3,6 +3,7 @@ static void pv_board_store(prpl_vboard_t *b, const char *key, prpl_val_t val) {
     prpl_board_slot *slot = pv_board_assign(&b->table, key);
     pv_board_place(b->table, slot, val);
     pv_index_row(b->table, slot);
+    PRPL_OBSERVE_STORAGE(put, slot->sequence, pv_board_count(b->table));
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
     if (prpl_trace_storage && b->table->policy == PRPL_STORAGE_SHARED)
         ++prpl_cow_writes;
@@ -33,7 +34,9 @@ static prpl_val_t pv_board_key_operation(prpl_vboard_t *b, const char *method, c
     }
     if (!strcmp(method, "delete")) {
         prpl_board_write(b);
-        return pv_bool(pv_board_remove(&b->table, key));
+        bool removed = pv_board_remove(&b->table, key);
+        PRPL_OBSERVE_STORAGE(remove, removed, pv_board_count(b->table));
+        return pv_bool(removed);
     }
     const prpl_board_slot *slot = prpl_board_find(b->table, key);
     bool pinned = b->depth < prpl_depth || !slot;
@@ -76,7 +79,8 @@ static prpl_val_t pv_std_board(const char *method, int argc, const prpl_val_t *a
         return pv_board_keys(b->table);
     }
     if (argc >= 2)
-        return pv_board_key_operation(b, method, pv_to_str(argv[1]), argc >= 3 ? &argv[2] : NULL);
+        return pv_board_key_operation(b, method, pv_board_key(argv[1]),
+                                      argc >= 3 ? &argv[2] : NULL);
     return pv_null();
 }
 

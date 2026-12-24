@@ -32,16 +32,19 @@ def check_output(command, documented, result):
 
 
 def replay(cli, guide, workspace):
-    commands = re.findall(r"^```bash\nprpl ([^\n]+)\n```$", guide, re.MULTILINE)
-    expected = ["init hello", "run --vm hello/main.prpl", "test --vm hello/main_test.prpl"]
+    commands = re.findall(r"^```bash\n([^\n]+)\n```$", guide, re.MULTILINE)
+    expected = ["prpl init hello", "prpl run --vm hello/main.prpl", "prpl test --vm hello/main_test.prpl",
+                "prpl build hello/main.prpl -o greet", "./greet"]
     if commands != expected:
         raise ValueError(f"Expected {expected}, found {commands}.")
     outputs = re.findall(r"^```text\n(.*?)\n```$", guide, re.MULTILINE | re.DOTALL)
-    if len(outputs) != 2:
-        raise ValueError("The starter guide needs program output and a test result.")
-    for command, output in zip(commands, [None, *outputs], strict=True):
+    if len(outputs) != 3 or outputs[0] != outputs[2]:
+        raise ValueError("The starter guide needs matching VM and executable output and a test result.")
+    for step, output in zip(commands, [None, outputs[0], outputs[1], None, outputs[2]], strict=True):
+        command = step.removeprefix("prpl ")
+        argv = [workspace / "greet"] if step == "./greet" else [cli, *command.split()]
         try:
-            result = subprocess.run([cli, *command.split()], cwd=workspace, capture_output=True,
+            result = subprocess.run(argv, cwd=workspace, capture_output=True,
                                     text=True, timeout=30, check=True)
         except subprocess.SubprocessError as error:
             raise ValueError(f"Failed command prpl {command}: {error}") from error
@@ -51,6 +54,22 @@ def replay(cli, guide, workspace):
               for name in ("greeting.prpl", "main_test.prpl")]
     if sources != actual:
         raise ValueError("The documented sources differ from the initialized project.")
+    replay_edit(cli, workspace)
+
+
+def replay_edit(cli, workspace):
+    main = workspace / "hello/main.prpl"
+    source = main.read_text()
+    command = [cli, "run", "--vm", main]
+    main.write_text(source.replace("`PRPL`", '"Ada"'))
+    bad = subprocess.run(command, cwd=workspace, capture_output=True, text=True, timeout=30)
+    if bad.returncode != 3 or "E001: unsupported quote delimiter (line 1)" not in bad.stderr:
+        raise ValueError("The quote error did not point to the first line.")
+    if "Replace double or single quotes with backticks" not in bad.stderr:
+        raise ValueError("Missing backtick repair")
+    main.write_text(source.replace("`PRPL`", "`Ada`"))
+    good = subprocess.run(command, cwd=workspace, capture_output=True, text=True, timeout=30, check=True)
+    check_output("run --vm hello/main.prpl", "Hello, Ada!", good)
 
 
 def replay_skills(cli, checkout, generated):
@@ -68,7 +87,7 @@ def replay_skills(cli, checkout, generated):
             fences = re.findall(r"^```(\w+)\n([\s\S]*?)\n```$", guide, re.MULTILINE)
             for language, example in fences:
                 if language not in {"prpl", "text"} and (
-                    language != "bash" or "\n" in example or not example.startswith("prpl ")
+                    language != "bash" or "\n" in example or not (example.startswith("prpl ") or example == "./greet")
                 ):
                     raise ValueError(f"Unsupported command block: {example}")
             with TemporaryDirectory(prefix="prpl-skill-") as work:

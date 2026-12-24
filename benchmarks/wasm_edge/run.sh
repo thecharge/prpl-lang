@@ -4,6 +4,7 @@ cd "$(dirname "$0")/../.."
 work=$(mktemp -d target/wasm-edge.XXXXXXXX)
 echo "Edge receipts in $work"
 compiler=${PRPL:-target/release/prpl}
+PRPL_NO_CACHE=1 python3 -B benchmarks/wasm_edge/replies.py "$compiler" "$work"
 source_file=examples/wasm_edge/main.prpl
 "$compiler" check "$source_file"
 "$compiler" fmt --check "$source_file"

@@ -3,6 +3,27 @@
 use crate::ast::{FnDecl, Item, Param, Pattern, Program, TypeDecl, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Index explicit uses of a standard module after canonicalizing its receiver.
+/// The source span distinguishes them from local variables with the canonical name.
+pub fn standard_receivers(program: &Program) -> BTreeMap<&str, BTreeSet<crate::Span>> {
+    let mut receivers = BTreeMap::<_, BTreeSet<_>>::new();
+    for item in &program.items {
+        if let Item::Use {
+            path,
+            alias: Some(alias),
+            ..
+        } = item
+            && let Some(module) = path.strip_prefix("std/")
+        {
+            receivers
+                .entry(module)
+                .or_default()
+                .extend(alias.references.iter().copied());
+        }
+    }
+    receivers
+}
+
 /// Index type declarations, including exports, before inspecting any binding.
 pub fn declarations(program: &Program) -> BTreeMap<&str, &TypeDecl> {
     program
@@ -21,7 +42,7 @@ pub fn declarations(program: &Program) -> BTreeMap<&str, &TypeDecl> {
         .collect()
 }
 
-/// Return inline limits or the integer limits reached through simple aliases.
+/// Return inline limits or the integer and text limits reached through simple aliases.
 /// Predicates, unions, and parameterized types need their own validation.
 pub fn binding_limits<'a>(
     annotation: &'a TypeExpr,
@@ -31,7 +52,7 @@ pub fn binding_limits<'a>(
         return Some(annotation);
     }
     let resolved = resolve_simple(annotation, lookup)?;
-    is_integer_range(resolved).then_some(resolved)
+    is_scalar_range(resolved).then_some(resolved)
 }
 
 pub(crate) fn resolve_simple<'a>(
@@ -45,7 +66,7 @@ pub(crate) fn resolve_simple<'a>(
         if !args.is_empty() {
             return None;
         }
-        let decl = lookup(name)?;
+        let Some(decl) = lookup(name) else { break };
         if !decl.tparams.is_empty() || !visited.insert(name) {
             return None;
         }
@@ -54,7 +75,28 @@ pub(crate) fn resolve_simple<'a>(
     Some(current)
 }
 
-/// Resolve the declared integer range of a single required parameter.
+/// Follow only unparameterized aliases to a primitive value. In particular,
+/// a record, constraint or recursive declaration has no scalar replacement.
+pub fn scalar_alias<'a>(
+    annotation: &'a TypeExpr,
+    lookup: impl Fn(&str) -> Option<&'a TypeDecl>,
+) -> Option<&'a TypeExpr> {
+    let resolved = resolve_simple(annotation, lookup)?;
+    let TypeExpr::Named { path, .. } = resolved else {
+        return None;
+    };
+    match path.first()?.as_str() {
+        "int" | "i32" | "i64" | "u32" | "u64" | "usize" | "float" | "f32" | "f64" | "bool"
+        | "text"
+            if resolved != annotation =>
+        {
+            Some(resolved)
+        }
+        _ => None,
+    }
+}
+
+/// Resolve the declared scalar limits of a single required parameter.
 pub fn parameter_limits<'a>(
     param: &'a Param,
     lookup: impl Fn(&str) -> Option<&'a TypeDecl>,
@@ -65,7 +107,43 @@ pub fn parameter_limits<'a>(
     if param.is_rest || param.optional {
         return None;
     }
-    Some((name, integer_limits(&param.ty, lookup)?))
+    let limits = binding_limits(&param.ty, lookup)?;
+    is_scalar_range(limits).then_some((name, limits))
+}
+
+/// Limits on a supplied, non-null value of an optional parameter.
+pub fn optional_parameter_limits<'a>(
+    param: &'a Param,
+    lookup: impl Fn(&str) -> Option<&'a TypeDecl>,
+) -> Option<(&'a str, &'a TypeExpr)> {
+    let Pattern::Ident(name) = &param.pat else {
+        return None;
+    };
+    if param.is_rest {
+        return None;
+    }
+    let ty = match resolve_simple(&param.ty, &lookup)? {
+        TypeExpr::Optional(ty) => resolve_simple(ty, lookup)?,
+        ty if param.optional => ty,
+        _ => return None,
+    };
+    is_scalar_range(ty).then_some((name, ty))
+}
+
+/// Compare the writable text intervals independently of custom messages.
+pub fn same_text_limits(left: Option<&TypeExpr>, right: Option<&TypeExpr>) -> bool {
+    fn range(
+        ty: &TypeExpr,
+    ) -> Option<(
+        &Option<crate::ast::LimitBound>,
+        &Option<crate::ast::LimitBound>,
+    )> {
+        let TypeExpr::Limits { lo, hi, .. } = ty else {
+            return None;
+        };
+        is_text_range(ty).then_some((lo, hi))
+    }
+    left.and_then(range) == right.and_then(range)
 }
 
 /// Resolve an integer range on an ordinary function result.
@@ -107,6 +185,19 @@ pub fn integer_endpoints(ty: &TypeExpr) -> Option<(i64, i64)> {
     (lo <= hi).then_some((lo, hi))
 }
 
+/// Direct integer, floating-point and text limits have existing scalar assignment checks.
+#[must_use]
+pub fn is_scalar_range(ty: &TypeExpr) -> bool {
+    crate::range_guard::Scalar::from_limits(ty).is_some()
+}
+
+/// A text limit counts Unicode scalar values.
+pub fn is_text_range(ty: &TypeExpr) -> bool {
+    matches!(ty, TypeExpr::Limits { base, .. }
+        if matches!(base.as_ref(), TypeExpr::Named { path, args }
+            if path.as_slice() == ["text"] && args.is_empty()))
+}
+
 fn is_integer_range(ty: &TypeExpr) -> bool {
     matches!(ty, TypeExpr::Limits { base, .. } if matches!(base.as_ref(), TypeExpr::Named { path, args } if path.as_slice() == ["int"] && args.is_empty()))
 }
@@ -144,11 +235,12 @@ type Checked = int(1, 3) check(x => x == 2, `choose two`)
             args: Vec::new(),
         };
         assert!(resolve_simple(&generic, |n| types.get(n).copied()).is_none());
+        assert_eq!(resolve("Names"), Some(types["Names"].ty.clone()));
+        assert_eq!(integer_endpoints(&types["Names"].ty), None);
         for name in [
             "A",
             "B",
             "UnknownAlias",
-            "Names",
             "Contact",
             "Box",
             "Boxed",
@@ -176,6 +268,10 @@ fn required_arguments_and_plain_results_preserve_alias_ranges() {
     let mut optional = function.params[0].clone();
     optional.optional = true;
     assert!(parameter_limits(&optional, lookup).is_none());
+    assert_eq!(
+        optional_parameter_limits(&optional, lookup),
+        Some((name, limits))
+    );
     let mut generator = function.clone();
     generator.ret.as_mut().unwrap().is_yield = true;
     assert!(return_limits(&generator, lookup).is_none());

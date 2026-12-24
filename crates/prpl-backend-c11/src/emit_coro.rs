@@ -52,13 +52,13 @@ pub(crate) fn emit_generator_fn(em: &mut ValEmitter<'_>, out: &mut String, func:
     out.push_str("}\n");
     em.local_vars = vec![all_vars];
 
-    emit_unwinder(em, out, fname, &defers);
-    emit_step_fn(em, out, func, !defers.is_empty());
+    emit_unwinder(em, out, fname, &defers, cursors);
+    emit_step_fn(em, out, func, !defers.is_empty() || cursors != 0);
 
     em.frame_prefix = saved_frame;
     em.local_vars = saved_locals;
 
-    emit_ctor_fn(out, func);
+    emit_ctor_fn(out, func, em.package_index(fname));
 }
 
 fn emit_frame_struct(
@@ -71,6 +71,9 @@ fn emit_frame_struct(
     let fname = &func.name;
     let _ = writeln!(out, "typedef struct prpl_frame_{fname} {{");
     out.push_str("    prpl_task_hdr_t hdr;\n");
+    if func.param_defaults.iter().any(Option::is_some) {
+        out.push_str("    int argc;\n");
+    }
     for (p, _) in &func.params {
         let _ = writeln!(out, "    prpl_val_t prpl_v_{p};");
     }
@@ -87,26 +90,51 @@ fn emit_frame_struct(
     let _ = writeln!(out, "}} prpl_frame_{fname};\n");
 }
 
-fn emit_unwinder(em: &mut ValEmitter<'_>, out: &mut String, fname: &str, defers: &[&PirExpr]) {
+// Yield suspends a scope. Only an exit, including a consumer's early close,
+// runs the actions registered in that scope. A child cursor participates in
+// the same ordering as defer, between the loop body and its enclosing block.
+enum Cleanup<'a> {
+    Defer(&'a PirExpr),
+    Cursor(usize),
+}
+
+fn emit_unwinder(
+    em: &mut ValEmitter<'_>,
+    out: &mut String,
+    fname: &str,
+    actions: &[Cleanup<'_>],
+    cursors: usize,
+) {
     let _ = writeln!(
         out,
-        "static void prpl_unwind_{fname}(prpl_frame_{fname} *f) {{"
+        "static void prpl_unwind_to_{fname}(prpl_frame_{fname} *f, size_t first) {{"
     );
-    out.push_str("    (void)f;\n");
-    if !defers.is_empty() {
-        out.push_str("    for (int _bit = 63; _bit >= 0; --_bit) {\n");
-        out.push_str("        if ((f->hdr.defer_mask & (1ULL << (unsigned)_bit)) != 0ULL) {\n");
-        out.push_str("            f->hdr.defer_mask &= ~(1ULL << (unsigned)_bit);\n");
-        out.push_str("            switch (_bit) {\n");
-        for (bit, dexpr) in defers.iter().enumerate() {
-            let _ = writeln!(out, "                case {bit}: {{");
-            em.emit_defer_action(out, dexpr, "                    ");
-            out.push_str("                    break;\n                }\n");
+    out.push_str("    (void)f; (void)first;\n");
+    let mut bit = actions.len() - cursors;
+    for (position, action) in actions.iter().enumerate().rev() {
+        let _ = writeln!(out, "    if (first > {position}u) return;");
+        match action {
+            Cleanup::Defer(expr) => {
+                bit -= 1;
+                let _ = writeln!(out, "    if (f->hdr.defer_mask & (1ULL << {bit}u)) {{");
+                let _ = writeln!(out, "        f->hdr.defer_mask &= ~(1ULL << {bit}u);");
+                em.emit_defer_action(out, expr, "        ");
+                out.push_str("    }\n");
+            }
+            Cleanup::Cursor(index) => {
+                let _ = writeln!(out, "    pv_stream_finish(f->cursor[{index}].input);");
+                let _ = writeln!(out, "    f->cursor[{index}].input = pv_null();");
+            }
         }
-        out.push_str("                default: break;\n            }\n        }\n    }\n");
     }
-    out.push_str("}\n\n");
+    out.push_str("}\n");
+    let _ = writeln!(
+        out,
+        "static void prpl_unwind_{fname}(prpl_frame_{fname} *f) {{ prpl_unwind_to_{fname}(f, 0); }}\n"
+    );
 }
+
+pub(crate) const FAULT_EXIT: &str = "prpl_generator_failed";
 
 fn emit_step_fn(em: &mut ValEmitter<'_>, out: &mut String, func: &PirFn, has_defers: bool) {
     let fname = &func.name;
@@ -118,28 +146,38 @@ fn emit_step_fn(em: &mut ValEmitter<'_>, out: &mut String, func: &PirFn, has_def
         out,
         "    prpl_frame_{fname} *f = (prpl_frame_{fname} *)raw_frame;"
     );
-    out.push_str("    (void)yield_out;\n    f->hdr.yielded = 0;\n");
+    out.push_str("    if (f->hdr.done) return false;\n    f->hdr.yielded = 0;\n");
+    // A consumer can finish between two yields. Do not execute another
+    // statement to close the frame, or enter a generator on take(0).
+    let _ = writeln!(
+        out,
+        "    if (!yield_out) {{ f->hdr.done = 1; prpl_unwind_{fname}(f); return false; }}"
+    );
     if has_defers {
         out.push_str(
-            "    prpl_unwind_frame_t _guf;\n    memset(&_guf, 0, sizeof(_guf));\n    _guf.prev = g_prpl_unwind;\n    g_prpl_unwind = &_guf;\n    if (setjmp(_guf.jb) != 0) {\n        g_prpl_unwind = _guf.prev;\n",
+            "    prpl_unwind_frame_t _guf;\n    memset(&_guf, 0, sizeof(_guf));\n    _guf.prev = g_prpl_unwind;\n    prpl_enter_frame(&_guf);\n    if (setjmp(_guf.jb) != 0) {\n        g_prpl_unwind = _guf.prev;\n",
         );
         let _ = writeln!(out, "        prpl_unwind_{fname}(f);");
         out.push_str("        f->hdr.done = 1;\n        prpl_rethrow_fault();\n        return false;\n    }\n");
     }
-    out.push_str("    for (;;) {\n#ifdef __wasm__\n    if (g_prpl_in_fault) break;\n#endif\n    switch (f->hdr.state) {\n");
+    out.push_str("    for (;;) {\n");
+    ValEmitter::emit_fault_jump(out, "        ", FAULT_EXIT);
+    out.push_str("    switch (f->hdr.state) {\n");
 
     let mut states_buf = String::new();
     let mut ctx = GenCtx {
         em,
+        func,
         out: &mut states_buf,
         fname,
         next_state: 1,
         next_cursor: 0,
+        loop_targets: None,
         next_range: 0,
         defer_idx: 0,
         has_defers,
     };
-    ctx.emit_stmts(&func.body, 0, None);
+    ctx.emit_stmts(func.statements(), 0, None);
     out.push_str(&states_buf);
 
     let pop = if has_defers {
@@ -149,39 +187,77 @@ fn emit_step_fn(em: &mut ValEmitter<'_>, out: &mut String, func: &PirFn, has_def
     };
     let _ = writeln!(
         out,
-        "        default:\n{pop}            prpl_unwind_{fname}(f);\n            f->hdr.done = 1;\n            return false;\n    }}\n    }}\n{pop}    prpl_unwind_{fname}(f);\n    f->hdr.done = 1;\n    if (g_prpl_in_fault) prpl_rethrow_fault();\n    return false;\n}}\n"
+        "        default:\n{pop}            prpl_unwind_{fname}(f);\n            f->hdr.done = 1;\n            return false;\n    }}\n    }}\n#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{FAULT_EXIT}: (void)0;\n#endif\n{pop}    prpl_unwind_{fname}(f);\n    f->hdr.done = 1;\n    if (g_prpl_in_fault) prpl_rethrow_fault();\n    return false;\n}}\n"
     );
 }
 
-fn emit_ctor_fn(out: &mut String, func: &PirFn) {
+fn emit_ctor_fn(out: &mut String, func: &PirFn, package: Option<usize>) {
     let fname = &func.name;
+    if let Some(index) = package {
+        let _ = writeln!(
+            out,
+            "static bool prpl_resume_{fname}(void *frame, prpl_val_t *item) {{
+    size_t caller = prpl_package_id;
+    prpl_package_id = {index};
+    bool yielded = prpl_step_{fname}(frame, item);
+    prpl_package_id = caller;
+    return yielded;
+}}"
+        );
+    }
     let _ = writeln!(
         out,
         "static prpl_val_t prpl_fn_{fname}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv) {{"
     );
     out.push_str("    (void)_env; (void)_argc; (void)_argv;\n");
+    if let Some(index) = package {
+        let _ = writeln!(
+            out,
+            "    size_t caller = prpl_package_id; prpl_package_id = {index};"
+        );
+    }
     let _ = writeln!(
         out,
         "    prpl_frame_{fname} *f = (prpl_frame_{fname} *)prpl_rt_alloc(sizeof(prpl_frame_{fname}));"
     );
+    if func.param_defaults.iter().any(Option::is_some) {
+        out.push_str("    f->argc = _argc;\n");
+    }
     for (idx, (p, _)) in func.params.iter().enumerate() {
+        if func.has_rest_param && idx + 1 == func.params.len() {
+            let _ = writeln!(out, "    f->prpl_v_{p} = pv_list_new();");
+            let _ = writeln!(
+                out,
+                "    for (int i = {idx}; i < _argc; ++i) pv_list_push_mut(f->prpl_v_{p}.as.list, _argv[i]);"
+            );
+            continue;
+        }
         let _ = writeln!(
             out,
             "    f->prpl_v_{p} = ({idx} < _argc) ? pv_share(_argv[{idx}]) : pv_null();"
         );
     }
-    let _ = writeln!(
-        out,
-        "    return pv_stream_new(f, sizeof(*f), prpl_promote_{fname}, prpl_step_{fname});\n}}\n"
-    );
+    if package.is_some() {
+        let _ = writeln!(
+            out,
+            "    prpl_val_t stream = pv_stream_new(f, sizeof(*f), prpl_promote_{fname}, prpl_resume_{fname});\n    prpl_package_id = caller;\n    return stream;\n}}\n"
+        );
+    } else {
+        let _ = writeln!(
+            out,
+            "    return pv_stream_new(f, sizeof(*f), prpl_promote_{fname}, prpl_step_{fname});\n}}\n"
+        );
+    }
 }
 
 struct GenCtx<'a, 'b> {
     em: &'a mut ValEmitter<'b>,
+    func: &'a PirFn,
     out: &'a mut String,
     fname: &'a str,
     next_state: u32,
     next_cursor: usize,
+    loop_targets: Option<(u32, u32, usize)>,
     next_range: usize,
     defer_idx: usize,
     has_defers: bool,
@@ -194,8 +270,42 @@ impl GenCtx<'_, '_> {
         s
     }
 
+    fn cleanup_position(&self) -> usize {
+        self.defer_idx + self.next_cursor
+    }
+
+    fn emit_scope_exit(&mut self, first: usize) {
+        if self.cleanup_position() > first {
+            let _ = writeln!(
+                self.out,
+                "            prpl_unwind_to_{}(f, {first});",
+                self.fname
+            );
+        }
+    }
+
+    fn emit_loop_body(&mut self, body: &[PirStmt], entry: u32, next: u32, exit: u32) {
+        let outer = self
+            .loop_targets
+            .replace((next, exit, self.cleanup_position()));
+        self.emit_stmts(body, entry, Some(next));
+        self.loop_targets = outer;
+    }
+
+    fn emit_jump(&mut self, skip: bool) {
+        // C continue/break would restart the dispatch loop at the same state.
+        let (next, exit, first) = self.loop_targets.expect("checked loop jump");
+        self.emit_scope_exit(first);
+        let target = if skip { next } else { exit };
+        let _ = writeln!(self.out, "            f->hdr.state = {target}; continue;");
+    }
+
     fn emit_stmts(&mut self, stmts: &[PirStmt], entry_state: u32, after_state: Option<u32>) {
+        let first = self.cleanup_position();
         let _ = writeln!(self.out, "        case {entry_state}: {{");
+        if entry_state == 0 {
+            self.em.emit_parameter_setup(self.out, self.func, "f->argc");
+        }
         let pad = "            ";
         let pop = if self.has_defers {
             "            g_prpl_unwind = _guf.prev;\n"
@@ -204,20 +314,14 @@ impl GenCtx<'_, '_> {
         };
         for stmt in stmts {
             match stmt {
+                PirStmt::Skip => self.emit_jump(true),
+                PirStmt::Stop => self.emit_jump(false),
                 PirStmt::Defer(_) => {
                     let bit = self.defer_idx;
                     self.defer_idx += 1;
                     let _ = writeln!(self.out, "{pad}f->hdr.defer_mask |= (1ULL << {bit}U);");
                 }
-                PirStmt::Yield(yexpr) => {
-                    let yv = self.em.emit_expr(self.out, yexpr, pad);
-                    let resume = self.alloc_state();
-                    let _ = writeln!(
-                        self.out,
-                        "{pad}if (yield_out) *yield_out = {yv};\n{pad}f->hdr.yielded = 1;\n{pad}f->hdr.state = {resume};\n{pop}{pad}return true;\n        }}"
-                    );
-                    let _ = writeln!(self.out, "        case {resume}: {{");
-                }
+                PirStmt::Yield(yexpr) => self.emit_yield(yexpr, pad, pop),
                 PirStmt::While { cond, body } => self.emit_while(cond, body),
                 PirStmt::Forever { body } => self.emit_forever(body),
                 PirStmt::ForRecordList {
@@ -241,8 +345,9 @@ impl GenCtx<'_, '_> {
                     var,
                     start,
                     end,
+                    inclusive,
                     body,
-                } => self.emit_for_range(var, start, end, body),
+                } => self.emit_for_range(var, start, end, *inclusive, body),
                 PirStmt::If {
                     cond,
                     then_body,
@@ -254,8 +359,26 @@ impl GenCtx<'_, '_> {
                 }
                 other => self.em.emit_stmt(self.out, other, 3, true),
             }
+            ValEmitter::emit_fault_jump(self.out, pad, FAULT_EXIT);
         }
+        self.emit_scope_end(first, after_state, pad, pop);
+    }
+
+    fn emit_yield(&mut self, expr: &PirExpr, pad: &str, pop: &str) {
+        let value = self.em.emit_expr(self.out, expr, pad);
+        let resume = self.alloc_state();
+        let _ = writeln!(self.out, "{pad}*yield_out = {value};");
+        ValEmitter::emit_fault_jump(self.out, pad, FAULT_EXIT);
+        let _ = writeln!(
+            self.out,
+            "{pad}f->hdr.yielded = 1;\n{pad}f->hdr.state = {resume};\n{pop}{pad}return true;\n        }}"
+        );
+        let _ = writeln!(self.out, "        case {resume}: {{");
+    }
+
+    fn emit_scope_end(&mut self, first: usize, after_state: Option<u32>, pad: &str, pop: &str) {
         if let Some(target) = after_state {
+            self.emit_scope_exit(first);
             let _ = writeln!(
                 self.out,
                 "{pad}f->hdr.state = {target};\n{pad}continue;\n        }}"
@@ -264,7 +387,7 @@ impl GenCtx<'_, '_> {
             let fname = self.fname;
             let _ = writeln!(
                 self.out,
-                "{pop}{pad}prpl_unwind_{fname}(f);\n{pad}f->hdr.done = 1;\n{pad}f->hdr.state = 0xFFFFu;\n{pad}return false;\n        }}"
+                "{pop}{pad}prpl_unwind_{fname}(f);\n{pad}f->hdr.done = 1;\n{pad}f->hdr.state = 0xFFFFu;\n{pad}if (g_prpl_in_fault) prpl_rethrow_fault();\n{pad}return false;\n        }}"
             );
         }
     }
@@ -306,7 +429,7 @@ impl GenCtx<'_, '_> {
             self.out,
             "{pad}if (!pv_truthy({cv})) {{ f->hdr.state = {exit_st}; continue; }}\n{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
         );
-        self.emit_stmts(body, body_st, Some(head_st));
+        self.emit_loop_body(body, body_st, head_st, exit_st);
         let _ = writeln!(self.out, "        case {exit_st}: {{");
     }
 
@@ -317,8 +440,8 @@ impl GenCtx<'_, '_> {
             self.out,
             "{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
         );
-        self.emit_stmts(body, body_st, Some(body_st));
         let exit_st = self.alloc_state();
+        self.emit_loop_body(body, body_st, body_st, exit_st);
         let _ = writeln!(self.out, "        case {exit_st}: {{");
     }
 
@@ -331,13 +454,14 @@ impl GenCtx<'_, '_> {
         let input = self.em.emit_expr(self.out, iter, "            ");
         let _ = writeln!(
             self.out,
-            "            f->cursor[{slot}] = (prpl_generator_cursor){{.input = {input}}};
+            "            f->cursor[{slot}] = (prpl_generator_cursor){{.input = pv_stream_open({input})}};
             f->hdr.state = {head};
             continue;
         }}
         case {head}: {{
             prpl_val_t item;
             if (!prpl_generator_next(&f->cursor[{slot}], &item)) {{
+                pv_stream_finish(f->cursor[{slot}].input);
                 f->cursor[{slot}].input = pv_null();
                 f->hdr.state = {exit};
                 continue;
@@ -351,15 +475,27 @@ impl GenCtx<'_, '_> {
             "            f->hdr.state = {visit}; continue;
         }}"
         );
-        self.emit_stmts(body, visit, Some(head));
-        let _ = writeln!(self.out, "        case {exit}: {{");
+        self.emit_loop_body(body, visit, head, exit);
+        let _ = writeln!(
+            self.out,
+            "        case {exit}: {{\n            pv_stream_finish(f->cursor[{slot}].input);\n            f->cursor[{slot}].input = pv_null();"
+        );
     }
 
-    fn emit_for_range(&mut self, var: &str, start: &PirExpr, end: &PirExpr, body: &[PirStmt]) {
+    fn emit_for_range(
+        &mut self,
+        var: &str,
+        start: &PirExpr,
+        end: &PirExpr,
+        inclusive: bool,
+        body: &[PirStmt],
+    ) {
         let pad = "            ";
+        let exit_cmp = if inclusive { ">" } else { ">=" };
         let slot = self.next_range;
         self.next_range += 1;
         let sv = self.em.emit_expr(self.out, start, pad);
+        let _ = writeln!(self.out, "{pad}f->_loop_cur[{slot}] = ({sv}).as.i;");
         let ev = self.em.emit_expr(self.out, end, pad);
         let head_st = self.alloc_state();
         let body_st = self.alloc_state();
@@ -367,16 +503,16 @@ impl GenCtx<'_, '_> {
         let exit_st = self.alloc_state();
         let _ = writeln!(
             self.out,
-            "{pad}f->_loop_cur[{slot}] = ({sv}).as.i;\n{pad}f->_loop_end[{slot}] = ({ev}).as.i;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
+            "{pad}f->_loop_end[{slot}] = ({ev}).as.i;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
         );
         let _ = writeln!(
             self.out,
-            "        case {head_st}: {{\n{pad}if (f->_loop_cur[{slot}] >= f->_loop_end[{slot}]) {{ f->hdr.state = {exit_st}; continue; }}\n{pad}f->prpl_v_{var} = pv_int(f->_loop_cur[{slot}]);\n{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
+            "        case {head_st}: {{\n{pad}if (f->_loop_cur[{slot}] {exit_cmp} f->_loop_end[{slot}]) {{ f->hdr.state = {exit_st}; continue; }}\n{pad}f->prpl_v_{var} = pv_int(f->_loop_cur[{slot}]);\n{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
         );
-        self.emit_stmts(body, body_st, Some(step_st));
+        self.emit_loop_body(body, body_st, step_st, exit_st);
         let _ = writeln!(
             self.out,
-            "        case {step_st}: {{\n{pad}f->_loop_cur[{slot}] += 1;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
+            "        case {step_st}: {{\n{pad}if (f->_loop_cur[{slot}] == f->_loop_end[{slot}]) {{ f->hdr.state = {exit_st}; continue; }}\n{pad}f->_loop_cur[{slot}] += 1;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
         );
         let _ = writeln!(self.out, "        case {exit_st}: {{");
     }
@@ -385,7 +521,7 @@ impl GenCtx<'_, '_> {
 fn collect_gen_vars<'a>(
     stmts: &'a [PirStmt],
     locals: &mut BTreeSet<String>,
-    defers: &mut Vec<&'a PirExpr>,
+    defers: &mut Vec<Cleanup<'a>>,
     cursors: &mut usize,
     ranges: &mut usize,
 ) {
@@ -394,8 +530,10 @@ fn collect_gen_vars<'a>(
             PirStmt::Let { name, .. } => {
                 locals.insert(name.clone());
             }
-            PirStmt::Defer(e) => defers.push(e),
+            PirStmt::LetPattern { names, .. } => locals.extend(names.iter().cloned()),
+            PirStmt::Defer(e) => defers.push(Cleanup::Defer(e)),
             PirStmt::ForRecordList { var, body, .. } => {
+                defers.push(Cleanup::Cursor(*cursors));
                 *cursors += 1;
                 locals.insert(var.clone());
                 collect_gen_vars(body, locals, defers, cursors, ranges);
@@ -403,6 +541,7 @@ fn collect_gen_vars<'a>(
             PirStmt::ForEach {
                 pat_names, body, ..
             } => {
+                defers.push(Cleanup::Cursor(*cursors));
                 *cursors += 1;
                 locals.extend(pat_names.iter().cloned());
                 collect_gen_vars(body, locals, defers, cursors, ranges);

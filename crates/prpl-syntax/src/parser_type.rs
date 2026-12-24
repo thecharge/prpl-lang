@@ -2,6 +2,7 @@
 
 use crate::ast::{ArrayDim, LimitBound, RecordFieldDecl, TypeArg, TypeExpr};
 use crate::parser::Parser;
+use crate::parser_keys::Keys;
 use crate::token::SyntaxKind;
 
 impl Parser<'_> {
@@ -68,9 +69,15 @@ impl Parser<'_> {
         let mut dims = Vec::new();
         while !self.at(SyntaxKind::RBracket) && !self.at(SyntaxKind::Eof) {
             if self.at(SyntaxKind::IntLit) {
-                let raw = self.bump().text.replace('_', "");
-                let val = raw.parse::<usize>().unwrap_or(0);
-                dims.push(ArrayDim::Fixed(val));
+                let token = self.bump();
+                let length = prpl_constants::integer::endpoint(&token.text, false)
+                    .and_then(|n| usize::try_from(n).ok());
+                if let Some(size) = length {
+                    dims.push(ArrayDim::Fixed(size));
+                } else {
+                    self.diags
+                        .push(prpl_diag::range::array_extent(self.file, token.line));
+                }
             } else {
                 dims.push(ArrayDim::Named(self.expect_ident("dimension")));
             }
@@ -147,6 +154,9 @@ impl Parser<'_> {
     }
 
     fn parse_type_atom(&mut self) -> TypeExpr {
+        if let Some(ty) = self.literal_type() {
+            return ty;
+        }
         if self.eat(SyntaxKind::KwFn) {
             self.expect(SyntaxKind::LParen, "'('");
             let mut params = Vec::new();
@@ -168,6 +178,7 @@ impl Parser<'_> {
             self.expect(SyntaxKind::RParen, "')'");
             return inner;
         }
+        let qualifier = self.cur().span;
         let first = if self.at(SyntaxKind::KwNull) {
             self.bump().text
         } else {
@@ -175,6 +186,7 @@ impl Parser<'_> {
         };
         let mut path = vec![first];
         if self.eat(SyntaxKind::Dot) {
+            self.type_qualifiers.push((path[0].clone(), qualifier));
             path.push(self.expect_ident("member type name"));
         }
         let args = self.parse_opt_type_args(path.last().map(String::as_str));
@@ -186,36 +198,72 @@ impl Parser<'_> {
         self.skip_newlines();
         let mut fields = Vec::new();
         let mut parts = Vec::new();
+        let mut keys = Keys::default();
+        let mut index = None;
+        let mut mapping = None;
         while !self.at(SyntaxKind::RBrace) && !self.at(SyntaxKind::Eof) {
             let before = self.pos;
-            if self.eat(SyntaxKind::DotDotDot) {
+            if self.starts_mapping() {
+                mapping = Some(self.parse_mapping());
+            } else if self.eat(SyntaxKind::DotDotDot) {
                 parts.push(TypeExpr::Record(std::mem::take(&mut fields)));
                 parts.push(self.parse_type_expr());
+            } else if self.starts_index() {
+                let signature = self.text_index();
+                keys.insert(self, None, signature.line, signature.span);
+                index = Some(Box::new(signature));
             } else {
-                fields.push(self.parse_field_decl());
+                let field = self.parse_field_decl();
+                keys.insert(
+                    self,
+                    Some(field.name.clone()),
+                    field.key_line,
+                    field.key_span,
+                );
+                fields.push(field);
             }
             self.eat(SyntaxKind::Comma);
             self.skip_newlines();
+            if let Some(map) = mapping.take() {
+                if !self.at(SyntaxKind::RBrace)
+                    || index.is_some()
+                    || !fields.is_empty()
+                    || !parts.is_empty()
+                {
+                    self.diags
+                        .push(prpl_diag::syntax::mixed_map(self.file, map.line, map.span));
+                } else {
+                    self.bump();
+                    return TypeExpr::Mapped(map);
+                }
+            }
             if self.pos == before {
                 self.bump();
             }
         }
         self.expect(SyntaxKind::RBrace, "'}'");
+        let tail = match index {
+            Some(index) => TypeExpr::Indexed { fields, index },
+            None => TypeExpr::Record(fields),
+        };
         if parts.is_empty() {
-            TypeExpr::Record(fields)
-        } else {
-            parts.push(TypeExpr::Record(fields));
-            TypeExpr::Intersection(parts)
+            return tail;
         }
+        parts.push(tail);
+        TypeExpr::Intersection(parts)
     }
 
     fn parse_field_decl(&mut self) -> RecordFieldDecl {
-        let name = self.expect_field_name();
+        let key_line = self.cur().line;
+        let (name, key_span) = self.field_key();
         let optional = self.eat(SyntaxKind::Question);
         self.expect(SyntaxKind::Colon, "':'");
         let ty = self.parse_type_expr();
         let default = self.eat(SyntaxKind::Eq).then(|| self.parse_expr());
         RecordFieldDecl {
+            projected: None,
+            key_span,
+            key_line,
             name,
             optional,
             ty,

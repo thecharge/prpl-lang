@@ -2,6 +2,15 @@
 
 use crate::Diagnostic;
 
+/// Invalid or missing host for configured network time.
+pub const NTP_HOST: &str = "ntp.host must be an IP address or an ASCII host name";
+/// A UDP service must have a nonzero port.
+pub const NTP_PORT: &str = "ntp.port must be between 1 and 65535";
+/// Maximum total lookup and exchange time.
+pub const NTP_DEADLINE: &str = "ntp.deadline_ms must be between 1 and 10000";
+/// Limit the number of additional sends.
+pub const NTP_RETRIES: &str = "ntp.retries must be between 0 and 3";
+
 /// Invalid manifest.
 pub fn invalid_manifest(
     source: impl Into<String>,
@@ -332,5 +341,104 @@ pub fn release_branch(source: &str, branch: &str, channel: &str) -> Diagnostic {
         format!("branch '{branch}' cannot release '{channel}'"),
         "The current git branch violates [release] branch policy.",
         "Switch to an allowed release branch before releasing.",
+    )
+}
+
+/// Unknown section or key in `pkg.toml` (`PKG1`).
+pub fn unknown_key(
+    source: &str,
+    line: usize,
+    section: &str,
+    key: &str,
+    suggestion: Option<&str>,
+) -> Diagnostic {
+    let where_str = if section.is_empty() {
+        format!("top-level key '{key}'")
+    } else {
+        format!("key '{key}' in [{section}]")
+    };
+    let fix = match suggestion {
+        Some(best) => format!("Did you mean '{best}'?"),
+        None => "Remove the unsupported key from pkg.toml.".to_owned(),
+    };
+    Diagnostic::error(
+        crate::code::E050,
+        source,
+        line,
+        format!("unknown manifest {where_str}"),
+        "Manifest settings only accept documented sections and keys.",
+        fix,
+    )
+}
+
+/// Invalid package edition (`PKG2`).
+pub fn invalid_edition(source: &str, edition: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E050,
+        source,
+        1,
+        format!("unsupported package edition '{edition}'"),
+        "This compiler supports only edition '2026'.",
+        "Set package.edition to \"2026\" or remove the field.",
+    )
+}
+
+/// Invalid package memory limit (`PKG3`).
+pub fn invalid_memory_limit(source: &str, value: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E050,
+        source,
+        1,
+        format!("invalid memory.limit '{value}'"),
+        "Memory limits must use a positive size such as '4MB' or '64KB'.",
+        "Set memory.limit to a positive byte size with a unit.",
+    )
+}
+
+/// Workspace member pattern matched no packages (`PKG5`).
+pub fn unmatched_workspace_member(source: &str, pattern: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E050,
+        source,
+        1,
+        format!("workspace member pattern '{pattern}' matched no packages"),
+        "Every entry in workspace.members must resolve to at least one package.",
+        "Fix the member path or pattern in [workspace].",
+    )
+}
+
+/// Workspace member path escapes workspace root (`PKG5`).
+pub fn workspace_member_escape(source: &str, pattern: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E050,
+        source,
+        1,
+        format!("workspace member '{pattern}' escapes workspace root"),
+        "Workspace members must stay inside the workspace directory.",
+        "Use a relative path inside the workspace root.",
+    )
+}
+
+/// Unknown inherited workspace dependency (`PKG6`).
+pub fn unknown_workspace_dep(source: &str, name: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E050,
+        source,
+        1,
+        format!("workspace dependency '{name}' is not declared"),
+        "Inherited dependencies must exist under [workspace.dependencies].",
+        "Add the dependency to [workspace.dependencies] or specify it locally.",
+    )
+}
+
+/// Conflicting source fields with `workspace = true` (`PKG6`).
+pub fn conflicting_workspace_dep(source: &str, name: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E050,
+        source,
+        1,
+        format!("dependency '{name}' cannot combine workspace = true with explicit source fields"),
+        "Inherited workspace dependencies get their source and version from the workspace root.",
+        "Remove path, git, version, or registry when workspace = true.",
     )
 }

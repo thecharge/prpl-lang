@@ -1,0 +1,111 @@
+use `std/board`
+
+fn page(gen: int, value: int): int[] {
+    return [1347571713, gen, value, 4294967295 - gen, 4294967295 - value, 0]
+}
+
+fn simulated_flash(mem: Board<int>, op: NvOp, pos: int, word: int): int {
+    assert(pos >= 0 && pos < 12, `outside the reserved pages`)
+    if op is NvOp.Read { return board.get(mem, `{pos}`) or 4294967295 }
+    if op is NvOp.Erase {
+        assert(pos == 0 || pos == 6, `unaligned erase`)
+        for i in pos..(pos + 6) { board.put(mem, `{i}`, 4294967295) }
+        return 0
+    }
+    assert((board.get(mem, `{pos}`) or 4294967295) == 4294967295, `word needs erase`)
+    board.put(mem, `{pos}`, word)
+    return 0
+}
+
+fn read_only(words: int[], op: NvOp, pos: int): int {
+    assert(op is NvOp.Read, `ambiguous history must stay intact`)
+    return words[pos]
+}
+
+test `storage rejects unknown generations and bad reads before erase` {
+    let a = page(7, 404)
+    for gen in [5, 7, 9] {
+        let both = [...a, ...page(gen, 505)]
+        let conflict = nv_store(10, (op, pos, value) => read_only(both, op, pos)).status
+        assert(conflict is NvStatus.Conflict, `nonconsecutive generations`)
+    }
+    let corrupt = [1347571713, 0, 1, 0, 0, 0]
+    let bad = [...corrupt, ...corrupt]
+    assert(nv_store(5, (op, pos, value) => read_only(bad, op, pos)).status is NvStatus.Corrupt, `no trusted record`)
+    let fallback = nv_load((op, pos, value) => read_only([...a, ...corrupt], op, pos))
+    let safe = fallback.current or exit (1)
+    assert(safe.value == 404 && fallback.previous == null, `fallback`)
+    for fault in [-1, 4294967296] {
+        let unreadable = [...a, fault, 0, 0, 0, 0, 0]
+        assert(nv_store(1, (op, pos, value) => read_only(unreadable, op, pos)).status is NvStatus.ReadFault, `read fault`)
+        let left = [fault, 0, 0, 0, 0, 0, ...a]
+        assert(nv_store(1, (op, pos, value) => read_only(left, op, pos)).status is NvStatus.ReadFault, `first slot`)
+        assert(nv_store(fault, (op, pos, value) => read_only([], op, pos)).status is NvStatus.Invalid, `value range`)
+    }
+}
+
+@integration
+test `storage orders wrapped generations and both unsigned value limits` {
+    let both = [...page(0, 4294967295), ...page(4294967295, 0)]
+    let history = nv_load((op, pos, value) => read_only(both, op, pos))
+    let latest = history.current or exit (1)
+    let prior = history.previous or exit (1)
+    assert(latest.slot == 0 && latest.value == 4294967295 && prior.value == 0, `wrap`)
+}
+
+fn save(mem: Board<int>, value: int): NvStatus {
+    return nv_store(value, (op, pos, word) => simulated_flash(mem, op, pos, word)).status
+}
+
+fn load_pair(mem: Board<int>): NvHistory {
+    return nv_load((op, pos, word) => simulated_flash(mem, op, pos, word))
+}
+
+fn damage_prior(mem: Board<int>, op: NvOp, pos: int, word: int): int {
+    let result = simulated_flash(mem, op, pos, word)
+    if op is NvOp.Program && pos == 11 { board.put(mem, `2`, 101) }
+    return result
+}
+
+@integration
+test `storage reports uncertain when the prior slot changes at commit` {
+    let mem: Board<int> = board.open()
+    assert(save(mem, 100) is NvStatus.Ok, `initial value`)
+    let result = nv_store(200, (op, pos, word) => damage_prior(mem, op, pos, word))
+    assert(result.status is NvStatus.Uncertain && result.current == null, `lost prior slot`)
+    let now = load_pair(mem).current or exit (1)
+    assert(now.value == 200 && now.generation == 1, `reload after uncertain commit`)
+    let saved = nv_store(300, (op, pos, word) => simulated_flash(mem, op, pos, word))
+    let prior = saved.previous or exit (1)
+    assert(saved.status is NvStatus.Ok && prior.value == 200, `repaired pair`)
+}
+
+fn inject_failure(mem: Board<int>, fail: int, op: NvOp, pos: int, word: int): int {
+    if op is NvOp.Erase && fail == 6 { return -1 }
+    if op is NvOp.Program && pos == fail { return -1 }
+    if op is NvOp.Program && pos == 2 && fail == 7 { return 0 }
+    let result = simulated_flash(mem, op, pos, word)
+    if op is NvOp.Program && pos == 5 && fail == 8 { return -1 }
+    return result
+}
+
+@e2e
+test `storage preserves the prior value across each failed write and permits recovery` {
+    for fail in 0..9 {
+        let mem: Board<int> = board.open()
+        assert(load_pair(mem).status is NvStatus.Empty, `initial`)
+        assert(save(mem, 1000) is NvStatus.Ok && save(mem, 250) is NvStatus.Ok, `two generations`)
+        let result = nv_store(125, (op, pos, word) => inject_failure(mem, fail, op, pos, word)).status
+        if fail < 5 { assert(result is NvStatus.ProgramFault, `write`) }
+        if fail == 5 || fail == 8 { assert(result is NvStatus.Uncertain, `commit acknowledgement`) }
+        if fail == 6 { assert(result is NvStatus.EraseFault, `erase`) }
+        if fail == 7 { assert(result is NvStatus.VerifyFault, `silent failure`) }
+        let latest = load_pair(mem).current or exit (1)
+        assert(latest.value == (fail == 8? 125: 250), `only a complete commit survives`)
+        assert(save(mem, 500) is NvStatus.Ok, `retry`)
+        let history = load_pair(mem)
+        let prior = history.previous or exit (1)
+        let now = history.current or exit (1)
+        assert(now.value == 500 && prior.value == latest.value, `retain last committed value`)
+    }
+}

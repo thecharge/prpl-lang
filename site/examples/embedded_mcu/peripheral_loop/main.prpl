@@ -1,0 +1,34 @@
+use `peripherals`
+
+fn can_replay() {
+    let ports = peripherals.can_queues(1, 2) or return
+    let header = { id: 33, extended: false, fd: false, remote: false, brs: false, dlc: 2 }
+    for i in 0..3 {
+        let packet = { header: header, timestamp_us: 1000 + i * 20, payload: [0, i] }
+        let result = peripherals.can_offer(ports.rx, packet)
+        if result.full { print(`CAN RX full at {packet.timestamp_us} us`) }
+    }
+    let lost = peripherals.can_overruns(ports.rx)
+    let first = peripherals.can_take(ports.rx) or return
+    let submitted = peripherals.can_offer(ports.tx, first)
+    let out = peripherals.can_take(ports.tx) or return
+    print(`CAN TX accepted={submitted.accepted} time={out.timestamp_us} us overruns={lost}`)
+}
+
+fn usb_replay() {
+    let usb = peripherals.usb_control_open(8) or return
+    let setup = peripherals.usb_control_setup(usb, [0, 5, 37, 0, 0, 0, 0, 0])
+    let ready = peripherals.usb_control_packet(setup, setup.transfer, true, 0, true)
+    let read = peripherals.usb_control_setup(ready, [128, 6, 0, 1, 0, 0, 18, 0])
+    let first = peripherals.usb_control_packet(read, read.transfer, true, 8, true)
+    let second = peripherals.usb_control_packet(first, read.transfer, true, 8, true)
+    let last = peripherals.usb_control_packet(second, read.transfer, true, 2, true)
+    let done = peripherals.usb_control_packet(last, read.transfer, false, 0, true)
+    let reset = peripherals.usb_control_reset(done)
+    print(`USB address={setup.address.active}->{ready.address.active} read={done.transferred} reset={reset.address.active}`)
+}
+
+fn main() {
+    can_replay()
+    usb_replay()
+}

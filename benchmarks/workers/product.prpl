@@ -1,0 +1,11 @@
+use `std/array` as num
+
+let factors = for i in 0..4 cap 4 {
+    yield i + 1
+}
+let left = num.ones([97, 17], `f64`)
+let right = num.ones([17, 33], `f64`)
+let result = num.values(num.matmul(left, right))
+print(factors, result.len, result[0], result[3200])
+let fractional = num.matmul(num.array([[0.5, 2.0]]), num.array([[1.0], [1.0]]))
+print(num.values(fractional))

@@ -158,9 +158,20 @@ pub fn check_linked_security(
     cfg: &ComplianceConfig,
     file: &str,
 ) -> Vec<Diagnostic> {
+    check_security_with_sources(program, cfg, prpl_syntax::origins::Sources::single(file))
+}
+
+/// Preserve ownership of linked declarations while following calls across files.
+pub fn check_security_with_sources(
+    program: &Program,
+    cfg: &ComplianceConfig,
+    sources: prpl_syntax::origins::Sources<'_>,
+) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
-    gpu::check_program_gpu_rules(program, file, &mut diags);
-    diags.extend(security::run_security_and_taint_passes(program, cfg, file));
+    gpu::check_program_gpu_rules(program, sources.entry, &mut diags);
+    diags.extend(security::run_security_and_taint_passes(
+        program, cfg, sources,
+    ));
     diags
 }
 

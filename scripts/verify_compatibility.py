@@ -20,10 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks/incremental"))
 from measure import compare as compare_builds
 
-BASE = "v1.0.0-alpha.6"
-BASE_COMMIT = "e431d79efe7da58665dc2f12660858af3984defb"
+BASE = "v1.0.0-alpha.7"
+BASE_COMMIT = "058595f946c99b62670a3631e5175cffc6f1357d"
 ARCHIVE = f"prpl-{BASE}-linux-x86_64.tar.gz"
-DIGEST = "8138a2e5d7aaa060aabd773e8cb6fadcf33077487869455fcf2beccc2348f53b"
+DIGEST = "d543c20ef3add5f75e1998692ac4e23eef4dcd7d098246e0faf784aea38f6e6c"
+CLI_DIGEST = "792c781b74b2c2a637b742bd87cdbc6adc43123b46791ce1453f600d3deb6544"
 TOOLS = ("prpl", "prpl-jq", "prpl-grep")
 BACKTICKS = ROOT / "tests/language/alpha7_backticks.csv"
 BACKTICKS_SHA = "12d74147ce85546cd0e8e578e2284dc17c6b3b2925a60412bc81665a049d515f"
@@ -67,7 +68,13 @@ def extract_baseline(archive, work):
             require(item.isfile(), f"expected regular archive member {tool}")
             with bundle.extractfile(item) as src, (work / tool).open("xb") as dest:
                 shutil.copyfileobj(src, dest)
-            (work / tool).chmod(0o700)
+    verify_previous_cli(work / "prpl")
+    for tool in TOOLS:
+        (work / tool).chmod(0o700)
+
+
+def verify_previous_cli(compiler):
+    require(sha(compiler) == CLI_DIGEST, "previous CLI checksum mismatch")
 
 
 def diagnostic_output(compiler, selector):
@@ -79,10 +86,21 @@ def diagnostic_output(compiler, selector):
 
 def compare_diagnostics(old, new, render=diagnostic_output):
     """Compare both catalog formats and each independent lookup with the pinned release."""
-    catalog = render(old, "--json")
-    require(catalog == render(new, "--json"), "Diagnostic JSON changed")
-    require(render(old, "--markdown") == render(new, "--markdown"), "Diagnostic Markdown changed")
-    codes = [entry["code"] for entry in json.loads(catalog)]
+    old_entries = json.loads(render(old, "--json"))
+    try:
+        new_entries = json.loads(render(new, "--json"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Diagnostic JSON invalid: {exc}") from exc
+    new_by_code = {entry["code"]: entry for entry in new_entries}
+    require(len(new_by_code) == len(new_entries), "Duplicate diagnostic inventory")
+    for entry in old_entries:
+        require(new_by_code.get(entry["code"]) == entry, f"Diagnostic JSON changed: {entry['code']}")
+    old_md = render(old, "--markdown")
+    new_md = set(render(new, "--markdown").splitlines())
+    for line in old_md.splitlines():
+        if line.startswith(b"| ") or (b"| " not in old_md and line.strip()):
+            require(line in new_md, "Diagnostic Markdown changed")
+    codes = [entry["code"] for entry in old_entries]
     require(codes and len(codes) == len(set(codes)), "Empty or duplicate diagnostic inventory")
     digests = {}
     for code in codes:
@@ -98,8 +116,8 @@ def check_original(path, level, before, run):
         require(run.returncode == 0, f"original {path} Level {level} no longer checks")
 
 
-def backtick_contract(version, inventory=BACKTICKS):
-    if (BASE, version) != ("v1.0.0-alpha.6", "v1.0.0-alpha.7"):
+def backtick_contract(version, inventory=BACKTICKS, *, previous=BASE):
+    if (previous, version) != ("v1.0.0-alpha.6", "v1.0.0-alpha.7"):
         return {}
     data = inventory.read_bytes()
     require(hashlib.sha256(data).hexdigest() == BACKTICKS_SHA, "changed backtick migration inventory")

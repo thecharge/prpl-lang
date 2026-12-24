@@ -31,7 +31,33 @@ try {
   const concurrency = section.locator("#index-overlap");
   await concurrency.locator("summary").click();
   await inspectTables(page, section);
-  const lab = section.locator("table").filter({has: page.locator("meter")});
+  const current = section.locator("#alpha8-comparison");
+  assert.deepEqual(await current.locator("caption").allTextContents(),
+    ["Import time", "Peak resident memory", "Tail latency", "Throughput", "Recall at ten"]);
+  const alphaTables = current.locator("table");
+  assert.equal(await current.locator("meter").count(), 30);
+  for (const engine of ["PRPL", "Qdrant"]) {
+    const data = await page.request.get(baseUrl + "/benchmarks/alpha8-" + engine.toLowerCase() + ".json");
+    assert.equal(data.status(), 200);
+    const rows = await data.json();
+    assert.equal(rows.length, 4);
+    const check = async (index, label, expected) => {
+      const meter = alphaTables.nth(index).getByLabel(label, {exact:true});
+      assert.equal(await meter.evaluate(el => el.value), expected);
+      assert.equal(await meter.locator("..").locator(".perf-bar-val").innerText(),
+        expected.toLocaleString("en-US", {minimumFractionDigits:3, maximumFractionDigits:3}));
+    };
+    await check(0, engine + " · upload", rows[0].upload);
+    await check(0, engine + " · upload and index", rows[0].uploadAndIndex);
+    await check(1, engine, rows[0].peakKiB / 1024);
+    for (const row of rows) {
+      const label = engine + " · " + (row.parallel === 1 ? "1 client" : "100 clients") + " · ef " + row.ef;
+      await check(2, label, row.p99_time * 1000);
+      await check(3, label, row.rps);
+      await check(4, label, row.recall * 100);
+    }
+  }
+  const lab = section.locator("table:not(#alpha8-comparison table)").filter({has: page.locator("meter")});
   assert.equal(await lab.count(), 9);
   const measurements = await lab.locator("meter").evaluateAll(items =>
     items.map(item => [item.getAttribute("aria-label"),item.value,item.max]));

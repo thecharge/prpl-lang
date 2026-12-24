@@ -78,3 +78,18 @@ fn file_content_is_not_a_path_but_atomic_sources_are() {
     }
     assert!(codes(r"write(`copy`, read(`data`), `atomic`)", 2).is_empty());
 }
+
+#[test]
+fn static_rules_still_cover_dead_code() {
+    for source in [
+        "fn f() { return\n    crypto.md5(`x`)\n}",
+        "for i in 0..0 { crypto.md5(`x`) }",
+        "for false { `x` |> crypto.md5 }",
+    ] {
+        assert_eq!(codes(source, 2), ["E036"], "{source}");
+    }
+    assert_eq!(
+        codes("for false { let password = `placeholder-value` }", 2),
+        ["E035"]
+    );
+}

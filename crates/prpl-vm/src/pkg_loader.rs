@@ -6,9 +6,9 @@
 //! 3. `[dependencies]` in `pkg.toml`: `path = "..."`, `workspace = true`, and `$PRPL_REGISTRY` MVS
 
 use crate::eval::Vm;
+use crate::value::Bindings;
 use crate::value::Value;
 use prpl_syntax::ast::{FnDecl, Item, Program, TypeDecl};
-use prpl_syntax::bindings::Bindings;
 use prpl_syntax::parse;
 use semver::Version;
 use std::collections::BTreeMap;
@@ -38,20 +38,32 @@ struct DepTarget {
     version_req: Option<String>,
 }
 
-fn external_imports(program: &Program) -> impl Iterator<Item = &str> {
+type ModuleImport = (String, String);
+
+fn external_imports(program: &Program) -> impl Iterator<Item = ModuleImport> + '_ {
     program.items.iter().filter_map(|item| match item {
-        Item::Use { path, .. } if !path.starts_with("std/") => Some(path.as_str()),
+        Item::Use { path, alias, .. } if !path.starts_with("std/") => Some((
+            path.clone(),
+            prpl_syntax::ast::import_name(path, alias.as_ref()).to_owned(),
+        )),
         _ => None,
     })
 }
 
 impl Vm<'_> {
     /// Parse and register declarations + top-level statements from a sibling package source.
-    fn load_sibling_source(&mut self, src: &str, label: &str, imports: &mut Vec<String>) {
-        let parsed = parse(src, label);
+    fn load_sibling_source(&mut self, src: &str, label: &str, imports: &mut Vec<ModuleImport>) {
+        let mut parsed = parse(src, label);
         if parsed.diags.is_empty() {
+            if self.cfg.statement_coverage {
+                prpl_syntax::coverage::instrument(
+                    &mut parsed.program,
+                    prpl_syntax::origins::Sources::single(label),
+                );
+            }
+            prpl_syntax::link::scope_imports(&mut parsed.program.items);
             let lowered = prpl_expand::decorators::lower_http_routes(&parsed.program);
-            imports.extend(external_imports(lowered.as_ref()).map(str::to_owned));
+            imports.extend(external_imports(lowered.as_ref()));
             self.register_decls(lowered.as_ref());
             for item in &lowered.items {
                 let inner = match item {
@@ -101,8 +113,8 @@ impl Vm<'_> {
         }
 
         // Resolve virtual `use` imports from `virtual_files` (e.g. `use "shop/tax"` or `use "tax"`).
-        for path in external_imports(entry_program).chain(imports.iter().map(String::as_str)) {
-            let alias = path.rsplit('/').next().unwrap_or(path).to_owned();
+        for (path, alias) in external_imports(entry_program).chain(imports) {
+            let path = path.as_str();
             let stripped = pkg_name
                 .as_deref()
                 .and_then(|pn| path.strip_prefix(&format!("{pn}/")))
@@ -149,16 +161,22 @@ impl Vm<'_> {
             deps = parse_pkg_deps(entry_dir);
             name = read_pkg_name(entry_dir);
         }
-        for path in external_imports(entry_program).chain(imports.iter().map(String::as_str)) {
-            if let Some((alias, module)) =
-                self.resolve_and_load_import(path, entry_dir, name.as_deref(), &deps, &reg_versions)
-            {
+        let mut loaded = BTreeMap::new();
+        for (path, alias) in external_imports(entry_program).chain(imports) {
+            if let Some(module) = self.resolve_and_load_import(
+                &path,
+                entry_dir,
+                name.as_deref(),
+                &deps,
+                &reg_versions,
+                &mut loaded,
+            ) {
                 self.modules.insert(alias, module);
             }
         }
     }
 
-    fn load_disk_siblings(&mut self, entry_dir: &Path, imports: &mut Vec<String>) {
+    fn load_disk_siblings(&mut self, entry_dir: &Path, imports: &mut Vec<ModuleImport>) {
         // 1. Merge sibling non-test `.prpl` files in `entry_dir` into the current namespace
         if let Ok(entries) = fs::read_dir(entry_dir) {
             let mut files: Vec<PathBuf> = entries
@@ -199,8 +217,8 @@ impl Vm<'_> {
         cur_pkg_name: Option<&str>,
         deps: &BTreeMap<String, DepTarget>,
         mvs: &BTreeMap<(String, u64), Version>,
-    ) -> Option<(String, LoadedModule)> {
-        let alias = use_path.rsplit('/').next().unwrap_or(use_path).to_owned();
+        loaded: &mut BTreeMap<PathBuf, LoadedModule>,
+    ) -> Option<LoadedModule> {
         let target_dir = resolve_import_dir(
             use_path,
             cur_dir,
@@ -209,14 +227,22 @@ impl Vm<'_> {
             mvs,
             self.cfg.registry_dir.as_deref(),
         )?;
-        let loaded = self.load_module_dir(&target_dir, mvs);
-        Some((alias, loaded))
+        let key = target_dir.canonicalize().ok()?;
+        if let Some(module) = loaded.get(&key) {
+            return Some(module.clone());
+        }
+        // The graph checker rejects cycles. Guard direct VM use against recursion too.
+        loaded.insert(key.clone(), LoadedModule::default());
+        let module = self.load_module_dir(&key, mvs, loaded);
+        loaded.insert(key, module.clone());
+        Some(module)
     }
 
     fn load_module_dir(
         &mut self,
         dir: &Path,
         mvs: &BTreeMap<(String, u64), Version>,
+        loaded: &mut BTreeMap<PathBuf, LoadedModule>,
     ) -> LoadedModule {
         let mut mod_obj = LoadedModule::default();
         let pkg_name = read_pkg_name(dir);
@@ -244,9 +270,9 @@ impl Vm<'_> {
             collect_loaded_file_items(&f, &mut mod_obj, &mut stmts, &mut uses);
         }
 
-        for u in uses {
-            if let Some((alias, child)) =
-                self.resolve_and_load_import(&u, dir, pkg_name.as_deref(), &deps, mvs)
+        for (u, alias) in uses {
+            if let Some(child) =
+                self.resolve_and_load_import(&u, dir, pkg_name.as_deref(), &deps, mvs, loaded)
             {
                 mod_obj.deps.insert(alias, child);
             }
@@ -256,11 +282,13 @@ impl Vm<'_> {
             let saved_fns = std::mem::replace(&mut self.functions, mod_obj.functions.clone());
             let saved_recs = std::mem::replace(&mut self.records, mod_obj.records.clone());
             let saved_mods = std::mem::replace(&mut self.modules, mod_obj.deps.clone());
+            let previous = std::mem::replace(&mut self.globals_index, self.scopes.len());
             self.scopes.push(Bindings::default());
             for s in &stmts {
                 let _ = self.exec_stmt(s);
             }
             let scope_vals = self.scopes.pop().unwrap_or_default();
+            self.globals_index = previous;
             mod_obj.globals = scope_vals;
             self.functions = saved_fns;
             self.records = saved_recs;
@@ -274,19 +302,23 @@ fn collect_loaded_file_items(
     f: &Path,
     mod_obj: &mut LoadedModule,
     stmts: &mut Vec<prpl_syntax::ast::Stmt>,
-    uses: &mut Vec<String>,
+    uses: &mut Vec<ModuleImport>,
 ) {
     let Ok(src) = fs::read_to_string(f) else {
         return;
     };
-    let parsed = parse(&src, &f.display().to_string());
+    let mut parsed = parse(&src, &f.display().to_string());
     if !parsed.diags.is_empty() {
         return;
     }
+    prpl_syntax::link::scope_imports(&mut parsed.program.items);
     for item in parsed.program.items {
-        if let Item::Use { path, .. } = &item {
+        if let Item::Use { path, alias, .. } = &item {
             if !path.starts_with("std/") {
-                uses.push(path.clone());
+                uses.push((
+                    path.clone(),
+                    prpl_syntax::ast::import_name(path, alias.as_ref()).to_owned(),
+                ));
             }
             continue;
         }
@@ -549,6 +581,6 @@ fn standard_modules_never_enter_external_dependency_resolution() {
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     assert_eq!(
         external_imports(&parsed.program).collect::<Vec<_>>(),
-        ["vendor/metrics"]
+        [("vendor/metrics".to_owned(), "metrics".to_owned())]
     );
 }

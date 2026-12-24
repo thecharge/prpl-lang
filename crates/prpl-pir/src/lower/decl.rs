@@ -9,6 +9,68 @@ use prpl_check::{Ty, WaitKind};
 use prpl_syntax::ast::{Expr, ExternDecl, FnDecl, Pattern, ProveDecl, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
 
+impl LowerCtx<'_> {
+    fn field_checks(&mut self, core: &TypeExpr) -> Vec<PirFieldCheck> {
+        let TypeExpr::Record(fields) = core else {
+            return Vec::new();
+        };
+        fields
+            .iter()
+            .map(|f| PirFieldCheck {
+                exact_optional: f.optional && f.projected.is_some(),
+                literal: literal(&f.ty),
+                info: prpl_check::FieldInfo::from_decl(f, type_expr_to_ty(&f.ty), None, None),
+                base: self.cast_name(&f.ty),
+                limits: extract_type_limits(&f.ty),
+            })
+            .collect()
+    }
+
+    // The top-level limits already have explicit slots in As and PirFieldCheck.
+    pub(super) fn cast_name(&mut self, ty: &TypeExpr) -> String {
+        match ty {
+            TypeExpr::Limits { base, .. } => self.schema_name(base),
+            _ => self.schema_name(ty),
+        }
+    }
+
+    fn container_name(&mut self, ty: &TypeExpr) -> String {
+        match ty {
+            TypeExpr::List(elem) => format!("{}[]", self.schema_name(elem)),
+            TypeExpr::Array { elem, dims } => {
+                format!("{}{}", self.schema_name(elem), "[]".repeat(dims.len()))
+            }
+            TypeExpr::Optional(elem) => format!("{}?", self.schema_name(elem)),
+            _ => type_expr_name(ty),
+        }
+    }
+
+    // Keep references to named declarations instead of recursively expanding aliases.
+    // Internal keys cannot be written as PRPL type names.
+    fn schema_name(&mut self, ty: &TypeExpr) -> String {
+        if matches!(
+            ty,
+            TypeExpr::List(_) | TypeExpr::Optional(_) | TypeExpr::Named { .. }
+        ) {
+            return self.container_name(ty);
+        }
+        let Some(check) = self.lower_schema(ty, vec![]) else {
+            return type_expr_name(ty);
+        };
+        let name = format!("#schema{}", self.nested_checks.len());
+        self.nested_checks.insert(name.clone(), check);
+        name
+    }
+}
+
+fn literal(ty: &TypeExpr) -> Option<prpl_syntax::ast::LiteralType> {
+    if let TypeExpr::Literal(value, _) = ty {
+        Some(value.clone())
+    } else {
+        None
+    }
+}
+
 pub(super) fn collect_type_meta(
     td: &prpl_syntax::ast::TypeDecl,
     packed_records: &mut BTreeSet<String>,
@@ -78,6 +140,19 @@ fn type_expr_c_scalar(ty: &TypeExpr) -> Option<&'static str> {
     }
 }
 
+// The PRPL call path boxes wider integers. The foreign interface still
+// passes pointer-width and 64-bit scalars in the existing integer slots.
+fn foreign_type(ty: &TypeExpr) -> Ty {
+    if let TypeExpr::Named { path, args } = ty
+        && args.is_empty()
+        && let [name] = path.as_slice()
+        && matches!(name.as_str(), "usize" | "isize" | "u64")
+    {
+        return Ty::Int;
+    }
+    type_expr_to_ty(ty)
+}
+
 pub(super) fn lower_extern(ex: &ExternDecl) -> PirExternFn {
     let params = ex
         .params
@@ -85,13 +160,10 @@ pub(super) fn lower_extern(ex: &ExternDecl) -> PirExternFn {
         .enumerate()
         .map(|(i, p)| {
             let name = pattern_primary_name(&p.pat).unwrap_or_else(|| format!("arg{i}"));
-            (name, type_expr_to_ty(&p.ty))
+            (name, foreign_type(&p.ty))
         })
         .collect();
-    let ret = ex
-        .ret
-        .as_ref()
-        .map_or(Ty::Void, |r| type_expr_to_ty(&r.ok_ty));
+    let ret = ex.ret.as_ref().map_or(Ty::Void, |r| foreign_type(&r.ok_ty));
     PirExternFn {
         name: ex.name.clone(),
         params,
@@ -112,6 +184,21 @@ fn is_quantity(ty: &TypeExpr) -> bool {
 }
 
 impl LowerCtx<'_> {
+    fn lower_checked_body(&mut self, fd: &FnDecl) -> Vec<PirStmt> {
+        let lookup = |name: &str| self.declarations.get(name).copied();
+        let limits = prpl_syntax::aliases::return_limits(fd, lookup).and_then(extract_type_limits);
+        let plan = fd
+            .ret
+            .as_ref()
+            .filter(|ret| ret.is_yield || limits.is_none())
+            .and_then(|ret| prpl_syntax::range_guard::Guard::compile(&ret.ok_ty, lookup));
+        if fd.ret.as_ref().is_some_and(|ret| ret.is_yield) {
+            return self.lower_function_block(&fd.body, None, None, plan);
+        }
+        let fallible = fd.ret.as_ref().is_some_and(|ret| ret.err_ty.is_some());
+        self.lower_function_block(&fd.body, limits, plan.map(|g| (g, fallible)), None)
+    }
+
     pub(super) fn lower_fn(
         &mut self,
         fd: &FnDecl,
@@ -121,12 +208,15 @@ impl LowerCtx<'_> {
         let sig = self.checked.functions.get(&fd.name);
         let mut params = Vec::new();
         let mut param_defaults = Vec::new();
+        let mut param_setup_ends = Vec::new();
         let mut body = Vec::new();
         let mut mut_params = Vec::new();
         let has_rest_param = fd.params.last().is_some_and(|p| p.is_rest);
-        for (idx, p) in fd.params.iter().enumerate() {
+        let slots = self.parameter_slots(fd.params.iter().map(|p| &p.pat));
+        for (idx, (p, slot)) in fd.params.iter().zip(slots).enumerate() {
             let inferred = sig.and_then(|s| s.params.get(idx));
-            params.push(self.lower_parameter(idx, p, inferred, &mut body));
+            params.push(self.lower_parameter(slot, p, inferred, &mut body));
+            param_setup_ends.push(body.len());
             param_defaults.push(p.default.as_ref().map(|d| self.lower_expr(d).0));
             mut_params.push(p.is_mut);
         }
@@ -138,15 +228,29 @@ impl LowerCtx<'_> {
             },
             |s| s.ret.clone(),
         );
+        let ret = if fd
+            .ret
+            .as_ref()
+            .and_then(|r| self.declared_bits(&r.ok_ty))
+            .is_some_and(prpl_syntax::bitwise::IntFormat::needs_word)
+        {
+            Ty::Unknown
+        } else {
+            ret
+        };
         let is_generator = fd.ret.as_ref().is_some_and(|r| r.is_yield);
         let mut combined_decs = outer_decs.to_vec();
         combined_decs.extend(fd.decorators.iter().cloned());
         let (is_isolated, is_gpu, is_checkpoint, is_decorator, stage_name, span_name, decorators) =
             extract_fn_decorators(&combined_decs, &fd.name);
-        let limits =
-            prpl_syntax::aliases::return_limits(fd, |name| self.declarations.get(name).copied())
-                .and_then(extract_type_limits);
-        body.extend(self.lower_function_block(&fd.body, limits));
+        let markers = self.extract_compiler_markers(&combined_decs);
+        let previous = self.space;
+        if is_gpu {
+            self.space = crate::array::MemorySpace::Device;
+        }
+        let arrays = crate::array::ArraySignature::lower(fd, self.space);
+        body.extend(self.lower_checked_body(fd));
+        self.space = previous;
         let wait_kind = if is_generator || body_may_wait(&body) {
             WaitKind::MayWait
         } else {
@@ -157,6 +261,8 @@ impl LowerCtx<'_> {
             name: self.unique_fn_name(&fd.name),
             params,
             param_defaults,
+            param_setup_ends,
+            arrays,
             has_rest_param,
             has_quantity_signature: fd.params.iter().any(|p| is_quantity(&p.ty))
                 || fd.ret.as_ref().is_some_and(|r| is_quantity(&r.ok_ty)),
@@ -171,46 +277,182 @@ impl LowerCtx<'_> {
             span_name,
             decorators,
             is_decorator,
+            markers,
             body,
         }
     }
 
+    fn extract_compiler_markers(
+        &mut self,
+        decs: &[prpl_syntax::ast::Decorator],
+    ) -> crate::CompilerMarkers {
+        let mut markers = crate::CompilerMarkers::default();
+        for dec in decs {
+            match dec.name.as_str() {
+                "pure" => markers.is_pure = true,
+                "hot" => markers.is_hot = true,
+                "cold" => markers.is_cold = true,
+                "noalias" => markers.is_noalias = true,
+                "const_eval" => markers.is_const_eval = true,
+                "align" => {
+                    if let Some(Expr::Int { value, .. }) = dec.args.first()
+                        && (1..=4096).contains(value)
+                        && let Ok(v) = u32::try_from(*value)
+                    {
+                        markers.align_bytes = Some(v);
+                    }
+                }
+                "verify" => match dec.args.as_slice() {
+                    [post] => {
+                        let (post_e, _) = self.lower_expr(post);
+                        markers.verify_contracts.push((PirExpr::Bool(true), post_e));
+                    }
+                    [pre, post] => {
+                        let (pre_e, _) = self.lower_expr(pre);
+                        let (post_e, _) = self.lower_expr(post);
+                        markers.verify_contracts.push((pre_e, post_e));
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+        markers
+    }
+
+    // A discarded or destructured argument still occupies one positional
+    // slot. Keep internal names distinct from all visible parameter/capture names.
+    pub(super) fn parameter_slots<'p>(
+        &self,
+        patterns: impl Iterator<Item = &'p Pattern> + Clone,
+    ) -> Vec<String> {
+        let mut names = Vec::new();
+        for pat in patterns.clone() {
+            collect_pattern_names(pat, &mut names);
+        }
+        let bound = names.into_iter().collect::<BTreeSet<_>>();
+        patterns
+            .enumerate()
+            .map(|(index, pat)| {
+                if let Pattern::Ident(name) = pat
+                    && name != "_"
+                {
+                    return name.clone();
+                }
+                let mut slot = format!("__arg{index}");
+                while bound.contains(&slot) || self.vars.contains_key(&slot) {
+                    slot.push('_');
+                }
+                slot
+            })
+            .collect()
+    }
+
+    pub(super) fn unpack_parameter(
+        &mut self,
+        slot: &str,
+        pat: &Pattern,
+        ty: &Ty,
+        body: &mut Vec<PirStmt>,
+    ) {
+        let mut names = Vec::new();
+        collect_pattern_names(pat, &mut names);
+        let pattern = self.lower_pattern(pat);
+        for n in &names {
+            self.vars.insert(n.clone(), Ty::Unknown);
+        }
+        body.push(PirStmt::LetPattern {
+            names,
+            pattern,
+            ty: ty.clone(),
+            value: PirExpr::Var(slot.to_owned(), ty.clone()),
+        });
+    }
+
+    fn guard_parameter(
+        &self,
+        slot: &str,
+        ty: &Ty,
+        p: &prpl_syntax::ast::Param,
+        limits: Option<(&str, &TypeExpr)>,
+        body: &mut Vec<PirStmt>,
+    ) -> Option<prpl_syntax::range_guard::Guard> {
+        let parameter = PirExpr::Var(slot.to_owned(), ty.clone());
+        if let Some((_, annotation)) = limits
+            && let Some((bounds, scalar)) = super::stmt::scalar_limits(annotation)
+        {
+            body.push(PirStmt::Expr(super::stmt::checked_range(
+                parameter, bounds, scalar, p.line,
+            )));
+            return None;
+        }
+        let guard = prpl_syntax::range_guard::Guard::parameter(p, |name| {
+            self.declarations.get(name).copied()
+        })?;
+        body.push(PirStmt::Expr(super::stmt::checked_contract(
+            parameter,
+            guard.clone(),
+            false,
+            p.line,
+        )));
+        Some(guard)
+    }
+
     fn lower_parameter(
         &mut self,
-        idx: usize,
+        slot: String,
         p: &prpl_syntax::ast::Param,
         inferred: Option<&Ty>,
         body: &mut Vec<PirStmt>,
     ) -> (String, Ty) {
-        let limits =
-            prpl_syntax::aliases::parameter_limits(p, |name| self.declarations.get(name).copied());
-        let explicit_ty = type_expr_to_ty(limits.map_or(&p.ty, |(_, ty)| ty));
-        let ty = if explicit_ty == Ty::Unknown {
+        let lookup = |name: &str| self.declarations.get(name).copied();
+        let limits = prpl_syntax::aliases::parameter_limits(p, lookup);
+        let annotation = limits
+            .or_else(|| prpl_syntax::aliases::optional_parameter_limits(p, lookup))
+            .map(|(_, ty)| ty)
+            .or_else(|| prpl_syntax::aliases::scalar_alias(&p.ty, lookup));
+        let explicit_ty = type_expr_to_ty(annotation.unwrap_or(&p.ty));
+        let narrow = self.declared_bits(&p.ty);
+        let ty = if narrow.is_some_and(prpl_syntax::bitwise::IntFormat::needs_word) {
+            Ty::Unknown
+        } else if narrow.is_some() {
+            Ty::Int
+        } else if explicit_ty == Ty::Unknown {
             inferred.cloned().unwrap_or(Ty::Unknown)
         } else {
             explicit_ty
         };
+        let guard = self.guard_parameter(&slot, &ty, p, limits, body);
+        if matches!(&p.pat, Pattern::Ident(name) if name == "_") {
+            return (slot, ty);
+        }
         if let Pattern::Ident(name) = &p.pat {
-            if let Some((_, annotation)) = limits
-                && let Some(bounds) = extract_type_limits(annotation)
-            {
-                let parameter = PirExpr::Var(name.clone(), ty.clone());
-                body.push(PirStmt::Expr(super::stmt::checked_range(
-                    parameter, bounds, p.line,
-                )));
+            if let Some((_, annotation)) = limits {
                 self.vars
                     .insert_bounded(name.clone(), ty.clone(), annotation);
+            } else if let Some(bits) = narrow {
+                self.vars.insert_narrow(name.clone(), ty.clone(), bits);
+            } else if let Some(contract) =
+                prpl_syntax::record_contract::RecordContract::resolve(&p.ty, |name| {
+                    self.declarations.get(name).copied()
+                })
+            {
+                self.vars.insert_record(name.clone(), ty.clone(), contract);
             } else {
                 self.vars.insert(name.clone(), ty.clone());
             }
+            self.vars
+                .container_bits(name, &p.ty, |key| self.declarations.get(key).copied());
+            if let Some(guard) = guard {
+                self.vars.set_guard(name, guard);
+            }
             (name.clone(), ty)
         } else {
-            let mut names = Vec::new();
-            collect_pattern_names(&p.pat, &mut names);
-            for n in &names {
-                self.vars.insert(n.clone(), Ty::Unknown);
+            self.unpack_parameter(&slot, &p.pat, &ty, body);
+            if let Some(plan) = guard {
+                plan.bind(&p.pat, &mut |name, part| self.vars.set_guard(name, part));
             }
-            (format!("__pat{idx}"), ty)
+            (slot, ty)
         }
     }
 
@@ -219,8 +461,12 @@ impl LowerCtx<'_> {
         td: &prpl_syntax::ast::TypeDecl,
     ) -> Option<PirTypeCheck> {
         let type_params: Vec<String> = td.tparams.iter().map(|tp| tp.name.clone()).collect();
+        self.lower_schema(&td.ty, type_params)
+    }
+
+    fn lower_schema(&mut self, ty: &TypeExpr, type_params: Vec<String>) -> Option<PirTypeCheck> {
         let mut check = None;
-        let mut inner = &td.ty;
+        let mut inner = ty;
         if let TypeExpr::Check {
             base,
             param,
@@ -243,34 +489,42 @@ impl LowerCtx<'_> {
             TypeExpr::Limits { base, .. } => base.as_ref(),
             other => other,
         };
-        let mut fields = Vec::new();
-        let base = if let TypeExpr::Record(rfields) = core {
-            for f in rfields {
-                let flim = extract_type_limits(&f.ty);
-                let fbase = type_expr_name(&f.ty);
-                fields.push(PirFieldCheck {
-                    name: f.name.clone(),
-                    base: fbase,
-                    limits: flim,
-                });
-            }
-            "record".to_owned()
-        } else {
-            type_expr_name(core)
-        };
+        let fields = self.field_checks(core);
+        let base = self.container_name(core);
         let alternatives = match core {
-            TypeExpr::Union(items) => items.iter().map(type_expr_name).collect(),
+            TypeExpr::Union(items) => items.iter().map(|item| self.schema_name(item)).collect(),
             _ => Vec::new(),
         };
         if matches!(
             core,
-            TypeExpr::Named { .. } | TypeExpr::List(_) | TypeExpr::Optional(_) | TypeExpr::Union(_)
+            TypeExpr::Named { .. }
+                | TypeExpr::List(_)
+                | TypeExpr::Array { .. }
+                | TypeExpr::Optional(_)
+                | TypeExpr::Union(_)
+                | TypeExpr::Literal(..)
         ) || base == "record"
             || check.is_some()
             || limits.is_some()
             || fields.iter().any(|f| f.limits.is_some())
         {
             Some(PirTypeCheck {
+                axes: match core {
+                    TypeExpr::Array { dims, .. } => dims.clone(),
+                    _ => Vec::new(),
+                },
+                literal: literal(core),
+                discriminator: match core {
+                    TypeExpr::Union(members) => {
+                        prpl_syntax::record_contract::Discriminator::resolve(members, |name| {
+                            self.declarations.get(name).copied()
+                        })
+                    }
+                    _ => None,
+                },
+                index: prpl_syntax::record_contract::RecordContract::resolve(core, |name| {
+                    self.declarations.get(name).copied()
+                }),
                 base,
                 alternatives,
                 type_params,
@@ -341,6 +595,7 @@ impl LowerCtx<'_> {
         let body = self.lower_block(&pd.body);
         self.vars = saved;
         PirProve {
+            line: pd.line,
             name: pd.name.clone(),
             bound,
             body,
@@ -382,7 +637,7 @@ fn expr_may_wait(expr: &PirExpr) -> bool {
             );
             is_async_mod || expr_may_wait(receiver) || args.iter().any(expr_may_wait)
         }
-        PirExpr::ForExpr(stmt) => body_may_wait(std::slice::from_ref(stmt.as_ref())),
+        PirExpr::ForExpr(stmt, _) => body_may_wait(std::slice::from_ref(stmt.as_ref())),
         PirExpr::OrElse { left, fallback, .. } => expr_may_wait(left) || expr_may_wait(fallback),
         PirExpr::Binary { left, right, .. } => expr_may_wait(left) || expr_may_wait(right),
         PirExpr::Unary { expr: inner, .. }
@@ -446,6 +701,12 @@ fn extract_fn_decorators(
                     | "doc"
                     | "pack"
                     | "align"
+                    | "pure"
+                    | "hot"
+                    | "cold"
+                    | "noalias"
+                    | "const_eval"
+                    | "verify"
                     | "memory"
                     | "pin"
                     | "bound"

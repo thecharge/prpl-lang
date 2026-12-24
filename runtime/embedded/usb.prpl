@@ -1,0 +1,85 @@
+/// Fields of the eight-byte SETUP packet, with the three words in host order.
+export type UsbSetup = {
+    request_type: int,
+    request: int,
+    value: int,
+    index: int,
+    length: int
+}
+
+fn valid_octets(data: int[]): bool {
+    for octet in data {
+        if octet < 0 || octet > 255 { return false }
+    }
+    return true
+}
+
+/// Parse the fixed header only. The request handler validates its data stage.
+export fn usb_setup(data: int[]): UsbSetup? {
+    if len(data) != 8 || !valid_octets(data) { return null }
+    return {
+        request_type: data[0],
+        request: data[1],
+        value: data[2] + 256 * data[3],
+        index: data[4] + 256 * data[5],
+        length: data[6] + 256 * data[7]
+    }
+}
+
+/// Bit seven selects IN. Bits four through six must be zero.
+export fn usb_endpoint_valid(address: int): bool {
+    return (address >= 0 && address <= 15) || (address >= 128 && address <= 143)
+}
+
+/// Include endpoint zero for control transfers.
+export fn usb_endpoint(number: int, inbound: bool): int? {
+    if number < 0 || number > 15 { return null }
+    if inbound { return 128 + number }
+    return number
+}
+
+/// Check the complete descriptor stream before returning a matching offset.
+export fn usb_descriptor_offset(data: int[], kind: int, occurrence: int): int? {
+    if kind < 1 || kind > 255 || occurrence < 0 { return null }
+    if !valid_octets(data) { return null }
+    let mut pos = 0
+    let mut seen = 0
+    let mut found = -1
+    for pos < len(data) {
+        let remaining = len(data) - pos
+        if remaining < 2 { return null }
+        let size = data[pos]
+        if size < 2 || size > remaining { return null }
+        if data[pos + 1] == kind {
+            if seen == occurrence { found = pos }
+            seen = seen + 1
+        }
+        pos = pos + size
+    }
+    if found < 0 { return null }
+    return found
+}
+
+/// Endpoint-zero address state before the device enters the configured state.
+export type UsbAddress = { active: int, pending: int? }
+
+/// A bus reset also discards a pending address change.
+export fn usb_address_reset(): UsbAddress {
+    return { active: 0, pending: null }
+}
+
+/// A new SETUP supersedes the last request. Only SET_ADDRESS can schedule a change.
+export fn usb_address_setup(state: UsbAddress, packet: UsbSetup): UsbAddress {
+    let current = { active: state.active, pending: null }
+    if packet.request_type != 0 || packet.request != 5 { return current }
+    if packet.index != 0 || packet.length != 0 { return current }
+    if packet.value < 0 || packet.value > 127 { return current }
+    return { active: state.active, pending: packet.value }
+}
+
+/// Apply a pending address only after successful completion of the status stage.
+export fn usb_address_status(state: UsbAddress, acknowledged: bool): UsbAddress {
+    let mut address = state.active
+    if acknowledged { address = state.pending or address }
+    return { active: address, pending: null }
+}

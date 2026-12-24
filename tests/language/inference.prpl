@@ -1,0 +1,59 @@
+use `std/stats` as st
+
+print(st.median([]))
+print(st.median([2.0]))
+print(st.median([3.0, 1.0, 2.0]))
+print(st.median([4.0, 1.0, 3.0, 2.0]))
+print(st.median([1.7e308, 1.7e308]))
+print(st.median([-1.7e308, 1.7e308]))
+print(st.median([5.0e-324, 5.0e-324]))
+print(st.median([1.7e308, 5.0e-324]))
+for value in [-37.0, -20.0, -9.0, -3.0, -1.0, 0.0, 1.0, 3.0, 9.0] {
+    print(st.normal_cdf(value))
+}
+
+fn correlate(x: float[], y: float[]) {
+    let pair = st.pearsonr(x, y)
+    print([pair.statistic, pair.pvalue])
+    print(pair.iterations)
+}
+
+fn fit(x: float[], y: float[]) {
+    let model = st.linregress(x, y)
+    print([model.slope, model.intercept, model.rvalue, model.pvalue, model.stderr, model.intercept_stderr])
+    print(model.iterations)
+}
+
+fn welch(x: float[], y: float[]) {
+    let sample = st.ttest_ind(x, y)
+    print([sample.statistic, sample.df, sample.pvalue])
+    print(sample.iterations)
+}
+
+let x = [4.0, 3.0, 6.0, 1.0, 8.0, 0.0, -4.0, 7.0]
+let y = [2.0, 8.0, 3.0, 4.0, 7.0, 3.0, 1.0, 6.0]
+let a = for i in 0..1024 { yield float(i % 41) - 19.0 }
+let b = for i in 0..1024 { yield float(i * 19 % 23) + a[i] * 0.05 }
+let values = [1.0, 2.0, 3.0]
+correlate(values, [3.0, 2.0, 1.0])
+correlate([1.0, 3.0], [3.0, 7.0])
+correlate(x, y)
+correlate(a, b)
+correlate([1.0e300, 2.0e300, 3.0e300], [2.0e-300, -1.0e-300, 3.0e-300])
+fit([0.0, 1.0, 2.0], [1.0, 3.0, 5.0])
+fit(x, y)
+fit(a, b)
+fit([1.0, 3.0], [3.0, 7.0])
+fit(values, [4.0, 4.0, 4.0])
+welch([1.0, 3.0], [0.0, 2.0, 4.0])
+welch(x, y[..5])
+welch(x, values)
+welch(a, b)
+welch([0.0, 0.0], [1.0e-300, 2.0e-300, 3.0e-300])
+welch([1.0e300, 2.0e300, 3.0e300], [4.0e300, 5.0e300])
+print(st.zscore([1.0, 3.0]))
+print(st.zscore([1.0e300, 2.0e300, 3.0e300]))
+print(st.zscore([1.0e-300, 2.0e-300, 3.0e-300]))
+print(st.zscore(x))
+print(x)
+print(y)

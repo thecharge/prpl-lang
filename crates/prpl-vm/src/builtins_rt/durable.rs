@@ -41,7 +41,7 @@ impl Vm<'_> {
                 prpl_diag::runtime::UNIT_IO,
             )));
         }
-        let [Value::Text(path)] = args else {
+        let [Value::Text(path) | Value::JsonText(path)] = args else {
             return Ok(Value::Bool(false));
         };
         if path.is_empty() || self.cfg.uses_virtual_files() {
@@ -59,7 +59,7 @@ impl Vm<'_> {
     }
 
     pub(super) fn modified_seconds(&self, args: &[Value], line: usize) -> Result<Value, Control> {
-        let [Value::Text(path)] = args else {
+        let [Value::Text(path) | Value::JsonText(path)] = args else {
             return Ok(Value::Int(-1));
         };
         let ReadTarget::Path(path) = self.resolve_read_target(path, line)? else {
@@ -76,7 +76,7 @@ impl Vm<'_> {
 
     pub(super) fn file_digest(&self, args: &[Value], line: usize) -> Result<Value, Control> {
         use sha2::{Digest, Sha256};
-        let [Value::Text(path)] = args else {
+        let [Value::Text(path) | Value::JsonText(path)] = args else {
             return Ok(io_error(prpl_diag::native::MISSING_FILE_PATH));
         };
         let mut digest = Sha256::new();
@@ -144,7 +144,7 @@ impl Vm<'_> {
         if self.cfg.uses_virtual_files() {
             let mut combined = String::new();
             for item in items {
-                let Value::Text(source) = item else {
+                let (Value::Text(source) | Value::JsonText(source)) = item else {
                     return Ok(io_error(prpl_diag::native::INVALID_WRITE_MODE));
                 };
                 let ReadTarget::Virtual(data) = self.resolve_read_target(source, line)? else {
@@ -163,7 +163,7 @@ impl Vm<'_> {
         };
         let mut sources = Vec::with_capacity(items.len());
         for item in items {
-            let Value::Text(source) = item else {
+            let (Value::Text(source) | Value::JsonText(source)) = item else {
                 return Ok(io_error(prpl_diag::native::INVALID_WRITE_MODE));
             };
             let ReadTarget::Path(source) = self.resolve_read_target(source, line)? else {

@@ -3,14 +3,26 @@
 use super::ops::{apply_binary, make_float_value};
 use super::{Control, Vm};
 use crate::methods::{eval_value_attr, resolve_signed_index};
+use crate::value::Bindings;
 use crate::value::{Value, VmFault, show_value, size_of_value};
 use indexmap::IndexMap;
 use prpl_syntax::ast::{
     BinOp, Expr, IndexItem, LambdaBody, OrAction, Pattern, RecordFieldInit, StrPart, TypeExpr,
     UnaryOp,
 };
-use prpl_syntax::bindings::Bindings;
 use prpl_syntax::primary::Primary;
+
+type Arguments = (Vec<Value>, Vec<Option<String>>);
+
+fn needs_syntax(callee: &Expr) -> bool {
+    match callee {
+        Expr::Ident { name, .. } => matches!(name.as_str(), "sizeof" | "offsetof"),
+        Expr::Field { value, .. } => {
+            matches!(value.as_ref(), Expr::Ident { name, .. } if matches!(name.as_str(), "mem" | "gpu"))
+        }
+        _ => false,
+    }
+}
 
 impl Vm<'_> {
     pub(crate) fn eval_expr(&mut self, expr: &Expr) -> Result<Value, Control> {
@@ -38,18 +50,22 @@ impl Vm<'_> {
                 inclusive,
                 line,
             } => self.eval_range(start, end, *inclusive, *line),
-            Expr::Field { value, field, .. } => self.eval_field(value, field),
+            Expr::Field {
+                value, field, line, ..
+            } => self.eval_field(value, field, *line),
             Expr::Index {
                 value,
                 indices,
                 line,
             } => self.eval_index(value, indices, *line),
             Expr::As { expr, ty, .. } => self.eval_as(expr, ty),
-            Expr::Or { left, action, line } => self.eval_or(left, action, *line),
+            Expr::Or {
+                left, action, line, ..
+            } => self.eval_or(left, action, *line),
             Expr::Is { expr, target, .. } => self.eval_is(expr, target),
             Expr::Pipe { left, right, line } => self.eval_pipe(left, right, *line),
-            Expr::Call { callee, args, line } => self.eval_call(callee, args, *line),
-            Expr::Lambda { params, body, .. } => Ok(self.make_closure(params, body)),
+            Expr::Call { callee, args, line } => self.eval_call(callee, None, args, *line),
+            Expr::Lambda { params, body, line } => Ok(self.make_closure(params, body, *line)),
             Expr::For { kind, body, line } => self.eval_for(kind, body, *line),
             Expr::Int { .. }
             | Expr::Float { .. }
@@ -80,7 +96,10 @@ impl Vm<'_> {
     }
 
     fn eval_as(&mut self, expr: &Expr, ty: &prpl_syntax::ast::TypeExpr) -> Result<Value, Control> {
-        let v = self.eval_expr(expr)?;
+        let v = match self.integer_literal(expr, ty) {
+            Some(v) => v,
+            None => self.eval_expr(expr)?,
+        };
         Ok(self.validate_as(v, ty, ""))
     }
 
@@ -127,10 +146,17 @@ impl Vm<'_> {
     fn eval_str(&mut self, parts: &[StrPart], line: usize) -> Result<Value, Control> {
         let mut out = String::new();
         for p in parts {
-            match p {
-                StrPart::Literal(s) => out.push_str(s),
-                StrPart::Interp(e) => out.push_str(&show_value(&self.eval_expr(e)?)),
-            }
+            let rendered;
+            let fragment = match p {
+                StrPart::Literal(s) => s.as_str(),
+                StrPart::Interp(e) => {
+                    rendered = show_value(&self.eval_expr(e)?);
+                    &rendered
+                }
+            };
+            let size = out.len().saturating_add(fragment.len()).saturating_add(16);
+            self.check_alloc(u64::try_from(size).unwrap_or(u64::MAX), line)?;
+            out.push_str(fragment);
         }
         let val = Value::Text(out);
         self.charge_alloc(size_of_value(&val), line)?;
@@ -142,8 +168,10 @@ impl Vm<'_> {
         for (spread, item) in items {
             let v = self.eval_expr(item)?;
             if *spread && let Value::List(sub) = v {
+                self.check_collection(out.len() + sub.len(), line)?;
                 out.extend(sub);
             } else {
+                self.check_collection(out.len() + 1, line)?;
                 out.push(v);
             }
         }
@@ -165,10 +193,13 @@ impl Vm<'_> {
                 RecordFieldInit::Field { name, value } => {
                     let checked =
                         self.eval_record_field(value, guards.get(&index), binding_line)?;
+                    self.check_collection(map.len() + usize::from(!map.contains_key(name)), line)?;
                     map.insert(name.clone(), checked);
                 }
                 RecordFieldInit::Spread(e) => {
                     if let Value::Record(sub) = self.eval_expr(e)? {
+                        let added = sub.keys().filter(|key| !map.contains_key(*key)).count();
+                        self.check_collection(map.len() + added, line)?;
                         map.extend(sub);
                     }
                 }
@@ -176,6 +207,14 @@ impl Vm<'_> {
         }
         let val = Value::Record(map);
         self.charge_alloc(size_of_value(&val), line)?;
+        if fields
+            .iter()
+            .any(|f| matches!(f, RecordFieldInit::Spread(_)))
+            && let Some(plan) =
+                prpl_syntax::range_guard::Guard::merged(fields, |e| self.inferred_guard(e))
+        {
+            crate::validate::guards::check(&plan, &val, &[], line)?;
+        }
         Ok(val)
     }
 
@@ -204,8 +243,22 @@ impl Vm<'_> {
 
     fn eval_unary(&mut self, op: UnaryOp, expr: &Expr, line: usize) -> Result<Value, Control> {
         let v = self.eval_expr(expr)?;
+        if matches!(op, UnaryOp::Neg | UnaryOp::Complement)
+            && let Some(format) = self.operand_bits(expr).filter(|f| f.needs_word())
+        {
+            return super::words::unary(op, format, &v, line);
+        }
         match (op, v) {
             (UnaryOp::Not, Value::Bool(b)) => Ok(Value::Bool(!b)),
+            (UnaryOp::Complement, Value::Int(n)) => Ok(Value::Int(
+                self.operand_bits(expr)
+                    .map_or(!n, |bits| bits.normalize(!n)),
+            )),
+            (UnaryOp::Complement, _) => Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F002,
+                line,
+                prpl_diag::native::EXPECTED_INT,
+            ))),
             (UnaryOp::Neg, Value::Int(n)) => n.checked_neg().map(Value::Int).ok_or_else(|| {
                 Control::Fault(VmFault::new(
                     prpl_diag::code::F002,
@@ -241,7 +294,12 @@ impl Vm<'_> {
         self.range_values(lo, hi, inclusive, line)
     }
 
-    fn eval_field(&mut self, value: &Expr, field: &str) -> Result<Value, Control> {
+    fn eval_field(&mut self, value: &Expr, field: &str, line: usize) -> Result<Value, Control> {
+        if let Some((_, Some(code))) = prpl_check::soundness::registry::constant(value, field)
+            && self.lexical_value("iso").is_none()
+        {
+            return Ok(Value::Text(code.to_owned()));
+        }
         if let Expr::Ident { name, .. } = value
             && self.enums.contains_key(name)
         {
@@ -262,7 +320,12 @@ impl Vm<'_> {
         {
             return Ok(member.clone());
         }
-        match self.eval_expression_value(value)? {
+        let receiver = self.eval_expression_value(value)?;
+        Self::field_value(receiver, field, line)
+    }
+
+    fn field_value(receiver: Value, field: &str, line: usize) -> Result<Value, Control> {
+        match receiver {
             Value::Record(map) => {
                 if let Some(v) = map.get(field) {
                     Ok(v.clone())
@@ -279,21 +342,25 @@ impl Vm<'_> {
                     Ok(fields.get(field).cloned().unwrap_or(Value::Null))
                 }
             }
+            Value::Int(n) if field == "abs" => n.checked_abs().map(Value::Int).ok_or_else(|| {
+                Control::Fault(VmFault::new(
+                    prpl_diag::code::F002,
+                    line,
+                    prpl_diag::runtime::INTEGER_OVERFLOW,
+                ))
+            }),
             other => Ok(eval_value_attr(&other, field).unwrap_or(Value::Null)),
         }
     }
 
     fn eval_pipe(&mut self, left: &Expr, right: &Expr, line: usize) -> Result<Value, Control> {
-        let lhs = self.eval_expr(left)?;
-        if let Expr::Call { callee, args, .. } = right {
-            let mut eval_args = vec![lhs];
-            for (_, a) in args {
-                eval_args.push(self.eval_expr(a)?);
-            }
-            self.eval_call_values(callee, eval_args, line)
-        } else {
-            self.eval_call_values(right, vec![lhs], line)
-        }
+        let (callee, tail) = match right {
+            Expr::Call { callee, args, .. } => (callee.as_ref(), args.as_slice()),
+            _ => (right, &[][..]),
+        };
+        // Keep the argument expressions. Their binding identities and spread
+        // markers are part of the call contract, including through a pipe.
+        self.eval_call(callee, Some(left), tail, line)
     }
 
     // User functions accept packed lists. Spreads and builtins still consume ordinary lists.
@@ -310,55 +377,154 @@ impl Vm<'_> {
     fn eval_call(
         &mut self,
         callee: &Expr,
+        head: Option<&Expr>,
         args: &[(bool, Expr)],
         line: usize,
     ) -> Result<Value, Control> {
-        if let Some(value) = self.eval_intrinsic(callee, args, line)? {
+        let receiver = self.eval_receiver(callee)?;
+        let callback = self.local_callback(callee).cloned();
+        if callback.is_none()
+            && receiver.is_none()
+            && let Some(value) = self.eval_intrinsic(callee, head, args, line)?
+        {
             return Ok(value);
         }
-        let mut eval_args = Vec::new();
-        let mut arg_idents: Vec<Option<String>> = Vec::new();
-        for (spread, a) in args {
-            let v = self.eval_argument(callee, a, *spread)?;
-            if *spread && let Value::List(sub) = v {
-                for item in sub {
-                    eval_args.push(item);
-                    arg_idents.push(None);
-                }
-            } else {
-                arg_idents.push(match a {
-                    Expr::Ident { name, .. } => Some(name.clone()),
-                    _ => None,
-                });
-                eval_args.push(v);
-            }
+        let (mut eval_args, arg_idents) = self.eval_arguments(callee, head, args)?;
+        if let Some(target) = callback {
+            return self.invoke_value(target, eval_args, line);
         }
         if let Expr::Ident { name, .. } = callee
             && let Some(overloads) = self.functions.get(name)
             && let Some(fd) = self.select_overload(overloads, &eval_args)
             && fd.params.iter().any(|p| p.is_mut)
         {
+            // A mutable argument names a binding. A later expression can
+            // change it before entry. Immutable arguments keep their snapshots.
+            self.refresh_mutable_arguments(&fd, &arg_idents, &mut eval_args);
             return self.invoke_fn_with_mut(&fd, &eval_args, &arg_idents, line);
         }
-        self.eval_call_values(callee, eval_args, line)
+        let guard = self.list_change_guard(callee);
+        let result = self.eval_call_values(callee, receiver, eval_args, line)?;
+        if let Some(plan) = guard {
+            crate::validate::guards::check(&plan, &result, &[], line)?;
+        }
+        Ok(result)
+    }
+
+    fn eval_arguments(
+        &mut self,
+        callee: &Expr,
+        head: Option<&Expr>,
+        args: &[(bool, Expr)],
+    ) -> Result<Arguments, Control> {
+        let n = args.len() + usize::from(head.is_some());
+        let mut values = Vec::with_capacity(n);
+        let mut names = Vec::with_capacity(n);
+        let first = head.into_iter().map(|e| (false, e));
+        for (spread, expr) in first.chain(args.iter().map(|(sp, e)| (*sp, e))) {
+            let value = self.eval_argument(callee, expr, spread)?;
+            if spread && let Value::List(items) = value {
+                values.extend(items);
+                names.resize(values.len(), None);
+            } else {
+                names.push(match expr {
+                    Expr::Ident { name, .. } => Some(name.clone()),
+                    _ => None,
+                });
+                values.push(value);
+            }
+        }
+        let builtin = matches!(callee, Expr::Ident { name, .. }
+            if !self.functions.contains_key(name) && self.lexical_value(name).is_none());
+        if let Some((index, item)) =
+            prpl_syntax::range_guard::Guard::callback_item(callee, head, args, builtin, |source| {
+                self.inferred_guard(source)
+            })
+            && let Some(Value::Closure { params, .. }) = values.last_mut()
+            && let Some((_, plan)) = params.get_mut(index)
+        {
+            *plan = Some(item);
+        }
+        Ok((values, names))
+    }
+
+    // Ordinary arguments keep their value at evaluation time. A writable
+    // slot is borrowed only on entry, after all argument effects have run.
+    fn refresh_mutable_arguments(
+        &self,
+        fd: &prpl_syntax::ast::FnDecl,
+        names: &[Option<String>],
+        values: &mut [Value],
+    ) {
+        for (index, param) in fd.params.iter().enumerate() {
+            if param.is_mut
+                && let Some(Some(binding)) = names.get(index)
+                && let Some(current) = self.lookup(binding)
+            {
+                values[index] = current;
+            }
+        }
+    }
+
+    fn eval_receiver(&mut self, callee: &Expr) -> Result<Option<Value>, Control> {
+        let Expr::Field { value, .. } = callee else {
+            return Ok(None);
+        };
+        if let Expr::Ident { name, span, .. } = value.as_ref() {
+            // Module and enum names have no local receiver.
+            if span.is_some_and(|s| {
+                self.standard_receivers
+                    .get(name)
+                    .is_some_and(|spans| spans.contains(&s))
+            }) {
+                return Ok(None);
+            }
+            return Ok(self.lookup(name).map(Value::materialize));
+        }
+        self.eval_expr(value).map(Some)
     }
 
     fn eval_intrinsic(
         &mut self,
         callee: &Expr,
+        head: Option<&Expr>,
         args: &[(bool, Expr)],
         line: usize,
     ) -> Result<Option<Value>, Control> {
+        // Only syntax-sensitive intrinsics need an owned argument slice.
+        // Ordinary pipelines borrow the previous stage without cloning its tree.
+        let combined;
+        let args = if let Some(value) = head {
+            if !needs_syntax(callee) {
+                return Ok(None);
+            }
+            combined = std::iter::once((false, value.clone()))
+                .chain(args.iter().cloned())
+                .collect::<Vec<_>>();
+            &combined[..]
+        } else {
+            args
+        };
         if let Expr::Field { value, field, .. } = callee
             && let Expr::Ident { name, .. } = value.as_ref()
         {
-            if name == "mem" && field == "limit" {
-                return self.eval_mem_limit(args, line).map(Some);
-            }
-            if name == "gpu" && field == "run" {
-                return self.eval_gpu_run(args, line).map(Some);
+            match (name.as_str(), field.as_str()) {
+                ("map", "get" | "has" | "len") => return self.map_read(field, args),
+                ("set", "has" | "len") => return self.set_read(field, args),
+                ("mem", "limit") => return self.eval_mem_limit(args, line).map(Some),
+                ("gpu", "run") => return self.eval_gpu_run(args, line).map(|_| Some(Value::Void)),
+                ("gpu", "dispatch") => return self.eval_gpu_dispatch(args, line).map(Some),
+                _ => {}
             }
         }
+        self.eval_layout_query(callee, args)
+    }
+
+    fn eval_layout_query(
+        &mut self,
+        callee: &Expr,
+        args: &[(bool, Expr)],
+    ) -> Result<Option<Value>, Control> {
         if let Expr::Ident { name, .. } = callee {
             if name == "sizeof"
                 && let Some((_, Expr::Ident { name: tname, .. })) = args.first()
@@ -376,10 +542,15 @@ impl Vm<'_> {
         Ok(None)
     }
 
-    fn make_closure(&self, params: &[(Pattern, Option<TypeExpr>)], body: &LambdaBody) -> Value {
+    fn make_closure(
+        &self,
+        params: &[(Pattern, Option<TypeExpr>)],
+        body: &LambdaBody,
+        declaration: usize,
+    ) -> Value {
         use prpl_syntax::visitor::AstVisitor;
         let mut captures = Captures {
-            scopes: &self.scopes,
+            vm: self,
             env: Bindings::default(),
         };
         match body {
@@ -388,9 +559,18 @@ impl Vm<'_> {
         }
         let env = captures.env;
         Value::Closure {
-            params: params.iter().map(|(p, _)| p.clone()).collect(),
+            params: params
+                .iter()
+                .map(|(p, annotation)| {
+                    let plan = annotation.as_ref().and_then(|ty| {
+                        prpl_syntax::range_guard::Guard::compile(ty, |name| self.records.get(name))
+                    });
+                    (p.clone(), plan)
+                })
+                .collect(),
+            declaration,
             body: body.clone(),
-            env,
+            env: Box::new(env),
         }
     }
 
@@ -401,18 +581,10 @@ impl Vm<'_> {
         right: &Expr,
         line: usize,
     ) -> Result<Value, Control> {
-        if op == BinOp::And {
+        if matches!(op, BinOp::And | BinOp::Or) {
             let lv = self.eval_expr(left)?;
-            return if lv == Value::Bool(false) {
-                Ok(Value::Bool(false))
-            } else {
-                self.eval_expr(right)
-            };
-        }
-        if op == BinOp::Or {
-            let lv = self.eval_expr(left)?;
-            return if lv == Value::Bool(true) {
-                Ok(Value::Bool(true))
+            return if lv == Value::Bool(op == BinOp::Or) {
+                Ok(lv)
             } else {
                 self.eval_expr(right)
             };
@@ -424,6 +596,22 @@ impl Vm<'_> {
         }
         let lv = self.eval_expr(left)?;
         let rv = self.eval_expr(right)?;
+        if let BinOp::Bit(bit) = op
+            && let Some(narrow) = self.operand_bits(left)
+        {
+            return super::bits::binary(bit, narrow, &lv, &rv, line);
+        }
+        if op.is_arithmetic() {
+            let ranks = (self.array_rank(left), self.array_rank(right));
+            if ranks != (0, 0) {
+                return super::arrays::broadcast(op, &lv, &rv, ranks, line);
+            }
+            if op != BinOp::Div
+                && let Some(format) = self.operand_bits(left).filter(|f| f.needs_word())
+            {
+                return super::words::binary(op, Some(format), &lv, &rv, line);
+            }
+        }
         apply_binary(op, &lv, &rv, line)
     }
 
@@ -431,7 +619,7 @@ impl Vm<'_> {
         let Expr::Ident { name, .. } = expr else {
             return None;
         };
-        self.scopes.iter().rev().find_map(|scope| scope.get(name))
+        self.lexical_value(name)
     }
 
     // Computed indices can mutate the source. Keep their usual snapshot semantics.
@@ -522,6 +710,17 @@ impl Vm<'_> {
         Ok(u)
     }
 
+    fn record_key(&mut self, index: &Expr, line: usize) -> Result<String, Control> {
+        let (Value::Text(key) | Value::JsonText(key)) = self.eval_expr(index)? else {
+            return Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F003,
+                line,
+                prpl_diag::native::INDEX_MUST_BE_TEXT,
+            )));
+        };
+        Ok(key)
+    }
+
     fn eval_index_axes(
         &mut self,
         base: Value,
@@ -532,6 +731,11 @@ impl Vm<'_> {
             return Ok(base);
         };
         match (base, first) {
+            (Value::Record(mut fields), IndexItem::Single(index)) => {
+                let key = self.record_key(index, line)?;
+                let item = fields.swap_remove(&key).unwrap_or(Value::Null);
+                self.eval_index_axes(item, rest, line)
+            }
             (Value::FloatList(xs), IndexItem::Single(index)) => {
                 let at = self.list_index(index, xs.len(), line)?;
                 self.eval_index_axes(Value::Float(xs[at]), rest, line)
@@ -543,22 +747,9 @@ impl Vm<'_> {
                 let elem = xs[self.list_index(idx_expr, xs.len(), line)?].clone();
                 self.eval_index_axes(elem, rest, line)
             }
-            (Value::Text(s), IndexItem::Single(idx_expr)) => {
-                let Value::Int(i) = self.eval_expr(idx_expr)? else {
-                    return Err(Control::Fault(VmFault::new(
-                        prpl_diag::code::F003,
-                        line,
-                        prpl_diag::native::INDEX_MUST_BE_INT,
-                    )));
-                };
+            (Value::Text(s) | Value::JsonText(s), IndexItem::Single(idx_expr)) => {
                 let chars: Vec<char> = s.chars().collect();
-                let u = resolve_signed_index(i, chars.len()).ok_or_else(|| {
-                    Control::Fault(VmFault::new(
-                        prpl_diag::code::F003,
-                        line,
-                        prpl_diag::runtime::index_bounds(i, chars.len()),
-                    ))
-                })?;
+                let u = self.list_index(idx_expr, chars.len(), line)?;
                 Ok(Value::Text(chars[u].to_string()))
             }
             (
@@ -579,7 +770,7 @@ impl Vm<'_> {
                 line,
             ),
             (
-                Value::Text(s),
+                Value::Text(s) | Value::JsonText(s),
                 IndexItem::Slice {
                     start,
                     end,
@@ -625,6 +816,18 @@ impl Vm<'_> {
         Ok(Value::List(out))
     }
 
+    fn eval_fallback(&mut self, left: &Expr, def: &Expr, line: usize) -> Result<Value, Control> {
+        let value = self.eval_expr(def)?;
+        if let Some(guard) = prpl_syntax::range_guard::Guard::handled_result(
+            left,
+            |n| self.result_type(n),
+            |n| self.records.get(n),
+        ) {
+            crate::validate::guards::check(&guard, &value, &[], line)?;
+        }
+        Ok(value)
+    }
+
     fn eval_or(&mut self, left: &Expr, action: &OrAction, line: usize) -> Result<Value, Control> {
         let v = self.eval_expr(left)?;
         let is_error_enum =
@@ -633,7 +836,7 @@ impl Vm<'_> {
             return Ok(v);
         }
         match action {
-            OrAction::Default(def) => self.eval_expr(def),
+            OrAction::Default(def) => self.eval_fallback(left, def, line),
             OrAction::Return(opt) => {
                 let ret = match opt {
                     Some(e) => self.eval_expr(e)?,
@@ -709,24 +912,19 @@ fn make_int_value(value: i64, unit: Option<&str>) -> Value {
 
 // Capture only referenced names, including assignment targets and nested lambdas.
 // A memory boundary inside a loop must not copy the caller's entire batch.
-struct Captures<'a> {
-    scopes: &'a [Bindings<Value>],
+struct Captures<'a, 'vm> {
+    vm: &'a Vm<'vm>,
     env: Bindings<Value>,
 }
 
-impl prpl_syntax::visitor::AstVisitor for Captures<'_> {
+impl prpl_syntax::visitor::AstVisitor for Captures<'_, '_> {
     fn visit_expr(&mut self, expr: &Expr) {
         if let Expr::Ident { name, .. } = expr {
             if self.env.contains_key(name) {
                 return;
             }
-            for scope in self.scopes.iter().rev() {
-                if let Some(value) = scope.get(name) {
-                    if let Some(limits) = scope.limits(name) {
-                        self.env.insert_bounded(name.clone(), value.clone(), limits);
-                    } else {
-                        self.env.insert(name.clone(), value.clone());
-                    }
+            for scope in self.vm.lexical_scopes() {
+                if self.env.capture(scope, name) {
                     break;
                 }
             }

@@ -5,7 +5,7 @@
 //! PIR functions to verified Cranelift CLIF SSA IR and native host x86-64/ARM64 ELF/Mach-O/COFF
 //! object code under `#![forbid(unsafe_code)]`. Because `#![forbid(unsafe_code)]` forbids
 //! casting raw JIT memory to function pointers in-process, runtime evaluation executes via
-//! `prpl-vm` (preserving 100% conformance parity and `F001`–`F009` faults) while hot functions
+//! `prpl-vm` with the complete program and its configuration while hot functions
 //! are compiled to verified CLIF IR and native machine-code object artifacts.
 
 pub mod clif_compiler;
@@ -110,7 +110,7 @@ impl TierUpJitEngine {
     }
 
     /// Execute any full PRPL program (`Level 1–3`) with automatic Cranelift tier-up
-    /// of hot functions and 100% conformance parity against `prpl-vm`.
+    /// of supported hot functions. The VM executes code outside the integer tier.
     pub fn run_program_with_tier_up(
         &mut self,
         program: &Program,
@@ -223,10 +223,10 @@ impl PirRunner<'_> {
                 let v = self.eval_expr(value, env)?;
                 env.insert(name.clone(), v);
             }
-            PirStmt::Assign { name, op, value } => {
-                let rhs = self.eval_expr(value, env)?;
-                let cur = *env.get(name).unwrap_or(&0);
-                env.insert(name.clone(), apply_assign(*op, cur, rhs)?);
+            PirStmt::Assign {
+                name, op, value, ..
+            } => {
+                self.assign(name, *op, value, env)?;
             }
             PirStmt::If {
                 cond,
@@ -240,9 +240,10 @@ impl PirRunner<'_> {
                 var,
                 start,
                 end,
+                inclusive,
                 body,
             } => {
-                return self.exec_range(var, start, end, body, env);
+                return self.exec_range(var, start, end, *inclusive, body, env);
             }
             PirStmt::While { cond, body } => return self.exec_while(cond, body, env),
             PirStmt::Return(opt) => {
@@ -256,9 +257,28 @@ impl PirRunner<'_> {
                 return self.check_assertion(cond, message, env).map(|()| None);
             }
             PirStmt::Expr(expr) => return self.eval_expr(expr, env).map(|_| None),
-            _ => {}
+            PirStmt::AssignTarget { line, .. } => {
+                return Err(format!(
+                    prpl_diag::error_text!(unsupported_cranelift_store),
+                    line
+                ));
+            }
+            _ => return Err(prpl_diag::error_text!(unsupported_cranelift_statement).to_owned()),
         }
         Ok(None)
+    }
+
+    fn assign(
+        &mut self,
+        name: &str,
+        op: AssignOp,
+        value: &PirExpr,
+        env: &mut Locals,
+    ) -> Result<(), String> {
+        let rhs = self.eval_expr(value, env)?;
+        let cur = binding(env, name)?;
+        env.insert(name.to_owned(), apply_assign(op, cur, rhs)?);
+        Ok(())
     }
 
     fn exec_range(
@@ -266,11 +286,13 @@ impl PirRunner<'_> {
         var: &str,
         start: &PirExpr,
         end: &PirExpr,
+        inclusive: bool,
         body: &[PirStmt],
         env: &mut Locals,
     ) -> Result<Option<i64>, String> {
-        let range = self.eval_expr(start, env)?..self.eval_expr(end, env)?;
-        for index in range {
+        let lo = self.eval_expr(start, env)?;
+        let hi = self.eval_expr(end, env)?;
+        for index in (lo..hi).chain((inclusive && lo <= hi).then_some(hi)) {
             env.insert(var.to_owned(), index);
             if let Some(result) = self.exec_stmts(body, env)? {
                 return Ok(Some(result));
@@ -296,39 +318,71 @@ impl PirRunner<'_> {
     fn check_assertion(
         &mut self,
         cond: &PirExpr,
-        message: &str,
+        message: &PirExpr,
         env: &Locals,
     ) -> Result<(), String> {
-        if self.eval_expr(cond, env)? == 0 {
+        let passed = self.eval_expr(cond, env)? != 0;
+        let message = match message {
+            PirExpr::Text(text) => text.clone(),
+            PirExpr::Format(parts) => self.format_parts(parts, env)?,
+            other => self.eval_expr(other, env)?.to_string(),
+        };
+        if !passed {
             return Err(format!(prpl_diag::error_text!(runtime_message), message));
         }
         Ok(())
     }
 
     fn print_parts(&mut self, parts: &[PirPrintPart], env: &Locals) -> Result<(), String> {
-        for part in parts {
-            match part {
-                PirPrintPart::Lit(s) => self.stdout.push_str(s),
-                PirPrintPart::Expr(expr, ty) => {
-                    let v = self.eval_expr(expr, env)?;
-                    if matches!(ty, prpl_check::Ty::Bool) {
-                        let _ = write!(self.stdout, "{}", v != 0);
-                    } else {
-                        let _ = write!(self.stdout, "{v}");
-                    }
-                }
-            }
-        }
+        let value = self.format_parts(parts, env)?;
+        self.stdout.push_str(&value);
         self.stdout.push('\n');
         Ok(())
     }
 
+    fn format_parts(&mut self, parts: &[PirPrintPart], env: &Locals) -> Result<String, String> {
+        let mut value = String::new();
+        for part in parts {
+            match part {
+                PirPrintPart::Lit(s) => value.push_str(s),
+                PirPrintPart::Expr(expr, ty) => {
+                    let v = self.eval_expr(expr, env)?;
+                    if matches!(ty, prpl_check::Ty::Bool) {
+                        let _ = write!(value, "{}", v != 0);
+                    } else {
+                        let _ = write!(value, "{v}");
+                    }
+                }
+            }
+        }
+        Ok(value)
+    }
+
     fn eval_expr(&mut self, expr: &PirExpr, env: &Locals) -> Result<i64, String> {
         match expr {
+            PirExpr::CheckContract {
+                expr,
+                guard,
+                fallible: false,
+                line,
+            } => {
+                let (lo, hi) = guard
+                    .word()
+                    .and_then(prpl_syntax::bitwise::IntFormat::narrow_bounds)
+                    .ok_or_else(|| {
+                        prpl_diag::error_text!(unsupported_cranelift_value).to_owned()
+                    })?;
+                let value = self.eval_expr(expr, env)?;
+                if (lo..=hi).contains(&value) {
+                    Ok(value)
+                } else {
+                    Err(prpl_diag::runtime::integer_range_error(*line))
+                }
+            }
             PirExpr::Int(n) => Ok(*n),
             PirExpr::Bool(b) => Ok(i64::from(*b)),
-            PirExpr::Var(n, _) => Ok(*env.get(n).unwrap_or(&0)),
-            PirExpr::Unary { op, expr } => self.eval_unary(*op, expr, env),
+            PirExpr::Var(n, prpl_check::Ty::Int | prpl_check::Ty::Bool) => binding(env, n),
+            PirExpr::Unary { op, expr, .. } => self.eval_unary(*op, expr, env),
             PirExpr::Binary {
                 op, left, right, ..
             } => self.eval_binary(*op, left, right, env),
@@ -346,7 +400,7 @@ impl PirRunner<'_> {
                 self.eval_expr(branch, env)
             }
             PirExpr::Call { callee, args, .. } => self.call(callee, args, env),
-            _ => Ok(0),
+            _ => Err(prpl_diag::error_text!(unsupported_cranelift_value).to_owned()),
         }
     }
 
@@ -357,6 +411,7 @@ impl PirRunner<'_> {
                 .checked_neg()
                 .ok_or_else(|| prpl_diag::error_text!(integer_overflow).to_owned()),
             UnaryOp::Not => Ok(i64::from(v == 0)),
+            UnaryOp::Complement => Ok(!v),
         }
     }
 
@@ -387,6 +442,15 @@ impl PirRunner<'_> {
             .get(callee)
             .copied()
             .ok_or_else(|| format!(prpl_diag::error_text!(unknown_function), callee))?;
+        if function.params.len() != values.len()
+            || function.has_rest_param
+            || function.mut_params.iter().any(|m| *m)
+        {
+            return Err(format!(
+                prpl_diag::error_text!(unsupported_cranelift_function),
+                callee
+            ));
+        }
         self.engine.record_calls(function, 1, self.peers);
         let mut local = function
             .params
@@ -396,6 +460,12 @@ impl PirRunner<'_> {
             .collect();
         Ok(self.exec_stmts(&function.body, &mut local)?.unwrap_or(0))
     }
+}
+
+fn binding(env: &Locals, name: &str) -> Result<i64, String> {
+    env.get(name)
+        .copied()
+        .ok_or_else(|| format!(prpl_diag::error_text!(missing_cranelift_binding), name))
 }
 
 fn apply_assign(op: AssignOp, cur: i64, rhs: i64) -> Result<i64, String> {
@@ -415,20 +485,25 @@ fn apply_assign(op: AssignOp, cur: i64, rhs: i64) -> Result<i64, String> {
     }
 }
 
+fn remainder_error(divisor: i64) -> String {
+    let code = if divisor == 0 {
+        prpl_diag::code::F004
+    } else {
+        prpl_diag::code::F002
+    };
+    prpl_diag::runtime::division_error(code)
+}
+
 fn eval_bin(op: BinOp, l: i64, r: i64) -> Result<i64, String> {
     match op {
+        BinOp::Bit(bit) => bit
+            .apply(l, r)
+            .ok_or_else(|| prpl_diag::runtime::shift_error(bit.count_message())),
         BinOp::Add => apply_assign(AssignOp::Add, l, r),
         BinOp::Sub => apply_assign(AssignOp::Sub, l, r),
         BinOp::Mul => apply_assign(AssignOp::Mul, l, r),
         BinOp::Div => apply_assign(AssignOp::Div, l, r),
-        BinOp::Rem => l.checked_rem(r).ok_or_else(|| {
-            let code = if r == 0 {
-                prpl_diag::code::F004
-            } else {
-                prpl_diag::code::F002
-            };
-            prpl_diag::runtime::division_error(code)
-        }),
+        BinOp::Rem => l.checked_rem(r).ok_or_else(|| remainder_error(r)),
         BinOp::Eq => Ok(i64::from(l == r)),
         BinOp::Ne => Ok(i64::from(l != r)),
         BinOp::Lt => Ok(i64::from(l < r)),

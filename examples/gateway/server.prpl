@@ -1,8 +1,11 @@
 use `std/board`
 use `std/http`
+use `std/iso`
+use `std/json`
 use `std/mem`
-
-type Response = { status: int, content_type: text, body: text }
+use `std/queue`
+use `std/text`
+use `std/time`
 
 type GatewayConfig = {
     listen: text,
@@ -12,6 +15,8 @@ type GatewayConfig = {
 }
 
 let config_store: Board<text> = board.open()
+let counters: Board<int> = board.open()
+let selections: Ring<record> = queue.ring(32)
 
 fn env_or(name: text, fallback: text): text {
     let value = env(name) or ``
@@ -28,30 +33,156 @@ fn load_config(args: text[]): GatewayConfig {
     return { listen: listen, primary: primary, backup: backup, max_requests: max_requests }
 }
 
-@idempotent
-@retry(2)
-@span(`gateway.forward`)
-fn forward_to(upstream: text, path: text): Response? {
-    let url = `http://{upstream}{path}`
-    let res = http.get(url) or return null
+// Transfer bytes through the text API without decoding them as UTF-8.
+fn asset(url: text, label: text, attempts: int): record? {
+    let res = http.fetch(url, { response_base64: true, redirect: `manual`, timeout_ms: 2000 }) or return null
     if res.status >= 500 { return null }
     return {
         status: res.status,
-        content_type: `application/json`,
+        content_type: res.headers.get(`content-type`, `application/octet-stream`),
+        body_base64: res.body,
+        headers: {
+            `x-gateway-upstream`: label,
+            `x-gateway-attempts`: `{attempts}`,
+            `x-request-id`: res.headers.get(`x-request-id`, ``),
+            `cache-control`: res.headers.get(`cache-control`, `no-store`),
+        },
+    }
+}
+
+@idempotent
+@span(`gateway.forward`)
+fn forward_to(upstream: text, path: text, label: text, attempts: int): record? {
+    let url = `http://{upstream}{path}`
+    if path.starts_with(`/assets/`) { return asset(url, label, attempts) }
+    // Leave room for the 500 ms drain notice while bounding stalled lookups.
+    let res = http.fetch(url, { redirect: `manual`, timeout_ms: 750 }) or return null
+    if res.status >= 500 { return null }
+    return {
+        status: res.status,
+        content_type: res.headers.get(`content-type`, `application/json`),
         body: res.body,
+        headers: {
+            `x-gateway-upstream`: label,
+            `x-gateway-attempts`: `{attempts}`,
+            `x-request-id`: res.headers.get(`x-request-id`, ``),
+        },
     }
 }
 
 @span(`gateway.failover`)
-fn route_with_failover(path: text): Response {
+fn route_with_failover(req: record, prefer_backup: bool): record {
     let primary = board.get(config_store, `primary`) or `127.0.0.1:8081`
-    let first = forward_to(primary, path)
-    if first != null {
-        return first or http.json(502, { error: `bad gateway` })
-    }
     let backup = board.get(config_store, `backup`) or `127.0.0.1:8082`
-    let alt = forward_to(backup, path) or return http.json(503, { error: `all upstreams unavailable` })
-    return alt
+    let mut target = req.path
+    if req.query != `` { target = `{req.path}?{req.query}` }
+    if prefer_backup {
+        return route_pair(target, backup, primary, `backup`, `primary`)
+    }
+    return route_pair(target, primary, backup, `primary`, `backup`)
+}
+
+fn unavailable(attempts: int): record {
+    let response = http.json(503, { error: `all upstreams unavailable` })
+    return { ...response, headers: { `x-gateway-attempts`: `{attempts}` } }
+}
+
+fn route_pair(path: text, first: text, second: text, label: text, alternate: text): record {
+    let reply = forward_to(first, path, label, 1)
+    if reply != null { return reply or http.json(502, { error: `bad gateway` }) }
+    let fallback = forward_to(second, path, alternate, 2) or return unavailable(2)
+    return fallback
+}
+
+// Keep each transaction on a stable upstream. Seven of the ten suffixes prefer primary.
+@get(`/v1/transactions/:int`)
+fn transaction(req: record): record {
+    let n = text.byte_len(req.path)
+    let bucket = text.byte_at(req.path, n - 1) - 48
+    return route_with_failover(req, bucket >= 7)
+}
+
+fn selected(reply: record, upstream: text, attempts: int): record {
+    let order = (board.get(counters, `selections`) or 0) + 1
+    board.put(counters, `selections`, order)
+    let id = iso.uuid_v7()
+    let entry = { sequence: order, upstream: upstream, attempts: attempts, status: reply.status }
+    queue.push(selections, { id: id, event: `selected`, data: json.format(entry) })
+    return reply
+}
+
+// Each connection receives a finite snapshot. A stale cursor must never silently skip events.
+@get(`/v1/events`)
+fn events(req: record): record {
+    let ack = req.headers.get(`last-event-id`, ``)
+    let rows = queue.items(selections)
+    if ack == `` { return http.sse(rows) }
+    for i in 0..rows.len {
+        if rows[i].id == ack {
+            let start = i + 1
+            return http.sse(rows[start..])
+        }
+    }
+    return http.json(409, { error: `event cursor unavailable` })
+}
+
+// Keep stateful handlers off read_routes. One worker at a time admits a probe or changes a quota.
+@get(`/v1/priority/:int`)
+fn priority(req: record): record {
+    let primary = board.get(config_store, `primary`) or return http.json(503, { error: `no primary` })
+    let backup = board.get(config_store, `backup`) or return http.json(503, { error: `no backup` })
+    let mut path = req.path
+    if req.query != `` { path = `{req.path}?{req.query}` }
+    let next_probe = board.get(counters, `probe`) or 0
+    let mut attempts = 1
+    if time.monotonic_ns() >= next_probe {
+        let response = forward_to(primary, path, `primary`, 1)
+        if response != null {
+            let accepted = response or return http.json(502, { error: `bad gateway` })
+            return selected(accepted, `primary`, attempts)
+        }
+        board.put(counters, `probe`, time.monotonic_ns() + 1000000000)
+        attempts = 2
+    }
+    let reply = forward_to(backup, path, `backup`, attempts) or return unavailable(attempts)
+    return selected(reply, `backup`, attempts)
+}
+
+fn identify(header: text): text {
+    let blue = board.get(config_store, `blue`) or ``
+    let green = board.get(config_store, `green`) or ``
+    if blue == green { return `` }
+    if blue != `` && header == `Bearer {blue}` { return `blue` }
+    if green != `` && header == `Bearer {green}` { return `green` }
+    return ``
+}
+
+// Two local identities keep the number of quota entries bounded.
+@get(`/v1/quota`)
+fn quota(req: record): record {
+    let tenant = identify(req.headers.get(`authorization`, ``))
+    if tenant == `` { return http.json(401, { error: `identity required` }) }
+    if req.headers.get(`x-tenant`, tenant) != tenant {
+        return http.json(403, { error: `wrong tenant` })
+    }
+    let now = time.monotonic_ns()
+    let window = `{tenant}-window`
+    let until = board.get(counters, window) or 0
+    let mut used = board.get(counters, tenant) or 0
+    if now >= until {
+        board.put(counters, window, now + 1000000000)
+        used = 0
+    }
+    if used >= 4 {
+        return {
+            status: 429,
+            content_type: `application/json`,
+            headers: { `retry-after`: `1` },
+            body: json.format({ error: `quota reached`, tenant: tenant }),
+        }
+    }
+    board.put(counters, tenant, used + 1)
+    return http.json(200, { tenant: tenant, remaining: 3 - used })
 }
 
 @get(`/health`)
@@ -63,26 +194,240 @@ fn health(req: record): record {
         })
 }
 
+fn available(name: text): bool {
+    let address = board.get(config_store, name) or return false
+    let response = http.fetch(`http://{address}/health`, { timeout_ms: 250, redirect: `manual` }) or return false
+    return response.status == 200
+}
+
+@get(`/ready`)
+fn ready(req: record): record {
+    if req.draining { return http.json(503, { status: `draining` }) }
+    if available(`primary`) || available(`backup`) {
+        return http.json(200, { status: `ready` })
+    }
+    return http.json(503, { status: `unavailable` })
+}
+
+type Transfer = { source: int(1, 1000000), destination: int(1, 1000000), amount: int(1, 1000000000) }
+
+// Only the primary owns the journal. A lost acknowledgement must never fall back to another writer.
+fn submit(document: text, key: text): record {
+    let primary = board.get(config_store, `primary`) or return http.json(503, { error: `no writer` })
+    let url = `http://{primary}/v1/transfers`
+    let mut headers: record = { `content-type`: `application/json` }
+    if key != `` {
+        headers = { `content-type`: `application/json`, `idempotency-key`: key }
+    }
+    let request = { method: `POST`, url: url, body: document, headers: headers, timeout_ms: 2000 }
+    let reply = http.request(request) or return http.json(502, { status: `uncertain`, keyed: key != `` })
+    return { status: reply.status, content_type: `application/json`, body: reply.body }
+}
+
+fn valid_key(key: text): bool {
+    let size = text.byte_len(key)
+    if size < 1 || size > 64 { return false }
+    for i in 0..size {
+        let ch = text.byte_at(key, i)
+        if ch == 45 || ch == 95 { skip }
+        if ch >= 48 && ch <= 57 { skip }
+        if ch >= 65 && ch <= 90 { skip }
+        if ch < 97 || ch > 122 { return false }
+    }
+    return true
+}
+
+@validate(Transfer)
+@post(`/v1/transfers`)
+fn transfer(req: record): record {
+    let input = req.body as Transfer or return http.json(400, { error: `invalid transfer` })
+    if input.source == input.destination { return http.json(400, { error: `same account` }) }
+    let key = req.headers.get(`idempotency-key`, ``)
+    if req.headers.has(`idempotency-key`) && !valid_key(key) {
+        return http.json(400, { error: `invalid transfer key` })
+    }
+    return submit(json.format(input), key)
+}
+
 @get(`/items/:int`)
 fn proxy_item(req: record): record {
-    return route_with_failover(req.path)
+    return route_with_failover(req, false)
 }
 
 @get(`/assets/*`)
 fn proxy_asset(req: record): record {
-    return route_with_failover(req.path)
+    return route_with_failover(req, false)
+}
+
+// Only a local file can change the report route. Each successful request captures one revision.
+fn reload_report(): bool {
+    let path = board.get(config_store, `routes`) or ``
+    if path == `` { return true }
+    let source = read(path) or return false
+    let rule = json.decode(source) or return false
+    if !(rule is record) { return false }
+    if !(rule.revision is int) || !(rule.backend is text) { return false }
+    return apply_route(rule)
+}
+
+fn apply_route(rule: record): bool {
+    if rule.backend != `primary` && rule.backend != `backup` { return false }
+    let revision = board.get(counters, `revision`) or 1
+    let active = board.get(config_store, `report`) or `primary`
+    if rule.revision <= revision { return rule.revision == revision && active == rule.backend }
+    board.put(config_store, `report`, rule.backend)
+    board.put(counters, `revision`, rule.revision)
+    return true
+}
+
+@get(`/v1/reports/daily`)
+fn daily(req: record): record {
+    let valid = reload_report()
+    let route = board.get(config_store, `report`) or `primary`
+    let revision = board.get(counters, `revision`) or 1
+    let target = route == `backup`? 1: 0
+    return { relay_index: target, route_revision: revision, reload_rejected: !valid }
+}
+
+// The compiler supplies route names, path parameters and the Transfer schema.
+// Upstream response codes and local admission rules are policies of this gateway.
+fn describe_transfer(operation: record): record {
+    let key = {
+        name: `Idempotency-Key`,
+        in: `header`,
+        required: false,
+        schema: { type: `string`, pattern: `^[A-Za-z0-9_-]+$`, minLength: 1, maxLength: 64 },
+    }
+    return {
+        ...operation,
+        parameters: [key],
+        responses: {
+            `201`: { description: `Committed receipt or original receipt for a matching key` },
+            `400`: { description: `Invalid transfer, account pair or key` },
+            `409`: { description: `Key already used for a different transfer` },
+            `502`: { description: `Unknown outcome after a lost reply` },
+            `503`: { description: `Writer unavailable` },
+        },
+    }
+}
+
+fn describe_quota(operation: record): record {
+    return {
+        ...operation,
+        security: [{ localToken: [] }],
+        responses: {
+            `200`: { description: `Tenant and remaining requests` },
+            `401`: { description: `Missing or unrecognized identity` },
+            `403`: { description: `Tenant mismatch` },
+            `429`: { description: `Quota exhausted for this tenant` },
+        },
+    }
+}
+
+fn describe_asset(operation: record): record {
+    let binary = { `application/octet-stream`: {} }
+    return {
+        ...operation,
+        responses: {
+            `200`: { description: `Original asset bytes`, content: binary },
+            `404`: { description: `Missing asset` },
+            `503`: { description: `No available upstream` },
+        },
+    }
+}
+
+fn describe_events(operation: record): record {
+    let cursor = { name: `Last-Event-ID`, in: `header`, schema: { type: `string` } }
+    return {
+        ...operation,
+        parameters: [cursor],
+        responses: {
+            `200`: { description: `Retained selections after the cursor`, content: { `text/event-stream`: {} } },
+            `409`: { description: `Unknown or expired cursor` },
+        },
+    }
+}
+
+fn describe_lookup(path: record): record {
+    let op = path.get
+    let codes = op.responses
+    let responses = { ...codes, `503`: { description: `No available upstream` } }
+    return { get: { ...op, responses: responses } }
+}
+
+fn describe_report(operation: record): record {
+    let binary = { `application/octet-stream`: {} }
+    return {
+        ...operation,
+        responses: {
+            `200`: { description: `Daily report on the selected revision`, content: binary },
+            `502`: { description: `Upstream report unavailable` },
+        },
+    }
+}
+
+@get(`/openapi.json`)
+fn contract(req: record): record {
+    let generated = http.openapi(`PRPL gateway`, `1.0.0-alpha.8`)
+    let api = json.decode(generated) or return http.json(500, { error: `contract unavailable` })
+    let paths = api.paths
+    let transfer_op = paths.get(`/v1/transfers`, {}).post
+    let quota_op = paths.get(`/v1/quota`, {}).get
+    let asset_op = paths.get(`/assets/\{wildcard\}`, {}).get
+    let ready_op = paths.get(`/ready`, {}).get
+    let readiness = { `200`: { description: `Ready` }, `503`: { description: `Unavailable or draining` } }
+    let revised = {
+        ...paths,
+        `/items/{int}`: describe_lookup(paths.get(`/items/\{int\}`, {})),
+        `/v1/transactions/{int}`: describe_lookup(paths.get(`/v1/transactions/\{int\}`, {})),
+        `/v1/priority/{int}`: describe_lookup(paths.get(`/v1/priority/\{int\}`, {})),
+        `/v1/events`: { get: describe_events(paths.get(`/v1/events`, {}).get) },
+        `/v1/reports/daily`: { get: describe_report(paths.get(`/v1/reports/daily`, {}).get) },
+        `/v1/transfers`: { post: describe_transfer(transfer_op) },
+        `/v1/quota`: { get: describe_quota(quota_op) },
+        `/assets/{wildcard}`: { get: describe_asset(asset_op) },
+        `/ready`: { get: { ...ready_op, responses: readiness } },
+    }
+    let auth = { localToken: { type: `http`, scheme: `bearer` } }
+    return http.json(200, { ...api, paths: revised, components: { securitySchemes: auth } })
+}
+
+// The TLS exercise exposes only the identity fixture. Writes stay on the separate journal example.
+fn protected(req: record): record {
+    if req.path != `/v1/quota` { return http.json(404, { error: `route unavailable` }) }
+    if req.method != `GET` { return http.json(405, { error: `GET required` }) }
+    return quota(req)
 }
 
 export fn main(args: text[]) {
     let cfg = load_config(args)
     board.put(config_store, `primary`, cfg.primary)
     board.put(config_store, `backup`, cfg.backup)
+    board.put(config_store, `blue`, env_or(`GATEWAY_BLUE_TOKEN`, ``))
+    board.put(config_store, `green`, env_or(`GATEWAY_GREEN_TOKEN`, ``))
+    board.put(config_store, `routes`, env_or(`GATEWAY_ROUTE_FILE`, ``))
+    let cert = env_or(`GATEWAY_TLS_CERT`, ``)
+    let key = env_or(`GATEWAY_TLS_KEY`, ``)
+    if cert != `` || key != `` {
+        if cert == `` || key == `` { exit `supply both TLS paths` }
+        let paths = { cert_path: cert, key_path: key }
+        let count = http.serve_tls(cfg.listen, paths, protected, cfg.max_requests) or exit `TLS listener failed`
+        print(`gateway served {count}`)
+        return
+    }
+    let reports = [`http://{cfg.primary}/v1/reports/daily`, `http://{cfg.backup}/v1/reports/daily`]
     let served = mem.limit(64<MB>) {
         return http.serve(
             cfg.listen,
             http.app(),
             cfg.max_requests,
-            { read_routes: [`GET /items/:int`, `GET /assets/*`, `GET /health`] },
+            {
+                drain_notice_ms: 500,
+                stream_json: true,
+                max_body_bytes: 4096,
+                relay_urls: reports,
+                read_routes: [`GET /items/:int`, `GET /assets/*`, `GET /health`, `GET /ready`, `GET /v1/transactions/:int`],
+            },
         )
     } or exit `gateway failed to listen`
     print(`gateway served {served}`)

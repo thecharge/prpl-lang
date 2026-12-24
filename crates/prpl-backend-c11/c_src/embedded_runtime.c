@@ -35,8 +35,6 @@ typedef struct {
     uint32_t slab_used;
 } prpl_ring_event_t;
 
-static _Alignas(8) uint8_t prpl_fixed_slab[PRPL_EMBEDDED_SLAB_BYTES];
-static size_t prpl_slab_offset = 0u;
 static prpl_ring_event_t prpl_telemetry_ring[PRPL_EMBEDDED_RING_LEN];
 static uint32_t prpl_ring_head = 0u;
 
@@ -52,13 +50,6 @@ static void *prpl_emb_memset(void *dst, int c, size_t n) {
     uint8_t *p = (uint8_t *)dst;
     for (size_t i = 0; i < n; ++i)
         p[i] = (uint8_t)c;
-    return dst;
-}
-static void *prpl_emb_memcpy(void *dst, const void *src, size_t n) {
-    uint8_t *d = (uint8_t *)dst;
-    const uint8_t *s = (const uint8_t *)src;
-    for (size_t i = 0; i < n; ++i)
-        d[i] = s[i];
     return dst;
 }
 static void *prpl_emb_memmove(void *dst, const void *src, size_t n) {
@@ -91,7 +82,7 @@ void prpl_telemetry_emit(uint32_t span_id) {
     uint32_t idx = prpl_ring_head & (PRPL_EMBEDDED_RING_LEN - 1u);
     prpl_telemetry_ring[idx].span_id = span_id;
     prpl_telemetry_ring[idx].seq = prpl_ring_head;
-    prpl_telemetry_ring[idx].slab_used = (uint32_t)prpl_slab_offset;
+    prpl_telemetry_ring[idx].slab_used = (uint32_t)prpl_slab_used_bytes();
     prpl_ring_head += 1u;
 }
 uint32_t prpl_telemetry_count(void) { return prpl_ring_head; }
@@ -105,33 +96,8 @@ bool prpl_telemetry_read(uint32_t idx, prpl_ring_event_t *out) {
     *out = prpl_telemetry_ring[idx & (PRPL_EMBEDDED_RING_LEN - 1u)];
     return true;
 }
-size_t prpl_slab_used_bytes(void) { return prpl_slab_offset; }
 size_t prpl_slab_cap_bytes(void) { return (size_t)PRPL_EMBEDDED_SLAB_BYTES; }
 void prpl_emb_set_trap_hook(void (*hook)(int32_t code)) { g_prpl_emb_trap_hook = hook; }
-
-void *prpl_fixed_slab_alloc(size_t n) {
-    size_t req = (n == 0u) ? 1u : n;
-    if (req > (size_t)PRPL_EMBEDDED_SLAB_BYTES || req > SIZE_MAX - 16u)
-        return NULL;
-    size_t aligned = (req + 7u) & ~((size_t)7u);
-    if (aligned > (size_t)PRPL_EMBEDDED_SLAB_BYTES - 8u)
-        return NULL;
-    if (prpl_slab_offset > (size_t)PRPL_EMBEDDED_SLAB_BYTES - aligned - 8u)
-        return NULL;
-    uint64_t *hdr = (uint64_t *)(void *)(prpl_fixed_slab + prpl_slab_offset);
-    *hdr = (uint64_t)aligned;
-    void *p = (void *)(prpl_fixed_slab + prpl_slab_offset + 8u);
-    prpl_slab_offset += aligned + 8u;
-    return p;
-}
-void prpl_fixed_slab_reset(void) {
-#ifdef PRPL_SPILL_FORBID
-    volatile uint8_t *vp = (volatile uint8_t *)prpl_fixed_slab;
-    for (size_t i = 0u; i < prpl_slab_offset; ++i)
-        vp[i] = 0u;
-#endif
-    prpl_slab_offset = 0u;
-}
 
 static void *prpl_emb_malloc(size_t n) { return prpl_fixed_slab_alloc(n); }
 static void *prpl_emb_calloc(size_t cnt, size_t sz) {
@@ -146,7 +112,8 @@ static void *prpl_emb_calloc(size_t cnt, size_t sz) {
 static void *prpl_emb_realloc(void *ptr, size_t n) {
     if (!ptr)
         return prpl_fixed_slab_alloc(n);
-    uint64_t old_sz_u64 = *(((uint64_t *)ptr) - 1);
+    uint64_t old_sz_u64;
+    prpl_emb_memcpy(&old_sz_u64, (const uint8_t *)ptr - 8u, sizeof(old_sz_u64));
     size_t old_sz = (size_t)old_sz_u64;
     if (n <= old_sz)
         return ptr;
@@ -259,6 +226,7 @@ static void prpl_emb_qsort(void *base, size_t nmemb, size_t size,
 static double prpl_emb_fabs(double x) { return x < 0.0 ? -x : x; }
 static int prpl_emb_isnan(double x) { return x != x; }
 static int prpl_emb_isinf(double x) { return !prpl_emb_isnan(x) && prpl_emb_isnan(x - x); }
+static int prpl_emb_isfinite(double x) { return !prpl_emb_isnan(x) && !prpl_emb_isinf(x); }
 static double prpl_emb_floor(double x) {
     if (x == 0.0 || prpl_emb_isnan(x) || prpl_emb_isinf(x) ||
         prpl_emb_fabs(x) >= 4503599627370496.0)
@@ -403,6 +371,7 @@ static double prpl_emb_cos(double x) { return prpl_emb_sin(x + 1.570796326794896
 #define fabs prpl_emb_fabs
 #define isnan prpl_emb_isnan
 #define isinf prpl_emb_isinf
+#define isfinite prpl_emb_isfinite
 #define floor prpl_emb_floor
 #define ceil prpl_emb_ceil
 #define round prpl_emb_round

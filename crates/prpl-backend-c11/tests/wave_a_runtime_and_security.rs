@@ -70,6 +70,24 @@ fn lower_src(src: &str) -> PirModule {
 }
 
 #[test]
+fn bit_patterns_are_defined_for_negative_operands() {
+    let source = include_str!("../../../tests/language/bit_patterns.prpl");
+    let c = emit_c11(&lower_src(source), None).unwrap();
+    let dir = tempdir().unwrap();
+    let bin = dir.path().join("bit-patterns");
+    let opts = BuildOptions {
+        sanitize: true,
+        opt_level: 1,
+        ..BuildOptions::default()
+    };
+    compile_c11_with_options(&c, &bin, &opts).unwrap();
+    let run = run_cmd_retry(&mut Command::new(bin));
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(run.stderr, b"");
+    assert_eq!(run.stdout, b"8\n-3\n1\n-2\n-9223372036854775808\n0\n");
+}
+
+#[test]
 fn task_14_1_scoped_arena_flat_rss_over_200k_iterations_asan_clean() {
     let src = r"
 let mut total = 0
@@ -95,6 +113,7 @@ print(total)
         tsan: false,
         deterministic: false,
         opt_level: 1,
+        small: false,
     };
     compile_c11_with_options(&c, &asan_bin, &asan_opts).expect("compile ASan binary");
     let out = run_cmd_retry(Command::new(&asan_bin).env("PRPL_SPILL_POLICY", "forbid"));
@@ -114,6 +133,7 @@ print(total)
         tsan: false,
         deterministic: true,
         opt_level: 2,
+        small: false,
     };
     compile_c11_with_options(&c, &rel_bin, &rel_opts).expect("compile native binary");
     let out = run_cmd_retry(&mut Command::new(&rel_bin));

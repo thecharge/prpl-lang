@@ -79,14 +79,14 @@ python3 -B scripts/run_conformance.py --differential
 | [cases/cmp_hatch_budget.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/cmp_hatch_budget.prpl) | S-CMP-5, S-DEC-3 | 3 | identical |
 | [cases/cmp_hatch_budget_let.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/cmp_hatch_budget_let.prpl) | S-CMP-5 | 3 | identical |
 | [cases/cmp_mutation_gate.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/cmp_mutation_gate.prpl) | S-CMP-1, S-CMP-4, S-VAL-6 | 3 | identical |
-| [cases/con_cap_cancel.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/con_cap_cancel.prpl) | S-CON-6 | 2 | runtime fault formatting |
+| [cases/con_cap_cancel.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/con_cap_cancel.prpl) | S-CON-6 | 2 | identical |
 | [cases/con_cap_mut_param.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/con_cap_mut_param.prpl) | S-CON-4 | 3 | identical |
 | [cases/con_cap_order.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/con_cap_order.prpl) | S-CON-1, S-CON-2, S-CON-3, S-CON-5, S-CON-7, S-PER-3 | 0 | identical |
 | [cases/con_cap_outer_write.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/con_cap_outer_write.prpl) | S-CON-4 | 3 | identical |
 | [cases/con_sum_determinism.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/con_sum_determinism.prpl) | S-CON-9, S-PER-3 | 0 | identical |
 | [cases/con_yield_outside.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/con_yield_outside.prpl) | S-CON-8 | 3 | identical |
-| [cases/ctl_assert.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/ctl_assert.prpl) | S-CTL-13, S-ERR-8 | 2 | runtime fault formatting |
-| [cases/ctl_defer.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/ctl_defer.prpl) | S-CTL-11, S-CTL-12 | 2 | runtime fault formatting |
+| [cases/ctl_assert.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/ctl_assert.prpl) | S-CTL-13, S-ERR-8 | 2 | identical |
+| [cases/ctl_defer.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/ctl_defer.prpl) | S-CTL-11, S-CTL-12 | 2 | identical |
 | [cases/ctl_exit.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/ctl_exit.prpl) | S-CTL-10 | 1 | identical |
 | [cases/ctl_for_forms.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/ctl_for_forms.prpl) | S-CTL-7, S-CTL-8, S-CTL-9 | 0 | identical |
 | [cases/ctl_is.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/ctl_is.prpl) | S-CTL-1, S-CTL-2, S-CTL-3, S-CTL-4, S-CTL-5, S-CTL-6 | 0 | identical |
@@ -109,7 +109,7 @@ python3 -B scripts/run_conformance.py --differential
 | [cases/l3_gpu.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/l3_gpu.prpl) | S-L3-5, S-L3-6 | 0 | identical |
 | [cases/l3_gpu_alloc.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/l3_gpu_alloc.prpl) | S-L3-5 | 3 | identical |
 | [cases/l3_int256.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/l3_int256.prpl) | S-L3-1, S-L3-2, S-TYP-7 | 0 | identical |
-| [cases/l3_layout.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/l3_layout.prpl) | S-L3-3, S-TYP-7 | 2 | runtime fault formatting |
+| [cases/l3_layout.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/l3_layout.prpl) | S-L3-3, S-TYP-7 | 2 | identical |
 | [cases/l3_stage.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/l3_stage.prpl) | S-L3-7 | 0 | identical |
 | [cases/lex_keyword_as_name.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/lex_keyword_as_name.prpl) | S-LEX-3, S-DIA-2 | 3 | identical |
 | [cases/lex_numbers_text.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/lex_numbers_text.prpl) | S-LEX-6, S-LEX-7, S-SYN-10 | 0 | identical |
@@ -123,7 +123,7 @@ python3 -B scripts/run_conformance.py --differential
 | [cases/mem_yield_moves.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/mem_yield_moves.prpl) | S-MEM-19, S-MEM-6 | 0 | identical |
 | [cases/pkg_script_caps.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/pkg_script_caps.prpl) | S-PKG-29 | 0 | identical |
 | [cases/queue_ring.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/queue_ring.prpl) | S-MEM-22, S-MEM-18 | 0 | identical |
-| [cases/queue_ring_size.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/queue_ring_size.prpl) | S-MEM-22 | 2 | runtime fault formatting |
+| [cases/queue_ring_size.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/queue_ring_size.prpl) | S-MEM-22 | 2 | identical |
 | [cases/queue_ring_text.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/queue_ring_text.prpl) | S-MEM-22 | 3 | identical |
 | [cases/sec_taint.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/sec_taint.prpl) | S-SEC-1, S-SEC-2, S-SEC-3, S-TYP-27 | 3 | identical |
 | [cases/sec_taint_safe.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/sec_taint_safe.prpl) | S-SEC-4 | 0 | identical |
@@ -144,11 +144,11 @@ python3 -B scripts/run_conformance.py --differential
 | [cases/typ_limits_as.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_limits_as.prpl) | S-TYP-17, S-TYP-18, S-TYP-19, S-TYP-22, S-TYP-24, S-TYP-8 | 0 | identical |
 | [cases/typ_mix.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_mix.prpl) | S-TYP-3, S-TYP-1, S-TYP-2 | 0 | identical |
 | [cases/typ_optional.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_optional.prpl) | S-TYP-11, S-TYP-12, S-TYP-13 | 0 | identical |
-| [cases/typ_overflow.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_overflow.prpl) | S-ERR-7, S-ERR-9, S-TYP-2 | 2 | runtime fault formatting |
+| [cases/typ_overflow.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_overflow.prpl) | S-ERR-7, S-ERR-9, S-TYP-2 | 2 | identical |
 | [cases/typ_shapes_axis.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_shapes_axis.prpl) | S-TYP-35, S-TYP-34 | 3 | identical |
 | [cases/typ_shapes_let.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_shapes_let.prpl) | S-TYP-35 | 3 | identical |
 | [cases/typ_shapes_matmul.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_shapes_matmul.prpl) | S-TYP-35 | 3 | identical |
-| [cases/typ_shapes_runtime.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_shapes_runtime.prpl) | S-TYP-35 | 2 | runtime fault formatting |
+| [cases/typ_shapes_runtime.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_shapes_runtime.prpl) | S-TYP-35 | 2 | identical |
 | [cases/typ_shapes_static.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_shapes_static.prpl) | S-TYP-35 | 3 | identical |
 | [cases/typ_static_arg.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_static_arg.prpl) | S-TYP-12, S-CNF-5, S-CHK-1, S-CHK-3 | 3 | identical |
 | [cases/typ_static_arity.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/typ_static_arity.prpl) | S-FN-1, S-CNF-5, S-CHK-1, S-CHK-3 | 3 | identical |
@@ -198,7 +198,7 @@ python3 -B scripts/run_conformance.py --differential
 | [pkgs/zero_storage/main.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/zero_storage/main.prpl) | S-MEM-17, S-MEM-18, S-MEM-19, S-SET-8 | 0 | identical |
 | [pkgs/zero_storage_calls/main.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/zero_storage_calls/main.prpl) | S-MEM-20, S-CNF-5 | 3 | identical |
 | [pkgs/zero_storage_cap/main.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/zero_storage_cap/main.prpl) | S-MEM-20, S-CNF-5 | 3 | identical |
-| [pkgs/zero_storage_f008/main.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/zero_storage_f008/main.prpl) | S-MEM-21 | 2 | runtime fault formatting |
+| [pkgs/zero_storage_f008/main.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/zero_storage_f008/main.prpl) | S-MEM-21 | 2 | identical |
 | [pkgs/zero_storage_nobudget/main.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/zero_storage_nobudget/main.prpl) | S-MEM-17, S-SET-1 | 3 | identical |
 
 ## `prpl sec`
@@ -217,17 +217,17 @@ python3 -B scripts/run_conformance.py --differential
 
 | Case | Rules | Exit code | Backend comparison |
 | --- | --- | --- | --- |
-| [cases/tst_coverage.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_coverage.prpl) | S-TST-5 | 0 | Single command |
-| [cases/tst_each.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_each.prpl) | S-TST-7 | 0 | Single command |
-| [cases/tst_each_duplicate.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_each_duplicate.prpl) | S-TST-7 | 1 | Single command |
-| [cases/tst_each_isolated.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_each_isolated.prpl) | S-TST-7 | 1 | Single command |
-| [cases/tst_factory.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_factory.prpl) | S-TST-8, S-TST-2 | 0 | Single command |
-| [cases/tst_mock.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_mock.prpl) | S-TST-10, S-TST-11 | 1 | Single command |
-| [cases/tst_property.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_property.prpl) | S-TST-1, S-TST-2, S-TST-3, R-TST-2 | 1 | Single command |
-| [cases/tst_tier_filter.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_tier_filter.prpl) | S-TST-12 | 0 | Single command |
-| [cases/tst_tier_guard.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_tier_guard.prpl) | S-TST-11, S-TST-4 | 1 | Single command |
-| [pkgs/e2e_app/app_test.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/e2e_app/app_test.prpl) | S-TST-10, S-TST-11, S-TST-12, S-TST-6, S-TST-5, S-TST-14 | 0 | Single command |
-| [pkgs/snap/card_test.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/snap/card_test.prpl) | S-TST-9 | 0 | Single command |
-| [pkgs/snap_changed/card_test.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/snap_changed/card_test.prpl) | S-TST-9 | 1 | Single command |
-| [pkgs/snap_ci/card_test.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/snap_ci/card_test.prpl) | S-TST-9 | 1 | Single command |
-| [pkgs/ws/libs/money/money_test.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/ws/libs/money/money_test.prpl) | S-PKG-2, S-TST-1, S-TST-2, S-TST-3, S-PKG-22 | 0 | Single command |
+| [cases/tst_coverage.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_coverage.prpl) | S-TST-5 | 0 | identical test results |
+| [cases/tst_each.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_each.prpl) | S-TST-7 | 0 | identical test results |
+| [cases/tst_each_duplicate.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_each_duplicate.prpl) | S-TST-7 | 1 | identical test results |
+| [cases/tst_each_isolated.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_each_isolated.prpl) | S-TST-7 | 1 | identical test results |
+| [cases/tst_factory.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_factory.prpl) | S-TST-8, S-TST-2 | 0 | identical test results |
+| [cases/tst_mock.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_mock.prpl) | S-TST-10, S-TST-11 | 1 | identical test results |
+| [cases/tst_property.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_property.prpl) | S-TST-1, S-TST-2, S-TST-3, R-TST-2 | 1 | identical test results |
+| [cases/tst_tier_filter.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_tier_filter.prpl) | S-TST-12 | 0 | identical test results |
+| [cases/tst_tier_guard.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/cases/tst_tier_guard.prpl) | S-TST-11, S-TST-4 | 1 | identical test results |
+| [pkgs/e2e_app/app_test.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/e2e_app/app_test.prpl) | S-TST-10, S-TST-11, S-TST-12, S-TST-6, S-TST-5, S-TST-14 | 0 | identical test results |
+| [pkgs/snap/card_test.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/snap/card_test.prpl) | S-TST-9 | 0 | identical test results |
+| [pkgs/snap_changed/card_test.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/snap_changed/card_test.prpl) | S-TST-9 | 1 | identical test results |
+| [pkgs/snap_ci/card_test.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/snap_ci/card_test.prpl) | S-TST-9 | 1 | identical test results |
+| [pkgs/ws/libs/money/money_test.prpl](https://github.com/thecharge/prpl-lang/blob/main/tests/language/conformance/pkgs/ws/libs/money/money_test.prpl) | S-PKG-2, S-TST-1, S-TST-2, S-TST-3, S-PKG-22 | 0 | identical test results |

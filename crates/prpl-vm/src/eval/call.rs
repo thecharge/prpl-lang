@@ -1,19 +1,49 @@
 //! Function call dispatch, overload resolution, decorators, closures, and frame execution.
 
 use super::{Control, Vm, vm_mono_ns, vm_unix_ns};
+use crate::value::Bindings;
 use crate::value::{StreamOp, Value, size_deep_value};
 use prpl_syntax::ast::{Expr, FnDecl, LambdaBody, Pattern, StrPart, TypeExpr};
-use prpl_syntax::bindings::Bindings;
 use std::collections::BTreeMap;
 
 impl Vm<'_> {
+    pub(super) fn local_callback(&self, callee: &Expr) -> Option<&Value> {
+        let Expr::Ident { name, .. } = callee else {
+            return None;
+        };
+        self.lexical_value(name)
+            .filter(|value| matches!(value, Value::Function(_) | Value::Closure { .. }))
+    }
+
+    fn push_call(&mut self, env: Bindings<Value>, line: usize) -> Result<usize, Control> {
+        if self.call_depth >= prpl_constants::memory::VM_CALL_LIMIT {
+            return Err(Control::Fault(crate::value::VmFault::new(
+                prpl_diag::code::F008,
+                line,
+                prpl_diag::runtime::CALL_DEPTH,
+            )));
+        }
+        self.call_depth += 1;
+        let previous = std::mem::replace(&mut self.call_base, self.scopes.len());
+        self.scopes.push(env);
+        Ok(previous)
+    }
+
+    fn pop_call(&mut self, previous: usize) -> Bindings<Value> {
+        self.call_depth -= 1;
+        self.call_base = previous;
+        self.scopes.pop().expect("active call")
+    }
+
     pub(super) fn eval_call_values(
         &mut self,
         callee: &Expr,
+        receiver: Option<Value>,
         args: Vec<Value>,
         line: usize,
     ) -> Result<Value, Control> {
-        if let Expr::Field { value, field, .. } = callee
+        if receiver.is_none()
+            && let Expr::Field { value, field, .. } = callee
             && let Expr::Ident { name: mod_name, .. } = value.as_ref()
         {
             if self.enums.contains_key(mod_name) {
@@ -27,8 +57,7 @@ impl Vm<'_> {
                 return Ok(res);
             }
         }
-        if let Expr::Field { value, field, .. } = callee {
-            let recv = self.eval_expr(value)?;
+        if let (Expr::Field { field, .. }, Some(recv)) = (callee, receiver) {
             if let Some(callable) = callable_field(&recv, field) {
                 return self.invoke_value(callable, args, line);
             }
@@ -56,14 +85,36 @@ impl Vm<'_> {
         {
             return self.invoke_fn(&function, args, line).map(Some);
         }
+        if self.cfg.forbid_io
+            && let Some(op) = prpl_check::test_tiers::Restricted::builtin(name)
+        {
+            return Err(self.denied_access(op, line));
+        }
         // Annotated bindings use gen_any_for_type. Unconstrained expressions default to int.
         if name == "any" && args.is_empty() {
             return Ok(Some(self.gen_any_int()));
+        }
+        if name == "any"
+            && self.cfg.test_mode
+            && let [Value::Int(index)] = args
+            && let Ok(index) = usize::try_from(*index)
+            && let Some(input) = self.cfg.test_inputs.get(index)
+        {
+            return Ok(Some(input.clone()));
         }
         if matches!(name, "dot_i8" | "norm2_i8") {
             self.step(line)?;
         }
         self.eval_builtin(name, args, line)
+    }
+
+    fn denied_access(&self, op: prpl_check::test_tiers::Restricted, line: usize) -> Control {
+        let name = self.cfg.test_name.as_deref().unwrap_or_default();
+        Control::Fault(crate::value::VmFault::new(
+            prpl_diag::code::F007,
+            line,
+            op.message(name),
+        ))
     }
 
     fn call_module(
@@ -73,6 +124,11 @@ impl Vm<'_> {
         args: &[Value],
         line: usize,
     ) -> Result<Option<Value>, Control> {
+        if self.cfg.forbid_io
+            && let Some(op) = prpl_check::test_tiers::Restricted::member(module, field)
+        {
+            return Err(self.denied_access(op, line));
+        }
         if let Some(value) = self.eval_std_call(module, field, args, line)? {
             return Ok(Some(value));
         }
@@ -95,34 +151,22 @@ impl Vm<'_> {
         let Some(fd) = self.select_overload(overloads, args) else {
             return Ok(None);
         };
-        for d in &fd.decorators {
-            if d.name == "memory"
-                && let Some(Expr::Str { parts, .. }) = d.args.first()
-            {
-                let hint: String = parts
-                    .iter()
-                    .filter_map(|p| match p {
-                        StrPart::Literal(s) => Some(s.as_str()),
-                        StrPart::Interp(_) => None,
-                    })
-                    .collect();
-                if !hint.is_empty() {
-                    self.pkg_mem_hints.insert(mod_name.to_owned(), hint);
-                }
-            }
-        }
-        let bytes_before = self.probe.bytes;
+        let owner = std::mem::replace(
+            &mut self.owner,
+            std::borrow::Cow::Owned(mod_name.to_owned()),
+        );
         // A module call only needs a new globals scope. Move immutable declarations
         // into the interpreter and return them even on a fault or early exit.
         let mut module = self.modules.remove(mod_name).expect("resolved module");
         self.swap_namespace(&mut module);
+        let previous = std::mem::replace(&mut self.globals_index, self.scopes.len());
         self.scopes.push(module.globals.clone());
         let res = self.invoke_fn(&fd, args, line);
         self.scopes.pop();
+        self.globals_index = previous;
         self.swap_namespace(&mut module);
         self.modules.insert(mod_name.to_owned(), module);
-        let alloc_delta = self.probe.bytes.saturating_sub(bytes_before);
-        *self.pkg_bytes.entry(mod_name.to_owned()).or_insert(0) += alloc_delta;
+        self.owner = owner;
         res.map(Some)
     }
 
@@ -141,10 +185,11 @@ impl Vm<'_> {
         if overloads.len() <= 1 {
             return overloads.first().cloned();
         }
-        for fd in overloads {
-            if fd.params.len() != args.len() {
-                continue;
-            }
+        // A callback or container may have no runtime type tag to disambiguate
+        // overloads. Fall back only within the candidates the checker considered.
+        let mut viable = overloads.iter().filter(|fd| fd.accepts_count(args.len()));
+        let first = viable.clone().next()?;
+        for fd in &mut viable {
             let all_match = fd
                 .params
                 .iter()
@@ -154,7 +199,7 @@ impl Vm<'_> {
                 return Some(fd.clone());
             }
         }
-        overloads.first().cloned()
+        Some(first.clone())
     }
 
     fn value_matches_type_expr(&self, val: &Value, ty: &TypeExpr) -> bool {
@@ -184,7 +229,12 @@ impl Vm<'_> {
             .all(|f| f.optional || f.default.is_some() || map.contains_key(&f.name))
     }
 
-    fn bind_arguments(&mut self, fd: &FnDecl, args: &[Value]) -> Result<(), Control> {
+    fn bind_arguments(
+        &mut self,
+        fd: &FnDecl,
+        args: &[Value],
+        symbols: &mut BTreeMap<String, usize>,
+    ) -> Result<(), Control> {
         for (idx, param) in fd.params.iter().enumerate() {
             let val = if param.is_rest {
                 Value::List(args.get(idx..).unwrap_or_default().to_vec())
@@ -195,30 +245,68 @@ impl Vm<'_> {
             } else {
                 Value::Null
             };
-            let limits =
-                prpl_syntax::aliases::parameter_limits(param, |name| self.records.get(name));
+            if let TypeExpr::Array { dims, .. } = &param.ty {
+                super::arrays::constrain(&val, dims, param.line, symbols)?;
+            }
+            let lookup = |name: &str| self.records.get(name);
+            let limits = prpl_syntax::aliases::parameter_limits(param, lookup);
+            let nullable = prpl_syntax::aliases::optional_parameter_limits(param, lookup);
+            let limits = limits.or(nullable);
             if let Some((name, limits)) = limits {
                 let name = name.to_owned();
-                let limits = limits.clone();
+                let limits = if nullable.is_some() {
+                    TypeExpr::Optional(Box::new(limits.clone()))
+                } else {
+                    limits.clone()
+                };
                 let checked = self.check_range(val, &limits, param.line)?;
                 if let Some(scope) = self.scopes.last_mut() {
                     scope.insert_bounded(name, checked, &limits);
                 }
             } else {
-                self.bind_pattern(&param.pat, val);
+                let guard = prpl_syntax::range_guard::Guard::parameter(param, lookup);
+                if let Some(g) = &guard {
+                    crate::validate::guards::check(g, &val, &[], param.line)?;
+                }
+                self.bind_annotated(&param.pat, val, Some(&param.ty));
+                self.retain_guard(&param.pat, guard);
             }
         }
         Ok(())
     }
 
-    fn exec_function_block(&mut self, fd: &FnDecl) -> Control {
+    fn exec_function_block(
+        &mut self,
+        fd: &FnDecl,
+        symbols: &mut BTreeMap<String, usize>,
+    ) -> Control {
         let control = self.exec_block(&fd.body);
         let Control::Return(value, line) = control else {
             return control;
         };
+        if fd.ret.as_ref().is_some_and(|r| r.err_ty.is_some())
+            && (matches!(value, Value::Err { .. })
+                || matches!(&value, Value::Enum { enum_name, .. } if enum_name.ends_with("Error")))
+        {
+            return Control::Return(value.share_batch(), line);
+        }
+        if let Some(ret) = &fd.ret
+            && let TypeExpr::Array { dims, .. } = &ret.ok_ty
+            && let Err(fault) = super::arrays::constrain(&value, dims, line, symbols)
+        {
+            return fault;
+        }
         let Some(limits) =
             prpl_syntax::aliases::return_limits(fd, |name| self.records.get(name)).cloned()
         else {
+            if let Some(ret) = &fd.ret
+                && !ret.is_yield
+                && let Some(g) =
+                    prpl_syntax::range_guard::Guard::compile(&ret.ok_ty, |n| self.records.get(n))
+                && let Err(fault) = crate::validate::guards::check(&g, &value, &[], line)
+            {
+                return fault;
+            }
             return Control::Return(value.share_batch(), line);
         };
         match self.check_range(value, &limits, line) {
@@ -235,15 +323,16 @@ impl Vm<'_> {
         line: usize,
     ) -> Result<Value, Control> {
         self.step(line)?;
-        self.scopes.push(Bindings::default());
-        let ctrl = match self.bind_arguments(fd, args) {
-            Ok(()) => self.exec_function_block(fd),
+        let previous = self.push_call(Bindings::default(), line)?;
+        let mut symbols = BTreeMap::new();
+        let ctrl = match self.bind_arguments(fd, args, &mut symbols) {
+            Ok(()) => self.exec_function_block(fd, &mut symbols),
             Err(failure) => {
-                self.scopes.pop();
+                self.pop_call(previous);
                 return Err(failure);
             }
         };
-        let popped = self.scopes.pop().unwrap_or_default();
+        let popped = self.pop_call(previous);
         for (idx, param) in fd.params.iter().enumerate() {
             if param.is_mut
                 && let Pattern::Ident(pname) = &param.pat
@@ -268,14 +357,14 @@ impl Vm<'_> {
     ) -> Result<Value, Control> {
         self.step(line)?;
         self.span_count += 1;
-        let entry = self.fn_stats.entry(fd.name.clone()).or_insert((0, 0));
+        let label = self.cfg.profile_name(&fd.name);
+        let entry = self.fn_stats.entry(label.to_string()).or_insert((0, 0));
         entry.0 += 1;
         if self.cfg.telemetry_stream {
             use std::fmt::Write as _;
             let _ = writeln!(
                 self.stderr,
-                "{{\"name\": \"fn {}\", \"kind\": \"span\"}}",
-                fd.name
+                "{{\"name\": \"fn {label}\", \"kind\": \"span\"}}"
             );
         }
         if let Some(err_val) = self.check_failed_stage(fd) {
@@ -299,7 +388,7 @@ impl Vm<'_> {
             inner_fd.decorators.clear();
             let mut wrapped = Value::Function(Box::new(inner_fd));
             for dec_fn in user_decs {
-                wrapped = self.run_fn_body(&dec_fn, &[wrapped])?;
+                wrapped = self.run_fn_body(&dec_fn, &[wrapped], line)?;
             }
             return self.invoke_value(wrapped, args.to_vec(), line);
         }
@@ -311,9 +400,9 @@ impl Vm<'_> {
             })));
         }
         let bytes_before = self.probe.bytes;
-        let result = self.run_fn_body(fd, args);
+        let result = self.run_fn_body(fd, args, line);
         let delta = self.probe.bytes.saturating_sub(bytes_before);
-        if let Some(stat) = self.fn_stats.get_mut(&fd.name) {
+        if let Some(stat) = self.fn_stats.get_mut(label.as_ref()) {
             stat.1 = stat.1.saturating_add(delta);
         }
         result
@@ -344,7 +433,96 @@ impl Vm<'_> {
         None
     }
 
-    pub(super) fn run_fn_body(&mut self, fd: &FnDecl, args: &[Value]) -> Result<Value, Control> {
+    fn record_memory_hint(&mut self, fd: &FnDecl) {
+        for d in &fd.decorators {
+            if d.name == "memory"
+                && let Some(Expr::Str { parts, .. }) = d.args.first()
+            {
+                let hint: String = parts
+                    .iter()
+                    .filter_map(|p| match p {
+                        StrPart::Literal(s) => Some(s.as_str()),
+                        StrPart::Interp(_) => None,
+                    })
+                    .collect();
+                if !hint.is_empty() {
+                    self.pkg_mem_hints.insert(self.owner.to_string(), hint);
+                }
+            }
+        }
+    }
+
+    pub(super) fn run_fn_body(
+        &mut self,
+        fd: &FnDecl,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Value, Control> {
+        let saved = self
+            .cfg
+            .memory
+            .as_ref()
+            .and_then(|plan| plan.owners.get(&fd.name))
+            .map(|name| std::mem::replace(&mut self.owner, std::borrow::Cow::Borrowed(name)));
+        self.record_memory_hint(fd);
+        let result = self.execute_body(fd, args, line);
+        if let Some(old) = saved {
+            self.owner = old;
+        }
+        result
+    }
+
+    fn execute_body(&mut self, fd: &FnDecl, args: &[Value], line: usize) -> Result<Value, Control> {
+        let mut cur_fd = fd.clone();
+        let mut cur_args = args.to_vec();
+        let mut cur_line = line;
+        loop {
+            match self.execute_one_frame(&cur_fd, &cur_args, cur_line) {
+                Ok(v) => return Ok(v),
+                Err(Control::TailCall { name, args, line }) => {
+                    let Some(cands) = self.functions.get(&name).cloned() else {
+                        return Err(Control::Fault(crate::value::VmFault::new(
+                            prpl_diag::code::F009,
+                            line,
+                            prpl_diag::runtime::CALL_DEPTH,
+                        )));
+                    };
+                    cur_fd = Self::pick_tail_overload(&cands, &args, line)?;
+                    cur_args = args;
+                    cur_line = line;
+                }
+                Err(other) => return Err(other),
+            }
+        }
+    }
+
+    fn pick_tail_overload(
+        cands: &[std::sync::Arc<FnDecl>],
+        args: &[Value],
+        line: usize,
+    ) -> Result<FnDecl, Control> {
+        for cand in cands {
+            if cand.params.len() == args.len() {
+                return Ok((**cand).clone());
+            }
+        }
+        cands.first().map(|c| (**c).clone()).ok_or_else(|| {
+            Control::Fault(crate::value::VmFault::new(
+                prpl_diag::code::F009,
+                line,
+                prpl_diag::runtime::CALL_DEPTH,
+            ))
+        })
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn execute_one_frame(
+        &mut self,
+        fd: &FnDecl,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Value, Control> {
+        let previous = self.push_call(Bindings::default(), line)?;
         let is_isolated = fd.decorators.iter().any(|d| d.name == "isolate");
         let is_gen = fd.ret.as_ref().is_some_and(|r| r.is_yield);
         let saved_consumer = if is_gen {
@@ -352,13 +530,13 @@ impl Vm<'_> {
         } else {
             self.stream_consumer.take()
         };
-        self.scopes.push(Bindings::default());
         self.push_mem_scope();
-        if let Err(failure) = self.bind_arguments(fd, args) {
+        let mut symbols = BTreeMap::new();
+        if let Err(failure) = self.bind_arguments(fd, args, &mut symbols) {
             if !is_gen {
                 self.stream_consumer = saved_consumer;
             }
-            self.scopes.pop();
+            self.pop_call(previous);
             self.pop_mem_scope(0);
             return Err(failure);
         }
@@ -366,20 +544,39 @@ impl Vm<'_> {
         let start_mono = vm_mono_ns();
         let start_unix = vm_unix_ns();
         let custom_span = fn_custom_span_name(fd);
-        let span_label = custom_span.as_deref().unwrap_or(fd.name.as_str());
+        let display = if self
+            .cfg
+            .memory
+            .as_ref()
+            .is_some_and(|p| p.owners.contains_key(&fd.name))
+        {
+            fd.name
+                .strip_prefix("__m")
+                .and_then(|rest| rest.split_once("__"))
+                .map_or(fd.name.as_str(), |(_, name)| name)
+        } else {
+            fd.name.as_str()
+        };
+        let span_label = custom_span.as_deref().unwrap_or(display);
         let span_id = if custom_span.is_some() || self.otel_enabled() {
             self.enter_vm_span(span_label)
         } else {
             String::new()
         };
-        let ctrl = self.exec_function_block(fd);
+        let prev_tco = self.tail_call_eligible;
+        self.tail_call_eligible = is_tco_eligible(fd, is_isolated, is_gen, &span_id);
+        let ctrl = self.exec_function_block(fd, &mut symbols);
+        self.tail_call_eligible = prev_tco;
         let elapsed = vm_mono_ns().saturating_sub(start_mono);
-        *self.fn_timings_ns.entry(fd.name.clone()).or_insert(0) += elapsed;
+        *self
+            .fn_timings_ns
+            .entry(self.cfg.profile_name(&fd.name).into_owned())
+            .or_insert(0) += elapsed;
         if !span_id.is_empty() {
             self.exit_vm_span(span_label, &span_id, start_mono, start_unix);
         }
         self.in_fn_depth = self.in_fn_depth.saturating_sub(1);
-        self.scopes.pop();
+        self.pop_call(previous);
         if !is_gen {
             self.stream_consumer = saved_consumer;
         }
@@ -418,14 +615,28 @@ impl Vm<'_> {
         if let Value::Function(declaration) = val {
             return self.invoke_fn(&declaration, &args, line);
         }
-        let Value::Closure { params, body, env } = val else {
+        let Value::Closure {
+            params,
+            declaration,
+            body,
+            env,
+        } = val
+        else {
             return Ok(Value::Null);
         };
         self.step(line)?;
-        self.scopes.push(env);
-        for (pat, arg) in params.iter().zip(args) {
-            self.bind_pattern(pat, arg);
+        for ((_, plan), arg) in params.iter().zip(&args) {
+            if let Some(guard) = plan {
+                crate::validate::guards::check(guard, arg, &[], declaration)?;
+            }
         }
+        let previous = self.push_call(*env, line)?;
+        for ((pat, plan), arg) in params.into_iter().zip(args) {
+            self.bind_pattern(&pat, arg);
+            self.retain_guard(&pat, plan);
+        }
+        let prev_tco = self.tail_call_eligible;
+        self.tail_call_eligible = false;
         let res = match body {
             LambdaBody::Expr(e) => self.eval_expr(&e),
             LambdaBody::Block(b) => match self.exec_block(&b) {
@@ -434,7 +645,8 @@ impl Vm<'_> {
                 other => Err(other),
             },
         };
-        self.scopes.pop();
+        self.tail_call_eligible = prev_tco;
+        self.pop_call(previous);
         res
     }
 }
@@ -472,4 +684,46 @@ fn callable_field(receiver: &Value, field: &str) -> Option<Value> {
     };
     let value = fields.get(field)?;
     matches!(value, Value::Closure { .. } | Value::Function(_)).then(|| value.clone())
+}
+
+fn is_plain_tco_ret(ty: &prpl_syntax::ast::TypeExpr) -> bool {
+    matches!(
+        ty,
+        prpl_syntax::ast::TypeExpr::Named { path, args }
+            if args.is_empty()
+                && matches!(
+                    path.as_slice(),
+                    [n] if matches!(n.as_str(), "int" | "float" | "bool" | "text" | "void")
+                )
+    )
+}
+
+fn is_tco_eligible(fd: &FnDecl, is_isolated: bool, is_gen: bool, span_id: &str) -> bool {
+    !is_isolated
+        && !is_gen
+        && span_id.is_empty()
+        && !block_has_defer(&fd.body)
+        && fd.params.iter().all(|p| !p.is_mut)
+        && fd
+            .ret
+            .as_ref()
+            .is_none_or(|r| r.err_ty.is_none() && is_plain_tco_ret(&r.ok_ty))
+}
+
+fn block_has_defer(block: &prpl_syntax::ast::Block) -> bool {
+    use prpl_syntax::ast::Stmt;
+    use prpl_syntax::visitor::{AstVisitor, walk_block, walk_stmt};
+    struct DeferFinder(bool);
+    impl AstVisitor for DeferFinder {
+        fn visit_stmt(&mut self, stmt: &Stmt) {
+            if matches!(stmt, Stmt::Defer { .. }) {
+                self.0 = true;
+            } else if !self.0 {
+                walk_stmt(self, stmt);
+            }
+        }
+    }
+    let mut finder = DeferFinder(false);
+    walk_block(&mut finder, block);
+    finder.0
 }

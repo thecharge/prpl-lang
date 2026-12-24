@@ -1,0 +1,106 @@
+namespace w1_blood
+
+@overflow(wrap)
+fn mix64(x0: u64) -> u64 {
+    let x = x0
+    x = x ^ (x >> 30u64)
+    x = x * 0xbf58476d1ce4e5b9u64
+    x = x ^ (x >> 27u64)
+    x = x * 0x94d049bb133111ebu64
+    x = x ^ (x >> 31u64)
+    x
+}
+
+fn hex64(v: u64) -> str {
+    let digits = "0123456789abcdef"
+    let b = std.bytes.Bytes.with_capacity(16u64)
+    let i: u64 = 0u64
+    while i < 16u64 {
+        let shift = (15u64 - i) * 4u64
+        let d = (v >> shift) & 15u64
+        b.push_byte(digits.byte(d))
+        i = i + 1u64
+    }
+    try { b.to_str()? } catch { std.Malformed { .. } => "" }
+}
+
+@overflow(wrap)
+fn parse_u64_at(buf: [u8], pos: u64, end: u64) -> (i64, u64) {
+    let v: i64 = 0i64
+    let p = pos
+    while p < end {
+        let c = buf[p]
+        if c < 48u8 || c > 57u8 { break }
+        v = v * 10i64 + (c - 48u8).to_i64()
+        p = p + 1u64
+    }
+    (v, p)
+}
+
+@overflow(wrap)
+fn scan_chunk(buf: [u8], start: u64, end: u64) -> (i64, i64, i64, i64, i64, u64) {
+    let total: i64 = 0i64
+    let matched: i64 = 0i64
+    let sum_lat: i64 = 0i64
+    let max_lat: i64 = 0i64
+    let sum_bytes: i64 = 0i64
+    let hash: u64 = 0u64
+
+    let p = start
+    while p < end {
+        let nl = p
+        while nl < end && buf[nl] != 10u8 { nl = nl + 1u64 }
+        if p < nl && buf[p] == 123u8 {
+            total = total + 1i64
+            let (ts, q1) = parse_u64_at(buf, p + 6u64, nl)
+            let q = q1 + 8u64
+            if q + 10u64 < nl {
+                let svc0 = buf[q]
+                let svc_len: u64 = 0u64
+                if svc0 == 99u8 && buf[q + 1u64] == 104u8 {
+                    svc_len = 9u64
+                } else if svc0 == 98u8 && buf[q + 1u64] == 105u8 {
+                    svc_len = 8u64
+                }
+                if svc_len > 0u64 {
+                    let q2 = q + svc_len + 8u64
+                    if q2 + 7u64 < nl {
+                        let lvl0 = buf[q2]
+                        let lvl_len: u64 = 0u64
+                        if lvl0 == 101u8 && buf[q2 + 1u64] == 114u8 {
+                            lvl_len = 6u64
+                        } else if lvl0 == 119u8 && buf[q2 + 1u64] == 97u8 {
+                            lvl_len = 5u64
+                        }
+                        if lvl_len > 0u64 {
+                            let q3 = q2 + lvl_len + 7u64
+                            let (lat, q4) = parse_u64_at(buf, q3, nl)
+                            if lat >= 250i64 {
+                                let (bytes, _) = parse_u64_at(buf, q4 + 9u64, nl)
+                                matched = matched + 1i64
+                                sum_lat = sum_lat + lat
+                                if lat > max_lat { max_lat = lat }
+                                sum_bytes = sum_bytes + bytes
+                                let k = ts.to_u64() ^ (lat.to_u64() << 17u64) ^ (bytes.to_u64() << 33u64)
+                                hash = hash ^ mix64(k)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        p = if nl < end { nl + 1u64 } else { end }
+    }
+    (total, matched, sum_lat, max_lat, sum_bytes, hash)
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() < 1u64 { return () }
+    let data = std.sys.Fs.read(args[0u64])?
+    let buf = data.view_of()
+    let (total, matched, sum_lat, max_lat, sum_bytes, h) = scan_chunk(buf, 0u64, buf.len())
+    let hash = 0x14650fb0739d0383u64 ^ h
+    let out = "W1 total=${total} matched=${matched} sum_lat=${sum_lat} max_lat=${max_lat} sum_bytes=${sum_bytes} hash=${hex64(hash)}\n"
+    std.sys.Stdio.write_out(out)?
+}

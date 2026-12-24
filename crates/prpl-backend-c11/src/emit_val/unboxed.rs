@@ -8,11 +8,13 @@
 //! buffers backed by the active PRPL memory engine (`tree`, `slab`, or `heap`) —
 //! eliminating all `prpl_val_t` boxing, `pv_clone`, and dynamic method dispatch.
 
+pub(super) mod lists;
+pub(super) use lists::emit_boxed_bridge;
 pub(super) mod mutable;
 use crate::escape_c_str;
 use prpl_check::Ty;
 use prpl_pir::visit::{Visitor, walk_expr};
-use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt};
+use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
 use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -26,6 +28,7 @@ pub(super) enum UTy {
     Text,
     IntList,
     FloatList,
+    BoolList,
     TextList,
     Void,
 }
@@ -41,6 +44,7 @@ impl UTy {
             Ty::List(inner) => match inner.as_ref() {
                 Ty::Int => Some(Self::IntList),
                 Ty::Float => Some(Self::FloatList),
+                Ty::Bool => Some(Self::BoolList),
                 Ty::Text => Some(Self::TextList),
                 _ => None,
             },
@@ -48,10 +52,11 @@ impl UTy {
         }
     }
 
-    const fn list_accessor(self) -> Option<(Self, &'static str)> {
+    pub(super) const fn list_accessor(self) -> Option<(Self, &'static str)> {
         match self {
             Self::FloatList => Some((Self::Float, "prpl_uvec_f64_at")),
             Self::IntList => Some((Self::Int, "prpl_uvec_i64_at")),
+            Self::BoolList => Some((Self::Bool, "prpl_uvec_bool_at")),
             Self::TextList => Some((Self::Text, "prpl_uvec_text_at")),
             _ => None,
         }
@@ -64,7 +69,7 @@ impl UTy {
         }
     }
 
-    fn accepts_assignment(self, op: AssignOp, value: Option<Self>) -> bool {
+    pub(super) fn accepts_assignment(self, op: AssignOp, value: Option<Self>) -> bool {
         value == Some(self)
             && match op {
                 AssignOp::Set => true,
@@ -75,18 +80,17 @@ impl UTy {
             }
     }
 
-    fn unbox_argument(self, arg_c: &str) -> String {
+    pub(super) fn unbox_argument(self, arg_c: &str) -> String {
         match self {
             UTy::Int => format!("({arg_c}.tag == PV_INT ? {arg_c}.as.i : 0)"),
             UTy::Float => {
                 format!("({arg_c}.tag == PV_FLOAT ? {arg_c}.as.f : (double){arg_c}.as.i)")
             }
             UTy::Bool => format!("pv_truthy({arg_c})"),
-            UTy::Text => {
-                format!("prpl_utext_from_cstr({arg_c}.tag == PV_TEXT ? {arg_c}.as.s : \"\")")
-            }
+            UTy::Text => format!("pv_text_view({arg_c})"),
             UTy::IntList => format!("prpl_uvec_i64_from_pv({arg_c})"),
             UTy::FloatList => format!("prpl_uvec_f64_from_pv({arg_c})"),
+            UTy::BoolList => format!("prpl_uvec_bool_from_pv({arg_c})"),
             UTy::TextList => format!("prpl_uvec_text_from_pv({arg_c})"),
             UTy::Void => "0".to_owned(),
         }
@@ -100,6 +104,7 @@ impl UTy {
             Self::Text => "prpl_utext_t",
             Self::IntList => "prpl_uvec_i64_t",
             Self::FloatList => "prpl_uvec_f64_t",
+            Self::BoolList => "prpl_uvec_bool_t",
             Self::TextList => "prpl_uvec_text_t",
             Self::Void => "void",
         }
@@ -110,21 +115,40 @@ impl UTy {
 #[derive(Debug, Clone)]
 pub(super) struct UnboxedSig {
     pub(super) params: Vec<(String, UTy)>,
+    pub(super) mut_params: Vec<bool>,
     pub(super) ret: UTy,
     pub(super) allocates_locals: bool,
 }
 
+impl UnboxedSig {
+    pub(super) fn has_mut_params(&self) -> bool {
+        self.mut_params.iter().any(|&m| m)
+    }
+
+    pub(super) fn is_mut_scalar(&self, idx: usize) -> bool {
+        self.mut_params.get(idx).copied().unwrap_or(false)
+            && self
+                .params
+                .get(idx)
+                .is_some_and(|(_, ty)| ty.list_accessor().is_none())
+    }
+}
+
 fn candidate_signature(f: &PirFn, overloaded_bases: &BTreeSet<String>) -> Option<UnboxedSig> {
+    if f.mut_params.contains(&true) {
+        return mutable::candidate(f, overloaded_bases);
+    }
     let base = f.name.split('$').next().unwrap_or(&f.name);
     if overloaded_bases.contains(base)
         || f.is_generator
         || f.is_decorator
         || super::requires_call_wrapper(f)
+        || lists::has_packed_int_dot(&f.body)
     {
         return None;
     }
     let ret = UTy::from_ty(&f.ret)?;
-    if matches!(ret, UTy::IntList | UTy::FloatList | UTy::TextList) {
+    if matches!(ret, UTy::FloatList | UTy::BoolList | UTy::TextList) {
         return None;
     }
     let params = f
@@ -135,8 +159,10 @@ fn candidate_signature(f: &PirFn, overloaded_bases: &BTreeSet<String>) -> Option
             (ty != UTy::Void).then(|| (name.clone(), ty))
         })
         .collect::<Option<Vec<_>>>()?;
+    let mut_params = vec![false; params.len()];
     Some(UnboxedSig {
         params,
+        mut_params,
         ret,
         allocates_locals: false,
     })
@@ -192,7 +218,9 @@ pub(super) fn analyze_unboxed_fns(
             };
             let mut env: BTreeMap<String, UTy> = sig.params.iter().cloned().collect();
             let mut allocs = false;
-            if check_block(&f.body, &mut env, &sigs, &mut allocs) {
+            if mutable::check_fixed(f, sig, &sigs)
+                && check_block(&f.body, &mut env, &sigs, &mut allocs)
+            {
                 alloc_flags.insert(f.name.clone(), allocs);
             } else {
                 removed.push(f.name.clone());
@@ -213,7 +241,7 @@ pub(super) fn analyze_unboxed_fns(
     sigs
 }
 
-fn check_block(
+pub(super) fn check_block(
     stmts: &[PirStmt],
     env: &mut BTreeMap<String, UTy>,
     sigs: &BTreeMap<String, UnboxedSig>,
@@ -230,37 +258,6 @@ fn check_block(
     true
 }
 
-fn check_assign_target(
-    target: &PirExpr,
-    op: AssignOp,
-    value: &PirExpr,
-    env: &BTreeMap<String, UTy>,
-    sigs: &BTreeMap<String, UnboxedSig>,
-    allocs: &mut bool,
-) -> bool {
-    if op != AssignOp::Set {
-        return false;
-    }
-    let PirExpr::Index { base, index, .. } = target else {
-        return false;
-    };
-    let PirExpr::Var(bname, _) = base.as_ref() else {
-        return false;
-    };
-    let Some(&ty @ (UTy::IntList | UTy::FloatList)) = env.get(bname) else {
-        return false;
-    };
-    indexed_item(ty, index, env, sigs, allocs)
-        .is_some_and(|item| check_expr(value, env, sigs, allocs) == Some(item))
-}
-
-fn single_print_expression(parts: &[PirPrintPart]) -> Option<&PirExpr> {
-    match parts {
-        [PirPrintPart::Expr(value, _)] => Some(value),
-        _ => None,
-    }
-}
-
 fn check_stmt(
     stmt: &PirStmt,
     env: &mut BTreeMap<String, UTy>,
@@ -268,18 +265,30 @@ fn check_stmt(
     allocs: &mut bool,
 ) -> bool {
     match stmt {
-        PirStmt::Let { name, value, .. } => check_expr(value, env, sigs, allocs)
+        PirStmt::Let {
+            name,
+            value,
+            array: None,
+            ..
+        } => check_expr(value, env, sigs, allocs)
             .filter(|ty| *ty != UTy::Void)
             .is_some_and(|ty| {
                 env.insert(name.clone(), ty);
                 true
             }),
-        PirStmt::Assign { name, op, value } => env
+        PirStmt::Assign {
+            name, op, value, ..
+        } => env
             .get(name)
             .is_some_and(|ty| ty.accepts_assignment(*op, check_expr(value, env, sigs, allocs))),
-        PirStmt::AssignTarget { target, op, value } => {
-            check_assign_target(target, *op, value, env, sigs, allocs)
-        }
+        PirStmt::AssignTarget {
+            target,
+            op,
+            value,
+            guard: None,
+            contract: None,
+            ..
+        } => lists::check_assign_target(target, *op, value, env, sigs, allocs),
         PirStmt::If {
             cond,
             then_body,
@@ -290,57 +299,52 @@ fn check_stmt(
                     .iter()
                     .all(|body| check_block(body, env, sigs, allocs))
         }
-        PirStmt::ForRange {
-            var,
-            start,
-            end,
-            body,
-        } => {
-            let mut loop_env = env.clone();
-            loop_env.insert(var.clone(), UTy::Int);
-            [start, end]
-                .into_iter()
-                .all(|e| check_expr(e, env, sigs, allocs) == Some(UTy::Int))
-                && check_block(body, &mut loop_env, sigs, allocs)
-        }
-        PirStmt::While { cond, body } => {
-            check_expr(cond, env, sigs, allocs) == Some(UTy::Bool)
-                && check_block(body, env, sigs, allocs)
-        }
-        PirStmt::Forever { body } => check_block(body, env, sigs, allocs),
+        PirStmt::ForRange { .. }
+        | PirStmt::ForEach { .. }
+        | PirStmt::While { .. }
+        | PirStmt::Forever { .. } => lists::check_loop_stmt(stmt, env, sigs, allocs),
         PirStmt::Stop | PirStmt::Skip => true,
         PirStmt::Return(opt) => opt
             .as_ref()
             .is_none_or(|e| check_expr(e, env, sigs, allocs).is_some()),
-        PirStmt::Print(parts) => {
-            single_print_expression(parts).and_then(|value| check_expr(value, env, sigs, allocs))
-                == Some(UTy::Int)
-        }
+        PirStmt::Print(parts) => lists::check_print_parts(parts, env, sigs, allocs),
+        PirStmt::Assert { cond, .. } => check_expr(cond, env, sigs, allocs) == Some(UTy::Bool),
         PirStmt::Expr(e) => check_expr(e, env, sigs, allocs).is_some(),
         _ => false,
     }
 }
 
-fn check_binary_ty(op: BinOp, lt: UTy, rt: UTy) -> Option<UTy> {
+fn is_numeric(ty: UTy) -> bool {
+    matches!(ty, UTy::Int | UTy::Float)
+}
+
+fn is_addable(ty: UTy) -> bool {
+    matches!(ty, UTy::Int | UTy::Float | UTy::Text)
+}
+
+fn is_eq_scalar(ty: UTy) -> bool {
+    matches!(ty, UTy::Int | UTy::Float | UTy::Bool | UTy::Text)
+}
+
+pub(super) fn check_binary_ty(op: BinOp, lt: UTy, rt: UTy) -> Option<UTy> {
     if lt != rt {
         return None;
     }
+    if op == BinOp::Add {
+        return is_addable(lt).then_some(lt);
+    }
     match op {
-        BinOp::Add | BinOp::Sub | BinOp::Mul if matches!(lt, UTy::Int | UTy::Float) => Some(lt),
+        BinOp::Sub | BinOp::Mul if is_numeric(lt) => Some(lt),
         BinOp::Div if lt == UTy::Float => Some(UTy::Float),
         BinOp::Rem if lt == UTy::Int => Some(UTy::Int),
-        BinOp::Eq | BinOp::Ne if matches!(lt, UTy::Int | UTy::Float | UTy::Bool | UTy::Text) => {
-            Some(UTy::Bool)
-        }
-        BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge if matches!(lt, UTy::Int | UTy::Float) => {
-            Some(UTy::Bool)
-        }
+        BinOp::Eq | BinOp::Ne if is_eq_scalar(lt) => Some(UTy::Bool),
+        BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge if is_numeric(lt) => Some(UTy::Bool),
         BinOp::And | BinOp::Or if lt == UTy::Bool => Some(UTy::Bool),
         _ => None,
     }
 }
 
-fn indexed_item(
+pub(super) fn indexed_item(
     base_ty: UTy,
     index: &PirExpr,
     env: &BTreeMap<String, UTy>,
@@ -359,18 +363,24 @@ fn leaf_type(expr: &PirExpr, env: &BTreeMap<String, UTy>) -> Option<UTy> {
         PirExpr::Text(_) => Some(UTy::Text),
         PirExpr::Var(name, _) => env.get(name).copied(),
         PirExpr::ListLen(name) => env.get(name)?.list_accessor().map(|_| UTy::Int),
+        PirExpr::Field { base, field, .. } if field == "len" => {
+            let ty = *env.get(base)?;
+            (ty == UTy::Text || ty.list_accessor().is_some()).then_some(UTy::Int)
+        }
         _ => None,
     }
 }
 
-fn check_expr(
+pub(super) fn check_expr(
     expr: &PirExpr,
     env: &BTreeMap<String, UTy>,
     sigs: &BTreeMap<String, UnboxedSig>,
     allocs: &mut bool,
 ) -> Option<UTy> {
     match expr {
-        PirExpr::Unary { op, expr: inner } => check_expr(inner, env, sigs, allocs)?.unary(*op),
+        PirExpr::Unary {
+            op, expr: inner, ..
+        } => check_expr(inner, env, sigs, allocs)?.unary(*op),
         PirExpr::Binary {
             op, left, right, ..
         } => check_binary_ty(
@@ -378,10 +388,20 @@ fn check_expr(
             check_expr(left, env, sigs, allocs)?,
             check_expr(right, env, sigs, allocs)?,
         ),
+        PirExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => lists::check_ternary(cond, then_expr, else_expr, env, sigs, allocs),
+        PirExpr::FieldExpr { base, field, .. } if field == "len" => {
+            lists::check_len_expr(base, env, sigs, allocs)
+        }
         PirExpr::Index { base, index, .. } => {
             let base_ty = check_expr(base, env, sigs, allocs)?;
             indexed_item(base_ty, index, env, sigs, allocs)
         }
+        PirExpr::List { items, .. } => lists::check_int_list(items, env, sigs, allocs),
         PirExpr::Call { callee, args, .. } => check_call(callee, args, env, sigs, allocs),
         PirExpr::MethodCall {
             receiver,
@@ -405,7 +425,7 @@ fn check_call(
         .map(|arg| check_expr(arg, env, sigs, allocs))
         .collect::<Option<Vec<_>>>()?;
     match (callee, types.as_slice()) {
-        ("len", [UTy::IntList | UTy::FloatList | UTy::TextList | UTy::Text])
+        ("len", [UTy::IntList | UTy::FloatList | UTy::BoolList | UTy::TextList | UTy::Text])
         | ("div", [UTy::Int, UTy::Int])
         | ("int", [UTy::Int | UTy::Float])
         | ("abs", [UTy::Int]) => Some(UTy::Int),
@@ -414,13 +434,15 @@ fn check_call(
             *allocs = true;
             Some(UTy::IntList)
         }
+        ("fill", [UTy::Int, UTy::Float]) => {
+            *allocs = true;
+            Some(UTy::FloatList)
+        }
         _ => {
             let signature = sigs.get(callee)?;
-            signature
-                .params
-                .iter()
-                .map(|(_, ty)| ty)
-                .eq(types.iter())
+            let mut_ok = (0..args.len())
+                .all(|i| !signature.is_mut_scalar(i) || matches!(args[i], PirExpr::Var(..)));
+            (mut_ok && signature.params.iter().map(|(_, ty)| ty).eq(types.iter()))
                 .then_some(signature.ret)
         }
     }
@@ -444,6 +466,10 @@ fn check_method_call(
     match (mod_name.as_str(), method) {
         ("text", "byte_len") if arg_tys == [UTy::Text] => Some(UTy::Int),
         ("text", "byte_at") if arg_tys == [UTy::Text, UTy::Int] => Some(UTy::Int),
+        ("text", "slice") if arg_tys == [UTy::Text, UTy::Int, UTy::Int] => {
+            *allocs = true;
+            Some(UTy::Text)
+        }
         ("bits", "and" | "or" | "xor" | "shl" | "shr" | "wrap_add" | "wrap_sub" | "wrap_mul")
             if arg_tys == [UTy::Int, UTy::Int] =>
         {
@@ -460,7 +486,14 @@ pub(super) fn signature(name: &str, sig: &UnboxedSig, external: bool) -> String 
     } else {
         sig.params
             .iter()
-            .map(|(n, t)| format!("{} prpl_uv_{n}", t.c_type()))
+            .enumerate()
+            .map(|(idx, (n, t))| {
+                if sig.is_mut_scalar(idx) {
+                    format!("{} *prpl_up_{n}", t.c_type())
+                } else {
+                    format!("{} prpl_uv_{n}", t.c_type())
+                }
+            })
             .collect::<Vec<_>>()
             .join(", ")
     };
@@ -476,7 +509,17 @@ pub(super) fn emit_native_body(
     external: bool,
 ) {
     let _ = writeln!(out, "{} {{", signature(&f.name, sig, external));
-    for (pname, _) in &sig.params {
+    let _ = writeln!(out, "    size_t _prpl_cd = prpl_call_enter(1);");
+    let mut mut_scalars = Vec::new();
+    for (idx, (pname, pty)) in sig.params.iter().enumerate() {
+        if sig.is_mut_scalar(idx) {
+            let _ = writeln!(
+                out,
+                "    {} prpl_uv_{pname} = *prpl_up_{pname};",
+                pty.c_type()
+            );
+            mut_scalars.push(pname.clone());
+        }
         let _ = writeln!(out, "    (void)prpl_uv_{pname};");
     }
     if sig.allocates_locals {
@@ -487,6 +530,7 @@ pub(super) fn emit_native_body(
         sigs: all_sigs,
         ret: sig.ret,
         has_mark: sig.allocates_locals,
+        mut_scalars,
         tmp_id: 0,
         declarations: String::new(),
     };
@@ -494,9 +538,11 @@ pub(super) fn emit_native_body(
     ctx.emit_block(&mut body, &f.body, &mut env, 1);
     out.push_str(&ctx.declarations);
     out.push_str(&body);
+    ctx.emit_writebacks(out, "    ");
     if sig.allocates_locals {
         let _ = writeln!(out, "    prpl_arena_rewind(_umark);");
     }
+    let _ = writeln!(out, "    g_prpl_call_depth = _prpl_cd;");
     match sig.ret {
         UTy::Int => {
             let _ = writeln!(out, "    return INT64_C(0);");
@@ -510,70 +556,33 @@ pub(super) fn emit_native_body(
         UTy::Text => {
             let _ = writeln!(out, "    return prpl_utext_from_cstr(\"\");");
         }
-        UTy::Void | UTy::FloatList | UTy::IntList | UTy::TextList => {}
+        UTy::Void | UTy::FloatList | UTy::IntList | UTy::BoolList | UTy::TextList => {}
     }
     let _ = writeln!(out, "}}");
 }
 
-pub(super) fn emit_boxed_bridge(out: &mut String, name: &str, sig: &UnboxedSig) {
-    let _ = writeln!(
-        out,
-        "static prpl_val_t prpl_fn_{name}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv) {{"
-    );
-    let _ = writeln!(out, "    (void)_env; (void)_argc; (void)_argv;");
-    let needs_conv_mark = sig
-        .params
-        .iter()
-        .any(|(_, t)| matches!(t, UTy::IntList | UTy::TextList))
-        && sig.ret != UTy::Text;
-    if needs_conv_mark {
-        let _ = writeln!(out, "    prpl_arena_mark_t _cmark = prpl_arena_save();");
-    }
-    let mut call_args = Vec::with_capacity(sig.params.len());
-    for (idx, (pname, pty)) in sig.params.iter().enumerate() {
-        let arg_c = format!("({idx} < _argc ? _argv[{idx}] : pv_null())");
-        let conv = pty.unbox_argument(&arg_c);
-        let _ = writeln!(out, "    {} _ua_{pname} = {conv};", pty.c_type());
-        call_args.push(format!("_ua_{pname}"));
-    }
-    let call_str = format!("prpl_ufn_{name}({})", call_args.join(", "));
-    if sig.ret == UTy::Void {
-        let _ = writeln!(out, "    {call_str};");
-        if needs_conv_mark {
-            let _ = writeln!(out, "    prpl_arena_rewind(_cmark);");
-        }
-        let _ = writeln!(out, "    return pv_null();\n}}");
-        return;
-    }
-    let _ = writeln!(out, "    {} _ur = {call_str};", sig.ret.c_type());
-    if needs_conv_mark {
-        let _ = writeln!(out, "    prpl_arena_rewind(_cmark);");
-    }
-    let boxed = match sig.ret {
-        UTy::Int => "pv_int(_ur)",
-        UTy::Float => "pv_float(_ur)",
-        UTy::Bool => "pv_bool(_ur)",
-        UTy::Text => "pv_text(_ur.ptr)",
-        UTy::Void | UTy::FloatList | UTy::IntList | UTy::TextList => "pv_null()",
-    };
-    let _ = writeln!(out, "    return {boxed};\n}}");
-}
-
-struct UEmitCtx<'a> {
-    declarations: String,
+pub(super) struct UEmitCtx<'a> {
+    pub(super) declarations: String,
     sigs: &'a BTreeMap<String, UnboxedSig>,
     ret: UTy,
     has_mark: bool,
+    mut_scalars: Vec<String>,
     tmp_id: usize,
 }
 
 impl UEmitCtx<'_> {
-    fn fresh(&mut self, p: &str) -> String {
+    pub(super) fn fresh(&mut self, p: &str) -> String {
         self.tmp_id += 1;
         format!("_{p}{}", self.tmp_id)
     }
 
-    fn emit_block(
+    fn emit_writebacks(&self, out: &mut String, pad: &str) {
+        for name in &self.mut_scalars {
+            let _ = writeln!(out, "{pad}*prpl_up_{name} = prpl_uv_{name};");
+        }
+    }
+
+    pub(super) fn emit_block(
         &mut self,
         out: &mut String,
         stmts: &[PirStmt],
@@ -595,40 +604,68 @@ impl UEmitCtx<'_> {
         env: &BTreeMap<String, UTy>,
     ) {
         let Some(e) = opt else {
+            self.emit_writebacks(out, pad);
             if self.has_mark {
                 let _ = writeln!(out, "{pad}prpl_arena_rewind(_umark);");
             }
+            let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
             let _ = writeln!(out, "{pad}return;");
             return;
         };
-        let (vc, _) = self.emit_expr(e, env);
-        if self.has_mark {
-            let rv = self.fresh("urv");
-            let _ = writeln!(out, "{pad}{} {rv} = {vc};", self.ret.c_type());
-            let _ = writeln!(out, "{pad}prpl_arena_rewind(_umark);");
-            let _ = writeln!(out, "{pad}return {rv};");
-        } else {
-            let _ = writeln!(out, "{pad}return {vc};");
+        if !self.has_mark
+            && self.mut_scalars.is_empty()
+            && let PirExpr::Call { callee, args, .. } = e
+            && let Some(target_sig) = self.sigs.get(callee.as_str()).cloned()
+            && !target_sig.has_mut_params()
+            && target_sig.ret == self.ret
+            && target_sig.params.len() == args.len()
+        {
+            let mut tmps = Vec::with_capacity(args.len());
+            for (arg, (_, pty)) in args.iter().zip(target_sig.params.iter()) {
+                let (ac, _) = self.emit_expr(arg, env);
+                let t = self.fresh("utco");
+                let _ = writeln!(out, "{pad}{} {t} = {ac};", pty.c_type());
+                tmps.push(t);
+            }
+            let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
+            let _ = writeln!(
+                out,
+                "{pad}return prpl_ufn_{}({});",
+                crate::emit_val_ext::c_fn_ident(callee),
+                tmps.join(", ")
+            );
+            return;
         }
+        let (vc, _) = self.emit_expr(e, env);
+        let rv = self.fresh("urv");
+        let _ = writeln!(out, "{pad}{} {rv} = {vc};", self.ret.c_type());
+        self.emit_writebacks(out, pad);
+        if self.has_mark {
+            let _ = writeln!(out, "{pad}prpl_arena_rewind(_umark);");
+        }
+        let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
+        let _ = writeln!(out, "{pad}return {rv};");
     }
 
     fn emit_for_range(
         &mut self,
         out: &mut String,
         var: &str,
-        (start, end): (&PirExpr, &PirExpr),
+        (start, end, inclusive): (&PirExpr, &PirExpr, bool),
         body: &[PirStmt],
         env: &mut BTreeMap<String, UTy>,
         indent: usize,
     ) {
+        if !inclusive
+            && lists::try_emit_fma_for_range(self, out, var, start, end, body, env, indent)
+        {
+            return;
+        }
         let pad = "    ".repeat(indent);
         let (sc, _) = self.emit_expr(start, env);
         let (ec, _) = self.emit_expr(end, env);
-        let ev = self.fresh("ue");
-        let _ = writeln!(
-            out,
-            "{pad}int64_t {ev} = {ec};\n{pad}for (int64_t prpl_uv_{var} = {sc}; prpl_uv_{var} < {ev}; ++prpl_uv_{var}) {{"
-        );
+        let head = crate::range::header(&format!("prpl_uv_{var}"), &sc, &ec, inclusive, "");
+        let _ = writeln!(out, "{pad}{head}");
         let prev = env.insert(var.to_owned(), UTy::Int);
         self.emit_block(out, body, env, indent + 1);
         if let Some(p) = prev {
@@ -639,23 +676,61 @@ impl UEmitCtx<'_> {
         let _ = writeln!(out, "{pad}}}");
     }
 
-    fn emit_index_assignment(
+    fn emit_let(
         &mut self,
         out: &mut String,
         pad: &str,
-        target: &PirExpr,
+        name: &str,
         value: &PirExpr,
-        env: &BTreeMap<String, UTy>,
+        env: &mut BTreeMap<String, UTy>,
     ) {
-        if let PirExpr::Index { base, index, .. } = target
-            && let PirExpr::Var(bname, _) = base.as_ref()
-        {
-            let (ic, _) = self.emit_expr(index, env);
-            let (vc, _) = self.emit_expr(value, env);
-            let _ = writeln!(
-                out,
-                "{pad}prpl_uv_{bname}.data[pv_resolve_idx({ic}, prpl_uv_{bname}.len, 0)] = {vc};"
-            );
+        let (vc, vt) = self.emit_expr(value, env);
+        let _ = writeln!(
+            out,
+            "{pad}{} prpl_uv_{name} = {vc};\n{pad}(void)prpl_uv_{name};",
+            vt.c_type()
+        );
+        env.insert(name.to_owned(), vt);
+    }
+
+    fn emit_loop_stmt(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        stmt: &PirStmt,
+        env: &mut BTreeMap<String, UTy>,
+        indent: usize,
+    ) {
+        match stmt {
+            PirStmt::ForRange {
+                var,
+                start,
+                end,
+                inclusive,
+                body,
+            } => self.emit_for_range(out, var, (start, end, *inclusive), body, env, indent),
+            PirStmt::ForEach {
+                pat_names,
+                iter,
+                body,
+                cap: None,
+            } => {
+                if let [var] = pat_names.as_slice() {
+                    lists::emit_for_each(self, out, var, iter, body, env, indent);
+                }
+            }
+            PirStmt::While { cond, body } => {
+                let (cc, _) = self.emit_expr(cond, env);
+                let _ = writeln!(out, "{pad}while ((bool)({cc})) {{");
+                self.emit_block(out, body, env, indent + 1);
+                let _ = writeln!(out, "{pad}}}");
+            }
+            PirStmt::Forever { body } => {
+                let _ = writeln!(out, "{pad}for (;;) {{");
+                self.emit_block(out, body, env, indent + 1);
+                let _ = writeln!(out, "{pad}}}");
+            }
+            _ => {}
         }
     }
 
@@ -668,16 +743,14 @@ impl UEmitCtx<'_> {
     ) {
         let pad = "    ".repeat(indent);
         match stmt {
-            PirStmt::Let { name, value, .. } => {
-                let (vc, vt) = self.emit_expr(value, env);
-                let _ = writeln!(
-                    out,
-                    "{pad}{} prpl_uv_{name} = {vc};\n{pad}(void)prpl_uv_{name};",
-                    vt.c_type()
-                );
-                env.insert(name.clone(), vt);
-            }
-            PirStmt::Assign { name, op, value } => {
+            PirStmt::Let { name, value, .. } => self.emit_let(out, &pad, name, value, env),
+            PirStmt::Assign {
+                name,
+                op,
+                value,
+                line,
+                ..
+            } => {
                 let (vc, _) = self.emit_expr(value, env);
                 crate::emit_sync::emit_scalar_assignment(
                     out,
@@ -686,11 +759,12 @@ impl UEmitCtx<'_> {
                     *op,
                     &vc,
                     env.get(name) == Some(&UTy::Int),
+                    *line,
                 );
             }
-            PirStmt::AssignTarget { target, value, .. } => {
-                self.emit_index_assignment(out, &pad, target, value, env);
-            }
+            PirStmt::AssignTarget {
+                target, op, value, ..
+            } => lists::emit_index_assignment(self, out, &pad, target, *op, value, env),
             PirStmt::If {
                 cond,
                 then_body,
@@ -705,23 +779,10 @@ impl UEmitCtx<'_> {
                 }
                 let _ = writeln!(out, "{pad}}}");
             }
-            PirStmt::ForRange {
-                var,
-                start,
-                end,
-                body,
-            } => self.emit_for_range(out, var, (start, end), body, env, indent),
-            PirStmt::While { cond, body } => {
-                let (cc, _) = self.emit_expr(cond, env);
-                let _ = writeln!(out, "{pad}while ((bool)({cc})) {{");
-                self.emit_block(out, body, env, indent + 1);
-                let _ = writeln!(out, "{pad}}}");
-            }
-            PirStmt::Forever { body } => {
-                let _ = writeln!(out, "{pad}for (;;) {{");
-                self.emit_block(out, body, env, indent + 1);
-                let _ = writeln!(out, "{pad}}}");
-            }
+            PirStmt::ForRange { .. }
+            | PirStmt::ForEach { .. }
+            | PirStmt::While { .. }
+            | PirStmt::Forever { .. } => self.emit_loop_stmt(out, &pad, stmt, env, indent),
             PirStmt::Stop => {
                 let _ = writeln!(out, "{pad}break;");
             }
@@ -729,11 +790,22 @@ impl UEmitCtx<'_> {
                 let _ = writeln!(out, "{pad}continue;");
             }
             PirStmt::Return(opt) => self.emit_return(out, &pad, opt.as_ref(), env),
-            PirStmt::Print(parts) => {
-                if let [PirPrintPart::Expr(value, _)] = parts.as_slice() {
-                    let (value, _) = self.emit_expr(value, env);
-                    let _ = writeln!(out, "{pad}prpl_print_i64({value});");
-                }
+            PirStmt::Print(parts) => lists::emit_print_stmt(self, out, &pad, parts, env),
+            PirStmt::Assert {
+                cond,
+                message,
+                line,
+            } => {
+                let (cc, _) = self.emit_expr(cond, env);
+                let msg = match message {
+                    PirExpr::Text(s) => s.as_str(),
+                    _ => "assertion failed",
+                };
+                let esc = escape_c_str(msg);
+                let _ = writeln!(
+                    out,
+                    "{pad}if (!(bool)({cc})) prpl_fault(PRPL_CODE_F001, \"{esc}\", {line});"
+                );
             }
             PirStmt::Expr(e) => {
                 let (vc, _) = self.emit_expr(e, env);
@@ -748,37 +820,10 @@ impl UEmitCtx<'_> {
         op: BinOp,
         left: &PirExpr,
         right: &PirExpr,
+        line: usize,
         env: &BTreeMap<String, UTy>,
     ) -> (String, UTy) {
-        let (lc, lt) = self.emit_expr(left, env);
-        let (rc, _) = self.emit_expr(right, env);
-        if lt == UTy::Text && matches!(op, BinOp::Eq | BinOp::Ne) {
-            // Sequence calls inside the expression so loop conditions and
-            // short-circuit branches evaluate them only when needed.
-            let a = self.fresh("left");
-            let b = self.fresh("right");
-            let _ = writeln!(self.declarations, "    prpl_utext_t {a}, {b};");
-            let eq = format!(
-                "({a} = {lc}, {b} = {rc}, {a}.len == {b}.len && memcmp({a}.ptr, {b}.ptr, (size_t){a}.len) == 0)"
-            );
-            return (
-                if op == BinOp::Eq {
-                    eq
-                } else {
-                    format!("(!{eq})")
-                },
-                UTy::Bool,
-            );
-        }
-        if lt == UTy::Int
-            && let Some(checked) = crate::emit_sync::checked_binary_i64(op, &lc, &rc)
-        {
-            return (checked, UTy::Int);
-        }
-        let out_t = check_binary_ty(op, lt, lt).expect(prpl_diag::driver::UNBOXED_OPERATION_TYPE);
-        let ops = crate::emit_sync::c_infix_symbol(op)
-            .expect(prpl_diag::driver::UNBOXED_OPERATION_SYMBOL);
-        (format!("(({lc}) {ops} ({rc}))"), out_t)
+        lists::emit_binary_expr(self, op, left, right, line, env)
     }
 
     fn emit_call_expr(
@@ -809,15 +854,27 @@ impl UEmitCtx<'_> {
                     (format!("llabs({})", cargs[0].0), UTy::Int)
                 }
             }
+            "fill" if cargs[1].1 == UTy::Float => (
+                format!("prpl_uvec_f64_fill({}, {})", cargs[0].0, cargs[1].0),
+                UTy::FloatList,
+            ),
             "fill" => (
                 format!("prpl_uvec_i64_fill({}, {})", cargs[0].0, cargs[1].0),
                 UTy::IntList,
             ),
             other => {
-                let ret = self.sigs.get(other).map_or(UTy::Int, |s| s.ret);
+                let sig = self.sigs.get(other);
+                let ret = sig.map_or(UTy::Int, |s| s.ret);
                 let joined = cargs
                     .into_iter()
-                    .map(|(c, _)| c)
+                    .enumerate()
+                    .map(|(i, (c, _))| {
+                        if sig.is_some_and(|s| s.is_mut_scalar(i)) {
+                            format!("&{c}")
+                        } else {
+                            c
+                        }
+                    })
                     .collect::<Vec<_>>()
                     .join(", ");
                 (format!("prpl_ufn_{other}({joined})"), ret)
@@ -825,96 +882,95 @@ impl UEmitCtx<'_> {
         }
     }
 
-    fn emit_method_expr(
-        &mut self,
-        receiver: &PirExpr,
-        method: &str,
-        args: &[PirExpr],
-        env: &BTreeMap<String, UTy>,
-    ) -> (String, UTy) {
-        let PirExpr::Var(mod_name, _) = receiver else {
-            return ("INT64_C(0)".to_owned(), UTy::Int);
-        };
-        let cargs: Vec<String> = args.iter().map(|a| self.emit_expr(a, env).0).collect();
-        let c = match (mod_name.as_str(), method) {
-            ("text", "byte_len") => format!("({}).len", cargs[0]),
-            ("text", "byte_at") => {
-                format!("prpl_utext_byte_at({}, {})", cargs[0], cargs[1])
-            }
-            ("bits", "and") => format!(
-                "((int64_t)((uint64_t)({}) & (uint64_t)({})))",
-                cargs[0], cargs[1]
-            ),
-            ("bits", "or") => format!(
-                "((int64_t)((uint64_t)({}) | (uint64_t)({})))",
-                cargs[0], cargs[1]
-            ),
-            ("bits", "xor") => format!(
-                "((int64_t)((uint64_t)({}) ^ (uint64_t)({})))",
-                cargs[0], cargs[1]
-            ),
-            ("bits", "not") => format!("((int64_t)(~(uint64_t)({})))", cargs[0]),
-            ("bits", "shl") => format!(
-                "((int64_t)((uint64_t)({}) << ((uint64_t)({}) & 63u)))",
-                cargs[0], cargs[1]
-            ),
-            ("bits", "shr") => format!(
-                "((int64_t)((uint64_t)({}) >> ((uint64_t)({}) & 63u)))",
-                cargs[0], cargs[1]
-            ),
-            ("bits", "wrap_add") => format!(
-                "((int64_t)((uint64_t)({}) + (uint64_t)({})))",
-                cargs[0], cargs[1]
-            ),
-            ("bits", "wrap_sub") => format!(
-                "((int64_t)((uint64_t)({}) - (uint64_t)({})))",
-                cargs[0], cargs[1]
-            ),
-            ("bits", "wrap_mul") => format!(
-                "((int64_t)((uint64_t)({}) * (uint64_t)({})))",
-                cargs[0], cargs[1]
-            ),
-            _ => "INT64_C(0)".to_owned(),
-        };
-        (c, UTy::Int)
+    fn unary_code(op: UnaryOp, ic: &str, it: UTy, line: usize) -> String {
+        match op {
+            UnaryOp::Neg if it == UTy::Int => format!("prpl_neg_i64({ic}, {line})"),
+            UnaryOp::Neg => format!("(-({ic}))"),
+            UnaryOp::Not => format!("(!({ic}))"),
+            UnaryOp::Complement => format!("prpl_pattern(~(uint64_t)({ic}))"),
+        }
     }
 
-    fn emit_expr(&mut self, expr: &PirExpr, env: &BTreeMap<String, UTy>) -> (String, UTy) {
+    fn emit_len_code(code: &str, ty: UTy) -> (String, UTy) {
+        if ty == UTy::Text {
+            (format!("((int64_t)prpl_utf8_len(({code}).ptr))"), UTy::Int)
+        } else {
+            (format!("({code}).len"), UTy::Int)
+        }
+    }
+
+    fn emit_leaf_expr(expr: &PirExpr, env: &BTreeMap<String, UTy>) -> Option<(String, UTy)> {
         match expr {
-            PirExpr::Int(n) => (crate::emit_val_ext::integer_literal(*n), UTy::Int),
-            PirExpr::Float(f) => (format!("{f:?}"), UTy::Float),
-            PirExpr::Bool(b) => (b.to_string(), UTy::Bool),
-            PirExpr::ListLen(name) => (format!("prpl_uv_{name}.len"), UTy::Int),
-            PirExpr::Text(s) => (
-                format!("prpl_utext_from_cstr(\"{}\")", escape_c_str(s)),
+            PirExpr::Int(n) => Some((crate::emit_val_ext::integer_literal(*n), UTy::Int)),
+            PirExpr::Float(f) => Some((format!("{f:?}"), UTy::Float)),
+            PirExpr::Bool(b) => Some((b.to_string(), UTy::Bool)),
+            PirExpr::ListLen(name) => Some((format!("prpl_uv_{name}.len"), UTy::Int)),
+            PirExpr::Text(s) => Some((
+                format!("((prpl_utext_t){{\"{}\", {}}})", escape_c_str(s), s.len()),
                 UTy::Text,
-            ),
-            PirExpr::Var(name, _) => (
+            )),
+            PirExpr::Var(name, _) => Some((
                 format!("prpl_uv_{name}"),
                 env.get(name).copied().unwrap_or(UTy::Int),
-            ),
-            PirExpr::Unary { op, expr: inner } => {
+            )),
+            PirExpr::Field { base, field, .. } if field == "len" => {
+                let ty = env.get(base).copied().unwrap_or(UTy::IntList);
+                Some(Self::emit_len_code(&format!("prpl_uv_{base}"), ty))
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn emit_expr(
+        &mut self,
+        expr: &PirExpr,
+        env: &BTreeMap<String, UTy>,
+    ) -> (String, UTy) {
+        if let Some(leaf) = Self::emit_leaf_expr(expr, env) {
+            return leaf;
+        }
+        match expr {
+            PirExpr::Unary {
+                op,
+                expr: inner,
+                line,
+            } => {
                 let (ic, it) = self.emit_expr(inner, env);
-                (
-                    match op {
-                        UnaryOp::Neg if it == UTy::Int => format!("prpl_neg_i64({ic}, 0)"),
-                        UnaryOp::Neg => format!("(-({ic}))"),
-                        UnaryOp::Not => format!("(!({ic}))"),
-                    },
-                    it,
-                )
+                (Self::unary_code(*op, &ic, it, *line), it)
             }
             PirExpr::Binary {
-                op, left, right, ..
-            } => self.emit_binary_expr(*op, left, right, env),
-            PirExpr::Index { base, index, .. } => {
+                op,
+                left,
+                right,
+                line,
+                ..
+            } => self.emit_binary_expr(*op, left, right, *line, env),
+            PirExpr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                ..
+            } => {
+                let (cc, _) = self.emit_expr(cond, env);
+                let (tc, tt) = self.emit_expr(then_expr, env);
+                let (ec, _) = self.emit_expr(else_expr, env);
+                (format!("((bool)({cc}) ? ({tc}) : ({ec}))"), tt)
+            }
+            PirExpr::FieldExpr { base, field, .. } if field == "len" => {
+                let (oc, ot) = self.emit_expr(base, env);
+                Self::emit_len_code(&oc, ot)
+            }
+            PirExpr::Index {
+                base, index, line, ..
+            } => {
                 let (bc, bt) = self.emit_expr(base, env);
                 let (ic, _) = self.emit_expr(index, env);
                 let (et, get) = bt
                     .list_accessor()
                     .expect("unboxed index has a checked list type");
-                (format!("{get}({bc}, {ic})"), et)
+                (format!("{get}({bc}, {ic}, {line})"), et)
             }
+            PirExpr::List { items, .. } => lists::emit_int_list(self, items, env),
             PirExpr::Call {
                 callee, args, line, ..
             } => self.emit_call_expr(callee, args, env, *line),
@@ -923,7 +979,7 @@ impl UEmitCtx<'_> {
                 method,
                 args,
                 ..
-            } => self.emit_method_expr(receiver, method, args, env),
+            } => lists::emit_method_expr(self, receiver, method, args, env),
             _ => ("INT64_C(0)".to_owned(), UTy::Int),
         }
     }

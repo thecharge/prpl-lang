@@ -1,0 +1,38 @@
+use `std/frame` as df
+
+let fixed = df.group_fixed(`雪;-2.3\r\nA;1.0\n雪;0.4`, `;`, 1)
+for row in fixed.groups { print(row.key, row.low, row.high, row.total, row.count) }
+let limits = df.group_fixed(`a|9223372036854775807\na|1\na|-1\nb|-9223372036854775808`, `|`, 0)
+print(limits.groups[0].total, limits.groups[1].total)
+print(df.group_fixed(`x;0.000000000000000001`, `;`, 18).groups[0].total)
+print(df.group_fixed(``, `;`, 1).groups.len)
+for bad in [`x;1`, `;1.1`, `x;1.10`, `x;+1.1`, `x;1.1;`, `x;922337203685477580.8`, `x;-922337203685477580.9`, ``] {
+    let failed = df.group_fixed(`a;1.1\n{bad}\nb;wrong`, `;`, 1)
+    assert(failed.error_row == 2 && failed.groups.len == 0)
+}
+print(df.group_fixed(`x;1.1\n`, `;`, 1).error_row)
+
+let city = df.column(`city`, `text`, [`A`, `B`, `A`, `C`, `A`, `B`, `D`], [true, true, true, true, true, true, false])
+let site = df.column(`site`, `i32`, [1, 0, 3, 0, 0, 0, 9], [false, true, false, true, false, true, true])
+let price = df.column(`price`, `i32`, [2, 0, 0, 99, 4, 4, -5], [true, false, false, false, true, true, true])
+let t = df.new([4, 6, 8, 1, 2, 9, 0], [`city`, `site`, `price`], [city, site, price])
+let groups = df.groupby(t, [`city`, `site`], true)
+print(groups.sizes, groups.keys.index, groups.table.index)
+print(df.isna(groups.keys, `site`), df.isna(groups.keys, `city`))
+let present = df.groupby(t, [`city`, `site`], false)
+print(present.sizes, present.keys.index)
+let totals = df.sum(groups, `price`)
+print(totals.names, totals.columns[2].dtype, df.values(totals, `sum`))
+let avg = df.mean(groups, `price`)
+print(df.values(avg, `mean`), df.isna(avg, `mean`))
+let low = df.min(groups, `price`)
+print(low.columns[2].dtype, df.values(low, `min`), df.isna(low, `min`))
+let high = df.max(groups, `price`)
+print(df.values(high, `max`), df.isna(high, `max`))
+print(df.values(df.count(groups, `price`), `count`))
+print(df.values(df.count(groups, `city`), `count`))
+let summary = df.agg(groups, `price`, [`count`, `sum`, `mean`, `min`, `max`])
+print(summary.names, summary.index)
+print(df.values(summary, `count`), df.values(summary, `sum`))
+let empty = df.groupby(df.head(t, 0), [`site`], true)
+print(empty.sizes, df.min(empty, `price`).rows)

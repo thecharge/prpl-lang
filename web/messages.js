@@ -33,5 +33,6 @@ export const messages = {
   noSpans: "No OpenTelemetry spans captured for this run.",
   noProblems: "No problems in this file.",
   tryInEditor: "Try in Editor",
+  scrollTable: "Scrollable table",
   nativeRuntime: "Native prpl (Docker)",
 };

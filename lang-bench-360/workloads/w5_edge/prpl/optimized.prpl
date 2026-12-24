@@ -1,0 +1,32 @@
+use `std/bits`
+use `std/text`
+
+@allow_mutation(`fnv1a loop`)
+fn fnv1a(s: text): int {
+    let n = text.byte_len(s)
+    let mut h = -3750763034362895579
+    for i in 0..n {
+        h = bits.wrap_mul(bits.xor(h, text.byte_at(s, i)), 1099511628211)
+    }
+    return h
+}
+
+@allow_mutation(`hex formatting`)
+fn hex64(v: int): text {
+    let digits = `0123456789abcdef`
+    let mut out = ``
+    for i in 0..16 {
+        let d = bits.and(bits.shr(v, (15 - i) * 4), 15)
+        out = out + text.slice(digits, d, d + 1)
+    }
+    return out
+}
+
+@allow_mutation(`cli arg`)
+export fn main(args: text[]) {
+    let mut input = `prpl-lang-bench-360-edge-payload`
+    if len(args) > 0 { input = args[0] }
+    let n = text.byte_len(input)
+    let h = fnv1a(input)
+    print(`\{"workload":"W5","len":{n},"fnv1a":"{hex64(h)}"}`)
+}

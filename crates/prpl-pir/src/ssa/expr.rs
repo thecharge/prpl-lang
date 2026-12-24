@@ -2,12 +2,17 @@
 
 use super::builder::SsaBuilder;
 use super::types::{BoundsFact, SsaInst, TaintTag, ValueId};
-use crate::{PirExpr, PirIndexItem, PirOrAction, PirPrintPart, PirRecordField};
+use crate::{PirExpr, PirIndexItem, PirOrAction, PirPrintPart, PirRecordField, PirWord};
 use prpl_check::{Ty, WaitKind};
 
 impl SsaBuilder {
     pub(super) fn lower_expr(&mut self, expr: &PirExpr) -> ValueId {
         match expr {
+            PirExpr::Word {
+                format,
+                operation,
+                line,
+            } => self.emit_word(*format, operation, *line),
             PirExpr::Int(n) => self.emit(
                 Ty::Int,
                 TaintTag::Clean,
@@ -51,6 +56,29 @@ impl SsaBuilder {
                 }),
                 SsaInst::ListLen(name.clone()),
             ),
+            other => self.lower_checked_expr(other),
+        }
+    }
+
+    fn lower_checked_expr(&mut self, expr: &PirExpr) -> ValueId {
+        match expr {
+            PirExpr::CheckContract {
+                expr,
+                guard,
+                fallible,
+                line,
+            } => {
+                let val = self.lower_expr(expr);
+                self.emit_checked(
+                    val,
+                    SsaInst::CheckContract {
+                        val,
+                        guard: guard.clone(),
+                        fallible: *fallible,
+                        line: *line,
+                    },
+                )
+            }
             PirExpr::CheckRecord { expr, ranges, line } => {
                 let val = self.lower_expr(expr);
                 self.emit_checked(
@@ -63,6 +91,7 @@ impl SsaBuilder {
                 )
             }
             PirExpr::CheckRange {
+                scalar,
                 expr,
                 lo,
                 hi,
@@ -73,6 +102,7 @@ impl SsaBuilder {
                 self.emit_checked(
                     val,
                     SsaInst::CheckRange {
+                        scalar: *scalar,
                         val,
                         limits: (*lo, *hi, message.clone()),
                         line: *line,
@@ -80,6 +110,55 @@ impl SsaBuilder {
                 )
             }
             other => self.lower_compound_expr(other),
+        }
+    }
+
+    fn emit_word(
+        &mut self,
+        format: prpl_syntax::bitwise::IntFormat,
+        operand: &PirWord,
+        line: usize,
+    ) -> ValueId {
+        let (operation, taint, ty) = self.lower_word(operand);
+        self.emit(
+            ty,
+            taint,
+            None,
+            SsaInst::Word {
+                format,
+                operation,
+                line,
+            },
+        )
+    }
+
+    fn lower_word(&mut self, operation: &PirWord) -> (PirWord<ValueId>, TaintTag, Ty) {
+        let taint = |builder: &Self, id: ValueId| builder.arena.values[id.0 as usize].taint;
+        match operation {
+            PirWord::Magnitude(n) => (PirWord::Magnitude(*n), TaintTag::Clean, Ty::Unknown),
+            PirWord::Bind(expr) => {
+                let value = self.lower_expr(expr);
+                (PirWord::Bind(value), taint(self, value), Ty::Unknown)
+            }
+            PirWord::Unary(op, expr) => {
+                let value = self.lower_expr(expr);
+                (PirWord::Unary(*op, value), taint(self, value), Ty::Unknown)
+            }
+            PirWord::Binary(op, left, right) => {
+                let a = self.lower_expr(left);
+                let b = self.lower_expr(right);
+                let tag = if taint(self, a) == TaintTag::Clean {
+                    taint(self, b)
+                } else {
+                    TaintTag::Tainted
+                };
+                let ty = if op.is_comparison() {
+                    Ty::Bool
+                } else {
+                    Ty::Unknown
+                };
+                (PirWord::Binary(*op, a, b), tag, ty)
+            }
         }
     }
 
@@ -98,7 +177,7 @@ impl SsaBuilder {
                     field: field.clone(),
                 },
             ),
-            PirExpr::Unary { op, expr } => {
+            PirExpr::Unary { op, expr, .. } => {
                 let v = self.lower_expr(expr);
                 let ty = self.arena.get(v).map_or(Ty::Int, |sv| sv.ty.clone());
                 self.emit_clean(ty, SsaInst::Unary { op: *op, val: v })
@@ -108,6 +187,7 @@ impl SsaBuilder {
                 left,
                 right,
                 ty,
+                ..
             } => {
                 let lhs = self.lower_expr(left);
                 let rhs = self.lower_expr(right);
@@ -135,7 +215,9 @@ impl SsaBuilder {
                     },
                 )
             }
-            PirExpr::Index { base, index, ty } => {
+            PirExpr::Index {
+                base, index, ty, ..
+            } => {
                 let b = self.lower_expr(base);
                 let i = self.lower_expr(index);
                 self.emit_clean(ty.clone(), SsaInst::Index { base: b, index: i })
@@ -188,7 +270,9 @@ impl SsaBuilder {
                     SsaInst::MakeRange { start: s, end: e },
                 )
             }
-            PirExpr::FieldExpr { base, field, ty } => {
+            PirExpr::FieldExpr {
+                base, field, ty, ..
+            } => {
                 let b = self.lower_expr(base);
                 self.emit_clean(
                     ty.clone(),
@@ -203,6 +287,7 @@ impl SsaBuilder {
                 method,
                 args,
                 ret_ty,
+                ..
             } => self.lower_method_call_ssa(receiver, method, args, ret_ty),
             PirExpr::IndirectCall {
                 callee,
@@ -225,7 +310,9 @@ impl SsaBuilder {
 
     fn lower_typed_control_expr(&mut self, expr: &PirExpr) -> ValueId {
         match expr {
-            PirExpr::Slice { base, items, ty } => self.lower_slice_ssa(base, items, ty),
+            PirExpr::Slice {
+                base, items, ty, ..
+            } => self.lower_slice_ssa(base, items, ty),
             PirExpr::As {
                 expr,
                 target_ty,
@@ -292,7 +379,7 @@ impl SsaBuilder {
                     },
                 )
             }
-            PirExpr::ForExpr(stmt) => {
+            PirExpr::ForExpr(stmt, _) => {
                 self.lower_stmt(stmt);
                 self.emit_clean(
                     Ty::List(Box::new(Ty::Unknown)),

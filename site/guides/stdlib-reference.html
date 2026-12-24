@@ -9,17 +9,12 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body data-prefix="../">
+<body data-prefix="../" data-section="Reference">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="../docs.html">Documentation</a>
-      <a href="../language/index.html">Language Book</a>
-      <a href="../examples/README.html">Examples</a>
-      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">Benchmarks</a>
-      <a href="../guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html" aria-current="location">Reference</a><a href="../docs.html">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="../index.html">Overview</a></li>
-<li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html" class="active">Standard Library (32 Modules)</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
-<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html" class="active" aria-current="page">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
-<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,39 +108,34 @@
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
-<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="../internals/index.html">Internals Index</a></li>
-<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Built-Ins &amp; Standard Library Reference</strong></div>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../PRPL-Syntax.html">Reference</a> / <strong>Built-Ins &amp; Standard Library Reference</strong></div>
 <h1 id="built-ins-standard-library-reference">Built-Ins &amp; Standard Library Reference</h1>
 <p>Use built-in functions directly. Import a module before calling its functions.</p>
-<div class="mermaid-wrap"><div class="mermaid">flowchart LR
-  Source[&quot;PRPL file&quot;] --&gt; Call[&quot;Call a built-in function&quot;]
-  Source --&gt; Import[&quot;Import a standard module&quot;]
-  Import --&gt; Method[&quot;Call a module function&quot;]</div></div>
 <h2 id="run-an-example">Run an example</h2>
 <p>Save the example as <code>main.prpl</code>. Run these commands from its directory.</p>
 <div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> check <span class="tok-op">--level</span> 3 main.prpl
@@ -189,7 +204,7 @@ true</code></pre></div>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">sample
 1</code></pre></div>
 <h3 id="read-chunks"><code>read_chunks</code></h3>
-<p>Read a file in blocks. The minimum block size is 1024 bytes.</p>
+<p>Read complete lines in blocks of 1024 bytes to 4 MiB. A longer line can extend the requested block. Each line including its ending must fit in 4 MiB. An oversized line reports its starting byte, counting from zero.</p>
 <p>Signature <code>fn(path: text, chunk_bytes: int): stream&lt;text&gt; or IoError</code></p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiByZWFkX2NodW5rcygpCi8vIGlucHV0OiBzYW1wbGUKbGV0IHBhcnRzID0gcmVhZF9jaHVua3MoYGlucHV0LnR4dGAsIDEwMjQpIG9yIGV4aXQgYHJlYWQgZmFpbGVkYApmb3IgcGFydCBpbiBwYXJ0cyB7CiAgICBwcmludChwYXJ0KQp9CmxldCBzaW5nbGUgPSByZWFkX2NodW5rcyhgaW5wdXQudHh0YCwgMSkgb3IgZXhpdCBgcmVhZCBmYWlsZWRgCnByaW50KGxlbihjb2xsZWN0KHNpbmdsZSkpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: read_chunks()</span>
 <span class="tok-com">// input: sample</span>
@@ -442,13 +457,15 @@ write_jsonl([{ id: <span class="tok-num">1</span>, tag: <span class="tok-str">`a
 0</code></pre></div>
 <h3 id="mean"><code>mean</code></h3>
 <p>Find the arithmetic mean of a nonempty list.</p>
-<p>Signature <code>fn(xs: float[]): float</code></p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBtZWFuKCkKcHJpbnQobWVhbihbMS4wLCAyLjBdKSkKcHJpbnQobWVhbihbMC4wXSkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: mean()</span>
+<p>Signature <code>fn(xs: int[] | float[]): float</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBtZWFuKCkKcHJpbnQobWVhbihbMS4wLCAyLjBdKSkKcHJpbnQobWVhbihbMC4wXSkpCnByaW50KG1lYW4oWzEsIDJdKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: mean()</span>
 <span class="tok-bi">print</span>(<span class="tok-bi">mean</span>([<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>]))
-<span class="tok-bi">print</span>(<span class="tok-bi">mean</span>([<span class="tok-num">0.0</span>]))</code></pre></div>
+<span class="tok-bi">print</span>(<span class="tok-bi">mean</span>([<span class="tok-num">0.0</span>]))
+<span class="tok-bi">print</span>(<span class="tok-bi">mean</span>([<span class="tok-num">1</span>, <span class="tok-num">2</span>]))</code></pre></div>
 <p>The command prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">1.5
-0.0</code></pre></div>
+0.0
+1.5</code></pre></div>
 <h3 id="map"><code>map</code></h3>
 <p>Add one to each item and return the new list.</p>
 <p>Signature <code>fn(xs: T[], f: fn(T): U): U[]</code></p>
@@ -602,10 +619,11 @@ false</code></pre></div>
 <h3 id="env"><code>env</code></h3>
 <p>Read a named environment variable. A missing variable returns null.</p>
 <p>Signature <code>fn(key: text): text?</code></p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBlbnYoKQovLyBlbnZpcm9ubWVudDogUFJQTF9FWEFNUExFPXNhbXBsZQpwcmludChlbnYoYFBSUExfRVhBTVBMRWApKQpwcmludChsZW4oZW52KGBQUlBMX0VYQU1QTEVgKSkgPiAwKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: env()</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBlbnYoKQovLyBlbnZpcm9ubWVudDogUFJQTF9FWEFNUExFPXNhbXBsZQpwcmludChlbnYoYFBSUExfRVhBTVBMRWApKQpsZXQgdmFsdWUgPSBlbnYoYFBSUExfRVhBTVBMRWApIG9yIGBgCnByaW50KGxlbih2YWx1ZSkgPiAwKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: env()</span>
 <span class="tok-com">// environment: PRPL_EXAMPLE=sample</span>
 <span class="tok-bi">print</span>(<span class="tok-bi">env</span>(<span class="tok-str">`PRPL_EXAMPLE`</span>))
-<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(<span class="tok-bi">env</span>(<span class="tok-str">`PRPL_EXAMPLE`</span>)) <span class="tok-op">&gt;</span> <span class="tok-num">0</span>)</code></pre></div>
+<span class="tok-kw">let</span> value <span class="tok-op">=</span> <span class="tok-bi">env</span>(<span class="tok-str">`PRPL_EXAMPLE`</span>) <span class="tok-kw">or</span> <span class="tok-str">``</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(value) <span class="tok-op">&gt;</span> <span class="tok-num">0</span>)</code></pre></div>
 <p>The command prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">sample
 true</code></pre></div>
@@ -709,12 +727,137 @@ true</code></pre></div>
 [[0.0]]</code></pre></div>
 <h2 id="properties-and-methods">Properties and methods</h2>
 <p>Use a dot after a value to access a property or call a method.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Type</th><th>Properties</th><th>Methods</th></tr></thead><tbody><tr><td><code>text</code></td><td><code>len</code>, <code>byte_len</code>, <code>is_empty</code></td><td><code>chars</code>, <code>lines</code>, <code>chunks</code>, <code>upper</code>, <code>lower</code>, <code>trim</code>, <code>split</code>, <code>replace</code>, <code>contains</code>, <code>starts_with</code></td></tr><tr><td><code>text</code></td><td></td><td><code>ends_with</code>, <code>slice</code>, <code>repeat</code>, <code>reverse</code></td></tr><tr><td><code>list</code></td><td><code>len</code>, <code>is_empty</code>, <code>first</code>, <code>last</code></td><td><code>get</code>, <code>slice</code>, <code>map</code>, <code>filter</code>, <code>reduce</code>, <code>find</code>, <code>some</code>, <code>every</code>, <code>contains</code>, <code>index_of</code></td></tr><tr><td><code>list</code></td><td></td><td><code>take</code>, <code>drop</code>, <code>chunk</code>, <code>reverse</code>, <code>sort</code>, <code>unique</code>, <code>flatten</code>, <code>push</code>, <code>concat</code>, <code>join</code></td></tr><tr><td><code>list</code></td><td></td><td><code>sum</code>, <code>min</code>, <code>max</code>, <code>enumerate</code>, <code>zip</code></td></tr><tr><td><code>int</code></td><td><code>abs</code>, <code>is_even</code>, <code>is_odd</code>, <code>sign</code></td><td><code>min</code>, <code>max</code>, <code>clamp</code>, <code>to_float</code>, <code>to_text</code></td></tr><tr><td><code>float</code></td><td><code>abs</code>, <code>floor</code>, <code>ceil</code>, <code>round</code>, <code>is_finite</code>, <code>is_nan</code></td><td><code>sqrt</code>, <code>clamp</code>, <code>to_int</code>, <code>to_text</code></td></tr><tr><td><code>bool</code></td><td></td><td><code>to_int</code>, <code>to_text</code></td></tr><tr><td><code>record</code></td><td><code>keys</code>, <code>values</code>, <code>len</code></td><td><code>entries</code>, <code>has</code>, <code>get</code>, <code>merge</code></td></tr></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Type</th><th>Properties</th><th>Methods</th></tr></thead><tbody><tr><td><code>text</code></td><td><code>len</code>, <code>byte_len</code>, <code>is_empty</code></td><td><code>chars</code>, <code>lines</code>, <code>chunks</code>, <code>upper</code>, <code>lower</code>, <code>trim</code>, <code>split</code>, <code>replace</code>, <code>contains</code>, <code>starts_with</code></td></tr><tr><td><code>text</code></td><td></td><td><code>ends_with</code>, <code>slice</code>, <code>repeat</code>, <code>reverse</code></td></tr><tr><td><code>list</code></td><td><code>len</code>, <code>is_empty</code>, <code>first</code>, <code>last</code></td><td><code>get</code>, <code>slice</code>, <code>map</code>, <code>filter</code>, <code>reduce</code>, <code>find</code>, <code>some</code>, <code>every</code>, <code>contains</code>, <code>index_of</code></td></tr><tr><td><code>list</code></td><td></td><td><code>take</code>, <code>drop</code>, <code>chunk</code>, <code>reverse</code>, <code>sort</code>, <code>unique</code>, <code>flatten</code>, <code>push</code>, <code>concat</code>, <code>join</code></td></tr><tr><td><code>list</code></td><td></td><td><code>sum</code>, <code>min</code>, <code>max</code>, <code>enumerate</code>, <code>zip</code></td></tr><tr><td><code>int</code></td><td><code>abs</code>, <code>is_even</code>, <code>is_odd</code>, <code>sign</code></td><td><code>min</code>, <code>max</code>, <code>clamp</code>, <code>to_float</code>, <code>to_text</code></td></tr><tr><td><code>float</code></td><td><code>abs</code>, <code>floor</code>, <code>ceil</code>, <code>round</code>, <code>is_finite</code>, <code>is_nan</code></td><td><code>sqrt</code>, <code>min</code>, <code>max</code>, <code>clamp</code>, <code>to_int</code>, <code>to_text</code></td></tr><tr><td><code>bool</code></td><td></td><td><code>to_int</code>, <code>to_text</code></td></tr><tr><td><code>record</code></td><td><code>keys</code>, <code>values</code>, <code>len</code></td><td><code>entries</code>, <code>has</code>, <code>get</code>, <code>merge</code></td></tr></tbody></table></div>
 <h2 id="standard-modules">Standard modules</h2>
 <p>Use <code>use `std/text` </code> to import the text module.</p>
 <p>This table lists registered members and backend target compatibility for every standard module.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Module</th><th>Capability</th><th>VM</th><th>C11</th><th>LLVM</th><th>WASM</th><th>GPU</th><th>Embedded</th><th>Registered members</th></tr></thead><tbody><tr><td><code>std/bits</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td><code>and</code>, <code>or</code>, <code>xor</code>, <code>not</code>, <code>shl</code>, <code>shr</code>, <code>rotl</code>, <code>rotr</code>, <code>popcount</code>, <code>clz</code>, <code>ctz</code>, <code>add_carry</code></td></tr><tr><td><code>std/bits</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>sub_borrow</code>, <code>wrap_add</code>, <code>wrap_sub</code>, <code>wrap_mul</code></td></tr><tr><td><code>std/text</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>upper</code>, <code>lower</code>, <code>trim</code>, <code>split</code>, <code>byte_at</code>, <code>sha256</code>, <code>byte_len</code>, <code>replace</code>, <code>contains</code>, <code>starts_with</code>, <code>ends_with</code>, <code>slice</code></td></tr><tr><td><code>std/text</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>join</code>, <code>fmt</code>, <code>url_encode</code>, <code>shell_escape</code>, <code>regex_escape</code></td></tr><tr><td><code>std/time</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>parse_rfc3339</code>, <code>parse_date</code>, <code>format_rfc3339</code>, <code>format_date</code>, <code>utc_now_ms</code>, <code>utc_now_ns</code>, <code>monotonic_ns</code>, <code>from_secs</code>, <code>from_hours</code>, <code>from_days</code>, <code>add_ms</code>, <code>diff_ms</code></td></tr><tr><td><code>std/time</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>from_unix_secs</code>, <code>to_unix_secs</code>, <code>year</code>, <code>month</code>, <code>day</code>, <code>hour</code>, <code>minute</code>, <code>second</code></td></tr><tr><td><code>std/decimal</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>parse</code>, <code>add</code>, <code>sub</code>, <code>mul</code>, <code>div</code>, <code>round</code>, <code>cmp</code>, <code>from_int</code>, <code>to_float</code></td></tr><tr><td><code>std/iso</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>email</code>, <code>e164</code>, <code>country_code</code>, <code>currency</code>, <code>iban</code>, <code>uuid</code>, <code>uuid_v7</code>, <code>uuid_v4</code>, <code>url</code>, <code>ip_addr</code>, <code>semver</code></td></tr><tr><td><code>std/map</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>new</code>, <code>set</code>, <code>get</code>, <code>has</code>, <code>remove</code>, <code>keys</code>, <code>values</code>, <code>len</code>, <code>merge</code></td></tr><tr><td><code>std/set</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>new</code>, <code>from_list</code>, <code>add</code>, <code>remove</code>, <code>has</code>, <code>len</code>, <code>union</code>, <code>intersection</code>, <code>difference</code></td></tr><tr><td><code>std/buf</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>new</code>, <code>push</code>, <code>extend</code>, <code>len</code>, <code>is_empty</code>, <code>freeze</code>, <code>text_new</code>, <code>text_push</code>, <code>text_finish</code></td></tr><tr><td><code>std/bytes</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>from_text</code>, <code>to_text</code>, <code>to_hex</code>, <code>from_hex</code>, <code>len</code>, <code>slice</code>, <code>concat</code>, <code>eq</code>, <code>crc32</code>, <code>char_code</code>, <code>from_char_code</code></td></tr><tr><td><code>std/crypto</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>sha256</code>, <code>hmac_sha256</code>, <code>hkdf_sha256</code>, <code>encrypt</code>, <code>decrypt</code>, <code>constant_time_eq</code>, <code>random_hex</code></td></tr><tr><td><code>std/bpe</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>load</code>, <code>load_handle</code>, <code>vocab_size</code>, <code>encode</code>, <code>encode_with</code>, <code>encode_flat</code>, <code>decode</code>, <code>decode_with</code></td></tr><tr><td><code>std/encoding</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td></td></tr><tr><td><code>std/csv</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td></td></tr><tr><td><code>std/data</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>parse</code>, <code>format</code></td></tr><tr><td><code>std/json</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>parse</code>, <code>decode</code>, <code>format</code></td></tr><tr><td><code>std/stats</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>mean</code>, <code>median</code>, <code>variance</code>, <code>stddev</code></td></tr><tr><td><code>std/html</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>escape</code></td></tr><tr><td><code>std/queue</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>ring</code>, <code>push</code>, <code>pop</code>, <code>items</code>, <code>len</code>, <code>Ring</code></td></tr><tr><td><code>std/meta</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>version</code>, <code>author</code>, <code>about</code>, <code>license</code>, <code>git_rev</code>, <code>lock_sha256</code></td></tr><tr><td><code>std/once</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>new</code>, <code>is_set</code>, <code>set</code>, <code>get</code>, <code>get_or</code></td></tr><tr><td><code>std/regex</code></td><td>fs:read</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>is_match</code>, <code>is_match_i</code>, <code>find_all</code>, <code>replace</code>, <code>split</code>, <code>search_file</code>, <code>search_files</code></td></tr><tr><td><code>std/http</code></td><td>net</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>Router</code>, <code>route</code>, <code>app</code>, <code>openapi</code>, <code>json</code>, <code>text</code>, <code>sse</code>, <code>stream</code>, <code>params</code>, <code>with_params</code>, <code>get</code>, <code>post</code></td></tr><tr><td><code>std/http</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>put</code>, <code>delete</code>, <code>request</code>, <code>fetch</code>, <code>fetch_stream</code>, <code>serve</code>, <code>serve_tls</code>, <code>serve_fixed</code>, <code>HttpError</code>, <code>Response</code></td></tr><tr><td><code>std/db</code></td><td>fs:write</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td>-</td><td><code>query</code>, <code>query_with</code>, <code>exec</code>, <code>copy_in</code>, <code>listen</code>, <code>notify</code>, <code>redis</code>, <code>DbError</code></td></tr><tr><td><code>std/fs</code></td><td>fs:read</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>read</code>, <code>write</code>, <code>exists</code>, <code>is_dir</code>, <code>is_file</code>, <code>file_size</code>, <code>walk</code>, <code>walk_opts</code>, <code>is_stdin_pipe</code>, <code>is_stdout_tty</code>, <code>lock_directory</code>, <code>modified_seconds</code></td></tr><tr><td><code>std/fs</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>sha256</code>, <code>safe_path</code></td></tr><tr><td><code>std/os</code></td><td>exec</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td>-</td><td><code>env</code>, <code>args</code>, <code>run</code></td></tr><tr><td><code>std/board</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>open</code>, <code>get</code>, <code>put</code>, <code>get_or_make</code>, <code>delete</code>, <code>keys</code>, <code>len</code>, <code>Board</code></td></tr><tr><td><code>std/mem</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>limit</code>, <code>used</code>, <code>peak</code>, <code>rss_bytes</code>, <code>MemoryError</code></td></tr><tr><td><code>std/pool</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>new</code>, <code>release</code>, <code>acquire</code>, <code>len</code>, <code>capacity</code></td></tr><tr><td><code>std/gpu</code></td><td>gpu</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td>-</td><td><code>run</code></td></tr><tr><td><code>std/testing</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>snapshot</code>, <code>tempdir</code>, <code>run</code>, <code>mock</code>, <code>mock_down</code></td></tr><tr><td><code>std/probe</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>steps</code>, <code>bytes</code></td></tr><tr><td><code>std/log</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>debug</code>, <code>info</code>, <code>warn</code>, <code>error</code>, <code>child</code>, <code>set_level</code></td></tr></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Module</th><th>Capability</th><th>VM</th><th>C11</th><th>LLVM</th><th>WASM</th><th>GPU</th><th>Embedded</th><th>Registered members</th></tr></thead><tbody><tr><td><code>std/interpolate</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>linear</code>, <code>pchip</code></td></tr><tr><td><code>std/sparse</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>csr</code>, <code>matvec</code>, <code>cg</code></td></tr><tr><td><code>std/spatial</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>cdist</code>, <code>kdtree</code></td></tr><tr><td><code>std/ndimage</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>gaussian_filter</code>, <code>label</code></td></tr><tr><td><code>std/integrate</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>quad</code>, <code>solve_ivp</code></td></tr><tr><td><code>std/optimize</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>brentq</code>, <code>minimize</code>, <code>least_squares</code>, <code>curve_fit</code>, <code>root</code></td></tr><tr><td><code>std/plot</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>figure</code>, <code>subplots</code>, <code>axes</code>, <code>axis</code>, <code>xlim</code>, <code>xticks</code>, <code>xlabel</code>, <code>ylim</code>, <code>yticks</code>, <code>ylabel</code>, <code>title</code>, <code>text</code></td></tr><tr><td><code>std/plot</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>legend</code>, <code>tight_layout</code>, <code>plot</code>, <code>scatter</code>, <code>bar</code>, <code>hist</code>, <code>boxplot</code>, <code>imshow</code>, <code>contour</code>, <code>errorbar</code>, <code>fill_between</code>, <code>scatter_matrix</code></td></tr><tr><td><code>std/plot</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>linear_scale</code>, <code>log_scale</code>, <code>colorbar</code>, <code>save_svg</code>, <code>save_png</code>, <code>show</code></td></tr><tr><td><code>std/linalg</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>solve</code>, <code>det</code>, <code>norm</code>, <code>cholesky</code>, <code>qr</code>, <code>svd</code>, <code>lstsq</code>, <code>eigh</code></td></tr><tr><td><code>std/signal</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>convolve</code>, <code>fftconvolve</code>, <code>correlate</code>, <code>sosfilt</code>, <code>find_peaks</code></td></tr><tr><td><code>std/fft</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>fft</code>, <code>ifft</code>, <code>rfft</code>, <code>irfft</code></td></tr><tr><td><code>std/frame</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>group_fixed</code>, <code>read_parquet</code>, <code>to_parquet</code>, <code>rolling</code>, <code>describe</code>, <code>resample</code>, <code>pivot_table</code>, <code>melt</code>, <code>apply</code>, <code>astype</code>, <code>read_csv</code>, <code>to_csv</code></td></tr><tr><td><code>std/frame</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>join</code>, <code>merge</code>, <code>groupby</code>, <code>agg</code>, <code>sum</code>, <code>mean</code>, <code>min</code>, <code>max</code>, <code>count</code>, <code>positions</code>, <code>unique</code>, <code>value_counts</code></td></tr><tr><td><code>std/frame</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>sort_values</code>, <code>drop_duplicates</code>, <code>concat</code>, <code>Index</code>, <code>Categorical</code>, <code>column</code>, <code>new</code>, <code>values</code>, <code>isna</code>, <code>head</code>, <code>tail</code>, <code>iloc</code></td></tr><tr><td><code>std/frame</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>loc</code>, <code>filter</code>, <code>select</code>, <code>drop</code>, <code>rename</code>, <code>assign</code>, <code>reset_index</code>, <code>copy</code>, <code>dropna</code>, <code>fillna</code>, <code>replace</code></td></tr><tr><td><code>std/array</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>quantize_sq8</code>, <code>save</code>, <code>load</code>, <code>sum</code>, <code>mean</code>, <code>var</code>, <code>std</code>, <code>min</code>, <code>max</code>, <code>argmin</code>, <code>argmax</code>, <code>cumsum</code></td></tr><tr><td><code>std/array</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>quantile</code>, <code>sort</code>, <code>argsort</code>, <code>unique</code>, <code>dot</code>, <code>matmul</code>, <code>where</code>, <code>concatenate</code>, <code>stack</code>, <code>add</code>, <code>subtract</code>, <code>multiply</code></td></tr><tr><td><code>std/array</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>divide</code>, <code>power</code>, <code>abs</code>, <code>sqrt</code>, <code>sin</code>, <code>cos</code>, <code>exp</code>, <code>log</code>, <code>clip</code>, <code>isnan</code>, <code>isfinite</code>, <code>astype</code></td></tr><tr><td><code>std/array</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>ones</code>, <code>full</code>, <code>zeros_like</code>, <code>zeros</code>, <code>arange</code>, <code>linspace</code>, <code>meshgrid</code>, <code>diag</code>, <code>eye</code>, <code>default_rng</code>, <code>words</code>, <code>uniform</code></td></tr><tr><td><code>std/array</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>normal</code>, <code>array</code>, <code>asarray</code>, <code>view</code>, <code>transpose</code>, <code>reverse</code>, <code>reshape</code>, <code>ravel</code>, <code>slice</code>, <code>take</code>, <code>mask</code>, <code>broadcast_to</code></td></tr><tr><td><code>std/array</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>values</code>, <code>assign</code></td></tr><tr><td><code>std/math</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>abs</code>, <code>abs_f32</code>, <code>copysign</code>, <code>copysign_f32</code>, <code>floor</code>, <code>floor_f32</code>, <code>ceil</code>, <code>ceil_f32</code>, <code>trunc</code>, <code>trunc_f32</code>, <code>round_even</code>, <code>round_even_f32</code></td></tr><tr><td><code>std/math</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>sqrt</code>, <code>sqrt_f32</code>, <code>cbrt</code>, <code>cbrt_f32</code>, <code>hypot</code>, <code>hypot_f32</code>, <code>fma</code>, <code>fma_f32</code>, <code>pow</code>, <code>pow_f32</code>, <code>exp</code>, <code>exp_f32</code></td></tr><tr><td><code>std/math</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>expm1</code>, <code>expm1_f32</code>, <code>exp2</code>, <code>exp2_f32</code>, <code>log</code>, <code>log_f32</code>, <code>log1p</code>, <code>log1p_f32</code>, <code>log2</code>, <code>log2_f32</code>, <code>log10</code>, <code>log10_f32</code></td></tr><tr><td><code>std/math</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>sin</code>, <code>sin_f32</code>, <code>cos</code>, <code>cos_f32</code>, <code>tan</code>, <code>tan_f32</code>, <code>asin</code>, <code>asin_f32</code>, <code>acos</code>, <code>acos_f32</code>, <code>atan</code>, <code>atan_f32</code></td></tr><tr><td><code>std/math</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>atan2</code>, <code>atan2_f32</code>, <code>sinh</code>, <code>sinh_f32</code>, <code>cosh</code>, <code>cosh_f32</code>, <code>tanh</code>, <code>tanh_f32</code>, <code>asinh</code>, <code>asinh_f32</code>, <code>acosh</code>, <code>acosh_f32</code></td></tr><tr><td><code>std/math</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>atanh</code>, <code>atanh_f32</code>, <code>erf</code>, <code>erf_f32</code>, <code>erfc</code>, <code>erfc_f32</code>, <code>gamma</code>, <code>gamma_f32</code>, <code>lgamma</code>, <code>lgamma_f32</code>, <code>nextafter</code>, <code>nextafter_f32</code></td></tr><tr><td><code>std/math</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>ldexp</code>, <code>ldexp_f32</code>, <code>frexp</code>, <code>frexp_f32</code></td></tr><tr><td><code>std/bits</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td><code>and</code>, <code>or</code>, <code>xor</code>, <code>not</code>, <code>shl</code>, <code>shr</code>, <code>rotl</code>, <code>rotr</code>, <code>popcount</code>, <code>clz</code>, <code>ctz</code>, <code>add_carry</code></td></tr><tr><td><code>std/bits</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>sub_borrow</code>, <code>wrap_add</code>, <code>wrap_sub</code>, <code>wrap_mul</code></td></tr><tr><td><code>std/text</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>upper</code>, <code>lower</code>, <code>trim</code>, <code>split</code>, <code>byte_at</code>, <code>sha256</code>, <code>byte_len</code>, <code>replace</code>, <code>contains</code>, <code>starts_with</code>, <code>ends_with</code>, <code>slice</code></td></tr><tr><td><code>std/text</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>join</code>, <code>fmt</code>, <code>url_encode</code>, <code>shell_escape</code>, <code>regex_escape</code></td></tr><tr><td><code>std/time</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>instant</code>, <code>duration</code>, <code>plain_date</code>, <code>plain_time</code>, <code>plain_datetime</code>, <code>zoned</code>, <code>resolve</code>, <code>add_calendar_days</code>, <code>format</code>, <code>parse</code>, <code>parse_rfc3339</code>, <code>parse_date</code></td></tr><tr><td><code>std/time</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>format_rfc3339</code>, <code>format_date</code>, <code>sample</code>, <code>utc_now_ms</code>, <code>utc_now_ns</code>, <code>monotonic_ns</code>, <code>from_ms</code>, <code>from_mins</code>, <code>add_days</code>, <code>from_secs</code>, <code>from_hours</code>, <code>from_days</code></td></tr><tr><td><code>std/time</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>add_ms</code>, <code>diff_ms</code>, <code>from_unix_secs</code>, <code>to_unix_secs</code>, <code>year</code>, <code>month</code>, <code>day</code>, <code>hour</code>, <code>minute</code>, <code>second</code></td></tr><tr><td><code>std/decimal</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>parse</code>, <code>add</code>, <code>sub</code>, <code>mul</code>, <code>div</code>, <code>round</code>, <code>cmp</code>, <code>from_int</code>, <code>to_float</code></td></tr><tr><td><code>std/iso</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>language_tag</code>, <code>ulid</code>, <code>cidr</code>, <code>mac_addr</code>, <code>hostname</code>, <code>mime_type</code>, <code>phone</code>, <code>iban_info</code>, <code>bic</code>, <code>bic_info</code>, <code>email_info</code>, <code>uuid_info</code></td></tr><tr><td><code>std/iso</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>url_info</code>, <code>ip_info</code>, <code>semver_info</code>, <code>semver_compare</code>, <code>email</code>, <code>e164</code>, <code>country_code</code>, <code>currency</code>, <code>countries</code>, <code>country</code>, <code>currencies</code>, <code>currency_info</code></td></tr><tr><td><code>std/iso</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>country_currencies</code>, <code>iban</code>, <code>uuid</code>, <code>uuid_v7</code>, <code>uuid_v4</code>, <code>url</code>, <code>ip_addr</code>, <code>semver</code></td></tr><tr><td><code>std/map</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>new</code>, <code>set</code>, <code>get</code>, <code>has</code>, <code>remove</code>, <code>keys</code>, <code>values</code>, <code>len</code>, <code>merge</code></td></tr><tr><td><code>std/set</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>new</code>, <code>from_list</code>, <code>add</code>, <code>remove</code>, <code>has</code>, <code>len</code>, <code>union</code>, <code>intersection</code>, <code>difference</code></td></tr><tr><td><code>std/buf</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>new</code>, <code>push</code>, <code>extend</code>, <code>len</code>, <code>is_empty</code>, <code>freeze</code>, <code>text_new</code>, <code>text_push</code>, <code>text_finish</code></td></tr><tr><td><code>std/bytes</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>from_text</code>, <code>to_text</code>, <code>to_hex</code>, <code>from_hex</code>, <code>len</code>, <code>slice</code>, <code>concat</code>, <code>eq</code>, <code>crc32</code>, <code>char_code</code>, <code>from_char_code</code></td></tr><tr><td><code>std/crypto</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>sha256</code>, <code>hmac_sha256</code>, <code>hkdf_sha256</code>, <code>encrypt</code>, <code>decrypt</code>, <code>constant_time_eq</code>, <code>random_hex</code></td></tr><tr><td><code>std/bpe</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>encode_pair</code>, <code>encode_literal</code>, <code>offsets</code>, <code>close</code>, <code>last_error</code>, <code>load</code>, <code>load_handle</code>, <code>vocab_size</code>, <code>encode</code>, <code>encode_with</code>, <code>encode_flat</code>, <code>decode</code></td></tr><tr><td><code>std/bpe</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>decode_with</code></td></tr><tr><td><code>std/encoding</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>base64_encode</code>, <code>base64_decode</code>, <code>base64url_encode</code>, <code>base64url_decode</code>, <code>base32_encode</code>, <code>base32_decode</code>, <code>hex_encode</code>, <code>hex_decode</code>, <code>basic_auth</code></td></tr><tr><td><code>std/csv</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>parse</code>, <code>write</code></td></tr><tr><td><code>std/data</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>parse</code>, <code>format</code></td></tr><tr><td><code>std/json</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>parse</code>, <code>decode</code>, <code>format</code></td></tr><tr><td><code>std/stats</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td><code>mean</code>, <code>median</code>, <code>variance</code>, <code>stddev</code></td><td><code>mean</code>, <code>median</code>, <code>variance</code>, <code>stddev</code>, <code>normal_cdf</code>, <code>zscore</code>, <code>pearsonr</code>, <code>ttest_ind</code>, <code>linregress</code></td></tr><tr><td><code>std/html</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>escape</code></td></tr><tr><td><code>std/queue</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>ring</code>, <code>push</code>, <code>pop</code>, <code>items</code>, <code>len</code>, <code>Ring</code></td></tr><tr><td><code>std/meta</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>version</code>, <code>author</code>, <code>about</code>, <code>license</code>, <code>git_rev</code>, <code>lock_sha256</code></td></tr><tr><td><code>std/once</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>new</code>, <code>is_set</code>, <code>set</code>, <code>get</code>, <code>get_or</code></td></tr><tr><td><code>std/regex</code></td><td>fs:read</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>is_match</code>, <code>is_match_i</code>, <code>find_all</code>, <code>replace</code>, <code>split</code>, <code>search_file</code>, <code>search_files</code></td></tr><tr><td><code>std/http</code></td><td>net</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>Router</code>, <code>route</code>, <code>app</code>, <code>openapi</code>, <code>json</code>, <code>text</code>, <code>sse</code>, <code>stream</code>, <code>params</code>, <code>with_params</code>, <code>get</code>, <code>post</code></td></tr><tr><td><code>std/http</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>put</code>, <code>delete</code>, <code>request</code>, <code>fetch</code>, <code>fetch_stream</code>, <code>serve</code>, <code>serve_tls</code>, <code>serve_fixed</code>, <code>HttpError</code>, <code>Response</code></td></tr><tr><td><code>std/db</code></td><td>fs:write</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td>-</td><td><code>query</code>, <code>query_with</code>, <code>exec</code>, <code>copy_in</code>, <code>listen</code>, <code>notify</code>, <code>redis</code>, <code>DbError</code></td></tr><tr><td><code>std/fs</code></td><td>fs:read</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>read</code>, <code>write</code>, <code>exists</code>, <code>is_dir</code>, <code>is_file</code>, <code>file_size</code>, <code>walk</code>, <code>walk_opts</code>, <code>is_stdin_pipe</code>, <code>is_stdout_tty</code>, <code>lock_directory</code>, <code>modified_seconds</code></td></tr><tr><td><code>std/fs</code></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><code>sha256</code>, <code>safe_path</code></td></tr><tr><td><code>std/os</code></td><td>exec</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td>-</td><td><code>env</code>, <code>args</code>, <code>run</code></td></tr><tr><td><code>std/board</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>open</code>, <code>get</code>, <code>put</code>, <code>get_or_make</code>, <code>delete</code>, <code>keys</code>, <code>len</code>, <code>Board</code></td></tr><tr><td><code>std/mem</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>limit</code>, <code>used</code>, <code>peak</code>, <code>rss_bytes</code>, <code>MemoryError</code></td></tr><tr><td><code>std/pool</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>new</code>, <code>release</code>, <code>acquire</code>, <code>len</code>, <code>capacity</code></td></tr><tr><td><code>std/gpu</code></td><td>gpu</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td>-</td><td><code>run</code>, <code>dispatch</code></td></tr><tr><td><code>std/testing</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>snapshot</code>, <code>tempdir</code>, <code>run</code>, <code>mock</code>, <code>mock_down</code></td></tr><tr><td><code>std/probe</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>Yes</td><td><code>steps</code>, <code>bytes</code></td></tr><tr><td><code>std/log</code></td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td><td><code>debug</code>, <code>info</code>, <code>warn</code>, <code>error</code>, <code>child</code>, <code>set_level</code></td></tr></tbody></table></div>
+<h2 id="choosing-a-precision">Choosing a precision</h2>
+<p>See the <a href="../benchmarks.html#scalar-math">scalar math checks</a> for the tested inputs, error bounds and execution targets.</p>
+<p>Use <code>math.hypot(3.0, 4.0)</code> to compute a length from perpendicular sides. It returns 5.0.</p>
+<p>The plain name uses 64-bit floats. Use <code>math.hypot_f32</code> to round both inputs and the result to 32 bits.</p>
+<p>Both methods return a PRPL float. The narrower method can lose information before it computes the length.</p>
+<p>Use <code>math.fma(x, y, z)</code> to compute x times y plus z with one rounding.</p>
+<p>Use radians for <code>math.sin</code>, <code>math.cos</code> and <code>math.tan</code>.</p>
+<p>Keep prices in Decimal until you choose to convert them with <code>float</code>.</p>
+<p>The browser runs these methods in the WASM VM. Freestanding targets reject this module.</p>
+<p>Eight binary32 methods also work on arrays in <a href="gpu-and-embedded.html#check-binary32-math">WebGPU kernels</a>.</p>
+<p>The cable example below starts with a 3 metre rise and a 4 metre run.</p>
+<p>Follow the values to see why you need to order 6 metres.</p>
+<figure class="guide-figure" data-diagram="9839e48ce81d899a28ab9c1d95a2223bb34078dcff00beacb0b1fd125bdec447">
+      <figcaption>Why does the order round up to six metres?</figcaption><div class="mermaid-wrap"><div class="mermaid">flowchart LR
+  Rise[&quot;Rise 3 m&quot;] --&gt; Length[&quot;hypot gives 5 m&quot;]
+  Run[&quot;Run 4 m&quot;] --&gt; Length
+  Length --&gt; Slack[&quot;fma adds 10% for 5.5 m&quot;]
+  Slack --&gt; Order[&quot;ceil rounds up to 6 m&quot;]</div></div><details><summary>Check the source</summary>
+      <ul><li><code>crates/prpl-config/templates/builtin-guide.md.in</code></li><li><code>crates/prpl-cli/tests/builtin_reference.rs</code></li></ul><p>Input revision SHA-256 <code>193de1a97f4857991250bf8da9cd64f08fcf1641caef038e6b5abd2dd50d5d89</code></p></details></figure>
 <h2 id="module-examples">Module examples</h2>
+<h4 id="std-array"><code>std/array</code></h4>
+<p>Read the newest sensor values first. Replay the same simulation by keeping its seed and choosing a start and count.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvYXJyYXlgIGFzIG51bQpsZXQgcmVhZGluZ3MgPSBbWzEwLCAxMSwgMTJdLCBbMjAsIDIxLCAyMl1dCmxldCBtYXRyaXggPSBudW0uYXJyYXkocmVhZGluZ3MpCmxldCBuZXdlc3QgPSBudW0ucmV2ZXJzZShtYXRyaXgsIDEpCnByaW50KG1hdHJpeC5zaGFwZSwgbWF0cml4LnRyYW5zZmVyKQpwcmludChuZXdlc3Quc3RyaWRlcywgbmV3ZXN0LnRyYW5zZmVyKQpwcmludChudW0udmFsdWVzKG5ld2VzdCkpCnByaW50KHJlYWRpbmdzKQpsZXQgbGFzdCA9IG51bS5zbGljZShtYXRyaXgsIDEsIDIsIDAsIC0xKQpsZXQgc2FtcGxlcyA9IG51bS5yYXZlbChsYXN0KQpwcmludChzYW1wbGVzLnRyYW5zZmVyLCBudW0udmFsdWVzKHNhbXBsZXMpKQpwcmludChudW0ucmVzaGFwZShzYW1wbGVzLCBbMiwgLTFdKS5zaGFwZSkKcHJpbnQobnVtLnZhbHVlcyhudW0udGFrZShzYW1wbGVzLCBbMCwgLTFdKSkpCnByaW50KG51bS52YWx1ZXMobnVtLm1hc2soc2FtcGxlcywgW3RydWUsIGZhbHNlLCB0cnVlLCBmYWxzZV0pKSkKbGV0IGJhc2VsaW5lID0gbnVtLmJyb2FkY2FzdF90byhudW0uYXJyYXkoWzEwXSksIFs0XSkKcHJpbnQoYmFzZWxpbmUuc3RyaWRlcywgbnVtLnZhbHVlcyhiYXNlbGluZSkpCmxldCB0aW1lcyA9IG51bS5hcmFuZ2UoMCwgNiwgMikKbGV0IGhlaWdodHMgPSBudW0ubGluc3BhY2UoMC4wLCAxLjAsIDIsIHRydWUpCmxldCBncmlkID0gbnVtLm1lc2hncmlkKHRpbWVzLCBoZWlnaHRzLCBgeHlgKQpwcmludChncmlkLnguc2hhcGUsIG51bS52YWx1ZXMoZ3JpZC54KSwgbnVtLnZhbHVlcyhncmlkLnkpKQpwcmludChudW0uemVyb3MoZ3JpZC54LnNoYXBlKS5zaGFwZSkKcHJpbnQobnVtLnZhbHVlcyhudW0uZGlhZyh0aW1lcywgMCkpKQpwcmludChudW0udmFsdWVzKG51bS5leWUoMiwgMykpKQpsZXQgc21hbGwgPSBudW0uYXN0eXBlKG1hdHJpeCwgYGkzMmApCmxldCBzd2FwcGVkID0gbnVtLnRyYW5zcG9zZShudW0uYXNhcnJheShzbWFsbCkpCnByaW50KHN3YXBwZWQuc2hhcGUsIHN3YXBwZWQuc3RyaWRlcywgc3dhcHBlZC50cmFuc2ZlcikKcHJpbnQobnVtLnZhbHVlcyhudW0ub25lcyhbMl0sIGB1OGApKSkKcHJpbnQobnVtLnZhbHVlcyhudW0uZnVsbChbM10sIC0xLCBgaThgKSkpCmxldCByZXNpZHVhbCA9IG51bS56ZXJvc19saWtlKG51bS5hc3R5cGUoaGVpZ2h0cywgYGYzMmApKQpwcmludChyZXNpZHVhbC5kdHlwZSwgbnVtLnZhbHVlcyhyZXNpZHVhbCkpCmxldCBoaXN0b3J5ID0gbnVtLmNvbmNhdGVuYXRlKG1hdHJpeCwgbWF0cml4LCAwKQpsZXQgdG9kYXkgPSBudW0udGFrZShoaXN0b3J5LCBbMCwgMSwgMl0pCmxldCBkZWx0YSA9IG51bS5zdWJ0cmFjdCh0b2RheSwgMTEpCmxldCBzcXVhcmVkID0gbnVtLnBvd2VyKGRlbHRhLCAyKQpsZXQgbWFnbml0dWRlID0gbnVtLnNxcnQoc3F1YXJlZCkKcHJpbnQobnVtLnZhbHVlcyhudW0uYWJzKGRlbHRhKSksIG51bS52YWx1ZXMobWFnbml0dWRlKSkKbGV0IGJvdW5kZWQgPSBudW0uY2xpcChudW0uYWRkKGRlbHRhLCAxKSwgMCwgMSkKbGV0IGNob3NlbiA9IG51bS53aGVyZShbdHJ1ZSwgdHJ1ZSwgZmFsc2VdLCBib3VuZGVkLCAwKQpwcmludChudW0udmFsdWVzKG51bS5zdGFjayhib3VuZGVkLCBjaG9zZW4sIDEpKSkKbGV0IGhhbGYgPSBudW0uZGl2aWRlKGRlbHRhLCAyLjApCmxldCBhbmdsZSA9IG51bS5tdWx0aXBseShoYWxmLCAzLjE0MTU5MjY1MzU4OTc5MykKcHJpbnQobnVtLnZhbHVlcyhudW0uc2luKGFuZ2xlKSksIG51bS5pc2Zpbml0ZShudW0uY29zKGFuZ2xlKSkpCmxldCBsb2dzID0gbnVtLmxvZyhudW0uZXhwKGhhbGYpKQpwcmludChudW0uaXNuYW4obG9ncyksIG51bS5pc2Zpbml0ZShsb2dzKSkKcHJpbnQobnVtLnZhbHVlcyhudW0uc3VtKG1hdHJpeCwgMCkpKQpwcmludChudW0udmFsdWVzKG51bS5jdW1zdW0obWF0cml4LCAxKSkpCnByaW50KG51bS52YWx1ZXMobnVtLm1lYW4obWF0cml4LCAxKSkpCnByaW50KG51bS52YWx1ZXMobnVtLm1pbihtYXRyaXgsIDEpKSwgbnVtLnZhbHVlcyhudW0ubWF4KG1hdHJpeCwgMSkpKQpwcmludChudW0udmFsdWVzKG51bS5hcmdtaW4obWF0cml4LCAxKSksIG51bS52YWx1ZXMobnVtLmFyZ21heChtYXRyaXgsIDEpKSkKcHJpbnQobnVtLnZhbHVlcyhudW0udmFyKG1hdHJpeCwgMSwgMSkpLCBudW0udmFsdWVzKG51bS5zdGQobWF0cml4LCAxLCAxKSkpCnByaW50KG51bS52YWx1ZXMobnVtLnF1YW50aWxlKG1hdHJpeCwgMC41LCAxKSkpCnByaW50KG51bS52YWx1ZXMobnVtLnNvcnQobmV3ZXN0LCAxKSksIG51bS52YWx1ZXMobnVtLmFyZ3NvcnQobmV3ZXN0LCAxKSkpCmxldCBmcmVxdWVuY2llcyA9IG51bS51bmlxdWUobnVtLmFycmF5KFs0LCAyLCA0XSkpCnByaW50KG51bS52YWx1ZXMoZnJlcXVlbmNpZXMudmFsdWVzKSwgbnVtLnZhbHVlcyhmcmVxdWVuY2llcy5jb3VudHMpKQpwcmludChudW0udmFsdWVzKG51bS5kb3QodGltZXMsIHRpbWVzKSkpCnByaW50KG51bS52YWx1ZXMobnVtLm1hdG11bChtYXRyaXgsIG51bS50cmFuc3Bvc2UobWF0cml4KSkpKQpsZXQgcGF5bG9hZCA9IG51bS5zYXZlKG51bS5hc3R5cGUobnVtLmFycmF5KFszLCA0XSksIGBpMzJgKSkKbGV0IHJlc3RvcmVkID0gbnVtLmxvYWQocGF5bG9hZCkKcHJpbnQobGVuKHBheWxvYWQpLCByZXN0b3JlZC5kdHlwZSwgbnVtLnZhbHVlcyhyZXN0b3JlZCkpCnByaW50KG51bS5xdWFudGl6ZV9zcTgoWy0yLjAsIC0wLjUsIDAuMCwgMC41LCAyLjBdLCAtMS4wLCAxLjApKQpsZXQgc3RyZWFtID0gbnVtLmRlZmF1bHRfcm5nKDE3KQpwcmludChudW0ud29yZHMoc3RyZWFtLCAwLCAzKSkKcHJpbnQobnVtLndvcmRzKHN0cmVhbSwgMSwgMikpCnByaW50KG51bS51bmlmb3JtKHN0cmVhbSwgMCwgMSkpCnByaW50KGxlbihudW0ubm9ybWFsKHN0cmVhbSwgMCwgNjQpKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/array`</span> <span class="tok-kw">as</span> num
+<span class="tok-kw">let</span> readings <span class="tok-op">=</span> [[<span class="tok-num">10</span>, <span class="tok-num">11</span>, <span class="tok-num">12</span>], [<span class="tok-num">20</span>, <span class="tok-num">21</span>, <span class="tok-num">22</span>]]
+<span class="tok-kw">let</span> matrix <span class="tok-op">=</span> num.array(readings)
+<span class="tok-kw">let</span> newest <span class="tok-op">=</span> num.reverse(matrix, <span class="tok-num">1</span>)
+<span class="tok-bi">print</span>(matrix.shape, matrix.transfer)
+<span class="tok-bi">print</span>(newest.strides, newest.transfer)
+<span class="tok-bi">print</span>(num.values(newest))
+<span class="tok-bi">print</span>(readings)
+<span class="tok-kw">let</span> last <span class="tok-op">=</span> num.slice(matrix, <span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">0</span>, <span class="tok-op">-</span><span class="tok-num">1</span>)
+<span class="tok-kw">let</span> samples <span class="tok-op">=</span> num.ravel(last)
+<span class="tok-bi">print</span>(samples.transfer, num.values(samples))
+<span class="tok-bi">print</span>(num.reshape(samples, [<span class="tok-num">2</span>, <span class="tok-op">-</span><span class="tok-num">1</span>]).shape)
+<span class="tok-bi">print</span>(num.values(num.<span class="tok-bi">take</span>(samples, [<span class="tok-num">0</span>, <span class="tok-op">-</span><span class="tok-num">1</span>])))
+<span class="tok-bi">print</span>(num.values(num.mask(samples, [<span class="tok-kw">true</span>, <span class="tok-kw">false</span>, <span class="tok-kw">true</span>, <span class="tok-kw">false</span>])))
+<span class="tok-kw">let</span> baseline <span class="tok-op">=</span> num.broadcast_to(num.array([<span class="tok-num">10</span>]), [<span class="tok-num">4</span>])
+<span class="tok-bi">print</span>(baseline.strides, num.values(baseline))
+<span class="tok-kw">let</span> times <span class="tok-op">=</span> num.arange(<span class="tok-num">0</span>, <span class="tok-num">6</span>, <span class="tok-num">2</span>)
+<span class="tok-kw">let</span> heights <span class="tok-op">=</span> num.linspace(<span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">2</span>, <span class="tok-kw">true</span>)
+<span class="tok-kw">let</span> grid <span class="tok-op">=</span> num.meshgrid(times, heights, <span class="tok-str">`xy`</span>)
+<span class="tok-bi">print</span>(grid.x.shape, num.values(grid.x), num.values(grid.y))
+<span class="tok-bi">print</span>(num.zeros(grid.x.shape).shape)
+<span class="tok-bi">print</span>(num.values(num.diag(times, <span class="tok-num">0</span>)))
+<span class="tok-bi">print</span>(num.values(num.eye(<span class="tok-num">2</span>, <span class="tok-num">3</span>)))
+<span class="tok-kw">let</span> small <span class="tok-op">=</span> num.astype(matrix, <span class="tok-str">`i32`</span>)
+<span class="tok-kw">let</span> swapped <span class="tok-op">=</span> num.transpose(num.asarray(small))
+<span class="tok-bi">print</span>(swapped.shape, swapped.strides, swapped.transfer)
+<span class="tok-bi">print</span>(num.values(num.ones([<span class="tok-num">2</span>], <span class="tok-str">`u8`</span>)))
+<span class="tok-bi">print</span>(num.values(num.full([<span class="tok-num">3</span>], <span class="tok-op">-</span><span class="tok-num">1</span>, <span class="tok-str">`i8`</span>)))
+<span class="tok-kw">let</span> residual <span class="tok-op">=</span> num.zeros_like(num.astype(heights, <span class="tok-str">`f32`</span>))
+<span class="tok-bi">print</span>(residual.dtype, num.values(residual))
+<span class="tok-kw">let</span> history <span class="tok-op">=</span> num.concatenate(matrix, matrix, <span class="tok-num">0</span>)
+<span class="tok-kw">let</span> today <span class="tok-op">=</span> num.<span class="tok-bi">take</span>(history, [<span class="tok-num">0</span>, <span class="tok-num">1</span>, <span class="tok-num">2</span>])
+<span class="tok-kw">let</span> delta <span class="tok-op">=</span> num.subtract(today, <span class="tok-num">11</span>)
+<span class="tok-kw">let</span> squared <span class="tok-op">=</span> num.power(delta, <span class="tok-num">2</span>)
+<span class="tok-kw">let</span> magnitude <span class="tok-op">=</span> num.<span class="tok-bi">sqrt</span>(squared)
+<span class="tok-bi">print</span>(num.values(num.<span class="tok-bi">abs</span>(delta)), num.values(magnitude))
+<span class="tok-kw">let</span> bounded <span class="tok-op">=</span> num.clip(num.add(delta, <span class="tok-num">1</span>), <span class="tok-num">0</span>, <span class="tok-num">1</span>)
+<span class="tok-kw">let</span> chosen <span class="tok-op">=</span> num.where([<span class="tok-kw">true</span>, <span class="tok-kw">true</span>, <span class="tok-kw">false</span>], bounded, <span class="tok-num">0</span>)
+<span class="tok-bi">print</span>(num.values(num.stack(bounded, chosen, <span class="tok-num">1</span>)))
+<span class="tok-kw">let</span> half <span class="tok-op">=</span> num.divide(delta, <span class="tok-num">2.0</span>)
+<span class="tok-kw">let</span> angle <span class="tok-op">=</span> num.multiply(half, <span class="tok-num">3.141592653589793</span>)
+<span class="tok-bi">print</span>(num.values(num.sin(angle)), num.isfinite(num.cos(angle)))
+<span class="tok-kw">let</span> logs <span class="tok-op">=</span> num.log(num.exp(half))
+<span class="tok-bi">print</span>(num.isnan(logs), num.isfinite(logs))
+<span class="tok-bi">print</span>(num.values(num.<span class="tok-bi">sum</span>(matrix, <span class="tok-num">0</span>)))
+<span class="tok-bi">print</span>(num.values(num.cumsum(matrix, <span class="tok-num">1</span>)))
+<span class="tok-bi">print</span>(num.values(num.<span class="tok-bi">mean</span>(matrix, <span class="tok-num">1</span>)))
+<span class="tok-bi">print</span>(num.values(num.<span class="tok-bi">min</span>(matrix, <span class="tok-num">1</span>)), num.values(num.<span class="tok-bi">max</span>(matrix, <span class="tok-num">1</span>)))
+<span class="tok-bi">print</span>(num.values(num.argmin(matrix, <span class="tok-num">1</span>)), num.values(num.argmax(matrix, <span class="tok-num">1</span>)))
+<span class="tok-bi">print</span>(num.values(num.var(matrix, <span class="tok-num">1</span>, <span class="tok-num">1</span>)), num.values(num.std(matrix, <span class="tok-num">1</span>, <span class="tok-num">1</span>)))
+<span class="tok-bi">print</span>(num.values(num.quantile(matrix, <span class="tok-num">0.5</span>, <span class="tok-num">1</span>)))
+<span class="tok-bi">print</span>(num.values(num.<span class="tok-bi">sort</span>(newest, <span class="tok-num">1</span>)), num.values(num.argsort(newest, <span class="tok-num">1</span>)))
+<span class="tok-kw">let</span> frequencies <span class="tok-op">=</span> num.unique(num.array([<span class="tok-num">4</span>, <span class="tok-num">2</span>, <span class="tok-num">4</span>]))
+<span class="tok-bi">print</span>(num.values(frequencies.values), num.values(frequencies.counts))
+<span class="tok-bi">print</span>(num.values(num.dot(times, times)))
+<span class="tok-bi">print</span>(num.values(num.<span class="tok-bi">matmul</span>(matrix, num.transpose(matrix))))
+<span class="tok-kw">let</span> payload <span class="tok-op">=</span> num.save(num.astype(num.array([<span class="tok-num">3</span>, <span class="tok-num">4</span>]), <span class="tok-str">`i32`</span>))
+<span class="tok-kw">let</span> restored <span class="tok-op">=</span> num.load(payload)
+<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(payload), restored.dtype, num.values(restored))
+<span class="tok-bi">print</span>(num.quantize_sq8([<span class="tok-op">-</span><span class="tok-num">2.0</span>, <span class="tok-op">-</span><span class="tok-num">0.5</span>, <span class="tok-num">0.0</span>, <span class="tok-num">0.5</span>, <span class="tok-num">2.0</span>], <span class="tok-op">-</span><span class="tok-num">1.0</span>, <span class="tok-num">1.0</span>))
+<span class="tok-kw">let</span> stream <span class="tok-op">=</span> num.default_rng(<span class="tok-num">17</span>)
+<span class="tok-bi">print</span>(num.words(stream, <span class="tok-num">0</span>, <span class="tok-num">3</span>))
+<span class="tok-bi">print</span>(num.words(stream, <span class="tok-num">1</span>, <span class="tok-num">2</span>))
+<span class="tok-bi">print</span>(num.uniform(stream, <span class="tok-num">0</span>, <span class="tok-num">1</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(num.normal(stream, <span class="tok-num">0</span>, <span class="tok-num">64</span>)))</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[2, 3] copied
+[24, -8] shared
+[12, 11, 10, 22, 21, 20]
+[[10, 11, 12], [20, 21, 22]]
+copied [12, 11, 22, 21]
+[2, 2]
+[12, 21]
+[12, 22]
+[0] [10, 10, 10, 10]
+[2, 3] [0, 2, 4, 0, 2, 4] [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+[2, 3]
+[0, 0, 0, 0, 2, 0, 0, 0, 4]
+[1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+[3, 2] [4, 12] shared
+[1, 1]
+[-1, -1, -1]
+f32 [0.0, 0.0]
+[1, 0, 1] [1.0, 0.0, 1.0]
+[0, 0, 1, 1, 1, 0]
+[-1.0, 0.0, 1.0] [true, true, true]
+[false, false, false] [true, true, true]
+[30, 32, 34]
+[10, 21, 33, 20, 41, 63]
+[11.0, 21.0]
+[10, 20] [12, 22]
+[0, 0] [2, 2]
+[1.0, 1.0] [1.0, 1.0]
+[11.0, 21.0]
+[10, 11, 12, 20, 21, 22] [2, 1, 0, 2, 1, 0]
+[2, 4] [1, 2]
+[20]
+[365, 695, 695, 1325]
+136 i32 [3, 4]
+[-127, -63, 0, 64, 127]
+[2156164592, 1681194850, 1410165815]
+[1681194850, 1410165815]
+[0.502021189821688]
+64</code></pre></div>
 <h4 id="std-bits"><code>std/bits</code></h4>
 <p>Shift bits and combine two masks.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvYml0c2AKcHJpbnQoYml0cy5zaGwoMSwgNCkpCnByaW50KGJpdHMueG9yKDcsIDMpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/bits`</span>
@@ -786,15 +929,195 @@ rejected</code></pre></div>
 <span class="tok-bi">print</span>(<span class="tok-str">`<span class="tok-interp">{back}</span>:<span class="tok-interp">{url}</span>:<span class="tok-interp">{hex}</span>:<span class="tok-interp">{auth}</span>`</span>)</code></pre></div>
 <p>The program prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">PRPL:YT9iL2M:6f6b:Basic b3BlbmNvZGU6c2VjcmV0</code></pre></div>
+<h4 id="std-fft"><code>std/fft</code></h4>
+<p>Separate a steady two-watt load from a one-watt alternating signal and restore each reading.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZmZ0YAoKbGV0IHdhdHRzID0gWzMuMCwgMS4wLCAzLjAsIDEuMF0KbGV0IGJpbnMgPSBmZnQucmZmdCh3YXR0cykKcHJpbnQoYmlucy5yZWFsKQpwcmludChmZnQuaXJmZnQoYmlucy5yZWFsLCBiaW5zLmltYWcsIHdhdHRzLmxlbikpCmxldCB3YXZlID0gZmZ0LmZmdChbMC4wLCAwLjBdLCBbMS4wLCAtMS4wXSkKcHJpbnQod2F2ZS5pbWFnKQpsZXQgb3JpZ2luYWwgPSBmZnQuaWZmdCh3YXZlLnJlYWwsIHdhdmUuaW1hZykKcHJpbnQob3JpZ2luYWwuaW1hZyk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/fft`</span>
+
+<span class="tok-kw">let</span> watts <span class="tok-op">=</span> [<span class="tok-num">3.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">1.0</span>]
+<span class="tok-kw">let</span> bins <span class="tok-op">=</span> fft.rfft(watts)
+<span class="tok-bi">print</span>(bins.real)
+<span class="tok-bi">print</span>(fft.irfft(bins.real, bins.imag, watts.len))
+<span class="tok-kw">let</span> wave <span class="tok-op">=</span> fft.fft([<span class="tok-num">0.0</span>, <span class="tok-num">0.0</span>], [<span class="tok-num">1.0</span>, <span class="tok-op">-</span><span class="tok-num">1.0</span>])
+<span class="tok-bi">print</span>(wave.imag)
+<span class="tok-kw">let</span> original <span class="tok-op">=</span> fft.ifft(wave.real, wave.imag)
+<span class="tok-bi">print</span>(original.imag)</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[8.0, 0.0, 4.0]
+[3.0, 1.0, 3.0, 1.0]
+[0.0, 2.0]
+[1.0, -1.0]</code></pre></div>
+<h4 id="std-frame"><code>std/frame</code></h4>
+<p>Keep missing readings separate from real zeroes. Choose rows by station label or position.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZnJhbWVgIGFzIGRmCgpsZXQgc3RhdGlvbnMgPSBkZi5JbmRleChbYGJheWAsIGBoaWxsYCwgYGhpbGxgLCBgbGFrZWBdKQpsZXQgY291bnRzID0gZGYuY29sdW1uKGBjb3VudGAsIGBpNjRgLCBbMCwgOSwgMCwgN10sIFt0cnVlLCB0cnVlLCBmYWxzZSwgdHJ1ZV0pCmxldCBub3RlcyA9IGRmLmNvbHVtbihgbm90ZWAsIGB0ZXh0YCwgW2BgLCBgc3VuYCwgYGAsIGByYWluYF0sIFt0cnVlLCB0cnVlLCBmYWxzZSwgdHJ1ZV0pCmxldCByZWFkaW5ncyA9IGRmLm5ldyhzdGF0aW9ucywgW2Bub3RlYCwgYGNvdW50YF0sIFtjb3VudHMsIG5vdGVzXSkKcHJpbnQocmVhZGluZ3Mucm93cywgcmVhZGluZ3MubmFtZXMpCnByaW50KGRmLnZhbHVlcyhyZWFkaW5ncywgYGNvdW50YCksIGRmLmlzbmEocmVhZGluZ3MsIGBjb3VudGApKQpsZXQgaGlsbHMgPSBkZi5sb2MocmVhZGluZ3MsIGBoaWxsYCwgYGhpbGxgKQpwcmludChoaWxscy5pbmRleCwgZGYudmFsdWVzKGhpbGxzLCBgbm90ZWApKQpwcmludChkZi5pbG9jKHJlYWRpbmdzLCAtMiwgNCkuaW5kZXgpCnByaW50KGRmLmhlYWQocmVhZGluZ3MsIDEwKS5pbmRleCwgZGYudGFpbChyZWFkaW5ncywgLTEpLmluZGV4KQpsZXQgdmFsaWQgPSBkZi5maWx0ZXIocmVhZGluZ3MsIFt0cnVlLCB0cnVlLCBmYWxzZSwgdHJ1ZV0pCmxldCB2aWV3ID0gZGYuc2VsZWN0KHZhbGlkLCBbYGNvdW50YCwgYG5vdGVgXSkKcHJpbnQodmlldy5uYW1lcywgZGYudmFsdWVzKHZpZXcsIGBjb3VudGApKQpsZXQgcmV2aXNlZCA9IGRmLnJlbmFtZShkZi5kcm9wKHZpZXcsIGBub3RlYCksIGBjb3VudGAsIGB0b3RhbGApCnByaW50KHJldmlzZWQubmFtZXMsIHJlYWRpbmdzLm5hbWVzKQpsZXQgem9uZXMgPSBkZi5DYXRlZ29yaWNhbChbYHdlc3RgLCBgZWFzdGAsIGB3ZXN0YF0sIFtgZWFzdGAsIGB3ZXN0YCwgYG5vcnRoYF0pCnByaW50KHpvbmVzLmNhdGVnb3JpZXMsIHpvbmVzLmNvZGVzKQoKcHJpbnQoZGYucG9zaXRpb25zKHN0YXRpb25zLCBgaGlsbGApKQpsZXQgaW5kZXhlZCA9IGRmLnJlc2V0X2luZGV4KHJlYWRpbmdzLCBgc3RhdGlvbmApCnByaW50KGRmLnZhbHVlcyhkZi51bmlxdWUoaW5kZXhlZCwgYHN0YXRpb25gKSwgYHN0YXRpb25gKSkKbGV0IHRvdGFscyA9IGRmLnZhbHVlX2NvdW50cyhpbmRleGVkLCBgc3RhdGlvbmAsIHRydWUpCnByaW50KGRmLnZhbHVlcyh0b3RhbHMsIGB2YWx1ZWApLCBkZi52YWx1ZXModG90YWxzLCBgY291bnRgKSkKcHJpbnQoZGYuc29ydF92YWx1ZXMocmVhZGluZ3MsIGBjb3VudGAsIHRydWUpLmluZGV4KQpsZXQgam9pbmVkID0gZGYuY29uY2F0KGRmLmhlYWQocmVhZGluZ3MsIDIpLCBkZi50YWlsKHJlYWRpbmdzLCAyKSkKcHJpbnQoZGYudmFsdWVzKGRmLmRyb3BfZHVwbGljYXRlcyhkZi5yZXNldF9pbmRleChqb2luZWQsIGBuYW1lYCksIFtgbmFtZWBdLCBgbGFzdGApLCBgbmFtZWApKQpwcmludChkZi5kcm9wbmEocmVhZGluZ3MsIFtgY291bnRgXSkuaW5kZXgpCmxldCBmaWxsZWQgPSBkZi5maWxsbmEocmVhZGluZ3MsIGBjb3VudGAsIC0xKQpwcmludChkZi52YWx1ZXMoZmlsbGVkLCBgY291bnRgKSwgZGYudmFsdWVzKHJlYWRpbmdzLCBgY291bnRgKSkKbGV0IHNpdGUgPSBkZi5jb2x1bW4oYHNpdGVgLCBgaTMyYCwgWzEsIDIsIDIsIDNdLCBbdHJ1ZSwgdHJ1ZSwgdHJ1ZSwgdHJ1ZV0pCmxldCBudW1iZXJlZCA9IGRmLmFzc2lnbihpbmRleGVkLCBzaXRlKQpwcmludChudW1iZXJlZC5uYW1lcywgbnVtYmVyZWQuaW5kZXgpCmxldCBjb3JyZWN0ZWQgPSBkZi5yZXBsYWNlKGRmLmNvcHkocmVhZGluZ3MpLCBgY291bnRgLCA5LCAxMCkKcHJpbnQoZGYudmFsdWVzKGNvcnJlY3RlZCwgYGNvdW50YCkpCgpsZXQgZ3JvdXBzID0gZGYuZ3JvdXBieShpbmRleGVkLCBbYHN0YXRpb25gXSwgdHJ1ZSkKcHJpbnQoZ3JvdXBzLnNpemVzLCBkZi52YWx1ZXMoZGYuY291bnQoZ3JvdXBzLCBgY291bnRgKSwgYGNvdW50YCksIGRmLnZhbHVlcyhkZi5zdW0oZ3JvdXBzLCBgY291bnRgKSwgYHN1bWApKQpwcmludChkZi52YWx1ZXMoZGYubWVhbihncm91cHMsIGBjb3VudGApLCBgbWVhbmApLCBkZi52YWx1ZXMoZGYubWluKGdyb3VwcywgYGNvdW50YCksIGBtaW5gKSwgZGYudmFsdWVzKGRmLm1heChncm91cHMsIGBjb3VudGApLCBgbWF4YCkpCnByaW50KGRmLmFnZyhncm91cHMsIGBjb3VudGAsIFtgY291bnRgLCBgc3VtYCwgYG1lYW5gXSkubmFtZXMpCgpsZXQgcmVnaW9ucyA9IGRmLm5ldyhbYGJheWAsIGBoaWxsYCwgYGxha2VgXSwgW2ByZWdpb25gXSwgW2RmLmNvbHVtbihgcmVnaW9uYCwgYGkzMmAsIFsxLCAyLCAzXSwgW3RydWUsIHRydWUsIHRydWVdKV0pCmxldCBlbnJpY2hlZCA9IGRmLmpvaW4ocmVhZGluZ3MsIHJlZ2lvbnMsIGBsZWZ0YCkKcHJpbnQoZW5yaWNoZWQuaW5kZXgsIGRmLnZhbHVlcyhlbnJpY2hlZCwgYHJlZ2lvbmApKQpsZXQgbWF0Y2hlZCA9IGRmLm1lcmdlKGluZGV4ZWQsIGRmLnJlc2V0X2luZGV4KHJlZ2lvbnMsIGBzdGF0aW9uYCksIFtgc3RhdGlvbmBdLCBgaW5uZXJgKQpwcmludChtYXRjaGVkLm5hbWVzLCBkZi52YWx1ZXMobWF0Y2hlZCwgYHJlZ2lvbmApKQoKbGV0IGNodW5rcyA9IFtgbXMsc3RhdGlvbixsaXRyZXNcbjE3NDMyODU2MDAwMDAsYmF5LDNcbjE3NDMyODkyMDAwMDAsaGlsbCxgLCBgMlxuMTc0MzI5MjgwMDAwMCxiYXksNWBdCmxldCBzYW1wbGVzID0gZGYucmVhZF9jc3YoY2h1bmtzLCBbYGk2NGAsIGB0ZXh0YCwgYHRleHRgXSwgYE5BYCkKbGV0IGxpdHJlcyA9IGRmLmFzdHlwZShzYW1wbGVzLCBgbGl0cmVzYCwgYGk2NGApCmxldCBzY2FsZWQgPSBkZi5yZW5hbWUoZGYuYXBwbHkobGl0cmVzLCBgbGl0cmVzYCwgYGk2NGAsIGBpNjRgLCBuID0-IG4gKiAxMDAwKSwgYGxpdHJlc2AsIGBtbGApCmxldCBkYWlseSA9IGRmLnJlc2FtcGxlKHNjYWxlZCwgYG1zYCwgYG1sYCwgYGRheWAsIGBFdXJvcGUvU29maWFgLCBgc3VtYCkKcHJpbnQoZGFpbHkuaW5kZXgsIGRmLnZhbHVlcyhkYWlseSwgYG1sYCkpCmxldCB3aW5kb3cgPSBkZi5yb2xsaW5nKGxpdHJlcywgYGxpdHJlc2AsIDIsIDEsIGBtZWFuYCwgZGYuaGVhZChsaXRyZXMsIDApKQpwcmludChkZi52YWx1ZXMod2luZG93LnJlc3VsdCwgYGxpdHJlc2ApLCB3aW5kb3cuY2Fycnkucm93cykKbGV0IHN1bW1hcnkgPSBkZi5kZXNjcmliZShsaXRyZXMsIFtgbGl0cmVzYF0pCnByaW50KGRmLnZhbHVlcyhkZi5sb2Moc3VtbWFyeSwgYDI1JWAsIGA3NSVgKSwgYGxpdHJlc2ApKQpsZXQgYnlfdGltZSA9IGRmLnBpdm90X3RhYmxlKGxpdHJlcywgYG1zYCwgYHN0YXRpb25gLCBgbGl0cmVzYCwgYHN1bWApCmxldCBsb25nID0gZGYubWVsdChkZi5yZXNldF9pbmRleChieV90aW1lLCBgbXNgKSwgW2Btc2BdLCBbYGJheWAsIGBoaWxsYF0pCmxldCBvYnNlcnZlZCA9IGRmLmRyb3BuYShsb25nLCBbYHZhbHVlYF0pCmxldCBjc3YgPSBkZi50b19jc3Yob2JzZXJ2ZWQsIGBOQWApCmxldCBjb3B5ID0gZGYucmVhZF9jc3YoW2Nzdl0sIFtgaTY0YCwgYHRleHRgLCBgaTY0YF0sIGBOQWApCnByaW50KGRmLnZhbHVlcyhjb3B5LCBgdmFyaWFibGVgKSwgZGYudmFsdWVzKGNvcHksIGB2YWx1ZWApKQoKbGV0IGFyY2hpdmVkID0gZGYudG9fcGFycXVldChsaXRyZXMpCmxldCBwcm9qZWN0ZWQgPSBkZi5yZWFkX3BhcnF1ZXQoYXJjaGl2ZWQsIFtgbGl0cmVzYF0pCnByaW50KHByb2plY3RlZC5uYW1lcywgZGYudmFsdWVzKHByb2plY3RlZCwgYGxpdHJlc2ApKQoKbGV0IGJhdGNoID0gZGYuZ3JvdXBfZml4ZWQoYGJheTsxLjJcbmhpbGw7MC4wXG5iYXk7LTAuMWAsIGA7YCwgMSkKZm9yIHJvdyBpbiBiYXRjaC5ncm91cHMgeyBwcmludChyb3cua2V5LCByb3cudG90YWwsIHJvdy5jb3VudCkgfQpsZXQgcmVqZWN0ZWQgPSBkZi5ncm91cF9maXhlZChgYmF5OzEuMlxuaGlsbDs_YCwgYDtgLCAxKQpwcmludChyZWplY3RlZC5lcnJvcl9yb3csIHJlamVjdGVkLmdyb3Vwcy5sZW4p">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/frame`</span> <span class="tok-kw">as</span> df
+
+<span class="tok-kw">let</span> stations <span class="tok-op">=</span> df.<span class="tok-tyid">Index</span>([<span class="tok-str">`bay`</span>, <span class="tok-str">`hill`</span>, <span class="tok-str">`hill`</span>, <span class="tok-str">`lake`</span>])
+<span class="tok-kw">let</span> counts <span class="tok-op">=</span> df.column(<span class="tok-str">`count`</span>, <span class="tok-str">`i64`</span>, [<span class="tok-num">0</span>, <span class="tok-num">9</span>, <span class="tok-num">0</span>, <span class="tok-num">7</span>], [<span class="tok-kw">true</span>, <span class="tok-kw">true</span>, <span class="tok-kw">false</span>, <span class="tok-kw">true</span>])
+<span class="tok-kw">let</span> notes <span class="tok-op">=</span> df.column(<span class="tok-str">`note`</span>, <span class="tok-str">`text`</span>, [<span class="tok-str">``</span>, <span class="tok-str">`sun`</span>, <span class="tok-str">``</span>, <span class="tok-str">`rain`</span>], [<span class="tok-kw">true</span>, <span class="tok-kw">true</span>, <span class="tok-kw">false</span>, <span class="tok-kw">true</span>])
+<span class="tok-kw">let</span> readings <span class="tok-op">=</span> df.new(stations, [<span class="tok-str">`note`</span>, <span class="tok-str">`count`</span>], [counts, notes])
+<span class="tok-bi">print</span>(readings.rows, readings.names)
+<span class="tok-bi">print</span>(df.values(readings, <span class="tok-str">`count`</span>), df.isna(readings, <span class="tok-str">`count`</span>))
+<span class="tok-kw">let</span> hills <span class="tok-op">=</span> df.loc(readings, <span class="tok-str">`hill`</span>, <span class="tok-str">`hill`</span>)
+<span class="tok-bi">print</span>(hills.index, df.values(hills, <span class="tok-str">`note`</span>))
+<span class="tok-bi">print</span>(df.iloc(readings, <span class="tok-op">-</span><span class="tok-num">2</span>, <span class="tok-num">4</span>).index)
+<span class="tok-bi">print</span>(df.head(readings, <span class="tok-num">10</span>).index, df.tail(readings, <span class="tok-op">-</span><span class="tok-num">1</span>).index)
+<span class="tok-kw">let</span> valid <span class="tok-op">=</span> df.<span class="tok-bi">filter</span>(readings, [<span class="tok-kw">true</span>, <span class="tok-kw">true</span>, <span class="tok-kw">false</span>, <span class="tok-kw">true</span>])
+<span class="tok-kw">let</span> view <span class="tok-op">=</span> df.select(valid, [<span class="tok-str">`count`</span>, <span class="tok-str">`note`</span>])
+<span class="tok-bi">print</span>(view.names, df.values(view, <span class="tok-str">`count`</span>))
+<span class="tok-kw">let</span> revised <span class="tok-op">=</span> df.rename(df.drop(view, <span class="tok-str">`note`</span>), <span class="tok-str">`count`</span>, <span class="tok-str">`total`</span>)
+<span class="tok-bi">print</span>(revised.names, readings.names)
+<span class="tok-kw">let</span> zones <span class="tok-op">=</span> df.<span class="tok-tyid">Categorical</span>([<span class="tok-str">`west`</span>, <span class="tok-str">`east`</span>, <span class="tok-str">`west`</span>], [<span class="tok-str">`east`</span>, <span class="tok-str">`west`</span>, <span class="tok-str">`north`</span>])
+<span class="tok-bi">print</span>(zones.categories, zones.codes)
+
+<span class="tok-bi">print</span>(df.positions(stations, <span class="tok-str">`hill`</span>))
+<span class="tok-kw">let</span> indexed <span class="tok-op">=</span> df.reset_index(readings, <span class="tok-str">`station`</span>)
+<span class="tok-bi">print</span>(df.values(df.unique(indexed, <span class="tok-str">`station`</span>), <span class="tok-str">`station`</span>))
+<span class="tok-kw">let</span> totals <span class="tok-op">=</span> df.value_counts(indexed, <span class="tok-str">`station`</span>, <span class="tok-kw">true</span>)
+<span class="tok-bi">print</span>(df.values(totals, <span class="tok-str">`value`</span>), df.values(totals, <span class="tok-str">`count`</span>))
+<span class="tok-bi">print</span>(df.sort_values(readings, <span class="tok-str">`count`</span>, <span class="tok-kw">true</span>).index)
+<span class="tok-kw">let</span> joined <span class="tok-op">=</span> df.concat(df.head(readings, <span class="tok-num">2</span>), df.tail(readings, <span class="tok-num">2</span>))
+<span class="tok-bi">print</span>(df.values(df.drop_duplicates(df.reset_index(joined, <span class="tok-str">`name`</span>), [<span class="tok-str">`name`</span>], <span class="tok-str">`last`</span>), <span class="tok-str">`name`</span>))
+<span class="tok-bi">print</span>(df.dropna(readings, [<span class="tok-str">`count`</span>]).index)
+<span class="tok-kw">let</span> filled <span class="tok-op">=</span> df.fillna(readings, <span class="tok-str">`count`</span>, <span class="tok-op">-</span><span class="tok-num">1</span>)
+<span class="tok-bi">print</span>(df.values(filled, <span class="tok-str">`count`</span>), df.values(readings, <span class="tok-str">`count`</span>))
+<span class="tok-kw">let</span> site <span class="tok-op">=</span> df.column(<span class="tok-str">`site`</span>, <span class="tok-str">`i32`</span>, [<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>], [<span class="tok-kw">true</span>, <span class="tok-kw">true</span>, <span class="tok-kw">true</span>, <span class="tok-kw">true</span>])
+<span class="tok-kw">let</span> numbered <span class="tok-op">=</span> df.assign(indexed, site)
+<span class="tok-bi">print</span>(numbered.names, numbered.index)
+<span class="tok-kw">let</span> corrected <span class="tok-op">=</span> df.replace(df.copy(readings), <span class="tok-str">`count`</span>, <span class="tok-num">9</span>, <span class="tok-num">10</span>)
+<span class="tok-bi">print</span>(df.values(corrected, <span class="tok-str">`count`</span>))
+
+<span class="tok-kw">let</span> groups <span class="tok-op">=</span> df.groupby(indexed, [<span class="tok-str">`station`</span>], <span class="tok-kw">true</span>)
+<span class="tok-bi">print</span>(groups.sizes, df.values(df.count(groups, <span class="tok-str">`count`</span>), <span class="tok-str">`count`</span>), df.values(df.<span class="tok-bi">sum</span>(groups, <span class="tok-str">`count`</span>), <span class="tok-str">`sum`</span>))
+<span class="tok-bi">print</span>(df.values(df.<span class="tok-bi">mean</span>(groups, <span class="tok-str">`count`</span>), <span class="tok-str">`mean`</span>), df.values(df.<span class="tok-bi">min</span>(groups, <span class="tok-str">`count`</span>), <span class="tok-str">`min`</span>), df.values(df.<span class="tok-bi">max</span>(groups, <span class="tok-str">`count`</span>), <span class="tok-str">`max`</span>))
+<span class="tok-bi">print</span>(df.agg(groups, <span class="tok-str">`count`</span>, [<span class="tok-str">`count`</span>, <span class="tok-str">`sum`</span>, <span class="tok-str">`mean`</span>]).names)
+
+<span class="tok-kw">let</span> regions <span class="tok-op">=</span> df.new([<span class="tok-str">`bay`</span>, <span class="tok-str">`hill`</span>, <span class="tok-str">`lake`</span>], [<span class="tok-str">`region`</span>], [df.column(<span class="tok-str">`region`</span>, <span class="tok-str">`i32`</span>, [<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>], [<span class="tok-kw">true</span>, <span class="tok-kw">true</span>, <span class="tok-kw">true</span>])])
+<span class="tok-kw">let</span> enriched <span class="tok-op">=</span> df.join(readings, regions, <span class="tok-str">`left`</span>)
+<span class="tok-bi">print</span>(enriched.index, df.values(enriched, <span class="tok-str">`region`</span>))
+<span class="tok-kw">let</span> matched <span class="tok-op">=</span> df.merge(indexed, df.reset_index(regions, <span class="tok-str">`station`</span>), [<span class="tok-str">`station`</span>], <span class="tok-str">`inner`</span>)
+<span class="tok-bi">print</span>(matched.names, df.values(matched, <span class="tok-str">`region`</span>))
+
+<span class="tok-kw">let</span> chunks <span class="tok-op">=</span> [<span class="tok-str">`ms,station,litres<span class="tok-esc">\n</span>1743285600000,bay,3<span class="tok-esc">\n</span>1743289200000,hill,`</span>, <span class="tok-str">`2<span class="tok-esc">\n</span>1743292800000,bay,5`</span>]
+<span class="tok-kw">let</span> samples <span class="tok-op">=</span> df.read_csv(chunks, [<span class="tok-str">`i64`</span>, <span class="tok-str">`text`</span>, <span class="tok-str">`text`</span>], <span class="tok-str">`NA`</span>)
+<span class="tok-kw">let</span> litres <span class="tok-op">=</span> df.astype(samples, <span class="tok-str">`litres`</span>, <span class="tok-str">`i64`</span>)
+<span class="tok-kw">let</span> scaled <span class="tok-op">=</span> df.rename(df.apply(litres, <span class="tok-str">`litres`</span>, <span class="tok-str">`i64`</span>, <span class="tok-str">`i64`</span>, n <span class="tok-op">=&gt;</span> n <span class="tok-op">*</span> <span class="tok-num">1000</span>), <span class="tok-str">`litres`</span>, <span class="tok-str">`ml`</span>)
+<span class="tok-kw">let</span> daily <span class="tok-op">=</span> df.resample(scaled, <span class="tok-str">`ms`</span>, <span class="tok-str">`ml`</span>, <span class="tok-str">`day`</span>, <span class="tok-str">`Europe/Sofia`</span>, <span class="tok-str">`sum`</span>)
+<span class="tok-bi">print</span>(daily.index, df.values(daily, <span class="tok-str">`ml`</span>))
+<span class="tok-kw">let</span> window <span class="tok-op">=</span> df.rolling(litres, <span class="tok-str">`litres`</span>, <span class="tok-num">2</span>, <span class="tok-num">1</span>, <span class="tok-str">`mean`</span>, df.head(litres, <span class="tok-num">0</span>))
+<span class="tok-bi">print</span>(df.values(window.result, <span class="tok-str">`litres`</span>), window.carry.rows)
+<span class="tok-kw">let</span> summary <span class="tok-op">=</span> df.describe(litres, [<span class="tok-str">`litres`</span>])
+<span class="tok-bi">print</span>(df.values(df.loc(summary, <span class="tok-str">`25%`</span>, <span class="tok-str">`75%`</span>), <span class="tok-str">`litres`</span>))
+<span class="tok-kw">let</span> by_time <span class="tok-op">=</span> df.pivot_table(litres, <span class="tok-str">`ms`</span>, <span class="tok-str">`station`</span>, <span class="tok-str">`litres`</span>, <span class="tok-str">`sum`</span>)
+<span class="tok-kw">let</span> long <span class="tok-op">=</span> df.melt(df.reset_index(by_time, <span class="tok-str">`ms`</span>), [<span class="tok-str">`ms`</span>], [<span class="tok-str">`bay`</span>, <span class="tok-str">`hill`</span>])
+<span class="tok-kw">let</span> observed <span class="tok-op">=</span> df.dropna(long, [<span class="tok-str">`value`</span>])
+<span class="tok-kw">let</span> csv <span class="tok-op">=</span> df.to_csv(observed, <span class="tok-str">`NA`</span>)
+<span class="tok-kw">let</span> copy <span class="tok-op">=</span> df.read_csv([csv], [<span class="tok-str">`i64`</span>, <span class="tok-str">`text`</span>, <span class="tok-str">`i64`</span>], <span class="tok-str">`NA`</span>)
+<span class="tok-bi">print</span>(df.values(copy, <span class="tok-str">`variable`</span>), df.values(copy, <span class="tok-str">`value`</span>))
+
+<span class="tok-kw">let</span> archived <span class="tok-op">=</span> df.to_parquet(litres)
+<span class="tok-kw">let</span> projected <span class="tok-op">=</span> df.read_parquet(archived, [<span class="tok-str">`litres`</span>])
+<span class="tok-bi">print</span>(projected.names, df.values(projected, <span class="tok-str">`litres`</span>))
+
+<span class="tok-kw">let</span> batch <span class="tok-op">=</span> df.group_fixed(<span class="tok-str">`bay;1.2<span class="tok-esc">\n</span>hill;0.0<span class="tok-esc">\n</span>bay;-0.1`</span>, <span class="tok-str">`;`</span>, <span class="tok-num">1</span>)
+<span class="tok-kw">for</span> row <span class="tok-kw">in</span> batch.groups { <span class="tok-bi">print</span>(row.key, row.total, row.count) }
+<span class="tok-kw">let</span> rejected <span class="tok-op">=</span> df.group_fixed(<span class="tok-str">`bay;1.2<span class="tok-esc">\n</span>hill;?`</span>, <span class="tok-str">`;`</span>, <span class="tok-num">1</span>)
+<span class="tok-bi">print</span>(rejected.error_row, rejected.groups.len)</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">4 [&quot;note&quot;, &quot;count&quot;]
+[0, 9, 0, 7] [false, false, true, false]
+[&quot;hill&quot;, &quot;hill&quot;] [&quot;sun&quot;, &quot;&quot;]
+[&quot;hill&quot;, &quot;lake&quot;]
+[&quot;bay&quot;, &quot;hill&quot;, &quot;hill&quot;, &quot;lake&quot;] [&quot;hill&quot;, &quot;hill&quot;, &quot;lake&quot;]
+[&quot;count&quot;, &quot;note&quot;] [0, 9, 7]
+[&quot;total&quot;] [&quot;note&quot;, &quot;count&quot;]
+[&quot;east&quot;, &quot;west&quot;, &quot;north&quot;] [1, 0, 1]
+[1, 2]
+[&quot;bay&quot;, &quot;hill&quot;, &quot;lake&quot;]
+[&quot;hill&quot;, &quot;bay&quot;, &quot;lake&quot;] [2, 1, 1]
+[&quot;bay&quot;, &quot;lake&quot;, &quot;hill&quot;, &quot;hill&quot;]
+[&quot;bay&quot;, &quot;hill&quot;, &quot;lake&quot;]
+[&quot;bay&quot;, &quot;hill&quot;, &quot;lake&quot;]
+[0, 9, -1, 7] [0, 9, 0, 7]
+[&quot;station&quot;, &quot;note&quot;, &quot;count&quot;, &quot;site&quot;] [0, 1, 2, 3]
+[0, 10, 0, 7]
+[1, 2, 1] [1, 1, 1] [0, 9, 7]
+[0.0, 9.0, 7.0] [0, 9, 7] [0, 9, 7]
+[&quot;station&quot;, &quot;count&quot;, &quot;sum&quot;, &quot;mean&quot;]
+[&quot;bay&quot;, &quot;hill&quot;, &quot;hill&quot;, &quot;lake&quot;] [1, 2, 2, 3]
+[&quot;station&quot;, &quot;note&quot;, &quot;count&quot;, &quot;region&quot;] [1, 2, 2, 3]
+[&quot;2025-03-30&quot;] [10000]
+[3.0, 2.5, 3.5] 1
+[2.5, 3.0, 4.0]
+[&quot;bay&quot;, &quot;bay&quot;, &quot;hill&quot;] [3, 5, 2]
+[&quot;litres&quot;] [3, 2, 5]
+bay 11 2
+hill 0 1
+2 0</code></pre></div>
 <h4 id="std-html"><code>std/html</code></h4>
 <p>Escape HTML special characters before rendering untrusted text.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHRtbGAKcHJpbnQoaHRtbC5lc2NhcGUoYDxzY3JpcHQ-Im9rIiAmICdnbyc8L3NjcmlwdD5gKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/html`</span>
 <span class="tok-bi">print</span>(html.escape(<span class="tok-str">`&lt;script&gt;&quot;ok&quot; &amp; &#x27;go&#x27;&lt;/script&gt;`</span>))</code></pre></div>
 <p>The program prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">&amp;lt;script&amp;gt;&amp;quot;ok&amp;quot; &amp;amp; &amp;#x27;go&amp;#x27;&amp;lt;/script&amp;gt;</code></pre></div>
+<h4 id="std-integrate"><code>std/integrate</code></h4>
+<p>A pump delivers two liters per minute. Integrate its flow over three minutes. Then solve the same tank&#x27;s rate equation from one liter.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaW50ZWdyYXRlYCBhcyBjYWxjCgpmbiBmbG93KHQ6IGZsb2F0KTogZmxvYXQgewogICAgcmV0dXJuIDIuMAp9CgpmbiByYXRlKHQ6IGZsb2F0LCB2b2x1bWU6IGZsb2F0KTogZmxvYXQgewogICAgcmV0dXJuIGZsb3codCkKfQoKbGV0IGFkZGVkID0gY2FsYy5xdWFkKGZsb3csIDAuMCwgMy4wLCAxLjBlLTEwLCAzMikKbGV0IHRhbmsgPSBjYWxjLnNvbHZlX2l2cChyYXRlLCAwLjAsIDMuMCwgMS4wLCAxLjBlLTEwLCAzMikKcHJpbnQocm91bmQoYWRkZWQudmFsdWUpKQpwcmludChyb3VuZCh0YW5rLnZhbHVlc1t0YW5rLnN0ZXBzXSkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/integrate`</span> <span class="tok-kw">as</span> calc
+
+<span class="tok-kw">fn</span> flow(t: <span class="tok-ty">float</span>): <span class="tok-ty">float</span> {
+    <span class="tok-kw">return</span> <span class="tok-num">2.0</span>
+}
+
+<span class="tok-kw">fn</span> rate(t: <span class="tok-ty">float</span>, volume: <span class="tok-ty">float</span>): <span class="tok-ty">float</span> {
+    <span class="tok-kw">return</span> flow(t)
+}
+
+<span class="tok-kw">let</span> added <span class="tok-op">=</span> calc.quad(flow, <span class="tok-num">0.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">1.0e-10</span>, <span class="tok-num">32</span>)
+<span class="tok-kw">let</span> tank <span class="tok-op">=</span> calc.solve_ivp(rate, <span class="tok-num">0.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">1.0e-10</span>, <span class="tok-num">32</span>)
+<span class="tok-bi">print</span>(<span class="tok-bi">round</span>(added.value))
+<span class="tok-bi">print</span>(<span class="tok-bi">round</span>(tank.values[tank.steps]))</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">6
+7</code></pre></div>
+<h4 id="std-interpolate"><code>std/interpolate</code></h4>
+<p>Estimate a sensor reading halfway between two measurements. A flat interval stays flat with a shape-preserving cubic.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaW50ZXJwb2xhdGVgIGFzIGN1cnZlCgpsZXQgbWludXRlcyA9IFswLjAsIDIuMCwgNC4wXQpsZXQgcmVhZGluZ3MgPSBbMi4wLCA2LjAsIDYuMF0KcHJpbnQoY3VydmUubGluZWFyKG1pbnV0ZXMsIHJlYWRpbmdzLCAxLjApKQpsZXQgcXVlcmllcyA9IFswLjAsIDEuMCwgMi4wLCAzLjAsIDQuMF0KcHJpbnQoY3VydmUucGNoaXAobWludXRlcywgcmVhZGluZ3MsIHF1ZXJpZXMpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/interpolate`</span> <span class="tok-kw">as</span> curve
+
+<span class="tok-kw">let</span> minutes <span class="tok-op">=</span> [<span class="tok-num">0.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">4.0</span>]
+<span class="tok-kw">let</span> readings <span class="tok-op">=</span> [<span class="tok-num">2.0</span>, <span class="tok-num">6.0</span>, <span class="tok-num">6.0</span>]
+<span class="tok-bi">print</span>(curve.linear(minutes, readings, <span class="tok-num">1.0</span>))
+<span class="tok-kw">let</span> queries <span class="tok-op">=</span> [<span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">4.0</span>]
+<span class="tok-bi">print</span>(curve.pchip(minutes, readings, queries))</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">4.0
+[2.0, 4.75, 6.0, 6.0, 6.0]</code></pre></div>
 <h4 id="std-iso"><code>std/iso</code></h4>
-<p>Validate standard email, IBAN, and SemVer values with recovery.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaXNvYApsZXQgbWFpbCA9IGlzby5lbWFpbChgQURBQEVYQU1QTEUuQ09NYCkgb3IgYGludmFsaWRgCmxldCBpYmFuID0gaXNvLmliYW4oYERFODkgMzcwNCAwMDQ0IDA1MzIgMDEzMCAwMGApIG9yIGBpbnZhbGlkYApsZXQgYmFkID0gaXNvLnNlbXZlcihgbm90LWEtdmVyc2lvbmApIG9yIGByZWplY3RlZGAKcHJpbnQobWFpbCkKcHJpbnQoaWJhbikKcHJpbnQoYmFkKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
+<p>Look up a country and its currency history. Keep missing precision distinct from zero.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaXNvYApsZXQgYmcgPSBpc28uY291bnRyeShpc28uQ291bnRyeUNvZGUuQkcpIG9yIGV4aXQKbGV0IGV1cm8gPSBpc28uY3VycmVuY3lfaW5mbyhpc28uQ3VycmVuY3lDb2RlLkVVUikgb3IgZXhpdApsZXQgaGlzdG9yeSA9IGlzby5jb3VudHJ5X2N1cnJlbmNpZXMoYmcuY29kZSkgb3IgZXhpdApsZXQgeWVuID0gaXNvLmN1cnJlbmN5X2luZm8oYEpQWWApIG9yIGV4aXQKbGV0IGdvbGQgPSBpc28uY3VycmVuY3lfaW5mbyhgWEFVYCkgb3IgZXhpdApwcmludChiZy5uYW1lLCBiZy5hbHBoYTMsIGJnLm51bWVyaWMpCnByaW50KGV1cm8ubmFtZSwgZXVyby5taW5vcl91bml0cykKZm9yIHBlcmlvZCBpbiBoaXN0b3J5IHsKICAgIGlmIHBlcmlvZC5jdXJyZW5jeSA9PSBgQkdOYCB7CiAgICAgICAgcHJpbnQocGVyaW9kLmN1cnJlbmN5LCBwZXJpb2QudG8pCiAgICB9Cn0KcHJpbnQoeWVuLm1pbm9yX3VuaXRzLCBnb2xkLm1pbm9yX3VuaXRzKQpwcmludChpc28uY291bnRyaWVzKCkubGVuLCBpc28uY3VycmVuY2llcygpLmxlbikKbGV0IG1pc3NpbmcgPSBpc28uY291bnRyeShgWlpgKQppZiBtaXNzaW5nIGlzIFZhbGlkYXRpb25FcnJvciB7CiAgICBwcmludChtaXNzaW5nLnBhdGgpCiAgICBsZXQgY29ycmVjdGVkID0gaXNvLmNvdW50cnkoYEJHYCkgb3IgZXhpdAogICAgcHJpbnQoY29ycmVjdGVkLm5hbWUpCn0KbGV0IGludmFsaWRfbWFpbCA9IGlzby5lbWFpbF9pbmZvKGBhZGFAYCkKaWYgaW52YWxpZF9tYWlsIGlzIFZhbGlkYXRpb25FcnJvciB7CiAgICBwcmludChpbnZhbGlkX21haWwucGF0aCkKICAgIGxldCByZXBhaXJlZCA9IGlzby5lbWFpbF9pbmZvKGBhZGFARVhBTVBMRS5DT01gKSBvciBleGl0CiAgICBwcmludChyZXBhaXJlZC5kb21haW4pCn0KbGV0IG1haWwgPSBpc28uZW1haWwoYEFEQUBFWEFNUExFLkNPTWApIG9yIGBpbnZhbGlkYApsZXQgaWJhbiA9IGlzby5pYmFuKGBERTg5IDM3MDQgMDA0NCAwNTMyIDAxMzAgMDBgKSBvciBgaW52YWxpZGAKbGV0IGJhZCA9IGlzby5zZW12ZXIoYG5vdC1hLXZlcnNpb25gKSBvciBgcmVqZWN0ZWRgCnByaW50KG1haWwpCnByaW50KGliYW4pCnByaW50KGJhZCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
+<span class="tok-kw">let</span> bg <span class="tok-op">=</span> iso.country(iso.<span class="tok-tyid">CountryCode</span>.<span class="tok-tyid">BG</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> euro <span class="tok-op">=</span> iso.currency_info(iso.<span class="tok-tyid">CurrencyCode</span>.<span class="tok-tyid">EUR</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> history <span class="tok-op">=</span> iso.country_currencies(bg.code) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> yen <span class="tok-op">=</span> iso.currency_info(<span class="tok-str">`JPY`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> gold <span class="tok-op">=</span> iso.currency_info(<span class="tok-str">`XAU`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-bi">print</span>(bg.name, bg.alpha3, bg.numeric)
+<span class="tok-bi">print</span>(euro.name, euro.minor_units)
+<span class="tok-kw">for</span> period <span class="tok-kw">in</span> history {
+    <span class="tok-kw">if</span> period.currency <span class="tok-op">==</span> <span class="tok-str">`BGN`</span> {
+        <span class="tok-bi">print</span>(period.currency, period.to)
+    }
+}
+<span class="tok-bi">print</span>(yen.minor_units, gold.minor_units)
+<span class="tok-bi">print</span>(iso.countries().len, iso.currencies().len)
+<span class="tok-kw">let</span> missing <span class="tok-op">=</span> iso.country(<span class="tok-str">`ZZ`</span>)
+<span class="tok-kw">if</span> missing <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span> {
+    <span class="tok-bi">print</span>(missing.path)
+    <span class="tok-kw">let</span> corrected <span class="tok-op">=</span> iso.country(<span class="tok-str">`BG`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+    <span class="tok-bi">print</span>(corrected.name)
+}
+<span class="tok-kw">let</span> invalid_mail <span class="tok-op">=</span> iso.email_info(<span class="tok-str">`ada@`</span>)
+<span class="tok-kw">if</span> invalid_mail <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span> {
+    <span class="tok-bi">print</span>(invalid_mail.path)
+    <span class="tok-kw">let</span> repaired <span class="tok-op">=</span> iso.email_info(<span class="tok-str">`ada@EXAMPLE.COM`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+    <span class="tok-bi">print</span>(repaired.domain)
+}
 <span class="tok-kw">let</span> mail <span class="tok-op">=</span> iso.email(<span class="tok-str">`ADA@EXAMPLE.COM`</span>) <span class="tok-kw">or</span> <span class="tok-str">`invalid`</span>
 <span class="tok-kw">let</span> iban <span class="tok-op">=</span> iso.iban(<span class="tok-str">`DE89 3704 0044 0532 0130 00`</span>) <span class="tok-kw">or</span> <span class="tok-str">`invalid`</span>
 <span class="tok-kw">let</span> bad <span class="tok-op">=</span> iso.semver(<span class="tok-str">`not-a-version`</span>) <span class="tok-kw">or</span> <span class="tok-str">`rejected`</span>
@@ -802,7 +1125,16 @@ rejected</code></pre></div>
 <span class="tok-bi">print</span>(iban)
 <span class="tok-bi">print</span>(bad)</code></pre></div>
 <p>The program prints the following result.</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">ADA@example.com
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Bulgaria BGR 100
+Euro 2
+BGN 2026-01-31
+0 null
+249 178
+ZZ
+Bulgaria
+email_info
+example.com
+ADA@example.com
 DE89370400440532013000
 rejected</code></pre></div>
 <h4 id="std-json"><code>std/json</code></h4>
@@ -812,6 +1144,33 @@ rejected</code></pre></div>
 <span class="tok-bi">print</span>(json.format(obj))</code></pre></div>
 <p>The program prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">{&quot;id&quot;:7,&quot;ok&quot;:true}</code></pre></div>
+<h4 id="std-linalg"><code>std/linalg</code></h4>
+<p>Solve two equations for two unknowns. The first equation fixes the second unknown at two.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbGluYWxnYCBhcyBsYQoKbGV0IGEgPSBbWzAuMCwgMi4wXSwgWzEuMCwgMy4wXV0KbGV0IGIgPSBbNC4wLCA3LjBdCnByaW50KGxhLnNvbHZlKGEsIGIpKQpwcmludChsYS5kZXQoW1swLjAsIDEuMF0sIFsxLjAsIDAuMF1dKSkKcHJpbnQobGEubm9ybShbMy4wLCA0LjBdKSkKcHJpbnQobGEuY2hvbGVza3koW1s0LjAsIDIuMF0sIFsyLjAsIDIuMF1dKSkKbGV0IGZhY3RvcnMgPSBsYS5xcihbWzEuMCwgMS4wXSwgWzAuMCwgMS4wXV0pCnByaW50KGZhY3RvcnMucSwgZmFjdG9ycy5yKQpsZXQgZml0ID0gbGEubHN0c3EoW1sxLjBdLCBbMS4wXV0sIFsyLjAsIDIuMF0pCnByaW50KGZpdC5yYW5rKQpsZXQgc2luZ3VsYXIgPSBsYS5zdmQoW1szLjAsIDAuMF0sIFswLjAsIC0yLjBdXSkKcHJpbnQoc2luZ3VsYXIucykKbGV0IGVpZ2VuID0gbGEuZWlnaChbWzEuMCwgMC4wXSwgWzAuMCwgMS4wXV0pCnByaW50KGVpZ2VuLnZhbHVlcyk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/linalg`</span> <span class="tok-kw">as</span> la
+
+<span class="tok-kw">let</span> a <span class="tok-op">=</span> [[<span class="tok-num">0.0</span>, <span class="tok-num">2.0</span>], [<span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>]]
+<span class="tok-kw">let</span> b <span class="tok-op">=</span> [<span class="tok-num">4.0</span>, <span class="tok-num">7.0</span>]
+<span class="tok-bi">print</span>(la.solve(a, b))
+<span class="tok-bi">print</span>(la.det([[<span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>], [<span class="tok-num">1.0</span>, <span class="tok-num">0.0</span>]]))
+<span class="tok-bi">print</span>(la.norm([<span class="tok-num">3.0</span>, <span class="tok-num">4.0</span>]))
+<span class="tok-bi">print</span>(la.cholesky([[<span class="tok-num">4.0</span>, <span class="tok-num">2.0</span>], [<span class="tok-num">2.0</span>, <span class="tok-num">2.0</span>]]))
+<span class="tok-kw">let</span> factors <span class="tok-op">=</span> la.qr([[<span class="tok-num">1.0</span>, <span class="tok-num">1.0</span>], [<span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>]])
+<span class="tok-bi">print</span>(factors.q, factors.r)
+<span class="tok-kw">let</span> fit <span class="tok-op">=</span> la.lstsq([[<span class="tok-num">1.0</span>], [<span class="tok-num">1.0</span>]], [<span class="tok-num">2.0</span>, <span class="tok-num">2.0</span>])
+<span class="tok-bi">print</span>(fit.rank)
+<span class="tok-kw">let</span> singular <span class="tok-op">=</span> la.svd([[<span class="tok-num">3.0</span>, <span class="tok-num">0.0</span>], [<span class="tok-num">0.0</span>, <span class="tok-op">-</span><span class="tok-num">2.0</span>]])
+<span class="tok-bi">print</span>(singular.s)
+<span class="tok-kw">let</span> eigen <span class="tok-op">=</span> la.eigh([[<span class="tok-num">1.0</span>, <span class="tok-num">0.0</span>], [<span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>]])
+<span class="tok-bi">print</span>(eigen.values)</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[1.0, 2.0]
+-1.0
+5.0
+[[2.0, 0.0], [1.0, 1.0]]
+[[-1.0, 0.0], [0.0, -1.0]] [[-1.0, -1.0], [0.0, -1.0]]
+1
+[3.0, 2.0]
+[1.0, 1.0]</code></pre></div>
 <h4 id="std-map"><code>std/map</code></h4>
 <p>Store, merge, and query ordered key-value maps.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWFwYApsZXQgbSA9IG1hcC5zZXQobWFwLnNldChtYXAubmV3KCksIGBhYCwgMSksIGBiYCwgMikKcHJpbnQobWFwLmtleXMobSkpCnByaW50KG1hcC5nZXQobSwgYGJgKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/map`</span>
@@ -821,6 +1180,31 @@ rejected</code></pre></div>
 <p>The program prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[&quot;a&quot;, &quot;b&quot;]
 2</code></pre></div>
+<h4 id="std-math"><code>std/math</code></h4>
+<p>Measure a cable from a 3 metre rise and a 4 metre run. Add 10 percent slack and round up.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWF0aGAKbGV0IGxlbmd0aCA9IG1hdGguaHlwb3QoMy4wLCA0LjApCmxldCBvcmRlciA9IG1hdGguY2VpbChtYXRoLmZtYShsZW5ndGgsIDAuMSwgbGVuZ3RoKSkKcHJpbnQobGVuZ3RoLCBvcmRlcik">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/math`</span>
+<span class="tok-kw">let</span> length <span class="tok-op">=</span> math.hypot(<span class="tok-num">3.0</span>, <span class="tok-num">4.0</span>)
+<span class="tok-kw">let</span> order <span class="tok-op">=</span> math.ceil(math.fma(length, <span class="tok-num">0.1</span>, length))
+<span class="tok-bi">print</span>(length, order)</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">5.0 6.0</code></pre></div>
+<h4 id="std-ndimage"><code>std/ndimage</code></h4>
+<p>Count bright regions. The two corners touch only when diagonal steps count. Start with zero smoothing to preserve the original pixels.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbmRpbWFnZWAgYXMgaW1hZ2UKCmxldCBwaXhlbHMgPSBbWzEuMCwgMC4wXSwgWzAuMCwgMS4wXV0KbGV0IG9yaWdpbmFsID0gaW1hZ2UuZ2F1c3NpYW5fZmlsdGVyKHBpeGVscywgMC4wLCBgcmVmbGVjdGApCmxldCBkaXJlY3QgPSBpbWFnZS5sYWJlbChvcmlnaW5hbCwgNCkKbGV0IGRpYWdvbmFsID0gaW1hZ2UubGFiZWwob3JpZ2luYWwsIDgpCnByaW50KGRpcmVjdC5sYWJlbHMpCnByaW50KGRpcmVjdC5jb3VudCkKcHJpbnQoZGlhZ29uYWwubGFiZWxzKQpwcmludChkaWFnb25hbC5jb3VudCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/ndimage`</span> <span class="tok-kw">as</span> image
+
+<span class="tok-kw">let</span> pixels <span class="tok-op">=</span> [[<span class="tok-num">1.0</span>, <span class="tok-num">0.0</span>], [<span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>]]
+<span class="tok-kw">let</span> original <span class="tok-op">=</span> image.gaussian_filter(pixels, <span class="tok-num">0.0</span>, <span class="tok-str">`reflect`</span>)
+<span class="tok-kw">let</span> direct <span class="tok-op">=</span> image.label(original, <span class="tok-num">4</span>)
+<span class="tok-kw">let</span> diagonal <span class="tok-op">=</span> image.label(original, <span class="tok-num">8</span>)
+<span class="tok-bi">print</span>(direct.labels)
+<span class="tok-bi">print</span>(direct.count)
+<span class="tok-bi">print</span>(diagonal.labels)
+<span class="tok-bi">print</span>(diagonal.count)</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[[1, 0], [0, 2]]
+2
+[[1, 0], [0, 1]]
+1</code></pre></div>
 <h4 id="std-once"><code>std/once</code></h4>
 <p>Initialize a single-assignment cell once and keep the first value.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvb25jZWAKbGV0IGMgPSBvbmNlLnNldChvbmNlLnNldChvbmNlLm5ldygpLCBgcmVhZHlgKSwgYGlnbm9yZWRgKQpwcmludChvbmNlLmlzX3NldChjKSkKcHJpbnQob25jZS5nZXQoYykp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/once`</span>
@@ -830,6 +1214,79 @@ rejected</code></pre></div>
 <p>The program prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">true
 ready</code></pre></div>
+<h4 id="std-optimize"><code>std/optimize</code></h4>
+<p>A sensor reads one unit at rest. Fit a straight line to three observations. Find the input that makes the fitted reading equal five.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvb3B0aW1pemVgIGFzIG9wdAoKZm4gcmVhZGluZyh4OiBmbG9hdCwgcDogZmxvYXRbXSk6IGZsb2F0IHsKICAgIHJldHVybiBwWzBdICogeCArIHBbMV0KfQoKbGV0IHNhbXBsZXMgPSBbMC4wLCAxLjAsIDIuMF0KbGV0IG9ic2VydmVkID0gWzEuMCwgMy4wLCA1LjBdCmxldCBmaXQgPSBvcHQuY3VydmVfZml0KHJlYWRpbmcsIHNhbXBsZXMsIG9ic2VydmVkLCBbMC4wLCAwLjBdLCAxLjBlLTgsIDY0KQpsZXQgcCA9IGZpdC5zb2x1dGlvbgpwcmludChyb3VuZChwWzBdKSkKcHJpbnQocm91bmQocFsxXSkpCmxldCBmb3VuZCA9IG9wdC5icmVudHEoeCA9PiByZWFkaW5nKHgsIHApIC0gNS4wLCAwLjAsIDMuMCwgMS4wZS0xMCwgNjQpCnByaW50KHJvdW5kKGZvdW5kLnJvb3QpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/optimize`</span> <span class="tok-kw">as</span> opt
+
+<span class="tok-kw">fn</span> reading(x: <span class="tok-ty">float</span>, p: <span class="tok-ty">float</span>[]): <span class="tok-ty">float</span> {
+    <span class="tok-kw">return</span> p[<span class="tok-num">0</span>] <span class="tok-op">*</span> x <span class="tok-op">+</span> p[<span class="tok-num">1</span>]
+}
+
+<span class="tok-kw">let</span> samples <span class="tok-op">=</span> [<span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>]
+<span class="tok-kw">let</span> observed <span class="tok-op">=</span> [<span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">5.0</span>]
+<span class="tok-kw">let</span> fit <span class="tok-op">=</span> opt.curve_fit(reading, samples, observed, [<span class="tok-num">0.0</span>, <span class="tok-num">0.0</span>], <span class="tok-num">1.0e-8</span>, <span class="tok-num">64</span>)
+<span class="tok-kw">let</span> p <span class="tok-op">=</span> fit.solution
+<span class="tok-bi">print</span>(<span class="tok-bi">round</span>(p[<span class="tok-num">0</span>]))
+<span class="tok-bi">print</span>(<span class="tok-bi">round</span>(p[<span class="tok-num">1</span>]))
+<span class="tok-kw">let</span> found <span class="tok-op">=</span> opt.brentq(x <span class="tok-op">=&gt;</span> reading(x, p) <span class="tok-op">-</span> <span class="tok-num">5.0</span>, <span class="tok-num">0.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">1.0e-10</span>, <span class="tok-num">64</span>)
+<span class="tok-bi">print</span>(<span class="tok-bi">round</span>(found.root))</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">2
+1
+2</code></pre></div>
+<h4 id="std-plot"><code>std/plot</code></h4>
+<p>Compare two series in the same units. Keep the missing reading as a gap. Save the drawing as SVG text and PNG bytes.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvcGxvdGAgYXMgcAp1c2UgYHN0ZC9mcmFtZWAgYXMgZGYKCmxldCBjYW52YXMgPSBwLmZpZ3VyZSg4LjAsIDQuMCwgMTAwLCBgI2ZmZmZmZmApCmxldCBwYW5lbHMgPSBwLnN1YnBsb3RzKGNhbnZhcywgMSwgMikKbGV0IGxlZnQgPSBwLmF4ZXMocGFuZWxzLCAwKQpsZXQgdGltZWQgPSBwLnhsaW0obGVmdCwgMC4wLCA0LjApCmxldCByYW5nZWQgPSBwLnlsaW0odGltZWQsIDAuMCwgMTAuMCkKbGV0IHRpY2tzID0gcC54dGlja3MocmFuZ2VkLCBbMC4wLCAyLjAsIDQuMF0sIFtgMGAsIGAyYCwgYDRgXSkKbGV0IHNjYWxlID0gcC55dGlja3ModGlja3MsIFswLjAsIDUuMCwgMTAuMF0sIFtgMGAsIGA1YCwgYDEwYF0pCmxldCBuYW1lZCA9IHAudGl0bGUoc2NhbGUsIGBTb2ZpYWApCmxldCB0aW1lID0gcC54bGFiZWwobmFtZWQsIGBUaW1lIChzKWApCmxldCBoZWlnaHQgPSBwLnlsYWJlbCh0aW1lLCBgSGVpZ2h0IChtKWApCmxldCBzYW1wbGVzID0gcC5wbG90KGhlaWdodCwgWzAuMCwgMS4wLCAyLjAsIDMuMCwgNC4wXSwgWzIuMCwgNC4wLCBudWxsLCA2LjAsIDguMF0sIGBTZW5zb3JgLCBgIzE2NDZiZWApCmxldCBjaGVja3MgPSBwLnNjYXR0ZXIoc2FtcGxlcywgWzEuMCwgMy4wXSwgWzQuMSwgNi4xXSwgYE1hbnVhbGAsIFtgI2IzMzcxMmAsIGAjMDk4MzY3YF0pCmxldCBub3RlID0gcC50ZXh0KGNoZWNrcywgMi4wLCA1LjAsIGBHYXBgKQpsZXQga2V5ID0gcC5sZWdlbmQobm90ZSkKbGV0IGZpcnN0ID0gcC50aWdodF9sYXlvdXQoa2V5KQpsZXQgcmlnaHQgPSBwLmF4ZXMoZmlyc3QsIDEpCmxldCBmcmFtZSA9IHAuYXhpcyhwLnlsaW0ocC54bGltKHJpZ2h0LCAwLjAsIDMuMCksIC0yLjAsIDQuMCksIGBlcXVhbGApCmxldCBiYXJzID0gcC5iYXIoZnJhbWUsIFsxLjAsIDIuMF0sIFstMS4wLCAzLjBdLCBgQ2hhbmdlYCwgYCMzMTViYzJgKQpsZXQgcmFuZ2VzID0gcC5lcnJvcmJhcihiYXJzLCBbMS4wLCAyLjBdLCBbLTEuMCwgMy4wXSwgWzAuMiwgMC41XSwgYFVuY2VydGFpbnR5YCwgYCMyMDI1MzBgKQpsZXQgY2hhcnQgPSBwLnRpdGxlKHJhbmdlcywgYENoYW5nZSBpbiBoZWlnaHQgKG0pYCkKbGV0IHN2ZyA9IHAuc2F2ZV9zdmcoY2hhcnQpCnByaW50KGNhbnZhcy53aWR0aCwgY2FudmFzLmhlaWdodCwgY2hhcnQuY29sdW1ucywgc3ZnLmxlbiA-IDApCmxldCBzY3JlZW4gPSBwLmxpbmVhcl9zY2FsZSgzLjAsIDAuMCwgMTAuMCwgMC4wLCAxMDAuMCwgZmFsc2UpCnByaW50KHNjcmVlbiwgcC5saW5lYXJfc2NhbGUoc2NyZWVuLCAwLjAsIDEwLjAsIDAuMCwgMTAwLjAsIHRydWUpKQpwcmludChwLmxvZ19zY2FsZSgxMC4wLCAxLjAsIDEwMC4wLCAwLjAsIDEwMC4wLCBmYWxzZSkpCmxldCBkaXN0cmlidXRpb24gPSBwLnlsaW0ocC54bGltKGNhbnZhcywgMC4wLCAxMC4wKSwgMC4wLCA0LjApCmxldCByZWFkaW5ncyA9IFsyLjAsIDQuMCwgNi4wLCA4LjBdCmxldCBjb3VudHMgPSBwLmhpc3QoZGlzdHJpYnV0aW9uLCByZWFkaW5ncywgWzAuMCwgNS4wLCAxMC4wXSwgYENvdW50YCwgYCMyMDRkYjRgKQpsZXQgc3VtbWFyeSA9IHAuYm94cGxvdChyYW5nZWQsIHJlYWRpbmdzLCBgSGVpZ2h0YCwgYCM3OTQ4YTlgKQpsZXQgaW50ZXJ2YWwgPSBwLmZpbGxfYmV0d2VlbihyYW5nZWQsIFswLjAsIDEuMF0sIFsxLjgsIDMuOF0sIFsyLjIsIDQuMl0sIGBCYW5kYCwgYCNhNmMyZmZgKQpsZXQgZ3JpZCA9IFtbMi4wLCA0LjBdLCBbNi4wLCA4LjBdXQpsZXQgaW1hZ2UgPSBwLmltc2hvdyhjYW52YXMsIGdyaWQsIDIuMCwgOC4wKQpsZXQgbGV2ZWwgPSBwLmNvbnRvdXIoaW1hZ2UsIGdyaWQsIDUuMCwgYDUgbWAsIGAjMTAxMDEwYCkKbGV0IGhlYXQgPSBwLmNvbG9yYmFyKGxldmVsKQpwcmludChwLnNhdmVfc3ZnKGNvdW50cykubGVuID4gMCwgcC5zYXZlX3N2ZyhzdW1tYXJ5KS5sZW4gPiAwLCBwLnNhdmVfc3ZnKGludGVydmFsKS5sZW4gPiAwLCBwLnNhdmVfc3ZnKGhlYXQpLmxlbiA-IDApCmxldCByZWFkaW5nc190YWJsZSA9IGRmLnJlYWRfY3N2KFtgc2Vjb25kcyxoZWlnaHRcbjAsMi4wXG4xLDQuMFxuMixOQVxuMyw2LjBcbjQsOC4wYF0sIFtgaTMyYCwgYGY2NGBdLCBgTkFgKQpsZXQgcGFpcnMgPSBwLnNjYXR0ZXJfbWF0cml4KGNhbnZhcywgcmVhZGluZ3NfdGFibGUsIFtgaGVpZ2h0YCwgYHNlY29uZHNgXSkKbGV0IHBhZ2UgPSBwLnNob3cocGFpcnMpCnByaW50KHBhaXJzLnJvd3MsIHBhaXJzLmNvbHVtbnMsIHBhZ2UubGVuID4gMCkKbGV0IHBuZyA9IHAuc2F2ZV9wbmcoY2hhcnQpCnByaW50KHBuZ1swXSwgcG5nWzFdLCBwbmdbMl0sIHBuZ1szXSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/plot`</span> <span class="tok-kw">as</span> p
+<span class="tok-kw">use</span> <span class="tok-str">`std/frame`</span> <span class="tok-kw">as</span> df
+
+<span class="tok-kw">let</span> canvas <span class="tok-op">=</span> p.figure(<span class="tok-num">8.0</span>, <span class="tok-num">4.0</span>, <span class="tok-num">100</span>, <span class="tok-str">`#ffffff`</span>)
+<span class="tok-kw">let</span> panels <span class="tok-op">=</span> p.subplots(canvas, <span class="tok-num">1</span>, <span class="tok-num">2</span>)
+<span class="tok-kw">let</span> left <span class="tok-op">=</span> p.axes(panels, <span class="tok-num">0</span>)
+<span class="tok-kw">let</span> timed <span class="tok-op">=</span> p.xlim(left, <span class="tok-num">0.0</span>, <span class="tok-num">4.0</span>)
+<span class="tok-kw">let</span> ranged <span class="tok-op">=</span> p.ylim(timed, <span class="tok-num">0.0</span>, <span class="tok-num">10.0</span>)
+<span class="tok-kw">let</span> ticks <span class="tok-op">=</span> p.xticks(ranged, [<span class="tok-num">0.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">4.0</span>], [<span class="tok-str">`0`</span>, <span class="tok-str">`2`</span>, <span class="tok-str">`4`</span>])
+<span class="tok-kw">let</span> scale <span class="tok-op">=</span> p.yticks(ticks, [<span class="tok-num">0.0</span>, <span class="tok-num">5.0</span>, <span class="tok-num">10.0</span>], [<span class="tok-str">`0`</span>, <span class="tok-str">`5`</span>, <span class="tok-str">`10`</span>])
+<span class="tok-kw">let</span> named <span class="tok-op">=</span> p.title(scale, <span class="tok-str">`Sofia`</span>)
+<span class="tok-kw">let</span> time <span class="tok-op">=</span> p.xlabel(named, <span class="tok-str">`Time (s)`</span>)
+<span class="tok-kw">let</span> height <span class="tok-op">=</span> p.ylabel(time, <span class="tok-str">`Height (m)`</span>)
+<span class="tok-kw">let</span> samples <span class="tok-op">=</span> p.plot(height, [<span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">4.0</span>], [<span class="tok-num">2.0</span>, <span class="tok-num">4.0</span>, <span class="tok-kw">null</span>, <span class="tok-num">6.0</span>, <span class="tok-num">8.0</span>], <span class="tok-str">`Sensor`</span>, <span class="tok-str">`#1646be`</span>)
+<span class="tok-kw">let</span> checks <span class="tok-op">=</span> p.scatter(samples, [<span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>], [<span class="tok-num">4.1</span>, <span class="tok-num">6.1</span>], <span class="tok-str">`Manual`</span>, [<span class="tok-str">`#b33712`</span>, <span class="tok-str">`#098367`</span>])
+<span class="tok-kw">let</span> note <span class="tok-op">=</span> p.<span class="tok-ty">text</span>(checks, <span class="tok-num">2.0</span>, <span class="tok-num">5.0</span>, <span class="tok-str">`Gap`</span>)
+<span class="tok-kw">let</span> key <span class="tok-op">=</span> p.legend(note)
+<span class="tok-kw">let</span> first <span class="tok-op">=</span> p.tight_layout(key)
+<span class="tok-kw">let</span> right <span class="tok-op">=</span> p.axes(first, <span class="tok-num">1</span>)
+<span class="tok-kw">let</span> frame <span class="tok-op">=</span> p.axis(p.ylim(p.xlim(right, <span class="tok-num">0.0</span>, <span class="tok-num">3.0</span>), <span class="tok-op">-</span><span class="tok-num">2.0</span>, <span class="tok-num">4.0</span>), <span class="tok-str">`equal`</span>)
+<span class="tok-kw">let</span> bars <span class="tok-op">=</span> p.bar(frame, [<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>], [<span class="tok-op">-</span><span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>], <span class="tok-str">`Change`</span>, <span class="tok-str">`#315bc2`</span>)
+<span class="tok-kw">let</span> ranges <span class="tok-op">=</span> p.errorbar(bars, [<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>], [<span class="tok-op">-</span><span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>], [<span class="tok-num">0.2</span>, <span class="tok-num">0.5</span>], <span class="tok-str">`Uncertainty`</span>, <span class="tok-str">`#202530`</span>)
+<span class="tok-kw">let</span> chart <span class="tok-op">=</span> p.title(ranges, <span class="tok-str">`Change in height (m)`</span>)
+<span class="tok-kw">let</span> svg <span class="tok-op">=</span> p.save_svg(chart)
+<span class="tok-bi">print</span>(canvas.width, canvas.height, chart.columns, svg.len <span class="tok-op">&gt;</span> <span class="tok-num">0</span>)
+<span class="tok-kw">let</span> screen <span class="tok-op">=</span> p.linear_scale(<span class="tok-num">3.0</span>, <span class="tok-num">0.0</span>, <span class="tok-num">10.0</span>, <span class="tok-num">0.0</span>, <span class="tok-num">100.0</span>, <span class="tok-kw">false</span>)
+<span class="tok-bi">print</span>(screen, p.linear_scale(screen, <span class="tok-num">0.0</span>, <span class="tok-num">10.0</span>, <span class="tok-num">0.0</span>, <span class="tok-num">100.0</span>, <span class="tok-kw">true</span>))
+<span class="tok-bi">print</span>(p.log_scale(<span class="tok-num">10.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">100.0</span>, <span class="tok-num">0.0</span>, <span class="tok-num">100.0</span>, <span class="tok-kw">false</span>))
+<span class="tok-kw">let</span> distribution <span class="tok-op">=</span> p.ylim(p.xlim(canvas, <span class="tok-num">0.0</span>, <span class="tok-num">10.0</span>), <span class="tok-num">0.0</span>, <span class="tok-num">4.0</span>)
+<span class="tok-kw">let</span> readings <span class="tok-op">=</span> [<span class="tok-num">2.0</span>, <span class="tok-num">4.0</span>, <span class="tok-num">6.0</span>, <span class="tok-num">8.0</span>]
+<span class="tok-kw">let</span> counts <span class="tok-op">=</span> p.hist(distribution, readings, [<span class="tok-num">0.0</span>, <span class="tok-num">5.0</span>, <span class="tok-num">10.0</span>], <span class="tok-str">`Count`</span>, <span class="tok-str">`#204db4`</span>)
+<span class="tok-kw">let</span> summary <span class="tok-op">=</span> p.boxplot(ranged, readings, <span class="tok-str">`Height`</span>, <span class="tok-str">`#7948a9`</span>)
+<span class="tok-kw">let</span> interval <span class="tok-op">=</span> p.fill_between(ranged, [<span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>], [<span class="tok-num">1.8</span>, <span class="tok-num">3.8</span>], [<span class="tok-num">2.2</span>, <span class="tok-num">4.2</span>], <span class="tok-str">`Band`</span>, <span class="tok-str">`#a6c2ff`</span>)
+<span class="tok-kw">let</span> grid <span class="tok-op">=</span> [[<span class="tok-num">2.0</span>, <span class="tok-num">4.0</span>], [<span class="tok-num">6.0</span>, <span class="tok-num">8.0</span>]]
+<span class="tok-kw">let</span> image <span class="tok-op">=</span> p.imshow(canvas, grid, <span class="tok-num">2.0</span>, <span class="tok-num">8.0</span>)
+<span class="tok-kw">let</span> level <span class="tok-op">=</span> p.contour(image, grid, <span class="tok-num">5.0</span>, <span class="tok-str">`5 m`</span>, <span class="tok-str">`#101010`</span>)
+<span class="tok-kw">let</span> heat <span class="tok-op">=</span> p.colorbar(level)
+<span class="tok-bi">print</span>(p.save_svg(counts).len <span class="tok-op">&gt;</span> <span class="tok-num">0</span>, p.save_svg(summary).len <span class="tok-op">&gt;</span> <span class="tok-num">0</span>, p.save_svg(interval).len <span class="tok-op">&gt;</span> <span class="tok-num">0</span>, p.save_svg(heat).len <span class="tok-op">&gt;</span> <span class="tok-num">0</span>)
+<span class="tok-kw">let</span> readings_table <span class="tok-op">=</span> df.read_csv([<span class="tok-str">`seconds,height<span class="tok-esc">\n</span>0,2.0<span class="tok-esc">\n</span>1,4.0<span class="tok-esc">\n</span>2,NA<span class="tok-esc">\n</span>3,6.0<span class="tok-esc">\n</span>4,8.0`</span>], [<span class="tok-str">`i32`</span>, <span class="tok-str">`f64`</span>], <span class="tok-str">`NA`</span>)
+<span class="tok-kw">let</span> pairs <span class="tok-op">=</span> p.scatter_matrix(canvas, readings_table, [<span class="tok-str">`height`</span>, <span class="tok-str">`seconds`</span>])
+<span class="tok-kw">let</span> page <span class="tok-op">=</span> p.show(pairs)
+<span class="tok-bi">print</span>(pairs.rows, pairs.columns, page.len <span class="tok-op">&gt;</span> <span class="tok-num">0</span>)
+<span class="tok-kw">let</span> png <span class="tok-op">=</span> p.save_png(chart)
+<span class="tok-bi">print</span>(png[<span class="tok-num">0</span>], png[<span class="tok-num">1</span>], png[<span class="tok-num">2</span>], png[<span class="tok-num">3</span>])</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">800 400 2 true
+30.0 3.0
+50.0
+true true true true
+2 2 true
+137 80 78 71</code></pre></div>
 <h4 id="std-pool"><code>std/pool</code></h4>
 <p>Reuse bounded objects in a fixed-capacity pool without leaks.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvcG9vbGAKbGV0IHAgPSBwb29sLnJlbGVhc2UocG9vbC5yZWxlYXNlKHBvb2wubmV3KDIpLCBgYWApLCBgYmApCmxldCBnb3QgPSBwb29sLmFjcXVpcmUocCkKcHJpbnQoZ290LnZhbHVlKQpwcmludChwb29sLmxlbihnb3QucG9vbCkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/pool`</span>
@@ -870,14 +1327,83 @@ a#b#
 <p>The program prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[&quot;x&quot;, &quot;y&quot;, &quot;z&quot;]
 [&quot;y&quot;]</code></pre></div>
+<h4 id="std-signal"><code>std/signal</code></h4>
+<p>Smooth two batches of readings. Keep the final filter state so the next batch starts with the previous reading.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc2lnbmFsYAoKbGV0IHdlaWdodHMgPSBbMC41LCAwLjVdCmxldCByZWFkaW5ncyA9IFsyLjAsIDYuMCwgNC4wLCAwLjBdCnByaW50KHNpZ25hbC5jb252b2x2ZShyZWFkaW5ncywgd2VpZ2h0cywgYHZhbGlkYCkpCnByaW50KHNpZ25hbC5jb3JyZWxhdGUoWzEuMCwgMi4wXSwgWzMuMCwgNC4wXSwgYGZ1bGxgKSkKcHJpbnQoc2lnbmFsLmZpbmRfcGVha3MoWzAuMCwgMi4wLCAyLjAsIDIuMCwgMC4wXSkpCmxldCBmaWx0ZXIgPSBbWzAuNSwgMC41LCAwLjAsIDEuMCwgMC4wLCAwLjBdXQpsZXQgZmlyc3QgPSBzaWduYWwuc29zZmlsdChmaWx0ZXIsIHJlYWRpbmdzWy4uMl0sIFtbMC4wLCAwLjBdXSkKbGV0IHNlY29uZCA9IHNpZ25hbC5zb3NmaWx0KGZpbHRlciwgcmVhZGluZ3NbMi4uXSwgZmlyc3Quc3RhdGUpCnByaW50KGZpcnN0LnZhbHVlcywgc2Vjb25kLnZhbHVlcykKcHJpbnQoc2lnbmFsLmZmdGNvbnZvbHZlKFsxLjAsIDIuMF0sIFsxLjAsIDEuMF0sIGBmdWxsYCkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/signal`</span>
+
+<span class="tok-kw">let</span> weights <span class="tok-op">=</span> [<span class="tok-num">0.5</span>, <span class="tok-num">0.5</span>]
+<span class="tok-kw">let</span> readings <span class="tok-op">=</span> [<span class="tok-num">2.0</span>, <span class="tok-num">6.0</span>, <span class="tok-num">4.0</span>, <span class="tok-num">0.0</span>]
+<span class="tok-bi">print</span>(signal.convolve(readings, weights, <span class="tok-str">`valid`</span>))
+<span class="tok-bi">print</span>(signal.correlate([<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>], [<span class="tok-num">3.0</span>, <span class="tok-num">4.0</span>], <span class="tok-str">`full`</span>))
+<span class="tok-bi">print</span>(signal.find_peaks([<span class="tok-num">0.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">0.0</span>]))
+<span class="tok-kw">let</span> filter <span class="tok-op">=</span> [[<span class="tok-num">0.5</span>, <span class="tok-num">0.5</span>, <span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">0.0</span>, <span class="tok-num">0.0</span>]]
+<span class="tok-kw">let</span> first <span class="tok-op">=</span> signal.sosfilt(filter, readings[<span class="tok-op">..</span><span class="tok-num">2</span>], [[<span class="tok-num">0.0</span>, <span class="tok-num">0.0</span>]])
+<span class="tok-kw">let</span> second <span class="tok-op">=</span> signal.sosfilt(filter, readings[<span class="tok-num">2</span><span class="tok-op">..</span>], first.state)
+<span class="tok-bi">print</span>(first.values, second.values)
+<span class="tok-bi">print</span>(signal.fftconvolve([<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>], [<span class="tok-num">1.0</span>, <span class="tok-num">1.0</span>], <span class="tok-str">`full`</span>))</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[4.0, 5.0, 2.0]
+[4.0, 11.0, 6.0]
+[2]
+[1.0, 4.0] [5.0, 2.0]
+[1.0, 3.0, 2.0]</code></pre></div>
+<h4 id="std-sparse"><code>std/sparse</code></h4>
+<p>Two routes connect the same stations. Add their weights before multiplying by passenger counts. Solve a diagonal system to recover the inputs.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc3BhcnNlYCBhcyBzcAoKbGV0IHJvdXRlcyA9IHNwLmNzcigyLCAyLCBbMCwgMF0sIFsxLCAxXSwgWzIuMCwgMy4wXSkKcHJpbnQocm91dGVzLmRhdGEpCnByaW50KHNwLm1hdHZlYyhyb3V0ZXMsIFsxLjAsIDIuMF0pKQpsZXQgZmFyZXMgPSBzcC5jc3IoMiwgMiwgWzAsIDFdLCBbMCwgMV0sIFsyLjAsIDMuMF0pCmxldCB0aWNrZXRfY291bnRzID0gc3AuY2coZmFyZXMsIFs0LjAsIDkuMF0sIDEuMGUtMTIsIDQpCnByaW50KHRpY2tldF9jb3VudHMuc29sdXRpb24pCnByaW50KHRpY2tldF9jb3VudHMuaXRlcmF0aW9ucykKcHJpbnQodGlja2V0X2NvdW50cy5yZXNpZHVhbCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/sparse`</span> <span class="tok-kw">as</span> sp
+
+<span class="tok-kw">let</span> routes <span class="tok-op">=</span> sp.csr(<span class="tok-num">2</span>, <span class="tok-num">2</span>, [<span class="tok-num">0</span>, <span class="tok-num">0</span>], [<span class="tok-num">1</span>, <span class="tok-num">1</span>], [<span class="tok-num">2.0</span>, <span class="tok-num">3.0</span>])
+<span class="tok-bi">print</span>(routes.data)
+<span class="tok-bi">print</span>(sp.matvec(routes, [<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>]))
+<span class="tok-kw">let</span> fares <span class="tok-op">=</span> sp.csr(<span class="tok-num">2</span>, <span class="tok-num">2</span>, [<span class="tok-num">0</span>, <span class="tok-num">1</span>], [<span class="tok-num">0</span>, <span class="tok-num">1</span>], [<span class="tok-num">2.0</span>, <span class="tok-num">3.0</span>])
+<span class="tok-kw">let</span> ticket_counts <span class="tok-op">=</span> sp.cg(fares, [<span class="tok-num">4.0</span>, <span class="tok-num">9.0</span>], <span class="tok-num">1.0e-12</span>, <span class="tok-num">4</span>)
+<span class="tok-bi">print</span>(ticket_counts.solution)
+<span class="tok-bi">print</span>(ticket_counts.iterations)
+<span class="tok-bi">print</span>(ticket_counts.residual)</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[5.0]
+[10.0, 0.0]
+[2.0, 3.0]
+1
+0.0</code></pre></div>
+<h4 id="std-spatial"><code>std/spatial</code></h4>
+<p>Measure a walk on a grid. Then find the closest station on a straight line. Station numbers start at zero.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc3BhdGlhbGAgYXMgZ2VvCgpwcmludChnZW8uY2Rpc3QoW1swLjAsIDAuMF1dLCBbWzMuMCwgNC4wXV0pKQpsZXQgc3RhdGlvbnMgPSBbWzAuMF0sIFsyLjBdLCBbNy4wXV0KbGV0IGNsb3Nlc3QgPSBnZW8ua2R0cmVlKHN0YXRpb25zLCBbWzMuMF0sIFsxLjBdXSkKcHJpbnQoY2xvc2VzdC5pbmRpY2VzKQpwcmludChjbG9zZXN0LmRpc3RhbmNlcyk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/spatial`</span> <span class="tok-kw">as</span> geo
+
+<span class="tok-bi">print</span>(geo.cdist([[<span class="tok-num">0.0</span>, <span class="tok-num">0.0</span>]], [[<span class="tok-num">3.0</span>, <span class="tok-num">4.0</span>]]))
+<span class="tok-kw">let</span> stations <span class="tok-op">=</span> [[<span class="tok-num">0.0</span>], [<span class="tok-num">2.0</span>], [<span class="tok-num">7.0</span>]]
+<span class="tok-kw">let</span> closest <span class="tok-op">=</span> geo.kdtree(stations, [[<span class="tok-num">3.0</span>], [<span class="tok-num">1.0</span>]])
+<span class="tok-bi">print</span>(closest.indices)
+<span class="tok-bi">print</span>(closest.distances)</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[[5.0]]
+[1, 0]
+[1.0, 1.0]</code></pre></div>
 <h4 id="std-stats"><code>std/stats</code></h4>
-<p>Compute deterministic summary statistics over numeric lists.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc3RhdHNgCnByaW50KHN0YXRzLm1lYW4oWzEwLjAsIDIwLjAsIDMwLjBdKSkKcHJpbnQoc3RhdHMubWVkaWFuKFszLjAsIDEuMCwgMi4wXSkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/stats`</span>
+<p>Fit a line through three readings. Each step raises the reading by two, starting at one.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc3RhdHNgCgpwcmludChzdGF0cy5tZWFuKFsxMC4wLCAyMC4wLCAzMC4wXSkpCnByaW50KHN0YXRzLm1lZGlhbihbMy4wLCAxLjAsIDIuMF0pKQpwcmludChzdGF0cy5tZWRpYW4oWzQuMCwgMS4wLCAzLjAsIDIuMF0pKQpsZXQgc3RlcHMgPSBbMC4wLCAxLjAsIDIuMF0KbGV0IHJlYWRpbmdzID0gWzEuMCwgMy4wLCA1LjBdCmxldCBsaW5lID0gc3RhdHMubGlucmVncmVzcyhzdGVwcywgcmVhZGluZ3MpCnByaW50KGxpbmUuc2xvcGUsIGxpbmUuaW50ZXJjZXB0KQpsZXQgcmVsYXRpb24gPSBzdGF0cy5wZWFyc29ucihzdGVwcywgcmVhZGluZ3MpCnByaW50KHJlbGF0aW9uLnN0YXRpc3RpYykKbGV0IGNvbXBhcmlzb24gPSBzdGF0cy50dGVzdF9pbmQoWzEuMCwgMy4wXSwgWzAuMCwgMi4wLCA0LjBdKQpwcmludChjb21wYXJpc29uLnN0YXRpc3RpYywgY29tcGFyaXNvbi5wdmFsdWUpCnByaW50KHN0YXRzLnpzY29yZShbMS4wLCAzLjBdKSkKcHJpbnQoc3RhdHMubm9ybWFsX2NkZigwLjApKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/stats`</span>
+
 <span class="tok-bi">print</span>(stats.<span class="tok-bi">mean</span>([<span class="tok-num">10.0</span>, <span class="tok-num">20.0</span>, <span class="tok-num">30.0</span>]))
-<span class="tok-bi">print</span>(stats.median([<span class="tok-num">3.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>]))</code></pre></div>
+<span class="tok-bi">print</span>(stats.median([<span class="tok-num">3.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>]))
+<span class="tok-bi">print</span>(stats.median([<span class="tok-num">4.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">2.0</span>]))
+<span class="tok-kw">let</span> steps <span class="tok-op">=</span> [<span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>]
+<span class="tok-kw">let</span> readings <span class="tok-op">=</span> [<span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">5.0</span>]
+<span class="tok-kw">let</span> line <span class="tok-op">=</span> stats.linregress(steps, readings)
+<span class="tok-bi">print</span>(line.slope, line.intercept)
+<span class="tok-kw">let</span> relation <span class="tok-op">=</span> stats.pearsonr(steps, readings)
+<span class="tok-bi">print</span>(relation.statistic)
+<span class="tok-kw">let</span> comparison <span class="tok-op">=</span> stats.ttest_ind([<span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>], [<span class="tok-num">0.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">4.0</span>])
+<span class="tok-bi">print</span>(comparison.statistic, comparison.pvalue)
+<span class="tok-bi">print</span>(stats.zscore([<span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>]))
+<span class="tok-bi">print</span>(stats.normal_cdf(<span class="tok-num">0.0</span>))</code></pre></div>
 <p>The program prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">20.0
-2.0</code></pre></div>
+2.0
+2.5
+2.0 1.0
+1.0
+0.0 1.0
+[-1.0, 1.0]
+0.5</code></pre></div>
 <h4 id="std-text"><code>std/text</code></h4>
 <p>Convert mixed scripts with the same rules as the built-in functions.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdGV4dGAKcHJpbnQodGV4dC51cHBlcihgU3RyYcOfZSDOsdGPYCkpCnByaW50KHRleHQubG93ZXIoYMSwIM6fzqMgzp_Oo86RYCkpCnByaW50KGDDn2AudXBwZXIoKSkKcHJpbnQoYM6fzqNgLmxvd2VyKCkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/text`</span>
@@ -891,18 +1417,86 @@ i̇ ος οσα
 SS
 ος</code></pre></div>
 <h4 id="std-time"><code>std/time</code></h4>
-<p>Parse RFC 3339 timestamps and format UTC calendar dates.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdGltZWAKbGV0IHRzID0gdGltZS5wYXJzZV9yZmMzMzM5KGAyMDI2LTEyLTIwVDA5OjE1OjAwWmApIG9yIDAKcHJpbnQodGltZS5mb3JtYXRfZGF0ZSh0cykpCnByaW50KHRpbWUueWVhcih0cykp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/time`</span>
-<span class="tok-kw">let</span> ts <span class="tok-op">=</span> time.parse_rfc3339(<span class="tok-str">`2026-12-20T09:15:00Z`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
+<p>Parse RFC 3339 timestamps and reschedule a noon appointment in Sofia.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdGltZWAKbGV0IHRzID0gdGltZS5wYXJzZV9yZmMzMzM5KGAyMDI2LTEyLTIwVDA5OjE1OjAwWmApIG9yIGV4aXQKcHJpbnQodGltZS5mb3JtYXRfZGF0ZSh0cykpCnByaW50KHRpbWUueWVhcih0cykpCmxldCB0b21vcnJvdyA9IHRpbWUuYWRkX2RheXModHMsIDEpIG9yIGV4aXQKcHJpbnQodGltZS5mb3JtYXRfcmZjMzMzOSh0b21vcnJvdykpCmxldCB6b25lID0gYEV1cm9wZS9Tb2ZpYWAKbGV0IHBhdHRlcm4gPSBgJWQvJW0vJVkgJUg6JU0gJXpgCmxldCB1dGMgPSB0aW1lLnBhcnNlX3JmYzMzMzkoYDIwMjYtMDEtMTVUMTI6MDU6MDBaYCkgb3IgZXhpdApsZXQgbG9jYWwgPSB0aW1lLmZvcm1hdCh1dGMsIHpvbmUsIHBhdHRlcm4pIG9yIGV4aXQKcHJpbnQobG9jYWwpCmxldCByZWNvdmVyZWQgPSB0aW1lLnBhcnNlKGxvY2FsLCB6b25lLCBwYXR0ZXJuLCBgcmVqZWN0YCkgb3IgZXhpdApwcmludCh0aW1lLmZvcm1hdF9yZmMzMzM5KHJlY292ZXJlZCkpCmxldCBhcHBvaW50bWVudCA9IHRpbWUucGxhaW5fZGF0ZXRpbWUoYDIwMjYtMDMtMjhUMTI6MDA6MDBgKSBvciBleGl0CmxldCBzdGFydCA9IHRpbWUucmVzb2x2ZShhcHBvaW50bWVudC5sb2NhbF9tcywgem9uZSwgYHJlamVjdGApIG9yIGV4aXQKbGV0IG5leHQgPSB0aW1lLmFkZF9jYWxlbmRhcl9kYXlzKHN0YXJ0LCAxLCB6b25lLCBgcmVqZWN0YCkgb3IgZXhpdApsZXQgZGF5ID0gdGltZS5kdXJhdGlvbigyNCwgYGhgKSBvciBleGl0CnByaW50KHRpbWUuZm9ybWF0KG5leHQsIHpvbmUsIHBhdHRlcm4pIG9yIGV4aXQpCnByaW50KHRpbWUuZm9ybWF0KHRpbWUuYWRkX21zKHN0YXJ0LCBkYXkuZWxhcHNlZF9tcyksIHpvbmUsIHBhdHRlcm4pIG9yIGV4aXQp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/time`</span>
+<span class="tok-kw">let</span> ts <span class="tok-op">=</span> time.parse_rfc3339(<span class="tok-str">`2026-12-20T09:15:00Z`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
 <span class="tok-bi">print</span>(time.format_date(ts))
-<span class="tok-bi">print</span>(time.year(ts))</code></pre></div>
+<span class="tok-bi">print</span>(time.year(ts))
+<span class="tok-kw">let</span> tomorrow <span class="tok-op">=</span> time.add_days(ts, <span class="tok-num">1</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-bi">print</span>(time.format_rfc3339(tomorrow))
+<span class="tok-kw">let</span> zone <span class="tok-op">=</span> <span class="tok-str">`Europe/Sofia`</span>
+<span class="tok-kw">let</span> pattern <span class="tok-op">=</span> <span class="tok-str">`%d/%m/%Y %H:%M %z`</span>
+<span class="tok-kw">let</span> utc <span class="tok-op">=</span> time.parse_rfc3339(<span class="tok-str">`2026-01-15T12:05:00Z`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> local <span class="tok-op">=</span> time.format(utc, zone, pattern) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-bi">print</span>(local)
+<span class="tok-kw">let</span> recovered <span class="tok-op">=</span> time.parse(local, zone, pattern, <span class="tok-str">`reject`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-bi">print</span>(time.format_rfc3339(recovered))
+<span class="tok-kw">let</span> appointment <span class="tok-op">=</span> time.plain_datetime(<span class="tok-str">`2026-03-28T12:00:00`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> start <span class="tok-op">=</span> time.resolve(appointment.local_ms, zone, <span class="tok-str">`reject`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> next <span class="tok-op">=</span> time.add_calendar_days(start, <span class="tok-num">1</span>, zone, <span class="tok-str">`reject`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> day <span class="tok-op">=</span> time.duration(<span class="tok-num">24</span>, <span class="tok-str">`h`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-bi">print</span>(time.format(next, zone, pattern) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>)
+<span class="tok-bi">print</span>(time.format(time.add_ms(start, day.elapsed_ms), zone, pattern) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>)</code></pre></div>
 <p>The program prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">2026-12-20
-2026</code></pre></div>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/types-and-conversions.html"><span class="dir">← Previous</span><span class="title">Types, Units &amp; Conversions</span></a><a class="next" href="../guides/diagnostics.html"><span class="dir">Next →</span><span class="title">Diagnostics Catalog (E001–F009)</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+2026
+2026-12-21T09:15:00Z
+15/01/2026 14:05 +02:00
+2026-01-15T12:05:00Z
+29/03/2026 12:00 +03:00
+29/03/2026 13:00 +03:00</code></pre></div>
+<h2 id="look-up-and-validate-identifiers">Look up and validate identifiers</h2>
+<p>Import <code>std/iso</code>. The <a href="#std-iso">country example</a> shows when to use a lookup.</p>
+<p>The VM, native C11, optimized C11, LLVM and browser VM run the examples covering these calls.</p>
+<p>Embedded targets still need a separate check.</p>
+<p>A valid format alone cannot confirm account ownership, mailbox access or phone service.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Call and result</th><th>What PRPL checks or returns</th></tr></thead><tbody><tr><td><code>iso.language_tag(raw: text): text or ValidationError</code></td><td>Check an ASCII language of two or three letters with optional script and region.</td></tr><tr><td><code>iso.ulid(raw: text): text or ValidationError</code></td><td>Check 26 Crockford digits and reject overflow before converting to uppercase.</td></tr><tr><td><code>iso.cidr(raw: text): text or ValidationError</code></td><td>Check an IPv4 or IPv6 address and its prefix length without masking host bits.</td></tr><tr><td><code>iso.mac_addr(raw: text): text or ValidationError</code></td><td>Normalize six hexadecimal octets with consistent colon or hyphen separators.</td></tr><tr><td><code>iso.hostname(raw: text): text or ValidationError</code></td><td>Lowercase an ASCII DNS host with labels of up to 63 characters.</td></tr><tr><td><code>iso.mime_type(raw: text): text or ValidationError</code></td><td>Check a type and subtype without parameters and return lowercase text.</td></tr><tr><td><code>iso.phone(raw: text): Phone or ValidationError</code></td><td>Separate an assigned geographic calling code from the remaining digits.</td></tr><tr><td><code>iso.iban_info(raw: text): Iban or ValidationError</code></td><td>Return the assigned country, check digits and basic account number after Mod-97 validation.</td></tr><tr><td><code>iso.bic(raw: text): text or ValidationError</code></td><td>Normalize an 8 or 11 character business identifier with an assigned country.</td></tr><tr><td><code>iso.bic_info(raw: text): Bic or ValidationError</code></td><td>Read a business identifier with an optional branch.</td></tr><tr><td><code>iso.email_info(raw: text): Email or ValidationError</code></td><td>Preserve the local part and lowercase the domain of a simple ASCII mailbox.</td></tr><tr><td><code>iso.uuid_info(raw: text): Uuid or ValidationError</code></td><td>Read versions 1 to 8 with the RFC variant.</td></tr><tr><td><code>iso.url_info(raw: text): Url or ValidationError</code></td><td>Split a basic HTTP or HTTPS address without decoding escapes.</td></tr><tr><td><code>iso.ip_info(raw: text): IpAddress or ValidationError</code></td><td>Read the network order bytes and address version.</td></tr><tr><td><code>iso.semver_info(raw: text): Version or ValidationError</code></td><td>Check the numeric core, prerelease identifiers and build metadata.</td></tr><tr><td><code>iso.semver_compare(left: text, right: text): int or ValidationError</code></td><td>Compare complete versions by precedence, ignoring build metadata.</td></tr><tr><td><code>iso.email(raw: text): text or ValidationError</code></td><td>Check a simple ASCII mailbox and lowercase its domain.</td></tr><tr><td><code>iso.e164(raw: text): text or ValidationError</code></td><td>Check a plus sign and 7 to 15 digits starting with a nonzero digit.</td></tr><tr><td><code>iso.country_code(raw: text): text or ValidationError</code></td><td>Uppercase two ASCII letters without checking assignment.</td></tr><tr><td><code>iso.currency(raw: text): text or ValidationError</code></td><td>Uppercase three ASCII letters without checking assignment.</td></tr><tr><td><code>iso.countries(): list&lt;Country&gt;</code></td><td>List assigned countries and territories in alpha-2 order.</td></tr><tr><td><code>iso.country(raw: text): Country or ValidationError</code></td><td>Look up a country by its two-letter code.</td></tr><tr><td><code>iso.currencies(): list&lt;CurrencyInfo&gt;</code></td><td>List current currency, fund and special codes in alphabetic order.</td></tr><tr><td><code>iso.currency_info(raw: text): CurrencyInfo or ValidationError</code></td><td>Look up a code and its optional minor unit count.</td></tr><tr><td><code>iso.country_currencies(raw: text): list&lt;CurrencyPeriod&gt; or ValidationError</code></td><td>List recorded currency intervals for a country, including historical codes.</td></tr><tr><td><code>iso.iban(raw: text): text or ValidationError</code></td><td>Validate and normalize an ISO 13616 IBAN using Mod-97 checksum verification.</td></tr><tr><td><code>iso.uuid(raw: text): text or ValidationError</code></td><td>Check the 8-4-4-4-12 hexadecimal pattern and lowercase the digits.</td></tr><tr><td><code>iso.uuid_v7(): text</code></td><td>Generate a version 7 UUID with a millisecond timestamp.</td></tr><tr><td><code>iso.uuid_v4(): text</code></td><td>Generate a version 4 UUID.</td></tr><tr><td><code>iso.url(raw: text): text or ValidationError</code></td><td>Check a basic HTTP or HTTPS address and reject spaces and control characters.</td></tr><tr><td><code>iso.ip_addr(raw: text): text or ValidationError</code></td><td>Validate an IPv4 or IPv6 network address.</td></tr><tr><td><code>iso.semver(raw: text): text or ValidationError</code></td><td>Check three numeric version components before the first hyphen or plus sign.</td></tr></tbody></table></div>
+<p>Check <code>is ValidationError</code> on a fallible result or choose a recovery action with <code>or</code>.</p>
+<p>An invalid constant or a field read before recovery stops compilation.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Compiler code</th><th>Meaning</th></tr></thead><tbody><tr><td><code>E002</code></td><td>Unknown name or private name of another package.</td></tr><tr><td><code>E005</code></td><td>Wrong type, variance mismatch, or unchecked optional.</td></tr><tr><td><code>E006</code></td><td>Fallible result used without or or is.</td></tr></tbody></table></div>
+<h2 id="read-the-clock">Read the clock</h2>
+<p>A timestamp describes when something happened. Measure a duration with <code>time.monotonic_ns()</code> instead.</p>
+<p>It never requests network time. Imports, checking, compilation and formatting also work offline.</p>
+<p>Save this program as <code>main.prpl</code>. First run it without an <code>[ntp]</code> section.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdGltZWAKbGV0IHJlYWRpbmcgPSB0aW1lLnNhbXBsZSgpCnByaW50KHJlYWRpbmcuc291cmNlLCByZWFkaW5nLnF1YWxpdHksIHJlYWRpbmcuYXR0ZW1wdHMpCmlmICFyZWFkaW5nLnN5bmNocm9uaXplZCB7CiAgICBwcmludChgc2tpcCB0aGlzIHJlYWRpbmdgKQp9IGVsc2UgewogICAgcHJpbnQoYHJlY2VpdmVkIG5ldHdvcmsgdGltZWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/time`</span>
+<span class="tok-kw">let</span> reading <span class="tok-op">=</span> time.sample()
+<span class="tok-bi">print</span>(reading.source, reading.quality, reading.attempts)
+<span class="tok-kw">if</span> <span class="tok-op">!</span>reading.synchronized {
+    <span class="tok-bi">print</span>(<span class="tok-str">`skip this reading`</span>)
+} <span class="tok-kw">else</span> {
+    <span class="tok-bi">print</span>(<span class="tok-str">`received network time`</span>)
+}</code></pre></div>
+<p>With only the host clock available, the program prints these lines.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">host local 0
+skip this reading</code></pre></div>
+<p>To request a sample, add these settings to the project&#x27;s <code>pkg.toml</code>.</p>
+<p>Replace the loopback address and port with your server&#x27;s address and port.</p>
+<p>The example uses a local test responder. PRPL does not start a server.</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[capabilities]
+net = true
+
+[ntp]
+host = &quot;127.0.0.1&quot;
+port = 123
+deadline_ms = 1000
+retries = 1</code></pre></div>
+<p>Run the program again. Rebuild standalone executables after changing these settings.</p>
+<p>When the server answers the first request with a valid sample, the program prints these lines.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">ntp unauthenticated 1
+received network time</code></pre></div>
+<p>The client reads the host first. Only the configured server receives requests.</p>
+<p>The default port is 123. A deadline of 1 to 10,000 milliseconds covers lookup and all attempts.</p>
+<p>The defaults are 1,000 milliseconds and zero retries. You can request up to three retries.</p>
+<p>The native client runs on supported Unix hosts. The browser reports network time as unavailable.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Field</th><th>How to use it</th></tr></thead><tbody><tr><td><code>host_ms</code></td><td>Keep the original reading for comparison.</td></tr><tr><td><code>epoch_ms</code></td><td>Use the selected time. A failed request preserves the original reading.</td></tr><tr><td><code>source</code>, <code>quality</code></td><td>Check for <code>host local</code>, <code>host fallback</code> or <code>ntp unauthenticated</code>.</td></tr><tr><td><code>synchronized</code>, <code>reason</code></td><td>Reject a fallback when a network sample is required. Inspect the reason on failure.</td></tr><tr><td><code>attempts</code>, <code>stratum</code></td><td>Count requests and read the responding server&#x27;s distance from its reference clock.</td></tr><tr><td><code>offset_us</code>, <code>delay_us</code></td><td>Read the estimated correction and round-trip delay in microseconds.</td></tr><tr><td><code>uncertainty_us</code></td><td>Estimate uncertainty from half the delay, root distance and microsecond rounding.</td></tr></tbody></table></div>
+<p>Use the last three measurements only when <code>synchronized</code> is true.</p>
+<p>A valid response gives a timing estimate. It cannot establish the server&#x27;s identity.</p>
+<p>No read changes the system clock. <code>time.utc_now_ms()</code> and <code>time.utc_now_ns()</code> follow the same selection policy.</p>
+<p>Use <code>time.sample()</code> when you need the source or the reason for a fallback.</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/types-and-conversions.html"><span class="dir">← Previous</span><span class="title">Types, units and conversions</span></a><a class="next" href="../guides/diagnostics.html"><span class="dir">Next →</span><span class="title">Diagnostics</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#run-an-example">Run an example</a></li><li class="lvl2"><a href="#built-in-functions">Built-in functions</a></li><li class="lvl3"><a href="#print">print</a></li><li class="lvl3"><a href="#read">read</a></li><li class="lvl3"><a href="#read-line">read_line</a></li><li class="lvl3"><a href="#read-lines">read_lines</a></li><li class="lvl3"><a href="#read-chunks">read_chunks</a></li><li class="lvl3"><a href="#write">write</a></li><li class="lvl3"><a href="#write-csv">write_csv</a></li><li class="lvl3"><a href="#write-psv">write_psv</a></li><li class="lvl3"><a href="#write-tsv">write_tsv</a></li><li class="lvl3"><a href="#write-json">write_json</a></li><li class="lvl3"><a href="#write-jsonl">write_jsonl</a></li><li class="lvl3"><a href="#open">open</a></li><li class="lvl3"><a href="#create">create</a></li><li class="lvl3"><a href="#close">close</a></li><li class="lvl3"><a href="#abs">abs</a></li><li class="lvl3"><a href="#dot-i8">dot_i8</a></li><li class="lvl3"><a href="#norm2-i8">norm2_i8</a></li><li class="lvl3"><a href="#sqrt">sqrt</a></li><li class="lvl3"><a href="#round">round</a></li><li class="lvl3"><a href="#floor">floor</a></li><li class="lvl3"><a href="#min">min</a></li><li class="lvl3"><a href="#max">max</a></li><li class="lvl3"><a href="#div">div</a></li><li class="lvl3"><a href="#decimal">decimal</a></li><li class="lvl3"><a href="#float">float</a></li><li class="lvl3"><a href="#int">int</a></li><li class="lvl3"><a href="#len">len</a></li><li class="lvl3"><a href="#byte-len">byte_len</a></li><li class="lvl3"><a href="#sum">sum</a></li><li class="lvl3"><a href="#mean">mean</a></li><li class="lvl3"><a href="#map">map</a></li><li class="lvl3"><a href="#filter">filter</a></li><li class="lvl3"><a href="#take">take</a></li><li class="lvl3"><a href="#collect">collect</a></li><li class="lvl3"><a href="#first">first</a></li><li class="lvl3"><a href="#sort">sort</a></li><li class="lvl3"><a href="#upper">upper</a></li><li class="lvl3"><a href="#lower">lower</a></li><li class="lvl3"><a href="#range">range</a></li><li class="lvl3"><a href="#is-ok">is_ok</a></li><li class="lvl3"><a href="#is-err">is_err</a></li><li class="lvl3"><a href="#text">text</a></li><li class="lvl3"><a href="#assert">assert</a></li><li class="lvl3"><a href="#any">any</a></li><li class="lvl3"><a href="#assume">assume</a></li><li class="lvl3"><a href="#env">env</a></li><li class="lvl3"><a href="#now">now</a></li><li class="lvl3"><a href="#now-ms">now_ms</a></li><li class="lvl3"><a href="#now-ns">now_ns</a></li><li class="lvl3"><a href="#sleep">sleep</a></li><li class="lvl3"><a href="#sizeof">sizeof</a></li><li class="lvl3"><a href="#offsetof">offsetof</a></li><li class="lvl3"><a href="#crc32">crc32</a></li><li class="lvl3"><a href="#fill">fill</a></li><li class="lvl3"><a href="#alloc-bytes">alloc_bytes</a></li><li class="lvl3"><a href="#matmul">matmul</a></li><li class="lvl2"><a href="#properties-and-methods">Properties and methods</a></li><li class="lvl2"><a href="#standard-modules">Standard modules</a></li><li class="lvl2"><a href="#module-examples">Module examples</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#run-an-example">Run an example</a></li><li class="lvl2"><a href="#built-in-functions">Built-in functions</a></li><li class="lvl3"><a href="#print">print</a></li><li class="lvl3"><a href="#read">read</a></li><li class="lvl3"><a href="#read-line">read_line</a></li><li class="lvl3"><a href="#read-lines">read_lines</a></li><li class="lvl3"><a href="#read-chunks">read_chunks</a></li><li class="lvl3"><a href="#write">write</a></li><li class="lvl3"><a href="#write-csv">write_csv</a></li><li class="lvl3"><a href="#write-psv">write_psv</a></li><li class="lvl3"><a href="#write-tsv">write_tsv</a></li><li class="lvl3"><a href="#write-json">write_json</a></li><li class="lvl3"><a href="#write-jsonl">write_jsonl</a></li><li class="lvl3"><a href="#open">open</a></li><li class="lvl3"><a href="#create">create</a></li><li class="lvl3"><a href="#close">close</a></li><li class="lvl3"><a href="#abs">abs</a></li><li class="lvl3"><a href="#dot-i8">dot_i8</a></li><li class="lvl3"><a href="#norm2-i8">norm2_i8</a></li><li class="lvl3"><a href="#sqrt">sqrt</a></li><li class="lvl3"><a href="#round">round</a></li><li class="lvl3"><a href="#floor">floor</a></li><li class="lvl3"><a href="#min">min</a></li><li class="lvl3"><a href="#max">max</a></li><li class="lvl3"><a href="#div">div</a></li><li class="lvl3"><a href="#decimal">decimal</a></li><li class="lvl3"><a href="#float">float</a></li><li class="lvl3"><a href="#int">int</a></li><li class="lvl3"><a href="#len">len</a></li><li class="lvl3"><a href="#byte-len">byte_len</a></li><li class="lvl3"><a href="#sum">sum</a></li><li class="lvl3"><a href="#mean">mean</a></li><li class="lvl3"><a href="#map">map</a></li><li class="lvl3"><a href="#filter">filter</a></li><li class="lvl3"><a href="#take">take</a></li><li class="lvl3"><a href="#collect">collect</a></li><li class="lvl3"><a href="#first">first</a></li><li class="lvl3"><a href="#sort">sort</a></li><li class="lvl3"><a href="#upper">upper</a></li><li class="lvl3"><a href="#lower">lower</a></li><li class="lvl3"><a href="#range">range</a></li><li class="lvl3"><a href="#is-ok">is_ok</a></li><li class="lvl3"><a href="#is-err">is_err</a></li><li class="lvl3"><a href="#text">text</a></li><li class="lvl3"><a href="#assert">assert</a></li><li class="lvl3"><a href="#any">any</a></li><li class="lvl3"><a href="#assume">assume</a></li><li class="lvl3"><a href="#env">env</a></li><li class="lvl3"><a href="#now">now</a></li><li class="lvl3"><a href="#now-ms">now_ms</a></li><li class="lvl3"><a href="#now-ns">now_ns</a></li><li class="lvl3"><a href="#sleep">sleep</a></li><li class="lvl3"><a href="#sizeof">sizeof</a></li><li class="lvl3"><a href="#offsetof">offsetof</a></li><li class="lvl3"><a href="#crc32">crc32</a></li><li class="lvl3"><a href="#fill">fill</a></li><li class="lvl3"><a href="#alloc-bytes">alloc_bytes</a></li><li class="lvl3"><a href="#matmul">matmul</a></li><li class="lvl2"><a href="#properties-and-methods">Properties and methods</a></li><li class="lvl2"><a href="#standard-modules">Standard modules</a></li><li class="lvl2"><a href="#choosing-a-precision">Choosing a precision</a></li><li class="lvl2"><a href="#module-examples">Module examples</a></li><li class="lvl2"><a href="#look-up-and-validate-identifiers">Look up and validate identifiers</a></li><li class="lvl2"><a href="#read-the-clock">Read the clock</a></li></ul></aside>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>

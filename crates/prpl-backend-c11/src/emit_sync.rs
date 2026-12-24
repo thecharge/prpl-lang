@@ -63,7 +63,8 @@ pub(crate) fn emit_csv_loader(out: &mut String, schema: &RecordSchema) {
         out,
         "    for (int i = 0; i < {field_count}; ++i) col_idx[i] = -1;"
     );
-    out.push_str("    int c = 0;\n    char *tok = buf;\n    while (tok) {\n");
+    out.push_str("    int c = 0;\n    char *tok = buf;\n");
+    out.push_str("    if (!strncmp(tok, \"\\xef\\xbb\\xbf\", 3)) tok += 3;\n    while (tok) {\n");
     out.push_str("        char *comma = strchr(tok, ',');\n        if (comma) *comma = '\\0';\n");
     for (idx, f) in schema.fields.iter().enumerate() {
         let _ = writeln!(
@@ -208,11 +209,13 @@ fn emit_csv_scalar_parse(out: &mut String, idx: usize, f: &FieldInfo) {
 
 pub(crate) fn emit_fn_decl(out: &mut String, func: &PirFn) {
     emit_fn_header(out, func);
+    let _ = writeln!(out, "    size_t _prpl_cd = prpl_call_enter(1);");
     emit_block_with_defers(out, &func.body, 1, &func.ret);
-    out.push_str("}\n\n");
+    out.push_str("    g_prpl_call_depth = _prpl_cd;\n}\n\n");
 }
 
-fn emit_fn_header(out: &mut String, func: &PirFn) {
+/// Share one exact C signature between declarations and all scalar definitions.
+pub(crate) fn fn_signature(func: &PirFn) -> String {
     let ret = c_type(&func.ret);
     let params = if func.params.is_empty() {
         "void".to_owned()
@@ -223,7 +226,11 @@ fn emit_fn_header(out: &mut String, func: &PirFn) {
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let _ = writeln!(out, "static {ret} prpl_fn_{}({params}) {{", func.name);
+    format!("static {ret} prpl_fn_{}({params})", func.name)
+}
+
+fn emit_fn_header(out: &mut String, func: &PirFn) {
+    let _ = writeln!(out, "{} {{", fn_signature(func));
     for (name, _) in &func.params {
         let _ = writeln!(out, "    (void)prpl_v_{name};");
     }
@@ -272,6 +279,7 @@ fn emit_expr_schemata(expr: &PirExpr, mutant_id: &mut u32) -> String {
         left,
         right,
         ty,
+        line,
     } = expr
     {
         let l = emit_expr_schemata(left, mutant_id);
@@ -281,10 +289,10 @@ fn emit_expr_schemata(expr: &PirExpr, mutant_id: &mut u32) -> String {
         if *ty == Ty::Int {
             return match op {
                 BinOp::Add => format!(
-                    "(prpl_active_mutant_id() == {id} ? prpl_sub_i64({l}, {r}, 0) : prpl_add_i64({l}, {r}, 0))"
+                    "(prpl_active_mutant_id() == {id} ? prpl_sub_i64({l}, {r}, {line}) : prpl_add_i64({l}, {r}, {line}))"
                 ),
                 BinOp::Sub => format!(
-                    "(prpl_active_mutant_id() == {id} ? prpl_add_i64({l}, {r}, 0) : prpl_sub_i64({l}, {r}, 0))"
+                    "(prpl_active_mutant_id() == {id} ? prpl_add_i64({l}, {r}, {line}) : prpl_sub_i64({l}, {r}, {line}))"
                 ),
                 _ => emit_expr(expr),
             };
@@ -325,8 +333,19 @@ fn emit_block_with_outer_defers(
             }
             PirStmt::Return(val) => {
                 if let Some(e) = val {
-                    if defers.is_empty() {
-                        let _ = writeln!(out, "{pad}return {};", emit_expr(e));
+                    if defers.is_empty()
+                        && let PirExpr::Call { callee, args, .. } = e
+                        && !crate::emit_val::helpers::is_known_c11_builtin(callee)
+                        && callee != "print"
+                    {
+                        let mut tmps = Vec::with_capacity(args.len());
+                        for (idx, arg) in args.iter().enumerate() {
+                            let t = format!("_tco_{idx}");
+                            let _ = writeln!(out, "{pad}__auto_type {t} = ({});", emit_expr(arg));
+                            tmps.push(t);
+                        }
+                        let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
+                        let _ = writeln!(out, "{pad}return prpl_fn_{callee}({});", tmps.join(", "));
                     } else {
                         let _ = writeln!(
                             out,
@@ -335,10 +354,12 @@ fn emit_block_with_outer_defers(
                             emit_expr(e)
                         );
                         emit_defer_calls(out, &pad, &defers);
+                        let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
                         let _ = writeln!(out, "{pad}return _prpl_ret;");
                     }
                 } else {
                     emit_defer_calls(out, &pad, &defers);
+                    let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
                     let _ = writeln!(out, "{pad}return;");
                 }
             }
@@ -381,7 +402,9 @@ fn emit_defer_calls(out: &mut String, pad: &str, defers: &[&PirExpr]) {
 fn emit_stmt(out: &mut String, stmt: &PirStmt, indent: usize) {
     let pad = "    ".repeat(indent);
     match stmt {
-        PirStmt::Let { name, ty, value } => {
+        PirStmt::Let {
+            name, ty, value, ..
+        } => {
             let _ = writeln!(
                 out,
                 "{pad}{} prpl_v_{name} = {};",
@@ -395,7 +418,13 @@ fn emit_stmt(out: &mut String, stmt: &PirStmt, indent: usize) {
             path,
             exit_msg,
         } => emit_load_csv(out, &pad, var_name, record_name, path, exit_msg),
-        PirStmt::Assign { name, op, value } => emit_assign(out, &pad, name, *op, value),
+        PirStmt::Assign {
+            name,
+            op,
+            value,
+            ty,
+            line,
+        } => emit_assign(out, &pad, name, *op, value, ty, *line),
         PirStmt::If {
             cond,
             then_body,
@@ -405,15 +434,17 @@ fn emit_stmt(out: &mut String, stmt: &PirStmt, indent: usize) {
             var,
             start,
             end,
+            inclusive,
             body,
         }
         | PirStmt::CapFor {
             var,
             start,
             end,
+            inclusive,
             body,
             ..
-        } => emit_for_range(out, &pad, var, start, end, body, indent),
+        } => emit_for_range(out, &pad, var, (start, end, *inclusive), body, indent),
         PirStmt::ForRecordList {
             var,
             record_name,
@@ -461,9 +492,12 @@ fn emit_control_stmt(out: &mut String, pad: &str, stmt: &PirStmt) {
             message,
             line,
         } => {
+            let PirExpr::Text(message) = message else {
+                unreachable!("dynamic assertions use the value emitter")
+            };
             let _ = writeln!(
                 out,
-                "{pad}if (!({})) prpl_fault(PRPL_CODE_F001, PRPL_MSG_ASSERT_FAILED_PREFIX \"{}\", {line});",
+                "{pad}if (!({})) prpl_fault(PRPL_CODE_F001, \"{}\", {line});",
                 emit_expr(cond),
                 escape_c_str(message)
             );
@@ -506,14 +540,23 @@ fn emit_load_csv(
     let _ = writeln!(out, "{pad}}}");
 }
 
-fn emit_assign(out: &mut String, pad: &str, name: &str, op: AssignOp, value: &PirExpr) {
+fn emit_assign(
+    out: &mut String,
+    pad: &str,
+    name: &str,
+    op: AssignOp,
+    value: &PirExpr,
+    ty: &Ty,
+    line: usize,
+) {
     emit_scalar_assignment(
         out,
         pad,
         &format!("prpl_v_{name}"),
         op,
         &emit_expr(value),
-        true,
+        !matches!(ty, Ty::Float),
+        line,
     );
 }
 
@@ -524,9 +567,10 @@ pub(crate) fn emit_scalar_assignment(
     op: AssignOp,
     rhs: &str,
     integer: bool,
+    line: usize,
 ) {
     if let Some(binary) = op.binary() {
-        if integer && let Some(expr) = checked_binary_i64(binary, dest, rhs) {
+        if integer && let Some(expr) = checked_binary_i64(binary, dest, rhs, line) {
             let _ = writeln!(out, "{pad}{dest} = {expr};");
             return;
         }
@@ -588,17 +632,18 @@ fn emit_for_range(
     out: &mut String,
     pad: &str,
     var: &str,
-    start: &PirExpr,
-    end: &PirExpr,
+    (start, end, inclusive): (&PirExpr, &PirExpr, bool),
     body: &[PirStmt],
     indent: usize,
 ) {
-    let _ = writeln!(
-        out,
-        "{pad}for (int64_t prpl_v_{var} = {}; prpl_v_{var} < {}; prpl_v_{var} = prpl_add_i64(prpl_v_{var}, 1, 0)) {{",
-        emit_expr(start),
-        emit_expr(end)
+    let head = crate::range::header(
+        &format!("prpl_v_{var}"),
+        &emit_expr(start),
+        &emit_expr(end),
+        inclusive,
+        "",
     );
+    let _ = writeln!(out, "{pad}{head}");
     for s in body {
         emit_stmt(out, s, indent + 1);
     }
@@ -667,18 +712,20 @@ pub(crate) fn emit_expr(expr: &PirExpr) -> String {
 
 pub(crate) fn emit_expr_with_prefix(expr: &PirExpr, var_prefix: &str) -> String {
     match expr {
+        PirExpr::Word { .. } => unreachable!("wide integers require the value emitter"),
         PirExpr::Int(v) => crate::emit_val_ext::integer_literal(*v),
         PirExpr::Float(v) | PirExpr::Quantity { value: v, .. } => format!("{v:?}"),
         PirExpr::Decimal(_) => "0.0".to_owned(),
         PirExpr::Bool(b) => b.to_string(),
         PirExpr::Text(s) => format!("\"{}\"", escape_c_str(s)),
-        PirExpr::Unary { op, expr } => emit_unary_with_prefix(*op, expr, var_prefix),
+        PirExpr::Unary { op, expr, line } => emit_unary_with_prefix(*op, expr, var_prefix, *line),
         PirExpr::Binary {
             op,
             left,
             right,
             ty,
-        } => emit_binary_expr(*op, left, right, ty, var_prefix),
+            line,
+        } => emit_binary_expr(*op, left, right, ty, *line, var_prefix),
         PirExpr::Ternary {
             cond,
             then_expr,
@@ -710,6 +757,7 @@ pub(crate) fn emit_expr_with_prefix(expr: &PirExpr, var_prefix: &str) -> String 
         PirExpr::Null
         | PirExpr::Format(_)
         | PirExpr::List { .. }
+        | PirExpr::CheckContract { .. }
         | PirExpr::CheckRecord { .. }
         | PirExpr::RecordLit { .. }
         | PirExpr::Range { .. }
@@ -717,7 +765,7 @@ pub(crate) fn emit_expr_with_prefix(expr: &PirExpr, var_prefix: &str) -> String 
         | PirExpr::Slice { .. }
         | PirExpr::Lambda { .. }
         | PirExpr::Spread(_)
-        | PirExpr::ForExpr(_) => "INT64_C(0)".to_owned(),
+        | PirExpr::ForExpr(..) => "INT64_C(0)".to_owned(),
     }
 }
 
@@ -726,8 +774,10 @@ fn emit_access_expr(expr: &PirExpr, var_prefix: &str) -> String {
         PirExpr::Var(name, _) => format!("{var_prefix}{name}"),
         PirExpr::Field { base, field, .. } => format!("{var_prefix}{base}.{field}"),
         PirExpr::ListLen(list_var) => format!("{var_prefix}{list_var}.len"),
-        PirExpr::Index { base, index, .. } => format!(
-            "{}.items[prpl_check_idx({}, {}.len, 0)]",
+        PirExpr::Index {
+            base, index, line, ..
+        } => format!(
+            "{}.items[prpl_check_idx({}, {}.len, {line})]",
             emit_expr_with_prefix(base, var_prefix),
             emit_expr_with_prefix(index, var_prefix),
             emit_expr_with_prefix(base, var_prefix)
@@ -740,32 +790,26 @@ fn emit_access_expr(expr: &PirExpr, var_prefix: &str) -> String {
     }
 }
 
-fn is_text_pir_expr(e: &PirExpr) -> bool {
-    matches!(
-        e,
-        PirExpr::Text(_)
-            | PirExpr::Var(_, Ty::Text)
-            | PirExpr::Call {
-                ret_ty: Ty::Text,
-                ..
-            }
-            | PirExpr::Field { ty: Ty::Text, .. }
-            | PirExpr::FieldExpr { ty: Ty::Text, .. }
-    )
-}
-
 fn emit_binary_expr(
     op: BinOp,
     left: &PirExpr,
     right: &PirExpr,
     ty: &Ty,
+    line: usize,
     var_prefix: &str,
 ) -> String {
     let l = emit_expr_with_prefix(left, var_prefix);
     let r = emit_expr_with_prefix(right, var_prefix);
-    if matches!(op, BinOp::Eq | BinOp::Ne) && (is_text_pir_expr(left) || is_text_pir_expr(right)) {
-        let cmp = if op == BinOp::Eq { "==" } else { "!=" };
-        return format!("(strcmp({l}, {r}) {cmp} 0)");
+    if left.is_text() || right.is_text() {
+        // Standalone scalar fragments can only compare C strings. Full PRPL
+        // text operations use the length-aware value emitter.
+        return match op {
+            BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+                let cmp = c_infix_symbol(op).expect("comparison");
+                format!("(strcmp({l}, {r}) {cmp} 0)")
+            }
+            _ => unreachable!("text operation requires the value emitter"),
+        };
     }
     let is_int = *ty == Ty::Int
         || matches!(
@@ -776,7 +820,9 @@ fn emit_binary_expr(
             right,
             PirExpr::Int(_) | PirExpr::Var(_, Ty::Int) | PirExpr::Field { ty: Ty::Int, .. }
         );
-    if is_int && let Some(expr) = checked_binary_i64(op, &l, &r) {
+    if (is_int || matches!(op, BinOp::Bit(_)))
+        && let Some(expr) = checked_binary_i64(op, &l, &r, line)
+    {
         return expr;
     }
     let Some(sym) = c_infix_symbol(op) else {
@@ -785,7 +831,19 @@ fn emit_binary_expr(
     format!("(({l}) {sym} ({r}))")
 }
 
-pub(crate) fn checked_binary_i64(op: BinOp, l: &str, r: &str) -> Option<String> {
+pub(crate) fn bit_symbol(bit: prpl_syntax::bitwise::BitOp) -> &'static str {
+    use prpl_syntax::bitwise::BitOp;
+    match bit {
+        BitOp::And => "PRPL_AND",
+        BitOp::Or => "PRPL_OR",
+        BitOp::Xor => "PRPL_XOR",
+        BitOp::Shl | BitOp::LimitedLeft(_) => "PRPL_SHL",
+        BitOp::Shr | BitOp::LimitedRight(_) => "PRPL_SHR",
+        BitOp::Ushr | BitOp::LimitedLogical(_) => "PRPL_USHR",
+    }
+}
+
+pub(crate) fn checked_binary_i64(op: BinOp, l: &str, r: &str, line: usize) -> Option<String> {
     let name = match op {
         BinOp::Add => "prpl_add_i64",
         BinOp::Sub => "prpl_sub_i64",
@@ -793,9 +851,16 @@ pub(crate) fn checked_binary_i64(op: BinOp, l: &str, r: &str) -> Option<String> 
         BinOp::Div => "prpl_div_i64",
         BinOp::Rem => "prpl_rem_i64",
         BinOp::Pow => "prpl_pow_i64",
+        BinOp::Bit(bit) => {
+            return Some(format!(
+                "prpl_bit_i64({l}, {r}, {}, {}, {line})",
+                bit_symbol(bit),
+                bit.limit()
+            ));
+        }
         _ => return None,
     };
-    Some(format!("{name}({l}, {r}, 0)"))
+    Some(format!("{name}({l}, {r}, {line})"))
 }
 
 pub(crate) const fn c_infix_symbol(op: BinOp) -> Option<&'static str> {
@@ -813,7 +878,7 @@ pub(crate) const fn c_infix_symbol(op: BinOp) -> Option<&'static str> {
         BinOp::Mul => "*",
         BinOp::Div => "/",
         BinOp::Rem => "%",
-        BinOp::Pow => return None,
+        BinOp::Pow | BinOp::Bit(_) => return None,
     })
 }
 
@@ -844,7 +909,7 @@ fn emit_call_expr(callee: &str, args: &[PirExpr], var_prefix: &str, line: usize)
     format!("prpl_fn_{callee}({rendered})")
 }
 
-fn emit_unary_with_prefix(op: UnaryOp, expr: &PirExpr, var_prefix: &str) -> String {
+fn emit_unary_with_prefix(op: UnaryOp, expr: &PirExpr, var_prefix: &str, line: usize) -> String {
     match op {
         UnaryOp::Neg => {
             let inner = emit_expr_with_prefix(expr, var_prefix);
@@ -857,10 +922,14 @@ fn emit_unary_with_prefix(op: UnaryOp, expr: &PirExpr, var_prefix: &str) -> Stri
             ) {
                 format!("(-({inner}))")
             } else {
-                format!("prpl_neg_i64(({inner}), 0)")
+                format!("prpl_neg_i64(({inner}), {line})")
             }
         }
         UnaryOp::Not => format!("(!({}))", emit_expr_with_prefix(expr, var_prefix)),
+        UnaryOp::Complement => format!(
+            "prpl_pattern(~(uint64_t)({}))",
+            emit_expr_with_prefix(expr, var_prefix)
+        ),
     }
 }
 
@@ -877,7 +946,7 @@ fn checked_arithmetic_uses_operand_and_result_types() {
         (&a, &PirExpr::Int(5), Ty::Unknown, true),
         (&a, &b, Ty::Float, false),
     ] {
-        let c = emit_binary_expr(BinOp::Add, lhs, rhs, &ty, "");
+        let c = emit_binary_expr(BinOp::Add, lhs, rhs, &ty, 0, "");
         assert_eq!(c.starts_with("prpl_add_i64("), checked, "{c}");
     }
 }

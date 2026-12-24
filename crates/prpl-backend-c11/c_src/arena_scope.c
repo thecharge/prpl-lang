@@ -31,6 +31,8 @@ static prpl_storage prpl_storage_take(void) {
 #endif
 #if defined(PRPL_EMBEDDED_NO_STD)
     // The fixed slab has no second address space.
+#elif defined(PRPL_PACKAGE_COUNT)
+    memset(prpl_cursors, 0, sizeof(prpl_cursors));
 #elif defined(PRPL_MEM_ENGINE_SLAB)
     storage.buffer = g_prpl_slab_buf;
     storage.capacity = g_prpl_slab_cap;
@@ -48,6 +50,8 @@ static void prpl_storage_restore(prpl_storage storage) {
     prpl_owners = storage.mark.owners;
 #if defined(PRPL_EMBEDDED_NO_STD)
     (void)storage;
+#elif defined(PRPL_PACKAGE_COUNT)
+    memcpy(prpl_cursors, storage.mark.saved, sizeof(prpl_cursors));
 #elif defined(PRPL_MEM_ENGINE_SLAB)
     g_prpl_slab_buf = storage.buffer;
     g_prpl_slab_cap = storage.capacity;
@@ -98,6 +102,7 @@ typedef struct prpl_scope {
     void *context;
 } prpl_scope;
 
+#define PRPL_HAS_ARENA_SCOPE 1
 static PRPL_TLS prpl_scope *prpl_current_scope;
 static PRPL_TLS unsigned prpl_depth;
 static PRPL_TLS unsigned prpl_read_depth;

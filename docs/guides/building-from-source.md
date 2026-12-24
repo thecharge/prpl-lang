@@ -1,14 +1,15 @@
 # Building PRPL From Source
 
-Build the PRPL compiler, Browser WASM IDE, and benchmark tools directly from source.
+Which build makes the command-line tools?
+Cargo builds the compiler. The release script uses that compiler to build the two Linux tools.
 
 ```mermaid
 flowchart LR
-  Repo["Git Source Tree"] --> Rust["Cargo Build (prpl CLI + Z3)"]
-  Repo --> Wasm["Cargo and wasm-bindgen (Browser IDE)"]
-  Rust --> UserBin["prpl build (C11)"]
-  UserBin --> JQ["prpl-jq (Static ELF)"]
-  UserBin --> Grep["prpl-grep (Static ELF)"]
+  Repo["PRPL checkout"] --> Rust["Cargo builds prpl"]
+  Rust --> JQ["prpl build --level 3 examples/prpl_jq/main.prpl"]
+  JQ --> Json["prpl-jq"]
+  Rust --> Grep["prpl build --level 3 benchmarks/grep_rg/prpl_grep.prpl"]
+  Grep --> Search["prpl-grep"]
 ```
 
 ## Which tools do I need?

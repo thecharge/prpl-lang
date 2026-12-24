@@ -1,11 +1,46 @@
-// lesson: Validate standard email, IBAN, and SemVer values with recovery.
+// lesson: Look up a country and its currency history. Keep missing precision distinct from zero.
 use `std/iso`
+let bg = iso.country(iso.CountryCode.BG) or exit
+let euro = iso.currency_info(iso.CurrencyCode.EUR) or exit
+let history = iso.country_currencies(bg.code) or exit
+let yen = iso.currency_info(`JPY`) or exit
+let gold = iso.currency_info(`XAU`) or exit
+print(bg.name, bg.alpha3, bg.numeric)
+print(euro.name, euro.minor_units)
+for period in history {
+    if period.currency == `BGN` {
+        print(period.currency, period.to)
+    }
+}
+print(yen.minor_units, gold.minor_units)
+print(iso.countries().len, iso.currencies().len)
+let missing = iso.country(`ZZ`)
+if missing is ValidationError {
+    print(missing.path)
+    let corrected = iso.country(`BG`) or exit
+    print(corrected.name)
+}
+let invalid_mail = iso.email_info(`ada@`)
+if invalid_mail is ValidationError {
+    print(invalid_mail.path)
+    let repaired = iso.email_info(`ada@EXAMPLE.COM`) or exit
+    print(repaired.domain)
+}
 let mail = iso.email(`ADA@EXAMPLE.COM`) or `invalid`
 let iban = iso.iban(`DE89 3704 0044 0532 0130 00`) or `invalid`
 let bad = iso.semver(`not-a-version`) or `rejected`
 print(mail)
 print(iban)
 print(bad)
+// expect: Bulgaria BGR 100
+// expect: Euro 2
+// expect: BGN 2026-01-31
+// expect: 0 null
+// expect: 249 178
+// expect: ZZ
+// expect: Bulgaria
+// expect: email_info
+// expect: example.com
 // expect: ADA@example.com
 // expect: DE89370400440532013000
 // expect: rejected

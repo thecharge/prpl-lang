@@ -1,6 +1,7 @@
 """Protect exported spelling edits and verify recovery through the installed CLI."""
 
 from pathlib import Path
+import json
 import shutil
 import subprocess
 import sys
@@ -48,6 +49,18 @@ class SpellingWorkspace(unittest.TestCase):
         before = self.snapshot()
         self.fix(self.root, True)
         self.assertEqual(before, self.snapshot())
+
+    def test_peripheral_terms_keep_typo_detection(self):
+        project = self.root / "peripherals"
+        project.mkdir()
+        shutil.copy(ROOT / "runtime/embedded/pkg.toml", project)
+        source = project / "probe.prpl"
+        source.write_text("// UART USB SPI DMA descriptor performace\n")
+        result = subprocess.run([self.cli, "spell", "--json", source], capture_output=True)
+        self.assertEqual(result.returncode, 1, result)
+        self.assertEqual([issue["word"] for issue in json.loads(result.stdout)["issues"]], ["performace"])
+        source.write_text("// UART USB SPI DMA descriptor performance\n")
+        subprocess.run([self.cli, "spell", "--check", source], check=True)
 
     def test_sibling_collision_and_recovery(self):
         sibling = self.lib.with_name("another.prpl")

@@ -20,8 +20,8 @@ use std::path::Path;
 /// Supported bare-metal embedded MCU architectures (`R-BLD-3`).
 ///
 /// Covers Raspberry Pi RP2040 (`ArmCortexM0Plus`), STM32F4 (`ArmCortexM4`),
-/// STM32H7 (`ArmCortexM7`), Espressif ESP32-C3 & WCH CH32V003 (`Riscv32Imc`),
-/// and Espressif ESP32-C6 & WCH CH32V307 (`Riscv32Imac`).
+/// STM32H7 (`ArmCortexM7`), Espressif ESP32-C3 (`Riscv32Imc`), WCH CH32V003 (`Riscv32Ec`),
+/// and Espressif ESP32-C6, ESP32-C61 & WCH CH32V307 (`Riscv32Imac`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmbeddedArch {
     /// ARM Cortex-M0+ (Raspberry Pi RP2040, STM32G0).
@@ -34,7 +34,7 @@ pub enum EmbeddedArch {
     Riscv32Ec,
     /// RISC-V 32-bit IMC (Espressif ESP32-C3, WCH CH32V203).
     Riscv32Imc,
-    /// RISC-V 32-bit IMAC (Espressif ESP32-C6, WCH CH32V307).
+    /// RISC-V 32-bit IMAC (Espressif ESP32-C6, ESP32-C61, WCH CH32V307).
     Riscv32Imac,
 }
 
@@ -49,9 +49,8 @@ impl EmbeddedArch {
             "stm32h7" | "cortex-m7" => Some(Self::ArmCortexM7),
             "ch32v003" | "riscv32ec" => Some(Self::Riscv32Ec),
             "esp32c3" | "esp32-c3" | "ch32v203" | "wch" | "riscv32imc" => Some(Self::Riscv32Imc),
-            "esp32c6" | "esp32-c6" | "ch32v307" | "riscv32" | "riscv32imac" => {
-                Some(Self::Riscv32Imac)
-            }
+            "esp32c6" | "esp32-c6" | "esp32c61" | "esp32-c61" | "ch32v307" | "riscv32"
+            | "riscv32imac" => Some(Self::Riscv32Imac),
             _ => None,
         }
     }
@@ -113,6 +112,7 @@ pub struct EmbeddedBuildReport {
 const EMBEDDED_NO_STD_RUNTIME: &str = concat!(
     include_str!("../c_src/freestanding_numbers.c"),
     include_str!("../c_src/freestanding_format.c"),
+    include_str!("../c_src/embedded_slab.c"),
     include_str!("../c_src/embedded_runtime.c"),
 );
 
@@ -126,13 +126,26 @@ pub const BROWSER_RUNTIME: &str = concat!(
 const EMBEDDED_NO_STD_EXPORTS: &str = include_str!("../c_src/embedded_exports.c");
 
 /// Public C11 ABI header emitted alongside every `--profile embedded` object (`Task 15.1`).
-pub const EMBEDDED_C_HEADER: &str = include_str!("../c_src/embedded.h");
+pub const EMBEDDED_C_HEADER: &str = concat!(
+    include_str!("../c_src/embedded.h"),
+    "\n",
+    include_str!("../c_src/embedded_irq.h"),
+    "\n",
+    include_str!("../c_src/embedded_dma.h"),
+);
 
 /// Statically verify a PIR module satisfies the `TargetProfile::Embedded` subset (`Task 15.2`):
 /// forbids OS I/O builtins (`read`, `write`, `write_csv`, `env`, `sleep`), hosted `std/*` modules
 /// (`http`, `db`, `fs`, `os`, `board`, `gpu`, `testing`), parallel `cap` loops, and `@stage`.
 pub fn check_embedded_subset(module: &PirModule) -> Result<(), Vec<String>> {
     let mut subset = EmbeddedSubset { errors: Vec::new() };
+    for external in &module.externs {
+        if prpl_constants::embedded::is_hosted_symbol(&external.name) {
+            subset
+                .errors
+                .push(prpl_diag::native::embedded_hosted_external(&external.name));
+        }
+    }
     for function in &module.functions {
         if function.stage_name.is_some() {
             subset
@@ -191,7 +204,8 @@ impl Visitor for EmbeddedSubset {
             PirExpr::MethodCall {
                 receiver, method, ..
             } if let PirExpr::Var(module, _) = receiver.as_ref()
-                && HOSTED_MODULES.contains(&module.as_str()) =>
+                && (HOSTED_MODULES.contains(&module.as_str())
+                    || (module == "stats" && prpl_stdlib::inference::arity(method).is_some())) =>
             {
                 self.errors
                     .push(prpl_diag::native::embedded_hosted_module(module, method));
@@ -205,11 +219,58 @@ impl Visitor for EmbeddedSubset {
 /// Emit pure freestanding `no_std` C11 compiling the actual PRPL module against
 /// `fixed_slab` static memory and static ring-buffer telemetry (`R-BLD-3`).
 pub fn emit_embedded_c11(module: &PirModule, slab_bytes: usize) -> Result<String, String> {
+    emit_embedded_source(module, slab_bytes, false)
+}
+
+/// Keep --emit-c settings identical to the object build for the selected CPU.
+pub fn emit_embedded_for_arch(
+    module: &PirModule,
+    arch: EmbeddedArch,
+    slab_bytes: usize,
+) -> Result<String, String> {
+    emit_embedded_source(module, slab_bytes, arch == EmbeddedArch::Riscv32Ec)
+}
+
+fn module_uses_float(module: &PirModule) -> bool {
+    struct FloatFinder;
+    impl prpl_pir::visit::Visitor for FloatFinder {
+        type Break = ();
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            if matches!(expr, PirExpr::Float(_) | PirExpr::Quantity { .. }) {
+                return Err(());
+            }
+            prpl_pir::visit::walk_expr(self, expr)
+        }
+    }
+    let mut finder = FloatFinder;
+    for f in &module.functions {
+        if f.params
+            .iter()
+            .any(|(_, ty)| matches!(ty, prpl_check::Ty::Float))
+            || matches!(f.ret, prpl_check::Ty::Float)
+            || f.body
+                .iter()
+                .any(|s| prpl_pir::visit::walk_stmt(&mut finder, s).is_err())
+        {
+            return true;
+        }
+    }
+    module
+        .main_stmts
+        .iter()
+        .any(|s| prpl_pir::visit::walk_stmt(&mut finder, s).is_err())
+}
+
+fn emit_embedded_source(
+    module: &PirModule,
+    slab_bytes: usize,
+    small_ram: bool,
+) -> Result<String, String> {
     pir_verify(module)?;
     if let Err(errs) = check_embedded_subset(module) {
         return Err(errs.join("; "));
     }
-    let cap = slab_bytes.max(1024);
+    let cap = slab_bytes.max(prpl_constants::embedded::MIN_SLAB_BYTES);
     let program = emit_c11_internal(module, None, false, "")?;
     let mut out = String::with_capacity(
         EMBEDDED_NO_STD_RUNTIME.len() + program.len() + EMBEDDED_NO_STD_EXPORTS.len() + 256,
@@ -218,6 +279,13 @@ pub fn emit_embedded_c11(module: &PirModule, slab_bytes: usize) -> Result<String
     out.push_str("#define PRPL_EMBEDDED_NO_STD 1\n");
     out.push_str("#define PRPL_WASM_NO_FS 1\n");
     let _ = writeln!(out, "#define PRPL_EMBEDDED_SLAB_BYTES {cap}u");
+    if small_ram {
+        out.push_str("#define PRPL_EMBEDDED_RING_LEN 4u\n");
+        out.push_str("#define PRPL_EMB_OUT_CAP 64u\n#define PRPL_EMB_ERR_CAP 64u\n");
+        if !module_uses_float(module) {
+            out.push_str("#define PRPL_EMBEDDED_NO_FLOAT 1\n");
+        }
+    }
     out.push_str(EMBEDDED_NO_STD_RUNTIME);
     out.push('\n');
     push_freestanding_program(&mut out, &program);
@@ -234,8 +302,15 @@ pub fn compile_embedded_object(
     slab_bytes: usize,
     out_obj: &Path,
 ) -> Result<EmbeddedBuildReport, String> {
-    let cap = slab_bytes.max(1024);
-    let c_src = emit_embedded_c11(module, cap)?;
+    let cap = slab_bytes.max(prpl_constants::embedded::MIN_SLAB_BYTES);
+    let c_src = emit_embedded_for_arch(module, arch, cap)?;
+    let header = out_obj.with_extension("h");
+    if header == out_obj {
+        return Err(format!(
+            prpl_diag::error_text!(embedded_header_collision),
+            header.display()
+        ));
+    }
     let c_path = out_obj.with_extension("embedded.c");
     fs::write(&c_path, &c_src)
         .map_err(|e| format!(prpl_diag::error_text!(write_embedded_source), e))?;
@@ -287,7 +362,13 @@ pub fn compile_embedded_object(
             forbidden_symbols
         ));
     }
-    let _ = fs::write(out_obj.with_extension("h"), EMBEDDED_C_HEADER);
+    fs::write(&header, EMBEDDED_C_HEADER).map_err(|error| {
+        format!(
+            prpl_diag::error_text!(write_embedded_header),
+            header.display(),
+            error
+        )
+    })?;
     Ok(EmbeddedBuildReport {
         target: arch.zig_target(),
         object_bytes: usize::try_from(obj_bytes).unwrap_or(0),
@@ -303,6 +384,9 @@ fn is_allowed_compiler_intrinsic(sym: &str, allowed_externs: &BTreeSet<&str>) ->
         "__float", "__cmp", "__eq", "__ne", "__lt", "__le", "__gt", "__ge", "__unord", "__ashl",
         "__ashr", "__lshr", "__extend", "__trunc",
     ];
+    if prpl_constants::embedded::is_hosted_symbol(sym) {
+        return false;
+    }
     allowed_externs.contains(sym)
         || PREFIXES.iter().any(|p| sym.starts_with(p))
         || matches!(sym, "memcpy" | "memset" | "memmove")
@@ -341,6 +425,23 @@ fn audit_zero_syscalls(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_import_audit_keeps_driver_hooks_separate_from_host_symbols() {
+        let declared = BTreeSet::from(["socket", "malloc", "pthread_join", "board_uart_rx"]);
+        for symbol in [
+            "socket",
+            "malloc",
+            "pthread_join",
+            "__atomic_store",
+            "unknown",
+        ] {
+            assert!(!is_allowed_compiler_intrinsic(symbol, &declared));
+        }
+        for symbol in ["board_uart_rx", "__aeabi_uidiv", "__udivdi3", "memcpy"] {
+            assert!(is_allowed_compiler_intrinsic(symbol, &declared));
+        }
+    }
 
     #[test]
     fn embedded_object_audit_reports_undeclared_external_symbols() {

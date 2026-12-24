@@ -9,10 +9,12 @@ pub mod cross;
 mod units;
 pub use units::{NativeUnits, compile_units, emit_native_units};
 pub mod embedded;
+pub mod embedded_stack;
 pub mod emit_coro;
 mod emit_sync;
 pub mod emit_val;
 pub mod emit_val_ext;
+mod range;
 pub mod shared_abi;
 pub mod statemachine;
 
@@ -23,7 +25,7 @@ pub use container::{
 pub use cross::{BuildOptions, CrossTarget, build_compiler_args, compile_c11_with_options};
 pub use embedded::{
     EMBEDDED_C_HEADER, EmbeddedArch, EmbeddedBuildReport, check_embedded_subset,
-    compile_embedded_object, emit_embedded_c11,
+    compile_embedded_object, emit_embedded_c11, emit_embedded_for_arch,
 };
 pub use statemachine::{STATE_MACHINE_RUNTIME, emit_may_wait_fn};
 
@@ -113,6 +115,11 @@ fn emit_c11_internal(
         emit_csv_loader(&mut out, schema);
     }
 
+    // Calls may point forward or form recursive groups, including under schemata.
+    for func in &module.functions {
+        let _ = writeln!(out, "{};", emit_sync::fn_signature(func));
+    }
+
     let mut mutant_id = 1u32;
     for func in &module.functions {
         if func.wait_kind == WaitKind::MayWait {
@@ -128,6 +135,8 @@ fn emit_c11_internal(
     Ok(out)
 }
 
+const TEST_ENTRY: &str = include_str!("../c_src/test_entry.c");
+
 fn emit_scalar_main(
     out: &mut String,
     module: &PirModule,
@@ -139,6 +148,7 @@ fn emit_scalar_main(
             .tests
             .get(idx)
             .ok_or_else(|| format!(prpl_diag::error_text!(test_index), idx))?;
+        out.push_str(TEST_ENTRY);
         emit_block_with_defers(out, &t.body, 1, &Ty::Int);
     } else {
         emit_block_with_defers(out, &module.main_stmts, 1, &Ty::Int);
@@ -229,11 +239,27 @@ pub(crate) fn push_preamble(out: &mut String, headers: &str) {
         "#define PRPL_ATOMIC_LINES {:?}",
         prpl_constants::ATOMIC_LINES
     );
+    let keys = prpl_constants::SECRET_REDACT_KEYS
+        .iter()
+        .map(|key| format!("{key:?}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let _ = writeln!(out, "#define PRPL_SECRET_LOG_KEYS {keys}");
+    let _ = writeln!(
+        out,
+        "#define PRPL_REDACTED_LOG_VALUE {:?}",
+        prpl_constants::REDACTED_LOG_VALUE
+    );
     out.push_str(prpl_constants::env::C_HEADER);
     out.push_str(prpl_constants::memory::C_HEADER);
     out.push_str(prpl_constants::memory::STORAGE_HEADER);
     out.push_str(&prpl_constants::http::c_header());
     out.push_str(&prpl_constants::regex_limits());
+    let _ = writeln!(
+        out,
+        "#define PRPL_FRAME_GROUP_LANES {}u",
+        prpl_constants::FRAME_GROUP_LANES
+    );
     out.push_str(prpl_diag::code::C_HEADER);
     out.push_str(prpl_diag::native::C_HEADER);
     out.push_str(include_str!("../c_src/preamble.c"));
@@ -264,6 +290,7 @@ pub(crate) fn escape_c_str(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+            '\0' => out.push_str("\\000"),
             other => out.push(other),
         }
     }

@@ -42,6 +42,18 @@ pub fn short_function_mutation(
     )
 }
 
+/// Assignment must identify a location on a mutable binding.
+pub fn invalid_assignment_target(source: &str, line: usize) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        source,
+        line,
+        "invalid assignment target",
+        "A write needs a binding, a record field or a single list or record index at each step.",
+        "Bind the value with let mut and assign one field or element at a time.",
+    )
+}
+
 /// Immutable binding.
 pub fn immutable_binding(
     source: impl Into<String>,

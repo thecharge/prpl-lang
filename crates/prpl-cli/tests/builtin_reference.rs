@@ -7,6 +7,8 @@ mod builtin_mutations;
 mod embedded_catalog;
 #[path = "support/guide.rs"]
 mod guide;
+#[path = "support/registry_guide.rs"]
+mod registry_guide;
 use prpl_config::lessons::{BUILTIN_REFERENCE, builtin_example};
 use prpl_stdlib::BUILTINS;
 use prpl_syntax::{AstVisitor, ast::Expr, parse, walk_expr, walk_program};
@@ -227,7 +229,9 @@ fn executable_builtin_catalog() {
             &output,
         ));
     }
-    let modules = module_examples(&cli);
+    let mut modules = module_examples(&cli);
+    modules.push_str(&registry_guide::reference(&cli));
+    modules.push_str(&clock_reference(&cli));
     let allocation = include_str!("../../../tests/language/builtins/alloc_bytes.prpl");
     let grammar = include_str!("../../../tests/grammar/PRPL-Syntax.md");
     let recipe = allocation
@@ -270,11 +274,63 @@ fn catalog_rejects_missing_extra_skipped_and_renamed_programs() {
     assert_eq!(inventory(dir), expected);
 }
 
+fn clock_reference(cli: &Path) -> String {
+    let source = include_str!("../../../tests/language/clock_sample.prpl");
+    assert!(prpl_syntax::is_canonical(source));
+    let mut output = String::new();
+    for flags in [
+        &["run", "--vm"][..],
+        &["run"][..],
+        &["run", "--tree-shake", "--optimize"][..],
+    ] {
+        output = execute(cli, "clock_sample.prpl", source, flags, false).unwrap();
+    }
+    let recipe = source
+        .lines()
+        .filter(|line| !line.starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "\n{}",
+        prpl_config::lessons::clock_reference(&recipe, &output)
+    )
+}
+
 fn module_examples(cli: &Path) -> String {
     let dir = Path::new(CASES).parent().unwrap().join("modules");
     let modules = [
-        "bits", "buf", "bytes", "crypto", "csv", "decimal", "encoding", "html", "iso", "json",
-        "map", "once", "pool", "queue", "regex", "set", "stats", "text", "time",
+        "array",
+        "bits",
+        "buf",
+        "bytes",
+        "crypto",
+        "csv",
+        "decimal",
+        "encoding",
+        "fft",
+        "frame",
+        "html",
+        "integrate",
+        "interpolate",
+        "iso",
+        "json",
+        "linalg",
+        "map",
+        "math",
+        "ndimage",
+        "once",
+        "optimize",
+        "plot",
+        "pool",
+        "queue",
+        "regex",
+        "set",
+        "signal",
+        "sparse",
+        "spatial",
+        "stats",
+        "text",
+        "time",
     ];
     assert_eq!(fs::read_dir(&dir).unwrap().count(), modules.len());
     let mut recipes = String::new();

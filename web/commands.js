@@ -133,12 +133,13 @@ export function createCommandRunner({state, fileUri, postNativeApi, renderFileTr
   }
 
   function showOutputIfIdle() {
-    const active = document.querySelector("#bottom .ptabs button.active")?.dataset?.panel;
+    const active = document.querySelector("#bottom .ptabs button.on")?.dataset?.panel;
     if (active !== "otel" && active !== "wat" && active !== "problems") showPanel("output");
   }
 
   return async function runCommand(cmd, extra = {}) {
     if (cmd === "ast") return showPanel("ast");
+    if (document.body.classList.contains("busy")) return;
     if (!state.activeFile) return;
     const opts = options(state, extra);
     if (cmd === "run" && !state.nativeApi && opts.fileName.endsWith(".prpl")) {
@@ -146,11 +147,12 @@ export function createCommandRunner({state, fileUri, postNativeApi, renderFileTr
     }
     const source = state.files[opts.fileName] || "";
     const engine = element("#engine").value;
+    const native = engine === "native" && state.nativeApi;
     const stop = element("#stop-btn");
     document.body.classList.add("busy");
-    if (stop) stop.hidden = false;
+    if (stop) stop.hidden = native;
     try {
-      if (engine === "native" && state.nativeApi) await nativeCommand(cmd, opts, source);
+      if (native) await nativeCommand(cmd, opts, source);
       else if (cmd === "run") await browserRun(engine, opts, source);
       else await browserTool(cmd, opts, source);
       showOutputIfIdle();

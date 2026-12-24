@@ -119,11 +119,17 @@ let res = mem.limit(`32B`, () => {
 })
 print(is_ok(res))
 print(probe.steps() > 0)
+// Only the budget string (16 + 3 bytes) survived preflight.
+print(probe.bytes())
+let recovered = mem.limit(`64B`, () => `0123456789012345678901234567890123456789`)
+print(is_ok(recovered))
 print(probe.bytes() >= 40)
+print(probe.bytes())
 ";
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
-    assert_eq!(out.stdout, "false\ntrue\ntrue\n");
+    // Two budget strings and one successfully allocated 40-byte string.
+    assert_eq!(out.stdout, "false\ntrue\n19\ntrue\ntrue\n94\n");
 }
 
 #[test]

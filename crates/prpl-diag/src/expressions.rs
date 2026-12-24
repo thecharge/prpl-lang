@@ -2,6 +2,79 @@
 
 use crate::Diagnostic;
 
+/// Mixed Boolean, decimal and integer bit operands cannot be combined.
+pub fn bit_type(file: &str, line: usize) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        file,
+        line,
+        "bitwise operations require integers",
+        "Each operand must be an integer.",
+        "Use && or || to combine Boolean values.",
+    )
+}
+
+/// Both sides must be Boolean even if the second expression will not run.
+pub fn logic_type(file: &str, line: usize) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        file,
+        line,
+        "logical disjunction requires Boolean operands",
+        "Both operands must have type bool.",
+        "Compare each value explicitly before combining the conditions.",
+    )
+}
+
+/// A generic left operand cannot choose disjunction or recovery.
+pub fn ambiguous_or(file: &str, line: usize, span: crate::Span) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        file,
+        line,
+        "ambiguous or on a generic value",
+        "The declared type determines whether or means Boolean logic or recovery.",
+        "Use bool and || for logic, or declare T? and supply a T fallback.",
+    )
+    .with_span(Some(span))
+}
+
+/// The declared parameter modes cannot be passed through a plain function type.
+pub fn callback_mode(file: &str, line: usize, name: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        file,
+        line,
+        format!("'{name}' requires mutable or rest parameters"),
+        "A function value takes a fixed number of ordinary arguments.",
+        "Pass a function with fixed parameters or call this function directly.",
+    )
+}
+
+/// A value binding shadows a function or is used directly as a function.
+pub fn not_callable(file: &str, line: usize, name: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        file,
+        line,
+        format!("'{name}' is not callable"),
+        "This name refers to a value without a function type.",
+        "Use the value directly or call a function.",
+    )
+}
+
+/// A call on a value for which no method is defined.
+pub fn unknown_method(file: impl Into<String>, line: usize, ty: &str, method: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E002,
+        file,
+        line,
+        format!("unknown method '{method}' on {ty}"),
+        "This value has no method with that name.",
+        "Check the receiver type and the spelling of the method.",
+    )
+}
+
 /// Unknown std export.
 pub fn unknown_std_export(
     source: impl Into<String>,
@@ -16,6 +89,23 @@ pub fn unknown_std_export(
         format!("{mod_name}.{field} is not defined"),
         format!("The standard module std/{mod_name} has no export named {field}."),
         format!("Check the exported names of std/{mod_name}."),
+    )
+}
+
+/// A qualified country or currency constant is absent from the bundled snapshot.
+pub fn unknown_registry_code(
+    source: &str,
+    line: usize,
+    namespace: &str,
+    field: &str,
+) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E002,
+        source,
+        line,
+        format!("iso.{namespace}.{field} is not defined"),
+        format!("The bundled {namespace} list has no entry named {field}."),
+        format!("Select an uppercase code from iso.{namespace}."),
     )
 }
 
@@ -248,6 +338,18 @@ pub fn filter_type(source: impl Into<String>, source_line: usize) -> Diagnostic 
     )
 }
 
+/// Element transformations must stay pure and statically typed.
+pub fn frame_callback(source: impl Into<String>, source_line: usize) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        source,
+        source_line,
+        "frame.apply needs literal column types and a pure scalar function",
+        "PRPL checks that each present cell can be transformed without side effects.",
+        "Use a one-argument expression or typed function with arithmetic and immutable local values.",
+    )
+}
+
 /// Fallback type.
 pub fn fallback_type(source: impl Into<String>, source_line: usize) -> Diagnostic {
     Diagnostic::error(
@@ -296,6 +398,30 @@ pub fn opaque_data(source: impl Into<String>, source_line: usize) -> Diagnostic 
     )
 }
 
+/// The two operand types have no comparable alternatives.
+pub fn disjoint_comparison(source: &str, line: usize, left: &str, right: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        source,
+        line,
+        format!("cannot compare `{left}` with `{right}`"),
+        "Equality requires compatible types.",
+        "Check the value's type or convert it before comparing.",
+    )
+}
+
+/// Joining or ordering text requires text on both sides.
+pub fn text_operands(source: &str, line: usize) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        source,
+        line,
+        "invalid text operation",
+        "Text supports joining with + and comparison with other text.",
+        "Convert both operands to text or use numeric operands for arithmetic.",
+    )
+}
+
 /// Incompatible operands.
 pub fn incompatible_operands(source: impl Into<String>, source_line: usize) -> Diagnostic {
     Diagnostic::error(
@@ -305,6 +431,23 @@ pub fn incompatible_operands(source: impl Into<String>, source_line: usize) -> D
         "arithmetic needs compatible numeric operands",
         "A number cannot use a text or boolean operand.",
         "Convert the operand to the expected number type.",
+    )
+}
+
+/// Array arithmetic must not round an operand implicitly.
+pub fn array_operands(
+    source: impl Into<String>,
+    line: usize,
+    left: &str,
+    right: &str,
+) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        source,
+        line,
+        "array arithmetic needs compatible elements",
+        format!("Cannot combine {left} and {right} automatically."),
+        "Convert the elements to a common numeric type first.",
     )
 }
 

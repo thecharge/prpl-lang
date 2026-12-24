@@ -11,6 +11,7 @@ import argparse
 import json
 from pathlib import Path
 
+from site_markdown import help_tables
 from site_showcase import showcase_projects
 from site_sources import public_file
 
@@ -48,6 +49,18 @@ def collect_dir_files(base: Path) -> dict[str, str]:
     return files
 
 
+def collect_root_files(base: Path) -> dict[str, str]:
+    return {k: v for k, v in collect_dir_files(base).items() if "/" not in k}
+
+
+def collect_gateway_files(base: Path) -> dict[str, str]:
+    return {
+        k: v
+        for k, v in collect_dir_files(base).items()
+        if k != "server.prpl" and not k.startswith("lookup/")
+    }
+
+
 def build_projects() -> list[dict]:
     ex_dir = ROOT / "examples"
     pat_dir = ex_dir / "patterns"
@@ -68,6 +81,9 @@ def build_projects() -> list[dict]:
         if not csv_row_files.get(required):
             raise ValueError(f"Missing tracked typed CSV lesson input: {required}")
 
+    starter = ROOT / "crates/prpl-config/templates/starter"
+    greeting = "\n".join((starter / name).read_text() for name in
+                         ["greeting.prpl", "main.prpl", "main_test.prpl"])
     projects = [
         {
             "id": "examples",
@@ -110,6 +126,13 @@ def build_projects() -> list[dict]:
             },
         },
         {
+            "id": "greeting",
+            "name": "Your first program",
+            "default_file": "main.prpl",
+            "default_level": 1,
+            "files": {"main.prpl": greeting},
+        },
+        {
             "id": "web_multi_session",
             "default_args": "--demo",
             "name": "Web Multi-Session · Memory Isolation & Z3 Proofs",
@@ -122,7 +145,7 @@ def build_projects() -> list[dict]:
         },
         {
             "id": "design_tokens_tui",
-            "name": "Experience Contract · DTCG Tokens, TUI, Web/Mobile/MCU/GPU",
+            "name": "Climate controller · Terminal and source previews",
             "default_file": "main.prpl",
             "default_level": 2,
             "files": {
@@ -299,7 +322,7 @@ def build_projects() -> list[dict]:
             "default_level": 1,
             "files": {
                 "17_embedded_no_std.prpl": read_opt(ex_dir / "17_embedded_no_std.prpl"),
-                **collect_dir_files(ex_dir / "embedded_mcu"),
+                **collect_root_files(ex_dir / "embedded_mcu"),
             },
         },
         {
@@ -328,11 +351,7 @@ def build_projects() -> list[dict]:
             "default_file": "main.prpl",
             "default_level": 2,
             "default_args": "/items/12 /assets/logo /missing",
-            "files": {
-                k: v
-                for k, v in collect_dir_files(ex_dir / "gateway").items()
-                if k != "server.prpl"
-            },
+            "files": collect_gateway_files(ex_dir / "gateway"),
         },
         {
             "id": "redis_lite",
@@ -351,7 +370,16 @@ def build_projects() -> list[dict]:
             "default_file": "main.prpl",
             "default_level": 3,
             "default_args": "small.txt log.csv",
-            "files": collect_dir_files(ex_dir / "etl_1brc") | {"small.txt": read_opt(ex_dir / "etl_1brc/small.txt")},
+            "files": {name: data for name, data in collect_dir_files(ex_dir / "etl_1brc").items()
+                      if not name.startswith("analysis/")} | {"small.txt": read_opt(ex_dir / "etl_1brc/small.txt")},
+        },
+        {
+            "id": "station_analysis",
+            "name": "Station analysis · trend and residuals",
+            "default_file": "main.prpl",
+            "default_level": 3,
+            "default_args": "stations.csv temperatures.csv",
+            "files": collect_dir_files(ex_dir / "etl_1brc" / "analysis"),
         },
         {
             "id": "wasm_edge",
@@ -413,11 +441,11 @@ def build_docs() -> dict:
     if internals_dir.is_dir():
         for p in sorted(internals_dir.glob("[0-9]*.md")):
             if public_file(p):
-                internals_parts.append(p.read_text(encoding="utf-8"))
+                internals_parts.append(help_tables(p.read_text(encoding="utf-8"), str(p)))
     internals_md = "\n\n---\n\n".join(internals_parts) or "# PRPL Compiler Internals\n"
 
-    book_md = read_opt(docs_dir / "language" / "book.md")
-    syntax_md = read_opt(docs_dir / "PRPL-Syntax.md")
+    book_md = help_tables(read_opt(docs_dir / "language" / "book.md"), "docs/language/book.md")
+    syntax_md = help_tables(read_opt(docs_dir / "PRPL-Syntax.md"), "docs/PRPL-Syntax.md")
     llms_txt = read_opt(docs_dir / "llms.txt")
     kb_json = read_opt(docs_dir / "kb.json") or "[]"
 

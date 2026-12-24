@@ -1,0 +1,141 @@
+[
+  {
+    "id": "index_conflict",
+    "typescript": [
+      "type Test = { ['test']: number, [k: string]: number, 'key_name': 'value' }"
+    ],
+    "ts_error": 2411,
+    "prpl": [
+      "type Test = { [`test`]: int, [k: text]: int, `key_name`: `value` }"
+    ],
+    "phase": "check"
+  },
+  {
+    "id": "mixed_members",
+    "typescript": [
+      "type Bad = { [k in 'a' | 'b']: number; test: number }"
+    ],
+    "ts_error": 7061,
+    "prpl": [
+      "type Bad = { [k in `a` | `b`]: int, test: int }"
+    ],
+    "phase": "check"
+  },
+  {
+    "id": "missing_key",
+    "typescript": [
+      "const data: { [k: string]: number } = {}",
+      "const count: number = data['missing']"
+    ],
+    "ts_error": 2322,
+    "prpl": [
+      "let data: { [k: text]: int } = {}",
+      "let count: int = data[`missing`]"
+    ],
+    "phase": "check"
+  },
+  {
+    "id": "widened",
+    "typescript": [
+      "type Test = { ['test']: number, [k: string]: number | 'value', 'key_name': 'value' }",
+      "const row: Test = { test: 2, key_name: 'value', retries: 3 }",
+      "const label: 'value' = row['key_name']",
+      "console.log(label)"
+    ],
+    "ts_error": null,
+    "prpl": [
+      "type Test = { [`test`]: int, [k: text]: int | `value`, `key_name`: `value` }",
+      "let mut row: Test = { test: 2, key_name: `value`, retries: 3 }",
+      "let label: `value` = row[`key_name`]",
+      "print(label)"
+    ],
+    "phase": "run",
+    "stdout": "value"
+  },
+  {
+    "id": "nested",
+    "typescript": [
+      "type Report = { test: number, key_name: 'value', counts: { [k: string]: number } }",
+      "const report: Report = { test: 2, key_name: 'value', counts: { retries: 3 } }",
+      "console.log(report.test + (report.counts['retries'] ?? 0))"
+    ],
+    "ts_error": null,
+    "prpl": [
+      "type Report = { test: int, key_name: `value`, counts: { [k: text]: int } }",
+      "let report: Report = { test: 2, key_name: `value`, counts: { retries: 3 } }",
+      "let retries = report.counts[`retries`] or 0",
+      "print(report.test + retries)"
+    ],
+    "phase": "run",
+    "stdout": "5"
+  },
+  {
+    "id": "mapped",
+    "typescript": [
+      "type Status = 'ready' | 'waiting' | 'failed'",
+      "type Counts = { [k in Status]: number }",
+      "type Labels<T> = { [k in keyof T as `label_${string & k}`]: string }",
+      "const counts: Counts = { ready: 3, waiting: 1, failed: 0 }",
+      "const update: Partial<Counts> = { waiting: 2 }",
+      "const next: Counts = { ...counts, ...update }",
+      "const labels: Labels<Counts> = { label_ready: 'R', label_waiting: 'W', label_failed: 'F' }",
+      "console.log(labels.label_waiting, next.waiting)"
+    ],
+    "ts_error": null,
+    "prpl": [
+      "type Status = `ready` | `waiting` | `failed`",
+      "type Counts = { [k in Status]: int }",
+      "type Patch<T> = { [k in keyof T]?: T[k] }",
+      "type Labels<T> = { [k in keyof T as `label_{k}`]: text }",
+      "let counts: Counts = { ready: 3, waiting: 1, failed: 0 }",
+      "let update: Patch<Counts> = { waiting: 2 }",
+      "let next: Counts = { ...counts, ...update }",
+      "let labels: Labels<Counts> = { label_ready: `R`, label_waiting: `W`, label_failed: `F` }",
+      "print(`{labels.label_waiting} {next.waiting}`)"
+    ],
+    "phase": "run",
+    "stdout": "W 2"
+  },
+  {
+    "id": "known_write",
+    "typescript": [
+      "type Test = { ['test']: number, [k: string]: number | 'value', 'key_name': 'value' }",
+      "const row: Test = { test: 2, key_name: 'value', retries: 3 }",
+      "row['key_name'] = 8"
+    ],
+    "ts_error": 2322,
+    "prpl": [
+      "type Test = { [`test`]: int, [k: text]: int | `value`, `key_name`: `value` }",
+      "let mut row: Test = { test: 2, key_name: `value`, retries: 3 }",
+      "row[`key_name`] = 8"
+    ],
+    "phase": "check"
+  },
+  {
+    "id": "dynamic_write",
+    "typescript": [
+      "type Test = { ['test']: number, [k: string]: number | 'value', 'key_name': 'value' }",
+      "function store(key: string) {",
+      "  const row: Test = { test: 2, key_name: 'value', retries: 3 }",
+      "  row[key] = 8",
+      "  console.log(row[key])",
+      "}",
+      "store('retries')",
+      "store('key_name')"
+    ],
+    "ts_error": null,
+    "prpl": [
+      "type Test = { [`test`]: int, [k: text]: int | `value`, `key_name`: `value` }",
+      "fn store(key: text) {",
+      "    let mut row: Test = { test: 2, key_name: `value`, retries: 3 }",
+      "    row[key] = 8",
+      "    print(row[key])",
+      "}",
+      "store(`retries`)",
+      "store(`key_name`)"
+    ],
+    "phase": "runtime",
+    "stdout": "8",
+    "invalid_key": "key_name"
+  }
+]

@@ -1,0 +1,1745 @@
+{
+  "baseline": false,
+  "address_limit": 2147483648,
+  "host": {
+    "cli": "25777817a25036525ab7f84a74e57d97e3248cb2036fc8e9022d24b640c5cef9",
+    "version": "prpl 1.0.0-alpha.7",
+    "cpu": "AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics",
+    "machine": "x86_64",
+    "kernel": "6.17.0-1033-oem",
+    "cores": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "cc": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "python": "3.12.3",
+    "runner": "efeaa7966176e6ade3b20d6212282109ceff991030ac091355d2a260c594e5e4",
+    "programs": "3c5d1af7b342ee8107e1548fd5aa281229c384133ee94549a9178bafbf087554"
+  },
+  "measurements": [
+    {
+      "engine": "native",
+      "case": "int",
+      "size": 1000,
+      "source": "f7fcbdd27d2e61b103c278488332d84f3be8d3e2e789e3d4702e76e2dd9a5cbf",
+      "samples": [
+        {
+          "elapsed_ns": 3505543,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 180224,
+          "rss_after_build_bytes": 180224,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 3603554,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 176128,
+          "rss_after_build_bytes": 180224,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 10380880,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 176128,
+          "rss_after_build_bytes": 176128,
+          "checked": "1000 1000"
+        }
+      ],
+      "executable": "cb6e6547773e502147c018ec46d30054504f6bce0b358eb6a48b2480d37079a8",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 1549,
+          "acquired": 1549,
+          "released": 1549
+        },
+        "os_rss_peak_bytes": 204800,
+        "thread_peak_charged_bytes": 24784
+      }
+    },
+    {
+      "engine": "native",
+      "case": "int",
+      "size": 2000,
+      "source": "54f37796f07be25b43a5e8643cc73bc84e391ac85813ca486d7a8375acf695b4",
+      "samples": [
+        {
+          "elapsed_ns": 4466045,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 204800,
+          "rss_after_build_bytes": 204800,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 2990414,
+          "max_rss_bytes": 2326528,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 200704,
+          "rss_after_build_bytes": 200704,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 3702046,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 200704,
+          "rss_after_build_bytes": 204800,
+          "checked": "2000 2000"
+        }
+      ],
+      "executable": "6a78883b82e8a8c396396e055620c8c2ef178d1a697af1593d1442ac1e947b1d",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 3085,
+          "acquired": 3085,
+          "released": 3085
+        },
+        "os_rss_peak_bytes": 225280,
+        "thread_peak_charged_bytes": 49360
+      }
+    },
+    {
+      "engine": "native",
+      "case": "int",
+      "size": 4000,
+      "source": "81d431ca1ad94261255a0744b41c92382e40ddd4887e4d846a81385b98b7884e",
+      "samples": [
+        {
+          "elapsed_ns": 3519681,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 307200,
+          "rss_after_build_bytes": 307200,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 3057538,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 307200,
+          "rss_after_build_bytes": 307200,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 2735936,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 303104,
+          "rss_after_build_bytes": 303104,
+          "checked": "4000 4000"
+        }
+      ],
+      "executable": "9b8945514993276e67acfae477751f21dfb90f560fa14b6d467ad403a124ce79",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 6160,
+          "acquired": 9229,
+          "released": 9229
+        },
+        "os_rss_peak_bytes": 319488,
+        "thread_peak_charged_bytes": 98560
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "int",
+      "size": 1000,
+      "source": "f7fcbdd27d2e61b103c278488332d84f3be8d3e2e789e3d4702e76e2dd9a5cbf",
+      "samples": [
+        {
+          "elapsed_ns": 9048888,
+          "max_rss_bytes": 32182272,
+          "mem_start": 16,
+          "mem_used": 8016,
+          "mem_peak": 8016,
+          "rss_after_build_bytes": 31981568,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 8831488,
+          "max_rss_bytes": 31989760,
+          "mem_start": 16,
+          "mem_used": 8016,
+          "mem_peak": 8016,
+          "rss_after_build_bytes": 31678464,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 7661189,
+          "max_rss_bytes": 32260096,
+          "mem_start": 16,
+          "mem_used": 8016,
+          "mem_peak": 8016,
+          "rss_after_build_bytes": 31932416,
+          "checked": "1000 1000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 501,
+          "peak": 503,
+          "acquired": 2501,
+          "released": 2000
+        },
+        "os_rss_peak_bytes": 31944704,
+        "vm_peak_bytes": 8045,
+        "vm_allocated_bytes": 37016,
+        "collection_capacity_bytes": 81920
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "int",
+      "size": 2000,
+      "source": "54f37796f07be25b43a5e8643cc73bc84e391ac85813ca486d7a8375acf695b4",
+      "samples": [
+        {
+          "elapsed_ns": 7550795,
+          "max_rss_bytes": 33132544,
+          "mem_start": 16,
+          "mem_used": 16016,
+          "mem_peak": 16016,
+          "rss_after_build_bytes": 32604160,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 8704453,
+          "max_rss_bytes": 33001472,
+          "mem_start": 16,
+          "mem_used": 16016,
+          "mem_peak": 16016,
+          "rss_after_build_bytes": 32477184,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 8682052,
+          "max_rss_bytes": 33136640,
+          "mem_start": 16,
+          "mem_used": 16016,
+          "mem_peak": 16016,
+          "rss_after_build_bytes": 32481280,
+          "checked": "2000 2000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 1001,
+          "peak": 1003,
+          "acquired": 5001,
+          "released": 4000
+        },
+        "os_rss_peak_bytes": 32874496,
+        "vm_peak_bytes": 16045,
+        "vm_allocated_bytes": 74016,
+        "collection_capacity_bytes": 163840
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "int",
+      "size": 4000,
+      "source": "81d431ca1ad94261255a0744b41c92382e40ddd4887e4d846a81385b98b7884e",
+      "samples": [
+        {
+          "elapsed_ns": 10827088,
+          "max_rss_bytes": 32894976,
+          "mem_start": 16,
+          "mem_used": 32016,
+          "mem_peak": 32016,
+          "rss_after_build_bytes": 32591872,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 11288990,
+          "max_rss_bytes": 32989184,
+          "mem_start": 16,
+          "mem_used": 32016,
+          "mem_peak": 32016,
+          "rss_after_build_bytes": 32608256,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 10309373,
+          "max_rss_bytes": 32411648,
+          "mem_start": 16,
+          "mem_used": 32016,
+          "mem_peak": 32016,
+          "rss_after_build_bytes": 32227328,
+          "checked": "4000 4000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 2001,
+          "peak": 2003,
+          "acquired": 10001,
+          "released": 8000
+        },
+        "os_rss_peak_bytes": 32489472,
+        "vm_peak_bytes": 32045,
+        "vm_allocated_bytes": 148016,
+        "collection_capacity_bytes": 327680
+      }
+    },
+    {
+      "engine": "native",
+      "case": "float",
+      "size": 1000,
+      "source": "0a243da0eeb46f0d45a45de080f0c88e97fa8bceafa275b20d91f6ca42732c64",
+      "samples": [
+        {
+          "elapsed_ns": 4154963,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 172032,
+          "rss_after_build_bytes": 172032,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 3153195,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 167936,
+          "rss_after_build_bytes": 172032,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 3060775,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 167936,
+          "rss_after_build_bytes": 167936,
+          "checked": "1000 1000"
+        }
+      ],
+      "executable": "48666136090935fb32fef9ce2ab483fc2e0a526fda289b01e47affbef4f3ba5d",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 1549,
+          "acquired": 1549,
+          "released": 1549
+        },
+        "os_rss_peak_bytes": 196608,
+        "thread_peak_charged_bytes": 24784
+      }
+    },
+    {
+      "engine": "native",
+      "case": "float",
+      "size": 2000,
+      "source": "de3263c89d86c42b59e23fe62b3fc804e135cec00f105d6af4b5c305c33e177a",
+      "samples": [
+        {
+          "elapsed_ns": 3172041,
+          "max_rss_bytes": 2240512,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 192512,
+          "rss_after_build_bytes": 196608,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 2902033,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 196608,
+          "rss_after_build_bytes": 196608,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 2301956,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 196608,
+          "rss_after_build_bytes": 196608,
+          "checked": "2000 2000"
+        }
+      ],
+      "executable": "4dca67c8cad0f59f15fc38f4bc1e9d4e1bc940011095d07a676d63a3ec6a6275",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 3085,
+          "acquired": 3085,
+          "released": 3085
+        },
+        "os_rss_peak_bytes": 225280,
+        "thread_peak_charged_bytes": 49360
+      }
+    },
+    {
+      "engine": "native",
+      "case": "float",
+      "size": 4000,
+      "source": "0f2e68e0666f39a012f89328202c7081356b8918f6e346a8ef51ede42acc53ef",
+      "samples": [
+        {
+          "elapsed_ns": 3563363,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 299008,
+          "rss_after_build_bytes": 299008,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 5430187,
+          "max_rss_bytes": 2240512,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 299008,
+          "rss_after_build_bytes": 303104,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 3011035,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 299008,
+          "rss_after_build_bytes": 299008,
+          "checked": "4000 4000"
+        }
+      ],
+      "executable": "8765d822bc715fd8ce8c90ddb84178ec1831cd741be711f14a18d0782096761e",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 6160,
+          "acquired": 9229,
+          "released": 9229
+        },
+        "os_rss_peak_bytes": 323584,
+        "thread_peak_charged_bytes": 98560
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "float",
+      "size": 1000,
+      "source": "0a243da0eeb46f0d45a45de080f0c88e97fa8bceafa275b20d91f6ca42732c64",
+      "samples": [
+        {
+          "elapsed_ns": 9089147,
+          "max_rss_bytes": 32813056,
+          "mem_start": 16,
+          "mem_used": 8016,
+          "mem_peak": 8016,
+          "rss_after_build_bytes": 32358400,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 9946659,
+          "max_rss_bytes": 32387072,
+          "mem_start": 16,
+          "mem_used": 8016,
+          "mem_peak": 8016,
+          "rss_after_build_bytes": 32063488,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 9252868,
+          "max_rss_bytes": 32653312,
+          "mem_start": 16,
+          "mem_used": 8016,
+          "mem_peak": 8016,
+          "rss_after_build_bytes": 32329728,
+          "checked": "1000 1000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 501,
+          "peak": 503,
+          "acquired": 2501,
+          "released": 2000
+        },
+        "os_rss_peak_bytes": 31997952,
+        "vm_peak_bytes": 8045,
+        "vm_allocated_bytes": 37016,
+        "collection_capacity_bytes": 81920
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "float",
+      "size": 2000,
+      "source": "de3263c89d86c42b59e23fe62b3fc804e135cec00f105d6af4b5c305c33e177a",
+      "samples": [
+        {
+          "elapsed_ns": 9195944,
+          "max_rss_bytes": 32636928,
+          "mem_start": 16,
+          "mem_used": 16016,
+          "mem_peak": 16016,
+          "rss_after_build_bytes": 32227328,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 9266223,
+          "max_rss_bytes": 32190464,
+          "mem_start": 16,
+          "mem_used": 16016,
+          "mem_peak": 16016,
+          "rss_after_build_bytes": 31834112,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 9830364,
+          "max_rss_bytes": 32509952,
+          "mem_start": 16,
+          "mem_used": 16016,
+          "mem_peak": 16016,
+          "rss_after_build_bytes": 32165888,
+          "checked": "2000 2000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 1001,
+          "peak": 1003,
+          "acquired": 5001,
+          "released": 4000
+        },
+        "os_rss_peak_bytes": 32063488,
+        "vm_peak_bytes": 16045,
+        "vm_allocated_bytes": 74016,
+        "collection_capacity_bytes": 163840
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "float",
+      "size": 4000,
+      "source": "0f2e68e0666f39a012f89328202c7081356b8918f6e346a8ef51ede42acc53ef",
+      "samples": [
+        {
+          "elapsed_ns": 13623000,
+          "max_rss_bytes": 33058816,
+          "mem_start": 16,
+          "mem_used": 32016,
+          "mem_peak": 32016,
+          "rss_after_build_bytes": 32927744,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 11786362,
+          "max_rss_bytes": 32976896,
+          "mem_start": 16,
+          "mem_used": 32016,
+          "mem_peak": 32016,
+          "rss_after_build_bytes": 32710656,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 11613944,
+          "max_rss_bytes": 32206848,
+          "mem_start": 16,
+          "mem_used": 32016,
+          "mem_peak": 32016,
+          "rss_after_build_bytes": 32006144,
+          "checked": "4000 4000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 2001,
+          "peak": 2003,
+          "acquired": 10001,
+          "released": 8000
+        },
+        "os_rss_peak_bytes": 32370688,
+        "vm_peak_bytes": 32045,
+        "vm_allocated_bytes": 148016,
+        "collection_capacity_bytes": 327680
+      }
+    },
+    {
+      "engine": "native",
+      "case": "record",
+      "size": 1000,
+      "source": "4a6924b36f39af866fc7be2a01399cba3af56b8772806b81bcba6fd9c5fb084f",
+      "samples": [
+        {
+          "elapsed_ns": 3720303,
+          "max_rss_bytes": 2326528,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 380928,
+          "rss_after_build_bytes": 380928,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 5276844,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 380928,
+          "rss_after_build_bytes": 380928,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 3754166,
+          "max_rss_bytes": 2330624,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 376832,
+          "rss_after_build_bytes": 380928,
+          "checked": "1000 1000"
+        }
+      ],
+      "executable": "3e9e0a22e49aa436141821db6b7ec104071684c49896fa926087d13faf34f573",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 14079,
+          "acquired": 14079,
+          "released": 14079
+        },
+        "os_rss_peak_bytes": 397312,
+        "thread_peak_charged_bytes": 225264
+      }
+    },
+    {
+      "engine": "native",
+      "case": "record",
+      "size": 2000,
+      "source": "5a6225317b845b9ae49f56704a5d7e9d195598f322125ab5099329d0f6ae0e1f",
+      "samples": [
+        {
+          "elapsed_ns": 4539234,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 618496,
+          "rss_after_build_bytes": 618496,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 6742229,
+          "max_rss_bytes": 2113536,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 618496,
+          "rss_after_build_bytes": 618496,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 4353592,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 618496,
+          "rss_after_build_bytes": 618496,
+          "checked": "2000 2000"
+        }
+      ],
+      "executable": "34d628146fbe40a0bce085c5159cc96add70c497ea945e544a686f97bda4d604",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 28151,
+          "acquired": 28151,
+          "released": 28151
+        },
+        "os_rss_peak_bytes": 634880,
+        "thread_peak_charged_bytes": 450416
+      }
+    },
+    {
+      "engine": "native",
+      "case": "record",
+      "size": 4000,
+      "source": "2c2de7552a94496250ee2d046045775122aff75cafd9d14b7a23efa2fc50300e",
+      "samples": [
+        {
+          "elapsed_ns": 4234032,
+          "max_rss_bytes": 2265088,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 1077248,
+          "rss_after_build_bytes": 1077248,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 4372217,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 1077248,
+          "rss_after_build_bytes": 1077248,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 3943877,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 1077248,
+          "rss_after_build_bytes": 1077248,
+          "checked": "4000 4000"
+        }
+      ],
+      "executable": "08d5fda9630c48a01db90aabab3b787804c0a46e5ebdb6c7ae14080ee8a95f79",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 56295,
+          "acquired": 56295,
+          "released": 56295
+        },
+        "os_rss_peak_bytes": 1093632,
+        "thread_peak_charged_bytes": 900720
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "record",
+      "size": 1000,
+      "source": "4a6924b36f39af866fc7be2a01399cba3af56b8772806b81bcba6fd9c5fb084f",
+      "samples": [
+        {
+          "elapsed_ns": 11604842,
+          "max_rss_bytes": 34144256,
+          "mem_start": 16,
+          "mem_used": 48016,
+          "mem_peak": 48016,
+          "rss_after_build_bytes": 33169408,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 11149713,
+          "max_rss_bytes": 33570816,
+          "mem_start": 16,
+          "mem_used": 48016,
+          "mem_peak": 48016,
+          "rss_after_build_bytes": 32600064,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 10234223,
+          "max_rss_bytes": 34336768,
+          "mem_start": 16,
+          "mem_used": 48016,
+          "mem_peak": 48016,
+          "rss_after_build_bytes": 33292288,
+          "checked": "1000 1000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 3001,
+          "peak": 3003,
+          "acquired": 5001,
+          "released": 2000
+        },
+        "os_rss_peak_bytes": 33128448,
+        "vm_peak_bytes": 48045,
+        "vm_allocated_bytes": 77016,
+        "collection_capacity_bytes": 404920
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "record",
+      "size": 2000,
+      "source": "5a6225317b845b9ae49f56704a5d7e9d195598f322125ab5099329d0f6ae0e1f",
+      "samples": [
+        {
+          "elapsed_ns": 13331719,
+          "max_rss_bytes": 34496512,
+          "mem_start": 16,
+          "mem_used": 96016,
+          "mem_peak": 96016,
+          "rss_after_build_bytes": 33091584,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 14263959,
+          "max_rss_bytes": 34877440,
+          "mem_start": 16,
+          "mem_used": 96016,
+          "mem_peak": 96016,
+          "rss_after_build_bytes": 33259520,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 16513921,
+          "max_rss_bytes": 34738176,
+          "mem_start": 16,
+          "mem_used": 96016,
+          "mem_peak": 96016,
+          "rss_after_build_bytes": 33116160,
+          "checked": "2000 2000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 6001,
+          "peak": 6003,
+          "acquired": 10001,
+          "released": 4000
+        },
+        "os_rss_peak_bytes": 34213888,
+        "vm_peak_bytes": 96045,
+        "vm_allocated_bytes": 154016,
+        "collection_capacity_bytes": 809840
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "record",
+      "size": 4000,
+      "source": "2c2de7552a94496250ee2d046045775122aff75cafd9d14b7a23efa2fc50300e",
+      "samples": [
+        {
+          "elapsed_ns": 19767003,
+          "max_rss_bytes": 36368384,
+          "mem_start": 16,
+          "mem_used": 192016,
+          "mem_peak": 192016,
+          "rss_after_build_bytes": 34152448,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 21139555,
+          "max_rss_bytes": 36872192,
+          "mem_start": 16,
+          "mem_used": 192016,
+          "mem_peak": 192016,
+          "rss_after_build_bytes": 34791424,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 20026802,
+          "max_rss_bytes": 36732928,
+          "mem_start": 16,
+          "mem_used": 192016,
+          "mem_peak": 192016,
+          "rss_after_build_bytes": 34316288,
+          "checked": "4000 4000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 12001,
+          "peak": 12003,
+          "acquired": 20001,
+          "released": 8000
+        },
+        "os_rss_peak_bytes": 36417536,
+        "vm_peak_bytes": 192045,
+        "vm_allocated_bytes": 308016,
+        "collection_capacity_bytes": 1619680
+      }
+    },
+    {
+      "engine": "native",
+      "case": "text",
+      "size": 1000,
+      "source": "b137e21138d21a4a1e0bbb9829022685f0494f695c234304e88e66da76518b44",
+      "samples": [
+        {
+          "elapsed_ns": 3863980,
+          "max_rss_bytes": 2326528,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 266240,
+          "rss_after_build_bytes": 270336,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 5625421,
+          "max_rss_bytes": 2240512,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 266240,
+          "rss_after_build_bytes": 266240,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 4490315,
+          "max_rss_bytes": 2113536,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 270336,
+          "rss_after_build_bytes": 270336,
+          "checked": "1000 1000"
+        }
+      ],
+      "executable": "8d3eaee14cba0f7fecf1fd9a578d251ab5cae4d73157f8dd0ca9e489d1a4ea9c",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 7079,
+          "acquired": 11079,
+          "released": 11079
+        },
+        "os_rss_peak_bytes": 286720,
+        "thread_peak_charged_bytes": 113264
+      }
+    },
+    {
+      "engine": "native",
+      "case": "text",
+      "size": 2000,
+      "source": "4199f61bd7bc8ece61f0d686c4a61dfdcf14ed106d82d58b9fad083428da9950",
+      "samples": [
+        {
+          "elapsed_ns": 4437699,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 393216,
+          "rss_after_build_bytes": 393216,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 3150043,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 393216,
+          "rss_after_build_bytes": 393216,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 4025508,
+          "max_rss_bytes": 2240512,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 389120,
+          "rss_after_build_bytes": 393216,
+          "checked": "2000 2000"
+        }
+      ],
+      "executable": "349938bb0fc378769ff3795c96da04cdf57eacda8c0999301c8e02811313df2e",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 14151,
+          "acquired": 22151,
+          "released": 22151
+        },
+        "os_rss_peak_bytes": 409600,
+        "thread_peak_charged_bytes": 226416
+      }
+    },
+    {
+      "engine": "native",
+      "case": "text",
+      "size": 4000,
+      "source": "712bbb3e72182b7ef07e5818fc14dd5a1622a2f08a3e12e2e230cd349d981f3f",
+      "samples": [
+        {
+          "elapsed_ns": 4534799,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 630784,
+          "rss_after_build_bytes": 630784,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 4021622,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 626688,
+          "rss_after_build_bytes": 630784,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 2868303,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 630784,
+          "rss_after_build_bytes": 634880,
+          "checked": "4000 4000"
+        }
+      ],
+      "executable": "e04d21d46a147db5fb69ee15059ee4c5c9a3b639899517002cee77509883b65a",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 28295,
+          "acquired": 44295,
+          "released": 44295
+        },
+        "os_rss_peak_bytes": 647168,
+        "thread_peak_charged_bytes": 452720
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "text",
+      "size": 1000,
+      "source": "b137e21138d21a4a1e0bbb9829022685f0494f695c234304e88e66da76518b44",
+      "samples": [
+        {
+          "elapsed_ns": 10635418,
+          "max_rss_bytes": 31842304,
+          "mem_start": 16,
+          "mem_used": 27906,
+          "mem_peak": 27906,
+          "rss_after_build_bytes": 31670272,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 8475962,
+          "max_rss_bytes": 31985664,
+          "mem_start": 16,
+          "mem_used": 27906,
+          "mem_peak": 27906,
+          "rss_after_build_bytes": 31698944,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 7207061,
+          "max_rss_bytes": 32706560,
+          "mem_start": 16,
+          "mem_used": 27906,
+          "mem_peak": 27906,
+          "rss_after_build_bytes": 32043008,
+          "checked": "1000 1000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 1745,
+          "peak": 1748,
+          "acquired": 4745,
+          "released": 3000
+        },
+        "os_rss_peak_bytes": 32641024,
+        "vm_peak_bytes": 27955,
+        "vm_allocated_bytes": 76796,
+        "collection_capacity_bytes": 89920
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "text",
+      "size": 2000,
+      "source": "4199f61bd7bc8ece61f0d686c4a61dfdcf14ed106d82d58b9fad083428da9950",
+      "samples": [
+        {
+          "elapsed_ns": 12569507,
+          "max_rss_bytes": 32182272,
+          "mem_start": 16,
+          "mem_used": 56906,
+          "mem_peak": 56906,
+          "rss_after_build_bytes": 31969280,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 10330235,
+          "max_rss_bytes": 32337920,
+          "mem_start": 16,
+          "mem_used": 56906,
+          "mem_peak": 56906,
+          "rss_after_build_bytes": 31965184,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 11550528,
+          "max_rss_bytes": 32993280,
+          "mem_start": 16,
+          "mem_used": 56906,
+          "mem_peak": 56906,
+          "rss_after_build_bytes": 32759808,
+          "checked": "2000 2000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 3557,
+          "peak": 3560,
+          "acquired": 9557,
+          "released": 6000
+        },
+        "os_rss_peak_bytes": 32423936,
+        "vm_peak_bytes": 56956,
+        "vm_allocated_bytes": 155796,
+        "collection_capacity_bytes": 179840
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "text",
+      "size": 4000,
+      "source": "712bbb3e72182b7ef07e5818fc14dd5a1622a2f08a3e12e2e230cd349d981f3f",
+      "samples": [
+        {
+          "elapsed_ns": 12116343,
+          "max_rss_bytes": 32329728,
+          "mem_start": 16,
+          "mem_used": 114906,
+          "mem_peak": 114906,
+          "rss_after_build_bytes": 32026624,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 12010136,
+          "max_rss_bytes": 32919552,
+          "mem_start": 16,
+          "mem_used": 114906,
+          "mem_peak": 114906,
+          "rss_after_build_bytes": 32407552,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 13871682,
+          "max_rss_bytes": 32763904,
+          "mem_start": 16,
+          "mem_used": 114906,
+          "mem_peak": 114906,
+          "rss_after_build_bytes": 32280576,
+          "checked": "4000 4000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 7182,
+          "peak": 7185,
+          "acquired": 19182,
+          "released": 12000
+        },
+        "os_rss_peak_bytes": 32542720,
+        "vm_peak_bytes": 114956,
+        "vm_allocated_bytes": 313796,
+        "collection_capacity_bytes": 359680
+      }
+    },
+    {
+      "engine": "native",
+      "case": "map",
+      "size": 1000,
+      "source": "8b3984665d1a1a0dffcff45d9fad29d93f00007bebefd899b69fb49d19338875",
+      "samples": [
+        {
+          "elapsed_ns": 4176839,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 319488,
+          "rss_after_build_bytes": 323584,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 3042966,
+          "max_rss_bytes": 2236416,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 319488,
+          "rss_after_build_bytes": 319488,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 4070432,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 319488,
+          "rss_after_build_bytes": 319488,
+          "checked": "1000 1000"
+        }
+      ],
+      "executable": "ec8766cf93b36c79911092be654eee8d10e096d904755a67e9b9789f10d5cdee",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 10637,
+          "acquired": 14637,
+          "released": 14637
+        },
+        "os_rss_peak_bytes": 335872,
+        "thread_peak_charged_bytes": 170192
+      }
+    },
+    {
+      "engine": "native",
+      "case": "map",
+      "size": 2000,
+      "source": "d2891de198ed969e12a67d8f8f376bbd1ca60f0110274e53ada66d5b67fb63e1",
+      "samples": [
+        {
+          "elapsed_ns": 6572692,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 491520,
+          "rss_after_build_bytes": 491520,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 4158826,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 491520,
+          "rss_after_build_bytes": 491520,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 4030609,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 487424,
+          "rss_after_build_bytes": 487424,
+          "checked": "2000 2000"
+        }
+      ],
+      "executable": "89391cbfe6409af983ae74dea371aaab824d68e7d04497330ce7c76a11742559",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 21272,
+          "acquired": 29272,
+          "released": 29272
+        },
+        "os_rss_peak_bytes": 507904,
+        "thread_peak_charged_bytes": 340352
+      }
+    },
+    {
+      "engine": "native",
+      "case": "map",
+      "size": 4000,
+      "source": "b9ce03d0cd4abba4a003b1b555d93b9722a87cf99085d283dcba21b12e428109",
+      "samples": [
+        {
+          "elapsed_ns": 5282992,
+          "max_rss_bytes": 2265088,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 749568,
+          "rss_after_build_bytes": 749568,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 5019325,
+          "max_rss_bytes": 2326528,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 745472,
+          "rss_after_build_bytes": 749568,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 7151140,
+          "max_rss_bytes": 2129920,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 749568,
+          "rss_after_build_bytes": 749568,
+          "checked": "4000 4000"
+        }
+      ],
+      "executable": "d8eee9fb26b7359d26e3dfde47ea8b4c37950db389b1c4ba5f7e561e5fd3e556",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 36904,
+          "acquired": 52904,
+          "released": 52904
+        },
+        "os_rss_peak_bytes": 765952,
+        "thread_peak_charged_bytes": 590464
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "map",
+      "size": 1000,
+      "source": "8b3984665d1a1a0dffcff45d9fad29d93f00007bebefd899b69fb49d19338875",
+      "samples": [
+        {
+          "elapsed_ns": 9351232,
+          "max_rss_bytes": 31956992,
+          "mem_start": 0,
+          "mem_used": 27890,
+          "mem_peak": 27890,
+          "rss_after_build_bytes": 31973376,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 7890155,
+          "max_rss_bytes": 32456704,
+          "mem_start": 0,
+          "mem_used": 27890,
+          "mem_peak": 27890,
+          "rss_after_build_bytes": 32022528,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 8852892,
+          "max_rss_bytes": 32575488,
+          "mem_start": 0,
+          "mem_used": 27890,
+          "mem_peak": 27890,
+          "rss_after_build_bytes": 32276480,
+          "checked": "1000 1000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 1744,
+          "peak": 1746,
+          "acquired": 3744,
+          "released": 2000
+        },
+        "os_rss_peak_bytes": 32833536,
+        "vm_peak_bytes": 27935,
+        "vm_allocated_bytes": 72780,
+        "collection_capacity_bytes": 190258
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "map",
+      "size": 2000,
+      "source": "d2891de198ed969e12a67d8f8f376bbd1ca60f0110274e53ada66d5b67fb63e1",
+      "samples": [
+        {
+          "elapsed_ns": 10139888,
+          "max_rss_bytes": 33021952,
+          "mem_start": 0,
+          "mem_used": 56890,
+          "mem_peak": 56890,
+          "rss_after_build_bytes": 32747520,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 9787688,
+          "max_rss_bytes": 32636928,
+          "mem_start": 0,
+          "mem_used": 56890,
+          "mem_peak": 56890,
+          "rss_after_build_bytes": 32382976,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 13015206,
+          "max_rss_bytes": 32350208,
+          "mem_start": 0,
+          "mem_used": 56890,
+          "mem_peak": 56890,
+          "rss_after_build_bytes": 32096256,
+          "checked": "2000 2000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 3556,
+          "peak": 3559,
+          "acquired": 9556,
+          "released": 6000
+        },
+        "os_rss_peak_bytes": 32161792,
+        "vm_peak_bytes": 56936,
+        "vm_allocated_bytes": 147780,
+        "collection_capacity_bytes": 381626
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "map",
+      "size": 4000,
+      "source": "b9ce03d0cd4abba4a003b1b555d93b9722a87cf99085d283dcba21b12e428109",
+      "samples": [
+        {
+          "elapsed_ns": 13134516,
+          "max_rss_bytes": 32514048,
+          "mem_start": 0,
+          "mem_used": 114890,
+          "mem_peak": 114890,
+          "rss_after_build_bytes": 32681984,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 15205459,
+          "max_rss_bytes": 32706560,
+          "mem_start": 0,
+          "mem_used": 114890,
+          "mem_peak": 114890,
+          "rss_after_build_bytes": 32993280,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 12463387,
+          "max_rss_bytes": 32428032,
+          "mem_start": 0,
+          "mem_used": 114890,
+          "mem_peak": 114890,
+          "rss_after_build_bytes": 32600064,
+          "checked": "4000 4000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 7181,
+          "peak": 7184,
+          "acquired": 19181,
+          "released": 12000
+        },
+        "os_rss_peak_bytes": 32329728,
+        "vm_peak_bytes": 114936,
+        "vm_allocated_bytes": 297780,
+        "collection_capacity_bytes": 764362
+      }
+    },
+    {
+      "engine": "native",
+      "case": "set",
+      "size": 1000,
+      "source": "f1f0061fbae54d344540cb4d7c8e8bd6fbaf3e478deb3263cef762507b87fed2",
+      "samples": [
+        {
+          "elapsed_ns": 3524687,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 225280,
+          "rss_after_build_bytes": 229376,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 5111957,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 229376,
+          "rss_after_build_bytes": 229376,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 3119458,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 229376,
+          "rss_after_build_bytes": 229376,
+          "checked": "1000 1000"
+        }
+      ],
+      "executable": "f19d2d45743b5175d3a9853748351bc0600b8e4548d3dce31f051ae942b1830e",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 4112,
+          "acquired": 4112,
+          "released": 4112
+        },
+        "os_rss_peak_bytes": 245760,
+        "thread_peak_charged_bytes": 65792
+      }
+    },
+    {
+      "engine": "native",
+      "case": "set",
+      "size": 2000,
+      "source": "da4926048f4639bec89e91ac7e093062b84d120a17b9d3bad378562b16af9e44",
+      "samples": [
+        {
+          "elapsed_ns": 4392069,
+          "max_rss_bytes": 2113536,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 299008,
+          "rss_after_build_bytes": 299008,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 3376894,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 299008,
+          "rss_after_build_bytes": 299008,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 3437537,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 299008,
+          "rss_after_build_bytes": 299008,
+          "checked": "2000 2000"
+        }
+      ],
+      "executable": "efa9456dbe77009d2a438bcdee04a4466edb263bcd74b7d5c0e4ba0168dd93c8",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 8208,
+          "acquired": 8208,
+          "released": 8208
+        },
+        "os_rss_peak_bytes": 315392,
+        "thread_peak_charged_bytes": 131328
+      }
+    },
+    {
+      "engine": "native",
+      "case": "set",
+      "size": 4000,
+      "source": "c089fd7ee3ce7dae7683bb1a8352c966a24292f7a4e60ab3197e0b025fc73136",
+      "samples": [
+        {
+          "elapsed_ns": 3819292,
+          "max_rss_bytes": 2330624,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 434176,
+          "rss_after_build_bytes": 434176,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 4649905,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 434176,
+          "rss_after_build_bytes": 434176,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 3476298,
+          "max_rss_bytes": 2244608,
+          "mem_start": 0,
+          "mem_used": 0,
+          "mem_peak": 434176,
+          "rss_after_build_bytes": 434176,
+          "checked": "4000 4000"
+        }
+      ],
+      "executable": "50c2fba8949aee667fe25d65ea8ee517042ae43cd6ee8283478fcb846937cf5f",
+      "profile": {
+        "mode": "native",
+        "slots": {
+          "live": 0,
+          "peak": 16400,
+          "acquired": 16400,
+          "released": 16400
+        },
+        "os_rss_peak_bytes": 458752,
+        "thread_peak_charged_bytes": 262400
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "set",
+      "size": 1000,
+      "source": "f1f0061fbae54d344540cb4d7c8e8bd6fbaf3e478deb3263cef762507b87fed2",
+      "samples": [
+        {
+          "elapsed_ns": 8746460,
+          "max_rss_bytes": 33001472,
+          "mem_start": 0,
+          "mem_used": 8000,
+          "mem_peak": 8000,
+          "rss_after_build_bytes": 32399360,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 7784384,
+          "max_rss_bytes": 32067584,
+          "mem_start": 0,
+          "mem_used": 8000,
+          "mem_peak": 8000,
+          "rss_after_build_bytes": 31838208,
+          "checked": "1000 1000"
+        },
+        {
+          "elapsed_ns": 8831877,
+          "max_rss_bytes": 32223232,
+          "mem_start": 0,
+          "mem_used": 8000,
+          "mem_peak": 8000,
+          "rss_after_build_bytes": 31723520,
+          "checked": "1000 1000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 500,
+          "peak": 502,
+          "acquired": 2500,
+          "released": 2000
+        },
+        "os_rss_peak_bytes": 32210944,
+        "vm_peak_bytes": 8031,
+        "vm_allocated_bytes": 39000,
+        "collection_capacity_bytes": 139264
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "set",
+      "size": 2000,
+      "source": "da4926048f4639bec89e91ac7e093062b84d120a17b9d3bad378562b16af9e44",
+      "samples": [
+        {
+          "elapsed_ns": 8934047,
+          "max_rss_bytes": 32440320,
+          "mem_start": 0,
+          "mem_used": 16000,
+          "mem_peak": 16000,
+          "rss_after_build_bytes": 32288768,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 9294913,
+          "max_rss_bytes": 32403456,
+          "mem_start": 0,
+          "mem_used": 16000,
+          "mem_peak": 16000,
+          "rss_after_build_bytes": 32243712,
+          "checked": "2000 2000"
+        },
+        {
+          "elapsed_ns": 10894106,
+          "max_rss_bytes": 32649216,
+          "mem_start": 0,
+          "mem_used": 16000,
+          "mem_peak": 16000,
+          "rss_after_build_bytes": 32153600,
+          "checked": "2000 2000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 1000,
+          "peak": 1002,
+          "acquired": 5000,
+          "released": 4000
+        },
+        "os_rss_peak_bytes": 32423936,
+        "vm_peak_bytes": 16031,
+        "vm_allocated_bytes": 78000,
+        "collection_capacity_bytes": 278528
+      }
+    },
+    {
+      "engine": "vm",
+      "case": "set",
+      "size": 4000,
+      "source": "c089fd7ee3ce7dae7683bb1a8352c966a24292f7a4e60ab3197e0b025fc73136",
+      "samples": [
+        {
+          "elapsed_ns": 11155659,
+          "max_rss_bytes": 32735232,
+          "mem_start": 0,
+          "mem_used": 32000,
+          "mem_peak": 32000,
+          "rss_after_build_bytes": 32399360,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 13157094,
+          "max_rss_bytes": 33345536,
+          "mem_start": 0,
+          "mem_used": 32000,
+          "mem_peak": 32000,
+          "rss_after_build_bytes": 33140736,
+          "checked": "4000 4000"
+        },
+        {
+          "elapsed_ns": 11058780,
+          "max_rss_bytes": 32661504,
+          "mem_start": 0,
+          "mem_used": 32000,
+          "mem_peak": 32000,
+          "rss_after_build_bytes": 32321536,
+          "checked": "4000 4000"
+        }
+      ],
+      "profile": {
+        "mode": "vm",
+        "slots": {
+          "live": 2000,
+          "peak": 2002,
+          "acquired": 10000,
+          "released": 8000
+        },
+        "os_rss_peak_bytes": 32628736,
+        "vm_peak_bytes": 32031,
+        "vm_allocated_bytes": 156000,
+        "collection_capacity_bytes": 557056
+      }
+    }
+  ]
+}

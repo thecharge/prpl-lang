@@ -47,7 +47,7 @@ pub(super) fn render(
                 entries
                     .iter()
                     .find(|e| e.target == slug)
-                    .map(render_example)
+                    .and_then(syntax_example)
             })
             .map_err(|slug| vec![prpl_diag::documentation::missing_lesson(file, slug)])?;
             files.insert(prpl_config::lessons::SYNTAX_REFERENCE.into(), page);
@@ -146,15 +146,34 @@ fn render_example(e: &DocEntry) -> String {
     prpl_config::lessons::verified_example(&e.recipe, &e.stdout, &e.test_name, &e.fingerprint)
 }
 
-fn render_book_index(heading: &str, pages: &[(String, String)]) -> String {
-    let mut out = format!("# {heading}\n\n```mermaid\nflowchart LR\n");
-    for (idx, (_slug, title)) in pages.iter().enumerate() {
-        let _ = writeln!(out, "    n{idx}[\"{title}\"]");
-        if idx > 0 {
-            let _ = writeln!(out, "    n{} --> n{idx}", idx - 1);
-        }
+// Only unwrap a plain, self-contained test. Refuse to drop imports or helpers.
+fn syntax_example(entry: &DocEntry) -> Option<String> {
+    if !entry
+        .target
+        .starts_with(prpl_config::lessons::SYNTAX_PROGRAMS)
+    {
+        return Some(render_example(entry));
     }
-    out.push_str("```\n\n## Chapters\n\n");
+    let prefix = format!("test `{}` {{\n", entry.test_name);
+    let body = entry.recipe.strip_prefix(&prefix)?.strip_suffix("\n}")?;
+    let lines: Option<Vec<_>> = body
+        .lines()
+        .map(|line| match line {
+            "" => Some(""),
+            _ => line.strip_prefix("    "),
+        })
+        .collect();
+    let program = lines?.join("\n");
+    Some(prpl_config::lessons::verified_example(
+        &program,
+        &entry.stdout,
+        &entry.test_name,
+        &entry.fingerprint,
+    ))
+}
+
+fn render_book_index(heading: &str, pages: &[(String, String)]) -> String {
+    let mut out = format!("# {heading}\n\n## Chapters\n\n");
     for (slug, title) in pages {
         let _ = writeln!(out, "- [{title}]({slug}.md).");
     }

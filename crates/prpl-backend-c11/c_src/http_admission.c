@@ -1,50 +1,9 @@
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
 #include <fcntl.h>
 #include <poll.h>
-#ifdef __linux__
-#include <sched.h>
-#endif
-
-static long prpl_http_env_threads(void) {
-    const char *env = getenv(PRPL_ENV_THREADS);
-    if (!env || !*env)
-        return 0;
-    char *end = NULL;
-    long forced = strtol(env, &end, 10);
-    return (end != env && *end == '\0' && forced >= 1) ? forced : 0;
-}
-
-static long prpl_http_cgroup_cpus(void) {
-#ifdef __linux__
-    FILE *f = fopen("/sys/fs/cgroup/cpu.max", "r");
-    if (!f)
-        return 0;
-    char buf[64];
-    long long quota = -1, period = 100000;
-    int ok = fgets(buf, sizeof(buf), f) && strncmp(buf, "max", 3) != 0 &&
-             sscanf(buf, "%lld %lld", &quota, &period) == 2 && quota > 0 && period > 0;
-    fclose(f);
-    if (ok) {
-        long limit = (long)((quota + period - 1) / period);
-        return limit > 0 ? limit : 1;
-    }
-#endif
-    return 0;
-}
 
 static size_t prpl_http_worker_count(void) {
-    long forced = prpl_http_env_threads();
-    if (forced >= 1)
-        return forced < PRPL_HTTP_WORKERS ? (size_t)forced : PRPL_HTTP_WORKERS;
-    long online = sysconf(_SC_NPROCESSORS_ONLN);
-#ifdef __linux__
-    cpu_set_t allowed;
-    if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0)
-        online = CPU_COUNT(&allowed);
-#endif
-    long cgroup = prpl_http_cgroup_cpus();
-    if (cgroup > 0 && cgroup < online)
-        online = cgroup;
+    int64_t online = prpl_effective_cpus();
     size_t budget = prpl_http_remaining();
     if (budget < (size_t)1024 * 1024 * 1024) {
         long mem_cap = (long)(budget / (4UL * 1024UL * 1024UL));
@@ -65,6 +24,15 @@ typedef struct {
     int channel[2];
     atomic_size_t clients;
 } prpl_http_worker_slot;
+
+#ifdef PRPL_OBSERVE_HTTP
+#include "prpl_http_observer.h"
+#else
+#define prpl_observe_workers(workers, width) ((void)0)
+#define prpl_observe_response(result) ((void)0)
+#define prpl_observe_relay(relay) ((void)0)
+#define prpl_observe_request(enter) ((void)0)
+#endif
 
 static int prpl_http_receive(prpl_http_worker_slot *slot) {
     int fd = -1;
@@ -105,6 +73,8 @@ static size_t prpl_http_choose(prpl_http_worker_slot *workers, size_t width, siz
     for (size_t i = 0; i < width; ++i) {
         size_t index = (start + i) % width;
         size_t count = atomic_load(&workers[index].clients);
+        if (!count)
+            return index;
         if (count < least) {
             least = count;
             best = index;
@@ -126,16 +96,34 @@ static bool prpl_http_assign(prpl_http_worker_slot *slot, int fd) {
     return false;
 }
 
+// Signal handlers must never retain a pointer into a finished server's stack.
+static atomic_bool prpl_http_quiesce = false;
+
+static bool prpl_http_admitting(atomic_bool *stop, size_t notice_ms, int64_t *until) {
+    if (atomic_load(stop))
+        return false;
+    if (!atomic_load(&prpl_http_quiesce))
+        return true;
+    int64_t now = pv_monotonic_now_ns();
+    if (!*until)
+        *until = now + (int64_t)notice_ms * INT64_C(1000000);
+    return now < *until;
+}
+
 static bool prpl_http_admit(int listener, prpl_http_worker_slot *workers, size_t width,
-                            atomic_bool *stop) {
+                            atomic_bool *stop, size_t notice_ms) {
     size_t next = 0;
-    while (!atomic_load(stop)) {
+    int64_t until = 0;
+    while (prpl_http_admitting(stop, notice_ms, &until)) {
+        prpl_observe_workers(workers, width);
         struct pollfd ready = {.fd = listener, .events = POLLIN};
         int n = poll(&ready, 1, 100);
         if (!n || (n < 0 && errno == EINTR))
             continue;
         if (n < 0 || !(ready.revents & POLLIN))
             return false;
+        if (!prpl_http_admitting(stop, notice_ms, &until))
+            break;
         size_t index = prpl_http_choose(workers, width, next);
         if (index == width) {
             poll(NULL, 0, 1);
@@ -154,7 +142,8 @@ static bool prpl_http_admit(int listener, prpl_http_worker_slot *workers, size_t
 #endif
         if (!prpl_http_assign(&workers[index], fd))
             return false;
-        next = (index + 1) % width;
+        // Reuse a warm idle worker for serial clients. Overlap still selects the least busy.
+        next = index;
     }
     return true;
 }

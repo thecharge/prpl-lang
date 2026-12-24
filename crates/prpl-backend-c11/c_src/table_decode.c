@@ -43,6 +43,8 @@ static const char *data_append_column(prpl_vlist_t *headers, prpl_val_t cell) {
 
 static prpl_val_t data_table_decode(const char *p, char separator) {
     prpl_val_t headers = pv_list_new(), rows = pv_list_new();
+    if (!strncmp(p, "\xef\xbb\xbf", 3))
+        p += 3;
     if (!*p)
         return rows;
     while (*p) {

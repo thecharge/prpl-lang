@@ -52,12 +52,14 @@ if (!chromePath) {
   throw new Error("No Chrome/Chromium binary found for real Playwright E2E.");
 }
 
-export async function preview() {
+export async function preview({ softwareWebGpu = false } = {}) {
   const { server, baseUrl } = await startStaticServer(SITE_DIR);
   const browser = await chromium.launch({
     executablePath: chromePath,
     headless: true,
-    args: ["--no-sandbox", "--disable-gpu"],
+    args: softwareWebGpu
+      ? ["--no-sandbox", "--enable-unsafe-webgpu", "--use-angle=swiftshader", "--enable-features=Vulkan"]
+      : ["--no-sandbox", "--disable-gpu"],
   });
   return { server, baseUrl, browser };
 }

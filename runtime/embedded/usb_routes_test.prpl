@@ -1,0 +1,66 @@
+fn device_bytes(): int[] {
+    return [
+        9, 2, 48, 0, 2, 1, 0, 128, 50,
+        9, 4, 0, 0, 2, 255, 0, 0, 0,
+        7, 5, 1, 2, 64, 0, 0,
+        7, 5, 129, 2, 64, 0, 0,
+        9, 4, 1, 0, 1, 255, 0, 0, 0,
+        7, 5, 130, 3, 8, 0, 10
+    ]
+}
+
+fn change_byte(data: int[], index: int, value: int): int[] {
+    return for i in 0..len(data) { yield i == index? value: data[i] }
+}
+
+test `USB configuration rejects truncation and conflicting interface assignments` {
+    let source = device_bytes()
+    for size in 0..48 {
+        let partial = for i in 0..size { yield i == 2? size: source[i] }
+        assert(usb_routes(partial) == null, `missing data`)
+    }
+    let offsets = [0, 1, 2, 3, 4, 4, 5, 7, 7, 8, 9, 10, 11, 12, 13, 14, 18, 19, 27, 34, 35, 36, 36, 47]
+    let values = [8, 1, 47, 1, 1, 3, 0, 0, 129, 251, 8, 5, 1, 1, 1, 0, 6, 4, 1, 0, 1, 0, 2, 256]
+    for i in 0..len(offsets) {
+        assert(usb_routes(change_byte(source, offsets[i], values[i])) == null, `invalid layout`)
+    }
+    assert(usb_routes(source) != null, `retry`)
+}
+
+@integration
+test `USB endpoint directions have distinct owners and only legal addresses can be claimed` {
+    let source = device_bytes()
+    for address in 0..256 {
+        let valid = (address >= 2 && address <= 15) || (address >= 130 && address <= 143)
+        let candidate = usb_routes(change_byte(source, 43, address))
+        assert((candidate != null) == valid, `endpoint ownership`)
+    }
+    for size in 0..66 {
+        let bulk = size == 8 || size == 16 || size == 32 || size == 64
+        assert((usb_routes(change_byte(source, 22, size)) != null) == bulk, `bulk size`)
+        let interrupt = size > 0 && size <= 64
+        assert((usb_routes(change_byte(source, 45, size)) != null) == interrupt, `interrupt size`)
+    }
+    for offset in [23, 46] {
+        assert(usb_routes(change_byte(source, offset, 1)) == null, `high byte`)
+    }
+    assert(usb_routes(change_byte(source, 47, 0)) == null, `interrupt interval`)
+    for kind in [0, 1, 7, 255] {
+        assert(usb_routes(change_byte(source, 44, kind)) == null, `unsupported attributes`)
+    }
+}
+
+@e2e
+test `USB routes dispatch bulk requests and interrupt notifications independently` {
+    let data = device_bytes()
+    assert(usb_routes(change_byte(data, 43, 129)) == null, `two owners`)
+    let plan = usb_routes(data) or exit (1)
+    assert(plan.configuration == 1 && plan.interfaces == 2 && len(plan.routes) == 3, `profile`)
+    for address in [1, 129] {
+        let command = usb_route(plan, address) or exit (1)
+        assert(command.owner == 0 && !command.interrupt && command.packet_size == 64, `commands`)
+    }
+    let event = usb_route(plan, 130) or exit (1)
+    assert(event.owner == 1 && event.interrupt && event.packet_size == 8 && event.interval == 10, `events`)
+    assert(usb_route(plan, 2) == null && usb_route(plan, 0) == null, `no owner`)
+}

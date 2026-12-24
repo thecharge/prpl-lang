@@ -1,0 +1,41 @@
+/// Check the dominant break duration measured in whole nominal bit intervals.
+export fn lin_break_valid(dominant: int, delimiter: int): bool {
+    return dominant >= 13 && delimiter >= 1
+}
+
+/// Compose a LIN protected identifier from six data bits and two parity bits.
+export fn lin_pid(id: int): int? {
+    if id < 0 || id >= 64 { return null }
+    let b0 = id % 2
+    let b1 = div(id, 2) % 2
+    let b2 = div(id, 4) % 2
+    let b3 = div(id, 8) % 2
+    let b4 = div(id, 16) % 2
+    let b5 = div(id, 32)
+    let p0 = (b0 + b1 + b2 + b4) % 2
+    let p1 = 1 - (b1 + b3 + b4 + b5) % 2
+    return id + p0 * 64 + p1 * 128
+}
+
+/// Validate received parity and recover the six-bit frame identifier.
+export fn lin_id(pid: int): int? {
+    if pid < 0 || pid > 255 { return null }
+    let id = pid % 64
+    let expected = lin_pid(id) or -1
+    if expected != pid { return null }
+    return id
+}
+
+/// Diagnostic frames always use the classic checksum. IDs 62 and 63 are reserved.
+export fn lin_checksum(id: int, payload: int[], enhanced: bool): int? {
+    if id < 0 || id >= 62 { return null }
+    if len(payload) < 1 || len(payload) > 8 { return null }
+    let mut total = 0
+    if enhanced && id < 60 { total = lin_pid(id) or 0 }
+    for octet in payload {
+        if octet < 0 || octet > 255 { return null }
+        total = total + octet
+        if total > 255 { total = total - 255 }
+    }
+    return 255 - total
+}

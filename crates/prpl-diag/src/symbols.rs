@@ -108,6 +108,30 @@ pub fn duplicate_symbol(
     )
 }
 
+/// A renamed module no longer has its original binding in this file.
+pub fn renamed_import(source: &str, line: usize, name: &str, replacement: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E002,
+        source,
+        line,
+        format!("Unknown module name '{name}'."),
+        format!("This file imports '{name}' as '{replacement}'."),
+        format!("Replace '{name}' with '{replacement}' before the dot."),
+    )
+}
+
+/// An explicit local module name conflicts with another file binding.
+pub fn alias_collision(source: &str, line: usize, name: &str, other: usize) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E014,
+        source,
+        line,
+        format!("Local import name '{name}' collides with another binding."),
+        format!("The same file binds '{name}' on line {other}."),
+        "Choose a distinct name after 'as' and update its qualified references.",
+    )
+}
+
 /// Import collision.
 pub fn import_collision(
     source: impl Into<String>,

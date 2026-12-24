@@ -32,9 +32,19 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from performance_lab import vector_charts, span_chart
+from performance_lab import comparison_charts, vector_charts, span_chart
+import ledger_results
+import gateway_results
+import embedded_results
+import lang_bench_results
+import demand_results
+import distributed_results
+import guide_figures
+import math_results
+import workspace_results
 from site_alpha6_benchmarks import copy_alpha6_receipts
-from site_design_system import brand_css, build_design_system_html
+from design_tokens import brand_css
+from site_design_system import build_design_system_html
 from site_explore import explore_doc, lab_chart
 from site_experiments import HOME, write_experiments
 from site_opentui_rune import build_opentui_rune_html
@@ -42,15 +52,18 @@ from site_pulse import build_pulse_html
 from site_showcase import render_intro
 from gauntlet_lab import gauntlet_table
 from router_lab import router_table
-from vector_evidence import engine_rows
+from vector_evidence import engine_rows, reviewed_comparison
 from vector_reports import validate_soak
 from site_layout import build_nav_model, page_shell
 from site_lessons import lesson, reference_index
+import site_replay
+from site_syntax import syntax_page
 from site_markdown import extract_md_title, md_to_html
 from site_sources import ROOT, public_file, workspace_version
 
 
 VECTOR_REFERENCE = ROOT / "benchmarks/vector_db/results/dbpedia-100k/scaled"
+VECTOR_ALPHA = VECTOR_REFERENCE.with_name("alpha8")
 
 
 def vector_section() -> str:
@@ -71,7 +84,8 @@ def vector_section() -> str:
     lab = vector_charts(results, imports, warm, retained, receipt)
     profile = (VECTOR_REFERENCE / "stages.txt").read_text()
     lab += span_chart(profile, "100K · inclusive worker time")
-    return source.format(lab=lab, elapsed=elapsed, searches=searches, writes=writes, updates=updates,
+    current = comparison_charts(reviewed_comparison(VECTOR_ALPHA))
+    return source.format(current=current, lab=lab, elapsed=elapsed, searches=searches, writes=writes, updates=updates,
                          backups=backups, warm=warm, retained=retained, reference=reference, candidate=candidate,
                          import_reference=imports[0], import_candidate=imports[1],
                          best=max(row["recall"] for row in results[1]))
@@ -88,13 +102,27 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     </header>
     <nav class="lab-links" aria-label="Experiments">
       <a href="#gauntlet">15 suites</a>
+      <a href="#ledger-scale">Payments</a>
+      <a href="#taxi-demand">Forecast</a>
+      <a href="#scalar-math">Math</a>
+      <a href="#agent-terminal">Terminal</a>
+      <a href="#gateway-api">Gateway</a>
+      <a href="#embedded-replay">Embedded</a>
+      <a href="#language-comparison">Languages</a>
       <a href="#deep-dives">Methods</a>
-      <a href="#vector-comparison">Vector 100K vs Qdrant</a>
+      <a href="#vector-comparison">Vector 100K</a>
       <a href="#http-ping">HTTP Ping</a>
-      <a href="#router-lab">HTTP Router</a>
-      <a href="#methodology">1 GiB Stream &amp; OTel</a>
+      <a href="#router-lab">Router</a>
+      <a href="#methodology">1 GiB OTel</a>
     </nav>
     """ + gauntlet_table(ROOT, VECTOR_REFERENCE).strip() + """
+    """ + ledger_results.section(ROOT) + """
+    """ + demand_results.section(ROOT) + """
+    """ + math_results.section(ROOT) + """
+    """ + workspace_results.section(ROOT) + """
+    """ + gateway_results.section(ROOT) + """
+    """ + embedded_results.section(ROOT) + """
+    """ + lang_bench_results.section(ROOT) + """
     <section class="bench-panel" id="deep-dives">
       <h2>Replays and methods</h2>
       <p>Expand any dossier below to inspect live telemetry waterfalls, recall curves, router microbenchmarks, and historical 1 GiB streaming captures.</p>
@@ -186,31 +214,23 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <div id="timeline-hud" class="timeline-hud"></div>
     </div>
 
-    <h2 id="distributed-otel">3. 2-Container @stage Topology &amp; OpenTelemetry Span Waterfall</h2>
-    <p>Container 1 streams 256 KiB chunks with W3C <code>traceparent</code> headers over TCP to Container 2. Click any span below to inspect its captured OTLP fields.</p>
+    <h2 id="distributed-otel">3. How long did the worker spend on each call?</h2>
+    <p>Each pair shows a TCP call and the worker inside it. Choose either row to compare both measurements.
+    The gap includes scheduling and data handling. It cannot isolate network latency.</p>
+    <p>The historical scan reused one span ID for the program and the worker on chunk zero.
+    We omit the two enclosing spans and that first pair. The other 24 pairs have distinct IDs.</p>
     <div class="bench-panel">
       <div id="otel-meta-header" class="otel-meta-header"></div>
-      <div id="chart-topology"></div>
-      <h3>Captured Distributed Span Waterfall (Unified trace_id)</h3>
+      <div id="chart-topology" data-report='""" + distributed_results.SCAN + """'></div>
+      <h3>Recorded calls in time order</h3>
+      <p>Each row gives the process, operation, elapsed time and peak resident memory.
+      Open a row for its exact timestamps and input size.</p>
       <div id="otel-waterfall" class="wf-list"></div>
       <div id="otel-detail" class="otel-detail"></div>
     </div>
-    <div class="bench-panel">
-      <h3>Run Distributed @stage Locally: 2 Containers or Host ↔ Container</h3>
-      <p>Run the full 14 MB two-container Docker Compose cluster or link a container worker to your host machine.</p>
-      <pre><code># Option A: 2-container Docker cluster (--memory=14m per container)
-./benchmarks/jq_1gb/run_benchmark.sh
-
-# Option B: Host machine (Node 1) ↔ Container or remote TCP worker (Node 2)
-prpl build examples/cluster_pipeline/main.prpl -o ./cluster_demo
-PRPL_STAGE_LISTEN=0.0.0.0:19401 PRPL_STAGE_ROLE=worker ./cluster_demo &amp;
-PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream ./cluster_demo</code></pre>
-      <p>Source files: <a href="https://github.com/thecharge/prpl-lang/blob/main/benchmarks/jq_1gb/compose.yaml" target="_blank" rel="noopener">compose.yaml</a> · <a href="https://github.com/thecharge/prpl-lang/blob/main/examples/cluster_pipeline/main.prpl" target="_blank" rel="noopener">examples/cluster_pipeline/main.prpl</a> · <a href="guides/distributed-stages.html">Distributed Stages Guide</a>.</p>
-    </div>
-    <div class="hero-actions">
-      <a class="btn-primary" href="ide/index.html#example=cluster_pipeline">Run Cluster &amp; cap Concurrency in Browser IDE →</a>
-      <a class="btn-secondary" href="ide/index.html#example=jq_streaming">Run Streaming jq + OTel in Browser IDE →</a>
-    </div>
+    <p><a href="benchmarks/benchmark_report.json">Inspect the original scan report</a> or
+    <a href="guides/distributed-stages.html#stage-replay">follow a smaller call line by line</a>.
+    The guide includes commands for running both processes on Linux.</p>
 
     <h2 id="prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + Linear NFA)</h2>
     <p><code>prpl-grep</code> is a ripgrep clone written in PRPL. It uses AVX2/SSE2 SIMD prefiltering and a linear-time Thompson NFA.</p>
@@ -226,8 +246,10 @@ PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream ./cluster_demo</code></p
       <div id="chart-grep-size"></div>
     </div>
     <div class="bench-panel">
-      <h3>Distributed @stage("grep") OpenTelemetry Span Waterfall</h3>
-      <div id="grep-otel-meta" class="otel-meta-header"></div>
+      <h3>How long did each grep call take?</h3>
+      <p>Compare ten sampled calls with the worker times in the
+      <a href="benchmarks/grep_report.json">grep report</a>. Each pair shares one input size and a trace ID.</p>
+      <div id="grep-otel-meta" class="otel-meta-header" data-report='""" + distributed_results.GREP + """'></div>
       <div id="grep-otel-waterfall" class="wf-list"></div>
       <div id="grep-otel-detail" class="otel-detail"></div>
     </div>
@@ -305,12 +327,16 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
     </section>
     """
     toc = [
+        (2, "Generated payments", "ledger-scale"),
+        (2, "Measurements", "taxi-demand"),
+        (2, "Scalar math", "scalar-math"),
+        (2, "Agent terminal", "agent-terminal"),
         (2, "HTTP ping → pong", "http-ping"),
         (2, "Search vectors", "vector-search"),
         (2, "Methodology, Topology & Trade-Offs", "methodology"),
         (2, "1. Head-to-Head Peak RSS & Throughput", "head-to-head"),
         (2, "2. Scrubbable Memory Watermark Timeline", "watermark-timeline"),
-        (2, "3. 2-Container @stage Topology & OTel Waterfall", "distributed-otel"),
+        (2, "3. How long did the worker spend on each call?", "distributed-otel"),
         (2, "4. prpl-grep vs. ripgrep (128 MB SIMD + NFA)", "prpl-grep-vs-ripgrep"),
         (2, "5. Levenshtein: Pure PRPL vs. C/Go/Rust/Zig/Node/Py", "levenshtein-race"),
     ]
@@ -326,10 +352,15 @@ def build_site(out_dir: Path) -> None:
         brand_css(ROOT)
         + (ROOT / "scripts/pages_assets/site.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/lessons.css").read_text(encoding="utf-8")
+        + (ROOT / "scripts/pages_assets/replay.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/vector_db.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/http_ping.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/experiments.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/benchmarks-lab.css").read_text(encoding="utf-8")
+        + (ROOT / "scripts/pages_assets/ledger.css").read_text(encoding="utf-8")
+        + (ROOT / "scripts/pages_assets/demand.css").read_text(encoding="utf-8")
+        + (ROOT / "scripts/pages_assets/math.css").read_text(encoding="utf-8")
+        + (ROOT / "scripts/pages_assets/terminal.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/explore.css").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
@@ -337,7 +368,7 @@ def build_site(out_dir: Path) -> None:
     # Copy external strict-CSP JS modules & Mermaid
     assets_src = ROOT / "scripts" / "pages_assets"
     for js_name in (
-        "site.js", "explore.js", "animations.js", "design_system.js", "pulse_wasm.js", "opentui_rune_wasm.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
+        "site.js", "explore.js", "design_system.js", "pulse_wasm.js", "opentui_rune_wasm.js", "lessons.js", "lessons.json", "replay.js", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
         "benchmark-summary.js", "benchmark-trace.js", "benchmark-grep.js", "benchmark-levenshtein.js",
     ):
         shutil.copy2(assets_src / js_name, out_dir / "assets" / js_name)
@@ -345,17 +376,25 @@ def build_site(out_dir: Path) -> None:
     if mermaid_src.is_file():
         shutil.copy2(mermaid_src, out_dir / "assets" / "mermaid.min.js")
 
-    groups, flat = build_nav_model()
-    write_landing_pages(out_dir, groups, flat)
-    write_experiments(out_dir, groups, flat)
-    write_benchmark_page(out_dir, groups, flat)
-    write_docs(out_dir, groups, flat)
-    write_search_index(out_dir)
+    groups, sections = build_nav_model()
+    write_landing_pages(out_dir, groups, sections)
+    write_experiments(out_dir, groups, sections)
+    write_benchmark_page(out_dir, groups, sections)
+    write_docs(out_dir, groups, sections)
+    write_search_index(out_dir, sections)
     copy_ide(out_dir)
     write_host_files(out_dir)
+    # Keep inbound bookmarks working without adding the old address to search or the sitemap.
+    (out_dir / "guides/language-comparison.html").write_text(
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">\n'
+        '<meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=typed-csv.html">\n'
+        '<title>Validate a CSV field</title></head><body>\n'
+        '<a href="typed-csv.html">Validate a CSV field</a></body></html>\n',
+        encoding="utf-8",
+    )
 
 
-def write_landing_pages(out_dir: Path, groups, flat) -> None:
+def write_landing_pages(out_dir: Path, groups, sections) -> None:
 
     home_body = f"""\
 {render_intro()}
@@ -380,157 +419,60 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
         <h3>12-Chapter Language Book</h3>
         <p>Step-by-step guide from hello world to bounded arenas, streams, OpenAPI HTTP servers, and MCUs.</p>
       </a>
-      <a class="card" href="design-system.html">
-        <span class="card-kicker">Experience Contract &amp; Day-0 Kit</span>
-        <h3>Design System &amp; Live TUI Lab</h3>
-        <p>Runs real PRPL in WebAssembly across TUI, Web, Desktop Slint, Mobile, Embedded LVGL, CH32V003 1-bit, and GPU/CPU fallback.</p>
-      </a>
-      <a class="card" href="pulse.html">
-        <span class="card-kicker">Reference Monitor &amp; Bench App</span>
-        <h3>PRPL Pulse (Live WASM + C11)</h3>
-        <p>Monitors CPU, memory, frames, and power with honest provenance labels and runs 3 checksum-verified Lab workloads in WASM.</p>
+      <a class="card" href="examples/README.html#lab">
+        <span class="card-kicker">Examples</span>
+        <h3>Interactive lab</h3>
+        <p>Compare two views of a thermostat, run PRPL Pulse or edit the WebAssembly experiments.</p>
       </a>
       <a class="card" href="benchmarks.html">
         <span class="eyebrow">Performance Lab</span>
         <h3>15 interactive benchmarks</h3>
-        <p>Reproducible head-to-head workloads vs Qdrant, Bun, VictoriaMetrics, PostgreSQL, and tiktoken with raw JSON receipts.</p>
+        <p>Compare workloads with Qdrant, Bun, VictoriaMetrics, PostgreSQL and Hugging Face tokenizers. Inspect each JSON result.</p>
       </a>
     </div>"""
     (out_dir / "index.html").write_text(
-        page_shell("Home", home_body, "", "index.html", "", groups, flat, []),
+        page_shell("Home", home_body, "", "index.html", "", groups, sections, []),
         encoding="utf-8",
     )
 
-    # 1b. Dedicated Documentation Hub (`site/docs.html`)
-    docs_hub_body = """\
-    <header class="guide-head"><div><h1>PRPL Documentation</h1>
-    <p>Write a function, check its types and run it in the browser.</p>
-    <a class="btn-primary" href="language/01-hello-and-install.html">Start chapter 01 →</a>
-    <a href="examples/README.html">Browse examples</a></div>
-    <svg viewBox="0 0 360 184" role="img" aria-label="PRPL source can run on the VM or compile to WebAssembly and C11.">
-      <g fill="none" stroke="currentColor" stroke-width="1.5">
-        <path d="M22 48h84v92H22z M30 40h84v92h-8 M38 32h84v92h-8"/>
-        <path class="ink" d="M53 74L39 86l14 12m21-24 14 12-14 12m-5-30-10 36"/>
-        <path d="M122 88h50q16 0 16-16V52q0-20 20-20h40m-126 56h126m-76 0q16 0 16 16v20q0 20 20 20h40"/>
-        <path class="ink" d="M240 26l8 6-8 6m0 44 8 6-8 6m0 44 8 6-8 6"/>
-      </g>
-      <g class="ink" fill="currentColor"><circle cx="188" cy="88" r="5"/>
-        <text x="42" y="162">PRPL</text><text x="264" y="38">VM</text>
-        <text x="264" y="94">WASM</text><text x="264" y="150">C11</text></g>
-    </svg></header>
+    docs_hub_body = """
+    <h1>Guides by task</h1>
+    <p>Choose what you want to build. For a first run, start with the
+    <a href="README.html">installation and greeting lesson</a>.</p>
 
-    <h2 id="getting-started">1. Getting Started &amp; Core Syntax</h2>
+    <h2 id="getting-started">Build a tool</h2>
     <div class="cards">
-      <a class="card" href="PRPL-Syntax.html">
-        <span class="eyebrow">Syntax</span>
-        <h3>Complete Syntax Reference</h3>
-        <p>Language grammar, types, operators, patterns, decorators, units, and proofs.</p>
+      <a class="card" href="guides/http-services.html">
+        <h3>Web</h3><p>Send a search request from a browser. Validate the page size on the server and repair a rejected request.</p>
       </a>
-      <a class="card" href="guides/types-and-conversions.html">
-        <span class="eyebrow">Types &amp; Units</span>
-        <h3>Types, Conversions &amp; Validation</h3>
-        <p>Zero-loss Decimal invoices, N-to-kg and C-to-F unit conversions, RFC 3339 dates, and ISO checks.</p>
+      <a class="card" href="guides/typed-csv.html">
+        <h3>Read a CSV file</h3><p>Turn fields into a typed record. Locate a bad value and correct it.</p>
       </a>
-      <a class="card" href="language/index.html">
-        <span class="eyebrow">Book</span>
-        <h3>12-Chapter Language Book</h3>
-        <p>Learn types, slicing, validation, 14 MB caps, streams, units, Z3 proofs, and HTTP services.</p>
-      </a>
-      <a class="card" href="README.html">
-        <span class="eyebrow">Install</span>
-        <h3>Quick Start &amp; Install</h3>
-        <p>Verify the Linux archive, install the compiler, and run your first program.</p>
-      </a>
-      <a class="card" href="guides/production-readiness.html">
-        <span class="eyebrow">Production</span>
-        <h3>Production Readiness Guide</h3>
-        <p>Verified production boundaries, memory ceilings, HTTP/TLS deployment, and benchmarks.</p>
+      <a class="card" href="guides/ffi-and-interop.html">
+        <h3>Share an array</h3><p>Pass data between PRPL and a host application. Check the buffer lifetime.</p>
       </a>
     </div>
-
-    <h2 id="guides-and-reference">2. CLI, Standard Library, Architecture &amp; Tooling</h2>
+    <h2 id="guides-and-reference">Run and inspect a program</h2>
     <div class="cards">
-      <a class="card" href="guides/cli-reference.html">
-        <span class="eyebrow">CLI</span>
-        <h3>CLI Command Reference</h3>
-        <p>Every subcommand: build, run, test, prove, mutate, sec, fmt, spell, lsp, and dap.</p>
-      </a>
-      <a class="card" href="guides/stdlib-reference.html">
-        <span class="eyebrow">Stdlib</span>
-        <h3>Standard Library Reference</h3>
-        <p>All 32 std/* modules and 56 built-ins with backend target matrix (VM, C11, LLVM, WASM, GPU, Embedded).</p>
-      </a>
-      <a class="card" href="guides/http-services.html">
-        <span class="eyebrow">HTTP APIs</span>
-        <h3>HTTP Services &amp; Production APIs</h3>
-        <p>Routes, @group, @validate, @middleware, SSE, TLS, JSON logs, OTel spans, and /metrics.</p>
-      </a>
-      <a class="card" href="dev/ARCHITECTURE_AND_DELIVERY.html">
-        <span class="eyebrow">Architecture</span>
-        <h3>Architecture &amp; Standard Delivery</h3>
-        <p>Crate ownership map, all-backend delivery contract, and automated hook gates.</p>
+      <a class="card" href="guides/observability-otel.html">
+        <h3>Trace a request</h3><p>Compare the spans from the VM and a compiled executable.</p>
       </a>
       <a class="card" href="guides/memory-and-cluster.html">
-        <span class="eyebrow">Runtime</span>
-        <h3>Memory Engines &amp; Cluster</h3>
-        <p>Tree, Slab, Fixed-Slab arenas, Ring/Board MVCC, and distributed @stage contracts.</p>
-      </a>
-      <a class="card" href="guides/decorators-and-quality.html">
-        <span class="eyebrow">Quality</span>
-        <h3>Decorators &amp; Quality Gates</h3>
-        <p>Built-in @decorators, complexity limits, coverage, mutation testing, and spelling.</p>
-      </a>
-      <a class="card" href="guides/security-regression-tests.html">
-        <span class="eyebrow">Security</span>
-        <h3>Security &amp; STRIDE Suite</h3>
-        <p>Capability gating (E015), taint tracking (E016), Landlock/seccomp, and STRIDE controls.</p>
+        <h3>Limit memory use</h3><p>Choose a memory engine and set a budget.</p>
       </a>
       <a class="card" href="guides/editors-and-lsp.html">
-        <span class="eyebrow">Editors</span>
-        <h3>VS Code, Neovim, Vim, LSP &amp; DAP</h3>
-        <p>Configure syntax highlighting, language server completions, hover docs, and DAP debugging.</p>
-      </a>
-      <a class="card" href="guides/packages-and-deps.html">
-        <span class="eyebrow">Packages</span>
-        <h3>Packages, Git Hydration &amp; Releases</h3>
-        <p>Manage pkg.toml manifests, git dependencies, lockfiles, SBOMs, and private mirrors.</p>
+        <h3>Set up an editor</h3><p>Connect your editor to the language server.</p>
       </a>
     </div>
-
-    <h2 id="architecture-and-specs">3. Architecture, Patterns &amp; Targets</h2>
+    <h2 id="architecture-and-specs">Choose a target</h2>
     <div class="cards">
-      <a class="card" href="guides/diagnostics.html">
-        <span class="eyebrow">E001–F009</span>
-        <h3>Diagnostics Catalog</h3>
-        <p>Auto-generated catalog of every error, lint, and runtime fault code.</p>
-      </a>
-      <a class="card" href="guides/config-manifest.html">
-        <span class="eyebrow">Config</span>
-        <h3>Compiler Config Manifest</h3>
-        <p>All compiler limits, spell checks, log levels, and runtime defaults.</p>
-      </a>
-      <a class="card" href="guides/design-patterns.html">
-        <span class="eyebrow">GoF</span>
-        <h3>All 23 Design Patterns</h3>
-        <p>Every classic Gang of Four pattern verified in native C11 and VM.</p>
-      </a>
       <a class="card" href="guides/targets-and-os.html">
-        <span class="eyebrow">Targets</span>
-        <h3>Cross-OS, GPU, WASM &amp; MCUs</h3>
-        <p>Deploy on Linux, macOS, Windows, BSD, SPIR-V/PTX/WGSL, and bare-metal MCUs.</p>
+        <h3>Desktop and server</h3><p>Check which targets you can build and run.</p>
       </a>
-      <a class="card" href="guides/language-comparison.html">
-        <span class="eyebrow">Compare</span>
-        <h3>Language Comparison</h3>
-        <p>Side-by-side comparison against Rust, Go, Python, Zig, and C.</p>
-      </a>
-      <a class="card" href="internals/index.html">
-        <span class="eyebrow">Compiler</span>
-        <h3>Compiler Internals</h3>
-        <p>PIR lowering, arena rewind, Z3 refinement proofs, and backend architecture.</p>
+      <a class="card" href="guides/gpu-and-embedded.html">
+        <h3>GPU and embedded</h3><p>Inspect a shader or build a board object. See which checks need hardware.</p>
       </a>
     </div>
-
     <p><a href="ide/#project=starter">Open the starter in the editor</a>.
     In <code>main.prpl</code>, click inside <code>greet</code> and press <kbd>F12</kbd>.
     The editor opens <code>greeting.prpl</code> at the function that builds your message.</p>
@@ -540,28 +482,34 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
 """ + reference_index() + """
     </details>"""
     docs_hub_toc = [
-        (2, "1. Getting Started & Core Syntax", "getting-started"),
-        (2, "2. CLI, Standard Library, Architecture & Tooling", "guides-and-reference"),
-        (2, "3. Architecture, Patterns & Targets", "architecture-and-specs"),
+        (2, "Build a tool", "getting-started"),
+        (2, "Run and inspect a program", "guides-and-reference"),
+        (2, "Choose a target", "architecture-and-specs"),
         (2, "Run your first program", "starter-heading"),
     ]
     (out_dir / "docs.html").write_text(
-        page_shell("Documentation", docs_hub_body, "", "docs.html", "", groups, flat, docs_hub_toc, ["assets/lessons.js"]),
+        page_shell("Guides by task", docs_hub_body, "", "docs.html", "", groups, sections, docs_hub_toc, ["assets/lessons.js"]),
         encoding="utf-8",
     )
 
 
-def write_benchmark_page(out_dir: Path, groups, flat) -> None:
-    # 2. Interactive Benchmarks & OTel Explorer (`site/benchmarks.html`)
-    (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
-    workspace = ROOT / "examples/vector_db"
-    with zipfile.ZipFile(out_dir / "benchmarks/vector_db.zip", "w") as archive:
+def write_project_archive(out_dir: Path, name: str) -> None:
+    workspace = ROOT / "examples" / name
+    with zipfile.ZipFile(out_dir / "benchmarks" / f"{name}.zip", "w") as archive:
         for path in sorted(workspace.rglob("*")):
-            if public_file(path) and (path.suffix in {".prpl", ".dict", ".toml", ".md"} or path == workspace / "config.json"):
+            monitor = name == "gateway" and path in (workspace/"watch.py", workspace/"prpl_http_observer.h")
+            if public_file(path) and (monitor or path.suffix in {".prpl", ".dict", ".toml", ".md"} or path == workspace / "config.json"):
                 entry = zipfile.ZipInfo(path.relative_to(workspace).as_posix())
                 entry.create_system = 3
                 entry.external_attr = 0o100644 << 16
                 archive.writestr(entry, path.read_bytes())
+
+
+def write_benchmark_page(out_dir: Path, groups, sections) -> None:
+    # 2. Interactive Benchmarks & OTel Explorer (`site/benchmarks.html`)
+    (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
+    for name in ("vector_db", "gateway"):
+        write_project_archive(out_dir, name)
     vector = ROOT / "benchmarks/vector_db"
     shutil.copy2(vector / "media/hnsw.mp4", out_dir / "benchmarks/hnsw.mp4")
     for name in ("traversal.jsonl", "scaling.txt", "soak.txt", "indexed.txt"):
@@ -577,6 +525,9 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
     ):
         shutil.copy2(ROOT / "benchmarks" / suite / name, out_dir / "benchmarks" / name)
     reference = VECTOR_REFERENCE
+    for engine, rows in reviewed_comparison(VECTOR_ALPHA).items():
+        shutil.copy2(VECTOR_ALPHA / (rows[0]["name"] + ".json"),
+                     out_dir / "benchmarks" / f"alpha8-{engine.lower()}.json")
     shutil.copy2(reference / "stages.txt", out_dir / "benchmarks/stages.txt")
     shutil.copy2(reference / "progress.txt", out_dir / "benchmarks/progress.txt")
     shutil.copy2(reference / "qdrant-rest-sq8-m64-ef512.json", out_dir / "benchmarks/reference.json")
@@ -589,14 +540,7 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
     if hashlib.sha256(report.read_bytes()).hexdigest() != hashes[report.name]:
         raise ValueError("Stale HTTP report hash. See benchmarks/http_ping/REVIEW.md")
     shutil.copy2(report, out_dir / "benchmarks/http_ping.json")
-    bench_report_src = ROOT / "benchmarks" / "jq_1gb" / "results" / "benchmark_report.json"
-    if bench_report_src.is_file():
-        (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(bench_report_src, out_dir / "benchmarks" / "benchmark_report.json")
-    grep_report_src = ROOT / "benchmarks" / "grep_rg" / "grep_report.json"
-    if grep_report_src.is_file():
-        (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(grep_report_src, out_dir / "benchmarks" / "grep_report.json")
+    distributed_results.publish(out_dir / "benchmarks")
     gh_report_src = ROOT / "benchmarks" / "jq_1gb" / "results" / "gharchive_report.json"
     if gh_report_src.is_file():
         (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
@@ -606,6 +550,13 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
         (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
         shutil.copy2(lev_report_src, out_dir / "benchmarks" / "levenshtein_report.json")
     copy_alpha6_receipts(ROOT, out_dir)
+    ledger_results.copy_results(ROOT, out_dir)
+    demand_results.copy_results(ROOT, out_dir)
+    math_results.copy_results(ROOT, out_dir)
+    workspace_results.copy_results(ROOT, out_dir)
+    gateway_results.copy_results(ROOT, out_dir)
+    embedded_results.copy_results(ROOT, out_dir)
+    lang_bench_results.copy_results(ROOT, out_dir)
     bench_body, bench_toc = build_benchmarks_html()
     (out_dir / "benchmarks.html").write_text(
         page_shell(
@@ -615,7 +566,7 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
             "benchmarks.html",
             "Benchmarks",
             groups,
-            flat,
+            sections,
             bench_toc,
             extra_scripts=[
                 "assets/benchmarks.js",
@@ -629,13 +580,13 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
     ds_body, ds_toc = build_design_system_html(ROOT)
     (out_dir / "design-system.html").write_text(
         page_shell(
-            "PRPL Design System, Day-0 Kit & Live TUI Lab",
+            "PRPL design system and terminal controls",
             ds_body,
             "",
             "design-system.html",
             "Design System",
             groups,
-            flat,
+            sections,
             ds_toc,
             extra_scripts=["assets/design_system.js"],
         ),
@@ -650,7 +601,7 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
             "pulse.html",
             "Pulse",
             groups,
-            flat,
+            sections,
             pulse_toc,
             extra_scripts=["assets/pulse_wasm.js"],
         ),
@@ -665,7 +616,7 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
             "opentui-rune.html",
             "OpenTUI + Rune",
             groups,
-            flat,
+            sections,
             otui_toc,
             extra_scripts=["assets/opentui_rune_wasm.js"],
         ),
@@ -673,48 +624,30 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
     )
 
 
-def inject_animations(body: str, scripts: list[str]) -> str:
-    markers = (
-        ("<!-- ANIM:memory-backends -->", "memory-backends", "Interactive Memory Backends Simulator"),
-        ("<!-- ANIM:execution-topology -->", "execution-topology", "Interactive Execution Topology Simulator"),
-    )
-    used = False
-    for token, kind, label in markers:
-        if token in body:
-            body = body.replace(
-                token,
-                f'<div class="prpl-anim-lab" data-anim="{kind}" aria-label="{label}"></div>',
-            )
-            used = True
-    if used:
-        scripts.append("assets/animations.js")
-    return body
-
-
 def _copy_docs_assets(out_dir: Path) -> None:
-    docs_assets = ROOT / "docs" / "assets"
-    if not docs_assets.is_dir():
-        return
-    (out_dir / "assets").mkdir(parents=True, exist_ok=True)
-    for img_file in sorted(docs_assets.iterdir()):
-        if public_file(img_file) and img_file.suffix.lower() in {".png", ".svg", ".webp"}:
-            shutil.copy2(img_file, out_dir / "assets" / img_file.name)
+    sample = ROOT / "docs/data/people.csv"
+    if not public_file(sample):
+        raise ValueError("Missing tracked README sample data")
+    (out_dir / "data").mkdir(exist_ok=True)
+    shutil.copy2(sample, out_dir / "data/people.csv")
 
 
-def write_docs(out_dir: Path, groups, flat) -> None:
+def write_docs(out_dir: Path, groups, sections) -> None:
     # 3. Root README.md & PRPL-Syntax.md
     for src_md, out_rel, page_title, crumb in (
         (ROOT / "README.md", "README.html", "Quick Start & Install", "Getting Started"),
         (ROOT / "docs" / "PRPL-Syntax.md", "PRPL-Syntax.html", "Syntax Reference", "Reference"),
     ):
         if src_md.is_file():
-            body, toc = md_to_html(src_md.read_text(encoding="utf-8"), "ide/index.html", md_rel_dir="")
             scripts = []
             if out_rel == "README.html":
+                body, toc = md_to_html(src_md.read_text(encoding="utf-8"), "ide/index.html", source=str(src_md))
                 body += lesson("starter", "Run the starter") + lesson("csv", "Try typed CSV")
                 scripts.append("assets/lessons.js")
+            else:
+                body, toc = syntax_page(src_md)
             (out_dir / out_rel).write_text(
-                page_shell(page_title, body, "", out_rel, crumb, groups, flat, toc, scripts),
+                page_shell(page_title, body, "", out_rel, crumb, groups, sections, toc, scripts),
                 encoding="utf-8",
             )
 
@@ -732,9 +665,7 @@ def write_docs(out_dir: Path, groups, flat) -> None:
             continue
         dst_dir = out_dir / section_name
         dst_dir.mkdir(parents=True, exist_ok=True)
-        for svg_file in sorted(src_dir.glob("*.svg")):
-            if public_file(svg_file):
-                shutil.copy2(svg_file, dst_dir / svg_file.name)
+
         for md_file in sorted(src_dir.glob("*.md")):
             if not public_file(md_file):
                 continue
@@ -744,16 +675,18 @@ def write_docs(out_dir: Path, groups, flat) -> None:
                 "../ide/index.html",
                 md_rel_dir=section_name,
                 include_h1_in_toc=is_book,
+                source=str(md_file),
             )
             title = extract_md_title(md_file)
             rel = f"{section_name}/{md_file.stem}.html"
             scripts = []
-            body = explore_doc(rel, inject_animations(body, scripts))
+            body = explore_doc(rel, guide_figures.render(rel, body))
+            body = site_replay.insert(rel, body, scripts)
             if rel == "guides/typed-csv.html":
                 body += lesson("csv", "Edit the CSV row")
                 scripts.append("assets/lessons.js")
             (dst_dir / f"{md_file.stem}.html").write_text(
-                page_shell(title, body, "../", rel, section_label, groups, flat, toc, scripts),
+                page_shell(title, body, "../", rel, section_label, groups, sections, toc, scripts),
                 encoding="utf-8",
             )
 
@@ -768,7 +701,7 @@ def write_docs(out_dir: Path, groups, flat) -> None:
             shutil.copy2(ex_file, dst)
 
 
-def write_search_index(out_dir: Path) -> None:
+def write_search_index(out_dir: Path, sections: dict[str, str]) -> None:
     for skill in sorted((ROOT / "docs/skills").glob("*/SKILL.md")):
         if public_file(skill):
             destination = out_dir / skill.relative_to(ROOT / "docs")
@@ -777,6 +710,7 @@ def write_search_index(out_dir: Path) -> None:
     # 5. Copy canonical docs/kb.json, LICENSE, llms.txt, and emit complete site-wide search index
     if (ROOT / "LICENSE").is_file():
         shutil.copy2(ROOT / "LICENSE", out_dir / "LICENSE")
+    shutil.copy2(ROOT / "crates/prpl-stdlib/src/iso/UNICODE-LICENSE", out_dir / "UNICODE-LICENSE")
     if (ROOT / "docs" / "llms.txt").is_file():
         shutil.copy2(ROOT / "docs" / "llms.txt", out_dir / "llms.txt")
     (out_dir / "docs").mkdir(parents=True, exist_ok=True)
@@ -787,6 +721,8 @@ def write_search_index(out_dir: Path) -> None:
         if "ide" in html_page.parts or "vendor" in html_page.parts:
             continue
         rel_href = html_page.relative_to(out_dir).as_posix()
+        if rel_href not in sections:
+            continue
         raw_html = html_page.read_text(encoding="utf-8")
         tm = re.search(r"<title>([^<]+)</title>", raw_html)
         ptitle = html.unescape(tm.group(1)).replace(" — PRPL Docs", "") if tm else rel_href
@@ -796,7 +732,7 @@ def write_search_index(out_dir: Path) -> None:
         body_part = re.sub(r"<footer[^>]*>.*?</footer>", "", body_part, flags=re.S)
         snippet = tag_re.sub(" ", body_part)
         snippet = re.sub(r"\s+", " ", html.unescape(snippet)).strip()[:24000]
-        search_index.append({"title": ptitle, "href": rel_href, "text": snippet})
+        search_index.append({"title": ptitle, "href": rel_href, "section": sections[rel_href], "text": snippet})
     (out_dir / "assets" / "search_index.json").write_text(
         json.dumps(search_index, indent=2) + "\n", encoding="utf-8"
     )
@@ -880,7 +816,7 @@ def check_links(site_dir: Path) -> list[str]:
             target = match.group(1)
             if target.startswith(("http://", "https://", "#", "mailto:", "data:")):
                 continue
-            target_path = (html_file.parent / target.split("#", 1)[0]).resolve()
+            target_path = (html_file.parent / re.split(r"[?#]", target, maxsplit=1)[0]).resolve()
             if not target_path.exists():
                 broken.append(f"{html_file.relative_to(site_dir)} -> {target}")
     return broken

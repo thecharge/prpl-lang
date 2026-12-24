@@ -1,0 +1,16 @@
+// lesson: Two routes connect the same stations. Add their weights before multiplying by passenger counts. Solve a diagonal system to recover the inputs.
+use `std/sparse` as sp
+
+let routes = sp.csr(2, 2, [0, 0], [1, 1], [2.0, 3.0])
+print(routes.data)
+print(sp.matvec(routes, [1.0, 2.0]))
+let fares = sp.csr(2, 2, [0, 1], [0, 1], [2.0, 3.0])
+let ticket_counts = sp.cg(fares, [4.0, 9.0], 1.0e-12, 4)
+print(ticket_counts.solution)
+print(ticket_counts.iterations)
+print(ticket_counts.residual)
+// expect: [5.0]
+// expect: [10.0, 0.0]
+// expect: [2.0, 3.0]
+// expect: 1
+// expect: 0.0

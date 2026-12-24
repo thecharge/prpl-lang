@@ -159,6 +159,7 @@ typedef struct prpl_slab_t {
     uint16_t handle_to_slot[PRPL_SLAB_MAX_SLOTS];
     uint16_t slot_to_handle[PRPL_SLAB_MAX_SLOTS];
     uint8_t handle_active[PRPL_SLAB_MAX_SLOTS];
+    uint32_t generation[PRPL_SLAB_MAX_SLOTS];
     uint8_t data[PRPL_SLAB_MAX_SLOTS][PRPL_SLAB_SLOT_BYTES];
     size_t ram_budget_bytes;
     size_t live_ram_bytes;
@@ -180,11 +181,14 @@ uint16_t prpl_slab_probe_simd(const uint8_t ctrl16[16], uint8_t want_state);
 prpl_backend_kind_t prpl_select_backend(size_t avg_alloc_bytes, bool long_lived);
 
 bool prpl_slab_init(prpl_slab_t *slab, size_t ram_budget_bytes, const char *spill_path);
+/* Nonnegative handles are opaque and valid until their region is released.
+   The low bits address the indirection table, not a physical slot. */
 int prpl_slab_alloc(prpl_slab_t *slab, uint16_t owner_pkg, uint32_t region_id, const void *payload,
                     size_t len, bool pinned);
 void prpl_slab_pause_region(prpl_slab_t *slab, uint32_t region_id);
 bool prpl_slab_read(prpl_slab_t *slab, int slot_idx, void *out_buf, size_t len);
 size_t prpl_slab_compact_step(prpl_slab_t *slab, size_t max_moves);
+/* Lower quantile of the latest PRPL_SLAB_PAUSE_SAMPLES successful operations. */
 uint64_t prpl_slab_pause_percentile_ns(const prpl_slab_t *slab, unsigned pct_x10);
 void prpl_slab_free_region(prpl_slab_t *slab, uint32_t region_id);
 void prpl_slab_destroy(prpl_slab_t *slab);

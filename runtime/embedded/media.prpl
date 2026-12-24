@@ -1,0 +1,64 @@
+/// One request in a reserved region. Unit zero starts at the region's aligned base.
+/// Use the configured page size for flash or the reported logical sector size for a card.
+/// buffer_bytes is the actual available space in the caller's separate data buffer.
+export type MediaSpan = { unit_bytes: int, units: int, start: int, length: int, buffer_bytes: int }
+
+export enum MediaOp { CheckPage, ProgramPage, ReadSector }
+
+export enum MediaStatus { Ok, Invalid, Protected, Short, Fault }
+
+/// completed counts confirmed data bytes. A failing program may have changed additional bytes.
+export type MediaResult = { status: MediaStatus, completed: int }
+
+fn media_valid(span: MediaSpan): bool {
+    if span.unit_bytes < 1 || span.units < 1 || span.start < 0 { return false }
+    if span.length < 0 || span.length > span.buffer_bytes { return false }
+    if span.units > div(9223372036854775807, span.unit_bytes) { return false }
+    let size = span.units * span.unit_bytes
+    return span.start <= size && span.length <= size - span.start
+}
+
+fn media_step_failed(op: MediaOp, done: int, size: int, result: int): MediaResult {
+    let count = op is MediaOp.CheckPage? 0: done
+    if result == -1 && !(op is MediaOp.ReadSector) { return { status: MediaStatus.Protected, completed: count } }
+    if result >= 0 && result < size && !(op is MediaOp.CheckPage) {
+        return { status: MediaStatus.Short, completed: done + result }
+    }
+    return { status: MediaStatus.Fault, completed: count }
+}
+
+fn media_walk(span: MediaSpan, op: MediaOp, step: fn(MediaOp, int, int, int, int): int): MediaResult {
+    let mut done = 0
+    for done < span.length {
+        let address = span.start + done
+        let unit = div(address, span.unit_bytes)
+        let offset = address % span.unit_bytes
+        let space = span.unit_bytes - offset
+        let remaining = span.length - done
+        let size = space < remaining? space: remaining
+        let result = step(op, unit, offset, size, done)
+        if result != size { return media_step_failed(op, done, size, result) }
+        done = done + size
+    }
+    return { status: MediaStatus.Ok, completed: done }
+}
+
+/// step receives operation, page number, offset in page, size and source buffer offset.
+/// CheckPage verifies protection, alignment and erased state without writes.
+/// ProgramPage must recheck protection and confirm completion. Neither action may erase.
+/// Return the confirmed size, -1 for protection or another negative value for failure.
+/// Serialize both passes with the same stable source buffer and a bounded driver deadline.
+export fn qspi_program(span: MediaSpan, step: fn(MediaOp, int, int, int, int): int): MediaResult {
+    if !media_valid(span) { return { status: MediaStatus.Invalid, completed: 0 } }
+    let checked = media_walk(span, MediaOp.CheckPage, step)
+    if !(checked.status is MediaStatus.Ok) { return checked }
+    return media_walk(span, MediaOp.ProgramPage, step)
+}
+
+/// ReadSector loads a full sector into driver scratch space before copying the selected bytes.
+/// step receives operation, sector number, offset in sector, size and destination buffer offset.
+/// Return bytes actually copied or a negative error. Never publish bytes from a failed sector.
+export fn sdmmc_read(span: MediaSpan, step: fn(MediaOp, int, int, int, int): int): MediaResult {
+    if !media_valid(span) { return { status: MediaStatus.Invalid, completed: 0 } }
+    return media_walk(span, MediaOp.ReadSector, step)
+}

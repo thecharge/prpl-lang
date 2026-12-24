@@ -1,0 +1,132 @@
+namespace w3_blood
+
+@overflow(wrap)
+fn mix64(x0: u64) -> u64 {
+    let x = x0
+    x = x ^ (x >> 30u64)
+    x = x * 0xbf58476d1ce4e5b9u64
+    x = x ^ (x >> 27u64)
+    x = x * 0x94d049bb133111ebu64
+    x = x ^ (x >> 31u64)
+    x
+}
+
+fn hex64(v: u64) -> str {
+    let digits = "0123456789abcdef"
+    let b = std.bytes.Bytes.with_capacity(16u64)
+    let i: u64 = 0u64
+    while i < 16u64 {
+        let shift = (15u64 - i) * 4u64
+        let d = (v >> shift) & 15u64
+        b.push_byte(digits.byte(d))
+        i = i + 1u64
+    }
+    try { b.to_str()? } catch { std.Malformed { .. } => "" }
+}
+
+@overflow(wrap)
+fn run_ledger(n_txns: i64) -> (i64, i64, i64, u64) {
+    let max_bal: i64 = 1000000000000i64
+    let max_supply: i64 = max_bal * 4096i64
+    let balances: Vec<i64> = Vec.with_capacity(4096u64)
+    let nonces: Vec<i64> = Vec.with_capacity(4096u64)
+    let frozen: Vec<u8> = Vec.with_capacity(4096u64)
+    let j: u64 = 0u64
+    while j < 4096u64 {
+        balances.push(10000i64)
+        nonces.push(0i64)
+        frozen.push(0u8)
+        j = j + 1u64
+    }
+    let supply: i64 = 4096i64 * 10000i64
+    let rng: u64 = 0xCAFEBABE12345678u64
+    let accepted: i64 = 0i64
+    let rejected: i64 = 0i64
+    let chain: u64 = 0x517CC1B727220A95u64
+
+    let i: i64 = 0i64
+    while i < n_txns {
+        rng = rng * 6364136223846793005u64 + 1442695040888963407u64
+        let op = (rng >> 32u64) % 100u64
+        let from = (rng >> 40u64) & 4095u64
+        rng = rng * 6364136223846793005u64 + 1442695040888963407u64
+        let to = (rng >> 32u64) & 4095u64
+        let amt = (((rng >> 44u64) % 5000u64) + 1u64).to_i64()
+
+        if (i & 63i64) == 0i64 {
+            rejected = rejected + 1i64
+            i = i + 1i64
+            continue
+        }
+
+        if op < 70u64 {
+            let bf = balances[from]
+            let bt = balances[to]
+            if from == to || frozen[from] != 0u8 || frozen[to] != 0u8 || bf < amt || bt > max_bal - amt {
+                rejected = rejected + 1i64
+            } else {
+                let nbf = bf - amt
+                balances[from] = nbf
+                balances[to] = bt + amt
+                nonces[from] = nonces[from] + 1i64
+                accepted = accepted + 1i64
+                chain = mix64(chain ^ i.to_u64() ^ (from << 12u64) ^ (to << 24u64) ^ amt.to_u64() ^ nbf.to_u64())
+            }
+        } else if op < 82u64 {
+            let bt = balances[to]
+            if frozen[to] != 0u8 || bt > max_bal - amt || supply > max_supply - amt {
+                rejected = rejected + 1i64
+            } else {
+                balances[to] = bt + amt
+                supply = supply + amt
+                nonces[from] = nonces[from] + 1i64
+                accepted = accepted + 1i64
+                chain = mix64(chain ^ i.to_u64() ^ (to << 24u64) ^ amt.to_u64() ^ supply.to_u64())
+            }
+        } else if op < 92u64 {
+            let bf = balances[from]
+            if frozen[from] != 0u8 || bf < amt {
+                rejected = rejected + 1i64
+            } else {
+                balances[from] = bf - amt
+                supply = supply - amt
+                nonces[from] = nonces[from] + 1i64
+                accepted = accepted + 1i64
+                chain = mix64(chain ^ i.to_u64() ^ (from << 12u64) ^ amt.to_u64() ^ supply.to_u64())
+            }
+        } else if op < 96u64 {
+            frozen[to] = 1u8
+            nonces[from] = nonces[from] + 1i64
+            accepted = accepted + 1i64
+            chain = mix64(chain ^ i.to_u64() ^ (to << 24u64) ^ 0xF1u64)
+        } else {
+            frozen[to] = 0u8
+            nonces[from] = nonces[from] + 1i64
+            accepted = accepted + 1i64
+            chain = mix64(chain ^ i.to_u64() ^ (to << 24u64) ^ 0xF0u64)
+        }
+        i = i + 1i64
+    }
+
+    let check_supply: i64 = 0i64
+    let k: u64 = 0u64
+    while k < 4096u64 {
+        let b = balances[k]
+        assert b >= 0i64 && b <= max_bal
+        check_supply = check_supply + b
+        k = k + 1u64
+    }
+    assert check_supply == supply
+    (accepted, rejected, supply, chain)
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let n_txns: i64 = 1000000i64
+    if args.len() > 0u64 {
+        n_txns = try { std.num.parse_i64(args[0u64])? } catch { std.Malformed { .. } => 1000000i64, std.Overflow { .. } => 1000000i64 }
+    }
+    let (accepted, rejected, supply, chain) = run_ledger(n_txns)
+    let out = "W3 txns=${n_txns} accepted=${accepted} rejected=${rejected} supply=${supply} chain=${hex64(chain)}\n"
+    std.sys.Stdio.write_out(out)?
+}

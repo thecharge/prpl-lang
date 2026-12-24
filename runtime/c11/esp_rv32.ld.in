@@ -1,0 +1,36 @@
+/* C3 code and data windows alias. The first 64 KiB belongs to code alone. */
+ENTRY(reset)
+MEMORY {
+    IRAM (rx) : ORIGIN = @IRAM@, LENGTH = 64K
+    DRAM (rw) : ORIGIN = @DRAM@ + 64K, LENGTH = 192K
+}
+SECTIONS {
+    .iram0.text : {
+        KEEP(*(.vectors))
+        *(.text.reset)
+        *(.text .text.*)
+        . = ALIGN(16);
+    } > IRAM
+    .dram0.data : {
+        *(.rodata .rodata.* .srodata .srodata.*)
+        . = ALIGN(8);
+        __data_start = .;
+        __global_pointer$ = . + 0x800;
+        *(.data .data.* .sdata .sdata.*)
+        . = ALIGN(8);
+    } > DRAM
+    .bss (NOLOAD) : ALIGN(8) {
+        __bss_start = .;
+        KEEP(*(.bss.prpl_fixed_slab))
+        *(.bss .bss.* .sbss .sbss.* COMMON)
+        . = ALIGN(4);
+        __bss_end = .;
+    } > DRAM
+    .stack ORIGIN(DRAM) + LENGTH(DRAM) - @STACK@ (NOLOAD) : {
+        __stack_bottom = .;
+        . += @STACK@;
+        __stack_top = .;
+    } > DRAM
+    ASSERT(reset == ORIGIN(IRAM) + 128, "Incorrect ESP interrupt table")
+    ASSERT(__bss_end <= __stack_bottom, "ESP static storage overlaps stack")
+}

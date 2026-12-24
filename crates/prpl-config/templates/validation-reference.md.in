@@ -1,0 +1,16 @@
+## Look up and validate identifiers
+
+Import `std/iso`. The [country example](#std-iso) shows when to use a lookup.
+The VM, native C11, optimized C11, LLVM and browser VM run the examples covering these calls.
+Embedded targets still need a separate check.
+A valid format alone cannot confirm account ownership, mailbox access or phone service.
+
+| Call and result | What PRPL checks or returns |
+| --- | --- |
+{rows}
+Check `is ValidationError` on a fallible result or choose a recovery action with `or`.
+An invalid constant or a field read before recovery stops compilation.
+
+| Compiler code | Meaning |
+| --- | --- |
+{diagnostics}

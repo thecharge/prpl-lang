@@ -32,5 +32,5 @@ fn empty_collection(name: text, vectors: VectorParams, settings: HnswConfig, qua
             graph: old.graph, settings: settings
         }
     }
-    return { name: name, vectors: vectors, segments: new_segments(configured_limits().segment_count), identifiers: board.open(storage_options(StorageMode.Dense)), fields: board.open(storage_options(StorageMode.Interned)), quantile: quantile, scale: board.open(), postings: board.open(), count: 0, active: 0, version: 0, graph: board.open(), settings: settings }
+    return { name: name, vectors: vectors, segments: new_segments(configured_limits().segment_count), identifiers: board.open(storage_options(StorageMode.Exclusive)), fields: board.open(storage_options(StorageMode.Interned)), quantile: quantile, scale: board.open(), postings: board.open(), count: 0, active: 0, version: 0, graph: board.open(), settings: settings }
 }

@@ -1,6 +1,6 @@
 # Pinned lightweight local deep-assurance toolchain container (Task 7.1)
 # Bundles MIT/Apache-2.0/BSD tools for formal verification, sanitizers, mutation, and multi-target E2E.
-FROM rust:1.93-slim AS carcara-builder
+FROM rust:1.96-slim AS carcara-builder
 
 ARG CARCARA_REV=7043482ea0335e4146a13449e264299fbb904e8b
 
@@ -47,8 +47,9 @@ ARG ZIG_VERSION=0.14.0
 ARG Z3_VERSION=4.13.4
 ARG CVC5_VERSION=1.5.0
 ARG CARCARA_REV=7043482e
-ARG WASMTIME_VERSION=29.0.1
+ARG WASMTIME_VERSION=52.0.1
 ARG MULL_VERSION=0.35.0
+ARG MOLD_VERSION=3.1.0
 ARG QUINT_VERSION=0.22.4
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -56,11 +57,12 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LC_ALL=C.UTF-8 \
     PATH="/opt/zig:/usr/local/bin:/usr/bin:/bin" \
     VK_ICD_FILENAMES="/usr/share/vulkan/icd.d/lvp_icd.json" \
-    PRPL_TOOLCHAIN_PINNED="zig=${ZIG_VERSION} z3=${Z3_VERSION} cvc5=${CVC5_VERSION} carcara=${CARCARA_REV} wasmtime=${WASMTIME_VERSION} mull=${MULL_VERSION} quint=${QUINT_VERSION}"
+    PRPL_TOOLCHAIN_PINNED="zig=${ZIG_VERSION} z3=${Z3_VERSION} cvc5=${CVC5_VERSION} carcara=${CARCARA_REV} wasmtime=${WASMTIME_VERSION} mull=${MULL_VERSION} mold=${MOLD_VERSION} quint=${QUINT_VERSION}"
 
-# Base OS packages + sanitizers + CBMC + QEMU + Lavapipe + Mull (zero leftover apt caches)
+# Base OS packages + sanitizers + CBMC + QEMU + Lavapipe + Mull + ccache (zero leftover apt caches)
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
+        ccache \
         curl \
         unzip \
         xz-utils \
@@ -94,6 +96,9 @@ RUN work="$(mktemp -d)" \
     && unzip -q "$work"/cvc5.zip -d "$work"/cvc5 && install -m 0755 "$work"/cvc5/*/bin/cvc5 /usr/local/bin/cvc5 \
     && curl -fsSL "https://github.com/bytecodealliance/wasmtime/releases/download/v${WASMTIME_VERSION}/wasmtime-v${WASMTIME_VERSION}-x86_64-linux.tar.xz" -o "$work"/wasmtime.tar.xz \
     && tar -xJf "$work"/wasmtime.tar.xz -C "$work" && install -m 0755 "$work"/wasmtime-v${WASMTIME_VERSION}-x86_64-linux/wasmtime /usr/local/bin/wasmtime \
+    && curl -fsSL "https://github.com/rui314/mold/releases/download/v${MOLD_VERSION}/mold-${MOLD_VERSION}-x86_64-linux.tar.gz" -o "$work"/mold.tar.gz \
+    && tar -xzf "$work"/mold.tar.gz -C "$work" && install -m 0755 "$work"/mold-${MOLD_VERSION}-x86_64-linux/bin/mold /usr/local/bin/mold \
+    && ln -sf /usr/local/bin/mold /usr/local/bin/ld.mold \
     && npm install -g --no-audit --no-fund "@informalsystems/quint@${QUINT_VERSION}" \
     && npm cache clean --force \
     && rm -rf "$work" /root/.npm

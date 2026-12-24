@@ -1,131 +1,13 @@
-//! Pattern binding, `is` target matching, lexical scope lookup/mutation, and `any()` synthesis.
+//! Pattern binding, `is` target matching, lexical scope lookup/mutation, and record factories.
 
 use super::{Control, Vm};
 use crate::value::{Value, size_deep_value};
 use indexmap::IndexMap;
 use prpl_syntax::ast::{
-    Expr, GuardScalar, IsTarget, LimitBound, ListPatItem, Pattern, RecPatField, RecordFieldInit,
-    TypeExpr,
+    Expr, GuardScalar, IsTarget, ListPatItem, Pattern, RecPatField, RecordFieldInit, TypeExpr,
 };
 
 impl Vm<'_> {
-    fn next_rand(&mut self) -> u64 {
-        let mut x = self.rng_state;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        self.rng_state = x;
-        x
-    }
-
-    fn gen_any_for_limits(
-        &mut self,
-        base: &TypeExpr,
-        lo: Option<&LimitBound>,
-        hi: Option<&LimitBound>,
-    ) -> Value {
-        if let TypeExpr::Named { path, .. } = base
-            && path.last().map(String::as_str) == Some("text")
-        {
-            let min_len = match lo {
-                Some(LimitBound::Int(v)) => usize::try_from((*v).max(0)).unwrap_or(0),
-                _ => 0,
-            };
-            let max_len = match hi {
-                Some(LimitBound::Int(v)) => usize::try_from((*v).max(0)).unwrap_or(16),
-                _ => min_len.max(16),
-            };
-            let span = max_len.saturating_sub(min_len) + 1;
-            let len = min_len + (usize::try_from(self.next_rand()).unwrap_or(0) % span.max(1));
-            let mut s = String::with_capacity(len);
-            for _ in 0..len {
-                let c = b'a' + u8::try_from(self.next_rand() % 26).unwrap_or(0);
-                s.push(c as char);
-            }
-            return Value::Text(s);
-        }
-        let lo_i = match lo {
-            Some(LimitBound::Int(v)) => *v,
-            _ => -100,
-        };
-        let hi_i = match hi {
-            Some(LimitBound::Int(v)) => *v,
-            _ => 100,
-        };
-        if lo_i >= hi_i {
-            return Value::Int(lo_i);
-        }
-        let span = u128::from(lo_i.abs_diff(hi_i)) + 1;
-        let off = u64::try_from(u128::from(self.next_rand()) % span).unwrap_or(0);
-        Value::Int(lo_i.wrapping_add(off.cast_signed()))
-    }
-
-    pub(super) fn gen_any_int(&mut self) -> Value {
-        let r = self.next_rand() % 201;
-        Value::Int(r.cast_signed() - 100)
-    }
-
-    pub(super) fn gen_any_for_type(&mut self, te: &TypeExpr) -> Value {
-        match te {
-            TypeExpr::Limits { base, lo, hi, .. } => {
-                self.gen_any_for_limits(base, lo.as_ref(), hi.as_ref())
-            }
-            TypeExpr::Named { path, .. } => {
-                let name = path.last().map_or("", String::as_str);
-                match name {
-                    "int" | "i64" | "i32" | "u64" | "u32" | "usize" => self.gen_any_int(),
-                    "float" | "f64" | "f32" => {
-                        let r =
-                            f64::from(u32::try_from(self.next_rand() % 1000).unwrap_or(0)) / 10.0;
-                        Value::Float(r)
-                    }
-                    "bool" => Value::Bool(self.next_rand().is_multiple_of(2)),
-                    "text" => {
-                        let len = usize::try_from(self.next_rand() % 8).unwrap_or(0) + 1;
-                        let mut s = String::with_capacity(len);
-                        for _ in 0..len {
-                            s.push(
-                                (b'a' + u8::try_from(self.next_rand() % 26).unwrap_or(0)) as char,
-                            );
-                        }
-                        Value::Text(s)
-                    }
-                    other => {
-                        if let Some(td) = self.records.get(other).cloned() {
-                            self.gen_any_for_type(&td.ty)
-                        } else {
-                            Value::Int(0)
-                        }
-                    }
-                }
-            }
-            TypeExpr::Record(fields) => {
-                let mut map = IndexMap::new();
-                for f in fields {
-                    let v = self.gen_any_for_type(&f.ty);
-                    map.insert(f.name.clone(), v);
-                }
-                Value::Record(map)
-            }
-            TypeExpr::Optional(inner) => {
-                if self.next_rand().is_multiple_of(4) {
-                    Value::Null
-                } else {
-                    self.gen_any_for_type(inner)
-                }
-            }
-            TypeExpr::List(inner) => {
-                let n = usize::try_from(self.next_rand() % 4).unwrap_or(0);
-                let mut xs = Vec::with_capacity(n);
-                for _ in 0..n {
-                    xs.push(self.gen_any_for_type(inner));
-                }
-                Value::List(xs)
-            }
-            _ => Value::Int(0),
-        }
-    }
-
     pub(super) fn eval_factory_record(
         &mut self,
         te: &TypeExpr,
@@ -242,14 +124,30 @@ impl Vm<'_> {
         }
     }
 
+    pub(super) fn lexical_scopes(&self) -> impl Iterator<Item = &super::Bindings<Value>> {
+        let first = self.call_base.max(self.globals_index);
+        self.scopes[first..]
+            .iter()
+            .rev()
+            .chain(self.scopes[..first].get(self.globals_index))
+    }
+
+    pub(super) fn lexical_value(&self, name: &str) -> Option<&Value> {
+        self.lexical_scopes().find_map(|scope| scope.get(name))
+    }
+
     pub(super) fn lookup(&self, name: &str) -> Option<Value> {
-        self.scopes.iter().rev().find_map(|s| s.get(name).cloned())
+        self.lexical_value(name).cloned()
     }
 
     pub(super) fn assign_var(&mut self, name: &str, val: Value) {
         let promoted_bytes = size_deep_value(&val);
         let depth = self.scopes.len();
         for (rev_idx, scope) in self.scopes.iter_mut().rev().enumerate() {
+            let index = depth - rev_idx - 1;
+            if index < self.call_base.max(self.globals_index) && index != self.globals_index {
+                continue;
+            }
             if let Some(slot) = scope.get_mut(name) {
                 *slot = val;
                 // S-MEM-5: assigning into an older scope promotes the value's bytes out of the current scope
@@ -283,7 +181,7 @@ impl Vm<'_> {
                 None | Some(Value::Null) => field.optional,
                 Some(value) => matches!(
                     (field.guard_scalar(), value),
-                    (Some(GuardScalar::Text), Value::Text(_))
+                    (Some(GuardScalar::Text), Value::Text(_) | Value::JsonText(_))
                         | (Some(GuardScalar::Bool), Value::Bool(_))
                         | (Some(GuardScalar::Int), Value::Int(_))
                         | (Some(GuardScalar::Float), Value::Float(_))
@@ -349,7 +247,7 @@ pub(super) fn match_is_target(
 pub(super) fn is_any_call(expr: &Expr) -> bool {
     matches!(
         expr,
-        Expr::Call { callee, .. }
-            if matches!(callee.as_ref(), Expr::Ident { name, .. } if name == "any")
+        Expr::Call { callee, args, .. }
+            if args.is_empty() && matches!(callee.as_ref(), Expr::Ident { name, .. } if name == "any")
     )
 }

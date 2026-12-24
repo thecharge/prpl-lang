@@ -14,6 +14,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "../../crates/prpl-backend-c11/c_src/http_authority.c"
 #include "../../crates/prpl-backend-c11/c_src/http_fixed.c"
 
 static const char get[] = "GET /ok HTTP/1.1\r\nHost: localhost\r\n\r\n";

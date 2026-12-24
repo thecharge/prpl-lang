@@ -1,0 +1,31 @@
+station,minute,tenths
+"Port, East",0,128
+Hill,0,40
+"Port, East",1,114
+Hill,1,39
+"Port, East",2,116
+Hill,2,
+Ridge,2,-8
+Valley,3,111
+Hill,1,98
+Hill,3,bad
+Hill,-1,85
+Hill,3,9999
+"Port, East",3,134
+"Port, East",4,136
+Hill,4,36
+"Port, East",5,122
+Hill,5,35
+"Port, East",6,124
+"Port, East",7,142
+"Port, East",7,143
+"Port, East",8,144
+Hill,8,32
+"Port, East",9,130
+"Port, East",10,132
+Hill,10,30
+"Port, East",11,150
+"Port, East",12,152
+"Port, East",13,138
+"Port, East",14,140
+"Port, East",15,158

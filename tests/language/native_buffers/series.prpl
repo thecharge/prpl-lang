@@ -1,0 +1,7 @@
+export fn next_values(values: int[]): int[] {
+    let mut result: int[] = []
+    for value in values {
+        result = result.push(value + 1)
+    }
+    return result
+}

@@ -10,7 +10,7 @@ use prpl_diag::{Diagnostic, Severity};
 use prpl_pkg::ComplianceConfig;
 use prpl_stdlib::{BUILTINS, STD_MODULES};
 use prpl_syntax::ast::Item;
-use prpl_syntax::{format_source, parse};
+use prpl_syntax::{format_source_checked, parse};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -80,6 +80,16 @@ pub(crate) fn analyze_with_spelling(
     issues: &[prpl_spell::SpellIssue],
     scope: crate::project::Scope,
 ) -> (Vec<Diagnostic>, Vec<Value>) {
+    if let Some(path) = crate::spelling::file_path(uri)
+        && crate::project::is_manifest(&path)
+    {
+        let errors = prpl_pkg::manifest::parse_runtime_settings(text, &path.display().to_string())
+            .err()
+            .map(|error| *error)
+            .into_iter()
+            .collect();
+        return format_diagnostics(uri, text, errors, &[]);
+    }
     let mut parsed = parse(text, uri);
     parsed.diags.extend(scope.link(&mut parsed.program));
     let mut diags = parsed.diags;
@@ -103,11 +113,31 @@ pub(crate) fn analyze_with_spelling(
         let last = text.split('\n').count();
         diags.retain(|d| d.line <= last && d.span.is_none_or(|span| span.end <= text.len()));
     }
+    format_diagnostics(uri, text, diags, issues)
+}
+
+fn format_diagnostics(
+    uri: &str,
+    text: &str,
+    mut diags: Vec<Diagnostic>,
+    issues: &[prpl_spell::SpellIssue],
+) -> (Vec<Diagnostic>, Vec<Value>) {
     let mut starts = vec![0];
     starts.extend(text.match_indices('\n').map(|(offset, _)| offset + 1));
     let mut lsp_diags: Vec<_> = diags
         .iter()
-        .map(|diag| diagnostic_json(diag, &diagnostic_range(text, &starts, diag)))
+        .map(|diag| {
+            if let Some(source) = crate::project::diagnostic_uri(&diag.file)
+                && source != uri {
+                let mut value = diagnostic_json(diag, &line_range(0,0,0));
+                value["relatedInformation"] = json!([{
+                    "location": { "uri": source, "range": line_range(diag.line.saturating_sub(1),0,0) },
+                    "message": diag.message
+                }]);
+                return value;
+            }
+            diagnostic_json(diag, &diagnostic_range(text, &starts, diag))
+        })
         .collect();
     for issue in issues {
         let diag = issue.to_diagnostic();
@@ -444,7 +474,12 @@ pub fn build_cross_file_rename(
 
 /// Build full-document canonical formatting edit (`textDocument/formatting`).
 pub fn build_format_edits(text: &str) -> Vec<Value> {
-    let formatted = format_source(text);
+    if !parse(text, "<editor>").diags.is_empty() {
+        return Vec::new();
+    }
+    let Ok(formatted) = format_source_checked(text, "<editor>") else {
+        return Vec::new();
+    };
     if formatted == text {
         return Vec::new();
     }

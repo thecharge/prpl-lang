@@ -43,83 +43,71 @@ fn parse_header_val(src: &str, key: &str) -> Option<String> {
     })
 }
 
-fn run_node_wasi(wasm_path: &Path, env_pairs: &[(&str, &str)], args: &[String]) -> (bool, String) {
+fn run_node_wasi(wasm_path: &Path, env: &[(String, String)]) -> std::process::Output {
+    // Capture guest stderr separately from Node's own WASI warnings.
     let script = r"
-const fs = require('fs');
+const fs = require('node:fs');
 const { WASI } = require('node:wasi');
-const wasmPath = process.argv[1];
-const progArgs = JSON.parse(process.argv[2]);
-const envMap = JSON.parse(process.argv[3]);
+const [path, errors, result, ...pairs] = process.argv.slice(1);
+const env = Object.create(null);
+for (let i = 0; i < pairs.length; i += 2) env[pairs[i]] = pairs[i + 1];
 const wasi = new WASI({
-  version: 'preview1',
-  args: ['prpl', ...progArgs],
-  env: envMap,
+  version: 'preview1', args: ['prpl'], env, returnOnExit: true,
+  stderr: fs.openSync(errors, 'wx'),
 });
-const bytes = fs.readFileSync(wasmPath);
-(async () => {
-  const { instance } = await WebAssembly.instantiate(bytes, wasi.getImportObject());
-  const code = wasi.start(instance);
-  process.exit(typeof code === 'number' ? code : 0);
-})().catch((e) => { console.error(e); process.exit(1); });
+const moduleBytes = new WebAssembly.Module(fs.readFileSync(path));
+const instance = new WebAssembly.Instance(moduleBytes, wasi.getImportObject());
+const code = wasi.start(instance);
+fs.writeFileSync(result, String(code), { flag: 'wx' });
+process.exitCode = code;
 ";
-    let args_json = format!(
-        "[{}]",
-        args.iter()
-            .map(|a| format!("`{}`", a.replace('\\', "\\\\").replace('"', "\\\"")))
-            .collect::<Vec<_>>()
-            .join(",")
-    );
-    let env_json = format!(
-        "{{{}}}",
-        env_pairs
-            .iter()
-            .map(|(k, v)| format!("\"{k}\":\"{v}\""))
-            .collect::<Vec<_>>()
-            .join(",")
-    );
-    let out = Command::new("node")
-        .args([
-            "-e",
-            script,
-            wasm_path.to_str().expect("path"),
-            &args_json,
-            &env_json,
-        ])
+    let dir = tempdir().expect("WASI stderr directory");
+    let errors = dir.path().join("stderr");
+    let result = dir.path().join("exit");
+    let mut out = Command::new("node")
+        .args(["-e", script])
+        .arg(wasm_path)
+        .arg(&errors)
+        .arg(&result)
+        .args(env.iter().flat_map(|(key, value)| [key, value]))
         .output()
         .expect("run node:wasi");
-    (
-        out.status.success(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-    )
+    // A Node startup failure can otherwise look like a PRPL exit with status 1.
+    let code =
+        fs::read_to_string(result).unwrap_or_else(|e| panic!("WASI host failed: {e}: {out:?}"));
+    assert_eq!(out.status.code(), Some(code.parse().expect("WASI status")));
+    out.stderr = fs::read(errors).unwrap_or_else(|e| panic!("WASI host failed: {e}: {out:?}"));
+    out
 }
 
-fn run_browser_wasm(wasm_path: &Path) -> (i32, String) {
-    let script = r"
-const fs = require('fs');
-const bytes = fs.readFileSync(process.argv[1]);
-(async () => {
-  const { instance } = await WebAssembly.instantiate(bytes, {});
-  let rc = 0;
-  try {
-    rc = instance.exports.prpl_main();
-  } catch (_trap) {
-    rc = instance.exports.prpl_exit_code ? (instance.exports.prpl_exit_code() || 2) : 2;
-  }
-  const ptr = instance.exports.prpl_stdout_ptr();
-  const len = instance.exports.prpl_stdout_len();
-  const out = Buffer.from(instance.exports.memory.buffer, ptr, len).toString('utf8');
-  process.stdout.write(out);
-  process.exit(rc);
-})().catch((e) => { console.error(e); process.exit(1); });
-";
-    let out = Command::new("node")
-        .args(["-e", script, wasm_path.to_str().expect("path")])
+fn run_browser_wasm(wasm_path: &Path) -> std::process::Output {
+    let runner = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/hooks/engine_wasm.mjs");
+    Command::new("node")
+        .arg(runner)
+        .arg(wasm_path)
         .output()
-        .expect("run browser wasm");
-    (
-        out.status.code().unwrap_or(1),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-    )
+        .expect("run browser wasm")
+}
+
+fn compare_execution(program: &str, vm: &prpl_vm::VmOutcome, guest: &std::process::Output) {
+    let mut errors = vm.stderr.clone();
+    if let Some(fault) = &vm.fault {
+        errors.push_str(&format!(
+            prpl_diag::cli_message!(fault_location),
+            fault.code, fault.message, fault.line
+        ));
+        errors.push('\n');
+    } else if let Some(message) = &vm.exit_message {
+        errors.push_str(message);
+        errors.push('\n');
+    }
+    assert_eq!(
+        guest.status.code(),
+        Some(vm.exit_code),
+        "{program}: {guest:?}"
+    );
+    assert_eq!(guest.stdout, vm.stdout.as_bytes(), "{program} stdout");
+    assert_eq!(guest.stderr, errors.as_bytes(), "{program} stderr");
 }
 
 #[test]
@@ -198,9 +186,7 @@ print(`cubes={sum}`)
     assert!(report.wasm_bytes > 64);
 
     let vm_out = run_program(&parsed.program, &VmConfig::default());
-    let (ok, wasi_stdout) = run_node_wasi(&wasi_path, &[], &[]);
-    assert!(ok);
-    assert_eq!(wasi_stdout, vm_out.stdout);
+    compare_execution("cubes WASI", &vm_out, &run_node_wasi(&wasi_path, &[]));
     assert_eq!(vm_out.stdout, "cubes=225\n");
 
     // Browser freestanding wasm32-unknown-unknown: zero imports, exact stdout parity!
@@ -217,9 +203,65 @@ print(`cubes={sum}`)
         br_rep.imports.is_empty(),
         "browser wasm must have 0 imports"
     );
-    let (rc, br_stdout) = run_browser_wasm(&browser_path);
-    assert_eq!(rc, 0);
-    assert_eq!(br_stdout, vm_out.stdout);
+    compare_execution("cubes browser", &vm_out, &run_browser_wasm(&browser_path));
+}
+
+#[test]
+fn nested_validation_and_handled_reductions_reach_both_wasm_runtimes() {
+    let source = include_str!("../../../tests/wasm/nested_validation.prpl");
+    let file = "nested_validation.prpl";
+    let parsed = parse(source, file);
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let checked = check_program(&parsed.program, file);
+    let pir = lower_program(&parsed.program, &checked);
+    let output = run_program(&parsed.program, &VmConfig::default());
+    assert_eq!(output.exit_code, 0);
+    assert_eq!(output.stdout, "rows[1].samples[1][1]\nok\n3\n");
+
+    let dir = tempdir().unwrap();
+    let wasi_path = dir.path().join("validation.wasi.wasm");
+    let report = compile_wasm_via_llvm(
+        &pir,
+        WasmTarget::WasiP2,
+        WasiCapabilities::default(),
+        &wasi_path,
+    )
+    .expect("compile nested validation for WASI");
+    assert!(report.forbidden_imports.is_empty());
+    compare_execution(file, &output, &run_node_wasi(&wasi_path, &[]));
+    let browser_path = dir.path().join("validation.browser.wasm");
+    check_browser_wasm_case(&pir, file, &browser_path, &output);
+}
+
+#[test]
+fn dynamic_reductions_report_the_same_fault_in_wasm() {
+    let fixture = include_str!("../../../tests/wasm/reduction_fault.prpl");
+    for op in ["xs.sum()", "sum(xs)", "mean(xs)"] {
+        let file = "reduction_fault.prpl";
+        let parsed = parse(&fixture.replace("xs.sum()", op), file);
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let checked = check_program(&parsed.program, file);
+        assert!(
+            !checked.diags.iter().any(|d| d.code.starts_with('E')),
+            "{:?}",
+            checked.diags
+        );
+        let pir = lower_program(&parsed.program, &checked);
+        let vm = run_program(&parsed.program, &VmConfig::default());
+        let fault = vm.fault.as_ref().expect("dynamic reduction must fault");
+        assert_eq!(
+            (vm.exit_code, vm.stdout.as_str(), fault.code, fault.line),
+            (2, "", "F003", 3)
+        );
+        let dir = tempdir().expect("temporary directory");
+        let wasi = dir.path().join("reduction.wasi.wasm");
+        let report =
+            compile_wasm_via_llvm(&pir, WasmTarget::WasiP2, WasiCapabilities::default(), &wasi)
+                .expect("compile dynamic reduction for WASI");
+        assert!(report.forbidden_imports.is_empty());
+        compare_execution(op, &vm, &run_node_wasi(&wasi, &[]));
+        check_browser_wasm_case(&pir, op, &dir.path().join("reduction.browser.wasm"), &vm);
+    }
 }
 
 fn parse_cluster_budget(dir: &Path) -> Option<u64> {
@@ -251,8 +293,7 @@ fn check_browser_wasm_case(
     pir: &prpl_pir::PirModule,
     rel: &str,
     out_path: &Path,
-    vm_exit: i32,
-    vm_stdout: &str,
+    vm: &prpl_vm::VmOutcome,
 ) {
     let br_rep = compile_wasm_via_llvm(
         pir,
@@ -262,9 +303,7 @@ fn check_browser_wasm_case(
     )
     .unwrap_or_else(|e| panic!("browser wasm compile failed for {rel}: {e}"));
     assert!(br_rep.imports.is_empty());
-    let (rc, br_stdout) = run_browser_wasm(out_path);
-    assert_eq!(rc == 0, vm_exit == 0, "browser exit mismatch for {rel}");
-    assert_eq!(br_stdout, vm_stdout, "browser stdout mismatch for {rel}");
+    compare_execution(rel, vm, &run_browser_wasm(out_path));
 }
 
 fn verify_wasm_case(
@@ -339,19 +378,13 @@ fn verify_wasm_case(
     if let Some(b) = budget {
         env_pairs.push(("PRPL_MEM_BUDGET".to_owned(), b.to_string()));
     }
-    let env_refs: Vec<(&str, &str)> = env_pairs
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.as_str()))
-        .collect();
-    let (ok, wasi_stdout) = run_node_wasi(&wasi_path, &env_refs, &[]);
-    assert_eq!(ok, vm_out.exit_code == 0, "WASI exit mismatch for {rel}");
-    assert_eq!(wasi_stdout, vm_out.stdout, "WASI stdout mismatch for {rel}");
+    compare_execution(&rel, &vm_out, &run_node_wasi(&wasi_path, &env_pairs));
 
     if needs_env {
         return (1, 0);
     }
     let br_path = out_dir.join(format!("c{idx}.browser.wasm"));
-    check_browser_wasm_case(&pir, &rel, &br_path, vm_out.exit_code, &vm_out.stdout);
+    check_browser_wasm_case(&pir, &rel, &br_path, &vm_out);
     (1, 1)
 }
 

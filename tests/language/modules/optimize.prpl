@@ -1,0 +1,18 @@
+// lesson: A sensor reads one unit at rest. Fit a straight line to three observations. Find the input that makes the fitted reading equal five.
+use `std/optimize` as opt
+
+fn reading(x: float, p: float[]): float {
+    return p[0] * x + p[1]
+}
+
+let samples = [0.0, 1.0, 2.0]
+let observed = [1.0, 3.0, 5.0]
+let fit = opt.curve_fit(reading, samples, observed, [0.0, 0.0], 1.0e-8, 64)
+let p = fit.solution
+print(round(p[0]))
+print(round(p[1]))
+let found = opt.brentq(x => reading(x, p) - 5.0, 0.0, 3.0, 1.0e-10, 64)
+print(round(found.root))
+// expect: 2
+// expect: 1
+// expect: 2

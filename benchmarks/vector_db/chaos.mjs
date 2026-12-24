@@ -78,9 +78,14 @@ async function verify(port) {
   assert.equal(info.result.points_count,acknowledged.length);
   assert.equal(info.result.payload_schema.group.points,acknowledged.length);
   assert.ok(!Object.hasOwn(info.result.payload_schema,"obsolete"));
-  const restored = await send(port,"POST",points,JSON.stringify({ids:acknowledged.map(p=>p.id),with_payload:true}),200);
+  const restored = await send(port,"POST",points,JSON.stringify({ids:acknowledged.map(p=>p.id),with_payload:true,with_vector:true}),200);
   assert.equal(restored.result.length,acknowledged.length);
-  for (const row of restored.result) assert.equal(row.payload.verified,row.id%2===0 ? true : undefined);
+  assert.deepEqual(restored.result.map(row=>row.id).sort((a,b)=>a-b),acknowledged.map(row=>row.id));
+  for (const row of restored.result) {
+    assert.deepEqual(row.vector,acknowledged[row.id].vector);
+    assert.equal(row.payload.group,acknowledged[row.id].payload.group);
+    assert.equal(row.payload.verified,row.id%2===0 ? true : undefined);
+  }
   assert.match(await sendRaw(port,"GET",points+"/1","",200),/"serial"\s*:\s*18446744073709551615[,}]/);
   const filtered = {query:point(10).vector,filter:{must:[{key:"group",match:{value:"even"}}]}};
   const subset = (await send(port,"POST",points+"/query",JSON.stringify(filtered),200)).result.points;

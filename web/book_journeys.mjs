@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const people = readFileSync(new URL("../docs/data/people.csv", import.meta.url), "utf8");
+const events = readFileSync(new URL("../docs/data/events.jsonl", import.meta.url), "utf8");
 
 async function expectLesson(page, lesson) {
   const output = page.locator("#output");
@@ -12,10 +13,11 @@ async function expectLesson(page, lesson) {
   assert.ok(text.includes(lesson.output.trimEnd()), `${lesson.id}: ${text}`);
   const project = await page.evaluate(() => {
     const { currentProject, files } = window.__PRPL_IDE__.state;
-    return { id: currentProject.id, source: files["scratch.prpl"], people: files["data/people.csv"] };
+    return { id: currentProject.id, source: files["scratch.prpl"], people: files["data/people.csv"], events: files["data/events.jsonl"] };
   });
   assert.equal(project.id, "examples", lesson.id);
   assert.equal(project.people, people, lesson.id);
+  assert.equal(project.events, events, lesson.id);
   assert.equal(project.source.trimEnd(), lesson.code.trimEnd(), lesson.id);
 }
 

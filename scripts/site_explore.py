@@ -40,7 +40,12 @@ def showcase():
           <a href="{slug.replace('-', '_')}/main.prpl">Source</a></div></div>""")
         tabs.append(f'<button type="button" aria-controls="view-{slug}" aria-pressed="{str(i == 0).lower()}">'
                     f'{poster}<span>{name}</span></button>')
-    return f"""<section class="ex-gallery" aria-label="Interactive WebAssembly examples">
+    return f"""<p><a href="../guides/http-services.html">Web</a> · Build a search form and validate requests in a compiled server.</p>
+    <p>Browse the <a href="#source-library">source library</a> to read and copy a program.</p>
+    <h2 id="lab">Interactive lab</h2>
+    <p><a href="../design-system.html">Climate controls</a> · <a href="../pulse.html">PRPL Pulse</a> ·
+    <a href="../opentui-rune.html">OpenTUI and Rune</a></p>
+    <section class="ex-gallery" aria-label="Interactive WebAssembly examples">
     {''.join(slides)}<div class="ex-select" hidden>{''.join(tabs)}</div></section>"""
 
 
@@ -95,8 +100,9 @@ def chapter_map(body):
     if not links or len(links) != chapters.count("<li>"):
         raise ValueError("Incomplete book index")
     cards = []
-    for i, (url, name) in enumerate(links, 1):
-        cards.append(f'<li><a href="{url}"><small>{i:02}</small><strong>{name}</strong><span aria-hidden="true">↗</span></a></li>')
+    for url, name in links:
+        number = Path(url).stem.split("-", 1)[0]
+        cards.append(f'<li><a href="{url}"><small>{number}</small><strong>{name}</strong><span aria-hidden="true">↗</span></a></li>')
     return f"""{title}<p>Follow the lessons in order, or open a chapter to edit its examples in the browser.</p>
     <h2 id="chapters">Chapters</h2><nav aria-label="Book chapters"><ol class="chapter-grid">{''.join(cards)}</ol></nav>"""
 
@@ -106,13 +112,14 @@ def explore_doc(rel, body):
         return body.replace("</h1>", "</h1>" + showcase() + source_library(), 1)
     if rel == "language/index.html":
         return chapter_map(body)
-    if re.match(r"language/\d\d-", rel):
-        links = sorted(path for path in (ROOT / "docs/language").glob("[0-9][0-9]-*.md") if public_file(path))
+    if re.match(r"language/\d\d[a-z]?-", rel):
+        links = sorted(path for path in (ROOT / "docs/language").glob("[0-9][0-9]*.md") if public_file(path))
         markers = []
-        for i, path in enumerate(links, 1):
+        for path in links:
+            number = path.stem.split("-", 1)[0]
             current = ' aria-current="page"' if path.stem == Path(rel).stem else ''
             name = html.escape(path.read_text().splitlines()[0].lstrip("# "))
-            markers.append(f'<a href="{path.stem}.html" title="{name}" aria-label="{name}"{current}>{i:02}</a>')
+            markers.append(f'<a href="{path.stem}.html" title="{name}" aria-label="{name}"{current}>{number}</a>')
         return body.replace("</h1>", '</h1><nav aria-label="Chapter navigation" class="chapter-steps">'
                             + "".join(markers) + "</nav>", 1)
     return body

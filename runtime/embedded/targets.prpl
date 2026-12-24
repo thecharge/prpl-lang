@@ -1,0 +1,75 @@
+use `std/queue`
+
+/// Seven-bit target address phase. The adapter enforces the deadline independently of foreground polling.
+/// Only Stretch permits the adapter to hold the clock. Drop the decision on STOP or repeated START.
+export enum I2cAction { Ignore, Stretch, Receive, Transmit, Refuse, Timeout, Fault }
+
+export type I2cDecision = { action: I2cAction, reading: bool, start_us: int, limit_us: int, last_us: int }
+
+fn i2c_ready(reading: bool): I2cAction {
+    return reading? I2cAction.Transmit: I2cAction.Receive
+}
+
+/// wire contains the seven address bits followed by the controller's read bit.
+export fn i2c_target_address(address: int, wire: int, limit_us: int, now_us: int, ready: bool): I2cDecision {
+    let base = { action: I2cAction.Fault, reading: false, start_us: now_us, last_us: now_us, limit_us: limit_us }
+    if address < 8 || address > 119 || wire < 0 || wire > 255 { return base }
+    if !tick_valid(now_us) || limit_us < 0 || limit_us >= 2147483648 { return base }
+    if div(wire, 2) != address { return { ...base, action: I2cAction.Ignore } }
+    let reading = wire % 2 == 1
+    let busy = limit_us == 0? I2cAction.Refuse: I2cAction.Stretch
+    return { ...base, reading: reading, action: ready? i2c_ready(reading): busy }
+}
+
+/// Retry from the original start time. A late response cannot reopen the transaction.
+export fn i2c_target_resume(state: I2cDecision, now_us: int, ready: bool): I2cDecision {
+    if !(state.action is I2cAction.Stretch) { return state }
+    let failed = { ...state, action: I2cAction.Fault }
+    if tick_elapsed(state.last_us, now_us) == null { return failed }
+    let elapsed = tick_elapsed(state.start_us, now_us) or return failed
+    let active = ready? i2c_ready(state.reading): I2cAction.Stretch
+    let result = elapsed >= state.limit_us? I2cAction.Timeout: active
+    return { ...state, last_us: now_us, action: result }
+}
+
+/// One full-duplex transaction per chip-select assertion. One serialized owner per target.
+/// The target sends its fixed reply from the first byte on each selection.
+export type SpiTarget = { mode: int, reply: int[], filler: int, received: Ring<int>, selected: Ring<int> }
+
+export type SpiCapture = { bytes: int[], missing: int, extra: int }
+
+export fn spi_target(mode: int, reply: int[], filler: int): SpiTarget? {
+    if mode < 0 || mode > 3 || filler < 0 || filler > 255 { return null }
+    if len(reply) < 1 || len(reply) > 65535 || !valid_octets(reply) { return null }
+    let received: Ring<int> = queue.ring(len(reply))
+    let selected: Ring<int> = queue.ring(1)
+    return { mode: mode, reply: reply, filler: filler, received: received, selected: selected }
+}
+
+/// A duplicate assertion is an error and must not restart the frame.
+export fn spi_target_select(target: SpiTarget, mode: int): bool {
+    if mode != target.mode || queue.len(target.selected) != 0 { return false }
+    queue.push(target.selected, 0)
+    return true
+}
+
+/// Count excess bytes without overwriting the captured prefix. Refuse clocks while deselected.
+export fn spi_target_byte(target: SpiTarget, value: int): int? {
+    if value < 0 || value > 255 || queue.len(target.selected) == 0 { return null }
+    let index = queue.len(target.received)
+    if index == len(target.reply) {
+        let extra = queue.items(target.selected)[0]
+        if extra < 4294967295 { queue.push(target.selected, extra + 1) }
+        return target.filler
+    }
+    queue.push(target.received, value)
+    return target.reply[index]
+}
+
+/// Deassertion ends the frame even when no byte arrived.
+export fn spi_target_release(target: SpiTarget): SpiCapture? {
+    let extra = queue.pop(target.selected) or return
+    let bytes = queue.items(target.received)
+    for i in 0..len(bytes) { queue.pop(target.received) }
+    return { bytes: bytes, missing: len(target.reply) - len(bytes), extra: extra }
+}

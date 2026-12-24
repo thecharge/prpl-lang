@@ -351,12 +351,24 @@ MUST_FAIL = json.loads(Path(__file__).with_name("rejected.json").read_text())
 # ---------------------------------------------------------------- main
 
 
+def fixture_failures(rules, name):
+    failures = 0
+    for case in Path(__file__).with_name(name).read_text().splitlines():
+        expected, snippet = case.split("\t")
+        ok, _ = parses(rules, snippet)
+        if expected not in ("accept", "reject") or ok != (expected == "accept"):
+            failures += 1
+            print(f"{name} FAIL expected {expected}: {snippet!r}")
+    return failures
+
+
 def main(argv):
     if len(argv) < 3:
         print(__doc__)
         return 2
     rules = load_grammar(argv[1])
-    failures = 0
+    fixtures = ["record_types.tsv", "integer_ops.tsv", "import_aliases.tsv", "value_rules.tsv"]
+    failures = sum(fixture_failures(rules, name) for name in fixtures)
     total_blocks = 0
     for path in argv[2:]:
         md = read_text(path)

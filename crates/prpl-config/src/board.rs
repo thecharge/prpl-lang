@@ -1,6 +1,6 @@
 //! External selectable MCU board definitions (`boards/*.toml` or `board.toml`).
 //!
-//! Silicon support (`esp32c3`, `esp32c6`, `stm32f4`, `stm32h7`, `rp2040`, `ch32v003`,
+//! Silicon support (`esp32c3`, `esp32c6`, `esp32c61`, `stm32f4`, `stm32h7`, `rp2040`, `ch32v003`,
 //! `ch32v307`) is built into the compiler; physical pinouts and named ports (`led`,
 //! `button`, `uart0`, `i2c0`, `spi0`, `pwm0`, `adc0`) live in external TOML files
 //! selected via `[build] board = "..."` in `pkg.toml` or a local `board.toml`.
@@ -9,9 +9,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+mod ports;
+
 /// Built-in freestanding MCU silicon targets supported by PRPL.
 pub const SUPPORTED_MCUS: &[&str] = &[
-    "esp32c3", "esp32c6", "stm32f4", "stm32h7", "rp2040", "ch32v003", "ch32v307",
+    "esp32c3", "esp32c6", "esp32c61", "stm32f4", "stm32h7", "rp2040", "ch32v003", "ch32v307",
 ];
 
 /// Top-level external board definition parsed from a TOML file.
@@ -26,6 +28,18 @@ pub struct BoardDefinition {
     /// Named multi-pin peripheral ports (e.g. `uart0`, `i2c0`, `spi0`, `pwm0`).
     #[serde(default)]
     pub ports: BTreeMap<String, PortSpec>,
+    /// Relocatable driver objects relative to this board's TOML file.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub drivers: BTreeMap<String, PathBuf>,
+}
+
+/// One resolution pass for package requirements and board routing.
+#[derive(Debug, Default)]
+pub struct BoardSelection {
+    /// Path of the selected definition and its checked declarations.
+    pub board: Option<(PathBuf, BoardDefinition)>,
+    /// Required driver functions per named port.
+    pub required: BTreeMap<String, Vec<String>>,
 }
 
 /// `[board]` metadata and hardware resource bounds.
@@ -44,6 +58,9 @@ pub struct BoardMeta {
     pub ram_bytes: u64,
     /// Total flash storage in bytes.
     pub flash_bytes: u64,
+    /// RAM reserved by the board startup code for the stack, if specified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack_bytes: Option<u64>,
 }
 
 /// Named GPIO pin entry under `[pins]`.
@@ -66,12 +83,20 @@ pub struct PinSpec {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PortSpec {
-    /// Peripheral kind (`"uart"`, `"i2c"`, `"spi"`, `"pwm"`, `"adc"`).
+    /// Controller class or bus protocol, checked against the selected MCU.
     pub kind: String,
-    /// UART TX pin.
+    /// Single channel for an analog or PWM port.
+    pub pin: Option<u16>,
+    /// RS-485 driver enable.
+    pub de: Option<u16>,
+    /// Nominal CAN rate in bits per second.
+    pub bitrate: Option<u32>,
+    /// CAN FD data phase rate in bits per second.
+    pub data_bitrate: Option<u32>,
+    /// Serial or CAN TX pin.
     #[serde(default)]
     pub tx: Option<u16>,
-    /// UART RX pin.
+    /// Serial or CAN RX pin.
     #[serde(default)]
     pub rx: Option<u16>,
     /// UART baud rate.
@@ -116,6 +141,8 @@ impl PortSpec {
             ("mosi", self.mosi),
             ("miso", self.miso),
             ("cs", self.cs),
+            ("pin", self.pin),
+            ("de", self.de),
         ] {
             if let Some(p) = pin {
                 out.push((sig, p));
@@ -132,12 +159,11 @@ impl PortSpec {
             .map(|(sig, p)| format!("{sig}=GPIO{p}"))
             .collect::<Vec<_>>()
             .join(", ");
-        let rate = match (self.baud, self.freq_hz) {
-            (Some(b), _) => format!(" @ {b} baud"),
-            (_, Some(f)) => format!(" @ {f} Hz"),
-            _ => String::new(),
-        };
-        format!("{} ({pins}){rate}", self.kind.to_uppercase())
+        let kind = self.kind.to_uppercase();
+        if pins.is_empty() {
+            return kind;
+        }
+        format!("{kind} ({pins}){}", self.rate_summary())
     }
 }
 
@@ -161,6 +187,11 @@ impl std::fmt::Display for BoardError {
 impl std::error::Error for BoardError {}
 
 impl BoardDefinition {
+    /// Validate one explicit board without falling back to an ancestor or a different preset.
+    pub fn from_file(path: &Path) -> Result<Self, BoardError> {
+        load_board(path.to_path_buf()).map(|(_, board)| board)
+    }
+
     /// Parse a board definition from TOML text.
     pub fn parse(toml_src: &str) -> Result<Self, BoardError> {
         let def: Self = toml::from_str(toml_src)
@@ -189,8 +220,30 @@ impl BoardDefinition {
                 self.board.name
             ));
         }
+        if self
+            .board
+            .stack_bytes
+            .is_some_and(|s| s == 0 || s >= self.board.ram_bytes)
+        {
+            errors.push(format!(
+                "board '{}' must leave RAM for data after reserving a positive stack_bytes",
+                self.board.name
+            ));
+        }
         let mut owners: BTreeMap<u16, String> = BTreeMap::new();
         for (name, spec) in &self.pins {
+            if !matches!(
+                spec.mode.as_str(),
+                "output"
+                    | "input"
+                    | "input_pullup"
+                    | "input_pulldown"
+                    | "analog"
+                    | "pwm"
+                    | "open_drain"
+            ) {
+                errors.push(format!("board.{name} has unknown pin mode '{}'", spec.mode));
+            }
             if let Some(prev) = owners.insert(spec.pin, format!("board.{name}")) {
                 errors.push(format!(
                     "GPIO{} pin conflict on board '{}': claimed by both {} and board.{}",
@@ -198,17 +251,8 @@ impl BoardDefinition {
                 ));
             }
         }
-        for (port_name, port) in &self.ports {
-            for (sig, pin) in port.signal_pins() {
-                let owner = format!("board.{port_name}.{sig}");
-                if let Some(prev) = owners.insert(pin, owner.clone()) {
-                    errors.push(format!(
-                        "GPIO{} pin conflict on board '{}': claimed by both {} and {}",
-                        pin, self.board.name, prev, owner
-                    ));
-                }
-            }
-        }
+        self.validate_ports(&mut owners, &mut errors);
+        self.validate_reserved_pins(&owners, &mut errors);
         errors
     }
 
@@ -251,35 +295,75 @@ impl BoardDefinition {
     /// Discover and load the active board TOML for a source file (`[build] board` in
     /// `pkg.toml`, or a local `board.toml` in the project directory).
     pub fn discover_for_file(source_path: &Path) -> Option<(PathBuf, Self)> {
-        let start = if source_path.is_dir() {
-            source_path
+        Self::resolve_for_file(source_path).ok().flatten()
+    }
+
+    /// Resolve the nearest declaration. A broken selection must never choose another target.
+    pub fn resolve_for_file(source_path: &Path) -> Result<Option<(PathBuf, Self)>, BoardError> {
+        Ok(Self::selection(source_path)?.board)
+    }
+
+    /// Retain the package's driver requirements even if the board lives in a parent directory.
+    pub fn selection(source_path: &Path) -> Result<BoardSelection, BoardError> {
+        let mut selected = BoardSelection::default();
+        let absolute = std::path::absolute(source_path).map_err(|e| {
+            BoardError::Validation(format!("Cannot resolve {}: {e}", source_path.display()))
+        })?;
+        let start = if absolute.is_dir() {
+            absolute.as_path()
         } else {
-            source_path.parent()?
+            absolute.parent().unwrap_or(&absolute)
         };
         for dir in start.ancestors() {
             let pkg_path = dir.join(prpl_constants::MANIFEST_FILE);
-            if pkg_path.is_file()
-                && let Ok(raw) = std::fs::read_to_string(&pkg_path)
-                && let Ok(manifest) = toml::from_str::<crate::manifest::Manifest>(&raw)
-                && let Some(board_rel) = manifest.build.board
-            {
-                let board_path = dir.join(board_rel);
-                if let Ok(board_raw) = std::fs::read_to_string(&board_path)
-                    && let Ok(def) = Self::parse(&board_raw)
-                {
-                    return Some((board_path, def));
+            if declared(&pkg_path)? {
+                let raw = read_board_input(&pkg_path)?;
+                let manifest = toml::from_str::<crate::manifest::Manifest>(&raw)
+                    .map_err(|e| BoardError::InvalidToml(format!("{}: {e}", pkg_path.display())))?;
+                for (port, hooks) in manifest.build.drivers {
+                    selected.required.entry(port).or_default().extend(hooks);
+                }
+                if let Some(board_rel) = manifest.build.board {
+                    selected.board = Some(load_board(dir.join(board_rel))?);
+                    return Ok(selected);
                 }
             }
-            let local_board = dir.join("board.toml");
-            if local_board.is_file()
-                && let Ok(board_raw) = std::fs::read_to_string(&local_board)
-                && let Ok(def) = Self::parse(&board_raw)
-            {
-                return Some((local_board, def));
+            let local_board = dir.join(prpl_constants::embedded::BOARD_FILE);
+            if declared(&local_board)? {
+                selected.board = Some(load_board(local_board)?);
+                return Ok(selected);
             }
         }
-        None
+        Ok(selected)
     }
+}
+
+fn declared(path: &Path) -> Result<bool, BoardError> {
+    match path.symlink_metadata() {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(BoardError::Validation(format!(
+            "Cannot inspect {}: {e}",
+            path.display()
+        ))),
+    }
+}
+
+fn read_board_input(path: &Path) -> Result<String, BoardError> {
+    if !path.is_file() {
+        return Err(BoardError::Validation(format!(
+            "Expected a file at {}",
+            path.display()
+        )));
+    }
+    std::fs::read_to_string(path)
+        .map_err(|e| BoardError::Validation(format!("Cannot read {}: {e}", path.display())))
+}
+
+fn load_board(path: PathBuf) -> Result<(PathBuf, BoardDefinition), BoardError> {
+    let def = BoardDefinition::parse(&read_board_input(&path)?)
+        .map_err(|e| BoardError::Validation(format!("{}: {e}", path.display())))?;
+    Ok((path, def))
 }
 
 #[cfg(test)]

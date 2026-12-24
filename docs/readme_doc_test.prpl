@@ -1,19 +1,19 @@
-fn double(n: int): int {
-    return n * 2
+fn corrected_total(readings: int[], index: int, replacement: int): int {
+    let corrected = [...readings[..index], replacement, ...readings[index + 1..]]
+    return corrected.sum()
 }
 
-/// ## Verified Native Math and Functions
-/// PRPL compiles typed functions directly to native machine code through strict ISO C11.
-/// Every integer operation checks overflow automatically and traps `F002` instead of wrapping.
-/// You can run the same source file on the VM or as a standalone native binary.
+/// ## Repair a sensor total
+/// A sensor recorded 300 instead of 30. The third reading has index two.
+/// Copy the readings on each side of the error and insert the corrected value between them.
+/// The test checks the new total and confirms the original reading stays available.
 @doc(`00-readme/01-functions`)
 test `compiled native functions` {
-    let mut total = 0
-    for i in 1..5 {
-        total += double(i)
-    }
-    assert(total == 20, `sum of doubles is 20`)
-    print(`total = {total}`)
+    let readings = [10, 20, 300, 40]
+    let total = corrected_total(readings, 2, 30)
+    assert(total == 100)
+    assert(readings[2] == 300)
+    print(`original={readings.sum()} corrected={total}`)
 }
 
 type Person = {
@@ -22,7 +22,8 @@ type Person = {
     city: text = `unknown`
 }
 
-/// ## Verified CSV Validation at Native Speed
+/// ## Validate rows from a CSV file
+/// Save [the sample data](docs/data/people.csv) as `data/people.csv` beside this test.
 /// External files return opaque `Data` that cannot be used until validated with `as`.
 /// A single `type` declaration defines field bounds, text lengths, and default values.
 /// Invalid rows return a typed error that you handle explicitly with `or`.

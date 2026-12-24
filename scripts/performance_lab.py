@@ -24,6 +24,28 @@ def chart(title, unit, rows):
             f'<tbody>{body}</tbody></table></div>')
 
 
+def comparison_charts(engines):
+    imports = [
+        (name + " · " + label, rows[0][field], "100,000 points")
+        for field, label in (("upload", "upload"), ("uploadAndIndex", "upload and index"))
+        for name, rows in engines.items()
+    ]
+    memory = [(name, rows[0]["peakKiB"] / 1024, f'{rows[0]["peakKiB"]:,} KiB')
+              for name, rows in engines.items()]
+    tables = [chart("Import time", "Seconds", imports), chart("Peak resident memory", "MiB", memory)]
+    for title, unit, field, scale in (("Tail latency", "p99 in milliseconds", "p99_time", 1000),
+                                     ("Throughput", "Requests per second", "rps", 1),
+                                     ("Recall at ten", "Percent", "recall", 100)):
+        samples = []
+        for pair in zip(*engines.values(), strict=True):
+            for name, row in zip(engines, pair, strict=True):
+                clients = "1 client" if row["parallel"] == 1 else "100 clients"
+                label = f'{name} · {clients} · ef {row["ef"]}'
+                samples.append((label, row[field] * scale, "5,000 queries"))
+        tables.append(chart(title, unit, samples))
+    return "".join(tables)
+
+
 def span_chart(receipt, title="10K · inclusive worker time"):
     lines = receipt.split("stage calls inclusive_ns mean_us\n")[1].split("index_active_ns ")[0]
     rows = []

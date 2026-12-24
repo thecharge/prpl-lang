@@ -23,6 +23,27 @@ fn run_checked(src: &str) -> String {
 }
 
 #[test]
+fn nested_consumers_resume_their_lexical_scope() {
+    let src = r"fn rows(): yield int {
+    let total = 99
+    yield 2
+    yield total
+}
+fn sum(): int {
+    let mut total = 1
+    for x in rows() {
+        for y in rows() {
+            total = total + x + y
+        }
+    }
+    return total
+}
+print(sum())
+";
+    assert_eq!(run_checked(src), "405\n");
+}
+
+#[test]
 fn task_13_1_backtick_template_literals_multiline_quotes_and_escapes() {
     let src = r#"let name = `Ada`
 let raw = `C:\\Users\\\{name}\\n"raw" & 'PRPL'`

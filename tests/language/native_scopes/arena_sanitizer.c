@@ -19,6 +19,11 @@ static void check_admission(void) {
     assert(prpl_http_choose(workers, 1, 0) == 1);
     atomic_store(&workers[0].clients, 0);
     assert(prpl_http_choose(workers, 1, 0) == 0);
+    atomic_store(&workers[1].clients, 0);
+    assert(prpl_http_choose(workers, 2, 1) == 1);
+    atomic_store(&workers[1].clients, 1);
+    assert(prpl_http_choose(workers, 2, 1) == 0);
+    atomic_store(&workers[1].clients, PRPL_HTTP_CONNECTIONS - 1);
     atomic_store(&workers[0].clients, PRPL_HTTP_CONNECTIONS);
     int pair[2];
     assert(pipe(pair) == 0);
@@ -143,7 +148,9 @@ static void check_sparse_edits(void) {
     prpl_scope_end(&inner, pv_null(), true);
     prpl_val_t keys = pv_board_keys(board.table);
     assert(keys.as.list->len == 8192 - 510);
-    assert(!strcmp(pv_list_get_opt(keys, keys.as.list->len - 1).as.s, "1"));
+    assert(!strcmp(pv_list_get_opt(keys, 1).as.s, "1"));
+    for (int64_t i = 1; i < keys.as.list->len; ++i)
+        assert(strcmp(pv_list_get_opt(keys, i - 1).as.s, pv_list_get_opt(keys, i).as.s) < 0);
     assert(!strcmp(pv_board_lookup(board.table, "1")->val.as.s, "reinserted"));
     prpl_scope_end(&outer, pv_null(), false);
     assert(pv_board_count(board.table) == 8192);
@@ -274,7 +281,42 @@ static void check_exit_parents(void) {
     puts("Exit retired nested owners without releasing borrowed storage.");
 }
 
+static void check_http_credit(void) {
+    size_t original = prpl_http_remaining();
+    int64_t limit = g_prpl_global_budget;
+    _Atomic int64_t *saved = prpl_credit;
+    _Atomic int64_t shared = 512;
+    prpl_credit = &shared;
+    g_prpl_global_budget = g_prpl_live_bytes + 128;
+    assert(prpl_http_remaining() == 128);
+    atomic_store(&shared, 64);
+    assert(prpl_http_remaining() == 64);
+    prpl_http_tail tail = {.limit = 63};
+    assert(!prpl_http_hold(&tail, 64) && atomic_load(&shared) == 64);
+    tail.limit = 128;
+    assert(!prpl_http_hold(&tail, 65) && atomic_load(&shared) == 64);
+    assert(prpl_http_hold(&tail, 64) && atomic_load(&shared) == 0);
+    prpl_http_release_tail(&tail);
+    prpl_http_release_tail(&tail);
+    assert(!tail.bytes && atomic_load(&shared) == 64);
+    prpl_http_input *waiting = calloc(1, sizeof(*waiting));
+    assert(waiting);
+    waiting->tail.limit = 64;
+    assert(prpl_http_hold(&waiting->tail, 64));
+    assert(prpl_http_flush(-1, waiting) == PRPL_CLOSE);
+    prpl_http_forget(waiting);
+    assert(atomic_load(&shared) == 64);
+    g_prpl_global_budget = g_prpl_live_bytes;
+    assert(prpl_http_remaining() == 0);
+    g_prpl_global_budget += 256;
+    assert(prpl_http_remaining() == 64);
+    prpl_credit = saved;
+    g_prpl_global_budget = limit;
+    assert(prpl_http_remaining() == original);
+}
+
 int main(void) {
+    check_http_credit();
     check_page_retirement();
     check_packed_scratch();
     check_admission();

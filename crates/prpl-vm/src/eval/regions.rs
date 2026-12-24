@@ -1,77 +1,84 @@
-//! Tier-0 memory accounting. Tree scopes own byte counts. Slab scopes save rewind offsets.
-pub(super) enum Regions {
-    Tree(Vec<u64>),
-    Slab(Vec<u64>),
+//! Each lexical scope follows its owner's storage policy. Mixed chains share live bytes.
+enum Scope {
+    Tree(u64),
+    Slab(u64),
 }
 
-impl Regions {
-    pub(super) fn new(backend: Option<&String>) -> Self {
-        if backend.is_some_and(|name| name == prpl_constants::memory::SLAB) {
-            Self::Slab(vec![0])
-        } else {
-            Self::Tree(vec![0])
+impl Scope {
+    fn new(backend: &str, live: u64) -> Self {
+        match backend {
+            prpl_constants::memory::SLAB | "fixed_slab" => Self::Slab(live),
+            _ => Self::Tree(0),
         }
     }
 
-    pub(super) fn enter(&mut self, live: u64) {
+    fn used(&self, live: u64) -> u64 {
         match self {
-            Self::Tree(counts) => counts.push(0),
-            Self::Slab(offsets) => offsets.push(live),
+            Self::Tree(count) => *count,
+            Self::Slab(mark) => live - *mark,
         }
+    }
+    fn charge(&mut self, bytes: u64) {
+        if let Self::Tree(count) = self {
+            *count += bytes;
+        }
+    }
+}
+
+pub(super) struct Regions(Vec<Scope>);
+
+impl Regions {
+    pub(super) fn new(backend: &str) -> Self {
+        Self(vec![Scope::new(backend, 0)])
+    }
+
+    pub(super) fn enter(&mut self, live: u64, backend: &str) {
+        self.0.push(Scope::new(backend, live));
     }
 
     pub(super) fn charge(&mut self, bytes: u64) {
-        if let Self::Tree(counts) = self
-            && let Some(scope) = counts.last_mut()
-        {
-            *scope += bytes;
+        if let Some(scope) = self.0.last_mut() {
+            scope.charge(bytes);
         }
     }
 
     pub(super) fn promote(&mut self, live: u64, depth: usize, bytes: u64) {
-        if depth == 0 {
+        let current = self.0.len() - 1;
+        let target = current.saturating_sub(depth);
+        if target == current {
             return;
         }
-        match self {
-            Self::Tree(counts) => {
-                let current = counts.len() - 1;
-                let moved = bytes.min(counts[current]);
-                counts[current] -= moved;
-                counts[current.saturating_sub(depth)] += moved;
-            }
-            Self::Slab(offsets) => {
-                let current = offsets.len() - 1;
-                let moved = bytes.min(live - offsets[current]);
-                for offset in &mut offsets[current.saturating_sub(depth) + 1..] {
-                    *offset += moved;
-                }
+        let moved = bytes.min(self.0[current].used(live));
+        if let Scope::Tree(count) = &mut self.0[current] {
+            *count -= moved;
+        }
+        self.0[target].charge(moved);
+        for scope in &mut self.0[target + 1..] {
+            if let Scope::Slab(mark) = scope {
+                *mark += moved;
             }
         }
     }
 
     pub(super) fn leave(&mut self, live: u64, keep: u64) -> u64 {
-        match self {
-            Self::Tree(counts) if counts.len() > 1 => {
-                let used = counts.pop().unwrap_or_default();
-                let retained = keep.min(used);
-                self.charge(retained);
-                used - retained
-            }
-            Self::Slab(offsets) if offsets.len() > 1 => {
-                let mark = offsets.pop().unwrap_or_default();
-                (live - mark).saturating_sub(keep)
-            }
-            _ => 0,
+        if self.0.len() <= 1 {
+            return 0;
         }
+        let used = self.0.pop().expect("non-root scope").used(live);
+        let retained = keep.min(used);
+        self.charge(retained);
+        used - retained
     }
 }
 
 #[test]
 fn nested_promotions_and_rewinds_agree() {
-    for mut ledger in [Regions::Tree(vec![0]), Regions::Slab(vec![0])] {
-        ledger.enter(0);
+    for mask in 0..8 {
+        let backend = |bit| if mask & bit == 0 { "tree" } else { "slab" };
+        let mut ledger = Regions::new(backend(1));
+        ledger.enter(0, backend(2));
         ledger.charge(50);
-        ledger.enter(50);
+        ledger.enter(50, backend(4));
         ledger.charge(80);
         ledger.promote(130, 2, 20);
         assert_eq!(ledger.leave(130, 10), 50);

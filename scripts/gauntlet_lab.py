@@ -1,9 +1,23 @@
-"""Render the unified 11-suite interactive story stage, verified table, and attributions."""
+"""Render the unified 15-suite interactive story stage, verified table, and attributions."""
 import json
+import math
 from site_alpha6_benchmarks import alpha6_story_suites, alpha6_summary_rows
 
 
+def gateway_bars(report):
+    bars = [{"label": "Healthy traffic", "value": round(report["rps"]),
+             "unit": "req/s", "decimals": 0, "focus": True}]
+    rate = report.get("failoverLoadRps")
+    if rate is not None:
+        if type(rate) not in (int, float) or not math.isfinite(rate) or rate < 0:
+            raise ValueError("Invalid outage throughput")
+        bars.append({"label": "Primary offline", "value": round(rate),
+                     "unit": "req/s", "decimals": 0, "focus": False})
+    return bars
+
+
 def _story_suites(prpl_s, prpl_p, qdrant_s, qdrant_p, gateway, redis, etl, wasm):
+    measured = gateway.get("failoverLoadRps") is not None
     prpl_mib = round(prpl_s["peakKiB"] / 1024.0, 1)
     qdrant_mib = round(qdrant_s["peakKiB"] / 1024.0, 1)
     ram_saved = round(100.0 * (1.0 - prpl_mib / qdrant_mib))
@@ -34,21 +48,20 @@ def _story_suites(prpl_s, prpl_p, qdrant_s, qdrant_p, gateway, redis, etl, wasm)
             "id": "gateway",
             "kicker": "Suite 02 · HTTP Reverse Proxy & Failover",
             "title": "Native epoll HTTP Gateway",
-            "summary": "Proxies 50 concurrent keep-alive clients and kills the primary upstream under load.",
-            "winLabel": "Clear advantage",
-            "winValue": f"{gateway['failoverMs']:.2f} ms failover",
-            "winSub": f"{gateway['rps']:,.0f} req/s · 0 dropped requests · {gateway['peakKiB']/1024:.2f} MiB RAM",
+            "summary": ("The primary stops with a confirmed request in flight. Compare healthy and outage rates."
+                        if measured else "This run measured healthy traffic. Outage throughput was not recorded."),
+            "winLabel": "Healthy throughput",
+            "winValue": f"{gateway['rps']:,.0f} req/s",
+            "winSub": f"{gateway['concurrency']} clients · {gateway['peakKiB']/1024:.2f} MiB peak RSS",
             "axis": "Sustained Proxy Throughput & Memory Footprint",
-            "how": "Runs 50 concurrent keep-alive HTTP clients through the PRPL reverse proxy while killing the primary upstream mid-load to measure failover latency and dropped requests.",
-            "why": "Native non-blocking epoll reactor with zero-copy arena slices and O(1) per-request arena reset keeps latency flat and memory constant under failover.",
-            "repro": "./benchmarks/run_gauntlet.sh --suite gateway",
+            "how": ("Each client checks the returned path. The outage rate counts successful requests completed entirely while the primary was offline."
+                    if measured else "The clients measured throughput after recovery. Separate sequential requests checked the backup."),
+            "why": "A successful response can still contain another request’s data. Check each response against the original request ID.",
+            "repro": "PRPL_THREADS=4 ./benchmarks/gateway/run.sh",
             "ideHref": "ide/index.html#project=gateway",
             "jsonHref": "benchmarks/gateway.json",
             "source": "Source: benchmarks/gateway/gateway.json",
-            "bars": [
-                {"label": "PRPL · Keep-alive RPS", "value": round(gateway["rps"]), "unit": "req/s", "decimals": 0, "focus": True},
-                {"label": "PRPL · Under-load RPS", "value": round(gateway.get("failoverLoadRps", gateway["rps"])), "unit": "req/s", "decimals": 0, "focus": False},
-            ],
+            "bars": gateway_bars(gateway),
         },
         {
             "id": "redis_lite",
@@ -73,21 +86,21 @@ def _story_suites(prpl_s, prpl_p, qdrant_s, qdrant_p, gateway, redis, etl, wasm)
         {
             "id": "etl_1brc",
             "kicker": "Suite 04 · 10M-Row Streaming Aggregation (1BRC)",
-            "title": "Zero-GC Streaming Station ETL",
-            "summary": "Streams 10,000,000 temperature rows in bounded memory with ASan/UBSan checksum verification.",
-            "winLabel": "Clear advantage",
+            "title": "Group ten million station readings",
+            "summary": "Read 128 stations in 64 KiB windows. Check every total against the generator and a separate sanitizer run.",
+            "winLabel": "Elapsed time",
             "winValue": f"{etl['seconds']:.2f} s",
             "winSub": f"{etl['peakKiB']/1024:.2f} MiB peak RAM · 10M rows · checksum matched",
-            "axis": "Peak Memory vs 14 MiB Container Budget (lower is better)",
-            "how": "Streams 10,000,000 station temperature rows (One Billion Row Challenge format) computing min/mean/max per station with ASan/UBSan and exact checksum verification.",
-            "why": "Streaming yield pipelines process chunks in bounded O(1) scratch arenas so Peak RSS stays flat regardless of file size.",
-            "repro": "./benchmarks/run_gauntlet.sh --suite etl_1brc",
+            "axis": "Sampled peak memory against the 16 MiB limit",
+            "how": "Each worker parses tenths of a degree directly into integers. The caller combines station totals in file order.",
+            "why": "Each window releases its temporary tables. The persistent table grows with the number of distinct stations.",
+            "repro": "./benchmarks/etl_1brc/run.sh",
             "ideHref": "ide/index.html#project=etl_1brc",
             "jsonHref": "benchmarks/etl.json",
             "source": "Source: benchmarks/etl_1brc/etl.json",
             "bars": [
                 {"label": "PRPL · Peak RSS", "value": round(etl["peakKiB"] / 1024.0, 2), "unit": "MiB", "decimals": 2, "focus": True},
-                {"label": "Budget · 14 MiB cap", "value": 14.0, "unit": "MiB", "decimals": 2, "focus": False},
+                {"label": "Budget · 16 MiB", "value": 16.0, "unit": "MiB", "decimals": 2, "focus": False},
             ],
         },
         {
@@ -144,21 +157,21 @@ def gauntlet_table(root, reference):
     <section class="bench-panel" id="gauntlet">
       <h2>Choose a workload</h2>
       <div class="story-tabs" role="tablist" aria-label="Benchmark suites">
-        <button type="button" class="story-tab" role="tab" aria-selected="true" data-suite="vector_db"><span class="story-tab-num">01</span> Vector DB</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="gateway"><span class="story-tab-num">02</span> HTTP Gateway</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="redis_lite"><span class="story-tab-num">03</span> Redis-Lite</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="etl_1brc"><span class="story-tab-num">04</span> 10M-Row ETL</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="wasm_edge"><span class="story-tab-num">05</span> WASM Edge</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="opencode_server"><span class="story-tab-num">06</span> OpenCode (4 MB)</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="observability_otlp"><span class="story-tab-num">07</span> OTLP + PromQL</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="durable_orchestrator"><span class="story-tab-num">08</span> Durable PG</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="bpe_tokenizer"><span class="story-tab-num">09</span> BPE FFI</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="finance_ledger"><span class="story-tab-num">10</span> 12dp Finance</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="classical_mechanics"><span class="story-tab-num">11</span> Mechanics SI</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="web_multi_session"><span class="story-tab-num">12</span> Multi-Session</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="design_tokens_tui"><span class="story-tab-num">13</span> Day-0 TUI</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="prpl_pulse"><span class="story-tab-num">14</span> PRPL Pulse</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="opentui_rune_adapter"><span class="story-tab-num">15</span> OpenTUI+Rune</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="true" data-suite="vector_db"><span class="story-tab-num">01</span> Vector DB</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="gateway"><span class="story-tab-num">02</span> HTTP Gateway</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="redis_lite"><span class="story-tab-num">03</span> Redis-Lite</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="etl_1brc"><span class="story-tab-num">04</span> 10M-Row ETL</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="wasm_edge"><span class="story-tab-num">05</span> WASM Edge</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="opencode_server"><span class="story-tab-num">06</span> OpenCode (4 MB)</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="observability_otlp"><span class="story-tab-num">07</span> OTLP + PromQL</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="durable_orchestrator"><span class="story-tab-num">08</span> Durable PG</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="bpe_tokenizer"><span class="story-tab-num">09</span> BPE FFI</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="finance_ledger"><span class="story-tab-num">10</span> 12dp Finance</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="classical_mechanics"><span class="story-tab-num">11</span> Mechanics SI</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="web_multi_session"><span class="story-tab-num">12</span> Multi-Session</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="design_tokens_tui"><span class="story-tab-num">13</span> Climate TUI</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="prpl_pulse"><span class="story-tab-num">14</span> PRPL Pulse</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="opentui_rune_adapter"><span class="story-tab-num">15</span> OpenTUI+Rune</button>
       </div>
       <div class="story-stage" id="gauntlet-stage" role="tabpanel">
         <div class="story-head">
@@ -206,13 +219,13 @@ def gauntlet_table(root, reference):
       </div>
       <script id="gauntlet-story-data" type="application/json">{story_json}</script>
       <div class="table-scroll" tabindex="0">
-        <table><caption>All nine verified suites (click any row to inspect in the interactive chart above)</caption>
+        <table><caption>All 15 verified suites (click any row to inspect in the interactive chart above)</caption>
         <thead><tr><th>Suite / Guide</th><th>Interactive focus</th><th>Measured result &amp; receipt</th></tr></thead>
         <tbody>
         <tr data-suite-row="vector_db"><td><a href="ide/index.html#project=vector_db">Vector search</a></td><td>Query coordinates</td>
           <td><a href="#vector-comparison">{serial['rps']:.2f} / {parallel['rps']:.2f} req/s</a> · {serial['recall']*100:.3f}% Recall@10 · {serial['peakKiB']/1024:.0f} MiB</td></tr>
         <tr data-suite-row="gateway"><td><a href="ide/index.html#project=gateway">Gateway</a></td><td>Paths in Arguments</td>
-          <td><a href="benchmarks/gateway.json">{gateway['rps']:,.2f} req/s</a> · {gateway['failoverMs']:.2f} ms failover · 0 drops · {gateway['peakKiB']/1024:.2f} MiB</td></tr>
+          <td><a href="benchmarks/gateway.json">{gateway['rps']:,.2f} req/s</a> · {gateway['droppedDuringFailover']} drops · {gateway['peakKiB']/1024:.2f} MiB</td></tr>
         <tr data-suite-row="redis_lite"><td><a href="ide/index.html#project=redis_lite">Redis-Lite</a></td><td>Initial counter value</td>
           <td><a href="benchmarks/redis_lite.json">{redis['rps']:,.0f} cmd/s</a> · TCP RESP + PUB/SUB · {redis['peakKiB']/1024:.2f} MiB</td></tr>
         <tr data-suite-row="etl_1brc"><td><a href="ide/index.html#project=etl_1brc">Station aggregation</a></td><td>Temperatures in small.txt</td>
@@ -222,9 +235,9 @@ def gauntlet_table(root, reference):
         {extra_rows}
         </tbody></table>
       </div>
-      <p>The browser IDE runs sandboxed exercises without sockets. Native C11 runs verify all 11 suites including vector search, OTLP, PostgreSQL replay, BPE, finance, and mechanics.</p>
-      <details class="bench-disclosure"><summary>Repeat all nine unified benchmark suites</summary>
-      <p>Run the 5-suite gauntlet and the 4 Alpha.6 production monorepo suites from the repository root.</p>
+      <p>The browser IDE runs sandboxed exercises without sockets. Native C11 runs verify all 15 Alpha.8 suites across services, finance, mechanics, and TUI.</p>
+      <details class="bench-disclosure"><summary>Repeat all 15 unified benchmark suites</summary>
+      <p>Run the 5-suite gauntlet and the 10 Alpha.8 production monorepo suites from the repository root.</p>
       <pre><code>./benchmarks/run_gauntlet.sh
 python3 benchmarks/run_all.py --suite=all</code></pre></details>
       <div class="callout callout-accent" id="gauntlet-attributions">

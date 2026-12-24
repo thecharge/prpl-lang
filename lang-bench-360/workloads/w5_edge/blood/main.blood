@@ -1,0 +1,34 @@
+namespace w5_blood
+
+@overflow(wrap)
+fn fnv1a(s: str) -> u64 {
+    let h: u64 = 0xcbf29ce484222325u64
+    let i: u64 = 0u64
+    let n = s.len()
+    while i < n {
+        h = (h ^ s.byte(i).to_u64()) * 0x100000001b3u64
+        i = i + 1u64
+    }
+    h
+}
+
+fn hex64(v: u64) -> str {
+    let digits = "0123456789abcdef"
+    let b = std.bytes.Bytes.with_capacity(16u64)
+    let i: u64 = 0u64
+    while i < 16u64 {
+        let shift = (15u64 - i) * 4u64
+        let d = (v >> shift) & 15u64
+        b.push_byte(digits.byte(d))
+        i = i + 1u64
+    }
+    try { b.to_str()? } catch { std.Malformed { .. } => "" }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let input = if args.len() > 0u64 { args[0u64] } else { "prpl-lang-bench-360-edge-payload" }
+    let h = fnv1a(input)
+    let out = "{\"workload\":\"W5\",\"len\":${input.len()},\"fnv1a\":\"${hex64(h)}\"}\n"
+    std.sys.Stdio.write_out(out)?
+}

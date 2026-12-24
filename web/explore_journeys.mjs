@@ -34,8 +34,12 @@ export async function verifyExplore(browser, baseUrl) {
       assert.equal(await page.locator(".ex-slide:visible .btn-primary").getAttribute("href"), "../" + slug + ".html");
     }
     await page.goto(baseUrl + "/language/index.html");
-    assert.equal(await page.locator(".chapter-grid a").count(), 12);
-    await page.locator(".chapter-grid a").nth(2).click();
+    const numbers = "01 02 02a 03 04 04a 05 05a 06 07 07a 08 09 10 11 12".split(" ");
+    assert.deepEqual(await page.locator(".chapter-grid small").allTextContents(), numbers);
+    await page.locator('.chapter-grid a[href="02a-permission-flags.html"]').click();
+    assert.deepEqual(await page.locator(".chapter-steps a").allTextContents(), numbers);
+    assert.equal(await page.locator(".chapter-steps [aria-current]").textContent(), "02a");
+    await page.locator('.chapter-steps a[href="03-strings-and-text.html"]').click();
     assert.equal(await page.locator(".chapter-steps [aria-current]").textContent(), "03");
     const block = page.locator(".code-block").first();
     await block.getByText("Wrap", {exact:true}).click();

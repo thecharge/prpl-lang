@@ -1,63 +1,46 @@
-static prpl_val_t pv_text_replace(const char *s, const char *from, const char *to) {
-    size_t flen = strlen(from);
-    size_t tlen = strlen(to);
-    prpl_sbuf_t sb = {NULL, 0, 0};
-    if (flen == 0) {
-        sb_append_n(&sb, to, tlen);
-        const unsigned char *p = (const unsigned char *)s;
-        while (*p) {
-            size_t clen = prpl_utf8_width(p);
-            sb_append_n(&sb, (const char *)p, clen);
-            sb_append_n(&sb, to, tlen);
-            p += clen;
-        }
-        return pv_text(sb.data ? sb.data : "");
-    }
-    const char *p = s;
-    for (;;) {
-        const char *hit = strstr(p, from);
+static const char *pv_find_text(const char *p, const char *end, const char *needle, size_t bytes) {
+    return (const char *)prpl_memmem_simd((const uint8_t *)p, (size_t)(end - p),
+                                          (const uint8_t *)needle, bytes);
+}
+
+static prpl_val_t pv_text_replace(prpl_val_t input, prpl_val_t from, prpl_val_t to) {
+    size_t flen = pv_text_bytes(from);
+    size_t tlen = pv_text_bytes(to);
+    const char *p = input.as.s;
+    const char *end = p + pv_text_bytes(input);
+    prpl_sbuf_t sb = {0};
+    if (!flen)
+        sb_append_n(&sb, to.as.s, tlen);
+    while (p < end) {
+        const char *hit = flen ? pv_find_text(p, end, from.as.s, flen)
+                               : p + prpl_utf8_width((const unsigned char *)p);
         if (!hit) {
-            sb_append(&sb, p);
+            sb_append_n(&sb, p, (size_t)(end - p));
             break;
         }
         sb_append_n(&sb, p, (size_t)(hit - p));
-        sb_append_n(&sb, to, tlen);
+        sb_append_n(&sb, to.as.s, tlen);
         p = hit + flen;
     }
-    return pv_text(sb.data ? sb.data : "");
+    return pv_text_n(sb.data, sb.len);
 }
 
-static prpl_val_t pv_text_split_raw(const char *s, const char *sep) {
-    size_t slen = strlen(sep);
+static prpl_val_t pv_text_split_raw(prpl_val_t input, prpl_val_t sep) {
+    const char *p = input.as.s;
+    const char *end = p + pv_text_bytes(input);
+    size_t slen = pv_text_bytes(sep);
     prpl_val_t out = pv_list_new();
-    if (slen == 0) {
+    if (!slen)
         pv_list_push_mut(out.as.list, pv_text(""));
-        const unsigned char *p = (const unsigned char *)s;
-        while (*p) {
-            size_t clen = prpl_utf8_width(p);
-            char *ch = (char *)prpl_rt_alloc(clen + 1);
-            memcpy(ch, p, clen);
-            ch[clen] = '\0';
-            pv_list_push_mut(out.as.list, pv_text(ch));
-            p += clen;
-        }
-        pv_list_push_mut(out.as.list, pv_text(""));
-        return out;
-    }
-    const char *p = s;
-    for (;;) {
-        const char *hit = strstr(p, sep);
-        if (!hit) {
-            pv_list_push_mut(out.as.list, pv_text(prpl_rt_strdup(p)));
+    while (p < end) {
+        const char *hit = slen ? pv_find_text(p, end, sep.as.s, slen)
+                               : p + prpl_utf8_width((const unsigned char *)p);
+        if (!hit)
             break;
-        }
-        size_t n = (size_t)(hit - p);
-        char *seg = (char *)prpl_rt_alloc(n + 1);
-        memcpy(seg, p, n);
-        seg[n] = '\0';
-        pv_list_push_mut(out.as.list, pv_text(seg));
+        pv_list_push_mut(out.as.list, pv_text_segment(p, (size_t)(hit - p)));
         p = hit + slen;
     }
+    pv_list_push_mut(out.as.list, pv_text_segment(p, (size_t)(end - p)));
     return out;
 }
 
@@ -68,7 +51,7 @@ static int64_t pv_positive_arg(int argc, const prpl_val_t *argv, int64_t fallbac
 static prpl_val_t pv_method_slice(prpl_val_t recv, int argc, const prpl_val_t *argv) {
     prpl_val_t lo = argc > 0 ? argv[0] : pv_null();
     prpl_val_t hi = argc > 1 ? argv[1] : pv_null();
-    return pv_slice_step(recv, true, lo, true, hi, true, pv_int(1), false);
+    return pv_slice(recv, true, lo, true, hi);
 }
 
 static int64_t pv_list_position(const prpl_vlist_t *list, prpl_val_t target) {
@@ -226,9 +209,28 @@ static prpl_val_t pv_member_list_push(const pv_method_args *call) {
 
 PRPL_INLINE void pv_self_push(prpl_val_t *list, prpl_val_t value) {
     pv_share(value);
-    if (list->as.list->shared || !list->as.list->items)
+    prpl_vlist_t *l = list->as.list;
+    if (l->shared ||
+        (!l->items && !l->integers && !l->numbers && !l->cols && !l->str_pool && l->len > 0))
         *list = pv_clone(*list);
     pv_list_push_mut(list->as.list, value);
+}
+
+static void pv_self_push_reclaim(prpl_val_t *list, prpl_val_t value, prpl_arena_mark_t mark) {
+#if defined(PRPL_MEM_ENGINE_TREE) && !defined(PRPL_EMBEDDED_NO_STD)
+    prpl_vlist_t *l = list->as.list;
+    bool had_compact = l && !l->shared && (l->cols != NULL || l->str_pool != NULL);
+    prpl_tree_pg_t *head_before = g_prpl_tree_head;
+    size_t used_before = head_before ? head_before->used : 0;
+    pv_self_push(list, value);
+    if (had_compact && list->as.list == l && (l->cols || l->str_pool) &&
+        g_prpl_tree_head == head_before && (!head_before || head_before->used == used_before)) {
+        prpl_arena_rewind(mark);
+    }
+#else
+    (void)mark;
+    pv_self_push(list, value);
+#endif
 }
 
 static prpl_val_t pv_member_list_concat(const pv_method_args *call) {
@@ -291,14 +293,15 @@ static prpl_val_t pv_member_list_max(const pv_method_args *call) {
 
 static prpl_val_t pv_member_list_join(const pv_method_args *call) {
     prpl_vlist_t *xs = call->receiver.as.list;
-    const char *sep = call->argc >= 1 ? pv_to_str(call->argv[0]) : "";
+    prpl_val_t sep = call->argc >= 1 ? pv_as_text_value(call->argv[0]) : pv_text("");
+    size_t bytes = pv_text_bytes(sep);
     prpl_sbuf_t sb = {NULL, 0, 0};
     for (int64_t i = 0; i < xs->len; ++i) {
         if (i > 0)
-            sb_append(&sb, sep);
+            sb_append_n(&sb, sep.as.s, bytes);
         pv_fmt_into(&sb, pv_at(xs, i), false);
     }
-    return pv_text(sb.data ? sb.data : "");
+    return pv_text_n(sb.data, sb.len);
 }
 
 static prpl_val_t pv_member_list_contains(const pv_method_args *call) {
@@ -328,11 +331,11 @@ static prpl_val_t pv_member_text_lines(const pv_method_args *call) {
 }
 
 static prpl_val_t pv_member_text_upper(const pv_method_args *call) {
-    return pv_change_case(call->receiver.as.s, true);
+    return pv_change_case(call->receiver, true);
 }
 
 static prpl_val_t pv_member_text_lower(const pv_method_args *call) {
-    return pv_change_case(call->receiver.as.s, false);
+    return pv_change_case(call->receiver, false);
 }
 
 static prpl_val_t pv_unary_method(const pv_builtin_args *call, prpl_tag_t tag, pv_member_fn fn) {
@@ -361,46 +364,48 @@ static prpl_val_t pv_member_text_trim(const pv_method_args *call) {
     const char *s = call->receiver.as.s;
     while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r')
         s++;
-    size_t l = strlen(s);
+    size_t l = pv_text_bytes(call->receiver) - (size_t)(s - call->receiver.as.s);
     while (l > 0 && (s[l - 1] == ' ' || s[l - 1] == '\t' || s[l - 1] == '\n' || s[l - 1] == '\r'))
         l--;
-    char *out = (char *)prpl_rt_alloc(l + 1);
-    memcpy(out, s, l);
-    out[l] = '\0';
-    return pv_text(out);
+    return pv_text_segment(s, l);
 }
 
 static prpl_val_t pv_member_text_contains(const pv_method_args *call) {
     if (call->argc < 1)
         return pv_null();
-    return pv_bool(strstr(call->receiver.as.s, pv_to_str(call->argv[0])) != NULL);
+    prpl_val_t sub = pv_as_text_value(call->argv[0]);
+    const char *start = call->receiver.as.s;
+    return pv_bool(pv_find_text(start, start + pv_text_bytes(call->receiver), sub.as.s,
+                                pv_text_bytes(sub)) != NULL);
 }
 
 static prpl_val_t pv_member_text_starts_with(const pv_method_args *call) {
     if (call->argc < 1)
         return pv_null();
-    const char *pre = pv_to_str(call->argv[0]);
-    return pv_bool(strncmp(call->receiver.as.s, pre, strlen(pre)) == 0);
+    prpl_val_t pre = pv_as_text_value(call->argv[0]);
+    size_t n = pv_text_bytes(pre);
+    return pv_bool(n <= pv_text_bytes(call->receiver) && !memcmp(call->receiver.as.s, pre.as.s, n));
 }
 
 static prpl_val_t pv_member_text_ends_with(const pv_method_args *call) {
     if (call->argc < 1)
         return pv_null();
-    const char *suf = pv_to_str(call->argv[0]);
-    size_t sl = strlen(call->receiver.as.s), sufl = strlen(suf);
-    return pv_bool(sufl <= sl && strcmp(call->receiver.as.s + sl - sufl, suf) == 0);
+    prpl_val_t suf = pv_as_text_value(call->argv[0]);
+    size_t sl = pv_text_bytes(call->receiver), n = pv_text_bytes(suf);
+    return pv_bool(n <= sl && !memcmp(call->receiver.as.s + sl - n, suf.as.s, n));
 }
 
 static prpl_val_t pv_member_text_split(const pv_method_args *call) {
     if (call->argc < 1)
         return pv_null();
-    return pv_text_split_raw(call->receiver.as.s, pv_to_str(call->argv[0]));
+    return pv_text_split_raw(call->receiver, pv_as_text_value(call->argv[0]));
 }
 
 static prpl_val_t pv_member_text_replace(const pv_method_args *call) {
     if (call->argc < 2)
         return pv_null();
-    return pv_text_replace(call->receiver.as.s, pv_to_str(call->argv[0]), pv_to_str(call->argv[1]));
+    return pv_text_replace(call->receiver, pv_as_text_value(call->argv[0]),
+                           pv_as_text_value(call->argv[1]));
 }
 
 static prpl_val_t pv_member_text_slice(const pv_method_args *call) {
@@ -409,23 +414,38 @@ static prpl_val_t pv_member_text_slice(const pv_method_args *call) {
 
 static prpl_val_t pv_member_text_repeat(const pv_method_args *call) {
     int64_t n = pv_positive_arg(call->argc, call->argv, 0);
-    if (n > 100000)
-        n = 100000;
-    size_t sl = strlen(call->receiver.as.s);
-    prpl_sbuf_t sb = {NULL, 0, 0};
-    for (int64_t i = 0; i < n; ++i)
-        sb_append_n(&sb, call->receiver.as.s, sl);
-    return pv_text(sb.data ? sb.data : "");
+    size_t width = pv_text_bytes(call->receiver);
+    if (!n || !width)
+        return pv_text("");
+    if ((uint64_t)n > UINT32_MAX / width || (uint64_t)n > PTRDIFF_MAX / width) {
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_STRING_BUFFER_OVERFLOW, call->line);
+        return pv_null();
+    }
+    size_t bytes = width * (size_t)n;
+    int saved = prpl_allocation_site(call->line);
+    char *data = (char *)prpl_rt_alloc_raw(bytes + 1);
+    prpl_allocation_site(saved);
+    if (!data || g_prpl_in_fault)
+        return pv_null();
+    memcpy(data, call->receiver.as.s, width);
+    for (size_t used = width; used < bytes;) {
+        size_t copy = used < bytes - used ? used : bytes - used;
+        memcpy(data + used, data, copy);
+        used += copy;
+    }
+    data[bytes] = 0;
+    return pv_text_n(data, bytes);
 }
 
 static prpl_val_t pv_member_text_chunks(const pv_method_args *call) {
     int64_t n = pv_positive_arg(call->argc, call->argv, 1);
     prpl_val_t out = pv_list_new();
     const unsigned char *p = (const unsigned char *)call->receiver.as.s;
-    while (*p) {
+    const unsigned char *end = p + pv_text_bytes(call->receiver);
+    while (p < end) {
         const unsigned char *start = p;
         int64_t cnt = 0;
-        while (*p && cnt < n) {
+        while (p < end && cnt < n) {
             size_t clen = prpl_utf8_width(p);
             p += clen;
             cnt++;
@@ -434,7 +454,7 @@ static prpl_val_t pv_member_text_chunks(const pv_method_args *call) {
         char *buf = (char *)prpl_rt_alloc(bytes + 1);
         memcpy(buf, start, bytes);
         buf[bytes] = '\0';
-        pv_list_push_mut(out.as.list, pv_text(buf));
+        pv_list_push_mut(out.as.list, pv_text_n(buf, bytes));
     }
     return out;
 }
@@ -444,9 +464,9 @@ static prpl_val_t pv_member_text_reverse(const pv_method_args *call) {
     prpl_sbuf_t sb = {NULL, 0, 0};
     if (chars.tag == PV_LIST && chars.as.list) {
         for (int64_t i = chars.as.list->len - 1; i >= 0; --i)
-            sb_append(&sb, pv_at(chars.as.list, i).as.s);
+            pv_fmt_into(&sb, pv_at(chars.as.list, i), false);
     }
-    return pv_text(sb.data ? sb.data : "");
+    return pv_text_n(sb.data, sb.len);
 }
 
 static prpl_val_t pv_method_int(prpl_val_t recv, const char *method, int argc,

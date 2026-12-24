@@ -47,6 +47,7 @@ fn rejects_bad_values_before_execution_and_recovers() {
         "version --pre --json",
         "check --level 0 main.prpl",
         "check --level 4 main.prpl",
+        "config --board",
         "run --vm --level bad main.prpl",
         "run --vm --otel garbage main.prpl",
         "test --tier typo --vm main_test.prpl",
@@ -120,7 +121,10 @@ fn examples() -> Vec<(&'static str, &'static str)> {
             "run --vm --level 2 --otel file --otel-out run.jsonl main.prpl",
             "Hello, PRPL!",
         ),
-        ("run --optimize --tree-shake main.prpl", "Hello, PRPL!"),
+        (
+            "run --backend c11 --optimize --tree-shake main.prpl",
+            "Hello, PRPL!",
+        ),
         ("build --optimize --tree-shake main.prpl -o app", ""),
         ("build --target wasm32-wasip1 ../wasm.prpl -o app.wasm", ""),
         ("build --mcu rp2040 ../board.prpl -o board.o", ""),
@@ -137,9 +141,15 @@ fn examples() -> Vec<(&'static str, &'static str)> {
             "1 passed",
         ),
         ("test --update main_test.prpl", "PASS greet"),
+        (
+            "test --json --filter greet --seed 23 --timeout-ms 3000 --ci ../named_test.prpl",
+            r#""filter":"greet""#,
+        ),
         ("test --fuzz main_test.prpl", "0 crashes"),
+        ("prove --accept-bounded ../proof.prpl", "BOUNDED"),
         ("config --markdown", "package"),
         ("config --json", "version"),
+        ("config --board ../pico.toml", "usb_host"),
         ("diag --markdown", "E017"),
         ("diag --json", "E017"),
         ("profile --native main.prpl", "wall"),
@@ -193,6 +203,16 @@ fn every_documented_option_runs_on_its_owning_command() {
         assert!(output.contains(expected), "{line}: {output}");
         if args[0] == "init" {
             work.write_file("hello/words.txt", "greeting\n");
+            work.write_file("named_test.prpl", "test `greet` {\n    assert(true)\n}\n");
+            work.write_file(
+                "proof.prpl",
+                "fn count(n: int): int {\n    let mut x = 0\n    for i in 0..n { x += 1 }\n    return x\n}\n\
+                 prove `bounded` {\n    let n: int(0, 10) = any()\n    assert(count(n) < 20)\n}\n",
+            );
+            work.write_file(
+                "pico.toml",
+                include_str!("../../../boards/rp2040_pico.toml"),
+            );
             for (file, example) in [
                 ("wasm.prpl", "16_wasm_target.prpl"),
                 ("board.prpl", "embedded_mcu/rp2040_pid_controller.prpl"),
@@ -234,6 +254,44 @@ fn every_documented_option_runs_on_its_owning_command() {
         "docs/guides/cli-reference.md",
         &prpl_config::cli::command_guide(),
     );
+}
+
+#[test]
+fn selects_run_backend_and_preserves_program_arguments() {
+    let work = TempWorkspace::new("run-backend");
+    let dir = work.path();
+    work.write_prpl(
+        "main.prpl",
+        "export fn main(args: text[]) { print(args.len) }\n",
+    );
+    for flags in [
+        &["--backend", "missing"][..],
+        &["--backend", "gpu"],
+        &["--backend", "wasm-lite"],
+        &["--backend", "llvm", "--vm"],
+        &["--backend", "llvm", "--backend", "c11"],
+        &["--backend"],
+    ] {
+        let mut args = vec!["run", "main.prpl"];
+        args.extend_from_slice(flags);
+        assert!(run(dir, &args, 3).contains("--backend"));
+    }
+    let args = ["run", "--backend", "llvm", "--simd", "unknown", "main.prpl"];
+    assert!(run(dir, &args, 3).contains("unknown"));
+    for backend in ["c11", "llvm"] {
+        let args = [
+            "run",
+            "--level",
+            "2",
+            "main.prpl",
+            "--backend",
+            backend,
+            "--",
+            "--backend",
+            "gpu",
+        ];
+        assert_eq!(run(dir, &args, 0), "2\n");
+    }
 }
 
 #[test]

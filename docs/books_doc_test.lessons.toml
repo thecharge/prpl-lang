@@ -1,12 +1,17 @@
 syntax_reference = true
 lessons = [
+    "syntax/replace-reading",
     "language/01-hello-and-install",
     "language/02-bindings-and-math",
+    "language/02a-permission-flags",
     "language/03-strings-and-text",
     "language/04-slices-and-destructuring",
+    "language/04a-repair-readings",
     "language/05-schemas-and-validation",
+    "language/05a-counter-keys",
     "language/06-errors-enums-and-is",
     "language/07-memory-ring-and-board",
+    "language/07a-import-names",
     "language/08-cap-concurrency",
     "language/09-streams-and-pipelines",
     "language/10-physical-units",

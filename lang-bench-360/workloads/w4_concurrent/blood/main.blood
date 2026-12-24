@@ -1,0 +1,74 @@
+namespace w4_blood
+
+@overflow(wrap)
+fn worker_op(tid: u64, values: [std.sync.Atomic<i64>], writes_acc: [std.sync.Atomic<i64>]) -> (i64, i64, i64) {
+    let rng: u64 = 0x9E3779B97F4A7C15u64 ^ ((tid + 1u64) * 0xBF58476D1CE4E5B9u64)
+    let reads: i64 = 0i64
+    let writes: i64 = 0i64
+    let hits: i64 = 0i64
+    let i: u64 = 0u64
+    while i < 500000u64 {
+        rng = rng * 6364136223846793005u64 + 1442695040888963407u64
+        let is_write = ((rng >> 32u64) % 5u64) == 0u64
+        let key = if ((rng >> 35u64) & 1u64) != 0u64 { (rng >> 40u64) & 31u64 } else { (rng >> 40u64) & 4095u64 }
+        let shard = key & 15u64
+        if is_write {
+            values[key].store(((rng & 0xFFFFu64) + 1u64).to_i64(), std.sync.Ordering.Relaxed)
+            writes_acc[shard].fetch_add(1i64, std.sync.Ordering.Relaxed)
+            writes = writes + 1i64
+        } else {
+            if values[key].load(std.sync.Ordering.Relaxed) != 0i64 { hits = hits + 1i64 }
+            reads = reads + 1i64
+        }
+        i = i + 1u64
+    }
+    (reads, writes, hits)
+}
+
+fn run_pool() -> (i64, i64, i64) needs { std.tasks.Tasks } {
+    let values: Vec<std.sync.Atomic<i64>> = Vec.with_capacity(4096u64)
+    let k: u64 = 0u64
+    while k < 4096u64 {
+        values.push(std.sync.Atomic.new((k + 1u64).to_i64()))
+        k = k + 1u64
+    }
+    let writes_acc: Vec<std.sync.Atomic<i64>> = Vec.with_capacity(16u64)
+    let s: u64 = 0u64
+    while s < 16u64 {
+        writes_acc.push(std.sync.Atomic.new(0i64))
+        s = s + 1u64
+    }
+
+    let tids: Vec<u64> = [0u64, 1u64, 2u64, 3u64, 4u64, 5u64, 6u64, 7u64]
+    let vals_v = values.view_of()
+    let wacc_v = writes_acc.view_of()
+    let results = std.tasks.par_map(tids.view_of(), |tid| worker_op(tid, vals_v, wacc_v))
+
+    let total_reads: i64 = 0i64
+    let total_writes: i64 = 0i64
+    let total_hits: i64 = 0i64
+    let idx: u64 = 0u64
+    while idx < results.len() {
+        let (r, w, h) = results[idx]
+        total_reads = total_reads + r
+        total_writes = total_writes + w
+        total_hits = total_hits + h
+        idx = idx + 1u64
+    }
+
+    let shard_writes: i64 = 0i64
+    let j: u64 = 0u64
+    while j < 16u64 {
+        shard_writes = shard_writes + wacc_v[j].load(std.sync.Ordering.Relaxed)
+        j = j + 1u64
+    }
+    assert shard_writes == total_writes
+    (total_reads, total_writes, total_hits)
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let (r, w, h) = provide { std.tasks.PoolTasks } { run_pool() }
+    let ops = r + w
+    let out = "W4 threads=8 ops=${ops} reads=${r} writes=${w} hits=${h} p99_ns=0\n"
+    std.sys.Stdio.write_out(out)?
+}

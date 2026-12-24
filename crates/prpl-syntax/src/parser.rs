@@ -87,6 +87,18 @@ pub(crate) fn parse_source(
     }
     let mut parser = Parser::new(raw_tokens, file, &mut diags, bindings);
     let mut program = parser.parse_program();
+    if parser.diags.is_empty() {
+        crate::imports::resolve(
+            &mut program,
+            &parser.tokens,
+            parser.type_qualifiers,
+            file,
+            parser.diags,
+        );
+    }
+    if parser.has_mapping && diags.is_empty() {
+        crate::mapped::expand(&mut program, file, &mut diags);
+    }
     if diags.is_empty() {
         crate::record_composition::expand(&mut program, file, &mut diags);
     }
@@ -98,6 +110,8 @@ pub(crate) fn parse_source(
 }
 
 pub(crate) struct Parser<'a> {
+    pub(crate) type_qualifiers: Vec<(String, Span)>,
+    pub(crate) has_mapping: bool,
     pub(crate) bindings: Option<&'a mut Vec<PatternBinding>>,
     pub(crate) tokens: Vec<Token>,
     pub(crate) pos: usize,
@@ -105,6 +119,8 @@ pub(crate) struct Parser<'a> {
     pub(crate) diags: &'a mut Vec<Diagnostic>,
     pub(crate) depth: usize,
     pub(crate) depth_exceeded: bool,
+    // Operators built in loops also contribute to the recursive AST height.
+    pub(crate) expr_height: usize,
     pub(crate) matching_rparen: Vec<Option<usize>>,
 }
 
@@ -133,6 +149,8 @@ impl<'a> Parser<'a> {
             }
         }
         Self {
+            has_mapping: false,
+            type_qualifiers: Vec::new(),
             bindings,
             tokens,
             pos: 0,
@@ -140,6 +158,7 @@ impl<'a> Parser<'a> {
             diags,
             depth: 0,
             depth_exceeded: false,
+            expr_height: 0,
             matching_rparen,
         }
     }
@@ -147,19 +166,34 @@ impl<'a> Parser<'a> {
     pub(crate) fn enter_depth(&mut self) -> bool {
         self.depth += 1;
         if self.depth > MAX_PARSE_DEPTH {
-            if !self.depth_exceeded {
-                self.depth_exceeded = true;
-                let line = self.cur().line;
-                self.diags.push(prpl_diag::syntax::nesting_depth(
-                    self.file,
-                    line,
-                    MAX_PARSE_DEPTH,
-                ));
-            }
-            self.pos = self.tokens.len().saturating_sub(1);
+            self.reject_depth(self.cur().line);
             return false;
         }
         true
+    }
+
+    fn reject_depth(&mut self, line: usize) {
+        if !self.depth_exceeded {
+            self.depth_exceeded = true;
+            self.diags.push(prpl_diag::syntax::nesting_depth(
+                self.file,
+                line,
+                MAX_PARSE_DEPTH,
+            ));
+        }
+        self.pos = self.tokens.len().saturating_sub(1);
+    }
+
+    // Sibling operands contribute their maximum, so a wide list or a
+    // balanced expression can contain more than MAX_PARSE_DEPTH operators.
+    pub(crate) fn extend_expr<T>(&mut self, line: usize, read: impl FnOnce(&mut Self) -> T) -> T {
+        let left = std::mem::take(&mut self.expr_height);
+        let right = read(self);
+        self.expr_height = left.max(self.expr_height) + 1;
+        if self.expr_height + self.depth > MAX_PARSE_DEPTH {
+            self.reject_depth(line);
+        }
+        right
     }
 
     pub(crate) fn leave_depth(&mut self) {
@@ -371,9 +405,20 @@ impl<'a> Parser<'a> {
 
     fn parse_use(&mut self) -> Item {
         let line = self.bump().line;
+        let path_span = self.cur().span;
         let path = self.expect_plain_string("package path");
+        let alias = self.eat(SyntaxKind::KwAs).then(|| crate::ast::ImportAlias {
+            references: Vec::new(),
+            span: self.cur().span,
+            name: self.expect_ident("import alias"),
+        });
         self.expect_stmt_end();
-        Item::Use { path, line }
+        Item::Use {
+            path,
+            path_span,
+            alias,
+            line,
+        }
     }
 
     fn parse_export(&mut self, docs: Vec<String>, decorators: Vec<Decorator>) -> Item {
@@ -390,6 +435,8 @@ impl<'a> Parser<'a> {
                 ));
                 return Item::Use {
                     path: String::new(),
+                    path_span: self.cur().span,
+                    alias: None,
                     line,
                 };
             }

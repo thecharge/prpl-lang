@@ -1,0 +1,31 @@
+use `std/frame` as df
+
+let sales = df.read_csv([
+    `day,sku,units\n3,pen,9\n1,book,8\n3,pen,4\n2,book,5\n`,
+    `NA,pen,12\n7,NA,13\n1,pen,NA\n2,book,NA\n2,pen,10`
+], [`i64`,`text`,`i32`], `NA`)
+let totals = df.pivot_table(sales, `day`, `sku`, `units`, `sum`)
+print(totals.index, totals.names)
+print(df.values(totals, `book`), df.isna(totals, `book`))
+print(df.values(totals, `pen`), df.isna(totals, `pen`))
+let avg = df.pivot_table(sales, `day`, `sku`, `units`, `mean`)
+print(df.values(avg, `pen`), df.isna(avg, `pen`))
+let counts = df.pivot_table(sales, `day`, `sku`, `units`, `count`)
+print(df.values(counts, `book`), df.isna(counts, `book`))
+print(df.values(counts, `pen`), df.isna(counts, `pen`))
+let low = df.pivot_table(sales, `day`, `sku`, `units`, `min`)
+let high = df.pivot_table(sales, `day`, `sku`, `units`, `max`)
+print(df.values(low, `pen`), df.values(high, `pen`))
+let long = df.melt(df.reset_index(totals, `day`), [`day`], [`pen`,`book`])
+print(long.index, long.names)
+print(df.values(long, `day`))
+print(df.values(long, `variable`))
+print(df.values(long, `value`), df.isna(long, `value`))
+let empty = df.head(sales, 0)
+let wide = df.pivot_table(empty, `day`, `sku`, `units`, `max`)
+let stacked = df.melt(empty, [], [`units`])
+print(wide.rows, wide.names, stacked.rows, stacked.names)
+let strings = df.read_csv([`k,v,x\nb,ю,1.25\na,x,3.0\nb,ю,0.25`], [`text`,`text`,`f64`], `NA`)
+let s = df.pivot_table(strings, `k`, `v`, `x`, `mean`)
+print(s.index, s.names, df.values(s, `ю`))
+print(df.values(sales, `units`))

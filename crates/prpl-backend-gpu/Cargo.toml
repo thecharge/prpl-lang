@@ -12,6 +12,7 @@ prpl-backend = { workspace = true }
 prpl-check = { workspace = true }
 prpl-pir = { workspace = true }
 prpl-syntax = { workspace = true }
+prpl-stdlib.workspace = true
 rspirv = "0.12"
 
 [dev-dependencies]

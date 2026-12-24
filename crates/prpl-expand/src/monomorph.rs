@@ -209,15 +209,21 @@ fn subst_type_expr(ty: &TypeExpr, subst: &BTreeMap<String, String>) -> TypeExpr 
                 dims: next_dims,
             }
         }
-        TypeExpr::Record(fields) => TypeExpr::Record(
-            fields
-                .iter()
-                .map(|f| prpl_syntax::ast::RecordFieldDecl {
-                    ty: subst_type_expr(&f.ty, subst),
-                    ..f.clone()
-                })
-                .collect(),
-        ),
+        TypeExpr::Record(fields) => TypeExpr::Record(subst_fields(fields, subst)),
+        TypeExpr::Mapped(map) => {
+            let mut map = map.clone();
+            map.domain = subst_type_expr(&map.domain, subst);
+            map.value = subst_type_expr(&map.value, subst);
+            TypeExpr::Mapped(map)
+        }
+        TypeExpr::Indexed { fields, index } => {
+            let mut index = index.clone();
+            index.value = subst_type_expr(&index.value, subst);
+            TypeExpr::Indexed {
+                fields: subst_fields(fields, subst),
+                index,
+            }
+        }
         TypeExpr::Union(v) => {
             TypeExpr::Union(v.iter().map(|t| subst_type_expr(t, subst)).collect())
         }
@@ -226,4 +232,17 @@ fn subst_type_expr(ty: &TypeExpr, subst: &BTreeMap<String, String>) -> TypeExpr 
         }
         other => other.clone(),
     }
+}
+
+fn subst_fields(
+    fields: &[prpl_syntax::ast::RecordFieldDecl],
+    subst: &BTreeMap<String, String>,
+) -> Vec<prpl_syntax::ast::RecordFieldDecl> {
+    fields
+        .iter()
+        .map(|f| prpl_syntax::ast::RecordFieldDecl {
+            ty: subst_type_expr(&f.ty, subst),
+            ..f.clone()
+        })
+        .collect()
 }

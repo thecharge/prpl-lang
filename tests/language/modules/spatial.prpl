@@ -1,0 +1,11 @@
+// lesson: Measure a walk on a grid. Then find the closest station on a straight line. Station numbers start at zero.
+use `std/spatial` as geo
+
+print(geo.cdist([[0.0, 0.0]], [[3.0, 4.0]]))
+let stations = [[0.0], [2.0], [7.0]]
+let closest = geo.kdtree(stations, [[3.0], [1.0]])
+print(closest.indices)
+print(closest.distances)
+// expect: [[5.0]]
+// expect: [1, 0]
+// expect: [1.0, 1.0]

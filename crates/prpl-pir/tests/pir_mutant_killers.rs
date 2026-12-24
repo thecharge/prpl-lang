@@ -10,6 +10,27 @@ use prpl_syntax::ast::BinOp;
 use prpl_syntax::parse;
 
 #[test]
+fn nested_limits_keep_their_own_schema() {
+    let src = "type T = { data: { tags: text(1,3)[], n: int(0,9)? } }";
+    let parsed = parse(src, "schema.prpl");
+    assert!(parsed.diags.is_empty());
+    let checked = check_program(&parsed.program, "schema.prpl");
+    let module = lower_program(&parsed.program, &checked);
+    let inner = &module.type_checks[&module.type_checks["T"].fields[0].base];
+    for (field, suffix, base, low, high) in [(0, "[]", "text", 1, 3), (1, "?", "int", 0, 9)] {
+        let nested = inner.fields[field].base.strip_suffix(suffix).unwrap();
+        let validator = &module.type_checks[nested];
+        assert_eq!(validator.base, base);
+        let Some((Some(prpl_pir::PirBound::Int(min)), Some(prpl_pir::PirBound::Int(max)), None)) =
+            validator.limits
+        else {
+            panic!("missing nested bounds")
+        };
+        assert_eq!((min, max), (low, high));
+    }
+}
+
+#[test]
 fn pir_lowering_and_verifier_exact_structure() {
     let src = r"
 @align(16)
@@ -152,6 +173,7 @@ fn assert_nested_verify_rejects(pir: &PirModule) {
 
     let mut bad_for = pir.clone();
     bad_for.main_stmts.push(PirStmt::ForRange {
+        inclusive: false,
         var: "i".to_owned(),
         start: PirExpr::Int(0),
         end: PirExpr::Int(1),
@@ -567,6 +589,7 @@ fn assert_pattern_and_negative_verify_edges(pir: &PirModule) {
 
     let mut bad2 = pir.clone();
     bad2.main_stmts = vec![PirStmt::Expr(PirExpr::Slice {
+        line: 1,
         base: Box::new(PirExpr::Int(0)),
         items: vec![prpl_pir::PirIndexItem::Slice {
             start: Some(Box::new(bad_field.clone())),
@@ -714,7 +737,7 @@ let output = data.format(12, `json`)
     );
     assert_eq!(pir.type_checks["Count"].base, "int");
     assert_eq!(pir.type_checks["Home"].base, "record");
-    assert_eq!(pir.type_checks["Home"].fields[0].name, "city");
+    assert_eq!(pir.type_checks["Home"].fields[0].info.name, "city");
     assert_eq!(pir.type_checks["Contact"].alternatives, ["Home", "Mail"]);
     assert!(matches!(
         &pir.main_stmts[0],

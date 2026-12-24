@@ -14,7 +14,7 @@ export function qualify100K(rows) {
       if (!validRate(parallel, ef, rps)) {
         failures.push(`invalid throughput for ${parallel} clients at ef=${ef}`);
       }
-      if (!(recall >= 0.99 && recall <= 1)) failures.push("Recall@10 below 99%");
+      if (!(recall >= 0.997 && recall <= 1)) failures.push("Recall@10 outside 99.7% to 100%");
     }
   }
   assert.equal(failures.length, 0, [...new Set(failures)].join("\n"));

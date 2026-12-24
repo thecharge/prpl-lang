@@ -13,6 +13,16 @@ fn expect(source: &str, codes: &[&str]) {
 }
 
 #[test]
+fn list_gaps_preserve_the_optional_element_type_in_either_order() {
+    for data in ["[null, 1.0]", "[2.0, null, 3.0]", "[1.0, null]"] {
+        expect(&format!("let samples: float?[] = {data}"), &[]);
+        expect(&format!("let samples: float[] = {data}"), &["E005"]);
+    }
+    expect("let mixed = [2.0, null, `wrong`]", &["E005"]);
+    expect("let samples: float?[] = [2.0, null, 3.0]", &[]);
+}
+
+#[test]
 fn opaque_data_requires_validation_before_a_concrete_call() {
     let consume = "fn consume(value: int): int { return value }";
     for visibility in ["", "export "] {
@@ -94,6 +104,57 @@ fn boards_require_an_annotation_and_matching_values() {
     let board = "use `std/board`\nlet b: Board<int> = board.open(`last`)";
     expect(&format!("{board}\nboard.put(b, `x`, false)"), &["E005"]);
     expect(&format!("{board}\nboard.put(b, `x`, 1)"), &[]);
+}
+
+#[test]
+fn symbolic_axes_bind_once_per_call_and_propagate_to_results() {
+    let first = "fn first(x: int[N], y: int[N]): int[N] { return x }";
+    let setup = format!("{first}\nlet a: int[2] = [1,2]\nlet b: int[3] = [1,2,3]");
+    expect(
+        &format!("{setup}\nlet c: int[2] = first(a,a)\nlet d: int[3] = first(b,b)"),
+        &[],
+    );
+    expect(&format!("{setup}\nprint(first(a,b))"), &["E005"]);
+    expect(&format!("{setup}\nlet c: int[3] = first(a,a)"), &["E005"]);
+    let square = "fn square(x: int[N,N]): int { return 1 }";
+    expect(&format!("{square}\nprint(square([[1,2],[3,4]]))"), &[]);
+    expect(&format!("{square}\nprint(square([[1,2],[3]]))"), &["E005"]);
+    expect(
+        &format!("{square}\nprint(square([[1,2,3],[4,5,6]]))"),
+        &["E005"],
+    );
+}
+
+#[test]
+fn every_literal_row_and_axis_must_match() {
+    for bad in [
+        "int[2,2] = [[1,2],[3]]",
+        "int[N,N] = [[1,2,3],[4,5,6]]",
+        "int[2] = [`bad`, `worse`]",
+        "int[2,1] = [1,2]",
+        "u8[2] = [0,256]",
+        "int[1,2,1] = [[[0],[1,2]]]",
+        "float[2] = [1,2]",
+    ] {
+        expect(&format!("let bad: {bad}"), &["E005"]);
+    }
+    for good in [
+        "int[N,N] = [[1,2],[3,4]]",
+        "int[_,_] = [[1,2,3],[4,5,6]]",
+        "float[2,0] = [[],[]]",
+        "i8[2] = [-128,127]",
+        "u8[2] = [0,255]",
+        "int[0x2,0b10] = [[1,2],[3,4]]",
+        "int[][] = [[1,2],[3]]",
+    ] {
+        expect(&format!("let good: {good}"), &[]);
+    }
+    let invalid = parse("let x: int[18446744073709551616] = []", "arguments.prpl");
+    assert_eq!(invalid.diags[0].code.as_str(), "E001");
+    expect(
+        "fn receive(x: int[4294967296,4294967296]) { print(x) }",
+        &["E005"],
+    );
 }
 
 #[test]
@@ -323,4 +384,51 @@ fn leading_spread_flattens_one_list_level_and_preserves_return_checks() {
         let checked = prpl_check::check_program(&parsed.program, "arguments.prpl");
         assert_eq!(checked.diags.is_empty(), expected, "{:?}", checked.diags);
     }
+}
+
+#[test]
+fn check_methods_callbacks_and_external_signatures() {
+    for (source, codes) in [
+        ("let mut a = fill(2, 0)\na[0] = 4", &[][..]),
+        ("let mut a: int(0, 2)[] = [1]\na[0] = 4", &["E005"]),
+        ("[1].reverse().missing()", &["E002"]),
+        ("`alpha`.upper(1)", &["E005"]),
+        (
+            "fn run(f: fn(int): int): int { return f(1) }\nprint(run((i: int) => i+1))",
+            &[],
+        ),
+        ("fn run(f: fn(int): int): int { return f() }", &["E005"]),
+        (
+            "fn run(f: fn(int): int): int { return f(1) }\nprint(run((s: text) => 2))",
+            &["E005"],
+        ),
+        (
+            "extern fn add(a: int, b: int): int\nprint(add(1))",
+            &["E005"],
+        ),
+        ("extern fn add(a: int, b: int): int\nprint(add(1,2))", &[]),
+    ] {
+        expect(source, codes);
+    }
+}
+
+#[test]
+fn specializing_mapped_overloads_keeps_fallible_outputs() {
+    let source = r"type Count = { n: int }
+type Raw = { s: text }
+fn value(item: Count): int { return item.n }
+fn value(item: Raw): int or ValidationError { return item.s as int }
+fn total<T>(items: T[]): int {
+    return items |> map(x => value(x)) |> sum()
+}
+let valid: Count = { n: 1 }
+let raw: Raw = { s: `bad` }
+";
+    expect(&format!("{source}print(total([valid]))"), &[]);
+    expect(
+        &format!("{source}print(total([valid]))\nprint(total([raw]))"),
+        &["E005"],
+    );
+    expect(&format!("{source}print(total([false]))"), &["E005"]);
+    expect(&source.replace("value(x)", "value(x, x)"), &["E005"]);
 }

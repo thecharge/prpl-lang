@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
@@ -12,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 import release_receipts as receipts
 import vector_qualification as gate
-from vector_evidence import qualify_100k
+from vector_evidence import qualify_100k, reviewed_comparison
 from vector_inputs import registry_entry, verify_inputs
 
 
@@ -31,11 +32,38 @@ class IndexTiming(unittest.TestCase):
 
 
 class DatasetIdentity(unittest.TestCase):
+    def test_reviewed_snapshot_rejects_missing_or_replaced_observations(self):
+        source = ROOT / "benchmarks/vector_db/results/dbpedia-100k/alpha8"
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work) / "comparison"
+            shutil.copytree(source, folder)
+            rows = reviewed_comparison(folder)
+            with self.assertRaises(ValueError):
+                qualify_100k(rows["PRPL"])
+            for path in sorted(folder.iterdir()):
+                data = path.read_bytes()
+                path.unlink()
+                with self.assertRaises(ValueError):
+                    reviewed_comparison(folder)
+                path.write_bytes(data + b" ")
+                with self.assertRaises(ValueError):
+                    reviewed_comparison(folder)
+                path.write_bytes(data)
+            for row in rows["PRPL"]:
+                row["peakKiB"] -= 1
+            summary = folder / (row["name"] + ".json")
+            summary.write_text(json.dumps(rows["PRPL"]))
+            with self.assertRaises(ValueError):
+                reviewed_comparison(folder)
+            shutil.copy2(source / summary.name, summary)
+            self.assertEqual(reviewed_comparison(source), reviewed_comparison(folder))
+
     def test_filtered_helpers_receive_only_local_import_and_worker_settings(self):
         with tempfile.TemporaryDirectory() as work, patch.object(gate.subprocess, "run") as run:
             gate.compare_all(Path("server"), Path(work) / "results", gate.LARGE_MIN_KIB)
         helpers = [call for call in run.call_args_list if call.args[0][0] == gate.RUNNER / ".venv/bin/python"]
-        self.assertEqual([call.args[0][2].name for call in helpers], ["prefix_gate.py", "filtered_inputs.py", "check_filtered.py"])
+        self.assertEqual([call.args[0][2].name for call in helpers],
+                         ["score_gate.py", "prefix_gate.py", "filtered_inputs.py", "check_filtered.py"])
         for call in helpers:
             self.assertTrue(call.kwargs["check"])
             self.assertEqual(call.kwargs["env"], dict(PYTHONPATH=str(gate.RUNNER), OPENBLAS_NUM_THREADS="2"))
@@ -120,18 +148,25 @@ class VectorGate(unittest.TestCase):
         (folder / f"{name}.json").write_text(json.dumps(rows))
 
     def test_failed_prefix_blocks_comparison(self):
-        with patch.object(gate.subprocess, "run", side_effect=RuntimeError("prefix")) as run:
+        with patch.object(gate.subprocess, "run", side_effect=[None, RuntimeError("prefix")]) as run:
             with self.assertRaisesRegex(RuntimeError, "prefix"):
                 gate.compare_all(Path("server"), self.results / "failed", 0)
+        self.assertEqual([call.args[0][2].name for call in run.call_args_list], ["score_gate.py", "prefix_gate.py"])
+
+    def test_failed_scores_block_timing(self):
+        with patch.object(gate.subprocess, "run", side_effect=RuntimeError("scores")) as run:
+            with self.assertRaisesRegex(RuntimeError, "scores"):
+                gate.compare_all(Path("server"), self.results / "failed", 0)
         run.assert_called_once()
-        self.assertEqual(run.call_args.args[0][2].name, "prefix_gate.py")
+        self.assertEqual(run.call_args.args[0][2].name, "score_gate.py")
 
     def test_serial_floor_cannot_be_met_by_the_second_row(self):
-        passed = dict(upload=9.999, uploadAndIndex=39.6, peakKiB=1677721, rps=360, recall=0.99)
+        passed = dict(upload=9.999, uploadAndIndex=39.6, peakKiB=1677721, rps=360, recall=0.997)
         parallel = dict(passed, rps=1270)
         qualify_100k([passed, passed, parallel, parallel])
         for miss in (dict(upload=10), dict(uploadAndIndex=39.61), dict(peakKiB=1677722),
-                     dict(rps=359.99), dict(uploadAndIndex=120), dict(rps=249.99), dict(recall=0.98999)):
+                     dict(rps=359.99), dict(uploadAndIndex=120), dict(rps=249.99),
+                     dict(recall=0.98999), dict(recall=0.99699)):
             with self.assertRaisesRegex(ValueError, "ef=64"):
                 qualify_100k([{**passed, **miss}, passed, parallel, parallel])
         with self.assertRaisesRegex(ValueError, "ef=64"):

@@ -284,6 +284,7 @@ def source_identity(prpl, source):
         HERE / "run.py",
         ROOT / "examples/http_ping/main.prpl",
         ROOT / "examples/http_ping/pkg.toml",
+        ROOT / "crates/prpl-backend-c11/c_src/http_authority.c",
         ROOT / "crates/prpl-backend-c11/c_src/http_fixed.c",
         ROOT / "crates/prpl-backend-c11/c_src/std_system.c",
         ROOT / "crates/prpl-backend-c11/src/c_runtime_std/system.rs",

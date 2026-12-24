@@ -4,8 +4,10 @@
 use indexmap::IndexMap;
 use prpl_stdlib::canonicalize_nan;
 use prpl_syntax::ast::{FnDecl, LambdaBody, Pattern};
-use prpl_syntax::bindings::Bindings;
 use std::collections::BTreeMap;
+
+pub mod sets;
+pub(crate) type Bindings<T> = prpl_syntax::bindings::IndexedBindings<T, sets::SetIndex>;
 
 /// Lazy pull-based generator stream node (`04_streams.prpl`, `05_science.prpl`).
 #[derive(Debug, Clone)]
@@ -67,8 +69,10 @@ pub enum StreamOp {
 pub enum Value {
     /// 64-bit signed integer (`int`).
     Int(i64),
-    /// Unsigned JSON integer above the signed range.
+    /// Unsigned integer above the signed range.
     Unsigned(u64),
+    /// A fixed-width integer outside the inline signed and unsigned ranges.
+    Wide(Box<crate::eval::words::Word>),
     /// IEEE 754 64-bit float (`float`).
     Float(f64),
     /// Exact base-10 decimal (`decimal`).
@@ -79,6 +83,9 @@ pub enum Value {
     Bool(bool),
     /// UTF-8 string (`text`).
     Text(String),
+    /// A JSON string remains distinct at an integer validation boundary (S-TYP-25).
+    /// Text operations, including an explicit cast to text, produce ordinary text.
+    JsonText(String),
     /// Null optional (`null`).
     Null,
     /// Unit/empty value (`void`).
@@ -120,12 +127,14 @@ pub enum Value {
     Function(Box<FnDecl>),
     /// First-class closure value.
     Closure {
-        /// Parameter patterns.
-        params: Vec<Pattern>,
+        /// Parameter patterns and their declared bounds, resolved at definition time.
+        params: Vec<(Pattern, Option<prpl_syntax::range_guard::Guard>)>,
+        /// Declaration line for the same diagnostics as a named function.
+        declaration: usize,
         /// Lambda expression or block body.
         body: LambdaBody,
-        /// Captured lexical environment.
-        env: Bindings<Value>,
+        /// Captured lexical environment. Keep its two maps out of every scalar slot.
+        env: Box<Bindings<Value>>,
     },
     /// Fixed-capacity `Ring<T>` handle ID in VM table.
     RingHandle(usize),
@@ -167,7 +176,8 @@ impl Value {
     }
 
     /// Materialize only a list being operated on. Nested lists stay shared.
-    pub(crate) fn materialize(self) -> Self {
+    #[must_use]
+    pub fn materialize(self) -> Self {
         match self {
             Self::InputList(values) => Self::List(values.to_vec()),
             Self::FloatList(values) => {
@@ -182,9 +192,10 @@ impl Value {
         match self {
             Self::Int(_) => Some(types::INT),
             Self::Unsigned(_) => Some(types::UINT64),
+            Self::Wide(word) => Some(word.type_name()),
             Self::Float(_) => Some(types::FLOAT),
             Self::Decimal(_) => Some("decimal"),
-            Self::Text(_) => Some(types::TEXT),
+            Self::Text(_) | Self::JsonText(_) => Some(types::TEXT),
             Self::Bool(_) => Some(types::BOOL),
             _ => None,
         }
@@ -224,11 +235,13 @@ impl Value {
             Self::Enum { enum_name, .. } => enum_name,
             Self::Err { kind, .. } => kind,
             Self::Unsigned(_)
+            | Self::Wide(_)
             | Self::Int(_)
             | Self::Float(_)
             | Self::Decimal(_)
             | Self::Bool(_)
-            | Self::Text(_) => self.primitive_name().expect("primitive type"),
+            | Self::Text(_)
+            | Self::JsonText(_) => self.primitive_name().expect("primitive type"),
             resource => resource.resource_type(),
         }
     }
@@ -249,6 +262,7 @@ impl PartialEq for Value {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Unsigned(a), Self::Unsigned(b)) => a == b,
+            (Self::Wide(a), Self::Wide(b)) => a == b,
             (Self::Int(a), Self::Int(b)) => a == b,
             (Self::Float(a), Self::Float(b)) => {
                 canonicalize_nan(*a).to_bits() == canonicalize_nan(*b).to_bits()
@@ -258,7 +272,7 @@ impl PartialEq for Value {
                 canonicalize_nan(*a).to_bits() == canonicalize_nan(*b).to_bits() && ua == ub
             }
             (Self::Bool(a), Self::Bool(b)) => a == b,
-            (Self::Text(a), Self::Text(b)) => a == b,
+            (Self::Text(a) | Self::JsonText(a), Self::Text(b) | Self::JsonText(b)) => a == b,
             (Self::Null, Self::Null) | (Self::Void, Self::Void) => true,
             (Self::List(_) | Self::FloatList(_) | Self::InputList(_), _) => self.equal_list(other),
             (Self::Record(a), Self::Record(b)) => a == b,
@@ -316,7 +330,7 @@ impl VmFault {
 /// Estimated bytes for the memory simulation (`S-MEM-3`), matching P0 `size_of`.
 pub fn size_of_value(val: &Value) -> u64 {
     match val {
-        Value::Text(s) => 16 + u64::try_from(s.len()).unwrap_or(0),
+        Value::Text(s) | Value::JsonText(s) => 16 + u64::try_from(s.len()).unwrap_or(0),
         Value::Record(m) => 16 + 8 * u64::try_from(m.len()).unwrap_or(0),
         Value::List(xs) => 16 + 8 * u64::try_from(xs.len()).unwrap_or(0),
         Value::InputList(xs) => 16 + 8 * u64::try_from(xs.len()).unwrap_or(0),
@@ -350,11 +364,14 @@ pub fn size_deep_value(val: &Value) -> u64 {
 pub fn show_value(val: &Value) -> String {
     match val {
         Value::Unsigned(v) => v.to_string(),
+        Value::Wide(v) => v.to_string(),
         Value::Int(v) => v.to_string(),
         Value::Float(v) => format_float(*v),
         Value::Quantity(v, dims) => format_quantity(*v, dims),
         Value::Bool(b) => b.to_string(),
-        Value::Decimal(s) | Value::Text(s) | Value::Data { raw: s, .. } => s.clone(),
+        Value::Decimal(s) | Value::Text(s) | Value::JsonText(s) | Value::Data { raw: s, .. } => {
+            s.clone()
+        }
         Value::Null => "null".to_owned(),
         Value::Void => String::new(),
         Value::InputList(_) | Value::FloatList(_) => show_value(&val.clone().materialize()),
@@ -400,6 +417,16 @@ fn format_enum(enum_name: &str, variant: &str, fields: &[Value]) -> String {
 }
 
 fn format_quantity(value: f64, dimensions: &BTreeMap<String, i32>) -> String {
+    let number = format_float(value);
+    match quantity_unit(dimensions) {
+        Some(unit) => format!("{number} {unit}"),
+        None => number,
+    }
+}
+
+/// Unit spelling shared by printing and table row literals.
+#[must_use]
+pub fn quantity_unit(dimensions: &BTreeMap<String, i32>) -> Option<String> {
     let mut numerator = Vec::new();
     let mut denominator = Vec::new();
     for (name, power) in dimensions {
@@ -415,18 +442,17 @@ fn format_quantity(value: f64, dimensions: &BTreeMap<String, i32>) -> String {
             format!("{name}^{magnitude}")
         });
     }
-    let number = format_float(value);
     match (numerator.is_empty(), denominator.is_empty()) {
-        (true, true) => number,
-        (false, true) => format!("{number} {}", numerator.join("*")),
-        (true, false) => format!("{number} 1/{}", denominator.join("*")),
-        (false, false) => format!("{number} {}/{}", numerator.join("*"), denominator.join("*")),
+        (true, true) => None,
+        (false, true) => Some(numerator.join("*")),
+        (true, false) => Some(format!("1/{}", denominator.join("*"))),
+        (false, false) => Some(format!("{}/{}", numerator.join("*"), denominator.join("*"))),
     }
 }
 
 fn show_quoted(v: &Value) -> String {
     match v {
-        Value::Text(s) => format!("\"{s}\""),
+        Value::Text(s) | Value::JsonText(s) => format!("\"{s}\""),
         other => show_value(other),
     }
 }

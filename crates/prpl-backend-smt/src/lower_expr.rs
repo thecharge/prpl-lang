@@ -1,11 +1,34 @@
 //! Symbolic PIR expression, arithmetic overflow, IEEE 754 float, and `std/bits`
 //! SMT-LIB2 lowering helpers (`Task 7.2`, `S-VER-3`).
 
+pub(crate) mod guards;
+mod words;
+
 use crate::lower_pir::{ReturnState, SmtCtx, SymVal};
 use crate::smtlib::{SmtSort, bv64_lit, fp64_lit};
 use prpl_pir::{PirBound, PirExpr, PirRecordField};
 use prpl_syntax::ast::{BinOp, UnaryOp};
 use std::collections::BTreeMap;
+
+fn scalar_range(
+    ctx: &mut SmtCtx<'_>,
+    value: SymVal,
+    scalar: prpl_syntax::range_guard::Scalar,
+    lo: Option<PirBound>,
+    hi: Option<PirBound>,
+    pc: &str,
+) -> SymVal {
+    if guards::kind(&scalar.entry(), &value).is_none() {
+        return unsupported(ctx);
+    }
+    if let SymVal::Text(s) = &value {
+        let size = bv_literal(i64::try_from(s.chars().count()).expect("text length fits i64"));
+        check_scalar_range(ctx, &size, lo, hi, pc);
+    } else {
+        check_scalar_range(ctx, &value, lo, hi, pc);
+    }
+    value
+}
 
 /// Evaluate a PIR expression symbolically into an SMT-LIB2 `SymVal`.
 pub(crate) fn eval_expr(
@@ -14,18 +37,35 @@ pub(crate) fn eval_expr(
     env: &BTreeMap<String, SymVal>,
     pc: &str,
 ) -> SymVal {
-    match expr {
+    let value = match expr {
+        PirExpr::CheckContract {
+            expr,
+            guard,
+            fallible: false,
+            ..
+        } => {
+            let value = eval_expr(ctx, expr, env, pc);
+            guards::evaluate(ctx, guard, value, pc)
+        }
         PirExpr::CheckRecord { expr, ranges, .. } => {
             let record = eval_expr(ctx, expr, env, pc);
             check_merged_range(ctx, &record, ranges, 0, pc);
             record
         }
-        PirExpr::CheckRange { expr, lo, hi, .. } => {
+        PirExpr::CheckRange {
+            expr,
+            scalar,
+            lo,
+            hi,
+            ..
+        } => {
             let value = eval_expr(ctx, expr, env, pc);
-            check_scalar_range(ctx, &value, *lo, *hi, pc);
-            value
+            scalar_range(ctx, value, *scalar, *lo, *hi, pc)
         }
-        PirExpr::Unary { op, expr } => eval_unary(ctx, *op, expr, env, pc),
+        PirExpr::Word {
+            format, operation, ..
+        } => words::evaluate(ctx, *format, operation, env, pc),
+        PirExpr::Unary { op, expr, .. } => eval_unary(ctx, *op, expr, env, pc),
         PirExpr::Binary {
             op, left, right, ..
         } => eval_binary(ctx, *op, left, right, env, pc),
@@ -51,13 +91,11 @@ pub(crate) fn eval_expr(
             SymVal::Array(elems)
         }
         PirExpr::RecordLit { fields, .. } => eval_record_lit(ctx, fields, env, pc),
-        PirExpr::Field { base, field, .. } => eval_field_lookup(ctx, env.get(base), field),
         PirExpr::FieldExpr { base, field, .. } => {
             let b = eval_expr(ctx, base, env, pc);
             eval_field_lookup(ctx, Some(&b), field)
         }
         PirExpr::Index { base, index, .. } => eval_index(ctx, base, index, env, pc),
-        PirExpr::ListLen(name) => array_length(ctx, env.get(name)),
         PirExpr::Call { callee, args, .. } => eval_call(ctx, callee, args, env, pc),
         PirExpr::MethodCall {
             receiver,
@@ -66,7 +104,11 @@ pub(crate) fn eval_expr(
             ..
         } => eval_method_call(ctx, receiver, method, args, env, pc),
         atom => eval_atom(ctx, atom, env),
+    };
+    if ctx.unsupported.is_some() {
+        ctx.locate_expr(expr);
     }
+    value
 }
 
 fn eval_binary(
@@ -89,6 +131,8 @@ fn eval_binary(
 
 fn eval_atom(ctx: &mut SmtCtx<'_>, atom: &PirExpr, env: &BTreeMap<String, SymVal>) -> SymVal {
     match atom {
+        PirExpr::Field { base, field, .. } => eval_field_lookup(ctx, env.get(base), field),
+        PirExpr::ListLen(name) => array_length(ctx, env.get(name)),
         PirExpr::Int(v) => bv_literal(*v),
         PirExpr::Float(v) => {
             ctx.uses_float = true;
@@ -96,11 +140,7 @@ fn eval_atom(ctx: &mut SmtCtx<'_>, atom: &PirExpr, env: &BTreeMap<String, SymVal
         }
         PirExpr::Bool(b) => SymVal::Bool(b.to_string()),
         PirExpr::Text(text) => SymVal::Text(text.clone()),
-        PirExpr::Var(name, _) => env.get(name).cloned().unwrap_or_else(|| SymVal::Bv64 {
-            term: name.clone(),
-            signed: true,
-            const_val: None,
-        }),
+        PirExpr::Var(name, _) => env.get(name).cloned().unwrap_or_else(|| unsupported(ctx)),
         _ => unsupported(ctx),
     }
 }
@@ -121,7 +161,7 @@ fn check_bound(ctx: &mut SmtCtx<'_>, value: &SymVal, bound: PirBound, lower: boo
         _ => None,
     };
     if let Some(predicate) = predicate {
-        ctx.assertions.push(smt_implies(pc, &predicate));
+        ctx.assertions.push(smt_implies(&ctx.live(pc), &predicate));
     } else {
         unsupported(ctx);
     }
@@ -159,11 +199,11 @@ fn check_merged_range(
                 if let Some(item) = record.get(&field.name) {
                     check_merged_range(ctx, item, rules, field.target, pc);
                 } else if !field.allow_absent {
-                    ctx.assertions.push(smt_not(pc));
+                    ctx.assertions.push(smt_not(&ctx.live(pc)));
                 }
             }
         }
-        _ => ctx.assertions.push(smt_not(pc)),
+        _ => ctx.assertions.push(smt_not(&ctx.live(pc))),
     }
 }
 
@@ -194,6 +234,18 @@ fn eval_unary(
     let val = eval_expr(ctx, expr, env, pc);
     match (op, val) {
         (UnaryOp::Not, v) => SymVal::Bool(smt_not(&sym_val_as_bool(&v))),
+        (
+            UnaryOp::Complement,
+            SymVal::Bv64 {
+                term,
+                signed,
+                const_val,
+            },
+        ) => SymVal::Bv64 {
+            term: ctx.def_tmp(SmtSort::Bv64 { signed }, &format!("(bvnot {term})")),
+            signed,
+            const_val: const_val.map(|n| !n),
+        },
         (UnaryOp::Neg, SymVal::Float64(t)) => {
             let r = ctx.def_tmp(SmtSort::Float64, &format!("(fp.neg {t})"));
             SymVal::Float64(r)
@@ -229,6 +281,11 @@ pub(crate) fn eval_binary_vals(
     rhs: &SymVal,
     pc: &str,
 ) -> SymVal {
+    if op.is_comparison()
+        && let Some(result) = words::mixed_comparison(ctx, op, lhs, rhs)
+    {
+        return result;
+    }
     match op {
         BinOp::Eq => SymVal::Bool(eval_structural_eq(ctx, lhs, rhs)),
         BinOp::Ne => SymVal::Bool(smt_not(&eval_structural_eq(ctx, lhs, rhs))),
@@ -344,35 +401,55 @@ fn eval_bv_binop(
             }
         }
         BinOp::Pow => eval_integer_power(ctx, lhs, rhs, signed, pc),
-        BinOp::Div => {
-            if signed {
-                emit_sdiv_ovf(ctx, l, r, pc);
+        BinOp::Bit(bit) => {
+            if bit.is_shift() {
+                ctx.push_overflow(pc, &format!("(bvugt {r} (_ bv{} 64))", bit.limit()));
             }
-            let div_op = if signed { "bvsdiv" } else { "bvudiv" };
-            let t = ctx.def_tmp(sort, &format!("({div_op} {l} {r})"));
+            let symbol = crate::smtlib::bit_symbol(bit);
             SymVal::Bv64 {
-                term: t,
+                term: ctx.def_tmp(sort, &format!("({symbol} {l} {r})")),
                 signed,
-                const_val: lc.zip(rc).and_then(|(a, b)| a.checked_div(b)),
+                const_val: lc.zip(rc).and_then(|(a, b)| bit.apply(a, b)),
             }
         }
-        BinOp::Rem => {
-            if signed {
-                emit_sdiv_ovf(ctx, l, r, pc);
-            }
-            let rem_op = if signed { "bvsrem" } else { "bvurem" };
-            let t = ctx.def_tmp(sort, &format!("({rem_op} {l} {r})"));
-            SymVal::Bv64 {
-                term: t,
-                signed,
-                const_val: lc.zip(rc).and_then(|(a, b)| a.checked_rem(b)),
-            }
-        }
+        BinOp::Div | BinOp::Rem => eval_bv_division(ctx, op, lhs, rhs, signed, pc),
         BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
             let cmp = bv_comparison(op, signed);
             SymVal::Bool(ctx.def_tmp(SmtSort::Bool, &format!("({cmp} {l} {r})")))
         }
         _ => SymVal::Bool("false".to_owned()),
+    }
+}
+
+fn eval_bv_division(
+    ctx: &mut SmtCtx<'_>,
+    op: BinOp,
+    lhs: BvOperand<'_>,
+    rhs: BvOperand<'_>,
+    signed: bool,
+    pc: &str,
+) -> SymVal {
+    let (l, r) = (lhs.term, rhs.term);
+    if signed {
+        emit_sdiv_ovf(ctx, l, r, pc);
+    }
+    let div = op == BinOp::Div;
+    let symbol = match (div, signed) {
+        (true, true) => "bvsdiv",
+        (true, false) => "bvudiv",
+        (false, true) => "bvsrem",
+        (false, false) => "bvurem",
+    };
+    SymVal::Bv64 {
+        term: ctx.def_tmp(SmtSort::Bv64 { signed }, &format!("({symbol} {l} {r})")),
+        signed,
+        const_val: lhs.const_val.zip(rhs.const_val).and_then(|(a, b)| {
+            if div {
+                a.checked_div(b)
+            } else {
+                a.checked_rem(b)
+            }
+        }),
     }
 }
 
@@ -435,7 +512,7 @@ fn emit_smul_ovf(ctx: &mut SmtCtx<'_>, l: &str, r: &str, pc: &str) {
 
 fn emit_sdiv_ovf(ctx: &mut SmtCtx<'_>, l: &str, r: &str, pc: &str) {
     ctx.zero_checks
-        .push(smt_and(pc, &format!("(= {r} {})", bv64_lit(0))));
+        .push(smt_and(&ctx.live(pc), &format!("(= {r} {})", bv64_lit(0))));
     let ovf = format!(
         "(and (= {l} {}) (= {r} {}))",
         bv64_lit(i64::MIN),
@@ -528,10 +605,26 @@ fn eval_index(
 ) -> SymVal {
     let arr = eval_expr(ctx, base, env, pc);
     let idx = eval_expr(ctx, index, env, pc);
-    let (SymVal::Array(elems), SymVal::Bv64 { term, signed, .. }) = (arr, idx) else {
+    let SymVal::Array(elems) = arr else {
         return unsupported(ctx);
     };
-    let length = bv64_lit(i64::try_from(elems.len()).expect("array length fits i64"));
+    let Some(offset) = checked_offset(ctx, idx, elems.len(), pc) else {
+        return unsupported(ctx);
+    };
+    read_offset(ctx, elems, &offset)
+}
+
+/// Reads and replacements use the same signed indexing and bounds obligation.
+pub(crate) fn checked_offset(
+    ctx: &mut SmtCtx<'_>,
+    idx: SymVal,
+    len: usize,
+    pc: &str,
+) -> Option<String> {
+    let SymVal::Bv64 { term, signed, .. } = idx else {
+        return None;
+    };
+    let length = bv64_lit(i64::try_from(len).ok()?);
     let offset = if signed {
         ctx.def_tmp(
             SmtSort::Bv64 { signed },
@@ -543,8 +636,14 @@ fn eval_index(
     } else {
         term
     };
-    ctx.assertions
-        .push(smt_implies(pc, &format!("(bvult {offset} {length})")));
+    ctx.assertions.push(smt_implies(
+        &ctx.live(pc),
+        &format!("(bvult {offset} {length})"),
+    ));
+    Some(offset)
+}
+
+fn read_offset(ctx: &mut SmtCtx<'_>, elems: Vec<SymVal>, offset: &str) -> SymVal {
     let mut entries = elems.into_iter().enumerate().rev();
     let Some((_, mut result)) = entries.next() else {
         return bv_literal(0);

@@ -1,0 +1,65 @@
+/// Type 0x82, little-endian boot ID (32 bits), sequence (16 bits), sample (16 bits).
+export type Telemetry = { boot: int, sequence: int, sample: int }
+
+export type StreamCursor = { boot: int, sequence: int, detached: bool }
+
+export enum SampleStatus { First, Accepted, Duplicate, Stale, Reset, BadFrame, BadChecksum }
+
+export type SampleRead = {
+    cursor: StreamCursor,
+    status: SampleStatus,
+    missing: int,
+    reconnected: bool,
+    sample: int?
+}
+
+fn word_bytes(value: int): int[] {
+    return [value % 256, div(value, 256)]
+}
+
+fn word_at(data: int[], index: int): int {
+    return data[index] + 256 * data[index + 1]
+}
+
+fn word_valid(value: int): bool {
+    return value >= 0 && value <= 65535
+}
+
+export fn telemetry_frame(data: Telemetry): UartFrame? {
+    if !tick_valid(data.boot) || !word_valid(data.sequence) || !word_valid(data.sample) { return null }
+    let low = word_bytes(data.boot % 65536)
+    let high = word_bytes(div(data.boot, 65536))
+    return uart_frame([130, ...low, ...high, ...word_bytes(data.sequence), ...word_bytes(data.sample)])
+}
+
+export fn stream_start(): StreamCursor {
+    return { boot: -1, sequence: -1, detached: false }
+}
+
+/// Preserve the last accepted sequence when a serial connection drops.
+export fn stream_detach(cursor: StreamCursor): StreamCursor {
+    return { ...cursor, detached: true }
+}
+
+fn rejected_sample(cursor: StreamCursor, status: SampleStatus): SampleRead {
+    return { cursor: cursor, status: status, missing: 0, reconnected: false, sample: null }
+}
+
+/// A changed boot ID starts a new stream. The board supplies a distinct ID for each boot.
+/// Compare sequence numbers within half a turn. Never advance on corrupt or stale input.
+export fn stream_read(cursor: StreamCursor, frame: UartRead): SampleRead {
+    if frame.status is UartStatus.BadChecksum { return rejected_sample(cursor, SampleStatus.BadChecksum) }
+    if !(frame.status is UartStatus.Frame) || len(frame.payload) != 9 { return rejected_sample(cursor, SampleStatus.BadFrame) }
+    let data = frame.payload
+    if data[0] != 130 || !valid_octets(data) { return rejected_sample(cursor, SampleStatus.BadFrame) }
+    let boot = word_at(data, 1) + 65536 * word_at(data, 3)
+    let sequence = word_at(data, 5)
+    let next = { boot: boot, sequence: sequence, detached: false }
+    let first = cursor.boot < 0? SampleStatus.First: SampleStatus.Reset
+    let read = { cursor: next, status: first, missing: 0, reconnected: false, sample: word_at(data, 7) }
+    if cursor.boot != boot { return read }
+    let delta = (sequence - cursor.sequence + 65536) % 65536
+    if delta == 0 { return rejected_sample(cursor, SampleStatus.Duplicate) }
+    if delta >= 32768 { return rejected_sample(cursor, SampleStatus.Stale) }
+    return { ...read, status: SampleStatus.Accepted, missing: delta - 1, reconnected: cursor.detached }
+}

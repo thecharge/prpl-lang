@@ -30,6 +30,8 @@ pub const U64: &str = "u64";
 pub const U128: &str = "u128";
 /// 256-bit unsigned integer.
 pub const U256: &str = "u256";
+/// Pointer-sized signed index.
+pub const ISIZE: &str = "isize";
 /// Pointer-sized unsigned index.
 pub const USIZE: &str = "usize";
 /// Lossless unsigned JSON identifier.
@@ -239,6 +241,14 @@ pub const PRIMITIVE_TYPE_DOCS: &[PrimitiveTypeDoc] = &[
         range_or_standard: "0 .. 2^256 - 1",
         summary: "Unsigned 256-bit integer for SHA-256 digests, cryptographic keys, and ledger values.",
         example: "let digest_num: u256 = 0",
+    },
+    PrimitiveTypeDoc {
+        name: ISIZE,
+        category: "Numeric",
+        layout: "Pointer-sized signed value (zero heap)",
+        range_or_standard: "target signed pointer min .. target signed pointer max",
+        summary: "Architecture-width signed index for offsets and distances.",
+        example: "let delta: isize = -1",
     },
     PrimitiveTypeDoc {
         name: USIZE,

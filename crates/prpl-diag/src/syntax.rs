@@ -2,6 +2,119 @@
 
 use crate::Diagnostic;
 
+/// A mapped record cannot be specialized.
+pub fn mapping(source: &str, line: usize, span: crate::Span, detail: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001,
+        source,
+        line,
+        detail,
+        "Each key must produce a unique field with a known type.",
+        "Choose a finite key union, a record for keyof, or an unmodified text index.",
+    )
+    .with_span(Some(span))
+}
+
+/// Invalid or infinite domain.
+pub const MAP_DOMAIN: &str = "expected a finite text union, enum or text domain";
+/// A remap template can only mention the current key.
+pub const MAP_REMAP: &str = "key template must reference only the mapped key";
+/// Cannot iterate an unbounded set.
+pub const OPEN_REMAP: &str = "cannot remap an open text domain";
+/// Repeated output name.
+pub fn duplicate_projection(name: &str) -> String {
+    format!("duplicate mapped field {name:?}")
+}
+/// Invalid projection.
+pub const MAP_VALUE: &str = "projection needs a record and its scoped field binder";
+/// Bounded evaluation of recursive declarations.
+pub const MAP_LIMIT: &str = "recursive or oversized mapped type, narrow the key domain";
+/// Conflicting dimension or type parameter.
+pub const MAP_BINDER: &str = "ambiguous mapped binder, rename it and its references to fieldKey";
+/// Unknown arguments.
+pub const MAP_ARGUMENTS: &str = "expected one type argument per mapped type parameter";
+
+/// Signed modifiers need a matching marker.
+pub fn map_modifier(source: &str, line: usize, span: crate::Span) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001,
+        source,
+        line,
+        "missing mapped modifier after sign",
+        "A sign adds or removes a modifier.",
+        "Write +readonly or -readonly before the binder and +? or -? after it.",
+    )
+    .with_span(Some(span))
+}
+
+/// A mapped declaration must describe the entire body.
+pub fn mixed_map(source: &str, line: usize, span: crate::Span) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001,
+        source,
+        line,
+        "mapped and named fields cannot share a body",
+        "A mapped body declares a field for each key.",
+        "Use { [k in `a` | `b`]: int } & { test: int } or declare [k: text]: int.",
+    )
+    .with_span(Some(span))
+}
+
+/// An indefinite domain needs a dictionary or an explicit key union.
+pub fn indefinite_map(source: &str, line: usize, span: crate::Span) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001,
+        source,
+        line,
+        "expected a key domain instead of some text",
+        "An index signature checks all present fields, including named fields.",
+        "Write [k: text]: int or combine { [k in `a` | `b`]: int } & { test: int }.",
+    )
+    .with_span(Some(span))
+}
+
+/// A type needs a constant text value or key.
+pub fn static_text(source: &str, line: usize, span: crate::Span) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001, source, line,
+        "expected constant text in a type",
+        "A field key or literal type must be known before execution.",
+        "Use a backtick literal or join constant text inside brackets. Use [k: text] for a dictionary.",
+    ).with_span(Some(span))
+}
+
+/// An index binder must range over text.
+pub fn index_domain(source: &str, line: usize, span: crate::Span) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001,
+        source,
+        line,
+        "expected a text index",
+        "This index applies to every present text key.",
+        "Write [k: text]: int for integer entries.",
+    )
+    .with_span(Some(span))
+}
+
+/// Point at each occurrence so editors can show both ends of a collision.
+pub fn duplicate_key(
+    source: &str,
+    line: usize,
+    span: crate::Span,
+    name: &str,
+    other: usize,
+) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001,
+        source,
+        line,
+        format!("duplicate record key {name:?}"),
+        format!("Another declaration on line {other} identifies the same key."),
+        "Keep one declaration for this key.",
+    )
+    .with_span(Some(span))
+}
+
 /// Text crosses line.
 pub fn text_crosses_line(source: impl Into<String>, source_line: usize) -> Diagnostic {
     Diagnostic::error(
@@ -339,6 +452,9 @@ pub const CONCRETE_RECORD_REQUIRED: &str = "expected a concrete record in this c
 
 /// Expected a record in this composition.
 pub const RECORD_REQUIRED: &str = "expected a record in this composition";
+
+/// Two different open constraints cannot silently replace one another.
+pub const CONFLICTING_INDEXES: &str = "conflicting text indexes in record composition";
 
 /// Omit expects a record and one or more field names.
 pub const OMIT_ARGUMENTS: &str = "Omit expects a record and one or more field names";

@@ -11,6 +11,6 @@ fi
 export PRPL_OTEL_MODE="${PRPL_OTEL_MODE:-stream}"
 export TASKS_LISTEN="${TASKS_LISTEN:-127.0.0.1:8090}"
 export TASKS_API_TOKEN="${TASKS_API_TOKEN:-secret123}"
-export TASKS_DATA_FILE="${TASKS_DATA_FILE:-$DIR/tasks_data.json}"
+export TASKS_DB_PATH="${TASKS_DB_PATH:-${TASKS_DATA_FILE:-}}"
 
 exec "$BIN"

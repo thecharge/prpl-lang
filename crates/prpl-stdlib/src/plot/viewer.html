@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRPL figure</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fb;color:#14243a;font:16px/1.5 system-ui,sans-serif}
+main{width:min(72rem,96%);margin:2rem auto}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+h1,h2{font-size:1.25rem}
+button{color:white;background:#163ea3;padding:.6rem 1rem;border:0;border-radius:.35rem;font:inherit;cursor:pointer}
+button:focus-visible,section:focus-visible{outline:3px solid #d16600;outline-offset:3px}
+button:disabled{background:#606d82;cursor:default}
+section{overflow:auto}
+figure{margin:1rem 0;background:white;box-shadow:0 2px 6px #16346014}
+svg{display:block;width:100%;height:auto;max-height:70vh}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;background:white}
+caption{text-align:left;font-weight:bold;padding:.7rem 0}
+th,td{text-align:left;padding:.6rem;border-bottom:1px solid #ccd4df;white-space:nowrap}
+nav{margin:1rem 0}
+[hidden]{display:none}
+dialog{color:inherit;width:min(96vw,88rem);max-height:96vh;overflow:auto;border:0;border-radius:.6rem}
+dialog::backdrop{background:#14243ad9}
+@media(max-width:35rem){main{margin:1rem auto}h1{font-size:1rem}button{padding:.5rem}nav{gap:.4rem}}
+</style>
+<main>
+<header><h1>PRPL figure</h1><button id="open" aria-haspopup="dialog">Expand chart</button></header>
+<div id="home"><figure><!--chart--></figure></div>
+<dialog aria-labelledby="heading"><header><h2 id="heading">Chart detail</h2><button id="close" autofocus>Close</button></header></dialog>
+<section aria-label="Source data" tabindex="0">
+<table><caption>Source values</caption>
+<thead><tr><th>Panel</th><th>Series</th><th>Horizontal axis</th><th>Vertical axis</th><th>Value or error</th></tr></thead>
+<tbody></tbody></table>
+</section>
+<nav aria-label="Table pages"><button id="back">Previous</button><output aria-live="polite"></output><button id="next">Next</button></nav>
+</main>
+<script type="application/json" id="layers"><!--data--></script>
+<script>
+const find = selector => document.querySelector(selector);
+const dialog = find("dialog");
+const chart = find("figure");
+find("#open").onclick = () => {
+  dialog.append(chart);
+  dialog.showModal();
+};
+find("#close").onclick = () => dialog.close();
+dialog.onclose = () => {
+  find("#home").append(chart);
+  find("#open").focus();
+};
+const layers = JSON.parse(find("#layers").textContent);
+const panels = new Map();
+for (const {panel, kind, args} of layers) {
+  if (!panels.has(panel)) panels.set(panel, {xlabel: "x", ylabel: "y", title: ""});
+  if (["title","xlabel","ylabel"].includes(kind)) panels.get(panel)[kind] = args[0];
+}
+function size({kind,args}) {
+  if (["imshow","contour"].includes(kind)) return args[0].length * args[0][0].length;
+  return ["plot","scatter","bar","hist","boxplot","errorbar","fill_between"].includes(kind) ? args[0].length : 0;
+}
+function row({panel,kind,args}, i) {
+  const {title,xlabel,ylabel} = panels.get(panel);
+  const number = panel + 1;
+  const heading = title ? number + " · " + title : number;
+  const name = kind === "imshow" ? "Image" : args.at(-2);
+  const [x,y,z] = args;
+  if (kind === "imshow" || kind === "contour") {
+    const col = i % x[0].length, r = Math.floor(i / x[0].length);
+    return [heading,name,"Column " + col,"Row " + r,x[r][col]];
+  }
+  if (kind === "hist" || kind === "boxplot") {
+    const axis = kind === "hist" ? xlabel : ylabel;
+    return [heading,name,"Sample " + (i + 1),axis,x[i]];
+  }
+  const sample = (axis,value) => axis + " · " + (value ?? "Missing");
+  let extra = "";
+  if (kind === "errorbar") extra = "± " + z[i];
+  if (kind === "fill_between") extra = sample("Upper",z[i]);
+  return [heading,name,sample(xlabel,x[i]),sample(ylabel,y[i]),extra];
+}
+const numeric = layers.filter(layer => size(layer) > 0);
+const simple = numeric.length > 0 && numeric.every(layer => ["plot","scatter","bar","errorbar","fill_between"].includes(layer.kind));
+const single = panels.size === 1 && simple;
+const extra = numeric.some(layer => !["plot","scatter","bar"].includes(layer.kind));
+const headers = find("thead tr");
+if (!extra) headers.deleteCell(-1);
+if (single) {
+  const panel = panels.get(0);
+  headers.deleteCell(0);
+  headers.cells[1].textContent = panel.xlabel;
+  headers.cells[2].textContent = panel.ylabel;
+  if (panel.title) {
+    find("h1").textContent = panel.title;
+    document.title = panel.title;
+  }
+}
+function display(layer,i) {
+  const result = row(layer,i);
+  if (!extra) result.pop();
+  if (single) {
+    result.shift();
+    result[1] = layer.args[0][i];
+    result[2] = layer.args[1][i] ?? "Missing";
+  }
+  return result;
+}
+const count = layers.reduce((n,layer) => n + size(layer),0);
+let offset = 0;
+function render() {
+  const body = find("tbody");
+  body.replaceChildren();
+  let at = 0;
+  for (const layer of layers) {
+    const n = size(layer);
+    for (let i = Math.max(0,offset-at); i < n && at+i < offset+100; i++) {
+      const tr = body.insertRow();
+      for (const value of display(layer,i)) tr.insertCell().textContent = value;
+    }
+    at += n;
+    if (at >= offset+100) break;
+  }
+  find("nav").hidden = count <= 100;
+  find("#back").disabled = offset === 0;
+  find("#next").disabled = offset+100 >= count;
+  find("output").textContent = count ? (offset+1) + "–" + Math.min(offset+100,count) + " of " + count : "No samples";
+}
+find("#back").onclick = () => {offset -= 100; render();};
+find("#next").onclick = () => {offset += 100; render();};
+render();
+</script>
+</html>

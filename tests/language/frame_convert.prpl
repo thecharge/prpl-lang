@@ -1,0 +1,31 @@
+use `std/frame` as df
+
+fn positive(x: int): bool {
+    let zero = 0
+    return x > zero
+}
+
+let amounts = df.column(`amount`, `text`, [`-2147483648`, `missing`, `2147483647`, `0`], [true,false,true,true])
+let ids = df.column(`id`, `i64`, [11,12,13,14], [true,true,true,true])
+let raw = df.new([7,3,7,5], [`id`,`amount`], [amounts,ids])
+let numbers = df.astype(raw, `amount`, `i32`)
+let flag = df.apply(numbers, `amount`, `i32`, `bool`, positive)
+let offset = 2
+let shifted = df.apply(numbers, `amount`, `i32`, `i64`, n => n + offset)
+print(numbers.index, numbers.names, df.values(numbers, `id`))
+print(df.values(numbers, `amount`), df.isna(numbers, `amount`))
+print(df.values(flag, `amount`), df.isna(flag, `amount`))
+print(df.values(shifted, `amount`), df.isna(shifted, `amount`))
+print(df.values(df.astype(flag, `amount`, `text`), `amount`))
+print(df.values(df.astype(flag, `amount`, `f64`), `amount`))
+print(df.values(df.astype(flag, `amount`, `i64`), `amount`))
+print(df.values(df.astype(numbers, `amount`, `bool`), `amount`))
+print(df.values(df.astype(numbers, `amount`, `f64`), `amount`))
+print(df.values(df.astype(numbers, `amount`, `text`), `amount`))
+print(df.values(raw, `amount`))
+let floats = df.read_csv([`x\n-3.9\n0\nNA\n1.2`], [`f64`], `NA`)
+print(df.values(df.astype(floats, `x`, `i32`), `x`))
+print(df.values(df.astype(floats, `x`, `bool`), `x`))
+let divisor = df.read_csv([`x\n2\nNA\n-1`], [`i64`], `NA`)
+let remainders = df.apply(divisor, `x`, `i64`, `i64`, n => 7 % n)
+print(df.values(remainders, `x`), df.isna(remainders, `x`))

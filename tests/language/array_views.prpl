@@ -1,0 +1,20 @@
+use `std/array` as num
+
+let input = [[1, 2, 3], [4, 5, 6]]
+let a = num.array(input)
+let shared = num.asarray(a)
+let transpose = num.transpose(shared)
+let flip = num.reverse(transpose, 0)
+print(a.dtype, a.shape, a.strides, a.transfer)
+print(flip.offset, flip.shape, flip.strides, flip.transfer)
+print(num.values(flip))
+let first = num.view(a, 0, [2, 2], [24, 16])
+let changed = num.assign(first, [7, 8, 9, 10])
+print(changed.data, changed.transfer)
+print(input)
+print(num.values(a))
+let row = num.array([1.5, 2.5])
+let expanded = num.broadcast_to(row, [3, 2])
+print(expanded.strides, num.values(expanded))
+let blank = num.broadcast_to(row, [0, 2])
+print(blank.shape, num.values(blank))

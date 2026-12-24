@@ -36,7 +36,7 @@ impl ValEmitter<'_> {
             && x.output != y.output
             && [x.output, y.output]
                 .iter()
-                .all(|name| !self.is_any_local(name))
+                .all(|name| !self.is_any_local(name) && !self.cleanup_vars.contains(*name))
             && [x.query, x.row, y.row]
                 .iter()
                 .all(|name| self.is_any_local(name))

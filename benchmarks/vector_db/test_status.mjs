@@ -16,12 +16,12 @@ await assert.rejects(server([process.execPath,"-e","process.exit(0)"],
 await server([process.execPath,"-e","process.on('SIGTERM',()=>process.exit(0));setInterval(()=>{},1000)"],
   async ()=>{await new Promise(resolve=>setTimeout(resolve,300));});
 
-const passing = {parallel:1, ef:64, upload:9.999, uploadAndIndex:39.6, peakKiB:1677721, rps:360, recall:0.99};
+const passing = {parallel:1, ef:64, upload:9.999, uploadAndIndex:39.6, peakKiB:1677721, rps:360, recall:0.997};
 const higher = {...passing, ef:128};
 const concurrent = {...passing, parallel:100, rps:1270};
 const grid = [passing, higher, concurrent, {...concurrent, ef:128}];
 qualify100K(grid);
-for (const miss of [{upload:10}, {uploadAndIndex:39.61}, {peakKiB:1677722}, {peakKiB:0},
+for (const miss of [{upload:10}, {uploadAndIndex:39.61}, {peakKiB:1677722}, {peakKiB:0}, {recall:0.99699},
   {rps:359.99}, {recall:0.98999}, {rps:Infinity}, {uploadAndIndex:120}, {rps:249.99}]) {
   assert.throws(() => qualify100K([{...passing, ...miss}, ...grid.slice(1)]), assert.AssertionError);
 }

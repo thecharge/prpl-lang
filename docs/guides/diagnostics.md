@@ -63,7 +63,7 @@ Every diagnostic reports the file, line, cause, and one plain-English fix.
 | `W004` | `S-PKG-15` | Newer security fix exists above frozen package version. |
 | `W010` | `S-SPELL-1` | Possible spelling error or forbidden term in source or docs. |
 
-## Runtime Faults (`F001`–`F009`, Exit Code `2`)
+## Runtime Faults (`F001`–`F010`, Exit Code `2`)
 
 | Code | Rule | Meaning |
 | :--- | :--- | :--- |
@@ -76,4 +76,5 @@ Every diagnostic reports the file, line, cause, and one plain-English fix.
 | `F007` | `S-ERR-7` | Test broke its tier boundary at run time. |
 | `F008` | `S-ERR-7` | Memory ran out outside every memory boundary. |
 | `F009` | `S-ERR-7` | Runtime array shapes did not match. |
+| `F010` | `S-ERR-7` | Invalid regular expression or pattern limit exceeded. |
 

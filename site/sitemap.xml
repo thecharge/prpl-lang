@@ -2,6 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://prpl.sndv.xyz/PRPL-Syntax.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/README.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/benchmarks/lang-bench-360/VISUALIZATIONS/report.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/benchmarks.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/bloody-good.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/design-system.html</loc></url>
@@ -15,6 +16,7 @@
   <url><loc>https://prpl.sndv.xyz/echo-vault.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/event-horizon.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/examples/README.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/examples/household_power/index.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guidelines/CODING_GUIDELINES.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guidelines/THREAT_MODEL.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/building-from-source.html</loc></url>
@@ -32,8 +34,15 @@
   <url><loc>https://prpl.sndv.xyz/guides/gpu-and-embedded.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/http-services.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/incremental-native-builds.html</loc></url>
-  <url><loc>https://prpl.sndv.xyz/guides/language-comparison.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/logging-and-observability.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/mcu-ch32v003.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/mcu-ch32v307.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/mcu-esp32c3.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/mcu-esp32c6.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/mcu-esp32c61.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/mcu-rp2040.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/mcu-stm32f4.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/mcu-stm32h7.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/memory-and-cluster.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/observability-otel.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/opencode-server.html</loc></url>
@@ -56,11 +65,15 @@
   <url><loc>https://prpl.sndv.xyz/internals/index.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/01-hello-and-install.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/02-bindings-and-math.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/language/02a-permission-flags.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/03-strings-and-text.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/04-slices-and-destructuring.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/language/04a-repair-readings.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/05-schemas-and-validation.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/language/05a-counter-keys.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/06-errors-enums-and-is.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/07-memory-ring-and-board.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/language/07a-import-names.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/08-cap-concurrency.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/09-streams-and-pipelines.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/10-physical-units.html</loc></url>

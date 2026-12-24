@@ -1,0 +1,22 @@
+accept	let xor = 5
+accept	let b = xor xor 3
+accept	let b = x xor (1 | 3)
+accept	let b = xor(1)
+accept	let n = ~0
+accept	let n = 1 | 2 xor 3 & 4
+accept	let n = 1 << 2 + 3
+accept	let n = -8 >> 2
+accept	let n = -1 >>> 63
+accept	let n = 2 ^ 3 ^ 2
+accept	let ok = (flags & 4) == 4 && (bits | 1) != 0
+accept	let ok = a << 2 < 7
+accept	let b = 1 | 2 |> twice()
+accept	let d = 2.0<m/s^2>
+accept	type T = Box<Box<int>>
+accept	type T = A & B | C
+reject	let n = 1 > > 3
+reject	let n = 1 <<<
+reject	let n = 2 >>>> 2
+reject	let n = 2 xor
+reject	let n = ~
+reject	let n = 5 & | 3

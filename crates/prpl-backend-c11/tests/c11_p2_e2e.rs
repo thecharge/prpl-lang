@@ -52,6 +52,55 @@ fn compile_and_run_parity(src: &str, sanitize: bool) {
 }
 
 #[test]
+fn local_deferred_actions_only_run_after_registration() {
+    compile_and_run_parity(
+        r"
+fn take(n: int): int? {
+    if n < 0 { return null }
+    return n
+}
+fn report(n: int) { print(n) }
+fn claim(n: int): int {
+    let first = take(n) or return -1
+    defer report(first)
+    if n == 0 { return 0 }
+    let second = n + 4
+    defer report(second)
+    defer print(first + second)
+    assert(n < 2, `interrupt`)
+    return second
+}
+print(claim(-1))
+print(claim(0))
+print(claim(1))
+print(claim(2))
+",
+        true,
+    );
+}
+
+#[test]
+fn full_defer_mask_preserves_reverse_order_and_excess_fails_verification() {
+    let program = |n: usize| {
+        use std::fmt::Write as _;
+        let mut actions = String::new();
+        for i in 0..n {
+            writeln!(actions, "defer print({i})").unwrap();
+        }
+        format!("fn release(): int {{\n{actions}return 1\n}}\nprint(release())\n")
+    };
+    let parsed = parse(&program(67), "overflow.prpl");
+    assert!(parsed.diags.is_empty());
+    let checked = check_program(&parsed.program, "overflow.prpl");
+    let module = lower_program(&parsed.program, &checked);
+    assert_eq!(
+        emit_c11(&module, None).unwrap_err(),
+        "SSA function 'release' exceeds 64 defer slots (67)"
+    );
+    compile_and_run_parity(&program(64), true);
+}
+
+#[test]
 fn capped_loops_reach_the_last_signed_integer_without_wraparound() {
     compile_and_run_parity(
         r"
@@ -714,6 +763,10 @@ print(`{batches[0].rows[0].label}={batches[0].rows[0].count}`)
 let encoded = data.format(batches[0].rows[0].count, `json`) or exit `encode`
 print(encoded)
 let bad = read(`bad.json`) or exit `read`
+let quoted = read(`quoted.json`) or exit `read`
+let quoted_doc = data.parse(quoted, `json`) or exit `decode`
+let quoted_result = quoted_doc as Batch[]
+if quoted_result is ValidationError { print(`quoted {quoted_result.path}`) }
 let invalid = data.parse(bad, `json`) or exit `decode`
 let result = invalid as Batch[]
 if result is ValidationError { print(result.path) }
@@ -729,8 +782,9 @@ if miss is ValidationError { print(`{miss.path}: {miss.message}`) }
     let dir = tempdir().unwrap();
     let bin = dir.path().join("schema");
     compile_c11_to_binary(&emit_c11(&pir, None).unwrap(), &bin).unwrap();
+    fs::write(dir.path().join("good.json"), r#"[{"rows":[{"count":42}]}]"#).unwrap();
     fs::write(
-        dir.path().join("good.json"),
+        dir.path().join("quoted.json"),
         r#"[{"rows":[{"count":"42"}]}]"#,
     )
     .unwrap();
@@ -747,7 +801,7 @@ if miss is ValidationError { print(`{miss.path}: {miss.message}`) }
     );
     assert_eq!(
         String::from_utf8_lossy(&native.stdout),
-        "untitled=42\n42\n[0].rows[0].count\n[0]: no matching union member\n"
+        "untitled=42\n42\nquoted [0].rows[0].count\n[0].rows[0].count\n[0]: no matching union member\n"
     );
 }
 

@@ -1,0 +1,160 @@
+test `CAN accepts exact identifier limits and masks without mixing formats` {
+    assert(!can_id_valid(-1, false), `negative ID`)
+    assert(can_id_valid(2047, false), `standard upper`)
+    assert(!can_id_valid(2048, false), `standard overflow`)
+    assert(can_id_valid(536870911, true), `extended upper`)
+    assert(!can_id_valid(536870912, true), `extended overflow`)
+    assert(!can_matches(291, true, 291, false, 2047), `format mismatch`)
+    assert(!can_matches(291, false, 292, false, 2047), `different ID`)
+    assert(!can_matches(291, false, 291, false, 2048), `wide mask`)
+    assert(can_matches(291, false, 288, false, 2032), `masked ID`)
+    assert(can_matches(536870911, true, 0, true, 0), `open mask`)
+}
+
+test `CAN FD wire length table is exact` {
+    let lengths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64]
+    for code in 0..16 {
+        let size = lengths[code]
+        let classic = code > 8? 8: code
+        assert((can_length(code, true) or -1) == size, `FD length`)
+        assert((can_length(code, false) or -1) == classic, `classic length`)
+        assert((can_dlc(size, true) or -1) == code, `FD code`)
+    }
+    for bytes in 0..65 {
+        let mut valid = false
+        for size in lengths {
+            if size == bytes { valid = true }
+        }
+        assert((can_dlc(bytes, true) != null) == valid, `reject implicit padding`)
+        assert((can_dlc(bytes, false) != null) == (bytes <= 8), `classic range`)
+    }
+    assert(can_length(16, true) == null, `too many bits`)
+    assert(can_length(-1, false) == null, `negative code`)
+    assert(can_dlc(-1, true) == null, `negative size`)
+    assert(can_dlc(65, true) == null, `oversized`)
+}
+
+test `CAN rejects illegal combinations before queuing` {
+    let base = { id: 1, extended: false, fd: false, remote: false, brs: false, dlc: 2 }
+    assert(!can_frame_valid(base, [1]), `short payload`)
+    assert(!can_frame_valid(base, [0, 256]), `invalid byte`)
+    assert(!can_frame_valid({ ...base, brs: true }, [1, 2]), `classic bit rate switch`)
+    assert(!can_frame_valid({ ...base, remote: true, fd: true }, []), `FD remote request`)
+    assert(!can_frame_valid({ ...base, remote: true }, [1, 2]), `remote data`)
+    assert(can_frame_valid({ ...base, remote: true }, []), `remote requested size`)
+    assert(can_frame_valid({ ...base, fd: true, brs: true }, [0, 255]), `valid frame`)
+}
+
+test `USB headers use little endian words and reject malformed packets` {
+    assert(usb_setup([128, 6, 0]) == null, `short`)
+    assert(usb_setup([0, 0, 0, 0, 0, 0, 0, 0, 0]) == null, `long`)
+    assert(usb_setup([0, 0, 0, 0, 0, 0, 0, -1]) == null, `negative`)
+    assert(usb_setup([0, 256, 0, 0, 0, 0, 0, 0]) == null, `overflow`)
+    let packet = usb_setup([128, 6, 52, 18, 120, 86, 255, 255])
+    assert(packet != null, `valid`)
+    if packet != null {
+        assert(packet.request_type == 128 && packet.request == 6, `request fields`)
+        assert(packet.value == 4660 && packet.index == 22136, `word order`)
+        assert(packet.length == 65535, `maximum transfer`)
+    }
+}
+
+test `USB endpoints exclude all reserved address bits` {
+    for address in 0..256 {
+        let valid = div(address, 16) == 0 || div(address, 16) == 8
+        assert(usb_endpoint_valid(address) == valid, `address range`)
+    }
+    assert(!usb_endpoint_valid(-1) && !usb_endpoint_valid(256), `octet limits`)
+    assert(usb_endpoint(16, true) == null && usb_endpoint(-1, false) == null, `endpoint limits`)
+    assert((usb_endpoint(15, true) or -1) == 143 && (usb_endpoint(15, false) or -1) == 15, `direction`)
+    assert((usb_endpoint(0, false) or -1) == 0, `control endpoint`)
+}
+
+test `USB descriptor traversal checks the suffix after a match` {
+    assert(usb_descriptor_offset([0, 5], 5, 0) == null, `no advance`)
+    assert(usb_descriptor_offset([1, 5], 5, 0) == null, `short header`)
+    assert(usb_descriptor_offset([7, 5, 1], 5, 0) == null, `truncated body`)
+    assert(usb_descriptor_offset([2, 5, 3], 5, 0) == null, `truncated suffix`)
+    assert(usb_descriptor_offset([2, 5, 0, 2], 5, 0) == null, `invalid suffix`)
+    assert(usb_descriptor_offset([2, 5], 5, 1) == null, `absent`)
+    assert((usb_descriptor_offset([2, 5, 3, 4, 0, 2, 5], 5, 1) or -1) == 5, `second descriptor`)
+}
+
+@unit
+test `CAN clock division rejects rounding and invalid segment counts` {
+    assert(can_prescaler(80000000, 333333, 13, 2, 1) == null, `nonintegral bit`)
+    assert(can_prescaler(80000000, 500000, 12, 2, 1) == null, `nonintegral quantum`)
+    assert(can_prescaler(80000000, 500000, 13, 2, 3) == null, `jump width`)
+    assert(can_prescaler(80000000, 0, 13, 2, 1) == null, `zero rate`)
+    assert((can_prescaler(80000000, 500000, 13, 2, 1) or -1) == 10, `16 quanta per bit`)
+}
+
+@integration
+test `USB status acknowledgment and reset cancel stale addresses` {
+    let set = usb_setup([0, 5, 37, 0, 0, 0, 0, 0]) or exit `SET_ADDRESS`
+    let start = usb_address_reset()
+    let pending = usb_address_setup(start, set)
+    assert(pending.active == 0, `status still uses address zero`)
+    let aborted = usb_address_status(pending, false)
+    assert(aborted.active == 0 && aborted.pending == null, `abort`)
+    let next = usb_address_status(pending, true)
+    assert(next.active == 37 && next.pending == null, `new address`)
+    let invalid = usb_address_setup(next, { ...set, value: 128 })
+    assert(invalid.pending == null, `out of range`)
+    let clear = usb_address_setup(next, { ...set, value: 0 })
+    assert(usb_address_status(clear, true).active == 0, `return to zero`)
+    assert(usb_address_status(usb_address_reset(), true).active == 0, `stale status`)
+}
+
+@e2e
+test `decode a LIN header and check the response checksum` {
+    assert(!lin_break_valid(12, 1) && !lin_break_valid(13, 0), `break timing`)
+    assert(lin_break_valid(13, 1), `header`)
+    assert((lin_pid(0) or -1) == 128, `zero ID`)
+    assert((lin_pid(61) or -1) == 125, `diagnostic response`)
+    assert(lin_id(189) == null, `bad parity`)
+    for id in 0..64 {
+        let pid = lin_pid(id) or -1
+        assert((lin_id(pid) or -1) == id, `identifier round trip`)
+    }
+    assert((lin_checksum(0, [1, 2, 3], true) or -1) == 121, `enhanced`)
+    assert((lin_checksum(60, [255, 1], true) or -1) == 254, `classic with carry`)
+    assert(lin_checksum(62, [1], false) == null, `reserved ID`)
+}
+
+@integration
+test `ISO-TP rejects missing or out of order frames and skips final padding` {
+    let first = [16, 9, 1, 2, 3, 4, 5, 6]
+    let last = [33, 7, 8, 9, 170, 170, 170, 170]
+    assert(isotp_classic([first], 9) == null, `missing tail`)
+    assert(isotp_classic([first, last], 8) == null, `limit`)
+    assert(isotp_classic([first, [34, 7, 8, 9]], 9) == null, `sequence gap`)
+    assert(isotp_classic([first, [33, 7, 8]], 9) == null, `short`)
+    assert(isotp_classic([first, last, last], 9) == null, `duplicate`)
+    assert(isotp_classic([[0]], 9) == null, `empty`)
+    assert(isotp_classic([[1, 256]], 9) == null, `invalid byte`)
+    let small = isotp_classic([[2, 0, 255, 170]], 2) or { payload: [] }
+    assert(small.payload == [0, 255], `single with padding`)
+    let result = isotp_classic([first, last], 9) or { payload: [] }
+    assert(result.payload == [1, 2, 3, 4, 5, 6, 7, 8, 9], `recovered payload`)
+}
+
+test `ISO-TP sequence wraps from fifteen to zero` {
+    let mut frames = [[16, 112, 1, 2, 3, 4, 5, 6]]
+    for seq in 1..16 {
+        frames = frames.push([32 + seq, seq, 2, 3, 4, 5, 6, 7])
+    }
+    assert(isotp_classic(frames.push([33, 99]), 112) == null, `must wrap`)
+    let full = isotp_classic(frames.push([32, 99]), 112) or { payload: [] }
+    assert(len(full.payload) == 112 && full.payload[111] == 99, `last byte`)
+}
+
+test `ISO-TP enforces the full twelve bit length before allocating the output` {
+    let frames = for i in 0..586 {
+        yield i == 0?[31, 255, 0, 1, 2, 3, 4, 5]: [32 + i % 16, 6, 7, 8, 9, 10, 11, 12]
+    }
+    assert(isotp_classic(frames, 4094) == null, `one byte over`)
+    let max_message = isotp_classic(frames, 4095) or { payload: [] }
+    assert(len(max_message.payload) == 4095, `maximum classic length`)
+    assert(max_message.payload[4094] == 6, `ignore the six padding octets`)
+}

@@ -1,0 +1,76 @@
+use `std/bits`
+
+/// Remote requests carry a requested length and no data.
+export type CanHeader = {
+    id: int,
+    extended: bool,
+    fd: bool,
+    remote: bool,
+    brs: bool,
+    dlc: int
+}
+
+/// Accept standard 11-bit and extended 29-bit arbitration identifiers.
+export fn can_id_valid(id: int, extended: bool): bool {
+    if id < 0 { return false }
+    if extended { return id <= 536870911 }
+    return id <= 2047
+}
+
+/// An acceptance filter compares only masked bits within the selected identifier format.
+export fn can_matches(id: int, extended: bool, wanted: int, wide: bool, mask: int): bool {
+    if extended != wide { return false }
+    if !can_id_valid(id, extended) || !can_id_valid(wanted, wide) { return false }
+    if !can_id_valid(mask, wide) { return false }
+    return bits.and(id, mask) == bits.and(wanted, mask)
+}
+
+/// Decode the four wire bits. Classic codes 9 through 15 still describe eight bytes.
+export fn can_length(dlc: int, fd: bool): int? {
+    if dlc < 0 || dlc > 15 { return null }
+    if dlc <= 8 { return dlc }
+    if !fd { return 8 }
+    if dlc <= 12 { return 8 + (dlc - 8) * 4 }
+    if dlc == 13 { return 32 }
+    if dlc == 14 { return 48 }
+    return 64
+}
+
+/// Encode only exact sizes. Callers must pad explicitly if their protocol permits it.
+export fn can_dlc(size: int, fd: bool): int? {
+    if size < 0 || size > 64 { return null }
+    if size <= 8 { return size }
+    if !fd { return null }
+    if size <= 24 && size % 4 == 0 { return 8 + div(size - 8, 4) }
+    if size == 32 { return 13 }
+    if size == 48 { return 14 }
+    if size == 64 { return 15 }
+    return null
+}
+
+/// Check the declared mode and actual payload size together before queuing a frame.
+export fn can_frame_valid(header: CanHeader, payload: int[]): bool {
+    if !can_id_valid(header.id, header.extended) { return false }
+    if header.brs && !header.fd { return false }
+    let size = can_length(header.dlc, header.fd) or -1
+    if size < 0 { return false }
+    if header.remote { return !header.fd && len(payload) == 0 }
+    if len(payload) != size { return false }
+    for octet in payload {
+        if octet < 0 || octet > 255 { return false }
+    }
+    return true
+}
+
+/// Exact division for one proposed bit layout. Drivers still check their register limits.
+export fn can_prescaler(clock_hz: int, bitrate: int, tseg1: int, tseg2: int, sjw: int): int? {
+    if clock_hz <= 0 || bitrate <= 0 { return null }
+    if tseg1 <= 0 || tseg2 <= 0 { return null }
+    if sjw < 1 || sjw > tseg2 { return null }
+    if clock_hz % bitrate != 0 { return null }
+    let ticks = div(clock_hz, bitrate)
+    if tseg1 >= ticks || tseg2 >= ticks - tseg1 { return null }
+    let quanta = 1 + tseg1 + tseg2
+    if ticks % quanta != 0 { return null }
+    return div(ticks, quanta)
+}

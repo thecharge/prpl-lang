@@ -136,33 +136,26 @@ def alpha6_story_suites(root: Path) -> list[dict]:
     if bpe:
         res = bpe["results"]
         pr = res["prpl_ctypes_shared"]
-        tt = res.get("openai_tiktoken", {})
-        hf = res.get("huggingface_tokenizers", {})
-        ratio_hf = round(pr["mb_per_sec"] / max(hf.get("mb_per_sec", 1.0), 0.01), 2)
-        ratio_tt = round(pr["mb_per_sec"] / max(tt.get("mb_per_sec", 1.0), 0.01), 2)
-        flat_mbps = pr.get("flat_int32_mb_per_sec", pr["mb_per_sec"])
+        hf = res["huggingface_tokenizers"]
         lib_kb = round(pr["shared_lib_bytes"] / 1024)
-        ratio_flat_hf = round(flat_mbps / max(hf.get("mb_per_sec", 1.0), 0.01), 1)
         suites.append({
             "id": "bpe_tokenizer",
-            "kicker": "Suite 09 · Byte-Level BPE Tokenizer (std/bpe + prpl build --shared + Python ctypes)",
-            "title": "PRPL Byte-Level BPE Beats Hugging Face Rust & OpenAI tiktoken (100% Token-ID Parity)",
-            "summary": f"2-package PRPL monorepo ({bpe.get('vocab_size', 2048)}-token HF tokenizer.json, {lib_kb} KB .so) returning exact token-ID arrays across 1 MiB ({bpe.get('corpus_lines', 0):,} real repo lines).",
-            "winLabel": "Clear advantage",
-            "winValue": f"{pr['mb_per_sec']} MB/s",
-            "winSub": f"{ratio_hf}× faster than HF Rust ({hf.get('mb_per_sec', '-')} MB/s) · {ratio_tt}× faster than tiktoken · {flat_mbps} MB/s native int32",
-            "axis": "Full Materialized Token-ID Batch Throughput (MB/s · higher is better)",
-            "how": f"Compiles examples/bpe_tokenizer to a {lib_kb} KB C ABI shared library via prpl build --shared (native int32_t* FFI, zero JSON), asserts 100.0% exact token-ID array equality against Hugging Face tokenizers across ALL {bpe.get('corpus_lines', 0):,} lines ({pr.get('tokens', 0):,} tokens, 0 <unk> drops), and benchmarks apples-to-apples materialized list[list[int]] batch encoding on 1 MiB of real repo docs and PRPL source.",
-            "why": f"PRPL's std/bpe uses 256-byte LUT pre-tokenization, dynamic open-addressed vocab/merge/piece tables, and native int32_t* shared-library C ABI—beating Hugging Face Rust tokenizers by {ratio_hf}× (and {ratio_flat_hf}× in flat int32 mode) and OpenAI tiktoken by {ratio_tt}×.",
+            "kicker": "Suite 09 · Byte-level BPE tokenizer",
+            "title": "Encode source code and documentation with one vocabulary",
+            "summary": f"PRPL and Hugging Face returned identical token IDs across {bpe['corpus_lines']:,} lines. Both use the same {bpe['vocab_size']:,}-token model.",
+            "winLabel": "PRPL batch throughput",
+            "winValue": f"{pr['mb_per_sec']} MiB/s",
+            "winSub": f"Hugging Face returned Python lists at {hf['mb_per_sec']} MiB/s.",
+            "axis": "Input MiB/s including conversion to Python lists · higher is better",
+            "how": f"Build the {lib_kb} KiB library from examples/bpe_tokenizer. Encode a batch with both libraries and compare every ID in each row.",
+            "why": "The chart includes the cost of constructing Python lists. Packed arrays and models with other vocabularies require separate measurements.",
             "repro": "python3 benchmarks/run_all.py --suite=bpe",
             "ideHref": "examples/bpe_tokenizer/pkg.toml",
             "jsonHref": "benchmarks/bpe_tokenizer_receipt.json",
             "source": "Source: benchmarks/bpe_tokenizer_receipt.json",
             "bars": [
-                {"label": "PRPL · native int32 buffer", "value": flat_mbps, "unit": "MB/s", "decimals": 2, "focus": True},
-                {"label": "PRPL · Python list[list[int]]", "value": pr["mb_per_sec"], "unit": "MB/s", "decimals": 2, "focus": True},
-                {"label": "Hugging Face tokenizers (Rust)", "value": hf.get("mb_per_sec", 0), "unit": "MB/s", "decimals": 2, "focus": False},
-                {"label": "OpenAI tiktoken (Rust)", "value": tt.get("mb_per_sec", 0), "unit": "MB/s", "decimals": 2, "focus": False},
+                {"label": "PRPL · Python lists", "value": pr["mb_per_sec"], "unit": "MiB/s", "decimals": 2, "focus": True},
+                {"label": "Hugging Face · Python lists", "value": hf["mb_per_sec"], "unit": "MiB/s", "decimals": 2, "focus": False},
             ],
         })
     fin = _load(root, "finance_ledger_receipt.json")
@@ -172,15 +165,15 @@ def alpha6_story_suites(root: Path) -> list[dict]:
         bin_kb = round(pr["binary_bytes"] / 1024)
         suites.append({
             "id": "finance_ledger",
-            "kicker": "Suite 10 · 12-Decimal Financial Ledger & ECB FX Settlement (std/decimal + std/iso)",
-            "title": "PRPL 12-Decimal Multi-Currency Ledger vs Python Decimal (Zero Drift)",
-            "summary": f"{fin['invoices_settled']:,} multi-currency ECB invoices reconciled to 12 decimal places ({fin['reconciled_debits_eur']} EUR) with IBAN mod-97, ISO-4217, RFC3339 & UUIDv7.",
-            "winLabel": "Clear advantage",
-            "winValue": f"{fin['speedup_vs_python_decimal']}× faster",
-            "winSub": f"{pr['invoices_per_sec']:,.0f} vs {py['invoices_per_sec']:,.0f} inv/s (Python Decimal) · 0.000000000000 variance · {bin_kb} KB native",
-            "axis": "12-Decimal Invoice Settlement Throughput (invoices/s · higher is better)",
-            "how": f"Settles {fin['invoices_settled']:,} multi-currency B2B invoices (EUR, USD, GBP, CHF, JPY) against real ECB FX rates to scale=12 with IBAN mod-97, ISO-4217, email, RFC3339 validation, UUIDv7 IDs, and double-entry trial balance, asserting 100.0% exact 12-decimal string parity with Python decimal.Decimal while measuring IEEE-754 f64 drift ({fin.get('ieee754_f64_abs_drift_eur', '0')} EUR).",
-            "why": f"PRPL std/decimal uses native 128-bit scaled integer arithmetic (up to 28 fractional digits) and thread-local CSPRNG UUIDv7 generation in a {bin_kb} KB native binary—zero IEEE-754 drift and {fin['speedup_vs_python_decimal']}× faster than Python Decimal (libmpdec).",
+            "kicker": "Suite 10 · Historical invoice fixture",
+            "title": "Four invoices at twelve decimal places",
+            "summary": f"Each run settled the same four invoices {fin['invoices_settled']//4:,} times. Both implementations returned {fin['reconciled_debits_eur']} EUR.",
+            "winLabel": "Difference from Python Decimal",
+            "winValue": f"{fin['variance_eur']} EUR",
+            "winSub": f"PRPL processed {pr['invoices_per_sec']:,.0f} settlements per second in this historical run.",
+            "axis": "Invoice settlements per second",
+            "how": "Each line uses a decimal quantity and price. Round the discount, tax and conversion separately. The fixture supplies the exchange rates.",
+            "why": f"The stored native binary used {bin_kb} KiB. See Generated payments for the larger journal and its separate account checks.",
             "repro": "python3 examples/finance_ledger/bench_finance.py",
             "ideHref": "guides/types-and-conversions.html",
             "jsonHref": "benchmarks/finance_ledger_receipt.json",
@@ -247,22 +240,22 @@ def alpha6_story_suites(root: Path) -> list[dict]:
         bin_kb = round(pr["binary_bytes"] / 1024)
         suites.append({
             "id": "design_tokens_tui",
-            "kicker": "Suite 13 · Experience Contract & Day-0 Kit (7 Targets + Z3)",
-            "title": "PRPL DTCG 2025.10 Token, TUI, Web, Desktop, MCU & GPU/CPU Engine",
-            "summary": "Smart Climate Controller compiled from one PRPL contract into TUI, Web CSS, Desktop Slint, Mobile Swift/Compose, LVGL RGB565, CH32V003 1-bit, and GPU/CPU fallback with 4 Z3 proofs and 0 waivers.",
-            "winLabel": "Zero waivers",
+            "kicker": "Suite 13 · Climate controller",
+            "title": "Render a terminal frame and generate platform snippets",
+            "summary": "The native process renders one thermostat frame. Desktop, mobile and embedded output consists of source snippets.",
+            "winLabel": "Mean process time",
             "winValue": f"{pr['avg_render_emit_ms']} ms",
-            "winSub": f"4/4 Z3 proved ({pr['z3_prove_ms']} ms) · 7 targets emitted · {bin_kb} KB native · 0 B post-arena",
-            "axis": "Per-Run Multi-Target Render + Emit Time (ms · lower is better)",
-            "how": "Runs prpl prove (4 Z3 obligations: RGB565 16-bit bounds, climate slider bounds, spring stability, WCAG 2.3.1 <=3 Hz flash safety), builds the native C11 binary, and measures 100 full multi-target render+emit runs asserting mem_used=0.",
-            "why": f"Static {bin_kb} KB native binary with compile-time DTCG color/contrast math, Q2.14 flash spring tables, and O(1) 4 MB arena rewind emits all 7 targets in {pr['avg_render_emit_ms']} ms.",
+            "winSub": f"{ds['runs']} launches · {bin_kb} KiB executable · {ds['z3_obligations_proved']} proof obligations",
+            "axis": "Wall time in milliseconds",
+            "how": "Time 100 native launches with captured output. Check that the bounded arena reports zero retained bytes after every frame.",
+            "why": "The separate proof run checks RGB565 packing and temperature bounds. Its time includes the Cargo invocation.",
             "repro": "python3 examples/design_tokens_tui/bench_design_system.py",
             "ideHref": "design-system.html",
             "jsonHref": "benchmarks/design_tokens_receipt.json",
             "source": "Source: benchmarks/design_tokens_receipt.json",
             "bars": [
-                {"label": "PRPL · 7-Target Render+Emit", "value": pr["avg_render_emit_ms"], "unit": "ms", "decimals": 3, "focus": True},
-                {"label": "PRPL · Z3 4-Obligation Prove", "value": pr["z3_prove_ms"], "unit": "ms", "decimals": 1, "focus": False},
+                {"label": "PRPL · Native launch and frame", "value": pr["avg_render_emit_ms"], "unit": "ms", "decimals": 3, "focus": True},
+                {"label": "PRPL · Z3 proof run", "value": pr["z3_prove_ms"], "unit": "ms", "decimals": 1, "focus": False},
             ],
         })
     pu = _load(root, "pulse_receipt.json")
@@ -350,13 +343,12 @@ def alpha6_summary_rows(root: Path) -> str:
     bpe = _load(root, "bpe_tokenizer_receipt.json")
     if bpe:
         pr = bpe["results"]["prpl_ctypes_shared"]
-        tt = bpe["results"].get("openai_tiktoken", {})
         hf = bpe["results"].get("huggingface_tokenizers", {})
         rows.append(
             f'<tr data-suite-row="bpe_tokenizer"><td><a href="examples/bpe_tokenizer/pkg.toml">BPE Tokenizer (Python FFI)</a></td>'
             f'<td>BPE vocab &amp; merges</td>'
-            f'<td><a href="benchmarks/bpe_tokenizer_receipt.json">{pr["mb_per_sec"]} MB/s</a> vs '
-            f'{tt.get("mb_per_sec", "-")} (tiktoken) / {hf.get("mb_per_sec", "-")} (HF) · '
+            f'<td><a href="benchmarks/bpe_tokenizer_receipt.json">{pr["mb_per_sec"]} MiB/s</a> vs '
+            f'{hf.get("mb_per_sec", "-")} MiB/s (Hugging Face) · '
             f'{round(pr["shared_lib_bytes"]/1024)} KB .so</td></tr>'
         )
     fin = _load(root, "finance_ledger_receipt.json")
@@ -364,7 +356,7 @@ def alpha6_summary_rows(root: Path) -> str:
         pr, py = fin["prpl"], fin["python_decimal"]
         rows.append(
             f'<tr data-suite-row="finance_ledger"><td><a href="guides/types-and-conversions.html">12-Decimal Finance Ledger</a></td>'
-            f'<td>ECB FX, IBAN, 12dp balance</td>'
+            f'<td>Four invoices repeated 2,500 times</td>'
             f'<td><a href="benchmarks/finance_ledger_receipt.json">{pr["invoices_per_sec"]:,.0f} inv/s</a> '
             f'({fin["speedup_vs_python_decimal"]}× vs Python Decimal) · 0.000000000000 drift</td></tr>'
         )
@@ -390,10 +382,10 @@ def alpha6_summary_rows(root: Path) -> str:
     if ds:
         pr = ds["prpl"]
         rows.append(
-            f'<tr data-suite-row="design_tokens_tui"><td><a href="design-system.html">Experience Contract &amp; Day-0 Kit</a></td>'
-            f'<td>TUI, Web, Slint, MCU, GPU</td>'
+            f'<tr data-suite-row="design_tokens_tui"><td><a href="design-system.html">Climate controller</a></td>'
+            f'<td>Terminal and source previews</td>'
             f'<td><a href="benchmarks/design_tokens_receipt.json">{pr["avg_render_emit_ms"]} ms</a> · '
-            f'4 Z3 proofs · 0 waivers · 0 B post-arena</td></tr>'
+            f'{ds["z3_obligations_proved"]} obligations · 0 B post-arena</td></tr>'
         )
     pu = _load(root, "pulse_receipt.json")
     if pu:

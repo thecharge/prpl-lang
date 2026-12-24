@@ -2194,3 +2194,6 @@ Keep every earlier time, memory, durability, search and VM budget. This supersed
 - [ ] A5-484 **Complete full OpenSpec verification and deliver via `./release.sh` (mutation qualification, dry-run rehearsal, and official publication).**
   - Owner: `release.sh`.
   - Verify: `./release.sh --dry-run` passes all 11 distribution stages cleanly before publication.
+- [ ] A5-485 **Migrate `parser.rs` AST storage onto `AstArena` (SoA) and `ArtInterner` (`SymId`) end-to-end.**
+  - Owner: `crates/prpl-syntax/src/arena.rs`, `art.rs`, `parser.rs`.
+  - Verify: Byte-for-byte AST parity across all 127 language suites with zero `unsafe` violations (`simd_lex` is already wired into live `lexer.rs` in `1.0.0-alpha.8`).

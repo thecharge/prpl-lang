@@ -133,6 +133,65 @@ fn main() {
     assert_eq!(native_out, expected, "Native C11 mismatch");
 }
 
+#[test]
+fn middleware_order_and_method_mismatch() {
+    let source = r"
+use `std/http`
+
+@middleware
+fn first(req: record): record? {
+    print(`first`)
+    return null
+}
+
+@group(`/v1`)
+@middleware
+fn second(req: record): record? {
+    print(`second`)
+    if req.block { return http.json(403, {}) }
+    return null
+}
+
+@middleware
+fn third(req: record): record? {
+    print(`third`)
+    return null
+}
+
+@post(`/v1/items/:int`)
+fn add(req: record): record { return http.json(201, {}) }
+
+@get(`/v1/items/:int`)
+fn read(req: record): record {
+    print(`handler`)
+    return http.json(200, {})
+}
+
+@get(`/v10`)
+fn sibling(req: record): record { return http.json(202, {}) }
+
+fn main() {
+    let app = http.app()
+    print(app({ method: `GET`, path: `/v1/items/3`, block: false }).status)
+    print(app({ method: `GET`, path: `/v1/items/3`, block: true }).status)
+    print(app({ method: `GET`, path: `/v10`, block: true }).status)
+    print(app({ method: `GET`, path: `/v1/items/x`, block: false }).status)
+    let wrong = app({ method: `PUT`, path: `/v1/items/3`, block: false })
+    print(wrong.status, wrong.headers.allow)
+}
+";
+    let (vm, native) = run_vm_and_native(source);
+    let expected = concat!(
+        "first\nsecond\nthird\nhandler\n200\n",
+        "first\nsecond\n403\n",
+        "first\nthird\n202\n",
+        "first\nsecond\nthird\n404\n",
+        "first\nsecond\nthird\n405 GET, POST\n",
+    );
+    assert_eq!(vm, expected);
+    assert_eq!(native, expected);
+}
+
 fn free_loopback_port() -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
     listener.local_addr().expect("local_addr").port()

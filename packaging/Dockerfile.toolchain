@@ -1,14 +1,19 @@
-# Minimal rootless MIT OCI PRPL v1.0.0-alpha.5 toolchain image (`Tasks 12.5 & 17.7`)
+# syntax=docker/dockerfile:1
+# Minimal rootless MIT OCI PRPL v1.0.0-alpha.8 toolchain image (`Tasks 12.5 & 17.7`)
 # Includes native C11 compiler (`gcc` + `libc6-dev`) in the runtime stage so
 # `prpl run` and `prpl build` work natively out-of-the-box with zero Rust/Python/Z3.
-FROM rust:1.93-slim AS builder
+FROM rust:1.96-slim AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      cmake ninja-build make g++ python3 pkg-config ca-certificates \
+      cmake ninja-build make g++ python3 pkg-config ca-certificates mold \
     && rm -rf /var/lib/apt/lists/*
 ENV CMAKE_GENERATOR=Ninja
 WORKDIR /src
 COPY . .
-RUN cargo build --release --locked -p prpl-cli
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p prpl-cli \
+    && mkdir -p /out && cp /src/target/release/prpl /out/prpl
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -16,10 +21,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -u 10001 -m -d /home/prpl -s /usr/sbin/nologin prpl \
     && mkdir -p /work && chown 10001:10001 /work
-COPY --from=builder /src/target/release/prpl /usr/local/bin/prpl
+COPY --from=builder /out/prpl /usr/local/bin/prpl
 COPY man/prpl.1 /usr/local/share/man/man1/prpl.1
 LABEL org.opencontainers.image.title="PRPL Toolchain" \
-      org.opencontainers.image.version="1.0.0-alpha.7" \
+      org.opencontainers.image.version="1.0.0-alpha.8" \
       org.opencontainers.image.authors="Radoslav Sandov" \
       org.opencontainers.image.url="https://sndv.xyz" \
       org.opencontainers.image.source="https://github.com/thecharge/prpl-lang" \

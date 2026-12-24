@@ -2,7 +2,7 @@
 //! `list`, `text`, `int`, `float`, `bool`, and `record` values in `prpl-vm`.
 
 use crate::eval::{Control, Vm};
-use crate::value::{Value, show_value};
+use crate::value::{Value, VmFault, show_value};
 use indexmap::IndexMap;
 use prpl_stdlib::{text, unicode_scalar_len};
 
@@ -44,7 +44,7 @@ pub(crate) fn eval_value_attr(val: &Value, field: &str) -> Option<Value> {
         },
         Value::InputList(xs) => list_attribute(xs, field),
         Value::List(xs) => list_attribute(xs, field),
-        Value::Text(s) => text_attribute(s, field),
+        Value::Text(s) | Value::JsonText(s) => text_attribute(s, field),
         Value::Int(n) => int_attribute(*n, field),
         Value::Float(f) => float_attribute(*f, field),
         Value::Record(map) => record_attribute(map, field),
@@ -81,7 +81,6 @@ fn text_attribute(s: &str, field: &str) -> Option<Value> {
 
 fn int_attribute(n: i64, field: &str) -> Option<Value> {
     match field {
-        "abs" => Some(Value::Int(n.saturating_abs())),
         "is_even" => Some(Value::Bool(n % 2 == 0)),
         "is_odd" => Some(Value::Bool(n % 2 != 0)),
         "sign" => Some(Value::Int(n.signum())),
@@ -147,13 +146,47 @@ impl Vm<'_> {
         }
         match receiver {
             Value::List(xs) => self.eval_list_method(xs, method, args, line),
-            Value::Text(s) => Ok(eval_text_method(&s, method, args)),
+            Value::Text(s) | Value::JsonText(s) if method == "repeat" => {
+                self.repeat_text(&s, args.first(), line).map(Some)
+            }
+            Value::Text(s) | Value::JsonText(s) => Ok(eval_text_method(&s, method, args)),
             Value::Int(n) => Ok(eval_int_method(n, method, args)),
             Value::Float(f) => Ok(eval_float_method(f, method, args)),
             Value::Bool(b) => Ok(eval_bool_method(b, method)),
             Value::Record(map) => Ok(eval_record_method(map, method, args)),
             _ => Ok(None),
         }
+    }
+
+    fn repeat_text(
+        &mut self,
+        text: &str,
+        count: Option<&Value>,
+        line: usize,
+    ) -> Result<Value, Control> {
+        let Some(Value::Int(n)) = count.filter(|_| !text.is_empty()) else {
+            return Ok(Value::Text(String::new()));
+        };
+        if *n <= 0 {
+            return Ok(Value::Text(String::new()));
+        }
+        let fault = |message| Control::Fault(VmFault::new(prpl_diag::code::F008, line, message));
+        // Native text lengths use a 32-bit byte count. Check it before reserving any storage.
+        let bytes = usize::try_from(*n)
+            .ok()
+            .and_then(|n| text.len().checked_mul(n))
+            .filter(|&n| u32::try_from(n).is_ok() && isize::try_from(n).is_ok())
+            .ok_or_else(|| fault(prpl_diag::native::STRING_BUFFER_OVERFLOW))?;
+        self.charge_alloc(bytes as u64, line)?;
+        let mut out = String::new();
+        out.try_reserve_exact(bytes)
+            .map_err(|_| fault(prpl_diag::native::OUT_OF_MEMORY))?;
+        out.push_str(text);
+        while out.len() < bytes {
+            // Both bounds are whole multiples of the original UTF-8 string.
+            out.extend_from_within(..out.len().min(bytes - out.len()));
+        }
+        Ok(Value::Text(out))
     }
 
     fn eval_list_method(
@@ -163,6 +196,9 @@ impl Vm<'_> {
         args: &[Value],
         line: usize,
     ) -> Result<Option<Value>, Control> {
+        if method == "sum" {
+            return self.eval_builtin(method, &[Value::List(xs)], line);
+        }
         if let Some(simple) = eval_list_pure_method(&xs, method, args) {
             return Ok(Some(simple));
         }
@@ -282,7 +318,6 @@ fn eval_list_pure_method(xs: &[Value], method: &str, args: &[Value]) -> Option<V
         }
         "enumerate" => Some(list_enumerate(xs)),
         "zip" => Some(list_zip(xs, args.first())),
-        "sum" => Some(list_sum(xs)),
         "min" | "max" => Some(list_extremum(xs, method == "min")),
         _ => list_selection(xs, method, args),
     }
@@ -334,7 +369,7 @@ fn cmp_values(a: &Value, b: &Value) -> std::cmp::Ordering {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => x.cmp(y),
         (Value::Float(x), Value::Float(y)) => prpl_stdlib::total_cmp_f64(*x, *y),
-        (Value::Text(x), Value::Text(y)) => x.cmp(y),
+        (Value::Text(x) | Value::JsonText(x), Value::Text(y) | Value::JsonText(y)) => x.cmp(y),
         (Value::Bool(x), Value::Bool(y)) => x.cmp(y),
         _ => show_value(a).cmp(&show_value(b)),
     }
@@ -391,29 +426,6 @@ fn list_zip(xs: &[Value], other: Option<&Value>) -> Value {
     )
 }
 
-fn list_sum(xs: &[Value]) -> Value {
-    if xs.iter().any(|v| matches!(v, Value::Float(_))) {
-        let mut total = 0.0f64;
-        for v in xs {
-            match v {
-                Value::Float(f) => total += *f,
-                #[allow(clippy::cast_precision_loss)]
-                Value::Int(i) => total += *i as f64,
-                _ => {}
-            }
-        }
-        return Value::Float(total);
-    }
-    let total: i64 = xs
-        .iter()
-        .filter_map(|v| match v {
-            Value::Int(i) => Some(*i),
-            _ => None,
-        })
-        .fold(0i64, i64::saturating_add);
-    Value::Int(total)
-}
-
 pub(crate) fn list_extremum(xs: &[Value], find_min: bool) -> Value {
     let mut iter = xs.iter();
     let Some(mut best) = iter.next().cloned() else {
@@ -428,7 +440,7 @@ pub(crate) fn list_extremum(xs: &[Value], find_min: bool) -> Value {
     best
 }
 
-fn eval_text_method(s: &str, method: &str, args: &[Value]) -> Option<Value> {
+pub(crate) fn eval_text_method(s: &str, method: &str, args: &[Value]) -> Option<Value> {
     let arg_str = |idx: usize| args.get(idx).map(show_value).unwrap_or_default();
     match method {
         "upper" => Some(Value::Text(s.to_uppercase())),
@@ -458,10 +470,6 @@ fn eval_text_method(s: &str, method: &str, args: &[Value]) -> Option<Value> {
                     .map(|c| Value::Text(c.iter().collect()))
                     .collect(),
             ))
-        }
-        "repeat" => {
-            let n = positive_count(args.first(), 0).min(100_000);
-            Some(Value::Text(s.repeat(n)))
         }
         "reverse" => Some(Value::Text(s.chars().rev().collect())),
         _ => None,

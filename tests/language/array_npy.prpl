@@ -1,0 +1,14 @@
+use `std/array` as num
+
+let readings = num.astype(num.array([3, 4]), `i32`)
+let encoded = num.save(readings)
+print(len(encoded), encoded[..10], encoded[128..])
+let decoded = num.load(encoded)
+print(decoded.shape, decoded.dtype, num.values(decoded))
+let reversed = num.reverse(num.array([[1.5, 2.0], [3.0, 4.25]]), 0)
+let restored = num.load(num.save(reversed))
+print(restored.shape, restored.dtype, num.values(restored))
+let empty = num.load(num.save(num.zeros([3, 0])))
+print(empty.shape, empty.dtype, num.values(empty))
+let cost = num.load(num.save(num.dot(readings, readings)))
+print(cost.shape, cost.dtype, num.values(cost))

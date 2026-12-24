@@ -44,6 +44,7 @@ pub(super) fn emit_for_range(
     var: &str,
     start: &PirExpr,
     end: &PirExpr,
+    inclusive: bool,
     body: &[PirStmt],
 ) -> Result<(), String> {
     // Resolve both bounds before the induction variable hides any outer binding.
@@ -56,16 +57,31 @@ pub(super) fn emit_for_range(
     begin_loop(ctx);
     ctx.body.local_get(cursor);
     ctx.body.local_get(limit);
-    ctx.body.op(0x59); // i64.ge_s
+    ctx.body.op(if inclusive { 0x55 } else { 0x59 }); // i64.gt_s / i64.ge_s
     ctx.body.br_if(1);
     let current = ctx.declare_local(var);
     ctx.body.local_get(cursor);
     ctx.body.local_set(current);
     // Advance before the body, so skip cannot repeat the current iteration.
+    if inclusive {
+        ctx.body.local_get(cursor);
+        ctx.body.local_get(limit);
+        ctx.body.op(0x51); // i64.eq
+        ctx.body.if_void();
+        // Mark the closed range empty without incrementing its final item.
+        ctx.body.i64_const(1);
+        ctx.body.local_set(cursor);
+        ctx.body.i64_const(0);
+        ctx.body.local_set(limit);
+        ctx.body.else_op();
+    }
     ctx.body.local_get(cursor);
     ctx.body.i64_const(1);
     ctx.body.op(0x7C); // i64.add
     ctx.body.local_set(cursor);
+    if inclusive {
+        ctx.body.end();
+    }
     emit_stmts(ctx, body)?;
     finish_loop(ctx);
     Ok(())

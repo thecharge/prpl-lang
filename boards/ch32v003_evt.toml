@@ -5,6 +5,7 @@ arch = "riscv32"
 clock_hz = 48_000_000
 ram_bytes = 2_048
 flash_bytes = 16_384
+stack_bytes = 768
 
 [pins]
 led = { pin = 1, mode = "output", active_low = true, description = "User LED (PC0/pin1)" }

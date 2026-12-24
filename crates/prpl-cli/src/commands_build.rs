@@ -1,6 +1,12 @@
 //! Build, execution, and telemetry helpers for `prpl build` and `prpl run`.
 
+mod embedded;
+pub(crate) mod fixture;
 mod gpu;
+mod llvm;
+mod policy;
+use policy::resolve_mem_engine;
+pub(crate) use policy::{apply_manifest_c11_hardening, apply_vm_engine, check_engine_flag};
 
 use crate::commands_core::{
     find_flag_value, find_positional, load_dir_cluster_and_compliance, print_diags,
@@ -8,72 +14,18 @@ use crate::commands_core::{
 };
 use prpl_backend::BackendAdapter;
 use prpl_backend_c11::{
-    BuildOptions, C11Backend, EmbeddedArch, build_rootless_container_bundle_with_caps,
-    compile_c11_to_binary, compile_embedded_object, linux_sandbox_constructor_c,
+    BuildOptions, C11Backend, build_rootless_container_bundle_with_caps, compile_c11_to_binary,
 };
 use prpl_backend_llvm::{
-    LlvmOptConfig, SimdIsa, WasiCapabilities, WasmTarget, compile_native_o3_simd,
-    compile_wasm_via_llvm,
+    LlvmOptConfig, WasiCapabilities, WasmTarget, compile_native_o3_simd, compile_wasm_via_llvm,
 };
 use prpl_check::{check_program, parse_budget_bytes};
 use prpl_diag::cli_message;
 use prpl_pir::{PirModule, lower_program};
 use prpl_pkg::load_manifest;
-use prpl_vm::{VmConfig, run_bundle};
+use prpl_vm::{VmConfig, run_bundle_to};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-fn resolve_mem_engine(work_dir: &Path, args: &[String]) -> String {
-    if let Some(cli) = find_flag_value(args, "--mem-engine") {
-        return cli.to_owned();
-    }
-    let mut dummy = Vec::new();
-    let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
-    if !cluster.memory.backend.is_empty() && work_dir.join("cluster.toml").exists() {
-        return cluster.memory.backend;
-    }
-    if let Ok(m) = load_manifest(work_dir)
-        && let Some(pref) = m.memory.preferred
-        && !pref.is_empty()
-    {
-        return pref;
-    }
-    "tree".to_owned()
-}
-
-pub(crate) fn apply_manifest_c11_hardening(
-    mut c_src: String,
-    work_dir: &Path,
-    args: &[String],
-    include_sandbox: bool,
-) -> String {
-    let engine_macro = match resolve_mem_engine(work_dir, args).as_str() {
-        "slab" => "#define PRPL_MEM_ENGINE_SLAB 1\n",
-        "heap" => "#define PRPL_MEM_ENGINE_HEAP 1\n",
-        _ => "#define PRPL_MEM_ENGINE_TREE 1\n",
-    };
-    c_src = format!("{engine_macro}{c_src}");
-    if let Ok(m) = load_manifest(work_dir) {
-        if m.memory.spill_policy == "forbid" {
-            c_src = format!("#define PRPL_SPILL_FORBID 1\n{c_src}");
-        }
-        if include_sandbox
-            && (args.iter().any(|a| a == "--sandbox") || work_dir.join("pkg.toml").exists())
-        {
-            let allow_net = args.iter().any(|a| a == "--allow-net")
-                || m.capabilities.net
-                || m.capabilities.stage;
-            let allow_fs_write =
-                args.iter().any(|a| a == "--allow-fs-write") || m.capabilities.fs == "write";
-            c_src.push_str(&linux_sandbox_constructor_c(
-                allow_net,
-                allow_fs_write,
-                m.capabilities.exec,
-            ));
-        }
-    }
-    c_src
-}
 
 fn build_container_target(
     pir: &PirModule,
@@ -110,6 +62,7 @@ fn build_container_target(
 }
 
 fn build_dependency_cache(args: &[String], work_dir: &Path) -> Result<Option<PathBuf>, u8> {
+    check_engine_flag(args, work_dir, compiler_flag(args, "--vm"))?;
     let frozen = compiler_flag(args, "--frozen");
     let offline = compiler_flag(args, "--offline");
     if !frozen && !offline {
@@ -175,8 +128,8 @@ fn prepare_native_build(
     args: &[String],
     file: &str,
 ) -> Result<(prpl_syntax::Program, PirModule), u8> {
-    let (_, prog) = crate::package_check::check_package_with_cache(path, level, true, cache)
-        .and_then(crate::package_check::CheckedPackage::into_valid)
+    let (prog, memory) = crate::package_check::check_package_with_cache(path, level, true, cache)
+        .and_then(crate::package_check::CheckedPackage::into_vm)
         .map_err(|diags| {
             print_diags(&diags, false);
             3
@@ -188,7 +141,8 @@ fn prepare_native_build(
         shaken = prpl_expand::shake_program(&prog, false).program;
         &shaken
     };
-    let pir = lower_native(input, file, compiler_flag(args, "--optimize"))?;
+    let mut pir = lower_native(input, file, !compiler_flag(args, "--no-optimize"))?;
+    policy::bind_memory(&mut pir, memory, path, args);
     Ok((prog, pir))
 }
 
@@ -280,15 +234,7 @@ fn dispatch_non_c11_backend(
     {
         return Some(c);
     }
-    let build_backend = prpl_pkg::load_manifest(work_dir)
-        .ok()
-        .and_then(|m| m.build.backend);
-    let selection = prpl_backend::BackendSelection {
-        cli_backend: find_flag_value(args, "--backend").map(str::to_owned),
-        stage_backend: None,
-        build_backend,
-    };
-    match selection.resolve() {
+    match llvm::selection(args, work_dir).resolve() {
         "c11" => {
             if let Err(e) = prpl_backend::validate_adapter_capabilities(
                 &C11Backend,
@@ -300,7 +246,13 @@ fn dispatch_non_c11_backend(
             None
         }
         "llvm" => Some(build_llvm_tier2(pir, path, work_dir, args, out_path)),
-        "gpu" => Some(gpu::build_gpu_target(pir, path, args, out_path.as_deref())),
+        "gpu" => Some(gpu::build_gpu_target(
+            prog,
+            pir,
+            path,
+            args,
+            out_path.as_deref(),
+        )),
         "wasm-lite" => {
             if let Err(code) = check_wasm_cli_gate(prog, path, "wasm32-wasip1") {
                 return Some(code);
@@ -340,11 +292,12 @@ fn finish_c11_build(
             args,
             &bin,
             &BuildOptions {
-                opt_level: if compiler_flag(args, "--optimize") {
-                    3
-                } else {
+                opt_level: if compiler_flag(args, "--no-optimize") {
                     2
+                } else {
+                    3
                 },
+                small: compiler_flag(args, "--small"),
                 ..BuildOptions::default()
             },
             tracer,
@@ -380,7 +333,18 @@ fn build_native_program(
     tracer: &mut prpl_pir::PassTracer,
 ) -> u8 {
     let result = tracer
-        .trace("emit_c11", || prpl_backend_c11::emit_native_units(pir))
+        .trace("emit_c11", || {
+            if args.iter().any(|arg| arg == "--slots")
+                && !prpl_backend_c11::emit_val::needs_value_emitter(pir, None)
+            {
+                prpl_pir::pir_verify(pir)?;
+                return Ok(prpl_backend_c11::NativeUnits {
+                    entry: prpl_backend_c11::emit_val::emit_sync_val_module(pir, None)?,
+                    functions: Vec::new(),
+                });
+            }
+            prpl_backend_c11::emit_native_units(pir)
+        })
         .and_then(|mut units| {
             units.entry = apply_manifest_c11_hardening(units.entry, dir, args, true);
             let start = std::time::Instant::now();
@@ -411,11 +375,12 @@ fn build_native_cross_target(
     let bin = out_path.unwrap_or_else(|| path.with_extension(target.zig_triple()));
     let opts = prpl_backend_c11::BuildOptions {
         target,
-        opt_level: if compiler_flag(args, "--optimize") {
-            3
-        } else {
+        opt_level: if compiler_flag(args, "--no-optimize") {
             2
+        } else {
+            3
         },
+        small: compiler_flag(args, "--small"),
         ..prpl_backend_c11::BuildOptions::default()
     };
     let status = build_native_program(pir, work_dir, args, &bin, &opts, tracer);
@@ -437,27 +402,9 @@ fn build_llvm_tier2(
     args: &[String],
     out_path: Option<PathBuf>,
 ) -> u8 {
-    let simd_isa = match find_flag_value(args, "--simd").unwrap_or("auto") {
-        "auto" => SimdIsa::Auto,
-        "avx2" => SimdIsa::Avx2,
-        "avx512" => SimdIsa::Avx512,
-        "neon" => SimdIsa::ArmNeon,
-        "sve" => SimdIsa::ArmSve,
-        other => {
-            eprintln!(cli_message!(unsupported_simd), other);
-            return 3;
-        }
-    };
-    let spill_forbid = load_manifest(work_dir).is_ok_and(|m| m.memory.spill_policy == "forbid");
-    let opts = LlvmOptConfig {
-        opt_level_3: true,
-        lto: !args.iter().any(|a| a == "--no-lto"),
-        pgo_generate: find_flag_value(args, "--pgo-generate").map(ToOwned::to_owned),
-        pgo_profile: find_flag_value(args, "--pgo-use").map(ToOwned::to_owned),
-        simd_vectorize: true,
-        simd_isa,
-        mem_engine: Some(resolve_mem_engine(work_dir, args)),
-        spill_forbid,
+    let opts = match llvm::options(args, work_dir) {
+        Ok(options) => options,
+        Err(code) => return code,
     };
     let bin = out_path.unwrap_or_else(|| path.with_extension(""));
     match compile_native_o3_simd(pir, &bin, &opts) {
@@ -485,6 +432,7 @@ fn check_embedded_cli_gate(prog: &prpl_syntax::ast::Program, path: &Path) -> Res
         if let prpl_syntax::ast::Item::Use {
             path: mod_path,
             line,
+            ..
         } = item
             && mod_path.starts_with("std/")
             && let Err(d) = prpl_stdlib::check_module_target_support(
@@ -528,18 +476,15 @@ fn build_embedded_profile(
     emit_c: bool,
     out_path: Option<PathBuf>,
 ) -> u8 {
-    let mcu_sel = find_flag_value(args, "--mcu")
-        .or_else(|| find_flag_value(args, "--arch"))
-        .unwrap_or("cortex-m4");
-    let Some(arch) = EmbeddedArch::from_mcu_name(mcu_sel) else {
-        eprintln!(cli_message!(unsupported_mcu), mcu_sel);
-        return 3;
+    let settings = match embedded::settings(path, args, pir) {
+        Ok(settings) => settings,
+        Err(error) => {
+            eprintln!("{error}");
+            return 3;
+        }
     };
-    let slab_bytes = find_flag_value(args, "--slab-bytes")
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or_else(|| arch.default_slab_bytes());
     if emit_c {
-        return match prpl_backend_c11::emit_embedded_c11(pir, slab_bytes) {
+        return match prpl_backend_c11::emit_embedded_for_arch(pir, settings.arch, settings.slab) {
             Ok(c) => {
                 print!("{c}");
                 0
@@ -551,7 +496,7 @@ fn build_embedded_profile(
         };
     }
     let obj = out_path.unwrap_or_else(|| path.with_extension("o"));
-    match compile_embedded_object(pir, arch, slab_bytes, &obj) {
+    match settings.compile(pir, &obj) {
         Ok(rep) => {
             println!(
                 "Built no_std embedded object {} ({} bytes, target={}, slab={}B, undef={})",
@@ -577,7 +522,7 @@ fn check_wasm_cli_gate(
 ) -> Result<(), u8> {
     let file_str = path.display().to_string();
     let mut diags = if triple == WasmTarget::BrowserUnknown.triple() {
-        crate::package_capabilities::check(prog, None, &file_str)
+        prpl_pkg::permissions::check(prog, None, &file_str)
     } else {
         Vec::new()
     };
@@ -585,6 +530,7 @@ fn check_wasm_cli_gate(
         if let prpl_syntax::ast::Item::Use {
             path: mod_path,
             line,
+            ..
         } = item
             && mod_path.starts_with("std/")
             && let Err(d) = prpl_stdlib::check_module_target_support(
@@ -684,6 +630,10 @@ pub(crate) fn cmd_run(raw_args: &[String]) -> u8 {
         Err(code) => return code,
     };
     let level = resolve_effective_level(args, work_dir);
+    let options = match llvm::run_options(args, work_dir) {
+        Ok(options) => options,
+        Err(code) => return code,
+    };
     if compiler_flag(args, "--vm") {
         if compiler_flag(args, "--optimize") {
             eprintln!(cli_message!(optimize_vm));
@@ -691,26 +641,15 @@ pub(crate) fn cmd_run(raw_args: &[String]) -> u8 {
         }
         return run_on_vm(path, work_dir, level, args, program_args, cache.as_deref());
     }
-    let bundled =
-        match crate::package_check::check_package_with_cache(path, level, false, cache.as_deref())
-            .and_then(crate::package_check::CheckedPackage::into_valid)
-        {
-            Ok((_, program)) => program,
-            Err(errors) => {
-                print_diags(&errors, false);
-                return 3;
-            }
-        };
-    let bundled = prepare_program(bundled, args);
-    let pir = match lower_native(&bundled, file, compiler_flag(args, "--optimize")) {
+    let mut dummy = Vec::new();
+    let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
+    let (debug, tracing) = resolve_run_tracing(args, &cluster, work_dir);
+    let optimize = !tracing && (options.is_some() || !compiler_flag(args, "--no-optimize"));
+    let pir = match prepare_run(file, level, cache.as_deref(), args, optimize) {
         Ok(pir) => pir,
         Err(code) => return code,
     };
-    let mut dummy = Vec::new();
-    let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
-    let (mode, _) = resolve_otel_settings(args, &cluster, work_dir);
-    let debug = args.iter().any(|a| a == "--trace" || a == "--debug");
-    let emitted = emit_run_module(pir, debug || mode != "off");
+    let emitted = emit_run_module(pir, tracing);
     let c_src = match emitted {
         Ok(c) => apply_manifest_c11_hardening(c, work_dir, args, false),
         Err(e) => {
@@ -718,7 +657,7 @@ pub(crate) fn cmd_run(raw_args: &[String]) -> u8 {
             return 3;
         }
     };
-    let (bin_path, _tmp_guard) = match compile_run_binary(&c_src) {
+    let (bin_path, _tmp_guard) = match compile_for_run(&c_src, options.as_ref()) {
         Ok(ok) => ok,
         Err(e) => {
             eprintln!("{e}");
@@ -742,13 +681,53 @@ pub(crate) fn cmd_run(raw_args: &[String]) -> u8 {
     }
 }
 
+fn resolve_run_tracing(
+    args: &[String],
+    cluster: &prpl_check::ClusterConfig,
+    work_dir: &Path,
+) -> (bool, bool) {
+    let (mode, _) = resolve_otel_settings(args, cluster, work_dir);
+    let debug = args.iter().any(|a| a == "--trace" || a == "--debug");
+    (debug, debug || mode != "off")
+}
+
+fn prepare_run(
+    file: &str,
+    level: u8,
+    cache: Option<&Path>,
+    args: &[String],
+    optimize: bool,
+) -> Result<PirModule, u8> {
+    let (program, memory) =
+        crate::package_check::check_package_with_cache(Path::new(file), level, false, cache)
+            .and_then(crate::package_check::CheckedPackage::into_vm)
+            .map_err(|errors| {
+                print_diags(&errors, false);
+                3
+            })?;
+    let mut pir = lower_native(&prepare_program(program, args), file, optimize)?;
+    policy::bind_memory(&mut pir, memory, Path::new(file), args);
+    Ok(pir)
+}
+
 pub(crate) fn compile_run_binary(c_src: &str) -> Result<(PathBuf, tempfile::TempDir), String> {
+    compile_for_run(c_src, None)
+}
+
+fn compile_for_run(
+    c_src: &str,
+    options: Option<&LlvmOptConfig>,
+) -> Result<(PathBuf, tempfile::TempDir), String> {
     let tmp_dir = tempfile::Builder::new()
         .prefix("prpl_run_")
         .tempdir()
         .map_err(|e| format!(prpl_diag::error_text!(create_run_directory), e))?;
     let tmp_bin = tmp_dir.path().join("prog");
-    compile_c11_to_binary(c_src, &tmp_bin)?;
+    if let Some(opts) = options {
+        prpl_backend_llvm::compile_native_source(c_src, &tmp_bin, opts)?;
+    } else {
+        compile_c11_to_binary(c_src, &tmp_bin)?;
+    }
     Ok((tmp_bin, tmp_dir))
 }
 
@@ -783,11 +762,12 @@ fn collect_trailing_run_args(args: &[String], file: &str, trailing: &[String]) -
     let mut after_file = args.iter().skip_while(|arg| arg.as_str() != file).skip(1);
     while let Some(arg) = after_file.next() {
         match arg.as_str() {
-            "--level" | "--fail-stage" | "--otel" | "--otel-out" => {
+            "--level" | "--fail-stage" | "--otel" | "--otel-out" | "--backend" | "--mem-engine"
+            | "--simd" | "--pgo-use" | "--pgo-generate" => {
                 after_file.next();
             }
             "--vm" | "--trace" | "--debug" | "--sandbox" | "--tree-shake" | "--optimize"
-            | "--frozen" | "--offline" => {}
+            | "--no-optimize" | "--frozen" | "--offline" | "--no-lto" => {}
             _ => program_args.push(arg.clone()),
         }
     }
@@ -803,15 +783,17 @@ fn run_on_vm(
     cli_args: Vec<String>,
     cache: Option<&Path>,
 ) -> u8 {
-    let bundled = match crate::package_check::check_package_with_cache(path, level, false, cache)
-        .and_then(crate::package_check::CheckedPackage::into_valid)
-    {
-        Ok((_, program)) => program,
-        Err(errors) => {
-            print_diags(&errors, false);
-            return 3;
-        }
-    };
+    let (bundled, mut memory) =
+        match crate::package_check::check_package_with_cache(path, level, false, cache)
+            .and_then(crate::package_check::CheckedPackage::into_vm)
+        {
+            Ok(pair) => pair,
+            Err(errors) => {
+                print_diags(&errors, false);
+                return 3;
+            }
+        };
+    apply_vm_engine(&mut memory, args);
     let mut failed_stages = std::collections::BTreeSet::new();
     if let Some(st) = find_flag_value(args, "--fail-stage") {
         failed_stages.insert(st.to_owned());
@@ -831,24 +813,32 @@ fn run_on_vm(
     let sandbox_fs = args.iter().any(|a| a == "--sandbox")
         || std::env::var(prpl_constants::env::VM_SANDBOX).as_deref() == Ok("1");
     let bundled = prepare_program(bundled, args);
-    let out = run_bundle(
+    let out = run_bundle_to(
         bundled,
         &VmConfig {
             base_dir: work_dir.to_path_buf(),
             cli_args,
             global_mem_budget,
+            memory: Some(memory),
             failed_stages,
             trace_sched,
             sched_mode,
             sched_cores,
             telemetry_stream,
+            ntp: prpl_pkg::manifest::load_runtime_settings(work_dir)
+                .ok()
+                .and_then(|manifest| {
+                    manifest
+                        .ntp
+                        .map(|server| (server, manifest.capabilities.net))
+                }),
             otel_mode,
             otel_out,
             sandbox_fs,
             ..VmConfig::default()
         },
+        &mut std::io::stdout(),
     );
-    print!("{}", out.stdout);
     if !out.stderr.is_empty() {
         eprint!("{}", out.stderr);
     }

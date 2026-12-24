@@ -7,6 +7,9 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+ethnum = "1.5.3"
+prpl-check.workspace = true
+prpl-config.workspace = true
 indexmap = "2"
 prpl-constants.workspace = true
 prpl-diag.workspace = true
@@ -21,6 +24,7 @@ toml.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tempfile.workspace = true
+native-tls.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -28,7 +32,6 @@ rustix.workspace = true
 
 [dev-dependencies]
 prpl-test-support.workspace = true
-prpl-check.workspace = true
 rstest.workspace = true
 
 [lints]

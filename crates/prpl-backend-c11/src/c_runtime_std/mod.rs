@@ -1,9 +1,14 @@
 //! Standard-library and telemetry extensions for the pure-MIT ISO C11 runtime.
 
+mod bpe;
 mod data;
 mod grep_exec;
+mod integrate;
+mod plot;
 mod regex_fs;
+mod registry;
 mod system;
+mod zones;
 
 pub use data::PRPL_VAL_RUNTIME_PART4A;
 pub use grep_exec::PRPL_VAL_RUNTIME_PART4D;
@@ -17,27 +22,45 @@ pub use system::{
 
 /// Bitmask selecting which optional C11 stdlib runtime sections to emit.
 #[derive(Clone, Copy, Default)]
-pub struct StdRuntimeFeatures(u8);
+pub struct StdRuntimeFeatures(u16);
 
 impl StdRuntimeFeatures {
     /// Include `std/json`, `std/data`, `std/csv`, `std/board`, and units/range helpers.
-    pub const DATA: u8 = 1 << 0;
+    pub const DATA: u16 = 1 << 0;
     /// Include `std/http`, TLS, epoll, and RESP server helpers.
-    pub const HTTP: u8 = 1 << 1;
+    pub const HTTP: u16 = 1 << 1;
     /// Include checkpoint, `@stage` RPC, and `std/log` helpers.
-    pub const STAGE_RPC: u8 = 1 << 2;
+    pub const STAGE_RPC: u16 = 1 << 2;
     /// Include `std/fs` and `std/regex` helpers.
-    pub const REGEX_FS: u8 = 1 << 3;
+    pub const REGEX_FS: u16 = 1 << 3;
     /// Include `std/grep` and `pv_std_regex` dispatch helpers.
-    pub const GREP: u8 = 1 << 4;
+    pub const GREP: u16 = 1 << 4;
+    /// Include the reviewed country and currency tables.
+    pub const REGISTRY: u16 = 1 << 5;
+    /// Include pinned zone transitions for local time conversion.
+    pub const ZONES: u16 = 1 << 6;
+    /// Include the `PostgreSQL` and Redis clients for `std/db`.
+    pub const DB: u16 = 1 << 7;
+
+    /// Include byte-level tokenization and Unicode tables.
+    pub const BPE: u16 = 1 << 8;
+
+    /// Include the embedded quadrature and RK45 rules.
+    pub const INTEGRATE: u16 = 1 << 9;
+
+    /// Include the numerical optimizers.
+    pub const OPTIMIZE: u16 = 1 << 10;
+
+    /// Include scene builders, renderers and the HTML viewer.
+    pub const PLOT: u16 = 1 << 11;
 
     /// Construct a feature mask from raw flags.
     #[must_use]
-    pub const fn from_bits(bits: u8) -> Self {
+    pub const fn from_bits(bits: u16) -> Self {
         Self(bits)
     }
 
-    const fn has(self, bit: u8) -> bool {
+    const fn has(self, bit: u16) -> bool {
         (self.0 & bit) != 0
     }
 }
@@ -45,7 +68,13 @@ impl StdRuntimeFeatures {
 /// Append the full standard-library and `OTel` C11 runtime (part 4) to `out`.
 pub fn push_c_runtime_std(out: &mut String) {
     out.push_str(PRPL_VAL_RUNTIME_OTEL_TYPES);
+    registry::emit(out);
+    zones::emit(out);
     out.push_str(PRPL_VAL_RUNTIME_PART4A);
+    plot::emit(out);
+    out.push_str(include_str!("../../c_src/std_optimize.c"));
+    integrate::emit(out);
+    bpe::emit(out);
     out.push_str(PRPL_VAL_RUNTIME_PART4B);
     out.push_str(PRPL_VAL_RUNTIME_PART4C);
     out.push_str(PRPL_VAL_RUNTIME_PART4D);
@@ -54,13 +83,31 @@ pub fn push_c_runtime_std(out: &mut String) {
 /// Append only the standard-library C11 runtime sections required by `features`.
 pub fn push_c_runtime_std_for(out: &mut String, features: StdRuntimeFeatures) {
     out.push_str(PRPL_VAL_RUNTIME_OTEL_TYPES);
+    if features.has(StdRuntimeFeatures::REGISTRY) {
+        registry::emit(out);
+    }
+    if features.has(StdRuntimeFeatures::ZONES) {
+        zones::emit(out);
+    }
     if features.has(StdRuntimeFeatures::DATA) {
         out.push_str(PRPL_VAL_RUNTIME_PART4A);
+    }
+    if features.has(StdRuntimeFeatures::PLOT) {
+        plot::emit(out);
+    }
+    if features.has(StdRuntimeFeatures::OPTIMIZE) {
+        out.push_str(include_str!("../../c_src/std_optimize.c"));
+    }
+    if features.has(StdRuntimeFeatures::INTEGRATE) {
+        integrate::emit(out);
+    }
+    if features.has(StdRuntimeFeatures::BPE) {
+        bpe::emit(out);
     }
     if features.has(StdRuntimeFeatures::HTTP) {
         out.push_str(PRPL_VAL_RUNTIME_PART4B_HTTP);
     }
-    if features.has(StdRuntimeFeatures::DATA) {
+    if features.has(StdRuntimeFeatures::DB) {
         out.push_str(PRPL_VAL_RUNTIME_DB);
     }
     out.push_str(PRPL_VAL_RUNTIME_PART4B_CORE);

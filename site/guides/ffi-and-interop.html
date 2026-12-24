@@ -4,22 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>FFI and Multi-Language Interop (C and Python) — PRPL Docs</title>
+  <title>Call PRPL from C, C++ and Python — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/ffi-and-interop.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body data-prefix="../">
+<body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="../docs.html">Documentation</a>
-      <a href="../language/index.html">Language Book</a>
-      <a href="../examples/README.html">Examples</a>
-      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">Benchmarks</a>
-      <a href="../guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="../index.html">Overview</a></li>
-<li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
-<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
-<li><a href="../guides/ffi-and-interop.html" class="active">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/ffi-and-interop.html" class="active" aria-current="page">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
-<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,83 +108,198 @@
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
-<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="../internals/index.html">Internals Index</a></li>
-<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>FFI and Multi-Language Interop (C and Python)</strong></div>
-<h1 id="ffi-and-multi-language-interop-c-and-python">FFI and Multi-Language Interop (C and Python)</h1>
-<p>PRPL compiles directly to native shared libraries (<code>.so</code> / <code>.dylib</code>) with a generated C header (<code>.h</code>).</p>
-<p>Call PRPL functions from C, C++, Python (<code>ctypes</code>), Go (<code>cgo</code>), or Rust without a VM or runtime wrapper.</p>
-<h2 id="1-build-a-shared-library-and-c-header">1. Build a Shared Library and C Header</h2>
-<p>Export any PRPL function with <code>export fn</code> and build with <code>--shared</code>:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gbWF0aF9saWIucHJwbApleHBvcnQgZm4gYWRkX3NjYWxlZChhOiBpbnQsIGI6IGludCwgc2NhbGU6IGludCk6IGludCB7CiAgICByZXR1cm4gKGEgKyBiKSAqIHNjYWxlCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// math_lib.prpl</span>
-<span class="tok-kw">export</span> <span class="tok-kw">fn</span> add_scaled(a: <span class="tok-ty">int</span>, b: <span class="tok-ty">int</span>, scale: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Call PRPL from C, C++ and Python</strong></div>
+<h1 id="call-prpl-from-c-c-and-python">Call PRPL from C, C++ and Python</h1>
+<p>A shared library lets another program call a compiled PRPL function inside its own process.</p>
+<p>The header tells C and C++ which arguments to pass. Python can load the same functions with <code>ctypes</code>.</p>
+<h2 id="start-with-three-numbers">Start with three numbers</h2>
+<p>Save this program as <code>math_lib.prpl</code>. The function adds the first two numbers before multiplying by the third.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre><code class="lang-prpl"><span class="tok-kw">export</span> <span class="tok-kw">fn</span> add_scaled(a: <span class="tok-ty">int</span>, b: <span class="tok-ty">int</span>, scale: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> (a <span class="tok-op">+</span> b) <span class="tok-op">*</span> scale
 }</code></pre></div>
-<p>Compile the native shared library and header:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--optimize</span> math_lib.prpl <span class="tok-op">-o</span> libmath_lib.so</code></pre></div>
-<p>The compiler produces two files:</p>
-<ul>
-<li><code>libmath_lib.so</code> (or <code>.dylib</code> on macOS)</li>
-<li><code>libmath_lib.h</code> with thread-safe one-time runtime initialization and C function signatures.</li>
-</ul>
-<h2 id="2-call-prpl-from-python-ctypes">2. Call PRPL from Python (<code>ctypes</code>)</h2>
-<p>Load the shared library in Python with zero external packages:</p>
-<div class="code-block"><div class="code-bar"><span>python</span></div><pre><code class="lang-python">import ctypes
-
-lib = ctypes.CDLL(&quot;./libmath_lib.so&quot;)
-lib.prpl_add_scaled.argtypes = [ctypes.c_int64, ctypes.c_int64, ctypes.c_int64]
-lib.prpl_add_scaled.restype = ctypes.c_int64
-
-print(lib.prpl_add_scaled(10, 5, 3))  # 45</code></pre></div>
-<h2 id="3-call-prpl-from-c">3. Call PRPL from C</h2>
-<p>Include the generated header and link against the shared library:</p>
-<div class="code-block"><div class="code-bar"><span>c</span></div><pre><code class="lang-c">#include &lt;stdio.h&gt;
-#include &quot;libmath_lib.h&quot;
+<p>On Linux, run this command in the directory containing the file. It creates <code>libmath_lib.so</code> and <code>math_lib.h</code>.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--level</span> 2 math_lib.prpl <span class="tok-op">-o</span> libmath_lib.so</code></pre></div>
+<p>Save the following caller as <code>main.c</code>. The exported scalar function keeps its PRPL name.</p>
+<div class="code-block"><div class="code-bar"><span>c</span></div><pre><code class="lang-c">#include &quot;math_lib.h&quot;
+#include &lt;inttypes.h&gt;
+#include &lt;stdio.h&gt;
 
 int main(void) {
-    printf(&quot;result = %lld\n&quot;, (long long)prpl_add_scaled(10, 5, 3));
+    printf(&quot;result = %&quot; PRId64 &quot;\n&quot;, add_scaled(10, 5, 3));
     return 0;
 }</code></pre></div>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">cc main.c <span class="tok-op">-L</span>. <span class="tok-op">-lmath_lib</span> <span class="tok-op">-Wl</span>,-rpath,. <span class="tok-op">-o</span> call_prpl &amp;&amp; ./call_prpl</code></pre></div>
-<h2 id="4-production-example-byte-level-bpe-tokenizer-examples-bpe-tokenizer">4. Production Example: Byte-Level BPE Tokenizer (<code>examples/bpe_tokenizer</code>)</h2>
-<p><code>examples/bpe_tokenizer</code> compiles PRPL&#x27;s <code>std/bpe</code> engine into a shared <code>.so</code> library and exposes a Python <code>ctypes</code> wrapper (<code>examples/bpe_tokenizer/python/prpl_bpe.py</code>).</p>
-<p>Run the head-to-head benchmark against Hugging Face <code>tokenizers</code> and OpenAI <code>tiktoken</code>:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> examples/bpe_tokenizer/bench_bpe.py</code></pre></div>
-<p>See the verified throughput receipt in the <a href="../benchmarks.html">Performance Lab</a>.</p>
-<h2 id="5-error-handling-across-ffi-boundaries">5. Error Handling Across FFI Boundaries</h2>
-<ul>
-<li>Invalid inputs return explicit error codes or null pointers rather than unwinding across C frames.</li>
-<li>Every shared library initializes its C11 runtime atomically on first call (<code>atomic_exchange</code>).</li>
-<li>Keep buffer lifetimes explicit: pass caller-owned output buffers for zero-copy array returns.</li>
-</ul>
+<p>Build and run it from that directory. The output is <code>result = 45</code>.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">cc main.c <span class="tok-op">-L</span>. <span class="tok-op">-lmath_lib</span> <span class="tok-op">-Wl</span>,-rpath,&#x27;$ORIGIN&#x27; <span class="tok-op">-o</span> call_prpl
+<span class="tok-kw">./call_prpl</span></code></pre></div>
+<p>Python needs the argument widths and the return type. This caller also prints <code>result = 45</code>.</p>
+<div class="code-block"><div class="code-bar"><span>python</span></div><pre><code class="lang-python">import ctypes as c
+
+lib = c.CDLL(&quot;./libmath_lib.so&quot;)
+lib.add_scaled.argtypes = [c.c_int64, c.c_int64, c.c_int64]
+lib.add_scaled.restype = c.c_int64
+print(&quot;result =&quot;, lib.add_scaled(10, 5, 3))</code></pre></div>
+<h2 id="pass-every-second-reading">Pass every second reading</h2>
+<p>The following example uses the alpha.8 development compiler on Linux x86-64.</p>
+<p>Start in the repository root. The file <code>tests/language/native_buffers/series.prpl</code> contains this function.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre><code class="lang-prpl"><span class="tok-kw">export</span> <span class="tok-kw">fn</span> next_values(values: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span>[] {
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> result: <span class="tok-ty">int</span>[] <span class="tok-op">=</span> []
+    <span class="tok-kw">for</span> value <span class="tok-kw">in</span> values {
+        result <span class="tok-op">=</span> result.push(value <span class="tok-op">+</span> <span class="tok-num">1</span>)
+    }
+    <span class="tok-kw">return</span> result
+}</code></pre></div>
+<p>Build the library. Then compile the C++ caller that checks the values and releases both handles.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--level</span> 2 tests/language/native_buffers/series.prpl <span class="tok-op">-o</span> libseries.so
+c++ <span class="tok-op">-std</span>=c++17 <span class="tok-op">-I</span>. tests/language/native_buffers/consumer.cpp ./libseries.so <span class="tok-op">-o</span> read_series
+<span class="tok-kw">./read_series</span></code></pre></div>
+<p>The C++ caller stores <code>[0, 4, 0, 6, 0, 8]</code>. Each number takes eight bytes.</p>
+<p>An offset of eight starts at 4. A stride of sixteen skips the zeros and visits 4, 6 and 8.</p>
+<p>A count of three stops there. The function returns 5, 7 and 9.</p>
+<p>Use NumPy 2.2.6 for this Python example. A negative stride visits the same readings in reverse.</p>
+<p>The first print shows <code>[8, 6, 4]</code>. The second shows <code>[9, 7, 5]</code>.</p>
+<div class="code-block"><div class="code-bar"><span>python</span></div><pre><code class="lang-python">import numpy as np
+from python.prpl_buffers import Library
+
+lib = Library(&quot;./libseries.so&quot;)
+readings = np.array([0, 4, 0, 6, 0, 8], dtype=np.int64)
+source = lib.borrow(readings[::-2], copy=False)
+result = lib.transform(&quot;next_values&quot;, source)
+view = result.numpy()
+print(source.numpy().tolist())
+source.close()
+result.close()
+print(view.tolist())</code></pre></div>
+<p>The borrowed input shares the original storage. The transform builds a PRPL list and copies its result into owned storage.</p>
+<p>The read-only NumPy view keeps that storage alive after <code>result.close()</code>. Release the view when you finish reading.</p>
+<h2 id="choose-who-releases-the-memory">Choose who releases the memory</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Operation</th><th>What you own afterward</th></tr></thead><tbody><tr><td>Import with <code>PRPL_V1_NO_COPY</code></td><td>On success, the last handle calls your release function. Misalignment returns <code>PRPL_V1_ALIGNMENT</code>.</td></tr><tr><td>Import with <code>PRPL_V1_ALLOW_COPY</code></td><td>If the result is <code>PRPL_V1_COPIED</code>, you still own the original storage.</td></tr><tr><td>Clone a live handle</td><td>Both handles share the storage. Release each once.</td></tr><tr><td>Move a live handle</td><td>Only the destination stays live. A second move returns <code>PRPL_V1_STATE</code>.</td></tr><tr><td>Call <code>prpl_v1_next_values</code></td><td>A successful call returns <code>PRPL_V1_COPIED</code> and a new output handle.</td></tr></tbody></table></div>
+<p>Zero-initialize each output handle. Never copy a live handle by assigning its structure.</p>
+<p>Keep the source allocation stable while borrowed. Serialize access to the same handle.</p>
+<p>Use <code>prpl_buffer_release_v1</code> for handles and <code>prpl_free</code> for legacy allocated scalar strings.</p>
+<p>Adding one to the largest signed 64-bit integer produces <code>PRPL_V1_FAULT</code> at this checked entry point.</p>
+<p>The output stays empty. Correct the input before calling again.</p>
+<p>Legacy scalar exports lack that status channel. Use the UTF-8 buffer kind when a payload contains a zero byte.</p>
+<h2 id="exchange-columns-and-tensors">Exchange columns and tensors</h2>
+<p>The Python adapter in <code>python/prpl_arrow.py</code> exchanges Arrow batches containing signed 64-bit columns.</p>
+<p>A sliced column keeps its starting offset and the bitmap that identifies missing rows.</p>
+<p>Decoding a Parquet file creates new buffers. Use <code>decode_parquet</code> to measure their combined size.</p>
+<h3 id="watch-the-last-reader-release-a-column">Watch the last reader release a column</h3>
+<p>Reuse <code>libseries.so</code> from the readings example. Save this program as <code>borrow.py</code> in the repository root.</p>
+<p>Use PyArrow 19.0.1, CFFI 1.17.1 and NumPy 2.2.6. Run <code>python borrow.py</code>.</p>
+<p>The first row contains an old reading. Skip it and pass three rows through the library.</p>
+<p>One row has no reading. Arrow stores that information separately from the numbers.</p>
+<div class="code-block"><div class="code-bar"><span>python</span></div><pre><code class="lang-python">import gc
+import pyarrow as pa
+from python import prpl_arrow
+from python.prpl_buffers import Library
+
+lib = Library(&quot;./libseries.so&quot;)
+column = pa.array([99, 2, None, 6], type=pa.int64()).slice(1, 3)
+batch = pa.record_batch([column], names=[&quot;qty&quot;])
+start = prpl_arrow.releases(lib)
+reader = prpl_arrow.transfer(lib, batch)
+print(reader.column(0).offset)
+print([a.address == b.address for a, b in
+       zip(column.buffers(), reader.column(0).buffers(), strict=True)])
+del column, batch
+gc.collect()
+print(reader.to_pydict(), prpl_arrow.releases(lib) - start)
+del reader
+gc.collect()
+print(prpl_arrow.releases(lib) - start)</code></pre></div>
+<p>The offset is <code>1</code>. The two <code>True</code> values show that both the missing-row bitmap and the numbers share storage.</p>
+<p>The reader prints <code>{&#x27;qty&#x27;: [2, None, 6]} 0</code> even after Python drops the original batch.</p>
+<p>The library holds the exported batch until the last reader lets go.</p>
+<p>The final <code>1</code> counts one release callback. It counts exports, so it cannot tell you how many bytes became free.</p>
+<p>Try a text column instead. The adapter raises <code>TypeError</code> before transferring ownership.</p>
+<p>The original batch stays readable. Restore the integer column to run the example again.</p>
+<h3 id="share-a-cpu-tensor">Share a CPU tensor</h3>
+<p>For CPU tensors, <code>source.tensor()</code> provides a single DLPack transfer. Consume it once with <code>np.from_dlpack</code>.</p>
+<p>The adapter rejects GPU devices and device streams. It preserves supported noncontiguous CPU layouts.</p>
+<p>Run <code>bash scripts/verify_buffers.sh target/debug/prpl</code> to replay the checks with a local compiler, C, C++ and uv.</p>
+<p>The checks use NumPy, PyArrow and CFFI in an isolated Python environment.</p>
+<h2 id="train-and-replace-a-byte-level-tokenizer">Train and replace a byte-level tokenizer</h2>
+<p>A tokenizer maps text to integer IDs. Byte pair encoding (BPE) starts with one symbol per byte.</p>
+<p>Training repeatedly joins frequent neighboring symbols. An ID only has meaning with the model that assigned it.</p>
+<p>Keep the model alongside any saved IDs.</p>
+<p>From the repository root, build the shared library in a fresh directory.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">mkdir <span class="tok-op">-p</span> target/tokenizer-demo
+<span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--level</span> 2 examples/bpe_tokenizer/ffi/lib.prpl <span class="tok-op">-o</span> target/tokenizer-demo/libprpl_bpe.so</code></pre></div>
+<p>Save this example as <code>tokenize_demo.py</code> in the repository root.</p>
+<p>Run <code>uv run --no-project --with tokenizers==0.21.4 python tokenize_demo.py</code> on Linux.</p>
+<p>Python calls the PRPL trainer in the shared library. Hugging Face reads the resulting file independently.</p>
+<div class="code-block"><div class="code-bar"><span>python</span></div><pre><code class="lang-python">import json
+from pathlib import Path
+from tokenizers import Tokenizer
+from examples.bpe_tokenizer.python.prpl_bpe import PrplBpeTokenizer
+
+work = Path(&quot;target/tokenizer-demo&quot;)
+base = Path(&quot;examples/bpe_tokenizer/tokenizer.json&quot;)
+with PrplBpeTokenizer(work / &quot;libprpl_bpe.so&quot;, base) as tok:
+    ids = tok.encode(&quot;Hello, PRPL!&quot;)
+    print(ids)
+    print(tok.decode(ids))
+    corpus = &quot;ab cd ef gh ab cd ef gh\nhello 123 hello 123 café\n&quot; * 4
+    trained = tok.train(corpus, 282)
+    model = work / &quot;trained.json&quot;
+    model.write_text(json.dumps(trained, ensure_ascii=False), encoding=&quot;utf-8&quot;)
+    reference = Tokenizer.from_file(str(model))
+    held_out = [&quot;hello café&quot;, &quot;&quot;, &quot;ghab&quot;, &quot;Здравей&quot;]
+    expected = [reference.encode(row).ids for row in held_out]
+    with PrplBpeTokenizer(work / &quot;libprpl_bpe.so&quot;, model) as candidate:
+        assert candidate.encode_batch(held_out) == expected
+    tok.reload(model)
+    assert tok.encode_batch(held_out) == expected
+    print(tok.vocab_size, [tok.decode(row) for row in expected])</code></pre></div>
+<p>The original model prints <code>[39, 1104, 296, 11, 984, 0]</code> and then <code>Hello, PRPL!</code>.</p>
+<p>The trainer runs out of pairs at 275 symbols. The last line prints 275 followed by all four original strings.</p>
+<p>If a replacement fails to load, <code>reload</code> raises <code>ValueError</code> and keeps the previous handle active.</p>
+<p>Leaving a <code>with</code> block releases that model slot.</p>
+<p>Use <code>encode_batch_offsets</code> for packed IDs. Each adjacent pair of offsets selects one row, including empty rows.</p>
+<p>For raw input, use <code>encode_bytes</code> and <code>decode_bytes</code> together. They preserve incomplete characters and zero bytes.</p>
+<p>Text decoding raises <code>UnicodeDecodeError</code> for incomplete UTF-8.</p>
+<p>In PRPL, check <code>bpe.last_error()</code> after decoding an empty string. Invalid IDs report <code>decode.ids</code> and invalid text reports <code>decode.text</code>.</p>
+<h3 id="read-utf-8-in-chunks">Read UTF-8 in chunks</h3>
+<p>Pass an iterator of byte chunks to <code>tok.encode_stream(chunks)</code>. Each result contains an ID and two byte positions.</p>
+<p>Slice the original bytes from the first position up to the second. Several IDs can cover one character.</p>
+<p>The scanner retains incomplete characters and pending merges across reads.</p>
+<p>It can emit a complete line when the next byte proves the boundary is safe.</p>
+<p>If 65,536 pending bytes have no safe boundary, continuing raises <code>BufferError</code>.</p>
+<p>Use whole-input encoding for longer unbroken text. A reload invalidates the previous stream.</p>
+<p>The project tokenizer splits identifiers, numbers, punctuation and spaces before merging.</p>
+<p>The multilingual example first combines equivalent Unicode spellings with NFC.</p>
+<p>For example, a separate acute accent and its preceding e can become one é.</p>
+<p>In PRPL, <code>bpe.offsets(0, input, true)</code> includes both original characters in that range.</p>
+<p>Pass <code>false</code> for byte positions in the normalized result. Positions are flat pairs with an exclusive end.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/editors-and-lsp.html"><span class="dir">← Previous</span><span class="title">Editors, LSP &amp; DAP Debugger</span></a><a class="next" href="../guides/gpu-and-embedded.html"><span class="dir">Next →</span><span class="title">GPU &amp; Embedded MCU Boards</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-build-a-shared-library-and-c-header">1. Build a Shared Library and C Header</a></li><li class="lvl2"><a href="#2-call-prpl-from-python-ctypes">2. Call PRPL from Python (ctypes)</a></li><li class="lvl2"><a href="#3-call-prpl-from-c">3. Call PRPL from C</a></li><li class="lvl2"><a href="#4-production-example-byte-level-bpe-tokenizer-examples-bpe-tokenizer">4. Production Example: Byte-Level BPE Tokenizer (examples/bpe_tokenizer)</a></li><li class="lvl2"><a href="#5-error-handling-across-ffi-boundaries">5. Error Handling Across FFI Boundaries</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#start-with-three-numbers">Start with three numbers</a></li><li class="lvl2"><a href="#pass-every-second-reading">Pass every second reading</a></li><li class="lvl2"><a href="#choose-who-releases-the-memory">Choose who releases the memory</a></li><li class="lvl2"><a href="#exchange-columns-and-tensors">Exchange columns and tensors</a></li><li class="lvl3"><a href="#watch-the-last-reader-release-a-column">Watch the last reader release a column</a></li><li class="lvl3"><a href="#share-a-cpu-tensor">Share a CPU tensor</a></li><li class="lvl2"><a href="#train-and-replace-a-byte-level-tokenizer">Train and replace a byte-level tokenizer</a></li><li class="lvl3"><a href="#read-utf-8-in-chunks">Read UTF-8 in chunks</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

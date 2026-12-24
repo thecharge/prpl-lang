@@ -1,0 +1,21 @@
+use `std/frame` as df
+
+let chunks = [
+    ``, `﻿"cit`, `y",note,amount,paid,ratio,small\r`,
+    `\n"Sofia, BG","line one\n`, `line two",42,true,1.25,2147483647\r`,
+    `\n"София","he said "`, `"yes""",NA,false,-4.5e1,-2147483648\n`,
+    `Oslo,"",0,true,0.0,NA\n`, `\nLima,NA,9223372036854775807,NA,NA,0`
+]
+let dtypes = [`text`, `text`, `i64`, `bool`, `f64`, `i32`]
+let table = df.read_csv(chunks, dtypes, `NA`)
+let csv = df.to_csv(table, `NA`)
+let copy = df.read_csv([csv], dtypes, `NA`)
+print(copy.rows, copy.names, copy.index)
+print(df.isna(copy, `note`))
+print(df.isna(copy, `amount`))
+print(df.values(copy, `amount`))
+print(df.values(copy, `ratio`))
+print(df.values(copy, `small`))
+print(df.to_csv(copy, `NA`) == csv)
+print(df.read_csv([`n\n`], [`i64`], `NA`).rows)
+print(csv)

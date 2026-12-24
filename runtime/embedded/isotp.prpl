@@ -1,0 +1,52 @@
+/// A reassembled payload without CAN headers, sequence numbers or trailing padding.
+export type IsoMessage = { payload: int[] }
+
+fn classic_octets(frame: int[]): bool {
+    if len(frame) < 2 || len(frame) > 8 { return false }
+    for octet in frame {
+        if octet < 0 || octet > 255 { return false }
+    }
+    return true
+}
+
+fn consecutive_valid(frames: int[][], size: int): bool {
+    // The first six bytes plus seven per continuation require floor(size / 7) continuations.
+    let count = div(size, 7)
+    if len(frames) != count + 1 { return false }
+    for i in 1..len(frames) {
+        let frame = frames[i]
+        if !classic_octets(frame) { return false }
+        if frame[0] != 32 + i % 16 { return false }
+        let remaining = size - 6 - (i - 1) * 7
+        let needed = remaining > 7? 7: remaining
+        if len(frame) < needed + 1 { return false }
+    }
+    return true
+}
+
+fn segmented_message(frames: int[][], limit: int): IsoMessage? {
+    let first = frames[0]
+    let control = first[0]
+    if control < 16 || control > 31 || len(first) != 8 { return null }
+    let size = (control - 16) * 256 + first[1]
+    if size < 8 || size > limit { return null }
+    if !consecutive_valid(frames, size) { return null }
+    let payload = for i in 0..size {
+        yield i < 6? first[i + 2]: frames[1 + div(i - 6, 7)][1 + (i - 6) % 7]
+    }
+    return { payload: payload }
+}
+
+/// Reassemble one normal-address, classic CAN transfer already filtered to one sender.
+/// The caller sets a byte limit. Only the 12-bit length format is supported for segmented messages.
+export fn isotp_classic(frames: int[][], limit: int): IsoMessage? {
+    if limit <= 0 || len(frames) == 0 { return null }
+    let first = frames[0]
+    if !classic_octets(first) { return null }
+    let control = first[0]
+    if control >= 1 && control <= 7 {
+        if len(frames) != 1 || control > limit || control >= len(first) { return null }
+        return { payload: first[1..=control] }
+    }
+    return segmented_message(frames, limit)
+}

@@ -82,13 +82,13 @@ pub fn walk_stmt<V: Visitor + ?Sized>(v: &mut V, stmt: &PirStmt) -> Result<(), V
         }
         PirStmt::Let { value, .. }
         | PirStmt::Assign { value, .. }
-        | PirStmt::Assert { cond: value, .. }
         | PirStmt::Defer(value)
         | PirStmt::Yield(value)
         | PirStmt::Return(Some(value))
         | PirStmt::Exit(Some(value))
         | PirStmt::Expr(value) => v.expr(value),
         PirStmt::AssignTarget { target, value, .. } => v.pair(target, value),
+        PirStmt::Assert { cond, message, .. } => v.pair(cond, message),
         PirStmt::If {
             cond,
             then_body,
@@ -140,10 +140,12 @@ fn visit_slice<V: Visitor + ?Sized>(v: &mut V, item: &PirIndexItem) -> Result<()
 /// Visit expression children, including deferred alternatives and closure bodies.
 pub fn walk_expr<V: Visitor + ?Sized>(v: &mut V, expr: &PirExpr) -> Result<(), V::Break> {
     match expr {
+        PirExpr::Word { operation, .. } => operation.try_for_each(|operand| v.expr(operand)),
         PirExpr::FieldExpr { base, .. }
         | PirExpr::Unary { expr: base, .. }
         | PirExpr::As { expr: base, .. }
         | PirExpr::Is { expr: base, .. }
+        | PirExpr::CheckContract { expr: base, .. }
         | PirExpr::CheckRecord { expr: base, .. }
         | PirExpr::CheckRange { expr: base, .. }
         | PirExpr::Spread(base) => v.expr(base),
@@ -186,7 +188,7 @@ pub fn walk_expr<V: Visitor + ?Sized>(v: &mut V, expr: &PirExpr) -> Result<(), V
             ..
         } => visit_or_else(v, left, fallback, action),
         PirExpr::Lambda { body, .. } => v.block(body),
-        PirExpr::ForExpr(stmt) => v.stmt(stmt),
+        PirExpr::ForExpr(stmt, _) => v.stmt(stmt),
         PirExpr::Int(_)
         | PirExpr::Float(_)
         | PirExpr::Decimal(_)

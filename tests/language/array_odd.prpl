@@ -1,0 +1,34 @@
+use `std/array` as num
+use `std/math`
+
+let samples = [0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
+let wide = num.array(samples)
+let narrow = num.astype(wide, `f32`)
+let scalar_abs = for value in samples { yield math.abs(value) }
+print(num.values(num.abs(wide)) == scalar_abs)
+let scalar_sqrt = for value in samples { yield math.sqrt(value) }
+print(num.values(num.sqrt(wide)) == scalar_sqrt)
+let scalar_sin = for value in samples { yield math.sin(value) }
+print(num.values(num.sin(wide)) == scalar_sin)
+let scalar_cos = for value in samples { yield math.cos(value) }
+print(num.values(num.cos(wide)) == scalar_cos)
+let scalar_exp = for value in samples { yield math.exp(value) }
+print(num.values(num.exp(wide)) == scalar_exp)
+let scalar_log = for value in samples { yield math.log(value) }
+print(num.values(num.log(wide)) == scalar_log)
+let scalar_pow = for value in samples { yield math.pow(value, 1.5) }
+print(num.values(num.power(wide, 1.5)) == scalar_pow)
+let scalar_abs_f32 = for value in samples { yield math.abs_f32(value) }
+print(num.values(num.abs(narrow)) == scalar_abs_f32)
+let scalar_sqrt_f32 = for value in samples { yield math.sqrt_f32(value) }
+print(num.values(num.sqrt(narrow)) == scalar_sqrt_f32)
+let scalar_sin_f32 = for value in samples { yield math.sin_f32(value) }
+print(num.values(num.sin(narrow)) == scalar_sin_f32)
+let scalar_cos_f32 = for value in samples { yield math.cos_f32(value) }
+print(num.values(num.cos(narrow)) == scalar_cos_f32)
+let scalar_exp_f32 = for value in samples { yield math.exp_f32(value) }
+print(num.values(num.exp(narrow)) == scalar_exp_f32)
+let scalar_log_f32 = for value in samples { yield math.log_f32(value) }
+print(num.values(num.log(narrow)) == scalar_log_f32)
+let scalar_pow_f32 = for value in samples { yield math.pow_f32(value, 1.5) }
+print(num.values(num.power(narrow, 1.5)) == scalar_pow_f32)

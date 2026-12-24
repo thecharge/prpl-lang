@@ -219,7 +219,7 @@ fn file_handles_recover_after_missing_inputs_and_repeated_closes() {
     workspace.write_manifest(
         &prpl_test_support::ManifestBuilder::new("handles", "0.1.0")
             .level(3)
-            .raw_section("[capabilities]\nfs = `write`"),
+            .raw_section("[capabilities]\nfs = \"write\""),
     );
     let source = r"print(is_err(open(`missing.txt`)))
 let original = create(`fresh.txt`) or exit `create failed`

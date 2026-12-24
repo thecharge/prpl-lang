@@ -57,6 +57,8 @@ pub struct ImportRef {
     pub path: String,
     /// Local short name derived from the last path segment.
     pub short_name: String,
+    /// Explicit local bindings are scoped to the declaring file.
+    pub file_local: bool,
     /// Source filename containing the import.
     pub file: String,
     /// 1-based line number.
@@ -260,11 +262,14 @@ fn collect_file_items(
 ) {
     for item in &pf.program.items {
         match item {
-            Item::Use { path, line } => {
-                let short_name = short_import_name(path);
+            Item::Use {
+                path, line, alias, ..
+            } => {
+                let short_name = prpl_syntax::ast::import_name(path, alias.as_ref()).to_owned();
                 imports.push(ImportRef {
                     path: path.clone(),
                     short_name,
+                    file_local: alias.is_some(),
                     file: pf.file.clone(),
                     line: *line,
                 });
@@ -394,6 +399,10 @@ fn insert_symbol(
 fn check_import_collisions(imports: &[ImportRef], diags: &mut Vec<Diagnostic>) {
     let mut seen: BTreeMap<&str, &ImportRef> = BTreeMap::new();
     for imp in imports {
+        // The parser already checked explicit aliases against all bindings in their file.
+        if imp.file_local {
+            continue;
+        }
         if let Some(prev) = seen.get(imp.short_name.as_str()) {
             if prev.path != imp.path {
                 diags.push(prpl_diag::symbols::import_collision(
@@ -408,11 +417,6 @@ fn check_import_collisions(imports: &[ImportRef], diags: &mut Vec<Diagnostic>) {
             seen.insert(&imp.short_name, imp);
         }
     }
-}
-
-fn short_import_name(path: &str) -> String {
-    let last = path.rsplit('/').next().unwrap_or(path);
-    last.split('@').next().unwrap_or(last).to_owned()
 }
 
 /// Names introduced by a binding, including nested aliases and rest patterns.
@@ -440,24 +444,7 @@ pub fn pattern_names(pat: &Pattern) -> Vec<String> {
 /// Produce a deterministic canonical signature string for a `TypeExpr`.
 pub fn canonical_type_sig(ty: &TypeExpr) -> String {
     match ty {
-        TypeExpr::Named { path, args } => {
-            let base = path.join(".");
-            if args.is_empty() {
-                base
-            } else {
-                let parts: Vec<String> = args
-                    .iter()
-                    .map(|a| match a {
-                        prpl_syntax::ast::TypeArg::Type(t) => canonical_type_sig(t),
-                        prpl_syntax::ast::TypeArg::Unit(u) => u.clone(),
-                        prpl_syntax::ast::TypeArg::Int(v) => v.to_string(),
-                        prpl_syntax::ast::TypeArg::Float(v) => format!("{v}"),
-                        prpl_syntax::ast::TypeArg::Text(s) => format!("\"{s}\""),
-                    })
-                    .collect();
-                format!("{base}<{}>", parts.join(","))
-            }
-        }
+        TypeExpr::Named { path, args } => named_signature(path, args),
         TypeExpr::List(inner) => format!("{}[]", canonical_type_sig(inner)),
         TypeExpr::Array { elem, dims } => {
             let ds: Vec<String> = dims
@@ -481,11 +468,22 @@ pub fn canonical_type_sig(ty: &TypeExpr) -> String {
             parts.sort();
             parts.join("&")
         }
-        TypeExpr::Record(fields) => {
-            let mut parts: Vec<String> = fields
-                .iter()
-                .map(|f| format!("{}:{}", f.name, canonical_type_sig(&f.ty)))
-                .collect();
+        TypeExpr::Literal(value, _) => format!("{value:?}"),
+        TypeExpr::Mapped(map) => format!(
+            "{{{:?}[{} in {}{} as {:?}]{:?}:{}}}",
+            map.readonly,
+            map.binder,
+            if map.keyof { "keyof " } else { "" },
+            canonical_type_sig(&map.domain),
+            map.remap,
+            map.optional,
+            canonical_type_sig(&map.value)
+        ),
+        TypeExpr::Record(fields) | TypeExpr::Indexed { fields, .. } => {
+            let mut parts: Vec<String> = fields.iter().map(field_signature).collect();
+            if let TypeExpr::Indexed { index, .. } = ty {
+                parts.push(format!("[text]:{}", canonical_type_sig(&index.value)));
+            }
             parts.sort();
             format!("{{{}}}", parts.join(","))
         }
@@ -493,5 +491,39 @@ pub fn canonical_type_sig(ty: &TypeExpr) -> String {
             let ps: Vec<String> = params.iter().map(canonical_type_sig).collect();
             format!("fn({})", ps.join(","))
         }
+    }
+}
+
+fn field_signature(field: &prpl_syntax::ast::RecordFieldDecl) -> String {
+    let name = &field.name;
+    let marker = if field.optional { "?" } else { "" };
+    let ty = canonical_type_sig(&field.ty);
+    if name.is_empty()
+        || name
+            .bytes()
+            .any(|b| !b.is_ascii_alphanumeric() && b != b'_')
+    {
+        format!("{name:?}{marker}:{ty}")
+    } else {
+        format!("{name}{marker}:{ty}")
+    }
+}
+
+fn named_signature(path: &[String], args: &[prpl_syntax::ast::TypeArg]) -> String {
+    let base = path.join(".");
+    if args.is_empty() {
+        base
+    } else {
+        let parts: Vec<String> = args
+            .iter()
+            .map(|a| match a {
+                prpl_syntax::ast::TypeArg::Type(t) => canonical_type_sig(t),
+                prpl_syntax::ast::TypeArg::Unit(u) => u.clone(),
+                prpl_syntax::ast::TypeArg::Int(v) => v.to_string(),
+                prpl_syntax::ast::TypeArg::Float(v) => format!("{v}"),
+                prpl_syntax::ast::TypeArg::Text(s) => format!("\"{s}\""),
+            })
+            .collect();
+        format!("{base}<{}>", parts.join(","))
     }
 }

@@ -5,6 +5,7 @@ accept
 access
 accessor
 account
+accuracy
 accurate
 achieve
 across
@@ -13,11 +14,16 @@ active
 actual
 adapter
 add
+addition
+additive
 addr
 address
 admin
+admission
 adoption
 advance
+affect
+affinity
 after
 again
 against
@@ -31,6 +37,7 @@ alert
 algorithm
 alias
 align
+alive
 all
 alloc
 allocate
@@ -49,6 +56,7 @@ alternative
 always
 among
 amount
+analyses
 analysis
 analyst
 analyze
@@ -61,6 +69,7 @@ annual
 another
 answer
 any
+anything
 apart
 api
 app
@@ -131,8 +140,10 @@ baseline
 basic
 basis
 batch
+became
 because
 become
+been
 before
 begin
 behave
@@ -163,6 +174,7 @@ bits
 black
 blank
 bleed
+blend
 blind
 blob
 block
@@ -191,6 +203,7 @@ brand
 break
 bridge
 brief
+bright
 bring
 broad
 broadcast
@@ -219,6 +232,7 @@ button
 buy
 byte
 bytes
+cable
 cache
 cadence
 calc
@@ -227,6 +241,7 @@ call
 callback
 callee
 caller
+came
 can
 cancel
 candidate
@@ -241,6 +256,7 @@ card
 care
 carry
 case
+cash
 cast
 catalog
 catch
@@ -275,6 +291,7 @@ children
 chip
 choice
 choose
+chose
 chosen
 chrome
 chromium
@@ -377,6 +394,9 @@ continue
 contract
 contrast
 control
+convention
+conversation
+conversion
 convert
 cookie
 cool
@@ -442,9 +462,11 @@ day
 dead
 deadline
 deal
+debt
 debug
 dec
 decay
+december
 decide
 decimal
 decision
@@ -488,6 +510,7 @@ derive
 desc
 describe
 description
+descriptor
 design
 desk
 desktop
@@ -539,6 +562,7 @@ distribute
 div
 diverge
 divide
+divisible
 division
 dns
 doc
@@ -578,10 +602,12 @@ duty
 dynamic
 each
 eager
+earlier
 early
 earn
 earth
 ease
+east
 easy
 echo
 ecosystem
@@ -593,6 +619,7 @@ effect
 effective
 efficient
 effort
+eight
 either
 elapsed
 elem
@@ -643,6 +670,7 @@ esc
 escape
 essential
 estimate
+euro
 eval
 evaluate
 even
@@ -656,6 +684,7 @@ example
 exceed
 except
 exception
+excerpt
 exchange
 exclude
 exclusion
@@ -688,6 +717,7 @@ express
 expression
 extend
 extension
+extent
 extern
 external
 extra
@@ -708,11 +738,14 @@ false
 family
 fan
 far
+fare
 fast
 fatal
 fault
+faulty
 favor
 feature
+feb
 fee
 feed
 feedback
@@ -784,6 +817,7 @@ forward
 found
 foundation
 four
+fourth
 fraction
 frame
 framework
@@ -791,6 +825,7 @@ free
 freebsd
 freeze
 freq
+frequency
 frequent
 fresh
 friction
@@ -883,6 +918,7 @@ hard
 hardcode
 harden
 hardware
+harm
 harness
 has
 hash
@@ -911,6 +947,7 @@ hide
 hierarchy
 high
 highlight
+hill
 hint
 history
 hit
@@ -963,6 +1000,7 @@ idx
 ignore
 illegal
 image
+imagine
 immediate
 immutable
 impact
@@ -1267,11 +1305,13 @@ metadata
 metal
 meter
 method
+metre
 metric
 mib
 micro
 mid
 middle
+might
 migrate
 mild
 mile
@@ -1310,6 +1350,7 @@ monorepo
 monotonic
 month
 more
+morning
 most
 motion
 mount
@@ -1324,6 +1365,7 @@ mul
 multi
 multiline
 multiple
+multiplier
 multiply
 musl
 must
@@ -1373,8 +1415,10 @@ nine
 noalias
 node
 noise
+noisy
 non
 none
+noon
 noop
 nor
 norm
@@ -1421,14 +1465,17 @@ online
 only
 oom
 op
+opacity
 opaque
 opcode
 open
 openbsd
 openspec
+operand
 operate
 operation
 operator
+opposite
 ops
 opt
 optimal
@@ -1437,6 +1484,7 @@ optimizer
 option
 optional
 oracle
+orange
 order
 org
 origin
@@ -1513,6 +1561,7 @@ peak
 peek
 peer
 pem
+pen
 pending
 people
 per
@@ -1637,6 +1686,7 @@ proc
 procedure
 proceed
 process
+processor
 prod
 produce
 producer
@@ -1682,6 +1732,7 @@ publish
 publisher
 pull
 pulse
+pump
 punct
 pure
 purge
@@ -1751,6 +1802,7 @@ recovery
 rect
 recv
 red
+redact
 redefine
 redirect
 redos
@@ -1779,6 +1831,7 @@ rel
 relate
 relative
 relax
+relay
 release
 relevant
 reliable
@@ -1816,6 +1869,7 @@ reset
 resident
 resilience
 resilient
+resistor
 resize
 resolve
 resolver
@@ -1847,6 +1901,7 @@ reverse
 revert
 review
 reviewer
+revised
 revision
 revive
 revoke
@@ -1858,6 +1913,7 @@ rgb
 rhs
 rhythm
 rich
+ridge
 right
 rigor
 ring
@@ -1920,6 +1976,7 @@ schedule
 scheduler
 schema
 schemata
+schematic
 scheme
 scope
 score
@@ -1988,6 +2045,7 @@ seven
 several
 severe
 sha
+shader
 shadow
 shake
 shaker
@@ -2041,11 +2099,13 @@ sketch
 skill
 skip
 slab
+slack
 slash
 sleep
 slice
 slide
 slim
+slope
 slot
 slow
 slsa
@@ -2074,6 +2134,7 @@ soundness
 source
 space
 span
+spare
 sparse
 spawn
 spdx
@@ -2087,6 +2148,7 @@ speed
 speedup
 spell
 spend
+spent
 spill
 spin
 spirv
@@ -2200,6 +2262,7 @@ super
 supplier
 supply
 support
+suppose
 suppress
 sure
 surface
@@ -2212,6 +2275,7 @@ svg
 swallow
 swap
 swarm
+swatch
 sweep
 swift
 swipe
@@ -2235,6 +2299,7 @@ taken
 talk
 tall
 tamper
+tank
 tap
 tar
 tarball
@@ -2242,6 +2307,7 @@ target
 task
 taste
 tax
+taxi
 tcp
 team
 teamwork
@@ -2262,6 +2328,7 @@ tend
 term
 terminal
 terminate
+terminator
 terse
 test
 text
@@ -2360,6 +2427,8 @@ transit
 transition
 transitive
 translate
+transmit
+transmits
 transport
 trap
 traversal
@@ -2373,9 +2442,11 @@ trick
 trie
 trigger
 trim
+trip
 triple
 trivial
 trouble
+trough
 truck
 true
 truncate
@@ -2492,6 +2563,7 @@ vale
 valid
 validate
 validation
+validator
 validity
 value
 valve
@@ -2637,9 +2709,11 @@ xor
 yaml
 year
 yellow
+yen
 yes
 yet
 yield
+york
 you
 young
 your
@@ -2648,4 +2722,5 @@ zero
 zig
 zip
 zone
+zoom
 zsh

@@ -7,4 +7,4 @@ assert(x > 5, `x must be greater than 5`)
 // expect-fault: F001
 // expect-stderr: x must be greater than 5
 // vm-fault: F001: x must be greater than 5 (line 5)
-// native-fault: F001: assert failed: x must be greater than 5 (line 5)
+// native-fault: F001: x must be greater than 5 (line 5)

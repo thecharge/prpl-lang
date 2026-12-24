@@ -1,7 +1,7 @@
 //! Ergonomic `std/http` response constructors and route-parameter helpers
 //! (`http.json`, `http.text`, `http.sse`, `http.stream`, `http.params`, `http.with_params`).
 
-use super::pure_calls::vm_val_to_raw_json;
+use super::json_output;
 use crate::value::Value;
 use indexmap::IndexMap;
 #[cfg(not(target_arch = "wasm32"))]
@@ -27,10 +27,8 @@ pub(super) fn http_json_response(args: &[Value]) -> Value {
         _ => 200,
     };
     let body = match args.get(1) {
-        Some(Value::Text(s)) => s.clone(),
-        Some(val) => {
-            serde_json::to_string(&vm_val_to_raw_json(val)).unwrap_or_else(|_| "null".to_owned())
-        }
+        Some(Value::Text(s) | Value::JsonText(s)) => s.clone(),
+        Some(val) => json_output::format(val),
         None => "null".to_owned(),
     };
     let mut rec = IndexMap::new();
@@ -50,7 +48,7 @@ pub(super) fn http_text_response(args: &[Value]) -> Value {
         _ => 200,
     };
     let body = match args.get(1) {
-        Some(Value::Text(s)) => s.clone(),
+        Some(Value::Text(s) | Value::JsonText(s)) => s.clone(),
         Some(v) => crate::value::show_value(v),
         None => String::new(),
     };
@@ -92,7 +90,7 @@ pub(super) fn http_stream_response(args: &[Value]) -> Value {
     }
     let chunks = args.first().cloned().unwrap_or_else(|| Value::List(vec![]));
     let content_type = match args.get(1) {
-        Some(Value::Text(ct)) if !ct.is_empty() => ct.clone(),
+        Some(Value::Text(ct) | Value::JsonText(ct)) if !ct.is_empty() => ct.clone(),
         _ => "application/octet-stream".to_owned(),
     };
     let mut rec = IndexMap::new();
@@ -134,11 +132,11 @@ pub(super) fn extract_route_params(pattern: &str, path: &str) -> IndexMap<String
 /// `http.params(pattern: text, path: text): record`
 pub(super) fn http_params(args: &[Value]) -> Value {
     let pattern = match args.first() {
-        Some(Value::Text(s)) => s.as_str(),
+        Some(Value::Text(s) | Value::JsonText(s)) => s.as_str(),
         _ => "",
     };
     let path = match args.get(1) {
-        Some(Value::Text(s)) => s.as_str(),
+        Some(Value::Text(s) | Value::JsonText(s)) => s.as_str(),
         _ => "",
     };
     Value::Record(extract_route_params(pattern, path))
@@ -151,11 +149,11 @@ pub(super) fn http_with_params(args: &[Value]) -> Value {
         _ => IndexMap::new(),
     };
     let pattern = match args.get(1) {
-        Some(Value::Text(s)) => s.as_str(),
+        Some(Value::Text(s) | Value::JsonText(s)) => s.as_str(),
         _ => "",
     };
     let path = match rec.get("path") {
-        Some(Value::Text(s)) => s.as_str(),
+        Some(Value::Text(s) | Value::JsonText(s)) => s.as_str(),
         _ => "",
     };
     let params = extract_route_params(pattern, path);
@@ -185,18 +183,18 @@ pub(super) fn format_sse_wire(events: &Value) -> String {
 fn append_sse_item(out: &mut String, item: &Value) {
     match item {
         Value::Record(fields) => {
-            if let Some(Value::Text(id)) = fields.get("id") {
+            if let Some(Value::Text(id) | Value::JsonText(id)) = fields.get("id") {
                 out.push_str("id: ");
                 out.push_str(id);
                 out.push('\n');
             }
-            if let Some(Value::Text(ev)) = fields.get("event") {
+            if let Some(Value::Text(ev) | Value::JsonText(ev)) = fields.get("event") {
                 out.push_str("event: ");
                 out.push_str(ev);
                 out.push('\n');
             }
             let data = match fields.get("data") {
-                Some(Value::Text(s)) => s.clone(),
+                Some(Value::Text(s) | Value::JsonText(s)) => s.clone(),
                 Some(v) => crate::value::show_value(v),
                 None => String::new(),
             };
@@ -207,7 +205,7 @@ fn append_sse_item(out: &mut String, item: &Value) {
             }
             out.push('\n');
         }
-        Value::Text(s) => {
+        Value::Text(s) | Value::JsonText(s) => {
             out.push_str("data: ");
             out.push_str(s);
             out.push_str("\n\n");
@@ -238,7 +236,7 @@ pub(super) fn format_chunked_wire(chunks: &Value) -> String {
     };
     for item in items {
         let text = match item {
-            Value::Text(s) => s.as_str(),
+            Value::Text(s) | Value::JsonText(s) => s.as_str(),
             _ => continue,
         };
         if !text.is_empty() {

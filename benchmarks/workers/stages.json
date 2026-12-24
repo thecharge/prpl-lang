@@ -1,0 +1,201 @@
+{
+  "compiler": "57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171",
+  "inputs": {
+    "examples/14_distributed_stage_checkpoint.prpl": "18d7dc39156063cad01a6ecc1e3374a5e48d3a0693a1860b3f87389f47dd3731",
+    "scripts/stage_capture.py": "acd100a8c9bedc1c5cb7f0b0693fb0d376310dc01d2adc4eea9f49995c892cf8",
+    "crates/prpl-backend-c11/c_src/std_stage_rpc.c": "62a2958dd4f6cdaa9c5d22880b194a43c368a1155ae9484d55aed598212f1819",
+    "crates/prpl-backend-c11/c_src/std_system.c": "0c8e0b4a59f1803b3ffca24f8f1d3ceec421c8d8e73edbddacb835828d986a1e",
+    "crates/prpl-cli/src/checkpoint.rs": "e3de135b33912d2cffe4f20297cba2e69b3caf06f7345efb06c5e5e9783dd909"
+  },
+  "revision": "e0d0a13c72c512aca7b628ae44532ca31a224e77bd2b64a29cf19586b57c355f",
+  "cases": {
+    "stage": {
+      "two": {
+        "binary": "0314e053228ab58e6c99b526e9fb0f34ebb6a5051fcccb436b08b11d9415dbda",
+        "source": "18d7dc39156063cad01a6ecc1e3374a5e48d3a0693a1860b3f87389f47dd3731",
+        "generated": "c9c2611dbf0a741091c1be48c6af29bdd4d3bdc766813bcd0fdcb2b8c2e2d4f9",
+        "vm": "stage_checkpoint_total=12\n",
+        "output": "stage_checkpoint_total=12\n",
+        "checkpoint": {
+          "fn_id": 16406,
+          "state_id": 1,
+          "epoch": 1,
+          "parent_sha256": "18d7dc39156063cad01a6ecc1e3374a5e48d3a0693a1860b3f87389f47dd3731",
+          "program_path": "main.prpl",
+          "resume_fn": "run_job",
+          "region_pages": 12,
+          "state_json": 12,
+          "checksum": 501968252
+        },
+        "resume": "stage_checkpoint_total=12\n14\n",
+        "worker": [
+          {
+            "trace_id": "05b0666761d93aff183f3e227dab1110",
+            "span_id": "39208178f1efcf12",
+            "parent_span_id": "f95090cf9ff88266",
+            "name": "stage.scan.exec",
+            "status": "ok",
+            "node_id": "worker",
+            "transport": "tcp",
+            "start_time_unix_nano": 1798151519948276737,
+            "end_time_unix_nano": 1798151519948288890,
+            "duration_ns": 12163,
+            "attributes": {
+              "bytes_in": 28,
+              "matches": 0,
+              "socket_read_ns": 0,
+              "rss_bytes": 2494464,
+              "rss_peak_bytes": 2494464,
+              "arena_resets": 5,
+              "cow_writes": 0,
+              "intern_writes": 0,
+              "intern_hits": 0
+            }
+          }
+        ],
+        "coord": [
+          {
+            "trace_id": "05b0666761d93aff183f3e227dab1110",
+            "span_id": "f95090cf9ff88266",
+            "parent_span_id": "fa055b626b19e8ae",
+            "name": "stage.scan.rpc",
+            "status": "ok",
+            "node_id": "coordinator",
+            "transport": "tcp",
+            "start_time_unix_nano": 1798151519948247622,
+            "end_time_unix_nano": 1798151519948372238,
+            "duration_ns": 124616,
+            "attributes": {
+              "bytes_in": 28,
+              "matches": 0,
+              "socket_read_ns": 0,
+              "rss_bytes": 2494464,
+              "rss_peak_bytes": 2494464,
+              "arena_resets": 0,
+              "cow_writes": 0,
+              "intern_writes": 0,
+              "intern_hits": 0
+            }
+          },
+          {
+            "trace_id": "05b0666761d93aff183f3e227dab1110",
+            "span_id": "fa055b626b19e8ae",
+            "parent_span_id": "0000000000000000",
+            "name": "program",
+            "status": "ok",
+            "node_id": "coordinator",
+            "transport": "tcp",
+            "start_time_unix_nano": 1798151519948142604,
+            "end_time_unix_nano": 1798151519950171791,
+            "duration_ns": 2029117,
+            "attributes": {
+              "bytes_in": 0,
+              "matches": 0,
+              "socket_read_ns": 0,
+              "rss_bytes": 2629632,
+              "rss_peak_bytes": 2629632,
+              "arena_resets": 0,
+              "cow_writes": 0,
+              "intern_writes": 0,
+              "intern_hits": 0
+            }
+          }
+        ]
+      },
+      "one": {
+        "binary": "110b04516da7339b40c694ac248d2789d9d16eab8e12c7facc71415405c3ecc8",
+        "source": "6542d3e637df2499762fc0df8263995fe599c40ed9f1a78ced232ee6af053ff6",
+        "generated": "185d2573cc793b9709a3faf77668f932c75f3422573027854d1794a480e9af38",
+        "vm": "stage_checkpoint_total=11\n",
+        "output": "stage_checkpoint_total=11\n",
+        "checkpoint": {
+          "fn_id": 16406,
+          "state_id": 1,
+          "epoch": 1,
+          "parent_sha256": "6542d3e637df2499762fc0df8263995fe599c40ed9f1a78ced232ee6af053ff6",
+          "program_path": "main.prpl",
+          "resume_fn": "run_job",
+          "region_pages": 11,
+          "state_json": 11,
+          "checksum": 485190593
+        },
+        "resume": "stage_checkpoint_total=11\n12\n",
+        "worker": [
+          {
+            "trace_id": "25a5ae2a0590a048902d5fca7cb3189b",
+            "span_id": "8d1b0c44d8815515",
+            "parent_span_id": "d856aa52c29752e0",
+            "name": "stage.scan.exec",
+            "status": "ok",
+            "node_id": "worker",
+            "transport": "tcp",
+            "start_time_unix_nano": 1798151522040636542,
+            "end_time_unix_nano": 1798151522040649457,
+            "duration_ns": 12935,
+            "attributes": {
+              "bytes_in": 27,
+              "matches": 0,
+              "socket_read_ns": 0,
+              "rss_bytes": 2502656,
+              "rss_peak_bytes": 2502656,
+              "arena_resets": 5,
+              "cow_writes": 0,
+              "intern_writes": 0,
+              "intern_hits": 0
+            }
+          }
+        ],
+        "coord": [
+          {
+            "trace_id": "25a5ae2a0590a048902d5fca7cb3189b",
+            "span_id": "d856aa52c29752e0",
+            "parent_span_id": "46ff5635e5bd88d6",
+            "name": "stage.scan.rpc",
+            "status": "ok",
+            "node_id": "coordinator",
+            "transport": "tcp",
+            "start_time_unix_nano": 1798151522040614200,
+            "end_time_unix_nano": 1798151522040723647,
+            "duration_ns": 109447,
+            "attributes": {
+              "bytes_in": 27,
+              "matches": 0,
+              "socket_read_ns": 0,
+              "rss_bytes": 2498560,
+              "rss_peak_bytes": 2498560,
+              "arena_resets": 0,
+              "cow_writes": 0,
+              "intern_writes": 0,
+              "intern_hits": 0
+            }
+          },
+          {
+            "trace_id": "25a5ae2a0590a048902d5fca7cb3189b",
+            "span_id": "46ff5635e5bd88d6",
+            "parent_span_id": "0000000000000000",
+            "name": "program",
+            "status": "ok",
+            "node_id": "coordinator",
+            "transport": "tcp",
+            "start_time_unix_nano": 1798151522040532015,
+            "end_time_unix_nano": 1798151522042478606,
+            "duration_ns": 1946581,
+            "attributes": {
+              "bytes_in": 0,
+              "matches": 0,
+              "socket_read_ns": 0,
+              "rss_bytes": 2633728,
+              "rss_peak_bytes": 2633728,
+              "arena_resets": 0,
+              "cow_writes": 0,
+              "intern_writes": 0,
+              "intern_hits": 0
+            }
+          }
+        ]
+      }
+    }
+  },
+  "backend": "Linux C11",
+  "gcc": "13.3.0"
+}

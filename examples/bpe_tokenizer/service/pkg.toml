@@ -1,0 +1,10 @@
+[package]
+name = "bpe_service"
+version = "1.0.0"
+level = 2
+license = "MIT"
+description = "Local inference with a trained byte-level model."
+
+[capabilities]
+net = true
+fs = "read"

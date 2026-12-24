@@ -1,0 +1,26 @@
+use `std/bpe`
+use `std/http`
+
+type Input = {
+    content: text(0, 4096),
+}
+
+@validate(Input)
+@post(`/encode`)
+fn encode(req: record): record {
+    let input = req.body as Input or return http.json(400, { error: `invalid content` })
+    let ids = bpe.encode(input.content)
+    if bpe.decode(ids) != input.content {
+        return http.json(422, { error: `input failed to round-trip` })
+    }
+    return http.json(200, { ids: ids, vocab_size: bpe.vocab_size() })
+}
+
+fn main(args: text[]) {
+    let path = args.get(0) or exit `expected a trained model path`
+    let port = args.get(1) or `8177`
+    if bpe.load(path) <= 0 {
+        exit `cannot load model at {bpe.last_error()}`
+    }
+    let _ = http.serve(`127.0.0.1:{port}`, http.app(), 0, { stream_json: true, max_body_bytes: 32768 }) or exit `cannot listen`
+}

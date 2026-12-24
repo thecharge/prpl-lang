@@ -10,6 +10,7 @@ pub(super) struct Limits<'a> {
     pub(super) maintenance: Option<&'a Value>,
     uploads: Option<&'a str>,
     pub(super) downloads: Option<&'a str>,
+    pub(super) relays: Option<&'a [Value]>,
     api_key: Option<&'a str>,
     body: usize,
     chunk: usize,
@@ -18,7 +19,9 @@ pub(super) struct Limits<'a> {
 
 fn directory(value: Option<&Value>) -> Result<Option<&str>, ()> {
     match value {
-        Some(Value::Text(root)) => Ok((!root.is_empty()).then_some(root.as_str())),
+        Some(Value::Text(root) | Value::JsonText(root)) => {
+            Ok((!root.is_empty()).then_some(root.as_str()))
+        }
         None | Some(Value::Null) => Ok(None),
         _ => Err(()),
     }
@@ -28,6 +31,15 @@ fn callback(value: Option<&Value>) -> Result<Option<&Value>, ()> {
     match value {
         Some(job @ (Value::Function(_) | Value::Closure { .. })) => Ok(Some(job)),
         None | Some(Value::Null) => Ok(None),
+        _ => Err(()),
+    }
+}
+
+fn relays(value: Option<&Value>) -> Result<Option<&[Value]>, ()> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::List(list)) => Ok(Some(list.as_slice())),
+        Some(Value::InputList(list)) => Ok(Some(list.as_ref())),
         _ => Err(()),
     }
 }
@@ -51,6 +63,7 @@ impl<'a> Limits<'a> {
             maintenance: None,
             uploads: None,
             downloads: None,
+            relays: None,
             api_key: None,
             body: MAX_BODY_BYTES,
             chunk: STREAM_CHUNK_BYTES,
@@ -63,10 +76,11 @@ impl<'a> Limits<'a> {
             return None;
         };
         limits.jobs(fields)?;
+        limits.relays = relays(fields.get("relay_urls")).ok()?;
         limits.downloads = directory(fields.get("download_dir")).ok()?;
         limits.uploads = directory(fields.get("upload_dir")).ok()?;
         limits.api_key = match fields.get("api_key") {
-            Some(Value::Text(key))
+            Some(Value::Text(key) | Value::JsonText(key))
                 if !key.is_empty() && key.bytes().all(|c| c.is_ascii_graphic()) =>
             {
                 Some(key.as_str())
@@ -147,10 +161,24 @@ fn update_length(
     Ok(())
 }
 
+fn split_field(line: &str) -> Input<(String, &str)> {
+    let (key, raw) = line.split_once(':').ok_or(BAD_REQUEST)?;
+    if key.is_empty() || key.bytes().any(|b| b <= 32 || b == 127) {
+        return Err(BAD_REQUEST);
+    }
+    let name = key.to_ascii_lowercase();
+    let value = raw.trim_matches([' ', '\t']);
+    if name == "host" && !super::http_authority::valid(value) {
+        return Err(BAD_REQUEST);
+    }
+    Ok((name, value))
+}
+
 fn headers(
     reader: &mut impl BufRead,
     remaining: &mut usize,
     api_key: Option<&str>,
+    require_host: bool,
 ) -> Input<(Value, usize)> {
     let mut fields = IndexMap::new();
     let mut length = 0;
@@ -159,12 +187,10 @@ fn headers(
         if line.is_empty() {
             break;
         }
-        let (key, raw) = line.split_once(':').ok_or(BAD_REQUEST)?;
-        if key.is_empty() || key.bytes().any(|b| b <= 32 || b == 127) {
+        let (name, value) = split_field(&line)?;
+        if name == "host" && fields.contains_key(&name) {
             return Err(BAD_REQUEST);
         }
-        let name = key.to_ascii_lowercase();
-        let value = raw.trim_matches([' ', '\t']);
         if name == "api-key"
             && let Some(key) = api_key
         {
@@ -176,6 +202,9 @@ fn headers(
         }
         update_length(&name, value, &fields, &mut length)?;
         fields.insert(name, Value::Text(value.to_owned()));
+    }
+    if require_host && !fields.contains_key("host") {
+        return Err(BAD_REQUEST);
     }
     if api_key.is_some() && fields.shift_remove("api-key").is_none() {
         return Err(UNAUTHORIZED);
@@ -196,7 +225,7 @@ fn read_text(input: &mut impl Read, len: usize, available: u64) -> Input<Value> 
     Ok(Value::Text(value))
 }
 
-fn start_line(line: &str) -> Input<(&str, &str)> {
+fn start_line(line: &str) -> Input<(&str, &str, bool)> {
     let (method, rest) = line.split_once(' ').ok_or(BAD_REQUEST)?;
     let (target, version) = rest.split_once(' ').ok_or(BAD_REQUEST)?;
     if method.is_empty()
@@ -211,7 +240,7 @@ fn start_line(line: &str) -> Input<(&str, &str)> {
     {
         return Err(BAD_REQUEST);
     }
-    Ok((method, target))
+    Ok((method, target, version == "HTTP/1.1"))
 }
 
 fn read_body(
@@ -231,6 +260,45 @@ fn read_body(
     })
 }
 
+fn query_text(raw: &str) -> Input<String> {
+    use super::collections_calls::hex_nibble;
+    let mut bytes = raw.bytes();
+    let mut data = Vec::with_capacity(raw.len());
+    while let Some(byte) = bytes.next() {
+        let value = match byte {
+            b'+' => b' ',
+            b'%' => {
+                let hi = bytes.next().and_then(hex_nibble).ok_or(BAD_REQUEST)?;
+                let lo = bytes.next().and_then(hex_nibble).ok_or(BAD_REQUEST)?;
+                (hi << 4) | lo
+            }
+            other => other,
+        };
+        if value == 0 {
+            return Err(BAD_REQUEST);
+        }
+        data.push(value);
+    }
+    String::from_utf8(data).map_err(|_| BAD_REQUEST)
+}
+
+fn query_fields(query: &str) -> Input<(Value, Value)> {
+    let mut fields = IndexMap::new();
+    let mut duplicates = IndexMap::new();
+    for pair in query.split('&').filter(|part| !part.is_empty()) {
+        let (key, val) = pair.split_once('=').unwrap_or((pair, ""));
+        let key = query_text(key)?;
+        let value = query_text(val)?;
+        if !key.is_empty() {
+            if fields.contains_key(&key) {
+                duplicates.insert(key.clone(), Value::Bool(true));
+            }
+            fields.insert(key, Value::Text(value));
+        }
+    }
+    Ok((Value::Record(fields), Value::Record(duplicates)))
+}
+
 pub(super) fn request(
     live: &mut crate::float_row::LiveRows,
     stream: impl Read,
@@ -240,9 +308,9 @@ pub(super) fn request(
     let mut reader = BufReader::with_capacity(limits.chunk.min(MAX_HEADER_BYTES), stream);
     let mut remaining = MAX_HEADER_BYTES;
     let head = header_line(&mut reader, &mut remaining)?;
-    let (method, target) = start_line(&head)?;
+    let (method, target, require_host) = start_line(&head)?;
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let (headers, len) = headers(&mut reader, &mut remaining, limits.api_key)?;
+    let (headers, len) = headers(&mut reader, &mut remaining, limits.api_key, require_host)?;
     if len > limits.body || len as u64 > available {
         return Err(TOO_LARGE);
     }
@@ -255,18 +323,13 @@ pub(super) fn request(
     if input.limit() != 0 {
         return Err(BAD_REQUEST);
     }
-    let mut query_params = IndexMap::new();
-    for pair in query.split('&').filter(|part| !part.is_empty()) {
-        let (key, val) = pair.split_once('=').unwrap_or((pair, ""));
-        if !key.is_empty() {
-            query_params.insert(key.to_owned(), Value::Text(val.to_owned()));
-        }
-    }
+    let (params, duplicates) = query_fields(query)?;
     let mut request = IndexMap::from([
         ("method".into(), Value::Text(method.into())),
         ("path".into(), Value::Text(path.into())),
         ("query".into(), Value::Text(query.into())),
-        ("query_params".into(), Value::Record(query_params)),
+        ("query_params".into(), params),
+        ("query_duplicates".into(), duplicates),
         ("headers".into(), headers),
         ("body".into(), body),
     ]);
@@ -300,6 +363,7 @@ mod tests {
     fn authenticated_callback_receives_only_public_headers() {
         let limits = Limits {
             downloads: None,
+            relays: None,
             startup: None,
             maintenance: None,
             uploads: None,
@@ -329,6 +393,7 @@ mod tests {
     fn exact_boundary_and_truncation() {
         let limits = Limits {
             downloads: None,
+            relays: None,
             startup: None,
             maintenance: None,
             uploads: None,
@@ -337,7 +402,7 @@ mod tests {
             chunk: 2,
             json: false,
         };
-        let raw = b"POST / HTTP/1.1\r\nContent-Length: 4\r\n\r\ntest";
+        let raw = b"POST / HTTP/1.1\r\nHost: local\r\nContent-Length: 4\r\n\r\ntest";
         assert!(
             request(
                 &mut crate::float_row::LiveRows::default(),
@@ -382,6 +447,7 @@ mod tests {
     fn typed_json_handles_scalar_splits_and_duplicate_keys() {
         let limits = Limits {
             downloads: None,
+            relays: None,
             startup: None,
             maintenance: None,
             uploads: None,
@@ -391,7 +457,10 @@ mod tests {
             json: true,
         };
         let parse = |s: &str, budget| {
-            let frame = format!("POST / HTTP/1.1\r\nContent-Length: {}\r\n\r\n{s}", s.len());
+            let frame = format!(
+                "POST / HTTP/1.1\r\nHost: local\r\nContent-Length: {}\r\n\r\n{s}",
+                s.len()
+            );
             request(
                 &mut crate::float_row::LiveRows::default(),
                 frame.as_bytes(),

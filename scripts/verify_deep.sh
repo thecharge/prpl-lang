@@ -45,17 +45,21 @@ python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-formal \
 
 echo "== Deep Gate: Pure-C11 libprpl_rt (CBMC + Mull-16 + Sanitizers + NEON) =="
 python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-runtime-c11 \
-    --inputs runtime crates/prpl-backend-c11/c_src crates/prpl-constants scripts/verify_runtime_c11.sh -- \
+    --inputs runtime crates/prpl-backend-c11/c_src crates/prpl-constants formal/cbmc \
+        scripts/run_c11_sanitizer.sh scripts/verify_embedded_mutations.sh scripts/verify_runtime_c11.sh -- \
     "$ROOT/scripts/verify_runtime_c11.sh"
 
 echo "== Deep Gate: LLVM WebAssembly targets (wasmtime + Chromium Playwright) =="
 python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-wasm \
-    --inputs crates/prpl-backend-llvm crates/prpl-backend-c11 crates/prpl-vm scripts/verify_wasm_targets.sh -- \
+    --inputs crates/prpl-backend-llvm crates/prpl-backend-c11 crates/prpl-vm tests/wasm tests/language/conformance/cases \
+        scripts/verify_wasm_browser.mjs scripts/verify_wasm_targets.sh -- \
     "$ROOT/scripts/verify_wasm_targets.sh"
 
 echo "== Deep Gate: Embedded no_std targets (nm + QEMU ARM & RISC-V) =="
 python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-embedded \
-    --inputs crates/prpl-backend-c11 runtime scripts/verify_embedded_qemu.sh -- \
+    --inputs crates/prpl-backend-c11 crates/prpl-cli crates/prpl-config crates/prpl-constants crates/prpl-vm \
+        runtime examples/embedded_mcu tests/wasm/nested_validation.prpl tests/wasm/reduction_fault.prpl \
+        tests/hooks/engine_embedded.c scripts/verify_embedded_qemu.sh -- \
     "$ROOT/scripts/verify_embedded_qemu.sh"
 
 echo "== Deep Gate: Rootless MIT OCI containers (security scan + conformance + Landlock) =="

@@ -161,11 +161,14 @@ static size_t pv_enc_b64_write(const uint8_t *s, size_t n, const char *alpha, bo
     return p;
 }
 
-static prpl_val_t pv_enc_b64_encode_impl(const char *s, const char *alpha, bool pad) {
-    size_t n = strlen(s);
+static prpl_val_t pv_enc_b64_bytes(const char *s, size_t n, const char *alpha, bool pad) {
     char *out = (char *)prpl_rt_alloc_raw(((n + 2u) / 3u) * 4u + 1u);
     pv_enc_b64_write((const uint8_t *)s, n, alpha, pad, out);
     return pv_text(out);
+}
+
+static prpl_val_t pv_enc_b64_encode_impl(const char *s, const char *alpha, bool pad) {
+    return pv_enc_b64_bytes(s, strlen(s), alpha, pad);
 }
 
 static bool pv_enc_b64_check_len(const char *s, size_t raw_n, bool require_pad, size_t *out_n) {
@@ -187,7 +190,8 @@ static bool pv_enc_b64_check_len(const char *s, size_t raw_n, bool require_pad, 
     return true;
 }
 
-static prpl_val_t pv_enc_b64_decode_impl(const char *s, bool url_safe, bool require_pad) {
+static prpl_val_t pv_enc_b64_decode_bytes(const char *s, bool url_safe, bool require_pad,
+                                          size_t *size) {
     size_t n = 0u;
     if (!pv_enc_b64_check_len(s, strlen(s), require_pad, &n))
         return pv_err("ValidationError", PRPL_MSG_INVALID_ENCODING);
@@ -217,10 +221,16 @@ static prpl_val_t pv_enc_b64_decode_impl(const char *s, bool url_safe, bool requ
         out[p++] = (char)((v0 << 2u) | (v1 >> 4u));
         out[p++] = (char)((v1 << 4u) | (v2 >> 2u));
     }
-    if (!pv_enc_valid_utf8_no_nul((const uint8_t *)out, p))
+    if (size)
+        *size = p;
+    else if (!pv_enc_valid_utf8_no_nul((const uint8_t *)out, p))
         return pv_err("ValidationError", PRPL_MSG_INVALID_ENCODING);
     out[p] = '\0';
     return pv_text(out);
+}
+
+static prpl_val_t pv_enc_b64_decode_impl(const char *s, bool url_safe, bool require_pad) {
+    return pv_enc_b64_decode_bytes(s, url_safe, require_pad, NULL);
 }
 
 static prpl_val_t pv_encoding_base32_encode(prpl_val_t v) {

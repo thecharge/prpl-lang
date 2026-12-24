@@ -80,8 +80,8 @@ impl ModuleBindings {
         let program = prpl_syntax::parse(before, file).program;
         let mut imports = BTreeMap::new();
         for item in &program.items {
-            if let Item::Use { path, .. } = item {
-                let alias = path.rsplit('/').next().unwrap_or(path);
+            if let Item::Use { path, alias, .. } = item {
+                let alias = prpl_syntax::ast::import_name(path, alias.as_ref());
                 imports.insert(alias, resolve(dir, path).and_then(|root| self.0.get(&root)));
             }
         }

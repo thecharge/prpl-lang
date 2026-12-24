@@ -139,18 +139,7 @@ pub(super) fn eval_std_pool_call(func: &str, args: &[Value]) -> Option<Value> {
 }
 
 fn crc32_ieee(data: &[u8]) -> i64 {
-    let mut crc: u32 = 0xFFFF_FFFF;
-    for &b in data {
-        crc ^= u32::from(b);
-        for _ in 0..8 {
-            crc = if (crc & 1) != 0 {
-                (crc >> 1) ^ 0xEDB8_8320
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    i64::from(!crc)
+    i64::from(prpl_stdlib::encoding::crc32(data))
 }
 
 fn decode_hex_bytes(raw: &str) -> Result<Vec<Value>, Value> {
@@ -171,7 +160,7 @@ fn decode_hex_bytes(raw: &str) -> Result<Vec<Value>, Value> {
     Ok(out)
 }
 
-const fn hex_nibble(b: u8) -> Option<u8> {
+pub(super) const fn hex_nibble(b: u8) -> Option<u8> {
     match b {
         b'0'..=b'9' => Some(b - b'0'),
         b'a'..=b'f' => Some(b - b'a' + 10),
@@ -358,6 +347,46 @@ pub(super) fn eval_std_encoding_call(func: &str, args: &[Value]) -> Option<Value
     }
 }
 
+fn bpe_pair(args: &[Value]) -> Value {
+    let mut rec = IndexMap::new();
+    let h = as_i64(args.first());
+    let a = show_value(args.get(1).unwrap_or(&Value::Void));
+    let b = show_value(args.get(2).unwrap_or(&Value::Void));
+    if let Some((ids, split)) = prpl_stdlib::bpe::encode_pair(h, &a, &b) {
+        let n = ids.len();
+        rec.insert(
+            "ids".to_owned(),
+            Value::List(ids.into_iter().map(Value::Int).collect()),
+        );
+        rec.insert(
+            "type_ids".to_owned(),
+            Value::List((0..n).map(|i| Value::Int(i64::from(i >= split))).collect()),
+        );
+        rec.insert(
+            "attention_mask".to_owned(),
+            Value::List(vec![Value::Int(1); n]),
+        );
+        rec.insert(
+            "special_tokens_mask".to_owned(),
+            Value::List(vec![Value::Int(0); n]),
+        );
+    }
+    Value::Record(rec)
+}
+
+fn encode_bpe_input(func: &str, args: &[Value]) -> Value {
+    let h = as_i64(args.first());
+    let s = show_value(args.get(1).unwrap_or(&Value::Void));
+    let ids = match func {
+        "encode_literal" => prpl_stdlib::bpe::encode_literal(h, &s),
+        "offsets" => {
+            prpl_stdlib::bpe::offsets(h, &s, matches!(args.get(2), Some(Value::Bool(true))))
+        }
+        _ => prpl_stdlib::bpe::encode_with(h, &s),
+    };
+    Value::List(ids.into_iter().map(Value::Int).collect())
+}
+
 pub(super) fn eval_std_bpe_call(func: &str, args: &[Value]) -> Option<Value> {
     match func {
         "load" => {
@@ -368,18 +397,16 @@ pub(super) fn eval_std_bpe_call(func: &str, args: &[Value]) -> Option<Value> {
             let path = show_value(args.first().unwrap_or(&Value::Void));
             Some(Value::Int(prpl_stdlib::bpe::load_handle(&path)))
         }
+        "close" => Some(Value::Bool(prpl_stdlib::bpe::close(as_i64(args.first())))),
+        "last_error" => Some(Value::Text(prpl_stdlib::bpe::last_error())),
+        "encode_pair" => Some(bpe_pair(args)),
         "vocab_size" => Some(Value::Int(prpl_stdlib::bpe::vocab_size())),
         "encode" => {
             let s = show_value(args.first().unwrap_or(&Value::Void));
             let ids = prpl_stdlib::bpe::encode(&s);
             Some(Value::List(ids.into_iter().map(Value::Int).collect()))
         }
-        "encode_with" => {
-            let h = as_i64(args.first());
-            let s = show_value(args.get(1).unwrap_or(&Value::Void));
-            let ids = prpl_stdlib::bpe::encode_with(h, &s);
-            Some(Value::List(ids.into_iter().map(Value::Int).collect()))
-        }
+        "encode_with" | "encode_literal" | "offsets" => Some(encode_bpe_input(func, args)),
         "encode_flat" => {
             let joined = show_value(args.first().unwrap_or(&Value::Void));
             let sep = show_value(args.get(1).unwrap_or(&Value::Void));

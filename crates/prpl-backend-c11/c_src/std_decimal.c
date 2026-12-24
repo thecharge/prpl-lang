@@ -75,7 +75,7 @@ static int pv_dec_parse_str(const char *raw, pv_dec_t *out) {
 }
 
 static prpl_val_t pv_dec_format(pv_dec_t d) {
-    char buf[96];
+    char buf[sizeof(((prpl_decimal_carry *)0)->text)];
     int neg = d.mantissa < 0;
     pv_dec_u128_t abs = (pv_dec_u128_t)d.mantissa;
     if (neg)
@@ -376,7 +376,18 @@ static prpl_val_t pv_big_or_err(const char *m, const char *sa, const char *sb) {
     return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
 }
 
+static bool pv_decimal_operands(const char *method, int argc, const prpl_val_t *argv) {
+    for (int i = 0; i < argc; i++)
+        if (argv[i].tag == PV_FLOAT || argv[i].tag == PV_QTY)
+            return false;
+    if (!strcmp(method, "from_int") || !strcmp(method, "div") || !strcmp(method, "round"))
+        return argc > 0 && argv[argc - 1].tag == PV_INT;
+    return true;
+}
+
 static prpl_val_t pv_std_decimal(const char *method, int argc, const prpl_val_t *argv) {
+    if (!pv_decimal_operands(method, argc, argv))
+        return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
     if (strcmp(method, "from_int") == 0) {
         pv_dec_t d = {argc > 0 ? (pv_dec_i128_t)argv[0].as.i : 0, 0};
         return pv_dec_format(d);
@@ -399,38 +410,6 @@ static prpl_val_t pv_std_decimal(const char *method, int argc, const prpl_val_t 
     return pv_dec_binary(method, da, db, argc > 2 ? (int)argv[2].as.i : 0, sa, sb);
 }
 
-/* Expand %g's exponent using its round-trip digits. Decimal never accepts exponent syntax. */
-static const char *pv_dec_float(double value, char *buf, size_t cap) {
-    pv_float_digits(buf, cap, value);
-    const char *suffix = strchr(buf, 'e');
-    if (!suffix)
-        return buf;
-    int exp = (int)strtoll(suffix + 1, NULL, 10);
-    const char *start = buf + (buf[0] == '-');
-    size_t digits = (size_t)(suffix - start) - (start[1] == '.');
-    /* A positive %g exponent is at least the precision, so all digits precede the point. */
-    size_t zeros = exp < 0 ? (size_t)(-exp - 1) : (size_t)exp + 1u - digits;
-    char *plain = (char *)prpl_rt_alloc(digits + zeros + 4u);
-    char *out = plain;
-    if (buf[0] == '-')
-        *out++ = '-';
-    if (exp < 0) {
-        *out++ = '0';
-        *out++ = '.';
-        memset(out, '0', zeros);
-        out += zeros;
-    }
-    for (const char *p = start; p < suffix; p++)
-        if (*p != '.')
-            *out++ = *p;
-    if (exp >= 0) {
-        memset(out, '0', zeros);
-        out += zeros;
-    }
-    *out = '\0';
-    return plain;
-}
-
 static const char *pv_dec_to_raw(prpl_val_t v, char *buf, size_t cap) {
     if (v.tag == PV_DECIMAL)
         return v.as.s;
@@ -439,7 +418,7 @@ static const char *pv_dec_to_raw(prpl_val_t v, char *buf, size_t cap) {
         return buf;
     }
     if (v.tag == PV_FLOAT && (v.as.f - v.as.f) == 0.0)
-        return pv_dec_float(v.as.f, buf, cap);
+        return pv_plain_digits(v.as.f, buf, cap);
     return NULL;
 }
 

@@ -1,0 +1,104 @@
+// lesson: Read the newest sensor values first. Replay the same simulation by keeping its seed and choosing a start and count.
+use `std/array` as num
+let readings = [[10, 11, 12], [20, 21, 22]]
+let matrix = num.array(readings)
+let newest = num.reverse(matrix, 1)
+print(matrix.shape, matrix.transfer)
+print(newest.strides, newest.transfer)
+print(num.values(newest))
+print(readings)
+let last = num.slice(matrix, 1, 2, 0, -1)
+let samples = num.ravel(last)
+print(samples.transfer, num.values(samples))
+print(num.reshape(samples, [2, -1]).shape)
+print(num.values(num.take(samples, [0, -1])))
+print(num.values(num.mask(samples, [true, false, true, false])))
+let baseline = num.broadcast_to(num.array([10]), [4])
+print(baseline.strides, num.values(baseline))
+let times = num.arange(0, 6, 2)
+let heights = num.linspace(0.0, 1.0, 2, true)
+let grid = num.meshgrid(times, heights, `xy`)
+print(grid.x.shape, num.values(grid.x), num.values(grid.y))
+print(num.zeros(grid.x.shape).shape)
+print(num.values(num.diag(times, 0)))
+print(num.values(num.eye(2, 3)))
+let small = num.astype(matrix, `i32`)
+let swapped = num.transpose(num.asarray(small))
+print(swapped.shape, swapped.strides, swapped.transfer)
+print(num.values(num.ones([2], `u8`)))
+print(num.values(num.full([3], -1, `i8`)))
+let residual = num.zeros_like(num.astype(heights, `f32`))
+print(residual.dtype, num.values(residual))
+let history = num.concatenate(matrix, matrix, 0)
+let today = num.take(history, [0, 1, 2])
+let delta = num.subtract(today, 11)
+let squared = num.power(delta, 2)
+let magnitude = num.sqrt(squared)
+print(num.values(num.abs(delta)), num.values(magnitude))
+let bounded = num.clip(num.add(delta, 1), 0, 1)
+let chosen = num.where([true, true, false], bounded, 0)
+print(num.values(num.stack(bounded, chosen, 1)))
+let half = num.divide(delta, 2.0)
+let angle = num.multiply(half, 3.141592653589793)
+print(num.values(num.sin(angle)), num.isfinite(num.cos(angle)))
+let logs = num.log(num.exp(half))
+print(num.isnan(logs), num.isfinite(logs))
+print(num.values(num.sum(matrix, 0)))
+print(num.values(num.cumsum(matrix, 1)))
+print(num.values(num.mean(matrix, 1)))
+print(num.values(num.min(matrix, 1)), num.values(num.max(matrix, 1)))
+print(num.values(num.argmin(matrix, 1)), num.values(num.argmax(matrix, 1)))
+print(num.values(num.var(matrix, 1, 1)), num.values(num.std(matrix, 1, 1)))
+print(num.values(num.quantile(matrix, 0.5, 1)))
+print(num.values(num.sort(newest, 1)), num.values(num.argsort(newest, 1)))
+let frequencies = num.unique(num.array([4, 2, 4]))
+print(num.values(frequencies.values), num.values(frequencies.counts))
+print(num.values(num.dot(times, times)))
+print(num.values(num.matmul(matrix, num.transpose(matrix))))
+let payload = num.save(num.astype(num.array([3, 4]), `i32`))
+let restored = num.load(payload)
+print(len(payload), restored.dtype, num.values(restored))
+print(num.quantize_sq8([-2.0, -0.5, 0.0, 0.5, 2.0], -1.0, 1.0))
+let stream = num.default_rng(17)
+print(num.words(stream, 0, 3))
+print(num.words(stream, 1, 2))
+print(num.uniform(stream, 0, 1))
+print(len(num.normal(stream, 0, 64)))
+// expect: [2, 3] copied
+// expect: [24, -8] shared
+// expect: [12, 11, 10, 22, 21, 20]
+// expect: [[10, 11, 12], [20, 21, 22]]
+// expect: copied [12, 11, 22, 21]
+// expect: [2, 2]
+// expect: [12, 21]
+// expect: [12, 22]
+// expect: [0] [10, 10, 10, 10]
+// expect: [2, 3] [0, 2, 4, 0, 2, 4] [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+// expect: [2, 3]
+// expect: [0, 0, 0, 0, 2, 0, 0, 0, 4]
+// expect: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+// expect: [3, 2] [4, 12] shared
+// expect: [1, 1]
+// expect: [-1, -1, -1]
+// expect: f32 [0.0, 0.0]
+// expect: [1, 0, 1] [1.0, 0.0, 1.0]
+// expect: [0, 0, 1, 1, 1, 0]
+// expect: [-1.0, 0.0, 1.0] [true, true, true]
+// expect: [false, false, false] [true, true, true]
+// expect: [30, 32, 34]
+// expect: [10, 21, 33, 20, 41, 63]
+// expect: [11.0, 21.0]
+// expect: [10, 20] [12, 22]
+// expect: [0, 0] [2, 2]
+// expect: [1.0, 1.0] [1.0, 1.0]
+// expect: [11.0, 21.0]
+// expect: [10, 11, 12, 20, 21, 22] [2, 1, 0, 2, 1, 0]
+// expect: [2, 4] [1, 2]
+// expect: [20]
+// expect: [365, 695, 695, 1325]
+// expect: 136 i32 [3, 4]
+// expect: [-127, -63, 0, 64, 127]
+// expect: [2156164592, 1681194850, 1410165815]
+// expect: [1681194850, 1410165815]
+// expect: [0.502021189821688]
+// expect: 64

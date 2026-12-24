@@ -1,0 +1,60 @@
+use `peripherals`
+
+@allow_unsafe(`adapter reads a byte within the current command deadline`)
+extern fn board_uart_rx(): int
+@allow_unsafe(`adapter writes a single byte with a bounded wait`)
+extern fn board_uart_tx(octet: int): int
+@allow_unsafe(`adapter reads the interval for zero or applies a checked nonzero interval`)
+extern fn board_period(period: int): int
+
+fn respond(status: int): int {
+    let ms = board_period(0)
+    let reply = peripherals.uart_frame([129, status, ms % 256, div(ms, 256)]) or return 2
+    for octet in reply.bytes {
+        if board_uart_tx(octet) != 1 { return 3 }
+    }
+    return 0
+}
+
+fn command(payload: int[]): int {
+    if len(payload) == 1 && payload[0] == 0 { return respond(0) }
+    if len(payload) != 3 || payload[0] != 1 { return respond(1) }
+    let period = payload[1] + 256 * payload[2]
+    if period < 10 || period > 60000 { return respond(1) }
+    if board_period(period) != period { return respond(4) }
+    return respond(0)
+}
+
+fn discard(size: int): int {
+    for i in 0..(size + 1) {
+        if board_uart_rx() < 0 { return respond(3) }
+    }
+    return respond(2)
+}
+
+fn exchange(handle: peripherals.PortHandle): int {
+    if !peripherals.port_active(handle) { return 5 }
+    return receive()
+}
+
+fn receive(): int {
+    let rx = peripherals.uart_open(32) or return 2
+    let sync = board_uart_rx()
+    if sync < 0 { return respond(3) }
+    if sync != 126 { return respond(2) }
+    let size = board_uart_rx()
+    if size < 0 { return respond(3) }
+    if size > 29 { return discard(size) }
+    let tail = for i in 0..(size + 1) { yield board_uart_rx() }
+    let write = peripherals.uart_feed(rx, [sync, size, ...tail])
+    if write.invalid { return respond(3) }
+    if write.accepted != size + 3 { return respond(2) }
+    let msg = peripherals.uart_read(rx, 0, 0, 0)
+    if len(msg.payload) == 0 { return respond(2) }
+    return command(msg.payload)
+}
+
+fn main(): int {
+    let console = peripherals.port_slot(0) or return 5
+    return peripherals.with_port(console, exchange) or 5
+}

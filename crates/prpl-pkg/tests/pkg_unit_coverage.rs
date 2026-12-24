@@ -89,6 +89,7 @@ fn contracts_validate_every_invalid_memory_field_and_capability_edge() {
         spill_policy: "nope".to_owned(),
         pointer_bits: PointerBits::Bits(16),
         isolation: "unknown".to_owned(),
+        limit: None,
     };
     let diags = validate_memory_contract(&bad, "bad", "pkg.toml");
     assert_eq!(diags.iter().filter(|d| d.code == "E049").count(), 5);
@@ -100,6 +101,7 @@ fn contracts_validate_every_invalid_memory_field_and_capability_edge() {
         spill_policy: "allow".to_owned(),
         pointer_bits: PointerBits::Mode("bad".to_owned()),
         isolation: "shared_owner_table".to_owned(),
+        limit: None,
     };
     let diags2 = validate_memory_contract(&mismatch_pref, "m", "pkg.toml");
     assert_eq!(diags2.iter().filter(|d| d.code == "E049").count(), 3);

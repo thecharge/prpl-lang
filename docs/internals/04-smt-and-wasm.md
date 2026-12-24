@@ -1,18 +1,13 @@
-# Internals 4: Vendored Z3 SMT and Browser WASM-JIT
-Proof blocks translate directly from PIR into exact 64-bit bit-vector and IEEE-754 SMT-LIB2 queries.
-The bundled Z3 solver verifies invariants natively without external solver installs.
-In the browser, `prpl-backend-wasm-lite` compiles PIR directly into executable WebAssembly modules on the fly.
+# Separate test cases from proofs
+A test evaluates the inputs you provide. A proof asks whether any input can violate an assertion.
+The native solver checks supported integer expressions using bit vectors. Browser trials cover a bounded set of inputs.
 
-```mermaid
-flowchart LR
-    PIR["Verified PIR"] --> SMT["SMT-LIB2 Bit-Vectors & Floats"]
-    SMT --> Z3["Vendored Z3 Solver"]
-    Z3 --> Result["Proof, counterexample, or unresolved result"]
-    PIR --> Wasm["prpl-backend-wasm-lite (.wasm + .wat)"]
-    Wasm --> Browser["WebAssembly.compile in Web Worker"]
-```
+The function limits each input to the range zero through 100.
+These results cover a negative number, the upper endpoint and a number above the range.
 
 ```prpl
+use `std/map` as limits
+
 fn clamp_unit(x: int): int {
     if x < 0 {
         return 0
@@ -23,17 +18,18 @@ fn clamp_unit(x: int): int {
     return x
 }
 
-test `Formal SMT and WASM-JIT` {
-    let x = clamp_unit(-100)
-    assert(x == 0, `postcondition holds`)
-    print(`smt invariant ok: {x}`)
+test `Check the limits of a function` {
+    assert(clamp_unit(-100) == 0)
+    assert(clamp_unit(100) == 100)
+    assert(clamp_unit(101) == 100)
+    print(`checked three inputs`)
 }
 ```
 
 Output:
 
 ```text
-smt invariant ok: 0
+checked three inputs
 ```
 
-Verified test: `Formal SMT and WASM-JIT` (`32dec3d0b604`).
+Verified test: `Check the limits of a function` (`38779fbc5164`).

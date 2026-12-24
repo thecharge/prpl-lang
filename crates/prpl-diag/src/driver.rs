@@ -7,6 +7,18 @@ pub const UNBOXED_OPERATION_TYPE: &str = "unboxed operation needs a verified res
 /// Internal error when an accepted operation lacks a native instruction.
 pub const UNBOXED_OPERATION_SYMBOL: &str = "unboxed operation needs a native instruction";
 
+/// A checked GPU function has no device lowering for its body.
+pub fn gpu_kernel(source: &str, line: usize, message: String) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E022,
+        source,
+        line,
+        message,
+        "The device backend must match the complete kernel and its operand order.",
+        "Use an affine integer return or a supported single array update.",
+    )
+}
+
 /// Embedded memory profile.
 pub fn embedded_memory_profile(
     source: impl Into<String>,

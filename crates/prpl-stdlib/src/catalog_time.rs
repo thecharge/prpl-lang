@@ -4,6 +4,56 @@ use crate::catalog::{StdMemberSpec, std_m};
 
 pub(crate) const TIME_MEMBERS: &[StdMemberSpec] = &[
     std_m(
+        "instant",
+        "time.instant(value: int, unit: text): Instant or ValidationError",
+        "Convert ns, us, ms, s, min, h or d to exact epoch_ms. Reject fractional milliseconds and overflow.",
+    ),
+    std_m(
+        "duration",
+        "time.duration(value: int, unit: text): Duration or ValidationError",
+        "Store an exact elapsed_ms interval. One d always means 24 hours.",
+    ),
+    std_m(
+        "plain_date",
+        "time.plain_date(raw: text): PlainDate or ValidationError",
+        "Read YYYY-MM-DD into year, month and day without a time zone.",
+    ),
+    std_m(
+        "plain_time",
+        "time.plain_time(raw: text): PlainTime or ValidationError",
+        "Read HH:MM:SS with optional one to three fractional digits into hour, minute, second and millis.",
+    ),
+    std_m(
+        "plain_datetime",
+        "time.plain_datetime(raw: text): PlainDateTime or ValidationError",
+        "Join a date and time with T. The local_ms field counts wall-clock milliseconds from local 1970-01-01.",
+    ),
+    std_m(
+        "zoned",
+        "time.zoned(ms: int, zone: text): ZonedDateTime or ValidationError",
+        "Read epoch_ms, zone, offset_seconds, local_ms and civil fields for UTC years 1970 through 2100.",
+    ),
+    std_m(
+        "resolve",
+        "time.resolve(local_ms: int, zone: text, policy: text): int or ValidationError",
+        "Resolve local clock fields with reject, earlier or later when a clock skips or repeats.",
+    ),
+    std_m(
+        "add_calendar_days",
+        "time.add_calendar_days(ms: int, days: int, zone: text, policy: text): int or ValidationError",
+        "Advance a local date and resolve its original clock reading using reject, earlier or later.",
+    ),
+    std_m(
+        "format",
+        "time.format(ms: int, zone: text, pattern: text): text or ValidationError",
+        "Render local %Y-%m-%d %H:%M:%S.%L %z fields. Use %% for a literal percent.",
+    ),
+    std_m(
+        "parse",
+        "time.parse(raw: text, zone: text, pattern: text, policy: text): int or ValidationError",
+        "Parse local fields with midnight defaults. An explicit offset must match the zone. Error positions count UTF-8 bytes from zero.",
+    ),
+    std_m(
         "parse_rfc3339",
         "time.parse_rfc3339(raw: text): int or ValidationError",
         "Parse an RFC 3339 timestamp (`YYYY-MM-DDTHH:MM:SSZ` or offset) into UTC Unix milliseconds.",
@@ -24,6 +74,11 @@ pub(crate) const TIME_MEMBERS: &[StdMemberSpec] = &[
         "Format UTC Unix milliseconds as ISO 8601 date (`YYYY-MM-DD`).",
     ),
     std_m(
+        "sample",
+        "time.sample(): ClockSample",
+        "Read host time first. With an NTP endpoint, inspect source, synchronized, reason and uncertainty_us before using epoch_ms.",
+    ),
+    std_m(
         "utc_now_ms",
         "time.utc_now_ms(): int",
         "Return current UTC wall-clock Unix epoch milliseconds.",
@@ -37,6 +92,21 @@ pub(crate) const TIME_MEMBERS: &[StdMemberSpec] = &[
         "monotonic_ns",
         "time.monotonic_ns(): int",
         "Return monotonic clock nanoseconds for elapsed timing (never jumps backward).",
+    ),
+    std_m(
+        "from_ms",
+        "time.from_ms(ms: int): int",
+        "Keep a millisecond value unchanged.",
+    ),
+    std_m(
+        "from_mins",
+        "time.from_mins(minutes: int): int",
+        "Convert minutes to milliseconds, saturating on overflow.",
+    ),
+    std_m(
+        "add_days",
+        "time.add_days(ms: int, days: int): int or ValidationError",
+        "Shift a UTC timestamp by whole days. Reject an unrepresentable result.",
     ),
     std_m(
         "from_secs",

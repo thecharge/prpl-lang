@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Task 11.3 verification gate:
-# 1. Verifies LLVM Tier-2 -O3 + LTO + AVX-512/NEON/SVE SIMD bit-identical parity & speedup
+# 1. Verifies LLVM Tier-2 -O3 + LTO + AVX-512/NEON/SVE SIMD output parity
 # 2. Verifies ARM64 NEON Tier-2 binary via `prpl build --backend llvm --simd neon` on qemu-aarch64
 # 3. Verifies real 2-pass LLVM PGO (-fprofile-instr-generate -> llvm-profdata -> -fprofile-instr-use)
-# 4. Runs real `criterion` benchmark (`tier2_simd_bench`) verifying speedup over Tier-0 VM
+# 4. Measures fresh VM, native process and native kernel time in separate Criterion groups
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -54,7 +54,7 @@ if [[ "$PGO_OUT" != "$VM_OUT" ]]; then
 fi
 echo "PASS [2/3]: 2-pass LLVM PGO + ThinLTO + SIMD binary matched prpl-vm bit-for-bit."
 
-# 3. Real Criterion benchmark comparing Tier-0 VM vs Tier-2 -O3 + LTO + SIMD
+# 3. Independent startup, end-to-end execution and kernel timings
 run_tier2_benchmark
 check_candidate_identity "$PRPL_BIN"
 echo "PASS [3/3]: Criterion Tier-2 SIMD benchmark passed."

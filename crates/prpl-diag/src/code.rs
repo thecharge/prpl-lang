@@ -79,4 +79,5 @@ catalog! {
     F007, Fault, "Test broke its tier boundary at run time.", "S-ERR-7";
     F008, Fault, "Memory ran out outside every memory boundary.", "S-ERR-7";
     F009, Fault, "Runtime array shapes did not match.", "S-ERR-7";
+    F010, Fault, "Invalid regular expression or pattern limit exceeded.", "S-ERR-7";
 }

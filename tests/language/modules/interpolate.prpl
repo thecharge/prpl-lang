@@ -1,0 +1,10 @@
+// lesson: Estimate a sensor reading halfway between two measurements. A flat interval stays flat with a shape-preserving cubic.
+use `std/interpolate` as curve
+
+let minutes = [0.0, 2.0, 4.0]
+let readings = [2.0, 6.0, 6.0]
+print(curve.linear(minutes, readings, 1.0))
+let queries = [0.0, 1.0, 2.0, 3.0, 4.0]
+print(curve.pchip(minutes, readings, queries))
+// expect: 4.0
+// expect: [2.0, 4.75, 6.0, 6.0, 6.0]

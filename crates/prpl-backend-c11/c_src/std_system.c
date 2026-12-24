@@ -1,11 +1,24 @@
 
 
 #ifdef PRPL_ENABLE_HTTP
-static prpl_val_t prpl_http_get(prpl_val_t address) {
+static prpl_val_t prpl_http_get(prpl_val_t address, int line) {
+    (void)line;
     const char *url = pv_to_str(address);
     const prpl_val_t *mock = pv_record_lookup(g_prpl_http_mocks, url);
     if (mock)
         return pv_clone(*mock);
+#ifdef PRPL_UNIT_TEST
+    const char *test = getenv(PRPL_ENV_TEST_NAME);
+    int size = snprintf(NULL, 0, PRPL_MSG_UNIT_HTTP_GET, test ? test : "", url);
+    if (size >= 0) {
+        char *message = prpl_rt_alloc((size_t)size + 1);
+        snprintf(message, (size_t)size + 1, PRPL_MSG_UNIT_HTTP_GET, test ? test : "", url);
+        prpl_fault(PRPL_CODE_F007, message, line);
+    } else {
+        prpl_fault(PRPL_CODE_F007, PRPL_MSG_UNIT_HTTP, line);
+    }
+    return pv_null();
+#endif
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
     return prpl_http_get_live(url);
 #else
@@ -56,6 +69,10 @@ static prpl_val_t prpl_http_send_method(const char *verb, int argc, const prpl_v
     const prpl_val_t *mock = pv_record_lookup(g_prpl_http_mocks, url);
     if (mock)
         return pv_clone(*mock);
+#ifdef PRPL_UNIT_TEST
+    prpl_fault(PRPL_CODE_F007, PRPL_MSG_UNIT_HTTP, g_prpl_allocation_line);
+    return pv_null();
+#endif
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
     const char *body = argc >= 2 ? pv_to_str(argv[1]) : NULL;
     return prpl_http_request_live(verb, url, pv_null(), body, 5000);
@@ -75,6 +92,10 @@ static prpl_val_t prpl_http_custom_request(prpl_val_t opts) {
     const prpl_val_t *mock = pv_record_lookup(g_prpl_http_mocks, url);
     if (mock)
         return pv_clone(*mock);
+#ifdef PRPL_UNIT_TEST
+    prpl_fault(PRPL_CODE_F007, PRPL_MSG_UNIT_HTTP, g_prpl_allocation_line);
+    return pv_null();
+#endif
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
     prpl_val_t mv = pv_rec_get_field(opts, "method");
     const char *verb = (mv.tag == PV_TEXT && mv.as.s && mv.as.s[0]) ? mv.as.s : "GET";
@@ -94,6 +115,10 @@ static prpl_val_t prpl_http_fetch_dispatch(int argc, const prpl_val_t *argv, boo
     const prpl_val_t *mock = pv_record_lookup(g_prpl_http_mocks, url);
     if (mock)
         return pv_clone(*mock);
+#ifdef PRPL_UNIT_TEST
+    prpl_fault(PRPL_CODE_F007, PRPL_MSG_UNIT_HTTP, g_prpl_allocation_line);
+    return pv_null();
+#endif
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
     prpl_val_t init = argc >= 2 ? argv[1] : pv_null();
     return stream ? prpl_http_fetch_stream_live(url, init) : prpl_http_fetch_live(url, init);
@@ -106,8 +131,6 @@ static prpl_val_t prpl_http_fetch_dispatch(int argc, const prpl_val_t *argv, boo
 static prpl_val_t pv_std_http_client(const char *method, int argc, const prpl_val_t *argv,
                                      bool *handled) {
     *handled = true;
-    if (strcmp(method, "get") == 0 && argc >= 1)
-        return prpl_http_get(argv[0]);
     if (strcmp(method, "post") == 0 && argc >= 1)
         return prpl_http_send_method("POST", argc, argv);
     if (strcmp(method, "put") == 0 && argc >= 1)
@@ -151,7 +174,10 @@ static prpl_val_t pv_std_http_server(const char *method, int argc, const prpl_va
     return pv_null();
 }
 
-static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *argv) {
+static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *argv, int line) {
+    (void)line;
+    if (strcmp(method, "get") == 0 && argc >= 1)
+        return prpl_http_get(argv[0], line);
     bool handled = false;
     prpl_val_t built = pv_std_http_builder(method, argc, argv, &handled);
     if (handled)
@@ -165,7 +191,8 @@ static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *ar
     return pv_err("IoError", PRPL_MSG_UNSUPPORTED_HTTP_METHOD);
 }
 #else
-static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *argv) {
+static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *argv, int line) {
+    (void)line;
     (void)method;
     (void)argc;
     (void)argv;
@@ -317,104 +344,94 @@ static int prpl_test_capture(char **exec_argv, prpl_sbuf_t *out_sb) {
 }
 #endif
 
+/* A trial sends a complete request to the parent. Only the parent can
+ * approve a snapshot or launch another PRPL program for an e2e test. */
+#ifdef PRPL_TEST_RUNNER
+static bool prpl_test_publish(const char *label, uint64_t len, const char *got, size_t size) {
+    const char *path = getenv(PRPL_ENV_TEST_REQUEST);
+    const char *staging = getenv(PRPL_ENV_TEST_STAGING);
+    if (!path || !staging)
+        return false;
+    FILE *fp = fopen(staging, "wb");
+    if (!fp)
+        return false;
+    bool complete = fwrite(&len, sizeof(len), 1, fp) == 1 &&
+                    (!label || fwrite(label, 1, (size_t)len, fp) == (size_t)len) &&
+                    fwrite(got, 1, size, fp) == size;
+    return fclose(fp) == 0 && complete && rename(staging, path) == 0;
+}
+
+static bool prpl_test_request(int argc, const prpl_val_t *argv) {
+    const char *got = pv_to_str(argv[0]);
+    const char *label = argc > 1 ? pv_to_str(argv[1]) : NULL;
+    uint64_t len =
+        label ? (argv[1].tag == PV_TEXT ? pv_text_bytes(argv[1]) : strlen(label)) : UINT64_MAX;
+    size_t size = argv[0].tag == PV_TEXT ? pv_text_bytes(argv[0]) : strlen(got);
+    return prpl_test_publish(label, len, got, size);
+}
+
+static prpl_val_t prpl_test_reply(void) {
+    const char *staging = getenv(PRPL_ENV_TEST_STAGING);
+    FILE *fp = staging ? fopen(staging, "rb") : NULL;
+    if (fp) {
+        prpl_sbuf_t data = {0};
+        char block[4096];
+        size_t count;
+        while ((count = fread(block, 1, sizeof(block), fp)) != 0)
+            sb_append_n(&data, block, count);
+        bool failed = ferror(fp) != 0;
+        if (fclose(fp) == 0 && !failed && data.data) {
+            const char *cursor = data.data;
+            prpl_val_t response = pv_json_parse_val_depth(&cursor, 0);
+            if (response.tag == PV_REC && !*cursor)
+                return response;
+        }
+    }
+    prpl_fault(PRPL_CODE_F007, PRPL_MSG_TEST_PROGRAM_IO, g_prpl_allocation_line);
+    return pv_null();
+}
+#endif
+
 static prpl_val_t prpl_test_run(int argc, const prpl_val_t *argv) {
-#if defined(__wasm__) || defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD) ||              \
-    (!defined(__unix__) && !defined(__APPLE__))
+#ifdef PRPL_TEST_RUNNER
+    prpl_sbuf_t request = {0};
+    sb_append(&request, "[");
+    pv_json_fmt_into(&request, argv[0]);
+    if (argc > 1) {
+        sb_append(&request, ",");
+        pv_json_fmt_into(&request, argv[1]);
+    }
+    sb_append(&request, "]");
+    if (prpl_test_publish(NULL, UINT64_MAX - 1, request.data, request.len) && fgetc(stdin) == '1')
+        return prpl_test_reply();
+    prpl_fault(PRPL_CODE_F007, PRPL_MSG_TEST_PROGRAM_IO, g_prpl_allocation_line);
+#else
     (void)argc;
     (void)argv;
-    prpl_val_t rec = pv_rec_new();
-    pv_rec_set_mut(rec.as.rec, "exit", pv_int(1));
-    pv_rec_set_mut(rec.as.rec, "stdout", pv_text(""));
-    return rec;
-#else
-    const char *bin = getenv(PRPL_ENV_BIN);
-    if (!bin || !bin[0])
-        bin = "prpl";
-    const char *file = pv_to_str(argv[0]);
-    int64_t extra = 0;
-    prpl_vlist_t *alist_ptr = NULL;
-    if (argc >= 2 && argv[1].tag == PV_REC && argv[1].as.rec) {
-        prpl_val_t alist = pv_rec_get_field(argv[1], "args");
-        if (alist.tag == PV_LIST && alist.as.list) {
-            alist_ptr = alist.as.list;
-            extra = alist_ptr->len;
-        }
-    }
-    if (extra > 256)
-        extra = 256;
-    char *exec_argv[264];
-    size_t pos = 0;
-    exec_argv[pos++] = (char *)bin;
-    exec_argv[pos++] = (char *)"run";
-    exec_argv[pos++] = (char *)file;
-    for (int64_t i = 0; i < extra; ++i) {
-        exec_argv[pos++] = (char *)pv_to_str(pv_at(alist_ptr, i));
-    }
-    exec_argv[pos] = NULL;
-    prpl_sbuf_t out_sb = {0};
-    int exit_code = prpl_test_capture(exec_argv, &out_sb);
-    prpl_val_t rec = pv_rec_new();
-    pv_rec_set_mut(rec.as.rec, "exit", pv_int((int64_t)exit_code));
-    pv_rec_set_mut(rec.as.rec, "stdout", pv_text(out_sb.data ? out_sb.data : ""));
-    return rec;
+    prpl_fault(PRPL_CODE_F007, PRPL_MSG_TEST_PROGRAM_OUTSIDE, g_prpl_allocation_line);
 #endif
+    return pv_null();
 }
 
-#if !defined(PRPL_WASM_NO_FS)
-static bool prpl_test_read_snapshot(FILE *fp, const char *test_name, prpl_sbuf_t *want) {
-    char hdr[512];
-    snprintf(hdr, sizeof(hdr), "== %s #%d", test_name ? test_name : "", g_prpl_snap_seq);
-    char line[4096];
-    bool found = false;
-    while (fgets(line, (int)sizeof(line), fp)) {
-        size_t l = strlen(line);
-        while (l > 0 && (line[l - 1] == '\n' || line[l - 1] == '\r'))
-            line[--l] = '\0';
-        if (!found) {
-            if (strcmp(line, hdr) == 0)
-                found = true;
-        } else if (strncmp(line, "| ", 2) == 0) {
-            if (want->len > 0)
-                sb_append(want, "\n");
-            sb_append(want, line + 2);
-        } else if (strcmp(line, "|") == 0) {
-            if (want->len > 0)
-                sb_append(want, "\n");
-        } else if (strncmp(line, "== ", 3) == 0) {
-            break;
-        }
-    }
-    return found;
-}
-#endif
-
-static void prpl_test_snapshot(int argc, const prpl_val_t *argv) {
-    g_prpl_snap_seq++;
-#if !defined(PRPL_WASM_NO_FS)
-    const char *got = pv_to_str(argv[argc >= 2 ? 1 : 0]);
-    const char *snap_file = getenv(PRPL_ENV_SNAP_FILE);
-    const char *test_name = getenv(PRPL_ENV_TEST_NAME);
-    if (snap_file && snap_file[0]) {
-        FILE *fp = fopen(snap_file, "rb");
-        if (fp) {
-            prpl_sbuf_t want = {0};
-            bool found = prpl_test_read_snapshot(fp, test_name, &want);
-            fclose(fp);
-            if (found) {
-                const char *ws = want.data ? want.data : "";
-                if (strcmp(ws, got) != 0) {
-                    prpl_fault(PRPL_CODE_F001, PRPL_MSG_SNAPSHOT_MISMATCH, 0);
-                }
-            }
+static void prpl_test_snapshot(int argc, const prpl_val_t *argv, int line) {
+#ifdef PRPL_TEST_RUNNER
+    if (prpl_test_request(argc, argv)) {
+        int verdict = fgetc(stdin);
+        if (verdict == '1')
+            return;
+        if (verdict == '0') {
+            prpl_fault(PRPL_CODE_F001, PRPL_MSG_SNAPSHOT_MISMATCH, line);
+            return;
         }
     }
 #else
     (void)argc;
     (void)argv;
 #endif
+    prpl_fault(PRPL_CODE_F001, PRPL_MSG_SNAPSHOT_IO, line);
 }
 
-static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t *argv) {
+static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t *argv, int line) {
     bool down = !strcmp(method, "mock_down") && argc >= 1;
     if (down || (!strcmp(method, "mock") && argc >= 2)) {
         if (!g_prpl_http_mocks)
@@ -436,7 +453,7 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
     if (!strcmp(method, "run") && argc)
         return prpl_test_run(argc, argv);
     if (!strcmp(method, "snapshot") && argc)
-        prpl_test_snapshot(argc, argv);
+        prpl_test_snapshot(argc, argv, line);
     return pv_null();
 }
 
@@ -541,7 +558,6 @@ static prpl_val_t pv_std_meta(const char *method, int argc, const prpl_val_t *ar
     return pv_null();
 }
 
-static PRPL_TLS int g_prpl_otel_depth = 0;
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
 static uint64_t g_prpl_otel_trace_hi = 0u;
 static uint64_t g_prpl_otel_trace_lo = 0u;
@@ -556,7 +572,6 @@ static int64_t g_prpl_otel_rss_peak = 0;
 static const char *g_prpl_otel_out_path = "spans.jsonl";
 static const char *g_prpl_otel_node_id = "local";
 static const char *g_prpl_otel_transport = "local";
-static PRPL_TLS uint64_t g_prpl_otel_stack[64];
 static char *g_prpl_otel_buf = NULL;
 static size_t g_prpl_otel_buf_len = 0u;
 static bool g_prpl_otel_file_opened = false;
@@ -582,25 +597,36 @@ static uint64_t prpl_otel_mix64(uint64_t x) {
     return x ? x : UINT64_C(1);
 }
 
-static void prpl_otel_parse_traceparent_env(const char *tp) {
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
-    if (!tp || strlen(tp) != 55u || strncmp(tp, "00-", 3) != 0)
-        return;
+static prpl_trace_context prpl_otel_parse_parent(const char *tp) {
+    prpl_trace_context empty = {0};
+    if (!tp || strlen(tp) != 55u || strncmp(tp, "00-", 3) || tp[35] != '-' || tp[52] != '-')
+        return empty;
     const char *hex = "0123456789abcdef";
     if (strspn(tp + 3, hex) != 32 || strspn(tp + 36, hex) != 16 || strspn(tp + 53, hex) != 2)
-        return;
-    unsigned ver = 0u, flags = 0u;
-    unsigned long long hi = 0ULL, lo = 0ULL, pid = 0ULL;
-    if (sscanf(tp, "%2x-%16llx%16llx-%16llx-%2x", &ver, &hi, &lo, &pid, &flags) == 5 &&
-        (hi | lo) != 0 && pid != 0) {
-        g_prpl_otel_trace_hi = (uint64_t)hi;
-        g_prpl_otel_trace_lo = (uint64_t)lo;
-        g_prpl_otel_root_parent = (uint64_t)pid;
-    }
-#else
-    (void)tp;
-#endif
+        return empty;
+    unsigned flags;
+    unsigned long long hi, lo, pid;
+    if (sscanf(tp + 3, "%16llx%16llx-%16llx-%2x", &hi, &lo, &pid, &flags) != 4 || !(hi | lo) ||
+        !pid)
+        return empty;
+    return (prpl_trace_context){hi, lo, pid, flags};
 }
+
+static prpl_trace_context prpl_otel_new_request(void) {
+    static _Atomic uint64_t requests;
+    uint64_t n = atomic_fetch_add(&requests, 1);
+    return (prpl_trace_context){prpl_otel_mix64(g_prpl_otel_node_salt + n),
+                                prpl_otel_mix64(g_prpl_otel_trace_lo + n), 0, 1};
+}
+
+static prpl_trace_context prpl_otel_context(void) {
+    if (prpl_request_trace.hi || prpl_request_trace.lo)
+        return prpl_request_trace;
+    return (prpl_trace_context){g_prpl_otel_trace_hi, g_prpl_otel_trace_lo, g_prpl_otel_root_parent,
+                                1};
+}
+#endif
 
 static void prpl_otel_flush_locked(void) {
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
@@ -649,8 +675,13 @@ static void prpl_otel_rt_flush(void) {
 }
 
 static void prpl_otel_rt_shutdown(void) {
+    prpl_otel_unwind_to(0, g_prpl_in_fault);
     prpl_otel_rt_flush();
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+#ifdef PRPL_PROFILE_SLOTS
+    if (g_prpl_otel_mode == PRPL_OTEL_RT_STREAM)
+        prpl_slots_report(stderr);
+#endif
     if (g_prpl_otel_fp) {
         fclose(g_prpl_otel_fp);
         g_prpl_otel_fp = NULL;
@@ -669,28 +700,54 @@ static const char *prpl_otel_setting(const char *key, const char *fallback) {
 }
 #endif
 
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+static bool prpl_otel_parse_mode(const char *mode) {
+    if (!mode || strcmp(mode, "off") == 0 || mode[0] == '\0')
+        return false;
+    if (strcmp(mode, "stream") == 0) {
+        g_prpl_otel_mode = PRPL_OTEL_RT_STREAM;
+        return true;
+    }
+    if (strcmp(mode, "file") == 0) {
+        g_prpl_otel_mode = PRPL_OTEL_RT_FILE;
+        return true;
+    }
+    fprintf(stderr, PRPL_MSG_INVALID_OTEL_MODE, mode);
+    return false;
+}
+
+static bool prpl_otel_open_file(void) {
+    if (g_prpl_otel_mode != PRPL_OTEL_RT_FILE)
+        return true;
+    g_prpl_otel_fp = fopen(g_prpl_otel_out_path, "ab");
+    if (g_prpl_otel_fp) {
+        g_prpl_otel_file_opened = true;
+        return true;
+    }
+    fprintf(stderr, PRPL_MSG_UNWRITABLE_OTEL_FILE, g_prpl_otel_out_path);
+    g_prpl_otel_mode = PRPL_OTEL_RT_OFF;
+    return false;
+}
+#endif
+
 static void prpl_otel_rt_init(void) {
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
     const char *mode = getenv(PRPL_ENV_OTEL_MODE);
-    if (!mode || strcmp(mode, "off") == 0 || mode[0] == '\0') {
-        g_prpl_otel_mode = PRPL_OTEL_RT_OFF;
+#ifdef PRPL_DEFAULT_OTEL_MODE
+    if (!mode || mode[0] == '\0')
+        mode = PRPL_DEFAULT_OTEL_MODE;
+#endif
+    g_prpl_otel_mode = PRPL_OTEL_RT_OFF;
+    if (!prpl_otel_parse_mode(mode))
         return;
-    }
-    if (strcmp(mode, "stream") == 0)
-        g_prpl_otel_mode = PRPL_OTEL_RT_STREAM;
-    else if (strcmp(mode, "file") == 0)
-        g_prpl_otel_mode = PRPL_OTEL_RT_FILE;
-    else {
-        g_prpl_otel_mode = PRPL_OTEL_RT_OFF;
-        return;
-    }
     prpl_trace_storage = true;
+#ifdef PRPL_DEFAULT_OTEL_OUT
+    g_prpl_otel_out_path = prpl_otel_setting(PRPL_ENV_OTEL_OUT, PRPL_DEFAULT_OTEL_OUT);
+#else
     g_prpl_otel_out_path = prpl_otel_setting(PRPL_ENV_OTEL_OUT, g_prpl_otel_out_path);
-    if (g_prpl_otel_mode == PRPL_OTEL_RT_FILE) {
-        g_prpl_otel_fp = fopen(g_prpl_otel_out_path, "ab");
-        if (g_prpl_otel_fp)
-            g_prpl_otel_file_opened = true;
-    }
+#endif
+    if (!prpl_otel_open_file())
+        return;
     g_prpl_otel_node_id = prpl_otel_setting(PRPL_ENV_NODE_ID, g_prpl_otel_node_id);
     g_prpl_otel_transport = prpl_otel_setting(PRPL_ENV_TRANSPORT, g_prpl_otel_transport);
     uint64_t seed = prpl_otel_wall_unix_ns() ^ ((uint64_t)(uintptr_t)&g_prpl_otel_mode << 12u);
@@ -704,7 +761,12 @@ static void prpl_otel_rt_init(void) {
     const char *tp = getenv(PRPL_ENV_HOST_TRACEPARENT);
     if (!tp || !tp[0])
         tp = getenv(PRPL_ENV_TRACEPARENT);
-    prpl_otel_parse_traceparent_env(tp);
+    prpl_trace_context initial = prpl_otel_parse_parent(tp);
+    if (initial.parent) {
+        g_prpl_otel_trace_hi = initial.hi;
+        g_prpl_otel_trace_lo = initial.lo;
+        g_prpl_otel_root_parent = initial.parent;
+    }
     g_prpl_otel_buf = (char *)malloc(PRPL_OTEL_FLUSH_BUF_BYTES);
     g_prpl_otel_buf_len = 0u;
     atexit(prpl_otel_rt_shutdown);
@@ -715,12 +777,13 @@ static void prpl_otel_format_active_traceparent(char *out, size_t cap) {
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
     if (!out || cap < 56u)
         return;
-    uint64_t cur_sp = (g_prpl_otel_depth > 0) ? g_prpl_otel_stack[g_prpl_otel_depth - 1]
-                                              : g_prpl_otel_root_parent;
+    prpl_trace_context trace = prpl_otel_context();
+    uint64_t cur_sp =
+        (g_prpl_otel_depth > 0) ? g_prpl_otel_stack[g_prpl_otel_depth - 1] : trace.parent;
     if (cur_sp == 0u)
-        cur_sp = prpl_otel_mix64(g_prpl_otel_trace_lo ^ 1u);
-    snprintf(out, cap, "00-%016" PRIx64 "%016" PRIx64 "-%016" PRIx64 "-01", g_prpl_otel_trace_hi,
-             g_prpl_otel_trace_lo, cur_sp);
+        cur_sp = prpl_otel_mix64(trace.lo ^ 1u);
+    snprintf(out, cap, "00-%016" PRIx64 "%016" PRIx64 "-%016" PRIx64 "-%02x", trace.hi, trace.lo,
+             cur_sp, trace.flags & 255u);
 #else
     (void)out;
     (void)cap;
@@ -737,13 +800,15 @@ static prpl_otel_span_t prpl_otel_span_enter(const char *name) {
     sp.active = true;
     sp.name = name ? name : "span";
     sp.parent_span_id = (g_prpl_otel_depth > 0) ? g_prpl_otel_stack[g_prpl_otel_depth - 1]
-                                                : g_prpl_otel_root_parent;
+                                                : prpl_otel_context().parent;
     sp.span_id = prpl_otel_mix64(g_prpl_otel_node_salt ^ g_prpl_otel_trace_lo ^
                                  (g_prpl_otel_span_seq++ * UINT64_C(0x517cc1b727220a95)));
     sp.start_mono_ns = (uint64_t)pv_monotonic_now_ns();
     sp.start_unix_ns = prpl_otel_wall_unix_ns();
     if (g_prpl_otel_depth < 64) {
-        g_prpl_otel_stack[g_prpl_otel_depth++] = sp.span_id;
+        g_prpl_otel_stack[g_prpl_otel_depth] = sp.span_id;
+        g_prpl_otel_open[g_prpl_otel_depth] = sp;
+        g_prpl_otel_depth++;
     }
 #else
     (void)name;
@@ -772,14 +837,28 @@ static void prpl_otel_json_esc(const char *src, char *dst, size_t cap) {
 }
 #endif
 
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+static void prpl_otel_append_line_locked(const char *line, int n) {
+    if (n <= 0 || !g_prpl_otel_buf)
+        return;
+    if (g_prpl_otel_buf_len + (size_t)n > PRPL_OTEL_FLUSH_BUF_BYTES)
+        prpl_otel_flush_locked();
+    memcpy(g_prpl_otel_buf + g_prpl_otel_buf_len, line, (size_t)n);
+    g_prpl_otel_buf_len += (size_t)n;
+}
+#endif
+
 static void prpl_otel_span_exit(prpl_otel_span_t *sp) {
     if (__builtin_expect(!sp || !sp->active || g_prpl_otel_mode == PRPL_OTEL_RT_OFF, 1)) {
         return;
     }
     sp->active = false;
-    if (g_prpl_otel_depth > 0)
-        g_prpl_otel_depth--;
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+    if (g_prpl_otel_depth > 0 && g_prpl_otel_stack[g_prpl_otel_depth - 1] == sp->span_id) {
+        g_prpl_otel_depth--;
+    } else if (g_prpl_otel_depth == 0) {
+        return;
+    }
     uint64_t end_mono = (uint64_t)pv_monotonic_now_ns();
     uint64_t end_unix = prpl_otel_wall_unix_ns();
     uint64_t dur_ns = (end_mono >= sp->start_mono_ns) ? (end_mono - sp->start_mono_ns) : 0u;
@@ -791,35 +870,63 @@ static void prpl_otel_span_exit(prpl_otel_span_t *sp) {
     prpl_otel_lock();
     if (rss > g_prpl_otel_rss_peak)
         g_prpl_otel_rss_peak = rss;
+    prpl_trace_context trace = prpl_otel_context();
     char line[1024];
     int n = snprintf(
         line, sizeof(line),
+#ifdef PRPL_PROFILE_STREAM
+        "\036"
+#endif
         "{\"trace_id\":\"%016" PRIx64 "%016" PRIx64 "\",\"span_id\":\"%016" PRIx64
-        "\",\"parent_span_id\":\"%016" PRIx64 "\",\"name\":\"%s\",\"node_id\":\"%s\","
+        "\",\"parent_span_id\":\"%016" PRIx64
+        "\",\"name\":\"%s\",\"status\":\"%s\",\"node_id\":\"%s\","
         "\"transport\":\"%s\",\"start_time_unix_nano\":%" PRIu64 ",\"end_time_unix_nano\":%" PRIu64
         ",\"duration_ns\":%" PRIu64 ",\"attributes\":{\"bytes_in\":%" PRId64 ",\"matches\":%" PRId64
         ",\"socket_read_ns\":%" PRIu64 ",\"rss_bytes\":%" PRId64 ",\"rss_peak_bytes\":%" PRId64
         ",\"arena_resets\":%" PRIu64 ",\"cow_writes\":%" PRIu64 ",\"intern_writes\":%" PRIu64
         ",\"intern_hits\":%" PRIu64 "}}\n",
-        g_prpl_otel_trace_hi, g_prpl_otel_trace_lo, sp->span_id, sp->parent_span_id, esc_name,
+        trace.hi, trace.lo, sp->span_id, sp->parent_span_id, esc_name, sp->error ? "error" : "ok",
         esc_node, esc_tr, sp->start_unix_ns, end_unix, dur_ns, sp->bytes_in, sp->matches,
         sp->socket_read_ns, rss, g_prpl_otel_rss_peak, g_prpl_arena_resets, prpl_cow_writes,
         prpl_intern_writes, prpl_intern_hits);
-    if (n > 0 && (size_t)n < sizeof(line) && g_prpl_otel_buf) {
-        if (g_prpl_otel_buf_len + (size_t)n > PRPL_OTEL_FLUSH_BUF_BYTES) {
-            prpl_otel_flush_locked();
-        }
-        memcpy(g_prpl_otel_buf + g_prpl_otel_buf_len, line, (size_t)n);
-        g_prpl_otel_buf_len += (size_t)n;
-    }
-    // A server worker can finish its last request long before process shutdown.
+    if ((size_t)n < sizeof(line))
+        prpl_otel_append_line_locked(line, n);
     if (!g_prpl_otel_depth)
         prpl_otel_flush_locked();
     prpl_otel_unlock();
 #endif
 }
 
+static void prpl_otel_unwind_to(int target_depth, bool is_error) {
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+    if (g_prpl_otel_mode == PRPL_OTEL_RT_OFF)
+        return;
+    if (target_depth < 0)
+        target_depth = 0;
+    while (g_prpl_otel_depth > target_depth) {
+        prpl_otel_span_t sp = g_prpl_otel_open[g_prpl_otel_depth - 1];
+        sp.error = is_error;
+        prpl_otel_span_exit(&sp);
+    }
+#else
+    (void)target_depth;
+    (void)is_error;
+#endif
+}
+
 static void prpl_val_rt_reset_all(void) {
+#ifdef PRPL_EMBEDDED_NO_STD
+    // Nothing from the previous invocation survives a fixed slab reset.
+    prpl_owners = NULL;
+    prpl_owned_bytes = 0;
+#ifdef PRPL_HAS_ARENA_SCOPE
+    prpl_current_scope = NULL;
+    prpl_depth = prpl_read_depth = 0;
+    prpl_read_conflict = false;
+    prpl_isolated_board = NULL;
+#endif
+    g_prpl_live_bytes = 0;
+#endif
     g_prpl_unwind = NULL;
     g_prpl_mem = NULL;
     g_prpl_in_fault = false;
@@ -828,7 +935,10 @@ static void prpl_val_rt_reset_all(void) {
     g_prpl_http_mocks = NULL;
     g_prpl_snap_seq = 0;
 #ifndef PRPL_EMBEDDED_NO_STD
-#if defined(PRPL_MEM_ENGINE_SLAB)
+#if defined(PRPL_PACKAGE_COUNT)
+    memset(prpl_cursors, 0, sizeof(prpl_cursors));
+    prpl_package_id = 0;
+#elif defined(PRPL_MEM_ENGINE_SLAB)
     g_prpl_slab_buf = NULL;
     g_prpl_slab_cap = 0u;
     g_prpl_slab_used = 0u;

@@ -85,6 +85,8 @@ static prpl_val_t pv_builtin_read_lines(int argc, const prpl_val_t *argv) {
 typedef struct {
     prpl_fs_node_t *node;
     size_t chunk_bytes;
+    size_t capacity;
+    uint64_t offset;
     size_t carry_len;
     bool eof_hit;
 } prpl_file_chunks_frame_t;
@@ -104,6 +106,46 @@ static size_t pv_file_window_cut(prpl_file_chunks_frame_t *f, char *cbuf, char *
     return total;
 }
 
+static bool pv_window_error(prpl_file_chunks_frame_t *f, const char *code, const char *message) {
+    prpl_fs_node_close(f->node);
+    prpl_fault(code, message, 0);
+    return false;
+}
+
+/* A full window with no LF belongs to one record. Read only through its
+   terminator, leaving subsequent records in the buffered FILE. */
+static bool pv_window_extend(prpl_file_chunks_frame_t *f, size_t *len) {
+    while (!f->eof_hit) {
+        int c = fgetc(f->node->fp);
+        if (c == EOF) {
+            if (ferror(f->node->fp))
+                return pv_window_error(f, PRPL_CODE_F005, PRPL_MSG_CANNOT_READ_FILE);
+            f->eof_hit = true;
+            break;
+        }
+        if (*len == PRPL_MAX_RECORD_BYTES) {
+            char msg[128];
+            snprintf(msg, sizeof(msg), "%s %llu", PRPL_MSG_RECORD_TOO_LONG,
+                     (unsigned long long)f->offset);
+            return pv_window_error(f, PRPL_CODE_F005, msg);
+        }
+        if (*len == f->capacity) {
+            size_t next = f->capacity * 2u;
+            if (next > PRPL_MAX_RECORD_BYTES)
+                next = PRPL_MAX_RECORD_BYTES;
+            char *grown = (char *)realloc(f->node->buf1, next + 1u);
+            if (!grown)
+                return pv_window_error(f, PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY);
+            f->node->buf1 = grown;
+            f->capacity = next;
+        }
+        f->node->buf1[(*len)++] = (char)c;
+        if (c == '\n')
+            break;
+    }
+    return true;
+}
+
 static bool pv_file_window(void *raw_frame, prpl_val_t *out, bool borrow) {
     prpl_file_chunks_frame_t *f = (prpl_file_chunks_frame_t *)raw_frame;
     if (!f || !f->node || !f->node->fp)
@@ -120,6 +162,8 @@ static bool pv_file_window(void *raw_frame, prpl_val_t *out, bool borrow) {
         size_t need = f->chunk_bytes - total;
         size_t got = fread(cbuf + total, 1, need, f->node->fp);
         total += got;
+        if (ferror(f->node->fp))
+            return pv_window_error(f, PRPL_CODE_F005, PRPL_MSG_CANNOT_READ_FILE);
         if (got < need && feof(f->node->fp))
             f->eof_hit = true;
     }
@@ -128,6 +172,10 @@ static bool pv_file_window(void *raw_frame, prpl_val_t *out, bool borrow) {
         return false;
     }
     size_t emit_len = pv_file_window_cut(f, cbuf, carry, total);
+    if (emit_len == total && cbuf[total - 1] != '\n' && !pv_window_extend(f, &emit_len))
+        return false;
+    cbuf = f->node->buf1;
+    f->offset += emit_len;
     cbuf[emit_len] = '\0';
     if (borrow) {
         *out = pv_text(cbuf);
@@ -151,8 +199,8 @@ static prpl_val_t pv_builtin_read_chunks(int argc, const prpl_val_t *argv) {
     int64_t req = (argc >= 2 && argv[1].tag == PV_INT && argv[1].as.i > 0) ? argv[1].as.i : 262144;
     if (req < 1024)
         req = 1024;
-    if (req > 4 * 1024 * 1024)
-        req = 4 * 1024 * 1024;
+    if (req > PRPL_MAX_RECORD_BYTES)
+        req = PRPL_MAX_RECORD_BYTES;
     size_t chunk_bytes = (size_t)req;
     FILE *fp = fopen(path, "rb");
     if (!fp)
@@ -177,6 +225,8 @@ static prpl_val_t pv_builtin_read_chunks(int argc, const prpl_val_t *argv) {
         (prpl_file_chunks_frame_t *)prpl_rt_alloc(sizeof(prpl_file_chunks_frame_t));
     fr->node = node;
     fr->chunk_bytes = chunk_bytes;
+    fr->capacity = chunk_bytes;
+    fr->offset = 0;
     fr->carry_len = 0;
     fr->eof_hit = false;
     return pv_stream_new(fr, sizeof(*fr), NULL, pv_file_chunks_step);

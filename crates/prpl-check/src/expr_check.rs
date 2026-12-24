@@ -35,7 +35,9 @@ impl Checker<'_> {
                 let _ = self.check_expr(expr);
                 Ty::Bool
             }
-            Expr::Or { left, action, line } => self.check_or(left, action, *line),
+            Expr::Or {
+                left, action, line, ..
+            } => self.check_or(left, action, *line),
             Expr::Pipe { left, right, .. } => self.check_pipe(left, right),
             Expr::Index { value, indices, .. } => self.check_index(value, indices),
             Expr::Lambda { params, body, line } => self.check_lambda(params, body, *line),
@@ -89,6 +91,7 @@ impl Checker<'_> {
         let t = self.check_expr(expr);
         match op {
             UnaryOp::Not => Ty::Bool,
+            UnaryOp::Complement => Ty::Int,
             UnaryOp::Neg => t,
         }
     }
@@ -181,6 +184,7 @@ impl Checker<'_> {
         self.loop_depth = 0;
         self.value_loop_depth = 0;
         self.push_scope();
+        self.check_parameter_names(params.iter().map(|(pat, _)| (pat, line)));
         for (pat, ty) in params {
             let pty = ty.as_ref().map_or(Ty::Unknown, |t| self.resolve_type(t));
             self.bind_pattern(pat, pty, false, line);
@@ -280,10 +284,16 @@ impl Checker<'_> {
             }
         }
         if let Expr::Ident { name, line, .. } = callee {
-            if self.enum_variants.contains(name)
-                && self.lookup(name).is_none()
-                && !self.result.functions.contains_key(name)
-            {
+            if let Some(binding) = self.lookup(name) {
+                if binding.ty != Ty::Unknown {
+                    self.result.diags.push(
+                        prpl_diag::expressions::not_callable(self.file, *line, name)
+                            .with_span(callee.name_span()),
+                    );
+                }
+                return Ty::Unknown;
+            }
+            if self.enum_variants.contains(name) && !self.result.functions.contains_key(name) {
                 self.result
                     .diags
                     .push(prpl_diag::checking::undefined_variant(
@@ -293,6 +303,13 @@ impl Checker<'_> {
             }
             if let Some(sig) = self.result.functions.get(name) {
                 return sig.ret.clone();
+            }
+            if prpl_stdlib::lookup_builtin(name).is_none() {
+                self.result.diags.push(
+                    prpl_diag::checking::unknown_name(self.file, *line, name)
+                        .with_span(callee.name_span()),
+                );
+                return Ty::Unknown;
             }
             return Self::builtin_call_type(name, second);
         }
@@ -362,21 +379,19 @@ fn infer_value_attr_ty(base_ty: &Ty, field: &str) -> Ty {
 }
 
 fn infer_value_method_ty(base_ty: &Ty, method: &str) -> Ty {
-    match method {
-        "index_of" | "to_int" | "byte_at" | "byte_len" => Ty::Int,
-        "to_float" | "sqrt" => Ty::Float,
-        "contains" | "starts_with" | "ends_with" | "some" | "every" | "has" => Ty::Bool,
-        "upper" | "lower" | "trim" | "replace" | "join" | "repeat" | "to_text" | "fmt" => Ty::Text,
-        "split" | "chars" | "lines" | "chunks" => Ty::List(Box::new(Ty::Text)),
-        "slice" | "take" | "drop" | "reverse" | "sort" | "unique" | "filter" | "push"
-        | "concat" | "min" | "max" | "clamp" => base_ty.clone(),
-        "get" | "find" => match base_ty {
+    use crate::call_result::{MethodResult, method_result};
+    match method_result(method) {
+        MethodResult::Int => Ty::Int,
+        MethodResult::Float => Ty::Float,
+        MethodResult::Bool => Ty::Bool,
+        MethodResult::Text => Ty::Text,
+        MethodResult::Texts => Ty::List(Box::new(Ty::Text)),
+        MethodResult::Sequence | MethodResult::Receiver => base_ty.clone(),
+        MethodResult::Element => match base_ty {
             Ty::List(elem) => (**elem).clone(),
             _ => Ty::Unknown,
         },
-        "map" | "chunk" | "flatten" | "enumerate" | "zip" | "entries" => {
-            Ty::List(Box::new(Ty::Unknown))
-        }
-        _ => Ty::Unknown,
+        MethodResult::List => Ty::List(Box::new(Ty::Unknown)),
+        MethodResult::Unknown => Ty::Unknown,
     }
 }

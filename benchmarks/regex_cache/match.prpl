@@ -1,0 +1,7 @@
+use `std/regex`
+
+export fn main(args: text[]) {
+    for word in args {
+        print(regex.is_match(`^ticket[0-9]+$`, word), regex.is_match(word, `ticket8`))
+    }
+}

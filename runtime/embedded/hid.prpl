@@ -1,0 +1,67 @@
+/// One absolute input report on a full-speed interrupt endpoint.
+/// Report zero has no prefix. Other IDs occupy the first byte on the wire.
+/// The board supplies the descriptor, polling schedule and endpoint packet limit.
+export type HidInput = {
+    iface: int,
+    id: int,
+    wire_bytes: int,
+    idle: int,
+    requested: int,
+    last_ms: int,
+    age_ms: int,
+    delivered: int[]
+}
+
+export type HidPoll = { state: HidInput, due: bool, sent: bool }
+
+fn hid_packet_valid(payload: int, packet_limit: int): bool {
+    return packet_limit >= 1 && packet_limit <= 64 && payload >= 1 && payload <= packet_limit
+}
+
+export fn hid_input(iface: int, id: int, payload: int, packet_limit: int, idle: int, now_ms: int): HidInput? {
+    if iface < 0 || iface > 255 || id < 0 || id > 255 { return null }
+    if !hid_packet_valid(payload, packet_limit) { return null }
+    if idle < 0 || idle > 255 || !tick_valid(now_ms) { return null }
+    let size = id == 0? payload: payload + 1
+    if size > packet_limit { return null }
+    return { iface: iface, id: id, wire_bytes: size, idle: idle, requested: idle, last_ms: now_ms, age_ms: 0, delivered: [] }
+}
+
+/// Age saturates at the largest HID interval. Sample the clock at least once per half turn.
+fn hid_advance(state: HidInput, now_ms: int): HidInput? {
+    let elapsed = tick_elapsed(state.last_ms, now_ms) or return
+    let age = state.age_ms + elapsed
+    return { ...state, last_ms: now_ms, age_ms: age > 1020? 1020: age }
+}
+
+/// Validate SET_IDLE before acknowledging it. Commit the returned state only on success.
+/// For report ID zero, the interface owner applies the request to every input report.
+export fn hid_set_idle(state: HidInput, packet: UsbSetup, now_ms: int): HidInput? {
+    if packet.request_type != 33 || packet.request != 10 || packet.index != state.iface || packet.length != 0 { return null }
+    if packet.value < 0 || packet.value > 65535 { return null }
+    let target = packet.value % 256
+    if target != 0 && target != state.id { return null }
+    let current = hid_advance(state, now_ms) or return
+    let rate = div(packet.value, 256)
+    let pending = state.idle > 0 && len(state.delivered) > 0 && state.idle * 4 - current.age_ms < 4
+    return { ...current, idle: pending? state.idle: rate, requested: rate }
+}
+
+export fn hid_get_idle(state: HidInput, packet: UsbSetup): int? {
+    if packet.request_type != 161 || packet.request != 2 || packet.index != state.iface { return null }
+    if packet.length != 1 || packet.value != state.id { return null }
+    return state.requested
+}
+
+/// Poll on a host request. The adapter returns true only for acknowledged delivery.
+/// Keep the returned state even when the adapter was busy. Units are four milliseconds.
+export fn hid_poll(state: HidInput, data: int[], now_ms: int, send: fn(int[]): bool): HidPoll? {
+    if !hid_packet_valid(len(data), 64) || len(data) != state.wire_bytes || !valid_octets(data) { return null }
+    if state.id != 0 && data[0] != state.id { return null }
+    let current = hid_advance(state, now_ms) or return
+    let expired = state.idle > 0 && current.age_ms >= state.idle * 4
+    if !expired && data == state.delivered { return { state: current, due: false, sent: false } }
+    if !send(data) { return { state: current, due: true, sent: false } }
+    let next = { ...current, delivered: data, age_ms: 0, idle: state.requested }
+    return { state: next, due: true, sent: true }
+}

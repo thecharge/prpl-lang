@@ -5,6 +5,7 @@ arch = "arm-cortex-m"
 clock_hz = 180_000_000
 ram_bytes = 131_072
 flash_bytes = 524_288
+stack_bytes = 4096
 
 [pins]
 led = { pin = 5, mode = "output", active_low = false, description = "Green user LED LD2 (PA5)" }

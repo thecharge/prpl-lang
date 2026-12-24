@@ -361,6 +361,10 @@ static prpl_val_t pv_iso_semver(const char *raw) {
     return pv_text(copy);
 }
 
+#ifdef PRPL_REGISTRY_DATA
+static prpl_val_t pv_iso_parts(const char *method, const char *raw, const char *other);
+#endif
+
 static prpl_val_t pv_std_iso(const char *method, int argc, const prpl_val_t *argv) {
     const char *raw = argc > 0 ? pv_to_str(argv[0]) : "";
     if (strcmp(method, "email") == 0)
@@ -385,5 +389,9 @@ static prpl_val_t pv_std_iso(const char *method, int argc, const prpl_val_t *arg
         return pv_iso_ip_addr(raw);
     if (strcmp(method, "semver") == 0)
         return pv_iso_semver(raw);
+#ifdef PRPL_REGISTRY_DATA
+    return pv_iso_parts(method, raw, argc > 1 ? pv_to_str(argv[1]) : "");
+#else
     return pv_null();
+#endif
 }

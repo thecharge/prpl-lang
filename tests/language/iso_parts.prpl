@@ -1,0 +1,95 @@
+// Exercise every structured result after invalid input.
+use `std/iso`
+let unknown = iso.country(`ZZ`)
+if unknown is ValidationError {
+    assert(unknown.path == `ZZ`)
+}
+let invalid_mail = iso.email_info(`invalid`)
+if invalid_mail is ValidationError {
+    assert(invalid_mail.path == `email_info`)
+}
+assert((iso.country_code(`zz`) or ``) == `ZZ`)
+assert((iso.currency(`zzz`) or ``) == `ZZZ`)
+assert(iso.e164(`123`) is ValidationError)
+assert(iso.url(`file://local`) is ValidationError)
+assert(iso.ip_addr(`192.0.2.256`) is ValidationError)
+assert(iso.uuid(`not-a-uuid`) is ValidationError)
+let v4id = iso.uuid_info(iso.uuid_v4()) or exit
+let v7id = iso.uuid_info(iso.uuid_v7()) or exit
+assert(v4id.version == 4)
+assert(v7id.version == 7)
+assert(iso.language_tag(`en--GB`) is ValidationError)
+assert(iso.ulid(`80000000000000000000000000`) is ValidationError)
+assert(iso.cidr(`192.0.2.1/33`) is ValidationError)
+assert(iso.mac_addr(`02:00:00-00:00:01`) is ValidationError)
+assert(iso.hostname(`bad-.example`) is ValidationError)
+assert(iso.mime_type(`text/plain; charset=utf-8`) is ValidationError)
+print(iso.language_tag(`ZH-hANT-tw`) or exit)
+print(iso.ulid(`01arz3ndektsv4rrffq69g5fav`) or exit)
+print(iso.cidr(`2001:db8::1/64`) or exit)
+print(iso.mac_addr(`AA-BB-CC-00-01-02`) or exit)
+print(iso.hostname(`Demo.Example`) or exit)
+print(iso.mime_type(`Application/Problem+JSON`) or exit)
+assert(iso.phone(`+999123456789`) is ValidationError)
+assert(iso.phone(`+0123456789`) is ValidationError)
+assert(iso.phone(`+1234567890123456`) is ValidationError)
+assert(iso.iban_info(`DE89370400440532013001`) is ValidationError)
+assert(iso.iban_info(`ZZ39000000000000000001`) is ValidationError)
+assert(iso.bic_info(`COBAZZFF`) is ValidationError)
+assert(iso.bic_info(`COBADE!F`) is ValidationError)
+assert(iso.bic_info(`COBADEFFX`) is ValidationError)
+assert(iso.email_info(`bad..name@example.com`) is ValidationError)
+assert(iso.uuid_info(`550e8400-e29b-91d4-a716-446655440000`) is ValidationError)
+assert(iso.uuid_info(`550e8400-e29b-41d4-0716-446655440000`) is ValidationError)
+assert(iso.url_info(`http:///missing`) is ValidationError)
+assert(iso.ip_info(`2001::a::b`) is ValidationError)
+assert(iso.ip_info(`999.2.3.4`) is ValidationError)
+assert(iso.semver_info(`1.0.0-rc.01`) is ValidationError)
+assert(iso.semver_compare(`1.0.0`, `1.0.0+`) is ValidationError)
+let short = iso.bic_info(`cobadeff`) or exit
+assert(short.branch is null)
+assert((iso.bic(`cobadeff`) or ``) == `COBADEFF`)
+let north = iso.phone(`+12025550123`) or exit
+assert(north.calling_code == `1`)
+let uk = iso.phone(`+442012345678`) or exit
+assert(uk.calling_code == `44`)
+let simple = iso.url_info(`http://example.test?x=?#end`) or exit
+assert(simple.path == ``)
+assert((simple.query or ``) == `x=?`)
+let root = iso.url_info(`https://example.test/`) or exit
+assert(root.query is null)
+let v4 = iso.ip_info(`192.0.2.1`) or exit
+assert(v4.version == 4)
+assert(v4.bytes.len == 4)
+let phone = iso.phone(`+359888001234`) or exit
+let iban = iso.iban_info(`DE89 3704 0044 0532 0130 00`) or exit
+let bic = iso.bic_info(`cobadeffxxx`) or exit
+let mail = iso.email_info(`Billing@EXAMPLE.COM`) or exit
+let id = iso.uuid_info(`550e8400-e29b-41d4-a716-446655440000`) or exit
+let url = iso.url_info(`https://example.test/one/two?currency=EUR#details`) or exit
+let addr = iso.ip_info(`::ffff:192.0.2.1`) or exit
+let release = iso.semver_info(`1.0.0-alpha.8+linux`) or exit
+print(phone.calling_code, phone.national)
+print(iban.country, iban.check_digits, iban.bban)
+print(bic.institution, bic.country, bic.location, bic.branch)
+print(mail.local, mail.domain)
+print(id.version, id.variant)
+print(url.scheme, url.authority, url.path, url.query, url.fragment)
+print(addr.version, addr.bytes)
+print(release.major, release.minor, release.patch, release.prerelease, release.build)
+print(iso.semver_compare(`1.0.0-alpha.8`, `1.0.0-alpha.10`) or exit)
+// expect: zh-Hant-TW
+// expect: 01ARZ3NDEKTSV4RRFFQ69G5FAV
+// expect: 2001:db8::1/64
+// expect: aa:bb:cc:00:01:02
+// expect: demo.example
+// expect: application/problem+json
+// expect: 359 888001234
+// expect: DE 89 370400440532013000
+// expect: COBA DE FF XXX
+// expect: Billing example.com
+// expect: 4 10
+// expect: https example.test /one/two currency=EUR details
+// expect: 6 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 192, 0, 2, 1]
+// expect: 1 0 0 alpha.8 linux
+// expect: -1

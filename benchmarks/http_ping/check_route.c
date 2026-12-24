@@ -36,6 +36,7 @@ static int host_cmp(const char *p, const char *q, size_t n) {
 #define strstr crlf
 #define memchr find_byte
 #define strncasecmp host_cmp
+#include "../../crates/prpl-backend-c11/c_src/http_authority.c"
 #include "../../crates/prpl-backend-c11/c_src/http_fixed.c"
 
 // All four-byte route suffixes in one canonical HTTP frame.

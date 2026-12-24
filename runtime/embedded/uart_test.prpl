@@ -1,0 +1,48 @@
+test `UART wire frame has explicit length, zero bytes and a checked sum` {
+    let frame = uart_frame([0, 126, 255, 0])
+    assert(frame != null, `binary data`)
+    let encoded = frame or return
+    assert(encoded.bytes == [126, 4, 0, 126, 255, 0, 127], `wire bytes`)
+    assert(uart_frame([-1]) == null && uart_frame([256]) == null, `octets`)
+    let large = for i in 0..256 { yield i }
+    assert(uart_frame(large) == null, `oversized`)
+    assert(uart_frame(large[0..255]) != null, `maximum`)
+    assert(uart_open(2) == null, `too little room`)
+}
+
+@integration
+test `UART preserves fragmented packets and retries the unaccepted suffix` {
+    let receiver = uart_open(6)
+    assert(receiver != null, `open`)
+    let rx = receiver or return
+    let invalid = uart_feed(rx, [126, 0, -1])
+    assert(invalid.invalid && invalid.accepted == 0, `atomic rejection`)
+    let first = uart_feed(rx, [126, 2, 0])
+    assert(first.accepted == 3 && !first.full, `partial`)
+    let wait = uart_read(rx, 20, 10, 25)
+    assert(wait.status is UartStatus.Waiting && wait.count == 3, `wait`)
+    let second = uart_feed(rx, [7, 247, 126, 1, 5, 250])
+    assert(second.full && second.accepted == 3, `bounded receive`)
+    let good = uart_read(rx, 20, 10, 26)
+    assert(good.status is UartStatus.Frame && good.payload == [0, 7], `binary payload`)
+    assert(uart_feed(rx, [1, 5, 250]).accepted == 3, `retry remainder`)
+    assert(uart_read(rx, 26, 10, 26).payload == [5], `second frame`)
+}
+
+@e2e
+test `UART deadline expires across wrap and the next valid packet is readable` {
+    let receiver = uart_open(12)
+    assert(receiver != null, `open`)
+    let rx = receiver or return
+    uart_feed(rx, [126, 4, 8])
+    assert(uart_read(rx, 10, 4, 8).status is UartStatus.BadClock, `invalid time preserves queue`)
+    let timeout = uart_read(rx, 4294967294, 4, 2)
+    assert(timeout.status is UartStatus.Timeout && timeout.count == 3, `partial count`)
+    uart_feed(rx, [126, 1, 5, 0, 126, 1, 5, 250])
+    assert(uart_read(rx, 3, 5, 4).status is UartStatus.BadChecksum, `damaged payload`)
+    let next = uart_read(rx, 3, 5, 4)
+    assert(next.status is UartStatus.Frame && next.payload == [5], `recovery`)
+    uart_feed(rx, [126, 100, 126, 0, 0])
+    assert(uart_read(rx, 4, 0, 4).status is UartStatus.BadLength, `oversize`)
+    assert(uart_read(rx, 4, 0, 4).status is UartStatus.Frame, `empty payload`)
+}

@@ -14,7 +14,7 @@ pub fn unknown_module(
         source_line,
         format!("unknown standard module '{module_path}'"),
         "No built-in std/* module has this name.",
-        "Check the module name against the 22 PRPL std/* modules.",
+        "Check the import path in the standard library reference.",
     )
 }
 

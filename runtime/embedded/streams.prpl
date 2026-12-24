@@ -1,0 +1,80 @@
+/// Two moving averages of length rate, sampled once every rate bits.
+/// Return a signed 16-bit sample rounded to the nearest integer, with ties away from zero.
+fn pdm_scale(value: int, rate: int): int {
+    let gain = rate * rate
+    let positive = value < 0? -value: value
+    let scaled = div(positive * 32767 + div(gain, 2), gain)
+    return value < 0? -scaled: scaled
+}
+
+fn pdm_valid(first: int, rate: int, carry: int): bool {
+    if rate < 8 || rate > 256 || rate % 8 != 0 { return false }
+    if first < 0 || first > 9223372036854775807 - div(rate, 8) { return false }
+    let limit = div(rate * (rate - 1), 2)
+    return carry >= -limit && carry <= limit
+}
+
+/// Process one channel of packed pulse density data. Each bit contributes +1 or -1.
+/// first is a byte offset. The adapter returns a byte or a negative value on failure.
+/// Start with carry zero. Advance by rate / 8 bytes only after accepting the sample.
+/// The sink receives the byte offset and PCM value. A refusal leaves carry unchanged.
+export fn pdm_sample(first: int, rate: int, carry: int, low_first: bool, read_byte: fn(int): int, accept: fn(int, int): bool): int? {
+    if !pdm_valid(first, rate, carry) { return null }
+    let count = div(rate, 8)
+    let mut total = 0
+    let mut area = 0
+    for i in 0..count {
+        let data = read_byte(first + i)
+        if data < 0 || data > 255 { return null }
+        let mut mask = low_first? 1: 128
+        for bit in 0..8 {
+            let sign = div(data, mask) % 2 == 0? -1: 1
+            total = total + sign
+            area = area + total
+            mask = low_first? mask * 2: div(mask, 2)
+        }
+    }
+    if !accept(first, pdm_scale(carry + area, rate)) { return null }
+    return rate * total - area
+}
+
+/// The source starts at the first pixel of the update. All source sizes count 16-bit pixels.
+export type PixelRows = { width: int, height: int, stride: int, capacity: int }
+
+/// Send a rectangle to a bounded panel on an 8-bit or 16-bit bus.
+export type DisplayWindow = { x: int, y: int, width: int, height: int, bus_bits: int }
+
+fn rows_fit(source: PixelRows): bool {
+    if source.width <= 0 || source.height <= 0 || source.stride < source.width { return false }
+    if source.capacity < source.width { return false }
+    return source.height - 1 <= div(source.capacity - source.width, source.stride)
+}
+
+fn panel_fits(panel: DisplayWindow, source: PixelRows): bool {
+    if panel.bus_bits != 8 && panel.bus_bits != 16 { return false }
+    if panel.x < 0 || panel.y < 0 || panel.width < panel.x || panel.height < panel.y { return false }
+    return source.width <= panel.width - panel.x && source.height <= panel.height - panel.y
+}
+
+fn panel_pixel(bus: int, x: int, y: int, pixel: int, send: fn(int, int, int): bool): bool {
+    if pixel < 0 || pixel > 65535 { return false }
+    if bus == 16 { return send(x, y, pixel) }
+    if !send(x, y, div(pixel, 256)) { return false }
+    return send(x, y, pixel % 256)
+}
+
+/// Fetch RGB565 words by pixel offset. Emit high byte first on an 8-bit bus.
+/// Return -1 for invalid geometry or the number of complete pixels accepted.
+/// The adapter must reset a partial pixel before retrying an interrupted write.
+export fn display_parallel(panel: DisplayWindow, source: PixelRows, pixel_at: fn(int): int, send: fn(int, int, int): bool): int {
+    if !rows_fit(source) || !panel_fits(panel, source) { return -1 }
+    let mut done = 0
+    for row in 0..source.height {
+        for column in 0..source.width {
+            let pixel = pixel_at(row * source.stride + column)
+            if !panel_pixel(panel.bus_bits, panel.x + column, panel.y + row, pixel, send) { return done }
+            done = done + 1
+        }
+    }
+    return done
+}

@@ -29,7 +29,7 @@ pub fn push_c_runtime_for(out: &mut String, unicode_case: bool) {
         out.push_str(PRPL_VAL_RUNTIME_UNICODE_CASE);
     } else {
         out.push_str(
-            "static prpl_val_t pv_change_case(const char *t, bool u) { (void)u; return pv_text(t); }\n",
+            "static prpl_val_t pv_change_case(prpl_val_t t, bool u) { (void)u; return t; }\n",
         );
     }
     out.push_str(PRPL_VAL_RUNTIME_PART3B_TAIL);

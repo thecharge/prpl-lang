@@ -234,7 +234,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_alpha7_requires_the_exact_rejection_and_a_working_migration(self):
         source = "examples/01_hello.prpl"
-        contract = backtick_contract("v1.0.0-alpha.7")
+        contract = backtick_contract("v1.0.0-alpha.7", previous="v1.0.0-alpha.6")
         self.assertEqual(len(contract), 222)
         expected = contract[source, "1"]
         self.assertEqual(expected, (source, 4))
@@ -257,7 +257,7 @@ class DeliveryTests(unittest.TestCase):
             altered = Path(work) / "changed.csv"
             altered.write_text("source,levels,diagnostic_file,line\n")
             with self.assertRaisesRegex(ValueError, "changed backtick"):
-                backtick_contract("v1.0.0-alpha.7", altered)
+                backtick_contract("v1.0.0-alpha.7", altered, previous="v1.0.0-alpha.6")
 
     def test_failed_coverage_leaves_shared_cargo_outputs_untouched(self):
         with tempfile.TemporaryDirectory() as temp:

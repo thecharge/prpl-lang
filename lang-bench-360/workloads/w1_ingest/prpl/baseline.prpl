@@ -1,0 +1,64 @@
+use `std/mem`
+use `std/bits`
+use `std/text`
+
+type LogEvent = {
+    ts: int,
+    svc: text,
+    lvl: text,
+    lat: int,
+    bytes: int,
+}
+
+fn mix64(x0: int): int {
+    let x1 = bits.xor(x0, bits.shr(x0, 30))
+    let x2 = bits.wrap_mul(x1, -4658895280553007687)
+    let x3 = bits.xor(x2, bits.shr(x2, 27))
+    let x4 = bits.wrap_mul(x3, -7723592293110705685)
+    return bits.xor(x4, bits.shr(x4, 31))
+}
+
+@allow_mutation(`hex string formatting`)
+fn hex64(v: int): text {
+    let digits = `0123456789abcdef`
+    let mut out = ``
+    for i in 0..16 {
+        let shift = (15 - i) * 4
+        let d = bits.and(bits.shr(v, shift), 15)
+        out = out + text.slice(digits, d, d + 1)
+    }
+    return out
+}
+
+@allow_mutation(`streaming aggregation counters`)
+fn run_ingest(path: text) {
+    let mut total = 0
+    let mut matched = 0
+    let mut sum_lat = 0
+    let mut max_lat = 0
+    let mut sum_bytes = 0
+    let mut hash = 1469598103934665603
+
+    for line in read_lines(path) {
+        if text.byte_len(line) == 0 || text.byte_at(line, 0) != 123 { skip }
+        total = total + 1
+        let ev = line as LogEvent or skip
+        if (ev.lvl == `error` || ev.lvl == `warn`) && (ev.svc == `checkout` || ev.svc == `billing`) && ev.lat >= 250 {
+            matched = matched + 1
+            sum_lat = sum_lat + ev.lat
+            if ev.lat > max_lat { max_lat = ev.lat }
+            sum_bytes = sum_bytes + ev.bytes
+            let k = bits.xor(bits.xor(ev.ts, bits.shl(ev.lat, 17)), bits.shl(ev.bytes, 33))
+            hash = bits.xor(hash, mix64(k))
+        }
+    }
+    print(`W1 total={total} matched={matched} sum_lat={sum_lat} max_lat={max_lat} sum_bytes={sum_bytes} hash={hex64(hash)}`)
+}
+
+export fn main(args: text[]) {
+    if len(args) < 1 { exit `usage: w1 <ndjson>` }
+    mem.limit(32<MB>) {
+        run_ingest(args[0])
+        return true
+    } or exit `memory limit exceeded`
+}

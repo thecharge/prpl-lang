@@ -1,0 +1,4 @@
+# Fast parallel linking via mold 3.x (falls back automatically when explicit RUSTFLAGS are set,
+# such as reproducible release builds in scripts/build_release_cli.sh).
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]

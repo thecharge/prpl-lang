@@ -48,6 +48,7 @@ fn assignment_and_slice_visitors_keep_semantics_and_source_order() {
         assert_eq!(assign.binary(), binary);
     }
     let int = |value| Expr::Int {
+        unsigned_pattern: false,
         value,
         unit: None,
         line: 1,

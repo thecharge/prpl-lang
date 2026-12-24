@@ -4,6 +4,71 @@ pub use crate::compliance::{ComplianceConfig, ComplianceOverrides};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Execution settings for source directories, including unpublished local programs.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RuntimeSettings {
+    /// Optional local identity. Publishing uses the complete package metadata.
+    pub package: Option<RuntimeIdentity>,
+    /// Validate importer grants even for unpublished local packages.
+    #[serde(default)]
+    pub dependencies: BTreeMap<String, DepSpec>,
+    /// Validate source declarations before any dependency resolution.
+    #[serde(default)]
+    pub registries: BTreeMap<String, String>,
+    /// Optional source rewrites.
+    #[serde(default)]
+    pub mirrors: BTreeMap<String, String>,
+    /// Environment binding names for authenticated sources.
+    #[serde(default)]
+    pub auth: BTreeMap<String, AuthEnvConfig>,
+    /// Optional memory contract.
+    #[serde(default)]
+    pub memory: MemoryContract,
+    /// A missing network grant never authorizes an NTP request.
+    #[serde(default)]
+    pub capabilities: Capabilities,
+    /// No implicit time server.
+    pub ntp: Option<crate::ntp::Endpoint>,
+    /// Local compliance checks.
+    #[serde(default)]
+    pub compliance: ComplianceOverrides,
+    /// Optional `[mutation]` configuration.
+    #[serde(default)]
+    pub mutation: Option<MutationConfig>,
+}
+
+/// The runtime needs the owner name without a publishing version.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RuntimeIdentity {
+    /// A source file relative to the package root.
+    pub entry: Option<String>,
+    /// Local package name for backend assignment.
+    pub name: Option<String>,
+    /// Optional `SemVer` 2.0.0 version string.
+    pub version: Option<String>,
+    /// Optional package edition.
+    pub edition: Option<String>,
+    /// Optional compatible PRPL compiler/spec version range.
+    pub prpl: Option<String>,
+    /// Optional progressive language level (`1`, `2`, or `3`).
+    pub level: Option<u8>,
+    /// Repository location, if supplied.
+    pub repository: Option<String>,
+    /// Project homepage, if supplied.
+    pub homepage: Option<String>,
+}
+
+impl RuntimeSettings {
+    /// Owner override followed by the cluster's backend.
+    pub fn assigned<'a>(&self, cluster: &'a crate::cluster::ClusterConfig) -> &'a str {
+        self.package
+            .as_ref()
+            .and_then(|p| p.name.as_ref())
+            .and_then(|name| cluster.memory.packages.get(name))
+            .unwrap_or(&cluster.memory.backend)
+    }
+}
+
 /// Complete parsed `pkg.toml` manifest.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Manifest {
@@ -21,6 +86,9 @@ pub struct Manifest {
     /// Optional `[capabilities]` required OS/runtime capabilities.
     #[serde(default)]
     pub capabilities: Capabilities,
+    /// Optional host-first wall clock sampling policy. Absence disables network time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ntp: Option<crate::ntp::Endpoint>,
     /// Optional `[compliance]` static gate configuration.
     #[serde(default)]
     pub compliance: ComplianceOverrides,
@@ -46,8 +114,30 @@ pub struct Manifest {
     /// Optional `[spell]` built-in spell checker dictionary and exclusion settings.
     #[serde(default)]
     pub spell: crate::spell::SpellConfig,
+    /// Optional `[mutation]` test exclusion settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mutation: Option<MutationConfig>,
     /// Optional `[workspace]` monorepo configuration.
     pub workspace: Option<WorkspaceConfig>,
+}
+
+/// Optional `[mutation]` manifest section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MutationConfig {
+    /// Source lines excluded from mutation testing (`[[mutation.exclude]]`).
+    #[serde(default)]
+    pub exclude: Vec<MutationExclude>,
+}
+
+/// One `[[mutation.exclude]]` entry in `pkg.toml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MutationExclude {
+    /// Relative source file path.
+    pub file: String,
+    /// 1-based line number.
+    pub line: usize,
+    /// Mandatory plain-English reason for exclusion.
+    pub reason: String,
 }
 
 /// Safe environment-variable authentication configuration (`[auth.<name>]`).
@@ -75,6 +165,9 @@ pub struct BuildConfig {
     pub backend: Option<String>,
     /// Optional path to an external MCU board definition TOML (e.g. `"boards/esp32c3_devkitm1.toml"`).
     pub board: Option<String>,
+    /// Application-required extern symbols, keyed by port in the selected board definition.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub drivers: BTreeMap<String, Vec<String>>,
 }
 
 /// `[package]` metadata section.
@@ -84,6 +177,12 @@ pub struct PackageMeta {
     pub name: String,
     /// Strict `SemVer` 2.0.0 version string.
     pub version: String,
+    /// Optional source file relative to the package root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<String>,
+    /// Optional language edition (e.g. `"2026"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<String>,
     /// Compatible PRPL compiler/spec version range (e.g. `">=1.0, <2.0"`).
     pub prpl: Option<String>,
     /// Progressive language level (`1`, `2`, or `3`).
@@ -290,6 +389,9 @@ pub struct MemoryContract {
     /// Isolation mode: `"shared_owner_table"` or `"isolated_arena"`.
     #[serde(default = "default_isolation")]
     pub isolation: String,
+    /// Optional package memory budget (e.g. `"4MB"`, `"64MB"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<String>,
 }
 
 impl Default for MemoryContract {
@@ -301,6 +403,7 @@ impl Default for MemoryContract {
             spill_policy: default_spill_allow(),
             pointer_bits: default_pointer_any(),
             isolation: default_isolation(),
+            limit: None,
         }
     }
 }
@@ -349,9 +452,10 @@ fn default_isolation() -> String {
 /// `[capabilities]` manifest declaration (`S-PKG-26..29`).
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Capabilities {
     /// Filesystem level: `"none"`, `"read"`, or `"write"`.
-    #[serde(default = "default_fs_none")]
+    #[serde(default = "default_fs_none", deserialize_with = "filesystem_level")]
     pub fs: String,
     /// Network access permission.
     #[serde(default)]
@@ -391,6 +495,57 @@ fn default_fs_none() -> String {
     "none".to_owned()
 }
 
+fn filesystem_level<'de, D: serde::Deserializer<'de>>(input: D) -> Result<String, D::Error> {
+    let level = String::deserialize(input)?;
+    match level.as_str() {
+        "none" | "read" | "write" => Ok(level),
+        value => Err(serde::de::Error::unknown_variant(
+            value,
+            &["none", "read", "write"],
+        )),
+    }
+}
+
+impl Capabilities {
+    /// Restrict every operation to the authority shared by both policies.
+    #[must_use]
+    pub fn intersection(&self, other: &Self) -> Self {
+        let both = |op| self.permits(op) && other.permits(op);
+        let fs = if both("fs:write") {
+            "write".to_owned()
+        } else if both("fs:read") {
+            "read".to_owned()
+        } else {
+            default_fs_none()
+        };
+        Self {
+            fs,
+            net: self.net && other.net,
+            exec: self.exec && other.exec,
+            env: self.env && other.env,
+            ffi: self.ffi && other.ffi,
+            gpu: self.gpu && other.gpu,
+            stage: self.stage && other.stage,
+        }
+    }
+
+    /// Resolve a catalog requirement against the operations granted to one package.
+    #[must_use]
+    pub fn permits(&self, requirement: &str) -> bool {
+        match requirement {
+            "fs:read" => matches!(self.fs.as_str(), "read" | "write"),
+            "fs:write" => self.fs == "write",
+            "net" => self.net,
+            "exec" => self.exec,
+            "env" => self.env,
+            "ffi" => self.ffi,
+            "gpu" => self.gpu,
+            "stage" => self.stage,
+            _ => false,
+        }
+    }
+}
+
 /// One entry in `[dependencies]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -417,6 +572,11 @@ impl DepSpec {
 /// Detailed dependency specification supporting registry, path, git, attenuation, and freeze.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DetailedDep {
+    /// Optional renamed package name (`dep = { package = "actual", ... }`).
+    pub package: Option<String>,
+    /// Inherit dependency specification from `[workspace.dependencies]`.
+    #[serde(default)]
+    pub workspace: bool,
     /// Minimum `SemVer` version string.
     pub version: Option<String>,
     /// Local filesystem path.
@@ -465,6 +625,9 @@ pub struct WorkspaceConfig {
     /// Relative paths of workspace member packages.
     #[serde(default)]
     pub members: Vec<String>,
+    /// Shared dependencies inherited via `workspace = true`.
+    #[serde(default)]
+    pub dependencies: BTreeMap<String, DepSpec>,
     /// Non-loosening workspace compliance floor.
     pub compliance: Option<ComplianceOverrides>,
     /// Non-loosening workspace license policy.

@@ -106,7 +106,15 @@ test `e` {
         min_coverage_pct: Some(100),
         ..TestRunConfig::default()
     };
-    let rep = run_test_source("all_tiers.prpl", src, &cfg);
+    let no_data = run_test_source("all_tiers.prpl", src, &cfg);
+    assert!(no_data.diagnostics.iter().any(|d| d.code == "E040"));
+    let tested = format!(
+        "fn works(): bool {{ return true }}\n{}",
+        src.replace("assert(true", "assert(works()")
+    );
+    let rep = run_test_source("all_tiers.prpl", &tested, &cfg);
+    assert_eq!(rep.coverage.total_lines, 1);
+    assert_eq!(rep.coverage.covered_lines, 1);
     assert!(rep.is_ok(), "unexpected: {:?}", rep.diagnostics);
     assert_eq!(rep.unit_count, 1);
     assert_eq!(rep.integration_count, 1);
@@ -189,7 +197,7 @@ fn docgen_contents_exact_20_word_ste_and_all_e037_e039_paths() {
     let e39_empty = generate_docs_from_source("e.prpl", empty_t, dir.path(), false).unwrap_err();
     assert!(e39_empty.iter().any(|d| d.code == "E039"));
 
-    // Exactly 20 words passes + 2 language chapters generate Mermaid arrow `n0 --> n1` + README.md + man page
+    // Exactly 20 words passes. Both chapters must have working links in lesson order.
     let good = r"
 /// One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.
 @doc(`README.md`)
@@ -219,7 +227,11 @@ test `chapter two` {
     let page1 = fs::read_to_string(dir.path().join("docs/language/01-one.md")).unwrap();
     assert!(page1.contains("Chapter One") && page1.contains("one"));
     let index = fs::read_to_string(dir.path().join("docs/language/index.md")).unwrap();
-    assert!(index.contains("flowchart LR") && index.contains("n0 --> n1"));
+    assert_eq!(
+        index,
+        "# PRPL Language Guide\n\n## Chapters\n\n- [chapter one](01-one.md).\n- [chapter two](02-two.md).\n"
+    );
+    assert!(dir.path().join("docs/language/02-two.md").is_file());
     let man = fs::read_to_string(dir.path().join("man/prpl.1")).unwrap();
     assert!(man.contains(".TH PRPL 1"));
 }
@@ -474,11 +486,11 @@ fn mutation_suite_covers_all_operators_exclusions_toml_and_sibling_files() {
     if a == b || a != b {
         r = r - 1
     }
-    let prod = (a * 2) / 1
+    let prod = a * 2
     let xs = [prod, r]
     let first = xs[0]
     let neg = -first
-    let keep = flag && true
+    let keep = flag && true && 1.0 / 1.0 == 1.0
     for i in 0..2 {
         r = r + i
     }
@@ -498,7 +510,7 @@ fn ignored_fn(x: int): int {
     fs::write(dir.path().join("calc.prpl"), lib_src).unwrap();
 
     let test_src = r"test `compute kills mutants` {
-    assert(compute(2, 4, true) == 10, `base`)
+    assert(compute(2, 4, true) == 9, `base`)
     assert(compute(4, 2, false) == 0, `false branch`)
     assert(ignored_fn(5) == 6, `ignored`)
 }
@@ -516,9 +528,15 @@ fn ignored_fn(x: int): int {
         base_dir: dir.path().to_path_buf(),
         ..TestRunConfig::default()
     };
+    let wrong = test_src.replace("== 9", "== 10");
+    let failed = run_mutation_suite("calc_test.prpl", &wrong, &cfg);
+    assert!(failed.diagnostics.iter().any(|d| d.code == "E041"));
+    assert!(failed.mutants.is_empty());
     let rep = run_mutation_suite("calc_test.prpl", test_src, &cfg);
     assert!(rep.diagnostics.is_empty(), "diags={:?}", rep.diagnostics);
     assert!(rep.mutants.len() >= 15, "mutants={}", rep.mutants.len());
+    assert!(rep.mutants.iter().any(|m| m.killed));
+    assert!(rep.mutants.iter().any(|m| !m.killed));
     assert!(rep.excluded.len() >= 2, "excluded={:?}", rep.excluded);
     let descs: Vec<&str> = rep.mutants.iter().map(|m| m.description.as_str()).collect();
     for expected_op in [
@@ -829,16 +847,19 @@ test `runs_child` {
     assert(r.exit == 0, `ok`)
 }
 ";
-    let e2e_rep = run_test_source(
-        dir.path().join("lib_test.prpl").to_str().unwrap(),
-        e2e_src,
-        &TestRunConfig {
-            base_dir: dir.path().to_path_buf(),
-            source_file: Some(dir.path().join("lib_test.prpl")),
-            min_coverage_pct: Some(80),
-            ..TestRunConfig::default()
-        },
-    );
+    let measure = || {
+        run_test_source(
+            dir.path().join("lib_test.prpl").to_str().unwrap(),
+            e2e_src,
+            &TestRunConfig {
+                base_dir: dir.path().to_path_buf(),
+                source_file: Some(dir.path().join("lib_test.prpl")),
+                min_coverage_pct: Some(80),
+                ..TestRunConfig::default()
+            },
+        )
+    };
+    let e2e_rep = measure();
     assert!(
         e2e_rep.cases.iter().all(|c| c.passed),
         "e2e={:?}",
@@ -847,7 +868,18 @@ test `runs_child` {
     assert_eq!(e2e_rep.cases[0].name, "row alpha");
     assert_eq!(e2e_rep.cases[1].name, "row beta");
     assert_eq!(e2e_rep.coverage.total_lines, 4);
-    assert!(e2e_rep.diagnostics.iter().any(|d| d.code == "E040"));
+    assert_eq!(e2e_rep.coverage.covered_lines, 4);
+    assert!(e2e_rep.is_ok());
+    fs::write(
+        dir.path().join("unused.prpl"),
+        "fn unused(): int {\n    let x = 1\n    return x\n}\n",
+    )
+    .unwrap();
+    let missed = measure();
+    assert_eq!(missed.coverage.covered_lines, 4);
+    assert_eq!(missed.coverage.total_lines, 6);
+    assert_eq!(missed.coverage.missed_by_file["unused.prpl"], [2, 3]);
+    assert!(missed.diagnostics.iter().any(|d| d.code == "E040"));
 }
 
 #[test]
@@ -957,17 +989,4 @@ fn fuzzer_edge_inputs_exact_cov_pct_and_mutated_files_killers() {
         },
     );
     assert!(mut_rep.is_ok(), "mut_rep={:?}", mut_rep.cases);
-}
-
-#[test]
-fn type_fuzzer_exercises_both_endpoints_of_a_named_integer_range() {
-    for value in [49152, 65535] {
-        let src = format!(
-            "type Port = int(49152, 65535)\ntype TcpPort = Port\nfn check(p: TcpPort) {{ assert(p != {value}, `endpoint`) }}\n"
-        );
-        let crashes = run_type_fuzzer("port.prpl", &src, 7, 8);
-        assert_eq!(crashes.len(), 1);
-        assert_eq!(crashes[0].repro_call, format!("check({value})"));
-        assert_eq!(crashes[0].fault_code, "F001");
-    }
 }

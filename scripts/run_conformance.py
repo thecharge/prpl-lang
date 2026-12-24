@@ -10,8 +10,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from conformance_contracts import check_effects, compare_engines, check_controls
-from conformance_inputs import Candidate, SUITE, digest, inventory, isolated_suite
+from conformance_contracts import check_effects, compare_engines, check_controls, compare_tests
+from conformance_inputs import Candidate, SUITE, digest, inventory, isolated_suite, paired_tests
 from conformance_reference import verify_reference
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,10 +65,14 @@ def run_case(path, tree, differential, candidate, environment, command) -> dict:
     if h.get("level"):
         args += ["--level", h["level"]]
     args += h.get("args", "").split()
-    result = invoke(cmd, *flags, *args)
+    comparison = None
+    if differential and cmd == "test":
+        result, native = paired_tests(candidate, tree, env, path, args[1:])
+        comparison = compare_tests(result, native)
+    else:
+        result = invoke(cmd, *flags, *args)
     problems = check_output(result, h, path, invoke)
     check_effects(path, src, result, invoke, h)
-    comparison = None
     if differential and cmd == "run":
         comparison = compare_engines(path, result, invoke(cmd, *args), h)
     return {"file": str(path.relative_to(tree)), "command": cmd, "comparison": comparison,
@@ -168,7 +172,7 @@ def main() -> int:
     differential = "--differential" in sys.argv
     expected = os.environ.get("PRPL_COMPILER_SHA256") or digest(PRPL_BIN)
     cases = inventory(SUITE)
-    paired = sum(command == "run" for command in cases.values())
+    paired = sum(command in {"run", "test"} for command in cases.values())
     results = run_cases(differential, Candidate(PRPL_BIN, expected))
     compared = Counter(r["comparison"] for r in results if r.get("comparison"))
     if differential:

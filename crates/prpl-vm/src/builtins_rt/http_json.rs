@@ -60,8 +60,8 @@ impl Budget<'_> {
         Ok(())
     }
     fn text<E: Error>(&mut self, s: &str) -> Result<(), E> {
-        if s.contains('\0') || s.len() > STREAM_CHUNK_BYTES {
-            self.exhausted = s.len() > STREAM_CHUNK_BYTES;
+        if s.len() > STREAM_CHUNK_BYTES {
+            self.exhausted = true;
             return Err(E::custom(prpl_diag::native::INVALID_JSON_STRING));
         }
         self.charge(s.len() as u64 * 8 + 128)
@@ -96,7 +96,7 @@ impl<'de> Visitor<'de> for &mut Budget<'_> {
     }
     fn visit_str<E: Error>(self, s: &str) -> Result<Value, E> {
         self.text(s)?;
-        Ok(Value::Text(s.into()))
+        Ok(Value::JsonText(s.into()))
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
         self.charge(CONTAINER_BYTES)?;

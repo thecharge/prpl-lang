@@ -65,6 +65,8 @@ fn optimizer_preserves_overflow_and_div_by_zero_faults() {
     let checked = check_program(&parsed.program, "fault.prpl");
     let mut pir = lower_program(&parsed.program, &checked);
     pir.main_stmts.push(PirStmt::Let {
+        input: None,
+        array: None,
         name: "ovf".to_owned(),
         ty: Ty::Int,
         value: PirExpr::Binary {
@@ -72,9 +74,12 @@ fn optimizer_preserves_overflow_and_div_by_zero_faults() {
             left: Box::new(PirExpr::Int(i64::MAX)),
             right: Box::new(PirExpr::Int(1)),
             ty: Ty::Int,
+            line: 1,
         },
     });
     pir.main_stmts.push(PirStmt::Let {
+        input: None,
+        array: None,
         name: "div0".to_owned(),
         ty: Ty::Int,
         value: PirExpr::Binary {
@@ -82,6 +87,7 @@ fn optimizer_preserves_overflow_and_div_by_zero_faults() {
             left: Box::new(PirExpr::Int(10)),
             right: Box::new(PirExpr::Int(0)),
             ty: Ty::Int,
+            line: 1,
         },
     });
 
@@ -110,10 +116,12 @@ fn bounds_elimination_and_stream_fusion_work() {
     let checked = check_program(&parsed.program, "bounds.prpl");
     let mut pir = lower_program(&parsed.program, &checked);
     pir.main_stmts.push(PirStmt::ForRange {
+        inclusive: false,
         var: "i".to_owned(),
         start: PirExpr::Int(0),
         end: PirExpr::Int(4),
         body: vec![PirStmt::Expr(PirExpr::Index {
+            line: 1,
             base: Box::new(PirExpr::Var("xs".to_owned(), Ty::Int)),
             index: Box::new(PirExpr::Var("i".to_owned(), Ty::Int)),
             ty: Ty::Int,
@@ -283,20 +291,25 @@ for j in 0..(1 + 2) {
             left: Box::new(PirExpr::Var("idx".to_owned(), Ty::Int)),
             right: Box::new(PirExpr::Int(10)),
             ty: Ty::Bool,
+            line: 1,
         },
-        message: "in bounds".to_owned(),
+        message: PirExpr::Text("in bounds".to_owned()),
         line: 1,
     });
     pir.main_stmts.push(PirStmt::Expr(PirExpr::Binary {
+        line: 1,
         op: BinOp::Add,
         left: Box::new(PirExpr::Index {
+            line: 1,
             base: Box::new(PirExpr::Var("xs".to_owned(), Ty::Int)),
             index: Box::new(PirExpr::Var("idx".to_owned(), Ty::Int)),
             ty: Ty::Int,
         }),
         right: Box::new(PirExpr::Unary {
+            line: 1,
             op: prpl_syntax::ast::UnaryOp::Neg,
             expr: Box::new(PirExpr::Index {
+                line: 1,
                 base: Box::new(PirExpr::Var("xs".to_owned(), Ty::Int)),
                 index: Box::new(PirExpr::Var("idx".to_owned(), Ty::Int)),
                 ty: Ty::Int,

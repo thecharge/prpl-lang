@@ -1,0 +1,128 @@
+use `std/queue`
+
+fn unexpected_step(op: BusOp, value: int): int {
+    assert(false, `invalid input reached the adapter`)
+    return -4
+}
+
+fn trace_step(trace: Ring<int>, op: BusOp, value: int): int {
+    if op is BusOp.I2cStartWrite { queue.push(trace, value * 2) }
+    if op is BusOp.I2cWrite { queue.push(trace, value) }
+    if op is BusOp.I2cRestartRead { queue.push(trace, value * 2 + 1) }
+    if op is BusOp.I2cStop { queue.push(trace, -3) }
+    if op is BusOp.I2cReadAck {
+        queue.push(trace, -1)
+        return 0
+    }
+    if op is BusOp.I2cReadLast {
+        queue.push(trace, -2)
+        return 255
+    }
+    return 0
+}
+
+test `bus validation precedes any adapter call` {
+    for address in [-1, 0, 7, 120, 128] {
+        assert(i2c_register_read(address, [0], 1, unexpected_step).status is BusStatus.Invalid, `address`)
+    }
+    assert(i2c_register_read(8, [], 1, unexpected_step).status is BusStatus.Invalid, `prefix`)
+    assert(i2c_register_read(8, [256], 1, unexpected_step).status is BusStatus.Invalid, `register width`)
+    assert(i2c_register_read(8, [0], 65536, unexpected_step).status is BusStatus.Invalid, `read size`)
+    assert(i2c_register_read(8, [0], 0, unexpected_step).status is BusStatus.Invalid, `empty`)
+    assert(spi_transfer(-1, [1], unexpected_step).status is BusStatus.Invalid, `negative mode`)
+    assert(spi_transfer(4, [1], unexpected_step).status is BusStatus.Invalid, `invalid mode`)
+    assert(spi_transfer(0, [], unexpected_step).status is BusStatus.Invalid, `empty buffer`)
+    assert(spi_transfer(0, [0, -1], unexpected_step).status is BusStatus.Invalid, `negative octet`)
+}
+
+@integration
+test `I2C combined read keeps bus ownership until the last byte` {
+    let events: Ring<int> = queue.ring(16)
+    let result = i2c_register_read(119, [18, 52], 2, (op, value) => trace_step(events, op, value))
+    assert(result.status is BusStatus.Ok && result.cleanup is BusStatus.Ok, `complete`)
+    assert(result.bytes == [0, 255], `data`)
+    assert(queue.items(events) == [238, 18, 52, 239, -1, -2, -3], `start register restart ACK NACK STOP`)
+}
+
+fn loop_byte(op: BusOp, value: int): int {
+    if op is BusOp.SpiExchange { return value }
+    return 0
+}
+
+@e2e
+test `SPI exchanges arbitrary binary data in each mode` {
+    for mode in 0..4 {
+        let reply = spi_transfer(mode, [0, 128, 255], loop_byte)
+        assert(reply.status is BusStatus.Ok && reply.cleanup is BusStatus.Ok, `transfer`)
+        assert(reply.bytes == [0, 128, 255], `loopback`)
+    }
+}
+
+fn failing_target(trace: Ring<int>, fail_at: int, code: int, op: BusOp, value: int): int {
+    let reply = trace_step(trace, op, value)
+    if queue.len(trace) == fail_at { return code }
+    return reply
+}
+
+@integration
+test `I2C reports partial data and never sends STOP after losing arbitration` {
+    let lost: Ring<int> = queue.ring(8)
+    let bus = i2c_register_read(8, [16], 1, (op, n) => failing_target(lost, 2, -3, op, n))
+    assert(bus.status is BusStatus.Lost && queue.items(lost) == [16, 16], `lost at register`)
+    let wait: Ring<int> = queue.ring(8)
+    let late = i2c_register_read(8, [16], 2, (op, n) => failing_target(wait, 5, -2, op, n))
+    assert(late.status is BusStatus.Timeout && late.bytes == [0], `partial`)
+    assert(queue.items(wait) == [16, 16, 17, -1, -2, -3], `cleanup on timeout`)
+    let bad: Ring<int> = queue.ring(8)
+    let fault = i2c_register_read(8, [16], 1, (op, n) => failing_target(bad, 4, 256, op, n))
+    assert(fault.status is BusStatus.Fault && fault.bytes == [], `reject adapter overflow`)
+}
+
+@e2e
+test `I2C refuses each command phase and then reads again on the same adapter` {
+    for index in 1..4 {
+        let events: Ring<int> = queue.ring(16)
+        let first = i2c_register_read(48, [0], 1, (op, n) => failing_target(events, index, -1, op, n))
+        assert(first.status is BusStatus.Refused && first.cleanup is BusStatus.Ok, `refused`)
+        assert(queue.len(events) == index + 1 && queue.items(events)[index] == -3, `single STOP`)
+        let next = i2c_register_read(48, [0], 1, (op, n) => failing_target(events, index, -1, op, n))
+        assert(next.status is BusStatus.Ok && next.bytes == [255], `recovered`)
+    }
+}
+
+fn spi_target(trace: Ring<int>, fail: int, release: int, op: BusOp, value: int): int {
+    if op is BusOp.SpiConfigure { queue.push(trace, -10 - value) }
+    if op is BusOp.SpiSelect { queue.push(trace, -20) }
+    if op is BusOp.SpiExchange { queue.push(trace, value) }
+    if op is BusOp.SpiRelease {
+        queue.push(trace, -30)
+        return release
+    }
+    if queue.len(trace) == fail { return -2 }
+    return loop_byte(op, value)
+}
+
+@integration
+test `SPI setup, select and cleanup failures have distinct effects` {
+    let setup: Ring<int> = queue.ring(8)
+    let invalid = spi_transfer(2, [1], (op, n) => spi_target(setup, 1, 0, op, n))
+    assert(invalid.status is BusStatus.Timeout && queue.items(setup) == [-12], `never selected`)
+    let select: Ring<int> = queue.ring(8)
+    let failed = spi_transfer(3, [0], (op, n) => spi_target(select, 2, -4, op, n))
+    assert(failed.status is BusStatus.Timeout && failed.cleanup is BusStatus.Fault, `both failures`)
+    assert(queue.items(select) == [-13, -20, -30], `release attempted`)
+    let end: Ring<int> = queue.ring(8)
+    let stuck = spi_transfer(0, [1], (op, n) => spi_target(end, 0, -4, op, n))
+    assert(stuck.status is BusStatus.Fault && stuck.bytes == [1], `release failure`)
+}
+
+@e2e
+test `SPI releases chip select on a partial exchange and recovers` {
+    let events: Ring<int> = queue.ring(16)
+    let first = spi_transfer(1, [5, 6, 7], (op, n) => spi_target(events, 4, 0, op, n))
+    assert(first.status is BusStatus.Timeout && first.bytes == [5], `partial buffer`)
+    assert(first.cleanup is BusStatus.Ok && queue.items(events) == [-11, -20, 5, 6, -30], `release once`)
+    let next = spi_transfer(3, [0, 255], (op, n) => spi_target(events, 4, 0, op, n))
+    assert(next.status is BusStatus.Ok && next.bytes == [0, 255], `retry`)
+    assert(queue.items(events) == [-11, -20, 5, 6, -30, -13, -20, 0, 255, -30], `full trace`)
+}

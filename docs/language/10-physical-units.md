@@ -19,7 +19,7 @@ test `Physical Units and Native Decimal Equations` {
     let speed = dist / elapsed
     let exact = 0.10d + 0.20d
     let invoice = (19.99d * 3) * (1 + 0.08d)
-    let quad = 1.5d + 2.5d^2
+    let quad = 1.5d + 2.5d ^ 2
     assert(speed == 10.0<m/s>, `meters divided by seconds equals m/s`)
     assert(exact == 0.3d && invoice == 64.7676d && quad == 7.75d, `exact base-10 math`)
     print(`speed={speed} exact={exact} invoice={invoice} quad={quad}`)
@@ -32,4 +32,4 @@ Output:
 speed=10.0 m/s exact=0.30 invoice=64.7676 quad=7.75
 ```
 
-Verified test: `Physical Units and Native Decimal Equations` (`b8d28d4aad90`).
+Verified test: `Physical Units and Native Decimal Equations` (`7c511cbe9370`).

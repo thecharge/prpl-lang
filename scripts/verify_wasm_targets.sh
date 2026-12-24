@@ -29,6 +29,8 @@ CASES=(
   "tests/language/conformance/cases/queue_ring.prpl"
   "tests/wasm/board_cap.prpl"
   "tests/wasm/fn_closures.prpl"
+  "tests/wasm/nested_validation.prpl"
+  "tests/wasm/reduction_fault.prpl"
 )
 
 python3 - "$ROOT_DIR" "$PRPL_BIN" "$TMP_DIR" "${CASES[@]}" <<'PY'
@@ -41,8 +43,8 @@ prpl_bin = sys.argv[2]
 tmp = Path(sys.argv[3])
 cases = sys.argv[4:]
 
-if len(cases) != 12 or len(set(cases)) != 12:
-    raise SystemExit("Expected 12 distinct WASM fixtures")
+if len(cases) != 14 or len(set(cases)) != 14:
+    raise SystemExit("Expected 14 distinct WASM fixtures")
 for case in cases:
     if not (root / case).is_file():
         raise SystemExit(f"Missing WASM fixture: {case}")
@@ -66,8 +68,12 @@ for idx, rel in enumerate(cases):
     )
 
     if rel.startswith("tests/wasm/"):
-        expected = [line.removeprefix("// expect: ") for line in src.read_text().splitlines() if line.startswith("// expect: ")]
-        assert expected and vm.returncode == 0 and vm.stdout.splitlines() == expected, (rel, vm)
+        lines = src.read_text().splitlines()
+        expected = [line.removeprefix("// expect: ") for line in lines if line.startswith("// expect: ")]
+        faults = [line.removeprefix("// fault: ") for line in lines if line.startswith("// fault: ")]
+        assert (expected or faults) and len(faults) <= 1, rel
+        assert vm.returncode == (2 if faults else 0), (rel, vm)
+        assert vm.stdout.splitlines() == expected and vm.stderr.splitlines() == faults, (rel, vm)
     wasi_out = tmp / f"{idx}_{name}.wasi.wasm"
     subprocess.run(
         [prpl_bin, "build", "--level", level, str(src), "--target", "wasm32-wasip2", "-o", str(wasi_out)],
@@ -77,11 +83,14 @@ for idx, rel in enumerate(cases):
         ["docker", "run", "--rm", "--label", "io.prpl.release=" + os.environ.get("PRPL_RELEASE_ID", "standalone"), "-v", f"{tmp}:{tmp}:ro", toolchain_image, "wasmtime", str(wasi_out)],
         capture_output=True, text=True, check=False
     )
-    assert (wt.returncode == 0) == (vm.returncode == 0), (
+    assert wt.returncode == vm.returncode, (
         f"wasmtime exit mismatch on {rel}: wasmtime={wt.returncode} vm={vm.returncode} err={wt.stderr}"
     )
     assert wt.stdout == vm.stdout, (
         f"wasmtime stdout mismatch on {rel}:\n  wasmtime={wt.stdout!r}\n  vm={vm.stdout!r}"
+    )
+    assert wt.stderr == vm.stderr, (
+        f"wasmtime stderr mismatch on {rel}:\n  wasmtime={wt.stderr!r}\n  vm={vm.stderr!r}"
     )
     wasi_passed += 1
 
@@ -95,6 +104,7 @@ for idx, rel in enumerate(cases):
         "wasm": str(br_out),
         "expected_exit": vm.returncode,
         "expected_stdout": vm.stdout,
+        "expected_stderr": vm.stderr,
     })
 
 manifest_path = tmp / "browser_manifest.json"

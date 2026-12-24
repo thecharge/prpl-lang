@@ -182,7 +182,10 @@ impl LspServer {
         if self.docs.get(&uri).is_some_and(|prev| prev == &text) {
             return Vec::new();
         }
-        // L5: analyze only the edited buffer on keystrokes; dependents refresh on save/open/close.
+        if crate::spelling::file_path(&uri).is_some_and(|p| crate::project::is_manifest(&p)) {
+            return self.update_doc(&uri, text);
+        }
+        // L5: analyze only the edited PRPL buffer on keystrokes.
         self.docs.insert(uri.clone(), text.clone());
         self.analyze_buffer(&uri, &text)
     }
@@ -215,11 +218,16 @@ impl LspServer {
         let Some(changed) = crate::spelling::file_path(uri) else {
             return Vec::new();
         };
+        let edits = crate::project::manifest_edits(&self.docs);
         let dependents: Vec<_> = self
             .docs
             .iter()
             .filter(|(name, _)| {
                 crate::spelling::file_path(name).is_some_and(|entry| {
+                    if crate::project::is_manifest(&changed) {
+                        return !crate::project::is_manifest(&entry)
+                            && self.spelling.affected_by_manifest(&entry, &changed, &edits);
+                    }
                     prpl_pkg::project::sibling(&entry, &changed)
                         && self.spelling.has_manifest(&entry)
                 })
@@ -280,6 +288,20 @@ impl LspServer {
     }
 
     fn on_definition(&self, params: &Value) -> Value {
+        let uri = doc_uri(params);
+        if let Some(text) = self.docs.get(&uri)
+            && let Some(location) = crate::imports::definition(&uri, text, &params["position"])
+        {
+            return location;
+        }
+        if let Some(text) = self.docs.get(&uri)
+            && let Some(location) =
+                crate::complete::projected_definition(&uri, text, &params["position"], || {
+                    self.spelling.scope(&self.docs, &uri)
+                })
+        {
+            return location;
+        }
         let Some(word) = self.word_from_params(params) else {
             return Value::Null;
         };
@@ -292,6 +314,12 @@ impl LspServer {
             return Value::Null;
         };
         let new_name = params["newName"].as_str().unwrap_or("");
+        let uri = doc_uri(params);
+        if let Some(text) = self.docs.get(&uri)
+            && let Some(edit) = crate::imports::rename(&uri, text, &params["position"], new_name)
+        {
+            return edit;
+        }
         let mut visible = self.spelling.symbols(&self.docs, &doc_uri(params));
         visible.retain(|uri, _| self.docs.contains_key(uri));
         build_cross_file_rename(&old_name, new_name, &visible)

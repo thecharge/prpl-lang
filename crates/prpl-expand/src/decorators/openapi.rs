@@ -13,7 +13,7 @@ pub(super) struct OpenApiRoute<'a> {
     pub operation_id: &'a str,
     pub is_sse: bool,
     pub is_stream: bool,
-    pub body_ty: Option<&'a str>,
+    pub body_schema: Option<serde_json::Value>,
 }
 
 fn json_escape(s: &str) -> String {
@@ -42,7 +42,11 @@ fn normalize_path(path: &str) -> (String, Vec<String>) {
         if idx > 0 {
             out.push('/');
         }
-        if let Some(name) = seg.strip_prefix(':')
+        let param = match seg {
+            "*" | "**" => Some("wildcard"),
+            _ => seg.strip_prefix(':'),
+        };
+        if let Some(name) = param
             && !name.is_empty()
         {
             params.push(name.to_owned());
@@ -66,19 +70,18 @@ fn format_operation(route: &OpenApiRoute<'_>, params: &[String], has_middleware:
         let p_json: Vec<String> = params
             .iter()
             .map(|p| {
-                format!(
-                    "{{\"name\":{},\"in\":\"path\",\"required\":true,\"schema\":{{\"type\":\"string\"}}}}",
-                    json_escape(p)
-                )
+                let kind = if p == "int" { "integer" } else { "string" };
+                serde_json::json!({"name":p,"in":"path","required":true,"schema":{"type":kind}})
+                    .to_string()
             })
             .collect();
         fields.push(format!("\"parameters\":[{}]", p_json.join(",")));
     }
     if matches!(route.method, "POST" | "PUT" | "PATCH") {
-        let schema = match route.body_ty {
-            Some(ty) => format!("{{\"type\":\"object\",\"title\":{}}}", json_escape(ty)),
-            None => "{\"type\":\"object\"}".to_owned(),
-        };
+        let schema = route
+            .body_schema
+            .as_ref()
+            .map_or_else(|| "{\"type\":\"object\"}".to_owned(), ToString::to_string);
         fields.push(format!(
             "\"requestBody\":{{\"required\":true,\"content\":{{\"application/json\":{{\"schema\":{schema}}}}}}}"
         ));

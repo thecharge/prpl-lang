@@ -1,0 +1,16 @@
+use `std/gpu`
+
+@gpu
+@allow_mutation(`update one output element`)
+fn scale(i: int, a: float, x: float[], mut y: float[]) {
+    y[i] = a * x[i] + y[i]
+}
+
+let x = [1.0, 2.0, 3.0]
+@allow_mutation(`store the output`)
+let mut y = [10.0, 20.0, 30.0]
+let dispatch = gpu.dispatch(`auto`, scale, 3, 2.0, x, y)
+print(dispatch.requested, dispatch.provider, dispatch.count, dispatch.reason)
+print(y)
+// expect: auto cpu 3 no device runtime linked
+// expect: [12.0, 24.0, 36.0]

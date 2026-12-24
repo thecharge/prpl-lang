@@ -1,26 +1,46 @@
 //! Statement execution, loops (`for`/`cap`), `mem.limit`, `gpu.run`, and layout introspection.
 
+mod nested;
+mod stores;
+
 use super::ops::apply_binary;
 use super::pattern::is_any_call;
 use super::{Control, Vm};
+use crate::value::Bindings;
 use crate::value::{Value, VmFault, show_value, size_deep_value, size_of_value};
 use prpl_stdlib::MemBoundary;
 use prpl_syntax::ast::{
     AssignOp, Block, CapSpec, ElseBranch, Expr, ForKind, IndexItem, Pattern, RecordFieldInit, Stmt,
     TypeExpr,
 };
-use prpl_syntax::bindings::Bindings;
+use prpl_syntax::range_guard::Guard;
 use std::fmt::Write as _;
+
+fn is_range_copy(pat: &Pattern, iter: &Expr, body: &Block) -> bool {
+    matches!((pat, iter, body.stmts.as_slice()),
+        (Pattern::Ident(binding), Expr::Range { .. }, [Stmt::Yield { value: Expr::Ident { name, .. }, .. }])
+        if name == binding)
+}
 
 impl Vm<'_> {
     pub(super) fn exec_block(&mut self, block: &Block) -> Control {
         self.scopes.push(Bindings::default());
-        let mut defers: Vec<Expr> = Vec::new();
+        let control = self.exec_statements(&block.stmts);
+        self.scopes.pop();
+        control
+    }
+
+    // At entry the bindings must remain available to main after script cleanup.
+    pub(super) fn exec_statements<'s>(
+        &mut self,
+        stmts: impl IntoIterator<Item = &'s Stmt>,
+    ) -> Control {
+        let mut defers = Vec::new();
         let mut exit_ctrl = Control::Next;
 
-        for stmt in &block.stmts {
+        for stmt in stmts {
             if let Stmt::Defer { expr, .. } = stmt {
-                defers.push(expr.clone());
+                defers.push(expr);
                 continue;
             }
             let c = self.exec_stmt(stmt);
@@ -30,18 +50,28 @@ impl Vm<'_> {
             }
         }
 
-        // LIFO defer unwinding on every block exit (`S-CTL-10`).
+        // Run every registered action in reverse order, keeping the first fault (S-CTL-11/12).
         for expr in defers.into_iter().rev() {
-            let _ = self.eval_expr(&expr);
+            if let Err(failure @ (Control::Fault(_) | Control::MemFull(_))) = self.eval_expr(expr)
+                && !matches!(exit_ctrl, Control::Fault(_) | Control::MemFull(_))
+            {
+                exit_ctrl = failure;
+            }
         }
-        self.scopes.pop();
         exit_ctrl
     }
 
     pub(crate) fn exec_stmt(&mut self, stmt: &Stmt) -> Control {
-        if self.in_fn_depth > 0 && !self.current_file.is_empty() {
-            self.covered_lines
-                .insert((self.current_file.clone(), stmt_line(stmt)));
+        if self.cfg.statement_coverage {
+            if let Some((file, slot)) = prpl_syntax::coverage::decode_marker(stmt) {
+                self.covered_lines.insert((file.to_owned(), slot));
+                return Control::Next;
+            }
+        } else if self.in_fn_depth > 0 && !self.current_file.is_empty() {
+            self.covered_lines.insert((
+                self.current_file.clone(),
+                prpl_syntax::coverage::stmt_line(stmt),
+            ));
         }
         match stmt {
             Stmt::Let {
@@ -77,17 +107,21 @@ impl Vm<'_> {
             }
             Stmt::Skip { .. } => Control::Skip,
             Stmt::Stop { .. } => Control::Stop,
-            Stmt::Expr { expr, line } => {
-                if let Err(c) = self.step(*line) {
-                    return c;
-                }
-                match self.eval_expr(expr) {
-                    Ok(_) => Control::Next,
-                    Err(c) => c,
-                }
-            }
+            Stmt::Expr { expr, line } => self.exec_expression(expr, *line),
             Stmt::Defer { .. } => Control::Next,
         }
+    }
+
+    fn exec_expression(&mut self, expr: &Expr, line: usize) -> Control {
+        if let Err(c) = self.step(line) {
+            return c;
+        }
+        // A statement loop yields directly into its surrounding collector.
+        let result = match expr {
+            Expr::For { kind, body, line } => self.run_loop(kind, body, *line),
+            _ => self.eval_expr(expr),
+        };
+        result.map_or_else(|c| c, |_| Control::Next)
     }
 
     fn exec_let(
@@ -104,6 +138,11 @@ impl Vm<'_> {
             Ok(val) => val,
             Err(c) => return c,
         };
+        if let Some(TypeExpr::Array { dims, .. }) = ty
+            && let Err(fault) = super::arrays::check(&v, dims, line)
+        {
+            return fault;
+        }
         if let (Value::Record(map), Some(TypeExpr::Named { path, .. })) = (&v, ty)
             && let Some(tname) = path.last()
         {
@@ -111,7 +150,10 @@ impl Vm<'_> {
         }
         let limits =
             ty.and_then(|t| prpl_syntax::aliases::binding_limits(t, |name| self.records.get(name)));
-        if let Some(limits) = limits.cloned() {
+        if let Some(limits) = limits
+            .filter(|t| prpl_syntax::aliases::is_scalar_range(t))
+            .cloned()
+        {
             v = match self.check_range(v, &limits, line) {
                 Ok(value) => value,
                 Err(fault) => return fault,
@@ -124,8 +166,81 @@ impl Vm<'_> {
                 return Control::Next;
             }
         }
-        self.bind_pattern(pat, v);
+        let guard = match ty {
+            Some(annotation) => Guard::compile(annotation, |n| self.records.get(n)),
+            None => self.inferred_guard(value),
+        };
+        if let Some(g) = &guard
+            && let Err(fault) = crate::validate::guards::check(g, &v, &[], line)
+        {
+            return fault;
+        }
+        self.bind_local(pat, ty, value, v);
+        self.retain_guard(pat, guard);
         Control::Next
+    }
+
+    fn bind_local(&mut self, pat: &Pattern, ty: Option<&TypeExpr>, expr: &Expr, value: Value) {
+        if ty.is_none() && self.bind_bits(pat, &value, self.operand_bits(expr)) {
+            return;
+        }
+        if ty.is_none()
+            && let Pattern::Ident(name) = pat
+            && name != "_"
+            && matches!(
+                value,
+                Value::List(_) | Value::FloatList(_) | Value::InputList(_)
+            )
+            && let rank @ 1.. = self.array_rank(expr)
+            && let Some(scope) = self.scopes.last_mut()
+        {
+            scope.insert_array(name.clone(), value, rank);
+        } else {
+            self.bind_annotated(pat, value, ty);
+        }
+    }
+
+    pub(super) fn bind_annotated(&mut self, pat: &Pattern, value: Value, ty: Option<&TypeExpr>) {
+        if let Some(annotation) = ty
+            && self.bind_bits(
+                pat,
+                &value,
+                prpl_syntax::bitwise::IntFormat::declared(annotation, |name| {
+                    self.records.get(name)
+                }),
+            )
+        {
+            return;
+        }
+        if let (Pattern::Ident(name), Some(TypeExpr::Array { dims, .. })) = (pat, ty)
+            && name != "_"
+            && let Some(scope) = self.scopes.last_mut()
+        {
+            scope.insert_array(name.clone(), value, dims.len());
+            if let Some(annotation) = ty {
+                scope.container_bits(name, annotation, |key| self.records.get(key));
+            }
+            return;
+        }
+        if let Pattern::Ident(name) = pat
+            && name != "_"
+            && let Some(annotation) = ty
+            && let Some(contract) =
+                prpl_syntax::record_contract::RecordContract::resolve(annotation, |key| {
+                    self.records.get(key)
+                })
+            && let Some(scope) = self.scopes.last_mut()
+        {
+            scope.insert_record(name.clone(), value, contract);
+        } else {
+            self.bind_pattern(pat, value);
+            if let (Pattern::Ident(name), Some(annotation)) = (pat, ty)
+                && name != "_"
+                && let Some(scope) = self.scopes.last_mut()
+            {
+                scope.container_bits(name, annotation, |key| self.records.get(key));
+            }
+        }
     }
 
     fn eval_binding_value(
@@ -145,7 +260,7 @@ impl Vm<'_> {
             line: literal_line,
         } = value
         else {
-            return self.eval_expr(value);
+            return self.typed_value(value, te, line);
         };
         let lookup = |n: &str| self.records.get(n);
         let ranges = prpl_syntax::record_ranges::merged_ranges(value, ty, lookup);
@@ -174,9 +289,49 @@ impl Vm<'_> {
         Ok(merged)
     }
 
+    fn can_tail_call(&self, name: &str, args: &[(bool, Expr)]) -> bool {
+        if self.lexical_value(name).is_some() || !args.iter().all(|(is_mut, _)| !is_mut) {
+            return false;
+        }
+        let Some(cands) = self.functions.get(name) else {
+            return false;
+        };
+        let [cand] = cands.as_slice() else {
+            return false;
+        };
+        cand.decorators.is_empty()
+            && cand.params.len() == args.len()
+            && !cand
+                .params
+                .iter()
+                .any(|p| p.is_mut || p.is_rest || p.default.is_some())
+    }
+
     fn exec_return(&mut self, value: Option<&Expr>, line: usize) -> Control {
         if let Err(c) = self.step(line) {
             return c;
+        }
+        if self.tail_call_eligible
+            && let Some(Expr::Call {
+                callee,
+                args,
+                line: call_line,
+            }) = value
+            && let Expr::Ident { name, .. } = callee.as_ref()
+            && self.can_tail_call(name, args)
+        {
+            let mut vals = Vec::with_capacity(args.len());
+            for (_, a) in args {
+                match self.eval_expr(a) {
+                    Ok(v) => vals.push(v),
+                    Err(c) => return c,
+                }
+            }
+            return Control::TailCall {
+                name: name.clone(),
+                args: vals,
+                line: *call_line,
+            };
         }
         match value {
             Some(e) => match self.eval_expr(e) {
@@ -191,6 +346,9 @@ impl Vm<'_> {
         if let Err(c) = self.step(line) {
             return c;
         }
+        if let Some(result) = self.collection_update(target, op, value, line) {
+            return result;
+        }
         let rhs = match self.eval_expr(value) {
             Ok(v) => v,
             Err(c) => return c,
@@ -201,7 +359,7 @@ impl Vm<'_> {
             ..
         } = target
             && let Expr::Ident { name, .. } = base.as_ref()
-            && let Some(IndexItem::Single(idx_expr)) = indices.first()
+            && let [IndexItem::Single(idx_expr)] = indices.as_slice()
         {
             return self.exec_index_assign(name, idx_expr, op, rhs, line);
         }
@@ -209,15 +367,19 @@ impl Vm<'_> {
             value: base, field, ..
         } = target
             && let Expr::Ident { name, .. } = base.as_ref()
-            && let Some(Value::Record(mut map)) = self.lookup(name)
+            && matches!(self.lexical_value(name), Some(Value::Record(_)))
         {
-            map.insert(field.clone(), rhs);
-            self.assign_var(name, Value::Record(map));
-            return Control::Next;
+            return self.exec_record_assign(name, field.clone(), op, rhs, line);
         }
         let Expr::Ident { name, .. } = target else {
-            return Control::Next;
+            return self
+                .store_nested(target, op, rhs, line)
+                .unwrap_or_else(|c| c);
         };
+        self.assign_binding(name, op, rhs, line)
+    }
+
+    fn assign_binding(&mut self, name: &str, op: AssignOp, rhs: Value, line: usize) -> Control {
         let next_val = if let Some(bin) = op.binary() {
             let cur = self.lookup(name).unwrap_or(Value::Int(0));
             match apply_binary(bin, &cur, &rhs, line) {
@@ -228,9 +390,7 @@ impl Vm<'_> {
             rhs
         };
         let limits = self
-            .scopes
-            .iter()
-            .rev()
+            .lexical_scopes()
             .find(|scope| scope.contains_key(name))
             .and_then(|scope| scope.limits(name))
             .cloned();
@@ -241,6 +401,9 @@ impl Vm<'_> {
             },
             None => next_val,
         };
+        if let Err(fault) = self.check_store(name, &[], &next_val, line) {
+            return fault;
+        }
         self.assign_var(name, next_val);
         Control::Next
     }
@@ -251,6 +414,20 @@ impl Vm<'_> {
         limits: &TypeExpr,
         line: usize,
     ) -> Result<Value, Control> {
+        let inner = match limits {
+            TypeExpr::Optional(_) if matches!(value, Value::Null) => return Ok(value),
+            TypeExpr::Optional(inner) => inner,
+            _ => limits,
+        };
+        if let Some(kind) = prpl_syntax::range_guard::Scalar::from_limits(inner)
+            && !crate::validate::matches_entry(&value, &kind.entry())
+        {
+            return Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F005,
+                line,
+                prpl_diag::native::TYPED_VALUE,
+            )));
+        }
         match self.validate_as(value, limits, "") {
             Value::Err { message, .. } => Err(Control::Fault(VmFault::new(
                 prpl_diag::code::F005,
@@ -259,56 +436,6 @@ impl Vm<'_> {
             ))),
             checked => Ok(checked),
         }
-    }
-
-    fn exec_index_assign(
-        &mut self,
-        name: &str,
-        idx_expr: &Expr,
-        op: AssignOp,
-        rhs: Value,
-        line: usize,
-    ) -> Control {
-        let idx_val = match self.eval_expr(idx_expr) {
-            Ok(Value::Int(i)) => i,
-            Ok(_) => {
-                return Control::Fault(VmFault::new(
-                    prpl_diag::code::F003,
-                    line,
-                    prpl_diag::native::INDEX_MUST_BE_INT,
-                ));
-            }
-            Err(c) => return c,
-        };
-        let Some(Value::List(mut xs)) = self.lookup(name).map(Value::materialize) else {
-            return Control::Next;
-        };
-        let len = i64::try_from(xs.len()).unwrap_or(0);
-        let actual = if idx_val < 0 { len + idx_val } else { idx_val };
-        let Ok(u_idx) = usize::try_from(actual) else {
-            return Control::Fault(VmFault::new(
-                prpl_diag::code::F003,
-                line,
-                prpl_diag::native::INDEX_OUT_OF_BOUNDS,
-            ));
-        };
-        if u_idx >= xs.len() {
-            return Control::Fault(VmFault::new(
-                prpl_diag::code::F003,
-                line,
-                prpl_diag::native::INDEX_OUT_OF_BOUNDS,
-            ));
-        }
-        xs[u_idx] = if let Some(bin) = op.binary() {
-            match apply_binary(bin, &xs[u_idx], &rhs, line) {
-                Ok(value) => value,
-                Err(fault) => return fault,
-            }
-        } else {
-            rhs
-        };
-        self.assign_var(name, Value::List(xs));
-        Control::Next
     }
 
     fn exec_if(
@@ -359,6 +486,25 @@ impl Vm<'_> {
         body: &Block,
         line: usize,
     ) -> Result<Value, Control> {
+        // Only a loop used as an expression owns a new result list. Suspend
+        // a surrounding generator while evaluating an inner comprehension.
+        let consumer = self.stream_consumer.take();
+        let prev_yield = self.yield_buf.replace(Vec::new());
+        let parent_line = std::mem::replace(&mut self.yield_line, line);
+        let outcome = self.run_loop(kind, body, line);
+        self.yield_line = parent_line;
+        let yielded = std::mem::replace(&mut self.yield_buf, prev_yield).unwrap_or_default();
+        self.stream_consumer = consumer;
+        outcome?;
+        if yielded.is_empty() && !prpl_syntax::ast::block_has_yield(body) {
+            return Ok(Value::Void);
+        }
+        let val = Value::List(yielded);
+        self.charge_alloc(size_of_value(&val), line)?;
+        Ok(val)
+    }
+
+    fn run_loop(&mut self, kind: &ForKind, body: &Block, line: usize) -> Result<Value, Control> {
         match kind {
             ForKind::Each { pat, iter, cap } => {
                 self.eval_for_each(pat, iter, cap.as_ref(), body, line)
@@ -382,7 +528,11 @@ impl Vm<'_> {
                 return self.eval_for_stream(*stream, pat, body, line);
             }
         };
-        let prev_yield = self.yield_buf.replace(Vec::new());
+        // A direct range copy has a known result size. Report the entire request,
+        // even when the first rejected element would be much earlier.
+        if is_range_copy(pat, iter, body) {
+            self.check_collection(seq.size_hint().0, line)?;
+        }
         let batch_size = match cap {
             Some(CapSpec::Fixed(n)) if *n > 1 => usize::try_from(*n).unwrap_or(1),
             _ => 1,
@@ -392,40 +542,35 @@ impl Vm<'_> {
             round_idx: 0,
             trace_cap: self.cfg.trace_sched && cap.is_some(),
         };
+        let binding = LoopBinding {
+            pat,
+            guard: self.inferred_guard(iter).and_then(|g| g.iteration_item()),
+        };
         let mut chunk = Vec::new();
         while let Some(first) = seq.next() {
             chunk.clear();
             chunk.push(first);
             chunk.extend(seq.by_ref().take(batch_size - 1));
-            let outcome = self.run_for_wave(&chunk, pat, body, batch_size, &mut sched, line)?;
-            if let Some(err) = outcome.first_err {
-                self.yield_buf = prev_yield;
+            let wave = self.run_for_wave(&chunk, &binding, body, batch_size, &mut sched, line);
+            if let Some(err) = wave.first_err {
                 return Err(err);
             }
-            if outcome.stopped {
+            if wave.stopped {
                 break;
             }
         }
-        let yielded = self.yield_buf.take().unwrap_or_default();
-        self.yield_buf = prev_yield;
-        if yielded.is_empty() && !prpl_syntax::ast::block_has_yield(body) {
-            Ok(Value::Void)
-        } else {
-            let val = Value::List(yielded);
-            self.charge_alloc(size_of_value(&val), line)?;
-            Ok(val)
-        }
+        Ok(Value::Void)
     }
 
     fn run_for_wave(
         &mut self,
         chunk: &[Value],
-        pat: &Pattern,
+        binding: &LoopBinding<'_>,
         body: &Block,
         batch_size: usize,
         sched: &mut SchedState,
         line: usize,
-    ) -> Result<WaveOutcome, Control> {
+    ) -> WaveOutcome {
         let mut stopped = false;
         let mut first_err: Option<Control> = None;
         // For cap > 1, a wave's rounds share a memory scope until the wave finishes (S-MEM-19).
@@ -434,7 +579,13 @@ impl Vm<'_> {
         }
         let wave_before_y = self.yield_buf.as_ref().map_or(0, Vec::len);
         for item in chunk {
-            let ctrl = self.run_for_round(item, pat, body, batch_size == 1, sched, line)?;
+            let ctrl = match self.run_for_round(item, binding, body, batch_size == 1, sched, line) {
+                Ok(ctrl) => ctrl,
+                Err(failure) => {
+                    first_err.get_or_insert(failure);
+                    break;
+                }
+            };
             match ctrl {
                 Control::Next | Control::Skip => {}
                 Control::Stop => {
@@ -449,16 +600,20 @@ impl Vm<'_> {
             }
         }
         if batch_size > 1 {
-            let kept = self.yielded_bytes_since(wave_before_y);
+            let kept = if first_err.is_none() {
+                self.yielded_bytes_since(wave_before_y)
+            } else {
+                0
+            };
             self.pop_mem_scope(kept);
         }
-        Ok(WaveOutcome { stopped, first_err })
+        WaveOutcome { stopped, first_err }
     }
 
     fn run_for_round(
         &mut self,
         item: &Value,
-        pat: &Pattern,
+        binding: &LoopBinding<'_>,
         body: &Block,
         per_round_mem: bool,
         sched: &mut SchedState,
@@ -471,7 +626,8 @@ impl Vm<'_> {
         }
         let before_y = self.yield_buf.as_ref().map_or(0, Vec::len);
         self.round_sleep_ms = 0;
-        self.bind_pattern(pat, item.clone());
+        self.bind_pattern(binding.pat, item.clone());
+        self.retain_guard(binding.pat, binding.guard.clone());
         let ctrl = self.exec_block(body);
         if sched.trace_cap {
             self.trace_sched_round(sched);
@@ -546,7 +702,7 @@ impl Vm<'_> {
         let limit_val = args.first().map(|(_, e)| self.eval_expr(e)).transpose()?;
         let limit_bytes = match limit_val {
             Some(Value::Int(n)) => u64::try_from(n).ok(),
-            Some(Value::Text(s)) => prpl_stdlib::parse_mem_size_str(&s),
+            Some(Value::Text(s) | Value::JsonText(s)) => prpl_stdlib::parse_mem_size_str(&s),
             _ => None,
         }
         .unwrap_or(prpl_constants::memory::DEFAULT_BUDGET);
@@ -575,11 +731,44 @@ impl Vm<'_> {
         }
     }
 
-    pub(super) fn eval_gpu_run(
+    pub(super) fn eval_gpu_dispatch(
         &mut self,
         args: &[(bool, Expr)],
         line: usize,
     ) -> Result<Value, Control> {
+        let fault = |message| Control::Fault(VmFault::new(prpl_diag::code::F002, line, message));
+        let Some(((_, expr), kernel)) = args.split_first() else {
+            return Err(fault(prpl_diag::native::GPU_INVALID_PROVIDER));
+        };
+        let (Value::Text(requested) | Value::JsonText(requested)) = self.eval_expr(expr)? else {
+            return Err(fault(prpl_diag::native::GPU_INVALID_PROVIDER));
+        };
+        let reason = match requested.as_str() {
+            "auto" => prpl_diag::native::GPU_NO_PROVIDER,
+            "cpu" => "",
+            "cuda" | "hip" | "vulkan" | "webgpu" => {
+                return Err(fault(prpl_diag::native::GPU_EXPLICIT_UNAVAILABLE));
+            }
+            _ => return Err(fault(prpl_diag::native::GPU_INVALID_PROVIDER)),
+        };
+        let count = self.eval_gpu_run(kernel, line)?;
+        Ok(Value::Record(
+            [
+                ("requested".to_owned(), Value::Text(requested)),
+                ("provider".to_owned(), Value::Text("cpu".to_owned())),
+                ("reason".to_owned(), Value::Text(reason.to_owned())),
+                ("count".to_owned(), Value::Int(count)),
+            ]
+            .into_iter()
+            .collect(),
+        ))
+    }
+
+    pub(super) fn eval_gpu_run(
+        &mut self,
+        args: &[(bool, Expr)],
+        line: usize,
+    ) -> Result<i64, Control> {
         let Some((
             _,
             Expr::Ident {
@@ -653,7 +842,7 @@ impl Vm<'_> {
             }
             let _ = self.invoke_fn_with_mut(&fd, &call_args, &call_idents, line)?;
         }
-        Ok(Value::Void)
+        Ok(n)
     }
 
     pub(super) fn compute_sizeof(&self, tname: &str) -> i64 {
@@ -711,6 +900,11 @@ impl Vm<'_> {
     }
 }
 
+struct LoopBinding<'a> {
+    pat: &'a Pattern,
+    guard: Option<Guard>,
+}
+
 struct SchedState {
     worker_clocks: Vec<u64>,
     round_idx: usize,
@@ -720,21 +914,6 @@ struct SchedState {
 struct WaveOutcome {
     stopped: bool,
     first_err: Option<Control>,
-}
-
-const fn stmt_line(stmt: &Stmt) -> usize {
-    match stmt {
-        Stmt::Let { line, .. }
-        | Stmt::Assign { line, .. }
-        | Stmt::If { line, .. }
-        | Stmt::Return { line, .. }
-        | Stmt::Yield { line, .. }
-        | Stmt::Skip { line }
-        | Stmt::Stop { line }
-        | Stmt::Defer { line, .. }
-        | Stmt::Exit { line, .. }
-        | Stmt::Expr { line, .. } => *line,
-    }
 }
 
 const fn align_up(offset: i64, align: i64) -> i64 {

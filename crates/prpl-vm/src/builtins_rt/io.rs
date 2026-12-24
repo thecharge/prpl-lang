@@ -107,7 +107,7 @@ impl Vm<'_> {
                 prpl_diag::runtime::UNIT_IO,
             )));
         }
-        let [Value::Text(path)] = args else {
+        let [Value::Text(path) | Value::JsonText(path)] = args else {
             return Ok(io_error(prpl_diag::native::MISSING_FILE_PATH));
         };
         let file = if name == "create" {
@@ -285,7 +285,7 @@ impl Vm<'_> {
         let req = as_i64(args.get(1));
         let chunk_bytes = usize::try_from(if req > 0 { req } else { 262_144 })
             .unwrap_or(262_144)
-            .clamp(1024, 4 * 1024 * 1024);
+            .clamp(1024, prpl_constants::memory::MAX_RECORD_BYTES);
         match self.resolve_read_target(&rel, line)? {
             ReadTarget::Path(p) => Ok(Value::Stream(Box::new(StreamOp::FileChunks {
                 path: Some(p),
@@ -378,7 +378,8 @@ impl Vm<'_> {
         if let Some(error @ Value::Err { .. }) = args.get(1) {
             return Ok(error.clone());
         }
-        if matches!(args, [_, _, Value::Text(mode)] if mode == prpl_constants::ATOMIC_LINES) {
+        if matches!(args, [_, _, Value::Text(mode) | Value::JsonText(mode)] if mode == prpl_constants::ATOMIC_LINES)
+        {
             return self.write_lines(&rel, &args[1], line);
         }
         Ok(self.write_text(rel, args))
@@ -386,10 +387,10 @@ impl Vm<'_> {
 
     fn write_text(&mut self, rel: String, args: &[Value]) -> Value {
         let content = show_value(args.get(1).unwrap_or(&Value::Void));
-        let remove = matches!(args, [_, Value::Text(value), Value::Text(mode)] if value.is_empty() && mode == prpl_constants::REMOVE_WRITE);
+        let remove = matches!(args, [_, Value::Text(value) | Value::JsonText(value), Value::Text(mode) | Value::JsonText(mode)] if value.is_empty() && mode == prpl_constants::REMOVE_WRITE);
         if args.len() > 2
             && !remove
-            && !matches!(args, [_, _, Value::Text(mode)] if mode == prpl_constants::ATOMIC_WRITE)
+            && !matches!(args, [_, _, Value::Text(mode) | Value::JsonText(mode)] if mode == prpl_constants::ATOMIC_WRITE)
         {
             return io_error(prpl_diag::native::INVALID_WRITE_MODE);
         }
@@ -428,7 +429,7 @@ impl Vm<'_> {
                 prpl_diag::runtime::UNIT_IO,
             )));
         }
-        let Some(path @ Value::Text(_)) = args.get(1) else {
+        let Some(path @ (Value::Text(_) | Value::JsonText(_))) = args.get(1) else {
             return Ok(io_error(prpl_diag::native::MISSING_FILE_PATH));
         };
         let payload = match args.first().cloned() {

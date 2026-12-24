@@ -1,0 +1,162 @@
+{
+  "compiler": "5c0dbfec85f2a5f6388db0d9fd61974923e73dcce9757c3d48118f8f6614c7f4",
+  "data": {
+    "stations": "6850facfa410314481dd6da8c85b61dd0c13effceb5b6287764a6a039ad10486",
+    "driver": "4a2f3db33e91838d8f032f3358e0e3b501bdecf7b7cc9fc9c0ee392254874620",
+    "trial": "41492b17ce9b705f28dce8c3397afc329a16996aae046ba57ae9ed04f4058d1a",
+    "split/etl": "4c31cedd76586666ee84d6dd9430392c0002fdb7ce7883bfb432337f9ead7a50",
+    "split/etl.c": "e13ddec2208df86050de1ba7ba1595592fcd79de1e24e00a0ea56e0f798741d5",
+    "split/log.csv": "4a269798d1edef7ebbcb62c1f712bf42b27c7f4522b6b926fbe7c891612f23f9",
+    "split/main.prpl": "fbc8ac78003b793b7f3f5218a328c9862b591db586dfac23c543606090d2c464",
+    "split/pkg.toml": "de1730d2c82844cc3e2b41f33b514fb95ecc58031d34cb13174c2f47330bc231",
+    "fixed/etl": "50fd97996aad56605faa934ee72de14019ea34d47d8176949355f72500fbbc3e",
+    "fixed/etl.c": "8f60e8627dcb05fa164c1094fb69bbc69292a3fb17714f63efca19fb80b2fadc",
+    "fixed/log.csv": "4a269798d1edef7ebbcb62c1f712bf42b27c7f4522b6b926fbe7c891612f23f9",
+    "fixed/main.prpl": "bdc08a134b9cd5087b4332630c85ceb801b2a1c2eead85789f3b44e284228bad",
+    "fixed/pkg.toml": "de1730d2c82844cc3e2b41f33b514fb95ecc58031d34cb13174c2f47330bc231"
+  },
+  "host": {
+    "os": "Linux",
+    "kernel": "6.17.0-1033-oem",
+    "arch": "x86_64",
+    "cpu": "AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics",
+    "libc": [
+      "glibc",
+      "2.39"
+    ]
+  },
+  "tools": {
+    "cargo": "cargo 1.96.0 (30a34c682 2026-05-25)",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)\nbinary: rustc\ncommit-hash: ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96\ncommit-date: 2026-05-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.96.0\nLLVM version: 22.1.2",
+    "zig": "0.14.0",
+    "node": "v24.14.1",
+    "python3": "Python 3.12.3",
+    "cc": "13.3.0"
+  },
+  "rows": 10000000,
+  "lanes": 8,
+  "expected": "a4438684c4d0c405cb9190618d4b547c29e9be66dead5a0027003f4ebffd030a",
+  "samples": [
+    {
+      "pair": 0,
+      "implementation": "split",
+      "seconds": 11.922915532952175,
+      "peak_kib": 9236
+    },
+    {
+      "pair": 0,
+      "implementation": "fixed",
+      "seconds": 1.2081755669787526,
+      "peak_kib": 3328
+    },
+    {
+      "pair": 1,
+      "implementation": "split",
+      "seconds": 12.154812198132277,
+      "peak_kib": 9396
+    },
+    {
+      "pair": 1,
+      "implementation": "fixed",
+      "seconds": 1.2323618719819933,
+      "peak_kib": 3512
+    },
+    {
+      "pair": 2,
+      "implementation": "fixed",
+      "seconds": 1.2249105118680745,
+      "peak_kib": 3488
+    },
+    {
+      "pair": 2,
+      "implementation": "split",
+      "seconds": 11.931238835910335,
+      "peak_kib": 9456
+    },
+    {
+      "pair": 3,
+      "implementation": "fixed",
+      "seconds": 1.222774219000712,
+      "peak_kib": 3460
+    },
+    {
+      "pair": 3,
+      "implementation": "split",
+      "seconds": 12.193569068796933,
+      "peak_kib": 9664
+    },
+    {
+      "pair": 4,
+      "implementation": "fixed",
+      "seconds": 1.2319493771065027,
+      "peak_kib": 3776
+    },
+    {
+      "pair": 4,
+      "implementation": "split",
+      "seconds": 12.06362754991278,
+      "peak_kib": 9276
+    },
+    {
+      "pair": 5,
+      "implementation": "fixed",
+      "seconds": 1.2349056971725076,
+      "peak_kib": 3348
+    },
+    {
+      "pair": 5,
+      "implementation": "split",
+      "seconds": 12.135673630051315,
+      "peak_kib": 9260
+    },
+    {
+      "pair": 6,
+      "implementation": "fixed",
+      "seconds": 1.235607978887856,
+      "peak_kib": 3436
+    },
+    {
+      "pair": 6,
+      "implementation": "split",
+      "seconds": 12.233104001032189,
+      "peak_kib": 9572
+    },
+    {
+      "pair": 7,
+      "implementation": "split",
+      "seconds": 12.260477102128789,
+      "peak_kib": 9460
+    },
+    {
+      "pair": 7,
+      "implementation": "fixed",
+      "seconds": 1.3200991249177605,
+      "peak_kib": 3468
+    },
+    {
+      "pair": 8,
+      "implementation": "fixed",
+      "seconds": 1.2937847229186445,
+      "peak_kib": 3508
+    },
+    {
+      "pair": 8,
+      "implementation": "split",
+      "seconds": 12.390314172022045,
+      "peak_kib": 9612
+    },
+    {
+      "pair": 9,
+      "implementation": "fixed",
+      "seconds": 1.2337645420338959,
+      "peak_kib": 3436
+    },
+    {
+      "pair": 9,
+      "implementation": "split",
+      "seconds": 12.224222943885252,
+      "peak_kib": 9372
+    }
+  ],
+  "seed": 814
+}

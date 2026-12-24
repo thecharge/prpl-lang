@@ -2,13 +2,6 @@
 
 Use built-in functions directly. Import a module before calling its functions.
 
-```mermaid
-flowchart LR
-  Source["PRPL file"] --> Call["Call a built-in function"]
-  Source --> Import["Import a standard module"]
-  Import --> Method["Call a module function"]
-```
-
 ## Run an example
 
 Save the example as `main.prpl`. Run these commands from its directory.
@@ -125,7 +118,7 @@ sample
 
 ### `read_chunks`
 
-Read a file in blocks. The minimum block size is 1024 bytes.
+Read complete lines in blocks of 1024 bytes to 4 MiB. A longer line can extend the requested block. Each line including its ending must fit in 4 MiB. An oversized line reports its starting byte, counting from zero.
 
 Signature `fn(path: text, chunk_bytes: int): stream<text> or IoError`
 
@@ -629,12 +622,13 @@ The command prints the following result.
 
 Find the arithmetic mean of a nonempty list.
 
-Signature `fn(xs: float[]): float`
+Signature `fn(xs: int[] | float[]): float`
 
 ```prpl
 // reject: mean()
 print(mean([1.0, 2.0]))
 print(mean([0.0]))
+print(mean([1, 2]))
 ```
 
 The command prints the following result.
@@ -642,6 +636,7 @@ The command prints the following result.
 ```text
 1.5
 0.0
+1.5
 ```
 
 ### `map`
@@ -954,7 +949,8 @@ Signature `fn(key: text): text?`
 // reject: env()
 // environment: PRPL_EXAMPLE=sample
 print(env(`PRPL_EXAMPLE`))
-print(len(env(`PRPL_EXAMPLE`)) > 0)
+let value = env(`PRPL_EXAMPLE`) or ``
+print(len(value) > 0)
 ```
 
 The command prints the following result.
@@ -1175,7 +1171,7 @@ Use a dot after a value to access a property or call a method.
 | `list` | | `take`, `drop`, `chunk`, `reverse`, `sort`, `unique`, `flatten`, `push`, `concat`, `join` |
 | `list` | | `sum`, `min`, `max`, `enumerate`, `zip` |
 | `int` | `abs`, `is_even`, `is_odd`, `sign` | `min`, `max`, `clamp`, `to_float`, `to_text` |
-| `float` | `abs`, `floor`, `ceil`, `round`, `is_finite`, `is_nan` | `sqrt`, `clamp`, `to_int`, `to_text` |
+| `float` | `abs`, `floor`, `ceil`, `round`, `is_finite`, `is_nan` | `sqrt`, `min`, `max`, `clamp`, `to_int`, `to_text` |
 | `bool` |  | `to_int`, `to_text` |
 | `record` | `keys`, `values`, `len` | `entries`, `has`, `get`, `merge` |
 
@@ -1186,25 +1182,58 @@ This table lists registered members and backend target compatibility for every s
 
 | Module | Capability | VM | C11 | LLVM | WASM | GPU | Embedded | Registered members |
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `std/interpolate` | None | Yes | Yes | Yes | Yes | - | - | `linear`, `pchip` |
+| `std/sparse` | None | Yes | Yes | Yes | Yes | - | - | `csr`, `matvec`, `cg` |
+| `std/spatial` | None | Yes | Yes | Yes | Yes | - | - | `cdist`, `kdtree` |
+| `std/ndimage` | None | Yes | Yes | Yes | Yes | - | - | `gaussian_filter`, `label` |
+| `std/integrate` | None | Yes | Yes | Yes | Yes | - | - | `quad`, `solve_ivp` |
+| `std/optimize` | None | Yes | Yes | Yes | Yes | - | - | `brentq`, `minimize`, `least_squares`, `curve_fit`, `root` |
+| `std/plot` | None | Yes | Yes | Yes | Yes | - | - | `figure`, `subplots`, `axes`, `axis`, `xlim`, `xticks`, `xlabel`, `ylim`, `yticks`, `ylabel`, `title`, `text` |
+| `std/plot` | | | | | | | | `legend`, `tight_layout`, `plot`, `scatter`, `bar`, `hist`, `boxplot`, `imshow`, `contour`, `errorbar`, `fill_between`, `scatter_matrix` |
+| `std/plot` | | | | | | | | `linear_scale`, `log_scale`, `colorbar`, `save_svg`, `save_png`, `show` |
+| `std/linalg` | None | Yes | Yes | Yes | Yes | - | - | `solve`, `det`, `norm`, `cholesky`, `qr`, `svd`, `lstsq`, `eigh` |
+| `std/signal` | None | Yes | Yes | Yes | Yes | - | - | `convolve`, `fftconvolve`, `correlate`, `sosfilt`, `find_peaks` |
+| `std/fft` | None | Yes | Yes | Yes | Yes | - | - | `fft`, `ifft`, `rfft`, `irfft` |
+| `std/frame` | None | Yes | Yes | Yes | Yes | - | - | `group_fixed`, `read_parquet`, `to_parquet`, `rolling`, `describe`, `resample`, `pivot_table`, `melt`, `apply`, `astype`, `read_csv`, `to_csv` |
+| `std/frame` | | | | | | | | `join`, `merge`, `groupby`, `agg`, `sum`, `mean`, `min`, `max`, `count`, `positions`, `unique`, `value_counts` |
+| `std/frame` | | | | | | | | `sort_values`, `drop_duplicates`, `concat`, `Index`, `Categorical`, `column`, `new`, `values`, `isna`, `head`, `tail`, `iloc` |
+| `std/frame` | | | | | | | | `loc`, `filter`, `select`, `drop`, `rename`, `assign`, `reset_index`, `copy`, `dropna`, `fillna`, `replace` |
+| `std/array` | None | Yes | Yes | Yes | Yes | - | - | `quantize_sq8`, `save`, `load`, `sum`, `mean`, `var`, `std`, `min`, `max`, `argmin`, `argmax`, `cumsum` |
+| `std/array` | | | | | | | | `quantile`, `sort`, `argsort`, `unique`, `dot`, `matmul`, `where`, `concatenate`, `stack`, `add`, `subtract`, `multiply` |
+| `std/array` | | | | | | | | `divide`, `power`, `abs`, `sqrt`, `sin`, `cos`, `exp`, `log`, `clip`, `isnan`, `isfinite`, `astype` |
+| `std/array` | | | | | | | | `ones`, `full`, `zeros_like`, `zeros`, `arange`, `linspace`, `meshgrid`, `diag`, `eye`, `default_rng`, `words`, `uniform` |
+| `std/array` | | | | | | | | `normal`, `array`, `asarray`, `view`, `transpose`, `reverse`, `reshape`, `ravel`, `slice`, `take`, `mask`, `broadcast_to` |
+| `std/array` | | | | | | | | `values`, `assign` |
+| `std/math` | None | Yes | Yes | Yes | Yes | - | - | `abs`, `abs_f32`, `copysign`, `copysign_f32`, `floor`, `floor_f32`, `ceil`, `ceil_f32`, `trunc`, `trunc_f32`, `round_even`, `round_even_f32` |
+| `std/math` | | | | | | | | `sqrt`, `sqrt_f32`, `cbrt`, `cbrt_f32`, `hypot`, `hypot_f32`, `fma`, `fma_f32`, `pow`, `pow_f32`, `exp`, `exp_f32` |
+| `std/math` | | | | | | | | `expm1`, `expm1_f32`, `exp2`, `exp2_f32`, `log`, `log_f32`, `log1p`, `log1p_f32`, `log2`, `log2_f32`, `log10`, `log10_f32` |
+| `std/math` | | | | | | | | `sin`, `sin_f32`, `cos`, `cos_f32`, `tan`, `tan_f32`, `asin`, `asin_f32`, `acos`, `acos_f32`, `atan`, `atan_f32` |
+| `std/math` | | | | | | | | `atan2`, `atan2_f32`, `sinh`, `sinh_f32`, `cosh`, `cosh_f32`, `tanh`, `tanh_f32`, `asinh`, `asinh_f32`, `acosh`, `acosh_f32` |
+| `std/math` | | | | | | | | `atanh`, `atanh_f32`, `erf`, `erf_f32`, `erfc`, `erfc_f32`, `gamma`, `gamma_f32`, `lgamma`, `lgamma_f32`, `nextafter`, `nextafter_f32` |
+| `std/math` | | | | | | | | `ldexp`, `ldexp_f32`, `frexp`, `frexp_f32` |
 | `std/bits` | None | Yes | Yes | Yes | Yes | Yes | Yes | `and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `add_carry` |
 | `std/bits` | | | | | | | | `sub_borrow`, `wrap_add`, `wrap_sub`, `wrap_mul` |
 | `std/text` | None | Yes | Yes | Yes | Yes | - | Yes | `upper`, `lower`, `trim`, `split`, `byte_at`, `sha256`, `byte_len`, `replace`, `contains`, `starts_with`, `ends_with`, `slice` |
 | `std/text` | | | | | | | | `join`, `fmt`, `url_encode`, `shell_escape`, `regex_escape` |
-| `std/time` | None | Yes | Yes | Yes | Yes | - | Yes | `parse_rfc3339`, `parse_date`, `format_rfc3339`, `format_date`, `utc_now_ms`, `utc_now_ns`, `monotonic_ns`, `from_secs`, `from_hours`, `from_days`, `add_ms`, `diff_ms` |
-| `std/time` | | | | | | | | `from_unix_secs`, `to_unix_secs`, `year`, `month`, `day`, `hour`, `minute`, `second` |
+| `std/time` | None | Yes | Yes | Yes | Yes | - | Yes | `instant`, `duration`, `plain_date`, `plain_time`, `plain_datetime`, `zoned`, `resolve`, `add_calendar_days`, `format`, `parse`, `parse_rfc3339`, `parse_date` |
+| `std/time` | | | | | | | | `format_rfc3339`, `format_date`, `sample`, `utc_now_ms`, `utc_now_ns`, `monotonic_ns`, `from_ms`, `from_mins`, `add_days`, `from_secs`, `from_hours`, `from_days` |
+| `std/time` | | | | | | | | `add_ms`, `diff_ms`, `from_unix_secs`, `to_unix_secs`, `year`, `month`, `day`, `hour`, `minute`, `second` |
 | `std/decimal` | None | Yes | Yes | Yes | Yes | - | Yes | `parse`, `add`, `sub`, `mul`, `div`, `round`, `cmp`, `from_int`, `to_float` |
-| `std/iso` | None | Yes | Yes | Yes | Yes | - | Yes | `email`, `e164`, `country_code`, `currency`, `iban`, `uuid`, `uuid_v7`, `uuid_v4`, `url`, `ip_addr`, `semver` |
+| `std/iso` | None | Yes | Yes | Yes | Yes | - | - | `language_tag`, `ulid`, `cidr`, `mac_addr`, `hostname`, `mime_type`, `phone`, `iban_info`, `bic`, `bic_info`, `email_info`, `uuid_info` |
+| `std/iso` | | | | | | | | `url_info`, `ip_info`, `semver_info`, `semver_compare`, `email`, `e164`, `country_code`, `currency`, `countries`, `country`, `currencies`, `currency_info` |
+| `std/iso` | | | | | | | | `country_currencies`, `iban`, `uuid`, `uuid_v7`, `uuid_v4`, `url`, `ip_addr`, `semver` |
 | `std/map` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `set`, `get`, `has`, `remove`, `keys`, `values`, `len`, `merge` |
 | `std/set` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `from_list`, `add`, `remove`, `has`, `len`, `union`, `intersection`, `difference` |
 | `std/buf` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `push`, `extend`, `len`, `is_empty`, `freeze`, `text_new`, `text_push`, `text_finish` |
 | `std/bytes` | None | Yes | Yes | Yes | Yes | - | Yes | `from_text`, `to_text`, `to_hex`, `from_hex`, `len`, `slice`, `concat`, `eq`, `crc32`, `char_code`, `from_char_code` |
 | `std/crypto` | None | Yes | Yes | Yes | Yes | - | Yes | `sha256`, `hmac_sha256`, `hkdf_sha256`, `encrypt`, `decrypt`, `constant_time_eq`, `random_hex` |
-| `std/bpe` | None | Yes | Yes | Yes | Yes | - | - | `load`, `load_handle`, `vocab_size`, `encode`, `encode_with`, `encode_flat`, `decode`, `decode_with` |
-| `std/encoding` | None | Yes | Yes | Yes | Yes | - | Yes |  |
-| `std/csv` | None | Yes | Yes | Yes | Yes | - | Yes |  |
+| `std/bpe` | None | Yes | Yes | Yes | Yes | - | - | `encode_pair`, `encode_literal`, `offsets`, `close`, `last_error`, `load`, `load_handle`, `vocab_size`, `encode`, `encode_with`, `encode_flat`, `decode` |
+| `std/bpe` | | | | | | | | `decode_with` |
+| `std/encoding` | None | Yes | Yes | Yes | Yes | - | Yes | `base64_encode`, `base64_decode`, `base64url_encode`, `base64url_decode`, `base32_encode`, `base32_decode`, `hex_encode`, `hex_decode`, `basic_auth` |
+| `std/csv` | None | Yes | Yes | Yes | Yes | - | Yes | `parse`, `write` |
 | `std/data` | None | Yes | Yes | Yes | Yes | - | - | `parse`, `format` |
 | `std/json` | None | Yes | Yes | Yes | Yes | - | Yes | `parse`, `decode`, `format` |
-| `std/stats` | None | Yes | Yes | Yes | Yes | - | Yes | `mean`, `median`, `variance`, `stddev` |
+| `std/stats` | None | Yes | Yes | Yes | Yes | - | `mean`, `median`, `variance`, `stddev` | `mean`, `median`, `variance`, `stddev`, `normal_cdf`, `zscore`, `pearsonr`, `ttest_ind`, `linregress` |
 | `std/html` | None | Yes | Yes | Yes | Yes | - | Yes | `escape` |
 | `std/queue` | None | Yes | Yes | Yes | Yes | - | Yes | `ring`, `push`, `pop`, `items`, `len`, `Ring` |
 | `std/meta` | None | Yes | Yes | Yes | Yes | - | Yes | `version`, `author`, `about`, `license`, `git_rev`, `lock_sha256` |
@@ -1219,12 +1248,152 @@ This table lists registered members and backend target compatibility for every s
 | `std/board` | None | Yes | Yes | Yes | Yes | - | - | `open`, `get`, `put`, `get_or_make`, `delete`, `keys`, `len`, `Board` |
 | `std/mem` | None | Yes | Yes | Yes | Yes | - | Yes | `limit`, `used`, `peak`, `rss_bytes`, `MemoryError` |
 | `std/pool` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `release`, `acquire`, `len`, `capacity` |
-| `std/gpu` | gpu | Yes | Yes | Yes | - | - | - | `run` |
+| `std/gpu` | gpu | Yes | Yes | Yes | - | - | - | `run`, `dispatch` |
 | `std/testing` | None | Yes | Yes | Yes | Yes | - | - | `snapshot`, `tempdir`, `run`, `mock`, `mock_down` |
 | `std/probe` | None | Yes | Yes | Yes | Yes | - | Yes | `steps`, `bytes` |
 | `std/log` | None | Yes | Yes | Yes | Yes | - | - | `debug`, `info`, `warn`, `error`, `child`, `set_level` |
 
+## Choosing a precision
+
+See the [scalar math checks](../../site/benchmarks.html#scalar-math) for the tested inputs, error bounds and execution targets.
+
+Use `math.hypot(3.0, 4.0)` to compute a length from perpendicular sides. It returns 5.0.
+The plain name uses 64-bit floats. Use `math.hypot_f32` to round both inputs and the result to 32 bits.
+Both methods return a PRPL float. The narrower method can lose information before it computes the length.
+
+Use `math.fma(x, y, z)` to compute x times y plus z with one rounding.
+Use radians for `math.sin`, `math.cos` and `math.tan`.
+Keep prices in Decimal until you choose to convert them with `float`.
+The browser runs these methods in the WASM VM. Freestanding targets reject this module.
+Eight binary32 methods also work on arrays in [WebGPU kernels](gpu-and-embedded.md#check-binary32-math).
+
+The cable example below starts with a 3 metre rise and a 4 metre run.
+Follow the values to see why you need to order 6 metres.
+
+```mermaid
+flowchart LR
+  Rise["Rise 3 m"] --> Length["hypot gives 5 m"]
+  Run["Run 4 m"] --> Length
+  Length --> Slack["fma adds 10% for 5.5 m"]
+  Slack --> Order["ceil rounds up to 6 m"]
+```
+
 ## Module examples
+
+#### `std/array`
+
+Read the newest sensor values first. Replay the same simulation by keeping its seed and choosing a start and count.
+
+```prpl
+use `std/array` as num
+let readings = [[10, 11, 12], [20, 21, 22]]
+let matrix = num.array(readings)
+let newest = num.reverse(matrix, 1)
+print(matrix.shape, matrix.transfer)
+print(newest.strides, newest.transfer)
+print(num.values(newest))
+print(readings)
+let last = num.slice(matrix, 1, 2, 0, -1)
+let samples = num.ravel(last)
+print(samples.transfer, num.values(samples))
+print(num.reshape(samples, [2, -1]).shape)
+print(num.values(num.take(samples, [0, -1])))
+print(num.values(num.mask(samples, [true, false, true, false])))
+let baseline = num.broadcast_to(num.array([10]), [4])
+print(baseline.strides, num.values(baseline))
+let times = num.arange(0, 6, 2)
+let heights = num.linspace(0.0, 1.0, 2, true)
+let grid = num.meshgrid(times, heights, `xy`)
+print(grid.x.shape, num.values(grid.x), num.values(grid.y))
+print(num.zeros(grid.x.shape).shape)
+print(num.values(num.diag(times, 0)))
+print(num.values(num.eye(2, 3)))
+let small = num.astype(matrix, `i32`)
+let swapped = num.transpose(num.asarray(small))
+print(swapped.shape, swapped.strides, swapped.transfer)
+print(num.values(num.ones([2], `u8`)))
+print(num.values(num.full([3], -1, `i8`)))
+let residual = num.zeros_like(num.astype(heights, `f32`))
+print(residual.dtype, num.values(residual))
+let history = num.concatenate(matrix, matrix, 0)
+let today = num.take(history, [0, 1, 2])
+let delta = num.subtract(today, 11)
+let squared = num.power(delta, 2)
+let magnitude = num.sqrt(squared)
+print(num.values(num.abs(delta)), num.values(magnitude))
+let bounded = num.clip(num.add(delta, 1), 0, 1)
+let chosen = num.where([true, true, false], bounded, 0)
+print(num.values(num.stack(bounded, chosen, 1)))
+let half = num.divide(delta, 2.0)
+let angle = num.multiply(half, 3.141592653589793)
+print(num.values(num.sin(angle)), num.isfinite(num.cos(angle)))
+let logs = num.log(num.exp(half))
+print(num.isnan(logs), num.isfinite(logs))
+print(num.values(num.sum(matrix, 0)))
+print(num.values(num.cumsum(matrix, 1)))
+print(num.values(num.mean(matrix, 1)))
+print(num.values(num.min(matrix, 1)), num.values(num.max(matrix, 1)))
+print(num.values(num.argmin(matrix, 1)), num.values(num.argmax(matrix, 1)))
+print(num.values(num.var(matrix, 1, 1)), num.values(num.std(matrix, 1, 1)))
+print(num.values(num.quantile(matrix, 0.5, 1)))
+print(num.values(num.sort(newest, 1)), num.values(num.argsort(newest, 1)))
+let frequencies = num.unique(num.array([4, 2, 4]))
+print(num.values(frequencies.values), num.values(frequencies.counts))
+print(num.values(num.dot(times, times)))
+print(num.values(num.matmul(matrix, num.transpose(matrix))))
+let payload = num.save(num.astype(num.array([3, 4]), `i32`))
+let restored = num.load(payload)
+print(len(payload), restored.dtype, num.values(restored))
+print(num.quantize_sq8([-2.0, -0.5, 0.0, 0.5, 2.0], -1.0, 1.0))
+let stream = num.default_rng(17)
+print(num.words(stream, 0, 3))
+print(num.words(stream, 1, 2))
+print(num.uniform(stream, 0, 1))
+print(len(num.normal(stream, 0, 64)))
+```
+
+The program prints the following result.
+
+```text
+[2, 3] copied
+[24, -8] shared
+[12, 11, 10, 22, 21, 20]
+[[10, 11, 12], [20, 21, 22]]
+copied [12, 11, 22, 21]
+[2, 2]
+[12, 21]
+[12, 22]
+[0] [10, 10, 10, 10]
+[2, 3] [0, 2, 4, 0, 2, 4] [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+[2, 3]
+[0, 0, 0, 0, 2, 0, 0, 0, 4]
+[1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+[3, 2] [4, 12] shared
+[1, 1]
+[-1, -1, -1]
+f32 [0.0, 0.0]
+[1, 0, 1] [1.0, 0.0, 1.0]
+[0, 0, 1, 1, 1, 0]
+[-1.0, 0.0, 1.0] [true, true, true]
+[false, false, false] [true, true, true]
+[30, 32, 34]
+[10, 21, 33, 20, 41, 63]
+[11.0, 21.0]
+[10, 20] [12, 22]
+[0, 0] [2, 2]
+[1.0, 1.0] [1.0, 1.0]
+[11.0, 21.0]
+[10, 11, 12, 20, 21, 22] [2, 1, 0, 2, 1, 0]
+[2, 4] [1, 2]
+[20]
+[365, 695, 695, 1325]
+136 i32 [3, 4]
+[-127, -63, 0, 64, 127]
+[2156164592, 1681194850, 1410165815]
+[1681194850, 1410165815]
+[0.502021189821688]
+64
+```
 
 #### `std/bits`
 
@@ -1360,6 +1529,147 @@ The program prints the following result.
 PRPL:YT9iL2M:6f6b:Basic b3BlbmNvZGU6c2VjcmV0
 ```
 
+#### `std/fft`
+
+Separate a steady two-watt load from a one-watt alternating signal and restore each reading.
+
+```prpl
+use `std/fft`
+
+let watts = [3.0, 1.0, 3.0, 1.0]
+let bins = fft.rfft(watts)
+print(bins.real)
+print(fft.irfft(bins.real, bins.imag, watts.len))
+let wave = fft.fft([0.0, 0.0], [1.0, -1.0])
+print(wave.imag)
+let original = fft.ifft(wave.real, wave.imag)
+print(original.imag)
+```
+
+The program prints the following result.
+
+```text
+[8.0, 0.0, 4.0]
+[3.0, 1.0, 3.0, 1.0]
+[0.0, 2.0]
+[1.0, -1.0]
+```
+
+#### `std/frame`
+
+Keep missing readings separate from real zeroes. Choose rows by station label or position.
+
+```prpl
+use `std/frame` as df
+
+let stations = df.Index([`bay`, `hill`, `hill`, `lake`])
+let counts = df.column(`count`, `i64`, [0, 9, 0, 7], [true, true, false, true])
+let notes = df.column(`note`, `text`, [``, `sun`, ``, `rain`], [true, true, false, true])
+let readings = df.new(stations, [`note`, `count`], [counts, notes])
+print(readings.rows, readings.names)
+print(df.values(readings, `count`), df.isna(readings, `count`))
+let hills = df.loc(readings, `hill`, `hill`)
+print(hills.index, df.values(hills, `note`))
+print(df.iloc(readings, -2, 4).index)
+print(df.head(readings, 10).index, df.tail(readings, -1).index)
+let valid = df.filter(readings, [true, true, false, true])
+let view = df.select(valid, [`count`, `note`])
+print(view.names, df.values(view, `count`))
+let revised = df.rename(df.drop(view, `note`), `count`, `total`)
+print(revised.names, readings.names)
+let zones = df.Categorical([`west`, `east`, `west`], [`east`, `west`, `north`])
+print(zones.categories, zones.codes)
+
+print(df.positions(stations, `hill`))
+let indexed = df.reset_index(readings, `station`)
+print(df.values(df.unique(indexed, `station`), `station`))
+let totals = df.value_counts(indexed, `station`, true)
+print(df.values(totals, `value`), df.values(totals, `count`))
+print(df.sort_values(readings, `count`, true).index)
+let joined = df.concat(df.head(readings, 2), df.tail(readings, 2))
+print(df.values(df.drop_duplicates(df.reset_index(joined, `name`), [`name`], `last`), `name`))
+print(df.dropna(readings, [`count`]).index)
+let filled = df.fillna(readings, `count`, -1)
+print(df.values(filled, `count`), df.values(readings, `count`))
+let site = df.column(`site`, `i32`, [1, 2, 2, 3], [true, true, true, true])
+let numbered = df.assign(indexed, site)
+print(numbered.names, numbered.index)
+let corrected = df.replace(df.copy(readings), `count`, 9, 10)
+print(df.values(corrected, `count`))
+
+let groups = df.groupby(indexed, [`station`], true)
+print(groups.sizes, df.values(df.count(groups, `count`), `count`), df.values(df.sum(groups, `count`), `sum`))
+print(df.values(df.mean(groups, `count`), `mean`), df.values(df.min(groups, `count`), `min`), df.values(df.max(groups, `count`), `max`))
+print(df.agg(groups, `count`, [`count`, `sum`, `mean`]).names)
+
+let regions = df.new([`bay`, `hill`, `lake`], [`region`], [df.column(`region`, `i32`, [1, 2, 3], [true, true, true])])
+let enriched = df.join(readings, regions, `left`)
+print(enriched.index, df.values(enriched, `region`))
+let matched = df.merge(indexed, df.reset_index(regions, `station`), [`station`], `inner`)
+print(matched.names, df.values(matched, `region`))
+
+let chunks = [`ms,station,litres\n1743285600000,bay,3\n1743289200000,hill,`, `2\n1743292800000,bay,5`]
+let samples = df.read_csv(chunks, [`i64`, `text`, `text`], `NA`)
+let litres = df.astype(samples, `litres`, `i64`)
+let scaled = df.rename(df.apply(litres, `litres`, `i64`, `i64`, n => n * 1000), `litres`, `ml`)
+let daily = df.resample(scaled, `ms`, `ml`, `day`, `Europe/Sofia`, `sum`)
+print(daily.index, df.values(daily, `ml`))
+let window = df.rolling(litres, `litres`, 2, 1, `mean`, df.head(litres, 0))
+print(df.values(window.result, `litres`), window.carry.rows)
+let summary = df.describe(litres, [`litres`])
+print(df.values(df.loc(summary, `25%`, `75%`), `litres`))
+let by_time = df.pivot_table(litres, `ms`, `station`, `litres`, `sum`)
+let long = df.melt(df.reset_index(by_time, `ms`), [`ms`], [`bay`, `hill`])
+let observed = df.dropna(long, [`value`])
+let csv = df.to_csv(observed, `NA`)
+let copy = df.read_csv([csv], [`i64`, `text`, `i64`], `NA`)
+print(df.values(copy, `variable`), df.values(copy, `value`))
+
+let archived = df.to_parquet(litres)
+let projected = df.read_parquet(archived, [`litres`])
+print(projected.names, df.values(projected, `litres`))
+
+let batch = df.group_fixed(`bay;1.2\nhill;0.0\nbay;-0.1`, `;`, 1)
+for row in batch.groups { print(row.key, row.total, row.count) }
+let rejected = df.group_fixed(`bay;1.2\nhill;?`, `;`, 1)
+print(rejected.error_row, rejected.groups.len)
+```
+
+The program prints the following result.
+
+```text
+4 ["note", "count"]
+[0, 9, 0, 7] [false, false, true, false]
+["hill", "hill"] ["sun", ""]
+["hill", "lake"]
+["bay", "hill", "hill", "lake"] ["hill", "hill", "lake"]
+["count", "note"] [0, 9, 7]
+["total"] ["note", "count"]
+["east", "west", "north"] [1, 0, 1]
+[1, 2]
+["bay", "hill", "lake"]
+["hill", "bay", "lake"] [2, 1, 1]
+["bay", "lake", "hill", "hill"]
+["bay", "hill", "lake"]
+["bay", "hill", "lake"]
+[0, 9, -1, 7] [0, 9, 0, 7]
+["station", "note", "count", "site"] [0, 1, 2, 3]
+[0, 10, 0, 7]
+[1, 2, 1] [1, 1, 1] [0, 9, 7]
+[0.0, 9.0, 7.0] [0, 9, 7] [0, 9, 7]
+["station", "count", "sum", "mean"]
+["bay", "hill", "hill", "lake"] [1, 2, 2, 3]
+["station", "note", "count", "region"] [1, 2, 2, 3]
+["2025-03-30"] [10000]
+[3.0, 2.5, 3.5] 1
+[2.5, 3.0, 4.0]
+["bay", "bay", "hill"] [3, 5, 2]
+["litres"] [3, 2, 5]
+bay 11 2
+hill 0 1
+2 0
+```
+
 #### `std/html`
 
 Escape HTML special characters before rendering untrusted text.
@@ -1375,12 +1685,87 @@ The program prints the following result.
 &lt;script&gt;&quot;ok&quot; &amp; &#x27;go&#x27;&lt;/script&gt;
 ```
 
+#### `std/integrate`
+
+A pump delivers two liters per minute. Integrate its flow over three minutes. Then solve the same tank's rate equation from one liter.
+
+```prpl
+use `std/integrate` as calc
+
+fn flow(t: float): float {
+    return 2.0
+}
+
+fn rate(t: float, volume: float): float {
+    return flow(t)
+}
+
+let added = calc.quad(flow, 0.0, 3.0, 1.0e-10, 32)
+let tank = calc.solve_ivp(rate, 0.0, 3.0, 1.0, 1.0e-10, 32)
+print(round(added.value))
+print(round(tank.values[tank.steps]))
+```
+
+The program prints the following result.
+
+```text
+6
+7
+```
+
+#### `std/interpolate`
+
+Estimate a sensor reading halfway between two measurements. A flat interval stays flat with a shape-preserving cubic.
+
+```prpl
+use `std/interpolate` as curve
+
+let minutes = [0.0, 2.0, 4.0]
+let readings = [2.0, 6.0, 6.0]
+print(curve.linear(minutes, readings, 1.0))
+let queries = [0.0, 1.0, 2.0, 3.0, 4.0]
+print(curve.pchip(minutes, readings, queries))
+```
+
+The program prints the following result.
+
+```text
+4.0
+[2.0, 4.75, 6.0, 6.0, 6.0]
+```
+
 #### `std/iso`
 
-Validate standard email, IBAN, and SemVer values with recovery.
+Look up a country and its currency history. Keep missing precision distinct from zero.
 
 ```prpl
 use `std/iso`
+let bg = iso.country(iso.CountryCode.BG) or exit
+let euro = iso.currency_info(iso.CurrencyCode.EUR) or exit
+let history = iso.country_currencies(bg.code) or exit
+let yen = iso.currency_info(`JPY`) or exit
+let gold = iso.currency_info(`XAU`) or exit
+print(bg.name, bg.alpha3, bg.numeric)
+print(euro.name, euro.minor_units)
+for period in history {
+    if period.currency == `BGN` {
+        print(period.currency, period.to)
+    }
+}
+print(yen.minor_units, gold.minor_units)
+print(iso.countries().len, iso.currencies().len)
+let missing = iso.country(`ZZ`)
+if missing is ValidationError {
+    print(missing.path)
+    let corrected = iso.country(`BG`) or exit
+    print(corrected.name)
+}
+let invalid_mail = iso.email_info(`ada@`)
+if invalid_mail is ValidationError {
+    print(invalid_mail.path)
+    let repaired = iso.email_info(`ada@EXAMPLE.COM`) or exit
+    print(repaired.domain)
+}
 let mail = iso.email(`ADA@EXAMPLE.COM`) or `invalid`
 let iban = iso.iban(`DE89 3704 0044 0532 0130 00`) or `invalid`
 let bad = iso.semver(`not-a-version`) or `rejected`
@@ -1392,6 +1777,15 @@ print(bad)
 The program prints the following result.
 
 ```text
+Bulgaria BGR 100
+Euro 2
+BGN 2026-01-31
+0 null
+249 178
+ZZ
+Bulgaria
+email_info
+example.com
 ADA@example.com
 DE89370400440532013000
 rejected
@@ -1413,6 +1807,42 @@ The program prints the following result.
 {"id":7,"ok":true}
 ```
 
+#### `std/linalg`
+
+Solve two equations for two unknowns. The first equation fixes the second unknown at two.
+
+```prpl
+use `std/linalg` as la
+
+let a = [[0.0, 2.0], [1.0, 3.0]]
+let b = [4.0, 7.0]
+print(la.solve(a, b))
+print(la.det([[0.0, 1.0], [1.0, 0.0]]))
+print(la.norm([3.0, 4.0]))
+print(la.cholesky([[4.0, 2.0], [2.0, 2.0]]))
+let factors = la.qr([[1.0, 1.0], [0.0, 1.0]])
+print(factors.q, factors.r)
+let fit = la.lstsq([[1.0], [1.0]], [2.0, 2.0])
+print(fit.rank)
+let singular = la.svd([[3.0, 0.0], [0.0, -2.0]])
+print(singular.s)
+let eigen = la.eigh([[1.0, 0.0], [0.0, 1.0]])
+print(eigen.values)
+```
+
+The program prints the following result.
+
+```text
+[1.0, 2.0]
+-1.0
+5.0
+[[2.0, 0.0], [1.0, 1.0]]
+[[-1.0, 0.0], [0.0, -1.0]] [[-1.0, -1.0], [0.0, -1.0]]
+1
+[3.0, 2.0]
+[1.0, 1.0]
+```
+
 #### `std/map`
 
 Store, merge, and query ordered key-value maps.
@@ -1431,6 +1861,49 @@ The program prints the following result.
 2
 ```
 
+#### `std/math`
+
+Measure a cable from a 3 metre rise and a 4 metre run. Add 10 percent slack and round up.
+
+```prpl
+use `std/math`
+let length = math.hypot(3.0, 4.0)
+let order = math.ceil(math.fma(length, 0.1, length))
+print(length, order)
+```
+
+The program prints the following result.
+
+```text
+5.0 6.0
+```
+
+#### `std/ndimage`
+
+Count bright regions. The two corners touch only when diagonal steps count. Start with zero smoothing to preserve the original pixels.
+
+```prpl
+use `std/ndimage` as image
+
+let pixels = [[1.0, 0.0], [0.0, 1.0]]
+let original = image.gaussian_filter(pixels, 0.0, `reflect`)
+let direct = image.label(original, 4)
+let diagonal = image.label(original, 8)
+print(direct.labels)
+print(direct.count)
+print(diagonal.labels)
+print(diagonal.count)
+```
+
+The program prints the following result.
+
+```text
+[[1, 0], [0, 2]]
+2
+[[1, 0], [0, 1]]
+1
+```
+
 #### `std/once`
 
 Initialize a single-assignment cell once and keep the first value.
@@ -1447,6 +1920,97 @@ The program prints the following result.
 ```text
 true
 ready
+```
+
+#### `std/optimize`
+
+A sensor reads one unit at rest. Fit a straight line to three observations. Find the input that makes the fitted reading equal five.
+
+```prpl
+use `std/optimize` as opt
+
+fn reading(x: float, p: float[]): float {
+    return p[0] * x + p[1]
+}
+
+let samples = [0.0, 1.0, 2.0]
+let observed = [1.0, 3.0, 5.0]
+let fit = opt.curve_fit(reading, samples, observed, [0.0, 0.0], 1.0e-8, 64)
+let p = fit.solution
+print(round(p[0]))
+print(round(p[1]))
+let found = opt.brentq(x => reading(x, p) - 5.0, 0.0, 3.0, 1.0e-10, 64)
+print(round(found.root))
+```
+
+The program prints the following result.
+
+```text
+2
+1
+2
+```
+
+#### `std/plot`
+
+Compare two series in the same units. Keep the missing reading as a gap. Save the drawing as SVG text and PNG bytes.
+
+```prpl
+use `std/plot` as p
+use `std/frame` as df
+
+let canvas = p.figure(8.0, 4.0, 100, `#ffffff`)
+let panels = p.subplots(canvas, 1, 2)
+let left = p.axes(panels, 0)
+let timed = p.xlim(left, 0.0, 4.0)
+let ranged = p.ylim(timed, 0.0, 10.0)
+let ticks = p.xticks(ranged, [0.0, 2.0, 4.0], [`0`, `2`, `4`])
+let scale = p.yticks(ticks, [0.0, 5.0, 10.0], [`0`, `5`, `10`])
+let named = p.title(scale, `Sofia`)
+let time = p.xlabel(named, `Time (s)`)
+let height = p.ylabel(time, `Height (m)`)
+let samples = p.plot(height, [0.0, 1.0, 2.0, 3.0, 4.0], [2.0, 4.0, null, 6.0, 8.0], `Sensor`, `#1646be`)
+let checks = p.scatter(samples, [1.0, 3.0], [4.1, 6.1], `Manual`, [`#b33712`, `#098367`])
+let note = p.text(checks, 2.0, 5.0, `Gap`)
+let key = p.legend(note)
+let first = p.tight_layout(key)
+let right = p.axes(first, 1)
+let frame = p.axis(p.ylim(p.xlim(right, 0.0, 3.0), -2.0, 4.0), `equal`)
+let bars = p.bar(frame, [1.0, 2.0], [-1.0, 3.0], `Change`, `#315bc2`)
+let ranges = p.errorbar(bars, [1.0, 2.0], [-1.0, 3.0], [0.2, 0.5], `Uncertainty`, `#202530`)
+let chart = p.title(ranges, `Change in height (m)`)
+let svg = p.save_svg(chart)
+print(canvas.width, canvas.height, chart.columns, svg.len > 0)
+let screen = p.linear_scale(3.0, 0.0, 10.0, 0.0, 100.0, false)
+print(screen, p.linear_scale(screen, 0.0, 10.0, 0.0, 100.0, true))
+print(p.log_scale(10.0, 1.0, 100.0, 0.0, 100.0, false))
+let distribution = p.ylim(p.xlim(canvas, 0.0, 10.0), 0.0, 4.0)
+let readings = [2.0, 4.0, 6.0, 8.0]
+let counts = p.hist(distribution, readings, [0.0, 5.0, 10.0], `Count`, `#204db4`)
+let summary = p.boxplot(ranged, readings, `Height`, `#7948a9`)
+let interval = p.fill_between(ranged, [0.0, 1.0], [1.8, 3.8], [2.2, 4.2], `Band`, `#a6c2ff`)
+let grid = [[2.0, 4.0], [6.0, 8.0]]
+let image = p.imshow(canvas, grid, 2.0, 8.0)
+let level = p.contour(image, grid, 5.0, `5 m`, `#101010`)
+let heat = p.colorbar(level)
+print(p.save_svg(counts).len > 0, p.save_svg(summary).len > 0, p.save_svg(interval).len > 0, p.save_svg(heat).len > 0)
+let readings_table = df.read_csv([`seconds,height\n0,2.0\n1,4.0\n2,NA\n3,6.0\n4,8.0`], [`i32`, `f64`], `NA`)
+let pairs = p.scatter_matrix(canvas, readings_table, [`height`, `seconds`])
+let page = p.show(pairs)
+print(pairs.rows, pairs.columns, page.len > 0)
+let png = p.save_png(chart)
+print(png[0], png[1], png[2], png[3])
+```
+
+The program prints the following result.
+
+```text
+800 400 2 true
+30.0 3.0
+50.0
+true true true true
+2 2 true
+137 80 78 71
 ```
 
 #### `std/pool`
@@ -1525,14 +2089,104 @@ The program prints the following result.
 ["y"]
 ```
 
+#### `std/signal`
+
+Smooth two batches of readings. Keep the final filter state so the next batch starts with the previous reading.
+
+```prpl
+use `std/signal`
+
+let weights = [0.5, 0.5]
+let readings = [2.0, 6.0, 4.0, 0.0]
+print(signal.convolve(readings, weights, `valid`))
+print(signal.correlate([1.0, 2.0], [3.0, 4.0], `full`))
+print(signal.find_peaks([0.0, 2.0, 2.0, 2.0, 0.0]))
+let filter = [[0.5, 0.5, 0.0, 1.0, 0.0, 0.0]]
+let first = signal.sosfilt(filter, readings[..2], [[0.0, 0.0]])
+let second = signal.sosfilt(filter, readings[2..], first.state)
+print(first.values, second.values)
+print(signal.fftconvolve([1.0, 2.0], [1.0, 1.0], `full`))
+```
+
+The program prints the following result.
+
+```text
+[4.0, 5.0, 2.0]
+[4.0, 11.0, 6.0]
+[2]
+[1.0, 4.0] [5.0, 2.0]
+[1.0, 3.0, 2.0]
+```
+
+#### `std/sparse`
+
+Two routes connect the same stations. Add their weights before multiplying by passenger counts. Solve a diagonal system to recover the inputs.
+
+```prpl
+use `std/sparse` as sp
+
+let routes = sp.csr(2, 2, [0, 0], [1, 1], [2.0, 3.0])
+print(routes.data)
+print(sp.matvec(routes, [1.0, 2.0]))
+let fares = sp.csr(2, 2, [0, 1], [0, 1], [2.0, 3.0])
+let ticket_counts = sp.cg(fares, [4.0, 9.0], 1.0e-12, 4)
+print(ticket_counts.solution)
+print(ticket_counts.iterations)
+print(ticket_counts.residual)
+```
+
+The program prints the following result.
+
+```text
+[5.0]
+[10.0, 0.0]
+[2.0, 3.0]
+1
+0.0
+```
+
+#### `std/spatial`
+
+Measure a walk on a grid. Then find the closest station on a straight line. Station numbers start at zero.
+
+```prpl
+use `std/spatial` as geo
+
+print(geo.cdist([[0.0, 0.0]], [[3.0, 4.0]]))
+let stations = [[0.0], [2.0], [7.0]]
+let closest = geo.kdtree(stations, [[3.0], [1.0]])
+print(closest.indices)
+print(closest.distances)
+```
+
+The program prints the following result.
+
+```text
+[[5.0]]
+[1, 0]
+[1.0, 1.0]
+```
+
 #### `std/stats`
 
-Compute deterministic summary statistics over numeric lists.
+Fit a line through three readings. Each step raises the reading by two, starting at one.
 
 ```prpl
 use `std/stats`
+
 print(stats.mean([10.0, 20.0, 30.0]))
 print(stats.median([3.0, 1.0, 2.0]))
+print(stats.median([4.0, 1.0, 3.0, 2.0]))
+let steps = [0.0, 1.0, 2.0]
+let readings = [1.0, 3.0, 5.0]
+let line = stats.linregress(steps, readings)
+print(line.slope, line.intercept)
+let relation = stats.pearsonr(steps, readings)
+print(relation.statistic)
+let comparison = stats.ttest_ind([1.0, 3.0], [0.0, 2.0, 4.0])
+print(comparison.statistic, comparison.pvalue)
+print(stats.zscore([1.0, 3.0]))
+print(stats.normal_cdf(0.0))
 ```
 
 The program prints the following result.
@@ -1540,6 +2194,12 @@ The program prints the following result.
 ```text
 20.0
 2.0
+2.5
+2.0 1.0
+1.0
+0.0 1.0
+[-1.0, 1.0]
+0.5
 ```
 
 #### `std/text`
@@ -1565,13 +2225,28 @@ SS
 
 #### `std/time`
 
-Parse RFC 3339 timestamps and format UTC calendar dates.
+Parse RFC 3339 timestamps and reschedule a noon appointment in Sofia.
 
 ```prpl
 use `std/time`
-let ts = time.parse_rfc3339(`2026-12-20T09:15:00Z`) or 0
+let ts = time.parse_rfc3339(`2026-12-20T09:15:00Z`) or exit
 print(time.format_date(ts))
 print(time.year(ts))
+let tomorrow = time.add_days(ts, 1) or exit
+print(time.format_rfc3339(tomorrow))
+let zone = `Europe/Sofia`
+let pattern = `%d/%m/%Y %H:%M %z`
+let utc = time.parse_rfc3339(`2026-01-15T12:05:00Z`) or exit
+let local = time.format(utc, zone, pattern) or exit
+print(local)
+let recovered = time.parse(local, zone, pattern, `reject`) or exit
+print(time.format_rfc3339(recovered))
+let appointment = time.plain_datetime(`2026-03-28T12:00:00`) or exit
+let start = time.resolve(appointment.local_ms, zone, `reject`) or exit
+let next = time.add_calendar_days(start, 1, zone, `reject`) or exit
+let day = time.duration(24, `h`) or exit
+print(time.format(next, zone, pattern) or exit)
+print(time.format(time.add_ms(start, day.elapsed_ms), zone, pattern) or exit)
 ```
 
 The program prints the following result.
@@ -1579,4 +2254,129 @@ The program prints the following result.
 ```text
 2026-12-20
 2026
+2026-12-21T09:15:00Z
+15/01/2026 14:05 +02:00
+2026-01-15T12:05:00Z
+29/03/2026 12:00 +03:00
+29/03/2026 13:00 +03:00
 ```
+
+## Look up and validate identifiers
+
+Import `std/iso`. The [country example](#std-iso) shows when to use a lookup.
+The VM, native C11, optimized C11, LLVM and browser VM run the examples covering these calls.
+Embedded targets still need a separate check.
+A valid format alone cannot confirm account ownership, mailbox access or phone service.
+
+| Call and result | What PRPL checks or returns |
+| --- | --- |
+| `iso.language_tag(raw: text): text or ValidationError` | Check an ASCII language of two or three letters with optional script and region. |
+| `iso.ulid(raw: text): text or ValidationError` | Check 26 Crockford digits and reject overflow before converting to uppercase. |
+| `iso.cidr(raw: text): text or ValidationError` | Check an IPv4 or IPv6 address and its prefix length without masking host bits. |
+| `iso.mac_addr(raw: text): text or ValidationError` | Normalize six hexadecimal octets with consistent colon or hyphen separators. |
+| `iso.hostname(raw: text): text or ValidationError` | Lowercase an ASCII DNS host with labels of up to 63 characters. |
+| `iso.mime_type(raw: text): text or ValidationError` | Check a type and subtype without parameters and return lowercase text. |
+| `iso.phone(raw: text): Phone or ValidationError` | Separate an assigned geographic calling code from the remaining digits. |
+| `iso.iban_info(raw: text): Iban or ValidationError` | Return the assigned country, check digits and basic account number after Mod-97 validation. |
+| `iso.bic(raw: text): text or ValidationError` | Normalize an 8 or 11 character business identifier with an assigned country. |
+| `iso.bic_info(raw: text): Bic or ValidationError` | Read a business identifier with an optional branch. |
+| `iso.email_info(raw: text): Email or ValidationError` | Preserve the local part and lowercase the domain of a simple ASCII mailbox. |
+| `iso.uuid_info(raw: text): Uuid or ValidationError` | Read versions 1 to 8 with the RFC variant. |
+| `iso.url_info(raw: text): Url or ValidationError` | Split a basic HTTP or HTTPS address without decoding escapes. |
+| `iso.ip_info(raw: text): IpAddress or ValidationError` | Read the network order bytes and address version. |
+| `iso.semver_info(raw: text): Version or ValidationError` | Check the numeric core, prerelease identifiers and build metadata. |
+| `iso.semver_compare(left: text, right: text): int or ValidationError` | Compare complete versions by precedence, ignoring build metadata. |
+| `iso.email(raw: text): text or ValidationError` | Check a simple ASCII mailbox and lowercase its domain. |
+| `iso.e164(raw: text): text or ValidationError` | Check a plus sign and 7 to 15 digits starting with a nonzero digit. |
+| `iso.country_code(raw: text): text or ValidationError` | Uppercase two ASCII letters without checking assignment. |
+| `iso.currency(raw: text): text or ValidationError` | Uppercase three ASCII letters without checking assignment. |
+| `iso.countries(): list<Country>` | List assigned countries and territories in alpha-2 order. |
+| `iso.country(raw: text): Country or ValidationError` | Look up a country by its two-letter code. |
+| `iso.currencies(): list<CurrencyInfo>` | List current currency, fund and special codes in alphabetic order. |
+| `iso.currency_info(raw: text): CurrencyInfo or ValidationError` | Look up a code and its optional minor unit count. |
+| `iso.country_currencies(raw: text): list<CurrencyPeriod> or ValidationError` | List recorded currency intervals for a country, including historical codes. |
+| `iso.iban(raw: text): text or ValidationError` | Validate and normalize an ISO 13616 IBAN using Mod-97 checksum verification. |
+| `iso.uuid(raw: text): text or ValidationError` | Check the 8-4-4-4-12 hexadecimal pattern and lowercase the digits. |
+| `iso.uuid_v7(): text` | Generate a version 7 UUID with a millisecond timestamp. |
+| `iso.uuid_v4(): text` | Generate a version 4 UUID. |
+| `iso.url(raw: text): text or ValidationError` | Check a basic HTTP or HTTPS address and reject spaces and control characters. |
+| `iso.ip_addr(raw: text): text or ValidationError` | Validate an IPv4 or IPv6 network address. |
+| `iso.semver(raw: text): text or ValidationError` | Check three numeric version components before the first hyphen or plus sign. |
+
+Check `is ValidationError` on a fallible result or choose a recovery action with `or`.
+An invalid constant or a field read before recovery stops compilation.
+
+| Compiler code | Meaning |
+| --- | --- |
+| `E002` | Unknown name or private name of another package. |
+| `E005` | Wrong type, variance mismatch, or unchecked optional. |
+| `E006` | Fallible result used without or or is. |
+
+
+## Read the clock
+
+A timestamp describes when something happened. Measure a duration with `time.monotonic_ns()` instead.
+It never requests network time. Imports, checking, compilation and formatting also work offline.
+
+Save this program as `main.prpl`. First run it without an `[ntp]` section.
+
+```prpl
+use `std/time`
+let reading = time.sample()
+print(reading.source, reading.quality, reading.attempts)
+if !reading.synchronized {
+    print(`skip this reading`)
+} else {
+    print(`received network time`)
+}
+```
+
+With only the host clock available, the program prints these lines.
+
+```text
+host local 0
+skip this reading
+```
+
+To request a sample, add these settings to the project's `pkg.toml`.
+Replace the loopback address and port with your server's address and port.
+The example uses a local test responder. PRPL does not start a server.
+
+```toml
+[capabilities]
+net = true
+
+[ntp]
+host = "127.0.0.1"
+port = 123
+deadline_ms = 1000
+retries = 1
+```
+
+Run the program again. Rebuild standalone executables after changing these settings.
+When the server answers the first request with a valid sample, the program prints these lines.
+
+```text
+ntp unauthenticated 1
+received network time
+```
+
+The client reads the host first. Only the configured server receives requests.
+The default port is 123. A deadline of 1 to 10,000 milliseconds covers lookup and all attempts.
+The defaults are 1,000 milliseconds and zero retries. You can request up to three retries.
+The native client runs on supported Unix hosts. The browser reports network time as unavailable.
+
+| Field | How to use it |
+| --- | --- |
+| `host_ms` | Keep the original reading for comparison. |
+| `epoch_ms` | Use the selected time. A failed request preserves the original reading. |
+| `source`, `quality` | Check for `host local`, `host fallback` or `ntp unauthenticated`. |
+| `synchronized`, `reason` | Reject a fallback when a network sample is required. Inspect the reason on failure. |
+| `attempts`, `stratum` | Count requests and read the responding server's distance from its reference clock. |
+| `offset_us`, `delay_us` | Read the estimated correction and round-trip delay in microseconds. |
+| `uncertainty_us` | Estimate uncertainty from half the delay, root distance and microsecond rounding. |
+
+Use the last three measurements only when `synchronized` is true.
+A valid response gives a timing estimate. It cannot establish the server's identity.
+No read changes the system clock. `time.utc_now_ms()` and `time.utc_now_ns()` follow the same selection policy.
+Use `time.sample()` when you need the source or the reason for a fallback.

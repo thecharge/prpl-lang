@@ -1,13 +1,14 @@
 use crate::Ty;
 use crate::checker::{
-    Checker, assign_root_name, block_always_returns, block_ends_with_is_chain, block_has_yield,
-    expr_allocates_heap, types_compatible,
+    Checker, assign_root_name, block_always_returns, block_has_yield, expr_allocates_heap,
+    types_compatible,
 };
 use prpl_syntax::ast::{AssignOp, Block, ElseBranch, Expr, FnDecl, ForKind, Item, Program, Stmt};
 
 impl Checker<'_> {
     pub(crate) fn check_items(&mut self, program: &Program) {
-        for item in &program.items {
+        for (item, file) in self.sources.items(program) {
+            self.file = file;
             match item {
                 Item::FnDecl(fd) => self.check_fn(fd),
                 Item::Export { item, .. } => {
@@ -36,7 +37,56 @@ impl Checker<'_> {
         }
     }
 
+    fn check_duplicate_local(&mut self, pat: &prpl_syntax::ast::Pattern, line: usize) {
+        let Some(current) = self.local_lets.last_mut() else {
+            return;
+        };
+        let mut names = Vec::new();
+        prpl_syntax::bindings::collect_pattern_names(pat, &mut names);
+        for name in names {
+            if let Some(&first_line) = current.get(&name) {
+                self.result
+                    .diags
+                    .push(prpl_diag::soundness::repeated_binding(
+                        self.file, line, &name, first_line,
+                    ));
+            } else {
+                current.insert(name, line);
+            }
+        }
+    }
+
+    pub(crate) fn check_parameter_names<'p>(
+        &mut self,
+        params: impl Iterator<Item = (&'p prpl_syntax::ast::Pattern, usize)>,
+    ) {
+        let mut first = std::collections::BTreeMap::new();
+        let mut names = Vec::new();
+        for (pat, line) in params {
+            prpl_syntax::bindings::collect_pattern_names(pat, &mut names);
+            for name in names.drain(..) {
+                let first_line = first.entry(name.clone());
+                match first_line {
+                    std::collections::btree_map::Entry::Vacant(slot) => {
+                        slot.insert(line);
+                    }
+                    std::collections::btree_map::Entry::Occupied(slot) => {
+                        self.result
+                            .diags
+                            .push(prpl_diag::soundness::repeated_binding(
+                                self.file,
+                                line,
+                                &name,
+                                *slot.get(),
+                            ));
+                    }
+                }
+            }
+        }
+    }
+
     fn check_fn(&mut self, fd: &FnDecl) {
+        self.check_parameter_names(fd.params.iter().map(|p| (&p.pat, p.line)));
         let is_yield_gen = fd.ret.as_ref().is_some_and(|r| r.is_yield);
         let prev_gen = self.in_generator;
         self.in_generator = is_yield_gen;
@@ -52,19 +102,13 @@ impl Checker<'_> {
         let prev_ret = self.current_ret.replace(expected);
         self.push_scope();
         for param in &fd.params {
+            if let Some(default) = &param.default {
+                self.check_expr(default);
+            }
             let ty = self.resolve_type(&param.ty);
             self.bind_pattern(&param.pat, ty, param.is_mut, param.line);
         }
         self.check_block(&fd.body);
-        if !is_yield_gen
-            && ret_ty != Ty::Void
-            && !block_always_returns(&fd.body)
-            && !block_ends_with_is_chain(&fd.body)
-        {
-            self.result.diags.push(prpl_diag::soundness::missing_return(
-                self.file, fd.line, &fd.name,
-            ));
-        }
         self.pop_scope();
         self.current_ret = prev_ret;
         self.in_generator = prev_gen;
@@ -104,6 +148,7 @@ impl Checker<'_> {
                 }
                 let val_ty = self.check_expr(value);
                 let final_ty = ty.as_ref().map_or(val_ty, |t| self.resolve_type(t));
+                self.check_duplicate_local(pat, *line);
                 self.bind_pattern(pat, final_ty, *is_mut, *line);
             }
             Stmt::Assign {
@@ -155,9 +200,16 @@ impl Checker<'_> {
     }
 
     fn check_assign(&mut self, target: &Expr, op: AssignOp, value: &Expr, line: usize) {
-        if let Some(root_name) = assign_root_name(target)
-            && let Some(binding) = self.lookup(root_name).cloned()
-        {
+        let Some(root_name) = assign_root_name(target) else {
+            self.result
+                .diags
+                .push(prpl_diag::statements::invalid_assignment_target(
+                    self.file, line,
+                ));
+            self.check_expr(value);
+            return;
+        };
+        if let Some(binding) = self.lookup(root_name).cloned() {
             if self.lambda_depth > binding.lambda_depth {
                 self.result
                     .diags

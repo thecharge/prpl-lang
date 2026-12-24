@@ -9,6 +9,9 @@ test `PromQL evaluates instant, sum, avg, max, min, count, rate, and label selec
     assert(r_rate.status == `success`, `rate status`)
     let r_range = eval_range(`http_requests_total`)
     assert(r_range.data.resultType == `matrix`, `range must return matrix`)
+    let first = r_range.data.result[0].values[0]
+    assert(first[0] == 1, `range timestamp must remain a number`)
+    assert(first[1] == `10.0`, `range sample must remain a string`)
     storage.write_sample(`api_latency\{env="prod"}`, 1000, 12.0)
     storage.write_sample(`api_latency\{env="dev"}`, 1000, 99.0)
     let r_prod = eval_instant(`avg(api_latency\{env="prod"})`)

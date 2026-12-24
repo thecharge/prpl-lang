@@ -1,0 +1,65 @@
+use `std/queue`
+
+fn test_exchange(number: int, value: int): int {
+    assert(value >= 0, `stale handles must never call the driver`)
+    return number * 256 + value
+}
+
+fn test_transfer(handle: PortHandle): int {
+    if port_claim(handle.slot) != null { return -2 }
+    return port_transfer(handle, 42, test_exchange) or -1
+}
+
+fn test_abort(handle: PortHandle): int {
+    if port_active(handle) { return -5 }
+    return -6
+}
+
+fn fail_transfer(handle: PortHandle): int {
+    assert(!port_active(handle), `driver fault`)
+    return -1
+}
+
+@isolate
+fn catch_transfer(slot: PortSlot): int or Fault {
+    return with_port(slot, fail_transfer) or -2
+}
+
+test `port scopes release a handle on an isolated fault` {
+    let slot = port_slot(3) or exit `missing slot`
+    let result = catch_transfer(slot)
+    assert(result is Fault, `driver fault reached caller`)
+    assert((with_port(slot, test_transfer) or 0) == 810, `retry after fault`)
+}
+
+test `port scopes return ownership after success and early return` {
+    let slot = port_slot(3) or exit `missing slot`
+    assert((with_port(slot, test_transfer) or 0) == 810, `driver result`)
+    assert((with_port(slot, test_abort) or 0) == -5, `failed operation`)
+    assert((with_port(slot, test_transfer) or 0) == 810, `retry`)
+}
+
+test `port rejects stale copies before and after the next claim` {
+    let slot = port_slot(9) or exit `missing slot`
+    let old = port_claim(slot) or exit `missing handle`
+    let copy = old
+    assert(!port_active({ ...old, generation: 0 }), `zero generation`)
+    assert(port_claim(slot) == null, `already owned`)
+    assert(port_release(old), `first release`)
+    assert(port_transfer(copy, -1, test_exchange) == null, `closed`)
+    let fresh = port_claim(slot) or exit `missing handle`
+    assert(port_transfer(old, -1, test_exchange) == null, `old generation`)
+    assert(!port_release(copy), `stale release`)
+    assert((port_transfer(fresh, 0, test_exchange) or 0) == 2304, `new generation`)
+    assert(port_release(fresh) && !port_release(fresh), `exactly once`)
+}
+
+test `port generations retire instead of wrapping` {
+    assert(port_slot(-1) == null && port_slot(65536) == null, `port number`)
+    let slot = port_slot(65535) or exit `missing slot`
+    queue.push(slot.state, -9223372036854775806)
+    let last = port_claim(slot) or exit `missing final handle`
+    assert(last.generation == 9223372036854775807, `last generation`)
+    assert(port_release(last), `close final generation`)
+    assert(port_claim(slot) == null && !port_active(last), `retired`)
+}

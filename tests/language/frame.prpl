@@ -1,0 +1,51 @@
+use `std/frame` as df
+use `std/array` as num
+
+let labels = df.Index([7, 8, 8, 12, 14, 15, 17, 18, 19, 20])
+let mask = [true, false, true, true, false, false, true, false, true, true]
+let values = [10, 0, 0, 11, 12, 0, 13, 14, 15, 16]
+let amount = df.column(`amount`, `i64`, values, mask)
+let flags = df.column(`flag`, `bool`, mask, mask)
+let t = df.new(labels, [`amount`, `flag`], [flags, amount])
+print(amount.validity, df.isna(t, `amount`))
+print(df.iloc(t, -100, 100).index, df.iloc(t, 3, 1).index)
+print(df.head(t, -2).index, df.tail(t, 0).index, df.tail(t, -100).index)
+print(df.loc(t, 8, 12).index, df.loc(t, 19, 8).index)
+print(df.dropna(t, [`amount`, `flag`]).index, df.select(t, []).rows)
+let filled = df.fillna(t, `amount`, -1)
+print(filled.columns[0].dtype, df.values(filled, `amount`), filled.columns[0].validity)
+print(df.values(df.replace(t, `amount`, 0, 99), `amount`))
+let displaced = df.reset_index(t, `id`)
+print(displaced.index, displaced.names, df.values(displaced, `id`))
+let doubled = num.values(num.multiply(num.array(values), 2))
+let next = df.assign(t, df.column(`double`, `i64`, doubled, mask))
+print(next.names, df.values(next, `double`), df.isna(next, `double`))
+let changed = df.assign(t, df.column(`amount`, `i64`, doubled, mask))
+print(changed.names, df.values(changed, `amount`))
+@allow_mutation(`verify that changes to a copy leave the source intact`)
+let mut independent = df.copy(t)
+independent.columns[0].data[0] = 100
+independent.index[0] = 100
+independent.columns[0].validity[0] = 0
+print(df.values(independent, `amount`)[0], independent.index[0], df.values(t, `amount`)[0], t.index[0])
+print(independent.columns[0].validity, t.columns[0].validity)
+let samples = num.values(num.sqrt(num.array([-1.0, 0.0, -2.0])))
+let sample = df.column(`raw`, `f64`, samples, [true, true, false])
+let f = df.new([`x`, `y`, `z`], [`raw`], [sample])
+print(num.isnan(num.array(df.values(f, `raw`))), df.isna(f, `raw`))
+print(df.values(df.reset_index(f, `tag`), `tag`))
+print(df.values(df.replace(f, `raw`, samples[0], 5.0), `raw`)[0])
+let zeros = df.new([0, 1], [`z`], [df.column(`z`, `f64`, [-0.0, 0.0], [true, true])])
+print(df.values(df.replace(zeros, `z`, -0.0, 1.0), `z`))
+let empty = df.head(t, 0)
+print(empty.rows, empty.names, df.values(empty, `amount`))
+
+fn position(i: int): int {
+    print(i)
+    return i
+}
+
+@allow_mutation(`check compound stores on a path with negative indices`)
+let mut packet = { rows: [{ amt: [3, 5] }] }
+packet.rows[position(0)].amt[position(-1)] += position(4)
+print(packet.rows[0].amt)

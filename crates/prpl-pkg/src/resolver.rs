@@ -17,6 +17,38 @@ pub fn package_identity(name: &str, version: &Version) -> String {
     format!("{name}@{}", version.major)
 }
 
+/// Walk up from `dir` to find an enclosing workspace root containing `dir`, if any (`PKG9`).
+pub fn find_workspace_root(dir: &Path) -> PathBuf {
+    let Ok(canon_dir) = std::fs::canonicalize(dir) else {
+        return dir.to_path_buf();
+    };
+    let mut cur = canon_dir.as_path();
+    loop {
+        if crate::manifest::has_manifest(cur)
+            && let Ok(m) = load_manifest(cur)
+            && m.workspace.is_some()
+            && (cur == canon_dir || workspace_contains_dir(cur, &canon_dir))
+        {
+            return cur.to_path_buf();
+        }
+        let Some(parent) = cur.parent() else {
+            return dir.to_path_buf();
+        };
+        cur = parent;
+    }
+}
+
+fn workspace_contains_dir(ws_root: &Path, canon_dir: &Path) -> bool {
+    let Ok(ws) = load_workspace(ws_root) else {
+        return false;
+    };
+    ws.members.values().any(|member| {
+        std::fs::canonicalize(&member.dir)
+            .ok()
+            .is_some_and(|m| m == canon_dir)
+    })
+}
+
 /// Normalize a freeze rule target (`"tls"` or `"tls@1"`) using its frozen version.
 pub fn normalize_freeze_identity(pkg: &str, version: &Version) -> String {
     if pkg.contains('@') {
@@ -390,21 +422,175 @@ pub struct WorkspaceMember {
     pub effective_licenses: LicensePolicy,
 }
 
+/// Expand workspace member paths and glob patterns deterministically (`PKG5`).
+pub fn expand_workspace_members(
+    root_dir: &Path,
+    patterns: &[String],
+    manifest_file: &str,
+) -> Result<Vec<String>, Vec<Diagnostic>> {
+    let canon_root = std::fs::canonicalize(root_dir).unwrap_or_else(|_| root_dir.to_path_buf());
+    let mut expanded = BTreeSet::new();
+    let mut diags = Vec::new();
+    for pattern in patterns {
+        if has_escape_component(pattern) {
+            diags.push(prpl_diag::manifest::workspace_member_escape(
+                manifest_file,
+                pattern,
+            ));
+            continue;
+        }
+        let matches =
+            match_member_pattern(root_dir, &canon_root, pattern, manifest_file, &mut diags);
+        if matches.is_empty() && diags.is_empty() {
+            diags.push(prpl_diag::manifest::unmatched_workspace_member(
+                manifest_file,
+                pattern,
+            ));
+        }
+        expanded.extend(matches);
+    }
+    if !diags.is_empty() {
+        return Err(diags);
+    }
+    Ok(expanded.into_iter().collect())
+}
+
+fn has_escape_component(pattern: &str) -> bool {
+    use std::path::Component;
+    Path::new(pattern).components().any(|c| {
+        matches!(
+            c,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    })
+}
+
+fn match_member_pattern(
+    root_dir: &Path,
+    canon_root: &Path,
+    pattern: &str,
+    manifest_file: &str,
+    diags: &mut Vec<Diagnostic>,
+) -> Vec<String> {
+    if let Some(prefix) = pattern.strip_suffix("/*") {
+        return glob_member_children(root_dir, canon_root, prefix, pattern, manifest_file, diags);
+    }
+    if pattern == "*" {
+        return glob_member_children(root_dir, canon_root, "", pattern, manifest_file, diags);
+    }
+    let dir = root_dir.join(pattern);
+    if !dir.join(prpl_constants::MANIFEST_FILE).is_file() {
+        diags.push(prpl_diag::manifest::unmatched_workspace_member(
+            manifest_file,
+            pattern,
+        ));
+        return Vec::new();
+    }
+    if let Ok(canon) = std::fs::canonicalize(&dir)
+        && !canon.starts_with(canon_root)
+    {
+        diags.push(prpl_diag::manifest::workspace_member_escape(
+            manifest_file,
+            pattern,
+        ));
+        return Vec::new();
+    }
+    vec![pattern.to_owned()]
+}
+
+fn glob_member_children(
+    root_dir: &Path,
+    canon_root: &Path,
+    prefix: &str,
+    pattern: &str,
+    manifest_file: &str,
+    diags: &mut Vec<Diagnostic>,
+) -> Vec<String> {
+    let base = if prefix.is_empty() {
+        root_dir.to_path_buf()
+    } else {
+        root_dir.join(prefix)
+    };
+    let Ok(entries) = std::fs::read_dir(&base) else {
+        diags.push(prpl_diag::manifest::unmatched_workspace_member(
+            manifest_file,
+            pattern,
+        ));
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() || !path.join(prpl_constants::MANIFEST_FILE).is_file() {
+            continue;
+        }
+        if let Ok(canon) = std::fs::canonicalize(&path)
+            && !canon.starts_with(canon_root)
+        {
+            diags.push(prpl_diag::manifest::workspace_member_escape(
+                manifest_file,
+                pattern,
+            ));
+            continue;
+        }
+        let rel = if prefix.is_empty() {
+            entry.file_name().to_string_lossy().into_owned()
+        } else {
+            format!("{prefix}/{}", entry.file_name().to_string_lossy())
+        };
+        found.push(rel);
+    }
+    found.sort();
+    if found.is_empty() {
+        diags.push(prpl_diag::manifest::unmatched_workspace_member(
+            manifest_file,
+            pattern,
+        ));
+    }
+    found
+}
+
+fn validate_member_workspace_deps(
+    member_file: &str,
+    deps: &BTreeMap<String, crate::manifest::DepSpec>,
+    ws_deps: &BTreeMap<String, crate::manifest::DepSpec>,
+    member_names: &BTreeSet<String>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    for (alias, spec) in deps {
+        let d = spec.detailed();
+        if !d.workspace {
+            continue;
+        }
+        if d.path.is_some() || d.git.is_some() || d.version.is_some() || d.registry.is_some() {
+            diags.push(prpl_diag::manifest::conflicting_workspace_dep(
+                member_file,
+                alias,
+            ));
+            continue;
+        }
+        let target = d.package.as_deref().unwrap_or(alias.as_str());
+        if !ws_deps.contains_key(target) && !member_names.contains(target) {
+            diags.push(prpl_diag::manifest::unknown_workspace_dep(
+                member_file,
+                target,
+            ));
+        }
+    }
+}
+
 /// Load a workspace from `root_dir` and enforce non-loosening policy inheritance (`S-PKG-22..25`).
 pub fn load_workspace(root_dir: &Path) -> Result<LoadedWorkspace, Vec<Diagnostic>> {
     let root_manifest = load_manifest(root_dir).map_err(|d| vec![*d])?;
+    let root_file = root_dir.join("pkg.toml").display().to_string();
     let Some(ws) = &root_manifest.workspace else {
-        return Err(vec![prpl_diag::workspace::missing_workspace(
-            root_dir.join("pkg.toml").display().to_string(),
-            1,
-        )]);
+        return Err(vec![prpl_diag::workspace::missing_workspace(root_file, 1)]);
     };
 
+    let sorted_members = expand_workspace_members(root_dir, &ws.members, &root_file)?;
     let mut diags = Vec::new();
     let mut members = BTreeMap::new();
     let mut seen_names = BTreeSet::new();
-    let mut sorted_members = ws.members.clone();
-    sorted_members.sort();
 
     for rel in sorted_members {
         let dir = root_dir.join(&rel);
@@ -426,7 +612,6 @@ pub fn load_workspace(root_dir: &Path) -> Result<LoadedWorkspace, Vec<Diagnostic
                 let policy = m.compliance.resolve(level);
                 let effective_compliance = match &ws.compliance {
                     Some(workspace) => {
-                        // A virtual workspace has no program level. Its package defaults cap every member.
                         merge_non_loosening_compliance(&workspace.resolve(2), &policy)
                     }
                     None => policy,
@@ -448,6 +633,17 @@ pub fn load_workspace(root_dir: &Path) -> Result<LoadedWorkspace, Vec<Diagnostic
             }
             Err(d) => diags.push(*d),
         }
+    }
+
+    for member in members.values() {
+        let mfile = member.dir.join("pkg.toml").display().to_string();
+        validate_member_workspace_deps(
+            &mfile,
+            &member.manifest.dependencies,
+            &ws.dependencies,
+            &seen_names,
+            &mut diags,
+        );
     }
 
     if !diags.is_empty() {

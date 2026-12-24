@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 520" font-family="Inter, system-ui, sans-serif">
+<rect width="860" height="520" fill="#0f172a" rx="12"/>
+<text x="28" y="34" fill="#f8fafc" font-size="18" font-weight="700">360° Strength Radar (9 Languages across 6 Pillars)</text>
+<polygon points="270.0,238.0 302.0,256.5 302.0,293.5 270.0,312.0 238.0,293.5 238.0,256.5" fill="none" stroke="#334155" stroke-width="1"/>
+<polygon points="270.0,201.0 334.1,238.0 334.1,312.0 270.0,349.0 205.9,312.0 205.9,238.0" fill="none" stroke="#334155" stroke-width="1"/>
+<polygon points="270.0,164.0 366.1,219.5 366.1,330.5 270.0,386.0 173.9,330.5 173.9,219.5" fill="none" stroke="#334155" stroke-width="1"/>
+<polygon points="270.0,127.0 398.2,201.0 398.2,349.0 270.0,423.0 141.8,349.0 141.8,201.0" fill="none" stroke="#334155" stroke-width="1"/>
+<polygon points="270.0,90.0 430.2,182.5 430.2,367.5 270.0,460.0 109.8,367.5 109.8,182.5" fill="none" stroke="#334155" stroke-width="1"/>
+<line x1="270" y1="275" x2="270.0" y2="90.0" stroke="#334155" stroke-width="1"/>
+<text x="270.0" y="66.0" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Throughput</text>
+<line x1="270" y1="275" x2="430.2" y2="182.5" stroke="#334155" stroke-width="1"/>
+<text x="451.0" y="170.5" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Safety / Assurance</text>
+<line x1="270" y1="275" x2="430.2" y2="367.5" stroke="#334155" stroke-width="1"/>
+<text x="451.0" y="379.5" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Compile Speed</text>
+<line x1="270" y1="275" x2="270.0" y2="460.0" stroke="#334155" stroke-width="1"/>
+<text x="270.0" y="484.0" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Agent Efficiency</text>
+<line x1="270" y1="275" x2="109.8" y2="367.5" stroke="#334155" stroke-width="1"/>
+<text x="89.0" y="379.5" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Prod Readiness</text>
+<line x1="270" y1="275" x2="109.8" y2="182.5" stroke="#334155" stroke-width="1"/>
+<text x="89.0" y="170.5" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Ergonomics</text>
+<polygon points="270.0,91.8 318.1,247.2 401.4,350.8 270.0,441.5 113.0,365.7 170.7,217.6" fill="#64748b" fill-opacity="0.10" stroke="#64748b" stroke-width="2"/>
+<rect x="530" y="80" width="14" height="14" fill="#64748b" rx="3"/>
+<text x="552" y="91" fill="#f1f5f9" font-size="12" font-weight="600">C (GCC)</text>
+<text x="640" y="91" fill="#94a3b8" font-size="10.5">TP:9.9 Safe:3.0 Comp:8.2 Agt:9.0</text>
+<polygon points="270.0,104.8 406.2,196.4 351.7,322.2 270.0,437.8 114.6,364.7 148.2,204.7" fill="#ea580c" fill-opacity="0.10" stroke="#ea580c" stroke-width="2"/>
+<rect x="530" y="114" width="14" height="14" fill="#ea580c" rx="3"/>
+<text x="552" y="125" fill="#f1f5f9" font-size="12" font-weight="600">Rust</text>
+<text x="640" y="125" fill="#94a3b8" font-size="10.5">TP:9.2 Safe:8.5 Comp:5.1 Agt:8.8</text>
+<polygon points="270.0,102.9 374.1,214.9 326.1,307.4 270.0,400.8 149.8,344.4 149.8,205.6" fill="#eab308" fill-opacity="0.10" stroke="#eab308" stroke-width="2"/>
+<rect x="530" y="148" width="14" height="14" fill="#eab308" rx="3"/>
+<text x="552" y="159" fill="#f1f5f9" font-size="12" font-weight="600">Zig</text>
+<text x="640" y="159" fill="#94a3b8" font-size="10.5">TP:9.3 Safe:6.5 Comp:3.5 Agt:6.8</text>
+<polygon points="270.0,102.9 378.9,212.1 359.7,326.8 270.0,419.3 177.1,328.7 138.6,199.1" fill="#2563eb" fill-opacity="0.10" stroke="#2563eb" stroke-width="2"/>
+<rect x="530" y="182" width="14" height="14" fill="#2563eb" rx="3"/>
+<text x="552" y="193" fill="#f1f5f9" font-size="12" font-weight="600">C3</text>
+<text x="640" y="193" fill="#94a3b8" font-size="10.5">TP:9.3 Safe:6.8 Comp:5.6 Agt:7.8</text>
+<polygon points="270.0,104.8 366.1,219.5 345.3,318.5 270.0,434.1 161.1,337.9 133.8,196.4" fill="#0891b2" fill-opacity="0.10" stroke="#0891b2" stroke-width="2"/>
+<rect x="530" y="216" width="14" height="14" fill="#0891b2" rx="3"/>
+<text x="552" y="227" fill="#f1f5f9" font-size="12" font-weight="600">Odin</text>
+<text x="640" y="227" fill="#94a3b8" font-size="10.5">TP:9.2 Safe:6.0 Comp:4.7 Agt:8.6</text>
+<polygon points="270.0,119.6 417.4,189.9 334.1,312.0 270.0,426.7 181.9,325.9 135.4,197.3" fill="#9333ea" fill-opacity="0.10" stroke="#9333ea" stroke-width="2"/>
+<rect x="530" y="250" width="14" height="14" fill="#9333ea" rx="3"/>
+<text x="552" y="261" fill="#f1f5f9" font-size="12" font-weight="600">PRPL</text>
+<text x="640" y="261" fill="#94a3b8" font-size="10.5">TP:8.4 Safe:9.2 Comp:4.0 Agt:8.2</text>
+<polygon points="270.0,108.5 404.6,197.3 343.7,317.5 270.0,445.2 197.9,316.6 132.2,195.4" fill="#dc2626" fill-opacity="0.10" stroke="#dc2626" stroke-width="2"/>
+<rect x="530" y="284" width="14" height="14" fill="#dc2626" rx="3"/>
+<text x="552" y="295" fill="#f1f5f9" font-size="12" font-weight="600">Blood</text>
+<text x="640" y="295" fill="#94a3b8" font-size="10.5">TP:9.0 Safe:8.4 Comp:4.6 Agt:9.2</text>
+<polygon points="270.0,275.0 395.0,202.8 270.0,275.0 270.0,358.2 238.0,293.5 173.9,219.5" fill="#db2777" fill-opacity="0.10" stroke="#db2777" stroke-width="2" stroke-dasharray="4,3"/>
+<rect x="530" y="318" width="14" height="14" fill="#db2777" rx="3"/>
+<text x="552" y="329" fill="#f1f5f9" font-size="12" font-weight="600">Koru*</text>
+<text x="640" y="329" fill="#94a3b8" font-size="10.5">TP:0.0 Safe:7.8 Comp:0.0 Agt:4.5</text>
+<polygon points="270.0,275.0 428.6,183.4 270.0,275.0 270.0,367.5 246.0,288.9 181.9,224.1" fill="#059669" fill-opacity="0.10" stroke="#059669" stroke-width="2" stroke-dasharray="4,3"/>
+<rect x="530" y="352" width="14" height="14" fill="#059669" rx="3"/>
+<text x="552" y="363" fill="#f1f5f9" font-size="12" font-weight="600">Rattle*</text>
+<text x="640" y="363" fill="#94a3b8" font-size="10.5">TP:0.0 Safe:9.9 Comp:0.0 Agt:5.0</text>
+<text x="530" y="430" fill="#64748b" font-size="10.5">*Koru &amp; Rattle blocked from live execution (TP/Compile=0);</text>
+<text x="530" y="446" fill="#64748b" font-size="10.5">Safety/Ergonomics reflect verified architecture &amp; CLI tests.</text>
+</svg>

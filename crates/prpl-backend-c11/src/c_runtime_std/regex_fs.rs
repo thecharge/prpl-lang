@@ -10,7 +10,9 @@ pub const PRPL_VAL_RUNTIME_FILE_DIGEST: &str = include_str!("../../c_src/file_di
 pub const PRPL_VAL_RUNTIME_REGEX_FS: &str = concat!(
     include_str!("../../c_src/std_regex_fs.c"),
     "\n",
-    include_str!("../../c_src/std_regex_engine.c")
+    include_str!(concat!(env!("OUT_DIR"), "/regex_alphabet.inc")),
+    include_str!("../../c_src/std_regex_engine.c"),
+    include_str!("../../c_src/regex_match.c")
 );
 
 /// C11 runtime implementation for `std/fs` and `std/regex` compiler/matcher (part 4C).
@@ -18,5 +20,7 @@ pub const PRPL_VAL_RUNTIME_PART4C: &str = concat!(
     include_str!("../../c_src/file_digest.c"),
     include_str!("../../c_src/std_regex_fs.c"),
     "\n",
-    include_str!("../../c_src/std_regex_engine.c")
+    include_str!(concat!(env!("OUT_DIR"), "/regex_alphabet.inc")),
+    include_str!("../../c_src/std_regex_engine.c"),
+    include_str!("../../c_src/regex_match.c")
 );

@@ -24,7 +24,26 @@ prpl test --vm hello/main_test.prpl
 PASS greet returns greeting
 ```
 
-The following source files come from the compiler built from this checkout.
+Build a standalone executable on Linux. Install Zig and put it on your PATH for native builds.
+
+```bash
+prpl build hello/main.prpl -o greet
+```
+
+```bash
+./greet
+```
+
+```text
+Hello, PRPL!
+```
+
+In `hello/main.prpl`, change the name in the call to ``greet(`Ada`)``. Run the VM command again.
+You should see `Hello, Ada!`. Rebuild to change the executable too.
+
+If you write `greet("Ada")`, the compiler reports `E001` on that line.
+Replace both quotes with backticks. Use backticks for multiline text too.
+
 The program and its test call the same function in `greeting.prpl`.
 
 ```prpl

@@ -11,7 +11,7 @@ description = "Demo package for publish verification."
 preferred = "tree"
 supported = ["tree", "slab"]
 spill_policy = "allow"
-isolation = "shared"
+isolation = "shared_owner_table"
 
 [release]
 default_branch = "main"

@@ -157,3 +157,55 @@ pub fn replaced_container(source: impl Into<String>, source_line: usize, name: &
         "Use Ring<T> or Buf<T> for bounded loop accumulation.",
     )
 }
+
+/// Impure operation inside a `@pure` function.
+pub fn impure_in_pure(
+    source: impl Into<String>,
+    source_line: usize,
+    fn_name: &str,
+    callee: &str,
+) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E014,
+        source,
+        source_line,
+        format!("`@pure` function '{fn_name}' cannot call impure '{callee}'"),
+        "Functions marked `@pure` must not perform I/O or mutate external state.",
+        "Remove the impure call or remove `@pure` from this function.",
+    )
+}
+
+/// Conflicting or malformed compiler marker on a declaration.
+pub fn invalid_compiler_marker(
+    source: impl Into<String>,
+    source_line: usize,
+    marker: &str,
+    reason: &str,
+) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E014,
+        source,
+        source_line,
+        format!("invalid `@{marker}` marker: {reason}"),
+        "Compiler markers steer verification and code generation and must be well formed.",
+        "Fix the marker arguments or remove the conflicting marker.",
+    )
+}
+
+/// Unambiguous crossed argument names warning (`T7.6`, `46.2`).
+pub fn crossed_argument_names(
+    source: impl Into<String>,
+    source_line: usize,
+    callee: &str,
+    first: &str,
+    second: &str,
+) -> Diagnostic {
+    Diagnostic::warning(
+        crate::code::W003,
+        source,
+        source_line,
+        format!("arguments '{first}' and '{second}' to '{callee}' appear swapped"),
+        "Passing local variables whose names match swapped parameter names often signals a bug.",
+        "Verify the argument order or use clearer local names.",
+    )
+}

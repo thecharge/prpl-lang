@@ -1,0 +1,316 @@
+//! C calling conventions for PRPL parameters, including writable slots.
+use super::{PirExpr, PirFn, PirPrintPart, PirStmt, ValEmitter, c_fn_ident};
+use prpl_pir::visit::{self, Visitor};
+use std::fmt::Write as _;
+
+// Only omitted arguments need a supplied count. An explicit null is a value.
+fn slots(f: &PirFn) -> impl Iterator<Item = (&'static str, String)> + '_ {
+    let count = f
+        .param_defaults
+        .iter()
+        .any(Option::is_some)
+        .then(|| ("int ", "_argc".to_owned()));
+    count.into_iter().chain(
+        f.params
+            .iter()
+            .zip(&f.mut_params)
+            .map(|((name, _), writable)| {
+                if *writable {
+                    ("volatile prpl_val_t *", format!("prpl_p_{name}"))
+                } else {
+                    ("prpl_val_t ", format!("prpl_v_{name}"))
+                }
+            }),
+    )
+}
+
+pub(super) fn mutable_parameters(f: &PirFn) -> String {
+    slots(f)
+        .map(|(ty, name)| format!("{ty}{name}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub(super) fn forwarded_arguments(f: &PirFn) -> Vec<String> {
+    slots(f).map(|(_, name)| name).collect()
+}
+
+enum Part<'a> {
+    Text(&'a str),
+    Expr(&'a PirExpr),
+}
+
+// Only a write through a mutable parameter or an assignment in a nested
+// block can change the caller's value during evaluation of a sibling operand.
+struct Writes<'a, 'b>(&'a ValEmitter<'b>);
+
+impl Visitor for Writes<'_, '_> {
+    type Break = ();
+
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+        if let PirExpr::Call { callee, .. } = expr
+            && self.0.mut_functions.contains_key(callee)
+        {
+            return Err(());
+        }
+        visit::walk_expr(self, expr)
+    }
+
+    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+        if matches!(stmt, PirStmt::Assign { .. } | PirStmt::AssignTarget { .. }) {
+            return Err(());
+        }
+        visit::walk_stmt(self, stmt)
+    }
+}
+
+impl ValEmitter<'_> {
+    pub(super) fn may_write(&self, expr: &PirExpr) -> bool {
+        Writes(self).expr(expr).is_err()
+    }
+
+    // ISO C leaves operand evaluation order unspecified. Force the earlier
+    // value before a later call or fault and preserve its storage on a write.
+    pub(super) fn emit_first(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        expr: &PirExpr,
+        rest: &[PirExpr],
+    ) -> String {
+        let value = self.emit_expr(out, expr, pad);
+        if rest.is_empty()
+            || rest.iter().all(|other| {
+                matches!(
+                    other,
+                    PirExpr::Int(_)
+                        | PirExpr::Float(_)
+                        | PirExpr::Bool(_)
+                        | PirExpr::Null
+                        | PirExpr::Text(_)
+                ) || (matches!(other, PirExpr::Var(..)) && !self.may_write(expr))
+            })
+        {
+            return value;
+        }
+        let name = self.fresh("left");
+        let save = rest.iter().any(|other| self.may_write(other));
+        let snapshot = if save {
+            format!("pv_share({value})")
+        } else {
+            value
+        };
+        let _ = writeln!(out, "{pad}prpl_val_t {name} = {snapshot};");
+        name
+    }
+
+    fn sequence(&mut self, out: &mut String, pad: &str, parts: &[Part<'_>]) -> String {
+        let array = self.fresh("argv");
+        let count = parts.len();
+        let _ = writeln!(out, "{pad}prpl_val_t {array}[{count}];");
+        let last_write = parts
+            .iter()
+            .rposition(|p| matches!(p, Part::Expr(e) if self.may_write(e)))
+            .unwrap_or(0);
+        for (i, part) in parts.iter().enumerate() {
+            let item = match part {
+                Part::Text(text) => super::text_literal(text),
+                Part::Expr(e) => self.emit_expr(out, e, pad),
+            };
+            if i < last_write {
+                let _ = writeln!(out, "{pad}{array}[{i}] = pv_share({item});");
+            } else {
+                let _ = writeln!(out, "{pad}{array}[{i}] = {item};");
+            }
+        }
+        array
+    }
+
+    pub(super) fn emit_arg_list(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        args: &[PirExpr],
+    ) -> (String, String) {
+        if args.is_empty() {
+            return ("0".to_owned(), "NULL".to_owned());
+        }
+        if args.iter().any(|a| matches!(a, PirExpr::Spread(_))) {
+            let lv = self.emit_argument_list(out, pad, args);
+            return (
+                format!("(int){lv}.as.list->len"),
+                format!("pv_list_items({lv}.as.list)"),
+            );
+        }
+        let parts: Vec<_> = args.iter().map(Part::Expr).collect();
+        (args.len().to_string(), self.sequence(out, pad, &parts))
+    }
+
+    pub(super) fn emit_print_parts(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        parts: &[PirPrintPart],
+    ) -> (usize, String) {
+        if parts.is_empty() {
+            return (0, "NULL".to_owned());
+        }
+        let inputs: Vec<_> = parts
+            .iter()
+            .map(|p| match p {
+                PirPrintPart::Lit(s) => Part::Text(s),
+                PirPrintPart::Expr(e, _) => Part::Expr(e),
+            })
+            .collect();
+        (parts.len(), self.sequence(out, pad, &inputs))
+    }
+
+    pub(super) fn bind_arguments(&mut self, out: &mut String, f: &PirFn) {
+        let direct = f.mut_params.iter().any(|m| *m);
+        if !direct {
+            out.push_str("    (void)_env; (void)_argc; (void)_argv;\n");
+        }
+        for (index, (name, _)) in f.params.iter().enumerate() {
+            if direct {
+                if f.mut_params[index] {
+                    self.mut_ref_vars.insert(name.clone());
+                }
+            } else if f.has_rest_param && index + 1 == f.params.len() {
+                let _ = writeln!(out, "    prpl_val_t prpl_v_{name} = pv_list_new();");
+                let _ = writeln!(
+                    out,
+                    "    for (int _ri = {index}; _ri < _argc; ++_ri) pv_list_push_mut(prpl_v_{name}.as.list, _argv[_ri]);"
+                );
+            } else {
+                let readonly = f
+                    .markers
+                    .readonly_params
+                    .get(index)
+                    .copied()
+                    .unwrap_or(false);
+                if readonly {
+                    let _ = writeln!(
+                        out,
+                        "    prpl_val_t prpl_v_{name} = ({index} < _argc) ? _argv[{index}] : pv_null();"
+                    );
+                } else {
+                    let _ = writeln!(
+                        out,
+                        "    prpl_val_t prpl_v_{name} = ({index} < _argc) ? pv_share(_argv[{index}]) : pv_null();"
+                    );
+                }
+                let _ = writeln!(out, "    (void)prpl_v_{name};");
+            }
+            self.local_vars[0].insert(name.clone());
+        }
+    }
+
+    // Bind one parameter completely before evaluating the next default. For
+    // generators this runs only on entry into a fresh traversal.
+    pub(crate) fn emit_parameter_setup(&mut self, out: &mut String, f: &PirFn, argc: &str) {
+        let checks = self.emit_array_signature(out, f);
+        let mut start = 0;
+        for (index, (name, _)) in f.params.iter().enumerate() {
+            if let Some(default) = &f.param_defaults[index] {
+                let _ = writeln!(out, "    if ({argc} <= {index}) {{");
+                let value = self.emit_expr(out, default, "        ");
+                let _ = writeln!(out, "        {} = {value};", self.var_ref(name));
+                out.push_str("    }\n");
+            }
+            if let Some(check) = checks.get(&index) {
+                out.push_str(check);
+            }
+            let end = f.param_setup_ends[index];
+            for stmt in &f.body[start..end] {
+                self.emit_stmt(out, stmt, 1, true);
+            }
+            if end != start || f.param_defaults[index].is_some() || checks.contains_key(&index) {
+                if f.is_generator {
+                    Self::emit_fault_jump(out, "    ", crate::emit_coro::FAULT_EXIT);
+                } else {
+                    out.push_str("#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n    if (g_prpl_in_fault) return pv_null();\n#endif\n");
+                }
+            }
+            start = end;
+        }
+        if f.is_generator {
+            self.result_array = None;
+        }
+    }
+
+    pub(super) fn emit_argument_list(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        args: &[PirExpr],
+    ) -> String {
+        let list = self.fresh("args");
+        let _ = writeln!(out, "{pad}prpl_val_t {list} = pv_list_new();");
+        for arg in args {
+            let (operation, value) = match arg {
+                PirExpr::Spread(inner) => ("pv_list_spread_mut", inner.as_ref()),
+                other => ("pv_list_push_mut", other),
+            };
+            let item = self.emit_expr(out, value, pad);
+            let _ = writeln!(out, "{pad}{operation}({list}.as.list, {item});");
+        }
+        list
+    }
+
+    pub(super) fn emit_mut_call(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        f: &PirFn,
+        args: &[PirExpr],
+    ) -> String {
+        let mut rendered = Vec::with_capacity(f.params.len() + 1);
+        if f.param_defaults.iter().any(Option::is_some) {
+            rendered.push(args.len().to_string());
+        }
+        for (i, writable) in f.mut_params.iter().enumerate() {
+            if f.has_rest_param && i + 1 == f.params.len() {
+                rendered.push(self.emit_argument_list(out, pad, args.get(i..).unwrap_or_default()));
+            } else if let Some(arg) = args.get(i) {
+                if *writable && let PirExpr::Var(name, _) = arg {
+                    rendered.push(format!("&({})", self.var_ref(name)));
+                } else {
+                    // Evaluate each argument before any side effects in the following one.
+                    let value = self.emit_expr(out, arg, pad);
+                    let temp = self.fresh("arg");
+                    let readonly = f.markers.readonly_params.get(i).copied().unwrap_or(false);
+                    if readonly {
+                        let _ = writeln!(out, "{pad}prpl_val_t {temp} = {value};");
+                    } else {
+                        let _ = writeln!(out, "{pad}prpl_val_t {temp} = pv_share({value});");
+                    }
+                    rendered.push(temp);
+                }
+            } else {
+                rendered.push("pv_null()".to_owned());
+            }
+        }
+        format!("prpl_fn_{}({})", c_fn_ident(&f.name), rendered.join(", "))
+    }
+
+    pub(super) fn write_scoped_binding(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        name: &str,
+        rhs: &str,
+        rv: &str,
+    ) {
+        let var = format!("prpl_v_{name}");
+        if !rhs.is_empty() && !rhs.contains(&var) && !rv.contains(&var) {
+            if !self.is_declared_in_cur_scope(name) {
+                let _ = writeln!(out, "{pad}{}prpl_val_t {var};", self.local_qualifier(name));
+            }
+            self.declare_var(name);
+            let _ = writeln!(out, "{pad}{{\n{rhs}{pad}{var} = {rv};\n{pad}}}");
+        } else {
+            out.push_str(rhs);
+            self.write_binding(out, pad, name, rv);
+        }
+    }
+}

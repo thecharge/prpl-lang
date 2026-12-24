@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 prpl-constants.workspace = true
 csv = "1.4"
+libm = "0.2.16"
 prpl-diag.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -17,6 +18,7 @@ serde_yaml_ng = "0.10"
 [dev-dependencies]
 proptest.workspace = true
 rstest.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true

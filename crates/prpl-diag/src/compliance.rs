@@ -62,6 +62,28 @@ pub fn missing_gpu_annotation(
     )
 }
 
+/// A GPU kernel referenced an unregistered or unavailable scalar operation.
+pub fn gpu_math(
+    source: &str,
+    line: usize,
+    kernel: &str,
+    method: &str,
+    precision: Option<&str>,
+) -> Diagnostic {
+    let reason = precision.map_or_else(
+        || format!("unknown math operation 'math.{method}'"),
+        |width| format!("unsupported {width} operation 'math.{method}'"),
+    );
+    Diagnostic::error(
+        crate::code::E022,
+        source,
+        line,
+        format!("@gpu function '{kernel}' cannot use {reason}"),
+        "The device backend needs an implementation for this operation and precision.",
+        "Check the math catalog and perform this calculation outside the GPU kernel.",
+    )
+}
+
 /// Forbidden gpu operation.
 pub fn forbidden_gpu_operation(
     source: impl Into<String>,

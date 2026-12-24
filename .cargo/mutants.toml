@@ -3,5 +3,5 @@ timeout_multiplier = 3.0
 minimum_test_timeout = 20
 test_tool = "nextest"
 # A failed test already proves the mutation was caught. Stop its remaining processes.
-# Run every baseline test. The nextest policy schedules slower suites last.
+# Skip doctests (which compile 1 binary per example); run every unit/integration test.
 additional_cargo_test_args = ["--max-fail=1:immediate"]

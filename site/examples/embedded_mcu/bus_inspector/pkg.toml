@@ -1,0 +1,20 @@
+[package]
+name = "bus_inspector"
+version = "0.1.0"
+level = 2
+license = "MIT"
+description = "Inspect CAN and USB packets from a fixed capture."
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[build]
+board = "../../../boards/esp32c61_devkitc1_v2.toml"
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"
+
+[spell]
+extra_words = ["brs", "dlc", "usb"]

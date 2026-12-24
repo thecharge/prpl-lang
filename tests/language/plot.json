@@ -1,0 +1,48 @@
+{
+  "prefix": "use `std/plot` as p\nuse `std/frame` as df\nlet f = p.figure(1.0,1.0,100,`#ffffff`)\n",
+  "errors": {
+    "E005": [
+      "p.figure(1.0,1.0,100)",
+      "p.axes(f,`bad`)",
+      "p.plot(f,[1.0],[`no`],`A`,`#000000`)",
+      "p.plot(f,[1.0,null],[2.0],`A`,`#000000`)",
+      "p.xticks(f,[0.0],[1])"
+    ],
+    "F009": [
+      "p.save_png(p.bar(p.figure(16.0,16.0,128,`#ffffff`),[0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],[1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0],`work`,`#ff0000`))",
+      "p.save_png(p.figure(30.0,30.0,100,`#ffffff`))",
+      "p.save_png(p.colorbar(f))",
+      "p.figure(0.0,1.0,100,`#ffffff`)",
+      "p.figure(1.0,1.0,100,`red`)",
+      "p.figure(42.0,1.0,100,`#ffffff`)",
+      "p.subplots(f,9,8)",
+      "p.axes(f,1)",
+      "p.axis(f,`other`)",
+      "p.xticks(f,[1.0,2.0],[`x`])",
+      "p.yticks(f,[1.0],[])",
+      "p.scatter(f,[1.0],[2.0],`a`,[])",
+      "p.plot(f,[1.0],[1.0,2.0],`a`,`#123456`)",
+      "p.plot(f,[1.0],[1.0],`a`,`#12345g`)",
+      "p.bar(f,[],[],`a`,`#001122`)",
+      "p.errorbar(f,[2.0],[3.0],[-1.0],`x`,`#ff1234`)",
+      "p.log_scale(0.0,1.0,10.0,0.0,100.0,false)",
+      "p.log_scale(1.0,-1.0,10.0,0.0,100.0,false)",
+      "p.linear_scale(1.0,1.0,1.0,0.0,100.0,true)",
+      "p.linear_scale(1.0,1.0,2.0,0.0,0.0,false)",
+      "p.title(f,`line\\nbreak`)",
+      "p.save_svg(p.tight_layout(p.figure(0.1,0.1,100,`#ffffff`)))",
+      "p.subplots(p.xlabel(f,`units`),1,2)",
+      "p.hist(f,[1.0],[0.0,1.0,1.0],`h`,`#123456`)",
+      "p.boxplot(f,[],`b`,`#000000`)",
+      "p.imshow(f,[[1.0],[2.0,3.0]],1.0,3.0)",
+      "p.imshow(f,[[1.0]],1.0,1.0)",
+      "p.contour(f,[[1.0,3.0]],2.0,`a`,`#123456`)",
+      "p.fill_between(f,[1.0],[0.0],[1.0,2.0],`b`,`#000000`)",
+      "p.save_svg(p.colorbar(f))",
+      "p.scatter_matrix(f,df.read_csv([`a\\n1`],[`i32`],`NA`),[`b`])",
+      "p.scatter_matrix(f,df.read_csv([`a\\ns`],[`text`],`NA`),[`a`])",
+      "p.scatter_matrix(f,df.read_csv([`a,b\\n1,NA\\nNA,2`],[`i32`,`i32`],`NA`),[`a`,`b`])",
+      "p.scatter_matrix(f,df.read_csv([`a\\n9007199254740993`],[`i64`],`NA`),[`a`])"
+    ]
+  }
+}

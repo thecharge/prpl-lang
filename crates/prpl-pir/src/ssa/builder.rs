@@ -36,12 +36,14 @@ pub fn lower_to_ssa(module: &PirModule) -> SsaModule {
             name: "__main".to_owned(),
             params: Vec::new(),
             param_defaults: Vec::new(),
+            param_setup_ends: Vec::new(),
             has_rest_param: false,
             mut_params: Vec::new(),
             ret: Ty::Void,
             wait_kind: WaitKind::Sync,
             is_generator: false,
             has_quantity_signature: false,
+            arrays: crate::array::ArraySignature::default(),
             is_isolated: false,
             is_gpu: false,
             is_checkpoint: false,
@@ -49,6 +51,7 @@ pub fn lower_to_ssa(module: &PirModule) -> SsaModule {
             span_name: None,
             decorators: Vec::new(),
             is_decorator: false,
+            markers: crate::CompilerMarkers::default(),
             body: module.main_stmts.clone(),
         };
         functions.push(lower_fn_to_ssa(&main_fn));
@@ -196,7 +199,9 @@ impl SsaBuilder {
 
     pub(super) fn lower_stmt(&mut self, stmt: &PirStmt) {
         match stmt {
-            PirStmt::Let { name, ty, value } => {
+            PirStmt::Let {
+                name, ty, value, ..
+            } => {
                 let v = self.lower_expr(value);
                 self.emit(
                     ty.clone(),
@@ -208,7 +213,9 @@ impl SsaBuilder {
                     },
                 );
             }
-            PirStmt::Assign { name, op, value } => self.lower_assign(name, *op, value),
+            PirStmt::Assign {
+                name, op, value, ..
+            } => self.lower_assign(name, *op, value),
             PirStmt::If {
                 cond,
                 then_body,
@@ -218,8 +225,9 @@ impl SsaBuilder {
                 var,
                 start,
                 end,
+                inclusive,
                 body,
-            } => self.lower_for_range(var, start, end, body),
+            } => self.lower_for_range(var, start, end, *inclusive, body),
             PirStmt::While { cond, body } => self.lower_while(cond, body),
             PirStmt::Return(opt) => {
                 let v = opt.as_ref().map(|e| self.lower_expr(e));
@@ -235,13 +243,14 @@ impl SsaBuilder {
                 line,
             } => {
                 let c = self.lower_expr(cond);
+                let message = self.lower_expr(message);
                 self.emit(
                     Ty::Void,
                     TaintTag::Clean,
                     None,
                     SsaInst::Assert {
                         cond: c,
-                        message: message.clone(),
+                        message,
                         line: *line,
                     },
                 );
@@ -456,8 +465,16 @@ impl SsaBuilder {
         self.cur_bb = merge_bb;
     }
 
-    fn lower_for_range(&mut self, var: &str, start: &PirExpr, end: &PirExpr, body: &[PirStmt]) {
+    fn lower_for_range(
+        &mut self,
+        var: &str,
+        start: &PirExpr,
+        end: &PirExpr,
+        inclusive: bool,
+        body: &[PirStmt],
+    ) {
         let s_val = self.lower_expr(start);
+        let e_val = self.lower_expr(end);
         self.emit(
             Ty::Int,
             TaintTag::Clean,
@@ -479,13 +496,12 @@ impl SsaBuilder {
             None,
             SsaInst::LoadVar(var.to_owned()),
         );
-        let e_val = self.lower_expr(end);
         let cond = self.emit(
             Ty::Bool,
             TaintTag::Clean,
             None,
             SsaInst::Binary {
-                op: BinOp::Lt,
+                op: if inclusive { BinOp::Le } else { BinOp::Lt },
                 lhs: cur,
                 rhs: e_val,
             },
@@ -506,6 +522,9 @@ impl SsaBuilder {
             None,
             SsaInst::LoadVar(var.to_owned()),
         );
+        if inclusive {
+            self.advance_unless_last(cur2, e_val, exit_bb);
+        }
         let next = self.emit(
             Ty::Int,
             TaintTag::Clean,
@@ -528,6 +547,26 @@ impl SsaBuilder {
         self.cur_region = prev_reg;
         self.set_term(SsaTerminator::Jump(head_bb));
         self.cur_bb = exit_bb;
+    }
+
+    fn advance_unless_last(&mut self, current: ValueId, end: ValueId, exit: BlockId) {
+        let advance = self.new_block(self.cur_region);
+        let more = self.emit(
+            Ty::Bool,
+            TaintTag::Clean,
+            None,
+            SsaInst::Binary {
+                op: BinOp::Lt,
+                lhs: current,
+                rhs: end,
+            },
+        );
+        self.set_term(SsaTerminator::Branch {
+            cond: more,
+            then_bb: advance,
+            else_bb: exit,
+        });
+        self.cur_bb = advance;
     }
 
     fn lower_while(&mut self, cond_expr: &PirExpr, body: &[PirStmt]) {

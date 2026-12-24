@@ -216,9 +216,10 @@ static prpl_val_t prpl_stage_exchange(prpl_otel_span_t *sp, int argc, const prpl
     memset(&req, 0, sizeof(req));
     req.magic = PRPL_STAGE_REQ_MAGIC;
     req.flags = flags;
-    req.trace_hi = g_prpl_otel_trace_hi;
-    req.trace_lo = g_prpl_otel_trace_lo;
-    req.parent_span_id = sp->active ? sp->span_id : g_prpl_otel_root_parent;
+    prpl_trace_context trace = prpl_otel_context();
+    req.trace_hi = trace.hi;
+    req.trace_lo = trace.lo;
+    req.parent_span_id = sp->active ? sp->span_id : trace.parent;
     req.auth_tag = prpl_stage_auth_hash(payload, plen, req.trace_hi, req.trace_lo);
     req.payload_len = (uint32_t)plen;
     if (!prpl_sock_send_all(g_prpl_stage_fd, &req, sizeof(req)) ||
@@ -483,8 +484,11 @@ static void prpl_checkpoint_emit_json(const char *fn_name, prpl_val_t state_val)
 #endif
 }
 
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+static _Atomic int g_prpl_log_level;
+#else
 static int g_prpl_log_level = 30;
-static bool g_prpl_log_init = false;
+#endif
 
 static int prpl_log_level_value(const char *s) {
     if (strcmp(s, "debug") == 0 || strcmp(s, "20") == 0)
@@ -498,9 +502,16 @@ static int prpl_log_level_value(const char *s) {
     return 30;
 }
 
-static int prpl_log_parse_level(const char *raw) {
+static int prpl_log_parse_level_strict(const char *raw) {
+    static const struct {
+        const char *name;
+        int level;
+    } k_levels[] = {
+        {"debug", 20},   {"trace", 20}, {"info", 30},    {"warn", 40},
+        {"warning", 40}, {"error", 50}, {"silent", 100}, {"off", 100},
+    };
     if (!raw)
-        return 30;
+        return -1;
     raw = pv_skip_ascii_space(raw);
     char s[sizeof("warning")];
     size_t n = 0;
@@ -508,42 +519,81 @@ static int prpl_log_parse_level(const char *raw) {
         char ch = raw[n];
         s[n++] = (ch >= 'A' && ch <= 'Z') ? (char)(ch + ('a' - 'A')) : ch;
     }
-    if (*pv_skip_ascii_space(raw + n))
-        return 30;
+    if (n == 0 || *pv_skip_ascii_space(raw + n))
+        return -1;
     s[n] = '\0';
-    return prpl_log_level_value(s);
+    for (size_t i = 0; i < sizeof(k_levels) / sizeof(*k_levels); ++i) {
+        if (strcmp(s, k_levels[i].name) == 0)
+            return k_levels[i].level;
+    }
+    return -1;
 }
 
-static bool prpl_log_is_secret_key(const char *k) {
-    if (!k)
-        return false;
-    char low[64];
-    size_t n = strlen(k);
-    if (n >= sizeof(low))
-        n = sizeof(low) - 1;
-    for (size_t i = 0; i < n; ++i) {
-        unsigned char c = (unsigned char)k[i];
-        low[i] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : (char)c;
+static int prpl_log_parse_level(const char *raw) {
+    int parsed = prpl_log_parse_level_strict(raw);
+    return parsed >= 0 ? parsed : 30;
+}
+
+static int64_t prpl_log_unix_ms(void) {
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) &&                                        \
+    (defined(__unix__) || defined(__APPLE__))
+    struct timespec ts;
+    if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
+        return (int64_t)ts.tv_sec * INT64_C(1000) + (int64_t)(ts.tv_nsec / 1000000L);
     }
-    low[n] = '\0';
-    return strstr(low, "password") != NULL || strstr(low, "passwd") != NULL ||
-           strstr(low, "secret") != NULL || strstr(low, "token") != NULL ||
-           strstr(low, "api-key") != NULL || strstr(low, "api_key") != NULL ||
-           strstr(low, "apikey") != NULL || strstr(low, "authorization") != NULL ||
-           strstr(low, "private_key") != NULL;
+#endif
+    return pv_monotonic_now_ns() / INT64_C(1000000);
+}
+
+static bool prpl_log_is_reserved_key(const char *k, size_t n) {
+    return (n == 5 && memcmp(k, "level", 5) == 0) || (n == 4 && memcmp(k, "time", 4) == 0) ||
+           (n == 3 && memcmp(k, "msg", 3) == 0) || (n == 8 && memcmp(k, "trace_id", 8) == 0) ||
+           (n == 7 && memcmp(k, "span_id", 7) == 0);
+}
+
+static bool prpl_log_key_contains(const char *key, size_t bytes, const char *lower) {
+    for (; bytes; ++key, --bytes) {
+        size_t i = 0;
+        while (i < bytes && lower[i]) {
+            unsigned char c = (unsigned char)key[i];
+            if (c >= 'A' && c <= 'Z')
+                c += 'a' - 'A';
+            if (c != (unsigned char)lower[i])
+                break;
+            ++i;
+        }
+        if (!lower[i])
+            return true;
+    }
+    return false;
+}
+
+static bool prpl_log_is_secret_key(const char *key, size_t bytes) {
+    static const char *const keys[] = {PRPL_SECRET_LOG_KEYS};
+    if (key) {
+        for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); ++i) {
+            if (prpl_log_key_contains(key, bytes, keys[i]))
+                return true;
+        }
+    }
+    return false;
 }
 
 static void prpl_log_configure(void) {
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
-    if (!g_prpl_log_init) {
-        g_prpl_log_init = true;
+    if (!atomic_load(&g_prpl_log_level)) {
         const char *env_lvl = getenv(PRPL_ENV_LOG_LEVEL);
-        if (env_lvl && env_lvl[0])
-            g_prpl_log_level = prpl_log_parse_level(env_lvl);
-    }
-#else
-    if (!g_prpl_log_init) {
-        g_prpl_log_init = true;
+        int parsed = 30;
+        if (env_lvl && *env_lvl) {
+            int strict = prpl_log_parse_level_strict(env_lvl);
+            if (strict < 0) {
+                fprintf(stderr, PRPL_MSG_INVALID_LOG_LEVEL_ENV, env_lvl);
+            } else {
+                parsed = strict;
+            }
+        }
+        int initial = 0;
+        atomic_compare_exchange_strong(&g_prpl_log_level, &initial, parsed);
     }
 #endif
 }
@@ -565,10 +615,14 @@ static int prpl_log_method_level(const char *name) {
 
 static void prpl_log_context(prpl_val_t rec, prpl_val_t fields) {
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
-    if (g_prpl_otel_trace_hi != 0u || g_prpl_otel_trace_lo != 0u) {
+#ifdef PRPL_TEST_RUNNER
+    prpl_trace_context trace = prpl_otel_parse_parent(getenv(PRPL_ENV_HOST_TRACEPARENT));
+#else
+    prpl_trace_context trace = prpl_otel_context();
+#endif
+    if (trace.hi != 0u || trace.lo != 0u) {
         char tid[33];
-        snprintf(tid, sizeof(tid), "%016" PRIx64 "%016" PRIx64, g_prpl_otel_trace_hi,
-                 g_prpl_otel_trace_lo);
+        snprintf(tid, sizeof(tid), "%016" PRIx64 "%016" PRIx64, trace.hi, trace.lo);
         pv_rec_set_mut(rec.as.rec, "trace_id", pv_text(prpl_rt_strdup(tid)));
     }
     if (g_prpl_otel_depth > 0 && g_prpl_otel_stack[g_prpl_otel_depth - 1] != 0u) {
@@ -580,47 +634,66 @@ static void prpl_log_context(prpl_val_t rec, prpl_val_t fields) {
     if (fields.tag == PV_REC && fields.as.rec) {
         for (int64_t i = 0; i < fields.as.rec->len; ++i) {
             const char *k = fields.as.rec->entries[i].key;
-            if (prpl_log_is_secret_key(k)) {
-                pv_rec_set_mut(rec.as.rec, k, pv_text("[REDACTED]"));
+            size_t klen = pv_map_key_size(fields.as.rec, (size_t)i);
+            if (prpl_log_is_reserved_key(k, klen)) {
+                char buf[32];
+                snprintf(buf, sizeof(buf), "field_%.*s", (int)klen, k);
+                pv_rec_set_mut(rec.as.rec, prpl_rt_strdup(buf), fields.as.rec->entries[i].val);
             } else {
-                pv_rec_set_mut(rec.as.rec, k, fields.as.rec->entries[i].val);
+                pv_rec_set_mut_n(rec.as.rec, k, klen, fields.as.rec->entries[i].val);
             }
         }
     }
 }
 
+static prpl_val_t prpl_log_set_level(int argc, const prpl_val_t *argv) {
+    const char *lvl = (argc >= 1) ? pv_to_str(argv[0]) : "";
+    int parsed = prpl_log_parse_level_strict(lvl);
+    if (parsed < 0)
+        return pv_err("LogError", PRPL_MSG_INVALID_LOG_LEVEL);
+    g_prpl_log_level = parsed;
+    return pv_bool(true);
+}
+
+static void prpl_log_emit_stderr(prpl_val_t line) {
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+    if (line.tag == PV_TEXT && line.as.s) {
+        prpl_otel_lock();
+        fputs(line.as.s, stderr);
+        fputc('\n', stderr);
+        fflush(stderr);
+        prpl_otel_unlock();
+    }
+#else
+    (void)line;
+#endif
+}
+
 static prpl_val_t pv_std_log(const char *name, int argc, const prpl_val_t *argv) {
     prpl_log_configure();
-    if (strcmp(name, "set_level") == 0) {
-        const char *lvl = (argc >= 1) ? pv_to_str(argv[0]) : "info";
-        g_prpl_log_level = prpl_log_parse_level(lvl);
-        return pv_null();
-    }
-    if (strcmp(name, "child") == 0) {
-        if (argc >= 1 && argv[0].tag == PV_REC)
-            return pv_clone(argv[0]);
-        return pv_rec_new();
-    }
+    if (strcmp(name, "set_level") == 0)
+        return prpl_log_set_level(argc, argv);
+    if (strcmp(name, "child") == 0)
+        return (argc >= 1 && argv[0].tag == PV_REC) ? pv_clone(argv[0]) : pv_rec_new();
     int lvl = prpl_log_method_level(name);
     if (lvl < 0)
         return pv_null();
     if (lvl < g_prpl_log_level)
         return pv_text("");
 
-    const char *msg = (argc >= 1) ? pv_to_str(argv[0]) : "";
+    prpl_val_t msg = argc >= 1 ? pv_as_text_value(argv[0]) : pv_text("");
     prpl_val_t rec = pv_rec_new();
     pv_rec_set_mut(rec.as.rec, "level", pv_int(lvl));
-    pv_rec_set_mut(rec.as.rec, "time", pv_int(pv_monotonic_now_ns() / INT64_C(1000000)));
-    pv_rec_set_mut(rec.as.rec, "msg", pv_text(msg));
-    prpl_log_context(rec, argc >= 2 ? argv[1] : pv_null());
-    prpl_val_t jargs[1] = {rec};
-    prpl_val_t line = pv_std_json("format", 1, jargs);
-#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
-    if (line.tag == PV_TEXT && line.as.s) {
-        fputs(line.as.s, stderr);
-        fputc('\n', stderr);
-        fflush(stderr);
-    }
+#ifdef PRPL_TEST_RUNNER
+    pv_rec_set_mut(rec.as.rec, "time", pv_int(0));
+#else
+    pv_rec_set_mut(rec.as.rec, "time", pv_int(prpl_log_unix_ms()));
 #endif
+    pv_rec_set_mut(rec.as.rec, "msg", msg);
+    prpl_log_context(rec, argc >= 2 ? argv[1] : pv_null());
+    prpl_sbuf_t json = {NULL, 0, 0};
+    pv_json_fmt_value(&json, rec, prpl_log_is_secret_key);
+    prpl_val_t line = pv_text(json.data ? json.data : "null");
+    prpl_log_emit_stderr(line);
     return line;
 }

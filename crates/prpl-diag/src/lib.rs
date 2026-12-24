@@ -1,4 +1,4 @@
-//! Normative diagnostic catalog (`E001`–`E054`, `W001`–`W004`, `F001`–`F009`),
+//! Normative diagnostic catalog (`E001`–`E054`, `W001`–`W004`, `F001`–`F010`),
 //! Simplified Technical English formatter (`S-DIA-1`), JSON contract (`S-TOOL-2`),
 //! and automated patch application (`prpl fix`).
 
@@ -53,7 +53,7 @@ pub enum Severity {
     Warning,
     /// Compile-time error exiting with code 3 (`E001`–`E054`).
     Error,
-    /// Runtime fault exiting with code 2 (`F001`–`F009`).
+    /// Runtime fault exiting with code 2 (`F001`–`F010`).
     Fault,
 }
 
@@ -93,7 +93,7 @@ pub struct Span {
 /// A structured diagnostic adhering to `S-DIA-1` and `S-TOOL-2`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Diagnostic {
-    /// Normative code (`E001`–`E054`, `W001`–`W004`, `F001`–`F009`).
+    /// Normative code (`E001`–`E054`, `W001`–`W004`, `F001`–`F010`).
     pub code: String,
     /// Diagnostic severity.
     pub severity: Severity,
@@ -281,10 +281,10 @@ pub fn lookup_code(code: &str) -> Option<&'static CatalogEntry> {
     CATALOG.iter().find(|e| e.code == code)
 }
 
-/// Complete normative PRPL diagnostic catalog (`E001`–`E054`, `W001`–`W004`, `F001`–`F009`).
+/// Complete normative PRPL diagnostic catalog (`E001`–`E054`, `W001`–`W004`, `F001`–`F010`).
 pub use code::CATALOG;
 
-/// Render the entire normative diagnostic catalog (`E001`–`E054`, `W001`–`W010`, `F001`–`F009`)
+/// Render the entire normative diagnostic catalog (`E001`–`E054`, `W001`–`W010`, `F001`–`F010`)
 /// as plain-English Markdown tables directly from [`CATALOG`].
 pub fn render_catalog_markdown() -> String {
     use std::fmt::Write as _;
@@ -309,7 +309,7 @@ pub fn render_catalog_markdown() -> String {
             Severity::Warning,
         ),
         (
-            "Runtime Faults (`F001`–`F009`, Exit Code `2`)",
+            "Runtime Faults (`F001`–`F010`, Exit Code `2`)",
             Severity::Fault,
         ),
     ];
@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn all_catalog_summaries_obey_ste_word_limit() {
-        assert_eq!(CATALOG.len(), 59);
+        assert_eq!(CATALOG.len(), 60);
         for entry in CATALOG {
             assert!(
                 check_ste_sentence(entry.summary).is_ok(),
@@ -354,6 +354,7 @@ mod tests {
     #[case("E054", Severity::Error)]
     #[case("W004", Severity::Warning)]
     #[case("F009", Severity::Fault)]
+    #[case("F010", Severity::Fault)]
     fn catalog_lookup_finds_normative_codes(#[case] code: &str, #[case] expected: Severity) {
         let entry = lookup_code(code).expect("code must exist");
         assert_eq!(entry.severity, expected);

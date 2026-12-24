@@ -4,11 +4,19 @@ use super::*;
 #[test]
 fn assignments_keep_checked_integers_and_native_float_math() {
     let mut code = String::new();
-    emit_assign(&mut code, "", "n", AssignOp::Sub, &PirExpr::Int(1));
-    emit_scalar_assignment(&mut code, "", "f", AssignOp::Add, "0.5", false);
+    emit_assign(
+        &mut code,
+        "",
+        "n",
+        AssignOp::Sub,
+        &PirExpr::Int(1),
+        &Ty::Int,
+        19,
+    );
+    emit_scalar_assignment(&mut code, "", "f", AssignOp::Add, "0.5", false, 21);
     assert_eq!(
         code,
-        "prpl_v_n = prpl_sub_i64(prpl_v_n, INT64_C(1), 0);\nf += 0.5;\n"
+        "prpl_v_n = prpl_sub_i64(prpl_v_n, INT64_C(1), 19);\nf += 0.5;\n"
     );
     for (op, function) in [
         (BinOp::Add, "add"),
@@ -18,10 +26,10 @@ fn assignments_keep_checked_integers_and_native_float_math() {
         (BinOp::Rem, "rem"),
         (BinOp::Pow, "pow"),
     ] {
-        let code = emit_binary_expr(op, &PirExpr::Int(3), &PirExpr::Int(2), &Ty::Int, "");
+        let code = emit_binary_expr(op, &PirExpr::Int(3), &PirExpr::Int(2), &Ty::Int, 19, "");
         assert_eq!(
             code,
-            format!("prpl_{function}_i64(INT64_C(3), INT64_C(2), 0)")
+            format!("prpl_{function}_i64(INT64_C(3), INT64_C(2), 19)")
         );
     }
     assert_eq!(
@@ -30,12 +38,13 @@ fn assignments_keep_checked_integers_and_native_float_math() {
             &PirExpr::Float(1.0),
             &PirExpr::Float(2.0),
             &Ty::Float,
+            0,
             ""
         ),
         "((1.0) + (2.0))"
     );
     assert_eq!(
-        emit_unary_with_prefix(UnaryOp::Not, &PirExpr::Bool(false), ""),
+        emit_unary_with_prefix(UnaryOp::Not, &PirExpr::Bool(false), "", 1),
         "(!(false))"
     );
 }
@@ -45,7 +54,7 @@ fn text_comparisons_and_fault_locations_keep_their_operands() {
     let text = PirExpr::Text("x".into());
     for (op, symbol) in [(BinOp::Eq, "=="), (BinOp::Ne, "!=")] {
         assert_eq!(
-            emit_binary_expr(op, &text, &text, &Ty::Bool, ""),
+            emit_binary_expr(op, &text, &text, &Ty::Bool, 0, ""),
             format!("(strcmp(\"x\", \"x\") {symbol} 0)")
         );
     }
@@ -59,7 +68,7 @@ fn text_comparisons_and_fault_locations_keep_their_operands() {
         "",
         &PirStmt::Assert {
             cond: PirExpr::Bool(false),
-            message: "bad".into(),
+            message: PirExpr::Text("bad".into()),
             line: 12,
         },
     );
@@ -80,15 +89,17 @@ fn record_and_list_access_preserve_custom_prefix_and_checked_index() {
     };
     assert_eq!(emit_expr_with_prefix(&field, "local_"), "local_row.items");
     let indexed = PirExpr::Index {
+        line: 1,
         base: Box::new(field),
         index: Box::new(PirExpr::Var("i".into(), Ty::Int)),
         ty: Ty::Int,
     };
     assert_eq!(
         emit_expr_with_prefix(&indexed, "local_"),
-        "local_row.items.items[prpl_check_idx(local_i, local_row.items.len, 0)]"
+        "local_row.items.items[prpl_check_idx(local_i, local_row.items.len, 1)]"
     );
     let nested = PirExpr::FieldExpr {
+        line: 1,
         base: Box::new(PirExpr::Var("data".into(), Ty::Text)),
         field: "count".into(),
         ty: Ty::Int,

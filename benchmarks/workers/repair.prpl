@@ -1,0 +1,10 @@
+let readings = [10, 20, 300, 40, 50]
+let index = 2
+let positions = [0, 1, 2, 3, 4]
+let before = readings[..index]
+print(positions[..index], before)
+let after = readings[index + 1..]
+print(positions[index + 1..], after)
+let repaired = [...before, 30, ...after]
+print(repaired)
+print(readings)

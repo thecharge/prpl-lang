@@ -1,0 +1,9 @@
+#scalar-math {scroll-margin-top:7rem; font-variant-numeric:tabular-nums}
+#scalar-math summary {font-weight:600; cursor:pointer; padding:.75rem 0}
+#scalar-math td {text-align:right}
+@media (max-width:640px) {
+  #scalar-math :is(table,tbody,tr,th) {display:block; width:100%}
+  #scalar-math thead {position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden}
+  #scalar-math td {display:flex; justify-content:space-between; gap:.4rem; flex-wrap:wrap}
+  #scalar-math td::before {content:attr(data-field); font-weight:600}
+}

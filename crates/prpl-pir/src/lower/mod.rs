@@ -2,27 +2,40 @@
 //! `T or E`, `if ... is`, closures, generators, `cap` loops, `mem.limit`,
 //! pipelines, destructuring, and `std/*` calls (`Task 6.2`).
 
+mod bits;
 mod decl;
 mod expr;
+pub mod input;
+mod slots;
 mod stmt;
 
 use crate::{PirBound, PirBuildMeta, PirLimits, PirModule};
 use prpl_check::{CheckResult, Ty};
-use prpl_syntax::ast::{
-    Expr, Item, LimitBound, ListPatItem, Pattern, Program, RecPatField, StrPart, TypeArg, TypeExpr,
-};
-use prpl_syntax::bindings::Bindings;
+use prpl_syntax::ast::{Expr, Item, LimitBound, Pattern, Program, StrPart, TypeArg, TypeExpr};
+use prpl_syntax::bindings::{Bindings, collect_pattern_names};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Lower a checked AST [`Program`] into a complete typed [`PirModule`].
 pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
-    let http_lowered = prpl_expand::decorators::lower_http_routes(program);
-    let expanded = prpl_expand::decorators::lower_retries(http_lowered.as_ref());
-    let program = expanded.as_ref();
+    let resolved = prpl_check::soundness::words::resolve(program, "");
+    let http_lowered = prpl_expand::decorators::lower_http_routes(&resolved);
+    let mut expanded = prpl_expand::decorators::lower_retries(http_lowered.as_ref());
+    slots::resolve(&mut expanded);
+    lower_resolved(&expanded, checked)
+}
+
+fn lower_resolved(program: &Program, checked: &CheckResult) -> PirModule {
     let mut ctx = LowerCtx {
         checked,
+        standard_receivers: prpl_syntax::aliases::standard_receivers(program),
+        space: crate::array::MemorySpace::Host,
         return_limits: None,
+        return_guard: None,
+        yield_guard: None,
         declarations: prpl_syntax::aliases::declarations(program),
+        nested_checks: BTreeMap::new(),
+        bit_results: bits::results(program),
+        function_results: bits::function_results(program),
         vars: Bindings::default(),
         seen_fn_names: BTreeMap::new(),
     };
@@ -47,8 +60,8 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
             other => (&[][..], other),
         };
         match inner {
-            Item::Use { path, .. } => {
-                let effective = path.rsplit('/').next().unwrap_or(path).to_owned();
+            Item::Use { path, alias, .. } => {
+                let effective = prpl_syntax::ast::import_name(path, alias.as_ref()).to_owned();
                 imports.push((path.clone(), effective));
             }
             Item::TypeDecl(td) => {
@@ -76,6 +89,7 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
         }
     }
 
+    type_checks.extend(ctx.nested_checks);
     PirModule {
         records: checked.records.clone(),
         record_field_c_types,
@@ -95,9 +109,16 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
 }
 
 pub(super) struct LowerCtx<'a> {
+    standard_receivers: BTreeMap<&'a str, BTreeSet<prpl_syntax::Span>>,
+    space: crate::array::MemorySpace,
     pub(super) checked: &'a CheckResult,
     return_limits: Option<PirLimits>,
+    return_guard: Option<(prpl_syntax::range_guard::Guard, bool)>,
+    yield_guard: Option<prpl_syntax::range_guard::Guard>,
     declarations: BTreeMap<&'a str, &'a prpl_syntax::ast::TypeDecl>,
+    nested_checks: BTreeMap<String, crate::PirTypeCheck>,
+    function_results: BTreeMap<&'a str, Option<&'a prpl_syntax::ast::RetType>>,
+    bit_results: BTreeMap<&'a str, Option<prpl_syntax::bitwise::IntFormat>>,
     pub(super) vars: Bindings<Ty>,
     pub(super) seen_fn_names: BTreeMap<String, usize>,
 }
@@ -126,36 +147,43 @@ pub(super) fn scale_int_unit(value: i64, unit: Option<&str>) -> i64 {
 }
 
 pub(super) fn type_expr_to_ty(ty: &TypeExpr) -> Ty {
+    use prpl_syntax::ast::LiteralType;
     match ty {
-        TypeExpr::Named { path, args } => match path.last().map(String::as_str) {
-            Some(
-                "int" | "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "u64"
-                | "usize",
-            ) => Ty::Int,
-            Some("float" | "f16" | "bf16" | "f32" | "f64") => Ty::Float,
-            Some("bool") => Ty::Bool,
-            Some("text") => Ty::Text,
-            Some("void") => Ty::Void,
-            Some("Data") => Ty::Data,
-            Some("list" | "List") => {
-                let inner = match args.first() {
-                    Some(prpl_syntax::ast::TypeArg::Type(t)) => type_expr_to_ty(t),
-                    _ => Ty::Unknown,
-                };
-                Ty::List(Box::new(inner))
-            }
-            Some(other) => Ty::Record(other.to_owned()),
-            None => Ty::Unknown,
-        },
+        TypeExpr::Literal(LiteralType::Text(_), _) => Ty::Text,
+        TypeExpr::Literal(LiteralType::Bool(_), _) => Ty::Bool,
+        TypeExpr::Literal(LiteralType::Int(_), _) => Ty::Int,
+        TypeExpr::Named { path, args } => named_type(path, args),
         TypeExpr::Limits { base, .. } | TypeExpr::Check { base, .. } => type_expr_to_ty(base),
         TypeExpr::List(elem) | TypeExpr::Array { elem, .. } => {
             Ty::List(Box::new(type_expr_to_ty(elem)))
         }
         TypeExpr::Optional(inner) => type_expr_to_ty(inner),
         TypeExpr::Record(_)
+        | TypeExpr::Mapped(_)
+        | TypeExpr::Indexed { .. }
         | TypeExpr::Union(_)
         | TypeExpr::Intersection(_)
         | TypeExpr::Fn { .. } => Ty::Unknown,
+    }
+}
+
+fn named_type(path: &[String], args: &[prpl_syntax::ast::TypeArg]) -> Ty {
+    match path.last().map(String::as_str) {
+        Some("int" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32") => Ty::Int,
+        None | Some("isize" | "usize" | "u64" | "u128" | "u256" | "i128" | "i256") => Ty::Unknown,
+        Some("float" | "f16" | "bf16" | "f32" | "f64") => Ty::Float,
+        Some("bool") => Ty::Bool,
+        Some("text") => Ty::Text,
+        Some("void") => Ty::Void,
+        Some("Data") => Ty::Data,
+        Some("list" | "List") => {
+            let inner = match args.first() {
+                Some(prpl_syntax::ast::TypeArg::Type(t)) => type_expr_to_ty(t),
+                _ => Ty::Unknown,
+            };
+            Ty::List(Box::new(inner))
+        }
+        Some(other) => Ty::Record(other.to_owned()),
     }
 }
 
@@ -167,7 +195,8 @@ pub(super) fn type_expr_name(ty: &TypeExpr) -> String {
         }
         TypeExpr::Optional(inner) => format!("{}?", type_expr_name(inner)),
         TypeExpr::Limits { base, .. } | TypeExpr::Check { base, .. } => type_expr_name(base),
-        TypeExpr::Record(_) => "record".to_owned(),
+        TypeExpr::Literal(value, _) => format!("{value:?}"),
+        TypeExpr::Record(_) | TypeExpr::Mapped(_) | TypeExpr::Indexed { .. } => "record".to_owned(),
         TypeExpr::Union(items) => items
             .iter()
             .map(type_expr_name)
@@ -179,31 +208,6 @@ pub(super) fn type_expr_name(ty: &TypeExpr) -> String {
             .collect::<Vec<_>>()
             .join(" & "),
         TypeExpr::Fn { .. } => "fn".to_owned(),
-    }
-}
-
-pub(super) fn collect_pattern_names(pat: &Pattern, out: &mut Vec<String>) {
-    match pat {
-        Pattern::Ident(n) if n != "_" => out.push(n.clone()),
-        Pattern::Ident(_) => {}
-        Pattern::List(items) => {
-            for item in items {
-                match item {
-                    ListPatItem::Rest(name) if name != "_" => out.push(name.clone()),
-                    ListPatItem::Rest(_) => {}
-                    ListPatItem::Item { pat, .. } => collect_pattern_names(pat, out),
-                }
-            }
-        }
-        Pattern::Record(fields) => {
-            for field in fields {
-                match field {
-                    RecPatField::Rest(name) if name != "_" => out.push(name.clone()),
-                    RecPatField::Rest(_) => {}
-                    RecPatField::Field { pat, .. } => collect_pattern_names(pat, out),
-                }
-            }
-        }
     }
 }
 

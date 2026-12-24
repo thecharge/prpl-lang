@@ -11,4 +11,4 @@ print(row(2) + row(3))
 // expect: [0.0, 2.0]
 // expect-fault: F009
 // vm-fault: F009: array shape mismatch: 2 vs 3 (line 10)
-// native-fault: F009: shape mismatch (line 0)
+// native-fault: F009: array shape mismatch: 2 vs 3 (line 10)

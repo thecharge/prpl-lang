@@ -1,5 +1,5 @@
 // Generate the file in bounded chunks and calculate the oracle from the integer source.
-import {openSync, closeSync, writeFileSync, writeSync, readFileSync} from "node:fs";
+import {openSync, closeSync, copyFileSync, writeFileSync, writeSync, readFileSync} from "node:fs";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
 import {resolve} from "node:path";
@@ -34,9 +34,11 @@ function generate(count) {
   ).join("")+"warning Port, East\n";
 }
 
-async function measure(name, rows, expected, binary, args) {
+async function measure(name, rows, expected, binary, args, workers) {
   const start = performance.now();
-  const proc = spawn(binary,[...args,"stations.txt","log.csv"],{cwd:folder,stdio:["ignore","pipe","pipe"]});
+  const proc = spawn(binary,[...args,"stations.txt","log.csv"],{
+    cwd:folder,stdio:["ignore","pipe","pipe"],env:{...process.env,PRPL_THREADS:String(workers)}
+  });
   let output="", error="";
   proc.stdout.on("data",chunk=>{output+=chunk;});
   proc.stderr.on("data",chunk=>{error+=chunk;});
@@ -53,16 +55,23 @@ async function measure(name, rows, expected, binary, args) {
   assert.equal(output,expected);
   assert.ok(samples.length > 1);
   const peakKiB = Math.max(...samples);
-  const row = {name, rows, seconds:(performance.now()-start)/1000,peakKiB,
+  const row = {name, rows, workers, seconds:(performance.now()-start)/1000,peakKiB,
     finalKiB:samples.at(-1),sha256:createHash("sha256").update(output).digest("hex")};
   console.log(JSON.stringify(row));
-  if(rows === 10000000) assert.ok(peakKiB < 65536);
   return row;
 }
 const expected = generate(100000);
 const native = resolve(folder,"etl");
-const results = [await measure("C11",100000,expected,native,[]),
-  await measure("VM",100000,expected,compiler,["run","--vm","main.prpl","--"])];
+const results = [await measure("C11",100000,expected,native,[],8),
+  await measure("VM",100000,expected,compiler,["run","--vm","main.prpl","--"],1)];
 assert.equal(results[0].sha256,results[1].sha256);
-results.push(await measure("C11",10000000,generate(10000000),native,[]));
+copyFileSync(resolve(folder,"stations.txt"),resolve(folder,"short.txt"));
+const full = generate(10000000);
+for (const workers of [1,8,16]) {
+  results.push(await measure("C11",10000000,full,native,[],workers));
+}
 writeFileSync(resolve(folder,"etl.json"),JSON.stringify(results,null,2));
+for (const row of results.slice(2)) {
+  assert.equal(row.sha256,"a4438684c4d0c405cb9190618d4b547c29e9be66dead5a0027003f4ebffd030a");
+  assert.ok(row.peakKiB < 16384 && row.seconds < 2, JSON.stringify(row));
+}

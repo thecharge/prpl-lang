@@ -6,17 +6,17 @@
 
 mod artifact;
 mod imports;
+pub mod ir_emit;
 pub mod wasm_freestanding;
 
 pub use imports::parse_wasm_imports;
+pub use ir_emit::{can_emit_llvm_fn, emit_typed_llvm_ir};
 
 use prpl_backend::toolchain;
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};
 use prpl_backend_c11::emit_c11;
-use prpl_check::Ty;
 use prpl_pir::{PirModule, pir_verify};
 use sha2::{Digest, Sha256};
-use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
@@ -214,43 +214,10 @@ impl BackendAdapter for LlvmBackend {
 /// Emit canonical LLVM IR (`.ll`) with `tree` arena attributes and SIMD vectorize hints.
 pub fn emit_llvm_ir(module: &PirModule, target_triple: &str) -> Result<String, String> {
     pir_verify(module)?;
-    let mut out = String::new();
-    let _ = writeln!(out, "; ModuleID = 'prpl_llvm_module'");
-    let _ = writeln!(out, "target triple = \"{target_triple}\"");
-    out.push_str("; memory-backend = \"tree\"\n\n");
-
-    for f in &module.functions {
-        let ret = llvm_ty(&f.ret);
-        let params: Vec<String> = f
-            .params
-            .iter()
-            .map(|(n, t)| format!("{} %{n}", llvm_ty(t)))
-            .collect();
-        let _ = writeln!(out, "define {ret} @{}({}) #0 {{", f.name, params.join(", "));
-        out.push_str("entry:\n");
-        if f.ret == Ty::Void {
-            out.push_str("  ret void\n");
-        } else if f.ret == Ty::Float {
-            out.push_str("  ret double 0.0\n");
-        } else {
-            out.push_str("  ret i64 0\n");
-        }
-        out.push_str("}\n\n");
-    }
-
-    out.push_str("define i32 @main() #0 {\nentry:\n  ret i32 0\n}\n\n");
-    out.push_str("attributes #0 = { nounwind \"prpl.memory\"=\"tree\" }\n");
+    let mut out = ir_emit::emit_typed_llvm_ir(module, Some(target_triple));
+    out.push_str("; memory-backend = \"tree\"\n");
     out.push_str("!0 = !{!\"llvm.loop.vectorize.enable\", i1 true}\n");
     Ok(out)
-}
-
-const fn llvm_ty(ty: &Ty) -> &'static str {
-    match ty {
-        Ty::Void => "void",
-        Ty::Float => "double",
-        Ty::Bool => "i1",
-        _ => "i64",
-    }
 }
 
 /// Compile a verified [`PirModule`] to WebAssembly via LLVM (`zig cc`), enforcing
@@ -351,10 +318,11 @@ pub fn audit_wasi_imports(
 }
 
 impl LlvmOptConfig {
-    fn native_flags(&self) -> Vec<String> {
+    /// Compiler flags used for the native binary and its isolated benchmark kernels.
+    pub fn native_flags(&self) -> Vec<String> {
         let mut flags = vec!["-std=c11".to_owned(), "-pthread".to_owned()];
         match self.mem_engine.as_deref() {
-            Some("slab") => flags.push("-DPRPL_MEM_ENGINE_SLAB=1".to_owned()),
+            Some("slab" | "fixed_slab") => flags.push("-DPRPL_MEM_ENGINE_SLAB=1".to_owned()),
             Some("heap") => flags.push("-DPRPL_MEM_ENGINE_HEAP=1".to_owned()),
             _ => flags.push("-DPRPL_MEM_ENGINE_TREE=1".to_owned()),
         }
@@ -392,8 +360,17 @@ pub fn compile_native_o3_simd(
 ) -> Result<NativeOptReport, String> {
     let (opt_pir, _) = prpl_opt::optimize_pir(module)?;
     let c_src = emit_c11(&opt_pir, None)?;
+    compile_native_source(&c_src, out_bin, opts)
+}
+
+/// Compile the already optimized and policy-configured runtime emitted by the CLI.
+pub fn compile_native_source(
+    c_src: &str,
+    out_bin: &Path,
+    opts: &LlvmOptConfig,
+) -> Result<NativeOptReport, String> {
     artifact::build(out_bin, |c_path, out_bin| {
-        fs::write(c_path, &c_src)
+        fs::write(c_path, c_src)
             .map_err(|e| format!(prpl_diag::error_text!(write_optimized_source), e))?;
 
         let flags = opts.native_flags();

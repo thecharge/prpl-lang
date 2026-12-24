@@ -4,8 +4,6 @@
 #include <pthread.h>
 #endif
 
-#define PRPL_RX_MAX_PATTERNS 32
-
 typedef struct {
     prpl_rx_prog_t *progs[PRPL_RX_MAX_PATTERNS];
     int count;
@@ -20,14 +18,15 @@ static void prpl_rx_set_free(prpl_rx_set_t *set) {
     set->count = 0;
 }
 
-static bool prpl_rx_set_add(prpl_rx_set_t *set, const char *pat, bool icase, bool fixed,
+static bool prpl_rx_set_add(prpl_rx_set_t *set, prpl_utext_t pat, bool icase, bool fixed,
                             bool dotall) {
     if (set->count >= PRPL_RX_MAX_PATTERNS)
         return false;
-    prpl_rx_prog_t *p = prpl_rx_new(pat);
+    size_t bytes = prpl_rx_size((size_t)pat.len);
+    prpl_rx_prog_t *p = bytes ? malloc(bytes) : NULL;
     if (!p)
         return false;
-    if (!prpl_rx_compile(p, pat, icase, fixed)) {
+    if (!prpl_rx_compile_n(p, pat.ptr, (size_t)pat.len, icase, fixed)) {
         free(p);
         set->ok = false;
         return false;
@@ -37,9 +36,9 @@ static bool prpl_rx_set_add(prpl_rx_set_t *set, const char *pat, bool icase, boo
     return true;
 }
 
-static bool prpl_rx_set_find_span(const prpl_rx_set_t *set, prpl_rx_vm_t *vm, const uint8_t *buf,
-                                  size_t len, size_t from, bool word_re, bool line_re,
-                                  size_t *out_s, size_t *out_e) {
+static bool prpl_rx_set_find_span(const prpl_rx_set_t *set, prpl_rx_span_vm_t *vm,
+                                  const uint8_t *buf, size_t len, size_t from, bool word_re,
+                                  bool line_re, size_t *out_s, size_t *out_e) {
     bool found = false;
     size_t best_s = len + 1u;
     size_t best_e = 0u;
@@ -164,7 +163,7 @@ static void prpl_grep_emit_sink(prpl_outbuf_t *ob, bool print_direct, prpl_val_t
         if (slen > 0u)
             memcpy(s, data, slen);
         s[slen] = '\0';
-        pv_list_push_mut(lines_out->as.list, pv_text(s));
+        pv_list_push_mut(lines_out->as.list, pv_text_n(s, slen));
     }
 }
 
@@ -223,19 +222,40 @@ typedef struct {
     size_t e;
 } prpl_span_t;
 
-static int prpl_collect_line_spans(const prpl_rx_set_t *set, prpl_rx_vm_t *vm, const uint8_t *line,
-                                   size_t llen, bool word_re, bool line_re, prpl_span_t *spans,
-                                   int cap) {
+typedef struct {
+    prpl_span_t *data;
+    size_t capacity;
+} prpl_rx_spans;
+
+static bool prpl_rx_span_push(prpl_rx_spans *out, int n, prpl_span_t span) {
+    if (!out)
+        return true;
+    if ((size_t)n == out->capacity) {
+        if (out->capacity > SIZE_MAX / sizeof(span) / 2u)
+            return false;
+        size_t next = out->capacity ? out->capacity * 2u : 32u;
+        void *larger = realloc(out->data, next * sizeof(span));
+        if (!larger)
+            return false;
+        out->data = larger;
+        out->capacity = next;
+    }
+    out->data[n] = span;
+    return true;
+}
+
+static int prpl_collect_line_spans(const prpl_rx_set_t *set, prpl_rx_span_vm_t *vm,
+                                   const uint8_t *line, size_t llen, bool word_re, bool line_re,
+                                   prpl_rx_spans *spans) {
     int n = 0;
-    size_t pos = 0u;
-    while (n < cap && pos <= llen) {
+    for (size_t pos = 0u; pos <= llen;) {
         size_t ms = 0u, me = 0u;
         if (!prpl_rx_set_find_span(set, vm, line, llen, pos, word_re, line_re, &ms, &me))
             break;
-        spans[n].s = ms;
-        spans[n].e = me;
+        if (n == INT_MAX || !prpl_rx_span_push(spans, n, (prpl_span_t){ms, me}))
+            return -1;
         n++;
-        pos = (me > ms) ? me : (ms + 1u);
+        pos = (me > ms) ? me : prpl_rx_next(line, llen, ms);
         if (line_re)
             break;
     }

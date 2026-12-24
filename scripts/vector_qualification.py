@@ -43,6 +43,7 @@ def compare_all(binary, destination, capacity):
     command = ["node", BENCH / "compare.mjs", binary, RUNNER]
     python = RUNNER / ".venv/bin/python"
     env = dict(PYTHONPATH=str(RUNNER), OPENBLAS_NUM_THREADS="2")
+    subprocess.run([python, "-B", BENCH / "score_gate.py", binary, RUNNER], check=True, env=env)
     subprocess.run([python, "-B", BENCH / "prefix_gate.py", binary, RUNNER, destination / "prefix.jsonl"], check=True, env=env)
     subprocess.run([*command, "100K", destination / "100K"], check=True)
     for action in ("filtered_inputs.py", "check_filtered.py"):

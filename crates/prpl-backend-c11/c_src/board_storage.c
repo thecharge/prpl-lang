@@ -9,7 +9,7 @@ static _Atomic uint64_t prpl_cow_writes, prpl_intern_writes, prpl_intern_hits;
 // Handle zero is empty. Hash chains and the free list use one-based block IDs.
 typedef struct {
     prpl_owner *owner;
-    size_t hash, references;
+    size_t hash, references, bytes;
     uint32_t next;
 } prpl_text_block;
 
@@ -56,13 +56,13 @@ static void pv_intern_grow(struct prpl_text_pool *pool) {
     pool->capacity = capacity;
 }
 
-static uint32_t pv_intern_acquire(struct prpl_text_pool *pool, const char *text) {
-    size_t hash = prpl_board_hash(text);
+static uint32_t pv_intern_acquire(struct prpl_text_pool *pool, const char *text, size_t n) {
+    size_t hash = pv_map_hash(text, n);
     if (!pool->capacity)
         pv_intern_grow(pool);
     for (uint32_t id = pool->heads[hash % pool->capacity]; id;) {
         prpl_text_block *block = &pool->blocks[id - 1];
-        if (block->hash == hash && !strcmp((const char *)block->owner->bytes, text)) {
+        if (block->hash == hash && block->bytes == n && !memcmp(block->owner->bytes, text, n)) {
             ++block->references;
             return id;
         }
@@ -73,7 +73,8 @@ static uint32_t pv_intern_acquire(struct prpl_text_pool *pool, const char *text)
     uint32_t id = pool->free_head ? pool->free_head : ++pool->used;
     prpl_text_block *block = &pool->blocks[id - 1];
     pool->free_head = block->next;
-    size_t bytes = strlen(text) + 1;
+    block->bytes = n;
+    size_t bytes = n + 1;
     memcpy(prpl_owner_reserve(&block->owner, bytes), text, bytes);
     block->references = 1;
     block->hash = hash;
@@ -118,9 +119,10 @@ static void pv_board_place(prpl_board_map *map, prpl_board_slot *slot, prpl_val_
     if (!map->pool)
         map->pool = prpl_rt_alloc(sizeof(*map->pool));
     // Acquire before release so self-assignment cannot invalidate the input.
-    uint32_t id = pv_intern_acquire(map->pool, value.as.s);
+    uint32_t id = pv_intern_acquire(map->pool, value.as.s, pv_text_bytes(value));
     pv_intern_release(map, slot);
     prpl_owner_reset(slot->owner);
-    slot->val = pv_text((const char *)map->pool->blocks[id - 1].owner->bytes);
+    slot->val = value;
+    slot->val.as.intern.text = (const char *)map->pool->blocks[id - 1].owner->bytes;
     slot->val.as.intern.id = id;
 }

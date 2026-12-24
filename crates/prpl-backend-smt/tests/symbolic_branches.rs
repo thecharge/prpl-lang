@@ -11,6 +11,29 @@ fn verify(body: &str) -> ProveOutcome {
 }
 
 #[test]
+fn bit_patterns_include_the_count_obligation() {
+    assert!(verify("let x: u8 = 255\nassert((x << 1) == 254)").proved);
+    assert!(verify("let x: i16 = -1\nassert((x >>> 15) == 1)").proved);
+    assert!(!verify("let x: u8 = 0\nassert((x << 8) == 0)").proved);
+    assert!(!verify("let x: i32 = 0\nassert((x >> 32) == 0)").proved);
+    for test in [
+        "(n & ~n) == 0",
+        "(n | ~n) == -1",
+        "(n xor n) == 0",
+        "(-1 >> 63) == -1",
+        "(-1 >>> 63) == 1",
+    ] {
+        assert!(verify(&format!("assert({test})")).proved, "{test}");
+    }
+    for count in ["64", "-1", "n"] {
+        assert!(
+            !verify(&format!("let x = 0 << {count}\nassert(x == 0)")).proved,
+            "{count}"
+        );
+    }
+}
+
+#[test]
 fn branch_shapes_must_match_before_the_solver_can_merge_values() {
     for (before, after, assertion) in [
         ("[1]", "[1, 2]", "len(x) == 1"),

@@ -1,19 +1,44 @@
-# Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded
-Run bounded parallel work with `for item in items cap N`.
-`cap 1` runs on one thread. `cap 4` runs up to 4 workers. `cap auto` matches CPU cores.
-Results always return in deterministic input order.
+# Chapter 8: Run independent work with `cap`
 
-## Beyond One Machine: `@stage`, `@gpu`, and Embedded
-- Mark resumable distributed stages with `@stage` and configure peers in `cluster.toml`.
-- Mark pure numeric kernels with `@gpu` for SPIR-V / PTX compilation.
-- Target MCUs with `--profile embedded` and board TOML pin definitions.
+Imagine calculating a square for every number in a list. Each calculation can start before its neighbor finishes.
+`cap 2` lets two workers share the calculations. The output list keeps the original order.
+The cap sets a maximum. A loop with shared effects can still run sequentially.
 
-<!-- ANIM:execution-topology -->
-
-## Step-by-Step: Bounded Parallel Map
+## Keep the results in order
 1. Write a pure function for one work item.
 2. Loop with `cap 2` and `yield` each result.
 3. Check that output preserves exact input order.
+
+## See which CPUs ran the workers
+
+From the repository root on Linux, build the seven-square example.
+The first setting limits the native pool to two workers. The second prints a startup trace on standard error.
+
+```sh
+prpl build --level 3 benchmarks/workers/squares.prpl -o ./squares
+PRPL_THREADS=2 PRPL_TRACE_WORKERS=1 ./squares
+```
+
+The program prints `[1, 4, 9, 16, 25, 36, 49]`. Look for three kinds of trace lines.
+
+| Line | How to read it |
+| --- | --- |
+| `workers cap=4 allowance=2 active=2 queue=shared` | The program asks for four workers. The limit allows two, including the caller. They use one queue. |
+| `cpu id=1 socket=0 core=0 node=0 l3=0` | Logical CPU 1 belongs to processor package 0, core 0, memory node 0 and level-three cache 0. |
+| `worker id=1 cpu=0` | Worker 1 started on logical CPU 0. Match the CPU number to its row to find the memory node. |
+
+CPU numbers and worker order vary. Two logical CPUs with the same socket and core share a physical core.
+A socket can contain several memory nodes. A value of `-1` means the operating system did not supply that information.
+The operating system can move workers after startup. The trace cannot tell you where every later allocation lives.
+
+Try `PRPL_THREADS=1` and compare the results. Only the caller runs the work.
+With `cap auto`, the runtime uses the available CPU budget. Process affinity and CPU quotas can lower that budget.
+
+## Work on other devices
+
+Use `@stage` to name distributed stages and configure peers in `cluster.toml`.
+Use `@gpu` for supported numeric kernels. Check the target guide before running on a device.
+For microcontrollers, select an embedded profile and verify the pins against your board.
 
 ```prpl
 fn square(n: int): int {

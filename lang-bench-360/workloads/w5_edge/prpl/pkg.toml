@@ -1,0 +1,4 @@
+[package]
+name = "w5_edge"
+version = "0.1.0"
+level = 2

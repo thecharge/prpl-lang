@@ -1,0 +1,77 @@
+use `std/queue`
+
+test `I2C target accepts exactly its write and read addresses` {
+    for wire in 0..256 {
+        let got = i2c_target_address(72, wire, 0, 0, true)
+        if wire == 144 { assert(got.action is I2cAction.Receive, `write`) }
+        if wire == 145 { assert(got.action is I2cAction.Transmit, `read`) }
+        if wire != 144 && wire != 145 { assert(got.action is I2cAction.Ignore, `not selected`) }
+    }
+    for address in [0, 7, 120, 127] {
+        assert(i2c_target_address(address, address * 2, 1, 0, true).action is I2cAction.Fault, `reserved`)
+    }
+    assert(i2c_target_address(8, 16, 0, 0, false).action is I2cAction.Refuse, `no stretching`)
+    assert(i2c_target_address(119, 239, 0, 0, true).action is I2cAction.Transmit, `last valid`)
+    assert(i2c_target_address(8, -1, 1, 0, true).action is I2cAction.Fault, `invalid wire`)
+    assert(i2c_target_address(8, 16, 2147483648, 0, true).action is I2cAction.Fault, `invalid limit`)
+}
+
+@integration
+test `I2C stretching has one deadline across wrap and repeated checks` {
+    let a = i2c_target_address(72, 145, 10, 4294967290, false)
+    let b = i2c_target_resume(a, 0, false)
+    assert(a.action is I2cAction.Stretch && b.action is I2cAction.Stretch, `still busy`)
+    assert(i2c_target_resume(b, 3, true).action is I2cAction.Transmit, `just in time`)
+    assert(i2c_target_resume(b, 4294967295, true).action is I2cAction.Fault, `stale poll`)
+    let late = i2c_target_resume(b, 4, true)
+    assert(late.action is I2cAction.Timeout, `exact limit`)
+    assert(i2c_target_resume(late, 5, true).action is I2cAction.Timeout, `no reopening`)
+    let retry = i2c_target_address(72, 144, 10, 6, false)
+    assert(i2c_target_resume(retry, 8, true).action is I2cAction.Receive, `new write`)
+}
+
+test `SPI target rejects inactive clocks and respects distinct chip selections` {
+    assert(spi_target(-1, [1], 0) == null, `mode`)
+    assert(spi_target(1, [], 0) == null, `no reply`)
+    assert(spi_target(1, [256], 0) == null, `reply range`)
+    assert(spi_target(1, [1], -1) == null, `fill range`)
+    let t = spi_target(3, [0, 255], 128) or exit (1)
+    assert(!spi_target_select(t, 2), `mode mismatch`)
+    assert(spi_target_byte(t, 1) == null && spi_target_release(t) == null, `deselected`)
+    assert(spi_target_select(t, 3), `start`)
+    let empty = spi_target_release(t) or exit (1)
+    assert(empty.missing == 2 && empty.extra == 0 && len(empty.bytes) == 0, `no clocks`)
+    assert(spi_target_select(t, 3), `restart`)
+    assert(spi_target_byte(t, 256) == null, `invalid byte`)
+    assert((spi_target_byte(t, 1) or -1) == 0, `zero response`)
+    assert(!spi_target_select(t, 3), `duplicate assertion`)
+    let partial = spi_target_release(t) or exit (1)
+    assert(partial.bytes == [1] && partial.missing == 1 && partial.extra == 0, `short`)
+    assert(spi_target_release(t) == null, `already released`)
+}
+
+fn spi_peer(t: SpiTarget, trace: Ring<SpiCapture>, op: BusOp, value: int): int {
+    if op is BusOp.SpiConfigure { return value == t.mode? 0: -1 }
+    if op is BusOp.SpiSelect { return spi_target_select(t, t.mode)? 0: -1 }
+    if op is BusOp.SpiExchange { return spi_target_byte(t, value) or -4 }
+    if op is BusOp.SpiRelease {
+        let capture = spi_target_release(t) or return -4
+        queue.push(trace, capture)
+        return 0
+    }
+    return -4
+}
+
+@e2e
+test `SPI controller clocks a target through a long transaction then an exact one` {
+    let t = spi_target(0, [10, 20], 255) or exit (1)
+    let trace: Ring<SpiCapture> = queue.ring(2)
+    let first = spi_transfer(0, [4, 5, 6, 7], (op, value) => spi_peer(t, trace, op, value))
+    let next = spi_transfer(0, [8, 9], (op, value) => spi_peer(t, trace, op, value))
+    assert(first.status is BusStatus.Ok && first.bytes == [10, 20, 255, 255], `excess clocks`)
+    assert(next.status is BusStatus.Ok && next.bytes == [10, 20], `fresh reply`)
+    let long = queue.pop(trace) or exit (1)
+    let exact = queue.pop(trace) or exit (1)
+    assert(long.bytes == [4, 5] && long.extra == 2 && long.missing == 0, `retain prefix`)
+    assert(exact.bytes == [8, 9] && exact.extra == 0 && exact.missing == 0, `independent selection`)
+}

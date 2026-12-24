@@ -1,5 +1,37 @@
 //! Runtime diagnostics.
 
+/// Report a write failure on the VM's output stream.
+pub fn output_error(error: &std::io::Error) -> String {
+    format!("cannot write stdout: {error}")
+}
+
+/// Request fields failed HTTP validation.
+pub const INVALID_HTTP_BODY: &str = "invalid request body";
+
+/// Route exists for another HTTP method.
+pub const HTTP_METHOD_NOT_ALLOWED: &str = r#"{"error":"method not allowed"}"#;
+
+/// Identify the field rejected before a dynamic store.
+pub fn invalid_record_field(key: &str) -> String {
+    format!("{}: {key}", crate::native::INVALID_RECORD_FIELD)
+}
+
+/// Render a scalar integer range failure during direct PIR execution.
+#[must_use]
+pub fn integer_range_error(line: usize) -> String {
+    format!(
+        "{}: {} (line {line})",
+        crate::code::F005,
+        crate::native::INT_OUT_OF_RANGE
+    )
+}
+
+/// Render checked bit operation failures for direct PIR execution.
+#[must_use]
+pub fn shift_error(message: &str) -> String {
+    format!("{}: {message}", crate::code::F002)
+}
+
 /// Render checked division and remainder failures for direct PIR execution.
 #[must_use]
 pub fn division_error(code: &str) -> String {
@@ -17,7 +49,7 @@ pub fn division_fault(code: &str) -> &'static str {
 }
 
 /// Integer overflow.
-pub const INTEGER_OVERFLOW: &str = "integer overflow";
+pub use crate::native::WHOLE_NUMBER_OVERFLOW as INTEGER_OVERFLOW;
 
 /// Invalid float.
 pub use crate::native::INVALID_FLOAT;
@@ -138,6 +170,15 @@ pub fn index_bounds(i: i64, length: usize) -> String {
 /// Step limit.
 pub const STEP_LIMIT: &str = "step limit exceeded";
 
+/// Interpreter calls must unwind before exhausting the platform stack.
+pub const CALL_DEPTH: &str = "VM call depth limit exceeded";
+
+/// Starting the interpreter failed before executing the program.
+pub const VM_STACK: &str = "could not allocate the VM stack";
+
+/// A callback replaced the assignment target while evaluating an argument.
+pub const COLLECTION_CHANGED: &str = "collection changed type during update";
+
 /// Negative exponent.
 pub const NEGATIVE_EXPONENT: &str = "negative exponent";
 
@@ -164,3 +205,18 @@ pub const MISSING_GPU_COUNT: &str = crate::native::GPU_COUNT_REQUIRED;
 
 /// Invalid gpu count.
 pub const INVALID_GPU_COUNT: &str = crate::native::GPU_COUNT_INVALID;
+
+/// Warn when `PRPL_LOG_LEVEL` is set to an unrecognized level name.
+pub fn invalid_log_level_env(raw: &str) -> String {
+    format!("warning: ignoring invalid PRPL_LOG_LEVEL '{raw}'")
+}
+
+/// Warn when `PRPL_OTEL_MODE` is set to an unrecognized mode.
+pub fn invalid_otel_mode(raw: &str) -> String {
+    format!("warning: ignoring invalid PRPL_OTEL_MODE '{raw}' (expected off, file, or stream)")
+}
+
+/// Warn when the telemetry output path cannot be written.
+pub fn unwritable_otel_file(path: &str) -> String {
+    format!("warning: cannot open telemetry output '{path}'; disabling trace file output")
+}

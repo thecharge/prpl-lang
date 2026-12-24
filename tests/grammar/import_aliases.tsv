@@ -1,0 +1,7 @@
+accept	use `std/bits` as mask
+accept	use `warehouse/reports` as reports
+accept	use `std/bits` as xor
+reject	use `std/bits` as
+reject	use `std/bits` as 2
+reject	use `std/bits` as `mask`
+reject	use `std/bits` as mask as m

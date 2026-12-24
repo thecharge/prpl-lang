@@ -3,19 +3,21 @@
 //! Normative exit codes:
 //! - `0`: success
 //! - `1`: program `exit` or check/test failure
-//! - `2`: runtime fault (`F001`–`F009`)
+//! - `2`: runtime fault (`F001`–`F010`)
 //! - `3`: compile / static / CLI usage error
 //! - `4`: internal toolchain error
 
 mod checkpoint;
-mod package_capabilities;
 mod package_check;
+mod source_directory;
+mod test_runner;
 use prpl_config::cli as cli_spec;
 mod commands_audit;
 mod commands_build;
 mod commands_build_shared;
 mod commands_core;
 mod commands_dev;
+mod commands_otlp;
 mod commands_pkg_ops;
 mod commands_spell;
 mod commands_test_doc;
@@ -71,6 +73,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("lock", commands_pkg_ops::cmd_lock),
     ("lsp", |_| commands_dev::cmd_lsp()),
     ("mutate", commands_test_doc::cmd_mutate),
+    ("otlp", commands_otlp::cmd_otlp),
     ("profile", commands_pkg_ops::cmd_profile),
     ("prove", commands_test_doc::cmd_prove),
     ("publish", commands_dev::cmd_publish),

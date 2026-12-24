@@ -344,7 +344,12 @@ fn collect_expr_ast_meta(
     match expr {
         Expr::Call { callee, args, line } => {
             if let Some(name) = callee_dotted_name(callee) {
-                if is_io_or_wait_call(&name) || name == "board.get_or_make" || name == "gpu.run" {
+                if is_io_or_wait_call(&name)
+                    || matches!(
+                        name.as_str(),
+                        "board.get_or_make" | "gpu.run" | "gpu.dispatch"
+                    )
+                {
                     *waits = true;
                 }
                 if is_taint_source(&name) {

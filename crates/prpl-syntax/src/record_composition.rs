@@ -4,7 +4,24 @@ use crate::parser::MAX_PARSE_DEPTH;
 use prpl_diag::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet};
 
-type Fields<'a> = Vec<&'a RecordFieldDecl>;
+#[derive(Clone, Default)]
+struct Fields<'a> {
+    named: Vec<&'a RecordFieldDecl>,
+    index: Option<&'a crate::ast::TextIndex>,
+}
+
+impl Fields<'_> {
+    fn materialize(self) -> TypeExpr {
+        let fields = self.named.into_iter().cloned().collect();
+        match self.index {
+            None => TypeExpr::Record(fields),
+            Some(index) => TypeExpr::Indexed {
+                fields,
+                index: Box::new(index.clone()),
+            },
+        }
+    }
+}
 
 fn declaration(item: &Item) -> Option<&TypeDecl> {
     match item {
@@ -49,22 +66,15 @@ impl<'a> Resolver<'a> {
 
     fn fields(&mut self, ty: &'a TypeExpr) -> Result<Fields<'a>, String> {
         match ty {
-            TypeExpr::Record(fields) => Ok(fields.iter().collect()),
-            TypeExpr::Intersection(parts) => {
-                let mut ordered = Vec::new();
-                let mut positions = BTreeMap::new();
-                for part in parts {
-                    for field in self.fields(part)? {
-                        let position = positions.entry(&field.name).or_insert(ordered.len());
-                        if *position == ordered.len() {
-                            ordered.push(field);
-                        } else {
-                            ordered[*position] = field;
-                        }
-                    }
-                }
-                Ok(ordered)
-            }
+            TypeExpr::Record(fields) => Ok(Fields {
+                named: fields.iter().collect(),
+                index: None,
+            }),
+            TypeExpr::Indexed { fields, index } => Ok(Fields {
+                named: fields.iter().collect(),
+                index: Some(index),
+            }),
+            TypeExpr::Intersection(parts) => self.combine(parts),
             TypeExpr::Named { path, args } => match path.as_slice() {
                 [name] if name == "Omit" => self.omit(args),
                 [name] if args.is_empty() => self.named(name),
@@ -72,6 +82,29 @@ impl<'a> Resolver<'a> {
             },
             _ => Err(prpl_diag::syntax::RECORD_REQUIRED.into()),
         }
+    }
+
+    fn combine(&mut self, parts: &'a [TypeExpr]) -> Result<Fields<'a>, String> {
+        let mut ordered = Fields::default();
+        let mut positions = BTreeMap::new();
+        for part in parts {
+            let resolved = self.fields(part)?;
+            if let Some(index) = resolved.index
+                && let Some(previous) = ordered.index.replace(index)
+                && previous.value != index.value
+            {
+                return Err(prpl_diag::syntax::CONFLICTING_INDEXES.into());
+            }
+            for field in resolved.named {
+                let position = positions.entry(&field.name).or_insert(ordered.named.len());
+                if *position == ordered.named.len() {
+                    ordered.named.push(field);
+                } else {
+                    ordered.named[*position] = field;
+                }
+            }
+        }
+        Ok(ordered)
     }
 
     fn omit(&mut self, args: &'a [TypeArg]) -> Result<Fields<'a>, String> {
@@ -84,7 +117,11 @@ impl<'a> Resolver<'a> {
             TypeExpr::Union(keys) => keys.as_slice(),
             one => std::slice::from_ref(one),
         };
-        let names: BTreeSet<_> = fields.iter().map(|field| field.name.as_str()).collect();
+        let names: BTreeSet<_> = fields
+            .named
+            .iter()
+            .map(|field| field.name.as_str())
+            .collect();
         for key in keys {
             let TypeExpr::Named { path, args } = key else {
                 return Err(prpl_diag::syntax::OMIT_KEY.into());
@@ -97,7 +134,9 @@ impl<'a> Resolver<'a> {
             }
             excluded.insert(name.as_str());
         }
-        fields.retain(|field| !excluded.contains(field.name.as_str()));
+        fields
+            .named
+            .retain(|field| !excluded.contains(field.name.as_str()));
         Ok(fields)
     }
 }
@@ -126,7 +165,7 @@ pub(crate) fn expand(program: &mut Program, file: &str, diags: &mut Vec<Diagnost
         }
         match resolver.fields(&td.ty) {
             Ok(fields) => {
-                expanded.insert(td.name.clone(), fields.into_iter().cloned().collect());
+                expanded.insert(td.name.clone(), fields.materialize());
             }
             Err(msg) => diags.push(prpl_diag::syntax::record_composition(file, td.line, msg)),
         }
@@ -139,7 +178,7 @@ pub(crate) fn expand(program: &mut Program, file: &str, diags: &mut Vec<Diagnost
         if let Item::TypeDecl(td) = item
             && let Some(fields) = expanded.remove(&td.name)
         {
-            td.ty = TypeExpr::Record(fields);
+            td.ty = fields;
         }
     }
 }

@@ -5,7 +5,7 @@
 set -euo pipefail
 
 REPO="${PRPL_REPO:-thecharge/prpl-lang}"
-VERSION="${PRPL_VERSION:-v1.0.0-alpha.7}"
+VERSION="${PRPL_VERSION:-v1.0.0-alpha.8}"
 PREFIX="${PRPL_INSTALL_PREFIX:-$HOME/.local}"
 ARCHIVE=""
 CHECKSUMS=""
@@ -23,7 +23,7 @@ verify_sha256() {
   local file="$2"
   local sums="$3"
   local expected actual
-  expected="$(awk -v f="$file" '$2 == f || $2 == ("*" f) { print $1; exit }' "$sums")"
+  expected="$(awk -v f="$file" '$2 == f || $2 == ("*" f) { print $1 }' "$sums")"
   if [[ -z "$expected" ]]; then
     echo "ERROR: checksum entry for $file not found in $sums" >&2
     exit 1
@@ -68,8 +68,9 @@ parse_options() {
       --prefix) [[ $# -ge 2 ]] || { echo "ERROR: --prefix requires a value" >&2; exit 2; }; PREFIX="$2"; shift 2 ;;
       --archive) [[ $# -ge 2 ]] || { echo "ERROR: --archive requires a value" >&2; exit 2; }; ARCHIVE="$2"; shift 2 ;;
       --checksums) [[ $# -ge 2 ]] || { echo "ERROR: --checksums requires a value" >&2; exit 2; }; CHECKSUMS="$2"; shift 2 ;;
+      --print-target) detect_target; exit 0 ;;
       --help|-h)
-        echo "Usage: install.sh [--version v1.0.0-alpha.7] [--prefix DIR] [--archive <tar.gz>] [--checksums <SHA256SUMS.txt>]"
+        echo "Usage: install.sh [--print-target] [--version v1.0.0-alpha.8] [--prefix DIR] [--archive <tar.gz>] [--checksums <SHA256SUMS.txt>]"
         exit 0
         ;;
       *)
@@ -118,44 +119,97 @@ resolve_archive
 
 verify_sha256 "$(dirname "$ARCHIVE")" "$(basename "$ARCHIVE")" "$CHECKSUMS"
 
-STAGE="$(mktemp -d)"
+mkdir -p "$PREFIX/bin"
+STAGE="$(mktemp -d "$PREFIX/bin/.prpl-stage.XXXXXXXX")"
 trap 'rm -rf "$STAGE"; cleanup' EXIT
-tar -xzf "$ARCHIVE" -C "$STAGE"
+mkdir "$STAGE/package" "$STAGE/new" "$STAGE/old"
+tar -xzf "$ARCHIVE" -C "$STAGE/package"
 
-TOP_DIR="$(find "$STAGE" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-PRPL_BIN_SRC=""
-if [[ -n "$TOP_DIR" && -f "$TOP_DIR/prpl" ]]; then
-  PRPL_BIN_SRC="$TOP_DIR/prpl"
-  PRPL_BIN_NAME="prpl"
-elif [[ -n "$TOP_DIR" && -f "$TOP_DIR/prpl.exe" ]]; then
-  PRPL_BIN_SRC="$TOP_DIR/prpl.exe"
-  PRPL_BIN_NAME="prpl.exe"
-else
-  echo "ERROR: archive does not contain expected prpl binary" >&2
-  exit 1
-fi
-
-mkdir -p "$PREFIX/bin" "$PREFIX/share/man/man1"
-cp "$PRPL_BIN_SRC" "$PREFIX/bin/$PRPL_BIN_NAME"
-chmod 0755 "$PREFIX/bin/$PRPL_BIN_NAME"
-for tool in prpl-grep prpl-jq; do
-  if [[ -f "$TOP_DIR/$tool" ]]; then
-    cp "$TOP_DIR/$tool" "$PREFIX/bin/$tool"
-    chmod 0755 "$PREFIX/bin/$tool"
+find_package() {
+  local entries
+  shopt -s dotglob nullglob
+  entries=("$STAGE/package"/*)
+  shopt -u dotglob nullglob
+  if [[ ${#entries[@]} -ne 1 || ! -d "${entries[0]}" ]] ||
+      [[ -n "$(find "$STAGE/package" ! -type d ! -type f -print -quit)" ]]; then
+    echo "ERROR: expected one package directory containing regular files" >&2
+    exit 1
   fi
-done
-if [[ -f "$TOP_DIR/vector_db.zip" ]]; then
-  mkdir -p "$PREFIX/share/prpl/examples"
-  cp "$TOP_DIR/vector_db.zip" "$PREFIX/share/prpl/examples/vector_db.zip"
-  chmod 0644 "$PREFIX/share/prpl/examples/vector_db.zip"
-fi
-if [[ -f "$TOP_DIR/man/prpl.1" ]]; then
-  cp "$TOP_DIR/man/prpl.1" "$PREFIX/share/man/man1/prpl.1"
-fi
+  TOP_DIR="${entries[0]}"
+  if [[ -s "$TOP_DIR/prpl" && ! -e "$TOP_DIR/prpl.exe" ]]; then
+    PRPL_BIN_NAME=prpl
+  elif [[ -s "$TOP_DIR/prpl.exe" && ! -e "$TOP_DIR/prpl" ]]; then
+    PRPL_BIN_NAME=prpl.exe
+  else
+    echo "ERROR: archive does not contain expected prpl binary" >&2
+    exit 1
+  fi
+}
 
+FILES=()
+stage_file() {
+  local source="$1" path="$2" mode="$3"
+  if [[ ! -f "$source" || ! -s "$source" || -L "$PREFIX/$path" ||
+        ( -e "$PREFIX/$path" && ! -f "$PREFIX/$path" ) ]]; then
+    echo "ERROR: cannot install $path" >&2
+    exit 1
+  fi
+  mkdir -p "$STAGE/new/${path%/*}" "$STAGE/old/${path%/*}"
+  cp "$source" "$STAGE/new/$path"
+  chmod "$mode" "$STAGE/new/$path"
+  if [[ -f "$PREFIX/$path" ]]; then
+    cp -p "$PREFIX/$path" "$STAGE/old/$path"
+  fi
+  FILES+=("$path")
+}
+
+stage_package() {
+  local tool suffix="${PRPL_BIN_NAME#prpl}"
+  for tool in "prpl-grep$suffix" "prpl-jq$suffix"; do
+    if [[ -e "$TOP_DIR/$tool" ]]; then
+      stage_file "$TOP_DIR/$tool" "bin/$tool" 0755
+    fi
+  done
+  if [[ -e "$TOP_DIR/vector_db.zip" ]]; then
+    stage_file "$TOP_DIR/vector_db.zip" share/prpl/examples/vector_db.zip 0644
+  fi
+  if [[ -e "$TOP_DIR/gateway.zip" ]]; then
+    stage_file "$TOP_DIR/gateway.zip" share/prpl/examples/gateway.zip 0644
+  fi
+  if [[ -e "$TOP_DIR/peripherals.zip" ]]; then
+    stage_file "$TOP_DIR/peripherals.zip" share/prpl/examples/peripherals.zip 0644
+  fi
+  if [[ -e "$TOP_DIR/man/prpl.1" ]]; then
+    stage_file "$TOP_DIR/man/prpl.1" share/man/man1/prpl.1 0644
+  fi
+  stage_file "$TOP_DIR/$PRPL_BIN_NAME" "bin/$PRPL_BIN_NAME" 0755
+  PROBE="$("$STAGE/new/bin/$PRPL_BIN_NAME" --version)"
+  [[ "$PROBE" =~ ^prpl\ [0-9]+\.[0-9]+\.[0-9]+ ]] || { echo "ERROR: invalid version response" >&2; exit 1; }
+}
+
+install_package() {
+  local path prior
+  for path in "${FILES[@]}"; do
+    if ! mkdir -p "$PREFIX/${path%/*}" || ! mv -f "$STAGE/new/$path" "$PREFIX/$path"; then
+      for prior in "${FILES[@]}"; do
+        [[ "$prior" != "$path" ]] || break
+        if [[ -f "$STAGE/old/$prior" ]]; then
+          mv -f "$STAGE/old/$prior" "$PREFIX/$prior"
+        else
+          rm -f "$PREFIX/$prior"
+        fi
+      done
+      exit 1
+    fi
+  done
+}
+
+find_package
+stage_package
+install_package
 echo "Installed verified PRPL binary to $PREFIX/bin/$PRPL_BIN_NAME"
 case ":$PATH:" in
   *":$PREFIX/bin:"*) ;;
   *) echo "Note: add $PREFIX/bin to your PATH to invoke 'prpl' directly." ;;
 esac
-"$PREFIX/bin/$PRPL_BIN_NAME" --version
+echo "$PROBE"

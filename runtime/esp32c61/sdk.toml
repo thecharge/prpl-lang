@@ -1,0 +1,42 @@
+# Official ESP-IDF release with submodules, Linux x86-64.
+[idf]
+version = "v6.1.1"
+archive = "esp-idf-v6.1.1.zip"
+sha256 = "07572e75dd4ea96aea493af1614f3314ea90c5e205259b485d2c809e8d45986d"
+constraints = "f7932b6e5b8b35823147425ae2812dffbf4be4658c021990d79fc58490e847aa"
+
+[tools.riscv32-esp-elf]
+version = "esp-15.2.0_20251204"
+archive = "riscv32-esp-elf-15.2.0_20251204-x86_64-linux-gnu.tar.xz"
+sha256 = "ace5aae6afe98f754947be043d40173e2e22ace57754b11a394b7238eefa01cf"
+
+[tools.esp-rom-elfs]
+version = "20260528"
+archive = "esp-rom-elfs-20260528.tar.gz"
+sha256 = "caa463d3cbef2430a5a35847c1d9f2f152403b17a802050927ff60c8da54fe46"
+
+[target]
+chip = "esp32c61"
+chip_id = 20
+revision = 100
+march = "rv32imac_zicsr_zifencei_zaamo_zalrsc"
+mtune = "esp-base"
+abi = "ilp32"
+ram_linker_bytes = 256624
+
+# https://dl.espressif.com/dl/schematics/esp32-c61-devkitc-1-schematics_v2.0.pdf
+[module]
+board = "esp32c61-devkitc-1-v2-n8r2"
+shield = "ESP32-C61-WROOM-1"
+clock_hz = 160000000
+internal_ram = 327680
+external_ram_budget = 0
+flash = 8388608
+stack = 24576
+uart_tx = 11
+uart_rx = 10
+baud = 115200
+usb_dm = 12
+usb_dp = 13
+straps = [7, 8, 9]
+memory = [14, 15, 16, 17, 18, 19, 20, 21]

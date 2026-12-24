@@ -5,6 +5,7 @@
 
 use prpl_constants::{MANIFEST_FILE, PRPL_AUTHOR, PRPL_LICENSE};
 pub mod conformance;
+pub mod engine_parity;
 pub mod expression_tree;
 
 use std::collections::BTreeMap;

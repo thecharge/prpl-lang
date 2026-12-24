@@ -1,3 +1,4 @@
+use super::lists::check_assign_target;
 use super::*;
 
 fn mk_fn(name: &str, params: Vec<(&str, Ty)>, ret: Ty, body: Vec<PirStmt>) -> PirFn {
@@ -10,6 +11,7 @@ fn mk_fn(name: &str, params: Vec<(&str, Ty)>, ret: Ty, body: Vec<PirStmt>) -> Pi
         wait_kind: prpl_check::WaitKind::Sync,
         is_generator: false,
         has_quantity_signature: false,
+        arrays: prpl_pir::array::ArraySignature::default(),
         is_isolated: false,
         is_gpu: false,
         is_decorator: false,
@@ -18,8 +20,10 @@ fn mk_fn(name: &str, params: Vec<(&str, Ty)>, ret: Ty, body: Vec<PirStmt>) -> Pi
         stage_name: None,
         span_name: None,
         decorators: Vec::new(),
+        markers: prpl_pir::CompilerMarkers::default(),
         mut_params: vec![false; n],
         param_defaults: vec![None; n],
+        param_setup_ends: vec![0; n],
     }
 }
 
@@ -61,7 +65,10 @@ fn test_uty_from_ty_all_variants() {
         UTy::from_ty(&Ty::List(Box::new(Ty::Text))),
         Some(UTy::TextList)
     );
-    assert_eq!(UTy::from_ty(&Ty::List(Box::new(Ty::Bool))), None);
+    assert_eq!(
+        UTy::from_ty(&Ty::List(Box::new(Ty::Bool))),
+        Some(UTy::BoolList)
+    );
     assert_eq!(UTy::from_ty(&Ty::Unknown), None);
 }
 
@@ -125,6 +132,7 @@ fn test_check_assign_target_matrix() {
     let sigs = BTreeMap::new();
     let mut allocs = false;
     let idx_ok = PirExpr::Index {
+        line: 1,
         base: Box::new(var("xs")),
         index: Box::new(var("i")),
         ty: Ty::Int,
@@ -137,7 +145,7 @@ fn test_check_assign_target_matrix() {
         &sigs,
         &mut allocs
     ));
-    assert!(!check_assign_target(
+    assert!(check_assign_target(
         &idx_ok,
         AssignOp::Add,
         &PirExpr::Int(5),
@@ -145,7 +153,16 @@ fn test_check_assign_target_matrix() {
         &sigs,
         &mut allocs
     ));
+    assert!(!check_assign_target(
+        &idx_ok,
+        AssignOp::Div,
+        &PirExpr::Int(5),
+        &env,
+        &sigs,
+        &mut allocs
+    ));
     let bad_base = PirExpr::Index {
+        line: 1,
         base: Box::new(var("ts")),
         index: Box::new(var("i")),
         ty: Ty::Text,
@@ -159,6 +176,7 @@ fn test_check_assign_target_matrix() {
         &mut allocs
     ));
     let bad_idx = PirExpr::Index {
+        line: 1,
         base: Box::new(var("xs")),
         index: Box::new(var("f")),
         ty: Ty::Int,
@@ -188,6 +206,7 @@ fn test_check_stmt_let_and_assign() {
         "vfn".to_owned(),
         UnboxedSig {
             params: vec![],
+            mut_params: vec![],
             ret: UTy::Void,
             allocates_locals: false,
         },
@@ -200,11 +219,15 @@ fn test_check_stmt_let_and_assign() {
     ]);
     let mut allocs = false;
     let ok_let = PirStmt::Let {
+        input: None,
+        array: None,
         name: "k".into(),
         ty: Ty::Int,
         value: PirExpr::Int(1),
     };
     let bad_let = PirStmt::Let {
+        input: None,
+        array: None,
         name: "bad".into(),
         ty: Ty::Void,
         value: PirExpr::Call {
@@ -229,6 +252,8 @@ fn test_check_stmt_let_and_assign() {
     ];
     for (name, op, value, expect) in assign_cases {
         let st = PirStmt::Assign {
+            ty: Ty::Unknown,
+            line: 1,
             name: name.into(),
             op,
             value,
@@ -236,7 +261,11 @@ fn test_check_stmt_let_and_assign() {
         assert_eq!(check_stmt(&st, &mut env, &sigs, &mut allocs), expect);
     }
     let target_ok = PirStmt::AssignTarget {
+        guard: None,
+        contract: None,
+        line: 1,
         target: PirExpr::Index {
+            line: 1,
             base: Box::new(var("xs")),
             index: Box::new(PirExpr::Int(0)),
             ty: Ty::Int,
@@ -252,6 +281,13 @@ fn test_check_stmt_control_flow() {
     let sigs = BTreeMap::new();
     let mut env = BTreeMap::new();
     let mut allocs = false;
+    let range = |start, end, body| PirStmt::ForRange {
+        inclusive: false,
+        var: "j".into(),
+        start,
+        end,
+        body,
+    };
     let cases = [
         (
             PirStmt::If {
@@ -270,32 +306,11 @@ fn test_check_stmt_control_flow() {
             false,
         ),
         (
-            PirStmt::ForRange {
-                var: "j".into(),
-                start: PirExpr::Int(0),
-                end: PirExpr::Int(3),
-                body: vec![PirStmt::Skip],
-            },
+            range(PirExpr::Int(0), PirExpr::Int(3), vec![PirStmt::Skip]),
             true,
         ),
-        (
-            PirStmt::ForRange {
-                var: "j".into(),
-                start: PirExpr::Float(0.0),
-                end: PirExpr::Int(3),
-                body: vec![],
-            },
-            false,
-        ),
-        (
-            PirStmt::ForRange {
-                var: "j".into(),
-                start: PirExpr::Int(0),
-                end: PirExpr::Float(3.0),
-                body: vec![],
-            },
-            false,
-        ),
+        (range(PirExpr::Float(0.0), PirExpr::Int(3), vec![]), false),
+        (range(PirExpr::Int(0), PirExpr::Float(3.0), vec![]), false),
         (
             PirStmt::While {
                 cond: PirExpr::Bool(false),
@@ -370,6 +385,7 @@ fn test_check_expr_matrix() {
         (var("xs"), Some(UTy::IntList)),
         (
             PirExpr::Unary {
+                line: 1,
                 op: UnaryOp::Neg,
                 expr: Box::new(PirExpr::Int(1)),
             },
@@ -377,6 +393,7 @@ fn test_check_expr_matrix() {
         ),
         (
             PirExpr::Unary {
+                line: 1,
                 op: UnaryOp::Not,
                 expr: Box::new(PirExpr::Bool(true)),
             },
@@ -384,6 +401,7 @@ fn test_check_expr_matrix() {
         ),
         (
             PirExpr::Index {
+                line: 1,
                 base: Box::new(var("xs")),
                 index: Box::new(PirExpr::Int(0)),
                 ty: Ty::Int,
@@ -392,6 +410,7 @@ fn test_check_expr_matrix() {
         ),
         (
             PirExpr::Index {
+                line: 1,
                 base: Box::new(var("ts")),
                 index: Box::new(PirExpr::Int(0)),
                 ty: Ty::Text,
@@ -400,6 +419,7 @@ fn test_check_expr_matrix() {
         ),
         (
             PirExpr::Index {
+                line: 1,
                 base: Box::new(var("xs")),
                 index: Box::new(PirExpr::Float(0.0)),
                 ty: Ty::Int,
@@ -417,6 +437,7 @@ fn test_check_expr_matrix() {
         ),
         (
             PirExpr::MethodCall {
+                line: 1,
                 receiver: Box::new(var("text")),
                 method: "byte_len".into(),
                 args: vec![var("s")],
@@ -437,6 +458,7 @@ fn test_check_call_matrix() {
         "add1".to_owned(),
         UnboxedSig {
             params: vec![("x".into(), UTy::Int)],
+            mut_params: vec![false],
             ret: UTy::Int,
             allocates_locals: false,
         },
@@ -515,8 +537,10 @@ fn test_emit_boxed_bridge_cmark_cases() {
         (vec![("x".into(), UTy::Int)], UTy::Int, false),
     ];
     for (params, ret, expect_cmark) in cases {
+        let mut_params = vec![false; params.len()];
         let sig = UnboxedSig {
             params,
+            mut_params,
             ret,
             allocates_locals: false,
         };
@@ -526,40 +550,35 @@ fn test_emit_boxed_bridge_cmark_cases() {
     }
 }
 
-#[test]
-fn test_emit_stmts_and_indent_exact() {
-    let mut env = BTreeMap::from([("s".to_owned(), UTy::Text), ("xs".to_owned(), UTy::IntList)]);
-    let sigs = BTreeMap::new();
-    let mut ctx = UEmitCtx {
-        sigs: &sigs,
-        ret: UTy::Int,
-        has_mark: false,
-        tmp_id: 0,
-        declarations: String::new(),
-    };
-    assert_eq!(ctx.fresh("t"), "_t1");
-    assert_eq!(ctx.fresh("t"), "_t2");
-
-    let mut out = String::new();
-    let stmts = vec![
+fn statements_with_branches() -> Vec<PirStmt> {
+    vec![
         PirStmt::Let {
+            input: None,
+            array: None,
             name: "k".into(),
             ty: Ty::Float,
             value: PirExpr::Float(2.5),
         },
         PirStmt::Assign {
+            ty: Ty::Float,
+            line: 1,
             name: "k".into(),
             op: AssignOp::Add,
             value: PirExpr::Float(1.0),
         },
         PirStmt::AssignTarget {
+            guard: None,
+            contract: None,
+            line: 1,
             target: PirExpr::Index {
+                line: 1,
                 base: Box::new(var("xs")),
                 index: Box::new(PirExpr::Int(0)),
                 ty: Ty::Int,
             },
             op: AssignOp::Set,
             value: PirExpr::Unary {
+                line: 1,
                 op: UnaryOp::Neg,
                 expr: Box::new(PirExpr::Int(3)),
             },
@@ -570,12 +589,14 @@ fn test_emit_stmts_and_indent_exact() {
                 left: Box::new(var("s")),
                 right: Box::new(PirExpr::Text("x".into())),
                 ty: Ty::Bool,
+                line: 1,
             },
             then_body: vec![PirStmt::Expr(PirExpr::Binary {
                 op: BinOp::Ne,
                 left: Box::new(var("s")),
                 right: Box::new(PirExpr::Text("y".into())),
                 ty: Ty::Bool,
+                line: 1,
             })],
             else_body: vec![PirStmt::Expr(PirExpr::Bool(false))],
         },
@@ -585,16 +606,35 @@ fn test_emit_stmts_and_indent_exact() {
                 left: Box::new(PirExpr::Int(1)),
                 right: Box::new(PirExpr::Int(1)),
                 ty: Ty::Bool,
+                line: 1,
             },
             then_body: vec![PirStmt::Skip],
             else_body: vec![],
         },
-    ];
-    ctx.emit_block(&mut out, &stmts, &mut env, 1);
+    ]
+}
+
+#[test]
+fn test_emit_stmts_and_indent_exact() {
+    let mut env = BTreeMap::from([("s".to_owned(), UTy::Text), ("xs".to_owned(), UTy::IntList)]);
+    let sigs = BTreeMap::new();
+    let mut ctx = UEmitCtx {
+        sigs: &sigs,
+        ret: UTy::Int,
+        has_mark: false,
+        mut_scalars: Vec::new(),
+        tmp_id: 0,
+        declarations: String::new(),
+    };
+    assert_eq!(ctx.fresh("t"), "_t1");
+    assert_eq!(ctx.fresh("t"), "_t2");
+
+    let mut out = String::new();
+    ctx.emit_block(&mut out, &statements_with_branches(), &mut env, 1);
     for needle in [
         "    double prpl_uv_k = 2.5;",
         "    prpl_uv_k += 1.0;",
-        "    prpl_uv_xs.data[pv_resolve_idx(INT64_C(0), prpl_uv_xs.len, 0)] = prpl_neg_i64(INT64_C(3), 0);",
+        "    { int64_t at = pv_resolve_idx(INT64_C(0), prpl_uv_xs.len, 1); if (at >= 0) prpl_uv_xs.data[at] = prpl_neg_i64(INT64_C(3), 1); }",
         "memcmp(_left3.ptr, _right4.ptr",
         "        (void)((!(_left5 = prpl_uv_s",
         "    } else {\n        (void)(false);",
@@ -612,12 +652,14 @@ fn test_emit_loops_indent_exact() {
         sigs: &sigs,
         ret: UTy::Int,
         has_mark: false,
+        mut_scalars: Vec::new(),
         tmp_id: 0,
         declarations: String::new(),
     };
     let mut out = String::new();
     let loops = vec![
         PirStmt::ForRange {
+            inclusive: false,
             var: "j".into(),
             start: PirExpr::Int(0),
             end: PirExpr::Int(2),
@@ -633,7 +675,7 @@ fn test_emit_loops_indent_exact() {
     ];
     ctx.emit_block(&mut out, &loops, &mut env, 1);
     for needle in [
-        "for (int64_t prpl_uv_j = INT64_C(0); prpl_uv_j < _ue1; ++prpl_uv_j) {\n        continue;",
+        "for (int64_t prpl_first_prpl_uv_j = INT64_C(0), prpl_last_prpl_uv_j = INT64_C(2), prpl_uv_j = prpl_first_prpl_uv_j; prpl_uv_j < prpl_last_prpl_uv_j; ++prpl_uv_j) {\n        continue;",
         "while ((bool)(false)) {\n        break;",
         "for (;;) {\n        break;",
     ] {
@@ -653,16 +695,19 @@ fn test_emit_index_and_methods_exact() {
         sigs: &sigs,
         ret: UTy::Int,
         has_mark: false,
+        mut_scalars: Vec::new(),
         tmp_id: 0,
         declarations: String::new(),
     };
     let text_idx = PirExpr::Index {
+        line: 1,
         base: Box::new(var("ts")),
         index: Box::new(PirExpr::Int(0)),
         ty: Ty::Text,
     };
     assert_eq!(ctx.emit_expr(&text_idx, &env).1, UTy::Text);
     let int_idx = PirExpr::Index {
+        line: 1,
         base: Box::new(var("xs")),
         index: Box::new(PirExpr::Int(0)),
         ty: Ty::Int,
@@ -705,6 +750,7 @@ fn test_emit_index_and_methods_exact() {
     for (m, f, args, needle) in method_checks {
         let (code, _) = ctx.emit_expr(
             &PirExpr::MethodCall {
+                line: 1,
                 receiver: Box::new(var(m)),
                 method: f.into(),
                 args,
@@ -717,14 +763,17 @@ fn test_emit_index_and_methods_exact() {
 }
 
 #[test]
-fn print_specialization_requires_exactly_one_integer_in_every_branch() {
+fn print_specialization_supports_interpolated_scalars_and_rejects_empty_or_null() {
+    use prpl_pir::PirPrintPart;
     let n = PirPrintPart::Expr(PirExpr::Int(7), Ty::Int);
     let flag = PirPrintPart::Expr(PirExpr::Bool(false), Ty::Bool);
+    let bad = PirPrintPart::Expr(PirExpr::Null, Ty::Unknown);
     for (parts, allowed) in [
         (vec![n.clone()], true),
-        (vec![n.clone(), n], false),
-        (vec![flag], false),
-        (vec![PirPrintPart::Lit("notice".into())], false),
+        (vec![n.clone(), n], true),
+        (vec![flag], true),
+        (vec![PirPrintPart::Lit("notice".into())], true),
+        (vec![bad], false),
         (vec![], false),
     ] {
         let print = PirStmt::Print(parts);
@@ -735,6 +784,7 @@ fn print_specialization_requires_exactly_one_integer_in_every_branch() {
                 else_body: vec![print.clone()],
             },
             PirStmt::ForRange {
+                inclusive: false,
                 var: "i".into(),
                 start: PirExpr::Int(0),
                 end: PirExpr::Int(1),

@@ -9,7 +9,9 @@ from staged_files import staged_files
 from reviewed_pages import INVENTORY, review_errors
 
 ROOT = Path(__file__).resolve().parents[1]
-INPUTS = (INVENTORY, "Cargo.toml", "README.md", "LICENSE", "scripts", "examples", "docs", "benchmarks", "web", "site")
+INPUTS = (INVENTORY, "Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "crates",
+          "runtime", "boards", "tests/hooks", "tests/language",
+          "scripts", "examples", "docs", "benchmarks", "lang-bench-360", "web", "site")
 
 
 def verify(checkout):

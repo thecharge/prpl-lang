@@ -4,14 +4,23 @@
 //! `if ... is`, `T or E`, `defer`, `for`/`skip`/`stop`, CSV validation, and Day-1 methods)
 //! without GNU extensions (`-std=c11 -Wall -Wextra -Werror`, ASan+LSan+UBSan clean).
 
+mod arguments;
+mod comprehension;
 mod data;
 mod expr;
-mod helpers;
+mod guards;
+pub(crate) mod helpers;
 mod http_schema;
+mod math;
 mod module_bindings;
+mod packages;
 mod record_ranges;
+pub(crate) mod record_schema;
+pub(crate) mod record_store;
 mod router;
 mod stmt;
+mod words;
+pub(crate) use stmt::array_matches;
 mod units;
 pub(crate) use units::emit_units;
 mod unboxed;
@@ -33,6 +42,9 @@ use std::fmt::Write as _;
 /// Return true when a `Sync` module uses rich value features that benefit from
 /// the full `prpl_val_t` strict ISO C11 emitter (`Task 6.6`).
 pub fn needs_value_emitter(module: &PirModule, test_index: Option<usize>) -> bool {
+    if module.records.values().any(needs_member_names) {
+        return true;
+    }
     if !module_bindings::captured(module).is_empty() {
         return true;
     }
@@ -52,7 +64,68 @@ pub fn needs_value_emitter(module: &PirModule, test_index: Option<usize>) -> boo
         Some(i) => module.tests.get(i).map_or(&[][..], |t| t.body.as_slice()),
         None => module.main_stmts.as_slice(),
     };
-    has_defer_and_assert(stmts) || stmts_need_val(stmts)
+    stmts_need_val(stmts)
+}
+
+// Reserve a whole layout's identifiers together so quoted names cannot collide
+// with an identifier already declared by the user.
+fn needs_member_names(schema: &RecordSchema) -> bool {
+    schema.fields.iter().any(|field| {
+        let name = &field.name;
+        !name.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
+            || name
+                .bytes()
+                .any(|b| b != b'_' && !b.is_ascii_alphanumeric())
+            || matches!(
+                name.as_str(),
+                "auto"
+                    | "break"
+                    | "case"
+                    | "char"
+                    | "const"
+                    | "continue"
+                    | "default"
+                    | "do"
+                    | "double"
+                    | "else"
+                    | "enum"
+                    | "extern"
+                    | "float"
+                    | "for"
+                    | "goto"
+                    | "if"
+                    | "inline"
+                    | "int"
+                    | "long"
+                    | "register"
+                    | "restrict"
+                    | "return"
+                    | "short"
+                    | "signed"
+                    | "sizeof"
+                    | "static"
+                    | "struct"
+                    | "switch"
+                    | "typedef"
+                    | "union"
+                    | "unsigned"
+                    | "void"
+                    | "volatile"
+                    | "while"
+                    | "bool"
+                    | "true"
+                    | "false"
+                    | "NULL"
+            )
+    })
+}
+
+fn member_name(renamed: bool, idx: usize, name: &str) -> String {
+    if renamed {
+        format!("prpl_member_{idx}")
+    } else {
+        name.to_owned()
+    }
 }
 
 fn requires_call_wrapper(f: &PirFn) -> bool {
@@ -62,6 +135,8 @@ fn requires_call_wrapper(f: &PirFn) -> bool {
 fn has_call_modifiers(f: &PirFn) -> bool {
     f.has_rest_param
         || f.has_quantity_signature
+        || !f.arrays.params.is_empty()
+        || f.arrays.result.is_some()
         || f.param_defaults.iter().any(Option::is_some)
         || f.is_isolated
         || f.is_checkpoint
@@ -75,14 +150,11 @@ fn function_needs_values(f: &PirFn) -> bool {
         || helpers::is_known_c11_builtin(&f.name)
         || requires_call_wrapper(f)
         || f.name.contains('$')
-        || has_defer_and_assert(&f.body)
-        || stmts_need_val(&f.body)
-}
-
-fn has_defer_and_assert(stmts: &[PirStmt]) -> bool {
-    let has_d = stmts.iter().any(|s| matches!(s, PirStmt::Defer(_)));
-    let has_a = stmts.iter().any(|s| matches!(s, PirStmt::Assert { .. }));
-    has_d && has_a
+        || if f.is_generator {
+            !crate::statemachine::can_use_frame(f)
+        } else {
+            f.wait_kind == prpl_check::WaitKind::MayWait || stmts_need_val(&f.body)
+        }
 }
 
 struct NeedsValueEmitter;
@@ -92,7 +164,9 @@ impl prpl_pir::visit::Visitor for NeedsValueEmitter {
 
     fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
         match stmt {
-            PirStmt::LetPattern { .. }
+            // Even a literal defer needs an unwind frame when a later operation faults.
+            PirStmt::Defer(_)
+            | PirStmt::LetPattern { .. }
             | PirStmt::AssignTarget { .. }
             | PirStmt::ForEach { .. }
             | PirStmt::CapFor { .. }
@@ -102,12 +176,21 @@ impl prpl_pir::visit::Visitor for NeedsValueEmitter {
                 ..
             } => return Err(()),
             PirStmt::Exit(Some(expr)) if !matches!(expr, PirExpr::Text(_)) => return Err(()),
+            PirStmt::Assert { message, .. } if !matches!(message, PirExpr::Text(_)) => {
+                return Err(());
+            }
+            PirStmt::Assign { op, value, ty, .. }
+                if op.binary().is_some()
+                    && (value.is_text() || matches!(ty, Ty::Text | Ty::Decimal | Ty::List(_))) =>
+            {
+                return Err(());
+            }
             PirStmt::Print(parts)
                 if parts.iter().any(|part| {
                     matches!(
                         part,
                         PirPrintPart::Expr(_, Ty::Unknown | Ty::List(_) | Ty::Float)
-                    )
+                    ) || matches!(part, PirPrintPart::Lit(s) if s.contains('\0'))
                 }) =>
             {
                 return Err(());
@@ -128,11 +211,32 @@ impl prpl_pir::visit::Visitor for NeedsValueEmitter {
 
 fn stmts_need_val(stmts: &[PirStmt]) -> bool {
     use prpl_pir::visit::Visitor;
-    NeedsValueEmitter.block(stmts).is_err()
+    // The scalar emitter has no fault unwinder. It can replay literal cleanup
+    // only when the rest of the outer scope is guaranteed to fall through.
+    let first = stmts
+        .iter()
+        .position(|stmt| matches!(stmt, PirStmt::Defer(_)))
+        .unwrap_or(stmts.len());
+    let (body, tail) = stmts.split_at(first);
+    NeedsValueEmitter.block(body).is_err()
+        || tail.iter().any(|stmt| match stmt {
+            PirStmt::Defer(expr) => !literal_cleanup(expr),
+            PirStmt::Print(parts) => !parts.iter().all(|part| match part {
+                PirPrintPart::Lit(s) => !s.contains('\0'),
+                PirPrintPart::Expr(expr, _) => matches!(expr, PirExpr::Int(_) | PirExpr::Bool(_)),
+            }),
+            _ => true,
+        })
+}
+
+pub(crate) fn literal_cleanup(expr: &PirExpr) -> bool {
+    matches!(expr, PirExpr::Call { callee, args, .. }
+        if callee == "print" && matches!(args.as_slice(), [PirExpr::Text(s)] if !s.contains('\0')))
 }
 
 fn expr_needs_val(expr: &PirExpr) -> bool {
     match expr {
+        PirExpr::Text(s) => s.contains('\0'),
         PirExpr::Null
         | PirExpr::Format(_)
         | PirExpr::List { .. }
@@ -145,28 +249,50 @@ fn expr_needs_val(expr: &PirExpr) -> bool {
         | PirExpr::As { .. }
         | PirExpr::Decimal(_)
         | PirExpr::Quantity { .. }
+        | PirExpr::CheckContract { .. }
         | PirExpr::CheckRecord { .. }
         | PirExpr::CheckRange { .. }
+        | PirExpr::Word { .. }
         | PirExpr::Is { .. }
         | PirExpr::OrElse { .. }
         | PirExpr::Lambda { .. }
         | PirExpr::Spread(_)
-        | PirExpr::ForExpr(_)
+        | PirExpr::ForExpr(..)
         | PirExpr::Index { .. } => true,
         PirExpr::Call { callee, args, .. } => {
-            matches!(callee.as_str(), "sizeof" | "offsetof")
-                || (helpers::is_known_c11_builtin(callee)
-                    && !matches!(
-                        callee.as_str(),
-                        "abs" | "sqrt" | "dot_i8" | "norm2_i8" | "div" | "fill" | "any"
-                    ))
+            matches!(
+                callee.as_str(),
+                "sizeof"
+                    | "offsetof"
+                    | prpl_check::test_tiers::IO_GUARD
+                    | prpl_syntax::coverage::HIT
+            ) || (helpers::is_known_c11_builtin(callee)
+                && !matches!(
+                    callee.as_str(),
+                    "abs" | "sqrt" | "dot_i8" | "norm2_i8" | "div" | "fill"
+                ))
                 || args.iter().any(expr_needs_val)
         }
         PirExpr::Unary { expr: inner, .. } => expr_needs_val(inner),
         PirExpr::Binary {
             op, left, right, ..
-        } => *op == BinOp::Pow || expr_needs_val(left) || expr_needs_val(right),
+        } => {
+            *op == BinOp::Pow
+                || left.is_text()
+                || right.is_text()
+                || expr_needs_val(left)
+                || expr_needs_val(right)
+        }
         _ => false,
+    }
+}
+
+fn text_literal(text: &str) -> String {
+    let escaped = escape_c_str(text);
+    if text.contains('\0') {
+        format!("pv_text_n(\"{escaped}\", {})", text.len())
+    } else {
+        format!("pv_text(\"{escaped}\")")
     }
 }
 
@@ -193,27 +319,47 @@ pub(crate) fn emit_with_headers(
     ValEmitter::new(module).emit_all(test_index, headers, false)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReturnTarget {
+    Entry,
+    Value,
+}
+
+#[derive(Clone)]
+enum Cleanup {
+    Actions(Vec<PirExpr>),
+    Stream(String),
+    Unlink,
+}
+
 pub(crate) struct ValEmitter<'a> {
     pub(crate) module: &'a PirModule,
     fn_names: BTreeSet<String>,
     overloaded_bases: BTreeSet<String>,
-    pub(crate) fn_mut_params: BTreeMap<String, Vec<bool>>,
+    pub(crate) mut_functions: BTreeMap<String, &'a PirFn>,
     unboxed_sigs: BTreeMap<String, unboxed::UnboxedSig>,
     separate_units: BTreeSet<String>,
-    routers: Vec<prpl_stdlib::router::Router>,
+    routers: Vec<(prpl_stdlib::router::Router, Vec<String>)>,
     uses_routes: bool,
     hoisted_lambdas: String,
     cap_width: usize,
     auto_cap: bool,
     uses_data: bool,
-    pub(crate) schema_functions: BTreeMap<String, String>,
+    range_guards: Vec<prpl_syntax::range_guard::Guard>,
+    pub(crate) schema_functions: BTreeMap<(String, bool), String>,
     tmp_counter: usize,
     lambda_counter: usize,
     pub(crate) local_vars: Vec<BTreeSet<String>>,
     mut_ref_vars: BTreeSet<String>,
+    cleanup_vars: BTreeSet<String>,
     pub(crate) frame_prefix: Option<String>,
     yield_target: Option<String>,
-    active_defers: Vec<(String, Vec<PirExpr>)>,
+    loop_defer_base: usize,
+    file_mark: Option<String>,
+    active_defers: Vec<(String, Cleanup)>,
+    result_array: Option<stmt::ArrayGuard>,
+    // Program initializers and test bodies have an integer C return type.
+    return_target: ReturnTarget,
     pub(crate) errors: Vec<String>,
 }
 
@@ -221,24 +367,30 @@ impl<'a> ValEmitter<'a> {
     fn new(module: &'a PirModule) -> Self {
         let mut fn_names = BTreeSet::new();
         let mut base_counts: BTreeMap<String, usize> = BTreeMap::new();
-        let mut fn_mut_params = BTreeMap::new();
+        let mut mut_functions = BTreeMap::new();
         for f in &module.functions {
             let base = f.name.split('$').next().unwrap_or(&f.name).to_owned();
             *base_counts.entry(base.clone()).or_insert(0) += 1;
             fn_names.insert(base);
             fn_names.insert(f.name.clone());
-            fn_mut_params.insert(f.name.clone(), f.mut_params.clone());
+            if f.mut_params.iter().any(|m| *m) {
+                mut_functions.insert(f.name.clone(), f);
+            }
         }
         let overloaded_bases: BTreeSet<String> = base_counts
             .into_iter()
             .filter_map(|(k, c)| (c > 1).then_some(k))
             .collect();
-        let unboxed_sigs = unboxed::analyze_unboxed_fns(module, &overloaded_bases);
+        let unboxed_sigs = if module.build_meta.memory.is_some() {
+            BTreeMap::new()
+        } else {
+            unboxed::analyze_unboxed_fns(module, &overloaded_bases)
+        };
         Self {
             module,
             fn_names,
             overloaded_bases,
-            fn_mut_params,
+            mut_functions,
             unboxed_sigs,
             separate_units: BTreeSet::new(),
             routers: Vec::new(),
@@ -247,14 +399,20 @@ impl<'a> ValEmitter<'a> {
             cap_width: 1,
             auto_cap: false,
             uses_data: false,
+            range_guards: Vec::new(),
             schema_functions: BTreeMap::new(),
             tmp_counter: 0,
             lambda_counter: 0,
             local_vars: vec![BTreeSet::new()],
             mut_ref_vars: BTreeSet::new(),
+            cleanup_vars: BTreeSet::new(),
             frame_prefix: None,
             yield_target: None,
+            loop_defer_base: 0,
+            file_mark: None,
             active_defers: Vec::new(),
+            result_array: None,
+            return_target: ReturnTarget::Value,
             errors: Vec::new(),
         }
     }
@@ -265,6 +423,31 @@ impl<'a> ValEmitter<'a> {
         format!("_{prefix}{id}")
     }
 
+    fn emit_test(&mut self, main_buf: &mut String, idx: usize) -> Result<(), String> {
+        main_buf.push_str(crate::TEST_ENTRY);
+        // Initialize module-level `let` bindings visible to test blocks (e.g. `let cases = [...]`, package globals)
+        let top_lets: Vec<PirStmt> = self
+            .module
+            .main_stmts
+            .iter()
+            .filter(|s| {
+                matches!(
+                    s,
+                    PirStmt::Let { .. } | PirStmt::LetPattern { .. } | PirStmt::LoadCsv { .. }
+                )
+            })
+            .cloned()
+            .collect();
+        self.emit_block(main_buf, &top_lets, 1, false);
+        let t: &PirTest = self
+            .module
+            .tests
+            .get(idx)
+            .ok_or_else(|| format!(prpl_diag::error_text!(test_index), idx))?;
+        self.emit_block(main_buf, &t.body, 1, false);
+        Ok(())
+    }
+
     fn emit_all(
         &mut self,
         test_index: Option<usize>,
@@ -272,6 +455,9 @@ impl<'a> ValEmitter<'a> {
         library_mode: bool,
     ) -> Result<String, String> {
         let mut head = self.emit_preamble_and_decls(headers);
+        if test_index.is_some() {
+            head.insert_str(0, "#define PRPL_TEST_RUNNER 1\n");
+        }
         let captured = module_bindings::captured(self.module);
         for name in &captured {
             let _ = writeln!(head, "static prpl_val_t prpl_v_{name};");
@@ -295,26 +481,13 @@ impl<'a> ValEmitter<'a> {
         let startup = main_buf.len();
         emit_stage_server_dispatch(&mut main_buf, self.module);
         main_buf.push_str("    prpl_otel_span_t _root_span = prpl_otel_span_enter(\"program\");\n");
+        let app_router = captured.contains("__prpl_http_router");
         self.local_vars = vec![captured];
         self.mut_ref_vars.clear();
         self.active_defers.clear();
         main_buf.push_str("    int _main_rc = 0;\n");
         if let Some(idx) = test_index {
-            // Initialize module-level `let` bindings visible to test blocks (e.g. `let cases = [...]`, package globals)
-            let top_lets: Vec<PirStmt> = self
-                .module
-                .main_stmts
-                .iter()
-                .filter(|s| matches!(s, PirStmt::Let { .. } | PirStmt::LetPattern { .. }))
-                .cloned()
-                .collect();
-            self.emit_block(&mut main_buf, &top_lets, 1, false);
-            let t: &PirTest = self
-                .module
-                .tests
-                .get(idx)
-                .ok_or_else(|| format!(prpl_diag::error_text!(test_index), idx))?;
-            self.emit_block(&mut main_buf, &t.body, 1, false);
+            self.emit_test(&mut main_buf, idx)?;
         } else {
             self.emit_block(&mut main_buf, &self.module.main_stmts, 1, false);
             if self.fn_names.contains("main") {
@@ -335,8 +508,10 @@ impl<'a> ValEmitter<'a> {
         if self.uses_data {
             data::append_codecs(&mut out);
         }
+        self.emit_guards(&mut out);
         out.push_str(&schema_decls);
         if self.cap_width > 1 || self.auto_cap {
+            out.push_str(include_str!("../../c_src/cap_topology.c"));
             out.push_str(include_str!("../../c_src/cap_pool.c"));
             let width = self.cap_width;
             let auto = if self.auto_cap {
@@ -346,7 +521,7 @@ impl<'a> ValEmitter<'a> {
             };
             main_buf.insert_str(startup, &format!("#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)\n    int64_t workers = {width}; {auto} prpl_cap_start(workers);\n#endif\n"));
         }
-        self.emit_routes(&mut out);
+        self.emit_routes(&mut out, app_router);
         out.push_str(&self.hoisted_lambdas);
         out.push_str(&schemas);
         out.push_str(&fns_buf);
@@ -355,30 +530,31 @@ impl<'a> ValEmitter<'a> {
     }
 
     fn module_uses_unicode_case(module: &PirModule) -> bool {
+        module.imports.iter().any(|(p, _)| {
+            matches!(
+                p.as_str(),
+                "std/text" | "std/http" | "std/grep" | "std/regex"
+            )
+        }) || Self::uses_method(module, &["upper", "lower", "to_upper", "to_lower"])
+    }
+
+    fn uses_method(module: &PirModule, names: &[&str]) -> bool {
         use prpl_pir::visit::Visitor;
-        struct CaseFinder;
-        impl prpl_pir::visit::Visitor for CaseFinder {
+        struct Finder<'a>(&'a [&'a str]);
+        impl Visitor for Finder<'_> {
             type Break = ();
             fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
                 if matches!(
                     expr,
                     PirExpr::MethodCall { method, .. } | PirExpr::Call { callee: method, .. }
-                        if matches!(method.as_str(), "upper" | "lower" | "to_upper" | "to_lower")
+                        if self.0.contains(&method.as_str())
                 ) {
                     return Err(());
                 }
                 prpl_pir::visit::walk_expr(self, expr)
             }
         }
-        if module.imports.iter().any(|(p, _)| {
-            matches!(
-                p.as_str(),
-                "std/text" | "std/http" | "std/grep" | "std/regex"
-            )
-        }) {
-            return true;
-        }
-        let mut finder = CaseFinder;
+        let mut finder = Finder(names);
         finder.block(&module.main_stmts).is_err()
             || module
                 .functions
@@ -402,7 +578,7 @@ impl<'a> ValEmitter<'a> {
                 prpl_pir::visit::walk_stmt(self, stmt)
             }
             fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
-                if matches!(expr, PirExpr::CheckRange { .. }) {
+                if matches!(expr, PirExpr::As { .. } | PirExpr::CheckRange { .. }) {
                     return Err(());
                 }
                 prpl_pir::visit::walk_expr(self, expr)
@@ -458,6 +634,17 @@ impl<'a> ValEmitter<'a> {
         finder.0
     }
 
+    fn needs_zone_data(module: &PirModule) -> bool {
+        let imports = &module.imports;
+        (imports.iter().any(|(p, _)| p == "std/time")
+            && Self::uses_method(
+                module,
+                &["zoned", "resolve", "add_calendar_days", "format", "parse"],
+            ))
+            || (imports.iter().any(|(p, _)| p == "std/frame")
+                && Self::uses_method(module, &["resample"]))
+    }
+
     fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
         let imports = &module.imports;
         let has_stage = module
@@ -493,11 +680,25 @@ impl<'a> ValEmitter<'a> {
                     !matches!(ty, Ty::Int | Ty::Float | Ty::Bool | Ty::Text | Ty::List(_))
                 })
             });
-        let bits = (u8::from(data) * StdRuntimeFeatures::DATA)
-            | (u8::from(http) * StdRuntimeFeatures::HTTP)
-            | (u8::from(stage_rpc) * StdRuntimeFeatures::STAGE_RPC)
-            | (u8::from(regex_fs) * StdRuntimeFeatures::REGEX_FS)
-            | (u8::from(grep) * StdRuntimeFeatures::GREP);
+        let zones = Self::needs_zone_data(module);
+        let bits = (u16::from(data) * StdRuntimeFeatures::DATA)
+            | (u16::from(imports.iter().any(|(path, _)| path == "std/plot"))
+                * StdRuntimeFeatures::PLOT)
+            | (u16::from(imports.iter().any(|(path, _)| path == "std/integrate"))
+                * StdRuntimeFeatures::INTEGRATE)
+            | (u16::from(imports.iter().any(|(path, _)| path == "std/optimize"))
+                * StdRuntimeFeatures::OPTIMIZE)
+            | (u16::from(imports.iter().any(|(path, _)| path == "std/bpe"))
+                * StdRuntimeFeatures::BPE)
+            | (u16::from(imports.iter().any(|(path, _)| path == "std/db"))
+                * StdRuntimeFeatures::DB)
+            | (u16::from(imports.iter().any(|(path, _)| path == "std/iso"))
+                * StdRuntimeFeatures::REGISTRY)
+            | (u16::from(zones) * StdRuntimeFeatures::ZONES)
+            | (u16::from(http) * StdRuntimeFeatures::HTTP)
+            | (u16::from(stage_rpc) * StdRuntimeFeatures::STAGE_RPC)
+            | (u16::from(regex_fs) * StdRuntimeFeatures::REGEX_FS)
+            | (u16::from(grep) * StdRuntimeFeatures::GREP);
         StdRuntimeFeatures::from_bits(bits)
     }
 
@@ -505,6 +706,7 @@ impl<'a> ValEmitter<'a> {
         let mut head = String::with_capacity(8192);
         push_preamble(&mut head, headers);
         emit_build_meta(&mut head, &self.module.build_meta);
+        self.emit_packages(&mut head);
         if self.module.functions.iter().any(|f| f.is_generator) {
             head.push_str(STATE_MACHINE_RUNTIME);
         }
@@ -525,19 +727,19 @@ impl<'a> ValEmitter<'a> {
                 "static prpl_val_t prpl_fn_{base}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv);"
             );
         }
-        for (uname, usig) in &self.unboxed_sigs {
-            let signature = unboxed::signature(uname, usig, self.separate_units.contains(uname));
-            let _ = writeln!(head, "{signature};");
-        }
         for f in &self.module.functions {
             let base = f.name.split('$').next().unwrap_or(&f.name);
             let is_ov = self.overloaded_bases.contains(base);
             let sig = fn_c_signature(f, is_ov);
             let _ = writeln!(head, "{sig};");
-            if fn_needs_wrapper(f) {
+            if fn_needs_wrapper(f) || (self.module.build_meta.memory.is_some() && !f.is_generator) {
                 let cid = c_fn_ident(&f.name);
                 let _ = writeln!(head, "{};", fn_raw_c_signature(f, &cid));
             }
+        }
+        for (uname, usig) in &self.unboxed_sigs {
+            let signature = unboxed::signature(uname, usig, self.separate_units.contains(uname));
+            let _ = writeln!(head, "{signature};");
         }
         head.push('\n');
         head
@@ -555,7 +757,9 @@ impl<'a> ValEmitter<'a> {
             format!("typedef struct prpl_rec_{} {{", schema.name)
         };
         let _ = writeln!(out, "{header}");
+        let renamed = needs_member_names(schema);
         for (idx, f) in schema.fields.iter().enumerate() {
+            let member = member_name(renamed, idx, &f.name);
             let cty = self
                 .module
                 .record_field_c_types
@@ -564,9 +768,9 @@ impl<'a> ValEmitter<'a> {
             if idx == 0
                 && let Some(al) = align
             {
-                let _ = writeln!(out, "    _Alignas({al}) {cty} {};", f.name);
+                let _ = writeln!(out, "    _Alignas({al}) {cty} {member};");
             } else {
-                let _ = writeln!(out, "    {cty} {};", f.name);
+                let _ = writeln!(out, "    {cty} {member};");
             }
         }
         let _ = writeln!(out, "}} prpl_rec_{};\n", schema.name);
@@ -577,20 +781,15 @@ impl<'a> ValEmitter<'a> {
             crate::emit_coro::emit_generator_fn(self, out, f);
             return;
         }
-        if unboxed::mutable::emit(
-            out,
-            f,
-            &self.unboxed_sigs,
-            &self.overloaded_bases,
-            &self.fn_names,
-        ) {
-            return;
-        }
         if let Some(usig) = self.unboxed_sigs.get(&f.name) {
             if !self.separate_units.contains(&f.name) {
                 unboxed::emit_native_body(out, f, usig, &self.unboxed_sigs, false);
             }
-            unboxed::emit_boxed_bridge(out, &f.name, usig);
+            if usig.has_mut_params() {
+                unboxed::mutable::emit_wrapper(out, f, usig);
+            } else {
+                unboxed::emit_boxed_bridge(out, &f.name, usig);
+            }
             return;
         }
         self.emit_boxed_fn(out, f);
@@ -600,53 +799,22 @@ impl<'a> ValEmitter<'a> {
         let base = f.name.split('$').next().unwrap_or(&f.name);
         let is_ov = self.overloaded_bases.contains(base);
         let cid = c_fn_ident(&f.name);
-        let needs_wrapper = fn_needs_wrapper(f);
+        let package = self.package_index(&f.name);
+        let needs_wrapper = fn_needs_wrapper(f) || package.is_some();
         let sig = if needs_wrapper {
             fn_raw_c_signature(f, &cid)
         } else {
             fn_c_signature(f, is_ov)
         };
         let _ = writeln!(out, "{sig} {{");
+        let _ = writeln!(out, "    size_t _prpl_cd = prpl_call_enter(1);");
         let saved_locals = std::mem::take(&mut self.local_vars);
         let saved_muts = std::mem::take(&mut self.mut_ref_vars);
         let saved_defers = std::mem::take(&mut self.active_defers);
         self.local_vars = vec![BTreeSet::new()];
 
-        let uses_mut_sig = f.mut_params.iter().any(|m| *m);
-        if uses_mut_sig {
-            for ((n, _), is_m) in f.params.iter().zip(f.mut_params.iter()) {
-                self.local_vars[0].insert(n.clone());
-                if *is_m {
-                    self.mut_ref_vars.insert(n.clone());
-                }
-            }
-        } else {
-            out.push_str("    (void)_env; (void)_argc; (void)_argv;\n");
-            let nparams = f.params.len();
-            for (idx, (name, _)) in f.params.iter().enumerate() {
-                self.local_vars[0].insert(name.clone());
-                if f.has_rest_param && idx + 1 == nparams {
-                    let _ = writeln!(out, "    prpl_val_t prpl_v_{name} = pv_list_new();");
-                    let _ = writeln!(
-                        out,
-                        "    for (int _ri = {idx}; _ri < _argc; ++_ri) pv_list_push_mut(prpl_v_{name}.as.list, _argv[_ri]);"
-                    );
-                } else {
-                    let _ = writeln!(
-                        out,
-                        "    prpl_val_t prpl_v_{name} = ({idx} < _argc) ? pv_share(_argv[{idx}]) : pv_null();"
-                    );
-                    let _ = writeln!(out, "    (void)prpl_v_{name};");
-                    if let Some(Some(def_expr)) = f.param_defaults.get(idx) {
-                        let _ = writeln!(out, "    if (prpl_v_{name}.tag == PV_NULL) {{");
-                        let dv = self.emit_expr(out, def_expr, "        ");
-                        let _ = writeln!(out, "        prpl_v_{name} = {dv};");
-                        out.push_str("    }\n");
-                    }
-                }
-            }
-        }
-
+        self.bind_arguments(out, f);
+        self.emit_parameter_setup(out, f, "_argc");
         if let Some(ref st) = f.stage_name {
             let _ = writeln!(
                 out,
@@ -655,25 +823,55 @@ impl<'a> ValEmitter<'a> {
             );
         }
 
-        self.emit_block(out, &f.body, 1, true);
-        out.push_str("    return pv_null();\n}\n\n");
+        self.emit_block(out, f.statements(), 1, true);
+        self.result_array = None;
+        out.push_str("    g_prpl_call_depth = _prpl_cd;\n    return pv_null();\n}\n\n");
 
         self.local_vars = saved_locals;
         self.mut_ref_vars = saved_muts;
         self.active_defers = saved_defers;
 
         if needs_wrapper {
-            emit_fn_wrapper(out, f, is_ov, &cid);
+            emit_fn_wrapper(out, f, is_ov, &cid, package);
         }
     }
 
     pub(super) fn emit_active_defers_unwind(&mut self, out: &mut String, pad: &str) {
-        let frames: Vec<(String, Vec<PirExpr>)> =
-            self.active_defers.iter().rev().cloned().collect();
-        for (duf, dexprs) in &frames {
-            let refs: Vec<&PirExpr> = dexprs.iter().collect();
-            let _ = writeln!(out, "{pad}g_prpl_unwind = {duf}.prev;");
-            self.emit_defer_mask_unwind(out, pad, duf, &refs);
+        self.unwind_until(out, pad, 0);
+    }
+
+    fn emit_loop_jump(&mut self, out: &mut String, pad: &str, jump: &str) {
+        self.unwind_until(out, pad, self.loop_defer_base);
+        let _ = writeln!(out, "{pad}{jump};");
+    }
+
+    fn unwind_until(&mut self, out: &mut String, pad: &str, base: usize) {
+        let frames: Vec<_> = self
+            .active_defers
+            .iter()
+            .skip(base)
+            .rev()
+            .cloned()
+            .collect();
+        for (guard, action) in &frames {
+            self.emit_cleanup(out, pad, guard, action);
+        }
+        if !frames.is_empty() {
+            let _ = writeln!(out, "{pad}if (g_prpl_in_fault) prpl_rethrow_fault();");
+        }
+    }
+
+    fn emit_cleanup(&mut self, out: &mut String, pad: &str, guard: &str, cleanup: &Cleanup) {
+        let _ = writeln!(out, "{pad}g_prpl_unwind = {guard}.prev;");
+        match cleanup {
+            Cleanup::Actions(items) => {
+                let refs: Vec<_> = items.iter().collect();
+                self.emit_defer_mask_unwind(out, pad, guard, &refs);
+            }
+            Cleanup::Stream(col) => {
+                let _ = writeln!(out, "{pad}pv_stream_finish({col});");
+            }
+            Cleanup::Unlink => {}
         }
     }
 
@@ -683,15 +881,24 @@ impl<'a> ValEmitter<'a> {
         pad: &str,
         opt: Option<&PirExpr>,
         in_fn: bool,
+        fault_label: &str,
     ) {
         let rv = opt.map(|e| self.emit_expr(out, e, pad));
         let rtmp = self.fresh("rv");
         if in_fn {
             let ret_expr = rv.unwrap_or_else(|| "pv_null()".to_owned());
             let _ = writeln!(out, "{pad}prpl_val_t {rtmp} = {ret_expr};");
+            if let Some(layout) = &self.result_array {
+                let checked = layout.check(&rtmp, "_prpl_axes");
+                let _ = writeln!(out, "{pad}if ({rtmp}.tag == PV_LIST) {rtmp} = {checked};");
+            }
         }
+        // A freestanding fault cannot longjmp. Finish the exceptional path
+        // before any frame is unlinked for the normal return.
+        Self::emit_fault_jump(out, pad, fault_label);
         self.emit_active_defers_unwind(out, pad);
         if in_fn {
+            let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
             let _ = writeln!(out, "{pad}return {rtmp};");
         } else {
             let _ = writeln!(out, "{pad}return 0;");
@@ -719,9 +926,16 @@ impl<'a> ValEmitter<'a> {
     }
 
     pub(crate) fn var_ref(&self, name: &str) -> String {
-        if let Some(ref pfx) = self.frame_prefix {
+        // Only bindings that survive a suspension live in the generator frame.
+        // Comprehension locals have ordinary C scope, even when shadowing a slot.
+        if let Some(ref pfx) = self.frame_prefix
+            && self.local_vars.first().is_some_and(|s| s.contains(name))
+            && !self.local_vars.iter().skip(1).any(|s| s.contains(name))
+        {
             format!("{pfx}prpl_v_{name}")
-        } else if self.mut_ref_vars.contains(name) {
+        } else if self.mut_ref_vars.contains(name)
+            && !self.local_vars.iter().skip(1).any(|s| s.contains(name))
+        {
             format!("(*prpl_p_{name})")
         } else {
             format!("prpl_v_{name}")

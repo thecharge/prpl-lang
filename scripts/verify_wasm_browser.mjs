@@ -48,21 +48,25 @@ try {
       let rc = 0;
       try {
         rc = instance.exports.prpl_main();
-      } catch (_) {
-        rc = 2;
+      } catch (error) {
+        if (!(error instanceof WebAssembly.RuntimeError) || !instance.exports.prpl_exit_code()) throw error;
+        rc = instance.exports.prpl_exit_code();
       }
-      const ptr = instance.exports.prpl_stdout_ptr();
-      const len = instance.exports.prpl_stdout_len();
-      const stdout = new TextDecoder().decode(new Uint8Array(instance.exports.memory.buffer, ptr, len));
-      return { rc, stdout, importCount: imports.length };
+      const readStream = (name) => {
+        const ptr = instance.exports["prpl_" + name + "_ptr"]();
+        const len = instance.exports["prpl_" + name + "_len"]();
+        return new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(instance.exports.memory.buffer, ptr, len));
+      };
+      return { rc, stdout: readStream("stdout"), stderr: readStream("stderr"), importCount: imports.length };
     }, b64);
 
     assert.equal(res.importCount, 0, `${item.name}: browser wasm must have 0 imports`);
     assert.equal(
-      res.rc === 0,
-      item.expected_exit === 0,
+      res.rc,
+      item.expected_exit,
       `${item.name}: exit mismatch (browser=${res.rc}, vm=${item.expected_exit})`,
     );
+    assert.equal(res.stderr, item.expected_stderr ?? "", `${item.name}: stderr mismatch`);
     assert.equal(res.stdout, item.expected_stdout, `${item.name}: stdout mismatch`);
     passed += 1;
   }

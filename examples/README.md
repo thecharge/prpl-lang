@@ -40,6 +40,129 @@ Press P to pause, the arrows to step and R to reverse.
 Press T for theme, C for contrast and Q to exit.
 The host runs the local release CLI or `prpl` on PATH. Set `PRPL_BIN` to select another CLI.
 
+## Agent workspace
+
+[Download the terminal source](../site/benchmarks/agent_workspace/source.zip) and extract it into an empty directory.
+Use a local alpha.8 compiler on Linux x86-64 with GCC, curl, tar and Python 3.11 or newer.
+The first build downloads and checks the terminal library and its build tools.
+
+```bash
+bash examples/agent_workspace/build.sh "$(command -v prpl)"
+client=target/agent-workspace/prpl-workspace
+peer=examples/agent_workspace/fixture.py
+"$client" --hold --replay -- python3 -B "$peer" wrong-version
+```
+
+The scripted peer picks an incompatible protocol. Press Enter to leave, then remove `wrong-version`.
+Type `hello` to see `Fixture > 世界 hello`. Enter `/quit` to close the session.
+Replay the keystroke measurements with one peer, then repeat with four.
+
+```bash
+observer=benchmarks/agent_workspace/latency.py
+python3 -B "$observer" "$client" one.json --width 80 --peers 1
+python3 -B "$observer" "$client" four.json --width 80 --peers 4
+```
+
+The observer prints the width, peer count, p99 in milliseconds and event counters before and after typing.
+[Compare all four recorded terminal runs](../site/benchmarks.html#agent-terminal).
+
+## Gateway
+
+[Download the gateway](../site/benchmarks/gateway.zip) and extract it into a new directory.
+On Linux with PRPL, GCC and Python 3.10 or later, start both services and the gateway.
+
+```sh
+python3 watch.py
+```
+
+In another terminal, run `curl -i http://127.0.0.1:8080/v1/priority/42`.
+Press `p` and Enter in the monitor to stop the primary. Repeat the request and check for `x-gateway-upstream: backup`.
+Press `p` and Enter again, wait one second and try again. Press `q` and Enter to quit.
+
+[Compare lookup latency during an outage with a separate mixed API run](../site/benchmarks.html#gateway-api).
+The browser exercise simulates routing without starting a server.
+
+## Embedded replay
+
+Find the missing readings after a sensor reconnects.
+[Download the workspace](../site/benchmarks/peripherals.zip) or use `share/prpl/examples/peripherals.zip` under your Linux installation prefix.
+Extract the archive into an empty directory and start there.
+Use PRPL, Python 3.10 or later, GCC with sanitizers and Zig 0.14.0.
+No board is required.
+
+```sh
+python3 -B examples/embedded_mcu/telemetry_replay/replay.py
+python3 -B tests/hooks/test_embedded_uart.py "$(command -v prpl)"
+python3 -B tests/hooks/test_embedded_streams.py "$(command -v prpl)"
+```
+
+The first command finds a damaged frame. It changes the last byte from 226 to 225 in a temporary copy.
+Check for six accepted readings after repair, one more than before. One gap remains.
+The next commands exercise a private serial connection, a microphone signal and a panel pattern on your computer.
+
+[Compare host timings and simulated memory use](../site/benchmarks.html#embedded-replay).
+[Inspect two physical C61 UART captures](../site/benchmarks.html#c61-uart).
+The board measured uptime. A simulated RV32 CPU replayed the readings through the filter.
+[Follow the filter through a reset](../site/guides/gpu-and-embedded.html#replay-a-disconnect-and-a-reset).
+
+## Generated payments
+
+[Download the project](../site/benchmarks/ledger_scale.zip) and unzip it into an empty directory.
+Open a terminal there with PRPL installed.
+Run one million events with seed 1729. Compare each signed account with an independently compiled calculation.
+Use a fresh directory for a new run. Reuse its database to resume the same workload.
+
+```sh
+work=$(mktemp -d)
+src=examples/finance_ledger/scale
+prpl build --level 3 --tree-shake --optimize "$src/main.prpl" -o "$work/scale"
+gcc -std=c11 -O3 "$src/truth.c" -o "$work/truth"
+python3 "$src/run.py" "$work/scale" "$work/truth" "$work/test.db" 1000000
+```
+
+The Linux runner needs Python 3.10 or later, GCC, GNU time and prlimit.
+Expect 900,000 accepted payments, 20,000 retries, 20,000 refusals, 20,000 reversals and 40,000 corrections.
+Change the seed on the same database with `--seed 17`. The runner rejects the mismatched job.
+Remove that option to verify the original totals. Use `--mode unique` with a separate database for distinct payments.
+[Inspect memory, timing and a simulated posting error](../site/benchmarks.html#ledger-scale).
+
+## Measurements
+
+[Download the two projects](../site/benchmarks/measurements.zip). Unzip them in an empty directory and open a terminal there.
+Use the alpha.8 candidate with Bash, GNU core utilities, unzip, xxd and Zig on Linux.
+Both analyses run locally without Python. Each prints a new results directory first.
+
+### Which forecast missed the most pickups?
+
+```sh
+bash examples/taxi_demand/replay.sh taxi 132 1 worst
+```
+
+PRPL fits a model from the previous 14 days. It compares its prediction with the same hour last week.
+On 20 January, the model predicted 117.08 pickups at midnight. The observed count was 444.
+Open `forecast.svg` or `forecast.png` in the results directory. Load `forecast.parquet` to inspect all 41 predictions.
+Try zone 138 at horizon 6. Last week wins there. Replace `worst` with a day from 0 to 40.
+
+```sh
+head -n 10 benchmarks/taxi_demand/pickups.hours > incomplete.hours
+bash examples/taxi_demand/replay.sh taxi 132 1 worst incomplete.hours
+```
+
+Expect a failed checksum. Omit `incomplete.hours` to restore the verified input.
+
+### Which minute uses the most electricity?
+
+```sh
+curl -fL 'https://archive.ics.uci.edu/static/public/235/individual+household+electric+power+consumption.zip' -o uci.zip
+bash examples/taxi_demand/replay.sh power uci.zip
+```
+
+Open `examples/household_power/index.html` locally. Choose `household.meter` from the new directory.
+The average complete day peaks at 20:51. The reader found 25,979 incomplete rows.
+An incomplete ZIP fails its checksum. Download the original archive again to repair it.
+
+[Compare forecast errors, time and memory](../site/benchmarks.html#taxi-demand).
+
 ## Production Monorepos & Benchmarks
 
 | Project | Packages | What It Demonstrates | Verify Command |
@@ -49,7 +172,7 @@ The host runs the local release CLI or `prpl` on PATH. Set `PRPL_BIN` to select 
 | `observability_otlp/` | 3 | 64 MB OTLP protobuf + PromQL observability engine with DR restore | `prpl test examples/observability_otlp/promql/promql_test.prpl` |
 | `durable_orchestrator/` | 2 | 64 MB PostgreSQL durable workflow engine (`FOR UPDATE SKIP LOCKED`, Saga) | `prpl test examples/durable_orchestrator/engine/engine_test.prpl` |
 | `bpe_tokenizer/` | 2 | Byte-level BPE tokenizer compiled via `prpl build --shared` + Python `ctypes` | `python3 examples/bpe_tokenizer/bench_bpe.py` |
-| `finance_ledger/` | 1 | 10,000 multi-currency 12-decimal ECB invoices (`std/decimal` + `std/iso`) | `prpl test examples/finance_ledger/ledger_test.prpl` |
+| `finance_ledger/` | 3 | Four invoices repeated 2,500 times with 12-place rounding and exact journal checks | `prpl test examples/finance_ledger/finance_test.prpl` |
 | `classical_mechanics/` | 1 | SI-unit kinematics, energy & orbital solver (`float<m/s>`, LLVM `-O3`) | `prpl test examples/classical_mechanics/mechanics_test.prpl` |
 | `vector_db/` | 4 | 100K/1M HNSW SQ8 vector search engine with Qdrant REST API parity | `prpl test examples/vector_db/kernel/lib_test.prpl` |
 
