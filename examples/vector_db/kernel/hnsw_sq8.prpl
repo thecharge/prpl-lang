@@ -274,6 +274,7 @@ fn traverse(graph: Board<int[]>, query: int[], metric: text, plan: LayerPlan, en
     let mut ids = initial_ids(256, entry)
     let mut values = initial_scores(256, first)
     let mut queued = 1
+    let mut remaining = count[0] - 1
     seen[entry] = true
     if capture { queue.push(trace, entry) }
     for step in 0..count[0] {
@@ -283,6 +284,7 @@ fn traverse(graph: Board<int[]>, query: int[], metric: text, plan: LayerPlan, en
         sink(pending, gains, 0, queued, pending[queued], gains[queued], true)
         let edges = board.get(graph, edge_slot(level, row)) or []
         let collected = gather(edges, seen, ids)
+        remaining -= collected
         score_group(graph, query, metric, norm, ids, values, collected)
         for i in 0..collected {
             let other = ids[i]
@@ -291,6 +293,8 @@ fn traverse(graph: Board<int[]>, query: int[], metric: text, plan: LayerPlan, en
             if !offer(best, scores, size, other, gain) { skip }
             enqueue(pending, gains, queued, other, gain, best[0], scores[0])
         }
+        // Every point has a score. Draining the frontier cannot change the result.
+        if remaining == 0 { stop }
     }
     return ordered_hits(best, scores, size)
 }

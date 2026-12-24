@@ -1,20 +1,22 @@
 {
   "suite": "experience_contract_day0_kit",
-  "z3_obligations_proved": 4,
-  "targets_emitted": [
-    "tui",
+  "z3_obligations_proved": 5,
+  "runs": 100,
+  "rendered": [
+    "tui"
+  ],
+  "source_previews": [
     "web_css",
     "desktop_slint",
     "mobile_swift_compose",
     "embedded_lvgl",
-    "micro_ch32v003",
-    "gpu_wgsl_cpu_fallback"
+    "micro_ch32v003"
   ],
   "prpl": {
-    "binary_bytes": 214864,
-    "z3_prove_ms": 107.26,
-    "c11_build_ms": 2515.08,
-    "avg_render_emit_ms": 0.429,
+    "binary_bytes": 247600,
+    "z3_prove_ms": 210.35,
+    "c11_build_ms": 2299.07,
+    "avg_render_emit_ms": 0.466,
     "post_arena_bytes": 0,
     "waivers": 0
   }

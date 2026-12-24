@@ -1,0 +1,117 @@
+use `std/time`
+
+fn number(field: text): int {
+    return int(field) or exit `Invalid integer posting`
+}
+
+fn charge(amount: int): int {
+    return amount == 0? 0: 1 + amount % 97
+}
+
+fn close(cash: int[], fees: int[], debt: int[], kinds: int[], position: int, elapsed: int) {
+    print(0, position, kinds[0], kinds[1], kinds[2], kinds[3], kinds[4])
+    for k in 0..16 {
+        assert(cash[k] + fees[k] + debt[k] == 0, `Unbalanced account`)
+        print(k, cash[k], fees[k], debt[k])
+    }
+    print(`arithmetic_ns`, elapsed)
+}
+
+fn decode(line: text, expected: int, count: int): { id: int, amount: int, fee: int } {
+    let fields = line.split(`|`)
+    assert(fields.len == 4, `Invalid posting`)
+    let sequence = number(fields[0])
+    assert(sequence == expected && sequence < count, `Missing or repeated submission`)
+    let id = number(fields[1])
+    assert(id >= 0 && id < count, `Payment outside journal`)
+    return { id: id, amount: number(fields[2]), fee: number(fields[3]) }
+}
+
+fn payment(slot: int): int {
+    if slot < 90 { return slot }
+    let ids = [2, 89, 92, 93, 5, 21, 1, 3, 44, 80]
+    return ids[slot - 90]
+}
+
+// Input is sorted by submission number. Each block contains 90 new IDs,
+// two retries, two refusals, two reversals and four corrected amounts.
+@allow_mutation(`time only decoded postings while carrying forward the current accounts`)
+fn replay(path: text, count: int) {
+    let mut keys = fill(4096, 0)
+    let mut amounts = fill(4096, 0)
+    let mut costs = fill(4096, 0)
+    let mut prior = fill(100, 0)
+    let mut cash = fill(16, 0)
+    let mut fees = fill(16, 0)
+    let mut debt = fill(16, 0)
+    let mut kinds = fill(5, 0)
+    let mut position = 0
+    let mut elapsed = 0
+    for block in read_chunks(path, 16384) or exit `Cannot read sorted postings` {
+        let lines = block.trim().split(`\n`)
+        assert(lines.len <= keys.len, `Malformed batch`)
+        for j in 0..lines.len {
+            let row = decode(lines[j], position + j, count)
+            keys[j] = row.id
+            amounts[j] = row.amount
+            costs[j] = row.fee
+        }
+        let start: int = time.monotonic_ns()
+        for i in 0..lines.len {
+            let slot = (position + i) % 100
+            let id = keys[i]
+            let key = id - (position + i - slot)
+            let amount = amounts[i]
+            let cost = costs[i]
+            assert(key == payment(slot), `Wrong payment ID`)
+            assert(amount >= -1 && amount <= 100127 && cost >= 0 && cost <= 100128, `Invalid cents`)
+            let before = slot >= 90 && slot != 92 && slot != 93? prior[key]: 0
+            let kind = classify(slot, before, amount, cost)
+            kinds[kind] += 1
+            if kind == 1 || kind == 2 { skip }
+            let account = id % 16
+            let delta = amount - before
+            let fee = cost - charge(before)
+            prior[key] = amount
+            cash[account] += delta - fee
+            fees[account] += fee
+            debt[account] -= delta
+        }
+        let duration: int = time.monotonic_ns() - start
+        let consumed: int = lines.len
+        elapsed += duration
+        position += consumed
+    }
+    assert(position == count, `Truncated journal`)
+    close(cash, fees, debt, kinds, position, elapsed)
+}
+
+fn classify(slot: int, before: int, amount: int, cost: int): int {
+    if slot == 92 || slot == 93 {
+        assert(amount < 0 || cost > amount, `Expected a refused payment`)
+        return 2
+    }
+    assert(amount >= 0 && cost == charge(amount), `Fee mismatch`)
+    if slot < 90 {
+        assert(amount > 0, `Expected a payment`)
+        return 0
+    }
+    assert(before > 0, `Missing original payment`)
+    if slot < 92 {
+        assert(amount == before, `Conflicting retry`)
+        return 1
+    }
+    if slot < 96 {
+        assert(amount == 0, `Invalid reversal`)
+        return 3
+    }
+    assert(amount == before + 37, `Invalid correction`)
+    return 4
+}
+
+export fn main(args: text[]) {
+    if args.len != 2 { exit `Supply sorted payments and submission count` }
+    let count = number(args[1])
+    assert(count > 0 && count <= 2000000000 && count % 100 == 0, `Invalid journal size`)
+    replay(args[0], count)
+}

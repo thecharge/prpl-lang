@@ -1,0 +1,17 @@
+[package]
+name = "restart"
+version = "0.1.0"
+license = "MIT"
+level = 3
+description = "Keep the last sampling interval and reset reason across interrupted updates."
+
+[capabilities]
+ffi = true
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "fixed_slab"
+spill_policy = "forbid"

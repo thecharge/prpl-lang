@@ -1,0 +1,23 @@
+{
+  "edition": "2026-10",
+  "source": "https://price-paid-data.publicdata.landregistry.gov.uk/pp-monthly-update-new-version.csv",
+  "release": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-october-2026",
+  "attribution": "Contains HM Land Registry data © Crown copyright and database right 2021.",
+  "license": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+  "sha256": "3634c618234d1023fbb790feca7ddc3f537040e49f30aa84f78e51b94766fdd6",
+  "bytes": 16670465,
+  "totals": {
+    "A": [
+      90316,
+      37420704908
+    ],
+    "C": [
+      3818,
+      2107487931
+    ],
+    "D": [
+      1408,
+      923346754
+    ]
+  }
+}

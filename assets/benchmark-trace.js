@@ -414,124 +414,40 @@ export function renderTimeline(report) {
 }
 
 export function renderTopologyAndWaterfall(report) {
-  const topoHost = document.getElementById("chart-topology");
-  const wfHost = document.getElementById("otel-waterfall");
-  const detailHost = document.getElementById("otel-detail");
-  const metaHost = document.getElementById("otel-meta-header");
   const trace = report.otel_trace;
-  if (!trace) return;
+  const spans = trace.sampled_waterfall.slice(4);
+  const meta = document.getElementById("otel-meta-header");
+  meta.textContent = spans.length + " of " + (trace.total_coord_spans + trace.total_worker_spans)
+    + " spans · TCP · Trace " + trace.unified_trace_id;
+  renderPairs(document.getElementById("otel-waterfall"), document.getElementById("otel-detail"),
+    spans, document.getElementById("chart-topology"));
+}
 
-  const dist = report.runs.find((r) => r.id === "prpl_distributed_2c_14m");
-
-  if (metaHost) {
-    metaHost.textContent =
-      `Unified W3C trace_id: ${trace.unified_trace_id} | Transport: ${trace.transport.toUpperCase()} | Chunk: ${(trace.chunk_bytes / 1024).toFixed(0)} KiB | Spans: ${(trace.total_coord_spans + trace.total_worker_spans).toLocaleString()} (${trace.total_coord_spans} coord + ${trace.total_worker_spans} worker)`;
+function showPair(host, call, worker) {
+  clear(host);
+  const caption = document.createElement("p");
+  caption.textContent = "Chunk " + call.chunk_index + " · " + call.attributes.bytes_in + " bytes · "
+    + call.attributes.matches + " matches · Call " + call.duration_ns + " ns · Worker " + worker.duration_ns + " ns";
+  const svg = svgEl("svg", { viewBox: "0 0 400 64", class: "bench-svg", role: "img", "aria-label": caption.textContent });
+  const start = BigInt(call.start_time_unix_nano);
+  const scale = 310 / Number(BigInt(call.end_time_unix_nano) - start);
+  for (const [span, y, label, fill] of [[call, 4, "Call", T.accent], [worker, 36, "Worker", T.sage]]) {
+    const offset = Number(BigInt(span.start_time_unix_nano) - start);
+    const length = Number(BigInt(span.end_time_unix_nano) - BigInt(span.start_time_unix_nano));
+    svg.append(svgEl("text", { x: 0, y: y+16, fill: T.ink, "font-size": 14 }, label),
+      svgEl("rect", { x: 80 + offset * scale, y, width: length * scale, height: 20, fill }));
   }
+  host.append(caption, svg);
+}
 
-  // Animated 2-Container @stage Execution Topology SVG
-  if (topoHost) {
-    clear(topoHost);
-    const svg = svgEl("svg", {
-      viewBox: "0 0 780 162",
-      class: "bench-svg",
-      role: "img",
-      "aria-label": "2-container PRPL execution topology",
-    });
-
-    // Dark architectural canvas frame
-    svg.appendChild(
-      svgEl("rect", { x: 2, y: 2, width: 776, height: 158, rx: 4, fill: T.paper, stroke: T.line, "stroke-opacity": 0.45 }),
-    );
-
-    // Coordinator box (role: focus -> accent)
-    svg.appendChild(
-      svgEl("rect", { x: 24, y: 24, width: 248, height: 112, rx: 4, fill: T.panel, stroke: T.accent, "stroke-width": 1.6 }),
-    );
-    svg.appendChild(svgEl("rect", { x: 24, y: 24, width: 248, height: 4, fill: T.accent }));
-    svg.appendChild(
-      svgEl("text", { x: 40, y: 50, fill: T.accent, "font-size": 11, "font-family": MONO, "font-weight": 700 }, "NODE 1 · COORDINATOR"),
-    );
-    svg.appendChild(
-      svgEl("text", { x: 40, y: 70, fill: T.ink, "font-size": 13.5, "font-family": SANS, "font-weight": 700 }, trace.coord_node),
-    );
-    svg.appendChild(
-      svgEl("text", { x: 40, y: 90, fill: T.muted, "font-size": 11.5, "font-family": SANS }, "Streams 256 KiB chunks + merges"),
-    );
-    svg.appendChild(
-      svgEl("text", { x: 40, y: 110, fill: T.sage, "font-size": 11.5, "font-family": MONO, "font-weight": 600 }, `Peak RSS: ${dist.coord_peak_rss_mb.toFixed(2)} MB / 14 MB`),
-    );
-    svg.appendChild(
-      svgEl("text", { x: 40, y: 126, fill: T.blue, "font-size": 11, "font-family": MONO }, `${trace.total_coord_spans} OTel spans`),
-    );
-
-    // TCP Link tracks (outbound + return)
-    svg.appendChild(
-      svgEl("line", { x1: 272, y1: 64, x2: 508, y2: 64, stroke: T.accent, "stroke-width": 1.8, "stroke-dasharray": "6 4", class: "topo-flow-fwd" }),
-    );
-    svg.appendChild(
-      svgEl("line", { x1: 508, y1: 102, x2: 272, y2: 102, stroke: T.sage, "stroke-width": 1.8, "stroke-dasharray": "6 4", class: "topo-flow-rev" }),
-    );
-    // Arrowheads
-    svg.appendChild(svgEl("polygon", { points: "508,64 498,59 498,69", fill: T.accent }));
-    svg.appendChild(svgEl("polygon", { points: "272,102 282,97 282,107", fill: T.sage }));
-
-    svg.appendChild(
-      svgEl("text", { x: 390, y: 51, fill: T.accent, "font-size": 10.5, "font-family": MONO, "text-anchor": "middle" }, "W3C traceparent + 256 KiB chunk →"),
-    );
-    svg.appendChild(
-      svgEl("text", { x: 390, y: 121, fill: T.sage, "font-size": 10.5, "font-family": MONO, "text-anchor": "middle" }, "← partial counts + OTLP spans"),
-    );
-
-    // Animated outbound chunk packet + pulse halo (Coordinator -> Worker)
-    const pulseHalo = svgEl("circle", { cx: 282, cy: 64, r: 9, fill: T.accent, "fill-opacity": 0.25, class: "topo-packet" });
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) pulseHalo.appendChild(svgEl("animate", { attributeName: "cx", values: "282;498", dur: "1.8s", repeatCount: "indefinite" }));
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) pulseHalo.appendChild(svgEl("animate", { attributeName: "r", values: "6;11;6", dur: "1.8s", repeatCount: "indefinite" }));
-    svg.appendChild(pulseHalo);
-
-    const pktOut = svgEl("circle", { cx: 282, cy: 64, r: 4.5, fill: T.accent, class: "topo-packet" });
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) pktOut.appendChild(svgEl("animate", { attributeName: "cx", values: "282;498", dur: "1.8s", repeatCount: "indefinite" }));
-    svg.appendChild(pktOut);
-
-    // Animated return OTLP span packet (Worker -> Coordinator)
-    const pktBack = svgEl("circle", { cx: 498, cy: 102, r: 4.5, fill: T.sage, class: "topo-packet" });
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) pktBack.appendChild(svgEl("animate", { attributeName: "cx", values: "498;282", dur: "1.8s", begin: "0.9s", repeatCount: "indefinite" }));
-    svg.appendChild(pktBack);
-
-    // Worker box (role: growth -> sage)
-    svg.appendChild(
-      svgEl("rect", { x: 508, y: 24, width: 248, height: 112, rx: 4, fill: T.panel, stroke: T.sage, "stroke-width": 1.6 }),
-    );
-    svg.appendChild(svgEl("rect", { x: 508, y: 24, width: 248, height: 4, fill: T.sage }));
-    svg.appendChild(
-      svgEl("text", { x: 524, y: 50, fill: T.sage, "font-size": 11, "font-family": MONO, "font-weight": 700 }, "NODE 2 · @STAGE WORKER"),
-    );
-    svg.appendChild(
-      svgEl("text", { x: 524, y: 70, fill: T.ink, "font-size": 13.5, "font-family": SANS, "font-weight": 700 }, trace.worker_node),
-    );
-    svg.appendChild(
-      svgEl("text", { x: 524, y: 90, fill: T.muted, "font-size": 11.5, "font-family": SANS }, '@stage("scan") zero-GC arena worker'),
-    );
-    svg.appendChild(
-      svgEl("text", { x: 524, y: 110, fill: T.sage, "font-size": 11.5, "font-family": MONO, "font-weight": 600 }, `Peak RSS: ${dist.worker_peak_rss_mb.toFixed(2)} MB / 14 MB`),
-    );
-    svg.appendChild(
-      svgEl("text", { x: 524, y: 126, fill: T.blue, "font-size": 11, "font-family": MONO }, `${trace.total_worker_spans} OTel spans`),
-    );
-
-    topoHost.appendChild(svg);
-  }
-
-  // Clickable Jaeger-style OTel Span Waterfall
-  if (!wfHost || !detailHost) return;
+export function renderPairs(wfHost, detailHost, spans, comparison) {
   clear(wfHost);
-  const spans = trace.sampled_waterfall || [];
-  if (!spans.length) return;
+  const start = BigInt(spans[0].start_time_unix_nano);
+  const totalNs = Number(BigInt(spans.at(-2).end_time_unix_nano) - start);
 
-  const minStart = Math.min(...spans.map((s) => Number(s.start_time_unix_nano || 0)));
-  const maxEnd = Math.max(...spans.map((s) => Number(s.end_time_unix_nano || 0)));
-  const totalNs = Math.max(1, maxEnd - minStart);
-
-  function showSpanDetail(span) {
+  function showSpanDetail(index) {
+    const span = spans[index];
+    if (comparison) showPair(comparison, spans[index - index % 2], spans[index - index % 2 + 1]);
     clear(detailHost);
     const h4 = document.createElement("h4");
     h4.textContent = `Span Inspector: ${span.name} (${span.node_id})`;
@@ -547,7 +463,7 @@ export function renderTopologyAndWaterfall(report) {
     if (idx === 0) btn.classList.add("selected");
 
     const badge = document.createElement("span");
-    badge.className = s.node_id === trace.worker_node ? "node-badge worker" : "node-badge coord";
+    badge.className = idx % 2 ? "node-badge worker" : "node-badge coord";
     badge.textContent = s.node_id;
 
     const label = document.createElement("span");
@@ -558,11 +474,11 @@ export function renderTopologyAndWaterfall(report) {
     const track = document.createElement("span");
     track.className = "wf-track";
     const bar = document.createElement("span");
-    bar.className = s.node_id === trace.worker_node ? "wf-bar worker" : "wf-bar coord";
-    const leftPct = ((Number(s.start_time_unix_nano || minStart) - minStart) / totalNs) * 100;
-    const widthPct = Math.max(1.5, (Number(s.duration_ns || 0) / totalNs) * 100);
-    bar.style.left = `${Math.min(98.5, Math.max(0, leftPct)).toFixed(2)}%`;
-    bar.style.width = `${Math.min(100 - leftPct, widthPct).toFixed(2)}%`;
+    bar.className = idx % 2 ? "wf-bar worker" : "wf-bar coord";
+    const left = Number(BigInt(s.start_time_unix_nano) - start);
+    const right = Number(BigInt(s.end_time_unix_nano) - start);
+    bar.style.left = (left / totalNs) * 100 + "%";
+    bar.style.width = ((right - left) / totalNs) * 100 + "%";
     track.appendChild(bar);
 
     const dur = document.createElement("span");
@@ -578,10 +494,10 @@ export function renderTopologyAndWaterfall(report) {
     btn.addEventListener("click", () => {
       wfHost.querySelectorAll(".wf-row.selected").forEach((el) => el.classList.remove("selected"));
       btn.classList.add("selected");
-      showSpanDetail(s);
+      showSpanDetail(idx);
     });
     wfHost.appendChild(btn);
   });
 
-  showSpanDetail(spans[0]);
+  showSpanDetail(0);
 }

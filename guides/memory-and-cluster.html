@@ -4,22 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Memory Model, Backends, and cluster.toml Guide — PRPL Docs</title>
+  <title>Follow the memory used by a PRPL program — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/memory-and-cluster.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body data-prefix="../">
+<body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="../docs.html">Documentation</a>
-      <a href="../language/index.html">Language Book</a>
-      <a href="../examples/README.html">Examples</a>
-      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">Benchmarks</a>
-      <a href="../guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="../index.html">Overview</a></li>
-<li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
-<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
-<li><a href="../guides/memory-and-cluster.html" class="active">Memory Model &amp; Backends</a></li>
-<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
+<li><a href="../guides/memory-and-cluster.html" class="active" aria-current="page">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,80 +108,299 @@
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
-<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="../internals/index.html">Internals Index</a></li>
-<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Memory Model, Backends, and cluster.toml Guide</strong></div>
-<h1 id="memory-model-backends-and-cluster-toml-guide">Memory Model, Backends, and <code>cluster.toml</code> Guide</h1>
-<p>PRPL has no garbage collector.</p>
-<p>Every scope allocates memory in a bounded region and resets it in <code>O(1)</code> time on exit.</p>
-<h2 id="visual-architecture-scoped-arenas-and-swappable-backends">Visual Architecture: Scoped Arenas and Swappable Backends</h2>
-<p>!<a href="memory-architecture.svg">PRPL Scoped Arena Memory Model and Swappable Backends</a></p>
-<h2 id="what-mem-limit-bounds">What <code>mem.limit</code> Bounds</h2>
-<p><code>mem.limit(14&lt;MB&gt;)</code> bounds <strong>all managed allocations</strong> inside the block: strings, lists, records, JSON documents, and temporary buffers.</p>
-<p>It does not only bound scalar variables.</p>
-<p>If allocations exceed the ceiling, PRPL runs registered <code>defer</code> blocks and returns <code>MemoryError.Full(needed, limit)</code>.</p>
-<p>Handle that failure cleanly with <code>or</code>:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKbGV0IHRvdGFsID0gbWVtLmxpbWl0KDE0PE1CPikgewogICAgbGV0IG11dCBhY2MgPSAwCiAgICBmb3IgaSBpbiAxLi49MTAwIHsKICAgICAgICBhY2MgKz0gaQogICAgfQogICAgcmV0dXJuIGFjYwp9IG9yIDA">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Follow the memory used by a PRPL program</strong></div>
+<h1 id="follow-the-memory-used-by-a-prpl-program">Follow the memory used by a PRPL program</h1>
+<p>An order processor needs space to read each line, validate the order and update a running total.</p>
+<p>You want to keep the total when the file closes. You can release the temporary records.</p>
+<h2 id="follow-two-orders-across-a-scope">Follow two orders across a scope</h2>
+<p>Open the <a href="../examples/site_showcase/lazy_jsonl_data/lazy_jsonl_data.prpl">JSONL example</a> beside its <a href="../examples/site_showcase/lazy_jsonl_data/orders.jsonl">five input lines</a>.</p>
+<p>Run these commands from the repository root with the alpha.8 development compiler.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">cd examples/site_showcase/lazy_jsonl_data
+<span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> lazy_jsonl_data.prpl
+<span class="tok-kw">prpl</span> run <span class="tok-op">--mem-engine</span> tree lazy_jsonl_data.prpl
+<span class="tok-kw">prpl</span> run <span class="tok-op">--mem-engine</span> slab lazy_jsonl_data.prpl</code></pre></div>
+<p>All three runs print the same summary.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Accepted 2, skipped 3, total 100.50</code></pre></div>
+<p>A <strong>scope</strong> is the part of a program where a value lives.</p>
+<p>The block inside <code>summarize_jsonl</code> gives the work a 4 MiB budget.</p>
+<p>A <strong>budget</strong> limits how much managed storage the work can use at once.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Step</th><th>What the program keeps</th><th>What can go away</th></tr></thead><tbody><tr><td>Read order 1</td><td>The Decimal total becomes <code>25.00</code>.</td><td>The line and parsed fields</td></tr><tr><td>Skip two rows</td><td>The total stays at <code>25.00</code>.</td><td>Invalid JSON and the negative amount</td></tr><tr><td>Read order 3</td><td>Adding <code>75.50</code> gives <code>100.50</code>.</td><td>The third order&#x27;s fields</td></tr><tr><td>Reject the empty ID</td><td>Two accepted rows and three rejected rows</td><td>The last input line</td></tr><tr><td>Return the summary</td><td>The caller owns the counts and Decimal total.</td><td>Temporary storage from the block</td></tr><tr><td>Parse another order</td><td>The new amount is <code>2.25</code>. The original total remains <code>100.50</code>.</td><td>The new record after its assertion</td></tr></tbody></table></div>
+<p>Returning a value transfers responsibility for its lifetime to the caller.</p>
+<p>The runtime can keep or copy the storage that the result needs.</p>
+<p>The extra order exercises the original summary after another allocation.</p>
+<p>A missing file stops the program before it prints a summary.</p>
+<h2 id="lower-the-budget-and-retry">Lower the budget and retry</h2>
+<p>Start in a fresh directory. Save this file as <code>main.prpl</code>.</p>
+<p>The two calls ask for the same 500 numbers.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKZm4gY291bnQobjogaW50KTogaW50IHsKICAgIGxldCBpZHMgPSBmb3IgaSBpbiAwLi5uIHsKICAgICAgICB5aWVsZCBpCiAgICB9CiAgICByZXR1cm4gbGVuKGlkcykKfQoKbGV0IGZpcnN0ID0gbWVtLmxpbWl0KDEwMjQsICgpID0-IGNvdW50KDUwMCkpIG9yIC0xCmxldCByZXRyeSA9IG1lbS5saW1pdCg4MTkyLCAoKSA9PiBjb3VudCg1MDApKSBvciAtMQpwcmludChmaXJzdCwgcmV0cnkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
-<span class="tok-kw">let</span> total <span class="tok-op">=</span> mem.limit(<span class="tok-num">14</span><span class="tok-op">&lt;</span><span class="tok-tyid">MB</span><span class="tok-op">&gt;</span>) {
-    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> acc <span class="tok-op">=</span> <span class="tok-num">0</span>
-    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">100</span> {
-        acc <span class="tok-op">+</span><span class="tok-op">=</span> i
+<span class="tok-kw">fn</span> count(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> ids <span class="tok-op">=</span> <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>n {
+        <span class="tok-kw">yield</span> i
     }
-    <span class="tok-kw">return</span> acc
-} <span class="tok-kw">or</span> <span class="tok-num">0</span></code></pre></div>
-<p>An unhandled overflow traps cleanly with fault <code>F005</code> (exit code <code>2</code>) instead of crashing with an OS OOM kill.</p>
-<h2 id="what-are-ring-and-board">What Are <code>Ring</code> and <code>Board</code>?</h2>
-<ul>
-<li><strong><code>Ring&lt;T&gt;</code></strong> (<code>queue.ring(N)</code>): A fixed-capacity circular queue. Pushing past capacity overwrites the oldest entry in <code>O(1)</code> time. Use it for rolling metrics, logs, and recent events.</li>
-<li><strong><code>Board&lt;T&gt;</code></strong> (<code> board.open(`name`) </code>): A thread-safe MVCC key-value store shared across workers. Readers never block writers.</li>
-</ul>
-<h2 id="swapping-memory-backends-and-disk-spill-pkg-toml">Swapping Memory Backends and Disk Spill (<code>pkg.toml</code>)</h2>
-<p>Every package can declare its memory contract under <code>[memory]</code> in <code>pkg.toml</code>.</p>
-<p>You never rewrite application code to switch backends.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Field</th><th>Allowed Values</th><th>Purpose</th></tr></thead><tbody><tr><td><code>preferred</code></td><td><code>&quot;tree&quot;</code>, <code>&quot;slab&quot;</code>, <code>&quot;auto&quot;</code>, <code>&quot;fixed_slab&quot;</code></td><td>Default allocator for this package</td></tr><tr><td><code>supported</code></td><td>List of backend names</td><td>Backends the package allows</td></tr><tr><td><code>spill_policy</code></td><td><code>&quot;allow&quot;</code>, <code>&quot;forbid&quot;</code>, <code>&quot;pin_only&quot;</code></td><td>Whether cold pages may spill to temp disk when full</td></tr><tr><td><code>isolation</code></td><td><code>&quot;shared_owner_table&quot;</code>, <code>&quot;isolated_arena&quot;</code></td><td>Keeps package allocations isolated in a private arena</td></tr><tr><td><code>zero_storage_safe</code></td><td><code>true</code> or <code>false</code></td><td>Requires zero-storage streaming compliance</td></tr><tr><td><code>pointer_bits</code></td><td><code>&quot;any&quot;</code>, <code>32</code>, or <code>64</code></td><td>Constrains target pointer width</td></tr></tbody></table></div>
-<p>Use <code>spill_policy = &quot;forbid&quot;</code> for secrets or cryptographic keys so data never touches temporary disk files.</p>
-<h2 id="deployment-overrides-cluster-toml">Deployment Overrides (<code>cluster.toml</code>)</h2>
-<p>Operators override backends and budgets per deployment in <code>cluster.toml</code>.</p>
-<p>The compiler validates <code>cluster.toml</code> against every package&#x27;s <code>[memory]</code> contract at build time (<code>E049</code>).</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[memory]
-backend = &quot;tree&quot;
-budget = &quot;14MB&quot;
-spill = &quot;allow&quot;
+    <span class="tok-kw">return</span> <span class="tok-bi">len</span>(ids)
+}
 
-[memory.packages]
-crypto_vault = { backend = &quot;slab&quot;, spill = &quot;forbid&quot;, isolation = &quot;isolated_arena&quot; }</code></pre></div>
-<p>See <a href="../examples/06_memory_backends/cluster.toml">examples/06_memory_backends/cluster.toml</a> for a runnable multi-backend example.</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/logging-and-observability.html"><span class="dir">← Previous</span><span class="title">Logging &amp; Observability (OTel)</span></a><a class="next" href="../guides/observability-otel.html"><span class="dir">Next →</span><span class="title">OpenTelemetry Observability Guide</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+<span class="tok-kw">let</span> first <span class="tok-op">=</span> mem.limit(<span class="tok-num">1024</span>, () <span class="tok-op">=&gt;</span> count(<span class="tok-num">500</span>)) <span class="tok-kw">or</span> <span class="tok-op">-</span><span class="tok-num">1</span>
+<span class="tok-kw">let</span> retry <span class="tok-op">=</span> mem.limit(<span class="tok-num">8192</span>, () <span class="tok-op">=&gt;</span> count(<span class="tok-num">500</span>)) <span class="tok-kw">or</span> <span class="tok-op">-</span><span class="tok-num">1</span>
+<span class="tok-bi">print</span>(first, retry)</code></pre></div>
+<p>Use a Level 2 package. Save the following settings in <code>pkg.toml</code>.</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[package]
+name = &quot;orders&quot;
+version = &quot;1.0.0&quot;
+level = 2
+license = &quot;MIT&quot;
+
+[memory]
+preferred = &quot;tree&quot;
+supported = [&quot;tree&quot;, &quot;slab&quot;]
+zero_storage_safe = true
+spill_policy = &quot;forbid&quot;</code></pre></div>
+<p>Save the deployment settings in <code>cluster.toml</code>. This run selects the slab backend and disables disk spill.</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[memory]
+backend = &quot;slab&quot;
+budget = &quot;64MB&quot;
+spill = &quot;none&quot;</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> main.prpl
+<span class="tok-kw">prpl</span> run main.prpl
+<span class="tok-kw">prpl</span> profile <span class="tok-op">--slots</span> main.prpl
+<span class="tok-kw">prpl</span> profile <span class="tok-op">--json</span> main.prpl</code></pre></div>
+<p>Both runs print <code>-1 500</code>.</p>
+<p>The first request exceeds 1,024 bytes. The block returns a memory error and <code>or -1</code> supplies the fallback.</p>
+<p>The retry has 8,192 bytes available. It returns the length and releases the list.</p>
+<h3 id="read-the-profile">Read the profile</h3>
+<p>The VM accounts for a 16-byte header and eight bytes per integer here.</p>
+<p>The list needs 4,016 bytes. One VM accounting unit covers 16 bytes.</p>
+<p>The first request fails before it occupies any units.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Observation</th><th>Bytes or units</th><th>How to check it</th></tr></thead><tbody><tr><td>First block limit</td><td>1,024 bytes</td><td>First argument to <code>mem.limit</code></td></tr><tr><td>Second block limit</td><td>8,192 bytes</td><td>Retry argument</td></tr><tr><td>Peak live storage</td><td>4,016 bytes</td><td><code>vm_peak_bytes</code></td></tr><tr><td>Allocations charged to orders</td><td>4,016 bytes</td><td><code>package_bytes.orders</code></td></tr><tr><td>Units acquired and released</td><td>251 each</td><td><code>slots.acquired</code> and <code>slots.released</code></td></tr><tr><td>Units still occupied</td><td>0</td><td><code>slots.live</code></td></tr></tbody></table></div>
+<p>Process memory includes the interpreter, code, stacks and operating system buffers.</p>
+<p>On Linux, <code>os_rss_peak_bytes</code> gives the highest resident memory observed for the process.</p>
+<p>One local run reached 43,851,776 bytes. Expect that number to change on your machine.</p>
+<p>VM units describe logical storage. Physical allocator sizes and alignment can differ.</p>
+<p>Use <code>--slots --json</code> to distinguish a budget charge from storage capacity.</p>
+<p>On the VM, <code>collection_capacity_bytes</code> counts usable space in retained lists, records,</p>
+<p>texts and set indexes. It measures top-level bindings when the program finishes.</p>
+<p>It includes spare slots. A shared row counts for each reference. Hash control</p>
+<p>bytes and allocator metadata are outside that count.</p>
+<p>With <code>--native</code>, multiply <code>slots.peak</code> by 16 for peak reserved arena bytes.</p>
+<p>The field <code>thread_peak_charged_bytes</code> reports the highest live budget charge</p>
+<p>seen by any one thread. Use the process peak for the overall resident footprint.</p>
+<h2 id="choose-a-storage-policy">Choose a storage policy</h2>
+<p>The package lists its supported backends in <code>pkg.toml</code>. Deployment settings in <code>cluster.toml</code> select one.</p>
+<p>Change <code>backend</code> to <code>&quot;tree&quot;</code> and run the profile again.</p>
+<p>The backend label changes. The example still reports a peak of 4,016 bytes and zero live units at exit.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Choice</th><th>What it controls</th><th>Limit to check</th></tr></thead><tbody><tr><td>Tree</td><td>Native code groups allocations in pages and can reuse pages after a scope ends.</td><td>A reset can keep spare pages.</td></tr><tr><td>Slab</td><td>Native code advances an offset in a contiguous buffer and rewinds it on exit.</td><td>A contiguous buffer can fill up.</td></tr><tr><td>Fixed slab</td><td>The native entry reserves a buffer with a configured ceiling.</td><td>Add <code>&quot;fixed_slab&quot;</code> to the supported list before selecting it.</td></tr><tr><td>Auto</td><td>This compiler selects tree for the entry.</td><td>The supported list must include <code>&quot;auto&quot;</code>.</td></tr><tr><td>Heap</td><td>The native build option <code>--mem-engine heap</code> requests individual allocations.</td><td>Heap is a compiler option outside the cluster backend list.</td></tr></tbody></table></div>
+<p>An unsupported choice or forbidden disk spill gives <code>E049</code>. A malformed cluster setting gives <code>E045</code>.</p>
+<p>Try <code>spill = &quot;disk&quot;</code> with this package, then restore <code>&quot;none&quot;</code> and rerun the example.</p>
+<p>The compiler checks whether disk spill is allowed. The profile does not establish that any page reached disk.</p>
+<h2 id="keep-recent-readings-and-remember-the-first-one">Keep recent readings and remember the first one</h2>
+<p>A <strong>Ring</strong> holds a fixed number of recent values. A <strong>Board</strong> associates keys with values.</p>
+<p>Imagine a display that shows the latest two readings and keeps the first reading for comparison.</p>
+<p>The <a href="#replay">recordings below</a> use 10, 20 and 30. The Board stores 10 under the key <code>first</code>.</p>
+<p>Run the example from the repository root. Change <code>tree</code> to <code>slab</code>, <code>fixed_slab</code> or <code>heap</code> to compare native allocation policies.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> run <span class="tok-op">--level</span> 2 <span class="tok-op">--mem-engine</span> tree benchmarks/workers/recent.prpl
+<span class="tok-kw">prpl</span> profile <span class="tok-op">--level</span> 2 <span class="tok-op">--native</span> <span class="tok-op">--slots</span> <span class="tok-op">--json</span> <span class="tok-op">--mem-engine</span> tree benchmarks/workers/recent.prpl</code></pre></div>
+<p>The third push returns 10 because the Ring needs that position for 30.</p>
+<p>Reading the Ring now gives <code>[20, 30]</code>. Popping its oldest reading returns 20.</p>
+<p>The Board still returns 10. Deleting <code>first</code> succeeds and leaves zero entries.</p>
+<p>Change <code>queue.ring(2)</code> to <code>queue.ring(3)</code>. Now all three readings fit.</p>
+<p>The third push returns <code>null</code> and the next pop returns 10.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Ring capacity</th><th>Readings before pop</th><th>Peak native units</th><th>Released at exit</th><th>Units left</th></tr></thead><tbody><tr><td>2</td><td><code>[20, 30]</code></td><td>87</td><td>87</td><td>0</td></tr><tr><td>3</td><td><code>[10, 20, 30]</code></td><td>92</td><td>92</td><td>0</td></tr></tbody></table></div>
+<p>These Linux measurements matched across all four policies. The count includes temporary lists and printed output.</p>
+<p>One native arena unit occupies 16 bytes. The counter tracks aligned reservations, including padding.</p>
+<p>It excludes unused page capacity, external buffers and allocator metadata. A Ring position can hold a value spanning several units.</p>
+<p>The process can keep pages after the live count falls.</p>
+<h3 id="choose-where-a-dependency-allocates">Choose where a dependency allocates</h3>
+<p>Use <code>[memory.packages]</code> in <code>cluster.toml</code> to override a dependency by name.</p>
+<p>For example, set <code>geo = &quot;tree&quot;</code> there and <code>backend = &quot;slab&quot;</code> under <code>[memory]</code>.</p>
+<p>In a mixed native build, <code>package_backends</code> identifies the packages that reserved arena space.</p>
+<p>Read <code>package_arena_bytes</code> for cumulative reservations. Returning a list keeps it readable after the dependency returns.</p>
+<p>Both packages still share the application budget.</p>
+<h3 id="what-happens-when-memory-fills-up">What happens when memory fills up?</h3>
+<p>The Ring replaces an entry even when plenty of RAM remains. A Board keeps its keys until you remove them.</p>
+<p>Neither saves data across restarts. A fixed slab can refuse a request when its remaining contiguous space runs out.</p>
+<p><strong>Disk spill</strong> moves inactive data to temporary storage so another value can use RAM.</p>
+<p>The generated program above has no automatic disk eviction. Choosing <code>slab</code> alone cannot make a rejected allocation fit.</p>
+<p>The separate C runtime demonstrates spill under pressure. Run the following check from the repository root on Linux.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">gcc <span class="tok-op">-std</span>=c11 <span class="tok-op">-O2</span> <span class="tok-op">-I</span> runtime/c11 runtime/c11/prpl_owner.c runtime/c11/prpl_tree.c \
+    runtime/c11/prpl_slab.c runtime/c11/test_pressure.c <span class="tok-op">-lm</span> <span class="tok-op">-pthread</span> <span class="tok-op">-o</span> target/pressure
+target/pressure</code></pre></div>
+<p>The check pins 16 bytes in a 272-byte budget. Only one of two 256-byte values fits beside the pin.</p>
+<p>Each read brings back the requested value and moves its paused neighbor to a private file.</p>
+<p>The check verifies 100,000 reads and 100,001 spills. It also checks that a forbidden or pinned region stays resident.</p>
+<p>The timing fields vary between runs. Spill files serve the running process and provide no recovery after a restart.</p>
+<p>See the <a href="../examples/06_memory_backends/main.prpl">memory package</a> for another bounded computation.</p><section class="prpl-lesson replay" id="replay" data-replay="memory" aria-labelledby="replay-title">
+      <h2 id="replay-title">What happens to the first reading?</h2>
+      <p>Follow a recorded Linux run. The line numbers link each event to its source.</p>
+      <p hidden data-missing role="alert">This recording is unavailable. Reload the page to try again.</p>
+      <div class="lesson-actions" hidden>
+        <label>Recording <select class="ds-control"><option value="tree2">Tree · Ring size 2</option><option value="slab2">Slab · Ring size 2</option><option value="fixed_slab2">Fixed slab · Ring size 2</option><option value="heap2">Heap · Ring size 2</option><option value="tree3">Tree · Ring size 3</option><option value="slab3">Slab · Ring size 3</option><option value="fixed_slab3">Fixed slab · Ring size 3</option><option value="heap3">Heap · Ring size 3</option></select></label>
+        <button type="button" class="ds-control" data-back>Previous</button>
+        <button type="button" class="ds-control primary" data-next>Next</button>
+      </div>
+      <output hidden aria-live="polite"></output>
+      <article data-case="tree2" data-stamp="9a973af58d915f3a94c2243b182eb980f3a1a757951c5f7677dfb4147e628dd9">
+    <h3>Tree · Ring size 2</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(2)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Tree · Ring size 2</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Storage and returned values</th></tr></thead>
+        <tbody><tr data-step="6"><td>6</td><th scope="row">Push 10</th><td>Ring slot 0 holds 10. · 52 live arena units</td></tr><tr data-step="7"><td>7</td><th scope="row">Push 20</th><td>Ring slot 1 holds 20. · 52 live arena units</td></tr><tr data-step="8"><td>8</td><th scope="row">Save 10</th><td>The Board now owns one entry named first. · 52 live arena units</td></tr><tr data-step="9"><td>9</td><th scope="row">Push 30</th><td>Ring slot 0 replaces 10. · 52 live arena units</td></tr><tr data-step="10"><td>10</td><th scope="row">Read Ring</th><td>[20, 30]</td></tr><tr data-step="11"><td>11</td><th scope="row">Pop</th><td>Ring slot 1 releases 20. · 67 live arena units</td></tr><tr data-step="12"><td>12</td><th scope="row">Read first</th><td>The Board still returns 10.</td></tr><tr data-step="13"><td>13</td><th scope="row">Delete first</th><td>The Board releases its entry. · 75 live arena units</td></tr><tr data-step="14"><td>14</td><th scope="row">Board size</th><td>0</td></tr><tr data-step="14"><td>14</td><th scope="row">After exit</th><td>83 peak arena units · 83 released · 0 live</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>edd717cbfcf2daddda38a3ab649d665bb53d1e6eedac29bcc7bb40ba059abc77</dd></dl>
+    </details>
+    </article><article data-case="slab2" data-stamp="52d4fbcae90180c79b102f6f224399158aee1cc9bdf08ea91d5460f521a8d1f1">
+    <h3>Slab · Ring size 2</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(2)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Slab · Ring size 2</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Storage and returned values</th></tr></thead>
+        <tbody><tr data-step="6"><td>6</td><th scope="row">Push 10</th><td>Ring slot 0 holds 10. · 52 live arena units</td></tr><tr data-step="7"><td>7</td><th scope="row">Push 20</th><td>Ring slot 1 holds 20. · 52 live arena units</td></tr><tr data-step="8"><td>8</td><th scope="row">Save 10</th><td>The Board now owns one entry named first. · 52 live arena units</td></tr><tr data-step="9"><td>9</td><th scope="row">Push 30</th><td>Ring slot 0 replaces 10. · 52 live arena units</td></tr><tr data-step="10"><td>10</td><th scope="row">Read Ring</th><td>[20, 30]</td></tr><tr data-step="11"><td>11</td><th scope="row">Pop</th><td>Ring slot 1 releases 20. · 67 live arena units</td></tr><tr data-step="12"><td>12</td><th scope="row">Read first</th><td>The Board still returns 10.</td></tr><tr data-step="13"><td>13</td><th scope="row">Delete first</th><td>The Board releases its entry. · 75 live arena units</td></tr><tr data-step="14"><td>14</td><th scope="row">Board size</th><td>0</td></tr><tr data-step="14"><td>14</td><th scope="row">After exit</th><td>83 peak arena units · 83 released · 0 live</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>933f034de50197810e6bf9ff53e39e5eb5fa9cfcc4408d27a223bd331f522f23</dd></dl>
+    </details>
+    </article><article data-case="fixed_slab2" data-stamp="11edc68a8df2112ba260fc54fe5561666f115a6ea4afff9906a13e421fa39e3c">
+    <h3>Fixed slab · Ring size 2</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(2)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Fixed slab · Ring size 2</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Storage and returned values</th></tr></thead>
+        <tbody><tr data-step="6"><td>6</td><th scope="row">Push 10</th><td>Ring slot 0 holds 10. · 52 live arena units</td></tr><tr data-step="7"><td>7</td><th scope="row">Push 20</th><td>Ring slot 1 holds 20. · 52 live arena units</td></tr><tr data-step="8"><td>8</td><th scope="row">Save 10</th><td>The Board now owns one entry named first. · 52 live arena units</td></tr><tr data-step="9"><td>9</td><th scope="row">Push 30</th><td>Ring slot 0 replaces 10. · 52 live arena units</td></tr><tr data-step="10"><td>10</td><th scope="row">Read Ring</th><td>[20, 30]</td></tr><tr data-step="11"><td>11</td><th scope="row">Pop</th><td>Ring slot 1 releases 20. · 72 live arena units</td></tr><tr data-step="12"><td>12</td><th scope="row">Read first</th><td>The Board still returns 10.</td></tr><tr data-step="13"><td>13</td><th scope="row">Delete first</th><td>The Board releases its entry. · 80 live arena units</td></tr><tr data-step="14"><td>14</td><th scope="row">Board size</th><td>0</td></tr><tr data-step="14"><td>14</td><th scope="row">After exit</th><td>88 peak arena units · 88 released · 0 live</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>2626c909ece974be736cb2231e66c50fc178031928e96a0e173e5f4b9023cef5</dd></dl>
+    </details>
+    </article><article data-case="heap2" data-stamp="858e1df92c83fbaa945a5654b7a337d820ae3452a0599baac12282dec5b49e11">
+    <h3>Heap · Ring size 2</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(2)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Heap · Ring size 2</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Storage and returned values</th></tr></thead>
+        <tbody><tr data-step="6"><td>6</td><th scope="row">Push 10</th><td>Ring slot 0 holds 10. · 52 live arena units</td></tr><tr data-step="7"><td>7</td><th scope="row">Push 20</th><td>Ring slot 1 holds 20. · 52 live arena units</td></tr><tr data-step="8"><td>8</td><th scope="row">Save 10</th><td>The Board now owns one entry named first. · 52 live arena units</td></tr><tr data-step="9"><td>9</td><th scope="row">Push 30</th><td>Ring slot 0 replaces 10. · 52 live arena units</td></tr><tr data-step="10"><td>10</td><th scope="row">Read Ring</th><td>[20, 30]</td></tr><tr data-step="11"><td>11</td><th scope="row">Pop</th><td>Ring slot 1 releases 20. · 67 live arena units</td></tr><tr data-step="12"><td>12</td><th scope="row">Read first</th><td>The Board still returns 10.</td></tr><tr data-step="13"><td>13</td><th scope="row">Delete first</th><td>The Board releases its entry. · 75 live arena units</td></tr><tr data-step="14"><td>14</td><th scope="row">Board size</th><td>0</td></tr><tr data-step="14"><td>14</td><th scope="row">After exit</th><td>83 peak arena units · 83 released · 0 live</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>17226fe725980973884026461f437be1690890b85704d30a8888a03f5ecf7d3b</dd></dl>
+    </details>
+    </article><article data-case="tree3" data-stamp="ef6ccdb8095d5bcffddc23a3b5c7ca427b3adc979f89fb57e1aaa429e5771bd8">
+    <h3>Tree · Ring size 3</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(3)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Tree · Ring size 3</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Storage and returned values</th></tr></thead>
+        <tbody><tr data-step="6"><td>6</td><th scope="row">Push 10</th><td>Ring slot 0 holds 10. · 57 live arena units</td></tr><tr data-step="7"><td>7</td><th scope="row">Push 20</th><td>Ring slot 1 holds 20. · 57 live arena units</td></tr><tr data-step="8"><td>8</td><th scope="row">Save 10</th><td>The Board now owns one entry named first. · 57 live arena units</td></tr><tr data-step="9"><td>9</td><th scope="row">Push 30</th><td>Ring slot 2 fills. No value leaves. · 57 live arena units</td></tr><tr data-step="10"><td>10</td><th scope="row">Read Ring</th><td>[10, 20, 30]</td></tr><tr data-step="11"><td>11</td><th scope="row">Pop</th><td>Ring slot 0 releases 10. · 72 live arena units</td></tr><tr data-step="12"><td>12</td><th scope="row">Read first</th><td>The Board still returns 10.</td></tr><tr data-step="13"><td>13</td><th scope="row">Delete first</th><td>The Board releases its entry. · 80 live arena units</td></tr><tr data-step="14"><td>14</td><th scope="row">Board size</th><td>0</td></tr><tr data-step="14"><td>14</td><th scope="row">After exit</th><td>88 peak arena units · 88 released · 0 live</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>fbb27ba7221a6ecd617c1a7f442ac447de7b06dbbfdb17cebeac2d421a96f041</dd></dl>
+    </details>
+    </article><article data-case="slab3" data-stamp="b66b5c7288470e614056a78f3487ce91552f1129d0379fc4efc0ca55f7de7860">
+    <h3>Slab · Ring size 3</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(3)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Slab · Ring size 3</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Storage and returned values</th></tr></thead>
+        <tbody><tr data-step="6"><td>6</td><th scope="row">Push 10</th><td>Ring slot 0 holds 10. · 57 live arena units</td></tr><tr data-step="7"><td>7</td><th scope="row">Push 20</th><td>Ring slot 1 holds 20. · 57 live arena units</td></tr><tr data-step="8"><td>8</td><th scope="row">Save 10</th><td>The Board now owns one entry named first. · 57 live arena units</td></tr><tr data-step="9"><td>9</td><th scope="row">Push 30</th><td>Ring slot 2 fills. No value leaves. · 57 live arena units</td></tr><tr data-step="10"><td>10</td><th scope="row">Read Ring</th><td>[10, 20, 30]</td></tr><tr data-step="11"><td>11</td><th scope="row">Pop</th><td>Ring slot 0 releases 10. · 72 live arena units</td></tr><tr data-step="12"><td>12</td><th scope="row">Read first</th><td>The Board still returns 10.</td></tr><tr data-step="13"><td>13</td><th scope="row">Delete first</th><td>The Board releases its entry. · 80 live arena units</td></tr><tr data-step="14"><td>14</td><th scope="row">Board size</th><td>0</td></tr><tr data-step="14"><td>14</td><th scope="row">After exit</th><td>88 peak arena units · 88 released · 0 live</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>86062390c2f85b36b27f50d5ca528f40deb4366894eb87df5ac05f1d43bda6b2</dd></dl>
+    </details>
+    </article><article data-case="fixed_slab3" data-stamp="702100bec96600e58218bd633e3221884073871cbc36ed9ca9445e7e15546498">
+    <h3>Fixed slab · Ring size 3</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(3)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Fixed slab · Ring size 3</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Storage and returned values</th></tr></thead>
+        <tbody><tr data-step="6"><td>6</td><th scope="row">Push 10</th><td>Ring slot 0 holds 10. · 57 live arena units</td></tr><tr data-step="7"><td>7</td><th scope="row">Push 20</th><td>Ring slot 1 holds 20. · 57 live arena units</td></tr><tr data-step="8"><td>8</td><th scope="row">Save 10</th><td>The Board now owns one entry named first. · 57 live arena units</td></tr><tr data-step="9"><td>9</td><th scope="row">Push 30</th><td>Ring slot 2 fills. No value leaves. · 57 live arena units</td></tr><tr data-step="10"><td>10</td><th scope="row">Read Ring</th><td>[10, 20, 30]</td></tr><tr data-step="11"><td>11</td><th scope="row">Pop</th><td>Ring slot 0 releases 10. · 77 live arena units</td></tr><tr data-step="12"><td>12</td><th scope="row">Read first</th><td>The Board still returns 10.</td></tr><tr data-step="13"><td>13</td><th scope="row">Delete first</th><td>The Board releases its entry. · 85 live arena units</td></tr><tr data-step="14"><td>14</td><th scope="row">Board size</th><td>0</td></tr><tr data-step="14"><td>14</td><th scope="row">After exit</th><td>93 peak arena units · 93 released · 0 live</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>3f56a1c4eb27a128fc4774d56748aa7e6aecda455c9bccd2a12784354b9ee0f2</dd></dl>
+    </details>
+    </article><article data-case="heap3" data-stamp="e7c097cb80496f61bf37ff7520de7fb32ebe0519de729a33566196d3990fc591">
+    <h3>Heap · Ring size 3</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(3)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Heap · Ring size 3</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Storage and returned values</th></tr></thead>
+        <tbody><tr data-step="6"><td>6</td><th scope="row">Push 10</th><td>Ring slot 0 holds 10. · 57 live arena units</td></tr><tr data-step="7"><td>7</td><th scope="row">Push 20</th><td>Ring slot 1 holds 20. · 57 live arena units</td></tr><tr data-step="8"><td>8</td><th scope="row">Save 10</th><td>The Board now owns one entry named first. · 57 live arena units</td></tr><tr data-step="9"><td>9</td><th scope="row">Push 30</th><td>Ring slot 2 fills. No value leaves. · 57 live arena units</td></tr><tr data-step="10"><td>10</td><th scope="row">Read Ring</th><td>[10, 20, 30]</td></tr><tr data-step="11"><td>11</td><th scope="row">Pop</th><td>Ring slot 0 releases 10. · 72 live arena units</td></tr><tr data-step="12"><td>12</td><th scope="row">Read first</th><td>The Board still returns 10.</td></tr><tr data-step="13"><td>13</td><th scope="row">Delete first</th><td>The Board releases its entry. · 80 live arena units</td></tr><tr data-step="14"><td>14</td><th scope="row">Board size</th><td>0</td></tr><tr data-step="14"><td>14</td><th scope="row">After exit</th><td>88 peak arena units · 88 released · 0 live</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>6b949d3cf99be1d1451031b3b10acfbdfacf3586f99399d64b981793274212a9</dd></dl>
+    </details>
+    </article>
+    </section>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/mcu-stm32h7.html"><span class="dir">← Previous</span><span class="title">STM32H7 · Smooth three consecutive readings</span></a><a class="next" href="../guides/observability-otel.html"><span class="dir">Next →</span><span class="title">Trace a build and its executable</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#visual-architecture-scoped-arenas-and-swappable-backends">Visual Architecture: Scoped Arenas and Swappable Backends</a></li><li class="lvl2"><a href="#what-mem-limit-bounds">What mem.limit Bounds</a></li><li class="lvl2"><a href="#what-are-ring-and-board">What Are Ring and Board?</a></li><li class="lvl2"><a href="#swapping-memory-backends-and-disk-spill-pkg-toml">Swapping Memory Backends and Disk Spill (pkg.toml)</a></li><li class="lvl2"><a href="#deployment-overrides-cluster-toml">Deployment Overrides (cluster.toml)</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#follow-two-orders-across-a-scope">Follow two orders across a scope</a></li><li class="lvl2"><a href="#lower-the-budget-and-retry">Lower the budget and retry</a></li><li class="lvl3"><a href="#read-the-profile">Read the profile</a></li><li class="lvl2"><a href="#choose-a-storage-policy">Choose a storage policy</a></li><li class="lvl2"><a href="#keep-recent-readings-and-remember-the-first-one">Keep recent readings and remember the first one</a></li><li class="lvl3"><a href="#choose-where-a-dependency-allocates">Choose where a dependency allocates</a></li><li class="lvl3"><a href="#what-happens-when-memory-fills-up">What happens when memory fills up?</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
+  <script type="module" src="../assets/replay.js"></script>
 </body>
 </html>

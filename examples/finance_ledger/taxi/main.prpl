@@ -1,0 +1,72 @@
+// Input is the verified, line-aligned projection produced by yellow_taxi.
+// Compare recorded cents only. Missing fields are never inferred from totals.
+fn whole(value: text): int {
+    let n = int(value) or exit `Invalid projected integer`
+    assert(n >= -1000000000 && n <= 1000000000, `Invalid projected range`)
+    return n
+}
+
+@allow_mutation(`sum only complete sets of fee components`)
+fn compare(fields: text[], total: int): { bucket: int, delta: int } {
+    let mut due = 0
+    for i in 3..fields.len {
+        if fields[i] == `?` { return { bucket: 3, delta: 0 } }
+        due += whole(fields[i])
+    }
+    let delta = total - due
+    let bucket = delta < 0? 4: delta > 0? 5: 6
+    return { bucket: bucket, delta: delta }
+}
+
+fn report(start: int, hours: int[], sums: int[]) {
+    assert(sums[0] == sums[3] + sums[4] + sums[5] + sums[6], `Fare classifications disagree`)
+    print(`fares`, start, sums[0], sums[1], sums[2], sums[3], sums[4], sums[5], sums[6], sums[7], sums[8])
+    for h in 0..744 {
+        let i = h * 4
+        if hours[i] == 0 {
+            print(`missing`, start + h)
+        } else {
+            print(`hour`, start + h, hours[i], hours[i + 1], hours[i + 2], hours[i + 3])
+        }
+    }
+}
+
+@allow_mutation(`keep one month of counters outside the input loop`)
+fn summarize(path: text, start: int, width: int) {
+    let mut hours: int[] = fill(2976, 0)
+    let mut sums: int[] = fill(9, 0)
+    for block in read_chunks(path, 65536) or exit `Cannot read taxi projection` {
+        for raw in block.trim().split(`\n`) {
+            let fields = raw.split(`|`)
+            assert(fields.len == width, `Wrong fare schema`)
+            assert(sums[0] < 10000000, `Unexpected partition size`)
+            let total = whole(fields[2])
+            let fare = compare(fields, total)
+            sums[0] += 1
+            sums[1] += total
+            if total < 0 { sums[2] += 1 }
+            sums[fare.bucket] += 1
+            sums[7] += fare.delta
+
+            let zone = whole(fields[1])
+            assert(zone >= 1 && zone <= 265, `Invalid zone`)
+            let offset = whole(fields[0]) - start
+            if offset < 0 || offset >= 744 {
+                sums[8] += 1
+                skip
+            }
+            let index = offset * 4
+            hours[index] += 1
+            if zone == 132 { hours[index + 1] += 1 }
+            if zone == 138 { hours[index + 2] += 1 }
+            if zone == 161 { hours[index + 3] += 1 }
+        }
+    }
+    report(start, hours, sums)
+}
+
+export fn main(args: text[]) {
+    if args.len != 2 { exit `Supply December 2024 then January 2025 projections` }
+    summarize(args[0], 481392, 11)
+    summarize(args[1], 482136, 12)
+}

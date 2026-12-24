@@ -1,0 +1,23 @@
+[package]
+name = "uart_console"
+version = "0.1.0"
+license = "MIT"
+level = 3
+description = "A length-delimited sampling interval console with a replaceable byte transport."
+
+[capabilities]
+ffi = true
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[build]
+board = "../../../boards/esp32c61_devkitc1_v2.toml"
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "fixed_slab"
+spill_policy = "forbid"
+
+[spell]
+extra_words = ["uart"]

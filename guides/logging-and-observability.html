@@ -4,22 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Structured Logging and Observability (OTel) — PRPL Docs</title>
+  <title>Find the request behind a log entry — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/logging-and-observability.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body data-prefix="../">
+<body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="../docs.html">Documentation</a>
-      <a href="../language/index.html">Language Book</a>
-      <a href="../examples/README.html">Examples</a>
-      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">Benchmarks</a>
-      <a href="../guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="../index.html">Overview</a></li>
-<li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
-<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
-<li><a href="../guides/logging-and-observability.html" class="active">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/logging-and-observability.html" class="active" aria-current="page">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
-<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,80 +108,65 @@
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
-<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="../internals/index.html">Internals Index</a></li>
-<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Structured Logging and Observability (OTel)</strong></div>
-<h1 id="structured-logging-and-observability-otel">Structured Logging and Observability (OTel)</h1>
-<p>PRPL provides built-in structured JSON logging, automatic OpenTelemetry (OTel) spans, and native OTLP telemetry.</p>
-<h2 id="1-structured-json-logging">1. Structured JSON Logging</h2>
-<p>PRPL HTTP servers emit structured newline-delimited JSON logs (<code>level</code>, <code>time</code>, <code>msg</code>, <code>trace_id</code>).</p>
-<p>For application logs, format structured records with <code>std/json</code> and <code>std/time</code>:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvanNvbmAKdXNlIGBzdGQvdGltZWAKCmZuIGxvZ19ldmVudChsZXZlbDogdGV4dCwgbXNnOiB0ZXh0LCByZXFfaWQ6IHRleHQpIHsKICAgIGxldCBlbnRyeSA9IHsKICAgICAgICB0c19tczogdGltZS51dGNfbm93X21zKCksCiAgICAgICAgbGV2ZWw6IGxldmVsLAogICAgICAgIG1zZzogbXNnLAogICAgICAgIHJlcXVlc3RfaWQ6IHJlcV9pZCwKICAgIH0KICAgIHByaW50KGpzb24uZm9ybWF0KGVudHJ5KSkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
-<span class="tok-kw">use</span> <span class="tok-str">`std/time`</span>
-
-<span class="tok-kw">fn</span> log_event(level: <span class="tok-ty">text</span>, msg: <span class="tok-ty">text</span>, req_id: <span class="tok-ty">text</span>) {
-    <span class="tok-kw">let</span> entry <span class="tok-op">=</span> {
-        ts_ms: time.utc_now_ms(),
-        level: level,
-        msg: msg,
-        request_id: req_id,
-    }
-    <span class="tok-bi">print</span>(json.format(entry))
-}</code></pre></div>
-<h2 id="2-automatic-opentelemetry-spans-span">2. Automatic OpenTelemetry Spans (<code>@span</code>)</h2>
-<p>Attach <code> @span(`name`) </code> to any function or HTTP handler:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHNwYW4oYG9yZGVycy5jcmVhdGVgKQpAcG9zdChgL29yZGVyc2ApCmZuIGNyZWF0ZV9vcmRlcihyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5qc29uKDIwMSwgeyBvazogdHJ1ZSB9KQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@span</span>(<span class="tok-str">`orders.create`</span>)
-<span class="tok-dec">@post</span>(<span class="tok-str">`/orders`</span>)
-<span class="tok-kw">fn</span> create_order(req: record): record {
-    <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, { ok: <span class="tok-kw">true</span> })
-}</code></pre></div>
-<p>Enable OTel export in <code>pkg.toml</code> or via environment variables:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[otel]
-mode = &quot;json&quot;</code></pre></div>
-<p>Every completed span records:</p>
-<ul>
-<li><code>trace_id</code>, <code>span_id</code>, and <code>parent_span_id</code> (W3C <code>traceparent</code> compatible)</li>
-<li><code>duration_ns</code>, <code>rss_bytes</code>, <code>rss_peak_bytes</code>, and <code>arena_resets</code></li>
-<li>JSON-escaped span names and node IDs.</li>
-</ul>
-<h2 id="3-request-tracing-across-services-x-request-id-traceparent">3. Request Tracing Across Services (<code>x-request-id</code> + <code>traceparent</code>)</h2>
-<p>Forward <code>x-request-id</code> (RFC 9562 UUIDv7 via <code>iso.uuid_v7()</code>) and <code>traceparent</code> on outbound <code>http.fetch</code> calls so traces stay connected end to end.</p>
-<p>See <code>examples/opencode_server/provider/lib.prpl</code> for a full working production example.</p>
-<h2 id="4-production-otlp-promql-engine-examples-observability-otlp">4. Production OTLP + PromQL Engine (<code>examples/observability_otlp</code>)</h2>
-<p>PRPL ships a full 3-package OTLP + PromQL observability engine running inside a 64 MB memory budget:</p>
-<ul>
-<li>Ingests real wire-format OTLP protobuf metrics (<code>/v1/metrics</code>), logs (<code>/v1/logs</code>), traces (<code>/v1/traces</code>), and Prometheus text lines.</li>
-<li>Evaluates PromQL instant, range, subquery, and <code>{label=&quot;val&quot;}</code> queries.</li>
-<li>Supports disaster-recovery snapshots and cold-restart recovery.</li>
-</ul>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/language-comparison.html"><span class="dir">← Previous</span><span class="title">Choosing PRPL for a data tool</span></a><a class="next" href="../guides/memory-and-cluster.html"><span class="dir">Next →</span><span class="title">Memory Model &amp; Backends</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Find the request behind a log entry</strong></div>
+<h1 id="find-the-request-behind-a-log-entry">Find the request behind a log entry</h1>
+<p>Follow <a href="http-services.html">Serve a typed HTTP request</a> first.</p>
+<p>The compiled server writes both structured logs and timed spans to <code>search.jsonl</code> through standard error.</p>
+<p>A log tells you what the handler accepted. A span tells you how long the handler ran.</p>
+<h2 id="find-the-two-accepted-searches">Find the two accepted searches</h2>
+<p>The handler records only the validated page size.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre><code class="lang-prpl"><span class="tok-kw">let</span> _ <span class="tok-op">=</span> log.info(<span class="tok-str">`search.accepted`</span>, { limit: limit })</code></pre></div>
+<p>Read the file with a text editor or use <code>jq</code> from the directory where you started the server.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">jq <span class="tok-op">-c</span> &#x27;select(.msg == &quot;search.accepted&quot;) | [.msg,.limit]&#x27; search.jsonl</code></pre></div>
+<p>The five requests produce two matching log entries.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[&quot;search.accepted&quot;,2]
+[&quot;search.accepted&quot;,10]</code></pre></div>
+<p>The duplicate page size returns before the log call. The two POST requests use a different handler.</p>
+<p>The VM writes these application logs to standard output. The example uses the standalone binary for request tracing.</p>
+<h2 id="match-a-log-to-its-span">Match a log to its span</h2>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">jq <span class="tok-op">-c</span> &#x27;select(.msg == &quot;search.accepted&quot; or .name == &quot;http.GET /search&quot;) | [.trace_id,.span_id,.duration_ns]&#x27; search.jsonl</code></pre></div>
+<p>Look for the same <code>trace_id</code> and <code>span_id</code> on a log and a timed record.</p>
+<p>The log has no duration, so the last column shows <code>null</code>. The handler span reports nanoseconds.</p>
+<p>The second accepted search has its own trace ID. Look at <a href="observability-otel.html">parent spans</a> to follow nested calls.</p>
+<h2 id="follow-an-upstream-call">Follow an upstream call</h2>
+<p>The native gateway in <code>examples/gateway/server.prpl</code> names its calls <code>gateway.failover</code> and <code>gateway.forward</code>.</p>
+<p>With tracing enabled, a valid version 00 <code>traceparent</code> supplies the trace and parent IDs.</p>
+<p>Malformed or repeated headers start a fresh trace. Each forwarded lookup carries the active span as its parent.</p>
+<p>The separate <code>x-request-id</code> identifies the lookup for the application.</p>
+<p>Keep request bodies, authorization values and cookies out of log fields.</p>
+<p>The gateway benchmark tests a synthetic private value and verifies its absence from captured traces.</p>
+<p>The test covers the example&#x27;s selected fields. Review your own application fields before sharing a capture.</p>
+<p>The local JSON lines are useful without a collector.</p>
+<p>For a separate ingestion example, inspect <code>examples/observability_otlp</code> and its fixtures.</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/incremental-native-builds.html"><span class="dir">← Previous</span><span class="title">Rebuild a native workspace</span></a><a class="next" href="../guides/mcu-ch32v003.html"><span class="dir">Next →</span><span class="title">CH32V003 · Calculate a duty cycle</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-structured-json-logging">1. Structured JSON Logging</a></li><li class="lvl2"><a href="#2-automatic-opentelemetry-spans-span">2. Automatic OpenTelemetry Spans (@span)</a></li><li class="lvl2"><a href="#3-request-tracing-across-services-x-request-id-traceparent">3. Request Tracing Across Services (x-request-id + traceparent)</a></li><li class="lvl2"><a href="#4-production-otlp-promql-engine-examples-observability-otlp">4. Production OTLP + PromQL Engine (examples/observability_otlp)</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#find-the-two-accepted-searches">Find the two accepted searches</a></li><li class="lvl2"><a href="#match-a-log-to-its-span">Match a log to its span</a></li><li class="lvl2"><a href="#follow-an-upstream-call">Follow an upstream call</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

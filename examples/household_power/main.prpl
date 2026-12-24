@@ -1,0 +1,279 @@
+use `std/text`
+use `std/fft`
+use `std/math`
+use `std/array` as num
+
+fn digit(value: text, at: int): int {
+    let code = text.byte_at(value, at) - 48
+    assert(code >= 0 && code <= 9, `expected a decimal digit`)
+    return code
+}
+
+fn digits(value: text): int {
+    let n = text.byte_len(value)
+    assert(n > 0 && n <= 6, `invalid integer width`)
+    for i in 0..n { assert(digit(value, i) <= 9) }
+    return int(value)
+}
+
+fn day_number(value: text): int {
+    let fields = value.split(`/`)
+    assert(fields.len == 3 && fields[2].len == 4, `invalid day`)
+    let d = digits(fields[0])
+    let m = digits(fields[1])
+    let y = digits(fields[2])
+    assert(y > 0 && m >= 1 && m <= 12, `invalid calendar month`)
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+    let feb = leap? 29: 28
+    let limits = [31, feb, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    assert(d >= 1 && d <= limits[m - 1], `invalid calendar date`)
+    return y * 10000 + m * 100 + d
+}
+
+fn slot(value: text): int {
+    assert(value.len == 8 && text.byte_at(value, 2) == 58 && value.ends_with(`:00`), `expected a minute timestamp`)
+    let h = digit(value, 0) * 10 + digit(value, 1)
+    let m = digit(value, 3) * 10 + digit(value, 4)
+    assert(h < 24 && m < 60, `invalid clock time`)
+    return h * 60 + m
+}
+
+@allow_mutation(`convert the three decimal places directly to thousandths`)
+fn thousandths(value: text): int {
+    let n = text.byte_len(value)
+    assert(n >= 5 && n <= 10 && text.byte_at(value, n - 4) == 46, `expected three decimal places`)
+    let mut result = 0
+    for i in 0..n {
+        if i != n - 4 { result = result * 10 + digit(value, i) }
+    }
+    return result
+}
+
+fn submeter(value: text): int {
+    let scaled = thousandths(value)
+    assert(scaled % 1000 == 0, `expected whole watt-hours`)
+    return div(scaled, 1000) * 60
+}
+
+fn missing(fields: text[]): bool {
+    for i in 2..9 {
+        if fields[i] == `` || fields[i] == `?` { return true }
+    }
+    return false
+}
+
+@allow_mutation(`advance through irregular batches without looking past the current minute`)
+fn causal(samples: int[], days: int, width: int, batches: int[]): float[] {
+    let mut state = fill(width + 1, 0)
+    let mut output = fill(samples.len, 0.0)
+    let mut position = 0
+    let mut part = 0
+    for position < samples.len {
+        let extent = batches[part % batches.len]
+        assert(extent > 0, `empty filter batch`)
+        let next = position + extent
+        let end = next < samples.len? next: samples.len
+        for i in position..end {
+            let index = i % width
+            state[width] += samples[i] - state[index]
+            state[index] = samples[i]
+            let count = i < width? i + 1: width
+            output[i] = float(state[width]) / float(count * days)
+        }
+        position = end
+        part += 1
+    }
+    return output
+}
+
+fn retrospective(samples: int[], days: int, width: int): float[] {
+    let radius = div(width, 2)
+    let prefix = num.values(num.cumsum(num.array([0, ...samples]), 0))
+    let result = for i in 0..samples.len {
+        let lo = i < radius? 0: i - radius
+        let hi = i + radius + 1 > samples.len? samples.len: i + radius + 1
+        yield float(prefix[hi] - prefix[lo]) / float(days * (hi - lo))
+    }
+    return result
+}
+
+type Spectrum = { real: float[], imag: float[], order: int[], dc: float }
+
+fn square(x: float): float { return x * x }
+
+fn spectrum(samples: float[]): Spectrum {
+    let n = samples.len
+    let dc = sum(samples) / float(n)
+    let centered = for x in samples { yield x - dc }
+    let bins = fft.rfft(centered)
+    let scores = for k in 1..bins.real.len {
+        let weight = 2 * k == n? 1.0: 2.0
+        yield -weight * (square(bins.real[k]) + square(bins.imag[k])) / float(n)
+    }
+    let order = num.values(num.argsort(num.array(scores), 0))
+    let ranked = for index in order { yield index + 1 }
+    let energy = square(dc) * float(n) - sum(scores)
+    let time = num.values(num.dot(num.array(samples), num.array(samples)))[0]
+    assert(math.abs(energy - time) <= 0.0000000001 + time * 0.0000000002, `spectral energy mismatch`)
+    print(`spectrum`, dc, time, energy)
+    print(`rank`, ranked)
+    return { real: bins.real, imag: bins.imag, order: ranked, dc: dc }
+}
+
+fn reconstruct(samples: float[], bins: Spectrum, keep: int) {
+    let priority = num.values(num.argsort(num.array(bins.order), 0))
+    let real = for i in 0..bins.real.len { yield i > 0 && priority[i - 1] < keep? bins.real[i]: 0.0 }
+    let imag = for i in 0..bins.imag.len { yield i > 0 && priority[i - 1] < keep? bins.imag[i]: 0.0 }
+    let filtered = fft.irfft(real, imag, samples.len)
+    let restored = for value in filtered { yield value + bins.dc }
+    let errors = for i in 0..samples.len { yield math.abs(samples[i] - restored[i]) }
+    let delta = num.array(errors)
+    let residual = num.values(num.dot(delta, delta))[0]
+    let worst = num.values(num.max(delta, 0))[0]
+    if keep == bins.order.len { assert(worst < 0.000001, `reconstruction exceeds one microwatt`) }
+    print(`model`, keep, residual, worst, restored)
+}
+
+fn signal_report(profile: int[], days: int, width: int) {
+    let live = causal(profile, days, width, [1, 13, 144, 7, 65])
+    assert(live == causal(profile, days, width, [profile.len]), `batch boundary changed the moving average`)
+    print(`live`, width, live)
+    print(`retrospective`, retrospective(profile, days, width))
+    let samples = for total in profile { yield float(total) / float(days) }
+    let bins = spectrum(samples)
+    for keep in [0, 1, 2, 5, 10, 25, 50, 100, 250, 500, 720] {
+        reconstruct(samples, bins, keep)
+    }
+}
+
+fn events(samples: int[]): int[] {
+    let fast = causal(samples, 1, 5, [3, 10, 4])
+    let slow = causal(samples, 1, 15, [1, 6, 12])
+    let high = for i in 0..samples.len { yield i >= 19 && fast[i] - slow[i - 5] >= 600.0 }
+    let alarms = for i in 19..samples.len {
+        if high[i] && !high[i - 1] { yield i }
+    }
+    return alarms
+}
+
+fn detection(clean: int[], baseline: int[], step: int): int {
+    let changed = for i in 0..clean.len { yield i >= 180? clean[i] + step: clean[i] }
+    let alarms = events(changed)
+    for alarm in alarms {
+        if alarm >= 180 && alarm < 195 && !baseline.contains(alarm) { return alarm - 180 }
+    }
+    return -1
+}
+
+fn inject(current: int[], width: int, date: int, previous: int, count: int) {
+    if width == 0 || date != 20101126 || previous != 1262 || count != 1263 { return }
+    let clean = current[..360]
+    let baseline = events(clean)
+    let steps = [300, 600, 1200, 2400]
+    let delays = for step in steps { yield detection(clean, baseline, step) }
+    print(`detector`, baseline.len, delays)
+}
+
+fn report(profile: int[], days: int, rows: int, rejected: int, energy: int[], width: int) {
+    assert(rows > 0, `missing readings`)
+    print(`rows`, rows, rejected, rows - rejected, days)
+    print(`watt_minutes`, energy[0], energy[1], energy[2], energy[3], energy[0] - energy[1] - energy[2] - energy[3])
+    if days == 0 { return }
+    let series = num.array(profile)
+    let peak = num.values(num.argmax(series, 0))[0]
+    let trough = num.values(num.argmin(series, 0))[0]
+    print(`profile`, days, trough, peak, profile[peak])
+    print(`sums`, profile)
+    if width > 0 { signal_report(profile, days, width) }
+}
+
+fn check_header(line: text) {
+    assert(line == `Date;Time;Global_active_power;Global_reactive_power;Voltage;Global_intensity;Sub_metering_1;Sub_metering_2;Sub_metering_3`, `unexpected meter header`)
+}
+
+fn show_missing(selected: int, date: int, rows: int, minute: int) {
+    if selected == -1 { print(`gap`, date, rows, minute) }
+    if selected == date { print(`missing`, rows, minute) }
+}
+
+type Power = { watts: int, a: int, b: int, c: int }
+
+fn decode(fields: text[]): Power {
+    for i in 3..6 { assert(thousandths(fields[i]) >= 0) }
+    return { watts: thousandths(fields[2]), a: submeter(fields[6]), b: submeter(fields[7]), c: submeter(fields[8]) }
+}
+
+fn reading(fields: text[], selected: int, date: int, rows: int, minute: int): Power {
+    let power = decode(fields)
+    let { watts, a, b, c } = power
+    if selected == -1 { print(`cell`, date, rows, minute, watts, a, b, c) }
+    if selected == date { print(`reading`, rows, minute, watts, a, b, c, watts - a - b - c) }
+    return power
+}
+
+fn parse(line: text): text[] {
+    let fields = line.split(`;`)
+    assert(fields.len == 9, `expected nine fields`)
+    return fields
+}
+
+@allow_mutation(`keep one day and a running minute profile across file blocks`)
+fn analyze(path: text, block: int, selected: int, width: int) {
+    let mut profile = fill(1440, 0)
+    let mut current = fill(1440, 0)
+    let mut date = 0
+    let mut previous = -1
+    let mut complete = 0
+    let mut count = 0
+    let mut rows = -1
+    let mut rejected = 0
+    let mut energy = fill(4, 0)
+    for chunk in read_chunks(path, block) or exit `cannot open meter readings` {
+        for raw in chunk.trim().split(`\n`) {
+            rows += 1
+            let line = raw.trim()
+            if rows == 0 {
+                check_header(line)
+                skip
+            }
+            let fields = parse(line)
+            let day = day_number(fields[0])
+            let minute = slot(fields[1])
+            if day != date {
+                assert(day > date, `days must be in order`)
+                date = day
+                previous = -1
+                count = 0
+            }
+            assert(minute > previous, `duplicate or out-of-order minute`)
+            previous = minute
+            if missing(fields) {
+                rejected += 1
+                show_missing(selected, date, rows, minute)
+                skip
+            }
+            let { watts, a, b, c } = reading(fields, selected, date, rows, minute)
+            current[minute] = watts
+            count += 1
+            energy[0] += watts
+            energy[1] += a
+            energy[2] += b
+            energy[3] += c
+            let size = count == 1440? 1440: 0
+            for i in 0..size { profile[i] += current[i] }
+            if count == 1440 { complete += 1 }
+        }
+    }
+    report(profile, complete, rows, rejected, energy, width)
+    if complete > 0 { inject(current, width, date, previous, count) }
+}
+
+export fn main(args: text[]) {
+    if args.len < 3 || args.len > 4 { exit `supply meter file, block size in bytes and YYYYMMDD, all or 0` }
+    let block = digits(args[1])
+    assert(block >= 1024, `use a block size of at least 1024 bytes`)
+    let selected = args[2] == `all`? -1: int(args[2])
+    let width = args.len == 4? digits(args[3]): 0
+    assert(args.len == 3 || (width >= 1 && width <= 1439 && width % 2 == 1), `use an odd window from 1 to 1439`)
+    analyze(args[0], block, selected, width)
+}

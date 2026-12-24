@@ -1,0 +1,4 @@
+[package]
+name = "agent_workspace"
+version = "0.1.0"
+level = 2

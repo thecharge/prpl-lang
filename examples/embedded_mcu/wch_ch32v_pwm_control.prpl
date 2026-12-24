@@ -1,14 +1,13 @@
 // Bare-metal WCH CH32V003 / CH32V307 (RISC-V32) bounded PWM duty ramp controller.
 // Zero heap, zero OS syscalls, deterministic fixed_slab execution.
 fn duty_cycle_permille(step: int, total_steps: int): int {
-    if total_steps <= 0 {
+    if total_steps <= 0 || step <= 0 {
         return 0
     }
-    let raw = div(step * 1000, total_steps)
-    if raw > 1000 {
+    if step >= total_steps {
         return 1000
     }
-    return raw
+    return div(step * 1000, total_steps)
 }
 
 fn main() {

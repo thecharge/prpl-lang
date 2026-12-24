@@ -1,15 +1,29 @@
+use `std/fs`
 use `std/json`
 use `std/map`
 
+fn fixture(path: text, name: text): text {
+    if path != `` {
+        return path
+    }
+    let local = `data/{name}`
+    if fs.exists(local) {
+        return local
+    }
+    return `examples/finance_ledger/data/{name}`
+}
+
 fn main() {
-    let fx_path = env(`FINANCE_FX_PATH`) or `examples/finance_ledger/data/ecb_fx_rates.json`
-    let inv_path = env(`FINANCE_INV_PATH`) or `examples/finance_ledger/data/invoices.json`
-    let rounds = int(env(`FINANCE_ROUNDS`) or `1`) or 1
-    let fx_raw = read(fx_path) or return
-    let inv_raw = read(inv_path) or return
-    let fx_doc = json.decode(`{fx_raw}`) or {}
-    let rates = map.get(fx_doc, `rates`) or {}
-    let invoices = json.decode(`{inv_raw}`) or []
+    let fx_path = fixture(env(`FINANCE_FX_PATH`) or ``, `ecb_fx_rates.json`)
+    let inv_path = fixture(env(`FINANCE_INV_PATH`) or ``, `invoices.json`)
+    let rounds = int(env(`FINANCE_ROUNDS`) or `1`) or exit `Invalid round count`
+    let fx_raw = read(fx_path) or exit `Cannot read {fx_path}`
+    let inv_raw = read(inv_path) or exit `Cannot read {inv_path}`
+    let fx_doc = json.decode(`{fx_raw}`) or exit `Invalid rates document`
+    let base = map.get(fx_doc, `base`) or exit `Missing rate base`
+    if base != `EUR` { exit `Expected EUR base` }
+    let rates = map.get(fx_doc, `rates`) or exit `Missing rates`
+    let invoices = json.decode(`{inv_raw}`) or exit `Invalid invoice document`
     let summary = reconcile_ledger(invoices, rates, rounds)
     print(json.format(summary))
 }

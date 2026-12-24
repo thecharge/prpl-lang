@@ -40,7 +40,7 @@ fn persist_state_to_disk() {
     }
     let snapshot = json.format({ sessions: sess_map, messages: msg_map })
     let state_path = fs.safe_path(dir, `state.json`) or return
-    let _ = write(state_path, snapshot)
+    let _ = write(state_path, snapshot, `atomic`)
 }
 
 fn restore_state_from_disk() {
@@ -80,6 +80,33 @@ fn put_idempotency(key: text, val: text) {
     board.put(idempotency, key, val)
 }
 
+fn complete_log(raw: text): text {
+    if raw == `` || raw.ends_with(`\n`) { return raw }
+    let lines = text.split(raw, `\n`)
+    if len(lines) < 2 { return `` }
+    let complete = text.join(lines[..len(lines) - 1], `\n`)
+    return `{complete}\n`
+}
+
+fn log_window(previous: text, line: text): text {
+    let joined = `{previous}{line}\n`
+    if text.byte_len(joined) <= 65536 { return joined }
+    let lines = text.split(previous, `\n`)
+    let mut size = text.byte_len(line) + 1
+    let mut start = len(lines) - 1
+    for i in 1..len(lines) {
+        size = size + text.byte_len(lines[len(lines) - i - 1]) + 1
+        if size <= 65536 { start = start - 1 }
+    }
+    let retained = text.join(lines[start..], `\n`)
+    return `{retained}{line}\n`
+}
+
+fn previous_log(path: text): text {
+    let prior = read(path) or return ``
+    return complete_log(`{prior}`)
+}
+
 fn append_ndjson_log(sid: text, entry: record) {
     let dir = env(`OPENCODE_DATA_DIR`) or ``
     if len(dir) == 0 {
@@ -87,14 +114,13 @@ fn append_ndjson_log(sid: text, entry: record) {
     }
     let log_path = fs.safe_path(dir, `history_{sid}.ndjson`) or return
     let key = `ndjson:{sid}`
-    let prev = board.get(events_log, key) or ``
-    let line = json.format(entry)
-    let mut next = `{line}\n`
-    if len(prev) > 0 && len(prev) < 65536 {
-        next = `{prev}{line}\n`
+    let mut prev = board.get(events_log, key) or ``
+    if prev == `` {
+        prev = previous_log(log_path)
     }
+    let next = log_window(prev, json.format(entry))
+    write(log_path, next, `atomic`) or return
     board.put(events_log, key, next)
-    let _ = write(log_path, next)
 }
 
 fn read_full_ndjson_log(sid: text): text {
@@ -105,12 +131,10 @@ fn read_full_ndjson_log(sid: text): text {
     let log_path = fs.safe_path(dir, `history_{sid}.ndjson`) or return ``
     let raw = read(log_path) or return ``
     let mut items = []
-    for line in text.split(`{raw}`, `\n`) {
+    for line in text.split(complete_log(`{raw}`), `\n`) {
         if len(line) > 0 {
-            let dec = json.decode(line)
-            if dec != null {
-                items = items.push(dec)
-            }
+            let dec = json.decode(line) or return ``
+            items = items.push(dec)
         }
     }
     return json.format(items)
@@ -385,6 +409,7 @@ fn fork_session(req: record): record {
     board.put(session_status, new_sid, `idle`)
     board.put(messages, new_sid, json.format(copied))
     board.put(todos, new_sid, `[]`)
+    persist_state_to_disk()
     emit_event(`session.created`, { info: child })
     return protocol.json_ok(req_id, child_json, `false`)
 }
@@ -486,6 +511,32 @@ fn finalize_assistant_message(sid: text, req_id: text, mp: record, now_ms: int, 
     return protocol.json_ok(req_id, resp_json, `false`)
 }
 
+// Only an explicit text-stream request can forward saved text to the provider.
+// The board holds at most 32 entries including the current user message.
+fn stream_history(history: list < record >): list < record > {
+    let mut conv = []
+    for entry in history {
+        let info = map.get(entry, `info`) or {}
+        let role = map.get(info, `role`) or ``
+        if role == `user` || role == `assistant` {
+            let content = extract_prompt_text(entry)
+            if content != `` {
+                conv = conv.push({ role: `{role}`, content: content })
+            }
+        }
+    }
+    return conv
+}
+
+fn message_turn(sid: text, req_id: text, prompt: text, mp: record, payload: record, history: list < record >): record {
+    let stream_flag = map.get(payload, `stream`)
+    let stream_mode = stream_flag != null && `{stream_flag}` == `true`
+    if stream_mode && (map.get(payload, `includeHistory`) or false) == true {
+        return run_stream_turn(sid, req_id, stream_history(history), mp.provider_id, mp.model_id)
+    }
+    return run_agent_loop(sid, req_id, prompt, mp.provider_id, mp.model_id, stream_mode, parse_max_steps(payload))
+}
+
 @span(`session_message_post`)
 @post(`/session/:id/message`)
 fn post_session_message(req: record): record {
@@ -515,9 +566,7 @@ fn post_session_message(req: record): record {
         return protocol.json_ok(req_id, out, `false`)
     }
     board.put(session_status, sid, `busy`)
-    let stream_flag = map.get(payload, `stream`)
-    let stream_mode = stream_flag != null && `{stream_flag}` == `true`
-    let agent_res = run_agent_loop(sid, req_id, prompt_text, mp.provider_id, mp.model_id, stream_mode, parse_max_steps(payload))
+    let agent_res = message_turn(sid, req_id, prompt_text, mp, payload, history)
     board.put(session_status, sid, `idle`)
     if !agent_res.ok {
         return protocol.provider_error(`upstream provider returned HTTP {agent_res.status}: {agent_res.text}`, req_id)

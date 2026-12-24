@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tempfile
 import time
@@ -23,7 +24,9 @@ def main() -> None:
         check=True,
     )
     prove_ms = round((time.perf_counter() - t_prove0) * 1000.0, 2)
-    assert "4 proved, 0 not proved" in prove.stdout, prove.stdout
+    assert "2 proved, 0 not proved" in prove.stdout, prove.stdout
+    obligations = sum(map(int, re.findall(r"(\d+) obligation\(s\)", prove.stdout)))
+    assert obligations == 5, prove.stdout
 
     with tempfile.TemporaryDirectory(prefix="prpl_design_bench_") as td:
         bin_path = Path(td) / "design_tui_bin"
@@ -45,8 +48,10 @@ def main() -> None:
 
     receipt = {
         "suite": "experience_contract_day0_kit",
-        "z3_obligations_proved": 4,
-        "targets_emitted": ["tui", "web_css", "desktop_slint", "mobile_swift_compose", "embedded_lvgl", "micro_ch32v003", "gpu_wgsl_cpu_fallback"],
+        "z3_obligations_proved": obligations,
+        "runs": runs,
+        "rendered": ["tui"],
+        "source_previews": ["web_css", "desktop_slint", "mobile_swift_compose", "embedded_lvgl", "micro_ch32v003"],
         "prpl": {
             "binary_bytes": bin_bytes,
             "z3_prove_ms": prove_ms,

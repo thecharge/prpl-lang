@@ -6,8 +6,9 @@ type Envelope = { sequence: int(1, 1000000), readings: text }
 
 type Reading = { station: text(1, 256), value: int(-10000, 10000) }
 
-fn transform(raw: text): text {
-    let doc = json.decode(raw) or exit `invalid JSON`
+fn transform(raw: Data): text {
+    let payload = raw as text or exit `invalid input`
+    let doc = json.decode(payload) or exit `invalid JSON`
     let envelope = doc as Envelope or exit `invalid envelope`
     let { sequence, readings } = envelope
     let rows = csv.parse(readings) as Reading[] or exit `invalid readings`

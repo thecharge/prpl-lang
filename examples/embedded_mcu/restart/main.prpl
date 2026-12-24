@@ -1,0 +1,79 @@
+use `peripherals`
+
+@allow_unsafe(`adapter reads the command and its argument for one invocation`)
+extern fn board_request(field: int): int
+@allow_unsafe(`adapter restricts access to the reserved settings and boot slots`)
+extern fn board_storage(action: int, pos: int, word: int): int
+@allow_unsafe(`adapter controls only the private clock, sleep and watchdog fixture`)
+extern fn board_timer(action: int, delay: int, token: int): int
+
+fn board_time(): int {
+    return board_timer(0, 0, 0)
+}
+
+fn storage(op: NvOp, pos: int, word: int): int {
+    if op is NvOp.Read { return board_storage(0, pos, 0) }
+    if op is NvOp.Erase { return board_storage(1, pos, 0) }
+    return board_storage(2, pos, word)
+}
+
+fn boot_storage(op: NvOp, pos: int, word: int): int {
+    return storage(op, pos + 12, word)
+}
+
+fn display(history: peripherals.NvHistory): int {
+    if history.status is NvStatus.Empty {
+        print(`empty`)
+        return 0
+    }
+    let current = history.current or return 2
+    let previous = history.previous or { slot: -1, generation: -1, value: -1 }
+    print(`generation={current.generation} value={current.value} previous={previous.value}`)
+    return 0
+}
+
+fn watchdog(op: WatchdogOp, ms: int): bool {
+    if op is WatchdogOp.Stop { return board_timer(1, 0, 0) == 0 }
+    if op is WatchdogOp.Arm { return board_timer(2, ms, 0) == 0 }
+    return board_timer(3, ms, 0) == 0
+}
+
+fn watchdog_trial(stall: bool): int {
+    let timer = peripherals.watchdog_arm(500, board_time(), watchdog) or return 3
+    let next = peripherals.watchdog_refresh(timer, board_time(), watchdog) or return 4
+    if stall { return board_timer(4, 0, 0) }
+    if !peripherals.watchdog_stop(watchdog) { return 5 }
+    print(`watchdog stopped timeout={next.timeout_ms}`)
+    return 0
+}
+
+fn sleep_trial(): int {
+    let wake = peripherals.timed_sleep(20, 16909060, board_time, (ms, token) => board_timer(5, ms, token)) or return 6
+    print(`elapsed_ms={wake.elapsed_ms} retained={wake.retained} intact={wake.intact}`)
+    return 0
+}
+
+fn update(command: int, value: int): int {
+    if command == 0 { return display(peripherals.nv_load(storage)) }
+    if command == 1 {
+        if value < 10 || value > 60000 { return 7 }
+        let saved = peripherals.nv_store(value, storage)
+        if !(saved.status is NvStatus.Ok) { return 8 }
+        return display(saved)
+    }
+    if command == 2 { return display(peripherals.nv_load(boot_storage)) }
+    if command == 3 {
+        let saved = peripherals.record_boot(value, boot_storage)
+        if !(saved.status is NvStatus.Ok) { return 9 }
+        return display(saved)
+    }
+    return 10
+}
+
+fn main(): int {
+    let command = board_request(0)
+    if command < 4 { return update(command, board_request(1)) }
+    if command == 4 { return sleep_trial() }
+    if command == 5 || command == 6 { return watchdog_trial(command == 6) }
+    return 10
+}

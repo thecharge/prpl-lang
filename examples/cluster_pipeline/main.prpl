@@ -83,7 +83,7 @@ fn sample_shards(): list < Shard > {
 }
 
 test `cluster processes all 4 shards deterministically` {
-    let total = run_cluster(sample_shards())
+    let total = run_bounded()
     assert(total == 550, `sum across 4 shards is 550`)
 }
 
@@ -97,7 +97,7 @@ test `pino logger redacts secret fields and preserves trace context` {
 fn run_bounded(): int {
     return mem.limit(14<MB>) {
         return run_cluster(sample_shards())
-    }
+    } or exit `cluster memory limit exceeded`
 }
 
 fn main() {

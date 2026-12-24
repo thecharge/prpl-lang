@@ -1,0 +1,51 @@
+{
+  "prpl_sha256": "7bca4d7e96a89b6848492eaad855aed3f22ea9443cdbdb7eacc14ba1f6761462",
+  "sdk_sha256": "8984158b74656a0430e11a887dc23a00a561714b2746543fbc3ac427d6b0d5c6",
+  "board_sha256": "8f583c6139db5094e99e9061dcb593f0e11e4749eb8b1fdaf6510492a5bfa57c",
+  "target": {
+    "chip": "esp32c61",
+    "chip_id": 20,
+    "revision": 100,
+    "march": "rv32imac_zicsr_zifencei_zaamo_zalrsc",
+    "mtune": "esp-base",
+    "abi": "ilp32",
+    "ram_linker_bytes": 256624
+  },
+  "image": {
+    "files": [
+      {
+        "offset": "0x0",
+        "file": "bootloader/bootloader.bin",
+        "bytes": 21280,
+        "sha256": "482bec83f93d8bf9551ce0fbaeb565086edffc10f2be3713aa109188ab2f403b"
+      },
+      {
+        "offset": "0x8000",
+        "file": "partition_table/partition-table.bin",
+        "bytes": 3072,
+        "sha256": "7f00b6c042a89b15b0cac534f82ed988caf29278ff5700b0c511eb1b5bb7c820"
+      },
+      {
+        "offset": "0x10000",
+        "file": "prpl_console.bin",
+        "bytes": 253296,
+        "sha256": "bc7869c6201248cc28622755030cded58d31a7496698821f8e837f41fedb9320"
+      }
+    ],
+    "payload_bytes": 277648,
+    "flash_bytes": 8388608,
+    "factory_bytes": 1048576,
+    "ram": {
+      "linker_bytes": 256624,
+      "static_sections": 92758,
+      "with_padding": 92816,
+      "main_stack": 24576,
+      "external_budget": 0,
+      "remaining_before_runtime": 139232
+    },
+    "boot_entry": "0x4083b97a",
+    "app_entry": "0x4080060e",
+    "elf_sha256": "59907d2f785826cc07854df3a6b3490e4c0bc25371d8cc59f0636cc97f864452"
+  },
+  "physical_run": false
+}

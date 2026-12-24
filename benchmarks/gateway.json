@@ -1,14 +1,79 @@
 {
   "suite": "gateway",
   "concurrency": 50,
+  "weights": {
+    "primary": 70,
+    "backup": 30
+  },
   "requests": 5000,
-  "seconds": 0.4308,
-  "rps": 11606.24,
-  "failoverMs": 9.41,
-  "droppedDuringFailover": 0,
-  "recoveredToPrimary": true,
+  "seconds": 0.37879747999999996,
+  "rps": 13199.66542544053,
   "primaryHits": 5000,
-  "backupHits": 12,
+  "healthyLatencyMs": {
+    "count": 5000,
+    "failures": 0,
+    "p50": 3.303,
+    "p95": 6.468,
+    "p99": 12.848,
+    "worst": 53.74
+  },
+  "outageWorkload": 10000,
+  "retries": 5661,
+  "repeatedArrivals": 1,
+  "missing": 0,
+  "latencyMs": {
+    "before": {
+      "count": 2038,
+      "failures": 0,
+      "p50": 3.835,
+      "p95": 5.89,
+      "p99": 8.892,
+      "worst": 11.307
+    },
+    "loss": {
+      "count": 100,
+      "failures": 0,
+      "p50": 5.156,
+      "p95": 77.217,
+      "p99": 81.306,
+      "worst": 81.449
+    },
+    "outage": {
+      "count": 4813,
+      "failures": 0,
+      "p50": 3.008,
+      "p95": 5.297,
+      "p99": 7.332,
+      "worst": 13.685
+    },
+    "restart": {
+      "count": 847,
+      "failures": 0,
+      "p50": 3.277,
+      "p95": 11.338,
+      "p99": 87.085,
+      "worst": 96.53
+    },
+    "recovery": {
+      "count": 2202,
+      "failures": 0,
+      "p50": 2.982,
+      "p95": 4.666,
+      "p99": 6.423,
+      "worst": 8.143
+    }
+  },
+  "outageMs": 343.4119650000001,
+  "outageSuccesses": 4813,
+  "failoverLoadRps": 14015.23677254518,
+  "failoverMs": 5.922315000000026,
+  "recoveryMs": 2.249924000000192,
+  "droppedDuringFailover": 0,
+  "backupHits": 5661,
+  "recoveredToPrimary": true,
   "failovers": 1,
-  "peakKiB": 4092
+  "peakKiB": 8328,
+  "tracing": "off",
+  "spans": 0,
+  "workers": 15
 }

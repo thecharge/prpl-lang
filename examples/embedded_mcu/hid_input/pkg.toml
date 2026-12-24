@@ -1,0 +1,17 @@
+[package]
+name = "hid_input"
+version = "0.1.0"
+license = "MIT"
+level = 2
+description = "Replay a USB HID sensor using a simulated control endpoint and host polls."
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[memory]
+supported = ["tree", "slab", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"
+
+[spell]
+extra_words = ["hid", "usb"]

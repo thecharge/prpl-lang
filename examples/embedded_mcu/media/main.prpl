@@ -1,0 +1,32 @@
+use `peripherals`
+
+@allow_unsafe(`adapter reads the span for the current request`)
+extern fn board_media_arg(index: int): int
+@allow_unsafe(`adapter owns the reserved medium, scratch sector and separate data buffer`)
+extern fn board_media_step(action: int, unit: int, offset: int, size: int, buffer: int): int
+
+fn transfer(op: MediaOp, unit: int, offset: int, size: int, buffer: int): int {
+    if op is MediaOp.ReadSector { return board_media_step(0, unit, offset, size, buffer) }
+    if op is MediaOp.CheckPage { return board_media_step(1, unit, offset, size, buffer) }
+    return board_media_step(2, unit, offset, size, buffer)
+}
+
+fn report(result: peripherals.MediaResult): int {
+    print(`completed={result.completed}`)
+    if result.status is MediaStatus.Ok { return 0 }
+    if result.status is MediaStatus.Protected { return 1 }
+    if result.status is MediaStatus.Invalid { return 2 }
+    if result.status is MediaStatus.Short { return 3 }
+    return 4
+}
+
+fn main(): int {
+    let source = board_media_arg(0)
+    let span = {
+        unit_bytes: board_media_arg(1), units: board_media_arg(2), start: board_media_arg(3),
+        length: board_media_arg(4), buffer_bytes: board_media_arg(5)
+    }
+    if source == 0 { return report(peripherals.sdmmc_read(span, transfer)) }
+    if source == 1 { return report(peripherals.qspi_program(span, transfer)) }
+    return 5
+}

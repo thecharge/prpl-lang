@@ -1,0 +1,31 @@
+use `peripherals`
+use `std/queue`
+
+fn sensor(op: BusOp, value: int): int {
+    if op is BusOp.I2cStartWrite && value != 72 { return -1 }
+    if op is BusOp.I2cWrite && value != 1 { return -1 }
+    if op is BusOp.I2cReadAck { return 1 }
+    if op is BusOp.I2cReadLast { return 44 }
+    return 0
+}
+
+fn controller(trace: Ring<int>, op: BusOp, value: int): int {
+    if op is BusOp.SpiExchange {
+        queue.push(trace, value)
+        if queue.len(trace) == 3 { return 18 }
+    }
+    return 0
+}
+
+fn main() {
+    let bad = peripherals.i2c_register_read(73, [1], 2, sensor)
+    let refused = bad.status is BusStatus.Refused
+    let reading = peripherals.i2c_register_read(72, [1], 2, sensor)
+    if !(reading.status is BusStatus.Ok) { return }
+    let raw = reading.bytes[0] * 256 + reading.bytes[1]
+    print(`I2C refused={refused} sample={raw}`)
+    let trace: Ring<int> = queue.ring(6)
+    let id = peripherals.mcp2518fd_probe(0, 18, (op, value) => controller(trace, op, value))
+    let tx = queue.items(trace)
+    print(`SPI header={tx[0]},{tx[1]} device={id.device} revision={id.revision} matched={id.matched}`)
+}

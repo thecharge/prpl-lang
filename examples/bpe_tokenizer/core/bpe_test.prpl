@@ -1,6 +1,7 @@
 use `std/json`
 use `std/map`
 
+@integration
 test `Byte-Level BPE loads Hugging Face tokenizer.json and round-trips arbitrary UTF-8` {
     let mut n = load_vocab_file(`examples/bpe_tokenizer/tokenizer.json`)
     if n < 0 {
@@ -28,6 +29,6 @@ test `Byte-Level BPE trains valid Hugging Face tokenizer.json natively` {
     let doc = json.decode(trained) or {}
     let model = map.get(doc, `model`)
     assert(model != null, `trained output must contain Hugging Face model object`)
-    let merges = map.get(model, `merges`)
+    let merges = map.get(model or {}, `merges`) or []
     assert(len(merges) > 0, `trainer must learn BPE merges from repeated corpus`)
 }

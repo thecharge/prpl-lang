@@ -4,22 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>OpenTelemetry Observability Guide — PRPL Docs</title>
+  <title>Trace a build and its executable — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/observability-otel.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body data-prefix="../">
+<body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="../docs.html">Documentation</a>
-      <a href="../language/index.html">Language Book</a>
-      <a href="../examples/README.html">Examples</a>
-      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">Benchmarks</a>
-      <a href="../guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="../index.html">Overview</a></li>
-<li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
-<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
-<li><a href="../guides/observability-otel.html" class="active">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/observability-otel.html" class="active" aria-current="page">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,73 +108,178 @@
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
-<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="../internals/index.html">Internals Index</a></li>
-<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>OpenTelemetry Observability Guide</strong></div>
-<h1 id="opentelemetry-observability-guide">OpenTelemetry Observability Guide</h1>
-<p>PRPL includes first-class OpenTelemetry tracing with zero external SDK dependencies.</p>
-<p>Add <code>@span</code> to any function and run with <code>--otel</code> to capture structured OTLP JSON traces.</p>
-<h2 id="instrumenting-functions-with-span">Instrumenting Functions with <code>@span</code></h2>
-<p>Attach <code> @span(`name`) </code> to functions or stages you want to measure.</p>
-<p>PRPL records start time, duration, attributes, peak memory, and parent-child span links automatically.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHNwYW4oYHBhcnNlX2JhdGNoYCkKZm4gY291bnRfaXRlbXMoeHM6IGludFtdKTogaW50IHsKICAgIHJldHVybiB4cy5sZW4KfQoKbGV0IG4gPSBjb3VudF9pdGVtcyhbMTAsIDIwLCAzMF0pCnByaW50KGBjb3VudGVkPXtufWAp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@span</span>(<span class="tok-str">`parse_batch`</span>)
-<span class="tok-kw">fn</span> count_items(xs: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span> {
-    <span class="tok-kw">return</span> xs.len
-}
-
-<span class="tok-kw">let</span> n <span class="tok-op">=</span> count_items([<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>])
-<span class="tok-bi">print</span>(<span class="tok-str">`counted=<span class="tok-interp">{n}</span>`</span>)</code></pre></div>
-<h2 id="exporting-otlp-json-traces">Exporting OTLP JSON Traces</h2>
-<p>Run any PRPL program with <code>--otel</code> to export OpenTelemetry spans.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># Write OTLP JSONL trace output to a file</span>
-<span class="tok-kw">prpl</span> run <span class="tok-op">--otel</span> file <span class="tok-op">--otel-out</span> ./trace.jsonl examples/15_otel_observability.prpl
-
-<span class="tok-com"># Or export through PRPL OpenTelemetry environment variables</span>
-PRPL_OTEL_MODE=stream prpl run examples/15_otel_observability.prpl</code></pre></div>
-<h2 id="distributed-traceparent-propagation">Distributed <code>traceparent</code> Propagation</h2>
-<p>When a program calls a remote <code>@stage</code> across containers or nodes, PRPL propagates W3C <code>traceparent</code> headers automatically.</p>
-<p>All worker spans share one unified <code>trace_id</code> and link back to their coordinator parent span.</p>
-<div class="mermaid-wrap"><div class="mermaid">sequenceDiagram
-    participant Coord as Coordinator Container
-    participant W1 as Worker Container 1 (Chunks 0..N/2)
-    participant W2 as Worker Container 2 (Chunks N/2..N)
-    Coord-&gt;&gt;W1: traceparent + byte range [0..512 MB]
-    Coord-&gt;&gt;W2: traceparent + byte range [512..1024 MB]
-    W1--&gt;&gt;Coord: partial aggregate + OTLP spans
-    W2--&gt;&gt;Coord: partial aggregate + OTLP spans
-    Coord-&gt;&gt;Coord: merge results under unified trace_id</div></div>
-<p>Explore real captured traces from the 1.00 GiB streaming JSON benchmark on the <a href="../benchmarks.html">Interactive Benchmark &amp; OTel Explorer</a>.</p>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Trace a build and its executable</strong></div>
+<h1 id="trace-a-build-and-its-executable">Trace a build and its executable</h1>
+<p>How much time goes into compiling a program? How long does each call take when you run it?</p>
+<p>A span records a named interval. The compiler and your program record separate intervals.</p>
+<p>Use a fresh directory, a POSIX shell and a local PRPL installation.</p>
+<p>Start in the source checkout. The sample adds the numbers through 50, then through 100.</p>
+<h2 id="build-the-executable">Build the executable</h2>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">mkdir trace-demo
+cp examples/15_otel_observability.prpl trace-demo/lesson.prpl
+cd trace-demo
+<span class="tok-kw">prpl</span> build <span class="tok-op">--otel</span> file <span class="tok-op">--otel-out</span> build.jsonl lesson.prpl <span class="tok-op">-o</span> lesson</code></pre></div>
+<p>Open <code>build.jsonl</code>. Each line contains a JSON object. Read <code>name</code> and <code>duration_ns</code> together.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Name in order</th><th>Work measured</th></tr></thead><tbody><tr><td><code>build.parse_check_lower</code></td><td>Read the program, check types and lower the code for execution.</td></tr><tr><td><code>build.emit_c11</code></td><td>Generate C source.</td></tr><tr><td><code>build.compile_native</code></td><td>Compile and link the native executable at <code>./lesson</code>.</td></tr></tbody></table></div>
+<p>The compiler has finished. The two sums still await execution.</p>
+<h2 id="read-the-program-trace">Read the program trace</h2>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">PRPL_OTEL_MODE=file PRPL_OTEL_OUT=runtime.jsonl ./lesson</code></pre></div>
+<p>The executable prints <code>otel_traced_sum=6325</code> on standard output. Open <code>runtime.jsonl</code> to see the calls.</p>
+<p>In <code>lesson.prpl</code>, <code> @span(`compute_step`) </code> names both calls to <code>compute_step</code>.</p>
+<p>The annotation <code> @span(`pipeline_root`) </code> names their caller, <code>run_traced</code>.</p>
+<p>Here is the first <a href="#replay">recorded run</a>. All four records share trace ID <code>ba6792fa4df37059cfcb17eb37b6a859</code>.</p>
+<p>Your IDs and timings will vary. A child finishes before its parent, so it appears earlier.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Name</th><th>Span ID</th><th>Parent span ID</th><th>Duration in ns</th></tr></thead><tbody><tr><td><code>compute_step</code></td><td><code>41b9721599d7ee74</code></td><td><code>7892fafbf45e96d1</code></td><td>1202</td></tr><tr><td><code>compute_step</code></td><td><code>7950c8669dfbb9ad</code></td><td><code>7892fafbf45e96d1</code></td><td>1774</td></tr><tr><td><code>pipeline_root</code></td><td><code>7892fafbf45e96d1</code></td><td><code>96fb7ce083f14d73</code></td><td>105880</td></tr><tr><td><code>program</code></td><td><code>96fb7ce083f14d73</code></td><td><code>0000000000000000</code></td><td>138231</td></tr></tbody></table></div>
+<p>Match each <code>parent_span_id</code> to a <code>span_id</code> within the same <code>trace_id</code>.</p>
+<p>Both sums belong to the pipeline. The zero parent marks the root in this capture.</p>
+<p>Divide <code>duration_ns</code> by one million for milliseconds. The pipeline duration already includes both calls.</p>
+<p>Change the second upper bound in the recording to 5 or 0.</p>
+<p>Summing through 50 always contributes 1,275. Summing through 5 adds 15. Zero adds nothing.</p>
+<p>Both calls still run and share a parent. Each recording uses a fresh trace.</p>
+<p>The recordings use GCC and stream output for the same program. Your local build may use a different compiler.</p>
+<section class="prpl-lesson replay" id="replay" data-replay="trace" aria-labelledby="replay-title">
+      <h2 id="replay-title">Which calls share a parent?</h2>
+      <p>Follow a recorded Linux run. The line numbers link each event to its source.</p>
+      <p hidden data-missing role="alert">This recording is unavailable. Reload the page to try again.</p>
+      <div class="lesson-actions" hidden>
+        <label>Recording <select class="ds-control"><option value="100">Sum through 50 and 100</option><option value="5">Sum through 50 and 5</option><option value="0">Sum through 50 and 0</option></select></label>
+        <button type="button" class="ds-control" data-back>Previous</button>
+        <button type="button" class="ds-control primary" data-next>Next</button>
+      </div>
+      <output hidden aria-live="polite"></output>
+      <article data-case="100" data-stamp="87209a96ae4b500567cef20bd07c7b90219c2ff94c43688c0cbf275abf8c6dcf">
+    <h3>Sum through 50 and 100</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">// 15: End-to-End OpenTelemetry (`@span` + `--otel file --otel-out spans.jsonl`)</span><span data-line="2">// Run: prpl run --otel file --otel-out ./prpl_otel_example.jsonl examples/15_otel_observability.prpl</span><span data-line="3"></span><span data-line="4">@span(`compute_step`)</span><span data-line="5">fn compute_step(n: int): int {</span><span data-line="6">    let mut acc = 0</span><span data-line="7">    for i in 1..=n {</span><span data-line="8">        acc += i</span><span data-line="9">    }</span><span data-line="10">    return acc</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@span(`pipeline_root`)</span><span data-line="14">fn run_traced(): int {</span><span data-line="15">    let a = compute_step(50)</span><span data-line="16">    let b = compute_step(100)</span><span data-line="17">    return a + b</span><span data-line="18">}</span><span data-line="19"></span><span data-line="20">let out = run_traced()</span><span data-line="21">assert(out == 6325, `traced pipeline sum matches`)</span><span data-line="22">print(`otel_traced_sum={out}`)</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Sum through 50 and 100</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Timing and parent</th></tr></thead>
+        <tbody><tr data-step="20"><td>20</td><th scope="row">Run pipeline</th><td>Trace ba6792fa4df37059cfcb17eb37b6a859</td></tr><tr data-step="15"><td>15</td><th scope="row">compute_step</th><td>1202 ns · span 41b9721599d7ee74 · parent 7892fafbf45e96d1</td></tr><tr data-step="16"><td>16</td><th scope="row">compute_step</th><td>1774 ns · span 7950c8669dfbb9ad · parent 7892fafbf45e96d1</td></tr><tr data-step="13"><td>13</td><th scope="row">pipeline_root</th><td>105880 ns · span 7892fafbf45e96d1 · parent 96fb7ce083f14d73</td></tr><tr data-step="20"><td>20</td><th scope="row">program</th><td>138231 ns · span 96fb7ce083f14d73 · parent 0000000000000000</td></tr><tr data-step="22"><td>22</td><th scope="row">Output</th><td>otel_traced_sum=6325</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>3c149d32267b69673cbe132631f977e751d153bee034c0e4fa4fc7683cafbb7e</dd>
+      <dt>Input revision SHA-256</dt><dd>7a248ef0593af53a6b6e3e0f84c1346ac762f3d6e7d6f4366cae9a69dc426b40</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>6694997a16928f7c2fdfdf35d64c69a817abd0b9b6bf87fac465e93d402c4296</dd></dl>
+    </details>
+    </article><article data-case="5" data-stamp="ff7a6adf20fe2f225968efa38fa54f7b9e6d77dc60d291dcc920bcec6e51a45f">
+    <h3>Sum through 50 and 5</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">// 15: End-to-End OpenTelemetry (`@span` + `--otel file --otel-out spans.jsonl`)</span><span data-line="2">// Run: prpl run --otel file --otel-out ./prpl_otel_example.jsonl examples/15_otel_observability.prpl</span><span data-line="3"></span><span data-line="4">@span(`compute_step`)</span><span data-line="5">fn compute_step(n: int): int {</span><span data-line="6">    let mut acc = 0</span><span data-line="7">    for i in 1..=n {</span><span data-line="8">        acc += i</span><span data-line="9">    }</span><span data-line="10">    return acc</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@span(`pipeline_root`)</span><span data-line="14">fn run_traced(): int {</span><span data-line="15">    let a = compute_step(50)</span><span data-line="16">    let b = compute_step(5)</span><span data-line="17">    return a + b</span><span data-line="18">}</span><span data-line="19"></span><span data-line="20">let out = run_traced()</span><span data-line="21">assert(out == 1290, `traced pipeline sum matches`)</span><span data-line="22">print(`otel_traced_sum={out}`)</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Sum through 50 and 5</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Timing and parent</th></tr></thead>
+        <tbody><tr data-step="20"><td>20</td><th scope="row">Run pipeline</th><td>Trace d47506a724225aa2987839dc9136192d</td></tr><tr data-step="15"><td>15</td><th scope="row">compute_step</th><td>752 ns · span 0ff4e245765f747d · parent 0d1b2cb88642cc5a</td></tr><tr data-step="16"><td>16</td><th scope="row">compute_step</th><td>100 ns · span 018f971e3724f093 · parent 0d1b2cb88642cc5a</td></tr><tr data-step="13"><td>13</td><th scope="row">pipeline_root</th><td>51257 ns · span 0d1b2cb88642cc5a · parent b9e1fc4ffe475e29</td></tr><tr data-step="20"><td>20</td><th scope="row">program</th><td>66135 ns · span b9e1fc4ffe475e29 · parent 0000000000000000</td></tr><tr data-step="22"><td>22</td><th scope="row">Output</th><td>otel_traced_sum=1290</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>afe4cde3fc5ab73458ee09f1ac5c13e98b56bfd7efabe9075b8442ddc749fbcb</dd>
+      <dt>Input revision SHA-256</dt><dd>7a248ef0593af53a6b6e3e0f84c1346ac762f3d6e7d6f4366cae9a69dc426b40</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>ea5fb1a7afc74758e8fdbffa304df371c5b6d1c47e86fd966260bde383156cee</dd></dl>
+    </details>
+    </article><article data-case="0" data-stamp="76b7cabbc5bc9c8dab1eae102f1785fe8bc83d8aedb3fa76d9b0df775f8ed12f">
+    <h3>Sum through 50 and 0</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">// 15: End-to-End OpenTelemetry (`@span` + `--otel file --otel-out spans.jsonl`)</span><span data-line="2">// Run: prpl run --otel file --otel-out ./prpl_otel_example.jsonl examples/15_otel_observability.prpl</span><span data-line="3"></span><span data-line="4">@span(`compute_step`)</span><span data-line="5">fn compute_step(n: int): int {</span><span data-line="6">    let mut acc = 0</span><span data-line="7">    for i in 1..=n {</span><span data-line="8">        acc += i</span><span data-line="9">    }</span><span data-line="10">    return acc</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@span(`pipeline_root`)</span><span data-line="14">fn run_traced(): int {</span><span data-line="15">    let a = compute_step(50)</span><span data-line="16">    let b = compute_step(0)</span><span data-line="17">    return a + b</span><span data-line="18">}</span><span data-line="19"></span><span data-line="20">let out = run_traced()</span><span data-line="21">assert(out == 1275, `traced pipeline sum matches`)</span><span data-line="22">print(`otel_traced_sum={out}`)</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Sum through 50 and 0</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Timing and parent</th></tr></thead>
+        <tbody><tr data-step="20"><td>20</td><th scope="row">Run pipeline</th><td>Trace 40ec912e32cbd309af2c83fadd8578b5</td></tr><tr data-step="15"><td>15</td><th scope="row">compute_step</th><td>641 ns · span 8c3604bb896b641e · parent 62c379ee0aaecf6d</td></tr><tr data-step="16"><td>16</td><th scope="row">compute_step</th><td>70 ns · span 306af85683d9b4ef · parent 62c379ee0aaecf6d</td></tr><tr data-step="13"><td>13</td><th scope="row">pipeline_root</th><td>53020 ns · span 62c379ee0aaecf6d · parent 92d66b4a1a7f1f6e</td></tr><tr data-step="20"><td>20</td><th scope="row">program</th><td>71274 ns · span 92d66b4a1a7f1f6e · parent 0000000000000000</td></tr><tr data-step="22"><td>22</td><th scope="row">Output</th><td>otel_traced_sum=1275</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>e2f6420a224d7b6ae3748ffab3fbbc4ec13c393d76e5de7af55616d2e45fc849</dd>
+      <dt>Input revision SHA-256</dt><dd>7a248ef0593af53a6b6e3e0f84c1346ac762f3d6e7d6f4366cae9a69dc426b40</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>7681fdc8b7b97378c39c20094fedbadb4538c91089313efcca6140e37a78497c</dd></dl>
+    </details>
+    </article>
+    </section><h2 id="compare-output-modes">Compare output modes</h2>
+<p>Run these commands from <code>trace-demo</code>. Each uses the same source and prints the same sum.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">PRPL_OTEL_MODE=stream ./lesson 2&gt;standalone.jsonl
+<span class="tok-kw">prpl</span> run <span class="tok-op">--otel</span> stream lesson.prpl 2&gt;native.jsonl
+<span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> <span class="tok-op">--otel</span> stream lesson.prpl 2&gt;vm.jsonl
+<span class="tok-kw">prpl</span> profile <span class="tok-op">--otel</span> file <span class="tok-op">--otel-out</span> profile.jsonl lesson.prpl</code></pre></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>File</th><th>What to look for</th></tr></thead><tbody><tr><td><code>standalone.jsonl</code></td><td>The executable emits four timed spans on standard error. The shell saves them.</td></tr><tr><td><code>native.jsonl</code></td><td>The CLI runs native code. Look for the same four span names.</td></tr><tr><td><code>vm.jsonl</code></td><td>The virtual machine adds three function events to the four timed records.</td></tr><tr><td><code>profile.jsonl</code></td><td>The profiler writes four timed records and separately reports time and memory in the terminal.</td></tr></tbody></table></div>
+<p>For example, the VM emits <code>{&quot;name&quot;: &quot;fn run_traced&quot;, &quot;kind&quot;: &quot;span&quot;}</code> before the first sum.</p>
+<p>It has no duration. Filter for records with <code>duration_ns</code> before computing totals.</p>
+<p>A value of zero would mean a measured zero, so keep that value.</p>
+<h2 id="recover-missing-traces">Recover missing traces</h2>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">PRPL_OTEL_MODE=off ./lesson 2&gt;disabled.jsonl
+PRPL_OTEL_MODE=stream ./lesson 2&gt;restored.jsonl</code></pre></div>
+<p>The first command still prints the sum. Its trace file stays empty.</p>
+<p>The second command captures four spans without rebuilding. Check the process environment and write permissions if a file remains empty.</p>
+<p>Use stream mode when the application lacks file access. The shell opens the destination before starting the process.</p>
+<h2 id="send-measured-spans-to-a-collector">Send measured spans to a collector</h2>
+<p>The local files contain JSON lines. A collector accepts batches of spans through the OpenTelemetry Protocol (OTLP).</p>
+<p>The CLI can read those lines and send the measured spans to a receiver on your computer.</p>
+<p>Start an OpenTelemetry Collector with an HTTP receiver on <code>127.0.0.1:4318</code>.</p>
+<p>For example, save this configuration as <code>collector.yaml</code> in the same directory.</p>
+<p>The <a href="https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.123.0">Collector release</a> used for this example includes the file exporter.</p>
+<div class="code-block"><div class="code-bar"><span>yaml</span></div><pre><code class="lang-yaml">receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4318
+exporters:
+  file:
+    path: received.jsonl
+service:
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [file]</code></pre></div>
+<p>In another terminal, run <code>otelcol --config collector.yaml</code> from that directory.</p>
+<p>Send the build and program records together.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">cat build.jsonl runtime.jsonl | prpl otlp 4318</code></pre></div>
+<p>Look for <code>&quot;sent&quot;:7</code> and zero failures. Stop the collector and open <code>received.jsonl</code>.</p>
+<p>Find <code>build.compile_native</code> and <code>pipeline_root</code> under <code>resourceSpans</code>, then <code>scopeSpans</code>, then <code>spans</code>.</p>
+<p>Compare each <code>traceId</code> and <code>spanId</code> with its input line. Child spans keep their <code>parentSpanId</code>.</p>
+<p>The compiler and program have separate traces.</p>
+<p>The command queues 256 spans and sends up to 32 at once.</p>
+<p>It counts lines over 4,096 bytes as invalid and skips untimed VM events.</p>
+<p>If the receiver stops, the sender retries while input continues.</p>
+<p>After input ends it allows three seconds for recovery before giving up on pending batches.</p>
+<p>Full queues drop new spans. Check <code>failed</code>, <code>invalid</code> and <code>dropped</code> before using the results.</p>
+<p>If a reply disappears, the receiver may see a batch twice.</p>
+<p>See <a href="http-services.html">HTTP services</a> for a request example.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/memory-and-cluster.html"><span class="dir">← Previous</span><span class="title">Memory Model &amp; Backends</span></a><a class="next" href="../guides/opencode-server.html"><span class="dir">Next →</span><span class="title">1:1 OpenCode HTTP and SSE Server in PRPL</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#instrumenting-functions-with-span">Instrumenting Functions with @span</a></li><li class="lvl2"><a href="#exporting-otlp-json-traces">Exporting OTLP JSON Traces</a></li><li class="lvl2"><a href="#distributed-traceparent-propagation">Distributed traceparent Propagation</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#build-the-executable">Build the executable</a></li><li class="lvl2"><a href="#read-the-program-trace">Read the program trace</a></li><li class="lvl2"><a href="#compare-output-modes">Compare output modes</a></li><li class="lvl2"><a href="#recover-missing-traces">Recover missing traces</a></li><li class="lvl2"><a href="#send-measured-spans-to-a-collector">Send measured spans to a collector</a></li></ul></aside>
   </div>
-  <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
+  <script type="module" src="../assets/replay.js"></script>
 </body>
 </html>

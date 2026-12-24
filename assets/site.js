@@ -5,12 +5,56 @@
   "use strict";
 
   const drawer = document.querySelector(".nav-drawer");
+  const codeWidth = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+      if (target.scrollWidth > target.clientWidth) target.tabIndex = 0;
+      else target.removeAttribute("tabindex");
+    }
+  });
+  document.querySelectorAll(".code-block > pre").forEach(pre => codeWidth.observe(pre));
+  const finder = document.querySelector(".syntax-finder");
+  if (finder) {
+    const query = finder.querySelector("input");
+    const list = finder.querySelector("details");
+    const count = finder.querySelector("[aria-live]");
+    const items = [...list.querySelectorAll("li")];
+    query.addEventListener("input", () => {
+      const term = query.value.trim().toLowerCase();
+      let total = 0;
+      for (const item of items) {
+        item.hidden = !item.textContent.toLowerCase().includes(term);
+        if (!item.hidden) total++;
+      }
+      list.open = true;
+      count.textContent = total ? "(" + total + ")" : "No matches";
+    });
+    query.addEventListener("keydown", event => {
+      if (event.key === "Escape") list.open = false;
+      if (event.key === "Enter") {
+        const key = query.value.trim().toLowerCase();
+        const exact = items.find(item => item.firstChild.firstChild.textContent.trim().toLowerCase() === key);
+        (exact?.firstChild || list.querySelector("li:not([hidden]) a"))?.click();
+      }
+    });
+  }
   const narrow = matchMedia("(max-width: 780px)");
   if (drawer) {
     const adapt = () => { drawer.open = !narrow.matches; };
     adapt();
     narrow.addEventListener("change", adapt);
   }
+
+  document.addEventListener("click", event => {
+    const link = event.target.closest("a[href]");
+    if (!link || link.origin !== location.origin) return;
+    const ide = new URL(document.body.dataset.prefix + "ide/", document.baseURI);
+    if (link.pathname !== ide.pathname && link.pathname !== ide.pathname + "index.html") return;
+    const lesson = new URL(location.href);
+    const heading = [...document.querySelectorAll("main :is(h1,h2,h3)[id]")]
+      .filter(el => el.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
+    if (heading) lesson.hash = heading.id;
+    try { sessionStorage.setItem("prpl.lesson", lesson.href); } catch { /* Storage is optional. */ }
+  });
 
   // 1. Strict-mode Mermaid initialization with sndv.xyz dark palette
   if (window.mermaid && document.querySelector(".mermaid")) {
@@ -40,10 +84,21 @@
         fontFamily: '"Inter Variable", "Inter", system-ui, sans-serif',
       },
     });
+    document.querySelectorAll(".mermaid").forEach(renderFigure);
+  }
+
+  async function renderFigure(node) {
     try {
-      window.mermaid.run({ nodes: document.querySelectorAll(".mermaid") });
-    } catch (_) {
-      // Keep raw diagram source visible if a diagram fails to parse
+      const figure = node.closest("[data-diagram]");
+      const bytes = new TextEncoder().encode(node.textContent);
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      const stamp = [...digest].map(n => n.toString(16).padStart(2, "0")).join("");
+      if (stamp !== figure.dataset.diagram) throw new Error();
+      await window.mermaid.run({ nodes: [node] });
+    } catch {
+      node.textContent = "Diagram unavailable. Reload the page to try again.";
+      node.setAttribute("role", "alert");
+      node.dataset.processed = "unavailable";
     }
   }
 
@@ -74,6 +129,7 @@
       if (!resp.ok) return [];
       const data = await resp.json();
       indexCache = (Array.isArray(data) ? data : []).map((e) => ({
+        section: String(e.id).startsWith("language/") ? "Learn" : "Reference",
         title: e.title || e.id || "Topic",
         href: String(e.id || "").startsWith("00-readme/")
           ? "README.html"
@@ -98,11 +154,13 @@
       return;
     }
     const entries = await ensureIndex();
+    if (input.value.trim().toLowerCase() !== q) return;
     const matches = entries
       .filter((e) => {
-        const hay = `${e.title || ""} ${e.href || ""} ${e.text || ""}`.toLowerCase();
+        const hay = `${e.section || ""} ${e.title || ""} ${e.href || ""} ${e.text || ""}`.toLowerCase();
         return hay.includes(q);
       })
+      .sort((a, b) => Number(b.title.toLowerCase().includes(q)) - Number(a.title.toLowerCase().includes(q)))
       .slice(0, 10);
 
     while (resultsBox.firstChild) resultsBox.removeChild(resultsBox.firstChild);
@@ -121,7 +179,7 @@
       const title = document.createElement("strong");
       title.textContent = String(m.title || m.href || "Topic");
       const meta = document.createElement("span");
-      meta.textContent = String(m.href || "");
+      meta.textContent = m.section + " · " + m.href;
       a.appendChild(title);
       a.appendChild(meta);
       resultsBox.appendChild(a);

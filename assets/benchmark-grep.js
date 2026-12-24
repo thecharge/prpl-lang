@@ -1,4 +1,5 @@
-import { T, SERIES, MONO, SANS, svgEl, clear, fmtMb, makeKpiCard } from "./benchmark-chart.js";
+import { T, SERIES, MONO, SANS, svgEl, clear, makeKpiCard } from "./benchmark-chart.js";
+import { renderPairs } from "./benchmark-trace.js";
 
 export function renderGrepBench(grep) {
   const kpiHost = document.getElementById("grep-kpis");
@@ -218,62 +219,7 @@ export function renderGrepBench(grep) {
     sizeHost.appendChild(svg);
   }
 
-  renderGrepWaterfall(grep, dist, metaHost, wfHost, detailHost);
-}
-
-function renderGrepWaterfall(grep, dist, metaHost, wfHost, detailHost) {
-  const spans = dist.otel_spans && dist.otel_spans.length ? dist.otel_spans : grep.otel_spans || [];
-  if (metaHost && spans.length) {
-    metaHost.textContent =
-      `Distributed @stage("grep") TCP | Unified trace_id: ${spans[0].trace_id} | Parity: ${dist.parity_ok ? "EXACT" : "CHECK"} | Elapsed: ${dist.elapsed_ms || 0} ms | Spans: ${dist.spans_count || spans.length}`;
-  }
-  if (wfHost && detailHost && spans.length) {
-    clear(wfHost);
-    const minStart = Math.min(...spans.map((s) => Number(s.start_time_unix_nano || 0)));
-    const maxEnd = Math.max(...spans.map((s) => Number(s.end_time_unix_nano || 0)));
-    const totalNs = Math.max(1, maxEnd - minStart);
-    function showDetail(sp) {
-      clear(detailHost);
-      const h4 = document.createElement("h4");
-      h4.textContent = `prpl-grep Span: ${sp.name} (${sp.node_id})`;
-      const pre = document.createElement("pre");
-      pre.textContent = JSON.stringify(sp, null, 2);
-      detailHost.append(h4, pre);
-    }
-    spans.forEach((s, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "wf-row" + (idx === 0 ? " selected" : "");
-      const isWorker = String(s.node_id || "").includes("worker");
-      const badge = document.createElement("span");
-      badge.className = isWorker ? "node-badge worker" : "node-badge coord";
-      badge.textContent = s.node_id || "local";
-      const label = document.createElement("span");
-      label.className = "wf-name";
-      label.textContent = s.name;
-      const track = document.createElement("span");
-      track.className = "wf-track";
-      const bar = document.createElement("span");
-      bar.className = isWorker ? "wf-bar worker" : "wf-bar coord";
-      const leftPct = ((Number(s.start_time_unix_nano || minStart) - minStart) / totalNs) * 100;
-      const widthPct = Math.max(2, (Number(s.duration_ns || 0) / totalNs) * 100);
-      bar.style.left = `${Math.min(98, Math.max(0, leftPct)).toFixed(2)}%`;
-      bar.style.width = `${Math.min(100 - leftPct, widthPct).toFixed(2)}%`;
-      track.appendChild(bar);
-      const dur = document.createElement("span");
-      dur.className = "wf-dur";
-      dur.textContent = `${(Number(s.duration_ns || 0) / 1e6).toFixed(2)} ms`;
-      const rss = document.createElement("span");
-      rss.className = "wf-rss";
-      rss.textContent = fmtMb((s.attributes && s.attributes.rss_peak_bytes) || 0);
-      btn.append(badge, label, track, dur, rss);
-      btn.addEventListener("click", () => {
-        wfHost.querySelectorAll(".wf-row.selected").forEach((el) => el.classList.remove("selected"));
-        btn.classList.add("selected");
-        showDetail(s);
-      });
-      wfHost.appendChild(btn);
-    });
-    showDetail(spans[0]);
-  }
+  const spans = dist.otel_spans;
+  metaHost.textContent = spans.length + " of " + dist.spans_count + " spans · TCP · Trace " + spans[0].trace_id;
+  renderPairs(wfHost, detailHost, spans);
 }

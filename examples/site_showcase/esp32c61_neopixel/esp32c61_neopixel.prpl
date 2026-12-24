@@ -1,0 +1,41 @@
+// ESP32-C61-DevKitC-1 v2.0: GPIO8 WS2812B NeoPixel + GPIO9 BOOT button.
+fn ws2812b_byte(value: int): int[] {
+    let mut out: int[] = []
+    for shift in [6, 4, 2, 0] {
+        let hi = (value >> (shift + 1)) & 1
+        let lo = (value >> shift) & 1
+        let hi_nib = hi == 1? 14: 8
+        let lo_nib = lo == 1? 14: 8
+        out = out.push((hi_nib << 4) | lo_nib)
+    }
+    return out
+}
+
+fn led_frame(name: text, boot_pressed: bool): record {
+    let level = 64
+    let rgb = boot_pressed?[level, level, level]: name == `red`?[level, 0, 0]: name == `green`?[0, level, 0]: name == `blue`?[0, 0, level]: [0, 0, 0]
+    let grb = [...ws2812b_byte(rgb[1]), ...ws2812b_byte(rgb[0]), ...ws2812b_byte(rgb[2])]
+    let label = boot_pressed? `white`: name
+    return { pin: 8, boot_pin: 9, color: label, spi_bytes: grb }
+}
+
+fn main() {
+    let seq = [`red`, `green`, `blue`, `off`]
+    for color in seq {
+        let f = led_frame(color, false)
+        print(`GPIO{f.pin} {f.color}: {len(f.spi_bytes)} SPI bytes`)
+    }
+    let btn = led_frame(`off`, true)
+    print(`GPIO{btn.boot_pin} BOOT -> {btn.color} ({len(btn.spi_bytes)} bytes)`)
+}
+
+test `ESP32-C61 WS2812B GRB timing and BOOT override` {
+    let red = led_frame(`red`, false)
+    assert(red.pin == 8 && red.color == `red`, `red targets GPIO8`)
+    assert(len(red.spi_bytes) == 12, `24 GRB bits encode to 12 SPI2 bytes`)
+    assert(red.spi_bytes[4] == 142 && red.spi_bytes[0] == 136, `0x40 encodes bit 6 as 1110`)
+
+    let white = led_frame(`blue`, true)
+    assert(white.boot_pin == 9 && white.color == `white`, `BOOT on GPIO9 overrides to white`)
+    assert(white.spi_bytes[0] == 142 && white.spi_bytes[4] == 142 && white.spi_bytes[8] == 142, `white drives G, R, B equally`)
+}

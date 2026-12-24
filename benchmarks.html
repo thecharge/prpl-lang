@@ -9,17 +9,12 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/site.css">
 </head>
-<body data-prefix="">
+<body data-prefix="" data-section="Performance">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="docs.html">Documentation</a>
-      <a href="language/index.html">Language Book</a>
-      <a href="examples/README.html">Examples</a>
-      <a href="guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="benchmarks.html">Benchmarks</a>
-      <a href="guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="README.html">Start</a><a href="language/index.html">Learn</a><a href="PRPL-Syntax.html">Reference</a><a href="docs.html">Guides</a><a href="examples/README.html">Examples</a><a href="benchmarks.html" aria-current="location">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="index.html">Overview</a></li>
-<li><a href="README.html">Quick Start &amp; Install</a></li>
-<li><a href="PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
-<li><a href="guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="design-system.html">Design System &amp; TUI Lab</a></li>
-<li><a href="pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="benchmarks.html" class="active">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="README.html">Install and run</a></li>
+<li><a href="index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="language/index.html">Language Book Index</a></li>
 <li><a href="language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="language/book.html">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="guides/cli-reference.html">Command line</a></li>
+<li><a href="guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="internals/index.html">Internals Index</a></li>
+<li><a href="internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="docs.html">Guides by task</a></li>
 <li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
-<li><a href="guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,33 +108,32 @@
 <li><a href="guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="examples/README.html">Runnable Examples</a></li>
-<li><a href="hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="examples/README.html#lab">Interactive lab</a></li>
+<li><a href="design-system.html">Thermostat and terminal</a></li>
+<li><a href="pulse.html">PRPL Pulse</a></li>
+<li><a href="opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="hopf-loom.html">Hopf Loom</a></li>
+<li><a href="yesterday.html">Yesterday</a></li>
+<li><a href="bloody-good.html">Bloody Good</a></li>
+<li><a href="event-horizon.html">Event Horizon</a></li>
+<li><a href="echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="internals/index.html">Internals Index</a></li>
-<li><a href="internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="benchmarks.html" class="active" aria-current="page">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Benchmarks</span> / <strong>Performance lab &amp; OTel Explorer</strong></div>
+      <div class="breadcrumbs"><a href="index.html">PRPL</a> / <a href="benchmarks.html">Performance</a> / <strong>Performance lab &amp; OTel Explorer</strong></div>
     <header class="lab-hero">
       <div><span class="lab-hero-eyebrow">Recorded benchmarks</span>
       <h1>Performance Lab</h1>
@@ -132,30 +151,37 @@
     </header>
     <nav class="lab-links" aria-label="Experiments">
       <a href="#gauntlet">15 suites</a>
+      <a href="#ledger-scale">Payments</a>
+      <a href="#taxi-demand">Forecast</a>
+      <a href="#scalar-math">Math</a>
+      <a href="#agent-terminal">Terminal</a>
+      <a href="#gateway-api">Gateway</a>
+      <a href="#embedded-replay">Embedded</a>
+      <a href="#language-comparison">Languages</a>
       <a href="#deep-dives">Methods</a>
-      <a href="#vector-comparison">Vector 100K vs Qdrant</a>
+      <a href="#vector-comparison">Vector 100K</a>
       <a href="#http-ping">HTTP Ping</a>
-      <a href="#router-lab">HTTP Router</a>
-      <a href="#methodology">1 GiB Stream &amp; OTel</a>
+      <a href="#router-lab">Router</a>
+      <a href="#methodology">1 GiB OTel</a>
     </nav>
     <section class="bench-panel" id="gauntlet">
       <h2>Choose a workload</h2>
       <div class="story-tabs" role="tablist" aria-label="Benchmark suites">
-        <button type="button" class="story-tab" role="tab" aria-selected="true" data-suite="vector_db"><span class="story-tab-num">01</span> Vector DB</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="gateway"><span class="story-tab-num">02</span> HTTP Gateway</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="redis_lite"><span class="story-tab-num">03</span> Redis-Lite</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="etl_1brc"><span class="story-tab-num">04</span> 10M-Row ETL</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="wasm_edge"><span class="story-tab-num">05</span> WASM Edge</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="opencode_server"><span class="story-tab-num">06</span> OpenCode (4 MB)</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="observability_otlp"><span class="story-tab-num">07</span> OTLP + PromQL</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="durable_orchestrator"><span class="story-tab-num">08</span> Durable PG</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="bpe_tokenizer"><span class="story-tab-num">09</span> BPE FFI</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="finance_ledger"><span class="story-tab-num">10</span> 12dp Finance</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="classical_mechanics"><span class="story-tab-num">11</span> Mechanics SI</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="web_multi_session"><span class="story-tab-num">12</span> Multi-Session</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="design_tokens_tui"><span class="story-tab-num">13</span> Day-0 TUI</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="prpl_pulse"><span class="story-tab-num">14</span> PRPL Pulse</button>
-        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="opentui_rune_adapter"><span class="story-tab-num">15</span> OpenTUI+Rune</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="true" data-suite="vector_db"><span class="story-tab-num">01</span> Vector DB</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="gateway"><span class="story-tab-num">02</span> HTTP Gateway</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="redis_lite"><span class="story-tab-num">03</span> Redis-Lite</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="etl_1brc"><span class="story-tab-num">04</span> 10M-Row ETL</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="wasm_edge"><span class="story-tab-num">05</span> WASM Edge</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="opencode_server"><span class="story-tab-num">06</span> OpenCode (4 MB)</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="observability_otlp"><span class="story-tab-num">07</span> OTLP + PromQL</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="durable_orchestrator"><span class="story-tab-num">08</span> Durable PG</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="bpe_tokenizer"><span class="story-tab-num">09</span> BPE FFI</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="finance_ledger"><span class="story-tab-num">10</span> 12dp Finance</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="classical_mechanics"><span class="story-tab-num">11</span> Mechanics SI</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="web_multi_session"><span class="story-tab-num">12</span> Multi-Session</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="design_tokens_tui"><span class="story-tab-num">13</span> Climate TUI</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="prpl_pulse"><span class="story-tab-num">14</span> PRPL Pulse</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="opentui_rune_adapter"><span class="story-tab-num">15</span> OpenTUI+Rune</button>
       </div>
       <div class="story-stage" id="gauntlet-stage" role="tabpanel">
         <div class="story-head">
@@ -201,36 +227,36 @@
           <span class="story-source" id="story-source">Source: prpl-rest-sq8-m64-ef512.json</span>
         </div>
       </div>
-      <script id="gauntlet-story-data" type="application/json">[{"id": "vector_db", "kicker": "Suite 01 \u00b7 Vector Search (100K DBpedia, 1536-dim)", "title": "PRPL Vector DB vs Qdrant 1.16.0", "summary": "Uploads 100,000 embeddings and runs serial and 100-client search on one host.", "winLabel": "Clear advantage", "winValue": "40% less RAM", "winSub": "1,605 vs 2,685 MiB \u00b7 99.21% Recall@10", "axis": "Peak RSS (MiB \u00b7 lower is better) & Parallel Throughput", "how": "Uploads 100,000 real 1536-dim DBpedia OpenAI embeddings over REST, indexes them with SQ8 HNSW (m=64, ef_construct=512), and benchmarks both single-client and 100-client parallel top-10 search against Qdrant 1.16.0.", "why": "Contiguous arena-allocated SQ8 vector slabs eliminate allocator fragmentation and GC/heap overhead while keeping dot-product loops cache-resident.", "repro": "./benchmarks/run_gauntlet.sh --suite vector_db", "ideHref": "ide/index.html#project=vector_db", "jsonHref": "#vector-comparison", "source": "Source: prpl-rest-sq8-m64-ef512.json & qdrant-rest-sq8-m64-ef512.json", "bars": [{"label": "PRPL \u00b7 Peak RAM", "value": 1605.1, "unit": "MiB", "decimals": 0, "focus": true}, {"label": "Qdrant \u00b7 Peak RAM", "value": 2684.6, "unit": "MiB", "decimals": 0, "focus": false}, {"label": "PRPL \u00b7 100-client RPS", "value": 1487, "unit": "req/s", "decimals": 0, "focus": true}, {"label": "Qdrant \u00b7 100-client RPS", "value": 1241, "unit": "req/s", "decimals": 0, "focus": false}]}, {"id": "gateway", "kicker": "Suite 02 \u00b7 HTTP Reverse Proxy & Failover", "title": "Native epoll HTTP Gateway", "summary": "Proxies 50 concurrent keep-alive clients and kills the primary upstream under load.", "winLabel": "Clear advantage", "winValue": "9.41 ms failover", "winSub": "11,606 req/s \u00b7 0 dropped requests \u00b7 4.00 MiB RAM", "axis": "Sustained Proxy Throughput & Memory Footprint", "how": "Runs 50 concurrent keep-alive HTTP clients through the PRPL reverse proxy while killing the primary upstream mid-load to measure failover latency and dropped requests.", "why": "Native non-blocking epoll reactor with zero-copy arena slices and O(1) per-request arena reset keeps latency flat and memory constant under failover.", "repro": "./benchmarks/run_gauntlet.sh --suite gateway", "ideHref": "ide/index.html#project=gateway", "jsonHref": "benchmarks/gateway.json", "source": "Source: benchmarks/gateway/gateway.json", "bars": [{"label": "PRPL \u00b7 Keep-alive RPS", "value": 11606, "unit": "req/s", "decimals": 0, "focus": true}, {"label": "PRPL \u00b7 Under-load RPS", "value": 11606, "unit": "req/s", "decimals": 0, "focus": false}]}, {"id": "redis_lite", "kicker": "Suite 03 \u00b7 TCP RESP2 Server & PUB/SUB", "title": "Redis-Lite Native TCP Server", "summary": "Serves 100,000 pipelined RESP2 commands across 50 clients plus 10-subscriber PUB/SUB.", "winLabel": "Clear advantage", "winValue": "218,092 cmd/s", "winSub": "50 clients \u00b7 p=16 \u00b7 4.55 MiB peak RAM", "axis": "Throughput (commands per second \u00b7 higher is better)", "how": "Executes 100,000 pipelined RESP2 GET/SET commands across 50 concurrent TCP clients (pipeline depth 16) plus a 10-subscriber PUB/SUB fan-out check.", "why": "Direct socket I/O with MVCC Board storage and zero-GC arena framing avoids per-command heap allocation.", "repro": "./benchmarks/run_gauntlet.sh --suite redis_lite", "ideHref": "ide/index.html#project=redis_lite", "jsonHref": "benchmarks/redis_lite.json", "source": "Source: benchmarks/redis_lite/redis_lite.json", "bars": [{"label": "PRPL \u00b7 Pipelined RESP2", "value": 218092, "unit": "cmd/s", "decimals": 0, "focus": true}, {"label": "Target \u00b7 100K cmd/s bar", "value": 100000, "unit": "cmd/s", "decimals": 0, "focus": false}]}, {"id": "etl_1brc", "kicker": "Suite 04 \u00b7 10M-Row Streaming Aggregation (1BRC)", "title": "Zero-GC Streaming Station ETL", "summary": "Streams 10,000,000 temperature rows in bounded memory with ASan/UBSan checksum verification.", "winLabel": "Clear advantage", "winValue": "11.78 s", "winSub": "11.50 MiB peak RAM \u00b7 10M rows \u00b7 checksum matched", "axis": "Peak Memory vs 14 MiB Container Budget (lower is better)", "how": "Streams 10,000,000 station temperature rows (One Billion Row Challenge format) computing min/mean/max per station with ASan/UBSan and exact checksum verification.", "why": "Streaming yield pipelines process chunks in bounded O(1) scratch arenas so Peak RSS stays flat regardless of file size.", "repro": "./benchmarks/run_gauntlet.sh --suite etl_1brc", "ideHref": "ide/index.html#project=etl_1brc", "jsonHref": "benchmarks/etl.json", "source": "Source: benchmarks/etl_1brc/etl.json", "bars": [{"label": "PRPL \u00b7 Peak RSS", "value": 11.5, "unit": "MiB", "decimals": 2, "focus": true}, {"label": "Budget \u00b7 14 MiB cap", "value": 14.0, "unit": "MiB", "decimals": 2, "focus": false}]}, {"id": "wasm_edge", "kicker": "Suite 05 \u00b7 WebAssembly Edge Runtime", "title": "Zero-Drift WASM Edge Worker", "summary": "Runs 100 consecutive edge requests inside the browser WASM VM with fixed linear memory.", "winLabel": "Clear advantage", "winValue": "0 page drift", "winSub": "100 requests \u00b7 240 \u2192 240 WASM pages", "axis": "WASM Linear Memory Pages (warm vs final)", "how": "Executes 100 consecutive edge HTTP handler invocations inside the WebAssembly VM and records linear memory page count after warmup vs after request 100.", "why": "18-class segregated freelist reuse on arena rewind ensures zero linear-memory page growth across requests.", "repro": "./benchmarks/run_gauntlet.sh --suite wasm_edge", "ideHref": "ide/index.html#project=wasm_edge", "jsonHref": "benchmarks/edge.json", "source": "Source: benchmarks/wasm_edge/edge.json", "bars": [{"label": "Final \u00b7 After 100 reqs", "value": 240, "unit": "pages", "decimals": 0, "focus": true}, {"label": "Warm \u00b7 After warmup", "value": 240, "unit": "pages", "decimals": 0, "focus": false}]}, {"id": "opencode_server", "kicker": "Suite 06 \u00b7 1:1 OpenCode HTTP & SSE Server (4 MB Cap)", "title": "PRPL OpenCode Server vs Bun & Node.js v24", "summary": "5-package PRPL monorepo verified live with opencode v2.5.1 CLI, compiler-generated OpenAPI 3.1, AEAD vault, and disk restore.", "winLabel": "Clear advantage", "winValue": "43\u00d7 less RAM", "winSub": "1.65 vs 70.6 MiB (Bun) \u00b7 2,240 req/s \u00b7 1.0 ms cold", "axis": "Peak OS RSS (MiB \u00b7 lower is better) & Throughput", "how": "Drives 500 live OpenCode API requests (/global/health, /config, /session, /session/:id/message with upstream LLM fetch, /file/content, /find, /event SSE) against PRPL (mem.limit(4<MB>)), Bun, and Node.js v24 on the same host, plus live opencode v2.5.1 CLI verification.", "why": "Static 959 KB native binary with O(1) per-request arena reset, dynamic budget-aware HTTP workers, compile-time OpenAPI 3.1 (http.openapi), and whole-file lazy-DFA regex prefiltering\u2014zero V8/JSC runtime overhead.", "repro": "python3 examples/opencode_server/bench_memory.py", "ideHref": "guides/opencode-server.html", "jsonHref": "benchmarks/opencode_server_receipt.json", "source": "Source: benchmarks/opencode_server_receipt.json", "bars": [{"label": "PRPL \u00b7 Peak OS RSS", "value": 1.65, "unit": "MiB", "decimals": 2, "focus": true}, {"label": "Bun \u00b7 Peak OS RSS", "value": 70.6, "unit": "MiB", "decimals": 1, "focus": false}, {"label": "Node.js v24 \u00b7 Peak OS RSS", "value": 97.2, "unit": "MiB", "decimals": 1, "focus": false}, {"label": "PRPL \u00b7 Throughput", "value": 2240, "unit": "req/s", "decimals": 0, "focus": true}, {"label": "Bun \u00b7 Throughput", "value": 2710, "unit": "req/s", "decimals": 0, "focus": false}]}, {"id": "observability_otlp", "kicker": "Suite 07 \u00b7 OTLP + PromQL Observability (64 MB Cap)", "title": "PRPL OTLP + PromQL vs Prometheus v3.2 & VictoriaMetrics v1.110", "summary": "3-package PRPL monorepo ingesting real OTLP protobuf (telemetrygen) + Prometheus lines + PromQL queries with DR cold-restart restore.", "winLabel": "Clear advantage", "winValue": "44,460 s/s", "winSub": "3.66 MiB peak RSS vs 19.51MB (Prom) / 23.04MB (VM) \u00b7 0.144 ms PromQL p50", "axis": "PromQL Query p50 (ms \u00b7 lower is better) & Ingest Throughput", "how": "Runs identical 64 MB cgroup-pinned containers for Prometheus v3.2.1 (--web.enable-otlp-receiver) and VictoriaMetrics v1.110.0 against PRPL (mem.limit(64<MB>)), driving real OpenTelemetry telemetrygen OTLP/protobuf HTTP load, 4,050 time-series samples, 100 PromQL queries, and DR snapshot cold-restart verification.", "why": "Compact append-only Board series storage with zero JSON re-serialization on ingest, native binary OTLP protobuf HTTP handling, and scoped 64 MB arena execution uses 3.66 MiB peak RSS (vs 19.51MB Prometheus / 23.04MB VM) and 2.7\u00d7 faster PromQL p50.", "repro": "python3 examples/observability_otlp/bench_64mb.py", "ideHref": "examples/observability_otlp/pkg.toml", "jsonHref": "benchmarks/observability_otlp_receipt.json", "source": "Source: benchmarks/observability_otlp_receipt.json", "bars": [{"label": "PRPL \u00b7 PromQL p50", "value": 0.144, "unit": "ms", "decimals": 3, "focus": true}, {"label": "VictoriaMetrics v1.110 \u00b7 PromQL p50", "value": 0.393, "unit": "ms", "decimals": 3, "focus": false}, {"label": "Prometheus v3.2 \u00b7 PromQL p50", "value": 0.383, "unit": "ms", "decimals": 3, "focus": false}, {"label": "PRPL \u00b7 Ingest Rate", "value": 44460, "unit": "s/s", "decimals": 0, "focus": true}, {"label": "VictoriaMetrics \u00b7 Ingest Rate", "value": 25536, "unit": "s/s", "decimals": 0, "focus": false}]}, {"id": "durable_orchestrator", "kicker": "Suite 08 \u00b7 Durable Execution & AI Agent Orchestrator (64 MB Cap)", "title": "PRPL SCRAM-SHA-256 PostgreSQL Durable Orchestrator vs Temporal (64 MB)", "summary": "2-package PRPL monorepo backed by default SCRAM-SHA-256 PostgreSQL 16 via native std/db with task queues, durable timers, AI checkpoints, Saga rollback & SIGKILL replay.", "winLabel": "Clear advantage", "winValue": "319.8 tx/s", "winSub": "1.87 MiB RSS \u00b7 1.204 ms p50 \u00b7 Temporal v1.25.2 exited (code 1) in 64 MB cgroup", "axis": "Peak OS RSS vs 64 MiB Container Budget (lower is better)", "how": "Runs 100 multi-step AI agent workflows (300 ACID PostgreSQL transitions, worker task-queue poll/complete, durable timers, idempotent AI tool checkpoints, Saga compensation) against default SCRAM-SHA-256 postgres:16-alpine, SIGKILLs PRPL and verifies replay, and tests Temporal Server v1.25.2 under an identical 64 MB cgroup.", "why": "Direct PostgreSQL v3 SCRAM-SHA-256 TCP_NODELAY keepalive sockets in a 404 KB static binary achieve 319.8 ACID transitions/s (1.204 ms p50) at 1.87 MiB Peak OS RSS.", "repro": "python3 examples/durable_orchestrator/bench_durable_64mb.py", "ideHref": "examples/durable_orchestrator/pkg.toml", "jsonHref": "benchmarks/durable_orchestrator_receipt.json", "source": "Source: benchmarks/durable_orchestrator_receipt.json", "bars": [{"label": "PRPL \u00b7 Peak OS RSS", "value": 1.87, "unit": "MiB", "decimals": 2, "focus": true}, {"label": "PRPL \u00b7 Steady OS RSS", "value": 1.87, "unit": "MiB", "decimals": 2, "focus": true}, {"label": "Budget \u00b7 64 MiB cap", "value": 64.0, "unit": "MiB", "decimals": 1, "focus": false}]}, {"id": "bpe_tokenizer", "kicker": "Suite 09 \u00b7 Byte-Level BPE Tokenizer (std/bpe + prpl build --shared + Python ctypes)", "title": "PRPL Byte-Level BPE Beats Hugging Face Rust & OpenAI tiktoken (100% Token-ID Parity)", "summary": "2-package PRPL monorepo (2048-token HF tokenizer.json, 405 KB .so) returning exact token-ID arrays across 1 MiB (25,762 real repo lines).", "winLabel": "Clear advantage", "winValue": "17.46 MB/s", "winSub": "1.72\u00d7 faster than HF Rust (10.15 MB/s) \u00b7 10.09\u00d7 faster than tiktoken \u00b7 60.47 MB/s native int32", "axis": "Full Materialized Token-ID Batch Throughput (MB/s \u00b7 higher is better)", "how": "Compiles examples/bpe_tokenizer to a 405 KB C ABI shared library via prpl build --shared (native int32_t* FFI, zero JSON), asserts 100.0% exact token-ID array equality against Hugging Face tokenizers across ALL 25,762 lines (390,959 tokens, 0 <unk> drops), and benchmarks apples-to-apples materialized list[list[int]] batch encoding on 1 MiB of real repo docs and PRPL source.", "why": "PRPL's std/bpe uses 256-byte LUT pre-tokenization, dynamic open-addressed vocab/merge/piece tables, and native int32_t* shared-library C ABI\u2014beating Hugging Face Rust tokenizers by 1.72\u00d7 (and 6.0\u00d7 in flat int32 mode) and OpenAI tiktoken by 10.09\u00d7.", "repro": "python3 benchmarks/run_all.py --suite=bpe", "ideHref": "examples/bpe_tokenizer/pkg.toml", "jsonHref": "benchmarks/bpe_tokenizer_receipt.json", "source": "Source: benchmarks/bpe_tokenizer_receipt.json", "bars": [{"label": "PRPL \u00b7 native int32 buffer", "value": 60.47, "unit": "MB/s", "decimals": 2, "focus": true}, {"label": "PRPL \u00b7 Python list[list[int]]", "value": 17.46, "unit": "MB/s", "decimals": 2, "focus": true}, {"label": "Hugging Face tokenizers (Rust)", "value": 10.15, "unit": "MB/s", "decimals": 2, "focus": false}, {"label": "OpenAI tiktoken (Rust)", "value": 1.73, "unit": "MB/s", "decimals": 2, "focus": false}]}, {"id": "finance_ledger", "kicker": "Suite 10 \u00b7 12-Decimal Financial Ledger & ECB FX Settlement (std/decimal + std/iso)", "title": "PRPL 12-Decimal Multi-Currency Ledger vs Python Decimal (Zero Drift)", "summary": "10,000 multi-currency ECB invoices reconciled to 12 decimal places (73453296.335611382500 EUR) with IBAN mod-97, ISO-4217, RFC3339 & UUIDv7.", "winLabel": "Clear advantage", "winValue": "2.35\u00d7 faster", "winSub": "163,689 vs 69,621 inv/s (Python Decimal) \u00b7 0.000000000000 variance \u00b7 123 KB native", "axis": "12-Decimal Invoice Settlement Throughput (invoices/s \u00b7 higher is better)", "how": "Settles 10,000 multi-currency B2B invoices (EUR, USD, GBP, CHF, JPY) against real ECB FX rates to scale=12 with IBAN mod-97, ISO-4217, email, RFC3339 validation, UUIDv7 IDs, and double-entry trial balance, asserting 100.0% exact 12-decimal string parity with Python decimal.Decimal while measuring IEEE-754 f64 drift (0.000006685034 EUR).", "why": "PRPL std/decimal uses native 128-bit scaled integer arithmetic (up to 28 fractional digits) and thread-local CSPRNG UUIDv7 generation in a 123 KB native binary\u2014zero IEEE-754 drift and 2.35\u00d7 faster than Python Decimal (libmpdec).", "repro": "python3 examples/finance_ledger/bench_finance.py", "ideHref": "guides/types-and-conversions.html", "jsonHref": "benchmarks/finance_ledger_receipt.json", "source": "Source: benchmarks/finance_ledger_receipt.json", "bars": [{"label": "PRPL \u00b7 std/decimal (12 dp)", "value": 163689, "unit": "inv/s", "decimals": 0, "focus": true}, {"label": "Python \u00b7 decimal.Decimal (12 dp)", "value": 69621, "unit": "inv/s", "decimals": 0, "focus": false}]}, {"id": "classical_mechanics", "kicker": "Suite 11 \u00b7 Classical Mechanics & Compile-Time SI Physical Units (LLVM -O3)", "title": "PRPL SI-Unit Kinematics, Energy & Orbital Solver vs Python math", "summary": "250,000 physics sweeps (projectile range, km/h\u2192m/s kinetic energy, ISS LEO orbital velocity & centripetal force) with compile-time SI unit checking.", "winLabel": "Clear advantage", "winValue": "16.3\u00d7 faster", "winSub": "7.66 vs 124.79 ms \u00b7 32.7M sweeps/s \u00b7 rel err < 5e-13 \u00b7 117 KB native", "axis": "Physics Sweep Throughput (M sweeps/s \u00b7 higher is better)", "how": "Runs 250,000 deterministic classical mechanics sweeps combining 45\u00b0-swept projectile kinematics, vehicle braking kinetic energy (km/h to m/s), and Earth LEO satellite orbital velocity & centripetal force, asserting < 1e-9 relative error vs Python math.", "why": "PRPL verifies SI physical units (<kg>, <m>, <s>, <m/s>, <m/s^2>, <kg*m/s^2>) at compile time (E012) and lowers typed numeric kernels to unboxed C11/LLVM double arithmetic with -O3 -flto -fvectorize.", "repro": "python3 examples/classical_mechanics/bench_mechanics.py", "ideHref": "guides/types-and-conversions.html", "jsonHref": "benchmarks/classical_mechanics_receipt.json", "source": "Source: benchmarks/classical_mechanics_receipt.json", "bars": [{"label": "PRPL \u00b7 LLVM -O3 (SI units)", "value": 32.66, "unit": "M/s", "decimals": 2, "focus": true}, {"label": "Python \u00b7 math reference", "value": 2.0, "unit": "M/s", "decimals": 2, "focus": false}]}, {"id": "web_multi_session", "kicker": "Suite 12 \u00b7 Multi-Session HTTP Isolation & Zero-Leak Arena", "title": "PRPL Multi-Session Tenant Isolation (spill_policy = forbid)", "summary": "4 concurrent tenants \u00d7 400 isolated HTTP requests with per-session 2 MB arenas, Z3 non-interference proofs, 403 hijack blocking, and 0 cross-session leaks.", "winLabel": "Verified isolation", "winValue": "0 leaks", "winSub": "4,202 req/s \u00b7 1.721 ms p50 \u00b7 1.95 MiB Peak RSS \u00b7 0 B post-load arena \u00b7 310 KB native", "axis": "Peak OS RSS (MiB \u00b7 lower is better) & Throughput", "how": "Drives 400 concurrent HTTP requests across 4 isolated tenant sessions with per-session UUIDv7 tokens and 2 MB mem.limit arenas, asserts 0 cross-session payload leaks, verifies 403 hijack rejection and Program A 64 KB OOM containment, and measures post-load arena bytes and OS VmHWM.", "why": "Each HTTP request runs inside a detached scoped arena that rewinds in O(1) and volatile-zeros freed bytes under spill_policy = forbid, leaving 0 B post-load arena and 1.95 MiB Peak OS RSS.", "repro": "python3 examples/web_multi_session/bench_isolation.py", "ideHref": "examples/web_multi_session/pkg.toml", "jsonHref": "benchmarks/web_multi_session_receipt.json", "source": "Source: benchmarks/web_multi_session_receipt.json", "bars": [{"label": "PRPL \u00b7 Peak OS RSS", "value": 1.95, "unit": "MiB", "decimals": 2, "focus": true}, {"label": "PRPL \u00b7 Throughput", "value": 4202, "unit": "req/s", "decimals": 0, "focus": true}, {"label": "PRPL \u00b7 p50 Latency", "value": 1.721, "unit": "ms", "decimals": 3, "focus": false}]}, {"id": "design_tokens_tui", "kicker": "Suite 13 \u00b7 Experience Contract & Day-0 Kit (7 Targets + Z3)", "title": "PRPL DTCG 2025.10 Token, TUI, Web, Desktop, MCU & GPU/CPU Engine", "summary": "Smart Climate Controller compiled from one PRPL contract into TUI, Web CSS, Desktop Slint, Mobile Swift/Compose, LVGL RGB565, CH32V003 1-bit, and GPU/CPU fallback with 4 Z3 proofs and 0 waivers.", "winLabel": "Zero waivers", "winValue": "0.429 ms", "winSub": "4/4 Z3 proved (107.26 ms) \u00b7 7 targets emitted \u00b7 210 KB native \u00b7 0 B post-arena", "axis": "Per-Run Multi-Target Render + Emit Time (ms \u00b7 lower is better)", "how": "Runs prpl prove (4 Z3 obligations: RGB565 16-bit bounds, climate slider bounds, spring stability, WCAG 2.3.1 <=3 Hz flash safety), builds the native C11 binary, and measures 100 full multi-target render+emit runs asserting mem_used=0.", "why": "Static 210 KB native binary with compile-time DTCG color/contrast math, Q2.14 flash spring tables, and O(1) 4 MB arena rewind emits all 7 targets in 0.429 ms.", "repro": "python3 examples/design_tokens_tui/bench_design_system.py", "ideHref": "design-system.html", "jsonHref": "benchmarks/design_tokens_receipt.json", "source": "Source: benchmarks/design_tokens_receipt.json", "bars": [{"label": "PRPL \u00b7 7-Target Render+Emit", "value": 0.429, "unit": "ms", "decimals": 3, "focus": true}, {"label": "PRPL \u00b7 Z3 4-Obligation Prove", "value": 107.26, "unit": "ms", "decimals": 1, "focus": false}]}, {"id": "prpl_pulse", "kicker": "Suite 14 \u00b7 PRPL Pulse Monitor & 3-Workload Lab (T1\u2013T6)", "title": "PRPL Pulse Device Monitor & CPU/GPU Benchmark App", "summary": "One PRPL source across Web, Desktop, Mobile, Terminal, ESP32-C3, and CH32V003 with honest provenance labels, 3 checksum-verified workloads, and 3 Z3 proofs.", "winLabel": "Native -O3 C11 + WASM", "winValue": "188.3M items/s", "winSub": "CSV 188.3M/s \u00b7 Image 133.5M/s \u00b7 Particles 111.4M/s \u00b7 164 KB native \u00b7 0 B post-arena", "axis": "Native C11 --release Lab Throughput at N=200,000 \u00d7 5 reps (M items/s \u00b7 higher is better)", "how": "Runs prpl prove (3 Z3 obligations: MET-2 provenance dominance, LAB-2 checksum agreement, MET-5 sampling bounds), compiles native C11 --release, and measures all 3 Lab workloads at N=200,000 \u00d7 5 reps with nanosecond monotonic clock.", "why": "Static 164 KB binary uses ~230 KB OS RSS and 0 B post-arena memory, emitting a btop-grade TrueColor Unicode Braille TUI and running live in Browser WASM on pulse.html.", "repro": "python3 examples/pulse/bench_pulse.py", "ideHref": "pulse.html", "jsonHref": "benchmarks/pulse_receipt.json", "source": "Source: benchmarks/pulse_receipt.json", "bars": [{"label": "PRPL \u00b7 CSV Pipeline (N=200k\u00d75)", "value": 188.3, "unit": "M/s", "decimals": 1, "focus": true}, {"label": "PRPL \u00b7 Image Filter (N=200k\u00d75)", "value": 133.5, "unit": "M/s", "decimals": 1, "focus": true}, {"label": "PRPL \u00b7 Particles (N=200k\u00d75)", "value": 111.4, "unit": "M/s", "decimals": 1, "focus": true}]}, {"id": "opentui_rune_adapter", "kicker": "Suite 15 \u00b7 1:1 OpenTUI + Rune Pure-PRPL Adapter (Zero Core Changes)", "title": "PRPL Yoga/Taffy Layout, Dirty-Cell Diff & Virtual Rows vs 120 Hz Budget", "summary": "Pure-PRPL adapter recreating OpenTUI + Rune end-to-end without touching compiler or runtime core: 57.4K FPS, 72% dirty-cell skip, 4 Z3 proofs, 0 B post-arena.", "winLabel": "478\u00d7 120 Hz headroom", "winValue": "17.43 \u00b5s/frame", "winSub": "57,360 FPS \u00b7 72% cells skipped \u00b7 4 Z3 proofs \u00b7 0 core changes \u00b7 0 B post-arena", "axis": "Per-Frame Layout + Diff + TrueColor Render Time (\u00b5s \u00b7 lower is better)", "how": "Compiles examples/opentui_rune_adapter/main.prpl with prpl build --release, proves 4 Z3 invariants, and runs 2,000 animated frames with Flexbox layout, 10K virtual_rows, analytic spring clock, and dirty-cell diffing.", "why": "Zero FFI marshalling overhead (no JS-to-Zig bridge), compile-time checked layout math, and O(1) arena rewind deliver 57,359 FPS with 72% of screen cells skipped per frame.", "repro": "python3 examples/opentui_rune_adapter/bench_opentui_rune.py", "ideHref": "opentui-rune.html", "jsonHref": "benchmarks/opentui_rune_receipt.json", "source": "Source: benchmarks/opentui_rune_receipt.json", "bars": [{"label": "PRPL \u00b7 Pure-PRPL Adapter Frame", "value": 17.43, "unit": "\u00b5s", "decimals": 2, "focus": true}, {"label": "120 Hz Frame Budget (8.33 ms)", "value": 8333.3, "unit": "\u00b5s", "decimals": 1, "focus": false}]}]</script>
+      <script id="gauntlet-story-data" type="application/json">[{"id": "vector_db", "kicker": "Suite 01 \u00b7 Vector Search (100K DBpedia, 1536-dim)", "title": "PRPL Vector DB vs Qdrant 1.16.0", "summary": "Uploads 100,000 embeddings and runs serial and 100-client search on one host.", "winLabel": "Clear advantage", "winValue": "40% less RAM", "winSub": "1,605 vs 2,685 MiB \u00b7 99.21% Recall@10", "axis": "Peak RSS (MiB \u00b7 lower is better) & Parallel Throughput", "how": "Uploads 100,000 real 1536-dim DBpedia OpenAI embeddings over REST, indexes them with SQ8 HNSW (m=64, ef_construct=512), and benchmarks both single-client and 100-client parallel top-10 search against Qdrant 1.16.0.", "why": "Contiguous arena-allocated SQ8 vector slabs eliminate allocator fragmentation and GC/heap overhead while keeping dot-product loops cache-resident.", "repro": "./benchmarks/run_gauntlet.sh --suite vector_db", "ideHref": "ide/index.html#project=vector_db", "jsonHref": "#vector-comparison", "source": "Source: prpl-rest-sq8-m64-ef512.json & qdrant-rest-sq8-m64-ef512.json", "bars": [{"label": "PRPL \u00b7 Peak RAM", "value": 1605.1, "unit": "MiB", "decimals": 0, "focus": true}, {"label": "Qdrant \u00b7 Peak RAM", "value": 2684.6, "unit": "MiB", "decimals": 0, "focus": false}, {"label": "PRPL \u00b7 100-client RPS", "value": 1487, "unit": "req/s", "decimals": 0, "focus": true}, {"label": "Qdrant \u00b7 100-client RPS", "value": 1241, "unit": "req/s", "decimals": 0, "focus": false}]}, {"id": "gateway", "kicker": "Suite 02 \u00b7 HTTP Reverse Proxy & Failover", "title": "Native epoll HTTP Gateway", "summary": "The primary stops with a confirmed request in flight. Compare healthy and outage rates.", "winLabel": "Healthy throughput", "winValue": "13,200 req/s", "winSub": "50 clients \u00b7 8.13 MiB peak RSS", "axis": "Sustained Proxy Throughput & Memory Footprint", "how": "Each client checks the returned path. The outage rate counts successful requests completed entirely while the primary was offline.", "why": "A successful response can still contain another request\u2019s data. Check each response against the original request ID.", "repro": "PRPL_THREADS=4 ./benchmarks/gateway/run.sh", "ideHref": "ide/index.html#project=gateway", "jsonHref": "benchmarks/gateway.json", "source": "Source: benchmarks/gateway/gateway.json", "bars": [{"label": "Healthy traffic", "value": 13200, "unit": "req/s", "decimals": 0, "focus": true}, {"label": "Primary offline", "value": 14015, "unit": "req/s", "decimals": 0, "focus": false}]}, {"id": "redis_lite", "kicker": "Suite 03 \u00b7 TCP RESP2 Server & PUB/SUB", "title": "Redis-Lite Native TCP Server", "summary": "Serves 100,000 pipelined RESP2 commands across 50 clients plus 10-subscriber PUB/SUB.", "winLabel": "Clear advantage", "winValue": "218,092 cmd/s", "winSub": "50 clients \u00b7 p=16 \u00b7 4.55 MiB peak RAM", "axis": "Throughput (commands per second \u00b7 higher is better)", "how": "Executes 100,000 pipelined RESP2 GET/SET commands across 50 concurrent TCP clients (pipeline depth 16) plus a 10-subscriber PUB/SUB fan-out check.", "why": "Direct socket I/O with MVCC Board storage and zero-GC arena framing avoids per-command heap allocation.", "repro": "./benchmarks/run_gauntlet.sh --suite redis_lite", "ideHref": "ide/index.html#project=redis_lite", "jsonHref": "benchmarks/redis_lite.json", "source": "Source: benchmarks/redis_lite/redis_lite.json", "bars": [{"label": "PRPL \u00b7 Pipelined RESP2", "value": 218092, "unit": "cmd/s", "decimals": 0, "focus": true}, {"label": "Target \u00b7 100K cmd/s bar", "value": 100000, "unit": "cmd/s", "decimals": 0, "focus": false}]}, {"id": "etl_1brc", "kicker": "Suite 04 \u00b7 10M-Row Streaming Aggregation (1BRC)", "title": "Group ten million station readings", "summary": "Read 128 stations in 64 KiB windows. Check every total against the generator and a separate sanitizer run.", "winLabel": "Elapsed time", "winValue": "1.25 s", "winSub": "3.75 MiB peak RAM \u00b7 10M rows \u00b7 checksum matched", "axis": "Sampled peak memory against the 16 MiB limit", "how": "Each worker parses tenths of a degree directly into integers. The caller combines station totals in file order.", "why": "Each window releases its temporary tables. The persistent table grows with the number of distinct stations.", "repro": "./benchmarks/etl_1brc/run.sh", "ideHref": "ide/index.html#project=etl_1brc", "jsonHref": "benchmarks/etl.json", "source": "Source: benchmarks/etl_1brc/etl.json", "bars": [{"label": "PRPL \u00b7 Peak RSS", "value": 3.75, "unit": "MiB", "decimals": 2, "focus": true}, {"label": "Budget \u00b7 16 MiB", "value": 16.0, "unit": "MiB", "decimals": 2, "focus": false}]}, {"id": "wasm_edge", "kicker": "Suite 05 \u00b7 WebAssembly Edge Runtime", "title": "Zero-Drift WASM Edge Worker", "summary": "Runs 100 consecutive edge requests inside the browser WASM VM with fixed linear memory.", "winLabel": "Clear advantage", "winValue": "0 page drift", "winSub": "100 requests \u00b7 240 \u2192 240 WASM pages", "axis": "WASM Linear Memory Pages (warm vs final)", "how": "Executes 100 consecutive edge HTTP handler invocations inside the WebAssembly VM and records linear memory page count after warmup vs after request 100.", "why": "18-class segregated freelist reuse on arena rewind ensures zero linear-memory page growth across requests.", "repro": "./benchmarks/run_gauntlet.sh --suite wasm_edge", "ideHref": "ide/index.html#project=wasm_edge", "jsonHref": "benchmarks/edge.json", "source": "Source: benchmarks/wasm_edge/edge.json", "bars": [{"label": "Final \u00b7 After 100 reqs", "value": 240, "unit": "pages", "decimals": 0, "focus": true}, {"label": "Warm \u00b7 After warmup", "value": 240, "unit": "pages", "decimals": 0, "focus": false}]}, {"id": "opencode_server", "kicker": "Suite 06 \u00b7 1:1 OpenCode HTTP & SSE Server (4 MB Cap)", "title": "PRPL OpenCode Server vs Bun & Node.js v24", "summary": "5-package PRPL monorepo verified live with opencode v2.5.1 CLI, compiler-generated OpenAPI 3.1, AEAD vault, and disk restore.", "winLabel": "Clear advantage", "winValue": "43\u00d7 less RAM", "winSub": "1.65 vs 70.6 MiB (Bun) \u00b7 2,240 req/s \u00b7 1.0 ms cold", "axis": "Peak OS RSS (MiB \u00b7 lower is better) & Throughput", "how": "Drives 500 live OpenCode API requests (/global/health, /config, /session, /session/:id/message with upstream LLM fetch, /file/content, /find, /event SSE) against PRPL (mem.limit(4<MB>)), Bun, and Node.js v24 on the same host, plus live opencode v2.5.1 CLI verification.", "why": "Static 959 KB native binary with O(1) per-request arena reset, dynamic budget-aware HTTP workers, compile-time OpenAPI 3.1 (http.openapi), and whole-file lazy-DFA regex prefiltering\u2014zero V8/JSC runtime overhead.", "repro": "python3 examples/opencode_server/bench_memory.py", "ideHref": "guides/opencode-server.html", "jsonHref": "benchmarks/opencode_server_receipt.json", "source": "Source: benchmarks/opencode_server_receipt.json", "bars": [{"label": "PRPL \u00b7 Peak OS RSS", "value": 1.65, "unit": "MiB", "decimals": 2, "focus": true}, {"label": "Bun \u00b7 Peak OS RSS", "value": 70.6, "unit": "MiB", "decimals": 1, "focus": false}, {"label": "Node.js v24 \u00b7 Peak OS RSS", "value": 97.2, "unit": "MiB", "decimals": 1, "focus": false}, {"label": "PRPL \u00b7 Throughput", "value": 2240, "unit": "req/s", "decimals": 0, "focus": true}, {"label": "Bun \u00b7 Throughput", "value": 2710, "unit": "req/s", "decimals": 0, "focus": false}]}, {"id": "observability_otlp", "kicker": "Suite 07 \u00b7 OTLP + PromQL Observability (64 MB Cap)", "title": "PRPL OTLP + PromQL vs Prometheus v3.2 & VictoriaMetrics v1.110", "summary": "3-package PRPL monorepo ingesting real OTLP protobuf (telemetrygen) + Prometheus lines + PromQL queries with DR cold-restart restore.", "winLabel": "Clear advantage", "winValue": "44,460 s/s", "winSub": "3.66 MiB peak RSS vs 19.51MB (Prom) / 23.04MB (VM) \u00b7 0.144 ms PromQL p50", "axis": "PromQL Query p50 (ms \u00b7 lower is better) & Ingest Throughput", "how": "Runs identical 64 MB cgroup-pinned containers for Prometheus v3.2.1 (--web.enable-otlp-receiver) and VictoriaMetrics v1.110.0 against PRPL (mem.limit(64<MB>)), driving real OpenTelemetry telemetrygen OTLP/protobuf HTTP load, 4,050 time-series samples, 100 PromQL queries, and DR snapshot cold-restart verification.", "why": "Compact append-only Board series storage with zero JSON re-serialization on ingest, native binary OTLP protobuf HTTP handling, and scoped 64 MB arena execution uses 3.66 MiB peak RSS (vs 19.51MB Prometheus / 23.04MB VM) and 2.7\u00d7 faster PromQL p50.", "repro": "python3 examples/observability_otlp/bench_64mb.py", "ideHref": "examples/observability_otlp/pkg.toml", "jsonHref": "benchmarks/observability_otlp_receipt.json", "source": "Source: benchmarks/observability_otlp_receipt.json", "bars": [{"label": "PRPL \u00b7 PromQL p50", "value": 0.144, "unit": "ms", "decimals": 3, "focus": true}, {"label": "VictoriaMetrics v1.110 \u00b7 PromQL p50", "value": 0.393, "unit": "ms", "decimals": 3, "focus": false}, {"label": "Prometheus v3.2 \u00b7 PromQL p50", "value": 0.383, "unit": "ms", "decimals": 3, "focus": false}, {"label": "PRPL \u00b7 Ingest Rate", "value": 44460, "unit": "s/s", "decimals": 0, "focus": true}, {"label": "VictoriaMetrics \u00b7 Ingest Rate", "value": 25536, "unit": "s/s", "decimals": 0, "focus": false}]}, {"id": "durable_orchestrator", "kicker": "Suite 08 \u00b7 Durable Execution & AI Agent Orchestrator (64 MB Cap)", "title": "PRPL SCRAM-SHA-256 PostgreSQL Durable Orchestrator vs Temporal (64 MB)", "summary": "2-package PRPL monorepo backed by default SCRAM-SHA-256 PostgreSQL 16 via native std/db with task queues, durable timers, AI checkpoints, Saga rollback & SIGKILL replay.", "winLabel": "Clear advantage", "winValue": "319.8 tx/s", "winSub": "1.87 MiB RSS \u00b7 1.204 ms p50 \u00b7 Temporal v1.25.2 exited (code 1) in 64 MB cgroup", "axis": "Peak OS RSS vs 64 MiB Container Budget (lower is better)", "how": "Runs 100 multi-step AI agent workflows (300 ACID PostgreSQL transitions, worker task-queue poll/complete, durable timers, idempotent AI tool checkpoints, Saga compensation) against default SCRAM-SHA-256 postgres:16-alpine, SIGKILLs PRPL and verifies replay, and tests Temporal Server v1.25.2 under an identical 64 MB cgroup.", "why": "Direct PostgreSQL v3 SCRAM-SHA-256 TCP_NODELAY keepalive sockets in a 404 KB static binary achieve 319.8 ACID transitions/s (1.204 ms p50) at 1.87 MiB Peak OS RSS.", "repro": "python3 examples/durable_orchestrator/bench_durable_64mb.py", "ideHref": "examples/durable_orchestrator/pkg.toml", "jsonHref": "benchmarks/durable_orchestrator_receipt.json", "source": "Source: benchmarks/durable_orchestrator_receipt.json", "bars": [{"label": "PRPL \u00b7 Peak OS RSS", "value": 1.87, "unit": "MiB", "decimals": 2, "focus": true}, {"label": "PRPL \u00b7 Steady OS RSS", "value": 1.87, "unit": "MiB", "decimals": 2, "focus": true}, {"label": "Budget \u00b7 64 MiB cap", "value": 64.0, "unit": "MiB", "decimals": 1, "focus": false}]}, {"id": "bpe_tokenizer", "kicker": "Suite 09 \u00b7 Byte-level BPE tokenizer", "title": "Encode source code and documentation with one vocabulary", "summary": "PRPL and Hugging Face returned identical token IDs across 25,762 lines. Both use the same 2,048-token model.", "winLabel": "PRPL batch throughput", "winValue": "17.46 MiB/s", "winSub": "Hugging Face returned Python lists at 10.15 MiB/s.", "axis": "Input MiB/s including conversion to Python lists \u00b7 higher is better", "how": "Build the 405 KiB library from examples/bpe_tokenizer. Encode a batch with both libraries and compare every ID in each row.", "why": "The chart includes the cost of constructing Python lists. Packed arrays and models with other vocabularies require separate measurements.", "repro": "python3 benchmarks/run_all.py --suite=bpe", "ideHref": "examples/bpe_tokenizer/pkg.toml", "jsonHref": "benchmarks/bpe_tokenizer_receipt.json", "source": "Source: benchmarks/bpe_tokenizer_receipt.json", "bars": [{"label": "PRPL \u00b7 Python lists", "value": 17.46, "unit": "MiB/s", "decimals": 2, "focus": true}, {"label": "Hugging Face \u00b7 Python lists", "value": 10.15, "unit": "MiB/s", "decimals": 2, "focus": false}]}, {"id": "finance_ledger", "kicker": "Suite 10 \u00b7 Historical invoice fixture", "title": "Four invoices at twelve decimal places", "summary": "Each run settled the same four invoices 2,500 times. Both implementations returned 73453296.335611382500 EUR.", "winLabel": "Difference from Python Decimal", "winValue": "0.000000000000 EUR", "winSub": "PRPL processed 163,689 settlements per second in this historical run.", "axis": "Invoice settlements per second", "how": "Each line uses a decimal quantity and price. Round the discount, tax and conversion separately. The fixture supplies the exchange rates.", "why": "The stored native binary used 123 KiB. See Generated payments for the larger journal and its separate account checks.", "repro": "python3 examples/finance_ledger/bench_finance.py", "ideHref": "guides/types-and-conversions.html", "jsonHref": "benchmarks/finance_ledger_receipt.json", "source": "Source: benchmarks/finance_ledger_receipt.json", "bars": [{"label": "PRPL \u00b7 std/decimal (12 dp)", "value": 163689, "unit": "inv/s", "decimals": 0, "focus": true}, {"label": "Python \u00b7 decimal.Decimal (12 dp)", "value": 69621, "unit": "inv/s", "decimals": 0, "focus": false}]}, {"id": "classical_mechanics", "kicker": "Suite 11 \u00b7 Classical Mechanics & Compile-Time SI Physical Units (LLVM -O3)", "title": "PRPL SI-Unit Kinematics, Energy & Orbital Solver vs Python math", "summary": "250,000 physics sweeps (projectile range, km/h\u2192m/s kinetic energy, ISS LEO orbital velocity & centripetal force) with compile-time SI unit checking.", "winLabel": "Clear advantage", "winValue": "16.3\u00d7 faster", "winSub": "7.66 vs 124.79 ms \u00b7 32.7M sweeps/s \u00b7 rel err < 5e-13 \u00b7 117 KB native", "axis": "Physics Sweep Throughput (M sweeps/s \u00b7 higher is better)", "how": "Runs 250,000 deterministic classical mechanics sweeps combining 45\u00b0-swept projectile kinematics, vehicle braking kinetic energy (km/h to m/s), and Earth LEO satellite orbital velocity & centripetal force, asserting < 1e-9 relative error vs Python math.", "why": "PRPL verifies SI physical units (<kg>, <m>, <s>, <m/s>, <m/s^2>, <kg*m/s^2>) at compile time (E012) and lowers typed numeric kernels to unboxed C11/LLVM double arithmetic with -O3 -flto -fvectorize.", "repro": "python3 examples/classical_mechanics/bench_mechanics.py", "ideHref": "guides/types-and-conversions.html", "jsonHref": "benchmarks/classical_mechanics_receipt.json", "source": "Source: benchmarks/classical_mechanics_receipt.json", "bars": [{"label": "PRPL \u00b7 LLVM -O3 (SI units)", "value": 32.66, "unit": "M/s", "decimals": 2, "focus": true}, {"label": "Python \u00b7 math reference", "value": 2.0, "unit": "M/s", "decimals": 2, "focus": false}]}, {"id": "web_multi_session", "kicker": "Suite 12 \u00b7 Multi-Session HTTP Isolation & Zero-Leak Arena", "title": "PRPL Multi-Session Tenant Isolation (spill_policy = forbid)", "summary": "4 concurrent tenants \u00d7 400 isolated HTTP requests with per-session 2 MB arenas, Z3 non-interference proofs, 403 hijack blocking, and 0 cross-session leaks.", "winLabel": "Verified isolation", "winValue": "0 leaks", "winSub": "4,202 req/s \u00b7 1.721 ms p50 \u00b7 1.95 MiB Peak RSS \u00b7 0 B post-load arena \u00b7 310 KB native", "axis": "Peak OS RSS (MiB \u00b7 lower is better) & Throughput", "how": "Drives 400 concurrent HTTP requests across 4 isolated tenant sessions with per-session UUIDv7 tokens and 2 MB mem.limit arenas, asserts 0 cross-session payload leaks, verifies 403 hijack rejection and Program A 64 KB OOM containment, and measures post-load arena bytes and OS VmHWM.", "why": "Each HTTP request runs inside a detached scoped arena that rewinds in O(1) and volatile-zeros freed bytes under spill_policy = forbid, leaving 0 B post-load arena and 1.95 MiB Peak OS RSS.", "repro": "python3 examples/web_multi_session/bench_isolation.py", "ideHref": "examples/web_multi_session/pkg.toml", "jsonHref": "benchmarks/web_multi_session_receipt.json", "source": "Source: benchmarks/web_multi_session_receipt.json", "bars": [{"label": "PRPL \u00b7 Peak OS RSS", "value": 1.95, "unit": "MiB", "decimals": 2, "focus": true}, {"label": "PRPL \u00b7 Throughput", "value": 4202, "unit": "req/s", "decimals": 0, "focus": true}, {"label": "PRPL \u00b7 p50 Latency", "value": 1.721, "unit": "ms", "decimals": 3, "focus": false}]}, {"id": "design_tokens_tui", "kicker": "Suite 13 \u00b7 Climate controller", "title": "Render a terminal frame and generate platform snippets", "summary": "The native process renders one thermostat frame. Desktop, mobile and embedded output consists of source snippets.", "winLabel": "Mean process time", "winValue": "0.466 ms", "winSub": "100 launches \u00b7 242 KiB executable \u00b7 5 proof obligations", "axis": "Wall time in milliseconds", "how": "Time 100 native launches with captured output. Check that the bounded arena reports zero retained bytes after every frame.", "why": "The separate proof run checks RGB565 packing and temperature bounds. Its time includes the Cargo invocation.", "repro": "python3 examples/design_tokens_tui/bench_design_system.py", "ideHref": "design-system.html", "jsonHref": "benchmarks/design_tokens_receipt.json", "source": "Source: benchmarks/design_tokens_receipt.json", "bars": [{"label": "PRPL \u00b7 Native launch and frame", "value": 0.466, "unit": "ms", "decimals": 3, "focus": true}, {"label": "PRPL \u00b7 Z3 proof run", "value": 210.35, "unit": "ms", "decimals": 1, "focus": false}]}, {"id": "prpl_pulse", "kicker": "Suite 14 \u00b7 PRPL Pulse Monitor & 3-Workload Lab (T1\u2013T6)", "title": "PRPL Pulse Device Monitor & CPU/GPU Benchmark App", "summary": "One PRPL source across Web, Desktop, Mobile, Terminal, ESP32-C3, and CH32V003 with honest provenance labels, 3 checksum-verified workloads, and 3 Z3 proofs.", "winLabel": "Native -O3 C11 + WASM", "winValue": "188.3M items/s", "winSub": "CSV 188.3M/s \u00b7 Image 133.5M/s \u00b7 Particles 111.4M/s \u00b7 164 KB native \u00b7 0 B post-arena", "axis": "Native C11 --release Lab Throughput at N=200,000 \u00d7 5 reps (M items/s \u00b7 higher is better)", "how": "Runs prpl prove (3 Z3 obligations: MET-2 provenance dominance, LAB-2 checksum agreement, MET-5 sampling bounds), compiles native C11 --release, and measures all 3 Lab workloads at N=200,000 \u00d7 5 reps with nanosecond monotonic clock.", "why": "Static 164 KB binary uses ~230 KB OS RSS and 0 B post-arena memory, emitting a btop-grade TrueColor Unicode Braille TUI and running live in Browser WASM on pulse.html.", "repro": "python3 examples/pulse/bench_pulse.py", "ideHref": "pulse.html", "jsonHref": "benchmarks/pulse_receipt.json", "source": "Source: benchmarks/pulse_receipt.json", "bars": [{"label": "PRPL \u00b7 CSV Pipeline (N=200k\u00d75)", "value": 188.3, "unit": "M/s", "decimals": 1, "focus": true}, {"label": "PRPL \u00b7 Image Filter (N=200k\u00d75)", "value": 133.5, "unit": "M/s", "decimals": 1, "focus": true}, {"label": "PRPL \u00b7 Particles (N=200k\u00d75)", "value": 111.4, "unit": "M/s", "decimals": 1, "focus": true}]}, {"id": "opentui_rune_adapter", "kicker": "Suite 15 \u00b7 1:1 OpenTUI + Rune Pure-PRPL Adapter (Zero Core Changes)", "title": "PRPL Yoga/Taffy Layout, Dirty-Cell Diff & Virtual Rows vs 120 Hz Budget", "summary": "Pure-PRPL adapter recreating OpenTUI + Rune end-to-end without touching compiler or runtime core: 57.4K FPS, 72% dirty-cell skip, 4 Z3 proofs, 0 B post-arena.", "winLabel": "478\u00d7 120 Hz headroom", "winValue": "17.43 \u00b5s/frame", "winSub": "57,360 FPS \u00b7 72% cells skipped \u00b7 4 Z3 proofs \u00b7 0 core changes \u00b7 0 B post-arena", "axis": "Per-Frame Layout + Diff + TrueColor Render Time (\u00b5s \u00b7 lower is better)", "how": "Compiles examples/opentui_rune_adapter/main.prpl with prpl build --release, proves 4 Z3 invariants, and runs 2,000 animated frames with Flexbox layout, 10K virtual_rows, analytic spring clock, and dirty-cell diffing.", "why": "Zero FFI marshalling overhead (no JS-to-Zig bridge), compile-time checked layout math, and O(1) arena rewind deliver 57,359 FPS with 72% of screen cells skipped per frame.", "repro": "python3 examples/opentui_rune_adapter/bench_opentui_rune.py", "ideHref": "opentui-rune.html", "jsonHref": "benchmarks/opentui_rune_receipt.json", "source": "Source: benchmarks/opentui_rune_receipt.json", "bars": [{"label": "PRPL \u00b7 Pure-PRPL Adapter Frame", "value": 17.43, "unit": "\u00b5s", "decimals": 2, "focus": true}, {"label": "120 Hz Frame Budget (8.33 ms)", "value": 8333.3, "unit": "\u00b5s", "decimals": 1, "focus": false}]}]</script>
       <div class="table-scroll" tabindex="0">
-        <table><caption>All nine verified suites (click any row to inspect in the interactive chart above)</caption>
+        <table><caption>All 15 verified suites (click any row to inspect in the interactive chart above)</caption>
         <thead><tr><th>Suite / Guide</th><th>Interactive focus</th><th>Measured result &amp; receipt</th></tr></thead>
         <tbody>
         <tr data-suite-row="vector_db"><td><a href="ide/index.html#project=vector_db">Vector search</a></td><td>Query coordinates</td>
           <td><a href="#vector-comparison">357.02 / 1487.46 req/s</a> · 99.214% Recall@10 · 1605 MiB</td></tr>
         <tr data-suite-row="gateway"><td><a href="ide/index.html#project=gateway">Gateway</a></td><td>Paths in Arguments</td>
-          <td><a href="benchmarks/gateway.json">11,606.24 req/s</a> · 9.41 ms failover · 0 drops · 4.00 MiB</td></tr>
+          <td><a href="benchmarks/gateway.json">13,199.67 req/s</a> · 0 drops · 8.13 MiB</td></tr>
         <tr data-suite-row="redis_lite"><td><a href="ide/index.html#project=redis_lite">Redis-Lite</a></td><td>Initial counter value</td>
           <td><a href="benchmarks/redis_lite.json">218,092 cmd/s</a> · TCP RESP + PUB/SUB · 4.55 MiB</td></tr>
         <tr data-suite-row="etl_1brc"><td><a href="ide/index.html#project=etl_1brc">Station aggregation</a></td><td>Temperatures in small.txt</td>
-          <td><a href="benchmarks/etl.json">10M rows in 11.78 s</a> · 11.50 MiB peak</td></tr>
+          <td><a href="benchmarks/etl.json">10M rows in 1.25 s</a> · 3.75 MiB peak</td></tr>
         <tr data-suite-row="wasm_edge"><td><a href="ide/index.html#project=wasm_edge">WASM Edge</a></td><td>Values in readings.json</td>
           <td><a href="benchmarks/edge.json">100 requests</a> · 240 → 240 pages</td></tr>
         <tr data-suite-row="opencode_server"><td><a href="guides/opencode-server.html">OpenCode Server (4 MB)</a></td><td>Config, sessions, SSE</td><td><a href="benchmarks/opencode_server_receipt.json">2,240 req/s</a> · 1.65 vs 70.6 MiB (Bun) · 1.0 ms cold</td></tr>
         <tr data-suite-row="observability_otlp"><td><a href="examples/observability_otlp/pkg.toml">OTLP + PromQL (64 MB)</a></td><td>PromQL aggregations</td><td><a href="benchmarks/observability_otlp_receipt.json">44,460 samples/s</a> · 0.144 vs 0.393 ms p50 · 3.66 MiB peak · DR verified</td></tr>
         <tr data-suite-row="durable_orchestrator"><td><a href="examples/durable_orchestrator/pkg.toml">Durable Orchestrator (PG)</a></td><td>Saga rollback &amp; replay</td><td><a href="benchmarks/durable_orchestrator_receipt.json">300 PG transitions</a> · 1.87 MiB peak · SIGKILL replay ok</td></tr>
-        <tr data-suite-row="bpe_tokenizer"><td><a href="examples/bpe_tokenizer/pkg.toml">BPE Tokenizer (Python FFI)</a></td><td>BPE vocab &amp; merges</td><td><a href="benchmarks/bpe_tokenizer_receipt.json">17.46 MB/s</a> vs 1.73 (tiktoken) / 10.15 (HF) · 405 KB .so</td></tr>
-        <tr data-suite-row="finance_ledger"><td><a href="guides/types-and-conversions.html">12-Decimal Finance Ledger</a></td><td>ECB FX, IBAN, 12dp balance</td><td><a href="benchmarks/finance_ledger_receipt.json">163,689 inv/s</a> (2.35× vs Python Decimal) · 0.000000000000 drift</td></tr>
+        <tr data-suite-row="bpe_tokenizer"><td><a href="examples/bpe_tokenizer/pkg.toml">BPE Tokenizer (Python FFI)</a></td><td>BPE vocab &amp; merges</td><td><a href="benchmarks/bpe_tokenizer_receipt.json">17.46 MiB/s</a> vs 10.15 MiB/s (Hugging Face) · 405 KB .so</td></tr>
+        <tr data-suite-row="finance_ledger"><td><a href="guides/types-and-conversions.html">12-Decimal Finance Ledger</a></td><td>Four invoices repeated 2,500 times</td><td><a href="benchmarks/finance_ledger_receipt.json">163,689 inv/s</a> (2.35× vs Python Decimal) · 0.000000000000 drift</td></tr>
         <tr data-suite-row="classical_mechanics"><td><a href="guides/types-and-conversions.html">Classical Mechanics &amp; SI Units</a></td><td>Kinematics, energy, orbits</td><td><a href="benchmarks/classical_mechanics_receipt.json">32.7M sweeps/s</a> (16.3× vs Python) · 7.66 ms · E012 checked</td></tr>
         <tr data-suite-row="web_multi_session"><td><a href="examples/web_multi_session/pkg.toml">Multi-Session HTTP Isolation</a></td><td>4 tenants, 400 reqs, Z3</td><td><a href="benchmarks/web_multi_session_receipt.json">4,202 req/s</a> · 1.721 ms p50 · 1.95 MiB peak · 0 leaks</td></tr>
-        <tr data-suite-row="design_tokens_tui"><td><a href="design-system.html">Experience Contract &amp; Day-0 Kit</a></td><td>TUI, Web, Slint, MCU, GPU</td><td><a href="benchmarks/design_tokens_receipt.json">0.429 ms</a> · 4 Z3 proofs · 0 waivers · 0 B post-arena</td></tr>
+        <tr data-suite-row="design_tokens_tui"><td><a href="design-system.html">Climate controller</a></td><td>Terminal and source previews</td><td><a href="benchmarks/design_tokens_receipt.json">0.466 ms</a> · 5 obligations · 0 B post-arena</td></tr>
         <tr data-suite-row="prpl_pulse"><td><a href="pulse.html">PRPL Pulse Monitor &amp; Lab</a></td><td>Particles, Image, CSV (T1–T6)</td><td><a href="benchmarks/pulse_receipt.json">188.3M items/s CSV</a> · 111.4M/s Particles · 3 Z3 proofs · 0 B post-arena</td></tr>
         <tr data-suite-row="opentui_rune_adapter"><td><a href="opentui-rune.html">OpenTUI + Rune Adapter</a></td><td>Yoga/Taffy, diff, 10K virtual rows</td><td><a href="benchmarks/opentui_rune_receipt.json">57,360 FPS (17.43 µs/f)</a> · 72% cells skipped · 0 core changes · 4 Z3 proofs</td></tr>
         </tbody></table>
       </div>
-      <p>The browser IDE runs sandboxed exercises without sockets. Native C11 runs verify all 11 suites including vector search, OTLP, PostgreSQL replay, BPE, finance, and mechanics.</p>
-      <details class="bench-disclosure"><summary>Repeat all nine unified benchmark suites</summary>
-      <p>Run the 5-suite gauntlet and the 4 Alpha.6 production monorepo suites from the repository root.</p>
+      <p>The browser IDE runs sandboxed exercises without sockets. Native C11 runs verify all 15 Alpha.8 suites across services, finance, mechanics, and TUI.</p>
+      <details class="bench-disclosure"><summary>Repeat all 15 unified benchmark suites</summary>
+      <p>Run the 5-suite gauntlet and the 10 Alpha.8 production monorepo suites from the repository root.</p>
       <pre><code>./benchmarks/run_gauntlet.sh
 python3 benchmarks/run_all.py --suite=all</code></pre></details>
       <div class="callout callout-accent" id="gauntlet-attributions">
@@ -241,6 +267,404 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
           <li><strong>Gunnar Morling / 1BRC:</strong> Station aggregation is an independent PRPL showcase. It is inspired by Gunnar Morling&rsquo;s One Billion Row Challenge (1BRC).</li>
           <li><strong>W3C WASI:</strong> The WASM Edge workload targets WebAssembly and WASI. WebAssembly and WASI are trademarks of the World Wide Web Consortium (W3C).</li>
         </ul>
+      </div>
+    </section>
+        <section class="bench-panel" id="ledger-scale">
+      <span class="lab-hero-eyebrow">Generated payments · alpha.8 local run</span>
+      <h2>One million events per run</h2>
+      <p>Each worker posted 900,000 payments and handled 100,000 retries, refusals and adjustments.
+      The timer stopped after the balances were committed. Each dot is a run. Lower times are faster.</p>
+      <div class="ledger-legend"><span>Default build</span><span>Optimized build</span></div>
+      <div class="ledger-run ledger-head"><span>Limit</span><div class="ledger-axis"><span>100</span><span>140</span><span>180 ms</span></div>
+        <span>Median ms</span><span>Fastest</span></div>
+          <div class="ledger-run"><strong>64 MiB</strong>
+    <svg viewBox="0 0 328 34" role="img" aria-label="Ten pairs under 64 MiB">
+      <path d="M4 9H324 M4 25H324" stroke="currentColor" opacity=".22"/>
+      <path d="M4 0V34 M84 0V34 M164 0V34 M244 0V34 M324 0V34" stroke="currentColor" opacity=".13"/>
+      <circle cx="28.36" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 1, 106.09 ms</title></circle><circle cx="99.63" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 2, 123.91 ms</title></circle><circle cx="62.14" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 3, 114.54 ms</title></circle><circle cx="76.40" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 4, 118.10 ms</title></circle><circle cx="55.65" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 5, 112.91 ms</title></circle><circle cx="52.25" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 6, 112.06 ms</title></circle><circle cx="39.02" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 7, 108.75 ms</title></circle><circle cx="45.59" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 8, 110.40 ms</title></circle><circle cx="41.43" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 9, 109.36 ms</title></circle><circle cx="43.10" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 10, 109.78 ms</title></circle><circle cx="77.64" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 1, 118.41 ms</title></circle><circle cx="151.87" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 2, 136.97 ms</title></circle><circle cx="293.80" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 3, 172.45 ms</title></circle><circle cx="59.67" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 4, 113.92 ms</title></circle><circle cx="61.93" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 5, 114.48 ms</title></circle><circle cx="49.67" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 6, 111.42 ms</title></circle><circle cx="89.87" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 7, 121.47 ms</title></circle><circle cx="91.48" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 8, 121.87 ms</title></circle><circle cx="66.07" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 9, 115.52 ms</title></circle><circle cx="71.71" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 10, 116.93 ms</title></circle>
+    </svg>
+    <div class="ledger-mid"><span>111.2</span><span>117.7</span></div>
+    <div class="ledger-fast"><b>106.1 ms</b><small>2,192 KiB RSS</small></div>
+    </div>    <div class="ledger-run"><strong>128 MiB</strong>
+    <svg viewBox="0 0 328 34" role="img" aria-label="Ten pairs under 128 MiB">
+      <path d="M4 9H324 M4 25H324" stroke="currentColor" opacity=".22"/>
+      <path d="M4 0V34 M84 0V34 M164 0V34 M244 0V34 M324 0V34" stroke="currentColor" opacity=".13"/>
+      <circle cx="39.25" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 1, 108.81 ms</title></circle><circle cx="71.54" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 2, 116.89 ms</title></circle><circle cx="41.67" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 3, 109.42 ms</title></circle><circle cx="46.35" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 4, 110.59 ms</title></circle><circle cx="55.64" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 5, 112.91 ms</title></circle><circle cx="50.87" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 6, 111.72 ms</title></circle><circle cx="46.87" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 7, 110.72 ms</title></circle><circle cx="26.39" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 8, 105.60 ms</title></circle><circle cx="64.05" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 9, 115.01 ms</title></circle><circle cx="61.81" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 10, 114.45 ms</title></circle><circle cx="78.20" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 1, 118.55 ms</title></circle><circle cx="93.49" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 2, 122.37 ms</title></circle><circle cx="71.68" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 3, 116.92 ms</title></circle><circle cx="71.95" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 4, 116.99 ms</title></circle><circle cx="112.21" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 5, 127.05 ms</title></circle><circle cx="51.81" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 6, 111.95 ms</title></circle><circle cx="58.54" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 7, 113.63 ms</title></circle><circle cx="58.97" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 8, 113.74 ms</title></circle><circle cx="97.23" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 9, 123.31 ms</title></circle><circle cx="50.29" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 10, 111.57 ms</title></circle>
+    </svg>
+    <div class="ledger-mid"><span>111.2</span><span>117.0</span></div>
+    <div class="ledger-fast"><b>105.6 ms</b><small>2,192 KiB RSS</small></div>
+    </div>    <div class="ledger-run"><strong>256 MiB</strong>
+    <svg viewBox="0 0 328 34" role="img" aria-label="Ten pairs under 256 MiB">
+      <path d="M4 9H324 M4 25H324" stroke="currentColor" opacity=".22"/>
+      <path d="M4 0V34 M84 0V34 M164 0V34 M244 0V34 M324 0V34" stroke="currentColor" opacity=".13"/>
+      <circle cx="68.72" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 1, 116.18 ms</title></circle><circle cx="46.06" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 2, 110.52 ms</title></circle><circle cx="46.03" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 3, 110.51 ms</title></circle><circle cx="52.43" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 4, 112.11 ms</title></circle><circle cx="46.68" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 5, 110.67 ms</title></circle><circle cx="41.84" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 6, 109.46 ms</title></circle><circle cx="114.36" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 7, 127.59 ms</title></circle><circle cx="38.32" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 8, 108.58 ms</title></circle><circle cx="36.41" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 9, 108.10 ms</title></circle><circle cx="46.85" cy="9" r="3" fill="var(--c-blue)"><title>Default, pair 10, 110.71 ms</title></circle><circle cx="52.99" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 1, 112.25 ms</title></circle><circle cx="91.01" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 2, 121.75 ms</title></circle><circle cx="65.78" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 3, 115.44 ms</title></circle><circle cx="67.57" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 4, 115.89 ms</title></circle><circle cx="53.54" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 5, 112.38 ms</title></circle><circle cx="50.03" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 6, 111.51 ms</title></circle><circle cx="91.57" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 7, 121.89 ms</title></circle><circle cx="61.03" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 8, 114.26 ms</title></circle><circle cx="70.22" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 9, 116.56 ms</title></circle><circle cx="62.15" cy="25" r="3" fill="var(--c-accent)"><title>Optimized, pair 10, 114.54 ms</title></circle>
+    </svg>
+    <div class="ledger-mid"><span>110.6</span><span>115.0</span></div>
+    <div class="ledger-fast"><b>108.1 ms</b><small>2,192 KiB RSS</small></div>
+    </div>
+      <p>The default build had the lower median at every limit. Each trial used one CPU core and a fresh SQLite journal.
+      Timing includes process startup, generated input, reconciliation against prepared answers and one synchronous commit.
+      No run needed spill space. RSS includes the process launcher.</p>
+      <h3>What happened at two billion events?</h3>
+      <p>PRPL accepted 1.8 billion payments. It handled 40 million retries, 40 million refusals,
+      40 million reversals and 80 million corrections. Peak worker RSS was 2,276 KiB.
+      A separate run accepted one billion distinct payment IDs. All counts come from generated data.</p>
+          <details class="bench-disclosure"><summary>Trace a 16.61 EUR cash shortfall to payment 0</summary>
+      <p>This exercise swaps cash and expense on one payment in a copy of the results.
+      In account 0, payment 0 used seed 1729 and charged 18.29 EUR.
+      Its fee was 0.84 EUR. The last column shows how the swap changes each closing balance.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Posting comparison">
+        <table><caption>Account 0 in EUR · simulated posting error</caption>
+        <thead><tr><th>Balance</th><th>Verified close</th><th>Payment 0</th><th>Swapped</th><th>Difference</th></tr></thead>
+        <tbody><tr><th scope="row">Cash</th><td data-field="Verified close">28,777,057.14</td><td data-field="Payment 0">17.45</td><td data-field="Swapped">0.84</td><td data-field="Difference">−16.61</td></tr><tr><th scope="row">Fee expense</th><td data-field="Verified close">28,169.91</td><td data-field="Payment 0">0.84</td><td data-field="Swapped">17.45</td><td data-field="Difference">16.61</td></tr><tr><th scope="row">Receivable</th><td data-field="Verified close">−28,805,227.05</td><td data-field="Payment 0">−18.29</td><td data-field="Swapped">−18.29</td><td data-field="Difference">0.00</td></tr></tbody></table>
+      </div>
+      <p>Both versions balance to zero. Checking each account exposes the swap.
+      Inspect <a href="examples/finance_ledger/scale/main.prpl">the payment generator</a>
+      and <a href="examples/finance_ledger/scale/truth.c">the independent closing calculation</a>.</p>
+    </details>
+      <p><a href="benchmarks/ledger_scale/pairs.csv">60 raw trials</a> ·
+      <a href="benchmarks/ledger_scale/batches.csv">512 batches</a> ·
+      <a href="benchmarks/ledger_scale/runs.json">Account totals and digests</a> ·
+      <a href="benchmarks/ledger_scale.zip">Download the project</a> ·
+      <a href="examples/README.html#generated-payments">Run the example</a></p>
+    </section>
+        <section class="bench-panel" id="taxi-demand">
+      <span class="lab-hero-eyebrow">Measured demand · alpha.8 local run</span>
+      <h2>When does last week beat a forecast?</h2>
+      <p>At 05:00 in zones 138 and 161, using last week’s count gave a smaller average error.
+      In the other seven comparisons, a model fitted to two weeks of pickups did better.</p>
+      <p>Each midnight from 22 December 2024 through 31 January 2025, PRPL predicted three hours of the day.
+      Hour 1 starts at midnight. Hour 6 starts at 05:00 and hour 24 at 23:00, New York time.
+      Ridge combines the same hour yesterday and last week. It penalizes large coefficients during fitting.</p>
+      <p>Compare mean absolute error in pickups across 41 days. Shorter bars mean smaller errors.
+      Each scale runs from 0 to 100. Open a comparison to see the largest ridge miss.</p>
+      <div class="demand-grid"><div><h3>Zone 132</h3><details>
+      <summary>
+        <span>1 h</span>
+        <span class="demand-pair">
+          <span><i style="width:76.4390%"></i>Weekly 76.44</span>
+          <span><i style="width:47.2836%"></i>Ridge 47.28</span>
+        </span>
+        <strong>Ridge wins</strong>
+      </summary>
+      <p>Largest ridge miss · Day 29 · 2025-01-20 00:00 -05:00.
+      Observed <b>444</b> pickups. The forecast was <b>117.08</b>.
+      The same hour saw 64 pickups yesterday and 210 a week earlier.</p>
+      <p>With rounded coefficients, the estimate is
+      3.3303 + (54.8597 × 64 + 37.4460 × 210) / 100.</p>
+      <p>One run took 0.01 s and peaked at 11,436 KiB RSS.</p>
+    </details><details>
+      <summary>
+        <span>6 h</span>
+        <span class="demand-pair">
+          <span><i style="width:29.6829%"></i>Weekly 29.68</span>
+          <span><i style="width:21.2528%"></i>Ridge 21.25</span>
+        </span>
+        <strong>Ridge wins</strong>
+      </summary>
+      <p>Largest ridge miss · Day 26 · 2025-01-17 05:00 -05:00.
+      Observed <b>105</b> pickups. The forecast was <b>55.73</b>.
+      The same hour saw 41 pickups yesterday and 78 a week earlier.</p>
+      <p>With rounded coefficients, the estimate is
+      0.9291 + (53.2384 × 41 + 42.2797 × 78) / 100.</p>
+      <p>One run took 0.01 s and peaked at 11,436 KiB RSS.</p>
+    </details><details>
+      <summary>
+        <span>24 h</span>
+        <span class="demand-pair">
+          <span><i style="width:86.8537%"></i>Weekly 86.85</span>
+          <span><i style="width:67.3798%"></i>Ridge 67.38</span>
+        </span>
+        <strong>Ridge wins</strong>
+      </summary>
+      <p>Largest ridge miss · Day 4 · 2024-12-26 23:00 -05:00.
+      Observed <b>347</b> pickups. The forecast was <b>165.72</b>.
+      The same hour saw 107 pickups yesterday and 267 a week earlier.</p>
+      <p>With rounded coefficients, the estimate is
+      4.2925 + (41.6667 × 107 + 43.7606 × 267) / 100.</p>
+      <p>One run took 0.01 s and peaked at 11,436 KiB RSS.</p>
+    </details></div><div><h3>Zone 138</h3><details>
+      <summary>
+        <span>1 h</span>
+        <span class="demand-pair">
+          <span><i style="width:64.9268%"></i>Weekly 64.93</span>
+          <span><i style="width:43.5289%"></i>Ridge 43.53</span>
+        </span>
+        <strong>Ridge wins</strong>
+      </summary>
+      <p>Largest ridge miss · Day 29 · 2025-01-20 00:00 -05:00.
+      Observed <b>173</b> pickups. The forecast was <b>49.54</b>.
+      The same hour saw 41 pickups yesterday and 60 a week earlier.</p>
+      <p>With rounded coefficients, the estimate is
+      4.5119 + (56.1962 × 41 + 36.6517 × 60) / 100.</p>
+      <p>One run took 0.01 s and peaked at 11,436 KiB RSS.</p>
+    </details><details>
+      <summary>
+        <span>6 h</span>
+        <span class="demand-pair">
+          <span><i style="width:1.8537%"></i>Weekly 1.85</span>
+          <span><i style="width:8.5644%"></i>Ridge 8.56</span>
+        </span>
+        <strong>Weekly wins</strong>
+      </summary>
+      <p>Largest ridge miss · Day 39 · 2025-01-30 05:00 -05:00.
+      Observed <b>0</b> pickups. The forecast was <b>18.30</b>.
+      The same hour saw 2 pickups yesterday and 2 a week earlier.</p>
+      <p>With rounded coefficients, the estimate is
+      16.5885 + (27.9278 × 2 + 57.5195 × 2) / 100.</p>
+      <p>One run took 0.01 s and peaked at 11,052 KiB RSS.</p>
+    </details><details>
+      <summary>
+        <span>24 h</span>
+        <span class="demand-pair">
+          <span><i style="width:78.0488%"></i>Weekly 78.05</span>
+          <span><i style="width:54.5012%"></i>Ridge 54.50</span>
+        </span>
+        <strong>Ridge wins</strong>
+      </summary>
+      <p>Largest ridge miss · Day 5 · 2024-12-27 23:00 -05:00.
+      Observed <b>331</b> pickups. The forecast was <b>139.91</b>.
+      The same hour saw 200 pickups yesterday and 163 a week earlier.</p>
+      <p>With rounded coefficients, the estimate is
+      1.4741 + (31.6611 × 200 + 46.0800 × 163) / 100.</p>
+      <p>One run took 0.01 s and peaked at 11,436 KiB RSS.</p>
+    </details></div><div><h3>Zone 161</h3><details>
+      <summary>
+        <span>1 h</span>
+        <span class="demand-pair">
+          <span><i style="width:47.8537%"></i>Weekly 47.85</span>
+          <span><i style="width:37.2362%"></i>Ridge 37.24</span>
+        </span>
+        <strong>Ridge wins</strong>
+      </summary>
+      <p>Largest ridge miss · Day 10 · 2025-01-01 00:00 -05:00.
+      Observed <b>274</b> pickups. The forecast was <b>86.36</b>.
+      The same hour saw 85 pickups yesterday and 121 a week earlier.</p>
+      <p>With rounded coefficients, the estimate is
+      3.6774 + (71.0499 × 85 + 18.4203 × 121) / 100.</p>
+      <p>One run took 0.01 s and peaked at 11,436 KiB RSS.</p>
+    </details><details>
+      <summary>
+        <span>6 h</span>
+        <span class="demand-pair">
+          <span><i style="width:4.9756%"></i>Weekly 4.98</span>
+          <span><i style="width:5.6243%"></i>Ridge 5.62</span>
+        </span>
+        <strong>Weekly wins</strong>
+      </summary>
+      <p>Largest ridge miss · Day 30 · 2025-01-21 05:00 -05:00.
+      Observed <b>3</b> pickups. The forecast was <b>22.28</b>.
+      The same hour saw 14 pickups yesterday and 16 a week earlier.</p>
+      <p>With rounded coefficients, the estimate is
+      6.9660 + (59.3822 × 14 + 43.7814 × 16) / 100.</p>
+      <p>One run took 0.01 s and peaked at 11,180 KiB RSS.</p>
+    </details><details>
+      <summary>
+        <span>24 h</span>
+        <span class="demand-pair">
+          <span><i style="width:54.4390%"></i>Weekly 54.44</span>
+          <span><i style="width:43.2832%"></i>Ridge 43.28</span>
+        </span>
+        <strong>Ridge wins</strong>
+      </summary>
+      <p>Largest ridge miss · Day 3 · 2024-12-25 23:00 -05:00.
+      Observed <b>80</b> pickups. The forecast was <b>200.12</b>.
+      The same hour saw 125 pickups yesterday and 299 a week earlier.</p>
+      <p>With rounded coefficients, the estimate is
+      0.1529 + (51.8392 × 125 + 45.2073 × 299) / 100.</p>
+      <p>One run took 0.01 s and peaked at 11,436 KiB RSS.</p>
+    </details></div></div>
+      <p>The inputs summarize 7,143,597 rows from the
+      <a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page">NYC TLC yellow taxi files</a>.
+      We excluded 56 pickups outside their file month from the hourly counts.
+      Each Linux x86-64 run read the counts, fitted 41 models and wrote Parquet, SVG and PNG into a report.
+      Timings exclude compilation, original file decoding and hourly aggregation. Each setting ran once.</p>
+      <h3>When does the household use most power?</h3>
+      <p>The <a href="https://doi.org/10.24432/C58K54">UCI household</a> peaked at 20:51 on its average complete day.
+      The compiled reader processed 2,075,259 rows and wrote the minute report in 9.93 seconds.
+      Peak RSS was 6,748 KiB. This single run included file input and filtering.</p>
+      <p><a href="benchmarks/taxi_demand/runs.json">Scores, timings and input digests</a> ·
+      <a href="benchmarks/measurements.zip">Download both projects</a> ·
+      <a href="examples/README.html#measurements">Run the analyses</a></p>
+    </section>
+        <section class="bench-panel" id="scalar-math">
+      <span class="lab-hero-eyebrow">Numerical accuracy · alpha.8 local run</span>
+      <h2>Which math functions passed?</h2>
+      <p>All 76 methods in <code>std/math</code> passed the same 816 cases on each of five paths.
+      Linux x86-64 ran the VM, C11, optimized C11 and LLVM. Chromium ran the WebAssembly VM.
+      The inputs include negative zero, very small values, infinities and angles very close to odd multiples of π/2.</p>
+      <p>Use <code>prpl run --backend llvm main.prpl</code> to select LLVM.
+      C11 is the default without a package override. Use <code>--vm</code> for the reference interpreter.</p>
+      <details>
+        <summary>Compare 32-bit and 64-bit results for 38 operations</summary>
+        <p>Each cell gives the number of cases per path and the largest allowed error for finite values.
+        One step is the distance to the next representable number. We check zero signs and infinity signs separately.
+        For NaN we check the classification. A case passing does not bound the error for every possible input.</p>
+        <table>
+          <thead><tr><th scope="col">Operation</th><th scope="col">f32</th><th scope="col">f64</th></tr></thead>
+          <tbody><tr><th scope="row">abs</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">acos</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">acosh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">asin</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">asinh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">atan</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">atan2</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">atanh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">cbrt</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">ceil</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">copysign</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">cos</th><td data-field="f32">19 · ≤ 2 steps</td><td data-field="f64">19 · ≤ 2 steps</td></tr><tr><th scope="row">cosh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">erf</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">erfc</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">exp</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">exp2</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">expm1</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">floor</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">fma</th><td data-field="f32">11 · exact</td><td data-field="f64">11 · exact</td></tr><tr><th scope="row">frexp</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">gamma</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">hypot</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">ldexp</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">lgamma</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">log</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">log10</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">log1p</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">log2</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">nextafter</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">pow</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">round_even</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">sin</th><td data-field="f32">19 · ≤ 2 steps</td><td data-field="f64">19 · ≤ 2 steps</td></tr><tr><th scope="row">sinh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">sqrt</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">tan</th><td data-field="f32">19 · ≤ 2 steps</td><td data-field="f64">19 · ≤ 2 steps</td></tr><tr><th scope="row">tanh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">trunc</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr></tbody>
+        </table>
+      </details>
+      <p>Use the plain name for 64-bit calculations and append <code>_f32</code> for 32-bit calculations.
+      Freestanding targets reject this module. Linux Arm64, macOS and Windows still need native runs.</p>
+      <p>Eight binary32 operations also passed 8,193 cases each on Google SwiftShader, a software WebGPU adapter.
+      <a href="guides/gpu-and-embedded.html#check-binary32-math">Run the WebGPU checks</a> to inspect the shader output and compare the results.</p>
+      <p><a href="benchmarks/scalar_math/qualified.json">Compiler, tool versions and scores</a> ·
+      <a href="benchmarks/scalar_math/scalar.txt">MPFR cases</a> ·
+      <a href="guides/stdlib-reference.html#choosing-a-precision">Choose a precision</a></p>
+    </section>
+    <section class="bench-panel" id="agent-terminal">
+    <span class="lab-hero-eyebrow">Linux x86-64 · local replay</span>
+    <h2>Can I keep typing while four agents report progress?</h2>
+    <p>Each scripted peer sent 100,000 tool updates. A second terminal typed 160 prompts during the stream.
+    It timed each final keystroke until the character appeared in the terminal output.
+    The measurement excludes monitor refresh and model inference.</p>
+    <p>Each bar shows the 99th percentile on a 25 ms scale. Only one key took longer than this value in each run.
+    Open a result to see the median and slowest key.</p>
+    <div class="terminal-grid"><details>
+    <summary>80 × 24 · 1 peer<strong>16.26 ms p99</strong>
+    <span aria-hidden="true"><i style="width:65.0207%"></i></span></summary>
+    <p>Median 15.57 ms. Slowest key 16.28 ms.</p>
+    <p>All 100,000 tool events arrived. The peer received the final prompt intact.</p>
+    </details><details>
+    <summary>80 × 24 · 4 peers<strong>16.19 ms p99</strong>
+    <span aria-hidden="true"><i style="width:64.7689%"></i></span></summary>
+    <p>Median 15.57 ms. Slowest key 16.85 ms.</p>
+    <p>All 400,000 tool events arrived. The peer received the final prompt intact.</p>
+    </details><details>
+    <summary>160 × 50 · 1 peer<strong>16.28 ms p99</strong>
+    <span aria-hidden="true"><i style="width:65.1298%"></i></span></summary>
+    <p>Median 15.56 ms. Slowest key 16.45 ms.</p>
+    <p>All 100,000 tool events arrived. The peer received the final prompt intact.</p>
+    </details><details>
+    <summary>160 × 50 · 4 peers<strong>16.35 ms p99</strong>
+    <span aria-hidden="true"><i style="width:65.4167%"></i></span></summary>
+    <p>Median 15.63 ms. Slowest key 16.62 ms.</p>
+    <p>All 400,000 tool events arrived. The peer received the final prompt intact.</p>
+    </details></div>
+    <p><a href="examples/README.html#agent-workspace">Run the terminal</a> ·
+    <a href="benchmarks/agent_workspace/runs.json">Inspect all 640 timings and file digests</a> ·
+    <a href="benchmarks/agent_workspace/source.zip">Download the measured source</a></p>
+    </section>
+    <section class="bench-panel" id="gateway-api">
+    <span class="lab-hero-eyebrow">Linux x86-64 · local HTTP</span>
+    <h2>Did every lookup survive the outage?</h2>
+    <p>The primary stopped while it held item 2000. All 10,000 lookups returned the requested item exactly once.
+    The gateway retried 5,661 requests. The client saw no duplicate replies.</p>
+    <p>With 50 clients, the healthy run served 13,200 requests per second.
+    That falls short of the 50,000 target. Peak gateway memory was 8,328 KiB.
+    During 343.4 ms offline, 4,813 requests started and finished on backup.
+    Each row shows how long requests took. The p99 column covers 99 percent of calls.</p>
+    <div class="table-scroll" tabindex="0"><table>
+    <caption>Original lookup workload · milliseconds per request</caption>
+    <thead><tr><th scope="col">Traffic</th><th scope="col">Calls</th>
+    <th scope="col">Median</th><th scope="col">p95</th><th scope="col">p99</th>
+    <th scope="col">Slowest</th></tr></thead><tbody><tr><th scope="row">Healthy</th><td>5,000</td><td>3.303</td><td>6.468</td><td>12.848</td><td>53.740</td></tr><tr><th scope="row">Before stop</th><td>2,038</td><td>3.835</td><td>5.890</td><td>8.892</td><td>11.307</td></tr><tr><th scope="row">Stopping</th><td>100</td><td>5.156</td><td>77.217</td><td>81.306</td><td>81.449</td></tr><tr><th scope="row">Offline</th><td>4,813</td><td>3.008</td><td>5.297</td><td>7.332</td><td>13.685</td></tr><tr><th scope="row">Restarting</th><td>847</td><td>3.277</td><td>11.338</td><td>87.085</td><td>96.530</td></tr><tr><th scope="row">Recovered</th><td>2,202</td><td>2.982</td><td>4.666</td><td>6.423</td><td>8.143</td></tr></tbody></table></div>
+    <h3>What changes when clients also write and download?</h3>
+    <p>Eight clients completed 320 calls at 2,102 requests per second. Peak gateway memory was 4,364 KiB.
+    Each client repeated the five steps eight times. Both backends stayed online.
+    All 64 transfers matched their journal entries. Each event page contained at most 32 selections.</p>
+    <div class="table-scroll" tabindex="0"><table>
+    <caption>Mixed API workload · milliseconds per request</caption>
+    <thead><tr><th scope="col">Traffic</th><th scope="col">Calls</th>
+    <th scope="col">Median</th><th scope="col">p95</th><th scope="col">p99</th>
+    <th scope="col">Slowest</th></tr></thead><tbody><tr><th scope="row">Weighted lookup</th><td>64</td><td>1.512</td><td>5.140</td><td>6.269</td><td>6.269</td></tr><tr><th scope="row">Journal transfer</th><td>64</td><td>5.672</td><td>12.763</td><td>14.487</td><td>14.487</td></tr><tr><th scope="row">Priority lookup</th><td>64</td><td>3.902</td><td>9.776</td><td>13.818</td><td>13.818</td></tr><tr><th scope="row">Event feed</th><td>64</td><td>1.764</td><td>5.530</td><td>9.545</td><td>9.545</td></tr><tr><th scope="row">32 KiB download</th><td>64</td><td>1.608</td><td>8.703</td><td>11.570</td><td>11.570</td></tr></tbody></table></div>
+    <p>Both runs used four gateway workers. Each mixed request opened a new connection.
+    The lookup test reused connections. These rates measure different work.</p>
+    <h3>Can the same gateway serve 100 clients?</h3>
+      <p>These runs used the same gateway binary with a Go client and two Go upstreams.
+      The earlier lookup run used Node for all three. The change in throughput measures the whole setup.</p>
+      <p>Each worker setting ran three batches of 50,000 lookups at each client count.
+      The last two columns cover twelve outages at 50 clients and peak sampled memory across the run.</p>
+      <table><thead><tr><th>Workers</th><th>50 clients, requests/s</th><th>100 clients, p99</th>
+      <th>Offline requests/s</th><th>Live RSS</th></tr></thead><tbody><tr><th scope="row">4</th><td>104,640–111,992</td>
+          <td>1.992–2.407 ms</td><td>56,789–62,446</td>
+          <td>9,832 KiB</td></tr><tr><th scope="row">8</th><td>132,505–138,885</td>
+          <td>2.996–3.541 ms</td><td>83,862–95,189</td>
+          <td>10,636 KiB</td></tr></tbody></table>
+      <p>All 240,000 outage test calls returned the requested item. Both upstreams received 47 of those calls.
+      The offline rate includes only calls started and completed while the primary was down.
+      With four workers, the slowest outage batch reached 2.250 ms p99.</p>
+      <p><a href="benchmarks/gateway/pressure.json">Trial results and hardware</a> ·
+      <a href="benchmarks/gateway/pressure.tar.xz" download>Request logs and memory samples (14.6 MiB)</a></p>
+      <p>A longer run stopped the primary 96 times per worker setting.
+      The last twenty readings held at 9,796 KiB with four workers and 10,640 KiB with eight.
+      All replies matched, including a request that took 33.3 ms.</p>
+      <p><a href="benchmarks/gateway/soak.json">Longer run, memory readings and per-batch results</a></p>
+    <details><summary>Compare the same 8 KiB report on three servers</summary>
+      <p>Each run used eight clients, one worker and one CPU. The order rotated over three runs.
+      Each request opened a fresh connection. All 512 responses per run matched the same bytes.</p>
+      <div class="table-scroll" tabindex="0"><table><caption>Healthy downloads per second and peak process memory</caption>
+      <thead><tr><th scope="col">Server</th><th scope="col">Run 1</th><th scope="col">Run 2</th>
+      <th scope="col">Run 3</th><th scope="col">Peak KiB</th></tr></thead><tbody><tr><th scope="row">PRPL</th><td>6,767</td><td>5,996</td><td>6,155</td><td>1,116</td></tr><tr><th scope="row">NGINX 1.24.0</th><td>7,210</td><td>7,091</td><td>6,970</td><td>7,196</td></tr><tr><th scope="row">Envoy 1.40.2</th><td>5,033</td><td>5,263</td><td>3,516</td><td>66,468</td></tr></tbody></table></div>
+      <p>These short loopback runs include client and backend time. TLS, access logs and retries were off.
+      The servers count connections differently near saturation. These measurements cover healthy traffic below the limits.</p>
+      <p><a href="benchmarks/gateway/comparison.json">Inspect every timing</a> ·
+      <a href="benchmarks/gateway/report.nginx">NGINX configuration</a> ·
+      <a href="benchmarks/gateway/report.envoy.yaml">Envoy configuration</a> ·
+      <a href="benchmarks/gateway/report-origin.mjs">Report source</a></p></details>
+    <p><a href="examples/README.html#gateway">Run the gateway</a> ·
+    <a href="benchmarks/gateway/samples.zip">Download both request logs, journal entries and source digests</a></p>
+    </section>
+    <section class="bench-panel" id="embedded-replay">
+      <h2>Which readings survived a disconnect?</h2>
+      <p>Five of eight synthetic readings passed. The receiver skipped a duplicate, a stale reading and a damaged frame.
+      Repairing one check byte recovered the sixth reading. One missing sequence number remained.</p>
+      <table><thead><tr><th>Eight frames per run</th><th>Time per run</th><th>Slab bytes at exit</th></tr></thead>
+      <tbody><tr><td>Linux x86-64, GCC 13.3.0</td>
+      <td>25.267 µs p50 · 51.278 µs p99</td><td>34,584</td></tr>
+      <tr><td>Simulated RV32, two runs</td><td>Untimed</td><td>31,296</td></tr></tbody></table>
+      <p>Host times cover 1,000 calls to the generated C function after one warmup, including filtering and formatting.
+      Both runs used a 65,536-byte slab. Exit counts do not measure peak usage.
+      The ESP32-C61 preset supplied the target for this synthetic example.</p>
+      <p><a href="examples/README.html#embedded-replay">Replay the failure and repair</a> ·
+      <a href="benchmarks/peripherals.zip" download>Example workspace</a> ·
+      <a href="benchmarks/telemetry.json" download>Samples, output and file hashes</a></p>
+      <h3 id="c61-uart">Physical UART on an ESP32-C61-DevKitC-1 v2.0</h3>
+      <p>The console sent uptime every 10 ms at 115,200 baud.
+      The host received 70,000 readings and the same number of health frames.
+      The device reported 0 missed deadlines.
+      The host counted 0 gaps.</p>
+      <table><thead><tr><th>Linux receiver</th><th>Board heap free, minimum</th>
+      <th>Main stack free, minimum</th></tr></thead>
+      <tbody><tr><td>4,000.03 bytes/s</td>
+      <td>198,048 bytes</td><td>21,936 bytes</td></tr></tbody></table>
+      <p>The 99th percentile of absolute arrival jitter was 0.533 ms.
+      That includes USB and host scheduling. The board clock resolves 1 ms.
+      The sample source was the board timer. The filter ran separately in RV32 emulation.</p>
+      <p><a href="benchmarks/embedded/c61/uart.json" download>Two captures and their hashes</a> ·
+      <a href="benchmarks/embedded/c61/console.json" download>Tested firmware manifest</a> ·
+      <a href="benchmarks/embedded/c61/boot1.jsonl.gz" download>6,000 readings</a> ·
+      <a href="benchmarks/embedded/c61/boot2.jsonl.gz" download>70,000 readings</a></p></section>
+    <section class="bench-panel" id="language-comparison">
+      <h2>360° Language Comparison (9 Languages · prpl 1.0.0-alpha.8)</h2>
+      <p>Automated, Docker-reproducible head-to-head benchmark (Baseline / <strong>Optimized</strong> median) across 5 production workloads on AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics · 16 CPUs. Blockers are reported verbatim with zero fabricated numbers. <a class="pill-link" href="benchmarks/lang-bench-360/VISUALIZATIONS/report.html">Open interactive 360° report &amp; SVG charts</a></p>
+      <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Language</th>
+            <th>Status</th>
+            <th>W1 Ingest (605 MiB)</th>
+            <th>W2 Signal (2M ev)</th>
+            <th>W3 Ledger (1M tx)</th>
+            <th>W4 Concurrent (4M ops)</th>
+            <th>W5 Cold / Size / RSS</th>
+            <th>Toolchain / Blocker</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>C</strong></td><td>verified</td><td>610.87 ms / <strong>18.80 ms</strong></td><td>18.77 ms / <strong>16.48 ms</strong></td><td>11.06 ms / <strong>9.93 ms</strong></td><td>51.61 ms / <strong>6.23 ms</strong></td><td>1.09 ms · 14 KiB · 1.24 MiB</td><td><small>gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.</small></td></tr>
+          <tr><td><strong>Rust</strong></td><td>verified</td><td>932.60 ms / <strong>377.36 ms</strong></td><td>18.31 ms / <strong>17.21 ms</strong></td><td>11.60 ms / <strong>8.38 ms</strong></td><td>39.70 ms / <strong>6.03 ms</strong></td><td>1.28 ms · 278 KiB · 1.95 MiB</td><td><small>rustc 1.101.0 (4fe83d837 2026-12-22)</small></td></tr>
+          <tr><td><strong>Zig</strong></td><td>verified</td><td>1936.10 ms / <strong>315.72 ms</strong></td><td>17.68 ms / <strong>16.28 ms</strong></td><td>10.90 ms / <strong>9.50 ms</strong></td><td>51.15 ms / <strong>5.49 ms</strong></td><td>1.19 ms · 6 KiB · 1.77 MiB</td><td><small>zig 0.17.1</small></td></tr>
+          <tr><td><strong>C3</strong></td><td>verified</td><td>555.00 ms / <strong>317.17 ms</strong></td><td>16.88 ms / <strong>15.58 ms</strong></td><td>10.62 ms / <strong>10.50 ms</strong></td><td>53.80 ms / <strong>4.73 ms</strong></td><td>1.11 ms · 15 KiB · 1.51 MiB</td><td><small>C3 Compiler Version:       0.8.7</small></td></tr>
+          <tr><td><strong>Odin</strong></td><td>verified</td><td>1276.08 ms / <strong>347.35 ms</strong></td><td>18.00 ms / <strong>16.59 ms</strong></td><td>11.35 ms / <strong>10.06 ms</strong></td><td>29.17 ms / <strong>4.76 ms</strong></td><td>1.22 ms · 210 KiB · 1.85 MiB</td><td><small>odin version dev-2026-12-nightly:0cb00f8</small></td></tr>
+          <tr><td><strong>PRPL</strong></td><td>verified</td><td>3236.38 ms / <strong>1802.85 ms</strong></td><td>41.11 ms / <strong>35.07 ms</strong></td><td>11.86 ms / <strong>10.81 ms</strong></td><td>638.67 ms / <strong>11.32 ms</strong></td><td>0.54 ms · 79 KiB · 0.26 MiB</td><td><small>prpl 1.0.0-alpha.8</small></td></tr>
+          <tr><td><strong>Blood</strong></td><td>verified</td><td>587.98 ms / <strong>381.91 ms</strong></td><td>18.30 ms / <strong>19.15 ms</strong></td><td>9.89 ms / <strong>9.66 ms</strong></td><td>11.77 ms / <strong>11.74 ms</strong></td><td>1.14 ms · 85 KiB · 1.72 MiB</td><td><small>blood 0.0.22 (#22a8a91f, store vintage #97</small></td></tr>
+          <tr><td><strong>Koru</strong></td><td>blocked_backend_incompat</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td><small>koruc (latest @korulang/koru) emits Zig 0.15.x code using removed `std.heap.GeneralPurposeAllocator` and `.invalid_event =&gt; |_|` capture discards, which fails to compile under latest stable Zig (0.17.1).</small></td></tr>
+          <tr><td><strong>Rattle</strong></td><td>blocked_bootstrap</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td><small>anthropics/rattle publishes 0 prebuilt binaries and officially requires a 4-6 hour self-hosted AnTT bootstrap on 12 cores / 32 GiB RAM; labeled unmaintained research preview.</small></td></tr>
+        </tbody>
+      </table>
       </div>
     </section>
     <section class="bench-panel" id="deep-dives">
@@ -410,6 +834,16 @@ curl --noproxy '*' http://127.0.0.1:18082/ping</code></pre>
   <p>The timed server keeps data in memory. The workspace explains how to enable local recovery. These results exclude DBpedia.</p>
   <h3 id="vector-comparison">Vector search on DBpedia</h3>
   <p>Each engine indexed 100,000 vectors with 1,536 coordinates. Both used cosine distance and eight-bit quantization.</p>
+  <details class="bench-disclosure" id="alpha8-comparison" open>
+    <summary>Alpha.8 measurements · PRPL and Qdrant 1.16.0</summary>
+    <p>Search width (ef) controls how many candidates the graph search keeps. A wider search can recover more true neighbors.</p>
+    <p>At width 64, PRPL found 99.204% of the ten nearest neighbors. It reached 99.738% at width 128.</p>
+    <p>PRPL missed the upload, indexing, single-client speed and width 64 recall targets. These measurements come from a development build.</p>
+    <p>For latency, read the time within which 99% of requests finished. Smaller times mean faster responses.</p>
+    <div class="table-scroll" tabindex="0"><table><caption>Import time</caption><thead><tr><th>Measurement</th><th>Seconds</th><th>Context</th></tr></thead><tbody><tr data-engine="prpl"><th scope="row">PRPL · upload</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:29.0%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · upload" max="56.37671739212237" value="16.361657727044076"></meter><span class="perf-bar-val">16.362</span></div></td><td>100,000 points</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · upload</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:29.4%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · upload" max="56.37671739212237" value="16.55308308196254"></meter><span class="perf-bar-val">16.553</span></div></td><td>100,000 points</td></tr><tr data-engine="prpl"><th scope="row">PRPL · upload and index</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:100.0%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · upload and index" max="56.37671739212237" value="56.37671739212237"></meter><span class="perf-bar-val">56.377</span></div></td><td>100,000 points</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · upload and index</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:73.8%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · upload and index" max="56.37671739212237" value="41.60523763601668"></meter><span class="perf-bar-val">41.605</span></div></td><td>100,000 points</td></tr></tbody></table></div><div class="table-scroll" tabindex="0"><table><caption>Peak resident memory</caption><thead><tr><th>Measurement</th><th>MiB</th><th>Context</th></tr></thead><tbody><tr data-engine="prpl"><th scope="row">PRPL</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:58.5%"></span></div><meter class="perf-meter-sr" aria-label="PRPL" max="2736.3359375" value="1600.26953125"></meter><span class="perf-bar-val">1,600.270</span></div></td><td>1,638,676 KiB</td></tr><tr data-engine="baseline"><th scope="row">Qdrant</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:100.0%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant" max="2736.3359375" value="2736.3359375"></meter><span class="perf-bar-val">2,736.336</span></div></td><td>2,802,008 KiB</td></tr></tbody></table></div><div class="table-scroll" tabindex="0"><table><caption>Tail latency</caption><thead><tr><th>Measurement</th><th>p99 in milliseconds</th><th>Context</th></tr></thead><tbody><tr data-engine="prpl"><th scope="row">PRPL · 1 client · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:0.7%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 1 client · ef 64" max="668.1336570670838" value="4.685644069686535"></meter><span class="perf-bar-val">4.686</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 1 client · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:0.7%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 1 client · ef 64" max="668.1336570670838" value="4.3803841271437705"></meter><span class="perf-bar-val">4.380</span></div></td><td>5,000 queries</td></tr><tr data-engine="prpl"><th scope="row">PRPL · 1 client · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:0.8%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 1 client · ef 128" max="668.1336570670838" value="5.587245842907578"></meter><span class="perf-bar-val">5.587</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 1 client · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:0.7%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 1 client · ef 128" max="668.1336570670838" value="4.679214295465505"></meter><span class="perf-bar-val">4.679</span></div></td><td>5,000 queries</td></tr><tr data-engine="prpl"><th scope="row">PRPL · 100 clients · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:18.9%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 100 clients · ef 64" max="668.1336570670838" value="126.52366454480216"></meter><span class="perf-bar-val">126.524</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 100 clients · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:3.1%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 100 clients · ef 64" max="668.1336570670838" value="20.431802959647033"></meter><span class="perf-bar-val">20.432</span></div></td><td>5,000 queries</td></tr><tr data-engine="prpl"><th scope="row">PRPL · 100 clients · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:100.0%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 100 clients · ef 128" max="668.1336570670838" value="668.1336570670838"></meter><span class="perf-bar-val">668.134</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 100 clients · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:23.8%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 100 clients · ef 128" max="668.1336570670838" value="159.205216136761"></meter><span class="perf-bar-val">159.205</span></div></td><td>5,000 queries</td></tr></tbody></table></div><div class="table-scroll" tabindex="0"><table><caption>Throughput</caption><thead><tr><th>Measurement</th><th>Requests per second</th><th>Context</th></tr></thead><tbody><tr data-engine="prpl"><th scope="row">PRPL · 1 client · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:24.2%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 1 client · ef 64" max="1415.0383539297727" value="342.09961096315226"></meter><span class="perf-bar-val">342.100</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 1 client · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:24.3%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 1 client · ef 64" max="1415.0383539297727" value="343.35576144536896"></meter><span class="perf-bar-val">343.356</span></div></td><td>5,000 queries</td></tr><tr data-engine="prpl"><th scope="row">PRPL · 1 client · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:19.1%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 1 client · ef 128" max="1415.0383539297727" value="269.7536833193175"></meter><span class="perf-bar-val">269.754</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 1 client · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:21.1%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 1 client · ef 128" max="1415.0383539297727" value="297.8933537762608"></meter><span class="perf-bar-val">297.893</span></div></td><td>5,000 queries</td></tr><tr data-engine="prpl"><th scope="row">PRPL · 100 clients · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:100.0%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 100 clients · ef 64" max="1415.0383539297727" value="1415.0383539297727"></meter><span class="perf-bar-val">1,415.038</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 100 clients · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:84.5%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 100 clients · ef 64" max="1415.0383539297727" value="1195.4311009329322"></meter><span class="perf-bar-val">1,195.431</span></div></td><td>5,000 queries</td></tr><tr data-engine="prpl"><th scope="row">PRPL · 100 clients · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:44.7%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 100 clients · ef 128" max="1415.0383539297727" value="632.0742334329505"></meter><span class="perf-bar-val">632.074</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 100 clients · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:55.1%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 100 clients · ef 128" max="1415.0383539297727" value="779.9005401563124"></meter><span class="perf-bar-val">779.901</span></div></td><td>5,000 queries</td></tr></tbody></table></div><div class="table-scroll" tabindex="0"><table><caption>Recall at ten</caption><thead><tr><th>Measurement</th><th>Percent</th><th>Context</th></tr></thead><tbody><tr data-engine="prpl"><th scope="row">PRPL · 1 client · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:99.3%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 1 client · ef 64" max="99.93200000000002" value="99.204"></meter><span class="perf-bar-val">99.204</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 1 client · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:99.8%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 1 client · ef 64" max="99.93200000000002" value="99.7"></meter><span class="perf-bar-val">99.700</span></div></td><td>5,000 queries</td></tr><tr data-engine="prpl"><th scope="row">PRPL · 1 client · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:99.8%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 1 client · ef 128" max="99.93200000000002" value="99.738"></meter><span class="perf-bar-val">99.738</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 1 client · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:100.0%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 1 client · ef 128" max="99.93200000000002" value="99.93200000000002"></meter><span class="perf-bar-val">99.932</span></div></td><td>5,000 queries</td></tr><tr data-engine="prpl"><th scope="row">PRPL · 100 clients · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:99.3%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 100 clients · ef 64" max="99.93200000000002" value="99.20400000000001"></meter><span class="perf-bar-val">99.204</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 100 clients · ef 64</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:99.8%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 100 clients · ef 64" max="99.93200000000002" value="99.7"></meter><span class="perf-bar-val">99.700</span></div></td><td>5,000 queries</td></tr><tr data-engine="prpl"><th scope="row">PRPL · 100 clients · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:99.8%"></span></div><meter class="perf-meter-sr" aria-label="PRPL · 100 clients · ef 128" max="99.93200000000002" value="99.738"></meter><span class="perf-bar-val">99.738</span></div></td><td>5,000 queries</td></tr><tr data-engine="baseline"><th scope="row">Qdrant · 100 clients · ef 128</th><td class="perf-metric-cell"><div class="perf-bar-row"><div class="perf-bar-track" aria-hidden="true"><span class="perf-bar-fill" style="width:100.0%"></span></div><meter class="perf-meter-sr" aria-label="Qdrant · 100 clients · ef 128" max="99.93200000000002" value="99.93200000000002"></meter><span class="perf-bar-val">99.932</span></div></td><td>5,000 queries</td></tr></tbody></table></div>
+    <p>Download measurements for <a href="benchmarks/alpha8-prpl.json">PRPL</a> or <a href="benchmarks/alpha8-qdrant.json">Qdrant</a>.</p>
+  </details>
+  <h3>Earlier DBpedia comparison</h3>
   <div class="lab-summary">
     <article><h4>PRPL</h4><strong>51.27 seconds</strong><p>Upload and indexing. Upload alone took 16.261 seconds.</p></article>
     <article><h4>Qdrant</h4><strong>40.59 seconds</strong><p>Upload and indexing. Upload alone took 15.575 seconds.</p></article>
@@ -529,31 +963,23 @@ node benchmarks/vector_db/index_memory.mjs "$PWD/target/release/prpl" run --vm "
       <div id="timeline-hud" class="timeline-hud"></div>
     </div>
 
-    <h2 id="distributed-otel">3. 2-Container @stage Topology &amp; OpenTelemetry Span Waterfall</h2>
-    <p>Container 1 streams 256 KiB chunks with W3C <code>traceparent</code> headers over TCP to Container 2. Click any span below to inspect its captured OTLP fields.</p>
+    <h2 id="distributed-otel">3. How long did the worker spend on each call?</h2>
+    <p>Each pair shows a TCP call and the worker inside it. Choose either row to compare both measurements.
+    The gap includes scheduling and data handling. It cannot isolate network latency.</p>
+    <p>The historical scan reused one span ID for the program and the worker on chunk zero.
+    We omit the two enclosing spans and that first pair. The other 24 pairs have distinct IDs.</p>
     <div class="bench-panel">
       <div id="otel-meta-header" class="otel-meta-header"></div>
-      <div id="chart-topology"></div>
-      <h3>Captured Distributed Span Waterfall (Unified trace_id)</h3>
+      <div id="chart-topology" data-report='1b19f8682c624265dd9cd169a4f95221e2dca2ce8c0aac5a7c779a7050afb9b8'></div>
+      <h3>Recorded calls in time order</h3>
+      <p>Each row gives the process, operation, elapsed time and peak resident memory.
+      Open a row for its exact timestamps and input size.</p>
       <div id="otel-waterfall" class="wf-list"></div>
       <div id="otel-detail" class="otel-detail"></div>
     </div>
-    <div class="bench-panel">
-      <h3>Run Distributed @stage Locally: 2 Containers or Host ↔ Container</h3>
-      <p>Run the full 14 MB two-container Docker Compose cluster or link a container worker to your host machine.</p>
-      <pre><code># Option A: 2-container Docker cluster (--memory=14m per container)
-./benchmarks/jq_1gb/run_benchmark.sh
-
-# Option B: Host machine (Node 1) ↔ Container or remote TCP worker (Node 2)
-prpl build examples/cluster_pipeline/main.prpl -o ./cluster_demo
-PRPL_STAGE_LISTEN=0.0.0.0:19401 PRPL_STAGE_ROLE=worker ./cluster_demo &amp;
-PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream ./cluster_demo</code></pre>
-      <p>Source files: <a href="https://github.com/thecharge/prpl-lang/blob/main/benchmarks/jq_1gb/compose.yaml" target="_blank" rel="noopener">compose.yaml</a> · <a href="https://github.com/thecharge/prpl-lang/blob/main/examples/cluster_pipeline/main.prpl" target="_blank" rel="noopener">examples/cluster_pipeline/main.prpl</a> · <a href="guides/distributed-stages.html">Distributed Stages Guide</a>.</p>
-    </div>
-    <div class="hero-actions">
-      <a class="btn-primary" href="ide/index.html#example=cluster_pipeline">Run Cluster &amp; cap Concurrency in Browser IDE →</a>
-      <a class="btn-secondary" href="ide/index.html#example=jq_streaming">Run Streaming jq + OTel in Browser IDE →</a>
-    </div>
+    <p><a href="benchmarks/benchmark_report.json">Inspect the original scan report</a> or
+    <a href="guides/distributed-stages.html#stage-replay">follow a smaller call line by line</a>.
+    The guide includes commands for running both processes on Linux.</p>
 
     <h2 id="prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + Linear NFA)</h2>
     <p><code>prpl-grep</code> is a ripgrep clone written in PRPL. It uses AVX2/SSE2 SIMD prefiltering and a linear-time Thompson NFA.</p>
@@ -569,8 +995,10 @@ PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream ./cluster_demo</code></p
       <div id="chart-grep-size"></div>
     </div>
     <div class="bench-panel">
-      <h3>Distributed @stage("grep") OpenTelemetry Span Waterfall</h3>
-      <div id="grep-otel-meta" class="otel-meta-header"></div>
+      <h3>How long did each grep call take?</h3>
+      <p>Compare ten sampled calls with the worker times in the
+      <a href="benchmarks/grep_report.json">grep report</a>. Each pair shares one input size and a trace ID.</p>
+      <div id="grep-otel-meta" class="otel-meta-header" data-report='bf5e2e403f646f9d2e2023339a43ad1f13ceccd65b66bfcf593c91a147662fd6'></div>
       <div id="grep-otel-waterfall" class="wf-list"></div>
       <div id="grep-otel-detail" class="otel-detail"></div>
     </div>
@@ -647,10 +1075,10 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
       </details>
     </section>
     
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="opentui-rune.html"><span class="dir">← Previous</span><span class="title">OpenTUI + Rune Adapter (WASM)</span></a><a class="next" href="language/index.html"><span class="dir">Next →</span><span class="title">Language Book Index</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <nav class="pager" aria-label="Topic navigation"><div></div><div></div></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#http-ping">HTTP ping → pong</a></li><li class="lvl2"><a href="#vector-search">Search vectors</a></li><li class="lvl2"><a href="#methodology">Methodology, Topology &amp; Trade-Offs</a></li><li class="lvl2"><a href="#head-to-head">1. Head-to-Head Peak RSS &amp; Throughput</a></li><li class="lvl2"><a href="#watermark-timeline">2. Scrubbable Memory Watermark Timeline</a></li><li class="lvl2"><a href="#distributed-otel">3. 2-Container @stage Topology &amp; OTel Waterfall</a></li><li class="lvl2"><a href="#prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + NFA)</a></li><li class="lvl2"><a href="#levenshtein-race">5. Levenshtein: Pure PRPL vs. C/Go/Rust/Zig/Node/Py</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#ledger-scale">Generated payments</a></li><li class="lvl2"><a href="#taxi-demand">Measurements</a></li><li class="lvl2"><a href="#scalar-math">Scalar math</a></li><li class="lvl2"><a href="#agent-terminal">Agent terminal</a></li><li class="lvl2"><a href="#http-ping">HTTP ping → pong</a></li><li class="lvl2"><a href="#vector-search">Search vectors</a></li><li class="lvl2"><a href="#methodology">Methodology, Topology &amp; Trade-Offs</a></li><li class="lvl2"><a href="#head-to-head">1. Head-to-Head Peak RSS &amp; Throughput</a></li><li class="lvl2"><a href="#watermark-timeline">2. Scrubbable Memory Watermark Timeline</a></li><li class="lvl2"><a href="#distributed-otel">3. How long did the worker spend on each call?</a></li><li class="lvl2"><a href="#prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + NFA)</a></li><li class="lvl2"><a href="#levenshtein-race">5. Levenshtein: Pure PRPL vs. C/Go/Rust/Zig/Node/Py</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
   <script src="assets/explore.js" defer></script>

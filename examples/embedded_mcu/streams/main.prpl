@@ -1,0 +1,57 @@
+use `peripherals`
+
+@allow_unsafe(`adapter bounds each read to the command header or the input buffer`)
+extern fn board_stream_read(section: int, index: int): int
+@allow_unsafe(`adapter records one bus write or one signed sample`)
+extern fn board_stream_write(x: int, y: int, value: int): int
+
+fn field(index: int): int {
+    return board_stream_read(0, index)
+}
+
+fn input(index: int): int {
+    return board_stream_read(1, index)
+}
+
+fn output(x: int, y: int, value: int): bool {
+    return board_stream_write(x, y, value) == 1
+}
+
+fn emit_sample(offset: int, pcm: int): bool {
+    return output(offset, 0, pcm)
+}
+
+@allow_mutation(`the next sample uses the previous block of microphone bits`)
+fn microphone(): int {
+    let count = field(1)
+    let rate = field(2)
+    if count < 0 || count > 4096 { return 1 }
+    let low_first = field(3) == 1
+    let mut carry = 0
+    for i in 0..count {
+        let start = i * div(rate, 8)
+        let next = peripherals.pdm_sample(start, rate, carry, low_first, input, emit_sample) or return 2
+        carry = next
+    }
+    return 0
+}
+
+fn screen(): int {
+    let panel: peripherals.DisplayWindow = {
+        x: field(1), y: field(2), width: field(3),
+        height: field(4), bus_bits: field(5)
+    }
+    let rows: peripherals.PixelRows = {
+        width: field(6), height: field(7),
+        stride: field(8), capacity: field(9)
+    }
+    let done = peripherals.display_parallel(panel, rows, input, output)
+    if done < 0 { return 1 }
+    if done != rows.width * rows.height { return 2 }
+    return 0
+}
+
+fn main(): int {
+    if field(0) == 0 { return microphone() }
+    return screen()
+}

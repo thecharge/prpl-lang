@@ -377,6 +377,14 @@ fn merge_pair_in_word(w: list < text >, a: text, b_tok: text, merged_tok: text):
     return nw
 }
 
+// Preserve the same boundaries when another tokenizer reopens the trained model.
+fn serialize_model(vocab_json: text, merges_json: text): text {
+    let lb = `\{`
+    let rb = `}`
+    let pipeline = `{lb}"version":"1.0","truncation":null,"padding":null,"added_tokens":[],"normalizer":null,"pre_tokenizer":{lb}"type":"Sequence","pretokenizers":[{lb}"type":"Split","pattern":{lb}"Regex":" ?[A-Za-z_][A-Za-z0-9_]*| ?[0-9]+| ?[^ \\\\t\\\\n\\\\r\\\\f\\\\vA-Za-z0-9_]+|[ \\\\t\\\\n\\\\r\\\\f\\\\v]+"},"behavior":"Isolated","invert":false},{lb}"type":"ByteLevel","add_prefix_space":false,"trim_offsets":true,"use_regex":false}]},"post_processor":null,"decoder":{lb}"type":"ByteLevel","add_prefix_space":true,"trim_offsets":true,"use_regex":true}`
+    return `{pipeline},"model":{lb}"type":"BPE","vocab":{lb}{vocab_json}{rb},"merges":[{merges_json}]{rb}{rb}`
+}
+
 /// Train a Byte-Level BPE vocabulary from raw UTF-8 text and return Hugging Face `tokenizer.json`.
 export fn train_bpe_json(corpus: text, target_vocab_size: int): text {
     let _ = init_byte_tables()
@@ -404,9 +412,7 @@ export fn train_bpe_json(corpus: text, target_vocab_size: int): text {
         if len(best_pair) == 0 {
             let vocab_json = text.join(vocab_entries, `,`)
             let merges_json = text.join(merges_out, `,`)
-            let lb = `\{`
-            let rb = `}`
-            return `{lb}"version":"1.0","model":{lb}"type":"BPE","vocab":{lb}{vocab_json}{rb},"merges":[{merges_json}]{rb}{rb}`
+            return serialize_model(vocab_json, merges_json)
         }
         let ab = text.split(best_pair, ` `)
         let a = ab[0]
@@ -423,7 +429,5 @@ export fn train_bpe_json(corpus: text, target_vocab_size: int): text {
     }
     let vocab_json = text.join(vocab_entries, `,`)
     let merges_json = text.join(merges_out, `,`)
-    let lb = `\{`
-    let rb = `}`
-    return `{lb}"version":"1.0","model":{lb}"type":"BPE","vocab":{lb}{vocab_json}{rb},"merges":[{merges_json}]{rb}{rb}`
+    return serialize_model(vocab_json, merges_json)
 }

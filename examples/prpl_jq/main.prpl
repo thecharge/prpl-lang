@@ -232,6 +232,15 @@ fn eval_atom_val<T, B>(val: T, expr: text, vars: B): JsonValue {
 fn compare_vals<T>(lhs: T, op: text, rhs: T): bool {
     if op == `==` { return json.format(lhs) == json.format(rhs) }
     if op == `!=` { return json.format(lhs) != json.format(rhs) }
+    if lhs is null {
+        if rhs is null { return op == `>=` || op == `<=` }
+        return op == `<` || op == `<=`
+    }
+    if rhs is null { return op == `>` || op == `>=` }
+    return ordered_vals(lhs, op, rhs)
+}
+
+fn ordered_vals<T>(lhs: T, op: text, rhs: T): bool {
     if op == `>` { return lhs > rhs }
     if op == `>=` { return lhs >= rhs }
     if op == `<` { return lhs < rhs }
@@ -624,8 +633,14 @@ fn emit_dot_line(line: text, segs: list < text >, raw_output: bool): int {
 
 @span(`jq_chunk`)
 @stage(`jq`)
-@allow_mutation(`count emitted NDJSON rows in bounded 256 KiB chunk`)
 fn process_ndjson_chunk(chunk: text, filter: text, raw_output: bool): int {
+    return mem.limit(14<MB>) {
+        return scan_ndjson_chunk(chunk, filter, raw_output)
+    } or exit `chunk memory limit exceeded`
+}
+
+@allow_mutation(`count emitted NDJSON rows in a complete chunk`)
+fn scan_ndjson_chunk(chunk: text, filter: text, raw_output: bool): int {
     let mut emitted = 0
     let mut last_truthy = false
     if is_simple_dot_filter(filter) {
@@ -680,7 +695,7 @@ fn run_stream_file<B>(path: text, o: JqOpts, vars: B): RunSummary {
     let mut emitted = 0
     let mut last_truthy = false
     if path == `-` || o.arg_keys.len > 0 {
-        for line in read_lines(path) {
+        for line in read_lines(path) or exit `cannot read {path}` {
             let trimmed = line.trim()
             if trimmed == `` { skip }
             let parsed = json.decode(trimmed) or skip
@@ -689,7 +704,7 @@ fn run_stream_file<B>(path: text, o: JqOpts, vars: B): RunSummary {
             if r.emitted > 0 { last_truthy = r.last_truthy }
         }
     } else {
-        for chunk in read_chunks(path, 65536) {
+        for chunk in read_chunks(path, 65536) or exit `cannot read {path}` {
             let packed = process_ndjson_chunk(chunk, o.filter, o.raw_output)
             emitted += packed_abs(packed)
             last_truthy = packed_truthy(packed, last_truthy)
@@ -705,7 +720,7 @@ fn run_stream_file<B>(path: text, o: JqOpts, vars: B): RunSummary {
 @allow_mutation(`slurp NDJSON lines into array for -s mode`)
 fn run_slurp_file<B>(path: text, o: JqOpts, vars: B): RunSummary {
     let mut items = []
-    for line in read_lines(path) {
+    for line in read_lines(path) or exit `cannot read {path}` {
         let trimmed = line.trim()
         if trimmed == `` { skip }
         let parsed = json.decode(trimmed) or skip
@@ -758,44 +773,64 @@ fn execute_jq(o: JqOpts): int {
     return run_paths_step(o.paths, 0, o, vars, 0, false)
 }
 
+test `select orders null before non-null values` {
+    let _ = mem.limit(14<MB>) {
+        let vars: Board<text> = board.open()
+        let rows = json.decode(`[\{"x":null,"n":0},\{"x":0,"n":1},\{"x":1,"n":2}]`) or []
+        let below = eval_filter_vals(rows, `select(.x < null) | .n`, vars)
+        let same = eval_filter_vals(rows, `select(.x <= null) | .n`, vars)
+        let above = eval_filter_vals(rows, `select(.x > null) | .n`, vars)
+        assert(json.format(below) == `[]`, `no value is below null`)
+        assert(json.format(same) == `[0]`, `only null is at most null`)
+        assert(json.format(above) == `[1,2]`, `zero and one are above null`)
+        return true
+    } or exit `query memory limit exceeded`
+}
+
 test `object and array construction, type, sort_by, group_by, test, try/catch` {
-    let vars: Board<text> = board.open()
-    board.put(vars, `want`, `checkout`)
-    let row = json.decode(`\{"service":"checkout","level":"error","latency_ms":420,"meta":\{"region":"eu"},"tags":[10,20,30]}`) or {}
-    let obj = eval_filter_vals([row], `\{svc: .service, reg: .meta.region}`, vars)
-    assert(json.format(obj[0]) == `\{"svc":"checkout","reg":"eu"}`, `object constructor`)
-    let arr = eval_filter_vals([row], `[.service, .latency_ms]`, vars)
-    assert(json.format(arr[0]) == `["checkout",420]`, `array constructor`)
-    let rx = eval_filter_vals([row], `select(.service | test("^check")) | .service`, vars)
-    assert(json.format(rx[0]) == `"checkout"`, `regex test inside select`)
-    let arg_hit = eval_filter_vals([row], `select(.service == $want) | .latency_ms`, vars)
-    assert(json.format(arg_hit[0]) == `420`, `--arg variable lookup`)
-    let caught = eval_filter_vals([42], `try .foo catch "fallback"`, vars)
-    assert(json.format(caught[0]) == `"fallback"`, `try/catch handles invalid index`)
+    let _ = mem.limit(14<MB>) {
+        let vars: Board<text> = board.open()
+        board.put(vars, `want`, `checkout`)
+        let row = json.decode(`\{"service":"checkout","level":"error","latency_ms":420,"meta":\{"region":"eu"},"tags":[10,20,30]}`) or {}
+        let obj = eval_filter_vals([row], `\{svc: .service, reg: .meta.region}`, vars)
+        assert(json.format(obj[0]) == `\{"svc":"checkout","reg":"eu"}`, `object constructor`)
+        let arr = eval_filter_vals([row], `[.service, .latency_ms]`, vars)
+        assert(json.format(arr[0]) == `["checkout",420]`, `array constructor`)
+        let rx = eval_filter_vals([row], `select(.service | test("^check")) | .service`, vars)
+        assert(json.format(rx[0]) == `"checkout"`, `regex test inside select`)
+        let arg_hit = eval_filter_vals([row], `select(.service == $want) | .latency_ms`, vars)
+        assert(json.format(arg_hit[0]) == `420`, `--arg variable lookup`)
+        let caught = eval_filter_vals([42], `try .foo catch "fallback"`, vars)
+        assert(json.format(caught[0]) == `"fallback"`, `try/catch handles invalid index`)
+        return true
+    } or exit `test memory limit exceeded`
 }
 
 test `sort, unique, min, max, sort_by, group_by` {
-    let vars: Board<text> = board.open()
-    let rows = json.decode(`[\{"s":"b","n":30},\{"s":"a","n":10},\{"s":"b","n":20}]`) or []
-    let sb = eval_filter_vals([rows], `sort_by(.n) | map(.n)`, vars)
-    assert(json.format(sb[0]) == `[10,20,30]`, `sort_by numeric`)
-    let gb = eval_filter_vals([rows], `group_by(.s) | map(length)`, vars)
-    assert(json.format(gb[0]) == `[1,2]`, `group_by counts`)
-    let uq = eval_filter_vals([rows], `map(.s) | unique`, vars)
-    assert(json.format(uq[0]) == `["a","b"]`, `unique deduplicates sorted`)
+    let _ = mem.limit(14<MB>) {
+        let vars: Board<text> = board.open()
+        let rows = json.decode(`[\{"s":"b","n":30},\{"s":"a","n":10},\{"s":"b","n":20}]`) or []
+        let sb = eval_filter_vals([rows], `sort_by(.n) | map(.n)`, vars)
+        assert(json.format(sb[0]) == `[10,20,30]`, `sort_by numeric`)
+        let gb = eval_filter_vals([rows], `group_by(.s) | map(length)`, vars)
+        assert(json.format(gb[0]) == `[1,2]`, `group_by counts`)
+        let uq = eval_filter_vals([rows], `map(.s) | unique`, vars)
+        assert(json.format(uq[0]) == `["a","b"]`, `unique deduplicates sorted`)
+        return true
+    } or exit `test memory limit exceeded`
 }
 
 fn main(args: list < text >): int {
-    let o = parse_jq_args(args)
-    if o.version {
-        print(`prpl-jq {meta.version()} ({meta.about()})`)
-        return 0
-    }
-    if o.help {
-        print_jq_help()
-        return 0
-    }
     return mem.limit(14<MB>) {
+        let o = parse_jq_args(args)
+        if o.version {
+            print(`prpl-jq {meta.version()} ({meta.about()})`)
+            return 0
+        }
+        if o.help {
+            print_jq_help()
+            return 0
+        }
         return execute_jq(o)
-    }
+    } or exit `query memory limit exceeded`
 }

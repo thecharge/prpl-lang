@@ -1,0 +1,17 @@
+[package]
+name = "telemetry_replay"
+version = "0.1.0"
+license = "MIT"
+level = 2
+description = "Replay a synthetic serial stream with a sequence gap and a board restart."
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"
+
+[spell]
+extra_words = ["uart"]

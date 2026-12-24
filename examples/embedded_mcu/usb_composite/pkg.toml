@@ -1,0 +1,17 @@
+[package]
+name = "usb_composite"
+version = "0.1.0"
+license = "MIT"
+level = 2
+description = "Route commands and events on separate USB interfaces."
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[memory]
+supported = ["tree", "slab", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"
+
+[spell]
+extra_words = ["usb"]

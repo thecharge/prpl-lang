@@ -1,0 +1,31 @@
+use `peripherals`
+use `std/queue`
+
+fn sample(channel: int): int {
+    return channel == 2? 1024: -1
+}
+
+fn timer_registers(values: Ring<int>, plan: peripherals.PwmTiming): bool {
+    if plan.divider != 1 { return false }
+    queue.push(values, plan.period_ticks)
+    queue.push(values, plan.active_ticks)
+    return true
+}
+
+fn main(): int {
+    let calibration = { low_raw: 0, high_raw: 4000, low_uv: 0, high_uv: 3200000 }
+    let input = peripherals.adc_read(2, calibration, sample) or return 1
+    let duty = div(input.microvolts * 1000, calibration.high_uv)
+    let clock = { hz: 1000000, max_ticks: 65535, max_divider: 1 }
+    let registers: Ring<int> = queue.ring(2)
+    let result = peripherals.pwm_set(clock, 1000, duty, plan => timer_registers(registers, plan)) or return 2
+    let ticks = queue.items(registers)
+    let rising = 4294967196
+    let falling = (rising + ticks[1]) % 4294967296
+    let next = (rising + ticks[0]) % 4294967296
+    let pulse = peripherals.capture_pulse(rising, falling, next) or return 3
+    if pulse.high_ticks != result.active_ticks { return 4 }
+    print(`ADC raw={input.raw} microvolts={input.microvolts}`)
+    print(`PWM period={pulse.period_ticks} high={pulse.high_ticks} low={pulse.low_ticks} ticks`)
+    return 0
+}

@@ -1,0 +1,17 @@
+[package]
+name = "serial_capture"
+version = "0.1.0"
+license = "MIT"
+level = 2
+description = "Recover a UART sample after ring overflow and publish it as an SPI reply."
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[memory]
+supported = ["tree", "slab", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"
+
+[spell]
+extra_words = ["dma", "spi", "uart"]

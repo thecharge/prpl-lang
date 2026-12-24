@@ -4,22 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>HTTP Services and Production APIs Guide — PRPL Docs</title>
+  <title>Serve a typed HTTP request — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/http-services.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body data-prefix="../">
+<body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="../docs.html">Documentation</a>
-      <a href="../language/index.html">Language Book</a>
-      <a href="../examples/README.html">Examples</a>
-      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">Benchmarks</a>
-      <a href="../guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="../index.html">Overview</a></li>
-<li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
-<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="../guides/http-services.html" class="active">HTTP Services &amp; APIs</a></li>
+<li><a href="../guides/http-services.html" class="active" aria-current="page">Web · browser and HTTP server</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
-<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,174 +108,359 @@
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
-<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="../internals/index.html">Internals Index</a></li>
-<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>HTTP Services and Production APIs Guide</strong></div>
-<h1 id="http-services-and-production-apis-guide">HTTP Services and Production APIs Guide</h1>
-<p>Build fast HTTP APIs in PRPL with native types, decorators, and built-in telemetry.</p>
-<p>Every route compiles into a static radix router with automatic OpenTelemetry spans.</p>
-<p>Native Linux builds handle persistent connections with <code>epoll</code> and support TLS 1.2/1.3.</p>
-<h2 id="request-lifecycle">Request Lifecycle</h2>
-<p>Each request passes through middleware, route matching, schema validation, and your handler.</p>
-<div class="mermaid-wrap"><div class="mermaid">flowchart LR
-    Client[&quot;HTTP / TLS Client&quot;] --&gt; Epoll[&quot;Native epoll Worker&quot;]
-    Epoll --&gt; Mw[&quot;@middleware Chain&quot;]
-    Mw --&gt; Router[&quot;Static Radix Router&quot;]
-    Router --&gt; Val[&quot;@validate Schema&quot;]
-    Val --&gt; Handler[&quot;Route Handler&quot;]
-    Handler --&gt; Obs[&quot;JSON Logs + OTel Spans&quot;]</div></div>
-<h2 id="1-define-native-request-and-response-types">1. Define Native Request and Response Types</h2>
-<p>Use bounded types to reject bad values at the API edge.</p>
-<p>PRPL checks bounds like <code>text(1, 120)</code> and <code>int(1, 5)</code> at compile time and runtime.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBUYXNrSWQgPSBpbnQoMSwgMTAwMDAwMCkKdHlwZSBQcmlvcml0eSA9IGludCgxLCA1KQp0eXBlIFRhc2tUaXRsZSA9IHRleHQoMSwgMTIwKQoKdHlwZSBDcmVhdGVUYXNrSW5wdXQgPSB7CiAgICB0aXRsZTogVGFza1RpdGxlLAogICAgcHJpb3JpdHk6IFByaW9yaXR5LAp9Cgp0eXBlIFRhc2sgPSB7CiAgICBpZDogVGFza0lkLAogICAgdGl0bGU6IFRhc2tUaXRsZSwKICAgIGRvbmU6IGJvb2wsCiAgICBwcmlvcml0eTogUHJpb3JpdHksCn0KCnR5cGUgQXBpRXJyb3IgPSB7CiAgICBjb2RlOiB0ZXh0LAogICAgbWVzc2FnZTogdGV4dCwKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">TaskId</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">1000000</span>)
-<span class="tok-kw">type</span> <span class="tok-tyid">Priority</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">5</span>)
-<span class="tok-kw">type</span> <span class="tok-tyid">TaskTitle</span> <span class="tok-op">=</span> <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">120</span>)
-
-<span class="tok-kw">type</span> <span class="tok-tyid">CreateTaskInput</span> <span class="tok-op">=</span> {
-    title: <span class="tok-tyid">TaskTitle</span>,
-    priority: <span class="tok-tyid">Priority</span>,
-}
-
-<span class="tok-kw">type</span> <span class="tok-tyid">Task</span> <span class="tok-op">=</span> {
-    id: <span class="tok-tyid">TaskId</span>,
-    title: <span class="tok-tyid">TaskTitle</span>,
-    done: <span class="tok-ty">bool</span>,
-    priority: <span class="tok-tyid">Priority</span>,
-}
-
-<span class="tok-kw">type</span> <span class="tok-tyid">ApiError</span> <span class="tok-op">=</span> {
-    code: <span class="tok-ty">text</span>,
-    message: <span class="tok-ty">text</span>,
-}</code></pre></div>
-<h2 id="2-declare-grouped-routes-and-handlers">2. Declare Grouped Routes and Handlers</h2>
-<p>Use decorators to map HTTP methods and paths directly to functions.</p>
-<p>Call <code>http.app()</code> to build the compiled dispatcher function.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Decorator</th><th>Purpose</th></tr></thead><tbody><tr><td><code> @group(`/api/v1`) </code></td><td>Add a shared path prefix to routes or middleware.</td></tr><tr><td><code> @get(`/tasks/:id`) </code></td><td>Match <code>GET</code> requests and extract <code>req.params.id</code>.</td></tr><tr><td><code> @post(`/tasks`) </code></td><td>Match <code>POST</code> requests.</td></tr><tr><td><code> @put(`/tasks/:id`) </code></td><td>Match <code>PUT</code> requests.</td></tr><tr><td><code> @delete(`/tasks/:id`) </code></td><td>Match <code>DELETE</code> requests.</td></tr><tr><td><code> @patch(`/tasks/:id`) </code></td><td>Match <code>PATCH</code> requests.</td></tr><tr><td><code> @sse(`/events`) </code></td><td>Return a <code>text/event-stream</code> response with <code>http.sse(...)</code>.</td></tr><tr><td><code> @stream(`/chunks`) </code></td><td>Return a chunked stream with <code>http.stream(...)</code>.</td></tr></tbody></table></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHR0cGAKCkBncm91cChgL2FwaS92MWApCkBnZXQoYC90YXNrcy86aWRgKQpmbiBnZXRfdGFzayhyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5qc29uKDIwMCwgeyBpZDogcmVxLnBhcmFtcy5pZCB9KQp9CgpAc3NlKGAvZXZlbnRzYCkKZm4gZXZlbnRzKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLnNzZShbeyBldmVudDogYHBpbmdgLCBkYXRhOiBgb2tgIH1dKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
-
-<span class="tok-dec">@group</span>(<span class="tok-str">`/api/v1`</span>)
-<span class="tok-dec">@get</span>(<span class="tok-str">`/tasks/:id`</span>)
-<span class="tok-kw">fn</span> get_task(req: record): record {
-    <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, { id: req.params.id })
-}
-
-<span class="tok-dec">@sse</span>(<span class="tok-str">`/events`</span>)
-<span class="tok-kw">fn</span> events(req: record): record {
-    <span class="tok-kw">return</span> http.sse([{ event: <span class="tok-str">`ping`</span>, data: <span class="tok-str">`ok`</span> }])
-}</code></pre></div>
-<h2 id="3-validate-requests-with-validate">3. Validate Requests with <code>@validate</code></h2>
-<p>Attach <code>@validate(BodyType)</code> above a route decorator.</p>
-<p>PRPL parses <code>req.body</code> and checks it against <code>BodyType</code> before your handler runs.</p>
-<p>Invalid payloads return <code>400 Bad Request</code> automatically.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QGdyb3VwKGAvYXBpL3YxYCkKQHZhbGlkYXRlKENyZWF0ZVRhc2tJbnB1dCkKQHBvc3QoYC90YXNrc2ApCmZuIGNyZWF0ZV90YXNrKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIGxldCBpbnB1dCA9IHJlcS5ib2R5CiAgICByZXR1cm4gaHR0cC5qc29uKDIwMSwgeyB0aXRsZTogaW5wdXQudGl0bGUsIHByaW9yaXR5OiBpbnB1dC5wcmlvcml0eSB9KQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@group</span>(<span class="tok-str">`/api/v1`</span>)
-<span class="tok-dec">@validate</span>(<span class="tok-tyid">CreateTaskInput</span>)
-<span class="tok-dec">@post</span>(<span class="tok-str">`/tasks`</span>)
-<span class="tok-kw">fn</span> create_task(req: record): record {
-    <span class="tok-kw">let</span> input <span class="tok-op">=</span> req.body
-    <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, { title: input.title, priority: input.priority })
-}</code></pre></div>
-<p>You can also validate route parameters with <code>@validate(BodyType, ParamsType)</code>.</p>
-<h2 id="4-add-middleware-for-auth-and-logging">4. Add Middleware for Auth and Logging</h2>
-<p>Mark shared hooks with <code>@middleware</code>.</p>
-<p>Return <code>{}</code> or <code>null</code> to continue to the next step.</p>
-<p>Return a response to stop the request early, such as <code>401 Unauthorized</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHR0cGAKdXNlIGBzdGQvbG9nYAoKQG1pZGRsZXdhcmUKZm4gbG9nX3JlcXVlc3QocmVxOiByZWNvcmQpOiByZWNvcmQgewogICAgbG9nLmluZm8oYGh0dHAucmVxdWVzdGAsIHsgbWV0aG9kOiByZXEubWV0aG9kLCBwYXRoOiByZXEucGF0aCB9KQogICAgcmV0dXJuIHt9Cn0KCkBncm91cChgL2FwaS92MWApCkBtaWRkbGV3YXJlCmZuIHJlcXVpcmVfYXV0aChyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICBsZXQgYXV0aCA9IHJlcS5oZWFkZXJzLmdldChgYXV0aG9yaXphdGlvbmAsIGBgKQogICAgaWYgYXV0aCAhPSBgQmVhcmVyIHNlY3JldDEyM2AgewogICAgICAgIHJldHVybiBodHRwLmpzb24oNDAxLCB7IGNvZGU6IGBVTkFVVEhPUklaRURgLCBtZXNzYWdlOiBgbWlzc2luZyB0b2tlbmAgfSkKICAgIH0KICAgIHJldHVybiB7fQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Serve a typed HTTP request</strong></div>
+<h1 id="serve-a-typed-http-request">Serve a typed HTTP request</h1>
+<p>Build a search endpoint with a page size from 1 through 100.</p>
+<p>Then send a change with a nullable note to the same path.</p>
+<p>You need a local PRPL compiler and two terminals. The browser playground cannot open a listening socket.</p>
+<h2 id="start-the-server">Start the server</h2>
+<p>From the repository root, build the sample below. It listens on the loopback address.</p>
+<p>The first argument selects port 8097. The second stops the server after five requests reach the dispatcher.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> build tests/language/http_fields/main.prpl <span class="tok-op">-o</span> search
+PRPL_OTEL_MODE=stream ./search 8097 5 2&gt;search.jsonl</code></pre></div>
+<h2 id="try-a-request-and-repair-it">Try a request and repair it</h2>
+<p>Use the second terminal. The shell quotes keep both query parameters in one URL.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">curl <span class="tok-op">-i</span> &#x27;http://127.0.0.1:8097/search?name=Eve+%2B+%D0%AF&amp;limit=%32&#x27;
+curl <span class="tok-op">-i</span> &#x27;http://127.0.0.1:8097/search?limit=1&amp;%6Cimit=3&#x27;
+curl <span class="tok-op">-i</span> &#x27;http://127.0.0.1:8097/search?name=a%26b%3Dc&amp;tag=a&amp;tag=b&#x27;</code></pre></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Request</th><th>Status</th><th>What happened</th></tr></thead><tbody><tr><td>First</td><td>200</td><td>The page contains <code>Eve + Я</code> and the integer <code>2</code>.</td></tr><tr><td>Second</td><td>400</td><td>Both keys decode to <code>limit</code>. The handler rejects the duplicate.</td></tr><tr><td>Third</td><td>200</td><td>The name is <code>a&amp;b=c</code>. Repeated tags are allowed. The page size defaults to 10.</td></tr></tbody></table></div>
+<p>Why does the first number become an integer? Follow the values from that request through the handler.</p>
+<p>The browser sends <code>limit=%32</code>. The server decodes <code>%32</code> to the text <code>2</code> and stores it in <code>req.query_params.limit</code>.</p>
+<p>The call to <code>int</code> converts that text to a number.</p>
+<p>The cast to <code>PageSize</code> accepts 2, so the handler returns HTTP 200.</p>
+<p>The original query stays in <code>req.query</code>. Use that value to forward a query unchanged.</p>
+<p>The decoded record <code>req.query_params</code> keeps the last value for each name.</p>
+<p>Check <code>req.query_duplicates</code> first for fields that accept only one value.</p>
+<p>Malformed escapes, zero bytes and invalid UTF-8 return 400 before dispatch.</p>
+<h2 id="send-json">Send JSON</h2>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">curl <span class="tok-op">-i</span> <span class="tok-op">-H</span> &#x27;Content-Type: application/json&#x27; <span class="tok-op">-d</span> &#x27;{&quot;id&quot;:5,&quot;note&quot;:9}&#x27; http://127.0.0.1:8097/search
+curl <span class="tok-op">-i</span> <span class="tok-op">-H</span> &#x27;Content-Type: application/json&#x27; <span class="tok-op">-d</span> &#x27;{&quot;id&quot;:4,&quot;note&quot;:null}&#x27; http://127.0.0.1:8097/search</code></pre></div>
+<p>The server uses <code>stream_json: true</code> to decode the body.</p>
+<p><code>@validate(Change)</code> checks the decoded fields before calling <code>change</code>.</p>
+<p>The number 9 fails the nullable text check. Expect 400 and <code>{&quot;error&quot;:&quot;invalid request body&quot;}</code>.</p>
+<p>The corrected request returns 201 with ID 4 and note <code>unset</code>.</p>
+<p>The server now prints <code>5</code> and exits. Inspect <a href="logging-and-observability.html">the request log</a>.</p>
+<p>Use the <a href="#replay">recordings</a> to compare a rejected request with a corrected one.</p>
+<p>Each recording starts a fresh server for one request. The excerpt shows the first 31 lines of the complete program.</p>
+<p>Choose <strong>POST · Invalid note</strong> to see validation stop the request before <code>change</code> runs.</p>
+<p>Then choose <strong>POST · Null note</strong> to reach the return on line 30.</p>
+<section class="prpl-lesson replay" id="replay" data-replay="http" aria-labelledby="replay-title">
+      <h2 id="replay-title">Which request reaches the handler?</h2>
+      <p>Follow a recorded Linux run. The line numbers link each event to its source.</p>
+      <p hidden data-missing role="alert">This recording is unavailable. Reload the page to try again.</p>
+      <div class="lesson-actions" hidden>
+        <label>Recording <select class="ds-control"><option value="encoded">GET · Encoded name</option><option value="duplicate">GET · Duplicate field</option><option value="range">GET · Out of range</option><option value="text">GET · Text in a number</option><option value="invalid">POST · Invalid note</option><option value="valid">POST · Null note</option><option value="default">GET · Default limit</option></select></label>
+        <button type="button" class="ds-control" data-back>Previous</button>
+        <button type="button" class="ds-control primary" data-next>Next</button>
+      </div>
+      <output hidden aria-live="polite"></output>
+      <article data-case="encoded" data-stamp="5d1317e0dc2ba233a2eadb412382d8fb6ec618be646a2c46b94794177a674070">
+    <h3>GET · Encoded name</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>GET · Encoded name</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Request and response</th></tr></thead>
+        <tbody><tr data-step="13"><td>13</td><th scope="row">GET /search</th><td>/search?name=Eve+%2B+%D0%AF&amp;limit=%32</td></tr><tr data-step="18"><td>18</td><th scope="row">Read limit</th><td>%32 becomes 2</td></tr><tr data-step="20"><td>20</td><th scope="row">Page size</th><td>2 is between 1 and 100.</td></tr><tr data-step="22"><td>22</td><th scope="row">Logged</th><td>search.accepted · limit 2 · span df459e2f1ee3e718</td></tr><tr data-step="23"><td>23</td><th scope="row">HTTP 200</th><td>{&quot;name&quot;: &quot;Eve + Я&quot;, &quot;limit&quot;: 2}</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
+      <dt>Input revision SHA-256</dt><dd>7a248ef0593af53a6b6e3e0f84c1346ac762f3d6e7d6f4366cae9a69dc426b40</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>6ea31a9335e5f6391a248161c143f524e63e543fd35c00d82bc322adfa04ff1d</dd></dl>
+    </details>
+    </article><article data-case="duplicate" data-stamp="edc5d8fc1b234ac08a3739ae667ad7f95380819e778af0b05ea9d144d9ebd9d7">
+    <h3>GET · Duplicate field</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>GET · Duplicate field</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Request and response</th></tr></thead>
+        <tbody><tr data-step="13"><td>13</td><th scope="row">GET /search</th><td>/search?limit=1&amp;%6Cimit=3</td></tr><tr data-step="15"><td>15</td><th scope="row">Rejected</th><td>Two names decode to limit.</td></tr><tr data-step="10"><td>10</td><th scope="row">HTTP 400</th><td>{&quot;error&quot;: &quot;invalid query&quot;}</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
+      <dt>Input revision SHA-256</dt><dd>7a248ef0593af53a6b6e3e0f84c1346ac762f3d6e7d6f4366cae9a69dc426b40</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>6ea31a9335e5f6391a248161c143f524e63e543fd35c00d82bc322adfa04ff1d</dd></dl>
+    </details>
+    </article><article data-case="range" data-stamp="f3e0d736a1ba31b8cca099e958774b098a2af0df246ea33c6683a2bf3969f77e">
+    <h3>GET · Out of range</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>GET · Out of range</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Request and response</th></tr></thead>
+        <tbody><tr data-step="13"><td>13</td><th scope="row">GET /search</th><td>/search?limit=101</td></tr><tr data-step="20"><td>20</td><th scope="row">Rejected</th><td>101 exceeds 100.</td></tr><tr data-step="10"><td>10</td><th scope="row">HTTP 400</th><td>{&quot;error&quot;: &quot;invalid query&quot;}</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
+      <dt>Input revision SHA-256</dt><dd>7a248ef0593af53a6b6e3e0f84c1346ac762f3d6e7d6f4366cae9a69dc426b40</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>6ea31a9335e5f6391a248161c143f524e63e543fd35c00d82bc322adfa04ff1d</dd></dl>
+    </details>
+    </article><article data-case="text" data-stamp="03e25e6dc6c688c031648124e5cf00b2f7dc6eab6a229b5632e5682799ad38ec">
+    <h3>GET · Text in a number</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>GET · Text in a number</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Request and response</th></tr></thead>
+        <tbody><tr data-step="13"><td>13</td><th scope="row">GET /search</th><td>/search?limit=no</td></tr><tr data-step="19"><td>19</td><th scope="row">Rejected</th><td>no is not an integer.</td></tr><tr data-step="10"><td>10</td><th scope="row">HTTP 400</th><td>{&quot;error&quot;: &quot;invalid query&quot;}</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
+      <dt>Input revision SHA-256</dt><dd>7a248ef0593af53a6b6e3e0f84c1346ac762f3d6e7d6f4366cae9a69dc426b40</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>6ea31a9335e5f6391a248161c143f524e63e543fd35c00d82bc322adfa04ff1d</dd></dl>
+    </details>
+    </article><article data-case="invalid" data-stamp="ea73921f30cd42ec16907a4f98711e2fd013bf66a69f565edaba1b7787a5f200">
+    <h3>POST · Invalid note</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>POST · Invalid note</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Request and response</th></tr></thead>
+        <tbody><tr data-step="27"><td>27</td><th scope="row">POST /search</th><td>{&quot;id&quot;: 5, &quot;note&quot;: 9}</td></tr><tr data-step="26"><td>26</td><th scope="row">Rejected</th><td>The note is a number.</td></tr><tr data-step="26"><td>26</td><th scope="row">HTTP 400</th><td>{&quot;error&quot;: &quot;invalid request body&quot;}</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
+      <dt>Input revision SHA-256</dt><dd>7a248ef0593af53a6b6e3e0f84c1346ac762f3d6e7d6f4366cae9a69dc426b40</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>6ea31a9335e5f6391a248161c143f524e63e543fd35c00d82bc322adfa04ff1d</dd></dl>
+    </details>
+    </article><article data-case="valid" data-stamp="a589a47994cb06d953cc24c4433ea04b58d2b0e62713ab6e98cc713f7d43e6fd">
+    <h3>POST · Null note</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>POST · Null note</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Request and response</th></tr></thead>
+        <tbody><tr data-step="27"><td>27</td><th scope="row">POST /search</th><td>{&quot;id&quot;: 4, &quot;note&quot;: null}</td></tr><tr data-step="26"><td>26</td><th scope="row">Validated</th><td>A null note is allowed.</td></tr><tr data-step="30"><td>30</td><th scope="row">HTTP 201</th><td>{&quot;id&quot;: 4, &quot;note&quot;: &quot;unset&quot;}</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
+      <dt>Input revision SHA-256</dt><dd>7a248ef0593af53a6b6e3e0f84c1346ac762f3d6e7d6f4366cae9a69dc426b40</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>6ea31a9335e5f6391a248161c143f524e63e543fd35c00d82bc322adfa04ff1d</dd></dl>
+    </details>
+    </article><article data-case="default" data-stamp="2e16f64ee34b2df8688d79575a4218b6ded9679d6660a6c44bfc3331dc1a46f3">
+    <h3>GET · Default limit</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>GET · Default limit</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Request and response</th></tr></thead>
+        <tbody><tr data-step="13"><td>13</td><th scope="row">GET /search</th><td>/search?name=a%26b%3Dc&amp;tag=a&amp;tag=b</td></tr><tr data-step="18"><td>18</td><th scope="row">Read limit</th><td>Default 10</td></tr><tr data-step="20"><td>20</td><th scope="row">Page size</th><td>10 is between 1 and 100.</td></tr><tr data-step="22"><td>22</td><th scope="row">Logged</th><td>search.accepted · limit 10 · span 3e71ab2404f24515</td></tr><tr data-step="23"><td>23</td><th scope="row">HTTP 200</th><td>{&quot;name&quot;: &quot;a&amp;b=c&quot;, &quot;limit&quot;: 10}</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
+      <dt>Input revision SHA-256</dt><dd>7a248ef0593af53a6b6e3e0f84c1346ac762f3d6e7d6f4366cae9a69dc426b40</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>6ea31a9335e5f6391a248161c143f524e63e543fd35c00d82bc322adfa04ff1d</dd></dl>
+    </details>
+    </article>
+    </section><h2 id="submit-the-form-in-a-browser">Submit the form in a browser</h2>
+<p>Restart the compiled program with three requests available.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">./search</span> 8097 3</code></pre></div>
+<p>Open <code>http://127.0.0.1:8097/</code> in a browser. The first request asks the PRPL handler named <code>form</code> for HTML.</p>
+<p>The page includes two inputs and a short JavaScript function. Leave the page size at 101 and choose <strong>Search</strong>.</p>
+<ol>
+<li>The browser sends the field values to <code>/search</code> on the same server.</li>
+<li>The PRPL handler checks the integer against <code>PageSize</code>. The value 101 exceeds the upper bound.</li>
+<li>The server sends HTTP 400. The browser reads the JSON and displays <code>400 · invalid query</code> below the form.</li>
+<li>Change 101 to 2 and submit again. The page now shows <code>200 · Eve + Я · page size 2</code>.</li>
+</ol>
+<p>The browser uses <code>textContent</code> to show the returned name as text. It never interprets that name as HTML.</p>
+<p>The server stops after the third request. Restart it before reloading the page.</p>
+<p>These are the three exchanges from the form test. The query labels show only the changing field.</p>
+<figure class="guide-figure" data-diagram="921493ee3606c4caab2f10b6910efb7a409fefb8e13d4a49206c6bc21172d534">
+      <figcaption>What changes after you correct the limit?</figcaption><div class="mermaid-wrap"><div class="mermaid">sequenceDiagram
+    Browser-&gt;&gt;PRPL: GET /
+    PRPL--&gt;&gt;Browser: 200 HTML
+    Browser-&gt;&gt;PRPL: GET /search?limit=101
+    PRPL--&gt;&gt;Browser: 400 invalid query
+    Browser-&gt;&gt;PRPL: GET /search?limit=2
+    PRPL--&gt;&gt;Browser: 200 Eve + Я, page size 2</div></div><details><summary>Check the source</summary>
+      <ul><li><code>tests/language/http_fields/main.prpl</code></li><li><code>web/test_search_form.mjs</code></li></ul><p>Input revision SHA-256 <code>fc2f1dfbfe34fbd77f715a9803c2bf94ff2c76d773f8db53dab2de3e31130ab4</code></p></details></figure>
+<p>The browser IDE runs PRPL inside WebAssembly. It can check records in memory but cannot start this listener.</p>
+<p>Even with <code>net = true</code>, starting the server there reports <code>Cannot listen</code>.</p>
+<p>Run the native executable or local VM to accept real HTTP requests.</p>
+<h2 id="read-the-complete-program">Read the complete program</h2>
+<p>This is <code>tests/language/http_fields/main.prpl</code>. The package grants network access with <code>net = true</code> under <code>[capabilities]</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/log`</span>
 
-<span class="tok-dec">@middleware</span>
-<span class="tok-kw">fn</span> log_request(req: record): record {
-    log.info(<span class="tok-str">`http.request`</span>, { method: req.method, path: req.path })
-    <span class="tok-kw">return</span> {}
+<span class="tok-kw">type</span> <span class="tok-tyid">PageSize</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">100</span>)
+<span class="tok-kw">type</span> <span class="tok-tyid">Page</span> <span class="tok-op">=</span> { limit: <span class="tok-tyid">PageSize</span>, name: <span class="tok-ty">text</span> }
+
+<span class="tok-kw">type</span> <span class="tok-tyid">Change</span> <span class="tok-op">=</span> { id: <span class="tok-ty">int</span>, note: <span class="tok-ty">text</span><span class="tok-op">?</span> }
+
+<span class="tok-kw">fn</span> bad(): record {
+    <span class="tok-kw">return</span> http.json(<span class="tok-num">400</span>, { error: <span class="tok-str">`invalid query`</span> })
 }
 
-<span class="tok-dec">@group</span>(<span class="tok-str">`/api/v1`</span>)
-<span class="tok-dec">@middleware</span>
-<span class="tok-kw">fn</span> require_auth(req: record): record {
-    <span class="tok-kw">let</span> auth <span class="tok-op">=</span> req.headers.get(<span class="tok-str">`authorization`</span>, <span class="tok-str">``</span>)
-    <span class="tok-kw">if</span> auth <span class="tok-op">!=</span> <span class="tok-str">`Bearer secret123`</span> {
-        <span class="tok-kw">return</span> http.json(<span class="tok-num">401</span>, { code: <span class="tok-str">`UNAUTHORIZED`</span>, message: <span class="tok-str">`missing token`</span> })
+<span class="tok-dec">@get</span>(<span class="tok-str">`/search`</span>)
+<span class="tok-kw">fn</span> search(req: record): record {
+    <span class="tok-kw">if</span> req.query_duplicates.get(<span class="tok-str">`limit`</span>, <span class="tok-kw">false</span>) <span class="tok-op">||</span> req.query_duplicates.get(<span class="tok-str">`name`</span>, <span class="tok-kw">false</span>) {
+        <span class="tok-kw">return</span> bad()
     }
-    <span class="tok-kw">return</span> {}
-}</code></pre></div>
-<h2 id="5-handle-errors-explicitly">5. Handle Errors Explicitly</h2>
-<p>PRPL has no hidden exceptions.</p>
-<p>Use <code>or</code> to recover with a default or return an error response right away.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gYXBpX2Vycm9yKHN0YXR1czogaW50LCBjb2RlOiB0ZXh0LCBtZXNzYWdlOiB0ZXh0KTogcmVjb3JkIHsKICAgIGxvZy53YXJuKGBodHRwLmVycm9yYCwgeyBzdGF0dXM6IHN0YXR1cywgY29kZTogY29kZSwgbWVzc2FnZTogbWVzc2FnZSB9KQogICAgcmV0dXJuIGh0dHAuanNvbihzdGF0dXMsIHsgY29kZTogY29kZSwgbWVzc2FnZTogbWVzc2FnZSB9KQp9CgpAZ3JvdXAoYC9hcGkvdjFgKQpAZ2V0KGAvdGFza3MvOmlkYCkKZm4gcmVhZF90YXNrKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIGxldCBpZCA9IHJlcS5wYXJhbXMuaWQgYXMgaW50IG9yIHJldHVybiBhcGlfZXJyb3IoNDAwLCBgQkFEX0lEYCwgYGlkIG11c3QgYmUgYW4gaW50ZWdlcmApCiAgICByZXR1cm4gaHR0cC5qc29uKDIwMCwgeyBpZDogaWQgfSkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> api_error(status: <span class="tok-ty">int</span>, code: <span class="tok-ty">text</span>, message: <span class="tok-ty">text</span>): record {
-    log.warn(<span class="tok-str">`http.error`</span>, { status: status, code: code, message: message })
-    <span class="tok-kw">return</span> http.json(status, { code: code, message: message })
+    <span class="tok-kw">let</span> raw <span class="tok-op">=</span> req.query_params.get(<span class="tok-str">`limit`</span>, <span class="tok-str">`10`</span>)
+    <span class="tok-kw">let</span> count <span class="tok-op">=</span> <span class="tok-ty">int</span>(raw) <span class="tok-kw">or</span> <span class="tok-kw">return</span> bad()
+    <span class="tok-kw">let</span> limit <span class="tok-op">=</span> count <span class="tok-kw">as</span> <span class="tok-tyid">PageSize</span> <span class="tok-kw">or</span> <span class="tok-kw">return</span> bad()
+    <span class="tok-kw">let</span> page: <span class="tok-tyid">Page</span> <span class="tok-op">=</span> { limit: limit, name: req.query_params.get(<span class="tok-str">`name`</span>, <span class="tok-str">``</span>) }
+    <span class="tok-kw">let</span> _ <span class="tok-op">=</span> log.info(<span class="tok-str">`search.accepted`</span>, { limit: limit })
+    <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, page)
 }
 
-<span class="tok-dec">@group</span>(<span class="tok-str">`/api/v1`</span>)
-<span class="tok-dec">@get</span>(<span class="tok-str">`/tasks/:id`</span>)
-<span class="tok-kw">fn</span> read_task(req: record): record {
-    <span class="tok-kw">let</span> id <span class="tok-op">=</span> req.params.id <span class="tok-kw">as</span> <span class="tok-ty">int</span> <span class="tok-kw">or</span> <span class="tok-kw">return</span> api_error(<span class="tok-num">400</span>, <span class="tok-str">`BAD_ID`</span>, <span class="tok-str">`id must be an integer`</span>)
-    <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, { id: id })
+<span class="tok-dec">@validate</span>(<span class="tok-tyid">Change</span>)
+<span class="tok-dec">@post</span>(<span class="tok-str">`/search`</span>)
+<span class="tok-kw">fn</span> change(req: record): record {
+    <span class="tok-kw">let</span> patch <span class="tok-op">=</span> req.body <span class="tok-kw">as</span> <span class="tok-tyid">Change</span> <span class="tok-kw">or</span> <span class="tok-kw">return</span> http.json(<span class="tok-num">400</span>, {})
+    <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, { id: patch.id, note: patch.note <span class="tok-kw">or</span> <span class="tok-str">`unset`</span> })
+}
+
+<span class="tok-dec">@get</span>(<span class="tok-str">`/`</span>)
+<span class="tok-kw">fn</span> form(req: record): record {
+    <span class="tok-kw">let</span> html <span class="tok-op">=</span> <span class="tok-str">`&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;link rel=&quot;icon&quot; href=&quot;data:,&quot;&gt;
+&lt;title&gt;Search with PRPL&lt;/title&gt;
+&lt;h1&gt;Search with PRPL&lt;/h1&gt;
+&lt;form action=&quot;/search&quot;&gt;
+  &lt;label&gt;Name &lt;input name=&quot;name&quot; value=&quot;Eve + Я&quot;&gt;&lt;/label&gt;
+  &lt;label&gt;Page size &lt;input name=&quot;limit&quot; value=&quot;101&quot;&gt;&lt;/label&gt;
+  &lt;button&gt;Search&lt;/button&gt;
+&lt;/form&gt;
+&lt;p&gt;&lt;output aria-live=&quot;polite&quot;&gt;&lt;/output&gt;&lt;/p&gt;
+&lt;script&gt;
+const form = document.querySelector(&quot;form&quot;)
+const result = document.querySelector(&quot;output&quot;)
+form.onsubmit = async event =&gt; <span class="tok-esc">\{</span>
+  event.preventDefault()
+  const query = new URLSearchParams(new FormData(form))
+  const button = form.querySelector(&quot;button&quot;)
+  button.disabled = true
+  try <span class="tok-esc">\{</span>
+    const reply = await fetch(&quot;/search?&quot; + query)
+    const page = await reply.json()
+    result.textContent = reply.status + &quot; · &quot; +
+      (reply.ok ? page.name + &quot; · page size &quot; + page.limit : page.error)
+  } catch <span class="tok-esc">\{</span>
+    result.textContent = &quot;Could not read the response. Try again.&quot;
+  } finally <span class="tok-esc">\{</span>
+    button.disabled = false
+  }
+}
+&lt;/script&gt;
+&lt;/html&gt;`</span>
+    <span class="tok-kw">return</span> { status: <span class="tok-num">200</span>, content_type: <span class="tok-str">`text/html; charset=utf-8`</span>, body: html }
+}
+
+<span class="tok-kw">fn</span> main(args: <span class="tok-ty">text</span>[]) {
+    <span class="tok-kw">let</span> port <span class="tok-op">=</span> args.get(<span class="tok-num">0</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`port required`</span>
+    <span class="tok-kw">let</span> count <span class="tok-op">=</span> <span class="tok-ty">int</span>(args.get(<span class="tok-num">1</span>) <span class="tok-kw">or</span> <span class="tok-str">`0`</span>)
+    <span class="tok-kw">let</span> served <span class="tok-op">=</span> http.serve(<span class="tok-str">`127.0.0.1:<span class="tok-interp">{port}</span>`</span>, http.app(), count, { stream_json: <span class="tok-kw">true</span> }) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`Cannot listen. Run locally with network access and a free port.`</span>
+    <span class="tok-bi">print</span>(served)
 }</code></pre></div>
-<h2 id="6-observe-logs-traces-and-metrics">6. Observe Logs, Traces, and Metrics</h2>
-<p>PRPL links structured logs and OpenTelemetry traces automatically.</p>
-<ul>
-<li><strong>Logs:</strong> <code>log.info</code>, <code>log.warn</code>, and <code>log.error</code> write JSON lines to <code>stderr</code>.</li>
-<li><strong>Correlation:</strong> Every log line includes the active <code>trace_id</code> and <code>span_id</code>.</li>
-<li><strong>Traces:</strong> Every <code>@middleware</code> and route gets an automatic <code>@span</code> name.</li>
-<li><strong>Metrics:</strong> Expose a <code>GET /metrics</code> route with <code>mem.used()</code>, <code>mem.peak()</code>, and <code>mem.rss()</code>.</li>
-</ul>
-<p>Set <code>PRPL_OTEL_MODE=stream</code> to print OTel spans as JSON lines on <code>stderr</code>.</p>
-<p>Set <code>PRPL_OTEL_MODE=file</code> and <code>PRPL_OTEL_OUT=./trace.jsonl</code> to save spans to disk.</p>
-<h2 id="7-build-test-and-run-locally">7. Build, Test, and Run Locally</h2>
-<p>Use the <code>prpl</code> CLI to verify, test, and compile your service:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># Check types, bounds, complexity, and security rules</span>
-<span class="tok-kw">prpl</span> check server.prpl
+<h2 id="distinguish-routing-failures">Distinguish routing failures</h2>
+<p>Restart the server with a limit of two. Send these requests from your other terminal.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">curl <span class="tok-op">-i</span> <span class="tok-op">-X</span> PUT http://127.0.0.1:8097/search
+curl <span class="tok-op">-i</span> <span class="tok-op">-X</span> PUT http://127.0.0.1:8097/missing</code></pre></div>
+<p>The first response is 405. Its <code>Allow</code> header lists <code>GET, POST</code>.</p>
+<p>The second response is 404 because no method matches that path.</p>
+<p>In <code>examples/tasks_api/server.prpl</code>, middleware checks the request before the handler.</p>
+<p>Hooks run in declaration order. Return <code>null</code> to continue or a response to stop.</p>
+<p>A group named <code>/v1</code> covers that path and its descendants. It excludes the separate group <code>/v10</code>.</p>
+<h2 id="stop-a-service-without-losing-a-reply">Stop a service without losing a reply</h2>
+<p>The Linux <a href="../benchmarks/gateway.zip">gateway project</a> includes a small backend and instructions for starting two copies.</p>
+<p>Use <code>/health</code> to see whether the gateway responds. Use <code>/ready</code> to see whether it can route a lookup.</p>
+<p>Stop both backends. Health stays at 200, but readiness changes to 503.</p>
+<p>Look at the fourth argument to <code>http.serve</code> in <code>server.prpl</code>.</p>
+<p>Setting <code>drain_notice_ms</code> to 500 gives the load balancer half a second to see the change before admission stops.</p>
+<p>The native server sets <code>req.draining</code> during that interval after SIGTERM or Ctrl+C.</p>
+<p>The readiness handler returns 503 immediately. Requests already in progress share a five-second network deadline after the listener closes.</p>
+<p>Allow extra time for synchronous work inside a handler.</p>
+<h2 id="call-a-service-with-a-private-certificate">Call a service with a private certificate</h2>
+<p>Suppose your development server uses a certificate for <code>localhost</code> signed by your team.</p>
+<p>Save the team&#x27;s public certificate authority bundle as <code>team.pem</code>.</p>
+<p>In a project with the network capability, put this client in <code>main.prpl</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHR0cGAKCmZuIG1haW4oKSB7CiAgICBsZXQgcmVwbHkgPSBodHRwLmdldChgaHR0cHM6Ly9sb2NhbGhvc3Q6ODQ0My9oZWFsdGhgKSBvciBleGl0IGByZXF1ZXN0IGZhaWxlZGAKICAgIHByaW50KHJlcGx5LnN0YXR1cywgcmVwbHkuYm9keSkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
 
-<span class="tok-com"># Run unit tests in both VM memory backends</span>
-<span class="tok-kw">prpl</span> test <span class="tok-op">--vm</span> tasks_api_test.prpl
-
-<span class="tok-com"># Compile an optimized native binary</span>
-<span class="tok-kw">prpl</span> build <span class="tok-op">--optimize</span> server.prpl <span class="tok-op">-o</span> ./tasks_api
-
-<span class="tok-com"># Run with live JSON logs and OTel spans</span>
-PRPL_OTEL_MODE=stream ./tasks_api</code></pre></div>
-<p>Serve plain HTTP with <code>http.serve(addr, http.app(), 0)</code>.</p>
-<p>Serve HTTPS with <code>http.serve_tls(addr, cert_pem, key_pem, http.app(), 0)</code>.</p>
-<h2 id="full-reference-example">Full Reference Example</h2>
-<p>See <code>examples/tasks_api/</code> for a complete API with:</p>
-<ul>
-<li>Bounded native types and <code>@validate</code> request checks.</li>
-<li>Bearer token <code>@middleware</code> and structured error responses.</li>
-<li>Bounded <code>Board</code> and <code>Ring</code> LRU cache with pagination.</li>
-<li>Structured JSON logs, OTel spans, <code>/health</code>, and <code>/metrics</code>.</li>
-<li>Local <code>./build.sh</code>, <code>./run.sh</code>, and <code>./test.sh</code> scripts.</li>
-</ul>
+<span class="tok-kw">fn</span> main() {
+    <span class="tok-kw">let</span> reply <span class="tok-op">=</span> http.get(<span class="tok-str">`https://localhost:8443/health`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`request failed`</span>
+    <span class="tok-bi">print</span>(reply.status, reply.body)
+}</code></pre></div>
+<p>Start your HTTPS server and try both clients on Linux.</p>
+<p>The default static Linux executable needs the OpenSSL 3 command on your path.</p>
+<p>An executable built from emitted C with dynamic loading can use libssl directly.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">PRPL_HTTP_CA_FILE=&quot;$PWD/team.pem&quot; prpl run <span class="tok-op">--vm</span> main.prpl
+<span class="tok-kw">prpl</span> build main.prpl <span class="tok-op">-o</span> health
+PRPL_HTTP_CA_FILE=&quot;$PWD/team.pem&quot; ./health</code></pre></div>
+<p>The bundle replaces the default trust roots for these requests. The certificate must also match the host in the URL.</p>
+<p>An address like <code>127.0.0.1</code> needs its own entry in the certificate.</p>
+<p>To change the bundle, write a new file and rename it over the original.</p>
+<p>The next request checks the new bundle before reusing a connection.</p>
+<h2 id="forward-binary-data">Forward binary data</h2>
+<p>For a small binary asset, call <code>http.fetch(url, { response_base64: true })</code>.</p>
+<p>The response body holds Base64 text even when the file contains zero bytes.</p>
+<p>Return <code> { status: 200, content_type: `application/octet-stream`, body_base64: reply.body } </code> from the handler.</p>
+<p>The listener decodes the text and sets the length from the bytes. Invalid Base64 returns status 500.</p>
+<p>The gateway example in <code>examples/gateway/README.md</code> shows how to verify the four bytes of a color sample.</p>
+<p>The client buffers the full response. Use this method for assets up to one MiB.</p>
+<h2 id="download-a-large-report">Download a large report</h2>
+<p>Try “Switch a report between two servers” in the <a href="../benchmarks/gateway.zip">gateway project</a>.</p>
+<p>It gives each server a different <code>daily.bin</code>. You can switch servers while the native gateway finishes a download.</p>
+<p>The gateway supplies <code>relay_urls</code> when starting <code>http.serve</code>. Its handler returns <code>{ relay_index: 0, route_revision: 1 }</code> to select the first address.</p>
+<p>Use plain HTTP with numeric IPv4 addresses for this local exercise. The gateway sends a fresh GET without forwarding client headers.</p>
+<p>The upstream must return 200, one <code>Content-Length</code> and one <code>Content-Type: application/octet-stream</code>.</p>
+<p>Encoded responses, redirects and invalid headers produce 502. An early disconnect after the headers leaves an incomplete download.</p>
+<p>The native relay copies at most 16 KiB per read. Cancelling the download stops the copy and closes the upstream connection.</p>
+<p>The VM handles one request at a time. Use the native build to try concurrent requests.</p>
+<h2 id="more-routes">More routes</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Goal</th><th>API</th><th>Example</th></tr></thead><tbody><tr><td>Test a request in memory</td><td><code>http.app()</code></td><td><code>examples/tasks_api/tasks_api_test.prpl</code></td></tr><tr><td>Select an integer path segment</td><td><code> @get(`/items/:int`) </code></td><td><code>examples/gateway/server.prpl</code></td></tr><tr><td>Read a named path parameter</td><td><code>req.params.id</code></td><td><code>examples/gateway/main.prpl</code></td></tr><tr><td>Send a list of events</td><td><code>@sse</code> and <code>http.sse</code></td><td><code>examples/tasks_api/server.prpl</code></td></tr><tr><td>Trace compiler and program time</td><td><code>--otel</code> and <code>PRPL_OTEL_MODE</code></td><td><a href="observability-otel.html">Trace a build</a></td></tr></tbody></table></div>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/gpu-and-embedded.html"><span class="dir">← Previous</span><span class="title">GPU &amp; Embedded MCU Boards</span></a><a class="next" href="../guides/incremental-native-builds.html"><span class="dir">Next →</span><span class="title">Rebuild a native workspace</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#request-lifecycle">Request Lifecycle</a></li><li class="lvl2"><a href="#1-define-native-request-and-response-types">1. Define Native Request and Response Types</a></li><li class="lvl2"><a href="#2-declare-grouped-routes-and-handlers">2. Declare Grouped Routes and Handlers</a></li><li class="lvl2"><a href="#3-validate-requests-with-validate">3. Validate Requests with @validate</a></li><li class="lvl2"><a href="#4-add-middleware-for-auth-and-logging">4. Add Middleware for Auth and Logging</a></li><li class="lvl2"><a href="#5-handle-errors-explicitly">5. Handle Errors Explicitly</a></li><li class="lvl2"><a href="#6-observe-logs-traces-and-metrics">6. Observe Logs, Traces, and Metrics</a></li><li class="lvl2"><a href="#7-build-test-and-run-locally">7. Build, Test, and Run Locally</a></li><li class="lvl2"><a href="#full-reference-example">Full Reference Example</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#start-the-server">Start the server</a></li><li class="lvl2"><a href="#try-a-request-and-repair-it">Try a request and repair it</a></li><li class="lvl2"><a href="#send-json">Send JSON</a></li><li class="lvl2"><a href="#submit-the-form-in-a-browser">Submit the form in a browser</a></li><li class="lvl2"><a href="#read-the-complete-program">Read the complete program</a></li><li class="lvl2"><a href="#distinguish-routing-failures">Distinguish routing failures</a></li><li class="lvl2"><a href="#stop-a-service-without-losing-a-reply">Stop a service without losing a reply</a></li><li class="lvl2"><a href="#call-a-service-with-a-private-certificate">Call a service with a private certificate</a></li><li class="lvl2"><a href="#forward-binary-data">Forward binary data</a></li><li class="lvl2"><a href="#download-a-large-report">Download a large report</a></li><li class="lvl2"><a href="#more-routes">More routes</a></li></ul></aside>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
+  <script type="module" src="../assets/replay.js"></script>
 </body>
 </html>

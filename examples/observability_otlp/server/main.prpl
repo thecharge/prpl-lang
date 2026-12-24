@@ -107,6 +107,7 @@ fn post_prom_rules(req: record): record {
         return err_json(400, `bad_data`, `fields 'record' and 'expr' are required`)
     }
     let evaluated = promql.add_recording_rule(rec_name, expr)
+    if evaluated.status == `error` { return err_json(422, `execution`, evaluated.error) }
     return ok_json(json.format({ status: `success`, data: evaluated }))
 }
 
@@ -140,7 +141,9 @@ fn get_promql_query(req: record): record {
     if len(expr) == 0 {
         return err_json(400, `bad_data`, `query parameter 'query' is required`)
     }
-    return ok_json(json.format(promql.eval_instant(expr)))
+    let result = promql.eval_instant(expr)
+    if result.status == `error` { return err_json(422, `execution`, result.error) }
+    return ok_json(json.format(result))
 }
 
 @span(`promql_query_range`)

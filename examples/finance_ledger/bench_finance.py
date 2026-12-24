@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Head-to-head 12-decimal financial ledger benchmark:
+"""Repeat four invoices 2,500 times to check 12-place arithmetic.
   1. PRPL 128-bit fixed-point `std/decimal` (native compiled C11 binary, scale=12)
   2. Python `decimal.Decimal` (quantized to 12 decimal places, exact same ECB FX & invoices)
 
@@ -134,6 +134,9 @@ def main() -> int:
         prpl_doc = json.loads(out)
         bin_bytes = bin_path.stat().st_size
 
+    assert prpl_doc["fixture_invoices"] == len(invoices) == 4
+    assert prpl_doc["rounds"] == rounds
+    assert prpl_doc["credits_eur"] == py_total
     assert prpl_doc["settled_invoices"] == rounds * len(invoices)
     assert prpl_doc["trial_balance_ok"] is True
     assert prpl_doc["variance_eur"] == "0.000000000000"
@@ -145,6 +148,8 @@ def main() -> int:
     receipt = {
         "benchmark": "finance_ledger_12dp",
         "decimal_places": 12,
+        "fixture_invoices": len(invoices),
+        "rounds": rounds,
         "invoices_settled": total_inv,
         "exact_12dp_parity_with_python_decimal": True,
         "reconciled_debits_eur": prpl_doc["debits_eur"],
@@ -162,8 +167,9 @@ def main() -> int:
         },
         "speedup_vs_python_decimal": round(py_ms / max(prpl_ms, 0.01), 2),
     }
-    RECEIPT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RECEIPT_PATH.write_text(json.dumps(receipt, indent=2) + "\n")
+    destination = Path(os.environ.get("FINANCE_RECEIPT_PATH", RECEIPT_PATH))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps(receipt, indent=2))
     return 0
 

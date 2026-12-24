@@ -2,36 +2,29 @@ use `std/board`
 use `std/mem`
 use `std/regex`
 use `std/csv`
+use `std/frame`
 
-type Reading = { station: text, tenths: int }
+type Group = { key: text, low: int, high: int, total: int, count: int }
 
 type Summary = { low: int, high: int, total: int, count: int }
 
 type LogRow = { station: text, status: text }
 
-fn parse_reading(line: text): Reading {
-    let [station, temperature, ...extra] = line.split(`;`)
-    assert(station.len > 0 && extra.len == 0 && regex.is_match(`^-?[0-9]+[.][0-9]$`, temperature), `invalid station or temperature`)
-    return { station: station, tenths: int(temperature.replace(`.`, ``)) }
-}
-
 @stage(`ingest`)
-fn ingest(lines: text[]): Reading[] {
-    let rows = for line in lines cap 8 {
-        yield parse_reading(line)
-    }
-    return rows
+fn ingest(summary: { error_row: int, groups: Group[] }): Group[] {
+    assert(summary.error_row == 0, `invalid station or temperature`)
+    return summary.groups
 }
 
 @stage(`aggregate`)
-fn aggregate(totals: Board<Summary>, rows: Reading[]) {
-    for row in rows {
-        let { low, high, total, count } = board.get(totals, row.station) or { low: row.tenths, high: row.tenths, total: 0, count: 0 }
-        board.put(totals, row.station, { low: min([low, row.tenths]), high: max([high, row.tenths]), total: total + row.tenths, count: count + 1 })
+fn aggregate(totals: Board<Summary>, groups: Group[]) {
+    for row in groups {
+        let { low, high, total, count } = board.get(totals, row.key) or { low: row.low, high: row.high, total: 0, count: 0 }
+        board.put(totals, row.key, { low: min([low, row.low]), high: max([high, row.high]), total: total + row.total, count: count + row.count })
     }
 }
 
-fn selected_logs(raw: text): yield text {
+fn selected_logs(raw: Data): yield text {
     let rows = csv.parse(raw) as LogRow[] or exit `invalid station log`
     for row in rows {
         if regex.is_match(`^WARN$`, row.status) { yield row.station }
@@ -43,9 +36,8 @@ fn consume(path: text) {
     let totals: Board<Summary> = board.open()
     for chunk in read_chunks(path, 65536) or exit `cannot open stations` {
         let ok = mem.limit(16<MB>) {
-            assert(chunk.len < 65536 || chunk.ends_with(`\n`), `station row exceeds input window`)
-            let lines = chunk.trim().split(`\n`)
-            aggregate(totals, ingest(lines))
+            assert(chunk.byte_len <= 65536, `station row exceeds input window`)
+            aggregate(totals, ingest(frame.group_fixed(chunk, `;`, 1)))
             return true
         } or exit `input chunk exceeded memory budget`
         assert(ok)

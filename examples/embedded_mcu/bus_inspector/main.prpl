@@ -1,0 +1,18 @@
+use `peripherals`
+
+fn main() {
+    let payload = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    let code = peripherals.can_dlc(len(payload), true) or -1
+    let frame = { id: 291, extended: false, fd: true, remote: false, brs: true, dlc: code }
+    let valid = peripherals.can_frame_valid(frame, payload)
+    let accepted = peripherals.can_matches(frame.id, false, 288, false, 2032)
+    print(`CAN FD id={frame.id} dlc={code} valid={valid} accepted={accepted}`)
+    let setup = peripherals.usb_setup([128, 6, 0, 1, 0, 0, 18, 0]) or return
+    print(`USB request={setup.request} value={setup.value} length={setup.length}`)
+    let descriptors = [9, 4, 0, 0, 1, 255, 0, 0, 0, 7, 5, 129, 2, 64, 0, 0]
+    let offset = peripherals.usb_descriptor_offset(descriptors, 5, 0) or -1
+    if offset >= 0 {
+        let address = descriptors[offset + 2]
+        print(`USB endpoint offset={offset} address={address}`)
+    }
+}

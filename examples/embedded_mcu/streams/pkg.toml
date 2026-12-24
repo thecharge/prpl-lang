@@ -1,0 +1,20 @@
+[package]
+name = "streams"
+version = "0.1.0"
+license = "MIT"
+level = 3
+description = "Convert packed microphone data and send rectangular color updates."
+
+[capabilities]
+ffi = true
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "fixed_slab"
+spill_policy = "forbid"
+
+[spell]
+extra_words = ["pcm", "pdm"]

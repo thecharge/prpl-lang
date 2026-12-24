@@ -103,6 +103,30 @@ function isTestSnippet(snippet) {
   return /(?:^|\n)\s*test\s+`/.test(snippet);
 }
 
+function openSnippet(snippet, level) {
+  if (!state.currentProject) loadProject("examples");
+  if (level) {
+    // Keep an open project's edited files when opening a lesson from embedded help.
+    const fixtures = state.projects.find(p => p.id === "examples")?.files || {};
+    for (const [name, data] of Object.entries(fixtures)) {
+      if (name.startsWith("data/") && snippet.includes("`" + name + "`")) state.files[name] ??= data;
+    }
+    configureProjectSpelling();
+    $("#tier").value = "";
+    $("#engine").value = "vm";
+    $("#engine").dispatchEvent(new Event("change"));
+  }
+  state.files["scratch.prpl"] = snippet;
+  const existing = state.models.get(fileUri("scratch.prpl"));
+  if (existing) existing.setValue(snippet);
+  openFile("scratch.prpl");
+  if (level) {
+    $("#level").value = String(level);
+    $("#level").dispatchEvent(new Event("change"));
+  }
+  runCommand(isTestSnippet(snippet) ? "test" : "run");
+}
+
 function sanitizeDomTree(root) {
   const blockedTags = new Set(["SCRIPT", "IFRAME", "OBJECT", "EMBED", "FORM", "STYLE", "LINK", "META"]);
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
@@ -226,7 +250,15 @@ function renderFileTree() {
       badge.textContent = "out";
       li.appendChild(badge);
     }
-    li.onclick = () => openFile(name);
+    li.setAttribute("role", "button");
+    li.tabIndex = 0;
+    li.onclick = () => selectFile(name);
+    li.onkeydown = event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectFile(name);
+      }
+    };
     ul.appendChild(li);
   }
 }
@@ -321,6 +353,19 @@ function configureRunTarget(name) {
   const run = $('#toolbar button[data-cmd="run"]');
   run.title = target && !state.nativeApi ? messages.runEntry(target.entry) : messages.runFile;
   run.textContent = target && !state.nativeApi ? messages.runProject : messages.run;
+}
+
+function drawer(open) {
+  document.body.classList.toggle("side-open", open);
+  $("#toggle-side").setAttribute("aria-expanded", String(open));
+}
+
+function selectFile(name) {
+  openFile(name);
+  if (document.body.classList.contains("side-open")) {
+    drawer(false);
+    state.editor.focus();
+  }
 }
 
 function openFile(name) {
@@ -458,6 +503,17 @@ async function renderDocTab(tab) {
     pre.textContent = raw;
     view.appendChild(pre);
   }
+  for (const table of view.querySelectorAll("table")) {
+    if (table.parentElement.classList.contains("table-scroll")) continue;
+    const region = document.createElement("div");
+    region.className = "table-scroll";
+    region.tabIndex = 0;
+    region.setAttribute("role", "region");
+    region.setAttribute("aria-label", messages.scrollTable);
+    table.replaceWith(region);
+    region.append(table);
+  }
+  for (const pre of view.querySelectorAll("pre")) pre.tabIndex = 0;
   // Open the selected PRPL example in the editor.
   view.querySelectorAll("pre > code.language-prpl").forEach((codeEl) => {
     const pre = codeEl.parentElement;
@@ -466,12 +522,7 @@ async function renderDocTab(tab) {
     btn.textContent = messages.tryInEditor;
     btn.onclick = () => {
       const snippet = codeEl.textContent || "";
-      if (!state.currentProject) loadProject(state.projects[0].id);
-      state.files["scratch.prpl"] = snippet;
-      const existing = state.models.get(fileUri("scratch.prpl"));
-      if (existing) existing.setValue(snippet);
-      openFile("scratch.prpl");
-      runCommand(isTestSnippet(snippet) ? "test" : "run");
+      openSnippet(snippet, tab === "syntax" ? (isTestSnippet(snippet) ? 2 : 1) : null);
     };
     pre.appendChild(btn);
   });
@@ -510,12 +561,8 @@ function applyUrlHash() {
       const bin = atob(normalized);
       const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
       const snippet = new TextDecoder().decode(bytes);
-      if (!state.currentProject) loadProject(state.projects[0].id);
-      state.files["scratch.prpl"] = snippet;
-      const existing = state.models.get(fileUri("scratch.prpl"));
-      if (existing) existing.setValue(snippet);
-      openFile("scratch.prpl");
-      runCommand(isTestSnippet(snippet) ? "test" : "run");
+      const level = Number(params.get("level"));
+      openSnippet(snippet, [1, 2, 3].includes(level) ? level : null);
       return true;
     } catch (_) {
       // ignore malformed code hash
@@ -530,7 +577,76 @@ function updateCompilerOptions() {
   $("#tree-shake").disabled = mode === "native";
 }
 
+function resizePane(handle) {
+  const pane = handle.getAttribute("aria-controls");
+  const vertical = pane !== "bottom";
+  const axis = vertical ? "clientX" : "clientY";
+  const prop = "--" + pane + (vertical ? "-width" : "-height");
+  const direction = pane === "side" ? 1 : -1;
+  const layout = $("#layout");
+  const parent = handle.parentElement;
+  const min = pane === "docs" ? 240 : 168;
+  let value;
+  let drag;
+  let custom = false;
+
+  function apply(next) {
+    const available = parent.getBoundingClientRect()[vertical ? "width" : "height"];
+    const limit = vertical ? available * (pane === "docs" ? 0.39 : 0.27)
+      : Math.min(available * 0.55, available - $("#tabs").offsetHeight - 166);
+    const max = Math.max(min, Math.floor(limit));
+    value = Math.max(min, Math.min(max, Math.round(next)));
+    layout.style.setProperty(prop, value + "px");
+    for (const [name, number] of [["min", min], ["max", max], ["now", value]]) {
+      handle.setAttribute("aria-value" + name, number);
+    }
+    handle.setAttribute("aria-valuetext", value + " pixels");
+  }
+
+  const defaults = () => vertical ? (pane === "docs" ? 352 : 208) : parent.clientHeight * 0.34;
+  const fit = () => { if (handle.offsetWidth) apply(custom ? value : defaults()); };
+  new ResizeObserver(fit).observe(parent);
+  fit();
+  handle.ondblclick = () => { custom = false; apply(defaults()); };
+  handle.onpointerdown = event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    handle.setPointerCapture(event.pointerId);
+    drag = { start: event[axis], size: value, id: event.pointerId };
+  };
+  handle.onpointermove = event => {
+    if (drag?.id !== event.pointerId) return;
+    custom = true;
+    apply(drag.size + (event[axis] - drag.start) * direction);
+  };
+  handle.onlostpointercapture = () => { drag = null; };
+  handle.onkeydown = event => {
+    const keys = vertical ? {ArrowLeft:-1, ArrowRight:1} : {ArrowUp:-1, ArrowDown:1};
+    if (event.key === "Home") apply(min);
+    else if (event.key === "End") apply(Infinity);
+    else if (keys[event.key]) apply(value + direction * keys[event.key] * 16);
+    else return;
+    custom = true;
+    event.preventDefault();
+  };
+}
+
+function lessonLink() {
+  if (!document.referrer) return;
+  const ref = new URL(document.referrer);
+  const root = new URL("../", location.href);
+  if (ref.origin !== root.origin || !ref.pathname.startsWith(root.pathname)) return;
+  if (ref.pathname.startsWith(root.pathname + "ide/")) return;
+  let saved;
+  try { saved = sessionStorage.getItem("prpl.lesson"); } catch { /* Fall back to the referring page. */ }
+  if (saved?.startsWith(ref.href + "#")) ref.hash = saved.slice(ref.href.length);
+  const back = $("#lesson-return");
+  back.href = ref.href;
+  back.textContent = "← Back to lesson";
+  back.classList.add("return");
+}
+
 async function boot() {
+  lessonLink();
   try {
     const [monaco, projectsResp, docsResp, runtimeCfg] = await Promise.all([
       loadMonaco(),
@@ -629,6 +745,7 @@ async function boot() {
       acceptSuggestionOnEnter: "on",
     });
     state.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runCommand("run"));
+    $$("#layout [role=separator][aria-controls]").forEach(resizePane);
     const toggleDocsBtn = $("#toggle-docs");
     if (toggleDocsBtn) {
       toggleDocsBtn.onclick = () => {
@@ -656,6 +773,10 @@ async function boot() {
     }
     document.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") {
+        if (document.body.classList.contains("side-open")) {
+          drawer(false);
+          $("#toggle-side").focus();
+        }
         const mt = $("#more-tools");
         if (mt && mt.open) mt.open = false;
       }
@@ -697,12 +818,15 @@ async function boot() {
       if (!name || !name.trim()) return;
       const clean = name.trim();
       if (!(clean in state.files)) {
-        state.files[clean] = clean.endsWith(".prpl") ? 'print("Hello from PRPL!")\n' : "";
+        state.files[clean] = "";
       }
-      openFile(clean);
+      selectFile(clean);
     };
 
     $$("#toolbar button[data-cmd]").forEach((btn) => {
+      btn.addEventListener("mousedown", event => {
+        if (event.button === 0 && state.editor?.hasTextFocus()) event.preventDefault();
+      });
       btn.onclick = () =>
         runCommand(btn.dataset.cmd, { coverage: btn.dataset.coverage === "1" });
     });
@@ -712,7 +836,8 @@ async function boot() {
     }
     const sideBtn = $("#toggle-side");
     if (sideBtn) {
-      sideBtn.onclick = () => document.body.classList.toggle("side-open");
+      sideBtn.onclick = () => drawer(!document.body.classList.contains("side-open"));
+      matchMedia("(max-width: 780px)").addEventListener("change", () => drawer(false));
     }
     $$("#bottom .ptabs button").forEach((btn) => {
       btn.onclick = () => showPanel(btn.dataset.panel);

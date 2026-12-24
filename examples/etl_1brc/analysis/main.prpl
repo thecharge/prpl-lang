@@ -1,0 +1,239 @@
+use `std/board`
+use `std/csv`
+use `std/regex`
+use `std/math`
+use `std/json`
+
+type Station = { station: text, altitude: int }
+
+type Raw = { station: text, minute: text, tenths: text }
+
+type Sample = { minute: int, tenths: int }
+
+type Series = { altitude: int, samples: Sample[] }
+
+fn load_stations(path: text): Board<Series> {
+    let source = read(path) or exit `missing stations`
+    let stations = csv.parse(source) as Station[] or exit `invalid station file`
+    let groups: Board<Series> = board.open()
+    for row in stations {
+        assert(row.station.len > 0, `missing station name`)
+        assert(!board.keys(groups).contains(row.station), `duplicate station name`)
+        let empty: Sample[] = []
+        board.put(groups, row.station, { altitude: row.altitude, samples: empty })
+    }
+    return groups
+}
+
+fn is_number(s: text, pattern: text, limit: int): bool {
+    return s.len <= limit && regex.is_match(pattern, s)
+}
+
+fn rejection(row: Raw, groups: Board<Series>): text {
+    if !board.keys(groups).contains(row.station) { return `unknown` }
+    if !is_number(row.minute, `^[0-9]+$`, 6) { return `minute` }
+    if row.tenths == `` { return `missing` }
+    if !is_number(row.tenths, `^-?[0-9]+$`, 5) { return `temperature` }
+    if abs(int(row.tenths)) > 999 { return `range` }
+    let series = board.get(groups, row.station) or exit `missing group`
+    let xs = series.samples
+    if xs.len > 0 && xs[xs.len - 1].minute >= int(row.minute) { return `order` }
+    return ``
+}
+
+fn collect_rows(groups: Board<Series>, path: text, report: bool, archive: bool) {
+    let source = read(path) or exit `missing readings`
+    let rows = csv.parse(source) as Raw[] or exit `invalid readings`
+    for i in 0..rows.len {
+        let row = rows[i]
+        let reason = rejection(row, groups)
+        if archive {
+            print(json.format({ record_id: i + 2, station: row.station, minute: row.minute, tenths: row.tenths, reason: reason }))
+        }
+        if reason != `` {
+            if report { print(`reject {i + 2} {reason}`) }
+        } else {
+            let group = board.get(groups, row.station) or exit `missing group`
+            let sample: Sample = { minute: int(row.minute), tenths: int(row.tenths) }
+            let values = group.samples.push(sample)
+            board.put(groups, row.station, { altitude: group.altitude, samples: values })
+        }
+    }
+    if archive { print(json.format({ records: rows.len })) }
+}
+
+fn rolling(name: text, series: Series) {
+    let xs = series.samples
+    for i in 0..xs.len {
+        let start = max([0, i - 2])
+        let window = xs[start:i + 1]
+        let values = for entry in window { yield entry.tenths }
+        let total = sum(values)
+        print(`row {name}|{series.altitude}|{xs[i].minute}|{xs[i].tenths}|{total}|{window.len}`)
+    }
+}
+
+type Fit = { intercept: float, slope: float }
+
+fn fit(xs: Sample[]): Fit {
+    let n = float(xs.len)
+    let times = for x in xs { yield float(x.minute) }
+    let values = for x in xs { yield float(x.tenths) }
+    let center = sum(times) / n
+    let mean = sum(values) / n
+    let squares = for t in times { yield (t - center) * (t - center) }
+    let products = for i in 0..xs.len { yield (times[i] - center) * (values[i] - mean) }
+    let slope = sum(products) / sum(squares)
+    return { intercept: mean - slope * center, slope: slope }
+}
+
+fn estimate(model: Fit, minute: int): float {
+    return model.intercept + model.slope * float(minute)
+}
+
+fn power(values: float[], bin: int): float {
+    let omega = 6.283185307179586 * float(bin) / float(values.len)
+    let cosine = for i in 0..values.len { yield values[i] * math.cos(omega * float(i)) }
+    let sine = for i in 0..values.len { yield values[i] * math.sin(omega * float(i)) }
+    let re = sum(cosine)
+    let im = sum(sine)
+    return re * re + im * im
+}
+
+@allow_mutation(`keep one running maximum across all frequencies`)
+fn peak(values: float[]): int {
+    let mut best = 0
+    let mut highest = 0.0
+    let end_bin = div(values.len, 2) + 1
+    for bin in 1..end_bin {
+        let energy = power(values, bin)
+        if energy > highest {
+            highest = energy
+            best = bin
+        }
+    }
+    return best
+}
+
+fn analyze(name: text, xs: Sample[]) {
+    if xs.len < 2 {
+        print(`fit {name}|insufficient`)
+        return
+    }
+    let model = fit(xs)
+    print(`fit {name}|{model.intercept}|{model.slope}`)
+    if xs[xs.len - 1].minute - xs[0].minute != xs.len - 1 {
+        print(`peak {name}|gap`)
+        return
+    }
+    if xs.len > 256 {
+        print(`peak {name}|over limit`)
+        return
+    }
+    let residuals = for x in xs { yield float(x.tenths) - estimate(model, x.minute) }
+    let strongest = peak(residuals)
+    print(`peak {name}|{strongest}|{xs.len}`)
+}
+
+fn coordinate(value: float, start: float, end: float, left: int, right: int): int {
+    return left + round(float(right - left) * (value - start) / (end - start))
+}
+
+fn x_axis(minute: int, first: int, last: int): int {
+    return coordinate(float(minute), float(first), float(last), 92, 716)
+}
+
+fn y_axis(value: float, top: float, bottom: float): int {
+    return coordinate(value, top, bottom, 104, 290)
+}
+
+fn pen(xs: Sample[], i: int): text {
+    if i == 0 || xs[i - 1].minute + 1 != xs[i].minute { return `M` }
+    return `L`
+}
+
+@unit
+test `flip the vertical axis and lift the pen after a missing minute` {
+    assert(coordinate(2.0, 0.0, 10.0, 0, 100) == 20)
+    assert(coordinate(3.0, 0.0, 10.0, 100, 0) == 70)
+    let xs: Sample[] = [{ minute: 0, tenths: 5 }, { minute: 1, tenths: 8 }, { minute: 3, tenths: 4 }]
+    assert(pen(xs, 0) == `M` && pen(xs, 1) == `L` && pen(xs, 2) == `M`)
+}
+
+fn label(name: text): text {
+    return name.replace(`&`, `&amp;`).replace(`<`, `&lt;`).replace(`>`, `&gt;`)
+}
+
+fn chart(name: text, xs: Sample[]) {
+    assert(xs.len >= 2, `trend needs two or more samples`)
+    let model = fit(xs)
+    let first = xs[0].minute
+    let last = xs[xs.len - 1].minute
+    let values = for x in xs { yield float(x.tenths) }
+    let trend = for x in xs { yield estimate(model, x.minute) }
+    let errors = for i in 0..xs.len { yield values[i] - trend[i] }
+    let top = math.ceil(max([max(values), max(trend)])) + 1.0
+    let bottom = math.floor(min([min(values), min(trend)])) - 1.0
+    let bound = max([math.ceil(max(errors)), math.ceil(-min(errors)), 1.0])
+    let title = label(name)
+    print(`<svg xmlns="http://www.w3.org/2000/svg" width="780" height="520" viewBox="0 0 780 520" role="img" aria-labelledby="heading note">`)
+    print(`<title id="heading">{title} temperature and residuals</title>`)
+    print(`<desc id="note">Blue observations and their fitted line. Orange marks show observed minus fitted temperature.</desc>`)
+    print(`<rect width="780" height="520" fill="#faf9f4"/>`)
+    print(`<g font-family="sans-serif" font-size="15" fill="#172f45">`)
+    print(`<text x="92" y="40" font-weight="bold" font-size="24">{title}</text>`)
+    print(`<text x="92" y="78">Temperature and fitted trend (0.1 °C)</text>`)
+    print(`<text x="92" y="338">Residual (0.1 °C)</text>`)
+    print(`<text x="404" y="498" text-anchor="middle">Minute</text>`)
+    print(`<path d="M92 104V290H716 M92 356V456H716 M92 406H716" stroke="#90a5ac" fill="none"/>`)
+    print(`<g text-anchor="end"><text x="80" y="110">{top}</text><text x="80" y="294">{bottom}</text>`)
+    print(`<text x="80" y="362">{bound}</text><text x="80" y="411">0</text><text x="80" y="460">-{bound}</text></g>`)
+    print(`<text x="92" y="478">{first}</text><text x="716" y="478" text-anchor="end">{last}</text>`)
+    let y1 = y_axis(trend[0], top, bottom)
+    let y2 = y_axis(trend[xs.len - 1], top, bottom)
+    let samples = for i in 0..xs.len {
+        let x = x_axis(xs[i].minute, first, last)
+        let y = y_axis(values[i], top, bottom)
+        yield `{pen(xs, i)}{x} {y}`
+    }
+    let path = samples.join(` `)
+    print(`<path id="samples" d="{path}" stroke="#78b8cf" stroke-width="2" fill="none"/>`)
+    print(`<line id="trend" x1="92" x2="716" y1="{y1}" y2="{y2}" stroke="#185e71" stroke-width="2"/>`)
+    for i in 0..xs.len {
+        let minute = xs[i].minute
+        let cx = x_axis(minute, first, last)
+        let cy = y_axis(values[i], top, bottom)
+        let residual = 406 - round(50.0 * errors[i] / bound)
+        print(`<circle cx="{cx}" cy="{cy}" r="5" fill="#0b619a"><title>Minute {minute}, {values[i]}</title></circle>`)
+        print(`<circle cx="{cx}" cy="{residual}" r="4" fill="#bc4c21"><title>Minute {minute}, residual {errors[i]}</title></circle>`)
+    }
+    print(`</g></svg>`)
+}
+
+fn check_selection(selected: text[]) {
+    if selected.len > 1 && selected[0].starts_with(`--`) { exit `select one station name or --rows` }
+    if selected.len == 1 && selected[0] == `--parquet` {
+        exit `Parquet export needs the native station_archive helper. Pipe --rows into station_archive readings.parquet.`
+    }
+}
+
+export fn main(args: text[]) {
+    if args.len < 2 { exit `supply stations.csv and temperatures.csv` }
+    let [metadata, readings, ...selected] = args
+    check_selection(selected)
+    let groups = load_stations(metadata)
+    let archive = selected.len == 1 && selected[0] == `--rows`
+    collect_rows(groups, readings, selected.len == 0, archive)
+    if archive { return }
+    if selected.len > 0 {
+        let name = selected.join(` `)
+        let group = board.get(groups, name) or exit `unknown station`
+        chart(name, group.samples)
+        return
+    }
+    for name in sort(board.keys(groups)) {
+        let series = board.get(groups, name) or exit `missing group`
+        rolling(name, series)
+        analyze(name, series.samples)
+    }
+}

@@ -1,17 +1,11 @@
 #!/usr/bin/env python3
-"""Production Byte-Level BPE tokenizer benchmark & 100% Hugging Face parity verification:
-  1. PRPL Byte-Level BPE (`prpl build --shared` -> libprpl_bpe.so via Python ctypes)
-  2. Hugging Face `tokenizers` (Rust, loading the IDENTICAL `tokenizer.json`)
-  3. OpenAI `tiktoken` (`cl100k_base`, Rust)
-  4. Pure Python Byte-Level BPE (loading the IDENTICAL `tokenizer.json`)
-
-Run via:
-  uv run --with 'tokenizers<1' --with tiktoken python3 examples/bpe_tokenizer/bench_bpe.py
-"""
-
+"""Compare equal Python outputs for one model. Keep different vocabularies separate."""
 from __future__ import annotations
 
+import argparse
+import ctypes as c
 import glob
+import hashlib
 import json
 import re
 import subprocess
@@ -97,6 +91,8 @@ def build_real_corpus() -> list[str]:
         for line in Path(path).read_text(encoding="utf-8", errors="ignore").splitlines(keepends=True):
             if line.strip():
                 lines.append(line)
+    if not lines:
+        raise ValueError("No PRPL corpus found")
     # Repeat real corpus lines until >= 1 MiB
     out: list[str] = []
     total = 0
@@ -136,7 +132,37 @@ def verify_hf_parity(prpl_tok: PrplBpeTokenizer, hf_tok, real_lines: list[str]) 
     return {"checked_samples": len(samples), "exact_token_id_match_pct": 100.0, "unk_drops": 0}
 
 
+def measure_boundary(tok, rows, expected):
+    """Time one warm call, including native output allocation, and its foreign conversions."""
+    start = time.perf_counter_ns()
+    encoded = [row.encode("utf-8") for row in rows]
+    payload = b"".join(encoded)
+    offsets = (c.c_uint64 * (len(rows) + 1))()
+    ends = (c.c_uint64 * (len(rows) + 1))()
+    for i, row in enumerate(encoded):
+        offsets[i + 1] = offsets[i] + len(row)
+    result = c.c_void_p()
+    packed = time.perf_counter_ns()
+    status = tok._batch(tok._handle, payload, len(payload), offsets, len(rows), c.byref(result), ends)
+    called = time.perf_counter_ns()
+    if status:
+        raise ValueError(f"Native batch status {status}")
+    try:
+        ids = c.cast(result, c.POINTER(c.c_int32))
+        out = [ids[ends[i]:ends[i + 1]] for i in range(len(rows))]
+    finally:
+        tok._free(result)
+    converted = time.perf_counter_ns()
+    assert out == expected
+    return {"pack_ms": (packed-start)/1e6, "native_call_ms": (called-packed)/1e6,
+            "to_python_and_free_ms": (converted-called)/1e6}
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--receipt", type=Path, default=RECEIPT_PATH)
+    parser.add_argument("--tiktoken", action="store_true", help="Time a different vocabulary separately")
+    args = parser.parse_args()
     prpl = ROOT / "target" / "debug" / "prpl"
     if not prpl.exists():
         prpl = ROOT / "target" / "release" / "prpl"
@@ -145,7 +171,7 @@ def main() -> int:
         return 1
 
     from tokenizers import Tokenizer  # type: ignore[import-untyped]
-    import tiktoken  # type: ignore[import-untyped]
+
 
     corpus = build_real_corpus()
     total_bytes = sum(len(line.encode("utf-8")) for line in corpus)
@@ -175,6 +201,17 @@ def main() -> int:
         hf_tok = Tokenizer.from_file(str(TOKENIZER_PATH))
         hf_load_ms = (time.perf_counter() - t0) * 1000.0
 
+        t0 = time.perf_counter()
+        first = prpl_tok.encode_batch(corpus)
+        cold_s = time.perf_counter() - t0
+        t0 = time.perf_counter()
+        hf_first = [enc.ids for enc in hf_tok.encode_batch(corpus)]
+        hf_cold_s = time.perf_counter() - t0
+        assert first == hf_first
+        train_text = "ab cd ef gh ab cd ef gh\nhello 123 hello 123 café\n" * 4
+        t0 = time.perf_counter()
+        trained = prpl_tok.train(train_text, 282)
+        training_s = time.perf_counter() - t0
         parity = verify_hf_parity(prpl_tok, hf_tok, corpus)
 
         # Warmup all tokenizers on first 64 lines
@@ -207,13 +244,18 @@ def main() -> int:
         hf_tokens = sum(len(ids) for ids in hf_batch_ids)
         assert prpl_batch_ids == hf_batch_ids, "FULL 1 MiB corpus token-ID mismatch between PRPL and HF!"
 
-        # Benchmark OpenAI tiktoken encode_batch
-        tt_enc = tiktoken.get_encoding("cl100k_base")
-        _ = tt_enc.encode_batch(warm)
-        t0 = time.perf_counter()
-        tt_batch = tt_enc.encode_batch(corpus)
-        tt_batch_s = time.perf_counter() - t0
-        tt_tokens = sum(len(ids) for ids in tt_batch)
+        assert first == prpl_batch_ids
+        split = measure_boundary(prpl_tok, corpus, hf_batch_ids)
+        prpl_tok.close()
+        other = {}
+        if args.tiktoken:
+            import tiktoken
+            tt_enc = tiktoken.get_encoding("cl100k_base")
+            tt_enc.encode_batch(warm)
+            t0 = time.perf_counter()
+            tt_batch = tt_enc.encode_batch(corpus)
+            other["cl100k_base"] = {"elapsed_ms": (time.perf_counter() - t0) * 1000,
+                                    "tokens": sum(map(len, tt_batch))}
 
         # Benchmark Pure Python Byte-Level BPE (IDENTICAL tokenizer.json)
         py_tok = PurePythonByteBpe(TOKENIZER_PATH)
@@ -223,13 +265,18 @@ def main() -> int:
         py_batch = [py_tok.encode(line) for line in corpus]
         py_batch_s = time.perf_counter() - t0
         py_tokens = sum(len(ids) for ids in py_batch)
-        assert py_tokens == hf_tokens, f"pure python mismatch: {py_tokens} vs {hf_tokens}"
+        assert py_batch == hf_batch_ids, f"pure python mismatch: {py_tokens} vs {hf_tokens}"
 
     results = {
         "prpl_ctypes_shared": {
             "shared_lib_bytes": lib_bytes,
             "load_ms": round(prpl_load_ms, 2),
             "tokens": prpl_tokens,
+            "first_batch_ms": cold_s * 1000,
+            "warm_boundary": split,
+            "training_ms": training_s * 1000,
+            "training_bytes": len(train_text.encode()),
+            "training_vocab": len(trained["model"]["vocab"]),
             "elapsed_ms": round(prpl_batch_s * 1000.0, 2),
             "mb_per_sec": round((total_bytes / 1_048_576.0) / prpl_batch_s, 2),
             "tokens_per_sec": round(prpl_tokens / prpl_batch_s, 1),
@@ -240,15 +287,10 @@ def main() -> int:
         "huggingface_tokenizers": {
             "load_ms": round(hf_load_ms, 2),
             "tokens": hf_tokens,
+            "first_batch_ms": hf_cold_s * 1000,
             "elapsed_ms": round(hf_batch_s * 1000.0, 2),
             "mb_per_sec": round((total_bytes / 1_048_576.0) / hf_batch_s, 2),
             "tokens_per_sec": round(hf_tokens / hf_batch_s, 1),
-        },
-        "openai_tiktoken": {
-            "tokens": tt_tokens,
-            "elapsed_ms": round(tt_batch_s * 1000.0, 2),
-            "mb_per_sec": round((total_bytes / 1_048_576.0) / tt_batch_s, 2),
-            "tokens_per_sec": round(tt_tokens / tt_batch_s, 1),
         },
         "pure_python_bpe": {
             "tokens": py_tokens,
@@ -267,9 +309,14 @@ def main() -> int:
         "vocab_size": prpl_tok.vocab_size,
         "hf_parity": parity,
         "results": results,
+        "other_vocabularies": other,
+        "corpus_sha256": hashlib.sha256("".join(corpus).encode()).hexdigest(),
+        "model_sha256": hashlib.sha256(TOKENIZER_PATH.read_bytes()).hexdigest(),
+        "batch_output": "list[list[int]]",
+        "throughput_unit": "MiB/s",
     }
-    RECEIPT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RECEIPT_PATH.write_text(json.dumps(receipt, indent=2) + "\n")
+    args.receipt.parent.mkdir(parents=True, exist_ok=True)
+    args.receipt.write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps(receipt, indent=2))
     return 0
 

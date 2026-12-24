@@ -1,0 +1,114 @@
+use `std/http`
+use `std/json`
+use `std/map`
+use `std/iso`
+use `std/text`
+
+fn reject(id: any): text {
+    let error = { code: -32000, message: `Local server request failed` }
+    print(json.format({ jsonrpc: `2.0`, id: id, error: error }))
+    return ``
+}
+
+fn request(url: text, body: text): any {
+    let method = body == ``? `GET`: `POST`
+    let headers = { `content-type`: `application/json` }
+    let reply = http.request({ method: method, url: url, body: body, headers: headers, timeout_ms: 10000 }) or return null
+    if reply.status != 200 { return null }
+    return json.decode(reply.body) or null
+}
+
+fn replay(sid: text, entry: any) {
+    let info = map.get(entry, `info`) or return
+    let role = map.get(info, `role`) or return
+    if role != `user` && role != `assistant` { return }
+    let kind = role == `user`? `user_message_chunk`: `agent_message_chunk`
+    let parts = map.get(entry, `parts`) or return
+    for part in parts {
+        if (map.get(part, `type`) or ``) == `text` {
+            let content = { type: `text`, text: map.get(part, `text`) }
+            let update = { sessionUpdate: kind, content: content }
+            print(json.format({ jsonrpc: `2.0`, method: `session/update`, params: { sessionId: sid, update: update } }))
+        }
+    }
+}
+
+fn restore(base: text, id: any, cwd: text, raw: text, fork: bool): text {
+    let sid = iso.uuid(raw) or return reject(id)
+    let session = request(`{base}/session/{sid}`, ``)
+    let directory = map.get(session, `directory`) or return reject(id)
+    let session_id = map.get(session, `id`) or return reject(id)
+    if directory != cwd || session_id != sid { return reject(id) }
+    if fork {
+        let child = request(`{base}/session/{sid}/fork`, json.format({}))
+        return created(id, child)
+    }
+    let history = request(`{base}/session/{sid}/message`, ``)
+    if history == null { return reject(id) }
+    for entry in history { replay(sid, entry) }
+    print(json.format({ jsonrpc: `2.0`, id: id, result: {} }))
+    return sid
+}
+
+fn open_session(base: text, id: any, params: any, load: bool, parent: text): text {
+    let path = request(`{base}/path`, ``)
+    let cwd = map.get(params, `cwd`) or return reject(id)
+    let directory = map.get(path, `directory`) or return reject(id)
+    if directory != cwd { return reject(id) }
+    if load {
+        let raw = map.get(params, `sessionId`) or return reject(id)
+        return restore(base, id, `{cwd}`, `{raw}`, false)
+    }
+    if parent != `` { return restore(base, id, `{cwd}`, parent, true) }
+    return created(id, request(`{base}/session`, json.format({ title: `PRPL workspace` })))
+}
+
+fn created(id: any, session: any): text {
+    let raw = map.get(session, `id`) or return reject(id)
+    let sid = iso.uuid(`{raw}`) or return reject(id)
+    print(json.format({ jsonrpc: `2.0`, id: id, result: { sessionId: sid } }))
+    return sid
+}
+
+fn respond(base: text, sid: text, id: any, params: any, profile: text): text {
+    if sid == `` || (map.get(params, `sessionId`) or ``) != sid { return reject(id) }
+    let prompt = map.get(params, `prompt`) or return reject(id)
+    let mut body = json.format({ parts: prompt, stream: true, includeHistory: true })
+    if profile != `` {
+        let names = text.split(profile, `/`)
+        if len(names) != 2 || names[0] == `` || names[1] == `` { return reject(id) }
+        let model = { providerID: names[0], modelID: names[1] }
+        body = json.format({ parts: prompt, stream: true, includeHistory: true, model: model })
+    }
+    let reply = request(`{base}/session/{sid}/message`, body)
+    return deliver(sid, id, reply)
+}
+
+fn deliver(sid: text, id: any, reply: any): text {
+    let parts = map.get(reply, `parts`) or return reject(id)
+    if len(parts) != 1 || (map.get(parts[0], `type`) or ``) != `text` { return reject(id) }
+    let answer = map.get(parts[0], `text`) or return reject(id)
+    if len(answer) == 0 { return reject(id) }
+    let content = { type: `text`, text: answer }
+    let update = { sessionUpdate: `agent_message_chunk`, content: content }
+    print(json.format({ jsonrpc: `2.0`, method: `session/update`, params: { sessionId: sid, update: update } }))
+    print(json.format({ jsonrpc: `2.0`, id: id, result: { stopReason: `end_turn` } }))
+    return sid
+}
+
+export fn local_event(port: int, sid: text, input: text, parent: text, profile: text): text {
+    let msg = json.decode(input) or return reject(null)
+    let id = map.get(msg, `id`) or return sid
+    let method = map.get(msg, `method`) or return reject(id)
+    let params = map.get(msg, `params`)
+    if method == `initialize` {
+        let config = { protocolVersion: 1, agentCapabilities: { loadSession: true } }
+        print(json.format({ jsonrpc: `2.0`, id: id, result: config }))
+        return ``
+    }
+    let base = `http://127.0.0.1:{port}`
+    if method == `session/new` { return open_session(base, id, params, false, parent) }
+    if method == `session/load` { return open_session(base, id, params, true, ``) }
+    if method == `session/prompt` { return respond(base, sid, id, params, profile) }
+    return reject(id)
+}

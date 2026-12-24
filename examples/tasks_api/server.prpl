@@ -17,13 +17,13 @@ fn bump_metric(name: text) {
 }
 
 fn emit_info(msg: text, fields: record) {
-    if board.get(auth_store, `log_enabled`) == `1` {
+    if (board.get(auth_store, `log_enabled`) or `0`) == `1` {
         let _ = log.info(msg, fields)
     }
 }
 
 fn emit_warn(msg: text, fields: record) {
-    if board.get(auth_store, `log_enabled`) == `1` {
+    if (board.get(auth_store, `log_enabled`) or `0`) == `1` {
         let _ = log.warn(msg, fields)
     }
 }
@@ -252,7 +252,7 @@ fn env_or(name: text, fallback: text): text {
     return fallback
 }
 
-export fn main(args: text[]) {
+fn main(args: text[]) {
     let listen = env_or(`TASKS_LISTEN`, args.get(0) or `127.0.0.1:8090`)
     let token = env_or(`TASKS_API_TOKEN`, `dev-secret-token`)
     let db_path = env_or(`TASKS_DB_PATH`, ``)
@@ -261,7 +261,7 @@ export fn main(args: text[]) {
     board.put(auth_store, `log_enabled`, `1`)
     emit_info(`tasks_api.start`, { listen: listen, auth: `bearer`, otel: `enabled` })
     let served = mem.limit(64<MB>) {
-        return http.serve(listen, http.app(), 0)
+        return http.serve(listen, http.app(), 0, { stream_json: true })
     } or exit `tasks_api failed to listen on {listen}`
     emit_info(`tasks_api.stop`, { served: served })
 }

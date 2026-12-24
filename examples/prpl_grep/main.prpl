@@ -312,8 +312,14 @@ fn finalize_positionals(o: GrepOpts, pos: list < text >): GrepOpts {
     return { ...o, paths: append_nonempty(o.paths, pos, 0) }
 }
 
-@allow_mutation(`parse expanded CLI flags`)
 fn parse_args(raw: list < text >): GrepOpts {
+    return mem.limit(14<MB>) {
+        return parse_flags(raw)
+    } or exit `argument memory limit exceeded`
+}
+
+@allow_mutation(`parse expanded CLI flags`)
+fn parse_flags(raw: list < text >): GrepOpts {
     let args = expand_cli_args(raw)
     let mut o = default_opts()
     let mut pos: list < text > = []
@@ -511,7 +517,7 @@ fn run_grep(args: list < text >): int {
     }
     return mem.limit(14<MB>) {
         return execute_search(o)
-    }
+    } or exit `search memory limit exceeded`
 }
 
 test `prpl-grep parses combined short flags and --key=value` {

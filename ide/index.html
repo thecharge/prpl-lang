@@ -12,8 +12,8 @@
 <body>
 <a class="skip-link" href="#layout">Skip to main content</a>
 <header id="top">
-  <h1 class="brand" aria-label="PRPL Browser IDE"><span class="logo">PRPL</span><span class="sub">v1.0.0-alpha.7</span></h1>
-  <button id="toggle-side" type="button" class="mobile-only" title="Toggle files and projects sidebar">Files</button>
+  <h1 class="brand" aria-label="PRPL Browser IDE"><span class="logo">PRPL</span><span class="sub">v1.0.0-alpha.8</span></h1>
+  <button id="toggle-side" type="button" class="mobile-only" aria-controls="side" aria-expanded="false">Files</button>
   <label class="field">Project
     <select id="project"></select>
   </label>
@@ -25,12 +25,12 @@
   </label>
   <div class="sep"></div>
   <div class="toolbar" id="toolbar">
-    <button data-cmd="run" class="primary" title="Run (Ctrl+Enter)">Run</button>
+    <button data-cmd="run" class="ds-control primary" title="Run (Ctrl+Enter)">Run</button>
     <button id="stop-btn" type="button" title="Stop running program" hidden>Stop</button>
-    <button data-cmd="test" title="Run tests in the Rust WASM VM">Test</button>
-    <button data-cmd="prove" title="Verify prove blocks">Prove</button>
-    <button data-cmd="check" title="Run full Rust static checker">Check</button>
-    <button data-cmd="fmt" title="Format to canonical PRPL">Fmt</button>
+    <button data-cmd="test" class="ds-control" title="Run tests in the Rust WASM VM">Test</button>
+    <button data-cmd="prove" class="ds-control" title="Verify prove blocks">Prove</button>
+    <button data-cmd="check" class="ds-control" title="Run full Rust static checker">Check</button>
+    <button data-cmd="fmt" class="ds-control" title="Format to canonical PRPL">Fmt</button>
     <details id="more-tools" class="more-tools">
       <summary title="Open advanced analysis tools and runtime options">Tools &amp; Options</summary>
       <div class="drawer" id="tools-drawer">
@@ -75,7 +75,7 @@
   <div class="grow"></div>
   <button id="share-btn" type="button" title="Copy shareable #code= URL">Share</button>
   <button id="toggle-docs" title="Show or hide side documentation panel">Docs</button>
-  <a class="top-link" href="../docs.html" title="Open PRPL Documentation Hub">Documentation ↗</a>
+  <a class="top-link" id="lesson-return" href="../docs.html">Guides</a>
   <a class="top-link" href="../benchmarks.html" title="Open Interactive Benchmark &amp; OTel Explorer">Benchmarks ↗</a>
   <a class="top-link" href="../index.html" title="Open Full PRPL Documentation Portal">Portal ↗</a>
   <a class="top-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" title="PRPL Repository on GitHub">GitHub ↗</a>
@@ -96,11 +96,13 @@
       <h3>Outline</h3>
       <ul id="outline" class="tree"></ul>
     </section>
-    <div class="ide-attr">PRPL v1.0.0-alpha.7 · MIT<br>created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a></div>
+    <div class="ide-attr">PRPL v1.0.0-alpha.8 · MIT<br>created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a></div>
   </aside>
+  <div role="separator" aria-controls="side" aria-label="File pane width" aria-orientation="vertical" tabindex="0"></div>
   <section id="center">
     <div id="tabs"></div>
     <div id="editor"></div>
+    <div role="separator" aria-controls="bottom" aria-label="Output pane height" aria-orientation="horizontal" tabindex="0"></div>
     <div id="bottom">
       <nav class="ptabs">
         <button data-panel="output" class="on">Output</button>
@@ -116,6 +118,7 @@
       <div id="panel-wat" class="panel"><pre id="wat-view">Switch Engine to Browser WASM-JIT and press Run to inspect live compiled WebAssembly.</pre></div>
     </div>
   </section>
+  <div role="separator" aria-controls="docs" aria-label="Documentation width" aria-orientation="vertical" tabindex="0"></div>
   <aside id="docs">
     <nav class="ptabs">
       <button data-doc="book" class="on">Book</button>

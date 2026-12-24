@@ -1,0 +1,22 @@
+[
+  {
+    "month": "2024-12",
+    "schema": "yellow-19",
+    "sha256": "41ebf7db80bebde60c58e5143c14cdf38ad04a0f3e3ff44215b3e240d55f6c78",
+    "bytes": 61524085,
+    "rows": 3668371,
+    "start": 481392,
+    "end": 482136,
+    "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2024-12.parquet"
+  },
+  {
+    "month": "2025-01",
+    "schema": "yellow-20-cbd",
+    "sha256": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a",
+    "bytes": 59158238,
+    "rows": 3475226,
+    "start": 482136,
+    "end": 482880,
+    "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-01.parquet"
+  }
+]

@@ -38,6 +38,25 @@
       "light": { "$value": { "colorSpace": "srgb", "components": [0.322, 0.259, 0.486], "hex": "#52427c" } }
     }
   },
+  "space": {
+    "$type": "dimension",
+    "small": { "$value": { "value": 0.5, "unit": "rem" } },
+    "medium": { "$value": { "value": 1, "unit": "rem" } },
+    "large": { "$value": { "value": 1.5, "unit": "rem" } }
+  },
+  "size": {
+    "$type": "dimension",
+    "label": { "$value": { "value": 0.875, "unit": "rem" } },
+    "body": { "$value": { "value": 1, "unit": "rem" } },
+    "reading": { "$value": { "value": 2.5, "unit": "rem" } }
+  },
+  "role": {
+    "surface": { "dark": { "$value": "{color.surface.dark}" }, "light": { "$value": "{color.surface.light}" } },
+    "text": { "dark": { "$value": "{color.text.dark}" }, "light": { "$value": "{color.text.light}" } },
+    "highlight": { "dark": { "$value": "{color.text.dark_high}" }, "light": { "$value": "{color.text.light_high}" } },
+    "accent": { "dark": { "$value": "{color.accent.dark}" }, "light": { "$value": "{color.accent.light}" } },
+    "ok": { "dark": { "$value": "{color.blue.dark}" }, "light": { "$value": "{color.blue.light}" } }
+  },
   "motion": {
     "duration": {
       "$type": "duration",

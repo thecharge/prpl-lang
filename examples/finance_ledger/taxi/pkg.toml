@@ -1,0 +1,14 @@
+[package]
+name = "yellow_taxi"
+version = "1.0.0-alpha.8"
+level = 3
+license = "MIT"
+
+[capabilities]
+fs = "read"
+
+[memory]
+limit = "32MB"
+preferred = "tree"
+supported = ["tree", "slab"]
+spill_policy = "forbid"

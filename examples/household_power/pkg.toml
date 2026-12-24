@@ -1,0 +1,8 @@
+[package]
+name = "household_power"
+version = "1.0.0-alpha.8"
+level = 3
+license = "MIT"
+
+[capabilities]
+fs = "read"

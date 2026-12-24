@@ -18,7 +18,7 @@ fn parse_order(line: text): record {
 
 fn summarize_jsonl(path: text): record {
     return mem.limit(4<MB>) {
-        let lines = read_lines(path) or return { valid: 0, rejected: 0, total: 0d }
+        let lines = read_lines(path) or exit `cannot read {path}`
         let mut valid = 0
         let mut rejected = 0
         let mut total = 0d
@@ -31,11 +31,13 @@ fn summarize_jsonl(path: text): record {
             }
         }
         return { valid: valid, rejected: rejected, total: total }
-    } or { valid: 0, rejected: 0, total: 0d }
+    } or exit `order summary exceeded its memory budget`
 }
 
 fn main() {
     let summary = summarize_jsonl(`orders.jsonl`)
+    let another = parse_order(`\{"id":"retry","amount":"2.25"}`)
+    assert(another.ok && another.amount == 2.25d, `a later order can use fresh storage`)
     print(`Accepted {summary.valid}, skipped {summary.rejected}, total {summary.total}`)
 }
 

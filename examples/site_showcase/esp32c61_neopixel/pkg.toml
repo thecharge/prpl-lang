@@ -1,0 +1,9 @@
+[package]
+name = "esp32c61_neopixel"
+version = "0.1.0"
+level = 2
+
+[spell]
+extra_words = [
+    "esp32c61", "gpio", "grb", "led", "neopixel", "nib", "spi", "ws2812b",
+]

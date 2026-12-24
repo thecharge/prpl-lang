@@ -1,0 +1,60 @@
+// Input joins each address-free source row to its original price and category.
+// Return signed changes in pounds. The importer commits a complete checked batch.
+type Change = { action: text, delta: int }
+
+fn change(status: text, price: int, category: text, prior: int, old: text): Change {
+    let absent = prior == 0
+    if status == `A` {
+        if !absent { return { action: `duplicate-id`, delta: 0 } }
+        return { action: `add`, delta: price }
+    }
+    if absent { return { action: `missing-id`, delta: 0 } }
+    if category != old { return { action: `category-mismatch`, delta: 0 } }
+    if status == `C` { return { action: `replace`, delta: price - prior } }
+    return { action: `remove`, delta: -prior }
+}
+
+fn pounds(raw: text): int {
+    let n = int(raw) or exit `Invalid price`
+    assert(n >= 0 && n <= 1000000000000 && `{n}` == raw, `Invalid whole pounds`)
+    return n
+}
+
+fn status_slot(status: text): int {
+    if status == `A` { return 0 }
+    if status == `C` { return 1 }
+    if status == `D` { return 2 }
+    exit `Unknown sale status`
+}
+
+@allow_mutation(`keep three raw counts and price totals while streaming`)
+export fn main(args: text[]) {
+    if args.len != 1 { exit `Supply the joined sale file` }
+    let mut totals = [0, 0, 0]
+    let mut counts = [0, 0, 0]
+    let mut rows = 0
+    let mut delta = 0
+    for block in read_chunks(args[0], 65536) or exit `Cannot read joined sales` {
+        for raw in block.trim().split(`\n`) {
+            let fields = raw.split(`|`)
+            assert(fields.len == 7, `Expected ID, day, pounds, category, status and prior pounds and category`)
+            let category = fields[3]
+            let status = fields[4]
+            let prior = pounds(fields[5])
+            let old = fields[6]
+            assert(fields[0].len == 38 && fields[1].len == 10, `Invalid sale key`)
+            assert(category == `A` || category == `B`, `Invalid category`)
+            assert(prior == 0? old == `-`: old == `A` || old == `B`, `Invalid original`)
+            let price = pounds(fields[2])
+            assert(price > 0 && rows < 1000000, `Invalid price or batch size`)
+            let slot = status_slot(status)
+            totals[slot] += price
+            counts[slot] += 1
+            let effect = change(status, price, category, prior, old)
+            rows += 1
+            delta += effect.delta
+            print(rows, effect.action, effect.delta)
+        }
+    }
+    print(`summary`, counts[0], totals[0], counts[1], totals[1], counts[2], totals[2], delta)
+}

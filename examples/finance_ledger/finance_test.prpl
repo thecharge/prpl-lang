@@ -3,7 +3,8 @@ use `std/fs`
 use `std/json`
 use `std/map`
 
-test `12-decimal financial ledger settles multi-currency ECB invoices with zero drift` {
+@integration
+test `12-decimal financial ledger settles four fixture invoices` {
     let mut fx_path = `examples/finance_ledger/data/ecb_fx_rates.json`
     let mut inv_path = `examples/finance_ledger/data/invoices.json`
     if !fs.exists(fx_path) {
@@ -16,13 +17,14 @@ test `12-decimal financial ledger settles multi-currency ECB invoices with zero 
     let invoices = json.decode(`{inv_raw}`) or []
     assert(len(invoices) == 4, `must load 4 multi-currency invoices`)
     for inv in invoices {
-        assert(validate_invoice(inv), `all fixture invoices must pass IBAN/BIC/ISO-4217/RFC3339 validation`)
+        assert(validate_invoice(inv), `fixture must pass IBAN, email, currency and timestamp checks`)
     }
     let s1 = settle_invoice_12dp(invoices[0], rates)
     assert(s1.currency == `EUR`, `first invoice is EUR`)
     assert(s1.total == s1.eur_total, `EUR invoice must match EUR total to 12 decimal places`)
     let rec = reconcile_ledger(invoices, rates, 1)
     assert(rec.settled_invoices == 4, `must settle all 4 invoices`)
+    assert(rec.debits_eur == `29381.318534244553`, `match the independent decimal calculation`)
     assert(rec.trial_balance_ok, `double-entry trial balance must reconcile exactly`)
     assert(rec.variance_eur == `0.000000000000`, `variance must be exact 0.000000000000`)
 }
@@ -37,4 +39,62 @@ test `invalid IBAN or currency is rejected before settlement` {
         currency: `EUR`,
     }
     assert(!validate_invoice(bad), `malformed IBAN must fail validation`)
+    let fixed = map.set(bad, `iban`, `DE89370400440532013000`)
+    assert(!validate_invoice(map.set(fixed, `currency`, `ZZZ`)))
+    assert(!validate_invoice(map.set(fixed, `currency`, `eur`)))
+    assert(!validate_invoice(map.set(fixed, `bic`, `COBAZZFF`)))
+    assert(!validate_invoice(map.set(fixed, `counterparty_email`, `invalid`)))
+    assert(validate_invoice(fixed))
+}
+
+test `currency scale is exact before journal posting` {
+    assert((minor_amount(`1.2300`, `EUR`) or exit) == 123)
+    assert(minor_amount(`1.231`, `EUR`) == null)
+    assert((minor_amount(`12`, `JPY`) or exit) == 12)
+    assert(minor_amount(`12.1`, `JPY`) == null)
+    assert((minor_amount(`1.234`, `KWD`) or exit) == 1234)
+    assert(minor_amount(`2`, `XAU`) == null)
+    assert(minor_amount(`2`, `ZZZ`) == null)
+    assert(minor_amount(`-1`, `EUR`) == null)
+    assert(minor_amount(`bad`, `EUR`) == null)
+    assert((minor_amount(`92233720368547758.07`, `EUR`) or exit) == 9223372036854775807)
+    assert(minor_amount(`92233720368547758.08`, `EUR`) == null)
+}
+
+test `journal refuses overflow before posting any account` {
+    let hi = 9223372036854775807
+    let lo = -hi - 1
+    let full = { cash: 8, expense: hi, receivable: -9 }
+    assert(post_payment(full, `P`, `EUR`, `1.00`, `0.01`) == null)
+    assert(full.cash == 8 && full.expense == hi && full.receivable == -9)
+    let credit = { cash: 2, expense: 3, receivable: lo }
+    assert(post_payment(credit, `P`, `EUR`, `1.00`, `0.01`) == null)
+    assert(credit.cash == 2 && credit.expense == 3 && credit.receivable == lo)
+    let debit = { cash: hi, expense: 0, receivable: 0 }
+    assert(post_payment(debit, `P`, `EUR`, `0.01`, `0.00`) == null)
+    let edge = { cash: hi - 1, expense: 0, receivable: lo + 1 }
+    let exact = post_payment(edge, `P`, `EUR`, `0.01`, `0.00`) or exit
+    assert(exact.posted.cash == hi && exact.posted.receivable == lo)
+    let restored = reverse_payment(exact, `P`) or exit
+    assert(matches_accounts(restored.posted, edge))
+}
+
+test `the cash fee and receivable each reconcile through one reversal` {
+    let opening = { cash: 0, expense: 0, receivable: 0 }
+    assert(post_payment(opening, `P`, `EUR`, `0.001`, `0`) == null)
+    assert(post_payment(opening, `P`, `EUR`, `1`, `2`) == null)
+    let payment = post_payment(opening, `P`, `EUR`, `100.00`, `3.00`) or exit
+    assert(payment.posted.cash == 9700)
+    assert(payment.posted.expense == 300)
+    assert(payment.posted.receivable == -10000)
+    let expected = { cash: 9700, expense: 300, receivable: -10000 }
+    let swapped = { cash: 300, expense: 9700, receivable: -10000 }
+    assert(swapped.cash + swapped.expense + swapped.receivable == 0)
+    assert(!matches_accounts(swapped, expected))
+    assert(matches_accounts(payment.posted, expected))
+    assert(reverse_payment(payment, `missing`) == null)
+    let closed = reverse_payment(payment, `P`) or exit
+    assert(closed.reversed && matches_accounts(closed.posted, opening))
+    let repeated = reverse_payment(closed, `P`) or exit
+    assert(repeated.reversed && matches_accounts(repeated.posted, opening))
 }

@@ -1,0 +1,33 @@
+use `peripherals`
+
+fn main(): int {
+    let receiver = peripherals.uart_open(4) or return 1
+    let start = peripherals.uart_dma_open(4, 2, 4294967294, 0, 100) or return 2
+    let fragment = { data: [126, 1, 0, 0], total: 0, next: 2, last_ms: 101, now_ms: 101 }
+    let partial = peripherals.uart_dma_poll(start, receiver, fragment) or return 3
+    let ring = { data: [126, 1, 7, 248], total: 6, next: 0, last_ms: 104, now_ms: 106 }
+    let gap = peripherals.uart_dma_poll(partial.cursor, receiver, ring) or return 4
+    if !gap.cursor.gap { return 5 }
+    let stale = peripherals.uart_read(receiver, 101, 2, 106)
+    if !(stale.status is UartStatus.Timeout) { return 6 }
+    let resumed = peripherals.uart_dma_poll(gap.cursor, receiver, ring) or return 7
+    let packet = peripherals.uart_read(receiver, 104, 2, 106)
+    if !(packet.status is UartStatus.Frame) || len(packet.payload) != 1 { return 8 }
+    print(`UART lost={gap.lost} discarded={stale.count} idle={resumed.idle} sample={packet.payload[0]}`)
+
+    let target = peripherals.spi_target(0, [130, packet.payload[0]], 255) or return 9
+    return publish(target)
+}
+
+fn publish(target: peripherals.SpiTarget): int {
+    if !peripherals.spi_target_select(target, 0) { return 10 }
+    let prefix = peripherals.spi_target_byte(target, 1) or return 11
+    let short = peripherals.spi_target_release(target) or return 12
+    if !peripherals.spi_target_select(target, 0) { return 13 }
+    let tag = peripherals.spi_target_byte(target, 1) or return 14
+    let sample = peripherals.spi_target_byte(target, 0) or return 15
+    let done = peripherals.spi_target_release(target) or return 16
+    if prefix != tag || done.missing != 0 || done.extra != 0 { return 17 }
+    print(`SPI short={short.missing} reply={tag},{sample} received={done.bytes[0]},{done.bytes[1]}`)
+    return 0
+}

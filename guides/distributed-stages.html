@@ -9,17 +9,12 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body data-prefix="../">
+<body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="../docs.html">Documentation</a>
-      <a href="../language/index.html">Language Book</a>
-      <a href="../examples/README.html">Examples</a>
-      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">Benchmarks</a>
-      <a href="../guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="../index.html">Overview</a></li>
-<li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
-<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
-<li><a href="../guides/distributed-stages.html" class="active">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
+<li><a href="../guides/distributed-stages.html" class="active" aria-current="page">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
-<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,88 +108,242 @@
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
-<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="../internals/index.html">Internals Index</a></li>
-<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Distributed @stage, Multi-Core Scaling, and Checkpoints Guide</strong></div>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Distributed @stage, Multi-Core Scaling, and Checkpoints Guide</strong></div>
 <h1 id="distributed-stage-multi-core-scaling-and-checkpoints-guide">Distributed <code>@stage</code>, Multi-Core Scaling, and Checkpoints Guide</h1>
-<p>PRPL scales cleanly from one thread to multi-core CPUs to multi-machine clusters using the same code structure.</p>
+<p>Six sensor packets need checksums. The slowest one can hold up the whole list.</p>
+<p>Use <code>cap</code> to let independent calculations overlap on one computer.</p>
+<p>Use a stage when another process might do the work.</p>
 <h2 id="1-same-machine-from-1-thread-to-all-cpu-cores-cap">1. Same Machine: From 1 Thread to All CPU Cores (<code>cap</code>)</h2>
-<p>Use <code>for x in items cap N</code> to control local parallelism without locks or threads boilerplate:</p>
-<ul>
-<li><code>cap 1</code>: runs sequentially on one thread (deterministic debugging).</li>
-<li><code>cap 4</code>: runs up to 4 parallel workers on the local machine.</li>
-<li><code>cap 0</code>: dynamically matches available CPU cores (or container cgroup CPU quota).</li>
-</ul>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCBgY2FwIHNjYWxlcyBmcm9tIDEgdGhyZWFkIHRvIDQgd29ya2VycyB3aXRoIGlkZW50aWNhbCBvcmRlcmAgewogICAgbGV0IGlucHV0cyA9IFsxLCAyLCAzLCA0LCA1LCA2XQogICAgbGV0IHNpbmdsZSA9IGZvciB4IGluIGlucHV0cyBjYXAgMSB7IHlpZWxkIHNxdWFyZSh4KSB9CiAgICBsZXQgbXVsdGkgPSBmb3IgeCBpbiBpbnB1dHMgY2FwIDQgeyB5aWVsZCBzcXVhcmUoeCkgfQogICAgYXNzZXJ0KHNpbmdsZSA9PSBtdWx0aSwgYGNhcCBvdXRwdXQgb3JkZXIgaXMgYWx3YXlzIGRldGVybWluaXN0aWNgKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
-    <span class="tok-kw">return</span> n <span class="tok-op">*</span> n
+<p>A worker processes one input at a time. A lane is its numbered position in this calculation.</p>
+<p>The limit controls how many workers can run at once. It never promises that many physical cores.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=bGV0IHJlc3VsdHMgPSBmb3IgaWQgaW4gMC4uNiBjYXAgMiB7CiAgICB5aWVsZCBjaGVja3N1bShpZCkKfQpwcmludChyZXN1bHRzKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">let</span> results <span class="tok-op">=</span> <span class="tok-kw">for</span> id <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">6</span> <span class="tok-kw">cap</span> <span class="tok-num">2</span> {
+    <span class="tok-kw">yield</span> checksum(id)
 }
-
-<span class="tok-kw">test</span> <span class="tok-str">`cap scales from 1 thread to 4 workers with identical order`</span> {
-    <span class="tok-kw">let</span> inputs <span class="tok-op">=</span> [<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>, <span class="tok-num">6</span>]
-    <span class="tok-kw">let</span> single <span class="tok-op">=</span> <span class="tok-kw">for</span> x <span class="tok-kw">in</span> inputs <span class="tok-kw">cap</span> <span class="tok-num">1</span> { <span class="tok-kw">yield</span> square(x) }
-    <span class="tok-kw">let</span> multi <span class="tok-op">=</span> <span class="tok-kw">for</span> x <span class="tok-kw">in</span> inputs <span class="tok-kw">cap</span> <span class="tok-num">4</span> { <span class="tok-kw">yield</span> square(x) }
-    <span class="tok-bi">assert</span>(single <span class="tok-op">==</span> multi, <span class="tok-str">`cap output order is always deterministic`</span>)
-}</code></pre></div>
-<h2 id="2-across-machines-stage-name-and-cluster-toml">2. Across Machines: <code> @stage(`name`) </code> and <code>cluster.toml</code></h2>
-<p>At Level 3, mark remote work functions with <code> @stage(`worker`) </code>.</p>
-<p>Always handle remote failures (<code>NodeError</code>) with <code>or</code> so a dead worker never crashes your coordinator:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWdlKGB3b3JrZXJgKQpAY2hlY2twb2ludApmbiBwcm9jZXNzX2NodW5rKGlkOiBpbnQsIHdlaWdodDogaW50KTogaW50IHsKICAgIHJldHVybiBpZCAqIHdlaWdodAp9CgpsZXQgb3V0ID0gcHJvY2Vzc19jaHVuayg3LCA2KSBvciAwCnByaW50KGBzdGFnZV9yZXN1bHQ9e291dH1gKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@stage</span>(<span class="tok-str">`worker`</span>)
-<span class="tok-dec">@checkpoint</span>
-<span class="tok-kw">fn</span> process_chunk(id: <span class="tok-ty">int</span>, weight: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
-    <span class="tok-kw">return</span> id <span class="tok-op">*</span> weight
-}
-
-<span class="tok-kw">let</span> out <span class="tok-op">=</span> process_chunk(<span class="tok-num">7</span>, <span class="tok-num">6</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
-<span class="tok-bi">print</span>(<span class="tok-str">`stage_result=<span class="tok-interp">{out}</span>`</span>)</code></pre></div>
-<p>Connect machines by declaring stage endpoints in <code>cluster.toml</code>:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[stages.worker]
-transport = &quot;tcp&quot;
-endpoints = [&quot;10.0.1.11:9100&quot;, &quot;10.0.1.12:9100&quot;]
-timeout_ms = 5000</code></pre></div>
-<h2 id="3-transport-negotiation-order-transport-auto">3. Transport Negotiation Order (<code>transport = &quot;auto&quot;</code>)</h2>
-<p>When <code>transport = &quot;auto&quot;</code> is configured, the C11 cluster runtime selects the fastest link automatically:</p>
-<ol>
-<li><strong>POSIX Shared Memory (SHM)</strong> for co-located processes on the same host.</li>
-<li><strong>GPU IPC / NVLink</strong> for pinned GPU tensor handoffs.</li>
-<li><strong>RDMA / SoftRoCE (<code>rxe</code>)</strong> for low-latency cluster interconnects.</li>
-<li><strong>QUIC / TCP</strong> for cross-container and multi-machine networks.</li>
-</ol>
-<h2 id="4-crash-recovery-checkpoints-and-prpl-resume">4. Crash Recovery: Checkpoints and <code>prpl resume</code></h2>
-<p>Functions marked with <code>@checkpoint</code> save closed-value state with a SHA-256 integrity digest.</p>
-<p>If a node crashes (<code>SIGKILL</code>) or loses network connectivity, resume from the last valid checkpoint:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> resume ./state.ckpt.json</code></pre></div>
-<p>If a checkpoint file is corrupted or truncated, <code>prpl resume</code> rejects it before running any code.</p>
-<p>See <a href="../examples/14_distributed_stage_checkpoint.prpl">examples/14_distributed_stage_checkpoint.prpl</a> for a runnable example.</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/design-system-and-tui.html"><span class="dir">← Previous</span><span class="title">PRPL Design System, Day-0 Kit, and TUI Guide</span></a><a class="next" href="../guides/editors-and-lsp.html"><span class="dir">Next →</span><span class="title">Editors, LSP &amp; DAP Debugger</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+<span class="tok-bi">print</span>(results)</code></pre></div>
+<p>The loop passes IDs zero through five to <code>checksum</code>. Each call adds 10,000 numbered samples and keeps the remainder modulo 65,521.</p>
+<p>Each <code>yield</code> contributes one value. The list preserves input order even if a later call finishes first.</p>
+<p>From the checkout on Linux, build the compiler and run the complete program.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">cargo</span> build <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
+target/debug/prpl run <span class="tok-op">--level</span> 2 <span class="tok-op">--vm</span> benchmarks/workers/overlap.prpl
+PRPL_THREADS=3 target/debug/prpl run <span class="tok-op">--level</span> 2 benchmarks/workers/overlap.prpl
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/execution_capture.py target/debug/prpl</code></pre></div>
+<p>Both program runs print the same list.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[2477, 12477, 22477, 32477, 42477, 52477]</code></pre></div>
+<p>The last command needs GCC and three available CPUs. It records starts, finishes and faults around the compiled loop.</p>
+<p>It also checks the returned list against the VM and a separate calculation.</p>
+<p>Times in the table are microseconds since the first start. Logging itself takes time.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Request</th><th>Capacity in this run</th><th>Most inputs active together</th><th>What to look for</th></tr></thead><tbody><tr><td><code>cap 1</code></td><td>1</td><td>1</td><td>Each call finished before the next started.</td></tr><tr><td><code>cap 2</code></td><td>2</td><td>2</td><td>Compare the first two starts with the first finish.</td></tr><tr><td><code>cap 0</code></td><td>3</td><td>3</td><td>Compare the three active inputs with the order of the final list.</td></tr></tbody></table></div>
+<p>The operating system and <code>PRPL_THREADS</code> can lower the available capacity.</p>
+<p>The compiler can run loops with side effects sequentially. The VM also preserves order without promising worker overlap.</p>
+<h3 id="follow-a-failed-input">Follow a failed input</h3>
+<p>Choose <strong>Fail input 0</strong>. The assertion on line seven now rejects zero.</p>
+<p>Look for the fault in the first lane. Follow the other lane to its last finish.</p>
+<p>No partial list reaches <code>print</code>.</p>
+<p>The scheduler can start other work before it sees the fault, so the exact sequence can change.</p>
+<p>Choose <strong>Retry with cap 2</strong>. The program accepts zero again and prints all six checksums.</p>
+<p>This retry starts a new process. It cannot establish recovery inside a running service.</p>
+<section class="prpl-lesson replay" id="replay" data-replay="cap" aria-labelledby="replay-title">
+      <h2 id="replay-title">When do the checksums finish?</h2>
+      <p>Follow a recorded Linux run. The line numbers link each event to its source.</p>
+      <p hidden data-missing role="alert">This recording is unavailable. Reload the page to try again.</p>
+      <div class="lesson-actions" hidden>
+        <label>Recording <select class="ds-control"><option value="1">cap 1</option><option value="2">cap 2</option><option value="0">cap 0 · automatic</option><option value="fault">Fail input 0</option><option value="retry">Retry with cap 2</option></select></label>
+        <button type="button" class="ds-control" data-back>Previous</button>
+        <button type="button" class="ds-control primary" data-next>Next</button>
+      </div>
+      <output hidden aria-live="polite"></output>
+      <article data-case="1" data-stamp="add5ae6f46656ef2a334c736121f12f2406c26f32dbf463928b13fcd73687810">
+    <h3>cap 1 · Resolved capacity 1</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">fn checksum(id: int): int {</span><span data-line="2">    @allow_mutation(`accumulate a checksum for this input`)</span><span data-line="3">    let mut total = 0</span><span data-line="4">    for step in 0..10000 {</span><span data-line="5">        total = (total + step + id) % 65521</span><span data-line="6">    }</span><span data-line="7">    assert(id != -1, `rejected input`)</span><span data-line="8">    return total</span><span data-line="9">}</span><span data-line="10"></span><span data-line="11">let results = for id in 0..6 cap 1 {</span><span data-line="12">    yield checksum(id)</span><span data-line="13">}</span><span data-line="14">print(results)</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>cap 1 · Resolved capacity 1</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Worker activity and result</th></tr></thead>
+        <tbody><tr data-step="12"><td>12</td><th scope="row">Start 0</th><td>Lane 0 · 1 active · +0.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 0</th><td>Lane 0 · 0 active · +90.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 1</th><td>Lane 0 · 1 active · +91.3 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 1</th><td>Lane 0 · 0 active · +119.1 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 2</th><td>Lane 0 · 1 active · +120.1 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 2</th><td>Lane 0 · 0 active · +147.7 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 3</th><td>Lane 0 · 1 active · +148.6 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 3</th><td>Lane 0 · 0 active · +176.2 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 4</th><td>Lane 0 · 1 active · +177.1 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 4</th><td>Lane 0 · 0 active · +204.7 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 5</th><td>Lane 0 · 1 active · +205.6 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 5</th><td>Lane 0 · 0 active · +233.2 µs</td></tr><tr data-step="14"><td>14</td><th scope="row">Printed</th><td>[2477, 12477, 22477, 32477, 42477, 52477]</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>57c8872e6d65b6d281e01b1e4b516cfe0a3d6cae7028c7038344e13d00844174</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>2d282c06f5a42a3a265b3c2a162fe5d8e9953db642bd651f65657eb4dd360f3f</dd></dl>
+    </details>
+    </article><article data-case="2" data-stamp="691d204ab5be54ef10d5ac877519ead700c6d43017d0e63789e981a9f0514f14">
+    <h3>cap 2 · Resolved capacity 2</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">fn checksum(id: int): int {</span><span data-line="2">    @allow_mutation(`accumulate a checksum for this input`)</span><span data-line="3">    let mut total = 0</span><span data-line="4">    for step in 0..10000 {</span><span data-line="5">        total = (total + step + id) % 65521</span><span data-line="6">    }</span><span data-line="7">    assert(id != -1, `rejected input`)</span><span data-line="8">    return total</span><span data-line="9">}</span><span data-line="10"></span><span data-line="11">let results = for id in 0..6 cap 2 {</span><span data-line="12">    yield checksum(id)</span><span data-line="13">}</span><span data-line="14">print(results)</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>cap 2 · Resolved capacity 2</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Worker activity and result</th></tr></thead>
+        <tbody><tr data-step="12"><td>12</td><th scope="row">Start 0</th><td>Lane 0 · 1 active · +0.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 1</th><td>Lane 1 · 2 active · +16.8 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 0</th><td>Lane 0 · 1 active · +64.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 2</th><td>Lane 0 · 2 active · +67.8 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 1</th><td>Lane 1 · 1 active · +100.6 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 3</th><td>Lane 1 · 2 active · +103.2 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 2</th><td>Lane 0 · 1 active · +123.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 4</th><td>Lane 0 · 2 active · +126.1 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 4</th><td>Lane 0 · 1 active · +157.6 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 3</th><td>Lane 1 · 0 active · +162.2 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 5</th><td>Lane 1 · 1 active · +163.8 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 5</th><td>Lane 1 · 0 active · +219.4 µs</td></tr><tr data-step="14"><td>14</td><th scope="row">Printed</th><td>[2477, 12477, 22477, 32477, 42477, 52477]</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>3a26e96fd5d06ae56a82a1d82c295242a4d5dae5bdf1fac8b8dc4e16d1186663</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>875e4e7777dffed92c5af173500c613015c13d50c2f32d8abe04d49bb6de8a7f</dd></dl>
+    </details>
+    </article><article data-case="0" data-stamp="bc03684d695726ce8bbf2549fa4e7a0d1134f0aee45e340e3a1280af9d13b6f7">
+    <h3>cap 0 · automatic · Resolved capacity 3</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">fn checksum(id: int): int {</span><span data-line="2">    @allow_mutation(`accumulate a checksum for this input`)</span><span data-line="3">    let mut total = 0</span><span data-line="4">    for step in 0..10000 {</span><span data-line="5">        total = (total + step + id) % 65521</span><span data-line="6">    }</span><span data-line="7">    assert(id != -1, `rejected input`)</span><span data-line="8">    return total</span><span data-line="9">}</span><span data-line="10"></span><span data-line="11">let results = for id in 0..6 cap 0 {</span><span data-line="12">    yield checksum(id)</span><span data-line="13">}</span><span data-line="14">print(results)</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>cap 0 · automatic · Resolved capacity 3</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Worker activity and result</th></tr></thead>
+        <tbody><tr data-step="12"><td>12</td><th scope="row">Start 0</th><td>Lane 0 · 1 active · +0.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 2</th><td>Lane 2 · 2 active · +14.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 1</th><td>Lane 1 · 3 active · +25.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 2</th><td>Lane 2 · 2 active · +49.8 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 5</th><td>Lane 2 · 3 active · +51.4 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 1</th><td>Lane 1 · 2 active · +64.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 4</th><td>Lane 1 · 3 active · +65.3 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 0</th><td>Lane 0 · 2 active · +67.4 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 3</th><td>Lane 0 · 3 active · +68.7 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 5</th><td>Lane 2 · 2 active · +84.1 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 4</th><td>Lane 1 · 1 active · +94.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 3</th><td>Lane 0 · 0 active · +97.3 µs</td></tr><tr data-step="14"><td>14</td><th scope="row">Printed</th><td>[2477, 12477, 22477, 32477, 42477, 52477]</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>22b295fcda8eb69e1832cc90b2ef4eb40bcdd536f18d08207aa6175fa2ed92d1</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>c80d88779804c43ef2d2bb5299323e6be3159032785d16a44d5f0c0291745236</dd></dl>
+    </details>
+    </article><article data-case="fault" data-stamp="c6f8afbc2627644038713df63b4f301f7d6d4da7f0cf8a21af2e713df694e870">
+    <h3>Fail input 0 · Resolved capacity 2</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">fn checksum(id: int): int {</span><span data-line="2">    @allow_mutation(`accumulate a checksum for this input`)</span><span data-line="3">    let mut total = 0</span><span data-line="4">    for step in 0..10000 {</span><span data-line="5">        total = (total + step + id) % 65521</span><span data-line="6">    }</span><span data-line="7">    assert(id != 0, `rejected input`)</span><span data-line="8">    return total</span><span data-line="9">}</span><span data-line="10"></span><span data-line="11">let results = for id in 0..6 cap 2 {</span><span data-line="12">    yield checksum(id)</span><span data-line="13">}</span><span data-line="14">print(results)</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Fail input 0 · Resolved capacity 2</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Worker activity and result</th></tr></thead>
+        <tbody><tr data-step="12"><td>12</td><th scope="row">Start 0</th><td>Lane 0 · 1 active · +0.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 1</th><td>Lane 1 · 2 active · +17.1 µs</td></tr><tr data-step="7"><td>7</td><th scope="row">Fault 0</th><td>Lane 0 · 1 active · +80.4 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 1</th><td>Lane 1 · 0 active · +93.0 µs</td></tr><tr data-step="7"><td>7</td><th scope="row">Stopped</th><td>F001 · No result list was printed.</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>d2f300df1e4a4e1517af7d5841d2d0260284d3b1116b87df8a1d062b47ad061e</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>3bfaa8ae0fccbc795145022d6c4664b781049b8cd389e0fbf48e81e93851eb1b</dd></dl>
+    </details>
+    </article><article data-case="retry" data-stamp="a9c8c8546e0dbd61d5d0e3ca6b22b16137ec34a6a6c6c0634d244d46feb363a2">
+    <h3>Retry with cap 2 · Resolved capacity 2</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">fn checksum(id: int): int {</span><span data-line="2">    @allow_mutation(`accumulate a checksum for this input`)</span><span data-line="3">    let mut total = 0</span><span data-line="4">    for step in 0..10000 {</span><span data-line="5">        total = (total + step + id) % 65521</span><span data-line="6">    }</span><span data-line="7">    assert(id != -1, `rejected input`)</span><span data-line="8">    return total</span><span data-line="9">}</span><span data-line="10"></span><span data-line="11">let results = for id in 0..6 cap 2 {</span><span data-line="12">    yield checksum(id)</span><span data-line="13">}</span><span data-line="14">print(results)</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Retry with cap 2 · Resolved capacity 2</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Worker activity and result</th></tr></thead>
+        <tbody><tr data-step="12"><td>12</td><th scope="row">Start 0</th><td>Lane 0 · 1 active · +0.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 1</th><td>Lane 1 · 2 active · +21.1 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 0</th><td>Lane 0 · 1 active · +37.2 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 2</th><td>Lane 0 · 2 active · +38.4 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 2</th><td>Lane 0 · 1 active · +68.2 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 4</th><td>Lane 0 · 2 active · +70.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 4</th><td>Lane 0 · 1 active · +98.8 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 1</th><td>Lane 1 · 0 active · +105.4 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 3</th><td>Lane 1 · 1 active · +109.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 3</th><td>Lane 1 · 0 active · +181.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 5</th><td>Lane 1 · 1 active · +185.1 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 5</th><td>Lane 1 · 0 active · +257.0 µs</td></tr><tr data-step="14"><td>14</td><th scope="row">Printed</th><td>[2477, 12477, 22477, 32477, 42477, 52477]</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>3a26e96fd5d06ae56a82a1d82c295242a4d5dae5bdf1fac8b8dc4e16d1186663</dd>
+      <dt>Input revision SHA-256</dt><dd>740b1caa5fc9b2b00e0d81eec7b410e3d02cfcd7d0b4ad169fc034714d5a74ef</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>12ca96eccd37d8d55f9495fb9f7d1d7d572b00c6256ada523984d3d57f244688</dd></dl>
+    </details>
+    </article>
+    </section><h2 id="2-send-a-batch-to-a-second-process">2. Send a batch to a second process</h2>
+<p>A coordinator starts with ten errors on file. A worker counts new errors in three log lines.</p>
+<p>The <a href="../examples/14_distributed_stage_checkpoint.prpl">complete example</a> names that work <code>scan</code> with <code>@stage</code>.</p>
+<p>The coordinator calls <code>count_errors</code> and adds the result to ten.</p>
+<p>The fallback <code>or 0</code> counts a failed call as zero. The assertion catches that mistake for these inputs.</p>
+<p>Run these commands from the checkout on Linux with GCC installed. Keep the terminal open.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">cli=&quot;$PWD/target/debug/prpl&quot;
+work=$(mktemp <span class="tok-op">-d</span>)
+cp examples/14_distributed_stage_checkpoint.prpl &quot;$work/main.prpl&quot;
+cd &quot;$work&quot;
+&quot;$cli&quot; build <span class="tok-op">--level</span> 3 <span class="tok-op">--emit-c</span> main.prpl <span class="tok-op">-o</span> main.c
+gcc <span class="tok-op">-O2</span> <span class="tok-op">-std</span>=c11 main.c <span class="tok-op">-lm</span> <span class="tok-op">-pthread</span> <span class="tok-op">-o</span> app
+export PRPL_TRANSPORT=tcp PRPL_OTEL_MODE=file
+PRPL_NODE_ID=worker PRPL_OTEL_OUT=worker.jsonl PRPL_STAGE_ONCE=1 \
+  <span class="tok-kw">./app</span> <span class="tok-op">--serve-stage</span> scan <span class="tok-op">--listen</span> 127.0.0.1:9001 &amp;</code></pre></div>
+<p>Wait for the listening message. Run the coordinator in the same terminal.</p>
+<p>The address points to a single worker on this computer. The worker exits after one connection.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">PRPL_NODE_ID=coordinator PRPL_OTEL_OUT=coord.jsonl \
+  PRPL_STAGE_SCAN_ADDR=127.0.0.1:9001 \
+  PRPL_CHECKPOINT_PROGRAM=main.prpl PRPL_CHECKPOINT_OUT=state.json \
+  PRPL_CHECKPOINT_SHA256=$(sha256sum main.prpl | cut <span class="tok-op">-d</span>&#x27; &#x27; <span class="tok-op">-f1</span>) ./app
+cat coord.jsonl worker.jsonl</code></pre></div>
+<p>Look for <code>stage_checkpoint_total=12</code>. A span records the time spent on one operation.</p>
+<p>The coordinator&#x27;s <code>stage.scan.rpc</code> span measures the call. The worker&#x27;s <code>stage.scan.exec</code> span measures its part.</p>
+<p>The worker uses the call&#x27;s span ID as its parent. Both record 28 input bytes under the same trace ID.</p>
+<h2 id="3-read-the-checkpoint">3. Read the checkpoint</h2>
+<p>The <code>@checkpoint</code> on <code>run_job</code> saves the return value when you set <code>PRPL_CHECKPOINT_OUT</code>.</p>
+<p>Inspect the saved value and resume this example from the same directory.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">cat state.json
+&quot;$cli&quot; resume state.json</code></pre></div>
+<p>The VM checks the source digest and runs the top-level code again. It prints <code>stage_checkpoint_total=12</code>.</p>
+<p>Then it passes the saved 12 to <code>run_job</code>. Counting the two lines again gives 14.</p>
+<p>Keep writes and other effects out of top-level code if repeating them could cause harm.</p>
+<p>In the second recording, <code>INFO net</code> replaces <code>ERROR net</code>. That removes one byte and one match.</p>
+<p>The checkpoint now holds 11. Resuming adds one and prints 12.</p>
+<p>Both recordings use two native processes on one host. The subsequent resume runs locally in the VM.</p><section class="prpl-lesson replay" id="stage-replay" data-replay="stage" aria-labelledby="stage-replay-title">
+      <h2 id="stage-replay-title">What crosses the process boundary?</h2>
+      <p>Follow a recorded Linux run. The line numbers link each event to its source.</p>
+      <p hidden data-missing role="alert">This recording is unavailable. Reload the page to try again.</p>
+      <div class="lesson-actions" hidden>
+        <label>Recording <select class="ds-control"><option value="two">Two error lines</option><option value="one">One error line</option></select></label>
+        <button type="button" class="ds-control" data-back>Previous</button>
+        <button type="button" class="ds-control primary" data-next>Next</button>
+      </div>
+      <output hidden aria-live="polite"></output>
+      <article data-case="two" data-stamp="9b3bfd2597f5df9302a5ee26eab1a1399187580e716c4162ff4731dada6ae7d8">
+    <h3>Two error lines</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">// 14: Distributed @stage(`scan`) and Resumable `@checkpoint`</span><span data-line="2">// Run locally or serve worker: ./app --serve-stage scan --listen 127.0.0.1:9001</span><span data-line="3"></span><span data-line="4">@stage(`scan`)</span><span data-line="5">@allow_mutation(`counts matching error lines inside bounded stage batch`)</span><span data-line="6">fn count_errors(batch: text): int {</span><span data-line="7">    let mut hits = 0</span><span data-line="8">    for line in batch.split(`\n`) {</span><span data-line="9">        if line.contains(`ERROR`) {</span><span data-line="10">            hits += 1</span><span data-line="11">        }</span><span data-line="12">    }</span><span data-line="13">    return hits</span><span data-line="14">}</span><span data-line="15"></span><span data-line="16">@checkpoint</span><span data-line="17">fn run_job(seed: int): int {</span><span data-line="18">    let hits = count_errors(`INFO ok\nERROR disk\nERROR net`) or 0</span><span data-line="19">    return seed + hits</span><span data-line="20">}</span><span data-line="21"></span><span data-line="22">let total = run_job(10)</span><span data-line="23">assert(total == 12, `stage + checkpoint returns expected total`)</span><span data-line="24">print(`stage_checkpoint_total={total}`)</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>Two error lines</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Call, result and saved state</th></tr></thead>
+        <tbody><tr data-step="22"><td>22</td><th scope="row">Start with 10</th><td>Trace 05b0666761d93aff183f3e227dab1110</td></tr><tr data-step="18"><td>18</td><th scope="row">Coordinator</th><td>Sent 28 bytes over TCP · span f95090cf9ff88266</td></tr><tr data-step="6"><td>6</td><th scope="row">Worker</th><td>Received 28 bytes · span 39208178f1efcf12 · parent f95090cf9ff88266</td></tr><tr data-step="13"><td>13</td><th scope="row">Count lines</th><td>2 matching lines · worker took 12163 ns</td></tr><tr data-step="19"><td>19</td><th scope="row">Add to seed</th><td>10 + 2 = 12 · round trip took 124616 ns</td></tr><tr data-step="16"><td>16</td><th scope="row">Save checkpoint</th><td>Stored 12 for run_job</td></tr><tr data-step="24"><td>24</td><th scope="row">Output</th><td>stage_checkpoint_total=12</td></tr><tr data-step="17"><td>17</td><th scope="row">Resume in the VM</th><td>After top-level code runs again, run_job(12) returns 14.</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>18d7dc39156063cad01a6ecc1e3374a5e48d3a0693a1860b3f87389f47dd3731</dd>
+      <dt>Input revision SHA-256</dt><dd>e0d0a13c72c512aca7b628ae44532ca31a224e77bd2b64a29cf19586b57c355f</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>0314e053228ab58e6c99b526e9fb0f34ebb6a5051fcccb436b08b11d9415dbda</dd></dl>
+    </details>
+    </article><article data-case="one" data-stamp="f053c0008d29a0266ae75eb588c4d009704c9e3ce3cb0c2965c6fb6e1a8b2845">
+    <h3>One error line</h3>
+    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">// 14: Distributed @stage(`scan`) and Resumable `@checkpoint`</span><span data-line="2">// Run locally or serve worker: ./app --serve-stage scan --listen 127.0.0.1:9001</span><span data-line="3"></span><span data-line="4">@stage(`scan`)</span><span data-line="5">@allow_mutation(`counts matching error lines inside bounded stage batch`)</span><span data-line="6">fn count_errors(batch: text): int {</span><span data-line="7">    let mut hits = 0</span><span data-line="8">    for line in batch.split(`\n`) {</span><span data-line="9">        if line.contains(`ERROR`) {</span><span data-line="10">            hits += 1</span><span data-line="11">        }</span><span data-line="12">    }</span><span data-line="13">    return hits</span><span data-line="14">}</span><span data-line="15"></span><span data-line="16">@checkpoint</span><span data-line="17">fn run_job(seed: int): int {</span><span data-line="18">    let hits = count_errors(`INFO ok\nERROR disk\nINFO net`) or 0</span><span data-line="19">    return seed + hits</span><span data-line="20">}</span><span data-line="21"></span><span data-line="22">let total = run_job(10)</span><span data-line="23">assert(total == 11, `stage + checkpoint returns expected total`)</span><span data-line="24">print(`stage_checkpoint_total={total}`)</span></code></pre>
+    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
+      <table><caption>One error line</caption>
+        <thead><tr><th>Line</th><th>Event</th><th>Call, result and saved state</th></tr></thead>
+        <tbody><tr data-step="22"><td>22</td><th scope="row">Start with 10</th><td>Trace 25a5ae2a0590a048902d5fca7cb3189b</td></tr><tr data-step="18"><td>18</td><th scope="row">Coordinator</th><td>Sent 27 bytes over TCP · span d856aa52c29752e0</td></tr><tr data-step="6"><td>6</td><th scope="row">Worker</th><td>Received 27 bytes · span 8d1b0c44d8815515 · parent d856aa52c29752e0</td></tr><tr data-step="13"><td>13</td><th scope="row">Count lines</th><td>1 matching lines · worker took 12935 ns</td></tr><tr data-step="19"><td>19</td><th scope="row">Add to seed</th><td>10 + 1 = 11 · round trip took 109447 ns</td></tr><tr data-step="16"><td>16</td><th scope="row">Save checkpoint</th><td>Stored 11 for run_job</td></tr><tr data-step="24"><td>24</td><th scope="row">Output</th><td>stage_checkpoint_total=11</td></tr><tr data-step="17"><td>17</td><th scope="row">Resume in the VM</th><td>After top-level code runs again, run_job(11) returns 12.</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Build and source</summary>
+      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
+      <dl><dt>Source SHA-256</dt><dd>6542d3e637df2499762fc0df8263995fe599c40ed9f1a78ced232ee6af053ff6</dd>
+      <dt>Input revision SHA-256</dt><dd>e0d0a13c72c512aca7b628ae44532ca31a224e77bd2b64a29cf19586b57c355f</dd>
+      <dt>Compiler SHA-256</dt><dd>57647928084c80d9ad4b0f651b1191da3586167bd4320dd07018e3d15a8b9171</dd>
+      <dt>Program SHA-256</dt><dd>110b04516da7339b40c694ac248d2789d9d16eab8e12c7facc71415405c3ecc8</dd></dl>
+    </details>
+    </article>
+    </section>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/design-system-and-tui.html"><span class="dir">← Previous</span><span class="title">Build a thermostat with two views</span></a><a class="next" href="../guides/editors-and-lsp.html"><span class="dir">Next →</span><span class="title">Editors, LSP &amp; DAP Debugger</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-same-machine-from-1-thread-to-all-cpu-cores-cap">1. Same Machine: From 1 Thread to All CPU Cores (cap)</a></li><li class="lvl2"><a href="#2-across-machines-stage-name-and-cluster-toml">2. Across Machines:  @stage(name)  and cluster.toml</a></li><li class="lvl2"><a href="#3-transport-negotiation-order-transport-auto">3. Transport Negotiation Order (transport = &quot;auto&quot;)</a></li><li class="lvl2"><a href="#4-crash-recovery-checkpoints-and-prpl-resume">4. Crash Recovery: Checkpoints and prpl resume</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-same-machine-from-1-thread-to-all-cpu-cores-cap">1. Same Machine: From 1 Thread to All CPU Cores (cap)</a></li><li class="lvl3"><a href="#follow-a-failed-input">Follow a failed input</a></li><li class="lvl2"><a href="#2-send-a-batch-to-a-second-process">2. Send a batch to a second process</a></li><li class="lvl2"><a href="#3-read-the-checkpoint">3. Read the checkpoint</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
+  <script type="module" src="../assets/replay.js"></script>
 </body>
 </html>

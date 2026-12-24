@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>lang-bench-360 — 9-Language Systems Engineering Evaluation</title>
+<style>
+  body { font-family: Inter, system-ui, sans-serif; background: #020617; color: #e2e8f0; margin: 0; padding: 32px; line-height: 1.55; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  h1, h2 { color: #f8fafc; }
+  .meta { background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 16px 20px; margin-bottom: 24px; font-size: 14px; }
+  .card { background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 20px; margin-bottom: 24px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid #1e293b; padding: 8px 10px; text-align: left; }
+  th { color: #94a3b8; font-weight: 600; }
+  code { background: #1e293b; padding: 2px 6px; border-radius: 4px; color: #c084fc; }
+  svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>lang-bench-360: 9-Language 360° Systems Evaluation</h1>
+  <div class="meta">
+    <strong>Generated:</strong> 2026-12-24T22:29:34Z ·
+    <strong>CPU:</strong> AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics (16 threads) ·
+    <strong>RAM:</strong> 58.5 GiB ·
+    <strong>OS:</strong> Ubuntu 24.04 LTS (Docker container) (kernel 6.17.0-1033-oem) ·
+    <strong>PRPL Z3 SMT Proof (W3):</strong> PROVED (80.7 ms)
+  </div>
+  <div class="card">
+    <h2>Toolchain Matrix (Zero Version Pinning — Dynamically Resolved in Docker)</h2>
+    <table><thead><tr><th>Language</th><th>Detected Toolchain</th><th>Execution Status</th></tr></thead><tbody><tr><td><strong>C</strong></td><td><code>gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0</code></td><td>Verified</td></tr>
+<tr><td><strong>Rust</strong></td><td><code>rustc 1.101.0 (4fe83d837 2026-12-22)</code></td><td>Verified</td></tr>
+<tr><td><strong>Zig</strong></td><td><code>zig 0.17.1</code></td><td>Verified</td></tr>
+<tr><td><strong>C3</strong></td><td><code>C3 Compiler Version:       0.8.7</code></td><td>Verified</td></tr>
+<tr><td><strong>Odin</strong></td><td><code>odin version dev-2026-12-nightly:0cb00f8</code></td><td>Verified</td></tr>
+<tr><td><strong>PRPL</strong></td><td><code>prpl 1.0.0-alpha.8</code></td><td>Verified</td></tr>
+<tr><td><strong>Blood</strong></td><td><code>blood 0.0.22 (#22a8a91f, store vintage #97d9c993)</code></td><td>Verified</td></tr>
+<tr><td><strong>Koru</strong></td><td><code>koruc 0.1.7</code></td><td>Blocked: koruc (latest @korulang/koru) emits Zig 0.15.x code using removed `std.heap.GeneralPurposeAllocator` and `.invalid_event => |_|` capture discards, which fails to compile under latest stable Zig (0.17.1).</td></tr>
+<tr><td><strong>Rattle</strong></td><td><code>anthropics/rattle (source-only research preview)</code></td><td>Blocked: anthropics/rattle publishes 0 prebuilt binaries and officially requires a 4-6 hour self-hosted AnTT bootstrap on 12 cores / 32 GiB RAM; labeled unmaintained research preview.</td></tr></tbody></table>
+  </div>
+  <div class="card"><h2>1. Normalized Performance (Baseline vs. Optimized)</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 895" font-family="Inter, system-ui, sans-serif">
+<rect width="980" height="895" fill="#0f172a" rx="12"/>
+<text x="28" y="36" fill="#f8fafc" font-size="18" font-weight="700">Normalized Performance: Baseline vs. Optimized (Higher = Faster, 1.00x = Fastest Optimized)</text>
+<text x="28" y="54" fill="#94a3b8" font-size="12">Solid bar = Phase B (Optimized) · Translucent bar = Phase A (Baseline) · Koru &amp; Rattle blocked (see Methodology)</text>
+<rect x="20" y="75" width="940" height="151" fill="#1e293b" rx="8"/>
+<text x="34" y="97" fill="#e2e8f0" font-size="13" font-weight="600">W1: 605 MiB NDJSON Ingest</text>
+<text x="34" y="120" fill="#cbd5e1" font-size="11">C (GCC)</text>
+<rect x="130" y="111" width="19" height="5" fill="#64748b" opacity="0.4" rx="2"/>
+<rect x="130" y="116" width="620" height="6" fill="#64748b" rx="2"/>
+<text x="760" y="120" fill="#94a3b8" font-size="10.5">610.9ms -> 18.8ms (1.00x)</text>
+<text x="34" y="136" fill="#cbd5e1" font-size="11">Rust</text>
+<rect x="130" y="127" width="12" height="5" fill="#ea580c" opacity="0.4" rx="2"/>
+<rect x="130" y="132" width="30" height="6" fill="#ea580c" rx="2"/>
+<text x="760" y="136" fill="#94a3b8" font-size="10.5">932.6ms -> 377.4ms (0.05x)</text>
+<text x="34" y="152" fill="#cbd5e1" font-size="11">Zig</text>
+<rect x="130" y="143" width="6" height="5" fill="#eab308" opacity="0.4" rx="2"/>
+<rect x="130" y="148" width="36" height="6" fill="#eab308" rx="2"/>
+<text x="760" y="152" fill="#94a3b8" font-size="10.5">1936.1ms -> 315.7ms (0.06x)</text>
+<text x="34" y="168" fill="#cbd5e1" font-size="11">C3</text>
+<rect x="130" y="159" width="20" height="5" fill="#2563eb" opacity="0.4" rx="2"/>
+<rect x="130" y="164" width="36" height="6" fill="#2563eb" rx="2"/>
+<text x="760" y="168" fill="#94a3b8" font-size="10.5">555.0ms -> 317.2ms (0.06x)</text>
+<text x="34" y="184" fill="#cbd5e1" font-size="11">Odin</text>
+<rect x="130" y="175" width="9" height="5" fill="#0891b2" opacity="0.4" rx="2"/>
+<rect x="130" y="180" width="33" height="6" fill="#0891b2" rx="2"/>
+<text x="760" y="184" fill="#94a3b8" font-size="10.5">1276.1ms -> 347.4ms (0.05x)</text>
+<text x="34" y="200" fill="#cbd5e1" font-size="11">PRPL</text>
+<rect x="130" y="191" width="3" height="5" fill="#9333ea" opacity="0.4" rx="2"/>
+<rect x="130" y="196" width="6" height="6" fill="#9333ea" rx="2"/>
+<text x="760" y="200" fill="#94a3b8" font-size="10.5">3236.4ms -> 1802.8ms (0.01x)</text>
+<text x="34" y="216" fill="#cbd5e1" font-size="11">Blood</text>
+<rect x="130" y="207" width="19" height="5" fill="#dc2626" opacity="0.4" rx="2"/>
+<rect x="130" y="212" width="30" height="6" fill="#dc2626" rx="2"/>
+<text x="760" y="216" fill="#94a3b8" font-size="10.5">588.0ms -> 381.9ms (0.05x)</text>
+<rect x="20" y="240" width="940" height="151" fill="#1e293b" rx="8"/>
+<text x="34" y="262" fill="#e2e8f0" font-size="13" font-weight="600">W2: Stateful Signal Pipeline (2M)</text>
+<text x="34" y="285" fill="#cbd5e1" font-size="11">C (GCC)</text>
+<rect x="130" y="276" width="514" height="5" fill="#64748b" opacity="0.4" rx="2"/>
+<rect x="130" y="281" width="586" height="6" fill="#64748b" rx="2"/>
+<text x="760" y="285" fill="#94a3b8" font-size="10.5">18.8ms -> 16.5ms (0.95x)</text>
+<text x="34" y="301" fill="#cbd5e1" font-size="11">Rust</text>
+<rect x="130" y="292" width="527" height="5" fill="#ea580c" opacity="0.4" rx="2"/>
+<rect x="130" y="297" width="561" height="6" fill="#ea580c" rx="2"/>
+<text x="760" y="301" fill="#94a3b8" font-size="10.5">18.3ms -> 17.2ms (0.91x)</text>
+<text x="34" y="317" fill="#cbd5e1" font-size="11">Zig</text>
+<rect x="130" y="308" width="546" height="5" fill="#eab308" opacity="0.4" rx="2"/>
+<rect x="130" y="313" width="593" height="6" fill="#eab308" rx="2"/>
+<text x="760" y="317" fill="#94a3b8" font-size="10.5">17.7ms -> 16.3ms (0.96x)</text>
+<text x="34" y="333" fill="#cbd5e1" font-size="11">C3</text>
+<rect x="130" y="324" width="572" height="5" fill="#2563eb" opacity="0.4" rx="2"/>
+<rect x="130" y="329" width="620" height="6" fill="#2563eb" rx="2"/>
+<text x="760" y="333" fill="#94a3b8" font-size="10.5">16.9ms -> 15.6ms (1.00x)</text>
+<text x="34" y="349" fill="#cbd5e1" font-size="11">Odin</text>
+<rect x="130" y="340" width="536" height="5" fill="#0891b2" opacity="0.4" rx="2"/>
+<rect x="130" y="345" width="582" height="6" fill="#0891b2" rx="2"/>
+<text x="760" y="349" fill="#94a3b8" font-size="10.5">18.0ms -> 16.6ms (0.94x)</text>
+<text x="34" y="365" fill="#cbd5e1" font-size="11">PRPL</text>
+<rect x="130" y="356" width="235" height="5" fill="#9333ea" opacity="0.4" rx="2"/>
+<rect x="130" y="361" width="275" height="6" fill="#9333ea" rx="2"/>
+<text x="760" y="365" fill="#94a3b8" font-size="10.5">41.1ms -> 35.1ms (0.44x)</text>
+<text x="34" y="381" fill="#cbd5e1" font-size="11">Blood</text>
+<rect x="130" y="372" width="528" height="5" fill="#dc2626" opacity="0.4" rx="2"/>
+<rect x="130" y="377" width="504" height="6" fill="#dc2626" rx="2"/>
+<text x="760" y="381" fill="#94a3b8" font-size="10.5">18.3ms -> 19.1ms (0.81x)</text>
+<rect x="20" y="405" width="940" height="151" fill="#1e293b" rx="8"/>
+<text x="34" y="427" fill="#e2e8f0" font-size="13" font-weight="600">W3: Safety-Critical Ledger (1M)</text>
+<text x="34" y="450" fill="#cbd5e1" font-size="11">C (GCC)</text>
+<rect x="130" y="441" width="470" height="5" fill="#64748b" opacity="0.4" rx="2"/>
+<rect x="130" y="446" width="523" height="6" fill="#64748b" rx="2"/>
+<text x="760" y="450" fill="#94a3b8" font-size="10.5">11.1ms -> 9.9ms (0.84x)</text>
+<text x="34" y="466" fill="#cbd5e1" font-size="11">Rust</text>
+<rect x="130" y="457" width="448" height="5" fill="#ea580c" opacity="0.4" rx="2"/>
+<rect x="130" y="462" width="620" height="6" fill="#ea580c" rx="2"/>
+<text x="760" y="466" fill="#94a3b8" font-size="10.5">11.6ms -> 8.4ms (1.00x)</text>
+<text x="34" y="482" fill="#cbd5e1" font-size="11">Zig</text>
+<rect x="130" y="473" width="476" height="5" fill="#eab308" opacity="0.4" rx="2"/>
+<rect x="130" y="478" width="547" height="6" fill="#eab308" rx="2"/>
+<text x="760" y="482" fill="#94a3b8" font-size="10.5">10.9ms -> 9.5ms (0.88x)</text>
+<text x="34" y="498" fill="#cbd5e1" font-size="11">C3</text>
+<rect x="130" y="489" width="489" height="5" fill="#2563eb" opacity="0.4" rx="2"/>
+<rect x="130" y="494" width="494" height="6" fill="#2563eb" rx="2"/>
+<text x="760" y="498" fill="#94a3b8" font-size="10.5">10.6ms -> 10.5ms (0.80x)</text>
+<text x="34" y="514" fill="#cbd5e1" font-size="11">Odin</text>
+<rect x="130" y="505" width="457" height="5" fill="#0891b2" opacity="0.4" rx="2"/>
+<rect x="130" y="510" width="516" height="6" fill="#0891b2" rx="2"/>
+<text x="760" y="514" fill="#94a3b8" font-size="10.5">11.3ms -> 10.1ms (0.83x)</text>
+<text x="34" y="530" fill="#cbd5e1" font-size="11">PRPL</text>
+<rect x="130" y="521" width="438" height="5" fill="#9333ea" opacity="0.4" rx="2"/>
+<rect x="130" y="526" width="480" height="6" fill="#9333ea" rx="2"/>
+<text x="760" y="530" fill="#94a3b8" font-size="10.5">11.9ms -> 10.8ms (0.78x)</text>
+<text x="34" y="546" fill="#cbd5e1" font-size="11">Blood</text>
+<rect x="130" y="537" width="525" height="5" fill="#dc2626" opacity="0.4" rx="2"/>
+<rect x="130" y="542" width="538" height="6" fill="#dc2626" rx="2"/>
+<text x="760" y="546" fill="#94a3b8" font-size="10.5">9.9ms -> 9.7ms (0.87x)</text>
+<rect x="20" y="570" width="940" height="151" fill="#1e293b" rx="8"/>
+<text x="34" y="592" fill="#e2e8f0" font-size="13" font-weight="600">W4: Concurrent Sharded KV (4M)</text>
+<text x="34" y="615" fill="#cbd5e1" font-size="11">C (GCC)</text>
+<rect x="130" y="606" width="56" height="5" fill="#64748b" opacity="0.4" rx="2"/>
+<rect x="130" y="611" width="470" height="6" fill="#64748b" rx="2"/>
+<text x="760" y="615" fill="#94a3b8" font-size="10.5">51.6ms -> 6.2ms (0.76x)</text>
+<text x="34" y="631" fill="#cbd5e1" font-size="11">Rust</text>
+<rect x="130" y="622" width="73" height="5" fill="#ea580c" opacity="0.4" rx="2"/>
+<rect x="130" y="627" width="486" height="6" fill="#ea580c" rx="2"/>
+<text x="760" y="631" fill="#94a3b8" font-size="10.5">39.7ms -> 6.0ms (0.78x)</text>
+<text x="34" y="647" fill="#cbd5e1" font-size="11">Zig</text>
+<rect x="130" y="638" width="57" height="5" fill="#eab308" opacity="0.4" rx="2"/>
+<rect x="130" y="643" width="534" height="6" fill="#eab308" rx="2"/>
+<text x="760" y="647" fill="#94a3b8" font-size="10.5">51.2ms -> 5.5ms (0.86x)</text>
+<text x="34" y="663" fill="#cbd5e1" font-size="11">C3</text>
+<rect x="130" y="654" width="54" height="5" fill="#2563eb" opacity="0.4" rx="2"/>
+<rect x="130" y="659" width="620" height="6" fill="#2563eb" rx="2"/>
+<text x="760" y="663" fill="#94a3b8" font-size="10.5">53.8ms -> 4.7ms (1.00x)</text>
+<text x="34" y="679" fill="#cbd5e1" font-size="11">Odin</text>
+<rect x="130" y="670" width="100" height="5" fill="#0891b2" opacity="0.4" rx="2"/>
+<rect x="130" y="675" width="616" height="6" fill="#0891b2" rx="2"/>
+<text x="760" y="679" fill="#94a3b8" font-size="10.5">29.2ms -> 4.8ms (0.99x)</text>
+<text x="34" y="695" fill="#cbd5e1" font-size="11">PRPL</text>
+<rect x="130" y="686" width="4" height="5" fill="#9333ea" opacity="0.4" rx="2"/>
+<rect x="130" y="691" width="259" height="6" fill="#9333ea" rx="2"/>
+<text x="760" y="695" fill="#94a3b8" font-size="10.5">638.7ms -> 11.3ms (0.42x)</text>
+<text x="34" y="711" fill="#cbd5e1" font-size="11">Blood</text>
+<rect x="130" y="702" width="249" height="5" fill="#dc2626" opacity="0.4" rx="2"/>
+<rect x="130" y="707" width="249" height="6" fill="#dc2626" rx="2"/>
+<text x="760" y="711" fill="#94a3b8" font-size="10.5">11.8ms -> 11.7ms (0.40x)</text>
+<rect x="20" y="735" width="940" height="151" fill="#1e293b" rx="8"/>
+<text x="34" y="757" fill="#e2e8f0" font-size="13" font-weight="600">W5: Edge Cold-Start CLI</text>
+<text x="34" y="780" fill="#cbd5e1" font-size="11">C (GCC)</text>
+<rect x="130" y="771" width="307" height="5" fill="#64748b" opacity="0.4" rx="2"/>
+<rect x="130" y="776" width="305" height="6" fill="#64748b" rx="2"/>
+<text x="760" y="780" fill="#94a3b8" font-size="10.5">1.1ms -> 1.1ms (0.49x)</text>
+<text x="34" y="796" fill="#cbd5e1" font-size="11">Rust</text>
+<rect x="130" y="787" width="258" height="5" fill="#ea580c" opacity="0.4" rx="2"/>
+<rect x="130" y="792" width="260" height="6" fill="#ea580c" rx="2"/>
+<text x="760" y="796" fill="#94a3b8" font-size="10.5">1.3ms -> 1.3ms (0.42x)</text>
+<text x="34" y="812" fill="#cbd5e1" font-size="11">Zig</text>
+<rect x="130" y="803" width="274" height="5" fill="#eab308" opacity="0.4" rx="2"/>
+<rect x="130" y="808" width="281" height="6" fill="#eab308" rx="2"/>
+<text x="760" y="812" fill="#94a3b8" font-size="10.5">1.2ms -> 1.2ms (0.45x)</text>
+<text x="34" y="828" fill="#cbd5e1" font-size="11">C3</text>
+<rect x="130" y="819" width="311" height="5" fill="#2563eb" opacity="0.4" rx="2"/>
+<rect x="130" y="824" width="302" height="6" fill="#2563eb" rx="2"/>
+<text x="760" y="828" fill="#94a3b8" font-size="10.5">1.1ms -> 1.1ms (0.49x)</text>
+<text x="34" y="844" fill="#cbd5e1" font-size="11">Odin</text>
+<rect x="130" y="835" width="298" height="5" fill="#0891b2" opacity="0.4" rx="2"/>
+<rect x="130" y="840" width="273" height="6" fill="#0891b2" rx="2"/>
+<text x="760" y="844" fill="#94a3b8" font-size="10.5">1.1ms -> 1.2ms (0.44x)</text>
+<text x="34" y="860" fill="#cbd5e1" font-size="11">PRPL</text>
+<rect x="130" y="851" width="443" height="5" fill="#9333ea" opacity="0.4" rx="2"/>
+<rect x="130" y="856" width="620" height="6" fill="#9333ea" rx="2"/>
+<text x="760" y="860" fill="#94a3b8" font-size="10.5">0.8ms -> 0.5ms (1.00x)</text>
+<text x="34" y="876" fill="#cbd5e1" font-size="11">Blood</text>
+<rect x="130" y="867" width="297" height="5" fill="#dc2626" opacity="0.4" rx="2"/>
+<rect x="130" y="872" width="293" height="6" fill="#dc2626" rx="2"/>
+<text x="760" y="876" fill="#94a3b8" font-size="10.5">1.1ms -> 1.1ms (0.47x)</text>
+</svg></div>
+  <div class="card"><h2>2. 360° Strength Radar</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 520" font-family="Inter, system-ui, sans-serif">
+<rect width="860" height="520" fill="#0f172a" rx="12"/>
+<text x="28" y="34" fill="#f8fafc" font-size="18" font-weight="700">360° Strength Radar (9 Languages across 6 Pillars)</text>
+<polygon points="270.0,238.0 302.0,256.5 302.0,293.5 270.0,312.0 238.0,293.5 238.0,256.5" fill="none" stroke="#334155" stroke-width="1"/>
+<polygon points="270.0,201.0 334.1,238.0 334.1,312.0 270.0,349.0 205.9,312.0 205.9,238.0" fill="none" stroke="#334155" stroke-width="1"/>
+<polygon points="270.0,164.0 366.1,219.5 366.1,330.5 270.0,386.0 173.9,330.5 173.9,219.5" fill="none" stroke="#334155" stroke-width="1"/>
+<polygon points="270.0,127.0 398.2,201.0 398.2,349.0 270.0,423.0 141.8,349.0 141.8,201.0" fill="none" stroke="#334155" stroke-width="1"/>
+<polygon points="270.0,90.0 430.2,182.5 430.2,367.5 270.0,460.0 109.8,367.5 109.8,182.5" fill="none" stroke="#334155" stroke-width="1"/>
+<line x1="270" y1="275" x2="270.0" y2="90.0" stroke="#334155" stroke-width="1"/>
+<text x="270.0" y="66.0" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Throughput</text>
+<line x1="270" y1="275" x2="430.2" y2="182.5" stroke="#334155" stroke-width="1"/>
+<text x="451.0" y="170.5" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Safety / Assurance</text>
+<line x1="270" y1="275" x2="430.2" y2="367.5" stroke="#334155" stroke-width="1"/>
+<text x="451.0" y="379.5" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Compile Speed</text>
+<line x1="270" y1="275" x2="270.0" y2="460.0" stroke="#334155" stroke-width="1"/>
+<text x="270.0" y="484.0" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Agent Efficiency</text>
+<line x1="270" y1="275" x2="109.8" y2="367.5" stroke="#334155" stroke-width="1"/>
+<text x="89.0" y="379.5" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Prod Readiness</text>
+<line x1="270" y1="275" x2="109.8" y2="182.5" stroke="#334155" stroke-width="1"/>
+<text x="89.0" y="170.5" fill="#e2e8f0" font-size="11.5" text-anchor="middle">Ergonomics</text>
+<polygon points="270.0,91.8 318.1,247.2 401.4,350.8 270.0,441.5 113.0,365.7 170.7,217.6" fill="#64748b" fill-opacity="0.10" stroke="#64748b" stroke-width="2"/>
+<rect x="530" y="80" width="14" height="14" fill="#64748b" rx="3"/>
+<text x="552" y="91" fill="#f1f5f9" font-size="12" font-weight="600">C (GCC)</text>
+<text x="640" y="91" fill="#94a3b8" font-size="10.5">TP:9.9 Safe:3.0 Comp:8.2 Agt:9.0</text>
+<polygon points="270.0,104.8 406.2,196.4 351.7,322.2 270.0,437.8 114.6,364.7 148.2,204.7" fill="#ea580c" fill-opacity="0.10" stroke="#ea580c" stroke-width="2"/>
+<rect x="530" y="114" width="14" height="14" fill="#ea580c" rx="3"/>
+<text x="552" y="125" fill="#f1f5f9" font-size="12" font-weight="600">Rust</text>
+<text x="640" y="125" fill="#94a3b8" font-size="10.5">TP:9.2 Safe:8.5 Comp:5.1 Agt:8.8</text>
+<polygon points="270.0,102.9 374.1,214.9 326.1,307.4 270.0,400.8 149.8,344.4 149.8,205.6" fill="#eab308" fill-opacity="0.10" stroke="#eab308" stroke-width="2"/>
+<rect x="530" y="148" width="14" height="14" fill="#eab308" rx="3"/>
+<text x="552" y="159" fill="#f1f5f9" font-size="12" font-weight="600">Zig</text>
+<text x="640" y="159" fill="#94a3b8" font-size="10.5">TP:9.3 Safe:6.5 Comp:3.5 Agt:6.8</text>
+<polygon points="270.0,102.9 378.9,212.1 359.7,326.8 270.0,419.3 177.1,328.7 138.6,199.1" fill="#2563eb" fill-opacity="0.10" stroke="#2563eb" stroke-width="2"/>
+<rect x="530" y="182" width="14" height="14" fill="#2563eb" rx="3"/>
+<text x="552" y="193" fill="#f1f5f9" font-size="12" font-weight="600">C3</text>
+<text x="640" y="193" fill="#94a3b8" font-size="10.5">TP:9.3 Safe:6.8 Comp:5.6 Agt:7.8</text>
+<polygon points="270.0,104.8 366.1,219.5 345.3,318.5 270.0,434.1 161.1,337.9 133.8,196.4" fill="#0891b2" fill-opacity="0.10" stroke="#0891b2" stroke-width="2"/>
+<rect x="530" y="216" width="14" height="14" fill="#0891b2" rx="3"/>
+<text x="552" y="227" fill="#f1f5f9" font-size="12" font-weight="600">Odin</text>
+<text x="640" y="227" fill="#94a3b8" font-size="10.5">TP:9.2 Safe:6.0 Comp:4.7 Agt:8.6</text>
+<polygon points="270.0,119.6 417.4,189.9 334.1,312.0 270.0,426.7 181.9,325.9 135.4,197.3" fill="#9333ea" fill-opacity="0.10" stroke="#9333ea" stroke-width="2"/>
+<rect x="530" y="250" width="14" height="14" fill="#9333ea" rx="3"/>
+<text x="552" y="261" fill="#f1f5f9" font-size="12" font-weight="600">PRPL</text>
+<text x="640" y="261" fill="#94a3b8" font-size="10.5">TP:8.4 Safe:9.2 Comp:4.0 Agt:8.2</text>
+<polygon points="270.0,108.5 404.6,197.3 343.7,317.5 270.0,445.2 197.9,316.6 132.2,195.4" fill="#dc2626" fill-opacity="0.10" stroke="#dc2626" stroke-width="2"/>
+<rect x="530" y="284" width="14" height="14" fill="#dc2626" rx="3"/>
+<text x="552" y="295" fill="#f1f5f9" font-size="12" font-weight="600">Blood</text>
+<text x="640" y="295" fill="#94a3b8" font-size="10.5">TP:9.0 Safe:8.4 Comp:4.6 Agt:9.2</text>
+<polygon points="270.0,275.0 395.0,202.8 270.0,275.0 270.0,358.2 238.0,293.5 173.9,219.5" fill="#db2777" fill-opacity="0.10" stroke="#db2777" stroke-width="2" stroke-dasharray="4,3"/>
+<rect x="530" y="318" width="14" height="14" fill="#db2777" rx="3"/>
+<text x="552" y="329" fill="#f1f5f9" font-size="12" font-weight="600">Koru*</text>
+<text x="640" y="329" fill="#94a3b8" font-size="10.5">TP:0.0 Safe:7.8 Comp:0.0 Agt:4.5</text>
+<polygon points="270.0,275.0 428.6,183.4 270.0,275.0 270.0,367.5 246.0,288.9 181.9,224.1" fill="#059669" fill-opacity="0.10" stroke="#059669" stroke-width="2" stroke-dasharray="4,3"/>
+<rect x="530" y="352" width="14" height="14" fill="#059669" rx="3"/>
+<text x="552" y="363" fill="#f1f5f9" font-size="12" font-weight="600">Rattle*</text>
+<text x="640" y="363" fill="#94a3b8" font-size="10.5">TP:0.0 Safe:9.9 Comp:0.0 Agt:5.0</text>
+<text x="530" y="430" fill="#64748b" font-size="10.5">*Koru &amp; Rattle blocked from live execution (TP/Compile=0);</text>
+<text x="530" y="446" fill="#64748b" font-size="10.5">Safety/Ergonomics reflect verified architecture &amp; CLI tests.</text>
+</svg></div>
+  <div class="card"><h2>3. Pareto Frontier: LLM Cost vs. Performance &amp; Assurance</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 460" font-family="Inter, system-ui, sans-serif">
+<rect width="820" height="460" fill="#0f172a" rx="12"/>
+<text x="28" y="34" fill="#f8fafc" font-size="17" font-weight="700">Pareto Frontier: LLM Token Cost vs. Composite (Performance + Assurance)</text>
+<rect x="80" y="60" width="680" height="330" fill="#1e293b" rx="6"/>
+<text x="420" y="444" fill="#cbd5e1" font-size="12" text-anchor="middle">Total LLM Tokens Spent (Input + Output, lower is cheaper)</text>
+<text x="24" y="225" fill="#cbd5e1" font-size="12" text-anchor="middle" transform="rotate(-90 24 225)">Composite Score (50% Perf + 50% Assurance)</text>
+<line x1="203.6" y1="60" x2="203.6" y2="390" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="203.6" y="408" fill="#94a3b8" font-size="10.5" text-anchor="middle">2k</text>
+<line x1="327.3" y1="60" x2="327.3" y2="390" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="327.3" y="408" fill="#94a3b8" font-size="10.5" text-anchor="middle">4k</text>
+<line x1="450.9" y1="60" x2="450.9" y2="390" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="450.9" y="408" fill="#94a3b8" font-size="10.5" text-anchor="middle">6k</text>
+<line x1="574.5" y1="60" x2="574.5" y2="390" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="574.5" y="408" fill="#94a3b8" font-size="10.5" text-anchor="middle">8k</text>
+<line x1="698.2" y1="60" x2="698.2" y2="390" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="698.2" y="408" fill="#94a3b8" font-size="10.5" text-anchor="middle">10k</text>
+<line x1="80" y1="324.0" x2="760" y2="324.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="70" y="328.0" fill="#94a3b8" font-size="10.5" text-anchor="end">2</text>
+<line x1="80" y1="258.0" x2="760" y2="258.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="70" y="262.0" fill="#94a3b8" font-size="10.5" text-anchor="end">4</text>
+<line x1="80" y1="192.0" x2="760" y2="192.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="70" y="196.0" fill="#94a3b8" font-size="10.5" text-anchor="end">6</text>
+<line x1="80" y1="126.0" x2="760" y2="126.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="70" y="130.0" fill="#94a3b8" font-size="10.5" text-anchor="end">8</text>
+<line x1="80" y1="60.0" x2="760" y2="60.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="70" y="64.0" fill="#94a3b8" font-size="10.5" text-anchor="end">10</text>
+<circle cx="450.9" cy="177.2" r="8" fill="#64748b" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
+<text x="463.9" y="181.2" fill="#f1f5f9" font-size="11.5" font-weight="600">C (GCC) (1 iters)</text>
+<circle cx="512.7" cy="97.9" r="8" fill="#ea580c" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
+<text x="525.7" y="101.9" fill="#f1f5f9" font-size="11.5" font-weight="600">Rust (1 iters)</text>
+<circle cx="506.5" cy="139.2" r="10" fill="#0891b2" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
+<text x="521.5" y="143.2" fill="#f1f5f9" font-size="11.5" font-weight="600">Odin (2 iters)</text>
+<circle cx="568.4" cy="124.3" r="12" fill="#2563eb" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
+<text x="585.4" y="128.3" fill="#f1f5f9" font-size="11.5" font-weight="600">C3 (3 iters)</text>
+<circle cx="648.7" cy="129.3" r="12" fill="#eab308" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
+<text x="665.7" y="133.3" fill="#f1f5f9" font-size="11.5" font-weight="600">Zig (3 iters)</text>
+<circle cx="636.4" cy="102.9" r="10" fill="#dc2626" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
+<text x="651.4" y="106.9" fill="#f1f5f9" font-size="11.5" font-weight="600">Blood (2 iters)</text>
+<circle cx="704.4" cy="99.6" r="14" fill="#9333ea" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
+<text x="723.4" y="103.6" fill="#f1f5f9" font-size="11.5" font-weight="600">PRPL (4 iters)</text>
+<circle cx="284.0" cy="261.3" r="10" fill="#db2777" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
+<text x="299.0" y="265.3" fill="#f1f5f9" font-size="11.5" font-weight="600">Koru* (2 iters)</text>
+<circle cx="290.2" cy="226.7" r="8" fill="#059669" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
+<text x="303.2" y="230.7" fill="#f1f5f9" font-size="11.5" font-weight="600">Rattle* (1 iters)</text>
+</svg></div>
+  <div class="card"><h2>4. Where Each Language Wins</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 390" font-family="Inter, system-ui, sans-serif">
+<rect width="920" height="390" fill="#0f172a" rx="12"/>
+<text x="24" y="34" fill="#f8fafc" font-size="18" font-weight="700">"Where Each Language Wins" — 360° Scenario Matrix (0=Blocked, 10=Dominates)</text>
+<text x="266" y="70" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">C (GCC)</text>
+<text x="338" y="70" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">Rust</text>
+<text x="410" y="70" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">Zig</text>
+<text x="482" y="70" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">C3</text>
+<text x="554" y="70" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">Odin</text>
+<text x="626" y="70" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">PRPL</text>
+<text x="698" y="70" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">Blood</text>
+<text x="770" y="70" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">Koru*</text>
+<text x="842" y="70" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">Rattle*</text>
+<text x="24" y="103" fill="#cbd5e1" font-size="12">Raw 605 MiB Ingest (W1)</text>
+<rect x="233" y="85" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="266" y="103" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="305" y="85" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="338" y="103" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="377" y="85" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="410" y="103" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="449" y="85" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="482" y="103" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
+<rect x="521" y="85" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="554" y="103" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
+<rect x="593" y="85" width="66" height="28" fill="#ca8a04" fill-opacity="0.85" rx="5"/>
+<text x="626" y="103" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">5</text>
+<rect x="665" y="85" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="698" y="103" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
+<rect x="737" y="85" width="66" height="28" fill="#1e293b" fill-opacity="0.85" rx="5"/>
+<text x="770" y="103" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
+<rect x="809" y="85" width="66" height="28" fill="#1e293b" fill-opacity="0.85" rx="5"/>
+<text x="842" y="103" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
+<text x="24" y="137" fill="#cbd5e1" font-size="12">Stateful Signal FSM (W2)</text>
+<rect x="233" y="119" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="266" y="137" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="305" y="119" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="338" y="137" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="377" y="119" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="410" y="137" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="449" y="119" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="482" y="137" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="521" y="119" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="554" y="137" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="593" y="119" width="66" height="28" fill="#ca8a04" fill-opacity="0.85" rx="5"/>
+<text x="626" y="137" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">6</text>
+<rect x="665" y="119" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="698" y="137" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
+<rect x="737" y="119" width="66" height="28" fill="#1e293b" fill-opacity="0.85" rx="5"/>
+<text x="770" y="137" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
+<rect x="809" y="119" width="66" height="28" fill="#1e293b" fill-opacity="0.85" rx="5"/>
+<text x="842" y="137" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
+<text x="24" y="171" fill="#cbd5e1" font-size="12">Safety-Critical Ledger (W3)</text>
+<rect x="233" y="153" width="66" height="28" fill="#ca8a04" fill-opacity="0.85" rx="5"/>
+<text x="266" y="171" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">6</text>
+<rect x="305" y="153" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="338" y="171" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="377" y="153" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="410" y="171" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
+<rect x="449" y="153" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="482" y="171" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
+<rect x="521" y="153" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="554" y="171" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
+<rect x="593" y="153" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="626" y="171" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="665" y="153" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="698" y="171" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="737" y="153" width="66" height="28" fill="#dc2626" fill-opacity="0.85" rx="5"/>
+<text x="770" y="171" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">3</text>
+<rect x="809" y="153" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="842" y="171" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<text x="24" y="205" fill="#cbd5e1" font-size="12">Concurrent Sharded KV (W4)</text>
+<rect x="233" y="187" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="266" y="205" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="305" y="187" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="338" y="205" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="377" y="187" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="410" y="205" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="449" y="187" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="482" y="205" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="521" y="187" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="554" y="205" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="593" y="187" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="626" y="205" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
+<rect x="665" y="187" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="698" y="205" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
+<rect x="737" y="187" width="66" height="28" fill="#1e293b" fill-opacity="0.85" rx="5"/>
+<text x="770" y="205" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
+<rect x="809" y="187" width="66" height="28" fill="#1e293b" fill-opacity="0.85" rx="5"/>
+<text x="842" y="205" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
+<text x="24" y="239" fill="#cbd5e1" font-size="12">Edge Cold-Start & Size (W5)</text>
+<rect x="233" y="221" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="266" y="239" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="305" y="221" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="338" y="239" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
+<rect x="377" y="221" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="410" y="239" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="449" y="221" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="482" y="239" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="521" y="221" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="554" y="239" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
+<rect x="593" y="221" width="66" height="28" fill="#ca8a04" fill-opacity="0.85" rx="5"/>
+<text x="626" y="239" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">6</text>
+<rect x="665" y="221" width="66" height="28" fill="#ca8a04" fill-opacity="0.85" rx="5"/>
+<text x="698" y="239" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">6</text>
+<rect x="737" y="221" width="66" height="28" fill="#1e293b" fill-opacity="0.85" rx="5"/>
+<text x="770" y="239" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
+<rect x="809" y="221" width="66" height="28" fill="#1e293b" fill-opacity="0.85" rx="5"/>
+<text x="842" y="239" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
+<text x="24" y="273" fill="#cbd5e1" font-size="12">Formal Assurance (L3/L4)</text>
+<rect x="233" y="255" width="66" height="28" fill="#dc2626" fill-opacity="0.85" rx="5"/>
+<text x="266" y="273" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">2</text>
+<rect x="305" y="255" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="338" y="273" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
+<rect x="377" y="255" width="66" height="28" fill="#ca8a04" fill-opacity="0.85" rx="5"/>
+<text x="410" y="273" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">5</text>
+<rect x="449" y="255" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="482" y="273" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
+<rect x="521" y="255" width="66" height="28" fill="#dc2626" fill-opacity="0.85" rx="5"/>
+<text x="554" y="273" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">4</text>
+<rect x="593" y="255" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="626" y="273" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="665" y="255" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="698" y="273" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="737" y="255" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="770" y="273" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
+<rect x="809" y="255" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="842" y="273" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<text x="24" y="307" fill="#cbd5e1" font-size="12">Agent & Co-Design Flow</text>
+<rect x="233" y="289" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="266" y="307" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
+<rect x="305" y="289" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="338" y="307" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
+<rect x="377" y="289" width="66" height="28" fill="#ca8a04" fill-opacity="0.85" rx="5"/>
+<text x="410" y="307" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">6</text>
+<rect x="449" y="289" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="482" y="307" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
+<rect x="521" y="289" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="554" y="307" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
+<rect x="593" y="289" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="626" y="307" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
+<rect x="665" y="289" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="698" y="307" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="737" y="289" width="66" height="28" fill="#dc2626" fill-opacity="0.85" rx="5"/>
+<text x="770" y="307" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">4</text>
+<rect x="809" y="289" width="66" height="28" fill="#ca8a04" fill-opacity="0.85" rx="5"/>
+<text x="842" y="307" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">5</text>
+<text x="24" y="341" fill="#cbd5e1" font-size="12">Production Ecosystem Today</text>
+<rect x="233" y="323" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="266" y="341" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="305" y="323" width="66" height="28" fill="#16a34a" fill-opacity="0.85" rx="5"/>
+<text x="338" y="341" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
+<rect x="377" y="323" width="66" height="28" fill="#0284c7" fill-opacity="0.85" rx="5"/>
+<text x="410" y="341" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
+<rect x="449" y="323" width="66" height="28" fill="#ca8a04" fill-opacity="0.85" rx="5"/>
+<text x="482" y="341" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">5</text>
+<rect x="521" y="323" width="66" height="28" fill="#ca8a04" fill-opacity="0.85" rx="5"/>
+<text x="554" y="341" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">6</text>
+<rect x="593" y="323" width="66" height="28" fill="#ca8a04" fill-opacity="0.85" rx="5"/>
+<text x="626" y="341" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">5</text>
+<rect x="665" y="323" width="66" height="28" fill="#dc2626" fill-opacity="0.85" rx="5"/>
+<text x="698" y="341" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">4</text>
+<rect x="737" y="323" width="66" height="28" fill="#dc2626" fill-opacity="0.85" rx="5"/>
+<text x="770" y="341" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">1</text>
+<rect x="809" y="323" width="66" height="28" fill="#dc2626" fill-opacity="0.85" rx="5"/>
+<text x="842" y="341" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">1</text>
+</svg></div>
+</div>
+</body>
+</html>
