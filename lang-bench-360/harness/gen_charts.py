@@ -275,11 +275,9 @@ def make_report_html(data: dict, perf_svg: str, radar_svg: str, pareto_svg: str,
 <div class="wrap">
   <h1>lang-bench-360: 9-Language 360° Systems Evaluation</h1>
   <div class="meta">
-    <strong>Generated:</strong> {data['generated_at']} ·
-    <strong>CPU:</strong> {hw['cpu_model']} ({hw['logical_cpus']} threads) ·
-    <strong>RAM:</strong> {hw['ram_gib']} GiB ·
-    <strong>OS:</strong> {hw['os']} (kernel {hw['kernel']}) ·
-    <strong>PRPL Z3 SMT Proof (W3):</strong> {'PROVED (' + str(data['prpl_z3_proof']['time_ms']) + ' ms)' if data['prpl_z3_proof']['passed'] else 'FAILED'}
+    <p><strong>Generated:</strong> {data['generated_at']}. <strong>PRPL Z3 SMT Proof (W3):</strong> {'PROVED (' + str(data['prpl_z3_proof']['time_ms']) + ' ms)' if data['prpl_z3_proof']['passed'] else 'FAILED'}.</p>
+    <p><strong>CPU:</strong> {hw['cpu_model']} ({hw['logical_cpus']} threads). <strong>RAM:</strong> {hw['ram_gib']} GiB.</p>
+    <p><strong>OS:</strong> {hw['os']} (kernel {hw['kernel']}).</p>
   </div>
   <div class="card">
     <h2>Toolchain Matrix (Zero Version Pinning — Dynamically Resolved in Docker)</h2>

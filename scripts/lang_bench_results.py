@@ -101,7 +101,7 @@ def section(root: Path) -> str:
         )
     return f"""<section class="bench-panel" id="language-comparison">
       <h2>360° Language Comparison ({len(toolchains)} Languages · {prpl_ver})</h2>
-      <p>Automated, Docker-reproducible head-to-head benchmark (Baseline / <strong>Optimized</strong> median) across 5 production workloads on {host}. Blockers are reported verbatim with zero fabricated numbers.{report_link}</p>
+      <p>Automated Docker benchmark across 5 workloads (Baseline / <strong>Optimized</strong> median). Host: {host}. Blockers are reported verbatim.{report_link}</p>
       <div class="table-wrap">
       <table>
         <thead>

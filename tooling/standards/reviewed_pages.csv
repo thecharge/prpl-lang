@@ -1,7 +1,7 @@
 page,status,instruction,sha256
 PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,87a65af2d7a621eaac43901aae6202a79bdae71f44ed1af540006d7a063d25fb
 README.html,checked,Run the starter and its native build. Check the backtick repair.,ed83a9f52a9f6da88628a37bbb6ab9077bdb65dcc063566d160b737e1dade651
-benchmarks.html,checked,Verified all 30 alpha.8 DBpedia values and separated the earlier results. Checked mobile table scrolling.,262faffd7665add7ac5486961f104074087a9eb6c5c2cc8e9358aaa009ffc8e9
+benchmarks.html,checked,Verified all 30 alpha.8 DBpedia values and separated the earlier results. Checked mobile table scrolling.,7c50f084f91a91055fd5e0c2790c17e84774b53951c354db7f957fe9cc21f754
 bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,c0448e6bb86ab040a9b5a93cbf9267b74a3ae4c00a0613fc1c6d92298b62f906
 design-system.html,checked,Checked the paired thermostat views and platform snippets against the controller.,e0f06b5c51f342fd0d4c4b48e972d50bc39229b2cd1290572777ab96d9370e78
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,3b78bbad78a65f242967f812fe7e871776b18d6b5893ea7ebf6e848eb7fd9d6b
@@ -83,4 +83,4 @@ language/index.html,checked,Follow the numbered lessons and check each chapter l
 opentui-rune.html,checked,Reviewed live WASM OpenTUI and Rune pure-PRPL adapter page.,e2327c7bfac12bd053d71158513c908ae8e538708a20883dfb981ce2e85b4803
 pulse.html,checked,Reviewed PRPL Pulse live WASM monitor and benchmark page.,e9efb82a96b38690031167a0f37ee1eff28960e6fdaa02623cf7016684af2c7f
 yesterday.html,checked,Solve the logo and send its replay back through the solver.,7c047eb21546115dbd8624f4af66fcc6917d5123b11b9d4e81c93fa8063daf71
-benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Automated 9-language 360-degree Docker benchmark report.,18aa64e65010853dccb0500374401269055f1bf8c39022926874e2b8aa1f4dcd
+benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Automated 9-language 360-degree Docker benchmark report.,9a326b80745ccd65c085c62c41f2ead751496bf9c8d871da012970e89427061d

@@ -9,7 +9,7 @@ from check_prose import MAX_WORDS, count_words, split_sentences
 BLOCKS = set("""address article aside blockquote button caption dd details dialog div dl dt fieldset
 figcaption figure footer form h1 h2 h3 h4 h5 h6 header label legend li main nav ol option p section
 summary table td th title ul""".split())
-CODE = {"script", "style", "pre", "textarea", "code"}
+CODE = {"script", "style", "pre", "textarea", "code", "svg"}
 ATTRIBUTES = {"alt", "aria-description", "aria-label", "placeholder", "title"}
 
 

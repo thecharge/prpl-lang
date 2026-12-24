@@ -21,11 +21,9 @@
 <div class="wrap">
   <h1>lang-bench-360: 9-Language 360° Systems Evaluation</h1>
   <div class="meta">
-    <strong>Generated:</strong> 2026-12-24T22:29:34Z ·
-    <strong>CPU:</strong> AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics (16 threads) ·
-    <strong>RAM:</strong> 58.5 GiB ·
-    <strong>OS:</strong> Ubuntu 24.04 LTS (Docker container) (kernel 6.17.0-1033-oem) ·
-    <strong>PRPL Z3 SMT Proof (W3):</strong> PROVED (80.7 ms)
+    <p><strong>Generated:</strong> 2026-12-24T22:29:34Z. <strong>PRPL Z3 SMT Proof (W3):</strong> PROVED (80.7 ms).</p>
+    <p><strong>CPU:</strong> AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics (16 threads). <strong>RAM:</strong> 58.5 GiB.</p>
+    <p><strong>OS:</strong> Ubuntu 24.04 LTS (Docker container) (kernel 6.17.0-1033-oem).</p>
   </div>
   <div class="card">
     <h2>Toolchain Matrix (Zero Version Pinning — Dynamically Resolved in Docker)</h2>
@@ -36,8 +34,8 @@
 <tr><td><strong>Odin</strong></td><td><code>odin version dev-2026-12-nightly:0cb00f8</code></td><td>Verified</td></tr>
 <tr><td><strong>PRPL</strong></td><td><code>prpl 1.0.0-alpha.8</code></td><td>Verified</td></tr>
 <tr><td><strong>Blood</strong></td><td><code>blood 0.0.22 (#22a8a91f, store vintage #97d9c993)</code></td><td>Verified</td></tr>
-<tr><td><strong>Koru</strong></td><td><code>koruc 0.1.7</code></td><td>Blocked: koruc (latest @korulang/koru) emits Zig 0.15.x code using removed `std.heap.GeneralPurposeAllocator` and `.invalid_event => |_|` capture discards, which fails to compile under latest stable Zig (0.17.1).</td></tr>
-<tr><td><strong>Rattle</strong></td><td><code>anthropics/rattle (source-only research preview)</code></td><td>Blocked: anthropics/rattle publishes 0 prebuilt binaries and officially requires a 4-6 hour self-hosted AnTT bootstrap on 12 cores / 32 GiB RAM; labeled unmaintained research preview.</td></tr></tbody></table>
+<tr><td><strong>Koru</strong></td><td><code>koruc 0.1.7</code></td><td>Blocked: koruc emits Zig 0.15 code using removed GPA APIs. Compilation fails on Zig 0.17.1.</td></tr>
+<tr><td><strong>Rattle</strong></td><td><code>anthropics/rattle (source-only research preview)</code></td><td>Blocked: No prebuilt binaries exist. Requires a 4-6 hour AnTT bootstrap on 12 cores / 32 GiB RAM.</td></tr></tbody></table>
   </div>
   <div class="card"><h2>1. Normalized Performance (Baseline vs. Optimized)</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 895" font-family="Inter, system-ui, sans-serif">
 <rect width="980" height="895" fill="#0f172a" rx="12"/>
