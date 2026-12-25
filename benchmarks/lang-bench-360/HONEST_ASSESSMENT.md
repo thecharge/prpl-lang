@@ -59,7 +59,7 @@ This benchmark exposes clear wins and real failure modes for all 9 languages.
 * **Failure Modes:** Rolling nightly API shifts, no borrow checker, and 210–279 KiB binaries.
 * **Deploy / Never Deploy:** Great for game engines, simulations, and desktop tools. Avoid for untrusted protocol parsers.
 
-### PRPL (`1.0.0-alpha.8.3`)
+### PRPL (`1.0.0-alpha.8.4`)
 * **Strengths (Verified Wins):**
   1. **#1 W4 Concurrent KV (`2.74 ms` / `1,458.8 Mops/s`)** across 8 pthreads, with `4.92 ms` baseline and `0.26 MiB` RSS.
   2. **#1 Cold Start (`0.83 ms`) and #1 Lowest RSS (`0.26 MiB`)** on W2–W5. 8-thread W1 uses `2.02 MiB` vs `607 MiB` for C/Rust/Zig.
