@@ -45,7 +45,7 @@ fn accepts(param: Parameter, value: &SoundTy) -> bool {
     match param {
         Parameter::Text | Parameter::OptionalText => *value == SoundTy::Text,
         Parameter::Number => numeric(value),
-        Parameter::Integer => matches!(value, SoundTy::Int(..)),
+        Parameter::Integer | Parameter::OptionalInteger => matches!(value, SoundTy::Int(..)),
         Parameter::Boolean => *value == SoundTy::Bool,
         Parameter::Integers => integer_elements(value),
         Parameter::List => list(value),
@@ -77,10 +77,18 @@ impl SoundnessCtx<'_> {
         if params == [Parameter::Variadic] {
             return;
         }
-        let optional = usize::from(matches!(
-            params.last(),
-            Some(Parameter::OptionalText | Parameter::OptionalHandle)
-        ));
+        let optional = params
+            .iter()
+            .rev()
+            .take_while(|p| {
+                matches!(
+                    p,
+                    Parameter::OptionalText
+                        | Parameter::OptionalHandle
+                        | Parameter::OptionalInteger
+                )
+            })
+            .count();
         if !(params.len() - optional..=params.len()).contains(&args.len()) {
             self.diags.push(prpl_diag::expressions::argument_count(
                 self.file, line, name,

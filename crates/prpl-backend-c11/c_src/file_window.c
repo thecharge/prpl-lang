@@ -238,19 +238,53 @@ typedef struct {
     size_t cap;
     size_t pos;
     size_t len;
+    int64_t line_off;
+    int64_t end_off;
+    bool bounded;
     bool is_stdin;
     bool eof;
 } prpl_uline_reader_t;
 
-static bool prpl_uline_open(prpl_uline_reader_t *r, prpl_utext_t path) {
+static void prpl_uline_seek_shard(prpl_uline_reader_t *r, int64_t shard, int64_t total) {
+    if (total <= 0 || shard < 0 || shard >= total) {
+        r->eof = true;
+        return;
+    }
+    if (fseeko(r->fp, 0, SEEK_END) != 0)
+        return;
+    int64_t fsize = (int64_t)ftello(r->fp);
+    if (fsize <= 0) {
+        r->eof = true;
+        return;
+    }
+    int64_t start = (int64_t)((__int128)fsize * shard / total);
+    int64_t end = (int64_t)((__int128)fsize * (shard + 1) / total);
+    r->bounded = (shard + 1 < total);
+    r->end_off = end;
+    r->line_off = start;
+    fseeko(r->fp, (off_t)start, SEEK_SET);
+    if (shard > 0) {
+        int ch;
+        while ((ch = fgetc(r->fp)) != EOF) {
+            r->line_off++;
+            if (ch == '\n')
+                break;
+        }
+        if (ch == EOF || (r->bounded && r->line_off >= r->end_off))
+            r->eof = true;
+    }
+}
+
+static bool prpl_uline_open_common(prpl_uline_reader_t *r, prpl_utext_t path, bool bounded,
+                                   int64_t shard, int64_t total) {
     memset(r, 0, sizeof(*r));
     if (!path.ptr)
         return false;
-    r->is_stdin = (path.len == 1 && path.ptr[0] == '-');
+    r->is_stdin = (!bounded && path.len == 1 && path.ptr[0] == '-');
     r->fp = r->is_stdin ? stdin : fopen(path.ptr, "rb");
     if (!r->fp)
         return false;
-    r->cap = 65536u;
+    r->cap = 262144u;
     r->buf = (char *)malloc(r->cap + 1u);
     if (!r->buf) {
         if (!r->is_stdin)
@@ -258,7 +292,18 @@ static bool prpl_uline_open(prpl_uline_reader_t *r, prpl_utext_t path) {
         r->fp = NULL;
         return false;
     }
+    if (bounded)
+        prpl_uline_seek_shard(r, shard, total);
     return true;
+}
+
+static bool prpl_uline_open(prpl_uline_reader_t *r, prpl_utext_t path) {
+    return prpl_uline_open_common(r, path, false, 0, 1);
+}
+
+static bool prpl_uline_open_shard(prpl_uline_reader_t *r, prpl_utext_t path, int64_t shard,
+                                  int64_t total) {
+    return prpl_uline_open_common(r, path, true, shard, total);
 }
 
 static bool prpl_uline_refill(prpl_uline_reader_t *r) {
@@ -285,13 +330,17 @@ static bool prpl_uline_refill(prpl_uline_reader_t *r) {
 }
 
 static bool prpl_uline_next(prpl_uline_reader_t *r, prpl_utext_t *out) {
+    if (r->bounded && r->line_off >= r->end_off)
+        return false;
     for (;;) {
         if (r->pos < r->len) {
             char *nl = (char *)memchr(r->buf + r->pos, '\n', r->len - r->pos);
             if (nl) {
                 char *start = r->buf + r->pos;
-                size_t llen = (size_t)(nl - start);
-                r->pos = (size_t)(nl - r->buf) + 1u;
+                size_t raw_len = (size_t)(nl - start) + 1u;
+                size_t llen = raw_len - 1u;
+                r->pos += raw_len;
+                r->line_off += (int64_t)raw_len;
                 if (llen > 0 && start[llen - 1u] == '\r')
                     llen--;
                 *out = (prpl_utext_t){start, (int64_t)llen};
@@ -304,6 +353,7 @@ static bool prpl_uline_next(prpl_uline_reader_t *r, prpl_utext_t *out) {
             char *start = r->buf + r->pos;
             size_t llen = r->len - r->pos;
             r->pos = r->len;
+            r->line_off += (int64_t)llen;
             if (llen > 0 && start[llen - 1u] == '\r')
                 llen--;
             *out = (prpl_utext_t){start, (int64_t)llen};
@@ -329,6 +379,14 @@ typedef struct {
 static bool prpl_uline_open(prpl_uline_reader_t *r, prpl_utext_t path) {
     (void)r;
     (void)path;
+    return false;
+}
+static bool prpl_uline_open_shard(prpl_uline_reader_t *r, prpl_utext_t path, int64_t shard,
+                                  int64_t total) {
+    (void)r;
+    (void)path;
+    (void)shard;
+    (void)total;
     return false;
 }
 static bool prpl_uline_next(prpl_uline_reader_t *r, prpl_utext_t *out) {

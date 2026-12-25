@@ -33,11 +33,11 @@ LANG_META = {
 }
 
 WORKLOAD_LABELS = {
-    "w1_ingest": "W1: 605 MiB NDJSON Ingest",
-    "w2_signal": "W2: Stateful Signal Pipeline (2M)",
-    "w3_ledger": "W3: Safety-Critical Ledger (1M)",
-    "w4_concurrent": "W4: Concurrent Sharded KV (4M)",
-    "w5_edge": "W5: Edge Cold-Start CLI",
+    "w1_ingest": "W1: 605 MiB NDJSON Ingest (lower ms = faster)",
+    "w2_signal": "W2: Stateful Signal Pipeline, 2M events (lower ms = faster)",
+    "w3_ledger": "W3: Safety-Critical Ledger, 1M txns (lower ms = faster)",
+    "w4_concurrent": "W4: Concurrent Sharded KV, 4M ops (lower ms = faster)",
+    "w5_edge": "W5: Edge Cold-Start CLI (lower ms = faster)",
 }
 
 RADAR_AXES = ["Throughput", "Safety / Assurance", "Compile Speed", "Agent Efficiency", "Prod Readiness", "Ergonomics"]
@@ -87,14 +87,14 @@ def make_perf_svg(data: dict) -> str:
     wl = data["workloads"]
     w_keys = ["w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge"]
     width = 980
-    panel_h = 165
-    height = 70 + len(w_keys) * panel_h
+    panel_h = 168
+    height = 74 + len(w_keys) * panel_h
 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" font-family="Inter, system-ui, sans-serif">',
         f'<rect width="{width}" height="{height}" fill="{BG_PANEL}" rx="4" stroke="{BORDER_LINE}" stroke-width="1"/>',
-        f'<text x="24" y="34" fill="{TEXT_INK}" font-size="16" font-weight="700">Normalized Performance: Baseline vs. Optimized (1.00x = Fastest)</text>',
-        f'<text x="24" y="52" fill="{TEXT_DIM}" font-size="11.5">Solid bar = Optimized · Translucent bar = Baseline · Koru &amp; Rattle blocked</text>',
+        f'<text x="24" y="32" fill="{TEXT_INK}" font-size="16" font-weight="700">Performance: Sorted Best to Worst per Workload (Lower ms = Faster)</text>',
+        f'<text x="24" y="51" fill="{TEXT_DIM}" font-size="11.5">Ranked #1 (fastest) to #7 (slowest) by Optimized median · Solid = Optimized · Translucent = Baseline · Longer bar = faster (1.00x = #1)</text>',
     ]
 
     for wi, wk in enumerate(w_keys):
@@ -102,38 +102,94 @@ def make_perf_svg(data: dict) -> str:
         parts.append(f'<rect x="20" y="{y0}" width="{width - 40}" height="{panel_h - 14}" fill="{BG_SURFACE}" rx="4" stroke="{BORDER_LINE}" stroke-width="0.75"/>')
         parts.append(f'<text x="34" y="{y0 + 22}" fill="{TEXT_INK}" font-size="13" font-weight="600">{WORKLOAD_LABELS[wk]}</text>')
 
-        meds_opt = [wl[wk][l]["optimized"]["median_ms"] for l in EXEC_LANGS if wl[wk][l]["optimized"].get("status") == "ok"]
-        best = min(meds_opt) if meds_opt else 1.0
-        bar_max_w = 590
-        for li, lang in enumerate(EXEC_LANGS):
-            by = y0 + 34 + li * 16
+        ranked = sorted(
+            [l for l in EXEC_LANGS if wl[wk][l]["optimized"].get("status") == "ok"],
+            key=lambda l: wl[wk][l]["optimized"]["median_ms"],
+        )
+        best = wl[wk][ranked[0]]["optimized"]["median_ms"] if ranked else 1.0
+        bar_max_w = 560
+        for li, lang in enumerate(ranked):
+            by = y0 + 34 + li * 16.5
             col = LANG_META[lang]["color"]
             b_entry = wl[wk][lang]["baseline"]
             o_entry = wl[wk][lang]["optimized"]
-            fw = "700" if lang == "prpl" else "400"
-            parts.append(f'<text x="34" y="{by + 11}" fill="{TEXT_INK if lang == "prpl" else TEXT_MUTED}" font-size="11" font-weight="{fw}">{LANG_META[lang]["label"]}</text>')
-            if o_entry.get("status") == "ok":
-                o_norm = min(1.0, best / max(o_entry["median_ms"], 0.0001))
-                b_norm = min(1.0, best / max(b_entry["median_ms"], 0.0001)) if b_entry.get("status") == "ok" else 0.0
-                bw = max(3, int(b_norm * bar_max_w))
-                ow = max(3, int(o_norm * bar_max_w))
-                parts.append(f'<rect x="130" y="{by + 2}" width="{bw}" height="5" fill="{col}" opacity="0.38" rx="1.5"/>')
-                parts.append(f'<rect x="130" y="{by + 7}" width="{ow}" height="6" fill="{col}" rx="1.5"/>')
-                label_txt = f'{b_entry.get("median_ms", 0):.1f}ms -> {o_entry["median_ms"]:.1f}ms ({o_norm:.2f}x)'
-                parts.append(f'<text x="734" y="{by + 11}" fill="{TEXT_INK if lang == "prpl" else TEXT_DIM}" font-size="10.5" font-family="JetBrains Mono, monospace">{label_txt}</text>')
+            fw = "700" if lang == "prpl" or li == 0 else "400"
+            lbl_col = TEXT_INK if lang == "prpl" or li == 0 else TEXT_MUTED
+            parts.append(f'<text x="34" y="{by + 11:.1f}" fill="{lbl_col}" font-size="11" font-weight="{fw}">#{li + 1} {LANG_META[lang]["label"]}</text>')
+            o_norm = min(1.0, best / max(o_entry["median_ms"], 0.0001))
+            b_norm = min(1.0, best / max(b_entry["median_ms"], 0.0001)) if b_entry.get("status") == "ok" else 0.0
+            bw = max(3, int(b_norm * bar_max_w))
+            ow = max(3, int(o_norm * bar_max_w))
+            parts.append(f'<rect x="148" y="{by + 2:.1f}" width="{bw}" height="5" fill="{col}" opacity="0.38" rx="1.5"/>')
+            parts.append(f'<rect x="148" y="{by + 7:.1f}" width="{ow}" height="6" fill="{col}" rx="1.5"/>')
+            label_txt = f'{b_entry.get("median_ms", 0):.1f}ms -> {o_entry["median_ms"]:.1f}ms ({o_norm:.2f}x)'
+            parts.append(f'<text x="722" y="{by + 11:.1f}" fill="{lbl_col}" font-size="10.5" font-family="JetBrains Mono, monospace">{label_txt}</text>')
+
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
+def make_memory_svg(data: dict) -> str:
+    """Compare Peak RSS memory consumption (MiB, lower is better), sorted best to worst."""
+    wl = data["workloads"]
+    width, height = 980, 316
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" font-family="Inter, system-ui, sans-serif">',
+        f'<rect width="{width}" height="{height}" fill="{BG_PANEL}" rx="4" stroke="{BORDER_LINE}" stroke-width="1"/>',
+        f'<text x="24" y="32" fill="{TEXT_INK}" font-size="16" font-weight="700">Peak RSS Memory: Sorted Best to Worst (Lower MiB = Less RAM)</text>',
+        f'<text x="24" y="50" fill="{TEXT_DIM}" font-size="11.5">Ranked #1 (lowest RAM) to #7 (highest RAM) via /usr/bin/time -v · Shorter bar = better</text>',
+    ]
+    parts.append(f'<rect x="20" y="66" width="460" height="230" fill="{BG_SURFACE}" rx="4" stroke="{BORDER_LINE}" stroke-width="0.75"/>')
+    parts.append(f'<text x="34" y="88" fill="{TEXT_INK}" font-size="13" font-weight="600">W1: 605 MiB Ingest Peak RSS (log scale, lower = better)</text>')
+    parts.append(f'<rect x="500" y="66" width="460" height="230" fill="{BG_SURFACE}" rx="4" stroke="{BORDER_LINE}" stroke-width="0.75"/>')
+    parts.append(f'<text x="514" y="88" fill="{TEXT_INK}" font-size="13" font-weight="600">W5: Edge Binary Peak RSS Floor (lower = better)</text>')
+
+    w1_ranked = sorted(
+        [l for l in EXEC_LANGS if wl["w1_ingest"][l]["optimized"].get("status") == "ok"],
+        key=lambda l: wl["w1_ingest"][l]["optimized"]["peak_rss_kib"],
+    )
+    w5_ranked = sorted(
+        [l for l in EXEC_LANGS if wl["w5_edge"][l]["optimized"].get("status") == "ok"],
+        key=lambda l: wl["w5_edge"][l]["optimized"]["peak_rss_kib"],
+    )
+
+    for li, lang in enumerate(w1_ranked):
+        by = 104 + li * 26
+        col = LANG_META[lang]["color"]
+        fw = "700" if lang == "prpl" or li == 0 else "400"
+        lbl_col = TEXT_INK if lang == "prpl" or li == 0 else TEXT_MUTED
+        rss1 = max(wl["w1_ingest"][lang]["optimized"]["peak_rss_kib"] / 1024.0, 0.05)
+        frac1 = max(0.03, min(1.0, (math.log10(rss1) + 1.0) / 4.0))
+        bw1 = int(frac1 * 225)
+        parts.append(f'<text x="34" y="{by + 12}" fill="{lbl_col}" font-size="11" font-weight="{fw}">#{li + 1} {LANG_META[lang]["label"]}</text>')
+        parts.append(f'<rect x="132" y="{by + 2}" width="{bw1}" height="12" fill="{col}" rx="2"/>')
+        parts.append(f'<text x="366" y="{by + 12}" fill="{lbl_col}" font-size="10.5" font-family="JetBrains Mono, monospace">{rss1:6.2f} MiB</text>')
+
+    for li, lang in enumerate(w5_ranked):
+        by = 104 + li * 26
+        col = LANG_META[lang]["color"]
+        fw = "700" if lang == "prpl" or li == 0 else "400"
+        lbl_col = TEXT_INK if lang == "prpl" or li == 0 else TEXT_MUTED
+        rss5 = max(wl["w5_edge"][lang]["optimized"]["peak_rss_kib"] / 1024.0, 0.05)
+        frac5 = max(0.03, min(1.0, rss5 / 2.2))
+        bw5 = int(frac5 * 225)
+        parts.append(f'<text x="514" y="{by + 12}" fill="{lbl_col}" font-size="11" font-weight="{fw}">#{li + 1} {LANG_META[lang]["label"]}</text>')
+        parts.append(f'<rect x="612" y="{by + 2}" width="{bw5}" height="12" fill="{col}" rx="2"/>')
+        parts.append(f'<text x="846" y="{by + 12}" fill="{lbl_col}" font-size="10.5" font-family="JetBrains Mono, monospace">{rss5:5.2f} MiB</text>')
 
     parts.append("</svg>")
     return "\n".join(parts)
 
 
 def make_radar_svg(scores: dict[str, list[float]]) -> str:
-    width, height = 880, 500
-    cx, cy, r = 270, 265, 178
+    width, height = 900, 500
+    cx, cy, r = 265, 270, 175
     n = len(RADAR_AXES)
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" font-family="Inter, system-ui, sans-serif">',
         f'<rect width="{width}" height="{height}" fill="{BG_PANEL}" rx="4" stroke="{BORDER_LINE}" stroke-width="1"/>',
-        f'<text x="24" y="34" fill="{TEXT_INK}" font-size="16" font-weight="700">360° Strength Radar (9 Languages across 6 Pillars)</text>',
+        f'<text x="24" y="32" fill="{TEXT_INK}" font-size="16" font-weight="700">360° Strength Radar: Sorted Best to Worst Overall (Higher = Better, 0–10)</text>',
+        f'<text x="24" y="50" fill="{TEXT_DIM}" font-size="11.5">Outer ring = 10 (best) · Legend ordered by 6-pillar average (executable languages first)</text>',
     ]
     for ring in [2, 4, 6, 8, 10]:
         rr = r * ring / 10.0
@@ -150,8 +206,12 @@ def make_radar_svg(scores: dict[str, list[float]]) -> str:
         parts.append(f'<line x1="{cx}" y1="{cy}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{BORDER_LINE}" stroke-width="0.9"/>')
         parts.append(f'<text x="{lx:.1f}" y="{ly:.1f}" fill="{TEXT_INK}" font-size="11.5" text-anchor="middle">{axis}</text>')
 
-    legend_y = 84
-    for lang, vals in scores.items():
+    ordered_exec = sorted(EXEC_LANGS, key=lambda l: sum(scores[l]) / len(scores[l]), reverse=True)
+    ordered_all = ordered_exec + ["rattle", "koru"]
+    legend_y = 92
+    for idx, lang in enumerate(ordered_all):
+        vals = scores[lang]
+        avg = sum(vals) / len(vals)
         col = LANG_META[lang]["color"]
         pts = []
         for i, v in enumerate(vals):
@@ -161,47 +221,87 @@ def make_radar_svg(scores: dict[str, list[float]]) -> str:
         dash = ' stroke-dasharray="4,3"' if lang in ("koru", "rattle") else ""
         sw = "2.6" if lang == "prpl" else "1.7"
         parts.append(f'<polygon points="{" ".join(pts)}" fill="{col}" fill-opacity="0.10" stroke="{col}" stroke-width="{sw}"{dash}/>')
-        parts.append(f'<rect x="525" y="{legend_y - 10}" width="13" height="13" fill="{col}" rx="2"/>')
-        parts.append(f'<text x="546" y="{legend_y + 1}" fill="{TEXT_INK}" font-size="12" font-weight="600">{LANG_META[lang]["label"]}</text>')
-        parts.append(f'<text x="630" y="{legend_y + 1}" fill="{TEXT_DIM}" font-size="10.5" font-family="JetBrains Mono, monospace">TP:{vals[0]:.1f} Safe:{vals[1]:.1f} Comp:{vals[2]:.1f} Agt:{vals[3]:.1f}</text>')
-        legend_y += 34
+        parts.append(f'<rect x="515" y="{legend_y - 10}" width="13" height="13" fill="{col}" rx="2"/>')
+        rank_lbl = f"#{idx + 1}" if lang in EXEC_LANGS else "BLK"
+        parts.append(f'<text x="536" y="{legend_y + 1}" fill="{TEXT_INK}" font-size="11.5" font-weight="600">{rank_lbl} {LANG_META[lang]["label"]}</text>')
+        parts.append(f'<text x="642" y="{legend_y + 1}" fill="{TEXT_DIM}" font-size="10.5" font-family="JetBrains Mono, monospace">Avg:{avg:.1f} TP:{vals[0]:.1f} Safe:{vals[1]:.1f} Comp:{vals[2]:.1f}</text>')
+        legend_y += 35
 
-    parts.append(f'<text x="525" y="420" fill="{TEXT_DIM}" font-size="10.5">*Koru &amp; Rattle blocked from execution (TP/Compile=0).</text>')
+    parts.append(f'<text x="515" y="425" fill="{TEXT_DIM}" font-size="10.5">*Koru &amp; Rattle blocked from execution (TP/Compile=0).</text>')
     parts.append("</svg>")
     return "\n".join(parts)
 
 
 def make_pareto_svg(data: dict, scores: dict[str, list[float]]) -> str:
-    width, height = 840, 440
-    px, py, pw, ph = 80, 56, 700, 320
+    """Quadrant Pareto plot for EXECUTABLE languages only (disqualified/blocked excluded)."""
+    width, height = 880, 480
+    px, py, pw, ph = 84, 72, 740, 330
+    tele = data["llm_telemetry"]
+
+    # Executable languages only — exclude blocked/disqualified languages
+    pts_data = []
+    for lang in EXEC_LANGS:
+        t = tele[lang]
+        toks = t["est_input_tokens"] + t["est_output_tokens"]
+        comp = (scores[lang][0] + scores[lang][1]) / 2.0
+        pts_data.append((lang, toks, comp, t["iterations"]))
+
+    min_tok, max_tok = 5000, 11000
+    min_sc, max_sc = 5.5, 10.0
+    mid_tok = 8000
+    mid_sc = 8.0
+
+    def sx(toks: float) -> float:
+        return px + max(0.02, min(0.96, (toks - min_tok) / (max_tok - min_tok))) * pw
+
+    def sy(sc: float) -> float:
+        return py + ph - max(0.04, min(0.96, (sc - min_sc) / (max_sc - min_sc))) * ph
+
+    mx, my = sx(mid_tok), sy(mid_sc)
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" font-family="Inter, system-ui, sans-serif">',
         f'<rect width="{width}" height="{height}" fill="{BG_PANEL}" rx="4" stroke="{BORDER_LINE}" stroke-width="1"/>',
-        f'<text x="24" y="34" fill="{TEXT_INK}" font-size="16" font-weight="700">Pareto Frontier: LLM Token Cost vs. Composite (Perf + Assurance)</text>',
+        f'<text x="24" y="32" fill="{TEXT_INK}" font-size="16" font-weight="700">LLM Cost vs. Result Quadrants (Executable Languages Only)</text>',
+        f'<text x="24" y="50" fill="{TEXT_DIM}" font-size="11.5">Top-left = BEST (higher score + fewer LLM tokens) · Blocked/disqualified languages (Koru, Rattle) excluded · Bubble size = compile iterations</text>',
         f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" fill="{BG_SURFACE}" rx="4" stroke="{BORDER_LINE}" stroke-width="0.75"/>',
-        f'<text x="{px + pw/2:.0f}" y="{height - 14}" fill="{TEXT_MUTED}" font-size="11.5" text-anchor="middle">Total LLM Tokens Spent (Input + Output, lower is cheaper)</text>',
-        f'<text x="22" y="{py + ph/2:.0f}" fill="{TEXT_MUTED}" font-size="11.5" text-anchor="middle" transform="rotate(-90 22 {py + ph/2:.0f})">Composite Score (50% Perf + 50% Assurance)</text>',
+        # 4 subtle quadrant fills
+        f'<rect x="{px}" y="{py}" width="{mx - px:.1f}" height="{my - py:.1f}" fill="#4f7a65" fill-opacity="0.16"/>',
+        f'<rect x="{mx:.1f}" y="{py}" width="{px + pw - mx:.1f}" height="{my - py:.1f}" fill="#4a6b78" fill-opacity="0.12"/>',
+        f'<rect x="{px}" y="{my:.1f}" width="{mx - px:.1f}" height="{py + ph - my:.1f}" fill="#8a6d3b" fill-opacity="0.10"/>',
+        f'<rect x="{mx:.1f}" y="{my:.1f}" width="{px + pw - mx:.1f}" height="{py + ph - my:.1f}" fill="#8c4a42" fill-opacity="0.14"/>',
+        # Quadrant dividers
+        f'<line x1="{mx:.1f}" y1="{py}" x2="{mx:.1f}" y2="{py + ph}" stroke="{BORDER_LINE}" stroke-width="1.2" stroke-dasharray="5,4"/>',
+        f'<line x1="{px}" y1="{my:.1f}" x2="{px + pw}" y2="{my:.1f}" stroke="{BORDER_LINE}" stroke-width="1.2" stroke-dasharray="5,4"/>',
+        # Quadrant labels
+        f'<text x="{px + 12}" y="{py + 20}" fill="#8caeaf" font-size="11" font-weight="700">Q1 IDEAL: High Score (&gt;=8.0) + Low Tokens (&lt;=8k)</text>',
+        f'<text x="{mx + 12:.1f}" y="{py + 20}" fill="#97c4cf" font-size="11" font-weight="700">Q2 STRONG: High Score + More Tokens (&gt;8k)</text>',
+        f'<text x="{px + 12}" y="{py + ph - 12}" fill="#e5c07b" font-size="11" font-weight="700">Q3 CHEAP: Lower Score (&lt;8.0) + Low Tokens</text>',
+        f'<text x="{mx + 12:.1f}" y="{py + ph - 12}" fill="#ee8f7d" font-size="11" font-weight="700">Q4 COSTLY: Lower Score + More Tokens</text>',
+        # Axis labels
+        f'<text x="{px + pw/2:.0f}" y="{height - 14}" fill="{TEXT_MUTED}" font-size="11.5" text-anchor="middle">Total LLM Tokens Spent (Lower = Cheaper, Left is Better)</text>',
+        f'<text x="22" y="{py + ph/2:.0f}" fill="{TEXT_MUTED}" font-size="11.5" text-anchor="middle" transform="rotate(-90 22 {py + ph/2:.0f})">Composite Score: 50% Perf + 50% Assurance (Higher = Better)</text>',
     ]
-    tele = data["llm_telemetry"]
-    max_tok = 11500
-    for gx in [2000, 4000, 6000, 8000, 10000]:
-        x = px + (gx / max_tok) * pw
-        parts.append(f'<line x1="{x:.1f}" y1="{py}" x2="{x:.1f}" y2="{py + ph}" stroke="{BORDER_LINE}" stroke-dasharray="3,3"/>')
+    for gx in [6000, 7000, 8000, 9000, 10000]:
+        x = sx(gx)
         parts.append(f'<text x="{x:.1f}" y="{py + ph + 18}" fill="{TEXT_DIM}" font-size="10.5" text-anchor="middle">{gx//1000}k</text>')
-    for gy in [2, 4, 6, 8, 10]:
-        y = py + ph - (gy / 10.0) * ph
-        parts.append(f'<line x1="{px}" y1="{y:.1f}" x2="{px + pw}" y2="{y:.1f}" stroke="{BORDER_LINE}" stroke-dasharray="3,3"/>')
-        parts.append(f'<text x="{px - 10}" y="{y + 4:.1f}" fill="{TEXT_DIM}" font-size="10.5" text-anchor="end">{gy}</text>')
+    for gy in [6.0, 7.0, 8.0, 9.0, 10.0]:
+        y = sy(gy)
+        parts.append(f'<text x="{px - 10}" y="{y + 4:.1f}" fill="{TEXT_DIM}" font-size="10.5" text-anchor="end">{gy:.0f}</text>')
 
-    for lang, t in tele.items():
-        toks = t["est_input_tokens"] + t["est_output_tokens"]
-        comp = (scores[lang][0] + scores[lang][1]) / 2.0
-        x = px + min(0.96, toks / max_tok) * pw
-        y = py + ph - (comp / 10.0) * ph
+    # Sort best composite first so #1..#7 ranks are clear
+    pts_data.sort(key=lambda item: (-item[2], item[1]))
+    for rank, (lang, toks, comp, iters) in enumerate(pts_data, 1):
+        x = sx(toks)
+        y = sy(comp)
         col = LANG_META[lang]["color"]
-        rad = 6 + t["iterations"] * 1.8
-        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{rad:.1f}" fill="{col}" fill-opacity="0.88" stroke="{TEXT_INK}" stroke-width="1.2"/>')
-        parts.append(f'<text x="{x + rad + 5:.1f}" y="{y + 4:.1f}" fill="{TEXT_INK}" font-size="11" font-weight="600">{LANG_META[lang]["label"]} ({comp:.1f})</text>')
+        rad = 6 + iters * 1.8
+        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{rad:.1f}" fill="{col}" fill-opacity="0.90" stroke="{TEXT_INK}" stroke-width="1.3"/>')
+        # Keep label inside chart bounds on right edge
+        if x > px + pw - 165:
+            tx, anchor = x - rad - 6, "end"
+        else:
+            tx, anchor = x + rad + 6, "start"
+        parts.append(f'<text x="{tx:.1f}" y="{y + 4:.1f}" fill="{TEXT_INK}" font-size="11" font-weight="600" text-anchor="{anchor}">#{rank} {LANG_META[lang]["label"]} ({comp:.1f}, {toks/1000:.1f}k)</text>')
 
     parts.append("</svg>")
     return "\n".join(parts)
@@ -241,9 +341,13 @@ def make_wins_matrix_svg(data: dict, scores: dict[str, list[float]]) -> str:
         ("Agent & Co-Design Flow",      {l: int(round(scores[l][3])) for l in ALL_LANGS}),
         ("Production Readiness",        {l: int(round(scores[l][4])) for l in ALL_LANGS}),
     ]
-    width, height = 920, 420
+    # Order executable columns best -> worst by total score, blocked on far right
+    totals = {l: sum(row[l] for _, row in scenarios) for l in ALL_LANGS}
+    ordered_cols = sorted(EXEC_LANGS, key=lambda l: totals[l], reverse=True) + ["rattle", "koru"]
+
+    width, height = 920, 445
     cw, ch = 72, 34
-    x0, y0 = 232, 78
+    x0, y0 = 232, 92
 
     def cell_color(v: int) -> str:
         if v == 0: return BG_SURFACE
@@ -255,68 +359,26 @@ def make_wins_matrix_svg(data: dict, scores: dict[str, list[float]]) -> str:
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" font-family="Inter, system-ui, sans-serif">',
         f'<rect width="{width}" height="{height}" fill="{BG_PANEL}" rx="4" stroke="{BORDER_LINE}" stroke-width="1"/>',
-        f'<text x="24" y="34" fill="{TEXT_INK}" font-size="16" font-weight="700">Where Each Language Wins (Formula-Computed from results.json)</text>',
+        f'<text x="24" y="32" fill="{TEXT_INK}" font-size="16" font-weight="700">Where Each Language Wins: Sorted Best to Worst Left to Right (Higher = Better)</text>',
+        f'<text x="24" y="50" fill="{TEXT_DIM}" font-size="11.5">Scores 1–10 derived from results.json · Columns ordered by total score (max 90) · BLK = blocked</text>',
     ]
-    for li, lang in enumerate(ALL_LANGS):
+    for li, lang in enumerate(ordered_cols):
         cx = x0 + li * cw + cw / 2
-        fw = "700" if lang == "prpl" else "600"
-        parts.append(f'<text x="{cx:.0f}" y="{y0 - 12}" fill="{LANG_META[lang]["color"] if lang == "prpl" else TEXT_INK}" font-size="11.5" font-weight="{fw}" text-anchor="middle">{LANG_META[lang]["label"]}</text>')
+        fw = "700" if lang == "prpl" or li == 0 else "600"
+        col_txt = LANG_META[lang]["color"] if lang == "prpl" else TEXT_INK
+        parts.append(f'<text x="{cx:.0f}" y="{y0 - 20}" fill="{col_txt}" font-size="11.5" font-weight="{fw}" text-anchor="middle">{LANG_META[lang]["label"]}</text>')
+        sub = f"{totals[lang]}/90" if lang in EXEC_LANGS else "BLK"
+        parts.append(f'<text x="{cx:.0f}" y="{y0 - 6}" fill="{TEXT_DIM}" font-size="9.5" text-anchor="middle">{sub}</text>')
 
     for si, (label, row) in enumerate(scenarios):
         ry = y0 + si * ch
         parts.append(f'<text x="24" y="{ry + 21}" fill="{TEXT_MUTED}" font-size="12">{label}</text>')
-        for li, lang in enumerate(ALL_LANGS):
+        for li, lang in enumerate(ordered_cols):
             v = row[lang]
             rx = x0 + li * cw + 3
             parts.append(f'<rect x="{rx}" y="{ry + 3}" width="{cw - 6}" height="{ch - 6}" fill="{cell_color(v)}" rx="3"/>')
             txt = "BLK" if v == 0 else str(v)
             parts.append(f'<text x="{rx + (cw - 6)/2:.0f}" y="{ry + 21}" fill="{TEXT_INK}" font-size="11.5" font-weight="700" text-anchor="middle">{txt}</text>')
-
-    parts.append("</svg>")
-    return "\n".join(parts)
-
-
-def make_memory_svg(data: dict) -> str:
-    """Compare Peak RSS memory consumption (MiB, lower is better) on W1 (605 MiB) and W2-W5."""
-    wl = data["workloads"]
-    width, height = 980, 310
-    parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" font-family="Inter, system-ui, sans-serif">',
-        f'<rect width="{width}" height="{height}" fill="{BG_PANEL}" rx="4" stroke="{BORDER_LINE}" stroke-width="1"/>',
-        f'<text x="24" y="32" fill="{TEXT_INK}" font-size="16" font-weight="700">Peak RSS Memory Consumption (MiB, Lower = Less RAM)</text>',
-        f'<text x="24" y="50" fill="{TEXT_DIM}" font-size="11.5">Measured via /usr/bin/time -v (Max Resident Set Size). Left: W1 605 MiB Ingest (log scale). Right: W5 Edge Floor.</text>',
-    ]
-    # Left panel: W1 Peak RSS (log10 scale from 0.1 MiB to 1000 MiB)
-    parts.append(f'<rect x="20" y="66" width="460" height="224" fill="{BG_SURFACE}" rx="4" stroke="{BORDER_LINE}" stroke-width="0.75"/>')
-    parts.append(f'<text x="34" y="88" fill="{TEXT_INK}" font-size="13" font-weight="600">W1: 605 MiB NDJSON Ingest Peak RSS (log scale)</text>')
-    # Right panel: W5 Peak RSS (linear 0..2.2 MiB)
-    parts.append(f'<rect x="500" y="66" width="460" height="224" fill="{BG_SURFACE}" rx="4" stroke="{BORDER_LINE}" stroke-width="0.75"/>')
-    parts.append(f'<text x="514" y="88" fill="{TEXT_INK}" font-size="13" font-weight="600">W5: Edge Binary Peak RSS Floor (MiB)</text>')
-
-    for li, lang in enumerate(EXEC_LANGS):
-        by = 104 + li * 25
-        col = LANG_META[lang]["color"]
-        fw = "700" if lang == "prpl" else "400"
-        lbl_col = TEXT_INK if lang == "prpl" else TEXT_MUTED
-
-        w1_e = wl["w1_ingest"][lang]["optimized"]
-        if w1_e.get("status") == "ok":
-            rss1 = max(w1_e["peak_rss_kib"] / 1024.0, 0.05)
-            # log10(0.1)=-1 to log10(1000)=3 -> range 4.0
-            frac1 = max(0.03, min(1.0, (math.log10(rss1) + 1.0) / 4.0))
-            bw1 = int(frac1 * 240)
-            parts.append(f'<text x="34" y="{by + 12}" fill="{lbl_col}" font-size="11" font-weight="{fw}">{LANG_META[lang]["label"]}</text>')
-            parts.append(f'<rect x="115" y="{by + 2}" width="{bw1}" height="12" fill="{col}" rx="2"/>')
-            parts.append(f'<text x="364" y="{by + 12}" fill="{lbl_col}" font-size="10.5" font-family="JetBrains Mono, monospace">{rss1:6.2f} MiB</text>')
-
-        w5_e = wl["w5_edge"][lang]["optimized"]
-        if w5_e.get("status") == "ok":
-            rss5 = max(w5_e["peak_rss_kib"] / 1024.0, 0.05)
-            frac5 = max(0.03, min(1.0, rss5 / 2.2))
-            bw5 = int(frac5 * 240)
-            parts.append(f'<text x="514" y="{by + 12}" fill="{lbl_col}" font-size="11" font-weight="{fw}">{LANG_META[lang]["label"]}</text>')
-            parts.append(f'<rect x="595" y="{by + 2}" width="{bw5}" height="12" fill="{col}" rx="2"/>')
-            parts.append(f'<text x="844" y="{by + 12}" fill="{lbl_col}" font-size="10.5" font-family="JetBrains Mono, monospace">{rss5:5.2f} MiB</text>')
 
     parts.append("</svg>")
     return "\n".join(parts)
@@ -348,6 +410,7 @@ def make_report_html(data: dict, perf_svg: str, mem_svg: str, radar_svg: str, pa
     .report-meta p {{ margin: 0.25rem 0; color: var(--c-muted); font-size: 0.92rem; }}
     .report-card {{ background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--radius-sm); padding: 1.25rem; margin-bottom: 1.5rem; overflow-x: auto; }}
     .report-card h2 {{ margin-top: 0; font-family: var(--font-display); font-size: 1.25rem; }}
+    .report-card p.chart-note {{ color: var(--c-dim); font-size: 0.88rem; margin: 0 0 0.9rem; }}
     .report-card svg {{ max-width: 100%; height: auto; display: block; margin: 0 auto; }}
   </style>
 </head>
@@ -368,6 +431,16 @@ def make_report_html(data: dict, perf_svg: str, mem_svg: str, radar_svg: str, pa
       <p><strong>OS:</strong> {hw['os']} (kernel {hw['kernel']}).</p>
     </div>
     <section class="report-card">
+      <h2>What Each Workload Tests (W1–W5)</h2>
+      <ul>
+        <li><strong>W1 — NDJSON Ingestion (605 MiB):</strong> Streams 4.2M JSON log lines, filters by predicates, and aggregates totals and a checksum. Tests file I/O, byte scanning, RAM discipline, and multi-core parsing speed.</li>
+        <li><strong>W2 — Signal Pipeline (2M events):</strong> Runs sliding-window anomaly detection with EMA smoothing, token-bucket limits, and FSM state transitions. Tests tight stateful loops, branch prediction, and low-jitter updates.</li>
+        <li><strong>W3 — Safety-Critical Ledger (1M txns):</strong> Runs a hash-chained transfer ledger enforcing balance, overflow, and double-spend invariants. Tests checked math, deterministic state transitions, and formal verification.</li>
+        <li><strong>W4 — Concurrent Sharded KV (4M ops):</strong> Runs 4M mixed read/write operations across 8 concurrent shards with exact counts. Tests multi-core scaling, thread safety, and low-contention throughput.</li>
+        <li><strong>W5 — Edge Cold-Start CLI:</strong> Launches a self-contained binary 30 times to hash an input payload and emit JSON. Tests cold-start latency, stripped binary size, and minimum RSS floor.</li>
+      </ul>
+    </section>
+    <section class="report-card">
       <h2>Methodology &amp; Verification</h2>
       <ul>
         <li><strong>Reproducible Docker environment:</strong> All 9 toolchains install and execute inside one Ubuntu 24.04 container.</li>
@@ -376,7 +449,7 @@ def make_report_html(data: dict, perf_svg: str, mem_svg: str, radar_svg: str, pa
         <li><strong>Memory measurement:</strong> Peak resident set size (RSS) is captured via <code>/usr/bin/time -v</code> for every workload.</li>
         <li><strong>Correctness gate:</strong> Every binary must match identical golden-output hashes before performance numbers are accepted.</li>
         <li><strong>Datasets:</strong> W1 = 605 MiB NDJSON (4.2M lines). W2 = 2M events. W3 = 1M txns. W4 = 4M ops (8 threads). W5 = CLI cold start.</li>
-        <li><strong>Formula scoring:</strong> All workload matrix cells compute directly from <code>results.json</code> medians, Peak RSS, and binary size.</li>
+        <li><strong>Ordering &amp; scoring:</strong> Every chart sorts best to worst. Blocked languages stay out of quadrant plots.</li>
       </ul>
     </section>
     <section class="report-card">
@@ -385,11 +458,31 @@ def make_report_html(data: dict, perf_svg: str, mem_svg: str, radar_svg: str, pa
         <table><thead><tr><th>Language</th><th>Detected Toolchain</th><th>Execution Status</th></tr></thead><tbody>{tc_rows}</tbody></table>
       </div>
     </section>
-    <section class="report-card"><h2>1. Normalized Performance (Baseline vs. Optimized)</h2>{perf_svg}</section>
-    <section class="report-card"><h2>2. Peak RSS Memory Consumption (W1 &amp; W5)</h2>{mem_svg}</section>
-    <section class="report-card"><h2>3. 360° Strength Radar</h2>{radar_svg}</section>
-    <section class="report-card"><h2>4. Pareto Frontier: LLM Cost vs. Composite Score</h2>{pareto_svg}</section>
-    <section class="report-card"><h2>5. Where Each Language Wins</h2>{wins_svg}</section>
+    <section class="report-card">
+      <h2>1. Performance: Best to Worst (Lower ms = Faster)</h2>
+      <p class="chart-note">Each workload sorts languages from #1 fastest at the top to #7 slowest at the bottom.</p>
+      {perf_svg}
+    </section>
+    <section class="report-card">
+      <h2>2. Peak RSS Memory: Best to Worst (Lower MiB = Less RAM)</h2>
+      <p class="chart-note">Each panel sorts languages from #1 lowest RAM at the top to #7 highest at the bottom.</p>
+      {mem_svg}
+    </section>
+    <section class="report-card">
+      <h2>3. 360° Strength Radar (Higher = Better)</h2>
+      <p class="chart-note">Legend sorts languages from highest 6-pillar average to lowest. Blocked languages appear last.</p>
+      {radar_svg}
+    </section>
+    <section class="report-card">
+      <h2>4. LLM Token Quadrants (Top-Left = Best)</h2>
+      <p class="chart-note">Executable languages only (blocked languages excluded). Q1 top-left combines high composite score with low token spend.</p>
+      {pareto_svg}
+    </section>
+    <section class="report-card">
+      <h2>5. Where Each Language Wins (Left = Best Overall)</h2>
+      <p class="chart-note">Columns sort left to right by total formula score (max 90). Higher cell numbers mean stronger results.</p>
+      {wins_svg}
+    </section>
   </main>
 </body>
 </html>

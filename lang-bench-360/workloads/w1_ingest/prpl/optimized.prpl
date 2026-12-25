@@ -56,16 +56,16 @@ fn match_lvl_len(line: text, p2: int): int {
     return 0
 }
 
-@allow_mutation(`fast streaming aggregation`)
-fn run_ingest_fast(path: text) {
+@allow_mutation(`parallel shard streaming aggregation`)
+fn ingest_shard(path: text, shard: int, total_shards: int): list < int > {
     let mut total = 0
     let mut matched = 0
     let mut sum_lat = 0
     let mut max_lat = 0
     let mut sum_bytes = 0
-    let mut hash = 1469598103934665603
+    let mut hash = 0
 
-    for line in read_lines(path) {
+    for line in read_lines(path, shard, total_shards) {
         let n = text.byte_len(line)
         if n < 40 || text.byte_at(line, 0) != 123 { skip }
         total = total + 1
@@ -86,6 +86,28 @@ fn run_ingest_fast(path: text) {
             sum_bytes = sum_bytes + bytes
             hash = bits.xor(hash, mix64(bits.xor(bits.xor(ts, bits.shl(lat, 17)), bits.shl(bytes, 33))))
         }
+    }
+    return [total, matched, sum_lat, max_lat, sum_bytes, hash]
+}
+
+@allow_mutation(`merge 8 parallel shards`)
+fn run_ingest_fast(path: text) {
+    let shards = for tid in 0..8 cap 8 {
+        yield ingest_shard(path, tid, 8)
+    }
+    let mut total = 0
+    let mut matched = 0
+    let mut sum_lat = 0
+    let mut max_lat = 0
+    let mut sum_bytes = 0
+    let mut hash = 1469598103934665603
+    for r in shards {
+        total = total + r[0]
+        matched = matched + r[1]
+        sum_lat = sum_lat + r[2]
+        if r[3] > max_lat { max_lat = r[3] }
+        sum_bytes = sum_bytes + r[4]
+        hash = bits.xor(hash, r[5])
     }
     print(`W1 total={total} matched={matched} sum_lat={sum_lat} max_lat={max_lat} sum_bytes={sum_bytes} hash={hex64(hash)}`)
 }

@@ -89,6 +89,8 @@ pub enum Parameter {
     OptionalHandle,
     /// Integer argument.
     Integer,
+    /// Optional integer argument.
+    OptionalInteger,
     /// An integer list or integer array.
     Integers,
     /// List argument.
@@ -163,8 +165,12 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "read_lines",
-        parameters: &[Parameter::Text],
-        signature: "fn(path: text): stream<text> or IoError",
+        parameters: &[
+            Parameter::Text,
+            Parameter::OptionalInteger,
+            Parameter::OptionalInteger,
+        ],
+        signature: "fn(path: text, shard?: int, total_shards?: int): stream<text> or IoError",
         taint: TaintRole::Source,
         capability: Some("fs:read"),
         targets: TargetSupport::HOSTED,

@@ -94,13 +94,33 @@ def _row_html(lid: str, info: dict, workloads: dict) -> str:
     return "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
 
 
+def _rank_key(lid: str, info: dict, workloads: dict) -> tuple[int, float]:
+    """Order executable languages best -> worst by normalized speed across W1-W5, blocked last."""
+    if info.get("status") != "verified":
+        return (1, 1e9)
+    ratios = []
+    for wk in ("w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge"):
+        w = workloads.get(wk, {})
+        ok_ms = [v["optimized"]["median_ms"] for v in w.values() if isinstance(v, dict) and v.get("optimized", {}).get("status") == "ok"]
+        cur = (w.get(lid) or {}).get("optimized") or {}
+        if ok_ms and cur.get("status") == "ok":
+            ratios.append(cur["median_ms"] / max(min(ok_ms), 0.0001))
+    if not ratios:
+        return (1, 1e9)
+    geo = 1.0
+    for r in ratios:
+        geo *= r
+    return (0, geo ** (1.0 / len(ratios)))
+
+
 def section(root: Path) -> str:
     data = load_results(root)
     if not data:
         return ""
     toolchains = data.get("toolchains", {})
     workloads = data.get("workloads", {})
-    rows = "\n          ".join(_row_html(lid, info, workloads) for lid, info in toolchains.items())
+    ordered = sorted(toolchains.items(), key=lambda item: _rank_key(item[0], item[1], workloads))
+    rows = "\n          ".join(_row_html(lid, info, workloads) for lid, info in ordered)
     prpl_ver = escape(str(toolchains.get("prpl", {}).get("compiler", "PRPL")))
     hw = data.get("hardware", {})
     host = escape(f"{hw.get('cpu_model', 'Linux x86-64')} · {hw.get('logical_cpus', '?')} CPUs")
@@ -112,7 +132,7 @@ def section(root: Path) -> str:
         )
     return f"""<section class="bench-panel" id="language-comparison">
       <h2>360° Language Comparison ({len(toolchains)} Languages · {prpl_ver})</h2>
-      <p>Automated Docker benchmark across 5 workloads (Baseline / <strong>Optimized</strong> median). Host: {host}. Blockers are reported verbatim.{report_link}</p>
+      <p>Sorted best to worst overall (lower ms and lower MiB = better). Host: {host}. Blockers are reported verbatim.{report_link}</p>
       <div class="table-wrap">
       <table>
         <thead>
@@ -133,14 +153,15 @@ def section(root: Path) -> str:
         </tbody>
       </table>
       </div>
-      <details class="bench-method">
-        <summary>Methodology &amp; Verification Rules</summary>
+      <details class="bench-method" open>
+        <summary>What Each Workload Tests (W1–W5) &amp; Methodology</summary>
         <ul>
-          <li><strong>Docker isolation:</strong> All 9 toolchains install and run inside one Ubuntu 24.04 container.</li>
-          <li><strong>Two-phase rule:</strong> Every language ships an idiomatic Baseline and a native-optimized Phase B binary.</li>
-          <li><strong>Timing &amp; memory:</strong> Pinned with <code>taskset -c 0-7</code>, 10+ <code>hyperfine</code> runs after warmup. Peak RSS uses <code>/usr/bin/time -v</code>.</li>
-          <li><strong>Correctness gate:</strong> Every binary must match identical golden-output hashes before timings count.</li>
-          <li><strong>Datasets:</strong> W1 = 605 MiB NDJSON (4.2M lines). W2 = 2M events. W3 = 1M txns. W4 = 4M ops. W5 = CLI cold start.</li>
+          <li><strong>W1 — NDJSON Ingest (605 MiB):</strong> Streams 4.2M JSON log lines, filters by predicates, and aggregates totals plus a checksum. Tests file I/O, byte scanning, RAM discipline, and multi-core throughput.</li>
+          <li><strong>W2 — Signal Pipeline (2M events):</strong> Runs sliding-window anomaly detection with EMA filters, token-bucket rate limits, and FSM transitions. Tests stateful loop speed and low-jitter updates.</li>
+          <li><strong>W3 — Safety-Critical Ledger (1M txns):</strong> Executes a hash-chained ledger enforcing balance, overflow, and double-spend invariants. Tests checked math, deterministic state machines, and formal proofs.</li>
+          <li><strong>W4 — Concurrent Sharded KV (4M ops):</strong> Runs 4M mixed read/write operations across 8 concurrent shards with exact counts. Tests multi-core scaling and thread-safe throughput.</li>
+          <li><strong>W5 — Edge Cold-Start CLI:</strong> Runs a self-contained binary 30 times to hash a payload and emit JSON. Tests startup latency, binary size, and minimum RSS memory.</li>
+          <li><strong>Harness &amp; Rules:</strong> All 9 toolchains run in one Ubuntu 24.04 Docker image with Baseline and Optimized phases. Timings use <code>taskset -c 0-7</code> and 10+ <code>hyperfine</code> runs; Peak RSS uses <code>/usr/bin/time -v</code>; all binaries pass golden-hash checks.</li>
         </ul>
       </details>
     </section>"""

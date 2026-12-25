@@ -1,7 +1,7 @@
 page,status,instruction,sha256
 PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,94a5072291c0e9d9695364a6f29c58ab484fe2831e41c3a4a0eed904f1082126
 README.html,checked,Run the starter and its native build. Check the backtick repair.,394e4897d76335a6bc5b7f80f19bfa1918f47018f3db6f1a8e2efef3cf307141
-benchmarks.html,checked,Verified all 30 alpha.8 DBpedia values and separated the earlier results. Checked mobile table scrolling.,d5ef43394c750e5d24c9fbaa697689278eeb154cbe38fee50c04ef38f3f199a9
+benchmarks.html,checked,Verified all 30 alpha.8 DBpedia values and separated the earlier results. Checked mobile table scrolling.,2ebb4be077bee056a8382db818ae1c598d9669cc0fe09ae97150646eb5a830bc
 bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,650cab850c40a7efb5323f849a166c8f9739d37665743f9445a97c03a0d09c48
 design-system.html,checked,Checked the paired thermostat views and platform snippets against the controller.,8b5a00a7880a3d4d0ea6b1f64b539154144524bdb30e5ee2506902708cad84e8
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,2ef95df52dd96634d167cc4bd27e669ed1f3ca350bd75bafab05d870a1ec2a03
@@ -26,11 +26,11 @@ guides/decorators-and-quality.html,checked,Count the initial attempt and require
 guides/design-patterns.html,checked,Find each package and compare its expected output.,35a9133fc85732282fbcc524e395b10056605b89b98cd52952b8da99978cdd3a
 guides/design-system-and-tui.html,checked,Checked reset cancellation and terminal replay against the program.,ddbef203c1977d852853ba6a9574d4b39e8f6b471f3cf0024f3cb3813f4c51aa
 guides/diagnostics.html,checked,Look up error codes and their linked specification rules.,d2fef51543e5550adfc597856d8596ba2605cd4375506bd27ec629611b997307
-guides/distributed-stages.html,checked,Handle a failed remote call with an explicit fallback.,ce6706dd8cc90f2870bd0fb359a768c4d5408814d581024525f0ba1e5f3def44
+guides/distributed-stages.html,checked,Handle a failed remote call with an explicit fallback.,64fbbd8a958545fd477478a3294927857d9e85e3983a59fcf40d323c93ffdb3d
 guides/editors-and-lsp.html,checked,Open the package and request completions on a typed row.,822540ea100eeefc43db08cecd770a39164dcf9da5345514c5869d8c809a1e9f
 guides/ffi-and-interop.html,checked,Ran the training and replacement lesson against a clean native build.,fb157b584194f1a1d5edca5cd88c57cee3391eef2293c6ad18365b32b80c8f1e
 guides/gpu-and-embedded.html,fixed,Checked eight processor examples and the link to the emulated reset.,2464061c7ab57c54ead4b4cf4fb89d534aab8ed45c125f90afcf6a976fdc9591
-guides/http-services.html,checked,Compared the form with 400 and 200 responses from both PRPL listeners.,a57b58391ff8a5d787dc322d67957ee691b6cdf8beae056720f9a39211dae7d4
+guides/http-services.html,checked,Compared the form with 400 and 200 responses from both PRPL listeners.,f3b57cb959753af971d130e6347541174df481601a256330f9ab3e422794d29d
 guides/incremental-native-builds.html,checked,Change the risk score and inspect object reuse.,a4acb04ff6ab1f88448c9b282f1df17f3010b4a072415c6fc57c439a6b57d3d9
 guides/language-comparison.html,checked,Check that an old bookmark opens the CSV lesson without a search result.,a1af434061f17c61e253853c2a96588cc6e32a9ac8afef084eb6348121c7728c
 guides/logging-and-observability.html,checked,Match the accepted page size and its trace to the handler.,848a4905d299e8451c03eab0bef99690dbd39b5614c1006b5ab2120383c83834
@@ -42,8 +42,8 @@ guides/mcu-esp32c61.html,fixed,Checked object sections and matching VM and host 
 guides/mcu-rp2040.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,f7f460ca1aca7022e97da270425ba5b3740e7094a924f87f963649f50eeead76
 guides/mcu-stm32f4.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,6ecd24ad5487dd0b383921ae4a048195507af29ebce124478abf9045a9d180b2
 guides/mcu-stm32h7.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,e73ff1ab202b3203eb1bfebcb2405bcc4052c74ba8e2048c7f006f524a94921e
-guides/memory-and-cluster.html,checked,Replayed both budgets and checked the Decimal total after another allocation in both engines.,81148c5bb2cfcf45df1bb8cb696bf5578ab7e8518d82f037abd2697230c7ad67
-guides/observability-otel.html,checked,Replay separate build and executable captures with measured parent IDs.,739b118bf4e0ff4eaa49104cb5bc22c1da71f98580fbbba5fea0fb945957dbf5
+guides/memory-and-cluster.html,checked,Replayed both budgets and checked the Decimal total after another allocation in both engines.,168028ba32625e8d490a055694a8d9aacfeaaa24c4f61a506f54840ad1e39b52
+guides/observability-otel.html,checked,Replay separate build and executable captures with measured parent IDs.,c0ba493d7749e8f66816a9abca52124b54c6ac4973c535d890d1d667e5ffab12
 guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,7c6eacfbc46f369f203ca3f6de91630fce4ba2b358d7fcd7381238d3f2c7458a
 guides/package-spelling.html,checked,Match the dictionary and warning with the replayed fixture.,f3c7676a6f4cd1a3f753e79f55ff4570861bdff21464469c26a75590ad030352
 guides/packages-and-deps.html,checked,Explain secret handling and link the working workspace example.,7576836e188a91cc25dc023b6b330976d5a98846f92e430b8df44dfec239d354
@@ -67,7 +67,7 @@ language/02-bindings-and-math.html,checked,Explain how to separate statements.,1
 language/02a-permission-flags.html,checked,Compare a missing permission with an explicit denial.,1a35310cd52f5b86cab0c3ee73a0a911f0f261ac94a07c5137ea8123b79723cd
 language/03-strings-and-text.html,checked,Show what raw strings preserve.,182c6477d012da4501a46b0cd814c222f346136bff788940d2303c3bf0af8456
 language/04-slices-and-destructuring.html,checked,Compare the slice and unpacked values.,77f26de2b6e77735f2d246ad098c5789b9a548e62e13f10ffded29edab7b5768
-language/04a-repair-readings.html,checked,Replace the third reading and check the original and revised station reports.,00f622ca8cc5dd37b2589daca020ead2306317c20b0edc56b90c319648af4c0c
+language/04a-repair-readings.html,checked,Replace the third reading and check the original and revised station reports.,fc55c8afc8a4ad0f5725bae242a5607184fa8c9e30834f98223e597416bb82d4
 language/05-schemas-and-validation.html,checked,Locate validation before field reads.,aaa97149855d11ecffe1773de461432941ff0d7fff7f4da1d7f31539466d5224
 language/05a-counter-keys.html,checked,Compare declared keys with dynamic counts and projected fields.,23b396125c479c72d861a5771ab1c61512072058a331701016455e4cb66b384b
 language/06-errors-enums-and-is.html,checked,Checked both enum variants in Test and VM Run.,8b1cfc30cea0b5987834b2dd01e92e8072845e0314c5e77f5176691843f20dad
@@ -83,4 +83,4 @@ language/index.html,checked,Follow the numbered lessons and check each chapter l
 opentui-rune.html,checked,Reviewed live WASM OpenTUI and Rune pure-PRPL adapter page.,f2950096fdd699cb865ea245502d02366a478ac4a0a76a915ebd7d930dfa7a4b
 pulse.html,checked,Reviewed PRPL Pulse live WASM monitor and benchmark page.,c8a46de6deb725aa367889595a83702c21c8be8959428caf3988719dca504cc5
 yesterday.html,checked,Solve the logo and send its replay back through the solver.,c92b09ef7f9d10dd9b2b9fba2d93f7ca2b0e07e1335c7dbc8bc2997dce612802
-benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Automated 9-language 360-degree Docker benchmark report.,27abe75a7a81192017c6da30dc6b4a92ece31e49231e490fac7fb06fa3d5db23
+benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Automated 9-language 360-degree Docker benchmark report.,973e906d8ef2436c9988325e298512f74dbef0a2e2d5e8720444f26be7c60ac8

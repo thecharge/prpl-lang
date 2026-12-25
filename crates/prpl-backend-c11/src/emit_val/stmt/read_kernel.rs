@@ -18,7 +18,7 @@ impl Reads<'_> {
         let Some(f) = self.module.functions.iter().find(|f| f.name == callee) else {
             return match callee {
                 "int" | "float" | "sqrt" | "dot_i8" | "norm2_i8" | "abs" | "div" | "len"
-                | "fill" | "now_ns" => Ok(()),
+                | "fill" | "now_ns" | "read_lines" => Ok(()),
                 _ => Err(()),
             };
         };
@@ -175,6 +175,7 @@ impl Visitor for Reads<'_> {
                                 | "wrap_sub"
                                 | "wrap_mul"
                         )
+                        | ("text", "byte_len" | "byte_at")
                         | (_, "contains" | "push" | "split" | "replace")
                 ) {
                     return Err(());

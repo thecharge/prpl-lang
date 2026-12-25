@@ -243,6 +243,33 @@ impl Vm<'_> {
         Ok(ReadTarget::Path(full))
     }
 
+    fn slice_line_shard(raw: &str, shard: usize, total: usize) -> String {
+        let b = raw.as_bytes();
+        let n = b.len();
+        let mut s = (n * shard) / total;
+        let mut e = (n * (shard + 1)) / total;
+        if shard > 0 {
+            while s < n && b[s] != b'\n' {
+                s += 1;
+            }
+            if s < n {
+                s += 1;
+            }
+        }
+        if shard + 1 < total {
+            while e < n && b[e] != b'\n' {
+                e += 1;
+            }
+            if e < n {
+                e += 1;
+            }
+        }
+        if s >= e || s >= n {
+            return String::new();
+        }
+        String::from_utf8_lossy(&b[s..e.min(n)]).into_owned()
+    }
+
     pub(super) fn eval_read_lines_builtin(
         &self,
         args: &[Value],
@@ -263,15 +290,37 @@ impl Vm<'_> {
                 virtual_content: None,
             })));
         }
+        let shard_spec = if args.len() >= 3 {
+            usize::try_from(as_i64(args.get(1)))
+                .ok()
+                .zip(usize::try_from(as_i64(args.get(2))).ok())
+                .filter(|&(s, t)| t > 0 && s < t)
+        } else {
+            None
+        };
         match self.resolve_read_target(&rel, line)? {
-            ReadTarget::Path(p) => Ok(Value::Stream(Box::new(StreamOp::FileLines {
-                path: Some(p),
-                virtual_content: None,
-            }))),
-            ReadTarget::Virtual(raw) => Ok(Value::Stream(Box::new(StreamOp::FileLines {
-                path: None,
-                virtual_content: Some(raw),
-            }))),
+            ReadTarget::Path(p) => {
+                if let Some((shard, total)) = shard_spec {
+                    let raw = std::fs::read_to_string(&p).unwrap_or_default();
+                    return Ok(Value::Stream(Box::new(StreamOp::FileLines {
+                        path: None,
+                        virtual_content: Some(Self::slice_line_shard(&raw, shard, total)),
+                    })));
+                }
+                Ok(Value::Stream(Box::new(StreamOp::FileLines {
+                    path: Some(p),
+                    virtual_content: None,
+                })))
+            }
+            ReadTarget::Virtual(raw) => {
+                let content = shard_spec
+                    .map(|(shard, total)| Self::slice_line_shard(&raw, shard, total))
+                    .unwrap_or(raw);
+                Ok(Value::Stream(Box::new(StreamOp::FileLines {
+                    path: None,
+                    virtual_content: Some(content),
+                })))
+            }
             ReadTarget::IoErr(io_err) => Ok(io_err),
         }
     }

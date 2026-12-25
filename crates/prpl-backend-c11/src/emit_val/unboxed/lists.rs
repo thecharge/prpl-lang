@@ -46,10 +46,12 @@ pub(super) fn emit_len_code(code: &str, ty: UTy) -> (String, UTy) {
     }
 }
 
-pub(super) fn read_lines_arg(iter: &PirExpr) -> Option<&PirExpr> {
+pub(super) fn read_lines_args(iter: &PirExpr) -> Option<&[PirExpr]> {
     match iter {
-        PirExpr::Call { callee, args, .. } if callee == "read_lines" && args.len() == 1 => {
-            Some(&args[0])
+        PirExpr::Call { callee, args, .. }
+            if callee == "read_lines" && matches!(args.len(), 1 | 3) =>
+        {
+            Some(args)
         }
         _ => None,
     }
@@ -98,10 +100,17 @@ pub(super) fn check_for_each(
     sigs: &BTreeMap<String, UnboxedSig>,
     allocs: &mut bool,
 ) -> bool {
-    if let Some(path_expr) = read_lines_arg(iter) {
-        if check_expr(path_expr, env, sigs, allocs) != Some(UTy::Text)
-            || !read_lines_body_safe(body, env)
-        {
+    if let Some(rl_args) = read_lines_args(iter) {
+        let types_ok = match rl_args {
+            [p] => check_expr(p, env, sigs, allocs) == Some(UTy::Text),
+            [p, s, t] => {
+                check_expr(p, env, sigs, allocs) == Some(UTy::Text)
+                    && check_expr(s, env, sigs, allocs) == Some(UTy::Int)
+                    && check_expr(t, env, sigs, allocs) == Some(UTy::Int)
+            }
+            _ => false,
+        };
+        if !types_ok || !read_lines_body_safe(body, env) {
             return false;
         }
         let mut loop_env = env.clone();
@@ -440,12 +449,25 @@ pub(super) fn emit_for_each(
     indent: usize,
 ) {
     let pad = "    ".repeat(indent);
-    if let Some(path_expr) = read_lines_arg(iter) {
-        let (pc, _) = ctx.emit_expr(path_expr, env);
+    if let Some(rl_args) = read_lines_args(iter) {
+        let open_call = match rl_args {
+            [p] => {
+                let (pc, _) = ctx.emit_expr(p, env);
+                format!("prpl_uline_open(&{{rdr}}, {pc})")
+            }
+            [p, s, t] => {
+                let (pc, _) = ctx.emit_expr(p, env);
+                let (sc, _) = ctx.emit_expr(s, env);
+                let (tc, _) = ctx.emit_expr(t, env);
+                format!("prpl_uline_open_shard(&{{rdr}}, {pc}, {sc}, {tc})")
+            }
+            _ => return,
+        };
         let rdr = ctx.fresh("url");
+        let open_expr = open_call.replace("{rdr}", &rdr);
         let _ = writeln!(out, "{pad}{{");
         let _ = writeln!(out, "{pad}    prpl_uline_reader_t {rdr};");
-        let _ = writeln!(out, "{pad}    if (prpl_uline_open(&{rdr}, {pc})) {{");
+        let _ = writeln!(out, "{pad}    if ({open_expr}) {{");
         let _ = writeln!(out, "{pad}        prpl_utext_t prpl_uv_{var};");
         let _ = writeln!(
             out,

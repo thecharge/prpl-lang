@@ -492,7 +492,7 @@ range	true	true	true	false	fn(start: int, end: int): int[]
 read	true	true	false	false	fn(path: text): Data or IoError
 read_chunks	true	true	false	false	fn(path: text, chunk_bytes: int): stream<text> or IoError
 read_line	true	true	false	false	fn(file?: File): text or IoError
-read_lines	true	true	false	false	fn(path: text): stream<text> or IoError
+read_lines	true	true	false	false	fn(path: text, shard?: int, total_shards?: int): stream<text> or IoError
 regex.find_all	true	true	false	false	regex.find_all(pattern: text, text: text): text[]
 regex.is_match	true	true	false	false	regex.is_match(pattern: text, text: text): bool
 regex.is_match_i	true	true	false	false	regex.is_match_i(pattern: text, text: text): bool

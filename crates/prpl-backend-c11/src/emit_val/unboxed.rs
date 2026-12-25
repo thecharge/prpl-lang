@@ -526,14 +526,19 @@ pub(super) fn emit_native_body(
         }
         let _ = writeln!(out, "    (void)prpl_uv_{pname};");
     }
-    if sig.allocates_locals {
+    let needs_mark = sig.allocates_locals
+        && !matches!(
+            sig.ret,
+            UTy::Text | UTy::IntList | UTy::FloatList | UTy::BoolList | UTy::TextList
+        );
+    if needs_mark {
         let _ = writeln!(out, "    prpl_arena_mark_t _umark = prpl_arena_save();");
     }
     let mut env: BTreeMap<String, UTy> = sig.params.iter().cloned().collect();
     let mut ctx = UEmitCtx {
         sigs: all_sigs,
         ret: sig.ret,
-        has_mark: sig.allocates_locals,
+        has_mark: needs_mark,
         has_cd: needs_cd,
         mut_scalars,
         tmp_id: 0,
@@ -544,7 +549,7 @@ pub(super) fn emit_native_body(
     out.push_str(&ctx.declarations);
     out.push_str(&body);
     ctx.emit_writebacks(out, "    ");
-    if sig.allocates_locals {
+    if needs_mark {
         let _ = writeln!(out, "    prpl_arena_rewind(_umark);");
     }
     if needs_cd {
