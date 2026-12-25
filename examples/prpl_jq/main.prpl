@@ -705,7 +705,7 @@ fn run_stream_file<B>(path: text, o: JqOpts, vars: B): RunSummary {
         }
     } else {
         for chunk in read_chunks(path, 65536) or exit `cannot read {path}` {
-            let packed = process_ndjson_chunk(chunk, o.filter, o.raw_output)
+            let packed = process_ndjson_chunk(chunk, o.filter, o.raw_output) or exit `stage jq failed`
             emitted += packed_abs(packed)
             last_truthy = packed_truthy(packed, last_truthy)
         }

@@ -37,7 +37,8 @@ fn consume(path: text) {
     for chunk in read_chunks(path, 65536) or exit `cannot open stations` {
         let ok = mem.limit(16<MB>) {
             assert(chunk.byte_len <= 65536, `station row exceeds input window`)
-            aggregate(totals, ingest(frame.group_fixed(chunk, `;`, 1)))
+            let groups = ingest(frame.group_fixed(chunk, `;`, 1)) or exit `stage ingest failed`
+            let _ = aggregate(totals, groups) or exit `stage aggregate failed`
             return true
         } or exit `input chunk exceeded memory budget`
         assert(ok)

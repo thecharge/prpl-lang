@@ -458,7 +458,7 @@ fn run_stage_loop(o: GrepOpts, files: list < text >, show_fn: bool, i: int, acc:
         return 1
     }
     let f = files[i]
-    let m = search_one_file(o, f, show_fn)
+    let m = search_one_file(o, f, show_fn) or exit `stage grep failed`
     report_stage_file(o, f, m, show_fn)
     return run_stage_loop(o, files, show_fn, i + 1, acc + m)
 }
