@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 310" font-family="Inter, system-ui, sans-serif">
+<rect width="980" height="310" fill="#303337" rx="4" stroke="#525558" stroke-width="1"/>
+<text x="24" y="32" fill="#f3f5f6" font-size="16" font-weight="700">Peak RSS Memory Consumption (MiB, Lower = Less RAM)</text>
+<text x="24" y="50" fill="#b9babb" font-size="11.5">Measured via /usr/bin/time -v (Max Resident Set Size). Left: W1 605 MiB Ingest (log scale). Right: W5 Edge Floor.</text>
+<rect x="20" y="66" width="460" height="224" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
+<text x="34" y="88" fill="#f3f5f6" font-size="13" font-weight="600">W1: 605 MiB NDJSON Ingest Peak RSS (log scale)</text>
+<rect x="500" y="66" width="460" height="224" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
+<text x="514" y="88" fill="#f3f5f6" font-size="13" font-weight="600">W5: Edge Binary Peak RSS Floor (MiB)</text>
+<text x="34" y="116" fill="#d3d6d5" font-size="11" font-weight="400">C (GCC)</text>
+<rect x="115" y="106" width="226" height="12" fill="#b9babb" rx="2"/>
+<text x="364" y="116" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">606.63 MiB</text>
+<text x="514" y="116" fill="#d3d6d5" font-size="11" font-weight="400">C (GCC)</text>
+<rect x="595" y="106" width="135" height="12" fill="#b9babb" rx="2"/>
+<text x="844" y="116" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.24 MiB</text>
+<text x="34" y="141" fill="#d3d6d5" font-size="11" font-weight="400">Rust</text>
+<rect x="115" y="131" width="226" height="12" fill="#cf8e72" rx="2"/>
+<text x="364" y="141" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">607.17 MiB</text>
+<text x="514" y="141" fill="#d3d6d5" font-size="11" font-weight="400">Rust</text>
+<rect x="595" y="131" width="213" height="12" fill="#cf8e72" rx="2"/>
+<text x="844" y="141" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.95 MiB</text>
+<text x="34" y="166" fill="#d3d6d5" font-size="11" font-weight="400">Zig</text>
+<rect x="115" y="156" width="227" height="12" fill="#e5c07b" rx="2"/>
+<text x="364" y="166" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">609.10 MiB</text>
+<text x="514" y="166" fill="#d3d6d5" font-size="11" font-weight="400">Zig</text>
+<rect x="595" y="156" width="193" height="12" fill="#e5c07b" rx="2"/>
+<text x="844" y="166" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.77 MiB</text>
+<text x="34" y="191" fill="#d3d6d5" font-size="11" font-weight="400">C3</text>
+<rect x="115" y="181" width="226" height="12" fill="#97c4cf" rx="2"/>
+<text x="364" y="191" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">606.96 MiB</text>
+<text x="514" y="191" fill="#d3d6d5" font-size="11" font-weight="400">C3</text>
+<rect x="595" y="181" width="164" height="12" fill="#97c4cf" rx="2"/>
+<text x="844" y="191" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.51 MiB</text>
+<text x="34" y="216" fill="#d3d6d5" font-size="11" font-weight="400">Odin</text>
+<rect x="115" y="206" width="227" height="12" fill="#8caeaf" rx="2"/>
+<text x="364" y="216" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">607.32 MiB</text>
+<text x="514" y="216" fill="#d3d6d5" font-size="11" font-weight="400">Odin</text>
+<rect x="595" y="206" width="201" height="12" fill="#8caeaf" rx="2"/>
+<text x="844" y="216" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.85 MiB</text>
+<text x="34" y="241" fill="#f3f5f6" font-size="11" font-weight="700">PRPL</text>
+<rect x="115" y="231" width="24" height="12" fill="#f8bb5c" rx="2"/>
+<text x="364" y="241" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">  0.26 MiB</text>
+<text x="514" y="241" fill="#f3f5f6" font-size="11" font-weight="700">PRPL</text>
+<rect x="595" y="231" width="28" height="12" fill="#f8bb5c" rx="2"/>
+<text x="844" y="241" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace"> 0.26 MiB</text>
+<text x="34" y="266" fill="#d3d6d5" font-size="11" font-weight="400">Blood</text>
+<rect x="115" y="256" width="227" height="12" fill="#ee8f7d" rx="2"/>
+<text x="364" y="266" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">607.30 MiB</text>
+<text x="514" y="266" fill="#d3d6d5" font-size="11" font-weight="400">Blood</text>
+<rect x="595" y="256" width="187" height="12" fill="#ee8f7d" rx="2"/>
+<text x="844" y="266" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.72 MiB</text>
+</svg>
