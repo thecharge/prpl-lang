@@ -39,8 +39,13 @@ static __attribute__((noinline, cold)) int64_t pv_resolve_idx_slow(int64_t idx, 
 }
 
 static inline int64_t pv_resolve_idx(int64_t idx, int64_t len, int line) {
+#if defined(__GNUC__) || defined(__clang__)
+    if (__builtin_expect((uint64_t)idx < (uint64_t)len, 1))
+        return idx;
+#else
     if ((uint64_t)idx < (uint64_t)len)
         return idx;
+#endif
     return pv_resolve_idx_slow(idx, len, line);
 }
 
