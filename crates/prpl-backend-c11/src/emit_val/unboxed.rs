@@ -428,7 +428,8 @@ fn check_call(
         ("len", [UTy::IntList | UTy::FloatList | UTy::BoolList | UTy::TextList | UTy::Text])
         | ("div", [UTy::Int, UTy::Int])
         | ("int", [UTy::Int | UTy::Float])
-        | ("abs", [UTy::Int]) => Some(UTy::Int),
+        | ("abs", [UTy::Int])
+        | ("now_ns", []) => Some(UTy::Int),
         ("float" | "sqrt", [UTy::Int | UTy::Float]) | ("abs", [UTy::Float]) => Some(UTy::Float),
         ("fill", [UTy::Int, UTy::Int]) => {
             *allocs = true;
@@ -508,8 +509,11 @@ pub(super) fn emit_native_body(
     all_sigs: &BTreeMap<String, UnboxedSig>,
     external: bool,
 ) {
+    let needs_cd = lists::calls_user_fn(&f.body, all_sigs);
     let _ = writeln!(out, "{} {{", signature(&f.name, sig, external));
-    let _ = writeln!(out, "    size_t _prpl_cd = prpl_call_enter(1);");
+    if needs_cd {
+        let _ = writeln!(out, "    size_t _prpl_cd = prpl_call_enter(1);");
+    }
     let mut mut_scalars = Vec::new();
     for (idx, (pname, pty)) in sig.params.iter().enumerate() {
         if sig.is_mut_scalar(idx) {
@@ -530,6 +534,7 @@ pub(super) fn emit_native_body(
         sigs: all_sigs,
         ret: sig.ret,
         has_mark: sig.allocates_locals,
+        has_cd: needs_cd,
         mut_scalars,
         tmp_id: 0,
         declarations: String::new(),
@@ -542,7 +547,9 @@ pub(super) fn emit_native_body(
     if sig.allocates_locals {
         let _ = writeln!(out, "    prpl_arena_rewind(_umark);");
     }
-    let _ = writeln!(out, "    g_prpl_call_depth = _prpl_cd;");
+    if needs_cd {
+        let _ = writeln!(out, "    g_prpl_call_depth = _prpl_cd;");
+    }
     match sig.ret {
         UTy::Int => {
             let _ = writeln!(out, "    return INT64_C(0);");
@@ -566,6 +573,7 @@ pub(super) struct UEmitCtx<'a> {
     sigs: &'a BTreeMap<String, UnboxedSig>,
     ret: UTy,
     has_mark: bool,
+    has_cd: bool,
     mut_scalars: Vec<String>,
     tmp_id: usize,
 }
@@ -608,7 +616,9 @@ impl UEmitCtx<'_> {
             if self.has_mark {
                 let _ = writeln!(out, "{pad}prpl_arena_rewind(_umark);");
             }
-            let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
+            if self.has_cd {
+                let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
+            }
             let _ = writeln!(out, "{pad}return;");
             return;
         };
@@ -627,7 +637,9 @@ impl UEmitCtx<'_> {
                 let _ = writeln!(out, "{pad}{} {t} = {ac};", pty.c_type());
                 tmps.push(t);
             }
-            let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
+            if self.has_cd {
+                let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
+            }
             let _ = writeln!(
                 out,
                 "{pad}return prpl_ufn_{}({});",
@@ -643,7 +655,9 @@ impl UEmitCtx<'_> {
         if self.has_mark {
             let _ = writeln!(out, "{pad}prpl_arena_rewind(_umark);");
         }
-        let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
+        if self.has_cd {
+            let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
+        }
         let _ = writeln!(out, "{pad}return {rv};");
     }
 
@@ -858,6 +872,7 @@ impl UEmitCtx<'_> {
                 format!("prpl_uvec_f64_fill({}, {})", cargs[0].0, cargs[1].0),
                 UTy::FloatList,
             ),
+            "now_ns" => ("pv_monotonic_now_ns()".to_owned(), UTy::Int),
             "fill" => (
                 format!("prpl_uvec_i64_fill({}, {})", cargs[0].0, cargs[1].0),
                 UTy::IntList,
@@ -882,23 +897,6 @@ impl UEmitCtx<'_> {
         }
     }
 
-    fn unary_code(op: UnaryOp, ic: &str, it: UTy, line: usize) -> String {
-        match op {
-            UnaryOp::Neg if it == UTy::Int => format!("prpl_neg_i64({ic}, {line})"),
-            UnaryOp::Neg => format!("(-({ic}))"),
-            UnaryOp::Not => format!("(!({ic}))"),
-            UnaryOp::Complement => format!("prpl_pattern(~(uint64_t)({ic}))"),
-        }
-    }
-
-    fn emit_len_code(code: &str, ty: UTy) -> (String, UTy) {
-        if ty == UTy::Text {
-            (format!("((int64_t)prpl_utf8_len(({code}).ptr))"), UTy::Int)
-        } else {
-            (format!("({code}).len"), UTy::Int)
-        }
-    }
-
     fn emit_leaf_expr(expr: &PirExpr, env: &BTreeMap<String, UTy>) -> Option<(String, UTy)> {
         match expr {
             PirExpr::Int(n) => Some((crate::emit_val_ext::integer_literal(*n), UTy::Int)),
@@ -915,7 +913,7 @@ impl UEmitCtx<'_> {
             )),
             PirExpr::Field { base, field, .. } if field == "len" => {
                 let ty = env.get(base).copied().unwrap_or(UTy::IntList);
-                Some(Self::emit_len_code(&format!("prpl_uv_{base}"), ty))
+                Some(lists::emit_len_code(&format!("prpl_uv_{base}"), ty))
             }
             _ => None,
         }
@@ -936,7 +934,7 @@ impl UEmitCtx<'_> {
                 line,
             } => {
                 let (ic, it) = self.emit_expr(inner, env);
-                (Self::unary_code(*op, &ic, it, *line), it)
+                (lists::unary_code(*op, &ic, it, *line), it)
             }
             PirExpr::Binary {
                 op,
@@ -958,7 +956,7 @@ impl UEmitCtx<'_> {
             }
             PirExpr::FieldExpr { base, field, .. } if field == "len" => {
                 let (oc, ot) = self.emit_expr(base, env);
-                Self::emit_len_code(&oc, ot)
+                lists::emit_len_code(&oc, ot)
             }
             PirExpr::Index {
                 base, index, line, ..

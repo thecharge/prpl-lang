@@ -17,7 +17,8 @@ impl Reads<'_> {
     fn call(&mut self, callee: &str, args: &[PirExpr]) -> Result<(), ()> {
         let Some(f) = self.module.functions.iter().find(|f| f.name == callee) else {
             return match callee {
-                "int" | "float" | "sqrt" | "dot_i8" | "norm2_i8" | "abs" | "div" | "len" => Ok(()),
+                "int" | "float" | "sqrt" | "dot_i8" | "norm2_i8" | "abs" | "div" | "len"
+                | "fill" | "now_ns" => Ok(()),
                 _ => Err(()),
             };
         };
@@ -162,7 +163,18 @@ impl Visitor for Reads<'_> {
                         | ("array", "quantize_sq8")
                         | ("queue", "ring" | "push")
                         | ("regex", "is_match")
-                        | ("bits", "and" | "or" | "xor" | "not" | "shl" | "shr")
+                        | (
+                            "bits",
+                            "and"
+                                | "or"
+                                | "xor"
+                                | "not"
+                                | "shl"
+                                | "shr"
+                                | "wrap_add"
+                                | "wrap_sub"
+                                | "wrap_mul"
+                        )
                         | (_, "contains" | "push" | "split" | "replace")
                 ) {
                     return Err(());

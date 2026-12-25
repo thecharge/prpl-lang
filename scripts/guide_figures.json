@@ -45,7 +45,7 @@
     "question": "What does the installer check before running the compiler?",
     "diagram": "7a1e2b06f06889b813404e91f25cce26430bc11eb7ce503b6b9e20bc0c846537",
     "sources": {
-      "scripts/install.sh": "76342bfdb8fa78611c52f46fafe4c49a45a7cecc93ca8290382233018a689cff",
+      "scripts/install.sh": "e2006219daf59204b9b9301efefa33b01bb6788420e265478e571c429e2d68c7",
       "scripts/verify_linux_archive.sh": "ce9bb0f0fd9a7748508f9e259c154d05dfae080a9c62417f5ddfdef7212446e2"
     }
   },

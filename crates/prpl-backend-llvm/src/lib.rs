@@ -369,11 +369,21 @@ pub fn compile_native_source(
     out_bin: &Path,
     opts: &LlvmOptConfig,
 ) -> Result<NativeOptReport, String> {
-    artifact::build(out_bin, |c_path, out_bin| {
+    let flags = opts.native_flags();
+    let cache_key = hex_sha256(format!("llvm-cas-v1\0{}\0{c_src}", flags.join(" ")).as_bytes());
+    if prpl_backend_c11::cas_cache::try_restore_cached_binary(&cache_key, out_bin)
+        && let Ok(bytes) = fs::read(out_bin)
+    {
+        return Ok(NativeOptReport {
+            binary_bytes: bytes.len(),
+            sha256: hex_sha256(&bytes),
+            flags,
+        });
+    }
+    let report = artifact::build(out_bin, |c_path, out_bin| {
         fs::write(c_path, c_src)
             .map_err(|e| format!(prpl_diag::error_text!(write_optimized_source), e))?;
 
-        let flags = opts.native_flags();
         let out = toolchain::command("zig")
             .map_err(|e| format!(prpl_diag::error_text!(invoke_optimizing_compiler), e))?
             .arg("cc")
@@ -396,9 +406,11 @@ pub fn compile_native_source(
         Ok(NativeOptReport {
             binary_bytes: bytes.len(),
             sha256: hex_sha256(&bytes),
-            flags,
+            flags: flags.clone(),
         })
-    })
+    })?;
+    prpl_backend_c11::cas_cache::store_cached_binary(&cache_key, out_bin);
+    Ok(report)
 }
 
 /// Emit vectorized assembly for a pure array-math C kernel targeting `isa`

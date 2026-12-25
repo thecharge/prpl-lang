@@ -19,7 +19,7 @@ Download the Linux archive, `install.sh`, and `SHA256SUMS.txt` from the same rel
 Open a shell in the download directory.
 
 ```bash
-bash install.sh --archive prpl-v1.0.0-alpha.8-linux-x86_64.tar.gz
+bash install.sh --archive prpl-v1.0.0-alpha.8.1-linux-x86_64.tar.gz
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
@@ -28,8 +28,8 @@ export PATH="$HOME/.local/bin:$PATH"
 For individual tools, download the corresponding archives from the same release. Extract them in your download directory.
 
 ```bash
-tar -xzf prpl-jq-v1.0.0-alpha.8-linux-x86_64.tar.gz
-tar -xzf prpl-grep-v1.0.0-alpha.8-linux-x86_64.tar.gz
+tar -xzf prpl-jq-v1.0.0-alpha.8.1-linux-x86_64.tar.gz
+tar -xzf prpl-grep-v1.0.0-alpha.8.1-linux-x86_64.tar.gz
 ```
 
 ### Rootless OCI Toolchain Container
@@ -37,8 +37,8 @@ tar -xzf prpl-grep-v1.0.0-alpha.8-linux-x86_64.tar.gz
 Install Docker. Run these commands from the PRPL source checkout.
 
 ```bash
-docker build -f packaging/Dockerfile.toolchain -t prpl-toolchain:1.0.0-alpha.8 .
-docker run --rm prpl-toolchain:1.0.0-alpha.8 --version
+docker build -f packaging/Dockerfile.toolchain -t prpl-toolchain:1.0.0-alpha.8.1 .
+docker run --rm prpl-toolchain:1.0.0-alpha.8.1 --version
 ```
 
 The toolchain container runs as non-root user `10001:10001`. It includes `gcc` for native builds out of the box.
@@ -47,8 +47,8 @@ The toolchain container runs as non-root user `10001:10001`. It includes `gcc` f
 
 | Platform | Manifest Path | Status |
 | :--- | :--- | :--- |
-| Linux x86_64 Tarball + `install.sh` | `dist/prpl-v1.0.0-alpha.8-linux-x86_64.tar.gz` | Shipped |
-| Browser WASM Bundle | `dist/prpl-v1.0.0-alpha.8-wasm-bundle.tar.gz` | Shipped |
+| Linux x86_64 Tarball + `install.sh` | `dist/prpl-v1.0.0-alpha.8.1-linux-x86_64.tar.gz` | Shipped |
+| Browser WASM Bundle | `dist/prpl-v1.0.0-alpha.8.1-wasm-bundle.tar.gz` | Shipped |
 | OCI Toolchain Container | `packaging/Dockerfile.toolchain` | Shipped |
 | Debian / Ubuntu APT | `packaging/apt/control` | Package spec |
 | Homebrew (macOS & Linux) | `packaging/homebrew/prpl.rb` | Template |

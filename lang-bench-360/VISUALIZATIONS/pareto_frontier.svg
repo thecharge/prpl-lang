@@ -1,45 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 460" font-family="Inter, system-ui, sans-serif">
-<rect width="820" height="460" fill="#0f172a" rx="12"/>
-<text x="28" y="34" fill="#f8fafc" font-size="17" font-weight="700">Pareto Frontier: LLM Token Cost vs. Composite (Performance + Assurance)</text>
-<rect x="80" y="60" width="680" height="330" fill="#1e293b" rx="6"/>
-<text x="420" y="444" fill="#cbd5e1" font-size="12" text-anchor="middle">Total LLM Tokens Spent (Input + Output, lower is cheaper)</text>
-<text x="24" y="225" fill="#cbd5e1" font-size="12" text-anchor="middle" transform="rotate(-90 24 225)">Composite Score (50% Perf + 50% Assurance)</text>
-<line x1="203.6" y1="60" x2="203.6" y2="390" stroke="#334155" stroke-dasharray="3,3"/>
-<text x="203.6" y="408" fill="#94a3b8" font-size="10.5" text-anchor="middle">2k</text>
-<line x1="327.3" y1="60" x2="327.3" y2="390" stroke="#334155" stroke-dasharray="3,3"/>
-<text x="327.3" y="408" fill="#94a3b8" font-size="10.5" text-anchor="middle">4k</text>
-<line x1="450.9" y1="60" x2="450.9" y2="390" stroke="#334155" stroke-dasharray="3,3"/>
-<text x="450.9" y="408" fill="#94a3b8" font-size="10.5" text-anchor="middle">6k</text>
-<line x1="574.5" y1="60" x2="574.5" y2="390" stroke="#334155" stroke-dasharray="3,3"/>
-<text x="574.5" y="408" fill="#94a3b8" font-size="10.5" text-anchor="middle">8k</text>
-<line x1="698.2" y1="60" x2="698.2" y2="390" stroke="#334155" stroke-dasharray="3,3"/>
-<text x="698.2" y="408" fill="#94a3b8" font-size="10.5" text-anchor="middle">10k</text>
-<line x1="80" y1="324.0" x2="760" y2="324.0" stroke="#334155" stroke-dasharray="3,3"/>
-<text x="70" y="328.0" fill="#94a3b8" font-size="10.5" text-anchor="end">2</text>
-<line x1="80" y1="258.0" x2="760" y2="258.0" stroke="#334155" stroke-dasharray="3,3"/>
-<text x="70" y="262.0" fill="#94a3b8" font-size="10.5" text-anchor="end">4</text>
-<line x1="80" y1="192.0" x2="760" y2="192.0" stroke="#334155" stroke-dasharray="3,3"/>
-<text x="70" y="196.0" fill="#94a3b8" font-size="10.5" text-anchor="end">6</text>
-<line x1="80" y1="126.0" x2="760" y2="126.0" stroke="#334155" stroke-dasharray="3,3"/>
-<text x="70" y="130.0" fill="#94a3b8" font-size="10.5" text-anchor="end">8</text>
-<line x1="80" y1="60.0" x2="760" y2="60.0" stroke="#334155" stroke-dasharray="3,3"/>
-<text x="70" y="64.0" fill="#94a3b8" font-size="10.5" text-anchor="end">10</text>
-<circle cx="450.9" cy="177.2" r="8" fill="#64748b" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
-<text x="463.9" y="181.2" fill="#f1f5f9" font-size="11.5" font-weight="600">C (GCC) (1 iters)</text>
-<circle cx="512.7" cy="97.9" r="8" fill="#ea580c" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
-<text x="525.7" y="101.9" fill="#f1f5f9" font-size="11.5" font-weight="600">Rust (1 iters)</text>
-<circle cx="506.5" cy="139.2" r="10" fill="#0891b2" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
-<text x="521.5" y="143.2" fill="#f1f5f9" font-size="11.5" font-weight="600">Odin (2 iters)</text>
-<circle cx="568.4" cy="124.3" r="12" fill="#2563eb" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
-<text x="585.4" y="128.3" fill="#f1f5f9" font-size="11.5" font-weight="600">C3 (3 iters)</text>
-<circle cx="648.7" cy="129.3" r="12" fill="#eab308" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
-<text x="665.7" y="133.3" fill="#f1f5f9" font-size="11.5" font-weight="600">Zig (3 iters)</text>
-<circle cx="636.4" cy="102.9" r="10" fill="#dc2626" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
-<text x="651.4" y="106.9" fill="#f1f5f9" font-size="11.5" font-weight="600">Blood (2 iters)</text>
-<circle cx="704.4" cy="99.6" r="14" fill="#9333ea" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
-<text x="723.4" y="103.6" fill="#f1f5f9" font-size="11.5" font-weight="600">PRPL (4 iters)</text>
-<circle cx="284.0" cy="261.3" r="10" fill="#db2777" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
-<text x="299.0" y="265.3" fill="#f1f5f9" font-size="11.5" font-weight="600">Koru* (2 iters)</text>
-<circle cx="290.2" cy="226.7" r="8" fill="#059669" fill-opacity="0.85" stroke="#f8fafc" stroke-width="1.5"/>
-<text x="303.2" y="230.7" fill="#f1f5f9" font-size="11.5" font-weight="600">Rattle* (1 iters)</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 440" font-family="Inter, system-ui, sans-serif">
+<rect width="840" height="440" fill="#303337" rx="4" stroke="#525558" stroke-width="1"/>
+<text x="24" y="34" fill="#f3f5f6" font-size="16" font-weight="700">Pareto Frontier: LLM Token Cost vs. Composite (Perf + Assurance)</text>
+<rect x="80" y="56" width="700" height="320" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
+<text x="430" y="426" fill="#d3d6d5" font-size="11.5" text-anchor="middle">Total LLM Tokens Spent (Input + Output, lower is cheaper)</text>
+<text x="22" y="216" fill="#d3d6d5" font-size="11.5" text-anchor="middle" transform="rotate(-90 22 216)">Composite Score (50% Perf + 50% Assurance)</text>
+<line x1="201.7" y1="56" x2="201.7" y2="376" stroke="#525558" stroke-dasharray="3,3"/>
+<text x="201.7" y="394" fill="#b9babb" font-size="10.5" text-anchor="middle">2k</text>
+<line x1="323.5" y1="56" x2="323.5" y2="376" stroke="#525558" stroke-dasharray="3,3"/>
+<text x="323.5" y="394" fill="#b9babb" font-size="10.5" text-anchor="middle">4k</text>
+<line x1="445.2" y1="56" x2="445.2" y2="376" stroke="#525558" stroke-dasharray="3,3"/>
+<text x="445.2" y="394" fill="#b9babb" font-size="10.5" text-anchor="middle">6k</text>
+<line x1="567.0" y1="56" x2="567.0" y2="376" stroke="#525558" stroke-dasharray="3,3"/>
+<text x="567.0" y="394" fill="#b9babb" font-size="10.5" text-anchor="middle">8k</text>
+<line x1="688.7" y1="56" x2="688.7" y2="376" stroke="#525558" stroke-dasharray="3,3"/>
+<text x="688.7" y="394" fill="#b9babb" font-size="10.5" text-anchor="middle">10k</text>
+<line x1="80" y1="312.0" x2="780" y2="312.0" stroke="#525558" stroke-dasharray="3,3"/>
+<text x="70" y="316.0" fill="#b9babb" font-size="10.5" text-anchor="end">2</text>
+<line x1="80" y1="248.0" x2="780" y2="248.0" stroke="#525558" stroke-dasharray="3,3"/>
+<text x="70" y="252.0" fill="#b9babb" font-size="10.5" text-anchor="end">4</text>
+<line x1="80" y1="184.0" x2="780" y2="184.0" stroke="#525558" stroke-dasharray="3,3"/>
+<text x="70" y="188.0" fill="#b9babb" font-size="10.5" text-anchor="end">6</text>
+<line x1="80" y1="120.0" x2="780" y2="120.0" stroke="#525558" stroke-dasharray="3,3"/>
+<text x="70" y="124.0" fill="#b9babb" font-size="10.5" text-anchor="end">8</text>
+<line x1="80" y1="56.0" x2="780" y2="56.0" stroke="#525558" stroke-dasharray="3,3"/>
+<text x="70" y="60.0" fill="#b9babb" font-size="10.5" text-anchor="end">10</text>
+<circle cx="445.2" cy="172.8" r="7.8" fill="#b9babb" fill-opacity="0.88" stroke="#f3f5f6" stroke-width="1.2"/>
+<text x="458.0" y="176.8" fill="#f3f5f6" font-size="11" font-weight="600">C (GCC) (6.3)</text>
+<circle cx="506.1" cy="94.4" r="7.8" fill="#cf8e72" fill-opacity="0.88" stroke="#f3f5f6" stroke-width="1.2"/>
+<text x="518.9" y="98.4" fill="#f3f5f6" font-size="11" font-weight="600">Rust (8.8)</text>
+<circle cx="500.0" cy="134.4" r="9.6" fill="#8caeaf" fill-opacity="0.88" stroke="#f3f5f6" stroke-width="1.2"/>
+<text x="514.6" y="138.4" fill="#f3f5f6" font-size="11" font-weight="600">Odin (7.5)</text>
+<circle cx="560.9" cy="120.0" r="11.4" fill="#97c4cf" fill-opacity="0.88" stroke="#f3f5f6" stroke-width="1.2"/>
+<text x="577.3" y="124.0" fill="#f3f5f6" font-size="11" font-weight="600">C3 (8.0)</text>
+<circle cx="640.0" cy="126.4" r="11.4" fill="#e5c07b" fill-opacity="0.88" stroke="#f3f5f6" stroke-width="1.2"/>
+<text x="656.4" y="130.4" fill="#f3f5f6" font-size="11" font-weight="600">Zig (7.8)</text>
+<circle cx="627.8" cy="99.2" r="9.6" fill="#ee8f7d" fill-opacity="0.88" stroke="#f3f5f6" stroke-width="1.2"/>
+<text x="642.4" y="103.2" fill="#f3f5f6" font-size="11" font-weight="600">Blood (8.7)</text>
+<circle cx="694.8" cy="80.0" r="13.2" fill="#f8bb5c" fill-opacity="0.88" stroke="#f3f5f6" stroke-width="1.2"/>
+<text x="713.0" y="84.0" fill="#f3f5f6" font-size="11" font-weight="600">PRPL (9.2)</text>
+<circle cx="280.9" cy="251.2" r="9.6" fill="#a79bc8" fill-opacity="0.88" stroke="#f3f5f6" stroke-width="1.2"/>
+<text x="295.5" y="255.2" fill="#f3f5f6" font-size="11" font-weight="600">Koru* (3.9)</text>
+<circle cx="287.0" cy="217.6" r="7.8" fill="#7aa89f" fill-opacity="0.88" stroke="#f3f5f6" stroke-width="1.2"/>
+<text x="299.8" y="221.6" fill="#f3f5f6" font-size="11" font-weight="600">Rattle* (5.0)</text>
 </svg>

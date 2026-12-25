@@ -64,6 +64,16 @@ def _fmt_footprint(workload: dict, lid: str) -> str:
     return f"{best.get('median_ms', 0):.2f} ms · {kib:.0f} KiB · {rss:.2f} MiB"
 
 
+def _fmt_rss(workloads: dict, lid: str) -> str:
+    w1 = (workloads.get("w1_ingest", {}).get(lid) or {}).get("optimized") or {}
+    w5 = (workloads.get("w5_edge", {}).get(lid) or {}).get("optimized") or {}
+    if w1.get("status") != "ok" and w5.get("status") != "ok":
+        return "blocked"
+    r1 = f"{w1['peak_rss_kib'] / 1024.0:.2f} MiB" if w1.get("status") == "ok" else "—"
+    r5 = f"{w5['peak_rss_kib'] / 1024.0:.2f} MiB" if w5.get("status") == "ok" else "—"
+    return f"{r1} / {r5}"
+
+
 def _row_html(lid: str, info: dict, workloads: dict) -> str:
     name = escape(str(info.get("name", lid)))
     compiler = escape(str(info.get("compiler", "")).split("\n")[0][:42])
@@ -78,6 +88,7 @@ def _row_html(lid: str, info: dict, workloads: dict) -> str:
         _fmt_pair(workloads.get("w3_ledger", {}), lid),
         _fmt_pair(workloads.get("w4_concurrent", {}), lid),
         _fmt_footprint(workloads.get("w5_edge", {}), lid),
+        _fmt_rss(workloads, lid),
         f"<small>{note}</small>",
     ]
     return "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
@@ -113,6 +124,7 @@ def section(root: Path) -> str:
             <th>W3 Ledger (1M tx)</th>
             <th>W4 Concurrent (4M ops)</th>
             <th>W5 Cold / Size / RSS</th>
+            <th>Peak RSS (W1 / W5)</th>
             <th>Toolchain / Blocker</th>
           </tr>
         </thead>
@@ -121,4 +133,14 @@ def section(root: Path) -> str:
         </tbody>
       </table>
       </div>
+      <details class="bench-method">
+        <summary>Methodology &amp; Verification Rules</summary>
+        <ul>
+          <li><strong>Docker isolation:</strong> All 9 toolchains install and run inside one Ubuntu 24.04 container.</li>
+          <li><strong>Two-phase rule:</strong> Every language ships an idiomatic Baseline and a native-optimized Phase B binary.</li>
+          <li><strong>Timing &amp; memory:</strong> Pinned with <code>taskset -c 0-7</code>, 10+ <code>hyperfine</code> runs after warmup. Peak RSS uses <code>/usr/bin/time -v</code>.</li>
+          <li><strong>Correctness gate:</strong> Every binary must match identical golden-output hashes before timings count.</li>
+          <li><strong>Datasets:</strong> W1 = 605 MiB NDJSON (4.2M lines). W2 = 2M events. W3 = 1M txns. W4 = 4M ops. W5 = CLI cold start.</li>
+        </ul>
+      </details>
     </section>"""

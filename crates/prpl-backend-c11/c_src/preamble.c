@@ -74,7 +74,7 @@ static int64_t prpl_neg_i64(int64_t a, int line) {
     return -a;
 }
 
-static int64_t prpl_abs_i64(int64_t a, int line) {
+static inline int64_t prpl_abs_i64(int64_t a, int line) {
     if (a == INT64_MIN) {
         prpl_fault(PRPL_CODE_F002, PRPL_MSG_WHOLE_NUMBER_OVERFLOW, line);
         return 0;
@@ -82,32 +82,59 @@ static int64_t prpl_abs_i64(int64_t a, int line) {
     return a < 0 ? -a : a;
 }
 
-static int64_t prpl_add_i64(int64_t a, int64_t b, int line) {
+static inline int64_t prpl_add_i64(int64_t a, int64_t b, int line) {
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CBMC)
+    int64_t out;
+    if (__builtin_expect(__builtin_add_overflow(a, b, &out), 0)) {
+        prpl_fault(PRPL_CODE_F002, PRPL_MSG_WHOLE_NUMBER_OVERFLOW, line);
+        return 0;
+    }
+    return out;
+#else
     if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) {
         prpl_fault(PRPL_CODE_F002, PRPL_MSG_WHOLE_NUMBER_OVERFLOW, line);
         return 0;
     }
     return a + b;
+#endif
 }
 
-static int64_t prpl_sub_i64(int64_t a, int64_t b, int line) {
+static inline int64_t prpl_sub_i64(int64_t a, int64_t b, int line) {
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CBMC)
+    int64_t out;
+    if (__builtin_expect(__builtin_sub_overflow(a, b, &out), 0)) {
+        prpl_fault(PRPL_CODE_F002, PRPL_MSG_WHOLE_NUMBER_OVERFLOW, line);
+        return 0;
+    }
+    return out;
+#else
     if ((b < 0 && a > INT64_MAX + b) || (b > 0 && a < INT64_MIN + b)) {
         prpl_fault(PRPL_CODE_F002, PRPL_MSG_WHOLE_NUMBER_OVERFLOW, line);
         return 0;
     }
     return a - b;
+#endif
 }
 
-static int64_t prpl_mul_i64(int64_t a, int64_t b, int line) {
+static inline int64_t prpl_mul_i64(int64_t a, int64_t b, int line) {
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CBMC)
+    int64_t out;
+    if (__builtin_expect(__builtin_mul_overflow(a, b, &out), 0)) {
+        prpl_fault(PRPL_CODE_F002, PRPL_MSG_WHOLE_NUMBER_OVERFLOW, line);
+        return 0;
+    }
+    return out;
+#else
     if ((a > 0 && b > 0 && a > INT64_MAX / b) || (a > 0 && b < 0 && b < INT64_MIN / a) ||
         (a < 0 && b > 0 && a < INT64_MIN / b) || (a < 0 && b < 0 && a < INT64_MAX / b)) {
         prpl_fault(PRPL_CODE_F002, PRPL_MSG_WHOLE_NUMBER_OVERFLOW, line);
         return 0;
     }
     return a * b;
+#endif
 }
 
-static int64_t prpl_div_i64(int64_t a, int64_t b, int line) {
+static inline int64_t prpl_div_i64(int64_t a, int64_t b, int line) {
     if (b == 0) {
         prpl_fault(PRPL_CODE_F004, PRPL_MSG_DIVISION_BY_ZERO, line);
         return 0;
@@ -119,7 +146,7 @@ static int64_t prpl_div_i64(int64_t a, int64_t b, int line) {
     return a / b;
 }
 
-static int64_t prpl_rem_i64(int64_t a, int64_t b, int line) {
+static inline int64_t prpl_rem_i64(int64_t a, int64_t b, int line) {
     if (b == 0) {
         prpl_fault(PRPL_CODE_F004, PRPL_MSG_DIVISION_BY_ZERO, line);
         return 0;

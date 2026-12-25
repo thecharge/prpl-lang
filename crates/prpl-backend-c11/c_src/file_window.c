@@ -231,7 +231,112 @@ static prpl_val_t pv_builtin_read_chunks(int argc, const prpl_val_t *argv) {
     fr->eof_hit = false;
     return pv_stream_new(fr, sizeof(*fr), NULL, pv_file_chunks_step);
 }
+
+typedef struct {
+    FILE *fp;
+    char *buf;
+    size_t cap;
+    size_t pos;
+    size_t len;
+    bool is_stdin;
+    bool eof;
+} prpl_uline_reader_t;
+
+static bool prpl_uline_open(prpl_uline_reader_t *r, prpl_utext_t path) {
+    memset(r, 0, sizeof(*r));
+    if (!path.ptr)
+        return false;
+    r->is_stdin = (path.len == 1 && path.ptr[0] == '-');
+    r->fp = r->is_stdin ? stdin : fopen(path.ptr, "rb");
+    if (!r->fp)
+        return false;
+    r->cap = 65536u;
+    r->buf = (char *)malloc(r->cap + 1u);
+    if (!r->buf) {
+        if (!r->is_stdin)
+            fclose(r->fp);
+        r->fp = NULL;
+        return false;
+    }
+    return true;
+}
+
+static bool prpl_uline_refill(prpl_uline_reader_t *r) {
+    size_t rem = r->len - r->pos;
+    if (rem > 0 && r->pos > 0)
+        memmove(r->buf, r->buf + r->pos, rem);
+    r->pos = 0;
+    r->len = rem;
+    if (r->len == r->cap) {
+        if (r->cap >= (size_t)PRPL_MAX_RECORD_BYTES)
+            return false;
+        size_t ncap = r->cap * 2u;
+        char *nb = (char *)realloc(r->buf, ncap + 1u);
+        if (!nb)
+            return false;
+        r->buf = nb;
+        r->cap = ncap;
+    }
+    size_t got = fread(r->buf + r->len, 1u, r->cap - r->len, r->fp);
+    r->len += got;
+    if (got == 0)
+        r->eof = true;
+    return true;
+}
+
+static bool prpl_uline_next(prpl_uline_reader_t *r, prpl_utext_t *out) {
+    for (;;) {
+        if (r->pos < r->len) {
+            char *nl = (char *)memchr(r->buf + r->pos, '\n', r->len - r->pos);
+            if (nl) {
+                char *start = r->buf + r->pos;
+                size_t llen = (size_t)(nl - start);
+                r->pos = (size_t)(nl - r->buf) + 1u;
+                if (llen > 0 && start[llen - 1u] == '\r')
+                    llen--;
+                *out = (prpl_utext_t){start, (int64_t)llen};
+                return true;
+            }
+        }
+        if (r->eof) {
+            if (r->pos >= r->len)
+                return false;
+            char *start = r->buf + r->pos;
+            size_t llen = r->len - r->pos;
+            r->pos = r->len;
+            if (llen > 0 && start[llen - 1u] == '\r')
+                llen--;
+            *out = (prpl_utext_t){start, (int64_t)llen};
+            return true;
+        }
+        if (!prpl_uline_refill(r))
+            return false;
+    }
+}
+
+static void prpl_uline_close(prpl_uline_reader_t *r) {
+    if (r->buf)
+        free(r->buf);
+    if (r->fp && !r->is_stdin)
+        fclose(r->fp);
+    r->buf = NULL;
+    r->fp = NULL;
+}
 #else
+typedef struct {
+    int unused;
+} prpl_uline_reader_t;
+static bool prpl_uline_open(prpl_uline_reader_t *r, prpl_utext_t path) {
+    (void)r;
+    (void)path;
+    return false;
+}
+static bool prpl_uline_next(prpl_uline_reader_t *r, prpl_utext_t *out) {
+    (void)r;
+    (void)out;
+    return false;
+}
+static void prpl_uline_close(prpl_uline_reader_t *r) { (void)r; }
 static prpl_val_t pv_builtin_read_lines(int argc, const prpl_val_t *argv) {
     (void)argc;
     (void)argv;

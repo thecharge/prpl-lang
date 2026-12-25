@@ -12,7 +12,7 @@ This benchmark exposes clear wins and real failure modes for all 9 languages.
 | **L1 — Unit & Integration Testing** | **Rust**, **Blood**, **PRPL** | Zig, C3 | Rust (`cargo test`), Blood (`blood test`), and PRPL (`prpl test`) ship zero-config inline `test` blocks. C and Odin rely on external harnesses. |
 | **L2 — Property, Fuzzing & Sanitizers** | **Blood**, **Rust** | C/Clang | Blood integrates `--fuzz`, `--seed`, `--replay`, `--asan`, `--tsan`, and `--ubsan` inside `blood test`. Rust matches via `cargo-fuzz`, Miri, and sanitizers. |
 | **L3 — Compile-Time Contracts, Effects & Capabilities** | **PRPL**, **Blood** | C3, Rust | PRPL checks capabilities (`E015`), `mem.limit`, and complexity (`E017`) at compile time. Blood checks algebraic effects and linear ownership. C3 checks `@require`/`@ensure` and stack caps. |
-| **L4 — Formal Verification / Model Checking** | **Rattle** (research), **PRPL** (usable today) | Rust (Kani) | Rattle proves AnTT specs down to x86-64 bytes, but needs a 4–6h bootstrap. PRPL discharges Z3 SMT `prove` blocks in 81 ms out of the box. |
+| **L4 — Formal Verification / Model Checking** | **Rattle** (research), **PRPL** (usable today) | Rust (Kani) | Rattle proves AnTT specs down to x86-64 bytes, but needs a 4–6h bootstrap. PRPL discharges Z3 SMT `prove` blocks in 84 ms out of the box. |
 
 ---
 
@@ -59,19 +59,18 @@ This benchmark exposes clear wins and real failure modes for all 9 languages.
 * **Failure Modes:** Rolling nightly API shifts, no borrow checker, and 210–279 KiB binaries.
 * **Deploy / Never Deploy:** Great for game engines, simulations, and desktop tools. Avoid for untrusted protocol parsers.
 
-### PRPL (`1.0.0-alpha.8` Release Candidate)
+### PRPL (`1.0.0-alpha.8.1`)
 * **Strengths (Verified Wins):**
-  1. **#1 Cold Start (0.54 ms)** and **#1 Lowest RSS (0.26 MiB)** across every workload. Streamed 605 MiB in 0.26 MiB RAM (2,333× less memory than C).
-  2. **Near-C unboxed scalar throughput:** W3 Ledger hit **10.81 ms (92.5 Mtx/s)**. W4 hit **11.32 ms (353.4 Mops/s)**, beating Blood (`11.7 ms`) at 7× less RAM.
-  3. **Built-in Z3 SMT proofs:** `prpl prove` discharged 3 ledger conservation and bounds obligations in **81 ms**.
-  4. **Strongest Co-Design Guardrails:** Compiler checks `pkg.toml` capabilities, `mem.limit`, and `E017` complexity caps automatically.
+  1. **#1 W4 Concurrent KV (`3.58 ms` / `1,115.8 Mops/s`)** across 8 pthreads, with `5.57 ms` baseline and `0.26 MiB` RSS.
+  2. **#1 Cold Start (`0.70 ms`) and #1 Lowest RSS (`0.26 MiB`)** across every workload.
+  3. **#2 W1 Streaming Ingest (`269.89 ms` / `2,242.5 MiB/s`)** — beats Zig, C3, Odin, Rust, and Blood using 2,333× less RAM.
+  4. **W3 Ledger (`9.60 ms` / `104.1 Mtx/s`)** beats C (`9.9 ms`), Odin, and C3 while Z3 SMT proves invariants in `84 ms`.
+  5. **10–15 ms incremental builds** on both C11 and LLVM backends, plus compile-time capabilities, `mem.limit`, and `E017` caps.
 * **Failure Modes (Honest Weaknesses):**
-  1. **Bulk text parsing (W1) still trails C/Rust/Zig.**
-     W1 ran in 1,803 ms (336 MiB/s) vs 316–377 ms for Zig/C3/Rust.
-     Byte-level SIMD scanning is not yet exposed to user code.
-  2. **Share-nothing concurrency:** `for ... cap N` prevents data races and reaches 353 Mops/s. Lock-free C3 and Odin still lead at 840+ Mops/s.
+  1. **W2 Signal (`26.94 ms` vs C3 `15.58 ms`):** Still `1.7×` slower than C3/Zig on branch-heavy state updates.
+  2. **Cold compile times (`1.7–9.3 s`):** First-time native builds lag C (`50–96 ms`) and Blood (`1.2 s`).
   3. **Alpha ecosystem:** Early package catalog. Strict `E017` caps need small helper functions.
-* **Deploy / Never Deploy:** Strong for edge functions, tight-RAM streaming ETL, verified state machines, and AI-authored logic. Avoid today for raw SIMD log parsers or lock-free shared-memory engines.
+* **Deploy / Never Deploy:** Strong for memory-capped edge services, streaming ETL, concurrent pipelines, and AI-authored safety logic. Avoid today when you need a large third-party ecosystem or sub-100 ms cold builds.
 
 ### Blood (`0.0.22`)
 * **Strengths:** Biggest surprise of the suite. Delivered C/Rust speed (9.66 ms W3, 1,585 MiB/s W1) and **6–8 ms incremental builds**.

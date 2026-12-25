@@ -2,7 +2,7 @@
 use super::{UEmitCtx, UTy, UnboxedSig, check_binary_ty, check_block, check_expr, indexed_item};
 use prpl_pir::visit::{Visitor, walk_expr};
 use prpl_pir::{PirExpr, PirStmt};
-use prpl_syntax::ast::{AssignOp, BinOp};
+use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -29,6 +29,67 @@ pub(super) fn check_assign_target(
     item.accepts_assignment(op, check_expr(value, env, sigs, allocs))
 }
 
+pub(super) fn unary_code(op: UnaryOp, ic: &str, it: UTy, line: usize) -> String {
+    match op {
+        UnaryOp::Neg if it == UTy::Int => format!("prpl_neg_i64({ic}, {line})"),
+        UnaryOp::Neg => format!("(-({ic}))"),
+        UnaryOp::Not => format!("(!({ic}))"),
+        UnaryOp::Complement => format!("prpl_pattern(~(uint64_t)({ic}))"),
+    }
+}
+
+pub(super) fn emit_len_code(code: &str, ty: UTy) -> (String, UTy) {
+    if ty == UTy::Text {
+        (format!("((int64_t)prpl_utf8_len(({code}).ptr))"), UTy::Int)
+    } else {
+        (format!("({code}).len"), UTy::Int)
+    }
+}
+
+pub(super) fn read_lines_arg(iter: &PirExpr) -> Option<&PirExpr> {
+    match iter {
+        PirExpr::Call { callee, args, .. } if callee == "read_lines" && args.len() == 1 => {
+            Some(&args[0])
+        }
+        _ => None,
+    }
+}
+
+fn read_lines_body_safe(stmts: &[PirStmt], outer_env: &BTreeMap<String, UTy>) -> bool {
+    stmts.iter().all(|s| match s {
+        PirStmt::Return(_) => false,
+        PirStmt::Assign { name, .. } if outer_env.get(name) == Some(&UTy::Text) => false,
+        PirStmt::If {
+            then_body,
+            else_body,
+            ..
+        } => {
+            read_lines_body_safe(then_body, outer_env) && read_lines_body_safe(else_body, outer_env)
+        }
+        PirStmt::ForRange { body, .. }
+        | PirStmt::ForEach { body, .. }
+        | PirStmt::While { body, .. }
+        | PirStmt::Forever { body } => read_lines_body_safe(body, outer_env),
+        _ => true,
+    })
+}
+
+pub(super) fn calls_user_fn(stmts: &[PirStmt], sigs: &BTreeMap<String, UnboxedSig>) -> bool {
+    struct UserCall<'a>(&'a BTreeMap<String, UnboxedSig>);
+    impl Visitor for UserCall<'_> {
+        type Break = ();
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            if let PirExpr::Call { callee, .. } = expr
+                && self.0.contains_key(callee)
+            {
+                return Err(());
+            }
+            walk_expr(self, expr)
+        }
+    }
+    UserCall(sigs).block(stmts).is_err()
+}
+
 pub(super) fn check_for_each(
     var: &str,
     iter: &PirExpr,
@@ -37,6 +98,16 @@ pub(super) fn check_for_each(
     sigs: &BTreeMap<String, UnboxedSig>,
     allocs: &mut bool,
 ) -> bool {
+    if let Some(path_expr) = read_lines_arg(iter) {
+        if check_expr(path_expr, env, sigs, allocs) != Some(UTy::Text)
+            || !read_lines_body_safe(body, env)
+        {
+            return false;
+        }
+        let mut loop_env = env.clone();
+        loop_env.insert(var.to_owned(), UTy::Text);
+        return check_block(body, &mut loop_env, sigs, allocs);
+    }
     let Some(iter_ty) = check_expr(iter, env, sigs, allocs) else {
         return false;
     };
@@ -369,6 +440,30 @@ pub(super) fn emit_for_each(
     indent: usize,
 ) {
     let pad = "    ".repeat(indent);
+    if let Some(path_expr) = read_lines_arg(iter) {
+        let (pc, _) = ctx.emit_expr(path_expr, env);
+        let rdr = ctx.fresh("url");
+        let _ = writeln!(out, "{pad}{{");
+        let _ = writeln!(out, "{pad}    prpl_uline_reader_t {rdr};");
+        let _ = writeln!(out, "{pad}    if (prpl_uline_open(&{rdr}, {pc})) {{");
+        let _ = writeln!(out, "{pad}        prpl_utext_t prpl_uv_{var};");
+        let _ = writeln!(
+            out,
+            "{pad}        while (prpl_uline_next(&{rdr}, &prpl_uv_{var})) {{"
+        );
+        let prev = env.insert(var.to_owned(), UTy::Text);
+        ctx.emit_block(out, body, env, indent + 3);
+        if let Some(p) = prev {
+            env.insert(var.to_owned(), p);
+        } else {
+            env.remove(var);
+        }
+        let _ = writeln!(out, "{pad}        }}");
+        let _ = writeln!(out, "{pad}        prpl_uline_close(&{rdr});");
+        let _ = writeln!(out, "{pad}    }}");
+        let _ = writeln!(out, "{pad}}}");
+        return;
+    }
     let (ic, it) = ctx.emit_expr(iter, env);
     let Some((elem_ty, _)) = it.list_accessor() else {
         return;

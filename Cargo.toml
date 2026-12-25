@@ -29,7 +29,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.0.0-alpha.8"
+version = "1.0.0-alpha.8.1"
 authors = ["Radoslav Sandov"]
 edition = "2024"
 license = "MIT"
@@ -41,29 +41,29 @@ rust-version = "1.88"
 percent-encoding = "2.3"
 rustix = { version = "1.1", features = ["fs"] }
 native-tls = { version = "0.2.18", features = ["vendored"] }
-prpl-constants = { path = "crates/prpl-constants", version = "1.0.0-alpha.8" }
-prpl-config = { path = "crates/prpl-config", version = "1.0.0-alpha.8" }
-prpl-test-support = { path = "crates/prpl-test-support", version = "1.0.0-alpha.8" }
-prpl-diag = { path = "crates/prpl-diag", version = "1.0.0-alpha.8" }
-prpl-syntax = { path = "crates/prpl-syntax", version = "1.0.0-alpha.8" }
-prpl-pkg = { path = "crates/prpl-pkg", version = "1.0.0-alpha.8" }
-prpl-check = { path = "crates/prpl-check", version = "1.0.0-alpha.8" }
-prpl-expand = { path = "crates/prpl-expand", version = "1.0.0-alpha.8" }
-prpl-stdlib = { path = "crates/prpl-stdlib", version = "1.0.0-alpha.8" }
-prpl-vm = { path = "crates/prpl-vm", version = "1.0.0-alpha.8" }
-prpl-test = { path = "crates/prpl-test", version = "1.0.0-alpha.8" }
-prpl-spell = { path = "crates/prpl-spell", version = "1.0.0-alpha.8" }
-prpl-pir = { path = "crates/prpl-pir", version = "1.0.0-alpha.8" }
-prpl-backend = { path = "crates/prpl-backend", version = "1.0.0-alpha.8" }
-prpl-backend-c11 = { path = "crates/prpl-backend-c11", version = "1.0.0-alpha.8" }
-prpl-backend-llvm = { path = "crates/prpl-backend-llvm", version = "1.0.0-alpha.8" }
-prpl-backend-cranelift = { path = "crates/prpl-backend-cranelift", version = "1.0.0-alpha.8" }
-prpl-backend-gpu = { path = "crates/prpl-backend-gpu", version = "1.0.0-alpha.8" }
-prpl-backend-smt = { path = "crates/prpl-backend-smt", version = "1.0.0-alpha.8" }
-prpl-backend-wasm-lite = { path = "crates/prpl-backend-wasm-lite", version = "1.0.0-alpha.8" }
-prpl-opt = { path = "crates/prpl-opt", version = "1.0.0-alpha.8" }
-prpl-interop = { path = "crates/prpl-interop", version = "1.0.0-alpha.8" }
-prpl-lsp = { path = "crates/prpl-lsp", version = "1.0.0-alpha.8" }
+prpl-constants = { path = "crates/prpl-constants", version = "1.0.0-alpha.8.1" }
+prpl-config = { path = "crates/prpl-config", version = "1.0.0-alpha.8.1" }
+prpl-test-support = { path = "crates/prpl-test-support", version = "1.0.0-alpha.8.1" }
+prpl-diag = { path = "crates/prpl-diag", version = "1.0.0-alpha.8.1" }
+prpl-syntax = { path = "crates/prpl-syntax", version = "1.0.0-alpha.8.1" }
+prpl-pkg = { path = "crates/prpl-pkg", version = "1.0.0-alpha.8.1" }
+prpl-check = { path = "crates/prpl-check", version = "1.0.0-alpha.8.1" }
+prpl-expand = { path = "crates/prpl-expand", version = "1.0.0-alpha.8.1" }
+prpl-stdlib = { path = "crates/prpl-stdlib", version = "1.0.0-alpha.8.1" }
+prpl-vm = { path = "crates/prpl-vm", version = "1.0.0-alpha.8.1" }
+prpl-test = { path = "crates/prpl-test", version = "1.0.0-alpha.8.1" }
+prpl-spell = { path = "crates/prpl-spell", version = "1.0.0-alpha.8.1" }
+prpl-pir = { path = "crates/prpl-pir", version = "1.0.0-alpha.8.1" }
+prpl-backend = { path = "crates/prpl-backend", version = "1.0.0-alpha.8.1" }
+prpl-backend-c11 = { path = "crates/prpl-backend-c11", version = "1.0.0-alpha.8.1" }
+prpl-backend-llvm = { path = "crates/prpl-backend-llvm", version = "1.0.0-alpha.8.1" }
+prpl-backend-cranelift = { path = "crates/prpl-backend-cranelift", version = "1.0.0-alpha.8.1" }
+prpl-backend-gpu = { path = "crates/prpl-backend-gpu", version = "1.0.0-alpha.8.1" }
+prpl-backend-smt = { path = "crates/prpl-backend-smt", version = "1.0.0-alpha.8.1" }
+prpl-backend-wasm-lite = { path = "crates/prpl-backend-wasm-lite", version = "1.0.0-alpha.8.1" }
+prpl-opt = { path = "crates/prpl-opt", version = "1.0.0-alpha.8.1" }
+prpl-interop = { path = "crates/prpl-interop", version = "1.0.0-alpha.8.1" }
+prpl-lsp = { path = "crates/prpl-lsp", version = "1.0.0-alpha.8.1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 toml = "0.8"
