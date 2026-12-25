@@ -39,11 +39,23 @@ pub(super) enum CarryKind {
     Value,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RewindMode {
+    Arena,
+    Scope,
+}
+
+pub(super) struct RewindPlan {
+    pub(super) carried: BTreeMap<String, (CarryKind, usize)>,
+    pub(super) scoped: bool,
+}
+
 struct OuterMutation<'a> {
     module: &'a PirModule,
     guard_stores: bool,
     local_yield: bool,
     in_callee: bool,
+    mode: RewindMode,
     reachable: Vec<usize>,
     loop_locals: BTreeSet<String>,
     carried: BTreeMap<String, (CarryKind, usize)>,
@@ -148,6 +160,12 @@ impl Visitor for OuterMutation<'_> {
             PirExpr::Call { callee, .. } => self.call_retains(callee),
             PirExpr::MethodCall {
                 receiver, method, ..
+            } if !self.guard_stores && is_board_write(receiver, method) => {
+                self.mode = RewindMode::Scope;
+                false
+            }
+            PirExpr::MethodCall {
+                receiver, method, ..
             } if !self.guard_stores
                 && method == "push"
                 && matches!(receiver.as_ref(), PirExpr::Var(module, _) if module == "queue") =>
@@ -219,7 +237,8 @@ pub(super) fn can_rewind_loop(
     condition: Option<&PirExpr>,
     body: &[PirStmt],
 ) -> bool {
-    check_rewind(module, condition, body, false).is_some_and(|carry| carry.is_empty())
+    check_rewind(module, condition, body, false)
+        .is_some_and(|plan| plan.carried.is_empty() && !plan.scoped)
 }
 
 pub(super) fn guarded_file_loop(module: &PirModule, iter: &PirExpr, body: &[PirStmt]) -> bool {
@@ -231,17 +250,27 @@ pub(super) fn guarded_file_loop(module: &PirModule, iter: &PirExpr, body: &[PirS
         && check_rewind(module, None, body, true).is_some()
 }
 
+fn is_board_write(receiver: &PirExpr, method: &str) -> bool {
+    matches!(method, "put" | "set" | "delete" | "get_or_make")
+        && matches!(
+            receiver,
+            PirExpr::Var(name, ty)
+                if name == "board" || matches!(ty, Ty::Record(r) if r == "Board")
+        )
+}
+
 pub(super) fn check_rewind(
     module: &PirModule,
     condition: Option<&PirExpr>,
     body: &[PirStmt],
     guard_stores: bool,
-) -> Option<BTreeMap<String, (CarryKind, usize)>> {
+) -> Option<RewindPlan> {
     let mut effects = OuterMutation {
         module,
         guard_stores,
         local_yield: false,
         in_callee: false,
+        mode: RewindMode::Arena,
         reachable: Vec::new(),
         loop_locals: BTreeSet::new(),
         carried: BTreeMap::new(),
@@ -257,7 +286,10 @@ pub(super) fn check_rewind(
         }
         next += 1;
     }
-    Some(effects.carried)
+    Some(RewindPlan {
+        carried: effects.carried,
+        scoped: effects.mode == RewindMode::Scope,
+    })
 }
 
 pub(super) fn fn_needs_wrapper(f: &PirFn) -> bool {

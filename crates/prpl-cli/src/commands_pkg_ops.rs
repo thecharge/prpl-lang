@@ -262,25 +262,22 @@ fn collect_locked_deps(
             },
             other => LockedSource::from(other),
         };
-        locked_pkgs.insert(
-            identity.clone(),
-            LockedPackage {
-                identity: identity.clone(),
-                version,
-                owner,
-                license,
-                frozen: freeze_reason.is_some(),
-                freeze_reason,
-                source,
-                tree_sha256: fetched.tree_sha256,
-                artifact_sha256: fetched.artifact_sha256,
-                provenance: None,
-                capabilities: dep_manifest.capabilities.clone(),
-                memory_contract: dep_manifest.memory.clone(),
-                deps: child_deps,
-            },
-        );
-        cached_paths.insert(identity, dep_dir.clone());
+        let entry = LockedPackage {
+            identity: identity.clone(),
+            version,
+            owner,
+            license,
+            frozen: freeze_reason.is_some(),
+            freeze_reason,
+            source,
+            tree_sha256: fetched.tree_sha256,
+            artifact_sha256: fetched.artifact_sha256,
+            provenance: None,
+            capabilities: dep_manifest.capabilities.clone(),
+            memory_contract: dep_manifest.memory.clone(),
+            deps: child_deps,
+        };
+        insert_locked_package(locked_pkgs, cached_paths, &name, entry, dep_dir.clone());
         collect_locked_deps(
             lock_dir,
             &dep_dir,
@@ -293,6 +290,56 @@ fn collect_locked_deps(
         )?;
     }
     Ok(())
+}
+
+fn disambiguated_identity(name: &str, pkg: &LockedPackage, include_source: bool) -> String {
+    let base = format!("{name}@{}", pkg.version);
+    if !include_source {
+        return base;
+    }
+    let qualifier = pkg
+        .source
+        .path
+        .as_deref()
+        .or(pkg.source.git.as_deref())
+        .or(pkg.source.registry.as_deref())
+        .unwrap_or("local");
+    format!("{base}#{qualifier}")
+}
+
+fn insert_locked_package(
+    locked_pkgs: &mut BTreeMap<String, LockedPackage>,
+    cached_paths: &mut BTreeMap<String, PathBuf>,
+    name: &str,
+    mut entry: LockedPackage,
+    dep_dir: PathBuf,
+) {
+    let base_id = entry.identity.clone();
+    let prefix = format!("{base_id}.");
+    let has_collision =
+        locked_pkgs.contains_key(&base_id) || locked_pkgs.keys().any(|k| k.starts_with(&prefix));
+    if !has_collision {
+        locked_pkgs.insert(base_id.clone(), entry);
+        cached_paths.insert(base_id, dep_dir);
+        return;
+    }
+    if let Some(mut existing) = locked_pkgs.remove(&base_id) {
+        let existing_dir = cached_paths.remove(&base_id);
+        let same_ver = existing.version == entry.version;
+        existing.identity = disambiguated_identity(name, &existing, same_ver);
+        let existing_id = existing.identity.clone();
+        locked_pkgs.insert(existing_id.clone(), existing);
+        if let Some(dir) = existing_dir {
+            cached_paths.insert(existing_id, dir);
+        }
+    }
+    let mut new_id = disambiguated_identity(name, &entry, false);
+    if locked_pkgs.contains_key(&new_id) {
+        new_id = disambiguated_identity(name, &entry, true);
+    }
+    entry.identity.clone_from(&new_id);
+    locked_pkgs.insert(new_id.clone(), entry);
+    cached_paths.insert(new_id, dep_dir);
 }
 
 pub(crate) fn cmd_version(args: &[String]) -> u8 {

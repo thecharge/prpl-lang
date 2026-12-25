@@ -135,6 +135,9 @@ static prpl_val_t pv_layout_value(prpl_layout *layout, prpl_val_t value) {
     case PV_TEXT:
         value.as.s = pv_layout_string(layout, value.as.s, pv_text_bytes(value));
         break;
+    case PV_DECIMAL:
+        value.as.s = pv_layout_string(layout, value.as.s, value.as.s ? strlen(value.as.s) : 0);
+        break;
     case PV_NULL:
     case PV_INT:
     case PV_UINT:
@@ -172,7 +175,8 @@ static void pv_board_owner(prpl_board_slot *slot) {
 }
 
 static void pv_board_replace(prpl_board_slot *slot, prpl_val_t value) {
-    if (value.tag == PV_REC || value.tag == PV_LIST || value.tag == PV_TEXT || value.tag == PV_CSV)
+    if (value.tag == PV_REC || value.tag == PV_LIST || value.tag == PV_TEXT ||
+        value.tag == PV_CSV || value.tag == PV_DECIMAL)
         pv_board_owner(slot);
     slot->val = pv_store_owned(slot->owner, value);
 }

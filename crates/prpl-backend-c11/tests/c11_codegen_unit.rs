@@ -698,3 +698,61 @@ print(rec.a)
         assert!(c.contains(needle), "expected {needle} in generated C");
     }
 }
+
+#[test]
+fn plain_main_without_imports_emits_data_runtime_for_carry_and_range_guards() {
+    let carry_src = r"
+fn main() {
+    let mut xs = [0]
+    for i in 0..5 {
+        xs = [i, i + 1]
+    }
+    print(xs)
+}
+";
+    let p1 = parse(carry_src, "plain_carry.prpl");
+    assert!(p1.diags.is_empty(), "{:?}", p1.diags);
+    let c1 = emit_c11(
+        &lower_program(&p1.program, &check_program(&p1.program, "plain_carry.prpl")),
+        None,
+    )
+    .expect("emit c11");
+    assert!(c1.contains("typedef struct {\n    prpl_val_t val;\n    prpl_storage storage;"));
+
+    let range_src = r"
+fn main() {
+    let xs: int(0, 255)[] = [1, 2, 255]
+    print(xs)
+}
+";
+    let p2 = parse(range_src, "plain_range.prpl");
+    assert!(p2.diags.is_empty(), "{:?}", p2.diags);
+    let c2 = emit_c11(
+        &lower_program(&p2.program, &check_program(&p2.program, "plain_range.prpl")),
+        None,
+    )
+    .expect("emit c11");
+    assert!(c2.contains("static bool pv_in_range("));
+}
+
+#[test]
+fn board_put_loop_uses_scoped_iteration_commit() {
+    let src = r"
+use `std/board`
+let totals: Board<int> = board.open()
+for line in read_lines(`rows.txt`) {
+    let cur = board.get(totals, line) or 0
+    board.put(totals, line, cur + 1)
+}
+print(len(board.keys(totals)))
+";
+    let parsed = parse(src, "board_loop.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let pir = lower_program(
+        &parsed.program,
+        &check_program(&parsed.program, "board_loop.prpl"),
+    );
+    let c = emit_c11(&pir, None).expect("emit c11");
+    assert!(c.contains("prpl_scope_begin("), "expected scoped loop");
+    assert!(c.contains("prpl_scope_end("), "expected scoped commit");
+}

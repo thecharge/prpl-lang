@@ -89,7 +89,7 @@ crates/prpl-cli/tests/cli_p1_e2e.rs,environment,5
 crates/prpl-cli/tests/cli_p4_dev_e2e.rs,environment,1
 crates/prpl-cli/tests/cli_p7_checkpoint_resume.rs,environment,3
 crates/prpl-cli/tests/decimal_native_math_e2e.rs,environment,1
-crates/prpl-cli/tests/delivery_e2e.rs,environment,11
+crates/prpl-cli/tests/delivery_e2e.rs,environment,13
 crates/prpl-cli/tests/doc_gen_e2e.rs,environment,1
 crates/prpl-cli/tests/embedded_boards.rs,environment,6
 crates/prpl-cli/tests/generated_c11.rs,environment,3

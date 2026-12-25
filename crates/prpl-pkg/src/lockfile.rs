@@ -293,11 +293,20 @@ pub fn verify_frozen_lockfile(
                     &exp_pkg.version,
                 ));
             }
+            Some(cur_pkg) if cur_pkg.tree_sha256 != exp_pkg.tree_sha256 => {
+                diags.push(prpl_diag::lockfile::cached_tree(file, id));
+            }
             _ => {}
         }
     }
 
     for pkg in &lockfile.package {
+        if exp_map
+            .get(pkg.identity.as_str())
+            .is_some_and(|exp| exp.tree_sha256 != pkg.tree_sha256)
+        {
+            continue;
+        }
         if let Some(dir) = cached_dirs.get(&pkg.identity) {
             match hash_tree_sha256(dir) {
                 Ok(actual) if actual != pkg.tree_sha256 => {

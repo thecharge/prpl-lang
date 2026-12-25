@@ -1,4 +1,4 @@
-# PRPL 1.0.0-alpha.8.4 quick reference
+# PRPL 1.0.0-alpha.8.5 quick reference
 
 PRPL is a typed systems language by Radoslav Sandov. It uses the MIT license.
 

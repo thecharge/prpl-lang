@@ -363,3 +363,59 @@ fn prpl_check_rejects_file_access_inside_decorator() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("E015"), "expected E015 in stderr: {stderr}");
 }
+
+#[test]
+fn prpl_lock_tracks_all_same_major_versions_and_frozen_rejects_tampering() {
+    use prpl_test_support::{ManifestBuilder, TempWorkspace};
+    let project = TempWorkspace::new("lock-same-major");
+    project.write_file(
+        "deps/util_old/pkg.toml",
+        &ManifestBuilder::new("util", "1.0.0").level(1).build_toml(),
+    );
+    project.write_prpl(
+        "deps/util_old/lib.prpl",
+        "export fn tag(): int { return 1 }\n",
+    );
+    project.write_file(
+        "deps/util_new/pkg.toml",
+        &ManifestBuilder::new("util", "1.2.0").level(1).build_toml(),
+    );
+    project.write_prpl(
+        "deps/util_new/lib.prpl",
+        "export fn tag(): int { return 2 }\n",
+    );
+    project.write_manifest(
+        &ManifestBuilder::new("app", "0.1.0")
+            .level(1)
+            .dep_path("util_old", "deps/util_old")
+            .dep_path("util_new", "deps/util_new"),
+    );
+    project.write_prpl(
+        "main.prpl",
+        "use `util_old`\nuse `util_new`\nprint(util_old.tag() + util_new.tag())\n",
+    );
+    let root = project.path();
+    let lock = Command::new(env!("CARGO_BIN_EXE_prpl"))
+        .arg("lock")
+        .arg(root)
+        .output()
+        .unwrap();
+    assert!(lock.status.success(), "{lock:?}");
+    let lock_txt = fs::read_to_string(root.join("prpl.lock")).unwrap();
+    assert!(lock_txt.contains("util@1.0.0"), "{lock_txt}");
+    assert!(lock_txt.contains("util@1.2.0"), "{lock_txt}");
+    project.write_prpl(
+        "deps/util_old/lib.prpl",
+        "export fn tag(): int { return 99 }\n",
+    );
+    let frozen = Command::new(env!("CARGO_BIN_EXE_prpl"))
+        .args(["build", "--frozen"])
+        .arg(root.join("main.prpl"))
+        .arg("-o")
+        .arg(root.join("app"))
+        .output()
+        .unwrap();
+    assert_eq!(frozen.status.code(), Some(3), "{frozen:?}");
+    let stderr = String::from_utf8_lossy(&frozen.stderr);
+    assert!(stderr.contains("E033"), "expected E033 in stderr: {stderr}");
+}

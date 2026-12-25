@@ -571,14 +571,25 @@ impl<'a> ValEmitter<'a> {
             fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
                 if matches!(
                     stmt,
-                    PirStmt::ForEach { .. } | PirStmt::Defer(_) | PirStmt::MemLimit { .. }
+                    PirStmt::ForEach { .. }
+                        | PirStmt::ForRange { .. }
+                        | PirStmt::While { .. }
+                        | PirStmt::Defer(_)
+                        | PirStmt::MemLimit { .. }
+                        | PirStmt::AssignTarget { guard: Some(_), .. }
                 ) {
                     return Err(());
                 }
                 prpl_pir::visit::walk_stmt(self, stmt)
             }
             fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
-                if matches!(expr, PirExpr::As { .. } | PirExpr::CheckRange { .. }) {
+                if matches!(
+                    expr,
+                    PirExpr::As { .. }
+                        | PirExpr::CheckRange { .. }
+                        | PirExpr::CheckContract { .. }
+                        | PirExpr::CheckRecord { .. }
+                ) {
                     return Err(());
                 }
                 prpl_pir::visit::walk_expr(self, expr)

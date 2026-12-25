@@ -12,7 +12,7 @@
 <body data-prefix="" data-section="Performance">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.4</span></a>
+    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.5</span></a>
     <nav aria-label="Sections">
       <a href="README.html">Start</a><a href="language/index.html">Learn</a><a href="PRPL-Syntax.html">Reference</a><a href="docs.html">Guides</a><a href="examples/README.html">Examples</a><a href="benchmarks.html" aria-current="location">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
@@ -637,7 +637,7 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
       <a href="benchmarks/embedded/c61/boot1.jsonl.gz" download>6,000 readings</a> ·
       <a href="benchmarks/embedded/c61/boot2.jsonl.gz" download>70,000 readings</a></p></section>
     <section class="bench-panel" id="language-comparison">
-      <h2>360° Language Comparison (9 Languages · prpl 1.0.0-alpha.8.4)</h2>
+      <h2>360° Language Comparison (9 Languages · prpl 1.0.0-alpha.8.5)</h2>
       <p>Sorted best to worst overall (lower ms and lower MiB = better). Host: AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics · 16 CPUs. Blockers are reported verbatim. <a class="pill-link" href="benchmarks/lang-bench-360/VISUALIZATIONS/report.html">Open interactive 360° report &amp; SVG charts</a></p>
       <div class="table-wrap">
       <table>
@@ -656,7 +656,7 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
         </thead>
         <tbody>
           <tr><td><strong>C</strong></td><td>verified</td><td>610.87 ms / <strong>18.80 ms</strong></td><td>18.77 ms / <strong>16.48 ms</strong></td><td>11.06 ms / <strong>9.93 ms</strong></td><td>51.61 ms / <strong>6.23 ms</strong></td><td>1.09 ms · 14 KiB · 1.24 MiB</td><td>606.63 MiB / 1.24 MiB</td><td><small>gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.</small></td></tr>
-          <tr><td><strong>PRPL</strong></td><td>verified</td><td>3191.27 ms / <strong>67.13 ms</strong></td><td>32.96 ms / <strong>20.38 ms</strong></td><td>10.91 ms / <strong>9.64 ms</strong></td><td>4.92 ms / <strong>2.74 ms</strong></td><td>0.83 ms · 79 KiB · 0.26 MiB</td><td>2.02 MiB / 0.26 MiB</td><td><small>prpl 1.0.0-alpha.8.4</small></td></tr>
+          <tr><td><strong>PRPL</strong></td><td>verified</td><td>3191.27 ms / <strong>67.13 ms</strong></td><td>32.96 ms / <strong>20.38 ms</strong></td><td>10.91 ms / <strong>9.64 ms</strong></td><td>4.92 ms / <strong>2.74 ms</strong></td><td>0.83 ms · 79 KiB · 0.26 MiB</td><td>2.02 MiB / 0.26 MiB</td><td><small>prpl 1.0.0-alpha.8.5</small></td></tr>
           <tr><td><strong>C3</strong></td><td>verified</td><td>555.00 ms / <strong>317.17 ms</strong></td><td>16.88 ms / <strong>15.58 ms</strong></td><td>10.62 ms / <strong>10.50 ms</strong></td><td>53.80 ms / <strong>4.73 ms</strong></td><td>1.11 ms · 15 KiB · 1.51 MiB</td><td>606.96 MiB / 1.51 MiB</td><td><small>C3 Compiler Version:       0.8.7</small></td></tr>
           <tr><td><strong>Zig</strong></td><td>verified</td><td>1936.10 ms / <strong>315.72 ms</strong></td><td>17.68 ms / <strong>16.28 ms</strong></td><td>10.90 ms / <strong>9.50 ms</strong></td><td>51.15 ms / <strong>5.49 ms</strong></td><td>1.19 ms · 6 KiB · 1.77 MiB</td><td>609.10 MiB / 1.77 MiB</td><td><small>zig 0.17.1</small></td></tr>
           <tr><td><strong>Odin</strong></td><td>verified</td><td>1276.08 ms / <strong>347.35 ms</strong></td><td>18.00 ms / <strong>16.59 ms</strong></td><td>11.35 ms / <strong>10.06 ms</strong></td><td>29.17 ms / <strong>4.76 ms</strong></td><td>1.22 ms · 210 KiB · 1.85 MiB</td><td>607.32 MiB / 1.85 MiB</td><td><small>odin version dev-2026-12-nightly:0cb00f8</small></td></tr>
@@ -1088,7 +1088,7 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
     </section>
     
       <nav class="pager" aria-label="Topic navigation"><div></div><div></div></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.8.4 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.4" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#ledger-scale">Generated payments</a></li><li class="lvl2"><a href="#taxi-demand">Measurements</a></li><li class="lvl2"><a href="#scalar-math">Scalar math</a></li><li class="lvl2"><a href="#agent-terminal">Agent terminal</a></li><li class="lvl2"><a href="#http-ping">HTTP ping → pong</a></li><li class="lvl2"><a href="#vector-search">Search vectors</a></li><li class="lvl2"><a href="#methodology">Methodology, Topology &amp; Trade-Offs</a></li><li class="lvl2"><a href="#head-to-head">1. Head-to-Head Peak RSS &amp; Throughput</a></li><li class="lvl2"><a href="#watermark-timeline">2. Scrubbable Memory Watermark Timeline</a></li><li class="lvl2"><a href="#distributed-otel">3. How long did the worker spend on each call?</a></li><li class="lvl2"><a href="#prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + NFA)</a></li><li class="lvl2"><a href="#levenshtein-race">5. Levenshtein: Pure PRPL vs. C/Go/Rust/Zig/Node/Py</a></li></ul></aside>
   </div>
