@@ -1,0 +1,111 @@
+namespace w6_blood
+
+fn hex64(v: u64) -> str {
+    let digits = "0123456789abcdef"
+    let b = std.bytes.Bytes.with_capacity(16u64)
+    let i: u64 = 0u64
+    while i < 16u64 {
+        let shift = (15u64 - i) * 4u64
+        let d = (v >> shift) & 15u64
+        b.push_byte(digits.byte(d))
+        i = i + 1u64
+    }
+    try { b.to_str()? } catch { std.Malformed { .. } => "" }
+}
+
+@overflow(wrap)
+fn run_radix(n: u64) -> (u64, u64, u64, u64, u64) {
+    let a: Vec<u64> = Vec.with_capacity(n)
+    let b: Vec<u64> = Vec.with_capacity(n)
+    let c0: Vec<u64> = Vec.with_capacity(2048u64)
+    let c1: Vec<u64> = Vec.with_capacity(2048u64)
+    let c2: Vec<u64> = Vec.with_capacity(1024u64)
+    let k: u64 = 0u64
+    while k < 2048u64 { c0.push(0u64); c1.push(0u64); k = k + 1u64 }
+    k = 0u64
+    while k < 1024u64 { c2.push(0u64); k = k + 1u64 }
+
+    let rng: u64 = 0x123456789ABCDEF0u64
+    let i: u64 = 0u64
+    while i < n {
+        rng = rng * 6364136223846793005u64 + 1442695040888963407u64
+        let v = rng >> 32u64
+        a.push(v)
+        b.push(0u64)
+        let k0 = v & 2047u64
+        c0[k0] = c0[k0] + 1u64
+        let k1 = (v >> 11u64) & 2047u64
+        c1[k1] = c1[k1] + 1u64
+        let k2 = (v >> 22u64) & 1023u64
+        c2[k2] = c2[k2] + 1u64
+        i = i + 1u64
+    }
+
+    let s0: u64 = 0u64
+    let s1: u64 = 0u64
+    k = 0u64
+    while k < 2048u64 {
+        let t0 = c0[k]; c0[k] = s0; s0 = s0 + t0
+        let t1 = c1[k]; c1[k] = s1; s1 = s1 + t1
+        k = k + 1u64
+    }
+    let s2: u64 = 0u64
+    k = 0u64
+    while k < 1024u64 {
+        let t2 = c2[k]; c2[k] = s2; s2 = s2 + t2
+        k = k + 1u64
+    }
+
+    i = 0u64
+    while i < n {
+        let v = a[i]
+        let idx = v & 2047u64
+        let pos = c0[idx]
+        c0[idx] = pos + 1u64
+        b[pos] = v
+        i = i + 1u64
+    }
+    i = 0u64
+    while i < n {
+        let v = b[i]
+        let idx = (v >> 11u64) & 2047u64
+        let pos = c1[idx]
+        c1[idx] = pos + 1u64
+        a[pos] = v
+        i = i + 1u64
+    }
+    i = 0u64
+    while i < n {
+        let v = a[i]
+        let idx = (v >> 22u64) & 1023u64
+        let pos = c2[idx]
+        c2[idx] = pos + 1u64
+        b[pos] = v
+        i = i + 1u64
+    }
+
+    let checksum: u64 = 0x9E3779B97F4A7C15u64
+    let sorted: u64 = 1u64
+    let prev: u64 = 0u64
+    i = 0u64
+    while i < n {
+        let v = b[i]
+        if i > 0u64 && v < prev { sorted = 0u64 }
+        prev = v
+        checksum = checksum * 31u64 + v
+        i = i + 1u64
+    }
+    (sorted, b[0u64], b[n / 2u64], b[n - 1u64], checksum)
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let n_i64: i64 = 1000000i64
+    if args.len() > 0u64 {
+        n_i64 = try { std.num.parse_i64(args[0u64])? } catch { std.Malformed { .. } => 1000000i64, std.Overflow { .. } => 1000000i64 }
+    }
+    let n = n_i64.to_u64()
+    let (sorted, mn, md, mx, checksum) = run_radix(n)
+    let out = "W6 pixels=${n} sorted=${sorted} min=${mn} mid=${md} max=${mx} checksum=${hex64(checksum)}\n"
+    std.sys.Stdio.write_out(out)?
+}

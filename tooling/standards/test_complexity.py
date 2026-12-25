@@ -90,7 +90,7 @@ class ComplexityTests(unittest.TestCase):
 
     def test_distribution_exclusions_have_delivery_checks(self):
         policy = tomllib.loads(POLICY.read_text())["complexity"]
-        self.assertEqual(set(policy["copies"]), {"site/", "web/pkg/"})
+        self.assertEqual(set(policy["copies"]), {"site/", "web/pkg/", "lang-bench-360/"})
         delivery = [line.strip() for line in Path("scripts/verify_delivery.sh").read_text().splitlines()]
         self.assertIn('python3 -B scripts/verify_journeys.py "$candidate"', delivery)
         browser, expected = JOURNEYS["browser"]

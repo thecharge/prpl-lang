@@ -190,6 +190,32 @@ static size_t prpl_rx_advance(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm,
     return pos;
 }
 
+static inline bool prpl_rx_jump_prefix(const prpl_rx_prog_t *p, const uint8_t *buf, size_t len,
+                                       size_t *pos, bool line) {
+    if (!p->lit_at_start || !p->lit_len || p->scoped_flags || line)
+        return true;
+    const uint8_t *hit = prpl_rx_literal_hit(p, buf + *pos, len - *pos);
+    if (!hit)
+        return false;
+    *pos = (size_t)(hit - buf);
+    return true;
+}
+
+static bool prpl_rx_check_accept(const prpl_rx_prog_t *p, const prpl_rx_frontier *cur, size_t pos,
+                                 size_t *best, size_t *start, size_t *end) {
+    for (int i = 0; i < cur->count; ++i) {
+        if (p->insts[cur->pc[i]].op != RX_MATCH)
+            continue;
+        if (!start)
+            return true;
+        *best = cur->starts[i];
+        *start = *best;
+        *end = pos;
+        break;
+    }
+    return false;
+}
+
 /* Earlier starts dominate later visits to the same instruction. Once we
  * accept, keep only those threads that can extend or beat that match. */
 static bool prpl_rx_scan(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm, const uint8_t *buf, size_t len,
@@ -202,20 +228,13 @@ static bool prpl_rx_scan(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm, const uint8_
     prpl_rx_next_generation(vm);
     size_t best = SIZE_MAX;
     for (;;) {
+        if (cur->count == 0 && best == SIZE_MAX && !prpl_rx_jump_prefix(p, buf, len, &pos, line))
+            break;
         if (best == SIZE_MAX && prpl_rx_start_allowed(buf, pos, word, line))
             prpl_rx_add_state(p, vm, cur, p->start, buf, len, pos, pos);
-        if (prpl_rx_end_allowed(buf, len, pos, word, line)) {
-            for (int i = 0; i < cur->count; ++i) {
-                if (p->insts[cur->pc[i]].op != RX_MATCH)
-                    continue;
-                if (!start)
-                    return true;
-                best = cur->starts[i];
-                *start = best;
-                *end = pos;
-                break;
-            }
-        }
+        if (prpl_rx_end_allowed(buf, len, pos, word, line) &&
+            prpl_rx_check_accept(p, cur, pos, &best, start, end))
+            return true;
         if (pos == len)
             break;
         pos = prpl_rx_advance(p, vm, cur, next, buf, len, pos, best);
@@ -232,6 +251,8 @@ static bool prpl_rx_match_line(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm, const 
                                size_t len) {
     if (p->is_pure_lit)
         return !p->lit_len || prpl_rx_literal_hit(p, buf, len) != NULL;
+    if (p->lit_len && !p->scoped_flags && !prpl_rx_literal_hit(p, buf, len))
+        return false;
 
     return prpl_rx_scan(p, vm, buf, len, 0, false, false, NULL, NULL, NULL);
 }
@@ -243,6 +264,8 @@ static bool prpl_rx_find_span(const prpl_rx_prog_t *p, prpl_rx_span_vm_t *vm, co
         return false;
     if (p->is_pure_lit)
         return prpl_rx_literal_span(p, buf, len, from, word, line, out_s, out_e);
+    if (p->lit_len && !p->scoped_flags && !prpl_rx_literal_hit(p, buf + from, len - from))
+        return false;
 
     return prpl_rx_scan(p, &vm->active, buf, len, from, word, line, out_s, out_e, vm);
 }

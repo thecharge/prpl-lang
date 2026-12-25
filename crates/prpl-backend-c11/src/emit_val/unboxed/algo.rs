@@ -1,0 +1,332 @@
+//! Unboxed C11 lowering for `std/text`, `std/bits`, `std/sort`, and `std/search` methods.
+use super::{UEmitCtx, UTy, UnboxedSig, check_expr};
+use prpl_pir::PirExpr;
+use std::collections::BTreeMap;
+
+pub(super) fn check_method_call(
+    receiver: &PirExpr,
+    method: &str,
+    args: &[PirExpr],
+    env: &BTreeMap<String, UTy>,
+    sigs: &BTreeMap<String, UnboxedSig>,
+    allocs: &mut bool,
+) -> Option<UTy> {
+    let PirExpr::Var(mod_name, _) = receiver else {
+        return None;
+    };
+    let mut arg_tys = Vec::with_capacity(args.len());
+    for a in args {
+        arg_tys.push(check_expr(a, env, sigs, allocs)?);
+    }
+    match (mod_name.as_str(), method) {
+        ("text", "byte_len") if arg_tys == [UTy::Text] => Some(UTy::Int),
+        ("text", "byte_at") if arg_tys == [UTy::Text, UTy::Int] => Some(UTy::Int),
+        ("text", "slice") if arg_tys == [UTy::Text, UTy::Int, UTy::Int] => {
+            *allocs = true;
+            Some(UTy::Text)
+        }
+        ("bits", "and" | "or" | "xor" | "shl" | "shr" | "wrap_add" | "wrap_sub" | "wrap_mul")
+            if arg_tys == [UTy::Int, UTy::Int] =>
+        {
+            Some(UTy::Int)
+        }
+        ("bits", "not") if arg_tys == [UTy::Int] => Some(UTy::Int),
+        ("sort" | "search", _) => check_algo_method(mod_name.as_str(), method, &arg_tys, allocs),
+        _ => None,
+    }
+}
+
+fn check_algo_method(
+    mod_name: &str,
+    method: &str,
+    arg_tys: &[UTy],
+    allocs: &mut bool,
+) -> Option<UTy> {
+    match (mod_name, method) {
+        ("sort", "radix" | "radix_parallel" | "unstable" | "stable" | "argsort")
+        | ("search", "eytzinger_build" | "btree_build")
+            if arg_tys == [UTy::IntList] =>
+        {
+            *allocs = true;
+            Some(UTy::IntList)
+        }
+        ("sort", "radix" | "radix_parallel") if arg_tys == [UTy::FloatList] => {
+            *allocs = true;
+            Some(UTy::FloatList)
+        }
+        ("sort", "nth")
+        | ("search", "binary" | "lower_bound" | "upper_bound" | "interp" | "eytzinger" | "btree")
+            if arg_tys == [UTy::IntList, UTy::Int] =>
+        {
+            Some(UTy::Int)
+        }
+        ("sort", "topk") if arg_tys == [UTy::IntList, UTy::Int] => {
+            *allocs = true;
+            Some(UTy::IntList)
+        }
+        ("sort", "is_sorted") if matches!(arg_tys, [UTy::IntList | UTy::FloatList]) => {
+            Some(UTy::Bool)
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn emit_method_expr(
+    ctx: &mut UEmitCtx<'_>,
+    receiver: &PirExpr,
+    method: &str,
+    args: &[PirExpr],
+    env: &BTreeMap<String, UTy>,
+) -> (String, UTy) {
+    let PirExpr::Var(mod_name, _) = receiver else {
+        return ("INT64_C(0)".to_owned(), UTy::Int);
+    };
+    let cargs: Vec<(String, UTy)> = args.iter().map(|a| ctx.emit_expr(a, env)).collect();
+    match mod_name.as_str() {
+        "sort" => emit_sort_method(method, &cargs),
+        "search" => emit_search_method(method, &cargs),
+        "text" => emit_text_method(method, &cargs),
+        "bits" => (emit_bits_method(method, &cargs), UTy::Int),
+        _ => ("INT64_C(0)".to_owned(), UTy::Int),
+    }
+}
+
+fn emit_text_method(method: &str, cargs: &[(String, UTy)]) -> (String, UTy) {
+    match method {
+        "byte_len" => (format!("({}).len", cargs[0].0), UTy::Int),
+        "byte_at" => (
+            format!("prpl_utext_byte_at({}, {})", cargs[0].0, cargs[1].0),
+            UTy::Int,
+        ),
+        "slice" => (
+            format!(
+                "prpl_utext_slice({}, {}, {})",
+                cargs[0].0, cargs[1].0, cargs[2].0
+            ),
+            UTy::Text,
+        ),
+        _ => ("INT64_C(0)".to_owned(), UTy::Int),
+    }
+}
+
+fn emit_bits_method(method: &str, cargs: &[(String, UTy)]) -> String {
+    match method {
+        "and" => format!(
+            "((int64_t)((uint64_t)({}) & (uint64_t)({})))",
+            cargs[0].0, cargs[1].0
+        ),
+        "or" => format!(
+            "((int64_t)((uint64_t)({}) | (uint64_t)({})))",
+            cargs[0].0, cargs[1].0
+        ),
+        "xor" => format!(
+            "((int64_t)((uint64_t)({}) ^ (uint64_t)({})))",
+            cargs[0].0, cargs[1].0
+        ),
+        "not" => format!("((int64_t)(~(uint64_t)({})))", cargs[0].0),
+        "shl" => format!(
+            "((int64_t)((uint64_t)({}) << ((uint64_t)({}) & 63u)))",
+            cargs[0].0, cargs[1].0
+        ),
+        "shr" => format!(
+            "((int64_t)((uint64_t)({}) >> ((uint64_t)({}) & 63u)))",
+            cargs[0].0, cargs[1].0
+        ),
+        "wrap_add" => format!(
+            "((int64_t)((uint64_t)({}) + (uint64_t)({})))",
+            cargs[0].0, cargs[1].0
+        ),
+        "wrap_sub" => format!(
+            "((int64_t)((uint64_t)({}) - (uint64_t)({})))",
+            cargs[0].0, cargs[1].0
+        ),
+        "wrap_mul" => format!(
+            "((int64_t)((uint64_t)({}) * (uint64_t)({})))",
+            cargs[0].0, cargs[1].0
+        ),
+        _ => "INT64_C(0)".to_owned(),
+    }
+}
+
+fn emit_sort_method(method: &str, cargs: &[(String, UTy)]) -> (String, UTy) {
+    match method {
+        "radix" | "radix_parallel" if cargs[0].1 == UTy::FloatList => (
+            format!("prpl_usort_radix_f64({})", cargs[0].0),
+            UTy::FloatList,
+        ),
+        "radix" => (
+            format!("prpl_usort_radix_i64({})", cargs[0].0),
+            UTy::IntList,
+        ),
+        "radix_parallel" => (
+            format!("prpl_usort_radix_parallel_i64({})", cargs[0].0),
+            UTy::IntList,
+        ),
+        "unstable" => (
+            format!("prpl_usort_unstable_i64({})", cargs[0].0),
+            UTy::IntList,
+        ),
+        "stable" => (
+            format!("prpl_usort_stable_i64({})", cargs[0].0),
+            UTy::IntList,
+        ),
+        "argsort" => (
+            format!("prpl_usort_argsort_i64({})", cargs[0].0),
+            UTy::IntList,
+        ),
+        "nth" => (
+            format!("prpl_usort_nth_i64({}, {}, 0)", cargs[0].0, cargs[1].0),
+            UTy::Int,
+        ),
+        "topk" => (
+            format!("prpl_usort_topk_i64({}, {}, 0)", cargs[0].0, cargs[1].0),
+            UTy::IntList,
+        ),
+        "is_sorted" if cargs[0].1 == UTy::FloatList => (
+            format!("prpl_usort_is_sorted_f64({})", cargs[0].0),
+            UTy::Bool,
+        ),
+        "is_sorted" => (
+            format!("prpl_usort_is_sorted_i64({})", cargs[0].0),
+            UTy::Bool,
+        ),
+        _ => ("INT64_C(0)".to_owned(), UTy::Int),
+    }
+}
+
+fn emit_search_method(method: &str, cargs: &[(String, UTy)]) -> (String, UTy) {
+    match method {
+        "binary" => (
+            format!("prpl_usearch_binary_i64({}, {})", cargs[0].0, cargs[1].0),
+            UTy::Int,
+        ),
+        "lower_bound" => (
+            format!(
+                "prpl_usearch_lower_bound_i64({}, {})",
+                cargs[0].0, cargs[1].0
+            ),
+            UTy::Int,
+        ),
+        "upper_bound" => (
+            format!(
+                "prpl_usearch_upper_bound_i64({}, {})",
+                cargs[0].0, cargs[1].0
+            ),
+            UTy::Int,
+        ),
+        "interp" => (
+            format!("prpl_usearch_interp_i64({}, {})", cargs[0].0, cargs[1].0),
+            UTy::Int,
+        ),
+        "eytzinger_build" => (
+            format!("prpl_usearch_eytzinger_build_i64({})", cargs[0].0),
+            UTy::IntList,
+        ),
+        "eytzinger" => (
+            format!("prpl_usearch_eytzinger_i64({}, {})", cargs[0].0, cargs[1].0),
+            UTy::Int,
+        ),
+        "btree_build" => (
+            format!("prpl_usearch_btree_build_i64({})", cargs[0].0),
+            UTy::IntList,
+        ),
+        "btree" => (
+            format!("prpl_usearch_btree_i64({}, {})", cargs[0].0, cargs[1].0),
+            UTy::Int,
+        ),
+        _ => ("INT64_C(0)".to_owned(), UTy::Int),
+    }
+}
+
+pub(super) fn emit_builtin_call(
+    callee: &str,
+    args: &[PirExpr],
+    cargs: &[(String, UTy)],
+    var_bounds: &BTreeMap<String, (i64, i64)>,
+    line: usize,
+) -> Option<(String, UTy)> {
+    Some(match callee {
+        "len" if cargs[0].1 == UTy::Text => (
+            format!("((int64_t)prpl_utf8_len(({}).ptr))", cargs[0].0),
+            UTy::Int,
+        ),
+        "len" => (format!("({}).len", cargs[0].0), UTy::Int),
+        "div" => emit_div_call(args, cargs, var_bounds, line),
+        "int" => (format!("((int64_t)({}))", cargs[0].0), UTy::Int),
+        "float" => (format!("((double)({}))", cargs[0].0), UTy::Float),
+        "sqrt" => (format!("sqrt((double)({}))", cargs[0].0), UTy::Float),
+        "abs" if cargs[0].1 == UTy::Float => (format!("fabs({})", cargs[0].0), UTy::Float),
+        "abs" => (format!("llabs({})", cargs[0].0), UTy::Int),
+        "fill" if cargs[1].1 == UTy::Float => (
+            format!("prpl_uvec_f64_fill({}, {})", cargs[0].0, cargs[1].0),
+            UTy::FloatList,
+        ),
+        "fill" => (
+            format!("prpl_uvec_i64_fill({}, {})", cargs[0].0, cargs[1].0),
+            UTy::IntList,
+        ),
+        "now_ns" => ("pv_monotonic_now_ns()".to_owned(), UTy::Int),
+        _ => return None,
+    })
+}
+
+fn emit_div_call(
+    args: &[PirExpr],
+    cargs: &[(String, UTy)],
+    var_bounds: &BTreeMap<String, (i64, i64)>,
+    line: usize,
+) -> (String, UTy) {
+    if let PirExpr::Int(c) = args[1]
+        && c > 0
+        && super::bounds::expr_bounds(&args[0], var_bounds).is_some_and(|(lo, _)| lo >= 0)
+    {
+        return (
+            format!("((int64_t)((uint64_t)({}) / UINT64_C({c})))", cargs[0].0),
+            UTy::Int,
+        );
+    }
+    (
+        format!("prpl_div_i64({}, {}, {line})", cargs[0].0, cargs[1].0),
+        UTy::Int,
+    )
+}
+
+pub(super) fn unbox_argument(ty: UTy, arg_c: &str) -> String {
+    match ty {
+        UTy::Int => format!("({arg_c}.tag == PV_INT ? {arg_c}.as.i : 0)"),
+        UTy::Float => format!("({arg_c}.tag == PV_FLOAT ? {arg_c}.as.f : (double){arg_c}.as.i)"),
+        UTy::Bool => format!("pv_truthy({arg_c})"),
+        UTy::Text => format!("pv_text_view({arg_c})"),
+        UTy::IntList => format!("prpl_uvec_i64_from_pv({arg_c})"),
+        UTy::FloatList => format!("prpl_uvec_f64_from_pv({arg_c})"),
+        UTy::BoolList => format!("prpl_uvec_bool_from_pv({arg_c})"),
+        UTy::TextList => format!("prpl_uvec_text_from_pv({arg_c})"),
+        UTy::Void => "0".to_owned(),
+    }
+}
+
+pub(super) fn emit_leaf_expr(expr: &PirExpr, env: &BTreeMap<String, UTy>) -> Option<(String, UTy)> {
+    match expr {
+        PirExpr::Int(n) => Some((crate::emit_val_ext::integer_literal(*n), UTy::Int)),
+        PirExpr::Float(f) => Some((format!("{f:?}"), UTy::Float)),
+        PirExpr::Bool(b) => Some((b.to_string(), UTy::Bool)),
+        PirExpr::ListLen(name) => Some((format!("prpl_uv_{name}.len"), UTy::Int)),
+        PirExpr::Text(s) => Some((
+            format!(
+                "((prpl_utext_t){{\"{}\", {}}})",
+                crate::escape_c_str(s),
+                s.len()
+            ),
+            UTy::Text,
+        )),
+        PirExpr::Var(name, _) => Some((
+            format!("prpl_uv_{name}"),
+            env.get(name).copied().unwrap_or(UTy::Int),
+        )),
+        PirExpr::Field { base, field, .. } if field == "len" => {
+            let ty = env.get(base).copied().unwrap_or(UTy::IntList);
+            Some(super::lists::emit_len_code(&format!("prpl_uv_{base}"), ty))
+        }
+        _ => None,
+    }
+}

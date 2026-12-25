@@ -107,14 +107,66 @@ def handler_overlap(receipt):
     return int(observed[0]) / 1e9
 
 
+def vector_summary_table(results, imports):
+    """Render a side-by-side PRPL vs Qdrant scorecard with human-readable deltas."""
+    q_rows, p_rows = results
+    q_total, p_total = imports
+    q_rss, p_rss = q_rows[0]["peakKiB"] / 1024.0, p_rows[0]["peakKiB"] / 1024.0
+    rss_ratio = q_rss / max(p_rss, 0.001)
+    up_ratio = q_rows[0]["upload"] / max(p_rows[0]["upload"], 0.001)
+    idx_ratio = q_total / max(p_total, 0.001)
+    rows = [
+        ("Peak Resident Memory (lower is better)", f"{p_rss:,.1f} MiB", f"{q_rss:,.1f} MiB",
+         f"PRPL uses {rss_ratio:.2f}× less RAM"),
+        ("Upload 100K × 1,536-dim Vectors (lower is better)", f'{p_rows[0]["upload"]:.3f} s',
+         f'{q_rows[0]["upload"]:.3f} s', f"PRPL {up_ratio:.2f}× faster" if up_ratio >= 1.0 else f"Qdrant {1/up_ratio:.2f}× faster"),
+        ("Upload + HNSW Index Build (lower is better)", f"{p_total:.3f} s", f"{q_total:.3f} s",
+         f"PRPL {idx_ratio:.2f}× faster" if idx_ratio >= 1.0 else f"Qdrant {1/idx_ratio:.2f}× faster"),
+    ]
+    for qr, pr in zip(q_rows, p_rows, strict=True):
+        clients = "1 client" if pr["parallel"] == 1 else f'{pr["parallel"]} clients'
+        rps_r = pr["rps"] / max(qr["rps"], 0.001)
+        p99_q, p99_p = qr["p99_time"] * 1000.0, pr["p99_time"] * 1000.0
+        p99_r = p99_q / max(p99_p, 0.001)
+        rows.append((
+            f'Query Throughput · {clients} · ef {pr["ef"]} (higher is better)',
+            f'{pr["rps"]:,.1f} req/s', f'{qr["rps"]:,.1f} req/s',
+            f"PRPL {rps_r:.2f}× faster" if rps_r >= 1.0 else f"Qdrant {1/rps_r:.2f}× faster",
+        ))
+        rows.append((
+            f'Tail Latency p99 · {clients} · ef {pr["ef"]} (lower is better)',
+            f"{p99_p:.2f} ms", f"{p99_q:.2f} ms",
+            f"PRPL {p99_r:.2f}× lower p99" if p99_r >= 1.0 else f"Qdrant {1/p99_r:.2f}× lower p99",
+        ))
+        rows.append((
+            f'Recall@10 · {clients} · ef {pr["ef"]} (higher is better)',
+            f'{100.0 * pr["recall"]:.2f}%', f'{100.0 * qr["recall"]:.2f}%',
+            f'{100.0 * (pr["recall"] - qr["recall"]):+.2f} pp',
+        ))
+    body = "".join(
+        f'<tr><th scope="row">{escape(m)}</th><td><strong>{escape(p)}</strong></td>'
+        f'<td>{escape(q)}</td><td>{escape(d)}</td></tr>'
+        for m, p, q, d in rows
+    )
+    return (
+        "<p>DBpedia 100K benchmarks a live HTTP vector database on 100,000 1,536-dimensional embeddings with SQ8 quantization and HNSW indexing. "
+        "Both engines run identical upload, index-build, and 5,000-query workloads on the same host.</p>"
+        '<div class="table-scroll" tabindex="0"><table>'
+        "<caption>DBpedia 100K Head-to-Head Scorecard (PRPL vs Qdrant)</caption>"
+        "<thead><tr><th>Metric</th><th>PRPL</th><th>Qdrant</th><th>Delta</th></tr></thead>"
+        f"<tbody>{body}</tbody></table></div>"
+    )
+
+
 def vector_charts(results, imports, warm, retained, folder):
     receipt = (folder / "prefix.txt").read_text()
     engines = list(zip(("Qdrant", "PRPL"), results, imports, strict=True))
-    memory = [(name, rows[0]["peakKiB"] / 1024, "Peak RSS") for name, rows, _ in engines]
-    builds = [(name, total, f'Upload alone took {rows[0]["upload"]:.3f} s')
-              for name, rows, total in engines]
-    searches = [(f'{name} · {r["parallel"]} clients · ef {r["ef"]}', r["rps"],
-                 f'{100*r["recall"]:.3f}% recall at ten') for name, rows, _ in engines for r in rows]
+    memory = sorted([(name, rows[0]["peakKiB"] / 1024, "Peak RSS") for name, rows, _ in engines], key=lambda r: r[1])
+    builds = sorted([(name, total, f'Upload alone took {rows[0]["upload"]:.3f} s')
+              for name, rows, total in engines], key=lambda r: r[1])
+    searches = sorted([(f'{name} · {r["parallel"]} clients · ef {r["ef"]}', r["rps"],
+                 f'{100*r["recall"]:.3f}% recall at ten') for name, rows, _ in engines for r in rows],
+                 key=lambda r: -r[1])
     drift = [("Warm", warm / 1024, "After 10,000 searches"),
              ("Final", retained / 1024, f"{100 * (retained / warm - 1):+.2f}% change")]
     sample = re.search(r"rows=10000 upload=([\d.]+) upload_and_index=([\d.]+)", receipt)
@@ -123,9 +175,10 @@ def vector_charts(results, imports, warm, retained, folder):
     if not sample or not query or not active:
         raise ValueError("Incomplete prefix measurements")
     return "".join((
-        chart("DBpedia 100K · lower uses less memory", "MiB", memory),
-        chart("DBpedia 100K · upload and indexing", "Seconds", builds),
-        chart("DBpedia 100K · more requests per second is faster", "Requests per second", searches),
+        vector_summary_table(results, imports),
+        chart("DBpedia 100K · Peak Resident Memory (lower is better)", "MiB", memory),
+        chart("DBpedia 100K · Upload and Indexing (lower is better)", "Seconds", builds),
+        chart("DBpedia 100K · Query Throughput (higher is better)", "Requests per second", searches),
         '<details class="bench-disclosure" id="memory-retention"><summary>Deep diagnostics · Memory soak &amp; 10-upload retention</summary>',
         chart("Separate PRPL soak · 2,048 points", "Resident MiB", drift),
         "<h4>How much memory stayed after each upload?</h4>",

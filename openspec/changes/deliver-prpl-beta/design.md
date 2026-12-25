@@ -167,3 +167,8 @@ Use prior failures to schedule one test target first. Run it against the current
 Only a current nextest failure for the exact predicted test can end that mutation early.
 Every other result returns to the ordinary package suite. Keep the unmodified baseline and native cache controls intact.
 Report long cases separately without removing them from the campaign.
+
+### Spike: Pure-C11 `simdjson`-Style Structural JSON & Multi-Literal SIMD Regex
+
+- **Structural JSON parser (`json.parse`, `read_json`, `read_jsonl`):** Spike a zero-dependency pure-C11 Stage-1 64-byte AVX-512/AVX2/NEON structural bitmask indexer (`"`, `\`, `{`, `}`, `[`, `]`, `:`, `,`) with carryless-multiply string-masking and on-demand field skipping. Target `>= 2.0 GiB/s` DOM/on-demand JSON parsing without C++ dependencies while keeping exact parity with `serde_json` and `json_decimal.c`.
+- **Multi-literal SIMD regex prefilter (`std/regex`):** Spike a 16-byte SIMD Teddy / Aho-Corasick multi-literal prefilter for top-level alternations (`foo|bar|baz`) ahead of the bounded Lazy DFA, complementing the single-literal `prpl_memchr_simd` prefilter and `prpl_rx_jump_prefix` landed in `v1.0.0-alpha.8.6`.

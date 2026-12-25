@@ -574,6 +574,8 @@ impl<'a> ValEmitter<'a> {
                     PirStmt::ForEach { .. }
                         | PirStmt::ForRange { .. }
                         | PirStmt::While { .. }
+                        | PirStmt::Forever { .. }
+                        | PirStmt::LoadCsv { .. }
                         | PirStmt::Defer(_)
                         | PirStmt::MemLimit { .. }
                         | PirStmt::AssignTarget { guard: Some(_), .. }
@@ -586,9 +588,25 @@ impl<'a> ValEmitter<'a> {
                 if matches!(
                     expr,
                     PirExpr::As { .. }
+                        | PirExpr::Quantity { .. }
                         | PirExpr::CheckRange { .. }
                         | PirExpr::CheckContract { .. }
                         | PirExpr::CheckRecord { .. }
+                ) || matches!(
+                    expr,
+                    PirExpr::Call { callee, .. }
+                        if matches!(
+                            callee.as_str(),
+                            "open"
+                                | "create"
+                                | "close"
+                                | "read_line"
+                                | "write_csv"
+                                | "write_psv"
+                                | "write_tsv"
+                                | "write_json"
+                                | "write_jsonl"
+                        )
                 ) {
                     return Err(());
                 }
@@ -699,6 +717,11 @@ impl<'a> ValEmitter<'a> {
                 * StdRuntimeFeatures::INTEGRATE)
             | (u16::from(imports.iter().any(|(path, _)| path == "std/optimize"))
                 * StdRuntimeFeatures::OPTIMIZE)
+            | (u16::from(
+                imports
+                    .iter()
+                    .any(|(path, _)| path == "std/sort" || path == "std/search"),
+            ) * StdRuntimeFeatures::SORT_SEARCH)
             | (u16::from(imports.iter().any(|(path, _)| path == "std/bpe"))
                 * StdRuntimeFeatures::BPE)
             | (u16::from(imports.iter().any(|(path, _)| path == "std/db"))

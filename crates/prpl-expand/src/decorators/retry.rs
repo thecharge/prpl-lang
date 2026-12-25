@@ -48,7 +48,11 @@ pub(super) fn split_attempt(
             _ => format!("__prpl_argument_{index}"),
         };
         param.pat = Pattern::Ident(name.clone());
-        args.push((param.is_rest, identifier(name, line)));
+        let mut arg = identifier(name, line);
+        if let Expr::Ident { mut_arg, .. } = &mut arg {
+            *mut_arg = param.is_mut;
+        }
+        args.push((param.is_rest, arg));
     }
     let call = Expr::Call {
         callee: Box::new(identifier(attempt.name.clone(), line)),

@@ -88,7 +88,9 @@ impl OuterMutation<'_> {
             self.carried.entry(name.clone()).or_insert((kind, *line));
             return Ok(());
         }
-        if matches!(ty, Ty::Int | Ty::Float | Ty::Bool) && expr_is_pure_scalar(value) {
+        if matches!(ty, Ty::Int | Ty::Float | Ty::Bool)
+            && (op.binary().is_some() || expr_is_pure_scalar(value))
+        {
             return Ok(());
         }
         if !self.in_callee && !self.guard_stores && op.binary().is_none() {
@@ -167,7 +169,7 @@ impl Visitor for OuterMutation<'_> {
             PirExpr::MethodCall {
                 receiver, method, ..
             } if !self.guard_stores
-                && method == "push"
+                && matches!(method.as_str(), "push" | "pop")
                 && matches!(receiver.as_ref(), PirExpr::Var(module, _) if module == "queue") =>
             {
                 false
@@ -506,6 +508,8 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
     ("ndimage", prpl_stdlib::ndimage::NAMES),
     ("integrate", prpl_stdlib::integrate::NAMES),
     ("optimize", prpl_stdlib::optimize::NAMES),
+    ("sort", prpl_stdlib::sort::NAMES),
+    ("search", prpl_stdlib::search::NAMES),
     ("plot", prpl_stdlib::plot::NAMES),
     ("linalg", prpl_stdlib::linalg::NAMES),
     ("signal", prpl_stdlib::signal::NAMES),

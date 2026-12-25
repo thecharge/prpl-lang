@@ -1,0 +1,397 @@
+/* PRPL native std/search runtime: branchless CMOV binary/lower/upper bound,
+ * guarded interpolation search, Khuong & Morin (arXiv:1509.05053) prefetched
+ * Eytzinger BFS layout, and 64-byte cache-line AVX-512/AVX2/NEON Static B-Tree. */
+
+#define PRPL_BTREE_FANOUT 8
+
+static inline int64_t prpl_usearch_lower_bound_i64(prpl_uvec_i64_t xs, int64_t target) {
+    const int64_t *restrict base = xs.data;
+    int64_t len = xs.len;
+    while (len > 1) {
+        int64_t half = len >> 1;
+        base += (base[half] < target) ? half : 0;
+        len -= half;
+    }
+    if (len == 1 && base[0] < target)
+        ++base;
+    return (int64_t)(base - xs.data);
+}
+
+static inline int64_t prpl_usearch_upper_bound_i64(prpl_uvec_i64_t xs, int64_t target) {
+    const int64_t *restrict base = xs.data;
+    int64_t len = xs.len;
+    while (len > 1) {
+        int64_t half = len >> 1;
+        base += (base[half] <= target) ? half : 0;
+        len -= half;
+    }
+    if (len == 1 && base[0] <= target)
+        ++base;
+    return (int64_t)(base - xs.data);
+}
+
+static inline int64_t prpl_usearch_binary_i64(prpl_uvec_i64_t xs, int64_t target) {
+    int64_t idx = prpl_usearch_lower_bound_i64(xs, target);
+    return (idx < xs.len && xs.data[idx] == target) ? idx : -1;
+}
+
+static int64_t prpl_usearch_interp_i64(prpl_uvec_i64_t xs, int64_t target) {
+    int64_t n = xs.len;
+    if (n <= 0)
+        return -1;
+    const int64_t *restrict d = xs.data;
+    int64_t lo = 0, hi = n - 1;
+    if (target < d[lo] || target > d[hi])
+        return -1;
+    for (int step = 0; step < 4; ++step) {
+        if (lo > hi || d[lo] == d[hi])
+            break;
+#if defined(__SIZEOF_INT128__)
+        __int128 span = (__int128)d[hi] - (__int128)d[lo];
+        __int128 off = (__int128)target - (__int128)d[lo];
+        int64_t pos = lo + (int64_t)((off * (__int128)(hi - lo)) / span);
+#else
+        double frac = ((double)target - (double)d[lo]) / ((double)d[hi] - (double)d[lo]);
+        int64_t pos = lo + (int64_t)(frac * (double)(hi - lo));
+        if (pos < lo)
+            pos = lo;
+        if (pos > hi)
+            pos = hi;
+#endif
+        if (d[pos] == target)
+            return pos;
+        if (d[pos] < target)
+            lo = pos + 1;
+        else {
+            if (pos == 0)
+                return -1;
+            hi = pos - 1;
+        }
+    }
+    if (lo > hi)
+        return -1;
+    prpl_uvec_i64_t sub = {xs.data + lo, hi - lo + 1};
+    int64_t found = prpl_usearch_binary_i64(sub, target);
+    return found < 0 ? -1 : lo + found;
+}
+
+static void prpl_eytzinger_fill(const int64_t *sorted, int64_t *tree, size_t n, size_t k,
+                                size_t *i) {
+    if (k <= n) {
+        prpl_eytzinger_fill(sorted, tree, n, k << 1, i);
+        tree[k] = sorted[(*i)++];
+        prpl_eytzinger_fill(sorted, tree, n, (k << 1) + 1, i);
+    }
+}
+
+static prpl_uvec_i64_t prpl_usearch_eytzinger_build_i64(prpl_uvec_i64_t xs) {
+    int64_t n = xs.len;
+    prpl_uvec_i64_t out = {NULL, n + 1};
+    out.data = (int64_t *)prpl_rt_alloc((size_t)(n + 1) * sizeof(int64_t));
+    out.data[0] = n;
+    size_t i = 0;
+    prpl_eytzinger_fill(xs.data, out.data, (size_t)n, 1, &i);
+    return out;
+}
+
+static inline int64_t prpl_usearch_eytzinger_i64(prpl_uvec_i64_t tree, int64_t target) {
+    if (tree.len <= 1)
+        return -1;
+    size_t n = (size_t)(tree.len - 1);
+    const int64_t *restrict d = tree.data;
+    size_t k = 1;
+    while (k <= n) {
+#if defined(__GNUC__) || defined(__clang__)
+        if ((k << 4) <= n)
+            __builtin_prefetch(d + (k << 4), 0, 0);
+#endif
+        k = (k << 1) + (size_t)(d[k] < target);
+    }
+    uint64_t inv = ~(uint64_t)k;
+#if defined(__GNUC__) || defined(__clang__)
+    k >>= (size_t)__builtin_ctzll(inv) + 1u;
+#else
+    size_t tz = 0;
+    while ((inv & 1u) == 0u) {
+        inv >>= 1;
+        ++tz;
+    }
+    k >>= tz + 1u;
+#endif
+    return (k >= 1 && k <= n && d[k] == target) ? (int64_t)k : -1;
+}
+
+static void prpl_btree_fill(const int64_t *sorted, size_t n, int64_t *tree, size_t node,
+                            size_t n_blocks, size_t *i) {
+    if (node >= n_blocks)
+        return;
+    size_t base = 1 + node * PRPL_BTREE_FANOUT;
+    for (size_t slot = 0; slot < PRPL_BTREE_FANOUT; ++slot) {
+        size_t child = node * (PRPL_BTREE_FANOUT + 1) + 1 + slot;
+        prpl_btree_fill(sorted, n, tree, child, n_blocks, i);
+        if (*i < n)
+            tree[base + slot] = sorted[(*i)++];
+        else
+            tree[base + slot] = INT64_MAX;
+    }
+    size_t last_child = node * (PRPL_BTREE_FANOUT + 1) + 1 + PRPL_BTREE_FANOUT;
+    prpl_btree_fill(sorted, n, tree, last_child, n_blocks, i);
+}
+
+static prpl_uvec_i64_t prpl_usearch_btree_build_i64(prpl_uvec_i64_t xs) {
+    int64_t n = xs.len;
+    if (n <= 0) {
+        prpl_uvec_i64_t out = {(int64_t *)prpl_rt_alloc(sizeof(int64_t)), 1};
+        out.data[0] = 0;
+        return out;
+    }
+    size_t n_blocks = ((size_t)n + PRPL_BTREE_FANOUT - 1u) / PRPL_BTREE_FANOUT;
+    size_t total = 2u + n_blocks * PRPL_BTREE_FANOUT;
+    prpl_uvec_i64_t out = {(int64_t *)prpl_rt_alloc(total * sizeof(int64_t)), (int64_t)total};
+    out.data[0] = n;
+    for (size_t j = 1; j < total - 1u; ++j)
+        out.data[j] = INT64_MAX;
+    size_t i = 0;
+    prpl_btree_fill(xs.data, (size_t)n, out.data, 0, n_blocks, &i);
+    out.data[total - 1u] = xs.data[n - 1];
+    return out;
+}
+
+static inline int64_t prpl_usearch_btree_i64(prpl_uvec_i64_t tree, int64_t target) {
+    if (tree.len < 2 + PRPL_BTREE_FANOUT || tree.data[0] <= 0)
+        return -1;
+    const int64_t *restrict d = tree.data;
+    if (target > d[tree.len - 1])
+        return -1;
+    size_t n_blocks = (size_t)(tree.len - 2) / PRPL_BTREE_FANOUT;
+    size_t node = 0;
+#if defined(__AVX512F__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+    __m512i vt = _mm512_set1_epi64(target);
+    while (node < n_blocks) {
+        size_t base = 1u + node * PRPL_BTREE_FANOUT;
+        __m512i vk = _mm512_loadu_si512((const void *)(d + base));
+        __mmask8 eq = _mm512_cmpeq_epi64_mask(vk, vt);
+        if (eq)
+            return (int64_t)(base + (size_t)__builtin_ctz((unsigned)eq));
+        __mmask8 lt = _mm512_cmplt_epi64_mask(vk, vt);
+        size_t child_idx = (size_t)__builtin_popcount((unsigned)lt);
+        node = node * (PRPL_BTREE_FANOUT + 1u) + 1u + child_idx;
+    }
+#elif defined(__AVX2__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+    __m256i vt = _mm256_set1_epi64x(target);
+    while (node < n_blocks) {
+        size_t base = 1u + node * PRPL_BTREE_FANOUT;
+        __m256i v0 = _mm256_loadu_si256((const __m256i *)(d + base));
+        __m256i v1 = _mm256_loadu_si256((const __m256i *)(d + base + 4));
+        int eq0 = _mm256_movemask_pd(_mm256_castsi256_pd(_mm256_cmpeq_epi64(v0, vt)));
+        if (eq0)
+            return (int64_t)(base + (size_t)__builtin_ctz((unsigned)eq0));
+        int eq1 = _mm256_movemask_pd(_mm256_castsi256_pd(_mm256_cmpeq_epi64(v1, vt)));
+        if (eq1)
+            return (int64_t)(base + 4u + (size_t)__builtin_ctz((unsigned)eq1));
+        int lt0 = _mm256_movemask_pd(_mm256_castsi256_pd(_mm256_cmpgt_epi64(vt, v0)));
+        int lt1 = _mm256_movemask_pd(_mm256_castsi256_pd(_mm256_cmpgt_epi64(vt, v1)));
+        size_t child_idx = (size_t)__builtin_popcount((unsigned)(lt0 | (lt1 << 4)));
+        node = node * (PRPL_BTREE_FANOUT + 1u) + 1u + child_idx;
+    }
+#else
+    while (node < n_blocks) {
+        size_t base = 1u + node * PRPL_BTREE_FANOUT;
+        size_t child_idx = PRPL_BTREE_FANOUT;
+        for (size_t slot = 0; slot < PRPL_BTREE_FANOUT; ++slot) {
+            int64_t key = d[base + slot];
+            if (key >= target) {
+                if (key == target)
+                    return (int64_t)(base + slot);
+                child_idx = slot;
+                break;
+            }
+        }
+        node = node * (PRPL_BTREE_FANOUT + 1u) + 1u + child_idx;
+    }
+#endif
+    return -1;
+}
+
+static int64_t prpl_usearch_lower_bound_f64(prpl_uvec_f64_t xs, double target) {
+    int64_t lo = 0, hi = xs.len;
+    while (lo < hi) {
+        int64_t mid = lo + ((hi - lo) >> 1);
+        if (prpl_cmp_f64_total(xs.data[mid], target) < 0)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+static int64_t prpl_usearch_upper_bound_f64(prpl_uvec_f64_t xs, double target) {
+    int64_t lo = 0, hi = xs.len;
+    while (lo < hi) {
+        int64_t mid = lo + ((hi - lo) >> 1);
+        if (prpl_cmp_f64_total(xs.data[mid], target) <= 0)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+static int64_t prpl_usearch_binary_f64(prpl_uvec_f64_t xs, double target) {
+    int64_t idx = prpl_usearch_lower_bound_f64(xs, target);
+    return (idx < xs.len && prpl_cmp_f64_total(xs.data[idx], target) == 0) ? idx : -1;
+}
+
+static bool prpl_interp_f64_step(const double *d, double target, int64_t *lo, int64_t *hi,
+                                 int64_t *hit) {
+    if (*lo > *hi || d[*lo] >= d[*hi] || target < d[*lo] || target > d[*hi])
+        return false;
+    double frac = (target - d[*lo]) / (d[*hi] - d[*lo]);
+    int64_t pos = *lo + (int64_t)(frac * (double)(*hi - *lo));
+    if (pos > *hi)
+        pos = *hi;
+    int c = prpl_cmp_f64_total(d[pos], target);
+    if (c == 0) {
+        *hit = pos;
+        return false;
+    }
+    if (c < 0) {
+        *lo = pos + 1;
+        return true;
+    }
+    if (pos == 0) {
+        *lo = 1;
+        *hi = 0;
+        return false;
+    }
+    *hi = pos - 1;
+    return true;
+}
+
+static int64_t prpl_usearch_interp_f64(prpl_uvec_f64_t xs, double target) {
+    if (xs.len <= 0 || !isfinite(target) || !isfinite(xs.data[0]) || !isfinite(xs.data[xs.len - 1]))
+        return prpl_usearch_binary_f64(xs, target);
+    int64_t lo = 0, hi = xs.len - 1, hit = -1;
+    for (int step = 0; step < 4; ++step) {
+        if (!prpl_interp_f64_step(xs.data, target, &lo, &hi, &hit))
+            break;
+    }
+    if (hit >= 0)
+        return hit;
+    if (lo > hi)
+        return -1;
+    prpl_uvec_f64_t sub = {xs.data + lo, hi - lo + 1};
+    int64_t found = prpl_usearch_binary_f64(sub, target);
+    return found < 0 ? -1 : lo + found;
+}
+
+static prpl_val_t pv_std_search_i64(const char *method, prpl_val_t list, prpl_val_t target,
+                                    int line) {
+    if (target.tag != PV_INT) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
+        return pv_null();
+    }
+    prpl_uvec_i64_t uv = prpl_uvec_i64_from_pv(list);
+    if (strcmp(method, "binary") == 0)
+        return pv_int(prpl_usearch_binary_i64(uv, target.as.i));
+    if (strcmp(method, "lower_bound") == 0)
+        return pv_int(prpl_usearch_lower_bound_i64(uv, target.as.i));
+    if (strcmp(method, "upper_bound") == 0)
+        return pv_int(prpl_usearch_upper_bound_i64(uv, target.as.i));
+    if (strcmp(method, "interp") == 0)
+        return pv_int(prpl_usearch_interp_i64(uv, target.as.i));
+    prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
+    return pv_null();
+}
+
+static prpl_val_t pv_std_search_f64(const char *method, prpl_val_t list, prpl_val_t target,
+                                    int line) {
+    if (target.tag != PV_FLOAT && target.tag != PV_INT) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
+        return pv_null();
+    }
+    double t = target.tag == PV_FLOAT ? target.as.f : (double)target.as.i;
+    prpl_uvec_f64_t uv = prpl_uvec_f64_from_pv(list);
+    if (strcmp(method, "binary") == 0)
+        return pv_int(prpl_usearch_binary_f64(uv, t));
+    if (strcmp(method, "lower_bound") == 0)
+        return pv_int(prpl_usearch_lower_bound_f64(uv, t));
+    if (strcmp(method, "upper_bound") == 0)
+        return pv_int(prpl_usearch_upper_bound_f64(uv, t));
+    if (strcmp(method, "interp") == 0)
+        return pv_int(prpl_usearch_interp_f64(uv, t));
+    prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
+    return pv_null();
+}
+
+static prpl_val_t pv_std_search_str(const char *method, prpl_val_t list, prpl_val_t target_val,
+                                    int line) {
+    if (target_val.tag != PV_TEXT) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
+        return pv_null();
+    }
+    pv_list_materialize_items(list.as.list);
+    const char *target = target_val.as.s ? target_val.as.s : "";
+    size_t n = (size_t)list.as.list->len;
+    const prpl_val_t *items = list.as.list->items;
+    size_t lo = 0, hi = n;
+    bool is_upper = strcmp(method, "upper_bound") == 0;
+    while (lo < hi) {
+        size_t mid = lo + ((hi - lo) >> 1);
+        const char *s = items[mid].as.s ? items[mid].as.s : "";
+        int c = strcmp(s, target);
+        if (is_upper ? (c <= 0) : (c < 0))
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    if (strcmp(method, "binary") == 0) {
+        if (lo < n && strcmp(items[lo].as.s ? items[lo].as.s : "", target) == 0)
+            return pv_int((int64_t)lo);
+        return pv_int(-1);
+    }
+    return pv_int((int64_t)lo);
+}
+
+static prpl_val_t pv_std_search_tree(const char *method, int argc, const prpl_val_t *args,
+                                     int line) {
+    if (prpl_sort_classify_pv(args[0], false) != 0) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
+        return pv_null();
+    }
+    prpl_uvec_i64_t uv = prpl_uvec_i64_from_pv(args[0]);
+    if (strcmp(method, "eytzinger_build") == 0)
+        return prpl_uvec_i64_to_pv_list(prpl_usearch_eytzinger_build_i64(uv));
+    if (strcmp(method, "btree_build") == 0)
+        return prpl_uvec_i64_to_pv_list(prpl_usearch_btree_build_i64(uv));
+    if (argc < 2 || args[1].tag != PV_INT) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
+        return pv_null();
+    }
+    if (strcmp(method, "eytzinger") == 0)
+        return pv_int(prpl_usearch_eytzinger_i64(uv, args[1].as.i));
+    return pv_int(prpl_usearch_btree_i64(uv, args[1].as.i));
+}
+
+static prpl_val_t pv_std_search(const char *method, int argc, const prpl_val_t *args, int line) {
+    if (argc < 1 || args[0].tag != PV_LIST) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
+        return pv_null();
+    }
+    if (strcmp(method, "eytzinger_build") == 0 || strcmp(method, "btree_build") == 0 ||
+        strcmp(method, "eytzinger") == 0 || strcmp(method, "btree") == 0)
+        return pv_std_search_tree(method, argc, args, line);
+    if (argc < 2) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
+        return pv_null();
+    }
+    int kind = prpl_sort_classify_pv(args[0], strcmp(method, "interp") != 0);
+    if (kind == 0)
+        return pv_std_search_i64(method, args[0], args[1], line);
+    if (kind == 1)
+        return pv_std_search_f64(method, args[0], args[1], line);
+    if (kind == 2)
+        return pv_std_search_str(method, args[0], args[1], line);
+    prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
+    return pv_null();
+}

@@ -212,10 +212,15 @@ pub(super) fn emit_index_assignment(
         return;
     }
     if op == AssignOp::Set {
-        let _ = writeln!(
-            out,
-            "{pad}{{ int64_t at = pv_resolve_idx({ic}, prpl_uv_{bname}.len, {line}); if (at >= 0) prpl_uv_{bname}.data[at] = {vc}; }}"
-        );
+        if ctx.is_index_proven_in_bounds(base, index) {
+            let ptr = ctx.vec_data_ptr(bname);
+            let _ = writeln!(out, "{pad}{ptr}[{ic}] = {vc};");
+        } else {
+            let _ = writeln!(
+                out,
+                "{pad}{{ int64_t at = pv_resolve_idx({ic}, prpl_uv_{bname}.len, {line}); if (at >= 0) prpl_uv_{bname}.data[at] = {vc}; }}"
+            );
+        }
         return;
     }
     let lhs = format!("prpl_uv_{bname}.data[at]");
@@ -266,6 +271,17 @@ pub(super) fn emit_binary_expr(
         );
     }
     if lt == UTy::Int
+        && op == BinOp::Rem
+        && let PirExpr::Int(c) = right
+        && *c > 0
+        && super::bounds::expr_bounds(left, &ctx.var_bounds).is_some_and(|(lo, _)| lo >= 0)
+    {
+        return (
+            format!("((int64_t)((uint64_t)({lc}) % UINT64_C({c})))"),
+            UTy::Int,
+        );
+    }
+    if lt == UTy::Int
         && let Some(checked) = crate::emit_sync::checked_binary_i64(op, &lc, &rc, line)
     {
         return (checked, UTy::Int);
@@ -274,64 +290,6 @@ pub(super) fn emit_binary_expr(
     let ops =
         crate::emit_sync::c_infix_symbol(op).expect(prpl_diag::driver::UNBOXED_OPERATION_SYMBOL);
     (format!("(({lc}) {ops} ({rc}))"), out_t)
-}
-
-pub(super) fn emit_method_expr(
-    ctx: &mut UEmitCtx<'_>,
-    receiver: &PirExpr,
-    method: &str,
-    args: &[PirExpr],
-    env: &BTreeMap<String, UTy>,
-) -> (String, UTy) {
-    let PirExpr::Var(mod_name, _) = receiver else {
-        return ("INT64_C(0)".to_owned(), UTy::Int);
-    };
-    let cargs: Vec<String> = args.iter().map(|a| ctx.emit_expr(a, env).0).collect();
-    let c = match (mod_name.as_str(), method) {
-        ("text", "byte_len") => format!("({}).len", cargs[0]),
-        ("text", "byte_at") => format!("prpl_utext_byte_at({}, {})", cargs[0], cargs[1]),
-        ("text", "slice") => format!("prpl_utext_slice({}, {}, {})", cargs[0], cargs[1], cargs[2]),
-        ("bits", "and") => format!(
-            "((int64_t)((uint64_t)({}) & (uint64_t)({})))",
-            cargs[0], cargs[1]
-        ),
-        ("bits", "or") => format!(
-            "((int64_t)((uint64_t)({}) | (uint64_t)({})))",
-            cargs[0], cargs[1]
-        ),
-        ("bits", "xor") => format!(
-            "((int64_t)((uint64_t)({}) ^ (uint64_t)({})))",
-            cargs[0], cargs[1]
-        ),
-        ("bits", "not") => format!("((int64_t)(~(uint64_t)({})))", cargs[0]),
-        ("bits", "shl") => format!(
-            "((int64_t)((uint64_t)({}) << ((uint64_t)({}) & 63u)))",
-            cargs[0], cargs[1]
-        ),
-        ("bits", "shr") => format!(
-            "((int64_t)((uint64_t)({}) >> ((uint64_t)({}) & 63u)))",
-            cargs[0], cargs[1]
-        ),
-        ("bits", "wrap_add") => format!(
-            "((int64_t)((uint64_t)({}) + (uint64_t)({})))",
-            cargs[0], cargs[1]
-        ),
-        ("bits", "wrap_sub") => format!(
-            "((int64_t)((uint64_t)({}) - (uint64_t)({})))",
-            cargs[0], cargs[1]
-        ),
-        ("bits", "wrap_mul") => format!(
-            "((int64_t)((uint64_t)({}) * (uint64_t)({})))",
-            cargs[0], cargs[1]
-        ),
-        _ => "INT64_C(0)".to_owned(),
-    };
-    let ret = if (mod_name.as_str(), method) == ("text", "slice") {
-        UTy::Text
-    } else {
-        UTy::Int
-    };
-    (c, ret)
 }
 
 pub(super) fn check_print_parts(
@@ -731,6 +689,29 @@ pub(super) fn try_emit_fma_for_range(
     }
     let _ = writeln!(out, "{pad}        }}\n{pad}    }}\n{pad}}}");
     true
+}
+
+pub(super) fn emit_index_expr(
+    ctx: &mut UEmitCtx<'_>,
+    base: &PirExpr,
+    index: &PirExpr,
+    line: usize,
+    env: &BTreeMap<String, UTy>,
+) -> (String, UTy) {
+    let (bc, bt) = ctx.emit_expr(base, env);
+    let (ic, _) = ctx.emit_expr(index, env);
+    let (et, get) = bt
+        .list_accessor()
+        .expect("unboxed index has a checked list type");
+    if matches!(bt, UTy::IntList | UTy::FloatList) && ctx.is_index_proven_in_bounds(base, index) {
+        if let PirExpr::Var(bname, _) = base {
+            (format!("{}[{ic}]", ctx.vec_data_ptr(bname)), et)
+        } else {
+            (format!("({bc}).data[{ic}]"), et)
+        }
+    } else {
+        (format!("{get}({bc}, {ic}, {line})"), et)
+    }
 }
 
 /// True when `body` contains a `for i in 0..a.len { total += a[i] * b[i] }` integer dot loop

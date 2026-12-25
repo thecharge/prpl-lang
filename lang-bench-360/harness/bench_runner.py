@@ -106,7 +106,7 @@ def detect_toolchains() -> dict[str, dict]:
 def build_specs() -> list[dict]:
     """Build recipes for all 7 executable languages x 5 workloads x 2 phases."""
     specs = []
-    workloads = ["w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge"]
+    workloads = ["w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge", "w6_radix"]
 
     for w in workloads:
         # C
@@ -342,6 +342,7 @@ def main() -> None:
         "w3_ledger": "100000",
         "w4_concurrent": "",
         "w5_edge": "prpl-lang-bench-360-edge-payload",
+        "w6_radix": "100000",
     }
     golden: dict[str, str] = {}
     for w, arg in test_args.items():
@@ -372,6 +373,7 @@ def main() -> None:
         "w3_ledger": ("1000000", 10, 2),
         "w4_concurrent": ("", 10, 2),
         "w5_edge": ("prpl-lang-bench-360-edge-payload", 30, 5),
+        "w6_radix": ("1000000", 10, 2),
     }
 
     results_matrix: dict[str, dict] = (
@@ -412,6 +414,9 @@ def main() -> None:
                     elif w == "w5_edge":
                         tp = round(1000.0 / stats["median_ms"], 1)
                         tp_unit = "inv/s"
+                    elif w == "w6_radix":
+                        tp = round(1.0 / med_s, 2)
+                        tp_unit = "Mpx/s"
 
                 entry = {
                     "status": "ok",
@@ -444,6 +449,7 @@ def main() -> None:
             "w4_ops": 4_000_000,
             "w4_threads": 8,
             "w5_runs": 30,
+            "w6_pixels": 1_000_000,
         },
         "toolchains": toolchains,
         "prpl_z3_proof": {

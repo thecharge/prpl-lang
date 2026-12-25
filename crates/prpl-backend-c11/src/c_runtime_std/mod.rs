@@ -54,6 +54,9 @@ impl StdRuntimeFeatures {
     /// Include scene builders, renderers and the HTML viewer.
     pub const PLOT: u16 = 1 << 11;
 
+    /// Include native `std/sort` and `std/search` SIMD/radix/B-tree kernels.
+    pub const SORT_SEARCH: u16 = 1 << 12;
+
     /// Construct a feature mask from raw flags.
     #[must_use]
     pub const fn from_bits(bits: u16) -> Self {
@@ -73,6 +76,8 @@ pub fn push_c_runtime_std(out: &mut String) {
     out.push_str(PRPL_VAL_RUNTIME_PART4A);
     plot::emit(out);
     out.push_str(include_str!("../../c_src/std_optimize.c"));
+    out.push_str(include_str!("../../c_src/std_sort.c"));
+    out.push_str(include_str!("../../c_src/std_search.c"));
     integrate::emit(out);
     bpe::emit(out);
     out.push_str(PRPL_VAL_RUNTIME_PART4B);
@@ -97,6 +102,10 @@ pub fn push_c_runtime_std_for(out: &mut String, features: StdRuntimeFeatures) {
     }
     if features.has(StdRuntimeFeatures::OPTIMIZE) {
         out.push_str(include_str!("../../c_src/std_optimize.c"));
+    }
+    if features.has(StdRuntimeFeatures::SORT_SEARCH) {
+        out.push_str(include_str!("../../c_src/std_sort.c"));
+        out.push_str(include_str!("../../c_src/std_search.c"));
     }
     if features.has(StdRuntimeFeatures::INTEGRATE) {
         integrate::emit(out);

@@ -523,7 +523,7 @@ fn test_check_method_call_matrix() {
     ];
     for (m, f, args, expect) in cases {
         assert_eq!(
-            check_method_call(&var(m), f, &args, &env, &sigs, &mut allocs),
+            algo::check_method_call(&var(m), f, &args, &env, &sigs, &mut allocs),
             expect
         );
     }
@@ -626,6 +626,12 @@ fn test_emit_stmts_and_indent_exact() {
         mut_scalars: Vec::new(),
         tmp_id: 0,
         declarations: String::new(),
+        mutated: BTreeSet::new(),
+        const_lens: BTreeMap::new(),
+        sym_lens: BTreeMap::new(),
+        sym_loop_vars: BTreeMap::new(),
+        restrict_vecs: BTreeSet::new(),
+        var_bounds: BTreeMap::new(),
     };
     assert_eq!(ctx.fresh("t"), "_t1");
     assert_eq!(ctx.fresh("t"), "_t2");
@@ -657,6 +663,12 @@ fn test_emit_loops_indent_exact() {
         mut_scalars: Vec::new(),
         tmp_id: 0,
         declarations: String::new(),
+        mutated: BTreeSet::new(),
+        const_lens: BTreeMap::new(),
+        sym_lens: BTreeMap::new(),
+        sym_loop_vars: BTreeMap::new(),
+        restrict_vecs: BTreeSet::new(),
+        var_bounds: BTreeMap::new(),
     };
     let mut out = String::new();
     let loops = vec![
@@ -701,6 +713,12 @@ fn test_emit_index_and_methods_exact() {
         mut_scalars: Vec::new(),
         tmp_id: 0,
         declarations: String::new(),
+        mutated: BTreeSet::new(),
+        const_lens: BTreeMap::new(),
+        sym_lens: BTreeMap::new(),
+        sym_loop_vars: BTreeMap::new(),
+        restrict_vecs: BTreeSet::new(),
+        var_bounds: BTreeMap::new(),
     };
     let text_idx = PirExpr::Index {
         line: 1,
@@ -751,16 +769,14 @@ fn test_emit_index_and_methods_exact() {
         ),
     ];
     for (m, f, args, needle) in method_checks {
-        let (code, _) = ctx.emit_expr(
-            &PirExpr::MethodCall {
-                line: 1,
-                receiver: Box::new(var(m)),
-                method: f.into(),
-                args,
-                ret_ty: Ty::Int,
-            },
-            &env,
-        );
+        let call = PirExpr::MethodCall {
+            line: 1,
+            receiver: Box::new(var(m)),
+            method: f.into(),
+            args,
+            ret_ty: Ty::Int,
+        };
+        let (code, _) = ctx.emit_expr(&call, &env);
         assert!(code.contains(needle), "{m}.{f} missing {needle}: {code}");
     }
 }

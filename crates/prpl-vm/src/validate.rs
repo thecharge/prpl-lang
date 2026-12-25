@@ -73,10 +73,11 @@ impl Vm<'_> {
             (err @ Value::Err { .. }, _) => err,
             (Value::Data { format, raw }, target)
                 if data::supports_format(&format)
-                    && !matches!(
-                        target,
-                        TypeExpr::Named { path, .. } if path.last().is_some_and(|name| name == "text")
-                    ) =>
+                    && (format == "json"
+                        || !matches!(
+                            target,
+                            TypeExpr::Named { path, .. } if path.last().is_some_and(|name| name == "text")
+                        )) =>
             {
                 match data::decode(&raw, &format) {
                     Ok(value) => self.validate(

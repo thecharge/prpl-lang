@@ -73,6 +73,7 @@ static prpl_vlist_t *prpl_promote_list(prpl_vlist_t *source) {
     prpl_vlist_t *copy = pv_list_alloc(source->len);
     for (int64_t i = 0; i < source->len; ++i)
         pv_list_push_mut(copy, prpl_promote(pv_at(source, i)));
+    copy->shared = true;
     return copy;
 }
 
@@ -220,6 +221,7 @@ static void prpl_commit_handles(prpl_change *changes) {
 
 static prpl_val_t prpl_scope_end(prpl_scope *scope, prpl_val_t result, bool commit) {
     prpl_current_scope = scope->outer;
+    prpl_active_scope_ptr = prpl_current_scope;
     --prpl_depth;
     prpl_restore_handles(scope->changes);
 #ifdef PRPL_EMBEDDED_NO_STD
@@ -249,6 +251,11 @@ static prpl_val_t prpl_scope_end(prpl_scope *scope, prpl_val_t result, bool comm
         prpl_rethrow_fault();
     return result;
 #endif
+}
+
+static void prpl_rollback_scopes_to(void *target) {
+    while (prpl_current_scope && (void *)prpl_current_scope != target)
+        (void)prpl_scope_end(prpl_current_scope, pv_null(), false);
 }
 
 // Keep the mutable budget and write log outside the function containing setjmp.
@@ -341,12 +348,15 @@ static void pv_keep_val(prpl_val_carry *slot, prpl_val_t value) {
     }
 #ifndef PRPL_EMBEDDED_NO_STD
     prpl_storage parent = prpl_storage_take();
+    prpl_mem_budget_t *saved_mem = g_prpl_mem;
+    g_prpl_mem = NULL;
     prpl_force_promote = true;
-    prpl_val_t promoted = prpl_promote(value);
+    prpl_val_t promoted = pv_share(prpl_promote(value));
     prpl_force_promote = false;
     prpl_storage next = prpl_storage_take();
     prpl_storage_restore(parent);
     pv_mem_release(g_prpl_live_bytes - parent.mark.live);
+    g_prpl_mem = saved_mem;
     if (slot->active)
         prpl_storage_drop(slot->storage);
     slot->storage = next;

@@ -88,6 +88,7 @@ def _row_html(lid: str, info: dict, workloads: dict) -> str:
         _fmt_pair(workloads.get("w3_ledger", {}), lid),
         _fmt_pair(workloads.get("w4_concurrent", {}), lid),
         _fmt_footprint(workloads.get("w5_edge", {}), lid),
+        _fmt_pair(workloads.get("w6_radix", {}), lid),
         _fmt_rss(workloads, lid),
         f"<small>{note}</small>",
     ]
@@ -95,11 +96,11 @@ def _row_html(lid: str, info: dict, workloads: dict) -> str:
 
 
 def _rank_key(lid: str, info: dict, workloads: dict) -> tuple[int, float]:
-    """Order executable languages best -> worst by normalized speed across W1-W5, blocked last."""
+    """Order executable languages best -> worst by normalized speed across W1-W6, blocked last."""
     if info.get("status") != "verified":
         return (1, 1e9)
     ratios = []
-    for wk in ("w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge"):
+    for wk in ("w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge", "w6_radix"):
         w = workloads.get(wk, {})
         ok_ms = [v["optimized"]["median_ms"] for v in w.values() if isinstance(v, dict) and v.get("optimized", {}).get("status") == "ok"]
         cur = (w.get(lid) or {}).get("optimized") or {}
@@ -144,6 +145,7 @@ def section(root: Path) -> str:
             <th>W3 Ledger (1M tx)</th>
             <th>W4 Concurrent (4M ops)</th>
             <th>W5 Cold / Size / RSS</th>
+            <th>W6 Radix (1M px)</th>
             <th>Peak RSS (W1 / W5)</th>
             <th>Toolchain / Blocker</th>
           </tr>
@@ -154,13 +156,14 @@ def section(root: Path) -> str:
       </table>
       </div>
       <details class="bench-method" open>
-        <summary>What Each Workload Tests (W1–W5) &amp; Methodology</summary>
+        <summary>What Each Workload Tests (W1–W6) &amp; Methodology</summary>
         <ul>
           <li><strong>W1 — NDJSON Ingest (605 MiB):</strong> Streams 4.2M JSON log lines, filters by predicates, and aggregates totals plus a checksum. Tests file I/O, byte scanning, RAM discipline, and multi-core throughput.</li>
           <li><strong>W2 — Signal Pipeline (2M events):</strong> Runs sliding-window anomaly detection with EMA filters, token-bucket rate limits, and FSM transitions. Tests stateful loop speed and low-jitter updates.</li>
           <li><strong>W3 — Safety-Critical Ledger (1M txns):</strong> Executes a hash-chained ledger enforcing balance, overflow, and double-spend invariants. Tests checked math, deterministic state machines, and formal proofs.</li>
           <li><strong>W4 — Concurrent Sharded KV (4M ops):</strong> Runs 4M mixed read/write operations across 8 concurrent shards with exact counts. Tests multi-core scaling and thread-safe throughput.</li>
           <li><strong>W5 — Edge Cold-Start CLI:</strong> Runs a self-contained binary 30 times to hash a payload and emit JSON. Tests startup latency, binary size, and minimum RSS memory.</li>
+          <li><strong>W6 — Image Radix Sort (1000×1000 px):</strong> Generates 1,000,000 32-bit pixels and sorts them with LSD radix sort. Verifies order, checksum, cache locality, and scatter speed.</li>
           <li><strong>Harness &amp; Rules:</strong> All 9 toolchains run in one Ubuntu 24.04 Docker image with Baseline and Optimized phases. Timings use <code>taskset -c 0-7</code> and 10+ <code>hyperfine</code> runs; Peak RSS uses <code>/usr/bin/time -v</code>; all binaries pass golden-hash checks.</li>
         </ul>
       </details>

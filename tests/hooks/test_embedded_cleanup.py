@@ -27,7 +27,8 @@ def replay(work, board):
         cpu, pc, result, symbols = load_machine(elf, board)
         # Both a trap hook and normal return deliver the status in the ABI result register.
         hook = STOP | int(board["arch"] == "arm-cortex-m")
-        cpu.mem_write(symbols["g_prpl_emb_trap_hook"], hook.to_bytes(4, "little"))
+        if "g_prpl_emb_trap_hook" in symbols:
+            cpu.mem_write(symbols["g_prpl_emb_trap_hook"], hook.to_bytes(4, "little"))
         cpu.emu_start(elf["e_entry"], STOP, timeout=5000000, count=5000000)
         if cpu.reg_read(pc) != STOP:
             raise ValueError(f"unexpected stop at {cpu.reg_read(pc):#x}")

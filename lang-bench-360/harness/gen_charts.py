@@ -38,6 +38,7 @@ WORKLOAD_LABELS = {
     "w3_ledger": "W3: Safety-Critical Ledger, 1M txns (lower ms = faster)",
     "w4_concurrent": "W4: Concurrent Sharded KV, 4M ops (lower ms = faster)",
     "w5_edge": "W5: Edge Cold-Start CLI (lower ms = faster)",
+    "w6_radix": "W6: 1000×1000 px Image Radix Sort, 1M pixels (lower ms = faster)",
 }
 
 RADAR_AXES = ["Throughput", "Safety / Assurance", "Compile Speed", "Agent Efficiency", "Prod Readiness", "Ergonomics"]
@@ -54,7 +55,7 @@ def compute_radar_scores(data: dict) -> dict[str, list[float]]:
     wl = data["workloads"]
     tp_scores: dict[str, list[float]] = {l: [] for l in EXEC_LANGS}
     compile_ms: dict[str, list[float]] = {l: [] for l in EXEC_LANGS}
-    for w in ["w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge"]:
+    for w in ["w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge", "w6_radix"]:
         meds = [wl[w][l]["optimized"]["median_ms"] for l in EXEC_LANGS if wl[w][l]["optimized"].get("status") == "ok"]
         best = min(meds) if meds else 1.0
         for l in EXEC_LANGS:
@@ -85,7 +86,7 @@ def compute_radar_scores(data: dict) -> dict[str, list[float]]:
 
 def make_perf_svg(data: dict) -> str:
     wl = data["workloads"]
-    w_keys = ["w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge"]
+    w_keys = ["w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge", "w6_radix"]
     width = 980
     panel_h = 168
     height = 74 + len(w_keys) * panel_h
@@ -336,6 +337,7 @@ def make_wins_matrix_svg(data: dict, scores: dict[str, list[float]]) -> str:
         ("Safety-Critical Ledger (W3)", _workload_row_scores(wl, "w3_ledger")),
         ("Concurrent Sharded KV (W4)",  _workload_row_scores(wl, "w4_concurrent")),
         ("Edge Cold-Start & Size (W5)", _workload_row_scores(wl, "w5_edge", rss_weight=0.30, size_weight=0.25)),
+        ("1000×1000 Image Radix Sort (W6)", _workload_row_scores(wl, "w6_radix", rss_weight=0.10)),
         ("Compile Speed (Cold/Incr)",   {l: int(round(scores[l][2])) for l in ALL_LANGS}),
         ("Formal Assurance (L3/L4)",    {l: int(round(scores[l][1])) for l in ALL_LANGS}),
         ("Agent & Co-Design Flow",      {l: int(round(scores[l][3])) for l in ALL_LANGS}),
@@ -345,7 +347,7 @@ def make_wins_matrix_svg(data: dict, scores: dict[str, list[float]]) -> str:
     totals = {l: sum(row[l] for _, row in scenarios) for l in ALL_LANGS}
     ordered_cols = sorted(EXEC_LANGS, key=lambda l: totals[l], reverse=True) + ["rattle", "koru"]
 
-    width, height = 920, 445
+    width, height = 920, 480
     cw, ch = 72, 34
     x0, y0 = 232, 92
 
@@ -431,13 +433,14 @@ def make_report_html(data: dict, perf_svg: str, mem_svg: str, radar_svg: str, pa
       <p><strong>OS:</strong> {hw['os']} (kernel {hw['kernel']}).</p>
     </div>
     <section class="report-card">
-      <h2>What Each Workload Tests (W1–W5)</h2>
+      <h2>What Each Workload Tests (W1–W6)</h2>
       <ul>
         <li><strong>W1 — NDJSON Ingestion (605 MiB):</strong> Streams 4.2M JSON log lines, filters by predicates, and aggregates totals and a checksum. Tests file I/O, byte scanning, RAM discipline, and multi-core parsing speed.</li>
         <li><strong>W2 — Signal Pipeline (2M events):</strong> Runs sliding-window anomaly detection with EMA smoothing, token-bucket limits, and FSM state transitions. Tests tight stateful loops, branch prediction, and low-jitter updates.</li>
         <li><strong>W3 — Safety-Critical Ledger (1M txns):</strong> Runs a hash-chained transfer ledger enforcing balance, overflow, and double-spend invariants. Tests checked math, deterministic state transitions, and formal verification.</li>
         <li><strong>W4 — Concurrent Sharded KV (4M ops):</strong> Runs 4M mixed read/write operations across 8 concurrent shards with exact counts. Tests multi-core scaling, thread safety, and low-contention throughput.</li>
         <li><strong>W5 — Edge Cold-Start CLI:</strong> Launches a self-contained binary 30 times to hash an input payload and emit JSON. Tests cold-start latency, stripped binary size, and minimum RSS floor.</li>
+        <li><strong>W6 — Image Radix Sort (1M px):</strong> Generates 1M 32-bit pixels and runs LSD radix sort. Tests cache locality, scatter bandwidth, and bounds elision.</li>
       </ul>
     </section>
     <section class="report-card">
@@ -448,7 +451,7 @@ def make_report_html(data: dict, perf_svg: str, mem_svg: str, radar_svg: str, pa
         <li><strong>CPU pinning &amp; warmup:</strong> Benchmarks run pinned via <code>taskset -c 0-7</code> with warmup and 10+ <code>hyperfine</code> iterations (30 for W5).</li>
         <li><strong>Memory measurement:</strong> Peak resident set size (RSS) is captured via <code>/usr/bin/time -v</code> for every workload.</li>
         <li><strong>Correctness gate:</strong> Every binary must match identical golden-output hashes before performance numbers are accepted.</li>
-        <li><strong>Datasets:</strong> W1 = 605 MiB NDJSON (4.2M lines). W2 = 2M events. W3 = 1M txns. W4 = 4M ops (8 threads). W5 = CLI cold start.</li>
+        <li><strong>Datasets:</strong> W1 = 605 MiB NDJSON (4.2M lines). W2 = 2M events. W3 = 1M txns. W4 = 4M ops (8 threads). W5 = CLI cold start. W6 = 1000×1000 px image (1M pixels).</li>
         <li><strong>Ordering &amp; scoring:</strong> Every chart sorts best to worst. Blocked languages stay out of quadrant plots.</li>
       </ul>
     </section>

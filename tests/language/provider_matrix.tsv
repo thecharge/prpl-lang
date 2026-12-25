@@ -501,6 +501,14 @@ regex.search_file	true	true	false	false	regex.search_file(pattern: text, path: t
 regex.search_files	true	true	false	false	regex.search_files(pattern: text, paths: text[], opts: record): record
 regex.split	true	true	false	false	regex.split(pattern: text, text: text): text[]
 round	true	true	true	true	fn(x: float): int
+search.binary	true	true	true	false	search.binary(xs: int[] | float[] | text[], target: int | float | text): int
+search.btree	true	true	true	false	search.btree(tree: int[], target: int): int
+search.btree_build	true	true	true	false	search.btree_build(xs: int[]): int[]
+search.eytzinger	true	true	true	false	search.eytzinger(tree: int[], target: int): int
+search.eytzinger_build	true	true	true	false	search.eytzinger_build(xs: int[]): int[]
+search.interp	true	true	true	false	search.interp(xs: int[] | float[], target: int | float): int
+search.lower_bound	true	true	true	false	search.lower_bound(xs: int[] | float[] | text[], target: int | float | text): int
+search.upper_bound	true	true	true	false	search.upper_bound(xs: int[] | float[] | text[], target: int | float | text): int
 set.add	true	true	true	false	set.add(s: any[], item: any): any[]
 set.difference	true	true	true	false	set.difference(a: any[], b: any[]): any[]
 set.from_list	true	true	true	false	set.from_list(xs: any[]): any[]
@@ -518,6 +526,14 @@ signal.sosfilt	true	true	false	false	signal.sosfilt(sos: float[][], x: float[], 
 sizeof	true	true	true	false	fn(T): int
 sleep	true	true	false	false	fn(ms: int): void
 sort	true	true	true	false	fn(xs: T[]): T[]
+sort.argsort	true	true	true	false	sort.argsort(xs: int[] | float[] | text[]): int[]
+sort.is_sorted	true	true	true	false	sort.is_sorted(xs: int[] | float[] | text[]): bool
+sort.nth	true	true	true	false	sort.nth(xs: int[] | float[], k: int): int | float
+sort.radix	true	true	true	false	sort.radix(xs: int[] | float[]): int[] | float[]
+sort.radix_parallel	true	true	true	false	sort.radix_parallel(xs: int[] | float[]): int[] | float[]
+sort.stable	true	true	true	false	sort.stable(xs: int[] | float[] | text[]): int[] | float[] | text[]
+sort.topk	true	true	true	false	sort.topk(xs: int[] | float[], k: int): int[] | float[]
+sort.unstable	true	true	true	false	sort.unstable(xs: int[] | float[] | text[]): int[] | float[] | text[]
 sparse.cg	true	true	false	false	sparse.cg(matrix: record, b: float[], rtol: float, maxiter: int): record
 sparse.csr	true	true	false	false	sparse.csr(rows: int, cols: int, row: int[], col: int[], data: float[]): record
 sparse.matvec	true	true	false	false	sparse.matvec(matrix: record, vector: float[]): float[]

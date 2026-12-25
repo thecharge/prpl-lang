@@ -26,8 +26,18 @@ fn all_builtins_are_registered_with_taint_metadata() {
 }
 
 #[test]
+fn sort_and_search_support_all_targets() {
+    for universal in ["std/sort", "std/search"] {
+        let spec = lookup_std_module(universal).unwrap();
+        assert!(spec.targets.supports(TargetProfile::Native));
+        assert!(spec.targets.supports(TargetProfile::Wasm));
+        assert!(spec.targets.supports(TargetProfile::Embedded));
+    }
+}
+
+#[test]
 fn all_std_modules_are_registered_with_target_support() {
-    assert_eq!(STD_MODULES.len(), 45);
+    assert_eq!(STD_MODULES.len(), 47);
     for hosted in [
         "std/signal",
         "std/fft",

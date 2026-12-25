@@ -133,9 +133,12 @@ static void prpl_drop_scope_parents(void) {
 }
 #endif
 
+static void prpl_rollback_scopes_to(void *target);
+
 static void prpl_scope_begin(prpl_scope *scope) {
 #ifndef PRPL_EMBEDDED_NO_STD
     prpl_drop_parents = prpl_drop_scope_parents;
+    prpl_unwind_scopes = prpl_rollback_scopes_to;
 #endif
     scope->borrowed = false;
     scope->parent = prpl_storage_take();
@@ -144,6 +147,7 @@ static void prpl_scope_begin(prpl_scope *scope) {
     scope->committed = NULL;
     scope->context = NULL;
     prpl_current_scope = scope;
+    prpl_active_scope_ptr = scope;
     ++prpl_depth;
 }
 

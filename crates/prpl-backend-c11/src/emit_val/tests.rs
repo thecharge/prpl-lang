@@ -800,7 +800,10 @@ fn main() {
     print(ids)
 }";
     let code = emit_sync_val_module(&lower(source), None).unwrap();
-    let body = code.split_once("static void prpl_ufn_update(").unwrap().1;
+    let body = code
+        .split_once("static inline void prpl_ufn_update(")
+        .unwrap()
+        .1;
     let body = body
         .split_once("static prpl_val_t prpl_fn_update(")
         .unwrap()
@@ -810,7 +813,7 @@ fn main() {
     assert!(!body.contains("pv_bind(") && !body.contains("prpl_val_t"));
     let alias = source.replace("if scores[k]", "let old = ids\n    if scores[k]");
     let code = emit_sync_val_module(&lower(&alias), None).unwrap();
-    assert!(!code.contains("static void prpl_ufn_update("));
+    assert!(!code.contains("prpl_ufn_update("));
 }
 
 #[test]

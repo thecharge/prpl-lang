@@ -28,13 +28,13 @@ The active PRPL release binary mounts at runtime and logs into [`results.json`](
 
 | # | Language | Dynamically Resolved Toolchain | Execution Status |
 |---|---|---|---|
-| 1 | **C** | `gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0` (+ `clang 18.1.3`) | Verified (10/10 binaries) |
-| 2 | **Rust** | `rustc 1.101.0 (4fe83d837 2026-12-22)` (stable) | Verified (10/10 binaries) |
-| 3 | **Zig** | `zig 0.17.1` (latest stable via `ziglang.org/download/index.json`) | Verified (10/10 binaries) |
-| 4 | **C3** | `c3c 0.8.7` (latest release via `c3lang/c3c`) | Verified (10/10 binaries) |
-| 5 | **Odin** | `odin dev-2026-12-nightly:0cb00f8` (latest release via `odin-lang/Odin`) | Verified (10/10 binaries) |
-| 6 | **PRPL** | Active release binary mounted into `/usr/local/bin/prpl` (`prpl 1.0.0-alpha.8`) | Verified (10/10 binaries + Z3 SMT proof) |
-| 7 | **Blood** | `blood 0.0.22` (latest release via `anomalyco/blood`) | Verified (10/10 binaries) |
+| 1 | **C** | `gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0` (+ `clang 18.1.3`) | Verified (12/12 binaries) |
+| 2 | **Rust** | `rustc 1.101.0 (4fe83d837 2026-12-22)` (stable) | Verified (12/12 binaries) |
+| 3 | **Zig** | `zig 0.17.1` (latest stable via `ziglang.org/download/index.json`) | Verified (12/12 binaries) |
+| 4 | **C3** | `c3c 0.8.7` (latest release via `c3lang/c3c`) | Verified (12/12 binaries) |
+| 5 | **Odin** | `odin dev-2026-12-nightly:0cb00f8` (latest release via `odin-lang/Odin`) | Verified (12/12 binaries) |
+| 6 | **PRPL** | Active release binary mounted into `/usr/local/bin/prpl` (`prpl 1.0.0-alpha.8.6`) | Verified (12/12 binaries + Z3 SMT proof) |
+| 7 | **Blood** | `blood 0.0.22` (latest release via `anomalyco/blood`) | Verified (12/12 binaries) |
 | 8 | **Koru** | `koruc 0.1.7` (latest `@korulang/koru` via npm) | **Blocked (Backend Incompatibility)** |
 | 9 | **Rattle** | `anthropics/rattle` (source-only research preview) | **Blocked (Bootstrap Cost / No Binaries)** |
 
@@ -61,7 +61,7 @@ Every executable language has two implementations per workload:
   PRPL uses `--backend llvm --simd avx512 --mem-engine tree`.
   W5 uses size flags (`-Os`, `-Oz`, `ReleaseSmall`).
 
-## 4. The 5 Production Workloads & Golden Verification
+## 4. The 6 Production Workloads & Golden Verification
 
 Every binary must match the reference C Baseline output string before timing starts.
 
@@ -87,3 +87,7 @@ Every binary must match the reference C Baseline output string before timing sta
    * Workload: Standalone CLI computing a 64-bit FNV-1a digest and JSON output.
      Measured across 30 cold runs (`--shell=none`), stripped size, `zstd -19` size, and Peak RSS.
    * Golden: `{"workload":"W5","len":32,"fnv1a":"a7c256cd628190ac"}`
+6. **`w6_radix` — 1000×1000 px Image Radix Sort:**
+   * Workload: Generates 1,000,000 deterministic 32-bit pixels and sorts them with LSD radix sort.
+     Baseline runs 4-pass 8-bit LSD radix sort; Optimized runs 3-pass 11-11-10-bit fused-histogram radix sort.
+   * Golden (100k test fixture): `W6 pixels=100000 sorted=1 min=64324 mid=2157342294 max=4294954806 checksum=3797d9c32efc592c`

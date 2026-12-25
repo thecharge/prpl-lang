@@ -37,7 +37,7 @@ rp2040_measured=510 last_pwm=184
 
 | Section | Bytes | Contents |
 | --- | ---: | --- |
-| Text | 3911 | Code and read-only data |
+| Text | 3709 | Code and read-only data |
 | Data | 8 | Initialized writable data |
 | BSS | 21914 | Storage cleared at startup |
 

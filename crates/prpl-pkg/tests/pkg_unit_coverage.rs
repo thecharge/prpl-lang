@@ -306,7 +306,7 @@ fn lockfile_diff_frozen_and_upgrade_edges() {
     assert_eq!(diff.memory_changes, vec!["a@1"]);
 
     let fdiags = verify_frozen_lockfile(&l1, &l2, &BTreeMap::new(), "prpl.lock");
-    assert_eq!(fdiags.iter().filter(|d| d.code == "E033").count(), 2);
+    assert_eq!(fdiags.iter().filter(|d| d.code == "E033").count(), 3);
 
     let mut idx = PackageIndex::default();
     idx.insert(RegistryRelease {
@@ -687,4 +687,56 @@ fn publish_manifest_distinguishes_defaults_from_an_empty_selection() {
     assert_eq!(explicit.include.unwrap(), ["main.prpl", "fixture.csv"]);
     assert_eq!(explicit.exclude, ["fixture.csv"]);
     assert!(parse_manifest(&format!("{base}include = true"), "pkg.toml").is_err());
+}
+
+#[test]
+fn frozen_lockfile_rejects_each_individual_digest_or_source_mismatch() {
+    let base_pkg = mk_locked_pkg("dep", "1.0.0", false, false);
+    let expected = Lockfile {
+        lockfile_version: 1,
+        prpl_toolchain: String::new(),
+        root: vec![],
+        package: vec![base_pkg.clone()],
+    };
+    let empty_dirs = BTreeMap::new();
+    assert!(verify_frozen_lockfile(&expected, &expected, &empty_dirs, "prpl.lock").is_empty());
+
+    let mut bad_tree = base_pkg.clone();
+    bad_tree.tree_sha256 = "11".repeat(32);
+    let lf_tree = Lockfile {
+        lockfile_version: 1,
+        prpl_toolchain: String::new(),
+        root: vec![],
+        package: vec![bad_tree],
+    };
+    assert_eq!(
+        verify_frozen_lockfile(&lf_tree, &expected, &empty_dirs, "prpl.lock")[0].code,
+        "E033"
+    );
+
+    let mut bad_src = base_pkg.clone();
+    bad_src.source.path = Some("../other".to_owned());
+    let lf_src = Lockfile {
+        lockfile_version: 1,
+        prpl_toolchain: String::new(),
+        root: vec![],
+        package: vec![bad_src],
+    };
+    assert_eq!(
+        verify_frozen_lockfile(&lf_src, &expected, &empty_dirs, "prpl.lock")[0].code,
+        "E033"
+    );
+
+    let mut bad_art = base_pkg;
+    bad_art.artifact_sha256 = "22".repeat(32);
+    let lf_art = Lockfile {
+        lockfile_version: 1,
+        prpl_toolchain: String::new(),
+        root: vec![],
+        package: vec![bad_art],
+    };
+    assert_eq!(
+        verify_frozen_lockfile(&lf_art, &expected, &empty_dirs, "prpl.lock")[0].code,
+        "E033"
+    );
 }

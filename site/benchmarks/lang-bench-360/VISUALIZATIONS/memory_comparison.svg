@@ -7,45 +7,45 @@
 <rect x="500" y="66" width="460" height="230" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
 <text x="514" y="88" fill="#f3f5f6" font-size="13" font-weight="600">W5: Edge Binary Peak RSS Floor (lower = better)</text>
 <text x="34" y="116" fill="#f3f5f6" font-size="11" font-weight="700">#1 PRPL</text>
-<rect x="132" y="106" width="73" height="12" fill="#f8bb5c" rx="2"/>
-<text x="366" y="116" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">  2.02 MiB</text>
+<rect x="132" y="106" width="135" height="12" fill="#f8bb5c" rx="2"/>
+<text x="366" y="116" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace"> 25.99 MiB</text>
 <text x="34" y="142" fill="#d3d6d5" font-size="11" font-weight="400">#2 C (GCC)</text>
 <rect x="132" y="132" width="212" height="12" fill="#b9babb" rx="2"/>
-<text x="366" y="142" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">606.63 MiB</text>
+<text x="366" y="142" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">606.38 MiB</text>
 <text x="34" y="168" fill="#d3d6d5" font-size="11" font-weight="400">#3 C3</text>
 <rect x="132" y="158" width="212" height="12" fill="#97c4cf" rx="2"/>
-<text x="366" y="168" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">606.96 MiB</text>
+<text x="366" y="168" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">606.60 MiB</text>
 <text x="34" y="194" fill="#d3d6d5" font-size="11" font-weight="400">#4 Rust</text>
 <rect x="132" y="184" width="212" height="12" fill="#cf8e72" rx="2"/>
-<text x="366" y="194" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">607.17 MiB</text>
-<text x="34" y="220" fill="#d3d6d5" font-size="11" font-weight="400">#5 Blood</text>
-<rect x="132" y="210" width="212" height="12" fill="#ee8f7d" rx="2"/>
-<text x="366" y="220" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">607.30 MiB</text>
-<text x="34" y="246" fill="#d3d6d5" font-size="11" font-weight="400">#6 Odin</text>
-<rect x="132" y="236" width="212" height="12" fill="#8caeaf" rx="2"/>
-<text x="366" y="246" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">607.32 MiB</text>
+<text x="366" y="194" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">607.08 MiB</text>
+<text x="34" y="220" fill="#d3d6d5" font-size="11" font-weight="400">#5 Odin</text>
+<rect x="132" y="210" width="212" height="12" fill="#8caeaf" rx="2"/>
+<text x="366" y="220" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">607.11 MiB</text>
+<text x="34" y="246" fill="#d3d6d5" font-size="11" font-weight="400">#6 Blood</text>
+<rect x="132" y="236" width="212" height="12" fill="#ee8f7d" rx="2"/>
+<text x="366" y="246" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">607.24 MiB</text>
 <text x="34" y="272" fill="#d3d6d5" font-size="11" font-weight="400">#7 Zig</text>
 <rect x="132" y="262" width="212" height="12" fill="#e5c07b" rx="2"/>
-<text x="366" y="272" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">609.10 MiB</text>
+<text x="366" y="272" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">609.04 MiB</text>
 <text x="514" y="116" fill="#f3f5f6" font-size="11" font-weight="700">#1 PRPL</text>
-<rect x="612" y="106" width="26" height="12" fill="#f8bb5c" rx="2"/>
-<text x="846" y="116" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace"> 0.26 MiB</text>
+<rect x="612" y="106" width="17" height="12" fill="#f8bb5c" rx="2"/>
+<text x="846" y="116" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace"> 0.18 MiB</text>
 <text x="514" y="142" fill="#d3d6d5" font-size="11" font-weight="400">#2 C (GCC)</text>
-<rect x="612" y="132" width="127" height="12" fill="#b9babb" rx="2"/>
-<text x="846" y="142" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.24 MiB</text>
-<text x="514" y="168" fill="#d3d6d5" font-size="11" font-weight="400">#3 C3</text>
-<rect x="612" y="158" width="154" height="12" fill="#97c4cf" rx="2"/>
-<text x="846" y="168" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.51 MiB</text>
-<text x="514" y="194" fill="#d3d6d5" font-size="11" font-weight="400">#4 Blood</text>
-<rect x="612" y="184" width="176" height="12" fill="#ee8f7d" rx="2"/>
-<text x="846" y="194" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.72 MiB</text>
-<text x="514" y="220" fill="#d3d6d5" font-size="11" font-weight="400">#5 Zig</text>
-<rect x="612" y="210" width="181" height="12" fill="#e5c07b" rx="2"/>
-<text x="846" y="220" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.77 MiB</text>
+<rect x="612" y="132" width="110" height="12" fill="#b9babb" rx="2"/>
+<text x="846" y="142" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.08 MiB</text>
+<text x="514" y="168" fill="#d3d6d5" font-size="11" font-weight="400">#3 Blood</text>
+<rect x="612" y="158" width="159" height="12" fill="#ee8f7d" rx="2"/>
+<text x="846" y="168" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.56 MiB</text>
+<text x="514" y="194" fill="#d3d6d5" font-size="11" font-weight="400">#4 Zig</text>
+<rect x="612" y="184" width="161" height="12" fill="#e5c07b" rx="2"/>
+<text x="846" y="194" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.58 MiB</text>
+<text x="514" y="220" fill="#d3d6d5" font-size="11" font-weight="400">#5 C3</text>
+<rect x="612" y="210" width="163" height="12" fill="#97c4cf" rx="2"/>
+<text x="846" y="220" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.60 MiB</text>
 <text x="514" y="246" fill="#d3d6d5" font-size="11" font-weight="400">#6 Odin</text>
-<rect x="612" y="236" width="188" height="12" fill="#8caeaf" rx="2"/>
-<text x="846" y="246" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.85 MiB</text>
+<rect x="612" y="236" width="186" height="12" fill="#8caeaf" rx="2"/>
+<text x="846" y="246" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.82 MiB</text>
 <text x="514" y="272" fill="#d3d6d5" font-size="11" font-weight="400">#7 Rust</text>
-<rect x="612" y="262" width="199" height="12" fill="#cf8e72" rx="2"/>
-<text x="846" y="272" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.95 MiB</text>
+<rect x="612" y="262" width="189" height="12" fill="#cf8e72" rx="2"/>
+<text x="846" y="272" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace"> 1.86 MiB</text>
 </svg>

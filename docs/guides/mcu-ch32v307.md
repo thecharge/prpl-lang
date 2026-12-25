@@ -36,9 +36,9 @@ ch32v307_next=3 samples=8091011
 
 | Section | Bytes | Contents |
 | --- | ---: | --- |
-| Text | 37887 | Code and read-only data |
+| Text | 9364 | Code and read-only data |
 | Data | 0 | Initialized writable data |
-| BSS | 38316 | Storage cleared at startup |
+| BSS | 38320 | Storage cleared at startup |
 
 These sizes describe the relocatable object. The final image also needs startup code, linking and a stack.
 The [linked ring example](gpu-and-embedded.md#check-the-four-latest-samples) checks reset in a CPU emulator.

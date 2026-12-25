@@ -41,6 +41,7 @@ Do not use toy microbenchmarks (no Fibonacci). Implement a multi-domain suite de
 3. **Safety-Critical Protocol / Ledger Kernel:** A deterministic state machine (e.g., an order-matching engine or hash-chained metering ledger) with strict invariants (no overflow, no double-spend, bounded buffers, valid state transitions). *(Tests: Rattle's formal proofs, Blood's model checking & refinement types, Rust's borrow checker, C3 contracts).*
 4. **Concurrent / Multi-Core Systems Service:** A high-concurrency in-memory key-value or job-queue engine under mixed read/write contention with graceful shutdown. *(Tests: concurrency models, allocator contention, tail latency p99/p99.9).*
 5. **Cold-Start & Edge Footprint:** Compile a self-contained CLI/WASM-ready utility (if supported) and measure cold start, binary size (stripped & compressed), and RSS memory floor.
+6. **1000×1000 px Image Radix Sort:** Generate a deterministic 1,000,000-pixel (1000×1000 RGBA/32-bit) image and sort all pixels via LSD radix sort (Baseline: 4-pass 8-bit; Optimized: 3-pass 11-11-10-bit fused histogram) with sortedness and checksum verification. *(Tests: cache locality, histogram/scatter bandwidth, bounds-check elision).*
 
 ## 3. Verification & Harness Rules
 * Build a single, automated, reproducible **Test & Benchmark Harness** (e.g., using `hyperfine`, `perf stat`, `/usr/bin/time -v`, and deterministic golden-output hash verification).

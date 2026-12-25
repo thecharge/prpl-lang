@@ -261,6 +261,34 @@ pub fn diff_lockfiles(old: &Lockfile, new: &Lockfile) -> LockDiff {
     diff
 }
 
+fn check_locked_entry(
+    id: &str,
+    exp_pkg: &LockedPackage,
+    cur_map: &BTreeMap<&str, &LockedPackage>,
+    file: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
+    match cur_map.get(id) {
+        None => diags.push(prpl_diag::lockfile::missing_dependency(file, id)),
+        Some(cur_pkg) if cur_pkg.version != exp_pkg.version => {
+            diags.push(prpl_diag::lockfile::stale_dependency(
+                file,
+                id,
+                &cur_pkg.version,
+                &exp_pkg.version,
+            ));
+        }
+        Some(cur_pkg)
+            if cur_pkg.tree_sha256 != exp_pkg.tree_sha256
+                || cur_pkg.source != exp_pkg.source
+                || cur_pkg.artifact_sha256 != exp_pkg.artifact_sha256 =>
+        {
+            diags.push(prpl_diag::lockfile::cached_tree(file, id));
+        }
+        _ => {}
+    }
+}
+
 /// Verify offline frozen build (`prpl lock --check` / `prpl build --frozen`, `E033`):
 /// ensures every expected dependency is present in `lockfile`, matches expected versions,
 /// and every cached directory's live `tree_sha256` matches the recorded digest.
@@ -283,20 +311,12 @@ pub fn verify_frozen_lockfile(
         .collect();
 
     for (id, exp_pkg) in &exp_map {
-        match cur_map.get(id) {
-            None => diags.push(prpl_diag::lockfile::missing_dependency(file, id)),
-            Some(cur_pkg) if cur_pkg.version != exp_pkg.version => {
-                diags.push(prpl_diag::lockfile::stale_dependency(
-                    file,
-                    id,
-                    &cur_pkg.version,
-                    &exp_pkg.version,
-                ));
-            }
-            Some(cur_pkg) if cur_pkg.tree_sha256 != exp_pkg.tree_sha256 => {
-                diags.push(prpl_diag::lockfile::cached_tree(file, id));
-            }
-            _ => {}
+        check_locked_entry(id, exp_pkg, &cur_map, file, &mut diags);
+    }
+
+    for id in cur_map.keys() {
+        if !exp_map.contains_key(id) {
+            diags.push(prpl_diag::lockfile::missing_dependency(file, id));
         }
     }
 

@@ -37,9 +37,9 @@ stm32h7_sum=797
 
 | Section | Bytes | Contents |
 | --- | ---: | --- |
-| Text | 30988 | Code and read-only data |
+| Text | 8006 | Code and read-only data |
 | Data | 0 | Initialized writable data |
-| BSS | 71363 | Storage cleared at startup |
+| BSS | 71086 | Storage cleared at startup |
 
 These sizes describe the relocatable object. The final image also needs startup code, linking and a stack.
 The [linked examples](gpu-and-embedded.md#run-the-cortex-m-examples-from-reset) check reset in a CPU emulator.

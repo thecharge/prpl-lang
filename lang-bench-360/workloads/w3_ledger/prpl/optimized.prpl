@@ -90,43 +90,44 @@ fn run_ledger_opt(n_txns: int) {
         let from = bits.and(bits.shr(rng, 40), 4095)
         rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
         let to = bits.and(bits.shr(rng, 32), 4095)
-        let amt = (bits.shr(rng, 44) % 5000) + 1
+        let amt = bits.wrap_add(bits.shr(rng, 44) % 5000, 1)
         if bits.and(i, 63) == 0 {
-            rejected = rejected + 1
+            rejected = bits.wrap_add(rejected, 1)
             skip
         }
         if op < 70 {
             let bf = balances[from]
             let bt = balances[to]
             if can_transfer(from, to, bf, bt, amt, frozen[from], frozen[to]) {
-                balances[from] = bf - amt
-                balances[to] = bt + amt
-                nonces[from] = nonces[from] + 1
-                accepted = accepted + 1
-                chain = chain_tx(chain, i, from, to, amt, bf - amt)
-            } else { rejected = rejected + 1 }
+                let nbf = bits.wrap_sub(bf, amt)
+                balances[from] = nbf
+                balances[to] = bits.wrap_add(bt, amt)
+                nonces[from] = bits.wrap_add(nonces[from], 1)
+                accepted = bits.wrap_add(accepted, 1)
+                chain = chain_tx(chain, i, from, to, amt, nbf)
+            } else { rejected = bits.wrap_add(rejected, 1) }
         } else if op < 82 {
             let bt = balances[to]
             if can_mint(frozen[to], bt, amt, supply) {
-                balances[to] = bt + amt
-                supply = supply + amt
-                nonces[from] = nonces[from] + 1
-                accepted = accepted + 1
+                balances[to] = bits.wrap_add(bt, amt)
+                supply = bits.wrap_add(supply, amt)
+                nonces[from] = bits.wrap_add(nonces[from], 1)
+                accepted = bits.wrap_add(accepted, 1)
                 chain = mix64(bits.xor(bits.xor(bits.xor(bits.xor(chain, i), bits.shl(to, 24)), amt), supply))
-            } else { rejected = rejected + 1 }
+            } else { rejected = bits.wrap_add(rejected, 1) }
         } else if op < 92 {
             let bf = balances[from]
             if frozen[from] == 0 && bf >= amt {
-                balances[from] = bf - amt
-                supply = supply - amt
-                nonces[from] = nonces[from] + 1
-                accepted = accepted + 1
+                balances[from] = bits.wrap_sub(bf, amt)
+                supply = bits.wrap_sub(supply, amt)
+                nonces[from] = bits.wrap_add(nonces[from], 1)
+                accepted = bits.wrap_add(accepted, 1)
                 chain = mix64(bits.xor(bits.xor(bits.xor(bits.xor(chain, i), bits.shl(from, 12)), amt), supply))
-            } else { rejected = rejected + 1 }
+            } else { rejected = bits.wrap_add(rejected, 1) }
         } else {
             frozen[to] = freeze_flag(op)
-            nonces[from] = nonces[from] + 1
-            accepted = accepted + 1
+            nonces[from] = bits.wrap_add(nonces[from], 1)
+            accepted = bits.wrap_add(accepted, 1)
             chain = mix64(bits.xor(bits.xor(bits.xor(chain, i), bits.shl(to, 24)), freeze_tag(op)))
         }
     }

@@ -35,7 +35,10 @@ impl ValEmitter<'_> {
             let _ = writeln!(out, "#endif");
             Some((s, open))
         } else {
-            let _ = writeln!(out, "{pad}prpl_arena_mark_t {mark} = prpl_arena_save();");
+            let _ = writeln!(
+                out,
+                "{pad}prpl_arena_mark_t {mark} = prpl_arena_save(); (void){mark};"
+            );
             None
         };
         let mut carry = Vec::new();
@@ -60,7 +63,7 @@ impl ValEmitter<'_> {
                 }
                 CarryKind::Value => {
                     let s = self.fresh("valcarry");
-                    let _ = writeln!(out, "{pad}prpl_val_carry {s} = {{.val = {var}}};");
+                    let _ = writeln!(out, "{pad}prpl_val_carry {s} = {{.val = pv_share({var})}};");
                     s
                 }
             };

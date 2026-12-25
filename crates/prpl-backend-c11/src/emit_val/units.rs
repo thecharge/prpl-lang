@@ -41,7 +41,11 @@ fn dependencies(emitter: &ValEmitter<'_>) -> BTreeMap<String, BTreeSet<String>> 
         .iter()
         .filter_map(|function| {
             let sig = emitter.unboxed_sigs.get(&function.name)?;
-            if sig.allocates_locals || sig.has_mut_params() {
+            if sig.allocates_locals
+                || sig.has_mut_params()
+                || sig.ret == unboxed::UTy::Text
+                || sig.params.iter().any(|(_, t)| *t == unboxed::UTy::Text)
+            {
                 return None;
             }
             let mut calls = UnitCalls::default();
@@ -84,4 +88,68 @@ pub(crate) fn emit_units(module: &PirModule) -> Result<NativeUnits, String> {
         entry.insert_str(0, "#define PRPL_NATIVE_ROOT 1\n");
     }
     Ok(NativeUnits { entry, functions })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn separate_units_excludes_text_mut_and_allocating_fns() {
+        let src = r"
+fn pure_add(a: int, b: int): int {
+    return a + b
+}
+
+fn greet(name: text): text {
+    return `hi {name}`
+}
+
+fn take_text(s: text): int {
+    return s.len
+}
+
+fn mut_bump(mut x: int): int {
+    x += 1
+    return x
+}
+
+fn alloc_list(n: int): int {
+    let xs = fill(8, n)
+    return xs[0]
+}
+
+fn main() {
+    let _ = pure_add(1, 2)
+    let _ = greet(`a`)
+    let _ = take_text(`b`)
+    let mut v = 1
+    let _ = mut_bump(v)
+    let _ = alloc_list(3)
+}
+";
+        let parsed = prpl_syntax::parse(src, "units_test.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let checked = prpl_check::check_program(&parsed.program, "units_test.prpl");
+        let pir = prpl_pir::lower_program(&parsed.program, &checked);
+        let units = emit_units(&pir).expect("emit_units");
+        let names: Vec<&str> = units.functions.iter().map(|(n, _)| n.as_str()).collect();
+        assert!(names.contains(&"pure_add"), "pure fn should be split");
+        assert!(
+            !names.contains(&"greet"),
+            "text-returning fn must stay in entry"
+        );
+        assert!(
+            !names.contains(&"take_text"),
+            "text-param fn must stay in entry"
+        );
+        assert!(
+            !names.contains(&"mut_bump"),
+            "mut-param fn must stay in entry"
+        );
+        assert!(
+            !names.contains(&"alloc_list"),
+            "allocating fn must stay in entry"
+        );
+    }
 }

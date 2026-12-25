@@ -62,7 +62,7 @@ fn runtime_families_detect_constant_return_mutants() {
         let mut source = String::from_utf8(build.stdout).unwrap();
         let (signature, fault) = if name == "div" {
             (
-                "static int64_t prpl_div_i64(int64_t a, int64_t b, int line) {".to_owned(),
+                "static inline int64_t prpl_div_i64(int64_t a, int64_t b, int line) {".to_owned(),
                 "return -1;",
             )
         } else {

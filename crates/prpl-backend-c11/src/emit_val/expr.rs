@@ -685,6 +685,8 @@ impl ValEmitter<'_> {
                 | "signal"
                 | "integrate"
                 | "optimize"
+                | "sort"
+                | "search"
                 | "plot"
                 | "linalg"
                 | "ndimage"

@@ -1,0 +1,340 @@
+//! End-to-end positive, negative, boundary, unboxed-codegen, and VM-vs-C11 parity tests
+//! for `std/sort` and `std/search`.
+
+mod common;
+use common::run_cmd_retry;
+use prpl_backend_c11::{BuildOptions, compile_c11_with_options, emit_c11};
+use prpl_check::check_program;
+use prpl_pir::lower_program;
+use prpl_syntax::parse;
+use prpl_vm::{VmConfig, run_program};
+use std::process::Command;
+use tempfile::tempdir;
+
+fn run_vm(src: &str) -> Result<String, String> {
+    let parsed = parse(src, "algo_test.prpl");
+    assert!(parsed.diags.is_empty(), "parse errors: {:?}", parsed.diags);
+    let checked = check_program(&parsed.program, "algo_test.prpl");
+    assert!(
+        checked.diags.is_empty(),
+        "check errors: {:?}",
+        checked.diags
+    );
+    let out = run_program(&parsed.program, &VmConfig::default());
+    if let Some(fault) = out.fault {
+        Err(format!("{fault:?}"))
+    } else {
+        Ok(out.stdout)
+    }
+}
+
+fn run_native_c11(src: &str) -> Result<String, String> {
+    let parsed = parse(src, "algo_test.prpl");
+    assert!(parsed.diags.is_empty(), "parse errors: {:?}", parsed.diags);
+    let checked = check_program(&parsed.program, "algo_test.prpl");
+    assert!(
+        checked.diags.is_empty(),
+        "check errors: {:?}",
+        checked.diags
+    );
+    let pir = lower_program(&parsed.program, &checked);
+    let c_src = emit_c11(&pir, None).expect("emit C11");
+    let dir = tempdir().unwrap();
+    let bin = dir.path().join("algo_test");
+    compile_c11_with_options(&c_src, &bin, &BuildOptions::default()).expect("compile C11");
+    let out = run_cmd_retry(&mut Command::new(&bin));
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).into_owned())
+    }
+}
+
+fn assert_vm_and_c11_match(src: &str, expected: &str) {
+    let vm_out = run_vm(src).expect("VM run failed");
+    let c11_out = run_native_c11(src).expect("C11 run failed");
+    assert_eq!(vm_out, expected, "VM output mismatch");
+    assert_eq!(c11_out, expected, "C11 output mismatch");
+    assert_eq!(vm_out, c11_out, "VM vs C11 parity mismatch");
+}
+
+#[test]
+fn positive_sort_ints_narrow_wide_and_parallel_match_vm_and_c11() {
+    let src = r"
+use `std/sort`
+let a = [42, -7, 100, 0, -7, 15, 999999, -1000000]
+print(sort.radix(a))
+print(sort.radix_parallel(a))
+print(sort.unstable(a))
+print(sort.stable(a))
+print(sort.argsort(a))
+print(sort.nth(a, 0))
+print(sort.nth(a, 3))
+print(sort.nth(a, 7))
+print(sort.topk(a, 3))
+print(sort.is_sorted(a))
+print(sort.is_sorted(sort.radix(a)))
+let wide = [9223372036854775807, -9223372036854775807, 0, 5000000000000, -5000000000000]
+print(sort.radix(wide))
+";
+    let expected = "\
+[-1000000, -7, -7, 0, 15, 42, 100, 999999]
+[-1000000, -7, -7, 0, 15, 42, 100, 999999]
+[-1000000, -7, -7, 0, 15, 42, 100, 999999]
+[-1000000, -7, -7, 0, 15, 42, 100, 999999]
+[7, 1, 4, 3, 5, 0, 2, 6]
+-1000000
+0
+999999
+[999999, 100, 42]
+false
+true
+[-9223372036854775807, -5000000000000, 0, 5000000000000, 9223372036854775807]
+";
+    assert_vm_and_c11_match(src, expected);
+}
+
+#[test]
+fn positive_sort_floats_and_texts_match_vm_and_c11() {
+    let src = r"
+use `std/sort`
+let fs = [3.5, -2.25, 0.0, 100.5, -2.25, 1.0]
+print(sort.radix(fs))
+print(sort.argsort(fs))
+print(sort.nth(fs, 2))
+print(sort.topk(fs, 2))
+print(sort.is_sorted(fs))
+print(sort.is_sorted(sort.radix(fs)))
+let ts = [`pear`, `apple`, `banana`, `apple`]
+print(sort.stable(ts))
+print(sort.unstable(ts))
+print(sort.argsort(ts))
+print(sort.is_sorted(ts))
+print(sort.is_sorted(sort.stable(ts)))
+";
+    let expected = "\
+[-2.25, -2.25, 0.0, 1.0, 3.5, 100.5]
+[1, 4, 2, 5, 0, 3]
+0.0
+[100.5, 3.5]
+false
+true
+[\"apple\", \"apple\", \"banana\", \"pear\"]
+[\"apple\", \"apple\", \"banana\", \"pear\"]
+[1, 3, 2, 0]
+false
+true
+";
+    assert_vm_and_c11_match(src, expected);
+}
+
+#[test]
+fn positive_search_all_algorithms_match_vm_and_c11() {
+    let src = r"
+use `std/search`
+let xs = [10, 20, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+print(search.binary(xs, 10))
+print(search.binary(xs, 60))
+print(search.binary(xs, 100))
+print(search.binary(xs, 55))
+print(search.lower_bound(xs, 20))
+print(search.upper_bound(xs, 20))
+print(search.interp(xs, 70))
+print(search.interp(xs, 75))
+let ey = search.eytzinger_build(xs)
+let p1 = search.eytzinger(ey, 60)
+let p2 = search.eytzinger(ey, 55)
+print(p1 > 0 && ey[p1] == 60)
+print(p2 == -1)
+let bt = search.btree_build(xs)
+let b1 = search.btree(bt, 80)
+let b2 = search.btree(bt, 10)
+let b3 = search.btree(bt, 100)
+let b4 = search.btree(bt, 55)
+let b5 = search.btree(bt, 9223372036854775807)
+print(b1 > 0 && bt[b1] == 80)
+print(b2 > 0 && bt[b2] == 10)
+print(b3 > 0 && bt[b3] == 100)
+print(b4 == -1)
+print(b5 == -1)
+let ts = [`alpha`, `beta`, `gamma`, `omega`]
+print(search.binary(ts, `gamma`))
+print(search.binary(ts, `delta`))
+";
+    let expected = "\
+0
+6
+10
+-1
+1
+3
+7
+-1
+true
+true
+true
+true
+true
+true
+true
+2
+-1
+";
+    assert_vm_and_c11_match(src, expected);
+}
+
+#[test]
+fn positive_unboxed_c11_lowers_sort_and_search_directly() {
+    let src = r"
+use `std/sort`
+use `std/search`
+fn pipeline(n: int): int {
+    let mut xs = fill(n, 0)
+    for i in 0..n {
+        xs[i] = (n - i) * 3
+    }
+    let s = sort.radix(xs)
+    let p = sort.radix_parallel(xs)
+    let ey = search.eytzinger_build(s)
+    let bt = search.btree_build(p)
+    let a = search.eytzinger(ey, 30)
+    let b = search.btree(bt, 30)
+    if a > 0 && b > 0 && ey[a] == 30 && bt[b] == 30 {
+        return search.binary(s, 30)
+    }
+    return -1
+}
+print(pipeline(128))
+";
+    let parsed = parse(src, "unboxed_algo.prpl");
+    let checked = check_program(&parsed.program, "unboxed_algo.prpl");
+    assert!(
+        checked.diags.is_empty(),
+        "check errors: {:?}",
+        checked.diags
+    );
+    let pir = lower_program(&parsed.program, &checked);
+    let c = emit_c11(&pir, None).expect("emit C11");
+    assert!(
+        c.contains("prpl_usort_radix_i64("),
+        "expected unboxed radix sort"
+    );
+    assert!(
+        c.contains("prpl_usort_radix_parallel_i64("),
+        "expected unboxed parallel radix sort"
+    );
+    assert!(
+        c.contains("prpl_usearch_eytzinger_i64("),
+        "expected unboxed eytzinger search"
+    );
+    assert!(
+        c.contains("prpl_usearch_btree_i64("),
+        "expected unboxed SIMD btree search"
+    );
+    assert_vm_and_c11_match(src, "9\n");
+}
+
+#[test]
+fn negative_sort_nth_and_topk_reject_invalid_indices_on_vm_and_c11() {
+    let bad_cases = [
+        "use `std/sort`\nprint(sort.nth([10, 20, 30], -1))",
+        "use `std/sort`\nprint(sort.nth([10, 20, 30], 3))",
+        "use `std/sort`\nprint(sort.nth([], 0))",
+        "use `std/sort`\nprint(sort.topk([10, 20, 30], -1))",
+    ];
+    for src in bad_cases {
+        assert!(run_vm(src).is_err(), "VM must fault on: {src}");
+        assert!(run_native_c11(src).is_err(), "C11 must fault on: {src}");
+    }
+}
+
+#[test]
+fn negative_search_empty_and_out_of_range_return_minus_one_and_checker_rejects_unknown_members() {
+    let empty_src = r"
+use `std/search`
+print(search.binary([], 42))
+print(search.interp([], 42))
+print(search.eytzinger([], 42))
+print(search.btree([], 42))
+print(search.lower_bound([], 42))
+print(search.upper_bound([], 42))
+";
+    assert_vm_and_c11_match(empty_src, "-1\n-1\n-1\n-1\n0\n0\n");
+
+    for bad_member in [
+        "use `std/sort`\nlet x = sort.nonexistent([1, 2])",
+        "use `std/search`\nlet x = search.nonexistent([1, 2], 1)",
+    ] {
+        let parsed = parse(bad_member, "bad.prpl");
+        let checked = check_program(&parsed.program, "bad.prpl");
+        assert!(
+            !checked.diags.is_empty(),
+            "prpl-check must reject unknown member: {bad_member}"
+        );
+    }
+}
+
+#[test]
+fn unboxed_bounds_elision_and_all_algo_variants_emit_direct_c() {
+    let src = r"
+use `std/bits`
+use `std/sort`
+use `std/search`
+
+fn fast_loop(): int {
+    let mut xs = fill(64, 0)
+    let mut total = 0
+    for i in 0..64 {
+        xs[i] = i + 1
+        let r = i % 16
+        let q = div(i, 4)
+        let m = bits.and(i, 63)
+        total += xs[i] + xs[r] + xs[q] + xs[m]
+    }
+    return total
+}
+
+fn float_algos(fs: float[]): float {
+    let a = sort.radix(fs)
+    let b = sort.radix_parallel(fs)
+    let c = sort.unstable(fs)
+    let d = sort.stable(fs)
+    let idx = sort.argsort(fs)
+    let k = sort.nth(fs, 1)
+    let top = sort.topk(fs, 2)
+    let ok = sort.is_sorted(a)
+    let p1 = search.binary(a, 2.0)
+    let p2 = search.lower_bound(a, 2.0)
+    let p3 = search.upper_bound(a, 2.0)
+    let p4 = search.interp(a, 2.0)
+    if ok { return k + top[0] + float(b.len + c.len + d.len + idx.len + p1 + p2 + p3 + p4) }
+    return 0.0
+}
+
+fn main() {
+    print(fast_loop())
+    print(float_algos([3.0, 1.0, 2.0]))
+}
+";
+    let parsed = parse(src, "unboxed_all.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let checked = check_program(&parsed.program, "unboxed_all.prpl");
+    let pir = prpl_pir::lower_program(&parsed.program, &checked);
+    let c = prpl_backend_c11::emit_c11(&pir, None).expect("emit_c11");
+    assert!(
+        c.contains("prpl_ud_xs["),
+        "expected direct data-ptr bounds-elided access"
+    );
+    assert!(
+        c.contains("uint64_t"),
+        "expected unsigned fast rem/div lowering"
+    );
+    assert!(
+        c.contains("prpl_usort_radix_f64("),
+        "expected unboxed float radix sort"
+    );
+    assert!(
+        c.contains("prpl_usearch_interp_f64("),
+        "expected unboxed float interp search"
+    );
+}

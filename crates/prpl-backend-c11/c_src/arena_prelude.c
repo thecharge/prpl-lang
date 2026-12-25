@@ -47,6 +47,18 @@ static inline const uint8_t *prpl_memchr_simd(const uint8_t *hay, size_t len, ui
         }
         i += 16u;
     }
+#elif defined(__ARM_NEON) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+    uint8x16_t vn = vdupq_n_u8(needle);
+    while (i + 16u <= len) {
+        uint8x16_t eq = vceqq_u8(vld1q_u8(hay + i), vn);
+        if (vmaxvq_u8(eq) != 0u) {
+            for (size_t lane = 0u; lane < 16u; ++lane) {
+                if (hay[i + lane] == needle)
+                    return hay + i + lane;
+            }
+        }
+        i += 16u;
+    }
 #endif
     for (; i < len; ++i) {
         if (hay[i] == needle)

@@ -170,7 +170,7 @@ class Flow(unittest.TestCase):
                 try:
                     with socket.create_connection(("127.0.0.1", self.port), timeout=.2):
                         time.sleep(.02)
-                except ConnectionRefusedError:
+                except (ConnectionRefusedError, ConnectionResetError):
                     break
             else:
                 self.fail("admission remained open")

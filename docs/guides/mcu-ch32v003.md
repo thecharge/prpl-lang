@@ -36,7 +36,7 @@ wch_ch32v_duty_sum=5500
 
 | Section | Bytes | Contents |
 | --- | ---: | --- |
-| Text | 2724 | Code and read-only data |
+| Text | 2784 | Code and read-only data |
 | Data | 8 | Initialized writable data |
 | BSS | 1228 | Storage cleared at startup |
 

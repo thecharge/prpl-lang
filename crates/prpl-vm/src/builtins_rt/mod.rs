@@ -1,5 +1,6 @@
 //! Runtime built-in and `std/*` execution helpers for `prpl-vm`.
 
+mod algo;
 mod clock;
 mod collections;
 mod collections_calls;
@@ -54,7 +55,7 @@ use prpl_stdlib::{RingBuf, unicode_scalar_len, utf8_byte_len};
 use std::fs;
 
 impl Vm<'_> {
-    pub(crate) fn eval_std_call(
+    fn eval_scientific_call(
         &mut self,
         module: &str,
         func: &str,
@@ -62,21 +63,38 @@ impl Vm<'_> {
         line: usize,
     ) -> Result<Option<Value>, Control> {
         match module {
-            "fft" => return fft::call(self, func, args, line).map(Some),
+            "fft" => fft::call(self, func, args, line).map(Some),
             "stats" if prpl_stdlib::inference::arity(func).is_some() => {
-                return inference::call(self, func, args, line).map(Some);
+                inference::call(self, func, args, line).map(Some)
             }
-            "interpolate" => return interpolate::call(self, func, args, line).map(Some),
-            "sparse" => return sparse::call(self, func, args, line).map(Some),
-            "spatial" => return spatial::call(self, func, args, line).map(Some),
-            "ndimage" => return ndimage::call(self, func, args, line).map(Some),
-            "integrate" => return integrate::call(self, func, args, line).map(Some),
-            "optimize" => return optimize::call(self, func, args, line).map(Some),
+            "interpolate" => interpolate::call(self, func, args, line).map(Some),
+            "sparse" => sparse::call(self, func, args, line).map(Some),
+            "spatial" => spatial::call(self, func, args, line).map(Some),
+            "ndimage" => ndimage::call(self, func, args, line).map(Some),
+            "integrate" => integrate::call(self, func, args, line).map(Some),
+            "optimize" => optimize::call(self, func, args, line).map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    pub(crate) fn eval_std_call(
+        &mut self,
+        module: &str,
+        func: &str,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
+        if let Some(val) = self.eval_scientific_call(module, func, args, line)? {
+            return Ok(Some(val));
+        }
+        match module {
             "plot" => return plot::call(self, func, args, line).map(Some),
             "linalg" => return linalg::call(self, func, args, line).map(Some),
             "signal" => return signal::call(self, func, args, line).map(Some),
             "frame" => return frame::call(self, func, args, line).map(Some),
             "array" => return num::call(self, func, args, line).map(Some),
+            "sort" => return algo::call_sort(self, func, args, line).map(Some),
+            "search" => return algo::call_search(self, func, args, line).map(Some),
             _ => {}
         }
         self.eval_catalog_call(module, func, args, line)

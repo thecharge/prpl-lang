@@ -33,7 +33,7 @@ Install these tools before building from source.
 | Rust toolchain (`cargo`, `rustc`) | 1.88+ | Builds the compiler workspace |
 | C++ compiler + CMake (`g++`, `cmake`) | GCC 11+ / CMake 3.20+ | Compiles vendored Z3 SMT solver |
 | `zig` (recommended) or `gcc` | Zig 0.14+ | Links static musl and cross-target binaries |
-| `wasm-bindgen` + `wasm32-unknown-unknown` | 0.2.100 | Builds the Browser WASM-JIT IDE |
+| `wasm-bindgen` + `wasm32-unknown-unknown` | 0.2.100 | Builds the Browser WASM IDE |
 | Python 3 + Vale | Python 3.11+ / Vale 3+ | Builds docs portal and checks prose rules |
 
 ## Build the `prpl` Compiler

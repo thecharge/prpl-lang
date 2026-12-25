@@ -247,6 +247,8 @@ runtime_messages! {
     ARRAY_EMPTY => "cannot reduce an empty array axis",
     ARRAY_CORRECTION => "variance correction must be nonnegative and smaller than the axis length",
     ARRAY_RANGE => "array element cannot be represented exactly in the requested dtype",
+    ALGO_INDEX_OUT_OF_RANGE => "sort or search index or count is out of range",
+    ALGO_INVALID_ARGUMENT => "std/sort or std/search received an invalid argument",
     SLAB_CAPACITY_EXCEEDED => "slab capacity exceeded",
     SLAB_OUT_OF_MEMORY => "slab out of memory",
     SLICE_STEP_CANNOT_BE_ZERO => "slice step cannot be zero",

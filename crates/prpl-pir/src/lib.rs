@@ -184,11 +184,11 @@ pub struct PirModule {
 pub struct CompilerMarkers {
     /// `@pure` — explicit user purity contract.
     pub is_pure: bool,
-    /// `@hot` — explicit user hot-path marker (eligible for CEGIS superopt).
+    /// `@hot` — explicit user hot-path marker (`__attribute__((hot))`).
     pub is_hot: bool,
-    /// `@cold` — explicit user cold-path marker (placed in `.text.cold`).
+    /// `@cold` — explicit user cold-path marker (`__attribute__((cold))`).
     pub is_cold: bool,
-    /// `@noalias` — disjoint memory guarantee; unlocks `restrict` / `noalias` SIMD.
+    /// `@noalias` — disjoint memory guarantee marker.
     pub is_noalias: bool,
     /// `@align(N)` — explicit alignment in bytes (power of two).
     pub align_bytes: Option<u32>,

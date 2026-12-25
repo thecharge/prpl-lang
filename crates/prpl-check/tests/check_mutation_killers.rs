@@ -483,3 +483,43 @@ fn field_queries_retain_nested_decimal_and_branch_types() {
         );
     }
 }
+
+#[test]
+fn sort_and_search_return_types_are_inferred_precisely() {
+    let ok_src = r"use `std/sort`
+use `std/search`
+
+fn probe_sort_search(xs: int[], fs: float[]): int {
+    let a: int[] = sort.radix(xs)
+    let b: int[] = sort.radix_parallel(xs)
+    let c: int[] = sort.unstable(xs)
+    let d: int[] = sort.stable(xs)
+    let e: int[] = sort.topk(xs, 2)
+    let f: int[] = sort.argsort(fs)
+    let g: bool = sort.is_sorted(xs)
+    let h: int = sort.nth(xs, 0)
+    let i: float = sort.nth(fs, 0)
+    let eyt: int[] = search.eytzinger_build(a)
+    let bt: int[] = search.btree_build(a)
+    let p1: int = search.binary(a, 1)
+    let p2: int = search.lower_bound(a, 1)
+    let p3: int = search.upper_bound(a, 1)
+    let p4: int = search.interp(a, 1)
+    let p5: int = search.eytzinger(eyt, 1)
+    let p6: int = search.btree(bt, 1)
+    if g { return h + p1 + p2 + p3 + p4 + p5 + p6 + b.len + c.len + d.len + e.len + f.len }
+    return int(i)
+}
+";
+    assert!(check_codes(ok_src).is_empty(), "{:?}", check_codes(ok_src));
+    for bad in [
+        "use `std/sort`\nfn f(xs: int[]): text { return sort.radix(xs) }\n",
+        "use `std/sort`\nfn f(xs: int[]): text { return sort.argsort(xs) }\n",
+        "use `std/sort`\nfn f(xs: int[]): int { return sort.is_sorted(xs) }\n",
+        "use `std/sort`\nfn f(xs: int[]): text { return sort.nth(xs, 0) }\n",
+        "use `std/search`\nfn f(xs: int[]): text { return search.eytzinger_build(xs) }\n",
+        "use `std/search`\nfn f(xs: int[]): text { return search.binary(xs, 1) }\n",
+    ] {
+        assert_eq!(check_codes(bad), vec!["E005"], "{bad}");
+    }
+}

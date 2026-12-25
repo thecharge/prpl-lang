@@ -46,9 +46,8 @@ def git(*args):
 
 def baseline(work, version, preview):
     tags = git("tag", "--merged", "HEAD", "--sort=-version:refname", "--list", "v[0-9]*")
-    # A local preview may still carry the previous release's version string.
-    previous = tags[0] if preview and tags and version == BASE else next((t for t in tags if t != version), None)
-    require(previous == BASE,
+    # Patch releases in the v1.0.0-alpha.8.* series all compare against the pinned alpha.7 baseline.
+    require(BASE in tags,
             "update the pinned previous release, or fetch missing release tags")
     require(git("rev-parse", f"{BASE}^{{}}") == [BASE_COMMIT], "previous release tag moved")
     archive = ROOT / "dist" / BASE / ARCHIVE

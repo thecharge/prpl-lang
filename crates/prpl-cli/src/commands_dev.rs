@@ -47,7 +47,7 @@ pub(crate) fn cmd_repl() -> u8 {
     if interactive {
         let _ = writeln!(
             stdout,
-            "PRPL {} REPL — Cranelift CLIF/AOT tier-up (type :help for commands, :quit to exit)",
+            "PRPL {} REPL — VM interpreter (type :help for commands, :quit to exit)",
             env!("CARGO_PKG_VERSION")
         );
     }

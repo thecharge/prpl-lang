@@ -131,7 +131,21 @@ pub const STD_MODULES: &[StdModuleSpec] = &[
         targets: TargetSupport::HOSTED,
         taint: TaintRole::Neutral,
     },
-    // 12 Pure / Data modules (Task 5.2)
+    // 14 Pure / Data modules (Task 5.2 + std/sort & std/search)
+    StdModuleSpec {
+        path: "std/sort",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/search",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
     StdModuleSpec {
         path: "std/bits",
         effectful: false,

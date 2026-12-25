@@ -235,6 +235,9 @@ static prpl_val_t pv_builtin_read_chunks(int argc, const prpl_val_t *argv) {
 typedef struct {
     FILE *fp;
     char *buf;
+    const char *map;
+    size_t map_len;
+    size_t advised_off;
     size_t cap;
     size_t pos;
     size_t len;
@@ -245,14 +248,102 @@ typedef struct {
     bool eof;
 } prpl_uline_reader_t;
 
+#if defined(__linux__) || defined(__APPLE__) || defined(__unix__)
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+static void prpl_uline_init_mmap_bounds(prpl_uline_reader_t *r, size_t fsize, bool bounded,
+                                        int64_t shard, int64_t total) {
+    size_t start = bounded ? (size_t)(((__int128)fsize * shard) / total) : 0u;
+    size_t end = bounded ? (size_t)(((__int128)fsize * (shard + 1)) / total) : fsize;
+    if (bounded && shard > 0 && start < fsize) {
+        const uint8_t *nl =
+            prpl_memchr_simd((const uint8_t *)(r->map + start), fsize - start, '\n');
+        start = nl ? (size_t)((const char *)nl - r->map) + 1u : fsize;
+    }
+    r->pos = start;
+    r->len = fsize;
+    r->advised_off = start;
+    r->line_off = (int64_t)start;
+    r->end_off = (int64_t)end;
+    r->bounded = bounded && (shard + 1 < total);
+    r->eof = (start >= fsize) || (r->bounded && r->line_off >= r->end_off);
+#ifdef MADV_SEQUENTIAL
+    if (start < end) {
+        size_t aligned = start & ~(size_t)4095u;
+        (void)madvise((void *)(r->map + aligned), end - aligned, MADV_SEQUENTIAL);
+    }
+#endif
+}
+
+static bool prpl_uline_try_mmap(prpl_uline_reader_t *r, const char *path, bool bounded,
+                                int64_t shard, int64_t total) {
+    if (bounded && (total <= 0 || shard < 0 || shard >= total)) {
+        r->eof = true;
+        return true;
+    }
+    int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return false;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) {
+        close(fd);
+        return false;
+    }
+    size_t fsize = (size_t)st.st_size;
+    void *m = mmap(NULL, fsize, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    if (m == MAP_FAILED)
+        return false;
+    r->map = (const char *)m;
+    r->map_len = fsize;
+    prpl_uline_init_mmap_bounds(r, fsize, bounded, shard, total);
+    return true;
+}
+
+static bool prpl_uline_next_mmap(prpl_uline_reader_t *r, prpl_utext_t *out) {
+    if (r->eof || r->pos >= r->len || (r->bounded && r->line_off >= r->end_off)) {
+        r->eof = true;
+        return false;
+    }
+    const char *start = r->map + r->pos;
+    size_t rem = r->len - r->pos;
+    const uint8_t *nl = prpl_memchr_simd((const uint8_t *)start, rem, '\n');
+    size_t raw_len = nl ? (size_t)((const char *)nl - start) + 1u : rem;
+    size_t llen = nl ? (raw_len - 1u) : raw_len;
+    r->pos += raw_len;
+    r->line_off += (int64_t)raw_len;
+    if (llen > 0 && start[llen - 1u] == '\r')
+        llen--;
+    *out = (prpl_utext_t){start, (int64_t)llen};
+#ifdef MADV_DONTNEED
+    if (r->pos - r->advised_off >= (4u << 20)) {
+        size_t p_lo = (r->advised_off + 4095u) & ~(size_t)4095u;
+        size_t p_hi = r->pos & ~(size_t)4095u;
+        if (p_hi > p_lo)
+            (void)madvise((void *)(r->map + p_lo), p_hi - p_lo, MADV_DONTNEED);
+        r->advised_off = r->pos;
+    }
+#endif
+    return true;
+}
+#endif
+
 static void prpl_uline_seek_shard(prpl_uline_reader_t *r, int64_t shard, int64_t total) {
     if (total <= 0 || shard < 0 || shard >= total) {
         r->eof = true;
         return;
     }
+#if defined(__wasi__) || defined(_WIN32)
+    if (fseek(r->fp, 0, SEEK_END) != 0)
+        return;
+    int64_t fsize = (int64_t)ftell(r->fp);
+#else
     if (fseeko(r->fp, 0, SEEK_END) != 0)
         return;
     int64_t fsize = (int64_t)ftello(r->fp);
+#endif
     if (fsize <= 0) {
         r->eof = true;
         return;
@@ -262,7 +353,11 @@ static void prpl_uline_seek_shard(prpl_uline_reader_t *r, int64_t shard, int64_t
     r->bounded = (shard + 1 < total);
     r->end_off = end;
     r->line_off = start;
+#if defined(__wasi__) || defined(_WIN32)
+    fseek(r->fp, (long)start, SEEK_SET);
+#else
     fseeko(r->fp, (off_t)start, SEEK_SET);
+#endif
     if (shard > 0) {
         int ch;
         while ((ch = fgetc(r->fp)) != EOF) {
@@ -281,6 +376,10 @@ static bool prpl_uline_open_common(prpl_uline_reader_t *r, prpl_utext_t path, bo
     if (!path.ptr)
         return false;
     r->is_stdin = (!bounded && path.len == 1 && path.ptr[0] == '-');
+#if defined(__linux__) || defined(__APPLE__) || defined(__unix__)
+    if (!r->is_stdin && prpl_uline_try_mmap(r, path.ptr, bounded, shard, total))
+        return true;
+#endif
     r->fp = r->is_stdin ? stdin : fopen(path.ptr, "rb");
     if (!r->fp)
         return false;
@@ -330,6 +429,10 @@ static bool prpl_uline_refill(prpl_uline_reader_t *r) {
 }
 
 static bool prpl_uline_next(prpl_uline_reader_t *r, prpl_utext_t *out) {
+#if defined(__linux__) || defined(__APPLE__) || defined(__unix__)
+    if (r->map)
+        return prpl_uline_next_mmap(r, out);
+#endif
     if (r->bounded && r->line_off >= r->end_off)
         return false;
     for (;;) {
@@ -365,6 +468,13 @@ static bool prpl_uline_next(prpl_uline_reader_t *r, prpl_utext_t *out) {
 }
 
 static void prpl_uline_close(prpl_uline_reader_t *r) {
+#if defined(__linux__) || defined(__APPLE__) || defined(__unix__)
+    if (r->map) {
+        munmap((void *)r->map, r->map_len);
+        r->map = NULL;
+        r->map_len = 0;
+    }
+#endif
     if (r->buf)
         free(r->buf);
     if (r->fp && !r->is_stdin)

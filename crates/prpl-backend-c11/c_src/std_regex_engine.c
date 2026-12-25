@@ -35,6 +35,7 @@ typedef struct {
     bool icase;
     bool dotall;
     bool is_pure_lit;
+    bool lit_at_start;
     uint8_t lit[256];
     size_t lit_len;
     bool ok;
@@ -436,10 +437,11 @@ typedef struct {
     size_t len;
 } prpl_rx_literal_run;
 
-static void prpl_rx_end_run(prpl_rx_prog_t *prog, prpl_rx_literal_run *run) {
+static void prpl_rx_end_run(prpl_rx_prog_t *prog, prpl_rx_literal_run *run, bool at_start) {
     if (run->len > prog->lit_len) {
         memcpy(prog->lit, run->bytes, run->len);
         prog->lit_len = run->len;
+        prog->lit_at_start = at_start;
     }
     run->len = 0;
 }
@@ -504,11 +506,13 @@ static void prpl_rx_push_literal(prpl_rx_literal_run *run, uint8_t byte, bool ic
 static void prpl_rx_extract_prefilter(prpl_rx_prog_t *prog, const char *pat, size_t len,
                                       bool icase) {
     prpl_rx_literal_run run = {0};
+    bool at_start = true;
     for (size_t pos = 0; pos < len;) {
         uint8_t c = (uint8_t)pat[pos++];
         switch (c) {
         case '|': /* No literal from one alternative is mandatory in the other. */
             prog->lit_len = 0;
+            prog->lit_at_start = false;
             return;
         case '[':
             pos = prpl_rx_after_class(pat, pos, len);
@@ -536,9 +540,10 @@ static void prpl_rx_extract_prefilter(prpl_rx_prog_t *prog, const char *pat, siz
             prpl_rx_push_literal(&run, c, icase);
             continue;
         }
-        prpl_rx_end_run(prog, &run);
+        prpl_rx_end_run(prog, &run, at_start);
+        at_start = false;
     }
-    prpl_rx_end_run(prog, &run);
+    prpl_rx_end_run(prog, &run, at_start);
 }
 
 static bool prpl_rx_folded_equal(const uint8_t *str, const uint8_t *lower, size_t len) {

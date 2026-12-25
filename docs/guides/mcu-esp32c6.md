@@ -36,9 +36,9 @@ esp32c6_last=6 missing=3
 
 | Section | Bytes | Contents |
 | --- | ---: | --- |
-| Text | 38749 | Code and read-only data |
+| Text | 9187 | Code and read-only data |
 | Data | 0 | Initialized writable data |
-| BSS | 38608 | Storage cleared at startup |
+| BSS | 38320 | Storage cleared at startup |
 
 These sizes describe the relocatable object. The final image also needs startup code, linking and a stack.
 The [RAM examples](gpu-and-embedded.md#run-the-esp32-images-in-ram) check application startup in a CPU emulator.

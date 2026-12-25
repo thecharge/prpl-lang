@@ -1,0 +1,51 @@
+use `std/mem`
+use `std/bits`
+use `std/text`
+use `std/sort`
+
+@allow_mutation(`hex formatting`)
+fn hex64(v: int): text {
+    let digits = `0123456789abcdef`
+    let mut out = ``
+    for i in 0..16 {
+        let d = bits.and(bits.shr(v, (15 - i) * 4), 15)
+        out = out + text.slice(digits, d, d + 1)
+    }
+    return out
+}
+
+@allow_mutation(`verify sortedness and checksum`)
+fn verify_sorted(arr: list < int >, n: int) {
+    let mut checksum = -7046029254386353131
+    let mut sorted = 1
+    let mut prev = 0
+    for i in 0..n {
+        let v = arr[i]
+        if i > 0 && v < prev { sorted = 0 }
+        prev = v
+        checksum = bits.wrap_add(bits.wrap_mul(checksum, 31), v)
+    }
+    print(`W6 pixels={n} sorted={sorted} min={arr[0]} mid={arr[div(n, 2)]} max={arr[n - 1]} checksum={hex64(checksum)}`)
+}
+
+@allow_mutation(`native multi-core auto-narrowing LSD radix sort`)
+fn run_radix_opt(n: int) {
+    let mut a = fill(n, 0)
+    let mut rng = 1311768467463790320
+    for i in 0..n {
+        rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
+        a[i] = bits.shr(rng, 32)
+    }
+    let b = sort.radix_parallel(a)
+    verify_sorted(b, n)
+}
+
+@allow_mutation(`cli arg parse`)
+export fn main(args: text[]) {
+    let mut n = 1000000
+    if len(args) > 0 { n = args[0] as int or 1000000 }
+    mem.limit(32<MB>) {
+        run_radix_opt(n)
+        return true
+    } or exit `memory limit exceeded`
+}

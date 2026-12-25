@@ -96,7 +96,7 @@ true
 
 Visit each line in a text file.
 
-Signature `fn(path: text): stream<text> or IoError`
+Signature `fn(path: text, shard?: int, total_shards?: int): stream<text> or IoError`
 
 ```prpl
 // reject: read_lines()
@@ -1211,6 +1211,8 @@ This table lists registered members and backend target compatibility for every s
 | `std/math` | | | | | | | | `atan2`, `atan2_f32`, `sinh`, `sinh_f32`, `cosh`, `cosh_f32`, `tanh`, `tanh_f32`, `asinh`, `asinh_f32`, `acosh`, `acosh_f32` |
 | `std/math` | | | | | | | | `atanh`, `atanh_f32`, `erf`, `erf_f32`, `erfc`, `erfc_f32`, `gamma`, `gamma_f32`, `lgamma`, `lgamma_f32`, `nextafter`, `nextafter_f32` |
 | `std/math` | | | | | | | | `ldexp`, `ldexp_f32`, `frexp`, `frexp_f32` |
+| `std/sort` | None | Yes | Yes | Yes | Yes | - | Yes | `radix`, `radix_parallel`, `unstable`, `stable`, `argsort`, `nth`, `topk`, `is_sorted` |
+| `std/search` | None | Yes | Yes | Yes | Yes | - | Yes | `binary`, `lower_bound`, `upper_bound`, `interp`, `eytzinger_build`, `eytzinger`, `btree_build`, `btree` |
 | `std/bits` | None | Yes | Yes | Yes | Yes | Yes | Yes | `and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `add_carry` |
 | `std/bits` | | | | | | | | `sub_borrow`, `wrap_add`, `wrap_sub`, `wrap_mul` |
 | `std/text` | None | Yes | Yes | Yes | Yes | - | Yes | `upper`, `lower`, `trim`, `split`, `byte_at`, `sha256`, `byte_len`, `replace`, `contains`, `starts_with`, `ends_with`, `slice` |

@@ -1,0 +1,431 @@
+//! Sound static integer range & constant-length vector analysis for unboxed C11 emission.
+//!
+//! Enables provably safe bounds-check elision on `fill(CONST_N, ...)` lists and
+//! unsigned constant-divisor lowering for non-negative `%` and `div` expressions.
+
+use prpl_pir::{PirExpr, PirStmt};
+use prpl_syntax::ast::BinOp;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Collect all local variable names that are mutated anywhere in `stmts`.
+pub(super) fn collect_mutated_vars(stmts: &[PirStmt], out: &mut BTreeSet<String>) {
+    for stmt in stmts {
+        match stmt {
+            PirStmt::Assign { name, .. } => {
+                out.insert(name.clone());
+            }
+            PirStmt::If {
+                then_body,
+                else_body,
+                ..
+            } => {
+                collect_mutated_vars(then_body, out);
+                collect_mutated_vars(else_body, out);
+            }
+            PirStmt::ForRange { body, .. }
+            | PirStmt::ForEach { body, .. }
+            | PirStmt::While { body, .. }
+            | PirStmt::Forever { body } => collect_mutated_vars(body, out),
+            _ => {}
+        }
+    }
+}
+
+/// Extract the constant length `N > 0` if `expr` is `fill(N, _)`.
+pub(super) fn fill_const_len(expr: &PirExpr) -> Option<i64> {
+    if let PirExpr::Call { callee, args, .. } = expr
+        && callee == "fill"
+        && args.len() == 2
+        && let PirExpr::Int(n) = args[0]
+        && n > 0
+    {
+        return Some(n);
+    }
+    None
+}
+
+/// Extract the symbolic length variable `v` if `expr` is `fill(v, _)`.
+pub(super) fn fill_sym_len(expr: &PirExpr) -> Option<String> {
+    if let PirExpr::Call { callee, args, .. } = expr
+        && callee == "fill"
+        && args.len() == 2
+        && let PirExpr::Var(v, _) = &args[0]
+    {
+        return Some(v.clone());
+    }
+    None
+}
+
+/// Sound static `[lo, hi]` interval for `expr` given immutable variable bounds.
+pub(super) fn expr_bounds(
+    expr: &PirExpr,
+    bounds: &BTreeMap<String, (i64, i64)>,
+) -> Option<(i64, i64)> {
+    match expr {
+        PirExpr::Int(n) => Some((*n, *n)),
+        PirExpr::Var(name, _) => bounds.get(name).copied(),
+        PirExpr::MethodCall {
+            receiver,
+            method,
+            args,
+            ..
+        } => method_bounds(receiver, method, args, bounds),
+        PirExpr::Binary {
+            op, left, right, ..
+        } => binary_bounds(*op, left, right, bounds),
+        PirExpr::Call { callee, args, .. } if callee == "div" && args.len() == 2 => {
+            let (la, ha) = expr_bounds(&args[0], bounds)?;
+            if let PirExpr::Int(c) = args[1]
+                && la >= 0
+                && c > 0
+            {
+                return Some((la / c, ha / c));
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn bits_and_bounds(args: &[PirExpr]) -> Option<(i64, i64)> {
+    if let PirExpr::Int(mask) = args[1]
+        && mask >= 0
+    {
+        return Some((0, mask));
+    }
+    if let PirExpr::Int(mask) = args[0]
+        && mask >= 0
+    {
+        return Some((0, mask));
+    }
+    None
+}
+
+fn bits_shr_bounds(args: &[PirExpr], bounds: &BTreeMap<String, (i64, i64)>) -> Option<(i64, i64)> {
+    let PirExpr::Int(shift) = args[1] else {
+        return None;
+    };
+    if !(1..=63).contains(&shift) {
+        return None;
+    }
+    let sh = u32::try_from(shift).ok()?;
+    let max = i64::try_from(u64::MAX >> sh).unwrap_or(i64::MAX);
+    match expr_bounds(&args[0], bounds) {
+        Some((la, ha)) if la >= 0 => Some((la >> sh, ha >> sh)),
+        _ => Some((0, max)),
+    }
+}
+
+fn bits_shl_bounds(args: &[PirExpr], bounds: &BTreeMap<String, (i64, i64)>) -> Option<(i64, i64)> {
+    let (la, ha) = expr_bounds(&args[0], bounds)?;
+    let PirExpr::Int(shift) = args[1] else {
+        return None;
+    };
+    if la < 0 || !(0..=62).contains(&shift) {
+        return None;
+    }
+    let sh = u32::try_from(shift).ok()?;
+    let hi = i64::try_from(ha.cast_unsigned().checked_shl(sh)?).ok()?;
+    let lo = i64::try_from(la.cast_unsigned() << sh).ok()?;
+    Some((lo, hi))
+}
+
+fn bits_pair_bounds(
+    method: &str,
+    args: &[PirExpr],
+    bounds: &BTreeMap<String, (i64, i64)>,
+) -> Option<(i64, i64)> {
+    let (la, ha) = expr_bounds(&args[0], bounds)?;
+    let (lb, hb) = expr_bounds(&args[1], bounds)?;
+    match method {
+        "or" => (la >= 0 && lb >= 0).then_some((0, ha | hb)),
+        "wrap_add" => Some((la.checked_add(lb)?, ha.checked_add(hb)?)),
+        _ => None,
+    }
+}
+
+fn method_bounds(
+    receiver: &PirExpr,
+    method: &str,
+    args: &[PirExpr],
+    bounds: &BTreeMap<String, (i64, i64)>,
+) -> Option<(i64, i64)> {
+    let PirExpr::Var(mod_name, _) = receiver else {
+        return None;
+    };
+    if mod_name != "bits" || args.len() != 2 {
+        return None;
+    }
+    match method {
+        "and" => bits_and_bounds(args),
+        "shr" => bits_shr_bounds(args, bounds),
+        "shl" => bits_shl_bounds(args, bounds),
+        "or" | "wrap_add" => bits_pair_bounds(method, args, bounds),
+        _ => None,
+    }
+}
+
+fn binary_bounds(
+    op: BinOp,
+    left: &PirExpr,
+    right: &PirExpr,
+    bounds: &BTreeMap<String, (i64, i64)>,
+) -> Option<(i64, i64)> {
+    let (la, ha) = expr_bounds(left, bounds)?;
+    if op == BinOp::Rem {
+        return match right {
+            PirExpr::Int(c) if la >= 0 && *c > 0 => Some((0, c - 1)),
+            _ => None,
+        };
+    }
+    let (lb, hb) = expr_bounds(right, bounds)?;
+    match op {
+        BinOp::Add => Some((la.checked_add(lb)?, ha.checked_add(hb)?)),
+        BinOp::Sub => Some((la.checked_sub(hb)?, ha.checked_sub(lb)?)),
+        _ => None,
+    }
+}
+
+/// Returns `true` when `index` is statically guaranteed to lie inside `0..const_len` of `base`.
+pub(super) fn index_in_bounds(
+    base: &PirExpr,
+    index: &PirExpr,
+    const_lens: &BTreeMap<String, i64>,
+    bounds: &BTreeMap<String, (i64, i64)>,
+) -> bool {
+    let PirExpr::Var(bname, _) = base else {
+        return false;
+    };
+    let Some(&len) = const_lens.get(bname) else {
+        return false;
+    };
+    let Some((lo, hi)) = expr_bounds(index, bounds) else {
+        return false;
+    };
+    lo >= 0 && hi < len
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prpl_check::Ty;
+
+    fn int_var(n: &str) -> PirExpr {
+        PirExpr::Var(n.to_owned(), Ty::Int)
+    }
+
+    fn bin(op: BinOp, l: PirExpr, r: PirExpr) -> PirExpr {
+        PirExpr::Binary {
+            op,
+            left: Box::new(l),
+            right: Box::new(r),
+            ty: Ty::Int,
+            line: 1,
+        }
+    }
+
+    fn mcall(recv: &str, method: &str, args: Vec<PirExpr>) -> PirExpr {
+        PirExpr::MethodCall {
+            receiver: Box::new(int_var(recv)),
+            method: method.to_owned(),
+            args,
+            ret_ty: Ty::Int,
+            line: 1,
+        }
+    }
+
+    #[test]
+    fn fill_const_len_extracts_positive_constant_only() {
+        let mk = |callee: &str, args: Vec<PirExpr>| PirExpr::Call {
+            callee: callee.to_owned(),
+            args,
+            ret_ty: Ty::Int,
+            line: 1,
+        };
+        assert_eq!(
+            fill_const_len(&mk("fill", vec![PirExpr::Int(64), PirExpr::Int(0)])),
+            Some(64)
+        );
+        assert_eq!(
+            fill_const_len(&mk("fill", vec![PirExpr::Int(0), PirExpr::Int(0)])),
+            None
+        );
+        assert_eq!(
+            fill_const_len(&mk("fill", vec![PirExpr::Int(-4), PirExpr::Int(0)])),
+            None
+        );
+        assert_eq!(fill_const_len(&mk("fill", vec![PirExpr::Int(8)])), None);
+        assert_eq!(
+            fill_const_len(&mk("other", vec![PirExpr::Int(8), PirExpr::Int(0)])),
+            None
+        );
+        assert_eq!(fill_const_len(&PirExpr::Int(8)), None);
+    }
+
+    #[test]
+    fn expr_bounds_tracks_arithmetic_and_div() {
+        let mut b = BTreeMap::new();
+        b.insert("i".to_owned(), (0, 15));
+        b.insert("j".to_owned(), (2, 7));
+        b.insert("neg".to_owned(), (-5, 5));
+
+        assert_eq!(expr_bounds(&PirExpr::Int(9), &b), Some((9, 9)));
+        assert_eq!(expr_bounds(&int_var("i"), &b), Some((0, 15)));
+        assert_eq!(expr_bounds(&int_var("missing"), &b), None);
+
+        assert_eq!(
+            expr_bounds(&bin(BinOp::Add, int_var("i"), int_var("j")), &b),
+            Some((2, 22))
+        );
+        assert_eq!(
+            expr_bounds(&bin(BinOp::Sub, int_var("i"), int_var("j")), &b),
+            Some((-7, 13))
+        );
+        assert_eq!(
+            expr_bounds(&bin(BinOp::Rem, int_var("i"), PirExpr::Int(8)), &b),
+            Some((0, 7))
+        );
+        assert_eq!(
+            expr_bounds(&bin(BinOp::Rem, int_var("neg"), PirExpr::Int(8)), &b),
+            None
+        );
+        assert_eq!(
+            expr_bounds(&bin(BinOp::Rem, int_var("i"), PirExpr::Int(0)), &b),
+            None
+        );
+        assert_eq!(
+            expr_bounds(&bin(BinOp::Mul, int_var("i"), int_var("j")), &b),
+            None
+        );
+
+        let div_call = |a: PirExpr, c: PirExpr| PirExpr::Call {
+            callee: "div".to_owned(),
+            args: vec![a, c],
+            ret_ty: Ty::Int,
+            line: 1,
+        };
+        assert_eq!(
+            expr_bounds(&div_call(int_var("i"), PirExpr::Int(4)), &b),
+            Some((0, 3))
+        );
+        assert_eq!(
+            expr_bounds(&div_call(int_var("neg"), PirExpr::Int(4)), &b),
+            None
+        );
+        assert_eq!(
+            expr_bounds(&div_call(int_var("i"), PirExpr::Int(0)), &b),
+            None
+        );
+    }
+
+    #[test]
+    fn expr_bounds_tracks_bits() {
+        let mut b = BTreeMap::new();
+        b.insert("i".to_owned(), (0, 15));
+        b.insert("j".to_owned(), (2, 7));
+        b.insert("neg".to_owned(), (-5, 5));
+
+        let cases = [
+            (
+                mcall("bits", "and", vec![int_var("neg"), PirExpr::Int(255)]),
+                Some((0, 255)),
+            ),
+            (
+                mcall("bits", "and", vec![PirExpr::Int(15), int_var("neg")]),
+                Some((0, 15)),
+            ),
+            (
+                mcall("bits", "and", vec![int_var("i"), PirExpr::Int(-1)]),
+                None,
+            ),
+            (
+                mcall("bits", "shr", vec![int_var("i"), PirExpr::Int(2)]),
+                Some((0, 3)),
+            ),
+            (
+                mcall("bits", "shr", vec![int_var("neg"), PirExpr::Int(60)]),
+                Some((0, 15)),
+            ),
+            (
+                mcall("bits", "shr", vec![int_var("i"), PirExpr::Int(0)]),
+                None,
+            ),
+            (
+                mcall("bits", "shr", vec![int_var("i"), PirExpr::Int(64)]),
+                None,
+            ),
+            (
+                mcall("bits", "shl", vec![int_var("j"), PirExpr::Int(2)]),
+                Some((8, 28)),
+            ),
+            (
+                mcall("bits", "shl", vec![int_var("neg"), PirExpr::Int(2)]),
+                None,
+            ),
+            (
+                mcall("bits", "shl", vec![int_var("j"), PirExpr::Int(63)]),
+                None,
+            ),
+            (
+                mcall("bits", "or", vec![int_var("i"), int_var("j")]),
+                Some((0, 15)),
+            ),
+            (
+                mcall("bits", "wrap_add", vec![int_var("i"), int_var("j")]),
+                Some((2, 22)),
+            ),
+            (
+                mcall("bits", "or", vec![int_var("neg"), int_var("j")]),
+                None,
+            ),
+            (
+                mcall("other", "and", vec![int_var("i"), PirExpr::Int(7)]),
+                None,
+            ),
+        ];
+        for (expr, expected) in cases {
+            assert_eq!(expr_bounds(&expr, &b), expected);
+        }
+    }
+
+    #[test]
+    fn index_in_bounds_and_collect_mutated_vars_work_precisely() {
+        let mut lens = BTreeMap::new();
+        lens.insert("xs".to_owned(), 16);
+        let mut b = BTreeMap::new();
+        b.insert("i".to_owned(), (0, 15));
+        b.insert("oob".to_owned(), (0, 16));
+        b.insert("neg".to_owned(), (-1, 5));
+
+        assert!(index_in_bounds(&int_var("xs"), &int_var("i"), &lens, &b));
+        assert!(!index_in_bounds(&int_var("xs"), &int_var("oob"), &lens, &b));
+        assert!(!index_in_bounds(&int_var("xs"), &int_var("neg"), &lens, &b));
+        assert!(!index_in_bounds(&int_var("ys"), &int_var("i"), &lens, &b));
+        assert!(!index_in_bounds(&PirExpr::Int(0), &int_var("i"), &lens, &b));
+
+        let stmts = vec![PirStmt::If {
+            cond: PirExpr::Bool(true),
+            then_body: vec![PirStmt::Assign {
+                name: "a".to_owned(),
+                op: prpl_syntax::ast::AssignOp::Set,
+                value: PirExpr::Int(1),
+                ty: Ty::Int,
+                line: 1,
+            }],
+            else_body: vec![PirStmt::While {
+                cond: PirExpr::Bool(false),
+                body: vec![PirStmt::Assign {
+                    name: "b".to_owned(),
+                    op: prpl_syntax::ast::AssignOp::Set,
+                    value: PirExpr::Int(2),
+                    ty: Ty::Int,
+                    line: 2,
+                }],
+            }],
+        }];
+        let mut mutated = BTreeSet::new();
+        collect_mutated_vars(&stmts, &mut mutated);
+        assert!(mutated.contains("a"));
+        assert!(mutated.contains("b"));
+    }
+}

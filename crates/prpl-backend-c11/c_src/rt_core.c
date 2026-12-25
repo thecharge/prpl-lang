@@ -665,11 +665,7 @@ typedef struct prpl_vring prpl_vring_t;
 typedef struct prpl_vboard prpl_vboard_t;
 typedef struct {
     double val;
-    int8_t m;
-    int8_t s;
-    int8_t kg;
-    int8_t a;
-    int8_t rad;
+    int8_t m, s, kg, a, rad;
 } prpl_qty_t;
 typedef prpl_val_t (*prpl_closure_fn_t)(prpl_vrec_t *env, int argc, const prpl_val_t *argv);
 typedef bool (*prpl_step_val_fn_t)(void *frame, prpl_val_t *out);
@@ -683,6 +679,7 @@ typedef struct prpl_unwind_frame {
     size_t call_depth;
     uint64_t defer_mask;
     jmp_buf jb;
+    void *scope;
     struct prpl_unwind_frame *prev;
 } prpl_unwind_frame_t;
 
@@ -697,9 +694,9 @@ typedef struct prpl_mem_budget {
 
 static PRPL_TLS int g_prpl_otel_depth = 0;
 static void prpl_otel_unwind_to(int target_depth, bool is_error);
-
+static PRPL_TLS void *prpl_active_scope_ptr = NULL;
+static PRPL_TLS void (*prpl_unwind_scopes)(void *target) = NULL;
 static PRPL_TLS prpl_unwind_frame_t *g_prpl_unwind = NULL;
-
 static inline void prpl_enter_frame(prpl_unwind_frame_t *frame) {
 #ifdef PRPL_PACKAGE_COUNT
     frame->package = prpl_package_id;
@@ -707,6 +704,8 @@ static inline void prpl_enter_frame(prpl_unwind_frame_t *frame) {
     frame->allocation_line = g_prpl_allocation_line;
     frame->otel_depth = g_prpl_otel_depth;
     frame->call_depth = g_prpl_call_depth;
+    frame->scope = prpl_active_scope_ptr;
+    (void)prpl_unwind_scopes;
     g_prpl_unwind = frame;
 }
 
@@ -715,6 +714,8 @@ static void prpl_jump_to_handler(prpl_unwind_frame_t *frame, int status) {
 #ifdef PRPL_PACKAGE_COUNT
     prpl_package_id = frame->package;
 #endif
+    if (prpl_unwind_scopes)
+        prpl_unwind_scopes(frame->scope);
     g_prpl_allocation_line = frame->allocation_line;
     g_prpl_call_depth = frame->call_depth;
     prpl_otel_unwind_to(frame->otel_depth, true);

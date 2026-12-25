@@ -142,6 +142,8 @@ impl SoundnessCtx<'_> {
             match mod_name {
                 "gpu" if field == "dispatch" => return self.infer_dispatch(args, arg_tys, line),
                 "optimize" => return self.infer_optimize(field, args, arg_tys, line),
+                "sort" => return Self::infer_sort(field, arg_tys),
+                "search" => return Self::infer_search(field),
                 "integrate" => return self.infer_integrate(field, args, arg_tys, line),
                 "iso" => return self.infer_registry(field, arg_tys, line),
                 "decimal" => self.check_decimal_operands(field, arg_tys, line),
@@ -159,6 +161,30 @@ impl SoundnessCtx<'_> {
             }
         }
         self.infer_stdlib_field_call(mod_name, field, args, arg_tys, line)
+    }
+
+    fn infer_sort(field: &str, arg_tys: &[SoundTy]) -> SoundTy {
+        let first = arg_tys.first().cloned().unwrap_or(SoundTy::Unknown);
+        match field {
+            "radix" | "radix_parallel" | "unstable" | "stable" | "topk" => first,
+            "argsort" => SoundTy::List(Box::new(SoundTy::Int(None, None))),
+            "is_sorted" => SoundTy::Bool,
+            "nth" => match first {
+                SoundTy::List(elem) => *elem,
+                _ => SoundTy::Unknown,
+            },
+            _ => SoundTy::Unknown,
+        }
+    }
+
+    fn infer_search(field: &str) -> SoundTy {
+        match field {
+            "eytzinger_build" | "btree_build" => SoundTy::List(Box::new(SoundTy::Int(None, None))),
+            "binary" | "lower_bound" | "upper_bound" | "interp" | "eytzinger" | "btree" => {
+                SoundTy::Int(None, None)
+            }
+            _ => SoundTy::Unknown,
+        }
     }
 
     fn infer_numeric_module(

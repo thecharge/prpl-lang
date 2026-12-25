@@ -50,9 +50,13 @@ pub fn expand_decorators(
     budget: DecoratorBudget,
     file: &str,
 ) -> DecoratorExpandResult {
+    let forbidden_aliases = collect_forbidden_io_aliases(program);
+    let custom_decorators = collect_custom_decorators(program);
     let mut state = ExpandState {
         budget,
         file,
+        forbidden_aliases,
+        custom_decorators,
         expanded_count: 0,
         steps_used: 0,
         nodes_added: 0,
@@ -103,6 +107,8 @@ pub fn expand_decorators(
 struct ExpandState<'a> {
     budget: DecoratorBudget,
     file: &'a str,
+    forbidden_aliases: std::collections::BTreeSet<String>,
+    custom_decorators: std::collections::BTreeSet<String>,
     expanded_count: usize,
     steps_used: usize,
     nodes_added: usize,
@@ -140,6 +146,7 @@ impl ExpandState<'_> {
         let mut checker = DecoratorSandboxChecker {
             file: self.file,
             fn_name: &fd.name,
+            forbidden_aliases: &self.forbidden_aliases,
             in_lambda: false,
             diags: &mut self.diags,
         };
@@ -168,6 +175,9 @@ impl ExpandState<'_> {
     }
 
     fn apply_decorator(&mut self, dec: &Decorator, has_idempotent: bool, out: &mut FnDecl) -> bool {
+        if self.custom_decorators.contains(dec.name.as_str()) {
+            return false;
+        }
         match dec.name.as_str() {
             "retry" => {
                 if !has_idempotent {
@@ -323,6 +333,7 @@ fn retry_for(body: Block, loop_iters: i64, line: usize) -> Stmt {
 struct DecoratorSandboxChecker<'a> {
     file: &'a str,
     fn_name: &'a str,
+    forbidden_aliases: &'a std::collections::BTreeSet<String>,
     in_lambda: bool,
     diags: &'a mut Vec<Diagnostic>,
 }
@@ -353,7 +364,11 @@ impl AstVisitor for DecoratorSandboxChecker<'_> {
         }
         if let Expr::Call { callee, line, .. } = expr
             && let Some(name) = decorator_callee_name(callee)
-            && is_forbidden_decorator_io(&name)
+            && (is_forbidden_decorator_io(&name)
+                || name
+                    .split('.')
+                    .next()
+                    .is_some_and(|head| self.forbidden_aliases.contains(head)))
         {
             self.diags.push(prpl_diag::expansion::forbidden_call(
                 self.file,
@@ -364,6 +379,50 @@ impl AstVisitor for DecoratorSandboxChecker<'_> {
         }
         walk_expr(self, expr);
     }
+}
+
+fn collect_custom_decorators(program: &Program) -> std::collections::BTreeSet<String> {
+    let mut names = std::collections::BTreeSet::new();
+    for item in &program.items {
+        let (fd, outer) = match item {
+            Item::FnDecl(fd) => (fd, &[][..]),
+            Item::Export {
+                item, decorators, ..
+            } => match item.as_ref() {
+                Item::FnDecl(fd) => (fd, decorators.as_slice()),
+                _ => continue,
+            },
+            _ => continue,
+        };
+        if fd
+            .decorators
+            .iter()
+            .chain(outer)
+            .any(|d| d.name == "decorator")
+        {
+            names.insert(fd.name.clone());
+        }
+    }
+    names
+}
+
+fn collect_forbidden_io_aliases(program: &Program) -> std::collections::BTreeSet<String> {
+    let mut aliases = std::collections::BTreeSet::new();
+    for item in &program.items {
+        if let Item::Use {
+            path,
+            alias: Some(alias),
+            ..
+        } = item
+            && matches!(
+                path.as_str(),
+                "std/fs" | "std/os" | "std/http" | "std/net" | "std/db" | "std/gpu"
+            )
+        {
+            aliases.insert(alias.name.clone());
+        }
+    }
+    aliases
 }
 
 fn decorator_callee_name(expr: &Expr) -> Option<String> {
@@ -384,7 +443,17 @@ fn is_forbidden_decorator_io(name: &str) -> bool {
             | "read_line"
             | "read_lines"
             | "read_chunks"
+            | "read_csv"
+            | "read_tsv"
+            | "read_psv"
             | "write_csv"
+            | "write_psv"
+            | "write_tsv"
+            | "write_json"
+            | "write_jsonl"
+            | "open"
+            | "create"
+            | "close"
             | "env"
             | "sleep"
             | "spawn"
@@ -394,8 +463,6 @@ fn is_forbidden_decorator_io(name: &str) -> bool {
         || name.starts_with("os.")
         || name.starts_with("gpu.")
         || name == "regex.search_file"
-        || name == "open"
-        || name == "create"
 }
 
 fn extract_int_arg(args: &[Expr]) -> Option<i64> {
@@ -427,5 +494,48 @@ fn evil_dec(mut f: fn(int): int): fn(int): int {
         assert!(codes.contains(&"E019"), "expected E019, got {codes:?}");
         assert!(codes.contains(&"E018"), "expected E018, got {codes:?}");
         assert!(codes.contains(&"E015"), "expected E015, got {codes:?}");
+        assert!(is_forbidden_decorator_io("regex.search_file"));
+        assert!(!is_forbidden_decorator_io("regex.match"));
+
+        let alias_src = r"
+use `std/fs` as disk
+use `std/math` as m
+@decorator
+fn sneak(f: fn(int): int): fn(int): int {
+    let _ = disk.exists(`secret.txt`)
+    return f
+}
+@decorator
+fn pure_alias(f: fn(int): int): fn(int): int {
+    let _ = m.abs(-1)
+    return f
+}
+";
+        let alias_parsed = prpl_syntax::parse(alias_src, "alias.prpl");
+        assert!(alias_parsed.diags.is_empty(), "{:?}", alias_parsed.diags);
+        let alias_res = expand_decorators(
+            &alias_parsed.program,
+            DecoratorBudget::default(),
+            "alias.prpl",
+        );
+        assert_eq!(alias_res.diags.len(), 1, "{:?}", alias_res.diags);
+        assert_eq!(alias_res.diags[0].code, "E015");
+
+        let retry_src = r"
+@idempotent
+@retry(2)
+fn flaky(x: int): int {
+    let y = x + 1
+    return y
+}
+";
+        let retry_parsed = prpl_syntax::parse(retry_src, "retry.prpl");
+        assert!(retry_parsed.diags.is_empty(), "{:?}", retry_parsed.diags);
+        let retry_res = expand_decorators(
+            &retry_parsed.program,
+            DecoratorBudget::default(),
+            "retry.prpl",
+        );
+        assert!(retry_res.diags.is_empty(), "{:?}", retry_res.diags);
     }
 }

@@ -37,7 +37,7 @@ esp32c3_temp=245 mv=3312 crc=61021
 
 | Section | Bytes | Contents |
 | --- | ---: | --- |
-| Text | 3643 | Code and read-only data |
+| Text | 3645 | Code and read-only data |
 | Data | 8 | Initialized writable data |
 | BSS | 21916 | Storage cleared at startup |
 

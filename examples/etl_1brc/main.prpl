@@ -17,11 +17,12 @@ fn ingest(summary: { error_row: int, groups: Group[] }): Group[] {
 }
 
 @stage(`aggregate`)
-fn aggregate(totals: Board<Summary>, groups: Group[]) {
+fn aggregate(totals: Board<Summary>, groups: Group[]): bool {
     for row in groups {
         let { low, high, total, count } = board.get(totals, row.key) or { low: row.low, high: row.high, total: 0, count: 0 }
         board.put(totals, row.key, { low: min([low, row.low]), high: max([high, row.high]), total: total + row.total, count: count + row.count })
     }
+    return true
 }
 
 fn selected_logs(raw: Data): yield text {
