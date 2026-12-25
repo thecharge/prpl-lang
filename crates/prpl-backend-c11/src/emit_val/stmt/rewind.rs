@@ -46,6 +46,11 @@ impl ValEmitter<'_> {
                     );
                     s
                 }
+                CarryKind::Value => {
+                    let s = self.fresh("valcarry");
+                    let _ = writeln!(out, "{pad}prpl_val_carry {s} = {{.val = {var}}};");
+                    s
+                }
             };
             carry.push((kind, var, slot, line));
         }
@@ -54,6 +59,12 @@ impl ValEmitter<'_> {
 }
 
 impl Rewind {
+    fn has_value_carry(&self) -> bool {
+        self.carry
+            .iter()
+            .any(|(kind, _, _, _)| *kind == CarryKind::Value)
+    }
+
     pub(super) fn emit(&self, out: &mut String, pad: &str) {
         for (kind, var, slot, line) in &self.carry {
             match kind {
@@ -63,9 +74,18 @@ impl Rewind {
                 CarryKind::Text => {
                     let _ = writeln!(out, "{pad}pv_keep_text(&{slot}, {var}, {line});");
                 }
+                CarryKind::Value => {
+                    let _ = writeln!(out, "{pad}pv_keep_val(&{slot}, {var});");
+                }
             }
         }
-        let _ = writeln!(out, "{pad}prpl_arena_rewind({});", self.mark);
+        if self.has_value_carry() {
+            let _ = writeln!(out, "#ifndef PRPL_EMBEDDED_NO_STD");
+            let _ = writeln!(out, "{pad}prpl_arena_rewind({});", self.mark);
+            let _ = writeln!(out, "#endif");
+        } else {
+            let _ = writeln!(out, "{pad}prpl_arena_rewind({});", self.mark);
+        }
         for (kind, var, slot, _) in &self.carry {
             match kind {
                 CarryKind::Decimal => {
@@ -77,20 +97,28 @@ impl Rewind {
                         "{pad}if ({slot}.active) {var} = pv_restore_text(&{slot});"
                     );
                 }
-            }
-        }
-    }
-
-    pub(super) fn emit_cleanup(&self, out: &mut String, pad: &str) {
-        for (kind, _, slot, _) in &self.carry {
-            if *kind == CarryKind::Text {
-                let _ = writeln!(out, "{pad}pv_free_text_carry(&{slot});");
+                CarryKind::Value => {
+                    let _ = writeln!(out, "{pad}if ({slot}.active) {var} = {slot}.val;");
+                }
             }
         }
     }
 
     pub(super) fn emit_final(&self, out: &mut String, pad: &str) {
         self.emit(out, pad);
-        self.emit_cleanup(out, pad);
+        for (kind, var, slot, _) in &self.carry {
+            match kind {
+                CarryKind::Text => {
+                    let _ = writeln!(out, "{pad}pv_free_text_carry(&{slot});");
+                }
+                CarryKind::Value => {
+                    let _ = writeln!(
+                        out,
+                        "{pad}if ({slot}.active) {var} = pv_finish_val(&{slot});"
+                    );
+                }
+                CarryKind::Decimal => {}
+            }
+        }
     }
 }

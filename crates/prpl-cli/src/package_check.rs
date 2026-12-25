@@ -245,9 +245,9 @@ pub(crate) fn check_package_with_cache(
         .filter_map(|policy| policy.memory.clone())
         .collect();
     let mut diags = checks.finish();
+    let expanded = expand_decorators(&bundled, DecoratorBudget::default(), &file);
+    diags.extend(expanded.diags);
     let program = if expand {
-        let expanded = expand_decorators(&bundled, DecoratorBudget::default(), &file);
-        diags.extend(expanded.diags);
         expanded.program
     } else {
         prpl_expand::decorators::lower_http_routes(&bundled).into_owned()

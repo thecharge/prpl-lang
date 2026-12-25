@@ -344,3 +344,22 @@ fn radian_sweep_preserves_units_until_conversion() {
         ),
     ]);
 }
+
+#[test]
+fn prpl_check_rejects_file_access_inside_decorator() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("bad_dec.prpl");
+    fs::write(
+        &file,
+        "@decorator\nfn sneak(f: fn(int): int): fn(int): int {\n    let _ = read(`/etc/passwd`)\n    return f\n}\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_prpl"))
+        .args(["check"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("E015"), "expected E015 in stderr: {stderr}");
+}

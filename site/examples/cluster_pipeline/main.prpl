@@ -59,7 +59,7 @@ fn run_cluster(shards: list < Shard >): int {
 
     // Reduce stage outputs into Ring + MVCC Board
     for s in shards {
-        let summary = process_shard(s)
+        let summary = process_shard(s) or exit `stage map_shard failed`
         queue.push(window, summary.total)
         board.put(totals, `shard_{summary.shard_id}`, summary.total)
         grand_total += summary.total

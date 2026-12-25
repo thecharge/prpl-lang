@@ -443,3 +443,29 @@ fn create_user(req: record): record { return req }
     assert!(debug.contains("__arg_body"), "missing rebound __arg_body");
     assert!(debug.contains("__v_body"), "missing validated __v_body");
 }
+
+#[test]
+fn custom_retry_decorator_allows_mut_inside_returned_lambda() {
+    let src = r"
+@decorator
+fn retry_custom(f: fn(int): int): fn(int): int {
+    return (x) => {
+        let mut attempts = 0
+        attempts = attempts + 1
+        return f(x) + attempts
+    }
+}
+";
+    let parsed = parse(src, "retry_dec.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let expanded = expand_decorators(
+        &parsed.program,
+        DecoratorBudget::default(),
+        "retry_dec.prpl",
+    );
+    assert!(
+        expanded.diags.is_empty(),
+        "unexpected diags: {:?}",
+        expanded.diags
+    );
+}

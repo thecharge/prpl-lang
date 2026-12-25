@@ -237,11 +237,16 @@ impl<'a> SoundnessCtx<'a> {
                     .insert(ex.name.clone(), ex.params.len());
             }
             if let Item::FnDecl(fd) = unwrap_export(item) {
+                let outer_stage = matches!(
+                    item,
+                    Item::Export { decorators, .. }
+                        if decorators.iter().any(|d| d.name == "stage")
+                );
                 self.fn_sources
                     .entry(fd.name.clone())
                     .or_default()
                     .push(file);
-                let sig = self.lower_fn_sig(fd);
+                let sig = self.lower_fn_sig(fd, outer_stage);
                 self.fn_sigs.entry(fd.name.clone()).or_default().push(sig);
                 self.fn_decls
                     .entry(fd.name.clone())
@@ -251,14 +256,14 @@ impl<'a> SoundnessCtx<'a> {
         }
     }
 
-    fn lower_fn_sig(&self, fd: &FnDecl) -> SoundFnSig {
+    fn lower_fn_sig(&self, fd: &FnDecl, outer_stage: bool) -> SoundFnSig {
         let tp_set: BTreeSet<String> = fd.tparams.iter().map(|t| t.name.clone()).collect();
         let params = fd
             .params
             .iter()
             .map(|p| (p.is_mut, self.parameter_type(p, &tp_set)))
             .collect();
-        let ret = fd.ret.as_ref().map_or(SoundTy::Void, |r| {
+        let mut ret = fd.ret.as_ref().map_or(SoundTy::Void, |r| {
             let ok = lower_sound_ty_ctx(&r.ok_ty, &self.enums, &self.records, &tp_set);
             if let Some(err) = &r.err_ty {
                 SoundTy::Result(Box::new(ok), type_expr_short_name(err))
@@ -266,6 +271,11 @@ impl<'a> SoundnessCtx<'a> {
                 ok
             }
         });
+        if (outer_stage || fd.decorators.iter().any(|d| d.name == "stage"))
+            && !matches!(ret, SoundTy::Result(..))
+        {
+            ret = SoundTy::Result(Box::new(ret), "NodeError".to_owned());
+        }
         (params, ret)
     }
 

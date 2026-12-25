@@ -5,7 +5,7 @@ use crate::escape_c_str;
 use prpl_check::Ty;
 use prpl_pir::visit::{self, Visitor};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 pub(super) fn expr_is_pure_scalar(e: &PirExpr) -> bool {
@@ -36,6 +36,7 @@ pub(super) fn expr_is_pure_scalar(e: &PirExpr) -> bool {
 pub(super) enum CarryKind {
     Decimal,
     Text,
+    Value,
 }
 
 struct OuterMutation<'a> {
@@ -44,6 +45,7 @@ struct OuterMutation<'a> {
     local_yield: bool,
     in_callee: bool,
     reachable: Vec<usize>,
+    loop_locals: BTreeSet<String>,
     carried: BTreeMap<String, (CarryKind, usize)>,
 }
 
@@ -59,6 +61,9 @@ impl OuterMutation<'_> {
         else {
             return Ok(());
         };
+        if !self.in_callee && self.loop_locals.contains(name) {
+            return Ok(());
+        }
         if matches!(ty, Ty::Decimal | Ty::Text) {
             if self.in_callee || self.guard_stores {
                 return Err(());
@@ -71,12 +76,16 @@ impl OuterMutation<'_> {
             self.carried.entry(name.clone()).or_insert((kind, *line));
             return Ok(());
         }
-        if (op.binary().is_some() && !matches!(ty, Ty::Int | Ty::Float))
-            || !expr_is_pure_scalar(value)
-        {
-            return Err(());
+        if matches!(ty, Ty::Int | Ty::Float | Ty::Bool) && expr_is_pure_scalar(value) {
+            return Ok(());
         }
-        Ok(())
+        if !self.in_callee && !self.guard_stores && op.binary().is_none() {
+            self.carried
+                .entry(name.clone())
+                .or_insert((CarryKind::Value, *line));
+            return Ok(());
+        }
+        Err(())
     }
 
     fn is_isolated_scalar_call(&self, function: &PirFn) -> bool {
@@ -108,6 +117,26 @@ impl OuterMutation<'_> {
             }
         }
         self.module.externs.iter().any(|f| f.name == callee)
+    }
+
+    fn record_loop_local(&mut self, stmt: &PirStmt) {
+        if self.in_callee {
+            return;
+        }
+        match stmt {
+            PirStmt::Let { name, .. }
+            | PirStmt::ForRange { var: name, .. }
+            | PirStmt::CapFor { var: name, .. } => {
+                self.loop_locals.insert(name.clone());
+            }
+            PirStmt::LetPattern { names, .. }
+            | PirStmt::ForEach {
+                pat_names: names, ..
+            } => {
+                self.loop_locals.extend(names.iter().cloned());
+            }
+            _ => {}
+        }
     }
 }
 
@@ -169,6 +198,7 @@ impl Visitor for OuterMutation<'_> {
                 _ => {}
             }
         }
+        self.record_loop_local(stmt);
         match stmt {
             PirStmt::Assign { .. } => self.assignment(stmt)?,
             PirStmt::Yield(_) if !self.local_yield => return Err(()),
@@ -213,6 +243,7 @@ pub(super) fn check_rewind(
         local_yield: false,
         in_callee: false,
         reachable: Vec::new(),
+        loop_locals: BTreeSet::new(),
         carried: BTreeMap::new(),
     };
     if condition.is_some_and(|expr| effects.expr(expr).is_err()) || effects.block(body).is_err() {

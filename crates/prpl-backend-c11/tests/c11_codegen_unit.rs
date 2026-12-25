@@ -666,3 +666,35 @@ print(len(out))
         "both yield and statement-only sleep cap loops must dispatch parallel workers"
     );
 }
+
+#[test]
+fn stream_loop_carries_outer_list_record_map_and_board() {
+    let src = r"
+use `std/board`
+let mut xs = [0]
+let mut rec = { a: `` }
+let mut b: Board<text> = board.open()
+for line in read_lines(`items.txt`) {
+    xs = [1, 2]
+    rec = { a: line }
+    b = board.open()
+}
+print(len(xs))
+print(rec.a)
+";
+    let parsed = parse(src, "carry_val.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let pir = lower_program(
+        &parsed.program,
+        &check_program(&parsed.program, "carry_val.prpl"),
+    );
+    let c = emit_c11(&pir, None).expect("emit c11");
+    for needle in [
+        "prpl_val_carry",
+        "pv_keep_val(",
+        "pv_finish_val(",
+        "prpl_arena_rewind(",
+    ] {
+        assert!(c.contains(needle), "expected {needle} in generated C");
+    }
+}

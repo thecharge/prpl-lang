@@ -140,6 +140,7 @@ impl ExpandState<'_> {
         let mut checker = DecoratorSandboxChecker {
             file: self.file,
             fn_name: &fd.name,
+            in_lambda: false,
             diags: &mut self.diags,
         };
         walk_block(&mut checker, &fd.body);
@@ -322,14 +323,16 @@ fn retry_for(body: Block, loop_iters: i64, line: usize) -> Stmt {
 struct DecoratorSandboxChecker<'a> {
     file: &'a str,
     fn_name: &'a str,
+    in_lambda: bool,
     diags: &'a mut Vec<Diagnostic>,
 }
 
 impl AstVisitor for DecoratorSandboxChecker<'_> {
     fn visit_stmt(&mut self, stmt: &Stmt) {
-        if let Stmt::Let {
-            is_mut: true, line, ..
-        } = stmt
+        if !self.in_lambda
+            && let Stmt::Let {
+                is_mut: true, line, ..
+            } = stmt
         {
             self.diags.push(prpl_diag::expansion::mutable_variable(
                 self.file,
@@ -341,6 +344,13 @@ impl AstVisitor for DecoratorSandboxChecker<'_> {
     }
 
     fn visit_expr(&mut self, expr: &Expr) {
+        if let Expr::Lambda { .. } = expr {
+            let prev = self.in_lambda;
+            self.in_lambda = true;
+            walk_expr(self, expr);
+            self.in_lambda = prev;
+            return;
+        }
         if let Expr::Call { callee, line, .. } = expr
             && let Some(name) = decorator_callee_name(callee)
             && is_forbidden_decorator_io(&name)

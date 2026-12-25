@@ -365,3 +365,25 @@ fn a_text_literal_with_zero_segments_has_zero_characters() {
             .any(|d| d.code == "E005" && d.message == "empty text")
     );
 }
+
+#[test]
+fn stage_calls_require_handling_node_error() {
+    let bad = r"
+@stage(`work`)
+fn remote(x: int): int { return x * 2 }
+let v = remote(21)
+print(v + 1)
+";
+    let errs = errors(bad);
+    assert!(
+        errs.iter().any(|e| e.contains("fallible")),
+        "expected fallible E006 for unhandled @stage call, got {errs:?}"
+    );
+    let good = r"
+@stage(`work`)
+fn remote(x: int): int { return x * 2 }
+let v = remote(21) or -1
+print(v + 1)
+";
+    assert_eq!(errors(good), Vec::<String>::new());
+}

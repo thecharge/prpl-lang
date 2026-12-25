@@ -1,5 +1,5 @@
 {
-  "compiler": "afdb53bf3465eab506ebaf32ab33ddc36e06e3202e0a0275713317dd7f432f83",
+  "compiler": "14c9de8c4cbfc40c70350f22b89ebb1f497bf3e53b4b20310b1aecc41088e599",
   "inputs": {
     "tests/language/http_fields/main.prpl": "1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07",
     "tests/language/http_fields/pkg.toml": "73e819e48b9dd7c52dd8bd8d47491f34864da84ec68ea43e2b9e6241f378364a",
@@ -9,14 +9,14 @@
     "crates/prpl-backend-c11/c_src/std_system.c": "0c8e0b4a59f1803b3ffca24f8f1d3ceec421c8d8e73edbddacb835828d986a1e",
     "crates/prpl-backend-c11/c_src/http_input.c": "34e55fde2a84895347880e0824414c56f293a953e88f333b10559b22e15fab63",
     "crates/prpl-backend-c11/c_src/http_epoll.c": "8a5e40731074d62080e86ae3b60510e029bbb2c6441920c7cbbab897872d2551",
-    "crates/prpl-backend-c11/src/emit_val/helpers.rs": "ba2c2ecd0a9b2830cc876851bb11589c533ba60906df96f8344015af91d2af65"
+    "crates/prpl-backend-c11/src/emit_val/helpers.rs": "eac085014ce5d305301a6616fc99a7fc4253134a734620999f607160ac8dc3ff"
   },
-  "revision": "d341ab22d6f6706e6b23f33f37a5970759fc7d55fdea9c1c31f009073eb1d539",
+  "revision": "a40443b959de42256a77cc9fe0643e6113db390dc35781c167119360b7635329",
   "cases": {
     "http": {
       "encoded": {
-        "binary": "54bab66817b04c20444edf0e00abc941f403791255b7123b6e66e80650e4d8e0",
-        "generated": "c764f8d4b1ecbbf2607c2b72517eae8227654d2ff7b34e9198be2c263e509a01",
+        "binary": "0f1bcb95452920c30588fca6325a3d94d21c76d04a868c6e7163a926e441a66e",
+        "generated": "7e4924341bd3e98fbbc5ac5a83119122f9eedd41da480b9a24f2a5c51a3f4dcf",
         "source": "1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07",
         "request": [
           "GET",
@@ -30,7 +30,7 @@
             "name": "Eve + \u042f"
           },
           "stdout": "1\n",
-          "stderr": "{\"level\":30,\"time\":1798182607570,\"msg\":\"search.accepted\",\"trace_id\":\"0123456789abcdef0123456789abcdef\",\"span_id\":\"932a18d740860022\",\"limit\":2}\n{\"trace_id\":\"0123456789abcdef0123456789abcdef\",\"span_id\":\"932a18d740860022\",\"parent_span_id\":\"1234567890abcdef\",\"name\":\"http.GET /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182607570235317,\"end_time_unix_nano\":1798182607570256728,\"duration_ns\":21411,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4853760,\"rss_peak_bytes\":4853760,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"f4d3937daf714edb7592cf033b4fa107\",\"span_id\":\"86d32173cb62deb3\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182607560450608,\"end_time_unix_nano\":1798182607670684378,\"duration_ns\":110233570,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3076096,\"rss_peak_bytes\":4853760,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
+          "stderr": "{\"level\":30,\"time\":1798185880210,\"msg\":\"search.accepted\",\"trace_id\":\"0123456789abcdef0123456789abcdef\",\"span_id\":\"6bee3b6bc2d1d63e\",\"limit\":2}\n{\"trace_id\":\"0123456789abcdef0123456789abcdef\",\"span_id\":\"6bee3b6bc2d1d63e\",\"parent_span_id\":\"1234567890abcdef\",\"name\":\"http.GET /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880210558526,\"end_time_unix_nano\":1798185880210579064,\"duration_ns\":20538,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4833280,\"rss_peak_bytes\":4833280,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"6937cb44361d2c341d12192dac38e828\",\"span_id\":\"154dc527c7e324d3\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880200431199,\"end_time_unix_nano\":1798185880310866156,\"duration_ns\":110434886,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3055616,\"rss_peak_bytes\":4833280,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
         },
         "vm": {
           "status": 200,
@@ -38,13 +38,13 @@
             "limit": 2,
             "name": "Eve + \u042f"
           },
-          "stdout": "{\"level\":30,\"time\":1798182607557,\"msg\":\"search.accepted\",\"trace_id\":\"86c314349300bfce517cc1b727220aa9\",\"limit\":2}\n1\n",
+          "stdout": "{\"level\":30,\"time\":1798185880198,\"msg\":\"search.accepted\",\"trace_id\":\"86c3093e9babf0db517cc1b727220ad3\",\"limit\":2}\n1\n",
           "stderr": ""
         }
       },
       "duplicate": {
-        "binary": "54bab66817b04c20444edf0e00abc941f403791255b7123b6e66e80650e4d8e0",
-        "generated": "c764f8d4b1ecbbf2607c2b72517eae8227654d2ff7b34e9198be2c263e509a01",
+        "binary": "0f1bcb95452920c30588fca6325a3d94d21c76d04a868c6e7163a926e441a66e",
+        "generated": "7e4924341bd3e98fbbc5ac5a83119122f9eedd41da480b9a24f2a5c51a3f4dcf",
         "source": "1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07",
         "request": [
           "GET",
@@ -57,7 +57,7 @@
             "error": "invalid query"
           },
           "stdout": "1\n",
-          "stderr": "{\"trace_id\":\"3cd782a95df5f34e7d155de81ef3cc38\",\"span_id\":\"afe121bceaa1612d\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.GET /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182607695371015,\"end_time_unix_nano\":1798182607695374091,\"duration_ns\":2976,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4759552,\"rss_peak_bytes\":4759552,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"6554602103b1d6b8e645de88275eb260\",\"span_id\":\"1f7809f2ea4236f7\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182607685524590,\"end_time_unix_nano\":1798182607795738102,\"duration_ns\":110213432,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3047424,\"rss_peak_bytes\":4759552,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
+          "stderr": "{\"trace_id\":\"d2858a200a816f6806b10b4f85e320b5\",\"span_id\":\"550b6bf9e769a5d4\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.GET /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880336228214,\"end_time_unix_nano\":1798185880336231279,\"duration_ns\":2976,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4759552,\"rss_peak_bytes\":4759552,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"6d9febf1eb433b09bd622dbd63b3b5e6\",\"span_id\":\"f1248ad942899622\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880326038880,\"end_time_unix_nano\":1798185880436671951,\"duration_ns\":110632870,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3047424,\"rss_peak_bytes\":4759552,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
         },
         "vm": {
           "status": 400,
@@ -69,8 +69,8 @@
         }
       },
       "range": {
-        "binary": "54bab66817b04c20444edf0e00abc941f403791255b7123b6e66e80650e4d8e0",
-        "generated": "c764f8d4b1ecbbf2607c2b72517eae8227654d2ff7b34e9198be2c263e509a01",
+        "binary": "0f1bcb95452920c30588fca6325a3d94d21c76d04a868c6e7163a926e441a66e",
+        "generated": "7e4924341bd3e98fbbc5ac5a83119122f9eedd41da480b9a24f2a5c51a3f4dcf",
         "source": "1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07",
         "request": [
           "GET",
@@ -83,7 +83,7 @@
             "error": "invalid query"
           },
           "stdout": "1\n",
-          "stderr": "{\"trace_id\":\"81a28d5fe01d44d9a82d5a46d7d6edfe\",\"span_id\":\"63ef91fb1bcb109e\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.GET /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182607821230354,\"end_time_unix_nano\":1798182607821235765,\"duration_ns\":5300,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4775936,\"rss_peak_bytes\":4775936,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"9e46cde19df931b1279b2f2ec81cb21a\",\"span_id\":\"9fb7c6e58b7ba9b1\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182607811001479,\"end_time_unix_nano\":1798182607921657735,\"duration_ns\":110656145,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3063808,\"rss_peak_bytes\":4775936,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
+          "stderr": "{\"trace_id\":\"a011f611be8d09c129fa68361dd4041f\",\"span_id\":\"4a56646c8b7a5915\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.GET /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880462099402,\"end_time_unix_nano\":1798185880462104492,\"duration_ns\":4989,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4759552,\"rss_peak_bytes\":4759552,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"6f744b1d2ececeac377da7f55e65555d\",\"span_id\":\"e62928cadb77087c\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880452101921,\"end_time_unix_nano\":1798185880562372126,\"duration_ns\":110270125,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3047424,\"rss_peak_bytes\":4759552,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
         },
         "vm": {
           "status": 400,
@@ -95,8 +95,8 @@
         }
       },
       "text": {
-        "binary": "54bab66817b04c20444edf0e00abc941f403791255b7123b6e66e80650e4d8e0",
-        "generated": "c764f8d4b1ecbbf2607c2b72517eae8227654d2ff7b34e9198be2c263e509a01",
+        "binary": "0f1bcb95452920c30588fca6325a3d94d21c76d04a868c6e7163a926e441a66e",
+        "generated": "7e4924341bd3e98fbbc5ac5a83119122f9eedd41da480b9a24f2a5c51a3f4dcf",
         "source": "1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07",
         "request": [
           "GET",
@@ -109,7 +109,7 @@
             "error": "invalid query"
           },
           "stdout": "1\n",
-          "stderr": "{\"trace_id\":\"45bd8ababcd7504c28d361c8a9a8ba8a\",\"span_id\":\"00adf2d4f3b32699\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.GET /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182607946876322,\"end_time_unix_nano\":1798182607946881642,\"duration_ns\":5230,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4763648,\"rss_peak_bytes\":4763648,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"5b0858df0e22d7b9f000129bdd57f496\",\"span_id\":\"44386bfd32752f2e\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182607937178867,\"end_time_unix_nano\":1798182608047378113,\"duration_ns\":110199056,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3051520,\"rss_peak_bytes\":4763648,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
+          "stderr": "{\"trace_id\":\"1838a0054f9ac95f263de4a6a2d030d8\",\"span_id\":\"57325160c4e3f514\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.GET /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880588572936,\"end_time_unix_nano\":1798185880588577976,\"duration_ns\":5040,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4763648,\"rss_peak_bytes\":4763648,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"da54e5022670b40bcb5916936f6c633d\",\"span_id\":\"8ea58a24aebaa68c\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880578534939,\"end_time_unix_nano\":1798185880689075805,\"duration_ns\":110540675,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3051520,\"rss_peak_bytes\":4763648,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
         },
         "vm": {
           "status": 400,
@@ -121,8 +121,8 @@
         }
       },
       "invalid": {
-        "binary": "54bab66817b04c20444edf0e00abc941f403791255b7123b6e66e80650e4d8e0",
-        "generated": "c764f8d4b1ecbbf2607c2b72517eae8227654d2ff7b34e9198be2c263e509a01",
+        "binary": "0f1bcb95452920c30588fca6325a3d94d21c76d04a868c6e7163a926e441a66e",
+        "generated": "7e4924341bd3e98fbbc5ac5a83119122f9eedd41da480b9a24f2a5c51a3f4dcf",
         "source": "1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07",
         "request": [
           "POST",
@@ -138,7 +138,7 @@
             "error": "invalid request body"
           },
           "stdout": "1\n",
-          "stderr": "{\"trace_id\":\"185ea1cd98bde1f36271622b879572a3\",\"span_id\":\"4f06a8fb3945e4f6\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.decode_body\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182608073667907,\"end_time_unix_nano\":1798182608073702833,\"duration_ns\":34925,\"attributes\":{\"bytes_in\":20,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4767744,\"rss_peak_bytes\":4767744,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"1229601eb5e25c8c7bd9f1f4a943d3b4\",\"span_id\":\"faddf5acfb7954e2\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182608063603180,\"end_time_unix_nano\":1798182608174008936,\"duration_ns\":110405586,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3059712,\"rss_peak_bytes\":4767744,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
+          "stderr": "{\"trace_id\":\"5f276ec70879a2ba0e22c93b9ef4cce9\",\"span_id\":\"f6c0838430114d63\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.decode_body\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880714621229,\"end_time_unix_nano\":1798185880714649572,\"duration_ns\":28333,\"attributes\":{\"bytes_in\":20,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4788224,\"rss_peak_bytes\":4788224,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"6d5d1fce352466d0f2a9bebcc35415eb\",\"span_id\":\"291489455075b350\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880704510374,\"end_time_unix_nano\":1798185880815057882,\"duration_ns\":110547288,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3080192,\"rss_peak_bytes\":4788224,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
         },
         "vm": {
           "status": 400,
@@ -150,8 +150,8 @@
         }
       },
       "valid": {
-        "binary": "54bab66817b04c20444edf0e00abc941f403791255b7123b6e66e80650e4d8e0",
-        "generated": "c764f8d4b1ecbbf2607c2b72517eae8227654d2ff7b34e9198be2c263e509a01",
+        "binary": "0f1bcb95452920c30588fca6325a3d94d21c76d04a868c6e7163a926e441a66e",
+        "generated": "7e4924341bd3e98fbbc5ac5a83119122f9eedd41da480b9a24f2a5c51a3f4dcf",
         "source": "1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07",
         "request": [
           "POST",
@@ -168,7 +168,7 @@
             "note": "unset"
           },
           "stdout": "1\n",
-          "stderr": "{\"trace_id\":\"de9a0157494e00ac41e54564ea1a5a38\",\"span_id\":\"974db6069f7a6eca\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.decode_body\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182608199163584,\"end_time_unix_nano\":1798182608199188922,\"duration_ns\":25338,\"attributes\":{\"bytes_in\":23,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4755456,\"rss_peak_bytes\":4755456,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"de9a0157494e00ac41e54564ea1a5a38\",\"span_id\":\"5b282a9e860aa094\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.POST /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182608199292186,\"end_time_unix_nano\":1798182608199295993,\"duration_ns\":3807,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4825088,\"rss_peak_bytes\":4825088,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"1a9e0e076c82683c2de79c5479a4f07a\",\"span_id\":\"66897618099c9c86\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182608189132060,\"end_time_unix_nano\":1798182608299540941,\"duration_ns\":110408701,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3047424,\"rss_peak_bytes\":4825088,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
+          "stderr": "{\"trace_id\":\"b4ed50500367d4019a53670b7d0ef329\",\"span_id\":\"7aa1fbfb2e3172ab\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.decode_body\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880839982164,\"end_time_unix_nano\":1798185880840006300,\"duration_ns\":24136,\"attributes\":{\"bytes_in\":23,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4780032,\"rss_peak_bytes\":4780032,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"b4ed50500367d4019a53670b7d0ef329\",\"span_id\":\"9e8395e50acb6c4f\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.POST /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880840123200,\"end_time_unix_nano\":1798185880840126647,\"duration_ns\":3447,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4849664,\"rss_peak_bytes\":4849664,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"f5e00ce845037ac0934c2ca5f1295ab6\",\"span_id\":\"6b0bb31769be6e23\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880830315036,\"end_time_unix_nano\":1798185880940432003,\"duration_ns\":110116917,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3072000,\"rss_peak_bytes\":4849664,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
         },
         "vm": {
           "status": 201,
@@ -181,8 +181,8 @@
         }
       },
       "default": {
-        "binary": "54bab66817b04c20444edf0e00abc941f403791255b7123b6e66e80650e4d8e0",
-        "generated": "c764f8d4b1ecbbf2607c2b72517eae8227654d2ff7b34e9198be2c263e509a01",
+        "binary": "0f1bcb95452920c30588fca6325a3d94d21c76d04a868c6e7163a926e441a66e",
+        "generated": "7e4924341bd3e98fbbc5ac5a83119122f9eedd41da480b9a24f2a5c51a3f4dcf",
         "source": "1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07",
         "request": [
           "GET",
@@ -196,7 +196,7 @@
             "name": "a&b=c"
           },
           "stdout": "1\n",
-          "stderr": "{\"level\":30,\"time\":1798182608325,\"msg\":\"search.accepted\",\"trace_id\":\"5c1d9d3bb8b8005a47d200160bc2cba1\",\"span_id\":\"32bac2197582d582\",\"limit\":10}\n{\"trace_id\":\"5c1d9d3bb8b8005a47d200160bc2cba1\",\"span_id\":\"32bac2197582d582\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.GET /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182608325103196,\"end_time_unix_nano\":1798182608325123755,\"duration_ns\":20559,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4775936,\"rss_peak_bytes\":4775936,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"bd1af0477153ec667105f5ec50a05d42\",\"span_id\":\"79ac6f9f519ffe5b\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182608315070951,\"end_time_unix_nano\":1798182608425383070,\"duration_ns\":110312069,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3063808,\"rss_peak_bytes\":4775936,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
+          "stderr": "{\"level\":30,\"time\":1798185880966,\"msg\":\"search.accepted\",\"trace_id\":\"3c7ff5d703d9c10a167db1dd4c1d4927\",\"span_id\":\"a9b95a1f43bcbf38\",\"limit\":10}\n{\"trace_id\":\"3c7ff5d703d9c10a167db1dd4c1d4927\",\"span_id\":\"a9b95a1f43bcbf38\",\"parent_span_id\":\"0000000000000000\",\"name\":\"http.GET /search\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880966024385,\"end_time_unix_nano\":1798185880966045084,\"duration_ns\":20699,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":4763648,\"rss_peak_bytes\":4763648,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"75805c9785ee0e1d63379f7a81e77842\",\"span_id\":\"bd88a5b122f04d11\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185880955955068,\"end_time_unix_nano\":1798185881066172895,\"duration_ns\":110217487,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":3051520,\"rss_peak_bytes\":4763648,\"arena_resets\":0,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
         },
         "vm": {
           "status": 200,
@@ -204,35 +204,35 @@
             "limit": 10,
             "name": "a&b=c"
           },
-          "stdout": "{\"level\":30,\"time\":1798182608312,\"msg\":\"search.accepted\",\"trace_id\":\"86c314376611b888517cc1b727220aa9\",\"limit\":10}\n1\n",
+          "stdout": "{\"level\":30,\"time\":1798185880953,\"msg\":\"search.accepted\",\"trace_id\":\"86c309316ebe9a2c517cc1b727220ac5\",\"limit\":10}\n1\n",
           "stderr": ""
         }
       }
     },
     "trace": {
       "100": {
-        "binary": "bf504ee9966ea388f9d4ae9e07b22e744eff7ed904b92f9914eeacdee780f0eb",
-        "generated": "aae933cd746afe247e083818df0a47b00e1ed6080dad9a2932814fef768785a1",
+        "binary": "78e0559b5d2795fa60f1231982360148228c18f70312ec9e3d6aee1af53d9d82",
+        "generated": "429f6c1afffc71f0cc1314ff17e834e640216b8ecf4517e4063bb47497fa63ca",
         "source": "3c149d32267b69673cbe132631f977e751d153bee034c0e4fa4fc7683cafbb7e",
         "vm": "otel_traced_sum=6325\n",
         "output": "otel_traced_sum=6325\n",
-        "log": "{\"trace_id\":\"6f9a41452e76a1a1152222080999716b\",\"span_id\":\"7c223606a715b890\",\"parent_span_id\":\"95d1ce5bd6a10168\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182609708168962,\"end_time_unix_nano\":1798182609708169573,\"duration_ns\":611,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2134016,\"rss_peak_bytes\":2134016,\"arena_resets\":51,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"6f9a41452e76a1a1152222080999716b\",\"span_id\":\"e229964eced54fa5\",\"parent_span_id\":\"95d1ce5bd6a10168\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182609708209088,\"end_time_unix_nano\":1798182609708209829,\"duration_ns\":741,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2396160,\"rss_peak_bytes\":2396160,\"arena_resets\":152,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"6f9a41452e76a1a1152222080999716b\",\"span_id\":\"95d1ce5bd6a10168\",\"parent_span_id\":\"0c0985035b0fd5ae\",\"name\":\"pipeline_root\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182609708168742,\"end_time_unix_nano\":1798182609708218125,\"duration_ns\":49383,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2396160,\"rss_peak_bytes\":2396160,\"arena_resets\":152,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"6f9a41452e76a1a1152222080999716b\",\"span_id\":\"0c0985035b0fd5ae\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182609708168682,\"end_time_unix_nano\":1798182609708232983,\"duration_ns\":64301,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2404352,\"rss_peak_bytes\":2404352,\"arena_resets\":152,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
+        "log": "{\"trace_id\":\"51d43fdb1b157ac12165fa513cdab4cf\",\"span_id\":\"4e1811a258a52de9\",\"parent_span_id\":\"7802afc5e0603c5b\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185882348768407,\"end_time_unix_nano\":1798185882348769008,\"duration_ns\":601,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2142208,\"rss_peak_bytes\":2142208,\"arena_resets\":51,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"51d43fdb1b157ac12165fa513cdab4cf\",\"span_id\":\"6b2439983a4b0730\",\"parent_span_id\":\"7802afc5e0603c5b\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185882348805116,\"end_time_unix_nano\":1798185882348805808,\"duration_ns\":681,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2404352,\"rss_peak_bytes\":2404352,\"arena_resets\":152,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"51d43fdb1b157ac12165fa513cdab4cf\",\"span_id\":\"7802afc5e0603c5b\",\"parent_span_id\":\"726acb5bed58656d\",\"name\":\"pipeline_root\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185882348768217,\"end_time_unix_nano\":1798185882348813532,\"duration_ns\":45315,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2404352,\"rss_peak_bytes\":2404352,\"arena_resets\":152,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"51d43fdb1b157ac12165fa513cdab4cf\",\"span_id\":\"726acb5bed58656d\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185882348768157,\"end_time_unix_nano\":1798185882348827288,\"duration_ns\":59132,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2412544,\"rss_peak_bytes\":2412544,\"arena_resets\":152,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
       },
       "5": {
-        "binary": "eb57b53b3fee7becf957d8ffabf3d9e2eec9d2076db882d3466ecf94ee4ff598",
-        "generated": "4dd6728d5d7f929016287ac4c8007b08b4afd5de6a2199c10b56ddb55518d4b6",
+        "binary": "91debebba4297a359c6cd0f0b5c80c187acaa9389b4ec79b9b91094274969664",
+        "generated": "5a073bf92555671259b1e5e4b09157ee318f8e2ed70de973c9e369c8c6d72ce7",
         "source": "afe4cde3fc5ab73458ee09f1ac5c13e98b56bfd7efabe9075b8442ddc749fbcb",
         "vm": "otel_traced_sum=1290\n",
         "output": "otel_traced_sum=1290\n",
-        "log": "{\"trace_id\":\"25397695f43d4fd2d3754f1a3cd7490e\",\"span_id\":\"5b4376d0092c3bcf\",\"parent_span_id\":\"dac9d3de8737a3bf\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182610990418720,\"end_time_unix_nano\":1798182610990419462,\"duration_ns\":742,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2125824,\"rss_peak_bytes\":2125824,\"arena_resets\":51,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"25397695f43d4fd2d3754f1a3cd7490e\",\"span_id\":\"e1b145543089a7ba\",\"parent_span_id\":\"dac9d3de8737a3bf\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182610990458265,\"end_time_unix_nano\":1798182610990458365,\"duration_ns\":100,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2387968,\"rss_peak_bytes\":2387968,\"arena_resets\":57,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"25397695f43d4fd2d3754f1a3cd7490e\",\"span_id\":\"dac9d3de8737a3bf\",\"parent_span_id\":\"69f5eed5fde76360\",\"name\":\"pipeline_root\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182610990418550,\"end_time_unix_nano\":1798182610990466701,\"duration_ns\":48161,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2387968,\"rss_peak_bytes\":2387968,\"arena_resets\":57,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"25397695f43d4fd2d3754f1a3cd7490e\",\"span_id\":\"69f5eed5fde76360\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182610990418470,\"end_time_unix_nano\":1798182610990482230,\"duration_ns\":63750,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2396160,\"rss_peak_bytes\":2396160,\"arena_resets\":57,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
+        "log": "{\"trace_id\":\"79f4321afca6414ef182f94fe30f5473\",\"span_id\":\"b2a010d8752ac58c\",\"parent_span_id\":\"73767059e1c1a78d\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185883629719788,\"end_time_unix_nano\":1798185883629720389,\"duration_ns\":601,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2117632,\"rss_peak_bytes\":2117632,\"arena_resets\":51,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"79f4321afca6414ef182f94fe30f5473\",\"span_id\":\"e006c4b6421eabeb\",\"parent_span_id\":\"73767059e1c1a78d\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185883629754904,\"end_time_unix_nano\":1798185883629754994,\"duration_ns\":90,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2379776,\"rss_peak_bytes\":2379776,\"arena_resets\":57,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"79f4321afca6414ef182f94fe30f5473\",\"span_id\":\"73767059e1c1a78d\",\"parent_span_id\":\"d4cb2fec6a1121ff\",\"name\":\"pipeline_root\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185883629719618,\"end_time_unix_nano\":1798185883629762859,\"duration_ns\":43242,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2379776,\"rss_peak_bytes\":2379776,\"arena_resets\":57,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"79f4321afca6414ef182f94fe30f5473\",\"span_id\":\"d4cb2fec6a1121ff\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185883629719557,\"end_time_unix_nano\":1798185883629777046,\"duration_ns\":57489,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2387968,\"rss_peak_bytes\":2387968,\"arena_resets\":57,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
       },
       "0": {
-        "binary": "58b93ef4440223c24f9dab7b27079d259de5e13eda9dccbfb7cdff7e06192223",
-        "generated": "ce9e02fee90dc7ce8d73ff8988b171556f7930bda7922af8be0c377dcf7c1250",
+        "binary": "4ca51aecddb5e42c11db578fec5fc6ead0994e7b11011c33efe81ce199786c27",
+        "generated": "7ab988bcf465086add571b89c378f35d20b3af83440dfd60e6543d271a6d4c43",
         "source": "e2f6420a224d7b6ae3748ffab3fbbc4ec13c393d76e5de7af55616d2e45fc849",
         "vm": "otel_traced_sum=1275\n",
         "output": "otel_traced_sum=1275\n",
-        "log": "{\"trace_id\":\"dd0e181920a73c4d25ed46ebdd481502\",\"span_id\":\"0da284a4d9f06aba\",\"parent_span_id\":\"7613306fbf23d886\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182612271702029,\"end_time_unix_nano\":1798182612271702650,\"duration_ns\":621,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2121728,\"rss_peak_bytes\":2121728,\"arena_resets\":51,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"dd0e181920a73c4d25ed46ebdd481502\",\"span_id\":\"71b8fa34592cc4fd\",\"parent_span_id\":\"7613306fbf23d886\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182612271737686,\"end_time_unix_nano\":1798182612271737746,\"duration_ns\":60,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2383872,\"rss_peak_bytes\":2383872,\"arena_resets\":52,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"dd0e181920a73c4d25ed46ebdd481502\",\"span_id\":\"7613306fbf23d886\",\"parent_span_id\":\"ba7843f9626168ae\",\"name\":\"pipeline_root\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182612271701838,\"end_time_unix_nano\":1798182612271745601,\"duration_ns\":43763,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2383872,\"rss_peak_bytes\":2383872,\"arena_resets\":52,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"dd0e181920a73c4d25ed46ebdd481502\",\"span_id\":\"ba7843f9626168ae\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798182612271701788,\"end_time_unix_nano\":1798182612271759837,\"duration_ns\":58049,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2392064,\"rss_peak_bytes\":2392064,\"arena_resets\":52,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
+        "log": "{\"trace_id\":\"91b0d5b639c3fbdce23ca9f4cbbf1177\",\"span_id\":\"ff940efee0e56990\",\"parent_span_id\":\"569fc238641e17a0\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185884861919855,\"end_time_unix_nano\":1798185884861920467,\"duration_ns\":611,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2129920,\"rss_peak_bytes\":2129920,\"arena_resets\":51,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"91b0d5b639c3fbdce23ca9f4cbbf1177\",\"span_id\":\"807e10077e426f59\",\"parent_span_id\":\"569fc238641e17a0\",\"name\":\"compute_step\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185884861956474,\"end_time_unix_nano\":1798185884861956535,\"duration_ns\":61,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2392064,\"rss_peak_bytes\":2392064,\"arena_resets\":52,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"91b0d5b639c3fbdce23ca9f4cbbf1177\",\"span_id\":\"569fc238641e17a0\",\"parent_span_id\":\"b786c9b599b820fb\",\"name\":\"pipeline_root\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185884861919695,\"end_time_unix_nano\":1798185884861964670,\"duration_ns\":44975,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2392064,\"rss_peak_bytes\":2392064,\"arena_resets\":52,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n{\"trace_id\":\"91b0d5b639c3fbdce23ca9f4cbbf1177\",\"span_id\":\"b786c9b599b820fb\",\"parent_span_id\":\"0000000000000000\",\"name\":\"program\",\"status\":\"ok\",\"node_id\":\"local\",\"transport\":\"local\",\"start_time_unix_nano\":1798185884861919635,\"end_time_unix_nano\":1798185884861978877,\"duration_ns\":59242,\"attributes\":{\"bytes_in\":0,\"matches\":0,\"socket_read_ns\":0,\"rss_bytes\":2400256,\"rss_peak_bytes\":2400256,\"arena_resets\":52,\"cow_writes\":0,\"intern_writes\":0,\"intern_hits\":0}}\n"
       }
     }
   },

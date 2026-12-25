@@ -1,4 +1,5 @@
 // Copy only reachable values. Handles retain identity across repeated references.
+static PRPL_TLS bool prpl_force_promote;
 static prpl_val_t prpl_promote(prpl_val_t v);
 
 static prpl_vrec_t *prpl_promote_record(prpl_vrec_t *source) {
@@ -102,6 +103,12 @@ static prpl_val_t prpl_promote_stream(prpl_val_t v) {
 }
 
 static prpl_vboard_t *prpl_promote_board(prpl_vboard_t *board) {
+    if (prpl_force_promote) {
+        prpl_vboard_t *copy = prpl_rt_alloc(sizeof(*board));
+        copy->depth = prpl_depth;
+        copy->table = pv_board_copy(board->table, board->table->capacity, true);
+        return copy;
+    }
     if (board->depth <= prpl_depth)
         return board;
     if (!board->forward) {
@@ -110,6 +117,23 @@ static prpl_vboard_t *prpl_promote_board(prpl_vboard_t *board) {
         board->forward->table = pv_board_copy(board->table, board->table->capacity, true);
     }
     return board->forward;
+}
+
+static prpl_vring_t *prpl_promote_ring_val(prpl_vring_t *r) {
+    if (prpl_force_promote) {
+        prpl_vring_t *copy = prpl_rt_alloc(sizeof(*r));
+        copy->depth = prpl_depth;
+        prpl_promote_ring(copy, *r);
+        return copy;
+    }
+    if (r->depth <= prpl_depth)
+        return r;
+    if (!r->forward) {
+        r->forward = prpl_rt_alloc(sizeof(*r));
+        r->forward->depth = prpl_depth;
+        prpl_promote_ring(r->forward, *r);
+    }
+    return r->forward;
 }
 
 static prpl_val_t prpl_promote(prpl_val_t v) {
@@ -155,18 +179,9 @@ static prpl_val_t prpl_promote(prpl_val_t v) {
     case PV_BOARD:
         v.as.board = prpl_promote_board(v.as.board);
         break;
-    case PV_RING: {
-        prpl_vring_t *r = v.as.ring;
-        if (r->depth <= prpl_depth)
-            break;
-        if (!r->forward) {
-            r->forward = prpl_rt_alloc(sizeof(*r));
-            r->forward->depth = prpl_depth;
-            prpl_promote_ring(r->forward, *r);
-        }
-        v.as.ring = r->forward;
+    case PV_RING:
+        v.as.ring = prpl_promote_ring_val(v.as.ring);
         break;
-    }
     default:
         break;
     }
@@ -295,4 +310,63 @@ static bool pv_stream_next_scoped(prpl_vstream_t *st, prpl_val_t *item, prpl_are
     prpl_storage_drop(child);
     return ok;
 #endif
+}
+
+typedef struct {
+    prpl_val_t val;
+    prpl_storage storage;
+    bool active;
+} prpl_val_carry;
+
+static void pv_keep_val(prpl_val_carry *slot, prpl_val_t value) {
+    if (memcmp(&value, &slot->val, sizeof(prpl_val_t)) == 0)
+        return;
+    switch (value.tag) {
+    case PV_NULL:
+    case PV_INT:
+    case PV_UINT:
+    case PV_FLOAT:
+    case PV_BOOL:
+    case PV_QTY:
+#ifndef PRPL_EMBEDDED_NO_STD
+        if (slot->active) {
+            prpl_storage_drop(slot->storage);
+            slot->active = false;
+        }
+#endif
+        slot->val = value;
+        return;
+    default:
+        break;
+    }
+#ifndef PRPL_EMBEDDED_NO_STD
+    prpl_storage parent = prpl_storage_take();
+    prpl_force_promote = true;
+    prpl_val_t promoted = prpl_promote(value);
+    prpl_force_promote = false;
+    prpl_storage next = prpl_storage_take();
+    prpl_storage_restore(parent);
+    pv_mem_release(g_prpl_live_bytes - parent.mark.live);
+    if (slot->active)
+        prpl_storage_drop(slot->storage);
+    slot->storage = next;
+    slot->val = promoted;
+    slot->active = true;
+#else
+    slot->val = value;
+#endif
+}
+
+static prpl_val_t pv_finish_val(prpl_val_carry *slot) {
+    prpl_val_t out = slot->val;
+#ifndef PRPL_EMBEDDED_NO_STD
+    if (slot->active) {
+        prpl_force_promote = true;
+        out = prpl_promote(slot->val);
+        prpl_force_promote = false;
+        prpl_storage_drop(slot->storage);
+        slot->active = false;
+    }
+#endif
+    return out;
 }
