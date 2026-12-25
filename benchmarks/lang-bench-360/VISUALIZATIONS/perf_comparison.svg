@@ -1,155 +1,155 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 895" font-family="Inter, system-ui, sans-serif">
-<rect width="980" height="895" fill="#303337" rx="4" stroke="#525558" stroke-width="1"/>
-<text x="24" y="34" fill="#f3f5f6" font-size="16" font-weight="700">Normalized Performance: Baseline vs. Optimized (1.00x = Fastest)</text>
-<text x="24" y="52" fill="#b9babb" font-size="11.5">Solid bar = Optimized · Translucent bar = Baseline · Koru &amp; Rattle blocked</text>
-<rect x="20" y="72" width="940" height="151" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
-<text x="34" y="94" fill="#f3f5f6" font-size="13" font-weight="600">W1: 605 MiB NDJSON Ingest</text>
-<text x="34" y="117" fill="#d3d6d5" font-size="11" font-weight="400">C (GCC)</text>
-<rect x="130" y="108" width="18" height="5" fill="#b9babb" opacity="0.38" rx="1.5"/>
-<rect x="130" y="113" width="590" height="6" fill="#b9babb" rx="1.5"/>
-<text x="734" y="117" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">610.9ms -> 18.8ms (1.00x)</text>
-<text x="34" y="133" fill="#d3d6d5" font-size="11" font-weight="400">Rust</text>
-<rect x="130" y="124" width="11" height="5" fill="#cf8e72" opacity="0.38" rx="1.5"/>
-<rect x="130" y="129" width="29" height="6" fill="#cf8e72" rx="1.5"/>
-<text x="734" y="133" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">932.6ms -> 377.4ms (0.05x)</text>
-<text x="34" y="149" fill="#d3d6d5" font-size="11" font-weight="400">Zig</text>
-<rect x="130" y="140" width="5" height="5" fill="#e5c07b" opacity="0.38" rx="1.5"/>
-<rect x="130" y="145" width="35" height="6" fill="#e5c07b" rx="1.5"/>
-<text x="734" y="149" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">1936.1ms -> 315.7ms (0.06x)</text>
-<text x="34" y="165" fill="#d3d6d5" font-size="11" font-weight="400">C3</text>
-<rect x="130" y="156" width="19" height="5" fill="#97c4cf" opacity="0.38" rx="1.5"/>
-<rect x="130" y="161" width="34" height="6" fill="#97c4cf" rx="1.5"/>
-<text x="734" y="165" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">555.0ms -> 317.2ms (0.06x)</text>
-<text x="34" y="181" fill="#d3d6d5" font-size="11" font-weight="400">Odin</text>
-<rect x="130" y="172" width="8" height="5" fill="#8caeaf" opacity="0.38" rx="1.5"/>
-<rect x="130" y="177" width="31" height="6" fill="#8caeaf" rx="1.5"/>
-<text x="734" y="181" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">1276.1ms -> 347.4ms (0.05x)</text>
-<text x="34" y="197" fill="#f3f5f6" font-size="11" font-weight="700">PRPL</text>
-<rect x="130" y="188" width="3" height="5" fill="#f8bb5c" opacity="0.38" rx="1.5"/>
-<rect x="130" y="193" width="41" height="6" fill="#f8bb5c" rx="1.5"/>
-<text x="734" y="197" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">3256.0ms -> 269.9ms (0.07x)</text>
-<text x="34" y="213" fill="#d3d6d5" font-size="11" font-weight="400">Blood</text>
-<rect x="130" y="204" width="18" height="5" fill="#ee8f7d" opacity="0.38" rx="1.5"/>
-<rect x="130" y="209" width="29" height="6" fill="#ee8f7d" rx="1.5"/>
-<text x="734" y="213" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">588.0ms -> 381.9ms (0.05x)</text>
-<rect x="20" y="237" width="940" height="151" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
-<text x="34" y="259" fill="#f3f5f6" font-size="13" font-weight="600">W2: Stateful Signal Pipeline (2M)</text>
-<text x="34" y="282" fill="#d3d6d5" font-size="11" font-weight="400">C (GCC)</text>
-<rect x="130" y="273" width="489" height="5" fill="#b9babb" opacity="0.38" rx="1.5"/>
-<rect x="130" y="278" width="557" height="6" fill="#b9babb" rx="1.5"/>
-<text x="734" y="282" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">18.8ms -> 16.5ms (0.95x)</text>
-<text x="34" y="298" fill="#d3d6d5" font-size="11" font-weight="400">Rust</text>
-<rect x="130" y="289" width="502" height="5" fill="#cf8e72" opacity="0.38" rx="1.5"/>
-<rect x="130" y="294" width="534" height="6" fill="#cf8e72" rx="1.5"/>
-<text x="734" y="298" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">18.3ms -> 17.2ms (0.91x)</text>
-<text x="34" y="314" fill="#d3d6d5" font-size="11" font-weight="400">Zig</text>
-<rect x="130" y="305" width="519" height="5" fill="#e5c07b" opacity="0.38" rx="1.5"/>
-<rect x="130" y="310" width="564" height="6" fill="#e5c07b" rx="1.5"/>
-<text x="734" y="314" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">17.7ms -> 16.3ms (0.96x)</text>
-<text x="34" y="330" fill="#d3d6d5" font-size="11" font-weight="400">C3</text>
-<rect x="130" y="321" width="544" height="5" fill="#97c4cf" opacity="0.38" rx="1.5"/>
-<rect x="130" y="326" width="590" height="6" fill="#97c4cf" rx="1.5"/>
-<text x="734" y="330" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">16.9ms -> 15.6ms (1.00x)</text>
-<text x="34" y="346" fill="#d3d6d5" font-size="11" font-weight="400">Odin</text>
-<rect x="130" y="337" width="510" height="5" fill="#8caeaf" opacity="0.38" rx="1.5"/>
-<rect x="130" y="342" width="554" height="6" fill="#8caeaf" rx="1.5"/>
-<text x="734" y="346" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">18.0ms -> 16.6ms (0.94x)</text>
-<text x="34" y="362" fill="#f3f5f6" font-size="11" font-weight="700">PRPL</text>
-<rect x="130" y="353" width="271" height="5" fill="#f8bb5c" opacity="0.38" rx="1.5"/>
-<rect x="130" y="358" width="341" height="6" fill="#f8bb5c" rx="1.5"/>
-<text x="734" y="362" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">33.8ms -> 26.9ms (0.58x)</text>
-<text x="34" y="378" fill="#d3d6d5" font-size="11" font-weight="400">Blood</text>
-<rect x="130" y="369" width="502" height="5" fill="#ee8f7d" opacity="0.38" rx="1.5"/>
-<rect x="130" y="374" width="480" height="6" fill="#ee8f7d" rx="1.5"/>
-<text x="734" y="378" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">18.3ms -> 19.1ms (0.81x)</text>
-<rect x="20" y="402" width="940" height="151" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
-<text x="34" y="424" fill="#f3f5f6" font-size="13" font-weight="600">W3: Safety-Critical Ledger (1M)</text>
-<text x="34" y="447" fill="#d3d6d5" font-size="11" font-weight="400">C (GCC)</text>
-<rect x="130" y="438" width="447" height="5" fill="#b9babb" opacity="0.38" rx="1.5"/>
-<rect x="130" y="443" width="497" height="6" fill="#b9babb" rx="1.5"/>
-<text x="734" y="447" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">11.1ms -> 9.9ms (0.84x)</text>
-<text x="34" y="463" fill="#d3d6d5" font-size="11" font-weight="400">Rust</text>
-<rect x="130" y="454" width="426" height="5" fill="#cf8e72" opacity="0.38" rx="1.5"/>
-<rect x="130" y="459" width="590" height="6" fill="#cf8e72" rx="1.5"/>
-<text x="734" y="463" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">11.6ms -> 8.4ms (1.00x)</text>
-<text x="34" y="479" fill="#d3d6d5" font-size="11" font-weight="400">Zig</text>
-<rect x="130" y="470" width="453" height="5" fill="#e5c07b" opacity="0.38" rx="1.5"/>
-<rect x="130" y="475" width="520" height="6" fill="#e5c07b" rx="1.5"/>
-<text x="734" y="479" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">10.9ms -> 9.5ms (0.88x)</text>
-<text x="34" y="495" fill="#d3d6d5" font-size="11" font-weight="400">C3</text>
-<rect x="130" y="486" width="465" height="5" fill="#97c4cf" opacity="0.38" rx="1.5"/>
-<rect x="130" y="491" width="470" height="6" fill="#97c4cf" rx="1.5"/>
-<text x="734" y="495" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">10.6ms -> 10.5ms (0.80x)</text>
-<text x="34" y="511" fill="#d3d6d5" font-size="11" font-weight="400">Odin</text>
-<rect x="130" y="502" width="435" height="5" fill="#8caeaf" opacity="0.38" rx="1.5"/>
-<rect x="130" y="507" width="491" height="6" fill="#8caeaf" rx="1.5"/>
-<text x="734" y="511" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">11.3ms -> 10.1ms (0.83x)</text>
-<text x="34" y="527" fill="#f3f5f6" font-size="11" font-weight="700">PRPL</text>
-<rect x="130" y="518" width="474" height="5" fill="#f8bb5c" opacity="0.38" rx="1.5"/>
-<rect x="130" y="523" width="515" height="6" fill="#f8bb5c" rx="1.5"/>
-<text x="734" y="527" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">10.4ms -> 9.6ms (0.87x)</text>
-<text x="34" y="543" fill="#d3d6d5" font-size="11" font-weight="400">Blood</text>
-<rect x="130" y="534" width="499" height="5" fill="#ee8f7d" opacity="0.38" rx="1.5"/>
-<rect x="130" y="539" width="512" height="6" fill="#ee8f7d" rx="1.5"/>
-<text x="734" y="543" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">9.9ms -> 9.7ms (0.87x)</text>
-<rect x="20" y="567" width="940" height="151" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
-<text x="34" y="589" fill="#f3f5f6" font-size="13" font-weight="600">W4: Concurrent Sharded KV (4M)</text>
-<text x="34" y="612" fill="#d3d6d5" font-size="11" font-weight="400">C (GCC)</text>
-<rect x="130" y="603" width="40" height="5" fill="#b9babb" opacity="0.38" rx="1.5"/>
-<rect x="130" y="608" width="339" height="6" fill="#b9babb" rx="1.5"/>
-<text x="734" y="612" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">51.6ms -> 6.2ms (0.58x)</text>
-<text x="34" y="628" fill="#d3d6d5" font-size="11" font-weight="400">Rust</text>
-<rect x="130" y="619" width="53" height="5" fill="#cf8e72" opacity="0.38" rx="1.5"/>
-<rect x="130" y="624" width="350" height="6" fill="#cf8e72" rx="1.5"/>
-<text x="734" y="628" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">39.7ms -> 6.0ms (0.59x)</text>
-<text x="34" y="644" fill="#d3d6d5" font-size="11" font-weight="400">Zig</text>
-<rect x="130" y="635" width="41" height="5" fill="#e5c07b" opacity="0.38" rx="1.5"/>
-<rect x="130" y="640" width="385" height="6" fill="#e5c07b" rx="1.5"/>
-<text x="734" y="644" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">51.2ms -> 5.5ms (0.65x)</text>
-<text x="34" y="660" fill="#d3d6d5" font-size="11" font-weight="400">C3</text>
-<rect x="130" y="651" width="39" height="5" fill="#97c4cf" opacity="0.38" rx="1.5"/>
-<rect x="130" y="656" width="447" height="6" fill="#97c4cf" rx="1.5"/>
-<text x="734" y="660" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">53.8ms -> 4.7ms (0.76x)</text>
-<text x="34" y="676" fill="#d3d6d5" font-size="11" font-weight="400">Odin</text>
-<rect x="130" y="667" width="72" height="5" fill="#8caeaf" opacity="0.38" rx="1.5"/>
-<rect x="130" y="672" width="444" height="6" fill="#8caeaf" rx="1.5"/>
-<text x="734" y="676" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">29.2ms -> 4.8ms (0.75x)</text>
-<text x="34" y="692" fill="#f3f5f6" font-size="11" font-weight="700">PRPL</text>
-<rect x="130" y="683" width="379" height="5" fill="#f8bb5c" opacity="0.38" rx="1.5"/>
-<rect x="130" y="688" width="590" height="6" fill="#f8bb5c" rx="1.5"/>
-<text x="734" y="692" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">5.6ms -> 3.6ms (1.00x)</text>
-<text x="34" y="708" fill="#d3d6d5" font-size="11" font-weight="400">Blood</text>
-<rect x="130" y="699" width="179" height="5" fill="#ee8f7d" opacity="0.38" rx="1.5"/>
-<rect x="130" y="704" width="180" height="6" fill="#ee8f7d" rx="1.5"/>
-<text x="734" y="708" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">11.8ms -> 11.7ms (0.31x)</text>
-<rect x="20" y="732" width="940" height="151" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
-<text x="34" y="754" fill="#f3f5f6" font-size="13" font-weight="600">W5: Edge Cold-Start CLI</text>
-<text x="34" y="777" fill="#d3d6d5" font-size="11" font-weight="400">C (GCC)</text>
-<rect x="130" y="768" width="382" height="5" fill="#b9babb" opacity="0.38" rx="1.5"/>
-<rect x="130" y="773" width="380" height="6" fill="#b9babb" rx="1.5"/>
-<text x="734" y="777" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">1.1ms -> 1.1ms (0.64x)</text>
-<text x="34" y="793" fill="#d3d6d5" font-size="11" font-weight="400">Rust</text>
-<rect x="130" y="784" width="321" height="5" fill="#cf8e72" opacity="0.38" rx="1.5"/>
-<rect x="130" y="789" width="323" height="6" fill="#cf8e72" rx="1.5"/>
-<text x="734" y="793" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">1.3ms -> 1.3ms (0.55x)</text>
-<text x="34" y="809" fill="#d3d6d5" font-size="11" font-weight="400">Zig</text>
-<rect x="130" y="800" width="340" height="5" fill="#e5c07b" opacity="0.38" rx="1.5"/>
-<rect x="130" y="805" width="349" height="6" fill="#e5c07b" rx="1.5"/>
-<text x="734" y="809" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">1.2ms -> 1.2ms (0.59x)</text>
-<text x="34" y="825" fill="#d3d6d5" font-size="11" font-weight="400">C3</text>
-<rect x="130" y="816" width="387" height="5" fill="#97c4cf" opacity="0.38" rx="1.5"/>
-<rect x="130" y="821" width="375" height="6" fill="#97c4cf" rx="1.5"/>
-<text x="734" y="825" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">1.1ms -> 1.1ms (0.64x)</text>
-<text x="34" y="841" fill="#d3d6d5" font-size="11" font-weight="400">Odin</text>
-<rect x="130" y="832" width="370" height="5" fill="#8caeaf" opacity="0.38" rx="1.5"/>
-<rect x="130" y="837" width="339" height="6" fill="#8caeaf" rx="1.5"/>
-<text x="734" y="841" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">1.1ms -> 1.2ms (0.58x)</text>
-<text x="34" y="857" fill="#f3f5f6" font-size="11" font-weight="700">PRPL</text>
-<rect x="130" y="848" width="503" height="5" fill="#f8bb5c" opacity="0.38" rx="1.5"/>
-<rect x="130" y="853" width="590" height="6" fill="#f8bb5c" rx="1.5"/>
-<text x="734" y="857" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">0.8ms -> 0.7ms (1.00x)</text>
-<text x="34" y="873" fill="#d3d6d5" font-size="11" font-weight="400">Blood</text>
-<rect x="130" y="864" width="369" height="5" fill="#ee8f7d" opacity="0.38" rx="1.5"/>
-<rect x="130" y="869" width="364" height="6" fill="#ee8f7d" rx="1.5"/>
-<text x="734" y="873" fill="#b9babb" font-size="10.5" font-family="JetBrains Mono, monospace">1.1ms -> 1.1ms (0.62x)</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 914" font-family="Inter, system-ui, sans-serif">
+<rect width="980" height="914" fill="#303337" rx="4" stroke="#525558" stroke-width="1"/>
+<text x="24" y="32" fill="#f3f5f6" font-size="16" font-weight="700">Performance: Sorted Best to Worst per Workload (Lower ms = Faster)</text>
+<text x="24" y="51" fill="#b9babb" font-size="11.5">Ranked #1 (fastest) to #7 (slowest) by Optimized median · Solid = Optimized · Translucent = Baseline · Longer bar = faster (1.00x = #1)</text>
+<rect x="20" y="72" width="940" height="154" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
+<text x="34" y="94" fill="#f3f5f6" font-size="13" font-weight="600">W1: 605 MiB NDJSON Ingest (lower ms = faster)</text>
+<text x="34" y="117.0" fill="#f3f5f6" font-size="11" font-weight="700">#1 C (GCC)</text>
+<rect x="148" y="108.0" width="17" height="5" fill="#b9babb" opacity="0.38" rx="1.5"/>
+<rect x="148" y="113.0" width="560" height="6" fill="#b9babb" rx="1.5"/>
+<text x="722" y="117.0" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">610.9ms -> 18.8ms (1.00x)</text>
+<text x="34" y="133.5" fill="#f3f5f6" font-size="11" font-weight="700">#2 PRPL</text>
+<rect x="148" y="124.5" width="3" height="5" fill="#f8bb5c" opacity="0.38" rx="1.5"/>
+<rect x="148" y="129.5" width="159" height="6" fill="#f8bb5c" rx="1.5"/>
+<text x="722" y="133.5" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">3209.5ms -> 66.2ms (0.28x)</text>
+<text x="34" y="150.0" fill="#d3d6d5" font-size="11" font-weight="400">#3 Zig</text>
+<rect x="148" y="141.0" width="5" height="5" fill="#e5c07b" opacity="0.38" rx="1.5"/>
+<rect x="148" y="146.0" width="33" height="6" fill="#e5c07b" rx="1.5"/>
+<text x="722" y="150.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">1936.1ms -> 315.7ms (0.06x)</text>
+<text x="34" y="166.5" fill="#d3d6d5" font-size="11" font-weight="400">#4 C3</text>
+<rect x="148" y="157.5" width="18" height="5" fill="#97c4cf" opacity="0.38" rx="1.5"/>
+<rect x="148" y="162.5" width="33" height="6" fill="#97c4cf" rx="1.5"/>
+<text x="722" y="166.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">555.0ms -> 317.2ms (0.06x)</text>
+<text x="34" y="183.0" fill="#d3d6d5" font-size="11" font-weight="400">#5 Odin</text>
+<rect x="148" y="174.0" width="8" height="5" fill="#8caeaf" opacity="0.38" rx="1.5"/>
+<rect x="148" y="179.0" width="30" height="6" fill="#8caeaf" rx="1.5"/>
+<text x="722" y="183.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">1276.1ms -> 347.4ms (0.05x)</text>
+<text x="34" y="199.5" fill="#d3d6d5" font-size="11" font-weight="400">#6 Rust</text>
+<rect x="148" y="190.5" width="11" height="5" fill="#cf8e72" opacity="0.38" rx="1.5"/>
+<rect x="148" y="195.5" width="27" height="6" fill="#cf8e72" rx="1.5"/>
+<text x="722" y="199.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">932.6ms -> 377.4ms (0.05x)</text>
+<text x="34" y="216.0" fill="#d3d6d5" font-size="11" font-weight="400">#7 Blood</text>
+<rect x="148" y="207.0" width="17" height="5" fill="#ee8f7d" opacity="0.38" rx="1.5"/>
+<rect x="148" y="212.0" width="27" height="6" fill="#ee8f7d" rx="1.5"/>
+<text x="722" y="216.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">588.0ms -> 381.9ms (0.05x)</text>
+<rect x="20" y="240" width="940" height="154" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
+<text x="34" y="262" fill="#f3f5f6" font-size="13" font-weight="600">W2: Stateful Signal Pipeline, 2M events (lower ms = faster)</text>
+<text x="34" y="285.0" fill="#f3f5f6" font-size="11" font-weight="700">#1 C3</text>
+<rect x="148" y="276.0" width="517" height="5" fill="#97c4cf" opacity="0.38" rx="1.5"/>
+<rect x="148" y="281.0" width="560" height="6" fill="#97c4cf" rx="1.5"/>
+<text x="722" y="285.0" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">16.9ms -> 15.6ms (1.00x)</text>
+<text x="34" y="301.5" fill="#d3d6d5" font-size="11" font-weight="400">#2 Zig</text>
+<rect x="148" y="292.5" width="493" height="5" fill="#e5c07b" opacity="0.38" rx="1.5"/>
+<rect x="148" y="297.5" width="536" height="6" fill="#e5c07b" rx="1.5"/>
+<text x="722" y="301.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">17.7ms -> 16.3ms (0.96x)</text>
+<text x="34" y="318.0" fill="#d3d6d5" font-size="11" font-weight="400">#3 C (GCC)</text>
+<rect x="148" y="309.0" width="464" height="5" fill="#b9babb" opacity="0.38" rx="1.5"/>
+<rect x="148" y="314.0" width="529" height="6" fill="#b9babb" rx="1.5"/>
+<text x="722" y="318.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">18.8ms -> 16.5ms (0.95x)</text>
+<text x="34" y="334.5" fill="#d3d6d5" font-size="11" font-weight="400">#4 Odin</text>
+<rect x="148" y="325.5" width="484" height="5" fill="#8caeaf" opacity="0.38" rx="1.5"/>
+<rect x="148" y="330.5" width="525" height="6" fill="#8caeaf" rx="1.5"/>
+<text x="722" y="334.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">18.0ms -> 16.6ms (0.94x)</text>
+<text x="34" y="351.0" fill="#d3d6d5" font-size="11" font-weight="400">#5 Rust</text>
+<rect x="148" y="342.0" width="476" height="5" fill="#cf8e72" opacity="0.38" rx="1.5"/>
+<rect x="148" y="347.0" width="507" height="6" fill="#cf8e72" rx="1.5"/>
+<text x="722" y="351.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">18.3ms -> 17.2ms (0.91x)</text>
+<text x="34" y="367.5" fill="#d3d6d5" font-size="11" font-weight="400">#6 Blood</text>
+<rect x="148" y="358.5" width="476" height="5" fill="#ee8f7d" opacity="0.38" rx="1.5"/>
+<rect x="148" y="363.5" width="455" height="6" fill="#ee8f7d" rx="1.5"/>
+<text x="722" y="367.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">18.3ms -> 19.1ms (0.81x)</text>
+<text x="34" y="384.0" fill="#f3f5f6" font-size="11" font-weight="700">#7 PRPL</text>
+<rect x="148" y="375.0" width="256" height="5" fill="#f8bb5c" opacity="0.38" rx="1.5"/>
+<rect x="148" y="380.0" width="344" height="6" fill="#f8bb5c" rx="1.5"/>
+<text x="722" y="384.0" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">34.0ms -> 25.3ms (0.62x)</text>
+<rect x="20" y="408" width="940" height="154" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
+<text x="34" y="430" fill="#f3f5f6" font-size="13" font-weight="600">W3: Safety-Critical Ledger, 1M txns (lower ms = faster)</text>
+<text x="34" y="453.0" fill="#f3f5f6" font-size="11" font-weight="700">#1 Rust</text>
+<rect x="148" y="444.0" width="404" height="5" fill="#cf8e72" opacity="0.38" rx="1.5"/>
+<rect x="148" y="449.0" width="560" height="6" fill="#cf8e72" rx="1.5"/>
+<text x="722" y="453.0" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">11.6ms -> 8.4ms (1.00x)</text>
+<text x="34" y="469.5" fill="#d3d6d5" font-size="11" font-weight="400">#2 Zig</text>
+<rect x="148" y="460.5" width="430" height="5" fill="#e5c07b" opacity="0.38" rx="1.5"/>
+<rect x="148" y="465.5" width="494" height="6" fill="#e5c07b" rx="1.5"/>
+<text x="722" y="469.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">10.9ms -> 9.5ms (0.88x)</text>
+<text x="34" y="486.0" fill="#f3f5f6" font-size="11" font-weight="700">#3 PRPL</text>
+<rect x="148" y="477.0" width="441" height="5" fill="#f8bb5c" opacity="0.38" rx="1.5"/>
+<rect x="148" y="482.0" width="492" height="6" fill="#f8bb5c" rx="1.5"/>
+<text x="722" y="486.0" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">10.6ms -> 9.5ms (0.88x)</text>
+<text x="34" y="502.5" fill="#d3d6d5" font-size="11" font-weight="400">#4 Blood</text>
+<rect x="148" y="493.5" width="474" height="5" fill="#ee8f7d" opacity="0.38" rx="1.5"/>
+<rect x="148" y="498.5" width="486" height="6" fill="#ee8f7d" rx="1.5"/>
+<text x="722" y="502.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">9.9ms -> 9.7ms (0.87x)</text>
+<text x="34" y="519.0" fill="#d3d6d5" font-size="11" font-weight="400">#5 C (GCC)</text>
+<rect x="148" y="510.0" width="424" height="5" fill="#b9babb" opacity="0.38" rx="1.5"/>
+<rect x="148" y="515.0" width="472" height="6" fill="#b9babb" rx="1.5"/>
+<text x="722" y="519.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">11.1ms -> 9.9ms (0.84x)</text>
+<text x="34" y="535.5" fill="#d3d6d5" font-size="11" font-weight="400">#6 Odin</text>
+<rect x="148" y="526.5" width="413" height="5" fill="#8caeaf" opacity="0.38" rx="1.5"/>
+<rect x="148" y="531.5" width="466" height="6" fill="#8caeaf" rx="1.5"/>
+<text x="722" y="535.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">11.3ms -> 10.1ms (0.83x)</text>
+<text x="34" y="552.0" fill="#d3d6d5" font-size="11" font-weight="400">#7 C3</text>
+<rect x="148" y="543.0" width="442" height="5" fill="#97c4cf" opacity="0.38" rx="1.5"/>
+<rect x="148" y="548.0" width="446" height="6" fill="#97c4cf" rx="1.5"/>
+<text x="722" y="552.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">10.6ms -> 10.5ms (0.80x)</text>
+<rect x="20" y="576" width="940" height="154" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
+<text x="34" y="598" fill="#f3f5f6" font-size="13" font-weight="600">W4: Concurrent Sharded KV, 4M ops (lower ms = faster)</text>
+<text x="34" y="621.0" fill="#f3f5f6" font-size="11" font-weight="700">#1 PRPL</text>
+<rect x="148" y="612.0" width="437" height="5" fill="#f8bb5c" opacity="0.38" rx="1.5"/>
+<rect x="148" y="617.0" width="560" height="6" fill="#f8bb5c" rx="1.5"/>
+<text x="722" y="621.0" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">4.5ms -> 3.5ms (1.00x)</text>
+<text x="34" y="637.5" fill="#d3d6d5" font-size="11" font-weight="400">#2 C3</text>
+<rect x="148" y="628.5" width="36" height="5" fill="#97c4cf" opacity="0.38" rx="1.5"/>
+<rect x="148" y="633.5" width="416" height="6" fill="#97c4cf" rx="1.5"/>
+<text x="722" y="637.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">53.8ms -> 4.7ms (0.74x)</text>
+<text x="34" y="654.0" fill="#d3d6d5" font-size="11" font-weight="400">#3 Odin</text>
+<rect x="148" y="645.0" width="67" height="5" fill="#8caeaf" opacity="0.38" rx="1.5"/>
+<rect x="148" y="650.0" width="414" height="6" fill="#8caeaf" rx="1.5"/>
+<text x="722" y="654.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">29.2ms -> 4.8ms (0.74x)</text>
+<text x="34" y="670.5" fill="#d3d6d5" font-size="11" font-weight="400">#4 Zig</text>
+<rect x="148" y="661.5" width="38" height="5" fill="#e5c07b" opacity="0.38" rx="1.5"/>
+<rect x="148" y="666.5" width="359" height="6" fill="#e5c07b" rx="1.5"/>
+<text x="722" y="670.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">51.2ms -> 5.5ms (0.64x)</text>
+<text x="34" y="687.0" fill="#d3d6d5" font-size="11" font-weight="400">#5 Rust</text>
+<rect x="148" y="678.0" width="49" height="5" fill="#cf8e72" opacity="0.38" rx="1.5"/>
+<rect x="148" y="683.0" width="326" height="6" fill="#cf8e72" rx="1.5"/>
+<text x="722" y="687.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">39.7ms -> 6.0ms (0.58x)</text>
+<text x="34" y="703.5" fill="#d3d6d5" font-size="11" font-weight="400">#6 C (GCC)</text>
+<rect x="148" y="694.5" width="38" height="5" fill="#b9babb" opacity="0.38" rx="1.5"/>
+<rect x="148" y="699.5" width="316" height="6" fill="#b9babb" rx="1.5"/>
+<text x="722" y="703.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">51.6ms -> 6.2ms (0.57x)</text>
+<text x="34" y="720.0" fill="#d3d6d5" font-size="11" font-weight="400">#7 Blood</text>
+<rect x="148" y="711.0" width="167" height="5" fill="#ee8f7d" opacity="0.38" rx="1.5"/>
+<rect x="148" y="716.0" width="167" height="6" fill="#ee8f7d" rx="1.5"/>
+<text x="722" y="720.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">11.8ms -> 11.7ms (0.30x)</text>
+<rect x="20" y="744" width="940" height="154" fill="#333333" rx="4" stroke="#525558" stroke-width="0.75"/>
+<text x="34" y="766" fill="#f3f5f6" font-size="13" font-weight="600">W5: Edge Cold-Start CLI (lower ms = faster)</text>
+<text x="34" y="789.0" fill="#f3f5f6" font-size="11" font-weight="700">#1 PRPL</text>
+<rect x="148" y="780.0" width="416" height="5" fill="#f8bb5c" opacity="0.38" rx="1.5"/>
+<rect x="148" y="785.0" width="560" height="6" fill="#f8bb5c" rx="1.5"/>
+<text x="722" y="789.0" fill="#f3f5f6" font-size="10.5" font-family="JetBrains Mono, monospace">0.9ms -> 0.7ms (1.00x)</text>
+<text x="34" y="805.5" fill="#d3d6d5" font-size="11" font-weight="400">#2 C (GCC)</text>
+<rect x="148" y="796.5" width="349" height="5" fill="#b9babb" opacity="0.38" rx="1.5"/>
+<rect x="148" y="801.5" width="347" height="6" fill="#b9babb" rx="1.5"/>
+<text x="722" y="805.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">1.1ms -> 1.1ms (0.62x)</text>
+<text x="34" y="822.0" fill="#d3d6d5" font-size="11" font-weight="400">#3 C3</text>
+<rect x="148" y="813.0" width="354" height="5" fill="#97c4cf" opacity="0.38" rx="1.5"/>
+<rect x="148" y="818.0" width="343" height="6" fill="#97c4cf" rx="1.5"/>
+<text x="722" y="822.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">1.1ms -> 1.1ms (0.61x)</text>
+<text x="34" y="838.5" fill="#d3d6d5" font-size="11" font-weight="400">#4 Blood</text>
+<rect x="148" y="829.5" width="337" height="5" fill="#ee8f7d" opacity="0.38" rx="1.5"/>
+<rect x="148" y="834.5" width="333" height="6" fill="#ee8f7d" rx="1.5"/>
+<text x="722" y="838.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">1.1ms -> 1.1ms (0.60x)</text>
+<text x="34" y="855.0" fill="#d3d6d5" font-size="11" font-weight="400">#5 Zig</text>
+<rect x="148" y="846.0" width="311" height="5" fill="#e5c07b" opacity="0.38" rx="1.5"/>
+<rect x="148" y="851.0" width="320" height="6" fill="#e5c07b" rx="1.5"/>
+<text x="722" y="855.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">1.2ms -> 1.2ms (0.57x)</text>
+<text x="34" y="871.5" fill="#d3d6d5" font-size="11" font-weight="400">#6 Odin</text>
+<rect x="148" y="862.5" width="339" height="5" fill="#8caeaf" opacity="0.38" rx="1.5"/>
+<rect x="148" y="867.5" width="311" height="6" fill="#8caeaf" rx="1.5"/>
+<text x="722" y="871.5" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">1.1ms -> 1.2ms (0.56x)</text>
+<text x="34" y="888.0" fill="#d3d6d5" font-size="11" font-weight="400">#7 Rust</text>
+<rect x="148" y="879.0" width="294" height="5" fill="#cf8e72" opacity="0.38" rx="1.5"/>
+<rect x="148" y="884.0" width="296" height="6" fill="#cf8e72" rx="1.5"/>
+<text x="722" y="888.0" fill="#d3d6d5" font-size="10.5" font-family="JetBrains Mono, monospace">1.3ms -> 1.3ms (0.53x)</text>
 </svg>

@@ -61,13 +61,13 @@ This benchmark exposes clear wins and real failure modes for all 9 languages.
 
 ### PRPL (`1.0.0-alpha.8.1`)
 * **Strengths (Verified Wins):**
-  1. **#1 W4 Concurrent KV (`3.58 ms` / `1,115.8 Mops/s`)** across 8 pthreads, with `5.57 ms` baseline and `0.26 MiB` RSS.
-  2. **#1 Cold Start (`0.70 ms`) and #1 Lowest RSS (`0.26 MiB`)** across every workload.
-  3. **#2 W1 Streaming Ingest (`269.89 ms` / `2,242.5 MiB/s`)** — beats Zig, C3, Odin, Rust, and Blood using 2,333× less RAM.
-  4. **W3 Ledger (`9.60 ms` / `104.1 Mtx/s`)** beats C (`9.9 ms`), Odin, and C3 while Z3 SMT proves invariants in `84 ms`.
-  5. **10–15 ms incremental builds** on both C11 and LLVM backends, plus compile-time capabilities, `mem.limit`, and `E017` caps.
+  1. **#1 W4 Concurrent KV (`3.52 ms` / `1,136.7 Mops/s`)** across 8 pthreads, with `4.50 ms` baseline and `0.26 MiB` RSS.
+  2. **#1 Cold Start (`0.68 ms`) and #1 Lowest RSS (`0.26 MiB`)** on W2–W5. 8-thread W1 uses `2.02 MiB` vs `607 MiB` for C/Rust/Zig.
+  3. **#2 W1 Streaming Ingest (`66.19 ms` / `9,142.8 MiB/s`)** — 4.8×–5.8× faster than Zig, C3, Odin, Rust, and Blood using 300× less RAM.
+  4. **W3 Ledger (`9.52 ms` / `105.0 Mtx/s`)** ties Zig and beats C (`9.9 ms`), Blood, Odin, and C3. Z3 SMT proves invariants in `86 ms`.
+  5. **11–16 ms incremental builds** on both C11 and LLVM backends, plus compile-time capabilities, `mem.limit`, and `E017` caps.
 * **Failure Modes (Honest Weaknesses):**
-  1. **W2 Signal (`26.94 ms` vs C3 `15.58 ms`):** Still `1.7×` slower than C3/Zig on branch-heavy state updates.
+  1. **W2 Signal (`25.33 ms` vs C3 `15.58 ms`):** Still `1.6×` slower than C3/Zig on branch-heavy state updates.
   2. **Cold compile times (`1.7–9.3 s`):** First-time native builds lag C (`50–96 ms`) and Blood (`1.2 s`).
   3. **Alpha ecosystem:** Early package catalog. Strict `E017` caps need small helper functions.
 * **Deploy / Never Deploy:** Strong for memory-capped edge services, streaming ETL, concurrent pipelines, and AI-authored safety logic. Avoid today when you need a large third-party ecosystem or sub-100 ms cold builds.
