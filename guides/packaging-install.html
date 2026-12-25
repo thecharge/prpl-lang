@@ -12,7 +12,7 @@
 <body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.4</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.5</span></a>
     <nav aria-label="Sections">
       <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
@@ -143,24 +143,24 @@
   Archive[&quot;Release Tarball + SHA256SUMS.txt&quot;] --&gt; Verify[&quot;install.sh (SHA-256 Check)&quot;]
   Verify --&gt; Bin[&quot;Installed prpl compiler&quot;]
   Bin --&gt; Run[&quot;prpl run --vm / prpl build&quot;]</div></div><details><summary>Check the source</summary>
-      <ul><li><code>scripts/install.sh</code></li><li><code>scripts/verify_linux_archive.sh</code></li></ul><p>Input revision SHA-256 <code>8e8f5cb712d189d9676afe7335b58fbcd0c2170aba674410770b4f731b9d145f</code></p></details></figure>
+      <ul><li><code>scripts/install.sh</code></li><li><code>scripts/verify_linux_archive.sh</code></li></ul><p>Input revision SHA-256 <code>06002ce61a3e84e25e264066386f7569cdaa4fdca088e433eb8da938677b9354</code></p></details></figure>
 <h2 id="clean-host-installation-options">Clean-Host Installation Options</h2>
 <h3 id="shell-installer-linux-x86-64">Shell Installer (Linux x86_64)</h3>
 <p>Download the Linux archive, <code>install.sh</code>, and <code>SHA256SUMS.txt</code> from the same release.</p>
 <p>Open a shell in the download directory.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">bash install.sh <span class="tok-op">--archive</span> prpl-v1.0.0-alpha.8.4-linux-x86_64.tar.gz
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">bash install.sh <span class="tok-op">--archive</span> prpl-v1.0.0-alpha.8.5-linux-x86_64.tar.gz
 export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code></pre></div>
 <h3 id="standalone-static-cli-tools-prpl-jq-prpl-grep">Standalone Static CLI Tools (<code>prpl-jq</code> &amp; <code>prpl-grep</code>)</h3>
 <p>For individual tools, download the corresponding archives from the same release. Extract them in your download directory.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">tar <span class="tok-op">-xzf</span> prpl-jq-v1.0.0-alpha.8.4-linux-x86_64.tar.gz
-tar <span class="tok-op">-xzf</span> prpl-grep-v1.0.0-alpha.8.4-linux-x86_64.tar.gz</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">tar <span class="tok-op">-xzf</span> prpl-jq-v1.0.0-alpha.8.5-linux-x86_64.tar.gz
+tar <span class="tok-op">-xzf</span> prpl-grep-v1.0.0-alpha.8.5-linux-x86_64.tar.gz</code></pre></div>
 <h3 id="rootless-oci-toolchain-container">Rootless OCI Toolchain Container</h3>
 <p>Install Docker. Run these commands from the PRPL source checkout.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">docker</span> build <span class="tok-op">-f</span> packaging/Dockerfile.toolchain <span class="tok-op">-t</span> prpl-toolchain:1.0.0-alpha.8.4 .
-<span class="tok-kw">docker</span> run <span class="tok-op">--rm</span> prpl-toolchain:1.0.0-alpha.8.4 <span class="tok-op">--version</span></code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">docker</span> build <span class="tok-op">-f</span> packaging/Dockerfile.toolchain <span class="tok-op">-t</span> prpl-toolchain:1.0.0-alpha.8.5 .
+<span class="tok-kw">docker</span> run <span class="tok-op">--rm</span> prpl-toolchain:1.0.0-alpha.8.5 <span class="tok-op">--version</span></code></pre></div>
 <p>The toolchain container runs as non-root user <code>10001:10001</code>. It includes <code>gcc</code> for native builds out of the box.</p>
 <h3 id="package-manager-manifests">Package Manager Manifests</h3>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Platform</th><th>Manifest Path</th><th>Status</th></tr></thead><tbody><tr><td>Linux x86_64 Tarball + <code>install.sh</code></td><td><code>dist/prpl-v1.0.0-alpha.8.4-linux-x86_64.tar.gz</code></td><td>Shipped</td></tr><tr><td>Browser WASM Bundle</td><td><code>dist/prpl-v1.0.0-alpha.8.4-wasm-bundle.tar.gz</code></td><td>Shipped</td></tr><tr><td>OCI Toolchain Container</td><td><code>packaging/Dockerfile.toolchain</code></td><td>Shipped</td></tr><tr><td>Debian / Ubuntu APT</td><td><code>packaging/apt/control</code></td><td>Package spec</td></tr><tr><td>Homebrew (macOS &amp; Linux)</td><td><code>packaging/homebrew/prpl.rb</code></td><td>Template</td></tr><tr><td>Windows WinGet</td><td><code>packaging/winget/prpl.yaml</code></td><td>Template</td></tr></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Platform</th><th>Manifest Path</th><th>Status</th></tr></thead><tbody><tr><td>Linux x86_64 Tarball + <code>install.sh</code></td><td><code>dist/prpl-v1.0.0-alpha.8.5-linux-x86_64.tar.gz</code></td><td>Shipped</td></tr><tr><td>Browser WASM Bundle</td><td><code>dist/prpl-v1.0.0-alpha.8.5-wasm-bundle.tar.gz</code></td><td>Shipped</td></tr><tr><td>OCI Toolchain Container</td><td><code>packaging/Dockerfile.toolchain</code></td><td>Shipped</td></tr><tr><td>Debian / Ubuntu APT</td><td><code>packaging/apt/control</code></td><td>Package spec</td></tr><tr><td>Homebrew (macOS &amp; Linux)</td><td><code>packaging/homebrew/prpl.rb</code></td><td>Template</td></tr><tr><td>Windows WinGet</td><td><code>packaging/winget/prpl.yaml</code></td><td>Template</td></tr></tbody></table></div>
 <p>The Linux installer also installs <code>prpl-grep</code> and <code>prpl-jq</code> under the selected prefix.</p>
 <h2 id="reproducible-builds-sbom-and-provenance">Reproducible Builds, SBOM, and Provenance</h2>
 <p>Run the release packager from a clean source checkout. Choose an empty output directory.</p>
@@ -171,7 +171,7 @@ tar <span class="tok-op">-xzf</span> prpl-grep-v1.0.0-alpha.8.4-linux-x86_64.tar
 <p>Release provenance remains unsigned for this alpha. Checksums alone cannot authenticate the publisher.</p>
 <p>Download all listed assets and check them with <code>sha256sum --check SHA256SUMS.txt</code>.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/packages-and-deps.html"><span class="dir">← Previous</span><span class="title">Packages, Private Repos &amp; Secrets Hygiene</span></a><a class="next" href="../guides/production-readiness.html"><span class="dir">Next →</span><span class="title">Production Readiness: Resilient, Idempotent, and Continuous Services</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.8.4 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.4" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#clean-host-installation-options">Clean-Host Installation Options</a></li><li class="lvl3"><a href="#shell-installer-linux-x86-64">Shell Installer (Linux x86_64)</a></li><li class="lvl3"><a href="#standalone-static-cli-tools-prpl-jq-prpl-grep">Standalone Static CLI Tools (prpl-jq &amp; prpl-grep)</a></li><li class="lvl3"><a href="#rootless-oci-toolchain-container">Rootless OCI Toolchain Container</a></li><li class="lvl3"><a href="#package-manager-manifests">Package Manager Manifests</a></li><li class="lvl2"><a href="#reproducible-builds-sbom-and-provenance">Reproducible Builds, SBOM, and Provenance</a></li></ul></aside>
   </div>
