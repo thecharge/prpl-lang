@@ -13,7 +13,7 @@ Every executable binary passed 10+ runs after warmup and 100% golden-hash checks
 | **Zig** (0.17.1) | 1,936.1 → 315.7 ms (1,917 MiB/s) | 17.7 → 16.3 ms (122.9 Mev/s) | 10.9 → 9.5 ms (105.3 Mtx/s) | 51.2 → 5.5 ms (729.0 Mops/s) | 1.19 ms / **5 KiB** / 1.77 MiB | 9,519 ms / 9,444 ms | L1–L2 (ReleaseSafe checks, comptime) | 3 / ~9.2k | **5 KiB** edge binaries + native `@Vector` SIMD |
 | **C3** (0.8.7) | 555.0 → 317.2 ms (1,908 MiB/s) | 16.9 → **15.6 ms** (128.3 Mev/s) | 10.6 → 10.5 ms (95.2 Mtx/s) | 53.8 → **4.7 ms** (845.7 Mops/s) | 1.11 ms / 14 KiB / 1.51 MiB | 1,160 ms / 1,137 ms | L1–L3 (`@require`/`@ensure` DbC, stack cap) | 3 / ~7.9k | Fastest W2 & W4 + C-ABI DbC contracts & stack safety |
 | **Odin** (dev-2026-12) | 1,276.1 → 347.4 ms (1,742 MiB/s) | 18.0 → 16.6 ms (120.5 Mev/s) | 11.4 → 10.1 ms (99.4 Mtx/s) | 29.2 → 4.8 ms (840.9 Mops/s) | 1.22 ms / 210 KiB / 1.85 MiB | 2,427 ms / 2,416 ms | L1–L2 (Bounds checks, `#soa`) | 2 / ~6.9k | Data-oriented ergonomics + near-C throughput |
-| **PRPL** (1.0.0-alpha.8.1) | 3,256.0 → **269.9 ms** (**0.26 MiB RSS**) | 33.8 → 26.9 ms (**0.26 MiB RSS**) | 10.4 → **9.6 ms** (**Z3 PROVED**) | 5.6 → **3.6 ms** (**1,116 Mops/s**) | **0.70 ms** / 79 KiB / **0.26 MiB** | 2,624 ms / **15 ms** | **L1–L4** (Vendored Z3 SMT `prove`, `mem.limit`, capabilities, E017) | 4 / ~10.1k | **#1 W4 (3.6 ms), #1 cold start (0.70 ms), #1 RSS (0.26 MiB), #2 W1 (270 ms), Z3 proofs** |
+| **PRPL** (1.0.0-alpha.8.1) | 3,209.5 → **66.2 ms** (**2.02 MiB RSS**) | 34.0 → 25.3 ms (**0.26 MiB RSS**) | 10.6 → **9.5 ms** (**Z3 PROVED**) | 4.5 → **3.5 ms** (**1,137 Mops/s**) | **0.68 ms** / 79 KiB / **0.26 MiB** | 2,630 ms / **15 ms** | **L1–L4** (Vendored Z3 SMT `prove`, `mem.limit`, capabilities, E017) | 4 / ~10.1k | **#1 W4 (3.5 ms), #1 cold start (0.68 ms), #1 RSS, #2 W1 (66 ms / 9.1 GiB/s), Z3 proofs** |
 | **Blood** (0.0.22) | 588.0 → 381.9 ms (1,585 MiB/s) | 18.3 → 19.2 ms (109.3 Mev/s) | 9.9 → 9.7 ms (103.5 Mtx/s) | 11.8 → 11.7 ms (340.6 Mops/s) | 1.14 ms / 85 KiB / 1.72 MiB | 1,196 ms / **6 ms** | **L1–L3** (Typed effects, linear types, `@budget`, `--fuzz`/`--asan`) | 2 / ~9.0k | **6 ms incremental rebuilds**, C-class speed + typed effects + best agent CLI (`blood guide`) |
 | **Koru** (0.1.7) | *Blocked* (Zig 0.17 incompat) | *Blocked* | *Blocked* | *Blocked* | *Blocked* | *Blocked* | L3 (Phantom obligations, continuations) | 2 / ~3.3k | Explicit event continuations & `std/signal` (blocked on Zig 0.17) |
 | **Rattle** (research) | *Blocked* (4–6h bootstrap) | *Blocked* | *Blocked* | *Blocked* | *Blocked* | *Blocked* | **L4** (End-to-end AnTT → x86-64 proof) | 1 / ~3.4k | Machine-checked verification down to x86-64 bytes |
@@ -30,13 +30,13 @@ Every executable binary passed 10+ runs after warmup and 100% golden-hash checks
 | **Odin** | Baseline / Optimized | 1,276.08 / 347.35 | 1,285.68 / 366.48 | 7.1 / 11.4 | 474.3 / 1,742.3 | 606.94 / 607.32 |
 | **Rust** | Baseline / Optimized | 932.60 / 377.36 | 941.16 / 391.75 | 8.2 / 9.1 | 648.9 / 1,603.8 | 2.14 / 607.17 |
 | **Blood** | Baseline / Optimized | 587.98 / 381.91 | 600.51 / 400.68 | 7.5 / 12.3 | 1,029.3 / 1,584.7 | 606.64 / 607.30 |
-| **PRPL** | Baseline / Optimized | 3,256.04 / **269.89** | 3,365.20 / 271.64 | 37.7 / 1.6 | 185.9 / **2,242.5** | **0.26 / 0.26** |
+| **PRPL** | Baseline / Optimized | 3,209.47 / **66.19** | 3,326.10 / 67.07 | 58.1 / 0.9 | 188.6 / **9,142.8** | **0.26 / 2.02** |
 
 ### Workload 5 — Cold-Start & Edge Footprint (30 runs, `--shell=none`)
 
 | Language | Base Cold (ms) | Opt Cold (ms) | Opt p95 (ms) | Stripped Size (Opt) | `zstd -19` Size (Opt) | Peak RSS (Opt) |
 |---|---:|---:|---:|---:|---:|---:|
-| **PRPL** | **0.82** | **0.70** | **1.09** | 79 KiB | 39.9 KiB | **0.26 MiB** |
+| **PRPL** | **0.91** | **0.68** | **1.00** | 79 KiB | 39.9 KiB | **0.26 MiB** |
 | **C** | 1.09 | 1.09 | 1.43 | 14 KiB | 4.6 KiB | 1.24 MiB |
 | **C3** | 1.07 | 1.11 | 1.50 | 14 KiB | 4.8 KiB | 1.51 MiB |
 | **Blood** | 1.12 | 1.14 | 1.63 | 85 KiB | 34 KiB | 1.72 MiB |
