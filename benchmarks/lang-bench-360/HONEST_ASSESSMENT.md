@@ -59,16 +59,17 @@ This benchmark exposes clear wins and real failure modes for all 9 languages.
 * **Failure Modes:** Rolling nightly API shifts, no borrow checker, and 210–279 KiB binaries.
 * **Deploy / Never Deploy:** Great for game engines, simulations, and desktop tools. Avoid for untrusted protocol parsers.
 
-### PRPL (`1.0.0-alpha.8.5`)
+### PRPL (`1.0.0-alpha.8.6`)
 * **Strengths (Verified Wins):**
-  1. **#1 W4 Concurrent KV (`2.74 ms` / `1,458.8 Mops/s`)** across 8 pthreads, with `4.92 ms` baseline and `0.26 MiB` RSS.
-  2. **#1 Cold Start (`0.83 ms`) and #1 Lowest RSS (`0.26 MiB`)** on W2–W5. 8-thread W1 uses `2.02 MiB` vs `607 MiB` for C/Rust/Zig.
-  3. **#2 W1 Streaming Ingest (`67.13 ms` / `9,015.1 MiB/s`)** — 4.7×–5.7× faster than Zig, C3, Odin, Rust, and Blood using 300× less RAM.
-  4. **W3 Ledger (`9.64 ms` / `103.8 Mtx/s`)** beats C (`9.9 ms`), Blood (`9.7 ms`), Odin, and C3. Z3 SMT proves invariants in `82 ms`.
-  5. **12–16 ms incremental builds** on both C11 and LLVM backends, plus compile-time capabilities, `mem.limit`, and `E017` caps.
+  1. **#1 W4 Concurrent KV (`3.62 ms` / `1,106.5 Mops/s`)** across 8 pthreads, with `4.91 ms` baseline and `0.27 MiB` RSS.
+  2. **#1 Lowest RSS (`0.16–0.27 MiB`) and tied #1 Cold Start (`0.78–0.80 ms`)** on W2–W5.
+  3. **#2 W1 Streaming NDJSON (`32.37 ms` / `18,695 MiB/s`, `25.99 MiB` RSS).** Zero-copy `mmap`, `MADV_DONTNEED`, and SIMD newline scan run **9.3×–11.3× faster** than Zig, C3, Odin, Blood, and Rust. It uses **23× less RAM**.
+  4. **#2 W3 Ledger (`9.77 ms` / `102.4 Mtx/s`)** beats Odin (`9.80 ms`), Blood (`9.91 ms`), C (`10.09 ms`), Zig (`10.26 ms`), and C3 (`10.96 ms`). Z3 SMT proves invariants in `82 ms`.
+  5. **W2 Signal (`17.84 ms` / `0.16 MiB` RSS)** and **W6 Image Radix Sort (`11.95 ms`)**. Native `sort.radix_parallel` beats Blood (`17.13 ms`) by 43%.
+  6. **Built-in `std/sort` and `std/search` on all backends.** Includes auto-narrowing radix sort, Eytzinger (`46 ns/op`), Static B-Tree (`61 ns/op`), and interpolation (`18 ns/op`), plus **10–14 ms incremental builds**.
 * **Failure Modes (Honest Weaknesses):**
-  1. **W2 Signal (`20.38 ms` vs C3 `15.58 ms`):** Within 6% of Blood (`19.15 ms`), still `1.3×` behind C3/Zig on branch-heavy state updates.
-  2. **Cold compile times (`1.7–9.3 s`):** First-time native builds lag C (`50–96 ms`) and Blood (`1.2 s`).
+  1. **W6 Image Radix Sort (`11.95 ms` vs Rust `9.11 ms`, C `9.94 ms`).** PRPL `int` is 64-bit (`16 MiB` working set vs `8 MiB` `u32` in C, Rust, Zig, Odin, and C3).
+  2. **Cold compile times (`1.7–10.1 s`):** First-time native builds lag C (`64–236 ms`) and Blood (`1.2 s`).
   3. **Alpha ecosystem:** Early package catalog. Strict `E017` caps need small helper functions.
 * **Deploy / Never Deploy:** Strong for memory-capped edge services, streaming ETL, concurrent pipelines, and AI-authored safety logic. Avoid today when you need a large third-party ecosystem or sub-100 ms cold builds.
 
