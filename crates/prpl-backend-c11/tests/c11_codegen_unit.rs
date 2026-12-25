@@ -609,3 +609,60 @@ fn sanitized_builds_link_the_requested_runtime_and_reject_cross_targets() {
         assert!(!output.exists());
     }
 }
+
+#[test]
+fn stream_loop_carries_outer_decimal_and_text_with_arena_rewind() {
+    let src = r"
+let mut total: decimal = 0.00d
+let mut last = ``
+for line in read_lines(`items.txt`) {
+    total = total + 1.25d
+    last = line
+}
+print(total)
+print(last)
+";
+    let parsed = parse(src, "carry.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let pir = lower_program(
+        &parsed.program,
+        &check_program(&parsed.program, "carry.prpl"),
+    );
+    let c = emit_c11(&pir, None).expect("emit c11");
+    for needle in [
+        "prpl_decimal_carry",
+        "prpl_text_carry",
+        "pv_keep_decimal(",
+        "pv_keep_text(",
+        "prpl_arena_rewind(",
+        "pv_free_text_carry(",
+    ] {
+        assert!(c.contains(needle), "expected {needle} in generated C");
+    }
+}
+
+#[test]
+fn cap_loops_with_sleep_dispatch_parallel_workers() {
+    let src = r"
+let out = for i in 0..4 cap 4 {
+    sleep(10)
+    yield i
+}
+for i in 0..4 cap 4 {
+    sleep(10)
+}
+print(len(out))
+";
+    let parsed = parse(src, "cap_sleep.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let pir = lower_program(
+        &parsed.program,
+        &check_program(&parsed.program, "cap_sleep.prpl"),
+    );
+    let c = emit_c11(&pir, None).expect("emit c11");
+    assert_eq!(
+        c.matches("_entry, &").count(),
+        2,
+        "both yield and statement-only sleep cap loops must dispatch parallel workers"
+    );
+}

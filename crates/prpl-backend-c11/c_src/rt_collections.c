@@ -198,6 +198,52 @@ static void pv_keep_decimal(prpl_decimal_carry *slot, prpl_val_t value, int line
     memcpy(slot->text, value.as.s, n + 1);
 }
 
+typedef struct {
+    const char *initial;
+    char *buf;
+    size_t cap;
+    size_t len;
+    bool active;
+} prpl_text_carry;
+
+static void pv_keep_text(prpl_text_carry *slot, prpl_val_t value, int line) {
+    slot->active = false;
+    if (value.tag != PV_TEXT || !value.as.s || value.as.s == slot->initial)
+        return;
+    size_t n = pv_text_bytes(value);
+    if (n + 1u > slot->cap) {
+        char *nb = (char *)realloc(slot->buf, n + 1u);
+        if (!nb) {
+            prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, line);
+            return;
+        }
+        slot->buf = nb;
+        slot->cap = n + 1u;
+    }
+    memcpy(slot->buf, value.as.s, n);
+    slot->buf[n] = '\0';
+    slot->len = n;
+    slot->active = true;
+}
+
+static prpl_val_t pv_restore_text(const prpl_text_carry *slot) {
+    char *copy = (char *)prpl_rt_alloc(slot->len + 1u);
+    if (!copy)
+        return pv_text("");
+    if (slot->len > 0)
+        memcpy(copy, slot->buf, slot->len);
+    copy[slot->len] = '\0';
+    return pv_text_n(copy, slot->len);
+}
+
+static void pv_free_text_carry(prpl_text_carry *slot) {
+    free(slot->buf);
+    slot->buf = NULL;
+    slot->cap = 0;
+    slot->len = 0;
+    slot->active = false;
+}
+
 static prpl_val_t pv_dec_val_op(const char *op, prpl_val_t a, prpl_val_t b, int line);
 static int pv_dec_val_cmp(prpl_val_t a, prpl_val_t b);
 static prpl_val_t pv_dec_val_neg(prpl_val_t a, int line);

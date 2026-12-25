@@ -426,3 +426,20 @@ fn retry_expansion_avoids_existing_declarations_and_is_idempotent() {
     };
     assert_ne!(attempt.name, "__prpl_retry_fetch_3");
 }
+
+#[test]
+fn validate_rebinds_parsed_body_for_route_handler() {
+    let src = r"
+type NewUser = { name: text }
+@post(`/users`)
+@validate(NewUser)
+fn create_user(req: record): record { return req }
+";
+    let parsed = parse(src, "val_body.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let expanded = expand_decorators(&parsed.program, DecoratorBudget::default(), "val_body.prpl");
+    assert!(expanded.diags.is_empty(), "{:?}", expanded.diags);
+    let debug = format!("{:#?}", expanded.program);
+    assert!(debug.contains("__arg_body"), "missing rebound __arg_body");
+    assert!(debug.contains("__v_body"), "missing validated __v_body");
+}

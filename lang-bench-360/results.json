@@ -47,7 +47,7 @@
     },
     "prpl": {
       "name": "PRPL",
-      "compiler": "prpl 1.0.0-alpha.8.1",
+      "compiler": "prpl 1.0.0-alpha.8.2",
       "status": "verified"
     },
     "blood": {

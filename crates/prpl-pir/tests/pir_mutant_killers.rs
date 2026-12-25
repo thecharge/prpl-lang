@@ -858,3 +858,28 @@ fn decimal_yields_have_a_decimal_list_type() {
     );
     assert!(matches!(&pir.main_stmts[0], PirStmt::Let {ty: Ty::List(t), ..} if **t == Ty::Decimal));
 }
+
+#[test]
+fn annotated_decimal_binding_lowers_to_decimal_type() {
+    let src = "let mut total: decimal = 0.00d\ntotal = total + 1.25d";
+    let parsed = parse(src, "dec_ann.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let pir = lower_program(
+        &parsed.program,
+        &check_program(&parsed.program, "dec_ann.prpl"),
+    );
+    assert!(matches!(
+        &pir.main_stmts[0],
+        PirStmt::Let {
+            ty: Ty::Decimal,
+            ..
+        }
+    ));
+    assert!(matches!(
+        &pir.main_stmts[1],
+        PirStmt::Assign {
+            ty: Ty::Decimal,
+            ..
+        }
+    ));
+}

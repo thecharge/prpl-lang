@@ -19,7 +19,8 @@ impl Visitor for ScalarBody<'_> {
             PirStmt::If { .. }
             | PirStmt::ForRange { .. }
             | PirStmt::Return(_)
-            | PirStmt::Assert { .. } => walk_stmt(self, stmt),
+            | PirStmt::Assert { .. }
+            | PirStmt::Expr(_) => walk_stmt(self, stmt),
             _ => Err(()),
         }
     }
@@ -30,7 +31,7 @@ impl Visitor for ScalarBody<'_> {
                 if !self.functions.contains(callee)
                     && matches!(
                         callee.as_str(),
-                        "sqrt" | "abs" | "dot_i8" | "norm2_i8" | "float" | "int"
+                        "sqrt" | "abs" | "dot_i8" | "norm2_i8" | "float" | "int" | "sleep"
                     ) => {}
             PirExpr::Var(..)
             | PirExpr::Index { .. }
@@ -59,6 +60,49 @@ impl ValEmitter<'_> {
 
     pub(super) fn scalar_yield(&self, expr: &PirExpr) -> bool {
         super::super::helpers::expr_is_pure_scalar(expr) && self.scalar_body().expr(expr).is_ok()
+    }
+
+    pub(super) fn collect_cap_vars(
+        prefix: &[PirStmt],
+        yield_expr: Option<&PirExpr>,
+        var: &str,
+        out: &mut BTreeSet<String>,
+    ) {
+        struct VarFinder<'a>(&'a mut BTreeSet<String>);
+        impl Visitor for VarFinder<'_> {
+            type Break = ();
+            fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+                match expr {
+                    PirExpr::Var(n, _) | PirExpr::Field { base: n, .. } | PirExpr::ListLen(n) => {
+                        self.0.insert(n.clone());
+                    }
+                    _ => {}
+                }
+                walk_expr(self, expr)
+            }
+        }
+        let mut finder = VarFinder(out);
+        let _ = finder.block(prefix);
+        if let Some(expr) = yield_expr {
+            let _ = finder.expr(expr);
+        }
+        out.remove(var);
+    }
+
+    pub(super) fn parallel_cap_body<'a>(
+        &self,
+        body: &'a [PirStmt],
+        has_target: bool,
+    ) -> Option<(&'a [PirStmt], Option<&'a PirExpr>)> {
+        if has_target {
+            let (PirStmt::Yield(yield_expr), prefix) = body.split_last()? else {
+                return None;
+            };
+            (self.scalar_body().block(prefix).is_ok() && self.is_parallel_safe_yield(yield_expr))
+                .then_some((prefix, Some(yield_expr)))
+        } else {
+            (!body.is_empty() && self.scalar_body().block(body).is_ok()).then_some((body, None))
+        }
     }
 
     pub(super) fn scalar_kernel(&self, name: &str, args: &[PirExpr]) -> bool {

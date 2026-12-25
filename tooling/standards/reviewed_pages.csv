@@ -1,86 +1,86 @@
 page,status,instruction,sha256
-PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,94a5072291c0e9d9695364a6f29c58ab484fe2831e41c3a4a0eed904f1082126
-README.html,checked,Run the starter and its native build. Check the backtick repair.,394e4897d76335a6bc5b7f80f19bfa1918f47018f3db6f1a8e2efef3cf307141
-benchmarks.html,checked,Verified all 30 alpha.8 DBpedia values and separated the earlier results. Checked mobile table scrolling.,d558ce3463b99d9f29072167ce6d13d564b920b5ec28acda144cd5859379fe73
-bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,650cab850c40a7efb5323f849a166c8f9739d37665743f9445a97c03a0d09c48
-design-system.html,checked,Checked the paired thermostat views and platform snippets against the controller.,8b5a00a7880a3d4d0ea6b1f64b539154144524bdb30e5ee2506902708cad84e8
-dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,2ef95df52dd96634d167cc4bd27e669ed1f3ca350bd75bafab05d870a1ec2a03
-dev/LOCAL_SETUP.html,checked,Follow local compiler and browser prerequisites.,7bde2e865300ea39bacfc383b3d632a108ae34260bf9eed16a2d46a099d673ba
-dev/REGEX_ENGINE_RESEARCH.html,fixed,Compare the three regex engine tiers and their worst-case bounds.,23c5aab93549c8130bc2aec065734a03e80ddca874e4622d993e7928eec8f2c9
-dev/WORKFLOW.html,checked,Distinguish worker benchmarks from full qualification and verify the exact commit before release.,3c203c91e369529ef6b2056bfacfb442b83b51e7d8ea5ccd1fb84aaf755080af
-dev/feature-tests.html,checked,Replay the twelve named cases across the three tiers.,b5fc6bebcee229debb531fb473eaaef567ea6781172d8920a59c9f3b941859b3
-dev/formal-checks.html,checked,Match the formulas and model properties to their commands and loop limits.,670427ac47064f82e384bcc820da0554a395b5ca190d647d75196bd35e428a33
-docs.html,checked,Checked the syntax finder link and the six navigation sections.,243fe4f82bb67f72cf99df5d86f9e6bcd9aea3f40313f1a59cd5e93993c93de3
-echo-vault.html,checked,Move through the arena and rewind the game before retrying.,57a6d23b5b89e1d78f5f90e60277a5e671b7b62ea2d62038d115592ee77d1405
-event-horizon.html,checked,Adjust the terminal theme and compare the exported ANSI frame.,e011f6889f565da366e16b8a64f81c3f9208a397e606a12ba5092ea942537a67
-examples/README.html,checked,Checked the named Web entry and the interactive lab return path.,76a2b393689ba0ab722f9a3d70cd65c3682de5fcccf7a5debb7a8520d34606ac
+PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,874b3a69fc3cd79cf677b9d87e7c07b294ccbd2701da607de0bb4be1fa61092b
+README.html,checked,Run the starter and its native build. Check the backtick repair.,476974cba5635cffb472cbb46f2cdc0e75721d96a8dc3fcddf0051059bde2761
+benchmarks.html,checked,Verified all 30 alpha.8 DBpedia values and separated the earlier results. Checked mobile table scrolling.,fa7e559daa052cd1237c95cfa2621ef8c12608c9e8e3938f13a471fa9e100347
+bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,a9672fe92b18497463a24ec4d1792141626f93be23fadf211692424253af031e
+design-system.html,checked,Checked the paired thermostat views and platform snippets against the controller.,bbaebbab1fc85a1dea5e31c0ed1c9567262297174517e384da57ecbd05782743
+dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,77e2b4a9b2491dff09b0c6f58891bf30021e082930f58d0260f46d9611314461
+dev/LOCAL_SETUP.html,checked,Follow local compiler and browser prerequisites.,52ef0b8cffa90010ebc30ad5aeced85260714f228cd91a2c7d5f2714aa069fc5
+dev/REGEX_ENGINE_RESEARCH.html,fixed,Compare the three regex engine tiers and their worst-case bounds.,6e01d7140e0de3bbc5dc8a28f4a14b48776f6ba02e7b94afea5292760c3112e1
+dev/WORKFLOW.html,checked,Distinguish worker benchmarks from full qualification and verify the exact commit before release.,91c09d065a7b040e94ee71188416b1e305b88970a85e2f05ffc4d6a231774ae5
+dev/feature-tests.html,checked,Replay the twelve named cases across the three tiers.,4f69b37fc8ff8dd650ab22fe456d3d9c97eebb129f78c91f671717031b558a82
+dev/formal-checks.html,checked,Match the formulas and model properties to their commands and loop limits.,75a0f760ae56b1a6da7d1221431e367d55f1d20cccdd65f358322ac74a852df3
+docs.html,checked,Checked the syntax finder link and the six navigation sections.,6ae55c930c21c361082dc811a3d83115aab607311f572261e496d835cf81bf7b
+echo-vault.html,checked,Move through the arena and rewind the game before retrying.,993dbc132aee5e410e40b0214a2bb7eb776604a60ce48900050461f0635b6852
+event-horizon.html,checked,Adjust the terminal theme and compare the exported ANSI frame.,e81d6e2f3ebb75e2899d76bcde959b19390fd27b189ecc3ee4eb6038ec928d9b
+examples/README.html,checked,Checked the named Web entry and the interactive lab return path.,62f9166f7ca8e89779a13273a5c0e323f30e0b3776b1a5454b2b4b9cc9dfc5d3
 examples/household_power/index.html,checked,Reviewed example UI page.,506d586f063d68470ff140e8375aac8633e2cfe3ebd93f2ea0357a405ef27c5b
-guidelines/CODING_GUIDELINES.html,checked,Identify ownership requirements and quality checks.,22cd990637c0ef6298b6b5846d114964eeae941bbc6d100d09fa96e1c8685f39
-guidelines/THREAT_MODEL.html,checked,Map risks to automated security checks.,d68a5069be34ff2d68815d6043179da8efbb1ae3863149cd2f5814ef1a925928
-guides/building-from-source.html,checked,Confirm the Rust and wasm-bindgen versions against Cargo.,18819bf5c33ff6fed6114c57b060570ed3c760baeac786124208f73c218c6b53
-guides/cli-reference.html,checked,Check the command groups and choose valid levels and version arguments.,471691d77c9b6def504f14a9239e8cc923631a02da2db3518ad1213531fa0b32
-guides/concurrency-models.html,checked,Explain invariants and required tools before running model checks.,cd00521ac97c886fb741a2b8913592631b96d0a701153e3da508fd926aebc4d3
-guides/config-manifest.html,checked,Check HTTP body and stream defaults against the configuration command.,2a330bf6c56cde6b24b40fc0f621321f7cc285438e4091faace7c2d134aea122
-guides/conformance-cases.html,checked,Identify each test input and expected exit status.,a2c4f45e18511b2351e5c678b64423af85f17274b839696ef3b91d1a4b625220
-guides/decorators-and-quality.html,checked,Count the initial attempt and require idempotence. Check the spelling rules.,0ce63db2bd1510ad651236f532e8908baf5c75a35ad7cea87f227d92cfbbd9a7
-guides/design-patterns.html,checked,Find each package and compare its expected output.,35a9133fc85732282fbcc524e395b10056605b89b98cd52952b8da99978cdd3a
-guides/design-system-and-tui.html,checked,Checked reset cancellation and terminal replay against the program.,ddbef203c1977d852853ba6a9574d4b39e8f6b471f3cf0024f3cb3813f4c51aa
-guides/diagnostics.html,checked,Look up error codes and their linked specification rules.,d2fef51543e5550adfc597856d8596ba2605cd4375506bd27ec629611b997307
-guides/distributed-stages.html,checked,Handle a failed remote call with an explicit fallback.,71cfc3d36db5233e2b0e946919b22783911feb4c59e18a506a9f319ff92b1edf
-guides/editors-and-lsp.html,checked,Open the package and request completions on a typed row.,822540ea100eeefc43db08cecd770a39164dcf9da5345514c5869d8c809a1e9f
-guides/ffi-and-interop.html,checked,Ran the training and replacement lesson against a clean native build.,fb157b584194f1a1d5edca5cd88c57cee3391eef2293c6ad18365b32b80c8f1e
-guides/gpu-and-embedded.html,fixed,Checked eight processor examples and the link to the emulated reset.,2464061c7ab57c54ead4b4cf4fb89d534aab8ed45c125f90afcf6a976fdc9591
-guides/http-services.html,checked,Compared the form with 400 and 200 responses from both PRPL listeners.,3f4ee9626b31abed613aa59d8f5681620ae513accf48d38f41e275bd8818609d
-guides/incremental-native-builds.html,checked,Change the risk score and inspect object reuse.,a4acb04ff6ab1f88448c9b282f1df17f3010b4a072415c6fc57c439a6b57d3d9
+guidelines/CODING_GUIDELINES.html,checked,Identify ownership requirements and quality checks.,d187b2acc968793cb05d2c80a99767eb1af012b0a7cfe0200b4792c2b88b63b9
+guidelines/THREAT_MODEL.html,checked,Map risks to automated security checks.,4ee8fd7b02bfa86b0bb8813b5d325a549369fffcbd677cfc42c9c22419356df9
+guides/building-from-source.html,checked,Confirm the Rust and wasm-bindgen versions against Cargo.,9638e5eda83eac406c079e9907a70c69cd5ca5fe12577db2592a41aaa08781be
+guides/cli-reference.html,checked,Check the command groups and choose valid levels and version arguments.,bd65dc47bda824a29529846735d23a331c089f3f507da8399dcdc57fa12553e3
+guides/concurrency-models.html,checked,Explain invariants and required tools before running model checks.,288a779aa2e51f6708f6700e7ed722b665fe053bd7a0e3388e856f93283ea49c
+guides/config-manifest.html,checked,Check HTTP body and stream defaults against the configuration command.,5809a4dd5edadb9b5ae74964437284d8713fe7f6a22b3228049abe5fe5cb3a08
+guides/conformance-cases.html,checked,Identify each test input and expected exit status.,b8857a9f77b4f8fa9b87dfbbe7146ffa9634028bbec8d8641cb6060edec73cb5
+guides/decorators-and-quality.html,checked,Count the initial attempt and require idempotence. Check the spelling rules.,6b146149e3a275191d6ddcc28bfa38ded168df39fda514c6c64f252e780b166c
+guides/design-patterns.html,checked,Find each package and compare its expected output.,4fb51fbfffacc973b3e454d7cfbe5d9dedbc6f1c5d43a00d0b9f572a5f38d651
+guides/design-system-and-tui.html,checked,Checked reset cancellation and terminal replay against the program.,89355fdab3b58e2f9771e977b996eea7f8cb1ccb3dacfbed5d51f762445774f1
+guides/diagnostics.html,checked,Look up error codes and their linked specification rules.,33bd64a69282934bed02998450e2bf8095b6dd946cd28744cb99efec8d4a97af
+guides/distributed-stages.html,checked,Handle a failed remote call with an explicit fallback.,9f2eea08061334639e736069238556dbf1ab7480e90e48b704bfcfd004c3de56
+guides/editors-and-lsp.html,checked,Open the package and request completions on a typed row.,a32934938860c5ee8e0c6664b8b8a91528c24d0c9571329eef99e49409084faa
+guides/ffi-and-interop.html,checked,Ran the training and replacement lesson against a clean native build.,b542045642ba5323953e69bb185204fd73c5bae896be74849cb281dd1692d2ad
+guides/gpu-and-embedded.html,fixed,Checked eight processor examples and the link to the emulated reset.,1104d57ea9683e182807601c83a9d4a5f08d12e02568d0239b4371d4d1e544d8
+guides/http-services.html,checked,Compared the form with 400 and 200 responses from both PRPL listeners.,1ba024c5e6d58784000b725fa6e7651bd145fb896bab882c590198352ad98de6
+guides/incremental-native-builds.html,checked,Change the risk score and inspect object reuse.,e7d02b1212470f3cdd942541b0b1506e6d475571d487b5d45409b35fac24d2e3
 guides/language-comparison.html,checked,Check that an old bookmark opens the CSV lesson without a search result.,a1af434061f17c61e253853c2a96588cc6e32a9ac8afef084eb6348121c7728c
-guides/logging-and-observability.html,checked,Match the accepted page size and its trace to the handler.,848a4905d299e8451c03eab0bef99690dbd39b5614c1006b5ab2120383c83834
-guides/mcu-ch32v003.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,3e398d5dc4b8c539c642b1dcabf14d5c4764a2144b9db1789a74a3567236d6b3
-guides/mcu-ch32v307.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,8e907213ddb17cb6fce968ec83a0b036f73c0eee3e46d115a4051dca95251edd
-guides/mcu-esp32c3.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,47ed223e8126b41f667083e7916f7728b8f2a72a711bc1b66a4c832f8dc7c8b0
-guides/mcu-esp32c6.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,d1a09db3f657218f2252a8415864531ebf3b63f2d023d08dd2906747c03ca2c5
-guides/mcu-esp32c61.html,fixed,Checked object sections and matching VM and host output. No claim of physical execution.,b0ac4c50012e15b6825ef1e4069d4cf1f8494cc296463b3e30e864a1cd30ddc3
-guides/mcu-rp2040.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,f7f460ca1aca7022e97da270425ba5b3740e7094a924f87f963649f50eeead76
-guides/mcu-stm32f4.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,6ecd24ad5487dd0b383921ae4a048195507af29ebce124478abf9045a9d180b2
-guides/mcu-stm32h7.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,e73ff1ab202b3203eb1bfebcb2405bcc4052c74ba8e2048c7f006f524a94921e
-guides/memory-and-cluster.html,checked,Replayed both budgets and checked the Decimal total after another allocation in both engines.,ca0935b33c2f750269ea33171cdbe6bff697163200a9f838b10dabedc03a2b61
-guides/observability-otel.html,checked,Replay separate build and executable captures with measured parent IDs.,c57278f318fc82100adcbf5f42ca34eebca8acb963d3f1f8fb0f7a569eb221d5
-guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,7c6eacfbc46f369f203ca3f6de91630fce4ba2b358d7fcd7381238d3f2c7458a
-guides/package-spelling.html,checked,Match the dictionary and warning with the replayed fixture.,f3c7676a6f4cd1a3f753e79f55ff4570861bdff21464469c26a75590ad030352
-guides/packages-and-deps.html,checked,Explain secret handling and link the working workspace example.,7576836e188a91cc25dc023b6b330976d5a98846f92e430b8df44dfec239d354
-guides/packaging-install.html,checked,Checked the local archive installation and first standalone build.,a795152662de57190a87977678794aaba1d81dc626388ffc4f9e7a10824f7036
-guides/production-readiness.html,checked,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries.",9b9931b7e275e18ed5e0e82c44aaeb96a1b9d66cf0bb4dff216e5ebc48304acc
-guides/security-regression-tests.html,checked,Build the selected compiler before running the security suite.,65ec2be05b168d1b7901f563eb5885ee5db07d6e1ddd44739bea2aae65fdf290
-guides/stdlib-reference.html,checked,Verified fixed-point group totals and rejection of the second input row.,138f919216437ca812f853369c148dfe11d1fb2d618c2d484be280bca4c06b28
-guides/targets-and-os.html,checked,Distinguish target flags from host requirements.,1ae60682a48067bc8bfd6e0516abce01af855cee7c2e6569026dedd084d4dbe1
-guides/typed-csv.html,checked,Change a count and verify field completion and binding spans after edits and undo.,913a61a5fa88f7cb8cd9a4ffc456411546f24071f355538ba00f16b0bc22db33
-guides/types-and-conversions.html,checked,Checked invoice rejection and replayed structured identifiers,8c32f812d5b8b349ba571e78fb30d04f580bde814d96e23c772b29b1d12cfe2a
-hopf-loom.html,checked,Separate the rings and check the link count before exporting the mesh.,565e26a05b0dad21dbbb3563c86056cb7a3ceb39c4200387eb15dfc153a2a9ce
-ide/index.html,checked,Checked file drawer controls and accessible keyboard separators.,a9f883b328173e665bd69b69d58f85e26067de7869df0edafeec43dc50be44b0
-index.html,checked,Verified the tokenizer benchmark description names the same-model reference.,67f6080b84a7704f20b0242e4924910839f81c2a3d397b5bf4a5246e324ab318
-internals/01-frontend-cst.html,checked,Follow the source through parsing and checking.,a549dd954493c6c9975cef406100aa1aa06fc8124b8f3e730cfebeb162fcd1e7
-internals/02-typed-ssa-pir.html,checked,Identify the intermediate form before optimization.,cc578c9ff56006b4044e8b90d4c9dd11dc6a2c52e991815a608f5269be0ca5d8
-internals/03-c11-runtime.html,checked,Check that skip runs both cleanup calls in reverse order.,25436212924f89349f021a1f06fa2d71dd57b1d30cc34a0a4456258e2c547e8e
-internals/04-smt-and-wasm.html,checked,Distinguish three examples from a proof.,6320093036f344de58b9ca210e745420ca8cffb95de699789896bef98e0acf18
-internals/index.html,checked,Locate the four compiler lessons.,bccd4044c338023ecc2439180b4d84b91fcc716a814f36d07b39006d9f501c5b
-language/01-hello-and-install.html,checked,Specify installation and directory prerequisites before initializing a project.,3b0c5c81ed2dd42d6271b762309452efa6a105c93e57a008ba9f247a3ca552ea
-language/02-bindings-and-math.html,checked,Explain how to separate statements.,1b5aa9fb5d092e08b9cba83bd7d759eefec29b3b4b8147e90cc232eaba680411
-language/02a-permission-flags.html,checked,Compare a missing permission with an explicit denial.,1a35310cd52f5b86cab0c3ee73a0a911f0f261ac94a07c5137ea8123b79723cd
-language/03-strings-and-text.html,checked,Show what raw strings preserve.,182c6477d012da4501a46b0cd814c222f346136bff788940d2303c3bf0af8456
-language/04-slices-and-destructuring.html,checked,Compare the slice and unpacked values.,77f26de2b6e77735f2d246ad098c5789b9a548e62e13f10ffded29edab7b5768
-language/04a-repair-readings.html,checked,Replace the third reading and check the original and revised station reports.,7fdb72ce86c3febef8278c6732db9a411eaf75e3d932ac063f8361fc5f3ec6af
-language/05-schemas-and-validation.html,checked,Locate validation before field reads.,aaa97149855d11ecffe1773de461432941ff0d7fff7f4da1d7f31539466d5224
-language/05a-counter-keys.html,checked,Compare declared keys with dynamic counts and projected fields.,23b396125c479c72d861a5771ab1c61512072058a331701016455e4cb66b384b
-language/06-errors-enums-and-is.html,checked,Checked both enum variants in Test and VM Run.,8b1cfc30cea0b5987834b2dd01e92e8072845e0314c5e77f5176691843f20dad
-language/07-memory-ring-and-board.html,checked,Identify the bounded data structures in the example.,deb9e14b9a0a283b91b7d60bd1220b22d092deb2cca3ce9b0f6430e8a7b736f5
-language/07a-import-names.html,checked,Compare the live request count with its configured limit using two imported get functions.,d3b4a5ed0fac248d084db180461493ed31019f8cee811b97d5b15f4a72dbe2cf
-language/08-cap-concurrency.html,checked,Check the worker limit and match observed CPUs to memory nodes.,2a6b37a5c4e885fcf5208158c58b5b62826a0a42d9ef4eec05f6b954cdc15040
-language/09-streams-and-pipelines.html,checked,Explain memory growth when collecting results.,9a026a8573b51f0a6a0e952b6e00d65bd306c225c3b8f4f4a23ba0b74a838ff6
-language/10-physical-units.html,checked,Compare physical units before combining values.,ca7ebd25c567aab859a01b531c65f3faea6fa518a17802a5e30ec1997178b658
-language/11-proofs-and-targets.html,checked,State proof limits and the source directory requirement.,7d76fe6f5ae4bcd1407746fe5d782b6e735cb477c09816a6b1990b4e11842476
-language/12-http-services.html,checked,"Verified Chapter 12 HTTP route decorators, SSE, and stream recipe",496d2c54ea452ce450c48d4403cddb99f9b87ebdaf6f03bb17613199797abe81
-language/book.html,checked,Regenerate the combined chapters from passing lesson tests.,8295f3459d8a923f971043bcaa4d397e0458623145624ef0292827ae310dc37c
-language/index.html,checked,Follow the numbered lessons and check each chapter label.,cb359b78c00e3d7cb069522b4a3906edf295caae0e0d3d5c86a9c596d198432f
-opentui-rune.html,checked,Reviewed live WASM OpenTUI and Rune pure-PRPL adapter page.,f2950096fdd699cb865ea245502d02366a478ac4a0a76a915ebd7d930dfa7a4b
-pulse.html,checked,Reviewed PRPL Pulse live WASM monitor and benchmark page.,c8a46de6deb725aa367889595a83702c21c8be8959428caf3988719dca504cc5
-yesterday.html,checked,Solve the logo and send its replay back through the solver.,c92b09ef7f9d10dd9b2b9fba2d93f7ca2b0e07e1335c7dbc8bc2997dce612802
-benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Automated 9-language 360-degree Docker benchmark report.,2a4afc325b2b539d583093f2919f55c70e87d2454855eee3d9d19cba7cbd807f
+guides/logging-and-observability.html,checked,Match the accepted page size and its trace to the handler.,b493df5bc1ae77e0b8d7a726357f6121ed997d4162a1a2e39516658ee951c8bd
+guides/mcu-ch32v003.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,8928198c08b14c392e77d36791234f11ade836003265c3f5215714f07fe2da5a
+guides/mcu-ch32v307.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,d0284fd839232c45f947b02c1e4377e4b33ee2d1d09d62a4bab57ee74780902f
+guides/mcu-esp32c3.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,1cdec6ed087f8ef1e4efea3f5a1d4ee252e53369a33756850ee5b4d322c5a61d
+guides/mcu-esp32c6.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,45a3248c03d297cb5894101b21245d0e6281e26608b27c6a711ac24d8de53efa
+guides/mcu-esp32c61.html,fixed,Checked object sections and matching VM and host output. No claim of physical execution.,7296a0ce2cfaa95d811abfd8368890eb454d790d2a1f10401023cd39786af784
+guides/mcu-rp2040.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,2066a6c030b9be86132dee5363073d92c044ca6193a748c620021139c61dfa3b
+guides/mcu-stm32f4.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,bc64aa40cca794b1c1613b296ae334e5c13e102dce062edc1ec705206a6ea1e5
+guides/mcu-stm32h7.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,61db4a5e7d9644d68ae62e81ef767f93f07b2eabf03f08af86a8657136b0c991
+guides/memory-and-cluster.html,checked,Replayed both budgets and checked the Decimal total after another allocation in both engines.,55f1be01bc4b3cc6f88fa1820cf8ded6f2aacd9913b23e3d53200e7ec2470f84
+guides/observability-otel.html,checked,Replay separate build and executable captures with measured parent IDs.,66b90084904d79a66a4b36addaaee2ecf4d497f516412c8ff3208bca12fb0f2e
+guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,6063e9a5615d56e8530dacb16e2d2a687bd5f973f1abb9e119bc577827a99cf6
+guides/package-spelling.html,checked,Match the dictionary and warning with the replayed fixture.,7786efb2287da1575e4aac759b2e729ca378ebd6a29fe3b4a4fbc9ae7f3ecc91
+guides/packages-and-deps.html,checked,Explain secret handling and link the working workspace example.,7bebdc99beee9297646d63425ae382199b72f5b8a07e4c736755880480353db7
+guides/packaging-install.html,checked,Checked the local archive installation and first standalone build.,be03acb2235d566de2f4f53ff916325a67d4c5e8b7988d8e03aa0f849b5286f8
+guides/production-readiness.html,checked,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries.",6f4b056603944d7e0372f8bfb728bc7ae7c77e25aa31b813aa17a8589b287cea
+guides/security-regression-tests.html,checked,Build the selected compiler before running the security suite.,68d4f388f7ce97b7b356a06bca42b75e444a6c8ff270dec657da9c9e6032289b
+guides/stdlib-reference.html,checked,Verified fixed-point group totals and rejection of the second input row.,1f28e904782f1b0eedb0cc8b2b8db4491018d40824e5af1ef5e046aca8941a0f
+guides/targets-and-os.html,checked,Distinguish target flags from host requirements.,05990eec5810302bac6165ee715742f0d3353bdbc0692c3b5978f5f15ff16edf
+guides/typed-csv.html,checked,Change a count and verify field completion and binding spans after edits and undo.,e27dc36cc58670707cd5983485e961688be661d75d42962e5ba58e6ef43cbb64
+guides/types-and-conversions.html,checked,Checked invoice rejection and replayed structured identifiers,3e4a0a6bed9acdccc897245855f0d70e47b8d8caec428104104c01e56e457924
+hopf-loom.html,checked,Separate the rings and check the link count before exporting the mesh.,0fea8bf67568aab138b857e5985b05ee1ca2d480db197234f44bf6f009969a4b
+ide/index.html,checked,Checked file drawer controls and accessible keyboard separators.,7f75c2c0817be28959ccf8346d1a52e5bb24e04d16ddd43d157abc47d917938f
+index.html,checked,Verified the tokenizer benchmark description names the same-model reference.,485e9c9dad2038b66019f4830c07b77cc862da5eb919c87c11664867ce81910e
+internals/01-frontend-cst.html,checked,Follow the source through parsing and checking.,e29926d1d3016f1782aa63521f0315e194410612962b1883927312cd17059aef
+internals/02-typed-ssa-pir.html,checked,Identify the intermediate form before optimization.,c892d8bc03cef9cf100068ae74b87ef7cbfabaff060e65916fbf0a43da3af26c
+internals/03-c11-runtime.html,checked,Check that skip runs both cleanup calls in reverse order.,f473727ac4687c7e0a7c3c565a7578071fb0b10794ba5ceb1393662121fd8685
+internals/04-smt-and-wasm.html,checked,Distinguish three examples from a proof.,0f478034b4dacc83dd9e51637b67403f21d76d82d7d856bdd7f373796ce95fe7
+internals/index.html,checked,Locate the four compiler lessons.,f3382699a2b7f3b4baaaf1b348d2d331e8e2a07e9d07f394b7ae1aa91dadebf6
+language/01-hello-and-install.html,checked,Specify installation and directory prerequisites before initializing a project.,b6dcbd13ef98208898460fca016a1691f5dc0e7bd1dbe6de194ddc7a8ffd5bfe
+language/02-bindings-and-math.html,checked,Explain how to separate statements.,2e71a1b56a6c13a2da9190b4391bc53156d61be7d641fa5d80633a94272ecd33
+language/02a-permission-flags.html,checked,Compare a missing permission with an explicit denial.,b22ba65cec6e1e590e49e6caae250852f465d9e928d69436e681ac108beb688b
+language/03-strings-and-text.html,checked,Show what raw strings preserve.,a3024d07879f881691d0f7c6e1c9978202b9b6d7ec4eaa816aee0e6aa131408f
+language/04-slices-and-destructuring.html,checked,Compare the slice and unpacked values.,83d0c2a4885af9c7dd2369825ce335cf19715197a2886d7573475d3b2d4e6ca5
+language/04a-repair-readings.html,checked,Replace the third reading and check the original and revised station reports.,d32f2618296bbfb88107de93b65b0ee3f942e314dae0bf08ec7cd2c69eb0ecb5
+language/05-schemas-and-validation.html,checked,Locate validation before field reads.,647d71de0bba3c7dcb44bf236d918041c1af6175fc4034a28bf8bd556bda843f
+language/05a-counter-keys.html,checked,Compare declared keys with dynamic counts and projected fields.,18830e6d72b986d9b94ceccdb8ad8082c1a168ac44084b7c14584c09b8357bff
+language/06-errors-enums-and-is.html,checked,Checked both enum variants in Test and VM Run.,0576c2be228db6ef84fe0b462ef906102d29ecd85d227e7f514fedce1f8b07ed
+language/07-memory-ring-and-board.html,checked,Identify the bounded data structures in the example.,f372b727425412dac17255dc4cc453fd1f7f840b6bf6368f6e4e351ebc4a974d
+language/07a-import-names.html,checked,Compare the live request count with its configured limit using two imported get functions.,aa319ba2f6a1deec36180fec3115b005dd5272e2fb931e476c815673d5639ddc
+language/08-cap-concurrency.html,checked,Check the worker limit and match observed CPUs to memory nodes.,962c63d3bf97989e0347a0cd98e121ff6240f0b76eb829652ac79dcfc8bcc1bd
+language/09-streams-and-pipelines.html,checked,Explain memory growth when collecting results.,d844beae56a018a5721021dc3265fbb8e628f486300025973bdb66b6a415882e
+language/10-physical-units.html,checked,Compare physical units before combining values.,000e23c8fd8adf461cfbd8fb17ad2e3a44e02c1fa2aa42d222161b07de0315e4
+language/11-proofs-and-targets.html,checked,State proof limits and the source directory requirement.,1cddc5a7655a16fc7654b3def1642491c255ec628092cb6f0e88b126cdcab71d
+language/12-http-services.html,checked,"Verified Chapter 12 HTTP route decorators, SSE, and stream recipe",562f7ea6b70b1e90e24a33c3d8a8aa4529278b4cf4879b26277fdb04a81d86bd
+language/book.html,checked,Regenerate the combined chapters from passing lesson tests.,591f74c10da2f2bcc10ae302b5b0bc0bdff95e27459295a50cb3ab93e39e6db4
+language/index.html,checked,Follow the numbered lessons and check each chapter label.,89f35a19637af58c50f6cd98172389b97255f718525910924e4db678a3f886c2
+opentui-rune.html,checked,Reviewed live WASM OpenTUI and Rune pure-PRPL adapter page.,03b943f7ad8f50de011d0df84e3009e31cbf385aae7352b4d1540748d2df582f
+pulse.html,checked,Reviewed PRPL Pulse live WASM monitor and benchmark page.,00e14ed84ad6b9d38cea282cef2bb79113a11550ab6ace16779d45137a727fe1
+yesterday.html,checked,Solve the logo and send its replay back through the solver.,8346f6a3a9900c2105389f2d15939e311ac8fa2a6f473e55381dbfef42e7dc1e
+benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Automated 9-language 360-degree Docker benchmark report.,4a1efa4b1da8133f87a07ee656066174bda9b46487da07e108c0f5693b3728e6

@@ -488,6 +488,37 @@ fn make_validate_stmt(
     }
 }
 
+fn push_validated_field(
+    stmts: &mut Vec<Stmt>,
+    cur_arg: &str,
+    field: &str,
+    ty: &str,
+    err_msg: &str,
+    line: usize,
+) -> String {
+    let out_name = format!("__arg_{field}");
+    let val_var = format!("__v_{field}");
+    stmts.push(make_validate_stmt(cur_arg, field, ty, err_msg, line));
+    stmts.push(Stmt::Let {
+        decorators: Vec::new(),
+        is_mut: false,
+        pat: Pattern::Ident(out_name.clone()),
+        ty: None,
+        value: Expr::Record {
+            fields: vec![
+                RecordFieldInit::Spread(ident(cur_arg, line)),
+                RecordFieldInit::Field {
+                    name: field.to_owned(),
+                    value: ident(&val_var, line),
+                },
+            ],
+            line,
+        },
+        line,
+    });
+    out_name
+}
+
 fn build_route_branch(program: &Program, idx: usize, route: &RouteEntry) -> Stmt {
     let line = route.line;
     let has_params = route.path.contains(':') || route.path.contains("**");
@@ -508,28 +539,25 @@ fn build_route_branch(program: &Program, idx: usize, route: &RouteEntry) -> Stmt
         value: req_expr,
         line,
     }];
+    let mut cur_arg = "__arg".to_owned();
     if let Some(bt) = &route.body_ty {
         body::guard_fields(program, bt, line, &mut branch_stmts);
-        branch_stmts.push(make_validate_stmt(
-            "__arg",
-            "body",
-            bt,
-            prpl_diag::runtime::INVALID_HTTP_BODY,
-            line,
-        ));
+        let msg = prpl_diag::runtime::INVALID_HTTP_BODY;
+        cur_arg = push_validated_field(&mut branch_stmts, &cur_arg, "body", bt, msg, line);
     }
     if let Some(pt) = &route.params_ty {
-        branch_stmts.push(make_validate_stmt(
-            "__arg",
+        cur_arg = push_validated_field(
+            &mut branch_stmts,
+            &cur_arg,
             "params",
             pt,
             "invalid route params",
             line,
-        ));
+        );
     }
     let raw_res = call_expr(
         ident(&route.fn_name, line),
-        vec![ident("__arg", line)],
+        vec![ident(&cur_arg, line)],
         line,
     );
     let final_res = match route.kind {

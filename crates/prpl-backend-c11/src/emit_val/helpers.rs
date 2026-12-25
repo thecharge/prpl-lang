@@ -32,13 +32,19 @@ pub(super) fn expr_is_pure_scalar(e: &PirExpr) -> bool {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CarryKind {
+    Decimal,
+    Text,
+}
+
 struct OuterMutation<'a> {
     module: &'a PirModule,
     guard_stores: bool,
     local_yield: bool,
     in_callee: bool,
     reachable: Vec<usize>,
-    decimals: BTreeMap<String, usize>,
+    carried: BTreeMap<String, (CarryKind, usize)>,
 }
 
 impl OuterMutation<'_> {
@@ -53,11 +59,16 @@ impl OuterMutation<'_> {
         else {
             return Ok(());
         };
-        if op.binary().is_some() && *ty == Ty::Decimal {
+        if matches!(ty, Ty::Decimal | Ty::Text) {
             if self.in_callee || self.guard_stores {
                 return Err(());
             }
-            self.decimals.entry(name.clone()).or_insert(*line);
+            let kind = if *ty == Ty::Decimal {
+                CarryKind::Decimal
+            } else {
+                CarryKind::Text
+            };
+            self.carried.entry(name.clone()).or_insert((kind, *line));
             return Ok(());
         }
         if (op.binary().is_some() && !matches!(ty, Ty::Int | Ty::Float))
@@ -195,14 +206,14 @@ pub(super) fn check_rewind(
     condition: Option<&PirExpr>,
     body: &[PirStmt],
     guard_stores: bool,
-) -> Option<BTreeMap<String, usize>> {
+) -> Option<BTreeMap<String, (CarryKind, usize)>> {
     let mut effects = OuterMutation {
         module,
         guard_stores,
         local_yield: false,
         in_callee: false,
         reachable: Vec::new(),
-        decimals: BTreeMap::new(),
+        carried: BTreeMap::new(),
     };
     if condition.is_some_and(|expr| effects.expr(expr).is_err()) || effects.block(body).is_err() {
         return None;
@@ -215,7 +226,7 @@ pub(super) fn check_rewind(
         }
         next += 1;
     }
-    Some(effects.decimals)
+    Some(effects.carried)
 }
 
 pub(super) fn fn_needs_wrapper(f: &PirFn) -> bool {

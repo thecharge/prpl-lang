@@ -142,7 +142,7 @@ impl ValEmitter<'_> {
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}}}");
         if let Some(mark) = rewind {
-            mark.emit(out, pad);
+            mark.emit_final(out, pad);
         }
     }
 
@@ -215,7 +215,7 @@ impl ValEmitter<'_> {
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}}}");
         if let Some(mark) = rewind {
-            mark.emit(out, pad);
+            mark.emit_final(out, pad);
         }
         if guard.is_some() {
             let _ = writeln!(out, "{pad}}}");
@@ -231,10 +231,9 @@ impl ValEmitter<'_> {
         cap: usize,
         body: &[PirStmt],
     ) {
+        let target_var = self.yield_target.clone();
         if cap != 1
-            && let Some(target_var) = self.yield_target.clone()
-            && let [PirStmt::Yield(yield_expr)] = body
-            && self.is_parallel_safe_yield(yield_expr)
+            && let Some((prefix, yield_expr)) = self.parallel_cap_body(body, target_var.is_some())
         {
             self.emit_cap_for_parallel(
                 out,
@@ -242,8 +241,8 @@ impl ValEmitter<'_> {
                 var,
                 (start, end, inclusive),
                 cap,
-                yield_expr,
-                &target_var,
+                (prefix, yield_expr),
+                target_var.as_deref(),
                 None,
             );
             return;
@@ -254,44 +253,10 @@ impl ValEmitter<'_> {
         self.emit_cap_for_sequential(out, ctx, var, (start, end, inclusive), cap, body);
     }
 
-    fn is_parallel_safe_yield(&self, expr: &PirExpr) -> bool {
+    pub(super) fn is_parallel_safe_yield(&self, expr: &PirExpr) -> bool {
         self.scalar_yield(expr)
             || self.read_kernel(expr)
             || matches!(expr, PirExpr::Call {callee, args, ..} if self.scalar_kernel(callee, args))
-    }
-
-    fn collect_expr_vars(expr: &PirExpr, out: &mut BTreeSet<String>) {
-        match expr {
-            PirExpr::Var(n, _) | PirExpr::Field { base: n, .. } | PirExpr::ListLen(n) => {
-                out.insert(n.clone());
-            }
-            PirExpr::FieldExpr { base: inner, .. }
-            | PirExpr::Unary { expr: inner, .. }
-            | PirExpr::Spread(inner) => {
-                Self::collect_expr_vars(inner, out);
-            }
-            PirExpr::Binary { left, right, .. }
-            | PirExpr::Index {
-                base: left,
-                index: right,
-                ..
-            } => {
-                Self::collect_expr_vars(left, out);
-                Self::collect_expr_vars(right, out);
-            }
-            PirExpr::Call { args, .. } => {
-                for a in args {
-                    Self::collect_expr_vars(a, out);
-                }
-            }
-            PirExpr::MethodCall { receiver, args, .. } => {
-                Self::collect_expr_vars(receiver, out);
-                for a in args {
-                    Self::collect_expr_vars(a, out);
-                }
-            }
-            _ => {}
-        }
     }
 
     fn hoist_cap_parallel_worker(
@@ -299,8 +264,9 @@ impl ValEmitter<'_> {
         wid: &str,
         var: &str,
         captures: &[String],
-        yield_expr: &PirExpr,
+        (prefix, yield_expr): (&[PirStmt], Option<&PirExpr>),
     ) {
+        let aggregate = yield_expr.is_some_and(|e| self.read_kernel(e));
         let mut h = String::new();
         let _ = writeln!(
             h,
@@ -320,7 +286,7 @@ impl ValEmitter<'_> {
             "    _Atomic int faulted;\n    const char *fault_code;\n    char fault_msg[256];\n    int fault_line;\n}} {wid}_ctx_t;"
         );
         let _ = writeln!(h, "static void {wid}_run({wid}_ctx_t *_ctx) {{");
-        if self.read_kernel(yield_expr) {
+        if aggregate {
             h.push_str("    unsigned saved_depth = prpl_depth, saved_read = prpl_read_depth;\n    prpl_read_depth = prpl_depth = _ctx->depth + 1;\n");
         }
         for c in captures {
@@ -338,13 +304,20 @@ impl ValEmitter<'_> {
         let mut wlocals: BTreeSet<String> = captures.iter().cloned().collect();
         wlocals.insert(var.to_owned());
         self.local_vars = vec![wlocals];
-        let ye_c = self.emit_expr(&mut h, yield_expr, "            ");
-        let aggregate = self.read_kernel(yield_expr);
-        let ye_c = if aggregate {
-            format!("prpl_cap_copy(&_ctx->outputs[_slot], {ye_c})")
-        } else {
-            ye_c
-        };
+        for s in prefix {
+            self.emit_stmt(&mut h, s, 3, true);
+        }
+        let ye_c = yield_expr.map_or_else(
+            || "pv_null()".to_owned(),
+            |e| {
+                let raw = self.emit_expr(&mut h, e, "            ");
+                if aggregate {
+                    format!("prpl_cap_copy(&_ctx->outputs[_slot], {raw})")
+                } else {
+                    raw
+                }
+            },
+        );
         let restore = if aggregate {
             "    prpl_depth = saved_depth; prpl_read_depth = saved_read;\n"
         } else {
@@ -367,13 +340,13 @@ impl ValEmitter<'_> {
         var: &str,
         (start, end, inclusive): (&PirExpr, &PirExpr, bool),
         cap: usize,
-        yield_expr: &PirExpr,
-        target_var: &str,
+        (prefix, yield_expr): (&[PirStmt], Option<&PirExpr>),
+        target_var: Option<&str>,
         rows: Option<&str>,
     ) {
         self.cap_width = self.cap_width.max(cap);
         self.auto_cap |= cap == 0;
-        let BlockCtx { pad, indent, in_fn } = ctx;
+        let pad = ctx.pad;
         let _ = writeln!(
             out,
             "#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)"
@@ -386,13 +359,12 @@ impl ValEmitter<'_> {
         let wid = self.fresh("capw");
 
         let mut referenced = BTreeSet::new();
-        Self::collect_expr_vars(yield_expr, &mut referenced);
-        referenced.remove(var);
+        Self::collect_cap_vars(prefix, yield_expr, var, &mut referenced);
         let captures: Vec<String> = referenced
             .into_iter()
             .filter(|n| self.is_any_local(n))
             .collect();
-        self.hoist_cap_parallel_worker(&wid, var, &captures, yield_expr);
+        self.hoist_cap_parallel_worker(&wid, var, &captures, (prefix, yield_expr));
 
         let row_ptr = rows.map_or_else(|| "NULL".to_owned(), |col| format!("{col}.as.list"));
         let upper = if rows.is_some() {
@@ -417,7 +389,7 @@ impl ValEmitter<'_> {
             out,
             "{pad}int64_t {hi} = {upper};\n{pad}uint64_t {cnt}_size = ({hi} > {lo}) ? (uint64_t){hi} - (uint64_t){lo} : 0;\n{pad}{extra}\n{pad}if ({cnt}_size > SIZE_MAX / sizeof(prpl_val_t)) prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, g_prpl_allocation_line);\n{pad}int64_t {cnt} = (int64_t){cnt}_size;\n{pad}if ({cnt} > 0) {{\n{pad}    {wid}_ctx_t {wid}_c;\n{pad}    memset(&{wid}_c, 0, sizeof({wid}_c));\n{pad}    {wid}_c.lo = {lo};\n{pad}    {wid}_c.count = {cnt}_size;\n{pad}    {wid}_c.rows = {row_ptr};\n{pad}    atomic_init(&{wid}_c.faulted, 0);\n{pad}    {wid}_c.slots = prpl_rt_alloc((size_t){cnt} * sizeof(prpl_val_t));\n{pad}    if (!{wid}_c.slots) prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);"
         );
-        let collect = if self.read_kernel(yield_expr) {
+        let collect = if yield_expr.is_some_and(|e| self.read_kernel(e)) {
             let _ = writeln!(
                 out,
                 "{pad}    {wid}_c.outputs = prpl_cap_outputs({cnt}_size); {wid}_c.depth = prpl_depth;"
@@ -430,25 +402,25 @@ impl ValEmitter<'_> {
             let vr = self.var_ref(c);
             let _ = writeln!(out, "{pad}    {wid}_c.cap_{c} = pv_share({vr});");
         }
+        let push_slots = target_var.map_or_else(String::new, |tv| {
+            format!(
+                "{pad}        for (int64_t _ri = 0; _ri < {cnt}; ++_ri) pv_list_push_mut({tv}.as.list, {wid}_c.slots[_ri]);\n"
+            )
+        });
         let _ = writeln!(
             out,
-            "{pad}    int64_t {wid}_nt = {max_t};\n{pad}    if ({wid}_nt > {cnt}) {wid}_nt = {cnt};\n{pad}    if ({wid}_nt > 64) {wid}_nt = 64;\n{pad}    if ({wid}_nt < 1) {wid}_nt = 1;\n{pad}    prpl_cap_job {wid}_job = {{0}};\n{pad}    size_t {wid}_lane = prpl_lane, {wid}_stride = prpl_stride;\n{pad}    prpl_cap_submit(&{wid}_job, {wid}_entry, &{wid}_c, (size_t){wid}_nt);\n{pad}    prpl_lane = 0; prpl_stride = {wid}_job.width;\n{pad}    {wid}_run(&{wid}_c);\n{pad}    prpl_lane = {wid}_lane; prpl_stride = {wid}_stride;\n{pad}    prpl_cap_finish(&{wid}_job);\n{collect}{pad}    if (atomic_load(&{wid}_c.faulted)) {{\n{pad}        g_prpl_in_fault = true; g_prpl_fault_code = {wid}_c.fault_code; memcpy(g_prpl_fault_msg, {wid}_c.fault_msg, sizeof(g_prpl_fault_msg)); g_prpl_fault_line = {wid}_c.fault_line;\n{pad}        prpl_rethrow_fault();\n{pad}    }} else {{\n{pad}        for (int64_t _ri = 0; _ri < {cnt}; ++_ri) pv_list_push_mut({target_var}.as.list, {wid}_c.slots[_ri]);\n{pad}    }}\n{pad}}}\n#else"
+            "{pad}    int64_t {wid}_nt = {max_t};\n{pad}    if ({wid}_nt > {cnt}) {wid}_nt = {cnt};\n{pad}    if ({wid}_nt > 64) {wid}_nt = 64;\n{pad}    if ({wid}_nt < 1) {wid}_nt = 1;\n{pad}    prpl_cap_job {wid}_job = {{0}};\n{pad}    size_t {wid}_lane = prpl_lane, {wid}_stride = prpl_stride;\n{pad}    prpl_cap_submit(&{wid}_job, {wid}_entry, &{wid}_c, (size_t){wid}_nt);\n{pad}    prpl_lane = 0; prpl_stride = {wid}_job.width;\n{pad}    {wid}_run(&{wid}_c);\n{pad}    prpl_lane = {wid}_lane; prpl_stride = {wid}_stride;\n{pad}    prpl_cap_finish(&{wid}_job);\n{collect}{pad}    if (atomic_load(&{wid}_c.faulted)) {{\n{pad}        g_prpl_in_fault = true; g_prpl_fault_code = {wid}_c.fault_code; memcpy(g_prpl_fault_msg, {wid}_c.fault_msg, sizeof(g_prpl_fault_msg)); g_prpl_fault_line = {wid}_c.fault_line;\n{pad}        prpl_rethrow_fault();\n{pad}    }} else {{\n{push_slots}{pad}    }}\n{pad}}}\n#else"
         );
         out.push_str("#pragma message(PRPL_MSG_CAP_TARGET)\n");
-        let fallback_body = [PirStmt::Yield(yield_expr.clone())];
-        if let Some(col) = rows {
-            self.emit_for_each_list(out, ctx, col, &[var.to_owned()], &fallback_body, false);
-            let _ = writeln!(out, "#endif");
-            return;
+        let mut fallback = prefix.to_vec();
+        if let Some(ye) = yield_expr {
+            fallback.push(PirStmt::Yield(ye.clone()));
         }
-        self.emit_cap_for_sequential(
-            out,
-            BlockCtx { pad, indent, in_fn },
-            var,
-            (start, end, inclusive),
-            cap,
-            &fallback_body,
-        );
+        if let Some(col) = rows {
+            self.emit_for_each_list(out, ctx, col, &[var.to_owned()], &fallback, false);
+        } else {
+            self.emit_cap_for_sequential(out, ctx, var, (start, end, inclusive), cap, &fallback);
+        }
         let _ = writeln!(out, "#endif");
     }
 
@@ -679,7 +651,7 @@ impl ValEmitter<'_> {
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}    }}");
         if let Some(mark) = rewind {
-            mark.emit(out, &format!("{pad}    "));
+            mark.emit_final(out, &format!("{pad}    "));
         }
     }
 
@@ -701,9 +673,8 @@ impl ValEmitter<'_> {
         if let Some(width) = cap
             && width != 1
             && let [var] = pat_names
-            && let [PirStmt::Yield(expr)] = body
-            && let Some(target) = self.yield_target.clone()
-            && self.is_parallel_safe_yield(expr)
+            && let target = self.yield_target.clone()
+            && let Some((prefix, yield_expr)) = self.parallel_cap_body(body, target.is_some())
         {
             self.emit_cap_for_parallel(
                 out,
@@ -711,8 +682,8 @@ impl ValEmitter<'_> {
                 var,
                 (&PirExpr::Int(0), &PirExpr::Int(0), false),
                 width,
-                expr,
-                &target,
+                (prefix, yield_expr),
+                target.as_deref(),
                 Some(&col),
             );
         } else {
@@ -767,6 +738,12 @@ impl ValEmitter<'_> {
         self.active_defers
             .push((guard, Cleanup::Stream(col.to_owned())));
         let _ = writeln!(out, "{pad}    prpl_val_t {sit};");
+        let borrows_window = window::borrows_window(iter, pat_names, body);
+        let carry_rewind = if !release_temp && !borrows_window {
+            self.loop_mark(out, &format!("{pad}    "), None, body)
+        } else {
+            None
+        };
         if release_temp {
             let _ = writeln!(
                 out,
@@ -776,11 +753,18 @@ impl ValEmitter<'_> {
                 out,
                 "{pad}    while (pv_stream_next_scoped({col}.as.stream, &{sit}, &{smark})) {{"
             );
+        } else if let Some(mark) = &carry_rewind {
+            let _ = writeln!(out, "{pad}    for (;;) {{");
+            mark.emit(out, &format!("{pad}        "));
+            let _ = writeln!(
+                out,
+                "{pad}        if (!pv_stream_next({col}.as.stream, &{sit})) break;"
+            );
         } else {
             let _ = writeln!(
                 out,
                 "{pad}    while ({}({col}.as.stream, &{sit})) {{",
-                if window::borrows_window(iter, pat_names, body) {
+                if borrows_window {
                     "pv_next_window"
                 } else {
                     "pv_stream_next"
@@ -799,6 +783,8 @@ impl ValEmitter<'_> {
         let _ = writeln!(out, "{pad}    }}");
         if release_temp {
             let _ = writeln!(out, "{pad}    prpl_arena_rewind({smark});");
+        } else if let Some(mark) = carry_rewind {
+            mark.emit_final(out, &format!("{pad}    "));
         }
         let _ = writeln!(out, "{pad}    }}");
         let (guard, cleanup) = self.active_defers.pop().expect("registered stream");
@@ -873,7 +859,7 @@ impl ValEmitter<'_> {
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}    }}");
         if let Some(mark) = rewind {
-            mark.emit(out, &format!("{pad}    "));
+            mark.emit_final(out, &format!("{pad}    "));
         }
     }
 }
@@ -936,7 +922,7 @@ mod cap_parallel_tests {
             ret_ty: Ty::Int,
         };
         let mut vars = BTreeSet::new();
-        ValEmitter::collect_expr_vars(&expr, &mut vars);
+        ValEmitter::collect_cap_vars(&[], Some(&expr), "", &mut vars);
         for k in ["u", "sp", "l", "r", "arr", "idx", "obj", "argm"] {
             assert!(vars.contains(k), "missing {k}");
         }

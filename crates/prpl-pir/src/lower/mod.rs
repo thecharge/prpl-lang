@@ -172,6 +172,7 @@ fn named_type(path: &[String], args: &[prpl_syntax::ast::TypeArg]) -> Ty {
         Some("int" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32") => Ty::Int,
         None | Some("isize" | "usize" | "u64" | "u128" | "u256" | "i128" | "i256") => Ty::Unknown,
         Some("float" | "f16" | "bf16" | "f32" | "f64") => Ty::Float,
+        Some("decimal" | "Decimal") => Ty::Decimal,
         Some("bool") => Ty::Bool,
         Some("text") => Ty::Text,
         Some("void") => Ty::Void,
