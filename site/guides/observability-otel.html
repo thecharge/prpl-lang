@@ -12,7 +12,7 @@
 <body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.3</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.4</span></a>
     <nav aria-label="Sections">
       <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
@@ -172,53 +172,53 @@ cd trace-demo
         <button type="button" class="ds-control primary" data-next>Next</button>
       </div>
       <output hidden aria-live="polite"></output>
-      <article data-case="100" data-stamp="eb71146bad137ad52b50922c2a78cec0f6122e0815e303084d1b7b9c6d4e5d63">
+      <article data-case="100" data-stamp="e20cc33cd78aec0f2bfbe43ef9d727a1b9ac74260e59d750f246be29179e6306">
     <h3>Sum through 50 and 100</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">// 15: End-to-End OpenTelemetry (`@span` + `--otel file --otel-out spans.jsonl`)</span><span data-line="2">// Run: prpl run --otel file --otel-out ./prpl_otel_example.jsonl examples/15_otel_observability.prpl</span><span data-line="3"></span><span data-line="4">@span(`compute_step`)</span><span data-line="5">fn compute_step(n: int): int {</span><span data-line="6">    let mut acc = 0</span><span data-line="7">    for i in 1..=n {</span><span data-line="8">        acc += i</span><span data-line="9">    }</span><span data-line="10">    return acc</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@span(`pipeline_root`)</span><span data-line="14">fn run_traced(): int {</span><span data-line="15">    let a = compute_step(50)</span><span data-line="16">    let b = compute_step(100)</span><span data-line="17">    return a + b</span><span data-line="18">}</span><span data-line="19"></span><span data-line="20">let out = run_traced()</span><span data-line="21">assert(out == 6325, `traced pipeline sum matches`)</span><span data-line="22">print(`otel_traced_sum={out}`)</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
       <table><caption>Sum through 50 and 100</caption>
         <thead><tr><th>Line</th><th>Event</th><th>Timing and parent</th></tr></thead>
-        <tbody><tr data-step="20"><td>20</td><th scope="row">Run pipeline</th><td>Trace 51d43fdb1b157ac12165fa513cdab4cf</td></tr><tr data-step="15"><td>15</td><th scope="row">compute_step</th><td>601 ns · span 4e1811a258a52de9 · parent 7802afc5e0603c5b</td></tr><tr data-step="16"><td>16</td><th scope="row">compute_step</th><td>681 ns · span 6b2439983a4b0730 · parent 7802afc5e0603c5b</td></tr><tr data-step="13"><td>13</td><th scope="row">pipeline_root</th><td>45315 ns · span 7802afc5e0603c5b · parent 726acb5bed58656d</td></tr><tr data-step="20"><td>20</td><th scope="row">program</th><td>59132 ns · span 726acb5bed58656d · parent 0000000000000000</td></tr><tr data-step="22"><td>22</td><th scope="row">Output</th><td>otel_traced_sum=6325</td></tr></tbody>
+        <tbody><tr data-step="20"><td>20</td><th scope="row">Run pipeline</th><td>Trace a1c6553cfdcde09f5e89446cf3196b0f</td></tr><tr data-step="15"><td>15</td><th scope="row">compute_step</th><td>1272 ns · span 426fdf8cf9cec094 · parent 4d1816efb429b6de</td></tr><tr data-step="16"><td>16</td><th scope="row">compute_step</th><td>1773 ns · span e8682949e07208fe · parent 4d1816efb429b6de</td></tr><tr data-step="13"><td>13</td><th scope="row">pipeline_root</th><td>101459 ns · span 4d1816efb429b6de · parent bd23b79e05bed275</td></tr><tr data-step="20"><td>20</td><th scope="row">program</th><td>133498 ns · span bd23b79e05bed275 · parent 0000000000000000</td></tr><tr data-step="22"><td>22</td><th scope="row">Output</th><td>otel_traced_sum=6325</td></tr></tbody>
       </table>
     </div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>3c149d32267b69673cbe132631f977e751d153bee034c0e4fa4fc7683cafbb7e</dd>
       <dt>Input revision SHA-256</dt><dd>a40443b959de42256a77cc9fe0643e6113db390dc35781c167119360b7635329</dd>
-      <dt>Compiler SHA-256</dt><dd>14c9de8c4cbfc40c70350f22b89ebb1f497bf3e53b4b20310b1aecc41088e599</dd>
-      <dt>Program SHA-256</dt><dd>78e0559b5d2795fa60f1231982360148228c18f70312ec9e3d6aee1af53d9d82</dd></dl>
+      <dt>Compiler SHA-256</dt><dd>876faaf6f6cb0cf836e5bf38f7ebd30e7e6308aad645c31bf649fa7480071760</dd>
+      <dt>Program SHA-256</dt><dd>79c0b8bc8a7f7f077323d8f8a9862bb9cbe24086304645bdb5f5953114af25cf</dd></dl>
     </details>
-    </article><article data-case="5" data-stamp="5a6904b37a4c24e331227a720c7ce07b2dec5f9a037fd943f07aeb1fc7d8ca68">
+    </article><article data-case="5" data-stamp="d9b8bd58e9b8f10120582b434e32148a5eee2e681a77f5d75f9f5dbf48ffea8e">
     <h3>Sum through 50 and 5</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">// 15: End-to-End OpenTelemetry (`@span` + `--otel file --otel-out spans.jsonl`)</span><span data-line="2">// Run: prpl run --otel file --otel-out ./prpl_otel_example.jsonl examples/15_otel_observability.prpl</span><span data-line="3"></span><span data-line="4">@span(`compute_step`)</span><span data-line="5">fn compute_step(n: int): int {</span><span data-line="6">    let mut acc = 0</span><span data-line="7">    for i in 1..=n {</span><span data-line="8">        acc += i</span><span data-line="9">    }</span><span data-line="10">    return acc</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@span(`pipeline_root`)</span><span data-line="14">fn run_traced(): int {</span><span data-line="15">    let a = compute_step(50)</span><span data-line="16">    let b = compute_step(5)</span><span data-line="17">    return a + b</span><span data-line="18">}</span><span data-line="19"></span><span data-line="20">let out = run_traced()</span><span data-line="21">assert(out == 1290, `traced pipeline sum matches`)</span><span data-line="22">print(`otel_traced_sum={out}`)</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
       <table><caption>Sum through 50 and 5</caption>
         <thead><tr><th>Line</th><th>Event</th><th>Timing and parent</th></tr></thead>
-        <tbody><tr data-step="20"><td>20</td><th scope="row">Run pipeline</th><td>Trace 79f4321afca6414ef182f94fe30f5473</td></tr><tr data-step="15"><td>15</td><th scope="row">compute_step</th><td>601 ns · span b2a010d8752ac58c · parent 73767059e1c1a78d</td></tr><tr data-step="16"><td>16</td><th scope="row">compute_step</th><td>90 ns · span e006c4b6421eabeb · parent 73767059e1c1a78d</td></tr><tr data-step="13"><td>13</td><th scope="row">pipeline_root</th><td>43242 ns · span 73767059e1c1a78d · parent d4cb2fec6a1121ff</td></tr><tr data-step="20"><td>20</td><th scope="row">program</th><td>57489 ns · span d4cb2fec6a1121ff · parent 0000000000000000</td></tr><tr data-step="22"><td>22</td><th scope="row">Output</th><td>otel_traced_sum=1290</td></tr></tbody>
+        <tbody><tr data-step="20"><td>20</td><th scope="row">Run pipeline</th><td>Trace a8486b649f25e38e7a474f0159840475</td></tr><tr data-step="15"><td>15</td><th scope="row">compute_step</th><td>781 ns · span 78afaebd2285f199 · parent c2eaa0820ade0948</td></tr><tr data-step="16"><td>16</td><th scope="row">compute_step</th><td>90 ns · span 3d08cb7d63f9fa97 · parent c2eaa0820ade0948</td></tr><tr data-step="13"><td>13</td><th scope="row">pipeline_root</th><td>54943 ns · span c2eaa0820ade0948 · parent 86fee70b6ed539be</td></tr><tr data-step="20"><td>20</td><th scope="row">program</th><td>69590 ns · span 86fee70b6ed539be · parent 0000000000000000</td></tr><tr data-step="22"><td>22</td><th scope="row">Output</th><td>otel_traced_sum=1290</td></tr></tbody>
       </table>
     </div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>afe4cde3fc5ab73458ee09f1ac5c13e98b56bfd7efabe9075b8442ddc749fbcb</dd>
       <dt>Input revision SHA-256</dt><dd>a40443b959de42256a77cc9fe0643e6113db390dc35781c167119360b7635329</dd>
-      <dt>Compiler SHA-256</dt><dd>14c9de8c4cbfc40c70350f22b89ebb1f497bf3e53b4b20310b1aecc41088e599</dd>
-      <dt>Program SHA-256</dt><dd>91debebba4297a359c6cd0f0b5c80c187acaa9389b4ec79b9b91094274969664</dd></dl>
+      <dt>Compiler SHA-256</dt><dd>876faaf6f6cb0cf836e5bf38f7ebd30e7e6308aad645c31bf649fa7480071760</dd>
+      <dt>Program SHA-256</dt><dd>15029503cf14a842db1a9a5d8f91279ea950960fb6a487d824471c2fc62f0250</dd></dl>
     </details>
-    </article><article data-case="0" data-stamp="60cf1370be1eab153f0f2c334c7d5bdcd64a7c606db66fa0bba1df79bf127e2f">
+    </article><article data-case="0" data-stamp="ab0bf49a283dd22c2b8cdeefd88c4db63f83733a43b8b18fc6ed3ce891dbf813">
     <h3>Sum through 50 and 0</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">// 15: End-to-End OpenTelemetry (`@span` + `--otel file --otel-out spans.jsonl`)</span><span data-line="2">// Run: prpl run --otel file --otel-out ./prpl_otel_example.jsonl examples/15_otel_observability.prpl</span><span data-line="3"></span><span data-line="4">@span(`compute_step`)</span><span data-line="5">fn compute_step(n: int): int {</span><span data-line="6">    let mut acc = 0</span><span data-line="7">    for i in 1..=n {</span><span data-line="8">        acc += i</span><span data-line="9">    }</span><span data-line="10">    return acc</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@span(`pipeline_root`)</span><span data-line="14">fn run_traced(): int {</span><span data-line="15">    let a = compute_step(50)</span><span data-line="16">    let b = compute_step(0)</span><span data-line="17">    return a + b</span><span data-line="18">}</span><span data-line="19"></span><span data-line="20">let out = run_traced()</span><span data-line="21">assert(out == 1275, `traced pipeline sum matches`)</span><span data-line="22">print(`otel_traced_sum={out}`)</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
       <table><caption>Sum through 50 and 0</caption>
         <thead><tr><th>Line</th><th>Event</th><th>Timing and parent</th></tr></thead>
-        <tbody><tr data-step="20"><td>20</td><th scope="row">Run pipeline</th><td>Trace 91b0d5b639c3fbdce23ca9f4cbbf1177</td></tr><tr data-step="15"><td>15</td><th scope="row">compute_step</th><td>611 ns · span ff940efee0e56990 · parent 569fc238641e17a0</td></tr><tr data-step="16"><td>16</td><th scope="row">compute_step</th><td>61 ns · span 807e10077e426f59 · parent 569fc238641e17a0</td></tr><tr data-step="13"><td>13</td><th scope="row">pipeline_root</th><td>44975 ns · span 569fc238641e17a0 · parent b786c9b599b820fb</td></tr><tr data-step="20"><td>20</td><th scope="row">program</th><td>59242 ns · span b786c9b599b820fb · parent 0000000000000000</td></tr><tr data-step="22"><td>22</td><th scope="row">Output</th><td>otel_traced_sum=1275</td></tr></tbody>
+        <tbody><tr data-step="20"><td>20</td><th scope="row">Run pipeline</th><td>Trace 27eb79fcf7d4539efec1a7b440294d21</td></tr><tr data-step="15"><td>15</td><th scope="row">compute_step</th><td>1222 ns · span c417d30392a5e91d · parent da064c8d33ed04c4</td></tr><tr data-step="16"><td>16</td><th scope="row">compute_step</th><td>70 ns · span 4a20fd0c21b77149 · parent da064c8d33ed04c4</td></tr><tr data-step="13"><td>13</td><th scope="row">pipeline_root</th><td>69199 ns · span da064c8d33ed04c4 · parent b1af880a6e577677</td></tr><tr data-step="20"><td>20</td><th scope="row">program</th><td>86120 ns · span b1af880a6e577677 · parent 0000000000000000</td></tr><tr data-step="22"><td>22</td><th scope="row">Output</th><td>otel_traced_sum=1275</td></tr></tbody>
       </table>
     </div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>e2f6420a224d7b6ae3748ffab3fbbc4ec13c393d76e5de7af55616d2e45fc849</dd>
       <dt>Input revision SHA-256</dt><dd>a40443b959de42256a77cc9fe0643e6113db390dc35781c167119360b7635329</dd>
-      <dt>Compiler SHA-256</dt><dd>14c9de8c4cbfc40c70350f22b89ebb1f497bf3e53b4b20310b1aecc41088e599</dd>
-      <dt>Program SHA-256</dt><dd>4ca51aecddb5e42c11db578fec5fc6ead0994e7b11011c33efe81ce199786c27</dd></dl>
+      <dt>Compiler SHA-256</dt><dd>876faaf6f6cb0cf836e5bf38f7ebd30e7e6308aad645c31bf649fa7480071760</dd>
+      <dt>Program SHA-256</dt><dd>4ffdd4b444b79e65f4eb6d9707ef6371157c9cf76feeec59d16185cf500a1dec</dd></dl>
     </details>
     </article>
     </section><h2 id="compare-output-modes">Compare output modes</h2>
@@ -274,7 +274,7 @@ service:
 <p>If a reply disappears, the receiver may see a batch twice.</p>
 <p>See <a href="http-services.html">HTTP services</a> for a request example.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/memory-and-cluster.html"><span class="dir">← Previous</span><span class="title">Memory Model &amp; Backends</span></a><a class="next" href="../guides/opencode-server.html"><span class="dir">Next →</span><span class="title">1:1 OpenCode HTTP and SSE Server in PRPL</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.8.3 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.3" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8.4 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.4" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#build-the-executable">Build the executable</a></li><li class="lvl2"><a href="#read-the-program-trace">Read the program trace</a></li><li class="lvl2"><a href="#compare-output-modes">Compare output modes</a></li><li class="lvl2"><a href="#recover-missing-traces">Recover missing traces</a></li><li class="lvl2"><a href="#send-measured-spans-to-a-collector">Send measured spans to a collector</a></li></ul></aside>
   </div>

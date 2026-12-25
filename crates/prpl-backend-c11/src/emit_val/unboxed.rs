@@ -64,7 +64,9 @@ impl UTy {
 
     const fn unary(self, op: UnaryOp) -> Option<Self> {
         match (op, self) {
-            (UnaryOp::Neg, Self::Int | Self::Float) | (UnaryOp::Not, Self::Bool) => Some(self),
+            (UnaryOp::Neg, Self::Int | Self::Float)
+            | (UnaryOp::Not, Self::Bool)
+            | (UnaryOp::Complement, Self::Int) => Some(self),
             _ => None,
         }
     }
@@ -336,7 +338,7 @@ pub(super) fn check_binary_ty(op: BinOp, lt: UTy, rt: UTy) -> Option<UTy> {
     match op {
         BinOp::Sub | BinOp::Mul if is_numeric(lt) => Some(lt),
         BinOp::Div if lt == UTy::Float => Some(UTy::Float),
-        BinOp::Rem if lt == UTy::Int => Some(UTy::Int),
+        BinOp::Rem | BinOp::Bit(_) if lt == UTy::Int => Some(UTy::Int),
         BinOp::Eq | BinOp::Ne if is_eq_scalar(lt) => Some(UTy::Bool),
         BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge if is_numeric(lt) => Some(UTy::Bool),
         BinOp::And | BinOp::Or if lt == UTy::Bool => Some(UTy::Bool),

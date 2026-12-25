@@ -800,3 +800,46 @@ fn print_specialization_supports_interpolated_scalars_and_rejects_empty_or_null(
         }
     }
 }
+
+#[test]
+fn bitwise_infix_and_complement_stay_unboxed() {
+    use prpl_syntax::bitwise::BitOp;
+    let ops = [
+        (BitOp::And, "PRPL_AND"),
+        (BitOp::Or, "PRPL_OR"),
+        (BitOp::Xor, "PRPL_XOR"),
+        (BitOp::Shl, "PRPL_SHL"),
+        (BitOp::Shr, "PRPL_SHR"),
+        (BitOp::Ushr, "PRPL_USHR"),
+    ];
+    for (op, symbol) in ops {
+        assert_eq!(
+            check_binary_ty(BinOp::Bit(op), UTy::Int, UTy::Int),
+            Some(UTy::Int)
+        );
+        assert_eq!(
+            check_binary_ty(BinOp::Bit(op), UTy::Float, UTy::Float),
+            None
+        );
+        let body = vec![PirStmt::Return(Some(PirExpr::Binary {
+            op: BinOp::Bit(op),
+            left: Box::new(PirExpr::Unary {
+                op: UnaryOp::Complement,
+                expr: Box::new(var("a")),
+                line: 1,
+            }),
+            right: Box::new(var("b")),
+            ty: Ty::Int,
+            line: 1,
+        }))];
+        let f = mk_fn("mix", vec![("a", Ty::Int), ("b", Ty::Int)], Ty::Int, body);
+        let m = mk_mod(vec![f.clone()]);
+        let sigs = analyze_unboxed_fns(&m, &BTreeSet::new());
+        assert!(sigs.contains_key("mix"), "{op:?} must stay unboxed");
+        let mut out = String::new();
+        emit_native_body(&mut out, &f, &sigs["mix"], &sigs, false);
+        assert!(out.contains("prpl_ufn_mix"), "{out}");
+        assert!(out.contains("prpl_pattern(~(uint64_t)"), "{out}");
+        assert!(out.contains(symbol), "missing {symbol}: {out}");
+    }
+}
