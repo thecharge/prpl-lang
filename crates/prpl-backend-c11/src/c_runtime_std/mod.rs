@@ -131,3 +131,16 @@ pub fn push_c_runtime_std_for(out: &mut String, features: StdRuntimeFeatures) {
         out.push_str(PRPL_VAL_RUNTIME_PART4D);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn push_c_runtime_std_emits_full_runtime_sections() {
+        let mut full = String::new();
+        push_c_runtime_std(&mut full);
+        assert!(full.contains("prpl_sort_radix"));
+        assert!(full.contains("prpl_board_"));
+    }
+}

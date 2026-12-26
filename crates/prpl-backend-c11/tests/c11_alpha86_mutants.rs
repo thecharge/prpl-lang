@@ -16,15 +16,24 @@ fn emit(src: &str) -> String {
 
 #[test]
 fn c11_data_runtime_and_std_features_elision_kill_mutants() {
-    let bare = emit("print(1)\n");
-    let with_as = emit("let s = 1 as text\nprint(s)\n");
+    let bare = emit("fn main() {\n  let xs = [1, 2]\n  print(xs)\n}\n");
+    let with_loop = emit("fn main() {\n  let xs = [1, 2]\n  for i in 0..2 { print(xs, i) }\n}\n");
+    let with_as = emit("fn main() {\n  let xs = [1, 2]\n  let s = 1 as text\n  print(xs, s)\n}\n");
     assert!(
-        !bare.contains("prpl_sort_radix"),
-        "bare print(1) must elide sort/search runtime"
+        !bare.contains("prpl_board_"),
+        "bare boxed print must elide DATA runtime (PRPL_VAL_RUNTIME_PART4A)"
     );
     assert!(
-        with_as.contains("prpl_val_as_text") || with_as.len() > bare.len(),
-        "as-expression module must emit conversion code"
+        with_loop.contains("prpl_board_"),
+        "loop module must include DATA runtime (PRPL_VAL_RUNTIME_PART4A)"
+    );
+    assert!(
+        with_as.contains("prpl_board_"),
+        "as-expression module must include DATA runtime (PRPL_VAL_RUNTIME_PART4A)"
+    );
+    assert!(
+        !bare.contains("prpl_sort_radix"),
+        "bare boxed print must elide sort/search runtime"
     );
 
     let with_sort = emit("use `std/sort`\nlet s = sort.radix([2, 1])\nprint(s)\n");
