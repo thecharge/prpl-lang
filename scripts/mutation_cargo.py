@@ -68,27 +68,15 @@ def has_unit_tests(source):
     return any(p.is_file() and not p.is_symlink() and b"#[test]" in p.read_bytes() for p in candidates)
 
 
-def fast_c11_target(package, source, sibling):
-    fast = sibling.parent / "c11_alpha86_mutants.rs"
-    if package == "prpl-backend-c11" and fast.is_file():
-        return f"{package}::c11_alpha86_mutants"
-    return ""
-
-
 def candidate_target(package, source, record):
     if record.is_file() and not record.is_symlink():
         return record.read_text()
     sibling = Path("crates") / package / "tests" / source.name
     if sibling.is_file() and not sibling.is_symlink():
         return f"{package}::{source.stem}"
-    c11 = fast_c11_target(package, source, sibling)
-    if c11 and source.stem in {"algo", "lists", "unboxed"}:
-        return c11
     library = sibling.parent.parent / "src" / "lib.rs"
     if library.is_file() and has_unit_tests(source):
         return package
-    if c11:
-        return c11
     matches = [p for p in sibling.parent.glob("*.rs")
                if source.stem in p.stem.split("_") and p.is_file() and not p.is_symlink()]
     return f"{package}::{min(matches).stem}" if matches else ""
