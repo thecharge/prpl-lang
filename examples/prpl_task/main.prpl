@@ -1,0 +1,551 @@
+// prpl-task: Pure-PRPL 1:1 Taskfile.yml v3 Interoperable Task Runner
+use `std/board`
+use `std/crypto`
+use `std/data`
+use `std/fs`
+use `std/json`
+use `std/map`
+use `std/mem`
+use `std/os`
+use `std/text`
+use `std/time`
+
+fn task_version(): text {
+    return `1.0.0-alpha.8.6`
+}
+
+fn is_rec(v: any): bool {
+    return v != null && v is record
+}
+
+fn is_list(v: any): bool {
+    return v != null && v is list
+}
+
+fn rec_get(r: any, k: text): any {
+    if !is_rec(r) {
+        return null
+    }
+    return r[k]
+}
+
+fn str_or(v: any, fallback: text): text {
+    if v == null {
+        return fallback
+    }
+    return `{v}`
+}
+
+fn bool_or(v: any, fallback: bool): bool {
+    if v == null {
+        return fallback
+    }
+    if v is bool {
+        return v
+    }
+    return `{v}` == `true`
+}
+
+fn any_keys(obj: any): text[] {
+    if obj == null {
+        return []
+    }
+    if obj is record {
+        return map.keys(obj)
+    }
+    return board.keys(obj)
+}
+
+fn any_get(obj: any, k: text): any {
+    if obj == null {
+        return null
+    }
+    if obj is record {
+        return obj[k]
+    }
+    return board.get(obj, k)
+}
+
+@allow_mutation(`apply template substitutions across keys`)
+fn render_tpl(input: text, vars: any): text {
+    if !text.contains(input, `\{\{`) {
+        return input
+    }
+    let mut out = input
+    for k in any_keys(vars) {
+        let val = str_or(any_get(vars, k), ``)
+        out = text.replace(out, `\{\{.{k}}}`, val)
+        out = text.replace(out, `\{\{ .{k} }}`, val)
+    }
+    return out
+}
+
+fn eval_var_value(raw: any, vars: any): text {
+    if is_rec(raw) {
+        let sh_cmd = rec_get(raw, `sh`)
+        if sh_cmd != null {
+            let rendered = render_tpl(`{sh_cmd}`, vars)
+            let res = os.run(`sh`, [`-c`, rendered])
+            return text.trim(res.stdout)
+        }
+        let ref_key = rec_get(raw, `ref`)
+        if ref_key != null {
+            let cleaned = text.replace(`{ref_key}`, `.`, ``)
+            return str_or(any_get(vars, cleaned), ``)
+        }
+    }
+    return render_tpl(str_or(raw, ``), vars)
+}
+
+fn merge_vars(base: any, extra: any): Board<text> {
+    let merged: Board<text> = board.open()
+    for k in any_keys(base) {
+        board.put(merged, k, str_or(any_get(base, k), ``))
+    }
+    if is_rec(extra) {
+        for k in any_keys(extra) {
+            board.put(merged, k, eval_var_value(extra[k], base))
+        }
+    }
+    return merged
+}
+
+fn load_dotenv_file(path: text, env_map: Board<text>) {
+    if !fs.is_file(path) {
+        return
+    }
+    let raw = read(path) as text or return
+    for line in raw.lines {
+        let trimmed = text.trim(line)
+        if trimmed.len > 0 && !text.starts_with(trimmed, `#`) && text.contains(trimmed, `=`) {
+            let parts = text.split(trimmed, `=`)
+            if parts.len >= 2 {
+                board.put(env_map, text.trim(parts[0]), text.trim(parts[1]))
+            }
+        }
+    }
+}
+
+fn build_task_env(doc: record, task: record, vars: record): Board<text> {
+    let env_map: Board<text> = board.open()
+    let files = rec_get(doc, `dotenv`)
+    if is_list(files) {
+        for f in files {
+            load_dotenv_file(render_tpl(`{f}`, vars), env_map)
+        }
+    }
+    let env_root = rec_get(doc, `env`)
+    if is_rec(env_root) {
+        for k in any_keys(env_root) {
+            board.put(env_map, k, eval_var_value(env_root[k], vars))
+        }
+    }
+    let env_task = rec_get(task, `env`)
+    if is_rec(env_task) {
+        for k in any_keys(env_task) {
+            board.put(env_map, k, eval_var_value(env_task[k], vars))
+        }
+    }
+    return env_map
+}
+
+fn hash_source_path(path: text): text {
+    if fs.is_file(path) {
+        let h = fs.sha256(path) or `missing`
+        return `{path}:{h}`
+    }
+    if fs.is_dir(path) {
+        let files = fs.walk(path)
+        let items = for f in files {
+            let fh = fs.sha256(f) or `missing`
+            yield `{f}:{fh}`
+        }
+        return `{path}:{crypto.sha256(json.format(items))}`
+    }
+    return `{path}:absent`
+}
+
+fn compute_sources_checksum(sources: any, vars: record): text {
+    if !is_list(sources) {
+        return ``
+    }
+    let hashes = for s in sources {
+        yield hash_source_path(render_tpl(`{s}`, vars))
+    }
+    return crypto.sha256(json.format(hashes))
+}
+
+fn checksum_file_name(task_name: text): text {
+    return text.replace(text.replace(task_name, `:`, `_`), `/`, `_`)
+}
+
+fn check_checksum_up_to_date(task_name: text, sum: text): bool {
+    if sum.len == 0 {
+        return false
+    }
+    let p = fs.safe_path(`.task/checksum`, checksum_file_name(task_name)) or return false
+    if !fs.is_file(p) {
+        return false
+    }
+    let prev = read(p) as text or return false
+    return text.trim(prev) == sum
+}
+
+fn save_checksum(task_name: text, sum: text) {
+    if sum.len == 0 {
+        return
+    }
+    let _ = os.run(`mkdir`, [`-p`, `.task/checksum`])
+    let p = fs.safe_path(`.task/checksum`, checksum_file_name(task_name)) or return
+    let _ = write(p, sum)
+}
+
+fn max_mtime(paths: any, vars: record): int {
+    if !is_list(paths) {
+        return 0
+    }
+    let times = for p in paths {
+        yield fs.modified_seconds(render_tpl(`{p}`, vars))
+    }
+    return times.len > 0? max(times): 0
+}
+
+fn min_mtime(paths: any, vars: record): int {
+    if !is_list(paths) {
+        return -1
+    }
+    let times = for p in paths {
+        yield fs.modified_seconds(render_tpl(`{p}`, vars))
+    }
+    return times.len > 0? min(times): -1
+}
+
+fn check_status_cmds(status_cmds: any, vars: record): bool {
+    if !is_list(status_cmds) {
+        return false
+    }
+    for s in status_cmds {
+        let res = os.run(`sh`, [`-c`, render_tpl(`{s}`, vars)])
+        if res.exit != 0 {
+            return false
+        }
+    }
+    return status_cmds.len > 0
+}
+
+fn check_preconditions(preconds: any, vars: record): text {
+    if !is_list(preconds) {
+        return ``
+    }
+    for p in preconds {
+        let sh_cmd = is_rec(p)? str_or(rec_get(p, `sh`), ``): `{p}`
+        let msg = is_rec(p)? str_or(rec_get(p, `msg`), `precondition failed`): `precondition failed`
+        let res = os.run(`sh`, [`-c`, render_tpl(sh_cmd, vars)])
+        if res.exit != 0 {
+            return render_tpl(msg, vars)
+        }
+    }
+    return ``
+}
+
+fn is_task_up_to_date(task_name: text, task: record, method: text, vars: record, sum: text): bool {
+    if check_status_cmds(rec_get(task, `status`), vars) {
+        return true
+    }
+    let sources = rec_get(task, `sources`)
+    if !is_list(sources) || method == `none` {
+        return false
+    }
+    if method == `timestamp` {
+        let src_m = max_mtime(sources, vars)
+        let gen_m = min_mtime(rec_get(task, `generates`), vars)
+        return gen_m >= src_m && gen_m > 0
+    }
+    return check_checksum_up_to_date(task_name, sum)
+}
+
+fn build_shell_cmd(cmd: text, dir: text, env_map: Board<text>): text {
+    let exports = for k in board.keys(env_map) {
+        yield `export {k}="{env_map[k]}"`
+    }
+    let prefix = exports.len > 0? `{text.join(exports, `; `)}; `: ``
+    if dir.len > 0 {
+        return `{prefix}cd "{dir}" && {cmd}`
+    }
+    return `{prefix}{cmd}`
+}
+
+fn has_alias(spec: any, requested: text): bool {
+    let aliases = rec_get(spec, `aliases`)
+    if !is_list(aliases) {
+        return false
+    }
+    for a in aliases {
+        if `{a}` == requested {
+            return true
+        }
+    }
+    return false
+}
+
+fn resolve_task_name(tasks: record, requested: text): text? {
+    if rec_get(tasks, requested) != null {
+        return requested
+    }
+    for k in any_keys(tasks) {
+        if has_alias(tasks[k], requested) {
+            return k
+        }
+    }
+    return null
+}
+
+fn run_defers(defers: text[], dir: text, env_map: Board<text>, dry: bool, silent: bool) {
+    for idx in 0..defers.len {
+        let cmd = defers[defers.len - 1 - idx]
+        if dry {
+            print(`  [dry defer] {cmd}`)
+        } else {
+            if !silent {
+                print(`  [defer] {cmd}`)
+            }
+            let _ = os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
+        }
+    }
+}
+
+fn exec_single_cmd(cmd_str: text, dir: text, env_map: Board<text>, dry: bool, silent: bool): record {
+    if dry {
+        print(`  [dry] {cmd_str}`)
+        return { exit: 0, stdout: `` }
+    }
+    if !silent {
+        print(`  $ {cmd_str}`)
+    }
+    return os.run(`sh`, [`-c`, build_shell_cmd(cmd_str, dir, env_map)])
+}
+
+fn run_task_deps(doc: record, deps: any, vars: record, opts: record): record {
+    if !is_list(deps) || deps.len == 0 {
+        return { exit: 0, out: `` }
+    }
+    let dep_results = for d in deps cap 16 {
+        let dname = is_rec(d)? str_or(rec_get(d, `task`), ``): `{d}`
+        let dvars = is_rec(d)? merge_vars(vars, rec_get(d, `vars`)): vars
+        yield execute_task(doc, dname, dvars, opts)
+    }
+    for dr in dep_results {
+        print(`  [{dr.status}] {dr.name} ({dr.ms} ms)`)
+        if dr.exit != 0 {
+            return { exit: dr.exit, out: dr.out }
+        }
+    }
+    return { exit: 0, out: `` }
+}
+
+fn collect_task_defers(task: record, vars: record): text[] {
+    let defer_list = rec_get(task, `defer`)
+    if !is_list(defer_list) {
+        return []
+    }
+    return for df in defer_list {
+        let dstr = is_rec(df)? str_or(rec_get(df, `cmd`), ``): `{df}`
+        yield render_tpl(dstr, vars)
+    }
+}
+
+fn run_one_cmd_item(doc: record, c: any, vars: record, dir: text, env_map: Board<text>, opts: record, silent: bool): record {
+    if is_rec(c) && rec_get(c, `task`) != null {
+        let sub_name = str_or(rec_get(c, `task`), ``)
+        let sub_vars = merge_vars(vars, rec_get(c, `vars`))
+        let sr = execute_task(doc, sub_name, sub_vars, opts)
+        print(`  [{sr.status}] {sr.name} ({sr.ms} ms)`)
+        return { exit: sr.exit, out: sr.out }
+    }
+    let raw_c = is_rec(c)? str_or(rec_get(c, `cmd`), ``): `{c}`
+    let cr = exec_single_cmd(render_tpl(raw_c, vars), dir, env_map, opts.dry, silent)
+    return { exit: cr.exit, out: cr.stdout }
+}
+
+@allow_mutation(`execute sequential command list with fail-fast`)
+fn run_task_cmds(doc: record, cmds: any, vars: record, dir: text, env_map: Board<text>, opts: record, silent: bool): record {
+    if !is_list(cmds) {
+        return { exit: 0, out: `` }
+    }
+    let mut exit_code = 0
+    let mut err_out = ``
+    for c in cmds {
+        if exit_code == 0 {
+            let r = run_one_cmd_item(doc, c, vars, dir, env_map, opts, silent)
+            if r.exit != 0 {
+                exit_code = r.exit
+                err_out = r.out
+            }
+        }
+    }
+    return { exit: exit_code, out: err_out }
+}
+
+fn execute_task(doc: record, name: text, cli_vars: record, opts: record): record {
+    let t0 = time.monotonic_ns()
+    let resolved = resolve_task_name(doc.tasks, name)
+    if resolved == null {
+        return { name: name, status: `FAIL`, exit: 2, ms: 0, out: `task not found: {name}` }
+    }
+    let task = doc.tasks[resolved]
+    let vars = merge_vars(merge_vars(cli_vars, rec_get(doc, `vars`)), rec_get(task, `vars`))
+    let method = str_or(rec_get(task, `method`), str_or(rec_get(doc, `method`), `checksum`))
+    let silent = opts.silent || bool_or(rec_get(task, `silent`), bool_or(rec_get(doc, `silent`), false))
+    let dir = render_tpl(str_or(rec_get(task, `dir`), opts.dir), vars)
+    let pre_err = check_preconditions(rec_get(task, `preconditions`), vars)
+    if pre_err.len > 0 {
+        return { name: resolved, status: `FAIL`, exit: 1, ms: div(time.monotonic_ns() - t0, 1000000), out: pre_err }
+    }
+    let sum = compute_sources_checksum(rec_get(task, `sources`), vars)
+    if !opts.force && is_task_up_to_date(resolved, task, method, vars, sum) {
+        return { name: resolved, status: `UP-TO-DATE`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: `` }
+    }
+    let dep_r = run_task_deps(doc, rec_get(task, `deps`), vars, opts)
+    if dep_r.exit != 0 {
+        return { name: resolved, status: `FAIL`, exit: dep_r.exit, ms: div(time.monotonic_ns() - t0, 1000000), out: dep_r.out }
+    }
+    let env_map = build_task_env(doc, task, vars)
+    let defers = collect_task_defers(task, vars)
+    let cmd_r = run_task_cmds(doc, rec_get(task, `cmds`), vars, dir, env_map, opts, silent)
+    run_defers(defers, dir, env_map, opts.dry, silent)
+    let dt = div(time.monotonic_ns() - t0, 1000000)
+    if cmd_r.exit != 0 {
+        return { name: resolved, status: `FAIL`, exit: cmd_r.exit, ms: dt, out: cmd_r.out }
+    }
+    if !opts.dry && method == `checksum` {
+        save_checksum(resolved, sum)
+    }
+    return { name: resolved, status: `PASS`, exit: 0, ms: dt, out: `` }
+}
+
+fn list_tasks(doc: record, show_all: bool) {
+    print(`task: Available tasks for this project:`)
+    for k in any_keys(doc.tasks) {
+        let t = doc.tasks[k]
+        let desc = str_or(rec_get(t, `desc`), ``)
+        let internal = bool_or(rec_get(t, `internal`), false)
+        if !internal && (show_all || desc.len > 0) {
+            print(`* {k}:       {desc}`)
+        }
+    }
+}
+
+fn check_sla(total_ms: int, sla_seconds: int): bool {
+    return sla_seconds <= 0 || total_ms <= sla_seconds * 1000
+}
+
+fn has_flag(args: text[], short_f: text, long_f: text): bool {
+    for a in args {
+        if a == short_f || a == long_f {
+            return true
+        }
+    }
+    return false
+}
+
+fn flag_value(args: text[], short_f: text, long_f: text, fallback: text): text {
+    for i in 0..args.len {
+        if (args[i] == short_f || args[i] == long_f) && i + 1 < args.len {
+            return args[i + 1]
+        }
+    }
+    return fallback
+}
+
+fn is_value_flag(a: text): bool {
+    return a == `-t` || a == `--taskfile` || a == `-d` || a == `--dir` || a == `--sla`
+}
+
+fn parse_cli_targets(args: text[]): text[] {
+    return for i in 0..args.len {
+        let a = args[i]
+        let prev_val = i > 0 && is_value_flag(args[i - 1])
+        if !prev_val && !text.starts_with(a, `-`) && !text.contains(a, `=`) {
+            yield a
+        }
+    }
+}
+
+fn parse_cli_vars(args: text[]): Board<text> {
+    let vars: Board<text> = board.open()
+    for a in args {
+        if !text.starts_with(a, `-`) && text.contains(a, `=`) {
+            let parts = text.split(a, `=`)
+            if parts.len >= 2 {
+                board.put(vars, parts[0], parts[1])
+            }
+        }
+    }
+    return vars
+}
+
+fn parse_cli(args: text[]): record {
+    let sla_txt = flag_value(args, `--sla`, `--sla`, `0`)
+    return {
+        taskfile: flag_value(args, `-t`, `--taskfile`, `Taskfile.yml`),
+        dir: flag_value(args, `-d`, `--dir`, ``),
+        list: has_flag(args, `-l`, `--list`) || has_flag(args, `-a`, `--list-all`),
+        list_all: has_flag(args, `-a`, `--list-all`),
+        force: has_flag(args, `-f`, `--force`),
+        dry: has_flag(args, `-n`, `--dry`) || has_flag(args, `--dry-run`, `--dry-run`),
+        silent: has_flag(args, `-y`, `--silent`),
+        show_ver: has_flag(args, `-V`, `--version`),
+        sla: sla_txt as int or 0,
+        targets: parse_cli_targets(args),
+        cli_vars: parse_cli_vars(args),
+    }
+}
+
+test `Taskfile v3 YAML parsing, templating, and alias resolution` {
+    let sample = `version: '3'\nvars:\n  NAME: world\ntasks:\n  greet:\n    desc: say hello\n    aliases: [hi]\n    cmds:\n      - echo "hi \{\{.NAME}}"\n`
+    let doc = data.parse(sample, `yaml`) or exit `yaml parse failed`
+    assert(doc.version == `3`, `parses version 3`)
+    assert((resolve_task_name(doc.tasks, `hi`) or ``) == `greet`, `resolves task alias`)
+    let v = merge_vars({}, doc.vars)
+    assert(render_tpl(`hello \{\{.NAME}}`, v) == `hello world`, `interpolates template variable`)
+}
+
+test `hard SLA check enforces 120 second ceiling` {
+    assert(check_sla(119999, 120), `under 120s passes`)
+    assert(check_sla(120000, 120), `exact 120s passes`)
+    assert(!check_sla(120001, 120), `over 120s fails`)
+}
+
+export fn main(args: text[]) {
+    let opts = parse_cli(args)
+    if opts.show_ver {
+        print(`prpl-task {task_version()}`)
+        return
+    }
+    let raw = read(opts.taskfile) as text or exit `cannot read {opts.taskfile}`
+    let doc = data.parse(raw, `yaml`) or exit `invalid YAML in {opts.taskfile}`
+    if opts.list {
+        list_tasks(doc, opts.list_all)
+        return
+    }
+    let targets: text[] = opts.targets.len > 0? opts.targets: [`default`]
+    let t_start = time.monotonic_ns()
+    for t in targets {
+        let res = execute_task(doc, t, opts.cli_vars, opts)
+        print(`[{res.status}] {res.name} ({res.ms} ms)`)
+        if res.exit != 0 {
+            if res.out.len > 0 {
+                print(res.out)
+            }
+            exit `task '{res.name}' failed`
+        }
+    }
+    let total_ms = div(time.monotonic_ns() - t_start, 1000000)
+    if !check_sla(total_ms, opts.sla) {
+        print(`SLA BREACH: {total_ms} ms > {opts.sla * 1000} ms`)
+        exit `SLA breached`
+    }
+    if opts.sla > 0 {
+        print(`=== SLA OK: {total_ms} ms <= {opts.sla * 1000} ms ===`)
+    }
+}

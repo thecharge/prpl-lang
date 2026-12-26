@@ -41,6 +41,7 @@ import demand_results
 import distributed_results
 import guide_figures
 import math_results
+import taskfile_results
 import workspace_results
 from site_alpha6_benchmarks import copy_alpha6_receipts
 from design_tokens import brand_css
@@ -116,12 +117,16 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
           <p>Filter by category or expand any dossier to inspect live replays, OTel waterfalls, and reproducible receipts.</p>
         </div>
         <div class="lab-filter-bar" role="group" aria-label="Filter evidence dossiers">
-          <button type="button" class="ds-control lab-filter-btn" data-filter="all" aria-pressed="true">All (10)</button>
+          <button type="button" class="ds-control lab-filter-btn" data-filter="all" aria-pressed="true">All (11)</button>
           <button type="button" class="ds-control lab-filter-btn" data-filter="web" aria-pressed="false">Vector &amp; Web</button>
           <button type="button" class="ds-control lab-filter-btn" data-filter="streams" aria-pressed="false">Streams &amp; Data</button>
           <button type="button" class="ds-control lab-filter-btn" data-filter="systems" aria-pressed="false">Math, TUI &amp; MCU</button>
         </div>
       </div>
+      <details class="bench-disclosure" id="dossier-taskfile" data-cat="systems">
+        <summary>00 · Pure-PRPL Taskfile v3 Runner (prpl-task vs go-task v3.42.1)</summary>
+        """ + taskfile_results.section(ROOT) + """
+      </details>
       <details class="bench-disclosure" id="dossier-vector" data-cat="web">
         <summary>01 · Vector DB 100K (DBpedia SQ8 HNSW vs Qdrant 1.16.0)</summary>
         """ + vector_section() + """
@@ -487,6 +492,9 @@ def write_landing_pages(out_dir: Path, groups, sections) -> None:
 
     <h2 id="getting-started">Build a tool</h2>
     <div class="cards">
+      <a class="card" href="guides/taskfile-runner.html">
+        <h3>Taskfile v3 Runner</h3><p>Run parallel, checksum-cached <code>Taskfile.yml</code> pipelines up to 25× faster than <code>go-task</code>.</p>
+      </a>
       <a class="card" href="guides/http-services.html">
         <h3>Web &amp; OpenAPI</h3><p>Build typed HTTP servers with <code>@validate</code>, middleware, TLS, and SSE streams.</p>
       </a>
@@ -592,6 +600,7 @@ def write_benchmark_page(out_dir: Path, groups, sections) -> None:
     workspace_results.copy_results(ROOT, out_dir)
     gateway_results.copy_results(ROOT, out_dir)
     embedded_results.copy_results(ROOT, out_dir)
+    taskfile_results.copy_results(ROOT, out_dir)
     lang_bench_results.copy_results(ROOT, out_dir)
     bench_body, bench_toc = build_benchmarks_html()
     (out_dir / "benchmarks.html").write_text(

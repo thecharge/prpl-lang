@@ -1,0 +1,27 @@
+version: '3'
+
+method: checksum
+
+vars:
+  APP_NAME: prpl-task
+  GREETING:
+    sh: echo "Hello from Taskfile v3"
+
+tasks:
+  default:
+    desc: Run the demo build and test pipeline
+    deps: [lint, check]
+    cmds:
+      - echo "{{.GREETING}} ({{.APP_NAME}})"
+
+  lint:
+    desc: Verify formatting
+    silent: true
+    cmds:
+      - echo "lint ok"
+
+  check:
+    desc: Run fast checks
+    aliases: [c]
+    cmds:
+      - echo "check ok"

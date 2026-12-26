@@ -111,6 +111,7 @@
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html" class="active" aria-current="page">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
 </ul></details>
 <details class="nav-group">
@@ -216,7 +217,7 @@ gcc <span class="tok-op">-std</span>=c11 <span class="tok-op">-O3</span> <span c
 <span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> ch32v003 examples/embedded_mcu/wch_ch32v_pwm_control.prpl <span class="tok-op">-o</span> out/ch32v003.o</code></pre></div>
 <p>Link the emitted <code>.o</code> file with your vendor startup code (<code>pico-sdk</code>, <code>STM32Cube</code>, <code>ESP-IDF</code>, or <code>ch32v003fun</code>).</p>
 <p>Read-only Linux binaries need Landlock ABI 3 or later. They stop before running user code when enforcement fails.</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/security-regression-tests.html"><span class="dir">← Previous</span><span class="title">Security regression tests</span></a><a class="next" href="../guides/typed-csv.html"><span class="dir">Next →</span><span class="title">Validate a CSV field</span></a></nav>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/security-regression-tests.html"><span class="dir">← Previous</span><span class="title">Security regression tests</span></a><a class="next" href="../guides/taskfile-runner.html"><span class="dir">Next →</span><span class="title">Taskfile v3 Runner (prpl-task)</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#cross-os-interop-native-sandboxes">Cross-OS Interop &amp; Native Sandboxes</a></li><li class="lvl2"><a href="#simd-acceleration">SIMD Acceleration</a></li><li class="lvl3"><a href="#watch-a-dot-product-switch-instructions">Watch a dot product switch instructions</a></li><li class="lvl3"><a href="#force-the-scalar-dot-product">Force the scalar dot product</a></li><li class="lvl3"><a href="#compare-the-browser-kernels">Compare the browser kernels</a></li><li class="lvl2"><a href="#gpu-multi-kernel-compute-gpu">GPU Multi-Kernel Compute (@gpu)</a></li><li class="lvl2"><a href="#real-embedded-microcontrollers-mcu">Real Embedded Microcontrollers (--mcu)</a></li></ul></aside>

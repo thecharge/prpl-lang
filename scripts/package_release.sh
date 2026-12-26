@@ -59,28 +59,34 @@ fi
 
 rm -rf "$ARCHIVE2" "$OUT_DIR/stage1" "$OUT_DIR/stage2"
 
-# 2. Package static musl prpl-jq and prpl-grep tools
-echo "==> Building static musl prpl-jq and prpl-grep tools..."
+# 2. Package static musl prpl-jq, prpl-grep, and prpl-task tools
+echo "==> Building static musl prpl-jq, prpl-grep, and prpl-task tools..."
 TOOLS_STAGE="$OUT_DIR/tools_stage"
-mkdir -p "$TOOLS_STAGE/prpl-jq-v${VERSION}" "$TOOLS_STAGE/prpl-grep-v${VERSION}"
+mkdir -p "$TOOLS_STAGE/prpl-jq-v${VERSION}" "$TOOLS_STAGE/prpl-grep-v${VERSION}" "$TOOLS_STAGE/prpl-task-v${VERSION}"
 run_release_compiler "$BIN1" build --level 3 "$ROOT/examples/prpl_jq/main.prpl" -o "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" >/dev/null
 run_release_compiler "$BIN1" build --level 3 "$ROOT/benchmarks/grep_rg/prpl_grep.prpl" -o "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" >/dev/null
+run_release_compiler "$BIN1" build --level 3 "$ROOT/examples/prpl_task/main.prpl" -o "$TOOLS_STAGE/prpl-task-v${VERSION}/prpl-task" >/dev/null
 cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-jq-v${VERSION}/LICENSE"
 cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-grep-v${VERSION}/LICENSE"
-chmod 0755 "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep"
+cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-task-v${VERSION}/LICENSE"
+chmod 0755 "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" "$TOOLS_STAGE/prpl-task-v${VERSION}/prpl-task"
 
-# Smoke-test both compiled static tools
+# Smoke-test compiled static tools
 "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" -V | grep -q "prpl-jq ${VERSION}"
 "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" -V | grep -q "prpl-grep ${VERSION}"
+"$TOOLS_STAGE/prpl-task-v${VERSION}/prpl-task" -V | grep -q "prpl-task ${VERSION}"
 GREP_HITS="$("$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" -c -F "fn" "$ROOT/benchmarks/grep_rg/prpl_grep.prpl")"
 test "$GREP_HITS" -ge 10
 
 JQ_ARCHIVE="prpl-jq-v${VERSION}-linux-x86_64.tar.gz"
 GREP_ARCHIVE="prpl-grep-v${VERSION}-linux-x86_64.tar.gz"
+TASK_ARCHIVE="prpl-task-v${VERSION}-linux-x86_64.tar.gz"
 tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
     -C "$TOOLS_STAGE" -cf - "prpl-jq-v${VERSION}" | gzip -n > "$OUT_DIR/$JQ_ARCHIVE"
 tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
     -C "$TOOLS_STAGE" -cf - "prpl-grep-v${VERSION}" | gzip -n > "$OUT_DIR/$GREP_ARCHIVE"
+tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
+    -C "$TOOLS_STAGE" -cf - "prpl-task-v${VERSION}" | gzip -n > "$OUT_DIR/$TASK_ARCHIVE"
 rm -rf "$TOOLS_STAGE"
 
 # 3. Package Browser WASM-JIT IDE bundle
@@ -104,6 +110,7 @@ ARCHIVE_SHA="$SHA1"
 WASM_SHA="$(sha256sum "$OUT_DIR/$WASM_ARCHIVE" | awk '{print $1}')"
 JQ_SHA="$(sha256sum "$OUT_DIR/$JQ_ARCHIVE" | awk '{print $1}')"
 GREP_SHA="$(sha256sum "$OUT_DIR/$GREP_ARCHIVE" | awk '{print $1}')"
+TASK_SHA="$(sha256sum "$OUT_DIR/$TASK_ARCHIVE" | awk '{print $1}')"
 
 # 4. Generate CycloneDX 1.5 SBOM with exact Cargo.lock z3-sys version & author Radoslav Sandov
 python3 - "$ROOT/Cargo.lock" "$OUT_DIR/prpl-v${VERSION}.sbom.cdx.json" "$VERSION" "$ARCHIVE_SHA" <<'PY'
@@ -156,9 +163,9 @@ sbom = {
 pathlib.Path(out_path).write_text(json.dumps(sbom, indent=2) + "\n", encoding="utf-8")
 PY
 
-# 5. Multi-subject SLSA v1.0 Provenance covering all 4 release archives
+# 5. Multi-subject SLSA v1.0 Provenance covering all 5 release archives
 cat > "$OUT_DIR/prpl-v${VERSION}.slsa.intoto.jsonl" <<EOF
-{"_type":"https://in-toto.io/Statement/v1","subject":[{"name":"${ARCHIVE_NAME}","digest":{"sha256":"${ARCHIVE_SHA}"}},{"name":"${WASM_ARCHIVE}","digest":{"sha256":"${WASM_SHA}"}},{"name":"${JQ_ARCHIVE}","digest":{"sha256":"${JQ_SHA}"}},{"name":"${GREP_ARCHIVE}","digest":{"sha256":"${GREP_SHA}"}}],"predicateType":"https://slsa.dev/provenance/v1","predicate":{"buildDefinition":{"buildType":"https://github.com/thecharge/prpl-lang/release/v1","externalParameters":{"sourceRepo":"https://github.com/thecharge/prpl-lang","gitCommit":"${GIT_REV}","sourceDateEpoch":${SOURCE_DATE_EPOCH}}},"runDetails":{"builder":{"id":"https://github.com/thecharge/prpl-lang/scripts/package_release.sh"}}}}
+{"_type":"https://in-toto.io/Statement/v1","subject":[{"name":"${ARCHIVE_NAME}","digest":{"sha256":"${ARCHIVE_SHA}"}},{"name":"${WASM_ARCHIVE}","digest":{"sha256":"${WASM_SHA}"}},{"name":"${JQ_ARCHIVE}","digest":{"sha256":"${JQ_SHA}"}},{"name":"${GREP_ARCHIVE}","digest":{"sha256":"${GREP_SHA}"}},{"name":"${TASK_ARCHIVE}","digest":{"sha256":"${TASK_SHA}"}}],"predicateType":"https://slsa.dev/provenance/v1","predicate":{"buildDefinition":{"buildType":"https://github.com/thecharge/prpl-lang/release/v1","externalParameters":{"sourceRepo":"https://github.com/thecharge/prpl-lang","gitCommit":"${GIT_REV}","sourceDateEpoch":${SOURCE_DATE_EPOCH}}},"runDetails":{"builder":{"id":"https://github.com/thecharge/prpl-lang/scripts/package_release.sh"}}}}
 EOF
 
 # 6. Plain-English Release Notes (ASD-STE100 compliant)
@@ -199,7 +206,7 @@ prpl about
 EOF
 
 rm -f "$OUT_DIR/prpl.1"
-(cd "$OUT_DIR" && sha256sum "$ARCHIVE_NAME" "$WASM_ARCHIVE" "$JQ_ARCHIVE" "$GREP_ARCHIVE" install.sh "prpl-v${VERSION}.sbom.cdx.json" "prpl-v${VERSION}.slsa.intoto.jsonl" "RELEASE_NOTES_v${VERSION}.md" > SHA256SUMS.txt)
+(cd "$OUT_DIR" && sha256sum "$ARCHIVE_NAME" "$WASM_ARCHIVE" "$JQ_ARCHIVE" "$GREP_ARCHIVE" "$TASK_ARCHIVE" install.sh "prpl-v${VERSION}.sbom.cdx.json" "prpl-v${VERSION}.slsa.intoto.jsonl" "RELEASE_NOTES_v${VERSION}.md" > SHA256SUMS.txt)
 
 python3 "$ROOT/scripts/verify_release_assets.py" "$OUT_DIR" "$VERSION" --compiler-sha256 "$BIN_SHA1"
 
@@ -216,7 +223,7 @@ comps = sbom["components"]
 assert len(comps) >= 50, f"expected multi-component SBOM, got {len(comps)}"
 assert any(c["name"] == "z3-vendored" for c in comps)
 slsa = json.load(open(f"{out}/prpl-v{ver}.slsa.intoto.jsonl"))
-assert len(slsa["subject"]) == 4
+assert len(slsa["subject"]) == 5
 assert slsa["subject"][0]["digest"]["sha256"] == sha
 print(f"    SBOM & SLSA verified: {len(comps)} components + 4 release archives")
 PY

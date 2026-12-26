@@ -31,7 +31,7 @@ def verify(out, version, revision, compiler_sha256):
     base = f"prpl-v{version}"
     cli = f"{base}-linux-x86_64.tar.gz"
     wasm = f"{base}-wasm-bundle.tar.gz"
-    tools = {f"{name}-v{version}-linux-x86_64.tar.gz" for name in ("prpl-jq", "prpl-grep")}
+    tools = {f"{name}-v{version}-linux-x86_64.tar.gz" for name in ("prpl-jq", "prpl-grep", "prpl-task")}
     archives = {cli, wasm, *tools}
     sbom = f"{base}.sbom.cdx.json"
     provenance = f"{base}.slsa.intoto.jsonl"
@@ -71,7 +71,7 @@ def verify(out, version, revision, compiler_sha256):
         require(not required, f"Missing members: {required}")
 
     with tarfile.open(out / cli) as bundle:
-        inventory(bundle, base, ("prpl", "prpl-grep", "prpl-jq", "LICENSE", "libyaml-LICENSE", "UNICODE-LICENSE",
+        inventory(bundle, base, ("prpl", "prpl-grep", "prpl-jq", "prpl-task", "LICENSE", "libyaml-LICENSE", "UNICODE-LICENSE",
                                  "man/prpl.1", "install.sh", "vector_db.zip", "gateway.zip", "peripherals.zip"))
         require(bundle.extractfile(f"{base}/UNICODE-LICENSE").read()
                 == (ROOT / "crates/prpl-stdlib/src/iso/UNICODE-LICENSE").read_bytes(), "Unicode notice mismatch")
@@ -79,7 +79,7 @@ def verify(out, version, revision, compiler_sha256):
             source = subprocess.check_output(["git", "show", f"{revision}:site/benchmarks/{project}.zip"], cwd=ROOT)
             require(bundle.extractfile(f"{base}/{project}.zip").read() == source, f"{project} workspace mismatch")
         check_compiler_digest(bundle, f"{base}/prpl", compiler_sha256)
-        for name in ("prpl-jq", "prpl-grep"):
+        for name in ("prpl-jq", "prpl-grep", "prpl-task"):
             with tarfile.open(out / f"{name}-v{version}-linux-x86_64.tar.gz") as tool:
                 inventory(tool, f"{name}-v{version}", (name, "LICENSE"))
                 require(tool.extractfile(f"{name}-v{version}/{name}").read() == bundle.extractfile(f"{base}/{name}").read(),

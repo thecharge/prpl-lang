@@ -1,0 +1,262 @@
+version: '3'
+
+method: checksum
+
+vars:
+  VERSION:
+    sh: awk -F'"' '/^version = / { print $2; exit }' Cargo.toml
+  TAG: "v{{.VERSION}}"
+  REV:
+    sh: git rev-parse HEAD
+
+tasks:
+  preflight:
+    desc: Purge leaked /dev/shm and temp dirs, verify clean Git tree
+    method: none
+    cmds:
+      - rm -rf /dev/shm/prpl-* target/.prpl-package.* target/hip-tools.* target/delivery/fuzz.* target/delivery/run.*
+      - bash scripts/clean.sh --verify
+      - test -z "$(git status --porcelain --untracked-files=all)"
+
+  cleanup:
+    desc: Unconditional cleanup of transient temp artifacts
+    method: none
+    silent: true
+    cmds:
+      - rm -rf /dev/shm/prpl-* target/.prpl-package.* target/hip-tools.* /tmp/prpl_task_cluster
+      - bash scripts/clean.sh --verify
+
+  package:
+    desc: Build reproducible dual-build release bundle (prpl, prpl-jq, prpl-grep, prpl-task, WASM, SBOM, SLSA)
+    method: none
+    cmds:
+      - |
+        CACHE="target/qualification/dist-cache/{{.REV}}"
+        DIST="$CACHE/dist"
+        SHA_FILE="$CACHE/compiler.sha256"
+        if [ ! -d "$DIST" ] || [ ! -f "$SHA_FILE" ]; then
+          rm -rf "$CACHE" && mkdir -p "$CACHE"
+          bash scripts/package_release.sh "$DIST"
+          mkdir -p target/release
+          tar -xzf "$DIST/prpl-{{.TAG}}-linux-x86_64.tar.gz" -O "prpl-{{.TAG}}/prpl" > target/release/prpl
+          chmod +x target/release/prpl
+          sha256sum target/release/prpl | awk '{print $1}' > "$SHA_FILE"
+        fi
+        SHA="$(cat "$SHA_FILE")"
+        python3 -B scripts/verify_release_assets.py "$DIST" "{{.VERSION}}" --compiler-sha256 "$SHA"
+        python3 -B tests/security/test_release_assets.py "$DIST" "{{.VERSION}}" "$SHA"
+
+  gate-standards:
+    desc: Ownership, complexity, backend parity, native format, secrets, openspec
+    sources:
+      - crates
+      - scripts
+      - tooling/standards
+      - examples/prpl_task
+    cmds:
+      - tooling/standards/run.sh tooling/standards/check.py
+      - tooling/standards/run.sh tooling/standards/complexity.py
+      - tooling/standards/run.sh tooling/standards/backend_parity.py
+      - tooling/standards/run.sh tooling/standards/native_format.py
+      - python3 -B scripts/verify_source_secrets.py
+      - openspec validate --all --strict
+
+  gate-rust:
+    desc: Rust fmt, clippy -D warnings, cargo deny, workspace nextest
+    sources:
+      - Cargo.toml
+      - Cargo.lock
+      - crates
+      - tests/language/test_inventory.csv
+    cmds:
+      - cargo fmt --all -- --check
+      - cargo clippy --workspace --all-targets -- -D warnings
+      - cargo deny check
+      - cargo nextest run --workspace --no-tests=fail
+
+  gate-docs-site:
+    desc: E2E books, README, spelling, prose, operator tables, site delivery
+    sources:
+      - docs
+      - site
+      - web
+      - README.md
+      - scripts/build_pages.py
+      - tooling/standards/reviewed_pages.csv
+      - target/release/prpl
+    cmds:
+      - target/release/prpl doc --readme --check docs/readme_doc_test.prpl
+      - target/release/prpl doc --check docs/books_doc_test.prpl
+      - python3 -B scripts/verify_language_book.py target/release/prpl
+      - target/release/prpl spell --check docs/ README.md lang-bench-360/
+      - python3 -B tests/hooks/test_published_prose.py
+      - tooling/standards/run.sh tests/hooks/test_script_prose.py
+      - python3 -B tests/hooks/test_operator_tables.py
+      - python3 -B scripts/verify_site_delivery.py --check
+
+  gate-replays:
+    desc: Execution capture, alpha.7 baseline probes, scope, and delivery checks
+    sources:
+      - benchmarks/workers
+      - benchmarks/scalar_math
+      - scripts/site_replay.py
+      - scripts/verify_compatibility.py
+      - docs/guides/observability-otel.md
+      - target/release/prpl
+    cmds:
+      - python3 -B tests/hooks/test_execution_capture.py
+      - PRPL_NO_CACHE=1 python3 -B tests/hooks/test_alpha8_baseline.py
+      - python3 -B tests/hooks/test_alpha8_scope.py
+      - python3 -B tests/hooks/test_delivery.py
+
+  gate-mcu-embedded:
+    desc: MCU presets, serial bridges, embedded runtime tests
+    sources:
+      - boards
+      - runtime/embedded
+      - docs/guides
+      - target/release/prpl
+    cmds:
+      - python3 -B tests/hooks/test_mcu_presets.py target/release/prpl
+      - python3 -B tests/hooks/test_serial_bridges.py
+      - target/release/prpl fmt --check runtime/embedded
+      - for s in runtime/embedded/*_test.prpl; do target/release/prpl test --vm "$s" && target/release/prpl test "$s"; done
+
+  gate-gpu:
+    desc: GPU backend tests (SPIR-V, PTX, HIP, Vulkan)
+    sources:
+      - crates/prpl-backend-gpu
+      - tests/hooks/test_cuda_loader.py
+      - tests/hooks/test_vulkan_dispatch.py
+      - target/release/prpl
+    cmds:
+      - cargo test --locked -p prpl-backend-gpu --test group_failures --test transfer --test gpu_spirv_ptx
+      - python3 -B tests/hooks/test_cuda_loader.py target/release/prpl
+      - python3 -B tests/hooks/test_vulkan_dispatch.py target/release/prpl
+
+  gate-http-gateway:
+    desc: HTTP admission, errors, gateway lifecycle and charts
+    sources:
+      - examples/gateway
+      - benchmarks/gateway
+      - target/release/prpl
+    cmds:
+      - python3 -B tests/hooks/test_http_admission.py target/release/prpl
+      - python3 -B tests/hooks/test_http_errors.py target/release/prpl
+      - python3 -B tests/hooks/test_gateway_lifecycle.py target/release/prpl
+      - python3 -B tests/hooks/test_gateway_chart.py
+
+  gate-math-signal-json:
+    desc: Signal FFT crossover, JSON/text parity, prpl-task self-tests
+    sources:
+      - tests/hooks/test_signal.py
+      - tests/hooks/test_json_text.py
+      - tests/language/signal.prpl
+      - examples/prpl_task
+      - target/release/prpl
+    cmds:
+      - uv run --no-project --with scipy==1.15.3 --with numpy==2.2.6 python -B tests/hooks/test_signal.py target/release/prpl
+      - python3 -B tests/hooks/test_json_text.py target/release/prpl
+      - target/release/prpl test --level 3 examples/prpl_task/main.prpl
+
+  gate-wasm-browser:
+    desc: LLVM WASM targets (Wasmtime + Chromium) and 10/10 Browser IDE Playwright E2E
+    sources:
+      - web
+      - site
+      - docs
+      - scripts/verify_wasm_targets.sh
+      - target/release/prpl
+    cmds:
+      - bash scripts/verify_wasm_targets.sh
+      - node web/e2e_playwright.mjs
+
+  gate-cluster-oracle:
+    desc: C11 ASan+UBSan cluster transport, 3-node Docker Chaos, 50/50 oracle
+    sources:
+      - runtime/c11
+      - cluster
+      - benchmarks/constrained_decoding
+      - target/release/prpl
+    cmds:
+      - bash scripts/run_c11_sanitizer.sh address,undefined /tmp/prpl_task_cluster runtime/c11/test_cluster.c -lrt
+      - rm -f /tmp/prpl_task_cluster
+      - python3 -B cluster/chaos_test.py
+      - python3 -B benchmarks/constrained_decoding/run_benchmark.py --mode oracle
+
+  gate-security:
+    desc: Publishing security, site input hardening, and STRIDE controls
+    sources:
+      - tests/security
+      - security/stride.toml
+      - target/release/prpl
+    cmds:
+      - python3 -B tests/security/test_publish.py
+      - python3 -B tests/security/test_site_inputs.py
+      - python3 -B tests/security/test_controls.py
+
+  verify-all:
+    desc: Run all 11 quality gates in parallel across CPU cores
+    method: none
+    deps:
+      - gate-standards
+      - gate-rust
+      - gate-docs-site
+      - gate-replays
+      - gate-mcu-embedded
+      - gate-gpu
+      - gate-http-gateway
+      - gate-math-signal-json
+      - gate-wasm-browser
+      - gate-cluster-oracle
+      - gate-security
+
+  seal:
+    desc: Seal authenticated HMAC live distribution receipt for fast pre-push verification
+    method: none
+    cmds:
+      - |
+        CACHE="target/qualification/dist-cache/{{.REV}}"
+        mkdir -p "$CACHE/evidence"
+        python3 -B scripts/distribution_reuse.py start "{{.VERSION}}" --folder "$CACHE/evidence"
+        python3 -B scripts/distribution_reuse.py seal-live "{{.VERSION}}" --folder "$CACHE/evidence" --compiler "$CACHE/compiler.sha256" --dist "$CACHE/dist"
+
+  publish:
+    desc: Tag, push main + tag, upload GitHub Release assets, and deploy gh-pages
+    method: none
+    cmds:
+      - |
+        CACHE="target/qualification/dist-cache/{{.REV}}"
+        if git rev-parse -q --verify "refs/tags/{{.TAG}}" >/dev/null; then
+          if [ "$(git rev-parse "{{.TAG}}^{commit}")" != "{{.REV}}" ]; then
+            git tag -d "{{.TAG}}" && git tag -a "{{.TAG}}" -m "PRPL {{.TAG}}"
+          fi
+        else
+          git tag -a "{{.TAG}}" -m "PRPL {{.TAG}}"
+        fi
+        PRPL_RELEASE_ID="release-{{.REV}}" PRPL_RELEASE_VERIFIED_VERSION="{{.VERSION}}" git push origin main "{{.TAG}}"
+        python3 -B scripts/release_publication.py publish "$CACHE/dist" "{{.TAG}}" "$CACHE/dist/RELEASE_NOTES_{{.TAG}}.md"
+        bash scripts/publish_pages.sh --allow-pages-worktree
+
+  release:
+    desc: Full idempotent E2E release dry-run (all quality gates + packaging + HMAC seal)
+    method: none
+    cmds:
+      - task: preflight
+      - task: package
+      - task: verify-all
+      - task: seal
+    defer:
+      - rm -rf /dev/shm/prpl-* target/.prpl-package.* target/hip-tools.* /tmp/prpl_task_cluster && bash scripts/clean.sh --verify
+
+  release-publish:
+    desc: Full idempotent E2E release + GitHub Release + gh-pages deploy (<= 120s SLA)
+    method: none
+    cmds:
+      - task: preflight
+      - task: package
+      - task: verify-all
+      - task: seal
+      - task: publish
+    defer:
+      - rm -rf /dev/shm/prpl-* target/.prpl-package.* target/hip-tools.* /tmp/prpl_task_cluster && bash scripts/clean.sh --verify

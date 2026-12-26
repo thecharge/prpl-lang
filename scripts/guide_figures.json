@@ -3,7 +3,7 @@
     "question": "Which build creates each tool?",
     "diagram": "1d614932b353c64a16679dd30ca43c4843411766530c62c5349bf69191fe83c6",
     "sources": {
-      "scripts/package_release.sh": "b15af02b9bc8703e388e868f86bac531d73114797aaf9ddc67b664cd7b9de2d4",
+      "scripts/package_release.sh": "cb782e1f0f9f0d8aa7de99f5f087513e12baa7b8c133a1a372f2e4e3ab664d8a",
       "examples/prpl_jq/main.prpl": "5194f09a160dd129ce4250e8c3ae0317489505322ea4f3df3295b3e85cd478aa",
       "benchmarks/grep_rg/prpl_grep.prpl": "3f3cca9f41f52b85db5eeab2b43a2ae9505df77432cf28c612eea47cd2f95ec8"
     }
