@@ -2,6 +2,9 @@ version: '3'
 
 method: checksum
 
+env:
+  INSTA_PENDING_DIR: target/insta-pending
+
 vars:
   VERSION:
     sh: awk -F'"' '/^version = / { print $2; exit }' Cargo.toml

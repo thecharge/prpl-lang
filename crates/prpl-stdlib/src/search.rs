@@ -295,16 +295,16 @@ pub fn btree_search(tree: &[i64], target: i64) -> i64 {
     if tree.len() < 2 + BTREE_FANOUT || tree[0] <= 0 || target > tree[tree.len() - 1] {
         return -1;
     }
-    let body = &tree[1..tree.len() - 1];
-    let n_blocks = body.len() / BTREE_FANOUT;
+    let n_blocks = (tree.len() - 2) / BTREE_FANOUT;
     let mut node = 0usize;
     while node < n_blocks {
-        let block = &body[node * BTREE_FANOUT..(node + 1) * BTREE_FANOUT];
+        let base = 1 + node * BTREE_FANOUT;
+        let block = &tree[base..base + BTREE_FANOUT];
         let mut child_idx = BTREE_FANOUT;
         for (slot, &key) in block.iter().enumerate() {
             if key >= target {
                 if key == target {
-                    return (1 + node * BTREE_FANOUT + slot) as i64;
+                    return (base + slot) as i64;
                 }
                 child_idx = slot;
                 break;

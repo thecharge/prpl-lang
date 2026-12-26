@@ -231,19 +231,17 @@ pub(super) fn call_search(
 
 fn search_i64_op(func: &str, xs: &[i64], t: i64) -> i64 {
     match func {
-        "binary" => search::binary_i64(xs, t),
         "lower_bound" => search::lower_bound_i64(xs, t),
         "upper_bound" => search::upper_bound_i64(xs, t),
-        _ => search::interp_i64(xs, t),
+        _ => search::binary_i64(xs, t),
     }
 }
 
 fn search_f64_op(func: &str, xs: &[f64], t: f64) -> i64 {
     match func {
-        "binary" => search::binary_f64(xs, t),
         "lower_bound" => search::lower_bound_f64(xs, t),
         "upper_bound" => search::upper_bound_f64(xs, t),
-        _ => search::interp_f64(xs, t),
+        _ => search::binary_f64(xs, t),
     }
 }
 

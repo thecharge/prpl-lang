@@ -242,7 +242,7 @@ fn eytzinger_matches_exact_hits_and_misses_across_sizes() {
     assert_eq!(search::eytzinger_search(&[10, 20], 10), -1);
     assert_eq!(search::eytzinger_search(&[], 10), -1);
 
-    for n in [1_i64, 2, 7, 8, 9, 15, 16, 63, 64, 65, 130] {
+    for n in [1_i64, 2, 7, 8, 9, 15, 16, 63, 64, 65, 130, 200] {
         let sorted: Vec<i64> = (0..n).map(|i| i * 3 + 10).collect();
         let eyt = search::eytzinger_build(&sorted);
         assert_eq!(eyt.len(), usize::try_from(n + 1).unwrap());
@@ -276,7 +276,7 @@ fn btree_matches_exact_hits_and_misses_across_sizes() {
     );
     assert_eq!(search::btree_search(&[], 10), -1);
 
-    for n in [1_i64, 2, 7, 8, 9, 15, 16, 63, 64, 65, 130] {
+    for n in [1_i64, 2, 7, 8, 9, 15, 16, 63, 64, 65, 130, 200] {
         let sorted: Vec<i64> = (0..n).map(|i| i * 3 + 10).collect();
         let bt = search::btree_build(&sorted);
         assert!(!bt.is_empty());

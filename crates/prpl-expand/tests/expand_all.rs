@@ -469,3 +469,62 @@ fn retry_custom(f: fn(int): int): fn(int): int {
         expanded.diags
     );
 }
+
+#[test]
+fn custom_decorator_collection_distinguishes_local_exported_and_plain_fns() {
+    let local_src = r"
+@decorator
+fn retry(f: fn(int): int): fn(int): int { return f }
+@retry
+fn a(x: int): int { return x }
+";
+    let local_p = parse(local_src, "local_dec.prpl");
+    assert!(local_p.diags.is_empty(), "{:?}", local_p.diags);
+    let local_exp = expand_decorators(
+        &local_p.program,
+        DecoratorBudget::default(),
+        "local_dec.prpl",
+    );
+    assert!(
+        local_exp.diags.is_empty(),
+        "local @decorator should shadow builtin @retry: {:?}",
+        local_exp.diags
+    );
+
+    let export_src = r"
+@decorator
+export fn retry(f: fn(int): int): fn(int): int { return f }
+@retry
+fn b(x: int): int { return x }
+";
+    let export_p = parse(export_src, "export_dec.prpl");
+    assert!(export_p.diags.is_empty(), "{:?}", export_p.diags);
+    let export_exp = expand_decorators(
+        &export_p.program,
+        DecoratorBudget::default(),
+        "export_dec.prpl",
+    );
+    assert!(
+        export_exp.diags.is_empty(),
+        "exported @decorator should shadow builtin @retry: {:?}",
+        export_exp.diags
+    );
+
+    let plain_src = r"
+@idempotent
+fn retry(x: int): int { return x }
+@retry(2)
+fn c(x: int): int { return x }
+";
+    let plain_p = parse(plain_src, "plain_dec.prpl");
+    assert!(plain_p.diags.is_empty(), "{:?}", plain_p.diags);
+    let plain_exp = expand_decorators(
+        &plain_p.program,
+        DecoratorBudget::default(),
+        "plain_dec.prpl",
+    );
+    assert!(
+        !plain_exp.diags.is_empty(),
+        "non-@decorator fn named retry must not suppress builtin @retry checks"
+    );
+}
