@@ -16,7 +16,7 @@ configure_mutation_builds() {
     # Keep test semantics while reducing incremental cache writes and linker input.
     # Incremental compilation compiles mutated files in ~3-5s vs ~35s non-incremental.
     export CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true
-    export CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true
+    export CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true CARGO_PROFILE_TEST_CODEGEN_UNITS=256
     # Standalone Cargo fixtures without PRPL's policy use the standard test harness.
     if [[ -f .cargo/mutants.toml ]]; then
         options+=("--test-tool=nextest" "--cargo-test-arg=--tool-config-file=prpl:$1/mutation_nextest.toml")

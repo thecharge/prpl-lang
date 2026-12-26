@@ -63,26 +63,35 @@ def select(args, index, directory):
     return ((binary, None, selectors) if selectors else None), record
 
 
+def has_unit_tests(source):
+    candidates = (source, source.with_name("tests.rs"), *source.parent.glob("*_tests.rs"))
+    return any(p.is_file() and not p.is_symlink() and b"#[test]" in p.read_bytes() for p in candidates)
+
+
+def fast_c11_target(package, source, sibling):
+    fast = sibling.parent / "c11_alpha86_mutants.rs"
+    if package == "prpl-backend-c11" and fast.is_file():
+        return f"{package}::c11_alpha86_mutants"
+    return ""
+
+
 def candidate_target(package, source, record):
     if record.is_file() and not record.is_symlink():
         return record.read_text()
     sibling = Path("crates") / package / "tests" / source.name
     if sibling.is_file() and not sibling.is_symlink():
         return f"{package}::{source.stem}"
-    # Prefer unit tests beside the implementation over a partial filename match.
+    c11 = fast_c11_target(package, source, sibling)
+    if c11 and source.stem in {"algo", "lists", "unboxed"}:
+        return c11
     library = sibling.parent.parent / "src" / "lib.rs"
-    if library.is_file() and any(
-        path.is_file() and not path.is_symlink() and b"#[test]" in path.read_bytes()
-        for path in (source, source.with_name("tests.rs"))
-    ):
+    if library.is_file() and has_unit_tests(source):
         return package
-    # A related integration suite can provide the first detector even
-    # when its filename carries a tier or a scenario suffix.
+    if c11:
+        return c11
     matches = [p for p in sibling.parent.glob("*.rs")
                if source.stem in p.stem.split("_") and p.is_file() and not p.is_symlink()]
-    if matches:
-        return f"{package}::{min(matches).stem}"
-    return ""
+    return f"{package}::{min(matches).stem}" if matches else ""
 
 
 def learn_failure(cargo, args, record):
