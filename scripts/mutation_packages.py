@@ -76,19 +76,20 @@ def group_cache_key(packages, diff_path):
 
 
 def valid_group_out(mutants_out):
-    if not (mutants_out / "outcomes.json").is_file():
+    outcomes_path, mutants_path = mutants_out / "outcomes.json", mutants_out / "mutants.json"
+    missed_path, log_path = mutants_out / "missed.txt", mutants_out / "log/baseline.log"
+    if not all(p.is_file() for p in (outcomes_path, mutants_path, missed_path, log_path)):
         return False
-    missed = mutants_out / "missed.txt"
-    if not missed.is_file() or missed.read_text().strip():
-        return False
-    log = mutants_out / "log/baseline.log"
-    if not log.is_file():
+    if missed_path.read_text().strip():
         return False
     try:
-        baseline(log.read_text(errors="replace"))
-    except ValueError:
+        outcomes = json.loads(outcomes_path.read_bytes())
+        mutants = json.loads(mutants_path.read_bytes())
+        baseline(log_path.read_text(errors="replace"))
+    except (ValueError, OSError):
         return False
-    return True
+    done = outcomes.get("caught", 0) + outcomes.get("unviable", 0) + outcomes.get("timeout", 0)
+    return outcomes.get("missed", 1) == 0 and done == len(mutants) and len(mutants) > 0
 
 
 def try_reuse_group(key, dest_worker, label):
