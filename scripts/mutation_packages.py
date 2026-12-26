@@ -1,14 +1,19 @@
 """Schedule independent packages under one supervised mutation deadline."""
 
 from collections import Counter
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import time
 
 PASS = re.compile(r"^\s*PASS\s+\[[^]]+\]\s+\([^)]+\) (.+)$", re.M)
+ROOT = Path(__file__).resolve().parents[1]
+GROUP_CACHE = ROOT / "target/qualification/rust-mutations-group-cache"
 
 
 def baseline(log):
@@ -59,22 +64,102 @@ def reports(output, groups, check, digest):
     return selected, evidence
 
 
+def group_cache_key(packages, diff_path):
+    h = hashlib.sha256()
+    h.update(json.dumps(sorted(packages)).encode())
+    h.update(diff_path.read_bytes())
+    for rel in (".cargo/mutants.toml", "scripts/mutation_nextest.toml"):
+        p = ROOT / rel
+        if p.is_file():
+            h.update(p.read_bytes())
+    return h.hexdigest()[:24]
+
+
+def valid_group_out(mutants_out):
+    if not (mutants_out / "outcomes.json").is_file():
+        return False
+    missed = mutants_out / "missed.txt"
+    if not missed.is_file() or missed.read_text().strip():
+        return False
+    log = mutants_out / "log/baseline.log"
+    if not log.is_file():
+        return False
+    try:
+        baseline(log.read_text(errors="replace"))
+    except ValueError:
+        return False
+    return True
+
+
+def try_reuse_group(key, dest_worker, label):
+    cached = GROUP_CACHE / key / "mutants.out"
+    if not valid_group_out(cached):
+        return False
+    dest_out = dest_worker / "mutants.out"
+    dest_worker.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(cached, dest_out, dirs_exist_ok=True)
+    print(f"[group-cache HIT] {label} ({key})", flush=True)
+    return True
+
+
+def store_group(key, dest_worker):
+    src = dest_worker / "mutants.out"
+    if not valid_group_out(src):
+        return
+    dst = GROUP_CACHE / key / "mutants.out"
+    tmp = GROUP_CACHE / f"{key}.tmp.{os.getpid()}"
+    GROUP_CACHE.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(src, tmp)
+    shutil.rmtree(dst, ignore_errors=True)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp.replace(dst)
+
+
+def start_worker(index, packages, work, output, driver, jobs):
+    private = work / f"worker-{index}"
+    dest = output / private.name
+    key = group_cache_key(packages, work / "changes.diff")
+    if try_reuse_group(key, dest, f"worker-{index}:{','.join(packages)}"):
+        return None
+    private.mkdir()
+    (private / "changes.diff").hardlink_to(work / "changes.diff")
+    command = ["bash", driver, private, dest]
+    command.extend("--package=" + package for package in packages)
+    proc = subprocess.Popen(command, env=dict(os.environ, CARGO_MUTANTS_JOBS=str(jobs)))
+    return (proc, key, dest)
+
+
+def reap_workers(active):
+    still, error = [], 0
+    for proc, key, dest in active:
+        code = proc.poll()
+        if code is None:
+            still.append((proc, key, dest))
+        elif code == 0:
+            store_group(key, dest)
+        elif error == 0:
+            error = code
+    return still, error
+
+
 def launch(work, output, groups):
     cpus = sorted(os.sched_getaffinity(0))
     driver = Path(__file__).with_name("verify_rust_mutations.sh")
-    children = []
-    # Keep total concurrent cargo-mutants workers bounded so 16 cores stay saturated
-    # without 64-thread context-switch thrashing, and never hard-pin CPUs with taskset.
-    per_worker = max(1, min(2, len(cpus) // max(1, len(groups) * 2)))
-    for index, packages in enumerate(groups):
-        private = work / f"worker-{index}"
-        private.mkdir()
-        (private / "changes.diff").hardlink_to(work / "changes.diff")
-        command = ["bash", driver, private, output / private.name]
-        command.extend("--package=" + package for package in packages)
-        children.append(subprocess.Popen(command, env=dict(os.environ, CARGO_MUTANTS_JOBS=str(per_worker))))
-    statuses = [child.wait() for child in children]
-    return next((code for code in statuses if code), 0)
+    max_active = min(2, max(1, len(groups)))
+    jobs = max(1, min(2, len(cpus) // max(1, max_active * 4)))
+    pending, active, first_error = list(enumerate(groups)), [], 0
+    while pending or active:
+        while pending and len(active) < max_active:
+            started = start_worker(*pending.pop(0), work, output, driver, jobs)
+            if started is not None:
+                active.append(started)
+        active, err = reap_workers(active)
+        if err and not first_error:
+            first_error = err
+        if active:
+            time.sleep(0.2)
+    return first_error
 
 
 if __name__ == "__main__":
