@@ -278,13 +278,20 @@ fn is_task_up_to_date(task_name: text, task: record, method: text, vars: record,
     return check_checksum_up_to_date(task_name, sum)
 }
 
+fn shell_literal(value: text): text {
+    let escaped = text.replace(value, `'`, `'"'"'`)
+    return `'{escaped}'`
+}
+
 fn build_shell_cmd(cmd: text, dir: text, env_map: Board<text>): text {
     let exports = for k in board.keys(env_map) {
-        yield `export {k}="{env_map[k]}"`
+        let value = board.get(env_map, k) or ``
+        let assignment = shell_literal(`{k}={value}`)
+        yield `export {assignment}`
     }
     let prefix = exports.len > 0? `{text.join(exports, `; `)}; `: ``
     if dir.len > 0 {
-        return `{prefix}cd "{dir}" && {cmd}`
+        return `{prefix}cd {shell_literal(dir)} && {cmd}`
     }
     return `{prefix}{cmd}`
 }
@@ -343,10 +350,10 @@ fn exec_single_cmd(cmd_str: text, dir: text, env_map: Board<text>, dry: bool, si
         print(`  $ {cmd_str}`)
     }
     let result = os.run(`sh`, [`-c`, build_shell_cmd(cmd_str, dir, env_map)])
-    if result.stdout.len > 0 {
+    if result.stdout != null && result.stdout.len > 0 {
         print(result.stdout)
     }
-    if result.stderr.len > 0 {
+    if result.stderr != null && result.stderr.len > 0 {
         print(result.stderr)
     }
     return result
@@ -377,10 +384,10 @@ fn build_parallel_deps_cmd(deps: any, opts: record): text {
 fn run_task_deps_parallel(deps: any, opts: record): record {
     let pcmd = build_parallel_deps_cmd(deps, opts)
     let pr = os.run(`sh`, [`-c`, pcmd])
-    if pr.stdout.len > 0 {
+    if pr.stdout != null && pr.stdout.len > 0 {
         print(pr.stdout)
     }
-    if pr.stderr.len > 0 {
+    if pr.stderr != null && pr.stderr.len > 0 {
         print(pr.stderr)
     }
     return { exit: pr.exit, out: `` }

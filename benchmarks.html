@@ -319,8 +319,8 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
       <p>Both binaries run identical <code>Taskfile.yml</code> v3 files on Linux x86-64. See the <a href="guides/taskfile-runner.html">Taskfile Runner guide</a> or <a href="benchmarks/prpl_task/taskfile_bench.json">raw JSON receipt</a>.</p>
       <div class="table-scroll" tabindex="0">
         <table>
-          <thead><tr><th>Workload</th><th>prpl-task (PRPL)</th><th>go-task v3.42.1</th><th>Advantage</th></tr></thead>
-          <tbody><tr><th scope='row'>Stripped binary size</th><td><strong>505 KiB</strong></td><td>15.94 MiB</td><td>32.4× smaller</td></tr><tr><th scope='row'>Cold-start CLI (--list, 30 runs)</th><td><strong>0.52 ms · 0.31 MiB</strong></td><td>13.09 ms · 19.34 MiB</td><td>25.2× faster · 62.4× less RAM</td></tr><tr><th scope='row'>50-Task Checksum Cache Hit (sources: SHA-256)</th><td><strong>3.13 ms · 0.69 MiB</strong></td><td>50.77 ms · 26.44 MiB</td><td>16.2× faster · 38.3× less RAM</td></tr><tr><th scope='row'>16-Way Parallel DAG Fan-Out (deps:)</th><td><strong>10.83 ms · 1.77 MiB</strong></td><td>57.63 ms · 22.78 MiB</td><td>5.3× faster · 12.9× less RAM</td></tr></tbody>
+          <thead><tr><th>Workload</th><th>prpl-task (PRPL)</th><th>go-task v3.42.1</th><th>Go / PRPL</th></tr></thead>
+          <tbody><tr><th scope='row'>Executable size</th><td><strong>535 KiB</strong></td><td>15.94 MiB</td><td>30.5×</td></tr><tr><th scope='row'>List three tasks (30 runs)</th><td><strong>2.10 ms · 1.85 MiB</strong></td><td>14.05 ms · 18.93 MiB</td><td>6.7× time · 10.2× peak RSS</td></tr><tr><th scope='row'>50 checksum hits</th><td><strong>19.73 ms · 1.91 MiB</strong></td><td>56.23 ms · 26.34 MiB</td><td>2.8× time · 13.8× peak RSS</td></tr><tr><th scope='row'>16 parallel dependencies</th><td><strong>8.94 ms · 1.91 MiB</strong></td><td>70.83 ms · 22.70 MiB</td><td>7.9× time · 11.9× peak RSS</td></tr></tbody>
         </table>
       </div>
     </section>
