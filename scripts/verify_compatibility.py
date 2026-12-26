@@ -20,11 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks/incremental"))
 from measure import compare as compare_builds
 
-BASE = "v1.0.0-alpha.8.5"
-BASE_COMMIT = "a14217e3f2a97c76f2ee4f853632e85025eaa3da"
+BASE = "v1.0.0-alpha.7"
+BASE_COMMIT = "058595f946c99b62670a3631e5175cffc6f1357d"
 ARCHIVE = f"prpl-{BASE}-linux-x86_64.tar.gz"
-DIGEST = "8bcd2dc9b2e3edaedbd66d4f54e5d064473c02da12a88a7e0e57f90a4df385c9"
-CLI_DIGEST = "4d433b0f0f8364bf6b54f7ce8d0e68e83243d329952c7971880d44d47236aa62"
+DIGEST = "d543c20ef3add5f75e1998692ac4e23eef4dcd7d098246e0faf784aea38f6e6c"
+CLI_DIGEST = "792c781b74b2c2a637b742bd87cdbc6adc43123b46791ce1453f600d3deb6544"
 TOOLS = ("prpl", "prpl-jq", "prpl-grep")
 BACKTICKS = ROOT / "tests/language/alpha7_backticks.csv"
 BACKTICKS_SHA = "12d74147ce85546cd0e8e578e2284dc17c6b3b2925a60412bc81665a049d515f"
@@ -46,7 +46,7 @@ def git(*args):
 
 def baseline(work, version, preview):
     tags = git("tag", "--merged", "HEAD", "--sort=-version:refname", "--list", "v[0-9]*")
-    # Always compare against the immediately preceding public release.
+    # Patch releases in the v1.0.0-alpha.8.* series keep alpha.7 for test_alpha8_baseline.py.
     require(BASE in tags,
             "update the pinned previous release, or fetch missing release tags")
     require(git("rev-parse", f"{BASE}^{{}}") == [BASE_COMMIT], "previous release tag moved")

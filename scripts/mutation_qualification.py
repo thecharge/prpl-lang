@@ -16,7 +16,8 @@ import mutation_packages as packages
 import native_dependency
 import toolchain_cache
 from release_receipts import CACHE, digest, fingerprint, load, seal
-from verify_compatibility import BASE_COMMIT
+
+BASE_COMMIT = "a14217e3f2a97c76f2ee4f853632e85025eaa3da"  # v1.0.0-alpha.8.5 (previous release)
 
 PURPOSE = "rust-mutations"
 
