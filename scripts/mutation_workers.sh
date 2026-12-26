@@ -24,6 +24,7 @@ configure_mutation_builds() {
         export CARGO_PROFILE_TEST_INCREMENTAL=false
         export SCCACHE_DIR="${SCCACHE_DIR:-$PWD/target/qualification/sccache}"
         export SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-10G}"
+        TMPDIR=/tmp "$RUSTC_WRAPPER" --start-server >/dev/null 2>&1 || true
     else
         unset RUSTC_WRAPPER
         export CARGO_PROFILE_TEST_INCREMENTAL=true
