@@ -45,6 +45,26 @@ fn parse_cluster_budget(dir: &Path) -> Option<u64> {
     None
 }
 
+fn run_parallel<F: Fn(usize) + Sync>(len: usize, f: F) {
+    let workers = std::thread::available_parallelism()
+        .map_or(4, std::num::NonZeroUsize::get)
+        .min(len.max(1));
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if i >= len {
+                        break;
+                    }
+                    f(i);
+                }
+            });
+        }
+    });
+}
+
 #[test]
 fn task_6_9_all_runnable_conformance_cases_match_vm_byte_for_byte_under_asan_ubsan() {
     let conf_root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -60,7 +80,8 @@ fn task_6_9_all_runnable_conformance_cases_match_vm_byte_for_byte_under_asan_ubs
         ..BuildOptions::default()
     };
 
-    for (idx, (path, src)) in runnable.iter().enumerate() {
+    run_parallel(runnable.len(), |idx| {
+        let (path, src) = &runnable[idx];
         verify_single_conformance_case(
             idx,
             path,
@@ -70,7 +91,7 @@ fn task_6_9_all_runnable_conformance_cases_match_vm_byte_for_byte_under_asan_ubs
             out_dir.path(),
             &asan_opts,
         );
-    }
+    });
 }
 
 fn verify_single_conformance_case(
@@ -208,7 +229,8 @@ fn run_book_file_native_asan(path: &Path, work_dir: &Path, out_dir: &Path, opts:
         report.cases
     });
 
-    for (idx, t) in pir.tests.iter().enumerate() {
+    run_parallel(pir.tests.len(), |idx| {
+        let t = &pir.tests[idx];
         let c_src = emit_c11(&pir, Some(idx))
             .unwrap_or_else(|e| panic!("{label} test[{idx}] '{}' emit: {e}", t.name));
         let bin = out_dir.join(format!("{label}_{idx}"));
@@ -236,5 +258,5 @@ fn run_book_file_native_asan(path: &Path, work_dir: &Path, out_dir: &Path, opts:
                 t.name
             );
         }
-    }
+    });
 }
