@@ -13,6 +13,31 @@ from mutation_cargo import baseline_build
 
 
 class Scheduling(unittest.TestCase):
+    def test_interrupted_worker_scratch_belongs_to_the_supervisor(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "source"
+            source.mkdir()
+            keep = root / "unrelated"
+            keep.touch()
+            # Simulate a process that records its scratch and fails before testing.
+            cargo = root / "cargo"
+            cargo.write_text('#!/bin/sh\nprintf "%s" "$TMPDIR" > "$CAPTURE"\nexit 9\n')
+            cargo.chmod(0o700)
+            capture = root / "scratch-path"
+            env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", CAPTURE=str(capture))
+            with tempfile.TemporaryDirectory(dir=root) as work:
+                command = ["bash", plan.DRIVER, work, root / "report"]
+                result = subprocess.run(command, cwd=source, env=env, capture_output=True)
+                self.assertEqual(result.returncode, 9, result.stderr)
+                scratch = Path(capture.read_text())
+                self.assertEqual(scratch.parent, Path(work).resolve())
+                self.assertFalse(scratch.exists())
+                scratch.mkdir()
+                (scratch / "unfinished").touch()
+            self.assertFalse(scratch.exists())
+            self.assertTrue(keep.exists())
+
     def test_scratch_does_not_inherit_checkout_ignore_rules(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "probe"
@@ -73,6 +98,27 @@ fn isolated_git() {
                                     check=True, capture_output=True, text=True)
             for package in ("probe", "extra"):
                 self.assertIn("Compiling " + package, result.stderr)
+
+    def test_baseline_starts_slow_suites_first_and_keeps_all_tests(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            probe(root)
+            tests = root / "crates/probe/tests"
+            (tests / "flags.rs").write_text("#[test] fn quick() {}")
+            (tests / "runtime.rs").write_text("#[test] fn both_books_compile() {}")
+            command = ["nextest", "run", "--package=probe", f"--tool-config-file=prpl:{plan.TEST_POLICY}"]
+            env = dict(os.environ, CARGO_TARGET_DIR="target", CARGO_TERM_COLOR="never")
+            with patch.dict(os.environ, PRPL_MUTATION_CPUS="1"):
+                full = baseline_build(command, unmutated=True)
+                self.assertEqual(full[-2:], ["--test-threads", "1"])
+                self.assertEqual(baseline_build(command), command)
+                self.assertEqual(baseline_build(command + ["--no-run"], unmutated=True)[-2:],
+                                 ["--build-jobs", "1"])
+            result = subprocess.run(["cargo", *full], cwd=root, env=env, text=True, capture_output=True)
+            log = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, log)
+            self.assertEqual(baseline(log).total(), 2)
+            self.assertLess(log.index("::runtime both_books_compile"), log.index("::flags quick"))
 
     def test_worker_reuses_only_its_own_incremental_build(self):
         script = """

@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DRIVER = ROOT / "scripts/verify_rust_mutations.sh"
 WORKER_POLICY = DRIVER.with_name("mutation_workers.sh")
 TEST_POLICY = DRIVER.with_name("mutation_nextest.toml")
+BASELINE_POLICY = DRIVER.with_name("mutation_baseline.toml")
 SCHEDULER = DRIVER.with_name("mutation_cargo.py")
 HISTORY = DRIVER.with_name("mutation_history.py")
 PACKAGES = DRIVER.with_name("mutation_packages.py")
@@ -30,7 +31,8 @@ TOOLS = ("cargo", "cargo-mutants", "cargo-nextest", "rustc", "cc", "taskset")
 
 
 def driver_inputs():
-    return {path.name: digest(path) for path in (DRIVER, WORKER_POLICY, TEST_POLICY, SCHEDULER, HISTORY, PACKAGES)}
+    policies = (DRIVER, WORKER_POLICY, TEST_POLICY, BASELINE_POLICY, SCHEDULER, HISTORY, PACKAGES)
+    return {path.name: digest(path) for path in policies}
 
 
 def digest(path):

@@ -153,3 +153,95 @@ repeated no work on a hit, ran only task 7 after input 7 changed and returned 16
 All warmups and 120 timed runs checked outputs. Listing compares task names only.
 The samples and peak process RSS are in [the runner comparison](../../../benchmarks/prpl_task/taskfile_bench.json).
 These measurements do not establish parity for the full Taskfile language or total parallel memory use.
+
+## What failed at 527d639d
+
+The full task reached mutation testing on a clean checkout. Preflight passed. The supervisor stopped
+the campaign at 1,185.338 seconds, leaving the last 15 seconds of the 20-minute budget for shutdown.
+Of 962 selected changes, 348 were caught and one failed to compile due to unsigned subtraction.
+The remaining 613 lacked a result. The release rehearsal did not run. The report directory is
+`target/qualification/rust-mutations/527d639d5fdbd0257122cc27bb8c6d627a1d68f3/campaign-t3g9vkxo`.
+
+The C11 baseline used 163 seconds to build and 722 seconds to test 176 cases. Its two test slots
+started some of the slowest native tests last. The standard library finished 322 cases before
+the CLI group started its baseline. The CLI group ran 357 tests with no skips in 581 seconds after
+building. The VM group never started. Other review work shared the CPU. These timings describe
+this run only. Formal checks passed on this revision, including 16 solver checks, 11 positive
+and two negative IR cases, eight paired solver queries and three bounded Quint specifications.
+
+After shutdown two orphan directories used 7.8 GiB of temporary memory. Both were removed after
+checking ownership and open files. The driver now keeps worker copies under the supervisor's private
+directory. Baselines can use the group's CPU allowance before the individual workers start. They
+schedule long suites first. Individual mutations still try quick tests first. The harness checks
+the order, full baseline count, isolated scratch, failure cleanup and intact unrelated files.
+The 20-minute limit, skipped-test rejection and mandatory full mutation inventory remain in place.
+
+## Focused compiler review after the timeout
+
+* Two previously missed changes reproduced in a 12-change C11 library run. One accepted a text
+  parameter in a separate unit. One inferred a valid index interval for an empty exclusive range.
+  The new controls caught both and accepted the unmodified compiler.
+* A diagnostic run selected 359 changes in unit splitting and unboxed code generation. Only the
+  unboxed test module ran in this screen. It caught 248, missed 61 and could not build 50.
+  This does not imply 61 failures across all suites. For example, two changes to splitting
+  already had tests in the separate units module. The old call checks matched helper definitions
+  even after removing a call. New assertions check the generated function body, typed arguments,
+  invalid inputs, runtime fault paths and interval endpoints. Replaying all 61 under both modules
+  initially caught 59. Swapping integer and float operations still passed. Checking the actual
+  arguments caught all 61 on the next replay in 56 seconds. This diagnostic cannot qualify a release.
+* One older change replaced bitwise OR by XOR on distinct bits. The two expressions give the
+  same result for every input there. No output test could distinguish them. The feature selector
+  now combines all enabled flags by set union, so sorting and searching can independently request
+  the same runtime without arithmetic addition. The test checks the empty set, 13 individual
+  imports and a combined import with shared dependencies. Queue operations now have direct tests
+  for ordinary loop reclamation and guarded writes.
+
+Use the real release driver on the new commit. Old compiler and benchmark hashes above identify
+earlier measurements only. Keep the candidate private until the complete checks succeed.
+
+## Updated runtime selection
+
+The [nextest scheduling guide](https://www.nexte.st/docs/configuration/test-priorities/)
+explains why slow cases can delay a successful suite. The [cargo-mutants guide](https://mutants.rs/using-results.html)
+distinguishes weak tests from equivalent behavior. We did not add exclusions. Mutation counts
+change with the code. The revised runtime and queue screen selected 22 changes where the old code
+had 34. It caught 20, rejected one at compile time and timed out once. The timed-out log showed
+the expected queue assertion failure before the rest of the library timed out. A fresh nextest
+run rejected all four queue changes, including that one. Neither run authorizes publication.
+
+The two independent builds took 221.316 seconds together. The release CLI SHA-256 is
+`2d3d50b634213a90475c0bf09ab47582e19fe8642369feb02c934d58f8476908`.
+The matching Linux archives have SHA-256
+`139c60472adc37833492ead1329d8778726884d079da145cc0bebfdcfc4af06b`.
+The archive and installation checks took 421.207 seconds under shared load.
+All three release regression groups passed. The scalar counts matched the earlier five sets
+of 816 cases. All 28 recorded examples were recaptured and validated. The first page check
+rejected the old trace table. Updating the table from the new recording restored 20 capture
+and four math checks. The review pinned to the earlier compiler was stopped during value
+parity. Start every review check from the beginning with the new compiler.
+
+## Current local checks before qualification
+
+The fresh review passed 1,061 trials in each of four modes across 129 suites.
+The solver checks passed, including 16 adapter cases, 10 hole-free proofs and three
+bounded Quint checks. The review continues beyond these checks.
+
+The seven complete language runs took 1,132.574 seconds on a shared machine.
+The 84 combinations cover six workloads and two modes per language. The run recorded
+252 correctness checks and 1,120 timed samples. The raw data regenerated the tables
+and charts. See the [actual comparisons](../../../lang-bench-360/RESULTS_TABLE.md) for
+different sharing rules and limits on ranking.
+
+During playback, the retry example first showed one worker active despite a limit
+of two. The page expects a recording showing two. The first recording remains in the
+local audit under `recovery/execution-retry-peak1.json`. A full recapture showed two
+with the same example results. Both outcomes are possible under a limit. The site uses
+the second illustration. No assertion changed. The refreshed site passed playback,
+the book engine checks, 22 web tests and 90 pages at three widths and two zoom levels.
+A clean build matched with no broken links. All 11 OpenSpec items passed strict validation.
+
+Moving two new tests into a dedicated module kept the existing file size rule intact.
+Both passed there. Count coverage from a fresh run on these final test files.
+The mutation supervisor now owns the temporary worker folders even after cancellation.
+The scheduling test checks execution order and test counts. A passing full campaign,
+rehearsal and live checks are still required.

@@ -21,15 +21,13 @@ echo "Mutation workers: $jobs, build and test slots per worker: $CARGO_BUILD_JOB
 export PRPL_NO_CACHE=1 PRPL_CACHE_DIR="$work/native-cache" XDG_CACHE_HOME="$work/xdg-cache"
 mkdir -m 700 "$PRPL_CACHE_DIR" "$XDG_CACHE_HOME"
 # Cancelled native tests cannot run destructors. Own their scratch files here.
-# cargo-mutants copies the project tree. Prefer RAM-backed /dev/shm when >= 8 GiB is free
-# so throwaway mutant builds never thrash NVMe; fall back to work dir otherwise.
-if [[ -w /dev/shm && -x /dev/shm ]] && ! findmnt -no OPTIONS -T /dev/shm | grep -qw noexec &&
-    (( $(df -Pk /dev/shm | awk 'NR==2 {print $4}') >= 8388608 )); then
-    scratch="$(mktemp -d /dev/shm/prpl-mutations.XXXXXXXX)"
-elif [[ "$work" -ef . ]]; then
+# The supervisor picks a private RAM directory when available. Keep all copies
+# underneath it so its cleanup still reaches them if this shell is killed.
+# A standalone invocation from the repository root must avoid copying itself.
+if [[ "$work" -ef . ]]; then
     scratch="$(mktemp -d -t prpl-mutations.XXXXXXXX)"
 else
-    scratch="$(mktemp -d "$work/scratch.XXXXXXXX")"
+    scratch="$(mktemp -d "$(realpath "$work")/scratch.XXXXXXXX")"
 fi
 trap 'rm -rf -- "$scratch"' EXIT
 export TMPDIR="$scratch"

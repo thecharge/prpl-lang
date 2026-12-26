@@ -2,6 +2,8 @@
 use super::{PirModule, emit_sync_val_module, needs_value_emitter};
 use crate::native_launch::run_cmd_retry;
 
+mod runtime;
+
 fn lower(source: &str) -> PirModule {
     let parsed = prpl_syntax::parse(source, "dispatch.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);

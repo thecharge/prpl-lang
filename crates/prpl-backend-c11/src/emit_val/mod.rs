@@ -709,34 +709,29 @@ impl<'a> ValEmitter<'a> {
                     !matches!(ty, Ty::Int | Ty::Float | Ty::Bool | Ty::Text | Ty::List(_))
                 })
             });
-        let zones = Self::needs_zone_data(module);
-        let bits = (u16::from(data) * StdRuntimeFeatures::DATA)
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/plot"))
-                * StdRuntimeFeatures::PLOT)
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/integrate"))
-                * StdRuntimeFeatures::INTEGRATE)
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/optimize"))
-                * StdRuntimeFeatures::OPTIMIZE)
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/bpe"))
-                * StdRuntimeFeatures::BPE)
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/db"))
-                * StdRuntimeFeatures::DB)
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/iso"))
-                * StdRuntimeFeatures::REGISTRY)
-            | (u16::from(zones) * StdRuntimeFeatures::ZONES)
-            | (u16::from(http) * StdRuntimeFeatures::HTTP)
-            | (u16::from(stage_rpc) * StdRuntimeFeatures::STAGE_RPC)
-            | (u16::from(regex_fs) * StdRuntimeFeatures::REGEX_FS)
-            | (u16::from(grep) * StdRuntimeFeatures::GREP);
-        StdRuntimeFeatures::from_bits(bits + Self::sort_search_bit(imports))
-    }
-
-    fn sort_search_bit(imports: &[(String, String)]) -> u16 {
-        u16::from(
-            imports
-                .iter()
-                .any(|(path, _)| path == "std/sort" || path == "std/search"),
-        ) * StdRuntimeFeatures::SORT_SEARCH
+        let imported = |name: &str| imports.iter().any(|(path, _)| path == name);
+        // Several imports can request the same runtime. Combine their flags as a set.
+        let features = [
+            (data, StdRuntimeFeatures::DATA),
+            (http, StdRuntimeFeatures::HTTP),
+            (stage_rpc, StdRuntimeFeatures::STAGE_RPC),
+            (regex_fs, StdRuntimeFeatures::REGEX_FS),
+            (grep, StdRuntimeFeatures::GREP),
+            (Self::needs_zone_data(module), StdRuntimeFeatures::ZONES),
+            (imported("std/plot"), StdRuntimeFeatures::PLOT),
+            (imported("std/integrate"), StdRuntimeFeatures::INTEGRATE),
+            (imported("std/optimize"), StdRuntimeFeatures::OPTIMIZE),
+            (imported("std/bpe"), StdRuntimeFeatures::BPE),
+            (imported("std/db"), StdRuntimeFeatures::DB),
+            (imported("std/iso"), StdRuntimeFeatures::REGISTRY),
+            (imported("std/sort"), StdRuntimeFeatures::SORT_SEARCH),
+            (imported("std/search"), StdRuntimeFeatures::SORT_SEARCH),
+        ];
+        let bits = features
+            .into_iter()
+            .filter_map(|(enabled, flag)| enabled.then_some(flag))
+            .fold(0, std::ops::BitOr::bitor);
+        StdRuntimeFeatures::from_bits(bits)
     }
 
     fn emit_preamble_and_decls(&self, headers: &str) -> String {

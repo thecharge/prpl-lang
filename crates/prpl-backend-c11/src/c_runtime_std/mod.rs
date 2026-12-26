@@ -21,7 +21,7 @@ pub use system::{
 };
 
 /// Bitmask selecting which optional C11 stdlib runtime sections to emit.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StdRuntimeFeatures(u16);
 
 impl StdRuntimeFeatures {

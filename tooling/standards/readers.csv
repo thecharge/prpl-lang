@@ -252,7 +252,7 @@ scripts/math_evidence.py,environment,1
 scripts/measure_mutations.py,environment,1
 scripts/measure_packaging.sh,environment,3
 scripts/measure_packaging.sh,configuration,3
-scripts/mutation_cargo.py,environment,3
+scripts/mutation_cargo.py,environment,4
 scripts/mutation_packages.py,environment,1
 scripts/mutation_plan.py,environment,1
 scripts/mutation_qualification.py,environment,1
@@ -357,7 +357,7 @@ tests/hooks/test_module_aliases.py,configuration,1
 tests/hooks/test_mutation_history.py,environment,2
 tests/hooks/test_mutation_packages.py,environment,1
 tests/hooks/test_mutation_packages.py,configuration,1
-tests/hooks/test_mutation_scheduling.py,environment,4
+tests/hooks/test_mutation_scheduling.py,environment,8
 tests/hooks/test_nested_validation.py,environment,1
 tests/hooks/test_otlp_export.py,environment,2
 tests/hooks/test_package_workspace.py,environment,1

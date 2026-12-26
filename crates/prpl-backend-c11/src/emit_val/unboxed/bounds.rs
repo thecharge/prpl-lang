@@ -313,6 +313,11 @@ mod tests {
             expr_bounds(&div_call(int_var("i"), PirExpr::Int(4)), &b),
             Some((0, 3))
         );
+        b.insert("offset".into(), (13, 22));
+        assert_eq!(
+            expr_bounds(&div_call(int_var("offset"), PirExpr::Int(4)), &b),
+            Some((3, 5))
+        );
         assert_eq!(
             expr_bounds(&div_call(int_var("neg"), PirExpr::Int(4)), &b),
             None
@@ -355,6 +360,10 @@ mod tests {
             (
                 mcall("bits", "shr", vec![int_var("i"), PirExpr::Int(2)]),
                 Some((0, 3)),
+            ),
+            (
+                mcall("bits", "shr", vec![int_var("j"), PirExpr::Int(1)]),
+                Some((1, 3)),
             ),
             (
                 mcall("bits", "shr", vec![int_var("neg"), PirExpr::Int(60)]),

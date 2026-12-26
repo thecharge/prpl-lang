@@ -19,13 +19,13 @@
 <text x="83.0" y="330.0" fill="#d3d6d5" font-size="11.5" text-anchor="middle">Readiness</text>
 <line x1="232" y1="240" x2="103.8" y2="166.0" stroke="#3d3d3d" stroke-width="1"/>
 <text x="83.0" y="158.0" fill="#d3d6d5" font-size="11.5" text-anchor="middle">Ergonomics</text>
-<polygon points="232.0,95.0 270.5,217.8 326.8,294.8 232.0,373.2 106.4,312.5 152.5,194.1" fill="#97c4cf" fill-opacity="0.05" stroke="#97c4cf" stroke-width="1.6"/>
-<polygon points="232.0,103.8 340.9,177.1 285.8,271.1 232.0,370.2 107.7,311.8 134.6,183.8" fill="#cf8e72" fill-opacity="0.05" stroke="#cf8e72" stroke-width="1.6"/>
-<polygon points="232.0,103.8 315.3,191.9 269.2,261.5 232.0,340.6 135.9,295.5 135.9,184.5" fill="#d8c98a" fill-opacity="0.05" stroke="#d8c98a" stroke-width="1.6"/>
-<polygon points="232.0,102.4 319.2,189.7 282.0,268.9 232.0,355.4 157.7,282.9 126.9,179.3" fill="#a79bc8" fill-opacity="0.05" stroke="#a79bc8" stroke-width="1.6"/>
-<polygon points="232.0,103.8 308.9,195.6 279.4,267.4 232.0,367.3 144.8,290.3 123.1,177.1" fill="#8caeaf" fill-opacity="0.05" stroke="#8caeaf" stroke-width="1.6"/>
-<polygon points="232.0,106.8 339.7,177.8 323.0,292.5 232.0,376.2 174.3,273.3 121.8,176.4" fill="#ee8f7d" fill-opacity="0.05" stroke="#ee8f7d" stroke-width="1.6"/>
-<polygon points="232.0,92.0 349.9,171.9 315.3,288.1 232.0,361.4 161.5,280.7 124.3,177.8" fill="#f8bb5c" fill-opacity="0.18" stroke="#f8bb5c" stroke-width="2.6"/>
+<polygon points="232.0,96.4 270.5,217.8 330.7,297.0 232.0,373.2 106.4,312.5 152.5,194.1" fill="#97c4cf" fill-opacity="0.05" stroke="#97c4cf" stroke-width="1.6"/>
+<polygon points="232.0,103.8 340.9,177.1 280.7,268.1 232.0,370.2 107.7,311.8 134.6,183.8" fill="#cf8e72" fill-opacity="0.05" stroke="#cf8e72" stroke-width="1.6"/>
+<polygon points="232.0,102.4 315.3,191.9 269.2,261.5 232.0,340.6 135.9,295.5 135.9,184.5" fill="#d8c98a" fill-opacity="0.05" stroke="#d8c98a" stroke-width="1.6"/>
+<polygon points="232.0,102.4 319.2,189.7 292.2,274.8 232.0,355.4 157.7,282.9 126.9,179.3" fill="#a79bc8" fill-opacity="0.05" stroke="#a79bc8" stroke-width="1.6"/>
+<polygon points="232.0,103.8 308.9,195.6 283.3,269.6 232.0,367.3 144.8,290.3 123.1,177.1" fill="#8caeaf" fill-opacity="0.05" stroke="#8caeaf" stroke-width="1.6"/>
+<polygon points="232.0,103.8 339.7,177.8 325.6,294.0 232.0,376.2 174.3,273.3 121.8,176.4" fill="#ee8f7d" fill-opacity="0.05" stroke="#ee8f7d" stroke-width="1.6"/>
+<polygon points="232.0,92.0 349.9,171.9 319.2,290.3 232.0,361.4 161.5,280.7 124.3,177.8" fill="#f8bb5c" fill-opacity="0.18" stroke="#f8bb5c" stroke-width="2.6"/>
 <rect x="468" y="68" width="492" height="352" fill="#2b2b2b" rx="4" stroke="#525558" stroke-width="1"/>
 <text x="500" y="92" fill="#b9babb" font-size="10.5" font-weight="700" text-anchor="start">Language</text>
 <text x="663" y="92" fill="#b9babb" font-size="10.5" font-weight="700" text-anchor="end">Avg</text>
@@ -34,54 +34,54 @@
 <text x="860" y="92" fill="#b9babb" font-size="10.5" font-weight="700" text-anchor="end">Compile</text>
 <text x="942" y="92" fill="#b9babb" font-size="10.5" font-weight="700" text-anchor="end">Ready</text>
 <line x1="480" y1="102" x2="948" y2="102" stroke="#3d3d3d" stroke-width="1"/>
-<rect x="484" y="123" width="10" height="10" fill="#cf8e72" rx="2"/>
-<text x="500" y="132" fill="#f3f5f6" font-size="11.5" font-weight="700">#1 Rust</text>
-<text x="663" y="132" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">8.0</text>
-<text x="726" y="132" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.2</text>
-<text x="790" y="132" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">8.5</text>
-<text x="860" y="132" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">4.2</text>
-<text x="942" y="132" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.7</text>
-<rect x="476" y="159" width="476" height="24" fill="#3e392e" rx="2"/>
-<rect x="476" y="159" width="3" height="24" fill="#f8bb5c" rx="1"/>
-<rect x="484" y="165" width="10" height="10" fill="#f8bb5c" rx="2"/>
-<text x="500" y="174" fill="#f8bb5c" font-size="11.5" font-weight="700">#2 PRPL</text>
-<text x="663" y="174" fill="#f8bb5c" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">8.0</text>
-<text x="726" y="174" fill="#f8bb5c" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">10.0</text>
-<text x="790" y="174" fill="#f8bb5c" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.2</text>
-<text x="860" y="174" fill="#f8bb5c" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">6.5</text>
-<text x="942" y="174" fill="#f8bb5c" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">5.5</text>
+<rect x="476" y="117" width="476" height="24" fill="#3e392e" rx="2"/>
+<rect x="476" y="117" width="3" height="24" fill="#f8bb5c" rx="1"/>
+<rect x="484" y="123" width="10" height="10" fill="#f8bb5c" rx="2"/>
+<text x="500" y="132" fill="#f8bb5c" font-size="11.5" font-weight="700">#1 PRPL</text>
+<text x="663" y="132" fill="#f8bb5c" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">8.0</text>
+<text x="726" y="132" fill="#f8bb5c" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">10.0</text>
+<text x="790" y="132" fill="#f8bb5c" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.2</text>
+<text x="860" y="132" fill="#f8bb5c" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">6.8</text>
+<text x="942" y="132" fill="#f8bb5c" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">5.5</text>
+<rect x="484" y="165" width="10" height="10" fill="#cf8e72" rx="2"/>
+<text x="500" y="174" fill="#f3f5f6" font-size="11.5" font-weight="500">#2 Rust</text>
+<text x="663" y="174" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.9</text>
+<text x="726" y="174" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.2</text>
+<text x="790" y="174" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">8.5</text>
+<text x="860" y="174" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">3.8</text>
+<text x="942" y="174" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.7</text>
 <rect x="484" y="207" width="10" height="10" fill="#ee8f7d" rx="2"/>
 <text x="500" y="216" fill="#f3f5f6" font-size="11.5" font-weight="500">#3 Blood</text>
-<text x="663" y="216" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.8</text>
-<text x="726" y="216" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.0</text>
+<text x="663" y="216" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.9</text>
+<text x="726" y="216" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.2</text>
 <text x="790" y="216" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">8.4</text>
-<text x="860" y="216" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.1</text>
+<text x="860" y="216" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.3</text>
 <text x="942" y="216" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">4.5</text>
 <rect x="484" y="249" width="10" height="10" fill="#97c4cf" rx="2"/>
 <text x="500" y="258" fill="#f3f5f6" font-size="11.5" font-weight="500">#4 C (GCC)</text>
-<text x="663" y="258" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.5</text>
-<text x="726" y="258" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.8</text>
+<text x="663" y="258" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.6</text>
+<text x="726" y="258" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.7</text>
 <text x="790" y="258" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">3.0</text>
-<text x="860" y="258" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.4</text>
+<text x="860" y="258" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.7</text>
 <text x="942" y="258" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.8</text>
 <rect x="484" y="291" width="10" height="10" fill="#8caeaf" rx="2"/>
 <text x="500" y="300" fill="#f3f5f6" font-size="11.5" font-weight="500">#5 Odin</text>
-<text x="663" y="300" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.1</text>
+<text x="663" y="300" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.2</text>
 <text x="726" y="300" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.2</text>
 <text x="790" y="300" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">6.0</text>
-<text x="860" y="300" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">3.7</text>
+<text x="860" y="300" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">4.0</text>
 <text x="942" y="300" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">6.8</text>
 <rect x="484" y="333" width="10" height="10" fill="#a79bc8" rx="2"/>
 <text x="500" y="342" fill="#f3f5f6" font-size="11.5" font-weight="500">#6 C3</text>
-<text x="663" y="342" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.0</text>
+<text x="663" y="342" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.1</text>
 <text x="726" y="342" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.3</text>
 <text x="790" y="342" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">6.8</text>
-<text x="860" y="342" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">3.9</text>
+<text x="860" y="342" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">4.7</text>
 <text x="942" y="342" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">5.8</text>
 <rect x="484" y="375" width="10" height="10" fill="#d8c98a" rx="2"/>
 <text x="500" y="384" fill="#f3f5f6" font-size="11.5" font-weight="500">#7 Zig</text>
-<text x="663" y="384" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">6.7</text>
-<text x="726" y="384" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.2</text>
+<text x="663" y="384" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">6.8</text>
+<text x="726" y="384" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">9.3</text>
 <text x="790" y="384" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">6.5</text>
 <text x="860" y="384" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">2.9</text>
 <text x="942" y="384" fill="#d3d6d5" font-size="11.5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">7.5</text>

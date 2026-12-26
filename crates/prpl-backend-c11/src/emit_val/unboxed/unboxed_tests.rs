@@ -614,12 +614,9 @@ fn statements_with_branches() -> Vec<PirStmt> {
     ]
 }
 
-#[test]
-fn test_emit_stmts_and_indent_exact() {
-    let mut env = BTreeMap::from([("s".to_owned(), UTy::Text), ("xs".to_owned(), UTy::IntList)]);
-    let sigs = BTreeMap::new();
-    let mut ctx = UEmitCtx {
-        sigs: &sigs,
+fn test_context(sigs: &BTreeMap<String, UnboxedSig>) -> UEmitCtx<'_> {
+    UEmitCtx {
+        sigs,
         ret: UTy::Int,
         has_mark: false,
         has_cd: true,
@@ -632,7 +629,14 @@ fn test_emit_stmts_and_indent_exact() {
         sym_loop_vars: BTreeMap::new(),
         restrict_vecs: BTreeSet::new(),
         var_bounds: BTreeMap::new(),
-    };
+    }
+}
+
+#[test]
+fn test_emit_stmts_and_indent_exact() {
+    let mut env = BTreeMap::from([("s".to_owned(), UTy::Text), ("xs".to_owned(), UTy::IntList)]);
+    let sigs = BTreeMap::new();
+    let mut ctx = test_context(&sigs);
     assert_eq!(ctx.fresh("t"), "_t1");
     assert_eq!(ctx.fresh("t"), "_t2");
 
@@ -655,21 +659,7 @@ fn test_emit_stmts_and_indent_exact() {
 fn test_emit_loops_indent_exact() {
     let mut env = BTreeMap::new();
     let sigs = BTreeMap::new();
-    let mut ctx = UEmitCtx {
-        sigs: &sigs,
-        ret: UTy::Int,
-        has_mark: false,
-        has_cd: true,
-        mut_scalars: Vec::new(),
-        tmp_id: 0,
-        declarations: String::new(),
-        mutated: BTreeSet::new(),
-        const_lens: BTreeMap::new(),
-        sym_lens: BTreeMap::new(),
-        sym_loop_vars: BTreeMap::new(),
-        restrict_vecs: BTreeSet::new(),
-        var_bounds: BTreeMap::new(),
-    };
+    let mut ctx = test_context(&sigs);
     let mut out = String::new();
     let loops = vec![
         PirStmt::ForRange {
@@ -705,21 +695,7 @@ fn test_emit_index_and_methods_exact() {
         ("ts".to_owned(), UTy::TextList),
     ]);
     let sigs = BTreeMap::new();
-    let mut ctx = UEmitCtx {
-        sigs: &sigs,
-        ret: UTy::Int,
-        has_mark: false,
-        has_cd: true,
-        mut_scalars: Vec::new(),
-        tmp_id: 0,
-        declarations: String::new(),
-        mutated: BTreeSet::new(),
-        const_lens: BTreeMap::new(),
-        sym_lens: BTreeMap::new(),
-        sym_loop_vars: BTreeMap::new(),
-        restrict_vecs: BTreeSet::new(),
-        var_bounds: BTreeMap::new(),
-    };
+    let mut ctx = test_context(&sigs);
     let text_idx = PirExpr::Index {
         line: 1,
         base: Box::new(var("ts")),
@@ -734,6 +710,19 @@ fn test_emit_index_and_methods_exact() {
         ty: Ty::Int,
     };
     assert_eq!(ctx.emit_expr(&int_idx, &env).1, UTy::Int);
+
+    // A zero divisor must reach the runtime fault handler even for a known numerator.
+    let (remainder, ty) = lists::emit_binary_expr(
+        &mut ctx,
+        BinOp::Rem,
+        &PirExpr::Int(7),
+        &PirExpr::Int(0),
+        19,
+        &env,
+    );
+    assert_eq!(ty, UTy::Int);
+    assert!(remainder.starts_with("prpl_rem_i64("), "{remainder}");
+    assert!(remainder.ends_with(", 19)"), "{remainder}");
 
     let method_checks = [
         ("text", "byte_len", vec![var("s")], ".len"),

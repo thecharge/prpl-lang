@@ -118,14 +118,18 @@ def attempt(cargo, args, predicted):
     return None
 
 
-def baseline_build(args):
-    # cargo-mutants builds one multi-package baseline before single-package workers.
-    if (args[:2] == ["nextest", "run"]
-            and sum(arg.startswith("--package=") for arg in args) > 1):
-        cpus = subprocess.check_output(["nproc"], text=True).strip()
-        flag = "--build-jobs" if "--no-run" in args else "--test-threads"
-        return [*args, flag, cpus]
-    return args
+def baseline_build(args, *, unmutated=False):
+    # There is only one build per group during the baseline. Its workers
+    # can share their slots until cargo-mutants starts editing source copies.
+    multi = sum(arg.startswith("--package=") for arg in args) > 1
+    if args[:2] != ["nextest", "run"] or not (multi or unmutated):
+        return args
+    cpus = os.environ.get("PRPL_MUTATION_CPUS") or subprocess.check_output(["nproc"], text=True).strip()
+    flag = "--build-jobs" if "--no-run" in args else "--test-threads"
+    policy = Path(__file__).resolve().with_name("mutation_nextest.toml")
+    old = f"--tool-config-file=prpl:{policy}"
+    new = f"--tool-config-file=prpl:{policy.with_name('mutation_baseline.toml')}"
+    return [*(new if arg == old else arg for arg in args), flag, cpus]
 
 
 def main(args):
@@ -133,7 +137,10 @@ def main(args):
     os.environ["CARGO"] = cargo
     hints = Path(os.environ.pop("PRPL_MUTATION_HINTS"))
     try:
-        predicted, record = select(args, json.loads(hints.read_bytes()), hints.parent)
+        index = json.loads(hints.read_bytes())
+        predicted, record = select(args, index, hints.parent)
+        if index and not predicted and not record:
+            args = baseline_build(args, unmutated=True)
         if predicted:
             status = attempt(cargo, args, predicted)
             if status is not None:
@@ -142,7 +149,7 @@ def main(args):
             return learn_failure(cargo, args, record)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         pass
-    os.execv(cargo, [cargo, *baseline_build(args)])
+    os.execv(cargo, [cargo, *args])
 
 
 if __name__ == "__main__":
