@@ -711,28 +711,28 @@ impl<'a> ValEmitter<'a> {
             });
         let zones = Self::needs_zone_data(module);
         let bits = (u16::from(data) * StdRuntimeFeatures::DATA)
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/plot"))
+            + (u16::from(imports.iter().any(|(path, _)| path == "std/plot"))
                 * StdRuntimeFeatures::PLOT)
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/integrate"))
+            + (u16::from(imports.iter().any(|(path, _)| path == "std/integrate"))
                 * StdRuntimeFeatures::INTEGRATE)
-            | ((u16::from(imports.iter().any(|(path, _)| path == "std/optimize"))
+            + (u16::from(imports.iter().any(|(path, _)| path == "std/optimize"))
                 * StdRuntimeFeatures::OPTIMIZE)
-                + (u16::from(
-                    imports
-                        .iter()
-                        .any(|(path, _)| path == "std/sort" || path == "std/search"),
-                ) * StdRuntimeFeatures::SORT_SEARCH))
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/bpe"))
+            + (u16::from(
+                imports
+                    .iter()
+                    .any(|(path, _)| path == "std/sort" || path == "std/search"),
+            ) * StdRuntimeFeatures::SORT_SEARCH)
+            + (u16::from(imports.iter().any(|(path, _)| path == "std/bpe"))
                 * StdRuntimeFeatures::BPE)
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/db"))
+            + (u16::from(imports.iter().any(|(path, _)| path == "std/db"))
                 * StdRuntimeFeatures::DB)
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/iso"))
+            + (u16::from(imports.iter().any(|(path, _)| path == "std/iso"))
                 * StdRuntimeFeatures::REGISTRY)
-            | (u16::from(zones) * StdRuntimeFeatures::ZONES)
-            | (u16::from(http) * StdRuntimeFeatures::HTTP)
-            | (u16::from(stage_rpc) * StdRuntimeFeatures::STAGE_RPC)
-            | (u16::from(regex_fs) * StdRuntimeFeatures::REGEX_FS)
-            | (u16::from(grep) * StdRuntimeFeatures::GREP);
+            + (u16::from(zones) * StdRuntimeFeatures::ZONES)
+            + (u16::from(http) * StdRuntimeFeatures::HTTP)
+            + (u16::from(stage_rpc) * StdRuntimeFeatures::STAGE_RPC)
+            + (u16::from(regex_fs) * StdRuntimeFeatures::REGEX_FS)
+            + (u16::from(grep) * StdRuntimeFeatures::GREP);
         StdRuntimeFeatures::from_bits(bits)
     }
 

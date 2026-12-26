@@ -46,9 +46,14 @@ fn parse_cluster_budget(dir: &Path) -> Option<u64> {
 }
 
 fn run_parallel<F: Fn(usize) + Sync>(len: usize, f: F) {
-    let workers = std::thread::available_parallelism()
-        .map_or(4, std::num::NonZeroUsize::get)
-        .min(len.max(1));
+    let cap = std::env::var("NEXTEST_TEST_THREADS")
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or_else(|| {
+            std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get)
+        });
+    let workers = cap.min(len.max(1));
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|s| {
         for _ in 0..workers {

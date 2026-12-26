@@ -982,4 +982,6 @@ impl UEmitCtx<'_> {
 }
 
 #[cfg(test)]
+mod alpha86_tests;
+#[cfg(test)]
 mod unboxed_tests;
