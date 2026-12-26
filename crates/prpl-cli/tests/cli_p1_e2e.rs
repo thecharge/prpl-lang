@@ -235,6 +235,30 @@ fn cli_p1_run_vm_exit_codes_and_analysis_commands() {
     assert!(prof_text.contains("EMPTY="));
 }
 
+fn check_lock_recovery(dir: &std::path::Path) {
+    // The four-character placeholder cannot be the package's API digest.
+    let path = dir.join("prpl.lock");
+    let stale = fs::read(&path).unwrap();
+    let rejected = Command::new(prpl_bin())
+        .args(["lock", "--check", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(rejected.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("E033"));
+    assert_eq!(fs::read(&path).unwrap(), stale);
+    let refreshed = Command::new(prpl_bin())
+        .args(["lock", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(refreshed.status.code(), Some(0));
+    assert_ne!(fs::read(&path).unwrap(), stale);
+    let lock_out = Command::new(prpl_bin())
+        .args(["lock", "--check", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(lock_out.status.code(), Some(0));
+}
+
 #[test]
 fn cli_p1_test_mutate_fuzz_version_lock_and_completions() {
     let dir = tempdir().unwrap();
@@ -300,11 +324,7 @@ fn cli_p1_test_mutate_fuzz_version_lock_and_completions() {
     assert_eq!(ver_out.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&ver_out.stdout).contains("\"1.2.3\""));
 
-    let lock_out = Command::new(prpl_bin())
-        .args(["lock", "--check", dir.path().to_str().unwrap()])
-        .output()
-        .unwrap();
-    assert_eq!(lock_out.status.code(), Some(0));
+    check_lock_recovery(dir.path());
 
     // Shell completions for bash, zsh, fish, powershell
     for shell in ["bash", "zsh", "fish", "powershell"] {

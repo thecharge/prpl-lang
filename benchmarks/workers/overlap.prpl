@@ -1,7 +1,7 @@
 fn checksum(id: int): int {
     @allow_mutation(`accumulate a checksum for this input`)
     let mut total = 0
-    for step in 0..10000 {
+    for step in 0..50000 {
         total = (total + step + id) % 65521
     }
     assert(id != -1, `rejected input`)

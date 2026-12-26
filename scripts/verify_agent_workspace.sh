@@ -13,6 +13,7 @@ bash examples/agent_workspace/build.sh "$1" "$work"
 python3 -B tests/hooks/test_workspace_terminal.py "$work/prpl-workspace" -v
 bash examples/agent_workspace/package.sh "$work"
 installed=$(mktemp -d "$work/install.XXXXXXXX")
+trap 'rm -rf -- "$installed"' EXIT
 tar -xzf "$work/prpl-workspace-linux-x86_64.tar.gz" -C "$installed"
 (cd "$installed/prpl-workspace" && sha256sum --check SHA256SUMS)
 python3 -B tests/hooks/test_workspace_terminal.py "$installed/prpl-workspace/prpl-workspace" \

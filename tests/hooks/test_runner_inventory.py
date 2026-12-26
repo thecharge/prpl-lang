@@ -5,6 +5,7 @@ from pathlib import Path
 from subprocess import CompletedProcess
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -25,6 +26,30 @@ class Inventory(unittest.TestCase):
                        "stdout": "yes\n", "stderr": "", "error": None, "fault_code": None,
                        "fault_line": None}],
         }
+
+    def test_scheduling_preserves_all_results_and_propagates_an_isolated_failure(self):
+        import verify_test_inventory as driver
+        first = driver.ISOLATED
+        other = ("ordinary", "main.prpl")
+        suites = {other: [self.case], first: [self.case]}
+        for fail in (True, False):
+            seen = []
+
+            def execute(candidate, key, cases):
+                seen.append(key)
+                if fail and key == first:
+                    raise ValueError("induced timeout")
+                return sum(c.runs for c in cases)
+
+            with patch.object(driver, "suite", execute):
+                if fail:
+                    with patch("sys.stderr"), self.assertRaisesRegex(
+                            ValueError, "1 failed suites: examples/yesterday"):
+                        driver.verify(None, suites)
+                else:
+                    self.assertEqual(driver.verify(None, suites), 200)
+            self.assertEqual(seen, [first, other])
+            self.assertEqual(len(suites), 2)
 
     def test_inventory_removal_and_recovery(self):
         original = catalog()

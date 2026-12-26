@@ -97,7 +97,7 @@ function checkLocal(count, key, rows) {
       assert.equal(rows.at(-1)[1], "Stopped");
       assert.ok(rows.at(-1)[2].includes("F001"));
     } else {
-      assert.deepEqual(JSON.parse(rows.at(-1)[2]), [2477, 12477, 22477, 32477, 42477, 52477]);
+      assert.deepEqual(JSON.parse(rows.at(-1)[2]), [30883, 15362, 65362, 49841, 34320, 18799]);
       const peak = Math.max(...rows.slice(0, -1).map(r => Number(r[2].match(/(\d+) active/)[1])));
       assert.equal(peak, key === "0" ? 3 : key === "1" ? 1 : 2);
     }

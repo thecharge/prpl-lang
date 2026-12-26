@@ -57,7 +57,7 @@ fn llvm_ty(ty: &Ty) -> Option<&'static str> {
 
 fn emit_params(f: &PirFn) -> Option<String> {
     let mut params_str = Vec::with_capacity(f.params.len());
-    for (idx, (name, ty)) in f.params.iter().enumerate() {
+    for (idx, (_, ty)) in f.params.iter().enumerate() {
         let lty = llvm_ty(ty)?;
         let is_ptr = lty == "ptr";
         let mut attrs = String::new();
@@ -72,7 +72,7 @@ fn emit_params(f: &PirFn) -> Option<String> {
                 let _ = write!(attrs, " align {align}");
             }
         }
-        params_str.push(format!("{lty}{attrs} %{name}"));
+        params_str.push(format!("{lty}{attrs} %arg.{idx}"));
     }
 
     Some(params_str.join(", "))
@@ -120,9 +120,9 @@ struct LlvmFnEmitter {
 impl LlvmFnEmitter {
     fn new(f: &PirFn) -> Self {
         let mut env = BTreeMap::new();
-        for (name, ty) in &f.params {
+        for (idx, (name, ty)) in f.params.iter().enumerate() {
             if let Some(lty) = llvm_ty(ty) {
-                env.insert(name.clone(), (format!("%{name}"), lty));
+                env.insert(name.clone(), (format!("%arg.{idx}"), lty));
             }
         }
         Self {
@@ -219,7 +219,7 @@ impl LlvmFnEmitter {
     fn emit_expr(&mut self, out: &mut String, expr: &PirExpr) -> Option<(String, &'static str)> {
         match expr {
             PirExpr::Int(n) => Some((n.to_string(), "i64")),
-            PirExpr::Float(v) => Some((format!("{v:?}"), "double")),
+            PirExpr::Float(v) => Some((format!("0x{:016X}", v.to_bits()), "double")),
             PirExpr::Bool(b) => Some((if *b { "true" } else { "false" }.to_owned(), "i1")),
             PirExpr::Var(name, _) => self.env.get(name).cloned(),
             PirExpr::Unary {
@@ -270,28 +270,35 @@ impl LlvmFnEmitter {
         ty: &Ty,
     ) -> Option<(String, &'static str)> {
         let (l, lty) = self.emit_expr(out, left)?;
-        let (r, _) = self.emit_expr(out, right)?;
+        let (r, rty) = self.emit_expr(out, right)?;
+        (lty == rty).then_some(())?;
         let dst = self.fresh();
         if lty == "double" {
-            return emit_float_bin(out, &dst, op, &l, &r);
+            let result = emit_float_bin(out, &dst, op, &l, &r)?;
+            return (llvm_ty(ty)? == result.1).then_some(result);
         }
-        let instr = match op {
-            BinOp::Add => ("add i64", "i64"),
-            BinOp::Sub => ("sub i64", "i64"),
-            BinOp::Mul => ("mul i64", "i64"),
-            BinOp::Eq => ("icmp eq i64", "i1"),
-            BinOp::Ne => ("icmp ne i64", "i1"),
-            BinOp::Lt => ("icmp slt i64", "i1"),
-            BinOp::Le => ("icmp sle i64", "i1"),
-            BinOp::Gt => ("icmp sgt i64", "i1"),
-            BinOp::Ge => ("icmp sge i64", "i1"),
-            BinOp::And => ("and i1", "i1"),
-            BinOp::Or => ("or i1", "i1"),
-            _ => return None,
-        };
-        let _ = writeln!(out, "  {dst} = {} {l}, {r}", instr.0);
-        Some((dst, llvm_ty(ty).unwrap_or(instr.1)))
+        let (instr, result) = integer_instruction(lty, op)?;
+        (llvm_ty(ty)? == result).then_some(())?;
+        let _ = writeln!(out, "  {dst} = {instr} {lty} {l}, {r}");
+        Some((dst, result))
     }
+}
+
+fn integer_instruction(lty: &str, op: BinOp) -> Option<(&'static str, &'static str)> {
+    Some(match (lty, op) {
+        ("i64", BinOp::Add) => ("add", "i64"),
+        ("i64", BinOp::Sub) => ("sub", "i64"),
+        ("i64", BinOp::Mul) => ("mul", "i64"),
+        ("i64" | "i1", BinOp::Eq) => ("icmp eq", "i1"),
+        ("i64" | "i1", BinOp::Ne) => ("icmp ne", "i1"),
+        ("i64", BinOp::Lt) => ("icmp slt", "i1"),
+        ("i64", BinOp::Le) => ("icmp sle", "i1"),
+        ("i64", BinOp::Gt) => ("icmp sgt", "i1"),
+        ("i64", BinOp::Ge) => ("icmp sge", "i1"),
+        ("i1", BinOp::And) => ("and", "i1"),
+        ("i1", BinOp::Or) => ("or", "i1"),
+        _ => return None,
+    })
 }
 
 fn emit_float_bin(
@@ -349,6 +356,210 @@ mod tests {
     }
 
     #[test]
+    fn typed_returns_and_branch_termination_are_required() {
+        let parsed = parse(
+            "fn choose(x: int): int { let y = x + 1\nif x < 0 { return x } else { return y } }\n",
+            "choose.prpl",
+        );
+        let checked = prpl_check::check_program(&parsed.program, "choose.prpl");
+        assert!(parsed.diags.is_empty() && checked.diags.is_empty());
+        let mut module = lower_program(&parsed.program, &checked);
+        let f = &mut module.functions[0];
+        let mut ir = String::new();
+        assert_eq!(emit_llvm_fn(&mut ir, f), Some(()));
+        assert_eq!(ir.matches("ret i64").count(), 2);
+        assert!(ir.contains("add i64 %arg.0, 1"));
+        assert!(!ir.contains("cont."));
+        f.body.clear();
+        assert!(!can_emit_llvm_fn(f));
+        f.body.push(PirStmt::Return(None));
+        assert!(!can_emit_llvm_fn(f));
+        f.ret = Ty::Void;
+        assert!(can_emit_llvm_fn(f));
+        f.body.clear();
+        assert!(can_emit_llvm_fn(f));
+        f.body.push(PirStmt::Return(Some(PirExpr::Int(1))));
+        assert!(!can_emit_llvm_fn(f));
+    }
+
+    #[test]
+    fn operators_require_matching_operands_and_results() {
+        let parsed = parse("fn id(x: int): int { return x }\n", "id.prpl");
+        let checked = prpl_check::check_program(&parsed.program, "id.prpl");
+        let module = lower_program(&parsed.program, &checked);
+        let mut emitter = LlvmFnEmitter::new(&module.functions[0]);
+        let int = PirExpr::Int(3);
+        let float = PirExpr::Float(3.0);
+        let flag = PirExpr::Bool(false);
+        for (lhs, rhs, op, ty) in [
+            (&int, &float, BinOp::Eq, Ty::Bool),
+            (&int, &int, BinOp::Add, Ty::Bool),
+            (&float, &float, BinOp::Add, Ty::Bool),
+            (&flag, &flag, BinOp::Add, Ty::Int),
+            (&int, &int, BinOp::And, Ty::Bool),
+        ] {
+            assert!(
+                emitter
+                    .emit_binary(&mut String::new(), op, lhs, rhs, &ty)
+                    .is_none()
+            );
+        }
+        for (operand, ty, ops) in [
+            (&int, Ty::Int, &[BinOp::Add, BinOp::Sub, BinOp::Mul][..]),
+            (
+                &int,
+                Ty::Bool,
+                &[
+                    BinOp::Eq,
+                    BinOp::Ne,
+                    BinOp::Lt,
+                    BinOp::Le,
+                    BinOp::Gt,
+                    BinOp::Ge,
+                ],
+            ),
+            (
+                &flag,
+                Ty::Bool,
+                &[BinOp::And, BinOp::Or, BinOp::Eq, BinOp::Ne],
+            ),
+        ] {
+            for op in ops {
+                let (_, actual) = emitter
+                    .emit_binary(&mut String::new(), *op, operand, operand, &ty)
+                    .unwrap();
+                assert_eq!(Some(actual), llvm_ty(&ty));
+            }
+        }
+    }
+
+    #[test]
+    fn signatures_and_branch_names_separate_distinct_programs() {
+        let parsed = parse("fn id(x: int): int { return x }\n", "id.prpl");
+        let checked = prpl_check::check_program(&parsed.program, "id.prpl");
+        let mut module = lower_program(&parsed.program, &checked);
+        let f = &mut module.functions[0];
+        assert_eq!(sanitize_sym("pkg.name_2"), "pkg_name_2");
+        for (element, expected) in [
+            (Ty::Int, Some("ptr")),
+            (Ty::Float, Some("ptr")),
+            (Ty::Text, None),
+        ] {
+            assert_eq!(llvm_ty(&Ty::List(Box::new(element))), expected);
+        }
+        let mut emitter = LlvmFnEmitter::new(f);
+        assert_ne!(emitter.fresh_lbl("then"), emitter.fresh_lbl("then"));
+        f.markers.is_cold = true;
+        let mut ir = String::new();
+        assert_eq!(emit_llvm_fn(&mut ir, f), Some(()));
+        assert!(ir.contains(" cold {"));
+        f.is_generator = true;
+        assert!(!can_emit_llvm_fn(f));
+        f.is_generator = false;
+        f.is_isolated = true;
+        assert!(!can_emit_llvm_fn(f));
+        f.is_isolated = false;
+        f.stage_name = Some("worker".into());
+        assert!(!can_emit_llvm_fn(f));
+    }
+
+    #[test]
+    fn floating_and_unary_operations_emit_the_requested_instruction() {
+        let parsed = parse("fn id(x: float): float { return x }\n", "id.prpl");
+        let checked = prpl_check::check_program(&parsed.program, "id.prpl");
+        let module = lower_program(&parsed.program, &checked);
+        let mut emitter = LlvmFnEmitter::new(&module.functions[0]);
+        for (op, operand, instruction) in [
+            (UnaryOp::Not, PirExpr::Bool(false), "xor i1 false, true"),
+            (
+                UnaryOp::Neg,
+                PirExpr::Float(1.0),
+                "fneg double 0x3FF0000000000000",
+            ),
+        ] {
+            let mut out = String::new();
+            emitter.emit_unary(&mut out, op, &operand).unwrap();
+            assert!(out.contains(instruction), "{out}");
+        }
+        for (op, instruction, result) in [
+            (BinOp::Add, "fadd", "double"),
+            (BinOp::Sub, "fsub", "double"),
+            (BinOp::Mul, "fmul", "double"),
+            (BinOp::Div, "fdiv", "double"),
+            (BinOp::Lt, "fcmp olt", "i1"),
+            (BinOp::Le, "fcmp ole", "i1"),
+            (BinOp::Gt, "fcmp ogt", "i1"),
+            (BinOp::Ge, "fcmp oge", "i1"),
+            (BinOp::Eq, "fcmp oeq", "i1"),
+            (BinOp::Ne, "fcmp one", "i1"),
+        ] {
+            let mut out = String::new();
+            let (_, ty) = emit_float_bin(&mut out, "%v", op, "%a", "%b").unwrap();
+            assert_eq!(ty, result);
+            assert_eq!(out, format!("  %v = {instruction} double %a, %b\n"));
+        }
+    }
+
+    #[test]
+    fn execute_typed_binary_expressions_and_keep_parameter_names_local() {
+        let source = concat!(
+            "fn same(a: bool, b: bool): bool { return a == b }\n",
+            "fn different(a: bool, b: bool): bool { return a != b }\n",
+            "fn above(x: float): bool { return x > 0.00000003 }\n",
+            "fn plus(entry: int, t0: int): int { return entry + t0 }\n",
+        );
+        let parsed = parse(source, "typed.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let checked = prpl_check::check_program(&parsed.program, "typed.prpl");
+        assert!(checked.diags.is_empty(), "{:?}", checked.diags);
+        let module = lower_program(&parsed.program, &checked);
+        assert!(module.functions.iter().all(can_emit_llvm_fn));
+        let ir = emit_typed_llvm_ir(&module, None);
+        let dir = tempfile::tempdir().unwrap();
+        let ll = dir.path().join("typed.ll");
+        let harness = dir.path().join("caller.c");
+        let program = dir
+            .path()
+            .join("caller")
+            .with_extension(std::env::consts::EXE_EXTENSION);
+        std::fs::write(&ll, &ir).unwrap();
+        std::fs::write(
+            &harness,
+            r"
+#include <stdbool.h>
+#include <stdint.h>
+extern bool prpl_llvm_same(bool, bool);
+extern bool prpl_llvm_different(bool, bool);
+extern bool prpl_llvm_above(double);
+extern int64_t prpl_llvm_plus(int64_t, int64_t);
+int main(void) {
+    for (int a = 0; a <= 1; ++a) {
+        for (int b = 0; b <= 1; ++b) {
+            if (prpl_llvm_same(a, b) != (a == b)) return 1;
+            if (prpl_llvm_different(a, b) != (a != b)) return 2;
+        }
+    }
+    if (prpl_llvm_above(3e-8) || !prpl_llvm_above(3.1e-8)) return 3;
+    return prpl_llvm_plus(38, 4) == 42 ? 0 : 4;
+}
+",
+        )
+        .unwrap();
+        let status = prpl_backend::toolchain::command("zig")
+            .unwrap()
+            .args(["cc", "-Wno-override-module"])
+            .arg(ll)
+            .arg(harness)
+            .arg("-o")
+            .arg(&program)
+            .status()
+            .unwrap();
+        assert!(status.success(), "invalid LLVM IR:\n{ir}");
+        let execution = std::process::Command::new(program).status().unwrap();
+        assert!(execution.success(), "typed operations failed: {execution}");
+    }
+
+    #[test]
     fn emits_valid_llvm_ir_with_markers_and_compiles_with_zig_cc() {
         let src = concat!(
             "@hot @pure @noalias @align(64)\n",
@@ -361,8 +572,8 @@ mod tests {
         let checked = prpl_check::check_program(&parsed.program, "hot.prpl");
         let pir = lower_program(&parsed.program, &checked);
         let ir = emit_typed_llvm_ir(&pir, None);
-        assert!(ir.contains("define i64 @prpl_llvm_abs_i64(i64 %x) nounwind memory(none) hot"));
-        assert!(ir.contains("icmp slt i64 %x, 0"));
+        assert!(ir.contains("define i64 @prpl_llvm_abs_i64(i64 %arg.0) nounwind memory(none) hot"));
+        assert!(ir.contains("icmp slt i64 %arg.0, 0"));
 
         // Verify with embedded LLVM 19 (`zig cc -c`) when available.
         if let Ok(dir) = tempfile::tempdir() {

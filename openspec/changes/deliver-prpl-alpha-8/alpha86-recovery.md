@@ -256,3 +256,167 @@ Seven new integration tests check the actual error codes, file positions, causes
 repair instructions and replay information for package and test failures.
 All seven passed with `cargo test --locked -p prpl-diag --test failure_reports`.
 This targeted result does not replace a fresh workspace measurement.
+
+## Findings after bb1742cd
+
+The two-group qualification on bb1742cd passed both baselines. C11 and related packages
+took 156 s to build and 352 s for 410 tests. CLI and related packages took 187 s to
+build and 512 s for 582 tests. The built-in catalog alone took 510 s. Temporary
+compilation in three more C11 copies took 208–219 s each. Two compiler workers
+selected a historical sanitizer test that recompiles the conformance suite. The first
+of those two was still running after 410 s.
+
+The supervisor stopped this campaign after 1,189.297 s including cleanup. It completed
+311 of 950 mutations, caught 290, could not build 19 and missed two. There was no
+result for 639. This is fewer completions than in the previous 349/962 run.
+The two schedules had different inputs and competing work. The cleanup left no
+private mutation folder. The machine had nearly exhausted its swap space. Do not
+repeat that eight-worker schedule under the same load.
+
+Both missed changes replaced the text from `vm_budget`. The eighth diagnostics
+test requires both quantities and units. A runner test checks that only the matching
+step or time limit has the combined message. A different fault code, time limit or
+message stays distinct. The focused regression and all eight diagnostics tests passed.
+
+The catalog now assigns each example once to at most four workers. Each execution
+still creates a private workspace and cache. Results are collected by index.
+The test still checks the executable digest before and after the entire inventory,
+the rejected cases, output and documentation. The [nextest thread budget](https://nexte.st/docs/configuration/threads-required/)
+reserves its slots during baseline runs. Local unit tests now precede expensive
+historical conformance hints when present. An inconclusive prediction still
+requires the full package. All 35 scheduling, history, package and qualification
+tests passed. The larger campaign remains a separate requirement.
+
+### Additional compiler review
+
+The direct LLVM library accepted four examples that Zig rejected after lowering.
+Boolean equality used 64-bit operands for a one-bit value. A small float rendered
+as `3e-8` was rejected as an integer. The names `entry` and `t0` collided with
+a label and a register. The emitter now uses positional names, exact floating-point
+bits and matching operand and result types. See the [LLVM language reference](https://llvm.org/docs/LangRef.html).
+A linked C caller checks all Boolean combinations, a decimal boundary and a sum.
+The normal CLI C-to-LLVM path uses separate code.
+
+An isolated diagnostic used `cargo mutants --Zmutate-file`, one fresh Rust test
+executable per edit, and the same dependency libraries. The initial local tests
+caught 94/116. After checking signature exclusions, labels, floating instructions
+and unary operations, the isolated run caught all 116. Seven LLVM unit tests passed
+in the real workspace. This diagnostic is independent of the release campaign.
+
+The VM gave false for `0.0 == -0.0`. Both native modes gave true. The fix shares
+the VM set comparison key across scalar floats, packed lists and quantities. It
+keeps NaN normalization and the original stored bits for ordering. Tests check
+unit identity, set membership, both signs, nonzero values and total ordering.
+All four end-to-end regression groups passed in the debug compiler. Remaining
+cross-platform behavior, including NaN comparisons across all targets, is open.
+
+## 27 December follow-up
+
+A longer developer review exposed a wrong completion mark on PKG8 (task 1.254).
+The debug review stopped after 64 minutes 42 seconds in `test_project_rules.py`.
+Release CLI `09612b16` reproduced all 28 failed assertions. Fourteen were accepted edits to
+the application itself, from both the member and workspace directories. The other fourteen
+were a leftover output after a build should have failed. The earlier test reused a single
+output path. The app had no dependent package. Its public API did not change.
+The lock recorded that API and dependency trees. It never checked the app body.
+
+The workspace now records a separate `source_sha256` for each named member's manifest
+and package-local PRPL files, including tests. Both ordinary commands and frozen resolution
+check the root list. Keep the public API fingerprint separate. Generated files such as
+the build trace do not count as member source. The root lock takes precedence over a stale
+member lock. Older workspaces must run `prpl lock` once. The new optional field in
+`LockedRoot` means external Rust callers constructing it directly must provide that field.
+The checks cover the package loader's source set. They do not cover every possible external input.
+
+All four workspace tests passed with the replacement in debug and release builds.
+The regression changes a private operation, requires refusal, refreshes the lock and
+verifies the new value. The original matrix still requires E033 for all 42 edited cases.
+The Rust test uses a workspace without any dependencies. It checks the source digest
+against a separate tree hash and distinguishes a test file from build output.
+All 61 package tests passed. Seven LLVM tests passed after extracting integer instruction selection.
+The superseded review also passed 6 package, 7 observability, 8 storage and 2 size tests
+in separate invocations. Its differential tests passed 12 seeds and GEMM.
+
+### Run isolation and cleanup
+
+The earlier coverage run took 1,189.770 seconds. Diagnostics reached 2,802/3,198 lines (87.62%).
+The input check found a change before completion. It withheld the receipt but exited zero.
+Such a change now fails the stage. A new test changes an input during execution, checks that
+neither version has a receipt, then requires a stable rerun. All three stage cache tests passed.
+A fresh full run is required. The ad hoc LLVM mutation screen above predates the refactor.
+
+Removed 55 MiB of stale test binaries, generated screenshots and intermediate files.
+An unused cache from the reverted compiler-cache experiment accounted for another 4,924,387,328
+bytes of observed free space. Eleven terminal packaging folders and eleven temporary installations
+accounted for about 290 MiB. All 22 passed manifest checks before removal. The scripts now remove
+their own temporary folders on exit. The household browser test cleaned up after an induced
+compiler failure and a successful run. Explicit archive screenshots go to the delivery directory.
+
+### Replacement release build
+
+The superseded `09612b16` compiler had matching builds and archives. Its seven-language run
+finished in 964.434 seconds. Neither this run nor any earlier timing qualifies the correction.
+The replacement clean pair took 214.416 seconds combined under load. Both SHA-256 values were
+`4b4e02160ef51daf57483a6395684e47ab8f02c500157a61d5824dacd86887e3`.
+Both files compared equal. All four regression groups passed. The initial review of this change
+used debug compiler `3870c55cbd23b536750a495c8e21adbc9fbafc6a235f99f9c107ee60c4e83746`.
+
+### Assurance follow-up
+
+Both Linux archives had SHA-256
+`532940a731b2734991adc8b7ae1409a3c7bdd35524a68d21750fea8e8dc155aa`.
+The installation and command tests passed in 530.257 seconds including both package builds.
+The task runner still had digest `daa6f7c8` and passed five tests. All eight catalog checks passed
+in 155.09 seconds. The terminal installation passed 21 direct and five installed checks with
+a fresh build of its private dependencies in RAM. The whole terminal check took 616.600 seconds.
+It left no staging folders after success. An induced packaging failure also left no stage.
+
+The matching compiler passed the regression groups, 816 scalar cases on each of five targets,
+20 recording checks and four math evidence tests. The GPU evidence uses a software adapter.
+Increasing the worker demo from 10,000 to 50,000 samples allowed observable overlap in the
+recording. Measured peaks were 1, 2, 3 and 2 for the retry. The browser still checks actual
+overlap. A larger workload can still hit a step limit. Formal checks passed in 47.496 seconds
+including seven arithmetic tests, 16 solver checks, 13 IR cases, eight paired solver queries
+and three Quint specifications.
+
+A test child cleared its environment and wrote an instrumented profile directly to the package
+directory. Two previous profiles matched the two earlier coverage runs. These files changed
+the coverage inputs. The third run stopped for repair. The child now preserves only the LLVM
+profile path alongside its synthetic fixture. The test-only source is excluded from release builds.
+The stale profiles were removed. The next coverage run must pass with unchanged inputs.
+
+The first review of the corrected workspace ran 129 suites with one failure. In the debug VM,
+the blank-frame example passed on tree and exceeded its limit on slab while six workers competed.
+The same VM cases passed in 66.687 s on that debug executable and 46.719 s on release separately.
+The inventory now starts the whole affected suite before the other workers, and consumes every
+future through the same checks. A forced failure and recovery verify rejection and trial totals.
+All six runner inventory tests passed. No budget or assertion changed. The new review uses
+`7966155deab88ca29649d599d4785efae4e92a5d889f466bce2b79ecfc515182`.
+
+### Candidate checks before the next campaign
+
+The fourth coverage attempt found an old CLI test accepting the literal `0000` for the
+package API hash. The corrected test requires E033 and unchanged bytes before regeneration,
+then checks the resulting real lock with the original success assertion.
+All 23 tests in the three affected CLI integration suites passed.
+The subsequent review verified 1,061 trials in each of four engine and memory combinations
+across 129 suites, including the scheduled search example. This is one part of the full review.
+
+The [comparison](../../../lang-bench-360/RESULTS_TABLE.md) took 1,237.541 seconds for
+seven languages, six workloads and both variants. All 84 rows have verified full-size results.
+The raw file contains 252 correctness checks and 1,120 timings. The host also ran other checks.
+The report and site have identical raw data. All 12 harness and three comparison tests passed.
+A stale chart failed the comparison before site regeneration, as expected.
+
+The cleanup change invalidated the terminal source receipt. The installed client was repackaged
+using the current PRPL build and the local libghostty-vt 1.1.0 library. Five installation tests
+passed. Each of four new scripted replays timed 160 prompts. At 80 columns, p99 was 20.17 and
+17.54 ms for one and four peers. At 160 columns, it was 18.61 and 16.56 ms. No live agent ran.
+The report and its source archive passed three data checks and keyboard navigation at three widths.
+
+The fresh site has 747 files, zero broken links, 78 Markdown documents and 36 IDE projects.
+All 90 pages passed layout tests at three widths at 100% and 200% zoom. All 22 browser tests
+passed with no skips. Book and replay tests passed. The browser JIT still rejects unsupported lessons.
+All 11 strict OpenSpec validations, staged-input controls, formal cases and targeted local publication
+checks are separate from rehearsal. Complete coverage, the full developer review, the timed mutation
+campaign, the distribution rehearsal and public release still require final evidence.

@@ -44,6 +44,52 @@ pub struct LockedRoot {
     pub version: String,
     /// Deterministic SHA-256 of exported public API surface.
     pub api_sha256: String,
+    /// Workspace member manifest and local PRPL files, including private bodies and tests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_sha256: Option<String>,
+}
+
+/// Record the same package inputs for the workspace lock and command checks.
+pub fn workspace_roots(ws: &crate::LoadedWorkspace) -> crate::PkgResult<Vec<LockedRoot>> {
+    let mut roots = Vec::new();
+    for member in ws.members.values() {
+        if let Some(pkg) = &member.manifest.package {
+            let (loaded, _) = crate::load_package(&member.dir, &pkg.name, false);
+            let surface = crate::extract_api_surface(&loaded, &member.manifest);
+            roots.push(LockedRoot {
+                name: pkg.name.clone(),
+                version: pkg.version.clone(),
+                api_sha256: surface.api_sha256(),
+                source_sha256: Some(member_digest(&member.dir)?),
+            });
+        }
+    }
+    Ok(roots)
+}
+
+// Match the loader's package directory. Builds may add binaries or trace files beside the source.
+fn member_digest(dir: &Path) -> crate::PkgResult<String> {
+    let mut diags = Vec::new();
+    let mut names = crate::loader::collect_prpl_filenames(dir, &mut diags);
+    if let Some(err) = diags.pop() {
+        return Err(Box::new(err));
+    }
+    names.push(prpl_constants::MANIFEST_FILE.to_owned());
+    names.sort();
+    let mut digest = Sha256::new();
+    for name in names {
+        let bytes = std::fs::read(dir.join(&name)).map_err(|_| {
+            Box::new(prpl_diag::dependencies::unreadable_hash_file(
+                name.clone(),
+                1,
+            ))
+        })?;
+        digest.update(name.as_bytes());
+        digest.update([0]);
+        digest.update((bytes.len() as u64).to_le_bytes());
+        digest.update(bytes);
+    }
+    Ok(format!("{:x}", digest.finalize()))
 }
 
 /// Source provenance inside `prpl.lock`.
@@ -299,6 +345,9 @@ pub fn verify_frozen_lockfile(
     file: &str,
 ) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
+    if lockfile.root != expected.root {
+        diags.push(prpl_diag::lockfile::workspace_roots(file));
+    }
     let cur_map: BTreeMap<&str, &LockedPackage> = lockfile
         .package
         .iter()

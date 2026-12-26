@@ -53,3 +53,48 @@ fn unavailable_tree_input_cannot_silently_pass_lock_validation() {
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].code, prpl_diag::code::E033);
 }
+
+#[test]
+fn lock_checks_a_workspace_member_even_without_dependencies() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let app = root.join("app");
+    fs::create_dir(&app).unwrap();
+    let workspace = toml::toml! { [workspace] members = ["app"] };
+    fs::write(root.join("pkg.toml"), toml::to_string(&workspace).unwrap()).unwrap();
+    let manifest = prpl_test_support::ManifestBuilder::new("app", "1.0.0")
+        .level(2)
+        .build_toml();
+    fs::write(app.join("pkg.toml"), manifest).unwrap();
+    let source = app.join("main.prpl");
+    fs::write(&source, "print(1)\n").unwrap();
+    let ws = crate::load_workspace(root).unwrap();
+    let roots = crate::lockfile::workspace_roots(&ws).unwrap();
+    assert_eq!(roots.len(), 1);
+    assert_eq!(roots[0].name, "app");
+    assert_eq!(roots[0].version, "1.0.0");
+    assert_eq!(
+        roots[0].source_sha256.as_deref(),
+        Some(crate::fetch::hash_tree_sha256(&app).unwrap().as_str())
+    );
+    let lock = crate::Lockfile {
+        lockfile_version: crate::LOCKFILE_VERSION,
+        prpl_toolchain: ">=1.0".into(),
+        root: roots,
+        package: vec![],
+    };
+    fs::write(root.join("prpl.lock"), lock.to_canonical_toml().unwrap()).unwrap();
+    let check = || {
+        let mut errors = Vec::new();
+        check_lockfile(&app, "main.prpl", &mut errors);
+        errors.into_iter().map(|d| d.code).collect::<Vec<_>>()
+    };
+    fs::write(app.join("binary"), "output").unwrap();
+    assert!(check().is_empty());
+    fs::write(&source, "print(2)\n").unwrap();
+    assert_eq!(check(), [prpl_diag::code::E033]);
+    fs::write(&source, "print(1)\n").unwrap();
+    assert!(check().is_empty());
+    fs::write(app.join("main_test.prpl"), "test `ok` { assert(true) }").unwrap();
+    assert_eq!(check(), [prpl_diag::code::E033]);
+}

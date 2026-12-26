@@ -147,20 +147,20 @@
       </div>
       <ul class="lab-kpi-grid" aria-label="PRPL optimized medians"><li><a class="lab-kpi-card" href="#language-comparison">
         <span class="lab-kpi-kicker">W1 · NDJSON ingest</span>
-        <strong class="lab-kpi-val">55.35 ms</strong>
-        <span class="lab-kpi-sub">10933.82 MiB/s · 1.12 MiB RSS</span>
+        <strong class="lab-kpi-val">71.16 ms</strong>
+        <span class="lab-kpi-sub">8504.42 MiB/s · 1.00 MiB RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
         <span class="lab-kpi-kicker">W2 · Signal pipeline</span>
-        <strong class="lab-kpi-val">20.26 ms</strong>
-        <span class="lab-kpi-sub">98.72 Mev/s · 0.31 MiB RSS</span>
+        <strong class="lab-kpi-val">22.73 ms</strong>
+        <span class="lab-kpi-sub">87.99 Mev/s · 0.32 MiB RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
         <span class="lab-kpi-kicker">W5 · CLI startup</span>
-        <strong class="lab-kpi-val">0.27 ms</strong>
-        <span class="lab-kpi-sub">3717.47 inv/s · 0.32 MiB RSS</span>
+        <strong class="lab-kpi-val">0.35 ms</strong>
+        <span class="lab-kpi-sub">2873.56 inv/s · 0.25 MiB RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
         <span class="lab-kpi-kicker">W6 · Image radix sort</span>
-        <strong class="lab-kpi-val">11.12 ms</strong>
-        <span class="lab-kpi-sub">89.93 Mpx/s · 15.00 MiB RSS</span>
+        <strong class="lab-kpi-val">23.60 ms</strong>
+        <span class="lab-kpi-sub">42.37 Mpx/s · 15.12 MiB RSS</span>
       </a></li></ul>
     </header>
     <nav class="lab-links" aria-label="Performance Lab sections">
@@ -869,24 +869,24 @@ curl --noproxy '*' http://127.0.0.1:18082/ping</code></pre>
     <p>Each bar shows the 99th percentile on a 25 ms scale. Only one key took longer than this value in each run.
     Open a result to see the median and slowest key.</p>
     <div class="terminal-grid"><details>
-    <summary>80 × 24 · 1 peer<strong>16.26 ms p99</strong>
-    <span aria-hidden="true"><i style="width:65.0207%"></i></span></summary>
-    <p>Median 15.57 ms. Slowest key 16.28 ms.</p>
+    <summary>80 × 24 · 1 peer<strong>20.17 ms p99</strong>
+    <span aria-hidden="true"><i style="width:80.6697%"></i></span></summary>
+    <p>Median 13.93 ms. Slowest key 22.78 ms.</p>
     <p>All 100,000 tool events arrived. The peer received the final prompt intact.</p>
     </details><details>
-    <summary>80 × 24 · 4 peers<strong>16.19 ms p99</strong>
-    <span aria-hidden="true"><i style="width:64.7689%"></i></span></summary>
-    <p>Median 15.57 ms. Slowest key 16.85 ms.</p>
+    <summary>80 × 24 · 4 peers<strong>17.54 ms p99</strong>
+    <span aria-hidden="true"><i style="width:70.1548%"></i></span></summary>
+    <p>Median 10.02 ms. Slowest key 18.01 ms.</p>
     <p>All 400,000 tool events arrived. The peer received the final prompt intact.</p>
     </details><details>
-    <summary>160 × 50 · 1 peer<strong>16.28 ms p99</strong>
-    <span aria-hidden="true"><i style="width:65.1298%"></i></span></summary>
-    <p>Median 15.56 ms. Slowest key 16.45 ms.</p>
+    <summary>160 × 50 · 1 peer<strong>18.61 ms p99</strong>
+    <span aria-hidden="true"><i style="width:74.4504%"></i></span></summary>
+    <p>Median 14.71 ms. Slowest key 18.85 ms.</p>
     <p>All 100,000 tool events arrived. The peer received the final prompt intact.</p>
     </details><details>
-    <summary>160 × 50 · 4 peers<strong>16.35 ms p99</strong>
-    <span aria-hidden="true"><i style="width:65.4167%"></i></span></summary>
-    <p>Median 15.63 ms. Slowest key 16.62 ms.</p>
+    <summary>160 × 50 · 4 peers<strong>16.56 ms p99</strong>
+    <span aria-hidden="true"><i style="width:66.2257%"></i></span></summary>
+    <p>Median 15.53 ms. Slowest key 16.62 ms.</p>
     <p>All 400,000 tool events arrived. The peer received the final prompt intact.</p>
     </details></div>
     <p><a href="examples/README.html#agent-workspace">Run the terminal</a> ·

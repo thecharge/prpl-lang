@@ -129,16 +129,8 @@ fn resolve_local_lockfile(
                     .unwrap_or_else(|| prpl_diag::workspace::unreadable_members("pkg.toml")),
             )
         })?;
+        roots = prpl_pkg::lockfile::workspace_roots(&ws)?;
         for member in ws.members.values() {
-            if let Some(pkg) = &member.manifest.package {
-                let (loaded, _) = load_package(&member.dir, &pkg.name, false);
-                let surface = extract_api_surface(&loaded, &member.manifest);
-                roots.push(LockedRoot {
-                    name: pkg.name.clone(),
-                    version: pkg.version.clone(),
-                    api_sha256: surface.api_sha256(),
-                });
-            }
             collect_locked_deps(
                 dir,
                 &member.dir,
@@ -158,6 +150,7 @@ fn resolve_local_lockfile(
                 name: pkg.name.clone(),
                 version: pkg.version.clone(),
                 api_sha256: surface.api_sha256(),
+                source_sha256: None,
             });
         }
         collect_locked_deps(

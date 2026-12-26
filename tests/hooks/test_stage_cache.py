@@ -67,6 +67,27 @@ class StageCacheTests(unittest.TestCase):
             self.assertEqual(stage_cache.run_cached(stage, [str(work)], cmd), 0)
             self.assertEqual(marker.read_text(), "xxxxx")
 
+    def test_input_change_during_execution_fails_and_requires_a_clean_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            source = work / "input"
+            source.write_text("before")
+            command = [sys.executable, "-c",
+                       "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text('after')", str(source)]
+            stage = "test-drift"
+            original = stage_cache.CACHE
+            self.addCleanup(setattr, stage_cache, "CACHE", original)
+            stage_cache.CACHE = work / "cache"
+            inputs = [str(source)]
+            before, _ = stage_cache.stage_key(stage, inputs, command)
+            self.assertNotEqual(stage_cache.run_cached(stage, inputs, command), 0)
+            after, _ = stage_cache.stage_key(stage, inputs, command)
+            self.assertNotEqual(before, after)
+            for key in (before, after):
+                self.assertIsNone(stage_cache.try_reuse(stage, key))
+            self.assertEqual(stage_cache.run_cached(stage, inputs, command), 0)
+            self.assertIsNotNone(stage_cache.try_reuse(stage, after))
+
     def test_compiler_path_normalization_hits_cache_across_temp_dirs(self):
         with tempfile.TemporaryDirectory(dir=ROOT / "target") as tmp:
             work = Path(tmp) / "in"

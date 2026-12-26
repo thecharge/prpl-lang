@@ -39,6 +39,7 @@ fn lockfile_for_fetched(identity: &str, version: &str, fetched: &FetchedDep) -> 
             name: "app".to_owned(),
             version: "1.0.0".to_owned(),
             api_sha256: "aa".repeat(32),
+            source_sha256: None,
         }],
         package: vec![LockedPackage {
             identity: identity.to_owned(),

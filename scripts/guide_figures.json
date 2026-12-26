@@ -56,7 +56,7 @@
     "diagram": "9839e48ce81d899a28ab9c1d95a2223bb34078dcff00beacb0b1fd125bdec447",
     "sources": {
       "crates/prpl-config/templates/builtin-guide.md.in": "93fbb1ea5bc82f8f0d11bcbd14e089ec6f38bc3e4de57a309fe9a1e03fcca6de",
-      "crates/prpl-cli/tests/builtin_reference.rs": "58df1a3563560f9ef21010cf4af13531270ce4a45d6e44fee64a76b38346d231"
+      "crates/prpl-cli/tests/builtin_reference.rs": "8ecb63674761928daa55b36db05f10a86346c518564f8787bafd6fb98b550f8e"
     }
   },
   "targets-and-os": {

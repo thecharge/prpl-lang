@@ -90,8 +90,8 @@ def run_cached(stage, inputs, command, compiler=None, no_cache=False):
     # Recompute key after execution to guarantee inputs did not drift mid-stage.
     after_key, after_count = stage_key(stage, inputs, command, compiler)
     if after_key != key:
-        print(f"[stage-cache SKIP] {stage}: inputs changed during execution", file=sys.stderr)
-        return 0
+        print(f"[stage-cache FAIL] {stage}: inputs changed during execution", file=sys.stderr)
+        return 1
     seal(
         receipt_path(stage, key),
         f"stage-cache:{stage}",

@@ -146,6 +146,15 @@ pub enum Value {
     Stream(Box<StreamOp>),
 }
 
+// Normalize only the comparison key. Ordering, output and arithmetic keep the stored bits.
+fn float_key(x: f64) -> u64 {
+    if x == 0.0 {
+        0
+    } else {
+        canonicalize_nan(x).to_bits()
+    }
+}
+
 impl Value {
     fn equal_list(&self, other: &Self) -> bool {
         match (self, other) {
@@ -153,9 +162,9 @@ impl Value {
             (Self::InputList(a), Self::InputList(b)) => a == b,
             (Self::FloatList(a), Self::FloatList(b)) => {
                 a.len() == b.len()
-                    && a.iter().zip(b.iter()).all(|(x, y)| {
-                        canonicalize_nan(*x).to_bits() == canonicalize_nan(*y).to_bits()
-                    })
+                    && a.iter()
+                        .zip(b.iter())
+                        .all(|(x, y)| float_key(*x) == float_key(*y))
             }
             (Self::InputList(_) | Self::FloatList(_), _)
             | (_, Self::InputList(_) | Self::FloatList(_)) => {
@@ -264,12 +273,10 @@ impl PartialEq for Value {
             (Self::Unsigned(a), Self::Unsigned(b)) => a == b,
             (Self::Wide(a), Self::Wide(b)) => a == b,
             (Self::Int(a), Self::Int(b)) => a == b,
-            (Self::Float(a), Self::Float(b)) => {
-                canonicalize_nan(*a).to_bits() == canonicalize_nan(*b).to_bits()
-            }
+            (Self::Float(a), Self::Float(b)) => float_key(*a) == float_key(*b),
             (Self::Decimal(a), Self::Decimal(b)) => prpl_stdlib::decimal::cmp(a, b) == Ok(0),
             (Self::Quantity(a, ua), Self::Quantity(b, ub)) => {
-                canonicalize_nan(*a).to_bits() == canonicalize_nan(*b).to_bits() && ua == ub
+                float_key(*a) == float_key(*b) && ua == ub
             }
             (Self::Bool(a), Self::Bool(b)) => a == b,
             (Self::Text(a) | Self::JsonText(a), Self::Text(b) | Self::JsonText(b)) => a == b,
@@ -503,4 +510,28 @@ fn debugger_distinguishes_named_enums_handles_and_callable_values() {
         line: 1,
     };
     assert_eq!(Value::Stream(Box::new(stream)).debugger_type(), "stream");
+}
+
+#[test]
+fn float_equality_matches_set_membership_without_changing_sort_order() {
+    use crate::float_row::FloatRow;
+    let packed = |x| Value::FloatList(FloatRow::plain(vec![x]).into());
+    let amount = |x, unit: &str| Value::Quantity(x, BTreeMap::from([(unit.into(), 1)]));
+    for (x, y, equal) in [
+        (0.0, -0.0, true),
+        (f64::NAN, -f64::NAN, true),
+        (1.0, 1.0, true),
+        (0.0, 1.0, false),
+        (1.0, -1.0, false),
+    ] {
+        let a = Value::Float(x);
+        let b = Value::Float(y);
+        assert_eq!(a == b, equal);
+        assert_eq!(sets::contains(std::slice::from_ref(&a), &b), equal);
+        assert_eq!(packed(x) == packed(y), equal);
+        assert_eq!(packed(x) == Value::List(vec![b]), equal);
+        assert_eq!(amount(x, "m") == amount(y, "m"), equal);
+        assert_ne!(amount(x, "m"), amount(y, "s"));
+    }
+    assert!(prpl_stdlib::total_cmp_f64(-0.0, 0.0).is_lt());
 }

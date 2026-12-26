@@ -121,7 +121,7 @@ def workers(key, run):
             raise ValueError("expected cancellation without a published result")
         events.append((7, "Stopped", "F001 · No result list was printed."))
         return events
-    values = [(sum(range(10000)) + 10000*i) % 65521 for i in range(6)]
+    values = [(sum(range(50000)) + 50000*i) % 65521 for i in range(6)]
     if failed or seen != set(range(6)) or run["code"] or run["out"] != f"{values}\n":
         raise ValueError("incorrect ordered results")
     if peak > width:

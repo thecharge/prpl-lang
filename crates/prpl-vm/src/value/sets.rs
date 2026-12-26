@@ -16,8 +16,7 @@ impl Key {
         match value {
             Value::Int(n) => Self::Int(*n),
             Value::Unsigned(n) => Self::Unsigned(*n),
-            Value::Float(x) if *x == 0.0 => Self::Float(0),
-            Value::Float(x) => Self::Float(prpl_stdlib::canonicalize_nan(*x).to_bits()),
+            Value::Float(x) => Self::Float(super::float_key(*x)),
             _ => Self::Other(discriminant(value), show_value(value)),
         }
     }

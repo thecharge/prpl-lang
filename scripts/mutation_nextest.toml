@@ -1,5 +1,9 @@
 # Scheduling only. All tests remain eligible, including slow integration tests.
 [[profile.default.overrides]]
+filter = 'test(/emit_val::tests::runtime::|emit_val::unboxed::|ir_emit::tests::/)'
+priority = 99
+
+[[profile.default.overrides]]
 filter = 'test(/offline_flags_select_|frozen_build_rejects_|numeric_scans_consume_|disabled_spill_keeps_|resolves_forward_exports_/)'
 priority = 95
 

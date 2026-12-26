@@ -16,7 +16,7 @@ let results = for id in 0..6 cap 2 {
 print(results)
 ```
 
-The loop passes IDs zero through five to `checksum`. Each call adds 10,000 numbered samples and keeps the remainder modulo 65,521.
+The loop passes IDs zero through five to `checksum`. Each call adds 50,000 numbered samples and keeps the remainder modulo 65,521.
 Each `yield` contributes one value. The list preserves input order even if a later call finishes first.
 
 From the checkout on Linux, build the compiler and run the complete program.
@@ -31,12 +31,12 @@ python3 -B scripts/execution_capture.py target/debug/prpl
 Both program runs print the same list.
 
 ```text
-[2477, 12477, 22477, 32477, 42477, 52477]
+[30883, 15362, 65362, 49841, 34320, 18799]
 ```
 
 The last command needs GCC and three available CPUs. It records starts, finishes and faults around the compiled loop.
 It also checks the returned list against the VM and a separate calculation.
-Times in the table are microseconds since the first start. Logging itself takes time.
+Times in the table are microseconds since the first start. Logging itself takes time. Shorter examples can finish before the next worker starts.
 
 | Request | Capacity in this run | Most inputs active together | What to look for |
 | --- | ---: | ---: | --- |

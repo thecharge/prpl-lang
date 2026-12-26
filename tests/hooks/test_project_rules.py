@@ -70,7 +70,7 @@ external = { path = "../../external" }
                     target.write_bytes(original + b"// edited\n")
                     try:
                         test = os.path.relpath(self.app / "main_test.prpl", cwd)
-                        out = self.work / "edited"
+                        out = self.work / f"edited-{cwd.name}-{path.name}"
                         for cmd in [("lock", "--frozen"), ("check", entry), ("test", "--vm", test),
                                     ("test", test), ("run", "--vm", entry), ("run", entry),
                                     ("build", entry, "-o", out)]:
@@ -83,6 +83,20 @@ external = { path = "../../external" }
                     self.command(cwd, "lock", "--frozen")
                     self.assertEqual(self.command(cwd, "run", "--vm", entry), "1 1\n")
                     self.snapshot()
+
+    def test_private_app_edit_and_refresh(self):
+        target = self.app / "main.prpl"
+        target.write_text(target.read_text().replace("shared.value()", "shared.value() + 2"))
+        self.command(self.app, "lock", "--frozen", error=True)
+        self.command(self.app, "run", "--vm", "main.prpl", error=True)
+        self.snapshot()
+        self.command(self.app, "lock")
+        refreshed = (self.root / "prpl.lock").read_bytes()
+        self.assertNotEqual(refreshed, self.lock)
+        self.assertEqual(refreshed.count(b"source_sha256 ="), 2)
+        (self.app / "build.jsonl").write_text("output")
+        self.command(self.root, "lock", "--frozen")
+        self.assertEqual(self.command(self.app, "run", "--vm", "main.prpl"), "3 1\n")
 
     def test_refresh(self):
         self.value(self.member, 2)

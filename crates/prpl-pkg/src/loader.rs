@@ -233,7 +233,7 @@ fn dfs_cycles<'a>(
     state.insert(node, 2);
 }
 
-fn collect_prpl_filenames(dir: &Path, diags: &mut Vec<Diagnostic>) -> Vec<String> {
+pub(crate) fn collect_prpl_filenames(dir: &Path, diags: &mut Vec<Diagnostic>) -> Vec<String> {
     let Ok(entries) = fs::read_dir(dir) else {
         diags.push(prpl_diag::symbols::unreadable_package(
             dir.display().to_string(),

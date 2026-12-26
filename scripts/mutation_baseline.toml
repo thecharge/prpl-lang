@@ -1,6 +1,11 @@
 # Start the longest native suites first. Every test must pass before mutation.
 [[profile.default.overrides]]
-filter = 'test(/both_books_compile|all_runnable_conformance|executable_builtin_catalog|generated_effects_match|all_os_applicable_conformance/)'
+filter = 'test(=executable_builtin_catalog)'
+priority = 99
+threads-required = 4
+
+[[profile.default.overrides]]
+filter = 'test(/both_books_compile|all_runnable_conformance|generated_effects_match|all_os_applicable_conformance/)'
 priority = 95
 
 [[profile.default.overrides]]

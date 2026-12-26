@@ -46,7 +46,7 @@ class Replay(unittest.TestCase):
 
     def test_stale_output(self):
         case = self.report["cases"]["cap"]["retry"]
-        case["out"] = case["out"].replace("2477, 12477", "12477, 2477")
+        case["out"] = case["out"].replace("30883, 15362", "15362, 30883")
         with self.assertRaisesRegex(ValueError, "ordered"):
             capture.validate_report(self.report)
 

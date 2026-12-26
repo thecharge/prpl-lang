@@ -239,11 +239,7 @@ fn resolve_dep_dir(
 }
 
 fn check_lockfile(entry_dir: &Path, file: &str, diags: &mut Vec<Diagnostic>) {
-    let lock_dir = if entry_dir.join("prpl.lock").is_file() {
-        entry_dir.to_path_buf()
-    } else {
-        crate::find_workspace_root(entry_dir)
-    };
+    let lock_dir = crate::find_workspace_root(entry_dir);
     let lock_path = lock_dir.join("prpl.lock");
     let Ok(raw) = fs::read_to_string(&lock_path) else {
         return;
@@ -252,12 +248,28 @@ fn check_lockfile(entry_dir: &Path, file: &str, diags: &mut Vec<Diagnostic>) {
         diags.push(prpl_diag::imports::invalid_lock_syntax(file, 1));
         return;
     };
+    if let Err(errors) = check_workspace_lock(&lock_dir, &raw, file) {
+        diags.extend(errors);
+    }
     let Some(pkgs) = val.get("package").and_then(toml::Value::as_array) else {
         return;
     };
     for entry in pkgs {
         check_locked_package(&lock_dir, file, entry, diags);
     }
+}
+
+fn check_workspace_lock(dir: &Path, raw: &str, file: &str) -> Result<(), Vec<Diagnostic>> {
+    if !crate::load_manifest(dir).is_ok_and(|manifest| manifest.workspace.is_some()) {
+        return Ok(());
+    }
+    let ws = crate::load_workspace(dir)?;
+    let roots = crate::lockfile::workspace_roots(&ws).map_err(|err| vec![*err])?;
+    let lock = crate::Lockfile::from_toml(raw, file).map_err(|err| vec![*err])?;
+    if lock.root != roots {
+        return Err(vec![prpl_diag::lockfile::workspace_roots(file)]);
+    }
+    Ok(())
 }
 
 fn check_locked_package(

@@ -174,6 +174,74 @@ fn compiler_digest(cli: &Path) -> String {
     format!("{:x}", digest.finalize())
 }
 
+// Each fixture owns its files and cache. Merge in catalog order, regardless of completion order.
+fn catalog_map<T: Sync, R: Send + Sync>(items: &[T], run: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let count = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(4);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results: Vec<_> = items.iter().map(|_| std::sync::OnceLock::new()).collect();
+    std::thread::scope(|scope| {
+        for _ in 0..count.min(items.len()) {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(item) = items.get(i) else { break };
+                    assert!(results[i].set(run(item)).is_ok());
+                }
+            });
+        }
+    });
+    results
+        .into_iter()
+        .map(|cell| cell.into_inner().unwrap())
+        .collect()
+}
+
+fn run_builtin(
+    cli: &Path,
+    file: &str,
+    source: &str,
+    builtin: &prpl_stdlib::BuiltinSpec,
+) -> (String, Vec<String>) {
+    let mut failed = Vec::new();
+    let mut output = String::new();
+    let commands: &[&[&str]] = if header(source, "command").as_deref() == Some("prove") {
+        &[
+            &["check"],
+            &["run", "--vm"],
+            &["run"],
+            &["run", "--tree-shake", "--optimize"],
+            &["prove"],
+        ]
+    } else {
+        &[
+            &["check"],
+            &["run", "--vm"],
+            &["run"],
+            &["run", "--tree-shake", "--optimize"],
+        ]
+    };
+    let bad = header(source, "reject").unwrap();
+    for args in commands {
+        if let Err(message) = execute(cli, file, &bad, args, true) {
+            failed.push(format!("{file} {args:?}: {message:.250}"));
+        }
+        match execute(cli, file, source, args, false) {
+            Ok(out) => output = out,
+            Err(message) => failed.push(format!("{file} {args:?}: {message:.250}")),
+        }
+    }
+    let lesson = header(source, "lesson").unwrap();
+    let recipe = source
+        .lines()
+        .filter(|s| !s.starts_with("// expect:") && !s.starts_with("// lesson:"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let example = builtin_example(builtin.name, builtin.signature, &lesson, &recipe, &output);
+    (example, failed)
+}
+
 #[test]
 fn executable_builtin_catalog() {
     let cli = std::path::PathBuf::from(
@@ -187,47 +255,16 @@ fn executable_builtin_catalog() {
     }
     let mut examples = String::new();
     let mut failed = vec![];
-    for ((file, source), builtin) in inventory(Path::new(CASES)).into_iter().zip(BUILTINS) {
-        let mut output = String::new();
-        let commands: &[&[&str]] = if header(&source, "command").as_deref() == Some("prove") {
-            &[
-                &["check"],
-                &["run", "--vm"],
-                &["run"],
-                &["run", "--tree-shake", "--optimize"],
-                &["prove"],
-            ]
-        } else {
-            &[
-                &["check"],
-                &["run", "--vm"],
-                &["run"],
-                &["run", "--tree-shake", "--optimize"],
-            ]
-        };
-        let bad = header(&source, "reject").unwrap();
-        for args in commands {
-            if let Err(message) = execute(&cli, &file, &bad, args, true) {
-                failed.push(format!("{file} {args:?}: {message:.250}"));
-            }
-            match execute(&cli, &file, &source, args, false) {
-                Ok(out) => output = out,
-                Err(message) => failed.push(format!("{file} {args:?}: {message:.250}")),
-            }
-        }
-        let lesson = header(&source, "lesson").unwrap();
-        let recipe = source
-            .lines()
-            .filter(|s| !s.starts_with("// expect:") && !s.starts_with("// lesson:"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        examples.push_str(&builtin_example(
-            builtin.name,
-            builtin.signature,
-            &lesson,
-            &recipe,
-            &output,
-        ));
+    let cases: Vec<_> = inventory(Path::new(CASES))
+        .into_iter()
+        .zip(BUILTINS)
+        .collect();
+    assert_eq!(cases.len(), BUILTINS.len());
+    for (example, errors) in catalog_map(&cases, |((file, source), builtin)| {
+        run_builtin(&cli, file, source, builtin)
+    }) {
+        examples.push_str(&example);
+        failed.extend(errors);
     }
     let mut modules = module_examples(&cli);
     modules.push_str(&registry_guide::reference(&cli));
@@ -333,8 +370,7 @@ fn module_examples(cli: &Path) -> String {
         "time",
     ];
     assert_eq!(fs::read_dir(&dir).unwrap().count(), modules.len());
-    let mut recipes = String::new();
-    for module in modules {
+    catalog_map(&modules, |&module| {
         let file = format!("{module}.prpl");
         let source = fs::read_to_string(dir.join(&file)).unwrap();
         assert!(prpl_syntax::is_canonical(&source));
@@ -353,12 +389,12 @@ fn module_examples(cli: &Path) -> String {
             .filter(|line| !line.starts_with("//"))
             .collect::<Vec<_>>()
             .join("\n");
-        recipes.push_str(&prpl_config::lessons::module_example(
+        prpl_config::lessons::module_example(
             module,
             &header(&source, "lesson").unwrap(),
             &recipe,
             &output,
-        ));
-    }
-    recipes
+        )
+    })
+    .concat()
 }

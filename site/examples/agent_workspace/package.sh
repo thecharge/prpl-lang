@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 work=$(realpath "$1")
 stage=$(mktemp -d "$work/package.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
 folder="$stage/prpl-workspace"
 mkdir -p "$folder/vt/lib"
 cp "$work"/{prpl-workspace,prpl-chat,prpl-local,libworkspace.so,opencode-server,LICENSE.libghostty-vt} "$folder"

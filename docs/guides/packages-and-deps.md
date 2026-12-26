@@ -70,6 +70,10 @@ members = ["core_money", "risk_engine", "ledger_store", "payments_api"]
 
 See [incremental native builds](incremental-native-builds.md) for a working multi-package example.
 
+Run `prpl lock` once when you upgrade an older workspace.
+Each workspace member now records a `source_sha256` for its manifest and local PRPL files, including tests.
+A private edit can leave the public API unchanged.
+If you see E033, review the edit and restore the file or refresh the lock.
 Use these commands from the workspace root.
 
 | Command | Action |

@@ -38,6 +38,20 @@ class ProductRegression(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, "one\n\nlast\ntrue\n")
 
+    def test_signed_zero_uses_numeric_equality(self):
+        source = """fn same(x: float, y: float): bool { return x == y }
+fn different(x: float, y: float): bool { return x != y }
+print(same(0.0, -0.0))
+print(different(0.0, -0.0))
+print(same(1.0, -1.0))
+print(different(1.0, -1.0))
+"""
+        for mode in MODES:
+            with self.subTest(mode=mode):
+                result = self.cli(source, "run", mode)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), ["true", "false", "false", "true"])
+
     def test_contract_verdict_and_recovery(self):
         for post, status, verdict in [("result < x", 1, "FAILED"), ("result >= x", 0, "PROVED")]:
             code = f"@verify(x >= 0 && x <= 1000, {post})\nfn inc(x: int): int {{ return x + 1 }}\n"

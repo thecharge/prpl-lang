@@ -336,6 +336,7 @@ fn lockfile_roundtrip_frozen_tamper_e033_and_upgrade_diff() {
             name: "app".to_owned(),
             version: "1.0.0".to_owned(),
             api_sha256: "aa".repeat(32),
+            source_sha256: None,
         }],
         package: vec![
             build_locked_package(

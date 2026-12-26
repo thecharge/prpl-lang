@@ -236,3 +236,12 @@ fn repository_failures_distinguish_missing_tools_cache_and_release() {
         "Rename",
     );
 }
+
+#[test]
+fn vm_reports_both_limits_in_their_original_units() {
+    assert_eq!(
+        test::vm_budget(17, 430),
+        "test exceeded its 17 ms or 430 step limit"
+    );
+    assert_eq!(test::timeout(17), "test exceeded its time limit of 17 ms");
+}

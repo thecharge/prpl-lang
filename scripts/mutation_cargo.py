@@ -57,6 +57,11 @@ def select(args, index, directory):
             binary, test = choices[replacement]
             selectors = target_args(package, binary)
             if selectors and re.fullmatch(r"\w+(?:::\w+)*", test):
+                # Old reports can predate a focused unit test. Prefer the local
+                # library before starting another native conformance build.
+                if (binary != package and has_unit_tests(source)
+                        and re.search(r"conformance|asan_ubsan|both_books_compile|generated_trees", test)):
+                    return (package, None, ["--lib"]), record
                 return (binary, test, selectors), record
     binary = candidate_target(package, source, record)
     selectors = target_args(package, binary)

@@ -3,11 +3,17 @@ use super::*;
 
 #[test]
 fn isolated_registry_credentials() {
+    const PROFILE: &str = "LLVM_PROFILE_FILE";
     const TOKEN: &str = "synthetic-registry-fixture";
     let key = prpl_constants::env::REGISTRY_TOKEN;
     if std::env::var(key).as_deref() != Ok(TOKEN) {
-        let output = Command::new(std::env::current_exe().unwrap())
-            .env_clear()
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child.env_clear();
+        // Keep the isolated child's coverage in the parent's private profile directory.
+        if let Some(path) = std::env::var_os(PROFILE) {
+            child.env(PROFILE, path);
+        }
+        let output = child
             .env(key, TOKEN)
             .args([
                 "--exact",

@@ -9,9 +9,9 @@ import stage_capture
 from release_receipts import fingerprint
 from site_sources import ROOT
 
-RECEIPT = "fbd89c44230a7e02148ee50a066b0c98dc2ca87ffd1bd0b46805310353e8f676"
-REQUEST_RECEIPT = "be225d7034a8861a4a8695192e8931d089cd88948228ff8b766748d2f90db0e2"
-STAGE_RECEIPT = "1d644046cdda1735b73cb487c7793c73a92e47e577efacc16b1c57a2a3cbd553"
+RECEIPT = "e0b0a4f96cb6d7e311bcc7b2f46ace9c969b73eb0a1164d59a8f1c238c28227b"
+REQUEST_RECEIPT = "7344a11dfcdf70aa2ef08880c4975f5e96988f5e7b1353df56a683aa43eda4b5"
+STAGE_RECEIPT = "d2bb5ec20b6e64a7668667767b54935920815b85117bb5c1d46f5216105e63d1"
 SCENARIOS = {**execution_capture.SCENARIOS, **request_capture.SCENARIOS, **stage_capture.SCENARIOS}
 PAGES = {"language/04a-repair-readings.html": "slice", "guides/distributed-stages.html": "cap",
          "guides/http-services.html": "http", "guides/observability-otel.html": "trace",

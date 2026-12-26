@@ -98,6 +98,17 @@ pub trait CaseExecutor {
 /// Execute the same prepared cases on the interpreter.
 pub struct VmExecutor;
 
+// A trial has two limits. Scheduling decides which one stops it first.
+fn vm_failure(cfg: &VmConfig, code: &str, message: &str) -> String {
+    if let Some((_, ms)) = cfg.test_deadline
+        && code == prpl_diag::code::F006
+        && (message == prpl_diag::runtime::STEP_LIMIT || message == testing::timeout(ms))
+    {
+        return testing::fault(code, &testing::vm_budget(ms, cfg.max_steps));
+    }
+    testing::fault(code, message)
+}
+
 impl CaseExecutor for VmExecutor {
     fn execute(&mut self, case: &Case, cfg: &VmConfig, _: usize) -> Trial {
         let mut items = case.executable().to_vec();
@@ -109,18 +120,7 @@ impl CaseExecutor for VmExecutor {
             run_program(&program, cfg)
         };
         let error = if let Some(f) = &out.fault {
-            // The first limit reached depends on scheduling. Both limits still stop the VM.
-            let reason = match cfg.test_deadline {
-                Some((_, ms))
-                    if f.code == prpl_diag::code::F006
-                        && (f.message == prpl_diag::runtime::STEP_LIMIT
-                            || f.message == testing::timeout(ms)) =>
-                {
-                    testing::vm_budget(ms, cfg.max_steps)
-                }
-                _ => f.message.clone(),
-            };
-            Some(testing::fault(f.code, &reason))
+            Some(vm_failure(cfg, f.code, &f.message))
         } else if out.exit_code != 0 {
             Some(
                 out.exit_message
@@ -476,4 +476,32 @@ pub fn run_package_tests(
     }
     plan.add(file, program, cfg, None);
     plan.run(file, cfg, &mut VmExecutor, false)
+}
+
+#[test]
+fn only_matching_vm_limits_share_a_trial_failure() {
+    use prpl_diag::{
+        code::{F004, F006},
+        runtime::STEP_LIMIT,
+    };
+    let mut cfg = VmConfig {
+        test_deadline: Some((std::time::Instant::now(), 17)),
+        max_steps: 430,
+        ..VmConfig::default()
+    };
+    for message in [STEP_LIMIT, &testing::timeout(17)] {
+        assert_eq!(
+            vm_failure(&cfg, F006, message),
+            "F006: test exceeded its 17 ms or 430 step limit"
+        );
+        assert_eq!(vm_failure(&cfg, F004, message), format!("F004: {message}"));
+    }
+    for message in ["limit unrelated to testing", &testing::timeout(19)] {
+        assert_eq!(vm_failure(&cfg, F006, message), format!("F006: {message}"));
+    }
+    cfg.test_deadline = None;
+    assert_eq!(
+        vm_failure(&cfg, F006, STEP_LIMIT),
+        format!("F006: {STEP_LIMIT}")
+    );
 }

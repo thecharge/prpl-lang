@@ -152,9 +152,9 @@ crates/prpl-pkg/src/bundle.rs,configuration,19
 crates/prpl-pkg/src/bundle/workspace.rs,configuration,1
 crates/prpl-pkg/src/contracts.rs,configuration,1
 crates/prpl-pkg/src/fetch.rs,environment,3
-crates/prpl-pkg/src/fetch/transport_tests.rs,environment,1
+crates/prpl-pkg/src/fetch/transport_tests.rs,environment,2
 crates/prpl-pkg/src/graph_check.rs,configuration,27
-crates/prpl-pkg/src/graph_check/tests.rs,configuration,2
+crates/prpl-pkg/src/graph_check/tests.rs,configuration,4
 crates/prpl-pkg/src/lockfile.rs,configuration,2
 crates/prpl-pkg/src/manifest.rs,configuration,6
 crates/prpl-pkg/src/manifest_schema.rs,configuration,42

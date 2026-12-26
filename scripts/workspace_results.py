@@ -7,7 +7,7 @@ import shutil
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 RESULT = Path("benchmarks/agent_workspace/runs.json")
-DIGEST = "da6b5c7bd6d5712f03c073e9c120166ee3423c297ddb57b781e948759874a8d6"
+DIGEST = "e483bd15eb6eb5c46bc6938fe4d02fa8f9831b1072ee31492d2f8f1f588da5af"
 
 
 def validate(report):

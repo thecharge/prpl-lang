@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run every PRPL test declaration through the VM and C11 on both memory policies."""
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, as_completed, wait
 import json
 import os
 from pathlib import Path
@@ -13,6 +13,9 @@ from run_conformance import parse_headers
 from conformance_inputs import Candidate, digest
 from test_inventory import ROOT, catalog, compare, discover, grouped, require, validate_inventory, validate_report
 
+# This search consumes most of its per-trial wall budget on the debug VM.
+# Start it before concurrent native linkers. Check its result in the common loop.
+ISOLATED = ("examples/yesterday", "main.prpl")
 STARTER = "crates/prpl-config/templates/starter"
 WEB_DATA = {
     "examples/browser/examples": ("examples", "data/"),
@@ -86,8 +89,14 @@ def verify(candidate, suites):
     failures = []
     observed = 0
     with ThreadPoolExecutor(max_workers=min(6, os.cpu_count() or 1)) as workers:
-        todo = {workers.submit(suite, candidate, key, rows): key
-                for key, rows in sorted(suites.items(), key=lambda item: -len(item[1]))}
+        todo = {}
+        pending = dict(suites)
+        if ISOLATED in pending:
+            first = workers.submit(suite, candidate, ISOLATED, pending.pop(ISOLATED))
+            todo[first] = ISOLATED
+            wait([first])
+        for key, rows in sorted(pending.items(), key=lambda item: -len(item[1])):
+            todo[workers.submit(suite, candidate, key, rows)] = key
         for index, result in enumerate(as_completed(todo), 1):
             try:
                 observed += result.result()

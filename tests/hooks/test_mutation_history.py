@@ -80,6 +80,19 @@ class History(unittest.TestCase):
             self.assertEqual(run.call_args.args[0], ["cargo", *args, "--test=cases", "--", "--exact", "scope::check"])
         self.assertEqual(args, ["nextest", "run", "-E", "not test(/slow/)"])
 
+    def test_local_units_precede_stale_slow_detectors_only(self):
+        args = ["nextest", "run", "--package=probe"]
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            source = folder / "helpers.rs"
+            source.write_text("#[test] fn rejects() {}")
+            for name in ("all_conformance_cases", "fast_check"):
+                detector = ("probe::cases", name)
+                with patch("mutation_cargo.location", return_value=(source, {"true": detector}, b"true")):
+                    predicted, _ = select(args, {}, folder)
+                expected = ("probe", None, ["--lib"]) if "conformance" in name else (*detector, ["--test=cases"])
+                self.assertEqual(predicted, expected)
+
     def test_inconclusive_predictions_require_full_fallback(self):
         predicted = ("probe::cases", "check", ["--test=cases"])
         for args, code, output in [

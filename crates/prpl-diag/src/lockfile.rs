@@ -2,6 +2,18 @@
 
 use crate::Diagnostic;
 
+/// A workspace member was added, removed or changed since the last lock.
+pub fn workspace_roots(source: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E033,
+        source,
+        1,
+        "workspace members differ from prpl.lock",
+        "A member, its manifest or its PRPL sources changed.",
+        "Restore the recorded files or run prpl lock to accept the edits.",
+    )
+}
+
 /// Serialize lock.
 pub fn serialize_lock(
     source: impl Into<String>,
