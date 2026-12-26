@@ -39,7 +39,7 @@ guides/mcu-ch32v003.html,checked,Checked object sections and matching VM and hos
 guides/mcu-ch32v307.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,6df02dcdcf5b1a37eaae707b41a0dc0146796be633e8af6a8b9d2bd38a6206f7
 guides/mcu-esp32c3.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,af3ae82a3667cb047bdc8e41a646c40dd7568a26c2d074b62caa1c4fb9c69cef
 guides/mcu-esp32c6.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,2092d164cef5bd70a8e8cdc96b0ef14175887db913a151238486e3e8a7fe5cfe
-guides/mcu-esp32c61.html,fixed,Checked object sections and matching VM and host output. No claim of physical execution.,2036befc00b0f607d07cda00ee3e4b54897680debf49ad4dfd39b38dedf7b7cf
+guides/mcu-esp32c61.html,fixed,Checked object sections and matching VM and host output. No claim of physical execution.,bb2cf169a886e7cb3f146c666bf3c517aa2429e07e62ac83b53c12b6cb5dca97
 guides/mcu-rp2040.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,a58a145c7142f4b9fbfb6fa85f8a8b30a4ca18ff4488be000392db4cc3ad2cff
 guides/mcu-stm32f4.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,5e2b0819b57c23fa1832448e60a2fbfdb2bec99c49bff13032f03d5d1534d20a
 guides/mcu-stm32h7.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,3f9f0d7460f603cd8eecad52009db3be2b9d0ca1fee9fbd7588ad94c2d17bc81

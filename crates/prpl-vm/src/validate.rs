@@ -73,7 +73,7 @@ impl Vm<'_> {
             (err @ Value::Err { .. }, _) => err,
             (Value::Data { format, raw }, target)
                 if data::supports_format(&format)
-                    && (format == "json"
+                    && ((format == "json" && raw.trim_start().starts_with('"'))
                         || !matches!(
                             target,
                             TypeExpr::Named { path, .. } if path.last().is_some_and(|name| name == "text")
