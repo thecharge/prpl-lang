@@ -169,16 +169,17 @@ fn vm_algo_and_validate_kill_remaining_mutants() {
     let json_str_path = dir.join("str.json");
     let json_obj_path = dir.join("obj.json");
     let yaml_str_path = dir.join("str.yaml");
+    let floats_path = dir.join("floats.json");
     std::fs::write(&json_str_path, r#""hello""#).unwrap();
     std::fs::write(&json_obj_path, r#"{"a":1}"#).unwrap();
     std::fs::write(&yaml_str_path, r#""hello""#).unwrap();
+    std::fs::write(&floats_path, "[3.5, 1.5, 2.5]").unwrap();
 
     let src = r#"
 use `std/sort`
 use `std/search`
-use `std/data`
 
-let fl = data.parse(`[3.5, 1.5, 2.5]`, `json`) or []
+let fl = read(`floats.json`) as float[] or []
 assert(sort.radix(fl) == [1.5, 2.5, 3.5], `FloatList radix`)
 
 let js_s = read(`str.json`) as text or ``
