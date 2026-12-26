@@ -18,7 +18,7 @@ examples/README.html,checked,Checked the named Web entry and the interactive lab
 examples/household_power/index.html,checked,Reviewed example UI page.,506d586f063d68470ff140e8375aac8633e2cfe3ebd93f2ea0357a405ef27c5b
 guidelines/CODING_GUIDELINES.html,checked,Identify ownership requirements and quality checks.,239ebeea1105a58b80d562e6fdb97dd552364f4f943fc1d3dfec2c4e53a927b5
 guidelines/THREAT_MODEL.html,checked,Map risks to automated security checks.,8240f206894624e7e2508adb466425096f93993322b4503112728d8b1cddb34c
-guides/building-from-source.html,checked,Confirm the Rust and wasm-bindgen versions against Cargo.,f089b144a73d2a1f8cdd6d2e550b12b0556fff14053bb6f15493088bbae87adb
+guides/building-from-source.html,checked,Confirm the Rust and wasm-bindgen versions against Cargo.,71f4d6ef1dc35c562ee566c8a8cbdce86acfbe4269ab930e5a2c39512d60df1e
 guides/cli-reference.html,checked,Check the command groups and choose valid levels and version arguments.,7aacb2494b995bd28a08cb74831ca23d5efdcca3991949859d00a534516f7496
 guides/concurrency-models.html,checked,Explain invariants and required tools before running model checks.,27d4927487ea177dcf5d0ebe1d64d39471a156e173f76bfcf73fc6dae3abd1bf
 guides/config-manifest.html,checked,Check HTTP body and stream defaults against the configuration command.,13f9a08c39324a66f54977c08fbfc5d49bacfdb04c3dea7bdab1c3649d02c126

@@ -93,8 +93,13 @@ def valid_group_out(mutants_out):
         baseline(log_path.read_text(errors="replace"))
     except (ValueError, OSError):
         return False
-    done = outcomes.get("caught", 0) + outcomes.get("unviable", 0) + outcomes.get("timeout", 0)
-    return outcomes.get("missed", 1) == 0 and done == len(mutants) and len(mutants) > 0
+    done = outcomes.get("caught", 0) + outcomes.get("unviable", 0)
+    return (
+        outcomes.get("missed", 1) == 0
+        and outcomes.get("timeout", 1) == 0
+        and done == len(mutants)
+        and len(mutants) > 0
+    )
 
 
 def try_reuse_group(key, dest_worker, label):

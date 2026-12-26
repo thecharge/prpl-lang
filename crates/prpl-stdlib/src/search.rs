@@ -79,7 +79,10 @@ pub const NAMES: &[&str] = &[
 pub fn lower_bound_i64(xs: &[i64], target: i64) -> i64 {
     let mut base = 0usize;
     let mut len = xs.len();
-    while len > 1 {
+    for _ in 0..64 {
+        if len <= 1 {
+            break;
+        }
         let half = len / 2;
         if xs[base + half] < target {
             base += half;
@@ -97,7 +100,10 @@ pub fn lower_bound_i64(xs: &[i64], target: i64) -> i64 {
 pub fn upper_bound_i64(xs: &[i64], target: i64) -> i64 {
     let mut base = 0usize;
     let mut len = xs.len();
-    while len > 1 {
+    for _ in 0..64 {
+        if len <= 1 {
+            break;
+        }
         let half = len / 2;
         if xs[base + half] <= target {
             base += half;
@@ -126,7 +132,10 @@ pub fn binary_i64(xs: &[i64], target: i64) -> i64 {
 pub fn lower_bound_f64(xs: &[f64], target: f64) -> i64 {
     let mut lo = 0usize;
     let mut hi = xs.len();
-    while lo < hi {
+    for _ in 0..64 {
+        if lo >= hi {
+            break;
+        }
         let mid = lo + (hi - lo) / 2;
         if total_cmp_f64(xs[mid], target) == Ordering::Less {
             lo = mid + 1;
@@ -142,7 +151,10 @@ pub fn lower_bound_f64(xs: &[f64], target: f64) -> i64 {
 pub fn upper_bound_f64(xs: &[f64], target: f64) -> i64 {
     let mut lo = 0usize;
     let mut hi = xs.len();
-    while lo < hi {
+    for _ in 0..64 {
+        if lo >= hi {
+            break;
+        }
         let mid = lo + (hi - lo) / 2;
         if total_cmp_f64(xs[mid], target) == Ordering::Greater {
             hi = mid;
@@ -169,7 +181,10 @@ pub fn binary_f64(xs: &[f64], target: f64) -> i64 {
 pub fn lower_bound_str(xs: &[String], target: &str) -> i64 {
     let mut lo = 0usize;
     let mut hi = xs.len();
-    while lo < hi {
+    for _ in 0..64 {
+        if lo >= hi {
+            break;
+        }
         let mid = lo + (hi - lo) / 2;
         if xs[mid].as_str() < target {
             lo = mid + 1;
@@ -185,7 +200,10 @@ pub fn lower_bound_str(xs: &[String], target: &str) -> i64 {
 pub fn upper_bound_str(xs: &[String], target: &str) -> i64 {
     let mut lo = 0usize;
     let mut hi = xs.len();
-    while lo < hi {
+    for _ in 0..64 {
+        if lo >= hi {
+            break;
+        }
         let mid = lo + (hi - lo) / 2;
         if xs[mid].as_str() <= target {
             lo = mid + 1;
@@ -243,7 +261,10 @@ pub fn eytzinger_build(xs: &[i64]) -> Vec<i64> {
 pub fn eytzinger_search(tree: &[i64], target: i64) -> i64 {
     let n = tree.len().saturating_sub(1);
     let mut k = 1usize;
-    while k <= n {
+    for _ in 0..64 {
+        if k > n {
+            break;
+        }
         k = 2 * k + usize::from(tree[k] < target);
     }
     k >>= (!k).trailing_zeros() + 1;
@@ -297,7 +318,10 @@ pub fn btree_search(tree: &[i64], target: i64) -> i64 {
     }
     let n_blocks = tree.len() / BTREE_FANOUT;
     let mut node = 0usize;
-    while node < n_blocks {
+    for _ in 0..32 {
+        if node >= n_blocks {
+            break;
+        }
         let base = 1 + node * BTREE_FANOUT;
         let block = &tree[base..base + BTREE_FANOUT];
         let mut child_idx = BTREE_FANOUT;

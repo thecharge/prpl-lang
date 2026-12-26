@@ -225,7 +225,7 @@ assert any(c["name"] == "z3-vendored" for c in comps)
 slsa = json.load(open(f"{out}/prpl-v{ver}.slsa.intoto.jsonl"))
 assert len(slsa["subject"]) == 5
 assert slsa["subject"][0]["digest"]["sha256"] == sha
-print(f"    SBOM & SLSA verified: {len(comps)} components + 4 release archives")
+print(f"    SBOM & SLSA verified: {len(comps)} components + 5 release archives")
 PY
 
   if command -v docker >/dev/null 2>&1 && docker image inspect ubuntu:24.04 >/dev/null 2>&1; then
@@ -256,6 +256,7 @@ PY
         ./prpl-clean/bin/prpl about | grep -q \"Radoslav Sandov\"
         ./prpl-clean/bin/prpl-jq -V | grep -q \"prpl-jq ${VERSION}\"
         ./prpl-clean/bin/prpl-grep -V | grep -q \"prpl-grep ${VERSION}\"
+        ./prpl-clean/bin/prpl-task -V | grep -q \"prpl-task ${VERSION}\"
         tar -xzf /dist/${GREP_ARCHIVE} -C .
         ./prpl-grep-v${VERSION}/prpl-grep -V | grep -q \"prpl-grep ${VERSION}\"
         cat > ./hello.prpl <<'PRPL'
@@ -282,7 +283,7 @@ PRPL
     echo "Missing required ubuntu:24.04 clean host image" >&2
     exit 1
   fi
-  echo "Verified reproducible v${VERSION} release bundle (4 archives, CycloneDX 1.5 SBOM, 4-subject SLSA v1.0, offline clean-host Docker)."
+  echo "Verified reproducible v${VERSION} release bundle (5 archives, CycloneDX 1.5 SBOM, 5-subject SLSA v1.0, offline clean-host Docker)."
 else
   echo "Packaged v${VERSION} release bundle for $DESTINATION:"
   ls -lh "$OUT_DIR"
