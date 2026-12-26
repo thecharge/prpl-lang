@@ -129,7 +129,11 @@ static prpl_val_t pv_contiguous_text(const char *text, pv_slice_range range) {
         return pv_text("");
     const unsigned char *first = pv_advance_scalars((const unsigned char *)text, range.start);
     const unsigned char *end = pv_advance_scalars(first, range.stop - range.start);
+    if (end <= first)
+        return pv_text("");
     size_t size = (size_t)(end - first);
+    if (size >= (size_t)INT64_MAX)
+        return pv_text("");
     char *result = prpl_rt_alloc(size + 1);
     memcpy(result, first, size);
     result[size] = 0;
@@ -449,8 +453,31 @@ static prpl_val_t pv_list_attribute(prpl_val_t v, const char *field) {
     return pv_null();
 }
 
-static prpl_val_t pv_text_attribute(prpl_val_t v, const char *field) {
+static prpl_val_t pv_text_lines(prpl_val_t v) {
+    prpl_val_t out = pv_list_new();
+    const char *p = v.as.s;
+    const char *end = p + pv_text_bytes(v);
+    while (p < end) {
+        const char *nl =
+            (const char *)prpl_memchr_simd((const uint8_t *)p, (size_t)(end - p), '\n');
+        const char *line_end = (nl && nl >= p && nl <= end) ? nl : end;
+        size_t n = (size_t)(line_end - p);
+        size_t trim_n = (n > 0 && p[n - 1] == '\r') ? (n - 1) : n;
+        if (trim_n >= (size_t)INT64_MAX)
+            break;
+        char *seg = (char *)prpl_rt_alloc(trim_n + 1);
+        if (trim_n > 0)
+            memcpy(seg, p, trim_n);
+        seg[trim_n] = '\0';
+        pv_list_push_mut(out.as.list, pv_text_n(seg, trim_n));
+        if (!nl)
+            break;
+        p = nl + 1;
+    }
+    return out;
+}
 
+static prpl_val_t pv_text_attribute(prpl_val_t v, const char *field) {
     if (strcmp(field, "len") == 0)
         return pv_int((int64_t)pv_text_scalars(v));
     if (strcmp(field, "byte_len") == 0)
@@ -471,25 +498,8 @@ static prpl_val_t pv_text_attribute(prpl_val_t v, const char *field) {
         }
         return out;
     }
-    if (strcmp(field, "lines") == 0) {
-        prpl_val_t out = pv_list_new();
-        const char *p = v.as.s;
-        const char *end = p + pv_text_bytes(v);
-        while (p < end) {
-            const char *nl =
-                (const char *)prpl_memchr_simd((const uint8_t *)p, (size_t)(end - p), '\n');
-            size_t n = (size_t)((nl ? nl : end) - p);
-            size_t trim_n = (n > 0 && p[n - 1] == '\r') ? (n - 1) : n;
-            char *seg = (char *)prpl_rt_alloc(trim_n + 1);
-            memcpy(seg, p, trim_n);
-            seg[trim_n] = '\0';
-            pv_list_push_mut(out.as.list, pv_text_n(seg, trim_n));
-            if (!nl)
-                break;
-            p = nl + 1;
-        }
-        return out;
-    }
+    if (strcmp(field, "lines") == 0)
+        return pv_text_lines(v);
     return pv_null();
 }
 
