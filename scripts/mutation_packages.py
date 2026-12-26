@@ -67,7 +67,12 @@ def reports(output, groups, check, digest):
 def group_cache_key(packages, diff_path):
     h = hashlib.sha256()
     h.update(json.dumps(sorted(packages)).encode())
-    h.update(diff_path.read_bytes())
+    prefixes = tuple(f"diff --git a/crates/{pkg}/" for pkg in sorted(packages))
+    chunks = diff_path.read_text(errors="replace").split("\ndiff --git ")
+    for idx, chunk in enumerate(chunks):
+        text = chunk if idx == 0 else "diff --git " + chunk
+        if text.startswith(prefixes):
+            h.update(text.encode())
     for rel in (".cargo/mutants.toml", "scripts/mutation_nextest.toml"):
         p = ROOT / rel
         if p.is_file():

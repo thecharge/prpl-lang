@@ -859,3 +859,79 @@ fn bitwise_infix_and_complement_stay_unboxed() {
         assert!(out.contains(symbol), "missing {symbol}: {out}");
     }
 }
+
+#[test]
+fn alpha86_bounds_helpers_kill_mutants() {
+    let sym = PirExpr::Call {
+        callee: "fill".into(),
+        args: vec![var("n"), PirExpr::Int(0)],
+        ret_ty: Ty::List(Box::new(Ty::Int)),
+        line: 1,
+    };
+    assert_eq!(bounds::fill_sym_len(&sym).as_deref(), Some("n"));
+    let not_fill = PirExpr::Call {
+        callee: "other".into(),
+        args: vec![var("n"), PirExpr::Int(0)],
+        ret_ty: Ty::List(Box::new(Ty::Int)),
+        line: 1,
+    };
+    assert_eq!(bounds::fill_sym_len(&not_fill), None);
+    let one_arg = PirExpr::Call {
+        callee: "fill".into(),
+        args: vec![var("n")],
+        ret_ty: Ty::List(Box::new(Ty::Int)),
+        line: 1,
+    };
+    assert_eq!(bounds::fill_sym_len(&one_arg), None);
+
+    let mut b = BTreeMap::new();
+    b.insert("x".into(), (10_i64, 20_i64));
+    b.insert("neg".into(), (-5_i64, 5_i64));
+    b.insert("zero".into(), (0_i64, 4_i64));
+    let div_e = PirExpr::Call {
+        callee: "div".into(),
+        args: vec![var("x"), PirExpr::Int(4)],
+        ret_ty: Ty::Int,
+        line: 1,
+    };
+    assert_eq!(bounds::expr_bounds(&div_e, &b), Some((2, 5)));
+    let bad_div = PirExpr::Call {
+        callee: "div".into(),
+        args: vec![var("x")],
+        ret_ty: Ty::Int,
+        line: 1,
+    };
+    assert_eq!(bounds::expr_bounds(&bad_div, &b), None);
+    let other_call = PirExpr::Call {
+        callee: "foo".into(),
+        args: vec![var("x"), PirExpr::Int(4)],
+        ret_ty: Ty::Int,
+        line: 1,
+    };
+    assert_eq!(bounds::expr_bounds(&other_call, &b), None);
+
+    let shl_zero = PirExpr::MethodCall {
+        receiver: Box::new(PirExpr::Var("bits".into(), Ty::Unknown)),
+        method: "shl".into(),
+        args: vec![var("zero"), PirExpr::Int(2)],
+        ret_ty: Ty::Int,
+        line: 1,
+    };
+    assert_eq!(bounds::expr_bounds(&shl_zero, &b), Some((0, 16)));
+    let shl_neg = PirExpr::MethodCall {
+        receiver: Box::new(PirExpr::Var("bits".into(), Ty::Unknown)),
+        method: "shl".into(),
+        args: vec![var("neg"), PirExpr::Int(2)],
+        ret_ty: Ty::Int,
+        line: 1,
+    };
+    assert_eq!(bounds::expr_bounds(&shl_neg, &b), None);
+    let shl_oob = PirExpr::MethodCall {
+        receiver: Box::new(PirExpr::Var("bits".into(), Ty::Unknown)),
+        method: "shl".into(),
+        args: vec![var("zero"), PirExpr::Int(63)],
+        ret_ty: Ty::Int,
+        line: 1,
+    };
+    assert_eq!(bounds::expr_bounds(&shl_oob, &b), None);
+}

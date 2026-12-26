@@ -11,24 +11,12 @@ schedule_mutations() {
 }
 
 configure_mutation_builds() {
-    unset CARGO_BUILD_BUILD_DIR CARGO_INCREMENTAL RUSTC_WORKSPACE_WRAPPER
-    export CARGO_TARGET_DIR=target
-    # Keep test semantics while reducing debug info and linker input.
+    unset CARGO_BUILD_BUILD_DIR CARGO_INCREMENTAL RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER
+    export CARGO_TARGET_DIR=target CARGO_PROFILE_TEST_INCREMENTAL=true
+    # Keep test semantics while reducing incremental cache writes and linker input.
+    # Incremental compilation compiles mutated files in ~3-5s vs ~35s non-incremental.
     export CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true
     export CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true
-    # When sccache is available, disable incremental compilation so every unmutated
-    # crate hits the content-addressed compiler cache across workers and commits.
-    export PATH="$HOME/.local/bin:$PATH"
-    if command -v sccache >/dev/null 2>&1; then
-        export RUSTC_WRAPPER="$(command -v sccache)"
-        export CARGO_PROFILE_TEST_INCREMENTAL=false
-        export SCCACHE_DIR="${SCCACHE_DIR:-$PWD/target/qualification/sccache}"
-        export SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-10G}"
-        TMPDIR=/tmp "$RUSTC_WRAPPER" --start-server >/dev/null 2>&1 || true
-    else
-        unset RUSTC_WRAPPER
-        export CARGO_PROFILE_TEST_INCREMENTAL=true
-    fi
     # Standalone Cargo fixtures without PRPL's policy use the standard test harness.
     if [[ -f .cargo/mutants.toml ]]; then
         options+=("--test-tool=nextest" "--cargo-test-arg=--tool-config-file=prpl:$1/mutation_nextest.toml")
