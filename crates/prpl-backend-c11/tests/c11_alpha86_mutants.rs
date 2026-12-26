@@ -108,6 +108,14 @@ fn c11_unboxed_algo_and_bounds_emission_kill_mutants() {
         "sym fill must emit restrict ptr"
     );
     assert!(
+        c.contains("prpl_ud_a[prpl_uv_i]"),
+        "proven const-range index must elide bounds check"
+    );
+    assert!(
+        c.contains("prpl_ud_b[prpl_uv_k]"),
+        "proven sym-range index must elide bounds check"
+    );
+    assert!(
         c.contains("UINT64_C(2)"),
         "non-negative % 2 must use unsigned constant divisor"
     );

@@ -152,9 +152,17 @@ def reap_workers(active):
 def launch(work, output, groups):
     cpus = sorted(os.sched_getaffinity(0))
     driver = Path(__file__).with_name("verify_rust_mutations.sh")
-    max_active = min(2, max(1, len(groups)))
-    jobs = max(1, min(2, len(cpus) // max(1, max_active * 4)))
-    pending, active, first_error = list(enumerate(groups)), [], 0
+    uncached = []
+    for index, packages in enumerate(groups):
+        dest = output / f"worker-{index}"
+        key = group_cache_key(packages, work / "changes.diff")
+        if not try_reuse_group(key, dest, f"worker-{index}:{','.join(packages)}"):
+            uncached.append((index, packages))
+    if not uncached:
+        return 0
+    max_active = min(2, len(uncached))
+    jobs = max(1, min(4 if max_active == 1 else 2, len(cpus) // max(1, max_active * 4)))
+    pending, active, first_error = uncached, [], 0
     while pending or active:
         while pending and len(active) < max_active:
             started = start_worker(*pending.pop(0), work, output, driver, jobs)

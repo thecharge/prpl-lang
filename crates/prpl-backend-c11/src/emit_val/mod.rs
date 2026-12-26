@@ -715,13 +715,13 @@ impl<'a> ValEmitter<'a> {
                 * StdRuntimeFeatures::PLOT)
             | (u16::from(imports.iter().any(|(path, _)| path == "std/integrate"))
                 * StdRuntimeFeatures::INTEGRATE)
-            | (u16::from(imports.iter().any(|(path, _)| path == "std/optimize"))
+            | ((u16::from(imports.iter().any(|(path, _)| path == "std/optimize"))
                 * StdRuntimeFeatures::OPTIMIZE)
-            | (u16::from(
-                imports
-                    .iter()
-                    .any(|(path, _)| path == "std/sort" || path == "std/search"),
-            ) * StdRuntimeFeatures::SORT_SEARCH)
+                + (u16::from(
+                    imports
+                        .iter()
+                        .any(|(path, _)| path == "std/sort" || path == "std/search"),
+                ) * StdRuntimeFeatures::SORT_SEARCH))
             | (u16::from(imports.iter().any(|(path, _)| path == "std/bpe"))
                 * StdRuntimeFeatures::BPE)
             | (u16::from(imports.iter().any(|(path, _)| path == "std/db"))
