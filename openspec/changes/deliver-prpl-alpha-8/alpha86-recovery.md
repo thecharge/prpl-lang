@@ -245,3 +245,14 @@ Both passed there. Count coverage from a fresh run on these final test files.
 The mutation supervisor now owns the temporary worker folders even after cancellation.
 The scheduling test checks execution order and test counts. A passing full campaign,
 rehearsal and live checks are still required.
+
+## Diagnostic coverage
+
+The instrumented workspace, differential and book checks ran in 28 minutes 3 seconds.
+The overall command failed. Diagnostics covered 2,668 of 3,198 lines (83.43%).
+The 85% rule requires at least 2,719. The two largest gaps were dependency failures
+and soundness messages. Another 64 missed lines handled testing diagnostics.
+Seven new integration tests check the actual error codes, file positions, causes,
+repair instructions and replay information for package and test failures.
+All seven passed with `cargo test --locked -p prpl-diag --test failure_reports`.
+This targeted result does not replace a fresh workspace measurement.
