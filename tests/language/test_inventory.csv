@@ -21,6 +21,10 @@ docs/books_doc_test.prpl,Compare computed and constant masks,Compare computed an
 docs/books_doc_test.prpl,Observe cleanup after skip,Observe cleanup after skip,Unit,1,pass
 docs/books_doc_test.prpl,Check the limits of a function,Check the limits of a function,Unit,1,pass
 docs/books_doc_test.prpl,"HTTP Route Decorators, Health, Validation, and Streams","HTTP Route Decorators, Health, Validation, and Streams",Unit,1,pass
+docs/books_doc_test.prpl,GPU SAXPY Compute Kernel,GPU SAXPY Compute Kernel,Unit,1,pass
+docs/books_doc_test.prpl,Embedded PWM Ramp in Bounded Arena,Embedded PWM Ramp in Bounded Arena,Unit,1,pass
+docs/books_doc_test.prpl,Distributed Stage with Bounded Fallback,Distributed Stage with Bounded Fallback,Unit,1,pass
+docs/books_doc_test.prpl,Native Parallel Radix Sort and Eytzinger Search,Native Parallel Radix Sort and Eytzinger Search,Unit,1,pass
 docs/readme_doc_test.prpl,compiled native functions,compiled native functions,Unit,1,pass
 docs/readme_doc_test.prpl,native csv validation matches oracle,native csv validation matches oracle,Integration,1,pass
 examples/account_types/main.prpl,import applies defaults and validates both contact variants,import applies defaults and validates both contact variants,Unit,1,pass
