@@ -162,7 +162,7 @@ cc <span class="tok-op">-O2</span> <span class="tok-op">-ffreestanding</span> <s
 USB request=6 value=256 length=18
 USB endpoint offset=9 address=129</code></pre></div>
 <h2 id="read-the-object-sizes">Read the object sizes</h2>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Section</th><th>Bytes</th><th>Contents</th></tr></thead><tbody><tr><td>Text</td><td>71416</td><td>Code and read-only data</td></tr><tr><td>Data</td><td>0</td><td>Initialized writable data</td></tr><tr><td>BSS</td><td>38608</td><td>Storage cleared at startup</td></tr></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Section</th><th>Bytes</th><th>Contents</th></tr></thead><tbody><tr><td>Text</td><td>71472</td><td>Code and read-only data</td></tr><tr><td>Data</td><td>0</td><td>Initialized writable data</td></tr><tr><td>BSS</td><td>38608</td><td>Storage cleared at startup</td></tr></tbody></table></div>
 <p>These sizes describe the relocatable object. The final image also needs startup code, linking and a stack.</p>
 <p>This example decodes stored packets. It never sends a CAN frame or enumerates a USB device.</p>
 <p>Use the UART console (<code>runtime/esp32c61/README.md</code>) to check firmware build and timing on the ESP32-C61-DevKitC-1 v2.0 with a WROOM-1 N8R2 module.</p>
