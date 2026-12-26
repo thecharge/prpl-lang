@@ -5,7 +5,7 @@ schedule_mutations() {
     [[ "$requested" =~ ^[1-9][0-9]*$ && "$cpus" =~ ^[1-9][0-9]*$ ]] || return 2
     jobs=$((requested < cpus ? requested : cpus))
     export CARGO_BUILD_JOBS=$((cpus / jobs))
-    export NEXTEST_TEST_THREADS="$CARGO_BUILD_JOBS"
+    export NEXTEST_TEST_THREADS=$((cpus / 2 > 0 ? cpus / 2 : 1))
     export RAYON_NUM_THREADS="$CARGO_BUILD_JOBS"
     options+=("--jobserver=true" "--jobserver-tasks=$cpus")
 }

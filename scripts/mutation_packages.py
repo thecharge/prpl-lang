@@ -63,9 +63,9 @@ def launch(work, output, groups):
     cpus = sorted(os.sched_getaffinity(0))
     driver = Path(__file__).with_name("verify_rust_mutations.sh")
     children = []
-    # Do not hard-pin workers with taskset so long-tail crates expand across all cores
-    # as soon as smaller workers finish.
-    per_worker = max(2, len(cpus) // max(1, len(groups)))
+    # Keep total concurrent cargo-mutants workers bounded so 16 cores stay saturated
+    # without 64-thread context-switch thrashing, and never hard-pin CPUs with taskset.
+    per_worker = max(1, min(2, len(cpus) // max(1, len(groups) * 2)))
     for index, packages in enumerate(groups):
         private = work / f"worker-{index}"
         private.mkdir()
