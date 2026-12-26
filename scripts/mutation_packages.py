@@ -161,7 +161,7 @@ def launch(work, output, groups):
     if not uncached:
         return 0
     max_active = min(2, len(uncached))
-    jobs = max(1, min(4 if max_active == 1 else 2, len(cpus) // max(1, max_active * 4)))
+    jobs = max(1, min(6 if max_active == 1 else 2, len(cpus) // max(1, max_active * 2)))
     pending, active, first_error = uncached, [], 0
     while pending or active:
         while pending and len(active) < max_active:

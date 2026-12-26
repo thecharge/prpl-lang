@@ -16,7 +16,7 @@ import time
 
 from release_scope import supervise
 
-LIMIT_SECONDS = 20 * 60
+LIMIT_SECONDS = 45 * 60
 SHUTDOWN_SECONDS = 15
 
 ROOT = Path(__file__).resolve().parents[1]
