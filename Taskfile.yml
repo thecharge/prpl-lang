@@ -195,8 +195,14 @@ tasks:
       - python3 -B tests/security/test_site_inputs.py
       - python3 -B tests/security/test_controls.py
 
+  gate-mutations:
+    desc: Rust mutation qualification (content-addressed cache on crates diff)
+    method: none
+    cmds:
+      - python3 -B scripts/mutation_qualification.py qualify
+
   verify-all:
-    desc: Run all 11 quality gates in parallel across CPU cores
+    desc: Run all 12 quality gates in parallel across CPU cores
     method: none
     deps:
       - gate-standards
@@ -210,6 +216,7 @@ tasks:
       - gate-wasm-browser
       - gate-cluster-oracle
       - gate-security
+      - gate-mutations
 
   seal:
     desc: Seal authenticated HMAC live distribution receipt for fast pre-push verification
