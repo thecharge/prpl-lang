@@ -31,7 +31,7 @@ tasks:
     method: none
     cmds:
       - |
-        set -euo pipefail
+        set -eu
         python3 -B scripts/native_dependency.py verify >/dev/null 2>&1 || python3 -B scripts/native_dependency.py prepare
         CACHE="target/qualification/dist-cache/{{.REV}}"
         DIST="$CACHE/dist"
@@ -225,7 +225,7 @@ tasks:
     method: none
     cmds:
       - |
-        set -euo pipefail
+        set -eu
         CACHE="target/qualification/dist-cache/{{.REV}}"
         mkdir -p "$CACHE/evidence"
         python3 -B scripts/distribution_reuse.py start "{{.VERSION}}" --folder "$CACHE/evidence"
@@ -236,7 +236,7 @@ tasks:
     method: none
     cmds:
       - |
-        set -euo pipefail
+        set -eu
         CACHE="target/qualification/dist-cache/{{.REV}}"
         if git rev-parse -q --verify "refs/tags/{{.TAG}}" >/dev/null; then
           if [ "$(git rev-parse "{{.TAG}}^{commit}")" != "{{.REV}}" ]; then
