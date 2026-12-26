@@ -143,37 +143,42 @@
       <div class="lab-hero-copy">
         <span class="lab-hero-eyebrow"><span class="lab-hero-dot"></span>Verified Benchmarks · Golden-Hash Checked</span>
         <h1>Performance Lab</h1>
-        <p class="lab-hero-lead">Unified measurements across 15 workloads and 9 languages. Every chart links directly to reproducible JSON receipts.</p>
+        <p class="lab-hero-lead">Explore 15 PRPL workloads and compare 7 languages on 6 shared tasks. Open the raw results to check the measurements.</p>
       </div>
-      <ul class="lab-kpi-grid" aria-label="Headline benchmark metrics">
-      <li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W1 · 605 MiB NDJSON Ingest</span>
-        <strong class="lab-kpi-val">#1 · 27.67 ms</strong>
-        <span class="lab-kpi-sub">1.75 MiB RSS · 347× less RAM than C</span>
-      </a></li>
-      <li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W4 · 4M Concurrent KV Ops</span>
-        <strong class="lab-kpi-val">#1 · 3.82 ms</strong>
-        <span class="lab-kpi-sub">8-shard parallel throughput</span>
-      </a></li>
-      <li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W5 · Edge Cold-Start CLI</span>
-        <strong class="lab-kpi-val">#1 · 0.76 ms</strong>
-        <span class="lab-kpi-sub">0.30 MiB RSS · 85 KiB bin</span>
-      </a></li>
-      <li><a class="lab-kpi-card" href="#dossier-vector">
-        <span class="lab-kpi-kicker">Vector DB · 100K DBpedia</span>
-        <strong class="lab-kpi-val">99.75% Recall@10</strong>
-        <span class="lab-kpi-sub">46% less RAM than Qdrant 1.16</span>
-      </a></li>
-    </ul>
+      <ul class="lab-kpi-grid" aria-label="PRPL optimized medians"><li><a class="lab-kpi-card" href="#language-comparison">
+        <span class="lab-kpi-kicker">W1 · NDJSON ingest</span>
+        <strong class="lab-kpi-val">72.86 ms</strong>
+        <span class="lab-kpi-sub">8306.69 MiB/s · 1.12 MiB RSS</span>
+      </a></li><li><a class="lab-kpi-card" href="#language-comparison">
+        <span class="lab-kpi-kicker">W2 · Signal pipeline</span>
+        <strong class="lab-kpi-val">21.83 ms</strong>
+        <span class="lab-kpi-sub">91.63 Mev/s · 0.18 MiB RSS</span>
+      </a></li><li><a class="lab-kpi-card" href="#language-comparison">
+        <span class="lab-kpi-kicker">W5 · CLI startup</span>
+        <strong class="lab-kpi-val">0.24 ms</strong>
+        <span class="lab-kpi-sub">4184.1 inv/s · 0.30 MiB RSS</span>
+      </a></li><li><a class="lab-kpi-card" href="#language-comparison">
+        <span class="lab-kpi-kicker">W6 · Image radix sort</span>
+        <strong class="lab-kpi-val">16.50 ms</strong>
+        <span class="lab-kpi-sub">60.59 Mpx/s · 15.25 MiB RSS</span>
+      </a></li></ul>
     </header>
     <nav class="lab-links" aria-label="Performance Lab sections">
+      <a href="#vector-comparison">Vector 100K</a>
       <a href="#gauntlet">15 Workloads</a>
       <a href="#language-comparison">360° Languages</a>
       <a href="#deep-dives">Evidence Workbench</a>
       <a href="benchmarks/lang-bench-360/VISUALIZATIONS/report.html">Full 360° Report ↗</a>
     </nav>
+    <figure class="lens" data-results="{&quot;prpl&quot;: [{&quot;parallel&quot;: 1, &quot;ef&quot;: 64, &quot;rps&quot;: 357.0158012103788, &quot;recall&quot;: 0.9921399999999999, &quot;p95_time&quot;: 0.0034196413937024775}, {&quot;parallel&quot;: 1, &quot;ef&quot;: 128, &quot;rps&quot;: 279.2429015545604, &quot;recall&quot;: 0.9972600000000003, &quot;p95_time&quot;: 0.004512672370765358}, {&quot;parallel&quot;: 100, &quot;ef&quot;: 64, &quot;rps&quot;: 1487.4640331090186, &quot;recall&quot;: 0.9921400000000001, &quot;p95_time&quot;: 0.1002103203209117}, {&quot;parallel&quot;: 100, &quot;ef&quot;: 128, &quot;rps&quot;: 668.8359466902535, &quot;recall&quot;: 0.99726, &quot;p95_time&quot;: 0.29972616444574673}], &quot;qdrant&quot;: [{&quot;parallel&quot;: 1, &quot;ef&quot;: 64, &quot;rps&quot;: 357.7879209557683, &quot;recall&quot;: 0.9973599999999998, &quot;p95_time&quot;: 0.003326079109683633}, {&quot;parallel&quot;: 1, &quot;ef&quot;: 128, &quot;rps&quot;: 296.73364504330954, &quot;recall&quot;: 0.9994200000000001, &quot;p95_time&quot;: 0.004036825592629613}, {&quot;parallel&quot;: 100, &quot;ef&quot;: 64, &quot;rps&quot;: 1240.6748687101053, &quot;recall&quot;: 0.9973599999999998, &quot;p95_time&quot;: 0.08334855480352417}, {&quot;parallel&quot;: 100, &quot;ef&quot;: 128, &quot;rps&quot;: 782.4639511500897, &quot;recall&quot;: 0.9994200000000001, &quot;p95_time&quot;: 0.12833736847387628}]}" hidden>
+      <figcaption>Vector search · DBpedia 100K</figcaption>
+      <div class="lens-controls">
+        <select aria-label="Vector metric"><option value="rps">Requests / s</option>
+          <option value="p95_time">p95 latency · ms</option><option value="recall">Recall@10 · %</option></select>
+        <select aria-label="Clients"><option value="100">100 clients</option><option value="1">1 client</option></select>
+      </div>
+      <div class="lens-plot" aria-live="polite"></div>
+      <a href="#vector-comparison">Search breadth (ef) and method →</a></figure>
     <section class="bench-panel" id="gauntlet">
       <h2>Choose a workload</h2>
       <div class="story-tabs" role="tablist" aria-label="Benchmark suites">
@@ -282,20 +287,17 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
     <section class="bench-panel lb-ref-card" id="language-comparison">
       <div class="lb-head">
         <div>
-          <span class="lab-hero-eyebrow">Cross-Language Suite · 9 Toolchains (7 Verified, 2 Blocked)</span>
-          <h2>9-Language 360° Systems Comparison</h2>
-          <p>Compares PRPL (prpl 1.0.0-alpha.8.6) against C, Rust, Zig, C3, Odin, and Blood. Runs in one Docker harness on AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics · 16 CPUs.</p>
+          <span class="lab-hero-eyebrow">7 languages measured</span>
+          <h2>7-Language 360° Systems Comparison</h2>
+          <p>Compare prpl 1.0.0-alpha.8.6 with C, Rust, Zig, C3, Odin, Blood. The host uses AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics.</p>
+          <p>Release checks shared this machine during the comparison. Small timing differences may reflect that load.</p>
+          <p>W4 uses private shards in PRPL. Shared tables experience different contention, so W4 has no ranking.</p>
         </div>
         <div class="lb-ref-actions">
           <a class="ds-control primary" href="benchmarks/lang-bench-360/VISUALIZATIONS/report.html">Open 360° Report &amp; Charts →</a>
           <a class="ds-control" href="benchmarks/lang-bench-360/results.json">Raw JSON</a>
         </div>
       </div>
-      <ul class="lb-ref-stats">
-        <li><strong>W1 Ingest (605 MiB):</strong> <span>#1 · 27.67 ms (1.75 MiB)</span></li>
-        <li><strong>W2 Signal (2M ev):</strong> <span>16.27 ms (beats C, Rust, Zig)</span></li>
-        <li><strong>W6 Radix Sort (1M px):</strong> <span>9.94 ms (100.6 Mpx/s)</span></li>
-      </ul>
     </section>
     <section class="bench-panel lab-workbench" id="deep-dives">
       <div class="lb-head">
@@ -1116,7 +1118,7 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
       <nav class="pager" aria-label="Topic navigation"><div></div><div></div></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#gauntlet">15 Interactive Workloads</a></li><li class="lvl2"><a href="#language-comparison">9-Language 360° Comparison</a></li><li class="lvl2"><a href="#deep-dives">Unified Evidence Workbench</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#gauntlet">15 Interactive Workloads</a></li><li class="lvl2"><a href="#language-comparison">7-Language 360° Comparison</a></li><li class="lvl2"><a href="#deep-dives">Unified Evidence Workbench</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
   <script src="assets/explore.js" defer></script>
