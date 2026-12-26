@@ -1,6 +1,6 @@
 # The release and push drivers select all changed Rust lines with --in-diff.
 timeout_multiplier = 3.0
-minimum_test_timeout = 20
+minimum_test_timeout = 5
 test_tool = "nextest"
 # A failed test already proves the mutation was caught. Stop its remaining processes.
 # Skip doctests (which compile 1 binary per example); run every unit/integration test.

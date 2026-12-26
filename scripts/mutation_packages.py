@@ -63,18 +63,16 @@ def launch(work, output, groups):
     cpus = sorted(os.sched_getaffinity(0))
     driver = Path(__file__).with_name("verify_rust_mutations.sh")
     children = []
+    # Do not hard-pin workers with taskset so long-tail crates expand across all cores
+    # as soon as smaller workers finish.
+    per_worker = max(2, len(cpus) // max(1, len(groups)))
     for index, packages in enumerate(groups):
         private = work / f"worker-{index}"
         private.mkdir()
         (private / "changes.diff").hardlink_to(work / "changes.diff")
-        group_cpus = cpus[index::len(groups)]
-        slots = ",".join(map(str, group_cpus))
-        # Give each concurrent Cargo process two build slots where available.
-        # One process per core congested the shared registry lock during nextest.
-        worker_jobs = str(max(1, len(group_cpus) // 2))
-        command = ["taskset", "--cpu-list", slots, "bash", driver, private, output / private.name]
+        command = ["bash", driver, private, output / private.name]
         command.extend("--package=" + package for package in packages)
-        children.append(subprocess.Popen(command, env=dict(os.environ, CARGO_MUTANTS_JOBS=worker_jobs)))
+        children.append(subprocess.Popen(command, env=dict(os.environ, CARGO_MUTANTS_JOBS=str(per_worker))))
     statuses = [child.wait() for child in children]
     return next((code for code in statuses if code), 0)
 

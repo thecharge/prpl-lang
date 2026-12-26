@@ -57,8 +57,9 @@ Verify compiler identity, cache bypass, and recovery after tampering.
 Keep the requirements active after archiving the change.
 
 Refresh Rust and CI dependencies with scripts/update_deps.sh before each polish or release cycle.
-Keep dev, test, and mutation builds lean with mold, stripped profiles, and RAM-backed scratch directories.
+Keep dev, test, and mutation builds lean with mold, sccache, stripped profiles, and RAM-backed scratch directories.
 Run scripts/clean.sh to prune stale caches and temp directories so disk usage stays bounded.
-Keep the full end-to-end release pipeline within its 30-minute wall-clock budget.
+Use root Taskfile.yml and pure-PRPL prpl-task (`prpl-task release-publish --sla 120`) for every release and pre-push gate.
+Keep the full end-to-end release and publish pipeline within its hard 120-second SLA with zero skipped quality gates.
 Spawn the `lang-bench-360` agent on every new release.
 Publish its reproducible 9-language comparison into the site.

@@ -254,7 +254,7 @@ scripts/mutation_cargo.py,environment,3
 scripts/mutation_packages.py,environment,1
 scripts/mutation_plan.py,environment,1
 scripts/mutation_qualification.py,environment,1
-scripts/mutation_workers.sh,environment,2
+scripts/mutation_workers.sh,environment,4
 scripts/package_release.sh,environment,2
 scripts/package_release.sh,configuration,5
 scripts/package_stage.sh,environment,2
