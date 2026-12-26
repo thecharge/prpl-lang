@@ -1,5 +1,6 @@
 use `std/mem`
 use `std/bits`
+use `std/sort`
 
 @allow_mutation(`shard worker state`)
 fn worker_shard(tid: int): list < int > {
@@ -8,12 +9,17 @@ fn worker_shard(tid: int): list < int > {
     let mut reads = 0
     let mut writes = 0
     let mut hits = 0
+    let mut samples = fill(7812, 0)
+    let mut count = 0
 
     for i in 0..500000 {
         rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
         let is_write = (bits.shr(rng, 32) % 5) == 0
         let mut key = bits.and(bits.shr(rng, 40), 511)
         if bits.and(bits.shr(rng, 35), 1) != 0 { key = bits.and(bits.shr(rng, 40), 31) }
+        let sample = bits.and(i, 63) == 0 && count < 7812
+        let mut t0 = 0
+        if sample { t0 = now_ns() }
         if is_write {
             values[key] = bits.and(rng, 65535) + 1
             writes = writes + 1
@@ -21,29 +27,34 @@ fn worker_shard(tid: int): list < int > {
             if values[key] != 0 { hits = hits + 1 }
             reads = reads + 1
         }
+        if sample {
+            let dt = now_ns() - t0
+            samples[count] = dt
+            count = count + 1
+        }
     }
-    return [reads, writes, hits, 0]
+    let ordered = sort.radix_parallel(samples)
+    return [reads, writes, hits, ordered[div(count * 99, 100)]]
 }
 
 @allow_mutation(`aggregate results`)
 fn run_concurrent() {
-    let t0 = now_ns()
     let results = for tid in 0..8 cap 8 {
         yield worker_shard(tid)
     }
-    let dt = now_ns() - t0
     let mut total_reads = 0
     let mut total_writes = 0
     let mut total_hits = 0
+    let mut max_p99 = 0
     for r in results {
         total_reads = total_reads + r[0]
         total_writes = total_writes + r[1]
         total_hits = total_hits + r[2]
+        if r[3] > max_p99 { max_p99 = r[3] }
     }
     let ops = total_reads + total_writes
-    let avg_ns = div(dt, 500000)
     assert(ops == 4000000, `exact ops`)
-    print(`W4 threads=8 ops={ops} reads={total_reads} writes={total_writes} hits={total_hits} p99_ns={avg_ns}`)
+    print(`W4 threads=8 ops={ops} reads={total_reads} writes={total_writes} hits={total_hits} p99_ns={max_p99}`)
 }
 
 export fn main(args: text[]) {

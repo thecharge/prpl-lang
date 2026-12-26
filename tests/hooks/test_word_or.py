@@ -92,8 +92,8 @@ INVENTORY = "d3cef092eec5f81442aa87baadbf05da0e90182202e3d0d04e5b54460a70408d"
 
 def released_sources():
     paths = subprocess.check_output(
-        ["git", "ls-tree", "-r", "--name-only", compat.BASE_COMMIT], cwd=ROOT, text=True)
-    return {path: subprocess.check_output(["git", "show", f"{compat.BASE_COMMIT}:{path}"], cwd=ROOT).decode()
+        ["git", "ls-tree", "-r", "--name-only", compat.ALPHA7_COMMIT], cwd=ROOT, text=True)
+    return {path: subprocess.check_output(["git", "show", f"{compat.ALPHA7_COMMIT}:{path}"], cwd=ROOT).decode()
             for path in paths.splitlines() if path.endswith(".prpl")}
 
 
@@ -103,9 +103,9 @@ class WordOr(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
         cls.work = Path(temp.name)
-        compat.baseline(cls.work, "v1.0.0-alpha.8", False)
+        compat.alpha7_baseline(cls.work)
         cls.old = cls.work / "prpl"
-        compat.verify_previous_cli(cls.old)
+        compat.verify_previous_cli(cls.old, compat.ALPHA7_CLI)
 
     def invoke(self, cli, src, *args, status=0):
         path = self.work / "main.prpl"

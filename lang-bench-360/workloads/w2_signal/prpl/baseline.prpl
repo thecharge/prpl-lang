@@ -27,13 +27,13 @@ fn ashr3(diff: int): int {
 }
 
 // Packed state buffer: [0..16]=state, [16..32]=cooldown, [32..48]=tokens, [48..52]=alerts,suppressed,transitions,checksum
-fn next_fsm_state(prev: int, is_anom: bool, cd: int): int {
+fn next_fsm_state(prev: int, is_anomaly: bool, cd: int): int {
     if prev == 0 {
-        if is_anom { return 1 }
+        if is_anomaly { return 1 }
         return 0
     }
     if prev == 1 {
-        if is_anom { return 2 }
+        if is_anomaly { return 2 }
         return 0
     }
     if prev == 2 { return 3 }
@@ -81,21 +81,21 @@ fn run_signal(n_events: int) {
             tokens[sid] = refill_tokens(tokens[sid], dt)
             last_ts[sid] = ts
         }
-        let widx = win_idx[sid]
-        let woff = sid * 32 + widx
-        if win_count[sid] == 32 { win_sum[sid] = win_sum[sid] - windows[woff] } else { win_count[sid] = win_count[sid] + 1 }
-        windows[woff] = val
+        let window_index = win_idx[sid]
+        let window_offset = sid * 32 + window_index
+        if win_count[sid] == 32 { win_sum[sid] = win_sum[sid] - windows[window_offset] } else { win_count[sid] = win_count[sid] + 1 }
+        windows[window_offset] = val
         win_sum[sid] = win_sum[sid] + val
-        win_idx[sid] = bits.and(widx + 1, 31)
+        win_idx[sid] = bits.and(window_index + 1, 31)
         let win_avg = div(win_sum[sid], win_count[sid])
         ema_q16[sid] = ema_q16[sid] + ashr3(val * 65536 - ema_q16[sid])
         let ema_int = div(ema_q16[sid], 65536)
 
         let prev = state[sid]
-        let nxt = next_fsm_state(prev, val > win_avg + 350 && ema_int > 520, cooldown[sid])
-        state[sid] = nxt
-        if nxt != prev { transitions = transitions + 1 }
-        if prev == 1 && nxt == 2 {
+        let next_state = next_fsm_state(prev, val > win_avg + 350 && ema_int > 520, cooldown[sid])
+        state[sid] = next_state
+        if next_state != prev { transitions = transitions + 1 }
+        if prev == 1 && next_state == 2 {
             if tokens[sid] >= 10 {
                 tokens[sid] = tokens[sid] - 10
                 alerts = alerts + 1

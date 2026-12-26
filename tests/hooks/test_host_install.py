@@ -42,7 +42,7 @@ class Install(unittest.TestCase):
         payload = {"bad-probe": b"#!/bin/sh\nexit 3\n", "empty": b"",
                    "wrong-tool": b"#!/bin/sh\necho 'other tool'\n"}
         with tarfile.open(self.archive, "w:gz") as archive:
-            for name in ("prpl", "prpl-jq", "prpl-grep"):
+            for name in ("prpl", "prpl-jq", "prpl-grep", "prpl-task"):
                 if name == "prpl" and issue == "missing":
                     continue
                 data = payload.get(issue, program("9.0.0")) if name == "prpl" else program("9.0.0")
@@ -61,7 +61,7 @@ class Install(unittest.TestCase):
         self.sums.write_text(line * (2 if issue == "duplicate" else 1))
 
     def exercise(self, command, suffix):
-        programs = [self.bin / (name + suffix) for name in ("prpl", "prpl-jq", "prpl-grep")]
+        programs = [self.bin / (name + suffix) for name in ("prpl", "prpl-jq", "prpl-grep", "prpl-task")]
         for item in programs:
             item.write_bytes(program("8.0.0"))
             item.chmod(0o755)

@@ -4,14 +4,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 mkdir -p target/delivery
-profiles="$(mktemp -d "$ROOT/target/delivery/coverage.XXXXXXXX")"
+profiles="$(mktemp -d "${TMPDIR:-$ROOT/target/delivery}/coverage.XXXXXXXX")"
 cleanup() {
     local status=$?
     if [[ -s "$profiles/files.json" ]]; then
         cp "$profiles/files.json" "target/delivery/${profiles##*/}.json"
-    fi
-    if [[ -d "$ROOT/crates" ]]; then
-        find "$ROOT/crates" -maxdepth 2 -name 'default_*.profraw' -delete
     fi
     rm -rf "$profiles"
     return "$status"

@@ -13,7 +13,7 @@ for selector in "${@:3}"; do
     [[ "$selector" =~ ^--package=[[:alnum:]_-]+$ ]] || exit 2
     options+=("$selector")
 done
-schedule_mutations "${CARGO_MUTANTS_JOBS-1}" "$(nproc)"
+schedule_mutations "${CARGO_MUTANTS_JOBS-1}" "${PRPL_MUTATION_CPUS:-$(nproc)}"
 configure_mutation_builds "$driver_dir"
 echo "Mutation workers: $jobs, build and test slots per worker: $CARGO_BUILD_JOBS"
 # Rebuild native fixtures with the mutated compiler. Cache contract tests
@@ -23,7 +23,8 @@ mkdir -m 700 "$PRPL_CACHE_DIR" "$XDG_CACHE_HOME"
 # Cancelled native tests cannot run destructors. Own their scratch files here.
 # cargo-mutants copies the project tree. Prefer RAM-backed /dev/shm when >= 8 GiB is free
 # so throwaway mutant builds never thrash NVMe; fall back to work dir otherwise.
-if [[ -d /dev/shm && -w /dev/shm ]] && (( $(df -Pk /dev/shm | awk 'NR==2 {print $4}') >= 8388608 )); then
+if [[ -w /dev/shm && -x /dev/shm ]] && ! findmnt -no OPTIONS -T /dev/shm | grep -qw noexec &&
+    (( $(df -Pk /dev/shm | awk 'NR==2 {print $4}') >= 8388608 )); then
     scratch="$(mktemp -d /dev/shm/prpl-mutations.XXXXXXXX)"
 elif [[ "$work" -ef . ]]; then
     scratch="$(mktemp -d -t prpl-mutations.XXXXXXXX)"

@@ -1,19 +1,15 @@
 """Schedule independent packages under one supervised mutation deadline."""
 
 from collections import Counter
-import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import time
 
 PASS = re.compile(r"^\s*PASS\s+\[[^]]+\]\s+\([^)]+\) (.+)$", re.M)
-ROOT = Path(__file__).resolve().parents[1]
-GROUP_CACHE = ROOT / "target/qualification/rust-mutations-group-cache"
 
 
 def baseline(log):
@@ -64,118 +60,35 @@ def reports(output, groups, check, digest):
     return selected, evidence
 
 
-def group_cache_key(packages, diff_path):
-    h = hashlib.sha256()
-    h.update(json.dumps(sorted(packages)).encode())
-    prefixes = tuple(f"diff --git a/crates/{pkg}/" for pkg in sorted(packages))
-    chunks = diff_path.read_text(errors="replace").split("\ndiff --git ")
-    for idx, chunk in enumerate(chunks):
-        text = chunk if idx == 0 else "diff --git " + chunk
-        if text.startswith(prefixes):
-            h.update(text.encode())
-    for rel in (".cargo/mutants.toml", "scripts/mutation_nextest.toml"):
-        p = ROOT / rel
-        if p.is_file():
-            h.update(p.read_bytes())
-    return h.hexdigest()[:24]
-
-
-def valid_group_out(mutants_out):
-    outcomes_path, mutants_path = mutants_out / "outcomes.json", mutants_out / "mutants.json"
-    missed_path, log_path = mutants_out / "missed.txt", mutants_out / "log/baseline.log"
-    if not all(p.is_file() for p in (outcomes_path, mutants_path, missed_path, log_path)):
-        return False
-    if missed_path.read_text().strip():
-        return False
-    try:
-        outcomes = json.loads(outcomes_path.read_bytes())
-        mutants = json.loads(mutants_path.read_bytes())
-        baseline(log_path.read_text(errors="replace"))
-    except (ValueError, OSError):
-        return False
-    done = outcomes.get("caught", 0) + outcomes.get("unviable", 0)
-    return (
-        outcomes.get("missed", 1) == 0
-        and outcomes.get("timeout", 1) == 0
-        and done == len(mutants)
-        and len(mutants) > 0
-    )
-
-
-def try_reuse_group(key, dest_worker, label):
-    cached = GROUP_CACHE / key / "mutants.out"
-    if not valid_group_out(cached):
-        return False
-    dest_out = dest_worker / "mutants.out"
-    dest_worker.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(cached, dest_out, dirs_exist_ok=True)
-    print(f"[group-cache HIT] {label} ({key})", flush=True)
-    return True
-
-
-def store_group(key, dest_worker):
-    src = dest_worker / "mutants.out"
-    if not valid_group_out(src):
-        return
-    dst = GROUP_CACHE / key / "mutants.out"
-    tmp = GROUP_CACHE / f"{key}.tmp.{os.getpid()}"
-    GROUP_CACHE.mkdir(parents=True, exist_ok=True)
-    shutil.rmtree(tmp, ignore_errors=True)
-    shutil.copytree(src, tmp)
-    shutil.rmtree(dst, ignore_errors=True)
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp.replace(dst)
-
-
-def start_worker(index, packages, work, output, driver, jobs):
+def start_worker(index, packages, work, output, driver, jobs, budget):
     private = work / f"worker-{index}"
-    dest = output / private.name
-    key = group_cache_key(packages, work / "changes.diff")
-    if try_reuse_group(key, dest, f"worker-{index}:{','.join(packages)}"):
-        return None
     private.mkdir()
     (private / "changes.diff").hardlink_to(work / "changes.diff")
-    command = ["bash", driver, private, dest]
+    command = ["bash", driver, private, output / private.name]
     command.extend("--package=" + package for package in packages)
-    proc = subprocess.Popen(command, env=dict(os.environ, CARGO_MUTANTS_JOBS=str(jobs)))
-    return (proc, key, dest)
-
-
-def reap_workers(active):
-    still, error = [], 0
-    for proc, key, dest in active:
-        code = proc.poll()
-        if code is None:
-            still.append((proc, key, dest))
-        elif code == 0:
-            store_group(key, dest)
-        elif error == 0:
-            error = code
-    return still, error
+    env = dict(os.environ, CARGO_MUTANTS_JOBS=str(jobs), PRPL_MUTATION_CPUS=str(budget))
+    return subprocess.Popen(command, env=env)
 
 
 def launch(work, output, groups):
-    cpus = sorted(os.sched_getaffinity(0))
+    cpus = len(os.sched_getaffinity(0))
     driver = Path(__file__).with_name("verify_rust_mutations.sh")
-    uncached = []
-    for index, packages in enumerate(groups):
-        dest = output / f"worker-{index}"
-        key = group_cache_key(packages, work / "changes.diff")
-        if not try_reuse_group(key, dest, f"worker-{index}:{','.join(packages)}"):
-            uncached.append((index, packages))
-    if not uncached:
-        return 0
-    max_active = min(2, len(uncached))
-    jobs = max(1, min(4 if max_active == 1 else 2, len(cpus) // max(1, max_active * 4)))
-    pending, active, first_error = uncached, [], 0
+    max_active = min(2, len(groups), cpus)
+    if not max_active:
+        raise ValueError("Missing groups or worker slots")
+    budget = cpus // max_active
+    jobs = max(1, min(4, budget // 2))
+    pending, active, first_error = list(enumerate(groups)), [], 0
     while pending or active:
         while pending and len(active) < max_active:
-            started = start_worker(*pending.pop(0), work, output, driver, jobs)
-            if started is not None:
-                active.append(started)
-        active, err = reap_workers(active)
-        if err and not first_error:
-            first_error = err
+            active.append(start_worker(*pending.pop(0), work, output, driver, jobs, budget))
+        for worker in active.copy():
+            code = worker.poll()
+            if code is not None:
+                active.remove(worker)
+                if code and not first_error:
+                    first_error = code
+                    pending.clear()
         if active:
             time.sleep(0.2)
     return first_error

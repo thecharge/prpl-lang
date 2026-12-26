@@ -5,10 +5,17 @@ open_package_workspace() {
     parent="${destination:+$(dirname -- "$destination")}"
     mkdir -p -- "${parent:-$ROOT/target/delivery}"
     PACKAGE_WORK="$(mktemp -d -- "${parent:-$ROOT/target/delivery}/.prpl-package.XXXXXXXX")"
-    trap 'rm -rf -- "$PACKAGE_WORK"' EXIT
+    BUILD_WORK="$PACKAGE_WORK"
+    trap 'if [[ "$BUILD_WORK" != "$PACKAGE_WORK" ]]; then rm -rf -- "$BUILD_WORK"; fi; rm -rf -- "$PACKAGE_WORK"' EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
     PACKAGE_WORK="$(realpath -- "$PACKAGE_WORK")"
+    BUILD_WORK="$PACKAGE_WORK"
+    # Keep final archives beside their destination for atomic rename.
+    if [[ -w /dev/shm && -x /dev/shm ]] && ! findmnt -no OPTIONS -T /dev/shm | grep -qw noexec &&
+        (( $(df -Pk /dev/shm | awk 'NR==2 {print $4}') >= 8388608 )); then
+        BUILD_WORK="$(mktemp -d /dev/shm/prpl-build.XXXXXXXX)"
+    fi
     OUT_DIR="$PACKAGE_WORK/assets"
     mkdir -m 755 -- "$OUT_DIR"
     if [[ -n "$destination" && -e "$destination" ]]; then

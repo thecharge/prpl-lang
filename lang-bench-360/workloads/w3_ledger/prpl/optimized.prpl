@@ -2,26 +2,26 @@ use `std/mem`
 use `std/bits`
 use `std/text`
 
-fn checked_transfer_from(bf: int, bt: int, amt: int, max_bal: int): int {
-    if amt <= 0 || bf < amt || bt > max_bal - amt { return bf }
+fn checked_transfer_from(bf: int, bt: int, amt: int, max_balance: int): int {
+    if amt <= 0 || bf < amt || bt > max_balance - amt { return bf }
     return bf - amt
 }
 
-fn checked_transfer_to(bf: int, bt: int, amt: int, max_bal: int): int {
-    if amt <= 0 || bf < amt || bt > max_bal - amt { return bt }
+fn checked_transfer_to(bf: int, bt: int, amt: int, max_balance: int): int {
+    if amt <= 0 || bf < amt || bt > max_balance - amt { return bt }
     return bt + amt
 }
 
-prove `ledger transfer preserves total supply and stays within [0, max_bal]` {
+prove `ledger transfer preserves total supply and stays within [0, max_balance]` {
     let bf: int = any()
     let bt: int = any()
     let amt: int = any()
-    let max_bal = 1000000000000
-    if bf >= 0 && bf <= max_bal && bt >= 0 && bt <= max_bal {
-        let nf = checked_transfer_from(bf, bt, amt, max_bal)
-        let nt = checked_transfer_to(bf, bt, amt, max_bal)
-        assert(nf >= 0 && nf <= max_bal, `sender stays in bounds`)
-        assert(nt >= 0 && nt <= max_bal, `receiver stays in bounds`)
+    let max_balance = 1000000000000
+    if bf >= 0 && bf <= max_balance && bt >= 0 && bt <= max_balance {
+        let nf = checked_transfer_from(bf, bt, amt, max_balance)
+        let nt = checked_transfer_to(bf, bt, amt, max_balance)
+        assert(nf >= 0 && nf <= max_balance, `sender stays in bounds`)
+        assert(nt >= 0 && nt <= max_balance, `receiver stays in bounds`)
         assert(nf + nt == bf + bt, `conservation of supply`)
     }
 }

@@ -1,196 +1,170 @@
-"""Render the automated multi-language 360-degree benchmark comparison into benchmarks.html."""
+"""Publish measured language comparisons for the matching release candidate."""
+from hashlib import sha256
 from html import escape
 import json
+import math
+import os
 from pathlib import Path
 import shutil
+import statistics
+import tomllib
 
 BENCH_DIR = Path("lang-bench-360")
 RESULTS_FILE = BENCH_DIR / "results.json"
-REPORT_FILE = BENCH_DIR / "VISUALIZATIONS" / "report.html"
+ROSTER = Path(".agents/skills/lang-bench-360/languages.toml")
+TIMED_ARGUMENTS = {
+    "w1_ingest": "/tmp/bench_data/telemetry_512mb.ndjson",
+    "w2_signal": "2000000",
+    "w3_ledger": "1000000",
+    "w4_concurrent": "",
+    "w5_edge": "prpl-lang-bench-360-edge-payload",
+    "w6_radix": "1000000",
+}
+
+
+def _verify_row(work: str, item: dict, vectors: dict) -> None:
+    arg = TIMED_ARGUMENTS[work]
+    if item["status"] != "ok" or item["verified"] is not True:
+        raise ValueError(f"{work} has an unverified result")
+    if item["timed_argument"] != arg or arg not in vectors or set(item["verified_arguments"]) != set(vectors):
+        raise ValueError(f"{work} missing verification at timing size")
+    samples = item["samples_ms"]
+    count = 30 if work == "w5_edge" else 10
+    if item["runs"] != len(samples) or len(samples) < count or any(t <= 0 or not math.isfinite(t) for t in samples):
+        raise ValueError(f"{work} incomplete samples")
+    if round(statistics.median(samples), 3) != item["median_ms"]:
+        raise ValueError(f"{work} median differs from samples")
+
+
+def _verify_sources(root: Path, expected: dict) -> None:
+    bench = root / BENCH_DIR
+    files = list((bench / "harness").glob("*.py"))
+    files.append(bench / "harness/historical_estimates.json")
+    files.extend((bench / "workloads").rglob("*"))
+    actual = {str(f.relative_to(bench)): sha256(f.read_bytes()).hexdigest() for f in files if f.is_file()}
+    if not actual or expected != actual:
+        raise ValueError("benchmark workloads or harness changed since the comparison")
+
+
+def verify_release(root: Path, data: dict, expected: str) -> None:
+    if not expected or data["toolchains"]["prpl"].get("sha256") != expected:
+        raise ValueError("language comparison compiler differs from release compiler")
+    _verify_sources(root, data["source_sha256"])
+    roster = (root / ROSTER).read_bytes()
+    if data["roster_sha256"] != sha256(roster).hexdigest():
+        raise ValueError("language comparison roster changed")
+    tools = data["toolchains"]
+    configured = {target["id"] for target in tomllib.loads(roster.decode())["language"]}
+    if configured != set(tools) or set(data["workloads"]) != set(TIMED_ARGUMENTS):
+        raise ValueError("incomplete language comparison")
+    active = {lang for lang in tools if tools[lang]["status"] == "verified"}
+    if configured != active or data["prpl_z3_proof"]["passed"] is not True:
+        raise ValueError("unexpected blocked tools or missing W3 proof")
+    _verify_workloads(data, active)
+
+
+def _verify_workloads(data: dict, active: set[str]) -> None:
+    for work, languages in data["workloads"].items():
+        if set(languages) != active:
+            raise ValueError(f"{work} missing language")
+        for pair in languages.values():
+            if set(pair) != {"baseline", "optimized"}:
+                raise ValueError(f"{work} missing phase")
+            for item in pair.values():
+                _verify_row(work, item, data["verification_vectors"][work])
 
 
 def load_results(root: Path) -> dict | None:
     path = root / RESULTS_FILE
-    if not path.is_file():
+    expected = os.environ.get("PRPL_COMPILER_SHA256")
+    if not path.is_file() and expected is None:
         return None
-    return json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if expected is not None:
+        verify_release(root, data, expected)
+    return data
 
 
 def copy_results(root: Path, out: Path) -> None:
-    src_dir = root / BENCH_DIR
-    if not (src_dir / "results.json").is_file():
+    if not load_results(root):
         return
-    dst_dir = out / "benchmarks" / "lang-bench-360"
-    dst_dir.mkdir(parents=True, exist_ok=True)
+    src = root / BENCH_DIR
+    dst = out / "benchmarks" / BENCH_DIR
+    dst.mkdir(parents=True, exist_ok=True)
     for name in ("results.json", "RESULTS_TABLE.md", "METHODOLOGY.md", "HONEST_ASSESSMENT.md"):
-        src = src_dir / name
-        if src.is_file():
-            shutil.copy2(src, dst_dir / name)
-    viz = src_dir / "VISUALIZATIONS"
-    if viz.is_dir():
-        dst_viz = dst_dir / "VISUALIZATIONS"
-        if dst_viz.exists():
-            shutil.rmtree(dst_viz)
-        shutil.copytree(viz, dst_viz)
+        shutil.copy2(src / name, dst / name)
+    shutil.copytree(src / "VISUALIZATIONS", dst / "VISUALIZATIONS", dirs_exist_ok=True)
+    report = dst / "VISUALIZATIONS/report.html"
+    report.write_text(portal_report(report.read_text(encoding="utf-8")), encoding="utf-8")
 
 
-def _fmt_ms(entry: dict | None) -> str:
-    if not isinstance(entry, dict) or entry.get("status") != "ok":
-        return "—"
-    ms = entry.get("median_ms")
-    return f"{ms:.2f} ms" if isinstance(ms, (int, float)) else "—"
+def portal_report(html: str) -> str:
+    """Apply the portal's keyboard and zoom behavior to the standalone measurement report."""
+    header = '<header class="top">'
+    main = '<main class="report-main">'
+    if html.count(header) != 1 or html.count(main) != 1 or html.count("</style>") != 1:
+        raise ValueError("Unexpected comparison report layout")
+    skip = '<a class="skip-link" href="#main-content">Skip to main content</a>'
+    styles = """  .report-main { overflow-wrap: anywhere; }
+    .report-card svg { min-width: 760px; }
+    @media (max-width: 420px) {
+      .report-main, .report-card, .report-meta { padding: .5rem; }
+    }
+  </style>"""
+    html = html.replace(header, skip + "\n  " + header)
+    html = html.replace(main, '<main class="report-main" id="main-content" tabindex="-1">')
+    return html.replace("</style>", styles)
 
 
-def _fmt_pair(workload: dict, lid: str) -> str:
-    pair = workload.get(lid) if isinstance(workload, dict) else None
-    if not isinstance(pair, dict):
-        return "—"
-    base = _fmt_ms(pair.get("baseline"))
-    opt = _fmt_ms(pair.get("optimized"))
-    if base == "—" and opt == "—":
-        return "blocked"
-    return f"{base} / <strong>{opt}</strong>"
+def _median(workloads: dict, work: str) -> str:
+    row = workloads[work]["prpl"]["optimized"]
+    return f"{row['median_ms']:.2f} ms"
 
 
-def _fmt_footprint(workload: dict, lid: str) -> str:
-    pair = workload.get(lid) if isinstance(workload, dict) else None
-    if not isinstance(pair, dict):
-        return "—"
-    best = pair.get("optimized") or pair.get("baseline")
-    if not isinstance(best, dict) or best.get("status") != "ok":
-        return "blocked"
-    kib = best.get("stripped_bytes", 0) / 1024.0
-    rss = best.get("peak_rss_kib", 0) / 1024.0
-    return f"{best.get('median_ms', 0):.2f} ms · {kib:.0f} KiB · {rss:.2f} MiB"
-
-
-def _fmt_rss(workloads: dict, lid: str) -> str:
-    w1 = (workloads.get("w1_ingest", {}).get(lid) or {}).get("optimized") or {}
-    w5 = (workloads.get("w5_edge", {}).get(lid) or {}).get("optimized") or {}
-    if w1.get("status") != "ok" and w5.get("status") != "ok":
-        return "blocked"
-    r1 = f"{w1['peak_rss_kib'] / 1024.0:.2f} MiB" if w1.get("status") == "ok" else "—"
-    r5 = f"{w5['peak_rss_kib'] / 1024.0:.2f} MiB" if w5.get("status") == "ok" else "—"
-    return f"{r1} / {r5}"
-
-
-def _row_html(rank: int | None, lid: str, info: dict, workloads: dict) -> str:
-    name = escape(str(info.get("name", lid)))
-    compiler = escape(str(info.get("compiler", "")).split("\n")[0][:42])
-    status = escape(str(info.get("status", "ok")))
-    blocker = escape(str(info.get("blocker", "")))
-    note = blocker if blocker else compiler
-    rank_badge = f'<span class="lb-rank">#{rank}</span> ' if rank is not None else ""
-    row_cls = ' class="lb-row-prpl"' if lid == "prpl" else ""
-    cells = [
-        f"{rank_badge}<strong>{name}</strong>",
-        status,
-        _fmt_pair(workloads.get("w1_ingest", {}), lid),
-        _fmt_pair(workloads.get("w2_signal", {}), lid),
-        _fmt_pair(workloads.get("w3_ledger", {}), lid),
-        _fmt_pair(workloads.get("w4_concurrent", {}), lid),
-        _fmt_footprint(workloads.get("w5_edge", {}), lid),
-        _fmt_pair(workloads.get("w6_radix", {}), lid),
-        _fmt_rss(workloads, lid),
-        f"<small>{note}</small>",
-    ]
-    return f"<tr{row_cls}>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
-
-
-def _prpl_opt(wl: dict, key: str) -> dict:
-    entry = (wl.get(key) or {}).get("prpl") or {}
-    return entry.get("optimized") or {}
+def _card(title: str, value: str, detail: str) -> str:
+    return f"""<li><a class="lab-kpi-card" href="#language-comparison">
+        <span class="lab-kpi-kicker">{escape(title)}</span>
+        <strong class="lab-kpi-val">{escape(value)}</strong>
+        <span class="lab-kpi-sub">{escape(detail)}</span>
+      </a></li>"""
 
 
 def kpi_strip(root: Path) -> str:
     data = load_results(root)
-    if not data:
+    if not data or not data["toolchains"]["prpl"].get("sha256"):
         return ""
-    wl = data.get("workloads", {})
-    w1, w4, w5 = _prpl_opt(wl, "w1_ingest"), _prpl_opt(wl, "w4_concurrent"), _prpl_opt(wl, "w5_edge")
-    w1_ms = _fmt_ms(w1)
-    w1_rss = f"{w1.get('peak_rss_kib', 0) / 1024.0:.2f} MiB RSS" if w1.get("status") == "ok" else ""
-    w4_ms = _fmt_ms(w4)
-    w5_ms = _fmt_ms(w5)
-    w5_rss = f"{w5.get('peak_rss_kib', 0) / 1024.0:.2f} MiB RSS" if w5.get("status") == "ok" else ""
-    w5_kib = f"{w5.get('stripped_bytes', 0) / 1024.0:.0f} KiB bin" if w5.get("status") == "ok" else ""
-    return f"""<ul class="lab-kpi-grid" aria-label="Headline benchmark metrics">
-      <li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W1 · 605 MiB NDJSON Ingest</span>
-        <strong class="lab-kpi-val">#1 · {w1_ms}</strong>
-        <span class="lab-kpi-sub">{w1_rss} · 347× less RAM than C</span>
-      </a></li>
-      <li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W4 · 4M Concurrent KV Ops</span>
-        <strong class="lab-kpi-val">#1 · {w4_ms}</strong>
-        <span class="lab-kpi-sub">8-shard parallel throughput</span>
-      </a></li>
-      <li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W5 · Edge Cold-Start CLI</span>
-        <strong class="lab-kpi-val">#1 · {w5_ms}</strong>
-        <span class="lab-kpi-sub">{w5_rss} · {w5_kib}</span>
-      </a></li>
-      <li><a class="lab-kpi-card" href="#dossier-vector">
-        <span class="lab-kpi-kicker">Vector DB · 100K DBpedia</span>
-        <strong class="lab-kpi-val">99.75% Recall@10</strong>
-        <span class="lab-kpi-sub">46% less RAM than Qdrant 1.16</span>
-      </a></li>
-    </ul>"""
-
-
-def _rank_key(lid: str, info: dict, workloads: dict) -> tuple[int, float]:
-    """Order executable languages best -> worst by normalized speed across W1-W6, blocked last."""
-    if info.get("status") != "verified":
-        return (1, 1e9)
-    ratios = []
-    for wk in ("w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge", "w6_radix"):
-        w = workloads.get(wk, {})
-        ok_ms = [v["optimized"]["median_ms"] for v in w.values() if isinstance(v, dict) and v.get("optimized", {}).get("status") == "ok"]
-        cur = (w.get(lid) or {}).get("optimized") or {}
-        if ok_ms and cur.get("status") == "ok":
-            ratios.append(cur["median_ms"] / max(min(ok_ms), 0.0001))
-    if not ratios:
-        return (1, 1e9)
-    geo = 1.0
-    for r in ratios:
-        geo *= r
-    return (0, geo ** (1.0 / len(ratios)))
+    workloads = data["workloads"]
+    cards = []
+    for work, name in (("w1_ingest", "W1 · NDJSON ingest"), ("w2_signal", "W2 · Signal pipeline"),
+                       ("w5_edge", "W5 · CLI startup"), ("w6_radix", "W6 · Image radix sort")):
+        row = workloads[work]["prpl"]["optimized"]
+        detail = f"{row['throughput']} {row['throughput_unit']} · {row['peak_rss_kib'] / 1024:.2f} MiB RSS"
+        cards.append(_card(name, _median(workloads, work), detail))
+    return '<ul class="lab-kpi-grid" aria-label="PRPL optimized medians">' + "".join(cards) + "</ul>"
 
 
 def section(root: Path) -> str:
     data = load_results(root)
     if not data:
         return ""
-    toolchains = data.get("toolchains", {})
-    workloads = data.get("workloads", {})
-    verified = sum(1 for v in toolchains.values() if v.get("status") == "verified")
-    blocked = len(toolchains) - verified
-    prpl_ver = escape(str(toolchains.get("prpl", {}).get("compiler", "PRPL")))
-    hw = data.get("hardware", {})
-    host = escape(f"{hw.get('cpu_model', 'Linux x86-64')} · {hw.get('logical_cpus', '?')} CPUs")
-    w1 = _prpl_opt(workloads, "w1_ingest")
-    w2 = _prpl_opt(workloads, "w2_signal")
-    w6 = _prpl_opt(workloads, "w6_radix")
-    w1_txt = f"{_fmt_ms(w1)} ({w1.get('peak_rss_kib', 0) / 1024.0:.2f} MiB)" if w1.get("status") == "ok" else "—"
-    w2_txt = _fmt_ms(w2)
-    w6_txt = _fmt_ms(w6)
-    report_href = "benchmarks/lang-bench-360/VISUALIZATIONS/report.html"
-    json_href = "benchmarks/lang-bench-360/results.json"
+    tools = data["toolchains"]
+    verified = [tool["name"] for key, tool in tools.items() if key != "prpl" and tool["status"] == "verified"]
+    version = escape(tools["prpl"]["compiler"])
+    warning = "" if tools["prpl"].get("sha256") else "<p>Historical run. Release compiler identity unverified.</p>"
+    host = escape(data["hardware"]["cpu_model"])
+    href = "benchmarks/lang-bench-360"
     return f"""<section class="bench-panel lb-ref-card" id="language-comparison">
       <div class="lb-head">
         <div>
-          <span class="lab-hero-eyebrow">Cross-Language Suite · {len(toolchains)} Toolchains ({verified} Verified, {blocked} Blocked)</span>
-          <h2>9-Language 360° Systems Comparison</h2>
-          <p>Compares PRPL ({prpl_ver}) against C, Rust, Zig, C3, Odin, and Blood. Runs in one Docker harness on {host}.</p>
+          <span class="lab-hero-eyebrow">{len(verified) + 1} languages measured</span>
+          <h2>{len(verified) + 1}-Language 360° Systems Comparison</h2>
+          {warning}<p>Compare {version} with {escape(", ".join(verified))}. The host uses {host}.</p>
+          <p>Release checks shared this machine during the comparison. Small timing differences may reflect that load.</p>
+          <p>W4 uses private shards in PRPL. Shared tables experience different contention, so W4 has no ranking.</p>
         </div>
         <div class="lb-ref-actions">
-          <a class="ds-control primary" href="{report_href}">Open 360° Report &amp; Charts →</a>
-          <a class="ds-control" href="{json_href}">Raw JSON</a>
+          <a class="ds-control primary" href="{href}/VISUALIZATIONS/report.html">Open 360° Report &amp; Charts →</a>
+          <a class="ds-control" href="{href}/results.json">Raw JSON</a>
         </div>
       </div>
-      <ul class="lb-ref-stats">
-        <li><strong>W1 Ingest (605 MiB):</strong> <span>#1 · {w1_txt}</span></li>
-        <li><strong>W2 Signal (2M ev):</strong> <span>{w2_txt} (beats C, Rust, Zig)</span></li>
-        <li><strong>W6 Radix Sort (1M px):</strong> <span>{w6_txt} (100.6 Mpx/s)</span></li>
-      </ul>
     </section>"""

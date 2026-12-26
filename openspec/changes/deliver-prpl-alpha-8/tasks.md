@@ -1530,6 +1530,41 @@ Depends on every other group, including the five projects after this section. Ru
 - [ ] 39.30 Rebuild assets independently and compare digests.
 - [ ] 39.31 Record the candidate, open limitations and gate results in this change. Stop before publication.
 
+### Alpha.8.6 recovery and delivery
+
+See the [code and test audit](alpha86-audit.md) and [execution order](alpha86-delivery.md).
+Run the early rejection checks while preparing the candidate. Keep 39.1–31 as final acceptance.
+The publication checks describe a separately authorized operation.
+
+- [ ] 39.32 Bind the base to the preceding public tag and digest. Reject a wrong baseline and retain the independent alpha.7 regressions.
+- [ ] 39.33 Run the actual pre-push hook on simulated refs. Reject runner failure, changed source, missing evidence and a stale receipt, then accept the repaired fixture.
+- [ ] 39.34 Make both release paths consume one required inventory. Remove each result in turn, reject missing, duplicate, skipped and failed checks, then restore and verify.
+- [ ] 39.35 Exercise Taskfile conditions, dependencies, deferred failure, output, cache invalidation and deadlines against go-task and local publication doubles.
+- [ ] 39.36 Verify run-private scratch, interruption, cancellation and cleanup with two concurrent runs. Preserve unrelated paths and surface failed cleanup.
+- [ ] 39.37 Capture inputs before execution. Change a command, tool, dependency, fixture, compiler and output separately and verify precise invalidation and recovery.
+- [ ] 39.38 Rebuild the compiler and tools independently. Reject a copied pair or changed archive. Bind all consumers to the compared bytes.
+- [ ] 39.39 Verify worker limits at 2, 8 and 16 CPUs with actual starts, completions, failures and cancellation. Measure cold and warm scheduling.
+- [ ] 39.40 Reproduce the packed float deletion and prior C11 misses. Record named assertions and recovery, then require a fresh complete mutation run with no timeouts.
+- [ ] 39.41 Reconcile the public syntax API removals and structural scanner claims with 46.3–4. Compile prior clients and compare lexer outputs on both sides of chunk boundaries.
+- [ ] 39.42 Expose verified and refuted contracts in the actual CLI. Reject unsupported proofs. Detect an incorrect transformation through the same production path.
+- [ ] 39.43 Reject unsupported direct LLVM bodies or lower them faithfully. Execute emitted objects for scalar, index, assignment, call and loop cases against independent results.
+- [ ] 39.44 Prove conservative interval rules for bit operations. Check every small interval, wide limits and overflow against exact evaluation and retained checks.
+- [ ] 39.45 Specify sharding and error semantics. Match row identities and order across direct loops, saved streams, VM, native and supported virtual files, including invalid requests.
+- [ ] 39.46 Exercise all 16 new provider rows on advertised targets with explicit unsupported diagnostics, invalid cases, boundaries, recovery and independent outputs.
+- [ ] 39.47 Distinguish optimizer modes in the differential driver, assert pass execution, reduce mismatches and replay the advertised backend matrix. Review each claim in 46.1–16.
+- [ ] 39.48 Resolve the tree and slab timeout mismatch. Repeat under idle and contended loads with the following test still passing and the expected suite status.
+- [ ] 39.49 Check HTTP admission after transient resets and embedded cleanup with and without a trap. Detect deliberately wrong status, output and cleanup order.
+- [ ] 39.50 Exercise install, upgrade, failure and rollback for all four tools in an empty prefix and clean image. Verify dry-run and upload inventories match.
+- [ ] 39.51 Repair and replay every published lesson and navigation journey. Verify interactive vector comparison, task project, WASM, links, generated assets and source parity.
+- [ ] 39.52 Require output parity for task timings and full-size independent answers for every language workload. Derive rankings from candidate-bound raw results.
+- [ ] 39.53 Measure the complete critical path and the fixed sampling floor. Reconcile conflicting clocks before qualification. Reject late work before external writes.
+- [ ] 39.54 Rehearse staged publication and interruption with local doubles. Refuse conflicting tags or assets. Verify exact resume and recovery without rewriting history.
+- [ ] 39.55 After authorization, verify remote revision, tag, public assets, clean download, installation, Pages tree, live site and IDE bytes. Record elapsed time through live verification.
+- [ ] 39.56 Align prpl-task package level with its build and default tests. Reject a missing declaration and replay the restored package through the full inventory.
+- [ ] 39.57 Compare direct and saved sharded streams on the same input. Fail on missing or duplicated records across any supported backend.
+- [ ] 39.58 Specify duplicate-hit semantics for interpolation search. Check every allowed result and require identical behavior where the contract specifies a unique index.
+- [ ] 39.59 Count native compilations and prototype batching by compatible suite and memory policy. Retain isolated process witnesses and match every trial against the existing adapter.
+
 ## 40. Agent terminal and resource monitor
 
 Owner scope includes examples/opencode_server, examples/opentui_rune_adapter, native terminal adapters.
@@ -1859,6 +1894,9 @@ See [restart, capture and USB checks](recovery.md) for failure cases, measured s
 
 
 ## 46. Five-stage verified bare-metal and multi-target compiler
+
+The [December 26 audit](alpha86-audit.md) disputes completion of several items below.
+The original checks record historical claims. Use 39.41–49 to establish current acceptance.
 
 - [x] 46.1 Parse, format (`prpl fmt`), check, and lower first-class markers `@pure`, `@hot`, `@cold`, `@noalias`, `@align(N)`, `@const_eval`, and `@verify(pre, post)` across native, GPU, VM, WASM, container, and embedded targets.
 - [x] 46.2 Implement the typed-IR semantic linter enforcing `@pure` purity, `@const_eval` constancy, discarded fallible results (`T7.7`), crossed argument names (`T7.6`), alignment hazards, and unbounded loop allocations.

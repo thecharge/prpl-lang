@@ -35,38 +35,43 @@ static inline int64_t prpl_usearch_binary_i64(prpl_uvec_i64_t xs, int64_t target
     return (idx < xs.len && xs.data[idx] == target) ? idx : -1;
 }
 
+static int64_t prpl_interp_position(const int64_t *d, int64_t target, int64_t lo, int64_t hi) {
+#if defined(__SIZEOF_INT128__)
+    __int128 span = (__int128)d[hi] - (__int128)d[lo];
+    __int128 off = (__int128)target - (__int128)d[lo];
+    int64_t pos = lo + (int64_t)((off * (__int128)(hi - lo)) / span);
+#else
+    if ((double)d[hi] == (double)d[lo])
+        return -1;
+    double frac = ((double)target - (double)d[lo]) / ((double)d[hi] - (double)d[lo]);
+    int64_t pos = lo + (int64_t)(frac * (double)(hi - lo));
+    if (pos < lo)
+        pos = lo;
+    if (pos > hi)
+        pos = hi;
+#endif
+    return pos;
+}
+
 static int64_t prpl_usearch_interp_i64(prpl_uvec_i64_t xs, int64_t target) {
     int64_t n = xs.len;
     if (n <= 0)
         return -1;
     const int64_t *restrict d = xs.data;
     int64_t lo = 0, hi = n - 1;
-    if (target < d[lo] || target > d[hi])
-        return -1;
     for (int step = 0; step < 4; ++step) {
-        if (lo > hi || d[lo] == d[hi])
+        if (lo > hi || target < d[lo] || target > d[hi] || d[lo] == d[hi])
             break;
-#if defined(__SIZEOF_INT128__)
-        __int128 span = (__int128)d[hi] - (__int128)d[lo];
-        __int128 off = (__int128)target - (__int128)d[lo];
-        int64_t pos = lo + (int64_t)((off * (__int128)(hi - lo)) / span);
-#else
-        double frac = ((double)target - (double)d[lo]) / ((double)d[hi] - (double)d[lo]);
-        int64_t pos = lo + (int64_t)(frac * (double)(hi - lo));
-        if (pos < lo)
-            pos = lo;
-        if (pos > hi)
-            pos = hi;
-#endif
+        int64_t pos = prpl_interp_position(d, target, lo, hi);
+        if (pos < 0)
+            break;
         if (d[pos] == target)
-            return pos;
+            return pos > lo && d[pos - 1] == target ? prpl_usearch_lower_bound_i64(xs, target)
+                                                    : pos;
         if (d[pos] < target)
             lo = pos + 1;
-        else {
-            if (pos == 0)
-                return -1;
+        else
             hi = pos - 1;
-        }
     }
     if (lo > hi)
         return -1;
@@ -247,6 +252,8 @@ static bool prpl_interp_f64_step(const double *d, double target, int64_t *lo, in
     if (*lo > *hi || d[*lo] >= d[*hi] || target < d[*lo] || target > d[*hi])
         return false;
     double frac = (target - d[*lo]) / (d[*hi] - d[*lo]);
+    if (!isfinite(frac))
+        return false;
     int64_t pos = *lo + (int64_t)(frac * (double)(*hi - *lo));
     if (pos > *hi)
         pos = *hi;
@@ -277,7 +284,9 @@ static int64_t prpl_usearch_interp_f64(prpl_uvec_f64_t xs, double target) {
             break;
     }
     if (hit >= 0)
-        return hit;
+        return hit > lo && prpl_cmp_f64_total(xs.data[hit - 1], target) == 0
+                   ? prpl_usearch_lower_bound_f64(xs, target)
+                   : hit;
     if (lo > hi)
         return -1;
     prpl_uvec_f64_t sub = {xs.data + lo, hi - lo + 1};

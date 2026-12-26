@@ -165,7 +165,7 @@ stage_file() {
 
 stage_package() {
   local tool suffix="${PRPL_BIN_NAME#prpl}"
-  for tool in "prpl-grep$suffix" "prpl-jq$suffix"; do
+  for tool in "prpl-grep$suffix" "prpl-jq$suffix" "prpl-task$suffix"; do
     if [[ -e "$TOP_DIR/$tool" ]]; then
       stage_file "$TOP_DIR/$tool" "bin/$tool" 0755
     fi

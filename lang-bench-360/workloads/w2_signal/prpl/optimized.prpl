@@ -32,9 +32,9 @@ fn refill_tokens(cur: int, dt: int): int {
 }
 
 @allow_mutation(`fsm non-normal transition`)
-fn step_non_normal(mut meta: list < int >, mb: int, prev: int, is_anom: bool): int {
+fn step_non_normal(mut meta: list < int >, mb: int, prev: int, is_anomaly: bool): int {
     if prev == 1 {
-        if is_anom {
+        if is_anomaly {
             meta[bits.or(mb, 6)] = 2
             let tok = meta[bits.or(mb, 4)]
             if tok >= 10 {
@@ -108,35 +108,35 @@ fn run_signal_opt(n_events: int) {
             meta[bits.or(mb, 4)] = refill_tokens(meta[bits.or(mb, 4)], dt)
             meta[bits.or(mb, 5)] = ts
         }
-        let widx = bits.and(meta[bits.or(mb, 1)], 31)
-        let woff = bits.or(bits.shl(sid, 5), widx)
+        let window_index = bits.and(meta[bits.or(mb, 1)], 31)
+        let window_offset = bits.or(bits.shl(sid, 5), window_index)
         let wc = meta[bits.or(mb, 2)]
         let mut ws = meta[mb]
         let mut win_avg = 0
         if wc == 32 {
-            ws = bits.wrap_add(bits.wrap_sub(ws, windows[woff]), val)
+            ws = bits.wrap_add(bits.wrap_sub(ws, windows[window_offset]), val)
             win_avg = bits.shr(ws, 5)
         } else {
             ws = bits.wrap_add(ws, val)
             meta[bits.or(mb, 2)] = bits.wrap_add(wc, 1)
             win_avg = div(ws, bits.wrap_add(wc, 1))
         }
-        windows[woff] = val
+        windows[window_offset] = val
         meta[mb] = ws
-        meta[bits.or(mb, 1)] = bits.and(bits.wrap_add(widx, 1), 31)
+        meta[bits.or(mb, 1)] = bits.and(bits.wrap_add(window_index, 1), 31)
         let ema_prev = meta[bits.or(mb, 3)]
         let new_ema = bits.wrap_add(ema_prev, ashr3(bits.wrap_sub(bits.shl(val, 16), ema_prev)))
         meta[bits.or(mb, 3)] = new_ema
         let ema_int = bits.shr(new_ema, 16)
         let prev = meta[bits.or(mb, 6)]
-        let anom = val > bits.wrap_add(win_avg, 350) && ema_int > 520
+        let anomaly = val > bits.wrap_add(win_avg, 350) && ema_int > 520
         if prev == 0 {
-            if anom {
+            if anomaly {
                 meta[bits.or(mb, 6)] = 1
                 transitions = bits.wrap_add(transitions, 1)
             }
         } else {
-            let ev = step_non_normal(meta, mb, prev, anom)
+            let ev = step_non_normal(meta, mb, prev, anomaly)
             if ev > 0 { transitions = bits.wrap_add(transitions, 1) }
             if ev == 2 {
                 alerts = bits.wrap_add(alerts, 1)

@@ -2,15 +2,22 @@
 # Required local review of each proposed revision, including follow-up changes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/review_native.sh
 python3 -B tests/hooks/test_fuzz_gate.py
 python3 -B tests/hooks/test_alpha8_scope.py
-cargo build --locked -p prpl-cli
+cargo build --locked -p prpl-cli "${native_args[@]}"
 target_dir="$(cargo metadata --locked --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
-export PRPL_BIN="$target_dir/debug/prpl"
+# Cargo may relink debug/prpl while compiling integration tests. Pin the reviewed bytes.
+review_work="$(mktemp -d -t prpl-review.XXXXXXXX)"
+trap 'rm -rf -- "$review_work"' EXIT
+export PRPL_BIN="$review_work/prpl"
+cp "$target_dir/debug/prpl" "$PRPL_BIN"
+cmp "$target_dir/debug/prpl" "$PRPL_BIN"
 export PRPL_NO_CACHE=1
 compiler="$(sha256sum "$PRPL_BIN")"
 export PRPL_COMPILER_SHA256="${compiler%% *}"
 echo "$compiler"
+python3 -B tests/hooks/test_alpha86_regressions.py
 python3 -B tests/hooks/test_proof_trust.py
 python3 -B tests/hooks/test_runner_trust.py
 python3 -B tests/hooks/test_runner_inventory.py
@@ -18,7 +25,7 @@ python3 -B scripts/verify_test_inventory.py
 python3 -B tests/hooks/test_collection_growth.py
 python3 -B tests/hooks/test_engine_contracts.py "$PRPL_BIN" Collections
 python3 -B benchmarks/collection_growth/verify.py "$PRPL_BIN"
-cargo test --locked -p prpl-cli --test generated_parity
+cargo test --locked -p prpl-cli --test generated_parity "${native_args[@]}"
 scripts/verify_fuzz_smoke.sh
 bash scripts/verify_policy.sh
 python3 -B tests/hooks/test_nested_validation.py "$PRPL_BIN"

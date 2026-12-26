@@ -9,6 +9,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -172,6 +173,14 @@ class DeliveryTests(unittest.TestCase):
             with self.subTest(code=code, results=results), self.assertRaises(ValueError):
                 verify_result(report, code, False)
 
+    def test_release_refuses_an_older_or_moved_predecessor(self):
+        import verify_compatibility as compatibility
+        with tempfile.TemporaryDirectory() as work:
+            for tags in (["v1.0.0-alpha.7"], [compatibility.BASE], ["v1.0.0-alpha.8.5.1", compatibility.BASE]):
+                with mock.patch.object(compatibility, "git", side_effect=[tags, ["wrong"]]):
+                    with self.assertRaisesRegex(ValueError, "previous release"):
+                        compatibility.baseline(Path(work), "v1.0.0-alpha.8.6", False)
+
     def test_substituted_baseline_fails_before_extraction(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
@@ -283,21 +292,33 @@ class DeliveryTests(unittest.TestCase):
             probe = root / "cargo-calls"
             env = dict(os.environ, PATH=f"{scripts}:{os.environ['PATH']}", PROBE=str(probe),
                        CARGO_TARGET_DIR=str(shared_target), CARGO_BUILD_BUILD_DIR=str(shared_objects))
+            env.pop("TMPDIR", None)
+            other = root / "crates/another/default_other.profraw"
+            other.parent.mkdir(parents=True)
+            other.write_bytes(b"other run")
             result = subprocess.run(["bash", runner], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 29)
             self.assertFalse(probe.exists())
+            self.assertEqual(other.read_bytes(), b"other run")
             native.write_text("import sys\nassert sys.argv[1:] == ['verify']\nprint('/verified')\n")
-            result = subprocess.run(["bash", runner], env=env, capture_output=True, text=True)
-            self.assertNotEqual(result.returncode, 0)
-            command, target_path, object_path = probe.read_text().splitlines()
-            self.assertIn('z3.rustc-link-search=["native=/verified"]', command)
-            self.assertIn('z3.rustc-link-lib=["static=z3","stdc++"]', command)
-            target, objects = map(Path, (target_path, object_path))
-            self.assertEqual(target, objects)
-            self.assertTrue(target.is_relative_to(root / "target/delivery"))
-            self.assertFalse(target.exists())
-            self.assertFalse(shared_target.exists())
-            self.assertFalse(shared_objects.exists())
+            private = root / "private"
+            private.mkdir()
+            for parent in (root / "target/delivery", private):
+                if parent == private:
+                    env["TMPDIR"] = str(private)
+                result = subprocess.run(["bash", runner], env=env, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                command, target_path, object_path = probe.read_text().splitlines()
+                probe.unlink()
+                self.assertIn('z3.rustc-link-search=["native=/verified"]', command)
+                self.assertIn('z3.rustc-link-lib=["static=z3","stdc++"]', command)
+                target, objects = map(Path, (target_path, object_path))
+                self.assertEqual(target, objects)
+                self.assertEqual(target.parent.parent, parent)
+                self.assertFalse(target.parent.exists())
+                self.assertFalse(shared_target.exists())
+                self.assertFalse(shared_objects.exists())
+                self.assertEqual(other.read_bytes(), b"other run")
 
     def test_coverage_needs_the_compiled_cli_and_test_harness(self):
         class BuildLog:

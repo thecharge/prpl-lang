@@ -1,5 +1,6 @@
 [package]
 name = "prpl-task"
+level = 3
 version = "1.0.0-alpha.8.6"
 description = "1:1 Taskfile.yml v3 interoperable task runner written in pure PRPL"
 

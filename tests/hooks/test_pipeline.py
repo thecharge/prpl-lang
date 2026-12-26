@@ -37,8 +37,17 @@ def probe(root):
         'let flags = [' + ",".join(f"probe::flag{i}()" for i in range(12)) + '];\n'
         'if let Some(index) = flags.iter().position(|v| !v) {\n'
         'let now = || std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();\n'
-        'let start = now(); std::thread::sleep(std::time::Duration::from_millis(250));\n'
+        'let start = now();\n'
         'let worker = root.file_name().unwrap().to_string_lossy();\n'
+        # A fixed sleep can miss the second worker under build load. Require both
+        # executables to reach the mutated branch before the first one exits.
+        'if let Some(dir) = std::env::var_os("PROBE_SYNC") {\n'
+        'let barrier = std::path::PathBuf::from(dir);\n'
+        'std::fs::create_dir_all(barrier.join(worker.as_ref())).unwrap();\n'
+        'let wait = std::time::Instant::now();\n'
+        'while barrier.read_dir().unwrap().count() < 2 {\n'
+        'assert!(wait.elapsed().as_secs() < 4, "missing second worker");\n'
+        'std::thread::sleep(std::time::Duration::from_millis(5)); } }\n'
         'std::fs::write(path.join(index.to_string()), format!("{start} {} {worker}", now())).unwrap(); }\n'
         + "".join(f"assert!(probe::flag{i}());\n" for i in range(12)) + "}\n"
     )
@@ -60,13 +69,18 @@ class Pipeline(unittest.TestCase):
             output.mkdir()
             workers = Path(work) / "workers"
             workers.mkdir()
+            barrier = Path(work) / "arrivals"
+            barrier.mkdir()
             with patch.object(plan, "ROOT", root), patch.dict(os.environ, {
                 "PROBE_RESULTS": str(workers), "CARGO_MUTANTS_JOBS": "2",
+                "PROBE_SYNC": str(barrier),
             }):
                 results = plan.verify([("release", diff), ("push", diff)], root / "Cargo.lock", output)
                 self.assertEqual([r["action"] for r in results], ["executed", "reused"])
                 intervals = [p.read_text().split() for p in workers.iterdir()]
                 self.assertEqual(len(intervals), 12)
+                self.assertEqual({name for _, _, name in intervals}, {p.name for p in barrier.iterdir()})
+                self.assertEqual(len({name for _, _, name in intervals}), 2)
                 self.assertTrue(any(
                     a != b and int(start) < int(other_end) and int(other_start) < int(end)
                     for start, end, a in intervals for other_start, other_end, b in intervals
@@ -160,6 +174,10 @@ class Pipeline(unittest.TestCase):
             result = subprocess.run(["bash", *command], cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(result.returncode, 2)
             self.assertIn("permission", result.stderr)
+        result = subprocess.run(["bash", "scripts/release_worker.sh", "--allow-pages-worktree"],
+                                cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("requires --reuse-rehearsal", result.stderr)
         for count in ("0", "-1", "two", "auto"):
             result = subprocess.run(["bash", "scripts/release_worker.sh", "--dry-run", "--jobs", count],
                                     cwd=ROOT, capture_output=True, text=True)

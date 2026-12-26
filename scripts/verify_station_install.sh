@@ -4,7 +4,8 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 compiler="$(realpath "$1")"
 archive="$(realpath "$2")"
-work="$(mktemp -d "$root/target/station-install.XXXXXXXX")"
+work="$(mktemp -d -t prpl-station-install.XXXXXXXX)"
+trap 'rm -rf -- "$work"' EXIT
 echo "$work"
 mkdir "$work/home"
 cd "$work"

@@ -1,13 +1,13 @@
 #if !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD)
+static int64_t prpl_file_shard_remaining(FILE *fp, int64_t shard, int64_t total);
+
 typedef struct {
     prpl_fs_node_t *node;
     size_t lcap;
+    int64_t remaining;
 } prpl_file_lines_frame_t;
 
-static bool pv_file_lines_step(void *raw_frame, prpl_val_t *out) {
-    prpl_file_lines_frame_t *f = (prpl_file_lines_frame_t *)raw_frame;
-    if (!f || !f->node || !f->node->fp)
-        return false;
+static bool pv_file_read_line(prpl_file_lines_frame_t *f, size_t *raw_length) {
     size_t len = 0;
     for (;;) {
         if (len + 2 >= f->lcap) {
@@ -34,6 +34,23 @@ static bool pv_file_lines_step(void *raw_frame, prpl_val_t *out) {
             break;
         }
     }
+    if (f->remaining > 0)
+        f->remaining = len >= (uint64_t)f->remaining ? 0 : f->remaining - (int64_t)len;
+    *raw_length = len;
+    return true;
+}
+
+static bool pv_file_lines_step(void *raw_frame, prpl_val_t *out) {
+    prpl_file_lines_frame_t *f = (prpl_file_lines_frame_t *)raw_frame;
+    if (!f || !f->node || !f->node->fp)
+        return false;
+    if (f->remaining == 0) {
+        prpl_fs_node_close(f->node);
+        return false;
+    }
+    size_t len = 0;
+    if (!pv_file_read_line(f, &len))
+        return false;
     while (len > 0 && (f->node->buf1[len - 1] == '\n' || f->node->buf1[len - 1] == '\r')) {
         f->node->buf1[--len] = '\0';
     }
@@ -79,6 +96,8 @@ static prpl_val_t pv_builtin_read_lines(int argc, const prpl_val_t *argv) {
         (prpl_file_lines_frame_t *)prpl_rt_alloc(sizeof(prpl_file_lines_frame_t));
     fr->node = node;
     fr->lcap = lcap;
+    fr->remaining =
+        argc >= 3 && !is_stdin ? prpl_file_shard_remaining(fp, argv[1].as.i, argv[2].as.i) : -1;
     return pv_stream_new(fr, sizeof(*fr), NULL, pv_file_lines_step);
 }
 
@@ -381,6 +400,13 @@ static void prpl_uline_seek_shard(prpl_uline_reader_t *r, int64_t shard, int64_t
 #endif
     if (shard > 0 && start > 0)
         prpl_uline_skip_first_fp(r, start);
+}
+
+static int64_t prpl_file_shard_remaining(FILE *fp, int64_t shard, int64_t total) {
+    prpl_uline_reader_t reader = {0};
+    reader.fp = fp;
+    prpl_uline_seek_shard(&reader, shard, total);
+    return reader.eof ? 0 : reader.end_off - reader.line_off;
 }
 
 static bool prpl_uline_open_common(prpl_uline_reader_t *r, prpl_utext_t path, bool bounded,

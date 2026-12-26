@@ -13,6 +13,9 @@ PRPL_INLINE prpl_val_t pv_text(const char *s) {
     return (prpl_val_t){.tag = PV_TEXT, .as.s = s ? s : ""};
 }
 static inline prpl_val_t pv_text_n(const char *s, size_t n) {
+    // A zero length view may point into the middle of a non-terminated input buffer.
+    if (n == 0)
+        return pv_text("");
     if (n > UINT32_MAX)
         prpl_fault(PRPL_CODE_F008, PRPL_MSG_STRING_BUFFER_OVERFLOW, g_prpl_allocation_line);
     return (prpl_val_t){.tag = PV_TEXT, .text_bytes = (uint32_t)n, .as.s = s ? s : ""};

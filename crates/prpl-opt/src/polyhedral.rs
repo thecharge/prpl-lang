@@ -1,10 +1,8 @@
 //! Polyhedral loop optimizer: L1 cache tiling and loop interchange (`R34`, `46.7`).
 #![allow(clippy::similar_names)]
 //!
-//! Recognizes affine 3-deep loop nests (`for i in 0..N { for j in 0..N { for k in 0..N { ... } } }`),
-//! verifies affine dependence legality (all dependence vectors are lexicographically non-negative
-//! under interchange and tiling), and transforms the PIR nest into L1-cache-tiled (`T = 32`),
-//! unit-stride inner loops (`ii, kk, jj, i, k, j`) across VM, C11, LLVM, GPU, WASM, and embedded.
+//! Reorder only exclusive, constant-size loops with independent row-major destinations.
+//! Leave unsupported shapes and expressions in source order.
 
 use prpl_check::Ty;
 use prpl_pir::{PirExpr, PirFn, PirStmt};
@@ -78,7 +76,7 @@ fn try_tile_gemm_nest(stmt: &PirStmt) -> Option<PirStmt> {
         start: PirExpr::Int(0),
         end: n_end,
         body: i_body,
-        ..
+        inclusive: false,
     } = stmt
     else {
         return None;
@@ -89,7 +87,7 @@ fn try_tile_gemm_nest(stmt: &PirStmt) -> Option<PirStmt> {
             start: PirExpr::Int(0),
             end: m_end,
             body: j_body,
-            ..
+            inclusive: false,
         },
     ] = i_body.as_slice()
     else {
@@ -101,7 +99,7 @@ fn try_tile_gemm_nest(stmt: &PirStmt) -> Option<PirStmt> {
             start: PirExpr::Int(0),
             end: k_end,
             body: k_body,
-            ..
+            inclusive: false,
         },
     ] = j_body.as_slice()
     else {
@@ -110,7 +108,14 @@ fn try_tile_gemm_nest(stmt: &PirStmt) -> Option<PirStmt> {
     if i_var == j_var || j_var == k_var || i_var == k_var {
         return None;
     }
-    if !is_pure_affine_gemm_body(k_body, i_var, j_var, k_var) {
+    let width = constant_dimensions(n_end, m_end, k_end)?;
+    if [i_var, j_var, k_var]
+        .iter()
+        .any(|name| name.starts_with("__poly_"))
+    {
+        return None;
+    }
+    if !is_pure_affine_gemm_body(k_body, i_var, j_var, width) {
         return None;
     }
 
@@ -141,7 +146,55 @@ fn try_tile_gemm_nest(stmt: &PirStmt) -> Option<PirStmt> {
     Some(for_range(&ii_var, PirExpr::Int(0), n_blocks, vec![kk_loop]))
 }
 
-fn is_pure_affine_gemm_body(body: &[PirStmt], i_var: &str, j_var: &str, k_var: &str) -> bool {
+fn variable(expr: &PirExpr, name: &str) -> bool {
+    matches!(expr, PirExpr::Var(id, Ty::Int) if id == name)
+}
+
+// Only interchange rows with a provably injective destination i * width + j.
+fn row_major(index: &PirExpr, i: &str, j: &str, width: i64) -> bool {
+    let PirExpr::Binary {
+        op: BinOp::Add,
+        left,
+        right,
+        ..
+    } = index
+    else {
+        return false;
+    };
+    let PirExpr::Binary {
+        op: BinOp::Mul,
+        left: row,
+        right: stride,
+        ..
+    } = left.as_ref()
+    else {
+        return false;
+    };
+    variable(row, i)
+        && matches!(stride.as_ref(), PirExpr::Int(n) if *n == width)
+        && variable(right, j)
+}
+
+fn independent(expr: &PirExpr, target: &str) -> bool {
+    match expr {
+        PirExpr::Int(_) | PirExpr::Float(_) => true,
+        PirExpr::Var(name, _) => name != target && !name.starts_with("__poly_"),
+        PirExpr::Binary {
+            op: BinOp::Add | BinOp::Mul | BinOp::Sub,
+            left,
+            right,
+            ..
+        }
+        | PirExpr::Index {
+            base: left,
+            index: right,
+            ..
+        } => independent(left, target) && independent(right, target),
+        _ => false,
+    }
+}
+
+fn is_pure_affine_gemm_body(body: &[PirStmt], i: &str, j: &str, width: i64) -> bool {
     let [
         PirStmt::AssignTarget {
             target: PirExpr::Index { base, index, .. },
@@ -153,17 +206,14 @@ fn is_pure_affine_gemm_body(body: &[PirStmt], i_var: &str, j_var: &str, k_var: &
     else {
         return false;
     };
-    let PirExpr::Var(target_name, _) = base.as_ref() else {
+    let PirExpr::Var(target, _) = base.as_ref() else {
         return false;
     };
-    if expr_mentions(index, k_var) || !expr_mentions(index, i_var) || !expr_mentions(index, j_var) {
+    if target.starts_with("__poly_") || !row_major(index, i, j, width) {
         return false;
     }
     if *op == prpl_syntax::ast::AssignOp::Add {
-        return !expr_mentions(value, target_name) && expr_mentions(value, k_var);
-    }
-    if *op != prpl_syntax::ast::AssignOp::Set {
-        return false;
+        return independent(value, target);
     }
     let PirExpr::Binary {
         op: BinOp::Add,
@@ -174,28 +224,25 @@ fn is_pure_affine_gemm_body(body: &[PirStmt], i_var: &str, j_var: &str, k_var: &
     else {
         return false;
     };
-    let PirExpr::Index { base: lbase, .. } = left.as_ref() else {
+    let PirExpr::Index { base, index, .. } = left.as_ref() else {
         return false;
     };
-    matches!(lbase.as_ref(), PirExpr::Var(name, _) if name == target_name)
-        && !expr_mentions(right, target_name)
-        && expr_mentions(right, k_var)
+    *op == prpl_syntax::ast::AssignOp::Set
+        && matches!(base.as_ref(), PirExpr::Var(name, _) if name == target)
+        && row_major(index, i, j, width)
+        && independent(right, target)
 }
 
-fn expr_mentions(expr: &PirExpr, var: &str) -> bool {
-    match expr {
-        PirExpr::Var(name, _) | PirExpr::ListLen(name) | PirExpr::Field { base: name, .. } => {
-            name == var
-        }
-        PirExpr::Unary { expr: inner, .. } => expr_mentions(inner, var),
-        PirExpr::Binary { left, right, .. } => {
-            expr_mentions(left, var) || expr_mentions(right, var)
-        }
-        PirExpr::Index { base, index, .. } => expr_mentions(base, var) || expr_mentions(index, var),
-        PirExpr::Call { args, .. } => args.iter().any(|a| expr_mentions(a, var)),
-        PirExpr::List { items, .. } => items.iter().any(|(_, a)| expr_mentions(a, var)),
-        _ => false,
+fn constant_dimensions(n: &PirExpr, m: &PirExpr, k: &PirExpr) -> Option<i64> {
+    let [PirExpr::Int(n), PirExpr::Int(m), PirExpr::Int(k)] = [n, m, k] else {
+        return None;
+    };
+    let limit = i64::MAX - L1_TILE_SIZE;
+    if ![n, m, k].into_iter().all(|v| (1..=limit).contains(v)) {
+        return None;
     }
+    n.checked_mul(*m)?;
+    Some(*m)
 }
 
 fn for_range(var: &str, start: PirExpr, end: PirExpr, body: Vec<PirStmt>) -> PirStmt {
@@ -249,5 +296,27 @@ fn min_bound_expr(a: PirExpr, b: PirExpr) -> PirExpr {
         then_expr: Box::new(a),
         else_expr: Box::new(b),
         ty: Ty::Int,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tiled(end: &str, rhs: &str) -> usize {
+        let source = format!(
+            "@allow_mutation(`accumulate`)\nfn f(): int {{\nlet mut c = [0,0,0,0]\nfor i in 0..{end} {{\nfor j in 0..2 {{\nfor k in 0..2 {{\nc[i * 2 + j] = {rhs}\n}}\n}}\n}}\nreturn c[0]\n}}"
+        );
+        let program = prpl_syntax::parse(&source, "loop.prpl").program;
+        let checked = prpl_check::check_program(&program, "loop.prpl");
+        let mut pir = prpl_pir::lower_program(&program, &checked);
+        optimize_polyhedral_fn(&mut pir.functions[0]).nests_tiled
+    }
+
+    #[test]
+    fn only_independent_cells_can_change_order() {
+        assert_eq!(tiled("2", "c[1 - j] + k"), 0);
+        assert_eq!(tiled("=1", "c[i * 2 + j] + k"), 0);
+        assert_eq!(tiled("2", "c[i * 2 + j] + k"), 1);
     }
 }

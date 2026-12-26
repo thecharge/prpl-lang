@@ -22,8 +22,9 @@ pub fn emit_typed_llvm_ir(module: &PirModule, target_triple: Option<&str>) -> St
     out.push('\n');
 
     for f in &module.functions {
-        if can_emit_llvm_fn(f) {
-            emit_llvm_fn(&mut out, f);
+        let start = out.len();
+        if emit_llvm_fn(&mut out, f).is_none() {
+            out.truncate(start);
         }
     }
     out
@@ -32,6 +33,10 @@ pub fn emit_typed_llvm_ir(module: &PirModule, target_triple: Option<&str>) -> St
 /// True when `f` has purely native scalar/slice signature supported by direct LLVM IR.
 #[must_use]
 pub fn can_emit_llvm_fn(f: &PirFn) -> bool {
+    emit_llvm_fn(&mut String::new(), f).is_some()
+}
+
+fn supported_signature(f: &PirFn) -> bool {
     !f.is_generator
         && !f.is_isolated
         && f.stage_name.is_none()
@@ -50,11 +55,10 @@ fn llvm_ty(ty: &Ty) -> Option<&'static str> {
     }
 }
 
-fn emit_llvm_fn(out: &mut String, f: &PirFn) {
-    let ret_ty = llvm_ty(&f.ret).unwrap_or("void");
+fn emit_params(f: &PirFn) -> Option<String> {
     let mut params_str = Vec::with_capacity(f.params.len());
     for (idx, (name, ty)) in f.params.iter().enumerate() {
-        let lty = llvm_ty(ty).unwrap_or("i64");
+        let lty = llvm_ty(ty)?;
         let is_ptr = lty == "ptr";
         let mut attrs = String::new();
         if is_ptr {
@@ -71,6 +75,13 @@ fn emit_llvm_fn(out: &mut String, f: &PirFn) {
         params_str.push(format!("{lty}{attrs} %{name}"));
     }
 
+    Some(params_str.join(", "))
+}
+
+fn emit_llvm_fn(out: &mut String, f: &PirFn) -> Option<()> {
+    supported_signature(f).then_some(())?;
+    let ret_ty = llvm_ty(&f.ret)?;
+    let params = emit_params(f)?;
     let mut fn_attrs = vec!["nounwind"];
     if f.markers.is_pure || f.markers.inferred_pure {
         fn_attrs.push("memory(none)");
@@ -85,17 +96,18 @@ fn emit_llvm_fn(out: &mut String, f: &PirFn) {
         out,
         "define {ret_ty} @prpl_llvm_{}({}) {} {{",
         sanitize_sym(&f.name),
-        params_str.join(", "),
+        params,
         fn_attrs.join(" ")
     );
     out.push_str("entry:\n");
 
     let mut emitter = LlvmFnEmitter::new(f);
-    let terminated = emitter.emit_stmts(out, &f.body);
-    if !terminated {
-        emit_default_ret(out, ret_ty);
+    if !emitter.emit_stmts(out, &f.body)? {
+        (ret_ty == "void").then_some(())?;
+        out.push_str("  ret void\n");
     }
     out.push_str("}\n\n");
+    Some(())
 }
 
 struct LlvmFnEmitter {
@@ -133,36 +145,39 @@ impl LlvmFnEmitter {
         format!("{prefix}.{id}")
     }
 
-    fn emit_stmts(&mut self, out: &mut String, stmts: &[PirStmt]) -> bool {
+    fn emit_stmts(&mut self, out: &mut String, stmts: &[PirStmt]) -> Option<bool> {
         for stmt in stmts {
             match stmt {
                 PirStmt::Let {
                     name, value, ty, ..
                 } => {
-                    if let Some((reg, rty)) = self.emit_expr(out, value) {
-                        let lty = llvm_ty(ty).unwrap_or(rty);
-                        self.env.insert(name.clone(), (reg, lty));
-                    }
+                    let (reg, rty) = self.emit_expr(out, value)?;
+                    (llvm_ty(ty)? == rty).then_some(())?;
+                    self.env.insert(name.clone(), (reg, rty));
                 }
                 PirStmt::Return(Some(expr)) => {
-                    if let Some((reg, _)) = self.emit_expr(out, expr) {
-                        let _ = writeln!(out, "  ret {} {reg}", self.ret_ty);
-                        return true;
-                    }
+                    let (reg, ty) = self.emit_expr(out, expr)?;
+                    (self.ret_ty == ty).then_some(())?;
+                    let _ = writeln!(out, "  ret {ty} {reg}");
+                    return Some(true);
                 }
-                PirStmt::Return(None) => {
-                    emit_default_ret(out, self.ret_ty);
-                    return true;
+                PirStmt::Return(None) if self.ret_ty == "void" => {
+                    out.push_str("  ret void\n");
+                    return Some(true);
                 }
                 PirStmt::If {
                     cond,
                     then_body,
                     else_body,
-                } if self.emit_if(out, cond, then_body, else_body) => return true,
-                _ => {}
+                } => {
+                    if self.emit_if(out, cond, then_body, else_body)? {
+                        return Some(true);
+                    }
+                }
+                _ => return None,
             }
         }
-        false
+        Some(false)
     }
 
     fn emit_if(
@@ -171,32 +186,34 @@ impl LlvmFnEmitter {
         cond: &PirExpr,
         then_body: &[PirStmt],
         else_body: &[PirStmt],
-    ) -> bool {
-        let Some((c_reg, _)) = self.emit_expr(out, cond) else {
-            return false;
-        };
+    ) -> Option<bool> {
+        let (c_reg, ty) = self.emit_expr(out, cond)?;
+        (ty == "i1").then_some(())?;
+        let outer = self.env.clone();
         let then_lbl = self.fresh_lbl("then");
         let else_lbl = self.fresh_lbl("else");
         let cont_lbl = self.fresh_lbl("cont");
         let _ = writeln!(out, "  br i1 {c_reg}, label %{then_lbl}, label %{else_lbl}");
 
         let _ = writeln!(out, "{then_lbl}:");
-        let then_term = self.emit_stmts(out, then_body);
+        let then_term = self.emit_stmts(out, then_body)?;
+        self.env.clone_from(&outer);
         if !then_term {
             let _ = writeln!(out, "  br label %{cont_lbl}");
         }
 
         let _ = writeln!(out, "{else_lbl}:");
-        let else_term = self.emit_stmts(out, else_body);
+        let else_term = self.emit_stmts(out, else_body)?;
+        self.env = outer;
         if !else_term {
             let _ = writeln!(out, "  br label %{cont_lbl}");
         }
 
         if then_term && else_term {
-            return true;
+            return Some(true);
         }
         let _ = writeln!(out, "{cont_lbl}:");
-        false
+        Some(false)
     }
 
     fn emit_expr(&mut self, out: &mut String, expr: &PirExpr) -> Option<(String, &'static str)> {
@@ -301,16 +318,6 @@ fn emit_float_bin(
     Some((dst.to_owned(), instr.1))
 }
 
-fn emit_default_ret(out: &mut String, ret_ty: &str) {
-    match ret_ty {
-        "void" => out.push_str("  ret void\n"),
-        "double" => out.push_str("  ret double 0.0\n"),
-        "i1" => out.push_str("  ret i1 false\n"),
-        "ptr" => out.push_str("  ret ptr null\n"),
-        _ => out.push_str("  ret i64 0\n"),
-    }
-}
-
 fn sanitize_sym(name: &str) -> String {
     name.chars()
         .map(|c| {
@@ -328,6 +335,18 @@ mod tests {
     use super::*;
     use prpl_pir::lower_program;
     use prpl_syntax::parse;
+
+    #[test]
+    fn unsupported_index_is_never_replaced_with_zero() {
+        let src = "fn get(xs: int[]): int { return xs[0] }\nfn id(x: int): int { return x }\n";
+        let parsed = parse(src, "index.prpl");
+        let checked = prpl_check::check_program(&parsed.program, "index.prpl");
+        let pir = lower_program(&parsed.program, &checked);
+        assert!(!can_emit_llvm_fn(&pir.functions[0]));
+        let ir = emit_typed_llvm_ir(&pir, None);
+        assert!(!ir.contains("prpl_llvm_get"));
+        assert!(ir.contains("prpl_llvm_id"));
+    }
 
     #[test]
     fn emits_valid_llvm_ir_with_markers_and_compiles_with_zig_cc() {

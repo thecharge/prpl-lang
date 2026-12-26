@@ -2,12 +2,16 @@
 
 ## Active delivery goal
 
-Implement and qualify the complete PRPL alpha.8 change across all 45 sections of the [register](tasks.md).
+Implement and qualify the complete PRPL alpha.8 change across all 46 sections of the [register](tasks.md).
 Keep the beta register independent. Keep every acceptance criterion through final verification.
 Passing a component check closes only its corresponding task. Follow the [nine-stage gates](combined-review.md#stage-order-and-acceptance). Continue with independent work within the current stage when a task needs external evidence.
 Record regressions, repairs and remaining dependencies here before handoff.
 Finish with a clean alpha.8 candidate, complete local rehearsal, verified distribution and matching documentation.
 Publication and physical changes need separate authorization.
+
+The [alpha.8.6 delivery plan](alpha86-delivery.md) and [code and test audit](alpha86-audit.md)
+record the December 26 findings. Treat the conflicting completion claims in section 46 as
+unqualified until the checks in the audit pass. Keep the original scope and the history of those claims.
 
 The [register](tasks.md) tracks work in progress. See [local checks](implementation.md) for the first embedded results.
 See the [December 23 review](resolution.md) for the new regression checks, actual differences and recovery evidence.
@@ -163,3 +167,5 @@ Report the ef 64 gate independently. Keep the head-to-head comparison, CPU limit
 
 Repeat affected checks after changes to compiler, provider, data, model, board or workload.
 Stop at local qualification. This plan authorizes no release or hardware changes. The owner separately designated one [USB C61 board](projects.md#44-esp32-c61-and-the-embedded-library) for testing on December 23. Its ROM answered on the host. The owner confirmed the DevKitC-1 v2.0 and ESP32-C61-WROOM-1 markings. The [console record](c61.md) covers the verified recovery copy and approved UART build. Its boot reported 2 MiB of initialized PSRAM. Restore the original firmware after this test.
+
+The [alpha.8.6 recovery record](alpha86-recovery.md) tracks the later release authorization, tests and remaining blockers.

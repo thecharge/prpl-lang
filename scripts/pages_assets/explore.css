@@ -110,6 +110,7 @@ main.content :is(h1,h2,h3)[id], .bench-panel, .library { scroll-margin-top: 9rem
   .lab-links { position:static; }
 }
 @media (max-width: 540px) {
+  .lab-hero { padding-top: .4rem; }
   .chapter-steps { grid-template-columns:repeat(6,minmax(0,1fr)); }
   .library li { display:grid; gap:.2rem; }
   .content :is(.guide-head,.lab-hero) h1, .content:has(.ex-gallery) h1 { font-size:1.8rem; }

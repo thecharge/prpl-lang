@@ -1,4 +1,7 @@
 [package]
-name = "w2_signal"
+name = "w6_radix"
 version = "0.1.0"
 level = 2
+
+[spell]
+extra_words = ["rng"]

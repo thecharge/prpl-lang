@@ -69,19 +69,19 @@ class ReleasedCompilerTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
         cls.work = Path(temp.name)
-        compat.baseline(cls.work, "v1.0.0-alpha.8", False)
+        compat.alpha7_baseline(cls.work)
         cls.cli = cls.work / "prpl"
 
     def test_cli_identity_and_recovery(self):
         altered = self.work / "altered"
         altered.write_bytes(self.cli.read_bytes() + b"x")
         with self.assertRaisesRegex(ValueError, "CLI checksum mismatch"):
-            compat.verify_previous_cli(altered)
-        compat.verify_previous_cli(self.cli)
+            compat.verify_previous_cli(altered, compat.ALPHA7_CLI)
+        compat.verify_previous_cli(self.cli, compat.ALPHA7_CLI)
         self.assertEqual(subprocess.check_output([self.cli, "--version"]), b"prpl 1.0.0-alpha.7\n")
 
     def test_probes(self):
-        compat.verify_previous_cli(self.cli)
+        compat.verify_previous_cli(self.cli, compat.ALPHA7_CLI)
         for index, (source, expected) in enumerate(PROBES):
             with self.subTest(source=source):
                 path = self.work / f"case{index}.prpl"
@@ -96,7 +96,7 @@ class ReleasedCompilerTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result)
                     self.assertEqual(result.stdout, expected + "\n")
                     self.assertEqual(result.stderr, "")
-        compat.verify_previous_cli(self.cli)
+        compat.verify_previous_cli(self.cli, compat.ALPHA7_CLI)
 
 
 if __name__ == "__main__":

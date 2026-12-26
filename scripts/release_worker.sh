@@ -90,11 +90,23 @@ parse_options() {
 }
 
 parse_options "$@"
+validate_promotion() {
+  if (( !DRY_RUN && !PAGES_ONLY && !REUSE_REHEARSAL )); then
+    echo "Publication requires --reuse-rehearsal and a verified distribution." >&2
+    exit 2
+  fi
+  if (( !DRY_RUN )) && [[ -n "$EXCLUDE_TESTS" || "$BENCH_MODE" != all ]]; then
+    echo "Filtered checks cannot qualify a publication." >&2
+    exit 2
+  fi
+}
+export PRPL_STAGE_CACHE=0
 if [[ "$DRY_RUN" == 0 && "$ALLOW_PAGES_WORKTREE" != 1 ]]; then
   echo "GitHub Pages requires explicit permission for a temporary worktree (--allow-pages-worktree)." >&2
   exit 2
 fi
 
+validate_promotion
 if [[ "$REUSE_REHEARSAL" == 1 ]] && (( DRY_RUN || PAGES_ONLY || REBUILD_WASM || ALLOW_DIRTY || ${#EXTRA_ASSETS[@]} )); then
   echo "Reuse requires a full publication with unchanged inputs and no attachments." >&2
   exit 2
@@ -224,7 +236,8 @@ check_candidate_sources() {
 }
 
 reusable_dry_run() {
-  (( DRY_RUN && ! PAGES_ONLY && ! REBUILD_WASM && ! ALLOW_DIRTY && ${#EXTRA_ASSETS[@]} == 0 ))
+  [[ -z "$EXCLUDE_TESTS" && "$BENCH_MODE" == all ]] &&
+    (( DRY_RUN && ! PAGES_ONLY && ! REBUILD_WASM && ! ALLOW_DIRTY && ${#EXTRA_ASSETS[@]} == 0 ))
 }
 
 verify_distribution() {
@@ -239,16 +252,11 @@ verify_distribution() {
     DIST_DIR="$release_work/dist"
     push_base="$(git merge-base origin/main HEAD)"
     site_before="$(python3 -B scripts/site_verification.py)"
-    if [[ "$REUSE_REHEARSAL" == 0 && "$DRY_RUN" == 0 ]]; then
-      if python3 -B scripts/distribution_reuse.py verify "$VERSION" >/dev/null 2>&1; then
-        REUSE_REHEARSAL=1
-      fi
-    fi
     if [[ "$REUSE_REHEARSAL" == 1 ]]; then
       python3 -B scripts/distribution_reuse.py reuse "$VERSION" --folder "$DIST_DIR" --compiler "$release_work/compiler.sha256"
       export PRPL_RELEASE_VERIFIED_VERSION="$VERSION"
     else
-      if reusable_dry_run || [[ "$DRY_RUN" -eq 0 ]]; then
+      if reusable_dry_run; then
         python3 -B scripts/distribution_reuse.py start "$VERSION" --folder "$evidence"
       fi
       ./scripts/verify_release.sh "$DIST_DIR" "$release_work/compiler.sha256"
@@ -281,7 +289,7 @@ push_verified_main() {
 }
 
 publish_verified_site() {
-  step "6/7 Publish GitHub Pages (https://prpl.sndv.xyz/)"
+  step "$1 Publish GitHub Pages (https://prpl.sndv.xyz/)"
   if [[ "$DRY_RUN" -eq 1 ]]; then
     if [[ "$PAGES_ONLY" == 0 && "$site_before" == "$(python3 -B scripts/site_verification.py)" ]]; then
       echo "    [DRY-RUN] Reused verified Pages inputs from the distribution checks"
@@ -314,20 +322,18 @@ check_asset_inventory() {
   DIST_DIR="$final_dist"
   if reusable_dry_run; then
     python3 -B scripts/distribution_reuse.py record "$VERSION" --folder "$evidence" --compiler "$release_work/compiler.sha256"
-  elif [[ "$DRY_RUN" -eq 0 && "$REUSE_REHEARSAL" -eq 0 ]]; then
-    python3 -B scripts/distribution_reuse.py seal-live "$VERSION" --folder "$evidence" --compiler "$release_work/compiler.sha256" --dist "$DIST_DIR"
-    export PRPL_RELEASE_VERIFIED_VERSION="$VERSION"
   fi
 }
 
 prepare_release_assets() {
-  step "7/7 Tag ${TAG} & publish GitHub Release"
+  step "$1 Tag ${TAG} & publish GitHub Release"
   NOTES_FILE="$DIST_DIR/RELEASE_NOTES_v${VERSION}.md"
   [[ -f "$NOTES_FILE" ]] || fail "missing generated release notes: $NOTES_FILE"
 
   ASSETS=(
     "$DIST_DIR/prpl-v${VERSION}-linux-x86_64.tar.gz"
     "$DIST_DIR/prpl-v${VERSION}-wasm-bundle.tar.gz"
+    "$DIST_DIR/prpl-task-v${VERSION}-linux-x86_64.tar.gz"
     "$DIST_DIR/prpl-jq-v${VERSION}-linux-x86_64.tar.gz"
     "$DIST_DIR/prpl-grep-v${VERSION}-linux-x86_64.tar.gz"
     "$DIST_DIR/prpl-v${VERSION}.sbom.cdx.json"
@@ -352,6 +358,9 @@ prepare_release_assets() {
 upload_release() {
   python3 -B scripts/release_publication.py publish "$DIST_DIR" "$TAG" "$NOTES_FILE"
   REL_URL="$(gh release view "$TAG" --json url -q .url)"
+}
+
+report_release() {
   echo ""
   echo "========================================================================"
   echo "RELEASE COMPLETE"
@@ -372,7 +381,13 @@ check_candidate_sources
 verify_distribution
 if [[ "$PAGES_ONLY" -eq 0 ]]; then check_asset_inventory; fi
 push_verified_main
-publish_verified_site
-prepare_release_assets
-push_verified_tag
-upload_release
+if (( DRY_RUN || PAGES_ONLY )); then
+  publish_verified_site 6/7
+  prepare_release_assets 7/7
+else
+  prepare_release_assets 6/7
+  push_verified_tag
+  upload_release
+  publish_verified_site 7/7
+  report_release
+fi

@@ -3,11 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
+source scripts/review_native.sh
 host="$(rustc -vV | sed -n 's/^host: //p')"
 mkdir -p target/delivery
-work="$(mktemp -d "$root/target/delivery/fuzz.XXXXXXXX")"
+work="$(mktemp -d "${TMPDIR:-$root/target/delivery}/fuzz.XXXXXXXX")"
 trap 'rm -rf "$work/corpus"' EXIT
-build="$root/target/compiler-fuzz"
+build="${CARGO_TARGET_DIR:-$root/target}/compiler-fuzz"
 coverage="-Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-level=3"
 coverage+=" -Cllvm-args=-sanitizer-coverage-inline-8bit-counters"
 coverage+=" -Cllvm-args=-sanitizer-coverage-pc-table -Cllvm-args=-sanitizer-coverage-trace-compares"
@@ -36,7 +37,7 @@ timeout 300s "$build/$host/debug/$target" "$corpus" -seed=151 -runs=64 \
 grep -Eq '^#64[[:space:]]+DONE[[:space:]]+cov: [1-9]' "$log"
 export PRPL_FUZZ_SECONDS="${PRPL_FUZZ_SECONDS:-5}"
 run_case() {
-    cargo nextest run --locked -p prpl-cli --test "$1" --no-tests=fail -E "test(=$2)"
+    cargo nextest run --locked -p prpl-cli --test "$1" "${native_args[@]}" --no-tests=fail -E "test(=$2)"
 }
 run_case prpl_smith_differential grammar_aware_parser_checker_fuzz_smoke_never_panics
 run_case prpl_smith_differential prpl_smith_differential_parity_native_vs_rust_vm

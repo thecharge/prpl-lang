@@ -13,7 +13,7 @@ from instrument import DIGESTS, digest, oracle, read_lab, same_rows, time_genera
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from verify_compatibility import verify_previous_cli
+from verify_compatibility import ALPHA7_CLI, verify_previous_cli
 
 FLAGS = ["-O2", "-mavx2", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
 SAMPLES = 7
@@ -72,7 +72,7 @@ def report(args, work):
     files = read_lab(args.lab)
     cli = args.cli.resolve(strict=True)
     if args.baseline:
-        verify_previous_cli(cli)
+        verify_previous_cli(cli, ALPHA7_CLI)
     cli_sha = digest(cli.read_bytes())
     truth = oracle()
     sources = {"matched": compile_c(same_rows(files["prpl_lab.c"]), "matched", work)}

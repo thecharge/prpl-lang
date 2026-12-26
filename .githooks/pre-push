@@ -55,7 +55,8 @@ run_prpl_task_gates() {
     if [[ ! -x "$runner" ]]; then
         runner="$(command -v prpl-task 2>/dev/null || true)"
     fi
-    [[ -x "$runner" && -f "$ROOT/Taskfile.yml" && -f "$ROOT/Cargo.toml" ]] || return 1
+    [[ -f "$ROOT/Taskfile.yml" && -f "$ROOT/Cargo.toml" ]] || return 0
+    [[ -x "$runner" ]] || { echo "Missing prpl-task runner" >&2; return 1; }
     "$runner" -t "$ROOT/Taskfile.yml" verify-all
     if [[ -n "${proposed:-}" ]]; then
         status="$(git status --porcelain)"
@@ -64,11 +65,10 @@ run_prpl_task_gates() {
             exit 1
         }
     fi
-    exit 0
 }
 
 # 1c. Dogfood pure-PRPL prpl-task parallel quality gates when Taskfile.yml and prpl-task exist.
-run_prpl_task_gates || true
+run_prpl_task_gates
 
 # 2. Rust lint, format, and tests (using cargo-nextest when available)
 if [[ -f "$ROOT/Cargo.toml" ]]; then

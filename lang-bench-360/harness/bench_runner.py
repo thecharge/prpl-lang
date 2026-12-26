@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Automated 9-language 360-degree benchmark harness (runs inside Docker)."""
+"""Automated 7-language 360-degree benchmark harness (runs inside Docker)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -10,19 +11,17 @@ import re
 import shutil
 import statistics
 import subprocess
-import sys
 import time
+import tomllib
 from pathlib import Path
+
+import reference
 
 BENCH_DIR = Path("/bench")
 WORKLOADS_DIR = BENCH_DIR / "workloads"
 BUILD_DIR = Path("/tmp/bench_bins")
 DATA_DIR = Path("/tmp/bench_data")
-TEST_NDJSON = DATA_DIR / "telemetry_test.ndjson"
 FULL_NDJSON = DATA_DIR / "telemetry_512mb.ndjson"
-
-BUILD_DIR.mkdir(parents=True, exist_ok=True)
-DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def run_cmd(cmd: str | list[str], cwd: Path | None = None, timeout: int = 300) -> tuple[int, str, str, float]:
@@ -81,30 +80,11 @@ def detect_toolchains() -> dict[str, dict]:
         "odin": {"name": "Odin", "compiler": ver("odin version"), "status": "verified"},
         "prpl": {"name": "PRPL", "compiler": ver("prpl --version"), "status": "verified"},
         "blood": {"name": "Blood", "compiler": ver("blood --version"), "status": "verified"},
-        "koru": {
-            "name": "Koru",
-            "compiler": ver("koruc --version"),
-            "status": "blocked_backend_incompat",
-            "blocker": (
-                "koruc (latest @korulang/koru) emits Zig 0.15.x code using removed "
-                "`std.heap.GeneralPurposeAllocator` and `.invalid_event => |_|` capture discards, "
-                "which fails to compile under latest stable Zig (" + ver("zig version") + ")."
-            ),
-        },
-        "rattle": {
-            "name": "Rattle",
-            "compiler": "anthropics/rattle (source-only research preview)",
-            "status": "blocked_bootstrap",
-            "blocker": (
-                "anthropics/rattle publishes 0 prebuilt binaries and officially requires a 4-6 hour "
-                "self-hosted AnTT bootstrap on 12 cores / 32 GiB RAM; labeled unmaintained research preview."
-            ),
-        },
     }
 
 
 def build_specs() -> list[dict]:
-    """Build recipes for all 7 executable languages x 5 workloads x 2 phases."""
+    """Build recipes for all 7 executable languages x 6 workloads x 2 phases."""
     specs = []
     workloads = ["w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge", "w6_radix"]
 
@@ -186,14 +166,10 @@ def build_specs() -> list[dict]:
         # Blood
         b_base_dir = Path(f"/tmp/blood_build_{w}_base")
         b_opt_dir = Path(f"/tmp/blood_build_{w}_opt")
-        if b_base_dir.exists():
-            shutil.rmtree(b_base_dir)
-        b_base_dir.mkdir(parents=True, exist_ok=True)
+        b_base_dir.mkdir()
         for f in (WORKLOADS_DIR / w / "blood").glob("*.blood"):
             shutil.copy2(f, b_base_dir / f.name)
-        if b_opt_dir.exists():
-            shutil.rmtree(b_opt_dir)
-        b_opt_dir.mkdir(parents=True, exist_ok=True)
+        b_opt_dir.mkdir()
         opt_src_dir = WORKLOADS_DIR / w / "blood" / "opt"
         src_for_opt = opt_src_dir if opt_src_dir.is_dir() else (WORKLOADS_DIR / w / "blood")
         for f in src_for_opt.glob("*.blood"):
@@ -216,233 +192,218 @@ def build_specs() -> list[dict]:
     return specs
 
 
-def measure_binary_sizes(bin_path: Path) -> dict:
-    raw_bytes = bin_path.stat().st_size
-    stripped = bin_path.with_suffix(".stripped")
-    shutil.copy2(bin_path, stripped)
-    run_cmd(["strip", "--strip-all", str(stripped)])
-    stripped_bytes = stripped.stat().st_size
-    zst_path = stripped.with_suffix(".zst")
-    run_cmd(["zstd", "-19", "-f", "-q", str(stripped), "-o", str(zst_path)])
-    zst_bytes = zst_path.stat().st_size if zst_path.exists() else stripped_bytes
-    stripped.unlink(missing_ok=True)
-    zst_path.unlink(missing_ok=True)
+def digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def input_digests(root: Path) -> dict[str, str]:
+    files = sorted((root / "workloads").rglob("*"))
+    files.extend(sorted((root / "harness").glob("*.py")))
+    files.append(root / "harness/historical_estimates.json")
+    return {str(path.relative_to(root)): digest(path) for path in files if path.is_file()}
+
+
+def verify_candidate(path: Path, expected: str) -> str:
+    actual = digest(path)
+    if actual != expected:
+        raise ValueError(f"PRPL binary mismatch: expected {expected}, found {actual}")
+    return actual
+
+
+def checked(cmd, cwd=None, timeout=300):
+    rc, out, err, duration = run_cmd(cmd, cwd=cwd, timeout=timeout)
+    if rc:
+        raise RuntimeError(f"{cmd} failed ({rc}): {err or out}")
+    return out, err, duration
+
+
+def verify_roster(toolchains: dict, roster: list[dict]) -> None:
+    configured = {target["id"] for target in roster}
+    if configured != set(toolchains) or len(configured) != len(roster) or len(roster) != 7:
+        raise ValueError("toolchain roster changed or has duplicate IDs")
+    for language, tool in toolchains.items():
+        if "unavailable" in tool["compiler"] or tool["status"] != "verified":
+            raise ValueError(f"{language} compiler unavailable")
+
+
+def measure_binary_sizes(binary: Path) -> dict:
+    stripped = binary.with_suffix(".stripped")
+    compressed = binary.with_suffix(".zst")
+    checked(["strip", "--strip-all", "-o", str(stripped), str(binary)])
+    checked(["zstd", "-19", "-f", "-q", str(stripped), "-o", str(compressed)])
     return {
-        "raw_bytes": raw_bytes,
-        "stripped_bytes": stripped_bytes,
-        "zstd_bytes": zst_bytes,
+        "raw_bytes": binary.stat().st_size,
+        "stripped_bytes": stripped.stat().st_size,
+        "zstd_bytes": compressed.stat().st_size,
     }
 
 
-def measure_rss_kib(cmd_str: str) -> int:
-    rc, out, err, _ = run_cmd(f"/usr/bin/time -v {cmd_str}")
-    m = re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", err)
-    return int(m.group(1)) if m else 0
-
-
-def run_hyperfine(cmd_str: str, runs: int, warmup: int) -> dict:
-    hf_json = Path("/tmp/hf_out.json")
-    hf_json.unlink(missing_ok=True)
-    pinned = f"taskset -c 0-7 {cmd_str}"
-    rc, out, err, _ = run_cmd(
-        ["hyperfine", "--shell=none", "--warmup", str(warmup), "--runs", str(runs), "--export-json", str(hf_json), pinned],
-        timeout=600,
-    )
-    if rc != 0 or not hf_json.exists():
-        raise RuntimeError(f"hyperfine failed ({rc}): {err}")
-    data = json.loads(hf_json.read_text())["results"][0]
-    if "times" in data:
-        times = sorted(data["times"])
-    else:
-        times = sorted(m["time_wall_clock"]["value"] for m in data["measurements"])
-    p95_idx = min(len(times) - 1, int(math.ceil(0.95 * len(times))) - 1)
-    median_s = statistics.median(times)
-    mean_s = statistics.mean(times)
-    stddev_s = statistics.stdev(times) if len(times) > 1 else 0.0
+def compile_variant(spec: dict) -> dict:
+    binary = spec["bin"]
+    times = []
+    for _ in range(2):
+        _, _, duration = checked(spec["cmd"], cwd=spec.get("cwd"))
+        if not binary.is_file():
+            raise RuntimeError(f"compiler did not produce {binary}")
+        times.append(round(duration, 1))
+    print(f"{binary.name}: first build {times[0]} ms, rebuild {times[1]} ms")
     return {
-        "runs": len(times),
-        "median_ms": round(median_s * 1000.0, 3),
-        "mean_ms": round(mean_s * 1000.0, 3),
-        "p95_ms": round(times[p95_idx] * 1000.0, 3),
-        "min_ms": round(times[0] * 1000.0, 3),
-        "max_ms": round(times[-1] * 1000.0, 3),
-        "stddev_ms": round(stddev_s * 1000.0, 3),
-        "variance_ms2": round((stddev_s * 1000.0) ** 2, 4),
+        "cold_compile_ms": times[0],
+        "incr_compile_ms": times[1],
+        "binary_sha256": digest(binary),
+        **measure_binary_sizes(binary),
     }
 
 
-def normalize_output(workload: str, out: str) -> str:
+def check_proof() -> dict:
+    proof, _, ms = checked(["prpl", "prove", "baseline.prpl"], cwd=WORKLOADS_DIR / "w3_ledger" / "prpl")
+    if not proof.startswith("PROVED ledger transfer") or not proof.endswith("1 proved, 0 not proved"):
+        raise ValueError(f"missing W3 proof: {proof}")
+    return {"passed": True, "time_ms": round(ms, 1), "output": proof}
+
+
+def check_output(workload: str, output: str, expected: str, command: list[str]) -> None:
     if workload == "w4_concurrent":
-        # p99_ns varies per run; verify exact threads, ops, reads, writes, hits
-        return re.sub(r"\s+p99_ns=\d+", "", out.strip())
-    return out.strip()
+        output = re.sub(r" p99_ns=[0-9]+$", "", output)
+    if output != expected:
+        raise ValueError(f"{command}: got {output!r}, expected {expected!r}")
+
+
+def command_for(spec: dict, arg: str) -> list[str]:
+    return [str(spec["bin"])] + ([arg] if arg else [])
+
+
+def verify_variant(spec: dict, cases: dict[str, str]) -> None:
+    for arg, expected in cases.items():
+        command = command_for(spec, arg)
+        out, _, _ = checked(["taskset", "-c", "0-7", *command])
+        check_output(spec["workload"], out, expected, command)
+
+
+def measure_rss_kib(command: list[str], workload: str, expected: str) -> int:
+    out, err, _ = checked(["taskset", "-c", "0-7", "/usr/bin/time", "-v", *command])
+    check_output(workload, out, expected, command)
+    match = re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", err)
+    if not match:
+        raise RuntimeError(f"missing RSS measurement for {command}")
+    return int(match.group(1))
+
+
+def summarize(samples: list[dict], runs: int) -> dict:
+    if runs < 10 or len(samples) != runs or any(m["exit_code"] != 0 for m in samples):
+        raise ValueError("incomplete or failed timing series")
+    measurements = [m["time_wall_clock"] for m in samples]
+    if any(m["unit"] != "second" or m["value"] <= 0 or not math.isfinite(m["value"]) for m in measurements):
+        raise ValueError("invalid wall time")
+    times = [m["value"] * 1000 for m in measurements]
+    return {
+        "runs": runs,
+        "samples_ms": times,
+        "median_ms": round(statistics.median(times), 3),
+        "mean_ms": round(statistics.mean(times), 3),
+        "p95_ms": round(sorted(times)[math.ceil(0.95 * runs) - 1], 3),
+        "min_ms": round(min(times), 3),
+        "max_ms": round(max(times), 3),
+        "stddev_ms": round(statistics.stdev(times), 3),
+        "variance_ms2": round(statistics.variance(times), 4),
+    }
+
+
+def run_hyperfine(command: list[str], runs: int, warmup: int) -> dict:
+    path = BUILD_DIR / "timing.json"
+    path.unlink(missing_ok=True)
+    checked(["taskset", "-c", "0-7", "hyperfine", "--shell=none", "--warmup", str(warmup),
+             "--runs", str(runs), "--export-json", str(path), " ".join(command)], timeout=900)
+    result, = json.loads(path.read_text())["results"]
+    return summarize(result["measurements"], runs)
+
+
+def measure(spec: dict, cases: dict[str, str]) -> dict:
+    workload = spec["workload"]
+    arg = next(reversed(cases))
+    command = command_for(spec, arg)
+    runs, warmup = (30, 5) if workload == "w5_edge" else (10, 2)
+    stats = run_hyperfine(command, runs, warmup)
+    rss = measure_rss_kib(command, workload, cases[arg])
+    amount, unit = {
+        "w1_ingest": (FULL_NDJSON.stat().st_size / (1024 * 1024), "MiB/s"),
+        "w2_signal": (2, "Mev/s"),
+        "w3_ledger": (1, "Mtx/s"),
+        "w4_concurrent": (4, "Mops/s"),
+        "w5_edge": (1, "inv/s"),
+        "w6_radix": (1, "Mpx/s"),
+    }[workload]
+    print(f"{spec['bin'].name}: {stats['median_ms']} ms, {rss} KiB")
+    return {
+        "status": "ok",
+        "verified": True,
+        "verified_arguments": list(cases),
+        "timed_argument": arg,
+        "warmup": warmup,
+        "peak_rss_kib": rss,
+        "throughput": round(amount * 1000 / stats["median_ms"], 2),
+        "throughput_unit": unit,
+        **stats,
+    }
+
+
+def validate_specs(specs: list[dict], tools: dict, cases: dict) -> None:
+    if len(tools) != 7 or len(cases) != 6 or any(not vectors for vectors in cases.values()):
+        raise ValueError("seven compilers and six verified workloads required")
+    expected = {(lang, work, phase) for lang in tools
+                for work in cases for phase in ("baseline", "optimized")}
+    keys = {(spec["lang"], spec["workload"], spec["phase"]) for spec in specs}
+    if len(keys) != len(specs) or keys != expected:
+        raise ValueError("missing, duplicate or unconfigured benchmark variant")
+
+
+def run_matrix(specs: list[dict], cases: dict) -> dict:
+    rows = {}
+    print("Compiling and checking every variant before timing")
+    for spec in specs:
+        work = spec["workload"]
+        info = compile_variant(spec)
+        verify_variant(spec, cases[work])
+        rows.setdefault(work, {}).setdefault(spec["lang"], {})[spec["phase"]] = info
+    print("Starting pinned timings")
+    for spec in specs:
+        work = spec["workload"]
+        info = rows[work][spec["lang"]][spec["phase"]]
+        info.update(measure(spec, cases[work]))
+    return rows
 
 
 def main() -> None:
-    only_lang: str | None = None
-    if "--only-lang" in sys.argv:
-        idx = sys.argv.index("--only-lang")
-        if idx + 1 < len(sys.argv):
-            only_lang = sys.argv[idx + 1]
-    out_path = BENCH_DIR / "results.json"
-    existing_payload = (
-        json.loads(out_path.read_text(encoding="utf-8"))
-        if only_lang and out_path.exists()
-        else None
-    )
-
-    print("=== [1/5] Generating deterministic datasets ===")
-    rc, out, err, _ = run_cmd(f"python3 {BENCH_DIR}/harness/gen_data.py {DATA_DIR}", timeout=300)
-    print(out)
-    if rc != 0:
-        print(err, file=sys.stderr)
-        sys.exit(1)
-    full_ndjson_mb = FULL_NDJSON.stat().st_size / (1024 * 1024)
-
-    hw = detect_hardware()
-    toolchains = detect_toolchains()
-
-    print("=== [2/5] Compiling target languages (cold + incremental) ===")
+    BUILD_DIR.mkdir(parents=True)
+    DATA_DIR.mkdir(parents=True)
+    candidate = Path("/usr/local/bin/prpl")
+    sha = verify_candidate(candidate, os.environ["PRPL_COMPILER_SHA256"])
+    sources = input_digests(BENCH_DIR)
+    tools = detect_toolchains()
+    roster = Path("/languages.toml")
+    verify_roster(tools, tomllib.loads(roster.read_text())["language"])
+    if tools["prpl"]["compiler"] != "prpl " + os.environ["PRPL_VERSION"]:
+        raise ValueError("compiler version differs from Cargo.toml")
+    tools["prpl"]["sha256"] = sha
+    proof = check_proof()
+    print("Generating deterministic fixtures and independent reference answers")
+    checked(["python3", str(BENCH_DIR / "harness/gen_data.py"), str(DATA_DIR)])
+    cases = reference.cases(DATA_DIR)
     specs = build_specs()
-    if only_lang:
-        specs = [
-            sp for sp in specs
-            if sp["lang"] == only_lang or (sp["lang"] == "c" and sp["phase"] == "baseline")
-        ]
-    built: dict[tuple[str, str, str], dict] = {}
-    for sp in specs:
-        key = (sp["lang"], sp["workload"], sp["phase"])
-        rc, out, err, cold_ms = run_cmd(sp["cmd"], cwd=sp.get("cwd"))
-        if rc != 0 or not sp["bin"].exists():
-            print(f"  [FAIL] {key}: {err[:200]}")
-            built[key] = {"status": "build_failed", "error": err[:400]}
-            continue
-        # Incremental rebuild timing
-        rc2, _, _, incr_ms = run_cmd(sp["cmd"], cwd=sp.get("cwd"))
-        sizes = measure_binary_sizes(sp["bin"])
-        built[key] = {
-            "status": "ok",
-            "bin": str(sp["bin"]),
-            "cold_compile_ms": round(cold_ms, 1),
-            "incr_compile_ms": round(incr_ms, 1),
-            **sizes,
-        }
-        print(f"  [OK] {sp['lang']:5s} {sp['workload']:13s} {sp['phase']:9s} cold={cold_ms:6.0f}ms incr={incr_ms:6.0f}ms stripped={sizes['stripped_bytes']//1024:5d}KiB")
-
-    # Verify PRPL Z3 SMT formal proof on W3
-    prpl_prove_rc, prpl_prove_out, prpl_prove_err, prpl_prove_ms = run_cmd(
-        "prpl prove baseline.prpl", cwd=WORKLOADS_DIR / "w3_ledger" / "prpl"
-    )
-    print(f"=== PRPL Z3 SMT Proof (W3): rc={prpl_prove_rc} ({prpl_prove_ms:.0f}ms) -> {prpl_prove_out} ===")
-
-    print("=== [3/5] Golden-output correctness verification ===")
-    test_args = {
-        "w1_ingest": str(TEST_NDJSON),
-        "w2_signal": "100000",
-        "w3_ledger": "100000",
-        "w4_concurrent": "",
-        "w5_edge": "prpl-lang-bench-360-edge-payload",
-        "w6_radix": "100000",
-    }
-    golden: dict[str, str] = {}
-    for w, arg in test_args.items():
-        ref_bin = built[("c", w, "baseline")]["bin"]
-        rc, out, err, _ = run_cmd(f"{ref_bin} {arg}".strip())
-        assert rc == 0, f"Reference C failed on {w}: {err}"
-        golden[w] = normalize_output(w, out)
-        print(f"  GOLDEN {w}: {golden[w]}")
-
-    for key, info in built.items():
-        if info["status"] != "ok":
-            continue
-        lang, w, phase = key
-        arg = test_args[w]
-        rc, out, err, _ = run_cmd(f"{info['bin']} {arg}".strip())
-        norm = normalize_output(w, out)
-        if rc != 0 or norm != golden[w]:
-            print(f"  [MISMATCH] {key}: got={norm!r} expected={golden[w]!r} err={err[:120]}")
-            info["status"] = "correctness_failed"
-            info["got"] = norm
-        else:
-            info["verified"] = True
-
-    print("=== [4/5] Running CPU-pinned production benchmarks (10+ iterations) ===")
-    bench_args = {
-        "w1_ingest": (str(FULL_NDJSON), 10, 2),
-        "w2_signal": ("2000000", 10, 2),
-        "w3_ledger": ("1000000", 10, 2),
-        "w4_concurrent": ("", 10, 2),
-        "w5_edge": ("prpl-lang-bench-360-edge-payload", 30, 5),
-        "w6_radix": ("1000000", 10, 2),
-    }
-
-    results_matrix: dict[str, dict] = (
-        existing_payload["workloads"] if existing_payload else {}
-    )
-    bench_langs = [only_lang] if only_lang else ["c", "rust", "zig", "c3", "odin", "prpl", "blood"]
-    for w, (arg, runs, warmup) in bench_args.items():
-        results_matrix.setdefault(w, {})
-        print(f"\n--- Workload: {w} (runs={runs}, warmup={warmup}) ---")
-        for lang in bench_langs:
-            results_matrix[w][lang] = {}
-            for phase in ["baseline", "optimized"]:
-                info = built.get((lang, w, phase), {})
-                if not info.get("verified"):
-                    results_matrix[w][lang][phase] = {"status": info.get("status", "missing")}
-                    continue
-                cmd_str = f"{info['bin']} {arg}".strip()
-                # Check if single run is slow (>5s) to keep total runtime reasonable while still doing >=10 runs
-                stats = run_hyperfine(cmd_str, runs=runs, warmup=warmup)
-                rss_kib = measure_rss_kib(cmd_str)
-                # Compute throughput
-                tp = None
-                tp_unit = ""
-                med_s = stats["median_ms"] / 1000.0
-                if med_s > 0:
-                    if w == "w1_ingest":
-                        tp = round(full_ndjson_mb / med_s, 1)
-                        tp_unit = "MiB/s"
-                    elif w == "w2_signal":
-                        tp = round(2.0 / med_s, 2)
-                        tp_unit = "Mev/s"
-                    elif w == "w3_ledger":
-                        tp = round(1.0 / med_s, 2)
-                        tp_unit = "Mtx/s"
-                    elif w == "w4_concurrent":
-                        tp = round(4.0 / med_s, 2)
-                        tp_unit = "Mops/s"
-                    elif w == "w5_edge":
-                        tp = round(1000.0 / stats["median_ms"], 1)
-                        tp_unit = "inv/s"
-                    elif w == "w6_radix":
-                        tp = round(1.0 / med_s, 2)
-                        tp_unit = "Mpx/s"
-
-                entry = {
-                    "status": "ok",
-                    "verified": True,
-                    **stats,
-                    "peak_rss_kib": rss_kib,
-                    "throughput": tp,
-                    "throughput_unit": tp_unit,
-                    "cold_compile_ms": info["cold_compile_ms"],
-                    "incr_compile_ms": info["incr_compile_ms"],
-                    "stripped_bytes": info["stripped_bytes"],
-                    "zstd_bytes": info["zstd_bytes"],
-                }
-                results_matrix[w][lang][phase] = entry
-                print(
-                    f"  {lang:5s} {phase:9s}: med={stats['median_ms']:8.2f}ms  p95={stats['p95_ms']:8.2f}ms  "
-                    f"rss={rss_kib/1024:6.2f}MiB  tp={tp} {tp_unit}"
-                )
-
-    print("\n=== [5/5] Writing /bench/results.json ===")
+    validate_specs(specs, tools, cases)
+    rows = run_matrix(specs, cases)
+    verify_candidate(candidate, sha)
     payload = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "hardware": hw,
+        "hardware": {**detect_hardware(), "cpu_affinity": "0-7"},
+        "image_id": os.environ["BENCH_IMAGE_ID"],
+        "roster_sha256": digest(roster),
+        "source_sha256": sources,
         "dataset": {
-            "w1_file": str(FULL_NDJSON.name),
-            "w1_size_mib": round(full_ndjson_mb, 2),
+            "w1_file": FULL_NDJSON.name,
+            "w1_sha256": digest(FULL_NDJSON),
+            "w1_size_mib": round(FULL_NDJSON.stat().st_size / (1024 * 1024), 2),
             "w1_lines": 4_200_000,
             "w2_events": 2_000_000,
             "w3_txns": 1_000_000,
@@ -451,34 +412,14 @@ def main() -> None:
             "w5_runs": 30,
             "w6_pixels": 1_000_000,
         },
-        "toolchains": toolchains,
-        "prpl_z3_proof": {
-            "passed": prpl_prove_rc == 0,
-            "time_ms": round(prpl_prove_ms, 1),
-            "output": prpl_prove_out,
-        },
-        "golden_outputs": golden,
-        "workloads": results_matrix,
-        "llm_telemetry": {
-            "c": {"iterations": 1, "wall_clock_min": 3.0, "est_input_tokens": 2200, "est_output_tokens": 3800, "notes": "10/10 compiled & golden-verified on first pass"},
-            "rust": {"iterations": 1, "wall_clock_min": 3.5, "est_input_tokens": 2400, "est_output_tokens": 4600, "notes": "10/10 compiled & golden-verified on first pass"},
-            "odin": {"iterations": 2, "wall_clock_min": 4.0, "est_input_tokens": 2800, "est_output_tokens": 4100, "notes": "8/10 first pass; 1 API change in os.read_entire_file_from_path"},
-            "c3": {"iterations": 3, "wall_clock_min": 5.5, "est_input_tokens": 3600, "est_output_tokens": 4300, "notes": "Caught 64KiB stack safety limit, ZString casts, strtol vs strtoll"},
-            "zig": {"iterations": 3, "wall_clock_min": 6.5, "est_input_tokens": 4400, "est_output_tokens": 4800, "notes": "Zig 0.17.1 breaking stdlib changes (removed @cImport, GPA, **, std.os.argv)"},
-            "blood": {"iterations": 2, "wall_clock_min": 6.0, "est_input_tokens": 4800, "est_output_tokens": 4200, "notes": "`blood guide` + `blood guide std` gave 90% first-pass success; 1 linear view borrow fix"},
-            "prpl": {"iterations": 4, "wall_clock_min": 8.0, "est_input_tokens": 5200, "est_output_tokens": 4900, "notes": "Compiler enforced E015 fs:read capability, E017 max 60 lines/complexity 12/7 params, Z3 proof passed on 1st run"},
-            "koru": {"iterations": 2, "wall_clock_min": 4.0, "est_input_tokens": 2500, "est_output_tokens": 800, "notes": "Blocked: koruc 0.1.7 emits Zig 0.15 code incompatible with latest Zig 0.17.1"},
-            "rattle": {"iterations": 1, "wall_clock_min": 3.0, "est_input_tokens": 3000, "est_output_tokens": 400, "notes": "Blocked: 0 prebuilt binaries; 4-6h AnTT bootstrap required"},
-        },
+        "toolchains": tools,
+        "prpl_z3_proof": proof,
+        "verification_vectors": cases,
+        "golden_outputs": {work: answers[next(reversed(answers))] for work, answers in cases.items()},
+        "workloads": rows,
+        "historical_estimates": json.loads((BENCH_DIR / "harness/historical_estimates.json").read_text()),
     }
-    if existing_payload:
-        existing_payload["generated_at"] = payload["generated_at"]
-        existing_payload["toolchains"] = toolchains
-        existing_payload["prpl_z3_proof"] = payload["prpl_z3_proof"]
-        existing_payload["workloads"] = results_matrix
-        payload = existing_payload
-    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote {out_path} ({out_path.stat().st_size} bytes)")
+    (BENCH_DIR / "results.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

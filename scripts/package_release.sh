@@ -4,6 +4,7 @@
 #   - prpl-v<VER>-wasm-bundle.tar.gz (Browser WASM-JIT IDE + Rust WASM LSP)
 #   - prpl-jq-v<VER>-linux-x86_64.tar.gz (100% static musl 1 GB / 14 MB streaming JSON tool)
 #   - prpl-grep-v<VER>-linux-x86_64.tar.gz (100% static musl SIMD + Thompson NFA ripgrep clone)
+#   - prpl-task-v<VER>-linux-x86_64.tar.gz (static task runner)
 #   - CycloneDX 1.5 SBOM (exact Cargo.lock + z3-sys versions + author Radoslav Sandov)
 #   - Multi-subject SLSA v1.0 provenance + SHA256SUMS.txt + RELEASE_NOTES_v<VER>.md
 set -euo pipefail
@@ -31,8 +32,8 @@ open_package_workspace "$DESTINATION"
 source "$ROOT/scripts/build_release_cli.sh"
 
 source "$ROOT/scripts/reproducible_builds.sh"
-B1_TARGET="$PACKAGE_WORK/build1"
-B2_TARGET="$PACKAGE_WORK/build2"
+B1_TARGET="$BUILD_WORK/build1"
+B2_TARGET="$BUILD_WORK/build2"
 build_release_pair "$B1_TARGET" "$B2_TARGET"
 BIN1="$B1_TARGET/release/prpl"
 BIN2="$B2_TARGET/release/prpl"
@@ -57,15 +58,17 @@ if [[ "$SHA1" != "$SHA2" ]]; then
   exit 1
 fi
 
-rm -rf "$ARCHIVE2" "$OUT_DIR/stage1" "$OUT_DIR/stage2"
+rm -rf "$ARCHIVE2" "$OUT_DIR/stage2"
 
 # 2. Package static musl prpl-jq, prpl-grep, and prpl-task tools
-echo "==> Building static musl prpl-jq, prpl-grep, and prpl-task tools..."
+echo "==> Packaging verified static musl prpl-jq, prpl-grep, and prpl-task tools..."
 TOOLS_STAGE="$OUT_DIR/tools_stage"
 mkdir -p "$TOOLS_STAGE/prpl-jq-v${VERSION}" "$TOOLS_STAGE/prpl-grep-v${VERSION}" "$TOOLS_STAGE/prpl-task-v${VERSION}"
-run_release_compiler "$BIN1" build --level 3 "$ROOT/examples/prpl_jq/main.prpl" -o "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" >/dev/null
-run_release_compiler "$BIN1" build --level 3 "$ROOT/benchmarks/grep_rg/prpl_grep.prpl" -o "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" >/dev/null
-run_release_compiler "$BIN1" build --level 3 "$ROOT/examples/prpl_task/main.prpl" -o "$TOOLS_STAGE/prpl-task-v${VERSION}/prpl-task" >/dev/null
+# Both full archives matched. Ship their exact tool bytes in the standalone archives too.
+for tool in prpl-jq prpl-grep prpl-task; do
+    cp "$OUT_DIR/stage1/prpl-v${VERSION}/$tool" "$TOOLS_STAGE/$tool-v${VERSION}/$tool"
+done
+rm -rf "$OUT_DIR/stage1"
 cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-jq-v${VERSION}/LICENSE"
 cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-grep-v${VERSION}/LICENSE"
 cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-task-v${VERSION}/LICENSE"
@@ -176,6 +179,10 @@ Radoslav Sandov created PRPL (https://sndv.xyz) under the MIT license.
 
 ## Changes
 
+- Install prpl-task with the Linux compiler, prpl-jq and prpl-grep.
+- Read file shards consistently in saved streams and direct loops.
+- Check function contracts with prpl prove. Unsupported contracts return an inconclusive result.
+
 - Compose records with spreads and intersections. Use optional fields, field overrides, and Omit to adapt existing types.
 - Reuse named text types with length bounds, regex checks, and custom validation messages.
 - Try [Account types](https://prpl.sndv.xyz/ide/#project=account_types) to see field errors and type-aware completions while editing.
@@ -202,6 +209,7 @@ This alpha targets experimentation with trusted programs.
 ./install.sh --archive ./${ARCHIVE_NAME}
 prpl --version
 prpl about
+prpl-task -V
 \`\`\`
 EOF
 
@@ -229,7 +237,7 @@ print(f"    SBOM & SLSA verified: {len(comps)} components + 5 release archives")
 PY
 
   if command -v docker >/dev/null 2>&1 && docker image inspect ubuntu:24.04 >/dev/null 2>&1; then
-    chmod 0644 "$ARCHIVE" "$OUT_DIR/SHA256SUMS.txt" "$OUT_DIR/$JQ_ARCHIVE" "$OUT_DIR/$GREP_ARCHIVE"
+    chmod 0644 "$ARCHIVE" "$OUT_DIR/SHA256SUMS.txt" "$OUT_DIR/$JQ_ARCHIVE" "$OUT_DIR/$GREP_ARCHIVE" "$OUT_DIR/$TASK_ARCHIVE"
     ZIG_MOUNT=()
     ZIG_PATH="$(command -v zig || true)"
     if [[ -n "$ZIG_PATH" ]]; then
@@ -257,6 +265,8 @@ PY
         ./prpl-clean/bin/prpl-jq -V | grep -q \"prpl-jq ${VERSION}\"
         ./prpl-clean/bin/prpl-grep -V | grep -q \"prpl-grep ${VERSION}\"
         ./prpl-clean/bin/prpl-task -V | grep -q \"prpl-task ${VERSION}\"
+        tar -xzf /dist/${TASK_ARCHIVE} -C .
+        ./prpl-task-v${VERSION}/prpl-task -V | grep -q \"prpl-task ${VERSION}\"
         tar -xzf /dist/${GREP_ARCHIVE} -C .
         ./prpl-grep-v${VERSION}/prpl-grep -V | grep -q \"prpl-grep ${VERSION}\"
         cat > ./hello.prpl <<'PRPL'

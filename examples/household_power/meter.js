@@ -142,7 +142,7 @@ get("file").onchange = async event => {
   const input = event.target;
   const file = input.files[0];
   if (!file) return;
-  document.querySelector("main").hidden = true;
+  document.querySelector("#report").hidden = true;
   input.disabled = true;
   get("status").textContent = "Reading and checking measurements…";
   try {
@@ -153,7 +153,7 @@ get("file").onchange = async event => {
     draw();
     get("status").textContent = [days.length + " days", state.rows.toLocaleString("en-US") + " readings",
       state.gaps.toLocaleString("en-US") + " incomplete", label(days[0].date) + " – " + label(days.at(-1).date)].join(" · ");
-    document.querySelector("main").hidden = false;
+    document.querySelector("#report").hidden = false;
   } catch (error) {
     get("status").textContent = error.message;
     input.value = "";

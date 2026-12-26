@@ -109,7 +109,18 @@ impl CaseExecutor for VmExecutor {
             run_program(&program, cfg)
         };
         let error = if let Some(f) = &out.fault {
-            Some(testing::fault(f.code, &f.message))
+            // The first limit reached depends on scheduling. Both limits still stop the VM.
+            let reason = match cfg.test_deadline {
+                Some((_, ms))
+                    if f.code == prpl_diag::code::F006
+                        && (f.message == prpl_diag::runtime::STEP_LIMIT
+                            || f.message == testing::timeout(ms)) =>
+                {
+                    testing::vm_budget(ms, cfg.max_steps)
+                }
+                _ => f.message.clone(),
+            };
+            Some(testing::fault(f.code, &reason))
         } else if out.exit_code != 0 {
             Some(
                 out.exit_message

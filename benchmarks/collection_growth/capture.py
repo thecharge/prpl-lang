@@ -14,7 +14,7 @@ from cases import CASES, SIZES, program
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from verify_compatibility import verify_previous_cli
+from verify_compatibility import ALPHA7_CLI, verify_previous_cli
 
 ADDRESS_LIMIT = 2 * 1024**3
 BOUNDED = ["prlimit", f"--as={ADDRESS_LIMIT}", "--core=0", "--"]
@@ -102,7 +102,7 @@ def identity(cli, work):
 def capture(args, work):
     cli = args.cli.resolve(strict=True)
     if args.baseline:
-        verify_previous_cli(cli)
+        verify_previous_cli(cli, ALPHA7_CLI)
     info = identity(cli, work)
     rows = []
     for case, engine, sizes in workloads(args):

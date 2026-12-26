@@ -50,6 +50,7 @@ if [[ $# == 0 ]]; then
     cp "$work/candidate-build/release/prpl" "$work/prpl"
     "$work/prpl" build --level 3 examples/prpl_jq/main.prpl -o "$work/prpl-jq"
     "$work/prpl" build --level 3 benchmarks/grep_rg/prpl_grep.prpl -o "$work/prpl-grep"
+    "$work/prpl" build --level 3 examples/prpl_task/main.prpl -o "$work/prpl-task"
     candidate="$work/prpl"
 else
     compat_options=()
@@ -79,6 +80,7 @@ python3 -B tests/hooks/test_iso_registry.py "$candidate"
 python3 -B tests/hooks/test_clock.py "$candidate"
 python3 -B tests/hooks/test_host_outputs.py "$candidate"
 python3 -B tests/hooks/test_host_install.py
+python3 -B tests/hooks/test_task_delivery.py "$(dirname "$candidate")/prpl-task"
 bash scripts/verify_buffers.sh "$candidate"
 bash scripts/verify_agent_workspace.sh "$candidate"
 python3 -B tests/hooks/test_workspace_results.py
@@ -144,6 +146,12 @@ python3 -B tests/hooks/test_value_parity.py "$candidate"
 python3 -B tests/hooks/test_range_writes.py "$candidate"
 python3 -B tests/hooks/test_regex_parity.py "$candidate"
 python3 -B tests/hooks/test_json_text.py "$candidate"
+env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 python3 -B tests/hooks/test_diff_fuzz.py
+env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 python3 -B tests/hooks/test_alpha86_regressions.py
+"$candidate" test --level 3 examples/prpl_task/main.prpl
+"$candidate" spell --check lang-bench-360/
+python3 -B lang-bench-360/harness/test_bench.py
+python3 -B tests/hooks/test_language_comparison.py "$candidate"
 python3 -B tests/hooks/test_compiler_cycles.py "$candidate" FunctionOrder
 cargo test --locked -p prpl-backend-cranelift --test direct_pir --test jit_and_repl
 python3 -B tests/hooks/test_types_review.py "$candidate" Collectors ValueRules.test_elementwise ValueRules.test_present Operands ReturnValues MapReads Totals Callbacks CallableValues Parameters ValueRules.test_marker Mutable TextParameters DataRules.test_shadow_initializers

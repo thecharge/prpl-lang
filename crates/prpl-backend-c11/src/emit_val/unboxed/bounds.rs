@@ -125,8 +125,8 @@ fn bits_shl_bounds(args: &[PirExpr], bounds: &BTreeMap<String, (i64, i64)>) -> O
         return None;
     }
     let sh = u32::try_from(shift).ok()?;
-    let hi = i64::try_from(ha.cast_unsigned().checked_shl(sh)?).ok()?;
-    let lo = i64::try_from(la.cast_unsigned() << sh).ok()?;
+    let hi = ha.checked_mul(1_i64 << sh)?;
+    let lo = la.checked_mul(1_i64 << sh)?;
     Some((lo, hi))
 }
 
@@ -138,7 +138,12 @@ fn bits_pair_bounds(
     let (la, ha) = expr_bounds(&args[0], bounds)?;
     let (lb, hb) = expr_bounds(&args[1], bounds)?;
     match method {
-        "or" => (la >= 0 && lb >= 0).then_some((0, ha | hb)),
+        "or" if la >= 0 && lb >= 0 => {
+            // Any bit below the highest possible bit can be set by either operand.
+            let bits = ha.max(hb).cast_unsigned();
+            let mask = u64::MAX.checked_shr(bits.leading_zeros()).unwrap_or(0);
+            Some((0, i64::try_from(mask).ok()?))
+        }
         "wrap_add" => Some((la.checked_add(lb)?, ha.checked_add(hb)?)),
         _ => None,
     }
@@ -316,6 +321,15 @@ mod tests {
             expr_bounds(&div_call(int_var("i"), PirExpr::Int(0)), &b),
             None
         );
+    }
+
+    #[test]
+    fn bit_bounds_cover_interior_values_and_reject_overflow() {
+        let b = BTreeMap::from([("i".to_owned(), (0, 2)), ("j".to_owned(), (0, 2))]);
+        let or = mcall("bits", "or", vec![int_var("i"), int_var("j")]);
+        assert_eq!(expr_bounds(&or, &b), Some((0, 3)));
+        let shl = mcall("bits", "shl", vec![PirExpr::Int(4), PirExpr::Int(62)]);
+        assert_eq!(expr_bounds(&shl, &b), None);
     }
 
     #[test]

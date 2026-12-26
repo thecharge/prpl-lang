@@ -244,30 +244,19 @@ impl Vm<'_> {
     }
 
     fn slice_line_shard(raw: &str, shard: usize, total: usize) -> String {
-        let b = raw.as_bytes();
-        let n = b.len();
-        let mut s = (n * shard) / total;
-        let mut e = (n * (shard + 1)) / total;
-        if shard > 0 {
-            while s < n && b[s] != b'\n' {
-                s += 1;
-            }
-            if s < n {
-                s += 1;
-            }
-        }
-        if shard + 1 < total {
-            while e < n && b[e] != b'\n' {
-                e += 1;
-            }
-            if e < n {
-                e += 1;
-            }
-        }
-        if s >= e || s >= n {
+        if total == 0 || shard >= total {
             return String::new();
         }
-        String::from_utf8_lossy(&b[s..e.min(n)]).into_owned()
+        let bytes = raw.as_bytes();
+        let boundary = |part: usize| {
+            let offset = (bytes.len() as u128 * part as u128) / total as u128;
+            let mut start = usize::try_from(offset).unwrap_or(bytes.len());
+            while start > 0 && start < bytes.len() && bytes[start - 1] != b'\n' {
+                start += 1;
+            }
+            start
+        };
+        raw[boundary(shard)..boundary(shard + 1)].to_owned()
     }
 
     pub(super) fn eval_read_lines_builtin(
@@ -291,17 +280,19 @@ impl Vm<'_> {
             })));
         }
         let shard_spec = if args.len() >= 3 {
-            usize::try_from(as_i64(args.get(1)))
-                .ok()
-                .zip(usize::try_from(as_i64(args.get(2))).ok())
-                .filter(|&(s, t)| t > 0 && s < t)
+            Some((
+                usize::try_from(as_i64(args.get(1))).unwrap_or(usize::MAX),
+                usize::try_from(as_i64(args.get(2))).unwrap_or(0),
+            ))
         } else {
             None
         };
         match self.resolve_read_target(&rel, line)? {
             ReadTarget::Path(p) => {
                 if let Some((shard, total)) = shard_spec {
-                    let raw = std::fs::read_to_string(&p).unwrap_or_default();
+                    let Ok(raw) = std::fs::read_to_string(&p) else {
+                        return Ok(io_error(prpl_diag::runtime::cannot_read(&rel)));
+                    };
                     return Ok(Value::Stream(Box::new(StreamOp::FileLines {
                         path: None,
                         virtual_content: Some(Self::slice_line_shard(&raw, shard, total)),

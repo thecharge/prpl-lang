@@ -2,7 +2,14 @@
 
 use crate::Diagnostic;
 
-/// Expired wall-clock trial budget.
+/// Both hard limits apply to the same VM trial, whichever expires first.
+#[must_use]
+pub fn vm_budget(limit_ms: u64, steps: u64) -> String {
+    format!("test exceeded its {limit_ms} ms or {steps} step limit")
+}
+
+/// Report a wall clock timeout.
+#[must_use]
 pub fn timeout(limit_ms: u64) -> String {
     format!("test exceeded its time limit of {limit_ms} ms")
 }

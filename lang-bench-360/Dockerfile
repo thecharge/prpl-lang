@@ -1,9 +1,9 @@
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
-ENV PATH="/root/.cargo/bin:/root/.blood/bin:/opt/zig:/opt/c3:/opt/odin:/opt/koru/bin:/usr/local/bin:${PATH}"
+ENV PATH="/root/.cargo/bin:/root/.blood/bin:/opt/zig:/opt/c3:/opt/odin:/usr/local/bin:${PATH}"
 
-# Core system tools, C/C++ toolchains (GCC + Clang), perf/time/hyperfine, Python3, Node.js
+# Core system tools, C/C++ toolchains (GCC + Clang), perf/time/hyperfine, Python 3
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     gcc \
@@ -24,8 +24,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     python3-pip \
     jq \
-    nodejs \
-    npm \
     pkg-config \
     libssl-dev \
     && rm -rf /var/lib/apt/lists/*
@@ -79,25 +77,6 @@ RUN set -eux; \
     find /opt/blood -maxdepth 3 -type f -executable -name 'blood*' -exec ln -sf {} /root/.blood/bin/ \; ; \
     rm -f /tmp/blood.tar.gz
 
-# 6. Koru (latest via npm @korulang/koru, with fallback to building korulang/koru from HEAD)
-RUN set -eux; \
-    mkdir -p /opt/koru/bin; \
-    if npm install -g @korulang/koru; then \
-      echo "Installed @korulang/koru via npm"; \
-    else \
-      git clone --depth 1 https://github.com/korulang/koru.git /opt/koru/src && \
-      cd /opt/koru/src && zig build -Doptimize=ReleaseFast && \
-      cp zig-out/bin/koruc /opt/koru/bin/koruc; \
-    fi
-
-# Note on Language #8 (PRPL):
-# Mounted at runtime from the release candidate binary into /usr/local/bin/prpl
-# so this image never pins a PRPL version.
-#
-# Note on Language #9 (Rattle):
-# anthropics/rattle provides 0 prebuilt binaries and requires a 4-6 hour
-# self-hosted AnTT bootstrap on 12 cores / 32 GiB RAM (unmaintained research preview).
-# Documented transparently in METHODOLOGY.md and HONEST_ASSESSMENT.md.
-
+# PRPL mounts read-only from the candidate build at runtime.
 WORKDIR /bench
 CMD ["/bin/bash"]

@@ -15,7 +15,7 @@ import verify_compatibility as compat
 
 def original(directory):
     archive = subprocess.check_output([
-        "git", "archive", compat.BASE_COMMIT, "tests/language/conformance", "tests/language/modules/iso.prpl",
+        "git", "archive", compat.ALPHA7_COMMIT, "tests/language/conformance", "tests/language/modules/iso.prpl",
     ], cwd=compat.ROOT)
     with tarfile.open(fileobj=io.BytesIO(archive)) as bundle:
         bundle.extractall(directory, filter="data")
@@ -105,8 +105,8 @@ def main(path):
     candidate = suite.Candidate(path, suite.digest(path))
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
-        compat.baseline(root, compat.BASE, True)
-        previous = suite.Candidate(root / "prpl", compat.CLI_DIGEST)
+        compat.alpha7_baseline(root)
+        previous = suite.Candidate(root / "prpl", compat.ALPHA7_CLI)
         codes = compat.compare_diagnostics(previous.path, path)
         language = original(root)
         before = run(previous, language)

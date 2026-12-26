@@ -1,6 +1,6 @@
 version: '3'
 
-method: checksum
+method: none
 
 env:
   INSTA_PENDING_DIR: target/insta-pending
@@ -14,42 +14,19 @@ vars:
 
 tasks:
   preflight:
-    desc: Purge leaked /dev/shm and temp dirs, verify clean Git tree
+    desc: Check the release checkout and dependencies
     method: none
     cmds:
-      - rm -rf /dev/shm/prpl-* target/.prpl-package.* target/hip-tools.* target/delivery/fuzz.* target/delivery/run.*
       - bash scripts/clean.sh --verify
       - test -z "$(git status --porcelain --untracked-files=all)"
-
-  cleanup:
-    desc: Unconditional cleanup of transient temp artifacts
-    method: none
-    silent: true
-    cmds:
-      - rm -rf /dev/shm/prpl-* target/.prpl-package.* target/hip-tools.* /tmp/prpl_task_cluster
-      - bash scripts/clean.sh --verify
+      - python3 -B scripts/toolchain_cache.py verify
+      - python3 -B scripts/native_dependency.py verify || python3 -B scripts/native_dependency.py prepare
 
   package:
-    desc: Build reproducible dual-build release bundle (prpl, prpl-jq, prpl-grep, prpl-task, WASM, SBOM, SLSA)
+    desc: Build and verify an independent pair in private scratch
     method: none
     cmds:
-      - |
-        set -eu
-        python3 -B scripts/native_dependency.py verify >/dev/null 2>&1 || python3 -B scripts/native_dependency.py prepare
-        CACHE="target/qualification/dist-cache/{{.REV}}"
-        DIST="$CACHE/dist"
-        SHA_FILE="$CACHE/compiler.sha256"
-        if [ ! -d "$DIST" ] || [ ! -f "$SHA_FILE" ]; then
-          rm -rf "$CACHE" && mkdir -p "$CACHE"
-          bash scripts/package_release.sh "$DIST"
-          mkdir -p target/release
-          tar -xzf "$DIST/prpl-{{.TAG}}-linux-x86_64.tar.gz" -O "prpl-{{.TAG}}/prpl" > target/release/prpl
-          chmod +x target/release/prpl
-          sha256sum target/release/prpl | awk '{print $1}' > "$SHA_FILE"
-        fi
-        SHA="$(cat "$SHA_FILE")"
-        python3 -B scripts/verify_release_assets.py "$DIST" "{{.VERSION}}" --compiler-sha256 "$SHA"
-        python3 -B tests/security/test_release_assets.py "$DIST" "{{.VERSION}}" "$SHA"
+      - bash scripts/package_release.sh --verify
 
   gate-standards:
     desc: Ownership, complexity, backend parity, native format, secrets, openspec
@@ -184,8 +161,11 @@ tasks:
       - benchmarks/constrained_decoding
       - target/release/prpl
     cmds:
-      - bash scripts/run_c11_sanitizer.sh address,undefined /tmp/prpl_task_cluster runtime/c11/test_cluster.c -lrt
-      - rm -f /tmp/prpl_task_cluster
+      - |
+        set -eu
+        work="$(mktemp -d)"
+        trap 'rm -rf -- "$work"' EXIT
+        bash scripts/run_c11_sanitizer.sh address,undefined "$work/cluster" runtime/c11/test_cluster.c -lrt
       - python3 -B cluster/chaos_test.py
       - python3 -B benchmarks/constrained_decoding/run_benchmark.py --mode oracle
 
@@ -201,76 +181,29 @@ tasks:
       - python3 -B tests/security/test_controls.py
 
   gate-mutations:
-    desc: Rust mutation qualification (content-addressed cache on crates diff)
+    desc: Run fresh Rust mutations on the changed crates
     method: none
     cmds:
       - python3 -B scripts/mutation_qualification.py qualify
 
   verify-all:
-    desc: Run all 12 quality gates in parallel across CPU cores
-    method: none
-    deps:
-      - gate-standards
-      - gate-rust
-      - gate-docs-site
-      - gate-replays
-      - gate-mcu-embedded
-      - gate-gpu
-      - gate-http-gateway
-      - gate-math-signal-json
-      - gate-wasm-browser
-      - gate-cluster-oracle
-      - gate-security
-      - gate-mutations
-
-  seal:
-    desc: Seal authenticated HMAC live distribution receipt for fast pre-push verification
+    desc: Verify the full distribution with the packaged compiler
     method: none
     cmds:
-      - |
-        set -eu
-        CACHE="target/qualification/dist-cache/{{.REV}}"
-        mkdir -p "$CACHE/evidence"
-        python3 -B scripts/distribution_reuse.py start "{{.VERSION}}" --folder "$CACHE/evidence"
-        python3 -B scripts/distribution_reuse.py seal-live "{{.VERSION}}" --folder "$CACHE/evidence" --compiler "$CACHE/compiler.sha256" --dist "$CACHE/dist"
-
-  publish:
-    desc: Tag, push main + tag, upload GitHub Release assets, and deploy gh-pages
-    method: none
-    cmds:
-      - |
-        set -eu
-        CACHE="target/qualification/dist-cache/{{.REV}}"
-        if git rev-parse -q --verify "refs/tags/{{.TAG}}" >/dev/null; then
-          if [ "$(git rev-parse "{{.TAG}}^{commit}")" != "{{.REV}}" ]; then
-            git tag -d "{{.TAG}}" && git tag -a "{{.TAG}}" -m "PRPL {{.TAG}}"
-          fi
-        else
-          git tag -a "{{.TAG}}" -m "PRPL {{.TAG}}"
-        fi
-        PRPL_RELEASE_ID="release-{{.REV}}" PRPL_RELEASE_VERIFIED_VERSION="{{.VERSION}}" git push origin main "{{.TAG}}"
-        python3 -B scripts/release_publication.py publish "$CACHE/dist" "{{.TAG}}" "$CACHE/dist/RELEASE_NOTES_{{.TAG}}.md"
-        bash scripts/publish_pages.sh --allow-pages-worktree
+      - task: preflight
+      - task: gate-mutations
+      - bash release.sh --dry-run
 
   release:
-    desc: Full idempotent E2E release dry-run (all quality gates + packaging + HMAC seal)
+    desc: Rehearse all checks and seal only after successful cleanup
     method: none
     cmds:
-      - task: preflight
-      - task: package
       - task: verify-all
-      - task: seal
-    defer:
-      - rm -rf /dev/shm/prpl-* target/.prpl-package.* target/hip-tools.* /tmp/prpl_task_cluster && bash scripts/clean.sh --verify
 
   release-publish:
-    desc: Full idempotent E2E release + GitHub Release + gh-pages deploy (<= 120s SLA)
+    desc: Publish only a fully tested release within 120 seconds
     method: none
     cmds:
-      - task: preflight
-      - task: package
-      - task: verify-all
-      - task: seal
-      - task: publish
-    defer:
-      - rm -rf /dev/shm/prpl-* target/.prpl-package.* target/hip-tools.* /tmp/prpl_task_cluster && bash scripts/clean.sh --verify
+      - |
+        test "$PRPL_ALLOW_PAGES_WORKTREE" = 1 || exit 2
+        bash release.sh --reuse-rehearsal --allow-pages-worktree

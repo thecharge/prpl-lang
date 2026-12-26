@@ -479,6 +479,16 @@ class SourceLines(Engines):
 class ValueProviders(Engines):
     sources = ROOT / "tests" / "hooks" / "providers"
 
+    def test_sort_search(self):
+        error = "F003: sort or search index or count is out of range"
+        for operation in ("nth([1], 1)", "topk([1], -1)"):
+            invalid = f"use `std/sort`\nprint(sort.{operation})\n"
+            self.verify(invalid, "", error, 2)
+            self.providers(invalid, "", error + " (line 2)\n")
+        program = (self.sources / "sort_search.prpl").read_text()
+        self.verify(program, "true\n" * 24)
+        self.providers(program, "true\n" * 24)
+
     def test_records_and_text(self):
         for name, output in [("record", "20\n1\n1\n1\n"), ("text", "zebra\naa\nab猫\n")]:
             with self.subTest(case=name):

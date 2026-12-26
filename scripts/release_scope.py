@@ -13,6 +13,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 DELIVERY_SECONDS = 60 * 60
+PROMOTION_SECONDS = 120
 CLEANUP_RESERVE = 30
 LABEL = "io.prpl.release"
 KINDS = {"container": ["-f"], "network": [], "volume": [], "image": []}
@@ -144,23 +145,37 @@ def supervise(command, env, deadline, *, cwd=None, operation="Delivery"):
             signal.signal(sig, handler)
 
 
+def scratch_parent():
+    # Keep an explicit private temporary directory. Otherwise prefer executable tmpfs.
+    if os.environ.get("TMPDIR"):
+        return None
+    ram = Path("/dev/shm")
+    if not os.access(ram, os.W_OK | os.X_OK):
+        return None
+    flags = os.statvfs(ram).f_flag
+    if flags & getattr(os, "ST_NOEXEC", 0) or shutil.disk_usage(ram).free < 8 * 1024**3:
+        return None
+    return ram
+
+
 def run(command, evidence):
+    limit = PROMOTION_SECONDS if "--reuse-rehearsal" in command else DELIVERY_SECONDS
     started = time.monotonic()
     owner = uuid.uuid4().hex
     result = 1
     errors = []
-    with tempfile.TemporaryDirectory(prefix="prpl-release-") as work:
+    with tempfile.TemporaryDirectory(prefix="prpl-release-", dir=scratch_parent()) as work:
         env = dict(os.environ, PRPL_RELEASE_ID=owner, TMPDIR=work, PRPL_RELEASE_EVIDENCE=str(evidence))
         try:
-            result = supervise(command, env, started + DELIVERY_SECONDS - CLEANUP_RESERVE)
+            result = supervise(command, env, started + limit - CLEANUP_RESERVE)
         finally:
             if (evidence / "containers").exists():
-                errors = cleanup(owner, started + DELIVERY_SECONDS)
+                errors = cleanup(owner, started + limit)
             report = {"owner": owner, "exit": result, "errors": errors, "temporary": work}
     elapsed = time.monotonic() - started
-    if elapsed > DELIVERY_SECONDS:
+    if elapsed > limit:
         result = 124
-    report.update(exit=result or int(bool(errors)), elapsed_seconds=elapsed, limit_seconds=DELIVERY_SECONDS)
+    report.update(exit=result or int(bool(errors)), elapsed_seconds=elapsed, limit_seconds=limit)
     (evidence / "cleanup.json").write_text(json.dumps(report, indent=2) + "\n")
     for error in errors:
         print(error, file=sys.stderr)

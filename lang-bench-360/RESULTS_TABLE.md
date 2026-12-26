@@ -1,67 +1,144 @@
-# Master Performance & Capability Table — `lang-bench-360`
+# Language comparison
 
-All measurements come verbatim from [`results.json`](results.json).
-Runs used AMD Ryzen 7 PRO 8840HS, Ubuntu 24.04 Docker, `taskset -c 0-7`, and `hyperfine 2.0.0`.
-All 84 executable binaries passed 10+ runs after warmup and 100% golden-hash checks.
+Generated 2026-12-26T20:53:19Z on AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics with CPUs 0-7.
+Compiler `prpl 1.0.0-alpha.8.6` with SHA-256 `c0e70b3f1e20ac132b4bb3569cd6ad0f7980a0f536a36f0f4216970b2eb2f536`.
+See [methodology](METHODOLOGY.md) and [raw measurements](results.json).
 
-## 1. Unified 9-Language Master Comparison (W1–W6)
+Times show baseline and optimized medians in milliseconds.
+W4 compares different sharing models. Its timings have no ranking.
+Effort estimates come from the original implementation notes.
+Assurance levels describe features. Only the PRPL transfer helpers have a recorded proof here.
 
-| Language | W1 Ingest (605 MiB) Base → Opt | W2 Signal (2M ev) Base → Opt | W3 Ledger (1M tx) Base → Opt | W4 Concurrent (4M ops) Base → Opt | W5 Edge Cold / Stripped / RSS | W6 Radix (1M px) Base → Opt | Compile (W3 Opt) Cold / Incr | Assurance Level | Primary Superpower |
-|---|---|---|---|---|---|---|---|---|---|
-| **C** (GCC 13.3) | 615.5 → 27.9 ms | 18.0 → 16.7 ms | 11.0 → 9.6 ms | 51.4 → 6.1 ms | 1.20 ms / 14 KiB / 1.27 MiB | 11.2 → 9.4 ms | **105 ms** / 103 ms | L1–L2 (ASan/UBSan) | Raw `mmap`+AVX2 ceiling & tiny builds |
-| **Rust** (1.101.0) | 961.0 → 392.3 ms | 18.7 → 17.0 ms | 10.8 → **8.4 ms** | 40.0 → 6.5 ms | 1.28 ms / 278 KiB / 1.82 MiB | 10.3 → **9.2 ms** | 1,650 ms / 1,625 ms | L1–L3 (Borrow checker, Miri, Kani) | #1 W3 Ledger & W6 Radix + mature ecosystem |
-| **Zig** (0.17.1) | 1,964.9 → 311.8 ms | 18.4 → 16.6 ms | 11.7 → 9.6 ms | 51.2 → 5.4 ms | 1.25 ms / **6 KiB** / 1.71 MiB | 10.8 → 9.4 ms | 9,850 ms / 9,612 ms | L1–L2 (ReleaseSafe, comptime) | **6 KiB** edge binary & native `@Vector` SIMD |
-| **C3** (0.8.7) | 561.2 → 303.7 ms | 17.5 → **15.4 ms** | 11.3 → 10.2 ms | 54.2 → 4.8 ms | 1.04 ms / 15 KiB / 1.39 MiB | 10.3 → 9.9 ms | 1,410 ms / 1,230 ms | L1–L3 (`@require`/`@ensure` DbC) | **#1 W2 Signal (15.4 ms)** & C-ABI contracts |
-| **Odin** (dev-2026-12) | 1,270.2 → 342.0 ms | 18.4 → 16.3 ms | 12.0 → 10.1 ms | 28.7 → 4.9 ms | 1.29 ms / 210 KiB / 1.88 MiB | 12.0 → 10.1 ms | 2,449 ms / 2,453 ms | L1–L2 (Bounds checks, `#soa`) | Strong W2 & W4 speed + clean data ergonomics |
-| **PRPL** (1.0.0-alpha.8.6) | 3,393.8 → **27.7 ms** (**1.75 MiB**) | 31.0 → 16.3 ms (**0.25 MiB**) | 9.6 → **8.9 ms** (**Z3 PROVED**) | 4.8 → **3.8 ms** (**1,047 Mops/s**) | **0.76 ms** / 85 KiB / **0.30 MiB** | 15.4 → **9.9 ms** (`sort.radix_parallel`) | 2,559 ms / **15 ms** | **L1–L4** (Vendored Z3 `prove`, `mem.limit`, E017) | **#1 W1 (27.7 ms / 1.75 MiB), #1 W4 (3.82 ms), #1 W5 (0.76 ms), #1 RSS, #2 W3 + Z3** |
-| **Blood** (0.0.22) | 582.3 → 380.3 ms | 18.5 → 19.1 ms | 10.4 → 10.7 ms | 12.4 → 12.4 ms | 1.31 ms / 85 KiB / 1.66 MiB | 17.3 → 16.3 ms (64-bit `u64`) | 1,198 ms / **6 ms** | **L1–L3** (Typed effects, linear types, `--fuzz`) | **6 ms incremental rebuilds** + typed effects + `blood guide` |
-| **Koru** (0.1.7) | *Blocked* (Zig 0.17 incompat) | *Blocked* | *Blocked* | *Blocked* | *Blocked* | *Blocked* | *Blocked* | L3 (Phantom obligations, continuations) | Explicit continuations (blocked on Zig 0.17) |
-| **Rattle** (research) | *Blocked* (4–6h bootstrap) | *Blocked* | *Blocked* | *Blocked* | *Blocked* | *Blocked* | *Blocked* | **L4** (AnTT → x86-64 proof) | Machine-checked verification to x86-64 bytes |
+| Language | W1 | W2 | W3 | W4 | W5 | W6 | W5 stripped / RSS (KiB) | W3 first / repeat (ms) | Historical tokens / iterations / min | Assurance | Focus |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| C | 688.023 / 60.436 | 24.885 / 23.706 | 14.449 / 12.86 | 69.569 / 14.034 | 0.655 / 0.505 | 16.444 / 17.197 | 14.1 / 1200 | 229.4 / 204.5 | 6000 / 1 / 3.0 | L1–L2 | Native SIMD and C ABI |
+| Rust | 1136.64 / 723.488 | 25.896 / 24.086 | 14.961 / 11.447 | 51.275 / 11.389 | 0.93 / 0.801 | 18.288 / 18.25 | 278.5 / 1828 | 4298.3 / 4825.8 | 7000 / 1 / 3.5 | L1–L3 | Ownership and borrowing |
+| Zig | 2801.739 / 572.107 | 25.148 / 23.129 | 14.185 / 12.372 | 67.238 / 8.658 | 0.683 / 0.818 | 17.244 / 18.084 | 5.6 / 1752 | 34799.0 / 32261.3 | 9200 / 3 / 6.5 | L1–L2 | Explicit allocators |
+| C3 | 810.104 / 534.99 | 23.542 / 24.123 | 14.161 / 12.782 | 74.62 / 8.05 | 0.512 / 0.509 | 17.294 / 18.604 | 14.7 / 1444 | 4023.5 / 4007.7 | 7900 / 3 / 5.5 | L1–L3 | Function contracts |
+| Odin | 1951.546 / 644.932 | 24.61 / 21.958 | 14.548 / 12.466 | 39.694 / 7.786 | 0.736 / 0.793 | 17.362 / 18.155 | 210.2 / 1976 | 8967.6 / 8968.9 | 6900 / 2 / 4.0 | L1–L2 | Data layout control |
+| PRPL | 4854.265 / 72.858 | 42.357 / 21.828 | 13.048 / 11.583 | 22.697 / 24.096 | 0.385 / 0.239 | 26.558 / 16.505 | 85.0 / 312 | 8698.2 / 33.9 | 10100 / 4 / 8.0 | L1–L4 | Transfer helper proof |
+| Blood | 942.353 / 670.786 | 24.34 / 25.556 | 12.514 / 13.048 | 19.327 / 20.258 | 0.628 / 0.626 | 31.023 / 36.368 | 85.2 / 1480 | 4127.9 / 19.3 | 9000 / 2 / 6.0 | L1–L3 | Typed effects |
 
-## 2. Detailed Statistical Breakdown (Median, p95, Peak RSS)
+## Toolchains
 
-### Workload 1 — 605.21 MiB NDJSON Ingestion (`4,200,000` lines, 10 runs)
+- **C** `gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0` — verified
+- **Rust** `rustc 1.101.0 (4fe83d837 2026-12-22)` — verified
+- **Zig** `zig 0.17.1` — verified
+- **C3** `C3 Compiler Version:       0.8.7` — verified
+- **Odin** `odin version dev-2026-12-nightly:0cb00f8` — verified
+- **PRPL** `prpl 1.0.0-alpha.8.6` — verified
+- **Blood** `blood 0.0.22 (#22a8a91f, store vintage #97d9c993)` — verified
 
-| Language | Base / Opt Median (ms) | Opt p95 (ms) | Opt Throughput (MiB/s) | Base / Opt Peak RSS (MiB) |
-|---|---:|---:|---:|---:|
-| **PRPL** | 3,393.82 / **27.67** | 30.56 | **21,871.6** | **0.30 / 1.75** |
-| **C** | 615.51 / 27.91 | **29.44** | 21,688.2 | 1.64 / 606.45 |
-| **C3** | 561.22 / 303.71 | 317.42 | 1,992.7 | 1.57 / 606.64 |
-| **Zig** | 1,964.91 / 311.83 | 321.94 | 1,940.8 | 1.90 / 608.99 |
-| **Odin** | 1,270.21 / 342.03 | 357.63 | 1,769.5 | 606.75 / 606.96 |
-| **Blood** | 582.32 / 380.25 | 397.10 | 1,591.6 | 606.74 / 607.18 |
-| **Rust** | 961.00 / 392.35 | 405.62 | 1,542.5 | 1.79 / 607.02 |
+## w1_ingest
 
-### Workload 5 — Cold-Start & Edge Footprint (30 runs, `--shell=none`)
+| Language | Phase | Runs | Median ms | p95 ms | Variance ms² | Throughput | RSS KiB | Stripped B | `zstd` B | First ms | Rebuild ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| C | baseline | 10 | 688.023 | 699.039 | 51.1577 | 879.63 `MiB/s` | 1492 | 14472 | 2886 | 135.5 | 83.0 |
+| C | optimized | 10 | 60.436 | 64.512 | 7.2726 | 10014.04 `MiB/s` | 621028 | 14472 | 3101 | 451.9 | 557.0 |
+| Rust | baseline | 10 | 1136.64 | 1434.72 | 15655.0335 | 532.45 `MiB/s` | 2076 | 350304 | 156903 | 346.6 | 236.2 |
+| Rust | optimized | 10 | 723.488 | 767.829 | 564.9353 | 836.52 `MiB/s` | 621604 | 339704 | 154964 | 3459.3 | 3379.9 |
+| Zig | baseline | 10 | 2801.739 | 2885.449 | 1312.4095 | 216.01 `MiB/s` | 1824 | 529472 | 195010 | 21582.3 | 22244.0 |
+| Zig | optimized | 10 | 572.107 | 654.894 | 1002.5944 | 1057.86 `MiB/s` | 623540 | 515016 | 180240 | 28343.5 | 30130.1 |
+| C3 | baseline | 10 | 810.104 | 850.43 | 806.8815 | 747.08 `MiB/s` | 1540 | 111464 | 40518 | 1678.9 | 1595.4 |
+| C3 | optimized | 10 | 534.99 | 580.859 | 444.9825 | 1131.25 `MiB/s` | 621288 | 119600 | 43045 | 17481.1 | 17768.5 |
+| Odin | baseline | 10 | 1951.546 | 2071.138 | 2456.7549 | 310.12 `MiB/s` | 621160 | 276696 | 114038 | 7155.1 | 7122.1 |
+| Odin | optimized | 10 | 644.932 | 698.852 | 739.5185 | 938.41 `MiB/s` | 621696 | 285784 | 114719 | 8264.4 | 8413.7 |
+| PRPL | baseline | 10 | 4854.265 | 5110.359 | 9994.2104 | 124.68 `MiB/s` | 256 | 239048 | 107312 | 21493.9 | 41.1 |
+| PRPL | optimized | 10 | 72.858 | 97.371 | 74.4365 | 8306.69 `MiB/s` | 1152 | 193304 | 89795 | 30069.3 | 38.4 |
+| Blood | baseline | 10 | 942.353 | 984.137 | 497.3966 | 642.23 `MiB/s` | 621188 | 121408 | 60311 | 2641.1 | 16.7 |
+| Blood | optimized | 10 | 670.786 | 716.649 | 990.8923 | 902.24 `MiB/s` | 621856 | 427512 | 190420 | 22586.0 | 19.9 |
 
-| Language | Base / Opt Cold (ms) | Opt p95 (ms) | Stripped Size (Opt) | `zstd -19` Size (Opt) | Peak RSS (Opt) |
-|---|---:|---:|---:|---:|---:|
-| **PRPL** | **0.81 / 0.76** | **1.10** | 85 KiB | 41.6 KiB | **0.30 MiB** |
-| **C3** | 1.00 / 1.04 | 1.46 | 15 KiB | 4.3 KiB | 1.39 MiB |
-| **C** | 1.08 / 1.20 | 1.54 | 14 KiB | **2.0 KiB** | 1.27 MiB |
-| **Zig** | 1.21 / 1.25 | 1.54 | **6 KiB** | **2.0 KiB** | 1.71 MiB |
-| **Rust** | 1.50 / 1.28 | 1.71 | 278 KiB | 127.9 KiB | 1.82 MiB |
-| **Odin** | 1.11 / 1.29 | 1.61 | 210 KiB | 87.6 KiB | 1.88 MiB |
-| **Blood** | 1.17 / 1.31 | 1.64 | 85 KiB | 43.4 KiB | 1.66 MiB |
+## w2_signal
 
-### Workload 6 — 1000×1000 px Image Radix Sort (`1,000,000` 32-bit pixels, 10 runs)
+| Language | Phase | Runs | Median ms | p95 ms | Variance ms² | Throughput | RSS KiB | Stripped B | `zstd` B | First ms | Rebuild ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| C | baseline | 10 | 24.885 | 28.375 | 2.0716 | 80.37 `Mev/s` | 1508 | 14472 | 2491 | 125.8 | 130.3 |
+| C | optimized | 10 | 23.706 | 30.003 | 7.4301 | 84.37 `Mev/s` | 1468 | 14472 | 2780 | 217.7 | 212.1 |
+| Rust | baseline | 10 | 25.896 | 27.681 | 0.9189 | 77.23 `Mev/s` | 2272 | 343240 | 153429 | 354.7 | 361.9 |
+| Rust | optimized | 10 | 24.086 | 26.657 | 1.3276 | 83.04 `Mev/s` | 1848 | 297776 | 137528 | 5281.3 | 8650.7 |
+| Zig | baseline | 10 | 25.148 | 27.668 | 0.9818 | 79.53 `Mev/s` | 1764 | 532808 | 194462 | 56605.9 | 29720.9 |
+| Zig | optimized | 10 | 23.129 | 24.802 | 1.1447 | 86.47 `Mev/s` | 1752 | 15672 | 4260 | 429.9 | 461.8 |
+| C3 | baseline | 10 | 23.542 | 27.88 | 2.9499 | 84.95 `Mev/s` | 1504 | 111464 | 40365 | 1474.2 | 1453.0 |
+| C3 | optimized | 10 | 24.123 | 27.574 | 6.7684 | 82.91 `Mev/s` | 1584 | 119600 | 41946 | 2657.4 | 3379.4 |
+| Odin | baseline | 10 | 24.61 | 28.047 | 1.9723 | 81.27 `Mev/s` | 1812 | 268504 | 110613 | 5911.8 | 6300.6 |
+| Odin | optimized | 10 | 21.958 | 24.806 | 2.0003 | 91.08 `Mev/s` | 1816 | 268504 | 110304 | 7478.7 | 7739.3 |
+| PRPL | baseline | 10 | 42.357 | 47.18 | 4.1549 | 47.22 `Mev/s` | 260 | 138872 | 68248 | 5046.7 | 32.5 |
+| PRPL | optimized | 10 | 21.828 | 24.029 | 1.1431 | 91.63 `Mev/s` | 180 | 137400 | 66889 | 7550.9 | 31.6 |
+| Blood | baseline | 10 | 24.34 | 27.228 | 1.8079 | 82.17 `Mev/s` | 1480 | 119488 | 59662 | 1078.6 | 17.1 |
+| Blood | optimized | 10 | 25.556 | 31.693 | 4.288 | 78.26 `Mev/s` | 1668 | 133232 | 63218 | 7447.4 | 17.8 |
 
-| Language | Base / Opt Median (ms) | Opt p95 (ms) | Opt Throughput (Mpx/s) | Peak RSS (Opt) | Notes |
-|---|---:|---:|---:|---:|---|
-| **Rust** | 10.26 / **9.22** | 10.39 | **108.5** | 9.37 MiB | 32-bit `u32` (8 MiB working set) |
-| **C** | 11.15 / 9.36 | **10.16** | 106.9 | 9.07 MiB | 32-bit `u32` (8 MiB working set) |
-| **Zig** | 10.80 / 9.44 | 11.51 | 105.9 | 9.34 MiB | 32-bit `u32` (8 MiB working set) |
-| **C3** | 10.34 / 9.94 | 11.56 | 100.7 | **9.02 MiB** | 32-bit `u32` (8 MiB working set) |
-| **PRPL** | 15.42 / **9.94** | 10.94 | 100.6 | 15.00 MiB | 64-bit `int` + native `sort.radix_parallel` |
-| **Odin** | 12.01 / 10.14 | 11.57 | 98.6 | 9.31 MiB | 32-bit `u32` (8 MiB working set) |
-| **Blood** | 17.28 / 16.25 | 17.21 | 61.5 | 16.91 MiB | 64-bit `u64` (16 MiB working set) |
+## w3_ledger
 
-## 3. Visualizations
+| Language | Phase | Runs | Median ms | p95 ms | Variance ms² | Throughput | RSS KiB | Stripped B | `zstd` B | First ms | Rebuild ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| C | baseline | 10 | 14.449 | 15.244 | 0.2232 | 69.21 `Mtx/s` | 1624 | 14472 | 2699 | 141.0 | 125.0 |
+| C | optimized | 10 | 12.86 | 13.747 | 0.1731 | 77.76 `Mtx/s` | 1720 | 14472 | 2593 | 229.4 | 204.5 |
+| Rust | baseline | 10 | 14.961 | 16.723 | 0.8661 | 66.84 `Mtx/s` | 2140 | 342680 | 153213 | 306.0 | 295.4 |
+| Rust | optimized | 10 | 11.447 | 12.606 | 0.4086 | 87.36 `Mtx/s` | 2040 | 297064 | 137219 | 4298.3 | 4825.8 |
+| Zig | baseline | 10 | 14.185 | 17.01 | 1.2865 | 70.5 `Mtx/s` | 2204 | 626728 | 194716 | 28689.7 | 54960.1 |
+| Zig | optimized | 10 | 12.372 | 15.254 | 0.8945 | 80.83 `Mtx/s` | 1956 | 547352 | 180739 | 34799.0 | 32261.3 |
+| C3 | baseline | 10 | 14.161 | 16.438 | 0.7536 | 70.62 `Mtx/s` | 1596 | 111464 | 40467 | 1620.3 | 1619.8 |
+| C3 | optimized | 10 | 12.782 | 14.626 | 0.4406 | 78.24 `Mtx/s` | 1760 | 119600 | 41948 | 4023.5 | 4007.7 |
+| Odin | baseline | 10 | 14.548 | 17.267 | 0.8032 | 68.74 `Mtx/s` | 1868 | 268504 | 110927 | 8062.1 | 8204.5 |
+| Odin | optimized | 10 | 12.466 | 15.496 | 1.369 | 80.22 `Mtx/s` | 1776 | 268504 | 110215 | 8967.6 | 8968.9 |
+| PRPL | baseline | 10 | 13.048 | 15.101 | 0.5098 | 76.64 `Mtx/s` | 256 | 139080 | 68235 | 5444.1 | 44.6 |
+| PRPL | optimized | 10 | 11.583 | 13.572 | 0.4904 | 86.33 `Mtx/s` | 312 | 136600 | 66558 | 8698.2 | 33.9 |
+| Blood | baseline | 10 | 12.514 | 14.757 | 0.8798 | 79.91 `Mtx/s` | 1672 | 117440 | 58924 | 1039.5 | 17.9 |
+| Blood | optimized | 10 | 13.048 | 17.13 | 1.9518 | 76.64 `Mtx/s` | 1792 | 131184 | 62574 | 4127.9 | 19.3 |
 
-Open [`VISUALIZATIONS/report.html`](VISUALIZATIONS/report.html) for the interactive report.
-You can also inspect each SVG chart directly:
-* [`VISUALIZATIONS/perf_comparison.svg`](VISUALIZATIONS/perf_comparison.svg) — Baseline vs. Optimized normalized bars
-* [`VISUALIZATIONS/memory_rss.svg`](VISUALIZATIONS/memory_rss.svg) — Peak RSS memory footprint comparison
-* [`VISUALIZATIONS/radar_360.svg`](VISUALIZATIONS/radar_360.svg) — 360-degree radar across 6 pillars
-* [`VISUALIZATIONS/pareto_frontier.svg`](VISUALIZATIONS/pareto_frontier.svg) — LLM cost vs. performance and assurance
-* [`VISUALIZATIONS/wins_matrix.svg`](VISUALIZATIONS/wins_matrix.svg) — Winner heatmap by workload
+## w4_concurrent
+
+| Language | Phase | Runs | Median ms | p95 ms | Variance ms² | Throughput | RSS KiB | Stripped B | `zstd` B | First ms | Rebuild ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| C | baseline | 10 | 69.569 | 73.769 | 3.7777 | 57.5 `Mops/s` | 2384 | 14472 | 3067 | 165.0 | 180.5 |
+| C | optimized | 10 | 14.034 | 34.657 | 45.3191 | 285.02 `Mops/s` | 2452 | 14472 | 2879 | 250.0 | 299.8 |
+| Rust | baseline | 10 | 51.275 | 54.015 | 1.5032 | 78.01 `Mops/s` | 2388 | 382232 | 169384 | 806.9 | 638.4 |
+| Rust | optimized | 10 | 11.389 | 13.68 | 0.7063 | 351.22 `Mops/s` | 2684 | 345032 | 157111 | 6356.7 | 6340.1 |
+| Zig | baseline | 10 | 67.238 | 68.979 | 2.5197 | 59.49 `Mops/s` | 4144 | 596104 | 214056 | 35184.0 | 56939.3 |
+| Zig | optimized | 10 | 8.658 | 10.908 | 0.8792 | 462.0 `Mops/s` | 4012 | 521904 | 181435 | 16399.4 | 15724.1 |
+| C3 | baseline | 10 | 74.62 | 78.538 | 2.8932 | 53.6 `Mops/s` | 1680 | 115608 | 42068 | 865.4 | 849.1 |
+| C3 | optimized | 10 | 8.05 | 10.281 | 0.6627 | 496.89 `Mops/s` | 1692 | 123744 | 44012 | 2420.5 | 2830.6 |
+| Odin | baseline | 10 | 39.694 | 42.994 | 2.3763 | 100.77 `Mops/s` | 2180 | 277160 | 112319 | 5654.0 | 6286.4 |
+| Odin | optimized | 10 | 7.786 | 8.403 | 0.1145 | 513.74 `Mops/s` | 1880 | 281256 | 111457 | 7163.4 | 7588.9 |
+| PRPL | baseline | 10 | 22.697 | 28.897 | 5.6081 | 176.23 `Mops/s` | 1280 | 170600 | 80744 | 3640.9 | 34.8 |
+| PRPL | optimized | 10 | 24.096 | 29.285 | 5.8219 | 166.0 `Mops/s` | 1156 | 175768 | 82187 | 7346.4 | 25.5 |
+| Blood | baseline | 10 | 19.327 | 23.814 | 4.3847 | 206.96 `Mops/s` | 2084 | 361728 | 169002 | 4929.8 | 15.8 |
+| Blood | optimized | 10 | 20.258 | 23.222 | 3.3531 | 197.45 `Mops/s` | 2008 | 419512 | 186256 | 9230.8 | 15.6 |
+
+## w5_edge
+
+| Language | Phase | Runs | Median ms | p95 ms | Variance ms² | Throughput | RSS KiB | Stripped B | `zstd` B | First ms | Rebuild ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| C | baseline | 30 | 0.655 | 1.006 | 0.0304 | 1526.72 `inv/s` | 1436 | 14472 | 1737 | 62.0 | 62.4 |
+| C | optimized | 30 | 0.505 | 0.671 | 0.0083 | 1980.2 `inv/s` | 1200 | 14472 | 1997 | 111.2 | 107.5 |
+| Rust | baseline | 30 | 0.93 | 1.72 | 0.0981 | 1075.27 `inv/s` | 1996 | 339936 | 151705 | 140.6 | 164.7 |
+| Rust | optimized | 30 | 0.801 | 1.385 | 0.0777 | 1248.44 `inv/s` | 1828 | 285152 | 131004 | 2737.0 | 2707.7 |
+| Zig | baseline | 30 | 0.683 | 0.892 | 0.031 | 1464.13 `inv/s` | 1824 | 526296 | 193558 | 16034.3 | 15117.5 |
+| Zig | optimized | 30 | 0.818 | 1.492 | 0.0569 | 1222.49 `inv/s` | 1752 | 5744 | 2082 | 1977.8 | 101.9 |
+| C3 | baseline | 30 | 0.512 | 0.726 | 0.0093 | 1953.12 `inv/s` | 1448 | 111464 | 39829 | 758.9 | 783.6 |
+| C3 | optimized | 30 | 0.509 | 0.857 | 0.0125 | 1964.64 `inv/s` | 1444 | 15096 | 4393 | 335.5 | 318.2 |
+| Odin | baseline | 30 | 0.736 | 1.36 | 0.0555 | 1358.7 `inv/s` | 1780 | 268504 | 110037 | 3065.9 | 3138.4 |
+| Odin | optimized | 30 | 0.793 | 1.323 | 0.1005 | 1261.03 `inv/s` | 1976 | 215256 | 89710 | 2164.7 | 1968.6 |
+| PRPL | baseline | 30 | 0.385 | 0.469 | 0.0037 | 2597.4 `inv/s` | 180 | 91096 | 45172 | 879.6 | 19.5 |
+| PRPL | optimized | 30 | 0.239 | 0.33 | 0.0017 | 4184.1 `inv/s` | 312 | 87032 | 42622 | 2147.3 | 17.0 |
+| Blood | baseline | 30 | 0.628 | 0.751 | 0.1499 | 1592.36 `inv/s` | 1480 | 112640 | 55991 | 391.9 | 8.0 |
+| Blood | optimized | 30 | 0.626 | 0.813 | 0.0058 | 1597.44 `inv/s` | 1480 | 87216 | 44458 | 2538.7 | 7.2 |
+
+## w6_radix
+
+| Language | Phase | Runs | Median ms | p95 ms | Variance ms² | Throughput | RSS KiB | Stripped B | `zstd` B | First ms | Rebuild ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| C | baseline | 10 | 16.444 | 30.34 | 25.0994 | 60.81 `Mpx/s` | 9404 | 14472 | 2277 | 58.1 | 58.5 |
+| C | optimized | 10 | 17.197 | 31.349 | 31.9349 | 58.15 `Mpx/s` | 9296 | 14472 | 2474 | 101.2 | 105.3 |
+| Rust | baseline | 10 | 18.288 | 25.575 | 15.5471 | 54.68 `Mpx/s` | 9932 | 342032 | 152940 | 123.2 | 123.4 |
+| Rust | optimized | 10 | 18.25 | 23.827 | 7.3901 | 54.79 `Mpx/s` | 9756 | 297336 | 137060 | 1980.4 | 2057.1 |
+| Zig | baseline | 10 | 17.244 | 20.859 | 1.9335 | 57.99 `Mpx/s` | 9628 | 528936 | 194561 | 11368.6 | 11908.5 |
+| Zig | optimized | 10 | 18.084 | 22.376 | 4.0344 | 55.3 `Mpx/s` | 9684 | 12728 | 4683 | 211.6 | 201.5 |
+| C3 | baseline | 10 | 17.294 | 26.065 | 19.4779 | 57.82 `Mpx/s` | 9296 | 111464 | 40421 | 882.5 | 840.4 |
+| C3 | optimized | 10 | 18.604 | 27.274 | 12.3227 | 53.75 `Mpx/s` | 9304 | 119600 | 42103 | 1510.1 | 1514.4 |
+| Odin | baseline | 10 | 17.362 | 26.422 | 13.5356 | 57.6 `Mpx/s` | 9460 | 268504 | 110464 | 2818.9 | 2849.3 |
+| Odin | optimized | 10 | 18.155 | 27.883 | 13.7822 | 55.08 `Mpx/s` | 9724 | 268504 | 110209 | 3004.1 | 3015.1 |
+| PRPL | baseline | 10 | 26.558 | 32.639 | 10.4393 | 37.65 `Mpx/s` | 15744 | 135992 | 67002 | 1553.6 | 16.2 |
+| PRPL | optimized | 10 | 16.505 | 19.23 | 5.0136 | 60.59 `Mpx/s` | 15616 | 149864 | 73204 | 3401.3 | 13.8 |
+| Blood | baseline | 10 | 31.023 | 36.908 | 6.4318 | 32.23 `Mpx/s` | 17248 | 115200 | 57768 | 405.6 | 7.4 |
+| Blood | optimized | 10 | 36.368 | 39.103 | 17.1218 | 27.5 `Mpx/s` | 17380 | 129200 | 61536 | 1550.8 | 6.7 |

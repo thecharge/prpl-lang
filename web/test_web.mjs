@@ -497,6 +497,10 @@ test("tool and VM handle exceptions without a message property", () => {
 });
 
 function verifyProjectOutput(project, active, fileName, entry, result) {
+  if (project.id === "prpl_task") {
+    assert.deepEqual(result.stdout.split("\n").filter(line => line.startsWith("* ")).map(line => line.split(":")[0]),
+      ["* default", "* lint", "* check"]);
+  }
   if (project.id === "prpl_jq") assert.equal(result.stdout, '"checkout"\n"payments"\n"ledger"\n');
   if (project.id === "http_api_service") assert.match(result.stdout, /200 .*hello/);
   if (project.id === "prpl_grep" && fileName === entry) assert.match(result.stdout, /matched_lines=3/);

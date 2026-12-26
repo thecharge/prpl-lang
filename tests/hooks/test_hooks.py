@@ -223,12 +223,28 @@ def main() -> int:
         (repo / "junk.tmp").unlink()
         assert_ok(run([str(repo / ".githooks/pre-push")], repo), "pre-push passes on clean repo")
 
+        sibling = repo / "target/review.concurrent"
+        sibling.mkdir(parents=True, exist_ok=True)
+        (sibling / "active").write_text("active")
+        assert_ok(run(["scripts/clean.sh"], repo), "clean own transient files")
+        assert (sibling / "active").read_text() == "active"
+
         # Exercise the source path with a real, small Cargo project and a failing gate.
         (repo / "src").mkdir()
         (repo / "src/lib.rs").write_text("#[test]\nfn works() {}\n")
         (repo / "Cargo.toml").write_text(
             '[package]\nname = "hook_fixture"\nversion = "0.1.0"\nedition = "2024"\n'
         )
+        taskfile = repo / "Taskfile.yml"
+        taskfile.write_text("version: '3'\n")
+        runner = repo / "runner"
+        runner.write_text('#!/bin/sh\ntest "$3" = verify-all || exit 2\nexit 19\n')
+        runner.chmod(0o755)
+        rejected = run([str(repo / ".githooks/pre-push")], repo, {"PRPL_TASK_BIN": str(runner)})
+        if rejected.returncode != 19:
+            raise AssertionError(f"task runner failure lost: {rejected.stderr}")
+        taskfile.unlink()
+        runner.unlink()
         runtime = repo / "scripts/verify_runtime_c11.sh"
         runtime.write_text("#!/usr/bin/env bash\necho runtime-checked >&2\n")
         runtime.chmod(0o755)

@@ -1,7 +1,7 @@
 //! Statically linked vendored MIT Z3 prover, optional external `z3`/`cvc5`
 //! adapter, and ≤20-word plain-English counterexample printer (`Task 7.2`, `S-VER-5`).
 
-use crate::smtlib::{SmtObligation, SmtSort, SmtVarInfo, lower_pir_proofs, lower_program_proofs};
+use crate::smtlib::{SmtObligation, SmtSort, SmtVarInfo, lower_pir_proofs};
 use prpl_pir::PirModule;
 use prpl_syntax::ast::Program;
 use serde::{Deserialize, Serialize};
@@ -67,18 +67,40 @@ enum Verdict {
 
 /// Verify all `prove` blocks in a lowered `PirModule` using vendored MIT Z3.
 pub fn prove_pir_module(pir: &PirModule) -> Vec<ProveOutcome> {
-    lower_pir_proofs(pir)
+    let mut results: Vec<_> = lower_pir_proofs(pir)
         .iter()
         .map(prove_obligation_with_z3)
-        .collect()
+        .collect();
+    for function in &pir.functions {
+        for (index, verdict) in crate::verify_fn_contracts(function).into_iter().enumerate() {
+            let (status, counterexample) = match verdict {
+                crate::ValidationResult::Proven => (ProofStatus::Proved, None),
+                crate::ValidationResult::Counterexample(values) => {
+                    (ProofStatus::Counterexample, Some(format!("{values:?}")))
+                }
+                crate::ValidationResult::Unsupported(reason) => {
+                    (ProofStatus::Unknown, Some(reason))
+                }
+            };
+            results.push(ProveOutcome {
+                name: format!("@verify {} #{}", function.name, index + 1),
+                status,
+                line: 0,
+                obligations: 1,
+                solver: SolverKind::VendoredZ3,
+                proved: status == ProofStatus::Proved,
+                counterexample,
+                smt2: String::new(),
+            });
+        }
+    }
+    results
 }
 
-/// Verify all `prove` blocks in an AST `Program` via PIR + vendored MIT Z3.
+/// Verify all proof blocks and function contracts via PIR and vendored Z3.
 pub fn prove_program(program: &Program) -> Vec<ProveOutcome> {
-    lower_program_proofs(program)
-        .iter()
-        .map(prove_obligation_with_z3)
-        .collect()
+    let checked = prpl_check::check_program(program, "<prove>");
+    prove_pir_module(&prpl_pir::lower_program(program, &checked))
 }
 
 /// Discharge each reachable fault and the assertion with vendored Z3.

@@ -5,6 +5,7 @@ export async function verifyExampleRuns(page) {
     ["web_multi_session", "delta_bytes=0"],
     ["design_tokens_tui", "experience_tui_ok=true"],
     ["pulse", "pulse_ok=true"],
+    ["prpl_task", "Run the demo build and test pipeline"],
     ["prpl_grep", "matched_lines=3"],
     ["prpl_jq", '"checkout"'],
     ["http_api_service", "hello"],

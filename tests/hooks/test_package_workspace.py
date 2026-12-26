@@ -11,9 +11,9 @@ PREPARE = """
 set -eu
 source "$ROOT/scripts/package_workspace.sh"
 open_package_workspace "$1"
-mkdir "$PACKAGE_WORK/build1" "$PACKAGE_WORK/build2"
+mkdir "$BUILD_WORK/build1" "$BUILD_WORK/build2"
 printf '%s' "$2" > "$OUT_DIR/archive"
-echo ready
+echo "$BUILD_WORK"
 read -r action
 [[ "$action" == finish ]] || exit 23
 finish_package_workspace "$1"
@@ -35,18 +35,22 @@ class PackageWorkspaceTests(unittest.TestCase):
             stderr=subprocess.PIPE, text=True,
         )
         self.addCleanup(process.kill)
-        self.assertEqual(process.stdout.readline(), "ready\n")
+        process.build_work = Path(process.stdout.readline().strip())
+        self.assertTrue(process.build_work.is_dir())
         return process
 
     def finish(self, process, action, code):
         _, error = process.communicate(action + "\n", timeout=10)
         self.assertEqual(process.returncode, code, error)
+        self.assertFalse(process.build_work.exists())
 
     def test_isolated_builds_failure_and_recovery(self):
         first = self.prepare("one", "first")
         second = self.prepare("two", "second")
         for build in ("build1", "build2"):
-            self.assertEqual(len(list(self.root.glob(f".prpl-package.*/{build}"))), 2)
+            self.assertNotEqual(first.build_work, second.build_work)
+            for worker in (first, second):
+                self.assertTrue((worker.build_work / build).is_dir())
         self.finish(first, "abort", 23)
         self.assertFalse((self.root / "one").exists())
         self.finish(second, "finish", 0)

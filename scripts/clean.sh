@@ -58,8 +58,8 @@ find . -maxdepth 4 \
     -exec rm -rf {} +
 
 if [[ "$MODE" == "clean" ]]; then
-    rm -rf runtime/c11/build site/.preview target/*.* target/delivery/fuzz.* target/delivery/run.* \
-        target/.prpl-package.* target/hip-tools.* /dev/shm/prpl-*
+    # Each worker removes its own private directory after its children exit.
+    rm -rf runtime/c11/build site/.preview
 fi
 
 echo "Cleaned transient artifacts."

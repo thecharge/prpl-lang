@@ -9,18 +9,6 @@ url = "https://blood-lang.org/"
 notes = "Install via official script; typed effects, refinement types, model checking"
 
 [[language]]
-id = "rattle"
-name = "Rattle"
-url = "https://rattlelang.net/"
-notes = "AnTT formal contracts, proof-elided bounds checks, x86-64 Linux"
-
-[[language]]
-id = "koru"
-name = "Koru"
-url = "https://korulang.org/blog/signal-primitives"
-notes = "Explicit continuations, phantom obligations, taps, std/signal"
-
-[[language]]
 id = "prpl"
 name = "PRPL"
 url = "https://prpl.sndv.xyz/"

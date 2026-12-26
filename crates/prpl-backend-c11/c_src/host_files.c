@@ -102,7 +102,7 @@ static prpl_val_t pv_invoke_read_line(const pv_builtin_args *call) {
     return pv_err("IoError", PRPL_MSG_CANNOT_READ_FILE);
 #else
     prpl_fs_node_t node = {.fp = stdin, .is_stdin = true};
-    prpl_file_lines_frame_t frame = {.node = &node, .lcap = 256};
+    prpl_file_lines_frame_t frame = {.node = &node, .lcap = 256, .remaining = -1};
     node.buf1 = malloc(frame.lcap);
     if (!node.buf1)
         return pv_err("IoError", PRPL_MSG_OUT_OF_MEMORY);

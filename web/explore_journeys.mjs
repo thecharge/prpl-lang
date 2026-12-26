@@ -34,7 +34,7 @@ export async function verifyExplore(browser, baseUrl) {
       assert.equal(await page.locator(".ex-slide:visible .btn-primary").getAttribute("href"), "../" + slug + ".html");
     }
     await page.goto(baseUrl + "/language/index.html");
-    const numbers = "01 02 02a 03 04 04a 05 05a 06 07 07a 08 09 10 11 12".split(" ");
+    const numbers = "01 02 02a 03 04 04a 05 05a 06 07 07a 08 09 10 11 12 13 14 15 16".split(" ");
     assert.deepEqual(await page.locator(".chapter-grid small").allTextContents(), numbers);
     await page.locator('.chapter-grid a[href="02a-permission-flags.html"]').click();
     assert.deepEqual(await page.locator(".chapter-steps a").allTextContents(), numbers);

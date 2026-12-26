@@ -1,0 +1,44 @@
+{
+  "c": {
+    "iterations": 1,
+    "wall_clock_min": 3.0,
+    "est_input_tokens": 2200,
+    "est_output_tokens": 3800
+  },
+  "rust": {
+    "iterations": 1,
+    "wall_clock_min": 3.5,
+    "est_input_tokens": 2400,
+    "est_output_tokens": 4600
+  },
+  "odin": {
+    "iterations": 2,
+    "wall_clock_min": 4.0,
+    "est_input_tokens": 2800,
+    "est_output_tokens": 4100
+  },
+  "c3": {
+    "iterations": 3,
+    "wall_clock_min": 5.5,
+    "est_input_tokens": 3600,
+    "est_output_tokens": 4300
+  },
+  "zig": {
+    "iterations": 3,
+    "wall_clock_min": 6.5,
+    "est_input_tokens": 4400,
+    "est_output_tokens": 4800
+  },
+  "blood": {
+    "iterations": 2,
+    "wall_clock_min": 6.0,
+    "est_input_tokens": 4800,
+    "est_output_tokens": 4200
+  },
+  "prpl": {
+    "iterations": 4,
+    "wall_clock_min": 8.0,
+    "est_input_tokens": 5200,
+    "est_output_tokens": 4900
+  }
+}

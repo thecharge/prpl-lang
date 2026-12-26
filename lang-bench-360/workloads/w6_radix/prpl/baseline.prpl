@@ -17,8 +17,8 @@ fn hex64(v: int): text {
 fn radix_pass(src: list < int >, mut dst: list < int >, n: int, shift: int) {
     let mut counts = fill(256, 0)
     for i in 0..n {
-        let bkt = bits.and(bits.shr(src[i], shift), 255)
-        counts[bkt] = bits.wrap_add(counts[bkt], 1)
+        let bucket = bits.and(bits.shr(src[i], shift), 255)
+        counts[bucket] = bits.wrap_add(counts[bucket], 1)
     }
     let mut sum = 0
     for k in 0..256 {
@@ -28,9 +28,9 @@ fn radix_pass(src: list < int >, mut dst: list < int >, n: int, shift: int) {
     }
     for i in 0..n {
         let v = src[i]
-        let bkt = bits.and(bits.shr(v, shift), 255)
-        let pos = counts[bkt]
-        counts[bkt] = bits.wrap_add(pos, 1)
+        let bucket = bits.and(bits.shr(v, shift), 255)
+        let pos = counts[bucket]
+        counts[bucket] = bits.wrap_add(pos, 1)
         dst[pos] = v
     }
 }

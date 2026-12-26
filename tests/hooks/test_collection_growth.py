@@ -52,6 +52,14 @@ class Growth(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "int/native 2000->4000 storage_bytes grew"):
             checks.validate(document, document["host"])
 
+    def test_old_compilers_cannot_become_candidates(self):
+        for digest in (checks.ALPHA7_CLI, checks.CLI_DIGEST):
+            data = candidate()
+            data["host"]["cli"] = digest
+            with self.assertRaisesRegex(ValueError, "wrong candidate"):
+                checks.validate(data, data["host"])
+        checks.validate(candidate(), HOST)
+
     def test_release_regressions_cannot_qualify(self):
         old = checks.previous()
         failed = {k for k, row in old.items() if "failed" in row}

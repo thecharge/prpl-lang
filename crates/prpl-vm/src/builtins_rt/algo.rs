@@ -279,3 +279,23 @@ fn call_ordered_search(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packed_radix_direct() {
+        let row = crate::float_row::FloatRow::plain(vec![3.5, 1.5, 2.5]);
+        let input = Value::FloatList(std::sync::Arc::new(row));
+        let actual = sort_ordered("radix", &input, 1).ok();
+        assert_eq!(
+            actual,
+            Some(Value::List(vec![
+                Value::Float(1.5),
+                Value::Float(2.5),
+                Value::Float(3.5)
+            ]))
+        );
+    }
+}

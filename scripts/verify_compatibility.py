@@ -20,11 +20,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks/incremental"))
 from measure import compare as compare_builds
 
-BASE = "v1.0.0-alpha.7"
-BASE_COMMIT = "058595f946c99b62670a3631e5175cffc6f1357d"
-ARCHIVE = f"prpl-{BASE}-linux-x86_64.tar.gz"
-DIGEST = "d543c20ef3add5f75e1998692ac4e23eef4dcd7d098246e0faf784aea38f6e6c"
-CLI_DIGEST = "792c781b74b2c2a637b742bd87cdbc6adc43123b46791ce1453f600d3deb6544"
+BASE = "v1.0.0-alpha.8.5"
+BASE_COMMIT = "a14217e3f2a97c76f2ee4f853632e85025eaa3da"
+DIGEST = "8bcd2dc9b2e3edaedbd66d4f54e5d064473c02da12a88a7e0e57f90a4df385c9"
+CLI_DIGEST = "4d433b0f0f8364bf6b54f7ce8d0e68e83243d329952c7971880d44d47236aa62"
+ALPHA7_COMMIT = "058595f946c99b62670a3631e5175cffc6f1357d"
+ALPHA7_DIGEST = "d543c20ef3add5f75e1998692ac4e23eef4dcd7d098246e0faf784aea38f6e6c"
+ALPHA7_CLI = "792c781b74b2c2a637b742bd87cdbc6adc43123b46791ce1453f600d3deb6544"
 TOOLS = ("prpl", "prpl-jq", "prpl-grep")
 BACKTICKS = ROOT / "tests/language/alpha7_backticks.csv"
 BACKTICKS_SHA = "12d74147ce85546cd0e8e578e2284dc17c6b3b2925a60412bc81665a049d515f"
@@ -46,34 +48,44 @@ def git(*args):
 
 def baseline(work, version, preview):
     tags = git("tag", "--merged", "HEAD", "--sort=-version:refname", "--list", "v[0-9]*")
-    # Patch releases in the v1.0.0-alpha.8.* series keep alpha.7 for test_alpha8_baseline.py.
-    require(BASE in tags,
-            "update the pinned previous release, or fetch missing release tags")
-    require(git("rev-parse", f"{BASE}^{{}}") == [BASE_COMMIT], "previous release tag moved")
-    archive = ROOT / "dist" / BASE / ARCHIVE
+    if tags and tags[0] == version:
+        require(git("rev-parse", f"{version}^{{}}") == git("rev-parse", "HEAD"), "candidate tag moved")
+        tags = tags[1:]
+    require(tags[:1] == [BASE], "update the pinned previous release, or fetch missing release tags")
+    load_release(work, BASE, BASE_COMMIT, DIGEST, CLI_DIGEST)
+
+
+def alpha7_baseline(work):
+    load_release(work, "v1.0.0-alpha.7", ALPHA7_COMMIT, ALPHA7_DIGEST, ALPHA7_CLI)
+
+
+def load_release(work, tag, commit, digest, cli_digest):
+    require(git("rev-parse", f"{tag}^{{}}") == [commit], "previous release tag moved")
+    name = f"prpl-{tag}-linux-x86_64.tar.gz"
+    archive = ROOT / "dist" / tag / name
     if not archive.exists():
-        archive = work / ARCHIVE
-        url = f"https://github.com/thecharge/prpl-lang/releases/download/{BASE}/{ARCHIVE}"
+        archive = work / name
+        url = f"https://github.com/thecharge/prpl-lang/releases/download/{tag}/{name}"
         subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https",
                         "-fsSL", "--max-time", "180", "-o", archive, url], check=True)
-    extract_baseline(archive, work)
+    extract_baseline(archive, work, tag, digest, cli_digest)
 
 
-def extract_baseline(archive, work):
-    require(sha(archive) == DIGEST, "previous release checksum mismatch")
+def extract_baseline(archive, work, tag=BASE, digest=DIGEST, cli_digest=CLI_DIGEST):
+    require(sha(archive) == digest, "previous release checksum mismatch")
     with tarfile.open(archive, "r:gz") as bundle:
         for tool in TOOLS:
-            item = bundle.getmember(f"prpl-{BASE}/{tool}")
+            item = bundle.getmember(f"prpl-{tag}/{tool}")
             require(item.isfile(), f"expected regular archive member {tool}")
             with bundle.extractfile(item) as src, (work / tool).open("xb") as dest:
                 shutil.copyfileobj(src, dest)
-    verify_previous_cli(work / "prpl")
+    verify_previous_cli(work / "prpl", cli_digest)
     for tool in TOOLS:
         (work / tool).chmod(0o700)
 
 
-def verify_previous_cli(compiler):
-    require(sha(compiler) == CLI_DIGEST, "previous CLI checksum mismatch")
+def verify_previous_cli(compiler, expected=CLI_DIGEST):
+    require(sha(compiler) == expected, "previous CLI checksum mismatch")
 
 
 def diagnostic_output(compiler, selector):

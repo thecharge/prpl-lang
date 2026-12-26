@@ -110,7 +110,7 @@ Record failures and recovery in the active OpenSpec change.
 
 The source pre-push hook and release verifier both run `scripts/verify_delivery.sh`.
 The hook builds the release CLI and tools with the packaging recipe.
-The release verifier extracts all three tools from the candidate archive.
+The release verifier extracts the compiler, `prpl-grep`, `prpl-jq` and `prpl-task` from the candidate archive.
 Regenerate the syntax reference and both books with `prpl doc docs/books_doc_test.prpl`.
 Run `python3 -B tests/hooks/test_language_book.py target/debug/prpl` to check missing lessons, native examples, and staged changes.
 Both compare the current examples at all three levels against the previous release.
@@ -157,7 +157,7 @@ Push checks mutate Rust changes since the common ancestor with `origin/main`.
 Release checks mutate the full increment since the previous tag, even after a source push.
 Use a fresh Cargo build directory for each mutation campaign.
 Integration tests must link the changed library, even after coverage or another checkout used the shared cache.
-Keep mutation reports under `target/delivery/` so they survive cleanup without polluting the source tree.
+Keep release mutation reports under `target/qualification/rust-mutations/` and push reports under `target/delivery/`.
 Push and release checks run the SMT, IR refinement, and Quint suites.
 See the [formal check reference](formal-checks.md) for proof inputs, commands, and runtime loop limits.
 A missing verifier blocks delivery.
@@ -191,11 +191,20 @@ Compare elapsed time, worker time, test names and mutation outcomes under `targe
 This benchmark cannot approve a release.
 The release builds run concurrently in empty directories. Both link the same verified read-only Z3 archive.
 Their compiler bytes and SHA-256 values must match. Actual pushes still run their hooks.
-The 30-minute clock covers release checks, builds, publication and cleanup. A rehearsal never publishes.
+Run `target/bin/prpl-task verify-all` to check prerequisites, qualify mutations and rehearse the full distribution.
+The mutation campaign has a 20-minute limit. The rehearsal has a separate one-hour limit and never publishes.
+Report full test time separately. Keep every check. A timeout blocks publication.
 
 Keep the rehearsal files under `dist/rehearsals/`, `target/delivery/` and `target/qualification/` together.
 Only a clean, complete rehearsal without extra attachments can qualify for reuse.
-After separate publication approval, add `--reuse-rehearsal` to the full release command.
+Get approval for publication and the temporary Pages worktree before running the following command.
+
+```bash
+PRPL_ALLOW_PAGES_WORKTREE=1 target/bin/prpl-task release-publish --sla 120
+```
+
+The publication task uses `--reuse-rehearsal`. Its 120-second limit includes cleanup.
+Record the total time from preparation through live verification as well.
 This option checks the original commit, environment, tool versions, reports and release files before copying them.
 Changed or missing evidence stops publication. The command still checks prerequisites, provenance and checksums, and runs push hooks.
 Read stage times, disk usage and cleanup results under `target/delivery/`.

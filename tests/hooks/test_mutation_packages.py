@@ -27,11 +27,19 @@ class PackageWorkers(unittest.TestCase):
                 (root / "changes.diff").touch()
                 with patch.object(os, "sched_getaffinity", return_value=set(range(cpus))), \
                         patch.object(subprocess, "Popen") as start:
-                    start.return_value.wait.return_value = 0
+                    start.return_value.poll.return_value = 0
                     self.assertEqual(packages.launch(root, root / "report", [["a"], ["b"]]), 0)
                     self.assertEqual(start.call_count, 2)
                     for call in start.call_args_list:
                         self.assertEqual(call.kwargs["env"]["CARGO_MUTANTS_JOBS"], jobs)
+
+    def test_failed_worker_prevents_more_starts(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(subprocess, "Popen") as start:
+            root = Path(work)
+            (root / "changes.diff").touch()
+            start.return_value.poll.return_value = 7
+            self.assertEqual(packages.launch(root, root / "report", [["a"], ["b"], ["c"]]), 7)
+            self.assertLessEqual(start.call_count, 2)
 
     def test_native_baselines_do_not_share_a_worker(self):
         counts = {"prpl-cli": 43, "prpl-backend-c11": 43, "vm": 158, "syntax": 100, "other": 94}

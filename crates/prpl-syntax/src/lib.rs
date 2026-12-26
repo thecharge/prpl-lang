@@ -2,6 +2,8 @@
 //! typed AST parser matching `prpl.gbnf`, and canonical formatter (`prpl fmt`).
 
 pub mod aliases;
+pub mod arena;
+pub mod art;
 pub mod ast;
 pub mod bindings;
 pub mod bitwise;

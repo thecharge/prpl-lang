@@ -34,11 +34,23 @@ class RehearsalEvidence(unittest.TestCase):
             for step in range(1, count + 1):
                 record(self.folder / filename, "abc", f"{step}/{count} gate", 0, [])
             record(self.folder / filename, "abc", None, 0, [])
+        (self.folder / "selection.json").write_text(json.dumps({"exclude_tests": [], "bench_mode": "all"}))
         self.cleanup = dict(exit=0, errors=[], elapsed_seconds=30, limit_seconds=3600, owner="run")
         (self.folder / "cleanup.json").write_text(json.dumps(self.cleanup))
         reuse.record(self.folder, self.inputs, "compiler")
         self.verify.assert_called_once_with(self.dist, "1", "abc", "compiler")
         self.verify.reset_mock()
+
+    def test_filtered_rehearsals_cannot_seal(self):
+        path = self.folder / "selection.json"
+        original = path.read_bytes()
+        for mode, excluded in [("none", []), ("all", ["fuzz"])]:
+            path.write_text(json.dumps({"exclude_tests": excluded, "bench_mode": mode}))
+            with self.assertRaisesRegex(ValueError, "filtered rehearsal"):
+                reuse.finish(self.folder)
+        path.write_bytes(original)
+        reuse.finish(self.folder)
+        reuse.validated(self.inputs)
 
     def test_asset_replacement_during_verification_is_rejected(self):
         self.verify.side_effect = lambda *_: (self.dist / "binary").write_bytes(b"replacement")

@@ -66,65 +66,12 @@ def evidence(folder, inputs, names):
     return dict(inputs=inputs, inventory=fingerprint(names), count=names.total(), reports=list(hashes))
 
 
-def cache_key_for(inputs, names):
-    return fingerprint(dict(
-        base=inputs["base"],
-        diff=inputs["diff"],
-        tools=inputs["tools"],
-        driver=inputs["driver"],
-        policy=inputs["policy"],
-        inventory=fingerprint(names),
-    ))
-
-
-def try_reuse_cached(inputs, names, destination, started):
-    key = cache_key_for(inputs, names)
-    cache_dir = CACHE / "rust-mutations-cache" / key
-    cached_receipt = cache_dir / "verified.json"
-    if not cached_receipt.is_file():
-        return False
-    try:
-        record = load(cached_receipt, PURPOSE)
-    except Exception:
-        return False
-    src_dir = cache_dir / record["directory"]
-    if not src_dir.is_dir():
-        return False
-    destination.mkdir(parents=True, exist_ok=True)
-    output = Path(tempfile.mkdtemp(prefix="campaign-", dir=destination))
-    shutil.copytree(src_dir, output, dirs_exist_ok=True)
-    result = dict(record["result"], inputs=inputs)
-    result.update(seconds=plan.elapsed(started), limit_seconds=plan.LIMIT_SECONDS)
-    with tempfile.TemporaryDirectory(dir=destination) as staging:
-        pending = Path(staging) / "pending.json"
-        seal(pending, PURPOSE, dict(directory=output.name, result=result))
-        verify(inputs, destination, pending)
-        plan.elapsed(started)
-        pending.replace(destination / "verified.json")
-    print(f"[mutation-cache HIT] reused {result['count']} verified mutations ({key[:12]})", flush=True)
-    return True
-
-
-def store_cached(inputs, names, output, result):
-    key = cache_key_for(inputs, names)
-    cache_dir = CACHE / "rust-mutations-cache" / key
-    if (cache_dir / "verified.json").is_file():
-        return
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    dest_campaign = cache_dir / output.name
-    if not dest_campaign.exists():
-        shutil.copytree(output, dest_campaign)
-    with tempfile.TemporaryDirectory(dir=cache_dir) as staging:
-        pending = Path(staging) / "pending.json"
-        seal(pending, PURPOSE, dict(directory=output.name, result=result))
-        pending.replace(cache_dir / "verified.json")
-
-
 def qualify(inputs, diff, destination, jobs, started=None):
     started = time.monotonic() if started is None else started
     rows = candidates(diff)
     names = Counter(row["name"] for row in rows)
-    if try_reuse_cached(inputs, names, destination, started):
+    if (destination / "verified.json").is_file():
+        verify(inputs, destination)
         return
     groups = packages.partition(rows, jobs, len(os.sched_getaffinity(0)))
     print(f"Qualifying {inputs['commit']} with {names.total()} mutations and {len(groups)} package groups", flush=True)
@@ -151,7 +98,6 @@ def qualify(inputs, diff, destination, jobs, started=None):
         verify(inputs, destination, pending)
         plan.elapsed(started)
         pending.replace(destination / "verified.json")
-    store_cached(inputs, names, output, result)
 
 
 def verify(inputs, destination, receipt=None):

@@ -8,7 +8,7 @@ use prpl_check::Ty;
 use prpl_pir::{PirExpr, PirFn, PirStmt};
 use prpl_syntax::ast::{BinOp, UnaryOp};
 use std::collections::BTreeMap;
-use z3::ast::{BV, Bool};
+use z3::ast::{Ast, BV, Bool};
 use z3::{SatResult, Solver};
 
 const BITS: u32 = 64;
@@ -104,6 +104,10 @@ fn check_one_contract(
     let solver = Solver::new();
     // Fails if pre holds AND (function overflows OR post fails).
     let violation = Bool::and(&[&pre_b, &Bool::or(&[&ret_ok.not(), &post_b.not()])]);
+    solver.assert(&pre_b);
+    if solver.check() != SatResult::Sat {
+        return ValidationResult::Unsupported("precondition has no confirmed witness".to_owned());
+    }
     solver.assert(&violation);
     match solver.check() {
         SatResult::Unsat => ValidationResult::Proven,
@@ -212,8 +216,12 @@ fn eval_cmp_bv(
     right: &PirExpr,
     env: &BTreeMap<String, BV>,
 ) -> Result<Bool, ()> {
-    let (l, _) = eval_bv(left, env)?;
-    let (r, _) = eval_bv(right, env)?;
+    let (l, l_ok) = eval_bv(left, env)?;
+    let (r, r_ok) = eval_bv(right, env)?;
+    // A wrapping predicate cannot establish an obligation for checked arithmetic.
+    if l_ok.simplify().as_bool() != Some(true) || r_ok.simplify().as_bool() != Some(true) {
+        return Err(());
+    }
     Ok(match op {
         BinOp::Eq => l.eq(&r),
         BinOp::Ne => l.eq(&r).not(),

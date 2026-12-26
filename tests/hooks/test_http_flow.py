@@ -10,8 +10,9 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import MagicMock, patch
 
-from test_http_admission import connect, free_port
+from test_http_admission import connect, free_port, wait_for_cutoff
 
 ROOT = Path(__file__).resolve().parents[2]
 ECHO = """use `std/http`
@@ -77,6 +78,20 @@ def build(cli, source, binary):
 
 @unittest.skipUnless(sys.platform.startswith("linux") and os.uname().machine in ("x86_64", "aarch64"),
                      "requires epoll with the native fiber scheduler")
+class Cutoff(unittest.TestCase):
+    def test_reset_alone_never_proves_cutoff(self):
+        with patch.object(socket, "create_connection", side_effect=ConnectionResetError):
+            with self.assertRaisesRegex(AssertionError, "consistently refuse"):
+                wait_for_cutoff(1, time.monotonic() + .06)
+        steps = [ConnectionResetError, MagicMock(), ConnectionRefusedError, ConnectionRefusedError]
+        with patch.object(socket, "create_connection", side_effect=steps) as calls:
+            wait_for_cutoff(1, time.monotonic() + 1)
+            self.assertEqual(calls.call_count, 4)
+        with patch.object(socket, "create_connection", side_effect=[ConnectionRefusedError, MagicMock()]):
+            with self.assertRaisesRegex(AssertionError, "reopened"):
+                wait_for_cutoff(1, time.monotonic() + 1)
+
+
 class Flow(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -165,15 +180,7 @@ class Flow(unittest.TestCase):
             body.sendall(request(len(BLOCK)) + BLOCK[:65536])
             self.ready()
             self.server.terminate()
-            until = time.monotonic() + 2
-            while time.monotonic() < until:
-                try:
-                    with socket.create_connection(("127.0.0.1", self.port), timeout=.2):
-                        time.sleep(.02)
-                except (ConnectionRefusedError, ConnectionResetError):
-                    break
-            else:
-                self.fail("admission remained open")
+            wait_for_cutoff(self.port, time.monotonic() + 2)
             for client, rest, expected in [(head, b"\r\ndone", b"done"), (body, BLOCK[65536:], BLOCK)]:
                 client.settimeout(3)
                 client.sendall(rest)

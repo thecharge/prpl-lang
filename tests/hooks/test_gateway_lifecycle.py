@@ -17,7 +17,7 @@ import time
 import unittest
 from zipfile import ZipFile
 
-from test_http_admission import connect, free_port, response
+from test_http_admission import connect, free_port, response, wait_for_cutoff
 from test_https_pool import certificates
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -756,14 +756,7 @@ class Lifecycle(unittest.TestCase):
                 else:
                     self.fail("no draining notice")
                 self.assertEqual(self.read("/health")[1]["status"], "ok")
-                while time.monotonic() - start < 2:
-                    try:
-                        with socket.create_connection(("127.0.0.1", self.port), timeout=.2):
-                            time.sleep(.02)
-                    except ConnectionRefusedError:
-                        break
-                else:
-                    self.fail("listener did not close")
+                wait_for_cutoff(self.port, start + 2)
                 self.assertIsNone(proc.poll())
                 primary.release.set()
                 self.assertEqual(response(client), (200, {"service": "primary", "path": "/items/77"}))

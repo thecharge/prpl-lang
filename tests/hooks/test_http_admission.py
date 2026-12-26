@@ -23,6 +23,24 @@ def free_port():
         return sock.getsockname()[1]
 
 
+def wait_for_cutoff(port, deadline):
+    refused = False
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=.2):
+                if refused:
+                    raise AssertionError("listener reopened during drain")
+        except ConnectionRefusedError:
+            if refused and time.monotonic() < deadline:
+                return
+            refused = True
+        except ConnectionResetError:
+            # An in-flight handshake can reset. It does not prove that the listener closed.
+            refused = False
+        time.sleep(.02)
+    raise AssertionError("listener did not consistently refuse new connections")
+
+
 def connect(port):
     for _ in range(300):
         try:

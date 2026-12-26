@@ -22,9 +22,9 @@ class Paired(unittest.TestCase):
         else:
             temp = tempfile.TemporaryDirectory()
             cls.addClassCleanup(temp.cleanup)
-            compat.baseline(Path(temp.name), "v1.0.0-alpha.8", False)
+            compat.alpha7_baseline(Path(temp.name))
             cls.previous = Path(temp.name) / "prpl"
-        compat.verify_previous_cli(cls.previous)
+        compat.verify_previous_cli(cls.previous, compat.ALPHA7_CLI)
         cls.candidate_hash = compat.sha(cls.cli)
         if os.environ.get("PRPL_COMPILER_SHA256", cls.candidate_hash) != cls.candidate_hash:
             raise ValueError("unexpected compiler for paired runner checks")
@@ -32,7 +32,7 @@ class Paired(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        compat.verify_previous_cli(cls.previous)
+        compat.verify_previous_cli(cls.previous, compat.ALPHA7_CLI)
         if compat.sha(cls.cli) != cls.candidate_hash:
             raise ValueError("candidate changed during paired checks")
 

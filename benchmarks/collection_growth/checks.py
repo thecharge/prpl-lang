@@ -6,7 +6,7 @@ from statistics import median
 
 import capture
 from cases import CASES, SIZES, program
-from verify_compatibility import CLI_DIGEST
+from verify_compatibility import ALPHA7_CLI, CLI_DIGEST
 
 HERE = Path(__file__).resolve().parent
 BASELINE = "b3879b6a45c6d2f08c308a922488e516739eb17e6e6388fc3c685146e3b283ee"
@@ -44,7 +44,7 @@ def previous():
     data = (HERE / "alpha7.json").read_bytes()
     require(capture.digest(data) == BASELINE, "changed release evidence")
     old = json.loads(data)
-    require(old["baseline"] is True and old["host"]["cli"] == CLI_DIGEST, "wrong release")
+    require(old["baseline"] is True and old["host"]["cli"] == ALPHA7_CLI, "wrong release")
     return rows(old)
 
 
@@ -102,7 +102,7 @@ def compare_growth(table):
 def validate(candidate, expected_host):
     require(candidate["baseline"] is False, "cannot qualify a baseline as a candidate")
     host = candidate["host"]
-    require(host == expected_host and host["cli"] != CLI_DIGEST, "wrong candidate or host")
+    require(host == expected_host and host["cli"] not in (ALPHA7_CLI, CLI_DIGEST), "wrong candidate or host")
     measurements = rows(candidate)
     table = {}
     for key, row in measurements.items():

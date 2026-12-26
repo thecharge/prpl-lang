@@ -1,0 +1,61 @@
+"""Execute the packaged task runner in a fresh directory, checking effects as well as status."""
+
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+class TaskDelivery(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def invoke(self, body):
+        (self.root / "Taskfile.yml").write_text("version: '3'\ntasks:\n" + body)
+        return subprocess.run([self.runner, "test"], cwd=self.root, timeout=15, text=True, capture_output=True)
+
+    def test_guarded_task_and_command(self):
+        result = self.invoke("""  blocked:
+    if: 'false'
+    cmds: ['touch forbidden']
+  test:
+    cmds:
+      - task: blocked
+      - cmd: touch forbidden
+        if: 'false'
+      - cmd: touch allowed
+        if: 'true'
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.root / "forbidden").exists())
+        self.assertTrue((self.root / "allowed").exists())
+
+    def test_failure_cleanup_and_recovery(self):
+        for command, cleanup in (("exit 4", "true"), ("true", "exit 5")):
+            result = self.invoke(f"""  test:
+    defer: ['touch cleaned', '{cleanup}']
+    cmds: ['{command}']
+""")
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertTrue((self.root / "cleaned").is_file())
+            (self.root / "cleaned").unlink()
+        result = self.invoke("  test:\n    cmds: ['echo recovered']\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("recovered", result.stdout)
+
+    def test_changed_command_invalidates_checksum(self):
+        (self.root / "input").write_text("same")
+        for value in ("one", "one", "two"):
+            result = self.invoke(f"""  test:
+    method: checksum
+    sources: [input]
+    cmds: ['echo {value} >> log']
+""")
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "log").read_text().splitlines(), ["one", "two"])
+
+
+if __name__ == "__main__":
+    TaskDelivery.runner = Path(sys.argv.pop(1)).resolve(strict=True)
+    unittest.main()

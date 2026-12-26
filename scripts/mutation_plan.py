@@ -14,9 +14,9 @@ import sys
 import tempfile
 import time
 
-from release_scope import supervise
+from release_scope import scratch_parent, supervise
 
-LIMIT_SECONDS = 45 * 60
+LIMIT_SECONDS = 20 * 60
 SHUTDOWN_SECONDS = 15
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -125,7 +125,9 @@ def run_scope(diff, output, started=None, groups=None):
     deadline = started + LIMIT_SECONDS - SHUTDOWN_SECONDS
     if time.monotonic() >= deadline:
         raise TimeoutError("No mutation worker time remaining")
-    with tempfile.TemporaryDirectory(dir=output.parent, prefix="mutation.") as temp:
+    # Keep compiler caches in the same private scratch area as the worker inputs.
+    # Only the campaign reports belong under target/qualification.
+    with tempfile.TemporaryDirectory(dir=scratch_parent(), prefix="prpl-mutation.") as temp:
         (Path(temp) / "changes.diff").write_bytes(diff)
         command = ["bash", DRIVER, temp, output]
         if groups:

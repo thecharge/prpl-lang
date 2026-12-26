@@ -1,10 +1,12 @@
 {
   "building-from-source": {
     "question": "Which build creates each tool?",
-    "diagram": "1d614932b353c64a16679dd30ca43c4843411766530c62c5349bf69191fe83c6",
+    "diagram": "b7ce797735d91f10e465dfbb1b30a161dc14d79fce7a20f11325c75e1b907eb5",
     "sources": {
-      "scripts/package_release.sh": "b276e33bc2b8e6e9eebcf240ce12c34c4c2c106394c54b6a6be430ce23348190",
+      "scripts/package_release.sh": "d4fc30c6cb2014c9f14725c4c8b04ce6ec3f641442f35ca056ced6c7dcdc505b",
+      "scripts/pack_cli_archive.sh": "f1e04865346cb3aa0ed7a0b4b33fbc98de34d0c30228964312883ae81ee91814",
       "examples/prpl_jq/main.prpl": "5194f09a160dd129ce4250e8c3ae0317489505322ea4f3df3295b3e85cd478aa",
+      "examples/prpl_task/main.prpl": "8a2f841268380621d7b906c3a0f6a639156f5c88df5b2430975af567c970d981",
       "benchmarks/grep_rg/prpl_grep.prpl": "3f3cca9f41f52b85db5eeab2b43a2ae9505df77432cf28c612eea47cd2f95ec8"
     }
   },
@@ -43,10 +45,10 @@
   },
   "packaging-install": {
     "question": "What does the installer check before running the compiler?",
-    "diagram": "7a1e2b06f06889b813404e91f25cce26430bc11eb7ce503b6b9e20bc0c846537",
+    "diagram": "ff261d8d4f5759a357f487a91177e672c2a7a8f49b647a93fde2332e8e4ca3f2",
     "sources": {
-      "scripts/install.sh": "85b9090317e0739a7380baf935e51da9b1e1811150d42cdbd0a3bebba9af5f0a",
-      "scripts/verify_linux_archive.sh": "ce9bb0f0fd9a7748508f9e259c154d05dfae080a9c62417f5ddfdef7212446e2"
+      "scripts/install.sh": "2cc668ccc6c07458f75a5de99447f220054a5a5e767be07406dac7e96bd6665e",
+      "scripts/verify_linux_archive.sh": "221cb3cc715c134d5d6dba6d27dbb0f7f7f314a07ee1191817d2d6cf47e30f30"
     }
   },
   "stdlib-reference": {

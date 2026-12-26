@@ -8,7 +8,7 @@ cargo build --locked -p prpl-cli
 "$ROOT/target/debug/prpl" spell --check docs
 "$ROOT/target/debug/prpl" spell --check examples
 "$ROOT/scripts/package_release.sh" --verify "$OUT_DIR" "$WORK/compiler.sha256"
-tar -xzf "$OUT_DIR/prpl-v${VERSION}-linux-x86_64.tar.gz" -C "$WORK" "prpl-v${VERSION}/"{prpl,prpl-jq,prpl-grep}
+tar -xzf "$OUT_DIR/prpl-v${VERSION}-linux-x86_64.tar.gz" -C "$WORK" "prpl-v${VERSION}/"{prpl,prpl-jq,prpl-grep,prpl-task}
 export PRPL_BIN="$WORK/prpl-v${VERSION}/prpl"
 compiler_sha256="$(cat "$WORK/compiler.sha256")"
 printf '%s  %s\n' "$compiler_sha256" "$PRPL_BIN" | sha256sum --check

@@ -1,4 +1,4 @@
-// prpl-task: Pure-PRPL 1:1 Taskfile.yml v3 Interoperable Task Runner
+// prpl-task runs the subset of Taskfile v3 used by the PRPL release.
 use `std/board`
 use `std/crypto`
 use `std/data`
@@ -175,6 +175,19 @@ fn compute_sources_checksum(sources: any, vars: record): text {
     return crypto.sha256(json.format(hashes))
 }
 
+fn task_checksum(task: record, vars: record, path: text, method: text): text {
+    if method != `checksum` {
+        return ``
+    }
+    let sources = compute_sources_checksum(rec_get(task, `sources`), vars)
+    if sources.len == 0 {
+        return ``
+    }
+    let file = hash_source_path(path)
+    let values = json.format(vars)
+    return crypto.sha256(`{file}:{values}:{sources}`)
+}
+
 fn checksum_file_name(task_name: text): text {
     return text.replace(text.replace(task_name, `:`, `_`), `/`, `_`)
 }
@@ -249,8 +262,9 @@ fn check_preconditions(preconds: any, vars: record): text {
 }
 
 fn is_task_up_to_date(task_name: text, task: record, method: text, vars: record, sum: text): bool {
-    if check_status_cmds(rec_get(task, `status`), vars) {
-        return true
+    let status = rec_get(task, `status`)
+    if is_list(status) && status.len > 0 {
+        return check_status_cmds(status, vars)
     }
     let sources = rec_get(task, `sources`)
     if !is_list(sources) || method == `none` {
@@ -300,7 +314,9 @@ fn resolve_task_name(tasks: record, requested: text): text? {
     return null
 }
 
-fn run_defers(defers: text[], dir: text, env_map: Board<text>, dry: bool, silent: bool) {
+@allow_mutation(`preserve the first failure while running every cleanup command`)
+fn run_defers(defers: text[], dir: text, env_map: Board<text>, dry: bool, silent: bool): int {
+    let mut failure = 0
     for idx in 0..defers.len {
         let cmd = defers[defers.len - 1 - idx]
         if dry {
@@ -309,9 +325,13 @@ fn run_defers(defers: text[], dir: text, env_map: Board<text>, dry: bool, silent
             if !silent {
                 print(`  [defer] {cmd}`)
             }
-            let _ = os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
+            let res = os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
+            if failure == 0 && res.exit != 0 {
+                failure = res.exit
+            }
         }
     }
+    return failure
 }
 
 fn exec_single_cmd(cmd_str: text, dir: text, env_map: Board<text>, dry: bool, silent: bool): record {
@@ -322,7 +342,14 @@ fn exec_single_cmd(cmd_str: text, dir: text, env_map: Board<text>, dry: bool, si
     if !silent {
         print(`  $ {cmd_str}`)
     }
-    return os.run(`sh`, [`-c`, build_shell_cmd(cmd_str, dir, env_map)])
+    let result = os.run(`sh`, [`-c`, build_shell_cmd(cmd_str, dir, env_map)])
+    if result.stdout.len > 0 {
+        print(result.stdout)
+    }
+    if result.stderr.len > 0 {
+        print(result.stderr)
+    }
+    return result
 }
 
 fn deps_all_plain(deps: any): bool {
@@ -352,6 +379,9 @@ fn run_task_deps_parallel(deps: any, opts: record): record {
     let pr = os.run(`sh`, [`-c`, pcmd])
     if pr.stdout.len > 0 {
         print(pr.stdout)
+    }
+    if pr.stderr.len > 0 {
+        print(pr.stderr)
     }
     return { exit: pr.exit, out: `` }
 }
@@ -392,7 +422,20 @@ fn collect_task_defers(task: record, vars: record): text[] {
     }
 }
 
+fn condition_met(spec: any, vars: record, dir: text, env_map: Board<text>): bool {
+    let guard = rec_get(spec, `if`)
+    if guard == null {
+        return true
+    }
+    let cmd = render_tpl(`{guard}`, vars)
+    let result = os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
+    return result.exit == 0
+}
+
 fn run_one_cmd_item(doc: record, c: any, vars: record, dir: text, env_map: Board<text>, opts: record, silent: bool): record {
+    if !condition_met(c, vars, dir, env_map) {
+        return { exit: 0, out: `` }
+    }
     if is_rec(c) && rec_get(c, `task`) != null {
         let sub_name = str_or(rec_get(c, `task`), ``)
         let sub_vars = merge_vars(vars, rec_get(c, `vars`))
@@ -402,7 +445,7 @@ fn run_one_cmd_item(doc: record, c: any, vars: record, dir: text, env_map: Board
     }
     let raw_c = is_rec(c)? str_or(rec_get(c, `cmd`), ``): `{c}`
     let cr = exec_single_cmd(render_tpl(raw_c, vars), dir, env_map, opts.dry, silent)
-    return { exit: cr.exit, out: cr.stdout }
+    return { exit: cr.exit, out: `` }
 }
 
 @allow_mutation(`execute sequential command list with fail-fast`)
@@ -435,11 +478,15 @@ fn execute_task(doc: record, name: text, cli_vars: record, opts: record): record
     let method = str_or(rec_get(task, `method`), str_or(rec_get(doc, `method`), `checksum`))
     let silent = opts.silent || bool_or(rec_get(task, `silent`), bool_or(rec_get(doc, `silent`), false))
     let dir = render_tpl(str_or(rec_get(task, `dir`), opts.dir), vars)
+    let env_map = build_task_env(doc, task, vars)
+    if !condition_met(task, vars, dir, env_map) {
+        return { name: resolved, status: `SKIP`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: `` }
+    }
     let pre_err = check_preconditions(rec_get(task, `preconditions`), vars)
     if pre_err.len > 0 {
         return { name: resolved, status: `FAIL`, exit: 1, ms: div(time.monotonic_ns() - t0, 1000000), out: pre_err }
     }
-    let sum = compute_sources_checksum(rec_get(task, `sources`), vars)
+    let sum = task_checksum(task, vars, opts.taskfile, method)
     if !opts.force && is_task_up_to_date(resolved, task, method, vars, sum) {
         return { name: resolved, status: `UP-TO-DATE`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: `` }
     }
@@ -447,18 +494,24 @@ fn execute_task(doc: record, name: text, cli_vars: record, opts: record): record
     if dep_r.exit != 0 {
         return { name: resolved, status: `FAIL`, exit: dep_r.exit, ms: div(time.monotonic_ns() - t0, 1000000), out: dep_r.out }
     }
-    let env_map = build_task_env(doc, task, vars)
     let defers = collect_task_defers(task, vars)
     let cmd_r = run_task_cmds(doc, rec_get(task, `cmds`), vars, dir, env_map, opts, silent)
-    run_defers(defers, dir, env_map, opts.dry, silent)
+    let cleanup = run_defers(defers, dir, env_map, opts.dry, silent)
     let dt = div(time.monotonic_ns() - t0, 1000000)
     if cmd_r.exit != 0 {
         return { name: resolved, status: `FAIL`, exit: cmd_r.exit, ms: dt, out: cmd_r.out }
     }
+    if cleanup != 0 {
+        return { name: resolved, status: `FAIL`, exit: cleanup, ms: dt, out: `cleanup failed` }
+    }
+    persist_task_result(opts, method, resolved, sum)
+    return { name: resolved, status: `PASS`, exit: 0, ms: dt, out: `` }
+}
+
+fn persist_task_result(opts: record, method: text, resolved: text, sum: text) {
     if !opts.dry && method == `checksum` {
         save_checksum(resolved, sum)
     }
-    return { name: resolved, status: `PASS`, exit: 0, ms: dt, out: `` }
 }
 
 fn list_tasks(doc: record, show_all: bool) {

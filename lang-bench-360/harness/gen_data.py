@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Deterministic 512+ MiB NDJSON telemetry dataset generator for Workload 1."""
-import os
 import sys
 import time
 from pathlib import Path
@@ -14,9 +13,6 @@ REGIONS = ["us-east", "us-west", "eu-west", "ap-south"]
 
 
 def generate(path: Path, target_lines: int) -> None:
-    if path.exists() and path.stat().st_size > (target_lines * 90):
-        print(f"[gen_data] Using cached {path} ({path.stat().st_size / (1024*1024):.1f} MiB)")
-        return
     t0 = time.monotonic()
     # Deterministic LCG matching C/Rust/Zig/PRPL/etc.
     state = 0x9E3779B97F4A7C15
@@ -52,6 +48,7 @@ def generate(path: Path, target_lines: int) -> None:
 
 
 if __name__ == "__main__":
+    generate(OUT_DIR / "edge.ndjson", 7)
     # Small test fixture (10,000 lines, ~1.3 MiB)
     generate(OUT_DIR / "telemetry_test.ndjson", 10_000)
     # Full 512+ MiB production benchmark dataset (4,200,000 lines, ~550 MiB)

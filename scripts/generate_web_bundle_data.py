@@ -216,6 +216,15 @@ def build_projects() -> list[dict]:
             },
         },
         {
+            "id": "prpl_task",
+            "default_args": "--list",
+            "name": "prpl-task (list tasks in a Taskfile)",
+            "default_file": "main.prpl",
+            "default_level": 3,
+            "files": {name: (ex_dir / "prpl_task" / name).read_text(encoding="utf-8")
+                      for name in ("main.prpl", "pkg.toml", "Taskfile.yml")},
+        },
+        {
             "id": "prpl_jq",
             "default_args": ".service sample.ndjson",
             "name": "prpl-jq (Query-Capable 40/40 jq Clone)",

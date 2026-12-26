@@ -30,10 +30,11 @@ try {
   for (const bad of [text.slice(0, 60), text.replace("1200", "1201"), text.replace("gap 20240101 2 1", "gap 20240101 2 0")]) {
     await upload(bad);
     await page.getByText(/inconsistent report/).waitFor();
-    assert.equal(await page.locator("main").isVisible(), false);
+    assert.equal(await page.locator("main").isVisible(), true);
+    assert.equal(await page.locator("#report").isVisible(), false);
   }
   await upload(text);
-  await page.locator("main").waitFor();
+  await page.locator("#report").waitFor();
   assert.deepEqual(await first(), ["00:00", "1", "1200", "60", "120", "180", "840"]);
   const heat = page.locator("#heat");
   const pixel = (x, y) => heat.evaluate((c, [x, y]) => Array.from(c.getContext("2d").getImageData(x, y, 1, 1).data), [x, y]);

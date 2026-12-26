@@ -1,6 +1,6 @@
 # Packaging and Clean-Host Install Guide
 
-PRPL uses the MIT license. The commands below use the alpha.8 file names.
+PRPL uses the MIT license. The commands below use the alpha.8.6 file names.
 The Linux archive includes the compiler and command-line tools.
 Install Zig for static Linux builds. Host builds can also use GCC or Clang.
 
@@ -8,6 +8,7 @@ Install Zig for static Linux builds. Host builds can also use GCC or Clang.
 flowchart LR
   Archive["Release Tarball + SHA256SUMS.txt"] --> Verify["install.sh (SHA-256 Check)"]
   Verify --> Bin["Installed prpl compiler"]
+  Verify --> Tools["prpl-jq, prpl-grep and prpl-task"]
   Bin --> Run["prpl run --vm / prpl build"]
 ```
 
@@ -23,11 +24,12 @@ bash install.sh --archive prpl-v1.0.0-alpha.8.6-linux-x86_64.tar.gz
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-### Standalone Static CLI Tools (`prpl-jq` & `prpl-grep`)
+### Standalone Static CLI Tools (`prpl-jq`, `prpl-grep` and `prpl-task`)
 
 For individual tools, download the corresponding archives from the same release. Extract them in your download directory.
 
 ```bash
+tar -xzf prpl-task-v1.0.0-alpha.8.6-linux-x86_64.tar.gz
 tar -xzf prpl-jq-v1.0.0-alpha.8.6-linux-x86_64.tar.gz
 tar -xzf prpl-grep-v1.0.0-alpha.8.6-linux-x86_64.tar.gz
 ```
@@ -54,7 +56,7 @@ The toolchain container runs as non-root user `10001:10001`. It includes `gcc` f
 | Homebrew (macOS & Linux) | `packaging/homebrew/prpl.rb` | Template |
 | Windows WinGet | `packaging/winget/prpl.yaml` | Template |
 
-The Linux installer also installs `prpl-grep` and `prpl-jq` under the selected prefix.
+The Linux installer also installs `prpl-task`, `prpl-grep` and `prpl-jq` under the selected prefix.
 
 ## Reproducible Builds, SBOM, and Provenance
 

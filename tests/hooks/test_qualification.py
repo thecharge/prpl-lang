@@ -179,6 +179,10 @@ class Qualification(unittest.TestCase):
         }
         build_release_pair "$pair/a" "$pair/b"
         compare_release_pair "$pair/a/prpl" "$pair/b/prpl"
+        ln "$pair/a/prpl" "$pair/link"
+        if compare_release_pair "$pair/a/prpl" "$pair/link"; then exit 10; fi
+        ln -s "$pair/b/prpl" "$pair/alias"
+        if compare_release_pair "$pair/a/prpl" "$pair/alias"; then exit 11; fi
         echo changed >> "$pair/b/prpl"
         if compare_release_pair "$pair/a/prpl" "$pair/b/prpl"; then exit 8; fi
         if build_release_pair "$pair/a" "$pair/b"; then exit 9; fi

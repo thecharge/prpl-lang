@@ -1,93 +1,89 @@
-# Methodology — `lang-bench-360`
+# Language comparison method
 
-This document records the hardware, Docker toolchains, workloads, and verification rules.
-It covers all 9 languages in the 360-degree systems evaluation.
+## Repeating the comparison
 
-## 1. Execution Environment & Hardware
+Use the release compiler and the digest from the two independent builds.
+Run this from the repository root.
 
-All builds, checks, and benchmarks ran inside Docker (`prpl-lang-bench-360:latest` on `ubuntu:24.04`).
-The host OS stayed untouched.
-Run [`reproduce.sh`](reproduce.sh) to repeat the full suite.
+```bash
+export PRPL_BIN=/absolute/path/to/release/prpl
+export PRPL_COMPILER_SHA256=... # Digest from the matching pair
+./lang-bench-360/reproduce.sh
+```
 
-| Parameter | Value |
+The script reuses the local Docker image and builds it only when missing.
+Set `BENCH_IMAGE_TAG` to an existing image ID to reuse the recorded toolchains.
+The release binary and input sources mount read-only.
+The test container runs offline and uses memory-backed storage for fixtures, binaries and caches.
+The host stages the report in `/dev/shm` unless `TMPDIR` overrides that path.
+Only the finished report goes into the benchmark directory.
+
+The harness checks the compiler digest inside Docker and on the host.
+It compares the version with `Cargo.toml` and reads the [roster](../.agents/skills/lang-bench-360/languages.toml).
+[Raw results](results.json) record the Docker image ID, compiler digest, toolchain versions, dataset digest, hardware and kernel.
+The [tables](RESULTS_TABLE.md) and [report](VISUALIZATIONS/report.html) come from that file.
+
+## What runs
+
+The image supplies GCC, Rust, Zig, C3, Odin and Blood.
+The host supplies PRPL.
+Every measured language has a baseline build and an optimized build.
+See [build recipes](harness/bench_runner.py) for exact flags.
+Some pairs use the same source with different compiler flags.
+PRPL uses default settings for the baseline and LLVM with AVX-512 and tree memory for optimized code.
+
+The harness requires all seven languages, all six workloads and both phases.
+It refuses incomplete runs and unavailable compilers.
+A successful comparison contains 84 verified rows with 1,120 timed invocations.
+
+## Verification
+
+The [Python models](harness/reference.py) determine the expected output independently of each timed executable.
+Each build must pass every input for its workload before any timing starts.
+The RSS run checks the full output again.
+The raw file stores the expected outputs and tested arguments.
+
+| Workload | Test cases and timed input |
 |---|---|
-| **CPU** | AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics (8 cores / 16 threads, x86-64, AVX2 + AVX-512) |
-| **Memory** | 57.9 GiB RAM |
-| **Host Kernel** | Linux `6.17.0-1033-oem` (x86_64) |
-| **Container OS** | Ubuntu 24.04 LTS (`glibc 2.39`) |
-| **CPU Pinning** | `taskset -c 0-7` on every benchmark invocation |
-| **Timing Harness** | `hyperfine 2.0.0` (`--shell=none`, warmup + 10 runs for W1–W4, warmup 5 + 30 runs for W5) |
-| **Memory Harness** | `/usr/bin/time -v` (`Maximum resident set size (kbytes)`) |
-| **Binary Size** | `strip --strip-all` + `zstd -19` |
+| W1 ingest | Read 7, 10,000 and 4,200,000 NDJSON rows. The timed file is 605.21 MiB. Check counts, latency, bytes and digest. |
+| W2 signal | Process 1, 100,000 and 2,000,000 events. Compare transitions, alerts, suppression and filtered state across 16 sensors. |
+| W3 ledger | Process 1, 100,000 and 1,000,000 requests. Check accepted and rejected counts, supply and chain digest. |
+| W4 concurrent | Run eight workers with 500,000 operations each. Check totals, reads, writes and hits. |
+| W5 edge | Hash one byte and a fixed 32-byte payload. Check the exact JSON response. |
+| W6 radix | Sort 1, 65,535, 65,536, 65,537, 100,000 and 1,000,000 pixel values. Compare order, extrema, middle element and checksum against Python sorting. |
 
-## 2. Zero-Version-Pinning Toolchain Matrix
+The last input in each row is timed.
+W1 uses a fixed schema and field order. The test covers generated records only.
+W3 separately requires a successful PRPL proof for two transfer helpers.
+The proof covers balances and total supply under the stated preconditions. It excludes the transaction loop.
 
-Neither [`Dockerfile`](Dockerfile) nor [`reproduce.sh`](reproduce.sh) pins stale language versions.
-Each toolchain resolves dynamically at build time.
-The active PRPL release binary mounts at runtime and logs into [`results.json`](results.json).
+W4 has different sharing models.
+Each PRPL worker updates 512 private keys. Other implementations share tables and pay contention costs.
+Equal counters cannot establish equivalent work. W4 timings carry no comparative ranking.
+PRPL samples one operation per 64 iterations, sorts 7,812 samples per worker and prints the maximum worker p99.
+Some executables report zero. The harness omits latency from output equality and publishes no cross-language tail comparison.
 
-| # | Language | Dynamically Resolved Toolchain | Execution Status |
-|---|---|---|---|
-| 1 | **C** | `gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0` (+ `clang 18.1.3`) | Verified (12/12 binaries) |
-| 2 | **Rust** | `rustc 1.101.0 (4fe83d837 2026-12-22)` (stable) | Verified (12/12 binaries) |
-| 3 | **Zig** | `zig 0.17.1` (latest stable via `ziglang.org/download/index.json`) | Verified (12/12 binaries) |
-| 4 | **C3** | `c3c 0.8.7` (latest release via `c3lang/c3c`) | Verified (12/12 binaries) |
-| 5 | **Odin** | `odin dev-2026-12-nightly:0cb00f8` (latest release via `odin-lang/Odin`) | Verified (12/12 binaries) |
-| 6 | **PRPL** | Active release binary mounted into `/usr/local/bin/prpl` (`prpl 1.0.0-alpha.8.6`) | Verified (12/12 binaries + Z3 SMT proof) |
-| 7 | **Blood** | `blood 0.0.22` (latest release via `anomalyco/blood`) | Verified (12/12 binaries) |
-| 8 | **Koru** | `koruc 0.1.7` (latest `@korulang/koru` via npm) | **Blocked (Backend Incompatibility)** |
-| 9 | **Rattle** | `anthropics/rattle` (source-only research preview) | **Blocked (Bootstrap Cost / No Binaries)** |
+## Timing
 
-### Exact Documented Blockers (Zero Fabricated Numbers)
+The container pins Hyperfine and its children to logical CPUs 0 through 7.
+Hyperfine runs without a shell. W5 warms up five times and measures 30 launches.
+Other workloads warm up twice and run ten times.
+Results include raw wall times, median, nearest-rank p95 and sample variance.
+The timing series uses warm file caches. Startup includes process launch.
+The host also ran release checks during the comparison. CPU pinning did not reserve the cores.
+Use a quiet host for fine comparisons. Small differences can fall within run variation.
 
-* **Koru (`koruc 0.1.7`):** Installed via `npm install -g @korulang/koru` and compiled `.kz` into `backend.zig`.
-  Its generated Zig 0.15 code fails on latest stable Zig (`0.17.1`):
-  ```text
-  backend.zig:11271:30: error: root source file struct 'heap' has no member named 'GeneralPurposeAllocator'
-  backend_output_emitted.zig:3633:36: error: discard of capture; omit it instead
-  ```
-  We do not pin an old Zig compiler to hide this break.
-  Koru is marked blocked and reviewed honestly in [`HONEST_ASSESSMENT.md`](HONEST_ASSESSMENT.md).
-* **Rattle (`anthropics/rattle`):** Ships zero prebuilt binaries on GitHub Releases.
-  Its README states a 4 to 6 hour bootstrap on 12 cores and 32 GiB RAM.
-  It is also marked unmaintained and not accepting contributions.
-  Rattle is recorded as blocked for live timing and reviewed on its AnTT proof architecture.
+GNU time reports peak resident memory during a separate pinned invocation.
+Resident pages from mapped files count toward RSS. Buffered filesystem cache can remain outside process RSS.
+The harness strips a copy and compresses it with `zstd -19`.
+First and repeat build times measure the same command twice without source edits.
+Tools may reuse intermediate products. Those timings describe this build order.
 
-## 3. Two-Phase Implementation Rule
+## Interpreting the charts
 
-Every executable language has two implementations per workload:
-* **Phase A — Idiomatic Baseline:** Clean standard-library code with default release flags (`gcc -O2`, `rustc -O`, `zig -O ReleaseSafe`, `c3c -O2`, `odin -o:speed`, `prpl build`, `blood build --release --opt 2`).
-* **Phase B — Unchained Optimization:** Native speedups such as `mmap`, AVX2, `@Vector`, SoA layouts, lock-free atomics, LTO, and `-march=native`.
-  PRPL uses `--backend llvm --simd avx512 --mem-engine tree`.
-  W5 uses size flags (`-Os`, `-Oz`, `ReleaseSmall`).
-
-## 4. The 6 Production Workloads & Golden Verification
-
-Every binary must match the reference C Baseline output string before timing starts.
-
-1. **`w1_ingest` — High-Throughput Data Ingestion & Parsing:**
-   * Dataset: 4,200,000-line deterministic NDJSON file (**605.21 MiB**, from [`harness/gen_data.py`](harness/gen_data.py)).
-   * Task: Stream-parse records, filter by level/service/latency, and compute aggregates plus a 64-bit `mix64` XOR digest.
-   * Golden (10k test fixture): `W1 total=10000 matched=1573 sum_lat=1152762 max_lat=1199 sum_bytes=52125136 hash=8f86b99bad1548cc`
-2. **`w2_signal` — Stateful Signal & Telemetry Pipeline:**
-   * Workload: 2,000,000 events across 16 sensors with sliding windows, Q16.16 EMA, token buckets, and a 4-state anomaly FSM.
-   * Golden (100k test fixture): `W2 events=100000 alerts=1720 suppressed=0 transitions=19309 final_ema=8471 checksum=cc1d7a35e2fe2a1e`
-3. **`w3_ledger` — Safety-Critical Protocol / Ledger Kernel:**
-   * Workload: 1,000,000 transactions across 4,096 accounts with overflow, freeze, nonce replay, conservation, and hash-chain checks.
-   * Formal check: PRPL discharges a vendored Z3 SMT `prove` block in 82 ms (3 obligations passed).
-   * Golden (100k test fixture): `W3 txns=100000 accepted=55718 rejected=44282 supply=47895587 chain=5c3ab1299ec693c6`
-4. **`w4_concurrent` — Concurrent / Multi-Core Systems Service:**
-   * Workload: 8 threads run 4,000,000 mixed ops across 16 sharded KV partitions.
-     Mix is 80% reads and 20% writes with 50% hot-key skew.
-   * Concurrency: C, Rust, Zig, C3, and Odin use mutexes (Baseline) and lock-free atomics (Optimized).
-     Blood uses `PoolTasks` and `Atomic<i64>`.
-     PRPL uses isolated share-nothing `for ... cap 8` tasks.
-   * Golden: `W4 threads=8 ops=4000000 reads=3198642 writes=801358 hits=3198642`
-5. **`w5_edge` — Cold-Start & Edge Footprint:**
-   * Workload: Standalone CLI computing a 64-bit FNV-1a digest and JSON output.
-     Measured across 30 cold runs (`--shell=none`), stripped size, `zstd -19` size, and Peak RSS.
-   * Golden: `{"workload":"W5","len":32,"fnv1a":"a7c256cd628190ac"}`
-6. **`w6_radix` — 1000×1000 px Image Radix Sort:**
-   * Workload: Generates 1,000,000 deterministic 32-bit pixels and sorts them with LSD radix sort.
-     Baseline runs 4-pass 8-bit LSD radix sort; Optimized runs 3-pass 11-11-10-bit fused-histogram radix sort.
-   * Golden (100k test fixture): `W6 pixels=100000 sorted=1 min=64324 mid=2157342294 max=4294954806 checksum=3797d9c32efc592c`
+Speed scores normalize optimized median times to each comparable workload's fastest time.
+The scorecard weights resident memory by 15% for W1, 30% for W5 and 10% for W6.
+W5 assigns another 25% to stripped size. Other weight goes to speed.
+Editorial ratings describe assurance, ergonomics and readiness.
+The [original effort estimates](harness/historical_estimates.json) predate the current replay.
+No token or authoring cost was measured during replay.

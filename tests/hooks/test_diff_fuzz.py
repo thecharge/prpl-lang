@@ -2,13 +2,14 @@
 """Stage 5 grammar-aware differential fuzzer (VM -O0 vs Native vs Native --optimize, 46.15)."""
 
 from pathlib import Path
+import os
 import random
 import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-PRPL = ROOT / "target" / "debug" / "prpl"
+PRPL = Path(os.environ.get("PRPL_BIN", ROOT / "target" / "debug" / "prpl")).resolve()
 
 
 def gen_expr(rng: random.Random, vars_pool: list[str], depth: int) -> str:
@@ -66,7 +67,7 @@ def test_differential_fuzz_vm_vs_native_and_optimize() -> None:
             file = Path(tmp) / f"fuzz_{seed}.prpl"
             file.write_text(src)
             vm_rc, vm_out = run_mode(file, ["--vm"])
-            nat_rc, nat_out = run_mode(file, [])
+            nat_rc, nat_out = run_mode(file, ["--no-optimize"])
             opt_rc, opt_out = run_mode(file, ["--optimize"])
             assert vm_rc == 0, f"seed {seed} VM failed: {vm_rc}"
             assert (nat_rc, nat_out) == (vm_rc, vm_out), (

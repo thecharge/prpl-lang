@@ -38,7 +38,7 @@ function Expand-ProgramFiles([string]$Path, [string]$Stage) {
                 if ($entry.EntryType -notin 'RegularFile', 'V7RegularFile') {
                     throw 'Expected regular files'
                 }
-                if ($parts.Length -ne 2 -or $parts[1] -cnotin 'prpl.exe', 'prpl-jq.exe', 'prpl-grep.exe') {
+                if ($parts.Length -ne 2 -or $parts[1] -cnotin 'prpl.exe', 'prpl-jq.exe', 'prpl-grep.exe', 'prpl-task.exe') {
                     continue
                 }
                 if ($entry.Length -eq 0) { throw 'Empty executable' }
@@ -59,7 +59,7 @@ function Install-ProgramFiles([string]$Bin, [string]$Stage) {
     }
     $installed = [Collections.Generic.List[string]]::new()
     try {
-        foreach ($name in 'prpl-jq.exe', 'prpl-grep.exe', 'prpl.exe') {
+        foreach ($name in 'prpl-jq.exe', 'prpl-grep.exe', 'prpl-task.exe', 'prpl.exe') {
             $file = Join-Path $Stage $name
             if (![IO.File]::Exists($file)) { continue }
             $dest = Join-Path $Bin $name

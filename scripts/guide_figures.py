@@ -10,7 +10,8 @@ from release_receipts import ROOT, digest, fingerprint
 INDEX = ROOT / "scripts/guide_figures.json"
 GUIDES = {
     "building-from-source": ("Which build creates each tool?", "scripts/package_release.sh",
-                             "examples/prpl_jq/main.prpl", "benchmarks/grep_rg/prpl_grep.prpl"),
+                             "scripts/pack_cli_archive.sh", "examples/prpl_jq/main.prpl",
+                             "examples/prpl_task/main.prpl", "benchmarks/grep_rg/prpl_grep.prpl"),
     "cli-reference": ("Which command prints the total?", "examples/14_distributed_stage_checkpoint.prpl",
                       "scripts/stage_capture.py"),
     "decorators-and-quality": ("Which check reports each problem?", "tests/hooks/test_candidate_cli.py",

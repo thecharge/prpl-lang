@@ -1,7 +1,7 @@
 # Building PRPL From Source
 
 Which build makes the command-line tools?
-Cargo builds the compiler. The release script uses that compiler to build the two Linux tools.
+Cargo builds the compiler. The release script uses that compiler to build three Linux tools.
 
 ```mermaid
 flowchart LR
@@ -10,6 +10,8 @@ flowchart LR
   JQ --> Json["prpl-jq"]
   Rust --> Grep["prpl build --level 3 benchmarks/grep_rg/prpl_grep.prpl"]
   Grep --> Search["prpl-grep"]
+  Rust --> Task["prpl build --level 3 examples/prpl_task/main.prpl"]
+  Task --> Runner["prpl-task"]
 ```
 
 ## Which tools do I need?
@@ -21,7 +23,7 @@ PRPL separates the compiler host toolchain from compiled user programs.
 | `prpl` compiler CLI | Dynamic ELF on Linux | `libc`, `libm`, `libgcc_s`, `libstdc++` (for vendored Z3) |
 | `prpl build` AOT step | Shells out to C compiler | `zig cc` (preferred static musl) or `gcc` / `clang` |
 | Compiled Linux programs | Static musl with Zig | Host GCC or Clang can produce binaries that need shared libraries. |
-| `prpl-jq` & `prpl-grep` | **100% static musl ELF** | **Zero shared libraries** (~165 KiB to 350 KiB) |
+| `prpl-jq`, `prpl-grep` and `prpl-task` | **100% static musl ELF** | **Zero shared libraries** |
 | Browser WASM IDE | Static `site/` files | Any modern browser with WebAssembly |
 
 ## Build Prerequisites
@@ -55,15 +57,16 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-## Build Static Tools (`prpl-jq` & `prpl-grep`)
+## Build Static Tools (`prpl-jq`, `prpl-grep` and `prpl-task`)
 
 Install Zig for static Linux binaries. Run these commands from the repository root.
 
 ```bash
 mkdir -p dist
-./target/release/prpl build --level 3 benchmarks/jq_1gb/prpl_jq.prpl -o dist/prpl-jq
+./target/release/prpl build --level 3 examples/prpl_jq/main.prpl -o dist/prpl-jq
 ./target/release/prpl build --level 3 benchmarks/grep_rg/prpl_grep.prpl -o dist/prpl-grep
-file dist/prpl-jq dist/prpl-grep
+./target/release/prpl build --level 3 examples/prpl_task/main.prpl -o dist/prpl-task
+file dist/prpl-jq dist/prpl-grep dist/prpl-task
 ```
 
 ## Build the Browser WASM IDE & Docs Portal

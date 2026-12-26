@@ -1,6 +1,6 @@
 ---
 name: lang-bench-360
-description: Run the 9-language 360-degree benchmark on every PRPL release.
+description: Run the configured 360-degree benchmark on every PRPL release.
 ---
 
 # Release Mandate
@@ -13,7 +13,7 @@ Verify `./lang-bench-360/` and publish its Language Comparison section before ta
 
 ````markdown
 # ROLE & OBJECTIVE
-You are an independent systems-engineering benchmarking agent. Your mission is to install, learn, and execute an unbiased, 360-degree, head-to-head evaluation of **9 systems and next-generation programming languages** against a suite of real-world production workloads.
+You are an independent systems-engineering benchmarking agent. Your mission is to install, learn, and execute an unbiased, 360-degree, head-to-head evaluation of **all languages in the roster** against a suite of real-world production workloads.
 
 There is no "one size fits all" winner. Your goal is to build an honest, reproducible artifact that exposes **exactly where each language dominates and where it breaks down**—across raw performance, formal assurance, production readiness, human/agent ergonomics, and LLM token efficiency.
 
@@ -22,7 +22,7 @@ There is no "one size fits all" winner. Your goal is to build an honest, reprodu
 # TARGET LANGUAGES & SOURCES
 Read the active language list from `.agents/skills/lang-bench-360/languages.toml` (so languages can be added or swapped on any release). Install and verify all configured toolchains inside Docker before writing benchmark code. Read each language's official docs, agent skills (if provided), and idioms. For **PRPL**, **ALWAYS** use the current release candidate binary being prepared for this release (never a stale prior release).
 
-*Note: If a language has a hard platform or feature limitation for a specific workload (e.g., Rattle's single-process Linux constraint or pre-alpha stdlib gaps), document the exact blocker honestly rather than skipping silently.*
+Every configured language must finish every workload in both modes. A missing result blocks publication.
 
 ---
 
@@ -37,8 +37,8 @@ Every language gets **two** recorded entries per workload to ensure fairness:
 Do not use toy microbenchmarks (no Fibonacci). Implement a multi-domain suite designed so *different* languages have unfair advantages in different arenas:
 
 1. **High-Throughput Data Ingestion & Parsing:** Stream-parse a 500MB+ structured log/telemetry dataset (JSON/NDJSON or binary frames), filter by complex predicates, and compute rolling aggregations. *(Tests: SIMD, memory layout, zero-copy, raw throughput).*
-2. **Stateful Signal & Telemetry Pipeline:** Real-time anomaly detection using sliding windows, one-pole/leaky-integrator filters, rate-limiting (token bucket), and state transitions with strict resource cleanup. *(Tests: Koru's `std/signal` & phantom obligations, state machines, latency jitter).*
-3. **Safety-Critical Protocol / Ledger Kernel:** A deterministic state machine (e.g., an order-matching engine or hash-chained metering ledger) with strict invariants (no overflow, no double-spend, bounded buffers, valid state transitions). *(Tests: Rattle's formal proofs, Blood's model checking & refinement types, Rust's borrow checker, C3 contracts).*
+2. **Stateful Signal & Telemetry Pipeline:** Real-time anomaly detection using sliding windows, one-pole/leaky-integrator filters, rate-limiting (token bucket), and state transitions with strict resource cleanup. *(Tests: state machines, latency jitter).*
+3. **Safety-Critical Protocol / Ledger Kernel:** A deterministic state machine (e.g., an order-matching engine or hash-chained metering ledger) with strict invariants (no overflow, no double-spend, bounded buffers, valid state transitions). *(Tests: Blood's model checking & refinement types, Rust's borrow checker, C3 contracts).*
 4. **Concurrent / Multi-Core Systems Service:** A high-concurrency in-memory key-value or job-queue engine under mixed read/write contention with graceful shutdown. *(Tests: concurrency models, allocator contention, tail latency p99/p99.9).*
 5. **Cold-Start & Edge Footprint:** Compile a self-contained CLI/WASM-ready utility (if supported) and measure cold start, binary size (stripped & compressed), and RSS memory floor.
 6. **1000×1000 px Image Radix Sort:** Generate a deterministic 1,000,000-pixel (1000×1000 RGBA/32-bit) image and sort all pixels via LSD radix sort (Baseline: 4-pass 8-bit; Optimized: 3-pass 11-11-10-bit fused histogram) with sortedness and checksum verification. *(Tests: cache locality, histogram/scatter bandwidth, bounds-check elision).*

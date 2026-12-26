@@ -98,16 +98,18 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <div class="lab-hero-copy">
         <span class="lab-hero-eyebrow"><span class="lab-hero-dot"></span>Verified Benchmarks · Golden-Hash Checked</span>
         <h1>Performance Lab</h1>
-        <p class="lab-hero-lead">Unified measurements across 15 workloads and 9 languages. Every chart links directly to reproducible JSON receipts.</p>
+        <p class="lab-hero-lead">Explore 15 PRPL workloads and compare 7 languages on 6 shared tasks. Open the raw results to check the measurements.</p>
       </div>
       """ + lang_bench_results.kpi_strip(ROOT) + """
     </header>
     <nav class="lab-links" aria-label="Performance Lab sections">
+      <a href="#vector-comparison">Vector 100K</a>
       <a href="#gauntlet">15 Workloads</a>
       <a href="#language-comparison">360° Languages</a>
       <a href="#deep-dives">Evidence Workbench</a>
       <a href="benchmarks/lang-bench-360/VISUALIZATIONS/report.html">Full 360° Report ↗</a>
     </nav>
+    """ + lab_chart(VECTOR_REFERENCE) + """
     """ + gauntlet_table(ROOT, VECTOR_ALPHA).strip() + """
     """ + lang_bench_results.section(ROOT) + """
     <section class="bench-panel lab-workbench" id="deep-dives">
@@ -353,7 +355,7 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
     """
     toc = [
         (2, "15 Interactive Workloads", "gauntlet"),
-        (2, "9-Language 360° Comparison", "language-comparison"),
+        (2, "7-Language 360° Comparison", "language-comparison"),
         (2, "Unified Evidence Workbench", "deep-dives"),
     ]
     return body, toc

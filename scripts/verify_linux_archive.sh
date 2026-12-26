@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compare two clean local compiler builds, then run all three packaged tools offline.
+# Compare two clean local compiler builds, then run all four packaged tools offline.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -12,7 +12,8 @@ node_runner="$(command -v node)"
 export PATH="$(release_tool_path)"
 VERSION="$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)"
 compare_release_pair "$1" "$2"
-OUT_DIR="$(mktemp -d "$ROOT/target/linux-install.XXXXXXXX")"
+OUT_DIR="$(mktemp -d -t prpl-linux-install.XXXXXXXX)"
+trap 'rm -rf -- "$OUT_DIR"' EXIT
 echo "$OUT_DIR"
 archive="prpl-v${VERSION}-linux-x86_64.tar.gz"
 for label in a b; do
@@ -28,9 +29,11 @@ sha256sum "$archive" > SHA256SUMS.txt
 cp "$ROOT/scripts/install.sh" "$OUT_DIR/install.sh"
 bash "$ROOT/scripts/install.sh" --prefix "$PWD/prefix" --archive "$PWD/$archive"
 bin="$PWD/prefix/bin"
-for tool in prpl prpl-jq prpl-grep; do
+for tool in prpl prpl-jq prpl-grep prpl-task; do
     cmp "$bin/$tool" "a/prpl-v$VERSION/$tool"
 done
+"$bin/prpl-task" -V | grep -Fx "prpl-task $VERSION"
+python3 -B "$ROOT/tests/hooks/test_task_delivery.py" "$bin/prpl-task"
 "$bin/prpl" --version | grep -Fx "prpl $VERSION"
 "$bin/prpl-jq" -V | grep -F "prpl-jq $VERSION ("
 "$bin/prpl-grep" -V | grep -F "prpl-grep $VERSION ("
@@ -49,4 +52,4 @@ python3 -B tests/hooks/test_gateway_monitor.py "$bin/prpl" --installed
 python3 -B tests/hooks/test_embedded_results.py "$bin/prpl" --installed
 "$node_runner" web/test_install_quickstart.mjs "$OUT_DIR/$archive"
 cargo build --locked -p prpl-interop --example station_archive
-bash scripts/verify_station_install.sh "$bin/prpl" "$ROOT/target/debug/examples/station_archive"
+bash scripts/verify_station_install.sh "$bin/prpl" "${CARGO_TARGET_DIR:-$ROOT/target}/debug/examples/station_archive"

@@ -140,24 +140,26 @@
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Packaging and Clean-Host Install Guide</strong></div>
 <h1 id="packaging-and-clean-host-install-guide">Packaging and Clean-Host Install Guide</h1>
-<p>PRPL uses the MIT license. The commands below use the alpha.8 file names.</p>
+<p>PRPL uses the MIT license. The commands below use the alpha.8.6 file names.</p>
 <p>The Linux archive includes the compiler and command-line tools.</p>
 <p>Install Zig for static Linux builds. Host builds can also use GCC or Clang.</p>
-<figure class="guide-figure" data-diagram="7a1e2b06f06889b813404e91f25cce26430bc11eb7ce503b6b9e20bc0c846537">
+<figure class="guide-figure" data-diagram="ff261d8d4f5759a357f487a91177e672c2a7a8f49b647a93fde2332e8e4ca3f2">
       <figcaption>What does the installer check before running the compiler?</figcaption><div class="mermaid-wrap"><div class="mermaid">flowchart LR
   Archive[&quot;Release Tarball + SHA256SUMS.txt&quot;] --&gt; Verify[&quot;install.sh (SHA-256 Check)&quot;]
   Verify --&gt; Bin[&quot;Installed prpl compiler&quot;]
+  Verify --&gt; Tools[&quot;prpl-jq, prpl-grep and prpl-task&quot;]
   Bin --&gt; Run[&quot;prpl run --vm / prpl build&quot;]</div></div><details><summary>Check the source</summary>
-      <ul><li><code>scripts/install.sh</code></li><li><code>scripts/verify_linux_archive.sh</code></li></ul><p>Input revision SHA-256 <code>9fd654448eebf5f8df61381e4d3144006d8182486a28b7608439bf2558f46614</code></p></details></figure>
+      <ul><li><code>scripts/install.sh</code></li><li><code>scripts/verify_linux_archive.sh</code></li></ul><p>Input revision SHA-256 <code>f9a9913b22d1574e52f0478f262400c2099fed372e7fcf5a68eb97a36a0366b3</code></p></details></figure>
 <h2 id="clean-host-installation-options">Clean-Host Installation Options</h2>
 <h3 id="shell-installer-linux-x86-64">Shell Installer (Linux x86_64)</h3>
 <p>Download the Linux archive, <code>install.sh</code>, and <code>SHA256SUMS.txt</code> from the same release.</p>
 <p>Open a shell in the download directory.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">bash install.sh <span class="tok-op">--archive</span> prpl-v1.0.0-alpha.8.6-linux-x86_64.tar.gz
 export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code></pre></div>
-<h3 id="standalone-static-cli-tools-prpl-jq-prpl-grep">Standalone Static CLI Tools (<code>prpl-jq</code> &amp; <code>prpl-grep</code>)</h3>
+<h3 id="standalone-static-cli-tools-prpl-jq-prpl-grep-and-prpl-task">Standalone Static CLI Tools (<code>prpl-jq</code>, <code>prpl-grep</code> and <code>prpl-task</code>)</h3>
 <p>For individual tools, download the corresponding archives from the same release. Extract them in your download directory.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">tar <span class="tok-op">-xzf</span> prpl-jq-v1.0.0-alpha.8.6-linux-x86_64.tar.gz
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">tar <span class="tok-op">-xzf</span> prpl-task-v1.0.0-alpha.8.6-linux-x86_64.tar.gz
+tar <span class="tok-op">-xzf</span> prpl-jq-v1.0.0-alpha.8.6-linux-x86_64.tar.gz
 tar <span class="tok-op">-xzf</span> prpl-grep-v1.0.0-alpha.8.6-linux-x86_64.tar.gz</code></pre></div>
 <h3 id="rootless-oci-toolchain-container">Rootless OCI Toolchain Container</h3>
 <p>Install Docker. Run these commands from the PRPL source checkout.</p>
@@ -166,7 +168,7 @@ tar <span class="tok-op">-xzf</span> prpl-grep-v1.0.0-alpha.8.6-linux-x86_64.tar
 <p>The toolchain container runs as non-root user <code>10001:10001</code>. It includes <code>gcc</code> for native builds out of the box.</p>
 <h3 id="package-manager-manifests">Package Manager Manifests</h3>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Platform</th><th>Manifest Path</th><th>Status</th></tr></thead><tbody><tr><td>Linux x86_64 Tarball + <code>install.sh</code></td><td><code>dist/prpl-v1.0.0-alpha.8.6-linux-x86_64.tar.gz</code></td><td>Shipped</td></tr><tr><td>Browser WASM Bundle</td><td><code>dist/prpl-v1.0.0-alpha.8.6-wasm-bundle.tar.gz</code></td><td>Shipped</td></tr><tr><td>OCI Toolchain Container</td><td><code>packaging/Dockerfile.toolchain</code></td><td>Shipped</td></tr><tr><td>Debian / Ubuntu APT</td><td><code>packaging/apt/control</code></td><td>Package spec</td></tr><tr><td>Homebrew (macOS &amp; Linux)</td><td><code>packaging/homebrew/prpl.rb</code></td><td>Template</td></tr><tr><td>Windows WinGet</td><td><code>packaging/winget/prpl.yaml</code></td><td>Template</td></tr></tbody></table></div>
-<p>The Linux installer also installs <code>prpl-grep</code> and <code>prpl-jq</code> under the selected prefix.</p>
+<p>The Linux installer also installs <code>prpl-task</code>, <code>prpl-grep</code> and <code>prpl-jq</code> under the selected prefix.</p>
 <h2 id="reproducible-builds-sbom-and-provenance">Reproducible Builds, SBOM, and Provenance</h2>
 <p>Run the release packager from a clean source checkout. Choose an empty output directory.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">./scripts/package_release.sh</span> <span class="tok-op">--verify</span> dist/source-build</code></pre></div>
@@ -178,7 +180,7 @@ tar <span class="tok-op">-xzf</span> prpl-grep-v1.0.0-alpha.8.6-linux-x86_64.tar
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/packages-and-deps.html"><span class="dir">← Previous</span><span class="title">Packages, Private Repos &amp; Secrets Hygiene</span></a><a class="next" href="../guides/production-readiness.html"><span class="dir">Next →</span><span class="title">Production Readiness: Resilient, Idempotent, and Continuous Services</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#clean-host-installation-options">Clean-Host Installation Options</a></li><li class="lvl3"><a href="#shell-installer-linux-x86-64">Shell Installer (Linux x86_64)</a></li><li class="lvl3"><a href="#standalone-static-cli-tools-prpl-jq-prpl-grep">Standalone Static CLI Tools (prpl-jq &amp; prpl-grep)</a></li><li class="lvl3"><a href="#rootless-oci-toolchain-container">Rootless OCI Toolchain Container</a></li><li class="lvl3"><a href="#package-manager-manifests">Package Manager Manifests</a></li><li class="lvl2"><a href="#reproducible-builds-sbom-and-provenance">Reproducible Builds, SBOM, and Provenance</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#clean-host-installation-options">Clean-Host Installation Options</a></li><li class="lvl3"><a href="#shell-installer-linux-x86-64">Shell Installer (Linux x86_64)</a></li><li class="lvl3"><a href="#standalone-static-cli-tools-prpl-jq-prpl-grep-and-prpl-task">Standalone Static CLI Tools (prpl-jq, prpl-grep and prpl-task)</a></li><li class="lvl3"><a href="#rootless-oci-toolchain-container">Rootless OCI Toolchain Container</a></li><li class="lvl3"><a href="#package-manager-manifests">Package Manager Manifests</a></li><li class="lvl2"><a href="#reproducible-builds-sbom-and-provenance">Reproducible Builds, SBOM, and Provenance</a></li></ul></aside>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>

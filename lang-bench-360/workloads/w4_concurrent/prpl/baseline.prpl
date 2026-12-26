@@ -1,5 +1,6 @@
 use `std/mem`
 use `std/bits`
+use `std/sort`
 
 @allow_mutation(`shard worker state`)
 fn worker_shard(tid: int): list < int > {
@@ -8,14 +9,15 @@ fn worker_shard(tid: int): list < int > {
     let mut reads = 0
     let mut writes = 0
     let mut hits = 0
-    let mut max_dt = 0
+    let mut samples = fill(7812, 0)
+    let mut count = 0
 
     for i in 0..500000 {
         rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
         let is_write = (bits.shr(rng, 32) % 5) == 0
         let mut key = bits.and(bits.shr(rng, 40), 511)
         if bits.and(bits.shr(rng, 35), 1) != 0 { key = bits.and(bits.shr(rng, 40), 31) }
-        let sample = bits.and(i, 63) == 0
+        let sample = bits.and(i, 63) == 0 && count < 7812
         let mut t0 = 0
         if sample { t0 = now_ns() }
         if is_write {
@@ -27,10 +29,12 @@ fn worker_shard(tid: int): list < int > {
         }
         if sample {
             let dt = now_ns() - t0
-            if dt > max_dt { max_dt = dt }
+            samples[count] = dt
+            count = count + 1
         }
     }
-    return [reads, writes, hits, max_dt]
+    let ordered = sort.radix_parallel(samples)
+    return [reads, writes, hits, ordered[div(count * 99, 100)]]
 }
 
 @allow_mutation(`aggregate results`)
