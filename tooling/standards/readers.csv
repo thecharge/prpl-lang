@@ -229,7 +229,7 @@ runtime/c11/test_workspace.h,environment,1
 runtime/esp32c61/board.py,configuration,2
 runtime/esp32c61/build.py,environment,2
 runtime/esp32c61/build.py,configuration,1
-scripts/build_release_cli.sh,environment,4
+scripts/build_release_cli.sh,environment,2
 scripts/build_release_cli.sh,configuration,1
 scripts/build_web_wasm.sh,environment,1
 scripts/check_core_coverage.py,configuration,2

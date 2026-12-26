@@ -6,3 +6,4 @@ description = "1:1 Taskfile.yml v3 interoperable task runner written in pure PRP
 [capabilities]
 fs = "write"
 exec = true
+net = true
