@@ -325,9 +325,47 @@ fn exec_single_cmd(cmd_str: text, dir: text, env_map: Board<text>, dry: bool, si
     return os.run(`sh`, [`-c`, build_shell_cmd(cmd_str, dir, env_map)])
 }
 
+fn deps_all_plain(deps: any): bool {
+    if !is_list(deps) {
+        return false
+    }
+    for d in deps {
+        if is_rec(d) {
+            return false
+        }
+    }
+    return true
+}
+
+fn build_parallel_deps_cmd(deps: any, opts: record): text {
+    let fflag = opts.force? ` -f`: ``
+    let sflag = opts.silent? ` -y`: ``
+    let lines = for d in deps {
+        yield `'{opts.self_bin}' -t '{opts.taskfile}'{fflag}{sflag} '{d}' & PIDS="$PIDS $!"`
+    }
+    let body = text.join(lines, `\n`)
+    return `PIDS=""; FAIL=0\n{body}\nfor p in $PIDS; do wait "$p" || FAIL=1; done\nexit $FAIL`
+}
+
+fn run_task_deps_parallel(deps: any, opts: record): record {
+    let pcmd = build_parallel_deps_cmd(deps, opts)
+    let pr = os.run(`sh`, [`-c`, pcmd])
+    if pr.stdout.len > 0 {
+        print(pr.stdout)
+    }
+    return { exit: pr.exit, out: `` }
+}
+
+fn can_parallel_deps(deps: any, opts: record): bool {
+    return deps.len > 1 && !opts.dry && opts.self_bin.len > 0 && deps_all_plain(deps)
+}
+
 fn run_task_deps(doc: record, deps: any, vars: record, opts: record): record {
     if !is_list(deps) || deps.len == 0 {
         return { exit: 0, out: `` }
+    }
+    if can_parallel_deps(deps, opts) {
+        return run_task_deps_parallel(deps, opts)
     }
     let dep_results = for d in deps cap 16 {
         let dname = is_rec(d)? str_or(rec_get(d, `task`), ``): `{d}`
@@ -484,9 +522,15 @@ fn parse_cli_vars(args: text[]): Board<text> {
     return vars
 }
 
+fn resolve_self_bin(): text {
+    let r = os.run(`sh`, [`-c`, `readlink -f /proc/$PPID/exe`])
+    return r.exit == 0? text.trim(r.stdout): ``
+}
+
 fn parse_cli(args: text[]): record {
     let sla_txt = flag_value(args, `--sla`, `--sla`, `0`)
     return {
+        self_bin: resolve_self_bin(),
         taskfile: flag_value(args, `-t`, `--taskfile`, `Taskfile.yml`),
         dir: flag_value(args, `-d`, `--dir`, ``),
         list: has_flag(args, `-l`, `--list`) || has_flag(args, `-a`, `--list-all`),

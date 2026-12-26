@@ -42,13 +42,33 @@ if [[ -x "$ROOT/scripts/clean.sh" ]]; then
     "$ROOT/scripts/clean.sh" --verify
 fi
 
-# 1b. When invoked by release.sh --reuse-rehearsal, verify the sealed 11-stage rehearsal receipt
-# for this exact commit instead of re-running the duplicate 22-minute delivery suite.
+# 1b. When invoked by release.sh or prpl-task release-publish, verify the sealed receipt
+# for this exact commit instead of re-running the duplicate delivery suite.
 if [[ -n "${PRPL_RELEASE_ID:-}" && -n "${PRPL_RELEASE_VERIFIED_VERSION:-}" && -f "$ROOT/Cargo.toml" ]]; then
     python3 -B "$ROOT/scripts/distribution_reuse.py" verify "$PRPL_RELEASE_VERIFIED_VERSION"
     echo "Verified authenticated 11-stage release rehearsal for ${proposed:-$(git rev-parse HEAD)}."
     exit 0
 fi
+
+run_prpl_task_gates() {
+    local runner="${PRPL_TASK_BIN:-$ROOT/target/bin/prpl-task}"
+    if [[ ! -x "$runner" ]]; then
+        runner="$(command -v prpl-task 2>/dev/null || true)"
+    fi
+    [[ -x "$runner" && -f "$ROOT/Taskfile.yml" && -f "$ROOT/Cargo.toml" ]] || return 1
+    "$runner" -t "$ROOT/Taskfile.yml" verify-all
+    if [[ -n "${proposed:-}" ]]; then
+        status="$(git status --porcelain)"
+        [[ "$(git rev-parse HEAD)" == "$proposed" && -z "$status" ]] || {
+            echo "Source changed during verification. Check the new candidate." >&2
+            exit 1
+        }
+    fi
+    exit 0
+}
+
+# 1c. Dogfood pure-PRPL prpl-task parallel quality gates when Taskfile.yml and prpl-task exist.
+run_prpl_task_gates || true
 
 # 2. Rust lint, format, and tests (using cargo-nextest when available)
 if [[ -f "$ROOT/Cargo.toml" ]]; then

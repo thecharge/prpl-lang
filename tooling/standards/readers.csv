@@ -1,6 +1,6 @@
 source,access,occurrences
 .githooks/pre-commit,environment,7
-.githooks/pre-push,environment,6
+.githooks/pre-push,environment,7
 .githooks/pre-push,configuration,2
 benchmarks/collection_growth/capture.py,environment,1
 benchmarks/constrained_decoding/run_benchmark.py,environment,1
