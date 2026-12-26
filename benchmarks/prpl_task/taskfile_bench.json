@@ -1,0 +1,64 @@
+{
+  "generated_at_utc": "2026-12-26T12:04:35Z",
+  "prpl_task": {
+    "version": "prpl-task 1.0.0-alpha.8.6",
+    "stripped_bytes": 516664
+  },
+  "go_task": {
+    "version": "Task version: v3.42.1 (h1:HOaFbZGLOrAy2V/dLsX2rGJZVG2Qx6268KUIAIXdNE4=)",
+    "stripped_bytes": 16715928
+  },
+  "workloads": {
+    "b1_cold_list": {
+      "label": "Cold-start CLI (--list, 30 runs)",
+      "prpl_task": {
+        "median_ms": 0.52,
+        "min_ms": 0.31,
+        "peak_rss_kib": 316,
+        "peak_rss_mib": 0.31,
+        "runs": 30
+      },
+      "go_task": {
+        "median_ms": 13.09,
+        "min_ms": 12.0,
+        "peak_rss_kib": 19808,
+        "peak_rss_mib": 19.34,
+        "runs": 30
+      }
+    },
+    "b2_checksum_50": {
+      "label": "50-Task Checksum Cache Hit (sources: SHA-256)",
+      "prpl_task": {
+        "median_ms": 3.13,
+        "min_ms": 2.2,
+        "peak_rss_kib": 708,
+        "peak_rss_mib": 0.69,
+        "runs": 15
+      },
+      "go_task": {
+        "median_ms": 50.77,
+        "min_ms": 46.82,
+        "peak_rss_kib": 27072,
+        "peak_rss_mib": 26.44,
+        "runs": 15
+      }
+    },
+    "b3_parallel_16": {
+      "label": "16-Way Parallel DAG Fan-Out (deps:)",
+      "prpl_task": {
+        "median_ms": 10.83,
+        "min_ms": 9.09,
+        "peak_rss_kib": 1812,
+        "peak_rss_mib": 1.77,
+        "runs": 15
+      },
+      "go_task": {
+        "median_ms": 57.63,
+        "min_ms": 52.72,
+        "peak_rss_kib": 23324,
+        "peak_rss_mib": 22.78,
+        "runs": 15
+      }
+    }
+  }
+}

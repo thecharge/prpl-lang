@@ -111,6 +111,7 @@
 <li><a href="guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
 <li><a href="guides/typed-csv.html">Validate a CSV field</a></li>
 </ul></details>
 <details class="nav-group">
@@ -303,12 +304,25 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
           <p>Filter by category or expand any dossier to inspect live replays, OTel waterfalls, and reproducible receipts.</p>
         </div>
         <div class="lab-filter-bar" role="group" aria-label="Filter evidence dossiers">
-          <button type="button" class="ds-control lab-filter-btn" data-filter="all" aria-pressed="true">All (10)</button>
+          <button type="button" class="ds-control lab-filter-btn" data-filter="all" aria-pressed="true">All (11)</button>
           <button type="button" class="ds-control lab-filter-btn" data-filter="web" aria-pressed="false">Vector &amp; Web</button>
           <button type="button" class="ds-control lab-filter-btn" data-filter="streams" aria-pressed="false">Streams &amp; Data</button>
           <button type="button" class="ds-control lab-filter-btn" data-filter="systems" aria-pressed="false">Math, TUI &amp; MCU</button>
         </div>
       </div>
+      <details class="bench-disclosure" id="dossier-taskfile" data-cat="systems">
+        <summary>00 · Pure-PRPL Taskfile v3 Runner (prpl-task vs go-task v3.42.1)</summary>
+        <section class="bench-panel" id="taskfile-bench">
+      <h3>Pure-PRPL <code>prpl-task</code> vs. Official <code>go-task</code> v3.42.1</h3>
+      <p>Both binaries run identical <code>Taskfile.yml</code> v3 files on Linux x86-64. See the <a href="guides/taskfile-runner.html">Taskfile Runner guide</a> or <a href="benchmarks/prpl_task/taskfile_bench.json">raw JSON receipt</a>.</p>
+      <div class="table-scroll" tabindex="0">
+        <table>
+          <thead><tr><th>Workload</th><th>prpl-task (PRPL)</th><th>go-task v3.42.1</th><th>Advantage</th></tr></thead>
+          <tbody><tr><th scope='row'>Stripped binary size</th><td><strong>505 KiB</strong></td><td>15.94 MiB</td><td>32.4× smaller</td></tr><tr><th scope='row'>Cold-start CLI (--list, 30 runs)</th><td><strong>0.52 ms · 0.31 MiB</strong></td><td>13.09 ms · 19.34 MiB</td><td>25.2× faster · 62.4× less RAM</td></tr><tr><th scope='row'>50-Task Checksum Cache Hit (sources: SHA-256)</th><td><strong>3.13 ms · 0.69 MiB</strong></td><td>50.77 ms · 26.44 MiB</td><td>16.2× faster · 38.3× less RAM</td></tr><tr><th scope='row'>16-Way Parallel DAG Fan-Out (deps:)</th><td><strong>10.83 ms · 1.77 MiB</strong></td><td>57.63 ms · 22.78 MiB</td><td>5.3× faster · 12.9× less RAM</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+      </details>
       <details class="bench-disclosure" id="dossier-vector" data-cat="web">
         <summary>01 · Vector DB 100K (DBpedia SQ8 HNSW vs Qdrant 1.16.0)</summary>
         <section id="vector-search" class="bench-panel">
