@@ -314,6 +314,41 @@ fn packed_arguments_keep_their_storage_in_records() {
 }
 
 #[test]
+fn packed_float_list_runs_through_std_sort() {
+    use prpl_syntax::ast::Expr;
+    use std::sync::Arc;
+    let cfg = VmConfig::default();
+    let mut vm = Vm::new(&cfg);
+    let parsed = prpl_syntax::parse(
+        "use `std/sort`\nfn go(xs: float[]): float[] { return sort.radix(xs) }\n",
+        "packed_sort.prpl",
+    );
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    vm.register_decls(&parsed.program);
+    let floats = Arc::new(crate::float_row::FloatRow::plain(vec![3.5, 1.5, 2.5]));
+    vm.scopes[0].insert("input".into(), Value::FloatList(floats));
+    let ident = |name: &str| Expr::Ident {
+        mut_arg: false,
+        span: None,
+        name: name.into(),
+        line: 2,
+    };
+    let call = Expr::Call {
+        callee: Box::new(ident("go")),
+        args: vec![(false, ident("input"))],
+        line: 2,
+    };
+    assert_eq!(
+        vm.eval_expr(&call).ok(),
+        Some(Value::List(vec![
+            Value::Float(1.5),
+            Value::Float(2.5),
+            Value::Float(3.5),
+        ]))
+    );
+}
+
+#[test]
 fn linked_program_does_not_reload_siblings_after_checking() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = VmConfig {
