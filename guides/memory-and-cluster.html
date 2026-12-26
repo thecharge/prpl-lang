@@ -50,6 +50,10 @@
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></details>
 <details class="nav-group">
@@ -264,7 +268,7 @@ target/pressure</code></pre></div>
         <button type="button" class="ds-control primary" data-next>Next</button>
       </div>
       <output hidden aria-live="polite"></output>
-      <article data-case="tree2" data-stamp="6cb9340a1e22a9548039e7d0009e492dedb8ead1c88ecad6fe2a0f9c213a4211">
+      <article data-case="tree2" data-stamp="fb6d1d0638bbb3ee2234cf45c8cd61aaf18700d27bf4d15a9ee91d783ef7ef1d">
     <h3>Tree · Ring size 2</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(2)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -276,11 +280,11 @@ target/pressure</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c</dd>
-      <dt>Input revision SHA-256</dt><dd>1c226000ca6c904d9b180337c09aac280292f748e4d3ccc35de50ed021c57a29</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>d5079c19594ea95a2c02258b83a701ec286970dfc3cff66f7bf5e7877740ae5e</dd></dl>
+      <dt>Input revision SHA-256</dt><dd>c836d8d1e8149ca043f39002a9e00f9c5d65bebf738a79e9d72781e564d7cc4a</dd>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>0173bf94fbf1326c858e63a3572dafa31e76c2c3083e4a6cc0d534e5287834f5</dd></dl>
     </details>
-    </article><article data-case="slab2" data-stamp="bb1dfa372ad8a8207e63b3b1c1f53c59988d82277777fec099655ac6399f5258">
+    </article><article data-case="slab2" data-stamp="540df27856857d60d6be9434df632e8c7c864dc07839614b8c784e7f95001833">
     <h3>Slab · Ring size 2</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(2)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -292,11 +296,11 @@ target/pressure</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c</dd>
-      <dt>Input revision SHA-256</dt><dd>1c226000ca6c904d9b180337c09aac280292f748e4d3ccc35de50ed021c57a29</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>28b9be52b80fc9aa860ef7612f86e03b1aab6eea2b1aa12f8ea77eae524d3dc2</dd></dl>
+      <dt>Input revision SHA-256</dt><dd>c836d8d1e8149ca043f39002a9e00f9c5d65bebf738a79e9d72781e564d7cc4a</dd>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>980c2d0c475d0a10ec029c72eac87616ae9c50e9e767fcf7e619406f36fc68eb</dd></dl>
     </details>
-    </article><article data-case="fixed_slab2" data-stamp="53220652c3776a9aa203bdedacd297aaf863980a627b2e171c5f40fe1e57a6c4">
+    </article><article data-case="fixed_slab2" data-stamp="2e356ae554c2cd62d679a8d5ca4a87984a7dc9c8820ff3f3a66e7a54906f156c">
     <h3>Fixed slab · Ring size 2</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(2)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -308,11 +312,11 @@ target/pressure</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c</dd>
-      <dt>Input revision SHA-256</dt><dd>1c226000ca6c904d9b180337c09aac280292f748e4d3ccc35de50ed021c57a29</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>b5f0b32fb793a05d257068df82a5178f1b22e785f19bd93e8691d993ab7834ee</dd></dl>
+      <dt>Input revision SHA-256</dt><dd>c836d8d1e8149ca043f39002a9e00f9c5d65bebf738a79e9d72781e564d7cc4a</dd>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>e0865d507e5a1c6c8d739f151d5fc722e562db644831685afceff102e22e9abd</dd></dl>
     </details>
-    </article><article data-case="heap2" data-stamp="ea45ffecaefc365df4bc73a5b5d3700a4995a5d60f5daf298779f8b426f6867c">
+    </article><article data-case="heap2" data-stamp="d381deeeeaaef284885f58947ca91c582ca583c2b7a88bfd754026e8f50a5587">
     <h3>Heap · Ring size 2</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(2)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -324,11 +328,11 @@ target/pressure</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c</dd>
-      <dt>Input revision SHA-256</dt><dd>1c226000ca6c904d9b180337c09aac280292f748e4d3ccc35de50ed021c57a29</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>a38d7a5a06b99a043cbb8d5be676874d748d5eae391abae2b551df0b411eaaf1</dd></dl>
+      <dt>Input revision SHA-256</dt><dd>c836d8d1e8149ca043f39002a9e00f9c5d65bebf738a79e9d72781e564d7cc4a</dd>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>955b1ee95c3f7231ef1a56aab1ea7ba5cbb21598a0419cafa87290b9ce08b598</dd></dl>
     </details>
-    </article><article data-case="tree3" data-stamp="e37c93ead487358ee6e45ac81fbecade49b32e4b9c9fbe4370239b9fa20ee9d6">
+    </article><article data-case="tree3" data-stamp="c51a997e3f2eb2541e38ba64833d9bb338dd72a0f7df0a72a7335f9fef3daa06">
     <h3>Tree · Ring size 3</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(3)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -340,11 +344,11 @@ target/pressure</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0</dd>
-      <dt>Input revision SHA-256</dt><dd>1c226000ca6c904d9b180337c09aac280292f748e4d3ccc35de50ed021c57a29</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>509b6aaca0d88214abf75736c5b22ce84c406e96c4064dfe4bfdcc35b3baec57</dd></dl>
+      <dt>Input revision SHA-256</dt><dd>c836d8d1e8149ca043f39002a9e00f9c5d65bebf738a79e9d72781e564d7cc4a</dd>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>e110e8a636633d9ef2ec70cefed1491f933cac707ca0635da0d0ee1b830ad35d</dd></dl>
     </details>
-    </article><article data-case="slab3" data-stamp="74c39ea8026d2f8aa076daa0ac25882cb39901bf0c3694ca47832bf4ce07a9d9">
+    </article><article data-case="slab3" data-stamp="a78b83794c553196fef218b1e3bf8ff9e1a9596e9082c063e85bf5abcb8ac876">
     <h3>Slab · Ring size 3</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(3)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -356,11 +360,11 @@ target/pressure</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0</dd>
-      <dt>Input revision SHA-256</dt><dd>1c226000ca6c904d9b180337c09aac280292f748e4d3ccc35de50ed021c57a29</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>8df9816868797fb95a355673196e09a6fbab92a4ae105346ebd0fa00e6082eb8</dd></dl>
+      <dt>Input revision SHA-256</dt><dd>c836d8d1e8149ca043f39002a9e00f9c5d65bebf738a79e9d72781e564d7cc4a</dd>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>a0fa40f04ed3bbefcfc17da78dc52f111484fb0da244e1ae56fe3b0ab2233360</dd></dl>
     </details>
-    </article><article data-case="fixed_slab3" data-stamp="952c13bcd0e2a38d4942602a61f962704c59fbf73a8a46369afaafe19a2ac624">
+    </article><article data-case="fixed_slab3" data-stamp="29e5f05b819a13fd6566131061ed021c7ab0fd97b25809fdf3d612e476b09d58">
     <h3>Fixed slab · Ring size 3</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(3)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -372,11 +376,11 @@ target/pressure</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0</dd>
-      <dt>Input revision SHA-256</dt><dd>1c226000ca6c904d9b180337c09aac280292f748e4d3ccc35de50ed021c57a29</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>0086269309714ba976e7067b4e050fb6b01f2986b5ac920e2ea23348a02e7bf2</dd></dl>
+      <dt>Input revision SHA-256</dt><dd>c836d8d1e8149ca043f39002a9e00f9c5d65bebf738a79e9d72781e564d7cc4a</dd>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>ae2b7d088c9161b0d5240e125a6db2a7c4ee8c67f05ac595fce728821b045fb6</dd></dl>
     </details>
-    </article><article data-case="heap3" data-stamp="eef1c52677cdee291deecf07ea383972c75da5c19625330ad2d2d960b4e8b5c6">
+    </article><article data-case="heap3" data-stamp="a363ac691319d3082755d8c7687584f73c38925cb6bcda4ebe79c4ca02ec618e">
     <h3>Heap · Ring size 3</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/queue`</span><span data-line="2">use `std/board`</span><span data-line="3"></span><span data-line="4">let recent: Ring&lt;int&gt; = queue.ring(3)</span><span data-line="5">let saved: Board&lt;int&gt; = board.open(`readings`)</span><span data-line="6">queue.push(recent, 10)</span><span data-line="7">queue.push(recent, 20)</span><span data-line="8">board.put(saved, `first`, 10)</span><span data-line="9">print(queue.push(recent, 30))</span><span data-line="10">print(queue.items(recent))</span><span data-line="11">print(queue.pop(recent))</span><span data-line="12">print(board.get(saved, `first`))</span><span data-line="13">print(board.delete(saved, `first`))</span><span data-line="14">print(board.len(saved))</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -388,9 +392,9 @@ target/pressure</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0</dd>
-      <dt>Input revision SHA-256</dt><dd>1c226000ca6c904d9b180337c09aac280292f748e4d3ccc35de50ed021c57a29</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>d1f4e178c9624962db7413319bd994c70ffc96fcdc18fcd3d268a7c4703024b9</dd></dl>
+      <dt>Input revision SHA-256</dt><dd>c836d8d1e8149ca043f39002a9e00f9c5d65bebf738a79e9d72781e564d7cc4a</dd>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>3bd32412cb3b182e18e43032c0933b4272081d9e66e0ecc93cdae175316dcf26</dd></dl>
     </details>
     </article>
     </section>

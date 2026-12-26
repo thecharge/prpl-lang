@@ -50,6 +50,10 @@
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></details>
 <details class="nav-group">
@@ -179,23 +183,23 @@ curl <span class="tok-op">-i</span> <span class="tok-op">-H</span> &#x27;Content
         <button type="button" class="ds-control primary" data-next>Next</button>
       </div>
       <output hidden aria-live="polite"></output>
-      <article data-case="encoded" data-stamp="dd8dadf19dcec96c2719399c14879e36a1839513f982bfdd8e07ba159145f32d">
+      <article data-case="encoded" data-stamp="17b845c283393a5451671b619c7097521c694dd4dac66378419774ba99b40cf9">
     <h3>GET · Encoded name</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
       <table><caption>GET · Encoded name</caption>
         <thead><tr><th>Line</th><th>Event</th><th>Request and response</th></tr></thead>
-        <tbody><tr data-step="13"><td>13</td><th scope="row">GET /search</th><td>/search?name=Eve+%2B+%D0%AF&amp;limit=%32</td></tr><tr data-step="18"><td>18</td><th scope="row">Read limit</th><td>%32 becomes 2</td></tr><tr data-step="20"><td>20</td><th scope="row">Page size</th><td>2 is between 1 and 100.</td></tr><tr data-step="22"><td>22</td><th scope="row">Logged</th><td>search.accepted · limit 2 · span 966731a959a35982</td></tr><tr data-step="23"><td>23</td><th scope="row">HTTP 200</th><td>{&quot;name&quot;: &quot;Eve + Я&quot;, &quot;limit&quot;: 2}</td></tr></tbody>
+        <tbody><tr data-step="13"><td>13</td><th scope="row">GET /search</th><td>/search?name=Eve+%2B+%D0%AF&amp;limit=%32</td></tr><tr data-step="18"><td>18</td><th scope="row">Read limit</th><td>%32 becomes 2</td></tr><tr data-step="20"><td>20</td><th scope="row">Page size</th><td>2 is between 1 and 100.</td></tr><tr data-step="22"><td>22</td><th scope="row">Logged</th><td>search.accepted · limit 2 · span dfb045f2c7306a59</td></tr><tr data-step="23"><td>23</td><th scope="row">HTTP 200</th><td>{&quot;name&quot;: &quot;Eve + Я&quot;, &quot;limit&quot;: 2}</td></tr></tbody>
       </table>
     </div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
       <dt>Input revision SHA-256</dt><dd>c38cd96943299540e3d4a6c4f191eb1c256fd52e0af913be728bf0da22690c84</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>78f57fbe5a37b02ffa95f1f644fdf420ce806e24e8b17c286d141b259e202a18</dd></dl>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>d9270ff5595b633489336359e4a378e7dd45c5383d3d41add07750af22540e9b</dd></dl>
     </details>
-    </article><article data-case="duplicate" data-stamp="37ca3681f0b5f2d86f9ef2309ea2b24c81a9aafc55da65fd63359715cc9c11b8">
+    </article><article data-case="duplicate" data-stamp="5a95709144e7288d0f0a1d3ae85c71b7d3871b8bfd6329be54bd087d90a287c6">
     <h3>GET · Duplicate field</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -208,10 +212,10 @@ curl <span class="tok-op">-i</span> <span class="tok-op">-H</span> &#x27;Content
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
       <dt>Input revision SHA-256</dt><dd>c38cd96943299540e3d4a6c4f191eb1c256fd52e0af913be728bf0da22690c84</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>78f57fbe5a37b02ffa95f1f644fdf420ce806e24e8b17c286d141b259e202a18</dd></dl>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>d9270ff5595b633489336359e4a378e7dd45c5383d3d41add07750af22540e9b</dd></dl>
     </details>
-    </article><article data-case="range" data-stamp="5adde19f33d0c44f97f1d564ff4934096586c9e17ba3656beb99d24a2f423943">
+    </article><article data-case="range" data-stamp="f43055d711b8da60a98e715a7afedafde5dd88e0a7a66ca4ef8ea322a109d172">
     <h3>GET · Out of range</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -224,10 +228,10 @@ curl <span class="tok-op">-i</span> <span class="tok-op">-H</span> &#x27;Content
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
       <dt>Input revision SHA-256</dt><dd>c38cd96943299540e3d4a6c4f191eb1c256fd52e0af913be728bf0da22690c84</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>78f57fbe5a37b02ffa95f1f644fdf420ce806e24e8b17c286d141b259e202a18</dd></dl>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>d9270ff5595b633489336359e4a378e7dd45c5383d3d41add07750af22540e9b</dd></dl>
     </details>
-    </article><article data-case="text" data-stamp="a7d23d1283cbb66d5f36a2f1366e72cf367f946822ef6254d8d75cfc77bcb54b">
+    </article><article data-case="text" data-stamp="dd55d0b4745a395eaed078b7c929ef639291f617a9af6632feba8bf12b54164e">
     <h3>GET · Text in a number</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -240,10 +244,10 @@ curl <span class="tok-op">-i</span> <span class="tok-op">-H</span> &#x27;Content
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
       <dt>Input revision SHA-256</dt><dd>c38cd96943299540e3d4a6c4f191eb1c256fd52e0af913be728bf0da22690c84</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>78f57fbe5a37b02ffa95f1f644fdf420ce806e24e8b17c286d141b259e202a18</dd></dl>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>d9270ff5595b633489336359e4a378e7dd45c5383d3d41add07750af22540e9b</dd></dl>
     </details>
-    </article><article data-case="invalid" data-stamp="4048560548c5ff801607a5323353d2eac9620f9e3a0007f249dfb5fedcfbe0e2">
+    </article><article data-case="invalid" data-stamp="f32aef53e88483e3526ed1caec7aaf1900354e8ae06e34157ef4d0f413afcf8d">
     <h3>POST · Invalid note</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -256,10 +260,10 @@ curl <span class="tok-op">-i</span> <span class="tok-op">-H</span> &#x27;Content
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
       <dt>Input revision SHA-256</dt><dd>c38cd96943299540e3d4a6c4f191eb1c256fd52e0af913be728bf0da22690c84</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>78f57fbe5a37b02ffa95f1f644fdf420ce806e24e8b17c286d141b259e202a18</dd></dl>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>d9270ff5595b633489336359e4a378e7dd45c5383d3d41add07750af22540e9b</dd></dl>
     </details>
-    </article><article data-case="valid" data-stamp="2273df4ebfa6498b6468c15b0be5d2c32c1da769ab8f8cf088eccf22049bb46e">
+    </article><article data-case="valid" data-stamp="6c3b3aa5fc54b014d29ba6128356eeafd4afd6663560d62e36be5caedc64ea16">
     <h3>POST · Null note</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -272,24 +276,24 @@ curl <span class="tok-op">-i</span> <span class="tok-op">-H</span> &#x27;Content
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
       <dt>Input revision SHA-256</dt><dd>c38cd96943299540e3d4a6c4f191eb1c256fd52e0af913be728bf0da22690c84</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>78f57fbe5a37b02ffa95f1f644fdf420ce806e24e8b17c286d141b259e202a18</dd></dl>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>d9270ff5595b633489336359e4a378e7dd45c5383d3d41add07750af22540e9b</dd></dl>
     </details>
-    </article><article data-case="default" data-stamp="c888c87be1fd3d43d29447d3ea4a4252a4a9fd3d9b78fa61a72f5634c2780847">
+    </article><article data-case="default" data-stamp="9d008a9364375d71c1fea0646ad09f74bd74e5785a04ebc09f42d6b8cbcb331a">
     <h3>GET · Default limit</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">use `std/http`</span><span data-line="2">use `std/log`</span><span data-line="3"></span><span data-line="4">type PageSize = int(1, 100)</span><span data-line="5">type Page = { limit: PageSize, name: text }</span><span data-line="6"></span><span data-line="7">type Change = { id: int, note: text? }</span><span data-line="8"></span><span data-line="9">fn bad(): record {</span><span data-line="10">    return http.json(400, { error: `invalid query` })</span><span data-line="11">}</span><span data-line="12"></span><span data-line="13">@get(`/search`)</span><span data-line="14">fn search(req: record): record {</span><span data-line="15">    if req.query_duplicates.get(`limit`, false) || req.query_duplicates.get(`name`, false) {</span><span data-line="16">        return bad()</span><span data-line="17">    }</span><span data-line="18">    let raw = req.query_params.get(`limit`, `10`)</span><span data-line="19">    let count = int(raw) or return bad()</span><span data-line="20">    let limit = count as PageSize or return bad()</span><span data-line="21">    let page: Page = { limit: limit, name: req.query_params.get(`name`, ``) }</span><span data-line="22">    let _ = log.info(`search.accepted`, { limit: limit })</span><span data-line="23">    return http.json(200, page)</span><span data-line="24">}</span><span data-line="25"></span><span data-line="26">@validate(Change)</span><span data-line="27">@post(`/search`)</span><span data-line="28">fn change(req: record): record {</span><span data-line="29">    let patch = req.body as Change or return http.json(400, {})</span><span data-line="30">    return http.json(201, { id: patch.id, note: patch.note or `unset` })</span><span data-line="31">}</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
       <table><caption>GET · Default limit</caption>
         <thead><tr><th>Line</th><th>Event</th><th>Request and response</th></tr></thead>
-        <tbody><tr data-step="13"><td>13</td><th scope="row">GET /search</th><td>/search?name=a%26b%3Dc&amp;tag=a&amp;tag=b</td></tr><tr data-step="18"><td>18</td><th scope="row">Read limit</th><td>Default 10</td></tr><tr data-step="20"><td>20</td><th scope="row">Page size</th><td>10 is between 1 and 100.</td></tr><tr data-step="22"><td>22</td><th scope="row">Logged</th><td>search.accepted · limit 10 · span 56166379d95bd761</td></tr><tr data-step="23"><td>23</td><th scope="row">HTTP 200</th><td>{&quot;name&quot;: &quot;a&amp;b=c&quot;, &quot;limit&quot;: 10}</td></tr></tbody>
+        <tbody><tr data-step="13"><td>13</td><th scope="row">GET /search</th><td>/search?name=a%26b%3Dc&amp;tag=a&amp;tag=b</td></tr><tr data-step="18"><td>18</td><th scope="row">Read limit</th><td>Default 10</td></tr><tr data-step="20"><td>20</td><th scope="row">Page size</th><td>10 is between 1 and 100.</td></tr><tr data-step="22"><td>22</td><th scope="row">Logged</th><td>search.accepted · limit 10 · span 99cb9ac9bddf4332</td></tr><tr data-step="23"><td>23</td><th scope="row">HTTP 200</th><td>{&quot;name&quot;: &quot;a&amp;b=c&quot;, &quot;limit&quot;: 10}</td></tr></tbody>
       </table>
     </div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07</dd>
       <dt>Input revision SHA-256</dt><dd>c38cd96943299540e3d4a6c4f191eb1c256fd52e0af913be728bf0da22690c84</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>78f57fbe5a37b02ffa95f1f644fdf420ce806e24e8b17c286d141b259e202a18</dd></dl>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>d9270ff5595b633489336359e4a378e7dd45c5383d3d41add07750af22540e9b</dd></dl>
     </details>
     </article>
     </section><h2 id="submit-the-form-in-a-browser">Submit the form in a browser</h2>
