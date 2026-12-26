@@ -728,12 +728,15 @@ impl<'a> ValEmitter<'a> {
             | (u16::from(stage_rpc) * StdRuntimeFeatures::STAGE_RPC)
             | (u16::from(regex_fs) * StdRuntimeFeatures::REGEX_FS)
             | (u16::from(grep) * StdRuntimeFeatures::GREP);
-        let sort_search = u16::from(
+        StdRuntimeFeatures::from_bits(bits + Self::sort_search_bit(imports))
+    }
+
+    fn sort_search_bit(imports: &[(String, String)]) -> u16 {
+        u16::from(
             imports
                 .iter()
                 .any(|(path, _)| path == "std/sort" || path == "std/search"),
-        ) * StdRuntimeFeatures::SORT_SEARCH;
-        StdRuntimeFeatures::from_bits(bits + sort_search)
+        ) * StdRuntimeFeatures::SORT_SEARCH
     }
 
     fn emit_preamble_and_decls(&self, headers: &str) -> String {

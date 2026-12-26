@@ -71,6 +71,7 @@ fn alpha86_unboxed_emit_and_data_runtime_kill_mutants() {
         "int64_t * restrict prpl_ud_a",
         "int64_t * restrict prpl_ud_b",
         "prpl_ud_a[prpl_uv_i]",
+        "prpl_ud_a[prpl_uv_j]",
         "prpl_ud_b[prpl_uv_k]",
         "UINT64_C(2)",
         "prpl_usort_radix_i64",
@@ -93,4 +94,13 @@ fn alpha86_unboxed_emit_and_data_runtime_kill_mutants() {
     ] {
         assert!(c.contains(sym), "missing {sym}");
     }
+    let unit_src = "fn alloc_only(n: int): int {\n  let a = fill(4, 0)\n  return a[0] + n\n}\nfn main() { print(alloc_only(1)) }\n";
+    let parsed = prpl_syntax::parse(unit_src, "unit_mut.prpl");
+    let checked = prpl_check::check_program(&parsed.program, "unit_mut.prpl");
+    let pir = prpl_pir::lower_program(&parsed.program, &checked);
+    let units = crate::emit_val::units::emit_units(&pir).expect("emit_units");
+    assert!(
+        units.functions.is_empty(),
+        "allocating fn without mut params must not be emitted as standalone unit"
+    );
 }
