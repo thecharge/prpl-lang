@@ -44,7 +44,7 @@ guides/mcu-rp2040.html,checked,Checked object sections and matching VM and host 
 guides/mcu-stm32f4.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,5e2b0819b57c23fa1832448e60a2fbfdb2bec99c49bff13032f03d5d1534d20a
 guides/mcu-stm32h7.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,3f9f0d7460f603cd8eecad52009db3be2b9d0ca1fee9fbd7588ad94c2d17bc81
 guides/memory-and-cluster.html,checked,Replayed both budgets and checked the Decimal total after another allocation in both engines.,873751e4841e6872e3bbd498803451ea153c1010738a6ed851b4e46d79274668
-guides/observability-otel.html,checked,Replay separate build and executable captures with measured parent IDs.,ee42cd56892c59da28bb13046c9ec3bd17a9116898477b19296a93a7601d8518
+guides/observability-otel.html,checked,Replay separate build and executable captures with measured parent IDs.,6abb104488150a19d4101e356983804f4cd339479530f137020b5b2741ce010b
 guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,431a9f28fd5696fa569ac72aeaf219765f84f9a6b47567a60d30e7d668b814fd
 guides/package-spelling.html,checked,Match the dictionary and warning with the replayed fixture.,088163213e9df3b782542dafe11275816430b0627b566ebe442188a48fa8beee
 guides/packages-and-deps.html,checked,Explain secret handling and link the working workspace example.,3da75dce1d7dca26c430f25272c302b5f8a1f6356d986cd0752c2508e3eff0ff
