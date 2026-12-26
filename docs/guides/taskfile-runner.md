@@ -5,14 +5,15 @@ It reads standard `Taskfile.yml` files and runs parallel dependencies with check
 
 ## 1. Run Your First `Taskfile.yml`
 
-List available tasks or run the default target with a hard time limit.
+List available tasks or run the default target and check elapsed time.
 
 ```bash
 prpl-task -t examples/prpl_task/Taskfile.yml --list
 prpl-task -t examples/prpl_task/Taskfile.yml --sla 5
 ```
 
-Every `deps:` list runs concurrently across CPU cores using PRPL's bounded `cap` scheduler.
+Plain dependency names can start separate processes. Structured dependencies use PRPL's bounded scheduler.
+The general `--sla` flag checks elapsed time after commands finish.
 Unchanged tasks with `sources:` and `method: checksum` skip execution via SHA-256 receipts.
 
 ## 2. Supported `Taskfile.yml` v3 Features
@@ -24,30 +25,31 @@ Unchanged tasks with `sources:` and `method: checksum` skip execution via SHA-25
 | Templating | `{{.VAR}}` interpolation, dynamic `sh:` variables, `ref:` references, CLI `KEY=VALUE` overrides |
 | CLI flags | `-t/--taskfile`, `-d/--dir`, `-l/--list`, `-a/--list-all`, `-f/--force`, `-n/--dry`, `-y/--silent`, `-V/--version`, `--sla` |
 
-## 3. Benchmark: `prpl-task` vs. Official `go-task` v3.42.1
+## 3. Compare task runners
 
-Both binaries ran on identical `Taskfile.yml` v3 workloads on Linux x86-64.
-Timings measure median wall-clock time. Memory measures Peak RSS via `/usr/bin/time -v`.
+The [performance lab](../benchmarks.html#taskfile-bench) shows median times from the [raw samples](../benchmarks/prpl_task/taskfile_bench.json).
+The comparison uses a stripped PRPL binary and the installed Go Task v3.42.1 binary on Linux x86-64.
+Each runner uses a separate directory. Both must list the same three tasks and produce all 16 worker messages.
+The cache test requires 50 initial outputs and no repeated work on a hit.
+Changing one file must rerun just its task. The next invocation must hit the cache again.
+Memory shows peak RSS from `/usr/bin/time -v`. It does not sum concurrent child processes.
+Other release checks shared this host. These measurements depend on machine load.
 
-| Workload | `prpl-task` (PRPL) | `go-task` v3.42.1 | Advantage |
-| :--- | ---: | ---: | :--- |
-| Stripped binary size | **504 KiB** | 15.94 MiB | **32.4× smaller** |
-| Cold-start CLI (`--list`, 30 runs) | **0.52 ms** · **0.31 MiB** | 13.09 ms · 19.34 MiB | **25.2× faster · 62.4× less RAM** |
-| 50-task checksum cache hit | **3.13 ms** · **0.69 MiB** | 50.77 ms · 26.44 MiB | **16.2× faster · 38.3× less RAM** |
-| 16-way parallel DAG fan-out | **10.83 ms** · **1.77 MiB** | 57.63 ms · 22.78 MiB | **5.3× faster · 12.9× less RAM** |
+Run `python3 -B benchmarks/prpl_task/run_bench.py` with the candidate in `target/bin/prpl-task` and Go Task on PATH.
 
-Inspect the raw JSON receipt at [taskfile_bench.json](../benchmarks/prpl_task/taskfile_bench.json).
-Reproduce locally with `python3 -B benchmarks/prpl_task/run_bench.py`.
+## 4. Release checks
 
-## 4. Dogfooding PRPL Releases
-
-PRPL releases itself using the root `Taskfile.yml` and `prpl-task`.
-Run the full idempotent release pipeline with a hard 120-second SLA:
+Run the complete local checks from clean main.
 
 ```bash
-prpl-task release --sla 120
-prpl-task release-publish --sla 120
+prpl-task verify-all
 ```
 
-All quality gates run in parallel with checksum caching.
-Deferred cleanup removes transient `/dev/shm/prpl-*` directories on both pass and fail.
+A successful rehearsal records the exact candidate. Keep every check and measure testing separately.
+Only publish after approval for the release and temporary Pages worktree.
+
+```bash
+PRPL_ALLOW_PAGES_WORKTREE=1 prpl-task release-publish --sla 120
+```
+
+The release supervisor stops late work and reserves time for cleanup within the 120-second limit.

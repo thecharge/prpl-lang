@@ -2,8 +2,8 @@
 """Head-to-head benchmark: pure-PRPL prpl-task vs official go-task (Taskfile.yml v3)."""
 from __future__ import annotations
 
+import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -16,20 +16,36 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "benchmarks/prpl_task/taskfile_bench.json"
 
 
-def measure_cmd(cmd: list[str], cwd: Path, runs: int = 15, warmup: int = 3) -> dict:
+def check_output(stdout: str, expected: list[str]) -> None:
+    lines = [line for line in stdout.splitlines() if line.strip()]
+    if expected == ["check", "default", "lint"]:
+        actual = [match[1] for line in lines if (match := re.match(r"^\* (\w+):", line))]
+    else:
+        actual = [line for line in lines if not re.fullmatch(r"\[(PASS|UP-TO-DATE)\] \w+ \(\d+ ms\)", line)]
+    if sorted(actual) != sorted(expected):
+        raise ValueError(f"Different command results: {actual!r}, expected {expected!r}")
+
+
+def measure_cmd(cmd: list[str], cwd: Path, expected: list[str], runs: int = 15, warmup: int = 3) -> dict:
     for _ in range(warmup):
-        subprocess.run(cmd, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        check_output(subprocess.check_output(cmd, cwd=cwd, text=True), expected)
     times_ms: list[float] = []
     for _ in range(runs):
         t0 = time.monotonic()
-        subprocess.run(cmd, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        output = subprocess.check_output(cmd, cwd=cwd, text=True)
         times_ms.append((time.monotonic() - t0) * 1000.0)
+        check_output(output, expected)
     rss_proc = subprocess.run(
-        ["/usr/bin/time", "-v", *cmd], cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=True
+        ["/usr/bin/time", "-v", *cmd], cwd=cwd, capture_output=True, text=True, check=True
     )
+    check_output(rss_proc.stdout, expected)
     m = re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", rss_proc.stderr)
-    rss_kib = int(m.group(1)) if m else 0
+    if not m or int(m.group(1)) == 0:
+        raise ValueError("Missing peak RSS")
+    rss_kib = int(m.group(1))
     return {
+        "samples_ms": times_ms,
+        "expected": expected,
         "median_ms": round(statistics.median(times_ms), 2),
         "min_ms": round(min(times_ms), 2),
         "peak_rss_kib": rss_kib,
@@ -63,6 +79,24 @@ def make_b3_taskfile(work: Path) -> Path:
     return tf
 
 
+def measure_runner(binary, work):
+    work.mkdir()
+    b1 = ROOT / "examples/prpl_task/Taskfile.yml"
+    b2 = make_b2_taskfile(work)
+    b3 = make_b3_taskfile(work)
+    cached = [str(binary), "-t", str(b2), "all"]
+    check_output(subprocess.check_output(cached, cwd=work, text=True), [f"ok{i}" for i in range(50)])
+    result = {
+        "b1_cold_list": measure_cmd([str(binary), "-t", str(b1), "-l"], work, ["check", "default", "lint"], 30),
+        "b2_checksum_50": measure_cmd(cached, work, []),
+        "b3_parallel_16": measure_cmd([str(binary), "-t", str(b3), "fanout"], work, [f"worker{i}" for i in range(16)]),
+    }
+    (work / "data/f7.txt").write_text("changed\n")
+    check_output(subprocess.check_output(cached, cwd=work, text=True), ["ok7"])
+    check_output(subprocess.check_output(cached, cwd=work, text=True), [])
+    return result
+
+
 def main() -> int:
     prpl_bin = ROOT / "target/bin/prpl-task"
     go_task = Path(shutil.which("task") or (Path.home() / ".local/bin/task"))
@@ -77,34 +111,22 @@ def main() -> int:
         prpl_ver = subprocess.check_output([str(stripped), "-V"], text=True).strip()
         go_ver = subprocess.check_output([str(go_task), "--version"], text=True).strip()
 
-        b1_tf = ROOT / "examples/prpl_task/Taskfile.yml"
-        b2_tf = make_b2_taskfile(work)
-        b3_tf = make_b3_taskfile(work)
-
-        # Prime checksum caches for B2
-        subprocess.run([str(stripped), "-t", str(b2_tf), "all"], cwd=work, stdout=subprocess.DEVNULL, check=True)
-        subprocess.run([str(go_task), "-t", str(b2_tf), "all"], cwd=work, stdout=subprocess.DEVNULL, check=True)
-
+        labels = {
+            "b1_cold_list": "List three tasks (30 runs)",
+            "b2_checksum_50": "50 checksum hits",
+            "b3_parallel_16": "16 parallel dependencies",
+        }
+        prpl = measure_runner(stripped, work / "prpl")
+        go = measure_runner(go_task, work / "go")
         report = {
             "generated_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "prpl_task": {"version": prpl_ver, "stripped_bytes": stripped.stat().st_size},
-            "go_task": {"version": go_ver, "stripped_bytes": go_task.stat().st_size},
+            "prpl_task": {"version": prpl_ver, "stripped_bytes": stripped.stat().st_size,
+                          "sha256": hashlib.sha256(prpl_bin.read_bytes()).hexdigest()},
+            "go_task": {"version": go_ver, "bytes": go_task.stat().st_size,
+                        "sha256": hashlib.sha256(go_task.read_bytes()).hexdigest()},
             "workloads": {
-                "b1_cold_list": {
-                    "label": "Cold-start CLI (--list, 30 runs)",
-                    "prpl_task": measure_cmd([str(stripped), "-t", str(b1_tf), "-l"], work, runs=30),
-                    "go_task": measure_cmd([str(go_task), "-t", str(b1_tf), "-l"], work, runs=30),
-                },
-                "b2_checksum_50": {
-                    "label": "50-Task Checksum Cache Hit (sources: SHA-256)",
-                    "prpl_task": measure_cmd([str(stripped), "-t", str(b2_tf), "all"], work, runs=15),
-                    "go_task": measure_cmd([str(go_task), "-t", str(b2_tf), "all"], work, runs=15),
-                },
-                "b3_parallel_16": {
-                    "label": "16-Way Parallel DAG Fan-Out (deps:)",
-                    "prpl_task": measure_cmd([str(stripped), "-t", str(b3_tf), "fanout"], work, runs=15),
-                    "go_task": measure_cmd([str(go_task), "-t", str(b3_tf), "fanout"], work, runs=15),
-                },
+                key: {"label": label, "prpl_task": prpl[key], "go_task": go[key]}
+                for key, label in labels.items()
             },
         }
         OUT.parent.mkdir(parents=True, exist_ok=True)

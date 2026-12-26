@@ -6,6 +6,10 @@ import sys
 import tempfile
 import unittest
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import taskfile_results
+
 
 class TaskDelivery(unittest.TestCase):
     def setUp(self):
@@ -14,6 +18,13 @@ class TaskDelivery(unittest.TestCase):
     def invoke(self, body):
         (self.root / "Taskfile.yml").write_text("version: '3'\ntasks:\n" + body)
         return subprocess.run([self.runner, "test"], cwd=self.root, timeout=15, text=True, capture_output=True)
+
+    def test_comparison_uses_packaged_runner(self):
+        wrong = self.root / "different"
+        wrong.write_text("changed")
+        with self.assertRaisesRegex(ValueError, "timed task runner"):
+            taskfile_results.verified(ROOT, wrong)
+        taskfile_results.verified(ROOT, self.runner)
 
     def test_guarded_task_and_command(self):
         result = self.invoke("""  blocked:
@@ -31,6 +42,28 @@ class TaskDelivery(unittest.TestCase):
         self.assertFalse((self.root / "forbidden").exists())
         self.assertTrue((self.root / "allowed").exists())
 
+    def test_root_environment_reaches_nested_command(self):
+        body = """version: '3'
+env:
+  INSTA_PENDING_DIR: target/insta-pending
+  VALUE: "root"
+tasks:
+  preflight:
+    env:
+      VALUE: "nested $value 'ok'"
+    cmds:
+      - echo "$INSTA_PENDING_DIR" > path
+      - echo "$VALUE" > value
+  verify-all:
+    cmds:
+      - task: preflight
+"""
+        (self.root / "Taskfile.yml").write_text(body)
+        result = subprocess.run([self.runner, "verify-all"], cwd=self.root, timeout=15, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "path").read_text(), "target/insta-pending\n")
+        self.assertEqual((self.root / "value").read_text(), "nested $value 'ok'\n")
+
     def test_failure_cleanup_and_recovery(self):
         for command, cleanup in (("exit 4", "true"), ("true", "exit 5")):
             result = self.invoke(f"""  test:
@@ -43,6 +76,7 @@ class TaskDelivery(unittest.TestCase):
         result = self.invoke("  test:\n    cmds: ['echo recovered']\n")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("recovered", result.stdout)
+        self.assertNotIn("null", result.stdout.splitlines())
 
     def test_changed_command_invalidates_checksum(self):
         (self.root / "input").write_text("same")

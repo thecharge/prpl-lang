@@ -1,7 +1,7 @@
 page,status,instruction,sha256
 PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,a82a5e8bde08c7bf3ca244560362954095088e91bbd656aaa396a9bb15d70e38
 README.html,checked,Run the starter and its native build. Check the backtick repair.,f8304ef0d8faa847c32da58ea3e8443381fc353057b2b4c5e99460a07aed1eb1
-benchmarks.html,checked,Compare the six shared tasks with the seven-language data and test the interactive vector plots.,47211baad4b8962e0301dc935bc75928f9ac48c0b7d612589a4014d9b4cc57c5
+benchmarks.html,checked,Compare the six shared tasks with the seven-language data and test the interactive vector plots.,18bd9c4237dff2b4c63424c38a1855b296b1d4fcb1b8929aec6a74f9bb54e80e
 benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Recalculate all 84 rows and render five charts from raw samples. Exclude W4 from rankings.,9afef8fdd81b9a7c4587a650929cdd31d480beafe48dc55e7161cc682d39a95e
 bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,7f4733a69d109c4d3b4aa3b7d28aef83943c5bf552009499bf21f7ca5127b729
 design-system.html,checked,Checked the paired thermostat views and platform snippets against the controller.,a34a48d72c24506bb8980ae9da2da3510e01e7c8147dfca41b80908620386602
@@ -18,7 +18,7 @@ examples/README.html,checked,Check the new task runner source in the IDE and pre
 examples/household_power/index.html,checked,Check keyboard navigation and keep the meter report hidden until validation passes.,786752bd1543aaf191052edc9b79237d74ec618e14236ff26087b217b7eca2e3
 guidelines/CODING_GUIDELINES.html,checked,Identify ownership requirements and quality checks.,239ebeea1105a58b80d562e6fdb97dd552364f4f943fc1d3dfec2c4e53a927b5
 guidelines/THREAT_MODEL.html,checked,Map risks to automated security checks.,8240f206894624e7e2508adb466425096f93993322b4503112728d8b1cddb34c
-guides/building-from-source.html,checked,Check the Rust and wasm-bindgen versions and all three tool builds.,98ce1a4542e98fd3a68a311bba03003c2b790ed9cb9d0957b4e2ea75ccb59a28
+guides/building-from-source.html,checked,Check the Rust and wasm-bindgen versions and all three tool builds.,513adb9e3341426118a01cdbcc66501471523860d3d872c1a2a3a6f617cdd947
 guides/cli-reference.html,checked,Check the command groups and choose valid levels and version arguments.,7aacb2494b995bd28a08cb74831ca23d5efdcca3991949859d00a534516f7496
 guides/concurrency-models.html,checked,Explain invariants and required tools before running model checks.,27d4927487ea177dcf5d0ebe1d64d39471a156e173f76bfcf73fc6dae3abd1bf
 guides/config-manifest.html,checked,Check HTTP body and stream defaults against the configuration command.,13f9a08c39324a66f54977c08fbfc5d49bacfdb04c3dea7bdab1c3649d02c126
@@ -53,7 +53,7 @@ guides/production-readiness.html,checked,"Reviewed production readiness, resilie
 guides/security-regression-tests.html,checked,Build the selected compiler before running the security suite.,b126bb7fe8431b0ba111bd539426999f26100ac70c49300daf94764402e645a0
 guides/stdlib-reference.html,checked,Verified fixed-point group totals and rejection of the second input row.,00e07f05c70a7d2a0533ab30384160c3beecd8a8dbc18267f7785a931ae4ad1e
 guides/targets-and-os.html,checked,Distinguish target flags from host requirements.,5eba0bda9659e3d41aa38f7ab8b4a76598774f215e33d669dc99c369891f14b6
-guides/taskfile-runner.html,checked,"Verified 1:1 Taskfile v3 runner, go-task benchmark table, and <=120s release SLA.",850fd257242d284f3ae97514d7ef0eefb4b76b2c410973955118fdd85abde234
+guides/taskfile-runner.html,checked,Check matching task outputs and separate testing time from the 120-second publishing deadline.,9cc0309360a41ac4efd6b7c8c1e887506257d07eb32fcfc81d8b412125f0086b
 guides/typed-csv.html,checked,Change a count and verify field completion and binding spans after edits and undo.,4ce0ac4247dc258522d6aa6c1bcf0c7ffd882c3f8656be12db30bd88b9c0faee
 guides/types-and-conversions.html,checked,Checked invoice rejection and replayed structured identifiers,98a319e0194e63f9ceefa98f55ce1775166abe1e63b7642bd7c04533cb5f32eb
 hopf-loom.html,checked,Separate the rings and check the link count before exporting the mesh.,a0fba44dee62c0acd48c53216db275357dbb37b2a78487ee29404e3b7d116bee

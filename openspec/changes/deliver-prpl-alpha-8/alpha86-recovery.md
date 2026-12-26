@@ -133,3 +133,23 @@ Keep stale packages out of dist. The old 0dffcc62 package was moved into the aud
 
 The immutable release rehearsal, mutation report and public verification remain separate gates.
 A passing local test cannot authorize a missing gate. Do not publish until the complete run succeeds.
+
+## Follow-up to 6d3f75e2
+
+The actual root task failed before mutation testing. A text key used integer indexing in the native runner.
+The packaged tests had no root environment. Reproduced F003 at line 283 with a nested task and the
+root environment. The runner now uses board lookup and quotes each shell assignment. A nested override
+retained its literal dollar sign and apostrophes. A failed command still exits unsuccessfully.
+The corrected runner rejected a dirty checkout in preflight. The review caught a changed example while
+the site copy was being rebuilt. Repeat the complete review after synchronizing them.
+
+The updated Linux archive pair supersedes the earlier packaging result. Both have SHA-256
+`6c600c3d635ab5c82884d4325c8bb5e3e3aabd575a79ed0ee16a8e299a033d25`.
+The included prpl-task and the runner used for measurement both have SHA-256
+`daa6f7c8c17a9f2fa00b7d6f1a2ae16289b0320b27994ba1a33d0d88a13e6b96`.
+Five task delivery checks passed, including rejection of a different executable.
+Both runners used isolated caches. Each listed the same three task names, ran all 50 initial tasks,
+repeated no work on a hit, ran only task 7 after input 7 changed and returned 16 distinct worker messages.
+All warmups and 120 timed runs checked outputs. Listing compares task names only.
+The samples and peak process RSS are in [the runner comparison](../../../benchmarks/prpl_task/taskfile_bench.json).
+These measurements do not establish parity for the full Taskfile language or total parallel memory use.

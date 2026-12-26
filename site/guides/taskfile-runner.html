@@ -143,30 +143,34 @@
 <p>PRPL ships <code>prpl-task</code>, a native <code>Taskfile.yml</code> v3 task runner written in pure PRPL.</p>
 <p>It reads standard <code>Taskfile.yml</code> files and runs parallel dependencies with checksum caching.</p>
 <h2 id="1-run-your-first-taskfile-yml">1. Run Your First <code>Taskfile.yml</code></h2>
-<p>List available tasks or run the default target with a hard time limit.</p>
+<p>List available tasks or run the default target and check elapsed time.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span>-task <span class="tok-op">-t</span> examples/prpl_task/Taskfile.yml <span class="tok-op">--list</span>
 <span class="tok-kw">prpl</span>-task <span class="tok-op">-t</span> examples/prpl_task/Taskfile.yml <span class="tok-op">--sla</span> 5</code></pre></div>
-<p>Every <code>deps:</code> list runs concurrently across CPU cores using PRPL&#x27;s bounded <code>cap</code> scheduler.</p>
+<p>Plain dependency names can start separate processes. Structured dependencies use PRPL&#x27;s bounded scheduler.</p>
+<p>The general <code>--sla</code> flag checks elapsed time after commands finish.</p>
 <p>Unchanged tasks with <code>sources:</code> and <code>method: checksum</code> skip execution via SHA-256 receipts.</p>
 <h2 id="2-supported-taskfile-yml-v3-features">2. Supported <code>Taskfile.yml</code> v3 Features</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Area</th><th>Supported Keys and Flags</th></tr></thead><tbody><tr><td>Root schema</td><td><code>version: &#x27;3&#x27;</code>, <code>method</code> (<code>checksum</code>, <code>timestamp</code>, <code>none</code>), <code>silent</code>, <code>vars</code>, <code>env</code>, <code>dotenv</code>, <code>tasks</code></td></tr><tr><td>Task keys</td><td><code>desc</code>, <code>aliases</code>, <code>dir</code>, <code>env</code>, <code>vars</code>, <code>preconditions</code>, <code>status</code>, <code>sources</code>, <code>generates</code>, <code>deps</code>, <code>cmds</code>, <code>defer</code></td></tr><tr><td>Templating</td><td><code>{{.VAR}}</code> interpolation, dynamic <code>sh:</code> variables, <code>ref:</code> references, CLI <code>KEY=VALUE</code> overrides</td></tr><tr><td>CLI flags</td><td><code>-t/--taskfile</code>, <code>-d/--dir</code>, <code>-l/--list</code>, <code>-a/--list-all</code>, <code>-f/--force</code>, <code>-n/--dry</code>, <code>-y/--silent</code>, <code>-V/--version</code>, <code>--sla</code></td></tr></tbody></table></div>
-<h2 id="3-benchmark-prpl-task-vs-official-go-task-v3-42-1">3. Benchmark: <code>prpl-task</code> vs. Official <code>go-task</code> v3.42.1</h2>
-<p>Both binaries ran on identical <code>Taskfile.yml</code> v3 workloads on Linux x86-64.</p>
-<p>Timings measure median wall-clock time. Memory measures Peak RSS via <code>/usr/bin/time -v</code>.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Workload</th><th><code>prpl-task</code> (PRPL)</th><th><code>go-task</code> v3.42.1</th><th>Advantage</th></tr></thead><tbody><tr><td>Stripped binary size</td><td><strong>504 KiB</strong></td><td>15.94 MiB</td><td><strong>32.4× smaller</strong></td></tr><tr><td>Cold-start CLI (<code>--list</code>, 30 runs)</td><td><strong>0.52 ms</strong> · <strong>0.31 MiB</strong></td><td>13.09 ms · 19.34 MiB</td><td><strong>25.2× faster · 62.4× less RAM</strong></td></tr><tr><td>50-task checksum cache hit</td><td><strong>3.13 ms</strong> · <strong>0.69 MiB</strong></td><td>50.77 ms · 26.44 MiB</td><td><strong>16.2× faster · 38.3× less RAM</strong></td></tr><tr><td>16-way parallel DAG fan-out</td><td><strong>10.83 ms</strong> · <strong>1.77 MiB</strong></td><td>57.63 ms · 22.78 MiB</td><td><strong>5.3× faster · 12.9× less RAM</strong></td></tr></tbody></table></div>
-<p>Inspect the raw JSON receipt at <a href="../benchmarks/prpl_task/taskfile_bench.json">taskfile_bench.json</a>.</p>
-<p>Reproduce locally with <code>python3 -B benchmarks/prpl_task/run_bench.py</code>.</p>
-<h2 id="4-dogfooding-prpl-releases">4. Dogfooding PRPL Releases</h2>
-<p>PRPL releases itself using the root <code>Taskfile.yml</code> and <code>prpl-task</code>.</p>
-<p>Run the full idempotent release pipeline with a hard 120-second SLA:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span>-task release <span class="tok-op">--sla</span> 120
-<span class="tok-kw">prpl</span>-task release-publish <span class="tok-op">--sla</span> 120</code></pre></div>
-<p>All quality gates run in parallel with checksum caching.</p>
-<p>Deferred cleanup removes transient <code>/dev/shm/prpl-*</code> directories on both pass and fail.</p>
+<h2 id="3-compare-task-runners">3. Compare task runners</h2>
+<p>The <a href="../benchmarks.html#taskfile-bench">performance lab</a> shows median times from the <a href="../benchmarks/prpl_task/taskfile_bench.json">raw samples</a>.</p>
+<p>The comparison uses a stripped PRPL binary and the installed Go Task v3.42.1 binary on Linux x86-64.</p>
+<p>Each runner uses a separate directory. Both must list the same three tasks and produce all 16 worker messages.</p>
+<p>The cache test requires 50 initial outputs and no repeated work on a hit.</p>
+<p>Changing one file must rerun just its task. The next invocation must hit the cache again.</p>
+<p>Memory shows peak RSS from <code>/usr/bin/time -v</code>. It does not sum concurrent child processes.</p>
+<p>Other release checks shared this host. These measurements depend on machine load.</p>
+<p>Run <code>python3 -B benchmarks/prpl_task/run_bench.py</code> with the candidate in <code>target/bin/prpl-task</code> and Go Task on PATH.</p>
+<h2 id="4-release-checks">4. Release checks</h2>
+<p>Run the complete local checks from clean main.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span>-task verify-all</code></pre></div>
+<p>A successful rehearsal records the exact candidate. Keep every check and measure testing separately.</p>
+<p>Only publish after approval for the release and temporary Pages worktree.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">PRPL_ALLOW_PAGES_WORKTREE=1 prpl-task release-publish <span class="tok-op">--sla</span> 120</code></pre></div>
+<p>The release supervisor stops late work and reserves time for cleanup within the 120-second limit.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/targets-and-os.html"><span class="dir">← Previous</span><span class="title">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</span></a><a class="next" href="../guides/typed-csv.html"><span class="dir">Next →</span><span class="title">Validate a CSV field</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-run-your-first-taskfile-yml">1. Run Your First Taskfile.yml</a></li><li class="lvl2"><a href="#2-supported-taskfile-yml-v3-features">2. Supported Taskfile.yml v3 Features</a></li><li class="lvl2"><a href="#3-benchmark-prpl-task-vs-official-go-task-v3-42-1">3. Benchmark: prpl-task vs. Official go-task v3.42.1</a></li><li class="lvl2"><a href="#4-dogfooding-prpl-releases">4. Dogfooding PRPL Releases</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-run-your-first-taskfile-yml">1. Run Your First Taskfile.yml</a></li><li class="lvl2"><a href="#2-supported-taskfile-yml-v3-features">2. Supported Taskfile.yml v3 Features</a></li><li class="lvl2"><a href="#3-compare-task-runners">3. Compare task runners</a></li><li class="lvl2"><a href="#4-release-checks">4. Release checks</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
