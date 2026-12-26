@@ -1,0 +1,21 @@
+{
+  "executions": 1,
+  "inputs": {
+    "commit": "73b9d583871bbfa1be8f1c63c1c6e3a19ed38d19",
+    "index": "915c3e3946fc51ff31caac1447baec64e5af3d5824e11e14b03c46e0b3ad6df9",
+    "sources": "1e816bd34f970aa983b614720f899a1c34e95c5575e1160d184298bfbd307292",
+    "artifacts": "c09ac59ee44f7e091fc13548515917d33dab1131003bd72bfdb2b8417f7c8637",
+    "policy": "d3dbddb96ce1a57befb2fa8604a4834c37823423e6342804dd82353782d69950",
+    "command": [
+      "scripts/build_pages.py",
+      "--check-drift"
+    ],
+    "toolchain": {
+      "/usr/bin/python3.12": "665275d9e92ca17f6d04903b20c235ff1071d121c0a920ce1e08b6f234c7091a",
+      "git": "2aec6b5c6b431d8d8dee3ef02158dc01547392f57c6255a27c6d77ecacd2308a",
+      "python": "3.12.3 (main, Dec 15 2026, 18:28:39) [GCC 13.3.0]"
+    }
+  },
+  "exit": 0,
+  "result": "GitHub Pages site/ matches fresh build (0 drift, 0 broken links)."
+}

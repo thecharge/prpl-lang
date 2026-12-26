@@ -818,8 +818,8 @@ test `Embedded PWM Ramp in Bounded Arena` {
 }
 
 @stage(`book_score`)
+@allow_mutation(`sum integer values inside stage worker`)
 fn book_score_batch(values: int[]): int {
-    @allow_mutation(`sum integer values inside stage worker`)
     let mut sum = 0
     for v in values {
         sum += v

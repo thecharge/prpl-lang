@@ -187,9 +187,9 @@
     "id": "language/15-distributed-stages",
     "title": "Distributed Stage with Bounded Fallback",
     "summary": "# Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery\nScale from multi-core loops on one machine to multi-node TCP pipelines without changing business logic.\n\n## Distributed Primitives\n\n| Primitive | Purpose | Failure Handling |\n| :--- | :--- | :--- |\n| `for x in xs cap N` | Bounded M:N parallel loop on one host | Preserves input order and stops on fault |\n| `@stage` | Remote TCP RPC worker stage | Caller handles `NodeError` with `or` |\n| `@checkpoint` | Persists stage return values to JSON | Resume with `prpl resume state.json` |\n| `@span` | Emits linked OpenTelemetry traces | Connects coordinator and worker spans |\n\n## Step-by-Step: Combine Bounded `cap` and `@stage`\n1. Annotate remote work with `@stage` and handle failures with `or`.\n2. Run independent batches in parallel using `cap`.\n3. Serve any stage over TCP with `./app --serve-stage name --listen 127.0.0.1:9001`.",
-    "code": "@stage(`book_score`)\nfn book_score_batch(values: int[]): int {\n    @allow_mutation(`sum integer values inside stage worker`)\n    let mut sum = 0\n    for v in values {\n        sum += v\n    }\n    return sum\n}\n\ntest `Distributed Stage with Bounded Fallback` {\n    let batches = [[10, 20, 30], [40, 50], [60, 70, 80]]\n    let scores = for b in batches cap 2 {\n        yield book_score_batch(b) or 0\n    }\n    let total = scores[0] + scores[1] + scores[2]\n    assert(total == 360, `distributed stage sums all three batches`)\n    print(`stage_total={total}`)\n}",
+    "code": "@stage(`book_score`)\n@allow_mutation(`sum integer values inside stage worker`)\nfn book_score_batch(values: int[]): int {\n    let mut sum = 0\n    for v in values {\n        sum += v\n    }\n    return sum\n}\n\ntest `Distributed Stage with Bounded Fallback` {\n    let batches = [[10, 20, 30], [40, 50], [60, 70, 80]]\n    let scores = for b in batches cap 2 {\n        yield book_score_batch(b) or 0\n    }\n    let total = scores[0] + scores[1] + scores[2]\n    assert(total == 360, `distributed stage sums all three batches`)\n    print(`stage_total={total}`)\n}",
     "output": "stage_total=360\n",
-    "fingerprint": "a276aaa89d02"
+    "fingerprint": "f03fde5fdf36"
   },
   {
     "id": "language/16-native-algorithms",

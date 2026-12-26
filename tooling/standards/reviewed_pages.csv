@@ -81,9 +81,9 @@ language/11-proofs-and-targets.html,checked,State proof limits and the source di
 language/12-http-services.html,checked,"Verified Chapter 12 HTTP route decorators, SSE, and stream recipe",61fc8d60f09970430c04d260dac62fe1f5a1d10f3137afdaf83b2109752f448c
 language/13-gpu-kernels.html,checked,Verified @gpu SAXPY E2E doc test and SPIR-V/PTX/ROCm/WGSL flags.,d7d3dc266666f2ec5200d85a59cf49bf3f6161fefa3c4811835dc9155fd5b0bc
 language/14-embedded-mcus.html,checked,Verified bounded 64 KiB arena PWM ramp E2E doc test and MCU targets.,c7fb620cd47cbdbc2ab1b6f48d7536555d535e54fc49176f6782795c2bfb7a42
-language/15-distributed-stages.html,checked,Verified @stage and cap parallel fallback E2E doc test.,11caa57617870191443a84131bd26d80b330f6c0658d74a91543a8f3f4449ea5
+language/15-distributed-stages.html,checked,Verified @stage and cap parallel fallback E2E doc test.,ffc572c48b87a49f18c7afbc2426547d8750ac2c08b0b6db029b4e22c79bb68c
 language/16-native-algorithms.html,checked,Verified std/sort radix_parallel and std/search eytzinger E2E doc test.,ea2669c6e500db55ec1904c37a9fea69e456ff4974255476705f5a5cb087450b
-language/book.html,checked,Regenerate the combined chapters from passing lesson tests.,4e6d15605fb6666d4071f76c360a7ef17bf9335bc79265748ff80c900bd36b1c
+language/book.html,checked,Regenerate the combined chapters from passing lesson tests.,686630ef71400d2ab40b7a652bf022a5dc671a50399dc3a18141892ee928c759
 language/index.html,checked,Follow the numbered lessons and check each chapter label.,2dfcf717403abb29d8156eb5bb2dc15937f13356c5d04b5c842a2f033a69ae5b
 opentui-rune.html,checked,Reviewed live WASM OpenTUI and Rune pure-PRPL adapter page.,3b80510b747d4faf1d3941e7510b0621812852ee667081c63bd95d98081008a2
 pulse.html,checked,Reviewed PRPL Pulse live WASM monitor and benchmark page.,759427b3a8becf06484b89d696e07419cda90c4d3097c73f9413c5e362e37f7d

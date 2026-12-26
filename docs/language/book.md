@@ -961,8 +961,8 @@ Scale from multi-core loops on one machine to multi-node TCP pipelines without c
 
 ```prpl
 @stage(`book_score`)
+@allow_mutation(`sum integer values inside stage worker`)
 fn book_score_batch(values: int[]): int {
-    @allow_mutation(`sum integer values inside stage worker`)
     let mut sum = 0
     for v in values {
         sum += v
@@ -987,7 +987,7 @@ Output:
 stage_total=360
 ```
 
-Verified test: `Distributed Stage with Bounded Fallback` (`a276aaa89d02`).
+Verified test: `Distributed Stage with Bounded Fallback` (`f03fde5fdf36`).
 
 # Chapter 16: Native `std/sort` and `std/search` Algorithms
 Use built-in cache-friendly sorting and searching compiled directly to native C11 and SIMD loops.

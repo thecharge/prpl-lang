@@ -148,9 +148,9 @@
 <li>Run independent batches in parallel using <code>cap</code>.</li>
 <li>Serve any stage over TCP with <code>./app --serve-stage name --listen 127.0.0.1:9001</code>.</li>
 </ol>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWdlKGBib29rX3Njb3JlYCkKZm4gYm9va19zY29yZV9iYXRjaCh2YWx1ZXM6IGludFtdKTogaW50IHsKICAgIEBhbGxvd19tdXRhdGlvbihgc3VtIGludGVnZXIgdmFsdWVzIGluc2lkZSBzdGFnZSB3b3JrZXJgKQogICAgbGV0IG11dCBzdW0gPSAwCiAgICBmb3IgdiBpbiB2YWx1ZXMgewogICAgICAgIHN1bSArPSB2CiAgICB9CiAgICByZXR1cm4gc3VtCn0KCnRlc3QgYERpc3RyaWJ1dGVkIFN0YWdlIHdpdGggQm91bmRlZCBGYWxsYmFja2AgewogICAgbGV0IGJhdGNoZXMgPSBbWzEwLCAyMCwgMzBdLCBbNDAsIDUwXSwgWzYwLCA3MCwgODBdXQogICAgbGV0IHNjb3JlcyA9IGZvciBiIGluIGJhdGNoZXMgY2FwIDIgewogICAgICAgIHlpZWxkIGJvb2tfc2NvcmVfYmF0Y2goYikgb3IgMAogICAgfQogICAgbGV0IHRvdGFsID0gc2NvcmVzWzBdICsgc2NvcmVzWzFdICsgc2NvcmVzWzJdCiAgICBhc3NlcnQodG90YWwgPT0gMzYwLCBgZGlzdHJpYnV0ZWQgc3RhZ2Ugc3VtcyBhbGwgdGhyZWUgYmF0Y2hlc2ApCiAgICBwcmludChgc3RhZ2VfdG90YWw9e3RvdGFsfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@stage</span>(<span class="tok-str">`book_score`</span>)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWdlKGBib29rX3Njb3JlYCkKQGFsbG93X211dGF0aW9uKGBzdW0gaW50ZWdlciB2YWx1ZXMgaW5zaWRlIHN0YWdlIHdvcmtlcmApCmZuIGJvb2tfc2NvcmVfYmF0Y2godmFsdWVzOiBpbnRbXSk6IGludCB7CiAgICBsZXQgbXV0IHN1bSA9IDAKICAgIGZvciB2IGluIHZhbHVlcyB7CiAgICAgICAgc3VtICs9IHYKICAgIH0KICAgIHJldHVybiBzdW0KfQoKdGVzdCBgRGlzdHJpYnV0ZWQgU3RhZ2Ugd2l0aCBCb3VuZGVkIEZhbGxiYWNrYCB7CiAgICBsZXQgYmF0Y2hlcyA9IFtbMTAsIDIwLCAzMF0sIFs0MCwgNTBdLCBbNjAsIDcwLCA4MF1dCiAgICBsZXQgc2NvcmVzID0gZm9yIGIgaW4gYmF0Y2hlcyBjYXAgMiB7CiAgICAgICAgeWllbGQgYm9va19zY29yZV9iYXRjaChiKSBvciAwCiAgICB9CiAgICBsZXQgdG90YWwgPSBzY29yZXNbMF0gKyBzY29yZXNbMV0gKyBzY29yZXNbMl0KICAgIGFzc2VydCh0b3RhbCA9PSAzNjAsIGBkaXN0cmlidXRlZCBzdGFnZSBzdW1zIGFsbCB0aHJlZSBiYXRjaGVzYCkKICAgIHByaW50KGBzdGFnZV90b3RhbD17dG90YWx9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@stage</span>(<span class="tok-str">`book_score`</span>)
+<span class="tok-dec">@allow_mutation</span>(<span class="tok-str">`sum integer values inside stage worker`</span>)
 <span class="tok-kw">fn</span> book_score_batch(values: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span> {
-    <span class="tok-dec">@allow_mutation</span>(<span class="tok-str">`sum integer values inside stage worker`</span>)
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> sum <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> v <span class="tok-kw">in</span> values {
         sum <span class="tok-op">+</span><span class="tok-op">=</span> v
@@ -169,7 +169,7 @@
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">stage_total=360</code></pre></div>
-<p>Verified test: <code>Distributed Stage with Bounded Fallback</code> (<code>a276aaa89d02</code>).</p>
+<p>Verified test: <code>Distributed Stage with Bounded Fallback</code> (<code>f03fde5fdf36</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/14-embedded-mcus.html"><span class="dir">← Previous</span><span class="title">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</span></a><a class="next" href="../language/16-native-algorithms.html"><span class="dir">Next →</span><span class="title">Chapter 16: Native std/sort and std/search Algorithms</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
