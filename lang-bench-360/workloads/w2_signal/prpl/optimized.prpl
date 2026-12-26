@@ -22,8 +22,7 @@ fn hex64(v: int): text {
 }
 
 fn ashr3(diff: int): int {
-    if diff >= 0 { return bits.shr(diff, 3) }
-    return bits.or(bits.shr(diff, 3), -2305843009213693952)
+    return bits.wrap_sub(bits.xor(bits.shr(diff, 3), 1152921504606846976), 1152921504606846976)
 }
 
 fn refill_tokens(cur: int, dt: int): int {
@@ -33,10 +32,11 @@ fn refill_tokens(cur: int, dt: int): int {
 }
 
 @allow_mutation(`fsm non-normal transition`)
-fn step_non_normal(mut meta: list < int >, mb: int, prev: int, is_anom: bool, tok: int): int {
+fn step_non_normal(mut meta: list < int >, mb: int, prev: int, is_anom: bool): int {
     if prev == 1 {
         if is_anom {
             meta[bits.or(mb, 6)] = 2
+            let tok = meta[bits.or(mb, 4)]
             if tok >= 10 {
                 meta[bits.or(mb, 4)] = bits.wrap_sub(tok, 10)
                 return 2
@@ -83,6 +83,10 @@ fn init_meta(mut meta: list < int >) {
     }
 }
 
+fn print_w2(n_events: int, alerts: int, suppressed: int, transitions: int, meta: list < int >, checksum: int) {
+    print(`W2 events={n_events} alerts={alerts} suppressed={suppressed} transitions={transitions} final_ema={sum_final_ema(meta)} checksum={hex64(checksum)}`)
+}
+
 @allow_mutation(`cache-aligned unboxed signal pipeline`)
 fn run_signal_opt(n_events: int) {
     let mut windows = fill(512, 0)
@@ -98,12 +102,11 @@ fn run_signal_opt(n_events: int) {
         let sid = bits.and(bits.shr(rng, 32), 15)
         let mb = bits.shl(sid, 3)
         let val = calc_val(rng, i)
-        let dt = bits.wrap_sub(bits.shl(i, 1), meta[bits.or(mb, 5)])
-        let mut tok = meta[bits.or(mb, 4)]
+        let ts = bits.shl(i, 1)
+        let dt = bits.wrap_sub(ts, meta[bits.or(mb, 5)])
         if dt >= 20 {
-            tok = refill_tokens(tok, dt)
-            meta[bits.or(mb, 4)] = tok
-            meta[bits.or(mb, 5)] = bits.shl(i, 1)
+            meta[bits.or(mb, 4)] = refill_tokens(meta[bits.or(mb, 4)], dt)
+            meta[bits.or(mb, 5)] = ts
         }
         let widx = bits.and(meta[bits.or(mb, 1)], 31)
         let woff = bits.or(bits.shl(sid, 5), widx)
@@ -121,7 +124,8 @@ fn run_signal_opt(n_events: int) {
         windows[woff] = val
         meta[mb] = ws
         meta[bits.or(mb, 1)] = bits.and(bits.wrap_add(widx, 1), 31)
-        let new_ema = bits.wrap_add(meta[bits.or(mb, 3)], ashr3(bits.wrap_sub(bits.shl(val, 16), meta[bits.or(mb, 3)])))
+        let ema_prev = meta[bits.or(mb, 3)]
+        let new_ema = bits.wrap_add(ema_prev, ashr3(bits.wrap_sub(bits.shl(val, 16), ema_prev)))
         meta[bits.or(mb, 3)] = new_ema
         let ema_int = bits.shr(new_ema, 16)
         let prev = meta[bits.or(mb, 6)]
@@ -132,7 +136,7 @@ fn run_signal_opt(n_events: int) {
                 transitions = bits.wrap_add(transitions, 1)
             }
         } else {
-            let ev = step_non_normal(meta, mb, prev, anom, tok)
+            let ev = step_non_normal(meta, mb, prev, anom)
             if ev > 0 { transitions = bits.wrap_add(transitions, 1) }
             if ev == 2 {
                 alerts = bits.wrap_add(alerts, 1)
@@ -140,7 +144,7 @@ fn run_signal_opt(n_events: int) {
             } else if ev == 3 { suppressed = bits.wrap_add(suppressed, 1) }
         }
     }
-    print(`W2 events={n_events} alerts={alerts} suppressed={suppressed} transitions={transitions} final_ema={sum_final_ema(meta)} checksum={hex64(checksum)}`)
+    print_w2(n_events, alerts, suppressed, transitions, meta, checksum)
 }
 
 @allow_mutation(`cli arg parse`)

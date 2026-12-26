@@ -1,17 +1,18 @@
-// Keep the full rerank window on every shard. Split the remaining beam by
-// the square root of the shard count to allow for uneven neighborhoods.
+// Keep the full requested beam on each shard up to 128 so sharding does not
+// erode Recall@10 compared to a single-segment graph at the same ef.
 fn segment_width(requested: int, budget: int, lanes: int): int {
     if lanes <= 1 { return requested }
-    let share = div(requested + lanes - 1, lanes) * 3
-    if share < 24 { return 24 }
+    if requested <= 128 { return requested }
+    let share = div(requested * 3 + 3, 4)
+    if share < 128 { return 128 }
     if share > requested { return requested }
     return share
 }
 
 fn segment_construction(requested: int, m: int, lanes: int): int {
     if lanes <= 1 { return requested }
-    let share = div(requested + lanes - 1, lanes)
-    let floor = m * 2
+    let share = div(requested + 1, 2)
+    let floor = m * 3
     if share < floor { return floor }
     if share > requested { return requested }
     return share
@@ -19,8 +20,8 @@ fn segment_construction(requested: int, m: int, lanes: int): int {
 
 fn segment_budget(budget: int, lanes: int): int {
     if lanes <= 1 { return budget }
-    let share = div(budget + lanes - 1, lanes) * 2
-    if share < 16 { return 16 }
+    let share = div(budget + lanes - 1, lanes) * 3
+    if share < 24 { return 24 }
     if share > budget { return budget }
     return share
 }

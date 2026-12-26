@@ -50,6 +50,10 @@
 <li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
 <li><a href="language/book.html">Complete Single-Page Book</a></li>
 </ul></details>
 <details class="nav-group">
@@ -136,40 +140,65 @@
       <div class="breadcrumbs"><a href="index.html">PRPL</a> / <a href="docs.html">Guides</a> / <strong>Guides by task</strong></div>
 
     <h1>Guides by task</h1>
-    <p>Choose what you want to build. For a first run, start with the
+    <p>Explore PRPL's core strengths and task-focused guides. For a first run, start with the
     <a href="README.html">installation and greeting lesson</a>.</p>
+
+    <h2 id="core-strengths">Core strengths</h2>
+    <div class="cards">
+      <a class="card" href="language/13-gpu-kernels.html">
+        <span class="eyebrow">GPU Compute · Chapter 13</span>
+        <h3>GPU Kernels (CUDA, ROCm, SPIR-V, WGSL)</h3>
+        <p>Write <code>@gpu</code> kernels once and compile to PTX, ROCm, SPIR-V, or WGSL without rewriting code.</p>
+      </a>
+      <a class="card" href="language/14-embedded-mcus.html">
+        <span class="eyebrow">Bare-Metal · Chapter 14</span>
+        <h3>Embedded MCUs &amp; Static Arenas</h3>
+        <p>Target STM32, ESP32-C3/C6/C61, RP2040, and CH32V003 in 2 KiB RAM with zero GC.</p>
+      </a>
+      <a class="card" href="language/15-distributed-stages.html">
+        <span class="eyebrow">Distributed · Chapter 15</span>
+        <h3>Multi-Node <code>@stage</code> &amp; <code>@checkpoint</code></h3>
+        <p>Scale from <code>cap</code> parallel loops to multi-node TCP workers with resumable checkpoints.</p>
+      </a>
+      <a class="card" href="language/11-proofs-and-targets.html">
+        <span class="eyebrow">Formal Safety · Chapter 11</span>
+        <h3>Z3 Formal Proofs &amp; SI Physical Units</h3>
+        <p>Prove numeric invariants at compile time and prevent unit mismatch bugs before code runs.</p>
+      </a>
+      <a class="card" href="guides/memory-and-cluster.html">
+        <span class="eyebrow">Zero-GC RAM · Guide</span>
+        <h3>Bounded Memory Arenas &amp; MVCC Board</h3>
+        <p>Enforce hard <code>mem.limit</code> budgets with tree, slab, or heap engines and lock-free state sharing.</p>
+      </a>
+      <a class="card" href="language/16-native-algorithms.html">
+        <span class="eyebrow">Native Speed · Chapter 16</span>
+        <h3>Built-In <code>std/sort</code> &amp; <code>std/search</code></h3>
+        <p>Use parallel MSD+LSD radix sort, Eytzinger layouts, and static B-trees compiled to native C11.</p>
+      </a>
+    </div>
 
     <h2 id="getting-started">Build a tool</h2>
     <div class="cards">
       <a class="card" href="guides/http-services.html">
-        <h3>Web</h3><p>Send a search request from a browser. Validate the page size on the server and repair a rejected request.</p>
+        <h3>Web &amp; OpenAPI</h3><p>Build typed HTTP servers with <code>@validate</code>, middleware, TLS, and SSE streams.</p>
       </a>
       <a class="card" href="guides/typed-csv.html">
         <h3>Read a CSV file</h3><p>Turn fields into a typed record. Locate a bad value and correct it.</p>
       </a>
       <a class="card" href="guides/ffi-and-interop.html">
-        <h3>Share an array</h3><p>Pass data between PRPL and a host application. Check the buffer lifetime.</p>
+        <h3>Share an array (FFI)</h3><p>Pass data between PRPL and a C or host application with checked buffer lifetimes.</p>
       </a>
     </div>
     <h2 id="guides-and-reference">Run and inspect a program</h2>
     <div class="cards">
       <a class="card" href="guides/observability-otel.html">
-        <h3>Trace a request</h3><p>Compare the spans from the VM and a compiled executable.</p>
-      </a>
-      <a class="card" href="guides/memory-and-cluster.html">
-        <h3>Limit memory use</h3><p>Choose a memory engine and set a budget.</p>
+        <h3>Trace a request (OTel)</h3><p>Inspect linked OpenTelemetry spans across local runs and distributed workers.</p>
       </a>
       <a class="card" href="guides/editors-and-lsp.html">
-        <h3>Set up an editor</h3><p>Connect your editor to the language server.</p>
+        <h3>Set up an editor (LSP)</h3><p>Connect VS Code, Neovim, or Zed to the built-in language server.</p>
       </a>
-    </div>
-    <h2 id="architecture-and-specs">Choose a target</h2>
-    <div class="cards">
       <a class="card" href="guides/targets-and-os.html">
-        <h3>Desktop and server</h3><p>Check which targets you can build and run.</p>
-      </a>
-      <a class="card" href="guides/gpu-and-embedded.html">
-        <h3>GPU and embedded</h3><p>Inspect a shader or build a board object. See which checks need hardware.</p>
+        <h3>Desktop, Server &amp; WASM</h3><p>Cross-compile native Linux, macOS, Windows, and browser WebAssembly targets.</p>
       </a>
     </div>
     <p><a href="ide/#project=starter">Open the starter in the editor</a>.
@@ -323,7 +352,7 @@
       <nav class="pager" aria-label="Topic navigation"><div></div><a class="next" href="guides/building-from-source.html"><span class="dir">Next →</span><span class="title">Building PRPL From Source</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#getting-started">Build a tool</a></li><li class="lvl2"><a href="#guides-and-reference">Run and inspect a program</a></li><li class="lvl2"><a href="#architecture-and-specs">Choose a target</a></li><li class="lvl2"><a href="#starter-heading">Run your first program</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#core-strengths">Core strengths</a></li><li class="lvl2"><a href="#getting-started">Build a tool</a></li><li class="lvl2"><a href="#guides-and-reference">Run and inspect a program</a></li><li class="lvl2"><a href="#starter-heading">Run your first program</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
   <script src="assets/explore.js" defer></script>

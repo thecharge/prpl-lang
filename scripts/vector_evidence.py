@@ -5,7 +5,7 @@ import json
 import math
 
 
-ALPHA8_DIGEST = "88a298160861ab0dec48163f52dab7efb183b6c3f2be150a8d80f2b2c0de063b"
+ALPHA8_DIGEST = "df24f8ed1cb5a2bd47cc7eddcc6c33f8c97ec95c7ed3c12c7c53f81e094e8ff5"
 
 
 def reviewed_comparison(folder):

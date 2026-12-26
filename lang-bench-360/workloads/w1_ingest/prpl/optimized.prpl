@@ -69,7 +69,6 @@ fn ingest_shard(path: text, shard: int, total_shards: int): list < int > {
         let n = text.byte_len(line)
         if n < 40 || text.byte_at(line, 0) != 123 { skip }
         total = total + 1
-        let ts = parse_int_at(line, 6, n)
         let p1 = skip_digits(line, 6, n) + 8
         let svc_len = match_svc_len(line, p1)
         if svc_len == 0 { skip }
@@ -79,6 +78,7 @@ fn ingest_shard(path: text, shard: int, total_shards: int): list < int > {
         let p3 = p2 + lvl_len + 7
         let lat = parse_int_at(line, p3, n)
         if lat >= 250 {
+            let ts = parse_int_at(line, 6, n)
             let bytes = parse_int_at(line, skip_digits(line, p3, n) + 9, n)
             matched = matched + 1
             sum_lat = sum_lat + lat
@@ -90,10 +90,10 @@ fn ingest_shard(path: text, shard: int, total_shards: int): list < int > {
     return [total, matched, sum_lat, max_lat, sum_bytes, hash]
 }
 
-@allow_mutation(`merge 8 parallel shards`)
+@allow_mutation(`merge 16 parallel shards`)
 fn run_ingest_fast(path: text) {
-    let shards = for tid in 0..8 cap 8 {
-        yield ingest_shard(path, tid, 8)
+    let shards = for tid in 0..16 cap 16 {
+        yield ingest_shard(path, tid, 16)
     }
     let mut total = 0
     let mut matched = 0

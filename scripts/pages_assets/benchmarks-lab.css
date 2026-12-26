@@ -40,6 +40,142 @@
   max-width: 66ch;
 }
 
+.lab-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 0.65rem;
+  margin: 0.95rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lab-kpi-grid > li {
+  margin: 0;
+  padding: 0;
+  display: flex;
+}
+
+.lab-kpi-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.72rem 0.85rem;
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  color: var(--c-ink);
+  transition: border-color var(--duration-fast) ease, transform var(--duration-fast) ease;
+}
+
+.lab-kpi-card:hover,
+.lab-kpi-card:focus-visible {
+  border-color: var(--c-accent);
+  transform: translateY(-1px);
+}
+
+.lab-kpi-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--c-muted);
+}
+
+.lab-kpi-val {
+  font-family: var(--font-mono);
+  font-size: 1.18rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-accent);
+  line-height: 1.25;
+}
+
+.lab-kpi-sub {
+  font-size: 0.78rem;
+  color: var(--c-muted);
+}
+
+.lb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.lb-head h2 {
+  margin: 0 0 0.25rem;
+}
+
+.lb-head p {
+  margin: 0;
+  color: var(--c-muted);
+}
+
+.lb-ref-card {
+  border-left: 3px solid var(--c-accent);
+}
+
+.lb-ref-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.lb-ref-actions a {
+  text-decoration: none;
+}
+
+.lb-ref-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.55rem;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lb-ref-stats li {
+  padding: 0.5rem 0.72rem;
+  background: var(--c-surface);
+  border: 1px solid var(--c-raised);
+  border-radius: var(--radius-xs);
+  font-size: 0.84rem;
+  color: var(--c-muted);
+}
+
+.lb-ref-stats strong {
+  color: var(--c-ink);
+}
+
+.lb-ref-stats span {
+  font-family: var(--font-mono);
+  color: var(--c-accent);
+  font-weight: 600;
+}
+
+.lab-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.lab-workbench details.bench-disclosure[hidden] {
+  display: none;
+}
+
+.lab-workbench details.bench-disclosure > section.bench-panel {
+  border: 0;
+  padding: 0.5rem 0 0;
+  margin: 0;
+  background: transparent;
+}
+
 .lab-links {
   position: sticky;
   top: 0.45rem;

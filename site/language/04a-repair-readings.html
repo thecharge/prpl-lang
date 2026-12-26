@@ -50,6 +50,10 @@
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></details>
 <details class="nav-group">
@@ -134,7 +138,7 @@
     </aside>
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../language/index.html">Learn</a> / <strong>Repair one bad reading</strong></div>
-<h1 id="repair-one-bad-reading">Repair one bad reading</h1><nav aria-label="Chapter navigation" class="chapter-steps"><a href="01-hello-and-install.html" title="Chapter 1: Install and Hello World" aria-label="Chapter 1: Install and Hello World">01</a><a href="02-bindings-and-math.html" title="Chapter 2: Variables, Functions, Operators, and Checked Math" aria-label="Chapter 2: Variables, Functions, Operators, and Checked Math">02</a><a href="02a-permission-flags.html" title="Check file permissions" aria-label="Check file permissions">02a</a><a href="03-strings-and-text.html" title="Chapter 3: Unified Backtick Strings" aria-label="Chapter 3: Unified Backtick Strings">03</a><a href="04-slices-and-destructuring.html" title="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-label="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring">04</a><a href="04a-repair-readings.html" title="Repair one bad reading" aria-label="Repair one bad reading" aria-current="page">04a</a><a href="05-schemas-and-validation.html" title="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation" aria-label="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation">05</a><a href="05a-counter-keys.html" title="Choose keys for a report" aria-label="Choose keys for a report">05a</a><a href="06-errors-enums-and-is.html" title="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps" aria-label="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps">06</a><a href="07-memory-ring-and-board.html" title="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-label="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`">07</a><a href="07a-import-names.html" title="Give imports local names" aria-label="Give imports local names">07a</a><a href="08-cap-concurrency.html" title="Chapter 8: Run independent work with `cap`" aria-label="Chapter 8: Run independent work with `cap`">08</a><a href="09-streams-and-pipelines.html" title="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers" aria-label="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers">09</a><a href="10-physical-units.html" title="Chapter 10: Physical Units and Native `Decimal` Math" aria-label="Chapter 10: Physical Units and Native `Decimal` Math">10</a><a href="11-proofs-and-targets.html" title="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets" aria-label="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets">11</a><a href="12-http-services.html" title="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI" aria-label="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI">12</a></nav>
+<h1 id="repair-one-bad-reading">Repair one bad reading</h1><nav aria-label="Chapter navigation" class="chapter-steps"><a href="01-hello-and-install.html" title="Chapter 1: Install and Hello World" aria-label="Chapter 1: Install and Hello World">01</a><a href="02-bindings-and-math.html" title="Chapter 2: Variables, Functions, Operators, and Checked Math" aria-label="Chapter 2: Variables, Functions, Operators, and Checked Math">02</a><a href="02a-permission-flags.html" title="Check file permissions" aria-label="Check file permissions">02a</a><a href="03-strings-and-text.html" title="Chapter 3: Unified Backtick Strings" aria-label="Chapter 3: Unified Backtick Strings">03</a><a href="04-slices-and-destructuring.html" title="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-label="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring">04</a><a href="04a-repair-readings.html" title="Repair one bad reading" aria-label="Repair one bad reading" aria-current="page">04a</a><a href="05-schemas-and-validation.html" title="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation" aria-label="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation">05</a><a href="05a-counter-keys.html" title="Choose keys for a report" aria-label="Choose keys for a report">05a</a><a href="06-errors-enums-and-is.html" title="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps" aria-label="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps">06</a><a href="07-memory-ring-and-board.html" title="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-label="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`">07</a><a href="07a-import-names.html" title="Give imports local names" aria-label="Give imports local names">07a</a><a href="08-cap-concurrency.html" title="Chapter 8: Run independent work with `cap`" aria-label="Chapter 8: Run independent work with `cap`">08</a><a href="09-streams-and-pipelines.html" title="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers" aria-label="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers">09</a><a href="10-physical-units.html" title="Chapter 10: Physical Units and Native `Decimal` Math" aria-label="Chapter 10: Physical Units and Native `Decimal` Math">10</a><a href="11-proofs-and-targets.html" title="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets" aria-label="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets">11</a><a href="12-http-services.html" title="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI" aria-label="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI">12</a><a href="13-gpu-kernels.html" title="Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)" aria-label="Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)">13</a><a href="14-embedded-mcus.html" title="Chapter 14: Bare-Metal Embedded MCUs and Static Arenas" aria-label="Chapter 14: Bare-Metal Embedded MCUs and Static Arenas">14</a><a href="15-distributed-stages.html" title="Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery" aria-label="Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery">15</a><a href="16-native-algorithms.html" title="Chapter 16: Native `std/sort` and `std/search` Algorithms" aria-label="Chapter 16: Native `std/sort` and `std/search` Algorithms">16</a></nav>
 <p>The sensor reported 300 instead of 30. The third reading has index two because indexing starts at zero.</p>
 <p>Copy the two readings before it with <code>[..2]</code>. Resume at index three with <code>[3..]</code>.</p>
 <p>Spread both slices into a new list with the correction between them. The original stays available for comparison.</p>
@@ -185,7 +189,7 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
         <button type="button" class="ds-control primary" data-next>Next</button>
       </div>
       <output hidden aria-live="polite"></output>
-      <article data-case="2" data-stamp="729f62c6e1046fd13c4b56f0c66bf9cc0f6108de335ee44e367ae6e2ecb885c7">
+      <article data-case="2" data-stamp="6499841df001c9e61401bf56cd9a9ee876b1e9619068bc8722c7369884966b31">
     <h3>Replace index 2</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">let readings = [10, 20, 300, 40, 50]</span><span data-line="2">let index = 2</span><span data-line="3">let positions = [0, 1, 2, 3, 4]</span><span data-line="4">let before = readings[..index]</span><span data-line="5">print(positions[..index], before)</span><span data-line="6">let after = readings[index + 1..]</span><span data-line="7">print(positions[index + 1..], after)</span><span data-line="8">let repaired = [...before, 30, ...after]</span><span data-line="9">print(repaired)</span><span data-line="10">print(readings)</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -197,11 +201,11 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>3ab446b9eddc301e2b4d6c501d157dd969330eb819dddd010d6ab9b9f84c0586</dd>
-      <dt>Input revision SHA-256</dt><dd>1c226000ca6c904d9b180337c09aac280292f748e4d3ccc35de50ed021c57a29</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>416fd69b6e3c8b593b2bdcfff8460b2d100afad8e3eaec6d3e62c33a5da53359</dd></dl>
+      <dt>Input revision SHA-256</dt><dd>c836d8d1e8149ca043f39002a9e00f9c5d65bebf738a79e9d72781e564d7cc4a</dd>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>217d4d0ac2cd7fcca4ce06e1e2c5746e291f711e21ea1381a6daf221565cb5af</dd></dl>
     </details>
-    </article><article data-case="0" data-stamp="77d3f80288c6deec443c82d399eeaea76b4fe2e28726cce71c8efc83890343f1">
+    </article><article data-case="0" data-stamp="60987f6ae88ded121687346374703ebcc903d7364d7e2961418aa547746ac752">
     <h3>Replace index 0</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">let readings = [10, 20, 300, 40, 50]</span><span data-line="2">let index = 0</span><span data-line="3">let positions = [0, 1, 2, 3, 4]</span><span data-line="4">let before = readings[..index]</span><span data-line="5">print(positions[..index], before)</span><span data-line="6">let after = readings[index + 1..]</span><span data-line="7">print(positions[index + 1..], after)</span><span data-line="8">let repaired = [...before, 30, ...after]</span><span data-line="9">print(repaired)</span><span data-line="10">print(readings)</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -213,11 +217,11 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>196b20f0971b8d7c68e34f098d407c6441e322c993b2d62e2b2851184e334b5e</dd>
-      <dt>Input revision SHA-256</dt><dd>1c226000ca6c904d9b180337c09aac280292f748e4d3ccc35de50ed021c57a29</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>0e5feb5a7402df09db22a727b945768a0e986ad7708bcbafa6434154d2723e93</dd></dl>
+      <dt>Input revision SHA-256</dt><dd>c836d8d1e8149ca043f39002a9e00f9c5d65bebf738a79e9d72781e564d7cc4a</dd>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>0aaf1cdff9a88e24ab3c99c05f334962695b7f2381040a98e3b194d9d8357dbf</dd></dl>
     </details>
-    </article><article data-case="4" data-stamp="ba3e5038612fcae4e6c70e5b69d8299253eb767f2cf0e25c7cd067e8dc8b3538">
+    </article><article data-case="4" data-stamp="515c6377d72ae6da900ad03c99843f082c1d69abbae80332b3d6b74edf66e40e">
     <h3>Replace index 4</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">let readings = [10, 20, 300, 40, 50]</span><span data-line="2">let index = 4</span><span data-line="3">let positions = [0, 1, 2, 3, 4]</span><span data-line="4">let before = readings[..index]</span><span data-line="5">print(positions[..index], before)</span><span data-line="6">let after = readings[index + 1..]</span><span data-line="7">print(positions[index + 1..], after)</span><span data-line="8">let repaired = [...before, 30, ...after]</span><span data-line="9">print(repaired)</span><span data-line="10">print(readings)</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -229,9 +233,9 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>10f7ebff7015294e588aae6029feaef95743aa4250b9677a5740e3c39f84401d</dd>
-      <dt>Input revision SHA-256</dt><dd>1c226000ca6c904d9b180337c09aac280292f748e4d3ccc35de50ed021c57a29</dd>
-      <dt>Compiler SHA-256</dt><dd>e37fd06b280f9fdf19ef087d60b1f7b9e8c9d77814e832d769b54a59ad3d6e02</dd>
-      <dt>Program SHA-256</dt><dd>424c95242e69b846b682969d9d1bb6a181128b0d860b6bd739b0f44d2f7cb16b</dd></dl>
+      <dt>Input revision SHA-256</dt><dd>c836d8d1e8149ca043f39002a9e00f9c5d65bebf738a79e9d72781e564d7cc4a</dd>
+      <dt>Compiler SHA-256</dt><dd>3e5d207db512c8d4aea26954774084ecd0f0cace93f8f42bdba476fec9f7f343</dd>
+      <dt>Program SHA-256</dt><dd>e9a508f24730916e78c190663149d722e4a342cc56f00420f88b2088012ad70a</dd></dl>
     </details>
     </article>
     </section>

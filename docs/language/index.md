@@ -18,3 +18,7 @@
 - [Physical Units and Native Decimal Equations](10-physical-units.md).
 - [Formal Invariants and Verified Clamping](11-proofs-and-targets.md).
 - [HTTP Route Decorators, Health, Validation, and Streams](12-http-services.md).
+- [GPU SAXPY Compute Kernel](13-gpu-kernels.md).
+- [Embedded PWM Ramp in Bounded Arena](14-embedded-mcus.md).
+- [Distributed Stage with Bounded Fallback](15-distributed-stages.md).
+- [Native Parallel Radix Sort and Eytzinger Search](16-native-algorithms.md).

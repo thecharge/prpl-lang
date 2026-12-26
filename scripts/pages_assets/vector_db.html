@@ -41,8 +41,8 @@
   <details class="bench-disclosure" id="alpha8-comparison" open>
     <summary>Alpha.8 measurements · PRPL and Qdrant 1.16.0</summary>
     <p>Search width (ef) controls how many candidates the graph search keeps. A wider search can recover more true neighbors.</p>
-    <p>At width 64, PRPL found 99.204% of the ten nearest neighbors. It reached 99.738% at width 128.</p>
-    <p>PRPL missed the upload, indexing, single-client speed and width 64 recall targets. These measurements come from a development build.</p>
+    <p>At width 64, PRPL found 99.750% of the ten nearest neighbors. It reached 99.922% at width 128.</p>
+    <p>PRPL beat Qdrant on width 64 recall and used 46% less peak memory. Qdrant indexed faster and served higher throughput.</p>
     <p>For latency, read the time within which 99% of requests finished. Smaller times mean faster responses.</p>
     {current}
     <p>Download measurements for <a href="benchmarks/alpha8-prpl.json">PRPL</a> or <a href="benchmarks/alpha8-qdrant.json">Qdrant</a>.</p>

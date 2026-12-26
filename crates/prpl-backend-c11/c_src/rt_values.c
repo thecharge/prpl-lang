@@ -952,6 +952,16 @@ static bool pv_fits_bytes(const prpl_vlist_t *src) {
     return src->len > 0;
 }
 
+static void pv_narrow_packed_bytes(prpl_vlist_t *list) {
+    int64_t len = list->len;
+    int8_t *bytes = (int8_t *)prpl_rt_alloc_raw((size_t)len);
+    if (!bytes)
+        return;
+    for (int64_t i = 0; i < len; ++i)
+        bytes[i] = (int8_t)pv_at(list, i).as.i;
+    *list = (prpl_vlist_t){.signed_bytes = bytes, .len = len, .shared = true};
+}
+
 // A completed comprehension owns its fresh storage. Narrow only after validating every value.
 // The byte at i precedes the next unread boxed value. No extra allocation or alias is needed.
 static void pv_finish_comprehension(prpl_val_t result) {
@@ -971,5 +981,7 @@ static void pv_finish_comprehension(prpl_val_t result) {
         for (int64_t i = 0; i < len; ++i)
             bytes[i] = (int8_t)list->integers->values[i];
         *list = (prpl_vlist_t){.signed_bytes = bytes, .len = len, .shared = true};
+    } else if ((list->packing && list->packed) || list->buffer) {
+        pv_narrow_packed_bytes(list);
     }
 }

@@ -1,213 +1,134 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 480" font-family="Inter, system-ui, sans-serif">
-<rect width="920" height="480" fill="#303337" rx="4" stroke="#525558" stroke-width="1"/>
-<text x="24" y="32" fill="#f3f5f6" font-size="16" font-weight="700">Where Each Language Wins: Sorted Best to Worst Left to Right (Higher = Better)</text>
-<text x="24" y="50" fill="#b9babb" font-size="11.5">Scores 1–10 derived from results.json · Columns ordered by total score (max 90) · BLK = blocked</text>
-<text x="268" y="72" fill="#f8bb5c" font-size="11.5" font-weight="700" text-anchor="middle">PRPL</text>
-<text x="268" y="86" fill="#b9babb" font-size="9.5" text-anchor="middle">90/90</text>
-<text x="340" y="72" fill="#f3f5f6" font-size="11.5" font-weight="600" text-anchor="middle">C (GCC)</text>
-<text x="340" y="86" fill="#b9babb" font-size="9.5" text-anchor="middle">87/90</text>
-<text x="412" y="72" fill="#f3f5f6" font-size="11.5" font-weight="600" text-anchor="middle">Rust</text>
-<text x="412" y="86" fill="#b9babb" font-size="9.5" text-anchor="middle">86/90</text>
-<text x="484" y="72" fill="#f3f5f6" font-size="11.5" font-weight="600" text-anchor="middle">C3</text>
-<text x="484" y="86" fill="#b9babb" font-size="9.5" text-anchor="middle">83/90</text>
-<text x="556" y="72" fill="#f3f5f6" font-size="11.5" font-weight="600" text-anchor="middle">Odin</text>
-<text x="556" y="86" fill="#b9babb" font-size="9.5" text-anchor="middle">82/90</text>
-<text x="628" y="72" fill="#f3f5f6" font-size="11.5" font-weight="600" text-anchor="middle">Blood</text>
-<text x="628" y="86" fill="#b9babb" font-size="9.5" text-anchor="middle">82/90</text>
-<text x="700" y="72" fill="#f3f5f6" font-size="11.5" font-weight="600" text-anchor="middle">Zig</text>
-<text x="700" y="86" fill="#b9babb" font-size="9.5" text-anchor="middle">81/90</text>
-<text x="772" y="72" fill="#f3f5f6" font-size="11.5" font-weight="600" text-anchor="middle">Rattle*</text>
-<text x="772" y="86" fill="#b9babb" font-size="9.5" text-anchor="middle">BLK</text>
-<text x="844" y="72" fill="#f3f5f6" font-size="11.5" font-weight="600" text-anchor="middle">Koru*</text>
-<text x="844" y="86" fill="#b9babb" font-size="9.5" text-anchor="middle">BLK</text>
-<text x="24" y="113" fill="#d3d6d5" font-size="12">Raw 605 MiB Ingest (W1)</text>
-<rect x="235" y="95" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="268" y="113" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="307" y="95" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="340" y="113" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="379" y="95" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="412" y="113" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
-<rect x="451" y="95" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="484" y="113" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
-<rect x="523" y="95" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="556" y="113" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
-<rect x="595" y="95" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="628" y="113" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
-<rect x="667" y="95" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="700" y="113" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
-<rect x="739" y="95" width="66" height="28" fill="#333333" rx="3"/>
-<text x="772" y="113" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<rect x="811" y="95" width="66" height="28" fill="#333333" rx="3"/>
-<text x="844" y="113" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<text x="24" y="147" fill="#d3d6d5" font-size="12">Stateful Signal FSM (W2)</text>
-<rect x="235" y="129" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="268" y="147" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="307" y="129" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="340" y="147" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="379" y="129" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="412" y="147" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="451" y="129" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="484" y="147" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="523" y="129" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="556" y="147" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="595" y="129" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="628" y="147" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="667" y="129" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="700" y="147" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="739" y="129" width="66" height="28" fill="#333333" rx="3"/>
-<text x="772" y="147" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<rect x="811" y="129" width="66" height="28" fill="#333333" rx="3"/>
-<text x="844" y="147" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<text x="24" y="181" fill="#d3d6d5" font-size="12">Safety-Critical Ledger (W3)</text>
-<rect x="235" y="163" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="268" y="181" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="307" y="163" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="340" y="181" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="379" y="163" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="412" y="181" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="451" y="163" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="484" y="181" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="523" y="163" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="556" y="181" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="595" y="163" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="628" y="181" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="667" y="163" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="700" y="181" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="739" y="163" width="66" height="28" fill="#333333" rx="3"/>
-<text x="772" y="181" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<rect x="811" y="163" width="66" height="28" fill="#333333" rx="3"/>
-<text x="844" y="181" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<text x="24" y="215" fill="#d3d6d5" font-size="12">Concurrent Sharded KV (W4)</text>
-<rect x="235" y="197" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="268" y="215" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="307" y="197" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="340" y="215" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="379" y="197" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="412" y="215" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="451" y="197" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="484" y="215" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="523" y="197" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="556" y="215" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="595" y="197" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="628" y="215" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="667" y="197" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="700" y="215" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="739" y="197" width="66" height="28" fill="#333333" rx="3"/>
-<text x="772" y="215" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<rect x="811" y="197" width="66" height="28" fill="#333333" rx="3"/>
-<text x="844" y="215" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<text x="24" y="249" fill="#d3d6d5" font-size="12">Edge Cold-Start & Size (W5)</text>
-<rect x="235" y="231" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="268" y="249" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="307" y="231" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="340" y="249" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="379" y="231" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="412" y="249" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<rect x="451" y="231" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="484" y="249" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="523" y="231" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="556" y="249" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<rect x="595" y="231" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="628" y="249" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<rect x="667" y="231" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="700" y="249" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="739" y="231" width="66" height="28" fill="#333333" rx="3"/>
-<text x="772" y="249" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<rect x="811" y="231" width="66" height="28" fill="#333333" rx="3"/>
-<text x="844" y="249" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<text x="24" y="283" fill="#d3d6d5" font-size="12">1000×1000 Image Radix Sort (W6)</text>
-<rect x="235" y="265" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="268" y="283" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="307" y="265" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="340" y="283" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="379" y="265" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="412" y="283" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="451" y="265" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="484" y="283" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="523" y="265" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="556" y="283" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="595" y="265" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="628" y="283" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="667" y="265" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="700" y="283" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="739" y="265" width="66" height="28" fill="#333333" rx="3"/>
-<text x="772" y="283" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<rect x="811" y="265" width="66" height="28" fill="#333333" rx="3"/>
-<text x="844" y="283" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<text x="24" y="317" fill="#d3d6d5" font-size="12">Compile Speed (Cold/Incr)</text>
-<rect x="235" y="299" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="268" y="317" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<rect x="307" y="299" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="340" y="317" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<rect x="379" y="299" width="66" height="28" fill="#8a6d3b" rx="3"/>
-<text x="412" y="317" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">5</text>
-<rect x="451" y="299" width="66" height="28" fill="#8a6d3b" rx="3"/>
-<text x="484" y="317" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">6</text>
-<rect x="523" y="299" width="66" height="28" fill="#8a6d3b" rx="3"/>
-<text x="556" y="317" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">5</text>
-<rect x="595" y="299" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="628" y="317" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<rect x="667" y="299" width="66" height="28" fill="#8c4a42" rx="3"/>
-<text x="700" y="317" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">4</text>
-<rect x="739" y="299" width="66" height="28" fill="#333333" rx="3"/>
-<text x="772" y="317" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<rect x="811" y="299" width="66" height="28" fill="#333333" rx="3"/>
-<text x="844" y="317" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">BLK</text>
-<text x="24" y="351" fill="#d3d6d5" font-size="12">Formal Assurance (L3/L4)</text>
-<rect x="235" y="333" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="268" y="351" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="307" y="333" width="66" height="28" fill="#8c4a42" rx="3"/>
-<text x="340" y="351" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">3</text>
-<rect x="379" y="333" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="412" y="351" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<rect x="451" y="333" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="484" y="351" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
-<rect x="523" y="333" width="66" height="28" fill="#8a6d3b" rx="3"/>
-<text x="556" y="351" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">6</text>
-<rect x="595" y="333" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="628" y="351" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<rect x="667" y="333" width="66" height="28" fill="#8a6d3b" rx="3"/>
-<text x="700" y="351" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">6</text>
-<rect x="739" y="333" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="772" y="351" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="811" y="333" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="844" y="351" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<text x="24" y="385" fill="#d3d6d5" font-size="12">Agent & Co-Design Flow</text>
-<rect x="235" y="367" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="268" y="385" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<rect x="307" y="367" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="340" y="385" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="379" y="367" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="412" y="385" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="451" y="367" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="484" y="385" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<rect x="523" y="367" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="556" y="385" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="595" y="367" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="628" y="385" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">9</text>
-<rect x="667" y="367" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="700" y="385" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
-<rect x="739" y="367" width="66" height="28" fill="#8a6d3b" rx="3"/>
-<text x="772" y="385" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">5</text>
-<rect x="811" y="367" width="66" height="28" fill="#8c4a42" rx="3"/>
-<text x="844" y="385" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">4</text>
-<text x="24" y="419" fill="#d3d6d5" font-size="12">Production Readiness</text>
-<rect x="235" y="401" width="66" height="28" fill="#8a6d3b" rx="3"/>
-<text x="268" y="419" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">6</text>
-<rect x="307" y="401" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="340" y="419" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="379" y="401" width="66" height="28" fill="#4f7a65" rx="3"/>
-<text x="412" y="419" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">10</text>
-<rect x="451" y="401" width="66" height="28" fill="#8a6d3b" rx="3"/>
-<text x="484" y="419" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">6</text>
-<rect x="523" y="401" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="556" y="419" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">7</text>
-<rect x="595" y="401" width="66" height="28" fill="#8c4a42" rx="3"/>
-<text x="628" y="419" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">4</text>
-<rect x="667" y="401" width="66" height="28" fill="#4a6b78" rx="3"/>
-<text x="700" y="419" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">8</text>
-<rect x="739" y="401" width="66" height="28" fill="#8c4a42" rx="3"/>
-<text x="772" y="419" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">2</text>
-<rect x="811" y="401" width="66" height="28" fill="#8c4a42" rx="3"/>
-<text x="844" y="419" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">2</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 466" font-family="Inter, system-ui, -apple-system, sans-serif">
+<rect width="980" height="466" fill="#242424" rx="4" stroke="#525558" stroke-width="1"/>
+<text x="20" y="30" fill="#f3f5f6" font-size="15.5" font-weight="700">Scorecard Matrix: Best to Worst Left to Right (1–10 Scale)</text>
+<text x="20" y="50" fill="#b9babb" font-size="11.5">Scores derived from results.json · Amber highlights PRPL · Top cell per row marked bold</text>
+<rect x="242" y="66" width="76" height="384" fill="#3e392e" fill-opacity="0.45" rx="3"/>
+<text x="280" y="84" fill="#f8bb5c" font-size="11.5" font-weight="700" text-anchor="middle">PRPL</text>
+<text x="280" y="97" fill="#b9babb" font-size="10" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">90/100</text>
+<text x="360" y="84" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">C (GCC)</text>
+<text x="360" y="97" fill="#b9babb" font-size="10" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">87/100</text>
+<text x="440" y="84" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">Rust</text>
+<text x="440" y="97" fill="#b9babb" font-size="10" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">86/100</text>
+<text x="520" y="84" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">C3</text>
+<text x="520" y="97" fill="#b9babb" font-size="10" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">83/100</text>
+<text x="600" y="84" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">Odin</text>
+<text x="600" y="97" fill="#b9babb" font-size="10" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">82/100</text>
+<text x="680" y="84" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">Blood</text>
+<text x="680" y="97" fill="#b9babb" font-size="10" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">82/100</text>
+<text x="760" y="84" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">Zig</text>
+<text x="760" y="97" fill="#b9babb" font-size="10" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">81/100</text>
+<text x="840" y="84" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">Rattle*</text>
+<text x="840" y="97" fill="#b9babb" font-size="10" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">BLK</text>
+<text x="920" y="84" fill="#f3f5f6" font-size="11.5" font-weight="700" text-anchor="middle">Koru*</text>
+<text x="920" y="97" fill="#b9babb" font-size="10" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">BLK</text>
+<line x1="20" y1="102" x2="960" y2="102" stroke="#3d3d3d" stroke-width="0.75"/>
+<text x="20" y="124" fill="#d3d6d5" font-size="12">W1 · 605 MiB Ingest</text>
+<text x="280" y="124" fill="#f8bb5c" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="360" y="124" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">9</text>
+<text x="440" y="124" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">7</text>
+<text x="520" y="124" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">7</text>
+<text x="600" y="124" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">7</text>
+<text x="680" y="124" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">7</text>
+<text x="760" y="124" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">7</text>
+<text x="840" y="124" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<text x="920" y="124" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<line x1="20" y1="136" x2="960" y2="136" stroke="#3d3d3d" stroke-width="0.75"/>
+<text x="20" y="158" fill="#d3d6d5" font-size="12">W2 · Signal Pipeline</text>
+<text x="280" y="158" fill="#f8bb5c" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="360" y="158" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="440" y="158" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="520" y="158" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="600" y="158" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="680" y="158" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="760" y="158" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="840" y="158" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<text x="920" y="158" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<line x1="20" y1="170" x2="960" y2="170" stroke="#3d3d3d" stroke-width="0.75"/>
+<text x="20" y="192" fill="#d3d6d5" font-size="12">W3 · Safety Ledger</text>
+<text x="280" y="192" fill="#f8bb5c" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="360" y="192" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="440" y="192" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="520" y="192" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="600" y="192" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="680" y="192" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="760" y="192" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="840" y="192" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<text x="920" y="192" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<line x1="20" y1="204" x2="960" y2="204" stroke="#3d3d3d" stroke-width="0.75"/>
+<text x="20" y="226" fill="#d3d6d5" font-size="12">W4 · Concurrent KV</text>
+<text x="280" y="226" fill="#f8bb5c" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="360" y="226" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">9</text>
+<text x="440" y="226" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">9</text>
+<text x="520" y="226" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="600" y="226" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="680" y="226" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">9</text>
+<text x="760" y="226" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="840" y="226" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<text x="920" y="226" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<line x1="20" y1="238" x2="960" y2="238" stroke="#3d3d3d" stroke-width="0.75"/>
+<text x="20" y="260" fill="#d3d6d5" font-size="12">W5 · Edge Cold-Start</text>
+<text x="280" y="260" fill="#f8bb5c" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">9</text>
+<text x="360" y="260" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">9</text>
+<text x="440" y="260" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">8</text>
+<text x="520" y="260" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">9</text>
+<text x="600" y="260" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">8</text>
+<text x="680" y="260" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">8</text>
+<text x="760" y="260" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">9</text>
+<text x="840" y="260" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<text x="920" y="260" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<line x1="20" y1="272" x2="960" y2="272" stroke="#3d3d3d" stroke-width="0.75"/>
+<text x="20" y="294" fill="#d3d6d5" font-size="12">W6 · Image Radix Sort</text>
+<text x="280" y="294" fill="#f8bb5c" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="360" y="294" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="440" y="294" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="520" y="294" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="600" y="294" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="680" y="294" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">9</text>
+<text x="760" y="294" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="840" y="294" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<text x="920" y="294" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<line x1="20" y1="306" x2="960" y2="306" stroke="#3d3d3d" stroke-width="0.75"/>
+<text x="20" y="328" fill="#d3d6d5" font-size="12">Compile Speed</text>
+<text x="280" y="328" fill="#f8bb5c" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">8</text>
+<text x="360" y="328" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">8</text>
+<text x="440" y="328" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">5</text>
+<text x="520" y="328" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">6</text>
+<text x="600" y="328" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">5</text>
+<text x="680" y="328" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">8</text>
+<text x="760" y="328" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">4</text>
+<text x="840" y="328" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<text x="920" y="328" fill="#ee8f7d" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="500" text-anchor="middle">BLK</text>
+<line x1="20" y1="340" x2="960" y2="340" stroke="#3d3d3d" stroke-width="0.75"/>
+<text x="20" y="362" fill="#d3d6d5" font-size="12">Formal Assurance</text>
+<text x="280" y="362" fill="#f8bb5c" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">9</text>
+<text x="360" y="362" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">3</text>
+<text x="440" y="362" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">8</text>
+<text x="520" y="362" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">7</text>
+<text x="600" y="362" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">6</text>
+<text x="680" y="362" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">8</text>
+<text x="760" y="362" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">6</text>
+<text x="840" y="362" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="920" y="362" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">8</text>
+<line x1="20" y1="374" x2="960" y2="374" stroke="#3d3d3d" stroke-width="0.75"/>
+<text x="20" y="396" fill="#d3d6d5" font-size="12">Agent & Co-Design Flow</text>
+<text x="280" y="396" fill="#f8bb5c" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">8</text>
+<text x="360" y="396" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">9</text>
+<text x="440" y="396" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">9</text>
+<text x="520" y="396" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">8</text>
+<text x="600" y="396" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">9</text>
+<text x="680" y="396" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">9</text>
+<text x="760" y="396" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">7</text>
+<text x="840" y="396" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">5</text>
+<text x="920" y="396" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">4</text>
+<line x1="20" y1="408" x2="960" y2="408" stroke="#3d3d3d" stroke-width="0.75"/>
+<text x="20" y="430" fill="#d3d6d5" font-size="12">Production Readiness</text>
+<text x="280" y="430" fill="#f8bb5c" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">6</text>
+<text x="360" y="430" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="440" y="430" fill="#97c4cf" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" text-anchor="middle">10</text>
+<text x="520" y="430" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">6</text>
+<text x="600" y="430" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">7</text>
+<text x="680" y="430" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">4</text>
+<text x="760" y="430" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">8</text>
+<text x="840" y="430" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">2</text>
+<text x="920" y="430" fill="#d3d6d5" font-size="12" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="400" text-anchor="middle">2</text>
 </svg>

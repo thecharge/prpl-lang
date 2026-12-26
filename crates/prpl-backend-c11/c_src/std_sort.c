@@ -121,9 +121,20 @@ typedef struct {
     uint32_t *b;
     size_t n;
     int64_t min_v;
-    uint32_t span;
-    uint32_t *final_buf;
-    size_t hists[8][2048];
+    int64_t max_v;
+    uint64_t span64;
+    bool all_sorted;
+    bool is_u64;
+    bool fast_u32;
+    unsigned top_shift;
+    int64_t t_min[8];
+    int64_t t_max[8];
+    bool t_sorted[8];
+    bool t_u32[8];
+    size_t hists[8][256];
+    size_t bucket_lo[256];
+    size_t bucket_hi[256];
+    int next_bucket;
     pthread_barrier_t bar;
 } prpl_par_radix_shared_t;
 
@@ -132,100 +143,222 @@ typedef struct {
     int tid;
 } prpl_par_radix_arg_t;
 
+static void prpl_sort_bucket_lsd_u32(uint32_t *restrict b_slice, uint32_t *restrict a_slice,
+                                     size_t cnt, unsigned top_shift) {
+    if (cnt <= 32u) {
+        for (size_t i = 1u; i < cnt; ++i) {
+            uint32_t v = b_slice[i];
+            size_t j = i;
+            while (j > 0u && b_slice[j - 1u] > v) {
+                b_slice[j] = b_slice[j - 1u];
+                --j;
+            }
+            b_slice[j] = v;
+        }
+        return;
+    }
+    uint32_t c[3][256];
+    unsigned npass = top_shift >> 3;
+    memset(c, 0, npass * 256u * sizeof(uint32_t));
+    for (size_t i = 0u; i < cnt; ++i) {
+        uint32_t v = b_slice[i];
+        c[0][v & 255u]++;
+        if (npass > 1u)
+            c[1][(v >> 8) & 255u]++;
+        if (npass > 2u)
+            c[2][(v >> 16) & 255u]++;
+    }
+    uint32_t *src = b_slice;
+    uint32_t *dst = a_slice;
+    for (unsigned p = 0u; p < npass; ++p) {
+        uint32_t *cp = c[p];
+        bool skip = false;
+        for (size_t k = 0u; k < 256u; ++k) {
+            if ((size_t)cp[k] == cnt) {
+                skip = true;
+                break;
+            }
+        }
+        if (skip)
+            continue;
+        uint32_t sum = 0u;
+        for (size_t k = 0u; k < 256u; ++k) {
+            uint32_t t = cp[k];
+            cp[k] = sum;
+            sum += t;
+        }
+        unsigned shf = p << 3;
+        for (size_t i = 0u; i < cnt; ++i) {
+            uint32_t v = src[i];
+            dst[cp[(v >> shf) & 255u]++] = v;
+        }
+        uint32_t *tmp = src;
+        src = dst;
+        dst = tmp;
+    }
+    if (src != b_slice)
+        memcpy(b_slice, src, cnt * sizeof(uint32_t));
+}
+
+static void prpl_par_unpack_range(int64_t *restrict out, const uint32_t *restrict b, uint64_t min_u,
+                                  size_t lo, size_t hi, int tid, int nt) {
+    size_t len = hi - lo;
+    size_t s = lo + (len * (size_t)tid) / (size_t)nt;
+    size_t e = lo + (len * (size_t)(tid + 1)) / (size_t)nt;
+    for (size_t i = s; i < e; ++i)
+        out[i] = (int64_t)(min_u + (uint64_t)b[i]);
+}
+
+static void prpl_par_radix_prefix(prpl_par_radix_shared_t *sh, int nt) {
+    size_t sum = 0u;
+    for (size_t k = 0u; k < 256u; ++k) {
+        sh->bucket_lo[k] = sum;
+        for (int t = 0; t < nt; ++t) {
+            size_t c = sh->hists[t][k];
+            sh->hists[t][k] = sum;
+            sum += c;
+        }
+        sh->bucket_hi[k] = sum;
+    }
+    sh->next_bucket = 0;
+}
+
+static void prpl_par_radix_scan_phase(prpl_par_radix_shared_t *sh, int tid, size_t start,
+                                      size_t end) {
+    const int64_t *restrict in = sh->in;
+    uint32_t *restrict a = sh->a;
+    size_t *restrict h = sh->hists[tid];
+    memset(h, 0, 256u * sizeof(size_t));
+    int64_t mn = in[start], mx = in[start];
+    bool srt = (start == 0u || in[start] >= in[start - 1u]);
+    bool u32_ok = ((uint64_t)mn <= UINT32_MAX);
+    uint32_t u0 = (uint32_t)mn;
+    a[start] = u0;
+    h[u0 >> 24]++;
+    for (size_t i = start + 1u; i < end; ++i) {
+        int64_t v = in[i];
+        if (v < in[i - 1u])
+            srt = false;
+        if (v < mn)
+            mn = v;
+        if (v > mx)
+            mx = v;
+        if ((uint64_t)v > UINT32_MAX)
+            u32_ok = false;
+        uint32_t u = (uint32_t)v;
+        a[i] = u;
+        h[u >> 24]++;
+    }
+    sh->t_min[tid] = mn;
+    sh->t_max[tid] = mx;
+    sh->t_sorted[tid] = srt;
+    sh->t_u32[tid] = u32_ok;
+}
+
+static void prpl_par_radix_reduce(prpl_par_radix_shared_t *sh, int nt) {
+    int64_t gmin = sh->t_min[0], gmax = sh->t_max[0];
+    bool gsrt = sh->t_sorted[0], gu32 = sh->t_u32[0];
+    for (int t = 1; t < nt; ++t) {
+        if (sh->t_min[t] < gmin)
+            gmin = sh->t_min[t];
+        if (sh->t_max[t] > gmax)
+            gmax = sh->t_max[t];
+        gsrt = gsrt && sh->t_sorted[t];
+        gu32 = gu32 && sh->t_u32[t];
+    }
+    sh->min_v = gmin;
+    sh->max_v = gmax;
+    sh->span64 = (uint64_t)gmax - (uint64_t)gmin;
+    sh->all_sorted = gsrt || sh->span64 == 0u;
+    sh->is_u64 = sh->span64 > UINT32_MAX;
+    uint32_t sp = (uint32_t)sh->span64;
+    sh->top_shift = (sp > 0xFFFFFFu) ? 24u : (sp > 0xFFFFu) ? 16u : (sp > 0xFFu) ? 8u : 0u;
+    sh->fast_u32 = gu32 && !sh->all_sorted && !sh->is_u64 && sh->top_shift == 24u;
+    if (sh->fast_u32) {
+        sh->min_v = 0;
+        prpl_par_radix_prefix(sh, nt);
+    }
+}
+
+static void prpl_par_radix_unpack_all(prpl_par_radix_shared_t *sh, int tid, int nt,
+                                      uint64_t min_u) {
+    size_t n = sh->n, m1 = n >> 1, m2 = (n + m1) >> 1, m3 = (n + m2) >> 1;
+    prpl_par_unpack_range(sh->out, sh->b, min_u, 0u, m1, tid, nt);
+    pthread_barrier_wait(&sh->bar);
+    prpl_par_unpack_range(sh->out, sh->b, min_u, m1, m2, tid, nt);
+    pthread_barrier_wait(&sh->bar);
+    prpl_par_unpack_range(sh->out, sh->b, min_u, m2, m3, tid, nt);
+    pthread_barrier_wait(&sh->bar);
+    if (tid == 0)
+        for (size_t i = m3; i < n; ++i)
+            sh->out[i] = (int64_t)(min_u + (uint64_t)sh->b[i]);
+}
+
 static void *prpl_par_radix_worker(void *raw) {
     enum { NT = 8 };
     prpl_par_radix_arg_t *arg = (prpl_par_radix_arg_t *)raw;
     prpl_par_radix_shared_t *sh = arg->sh;
     int tid = arg->tid;
-    size_t n = sh->n;
-    size_t start = (n * (size_t)tid) / NT;
-    size_t end = (n * (size_t)(tid + 1)) / NT;
-    const int64_t *restrict in = sh->in;
-    uint32_t *restrict a = sh->a;
-    uint32_t *restrict b = sh->b;
-    uint64_t min_u = (uint64_t)sh->min_v;
-    uint32_t span = sh->span;
-
-    /* Parallel pack (touching a in parallel) + Pass-0 histogram */
-    size_t *restrict h = sh->hists[tid];
-    memset(h, 0, 2048u * sizeof(size_t));
-    for (size_t i = start; i < end; ++i) {
-        uint32_t u = (uint32_t)((uint64_t)in[i] - min_u);
-        a[i] = u;
-        h[u & 2047u]++;
-    }
-
-    uint32_t *src = a;
-    uint32_t *dst = b;
-    const unsigned shifts[3] = {0u, 11u, 22u};
-    const uint32_t masks[3] = {2047u, 2047u, 1023u};
-    const size_t buckets[3] = {2048u, 2048u, 1024u};
-
-    for (int pass = 0; pass < 3; ++pass) {
-        if (((span >> shifts[pass]) & masks[pass]) == 0u)
-            continue;
-        size_t nb = buckets[pass];
-        unsigned shf = shifts[pass];
-        uint32_t msk = masks[pass];
-        if (pass > 0) {
-            memset(h, 0, nb * sizeof(size_t));
-            for (size_t i = start; i < end; ++i)
-                h[(src[i] >> shf) & msk]++;
-        }
-        pthread_barrier_wait(&sh->bar);
-        if (tid == 0) {
-            size_t sum = 0;
-            for (size_t k = 0; k < nb; ++k) {
-                for (int t = 0; t < NT; ++t) {
-                    size_t c = sh->hists[t][k];
-                    sh->hists[t][k] = sum;
-                    sum += c;
-                }
-            }
-        }
-        pthread_barrier_wait(&sh->bar);
-        for (size_t i = start; i < end; ++i) {
-            uint32_t v = src[i];
-            dst[h[(v >> shf) & msk]++] = v;
-        }
-        pthread_barrier_wait(&sh->bar);
-        uint32_t *tmp = src;
-        src = dst;
-        dst = tmp;
-    }
-
+    size_t n = sh->n, start = (n * (size_t)tid) / NT, end = (n * (size_t)(tid + 1)) / NT;
+    prpl_par_radix_scan_phase(sh, tid, start, end);
+    pthread_barrier_wait(&sh->bar);
     if (tid == 0)
-        sh->final_buf = src;
+        prpl_par_radix_reduce(sh, NT);
+    pthread_barrier_wait(&sh->bar);
+    if (sh->all_sorted) {
+        memcpy(sh->out + start, sh->in + start, (end - start) * sizeof(int64_t));
+        return NULL;
+    }
+    if (sh->is_u64)
+        return NULL;
+    uint64_t min_u = (uint64_t)sh->min_v;
+    unsigned top_shift = sh->top_shift;
+    size_t *restrict h = sh->hists[tid];
+    if (!sh->fast_u32) {
+        memset(h, 0, 256u * sizeof(size_t));
+        for (size_t i = start; i < end; ++i) {
+            uint32_t u = (uint32_t)((uint64_t)sh->in[i] - min_u);
+            sh->a[i] = u;
+            h[(u >> top_shift) & 255u]++;
+        }
+        pthread_barrier_wait(&sh->bar);
+        if (tid == 0)
+            prpl_par_radix_prefix(sh, NT);
+        pthread_barrier_wait(&sh->bar);
+    }
+    for (size_t i = start; i < end; ++i) {
+        uint32_t v = sh->a[i];
+        sh->b[h[(v >> top_shift) & 255u]++] = v;
+    }
+    pthread_barrier_wait(&sh->bar);
+    if (top_shift > 0u) {
+        for (;;) {
+            int k = __atomic_fetch_add(&sh->next_bucket, 1, __ATOMIC_RELAXED);
+            if (k >= 256)
+                break;
+            size_t lo = sh->bucket_lo[k], cnt = sh->bucket_hi[k] - lo;
+            if (cnt > 1u)
+                prpl_sort_bucket_lsd_u32(sh->b + lo, sh->a + lo, cnt, top_shift);
+        }
+    }
+    pthread_barrier_wait(&sh->bar);
+    prpl_par_radix_unpack_all(sh, tid, NT, min_u);
     return NULL;
 }
 
-static void prpl_unpack_u32_inplace(int64_t *restrict out, const uint32_t *src, uint32_t *half0,
-                                    size_t n, int64_t min_v) {
-    uint64_t min_u = (uint64_t)min_v;
-    if (src == half0) {
-        for (size_t i = n; i-- > 0;)
-            out[i] = (int64_t)(min_u + (uint64_t)src[i]);
-    } else {
-        for (size_t i = 0; i < n; ++i)
-            out[i] = (int64_t)(min_u + (uint64_t)src[i]);
-    }
-}
-
-static void prpl_sort_radix_u32_parallel_full(const int64_t *in, int64_t *out, uint32_t *a,
-                                              uint32_t *b, size_t n, int64_t min_v, uint32_t span) {
+static bool prpl_sort_radix_parallel_entry(const int64_t *in, int64_t *out, size_t n) {
     enum { NT = 8 };
     prpl_par_radix_shared_t *sh =
         (prpl_par_radix_shared_t *)prpl_sort_tmp_alloc(sizeof(prpl_par_radix_shared_t));
     if (!sh)
-        return;
+        return false;
     sh->in = in;
     sh->out = out;
-    sh->a = a;
-    sh->b = b;
+    sh->a = (uint32_t *)(void *)out;
+    sh->b = sh->a + n;
     sh->n = n;
-    sh->min_v = min_v;
-    sh->span = span;
-    sh->final_buf = a;
+    sh->all_sorted = false;
+    sh->is_u64 = false;
     pthread_barrier_init(&sh->bar, NULL, NT);
     pthread_t threads[NT];
     prpl_par_radix_arg_t args[NT];
@@ -239,9 +372,9 @@ static void prpl_sort_radix_u32_parallel_full(const int64_t *in, int64_t *out, u
     for (int t = 1; t < NT; ++t)
         pthread_join(threads[t], NULL);
     pthread_barrier_destroy(&sh->bar);
-    uint32_t *final_buf = sh->final_buf;
+    bool handled = !sh->is_u64;
     prpl_sort_tmp_free(sh);
-    prpl_unpack_u32_inplace(out, final_buf, a, n, min_v);
+    return handled;
 }
 #endif
 
@@ -264,17 +397,10 @@ static bool prpl_sort_scan_i64(const int64_t *restrict in, int64_t n, int64_t *o
 }
 
 static void prpl_sort_radix_narrow(const int64_t *restrict in, int64_t *out_data, int64_t n,
-                                   int64_t min_v, uint32_t span, bool parallel) {
+                                   int64_t min_v, uint32_t span) {
     uint32_t *a = (uint32_t *)(void *)out_data;
     uint32_t *b = a + (size_t)n;
     uint32_t *res = a;
-#if PRPL_SORT_HAS_PTHREAD
-    if (parallel && n >= 65536) {
-        prpl_sort_radix_u32_parallel_full(in, out_data, a, b, (size_t)n, min_v, span);
-        return;
-    }
-#endif
-    (void)parallel;
     size_t c0[2048], c1[2048], c2[1024];
     memset(c0, 0, sizeof(c0));
     memset(c1, 0, sizeof(c1));
@@ -302,11 +428,20 @@ static prpl_uvec_i64_t prpl_usort_radix_i64_impl(prpl_uvec_i64_t xs, bool parall
     prpl_uvec_i64_t out = {NULL, n};
     if (n <= 0)
         return out;
-    out.data = (int64_t *)prpl_rt_alloc((size_t)n * sizeof(int64_t));
+    out.data = (int64_t *)prpl_rt_alloc_raw((size_t)n * sizeof(int64_t));
+    if (!out.data)
+        return out;
     if (n == 1) {
         out.data[0] = xs.data[0];
         return out;
     }
+#if PRPL_SORT_HAS_PTHREAD
+    if (parallel && n >= 65536) {
+        if (prpl_sort_radix_parallel_entry(xs.data, out.data, (size_t)n))
+            return out;
+    }
+#endif
+    (void)parallel;
     int64_t min_v = 0, max_v = 0;
     if (prpl_sort_scan_i64(xs.data, n, &min_v, &max_v)) {
         memcpy(out.data, xs.data, (size_t)n * sizeof(int64_t));
@@ -314,7 +449,7 @@ static prpl_uvec_i64_t prpl_usort_radix_i64_impl(prpl_uvec_i64_t xs, bool parall
     }
     uint64_t span = (uint64_t)max_v - (uint64_t)min_v;
     if (span <= UINT32_MAX) {
-        prpl_sort_radix_narrow(xs.data, out.data, n, min_v, (uint32_t)span, parallel);
+        prpl_sort_radix_narrow(xs.data, out.data, n, min_v, (uint32_t)span);
         return out;
     }
     uint64_t *a = (uint64_t *)prpl_sort_tmp_alloc((size_t)n * sizeof(uint64_t));

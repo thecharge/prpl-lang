@@ -601,28 +601,27 @@ static void *prpl_rt_alloc_raw(size_t n) {
 
 static void *prpl_rt_alloc(size_t n) {
     void *ptr = prpl_rt_alloc_raw(n);
+    size_t sz = ((n ? n : 1u) + 15u) & ~(size_t)15u;
+#ifdef PRPL_LARGE_OWNERS
+    if (ptr && sz <= 2u * PRPL_TREE_PAGE_BYTES)
+        memset(ptr, 0, sz);
+#else
     if (ptr)
-        memset(ptr, 0, ((n ? n : 1u) + 15u) & ~(size_t)15u);
+        memset(ptr, 0, sz);
+#endif
     return ptr;
 }
 #endif
-
 static bool pv_charge_list_allocation(int64_t count, size_t item_size);
-
 static inline prpl_uvec_i64_t prpl_uvec_i64_fill(int64_t n, int64_t val) {
-    prpl_uvec_i64_t v;
-    v.len = n > 0 ? n : 0;
-    if (!pv_charge_list_allocation(v.len, sizeof(int64_t)))
+    prpl_uvec_i64_t v = {NULL, n > 0 ? n : 0};
+    if (!pv_charge_list_allocation(v.len, sizeof(int64_t)) || v.len == 0)
         return (prpl_uvec_i64_t){0};
-    v.data = v.len > 0 ? (int64_t *)prpl_rt_alloc_raw((size_t)v.len * sizeof(int64_t)) : NULL;
-    if (v.data) {
-        if (val == 0) {
-            memset(v.data, 0, (size_t)v.len * sizeof(int64_t));
-        } else {
-            for (int64_t i = 0; i < v.len; ++i)
-                v.data[i] = val;
-        }
-    }
+    v.data = (int64_t *)(val == 0 ? prpl_rt_alloc((size_t)v.len * sizeof(int64_t))
+                                  : prpl_rt_alloc_raw((size_t)v.len * sizeof(int64_t)));
+    if (v.data && val != 0)
+        for (int64_t i = 0; i < v.len; ++i)
+            v.data[i] = val;
     return v;
 }
 

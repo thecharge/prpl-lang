@@ -853,3 +853,181 @@ http app ok: 200 200 201 text/event-stream
 
 Verified test: `HTTP Route Decorators, Health, Validation, and Streams` (`ea0abcbda268`).
 
+# Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)
+Write portable compute kernels once with `@gpu`. Target NVIDIA CUDA PTX, AMD ROCm HIP, Vulkan SPIR-V, or WebGPU WGSL.
+
+## GPU Targets
+
+| Backend | Flag | Output |
+| :--- | :--- | :--- |
+| Vulkan | `--backend gpu --gpu-format spirv` | Binary `.spv` compute shader |
+| NVIDIA CUDA | `--backend gpu --gpu-format ptx` | Portable PTX assembly |
+| AMD ROCm | `--backend gpu --gpu-format rocm` | AMDGPU code object |
+| WebGPU | `--backend gpu --gpu-format wgsl` | Browser and native WGSL |
+
+## Step-by-Step: Run a SAXPY Kernel
+1. Mark a typed function with `@gpu` and an explicit `@allow_mutation` reason.
+2. Call `gpu.run(kernel, count, ...)` to execute the same math on host or GPU.
+3. Compile the same file to SPIR-V, PTX, ROCm, or WGSL without rewriting code.
+
+```prpl
+use `std/gpu`
+
+@gpu
+@allow_mutation(`in-place SAXPY output buffer update on GPU`)
+fn book_saxpy(i: int, a: float, x: float[], mut y: float[]) {
+    y[i] = a * x[i] + y[i]
+}
+
+test `GPU SAXPY Compute Kernel` {
+    let x = [1.0, 2.0, 3.0, 4.0]
+    @allow_mutation(`host staging output vector for GPU SAXPY`)
+    let mut y = [10.0, 20.0, 30.0, 40.0]
+    gpu.run(book_saxpy, 4, 2.0, x, y)
+    assert(y[0] == 12.0 && y[3] == 48.0, `SAXPY updates every lane`)
+    print(`gpu_saxpy={y}`)
+}
+```
+
+Output:
+
+```text
+gpu_saxpy=[12.0, 24.0, 36.0, 48.0]
+```
+
+Verified test: `GPU SAXPY Compute Kernel` (`39d37bfdb2a8`).
+
+# Chapter 14: Bare-Metal Embedded MCUs and Static Arenas
+Compile the same typed PRPL code to bare-metal microcontrollers with zero garbage collection and fixed RAM budgets.
+
+## Supported Board Presets
+
+| Family | Targets | Highlights |
+| :--- | :--- | :--- |
+| Espressif RISC-V | `esp32c3`, `esp32c6`, `esp32c61` | Static slab, UART, CAN, USB Serial/JTAG |
+| WCH RISC-V | `ch32v003`, `ch32v307` | Fits in 2 KiB RAM and 16 KiB flash |
+| ARM Cortex-M | `stm32f4`, `stm32h7`, `rp2040` | CAN FD, USB device/host, DMA-ready buffers |
+
+## Step-by-Step: Bound RAM for a Microcontroller
+1. Wrap controller logic in `mem.limit(...)` to forbid unbounded heap growth.
+2. Test the exact integer math in the VM or host binary first.
+3. Build a board object with `prpl build --mcu stm32f4 main.prpl -o main.o`.
+
+```prpl
+use `std/mem`
+
+fn book_pwm_duty(step: int, total_steps: int): int {
+    return div(step * 1000, total_steps)
+}
+
+test `Embedded PWM Ramp in Bounded Arena` {
+    let duty_sum = mem.limit(64<KB>) {
+        @allow_mutation(`accumulate 11-step PWM duty ramp`)
+        let mut total = 0
+        for step in 0..=10 {
+            total += book_pwm_duty(step, 10)
+        }
+        return total
+    } or exit `embedded arena limit exceeded`
+    assert(duty_sum == 5500, `11-step ramp sums to 5500`)
+    print(`mcu_pwm_sum={duty_sum}`)
+}
+```
+
+Output:
+
+```text
+mcu_pwm_sum=5500
+```
+
+Verified test: `Embedded PWM Ramp in Bounded Arena` (`884479a48262`).
+
+# Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery
+Scale from multi-core loops on one machine to multi-node TCP pipelines without changing business logic.
+
+## Distributed Primitives
+
+| Primitive | Purpose | Failure Handling |
+| :--- | :--- | :--- |
+| `for x in xs cap N` | Bounded M:N parallel loop on one host | Preserves input order and stops on fault |
+| `@stage` | Remote TCP RPC worker stage | Caller handles `NodeError` with `or` |
+| `@checkpoint` | Persists stage return values to JSON | Resume with `prpl resume state.json` |
+| `@span` | Emits linked OpenTelemetry traces | Connects coordinator and worker spans |
+
+## Step-by-Step: Combine Bounded `cap` and `@stage`
+1. Annotate remote work with `@stage` and handle failures with `or`.
+2. Run independent batches in parallel using `cap`.
+3. Serve any stage over TCP with `./app --serve-stage name --listen 127.0.0.1:9001`.
+
+```prpl
+@stage(`book_score`)
+fn book_score_batch(values: int[]): int {
+    @allow_mutation(`sum integer values inside stage worker`)
+    let mut sum = 0
+    for v in values {
+        sum += v
+    }
+    return sum
+}
+
+test `Distributed Stage with Bounded Fallback` {
+    let batches = [[10, 20, 30], [40, 50], [60, 70, 80]]
+    let scores = for b in batches cap 2 {
+        yield book_score_batch(b) or 0
+    }
+    let total = scores[0] + scores[1] + scores[2]
+    assert(total == 360, `distributed stage sums all three batches`)
+    print(`stage_total={total}`)
+}
+```
+
+Output:
+
+```text
+stage_total=360
+```
+
+Verified test: `Distributed Stage with Bounded Fallback` (`a276aaa89d02`).
+
+# Chapter 16: Native `std/sort` and `std/search` Algorithms
+Use built-in cache-friendly sorting and searching compiled directly to native C11 and SIMD loops.
+
+## Built-In Algorithms
+
+| Module | Functions | Strengths |
+| :--- | :--- | :--- |
+| `std/sort` | `radix`, `radix_parallel`, `stable`, `unstable`, `topk`, `nth` | Multi-core MSD+LSD radix sort and O(n) selection |
+| `std/search` | `binary`, `lower_bound`, `upper_bound`, `interp` | Branchless bounds and interpolation search |
+| Cache Layouts | `eytzinger_build`, `eytzinger`, `btree_build`, `btree` | L1-resident layouts with hardware prefetch |
+
+## Step-by-Step: Sort and Query Without External Crates
+1. Sort numeric arrays with `sort.radix_parallel` and select order statistics with `sort.nth`.
+2. Build a cache-friendly `search.eytzinger_build` layout for fast repeated lookups.
+3. Verify identical results across the VM and native C11 builds.
+
+```prpl
+use `std/sort`
+
+use `std/search`
+
+test `Native Parallel Radix Sort and Eytzinger Search` {
+    let raw = [90, 10, 50, 30, 70, 20, 80, 40, 60]
+    let sorted = sort.radix_parallel(raw)
+    let median = sort.nth(raw, 4)
+    let layout = search.eytzinger_build(sorted)
+    let pos = search.eytzinger(layout, 70)
+    assert(sort.is_sorted(sorted), `radix_parallel sorts ascending`)
+    assert(median == 50, `nth selects exact median`)
+    assert(pos > 0 && layout[pos] == 70, `eytzinger finds target key`)
+    print(`sorted_median={median} eytzinger_pos={pos}`)
+}
+```
+
+Output:
+
+```text
+sorted_median=50 eytzinger_pos=6
+```
+
+Verified test: `Native Parallel Radix Sort and Eytzinger Search` (`e8e08f7585ab`).
+

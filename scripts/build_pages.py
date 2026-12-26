@@ -94,52 +94,72 @@ def vector_section() -> str:
 def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     body = """\
     <header class="lab-hero">
-      <div><span class="lab-hero-eyebrow">Recorded benchmarks</span>
-      <h1>Performance Lab</h1>
-      <p class="lab-hero-lead">Compare memory, latency and throughput across 15 workloads.
-      Switch the client count to see how vector search scales.</p></div>
-      """ + lab_chart(VECTOR_REFERENCE) + """
+      <div class="lab-hero-copy">
+        <span class="lab-hero-eyebrow"><span class="lab-hero-dot"></span>Verified Benchmarks · Golden-Hash Checked</span>
+        <h1>Performance Lab</h1>
+        <p class="lab-hero-lead">Unified measurements across 15 workloads and 9 languages. Every chart links directly to reproducible JSON receipts.</p>
+      </div>
+      """ + lang_bench_results.kpi_strip(ROOT) + """
     </header>
-    <nav class="lab-links" aria-label="Experiments">
-      <a href="#gauntlet">15 suites</a>
-      <a href="#ledger-scale">Payments</a>
-      <a href="#taxi-demand">Forecast</a>
-      <a href="#scalar-math">Math</a>
-      <a href="#agent-terminal">Terminal</a>
-      <a href="#gateway-api">Gateway</a>
-      <a href="#embedded-replay">Embedded</a>
-      <a href="#language-comparison">Languages</a>
-      <a href="#deep-dives">Methods</a>
-      <a href="#vector-comparison">Vector 100K</a>
-      <a href="#http-ping">HTTP Ping</a>
-      <a href="#router-lab">Router</a>
-      <a href="#methodology">1 GiB OTel</a>
+    <nav class="lab-links" aria-label="Performance Lab sections">
+      <a href="#gauntlet">15 Workloads</a>
+      <a href="#language-comparison">360° Languages</a>
+      <a href="#deep-dives">Evidence Workbench</a>
+      <a href="benchmarks/lang-bench-360/VISUALIZATIONS/report.html">Full 360° Report ↗</a>
     </nav>
-    """ + gauntlet_table(ROOT, VECTOR_REFERENCE).strip() + """
-    """ + ledger_results.section(ROOT) + """
-    """ + demand_results.section(ROOT) + """
-    """ + math_results.section(ROOT) + """
-    """ + workspace_results.section(ROOT) + """
-    """ + gateway_results.section(ROOT) + """
-    """ + embedded_results.section(ROOT) + """
+    """ + gauntlet_table(ROOT, VECTOR_ALPHA).strip() + """
     """ + lang_bench_results.section(ROOT) + """
-    <section class="bench-panel" id="deep-dives">
-      <h2>Replays and methods</h2>
-      <p>Expand any dossier below to inspect live telemetry waterfalls, recall curves, router microbenchmarks, and historical 1 GiB streaming captures.</p>
-      <details class="bench-disclosure" id="dossier-http-ping">
-        <summary>Dossier 01 · HTTP Ping Live Two-Worker Replay &amp; Latency Distribution</summary>
-        """ + (ROOT / "scripts/pages_assets/http_ping.html").read_text(encoding="utf-8") + """
-      </details>
-      <details class="bench-disclosure" id="dossier-router">
-        <summary>Dossier 02 · Compiled Radix HTTP Router Breakdown (Static LUT + TLS Cache)</summary>
-        """ + router_table(ROOT / "benchmarks/router/routers.json") + """
-      </details>
-      <details class="bench-disclosure" id="dossier-vector">
-        <summary>Dossier 03 · 100K DBpedia Vector DB Graph Replay &amp; Qdrant 1.16.0 Comparison</summary>
+    <section class="bench-panel lab-workbench" id="deep-dives">
+      <div class="lb-head">
+        <div>
+          <h2>Unified Evidence Workbench</h2>
+          <p>Filter by category or expand any dossier to inspect live replays, OTel waterfalls, and reproducible receipts.</p>
+        </div>
+        <div class="lab-filter-bar" role="group" aria-label="Filter evidence dossiers">
+          <button type="button" class="ds-control lab-filter-btn" data-filter="all" aria-pressed="true">All (10)</button>
+          <button type="button" class="ds-control lab-filter-btn" data-filter="web" aria-pressed="false">Vector &amp; Web</button>
+          <button type="button" class="ds-control lab-filter-btn" data-filter="streams" aria-pressed="false">Streams &amp; Data</button>
+          <button type="button" class="ds-control lab-filter-btn" data-filter="systems" aria-pressed="false">Math, TUI &amp; MCU</button>
+        </div>
+      </div>
+      <details class="bench-disclosure" id="dossier-vector" data-cat="web">
+        <summary>01 · Vector DB 100K (DBpedia SQ8 HNSW vs Qdrant 1.16.0)</summary>
         """ + vector_section() + """
       </details>
-      <details class="bench-disclosure" id="dossier-streams">
-        <summary>Dossier 04 · 1 GiB NDJSON Stream, 5.72 GiB GH Archive, Grep vs Ripgrep &amp; Levenshtein</summary>
+      <details class="bench-disclosure" id="dossier-http-ping" data-cat="web">
+        <summary>02 · HTTP Ping Live Two-Worker Replay &amp; Latency</summary>
+        """ + (ROOT / "scripts/pages_assets/http_ping.html").read_text(encoding="utf-8") + """
+      </details>
+      <details class="bench-disclosure" id="dossier-router" data-cat="web">
+        <summary>03 · Compiled Radix HTTP Router (Static LUT + TLS Cache)</summary>
+        """ + router_table(ROOT / "benchmarks/router/routers.json") + """
+      </details>
+      <details class="bench-disclosure" id="suite-gateway" data-cat="web">
+        <summary>04 · Native epoll Gateway API &amp; Failover</summary>
+        """ + gateway_results.section(ROOT) + """
+      </details>
+      <details class="bench-disclosure" id="suite-ledger" data-cat="streams">
+        <summary>05 · Generated Payments Ledger (Integrity &amp; Scaling)</summary>
+        """ + ledger_results.section(ROOT) + """
+      </details>
+      <details class="bench-disclosure" id="suite-demand" data-cat="streams">
+        <summary>06 · Taxi Demand Forecast (Time-Series &amp; Memory Bounds)</summary>
+        """ + demand_results.section(ROOT) + """
+      </details>
+      <details class="bench-disclosure" id="suite-math" data-cat="systems">
+        <summary>07 · Scalar Math &amp; Exact Arithmetic Kernels</summary>
+        """ + math_results.section(ROOT) + """
+      </details>
+      <details class="bench-disclosure" id="suite-terminal" data-cat="systems">
+        <summary>08 · Agent Terminal &amp; Design Tokens TUI</summary>
+        """ + workspace_results.section(ROOT) + """
+      </details>
+      <details class="bench-disclosure" id="suite-embedded" data-cat="systems">
+        <summary>09 · Embedded MCU Replay &amp; Static Footprint</summary>
+        """ + embedded_results.section(ROOT) + """
+      </details>
+      <details class="bench-disclosure" id="dossier-streams" data-cat="streams">
+        <summary>10 · 1 GiB NDJSON OTel Stream, GH Archive, Grep vs Ripgrep &amp; Levenshtein</summary>
         <p id="bench-status" class="otel-meta-header">Loading benchmark_report.json…</p>
 
     <h2 id="methodology">Workloads and hardware limits</h2>
@@ -327,18 +347,9 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
     </section>
     """
     toc = [
-        (2, "Generated payments", "ledger-scale"),
-        (2, "Measurements", "taxi-demand"),
-        (2, "Scalar math", "scalar-math"),
-        (2, "Agent terminal", "agent-terminal"),
-        (2, "HTTP ping → pong", "http-ping"),
-        (2, "Search vectors", "vector-search"),
-        (2, "Methodology, Topology & Trade-Offs", "methodology"),
-        (2, "1. Head-to-Head Peak RSS & Throughput", "head-to-head"),
-        (2, "2. Scrubbable Memory Watermark Timeline", "watermark-timeline"),
-        (2, "3. How long did the worker spend on each call?", "distributed-otel"),
-        (2, "4. prpl-grep vs. ripgrep (128 MB SIMD + NFA)", "prpl-grep-vs-ripgrep"),
-        (2, "5. Levenshtein: Pure PRPL vs. C/Go/Rust/Zig/Node/Py", "levenshtein-race"),
+        (2, "15 Interactive Workloads", "gauntlet"),
+        (2, "9-Language 360° Comparison", "language-comparison"),
+        (2, "Unified Evidence Workbench", "deep-dives"),
     ]
     return body, toc
 
@@ -414,10 +425,10 @@ def write_landing_pages(out_dir: Path, groups, sections) -> None:
         <h3>Language Reference</h3>
         <p>Complete grammar: reserved keywords, all operators (including unary), types, error handling, decorators, and tests.</p>
       </a>
-      <a class="card" href="language/01-hello-and-install.html">
+      <a class="card" href="language/index.html">
         <span class="eyebrow">Book</span>
-        <h3>12-Chapter Language Book</h3>
-        <p>Step-by-step guide from hello world to bounded arenas, streams, OpenAPI HTTP servers, and MCUs.</p>
+        <h3>16-Chapter Language Book</h3>
+        <p>Step-by-step guide from hello world to GPU kernels, bare-metal MCUs, distributed stages, bounded arenas, and HTTP APIs.</p>
       </a>
       <a class="card" href="examples/README.html#lab">
         <span class="card-kicker">Examples</span>
@@ -437,40 +448,65 @@ def write_landing_pages(out_dir: Path, groups, sections) -> None:
 
     docs_hub_body = """
     <h1>Guides by task</h1>
-    <p>Choose what you want to build. For a first run, start with the
+    <p>Explore PRPL's core strengths and task-focused guides. For a first run, start with the
     <a href="README.html">installation and greeting lesson</a>.</p>
+
+    <h2 id="core-strengths">Core strengths</h2>
+    <div class="cards">
+      <a class="card" href="language/13-gpu-kernels.html">
+        <span class="eyebrow">GPU Compute · Chapter 13</span>
+        <h3>GPU Kernels (CUDA, ROCm, SPIR-V, WGSL)</h3>
+        <p>Write <code>@gpu</code> kernels once and compile to PTX, ROCm, SPIR-V, or WGSL without rewriting code.</p>
+      </a>
+      <a class="card" href="language/14-embedded-mcus.html">
+        <span class="eyebrow">Bare-Metal · Chapter 14</span>
+        <h3>Embedded MCUs &amp; Static Arenas</h3>
+        <p>Target STM32, ESP32-C3/C6/C61, RP2040, and CH32V003 in 2 KiB RAM with zero GC.</p>
+      </a>
+      <a class="card" href="language/15-distributed-stages.html">
+        <span class="eyebrow">Distributed · Chapter 15</span>
+        <h3>Multi-Node <code>@stage</code> &amp; <code>@checkpoint</code></h3>
+        <p>Scale from <code>cap</code> parallel loops to multi-node TCP workers with resumable checkpoints.</p>
+      </a>
+      <a class="card" href="language/11-proofs-and-targets.html">
+        <span class="eyebrow">Formal Safety · Chapter 11</span>
+        <h3>Z3 Formal Proofs &amp; SI Physical Units</h3>
+        <p>Prove numeric invariants at compile time and prevent unit mismatch bugs before code runs.</p>
+      </a>
+      <a class="card" href="guides/memory-and-cluster.html">
+        <span class="eyebrow">Zero-GC RAM · Guide</span>
+        <h3>Bounded Memory Arenas &amp; MVCC Board</h3>
+        <p>Enforce hard <code>mem.limit</code> budgets with tree, slab, or heap engines and lock-free state sharing.</p>
+      </a>
+      <a class="card" href="language/16-native-algorithms.html">
+        <span class="eyebrow">Native Speed · Chapter 16</span>
+        <h3>Built-In <code>std/sort</code> &amp; <code>std/search</code></h3>
+        <p>Use parallel MSD+LSD radix sort, Eytzinger layouts, and static B-trees compiled to native C11.</p>
+      </a>
+    </div>
 
     <h2 id="getting-started">Build a tool</h2>
     <div class="cards">
       <a class="card" href="guides/http-services.html">
-        <h3>Web</h3><p>Send a search request from a browser. Validate the page size on the server and repair a rejected request.</p>
+        <h3>Web &amp; OpenAPI</h3><p>Build typed HTTP servers with <code>@validate</code>, middleware, TLS, and SSE streams.</p>
       </a>
       <a class="card" href="guides/typed-csv.html">
         <h3>Read a CSV file</h3><p>Turn fields into a typed record. Locate a bad value and correct it.</p>
       </a>
       <a class="card" href="guides/ffi-and-interop.html">
-        <h3>Share an array</h3><p>Pass data between PRPL and a host application. Check the buffer lifetime.</p>
+        <h3>Share an array (FFI)</h3><p>Pass data between PRPL and a C or host application with checked buffer lifetimes.</p>
       </a>
     </div>
     <h2 id="guides-and-reference">Run and inspect a program</h2>
     <div class="cards">
       <a class="card" href="guides/observability-otel.html">
-        <h3>Trace a request</h3><p>Compare the spans from the VM and a compiled executable.</p>
-      </a>
-      <a class="card" href="guides/memory-and-cluster.html">
-        <h3>Limit memory use</h3><p>Choose a memory engine and set a budget.</p>
+        <h3>Trace a request (OTel)</h3><p>Inspect linked OpenTelemetry spans across local runs and distributed workers.</p>
       </a>
       <a class="card" href="guides/editors-and-lsp.html">
-        <h3>Set up an editor</h3><p>Connect your editor to the language server.</p>
+        <h3>Set up an editor (LSP)</h3><p>Connect VS Code, Neovim, or Zed to the built-in language server.</p>
       </a>
-    </div>
-    <h2 id="architecture-and-specs">Choose a target</h2>
-    <div class="cards">
       <a class="card" href="guides/targets-and-os.html">
-        <h3>Desktop and server</h3><p>Check which targets you can build and run.</p>
-      </a>
-      <a class="card" href="guides/gpu-and-embedded.html">
-        <h3>GPU and embedded</h3><p>Inspect a shader or build a board object. See which checks need hardware.</p>
+        <h3>Desktop, Server &amp; WASM</h3><p>Cross-compile native Linux, macOS, Windows, and browser WebAssembly targets.</p>
       </a>
     </div>
     <p><a href="ide/#project=starter">Open the starter in the editor</a>.
@@ -482,9 +518,9 @@ def write_landing_pages(out_dir: Path, groups, sections) -> None:
 """ + reference_index() + """
     </details>"""
     docs_hub_toc = [
+        (2, "Core strengths", "core-strengths"),
         (2, "Build a tool", "getting-started"),
         (2, "Run and inspect a program", "guides-and-reference"),
-        (2, "Choose a target", "architecture-and-specs"),
         (2, "Run your first program", "starter-heading"),
     ]
     (out_dir / "docs.html").write_text(

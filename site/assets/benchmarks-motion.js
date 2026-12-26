@@ -227,7 +227,41 @@ function wireStickyNav() {
   if (targets[0]) targets[0].link.classList.add("lab-link-active");
 }
 
+function wireWorkbenchFilters() {
+  const buttons = Array.from(document.querySelectorAll(".lab-filter-btn[data-filter]"));
+  const items = Array.from(document.querySelectorAll(".lab-workbench details.bench-disclosure[data-cat]"));
+  if (!buttons.length || !items.length) return;
+  function applyFilter(cat) {
+    for (const btn of buttons) {
+      btn.setAttribute("aria-pressed", btn.dataset.filter === cat ? "true" : "false");
+    }
+    for (const item of items) {
+      item.hidden = cat !== "all" && item.dataset.cat !== cat;
+    }
+  }
+  for (const btn of buttons) {
+    btn.addEventListener("click", () => applyFilter(btn.dataset.filter));
+  }
+}
+
+function openHashDisclosure() {
+  if (!location.hash || location.hash.length < 2) return;
+  const target = document.getElementById(location.hash.slice(1));
+  if (!target) return;
+  let cur = target;
+  while (cur) {
+    if (cur.tagName === "DETAILS") {
+      cur.hidden = false;
+      cur.open = true;
+    }
+    cur = cur.parentElement;
+  }
+}
+
 function initLabMotion() {
+  wireWorkbenchFilters();
+  openHashDisclosure();
+  window.addEventListener("hashchange", openHashDisclosure);
   wireStickyNav();
   wireStoryStage();
   wireTableBars();

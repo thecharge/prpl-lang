@@ -78,6 +78,7 @@ ipv
 irate
 irfft
 iss
+jtag
 leap
 lev
 libc
@@ -165,6 +166,7 @@ tst
 typ
 uart
 uni
+usb
 utc
 uuid
 uuidv
