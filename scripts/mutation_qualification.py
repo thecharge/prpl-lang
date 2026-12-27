@@ -2,7 +2,6 @@
 
 import argparse
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -159,16 +158,8 @@ def main():
         if not rows:
             raise ValueError("Missing release conventional mutation inventory")
         if args.command == "qualify":
-            if args.jobs >= 2 and len(selection) > 1:
-                half = max(1, args.jobs // 2)
-                with ThreadPoolExecutor(max_workers=2) as pool:
-                    f_bundle = pool.submit(bundled_evidence, inputs, destination, selection, start, half, True)
-                    f_cargo = pool.submit(qualify, inputs, diff, destination, half, start, rows)
-                    f_bundle.result()
-                    f_cargo.result()
-            else:
-                bundled_evidence(inputs, destination, selection, start, args.jobs, True)
-                qualify(inputs, diff, destination, args.jobs, start, rows)
+            bundled_evidence(inputs, destination, selection, start, args.jobs, True)
+            qualify(inputs, diff, destination, args.jobs, start, rows)
         else:
             verify(inputs, destination, expected=Counter(row["name"] for row in rows))
             bundled_evidence(inputs, destination, selection, start, args.jobs, False)
