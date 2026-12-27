@@ -283,3 +283,20 @@ print(read_first(3))
             .any(|line| line.contains("prpl_uvec_i64_at(") && line.contains("prpl_uv_empty"))
     );
 }
+
+#[test]
+fn check_method_call_returns_none_when_argument_cannot_unbox() {
+    let recv = PirExpr::Var("text".to_owned(), prpl_check::Ty::Unknown);
+    let mut allocs = false;
+    assert_eq!(
+        algo::check_method_call(
+            &recv,
+            "byte_len",
+            &[PirExpr::Null],
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &mut allocs,
+        ),
+        None
+    );
+}
