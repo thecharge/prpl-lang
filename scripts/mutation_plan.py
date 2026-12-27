@@ -27,11 +27,12 @@ BASELINE_POLICY = DRIVER.with_name("mutation_baseline.toml")
 SCHEDULER = DRIVER.with_name("mutation_cargo.py")
 HISTORY = DRIVER.with_name("mutation_history.py")
 PACKAGES = DRIVER.with_name("mutation_packages.py")
+NATIVE = DRIVER.with_name("mutation_native.py")
 TOOLS = ("cargo", "cargo-mutants", "cargo-nextest", "rustc", "cc", "taskset")
 
 
 def driver_inputs():
-    policies = (DRIVER, WORKER_POLICY, TEST_POLICY, BASELINE_POLICY, SCHEDULER, HISTORY, PACKAGES)
+    policies = (DRIVER, WORKER_POLICY, TEST_POLICY, BASELINE_POLICY, SCHEDULER, HISTORY, PACKAGES, NATIVE)
     return {path.name: digest(path) for path in policies}
 
 
@@ -71,6 +72,27 @@ def check_phases(row):
         raise ValueError("Invalid mutation execution or unresolved mutation")
 
 
+def execution_log(folder, row):
+    log = Path(row["log_path"])
+    path = folder / log
+    if log.parent != Path("log") or path.is_symlink() or not path.resolve().is_relative_to(folder.resolve()):
+        raise ValueError("Invalid mutation log path")
+    data = path.read_bytes()
+    text = data.decode(errors="replace")
+    mutation = row["scenario"]["Mutant"]
+    if row["summary"] == "Unviable":
+        # Cargo also returns 101 for disk exhaustion and build script failures.
+        source = re.escape(mutation["file"])
+        if not re.search(rf"^error(?:\[E\d+\])?: .+\n\s*--> {source}:", text, re.M):
+            raise ValueError("Missing compiler diagnostic in the mutated source")
+    else:
+        kind = "(?:FAIL|SIGABRT)" if "has overflowed its stack" in text else "FAIL"
+        owner = re.escape(mutation["package"])
+        if not re.search(rf"^\s*{kind}\s+\[[^]]+\]\s+\(\s*\d+/\d+\) {owner}(?:::\S+)? \S+", text, re.M):
+            raise ValueError("Missing failing test for the mutated package")
+    return hashlib.sha256(data).digest()
+
+
 def checked_report(folder):
     selected = folder / "mutants.json"
     outcomes = folder / "outcomes.json"
@@ -82,12 +104,14 @@ def checked_report(folder):
     if not rows or rows[0]["scenario"] != "Baseline" or rows[0]["summary"] != "Success":
         raise ValueError("Missing passing baseline")
     completed = Counter()
+    logs = hashlib.sha256()
     for row in rows[1:]:
         check_phases(row)
+        logs.update(execution_log(folder, row))
         completed[row["scenario"]["Mutant"]["name"]] += 1
     if completed != expected or report["timeout"] or report["missed"]:
         raise ValueError("Mutation results do not match the selected changes")
-    return digest(selected), digest(outcomes)
+    return digest(selected), digest(outcomes), logs.hexdigest()
 
 
 def reusable(folder, hashes):

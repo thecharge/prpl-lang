@@ -112,6 +112,19 @@ mod tests {
     }
 
     #[test]
+    fn numeric_keys_need_no_text_storage() {
+        let mut keys = SetIndex::default();
+        for value in [Value::Unsigned(u64::MAX), Value::Float(-0.25)] {
+            assert!(keys.insert(&value));
+            assert!(keys.contains(&value));
+            assert_eq!(keys.data_capacity(), keys.0.capacity() * size_of::<Key>());
+        }
+        let numeric = keys.data_capacity();
+        assert!(keys.insert(&Value::Text("abc".into())));
+        assert!(keys.data_capacity() >= numeric + 3);
+    }
+
+    #[test]
     fn building_the_first_index_retains_first_occurrences() {
         let mut index = SetIndex::default();
         let mut items = vec![Value::Int(4), Value::Int(1), Value::Int(4)];

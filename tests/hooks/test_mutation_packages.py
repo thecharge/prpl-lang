@@ -11,11 +11,50 @@ from unittest.mock import patch
 
 from test_pipeline import plan, probe
 import mutation_packages as packages
+import mutation_native as native
 import mutation_qualification as qualification
 import release_receipts as receipts
 
 
 class PackageWorkers(unittest.TestCase):
+    def test_only_the_campaigns_locked_static_dependencies_are_shared(self):
+        with tempfile.TemporaryDirectory() as work:
+            private = Path(work)
+            build = private / "native"
+            out = build / "debug/build/openssl-sys-probe"
+            install = out / "out/install"
+            for name in ("include/openssl/opensslv.h", "lib/libssl.a", "lib/libcrypto.a"):
+                path = install / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
+            output = out / "output"
+            def describe(root, vendored):
+                output.write_text(f"cargo:root={root}\ncargo:vendored={vendored}\n"
+                                  "cargo:rustc-link-lib=static=ssl\ncargo:rustc-link-lib=static=crypto\n")
+            for root, vendored in ((private, 1), (install, 0)):
+                describe(root, vendored)
+                with self.assertRaises(ValueError):
+                    native.install_root(build)
+            describe(install, 1)
+            self.assertEqual(native.install_root(build), install)
+            expected = native.inventory(install, freeze=True)
+            self.assertEqual(native.inventory(install), expected)
+            path = install / "lib/libcrypto.a"
+            path.chmod(0o644)
+            with self.assertRaisesRegex(ValueError, "Writable"):
+                native.inventory(install)
+            path.write_bytes(b"changed")
+            self.assertNotEqual(native.inventory(install, freeze=True), expected)
+            path.unlink()
+            with self.assertRaisesRegex(ValueError, "Missing"):
+                native.inventory(install)
+            path.symlink_to(output)
+            with self.assertRaisesRegex(ValueError, "link"):
+                native.inventory(install)
+            path.unlink()
+            path.write_bytes(b"fixture")
+            self.assertEqual(native.inventory(install, freeze=True), expected)
+
     def test_release_baseline_has_no_test_exclusions(self):
         policy = tomllib.loads((plan.ROOT / ".cargo/mutants.toml").read_text())
         self.assertEqual(policy["additional_cargo_test_args"], ["--max-fail=1:immediate"])
@@ -47,6 +86,15 @@ class PackageWorkers(unittest.TestCase):
         groups = packages.partition(rows, 4, 16)
         self.assertCountEqual([p for group in groups for p in group], counts.keys())
         self.assertFalse(any({"prpl-cli", "prpl-backend-c11"}.issubset(g) for g in groups))
+
+    def test_native_suites_start_in_separate_groups_even_when_cli_diff_is_small(self):
+        counts = {"prpl-backend-c11": 381, "prpl-stdlib": 322, "prpl-vm": 131, "prpl-cli": 12}
+        rows = [dict(package=p) for p, count in counts.items() for _ in range(count)]
+        for jobs in (2, 4):
+            groups = packages.partition(rows, jobs, 16)
+            self.assertCountEqual([group[0] for group in groups[:2]], ["prpl-cli", "prpl-backend-c11"])
+            self.assertCountEqual([p for group in groups for p in group], counts)
+        self.assertEqual(len(packages.partition(rows, 1, 16)), 1)
 
 
     def test_partition_is_disjoint_and_bounded(self):

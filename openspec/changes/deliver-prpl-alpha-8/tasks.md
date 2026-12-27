@@ -1564,6 +1564,7 @@ The publication checks describe a separately authorized operation.
 - [ ] 39.57 Compare direct and saved sharded streams on the same input. Fail on missing or duplicated records across any supported backend.
 - [ ] 39.58 Specify duplicate-hit semantics for interpolation search. Check every allowed result and require identical behavior where the contract specifies a unique index.
 - [ ] 39.59 Count native compilations and prototype batching by compatible suite and memory policy. Retain isolated process witnesses and match every trial against the existing adapter.
+- [ ] 39.60 Investigate the 11 field deletions outside the release diff in the [extended VM review](alpha86-recovery.md#vm-acceptance-and-extended-review). Require a failing witness and recovery or demonstrate equivalent behavior for each.
 
 ## 40. Agent terminal and resource monitor
 

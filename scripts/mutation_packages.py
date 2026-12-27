@@ -32,7 +32,9 @@ def partition(rows, jobs, available):
     # These are scheduling weights only. All packages still run their full baseline.
     startup = {"prpl-cli": 110, "prpl-backend-c11": 70}
     costs = {name: count + startup.get(name, 0) for name, count in counts.items()}
-    for package in sorted(counts, key=lambda name: (-costs[name], name)):
+    # These two suites compile native programs even for a one-line Rust change.
+    # Give them the first two available groups before balancing the remaining work.
+    for package in sorted(counts, key=lambda name: (name not in startup, -costs[name], name)):
         if not re.fullmatch(r"[\w-]+", package):
             raise ValueError("Invalid package name")
         lane = loads.index(min(loads))
@@ -60,17 +62,17 @@ def reports(output, groups, check, digest):
     return selected, evidence
 
 
-def start_worker(index, packages, work, output, driver, jobs, budget):
+def start_worker(index, packages, work, output, driver, jobs, budget, native):
     private = work / f"worker-{index}"
     private.mkdir()
     (private / "changes.diff").hardlink_to(work / "changes.diff")
     command = ["bash", driver, private, output / private.name]
     command.extend("--package=" + package for package in packages)
-    env = dict(os.environ, CARGO_MUTANTS_JOBS=str(jobs), PRPL_MUTATION_CPUS=str(budget))
+    env = dict(os.environ, CARGO_MUTANTS_JOBS=str(jobs), PRPL_MUTATION_CPUS=str(budget), **native)
     return subprocess.Popen(command, env=env)
 
 
-def launch(work, output, groups):
+def launch(work, output, groups, native=None):
     cpus = len(os.sched_getaffinity(0))
     driver = Path(__file__).with_name("verify_rust_mutations.sh")
     max_active = min(2, len(groups), cpus)
@@ -81,7 +83,7 @@ def launch(work, output, groups):
     pending, active, first_error = list(enumerate(groups)), [], 0
     while pending or active:
         while pending and len(active) < max_active:
-            active.append(start_worker(*pending.pop(0), work, output, driver, jobs, budget))
+            active.append(start_worker(*pending.pop(0), work, output, driver, jobs, budget, native or {}))
         for worker in active.copy():
             code = worker.poll()
             if code is not None:
@@ -95,5 +97,8 @@ def launch(work, output, groups):
 
 
 if __name__ == "__main__":
+    from mutation_native import with_native_build
+
     root, destination = map(Path, sys.argv[1:])
-    sys.exit(launch(root, destination, json.loads((root / "groups.json").read_text())))
+    groups = json.loads((root / "groups.json").read_text())
+    sys.exit(with_native_build(root, lambda native: launch(root, destination, groups, native)))

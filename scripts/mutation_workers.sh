@@ -19,6 +19,9 @@ configure_mutation_builds() {
     export CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true CARGO_PROFILE_TEST_CODEGEN_UNITS=256
     # Standalone Cargo fixtures without PRPL's policy use the standard test harness.
     if [[ -f .cargo/mutants.toml ]]; then
+        # Dependencies are compiled from cold in every worker. Keep the workspace's
+        # test profile and its assertions, and omit third-party optimization here.
+        options+=('--cargo-arg=--config=profile.test.package."*".opt-level=0')
         options+=("--test-tool=nextest" "--cargo-test-arg=--tool-config-file=prpl:$1/mutation_nextest.toml")
     fi
 }

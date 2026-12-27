@@ -18,6 +18,28 @@ import release_scope
 
 
 class Qualification(unittest.TestCase):
+    def test_build_and_test_failures_must_identify_the_changed_package(self):
+        logs = self.root / "log"
+        logs.mkdir()
+        path = logs / "trial.log"
+        mutation = {"package": "probe", "file": "crates/probe/src/lib.rs"}
+        row = dict(log_path="log/trial.log", scenario={"Mutant": mutation}, summary="Unviable")
+        for error in ("error: No space left on device", "error: syntax\n  --> other.rs:1:2"):
+            path.write_text(error)
+            with self.assertRaisesRegex(ValueError, "compiler diagnostic"):
+                plan.execution_log(self.root, row)
+        path.write_text("error[E0277]: type mismatch\n  --> crates/probe/src/lib.rs:3:8")
+        plan.execution_log(self.root, row)
+        row["summary"] = "CaughtMutant"
+        for failure in ("exit 100", "FAIL [0.2s] (1/1) probe-extra test", "SIGABRT [0.2s] (1/1) probe test"):
+            path.write_text(failure)
+            with self.assertRaisesRegex(ValueError, "failing test"):
+                plan.execution_log(self.root, row)
+        path.write_text("FAIL [0.2s] (1/1) probe::suite test")
+        initial = plan.execution_log(self.root, row)
+        path.write_text("SIGABRT [0.2s] (1/1) probe test\nthread 'test' has overflowed its stack")
+        self.assertNotEqual(initial, plan.execution_log(self.root, row))
+
     def setUp(self):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)

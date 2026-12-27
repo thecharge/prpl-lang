@@ -41,12 +41,19 @@ if [[ -f scripts/native_dependency.py ]]; then
     options+=("--cargo-arg=--config=target.$host.z3.rustc-link-lib=[\"static=z3\",\"stdc++\"]")
 fi
 runner=(cargo mutants)
+copy_mode=--copy-target=false
 if [[ -f .cargo/mutants.toml ]]; then
+    # Do not duplicate old release archives and installed tools into every worker.
+    # If a local ignore rule also matches a tracked input, keep the full copy.
+    ignored_tracked="$(git ls-files --cached --ignored --exclude-standard)"
+    if [[ -z "$ignored_tracked" ]]; then
+        copy_mode=--gitignore=true
+    fi
     hints="$scratch/hints.json"
     python3 -B "$driver_dir/mutation_history.py" learn target/qualification/rust-mutations --diff "$work/changes.diff" > "$hints"
     export PRPL_MUTATION_CARGO="$(command -v cargo)" PRPL_MUTATION_HINTS="$hints"
     export CARGO="$driver_dir/mutation_cargo.py" PYTHONDONTWRITEBYTECODE=1
     runner=(cargo-mutants mutants)
 fi
-"${runner[@]}" "${options[@]}" --jobs "$jobs" --in-diff "$work/changes.diff" --copy-vcs=true --copy-target=false --output "$output"
+"${runner[@]}" "${options[@]}" --jobs "$jobs" --in-diff "$work/changes.diff" --copy-vcs=true "$copy_mode" --output "$output"
 python3 -B "$driver_dir/mutation_history.py" outliers "$output/mutants.out" > "$output/outliers.json"

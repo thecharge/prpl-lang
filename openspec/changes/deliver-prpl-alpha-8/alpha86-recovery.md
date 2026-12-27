@@ -420,3 +420,100 @@ passed with no skips. Book and replay tests passed. The browser JIT still reject
 All 11 strict OpenSpec validations, staged-input controls, formal cases and targeted local publication
 checks are separate from rehearsal. Complete coverage, the full developer review, the timed mutation
 campaign, the distribution rehearsal and public release still require final evidence.
+
+## Timed campaign on 27 December 2026
+
+Revision `7698fb7fe66ee1a69dd0c4f457648341d296b0ad` passed the pre-commit checks.
+The transport fixture and stale-lock test needed two lint corrections before that commit.
+The interrupted coverage process left one profile directory behind after a child exited late.
+It was removed after confirming the group had ended.
+
+The new run used two groups, three workers each, and 14 logical CPUs.
+Both groups passed their entire unmodified baseline. One built in 175 s and ran
+502 tests in 501 s. The other built in 162 s and ran 499 tests in 231 s.
+The grouping put both heavy native suites on one side at these package counts.
+The first three LLVM builds alone took 196, 280 and 288 seconds
+on separate workers. These durations overlap. The median LLVM change took 2.09 s including testing.
+[Cargo-mutants](https://mutants.rs/build-dirs.html) uses separate build directories.
+Additional workers can spend more time on repeated compilation than they save.
+High CPU use coincided with zero swap-out in one three-second sample.
+RAM storage approached its limit, with roughly 1 GiB available at times.
+This sample does not measure total storage writes.
+
+The deadline stopped the campaign after 1,189.278 s including cleanup.
+Of 1,035 selected mutations, 458 were detected by tests, 68 failed to compile,
+12 were missed and 497 had no completed outcome. Work folders were automatically removed.
+The partial report is under `target/qualification/rust-mutations/7698fb7fe66ee1a69dd0c4f457648341d296b0ad/campaign-2_pg4trx/`.
+The two groups and their signed result cannot be reconstructed by combining separate runs.
+
+### Test repairs for 39.40, 39.42 and 39.47
+
+Two proof mutations reversed the public result flag or accepted a comparison with one
+potentially overflowing operand. The new [proof tests](../../../crates/prpl-backend-smt/tests/solver.rs)
+check the public result, counterexample, both operand orders and recovery.
+Ten loop optimizer mutations survived the previous checks. The new
+[optimizer tests](../../../crates/prpl-opt/tests/polyhedral.rs) check colliding writes,
+dependent reads, a safe arithmetic expression, and both sides of the last safe tile boundary.
+They inspect loop order and the actual transformation count. The large bounds are never executed.
+
+All four new tests passed on the unchanged implementation.
+Replaying the exact 12 missed changes with cargo-mutants caught all 12 in 132.735 s.
+The fresh baseline passed all 60 tests. Each failed change names one of the four new tests.
+The local companion archive is `recovery/proof-optimizer-replay.tar.gz`.
+These tests do not change compiler behavior or establish publication readiness.
+
+### VM acceptance and extended review
+
+A diagnostic run exercised exactly the 497 remaining names in groups of 238 and 259.
+Their fresh baselines passed 305 and 398 tests. They took 978.179 and 1,032.244 seconds
+concurrently. Both groups together caught 422 changes, rejected 47 at compile time and missed
+28 in the VM. Across both runs, comparing names with multiplicity gave the exact original 1,035.
+All 115 compiler errors named the affected file. Of 880 detections, 874 reported failing tests.
+Six changed recursive search functions overflowed their stacks in named search tests.
+None of these results can replace a passing timed run.
+
+The [VM partition test](../../../crates/prpl-vm/tests/io.rs) now checks complete ordered lines
+for disk and virtual inputs. It covers aligned and split boundaries, UTF-8, blank lines, CRLF,
+negative and zero inputs, extra partitions, empty content and no trailing newline.
+A host scan must also finish within three seconds. The normal run took about 20 ms while idle.
+A test-only counter checks that packed float comparisons stop reading after a mismatch.
+The set tests check that unsigned and floating keys use no string storage.
+These three storage mutations retained some correct results through a slower fallback.
+
+The first exploratory replay included 16 extra structure-field deletions outside this diff.
+Eleven survived in testing context propagation, integer formatting, transaction snapshots
+and search results. They remain open for separate investigation. Three partition mutations timed
+out before the scan deadline was added. A fresh replay of the release changes detected all 28
+and all three new indexing mutations in 268.284 s, without timeouts. The release inventory now has
+1,038 changes. See local companion archives `remaining-497.tar.gz`, `recheck31.tar.gz` and
+`recheck31b.tar.gz` under `recovery/`.
+
+The developer review passed in 4,431.666 seconds. It used the pinned debug executable
+`7966155d` from before the later test additions. It included 23 engine checks, both type
+review groups, project rules, package, observability and storage tests, and 12 differential
+seeds plus matrix multiplication. The final executable checksum matched. The release binary
+remained identical to `4b4e0216` after two new clean builds in 233.513 seconds.
+All four release regressions and four project-rule tests passed again.
+
+### Reducing repeated work
+
+Two fresh LLVM library builds used four CPUs each during unrelated testing.
+[Cargo's dependency override](https://doc.rust-lang.org/cargo/reference/profiles.html#overrides)
+reduced cold build time from 234.290 to 191.983 seconds with a higher disk footprint
+of 900 versus 853 MiB in RAM. Both runs passed eight tests. This is one paired observation.
+The override applies to mutation dependencies. Release flags, workspace assertions, overflow
+checks and per-worker incremental directories stay separate.
+
+Multi-group testing now builds locked vendored OpenSSL once inside the timed campaign.
+Workers link only the [specified static installation](https://docs.rs/openssl/latest/openssl/).
+Verification checks the vendored marker, both static archives, the headers and all installed
+file hashes. Tests reject a changed, writable, missing or linked file. A fresh build took
+55.57 seconds under load. A separate worker passed eight LLVM tests. The build output confirmed
+static archive paths and headers. The executable had no dynamic dependency on libssl or libcrypto.
+
+The scheduler now separates CLI and C11 on the first two available groups even for a small CLI diff.
+The new fixture failed before the change and passed afterwards. The copy stage omits ignored
+archive and tool directories if no tracked file matches the rules. A failed build now needs
+a compiler diagnostic in the affected file. A failed test needs a named failure in the package.
+Report verification also checks individual log hashes. The campaign still has a 20-minute limit.
+All 44 scheduling, package, history, qualification and pipeline tests passed.

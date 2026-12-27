@@ -42,7 +42,9 @@ class Scheduling(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "probe"
             diff = probe(root)
-            (root / ".gitignore").write_text("/target/\n")
+            (root / ".gitignore").write_text("/target/\n/dist/\n")
+            (root / "dist").mkdir()
+            (root / "dist/old-release").touch()
             output = root / "target"
             output.mkdir()
             scratch = output / "sample"
@@ -54,6 +56,9 @@ class Scheduling(unittest.TestCase):
                 stream.write(r'''
 #[test]
 fn isolated_git() {
+    let copied = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+    assert!(!copied.join("dist/old-release").exists());
+    assert!(copied.join("Cargo.lock").exists());
     let base = std::env::temp_dir();
     let dir = base.join(format!("package-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

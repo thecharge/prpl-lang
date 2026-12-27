@@ -78,7 +78,10 @@ impl Index<usize> for FloatRow {
             .codes
             .as_ref()
             .map_or(index, |codes| usize::from(codes[index]));
-        &self.values[slot]
+        let value = &self.values[slot];
+        #[cfg(test)]
+        tests::READS.with(|count| count.set(count.get() + 1));
+        value
     }
 }
 
@@ -133,6 +136,27 @@ impl LiveRows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        pub(super) static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn packed_equality_stops_at_the_first_difference() {
+        use crate::Value;
+        let row = |values| Value::FloatList(Arc::new(FloatRow::plain(values)));
+        let a = row(vec![1.0, 2.0, 3.0]);
+        let b = row(vec![4.0, 2.0, 3.0]);
+        READS.with(|count| {
+            count.set(0);
+            assert_ne!(a, row(vec![1.0]));
+            assert_eq!(count.get(), 0);
+            assert_ne!(a, b);
+            assert_eq!(count.get(), 2);
+            assert_eq!(a, row(vec![1.0, 2.0, 3.0]));
+            assert_eq!(count.get(), 8);
+        });
+    }
 
     #[test]
     fn sharing_does_not_extend_a_loan() {
