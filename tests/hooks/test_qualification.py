@@ -168,6 +168,34 @@ class Qualification(unittest.TestCase):
             ["git", "hash-object", "-t", "tree", "--stdin", "-w"], cwd=repo, input=b"").decode().strip()
         return dict(base=base, commit="example"), plan.git("diff", "--no-renames", base, "--", "crates")
 
+    def test_release_waiver_is_separate_and_expires_on_source_changes(self):
+        import distribution_reuse as reuse
+        revision = "candidate"
+        inputs = dict(commit=revision, base="a14217e3f2a97c76f2ee4f853632e85025eaa3da")
+        folder = self.root / mutations.PURPOSE / revision
+        self.enterContext(patch.object(reuse, "CACHE", self.root))
+        self.enterContext(patch.object(mutations, "context", return_value=(inputs, b"")))
+        self.enterContext(patch.object(mutations.bundles, "identity", return_value="key"))
+        trees = "\n".join(mutations.ALPHA86_TREES).encode()
+        git = self.enterContext(patch.object(plan, "git", return_value=trees))
+        args = inputs, folder, ["case"], {"pkg": dict(ids=["a"])}
+        mutations.waiver(*args, True)
+        self.assertFalse((folder / "verified.json").exists())
+        self.assertTrue(reuse.mutation_record("1.0.0-alpha.8.6", revision).startswith("waived:"))
+        with self.assertRaises(ValueError):
+            reuse.mutation_record("1.0.0-alpha.8.7", revision)
+        with self.assertRaises(ValueError):
+            mutations.waiver(inputs, folder, ["altered"], args[3], False)
+        git.return_value = b"changed"
+        with self.assertRaises(ValueError):
+            mutations.waiver(*args, False)
+        git.return_value = trees
+        mutations.waiver(*args, False)
+        path = folder / "waived.json"
+        path.write_text(path.read_text().replace("WAIVED", "PASSED"))
+        with self.assertRaises(ValueError):
+            mutations.waiver(*args, False)
+
     def test_both_real_listings_and_signed_package_omission(self):
         inputs, diff = self.independent_packages()
         self.enterContext(patch.object(mutations, "CACHE", self.root))

@@ -924,3 +924,13 @@ These include the real offline build restart, fixture corruption, partial contro
 The original C11 report retained 274 confirmed catches and exactly six named exceptions in validation.
 The Git helper recovery test, CLI security fixture and both Git package integration suites passed.
 The native preparation probe compiled and ran successfully. Task 54.50 requires the full candidate.
+
+## Rust mutation waiver
+
+On 2026-12-27 the release owner expanded the six-site decision to the remaining Rust mutation campaign for alpha.8.6.
+This supersedes the requirement to finish both Rust engines for this release in tasks 54.40, 54.45 and 54.50.
+Record the full Cargo and Mutastic inventories as waived, with no passing score.
+Bind the signed decision to the candidate, predecessor, workspace manifest, lockfile, crates, runtime, tools and policy.
+The ordinary test suite, runtime mutation checks, security, formal, benchmark, package and Pages gates remain mandatory.
+Use the normal Rust mutation requirements for the next release.
+The 15 qualification tests and 11 distribution reuse tests passed. The candidate compiler checked the release status script.

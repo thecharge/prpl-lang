@@ -107,6 +107,10 @@ fn show_trace(root: text) {
 }
 
 fn show_mutations(folder: text) {
+    if fs.is_file(`{folder}/waived.json`) {
+        print(`WAIVED    Rust mutations for alpha.8.6    Requires authentication before use`)
+        return
+    }
     if !fs.is_file(`{folder}/verified.json`) {
         print(`BLOCKED    No mutation qualification for this revision`)
     } else {

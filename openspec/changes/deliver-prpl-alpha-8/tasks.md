@@ -2157,3 +2157,4 @@ Record measurements and failures in [recovery evidence](alpha86-recovery.md). Ke
 - [x] 54.48 Apply the owner's one-release exception for six exact C11 timeouts in 54.40. Reject changed IDs, sources, outcomes and versions. Keep all other checks mandatory.
 - [x] 54.49 Bind test and build dependencies, test binaries and CLI companions to restart receipts. Check missing, altered and restored files on the cold and warm paths.
 - [ ] 54.50 Capture Git output in package fixtures. Limit nested compilers and prepare the isolated Zig sysroot before parity. Require the complete pristine test inventory and both mutation reports.
+- [x] 54.51 Record the owner-approved Rust mutation waiver for alpha.8.6 separately from verified results. Test scope, expiry, altered inventories, tampering and recovery. Preserve the remaining distribution gates.

@@ -188,6 +188,41 @@ def qualify_both(inputs, diff, destination, selection, start, jobs, rows):
         cargo.result()
 
 
+WAIVER = "rust-mutations:waived:alpha.8.6"
+ALPHA86_TREES = [
+    "17b7e2312c5211d45db6953db2b4debea7fa2716",  # Cargo.toml including release version
+    "153047d6f6835cbc4edee3f0011a31ddfbf62406",  # Cargo.lock
+    "910d8564a14816fc9fe40cdd7f9e83175d58a63b",  # crates
+    "c8abfbbf3548ab0f62ead2bf2b2b6edc7d15f8f2",  # runtime
+]
+
+
+def alpha86_scope(inputs):
+    if inputs["base"] != "a14217e3f2a97c76f2ee4f853632e85025eaa3da":
+        return False
+    refs = [inputs["commit"] + ":" + path for path in ("Cargo.toml", "Cargo.lock", "crates", "runtime")]
+    return plan.git("rev-parse", *refs).decode().splitlines() == ALPHA86_TREES
+
+
+def waiver(inputs, destination, rows, selection, issue):
+    if not alpha86_scope(inputs):
+        raise ValueError("Outside the approved alpha.8.6 Rust mutation scope")
+    path = destination / "waived.json"
+    decision = dict(status="WAIVED", version="1.0.0-alpha.8.6", inputs=inputs,
+                    decision="deliver-prpl-alpha-8/alpha86-recovery.md#rust-mutation-waiver",
+                    cargo=dict(count=len(rows), inventory=fingerprint(rows)),
+                    mutastic=dict(count=sum(len(item["ids"]) for item in selection.values()),
+                                  inventory=fingerprint(selection), key=bundles.identity(inputs)))
+    if issue:
+        if context()[0] != inputs:
+            raise ValueError("Changed inputs during waiver")
+        seal(path, WAIVER, decision)
+    if load(path, WAIVER) != decision:
+        raise ValueError("Rust mutation waiver does not match the candidate")
+    print(f"WAIVED by release owner for alpha.8.6 only: Cargo {len(rows)}, "
+          f"Mutastic {decision['mutastic']['count']}. No mutation pass claimed.", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["qualify", "verify"])
@@ -202,7 +237,9 @@ def main():
         selection = bundles.inventory(inputs)
         if not rows:
             raise ValueError("Missing release conventional mutation inventory")
-        if args.command == "qualify":
+        if alpha86_scope(inputs):
+            waiver(inputs, destination, rows, selection, args.command == "qualify")
+        elif args.command == "qualify":
             qualify_both(inputs, diff, destination, selection, start, args.jobs, rows)
         else:
             verify(inputs, destination, expected=Counter(row["name"] for row in rows), expected_rows=rows)

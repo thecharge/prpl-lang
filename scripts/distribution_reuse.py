@@ -54,6 +54,20 @@ def tools():
     return result
 
 
+def mutation_record(version, revision):
+    folder = CACHE / "rust-mutations" / revision
+    if version == "1.0.0-alpha.8.6" and (folder / "waived.json").exists():
+        from mutation_qualification import WAIVER, alpha86_scope
+        path = folder / "waived.json"
+        decision = load(path, WAIVER)
+        inputs = decision["inputs"]
+        if (decision["version"] != version or decision["status"] != "WAIVED"
+                or inputs["commit"] != revision or not alpha86_scope(inputs)):
+            raise ValueError("Wrong release mutation waiver")
+        return "waived:" + digest(path)
+    return digest(folder / "verified.json")
+
+
 def inputs(version):
     if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all"], cwd=ROOT):
         raise ValueError("Rehearsal requires a clean checkout")
@@ -69,7 +83,7 @@ def inputs(version):
     return {
         "commit": revision, "version": version, "source": fingerprint(source),
         "tools": fingerprint(tools()), "environment": fingerprint(environment),
-        "mutations": digest(CACHE / "rust-mutations" / revision / "verified.json"),
+        "mutations": mutation_record(version, revision),
     }
 
 
