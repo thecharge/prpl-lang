@@ -282,7 +282,7 @@ tasks:
       - examples/prpl_task
       - web
     cmds:
-      - bash scripts/package_release.sh --verify
+      - bash scripts/package_release.sh --verify "dist/{{.TAG}}"
 
   release-publish:
     desc: End-to-end publish of verified compiler tarballs (GitHub Release), language gates, and static site (gh-pages) within 20 minutes
