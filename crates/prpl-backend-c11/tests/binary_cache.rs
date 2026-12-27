@@ -13,10 +13,10 @@ const CASE: &str = "PRPL_TEST_BINARY_CACHE_CASE";
 fn legacy_cache_accepts_plain_builds_and_excludes_each_sanitizer() {
     let source = "int main(void) { return 7; }";
     let opts = BuildOptions::default();
-    // Frozen v2 cache layout. Separate flag bytes already distinguished build modes.
+    // Frozen v2 cache layout bound to sha256(current_exe()). Separate flag bytes distinguish build modes.
     let prefix = format!(
         "prpl-cas-v2:{}:{}-{}:{}:{}:",
-        env!("CARGO_PKG_VERSION"),
+        prpl_query::current_exe_sha256(),
         std::env::consts::OS,
         std::env::consts::ARCH,
         std::env::var("CC").unwrap_or_default(),

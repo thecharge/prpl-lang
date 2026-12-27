@@ -51,7 +51,7 @@ crates/prpl-backend-c11/src/c_runtime/builtins.rs,environment,2
 crates/prpl-backend-c11/src/c_runtime_std/regex_fs.rs,environment,2
 crates/prpl-backend-c11/src/cas_cache.rs,environment,5
 crates/prpl-backend-c11/src/emit_val_ext.rs,environment,1
-crates/prpl-backend-c11/tests/binary_cache.rs,environment,6
+crates/prpl-backend-c11/tests/binary_cache.rs,environment,5
 crates/prpl-backend-c11/tests/c11_codegen_unit.rs,environment,2
 crates/prpl-backend-c11/tests/c11_p2_e2e.rs,environment,3
 crates/prpl-backend-c11/tests/common/parallel.rs,environment,1
