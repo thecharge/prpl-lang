@@ -67,7 +67,7 @@ fn any_get(obj: any, k: text): any {
 }
 
 @allow_mutation(`apply template substitutions across keys`)
-fn render_tpl(input: text, vars: any): text {
+fn render_template(input: text, vars: any): text {
     if !text.contains(input, `\{\{`) {
         return input
     }
@@ -84,7 +84,7 @@ fn eval_var_value(raw: any, vars: any): text {
     if is_rec(raw) {
         let sh_cmd = rec_get(raw, `sh`)
         if sh_cmd != null {
-            let rendered = render_tpl(`{sh_cmd}`, vars)
+            let rendered = render_template(`{sh_cmd}`, vars)
             let res = os.run(`sh`, [`-c`, rendered])
             return text.trim(res.stdout)
         }
@@ -94,7 +94,7 @@ fn eval_var_value(raw: any, vars: any): text {
             return str_or(any_get(vars, cleaned), ``)
         }
     }
-    return render_tpl(str_or(raw, ``), vars)
+    return render_template(str_or(raw, ``), vars)
 }
 
 fn merge_vars(base: any, extra: any): Board<text> {
@@ -131,7 +131,7 @@ fn build_task_env(doc: record, task: record, vars: record): Board<text> {
     let files = rec_get(doc, `dotenv`)
     if is_list(files) {
         for f in files {
-            load_dotenv_file(render_tpl(`{f}`, vars), env_map)
+            load_dotenv_file(render_template(`{f}`, vars), env_map)
         }
     }
     let env_root = rec_get(doc, `env`)
@@ -170,7 +170,7 @@ fn compute_sources_checksum(sources: any, vars: record): text {
         return ``
     }
     let hashes = for s in sources {
-        yield hash_source_path(render_tpl(`{s}`, vars))
+        yield hash_source_path(render_template(`{s}`, vars))
     }
     return crypto.sha256(json.format(hashes))
 }
@@ -213,22 +213,22 @@ fn save_checksum(task_name: text, sum: text) {
     let _ = write(p, sum)
 }
 
-fn max_mtime(paths: any, vars: record): int {
+fn max_file_time(paths: any, vars: record): int {
     if !is_list(paths) {
         return 0
     }
     let times = for p in paths {
-        yield fs.modified_seconds(render_tpl(`{p}`, vars))
+        yield fs.modified_seconds(render_template(`{p}`, vars))
     }
     return times.len > 0? max(times): 0
 }
 
-fn min_mtime(paths: any, vars: record): int {
+fn min_file_time(paths: any, vars: record): int {
     if !is_list(paths) {
         return -1
     }
     let times = for p in paths {
-        yield fs.modified_seconds(render_tpl(`{p}`, vars))
+        yield fs.modified_seconds(render_template(`{p}`, vars))
     }
     return times.len > 0? min(times): -1
 }
@@ -238,7 +238,7 @@ fn check_status_cmds(status_cmds: any, vars: record): bool {
         return false
     }
     for s in status_cmds {
-        let res = os.run(`sh`, [`-c`, render_tpl(`{s}`, vars)])
+        let res = os.run(`sh`, [`-c`, render_template(`{s}`, vars)])
         if res.exit != 0 {
             return false
         }
@@ -253,9 +253,9 @@ fn check_preconditions(preconds: any, vars: record): text {
     for p in preconds {
         let sh_cmd = is_rec(p)? str_or(rec_get(p, `sh`), ``): `{p}`
         let msg = is_rec(p)? str_or(rec_get(p, `msg`), `precondition failed`): `precondition failed`
-        let res = os.run(`sh`, [`-c`, render_tpl(sh_cmd, vars)])
+        let res = os.run(`sh`, [`-c`, render_template(sh_cmd, vars)])
         if res.exit != 0 {
-            return render_tpl(msg, vars)
+            return render_template(msg, vars)
         }
     }
     return ``
@@ -271,8 +271,8 @@ fn is_task_up_to_date(task_name: text, task: record, method: text, vars: record,
         return false
     }
     if method == `timestamp` {
-        let src_m = max_mtime(sources, vars)
-        let gen_m = min_mtime(rec_get(task, `generates`), vars)
+        let src_m = max_file_time(sources, vars)
+        let gen_m = min_file_time(rec_get(task, `generates`), vars)
         return gen_m >= src_m && gen_m > 0
     }
     return check_checksum_up_to_date(task_name, sum)
@@ -372,18 +372,18 @@ fn deps_all_plain(deps: any): bool {
 }
 
 fn build_parallel_deps_cmd(deps: any, opts: record): text {
-    let fflag = opts.force? ` -f`: ``
-    let sflag = opts.silent? ` -y`: ``
+    let force_flag = opts.force? ` -f`: ``
+    let silent_flag = opts.silent? ` -y`: ``
     let lines = for d in deps {
-        yield `'{opts.self_bin}' -t '{opts.taskfile}'{fflag}{sflag} '{d}' & PIDS="$PIDS $!"`
+        yield `'{opts.self_bin}' -t '{opts.taskfile}'{force_flag}{silent_flag} '{d}' & PIDS="$PIDS $!"`
     }
     let body = text.join(lines, `\n`)
     return `PIDS=""; FAIL=0\n{body}\nfor p in $PIDS; do wait "$p" || FAIL=1; done\nexit $FAIL`
 }
 
 fn run_task_deps_parallel(deps: any, opts: record): record {
-    let pcmd = build_parallel_deps_cmd(deps, opts)
-    let pr = os.run(`sh`, [`-c`, pcmd])
+    let parallel_command = build_parallel_deps_cmd(deps, opts)
+    let pr = os.run(`sh`, [`-c`, parallel_command])
     if pr.stdout != null && pr.stdout.len > 0 {
         print(pr.stdout)
     }
@@ -405,9 +405,9 @@ fn run_task_deps(doc: record, deps: any, vars: record, opts: record): record {
         return run_task_deps_parallel(deps, opts)
     }
     let dep_results = for d in deps cap 16 {
-        let dname = is_rec(d)? str_or(rec_get(d, `task`), ``): `{d}`
+        let dependency_name = is_rec(d)? str_or(rec_get(d, `task`), ``): `{d}`
         let dvars = is_rec(d)? merge_vars(vars, rec_get(d, `vars`)): vars
-        yield execute_task(doc, dname, dvars, opts)
+        yield execute_task(doc, dependency_name, dvars, opts)
     }
     for dr in dep_results {
         print(`  [{dr.status}] {dr.name} ({dr.ms} ms)`)
@@ -424,23 +424,23 @@ fn collect_task_defers(task: record, vars: record): text[] {
         return []
     }
     return for df in defer_list {
-        let dstr = is_rec(df)? str_or(rec_get(df, `cmd`), ``): `{df}`
-        yield render_tpl(dstr, vars)
+        let defer_command = is_rec(df)? str_or(rec_get(df, `cmd`), ``): `{df}`
+        yield render_template(defer_command, vars)
     }
 }
 
-fn condition_met(spec: any, vars: record, dir: text, env_map: Board<text>): bool {
+fn condition_passes(spec: any, vars: record, dir: text, env_map: Board<text>): bool {
     let guard = rec_get(spec, `if`)
     if guard == null {
         return true
     }
-    let cmd = render_tpl(`{guard}`, vars)
+    let cmd = render_template(`{guard}`, vars)
     let result = os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
     return result.exit == 0
 }
 
 fn run_one_cmd_item(doc: record, c: any, vars: record, dir: text, env_map: Board<text>, opts: record, silent: bool): record {
-    if !condition_met(c, vars, dir, env_map) {
+    if !condition_passes(c, vars, dir, env_map) {
         return { exit: 0, out: `` }
     }
     if is_rec(c) && rec_get(c, `task`) != null {
@@ -451,7 +451,7 @@ fn run_one_cmd_item(doc: record, c: any, vars: record, dir: text, env_map: Board
         return { exit: sr.exit, out: sr.out }
     }
     let raw_c = is_rec(c)? str_or(rec_get(c, `cmd`), ``): `{c}`
-    let cr = exec_single_cmd(render_tpl(raw_c, vars), dir, env_map, opts.dry, silent)
+    let cr = exec_single_cmd(render_template(raw_c, vars), dir, env_map, opts.dry, silent)
     return { exit: cr.exit, out: `` }
 }
 
@@ -484,9 +484,9 @@ fn execute_task(doc: record, name: text, cli_vars: record, opts: record): record
     let vars = merge_vars(merge_vars(cli_vars, rec_get(doc, `vars`)), rec_get(task, `vars`))
     let method = str_or(rec_get(task, `method`), str_or(rec_get(doc, `method`), `checksum`))
     let silent = opts.silent || bool_or(rec_get(task, `silent`), bool_or(rec_get(doc, `silent`), false))
-    let dir = render_tpl(str_or(rec_get(task, `dir`), opts.dir), vars)
+    let dir = render_template(str_or(rec_get(task, `dir`), opts.dir), vars)
     let env_map = build_task_env(doc, task, vars)
-    if !condition_met(task, vars, dir, env_map) {
+    if !condition_passes(task, vars, dir, env_map) {
         return { name: resolved, status: `SKIP`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: `` }
     }
     let pre_err = check_preconditions(rec_get(task, `preconditions`), vars)
@@ -533,8 +533,8 @@ fn list_tasks(doc: record, show_all: bool) {
     }
 }
 
-fn check_sla(total_ms: int, sla_seconds: int): bool {
-    return sla_seconds <= 0 || total_ms <= sla_seconds * 1000
+fn check_time_limit(total_ms: int, limit_seconds: int): bool {
+    return limit_seconds <= 0 || total_ms <= limit_seconds * 1000
 }
 
 fn has_flag(args: text[], short_f: text, long_f: text): bool {
@@ -588,7 +588,7 @@ fn resolve_self_bin(): text {
 }
 
 fn parse_cli(args: text[]): record {
-    let sla_txt = flag_value(args, `--sla`, `--sla`, `0`)
+    let limit_text = flag_value(args, `--sla`, `--sla`, `0`)
     return {
         self_bin: resolve_self_bin(),
         taskfile: flag_value(args, `-t`, `--taskfile`, `Taskfile.yml`),
@@ -599,7 +599,7 @@ fn parse_cli(args: text[]): record {
         dry: has_flag(args, `-n`, `--dry`) || has_flag(args, `--dry-run`, `--dry-run`),
         silent: has_flag(args, `-y`, `--silent`),
         show_ver: has_flag(args, `-V`, `--version`),
-        sla: sla_txt as int or 0,
+        time_limit: limit_text as int or 0,
         targets: parse_cli_targets(args),
         cli_vars: parse_cli_vars(args),
     }
@@ -611,13 +611,13 @@ test `Taskfile v3 YAML parsing, templating, and alias resolution` {
     assert(doc.version == `3`, `parses version 3`)
     assert((resolve_task_name(doc.tasks, `hi`) or ``) == `greet`, `resolves task alias`)
     let v = merge_vars({}, doc.vars)
-    assert(render_tpl(`hello \{\{.NAME}}`, v) == `hello world`, `interpolates template variable`)
+    assert(render_template(`hello \{\{.NAME}}`, v) == `hello world`, `interpolates template variable`)
 }
 
 test `hard SLA check enforces 120 second ceiling` {
-    assert(check_sla(119999, 120), `under 120s passes`)
-    assert(check_sla(120000, 120), `exact 120s passes`)
-    assert(!check_sla(120001, 120), `over 120s fails`)
+    assert(check_time_limit(119999, 120), `under 120s passes`)
+    assert(check_time_limit(120000, 120), `exact 120s passes`)
+    assert(!check_time_limit(120001, 120), `over 120s fails`)
 }
 
 export fn main(args: text[]) {
@@ -645,11 +645,11 @@ export fn main(args: text[]) {
         }
     }
     let total_ms = div(time.monotonic_ns() - t_start, 1000000)
-    if !check_sla(total_ms, opts.sla) {
-        print(`SLA BREACH: {total_ms} ms > {opts.sla * 1000} ms`)
+    if !check_time_limit(total_ms, opts.time_limit) {
+        print(`SLA BREACH: {total_ms} ms > {opts.time_limit * 1000} ms`)
         exit `SLA breached`
     }
-    if opts.sla > 0 {
-        print(`=== SLA OK: {total_ms} ms <= {opts.sla * 1000} ms ===`)
+    if opts.time_limit > 0 {
+        print(`=== SLA OK: {total_ms} ms <= {opts.time_limit * 1000} ms ===`)
     }
 }
