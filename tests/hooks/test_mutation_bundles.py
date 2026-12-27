@@ -1,6 +1,7 @@
 """Validate the bundled proof independently of the tool's threshold flag."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from test_pipeline import plan
+import hypergraph_db as hg
 import mutation_bundles as bundles
 import release_receipts as receipts
 
@@ -21,6 +23,7 @@ class Bundles(unittest.TestCase):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(receipts, "TRUST", self.home / "trust"))
         self.enterContext(patch.object(bundles, "ROOT", self.home))
+        self.enterContext(patch.object(hg, "DEFAULT_DB", self.home / "graph.sqlite"))
         self.enterContext(patch.object(bundles, "export_span"))
         self.name = "crates/prpl-demo/src/lib.rs"
         source = self.home / self.name
@@ -249,6 +252,10 @@ diff --git a/crates/prpl-new/src/lib.rs b/crates/prpl-new/src/lib.rs
             check(False)
             scratch.assert_called_once()
             self.assertEqual(worker.call_count, 1)
+            with closing(hg.connect(hg.DEFAULT_DB)) as conn:
+                times = hg.query_by_node(conn, "run:mutation_bundle", [1, 2])
+            self.assertEqual(sorted(row[1] for row in times), ["status:cached"] * 3 + ["status:ok"])
+            self.assertTrue(all(row[0] == "crate:prpl-demo" and row[2] == 1 and row[3] > 0 for row in times))
             (folder / "prpl-demo.json").write_text("{}")
             with self.assertRaises(ValueError):
                 check(False)

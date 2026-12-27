@@ -60,6 +60,37 @@ class PackageWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.neighbor.read_bytes(), b"unrelated data")
         self.assertFalse(list(self.root.glob(".prpl-package.*")))
 
+    def test_only_the_packaging_task_inherits_clock_samples(self):
+        # Exercise the real post-build checks without creating an archive.
+        stage = (ROOT / "scripts/package_stage.sh").read_text()
+        timing = stage[stage.index('mkdir -p "$ROOT/target/delivery"'):]
+        script = """
+set -euo pipefail
+source "$1/scripts/release_toolchain.sh"
+ROOT="$2"
+status="$3"
+revision=fixture
+PRPL_BIN="$(realpath "$BASH")"
+compiler_sha256="$(sha256sum "$PRPL_BIN" | cut -d' ' -f1)"
+unset PRPL_COMPILER_SHA256 PRPL_PACKAGE_ENDED_NS
+export PRPL_PACKAGE_STARTED_NS=caller
+package_started=100
+packaged_task() {
+    [[ "$1" == gate-packaging-time ]]
+    [[ "$(printenv PRPL_PACKAGE_STARTED_NS)" == "$package_started" ]]
+    [[ "$(printenv PRPL_PACKAGE_ENDED_NS)" == "$package_ended" ]]
+    [[ "$package_ended" -gt "$package_started" ]]
+    return "$status"
+}
+""" + timing + """
+[[ "$PRPL_PACKAGE_STARTED_NS" == caller && ! -v PRPL_PACKAGE_ENDED_NS ]]
+[[ "$PRPL_COMPILER_SHA256" == "$compiler_sha256" ]]
+"""
+        for status in (23, 0):
+            result = subprocess.run(["bash", "-c", script, "timing", ROOT, self.root, str(status)],
+                                    text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, status, result.stderr)
+
     def test_concurrent_writers_preserve_first_complete_archive(self):
         first = self.prepare("same", "first")
         second = self.prepare("same", "second")

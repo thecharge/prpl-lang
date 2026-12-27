@@ -12,7 +12,8 @@ import time
 from mutation_packages import baseline, partition, reports
 import mutation_plan as plan
 import mutation_workload
-from mutation_qualification import BASE_COMMIT, candidates, inventory
+from mutation_qualification import candidates, inventory
+from release_base import previous_commit
 
 REFERENCE = "a59fb6f8d91452963ba1fe532562ac2731504a15"
 RUNTIME_REFERENCE = "7a3c075eb380d71ebae90c1e1bd6a978cead92cf"
@@ -46,18 +47,18 @@ def measure(folder, driver, diff, expected):
     return identities, dict(metrics, elapsed_seconds=seconds)
 
 
-def benchmark_scope(revision, history, runtime):
+def benchmark_scope(revision, history, runtime, release_base):
     if runtime:
-        diff = plan.git("diff", "--no-renames", "--no-ext-diff", BASE_COMMIT, revision,
+        diff = plan.git("diff", "--no-renames", "--no-ext-diff", release_base, revision,
                         "--", "crates/prpl-diag/src/runtime.rs")
         return diff, RUNTIME_REFERENCE
     if history:
-        changed = plan.git("diff", "-U0", "--no-renames", "--no-ext-diff", BASE_COMMIT, revision, "--", "crates")
+        changed = plan.git("diff", "-U0", "--no-renames", "--no-ext-diff", release_base, revision, "--", "crates")
         diff, slow = mutation_workload.workload(history, changed)
         if not slow <= inventory(diff).keys():
             raise ValueError("Missing outliers in selected benchmark")
         return diff, mutation_workload.REFERENCE
-    return plan.git("diff", "--no-renames", "--no-ext-diff", BASE_COMMIT, revision, "--", *SOURCES), REFERENCE
+    return plan.git("diff", "--no-renames", "--no-ext-diff", release_base, revision, "--", *SOURCES), REFERENCE
 
 
 def grouped(folder, diff, expected):
@@ -101,24 +102,25 @@ def main():
     group.add_argument("--runtime", action="store_true", help="Compare runtime diagnostic mutations")
     group.add_argument("--packages", action="store_true", help="Compare shared queue and package workers")
     args = parser.parse_args()
+    release_base = previous_commit()
     revision = plan.git("rev-parse", "HEAD").decode().strip()
     if args.packages:
         files = ("prpl-check/src/cluster.rs", "prpl-diag/src/checking.rs",
                  "prpl-config/src/starter.rs", "prpl-backend-smt/src/solver.rs")
-        diff = plan.git("diff", "--no-renames", "--no-ext-diff", BASE_COMMIT, revision,
+        diff = plan.git("diff", "--no-renames", "--no-ext-diff", release_base, revision,
                         "--", *("crates/" + name for name in files))
         base = revision
     else:
-        diff, base = benchmark_scope(revision, args.outliers, args.runtime)
+        diff, base = benchmark_scope(revision, args.outliers, args.runtime, release_base)
     if plan.git("status", "--porcelain") or plan.git("diff", base, revision, "--", "crates", ".cargo"):
         raise ValueError("Expected clean sources and mutation policy matching the reference")
     root = plan.ROOT / "target/delivery"
     root.mkdir(parents=True, exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix="mutation-speed-", dir=root))
     print(output, flush=True)
-    full = inventory(plan.git("diff", "--no-renames", "--no-ext-diff", BASE_COMMIT, revision, "--", "crates"))
+    full = inventory(plan.git("diff", "--no-renames", "--no-ext-diff", release_base, revision, "--", "crates"))
     expected = inventory(diff)
-    reference = inventory(plan.git("diff", "--no-renames", "--no-ext-diff", BASE_COMMIT, base, "--", "crates"))
+    reference = inventory(plan.git("diff", "--no-renames", "--no-ext-diff", release_base, base, "--", "crates"))
     if full != reference or not expected <= full:
         raise ValueError("Release inventory changed")
     old, before = reference_run(output, base, args, diff, expected)

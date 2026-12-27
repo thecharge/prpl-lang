@@ -1,6 +1,8 @@
 """Tests for the whole-codebase 3-table UUID SQLite hypergraph and SQL gate packs."""
 
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 import sys
 import tempfile
 import unittest
@@ -96,6 +98,29 @@ class HypergraphGateTests(unittest.TestCase):
         affected = set(hg.query_affected(self.conn, ["file:crates/c/c_src/rt.c"]))
         self.assertEqual(affected, {"file:crates/c/c_src/rt.c", "crate:c", "crate:b", "crate:a"})
         self.assertNotIn("crate:other", affected)
+
+    def test_execution_times_survive_reindex_and_failed_writes(self):
+        surface = "run:mutation_bundle"
+        package = "crate:prpl-demo"
+        hg.add_hyperedge(self.conn, ["idx:dep", package, "crate:old"])
+        self.conn.commit()
+        hg.record_execution_edge(self.db, surface, package, 789, 11, "cached")
+        hg.record_execution_edge(self.db, "run:release_stage", "stage:deep", 456, 1, "error")
+        self.conn.execute("CREATE TRIGGER blocked BEFORE INSERT ON incidence BEGIN SELECT RAISE(ABORT, 'blocked'); END")
+        with self.assertRaisesRegex(hg.sqlite3.IntegrityError, "blocked"), patch("sys.stderr", new_callable=StringIO) as errors:
+            hg.record_execution_edge(self.db, surface, "crate:lost", 10)
+        self.assertIn("blocked", errors.getvalue())
+        self.assertFalse(hg.node_id_of(self.conn, "crate:lost"))
+        self.conn.execute("DROP TRIGGER blocked")
+        hg.record_execution_edge(self.db, surface, package, 123, 7, "ok")
+        with patch.object(hg.subprocess, "check_output", side_effect=[b'{"packages":[]}', ""]), \
+                patch.object(hg, "index_policies_and_lang_defs"):
+            hg.index_whole_codebase(self.conn, Path(self.tmp.name))
+        self.assertFalse(hg.node_id_of(self.conn, "crate:old"))
+        self.assertEqual(hg.query_by_node(self.conn, surface, [1, 2]),
+                         [(package, "status:cached", 11, 789), (package, "status:ok", 7, 123)])
+        self.assertEqual(hg.query_by_node(self.conn, "run:release_stage", [1, 2]),
+                         [("stage:deep", "status:error", 1, 456)])
 
     def test_csv_header_validation_rejects_bad_headers(self):
         bad = Path(self.tmp.name) / "bad.csv"

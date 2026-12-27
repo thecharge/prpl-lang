@@ -8,11 +8,18 @@ import unittest
 from unittest.mock import patch
 
 from test_pipeline import plan, probe
-from measure_mutations import baseline
+from measure_mutations import baseline, benchmark_scope
 from mutation_cargo import baseline_build
 
 
 class Scheduling(unittest.TestCase):
+    def test_measurement_scopes_use_the_reviewed_release_base(self):
+        for runtime in (False, True):
+            with patch.object(plan, "git", return_value=b"changed") as git:
+                diff, _ = benchmark_scope("candidate", None, runtime, "pinned")
+                self.assertEqual(diff, b"changed")
+                self.assertEqual(git.call_args.args[3:6], ("pinned", "candidate", "--"))
+
     def test_interrupted_worker_scratch_belongs_to_the_supervisor(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

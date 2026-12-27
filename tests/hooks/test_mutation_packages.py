@@ -99,6 +99,17 @@ class PackageWorkers(unittest.TestCase):
         self.assertEqual(len(packages.partition(rows, 1, 16)), 1)
 
 
+    def test_native_baselines_use_one_wave_and_keep_every_package(self):
+        counts = {"prpl-backend-c11": 517, "prpl-cli": 55, "prpl-backend-llvm": 89,
+                  "prpl-stdlib": 267, "prpl-query": 139, "prpl-vm": 132, "prpl-lsp": 173}
+        rows = [dict(package=p) for p, count in counts.items() for _ in range(count)]
+        groups = packages.partition(rows, 4, 16)
+        self.assertEqual(len(groups), 2)
+        self.assertCountEqual([p for group in groups for p in group], counts.keys())
+        self.assertEqual(groups, packages.partition(rows[::-1], 2, 16))
+        self.assertCountEqual([group[0] for group in groups], ["prpl-cli", "prpl-backend-c11"])
+        self.assertEqual(len(packages.partition(rows, 4, 1)), 1)
+
     def test_partition_is_disjoint_and_bounded(self):
         rows = [{"package": package} for package in "aaaabbccd"]
         self.assertEqual(packages.partition(rows, 20, 2), [["a", "d"], ["b", "c"]])

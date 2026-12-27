@@ -828,3 +828,31 @@ The new tests cover cache directory metadata, sanitizer selection, failed output
 indexed source nodes, pass durations, sample counts and compliance diagnostics.
 Independent boundary cases use isolated workspaces in the existing bounded pool.
 The next step remains full verification on a clean commit. Only verified matching receipts can be reused.
+
+## Timed release pipeline at 3adea9b8
+
+The full task took 1,202.185 seconds and failed at bundled mutations. See
+`target/recovery86/verify-all-3adea9b8.log`. CLI caught all 79 mutations after running
+211 tests and ordered replay in 15m37s. C11 caught 279 of 279 in the first group,
+including the earlier cache owner and sanitizer failures. In the second group 251 of
+259 were caught. Eight timed out in runtime source selection and driver flags.
+A separate compiler build overlapped that group. Repeat without a competing build.
+LLVM caught 116 of 116 and browser WASM caught 23 of 23. Seventeen groups reused 1,029
+verified results. There are 1,526 signed results in 21 complete groups. Conventional
+mutation testing and rehearsal have yet to pass. Retain all operator and time checks.
+
+The fresh release build matched both independent compilers at `e035698b`.
+All 816 scalar cases passed on five targets, with eight additional WebGPU runs of 8,193
+cases each. Only the LLVM fixture source hash changed in the new report.
+Four scalar evidence tests and seven language comparison tests passed. The report at
+port 8081 matched the generated file. Pages dry run passed on all 748 files with zero drift.
+See `target/recovery86/math-59.log` and `pages59.log`.
+
+A nonexistent SQLite writer dropped release and mutation timings. Use the existing
+hyperedge writer and retain measured runs when replacing the static index. Timings
+provide diagnostics only. A packaging subshell now contains the per-run clock
+samples. Later checks keep their original cache fingerprint rules.
+The measurement driver uses the reviewed previous release pin. The conventional
+runner assigns packages once across its two active groups, avoiding a second cold wave.
+The seven focused test files in `target/recovery86/test-*-59.log` passed 52 cases.
+Keep the full campaign clock and all source, tool, inventory and test checks.

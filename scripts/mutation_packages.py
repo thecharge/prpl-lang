@@ -10,6 +10,9 @@ import subprocess
 import sys
 import time
 
+# A second wave would start another cold Cargo target and another baseline
+# after the native suites finish. Assign all packages to the available groups.
+MAX_ACTIVE_GROUPS = 2
 PASS = re.compile(r"^\s*PASS\s+\[[^]]+\]\s+\([^)]+\) (.+)$", re.M)
 
 
@@ -23,7 +26,7 @@ def baseline(log):
 
 def partition(rows, jobs, available):
     counts = Counter(row["package"] for row in rows)
-    size = min(jobs, available, len(counts))
+    size = min(MAX_ACTIVE_GROUPS, jobs, available, len(counts))
     if size < 1:
         raise ValueError("Missing packages or worker slots")
     groups = [[] for _ in range(size)]
@@ -76,7 +79,7 @@ def start_worker(index, packages, work, output, driver, jobs, budget, native):
 def launch(work, output, groups, native=None):
     cpus = len(os.sched_getaffinity(0))
     driver = Path(__file__).with_name("verify_rust_mutations.sh")
-    max_active = min(2, len(groups), cpus)
+    max_active = min(MAX_ACTIVE_GROUPS, len(groups), cpus)
     if not max_active:
         raise ValueError("Missing groups or worker slots")
     budget = cpus // max_active

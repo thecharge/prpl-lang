@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import sys
 import time
 import tomllib
 import uuid
@@ -280,9 +282,16 @@ def index_formal_suites(conn, root):
 
 def index_whole_codebase(conn, root=ROOT):
     start = time.monotonic_ns()
-    conn.execute("DELETE FROM incidence")
-    conn.execute("DELETE FROM edges")
-    conn.execute("DELETE FROM nodes")
+    # Rebuild the static index without erasing measured release and mutation runs.
+    # Keep only execution edges. They are timings, never proof of a pass.
+    conn.execute("""
+        DELETE FROM edges WHERE id NOT IN (
+            SELECT i.edge_id FROM incidence i JOIN nodes n ON n.id = i.node_id
+            WHERE i.position = 0 AND n.key IN (?, ?)
+        )
+    """, (b"run:mutation_bundle", b"run:release_stage"))
+    conn.execute("DELETE FROM incidence WHERE edge_id NOT IN (SELECT id FROM edges)")
+    conn.execute("DELETE FROM nodes WHERE id NOT IN (SELECT node_id FROM incidence)")
     meta = json.loads(subprocess.check_output(["cargo", "metadata", "--no-deps", "--format-version=1"], cwd=root))
     pkgs = {pkg["name"]: pkg for pkg in meta["packages"]}
     for name, pkg in sorted(pkgs.items()):
@@ -461,14 +470,16 @@ def write_reports(summary, md_path, json_path):
 
 def record_execution_edge(db_path, surface, subject, elapsed_ns, samples=1, status="ok"):
     """Append a real timed UUIDv7 hyperedge to the 3-table SQLite hypergraph."""
-    conn = sqlite3.connect(str(db_path), timeout=30.0)
     try:
-        conn.executescript(SCHEMA_SQL)
-        conn.execute("BEGIN IMMEDIATE")
-        add_edge(conn, [surface, subject, f"status:{status}"], int(samples), int(elapsed_ns))
-        conn.commit()
-    finally:
-        conn.close()
+        with closing(sqlite3.connect(str(db_path), timeout=30.0)) as conn:
+            conn.executescript(SCHEMA_SQL)
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                add_hyperedge(conn, [surface, subject, f"status:{status}"],
+                              samples=int(samples), total_ns=int(elapsed_ns))
+    except (sqlite3.Error, ValueError, OverflowError) as error:
+        print(f"Failed to record {surface} timing for {subject} in {db_path}: {error}", file=sys.stderr)
+        raise
 
 
 def crate_closure_digest(conn, package, root=ROOT):
