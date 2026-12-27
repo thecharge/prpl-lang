@@ -7,7 +7,8 @@ repository.workspace = true
 rust-version.workspace = true
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+# Keep lib first so Mutastic resolves unit test names from src/lib.rs.
+crate-type = ["lib", "cdylib"]
 
 [dependencies]
 prpl-backend-wasm-lite.workspace = true

@@ -2,11 +2,14 @@
 
 from pathlib import Path
 import argparse
+import fcntl
 import json
 import os
 import secrets
 import subprocess
 import time
+
+from release_graph import snapshot
 
 
 def directory_bytes(paths):
@@ -30,27 +33,65 @@ def export_span(name, start, duration, status, attributes):
         json.dump(row, stream)
 
 
-def record(path, commit, stage, status, directories):
-    now = time.monotonic_ns()
-    wall = time.time_ns()
-    report = json.loads(path.read_text()) if path.exists() else {"commit": commit, "stages": []}
-    if report["commit"] != commit:
-        raise ValueError("Cannot combine stage results from different commits")
-    rows = report["stages"]
-    used = directory_bytes(directories)
-    if rows:
-        last = rows[-1]
-        if "exit" in last:
-            raise ValueError("Stage report is already complete")
-        last.update(elapsed_ns=now - last["started_ns"], end_bytes=used, exit=status)
+def running(rows):
+    if not rows:
+        return []
+    last = rows[-1]
+    if "end_bytes" in last:
+        raise ValueError("Stage report is already complete")
+    if "batch" in last:
+        return rows[-len(last["batch"]):]
+    return [last]
+
+
+def finish_previous(path, report, now, status, used):
+    for row in running(report["stages"]):
+        if "exit" not in row:
+            if "batch" in row and not status:
+                raise ValueError("Missing completion for parallel release stage")
+            row.update(elapsed_ns=now - row["started_ns"], exit=status)
+        if row["exit"] and not status:
+            raise ValueError("Cannot continue after a failed release stage")
+        row["end_bytes"] = used
         if str(path.parent) == os.environ.get("PRPL_RELEASE_EVIDENCE"):
-            export_span(f"{path.stem}.{last['stage']}", last["unix_ns"], last["elapsed_ns"], status,
-                        dict(start_bytes=last["start_bytes"], end_bytes=used))
+            export_span(row["stage"], row["unix_ns"], row["elapsed_ns"], row["exit"],
+                        dict(start_bytes=row["start_bytes"], end_bytes=used,
+                             batch=row.get("batch", []), graph_sha256=report["graph"]["graph_sha256"]))
+
+
+def transition(path, report, now, stage, status, directories, completed):
+    rows = report["stages"]
+    if completed:
+        row, = [item for item in running(rows) if item["stage"] == completed and "batch" in item]
+        if "exit" in row:
+            raise ValueError("Duplicate completion")
+        row.update(elapsed_ns=now - row["started_ns"], exit=status)
+        return
+    wall = time.time_ns()
+    used = directory_bytes(directories)
+    finish_previous(path, report, now, status, used)
     if stage is not None:
-        rows.append({"stage": stage, "started_ns": now, "unix_ns": wall, "start_bytes": used})
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(report, indent=2) + "\n")
-    temporary.replace(path)
+        batch = stage.split()
+        for name in batch:
+            row = dict(stage=name, started_ns=now, unix_ns=wall, start_bytes=used)
+            if len(batch) > 1:
+                row["batch"] = batch
+            rows.append(row)
+
+
+def record(path, commit, stage, status, directories, owner="", completed=None):
+    now = time.monotonic_ns()
+    identity = dict(commit=commit, owner=owner, graph=snapshot())
+    # Parallel workers only record their own completion. The parent samples disk at barriers.
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        report = json.loads(path.read_text()) if path.exists() else dict(identity, stages=[])
+        if any(report.get(key) != value for key, value in identity.items()):
+            raise ValueError("Cannot combine different revisions, invocations or release graphs")
+        transition(path, report, now, stage, status, directories, completed)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(report, indent=2) + "\n")
+        temporary.replace(path)
 
 
 if __name__ == "__main__":
@@ -58,7 +99,9 @@ if __name__ == "__main__":
     parser.add_argument("receipt", type=Path)
     parser.add_argument("commit")
     parser.add_argument("--stage")
+    parser.add_argument("--completed")
+    parser.add_argument("--owner", default="")
     parser.add_argument("--exit", type=int, default=0)
     parser.add_argument("directories", type=Path, nargs="*")
     args = parser.parse_intermixed_args()
-    record(args.receipt, args.commit, args.stage, args.exit, args.directories)
+    record(args.receipt, args.commit, args.stage, args.exit, args.directories, args.owner, args.completed)

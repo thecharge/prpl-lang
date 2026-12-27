@@ -151,6 +151,18 @@ impl Visitor for Reads<'_> {
                 let PirExpr::Var(name, _) = receiver.as_ref() else {
                     return Err(());
                 };
+                // Sequential radix reads its input and allocates a fresh result.
+                // Keep nested parallel sorts and externally supplied inputs ordered.
+                if name == "sort" && method == "radix" {
+                    let [input @ PirExpr::Var(_, Ty::List(element))] = args.as_slice() else {
+                        return Err(());
+                    };
+                    if **element != Ty::Int {
+                        return Err(());
+                    }
+                    self.local(input)?;
+                    return walk_expr(self, expr);
+                }
                 if name == "queue"
                     && method == "push"
                     && !args.first().is_some_and(|arg| self.private_ring(arg))

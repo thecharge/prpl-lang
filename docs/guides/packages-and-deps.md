@@ -73,6 +73,8 @@ See [incremental native builds](incremental-native-builds.md) for a working mult
 Run `prpl lock` once when you upgrade an older workspace.
 Each workspace member now records a `source_sha256` for its manifest and local PRPL files, including tests.
 A private edit can leave the public API unchanged.
+Missing local dependencies also trigger E033 during checking and building.
+Restore the directory at the locked path, then verify its contents before changing the lock.
 If you see E033, review the edit and restore the file or refresh the lock.
 Use these commands from the workspace root.
 

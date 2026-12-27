@@ -68,6 +68,45 @@ fn fields(server: &mut LspServer, uri: &str) -> Vec<String> {
 }
 
 #[test]
+fn rename_covers_a_closed_caller_in_the_same_package() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    std::fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/account_types/pkg.toml"),
+        path.join(prpl_constants::MANIFEST_FILE),
+    )
+    .unwrap();
+    let source = "print(answer())\n";
+    std::fs::write(path.join("main.prpl"), source).unwrap();
+    let caller = format!("file://{}/main.prpl", path.display());
+    let function = format!("file://{}/helper.prpl", path.display());
+    let mut server = LspServer::default();
+    open(&mut server, &function, "fn answer(): int { return 42 }");
+    open(&mut server, &caller, source);
+    server.handle_message(
+        &json!({"method":"textDocument/didClose","params":{"textDocument":{"uri":caller}}}),
+    );
+    let out = server.handle_message(&json!({"method":"textDocument/rename","id":9,"params":{
+       "textDocument":{"uri":function},"position":{"line":0,"character":4},"newName":"number"
+    }}));
+    let edits = &out[0]["result"]["changes"];
+    assert_eq!(edits.as_object().unwrap().len(), 2);
+    assert_eq!(
+        edits[&caller][0]["range"]["start"],
+        json!({"line":0,"character":6})
+    );
+    assert_eq!(
+        edits[&function][0]["range"]["start"],
+        json!({"line":0,"character":3})
+    );
+    for uri in [&caller, &function] {
+        assert_eq!(edits[uri][0]["newText"], "number");
+        assert_eq!(edits[uri].as_array().unwrap().len(), 1);
+    }
+}
+
+#[test]
 fn disk_declarations_follow_unsaved_edits_and_recover_on_close() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path();

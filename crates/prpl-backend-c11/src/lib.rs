@@ -17,6 +17,7 @@ pub mod emit_val_ext;
 mod range;
 pub mod shared_abi;
 pub mod statemachine;
+pub mod test_bundle;
 
 pub use container::{
     ContainerBundleReport, build_rootless_container_bundle,

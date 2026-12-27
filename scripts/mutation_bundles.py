@@ -1,6 +1,9 @@
 """Run changed packages with one instrumented build each, before conventional qualification."""
 
 from collections import Counter
+from contextlib import contextmanager, ExitStack
+import fcntl
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -19,6 +22,87 @@ DRIVER = ROOT / "scripts/verify_rust_mutations_schemata.sh"
 PURPOSE = "bundled-mutations"
 
 
+def changed_sources(diff):
+    """Mirror Mutastic's zero-context, no-renames Git diff on the candidate side."""
+    files = {}
+    source = None
+    for line in diff.decode().split("\n"):
+        if line.startswith("diff --git "):
+            source = None
+        elif line.startswith("+++ "):
+            source = line[4:]
+        elif line.startswith("Binary files "):
+            raise ValueError("Cannot inventory binary Rust source")
+        elif line.startswith("@@ "):
+            span = re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", line)
+            if not span or not source:
+                raise ValueError("Unrecognized changed Rust lines")
+            start, count = int(span[1]), int(span[2] or 1)
+            if count:
+                match = re.fullmatch(r"b/crates/(prpl-[a-z0-9-]+)/[^:\t\n]+\.rs", source)
+                if not match or ".." in Path(source).parts:
+                    raise ValueError(f"Unrecognized changed Rust source {source}")
+                files.setdefault(match[1], {}).setdefault(source[2:], set()).update(range(start, start + count))
+    return files
+
+
+def selected_ids(package, files, listing):
+    sites = re.findall(r"^(m[0-9a-f]+) (crates/[^:\n]+\.rs):(\d+):\d+ \S+/\S+ ", listing, re.M)
+    totals = re.findall(r"^(\d+) mutants?$", listing, re.M)
+    if totals != [str(len(sites))] or len({site[0] for site in sites}) != len(sites):
+        raise ValueError(f"{package}: incomplete or duplicate Mutastic listing")
+    if any(not name.startswith(f"crates/{package}/") for _, name, _ in sites):
+        raise ValueError(f"{package}: unexpected source in Mutastic listing")
+    return sorted(key for key, name, line in sites if int(line) in files.get(name, ()))
+
+
+def operator_groups(listing, ids, operators):
+    """Run identical return and conditional replacements independently, with both IDs required."""
+    selected = set(ids)
+    returns, conditions = set(), {}
+    for line in listing.splitlines():
+        fields = line.split(maxsplit=3)
+        if len(fields) != 4 or fields[0] not in selected:
+            continue
+        key, location, operator, _ = fields
+        if operator == "mutastic/return-value":
+            returns.add(location)
+        if operator == "mutastic/remove-conditional":
+            conditions[key] = location
+    if not returns.intersection(conditions.values()):
+        return {}
+    # Mutastic marks the second identical rewrite as Ignored when run together.
+    # Split the operators, never the acceptance criteria. Each ID must be killed by name.
+    condition = "mutastic/remove-conditional"
+    return dict(groups=[
+        dict(ids=sorted(selected.difference(conditions)), operators=operators + ",-" + condition),
+        dict(ids=sorted(conditions), operators=condition),
+    ])
+
+
+def package_inventory(package, files):
+    # Keep the existing extended checker scope. Confirm any empty default
+    # selection against every operator before declaring a package empty.
+    for operators in (["all"] if package == "prpl-check" else ["defaults", "all"]):
+        listing = subprocess.check_output(
+            ["mutastic", "mutants", f"crates/{package}", f"--operators={operators}"], cwd=ROOT, text=True)
+        ids = selected_ids(package, files, listing)
+        if ids or operators == "all":
+            print(f"{package}: {len(ids)} bundled sites on changed lines ({operators})", flush=True)
+            return dict(ids=ids, operators=operators, **operator_groups(listing, ids, operators))
+
+
+def inventory(inputs):
+    # --at rejects an entire list if even one changed line has no site.
+    # Inspect one complete listing per package, including packages missed by cargo-mutants.
+    diff = plan.git("diff", "--unified=0", "--no-color", "--no-ext-diff", "--no-renames",
+                    "--src-prefix=a/", "--dst-prefix=b/", inputs["base"], "--", "crates/*.rs")
+    selected = {pkg: package_inventory(pkg, files) for pkg, files in sorted(changed_sources(diff).items())}
+    if not any(entry["ids"] for entry in selected.values()):
+        raise ValueError("Missing release bundled mutation inventory")
+    return selected
+
+
 def source_records(package, report):
     records = {}
     for name, file in report["files"].items():
@@ -34,14 +118,42 @@ def source_records(package, report):
     return records
 
 
-def inspect_report(package, report):
+def named_tests(package, report):
+    tests = set()
+    for name, file in report.get("testFiles", {}).items():
+        if not name.startswith(f"crates/{package}/") or ".." in Path(name).parts:
+            raise ValueError(f"Unexpected mutation test source {name}")
+        if (ROOT / name).read_bytes() != file["source"].encode():
+            raise ValueError(f"Changed mutation test source {name}")
+        for test in file["tests"]:
+            if not isinstance(test["id"], str) or not test["id"].strip():
+                raise ValueError("Missing test name")
+            tests.add(test["id"])
+    return tests
+
+
+def has_witness(mutant, names):
+    witnesses = mutant.get("killedBy")
+    covered = mutant.get("coveredBy")
+    completed = mutant.get("testsCompleted")
+    if type(completed) is not int or completed < 1:
+        return False
+    if not isinstance(witnesses, list) or not witnesses or not isinstance(covered, list):
+        return False
+    return set(witnesses) <= names.intersection(covered)
+
+
+def inspect_report(package, report, expected=None):
     records = source_records(package, report)
+    if expected is not None and sorted(records) != expected:
+        raise ValueError(f"{package}: bundled sites differ from the release diff")
     counts = Counter(m["status"] for m in records.values())
     if not records or counts["Killed"] != len(records):
-        raise ValueError(f"{package}: incomplete bundled test evidence {dict(counts)}")
+        missing = [key for key, mutant in records.items() if mutant["status"] != "Killed"]
+        raise ValueError(f"{package}: incomplete bundled test evidence {dict(counts)}. First IDs {missing[:5]}")
+    names = named_tests(package, report)
     for key, mutant in records.items():
-        witnesses = mutant.get("killedBy")
-        if not witnesses or not set(witnesses).issubset(mutant["coveredBy"]):
+        if not has_witness(mutant, names):
             raise ValueError(f"{package}: no covering test named for {key}")
     stats = report["mutastic"]
     if stats["passed"] is not True or stats["threshold"] != 100 or stats["score"] != 100:
@@ -54,12 +166,12 @@ def identity(inputs):
                             tool=digest(Path(shutil.which("mutastic")).resolve(strict=True))))
 
 
-def verified(folder, package, key):
+def verified(folder, package, key, expected):
     signed = load(folder / (package + ".receipt"), PURPOSE)
     path = folder / (package + ".json")
     if signed != dict(package=package, key=key, report=digest(path)):
         raise ValueError("Changed bundled mutation evidence")
-    return inspect_report(package, json.loads(path.read_bytes()))
+    return inspect_report(package, json.loads(path.read_bytes()), expected)
 
 
 def build_settings(work, jobs):
@@ -74,7 +186,8 @@ def build_settings(work, jobs):
                CARGO_PROFILE_DEV_DEBUG="0")
     # Outer workers can each start a parallel sanitizer suite.
     slots = max(1, len(os.sched_getaffinity(0)) // jobs)
-    env["NEXTEST_TEST_THREADS"] = str(min(slots, max(1, int(env.get("NEXTEST_TEST_THREADS", slots)))))
+    for var in ("NEXTEST_TEST_THREADS", "RUST_TEST_THREADS"):
+        env[var] = str(min(slots, max(1, int(env.get(var, slots)))))
     for name in ("PRPL_BIN", "PRPL_COMPILER_SHA256", "CARGO_BUILD_BUILD_DIR", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"):
         env.pop(name, None)
     if Path(json_metadata(env)) != target:
@@ -87,13 +200,16 @@ def json_metadata(env):
     return json.loads(metadata)["target_directory"]
 
 
-def run_package(package, base, env, output, deadline):
-    native = native_dependency.verify(CACHE / native_dependency.PURPOSE / native_dependency.identity())
-    host = re.search(r"^host: (.+)$", subprocess.check_output(["rustc", "-vV"], text=True), re.M)[1]
+def run_package(package, inputs, settings, output, deadline, operators):
+    env, folder = settings()
+    native = native_dependency.verify(folder)
+    if load(native / "result.json", native_dependency.PURPOSE)["archive"] != inputs["tools"]["z3"]:
+        raise ValueError("Changed mutation dependency")
+    host = re.search(r"^host: (.+)$", inputs["tools"]["rustc"], re.M)[1]
+    base = inputs["base"]
     config = f"target.{host}.z3"
-    # Default operators generate no changes for the new sort and search match arms.
-    operators = ["--operators=all"] if package == "prpl-check" else []
-    cmd = ["bash", DRIVER, f"crates/{package}", f"--since={base}", *operators, "--confirm-catches", "--format=brief",
+    cmd = ["bash", DRIVER, f"crates/{package}", f"--since={base}", f"--operators={operators}",
+           "--confirm-catches", "--format=brief",
            f"--report=json:{output}", "--", "--locked", "--config", f'{config}.rustc-link-search=["native={native}"]',
            "--config", f'{config}.rustc-link-lib=["static=z3","stdc++"]']
     if time.monotonic() >= deadline:
@@ -101,44 +217,88 @@ def run_package(package, base, env, output, deadline):
     status = plan.supervise(cmd, env, deadline, cwd=ROOT, operation="Bundled mutations")
     if status:
         raise subprocess.CalledProcessError(status, cmd)
-    inspect_report(package, json.loads(output.read_bytes()))
 
 
-def check_package(inputs, package, folder, key, execute, env, temp, jobs, deadline):
+def check_package(inputs, package, folder, key, execute, settings, deadline, selection):
+    groups = selection.get("groups")
+    if groups is None:
+        return check_group(inputs, package, folder, key, execute, settings, deadline, selection)
+    if not groups or sorted(site for group in groups for site in group["ids"]) != selection["ids"]:
+        raise ValueError("Bundled groups must cover every original site exactly once")
+    count, reused = 0, True
+    for index, group in enumerate(groups):
+        private = folder / f"group-{index}"
+        if execute:
+            private.mkdir(mode=0o700, exist_ok=True)
+        if private.is_symlink() or not private.is_dir():
+            raise ValueError("Invalid bundle group directory")
+        group_key = fingerprint(dict(key=key, group=group))
+        total, hit = check_group(inputs, package, private, group_key, execute, settings, deadline, group)
+        count += total
+        reused &= hit
+    return count, reused
+
+
+def check_group(inputs, package, folder, key, execute, settings, deadline, selection):
+    expected = selection["ids"]
     cached = True
     try:
-        count = verified(folder, package, key)
+        count = verified(folder, package, key, expected)
     except (OSError, ValueError, KeyError, TypeError):
         if not execute:
             raise
         cached = False
-        if not env:
-            env.update(build_settings(Path(temp), jobs))
         path = folder / (package + ".json")
         receipt = folder / (package + ".receipt")
         receipt.unlink(missing_ok=True)
         path.unlink(missing_ok=True)
-        run_package(package, inputs["base"], env, path, deadline)
+        run_package(package, inputs, settings, path, deadline, selection["operators"])
+        inspect_report(package, json.loads(path.read_bytes()), expected)
         if plan.git("status", "--porcelain") or plan.git("rev-parse", "HEAD").decode().strip() != inputs["commit"]:
             raise ValueError("Mutation inputs changed")
         seal(receipt, PURPOSE, dict(package=package, key=key, report=digest(path)))
-        count = verified(folder, package, key)
+        count = verified(folder, package, key, expected)
     return count, cached
 
 
-def collect(inputs, packages, folder, started, jobs, execute):
+@contextmanager
+def bundle_lock(folder, deadline, execute):
+    if execute:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    lock = fcntl.LOCK_EX if execute else fcntl.LOCK_SH
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("No time left to acquire the mutation evidence lock")
+            try:
+                fcntl.flock(fd, lock | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                time.sleep(min(0.1, remaining))
+        yield
+    finally:
+        os.close(fd)
+
+
+def collect(inputs, selection, folder, started, jobs, execute):
     key = identity(inputs)
     deadline = started + plan.LIMIT_SECONDS - plan.SHUTDOWN_SECONDS
-    if not packages or len(packages) != len(set(packages)) or any(not re.fullmatch(r"prpl-[a-z0-9-]+", p) for p in packages):
+    packages = [name for name, entry in selection.items() if entry["ids"]]
+    if not packages or any(not re.fullmatch(r"prpl-[a-z0-9-]+", p) for p in selection):
         raise ValueError("Invalid bundled package selection")
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=plan.scratch_parent(), prefix="prpl-bundles.") as temp:
-        env = {}
+    with bundle_lock(folder, deadline, execute), ExitStack() as stack:
+        @cache
+        def settings():
+            temp = stack.enter_context(tempfile.TemporaryDirectory(dir=plan.scratch_parent(), prefix="prpl-bundles."))
+            return build_settings(Path(temp), jobs), CACHE / native_dependency.PURPOSE / native_dependency.identity()
+
         for package in sorted(packages, key=lambda p: (p in ("prpl-cli", "prpl-backend-c11"), p)):
             start = time.monotonic_ns()
             code, details = 1, {}
             try:
-                count, cached = check_package(inputs, package, folder, key, execute, env, temp, jobs, deadline)
+                count, cached = check_package(inputs, package, folder, key, execute, settings, deadline, selection[package])
                 code, details = 0, dict(reused=cached, count=count)
                 print(f"{package}: verified {count} bundled mutations (reused={cached})", flush=True)
             finally:

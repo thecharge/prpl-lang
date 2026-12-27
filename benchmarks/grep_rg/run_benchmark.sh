@@ -8,6 +8,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 PRPL_BIN="${PRPL_BIN:-$ROOT/target/release/prpl}"
+if [[ -n "${PRPL_BENCHMARK_ROOT:-}" ]]; then test -x "$PRPL_BIN"; fi
 if [[ ! -x "$PRPL_BIN" ]]; then
     PRPL_BIN="$ROOT/target/debug/prpl"
 fi
@@ -18,7 +19,9 @@ fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/corpus/sub" "$WORK/cas"
+mkdir -p "$WORK/corpus/sub" "$WORK/corpus/.git" "$WORK/cas"
+report="${PRPL_BENCHMARK_ROOT:-$ROOT/benchmarks}/grep_rg/grep_report.json"
+mkdir -p "$(dirname "$report")"
 
 echo "=== 1. Compile prpl-grep (Cold vs Warm Unison CAS) ==="
 T0=$(date +%s%3N)
@@ -26,6 +29,10 @@ PRPL_CACHE_DIR="$WORK/cas" "$PRPL_BIN" build --level 3 benchmarks/grep_rg/prpl_g
 T1=$(date +%s%3N)
 PRPL_CACHE_DIR="$WORK/cas" "$PRPL_BIN" build --level 3 benchmarks/grep_rg/prpl_grep.prpl -o "$WORK/prpl-grep-warm"
 T2=$(date +%s%3N)
+cmp "$WORK/prpl-grep" "$WORK/prpl-grep-warm"
+if [[ -n "${PRPL_BENCHMARK_ROOT:-}" ]]; then
+    cp "$(dirname "$PRPL_BIN")/prpl-grep" "$WORK/prpl-grep"
+fi
 COLD_MS=$((T1 - T0))
 WARM_MS=$((T2 - T1))
 PRPL_SIZE=$(stat -c%s "$WORK/prpl-grep")
@@ -86,8 +93,8 @@ echo "  W4 .gitignore+binary walk files matched: prpl-grep=$PRPL_WALK | rg=$RG_W
 test "$PRPL_WALK" = "$RG_WALK"
 
 echo "=== 4. Timed Benchmarks + Peak RSS + Real OTel Trace ==="
-python3 - "$WORK" "$COLD_MS" "$WARM_MS" "$PRPL_SIZE" "$RG_SIZE" "$GREP_SIZE" "$ROOT/benchmarks/grep_rg/grep_report.json" <<'PY'
-import json, os, re, resource, subprocess, sys, time
+python3 - "$WORK" "$COLD_MS" "$WARM_MS" "$PRPL_SIZE" "$RG_SIZE" "$GREP_SIZE" "$report" <<'PY'
+import hashlib, json, os, re, socket, subprocess, sys, time
 
 work, cold_ms, warm_ms, prpl_sz, rg_sz, grep_sz, out_json = sys.argv[1:]
 prpl_bin = os.path.join(work, "prpl-grep")
@@ -103,14 +110,14 @@ def measure(cmd, env_extra=None):
     # Run via python wrapper or /usr/bin/time if available for exact child RSS
     t0 = time.perf_counter()
     if os.path.exists("/usr/bin/time"):
-        p = subprocess.run(["/usr/bin/time", "-f", "RSS_KB=%M", *cmd], capture_output=True, text=True, env=env)
+        p = subprocess.run(["/usr/bin/time", "-f", "RSS_KB=%M", *cmd], capture_output=True, text=True, env=env, check=True)
         dt_ms = (time.perf_counter() - t0) * 1000.0
         rss_kb = 0
         for line in p.stderr.splitlines():
             if line.startswith("RSS_KB="):
                 rss_kb = int(line.split("=")[1])
         return {"ms": round(dt_ms, 2), "rss_mb": round(rss_kb / 1024.0, 2), "stdout": p.stdout.strip(), "rc": p.returncode}
-    p = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    p = subprocess.run(cmd, capture_output=True, text=True, env=env, check=True)
     dt_ms = (time.perf_counter() - t0) * 1000.0
     return {"ms": round(dt_ms, 2), "rss_mb": 0.0, "stdout": p.stdout.strip(), "rc": p.returncode}
 
@@ -124,7 +131,7 @@ w1_grep = measure(["grep", "-c", "-F", "GATEWAY_TIMEOUT", big_log])
 # Capture real local OpenTelemetry JSONL trace over stderr (zero disk write under Landlock)
 otel_proc = subprocess.run(
     [prpl_bin, "-c", "-F", "GATEWAY_TIMEOUT", big_log],
-    capture_output=True, text=True,
+    capture_output=True, text=True, check=True,
     env={**os.environ, "PRPL_OTEL_MODE": "stream", "PRPL_NODE_ID": "local-grep"},
 )
 spans = []
@@ -149,9 +156,15 @@ dist_spans = []
 dist_parity_ok = False
 dist_ms = 0.0
 worker_log = os.path.join(work, "worker_otel.jsonl")
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    address = f"127.0.0.1:{sock.getsockname()[1]}"
+expected_files = sorted(os.path.join(corpus, "sub", f"shard_{i:02d}.log") for i in range(40))
+if sorted(w4_rg["stdout"].splitlines()) != expected_files:
+    raise ValueError("Reference file inventory differs from the generated corpus")
 with open(worker_log, "w") as werr:
     worker = subprocess.Popen(
-        [prpl_bin, "--serve-stage", "grep", "--listen", "127.0.0.1:19402"],
+        [prpl_bin, "--serve-stage", "grep", "--listen", address],
         stdout=subprocess.DEVNULL, stderr=werr,
         env={**os.environ, "PRPL_OTEL_MODE": "stream", "PRPL_NODE_ID": "worker-grep", "PRPL_TRANSPORT": "tcp"},
     )
@@ -162,19 +175,20 @@ with open(worker_log, "w") as werr:
         capture_output=True, text=True,
         env={
             **os.environ,
-            "PRPL_STAGE_GREP_ADDR": "127.0.0.1:19402",
+            "PRPL_STAGE_GREP_ADDR": address,
             "PRPL_OTEL_MODE": "stream",
             "PRPL_NODE_ID": "coord-grep",
             "PRPL_TRANSPORT": "tcp",
         },
     )
     dist_ms = round((time.perf_counter() - t_d0) * 1000.0, 2)
-    dist_parity_ok = len(coord.stdout.strip().splitlines()) == len(w4_rg["stdout"].splitlines())
+    dist_parity_ok = coord.returncode == 0 and sorted(coord.stdout.splitlines()) == expected_files
     worker.terminate()
     try:
         worker.wait(timeout=2)
     except subprocess.TimeoutExpired:
         worker.kill()
+        worker.wait()
 coord_spans = []
 for ln in coord.stderr.splitlines():
     ln = ln.strip()
@@ -188,7 +202,11 @@ if os.path.exists(worker_log):
             if ln.startswith("{") and ln.endswith("}"):
                 worker_spans.append(json.loads(ln))
 dist_spans = coord_spans + worker_spans
-sampled_dist = sorted(coord_spans[:10] + worker_spans[:10], key=lambda s: s.get("start_time_unix_nano", 0))
+calls = [row for row in coord_spans if row["name"] == "stage.grep.rpc"]
+children = {row["parent_span_id"]: row for row in worker_spans if row["name"] == "stage.grep.exec"}
+if {row["span_id"] for row in calls} != children.keys() or len(calls) != len(children):
+    raise ValueError("Missing or repeated distributed grep spans")
+sampled_dist = [span for call in calls[:10] for span in (call, children[call["span_id"]])]
 
 # W5: Pathological ReDoS (a+)+b — linear-time Thompson NFA vs Python backtracking re
 w5_prpl = measure([prpl_bin, "-c", "(a+)+b", redos])
@@ -198,7 +216,13 @@ with open(redos) as rf:
     py_hits = sum(1 for ln in rf if re.search(r"(a+)+b", ln))
 py_redos_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
+def digest(path):
+    with open(path, "rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
 report = {
+    "corpus_sha256": digest(big_log),
+    "prpl_grep_sha256": digest(prpl_bin),
     "corpus_mb": round(big_mb, 2),
     "binary_size_bytes": {
         "prpl_grep": int(prpl_sz),
@@ -223,7 +247,7 @@ report = {
             "grep_ms": w1_grep["ms"],
             "grep_mb_s": round(big_mb / max(0.001, w1_grep["ms"] / 1000.0), 1),
             "grep_rss_mb": w1_grep["rss_mb"],
-            "parity_ok": w1_prpl["stdout"] == w1_rg["stdout"],
+            "parity_ok": w1_prpl["stdout"] == w1_rg["stdout"] == w1_grep["stdout"],
         },
         {
             "id": "W2",
@@ -237,7 +261,7 @@ report = {
             "grep_ms": w2_grep["ms"],
             "grep_mb_s": round(big_mb / max(0.001, w2_grep["ms"] / 1000.0), 1),
             "grep_rss_mb": w2_grep["rss_mb"],
-            "parity_ok": w2_prpl["stdout"] == w2_rg["stdout"],
+            "parity_ok": w2_prpl["stdout"] == w2_rg["stdout"] == w2_grep["stdout"],
         },
         {
             "id": "W3",
@@ -251,7 +275,7 @@ report = {
             "grep_ms": w3_grep["ms"],
             "grep_mb_s": round(big_mb / max(0.001, w3_grep["ms"] / 1000.0), 1),
             "grep_rss_mb": w3_grep["rss_mb"],
-            "parity_ok": w3_prpl["stdout"] == w3_rg["stdout"],
+            "parity_ok": w3_prpl["stdout"] == w3_rg["stdout"] == w3_grep["stdout"],
         },
         {
             "id": "W4",
@@ -260,7 +284,7 @@ report = {
             "prpl_rss_mb": w4_prpl["rss_mb"],
             "rg_ms": w4_rg["ms"],
             "rg_rss_mb": w4_rg["rss_mb"],
-            "parity_ok": len(w4_prpl["stdout"].splitlines()) == len(w4_rg["stdout"].splitlines()),
+            "parity_ok": sorted(w4_prpl["stdout"].splitlines()) == expected_files,
         },
         {
             "id": "W5",
@@ -288,5 +312,7 @@ report = {
 
 with open(out_json, "w") as f:
     json.dump(report, f, indent=2)
-print(json.dumps(report, indent=2))
+if not dist_parity_ok or not all(row["parity_ok"] for row in report["workloads"]):
+    raise ValueError("Workload parity failed")
+print("Verified all grep workloads and the distributed file inventory")
 PY

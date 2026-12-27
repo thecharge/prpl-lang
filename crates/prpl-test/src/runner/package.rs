@@ -91,6 +91,9 @@ impl Trial {
 
 /// A host can provide an executor without reimplementing suite policy.
 pub trait CaseExecutor {
+    /// Prepare exactly the selected cases before executing their isolated trials.
+    fn prepare(&mut self, _cases: &[&Case], _cfg: &TestRunConfig) {}
+
     /// Execute exactly one trial using the selected memory backend.
     fn execute(&mut self, case: &Case, cfg: &VmConfig, iteration: usize) -> Trial;
 }
@@ -327,11 +330,16 @@ impl TestPlan {
         }
         let mut hits = BTreeSet::new();
         let mut pending = BTreeMap::<PathBuf, BTreeMap<String, String>>::new();
-        for case in &self.cases {
+        let selected_cases: Vec<_> = self
+            .cases
+            .iter()
+            .filter(|case| selected(case, cfg, test_tier(&case.test.decorators)))
+            .collect();
+        if both {
+            executor.prepare(&selected_cases, cfg);
+        }
+        for case in selected_cases {
             let tier = test_tier(&case.test.decorators);
-            if !selected(case, cfg, tier) {
-                continue;
-            }
             Self::record_tier(&mut self.report, tier);
             let mut observed = Trial::default();
             let mut runs = 0;

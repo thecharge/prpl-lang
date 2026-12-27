@@ -134,7 +134,7 @@ echo "Release stage results: $evidence/stages.json"
 measure_stage() {
   local directories=("$ROOT/target/debug" "$ROOT/target/release" "$ROOT/target/wasm32-unknown-unknown")
   if [[ -n "${release_work:-}" ]]; then directories+=("$release_work"); fi
-  python3 -B scripts/release_stages.py "$evidence/stages.json" "$HEAD_SHA" "$@" "${directories[@]}"
+  python3 -B scripts/release_stages.py "$evidence/stages.json" "$HEAD_SHA" --owner "${PRPL_RELEASE_ID:-}" "$@" "${directories[@]}"
 }
 
 finish_run() {
@@ -148,7 +148,6 @@ trap 'exit 143' TERM
 trap 'exit 130' INT
 
 step() {
-  measure_stage --stage "$1"
   echo ""
   echo "========================================================================"
   echo "==> $1"
@@ -162,7 +161,7 @@ fail() {
 }
 
 check_release_tools() {
-  step "1/7 Pre-flight checks (version=${VERSION}, tag=${TAG}, branch=${BRANCH}, head=${HEAD_SHA:0:8})"
+  step "Pre-flight checks (version=${VERSION}, tag=${TAG}, branch=${BRANCH}, head=${HEAD_SHA:0:8})"
   for tool in git cargo python3 sha256sum; do
     command -v "$tool" >/dev/null 2>&1 || fail "required tool '$tool' not found in PATH"
   done
@@ -174,8 +173,6 @@ check_release_tools() {
     fail "releases must run from 'main' branch (currently on '$BRANCH')"
   fi
   [[ "$TAG" == "v$VERSION" ]] || fail "Tag must match the workspace version"
-  tooling/standards/run.sh tooling/standards/check.py
-  tooling/standards/run.sh tooling/standards/complexity.py
 }
 
 check_release_checkout() {
@@ -203,11 +200,11 @@ check_candidate_sources() {
   fi
 
   if [[ "$PAGES_ONLY" -eq 0 ]]; then
-    step "2/7 Check the candidate source before the full distribution gates"
+    step "Check the candidate source before the full distribution gates"
     "$ROOT/scripts/clean.sh" --verify
     return
   fi
-  step "2/7 Check sources and documentation for Pages"
+  step "Check sources and documentation for Pages"
   if [[ -x "$ROOT/scripts/clean.sh" ]]; then
     "$ROOT/scripts/clean.sh" --verify
   fi
@@ -241,7 +238,7 @@ reusable_dry_run() {
 }
 
 verify_distribution() {
-  step "3/7 Verify the complete release before publishing"
+  step "Verify the complete release before publishing"
   if [[ "$PAGES_ONLY" -eq 0 ]]; then
     final_dist="$DIST_DIR"
     if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -266,14 +263,14 @@ verify_distribution() {
 }
 
 push_verified_main() {
-  step "5/7 Push origin/main with all hooks"
+  step "Push origin/main with all hooks"
   if [[ "$DRY_RUN" -eq 1 ]]; then
     if [[ "$PAGES_ONLY" -eq 1 ]]; then
       python3 -B scripts/mutation_qualification.py verify
     else
       [[ -z "$(git status --porcelain)" && "$(git rev-parse HEAD)" == "$HEAD_SHA" ]] || fail "Candidate changed"
       [[ "$(git merge-base origin/main HEAD)" == "$push_base" ]] || fail "Push scope changed"
-      echo "    [DRY-RUN] Verified the full release mutation qualification in distribution stage 3"
+      echo "    [DRY-RUN] Verified the full release mutation qualification during packaging"
     fi
   else
     [[ -z "$(git status --porcelain)" && "$(git rev-parse HEAD)" == "$HEAD_SHA" ]] || fail "Candidate changed"
@@ -289,7 +286,7 @@ push_verified_main() {
 }
 
 publish_verified_site() {
-  step "$1 Publish GitHub Pages (https://prpl.sndv.xyz/)"
+  step "Publish GitHub Pages (https://prpl.sndv.xyz/)"
   if [[ "$DRY_RUN" -eq 1 ]]; then
     if [[ "$PAGES_ONLY" == 0 && "$site_before" == "$(python3 -B scripts/site_verification.py)" ]]; then
       echo "    [DRY-RUN] Reused verified Pages inputs from the distribution checks"
@@ -305,12 +302,12 @@ publish_verified_site() {
     step "DONE (--pages-only)"
     echo "    origin/main : ${HEAD_SHA}"
     echo "    Pages site  : https://prpl.sndv.xyz/"
-    exit 0
+    return 0
   fi
 }
 
 check_asset_inventory() {
-  step "4/7 Recheck final checksums and source provenance"
+  step "Recheck final checksums and source provenance"
   python3 scripts/verify_release_assets.py "$DIST_DIR" "$VERSION" --compiler-sha256 "$compiler_sha256"
   for extra in "${EXTRA_ASSETS[@]}"; do
     name="$(basename "$extra")"
@@ -327,7 +324,7 @@ check_asset_inventory() {
 }
 
 prepare_release_assets() {
-  step "$1 Tag ${TAG} & publish GitHub Release"
+  step "Tag ${TAG} & publish GitHub Release"
   NOTES_FILE="$DIST_DIR/RELEASE_NOTES_v${VERSION}.md"
   [[ -f "$NOTES_FILE" ]] || fail "missing generated release notes: $NOTES_FILE"
 
@@ -352,7 +349,7 @@ prepare_release_assets() {
     for a in "${ASSETS[@]}"; do
       echo "      - $(basename "$a")"
     done
-    exit 0
+    return 0
   fi
 }
 
@@ -371,24 +368,56 @@ report_release() {
   echo "========================================================================"
 }
 
-check_release_tools
-check_release_checkout
-check_tag_identity
-touch "$evidence/containers"
-python3 -B scripts/toolchain_cache.py verify
-python3 -B scripts/native_dependency.py verify
-python3 -B scripts/mutation_qualification.py verify
-check_candidate_sources
-verify_distribution
-if [[ "$PAGES_ONLY" -eq 0 ]]; then check_asset_inventory; fi
-push_verified_main
-if (( DRY_RUN || PAGES_ONLY )); then
-  publish_verified_site 6/7
-  prepare_release_assets 7/7
-else
-  prepare_release_assets 6/7
-  push_verified_tag
-  upload_release
-  publish_verified_site 7/7
-  report_release
-fi
+run_preflight() {
+  touch "$evidence/containers"
+  if [[ "$PAGES_ONLY" == 0 && -z "$EXCLUDE_TESTS" && "$BENCH_MODE" == all ]]; then
+    # Direct rehearsals and promotions must enforce the same checks as prpl-task.
+    # The doctor also verifies the signed toolchain image.
+    python3 -B scripts/release_prerequisites.py
+  else
+    python3 -B scripts/toolchain_cache.py verify
+  fi
+  check_release_tools
+  check_release_checkout
+  check_tag_identity
+  python3 -B scripts/native_dependency.py verify
+  python3 -B scripts/mutation_qualification.py verify
+}
+
+run_sources() { check_candidate_sources; }
+run_distribution() { verify_distribution; }
+run_inventory() { check_asset_inventory; }
+run_push() { push_verified_main; }
+run_pages() { publish_verified_site; }
+run_publish() {
+  prepare_release_assets
+  if (( !DRY_RUN )); then
+    push_verified_tag
+    upload_release
+  fi
+}
+
+execute_release() {
+  local plan stage
+  local -a options stages
+  options=()
+  if (( !DRY_RUN && !PAGES_ONLY )); then options+=(--live); fi
+  # Check ownership and complexity before invoking the bootstrap compiler or probing the host.
+  tooling/standards/run.sh tooling/standards/check.py
+  tooling/standards/run.sh tooling/standards/complexity.py
+  plan="$(python3 -B scripts/release_graph.py run "${options[@]}")"
+  mapfile -t stages <<<"$plan"
+  for stage in "${stages[@]}"; do
+    declare -F "${stage/./_}" >/dev/null || fail "Missing release handler for $stage"
+  done
+  for stage in "${stages[@]}"; do
+    if (( PAGES_ONLY )); then
+      case "$stage" in run.distribution|run.inventory|run.publish) continue ;; esac
+    fi
+    measure_stage --stage "$stage"
+    "${stage/./_}"
+  done
+  if (( !DRY_RUN && !PAGES_ONLY )); then report_release; fi
+}
+
+execute_release

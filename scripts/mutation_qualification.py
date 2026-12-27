@@ -18,7 +18,7 @@ import native_dependency
 import toolchain_cache
 from release_receipts import CACHE, digest, fingerprint, load, seal
 
-BASE_COMMIT = "a14217e3f2a97c76f2ee4f853632e85025eaa3da"  # v1.0.0-alpha.8.5 (previous release)
+from release_base import previous_commit
 
 PURPOSE = "rust-mutations"
 
@@ -33,12 +33,13 @@ def context():
         raise ValueError("Commit the clean mutation candidate first")
     revision = plan.git("rev-parse", "HEAD").decode().strip()
     tree = plan.git("rev-parse", "HEAD^{tree}").decode().strip()
-    diff = plan.git("diff", "--no-renames", "--no-ext-diff", BASE_COMMIT, revision, "--", "crates")
+    base = previous_commit()
+    diff = plan.git("diff", "--no-renames", "--no-ext-diff", base, revision, "--", "crates")
     tools = {name: digest(Path(shutil.which(name)).resolve()) for name in plan.TOOLS}
     for name in ("cargo", "rustc"):
         tools[name] = subprocess.check_output([name, "-vV"], text=True)
     tools.update(prepared_tools())
-    inputs = dict(commit=revision, tree=tree, base=BASE_COMMIT, tools=tools,
+    inputs = dict(commit=revision, tree=tree, base=base, tools=tools,
                   diff=hashlib.sha256(diff).hexdigest(), driver=plan.driver_inputs(),
                   policy=digest(plan.ROOT / ".cargo/mutants.toml"))
     return inputs, diff
@@ -71,8 +72,10 @@ def qualify(inputs, diff, destination, jobs, started=None, rows=None):
     started = time.monotonic() if started is None else started
     rows = candidates(diff) if rows is None else rows
     names = Counter(row["name"] for row in rows)
+    if not names:
+        raise ValueError("Missing release mutation inventory")
     if (destination / "verified.json").is_file():
-        verify(inputs, destination)
+        verify(inputs, destination, expected=names)
         return
     groups = packages.partition(rows, jobs, len(os.sched_getaffinity(0)))
     print(f"Qualifying {inputs['commit']} with {names.total()} mutations and {len(groups)} package groups", flush=True)
@@ -96,12 +99,12 @@ def qualify(inputs, diff, destination, jobs, started=None, rows=None):
     with tempfile.TemporaryDirectory(dir=destination) as staging:
         pending = Path(staging) / "pending.json"
         seal(pending, PURPOSE, dict(directory=output.name, result=result))
-        verify(inputs, destination, pending)
+        verify(inputs, destination, pending, names)
         plan.elapsed(started)
         pending.replace(destination / "verified.json")
 
 
-def verify(inputs, destination, receipt=None):
+def verify(inputs, destination, receipt=None, expected=None):
     record = load(receipt or destination / "verified.json", PURPOSE)
     result = record["result"]
     seconds = result.get("seconds")
@@ -113,14 +116,31 @@ def verify(inputs, destination, receipt=None):
     folder = destination / record["directory"]
     if "groups" in result:
         names, reports = packages.reports(folder, result["groups"], plan.checked_report, plan.digest)
-        if fingerprint(names) != result["inventory"] or names.total() != result["count"]:
-            raise ValueError("Mutation inventory has changed")
     else:
         reports = list(plan.checked_report(folder / "mutants.out"))
+        rows = json.loads((folder / "mutants.out/mutants.json").read_bytes())
+        names = Counter(row["name"] for row in rows)
+    if fingerprint(names) != result["inventory"] or names.total() != result["count"]:
+        raise ValueError("Mutation inventory has changed")
+    if expected is not None and names != expected:
+        raise ValueError("Conventional mutation sites differ from the release diff")
     if reports != result["reports"]:
         raise ValueError("Mutation evidence has changed")
     if receipt is None:
         print(f"Verified {result['count']} mutations for {inputs['commit']} in {seconds:.3f}s", flush=True)
+
+
+def bundled_evidence(inputs, destination, selection, start, jobs, execute):
+    receipt = destination / "packages.json"
+    purpose = bundles.PURPOSE + ":packages"
+    expected = dict(key=bundles.identity(inputs), packages=selection)
+    if not execute and load(receipt, purpose) != expected:
+        raise ValueError("Bundled mutation inputs or package inventory changed")
+    bundles.collect(inputs, selection, destination / "bundles", start, jobs, execute)
+    if execute:
+        if context()[0] != inputs or bundles.identity(inputs) != expected["key"]:
+            raise ValueError("Bundled inputs changed while testing")
+        seal(receipt, purpose, expected)
 
 
 def main():
@@ -133,21 +153,16 @@ def main():
     with plan.campaign_clock() as start:
         inputs, diff = context()
         destination = CACHE / PURPOSE / inputs["commit"]
+        rows = candidates(diff)
+        selection = bundles.inventory(inputs)
+        if not rows:
+            raise ValueError("Missing release conventional mutation inventory")
         if args.command == "qualify":
-            rows = candidates(diff)
-            selection = sorted({row["package"] for row in rows})
-            bundles.collect(inputs, selection, destination / "bundles", start, args.jobs, True)
-            if context()[0] != inputs:
-                raise ValueError("Bundled inputs changed while testing")
-            seal(destination / "packages.json", bundles.PURPOSE + ":packages",
-                 dict(key=bundles.identity(inputs), packages=selection))
+            bundled_evidence(inputs, destination, selection, start, args.jobs, True)
             qualify(inputs, diff, destination, args.jobs, start, rows)
         else:
-            verify(inputs, destination)
-            selected = load(destination / "packages.json", bundles.PURPOSE + ":packages")
-            if selected["key"] != bundles.identity(inputs):
-                raise ValueError("Bundled mutation inputs changed")
-            bundles.collect(inputs, selected["packages"], destination / "bundles", start, args.jobs, False)
+            verify(inputs, destination, expected=Counter(row["name"] for row in rows))
+            bundled_evidence(inputs, destination, selection, start, args.jobs, False)
     print(f"Rust mutation {args.command} took {time.monotonic() - start:.3f}s")
 
 

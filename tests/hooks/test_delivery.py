@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "benchmarks/http_ping"))
 sys.path.insert(0, str(ROOT / "formal/cbmc"))
 from verify_integer_range import PROPERTY, verify_result
 from verify_report import check_repeat_evidence, compare_baseline, compare_repeat
-from check_core_coverage import CRATES, artifacts, enforce, instrumented_cli
+from check_core_coverage import CRATES, artifacts, enforce, instrumented_cli, verify_tests
 from conformance_contracts import compare_engines, spans
 from conformance_reference import verify_reference
 from verify_feature_cases import INVENTORY as FEATURES, render as feature_page
@@ -343,6 +343,64 @@ class DeliveryTests(unittest.TestCase):
         log.add("/other/prpl", False)
         with self.assertRaises(ValueError):
             artifacts(log)
+
+    def test_coverage_collects_integration_unit_and_documentation_tests(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        scripts = root / "scripts"
+        policy = root / "tooling/standards"
+        crate = root / "crates/prpl"
+        for folder in (scripts, policy, crate / "src", crate / "tests", root / "tests/hooks"):
+            folder.mkdir(parents=True)
+        for script in ("coverage_rustc.sh", "verify_core_coverage.sh", "check_core_coverage.py"):
+            shutil.copy2(ROOT / "scripts" / script, scripts / script)
+        (scripts / "native_dependency.py").write_text("print('/verified')\n")
+        for path in ("scripts/run_conformance.py", "tests/hooks/test_candidate_cli.py", "tests/hooks/test_language_book.py"):
+            (root / path).write_text("from pathlib import Path\nPath(__file__).with_suffix('.ran').touch()\n")
+        (root / "tests/hooks/test_candidate_cli.py").write_text(
+            "import subprocess, sys\nfrom pathlib import Path\n"
+            "subprocess.run([sys.argv[1]], check=True)\nPath(__file__).with_suffix('.ran').touch()\n"
+        )
+        (policy / "coverage.toml").write_text('crates=["prpl"]\nlines=85\nbranches=80\n')
+        (root / "Cargo.toml").write_text('[workspace]\nresolver="2"\nmembers=["crates/prpl"]\n')
+        (crate / "Cargo.toml").write_text('[package]\nname="prpl"\nversion="1.0.0"\nedition="2021"\n')
+        (crate / "src/main.rs").write_text("fn main() {}\n")
+        (crate / "src/lib.rs").write_text(
+            "/// ```\n/// assert_eq!(prpl::probe(true), 1);\n/// ```\n"
+            "pub fn probe(flag:bool) -> usize { if flag { 1 } else { 2 } }\n"
+            "#[test] fn unit() { assert_eq!(probe(true),1); assert_eq!(probe(false),2); }\n"
+        )
+        (crate / "tests/probe.rs").write_text(
+            "#[test] fn integration() { assert_eq!(prpl::probe(false),2); assert_eq!(prpl::probe(true),1); }\n"
+        )
+        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
+        result = subprocess.run([scripts / "verify_core_coverage.sh"], cwd=root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads((root / "target/delivery/coverage-current.json").read_bytes())["prpl_execution"]
+        self.assertEqual(report["passed"], [["prpl", "unit"], ["prpl::probe", "integration"]])
+        self.assertIn("1 passed", " ".join(report["doctests"]))
+        self.assertGreater(report["profiles"], 0)
+        self.assertEqual(len(list(root.rglob("*.ran"))), 3)
+
+    def test_coverage_rejects_filtered_missing_repeated_and_failed_tests(self):
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (work / "log").write_text('{"reason":"compiler-artifact","executable":"test","profile":{"test":true}}\n')
+        junit = work / "nextest/coverage/junit.xml"
+        junit.parent.mkdir(parents=True)
+        case = {"ignored": False, "filter-match": {"status": "matches"}}
+        suite = {"binary-id": "probe", "binary-path": "test", "status": "listed", "testcases": {"run": case}}
+        listing = work / "suites.json"
+        listing.write_text(json.dumps({"rust-suites": {"probe": suite}}))
+        good = '<testcase name="run"/>'
+        for body in ("", good + good, '<testcase name="run"><failure/></testcase>', '<testcase name="other"/>'):
+            junit.write_text(f'<testsuites tests="1" time="1"><testsuite name="probe">{body}</testsuite></testsuites>')
+            with self.assertRaises(ValueError):
+                verify_tests(work)
+        junit.write_text(f'<testsuites tests="1" time="1"><testsuite name="probe">{good}</testsuite></testsuites>')
+        self.assertEqual(verify_tests(work)["passed"], [("probe", "run")])
+        for bad in ({"binary-path": "stale"}, {"status": "skipped"}, {"testcases": {}}):
+            listing.write_text(json.dumps({"rust-suites": {"probe": {**suite, **bad}}}))
+            with self.assertRaises(ValueError):
+                verify_tests(work)
 
     def test_no_best_run_selection_or_missing_samples(self):
         before = [100] * 10

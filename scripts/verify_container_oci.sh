@@ -16,6 +16,11 @@ if [[ ! -v PRPL_BIN ]]; then
 fi
 source "$ROOT_DIR/scripts/release_toolchain.sh"
 check_candidate_identity "$PRPL_BIN"
+docker info --format '{{json .SecurityOptions}}' | python3 -c '
+import json, sys
+if "name=rootless" not in json.load(sys.stdin):
+    sys.exit("The release OCI check requires a rootless Docker daemon")
+'
 
 TMP_DIR="$(mktemp -d)"
 IMAGES=()
@@ -87,31 +92,32 @@ assert oci_cfg["process"]["noNewPrivileges"] is True
 assert oci_cfg["process"]["capabilities"]["effective"] == []
 PY
 
-  # Extract level from test header
-  level="2"
-  lvl_line="$(grep -m1 '^// level:' "$src" || true)"
-  if [[ -n "$lvl_line" ]]; then
-    level="${lvl_line#*:}"
-    level="${level// /}"
+  # Compare each result to the source contract. Two identical failures cannot pass.
+  sed -n 's|^// expect: ||p' "$src" > "$TMP_DIR/want.out"
+  sed -n 's|^// vm-fault: ||p' "$src" > "$TMP_DIR/want.vm"
+  sed -n 's|^// native-fault: ||p' "$src" > "$TMP_DIR/want.oci"
+  test -s "$TMP_DIR/want.out"
+  expected=0
+  if grep -q '^// expect-fault:' "$src"; then
+    expected=2
+    test -s "$TMP_DIR/want.vm"
+    test -s "$TMP_DIR/want.oci"
   fi
-
-  set +e
-  vm_out="$("$PRPL_BIN" run --vm --level "$level" "$src" 2>/dev/null)"
-  vm_rc=$?
-  ct_out="$(docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" --read-only --cap-drop=ALL --security-opt=no-new-privileges --user 10001:10001 --network=none "$img" 2>/dev/null)"
-  ct_rc=$?
-  set -e
-
-  if [[ "$vm_rc" != "$ct_rc" ]]; then
-    echo "FAIL: exit code mismatch on $rel (vm=$vm_rc container=$ct_rc)" >&2
+  vm_rc=0
+  ct_rc=0
+  "$PRPL_BIN" run --vm --level "$level" "$src" >"$TMP_DIR/vm.out" 2>"$TMP_DIR/vm.err" || vm_rc=$?
+  docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" --read-only --cap-drop=ALL \
+    --security-opt=no-new-privileges --user 10001:10001 --network=none "$img" \
+    >"$TMP_DIR/oci.out" 2>"$TMP_DIR/oci.err" || ct_rc=$?
+  if [[ "$vm_rc" != "$expected" || "$ct_rc" != "$expected" ]]; then
+    echo "FAIL: $rel expected $expected, VM $vm_rc, OCI $ct_rc" >&2
+    cat "$TMP_DIR/vm.err" "$TMP_DIR/oci.err" >&2
     exit 1
   fi
-  if [[ "$ct_out" != "$vm_out" ]]; then
-    echo "FAIL: stdout mismatch inside rootless container on $rel" >&2
-    echo "  container: $ct_out" >&2
-    echo "  vm:        $vm_out" >&2
-    exit 1
-  fi
+  for backend in vm oci; do
+    diff -u "$TMP_DIR/want.out" "$TMP_DIR/$backend.out"
+    diff -u "$TMP_DIR/want.$backend" "$TMP_DIR/$backend.err"
+  done
   PASSED=$((PASSED + 1))
 done
 echo "PASS [1/2]: Container security scan + ${PASSED}/${#CASES[@]} conformance cases passed inside hardened FROM scratch OCI containers."

@@ -46,6 +46,15 @@ fn create_order(req: record): record {
 }
 ```
 
+A custom `@decorator` function named `retry` takes precedence over the built-in retry policy.
+Remove that declaration to use the built-in policy. Pair `@retry(N)` with `@idempotent`.
+
+The checker follows calls between named functions when validating `@pure`.
+A helper calling `print` makes its callers impure.
+Exported functions receive the same marker checks as private functions.
+Use `@verify(post)` or `@verify(pre, post)`. An empty contract fails checking.
+Run `prpl prove` separately to check the contract.
+
 Custom `@decorator` functions follow strict security rules.
 
 - Custom decorators cannot run file, network, or shell I/O (`E015`).

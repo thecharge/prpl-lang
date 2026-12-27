@@ -16,6 +16,7 @@ from release_receipts import ROOT, digest, fingerprint
 SHARED = (".cargo", ".config", ".agents/skills/lang-bench-360", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates", "runtime",
           "scripts", "tooling/standards", "tests", "examples", "docker", "packaging", "Taskfile.yml")
 DOMAINS = {
+    "runtime-mutations": (),
     "deep-formal": ("specs", "formal"),
     "deep-runtime-c11": ("formal",),
     "deep-embedded": ("boards",),
@@ -52,6 +53,11 @@ def runtime(stage, compiler):
     executable = os.environ.get("PRPL_BIN")
     host = [platform.system(), platform.release(), platform.machine(), cpu(), platform.libc_ver()]
     result = tools()
+    if stage == "runtime-mutations":
+        for sibling in ("prpl-task", "prpl-jq"):
+            result[sibling] = digest(Path(compiler).with_name(sibling))
+        for tool in ("gcc", "timeout", "sh", "readelf"):
+            result[tool] = digest(Path(shutil.which(tool)).resolve(strict=True))
     for name in ("cargo-fuzz", "ld", "mold", "make", "qemu-system-arm", "qemu-system-riscv32"):
         location = shutil.which(name)
         result[name] = digest(Path(location).resolve(strict=True)) if location else None

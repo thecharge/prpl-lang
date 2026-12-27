@@ -1,0 +1,45 @@
+run.preflight
+run.sources run.preflight
+run.distribution run.sources
+run.inventory run.distribution
+run.push run.inventory
+run.pages run.push
+run.publish run.push
+dist.package
+dist.deep dist.package
+dist.delivery dist.deep
+dist.security dist.delivery
+dist.benchmarks dist.package
+dist.pages dist.delivery
+dist.oracle dist.package
+dist.sanitizer
+dist.assets dist.package
+dist.chaos dist.package
+dist.seal *
+check.deep.deep-nextest
+check.deep.deep-hooks
+check.deep.deep-formal
+check.deep.deep-runtime-c11
+check.deep.deep-wasm
+check.deep.deep-embedded
+check.deep.deep-oci
+check.deep.deep-tier2-simd
+check.deep.deep-python-interop
+check.deep.deep-fuzz-smoke
+check.delivery.runtime-mutations
+check.delivery.language-inventory
+check.delivery.generated-parity check.delivery.language-inventory
+check.delivery.deep-fuzz-smoke check.deep.deep-fuzz-smoke
+check.delivery.delivery-spelling
+check.delivery.compatibility
+check.delivery.differential
+check.delivery.examples
+check.delivery.security-stride
+check.delivery.http-ping
+check.delivery.coverage check.delivery.http-ping
+check.delivery.stryker-web
+check.delivery.wasm-catalog
+check.delivery.journeys
+check.delivery.playwright-e2e check.delivery.wasm-catalog
+check.security.security-publication check.delivery.security-stride
+check.security.deep-wasm check.deep.deep-wasm

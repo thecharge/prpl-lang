@@ -157,7 +157,7 @@
 <h2 id="2-idempotent-operations">2. Idempotent Operations</h2>
 <p>Retries and deployments are safe to repeat without duplicating side effects or corrupting state.</p>
 <ul>
-<li><strong>Compile-time retry safety (<code>E021</code>):</strong> The checker rejects <code>@retry</code> on any function that lacks <code>@idempotent</code>.</li>
+<li><strong>Compile-time retry safety (<code>E021</code>):</strong> The built-in <code>@retry</code> requires <code>@idempotent</code>. A user decorator named <code>retry</code> overrides this policy.</li>
 <li><strong>Durable atomic file updates:</strong> <code>write(path, text, &quot;atomic&quot;)</code> writes a temporary file, calls <code>fsync</code>, renames atomically, and syncs the directory.</li>
 <li><strong>Idempotent release receipts:</strong> <code>scripts/stage_cache.py</code> seals each verification stage with an HMAC-SHA256 digest of its exact inputs and compiler binary.</li>
 <li><strong>Automatic delta cache checks:</strong> Adding, editing, or removing any input file changes the Merkle key and forces a fresh run.</li>

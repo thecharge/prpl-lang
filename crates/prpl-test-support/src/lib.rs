@@ -4,6 +4,7 @@
 //! `pkg.toml` strings across compiler, package, spell-checker, and LSP tests.
 
 use prpl_constants::{MANIFEST_FILE, PRPL_AUTHOR, PRPL_LICENSE};
+pub mod case_pool;
 pub mod conformance;
 pub mod engine_parity;
 pub mod expression_tree;

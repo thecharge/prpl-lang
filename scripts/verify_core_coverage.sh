@@ -21,16 +21,28 @@ native="$(python3 -B scripts/native_dependency.py verify)"
 host="$(rustc -vV | sed -n 's/^host: //p')"
 config="target.$host.z3"
 export CARGO_TARGET_DIR="$profiles/build" CARGO_BUILD_BUILD_DIR="$profiles/build"
-export LLVM_PROFILE_FILE="$profiles/%m.profraw"
+export LLVM_PROFILE_FILE="$profiles/%4m.profraw"
 PRPL_COVERAGE_CRATES="$(python3 -B scripts/check_core_coverage.py --rustc-crates)"
 export PRPL_COVERAGE_CRATES
-RUSTC_WORKSPACE_WRAPPER="$ROOT/scripts/coverage_rustc.sh" \
-    cargo test --locked --workspace --message-format=json \
-    --config "$config.rustc-link-search=[\"native=$native\"]" \
-    --config "$config.rustc-link-lib=[\"static=z3\",\"stdc++\"]" >"$profiles/log" || {
+workspace=(--locked --workspace
+    --config "$config.rustc-link-search=[\"native=$native\"]"
+    --config "$config.rustc-link-lib=[\"static=z3\",\"stdc++\"]")
+export RUSTC_WORKSPACE_WRAPPER="$ROOT/scripts/coverage_rustc.sh"
+# Keep Cargo's own manifest of test objects, including integration harnesses and the CLI.
+cargo test "${workspace[@]}" --no-run --message-format=json >"$profiles/log" || {
         tail -100 "$profiles/log" >&2
         exit 1
     }
+workers="$(python3 -B scripts/check_core_coverage.py "$profiles" --configure)"
+options=("${workspace[@]}" --profile coverage --config-file "$profiles/nextest.toml")
+# Listing a harness is not test execution. Keep those counters out of the merge.
+LLVM_PROFILE_FILE="$profiles/list/%m.profraw" cargo nextest list "${options[@]}" \
+    --message-format json >"$profiles/suites.json"
+cargo nextest run "${options[@]}" --test-threads "$workers" --no-tests=fail --retries 0
+python3 -B scripts/check_core_coverage.py "$profiles" --verify-tests
+# nextest does not run doctests. Keep Cargo's doctests and the same instrumentation.
+cargo test "${workspace[@]}" --doc | tee "$profiles/doctests"
+unset RUSTC_WORKSPACE_WRAPPER
 # Workspace tests do not exercise all language levels, fault paths or security
 # diagnostics. Replay the language cases with Cargo's instrumented CLI as well.
 PRPL_BIN="$(python3 -B scripts/check_core_coverage.py "$profiles" --cli)"

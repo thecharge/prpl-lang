@@ -58,6 +58,43 @@ fn assert_vm_and_c11_match(src: &str, expected: &str) {
     assert_eq!(vm_out, c11_out, "VM vs C11 parity mismatch");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn runtime_resource_failures_and_recovery() {
+    let src = "use `std/sort`\nprint(sort.argsort([3.0, 1.0, 1.0]))\n";
+    let parsed = parse(src, "failures.prpl");
+    let checked = check_program(&parsed.program, "failures.prpl");
+    assert!(checked.diags.is_empty(), "{:?}", checked.diags);
+    let pir = lower_program(&parsed.program, &checked);
+    let emitted = emit_c11(&pir, None).unwrap();
+    let (before, after) = include_str!("common/runtime_failures.c")
+        .split_once("#include \"runtime.c\"")
+        .unwrap();
+    let source = format!("{before}{emitted}{after}");
+    let dir = tempdir().unwrap();
+    let bin = dir.path().join("resource-failures");
+    std::fs::write(dir.path().join("data"), "zero\r\nαβ\nthird\nlast").unwrap();
+    compile_c11_with_options(&source, &bin, &BuildOptions::default()).unwrap();
+    let run = |arg| run_cmd_retry(Command::new(&bin).current_dir(dir.path()).arg(arg));
+    for (arg, code) in [("m", "F008"), ("a", "F005"), ("e", "F005"), ("s", "F005")] {
+        let out = run(arg);
+        assert_eq!(out.status.code(), Some(2), "{arg}: {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(code),
+            "{arg}: {out:?}"
+        );
+    }
+    for (arg, expected) in [
+        ("r", ""),
+        ("f", "[1, 2, 0]\n"),
+        ("i", "zero\nαβ\nthird\nlast\n"),
+    ] {
+        let out = run(arg);
+        assert!(out.status.success(), "{arg}: {out:?}");
+        assert_eq!(out.stdout, expected.as_bytes(), "{arg}");
+    }
+}
+
 #[test]
 fn positive_sort_ints_narrow_wide_and_parallel_match_vm_and_c11() {
     let src = r"
@@ -183,6 +220,23 @@ true
     assert_vm_and_c11_match(src, expected);
 }
 
+fn unboxed_body<'a>(source: &'a str, name: &str) -> &'a str {
+    let signature = format!(" prpl_ufn_{name}(");
+    let header = source
+        .lines()
+        .find(|line| {
+            line.starts_with("static inline ") && line.contains(&signature) && line.ends_with(" {")
+        })
+        .unwrap_or_else(|| panic!("missing unboxed definition for {name}"));
+    source
+        .split_once(header)
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0
+}
+
 #[test]
 fn positive_unboxed_c11_lowers_sort_and_search_directly() {
     let src = r"
@@ -215,6 +269,7 @@ print(pipeline(128))
     );
     let pir = lower_program(&parsed.program, &checked);
     let c = emit_c11(&pir, None).expect("emit C11");
+    let c = unboxed_body(&c, "pipeline");
     assert!(
         c.contains("prpl_usort_radix_i64("),
         "expected unboxed radix sort"
@@ -288,7 +343,7 @@ print(search.upper_bound([], 42))
 }
 
 #[test]
-fn unboxed_bounds_elision_and_all_algo_variants_emit_direct_c() {
+fn unboxed_bounds_and_float_search_match_the_mixed_algorithm_path() {
     let src = r"
 use `std/bits`
 use `std/sort`
@@ -305,6 +360,15 @@ fn fast_loop(): int {
         total += xs[i] + xs[r] + xs[q] + xs[m]
     }
     return total
+}
+
+fn direct_float(fs: float[], key: float): int {
+    let a = sort.radix(fs)
+    let b = search.binary(a, key)
+    let l = search.lower_bound(a, key)
+    let u = search.upper_bound(a, key)
+    let i = search.interp(a, key)
+    return 1000 * b + 100 * l + 10 * u + i
 }
 
 fn float_algos(fs: float[]): float {
@@ -327,6 +391,8 @@ fn float_algos(fs: float[]): float {
 fn main() {
     print(fast_loop())
     print(float_algos([3.0, 1.0, 2.0]))
+    print(direct_float([3.0, 1.0, 2.0, 2.0], 2.0))
+    print(direct_float([3.0, 1.0, 2.0, 2.0], 4.0))
 }
 ";
     let parsed = parse(src, "unboxed_all.prpl");
@@ -334,20 +400,22 @@ fn main() {
     let checked = check_program(&parsed.program, "unboxed_all.prpl");
     let pir = prpl_pir::lower_program(&parsed.program, &checked);
     let c = prpl_backend_c11::emit_c11(&pir, None).expect("emit_c11");
+    let fast = unboxed_body(&c, "fast_loop");
     assert!(
-        c.contains("prpl_ud_xs["),
+        fast.contains("prpl_ud_xs["),
         "expected direct data-ptr bounds-elided access"
     );
     assert!(
-        c.contains("uint64_t"),
+        fast.contains("uint64_t"),
         "expected unsigned fast rem/div lowering"
     );
-    assert!(
-        c.contains("prpl_usort_radix_f64("),
-        "expected unboxed float radix sort"
-    );
-    assert!(
-        c.contains("prpl_usearch_interp_f64("),
-        "expected unboxed float interp search"
-    );
+    let direct = unboxed_body(&c, "direct_float");
+    assert!(direct.contains("prpl_usort_radix_f64("));
+    for method in ["binary", "lower_bound", "upper_bound", "interp"] {
+        assert!(
+            direct.contains(&format!("prpl_usearch_{method}_f64(")),
+            "{method}"
+        );
+    }
+    assert_vm_and_c11_match(src, "5248\n22.0\n1131\n-561\n");
 }

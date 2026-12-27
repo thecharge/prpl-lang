@@ -10,6 +10,7 @@ PREFIX="${PRPL_INSTALL_PREFIX:-$HOME/.local}"
 ARCHIVE=""
 CHECKSUMS=""
 TMP_DL=""
+REQUESTED="${PRPL_VERSION:-}"
 
 cleanup() {
   if [[ -n "$TMP_DL" && -d "$TMP_DL" ]]; then
@@ -64,7 +65,7 @@ detect_target() {
 parse_options() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --version) [[ $# -ge 2 ]] || { echo "ERROR: --version requires a value" >&2; exit 2; }; VERSION="$2"; shift 2 ;;
+      --version) [[ $# -ge 2 ]] || { echo "ERROR: --version requires a value" >&2; exit 2; }; VERSION="$2"; REQUESTED="$VERSION"; shift 2 ;;
       --prefix) [[ $# -ge 2 ]] || { echo "ERROR: --prefix requires a value" >&2; exit 2; }; PREFIX="$2"; shift 2 ;;
       --archive) [[ $# -ge 2 ]] || { echo "ERROR: --archive requires a value" >&2; exit 2; }; ARCHIVE="$2"; shift 2 ;;
       --checksums) [[ $# -ge 2 ]] || { echo "ERROR: --checksums requires a value" >&2; exit 2; }; CHECKSUMS="$2"; shift 2 ;;
@@ -100,6 +101,7 @@ resolve_archive() {
 
   if [[ -z "$ARCHIVE" ]]; then
     command -v curl >/dev/null 2>&1 || { echo "ERROR: curl is required for remote downloads" >&2; exit 1; }
+    REQUESTED="$VERSION"
     TARGET="$(detect_target)"
     TMP_DL="$(mktemp -d)"
     BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
@@ -136,6 +138,12 @@ find_package() {
     exit 1
   fi
   TOP_DIR="${entries[0]}"
+  local folder="${TOP_DIR##*/}"
+  [[ "$folder" =~ ^prpl-v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] ||
+    { echo "ERROR: expected a versioned PRPL package" >&2; exit 1; }
+  PACKAGE_VERSION="${BASH_REMATCH[1]}"
+  [[ -z "$REQUESTED" || "${REQUESTED#v}" == "$PACKAGE_VERSION" ]] ||
+    { echo "ERROR: requested version differs from package" >&2; exit 1; }
   if [[ -s "$TOP_DIR/prpl" && ! -e "$TOP_DIR/prpl.exe" ]]; then
     PRPL_BIN_NAME=prpl
   elif [[ -s "$TOP_DIR/prpl.exe" && ! -e "$TOP_DIR/prpl" ]]; then
@@ -166,9 +174,11 @@ stage_file() {
 stage_package() {
   local tool suffix="${PRPL_BIN_NAME#prpl}"
   for tool in "prpl-grep$suffix" "prpl-jq$suffix" "prpl-task$suffix"; do
-    if [[ -e "$TOP_DIR/$tool" ]]; then
-      stage_file "$TOP_DIR/$tool" "bin/$tool" 0755
-    fi
+    stage_file "$TOP_DIR/$tool" "bin/$tool" 0755
+    local output name="${tool%$suffix}"
+    output="$("$STAGE/new/bin/$tool" -V)"
+    [[ "$output" == "$name $PACKAGE_VERSION" || "$output" == "$name $PACKAGE_VERSION ("*")" ]] ||
+      { echo "ERROR: wrong version or identity for $tool" >&2; exit 1; }
   done
   if [[ -e "$TOP_DIR/vector_db.zip" ]]; then
     stage_file "$TOP_DIR/vector_db.zip" share/prpl/examples/vector_db.zip 0644
@@ -184,7 +194,7 @@ stage_package() {
   fi
   stage_file "$TOP_DIR/$PRPL_BIN_NAME" "bin/$PRPL_BIN_NAME" 0755
   PROBE="$("$STAGE/new/bin/$PRPL_BIN_NAME" --version)"
-  [[ "$PROBE" =~ ^prpl\ [0-9]+\.[0-9]+\.[0-9]+ ]] || { echo "ERROR: invalid version response" >&2; exit 1; }
+  [[ "$PROBE" == "prpl $PACKAGE_VERSION" ]] || { echo "ERROR: invalid version response" >&2; exit 1; }
 }
 
 install_package() {

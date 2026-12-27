@@ -3,7 +3,8 @@
 # Compiles all mutants for a crate in one build and runs only covering tests per site.
 set -euo pipefail
 
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+# Use the same executable that the caller fingerprints for the receipt.
+export PATH="$PATH:$HOME/.local/bin:$HOME/.cargo/bin"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
@@ -13,7 +14,7 @@ command -v mutastic >/dev/null 2>&1 || {
 }
 
 WORKERS="${PRPL_MUTATION_WORKERS:-$(nproc 2>/dev/null || echo 8)}"
-THRESHOLD="${PRPL_MUTATION_THRESHOLD:-80}"
+THRESHOLD="${PRPL_MUTATION_THRESHOLD:-100}"
 CRATE_DIR="${1:?usage: verify_rust_mutations_schemata.sh <crate-dir> [extra mutastic args...]}"
 shift
 

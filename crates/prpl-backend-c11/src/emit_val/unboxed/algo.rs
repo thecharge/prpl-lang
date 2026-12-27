@@ -54,6 +54,11 @@ fn check_algo_method(
             *allocs = true;
             Some(UTy::FloatList)
         }
+        ("search", "binary" | "lower_bound" | "upper_bound" | "interp")
+            if arg_tys == [UTy::FloatList, UTy::Float] =>
+        {
+            Some(UTy::Int)
+        }
         ("sort", "nth")
         | ("search", "binary" | "lower_bound" | "upper_bound" | "interp" | "eytzinger" | "btree")
             if arg_tys == [UTy::IntList, UTy::Int] =>
@@ -196,28 +201,20 @@ fn emit_sort_method(method: &str, cargs: &[(String, UTy)]) -> (String, UTy) {
 
 fn emit_search_method(method: &str, cargs: &[(String, UTy)]) -> (String, UTy) {
     match method {
-        "binary" => (
-            format!("prpl_usearch_binary_i64({}, {})", cargs[0].0, cargs[1].0),
-            UTy::Int,
-        ),
-        "lower_bound" => (
-            format!(
-                "prpl_usearch_lower_bound_i64({}, {})",
-                cargs[0].0, cargs[1].0
-            ),
-            UTy::Int,
-        ),
-        "upper_bound" => (
-            format!(
-                "prpl_usearch_upper_bound_i64({}, {})",
-                cargs[0].0, cargs[1].0
-            ),
-            UTy::Int,
-        ),
-        "interp" => (
-            format!("prpl_usearch_interp_i64({}, {})", cargs[0].0, cargs[1].0),
-            UTy::Int,
-        ),
+        "binary" | "lower_bound" | "upper_bound" | "interp" => {
+            let suffix = if cargs[0].1 == UTy::FloatList {
+                "f64"
+            } else {
+                "i64"
+            };
+            (
+                format!(
+                    "prpl_usearch_{method}_{suffix}({}, {})",
+                    cargs[0].0, cargs[1].0
+                ),
+                UTy::Int,
+            )
+        }
         "eytzinger_build" => (
             format!("prpl_usearch_eytzinger_build_i64({})", cargs[0].0),
             UTy::IntList,

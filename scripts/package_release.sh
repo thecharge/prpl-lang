@@ -48,8 +48,14 @@ source "$ROOT/scripts/pack_cli_archive.sh"
 ARCHIVE_NAME="prpl-v${VERSION}-linux-x86_64.tar.gz"
 ARCHIVE="$OUT_DIR/$ARCHIVE_NAME"
 ARCHIVE2="$OUT_DIR/prpl-v${VERSION}-linux-x86_64.repro.tar.gz"
-pack_cli_archive "$BIN1" "$OUT_DIR/stage1" "$ARCHIVE"
-pack_cli_archive "$BIN2" "$OUT_DIR/stage2" "$ARCHIVE2"
+pack_cli_archive "$BIN1" "$OUT_DIR/stage1" "$ARCHIVE" &
+left_pid=$!
+pack_cli_archive "$BIN2" "$OUT_DIR/stage2" "$ARCHIVE2" &
+right_pid=$!
+archive_status=0
+wait "$left_pid" || archive_status=$?
+wait "$right_pid" || archive_status=$?
+if (( archive_status != 0 )); then exit "$archive_status"; fi
 
 SHA1="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
 SHA2="$(sha256sum "$ARCHIVE2" | awk '{print $1}')"
@@ -179,7 +185,10 @@ Radoslav Sandov created PRPL (https://sndv.xyz) under the MIT license.
 
 ## Changes
 
-- Install prpl-task with the Linux compiler, prpl-jq and prpl-grep.
+- Install prpl-task with the Linux compiler, prpl-jq and prpl-grep. The installer checks all four versions.
+- Inspect local release stages, timings and cache hits with prpl-task release-status from the source checkout.
+- Build a WASI Preview 2 component with --target wasm32-wasip2. Use wasm32-wasip1 for numeric process exits.
+- Compare first and repeat builds, executable sizes, times and memory in the [systems report](https://prpl.sndv.xyz/benchmarks/lang-bench-360/VISUALIZATIONS/report.html).
 - Read file shards consistently in saved streams and direct loops.
 - Check function contracts with prpl prove. Unsupported contracts return an inconclusive result.
 
@@ -280,14 +289,15 @@ PRPL
         ./prpl-clean/bin/prpl check ./hello.prpl
         OUT_VM=\"\$(./prpl-clean/bin/prpl run --vm ./hello.prpl)\"
         test \"\$OUT_VM\" = \"clean_host_sum=60\"
-        if command -v zig >/dev/null 2>&1; then
+        command -v zig >/dev/null 2>&1 || { echo 'Missing native Zig toolchain' >&2; exit 1; }
+        {
           OUT_NAT=\"\$(./prpl-clean/bin/prpl run ./hello.prpl)\"
           test \"\$OUT_NAT\" = \"clean_host_sum=60\"
           ./prpl-clean/bin/prpl build ./hello.prpl -o ./hello_bin >/dev/null
           OUT_BIN=\"\$(./hello_bin)\"
           test \"\$OUT_BIN\" = \"clean_host_sum=60\"
           echo '    Clean-host Docker verified: VM + Native run + Native build + static prpl-grep (zero Rust/Python/Z3)'
-        fi
+        }
       "
   else
     echo "Missing required ubuntu:24.04 clean host image" >&2

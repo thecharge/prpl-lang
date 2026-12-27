@@ -274,11 +274,27 @@ def command_for(spec: dict, arg: str) -> list[str]:
     return [str(spec["bin"])] + ([arg] if arg else [])
 
 
-def verify_variant(spec: dict, cases: dict[str, str]) -> None:
+def verify_prpl_workers(trace: str) -> list[int]:
+    pools = re.findall(r"^workers cap=(\d+) allowance=(\d+) active=(\d+) queue=shared$", trace, re.M)
+    workers = sorted(map(int, re.findall(r"^worker id=(\d+) cpu=\d+$", trace, re.M)))
+    if len(pools) != 1 or pools[0][0] != "8" or pools[0][2] != "8" or int(pools[0][1]) < 8:
+        raise ValueError("W4 requires one active eight-worker pool")
+    if workers != list(range(8)):
+        raise ValueError("W4 requires eight distinct worker starts")
+    return workers
+
+
+def verify_variant(spec: dict, cases: dict[str, str]) -> dict:
+    evidence = {}
     for arg, expected in cases.items():
         command = command_for(spec, arg)
-        out, _, _ = checked(["taskset", "-c", "0-7", *command])
+        observe = spec["lang"] == "prpl" and spec["workload"] == "w4_concurrent"
+        prefix = ["env", "PRPL_TRACE_WORKERS=1"] if observe else []
+        out, trace, _ = checked(["taskset", "-c", "0-7", *prefix, *command])
         check_output(spec["workload"], out, expected, command)
+        if observe:
+            evidence["worker_ids"] = verify_prpl_workers(trace)
+    return evidence
 
 
 def measure_rss_kib(command: list[str], workload: str, expected: str) -> int:
@@ -364,7 +380,7 @@ def run_matrix(specs: list[dict], cases: dict) -> dict:
     for spec in specs:
         work = spec["workload"]
         info = compile_variant(spec)
-        verify_variant(spec, cases[work])
+        info.update(verify_variant(spec, cases[work]))
         rows.setdefault(work, {}).setdefault(spec["lang"], {})[spec["phase"]] = info
     print("Starting pinned timings")
     for spec in specs:

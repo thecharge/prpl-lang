@@ -2,9 +2,8 @@
 
 use crate::complete::build_in_package;
 use crate::features::{
-    KbHoverDoc, actions_with_spelling, analyze_with_spelling, build_cross_file_rename,
-    build_document_symbols, build_format_edits, build_hover, find_definition, parse_kb_json,
-    word_at_position,
+    KbHoverDoc, actions_with_spelling, analyze_with_spelling, build_document_symbols,
+    build_format_edits, build_hover, find_definition, parse_kb_json, word_at_position,
 };
 use prpl_diag::Diagnostic;
 use serde_json::{Value, json};
@@ -15,6 +14,7 @@ use std::io::{BufRead, Write};
 #[derive(Debug)]
 pub struct LspServer {
     docs: BTreeMap<String, String>,
+    versions: BTreeMap<String, i64>,
     diags: BTreeMap<String, Vec<Diagnostic>>,
     spelling: crate::spelling::Workspace,
     spell_issues: BTreeMap<String, Vec<prpl_spell::SpellIssue>>,
@@ -31,6 +31,7 @@ impl Default for LspServer {
     fn default() -> Self {
         Self {
             docs: BTreeMap::new(),
+            versions: BTreeMap::new(),
             diags: BTreeMap::new(),
             spelling: crate::spelling::Workspace::default(),
             spell_issues: BTreeMap::new(),
@@ -139,6 +140,7 @@ impl LspServer {
                         ds,
                         src,
                         self.spell_issues.get(&uri).map_or(&[], Vec::as_slice),
+                        &params["range"],
                     )
                 });
                 vec![ok_response(id, Value::Array(acts))]
@@ -167,20 +169,37 @@ impl LspServer {
         let td = &params["textDocument"];
         let uri = td["uri"].as_str().unwrap_or("");
         let text = td["text"].as_str().unwrap_or("").to_owned();
+        self.versions.remove(uri);
+        if let Some(version) = td["version"].as_i64() {
+            self.versions.insert(uri.to_owned(), version);
+        }
         self.update_doc(uri, text)
     }
 
     fn on_did_change(&mut self, params: &Value) -> Vec<Value> {
         let uri = doc_uri(params);
-        let text = params["contentChanges"]
-            .as_array()
-            .and_then(|arr| arr.last())
-            .and_then(|c| c.get("text"))
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned();
-        if self.docs.get(&uri).is_some_and(|prev| prev == &text) {
+        let Some(changes) = params["contentChanges"].as_array() else {
             return Vec::new();
+        };
+        // Full sync only. Never replace a buffer with the text of a ranged edit.
+        let Some(change) = changes.last().filter(|change| change["range"].is_null()) else {
+            return Vec::new();
+        };
+        let Some(text) = change["text"].as_str().map(str::to_owned) else {
+            return Vec::new();
+        };
+        if !self.docs.contains_key(&uri) {
+            return Vec::new();
+        }
+        if let Some(version) = params["textDocument"]["version"].as_i64() {
+            if self.versions.get(&uri).is_some_and(|prev| version <= *prev) {
+                return Vec::new();
+            }
+            self.versions.insert(uri.clone(), version);
+        } else if self.docs.get(&uri).is_some_and(|prev| prev == &text) {
+            return Vec::new();
+        } else {
+            self.versions.remove(&uri);
         }
         if crate::spelling::file_path(&uri).is_some_and(|p| crate::project::is_manifest(&p)) {
             return self.update_doc(&uri, text);
@@ -193,6 +212,7 @@ impl LspServer {
     fn on_did_close(&mut self, params: &Value) -> Vec<Value> {
         let uri = doc_uri(params);
         self.docs.remove(&uri);
+        self.versions.remove(&uri);
         self.diags.remove(&uri);
         self.spell_issues.remove(&uri);
         let mut replies = self.refresh_dependents(&uri);
@@ -246,10 +266,14 @@ impl LspServer {
         let (diags, lsp_diags) = analyze_with_spelling(uri, text, self.level, &issues, siblings);
         self.spell_issues.insert(uri.to_owned(), issues);
         self.diags.insert(uri.to_owned(), diags);
+        let mut params = json!({ "uri": uri, "diagnostics": lsp_diags });
+        if let Some(version) = self.versions.get(uri) {
+            params["version"] = json!(version);
+        }
         vec![json!({
             "jsonrpc": "2.0",
             "method": "textDocument/publishDiagnostics",
-            "params": { "uri": uri, "diagnostics": lsp_diags }
+            "params": params
         })]
     }
 
@@ -320,9 +344,11 @@ impl LspServer {
         {
             return edit;
         }
-        let mut visible = self.spelling.symbols(&self.docs, &doc_uri(params));
-        visible.retain(|uri, _| self.docs.contains_key(uri));
-        build_cross_file_rename(&old_name, new_name, &visible)
+        let Some(visible) = self.spelling.rename_sources(&self.docs, &uri) else {
+            return Value::Null;
+        };
+        crate::rename::workspace_edit(&uri, &params["position"], &old_name, new_name, &visible)
+            .unwrap_or(Value::Null)
     }
 
     fn word_from_params(&self, params: &Value) -> Option<String> {
@@ -431,7 +457,7 @@ fn ok_response(id: Option<Value>, result: Value) -> Value {
 fn initialize_capabilities() -> Value {
     json!({
         "capabilities": {
-            "textDocumentSync": 1,
+            "textDocumentSync": {"openClose":true,"change":1,"save":true},
             "completionProvider": { "triggerCharacters": [".", ":"] },
             "hoverProvider": true,
             "definitionProvider": true,
@@ -440,6 +466,81 @@ fn initialize_capabilities() -> Value {
             "renameProvider": true,
             "documentFormattingProvider": true
         },
-        "serverInfo": { "name": "prpl-lsp", "version": "0.1.0" }
+        "serverInfo": { "name": "prpl-lsp", "version": env!("CARGO_PKG_VERSION") }
     })
+}
+
+#[cfg(test)]
+mod document_version_tests {
+    use super::*;
+
+    const URI: &str = "untitled:version.prpl";
+
+    fn open(server: &mut LspServer, text: &str, version: Option<i64>) -> Vec<Value> {
+        let mut document = json!({"uri":URI,"languageId":"prpl","text":text});
+        if let Some(v) = version {
+            document["version"] = json!(v);
+        }
+        server.handle_message(&json!({
+            "jsonrpc":"2.0","method":"textDocument/didOpen",
+            "params":{"textDocument":document}
+        }))
+    }
+
+    fn change(server: &mut LspServer, text: &str, version: Option<i64>) -> Vec<Value> {
+        let mut document = json!({"uri":URI});
+        if let Some(v) = version {
+            document["version"] = json!(v);
+        }
+        server.handle_message(&json!({
+            "jsonrpc":"2.0","method":"textDocument/didChange",
+            "params":{"textDocument":document,"contentChanges":[{"text":text}]}
+        }))
+    }
+
+    fn check_publication(messages: &[Value], version: Option<i64>) {
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["method"], "textDocument/publishDiagnostics");
+        let params = &messages[0]["params"];
+        assert_eq!(params["uri"], URI);
+        assert!(params["diagnostics"].is_array());
+        assert_eq!(params.get("version").cloned(), version.map(Value::from));
+    }
+
+    #[test]
+    fn equal_versions_and_unversioned_echoes_do_not_replace_the_buffer_or_publish() {
+        let mut server = LspServer::default();
+        check_publication(&open(&mut server, "print(1)", Some(7)), Some(7));
+        assert!(change(&mut server, "print(2)", Some(7)).is_empty());
+        assert!(change(&mut server, "print(1)", None).is_empty());
+        assert!(change(&mut server, "print(3)", Some(6)).is_empty());
+        assert_eq!(server.docs[URI], "print(1)");
+        check_publication(&change(&mut server, "print(4)", Some(8)), Some(8));
+        assert_eq!(server.docs[URI], "print(4)");
+    }
+
+    #[test]
+    fn changed_unversioned_text_and_reopen_start_fresh_version_sequences() {
+        let mut server = LspServer::default();
+        check_publication(&open(&mut server, "print(1)", Some(8)), Some(8));
+        check_publication(&change(&mut server, "print(2)", None), None);
+        check_publication(&change(&mut server, "print(3)", Some(2)), Some(2));
+        // A client reconnect may send a replacement without a preceding close.
+        check_publication(&open(&mut server, "print(4)", None), None);
+        check_publication(&change(&mut server, "print(5)", Some(1)), Some(1));
+        assert_eq!(server.docs[URI], "print(5)");
+        let replies = server.handle_message(&json!({
+            "jsonrpc":"2.0","method":"textDocument/didClose",
+            "params":{"textDocument":{"uri":URI}}
+        }));
+        check_publication(&replies, None);
+        assert_eq!(replies[0]["params"]["diagnostics"], json!([]));
+        assert!(!server.docs.contains_key(URI));
+        assert!(!server.versions.contains_key(URI));
+        assert!(!server.diags.contains_key(URI));
+        assert!(!server.spell_issues.contains_key(URI));
+        assert!(change(&mut server, "print(6)", Some(2)).is_empty());
+        check_publication(&open(&mut server, "print(7)", Some(1)), Some(1));
+        assert_eq!(server.docs[URI], "print(7)");
+    }
 }

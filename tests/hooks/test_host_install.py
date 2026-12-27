@@ -10,8 +10,8 @@ import tempfile
 import unittest
 
 
-def program(version):
-    return f"#!/bin/sh\necho 'prpl {version}'\n".encode()
+def program(version, name='prpl'):
+    return f"#!/bin/sh\necho '{name} {version}'\n".encode()
 
 
 class Install(unittest.TestCase):
@@ -45,7 +45,12 @@ class Install(unittest.TestCase):
             for name in ("prpl", "prpl-jq", "prpl-grep", "prpl-task"):
                 if name == "prpl" and issue == "missing":
                     continue
-                data = payload.get(issue, program("9.0.0")) if name == "prpl" else program("9.0.0")
+                if issue == "missing-task" and name == "prpl-task":
+                    continue
+                wrong = (issue == "mixed-tools" and name == "prpl-jq") or (issue == "mixed-cli" and name == "prpl")
+                data = program("8.5.0" if wrong else "9.0.0", name)
+                if name == "prpl":
+                    data = payload.get(issue, data)
                 entry = tarfile.TarInfo(f"prpl-v9.0.0/{name}{suffix}")
                 entry.size = len(data)
                 entry.mode = 0o755
@@ -63,10 +68,10 @@ class Install(unittest.TestCase):
     def exercise(self, command, suffix):
         programs = [self.bin / (name + suffix) for name in ("prpl", "prpl-jq", "prpl-grep", "prpl-task")]
         for item in programs:
-            item.write_bytes(program("8.0.0"))
+            item.write_bytes(program("8.0.0", item.stem))
             item.chmod(0o755)
         for issue in ["duplicate", "digest", "missing", "empty", "wrong-tool", "bad-probe",
-                      "link", "blocked", "repair"]:
+                      "mixed-cli", "mixed-tools", "missing-task", "link", "blocked", "repair"]:
             with self.subTest(issue=issue):
                 self.pack(suffix, issue)
                 blocked = programs[0]
@@ -81,8 +86,8 @@ class Install(unittest.TestCase):
                 expected = "9.0.0" if issue == "repair" else "8.0.0"
                 self.assertEqual(sorted(self.bin.iterdir()), sorted(programs))
                 for item in programs:
-                    self.assertEqual(item.read_bytes(), program(expected))
-                    self.assertEqual(subprocess.check_output([item, "--version"]), f"prpl {expected}\n".encode())
+                    self.assertEqual(item.read_bytes(), program(expected, item.stem))
+                    self.assertEqual(subprocess.check_output([item, "--version"]), f"{item.stem} {expected}\n".encode())
 
     def test_bash(self):
         self.exercise(["bash", "scripts/install.sh", "--prefix", self.root, "--archive", self.archive], "")

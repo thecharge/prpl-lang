@@ -30,6 +30,7 @@ class ProofResults(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.directory = Path(temp.name)
         self.env = dict(os.environ, PATH=f"{temp.name}:{os.environ['PATH']}")
+        self.env.pop("PRPL_RELEASE_ID", None)
         self.solver = """case "$1" in
           */neg_*) echo sat ;;
           *) echo unsat ;;
@@ -63,6 +64,17 @@ class ProofResults(unittest.TestCase):
             self.assertNotEqual(self.validate().returncode, 0, name)
             self.tool(name, original)
             self.assertEqual(self.validate().returncode, 0)
+
+    def test_mull_requires_one_score_and_successful_exit(self):
+        for score, code, accepted in [
+            ("100%", 1, False), ("", 0, False), ("79%", 0, False), ("101%", 0, False),
+            ("90%\\nMutation score: 100%", 0, False), ("80%", 0, True), ("100%", 0, True),
+        ]:
+            with self.subTest(score=score, code=code):
+                self.tool("docker", f'printf "Mutation score: %b\\n" "{score}"\nexit {code}')
+                result = subprocess.run(["bash", "scripts/verify_runtime_mutations.sh"], cwd=ROOT,
+                                        capture_output=True, timeout=15, env=self.env)
+                self.assertEqual(result.returncode == 0, accepted, result)
 
     def test_smt_rejects_multiple_verdicts(self):
         solver = [str(self.directory / "z3")]

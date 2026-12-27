@@ -23,7 +23,12 @@ Open a terminal in that directory.
 ```bash
 bash install.sh --archive prpl-v1.0.0-alpha.8.6-linux-x86_64.tar.gz
 export PATH="$HOME/.local/bin:$PATH"
+prpl --version
+prpl-task --version
 ```
+
+Both commands should report `1.0.0-alpha.8.6`. The installer checks the compiler and all three tools before replacing an existing installation.
+See the [task runner guide](docs/guides/taskfile-runner.md) to trace a task or inspect a local release run.
 
 ## Build your first project
 

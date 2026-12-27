@@ -18,8 +18,8 @@ use std::io;
 use std::path::Path;
 
 pub(crate) fn cmd_lsp() -> u8 {
-    let kb = fs::read_to_string("docs/kb.json").ok();
-    match run_stdio_server(kb.as_deref()) {
+    // The executable ships its own verified catalog, independent of the project directory.
+    match run_stdio_server(None) {
         Ok(()) => 0,
         Err(e) => {
             eprintln!(cli_message!(lsp_error), e);

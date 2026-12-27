@@ -2,7 +2,7 @@
 # Keep each embedded component above the same threshold as the host runtime.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-docker run --rm --network none --pull never --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" \
+docker run --rm --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m --network none --pull never --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" \
     -v "$PWD:/workspace:ro" "$(docker/toolchain-image)" bash -eu -o pipefail -c '
     cd "$(mktemp -d)"
     src=crates/prpl-backend-c11/c_src

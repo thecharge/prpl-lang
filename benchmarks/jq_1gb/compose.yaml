@@ -2,7 +2,9 @@
 # Both containers are kernel-enforced to 14 MiB RAM + 0 swap (`mem_limit: 14m`, `memswap_limit: 14m`).
 services:
   worker:
-    image: prpl-jq-1gb:local
+    image: "${PRPL_SCAN_IMAGE:-prpl-jq-1gb:local}"
+    labels:
+      io.prpl.release: "${PRPL_SCAN_OWNER:-standalone}"
     command: ["--serve-stage", "scan", "--listen", "0.0.0.0:9001"]
     mem_limit: 14m
     memswap_limit: 14m
@@ -22,7 +24,9 @@ services:
       - "${PRPL_OTEL_DIR:?Run run_benchmark.sh to create a trace directory}:/otel:rw"
 
   coord:
-    image: prpl-jq-1gb:local
+    image: "${PRPL_SCAN_IMAGE:-prpl-jq-1gb:local}"
+    labels:
+      io.prpl.release: "${PRPL_SCAN_OWNER:-standalone}"
     command: ["/data/events_1gb.ndjson"]
     depends_on:
       - worker
@@ -43,3 +47,8 @@ services:
     volumes:
       - "${PRPL_DATA_DIR:?Run run_benchmark.sh to generate the dataset}:/data:ro"
       - "${PRPL_OTEL_DIR:?Run run_benchmark.sh to create a trace directory}:/otel:rw"
+
+networks:
+  default:
+    labels:
+      io.prpl.release: "${PRPL_SCAN_OWNER:-standalone}"

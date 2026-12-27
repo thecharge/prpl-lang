@@ -299,7 +299,9 @@ fn test_deadline(ms: u64) -> Option<(std::time::Instant, u64)> {
 }
 
 impl TestRunConfig {
-    fn tracing(&self) -> bool {
+    /// Whether a native test needs the same statement probes as the VM.
+    #[must_use]
+    pub fn tracing(&self) -> bool {
         self.collect_coverage || self.min_coverage_pct.is_some()
     }
 }

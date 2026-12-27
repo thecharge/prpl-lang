@@ -241,8 +241,16 @@ fn resolve_dep_dir(
 fn check_lockfile(entry_dir: &Path, file: &str, diags: &mut Vec<Diagnostic>) {
     let lock_dir = crate::find_workspace_root(entry_dir);
     let lock_path = lock_dir.join("prpl.lock");
-    let Ok(raw) = fs::read_to_string(&lock_path) else {
-        return;
+    let raw = match fs::read_to_string(&lock_path) {
+        Ok(contents) => contents,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
+        Err(_) => {
+            diags.push(prpl_diag::dependencies::unreadable_hash_file(
+                lock_path.display().to_string(),
+                1,
+            ));
+            return;
+        }
     };
     let Ok(val) = toml::from_str::<toml::Value>(&raw) else {
         diags.push(prpl_diag::imports::invalid_lock_syntax(file, 1));
@@ -290,20 +298,18 @@ fn check_locked_package(
             .or_else(|| entry.get("source").and_then(toml::Value::as_str));
         if let Some(src_path) = rel {
             let dep_dir = entry_dir.join(src_path);
-            if dep_dir.is_dir() {
-                match crate::fetch::hash_tree_sha256(&dep_dir) {
-                    Ok(actual) if actual != expected_tree => {
-                        diags.push(prpl_diag::imports::tree_hash(
-                            file,
-                            1,
-                            id,
-                            expected_tree,
-                            &actual,
-                        ));
-                    }
-                    Err(d) => diags.push(*d),
-                    _ => {}
+            match crate::fetch::hash_tree_sha256(&dep_dir) {
+                Ok(actual) if actual != expected_tree => {
+                    diags.push(prpl_diag::imports::tree_hash(
+                        file,
+                        1,
+                        id,
+                        expected_tree,
+                        &actual,
+                    ));
                 }
+                Err(d) => diags.push(*d),
+                _ => {}
             }
         }
         return;
@@ -315,37 +321,52 @@ fn check_locked_package(
         return;
     };
     let dep_dir = entry_dir.join(source);
-    if dep_dir.is_dir() {
-        let actual_sha = hash_package_dir(&dep_dir);
-        if actual_sha != expected_sha {
-            diags.push(prpl_diag::imports::checksum(
-                file,
-                1,
-                id,
-                expected_sha,
-                &actual_sha,
-            ));
-        }
+    if !dep_dir.is_dir() {
+        diags.push(prpl_diag::dependencies::missing_hash_directory(
+            dep_dir.display().to_string(),
+            1,
+        ));
+        return;
+    }
+    let Ok(actual_sha) = hash_package_dir(&dep_dir) else {
+        diags.push(prpl_diag::dependencies::unreadable_hash_file(
+            dep_dir.display().to_string(),
+            1,
+        ));
+        return;
+    };
+    if actual_sha != expected_sha {
+        diags.push(prpl_diag::imports::checksum(
+            file,
+            1,
+            id,
+            expected_sha,
+            &actual_sha,
+        ));
     }
 }
 
-fn hash_package_dir(dir: &Path) -> String {
+fn hash_package_dir(dir: &Path) -> std::io::Result<String> {
+    hash_package_entries(fs::read_dir(dir)?)
+}
+
+fn hash_package_entries(
+    entries: impl IntoIterator<Item = std::io::Result<fs::DirEntry>>,
+) -> std::io::Result<String> {
     let mut hasher = Sha256::new();
-    let mut files: Vec<PathBuf> = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_file())
-        .collect();
+    let mut files = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        if entry.metadata()?.is_file() {
+            files.push(entry.path());
+        }
+    }
     files.sort();
     for f in files {
         if let Some(name) = f.file_name().and_then(|n| n.to_str()) {
             hasher.update(name.as_bytes());
         }
-        if let Ok(bytes) = fs::read(&f) {
-            hasher.update(&bytes);
-        }
+        hasher.update(fs::read(&f)?);
     }
     let digest = hasher.finalize();
     let mut hex = String::with_capacity(64);
@@ -353,7 +374,7 @@ fn hash_package_dir(dir: &Path) -> String {
         use std::fmt::Write as _;
         let _ = write!(&mut hex, "{b:02x}");
     }
-    hex
+    Ok(hex)
 }
 
 /// Apply the same standard-module policy to an editor's manifest snapshot.

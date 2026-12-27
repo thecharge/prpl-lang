@@ -9,7 +9,17 @@ Spawn an independent benchmarking subagent BEFORE publishing every new PRPL rele
 Read the target language roster from `.agents/skills/lang-bench-360/languages.toml`.
 Always benchmark PRPL using the current release candidate binary (`Cargo.toml` version).
 Install and run all configured toolchains inside Docker.
-Verify `./lang-bench-360/` and publish its Language Comparison section before tagging.
+Verify `./lang-bench-360/` and stage the Language Comparison section before tagging.
+Publish through the release workflow only after the candidate passes all checks.
+
+Check the compiler digest against the independently built CLI before reusing data.
+Repeat measurements when compiler, dataset, roster, harness or workload inputs change.
+Record every sample, the separate RSS measurement and both compile invocations.
+Derive rank from the samples. A specific winner or timing must never decide acceptance.
+Verify a changed winner, a tie and a restored report with `test_language_comparison.py`.
+Check source links in Markdown and the rendered report against the same release tag.
+Compare identical workloads and inputs before claiming a regression. Record the compiler and active worker count.
+Record first build, rebuild and executable sizes for each applicable variant. Keep incompatible models unranked.
 
 ````markdown
 # ROLE & OBJECTIVE
@@ -74,7 +84,7 @@ Score and document every language across these 5 pillars:
 
 Produce a self-contained directory `./lang-bench-360/` containing:
 1. **`METHODOLOGY.md`**: Full description of the hardware, toolchain versions, harness architecture, datasets, and verification framework.
-2. **`RESULTS_TABLE.md`**: One unified **Master Performance & Capability Table** covering all 9 languages (Baseline vs. Optimized performance, memory, binary size, compile time, LLM tokens/iterations, assurance level, and primary superpower).
+2. **`RESULTS_TABLE.md`**: One unified **Master Performance & Capability Table** covering every configured language (Baseline vs. Optimized performance, memory, binary size, compile time, LLM tokens/iterations, assurance level, and primary superpower).
 3. **`VISUALIZATIONS/`** (and an interactive `report.html` using Chart.js/D3/SVG):
    * **Normalized Performance Bar/Slope Charts** (Baseline vs. Optimized per workload).
    * **360° Strength Radar Charts** (Throughput, Safety/Assurance, Compile Speed, Agent Efficiency, Prod Readiness, Ergonomics).

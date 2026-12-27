@@ -12,6 +12,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from release_graph import FILES, snapshot, validate
+from release_graph_fixture import rehearsal
 from release_stages import record
 from compare_release_stages import compare, DELIVERY_SECONDS
 
@@ -24,8 +26,10 @@ class StageReports(unittest.TestCase):
             checkout = root / "repo"
             tools = checkout / "scripts"
             tools.mkdir(parents=True)
-            for name in ("verify_release.sh", "release_toolchain.sh", "release_stages.py"):
+            for name in ("verify_release.sh", "release_toolchain.sh", "release_stages.py", "release_graph.py", "release_plan.prpl", *FILES):
                 shutil.copy2(scripts / name, tools / name)
+            (checkout / "target/debug").mkdir(parents=True)
+            (checkout / "target/debug/prpl").symlink_to(scripts.parent / "target/debug/prpl")
             (checkout / "Cargo.toml").write_text('version = "1.0.0-test"\n')
             (tools / "mutation_qualification.py").write_text("import sys\nassert sys.argv[1:] == ['verify']\n")
             (tools / "package_stage.sh").write_text('export PRPL_BIN="$ROOT/scripts/verify_deep.sh"\n')
@@ -56,12 +60,12 @@ class StageReports(unittest.TestCase):
                 cleanup = {"exit": 0, "errors": [], "elapsed_seconds": 10,
                            "limit_seconds": DELIVERY_SECONDS, "owner": root.name}
                 (root / "cleanup.json").write_text(json.dumps(cleanup))
-                for name, count in (("stages", 7), ("distribution", 11)):
-                    receipt = root / f"{name}.json"
-                    for i in range(1, count + 1):
-                        record(receipt, root.name, f"{i}/{count} test", 0, [])
-                    record(receipt, root.name, None, 0, [])
-            self.assertEqual(len(compare(old, new)["comparison"]), 18)
+                rehearsal(root, root.name, root.name, reorder=root == new)
+            receipt = new / "distribution.json"
+            expected = {key for jobs in validate(snapshot()).values() for key in jobs}
+            compared = compare(old, new)["comparison"]
+            self.assertEqual({row["stage"] for row in compared}, expected)
+            self.assertEqual(len(compared), len(expected))
             with self.assertRaises(ValueError):
                 compare(old, old)
             for change in ({"owner": old.name}, {"elapsed_seconds": DELIVERY_SECONDS + 1},

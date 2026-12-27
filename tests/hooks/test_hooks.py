@@ -47,7 +47,8 @@ def init_temp_repo(tmp: Path) -> Path:
     (repo / "scripts").mkdir()
     shutil.copy2(ROOT / "scripts/check_prose.py", repo / "scripts/check_prose.py")
     shutil.copy2(ROOT / "scripts/clean.sh", repo / "scripts/clean.sh")
-    for helper in ("release_toolchain.sh", "release_tags.sh", "release_stages.py", "release_scope.py", "release_worker.sh"):
+    for helper in ("release_toolchain.sh", "release_tags.sh", "release_stages.py", "release_scope.py", "release_worker.sh",
+                   "release_graph.py", "release_graph.txt", "release_policy.txt", "release_checks.txt"):
         shutil.copy2(ROOT / "scripts" / helper, repo / "scripts" / helper)
     for hook in (repo / ".githooks").iterdir():
         hook.chmod(0o755)

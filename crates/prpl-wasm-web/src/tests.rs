@@ -71,11 +71,63 @@ fn ast_and_security_reports_recover_after_parse_errors() {
 #[test]
 fn reports_include_test_output_and_coverage() {
     let suite = r"test `sample` { print(42) }";
-    let report = response(&prpl_test_vm(suite, FILE, "", true, "{}"));
+    let report = response(&prpl_test_vm(suite, FILE, "", true, "{}", None));
     assert_eq!(report["passed"], 1, "{report}");
+    assert_eq!(report["executions"], json!({"vm":{"tree":1,"slab":1}}));
+    assert_eq!(report["compiler_version"], env!("CARGO_PKG_VERSION"));
     let output = report["output"].as_str().unwrap();
     assert!(output.contains("42\n"), "{output}");
     assert!(output.contains("coverage:"));
+}
+
+#[test]
+fn test_requires_level_and_actual_backend_agreement() {
+    let suite = "use `std/queue`\ntest `sample` { print(42) }";
+    let run = |level, tier| response(&prpl_test_vm(suite, FILE, tier, false, "{}", Some(level)));
+    let blocked = run(1, "");
+    assert_eq!(blocked["exit_code"], 3);
+    assert!(blocked["output"].as_str().unwrap().contains("E030"));
+    assert_eq!(run(2, "e2e")["exit_code"], 1);
+    assert_eq!(run(2, "unit")["exit_code"], 0);
+    let report = prpl_test::run_test_source(FILE, suite, &TestRunConfig::default());
+    assert_eq!(
+        response(&test_response(FILE, &report, false))["exit_code"],
+        2
+    );
+}
+
+#[test]
+fn equal_execution_counts_do_not_hide_output_drift() {
+    let suite = "use `std/queue`\ntest `sample` { print(42) }";
+    // An actual paired run establishes equal counts. A disagreement in output
+    // must independently fail, even when both backends ran every trial.
+    let parsed = parse(suite, FILE);
+    assert!(parsed.diags.is_empty());
+    let cfg = TestRunConfig {
+        collect_coverage: false,
+        ..TestRunConfig::default()
+    };
+    let mut plan = TestPlan::default();
+    plan.add(FILE, &parsed.program, &cfg, None);
+    let mut report = plan.run(FILE, &cfg, &mut VmExecutor, true);
+    let clean = response(&test_response(FILE, &report, false));
+    assert_eq!(clean["exit_code"], 0);
+    assert_eq!(clean["executions"], json!({"vm":{"tree":1,"slab":1}}));
+    let original = report.cases[0].clone();
+    let mut changed = original.clone();
+    changed.stdout = "43\n".to_owned();
+    report.drift.push([original, changed]);
+    let drift = response(&test_response(FILE, &report, false));
+    assert_eq!(drift["exit_code"], 2);
+    assert_eq!(drift["drift"][0][1]["stdout"], "43\n");
+    let lines: Vec<_> = drift["output"].as_str().unwrap().lines().collect();
+    assert_eq!(lines.len(), 3);
+    assert!(lines[0].contains(FILE));
+    assert_eq!(&lines[1..], ["tree: PASS sample", "slab: PASS sample"]);
+    report.drift.clear();
+    assert_eq!(response(&test_response(FILE, &report, false)), clean);
+    assert_eq!(measured_ratio(0, 0), "not measured");
+    assert_eq!(measured_ratio(1, 2), "50.0%");
 }
 
 #[test]
@@ -211,4 +263,24 @@ fn browser_wasm_multi_session_and_cross_program_isolation() {
     let proved = response(&prpl_prove(&src, "main.prpl", &files));
     assert_eq!(proved["exit_code"], 0, "{proved}");
     assert_eq!(proved["proved"], 3, "{proved}");
+}
+
+#[test]
+fn syntax_errors_precede_browser_test_level_checks_and_recover() {
+    let run = |source, level| response(&prpl_test_vm(source, FILE, "unit", false, "{}", level));
+    let broken = "use `std/queue`\nlet =";
+    let failed = run(broken, Some(1));
+    assert_eq!(failed["exit_code"], 3);
+    assert!(!failed["diagnostics"].as_array().unwrap().is_empty());
+    assert!(!failed["output"].as_str().unwrap().contains("E030"));
+    assert_eq!(failed, run(broken, Some(2)));
+
+    let fixed = "use `std/queue`\ntest `ok` { print(7) }";
+    let blocked = run(fixed, Some(1));
+    assert_eq!(blocked["exit_code"], 3);
+    assert!(blocked["output"].as_str().unwrap().contains("E030"));
+    let recovered = run(fixed, None);
+    assert_eq!(recovered["exit_code"], 0);
+    assert_eq!(recovered["passed"], 1);
+    assert_eq!(recovered["executions"], json!({"vm":{"tree":1,"slab":1}}));
 }

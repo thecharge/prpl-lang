@@ -49,7 +49,7 @@ python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-formal \
 echo "== Deep Gate: Pure-C11 libprpl_rt (CBMC + Mull-16 + Sanitizers + NEON) =="
 python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-runtime-c11 \
     --inputs runtime crates/prpl-backend-c11/c_src crates/prpl-constants formal/cbmc \
-        scripts/run_c11_sanitizer.sh scripts/verify_embedded_mutations.sh scripts/verify_runtime_c11.sh -- \
+        scripts/run_c11_sanitizer.sh scripts/verify_embedded_mutations.sh scripts/verify_runtime_mutations.sh scripts/verify_runtime_c11.sh -- \
     "$ROOT/scripts/verify_runtime_c11.sh"
 
 if [[ ! -v PRPL_BIN ]]; then

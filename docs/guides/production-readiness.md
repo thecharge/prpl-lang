@@ -23,7 +23,7 @@ PRPL services isolate failures and bound memory, CPU, and socket resources befor
 
 Retries and deployments are safe to repeat without duplicating side effects or corrupting state.
 
-- **Compile-time retry safety (`E021`):** The checker rejects `@retry` on any function that lacks `@idempotent`.
+- **Compile-time retry safety (`E021`):** The built-in `@retry` requires `@idempotent`. A user decorator named `retry` overrides this policy.
 - **Durable atomic file updates:** `write(path, text, "atomic")` writes a temporary file, calls `fsync`, renames atomically, and syncs the directory.
 - **Idempotent release receipts:** `scripts/stage_cache.py` seals each verification stage with an HMAC-SHA256 digest of its exact inputs and compiler binary.
 - **Automatic delta cache checks:** Adding, editing, or removing any input file changes the Merkle key and forces a fresh run.

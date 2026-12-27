@@ -244,7 +244,8 @@ impl Vm<'_> {
     }
 
     fn slice_line_shard(raw: &str, shard: usize, total: usize) -> String {
-        if total == 0 || shard >= total {
+        // An unsigned shard is also out of range when the total is zero.
+        if shard >= total {
             return String::new();
         }
         let bytes = raw.as_bytes();

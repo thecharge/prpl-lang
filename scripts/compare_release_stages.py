@@ -1,40 +1,96 @@
-"""Compare two complete release rehearsals recorded on this machine."""
+"""Compare complete rehearsals using stable IDs and each run's recorded policy."""
 
 import argparse
 import json
 from pathlib import Path
 
+from release_graph import isolated, snapshot, validate, verify_checks, verify_order
 from release_scope import DELIVERY_SECONDS
 
 
-def complete(directory, filename, count):
-    receipt = json.loads((directory / filename).read_text())
+def check_intervals(rows, allowed, edges):
+    remaining = []
+    previous_end = 0
+    for row in rows:
+        batch = row.get("batch")
+        if not remaining:
+            if row["started_ns"] < previous_end:
+                raise ValueError("Unexpected overlap between release stages")
+            group = batch or [row["stage"]]
+            started = row["started_ns"]
+            if batch and (not set(batch) <= allowed or not 2 <= len(batch) <= 3):
+                raise ValueError("Unapproved parallel release stages")
+            remaining = list(group)
+        if remaining.pop(0) != row["stage"] or row["started_ns"] != started:
+            raise ValueError("Missing or shifted parallel stage")
+        if group != (batch or [row["stage"]]) or edges[row["stage"]].intersection(group):
+            raise ValueError("Parallel stage conflicts with a prerequisite")
+        previous_end = max(previous_end, started + row["elapsed_ns"])
+    if remaining:
+        raise ValueError("Unfinished release group")
+
+
+def complete(receipt, edges):
     rows = receipt["stages"]
-    if len(rows) != count:
-        raise ValueError(f"{directory} has an incomplete {filename}")
-    for index, row in enumerate(rows, 1):
-        number = row["stage"].split()[0].strip("[]")
-        if number != f"{index}/{count}" or row.get("exit") != 0:
-            raise ValueError(f"Missing or failed stage {index} in {directory}")
-        if row["elapsed_ns"] <= 0 or min(row["start_bytes"], row["end_bytes"]) < 0:
-            raise ValueError("Invalid duration or disk usage")
-    return receipt
+    verify_order(edges, [row["stage"] for row in rows])
+    for row in rows:
+        if type(row.get("exit")) is not int or row["exit"] != 0:
+            raise ValueError(f"Missing or failed stage {row['stage']}")
+        for key in ("elapsed_ns", "started_ns", "start_bytes", "end_bytes"):
+            if type(row.get(key)) is not int or row[key] < 0:
+                raise ValueError(f"Invalid {key} in {row['stage']}")
+        if not row["elapsed_ns"]:
+            raise ValueError("Invalid stage duration")
+    check_intervals(rows, isolated(receipt["graph"]), edges)
+    return rows
 
 
-def read_run(directory):
-    stages = complete(directory, "stages.json", 7)
-    distribution = complete(directory, "distribution.json", 11)
-    cleanup = json.loads((directory / "cleanup.json").read_text())
-    if stages["commit"] != distribution["commit"] or cleanup["exit"] or cleanup["errors"]:
-        raise ValueError(f"Unqualified release evidence in {directory}")
+def verify_cleanup(cleanup, stages, distribution):
     duration = cleanup.get("elapsed_seconds")
+    if type(cleanup.get("exit")) is not int or cleanup["exit"] or cleanup["errors"] != []:
+        raise ValueError("Release cleanup failed")
     if type(duration) not in (int, float) or not 0 < duration <= DELIVERY_SECONDS:
-        raise ValueError(f"Missing or excessive delivery duration in {directory}")
+        raise ValueError("Missing or excessive delivery duration")
     if cleanup.get("limit_seconds") != DELIVERY_SECONDS or not cleanup.get("owner"):
-        raise ValueError(f"Missing release identity or incorrect deadline in {directory}")
-    if sum(row["elapsed_ns"] for row in stages["stages"]) > duration * 1_000_000_000:
-        raise ValueError(f"Stages exceed the recorded duration in {directory}")
-    return stages["commit"], stages["stages"] + distribution["stages"], cleanup
+        raise ValueError("Missing release identity or incorrect deadline")
+    if sum(row["elapsed_ns"] for row in stages) > duration * 1_000_000_000:
+        raise ValueError("Stages exceed the recorded duration")
+    parent = next(row for row in stages if row["stage"] == "run.distribution")
+    if distribution[0]["started_ns"] < parent["started_ns"]:
+        raise ValueError("Distribution started before its parent")
+    if distribution[-1]["started_ns"] + distribution[-1]["elapsed_ns"] > parent["started_ns"] + parent["elapsed_ns"]:
+        raise ValueError("Distribution finished after its parent")
+
+
+def read_run(directory, current=False):
+    stages = json.loads((directory / "stages.json").read_text())
+    distribution = json.loads((directory / "distribution.json").read_text())
+    cleanup = json.loads((directory / "cleanup.json").read_text())
+    recorded = stages.get("graph")
+    if not recorded or recorded != distribution.get("graph") or (current and recorded != snapshot()):
+        raise ValueError("Missing, stale or inconsistent release graph")
+    graph = validate(recorded)
+    if stages["commit"] != distribution["commit"] or not stages["commit"]:
+        raise ValueError(f"Conflicting release revisions in {directory}")
+    if any(receipt.get("owner") != cleanup["owner"] for receipt in (stages, distribution)):
+        raise ValueError("Different release invocations")
+    outer = complete(stages, graph["run"])
+    inner = complete(distribution, graph["dist"])
+    verify_cleanup(cleanup, outer, inner)
+    checks = verify_checks(directory, graph, cleanup["owner"])
+    return stages["commit"], outer + inner + checks, cleanup
+
+
+def difference(name, left, right):
+    if not left or not right:
+        return dict(stage=name, change="added" if right else "removed", baseline=left, candidate=right)
+    row = {"stage": name}
+    for key in ("elapsed_ns", "start_bytes", "end_bytes"):
+        if key in left and key in right:
+            row[key] = {"baseline": left[key], "candidate": right[key], "delta": right[key] - left[key]}
+    if "reused" in left:
+        row["reused"] = {"baseline": left["reused"], "candidate": right["reused"]}
+    return row
 
 
 def compare(before, after):
@@ -44,17 +100,9 @@ def compare(before, after):
     candidate, new, second = read_run(after)
     if first["owner"] == second["owner"]:
         raise ValueError("Both reports describe the same invocation")
-    # Compare like with like when the compiler package moved ahead of deep assurance.
-    if "Deep Assurance" in old[7]["stage"] and "Deep Assurance" in new[8]["stage"]:
-        old[7], old[8] = old[8], old[7]
-    if "Deep Assurance" in new[7]["stage"] and "Deep Assurance" in old[8]["stage"]:
-        new[7], new[8] = new[8], new[7]
-    rows = []
-    for left, right in zip(old, new, strict=True):
-        row = {"stage": right["stage"]}
-        for key in ("elapsed_ns", "start_bytes", "end_bytes"):
-            row[key] = {"baseline": left[key], "candidate": right[key], "delta": right[key] - left[key]}
-        rows.append(row)
+    left = {row["stage"]: row for row in old}
+    right = {row["stage"]: row for row in new}
+    rows = [difference(name, left.get(name), right.get(name)) for name in left | right]
     return {"baseline": baseline, "candidate": candidate, "comparison": rows,
             "elapsed_seconds": [first["elapsed_seconds"], second["elapsed_seconds"]]}
 

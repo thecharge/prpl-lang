@@ -6,16 +6,37 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
+
+from release_scope import scratch_parent
 
 from release_receipts import CACHE, ROOT, digest, fingerprint, load, seal
 
 PURPOSE = "vendored-z3"
-INPUTS = ("Cargo.toml", "Cargo.lock", "scripts/native_dependency.py", "scripts/build_release_cli.sh",
+INPUTS = ("Cargo.toml", ".cargo/config.toml", "scripts/native_dependency.py", "scripts/build_release_cli.sh",
           "scripts/release_toolchain.sh")
+
+
+def locked_dependencies(tree, lock):
+    """Include every resolved Z3 feature and checksum, excluding unrelated workspace crates."""
+    selected = {}
+    for line in tree.splitlines():
+        name, version, *_ = line.split()
+        record, = (p for p in lock["package"] if p["name"] == name and "v" + p["version"] == version)
+        if not record.get("checksum") or not record.get("source", "").startswith("registry+"):
+            raise ValueError(f"Unverified native dependency {name}")
+        selected[line] = record
+    if not any(k.startswith("z3-sys ") for k in selected):
+        raise ValueError("Missing Z3 dependency")
+    return selected
 
 
 def identity():
     files = {name: digest(ROOT / name) for name in INPUTS}
+    tree = subprocess.check_output(
+        ["cargo", "tree", "--locked", "--offline", "-p", "z3-sys", "--prefix", "none",
+         "--format", "{p} {f}", "--no-dedupe"], cwd=ROOT, text=True)
+    files["locked"] = locked_dependencies(tree, tomllib.loads((ROOT / "Cargo.lock").read_text()))
     for tool in ("cc", "c++", "ar", "cmake", "make"):
         files[tool] = digest(Path(shutil.which(tool)).resolve())
     for tool in ("cargo", "rustc"):
@@ -36,7 +57,7 @@ def verify(folder):
 def prepare(folder):
     start = time.monotonic()
     folder.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=folder.parent) as temp:
+    with tempfile.TemporaryDirectory(prefix="prpl-z3-", dir=scratch_parent()) as temp:
         build = Path(temp)
         subprocess.run(["bash", "-ec", 'ROOT=$PWD; source scripts/build_release_cli.sh; build_native_dependency "$1"',
                         "prepare", str(build)], cwd=ROOT, check=True)
@@ -46,8 +67,13 @@ def prepare(folder):
         folder.mkdir(exist_ok=True)
         if folder.is_symlink():
             raise ValueError("Unsafe dependency destination")
-        archive.chmod(0o444)
-        archive.replace(folder / "libz3.a")
+        with tempfile.TemporaryDirectory(dir=folder) as incoming:
+            staged = Path(incoming) / "libz3.a"
+            shutil.copyfile(archive, staged)
+            if digest(staged) != digest(archive):
+                raise ValueError("Native archive copy mismatch")
+            staged.chmod(0o444)
+            staged.replace(folder / "libz3.a")
         seal(folder / "result.json", PURPOSE, {"inputs": folder.name, "archive": digest(folder / "libz3.a")})
     for stale in folder.parent.iterdir():
         if stale != folder and stale.is_dir() and not stale.is_symlink():

@@ -5,6 +5,8 @@
 //! and match `prpl-vm` byte-for-byte.
 
 mod common;
+#[path = "common/native_batch.rs"]
+mod native_batch;
 #[path = "common/parallel.rs"]
 mod parallel;
 use common::run_cmd_retry;
@@ -212,15 +214,21 @@ fn run_book_file_native_asan(path: &Path, work_dir: &Path, out_dir: &Path, opts:
         report.cases
     });
 
+    let sources: Vec<_> = pir
+        .tests
+        .iter()
+        .enumerate()
+        .map(|(idx, t)| {
+            emit_c11(&pir, Some(idx))
+                .unwrap_or_else(|e| panic!("{label} test[{idx}] '{}' emit: {e}", t.name))
+        })
+        .collect();
+    let targets = native_batch::build(&label, &sources, out_dir, opts);
     run_parallel(pir.tests.len(), |idx| {
         let t = &pir.tests[idx];
-        let c_src = emit_c11(&pir, Some(idx))
-            .unwrap_or_else(|e| panic!("{label} test[{idx}] '{}' emit: {e}", t.name));
-        let bin = out_dir.join(format!("{label}_{idx}"));
-        compile_c11_with_options(&c_src, &bin, opts)
-            .unwrap_or_else(|e| panic!("{label} test[{idx}] '{}' compile: {e}", t.name));
         let out = run_cmd_retry(
-            Command::new(&bin)
+            targets[idx]
+                .command()
                 .current_dir(work_dir)
                 .env("PRPL_SNAP_FILE", format!("__snapshots__/{label}.snap"))
                 .env("PRPL_TEST_NAME", &t.name),

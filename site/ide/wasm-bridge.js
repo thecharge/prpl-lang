@@ -165,7 +165,7 @@ const wasmTools = new Map([
   ["sec", prpl_sec],
   ["shake", (src, file, _level, files) => prpl_project_shake(src, file, files)],
   ["profile", (src, file, _level, files) => prpl_profile(src, file, files)],
-  ["test", (src, file, _level, files, tier, coverage) => prpl_test_vm(src, file, tier, coverage, files)],
+  ["test", (src, file, level, files, tier, coverage) => prpl_test_vm(src, file, tier, coverage, files, level)],
   ["mutate", (src, file, _level, files) => prpl_mutate(src, file, files)],
   ["prove", (src, file, _level, files) => prpl_prove(src, file, files)],
 ]);

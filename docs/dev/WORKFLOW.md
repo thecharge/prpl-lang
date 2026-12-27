@@ -25,7 +25,16 @@ These checks run after OpenSpec changes move into the archive.
 
 ### Compiler integrity
 
-Run the STRIDE suite with the candidate CLI. The suite also checks the actual release entry points.
+Run the security task with the candidate CLI. It checks the actual release entry points.
+
+```bash
+PRPL_BIN="$PWD/target/bin/prpl" target/bin/prpl-task --report target/delivery/security.jsonl gate-security
+```
+
+Delivery runs the STRIDE, control and IDE checks. Publication checks local packaging and site inputs.
+The distribution report requires both results in order. A previous task checksum cannot satisfy either check.
+The local package test uses its own temporary signing key.
+The release archive includes unsigned provenance. This test cannot establish a trusted release signature.
 Open a project with an installed compiler or set its absolute path in VS Code user settings.
 Install native build tools outside the current package. Use absolute PATH entries for their directories.
 Remove compiler and wrapper overrides before packaging. The guard reports the rejected variable by name.
@@ -167,17 +176,60 @@ Verify releases from a clean checkout and confirm the same revision after all ch
 
 ## 3. Deep Assurance and Releases
 
+### Changing release jobs
+
+The bootstrap compiler runs `scripts/release_plan.prpl` to choose ready jobs and group independent work.
+Python checks the policy, dependencies, job count and overlap before Bash starts a handler.
+Run `target/bin/prpl-task release-plan` to preview the rehearsal, distribution and live order without publishing.
+The planner uses `target/debug/prpl` from the preflight build.
+Use stable IDs in `scripts/release_graph.txt`. Each line lists a job followed by its prerequisites.
+Use `run.name` for publication steps and `dist.name` for distribution gates.
+Implement the matching `run_name` or `gate_name` shell function.
+Use `check.owner.name` for each check inside a distribution gate.
+Repeated checks share cache keys but need separate IDs in their owning gates.
+The final gate depends on every other distribution gate through `*`.
+Independent jobs may finish in either order.
+The dispatcher groups adjacent gates marked `@isolated` in the policy when their dependencies permit.
+Only the reference programs, cluster sanitizer and offline asset checks currently share a group.
+This needs eight available CPUs and one GiB of free scratch. Otherwise each gate runs alone.
+Directory sizes describe the shared group. Each gate keeps its own duration, result and trace.
+Review isolated outputs and resource use before adding another job. Keep benchmark windows exclusive.
+
+Review `scripts/release_policy.txt` and `scripts/release_checks.txt` separately from the execution plan.
+Keep the required prerequisites and outcomes in these files. Never generate them from the plan.
+Document replacement evidence before retiring an obligation. Restore missing jobs and repeat the checks.
+Run `python3 -B tests/hooks/test_release_graph.py` and `python3 -B tests/hooks/test_distribution_reuse.py`.
+Run `python3 -B tests/hooks/test_packaged_report.py PATH_TO_EXTRACTED_PRPL` with all four packaged tools together.
+Compare two complete rehearsals using `python3 -B scripts/compare_release_stages.py BEFORE AFTER`.
+Each report records its plan, policy and invocation. Historical reports cannot qualify a changed plan.
+The comparison lists added and removed jobs separately. Avoid adding nested times to the total.
+
+### Running the release
+
+Coverage uses a private instrumented build and up to four nextest workers.
+Compare Cargo harnesses with the nextest inventory and every active case with its `JUnit` result.
+Cargo runs the documentation tests separately. The language, CLI and book checks use the instrumented compiler.
+Read the test inventory and LLVM counters under `target/delivery/coverage-current.json`.
+
+The distribution gate measures the scan and search workloads again with the extracted tools.
+Each run keeps both reports under `release-benchmarks/` in its evidence directory.
+Check the compiler digest, input sizes, measured outputs and linked spans before sealing.
+The jq streaming rate comes from a 64 MiB sample. Its full run time is an estimate.
+The site keeps separate historical reports. Rebuilding the site alone does not measure a new candidate.
+
 Prepare Docker and vendored Z3 outside the release clock. Repeat preparation when their inputs change.
-Run the mutation command separately on clean local main. Wait for a passing result before starting the rehearsal.
+Use the native runner from clean local main. It checks prerequisites before starting a build.
+It verifies or prepares Z3, runs bundled and conventional mutations and starts the rehearsal only on success.
 
 ```bash
-python3 -B scripts/toolchain_cache.py prepare
-python3 -B scripts/native_dependency.py prepare
-python3 -B scripts/mutation_qualification.py qualify --jobs 2
-python3 -B scripts/mutation_qualification.py verify
-./scripts/measure_packaging.sh
-./release.sh --dry-run
+python3 -B scripts/toolchain_cache.py verify || python3 -B scripts/toolchain_cache.py prepare
+target/bin/prpl-task verify-all
 ```
+
+The packaging stage measures both independent builds and the install checks during the rehearsal.
+The extracted runner executes `scripts/packaging_time.prpl` to compare host clock samples and write the timing report.
+Its report in `target/delivery/packaging-<commit>.json` must show at least 40 percent improvement over the recorded baseline.
+Use `./scripts/measure_packaging.sh` only for a separate packaging investigation.
 
 Preparation stores authenticated results under `target/qualification/`. Keep the private key in `~/.local/state/prpl/qualification/` on this machine.
 The key protects local reports against edits. Anyone controlling that account can replace both the key and reports.
@@ -192,6 +244,18 @@ This benchmark cannot approve a release.
 The release builds run concurrently in empty directories. Both link the same verified read-only Z3 archive.
 Their compiler bytes and SHA-256 values must match. Actual pushes still run their hooks.
 Run `target/bin/prpl-task verify-all` to check prerequisites, qualify mutations and run the full distribution checks.
+Run the supplemental runtime check with the same compiler and packaged tools.
+
+```bash
+PRPL_BIN="$PWD/target/bin/prpl" target/bin/prpl-task gate-runtime-bundles
+```
+
+The PRPL runner verifies control runs, activation markers, expected failures and recovery on the same instrumented executable.
+Inspect `target/delivery/runtime-mutations.json` for the compiler digest, individual results and elapsed times.
+The release keeps this report and rejects a different compiler or changed report.
+Mull still checks the runtime separately. It must exit successfully with one score of at least 80 percent.
+Rust bundle diagnostics cannot authorize a release. Both Rust mutation gates need complete evidence.
+
 The mutation campaign has a 20-minute limit. The rehearsal has a separate one-hour limit and never publishes.
 Report full test time separately. Keep every check. A timeout blocks publication.
 

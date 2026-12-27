@@ -11,6 +11,7 @@ use prpl_syntax::ast::{
 struct InspectCtx<'a> {
     cfg: &'a ComplianceConfig,
     level: u8,
+    custom_retry: bool,
     file: &'a str,
     fn_metas: Vec<FnMetadata>,
     types: Vec<String>,
@@ -26,6 +27,7 @@ pub(super) fn inspect_program_items(
     diags: &mut Vec<Diagnostic>,
 ) -> (Vec<FnMetadata>, Vec<String>, Vec<EscapeHatchRecord>) {
     let mut ctx = InspectCtx {
+        custom_retry: prpl_syntax::aliases::custom_decorators(program).contains("retry"),
         cfg,
         level,
         file,
@@ -195,7 +197,10 @@ impl InspectCtx<'_> {
 
     fn check_fn_decorators_and_mutation(&mut self, fd: &FnDecl, dec_names: &[String]) {
         // @retry requires @idempotent (E021, S-DEC-7).
-        if dec_names.iter().any(|n| n == "retry") && !dec_names.iter().any(|n| n == "idempotent") {
+        if !self.custom_retry
+            && dec_names.iter().any(|n| n == "retry")
+            && !dec_names.iter().any(|n| n == "idempotent")
+        {
             self.diags
                 .push(prpl_diag::compliance::retry_requires_idempotence(
                     self.file, fd.line, &fd.name,

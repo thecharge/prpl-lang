@@ -51,7 +51,7 @@ pub fn expand_decorators(
     file: &str,
 ) -> DecoratorExpandResult {
     let forbidden_aliases = collect_forbidden_io_aliases(program);
-    let custom_decorators = collect_custom_decorators(program);
+    let custom_decorators = prpl_syntax::aliases::custom_decorators(program);
     let mut state = ExpandState {
         budget,
         file,
@@ -379,31 +379,6 @@ impl AstVisitor for DecoratorSandboxChecker<'_> {
         }
         walk_expr(self, expr);
     }
-}
-
-fn collect_custom_decorators(program: &Program) -> std::collections::BTreeSet<String> {
-    let mut names = std::collections::BTreeSet::new();
-    for item in &program.items {
-        let (fd, outer) = match item {
-            Item::FnDecl(fd) => (fd, &[][..]),
-            Item::Export {
-                item, decorators, ..
-            } => match item.as_ref() {
-                Item::FnDecl(fd) => (fd, decorators.as_slice()),
-                _ => continue,
-            },
-            _ => continue,
-        };
-        if fd
-            .decorators
-            .iter()
-            .chain(outer)
-            .any(|d| d.name == "decorator")
-        {
-            names.insert(fd.name.clone());
-        }
-    }
-    names
 }
 
 fn collect_forbidden_io_aliases(program: &Program) -> std::collections::BTreeSet<String> {

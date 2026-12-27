@@ -363,7 +363,7 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
 
 def build_site(out_dir: Path) -> None:
     if out_dir.exists():
-        shutil.rmtree(out_dir)
+        raise FileExistsError(out_dir)
     (out_dir / "assets").mkdir(parents=True, exist_ok=True)
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
     (out_dir / "assets" / "site.css").write_text(
@@ -495,10 +495,10 @@ def write_landing_pages(out_dir: Path, groups, sections) -> None:
     <h2 id="getting-started">Build a tool</h2>
     <div class="cards">
       <a class="card" href="guides/taskfile-runner.html">
-        <h3>Taskfile v3 Runner</h3><p>Run parallel, checksum-cached <code>Taskfile.yml</code> pipelines up to 25× faster than <code>go-task</code>.</p>
+        <h3>Taskfile v3 Runner</h3><p>Run parallel tasks, check cached outputs and trace a release with <code>prpl-task</code>.</p>
       </a>
       <a class="card" href="guides/http-services.html">
-        <h3>Web &amp; OpenAPI</h3><p>Build typed HTTP servers with <code>@validate</code>, middleware, TLS, and SSE streams.</p>
+        <h3>Web</h3><p>Send a request from a browser form. Validate its fields and inspect the server response.</p>
       </a>
       <a class="card" href="guides/typed-csv.html">
         <h3>Read a CSV file</h3><p>Turn fields into a typed record. Locate a bad value and correct it.</p>
@@ -883,6 +883,34 @@ def compare_trees(a: Path, b: Path) -> list[str]:
     return diffs
 
 
+def publish_local(out_dir: Path, verify_links: bool) -> int:
+    """Keep the last working site until the complete replacement passes validation."""
+    if out_dir.is_symlink() or (out_dir.exists() and not out_dir.is_dir()):
+        raise ValueError(f"Expected a site directory: {out_dir}")
+    if out_dir.exists() and any(out_dir.iterdir()) and not (out_dir / ".nojekyll").is_file():
+        raise ValueError(f"Refusing to replace an unrelated directory: {out_dir}")
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".prpl-pages-", dir=out_dir.parent) as temp:
+        ready = Path(temp) / "ready"
+        previous = Path(temp) / "previous"
+        build_site(ready)
+        if verify_links and (broken := check_links(ready)):
+            print("BROKEN LINKS:", broken, file=sys.stderr)
+            return 1
+        count = sum(p.is_file() for p in ready.rglob("*"))
+        if out_dir.exists():
+            out_dir.rename(previous)
+        try:
+            ready.rename(out_dir)
+        except BaseException:
+            if previous.exists():
+                previous.rename(out_dir)
+            raise
+    detail = ", 0 broken links" if verify_links else ""
+    print(f"Built static GitHub Pages bundle in {out_dir} ({count} files{detail}).")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build and verify PRPL GitHub Pages bundle.")
     parser.add_argument("--out", default=str(ROOT / "site"), help="Output directory (default: site/)")
@@ -890,7 +918,7 @@ def main() -> int:
     parser.add_argument("--check-drift", action="store_true", help="Verify committed site/ matches a fresh build")
     args = parser.parse_args()
 
-    out_dir = Path(args.out).resolve()
+    out_dir = Path(args.out).absolute()
     if args.check_drift:
         if not out_dir.exists():
             print("DRIFT: site/ does not exist; run python3 scripts/build_pages.py", file=sys.stderr)
@@ -909,14 +937,7 @@ def main() -> int:
         print("GitHub Pages site/ matches fresh build (0 drift, 0 broken links).")
         return 0
 
-    build_site(out_dir)
-    broken = check_links(out_dir) if args.check_links else []
-    if broken:
-        print("BROKEN LINKS:", broken, file=sys.stderr)
-        return 1
-    file_count = sum(1 for p in out_dir.rglob("*") if p.is_file())
-    print(f"Built static GitHub Pages bundle in {out_dir} ({file_count} files, 0 broken links).")
-    return 0
+    return publish_local(out_dir, args.check_links)
 
 
 if __name__ == "__main__":

@@ -79,6 +79,52 @@ print(sum)
   await finish();
 }
 
+async function workerRecovery() {
+  await page.selectOption("#project", "examples");
+  await page.evaluate(async () => {
+    const bridge = await import("./wasm-bridge.js");
+    bridge.stopPrplWorker();
+    window.__PRPL_IDE__.state.editor.setValue("print(903172)\n");
+  });
+  await page.route("**/prpl_wasm_web_bg.wasm", route => route.abort(), {times: 1});
+  await run();
+  await output("Command failed.");
+  await finish();
+  await run();
+  await output("903172");
+  await finish();
+}
+
+async function draftsAndSharing() {
+  const source = "print(`Καλημέρα`)\n";
+  const restored = await page.evaluate(async text => {
+    const {state, loadProject, runCommand} = window.__PRPL_IDE__;
+    state.editor.setValue("print(  96  )");
+    const format = runCommand("fmt");
+    state.editor.setValue(text);
+    await format;
+    const edited = state.editor.getValue();
+    const run = runCommand("run");
+    loadProject("shop");
+    await run;
+    const stale = document.querySelector("#output").textContent.includes("Καλημέρα");
+    loadProject("examples");
+    return {edited, stale, restored: state.editor.getValue()};
+  }, source);
+  assert.deepEqual(restored, {edited: source, stale: false, restored: source});
+  await page.evaluate(() => {
+    document.querySelector("#level").value = "3";
+    Object.defineProperty(navigator, "clipboard", {value: undefined, configurable: true});
+  });
+  await page.click("#share-btn");
+  await output("Updated address bar hash");
+  assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get("level"), "3");
+  await page.reload({waitUntil:"networkidle"});
+  await output("Καλημέρα");
+  assert.equal(await page.inputValue("#level"), "3");
+  assert.equal(await page.evaluate(() => window.__PRPL_IDE__.state.editor.getValue()), source);
+}
+
 async function mobile(width) {
   await page.setViewportSize({width,height:800});
   await page.click("#toggle-side");
@@ -112,6 +158,8 @@ try {
   await page.waitForFunction(() => window.__PRPL_IDE__?.state?.editor?.getModel());
   await panes();
   await panels();
+  await workerRecovery();
+  await draftsAndSharing();
   await stop();
   await mobile(320);
   await mobile(390);

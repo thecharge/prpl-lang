@@ -1,4 +1,5 @@
 #if !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD)
+#include <errno.h>
 static int64_t prpl_file_shard_remaining(FILE *fp, int64_t shard, int64_t total);
 
 typedef struct {
@@ -22,6 +23,11 @@ static bool pv_file_read_line(prpl_file_lines_frame_t *f, size_t *raw_length) {
         }
         char *res = fgets(f->node->buf1 + len, (int)(f->lcap - len), f->node->fp);
         if (!res) {
+            if (ferror(f->node->fp)) {
+                prpl_fs_node_close(f->node);
+                prpl_fault(PRPL_CODE_F005, PRPL_MSG_CANNOT_READ_FILE, 0);
+                return false;
+            }
             if (len == 0) {
                 prpl_fs_node_close(f->node);
                 return false;
@@ -267,14 +273,35 @@ typedef struct {
     bool eof;
 } prpl_uline_reader_t;
 
+static void prpl_uline_close(prpl_uline_reader_t *r);
+
+static void prpl_uline_read_error(prpl_uline_reader_t *r) {
+    /* A shard size probe borrows its stream from the registered file node. */
+    if (r->buf)
+        prpl_uline_close(r);
+    prpl_fault(PRPL_CODE_F005, PRPL_MSG_CANNOT_READ_FILE, 0);
+}
+
 #if defined(__linux__) || defined(__APPLE__) || defined(__unix__)
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-static void prpl_uline_skip_first_pread(prpl_uline_reader_t *r, int fd, int64_t fsize) {
+static size_t prpl_uline_pread(prpl_uline_reader_t *r, size_t offset) {
+    ssize_t got;
+    do {
+        got = pread(r->fd, r->buf + offset, r->cap - offset, (off_t)r->read_off);
+    } while (got < 0 && errno == EINTR);
+    if (got < 0) {
+        prpl_uline_read_error(r);
+        return 0;
+    }
+    return (size_t)got;
+}
+
+static void prpl_uline_skip_first_pread(prpl_uline_reader_t *r, int64_t fsize) {
     while (r->read_off < fsize) {
-        ssize_t got = pread(fd, r->buf, r->cap, (off_t)r->read_off);
-        if (got <= 0)
+        size_t got = prpl_uline_pread(r, 0);
+        if (got == 0)
             break;
         const uint8_t *nl = prpl_memchr_simd((const uint8_t *)r->buf, (size_t)got, '\n');
         if (nl) {
@@ -347,7 +374,7 @@ static bool prpl_uline_try_pread(prpl_uline_reader_t *r, const char *path, bool 
     if (bounded && shard > 0 && start > 0) {
         r->read_off = start - 1;
         r->line_off = start - 1;
-        prpl_uline_skip_first_pread(r, fd, fsize);
+        prpl_uline_skip_first_pread(r, fsize);
     }
     return true;
 }
@@ -366,6 +393,8 @@ static void prpl_uline_skip_first_fp(prpl_uline_reader_t *r, int64_t start) {
         if (ch == '\n')
             break;
     }
+    if (ch == EOF && ferror(r->fp))
+        prpl_uline_read_error(r);
     if (ch == EOF || (r->bounded && r->line_off >= r->end_off))
         r->eof = true;
 }
@@ -462,8 +491,8 @@ static bool prpl_uline_refill(prpl_uline_reader_t *r) {
     }
 #if defined(__linux__) || defined(__APPLE__) || defined(__unix__)
     if (r->use_pread) {
-        ssize_t got = pread(r->fd, r->buf + r->len, r->cap - r->len, (off_t)r->read_off);
-        if (got <= 0) {
+        size_t got = prpl_uline_pread(r, r->len);
+        if (got == 0) {
             r->eof = true;
             return true;
         }
@@ -473,6 +502,10 @@ static bool prpl_uline_refill(prpl_uline_reader_t *r) {
     }
 #endif
     size_t got = fread(r->buf + r->len, 1u, r->cap - r->len, r->fp);
+    if (ferror(r->fp)) {
+        prpl_uline_read_error(r);
+        return false;
+    }
     r->len += got;
     if (got == 0)
         r->eof = true;

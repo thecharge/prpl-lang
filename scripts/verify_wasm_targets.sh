@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Task 10.1 verification gate: compiles PRPL conformance cases via `prpl build --target`
-# to `wasm32-wasip2` and `wasm32-unknown-unknown`, verifying 100% parity on real
-# `wasmtime 29.0.1` and real Chromium Playwright (`WebAssembly.instantiate`).
+# to WASI Preview 1, Preview 2 and browser WebAssembly. Verify exact output
+# and each ABI’s exit status in Wasmtime and Chromium Playwright.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,8 +34,11 @@ CASES=(
 )
 
 python3 - "$ROOT_DIR" "$PRPL_BIN" "$TMP_DIR" "${CASES[@]}" <<'PY'
+import json
 import os
-import json, subprocess, sys
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 root = Path(sys.argv[1])
@@ -50,10 +53,33 @@ for case in cases:
         raise SystemExit(f"Missing WASM fixture: {case}")
 
 toolchain_image = subprocess.check_output([root / "docker/toolchain-image"], text=True).strip()
-manifest = []
-wasi_passed = 0
+runtime = subprocess.check_output([
+    "docker", "run", "--rm", "--label", "io.prpl.release=" + os.environ.get("PRPL_RELEASE_ID", "standalone"),
+    toolchain_image, "wasmtime", "--version",
+], text=True).strip()
+# Stable wasi:cli/exit@0.2.3 accepts result, while Preview 1 preserves the code.
+# https://github.com/WebAssembly/wasi-cli/blob/v0.2.3/wit/exit.wit
+def verify_wasi(src, level, target, out, header, vm, expected_status):
+    subprocess.run(
+        [prpl_bin, "build", "--level", level, str(src), "--target", target, "-o", str(out)],
+        check=True, stdout=subprocess.DEVNULL,
+    )
+    with out.open("rb") as f:
+        if f.read(8) != header:
+            raise ValueError(f"{src}: wrong WebAssembly encoding for {target}")
+    execution = subprocess.run(
+        ["docker", "run", "--rm", "--label", "io.prpl.release=" + os.environ.get("PRPL_RELEASE_ID", "standalone"),
+         "-v", f"{tmp}:{tmp}:ro", toolchain_image, "wasmtime", str(out)],
+        capture_output=True, check=False,
+    )
+    for field, expected in (("returncode", expected_status), ("stdout", vm.stdout), ("stderr", vm.stderr)):
+        actual = getattr(execution, field)
+        if actual != expected:
+            raise ValueError(f"{src} {target} {field}: expected {expected!r}, got {actual!r}, stderr={execution.stderr!r}")
 
-for idx, rel in enumerate(cases):
+
+def verify_case(case):
+    idx, rel = case
     src = root / rel
     name = src.stem
     level = "2"
@@ -64,52 +90,46 @@ for idx, rel in enumerate(cases):
 
     vm = subprocess.run(
         [prpl_bin, "run", "--vm", "--level", level, str(src)],
-        capture_output=True, text=True, check=False
+        capture_output=True, check=False
     )
 
     if rel.startswith("tests/wasm/"):
         lines = src.read_text().splitlines()
         expected = [line.removeprefix("// expect: ") for line in lines if line.startswith("// expect: ")]
         faults = [line.removeprefix("// fault: ") for line in lines if line.startswith("// fault: ")]
-        assert (expected or faults) and len(faults) <= 1, rel
-        assert vm.returncode == (2 if faults else 0), (rel, vm)
-        assert vm.stdout.splitlines() == expected and vm.stderr.splitlines() == faults, (rel, vm)
-    wasi_out = tmp / f"{idx}_{name}.wasi.wasm"
-    subprocess.run(
-        [prpl_bin, "build", "--level", level, str(src), "--target", "wasm32-wasip2", "-o", str(wasi_out)],
-        check=True, capture_output=True, text=True
-    )
-    wt = subprocess.run(
-        ["docker", "run", "--rm", "--label", "io.prpl.release=" + os.environ.get("PRPL_RELEASE_ID", "standalone"), "-v", f"{tmp}:{tmp}:ro", toolchain_image, "wasmtime", str(wasi_out)],
-        capture_output=True, text=True, check=False
-    )
-    assert wt.returncode == vm.returncode, (
-        f"wasmtime exit mismatch on {rel}: wasmtime={wt.returncode} vm={vm.returncode} err={wt.stderr}"
-    )
-    assert wt.stdout == vm.stdout, (
-        f"wasmtime stdout mismatch on {rel}:\n  wasmtime={wt.stdout!r}\n  vm={vm.stdout!r}"
-    )
-    assert wt.stderr == vm.stderr, (
-        f"wasmtime stderr mismatch on {rel}:\n  wasmtime={wt.stderr!r}\n  vm={vm.stderr!r}"
-    )
-    wasi_passed += 1
+        if not (expected or faults) or len(faults) > 1:
+            raise ValueError(f"Missing or ambiguous expectations for {rel}")
+        if (vm.returncode != (2 if faults else 0) or vm.stdout.decode().splitlines() != expected
+                or vm.stderr.decode().splitlines() != faults):
+            raise ValueError(f"{rel}: VM oracle mismatch: {vm!r}")
+    if vm.returncode not in (0, 2):
+        raise ValueError(f"{rel}: unexpected VM status: {vm!r}")
+    verify_wasi(src, level, "wasm32-wasip1", tmp / f"{idx}_{name}.p1.wasm",
+                b"\x00asm\x01\x00\x00\x00", vm, vm.returncode)
+    verify_wasi(src, level, "wasm32-wasip2", tmp / f"{idx}_{name}.p2.wasm",
+                b"\x00asm\x0d\x00\x01\x00", vm, 0 if vm.returncode == 0 else 1)
 
     br_out = tmp / f"{idx}_{name}.browser.wasm"
     subprocess.run(
         [prpl_bin, "build", "--level", level, str(src), "--target", "wasm32-unknown-unknown", "-o", str(br_out)],
         check=True, capture_output=True, text=True
     )
-    manifest.append({
+    return {
         "name": name,
         "wasm": str(br_out),
         "expected_exit": vm.returncode,
-        "expected_stdout": vm.stdout,
-        "expected_stderr": vm.stderr,
-    })
+        "expected_stdout": vm.stdout.decode(),
+        "expected_stderr": vm.stderr.decode(),
+    }
 
+# Keep one VM oracle per fixture and bound concurrent builds like the Rust case pool.
+workers = min(4, os.cpu_count() or 1, int(os.environ.get("NEXTEST_TEST_THREADS", "4")))
+with ThreadPoolExecutor(max_workers=workers) as pool:
+    manifest = list(pool.map(verify_case, enumerate(cases)))
 manifest_path = tmp / "browser_manifest.json"
 manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-print(f"Wasmtime 29.0.1 verified {wasi_passed}/{len(manifest)} LLVM wasm32-wasip2 binaries (100% VM parity).")
+print(f"{runtime} verified {len(manifest)}/{len(cases)} each of wasm32-wasip1 and wasm32-wasip2 "
+      "(byte-exact VM streams, numeric Preview 1 exits and Preview 2 success/failure).")
 PY
 
 node scripts/verify_wasm_browser.mjs "$TMP_DIR/browser_manifest.json"

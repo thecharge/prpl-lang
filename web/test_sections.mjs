@@ -44,11 +44,39 @@ async function inspectIndex(page) {
   console.log("Search, section, active link, breadcrumbs and scoped paging",rows.length,"pages");
 }
 
+async function inspectLessons(page) {
+  const pattern = "**/assets/search_index.json";
+  await page.route(pattern, route => route.fulfill({status:404}));
+  await page.reload();
+  const lessons = await page.evaluate(async () => (await fetch("/docs/kb.json")).json());
+  assert.ok(lessons.some(entry => entry.id === "syntax/replace-reading"));
+  for (const {title, id} of lessons) {
+    await page.locator("#doc-search-input").fill(title);
+    const link = page.locator(".search-hit").filter({hasText:title});
+    const result = await link.evaluate(async hit => {
+      const url = new URL(hit.href);
+      const response = await fetch(url);
+      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+      return {ok:response.ok, anchor:!url.hash || !!doc.getElementById(url.hash.slice(1))};
+    });
+    assert.deepEqual(result, {ok:true, anchor:true}, id);
+    if (id === "syntax/replace-reading") {
+      assert.equal(await link.getAttribute("href"), "PRPL-Syntax.html#replace-one-reading");
+    }
+  }
+  await page.unroute(pattern);
+  await page.reload();
+  console.log("Verified fallback search destinations for", lessons.length, "lessons");
+}
+
 async function journey(width) {
   const page = await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
   page.setDefaultTimeout(7500);
   await page.goto(baseUrl + "/docs.html");
-  if (width > 780) await inspectIndex(page);
+  if (width > 780) {
+    await inspectLessons(page);
+    await inspectIndex(page);
+  }
   await page.getByRole("link",{name:/^Web Send/}).click();
   await page.waitForURL("**/guides/http-services.html");
   await page.locator('header.top nav a[href="../examples/README.html"]').click();

@@ -2,8 +2,10 @@
  * multi-core parallel radix sort, IEEE-754 float radix sort, ipnsort/driftsort,
  * argsort, O(N) introselect nth/topk, and is_sorted. */
 
-#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32) && !defined(__APPLE__)
 #include <pthread.h>
+#include <sched.h>
+#include <stdatomic.h>
 #define PRPL_SORT_HAS_PTHREAD 1
 #else
 #define PRPL_SORT_HAS_PTHREAD 0
@@ -135,6 +137,7 @@ typedef struct {
     size_t bucket_lo[256];
     size_t bucket_hi[256];
     int next_bucket;
+    atomic_int launch;
     pthread_barrier_t bar;
 } prpl_par_radix_shared_t;
 
@@ -298,6 +301,12 @@ static void *prpl_par_radix_worker(void *raw) {
     enum { NT = 8 };
     prpl_par_radix_arg_t *arg = (prpl_par_radix_arg_t *)raw;
     prpl_par_radix_shared_t *sh = arg->sh;
+    /* No thread may enter the eight-party barrier until every launch succeeds. */
+    int launch;
+    while ((launch = atomic_load(&sh->launch)) == 0)
+        sched_yield();
+    if (launch < 0)
+        return NULL;
     int tid = arg->tid;
     size_t n = sh->n, start = (n * (size_t)tid) / NT, end = (n * (size_t)(tid + 1)) / NT;
     prpl_par_radix_scan_phase(sh, tid, start, end);
@@ -359,20 +368,27 @@ static bool prpl_sort_radix_parallel_entry(const int64_t *in, int64_t *out, size
     sh->n = n;
     sh->all_sorted = false;
     sh->is_u64 = false;
-    pthread_barrier_init(&sh->bar, NULL, NT);
+    if (pthread_barrier_init(&sh->bar, NULL, NT) != 0) {
+        prpl_sort_tmp_free(sh);
+        return false;
+    }
+    atomic_init(&sh->launch, 0);
     pthread_t threads[NT];
     prpl_par_radix_arg_t args[NT];
-    for (int t = 0; t < NT; ++t) {
-        args[t].sh = sh;
-        args[t].tid = t;
-        if (t > 0)
-            pthread_create(&threads[t], NULL, prpl_par_radix_worker, &args[t]);
+    int started = 1;
+    args[0] = (prpl_par_radix_arg_t){sh, 0};
+    for (; started < NT; ++started) {
+        args[started] = (prpl_par_radix_arg_t){sh, started};
+        if (pthread_create(&threads[started], NULL, prpl_par_radix_worker, &args[started]) != 0)
+            break;
     }
-    prpl_par_radix_worker(&args[0]);
-    for (int t = 1; t < NT; ++t)
+    atomic_store(&sh->launch, started == NT ? 1 : -1);
+    if (started == NT)
+        prpl_par_radix_worker(&args[0]);
+    for (int t = 1; t < started; ++t)
         pthread_join(threads[t], NULL);
     pthread_barrier_destroy(&sh->bar);
-    bool handled = !sh->is_u64;
+    bool handled = started == NT && !sh->is_u64;
     prpl_sort_tmp_free(sh);
     return handled;
 }
@@ -895,10 +911,12 @@ static prpl_val_t pv_std_sort_f64_argsort(prpl_uvec_f64_t uv) {
     for (int64_t i = 0; i < uv.len; ++i)
         idx.data[i] = i;
     int64_t *tmp = (int64_t *)prpl_sort_tmp_alloc((size_t)uv.len * sizeof(int64_t));
-    if (tmp) {
-        prpl_argsort_merge_f64(uv.data, idx.data, tmp, 0, (size_t)uv.len);
-        prpl_sort_tmp_free(tmp);
+    if (!tmp) {
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);
+        return pv_null();
     }
+    prpl_argsort_merge_f64(uv.data, idx.data, tmp, 0, (size_t)uv.len);
+    prpl_sort_tmp_free(tmp);
     return prpl_uvec_i64_to_pv_list(idx);
 }
 

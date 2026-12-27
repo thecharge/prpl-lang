@@ -2,7 +2,7 @@
 set -euo pipefail
 
 echo "== PRPL Deep-Assurance Toolchain Manifest =="
-echo "Pinned targets: zig=0.14.0 z3=4.13.4 cvc5=1.5.0 carcara=7043482e alive2=v19.0 wasmtime=29.0.1 mull=0.35.0 quint=0.22.4"
+echo "Versions observed on this host or in the selected image"
 
 IN_CONTAINER=0
 if [ -f /.dockerenv ]; then

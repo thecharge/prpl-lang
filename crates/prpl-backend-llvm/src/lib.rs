@@ -25,8 +25,7 @@ use std::path::Path;
 pub enum WasmTarget {
     /// Server / CLI WASI Preview 1 core module (`wasm32-wasip1` / `wasm32-wasi`).
     WasiP1,
-    /// Server / CLI WASI target (`wasm32-wasip2` — emits Preview 1 core module,
-    /// and wraps as a WASI Preview 2 component when `wasm-tools` is available).
+    /// Validated WASI Preview 2 command component containing the audited core module.
     WasiP2,
     /// Browser standalone target (`wasm32-unknown-unknown` / `wasm32-freestanding`).
     BrowserUnknown,
@@ -95,7 +94,7 @@ pub struct WasmBuildReport {
     pub wasm_bytes: usize,
     /// SHA-256 hex digest of emitted `.wasm`.
     pub sha256: String,
-    /// Actual binary Import Section entries (`"module::name"`).
+    /// Audited core imports (`"module::name"`) before any Preview 2 adaptation.
     pub imports: Vec<String>,
     /// Forbidden capability imports detected (must be empty).
     pub forbidden_imports: Vec<String>,
@@ -283,15 +282,36 @@ pub fn compile_wasm_via_llvm(
                 forbidden_imports
             ));
         }
-        Ok(WasmBuildReport {
-            target: target.triple().to_owned(),
-            memory_backend: "tree",
-            wasm_bytes: bytes.len(),
-            sha256: hex_sha256(&bytes),
-            imports,
-            forbidden_imports,
-        })
+        wasm_report(target, out_wasm, bytes, imports, forbidden_imports)
     })
+}
+
+fn wasm_report(
+    target: WasmTarget,
+    out_wasm: &Path,
+    bytes: Vec<u8>,
+    imports: Vec<String>,
+    forbidden_imports: Vec<String>,
+) -> Result<WasmBuildReport, String> {
+    let bytes = finalize_wasm(target, out_wasm, bytes)?;
+    Ok(WasmBuildReport {
+        target: target.triple().to_owned(),
+        memory_backend: "tree",
+        wasm_bytes: bytes.len(),
+        sha256: hex_sha256(&bytes),
+        imports,
+        forbidden_imports,
+    })
+}
+
+fn finalize_wasm(target: WasmTarget, out_wasm: &Path, core: Vec<u8>) -> Result<Vec<u8>, String> {
+    if target != WasmTarget::WasiP2 {
+        return Ok(core);
+    }
+    let component = imports::command_component(&core)?;
+    fs::write(out_wasm, &component)
+        .map_err(|e| format!(prpl_diag::error_text!(install_llvm_output), e))?;
+    Ok(component)
 }
 
 /// Audit parsed `"module::name"` imports against target & WASI capability policy.

@@ -2,14 +2,73 @@
 
 **Release blocked.** The 04:33:15 EET public deadline passed. The agent stopped the rehearsal at 04:51:28 after 45m01. Exit 143, no cleanup errors. Only two distribution stages finished. No tag or site deployment followed. Keep the 20-minute mutation limit, one-hour rehearsal and 120 seconds through public verification. Keep Actions disabled. No more speculative rehearsals.
 
-## Current state in plain English
+## Release check at 08:26 EET
+
+The 08:22 attempt stopped at the clean checkout check. All 11 distribution stages remain unqualified.
+Prerequisites ran in 4.215 seconds for 27 checks. The release task failed in 4.453 seconds.
+Automatic approval rejected a broad local main commit before mutation testing. No tag or site update followed.
+The approved procedure still needs a clean commit, complete mutation evidence and a passing rehearsal.
+
+### Security and runtime checks
+
+Run `PRPL_BIN="$PWD/target/bin/prpl" target/bin/prpl-task gate-security` on the local candidate.
+The two security tasks run once each during delivery and publication checks.
+The [routing test](../../../tests/hooks/test_task_delivery.py) injects each failure, checks immediate stop and verifies recovery.
+It exercises 50 calls in 12 runs. Each component uses the selected compiler.
+The real compiler `b191d83e87ab4a43630f73fe0ce6fa787597e48216d685a767db03c409080473` passed the task in 3.816 seconds.
+The suite passed 21 STRIDE tests, two control tests, four IDE tests, local package publication and site inputs.
+The [AppSec specification](../../specs/verification-testing-and-appsec-pipeline/spec.md) lists more requirements.
+The package script emits unsigned SLSA provenance. The local package fixture's temporary signature cannot cover release artifacts.
+The host lacked Cosign, CodeQL, Semgrep, TruffleHog and cargo-audit on its path.
+The verified results do not cover those requirements.
+
+Mull 0.35.0 reported 81 percent but returned failure when no threshold was set.
+The previous shell command ignored the exit status. The new [Mull gate](../../../scripts/verify_runtime_mutations.sh) explicitly requests the existing 80 percent threshold.
+See [Mull threshold support](https://github.com/mull-project/mull/pull/1045).
+It requires a successful exit and one valid score. The real host run passed at 81 percent.
+All three embedded components passed at 100 percent each.
+The [failure controls](../../../tests/hooks/test_proof_results.py) reject a failing command even with a perfect score.
+The [PRPL controller](../../../scripts/runtime_mutations.prpl) verified 29 selected sites in one hosted C build.
+All 17 controls passed before and after the mutations.
+The [LLVM IR test](../../../crates/prpl-backend-llvm/tests/ir_mutation_bundle.rs) covered 27 selections with a shared executable.
+The distribution keeps the hosted report with its compiler identity and output hash.
+
+### Rust bundle evidence
+
+Local Mutastic checks confirmed 241 LSP cases, 22 WASM cases and 208 standard library cases.
+The first standard library run claimed success even though one case ended in a stack abort.
+The receipt validator rejected the unnamed detection. The B-tree descent invariant now catches the same mutation by name.
+The original campaign timed out after 1,200 seconds with 1,602 of 1,738 cases untested.
+Those numbers describe the earlier source only.
+The diagnostic Cargo bundle reads the exact diff, including new files. It selected 1,286 cases in 17 crates.
+The baseline build took 338.3 seconds for 152 test executables with 1,219 named tests.
+These are compilation and inventory measurements. Full replay and qualification remain open.
+
+### Matched performance checks
+
+Twenty alternating rounds compared identical inputs on CPUs 0 through 7 with four warmups and checked outputs.
+For W4 the broken candidate ran a sampled workload serially. The corrected generated C started eight workers.
+Median optimized time fell from 18.352 to 5.260 ms. All twenty paired comparisons favored the fix.
+On the original unsampled task, alpha.8.5 measured 2.550 ms against 2.595 ms for the corrected build.
+The two workloads use different measurements. Keep W4 unranked.
+The same W2 input took 19.435 ms on alpha.8.5 and 17.964 ms on the corrected build.
+These controls used the earlier `3cc39cb2` compiler. The final candidate needs its own complete matrix.
+
+### Streaming report reader
+
+The old packaged tool emitted two null values for one formatted report.
+The [packaged tests](../../../tests/hooks/test_packaged_report.py) cover nested records, escaped quotes, malformed frames, multiple chunks, pipes and bindings.
+Thirteen tests passed against the rebuilt tools. The formatted report now returns a single build count of one.
+The independent pressure test used 65,536 input rows and returned 32,768 matches with either binding mode.
+
+## Earlier status and investigation
 
 | Question | Answer |
 | --- | --- |
 | What can I download? | [GitHub](https://github.com/thecharge/prpl-lang/releases) and [the site](https://prpl.sndv.xyz/) still showed alpha.8.5 at 05:34 EET. No alpha.8.6 tag. |
 | Is the last result usable? | No. It stopped in distribution step 3 of 11 at c8d9b425. The code has changed since. |
 | Where can I see it? | Run `target/bin/prpl-task release-status` from the checkout. It reads local evidence and cannot publish or grant approval. |
-| What runs in PRPL now? | Task scheduling, dependency and command traces, the local report, stage 5 benchmark checks and stage 11 check order, timings and exit counts. |
+| What runs in PRPL now? | Task execution, job scheduling, command traces, the local report, the packaging budget, benchmark validation and final check counts. |
 | What still takes time? | Building and testing injected changes, native suites, coverage and network sampling. Package compilation alone cannot explain the delay. |
 | When can we try again? | After the missed changes have evidence and the full qualification fits its budget. There is no passing candidate or credible public time yet. |
 
@@ -21,6 +80,9 @@
 4. Promote the exact verified distribution through the release Taskfile within 120 seconds. Check remote policy first. Verify the public tag, downloads, release and site over HTTPS. Record the end-to-end time as well. A local success cannot establish public availability.
 
 ### Where PRPL takes over
+
+- [release_plan.prpl](../../../scripts/release_plan.prpl) schedules rehearsal and publication steps and the distribution jobs. Preview the actual order with `target/bin/prpl-task release-plan`.
+- [packaging_time.prpl](../../../scripts/packaging_time.prpl) decides whether packaging meets the required improvement. The packaged runner calls it during the build.
 
 - [release_status.prpl](../../../scripts/release_status.prpl) distinguishes the current and previous revisions, open or failed steps, elapsed time and cache hits. With no per-check records on the stopped run, it says so. Set `PRPL_RELEASE_EVIDENCE` to inspect another folder.
 - [verify_release_benchmarks.prpl](../../../scripts/verify_release_benchmarks.prpl) replaces the inline Python in stage 5. The packaged task runner and compiler verified two **saved** benchmark reports in 14 ms locally. This does not remeasure a GiB of data.
@@ -118,3 +180,55 @@ target/bin/prpl-task --report target/delivery/formal-reuse.jsonl gate-formal
 ```
 
 Local raw traces are in the sibling audit directory `prpl-alpha-8-6-audit-5d5bfd99/recovery` as `formal-{cold,warm,repeat}.jsonl` and `wasm-pair.jsonl`. These measure the pipeline change before the later regression tests. No release credit transfers from that revision.
+
+## Comparison evidence
+
+The read-only review of e8763bfa matched 100 source hashes and 588 statistics for 1,120 timings across 84 variants. The canonical and portal results matched byte for byte. The saved compiler digest starts with 4b4e0216. The VM library changed afterward. A new compiler must match that digest or run the comparison again. A ranking or hardware measurement is never a required constant.
+
+The previous [table test](../../../tests/hooks/test_language_comparison.py) required PRPL to win W1 with two specific times. Check every displayed rank, both measurements, ties and the unranked W4 against independent inputs. Use a changed winner as a negative control for a frozen label. One RSS sample per row cannot prove a regression. Preserve the HTTP, memory and timing comparisons in the workflow.
+
+The copied [methodology](../../../lang-bench-360/METHODOLOGY.md) referenced four source paths absent from the Pages tree. Resolve each against the release source, check its tracked file before shipping and fetch the corresponding public path after tag publication. Check the [roster](../../../.agents/skills/lang-bench-360/languages.toml) against the full build and measurement inventory, including baseline and repeat builds. Bind compiler and harness digests to the results. Record the archive checksums, empty-prefix installation and all four tool outputs with the [public verification](release-graph.md#public).
+
+The audit findings and required proofs are grouped by [release graph](release-graph.md), [language and editors](language-assurance.md) and [runtime targets](target-assurance.md). They remain open until the matching candidate passes.
+
+## Candidate audit on 27 December
+
+The two independent Linux compiler builds in `pair11.log` finished together in 233.589 seconds using the verified Z3 dependency. Both produced SHA-256 `385110bbf039fb63d87e11a207cf464aa81d58eb0c753e135579c25f5eeff2ee`. The following are local checks before sealing. They cannot authorize a tag or a deployment.
+
+| Check | Observation | Reproduce |
+| --- | --- | --- |
+| Release graph | Nine tests passed. A changed graph adds five jobs and retires one. The tests reject missing handlers, broken order, a cycle, missing or extra results and unsafe overlap. Three stage tests also passed, including actual interruption. | `python3 -B tests/hooks/test_release_graph.py` and `python3 -B tests/hooks/test_release_stages.py` |
+| Prerequisites | Seven tests passed. Missing mutation tools prevented compiler startup. Restoring the host tools allowed the check. Network downloads remain separate. | `python3 -B tests/hooks/test_release_prerequisites.py target/bin/prpl-task` |
+| Mutation selection | A temporary four-package workspace gave sites unique to each tool, a shared package and a package with no sites. A signed report missing a package failed. Both inventories must agree with their respective results. | `python3 -B tests/hooks/test_mutation_bundles.py` and `python3 -B tests/hooks/test_qualification.py` |
+| Native tests | Three focused tests passed on the rebuilt debug compiler. Cases cover a symbol collision, one failed link, isolated runtime failure and filtering. The runner must fall back to individual builds if a group fails. | `PRPL_NO_CACHE=1 PRPL_BIN=target/debug/prpl python3 -B tests/hooks/test_runner_trust.py` |
+| Reference programs | All 50 passed. A missing ID and a failed reference both stopped verification. No model was evaluated. | `python3 -B tests/hooks/test_release_oracle.py` and `python3 -B benchmarks/constrained_decoding/run_benchmark.py --mode oracle` with the candidate in `PRPL_BIN` |
+| Runtime | The same compiler passed embedded QEMU, 14 programs on each of WASI Preview 1, Preview 2 and Chromium, and eight rootless OCI cases plus a denied write. | `embedded11.log`, `wasm11.log` and `oci11.log` |
+| Math | 816 reference vectors passed separately on VM, C11, optimized C11, LLVM and Chromium WASM. WebGPU used SwiftShader. This does not establish physical GPU performance. | `math11.json` and `benchmarks/scalar_math/qualified.json` |
+| Scan and search | The local 1 GiB test reported 2.13 MB local and 1.36 MB distributed peak RSS. The comparison recorded the cgroup OOM signal. Search matched 16,584 literal hits and 40 files. Search recorded 83 distributed spans. | `scan11.jEmdl0Kq/test.log` and the adjacent raw reports. These measurements are separate from W1. |
+
+### Timing boundaries
+
+The following paired test measurements use the same test inventory per row. They do not measure total delivery time. Concurrency applies only where tests have isolated outputs.
+
+| Test scope | Serial | Parallel |
+| --- | ---: | ---: |
+| Generated parity, 112 programs | 116.83 s | 43.78 s |
+| WASI and browser test cases | 103.82 s | 42.66 s |
+| 37 C11 tests | 88.83 s | 23.43 s |
+
+The PRPL planner selects jobs and groups independent handlers. The host validates coverage and prerequisites independently before running that schedule. The packaged compiler evaluates the 40 percent packaging threshold with integer nanoseconds. A duration one nanosecond over budget fails. Python samples the host monotonic clock because PRPL's current VM clock has a separate origin per process. The full delivery checks still include native tools, Cargo, external mutation engines, containers, browsers and network services.
+
+### Local comparison and task trace
+
+The fresh seven-language run on this compiler took 10 minutes and 27 seconds. All 84 variants passed 252 correctness checks. The auditor recomputed statistics from 1,120 timed samples and checked the tool, input and report identities. PRPL W1 measured 3,434.808 ms baseline and 32.426 ms optimized. Its single peak samples were 312 KiB and 1,152 KiB. These observations cannot establish a memory trend. The full report keeps W4 unranked.
+
+Both builds produced the same updated runner, SHA-256 `e71acfca550cba79399fd34eb3d245798e3664033ed1d8ed5a44e380bb12ab05`. The two concurrent benchmark fixtures group output to prevent interleaved writes. Both still check exact worker outputs. See [Go Task output modes](https://taskfile.dev/docs/guide/output) and [the measured data](../../../benchmarks/prpl_task/taskfile_bench.json).
+
+Four native report tests included forced interruption, recovery under a new trace ID, real OTLP delivery and cache invalidation. The preview emitted eight spans in `plan12.jsonl`. All 24 candidate runner tests passed in 113.365 seconds. The comparison passed six tests and a keyboard and layout check at five widths. The browser suite passed 22 tests. The local site matched a fresh build with 747 files and zero broken links. Verification included 36 IDE projects and 78 documentation files. Public verification remains separate.
+
+### Final local guard checks
+
+- The isolated editor campaign in `tests/hooks/test_editor_mutations.py` took 85.921 seconds. Each of four changes failed its designated regression. The restored type checker, CSV completion and spelling tests passed. See `editor-mutations13.log`. The library index test includes both built-in functions and module headings and checks for duplicate links.
+- `tests/hooks/test_alpha8_scope.py` checks the existing 153 mapped findings and the presence of all 1,668 reviewed task IDs in 50 sections. The inventory includes open work. It does not certify resolution.
+- The hook suite rejected a misplaced key before PRPL planning. Its recovery passed. The final prerequisite, qualification and graph suites passed 7, 14 and 9 tests respectively. The site, IDE and docs checks passed again. The environment and configuration review covered 436 entries.
+- Whole-release mutation evidence is missing. The clean candidate requirement rejected verification of the edited checkout. No release rehearsal or promotion result is claimed here.

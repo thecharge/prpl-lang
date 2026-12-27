@@ -519,6 +519,7 @@ fn float_equality_matches_set_membership_without_changing_sort_order() {
     let amount = |x, unit: &str| Value::Quantity(x, BTreeMap::from([(unit.into(), 1)]));
     for (x, y, equal) in [
         (0.0, -0.0, true),
+        (-0.0, f64::from_bits(1), false),
         (f64::NAN, -f64::NAN, true),
         (1.0, 1.0, true),
         (0.0, 1.0, false),

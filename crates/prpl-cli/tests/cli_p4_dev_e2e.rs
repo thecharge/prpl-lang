@@ -217,20 +217,136 @@ fn cli_sig_and_publish_enforce_branch_and_semver() {
 }
 
 #[test]
+fn exported_contracts_do_not_disappear_before_the_solver() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("main.prpl");
+    for (contract, code, expected) in [
+        ("", 3, "E014"),
+        ("true, true, true", 3, "E014"),
+        ("x == 0, result == 1", 1, "FAILED @verify f #1"),
+        ("x < 0 && x > 0, result == x", 1, "UNKNOWN @verify f #1"),
+        ("x == 0, result == 0", 0, "PROVED @verify f #1"),
+    ] {
+        fs::write(
+            &file,
+            format!("@verify({contract})\nexport fn f(x: int): int {{ return x }}\n"),
+        )
+        .unwrap();
+        let out = Command::new(prpl_bin())
+            .arg("prove")
+            .arg(&file)
+            .output()
+            .unwrap();
+        let log = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(out.status.code(), Some(code), "{log}");
+        assert!(log.contains(expected), "{log}");
+    }
+}
+
+#[test]
+fn custom_retry_changes_the_result_in_vm_and_c11() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("main.prpl");
+    let source = "@decorator\nfn retry(f: fn(): int): fn(): int { return () => f() + 1 }\n@retry\nfn five(): int { return 5 }\nprint(five())\n";
+    fs::write(&file, source).unwrap();
+    for args in [&["--vm"][..], &["--backend", "c11"]] {
+        let out = Command::new(prpl_bin())
+            .args(["run", "--level", "2"])
+            .args(args)
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "6");
+    }
+}
+
+#[test]
+fn check_and_build_reject_missing_or_changed_local_sources() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("pkg.toml"),
+        prpl_test_support::minimal_manifest("local", "1.0.0"),
+    )
+    .unwrap();
+    fs::write(root.join("main.prpl"), "print(7)\n").unwrap();
+    let lib = root.join("lib");
+    fs::create_dir(&lib).unwrap();
+    let original = "export let count = 7\n";
+    fs::write(lib.join("values.prpl"), original).unwrap();
+    let digest = prpl_pkg::fetch::hash_tree_sha256(&lib).unwrap();
+    let lock = format!(
+        r#"[[package]]
+identity = "lib"
+source = {{ path = "lib" }}
+tree_sha256 = "{digest}"
+"#
+    );
+    fs::write(root.join("prpl.lock"), &lock).unwrap();
+    let verify = |valid: bool| {
+        for args in [
+            &["check", "main.prpl"][..],
+            &["build", "main.prpl", "--emit-c", "-o", "out.c"],
+        ] {
+            let out = Command::new(prpl_bin())
+                .current_dir(root)
+                .args(args)
+                .output()
+                .unwrap();
+            let log = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.success(), valid, "{args:?} {log}");
+            if !valid {
+                assert!(log.contains("E033"), "{args:?} {log}");
+                assert!(!root.join("out.c").exists());
+            }
+        }
+        assert_eq!(fs::read_to_string(root.join("prpl.lock")).unwrap(), lock);
+    };
+    fs::rename(&lib, root.join("absent")).unwrap();
+    verify(false);
+    fs::rename(root.join("absent"), &lib).unwrap();
+    fs::write(lib.join("values.prpl"), "export let count = 8\n").unwrap();
+    verify(false);
+    fs::write(lib.join("values.prpl"), original).unwrap();
+    verify(true);
+}
+
+#[test]
 fn cli_lsp_stdio_roundtrip() {
+    let dir = tempdir().unwrap();
+    check_hover(dir.path());
+    fs::create_dir(dir.path().join("docs")).unwrap();
+    fs::write(dir.path().join("docs/kb.json"), "{bad json").unwrap();
+    check_hover(dir.path());
+}
+
+fn check_hover(cwd: &std::path::Path) {
     let mut child = Command::new(prpl_bin())
         .arg("lsp")
+        .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .expect("spawn prpl lsp");
 
     let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#;
+    let initialized = r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#;
+    let open = r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"untitled:docs","languageId":"prpl","version":1,"text":"// Eytzinger"}}}"#;
+    let hover = r#"{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"untitled:docs"},"position":{"line":0,"character":4}}}"#;
     let shutdown = r#"{"jsonrpc":"2.0","id":2,"method":"shutdown"}"#;
     let exit = r#"{"jsonrpc":"2.0","method":"exit"}"#;
 
     let mut stdin = child.stdin.take().expect("stdin");
-    for msg in [init, shutdown, exit] {
+    for msg in [init, initialized, open, hover, shutdown, exit] {
         write!(stdin, "Content-Length: {}\r\n\r\n{}", msg.len(), msg).expect("write msg");
     }
     drop(stdin);
@@ -239,6 +355,10 @@ fn cli_lsp_stdio_roundtrip() {
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("\"prpl-lsp\""));
+    assert!(
+        stdout.contains("Native Parallel Radix Sort and Eytzinger Search"),
+        "{stdout}"
+    );
     assert!(stdout.contains("\"id\":2"));
 }
 

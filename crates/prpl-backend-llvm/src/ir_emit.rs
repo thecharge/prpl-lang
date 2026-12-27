@@ -36,12 +36,8 @@ pub fn can_emit_llvm_fn(f: &PirFn) -> bool {
     emit_llvm_fn(&mut String::new(), f).is_some()
 }
 
-fn supported_signature(f: &PirFn) -> bool {
-    !f.is_generator
-        && !f.is_isolated
-        && f.stage_name.is_none()
-        && llvm_ty(&f.ret).is_some()
-        && f.params.iter().all(|(_, ty)| llvm_ty(ty).is_some())
+fn supported_kind(f: &PirFn) -> bool {
+    !f.is_generator && !f.is_isolated && f.stage_name.is_none()
 }
 
 fn llvm_ty(ty: &Ty) -> Option<&'static str> {
@@ -79,7 +75,7 @@ fn emit_params(f: &PirFn) -> Option<String> {
 }
 
 fn emit_llvm_fn(out: &mut String, f: &PirFn) -> Option<()> {
-    supported_signature(f).then_some(())?;
+    supported_kind(f).then_some(())?;
     let ret_ty = llvm_ty(&f.ret)?;
     let params = emit_params(f)?;
     let mut fn_attrs = vec!["nounwind"];
@@ -342,6 +338,43 @@ mod tests {
     use super::*;
     use prpl_pir::lower_program;
     use prpl_syntax::parse;
+
+    #[test]
+    fn signature_errors_leave_output_untouched_and_allow_recovery() {
+        let parsed = parse("fn id(x: int): int { return x }\n", "id.prpl");
+        let checked = prpl_check::check_program(&parsed.program, "id.prpl");
+        let mut module = lower_program(&parsed.program, &checked);
+        let f = &mut module.functions[0];
+        let mut out = String::from("; previous function\n");
+        f.ret = Ty::Text;
+        assert_eq!(emit_llvm_fn(&mut out, f), None);
+        f.ret = Ty::Int;
+        f.params.push(("other".into(), Ty::Text));
+        assert_eq!(emit_params(f), None);
+        assert_eq!(emit_llvm_fn(&mut out, f), None);
+        assert_eq!(out, "; previous function\n");
+        f.params.pop();
+        assert_eq!(emit_params(f).as_deref(), Some("i64 %arg.0"));
+        assert_eq!(emit_llvm_fn(&mut out, f), Some(()));
+        assert!(out.contains("ret i64 %arg.0"));
+    }
+
+    #[test]
+    fn unresolved_right_operand_emits_no_instruction_and_can_be_retried() {
+        let parsed = parse("fn id(x: int): int { return x }\n", "id.prpl");
+        let checked = prpl_check::check_program(&parsed.program, "id.prpl");
+        let module = lower_program(&parsed.program, &checked);
+        let mut emitter = LlvmFnEmitter::new(&module.functions[0]);
+        let mut out = String::new();
+        let mut add = |name: &str, out: &mut String| {
+            let right = PirExpr::Var(name.into(), Ty::Int);
+            emitter.emit_binary(out, BinOp::Add, &PirExpr::Int(7), &right, &Ty::Int)
+        };
+        assert_eq!(add("missing", &mut out), None);
+        assert!(out.is_empty());
+        assert_eq!(add("x", &mut out), Some(("%t0".into(), "i64")));
+        assert_eq!(out, "  %t0 = add i64 7, %arg.0\n");
+    }
 
     #[test]
     fn unsupported_index_is_never_replaced_with_zero() {

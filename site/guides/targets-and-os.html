@@ -157,6 +157,23 @@
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> windows-x86_64 examples/01_hello.prpl <span class="tok-op">-o</span> out/hello.exe
 <span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> macos-aarch64 examples/01_hello.prpl <span class="tok-op">-o</span> out/hello-mac
 <span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> linux-aarch64 examples/01_hello.prpl <span class="tok-op">-o</span> out/hello-arm64</code></pre></div>
+<h2 id="choosing-a-webassembly-runtime">Choosing a WebAssembly runtime</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Build target</th><th>Output</th><th>Run it with</th></tr></thead><tbody><tr><td><code>wasm32-wasip1</code> or <code>wasm32-wasi</code></td><td>Preview 1 core module with <code>_start</code></td><td>A Preview 1 host such as Node&#x27;s WASI API</td></tr><tr><td><code>wasm32-wasip2</code></td><td>Preview 2 command component exporting <code>wasi:cli/run</code></td><td>A component host such as Wasmtime</td></tr><tr><td><code>wasm32-unknown-unknown</code></td><td>Freestanding core module with <code>prpl_main</code> and output accessors</td><td>A browser or JavaScript host</td></tr></tbody></table></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build examples/01_hello.prpl <span class="tok-op">--target</span> wasm32-wasip2 <span class="tok-op">-o</span> out/hello.wasm
+wasmtime run out/hello.wasm</code></pre></div>
+<p>The LLVM backend checks the program&#x27;s core imports against its capabilities before</p>
+<p>embedding the <a href="https://docs.rs/wasi-preview1-component-adapter-provider/29.0.1/wasi_preview1_component_adapter_provider/">WASI command adapter</a>.</p>
+<p>The import list describes the core program. The reported byte count and SHA-256</p>
+<p>describe the final file. A Preview 1 replay of the inner module checks program</p>
+<p>output. To check Preview 2, run the complete file through a component host.</p>
+<p>Use Preview 1 if your caller needs PRPL&#x27;s numeric exit codes. A runtime fault</p>
+<p>returns 2 there. The stable <a href="https://github.com/WebAssembly/wasi-cli/blob/v0.2.3/wit/exit.wit">Preview 2 exit interface</a></p>
+<p>reports success or failure. The <a href="https://github.com/bytecodealliance/wasmtime/blob/v29.0.1/crates/wasi-preview1-component-adapter/src/lib.rs#L2133-L2142">command adapter</a></p>
+<p>maps any nonzero code to failure. Wasmtime returns 1 for that failure.</p>
+<p>Both targets preserve the fault text on standard error.</p>
+<p>Run <code>scripts/verify_wasm_targets.sh</code> to check the same programs in Wasmtime</p>
+<p>and Chromium. The script compares both output streams and the expected exit</p>
+<p>status for each target with the VM result.</p>
 <h2 id="simd-acceleration">SIMD Acceleration</h2>
 <h3 id="watch-a-dot-product-switch-instructions">Watch a dot product switch instructions</h3>
 <p>A dot product multiplies matching entries and adds the products.</p>
@@ -220,7 +237,7 @@ gcc <span class="tok-op">-std</span>=c11 <span class="tok-op">-O3</span> <span c
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/security-regression-tests.html"><span class="dir">← Previous</span><span class="title">Security regression tests</span></a><a class="next" href="../guides/taskfile-runner.html"><span class="dir">Next →</span><span class="title">Taskfile v3 Runner (prpl-task)</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#cross-os-interop-native-sandboxes">Cross-OS Interop &amp; Native Sandboxes</a></li><li class="lvl2"><a href="#simd-acceleration">SIMD Acceleration</a></li><li class="lvl3"><a href="#watch-a-dot-product-switch-instructions">Watch a dot product switch instructions</a></li><li class="lvl3"><a href="#force-the-scalar-dot-product">Force the scalar dot product</a></li><li class="lvl3"><a href="#compare-the-browser-kernels">Compare the browser kernels</a></li><li class="lvl2"><a href="#gpu-multi-kernel-compute-gpu">GPU Multi-Kernel Compute (@gpu)</a></li><li class="lvl2"><a href="#real-embedded-microcontrollers-mcu">Real Embedded Microcontrollers (--mcu)</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#cross-os-interop-native-sandboxes">Cross-OS Interop &amp; Native Sandboxes</a></li><li class="lvl2"><a href="#choosing-a-webassembly-runtime">Choosing a WebAssembly runtime</a></li><li class="lvl2"><a href="#simd-acceleration">SIMD Acceleration</a></li><li class="lvl3"><a href="#watch-a-dot-product-switch-instructions">Watch a dot product switch instructions</a></li><li class="lvl3"><a href="#force-the-scalar-dot-product">Force the scalar dot product</a></li><li class="lvl3"><a href="#compare-the-browser-kernels">Compare the browser kernels</a></li><li class="lvl2"><a href="#gpu-multi-kernel-compute-gpu">GPU Multi-Kernel Compute (@gpu)</a></li><li class="lvl2"><a href="#real-embedded-microcontrollers-mcu">Real Embedded Microcontrollers (--mcu)</a></li></ul></aside>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>

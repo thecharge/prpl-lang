@@ -1,0 +1,52 @@
+// Run isolated controls from one instrumented executable. The host writes
+// the plan and the two input fixtures into the private working directory.
+use `std/json`
+use `std/os`
+use `std/text`
+
+fn diagnostic_matches(id: int, err: text, token: text): bool {
+    let marker = id == 0? ``: `HIT:{id}\n`
+    assert(text.starts_with(err, marker), `site {id} did not run`)
+    let message = text.slice(err, marker.len, err.len)
+    let clean = !text.contains(message, `HIT:`) && !text.contains(message, `runtime error:`)
+    let diagnostic = token.len == 0? message == ``: text.contains(message, token)
+    return clean && diagnostic
+}
+
+@span(`mutation.runtime.case`)
+fn check_case(row: record, phase: text, expected_id: int, emulated: bool) {
+    let name = row.control as text or exit `missing control`
+    let id = row.id as int or exit `missing mutation ID`
+    let code = row.code as int or exit `missing expected exit`
+    let stdout = row.stdout as text or exit `missing expected output`
+    let token = row.token as text or exit `missing expected diagnostic`
+    assert(id == expected_id && name.len > 0, `missing or out-of-order mutation`)
+    let start = now_ns()
+    let command = emulated? `exec timeout 15s qemu-aarch64 ./bundle "$1" "$2" < input 2> case.err`: `exec timeout 15s ./bundle "$1" "$2" < input 2> case.err`
+    let run = os.run(`sh`, [`-c`, command, `probe`, `{id}`, name])
+    let elapsed = now_ns() - start
+    let err = read(`case.err`) as text or exit `missing stderr`
+    let passed = run.exit == code && run.stdout == stdout && diagnostic_matches(id, err, token)
+    let result = { phase: phase, control: name, id: id, code: run.exit, stdout: run.stdout, stderr: err, elapsed_ns: elapsed, matched: passed }
+    print(json.format(result))
+    assert(passed, `runtime mutation {id} failed in {phase} control {name}`)
+}
+
+@allow_mutation(`Number each instrumented site once`)
+@span(`mutation.runtime.bundle`)
+export fn main() {
+    let raw = read(`plan.json`) as text or exit `cannot read mutation plan`
+    let plan = json.decode(raw) or exit `invalid mutation plan`
+    let controls = plan.controls
+    let sites = plan.sites
+    let emulated = plan.emulated as bool or exit `missing execution target`
+    assert(controls.len > 0 && sites.len > 0, `empty mutation plan`)
+    for row in controls { check_case(row, `baseline`, 0, emulated) }
+    let mut index = 0
+    for row in sites {
+        index = index + 1
+        check_case(row, `mutants`, index, emulated)
+    }
+    for row in controls { check_case(row, `recovery`, 0, emulated) }
+    assert(index == sites.len, `incomplete mutation run`)
+}

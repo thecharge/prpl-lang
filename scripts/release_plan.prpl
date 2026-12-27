@@ -1,0 +1,54 @@
+// Choose the next ready release job. Never place a prerequisite in the same batch.
+use `std/board`
+use `std/json`
+
+fn ready(job: record, done: Board<int>): bool {
+    for parent in job.needs {
+        if (board.get(done, parent) or 0) == 0 { return false }
+    }
+    return true
+}
+
+fn next_job(jobs: any, done: Board<int>): record {
+    for job in jobs {
+        if (board.get(done, job.name) or 0) == 0 && ready(job, done) {
+            return job
+        }
+    }
+    exit `missing prerequisite, duplicate job or cycle in release plan`
+}
+
+fn can_join(job: record, done: Board<int>, batch: int): bool {
+    if job.isolated != true { return false }
+    for parent in job.needs {
+        if (board.get(done, parent) or 0) == batch { return false }
+    }
+    return true
+}
+
+@allow_mutation(`Collect adjacent independent jobs subject to the available slots`)
+@span(`release.plan`)
+export fn main() {
+    let source = env(`PRPL_PLAN_INPUT`) or exit `missing release plan`
+    let plan = json.decode(source) or exit `invalid release plan`
+    let slots = plan.slots as int or exit `missing release capacity`
+    let jobs = plan.jobs
+    assert(slots > 0 && jobs.len > 0, `empty plan or no capacity`)
+    let done: Board<int> = board.open()
+    let mut batch = 1
+    let mut line = ``
+    let mut used = 0
+    for _ in 0..jobs.len {
+        let job = next_job(jobs, done)
+        let name = job.name as text or exit `missing release job name`
+        if used > 0 && (used >= slots || !can_join(job, done, batch)) {
+            print(line)
+            batch = batch + 1
+            used = 0
+        }
+        line = used == 0? name: `{line} {name}`
+        used = job.isolated == true? used + 1: slots
+        board.put(done, name, batch)
+    }
+    print(line)
+}

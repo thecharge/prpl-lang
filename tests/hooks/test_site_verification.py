@@ -15,6 +15,35 @@ from site_verification import SUCCESS, SiteVerification, site_key
 from verify_site_delivery import PAGES_FILES, check_publication
 
 
+class PublishTests(unittest.TestCase):
+    def test_build_and_link_failure_keep_previous_site_then_recover(self):
+        import build_pages as pages
+        def generate(path):
+            path.mkdir()
+            (path / ".nojekyll").touch()
+            (path / "index.html").write_text("new")
+
+        with tempfile.TemporaryDirectory() as work:
+            out = Path(work) / "site"
+            generate(out)
+            index = out / "index.html"
+            index.write_text("old")
+            with patch.object(pages, "build_site", side_effect=ValueError("stale receipt")):
+                with self.assertRaisesRegex(ValueError, "stale receipt"):
+                    pages.publish_local(out, True)
+            self.assertEqual(index.read_text(), "old")
+            with patch.object(pages, "build_site", side_effect=generate):
+                with patch.object(pages, "check_links", return_value=["broken"]):
+                    self.assertEqual(pages.publish_local(out, True), 1)
+                self.assertEqual(index.read_text(), "old")
+                self.assertEqual(pages.publish_local(out, True), 0)
+            self.assertEqual(index.read_text(), "new")
+            self.assertEqual(list(Path(work).iterdir()), [out])
+            (out / ".nojekyll").unlink()
+            with self.assertRaisesRegex(ValueError, "unrelated"):
+                pages.publish_local(out, True)
+
+
 class ReuseTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

@@ -30,11 +30,27 @@ STAGES = [
 ]
 
 
+# Reviewed minimum inventory by section, independent of the current checkbox state.
+# New sections require a corresponding review. New rows may extend an existing section.
+SECTION_SIZES = (
+    300, 8, 31, 24, 12, 17, 16, 20, 28, 20,
+    36, 7, 11, 15, 37, 12, 9, 17, 16, 28,
+    15, 55, 46, 44, 33, 11, 13, 38, 26, 18,
+    25, 10, 16, 31, 66, 15, 27, 34, 66, 41,
+    46, 32, 37, 50, 77, 16, 48, 43, 27, 5,
+)
+
+
 def regression_tasks(register):
     tasks = re.findall(r"^- \[[ x]\] (\d+)\.(\d+) (.+)$", register, re.M)
     numbers = [(int(section), int(index)) for section, index, _ in tasks]
-    if len(set(numbers)) != len(numbers) or {s for s, _ in numbers} != set(range(1, 47)):
+    observed = set(numbers)
+    sections = set(range(1, len(SECTION_SIZES) + 1))
+    if len(observed) != len(numbers) or {s for s, _ in numbers} != sections:
         raise ValueError("missing section or duplicate task")
+    for section, count in enumerate(SECTION_SIZES, 1):
+        if any((section, index) not in observed for index in range(1, count + 1)):
+            raise ValueError(f"missing reviewed task in section {section}")
     checks = {int(i): text for section, i, text in tasks if section == "1"}
     if not set(range(1, 301)) <= checks.keys():
         raise ValueError("missing regression task")
@@ -73,6 +89,11 @@ class Alpha8Scope(unittest.TestCase):
         for lost in [register.replace("1.295 ", "1.294 "), register.replace("1.296 R36", "1.296 Research")]:
             with self.assertRaises(ValueError):
                 check_scope(review, lost, resolution)
+        for section in (2, 46, 47, 48, 49, 50):
+            marker = f" {section}.1 "
+            omitted = "\n".join(line for line in register.splitlines() if not (line.startswith("- [") and marker in line))
+            with self.assertRaisesRegex(ValueError, "missing reviewed task"):
+                check_scope(review, omitted, resolution)
         with self.assertRaisesRegex(ValueError, "B12"):
             check_scope(review, register, resolution.replace("B12", ""))
         self.assertEqual(check_scope(review, register, resolution), 153)

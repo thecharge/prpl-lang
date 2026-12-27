@@ -27,10 +27,25 @@ fn show_stages(path: text) {
         return
     }
     let report = read_record(path)
+    if report.graph == null {
+        print(`  Legacy record    Cannot qualify a new release`)
+    } else {
+        let schema = report.graph.schema
+        let policy = report.graph.policy_sha256
+        print(`  {schema}    policy {policy}`)
+    }
     let rows = report.stages
     for row in rows {
         show_stage(row)
     }
+}
+
+fn show_resources(row: record) {
+    if row.resources == null { return }
+    let cpu = row.resources.cpu_ms
+    let reads = row.resources.block_inputs
+    let writes = row.resources.block_outputs
+    print(`    CPU {cpu} ms    block inputs {reads}    block outputs {writes}`)
 }
 
 fn show_checks(path: text) {
@@ -46,6 +61,26 @@ fn show_checks(path: text) {
         let state = row.exit != 0? `FAIL`: row.reused? `REUSED`: `RAN`
         let ms = div(row.elapsed_ns, 1000000)
         print(`  {state}    {ms} ms    {name}`)
+        show_resources(row)
+    }
+}
+
+fn show_pending(row: record) {
+    let directory = row.directory as text or exit `incomplete trace location`
+    print(`OPEN    No final result. The run may have stopped.`)
+    if !fs.exists(directory) {
+        print(`No remaining span records`)
+        return
+    }
+    for file in fs.walk(directory, `*.json`, false, true) {
+        if !fs.is_file(file) { skip }
+        let span = read_record(file)
+        assert(span.trace_id == row.trace_id, `foreign trace record`)
+        if span.status == `OPEN` {
+            let name = span.name
+            let id = span.span_id
+            print(`  OPEN    {name}    span {id}`)
+        }
     }
 }
 
@@ -58,6 +93,10 @@ fn show_trace(root: text) {
     for line in raw.lines {
         if text.trim(line) == `` { skip }
         let row = json.decode(line) or exit `incomplete task trace`
+        if row.status == `OPEN` {
+            show_pending(row)
+            return
+        }
         let name = row.name
         let ms = div(row.duration_ns, 1000000)
         let state = row.status == `ERROR`? `FAIL`: row.attributes.reused == true? `REUSED`: row.status
@@ -90,6 +129,9 @@ export fn main() {
     let head = text.trim(git.stdout)
     print(`Current revision    {head}`)
     let root = text.trim(os.run(`git`, [`rev-parse`, `--show-toplevel`]).stdout)
+    let changes = os.run(`git`, [`status`, `--porcelain`, `--untracked-files=all`])
+    if changes.exit != 0 { exit `cannot check working tree` }
+    if text.trim(changes.stdout) != `` { print(`BLOCKED    Uncommitted changes differ from the recorded revision`) }
     show_mutations(`{root}/target/qualification/rust-mutations/{head}`)
     show_trace(root)
     let source = env(`PRPL_RELEASE_EVIDENCE`) or ``
@@ -109,6 +151,7 @@ export fn main() {
         let seconds = run.elapsed_seconds
         let limit = run.limit_seconds
         print(`Recorded run    exit {code}    {seconds} s    limit {limit} s`)
+        show_resources(run)
     } else {
         print(`No final result recorded`)
     }

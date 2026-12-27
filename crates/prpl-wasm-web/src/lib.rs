@@ -7,13 +7,14 @@ use prpl_check::{
     ClusterConfig, ast_metadata_to_json, check_compliance_with_policy, check_level_gates,
     check_memory_boundaries, check_program, check_program_with_soundness,
 };
-use prpl_diag::{Diagnostic, Severity, apply_patches};
+use prpl_diag::{Diagnostic, Severity, apply_patches, cli_message};
 use prpl_expand::shake_program;
 use prpl_lsp::LspServer;
 use prpl_pir::lower_program;
 use prpl_pkg::ComplianceConfig;
 use prpl_syntax::{format_source, is_canonical, parse};
-use prpl_test::{TestRunConfig, TestTier, run_mutation_suite, run_test_source};
+use prpl_test::runner::{TestPlan, VmExecutor};
+use prpl_test::{TestRunConfig, TestTier, run_mutation_suite};
 use prpl_vm::{VmConfig, run_program};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -463,6 +464,15 @@ pub fn prpl_profile(source: &str, file_name: &str, files_json: &str) -> String {
     .to_string()
 }
 
+fn measured_ratio(observed: usize, total: usize) -> String {
+    if total == 0 {
+        return "not measured".to_owned();
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let pct = observed as f64 * 100.0 / total as f64;
+    format!("{pct:.1}%")
+}
+
 fn format_test_report(rep: &prpl_test::TestSuiteReport, show_coverage: bool) -> String {
     let mut out = String::new();
     for case in &rep.cases {
@@ -483,15 +493,10 @@ fn format_test_report(rep: &prpl_test::TestSuiteReport, show_coverage: bool) -> 
         rep.unit_count, rep.integration_count, rep.e2e_count
     );
     if show_coverage {
-        #[allow(clippy::cast_precision_loss)]
-        let pct = if rep.coverage.total_lines == 0 {
-            100.0
-        } else {
-            (rep.coverage.covered_lines as f64 * 100.0) / rep.coverage.total_lines as f64
-        };
+        let pct = measured_ratio(rep.coverage.covered_lines, rep.coverage.total_lines);
         let _ = writeln!(
             out,
-            "coverage: {} of {} statements ran ({pct:.1}%)",
+            "coverage: {} of {} statements ran ({pct})",
             rep.coverage.covered_lines, rep.coverage.total_lines
         );
         for (fname, lines) in &rep.coverage.missed_by_file {
@@ -507,13 +512,14 @@ fn format_test_report(rep: &prpl_test::TestSuiteReport, show_coverage: bool) -> 
 }
 
 /// Run `prpl test` (with optional tier filter, coverage, and multi-file `files_json`) in the browser VM.
-#[wasm_bindgen]
+#[cfg_attr(target_family = "wasm", wasm_bindgen)]
 pub fn prpl_test_vm(
     source: &str,
     file_name: &str,
     tier: &str,
     show_coverage: bool,
     files_json: &str,
+    level: Option<u8>,
 ) -> String {
     let tier_filter = match tier {
         "unit" => Some(TestTier::Unit),
@@ -522,13 +528,36 @@ pub fn prpl_test_vm(
         _ => None,
     };
     let virtual_files = parse_string_map(files_json);
+    let mut parsed = parse_project(source, file_name, &virtual_files);
+    if parsed.diags.is_empty() {
+        parsed.diags.extend(check_level_gates(
+            &parsed.program,
+            level.unwrap_or(2),
+            file_name,
+        ));
+    }
+    if !parsed.diags.is_empty() {
+        return json!({
+            "exit_code": 3,
+            "output": render_diags(&parsed.diags),
+            "diagnostics": parsed.diags,
+        })
+        .to_string();
+    }
     let cfg = TestRunConfig {
         tier_filter,
+        collect_coverage: show_coverage,
         source_file: Some(PathBuf::from(file_name)),
         virtual_files,
         ..TestRunConfig::default()
     };
-    let rep = run_test_source(file_name, source, &cfg);
+    let mut plan = TestPlan::default();
+    plan.add(file_name, &parsed.program, &cfg, None);
+    let rep = plan.run(file_name, &cfg, &mut VmExecutor, true);
+    test_response(file_name, &rep, show_coverage)
+}
+
+fn test_response(file_name: &str, rep: &prpl_test::TestSuiteReport, show_coverage: bool) -> String {
     if !rep.diagnostics.is_empty() {
         return json!({
             "exit_code": 3,
@@ -537,10 +566,42 @@ pub fn prpl_test_vm(
         })
         .to_string();
     }
-    let out = format_test_report(&rep, show_coverage);
+    let expected = rep.cases.iter().map(|case| case.runs).sum::<usize>();
+    let counts = prpl_constants::memory::TEST_BACKENDS.map(|name| {
+        rep.executions
+            .get("vm")
+            .and_then(|vm| vm.get(name))
+            .copied()
+            .unwrap_or_default()
+    });
+    let (exit_code, output) = if !rep.drift.is_empty() || counts != [expected; 2] {
+        let mut output = format!(cli_message!(memory_test_drift), file_name);
+        for pair in &rep.drift {
+            for (backend, case) in prpl_constants::memory::TEST_BACKENDS.iter().zip(pair) {
+                output.push('\n');
+                let _ = write!(
+                    output,
+                    cli_message!(memory_test_backend),
+                    backend,
+                    case.status_line()
+                );
+            }
+        }
+        (2, output)
+    } else if expected == 0 {
+        (1, format!(cli_message!(no_tests), file_name))
+    } else {
+        (
+            i32::from(!rep.is_ok()),
+            format_test_report(rep, show_coverage),
+        )
+    };
     json!({
-        "exit_code": i32::from(rep.failed_count() > 0),
-        "output": out,
+        "exit_code": exit_code,
+        "output": output,
+        "compiler_version": env!("CARGO_PKG_VERSION"),
+        "executions": rep.executions,
+        "drift": rep.drift,
         "passed": rep.passed_count(),
         "failed": rep.failed_count(),
     })
@@ -583,21 +644,16 @@ pub fn prpl_mutate(source: &str, file_name: &str, files_json: &str) -> String {
     }
     let killed = rep.mutants.iter().filter(|m| m.killed).count();
     let total = rep.mutants.len();
-    #[allow(clippy::cast_precision_loss)]
-    let pct = if total == 0 {
-        100.0
-    } else {
-        (killed as f64 * 100.0) / total as f64
-    };
+    let pct = measured_ratio(killed, total);
     if rep.excluded.is_empty() {
         let _ = writeln!(
             out,
-            "mutation score: {killed} of {total} mutants killed ({pct:.1}%)"
+            "mutation score: {killed} of {total} mutants killed ({pct})"
         );
     } else {
         let _ = writeln!(
             out,
-            "mutation score: {killed} of {total} mutants killed ({pct:.1}%), {} excluded with a reason",
+            "mutation score: {killed} of {total} mutants killed ({pct}), {} excluded with a reason",
             rep.excluded.len()
         );
     }

@@ -54,6 +54,18 @@ async function spelling(editor) {
   await until("The spelling warning persisted after correction", () => warnings().length === 0);
 }
 
+async function immutableBinding(editor) {
+  const doc = editor.document;
+  await replace(editor, "let count = 0\ncount += 1\n");
+  const error = () => vscode.languages.getDiagnostics(doc.uri).find(d => d.code === "E003");
+  await until("Expected E003", error);
+  const actions = await vscode.commands.executeCommand("vscode.executeCodeActionProvider", doc.uri, error().range);
+  const fix = actions.find(action => action.title.includes("E003"));
+  assert.ok(fix?.edit && await vscode.workspace.applyEdit(fix.edit));
+  assert.equal(doc.getText(), "let mut count = 0\ncount += 1\n");
+  await until("Expected E003 to clear", () => !error());
+}
+
 async function starter(folder) {
   const file = name => vscode.Uri.joinPath(folder, "starter", name);
   const doc = await vscode.workspace.openTextDocument(file("main.prpl"));
@@ -69,7 +81,16 @@ async function starter(folder) {
   const sibling = await vscode.window.showTextDocument(library, vscode.ViewColumn.Beside);
   const person = "type Person = { name: text }";
   await replace(sibling, person);
-  const source = 'let row: Person = { name: "Ada" }';
+  const source = "let row: Person = { name: `Ada` }";
+  assert.ok(await library.save());
+  await replace(editor, source + "\nprint(row.name)\n");
+  const missing = () => vscode.languages.getDiagnostics(doc.uri).some(d => /no field '?name/.test(d.message));
+  await replace(sibling, person.replace("name:", "city:"));
+  assert.ok(await library.save());
+  await until("Expected the sibling save to invalidate row.name", missing);
+  await replace(sibling, person);
+  assert.ok(await library.save());
+  await until("Expected row.name to recover after saving", () => !missing());
   await fields(editor, source, ["name"], "city");
   await replace(sibling, person.replace("name:", "city:"));
   await fields(editor, source.replace("name:", "city:"), ["city"], "name");
@@ -117,6 +138,7 @@ exports.run = async function run() {
   await replace(editor, renamed.replaceAll("station", "city") + "\nprint(row.city)");
   await until("The field diagnostic persisted after correction", () => errors().length === 0);
   await spelling(editor);
+  await immutableBinding(editor);
   await starter(folder);
   await debuggerSelection(vscode.workspace.workspaceFolders[0]);
   fs.writeFileSync(process.env.PRPL_VSCODE_RECEIPT, "editor and debugger passed\n", {flag: "wx"});

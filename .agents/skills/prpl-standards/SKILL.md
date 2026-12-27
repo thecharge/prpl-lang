@@ -60,7 +60,18 @@ Refresh Rust and CI dependencies with scripts/update_deps.sh before each polish 
 Keep dev, test, and mutation builds lean with mold, sccache, stripped profiles, and RAM-backed scratch directories.
 Run scripts/clean.sh to prune stale caches and temp directories so disk usage stays bounded.
 Use root Taskfile.yml and pure-PRPL prpl-task (`prpl-task release-publish --sla 120`) for every release and pre-push gate.
+Check host and container prerequisites with `prpl-task release-doctor` when setting up a host.
+Run `prpl-task verify-all` from clean main for preflight, both Rust mutation engines and the rehearsal.
 Time the full rehearsal separately and keep every quality gate.
+Run gate-security with PRPL_BIN set to the candidate. Verify STRIDE, IDE, publication and site results separately.
+Check runtime-mutations.json against its exact compiler and task output digest. Verify both baseline and recovery.
+Reject failed tools even when their reports print passing scores. Never count unobserved, crashed or missing mutations as named detections.
+Follow the release job workflow in docs/dev/WORKFLOW.md when changing any gate.
+Review required outcomes independently of scripts/release_graph.txt. Preserve stable IDs across versions.
+Test additions, replacements, omissions, dependency order, stale reports and recovery before qualifying a new graph.
+Allow concurrent gates only after checking resource limits, independent outputs and failure handling.
+Match instrumented tests to the Cargo inventory and keep the separate documentation and language checks.
+Run fresh scan and search measurements with the extracted compiler. Preserve historical site data separately.
 Publish the verified release within 120 seconds. Record the total elapsed time through live verification.
 Spawn the `lang-bench-360` agent on every new release.
 Publish complete results for every configured language on the site.

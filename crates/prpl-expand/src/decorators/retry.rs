@@ -155,6 +155,9 @@ fn declaration(item: &Item) -> Option<(&FnDecl, &[Decorator])> {
 
 /// Apply the same lowering to checked programs entering a backend without full expansion.
 pub fn lower_retries(program: &Program) -> Cow<'_, Program> {
+    if prpl_syntax::aliases::custom_decorators(program).contains("retry") {
+        return Cow::Borrowed(program);
+    }
     let mut result = Cow::Borrowed(program);
     let mut names = None;
     for (index, item) in program.items.iter().enumerate() {

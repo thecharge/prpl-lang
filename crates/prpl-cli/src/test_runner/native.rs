@@ -1,11 +1,11 @@
-//! Native trial adapter. Each case is compiled once for each selected memory
-//! policy. A trial has a fresh process, bounded duration and isolated output.
+//! Native tests can share generated support code within a suite and memory policy.
+//! Each trial has a fresh process, bounded duration and isolated output.
 use crate::commands_build::apply_manifest_c11_hardening;
 use crate::commands_core::compile_run_binary;
 use prpl_constants::env;
 use prpl_diag::cli_message;
 use prpl_syntax::ast::{Item, Program};
-use prpl_test::runner::{Case, CaseExecutor, Trial};
+use prpl_test::runner::{Case, CaseExecutor, TestRunConfig, TestTier, Trial, test_tier};
 use prpl_vm::VmConfig;
 use std::collections::BTreeMap;
 use std::io::{self, Read, Seek};
@@ -13,36 +13,99 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+type Binary = (PathBuf, tempfile::TempDir);
+type Selection = Result<(usize, Option<usize>), String>;
+
 #[derive(Default)]
 pub(super) struct Executor {
-    binaries: BTreeMap<String, (PathBuf, tempfile::TempDir)>,
+    binaries: Vec<Result<Binary, String>>,
+    entries: BTreeMap<String, BTreeMap<String, Selection>>,
+}
+
+impl Executor {
+    fn build(&mut self, cases: &[&Case], cfg: &TestRunConfig, engine: &str) {
+        let mut sources = Vec::new();
+        let mut names = Vec::new();
+        let entries = self.entries.entry(engine.to_owned()).or_default();
+        for case in cases {
+            match emit(case, cfg, engine) {
+                Ok(source) => {
+                    sources.push(source);
+                    names.push(case.test.name.clone());
+                }
+                Err(message) => {
+                    entries.insert(case.test.name.clone(), Err(message));
+                }
+            }
+        }
+        self.compile_groups(&sources, &names, engine, &mut compile_run_binary);
+    }
+
+    fn compile_groups(
+        &mut self,
+        sources: &[String],
+        names: &[String],
+        engine: &str,
+        compile: &mut dyn FnMut(&str) -> Result<Binary, String>,
+    ) {
+        let entries = self.entries.entry(engine.to_owned()).or_default();
+        for group in prpl_backend_c11::test_bundle::groups(sources) {
+            let binary = compile(&group.source);
+            if binary.is_err() && group.cases.len() > 1 {
+                // A failed translation unit cannot establish which individual case failed.
+                for idx in group.cases {
+                    let slot = self.binaries.len();
+                    self.binaries.push(
+                        compile(&sources[idx]).map_err(|error| normalize_compile_error(&error)),
+                    );
+                    entries.insert(names[idx].clone(), Ok((slot, None)));
+                }
+                continue;
+            }
+            let slot = self.binaries.len();
+            self.binaries
+                .push(binary.map_err(|error| normalize_compile_error(&error)));
+            for &idx in &group.cases {
+                let selector = (group.cases.len() > 1).then_some(idx);
+                entries.insert(names[idx].clone(), Ok((slot, selector)));
+            }
+        }
+    }
 }
 
 impl CaseExecutor for Executor {
-    fn execute(&mut self, case: &Case, cfg: &VmConfig, iteration: usize) -> Trial {
-        let engine = &cfg.env_vars[env::MEMORY_BACKEND];
-        if iteration == 0 {
-            self.binaries.remove(engine);
-            match compile(case, cfg, engine) {
-                Ok(build) => {
-                    self.binaries.insert(engine.clone(), build);
-                }
-                Err(message) => return Trial::failed(message),
-            }
+    fn prepare(&mut self, cases: &[&Case], cfg: &TestRunConfig) {
+        self.entries.clear();
+        self.binaries.clear();
+        for engine in prpl_constants::memory::TEST_BACKENDS {
+            self.build(cases, cfg, engine);
         }
-        let Some((exe, _)) = self.binaries.get(engine) else {
+    }
+
+    fn execute(&mut self, case: &Case, cfg: &VmConfig, _: usize) -> Trial {
+        let engine = &cfg.env_vars[env::MEMORY_BACKEND];
+        let Some(entry) = self
+            .entries
+            .get(engine)
+            .and_then(|map| map.get(&case.test.name))
+        else {
             return Trial::failed(format!(cli_message!(test_worker), engine));
         };
-        start(exe, cfg)
+        let (slot, selector) = match entry {
+            Ok(selection) => *selection,
+            Err(error) => return Trial::failed(error.clone()),
+        };
+        let (exe, _) = match &self.binaries[slot] {
+            Ok(binary) => binary,
+            Err(error) => return Trial::failed(error.clone()),
+        };
+        start(exe, cfg, selector)
             .unwrap_or_else(|error| Trial::failed(format!(cli_message!(test_worker), error)))
     }
 }
 
-fn compile(
-    case: &Case,
-    cfg: &VmConfig,
-    engine: &str,
-) -> Result<(PathBuf, tempfile::TempDir), String> {
+fn emit(case: &Case, cfg: &TestRunConfig, engine: &str) -> Result<String, String> {
+    let forbid_io = test_tier(&case.test.decorators) == TestTier::Unit;
     let mut items = case.declarations.as_ref().clone();
     items.push(Item::TestDecl(case.test.clone()));
     let mut program = Program { items };
@@ -56,26 +119,36 @@ fn compile(
     }
     program.items = case.executable().to_vec();
     program.items.push(Item::TestDecl(case.prepared().clone()));
-    if cfg.forbid_io {
+    if forbid_io {
         prpl_check::test_tiers::guard_unit(&mut program, &checked, &case.test.name);
     }
     let pir = prpl_pir::lower_program(&program, &checked);
     let mut source = prpl_backend_c11::emit_c11(&pir, Some(0))?;
     source.insert_str(0, "#define PRPL_TEST_WITNESS 1\n");
-    if cfg.statement_coverage {
+    if cfg.tracing() {
         source.insert_str(0, "#define PRPL_TEST_COVERAGE 1\n");
     }
-    if cfg.forbid_io {
+    if forbid_io {
         source.insert_str(0, "#define PRPL_UNIT_TEST 1\n");
     }
     let flags = ["--mem-engine".to_owned(), engine.to_owned()];
     let source = apply_manifest_c11_hardening(source, &cfg.base_dir, &flags, false);
-    compile_run_binary(&source).map_err(|err| normalize_compile_error(&err))
+    Ok(source)
 }
 
 fn normalize_compile_error(err: &str) -> String {
     err.lines()
         .map(|line| {
+            if let Some((before, path)) = line.split_once("/prpl_c11_")
+                && let Some((_, rest)) = path.split_once("/unit.prpl.c")
+            {
+                return format!("{before}/prpl_c11_<build>/unit.prpl.c{rest}");
+            }
+            if let Some((before, path)) = line.split_once("/o/")
+                && let Some((_, rest)) = path.split_once("/unit.prpl.o")
+            {
+                return format!("{before}/o/<cache>/unit.prpl.o{rest}");
+            }
             if let Some(pos) = line.find("/zig/o/")
                 && let Some(rel) = line[pos + 7..].find('/')
             {
@@ -106,8 +179,11 @@ fn trial_command(exe: &Path, cfg: &VmConfig) -> Command {
     command
 }
 
-fn start(exe: &Path, cfg: &VmConfig) -> io::Result<Trial> {
+fn start(exe: &Path, cfg: &VmConfig, selector: Option<usize>) -> io::Result<Trial> {
     let mut command = trial_command(exe, cfg);
+    if let Some(idx) = selector {
+        command.arg(idx.to_string());
+    }
     let mut channel = super::snapshots::Channel::open(&mut command)?;
     let mut observed = Trial::default();
     let mut stdout = tempfile::tempfile()?;
@@ -205,3 +281,6 @@ pub(super) fn terminate(child: &mut Child) -> io::Result<()> {
     let _ = child.kill();
     child.wait().map(|_| ())
 }
+
+#[cfg(test)]
+mod tests;

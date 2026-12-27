@@ -6,6 +6,7 @@ pub mod dap;
 pub mod features;
 mod imports;
 mod project;
+mod rename;
 pub mod server;
 mod spelling;
 

@@ -13,6 +13,7 @@ import time
 
 import stage_inputs
 from release_stages import export_span
+from release_scope import process_counters
 from release_receipts import CACHE, ROOT, digest, fingerprint, load, seal
 
 SKIP_DIRS = {".git", "target", "node_modules", "__pycache__", ".stryker-tmp", ".venv", "dist"}
@@ -105,14 +106,27 @@ def try_reuse(stage, key, outputs=()):
     return payload
 
 
+def check_id(folder, stage):
+    """Keep the reusable computation key separate from each required occurrence."""
+    if folder and (Path(folder) / "distribution.json").exists():
+        report = json.loads((Path(folder) / "distribution.json").read_bytes())
+        active = report["stages"][-1]
+        if "exit" in active or not active["stage"].startswith("dist."):
+            raise ValueError("No active distribution stage for release check")
+        return "check." + active["stage"].removeprefix("dist.") + "." + stage, report["owner"]
+    return stage, None
+
+
 def log_result(payload, reused, started):
     folder = os.environ.get("PRPL_RELEASE_EVIDENCE")
+    name, owner = check_id(folder, payload["stage"])
+    counters = process_counters()
     if folder or os.environ.get("PRPL_TASK_TRACE_DIR"):
         elapsed = time.monotonic_ns() - started
-        export_span("check." + payload["stage"], time.time_ns() - elapsed, elapsed, payload["exit"],
-                    dict(reused=reused, original_seconds=payload.get("seconds", 0)))
+        export_span(name if name.startswith("check.") else "check." + name, time.time_ns() - elapsed, elapsed, payload["exit"],
+                    dict(reused=reused, original_seconds=payload.get("seconds", 0), **counters))
     if folder:
-        entry = dict(payload, reused=reused, elapsed_ns=time.monotonic_ns() - started)
+        entry = dict(payload, stage=name, owner=owner, reused=reused, resources=counters, elapsed_ns=time.monotonic_ns() - started)
         with (Path(folder) / "checks.jsonl").open("a") as stream:
             stream.write(json.dumps(entry, sort_keys=True) + "\n")
 

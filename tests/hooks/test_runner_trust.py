@@ -40,6 +40,70 @@ class Runner(Paired):
             streams = self.invoke(self.cli, "test", *engine, *args, path, status=status)
             yield "".join(streams)
 
+    def test_native_group_preserves_isolated_failure_and_filter(self):
+        source = """test `first` {
+    assert(1 == 1, `one`)
+}
+test `middle` {
+    assert(2 == 3, `two`)
+}
+test `last` {
+    assert(3 == 3, `three`)
+}"""
+        self.write(source)
+        def run(*args, status):
+            output, _ = self.invoke(self.cli, "test", "--ci", "--json", *args, FILE, status=status)
+            return json.loads(output)
+        suite = run(status=1)
+        self.assertEqual(suite["executions"], {"c11": {"slab": 3, "tree": 3}})
+        self.assertEqual([row["passed"] for row in suite["cases"]], [True, False, True])
+        self.assertEqual(suite["cases"][1]["error"], "F001: two")
+        self.assertEqual(suite["drift"], [])
+        single = run("--filter", "middle", status=1)
+        self.assertEqual(single["cases"], suite["cases"][1:2])
+        self.assertEqual(single["executions"], {"c11": {"slab": 1, "tree": 1}})
+        self.write(source.replace("2 == 3", "2 == 2"))
+        self.assertTrue(all(row["passed"] for row in run(status=0)["cases"]))
+
+    def native_pair(self, source, *args, status=0):
+        self.write(source)
+        out, err = self.invoke(self.cli, "test", "--ci", "--level", "3", "--json",
+                               *args, FILE, status=status)
+        self.assertEqual(err, "")
+        report = json.loads(out)
+        self.assertEqual(report["diagnostics"], [])
+        self.assertEqual(report["drift"], [])
+        return report
+
+    def test_native_dispatcher_preserves_extern_names(self):
+        source = """@allow_unsafe(`reference a C declaration`)
+extern fn prpl_suite_0(n: i32): i32
+test `first` { print(1) }
+test `second` { print(2) }"""
+        suite = self.native_pair(source)
+        self.assertEqual(suite["executions"], {"c11": {"slab": 2, "tree": 2}})
+        self.assertEqual([(row["name"], row["stdout"]) for row in suite["cases"]],
+                         [("first", "1\n"), ("second", "2\n")])
+        single = self.native_pair(source, "--filter", "first")
+        self.assertEqual(single["cases"], suite["cases"][:1])
+        self.assertEqual(single["executions"], {"c11": {"slab": 1, "tree": 1}})
+
+    def test_native_link_failure_isolated_and_repaired(self):
+        source = """@allow_unsafe(`reference a missing C symbol`)
+extern fn unresolved_case(n: i32): i32
+test `first` { print(1) }
+test `second` { print(unresolved_case(2)) }"""
+        report = self.native_pair(source, status=1)
+        self.assertEqual(report["executions"], {"c11": {"slab": 1, "tree": 1}})
+        first, second = report["cases"]
+        self.assertEqual((first["name"], first["passed"], first["stdout"]), ("first", True, "1\n"))
+        self.assertEqual((second["name"], second["passed"]), ("second", False))
+        self.assertIn("unresolved_case", second["error"])
+        restored = self.native_pair(source.replace("unresolved_case(2)", "2"))
+        self.assertEqual(restored["executions"], {"c11": {"slab": 2, "tree": 2}})
+        self.assertEqual(restored["cases"][0], first)
+        self.assertEqual([row["stdout"] for row in restored["cases"]], ["1\n", "2\n"])
+
     def test_tst1_property(self):
         bad = """test `random` {
     let a: int(0, 1000) = any()

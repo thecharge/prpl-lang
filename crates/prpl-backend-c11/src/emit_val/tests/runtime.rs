@@ -74,3 +74,106 @@ fn work(r: Ring<int>) {
             .any(|line| line.contains("prpl_arena_save(); (void)"))
     );
 }
+
+#[test]
+fn file_handles_require_the_data_runtime_without_imports_or_loops() {
+    use super::super::{StdRuntimeFeatures as Flags, ValEmitter};
+    let read = lower(
+        "fn main() {\nlet handle = open(`input.txt`) or exit `cannot open`\nclose(handle)\n}",
+    );
+    assert!(read.imports.is_empty());
+    assert!(ValEmitter::module_needs_data_runtime(&read));
+    assert_eq!(
+        ValEmitter::std_runtime_features(&read),
+        Flags::from_bits(Flags::DATA)
+    );
+    let scalar = lower("fn main() { print(7) }");
+    assert!(!ValEmitter::module_needs_data_runtime(&scalar));
+}
+
+#[test]
+fn rewind_distinguishes_indexed_addition_from_retaining_a_list() {
+    use super::super::{
+        PirExpr, PirStmt, Ty,
+        helpers::{CarryKind, check_rewind},
+    };
+    use prpl_syntax::ast::AssignOp;
+    let module = lower("");
+    let add = PirStmt::Assign {
+        name: "sum".into(),
+        op: AssignOp::Add,
+        line: 9,
+        ty: Ty::Int,
+        value: PirExpr::Index {
+            base: Box::new(PirExpr::Var("values".into(), Ty::List(Box::new(Ty::Int)))),
+            index: Box::new(PirExpr::Int(0)),
+            ty: Ty::Int,
+            line: 9,
+        },
+    };
+    let plan = check_rewind(&module, None, &[add], false).expect("scalar update");
+    assert!(plan.carried.is_empty() && !plan.scoped);
+    // The rewind decision must preserve the declared carrier even for a null sentinel.
+    let list = Ty::List(Box::new(Ty::Int));
+    let reset = PirStmt::Assign {
+        name: "values".into(),
+        op: AssignOp::Set,
+        line: 11,
+        value: PirExpr::Null,
+        ty: list,
+    };
+    let plan = check_rewind(&module, None, &[reset], false).expect("outer value");
+    assert_eq!(plan.carried.get("values"), Some(&(CarryKind::Value, 11)));
+}
+
+#[test]
+fn queue_names_distinguish_local_transfers_from_retained_writes() {
+    use super::super::{PirExpr, PirStmt, Ty, helpers::can_rewind_loop};
+    let module = lower("");
+    // Unknown operations on a receiver with this name must still be checked for stores.
+    for (method, safe) in [
+        ("push", true),
+        ("pop", true),
+        ("set", false),
+        ("delete", false),
+    ] {
+        let call = PirExpr::MethodCall {
+            receiver: Box::new(PirExpr::Var("queue".into(), Ty::Unknown)),
+            method: method.into(),
+            args: vec![],
+            ret_ty: Ty::Void,
+            line: 1,
+        };
+        assert_eq!(
+            can_rewind_loop(&module, None, &[PirStmt::Expr(call)]),
+            safe,
+            "{method}"
+        );
+    }
+}
+
+#[test]
+fn independent_workers_can_sort_local_integer_samples() {
+    let source = r"
+use `std/sort`
+fn sample(k: int): int[] {
+    let times = [k + 1, k]
+    let sorted = sort.radix(times)
+    return [sorted[0], times[0]]
+}
+fn main() {
+    let results = for k in 0..8 cap 8 { yield sample(k) }
+    print(results)
+}";
+    let emit = |src: &str| emit_sync_val_module(&lower(src), None).unwrap();
+    let code = emit(source);
+    assert!(code.contains("prpl_cap_submit(&_capw"));
+    assert!(!code.contains("#pragma message(PRPL_MSG_CAP_ORDERED)"));
+    for rejected in [
+        source.replace("sort.radix(", "sort.radix_parallel("),
+        source.replace("return [sorted", "print(k)\n    return [sorted"),
+    ] {
+        assert!(emit(&rejected).contains("#pragma message(PRPL_MSG_CAP_ORDERED)"));
+    }
+    assert_eq!(emit(source), code);
+}

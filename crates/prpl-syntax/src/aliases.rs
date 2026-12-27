@@ -3,6 +3,32 @@
 use crate::ast::{FnDecl, Item, Param, Pattern, Program, TypeDecl, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Collect the declared decorator names before resolving built-in annotations.
+pub fn custom_decorators(program: &Program) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for item in &program.items {
+        let (fd, outer) = match item {
+            Item::FnDecl(fd) => (fd, &[][..]),
+            Item::Export {
+                item, decorators, ..
+            } => match item.as_ref() {
+                Item::FnDecl(fd) => (fd, decorators.as_slice()),
+                _ => continue,
+            },
+            _ => continue,
+        };
+        if fd
+            .decorators
+            .iter()
+            .chain(outer)
+            .any(|d| d.name == "decorator")
+        {
+            names.insert(fd.name.clone());
+        }
+    }
+    names
+}
+
 /// Index explicit uses of a standard module after canonicalizing its receiver.
 /// The source span distinguishes them from local variables with the canonical name.
 pub fn standard_receivers(program: &Program) -> BTreeMap<&str, BTreeSet<crate::Span>> {

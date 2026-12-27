@@ -7,6 +7,7 @@ threads-required = 4
 [[profile.default.overrides]]
 filter = 'test(/both_books_compile|all_runnable_conformance|generated_effects_match|all_os_applicable_conformance/)'
 priority = 95
+threads-required = 4
 
 [[profile.default.overrides]]
 filter = 'test(/asan_ubsan|embedded_catalog_matches_|generates_catalog_doc|generated_trees|differential_parity_native/)'

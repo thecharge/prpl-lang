@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Shared by the first distribution stage and its standalone timing check.
+# Measure once inside the release or standalone packaging check.
+source "$ROOT/scripts/delivery_evidence.sh"
+[[ "$(delivery_revision)" == "$revision" ]]
+package_started="$(python3 -B -c 'import time; print(time.monotonic_ns())')"
 python3 -B tests/hooks/test_package_workspace.py
 python3 -B tests/hooks/test_release_resume.py
 python3 -B tests/hooks/test_release_stages.py
@@ -17,3 +20,16 @@ sha256sum "$PRPL_BIN"
 python3 "$ROOT/scripts/check_prose.py" \
     README.md docs/PRPL-Syntax.md docs/guides/*.md docs/language/*.md docs/internals/*.md \
     docs/studies/USABILITY_STUDY_PROTOCOL.md examples/README.md
+[[ "$(delivery_revision)" == "$revision" ]]
+mkdir -p "$ROOT/target/delivery"
+export PRPL_PACKAGE_STARTED_NS="$package_started" PRPL_PACKAGE_COMMIT="$revision"
+check_candidate_identity "$PRPL_BIN"
+[[ "$PRPL_COMPILER_SHA256" == "$compiler_sha256" ]]
+export PRPL_PACKAGE_FOLDER="$ROOT/target/delivery"
+package_ended="$(python3 -B -c 'import time; print(time.monotonic_ns())')"
+export PRPL_PACKAGE_ENDED_NS="$package_ended"
+if declare -F packaged_task >/dev/null; then
+    packaged_task gate-packaging-time
+else
+    "$(dirname "$PRPL_BIN")/prpl-task" gate-packaging-time
+fi

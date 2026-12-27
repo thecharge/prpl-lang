@@ -122,8 +122,7 @@ fn format_diagnostics(
     mut diags: Vec<Diagnostic>,
     issues: &[prpl_spell::SpellIssue],
 ) -> (Vec<Diagnostic>, Vec<Value>) {
-    let mut starts = vec![0];
-    starts.extend(text.match_indices('\n').map(|(offset, _)| offset + 1));
+    let source = SourceLines::new(text);
     let mut lsp_diags: Vec<_> = diags
         .iter()
         .map(|diag| {
@@ -136,7 +135,7 @@ fn format_diagnostics(
                 }]);
                 return value;
             }
-            diagnostic_json(diag, &diagnostic_range(text, &starts, diag))
+            diagnostic_json(diag, &diagnostic_range(&source, diag))
         })
         .collect();
     for issue in issues {
@@ -147,18 +146,48 @@ fn format_diagnostics(
     (diags, lsp_diags)
 }
 
-fn diagnostic_range(text: &str, starts: &[usize], diagnostic: &Diagnostic) -> Value {
+// Keep byte offsets and line starts tied to the same immutable document.
+pub(super) struct SourceLines<'a> {
+    text: &'a str,
+    starts: Vec<usize>,
+}
+
+impl<'a> SourceLines<'a> {
+    pub(super) fn new(text: &'a str) -> Self {
+        let mut starts = vec![0];
+        starts.extend(text.match_indices('\n').map(|(offset, _)| offset + 1));
+        Self { text, starts }
+    }
+
+    pub(super) fn starts(&self) -> &[usize] {
+        &self.starts
+    }
+
+    pub(super) fn locate(&self, span: prpl_diag::Span) -> Option<(&'a str, Value)> {
+        let token = self.text.get(span.start..span.end)?;
+        let point = |byte: usize| {
+            let line = self.starts.partition_point(|offset| *offset <= byte) - 1;
+            let character = self.text[self.starts[line]..byte].encode_utf16().count();
+            json!({"line":line,"character":character})
+        };
+        Some((
+            token,
+            json!({"start":point(span.start),"end":point(span.end)}),
+        ))
+    }
+}
+
+fn diagnostic_range(source: &SourceLines<'_>, diagnostic: &Diagnostic) -> Value {
     if let Some(span) = diagnostic.span
-        && let Some(token) = text.get(span.start..span.end)
+        && let Some((_, range)) = source.locate(span)
     {
-        let line = starts.partition_point(|offset| *offset <= span.start) - 1;
-        let column = text[starts[line]..span.start].encode_utf16().count();
-        return line_range(line, column, column + token.encode_utf16().count());
+        return range;
     }
     let line = diagnostic.line.saturating_sub(1);
-    let width = starts
+    let width = source
+        .starts
         .get(line)
-        .and_then(|offset| text[*offset..].lines().next())
+        .and_then(|offset| source.text[*offset..].lines().next())
         .map_or(0, |content| content.encode_utf16().count());
     line_range(line, 0, width)
 }
@@ -394,7 +423,38 @@ pub fn build_code_actions_with_source(
     let issues = source.map_or_else(Vec::new, |text| {
         crate::spelling::Workspace::default().issues(uri, text)
     });
-    actions_with_spelling(uri, diags, source, &issues)
+    actions_with_spelling(uri, diags, source, &issues, &Value::Null)
+}
+
+fn overlaps(request: &Value, actual: &Value) -> bool {
+    let point = |pos: &Value| Some((pos["line"].as_u64()?, pos["character"].as_u64()?));
+    let Some((start, end)) = point(&request["start"]).zip(point(&request["end"])) else {
+        return request.is_null();
+    };
+    point(&actual["start"])
+        .zip(point(&actual["end"]))
+        .is_some_and(|(lo, hi)| {
+            if start == end {
+                lo <= start && start <= hi
+            } else {
+                start < hi && lo < end
+            }
+        })
+}
+
+// Only emit edits for the same source and a unique, complete declaration prefix.
+fn patch_edit(text: &str, patch: &prpl_diag::Patch) -> Option<Value> {
+    let line = patch.line.checked_sub(1)?;
+    let row = text.lines().nth(line)?;
+    let start = row.len() - row.trim_start().len();
+    let prefix = &row[start..];
+    let tail = prefix.strip_prefix(&patch.replace)?;
+    if patch.replace.is_empty() || tail.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    let column = row[..start].encode_utf16().count();
+    let range = line_range(line, column, column + patch.replace.encode_utf16().count());
+    Some(json!({"range":range,"newText": patch.with}))
 }
 
 pub(crate) fn actions_with_spelling(
@@ -402,74 +462,61 @@ pub(crate) fn actions_with_spelling(
     diags: &[Diagnostic],
     source: Option<&str>,
     issues: &[prpl_spell::SpellIssue],
+    request: &Value,
 ) -> Vec<Value> {
+    let Some(src) = source else {
+        return Vec::new();
+    };
     let mut actions = Vec::new();
+    let lines = SourceLines::new(src);
     for d in diags {
-        if d.patch.is_empty() {
+        if d.patch.is_empty()
+            || (d.file != uri && crate::project::diagnostic_uri(&d.file).as_deref() != Some(uri))
+            || !overlaps(request, &diagnostic_range(&lines, d))
+        {
             continue;
         }
-        let edits: Vec<Value> = d
+        let Some(edits) = d
             .patch
             .iter()
-            .map(|p| {
-                let l0 = p.line.saturating_sub(1);
-                json!({
-                    "range": {
-                        "start": { "line": l0, "character": 0 },
-                        "end": { "line": l0, "character": 200 }
-                    },
-                    "newText": p.replace
-                })
-            })
-            .collect();
+            .map(|p| patch_edit(src, p))
+            .collect::<Option<Vec<_>>>()
+        else {
+            continue;
+        };
         actions.push(json!({
             "title": format!("PRPL Fix ({}): {}", d.code, d.fix),
             "kind": "quickfix",
             "edit": { "changes": { uri: edits } }
         }));
     }
-    if let Some(src) = source {
-        for group in prpl_spell::editor_corrections(src, issues) {
-            let first = group[0];
-            let edits: Vec<_> = group.iter().map(|issue| {
+    for group in prpl_spell::editor_corrections(src, issues) {
+        if !group
+            .iter()
+            .any(|issue| overlaps(request, &spelling_range(issue, src)))
+        {
+            continue;
+        }
+        let first = group[0];
+        let edits: Vec<_> = group.iter().map(|issue| {
                 json!({"range": spelling_range(issue, src), "newText": issue.replacement()})
             }).collect();
-            actions.push(json!({
+        actions.push(json!({
                 "title": prpl_diag::spelling::action_title(&first.word, edits[0]["newText"].as_str().unwrap_or_default()),
                 "kind": "quickfix",
                 "edit": { "changes": { uri: edits } }
             }));
-        }
     }
     actions
 }
 
-/// Build cross-file rename `WorkspaceEdit` across all open documents.
+/// Build a rename for a unique package function, rejecting ambiguous references.
 pub fn build_cross_file_rename(
     old_name: &str,
     new_name: &str,
     docs: &BTreeMap<String, String>,
 ) -> Value {
-    let mut changes = serde_json::Map::new();
-    for (uri, text) in docs {
-        let mut edits = Vec::new();
-        let mut starts = vec![0];
-        starts.extend(text.match_indices('\n').map(|(offset, _)| offset + 1));
-        for token in prpl_syntax::lex(text, uri).0 {
-            if token.kind == prpl_syntax::SyntaxKind::Ident && token.text == old_name {
-                let line = token.line - 1;
-                let start = text[starts[line]..token.span.start].encode_utf16().count();
-                edits.push(json!({
-                    "range": line_range(line, start, start + old_name.encode_utf16().count()),
-                    "newText": new_name
-                }));
-            }
-        }
-        if !edits.is_empty() {
-            changes.insert(uri.clone(), Value::Array(edits));
-        }
-    }
-    json!({ "changes": Value::Object(changes) })
+    crate::rename::package_function(docs, old_name, new_name).unwrap_or(Value::Null)
 }
 
 /// Build full-document canonical formatting edit (`textDocument/formatting`).
@@ -520,14 +567,20 @@ fn diagnostics_and_workspace_edits_agree_on_utf16_columns() {
             end: start + 5,
         }));
     let range = line_range(1, 12, 17);
-    assert_eq!(diagnostic_range(source, &[0, 14], &diagnostic), range);
+    assert_eq!(
+        diagnostic_range(&SourceLines::new(source), &diagnostic),
+        range
+    );
     let docs = BTreeMap::from([
         ("a".to_owned(), source.to_owned()),
-        ("b".to_owned(), "print(`count`)".to_owned()),
+        (
+            "b".to_owned(),
+            "fn count(): int { return 1 }\nprint(`count`)".to_owned(),
+        ),
     ]);
     assert_eq!(
         build_cross_file_rename("count", "total", &docs),
-        json!({"changes":{"a":[{"range":range,"newText":"total"}]}})
+        json!({"changes":{"a":[{"range":range,"newText":"total"}],"b":[{"range":line_range(0,3,8),"newText":"total"}]}})
     );
 }
 
@@ -564,4 +617,156 @@ fn outline_and_definitions_select_names_in_utf16_units() {
         assert_eq!(symbols[index]["selectionRange"], expected);
         assert_eq!(find_definition(name, &docs).unwrap()["range"], expected);
     }
+}
+
+#[test]
+fn diagnostic_spans_end_in_utf16_units_on_the_correct_line() {
+    let source = "🌍 first\r\nα🌍 end";
+    let span = |end| {
+        prpl_diag::range::integer_bound_overflow("guide.prpl", 1).with_span(Some(prpl_diag::Span {
+            start: "🌍 ".len(),
+            end,
+        }))
+    };
+    let single = span("🌍 first".len());
+    let multi = span("🌍 first\r\nα🌍".len());
+    let (_, diagnostics) = format_diagnostics("guide.prpl", source, vec![single, multi], &[]);
+    assert_eq!(diagnostics[0]["range"], line_range(0, 3, 8));
+    assert_eq!(
+        diagnostics[1]["range"],
+        json!({
+            "start": {"line": 0, "character": 3},
+            "end": {"line": 1, "character": 3}
+        })
+    );
+}
+
+#[test]
+fn quick_fixes_distinguish_cursors_and_half_open_selections() {
+    let actual = line_range(2, 4, 9);
+    for (start, end, expected) in [
+        (3, 3, false),
+        (4, 4, true),
+        (6, 6, true),
+        (9, 9, true),
+        (10, 10, false),
+        (2, 4, false),
+        (9, 12, false),
+        (3, 5, true),
+        (7, 11, true),
+        (4, 9, true),
+    ] {
+        assert_eq!(
+            overlaps(&line_range(2, start, end), &actual),
+            expected,
+            "{start}..{end}"
+        );
+    }
+    let missing_column = json!({"start":{"line":2},"end":{"line":2,"character":7}});
+    assert!(!overlaps(&missing_column, &actual));
+    assert!(!overlaps(&actual, &missing_column));
+    assert!(!overlaps(&json!({}), &actual));
+    assert!(overlaps(&Value::Null, &actual));
+}
+
+#[test]
+fn declaration_edits_require_the_whole_name_and_a_current_line() {
+    let patch = |line, replace: &str| prpl_diag::Patch {
+        line,
+        replace: replace.into(),
+        with: "let mut count".into(),
+    };
+    let text = "// header\n    let count = 0\n";
+    for invalid in [
+        patch(0, "let count"),
+        patch(3, "let count"),
+        patch(2, "let value"),
+        patch(1, ""),
+    ] {
+        assert_eq!(patch_edit(text, &invalid), None);
+    }
+    let current = patch(2, "let count");
+    for name in ["counter", "count2", "count_total", "counté"] {
+        let changed = format!("// header\n    let {name} = 0\n");
+        assert_eq!(patch_edit(&changed, &current), None, "{name}");
+    }
+    assert_eq!(
+        patch_edit(text, &current),
+        Some(json!({
+            "range": line_range(1, 4, 13), "newText": "let mut count"
+        }))
+    );
+}
+
+#[test]
+fn quick_fix_selects_the_write_but_edits_only_its_own_declaration() {
+    let uri = "file:///work%20dir/main.prpl";
+    let text = "  let count = 0\n  count = 1\n";
+    let start = text.rfind("count").unwrap();
+    let diagnostic = |file: &str| {
+        prpl_diag::statements::immutable_binding(file, 2, "count", 1).with_span(Some(
+            prpl_diag::Span {
+                start,
+                end: start + 5,
+            },
+        ))
+    };
+    let actions =
+        |diag, request: Value| actions_with_spelling(uri, &[diag], Some(text), &[], &request);
+    let at_write = line_range(1, 2, 3);
+    assert!(actions(diagnostic(uri), line_range(0, 2, 8)).is_empty());
+    assert!(actions(diagnostic("/work dir/other.prpl"), at_write.clone()).is_empty());
+    let mut incomplete = diagnostic(uri);
+    let stale = prpl_diag::statements::immutable_binding(uri, 2, "missing", 3);
+    incomplete.patch.extend(stale.patch);
+    assert!(actions(incomplete, at_write.clone()).is_empty());
+    for file in [uri, "/work dir/main.prpl"] {
+        let fixes = actions(diagnostic(file), at_write.clone());
+        assert_eq!(fixes.len(), 1);
+        assert_eq!(
+            fixes[0]["edit"]["changes"][uri],
+            json!([{
+                "range": line_range(0, 2, 11), "newText": "let mut count"
+            }])
+        );
+    }
+}
+
+#[test]
+fn spelling_at_one_use_fixes_the_group_but_an_unrelated_selection_does_not() {
+    let source = "let performace = 2\nprint(performace)\n";
+    let uri = "file:///guide.prpl";
+    let issues = prpl_spell::SpellChecker::new(prpl_spell::SpellConfig::default())
+        .check_prpl("guide.prpl", source);
+    let fixes = |selection| actions_with_spelling(uri, &[], Some(source), &issues, &selection);
+    assert!(fixes(line_range(1, 0, 5)).is_empty());
+    let actions = fixes(line_range(1, 7, 8));
+    assert_eq!(actions.len(), 1);
+    assert_eq!(
+        actions[0]["edit"]["changes"][uri],
+        json!([
+            {"range": line_range(0, 4, 14), "newText": "performance"},
+            {"range": line_range(1, 6, 16), "newText": "performance"}
+        ])
+    );
+}
+
+#[test]
+fn diagnostic_ranges_cover_empty_lines_eof_and_invalid_span_fallback() {
+    let source = SourceLines::new("🌍\r\n\nα\n");
+    let range = |start, end| {
+        let diagnostic = prpl_diag::range::integer_bound_overflow("guide.prpl", 1)
+            .with_span(Some(prpl_diag::Span { start, end }));
+        diagnostic_range(&source, &diagnostic)
+    };
+    assert_eq!(range(6, 6), line_range(1, 0, 0));
+    assert_eq!(
+        range(7, 10),
+        json!({"start":{"line":2,"character":0},"end":{"line":3,"character":0}})
+    );
+    assert_eq!(range(10, 10), line_range(3, 0, 0));
+    for (start, end) in [(1, 4), (0, 3), (7, 6), (7, 11)] {
+        assert_eq!(range(start, end), line_range(0, 0, 2));
+    }
+    assert_eq!(range(7, 9), line_range(2, 0, 1));
 }

@@ -22,6 +22,29 @@ import lang_bench_results as site
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_worker_trace_rejects_serial_fallback_missing_and_duplicate_lanes(self):
+        pool = "workers cap=8 allowance=8 active=8 queue=shared\n"
+        rows = [f"worker id={i} cpu={i}\n" for i in reversed(range(8))]
+        good = pool + "".join(rows)
+        for trace in ["", pool, good.replace("active=8", "active=1"), good + rows[0],
+                      good.replace(rows[0], rows[1]), good.replace(rows[1], "")]:
+            with self.assertRaisesRegex(ValueError, "W4"):
+                runner.verify_prpl_workers(trace)
+        self.assertEqual(runner.verify_prpl_workers(good), list(range(8)))
+
+    def test_release_requires_all_worker_starts_in_each_phase(self):
+        data = fixture()
+        for row in data["workloads"]["w4_concurrent"]["prpl"].values():
+            original = row.pop("worker_ids")
+            with self.assertRaisesRegex(ValueError, "worker evidence"):
+                site.verify_release(ROOT, data, "a" * 64)
+            for invalid in [original[:-1], [False, *original[1:]], [0] * 8]:
+                row["worker_ids"] = invalid
+                with self.assertRaisesRegex(ValueError, "worker evidence"):
+                    site.verify_release(ROOT, data, "a" * 64)
+            row["worker_ids"] = original
+            site.verify_release(ROOT, data, "a" * 64)
+
     def test_digest_rejects_replaced_compiler(self):
         with tempfile.TemporaryDirectory() as tmp:
             candidate = Path(tmp) / "prpl"
@@ -105,6 +128,8 @@ def fixture():
     data["toolchains"]["prpl"]["sha256"] = "a" * 64
     data["source_sha256"] = runner.input_digests(ROOT / site.BENCH_DIR)
     data["roster_sha256"] = sha256((ROOT / site.ROSTER).read_bytes()).hexdigest()
+    for item in data["workloads"]["w4_concurrent"]["prpl"].values():
+        item["worker_ids"] = list(range(8))
     data["verification_vectors"] = {}
     for work, languages in data["workloads"].items():
         arg = site.TIMED_ARGUMENTS[work]

@@ -46,22 +46,33 @@ function Expand-ProgramFiles([string]$Path, [string]$Stage) {
                 $entry.ExtractToFile($file, $false)
                 if (!$IsWindows) { [IO.File]::SetUnixFileMode($file, [IO.UnixFileMode]493) }
             }
+            if ($root -cnotmatch '^prpl-v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') {
+                throw 'Expected a versioned PRPL package'
+            }
+            return $Matches[1]
         } finally { $reader.Dispose() }
     } finally { $source.Dispose() }
 }
 
-function Install-ProgramFiles([string]$Bin, [string]$Stage) {
+function Install-ProgramFiles([string]$Bin, [string]$Stage, [string]$Expected) {
     $cli = Join-Path $Stage 'prpl.exe'
     if (![IO.File]::Exists($cli)) { throw 'Missing prpl.exe' }
     $version = & $cli --version
-    if ($LASTEXITCODE -ne 0 -or "$version" -notmatch '^prpl \d+\.\d+\.\d+') {
+    if ($LASTEXITCODE -ne 0 -or "$version" -cne "prpl $Expected") {
         throw 'PRPL version probe failed'
+    }
+    foreach ($tool in 'prpl-jq', 'prpl-grep', 'prpl-task') {
+        $path = Join-Path $Stage "$tool.exe"
+        if (![IO.File]::Exists($path)) { throw "Missing $tool.exe" }
+        $info = & $path -V
+        $pattern = '^' + [Regex]::Escape("$tool $Expected") + '( \(.*\))?$'
+        if ($LASTEXITCODE -ne 0 -or "$info" -cnotmatch $pattern) { throw "Wrong version for $tool" }
     }
     $installed = [Collections.Generic.List[string]]::new()
     try {
         foreach ($name in 'prpl-jq.exe', 'prpl-grep.exe', 'prpl-task.exe', 'prpl.exe') {
             $file = Join-Path $Stage $name
-            if (![IO.File]::Exists($file)) { continue }
+            if (![IO.File]::Exists($file)) { throw "Missing $name" }
             $dest = Join-Path $Bin $name
             if ([IO.File]::Exists($dest)) {
                 if ([IO.FileInfo]::new($dest).LinkTarget) { throw "Linked destination $name" }
@@ -93,8 +104,8 @@ $bin = [IO.Directory]::CreateDirectory((Join-Path $Prefix 'bin')).FullName
 $stage = Join-Path $bin ('.prpl-stage.' + [Guid]::NewGuid().ToString('N'))
 $null = [IO.Directory]::CreateDirectory($stage)
 try {
-    Expand-ProgramFiles $Archive $stage
-    Install-ProgramFiles $bin $stage
+    $expected = Expand-ProgramFiles $Archive $stage
+    Install-ProgramFiles $bin $stage $expected
 } finally {
     Remove-Item -LiteralPath $stage -Recurse -Force
 }

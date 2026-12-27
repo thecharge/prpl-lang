@@ -17,12 +17,27 @@
     .track i { min-width: 2px; height: 4px; background: #b9babb; }
     .track i + i { height: 5px; background: #758590; }
     .plot .winner :is(th,td) { color: #97c4cf; font-weight: 700; }
+    .plot .timing-note { margin: .4rem .5rem; border-top: 1px solid #444; padding-top: .5rem; color: #b9babb; font: 400 .76rem/1.5 var(--font-sans, sans-serif); }
+    .timing-note strong { display: block; color: #d3d6d5; font-weight: 550; font-variant-numeric: tabular-nums; }
     .winner .track i + i { background: #97c4cf; }
     :is(.plot,.builds) tbody tr:hover { background: #343434; }
     :is(.plot,.builds) .prpl :is(td,th) { color: #f8bb5c; font-weight: 700; background: #3e392e; }
     :is(.plot,.builds) .prpl th { box-shadow: inset 3px 0 #f8bb5c; }
     .prpl .track i + i { background: #f8bb5c; }
-    .builds summary { padding-block: .35rem; cursor: pointer; }
+    .builds summary { padding: .6rem; cursor: pointer; }
+    .builds summary::marker { color: #97c4cf; }
+    .builds tbody td:nth-child(n+3) {
+      position: relative; padding-block: .42rem .5rem; min-width: 7rem; font-variant-numeric: tabular-nums;
+    }
+    .builds tbody td:nth-child(n+3)::after {
+      content: ""; position: absolute; inset: auto .55rem .28rem; height: 3px; border-radius: 2px;
+      background: linear-gradient(to right, var(--bar, #758590) var(--amount), #424446 var(--amount));
+    }
+    .builds tbody tr:nth-child(even) { --bar: #97c4cf; }
+    .builds tbody tr.prpl { --bar: #f8bb5c; }
+    .builds tbody :nth-child(5) { border-left: 1px solid #525558; }
+    .build-scroll:focus-visible { outline: 2px solid #97c4cf; }
+    .builds details[open] summary { color: #97c4cf; }
     .builds details { margin-top: .55rem; }
     .builds tr:nth-child(even) { border-bottom: 1px solid #525558; }
     .builds tbody tr:nth-child(odd):not(.prpl) td { color: #b9babb; }
@@ -34,7 +49,7 @@
       .plot :is(th,td) { font-size: .72rem; padding: .35rem .25rem; }
       .plot thead th { font-size: .68rem; }
       .plot caption { font-size: .82rem; padding-inline: .25rem; }
-      .builds tr > :first-child { position: sticky; left: 0; background-color: #2b2b2b; }
+      .builds tr > :first-child { position: sticky; left: 0; z-index: 1; background-color: #2b2b2b; }
     }
     @media (max-width: 360px) {
       .plot tr > :nth-child(2) { display: none; }

@@ -32,6 +32,35 @@ prpl build --target macos-aarch64 examples/01_hello.prpl -o out/hello-mac
 prpl build --target linux-aarch64 examples/01_hello.prpl -o out/hello-arm64
 ```
 
+## Choosing a WebAssembly runtime
+
+| Build target | Output | Run it with |
+| --- | --- | --- |
+| `wasm32-wasip1` or `wasm32-wasi` | Preview 1 core module with `_start` | A Preview 1 host such as Node's WASI API |
+| `wasm32-wasip2` | Preview 2 command component exporting `wasi:cli/run` | A component host such as Wasmtime |
+| `wasm32-unknown-unknown` | Freestanding core module with `prpl_main` and output accessors | A browser or JavaScript host |
+
+```bash
+prpl build examples/01_hello.prpl --target wasm32-wasip2 -o out/hello.wasm
+wasmtime run out/hello.wasm
+```
+
+The LLVM backend checks the program's core imports against its capabilities before
+embedding the [WASI command adapter](https://docs.rs/wasi-preview1-component-adapter-provider/29.0.1/wasi_preview1_component_adapter_provider/).
+The import list describes the core program. The reported byte count and SHA-256
+describe the final file. A Preview 1 replay of the inner module checks program
+output. To check Preview 2, run the complete file through a component host.
+
+Use Preview 1 if your caller needs PRPL's numeric exit codes. A runtime fault
+returns 2 there. The stable [Preview 2 exit interface](https://github.com/WebAssembly/wasi-cli/blob/v0.2.3/wit/exit.wit)
+reports success or failure. The [command adapter](https://github.com/bytecodealliance/wasmtime/blob/v29.0.1/crates/wasi-preview1-component-adapter/src/lib.rs#L2133-L2142)
+maps any nonzero code to failure. Wasmtime returns 1 for that failure.
+Both targets preserve the fault text on standard error.
+
+Run `scripts/verify_wasm_targets.sh` to check the same programs in Wasmtime
+and Chromium. The script compares both output streams and the expected exit
+status for each target with the VM result.
+
 ## SIMD Acceleration
 
 ### Watch a dot product switch instructions

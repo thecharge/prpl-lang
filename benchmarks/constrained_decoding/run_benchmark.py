@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import subprocess
@@ -101,6 +102,24 @@ def eval_program(prpl_bin: Path, source: str, expected: str) -> tuple[bool, str]
         return True, "ok"
 
 
+def references(prpl_bin, tasks):
+    def run(task):
+        ok, detail = eval_program(prpl_bin, task["reference"], task["expected_stdout"])
+        return dict(id=task["id"], passed=ok, detail=detail)
+
+    with ThreadPoolExecutor(max_workers=min(4, len(os.sched_getaffinity(0)))) as pool:
+        results = list(pool.map(run, tasks))
+    for row in results:
+        if not row["passed"]:
+            print(f"FAIL {row['id']}: {row['detail']}", file=sys.stderr)
+    folder = os.environ.get("PRPL_RELEASE_EVIDENCE")
+    if folder:
+        (Path(folder) / "oracle.json").write_text(json.dumps(results, indent=2) + "\n")
+    passed = sum(row["passed"] for row in results)
+    print(f"Reference programs: {passed}/{len(results)} passed. No model was run.")
+    return int(not results or passed != len(results))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["oracle", "llama-cpp"], default="oracle")
@@ -109,46 +128,47 @@ def main() -> int:
     parser.add_argument("--model", default="")
     args = parser.parse_args()
 
-    if args.write_tasks or not TASKS_PATH.exists():
+    if args.write_tasks:
         tasks = generate_50_tasks()
         TASKS_PATH.write_text(json.dumps(tasks, indent=2) + "\n", encoding="utf-8")
     else:
         tasks = json.loads(TASKS_PATH.read_text(encoding="utf-8"))
 
-    assert len(tasks) == 50, f"expected 50 tasks, got {len(tasks)}"
-    assert GBNF_PATH.exists(), f"missing grammar: {GBNF_PATH}"
+    if tasks != generate_50_tasks() or [t["id"] for t in tasks] != [f"T{i:02}" for i in range(1, 51)]:
+        raise ValueError("Missing or altered constrained decoding task")
+    if not GBNF_PATH.is_file() or not GBNF_PATH.read_text().strip():
+        raise ValueError(f"missing grammar: {GBNF_PATH}")
 
     prpl_bin = Path(os.environ.get("PRPL_BIN", ROOT / "target" / "debug" / "prpl"))
     if not prpl_bin.exists():
         subprocess.run(["cargo", "build", "-q", "-p", "prpl-cli"], cwd=ROOT, check=True)
 
+    if args.mode == "oracle":
+        return references(prpl_bin, tasks)
     passed = 0
     for task in tasks:
-        if args.mode == "oracle":
-            code = task["reference"]
-        else:
-            if not args.model:
-                print("--model is required for llama-cpp mode", file=sys.stderr)
-                return 2
-            gen = subprocess.run(
-                [
-                    args.llama_bin,
-                    "-m",
-                    args.model,
-                    "--grammar-file",
-                    str(GBNF_PATH),
-                    "-p",
-                    task["prompt"],
-                    "-n",
-                    "160",
-                    "--temp",
-                    "0.0",
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            code = gen.stdout
+        if not args.model:
+            print("--model is required for llama-cpp mode", file=sys.stderr)
+            return 2
+        gen = subprocess.run(
+            [
+                args.llama_bin,
+                "-m",
+                args.model,
+                "--grammar-file",
+                str(GBNF_PATH),
+                "-p",
+                task["prompt"],
+                "-n",
+                "160",
+                "--temp",
+                "0.0",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        code = gen.stdout
         ok, detail = eval_program(prpl_bin, code, task["expected_stdout"])
         if ok:
             passed += 1

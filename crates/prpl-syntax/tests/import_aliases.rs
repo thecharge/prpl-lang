@@ -55,3 +55,14 @@ fn collisions_report_each_binding() {
         }
     }
 }
+
+#[test]
+fn decorator_registry_is_scoped_to_marked_functions() {
+    let source = "@decorator\nfn wrap() {}\n@hot\n@decorator\nexport fn timed() {}\n@hot\nfn plain() {}\nfn idle() {}\n";
+    for (text, expected) in [(source, vec!["timed", "wrap"]), ("fn wrap() {}", vec![])] {
+        let parsed = parse(text, "decorators.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let names = prpl_syntax::aliases::custom_decorators(&parsed.program);
+        assert_eq!(names.into_iter().collect::<Vec<_>>(), expected);
+    }
+}

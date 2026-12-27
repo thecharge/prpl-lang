@@ -19,6 +19,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::tempdir;
 
+#[path = "common/component.rs"]
+mod component;
+
 fn collect_prpl_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -62,11 +65,15 @@ fs.writeFileSync(result, String(code), { flag: 'wx' });
 process.exitCode = code;
 ";
     let dir = tempdir().expect("WASI stderr directory");
+    // Node's WASI API runs Preview 1. Wasmtime runs the complete component in delivery.
+    let command = fs::read(wasm_path).unwrap();
+    let core_path = dir.path().join("command-core.wasm");
+    fs::write(&core_path, component::command_core(&command)).unwrap();
     let errors = dir.path().join("stderr");
     let result = dir.path().join("exit");
     let mut out = Command::new("node")
         .args(["-e", script])
-        .arg(wasm_path)
+        .arg(core_path)
         .arg(&errors)
         .arg(&result)
         .args(env.iter().flat_map(|(key, value)| [key, value]))
@@ -400,12 +407,11 @@ fn task_10_1_all_os_applicable_conformance_cases_match_vm_on_wasi_and_browser_wa
     collect_prpl_files(&conf_root.join("pkgs"), &mut all_files);
 
     let dir = tempdir().expect("tmp");
-    let (mut checked_wasi, mut checked_browser) = (0usize, 0usize);
-    for (idx, path) in all_files.iter().enumerate() {
-        let (w, b) = verify_wasm_case(idx, path, &conf_root, &reg_dir, dir.path());
-        checked_wasi += w;
-        checked_browser += b;
-    }
+    let results = prpl_test_support::case_pool::collect(all_files.len(), |idx| {
+        verify_wasm_case(idx, &all_files[idx], &conf_root, &reg_dir, dir.path())
+    });
+    let checked_wasi: usize = results.iter().map(|(w, _)| w).sum();
+    let checked_browser: usize = results.iter().map(|(_, b)| b).sum();
 
     assert!(
         checked_wasi >= 50,

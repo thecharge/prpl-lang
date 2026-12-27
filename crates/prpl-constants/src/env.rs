@@ -120,6 +120,7 @@ macro_rules! host_keys {
 host_keys!(
     PATH,
     TMPDIR,
+    NEXTEST_TEST_THREADS,
     CC,
     XDG_CACHE_HOME,
     HOME,

@@ -1923,3 +1923,141 @@ The original checks record historical claims. Use 39.41–49 to establish curren
 - [x] 46.14 Wire `@verify(pre, post)` Hoare contract obligations into `prpl-backend-smt` (Z3) with positive proofs and counterexample diagnostics on invalid contracts.
 - [x] 46.15 Implement grammar-aware differential fuzzing (`crates/prpl-test/src/fuzz.rs`, `tests/hooks/test_diff_fuzz.py`) comparing VM (`-O0`), native (`--optimize`), WASM, and embedded/container targets with automatic delta reduction, plus IR pass-order shuffling and fault/OOM chaos injection.
 - [x] 46.16 Re-qualify Vector DB (`34.19`, `34.21`), grep (`R10`, `R12`), collections (`R17`–`R24`), and full `scripts/verify_review.sh` purely from compiler-level optimizations with zero example-level workarounds.
+
+## 47. Version-independent release graph
+
+[Local proof and reproduction commands](alpha86-pipeline.md#candidate-audit-on-27-december) distinguish test fixtures from release qualification.
+
+- [ ] 47.1 Specify independent release obligations. [Remove a required check from both plan and report, then restore it](release-graph.md#policy).
+- [ ] 47.2 Define stable job IDs, dependencies and outputs. [Reject cycles and duplicate producers, then repair them](release-graph.md#graph).
+- [x] 47.3 Replace positional comparisons with keyed joins. [Reorder independent jobs and prove the same coverage](release-graph.md#join).
+- [x] 47.4 Exercise graph evolution. [Add five jobs, retire one with review and detect an accidental deletion](release-graph.md#evolution).
+- [ ] 47.5 Resolve one release identity and prior public baseline. [Reject moved pins, then replay two transitions](release-graph.md#versions).
+- [ ] 47.6 Version the evidence schema. [Load historical reports without granting them current release credit](release-graph.md#migration).
+- [ ] 47.7 Expose each release job through PRPL tasks. [Compare actual command coverage before and after splitting scripts](release-graph.md#runner).
+- [ ] 47.8 Trace each job with OpenTelemetry. [Reject broken ancestry and recover an interrupted trace](release-graph.md#trace).
+- [ ] 47.9 Check release prerequisites before heavy work. [Break one prerequisite and show no compiler starts](release-graph.md#preflight).
+- [x] 47.10 Derive both mutation inventories independently. [Reject a missing package and recover its full selection](release-graph.md#mutants).
+- [ ] 47.11 Balance conventional mutations using observed baseline costs. [Reject skipped tests and replay all groups](release-graph.md#conventional).
+- [ ] 47.12 Schedule isolated bundled campaigns. [Reject survivors, missing witnesses and invalid baselines, then rerun](release-graph.md#bundled).
+- [ ] 47.13 Enforce one mutation deadline. [Interrupt either engine and prove cleanup before recovery](release-graph.md#campaign).
+- [ ] 47.14 Bind reuse to complete inputs and products. [Alter each dependency class and prove selective reruns](release-graph.md#cache).
+- [ ] 47.15 Authenticate every cached report. [Reject altered bytes and regenerate evidence](release-graph.md#tamper).
+- [ ] 47.16 Separate reusable work from release approval. [Test changed versions, identical inputs and forced cold execution](release-graph.md#reuse).
+- [ ] 47.17 Bound nested CPU, memory and scratch use. [Throttle competing workers and verify recovery](release-graph.md#capacity).
+- [ ] 47.18 Measure peak work and NVMe writes. [Reject an unmeasured spill and prove bounded recovery](release-graph.md#writes).
+- [ ] 47.19 Cancel the whole owned process tree on failure. [Interrupt each phase and prove a clean retry](release-graph.md#stop).
+- [ ] 47.20 Stage 1. Compare two independent packages. [Substitute one compiler and verify a clean rebuild](release-graph.md#package).
+- [ ] 47.21 Stage 1. Verify installed tools in a clean host. [Remove a native prerequisite and restore it](release-graph.md#install).
+- [ ] 47.22 Stage 2. Split independent assurance checks. [Omit a verifier and prove a complete retry](release-graph.md#deep).
+- [ ] 47.23 Stage 2. Bound native parity workers. [Compare serial and parallel failures, then restore both modes](release-graph.md#native).
+- [ ] 47.24 Stage 2. Share only identical fuzz work. [Change the corpus and prove fresh execution](release-graph.md#fuzz).
+- [ ] 47.25 Stage 3. Expose all candidate regressions. [Remove a nested case and recover full coverage](release-graph.md#delivery).
+- [x] 47.26 Stage 3. Reduce duplicate native compilation. [Compare individual and grouped trials under both memory policies](release-graph.md#trials).
+- [ ] 47.27 Stage 3. Schedule independent user journeys. [Reject a missing observation and replay it](release-graph.md#journeys).
+- [ ] 47.28 Stage 3. Isolate both live HTTP runs. [Reject lost samples and reproduce the full comparison](release-graph.md#http).
+- [ ] 47.29 Stage 3. Parallelize instrumented tests after timing. [Reject missing counters and restore every crate](release-graph.md#coverage).
+- [ ] 47.30 Stage 4. Revalidate publishing, site inputs and WASM. [Alter browser evidence and prove reruns](release-graph.md#security).
+- [ ] 47.31 Stage 5. Verify streaming and grep reports. [Reject stale identities and remeasure affected inputs](release-graph.md#reports).
+- [ ] 47.32 Stage 6. Share one verified site build. [Invalidate changed pages and confirm browser recovery](release-graph.md#pages).
+- [x] 47.33 Stage 7. Check the entire reference corpus. [Break a reference and verify exact recovery](release-graph.md#oracle).
+- [ ] 47.34 Stage 8. Isolate the C11 cluster test. [Reject a missing sanitizer and verify restored instrumentation](release-graph.md#sanitizer).
+- [ ] 47.35 Stage 9. Verify live three-node recovery. [Interrupt active work and compare restored output](release-graph.md#chaos).
+- [ ] 47.36 Stage 10. Authenticate the full distribution. [Change an archive and verify rejection after checksum updates](release-graph.md#assets).
+- [ ] 47.37 Stage 11. Seal complete reports after cleanup. [Reject failed, missing and duplicate receipts before retry](release-graph.md#seal).
+- [ ] 47.38 Measure the critical path. [Replay overlapping jobs and recover from a missed deadline](release-graph.md#clock).
+- [ ] 47.39 Promote only sealed bytes through normal hooks. [Reject changed candidates and resume a partial upload](release-graph.md#promote).
+- [ ] 47.40 Verify the public installation and site. [Reject stale downloads and confirm successful recovery](release-graph.md#public).
+- [ ] 47.41 Align release skills and workflow. [Remove a required instruction and restore automated enforcement](release-graph.md#workflow).
+
+- [x] 47.42 [Verify security task routing](alpha86-pipeline.md#security-and-runtime-checks). Fail each component separately and verify recovery with the selected compiler.
+- [x] 47.43 [Check Mull exit and threshold](alpha86-pipeline.md#security-and-runtime-checks). Reject tool errors and missing, low or repeated scores.
+- [ ] 47.44 [Verify hosted and ARM runtime bundles](alpha86-pipeline.md#security-and-runtime-checks). Require markers, controls, recovery and an unchanged report through rehearsal.
+- [ ] 47.45 [Bundle the complete Cargo diff](alpha86-pipeline.md#rust-bundle-evidence). Prove named test failures and compiler rejections against fresh source. Reject missing cases and invalid controls.
+- [ ] 47.46 [Verify release signing and AppSec](alpha86-pipeline.md#security-and-runtime-checks). Require the full policy for the candidate and distinguish signed release assets from registry fixtures.
+- [ ] 47.47 [Verify workload equivalence](alpha86-pipeline.md#matched-performance-checks). Check worker counts, compatible baselines, build times, repeated builds and binary sizes on the release compiler.
+- [x] 47.48 [Check streaming report parsing](alpha86-pipeline.md#streaming-report-reader). Reject incomplete frames and prove bounded reads with files, pipes and bound arguments.
+
+## 48. Language and editor assurance
+
+- [ ] 48.1 [Preserve the complete E003 declaration](language-assurance.md#1-preserve-the-complete-e003-declaration). Apply the fix to `let count = 0` followed by `count += 1`. Require `let mut count = 0`. Reject stale or foreign edits. Recheck cleanly.
+- [ ] 48.2 [Respect code action ranges](language-assurance.md#2-respect-code-action-ranges). Create two faults. Request one fix. Apply it, preserve the other fault, then clear that fault independently.
+- [ ] 48.3 [Resolve rename by binding](language-assurance.md#3-resolve-rename-by-binding). Rename x in two functions sharing that spelling. Preserve the unrelated function. Reject capture and invalid names. Retry with a fresh name.
+- [ ] 48.4 [Include closed callers in symbol edits](language-assurance.md#4-include-closed-callers-in-symbol-edits). Close a caller and rename its function. Compare references against a fixture. Reject incomplete edits. Reopen and check the package.
+- [ ] 48.5 [Refresh diagnostics after saving a sibling](language-assurance.md#5-refresh-diagnostics-after-saving-a-sibling). Save a field change from name to city. Require a caller diagnostic without editing it. Restore name, save and reopen cleanly.
+- [ ] 48.6 [Bind diagnostics to document versions](language-assurance.md#6-bind-diagnostics-to-document-versions). Send full snapshots with emoji and multiple lines. Ignore late diagnostics after reopening. Verify new UTF-16 ranges and clearing.
+- [ ] 48.7 [Enforce LSP request order](language-assurance.md#7-enforce-lsp-request-order). Check -32002 before initialize and -32600 after shutdown. Restart, initialize once and verify hover.
+- [ ] 48.8 [Report malformed protocol input](language-assurance.md#8-report-malformed-protocol-input). Send malformed JSON with a valid frame length. Expect -32700. Follow with valid initialization and verify the response ID.
+- [ ] 48.9 [Settle editor requests on transport failure](language-assurance.md#9-settle-editor-requests-on-transport-failure). Fail startup and pending requests promptly. Restart with the candidate. Confirm shutdown, response and exit in order.
+- [ ] 48.10 [Align the editor and server versions](language-assurance.md#10-align-the-editor-and-server-versions). Compare reported identities with their release manifests. Reject stale pins. Reinstall and confirm the selected compiler in LSP and DAP.
+- [ ] 48.11 [Exercise Vim and Neovim startup](language-assurance.md#11-exercise-vim-and-neovim-startup). Start both hosts headlessly. Reject a stale project compiler. Select the installed candidate, open a file and verify diagnostics clear.
+- [ ] 48.12 [Check all knowledge base routes](language-assurance.md#12-check-all-knowledge-base-routes). Disable the main index. Follow every result and verify the lesson fingerprint. Restore the index and repeat.
+- [ ] 48.13 [Prove knowledge base hover independently](language-assurance.md#13-prove-knowledge-base-hover-independently). Hover a unique lesson term. Remove its entry in a fixture and require detection. Restore the original summary. Keep builtin signatures.
+- [ ] 48.14 [Preserve embedded documentation across working directories](language-assurance.md#14-preserve-embedded-documentation-across-working-directories). Launch the packaged server from empty and malformed projects. Require the embedded result in both. Restore a valid explicit catalog.
+- [ ] 48.15 [Resolve levels consistently across consumers](language-assurance.md#15-resolve-levels-consistently-across-consumers). Compare absent, manifest and explicit levels 1–3 across CLI, editor and browser. Reject 0, 4 and malformed overrides. Restore valid settings.
+- [ ] 48.16 [Enforce the configured specialization depth](language-assurance.md#16-enforce-the-configured-specialization-depth). Set a small limit. Reject deeper specialization and accept wide independent calls. Increase the limit and recheck.
+- [ ] 48.17 [Implement documented service setting precedence](language-assurance.md#17-implement-documented-service-setting-precedence). Test Pages and IDE with four conflicting ports. Remove each higher priority source. Reject invalid values. Restore valid defaults.
+- [ ] 48.18 [Check decorators on exported declarations](language-assurance.md#18-check-decorators-on-exported-declarations). Reject zero and three arguments on exported and ordinary contracts. Restore valid preconditions and require an actual proof verdict.
+- [ ] 48.19 [Preserve a user decorator named retry](language-assurance.md#19-preserve-a-user-decorator-named-retry). Use a decorator that changes the result. Compare VM and native output. Remove the declaration and verify builtin retry still respects its budget.
+- [ ] 48.20 [Check transitive purity](language-assurance.md#20-check-transitive-purity). Call an effect through two wrappers under pure. Reject it in either declaration order. Replace it with pure arithmetic and recheck.
+- [ ] 48.21 [Prove optimizer claims on the actual transformation](language-assurance.md#21-prove-optimizer-claims-on-the-actual-transformation). Capture PIR before and after tiling. Reject dependent loops and altered results. Restore a valid nest and compare execution.
+- [ ] 48.22 [Preserve checked integer arithmetic in direct LLVM](language-assurance.md#22-preserve-checked-integer-arithmetic-in-direct-llvm). Link and call the direct object. Require F002 or explicit unsupported lowering at overflow. Restore boundary values and compare VM results.
+- [ ] 48.23 [Fail closed on unsupported solver obligations](language-assurance.md#23-fail-closed-on-unsupported-solver-obligations). Compare source and proof counts. Reject false, empty and unsupported domains. Restore a bounded true postcondition and record its verdict.
+- [ ] 48.24 [Prove specialization in emitted float interpolation](language-assurance.md#24-prove-specialization-in-emitted-float-interpolation). Inspect the generated function and execute it. Force a boxed alternative. Require distinct evidence and identical output after restoration.
+- [ ] 48.25 [Handle incomplete parallel sort startup](language-assurance.md#25-handle-incomplete-parallel-sort-startup). Inject failure at each worker index. Require bounded completion or an explicit fault. Restore capacity and compare sorted values.
+- [ ] 48.26 [Preserve float argsort on scratch exhaustion](language-assurance.md#26-preserve-float-argsort-on-scratch-exhaustion). Force scratch failure on `[3.0,1.0,2.0]`. Require a fault or `[1,2,0]`. Restore memory and compare duplicate keys.
+- [ ] 48.27 [Verify local package locks through real consumers](language-assurance.md#27-verify-local-package-locks-through-real-consumers). Remove a locked local source, then change its bytes. Require rejection in check and build. Restore the locked bytes and verify offline.
+- [ ] 48.28 [Check sort and search declarations against execution](language-assurance.md#28-check-sort-and-search-declarations-against-execution). Check each declared signature, duplicates and empty inputs. Reject invalid types. Recheck valid results on all supported targets.
+- [ ] 48.29 [Protect previous compiler acceptance and rejection](language-assurance.md#29-protect-previous-compiler-acceptance-and-rejection). Preserve all 2,280 comparisons. Reject unintended changes in either direction. Verify a reviewed migration and restore the pinned archive.
+- [ ] 48.30 [Enforce tool versions and invocation status](language-assurance.md#30-enforce-tool-versions-and-invocation-status). Use a failing version probe and a wrong pin. Reject both before qualification. Restore the expected tool and record its digest.
+- [ ] 48.31 [Reject incomplete formatter scans](language-assurance.md#31-reject-incomplete-formatter-scans). Hide one subtree while another remains readable. Require an error. Restore access and compare the entire file inventory.
+- [ ] 48.32 [Distinguish absent and malformed spelling settings](language-assurance.md#32-distinguish-absent-and-malformed-spelling-settings). Reject malformed settings, missing explicit dictionaries and invalid depth. Restore valid policy and test native editor reload.
+- [ ] 48.33 [Require spelling coverage and safe edits](language-assurance.md#33-require-spelling-coverage-and-safe-edits). Reject an empty required scan. Fail a multi-file edit and verify rollback. Restore inputs and check exact file and edit counts.
+- [ ] 48.34 [Verify Docker rootless mode separately from image user](language-assurance.md#34-verify-docker-rootless-mode-separately-from-image-user). Reject a mismatched daemon claim with the same image user. Verify daemon mode, runtime UID and cleanup independently.
+- [ ] 48.35 [Verify each OCI fixture against its own expectation](language-assurance.md#35-verify-each-oci-fixture-against-its-own-expectation). Fail both engines identically on a success fixture. Reject the pair. Restore all eight cases and check the intended F001 and denied write.
+- [ ] 48.36 [Require every reference answer in gate 7](language-assurance.md#36-require-every-reference-answer-in-gate-7). Break one expected output. Require a failed gate naming its ID. Restore it and record 50 distinct successful checks and executions.
+- [ ] 48.37 [Distinguish grammar decoding from reference replay](language-assurance.md#37-distinguish-grammar-decoding-from-reference-replay). Break a grammar rule. Require decoder rejection. Restore it and retain actual model, grammar, prompts and generated outputs separately.
+- [ ] 48.38 [Prove an in-flight interruption in gate 9](language-assurance.md#38-prove-an-in-flight-interruption-in-gate-9). Wait for a stage start signal. Kill before completion. Reject a post-completion kill. Restore the cluster and verify partition healing.
+- [ ] 48.39 [Prove computation resumes from saved state](language-assurance.md#39-prove-computation-resumes-from-saved-state). Resume a trusted worker-local continuation. Corrupt its partial sum and require detection. Restore state and obtain 140 without host reconstruction.
+- [ ] 48.40 [Verify distribution manifest contents in gate 10](language-assurance.md#40-verify-distribution-manifest-contents-in-gate-10). Reject placeholders and unshipped targets. Regenerate supported manifests from verified assets. Validate each checksum and install route.
+- [ ] 48.41 [Bind installer version and tools to the archive](language-assurance.md#41-bind-installer-version-and-tools-to-the-archive). Reject mixed versions or missing required tools before replacement. Inject a move failure. Verify rollback and clean installation of all four tools.
+- [ ] 48.42 [Require clean-host native execution evidence](language-assurance.md#42-require-clean-host-native-execution-evidence). Remove Zig from the fixture. Require an explicit failed native check. Restore it and verify native run, build and VM output.
+- [ ] 48.43 [Seal outcome details after cleanup](language-assurance.md#43-seal-outcome-details-after-cleanup). Remove a case or corrupt the saved result. Reject reuse. Restore verified evidence, cleanup and all eleven outcomes before sealing.
+
+## 49. Runtime and target assurance
+
+- [ ] 49.1 Check partial thread creation before parallel radix starts. Prove bounded recovery after each failed launch. [Proof](target-assurance.md#native-runtime)
+- [ ] 49.2 Report float argsort allocation failure. Recover the exact stable permutation on retry. [Proof](target-assurance.md#native-runtime)
+- [ ] 49.3 Distinguish interrupted reads, failed reads and EOF at shard boundaries. Verify exact replay. [Proof](target-assurance.md#native-runtime)
+- [ ] 49.4 Prove sort and search call sites execute. Kill a changed call with unchanged helper declarations. [Proof](target-assurance.md#native-runtime)
+- [ ] 49.5 Verify loop-carried ownership across arena rewinds with poisoned storage and fresh recovery. [Proof](target-assurance.md#native-runtime)
+- [ ] 49.6 Measure native test bundling beyond the book harness. Prove isolation and matching per-trial results. [Proof](target-assurance.md#native-runtime)
+- [ ] 49.7 Verify P2 sanitizer and output claims against executed binaries. Reject missing instrumentation and changed stderr. [Proof](target-assurance.md#native-runtime)
+- [ ] 49.8 Run browser tests on both memory engines. Reject a missing backend or divergent result. [Proof](target-assurance.md#web-ide)
+- [ ] 49.9 Honor selected browser test levels. Verify a level-dependent rejection and recovery. [Proof](target-assurance.md#web-ide)
+- [ ] 49.10 Distinguish empty coverage and mutation populations from success. Require exact measured counts. [Proof](target-assurance.md#web-ide)
+- [ ] 49.11 Preserve project edits or warn before discarding them. Verify switching away and back. [Proof](target-assurance.md#web-ide)
+- [ ] 49.12 Discard obsolete worker replies. Verify delayed Run, Fix and Format cannot overwrite newer work. [Proof](target-assurance.md#web-ide)
+- [ ] 49.13 Recover from worker initialization failure. Display the error and rerun without reloading. [Proof](target-assurance.md#web-ide)
+- [ ] 49.14 Define Share as a snippet or project transfer. Test the actual button and reload. [Proof](target-assurance.md#web-ide)
+- [ ] 49.15 Bind the packaged browser compiler to the candidate sources. Detect stale bytes and require fresh Playwright evidence. [Proof](target-assurance.md#web-ide)
+- [ ] 49.16 Verify backend precedence and reject incompatible target combinations. Prove the emitted file type. [Proof](target-assurance.md#compiler-targets)
+- [ ] 49.17 Bind LLVM cache entries to compiler identity and profile bytes. Verify selective misses. [Proof](target-assurance.md#compiler-targets)
+- [ ] 49.18 Distinguish generated C through Zig from direct LLVM IR. Trace actual inputs for each target. [Proof](target-assurance.md#compiler-targets)
+- [ ] 49.19 Require WASI Preview 2 component encoding. Reject a Preview 1 substitution even when stdout matches. [Proof](target-assurance.md#compiler-targets)
+- [ ] 49.20 Identify browser JIT and CLI wasm-lite separately. Check supported results and explicit fallback. [Proof](target-assurance.md#compiler-targets)
+- [ ] 49.21 Verify each SIMD tier on real PRPL input. Separate assembly checks, emulation and host execution. [Proof](target-assurance.md#compiler-targets)
+- [ ] 49.22 Verify packaged native target selection. Separate cross-link success from target execution. [Proof](target-assurance.md#compiler-targets)
+- [ ] 49.23 Verify GPU shader formats and architecture limits independently. Reject invalid output and repair it. [Proof](target-assurance.md#gpu-and-boards)
+- [ ] 49.24 Qualify GPU dispatch and recovery per provider. Keep physical evidence separate from software execution. [Proof](target-assurance.md#gpu-and-boards)
+- [ ] 49.25 Validate every MCU preset and board conflict. Distinguish objects, linked images and simulated reset. [Proof](target-assurance.md#gpu-and-boards)
+- [ ] 49.26 Bind physical C61 UART claims to exact firmware. Reject altered captures and repeat verified replay. [Proof](target-assurance.md#gpu-and-boards)
+- [ ] 49.27 Keep C61 panel and peripheral claims distinct from UART. Verify each physical observation independently. [Proof](target-assurance.md#gpu-and-boards)
+
+## 50. Versioned comparison and public evidence
+
+- [x] 50.1 [Test data-driven ranking](alpha86-pipeline.md#comparison-evidence). Compare every timing and memory row against raw samples, swap winners, then restore the original data.
+- [ ] 50.2 [Ship reachable source links](alpha86-pipeline.md#comparison-evidence). Verify methodology links from a standalone site, detect missing sources and restore them.
+- [ ] 50.3 [Verify the candidate comparison](alpha86-pipeline.md#comparison-evidence). Reject a different compiler digest, remeasure every configured language and confirm the published bytes.
+- [ ] 50.4 [Align instructions with the roster](alpha86-pipeline.md#comparison-evidence). Prove the skill, README, generated portal and report agree. Reject a missing language or phase.
+- [ ] 50.5 [Check actual public artifacts](alpha86-pipeline.md#comparison-evidence). Verify public downloads and fresh installations. Reject changed assets and recover the same revision.

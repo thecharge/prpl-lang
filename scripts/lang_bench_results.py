@@ -70,10 +70,14 @@ def _verify_workloads(data: dict, active: set[str]) -> None:
     for work, languages in data["workloads"].items():
         if set(languages) != active:
             raise ValueError(f"{work} missing language")
-        for pair in languages.values():
+        for language, pair in languages.items():
             if set(pair) != {"baseline", "optimized"}:
                 raise ValueError(f"{work} missing phase")
             for item in pair.values():
+                if work == "w4_concurrent" and language == "prpl":
+                    workers = item.get("worker_ids")
+                    if workers != list(range(8)) or any(type(value) is not int for value in workers):
+                        raise ValueError("Missing or invalid PRPL worker evidence for W4")
                 _verify_row(work, item, data["verification_vectors"][work])
 
 
@@ -97,6 +101,13 @@ def copy_results(root: Path, out: Path) -> None:
     dst.mkdir(parents=True, exist_ok=True)
     for name in ("results.json", "RESULTS_TABLE.md", "METHODOLOGY.md", "HONEST_ASSESSMENT.md"):
         shutil.copy2(src / name, dst / name)
+    method = dst / "METHODOLOGY.md"
+    content = method.read_text(encoding="utf-8")
+    for rel in (f"../{ROSTER}", "harness/bench_runner.py", "harness/reference.py", "harness/historical_estimates.json"):
+        path = (src / rel).resolve(strict=True).relative_to(root.resolve())
+        url = f"{tables.REPOSITORY}/blob/{tables.source_tag(data)}/{path}"
+        content = content.replace(f"]({rel})", f"]({url})")
+    method.write_text(content, encoding="utf-8")
     shutil.copytree(src / "VISUALIZATIONS", dst / "VISUALIZATIONS", dirs_exist_ok=True)
     report = dst / "VISUALIZATIONS/report.html"
     report.write_text(portal_report(report.read_text(encoding="utf-8"), data), encoding="utf-8")
@@ -167,7 +178,7 @@ def section(root: Path) -> str:
           <h2>{len(verified) + 1}-Language 360° Systems Comparison</h2>
           {warning}<p>Compare {version} with {escape(", ".join(verified))}. The host uses {host}.</p>
           <p>Speed ranks use optimized median time. Memory ranks use optimized peak RAM. Compare both builds and file sizes in the report.</p>
-          <p>Release checks shared this machine during the comparison. Small timing differences may reflect that load.</p>
+          <p>System load can affect small timing differences. Check the raw measurements before drawing conclusions.</p>
           <p>W4 uses private shards in PRPL. Shared tables experience different contention, so W4 has no ranking.</p>
         </div>
         <div class="lb-ref-actions">

@@ -1,6 +1,9 @@
 """Compare the native Taskfile runner's report with actual effects and OTLP export."""
 from collections import Counter
 import json
+import os
+import signal
+import time
 from pathlib import Path
 import subprocess
 import sys
@@ -31,6 +34,34 @@ class Report(unittest.TestCase):
             self.assertIn(r["parent_span_id"], ids | {"0" * 16})
             self.assertEqual(r["end_time_unix_nano"] - r["start_time_unix_nano"], r["duration_ns"])
         return rows
+
+    def test_interruption_reports_open_steps_until_a_successful_retry(self):
+        root = Path(__file__).resolve().parents[2]
+        (self.home / "Taskfile.yml").write_text("version: '3'\ntasks:\n  go:\n    cmds: ['touch ready && sleep 60']\n")
+        env = dict(os.environ, TMPDIR=str(self.home), PRPL_TASK_REPORT=str(self.path), PRPL_BIN=str(self.cli))
+        with subprocess.Popen([self.runner, "--report", self.path, "go"], cwd=self.home, env=env,
+                              start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as task:
+            try:
+                deadline = time.monotonic() + 5
+                ready = self.home / "ready"
+                while not ready.exists() and task.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                self.assertTrue(ready.exists())
+                marker = json.loads(self.path.read_text())
+                self.assertEqual(marker["status"], "OPEN")
+                spans = [json.loads(p.read_bytes()) for p in Path(marker["directory"]).glob("*.json")]
+                self.assertEqual({row["name"] for row in spans}, {"prpl-task", "task.go", "command.1"})
+                self.assertTrue(all(row["status"] == "OPEN" for row in spans))
+            finally:
+                if task.poll() is None:
+                    os.killpg(task.pid, signal.SIGTERM)
+                task.wait(timeout=5)
+        self.assertNotEqual(task.returncode, 0)
+        status = subprocess.check_output([self.runner, "release-status"], cwd=root, env=env, text=True, timeout=10)
+        self.assertIn("OPEN    command.1", status)
+        self.assertIn("OPEN    task.go", status)
+        recovered = self.run_report("  go:\n    cmds: ['true']\n")
+        self.assertTrue(all(row["trace_id"] != marker["trace_id"] and row["status"] == "OK" for row in recovered))
 
     def test_parallel_tasks_and_export(self):
         rows = self.run_report("""  left:

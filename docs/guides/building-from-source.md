@@ -86,6 +86,16 @@ Serve the site locally on any free port.
 python3 -m http.server 8090 --directory site
 ```
 
+Open `http://localhost:8090/ide/` and choose a project.
+Test checks the selected language level. Each test trial runs on both tree and slab memory.
+The browser reports a failure if results differ or a backend never runs.
+Coverage and mutation reports say “not measured” when there are no statements or mutants to count.
+The browser keeps edits while you switch projects in the same page. Reloading clears those edits.
+Share copies the current file and language level. Other project files and arguments stay in the browser.
+
+Run `node web/test_web.mjs` to check the rebuilt compiler, version, backend counts and level selection.
+Run `node web/test_ide_panes.mjs` to exercise the generated site in Chromium.
+
 ## Build the Complete Release Package
 
 From a clean checkout, build the archives, software inventory, provenance, and checksums.

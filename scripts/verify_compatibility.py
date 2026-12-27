@@ -20,14 +20,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks/incremental"))
 from measure import compare as compare_builds
 
-BASE = "v1.0.0-alpha.8.5"
-BASE_COMMIT = "a14217e3f2a97c76f2ee4f853632e85025eaa3da"
-DIGEST = "8bcd2dc9b2e3edaedbd66d4f54e5d064473c02da12a88a7e0e57f90a4df385c9"
-CLI_DIGEST = "4d433b0f0f8364bf6b54f7ce8d0e68e83243d329952c7971880d44d47236aa62"
+import release_base
+
+PIN = release_base.read_pin()
+BASE = PIN["tag"]
+BASE_COMMIT = PIN["commit"]
+DIGEST = PIN["archive_sha256"]
+CLI_DIGEST = PIN["cli_sha256"]
 ALPHA7_COMMIT = "058595f946c99b62670a3631e5175cffc6f1357d"
 ALPHA7_DIGEST = "d543c20ef3add5f75e1998692ac4e23eef4dcd7d098246e0faf784aea38f6e6c"
 ALPHA7_CLI = "792c781b74b2c2a637b742bd87cdbc6adc43123b46791ce1453f600d3deb6544"
-TOOLS = ("prpl", "prpl-jq", "prpl-grep")
+TOOLS = tuple(PIN["tools"])
 BACKTICKS = ROOT / "tests/language/alpha7_backticks.csv"
 BACKTICKS_SHA = "12d74147ce85546cd0e8e578e2284dc17c6b3b2925a60412bc81665a049d515f"
 
@@ -47,11 +50,7 @@ def git(*args):
 
 
 def baseline(work, version, preview):
-    tags = git("tag", "--merged", "HEAD", "--sort=-version:refname", "--list", "v[0-9]*")
-    if tags and tags[0] == version:
-        require(git("rev-parse", f"{version}^{{}}") == git("rev-parse", "HEAD"), "candidate tag moved")
-        tags = tags[1:]
-    require(tags[:1] == [BASE], "update the pinned previous release, or fetch missing release tags")
+    release_base.check(git, version, PIN)
     load_release(work, BASE, BASE_COMMIT, DIGEST, CLI_DIGEST)
 
 
@@ -73,14 +72,17 @@ def load_release(work, tag, commit, digest, cli_digest):
 
 def extract_baseline(archive, work, tag=BASE, digest=DIGEST, cli_digest=CLI_DIGEST):
     require(sha(archive) == digest, "previous release checksum mismatch")
+    tools = TOOLS if tag == BASE else ("prpl", "prpl-jq", "prpl-grep")
     with tarfile.open(archive, "r:gz") as bundle:
-        for tool in TOOLS:
+        declared = {name.split("/")[-1] for name in bundle.getnames()}
+        require(("prpl-task" in declared) == ("prpl-task" in tools), "previous release tool inventory changed")
+        for tool in tools:
             item = bundle.getmember(f"prpl-{tag}/{tool}")
             require(item.isfile(), f"expected regular archive member {tool}")
             with bundle.extractfile(item) as src, (work / tool).open("xb") as dest:
                 shutil.copyfileobj(src, dest)
     verify_previous_cli(work / "prpl", cli_digest)
-    for tool in TOOLS:
+    for tool in tools:
         (work / tool).chmod(0o700)
 
 

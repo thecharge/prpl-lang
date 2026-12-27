@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -105,7 +106,7 @@ class Qualification(unittest.TestCase):
         self.enterContext(patch.object(mutations, "prepared_tools", return_value={"docker": "fixture"}))
         empty = subprocess.check_output(
             ["git", "hash-object", "-t", "tree", "--stdin", "-w"], cwd=repo, input=b"").decode().strip()
-        self.enterContext(patch.object(mutations, "BASE_COMMIT", empty))
+        self.enterContext(patch.object(mutations, "previous_commit", return_value=empty))
         workers = self.root / "workers"
         workers.mkdir()
         self.enterContext(patch.dict(os.environ, {"PROBE_RESULTS": str(workers)}))
@@ -115,6 +116,8 @@ class Qualification(unittest.TestCase):
             mutations.verify(inputs, output)
         mutations.qualify(inputs, diff, output, 2)
         with patch.object(plan, "run_scope", side_effect=AssertionError("unexpected execution")):
+            with self.assertRaisesRegex(ValueError, "Conventional mutation sites"):
+                mutations.verify(inputs, output, expected={})
             mutations.verify(inputs, output)
         receipt = output / "verified.json"
         original = receipt.read_bytes()
@@ -142,6 +145,57 @@ class Qualification(unittest.TestCase):
         with self.assertRaises(ValueError):
             mutations.verify(changed, output)
 
+    def independent_packages(self):
+        repo = self.root / "inventory"
+        repo.mkdir()
+        (repo / "Cargo.toml").write_text('[workspace]\nmembers=["crates/*"]\nresolver="2"\n')
+        sources = {
+            "both": "pub fn yes() -> bool { true }",
+            "bundle": 'pub struct S(String); impl Default for S { fn default() -> Self { Self("X".to_lowercase()) } }',
+            "cargo": "pub const fn plus(n: i32) -> i32 { n + 4 }",
+            "none": 'pub const LABEL: &str = "zero";',
+        }
+        for name, source in sources.items():
+            path = repo / "crates" / ("prpl-" + name)
+            (path / "src").mkdir(parents=True)
+            (path / "Cargo.toml").write_text(f'[package]\nname="prpl-{name}"\nversion="0.1.0"\nedition="2021"\n')
+            (path / "src/lib.rs").write_text(source + "\n")
+        self.enterContext(patch.object(plan, "ROOT", repo))
+        self.enterContext(patch.object(mutations.bundles, "ROOT", repo))
+        plan.git("init", "-q")
+        plan.git("add", ".")
+        base = subprocess.check_output(
+            ["git", "hash-object", "-t", "tree", "--stdin", "-w"], cwd=repo, input=b"").decode().strip()
+        return dict(base=base, commit="example"), plan.git("diff", "--no-renames", base, "--", "crates")
+
+    def test_both_real_listings_and_signed_package_omission(self):
+        inputs, diff = self.independent_packages()
+        self.enterContext(patch.object(mutations, "CACHE", self.root))
+        self.enterContext(patch.object(mutations, "context", return_value=(inputs, diff)))
+        conventional = self.enterContext(patch.object(mutations, "qualify"))
+        self.enterContext(patch.object(mutations, "verify"))
+        bundled = self.enterContext(patch.object(mutations.bundles, "collect"))
+        with patch.object(sys, "argv", ["qualification", "qualify"]):
+            mutations.main()
+        rows = conventional.call_args.args[-1]
+        self.assertEqual({row["package"] for row in rows}, {"prpl-cargo", "prpl-both"})
+        selection = bundled.call_args.args[1]
+        self.assertEqual({k: len(v["ids"]) for k, v in selection.items()},
+                         {"prpl-both": 1, "prpl-bundle": 1, "prpl-cargo": 0, "prpl-none": 0})
+        receipt = self.root / mutations.PURPOSE / inputs["commit"] / "packages.json"
+        purpose = mutations.bundles.PURPOSE + ":packages"
+        original = receipts.load(receipt, purpose)
+        altered = dict(original, packages={key: ids for key, ids in selection.items() if key != "prpl-bundle"})
+        receipts.seal(receipt, purpose, altered)
+        with patch.object(sys, "argv", ["qualification", "verify"]):
+            with self.assertRaisesRegex(ValueError, "package inventory"):
+                mutations.main()
+            bundled.assert_called_once()
+            receipts.seal(receipt, purpose, original)
+            mutations.main()
+        self.assertEqual(bundled.call_count, 2)
+        self.assertEqual(bundled.call_args.args[1], selection)
+
     def test_docker_inputs_and_digest(self):
         self.enterContext(patch.object(images, "DOCKER", self.root))
         self.enterContext(patch.object(images, "CACHE", self.root / "cache"))
@@ -166,6 +220,47 @@ class Qualification(unittest.TestCase):
     def test_cleanup_protects_the_cached_image(self):
         with patch.object(subprocess, "check_output", side_effect=["cache temporary", "cache"]):
             self.assertEqual(release_scope.resources("docker", "image", "owned"), {"temporary"})
+
+    def test_native_cache_uses_the_locked_z3_closure(self):
+        tree = "z3-sys v1 vendored\ncc v2 build"
+        def package(name, version):
+            return dict(name=name, version=version, source="registry+fixture", checksum="first")
+        lock = {"package": [package("z3-sys", "1"), package("cc", "2"), package("wit", "3")]}
+        key = lambda: receipts.fingerprint(native.locked_dependencies(tree, lock))
+        original = key()
+        lock["package"][2]["checksum"] = "changed"
+        self.assertEqual(original, key())
+        lock["package"][1]["checksum"] = "changed"
+        self.assertNotEqual(original, key())
+        lock["package"][1]["checksum"] = "first"
+        self.assertEqual(original, key())
+        tree += ",extra"
+        self.assertNotEqual(original, key())
+        lock["package"].pop(1)
+        with self.assertRaises(ValueError):
+            key()
+
+    def test_rehearsal_measures_packaging_without_a_second_build(self):
+        stage = (ROOT / "scripts/package_stage.sh").read_text()
+        self.assertEqual(stage.count("package_release.sh"), 1)
+        self.assertGreater(stage.index("gate-packaging-time"), stage.index("package_release.sh"))
+        program = ROOT / "scripts/packaging_time.prpl"
+        revision = "a" * 40
+        path = self.root / f"packaging-{revision}.json"
+        limit = 826238167216 * 3 // 5
+        for elapsed, passed in ((0, False), (limit + 1, False), (limit, True)):
+            env = dict(os.environ, PRPL_PACKAGE_STARTED_NS="100", PRPL_PACKAGE_ENDED_NS=str(100 + elapsed),
+                       PRPL_PACKAGE_FOLDER=str(self.root), PRPL_PACKAGE_COMMIT=revision, PRPL_COMPILER_SHA256="b" * 64)
+            result = subprocess.run([ROOT / "target/debug/prpl", "run", "--vm", "--level", "3", program],
+                                    env=env, text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode == 0, passed, result.stderr)
+            if not elapsed:
+                self.assertFalse(path.exists())
+                continue
+            report = json.loads(path.read_text())
+            self.assertIs(report["passed"], passed)
+            self.assertEqual(report["elapsed_ns"], elapsed)
+            self.assertEqual(report["sha256"], "b" * 64)
 
     def test_native_bytes_and_permissions(self):
         archive = self.root / "libz3.a"

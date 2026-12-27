@@ -2,6 +2,7 @@
 
 from html import escape
 import math
+import re
 
 TITLES = {
     "w1_ingest": "W1 · 605 MiB NDJSON Ingest",
@@ -12,13 +13,27 @@ TITLES = {
     "w6_radix": "W6 · Image radix sort · 1M pixels",
 }
 PHASES = ("baseline", "optimized")
-SOURCE = "https://github.com/thecharge/prpl-lang/tree/main/lang-bench-360"
+REPOSITORY = "https://github.com/thecharge/prpl-lang"
+
+
+def source_tag(data):
+    match = re.fullmatch(r"prpl ([0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?)", data["toolchains"]["prpl"]["compiler"])
+    if not match:
+        raise ValueError("Invalid benchmark compiler version")
+    return "v" + match[1]
+
+
+def source_url(data):
+    return f"{REPOSITORY}/tree/{source_tag(data)}/lang-bench-360"
+
+
+
 METHOD = '<section class="report-card">\n      <h2>What Each Workload Tests &amp; Methodology</h2>'
 NOTES = (
     "Baseline is the standard build. Optimized uses tuned code or flags for the same task. "
-    "Rank uses only optimized time. Each time is the median of 10 runs, or 30 for W5. "
+    "Rank uses only optimized time. Equal times share a rank. Each time is the median of 10 runs, or 30 for W5. "
     "The top bar shows baseline speed. The lower bar shows optimized speed. Longer is faster. W4 uses different sharing models, so it has no rank. "
-    "Other tests shared the CPU during measurement.",
+    "System load can affect small differences.",
     "Rank uses the lowest optimized peak first. Peak RSS is the most RAM held by the process "
     "in one separate run. W1 reads a 605 MiB file. That is the input size. Buffered file data "
     "can stay in the system cache outside the process. The top bar shows baseline RAM and the lower bar shows optimized RAM. Shorter is better on this log scale.",
@@ -61,6 +76,19 @@ def _measurement_cells(samples, values, memory):
     return track + cells
 
 
+def _timing_note(work, pair):
+    samples = pair["optimized"]["samples_ms"]
+    spread = f"PRPL optimized · {len(samples)} runs · {min(samples):.3f}–{max(samples):.3f} ms"
+    detail = ""
+    if work == "w2_signal":
+        detail = "Rank compares medians in this run. It can change when other languages get faster."
+    elif work == "w4_concurrent":
+        detail = "Times cover all 4 million operations. PRPL uses private shards and samples latency."
+        if all(pair[phase].get("worker_ids") == list(range(8)) for phase in PHASES):
+            detail += " Both PRPL builds started eight workers in the verification run."
+    return f'<p class="timing-note"><strong>{spread}</strong>{detail}</p>'
+
+
 def _metric_table(data, work, memory):
     pairs = data["workloads"][work]
     metric, unit = ("peak_rss_kib", "MiB") if memory else ("median_ms", "ms")
@@ -69,14 +97,21 @@ def _metric_table(data, work, memory):
     values = [pair[phase][metric] for pair in pairs.values() for phase in PHASES]
     head = _head(["Language", "Peak RAM" if memory else "Speed", f"Baseline ({unit})", f"Optimized ({unit})"])
     rows = []
-    for rank, key in enumerate(keys, 1):
+    previous = None
+    rank = 0
+    for position, key in enumerate(keys, 1):
+        score = pairs[key]["optimized"][metric]
+        if score != previous:
+            rank = position
+            previous = score
         label = _label(data, key, f"#{rank} " if ranked else "")
         samples = [pairs[key][phase][metric] for phase in PHASES]
         cells = _measurement_cells(samples, values, memory)
         winner = " winner" if ranked and rank == 1 else ""
         rows.append(f'<tr class="{escape(key)}{winner}">{label}{cells}</tr>')
+    note = "" if memory else _timing_note(work, pairs["prpl"])
     return (f'<div class="plot"><table><caption>{TITLES[work]}</caption>{head}'
-            f'<tbody>{"".join(rows)}</tbody></table></div>')
+            f'<tbody>{"".join(rows)}</tbody></table>{note}</div>')
 
 
 def measurements(data, memory=False):
@@ -90,16 +125,19 @@ def _build_table(data, work):
     head = _head(["Language", "Build", "First (ms)", "Repeat (ms)", "Raw (bytes)",
                   "Stripped (bytes)", "Zstd (bytes)"])
     rows = []
+    maxima = {field: max(row[phase][field] for row in pairs.values() for phase in PHASES)
+              for field in ("cold_compile_ms", "incr_compile_ms", "raw_bytes", "stripped_bytes", "zstd_bytes")}
     for key in sorted(pairs):
         for phase in PHASES:
             item = pairs[key][phase]
             check_measurements(item)
-            rows.append(
-                f'<tr class="{escape(key)}">{_label(data, key)}<td>{phase.title()}</td>'
-                f'<td>{item["cold_compile_ms"]:.1f}</td><td>{item["incr_compile_ms"]:.1f}</td>'
-                f'<td>{item["raw_bytes"]:,}</td><td>{item["stripped_bytes"]:,}</td>'
-                f'<td>{item["zstd_bytes"]:,}</td></tr>'
-            )
+            values = []
+            for field, largest in maxima.items():
+                value = item[field]
+                label = f"{value:.2f}" if field.endswith("_ms") else f"{value:,}"
+                values.append(f'<td style="--amount:{100 * value / largest:.3f}%">{label}</td>')
+            rows.append(f'<tr class="{escape(key)}">{_label(data, key)}<td>{phase.title()}</td>'
+                        + "".join(values) + "</tr>")
     opened = " open" if work == "w1_ingest" else ""
     return f"""<details{opened}><summary>{TITLES[work]}</summary>
       <div class="build-scroll" tabindex="0" role="region" aria-label="{TITLES[work]}">
@@ -114,7 +152,8 @@ def builds(data):
       <p class="chart-note">First and Repeat time the same command twice without edits.
       Each is one build. Compilers may reuse cached files on either run.
       Raw is the executable after the repeat. Stripped removes symbols.
-      Zstd compresses the stripped file at level 19. Lower values mean faster builds or smaller files.</p>
+      Zstd compresses the stripped file at level 19. Each bar compares a value with the largest in its column.
+      Shorter bars mean faster builds or smaller files.</p>
       {tables}
     </section>"""
 
@@ -141,5 +180,5 @@ def annotate(html, data):
                             "Peak RSS Memory: Sorted Best to Worst (Lower MiB = Less RAM)")
     return result.replace(METHOD, f"""{builds(data)}
     <section class="report-card" id="method"><h2>What Each Workload Tests &amp; Methodology</h2>
-      <p><a href="{SOURCE}">View all seven languages, test code and results on GitHub</a>
+      <p><a href="{source_url(data)}">View all languages, test code and results on GitHub</a>
       · <a href="../results.json">Download raw measurements</a></p>""")

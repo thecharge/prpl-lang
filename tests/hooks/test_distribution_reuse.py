@@ -10,7 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import distribution_reuse as reuse
 import release_receipts as receipts
-from release_stages import record
+from release_graph_fixture import rehearsal
 
 
 class RehearsalEvidence(unittest.TestCase):
@@ -30,20 +30,80 @@ class RehearsalEvidence(unittest.TestCase):
         self.dist.mkdir(parents=True)
         (self.dist / "binary").write_bytes(b"release")
         (self.folder / "inputs.json").write_text(json.dumps(self.inputs))
-        for filename, count in (("stages.json", 7), ("distribution.json", 11)):
-            for step in range(1, count + 1):
-                record(self.folder / filename, "abc", f"{step}/{count} gate", 0, [])
-            record(self.folder / filename, "abc", None, 0, [])
-        (self.folder / "selection.json").write_text(json.dumps({"exclude_tests": [], "bench_mode": "all"}))
-        summary = [dict(stage=name, reused=False, elapsed_ns=123) for name in reuse.CHECKS]
-        (self.folder / "checks.jsonl").write_text("".join(json.dumps(dict(row, exit=0)) + "\n" for row in summary))
-        (self.folder / "check-summary.jsonl").write_text("".join(json.dumps(row) + "\n" for row in summary))
-        (self.folder / "exit-codes").write_text("0\n" * len(summary))
+        rehearsal(self.folder, "abc", "run")
+        self.coverage = self.enterContext(patch.object(reuse, "verify_export"))
+        path = self.folder / "coverage.json"
+        path.write_text('{"fixture":true}')
+        checks = self.folder / "checks.jsonl"
+        rows = [json.loads(row) for row in checks.read_bytes().splitlines()]
+        row, = [row for row in rows if row["stage"] == "check.delivery.coverage"]
+        row["outputs"] = {"target/delivery/coverage-current.json": receipts.digest(path)}
+        runtime = self.folder / "runtime-mutations.json"
+        bundle = dict(cli="compiler", passed=True, builds=1)
+        runtime.write_text(json.dumps(dict(**bundle, arm64=bundle, unavailable=[])))
+        run, = [r for r in rows if r["stage"] == "check.delivery.runtime-mutations"]
+        run["outputs"] = {"target/delivery/runtime-mutations.json": receipts.digest(runtime)}
+        checks.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        oracle = [dict(id=f"T{i:02d}", passed=True, detail="ok") for i in range(1, 51)]
+        (self.folder / "oracle.json").write_text(json.dumps(oracle))
+        self.benchmarks = self.enterContext(patch.object(reuse.release_benchmarks, "verify"))
+        for name in reuse.release_benchmarks.REPORTS:
+            path = self.folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("test bytes")
         self.cleanup = dict(exit=0, errors=[], elapsed_seconds=30, limit_seconds=3600, owner="run")
         (self.folder / "cleanup.json").write_text(json.dumps(self.cleanup))
         reuse.record(self.folder, self.inputs, "compiler")
         self.verify.assert_called_once_with(self.dist, "1", "abc", "compiler")
         self.verify.reset_mock()
+
+    def test_coverage_must_match_the_observed_check_before_sealing(self):
+        path = self.folder / "coverage.json"
+        path.write_text("changed")
+        with self.assertRaisesRegex(ValueError, "coverage output"):
+            reuse.finish(self.folder)
+        path.write_text('{"fixture":true}')
+        reuse.finish(self.folder)
+        self.coverage.assert_called_once_with({"fixture": True})
+
+    def test_runtime_mutation_output_is_bound_to_the_compiler(self):
+        path = self.folder / "runtime-mutations.json"
+        previous = path.read_bytes()
+        path.write_text("changed")
+        with self.assertRaisesRegex(ValueError, "runtime mutation output"):
+            reuse.finish(self.folder)
+        path.write_bytes(previous)
+        record = self.folder / "candidate.json"
+        candidate = json.loads(record.read_text())
+        record.write_text(json.dumps(dict(candidate, compiler="foreign")))
+        with self.assertRaisesRegex(ValueError, "runtime mutation result"):
+            reuse.finish(self.folder)
+        record.write_text(json.dumps(candidate))
+        reuse.finish(self.folder)
+        reuse.validated(self.inputs)
+
+    def test_invalid_candidate_benchmarks_cannot_seal(self):
+        self.benchmarks.side_effect = ValueError("wrong binary")
+        with self.assertRaisesRegex(ValueError, "wrong binary"):
+            reuse.finish(self.folder)
+        self.benchmarks.assert_called_once_with(self.folder, "abc", "compiler", "run")
+        self.benchmarks.side_effect = None
+        reuse.finish(self.folder)
+        reuse.validated(self.inputs)
+
+    def test_incomplete_or_failed_reference_programs_cannot_seal(self):
+        path = self.folder / "oracle.json"
+        rows = json.loads(path.read_bytes())
+        for change in (dict(id="T02"), dict(passed=False), dict(passed=1), dict(detail="skipped"), dict(id="T51")):
+            path.write_text(json.dumps([dict(rows[0], **change), *rows[1:]]))
+            with self.assertRaisesRegex(ValueError, "reference program"):
+                reuse.finish(self.folder)
+        path.write_text(json.dumps(rows[:-1]))
+        with self.assertRaisesRegex(ValueError, "Missing reference"):
+            reuse.finish(self.folder)
+        path.write_text(json.dumps(rows[::-1]))
+        reuse.finish(self.folder)
+        reuse.validated(self.inputs)
 
     def test_missing_failed_or_extra_checks_cannot_seal(self):
         path = self.folder / "checks.jsonl"

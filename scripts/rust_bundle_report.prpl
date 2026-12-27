@@ -1,0 +1,70 @@
+// Review the full Cargo inventory against observed test outcomes.
+// This diagnostic cannot create a qualification receipt.
+use `std/board`
+use `std/json`
+
+fn load_file(path: text): any {
+    let source = read(path) as text or exit `missing {path}`
+    return json.decode(source) or exit `invalid {path}`
+}
+
+fn check_control(row: record) {
+    assert(row.error == null && row.activated == false && row.failures.len == 0, `failed control`)
+}
+
+fn register(group: record, allowed: Board<int>) {
+    let target = group.target as text or exit `missing target`
+    assert(group.sha256.len == 64 && group.error == null, `invalid executable {target}`)
+    check_control(group.baseline)
+    check_control(group.recovery)
+    assert(group.tests.len > 0, `empty baseline {target}`)
+    for name in group.tests {
+        let key = `{target}/{name}`
+        assert((board.get(allowed, key) or 0) == 0, `duplicate test {key}`)
+        board.put(allowed, key, 1)
+    }
+}
+
+fn check_witness(row: record, allowed: Board<int>) {
+    assert(row.activated == true && row.failures.len > 0 && row.error == null, `no named detection`)
+    let target = row.target as text or exit `missing detection target`
+    for name in row.failures {
+        let key = `{target}/{name}`
+        assert((board.get(allowed, key) or 0) == 1, `unverified detector {key}`)
+    }
+}
+
+fn account(rows: any, cases: any, seen: Board<int>) {
+    for row in rows {
+        let id = row.id as int or exit `missing mutation ID`
+        assert(id > 0 && id <= cases.len, `unknown mutation {id}`)
+        let name = row.name as text or exit `missing mutation name`
+        assert(cases[id - 1].name == name, `stale mutation {id}`)
+        assert((board.get(seen, name) or 0) == 0, `duplicate mutation {id}`)
+        board.put(seen, name, id)
+    }
+}
+
+@span(`mutation.rust.report`)
+export fn main() {
+    let folder = env(`PRPL_RUST_BUNDLE`) or exit `missing bundle folder`
+    let cases = load_file(`{folder}/inventory.json`)
+    let report = load_file(`{folder}/replay.json`)
+    let total = cases.len
+    let caught = report.detected.len
+    let missed = report.missed.len
+    let invalid = report.invalid.len
+    let rejected = report.rejected.len
+    print(`Rust diagnostic    {total} selected    {caught} detected    {missed} missed    {invalid} invalid    {rejected} compiler rejections`)
+    assert(report.diagnostic_only == true && total > 0, `missing diagnostic inventory`)
+    assert(caught + missed + invalid + rejected == total, `incomplete Rust bundle`)
+    let seen: Board<int> = board.open()
+    account(report.detected, cases, seen)
+    account(report.missed, cases, seen)
+    account(report.rejected, cases, seen)
+    account(report.invalid, cases, seen)
+    let allowed: Board<int> = board.open()
+    for group in report.groups { register(group, allowed) }
+    for row in report.detected { check_witness(row, allowed) }
+    assert(caught == total, `unresolved cases need review`)
+}

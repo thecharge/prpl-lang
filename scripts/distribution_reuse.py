@@ -8,14 +8,18 @@ import shutil
 import subprocess
 
 from compare_release_stages import read_run
+from check_core_coverage import verify_export
+import release_benchmarks
+from release_graph import snapshot, validate, verify_checks
 from release_publication import inventory
 from release_receipts import CACHE, ROOT, digest, fingerprint, load, seal
 from site_verification import identity
 from verify_release_assets import verify
 
 PURPOSE = "release-rehearsal"
-CHECKS = tuple(Path(__file__).with_name("release_checks.txt").read_text().splitlines())
-REPORTS = ("checks.jsonl", "check-summary.jsonl", "exit-codes", "selection.json", "stages.json", "distribution.json", "cleanup.json", "candidate.json")
+CHECKS = tuple(validate(snapshot())["check"])
+REPORTS = ("checks.jsonl", "check-summary.jsonl", "exit-codes", "oracle.json", "coverage.json", "runtime-mutations.json", "selection.json",
+           "stages.json", "distribution.json", "cleanup.json", "candidate.json", *release_benchmarks.REPORTS)
 EPHEMERAL = {
     "PRPL_TASK_TRACE_DIR",
     "PRPL_TASK_TRACE_ID",
@@ -90,21 +94,53 @@ def record(folder, candidate, compiler):
     (folder / "candidate.json").write_text(json.dumps(result, sort_keys=True))
 
 
+def verify_oracle(folder):
+    rows = json.loads((folder / "oracle.json").read_bytes())
+    required = {f"T{i:02d}" for i in range(1, 51)}
+    for row in rows:
+        if row.get("passed") is not True or row.get("detail") != "ok" or row.get("id") not in required:
+            raise ValueError("Invalid, repeated or failed reference program")
+        required.remove(row["id"])
+    if required:
+        raise ValueError(f"Missing reference programs {sorted(required)}")
+
+
+def verify_runtime(folder, checks, candidate):
+    run, = [row for row in checks if row["stage"] == "check.delivery.runtime-mutations"]
+    report = folder / "runtime-mutations.json"
+    if run.get("outputs", {}).get("target/delivery/runtime-mutations.json") != digest(report):
+        raise ValueError("Changed or missing runtime mutation output")
+    data = json.loads(report.read_bytes())
+    if data.get("unavailable") != []:
+        raise ValueError("Runtime mutation site unavailable")
+    for result in (data, data["arm64"]):
+        if result["cli"] != candidate["compiler"] or result["passed"] is not True or result["builds"] != 1:
+            raise ValueError("Invalid runtime mutation result or compiler")
+
+
 def finish(folder):
     """Called by the supervisor only after its own successful cleanup."""
     if json.loads((folder / "selection.json").read_text()) != {"exclude_tests": [], "bench_mode": "all"}:
         raise ValueError("A filtered rehearsal cannot qualify a release")
-    checks = [json.loads(row) for row in (folder / "checks.jsonl").read_bytes().splitlines()]
-    if tuple(row.get("stage") for row in checks) != CHECKS or any(row.get("exit") != 0 for row in checks):
-        raise ValueError("Missing or failed release checks")
+    verify_oracle(folder)
+    checks = verify_checks(folder, validate(snapshot()))
+    coverage, = [row for row in checks if row["stage"] == "check.delivery.coverage"]
+    path = folder / "coverage.json"
+    if coverage.get("outputs", {}).get("target/delivery/coverage-current.json") != digest(path):
+        raise ValueError("Changed or missing coverage output")
+    verify_export(json.loads(path.read_bytes()))
     summary = [json.loads(row) for row in (folder / "check-summary.jsonl").read_bytes().splitlines()]
     expected = [{name: row[name] for name in ("stage", "reused", "elapsed_ns")} for row in checks]
-    if summary != expected or (folder / "exit-codes").read_text().splitlines() != ["0"] * len(checks):
+    if json.dumps(summary, sort_keys=True) != json.dumps(expected, sort_keys=True):
         raise ValueError("Packaged PRPL report differs from the original release checks")
-    revision, _, _ = read_run(folder)
+    if (folder / "exit-codes").read_text().splitlines() != ["0"] * len(checks):
+        raise ValueError("Packaged PRPL report differs from the original release checks")
+    revision, _, cleanup = read_run(folder, current=True)
     candidate = json.loads((folder / "candidate.json").read_text())
     if candidate["inputs"]["commit"] != revision:
         raise ValueError("Distribution report has a different revision")
+    verify_runtime(folder, checks, candidate)
+    release_benchmarks.verify(folder, revision, candidate["compiler"], cleanup["owner"])
     payload = dict(folder=folder.name, reports=report_hashes(folder), candidate=candidate)
     seal(CACHE / PURPOSE / (revision + ".json"), PURPOSE, payload)
 
@@ -115,7 +151,7 @@ def validated(candidate):
     folder = ROOT / "target/delivery" / signed["folder"]
     if folder.is_symlink() or signed["reports"] != report_hashes(folder):
         raise ValueError("Rehearsal evidence changed")
-    observed, _, _ = read_run(folder)
+    observed, _, _ = read_run(folder, current=True)
     evidence = signed["candidate"]
     if observed != revision or evidence["inputs"] != candidate:
         raise ValueError("Rehearsal does not match these release inputs")
@@ -133,7 +169,7 @@ def reuse(candidate, output, compiler):
     if inventory(output) != evidence["assets"]:
         raise ValueError("Distribution changed while copying")
     compiler.write_text(evidence["compiler"] + "\n")
-    print("Reused the authenticated eleven-stage distribution receipt for", candidate["commit"])
+    print("Reused the authenticated distribution receipt for", candidate["commit"])
 
 
 if __name__ == "__main__":

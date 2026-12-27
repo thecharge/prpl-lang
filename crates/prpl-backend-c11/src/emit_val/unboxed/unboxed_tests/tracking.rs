@@ -138,3 +138,180 @@ fn symbolic_loop_bounds_are_scoped_and_exclusive() {
         }
     }
 }
+
+#[test]
+fn signed_remainders_survive_local_reassignment() {
+    let source = |mutable: bool| {
+        let mut body = vec![PirStmt::Let {
+            input: None,
+            array: None,
+            name: "x".into(),
+            ty: Ty::Int,
+            value: PirExpr::Int(7),
+        }];
+        if mutable {
+            body.push(PirStmt::Assign {
+                name: "x".into(),
+                ty: Ty::Int,
+                op: AssignOp::Set,
+                value: PirExpr::Int(-7),
+                line: 4,
+            });
+        }
+        body.push(PirStmt::Return(Some(PirExpr::Binary {
+            op: BinOp::Rem,
+            left: Box::new(var("x")),
+            right: Box::new(PirExpr::Int(3)),
+            ty: Ty::Int,
+            line: 5,
+        })));
+        let f = mk_fn("remainder", vec![], Ty::Int, body);
+        let sig = candidate_signature(&f, &BTreeSet::new()).unwrap();
+        let mut out = String::new();
+        emit_native_body(&mut out, &f, &sig, &BTreeMap::new(), false);
+        out
+    };
+    assert!(source(false).contains("% UINT64_C(3)"));
+    assert!(source(true).contains("prpl_rem_i64(prpl_uv_x, INT64_C(3), 5)"));
+
+    let sigs = BTreeMap::new();
+    let mut ctx = test_context(&sigs);
+    let env = BTreeMap::from([("x".into(), UTy::Int)]);
+    for lower in [-1, 0] {
+        ctx.var_bounds.insert("x".into(), (lower, 4));
+        let (expr, ty) = ctx.emit_binary_expr(BinOp::Rem, &var("x"), &PirExpr::Int(3), 6, &env);
+        assert_eq!(ty, UTy::Int);
+        assert_eq!(expr.contains("prpl_rem_i64("), lower < 0);
+        assert_eq!(expr.contains("% UINT64_C(3)"), lower >= 0);
+    }
+}
+
+#[test]
+fn scalar_reference_calls_take_only_the_mutable_address() {
+    let sig = UnboxedSig {
+        params: vec![("delta".into(), UTy::Int), ("total".into(), UTy::Int)],
+        mut_params: vec![false, true],
+        ret: UTy::Int,
+        allocates_locals: false,
+    };
+    let sigs = BTreeMap::from([("bump".into(), sig)]);
+    let mut ctx = test_context(&sigs);
+    let env = BTreeMap::from([("x".into(), UTy::Int), ("y".into(), UTy::Int)]);
+    assert_eq!(
+        ctx.emit_call_expr("bump", &[var("x"), var("y")], &env, 1),
+        ("prpl_ufn_bump(prpl_uv_x, &prpl_uv_y)".to_owned(), UTy::Int)
+    );
+}
+
+#[test]
+fn direct_stores_stop_at_the_last_proven_integer_index() {
+    let sigs = BTreeMap::new();
+    let mut ctx = test_context(&sigs);
+    let env = BTreeMap::from([("xs".into(), UTy::IntList), ("i".into(), UTy::Int)]);
+    ctx.const_lens.insert("xs".into(), 4);
+    let target = PirExpr::Index {
+        base: Box::new(var("xs")),
+        index: Box::new(var("i")),
+        ty: Ty::Int,
+        line: 42,
+    };
+    for (hi, fast) in [(3, true), (4, false)] {
+        ctx.var_bounds.insert("i".into(), (0, hi));
+        let mut out = String::new();
+        lists::emit_index_assignment(
+            &mut ctx,
+            &mut out,
+            "",
+            &target,
+            AssignOp::Set,
+            &PirExpr::Int(9),
+            &env,
+        );
+        assert_eq!(
+            out.contains("prpl_uv_xs.data[prpl_uv_i] = INT64_C(9);"),
+            fast
+        );
+        assert_eq!(
+            out.contains("pv_resolve_idx(prpl_uv_i, prpl_uv_xs.len, 42)"),
+            !fast
+        );
+    }
+    // Generation-tagged booleans require the accessor, even for an in-range index.
+    let flags = BTreeMap::from([("xs".into(), UTy::BoolList)]);
+    let read = lists::emit_index_expr(&mut ctx, &var("xs"), &PirExpr::Int(0), 11, &flags);
+    assert_eq!(
+        read,
+        (
+            "prpl_uvec_bool_at(prpl_uv_xs, INT64_C(0), 11)".into(),
+            UTy::Bool
+        )
+    );
+}
+
+#[test]
+fn only_nonempty_nonnegative_integer_ranges_prove_index_safety() {
+    let sigs = BTreeMap::new();
+    let mut ctx = test_context(&sigs);
+    let mut env = BTreeMap::from([("xs".into(), UTy::IntList)]);
+    ctx.const_lens.insert("xs".into(), 4);
+    let body = [PirStmt::Return(Some(PirExpr::Index {
+        line: 6,
+        base: Box::new(var("xs")),
+        index: Box::new(var("i")),
+        ty: Ty::Int,
+    }))];
+    for (lo, hi, inclusive, fast) in [
+        (0, 4, false, true),
+        (0, 4, true, false),
+        (3, 3, true, true),
+        (3, 2, true, false),
+        (-1, 2, false, false),
+    ] {
+        let mut out = String::new();
+        ctx.emit_for_range(
+            &mut out,
+            "i",
+            (&PirExpr::Int(lo), &PirExpr::Int(hi), inclusive),
+            &body,
+            &mut env,
+            1,
+        );
+        assert_eq!(out.contains("prpl_uv_xs.data[prpl_uv_i]"), fast, "{out}");
+        assert_eq!(out.contains("prpl_uvec_i64_at("), !fast, "{out}");
+        assert!(!ctx.var_bounds.contains_key("i"));
+    }
+}
+
+#[test]
+fn typed_search_pairs_use_the_matching_native_kernel() {
+    let sigs = BTreeMap::new();
+    let mut ctx = test_context(&sigs);
+    let mut allocates = false;
+    for method in ["binary", "lower_bound", "upper_bound", "interp"] {
+        for (ty, needle, suffix) in [
+            (UTy::IntList, UTy::Int, "i64"),
+            (UTy::FloatList, UTy::Float, "f64"),
+        ] {
+            let env = BTreeMap::from([("xs".into(), ty), ("key".into(), needle)]);
+            let args = [var("xs"), var("key")];
+            let search = var("search");
+            assert_eq!(
+                algo::check_method_call(&search, method, &args, &env, &sigs, &mut allocates),
+                Some(UTy::Int)
+            );
+            assert_eq!(
+                algo::emit_method_expr(&mut ctx, &search, method, &args, &env),
+                (
+                    format!("prpl_usearch_{method}_{suffix}(prpl_uv_xs, prpl_uv_key)"),
+                    UTy::Int
+                )
+            );
+            let bad = [var("xs"), PirExpr::Bool(true)];
+            assert_eq!(
+                algo::check_method_call(&search, method, &bad, &env, &sigs, &mut allocates),
+                None
+            );
+            assert!(!allocates);
+        }
+    }
+}

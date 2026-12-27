@@ -2,6 +2,7 @@
 
 import json
 import os
+import resource
 from pathlib import Path
 import shutil
 import signal
@@ -158,9 +159,18 @@ def scratch_parent():
     return ram
 
 
+def process_counters():
+    """Linux accounting for this supervisor and reaped descendants, excluding daemon work."""
+    usage = [resource.getrusage(who) for who in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN)]
+    return dict(block_inputs=sum(row.ru_inblock for row in usage),
+                block_outputs=sum(row.ru_oublock for row in usage),
+                cpu_ms=int(1000 * sum(row.ru_utime + row.ru_stime for row in usage)))
+
+
 def run(command, evidence):
     limit = PROMOTION_SECONDS if "--reuse-rehearsal" in command else DELIVERY_SECONDS
     started = time.monotonic()
+    before = process_counters()
     owner = uuid.uuid4().hex
     result = 1
     errors = []
@@ -175,6 +185,7 @@ def run(command, evidence):
     elapsed = time.monotonic() - started
     if elapsed > limit:
         result = 124
+    report["resources"] = {name: value - before[name] for name, value in process_counters().items()}
     report.update(exit=result or int(bool(errors)), elapsed_seconds=elapsed, limit_seconds=limit)
     (evidence / "cleanup.json").write_text(json.dumps(report, indent=2) + "\n")
     for error in errors:

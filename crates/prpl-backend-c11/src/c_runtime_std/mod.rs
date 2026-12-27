@@ -141,6 +141,14 @@ mod tests {
         let mut full = String::new();
         push_c_runtime_std(&mut full);
         assert!(full.contains("prpl_sort_radix"));
+        let search = "static inline int64_t prpl_usearch_lower_bound_i64(";
+        assert_eq!(full.matches(search).count(), 1);
+        for (flags, enabled) in [(0, false), (StdRuntimeFeatures::SORT_SEARCH, true)] {
+            let mut selected = String::new();
+            push_c_runtime_std_for(&mut selected, StdRuntimeFeatures::from_bits(flags));
+            assert_eq!(selected.contains(search), enabled);
+            assert_eq!(selected.contains("prpl_sort_radix"), enabled);
+        }
         assert!(full.contains("prpl_board_"));
     }
 }

@@ -33,7 +33,7 @@ fn worker_shard(tid: int): list < int > {
             count = count + 1
         }
     }
-    let ordered = sort.radix_parallel(samples)
+    let ordered = sort.radix(samples)
     return [reads, writes, hits, ordered[div(count * 99, 100)]]
 }
 

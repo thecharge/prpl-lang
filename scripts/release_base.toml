@@ -1,0 +1,6 @@
+# Review these pins once when advancing to the next published predecessor.
+tag = "v1.0.0-alpha.8.5"
+commit = "a14217e3f2a97c76f2ee4f853632e85025eaa3da"
+archive_sha256 = "8bcd2dc9b2e3edaedbd66d4f54e5d064473c02da12a88a7e0e57f90a4df385c9"
+cli_sha256 = "4d433b0f0f8364bf6b54f7ce8d0e68e83243d329952c7971880d44d47236aa62"
+tools = ["prpl", "prpl-jq", "prpl-grep"]

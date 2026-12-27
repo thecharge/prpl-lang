@@ -162,7 +162,12 @@
 <p>The commit hook reads both source and formatting rules from the Git index.</p>
 <p>These checks run after OpenSpec changes move into the archive.</p>
 <h3 id="compiler-integrity">Compiler integrity</h3>
-<p>Run the STRIDE suite with the candidate CLI. The suite also checks the actual release entry points.</p>
+<p>Run the security task with the candidate CLI. It checks the actual release entry points.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">PRPL_BIN=&quot;$PWD/target/bin/prpl&quot; target/bin/prpl-task <span class="tok-op">--report</span> target/delivery/security.jsonl gate-security</code></pre></div>
+<p>Delivery runs the STRIDE, control and IDE checks. Publication checks local packaging and site inputs.</p>
+<p>The distribution report requires both results in order. A previous task checksum cannot satisfy either check.</p>
+<p>The local package test uses its own temporary signing key.</p>
+<p>The release archive includes unsigned provenance. This test cannot establish a trusted release signature.</p>
 <p>Open a project with an installed compiler or set its absolute path in VS Code user settings.</p>
 <p>Install native build tools outside the current package. Use absolute PATH entries for their directories.</p>
 <p>Remove compiler and wrapper overrides before packaging. The guard reports the rejected variable by name.</p>
@@ -276,14 +281,50 @@ target/debug/prpl doc docs/books_doc_test.prpl
 <p>Run both browser layouts and IDE recovery tests before delivery.</p>
 <p>Verify releases from a clean checkout and confirm the same revision after all checks.</p>
 <h2 id="3-deep-assurance-and-releases">3. Deep Assurance and Releases</h2>
+<h3 id="changing-release-jobs">Changing release jobs</h3>
+<p>The bootstrap compiler runs <code>scripts/release_plan.prpl</code> to choose ready jobs and group independent work.</p>
+<p>Python checks the policy, dependencies, job count and overlap before Bash starts a handler.</p>
+<p>Run <code>target/bin/prpl-task release-plan</code> to preview the rehearsal, distribution and live order without publishing.</p>
+<p>The planner uses <code>target/debug/prpl</code> from the preflight build.</p>
+<p>Use stable IDs in <code>scripts/release_graph.txt</code>. Each line lists a job followed by its prerequisites.</p>
+<p>Use <code>run.name</code> for publication steps and <code>dist.name</code> for distribution gates.</p>
+<p>Implement the matching <code>run_name</code> or <code>gate_name</code> shell function.</p>
+<p>Use <code>check.owner.name</code> for each check inside a distribution gate.</p>
+<p>Repeated checks share cache keys but need separate IDs in their owning gates.</p>
+<p>The final gate depends on every other distribution gate through <code>*</code>.</p>
+<p>Independent jobs may finish in either order.</p>
+<p>The dispatcher groups adjacent gates marked <code>@isolated</code> in the policy when their dependencies permit.</p>
+<p>Only the reference programs, cluster sanitizer and offline asset checks currently share a group.</p>
+<p>This needs eight available CPUs and one GiB of free scratch. Otherwise each gate runs alone.</p>
+<p>Directory sizes describe the shared group. Each gate keeps its own duration, result and trace.</p>
+<p>Review isolated outputs and resource use before adding another job. Keep benchmark windows exclusive.</p>
+<p>Review <code>scripts/release_policy.txt</code> and <code>scripts/release_checks.txt</code> separately from the execution plan.</p>
+<p>Keep the required prerequisites and outcomes in these files. Never generate them from the plan.</p>
+<p>Document replacement evidence before retiring an obligation. Restore missing jobs and repeat the checks.</p>
+<p>Run <code>python3 -B tests/hooks/test_release_graph.py</code> and <code>python3 -B tests/hooks/test_distribution_reuse.py</code>.</p>
+<p>Run <code>python3 -B tests/hooks/test_packaged_report.py PATH_TO_EXTRACTED_PRPL</code> with all four packaged tools together.</p>
+<p>Compare two complete rehearsals using <code>python3 -B scripts/compare_release_stages.py BEFORE AFTER</code>.</p>
+<p>Each report records its plan, policy and invocation. Historical reports cannot qualify a changed plan.</p>
+<p>The comparison lists added and removed jobs separately. Avoid adding nested times to the total.</p>
+<h3 id="running-the-release">Running the release</h3>
+<p>Coverage uses a private instrumented build and up to four nextest workers.</p>
+<p>Compare Cargo harnesses with the nextest inventory and every active case with its <code>JUnit</code> result.</p>
+<p>Cargo runs the documentation tests separately. The language, CLI and book checks use the instrumented compiler.</p>
+<p>Read the test inventory and LLVM counters under <code>target/delivery/coverage-current.json</code>.</p>
+<p>The distribution gate measures the scan and search workloads again with the extracted tools.</p>
+<p>Each run keeps both reports under <code>release-benchmarks/</code> in its evidence directory.</p>
+<p>Check the compiler digest, input sizes, measured outputs and linked spans before sealing.</p>
+<p>The jq streaming rate comes from a 64 MiB sample. Its full run time is an estimate.</p>
+<p>The site keeps separate historical reports. Rebuilding the site alone does not measure a new candidate.</p>
 <p>Prepare Docker and vendored Z3 outside the release clock. Repeat preparation when their inputs change.</p>
-<p>Run the mutation command separately on clean local main. Wait for a passing result before starting the rehearsal.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/toolchain_cache.py prepare
-<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/native_dependency.py prepare
-<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/mutation_qualification.py qualify <span class="tok-op">--jobs</span> 2
-<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/mutation_qualification.py verify
-<span class="tok-kw">./scripts/measure_packaging.sh</span>
-<span class="tok-kw">./release.sh</span> <span class="tok-op">--dry-run</span></code></pre></div>
+<p>Use the native runner from clean local main. It checks prerequisites before starting a build.</p>
+<p>It verifies or prepares Z3, runs bundled and conventional mutations and starts the rehearsal only on success.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/toolchain_cache.py verify || python3 <span class="tok-op">-B</span> scripts/toolchain_cache.py prepare
+target/bin/prpl-task verify-all</code></pre></div>
+<p>The packaging stage measures both independent builds and the install checks during the rehearsal.</p>
+<p>The extracted runner executes <code>scripts/packaging_time.prpl</code> to compare host clock samples and write the timing report.</p>
+<p>Its report in <code>target/delivery/packaging-&lt;commit&gt;.json</code> must show at least 40 percent improvement over the recorded baseline.</p>
+<p>Use <code>./scripts/measure_packaging.sh</code> only for a separate packaging investigation.</p>
 <p>Preparation stores authenticated results under <code>target/qualification/</code>. Keep the private key in <code>~/.local/state/prpl/qualification/</code> on this machine.</p>
 <p>The key protects local reports against edits. Anyone controlling that account can replace both the key and reports.</p>
 <p>The gate rejects missing evidence and changed commits, tools, images or results.</p>
@@ -297,6 +338,13 @@ target/debug/prpl doc docs/books_doc_test.prpl
 <p>The release builds run concurrently in empty directories. Both link the same verified read-only Z3 archive.</p>
 <p>Their compiler bytes and SHA-256 values must match. Actual pushes still run their hooks.</p>
 <p>Run <code>target/bin/prpl-task verify-all</code> to check prerequisites, qualify mutations and run the full distribution checks.</p>
+<p>Run the supplemental runtime check with the same compiler and packaged tools.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">PRPL_BIN=&quot;$PWD/target/bin/prpl&quot; target/bin/prpl-task gate-runtime-bundles</code></pre></div>
+<p>The PRPL runner verifies control runs, activation markers, expected failures and recovery on the same instrumented executable.</p>
+<p>Inspect <code>target/delivery/runtime-mutations.json</code> for the compiler digest, individual results and elapsed times.</p>
+<p>The release keeps this report and rejects a different compiler or changed report.</p>
+<p>Mull still checks the runtime separately. It must exit successfully with one score of at least 80 percent.</p>
+<p>Rust bundle diagnostics cannot authorize a release. Both Rust mutation gates need complete evidence.</p>
 <p>The mutation campaign has a 20-minute limit. The rehearsal has a separate one-hour limit and never publishes.</p>
 <p>Report full test time separately. Keep every check. A timeout blocks publication.</p>
 <p>Keep the rehearsal files under <code>dist/rehearsals/</code>, <code>target/delivery/</code> and <code>target/qualification/</code> together.</p>
@@ -323,7 +371,7 @@ target/debug/prpl doc docs/books_doc_test.prpl
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../dev/REGEX_ENGINE_RESEARCH.html"><span class="dir">← Previous</span><span class="title">Regular expressions in PRPL</span></a><a class="next" href="../dev/feature-tests.html"><span class="dir">Next →</span><span class="title">Language feature tests</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-daily-loop">1. Daily Loop</a></li><li class="lvl2"><a href="#2-what-each-hook-checks">2. What Each Hook Checks</a></li><li class="lvl3"><a href="#compiler-integrity">Compiler integrity</a></li><li class="lvl3"><a href="#regenerate-the-readme-from-tests">Regenerate the README from tests</a></li><li class="lvl3"><a href="#required-regression-checks">Required regression checks</a></li><li class="lvl2"><a href="#3-deep-assurance-and-releases">3. Deep Assurance and Releases</a></li><li class="lvl2"><a href="#4-publishing-github-pages-locally">4. Publishing GitHub Pages Locally</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-daily-loop">1. Daily Loop</a></li><li class="lvl2"><a href="#2-what-each-hook-checks">2. What Each Hook Checks</a></li><li class="lvl3"><a href="#compiler-integrity">Compiler integrity</a></li><li class="lvl3"><a href="#regenerate-the-readme-from-tests">Regenerate the README from tests</a></li><li class="lvl3"><a href="#required-regression-checks">Required regression checks</a></li><li class="lvl2"><a href="#3-deep-assurance-and-releases">3. Deep Assurance and Releases</a></li><li class="lvl3"><a href="#changing-release-jobs">Changing release jobs</a></li><li class="lvl3"><a href="#running-the-release">Running the release</a></li><li class="lvl2"><a href="#4-publishing-github-pages-locally">4. Publishing GitHub Pages Locally</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

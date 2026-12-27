@@ -61,6 +61,10 @@ W4 has different sharing models.
 Each PRPL worker updates 512 private keys. Other implementations share tables and pay contention costs.
 Equal counters cannot establish equivalent work. W4 timings carry no comparative ranking.
 PRPL samples one operation per 64 iterations, sorts 7,812 samples per worker and prints the maximum worker p99.
+Each worker sorts its own samples. Before timing each PRPL build, the harness checks the runtime trace
+for an eight-worker pool and eight distinct worker starts. The timing runs omit tracing.
+Alpha.8.5 reported a peak in its baseline and an average in its optimized version as p99.
+These earlier W4 results cannot establish a change in latency for the current workload.
 Some executables report zero. The harness omits latency from output equality and publishes no cross-language tail comparison.
 
 ## Timing
@@ -70,7 +74,7 @@ Hyperfine runs without a shell. W5 warms up five times and measures 30 launches.
 Other workloads warm up twice and run ten times.
 Results include raw wall times, median, nearest-rank p95 and sample variance.
 The timing series uses warm file caches. Startup includes process launch.
-The host also ran release checks during the comparison. CPU pinning did not reserve the cores.
+CPU pinning does not reserve the cores. Other processes on the host can affect timings.
 Use a quiet host for fine comparisons. Small differences can fall within run variation.
 
 GNU time reports peak resident memory during a separate pinned invocation.

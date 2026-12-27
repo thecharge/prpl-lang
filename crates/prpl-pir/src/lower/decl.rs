@@ -241,12 +241,11 @@ impl LowerCtx<'_> {
         let is_generator = fd.ret.as_ref().is_some_and(|r| r.is_yield);
         let mut combined_decs = outer_decs.to_vec();
         combined_decs.extend(fd.decorators.iter().cloned());
-        let (is_isolated, is_gpu, is_checkpoint, is_decorator, stage_name, span_name, decorators) =
-            extract_fn_decorators(&combined_decs, &fd.name);
+        let annotations = extract_fn_decorators(&combined_decs, &fd.name, &self.custom_decorators);
         let markers = self.extract_compiler_markers(&combined_decs);
         let previous = self.space;
-        if is_gpu {
-            self.space = crate::array::MemorySpace::Device;
+        if let Some(space) = annotations.space {
+            self.space = space;
         }
         let arrays = crate::array::ArraySignature::lower(fd, self.space);
         body.extend(self.lower_checked_body(fd));
@@ -270,13 +269,13 @@ impl LowerCtx<'_> {
             ret,
             wait_kind,
             is_generator,
-            is_isolated,
-            is_gpu,
-            is_checkpoint,
-            stage_name,
-            span_name,
-            decorators,
-            is_decorator,
+            is_isolated: annotations.is_isolated,
+            is_gpu: annotations.space.is_some(),
+            is_checkpoint: annotations.is_checkpoint,
+            stage_name: annotations.stage_name,
+            span_name: annotations.span_name,
+            decorators: annotations.decorators,
+            is_decorator: annotations.is_decorator,
             markers,
             body,
         }
@@ -647,18 +646,22 @@ fn expr_may_wait(expr: &PirExpr) -> bool {
     }
 }
 
+#[derive(Default)]
+struct FunctionDecorators {
+    is_isolated: bool,
+    space: Option<crate::array::MemorySpace>,
+    is_checkpoint: bool,
+    is_decorator: bool,
+    stage_name: Option<String>,
+    span_name: Option<String>,
+    decorators: Vec<String>,
+}
+
 fn extract_fn_decorators(
     decs: &[prpl_syntax::ast::Decorator],
     fn_name: &str,
-) -> (
-    bool,
-    bool,
-    bool,
-    bool,
-    Option<String>,
-    Option<String>,
-    Vec<String>,
-) {
+    custom: &BTreeSet<String>,
+) -> FunctionDecorators {
     let is_isolated = decs.iter().any(|d| d.name == "isolate");
     let is_gpu = decs.iter().any(|d| d.name == "gpu");
     let is_checkpoint = decs.iter().any(|d| d.name == "checkpoint");
@@ -685,47 +688,103 @@ fn extract_fn_decorators(
     let user_decs = decs
         .iter()
         .filter(|d| {
-            !matches!(
-                d.name.as_str(),
-                "decorator"
-                    | "isolate"
-                    | "idempotent"
-                    | "stage"
-                    | "span"
-                    | "checkpoint"
-                    | "gpu"
-                    | "allow_mutation"
-                    | "allow_unsafe"
-                    | "mutate_skip"
-                    | "ignore_metric"
-                    | "doc"
-                    | "pack"
-                    | "align"
-                    | "pure"
-                    | "hot"
-                    | "cold"
-                    | "noalias"
-                    | "const_eval"
-                    | "verify"
-                    | "memory"
-                    | "pin"
-                    | "bound"
-                    | "unit"
-                    | "integration"
-                    | "e2e"
-                    | "retry"
-                    | "trace"
-            )
+            custom.contains(&d.name)
+                || !matches!(
+                    d.name.as_str(),
+                    "decorator"
+                        | "isolate"
+                        | "idempotent"
+                        | "stage"
+                        | "span"
+                        | "checkpoint"
+                        | "gpu"
+                        | "allow_mutation"
+                        | "allow_unsafe"
+                        | "mutate_skip"
+                        | "ignore_metric"
+                        | "doc"
+                        | "pack"
+                        | "align"
+                        | "pure"
+                        | "hot"
+                        | "cold"
+                        | "noalias"
+                        | "const_eval"
+                        | "verify"
+                        | "memory"
+                        | "pin"
+                        | "bound"
+                        | "unit"
+                        | "integration"
+                        | "e2e"
+                        | "retry"
+                        | "trace"
+                )
         })
         .map(|d| d.name.clone())
         .collect();
-    (
+    FunctionDecorators {
         is_isolated,
-        is_gpu,
+        space: is_gpu.then_some(crate::array::MemorySpace::Device),
         is_checkpoint,
         is_decorator,
         stage_name,
         span_name,
-        user_decs,
-    )
+        decorators: user_decs,
+    }
+}
+
+#[test]
+fn decorator_fields_are_independent() {
+    fn check_case(mask: usize, stage: Option<&str>, span: Option<&str>, custom: &[&str]) {
+        use prpl_syntax::{ast::Item, parse};
+        use std::fmt::Write as _;
+        let enabled = |bit: usize| mask & (1 << bit) != 0;
+        let flags = ["isolate", "gpu", "checkpoint", "decorator"];
+        let mut source = String::new();
+        for (bit, flag) in flags.iter().enumerate() {
+            if enabled(bit) {
+                writeln!(source, "@{flag}").unwrap();
+            }
+        }
+        if let Some(name) = stage {
+            writeln!(source, "@stage(`{name}`)").unwrap();
+        }
+        if let Some(name) = span {
+            writeln!(source, "@span(`{name}`)").unwrap();
+        }
+        for name in custom {
+            writeln!(source, "@{name}").unwrap();
+        }
+        source.push_str("fn sample() {}");
+        let parsed = parse(&source, "annotations.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let Item::FnDecl(f) = &parsed.program.items[0] else {
+            panic!("{source}")
+        };
+        let names = BTreeSet::from(["retry".to_owned()]);
+        let got = extract_fn_decorators(&f.decorators, &f.name, &names);
+        assert_eq!(got.is_isolated, enabled(0));
+        assert_eq!(
+            got.space,
+            enabled(1).then_some(crate::array::MemorySpace::Device)
+        );
+        assert_eq!(got.is_checkpoint, enabled(2));
+        assert_eq!(got.is_decorator, enabled(3));
+        assert_eq!(got.stage_name.as_deref(), stage);
+        assert_eq!(got.span_name.as_deref(), span);
+        assert_eq!(got.decorators, custom);
+    }
+    let mut cases = 0;
+    for mask in 0..16 {
+        for stage in [None, Some(""), Some("build")] {
+            for span in [None, Some(""), Some("lower")] {
+                for custom in [&[][..], &["retry"], &["wrap", "retry"]] {
+                    check_case(mask, stage, span, custom);
+                    cases += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(cases, 432);
 }

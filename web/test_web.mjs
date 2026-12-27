@@ -39,6 +39,7 @@ test("IDE errors identify the failed operation and preserve its details", () => 
   assert.equal(messages.nativeRequestFailed("/run", 503), "Native API /run failed with HTTP 503");
   assert.equal(messages.nativeRequestFailed("/check", 404), "Native API /check failed with HTTP 404");
   assert.equal(messages.unknownWorkerRequest("lint"), "Unknown worker request kind: lint");
+  assert.equal(messages.commandFailure(new Error("offline")), "Command failed. Retry after checking the connection. offline");
 });
 
 test("IDE empty states and controls retain their accessible text", () => {
@@ -265,6 +266,17 @@ test("runPrplTool executes every PRPL tool subcommand accurately", () => {
     coverage: true,
   });
   assert.equal(testRes.exit_code, 0);
+  assert.deepEqual(testRes.executions, { vm: { tree: 1, slab: 1 } });
+  const label = fs.readFileSync(path.join(HERE, "index.html"), "utf8").match(/class="sub">v([^<]+)</);
+  assert.equal(testRes.compiler_version, label[1]);
+  const gated = "use `std/queue`\n" + testSrc;
+  assert.match(runPrplTool("test", gated, { level: 1 }).output, /E030/);
+  assert.equal(runPrplTool("test", gated, { level: 2 }).exit_code, 0);
+  assert.equal(runPrplTool("test", gated, { tier: "e2e" }).exit_code, 1);
+  const partial = "let data = [9,10,20,30,40,50,60,70,80,5,6,7,8,9,10,11,80]";
+  const result = runPrplVm("use `std/search`\n" + partial + "\nprint(search.btree(data, 5))");
+  assert.equal(result.exit_code, 0, result.stderr);
+  assert.equal(result.stdout, "-1\n");
   assert.ok(testRes.output.includes("PASS ok"));
   assert.ok(testRes.output.includes("coverage: 2 of 3 statements ran (66.7%)"));
 

@@ -5,6 +5,68 @@ use serde_json::json;
 use std::io::Cursor;
 
 #[test]
+fn versioned_full_sync_recovers_after_stale_or_partial_edits_and_reopen() {
+    let mut server = LspServer::default();
+    let uri = "untitled:version";
+    let open = json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":"let x=1\nx += 1\n"}}});
+    let change = |v, edit: serde_json::Value| json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":v},"contentChanges":[edit]}});
+    let bad = json!({"text":"let x=1\nx += 1\n"});
+    let ok = json!({"text":"let mut x=1\nx += 1\n"});
+    let result = server.handle_message(&open);
+    assert_eq!(result[0]["params"]["version"], 1);
+    assert_eq!(result[0]["params"]["diagnostics"][0]["code"], "E003");
+    let fixed = server.handle_message(&change(3, ok.clone()));
+    assert_eq!(fixed[0]["params"]["version"], 3);
+    assert_eq!(fixed[0]["params"]["diagnostics"], json!([]));
+    assert!(server.handle_message(&change(2, bad.clone())).is_empty());
+    assert!(
+        server
+            .handle_message(&change(4, json!({"range":{},"text":"x"})))
+            .is_empty()
+    );
+    let close = json!({"method":"textDocument/didClose","params":{"textDocument":{"uri":uri}}});
+    assert_eq!(
+        server.handle_message(&close)[0]["params"]["diagnostics"],
+        json!([])
+    );
+    assert!(server.handle_message(&change(5, bad)).is_empty());
+    assert_eq!(server.handle_message(&open)[0]["params"]["version"], 1);
+    assert_eq!(
+        server.handle_message(&change(2, ok))[0]["params"]["diagnostics"],
+        json!([])
+    );
+}
+
+#[test]
+fn rename_separates_function_parameters_and_rejects_capture() {
+    let mut server = LspServer::default();
+    let uri = "file:///one.prpl";
+    let source = "fn first(x: int): int { return x }\nfn second(x: int): int { return x }\n// x";
+    for file in [uri, "file:///two.prpl"] {
+        server.handle_message(&json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":file,"text":source}}}));
+    }
+    let rename = |line, col, name: &str| json!({"id":8,"method":"textDocument/rename","params":{"textDocument":{"uri":uri},"position":{"line":line,"character":col},"newName":name}});
+    for (line, col, name) in [
+        (0, 9, "fn"),
+        (0, 9, "first"),
+        (0, 9, "bad name"),
+        (2, 3, "total"),
+    ] {
+        assert!(server.handle_message(&rename(line, col, name))[0]["result"].is_null());
+    }
+    let out = server.handle_message(&rename(0, 9, "total"));
+    let changes = &out[0]["result"]["changes"];
+    assert_eq!(changes.as_object().unwrap().len(), 1);
+    let edits = changes[uri].as_array().unwrap();
+    assert_eq!(edits.len(), 2);
+    assert!(
+        edits
+            .iter()
+            .all(|edit| edit["range"]["start"]["line"] == 0 && edit["newText"] == "total")
+    );
+}
+
+#[test]
 fn lsp_full_lifecycle_diagnostics_quickfix_and_shutdown() {
     let kb = r#"[{"id":"basics","title":"print","summary":"Prints formatted text to standard output."}]"#;
     let mut srv = LspServer::with_kb_json(Some(kb));
@@ -27,7 +89,17 @@ fn lsp_full_lifecycle_diagnostics_quickfix_and_shutdown() {
         "jsonrpc": "2.0", "id": 2, "method": "textDocument/codeAction",
         "params": { "textDocument": { "uri": bad_uri } }
     }));
-    assert!(!actions[0]["result"].as_array().unwrap().is_empty());
+    let edit = &actions[0]["result"][0]["edit"]["changes"][bad_uri][0];
+    assert_eq!(edit["newText"], "let mut count");
+    assert_eq!(edit["range"]["start"], json!({"line":0,"character":0}));
+    assert_eq!(edit["range"]["end"], json!({"line":0,"character":9}));
+    let fixed = srv.handle_message(&json!({
+        "method":"textDocument/didChange","params":{
+            "textDocument":{"uri":bad_uri,"version":2},
+            "contentChanges":[{"text":"let mut count = 0\ncount += 1\n"}]
+        }
+    }));
+    assert_eq!(fixed[0]["params"]["diagnostics"], json!([]));
 
     let a_uri = "file:///a.prpl";
     let b_uri = "file:///b.prpl";
@@ -107,6 +179,31 @@ fn assert_workspace_lsp_features(srv: &mut LspServer, a_uri: &str, b_uri: &str) 
             .unwrap()
             .contains("fn helper(x: int): int {")
     );
+}
+
+#[test]
+fn knowledge_base_hover_has_an_independent_non_builtin_witness() {
+    let hover = |kb: Option<&str>, word: &str| {
+        let mut server = LspServer::with_kb_json(kb);
+        server.handle_message(&json!({"method":"textDocument/didOpen","params":{
+            "textDocument":{"uri":"untitled:kb","text":format!("// {word}")}
+        }}));
+        server.handle_message(&json!({"id":4,"method":"textDocument/hover","params":{
+            "textDocument":{"uri":"untitled:kb"},"position":{"line":0,"character":4}
+        }}))[0]["result"]["contents"]["value"]
+            .clone()
+    };
+    assert!(hover(Some("[]"), "Eytzinger").is_null());
+    let lesson = hover(None, "Eytzinger");
+    assert!(
+        lesson
+            .as_str()
+            .unwrap()
+            .contains("Native Parallel Radix Sort and Eytzinger Search")
+    );
+    let print = hover(Some("[]"), "print");
+    assert!(print.as_str().unwrap().contains("Built-in function"));
+    assert_eq!(print, hover(None, "print"));
 }
 
 #[test]

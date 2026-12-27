@@ -77,43 +77,13 @@ pub const NAMES: &[&str] = &[
 /// Branchless lower bound on sorted `int[]`.
 #[must_use]
 pub fn lower_bound_i64(xs: &[i64], target: i64) -> i64 {
-    let mut base = 0usize;
-    let mut len = xs.len();
-    for _ in 0..64 {
-        if len <= 1 {
-            break;
-        }
-        let half = len / 2;
-        if xs[base + half] < target {
-            base += half;
-        }
-        len -= half;
-    }
-    if len == 1 && xs[base] < target {
-        base += 1;
-    }
-    base as i64
+    xs.partition_point(|&v| v < target) as i64
 }
 
 /// Branchless upper bound on sorted `int[]`.
 #[must_use]
 pub fn upper_bound_i64(xs: &[i64], target: i64) -> i64 {
-    let mut base = 0usize;
-    let mut len = xs.len();
-    for _ in 0..64 {
-        if len <= 1 {
-            break;
-        }
-        let half = len / 2;
-        if xs[base + half] <= target {
-            base += half;
-        }
-        len -= half;
-    }
-    if len == 1 && xs[base] <= target {
-        base += 1;
-    }
-    base as i64
+    xs.partition_point(|&v| v <= target) as i64
 }
 
 /// Branchless binary search returning index or `-1`.
@@ -130,39 +100,13 @@ pub fn binary_i64(xs: &[i64], target: i64) -> i64 {
 /// Lower bound on sorted `float[]` under IEEE-754 total order.
 #[must_use]
 pub fn lower_bound_f64(xs: &[f64], target: f64) -> i64 {
-    let mut lo = 0usize;
-    let mut hi = xs.len();
-    for _ in 0..64 {
-        if lo >= hi {
-            break;
-        }
-        let mid = lo + (hi - lo) / 2;
-        if total_cmp_f64(xs[mid], target) == Ordering::Less {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    lo as i64
+    xs.partition_point(|&v| total_cmp_f64(v, target) == Ordering::Less) as i64
 }
 
 /// Upper bound on sorted `float[]` under IEEE-754 total order.
 #[must_use]
 pub fn upper_bound_f64(xs: &[f64], target: f64) -> i64 {
-    let mut lo = 0usize;
-    let mut hi = xs.len();
-    for _ in 0..64 {
-        if lo >= hi {
-            break;
-        }
-        let mid = lo + (hi - lo) / 2;
-        if total_cmp_f64(xs[mid], target) == Ordering::Greater {
-            hi = mid;
-        } else {
-            lo = mid + 1;
-        }
-    }
-    lo as i64
+    xs.partition_point(|&v| total_cmp_f64(v, target) != Ordering::Greater) as i64
 }
 
 /// Binary search on sorted `float[]` returning index or `-1`.
@@ -179,39 +123,13 @@ pub fn binary_f64(xs: &[f64], target: f64) -> i64 {
 /// Lower bound on sorted `text[]`.
 #[must_use]
 pub fn lower_bound_str(xs: &[String], target: &str) -> i64 {
-    let mut lo = 0usize;
-    let mut hi = xs.len();
-    for _ in 0..64 {
-        if lo >= hi {
-            break;
-        }
-        let mid = lo + (hi - lo) / 2;
-        if xs[mid].as_str() < target {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    lo as i64
+    xs.partition_point(|v| v.as_str() < target) as i64
 }
 
 /// Upper bound on sorted `text[]`.
 #[must_use]
 pub fn upper_bound_str(xs: &[String], target: &str) -> i64 {
-    let mut lo = 0usize;
-    let mut hi = xs.len();
-    for _ in 0..64 {
-        if lo >= hi {
-            break;
-        }
-        let mid = lo + (hi - lo) / 2;
-        if xs[mid].as_str() <= target {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    lo as i64
+    xs.partition_point(|v| v.as_str() <= target) as i64
 }
 
 /// Binary search on sorted `text[]` returning index or `-1`.
@@ -256,12 +174,19 @@ pub fn eytzinger_build(xs: &[i64]) -> Vec<i64> {
     tree
 }
 
+/// Zero-based levels of a complete binary tree. Every descent at least
+/// doubles the one-based node index, including in the wider static B-tree.
+/// Use the physical node count to bound both traversals, never a stored header.
+fn tree_levels(nodes: usize) -> std::ops::Range<u32> {
+    0..(usize::BITS - nodes.leading_zeros())
+}
+
 /// Branchless Eytzinger search returning the 1-based tree slot index if found, else `-1`.
 #[must_use]
 pub fn eytzinger_search(tree: &[i64], target: i64) -> i64 {
     let n = tree.len().saturating_sub(1);
     let mut k = 1usize;
-    for _ in 0..64 {
+    for _ in tree_levels(n) {
         if k > n {
             break;
         }
@@ -282,6 +207,7 @@ fn fill_btree(sorted: &[i64], tree: &mut [i64], node: usize, n_blocks: usize, i:
     let base = 1 + node * BTREE_FANOUT;
     for slot in 0..BTREE_FANOUT {
         let child = node * (BTREE_FANOUT + 1) + 1 + slot;
+        debug_assert!(child > node, "B-tree descent must advance to a child");
         fill_btree(sorted, tree, child, n_blocks, i);
         if *i < sorted.len() {
             tree[base + slot] = sorted[*i];
@@ -319,7 +245,7 @@ pub fn btree_search(tree: &[i64], target: i64) -> i64 {
     // Exclude the count and maximum key, as in the native search.
     let n_blocks = (tree.len() - 2) / BTREE_FANOUT;
     let mut node = 0usize;
-    for _ in 0..32 {
+    for _ in tree_levels(n_blocks) {
         if node >= n_blocks {
             break;
         }
@@ -338,4 +264,45 @@ pub fn btree_search(tree: &[i64], target: i64) -> i64 {
         node = node * (BTREE_FANOUT + 1) + 1 + child_idx;
     }
     -1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BTREE_FANOUT, fill_btree, fill_eytzinger, tree_levels};
+
+    #[test]
+    fn tree_depth_changes_only_when_a_new_level_starts() {
+        for (nodes, depth) in [(0, 0), (1, 1), (2, 2), (3, 2), (4, 3), (7, 3), (8, 4)] {
+            assert_eq!(tree_levels(nodes).len(), depth);
+        }
+        assert_eq!(tree_levels(usize::MAX).len(), usize::BITS as usize);
+    }
+
+    #[test]
+    fn eytzinger_right_subtree_consumes_the_remaining_two_keys() {
+        let sorted = [2, 4, 6, 8, 10, 12];
+        // The left subtree and root have consumed the first four values.
+        let mut tree = [6, 8, 4, 0, 2, 6, 0];
+        let mut next = 4;
+        fill_eytzinger(&sorted, &mut tree, 3, &mut next);
+        assert_eq!(next, sorted.len());
+        assert_eq!(tree, [6, 8, 4, 12, 2, 6, 10]);
+    }
+
+    #[test]
+    fn first_btree_leaf_leaves_its_siblings_untouched() {
+        // Four blocks give the root three children. Ten give it all nine.
+        for blocks in [4, 10] {
+            let count = blocks * BTREE_FANOUT;
+            let sorted: Vec<_> = (0..i64::try_from(count).unwrap()).collect();
+            let mut tree = vec![i64::MAX; count + 2];
+            tree[0] = i64::try_from(count).unwrap();
+            let mut expected = tree.clone();
+            expected[9..17].copy_from_slice(&sorted[..8]);
+            let mut next = 0;
+            fill_btree(&sorted, &mut tree, 1, blocks, &mut next);
+            assert_eq!(next, 8);
+            assert_eq!(tree, expected);
+        }
+    }
 }

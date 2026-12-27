@@ -163,21 +163,38 @@
 <p>Read the duration in nanoseconds and check the exit code.</p>
 <p>A cache hit records the original duration in seconds.</p>
 <p>The report omits command arguments and output.</p>
-<p>The runner writes the report after success or a reported task failure.</p>
-<p>A forced stop can prevent that final write.</p>
+<p>The runner writes an open record before starting work. It records each step in private scratch space.</p>
+<p>Use <code>prpl-task release-status</code> to see unfinished steps. Set <code>PRPL_TASK_REPORT</code> for a custom report path.</p>
+<p>A normal exit replaces the open record with completed spans. A forced stop leaves an incomplete report.</p>
+<p>Only send completed reports to the collector.</p>
 <p>The <code>verify-all</code>, <code>release</code> and <code>release-publish</code> tasks save reports in <code>target/delivery</code> by default.</p>
 <h2 id="4-compare-task-runners">4. Compare task runners</h2>
 <p>The <a href="../benchmarks.html#taskfile-bench">performance lab</a> shows median times from the <a href="../benchmarks/prpl_task/taskfile_bench.json">raw samples</a>.</p>
 <p>The comparison uses a stripped PRPL binary and the installed Go Task v3.42.1 binary on Linux x86-64.</p>
-<p>Each runner uses a separate directory. Both must list the same three tasks and produce all 16 worker messages.</p>
+<p>Each runner uses a separate directory. Both concurrent fixtures group output to keep worker lines intact. Both must list the same three tasks and produce all 16 worker messages.</p>
 <p>The cache test requires 50 initial outputs and no repeated work on a hit.</p>
 <p>Changing one file must rerun just its task. The next invocation must hit the cache again.</p>
 <p>Memory shows peak RSS from <code>/usr/bin/time -v</code>. It does not sum concurrent child processes.</p>
-<p>Other release checks shared this host. These measurements depend on machine load.</p>
+<p>These measurements depend on machine load.</p>
 <p>Run <code>python3 -B benchmarks/prpl_task/run_bench.py</code> with the candidate in <code>target/bin/prpl-task</code> and Go Task on PATH.</p>
 <h2 id="5-release-checks">5. Release checks</h2>
-<p>Run the complete local checks from clean main.</p>
+<p>Run <code>prpl-task release-doctor</code> to check host tools, the desktop session, rootless Docker and its prepared images.</p>
+<p>This check does not compile code. The complete run includes this check and both Rust mutation engines.</p>
+<p>Run it from clean main.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span>-task verify-all</code></pre></div>
+<p>After the preflight build, use <code>prpl-task release-plan</code> to preview the schedule.</p>
+<p>PRPL selects ready jobs. Jobs on one line can run together under the current resource limits.</p>
+<p>The preview shows rehearsal steps, distribution jobs and live publication order. It does not publish.</p>
+<p>Inspect the last local run from the project root.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span>-task release-status</code></pre></div>
+<p>Read each stage name, elapsed time and exit code. An open stage has no recorded finish.</p>
+<p>Set <code>PRPL_RELEASE_EVIDENCE</code> and <code>PRPL_TASK_REPORT</code> to inspect a specific run and its trace.</p>
+<p>In <code>checks.jsonl</code>, <code>elapsed_ns</code> measures this run and <code>seconds</code> records the original completed check when available.</p>
+<p>The <code>resources</code> fields show CPU milliseconds and Linux block input and output counts.</p>
+<p>These include the check process and children it waited for.</p>
+<p>A cache hit reports its own cost. The counters exclude work by separate services such as the Docker daemon.</p>
+<p>They cannot tell you how many bytes reached a specific drive.</p>
+<p>A status report cannot authorize publication. The release verifier checks the signed local evidence, source revision, policy and package bytes.</p>
 <p>A successful rehearsal records the exact candidate. Keep every check and measure testing separately.</p>
 <p>Only publish after approval for the release and temporary Pages worktree.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">PRPL_ALLOW_PAGES_WORKTREE=1 prpl-task release-publish <span class="tok-op">--sla</span> 120</code></pre></div>

@@ -34,6 +34,19 @@ fn offline_lock_binds_all_member_sources() {
     let after = roots();
     assert_ne!(before[2].source_sha256, after[2].source_sha256);
     assert_eq!(before[0], after[0]);
+    let dir_arg = dir.path().to_str().unwrap().to_owned();
+    let write = ["--offline".to_owned(), dir_arg.clone()];
+    let frozen = ["--offline".to_owned(), "--frozen".to_owned(), dir_arg];
+    assert_eq!(super::cmd_lock(&write), 0);
+    let path = dir.path().join("prpl.lock");
+    let bytes = std::fs::read_to_string(&path).unwrap();
+    let recorded = prpl_pkg::Lockfile::from_toml(&bytes, "prpl.lock").unwrap();
+    assert_eq!(recorded.root, after);
+    dir.write_prpl("money/lib.prpl", "fn value(): int { return 8 }\n");
+    assert_eq!(super::cmd_lock(&frozen), 3);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), bytes);
+    dir.write_prpl("money/lib.prpl", "fn value(): int { return 7 }\n");
+    assert_eq!(super::cmd_lock(&frozen), 0);
 }
 
 #[cfg(unix)]
@@ -45,9 +58,20 @@ fn unreadable_member_is_a_lock_diagnostic() {
     let source = dir.write_prpl("money/lib.prpl", "fn value(): int { return 7 }\n");
     let resolve = || resolve_local_lockfile(dir.path(), &manifest, true);
     let original = resolve().unwrap().0;
+    let args = [
+        "--offline".to_owned(),
+        dir.path().to_str().unwrap().to_owned(),
+    ];
+    assert_eq!(super::cmd_lock(&args), 0);
+    let path = dir.path().join("prpl.lock");
+    let before = fs::read(&path).unwrap();
     fs::set_permissions(&source, fs::Permissions::from_mode(0o000)).unwrap();
     let result = resolve();
+    let status = super::cmd_lock(&args);
     fs::set_permissions(&source, fs::Permissions::from_mode(0o600)).unwrap();
     assert_eq!(result.unwrap_err().code, "E033");
+    assert_eq!(status, 3);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert_eq!(super::cmd_lock(&args), 0);
     assert_eq!(resolve().unwrap().0, original);
 }

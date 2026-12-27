@@ -10,6 +10,7 @@ export const messages = {
   vmTrap: err => `WASM VM trap: ${errorText(err)}\n`,
   toolTrap: (command, err) => `WASM tool trap (${command}): ${errorText(err)}\n`,
   unknownCommand: command => `Unknown command: ${command}\n`,
+  commandFailure: err => `Command failed. Retry after checking the connection. ${errorText(err)}`,
   noOutput: "(no output)",
   lessonFilesUnavailable: "Could not load the lesson files.",
   projectOpened: file => `Opened ${file}. Press Run (Ctrl+Enter). JIT supports a subset of PRPL.`,

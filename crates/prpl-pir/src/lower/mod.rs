@@ -26,6 +26,7 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
 
 fn lower_resolved(program: &Program, checked: &CheckResult) -> PirModule {
     let mut ctx = LowerCtx {
+        custom_decorators: prpl_syntax::aliases::custom_decorators(program),
         checked,
         standard_receivers: prpl_syntax::aliases::standard_receivers(program),
         space: crate::array::MemorySpace::Host,
@@ -109,6 +110,7 @@ fn lower_resolved(program: &Program, checked: &CheckResult) -> PirModule {
 }
 
 pub(super) struct LowerCtx<'a> {
+    custom_decorators: BTreeSet<String>,
     standard_receivers: BTreeMap<&'a str, BTreeSet<prpl_syntax::Span>>,
     space: crate::array::MemorySpace,
     pub(super) checked: &'a CheckResult,

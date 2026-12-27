@@ -22,7 +22,10 @@ class PrplLspConnection {
     this.proc = spawn(this.serverPath, ["lsp"], { stdio: ["pipe", "pipe", "pipe"] });
     this.proc.stdout.on("data", (chunk) => this._onData(chunk));
     this.proc.stderr.on("data", (chunk) => this.output.append(chunk.toString("utf8")));
+    this.proc.stdin.on("error", (err) => this._fail(err));
+    this.proc.stdout.on("error", (err) => this._fail(err));
     this.proc.on("error", (err) => {
+      this._fail(err);
       this.output.appendLine(`[prpl-lsp] failed to start '${this.serverPath} lsp': ${err.message}`);
       vscode.window.showErrorMessage(
         messages.startFailed(this.serverPath)
@@ -30,8 +33,7 @@ class PrplLspConnection {
     });
     this.proc.on("exit", (code) => {
       this.output.appendLine(`[prpl-lsp] exited with code ${code}`);
-      for (const [, p] of this.pending) p.reject(new Error(messages.serverExited));
-      this.pending.clear();
+      this._fail(new Error(messages.serverExited));
     });
     return this.request("initialize", {
       processId: process.pid,
@@ -43,8 +45,17 @@ class PrplLspConnection {
     });
   }
 
+  _fail(error) {
+    this.failed = error;
+    for (const pending of this.pending.values()) pending.reject(error);
+    this.pending.clear();
+  }
+
   _send(msg) {
-    if (!this.proc || this.proc.killed || !this.proc.stdin.writable) return;
+    if (this.failed || !this.proc || this.proc.killed || !this.proc.stdin.writable) {
+      this._fail(this.failed || new Error(messages.serverExited));
+      return;
+    }
     const body = Buffer.from(JSON.stringify(msg), "utf8");
     const header = Buffer.from(`Content-Length: ${body.length}\r\n\r\n`, "ascii");
     this.proc.stdin.write(Buffer.concat([header, body]));
@@ -94,13 +105,21 @@ class PrplLspConnection {
     }
   }
 
-  stop() {
-    if (!this.proc) return;
+  async stop() {
+    const proc = this.proc;
+    if (!proc || proc.exitCode !== null) return;
+    const timeout = setTimeout(() => {
+      this._fail(new Error(messages.serverExited));
+      proc.kill();
+    }, 2000);
+    proc.once("exit", () => clearTimeout(timeout));
     try {
-      this.notify("exit", {});
-      this.proc.kill();
-    } catch (_) {
-      /* ignore */
+      await this.request("shutdown", null);
+      this.notify("exit", null);
+      proc.stdin.end();
+    } catch (error) {
+      this.output.appendLine(`[prpl-lsp] ${error.message}`);
+      proc.kill();
     }
     this.proc = null;
   }
@@ -175,6 +194,8 @@ async function activate(context) {
   conn = new PrplLspConnection(serverPath, level, output, (method, params) => {
     if (method === "textDocument/publishDiagnostics" && params?.uri) {
       const uri = vscode.Uri.parse(params.uri);
+      const doc = vscode.workspace.textDocuments.find(open => open.uri.toString() === params.uri);
+      if (!doc || (params.version !== undefined && params.version !== doc.version)) return;
       const list = (params.diagnostics || []).map((d) => {
         const sev =
           d.severity === 1
@@ -205,7 +226,9 @@ async function activate(context) {
   context.subscriptions.push(
     vscode.workspace.onDidOpenTextDocument(syncOpen),
     vscode.workspace.onDidSaveTextDocument((doc) => {
-      if (doc.uri.scheme === "file" && doc.languageId !== "prpl") {
+      if (doc.languageId === "prpl") {
+        conn.notify("textDocument/didSave", {textDocument: {uri: doc.uri.toString()}});
+      } else if (doc.uri.scheme === "file") {
         conn.notify("workspace/didChangeWatchedFiles", {changes: [{uri: doc.uri.toString(), type: 2}]});
       }
     }),
@@ -331,8 +354,9 @@ async function activate(context) {
           position: toLspPos(pos),
           newName,
         });
+        if (!wsEdit) return undefined;
         const edit = new vscode.WorkspaceEdit();
-        const changes = wsEdit?.changes || {};
+        const changes = wsEdit.changes;
         for (const [u, list] of Object.entries(changes)) {
           for (const ed of list) {
             edit.replace(vscode.Uri.parse(u), toVsRange(ed.range), ed.newText);
@@ -345,7 +369,7 @@ async function activate(context) {
 }
 
 function deactivate() {
-  if (conn) conn.stop();
+  return conn?.stop();
 }
 
 module.exports = { activate, deactivate };

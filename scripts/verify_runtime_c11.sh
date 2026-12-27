@@ -97,24 +97,7 @@ if command -v docker >/dev/null 2>&1 && docker image inspect "$toolchain_image" 
 
     echo "== P3 Gate [7/7]: Mull-16 C11 mutation testing (>=80% required) =="
     bash scripts/verify_embedded_mutations.sh
-    MULL_OUT="$(docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 -v "$ROOT:/workspace:ro" "$toolchain_image" bash -c '
-        set -euo pipefail
-        cd "$(mktemp -d)"
-        mkdir mull_rt
-        for f in prpl_owner prpl_tree prpl_slab prpl_mem prpl_sched prpl_otel; do
-            clang-16 -std=c11 -O1 -g -fsanitize=bounds -fsanitize-trap=bounds -fpass-plugin=/usr/lib/mull-ir-frontend-16 -I /workspace/runtime/c11 -c "/workspace/runtime/c11/${f}.c" -o "./mull_rt/${f}.o" 2>/dev/null
-        done
-        clang-16 -std=c11 -O1 -g -I /workspace/runtime/c11 -c /workspace/runtime/c11/prpl_sandbox_linux.c -o ./mull_rt/prpl_sandbox_linux.o
-        clang-16 -std=c11 -O1 -g -I /workspace/runtime/c11 -c /workspace/runtime/c11/test_runtime.c -o ./mull_rt/test_runtime.o
-        clang-16 ./mull_rt/*.o -lm -lpthread -o ./mull_rt/test_rt_mull
-        mull-runner --workers=4 ./mull_rt/test_rt_mull 2>&1 || true
-    ')"
-    SCORE="$(printf '%s\n' "$MULL_OUT" | sed -n 's/.*Mutation score: \([0-9]*\)%.*/\1/p' | tail -n 1)"
-    echo "Mull-16 mutation score on libprpl_rt: ${SCORE:-0}%"
-    if [[ -z "$SCORE" || "$SCORE" -lt 80 ]]; then
-        echo "ERROR: Mull-16 mutation score (${SCORE:-0}%) is below required 80% threshold." >&2
-        exit 1
-    fi
+    bash scripts/verify_runtime_mutations.sh
 else
     echo "ERROR: ${toolchain_image} image not found for CBMC + Mull-16 verification." >&2
     exit 1

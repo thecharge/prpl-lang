@@ -108,7 +108,10 @@ try {
   await page.goto(url + "/guides/stdlib-reference.html");
   const entries = await page.locator("main h3[id]").evaluateAll(nodes => nodes.map(h => h.id));
   assert.ok(entries.includes("print"));
-  assert.deepEqual(links, entries);
+  const modules = await page.locator("main h4[id]").evaluateAll(nodes => nodes.map(h => h.id));
+  assert.ok(modules.includes("std-csv") && modules.includes("std-math"));
+  assert.equal(new Set(links).size, links.length);
+  assert.deepEqual(links, [...entries, ...modules]);
   await page.goto(url + "/docs.html");
   await page.locator('main a[href="ide/#project=starter"]').click();
   await page.waitForFunction(() => document.querySelector("#output").textContent.includes("Hello, PRPL!"));

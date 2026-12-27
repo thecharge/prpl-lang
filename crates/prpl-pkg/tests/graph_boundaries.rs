@@ -71,6 +71,10 @@ tree_sha256 = "{digest}"
         ),
     );
     assert!(codes(&ws, "print(1)").is_empty());
+    std::fs::rename(ws.path().join("lib"), ws.path().join("missing")).unwrap();
+    assert_eq!(codes(&ws, "print(1)"), ["E033"]);
+    std::fs::rename(ws.path().join("missing"), ws.path().join("lib")).unwrap();
+    assert!(codes(&ws, "print(1)").is_empty());
     ws.write_prpl(file, "export let answer = 2");
     assert_eq!(codes(&ws, "print(1)"), ["E033"]);
     ws.write_prpl(file, "export let answer = 1");

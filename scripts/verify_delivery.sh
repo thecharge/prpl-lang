@@ -12,9 +12,15 @@ source "$ROOT/scripts/delivery_evidence.sh"
 delivery_head="$(delivery_revision)"
 python3 -B tests/hooks/test_fuzz_gate.py
 python3 -B tests/hooks/test_pipeline.py
+python3 -B tests/hooks/test_release_base.py
+python3 -B tests/hooks/test_release_oracle.py
+python3 -B tests/hooks/test_release_graph.py
 python3 -B tests/hooks/test_mutation_scheduling.py
 python3 -B tests/hooks/test_mutation_packages.py
 python3 -B tests/hooks/test_mutation_bundles.py
+python3 -B tests/hooks/test_mutation_schemata.py
+python3 -B tests/hooks/test_mutation_build.py
+python3 -B tests/hooks/test_mutation_replay.py
 python3 -B tests/hooks/test_mutation_history.py
 python3 -B tests/hooks/test_qualification.py
 python3 -B tests/hooks/test_distribution_reuse.py
@@ -60,6 +66,10 @@ else
 fi
 check_candidate_identity "$candidate"
 candidate="$(realpath "$candidate")"
+python3 -B scripts/stage_cache.py run --stage runtime-mutations --compiler "$candidate" \
+    --inputs scripts/c_runtime_mutations.py scripts/arm_runtime_mutations.py scripts/toolchain_cache.py scripts/runtime_mutations.prpl crates/prpl-backend-c11 \
+    --outputs target/delivery/runtime-mutations.json -- env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 \
+    bash scripts/packaged_task.sh gate-runtime-bundles
 command -v vale >/dev/null
 openspec validate --all --strict
 PRPL_NO_CACHE=1 python3 -B tests/hooks/test_alpha8_baseline.py
@@ -83,6 +93,7 @@ python3 -B tests/hooks/test_iso_registry.py "$candidate"
 python3 -B tests/hooks/test_clock.py "$candidate"
 python3 -B tests/hooks/test_host_outputs.py "$candidate"
 python3 -B tests/hooks/test_host_install.py
+python3 -B tests/hooks/test_release_prerequisites.py "$(dirname "$candidate")/prpl-task"
 python3 -B tests/hooks/test_task_delivery.py "$(dirname "$candidate")/prpl-task"
 bash scripts/verify_buffers.sh "$candidate"
 bash scripts/verify_agent_workspace.sh "$candidate"
@@ -264,11 +275,7 @@ python3 -B benchmarks/http_ping/test_async_slowloris.py "$candidate"
 python3 -B benchmarks/http_ping/test_true_async_fiber.py "$candidate"
 python3 -B scripts/stage_cache.py run --stage security-stride --compiler "$candidate" \
     --inputs security/stride.toml tests/security crates/prpl-check crates/prpl-vm crates/prpl-backend-c11 -- \
-    bash -euo pipefail -c '
-        PRPL_BIN="$1" python3 -B tests/security/run_stride_suite.py
-        python3 -B tests/security/test_controls.py
-        PRPL_BIN="$1" python3 -B tests/security/test_ide_hardening.py
-    ' _ "$candidate"
+    env PRPL_BIN="$candidate" bash scripts/packaged_task.sh gate-security-delivery
 python3 -B cluster/test_worker_config.py
 python3 -B benchmarks/http_ping/test_cleanup.py
 
@@ -294,7 +301,7 @@ python3 -B scripts/stage_cache.py run --stage coverage --compiler "$candidate" -
     scripts/verify_core_coverage.sh
 tooling/standards/run.sh tests/hooks/test_editor_mutations.py
 python3 -B scripts/stage_cache.py run --stage stryker-web \
-    --inputs web/app.js web/commands.js web/messages.js web/monaco-lsp.js web/telemetry.js web/wasm-bridge.js web/test_web.mjs web/package.json web/stryker.config.json -- \
+    --inputs web/app.js web/commands.js web/messages.js web/monaco-lsp.js web/telemetry.js web/wasm-bridge.js web/test_web.mjs web/package.json web/stryker.config.mjs web/index.html web/prpl-worker.js web/pkg web/package-lock.json -- \
     npm --prefix web run mutate
 node --test web/test_web.mjs
 node web/test_operator_tables.mjs
@@ -305,6 +312,7 @@ node web/test_package_policy.mjs
 PRPL_NO_CACHE=1 node web/test_scalar_math.mjs "$candidate"
 python3 -B tests/hooks/test_math_evidence.py
 node web/test_math_results.mjs
+node web/test_language_comparison.mjs
 python3 -B tests/hooks/test_demand_results.py
 node web/test_demand.mjs
 node web/test_array_shapes.mjs

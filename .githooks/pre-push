@@ -46,7 +46,7 @@ fi
 # for this exact commit instead of re-running the duplicate delivery suite.
 if [[ -n "${PRPL_RELEASE_ID:-}" && -n "${PRPL_RELEASE_VERIFIED_VERSION:-}" && -f "$ROOT/Cargo.toml" ]]; then
     python3 -B "$ROOT/scripts/distribution_reuse.py" verify "$PRPL_RELEASE_VERIFIED_VERSION"
-    echo "Verified authenticated 11-stage release rehearsal for ${proposed:-$(git rev-parse HEAD)}."
+    echo "Verified authenticated release rehearsal for ${proposed:-$(git rev-parse HEAD)}."
     exit 0
 fi
 

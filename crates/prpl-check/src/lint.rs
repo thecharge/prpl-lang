@@ -59,6 +59,7 @@ fn collect_fn_info(
     fn_params: &mut BTreeMap<String, Vec<String>>,
     impure_fns: &mut BTreeSet<String>,
 ) {
+    let mut callers = BTreeMap::<String, Vec<&str>>::new();
     for item in &program.items {
         if let Some(fd) = unwrap_fn_decl(item) {
             let names: Vec<String> = fd
@@ -70,8 +71,17 @@ fn collect_fn_info(
                 })
                 .collect();
             fn_params.insert(fd.name.clone(), names);
-            if body_calls_impure(&fd.body.stmts, &BTreeSet::new()).is_some() {
-                impure_fns.insert(fd.name.clone());
+            for (callee, _) in calls(&fd.body.stmts) {
+                callers.entry(callee).or_default().push(&fd.name);
+            }
+        }
+    }
+    // Propagate known effects back to callers independently of declaration order.
+    let mut pending = IMPURE_CALLEES.to_vec();
+    while let Some(callee) = pending.pop() {
+        for &caller in callers.get(callee).into_iter().flatten() {
+            if impure_fns.insert(caller.to_owned()) {
+                pending.push(caller);
             }
         }
     }
@@ -93,8 +103,18 @@ fn check_item(
     diags: &mut Vec<Diagnostic>,
 ) {
     match item {
-        Item::FnDecl(fd) => check_fn(fd, file, fn_params, impure_fns, diags),
-        Item::Export { item: inner, .. } => check_item(inner, file, fn_params, impure_fns, diags),
+        Item::FnDecl(fd) => check_fn(fd, &[], file, fn_params, impure_fns, diags),
+        Item::Export {
+            item: inner,
+            decorators,
+            ..
+        } => {
+            if let Item::FnDecl(fd) = inner.as_ref() {
+                check_fn(fd, decorators, file, fn_params, impure_fns, diags);
+            } else {
+                check_item(inner, file, fn_params, impure_fns, diags);
+            }
+        }
         Item::Stmt(stmt) => check_stmt_lints(stmt, file, fn_params, diags),
         _ => {}
     }
@@ -102,13 +122,16 @@ fn check_item(
 
 fn check_fn(
     fd: &FnDecl,
+    outer: &[Decorator],
     file: &str,
     fn_params: &BTreeMap<String, Vec<String>>,
     impure_fns: &BTreeSet<String>,
     diags: &mut Vec<Diagnostic>,
 ) {
-    let has_hot = fd.decorators.iter().any(|d| d.name == "hot");
-    let has_cold = fd.decorators.iter().any(|d| d.name == "cold");
+    let markers = outer.iter().chain(&fd.decorators);
+    let has = |name| markers.clone().any(|d| d.name == name);
+    let has_hot = has("hot");
+    let has_cold = has("cold");
     if has_hot && has_cold {
         diags.push(prpl_diag::checking::invalid_compiler_marker(
             file,
@@ -117,17 +140,17 @@ fn check_fn(
             "function cannot carry both `@hot` and `@cold`",
         ));
     }
-    for dec in &fd.decorators {
+    for dec in markers.clone() {
         check_marker_args(dec, file, diags);
     }
-    if fd.decorators.iter().any(|d| d.name == "pure")
+    if has("pure")
         && let Some((callee, line)) = body_calls_impure(&fd.body.stmts, impure_fns)
     {
         diags.push(prpl_diag::checking::impure_in_pure(
             file, line, &fd.name, &callee,
         ));
     }
-    if fd.decorators.iter().any(|d| d.name == "const_eval")
+    if has("const_eval")
         && let Some((callee, line)) = body_calls_impure(&fd.body.stmts, impure_fns)
     {
         diags.push(prpl_diag::checking::invalid_compiler_marker(
@@ -172,72 +195,30 @@ fn check_marker_args(dec: &Decorator, file: &str, diags: &mut Vec<Diagnostic>) {
     }
 }
 
-fn body_calls_impure(stmts: &[Stmt], impure_fns: &BTreeSet<String>) -> Option<(String, usize)> {
-    for stmt in stmts {
-        if let Some(hit) = stmt_calls_impure(stmt, impure_fns) {
-            return Some(hit);
-        }
-    }
-    None
-}
-
-fn stmt_calls_impure(stmt: &Stmt, impure_fns: &BTreeSet<String>) -> Option<(String, usize)> {
-    match stmt {
-        Stmt::Let { value, line, .. }
-        | Stmt::Assign { value, line, .. }
-        | Stmt::Expr { expr: value, line } => expr_calls_impure(value, *line, impure_fns),
-        Stmt::Return {
-            value: Some(e),
-            line,
-        }
-        | Stmt::Yield { value: e, line } => expr_calls_impure(e, *line, impure_fns),
-        Stmt::If {
-            cond,
-            then_block,
-            else_branch,
-            line,
-        } => expr_calls_impure(cond, *line, impure_fns)
-            .or_else(|| body_calls_impure(&then_block.stmts, impure_fns))
-            .or_else(|| {
-                else_branch
-                    .as_ref()
-                    .and_then(|eb| else_calls_impure(eb, impure_fns))
-            }),
-        _ => None,
-    }
-}
-
-fn else_calls_impure(eb: &ElseBranch, impure_fns: &BTreeSet<String>) -> Option<(String, usize)> {
-    match eb {
-        ElseBranch::Block(block) => body_calls_impure(&block.stmts, impure_fns),
-        ElseBranch::ElseIf(stmt) => stmt_calls_impure(stmt, impure_fns),
-    }
-}
-
-fn expr_calls_impure(
-    expr: &Expr,
-    line: usize,
-    impure_fns: &BTreeSet<String>,
-) -> Option<(String, usize)> {
-    match expr {
-        Expr::Call { callee, args, .. } => {
-            if let Some(name) = crate::compliance::callee_dotted_name(callee)
-                && (IMPURE_CALLEES.contains(&name.as_str()) || impure_fns.contains(&name))
+fn calls(stmts: &[Stmt]) -> Vec<(String, usize)> {
+    use prpl_syntax::AstVisitor;
+    struct Calls(Vec<(String, usize)>);
+    impl AstVisitor for Calls {
+        fn visit_expr(&mut self, expr: &Expr) {
+            if let Expr::Call { callee, line, .. } = expr
+                && let Some(name) = crate::compliance::callee_dotted_name(callee)
             {
-                return Some((name, line));
+                self.0.push((name, *line));
             }
-            for (_, arg) in args {
-                if let Some(hit) = expr_calls_impure(arg, line, impure_fns) {
-                    return Some(hit);
-                }
-            }
-            None
+            prpl_syntax::walk_expr(self, expr);
         }
-        Expr::Binary { left, right, .. } => expr_calls_impure(left, line, impure_fns)
-            .or_else(|| expr_calls_impure(right, line, impure_fns)),
-        Expr::Unary { expr: inner, .. } => expr_calls_impure(inner, line, impure_fns),
-        _ => None,
     }
+    let mut calls = Calls(Vec::new());
+    for stmt in stmts {
+        calls.visit_stmt(stmt);
+    }
+    calls.0
+}
+
+fn body_calls_impure(stmts: &[Stmt], impure_fns: &BTreeSet<String>) -> Option<(String, usize)> {
+    calls(stmts)
+        .into_iter()
+        .find(|(name, _)| IMPURE_CALLEES.contains(&name.as_str()) || impure_fns.contains(name))
 }
 
 fn check_stmt_lints(
@@ -317,6 +298,25 @@ fn check_expr_crossed(
 mod tests {
     use super::*;
     use prpl_syntax::parse;
+
+    #[test]
+    fn exported_markers_and_transitive_effects() {
+        let body = "export fn tested(): int { return middle() }\nfn middle(): int { return leaf() }\nfn leaf(): int { print(1)\n return 1 }";
+        for marker in ["@verify()", "@verify(true, true, true)", "@pure"] {
+            let parsed = parse(&format!("{marker}\n{body}"), "test.prpl");
+            assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+            let errors = check_markers_and_lint(&parsed.program, "test.prpl");
+            assert_eq!(errors.len(), 1, "{marker}: {errors:?}");
+            assert_eq!(errors[0].code, "E014");
+        }
+        let good = format!(
+            "@pure\n@verify(result == 1)\n{}",
+            body.replace("print(1)", "")
+        );
+        let parsed = parse(&good, "test.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        assert!(check_markers_and_lint(&parsed.program, "test.prpl").is_empty());
+    }
 
     #[test]
     fn pure_marker_rejects_io_and_recovers() {

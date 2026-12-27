@@ -145,7 +145,13 @@
 <h2 id="workspace-and-multi-file-discovery">Workspace and Multi-File Discovery</h2>
 <p>Open your package folder and a PRPL file.</p>
 <p>Request completion after a typed row and a dot to see its fields.</p>
-<p>Open the defining file when navigating between open documents.</p>
+<p>Save a type definition to refresh diagnostics in other open files from the same package.</p>
+<p>For an immutable binding, apply the E003 quick fix. It adds <code>mut</code> and keeps the original value.</p>
+<p>Rename checks the selected binding. It declines ambiguous edits and names that would capture another binding.</p>
+<p>The server uses full document updates with UTF-16 columns. It ignores late versions and ranged updates.</p>
+<p>VS Code starts at level 2. The CLI defaults to level 1 when the package omits its level.</p>
+<p>Set <code>prpl.level</code> in VS Code to match your package or the CLI flag <code>--level</code>.</p>
+<p>Hovering over <code>Eytzinger</code> in a comment displays the embedded search lesson, even outside the project.</p>
 <h2 id="visual-studio-code-lsp-dap-debugging">Visual Studio Code (LSP + DAP Debugging)</h2>
 <p>Link the zero-dependency extension folder into VS Code and reload the window.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">ln <span class="tok-op">-s</span> &quot;$PWD/editors/vscode-prpl&quot; &quot;$HOME/.vscode/extensions/prpl-lang&quot;</code></pre></div>

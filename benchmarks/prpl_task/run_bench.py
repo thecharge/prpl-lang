@@ -57,7 +57,7 @@ def measure_cmd(cmd: list[str], cwd: Path, expected: list[str], runs: int = 15, 
 def make_b2_taskfile(work: Path) -> Path:
     data = work / "data"
     data.mkdir(exist_ok=True)
-    lines = ["version: '3'", "method: checksum", "tasks:", "  all:", "    desc: Checksum 50 tasks", "    deps:"]
+    lines = ["version: '3'", "output: group", "method: checksum", "tasks:", "  all:", "    desc: Checksum 50 tasks", "    deps:"]
     for i in range(50):
         (data / f"f{i}.txt").write_text(f"payload-{i}\n" * 64, encoding="utf-8")
         lines.append(f"      - t{i}")
@@ -69,7 +69,8 @@ def make_b2_taskfile(work: Path) -> Path:
 
 
 def make_b3_taskfile(work: Path) -> Path:
-    lines = ["version: '3'", "method: none", "tasks:", "  fanout:", "    desc: 16-way parallel DAG", "    deps:"]
+    # Keep each worker's line intact while dependencies run concurrently.
+    lines = ["version: '3'", "output: group", "method: none", "tasks:", "  fanout:", "    desc: 16-way parallel DAG", "    deps:"]
     for i in range(16):
         lines.append(f"      - w{i}")
     for i in range(16):

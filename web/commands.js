@@ -22,6 +22,7 @@ function options(state, extra) {
   return {
     fileName: state.activeFile,
     files: state.files,
+    revision: state.revision,
     level: Number(element("#level").value || 2),
     tier: element("#tier").value,
     coverage: Boolean(extra.coverage),
@@ -54,6 +55,10 @@ function nativePayload(cmd, opts, source) {
 }
 
 export function createCommandRunner({state, fileUri, postNativeApi, renderFileTree, showPanel}) {
+  function current(opts) {
+    return opts.files === state.files && opts.revision === state.revision;
+  }
+
   function syncWrittenFiles(written) {
     if (!written) return;
     for (const [name, content] of Object.entries(written)) {
@@ -74,6 +79,7 @@ export function createCommandRunner({state, fileUri, postNativeApi, renderFileTr
     const start = performance.now();
     const tool = nativeTools.has(cmd) ? cmd : "tool";
     const res = await postNativeApi(`/api/${tool}`, nativePayload(cmd, opts, source));
+    if (!current(opts)) return;
     let label = cmd;
     let details = messages.nativeExit(res.exit_code);
     let output = commandOutput(res);
@@ -111,6 +117,7 @@ export function createCommandRunner({state, fileUri, postNativeApi, renderFileTr
       ? {fileName, files, level, treeShake: element("#tree-shake").checked, optimize: element("#optimize").checked}
       : {fileName, files, level, ...executionOptions()};
     const res = await runInWorker(jit ? "jit" : "vm", {source, options});
+    if (!current(opts)) return;
     if (jit) element("#wat-view").textContent = res.wat || res.stderr || messages.noWat;
     else {
       syncWrittenFiles(res.written_files);
@@ -126,6 +133,7 @@ export function createCommandRunner({state, fileUri, postNativeApi, renderFileTr
 
   async function browserTool(cmd, opts, source) {
     const res = await runInWorker("tool", {cmd, source, options: opts});
+    if (!current(opts)) return;
     applyEdits(cmd, opts.fileName, res, res.count > 0);
     const code = res.exit_code ?? 0;
     const label = opts.coverage ? "test --coverage" : cmd;
@@ -137,14 +145,19 @@ export function createCommandRunner({state, fileUri, postNativeApi, renderFileTr
     if (active !== "otel" && active !== "wat" && active !== "problems") showPanel("output");
   }
 
-  return async function runCommand(cmd, extra = {}) {
-    if (cmd === "ast") return showPanel("ast");
-    if (document.body.classList.contains("busy")) return;
-    if (!state.activeFile) return;
+  function commandOptions(cmd, extra) {
     const opts = options(state, extra);
     if (cmd === "run" && !state.nativeApi && opts.fileName.endsWith(".prpl")) {
       opts.fileName = runTarget(state.currentProject, opts.fileName)?.entry ?? opts.fileName;
     }
+    return opts;
+  }
+
+  return async function runCommand(cmd, extra = {}) {
+    if (cmd === "ast") return showPanel("ast");
+    if (document.body.classList.contains("busy")) return;
+    if (!state.activeFile) return;
+    const opts = commandOptions(cmd, extra);
     const source = state.files[opts.fileName] || "";
     const engine = element("#engine").value;
     const native = engine === "native" && state.nativeApi;
@@ -156,6 +169,11 @@ export function createCommandRunner({state, fileUri, postNativeApi, renderFileTr
       else if (cmd === "run") await browserRun(engine, opts, source);
       else await browserTool(cmd, opts, source);
       showOutputIfIdle();
+    } catch (error) {
+      if (current(opts)) {
+        appendOutput(messages.commandHeader(cmd, opts.fileName, "error"), messages.commandFailure(error), "err");
+        showPanel("output");
+      }
     } finally {
       document.body.classList.remove("busy");
       if (stop) stop.hidden = true;

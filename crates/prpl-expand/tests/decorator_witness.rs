@@ -78,3 +78,22 @@ fn expand_unresolved_aliases_before_import_rewriting() {
     assert_eq!(result.diags[0].code, "E015");
     assert!(result.diags[0].message.contains("disk.exists"));
 }
+
+#[test]
+fn backend_lowering_preserves_a_user_defined_retry_even_on_fallible_functions() {
+    use prpl_expand::decorators::lower_retries;
+    let target = "@idempotent\n@retry\nfn fetch(x: int): int or HttpError { return x }\n";
+    let declaration = "@decorator\nfn retry(f: fn(int): int): fn(int): int { return f }\n";
+    let custom = parse(&format!("{target}{declaration}"), "custom.prpl");
+    assert!(custom.diags.is_empty(), "{:?}", custom.diags);
+    assert_eq!(lower_retries(&custom.program).as_ref(), &custom.program);
+
+    let builtin = parse(target, "builtin.prpl");
+    assert!(builtin.diags.is_empty(), "{:?}", builtin.diags);
+    let lowered = lower_retries(&builtin.program);
+    assert_eq!(lowered.items.len(), 2);
+    let Item::FnDecl(wrapper) = &lowered.items[0] else {
+        panic!("missing retry wrapper");
+    };
+    assert!(wrapper.decorators.iter().all(|d| d.name != "retry"));
+}

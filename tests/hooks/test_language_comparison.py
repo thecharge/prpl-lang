@@ -1,6 +1,8 @@
 """Verify the actual release comparison and all published charts against raw samples."""
 
+from copy import deepcopy
 import hashlib
+from html import escape
 import json
 import math
 from pathlib import Path
@@ -74,19 +76,74 @@ class Comparison(unittest.TestCase):
         self.assertEqual(timing.count("Baseline (ms)"), 6)
         self.assertEqual(timing.count("Optimized (ms)"), 6)
         self.assertNotIn("#", timing.split("W4 ·")[1].split("</table>")[0])
-        first = timing.split("</tr>")[1]
-        self.assertIn("#1 PRPL", first)
-        self.assertIn("4882.801", first)
-        self.assertIn("71.164", first)
         self.assertEqual(tables.measurements(self.data, True).count("Optimized (MiB)"), 2)
         builds = tables.builds(self.data)
         self.assertEqual(builds.count("Repeat (ms)"), 6)
-        self.assertEqual(builds.count('<th scope="row">'), 84)
-        self.assertIn(tables.SOURCE, (ROOT / "site/benchmarks/lang-bench-360/VISUALIZATIONS/report.html").read_text())
+        self.assertEqual(builds.count('<th scope="row">'), 2 * len(self.data["toolchains"]) * len(tables.TITLES))
+        self.assertIn(tables.source_url(self.data), (ROOT / "site/benchmarks/lang-bench-360/VISUALIZATIONS/report.html").read_text())
         pair = next(iter(self.data["workloads"]["w1_ingest"].values()))
         for value in (None, float("nan"), 0, False, -1):
             with self.assertRaises(ValueError):
                 tables.check_measurements(dict(pair["optimized"], incr_compile_ms=value))
+
+    def test_timing_notes_follow_samples_and_worker_evidence(self):
+        data = deepcopy(self.data)
+        signal = data["workloads"]["w2_signal"]["prpl"]["optimized"]
+        signal["samples_ms"] = [10.125, 19.875] + [16.0] * 8
+        timing = tables.measurements(data)
+        self.assertIn("10 runs · 10.125–19.875 ms", timing)
+        self.assertIn("Rank compares medians in this run", timing)
+        self.assertIn("started eight workers", timing)
+        self.assertNotIn("timing-note", tables.measurements(data, True))
+        del data["workloads"]["w4_concurrent"]["prpl"]["baseline"]["worker_ids"]
+        self.assertNotIn("started eight workers", tables.measurements(data))
+
+    def test_source_links(self):
+        version = self.data["toolchains"]["prpl"]["compiler"].split()[1]
+        method = (ROOT / "site/benchmarks/lang-bench-360/METHODOLOGY.md").read_text()
+        for path in (site.ROSTER, *(site.BENCH_DIR / "harness" / p for p in
+                    ("bench_runner.py", "reference.py", "historical_estimates.json"))):
+            self.assertIn(f"/blob/v{version}/{path})", method)
+        sample = deepcopy(self.data)
+        sample["toolchains"]["prpl"]["compiler"] = "prpl 2.0.0-rc.3"
+        self.assertIn("/tree/v2.0.0-rc.3/", tables.source_url(sample))
+        sample["toolchains"]["prpl"]["compiler"] += "/main"
+        with self.assertRaises(ValueError):
+            tables.source_url(sample)
+
+    def assert_rows(self, data, memory):
+        rendered = tables.measurements(data, memory)
+        work = ("w1_ingest", "w5_edge") if memory else tuple(tables.TITLES)
+        for key, block in zip(work, rendered.split("<tbody>")[1:], strict=True):
+            rows = block.split("</tbody>")[0].split("</tr>")[:-1]
+            pairs = data["workloads"][key]
+            def values(name):
+                for phase in ("baseline", "optimized"):
+                    sample = pairs[name][phase]
+                    yield sample["peak_rss_kib"] / 1024 if memory else round(statistics.median(sample["samples_ms"]), 3)
+            ranked = key != "w4_concurrent"
+            expected = sorted(pairs, key=lambda name: list(values(name))[1] if ranked else name)
+            scores = {name: list(values(name))[1] for name in expected}
+            for name, row in zip(expected, rows, strict=True):
+                i = 1 + sum(value < scores[name] for value in scores.values())
+                prefix = f"#{i} " if ranked else ""
+                self.assertIn(f'>{prefix}{escape(data["toolchains"][name]["name"])}</th>', row)
+                self.assertEqual(" winner" in row, i == 1 and ranked)
+                cells = "".join(f"<td>{value:.2f}</td>" if memory else f"<td>{value:.3f}</td>" for value in values(name))
+                self.assertTrue(row.endswith(cells), row)
+
+    def test_table_tracks_changed_winner_and_ties(self):
+        for memory in (False, True):
+            self.assert_rows(self.data, memory)
+        changed = deepcopy(self.data)
+        pairs = changed["workloads"]["w1_ingest"]
+        first, second = sorted(pairs, key=lambda k: pairs[k]["optimized"]["median_ms"])[:2]
+        for ms in (pairs[first]["optimized"]["median_ms"] / 2, pairs[first]["optimized"]["median_ms"]):
+            item = pairs[second]["optimized"]
+            item["median_ms"] = round(ms, 3)
+            item["samples_ms"] = [ms] * item["runs"]
+            self.assert_rows(changed, False)
+        self.assert_rows(self.data, False)
 
     def test_pages(self):
         images = render(self.data)

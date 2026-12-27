@@ -76,17 +76,22 @@ fn generated_effects_match_the_vm_and_compiled_programs() {
     let path = std::env::var_os(prpl_constants::env::BIN)
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_prpl").into());
     let cli = PathBuf::from(path).canonicalize().unwrap();
-    let mut failures = Vec::new();
+    let mut jobs = Vec::new();
     for family in 0..FAMILIES {
         for [a, b, op] in [[7, 0, 0], [4, 2, 1], [9, 1, 2], [0, 6, 3]] {
             let seed = [family, a, b, op];
             for optimize in [false, true] {
-                if std::panic::catch_unwind(|| compare(&cli, &seed, optimize)).is_err() {
-                    failures.push((seed, optimize));
-                }
+                jobs.push((seed, optimize));
             }
         }
     }
+    let results = prpl_test_support::case_pool::collect(jobs.len(), |idx| {
+        let (seed, optimize) = jobs[idx];
+        std::panic::catch_unwind(|| compare(&cli, &seed, optimize))
+            .err()
+            .map(|_| (seed, optimize))
+    });
+    let failures = results.into_iter().flatten().collect::<Vec<_>>();
     assert!(
         failures.is_empty(),
         "Reproduce the following seeds and optimization flags: {failures:?}"

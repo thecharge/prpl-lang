@@ -12,7 +12,10 @@ let readyPromise = null;
 
 async function ensureInit() {
   if (!readyPromise) {
-    readyPromise = initPrplWasm();
+    readyPromise = initPrplWasm().catch(error => {
+      readyPromise = null;
+      throw error;
+    });
   }
   await readyPromise;
 }

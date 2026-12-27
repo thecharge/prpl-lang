@@ -53,7 +53,7 @@ fn compare_files(path: &std::path::Path) {
         let mut memory = VmConfig::default();
         memory.virtual_files.insert("data.txt".into(), input.into());
         for config in [&disk, &memory] {
-            for (part, count) in [(0, 0), (2, 2), (-1, 2), (0, -1)] {
+            for (part, count) in [(0, 0), (1, 0), (2, 2), (3, 2), (-1, 2), (0, -1)] {
                 check_partition(config, part, count, "");
             }
             assert_eq!(expected.len(), usize::try_from(total).unwrap());

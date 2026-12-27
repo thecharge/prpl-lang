@@ -1,0 +1,31 @@
+// Both samples come from the same host monotonic clock across build processes.
+use `std/fs`
+use `std/json`
+
+@span(`release.packaging.time`)
+export fn main() {
+    let start = int(env(`PRPL_PACKAGE_STARTED_NS`) or ``) or exit `missing packaging start`
+    let end = int(env(`PRPL_PACKAGE_ENDED_NS`) or ``) or exit `missing packaging end`
+    let revision = env(`PRPL_PACKAGE_COMMIT`) or exit `missing revision`
+    let compiler = env(`PRPL_COMPILER_SHA256`) or exit `missing compiler`
+    let folder = env(`PRPL_PACKAGE_FOLDER`) or exit `missing report folder`
+    let path = fs.safe_path(folder, `packaging-{revision}.json`) or exit `invalid packaging path`
+    assert(start >= 0 && end > start, `invalid packaging duration`)
+    assert(revision.len == 40 && compiler.len == 64, `invalid packaging identity`)
+    let reference = 826238167216
+    let elapsed = end - start
+    let passed = elapsed <= div(reference * 3, 5)
+    let report = {
+        commit: revision,
+        sha256: compiler,
+        elapsed_ns: elapsed,
+        elapsed_seconds: float(elapsed) / 1000000000.0,
+        reference_seconds: float(reference) / 1000000000.0,
+        improvement: 1.0 - float(elapsed) / float(reference),
+        passed: passed,
+    }
+    let body = json.format(report)
+    write(path, body + `\n`, `atomic`) or exit `cannot write packaging report`
+    print(body)
+    assert(passed, `packaging did not improve by 40 percent`)
+}

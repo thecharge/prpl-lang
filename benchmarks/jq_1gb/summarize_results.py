@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import platform
 import re
@@ -71,8 +72,9 @@ def linked_worker_peak(rpc_spans, exec_spans):
             matched_links += 1
         rss = int(ws.get("attributes", {}).get("rss_peak_bytes", 0))
         worker_peak_rss = max(rss, worker_peak_rss)
-    if matched_links == 0:
-        raise SystemExit("ERROR: zero parent->child span_id links between coord and worker!")
+    linked = {str(span["parent_span_id"]) for span in exec_spans}
+    if linked != coord_id_set or matched_links != len(exec_spans) or len(exec_spans) != len(rpc_spans):
+        raise SystemExit("ERROR: incomplete parent and worker trace links")
 
     return trace_id, worker_peak_rss
 
@@ -108,9 +110,18 @@ def sample_waterfall(
     return trace_id, worker_peak_rss, selected
 
 
+def cgroup_evidence(path):
+    rows = [line.split()[1:] for line in path.read_text().splitlines() if line.startswith("CGROUP ")]
+    if rows != [["14680064", "0", "0", "1", "137"]]:
+        raise ValueError("Missing or incorrect cgroup OOM evidence")
+    keys = ("memory_max", "swap_max", "oom_kill_before", "oom_kill_after", "exit")
+    return dict(zip(keys, map(int, rows[0]), strict=True))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--meta", required=True)
+    ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--prpl-local-out", required=True)
     ap.add_argument("--prpl-local-wall-ms", type=int, required=True)
     ap.add_argument("--prpl-dist-out", required=True)
@@ -119,6 +130,7 @@ def main() -> int:
     ap.add_argument("--worker-spans", required=True)
     ap.add_argument("--local-spans", required=True)
     ap.add_argument("--jq-dom-rc", type=int, required=True)
+    ap.add_argument("--jq-dom-events", type=Path, required=True)
     ap.add_argument("--jq-dom-wall-ms", type=int, required=True)
     ap.add_argument("--jq-ndjson-vals", required=True)
     ap.add_argument("--jq-ndjson-time", required=True)
@@ -131,6 +143,8 @@ def main() -> int:
     args = ap.parse_args()
 
     meta = json.loads(Path(args.meta).read_text(encoding="utf-8"))
+    with args.data.open("rb") as stream:
+        dataset_digest = hashlib.file_digest(stream, "sha256").hexdigest()
     dataset_bytes = int(meta["bytes"])
     dataset_mb = dataset_bytes / (1024.0 * 1024.0)
     expected_matches = int(meta["expected_matches"])
@@ -140,6 +154,9 @@ def main() -> int:
     dist = parse_prpl_out(Path(args.prpl_dist_out))
     local_m = local["metrics"]
     dist_m = dist["metrics"]
+    for mode, counts in (("local", local_m), ("distributed", dist_m)):
+        if counts["bytes"] != dataset_bytes or counts["lines"] != int(meta["lines"]):
+            raise ValueError(f"{mode} scanner did not process the full dataset")
 
     # Verify jq NDJSON values
     jq_vals = [
@@ -199,6 +216,7 @@ def main() -> int:
             "memory_cap_mb": 14.0,
         },
         "dataset": {
+            "sha256": dataset_digest,
             "bytes": dataset_bytes,
             "size_mb": round(dataset_mb, 2),
             "lines": int(meta["lines"]),
@@ -215,6 +233,7 @@ def main() -> int:
                 "status": "oom_killed" if args.jq_dom_rc == 137 else f"exit_{args.jq_dom_rc}",
                 "exit_code": args.jq_dom_rc,
                 "oom_killed": args.jq_dom_rc == 137,
+                "cgroup": cgroup_evidence(args.jq_dom_events),
                 "wall_ms": args.jq_dom_wall_ms,
                 "peak_rss_mb": 14.0 if args.jq_dom_rc == 137 else None,
                 "throughput_mb_s": 0.0,

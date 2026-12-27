@@ -124,7 +124,7 @@ class PackageWorkers(unittest.TestCase):
             self.add_package(root)
             base = subprocess.check_output(["git", "hash-object", "-t", "tree", "--stdin", "-w"],
                                            cwd=root, input=b"").decode().strip()
-            self.enterContext(patch.object(qualification, "BASE_COMMIT", base))
+            self.enterContext(patch.object(qualification, "previous_commit", return_value=base))
             inputs, diff = qualification.context()
             output = folder / "results"
             qualification.qualify(inputs, diff, output, 2)

@@ -8,7 +8,8 @@ fi
 if ! command -v clang++ >/dev/null || ! command -v llvm-readobj >/dev/null || ! command -v ld.lld >/dev/null; then
     # The Ubuntu qualification host has LLVM and libclang-cpp runtime libraries.
     # apt checks the archives against its signed package index. Do not install system packages.
-    tools=$(mktemp -d "$PWD/target/hip-tools.XXXXXXXX")
+    tools=$(mktemp -d "${TMPDIR:-$PWD/target}/hip-tools.XXXXXXXX")
+    trap 'rm -rf -- "$tools"' EXIT
     (
         cd "$tools"
         apt-get download clang-18 libclang-common-18-dev lld-18 llvm-18

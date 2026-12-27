@@ -26,6 +26,17 @@ class StageCacheTests(unittest.TestCase):
         os.environ.pop("PRPL_RELEASE_EVIDENCE", None)
         os.environ.pop("PRPL_TASK_TRACE_DIR", None)
 
+    def test_cache_hit_reports_current_work_separately(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, PRPL_RELEASE_EVIDENCE=work):
+            payload = dict(stage="sample", exit=0, seconds=17)
+            for hit, blocks in [(False, 50), (True, 1)]:
+                with patch.object(stage_cache, "process_counters", return_value={"block_outputs": blocks}):
+                    stage_cache.log_result(payload, hit, stage_cache.time.monotonic_ns())
+            records = [json.loads(row) for row in (Path(work) / "checks.jsonl").read_text().splitlines()]
+            self.assertEqual([row["resources"]["block_outputs"] for row in records], [50, 1])
+            self.assertEqual([row["seconds"] for row in records], [17, 17])
+            self.assertNotIn("resources", payload)
+
     def test_cross_phase_checks_share_a_command_and_inputs(self):
         def read(name, stage):
             shell = (ROOT / "scripts" / name).read_text().replace(chr(92) + "\n", "")

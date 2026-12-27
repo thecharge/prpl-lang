@@ -10,6 +10,32 @@ const FILE_SEGMENT: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANU
     .remove(b'_')
     .remove(b'~');
 
+// Rename includes tests and entry points, unlike declaration lookup. Apply the
+// same package boundary to disk files, in-memory projects and unsaved buffers.
+fn rename_candidate(entry: &Path, path: &Path) -> bool {
+    path.parent() == entry.parent()
+        && path
+            .extension()
+            .is_some_and(|ext| ext == prpl_constants::PRPL_FILE_EXT)
+}
+
+fn read_rename_callers(
+    entry: &Path,
+    children: impl IntoIterator<Item = std::io::Result<std::fs::DirEntry>>,
+    file_type: impl Fn(&std::fs::DirEntry) -> std::io::Result<std::fs::FileType>,
+) -> Option<BTreeMap<PathBuf, String>> {
+    let mut callers = BTreeMap::new();
+    for child in children {
+        let child = child.ok()?;
+        let path = child.path();
+        if rename_candidate(entry, &path) && file_type(&child).ok()?.is_file() {
+            let text = std::fs::read_to_string(&path).ok()?;
+            callers.insert(path, text);
+        }
+    }
+    Some(callers)
+}
+
 impl Workspace {
     pub(crate) fn has_manifest(&self, entry: &std::path::Path) -> bool {
         let Some(parent) = entry.parent() else {
@@ -67,6 +93,60 @@ impl Workspace {
             }
         }
         sources
+    }
+
+    fn rename_callers(&self, entry: &Path) -> Option<BTreeMap<PathBuf, String>> {
+        let directory = entry.parent()?;
+        if let Some(files) = &self.files {
+            return Some(
+                files
+                    .iter()
+                    .filter(|(p, _)| rename_candidate(entry, p))
+                    .map(|(p, s)| (p.clone(), s.clone()))
+                    .collect(),
+            );
+        }
+        read_rename_callers(
+            entry,
+            std::fs::read_dir(directory).ok()?,
+            std::fs::DirEntry::file_type,
+        )
+    }
+
+    pub(crate) fn rename_sources(
+        &self,
+        docs: &BTreeMap<String, String>,
+        uri: &str,
+    ) -> Option<BTreeMap<String, String>> {
+        let (Some((prefix, _)), Some(entry)) = (uri.rsplit_once('/'), file_path(uri)) else {
+            return Some(self.symbols(docs, uri));
+        };
+        let sources = if self.has_manifest(&entry) {
+            self.rename_callers(&entry)?
+        } else {
+            BTreeMap::new()
+        };
+        let saved = sources.into_iter().map(|(path, text)| (path, None, text));
+        let edits = docs.iter().filter_map(|(opened, text)| {
+            let path = file_path(opened)?;
+            rename_candidate(&entry, &path).then(|| (path, Some(opened), text.clone()))
+        });
+        let mut visible = BTreeMap::new();
+        // Keep a client's spelling of the URI, including a localhost authority.
+        // Never issue a partial rename if a saved source cannot be represented.
+        for (path, opened, text) in saved.chain(edits) {
+            let leaf = path.file_name().and_then(std::ffi::OsStr::to_str)?;
+            let name = percent_encoding::utf8_percent_encode(leaf, FILE_SEGMENT);
+            let canonical = format!("{prefix}/{name}");
+            let key = if let Some(opened) = opened {
+                visible.remove(&canonical);
+                opened.clone()
+            } else {
+                canonical
+            };
+            visible.insert(key, text);
+        }
+        Some(visible)
     }
 
     pub(crate) fn symbols(
@@ -238,5 +318,169 @@ impl Scope {
 
     pub(crate) fn exports(&self, module: &str) -> Vec<Item> {
         self.workspace.exports(&self.entry, module)
+    }
+}
+
+#[cfg(test)]
+mod rename_source_tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn in_memory_callers_stay_in_the_package_and_open_uri_replaces_disk_uri() {
+        let entry = "file:///app/main.prpl";
+        let opened = "file://localhost/app/caller%20test.prpl";
+        let files = BTreeMap::from([
+            (PathBuf::from("/app/main.prpl"), "print(stale())".to_owned()),
+            (
+                PathBuf::from("/app/caller test.prpl"),
+                "print(stale())".to_owned(),
+            ),
+            (
+                PathBuf::from("/app/lib_test.prpl"),
+                "test `call` { assert(ok()) }".to_owned(),
+            ),
+            (PathBuf::from("/app/readme.md"), "not source".to_owned()),
+            (
+                PathBuf::from("/app/sub/helper.prpl"),
+                "other package".to_owned(),
+            ),
+        ]);
+        let docs = BTreeMap::from([
+            (entry.to_owned(), "print(ok())".to_owned()),
+            (opened.to_owned(), "let result = ok()".to_owned()),
+            ("file:///app/readme.md".to_owned(), "not source".to_owned()),
+            ("file:///app/README".to_owned(), "no extension".to_owned()),
+            ("file:///other/entry.prpl".to_owned(), "foreign".to_owned()),
+            ("untitled:notes".to_owned(), "notes".to_owned()),
+        ]);
+        let mut wanted = BTreeMap::from([
+            (entry.to_owned(), "print(ok())".to_owned()),
+            (opened.to_owned(), "let result = ok()".to_owned()),
+        ]);
+        let mut workspace = Workspace { files: Some(files) };
+        assert_eq!(workspace.rename_sources(&docs, entry).unwrap(), wanted);
+        workspace
+            .files
+            .as_mut()
+            .unwrap()
+            .insert(PathBuf::from("/app/pkg.toml"), String::new());
+        wanted.insert(
+            "file:///app/lib_test.prpl".to_owned(),
+            "test `call` { assert(ok()) }".to_owned(),
+        );
+        assert_eq!(workspace.rename_sources(&docs, entry).unwrap(), wanted);
+    }
+
+    #[test]
+    fn unsaved_document_only_renames_its_own_buffer() {
+        let uri = "untitled:session";
+        let docs = BTreeMap::from([
+            (uri.to_owned(), "print(ok())".to_owned()),
+            (
+                "file:///work/main.prpl".to_owned(),
+                "print(other())".to_owned(),
+            ),
+        ]);
+        assert_eq!(
+            Workspace::default().rename_sources(&docs, uri),
+            Some(BTreeMap::from([(uri.to_owned(), "print(ok())".to_owned())]))
+        );
+    }
+
+    #[test]
+    fn disk_callers_require_a_directory_and_only_include_regular_source_files() {
+        let workspace = Workspace::default();
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let entry = dir.join("main.prpl");
+        assert!(workspace.rename_callers(Path::new("/")).is_none());
+        assert!(
+            workspace
+                .rename_callers(&dir.join("missing/main.prpl"))
+                .is_none()
+        );
+        fs::write(&entry, "print(ok())").unwrap();
+        fs::write(dir.join("notes.txt"), "ok()").unwrap();
+        fs::create_dir(dir.join("sub.prpl")).unwrap();
+        fs::write(dir.join("sub.prpl/file.prpl"), "print(other())").unwrap();
+        assert_eq!(
+            workspace.rename_callers(&entry),
+            Some(BTreeMap::from([(entry.clone(), "print(ok())".to_owned())]))
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_source_or_unencodable_name_stops_the_whole_rename_until_repaired() {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        fs::write(dir.join("pkg.toml"), "").unwrap();
+        fs::write(dir.join("main.prpl"), "print(ok())").unwrap();
+        let uri = diagnostic_uri(dir.join("main.prpl").to_str().unwrap()).unwrap();
+        let docs = BTreeMap::new();
+        let workspace = Workspace::default();
+        let sources = || workspace.rename_sources(&docs, &uri);
+        let path = dir.join("extra file.prpl");
+        fs::write(&path, [0xff]).unwrap();
+        assert!(sources().is_none());
+        fs::write(&path, "let x = ok()").unwrap();
+        let good = sources().unwrap();
+        let extra = diagnostic_uri(path.to_str().unwrap()).unwrap();
+        assert_eq!(good.len(), 2);
+        assert_eq!(good[&extra], "let x = ok()");
+        let bad = dir.join(OsStr::from_bytes(b"bad-\xff.prpl"));
+        fs::rename(&path, &bad).unwrap();
+        assert!(sources().is_none());
+        fs::rename(&bad, &path).unwrap();
+        assert_eq!(sources().unwrap(), good);
+    }
+
+    #[test]
+    fn failed_directory_or_metadata_read_discards_partial_rename_and_allows_retry() {
+        use std::io::{Error, ErrorKind};
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let entry = dir.join("a.prpl");
+        let other = dir.join("b.prpl");
+        fs::write(&entry, "fn ok(): bool { return true }").unwrap();
+        fs::write(&other, "print(ok())").unwrap();
+        let interrupted = fs::read_dir(dir)
+            .unwrap()
+            .chain([Err(Error::from(ErrorKind::Interrupted))]);
+        assert!(read_rename_callers(&entry, interrupted, fs::DirEntry::file_type).is_none());
+        let mut files = fs::read_dir(dir)
+            .unwrap()
+            .collect::<std::io::Result<Vec<_>>>()
+            .unwrap();
+        files.sort_by_key(fs::DirEntry::file_name);
+        let attributes = |child: &fs::DirEntry| {
+            if child.path() == other {
+                Err(Error::from(ErrorKind::PermissionDenied))
+            } else {
+                child.file_type()
+            }
+        };
+        assert!(read_rename_callers(&entry, files.into_iter().map(Ok), attributes).is_none());
+        let recovered = Workspace::default().rename_callers(&entry).unwrap();
+        assert_eq!(recovered.len(), 2);
+        assert_eq!(recovered[&entry], "fn ok(): bool { return true }");
+        assert_eq!(recovered[&other], "print(ok())");
+    }
+
+    #[test]
+    fn unsupported_authorities_and_invalid_utf8_stay_local_to_the_open_buffer() {
+        let workspace = Workspace::default();
+        for uri in ["file://other/app/main.prpl", "file:///app/%FF.prpl"] {
+            let docs = BTreeMap::from([
+                (uri.to_owned(), "print(1)".to_owned()),
+                ("file:///app/shared.prpl".to_owned(), "print(2)".to_owned()),
+            ]);
+            assert_eq!(
+                workspace.rename_sources(&docs, uri),
+                Some(BTreeMap::from([(uri.to_owned(), "print(1)".to_owned())]))
+            );
+        }
     }
 }

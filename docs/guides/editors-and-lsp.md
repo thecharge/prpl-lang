@@ -7,7 +7,13 @@ PRPL ships one built-in stdio Language Server (`prpl lsp`) and one Debug Adapter
 
 Open your package folder and a PRPL file.
 Request completion after a typed row and a dot to see its fields.
-Open the defining file when navigating between open documents.
+Save a type definition to refresh diagnostics in other open files from the same package.
+For an immutable binding, apply the E003 quick fix. It adds `mut` and keeps the original value.
+Rename checks the selected binding. It declines ambiguous edits and names that would capture another binding.
+The server uses full document updates with UTF-16 columns. It ignores late versions and ranged updates.
+VS Code starts at level 2. The CLI defaults to level 1 when the package omits its level.
+Set `prpl.level` in VS Code to match your package or the CLI flag `--level`.
+Hovering over `Eytzinger` in a comment displays the embedded search lesson, even outside the project.
 
 ## Visual Studio Code (LSP + DAP Debugging)
 

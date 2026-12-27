@@ -105,6 +105,9 @@ fn import_audit_never_accepts_a_partial_result() {
     assert_eq!(parse_wasm_imports(valid).unwrap(), ["m::f"]);
 }
 
+#[path = "common/component.rs"]
+mod component;
+
 #[test]
 fn file_access_changes_wasi_imports_but_never_browser_imports() {
     let source = include_str!("../../../tests/language/builtins/read.prpl");
@@ -122,7 +125,20 @@ fn file_access_changes_wasi_imports_but_never_browser_imports() {
     ] {
         for caps in [none, none.allow_fs()] {
             let report = compile_wasm_via_llvm(&module, target, caps, &output).unwrap();
-            let imports = parse_wasm_imports(&fs::read(&output).unwrap()).unwrap();
+            let bytes = fs::read(&output).unwrap();
+            assert_eq!(report.wasm_bytes, bytes.len());
+            assert_eq!(
+                report.sha256,
+                format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&bytes))
+            );
+            let core = if target == WasmTarget::WasiP2 {
+                assert!(parse_wasm_imports(&bytes).is_err());
+                component::command_core(&bytes)
+            } else {
+                assert!(wasmparser::Parser::is_core_wasm(&bytes));
+                bytes.as_slice()
+            };
+            let imports = parse_wasm_imports(core).unwrap();
             assert_eq!(report.imports, imports);
             let hosted = target != WasmTarget::BrowserUnknown;
             assert_eq!(

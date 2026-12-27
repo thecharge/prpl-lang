@@ -622,13 +622,72 @@ fn is_simple_dot_filter(filter: text): bool {
 }
 
 fn emit_dot_line(line: text, segs: list < text >, raw_output: bool): int {
-    let trimmed = line.trim()
-    if trimmed == `` { return 0 }
-    let parsed = json.decode(trimmed) or return 0
+    if line == `` { return 0 }
+    let parsed = json.decode(line) or return -2
     let o = walk_dot_segs_val(parsed, segs, 0)
     print(format_jq_output(o, raw_output))
     if is_jq_truthy(o) { return 1 }
     return -1
+}
+
+// Raw JSON strings cannot cross a physical newline. Ignore quoted delimiters,
+// including escaped quotes, while tracking the current top-level container.
+type JsonFrame = {
+    depth: int,
+    parts: list < text >,
+}
+
+fn empty_frame(): JsonFrame {
+    return { depth: 0, parts: [] }
+}
+
+fn frame_depth(previous: int, line: text): int {
+    let code = regex.replace(`"(\\\\.|[^"\\\\])*"`, line, ``)
+    let braces = code.split(`\{`).len - code.split(`}`).len
+    let arrays = code.split(`[`).len - code.split(`]`).len
+    let depth = previous + braces + arrays
+    if depth < 0 { exit `invalid JSON closing delimiter` }
+    return depth
+}
+
+fn frame_line(frame: JsonFrame, line: text): JsonFrame {
+    let depth = frame_depth(frame.depth, line)
+    if frame.parts.len >= 32 {
+        return { depth: depth, parts: [frame.parts.join(`\n`), line] }
+    }
+    return { depth: depth, parts: frame.parts.push(line) }
+}
+
+fn require_complete(frame: JsonFrame) {
+    if frame.depth != 0 { exit `incomplete JSON input` }
+}
+
+fn exclude_record(record: text, needle: text): bool {
+    return needle != `` && !record.contains(needle) && !record.contains(`\\u`)
+}
+
+// Scalar stage results let the reader release each complete chunk immediately.
+// The low 31 bits hold the row count. The high bits hold the unfinished text length.
+fn pack_stream_chunk(emitted: int, last_truthy: bool, partial: int, depth: int): int {
+    if emitted >= 2147483648 { exit `too many rows in JSON chunk` }
+    if depth == 0 { return pack_chunk_result(emitted, last_truthy) }
+    return pack_chunk_result((partial - 1) * 2147483648 + emitted, last_truthy)
+}
+
+fn combine_chunk(pending: text, chunk: text): text {
+    if pending == `` { return chunk.trim() }
+    return pending + chunk.trim()
+}
+
+fn unfinished_text(block: text, result: int): text {
+    let count = div(packed_abs(result), 2147483648)
+    if count == 0 { return `` }
+    return block.slice(block.len - count, block.len) + `\n`
+}
+
+fn chunk_outputs(result: int): int {
+    let count = packed_abs(result) % 2147483648
+    return pack_chunk_result(count, result > 0)
 }
 
 @span(`jq_chunk`)
@@ -639,36 +698,56 @@ fn process_ndjson_chunk(chunk: text, filter: text, raw_output: bool): int {
     } or exit `chunk memory limit exceeded`
 }
 
-@allow_mutation(`count emitted NDJSON rows in a complete chunk`)
+@allow_mutation(`decode complete NDJSON rows directly before switching to multiline input`)
 fn scan_ndjson_chunk(chunk: text, filter: text, raw_output: bool): int {
+    let lines = chunk.split(`\n`)
     let mut emitted = 0
     let mut last_truthy = false
+    let mut index = 0
     if is_simple_dot_filter(filter) {
         let t = filter.trim()
         let segs = t.slice(1, t.len).split(`.`)
-        for line in chunk.split(`\n`) {
-            let p = emit_dot_line(line, segs, raw_output)
+        index = lines.len
+        for i in 0..lines.len {
+            let p = emit_dot_line(lines[i], segs, raw_output)
+            if p == -2 {
+                index = i
+                stop
+            }
             emitted += packed_abs(p)
             last_truthy = packed_truthy(p, last_truthy)
         }
-        return pack_chunk_result(emitted, last_truthy)
+        if index == lines.len { return pack_chunk_result(emitted, last_truthy) }
     }
+    let mut frame = empty_frame()
+    let mut partial = 0
     let stages = split_top_level(filter, `|`)
     let needle = extract_prefilter_needle(filter)
     let vars: Board<text> = board.open()
-    for line in chunk.split(`\n`) {
+    for line in lines[index..] {
         let trimmed = line.trim()
+        partial += line.len + 1
         if trimmed == `` { skip }
-        if needle != `` && !trimmed.contains(needle) && !trimmed.contains(`\\u`) { skip }
-        let parsed = json.decode(trimmed) or skip
-        let outs = eval_stages_step([parsed], stages, 0, vars)
-        for o in outs {
-            print(format_jq_output(o, raw_output))
-            emitted += 1
-            last_truthy = is_jq_truthy(o)
-        }
+        frame = frame_line(frame, trimmed)
+        if frame.depth > 0 { skip }
+        partial = 0
+        let record = frame.parts.join(`\n`)
+        frame = empty_frame()
+        let p = emit_record(record, needle, stages, vars, raw_output)
+        emitted += packed_abs(p)
+        last_truthy = packed_truthy(p, last_truthy)
     }
-    return pack_chunk_result(emitted, last_truthy)
+    return pack_stream_chunk(emitted, last_truthy, partial, frame.depth)
+}
+
+fn emit_record<B>(record: text, needle: text, stages: list < text >, vars: B, raw_output: bool): int {
+    return mem.limit(14<MB>) {
+        let parsed = parse_record(record)
+        if exclude_record(record, needle) { return 0 }
+        let values = eval_stages_step([parsed], stages, 0, vars)
+        let r = emit_items_step(values, 0, raw_output, false)
+        return pack_chunk_result(r.emitted, r.last_truthy)
+    } or exit `query memory limit exceeded`
 }
 
 fn emit_items_step<T>(outs: list < T >, i: int, raw_output: bool, last_t: bool): RunSummary {
@@ -688,44 +767,93 @@ fn packed_truthy(p: int, prev: bool): bool {
     return prev
 }
 
+fn parse_record(record: text): JsonValue {
+    if record == `null` { return null }
+    return json.decode(record) or exit `invalid JSON input`
+}
+
+// Only text crosses a streaming iteration. Keep each argument board local to its row.
+fn stream_bindings(o: JqOpts): text {
+    if o.arg_keys.len == 0 { return `` }
+    return json.format({ arg_keys: o.arg_keys, arg_vals: o.arg_vals, arg_is_json: o.arg_is_json })
+}
+
+fn input_vars(bindings: text): Board<text> {
+    if bindings == `` { return board.open() }
+    let args = json.decode(bindings) or exit `invalid argument bindings`
+    return build_vars_board({ ...default_jq_opts(), arg_keys: args.arg_keys, arg_vals: args.arg_vals, arg_is_json: args.arg_is_json })
+}
+
+fn emit_input_record(record: text, filter: text, raw_output: bool, bindings: text): int {
+    let vars = input_vars(bindings)
+    let values = eval_filter_vals([parse_record(record)], filter, vars)
+    let r = emit_items_step(values, 0, raw_output, false)
+    return pack_chunk_result(r.emitted, r.last_truthy)
+}
+
+fn line_record(pending: text, trimmed: text): text {
+    if pending == `` { return trimmed }
+    return pending + trimmed
+}
+
 @span(`jq_stream`)
-@allow_mutation(`accumulate scalar row count across bounded chunks`)
-fn run_stream_file<B>(path: text, o: JqOpts, vars: B): RunSummary {
-    let stages = split_top_level(o.filter, `|`)
+@allow_mutation(`retain only unfinished text between chunks and input lines`)
+fn run_stream_file(path: text, o: JqOpts): RunSummary {
     let mut emitted = 0
     let mut last_truthy = false
     if path == `-` || o.arg_keys.len > 0 {
+        let bindings = stream_bindings(o)
+        let mut depth = 0
+        let mut pending = ``
         for line in read_lines(path) or exit `cannot read {path}` {
             let trimmed = line.trim()
             if trimmed == `` { skip }
-            let parsed = json.decode(trimmed) or skip
-            let r = emit_items_step(eval_stages_step([parsed], stages, 0, vars), 0, o.raw_output, last_truthy)
-            emitted += r.emitted
-            if r.emitted > 0 { last_truthy = r.last_truthy }
-        }
-    } else {
-        for chunk in read_chunks(path, 65536) or exit `cannot read {path}` {
-            let packed = process_ndjson_chunk(chunk, o.filter, o.raw_output) or exit `stage jq failed`
+            depth = frame_depth(depth, trimmed)
+            let record = line_record(pending, trimmed)
+            if depth > 0 {
+                pending = record + `\n`
+                skip
+            }
+            pending = ``
+            let packed = emit_input_record(record, o.filter, o.raw_output, bindings)
             emitted += packed_abs(packed)
             last_truthy = packed_truthy(packed, last_truthy)
         }
+        if depth != 0 { exit `incomplete JSON input` }
+    } else {
+        let mut pending = ``
+        for chunk in read_chunks(path, 65536) or exit `cannot read {path}` {
+            let block = combine_chunk(pending, chunk)
+            let result = process_ndjson_chunk(block, o.filter, o.raw_output) or exit `stage jq failed`
+            pending = unfinished_text(block, result)
+            let packed = chunk_outputs(result)
+            emitted += packed_abs(packed)
+            last_truthy = packed_truthy(packed, last_truthy)
+        }
+        if pending != `` { exit `incomplete JSON input` }
     }
-    if o.stats {
-        let rss = mem.rss_bytes()
-        print(`STATS emitted={emitted} rss_bytes={rss}`)
-    }
+    return summarize_stream(o.stats, emitted, last_truthy)
+}
+
+fn summarize_stream(stats: bool, emitted: int, last_truthy: bool): RunSummary {
+    if stats { print(`STATS emitted={emitted} rss_bytes={mem.rss_bytes()}`) }
     return { emitted: emitted, last_truthy: last_truthy }
 }
 
-@allow_mutation(`slurp NDJSON lines into array for -s mode`)
+@allow_mutation(`collect complete JSON values only when slurping`)
 fn run_slurp_file<B>(path: text, o: JqOpts, vars: B): RunSummary {
     let mut items = []
+    let mut frame = empty_frame()
     for line in read_lines(path) or exit `cannot read {path}` {
         let trimmed = line.trim()
         if trimmed == `` { skip }
-        let parsed = json.decode(trimmed) or skip
-        items = items.push(parsed)
+        frame = frame_line(frame, trimmed)
+        if frame.depth > 0 { skip }
+        let record = frame.parts.join(`\n`)
+        frame = empty_frame()
+        items = items.push(parse_record(record))
     }
+    require_complete(frame)
     let outs = eval_filter_vals([items], o.filter, vars)
     return emit_items_step(outs, 0, o.raw_output, false)
 }
@@ -753,7 +881,7 @@ fn run_paths_step<B>(paths: list < text >, i: int, o: JqOpts, vars: B, emitted: 
         let r = run_slurp_file(p, o, vars)
         return run_paths_step(paths, i + 1, o, vars, emitted + r.emitted, pick_truthy(r, last_t))
     }
-    let r = run_stream_file(p, o, vars)
+    let r = run_stream_file(p, o)
     return run_paths_step(paths, i + 1, o, vars, emitted + r.emitted, pick_truthy(r, last_t))
 }
 

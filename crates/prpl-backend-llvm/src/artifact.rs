@@ -45,4 +45,49 @@ mod tests {
         assert_eq!(fs::read(&dest).unwrap(), valid);
         assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
     }
+
+    #[test]
+    fn component_errors_preserve_the_last_command_and_allow_recovery() {
+        use crate::{WasmTarget, wasm_report};
+        let root = tempfile::tempdir().unwrap();
+        let dest = root.path().join("app.wasm");
+        fs::write(&dest, b"previous").unwrap();
+        // One no-op _start and one page of exported memory, without imports.
+        let core = b"\0asm\x01\0\0\0\x01\x04\x01\x60\0\0\x03\x02\x01\0\x05\x03\x01\0\x01\x07\x13\x02\x06memory\x02\0\x06_start\0\0\x0a\x04\x01\x02\0\x0b";
+        assert!(parse_wasm_imports(core).unwrap().is_empty());
+        let install = |source: &[u8], blocked: bool| {
+            build(&dest, |_, output| {
+                if blocked {
+                    fs::create_dir(output).unwrap();
+                } else {
+                    fs::write(output, source).unwrap();
+                }
+                wasm_report(
+                    WasmTarget::WasiP2,
+                    output,
+                    source.to_vec(),
+                    Vec::new(),
+                    Vec::new(),
+                )
+            })
+        };
+        let invalid = install(b"invalid core", false).unwrap_err();
+        assert!(
+            invalid.starts_with("LLVM wasm compile failed:"),
+            "{invalid}"
+        );
+        assert_eq!(fs::read(&dest).unwrap(), b"previous");
+        let denied = install(core, true).unwrap_err();
+        assert!(
+            denied.starts_with("Cannot install compiler output:"),
+            "{denied}"
+        );
+        assert_eq!(fs::read(&dest).unwrap(), b"previous");
+        let report = install(core, false).unwrap();
+        let saved = fs::read(&dest).unwrap();
+        assert!(wasmparser::Parser::is_component(&saved));
+        wasmparser::Validator::new().validate_all(&saved).unwrap();
+        assert_eq!(report.wasm_bytes, saved.len());
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+    }
 }

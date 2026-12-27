@@ -22,7 +22,14 @@ Open a shell in the download directory.
 ```bash
 bash install.sh --archive prpl-v1.0.0-alpha.8.6-linux-x86_64.tar.gz
 export PATH="$HOME/.local/bin:$PATH"
+prpl --version
+prpl-task --version
+prpl-grep -V
+prpl-jq -V
 ```
+
+Check that all four tools report the archive version. The installer checks the staged tools before replacing the current installation.
+If a tool is missing or reports another version, download the matching archive and checksum file again.
 
 ### Standalone Static CLI Tools (`prpl-jq`, `prpl-grep` and `prpl-task`)
 
@@ -36,7 +43,7 @@ tar -xzf prpl-grep-v1.0.0-alpha.8.6-linux-x86_64.tar.gz
 
 ### Rootless OCI Toolchain Container
 
-Install Docker. Run these commands from the PRPL source checkout.
+Use a rootless Docker daemon. Check that `docker info --format '{{json .SecurityOptions}}'` lists `name=rootless`. Run these commands from the PRPL source checkout.
 
 ```bash
 docker build -f packaging/Dockerfile.toolchain -t prpl-toolchain:1.0.0-alpha.8.6 .
@@ -45,13 +52,13 @@ docker run --rm prpl-toolchain:1.0.0-alpha.8.6 --version
 
 The toolchain container runs as non-root user `10001:10001`. It includes `gcc` for native builds out of the box.
 
-### Package Manager Manifests
+### Release outputs and package manager manifests
 
 | Platform | Manifest Path | Status |
 | :--- | :--- | :--- |
-| Linux x86_64 Tarball + `install.sh` | `dist/prpl-v1.0.0-alpha.8.6-linux-x86_64.tar.gz` | Shipped |
-| Browser WASM Bundle | `dist/prpl-v1.0.0-alpha.8.6-wasm-bundle.tar.gz` | Shipped |
-| OCI Toolchain Container | `packaging/Dockerfile.toolchain` | Shipped |
+| Linux x86_64 Tarball + `install.sh` | `dist/prpl-v1.0.0-alpha.8.6-linux-x86_64.tar.gz` | Built by the packager |
+| Browser WASM Bundle | `dist/prpl-v1.0.0-alpha.8.6-wasm-bundle.tar.gz` | Built by the packager |
+| OCI Toolchain Container | `packaging/Dockerfile.toolchain` | Local build recipe |
 | Debian / Ubuntu APT | `packaging/apt/control` | Package spec |
 | Homebrew (macOS & Linux) | `packaging/homebrew/prpl.rb` | Template |
 | Windows WinGet | `packaging/winget/prpl.yaml` | Template |
