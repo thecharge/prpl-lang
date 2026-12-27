@@ -305,5 +305,15 @@ mod tests {
             &["xs"],
             &radix_call(PirExpr::Var("xs".into(), int_list))
         ));
+
+        // Non-radix allowlisted method must not fall into the sort.radix guard.
+        let bits_call = PirExpr::MethodCall {
+            receiver: Box::new(PirExpr::Var("bits".into(), Ty::Unknown)),
+            method: "and".into(),
+            args: vec![PirExpr::Int(3), PirExpr::Int(1)],
+            ret_ty: Ty::Int,
+            line: 1,
+        };
+        assert!(check_expr(&[], &bits_call));
     }
 }

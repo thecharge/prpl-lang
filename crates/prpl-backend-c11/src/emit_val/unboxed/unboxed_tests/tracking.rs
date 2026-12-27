@@ -137,6 +137,39 @@ fn symbolic_loop_bounds_are_scoped_and_exclusive() {
             assert!(out.contains("prpl_uv_xs, prpl_uv_i, 1"), "{out}");
         }
     }
+    // Empty exclusive range 0..0 must not record inverted bounds (0, -1) that elide checks.
+    let sigs = BTreeMap::new();
+    let mut ctx = test_context(&sigs);
+    let mut out = String::new();
+    let mut env = BTreeMap::from([("xs".into(), UTy::IntList)]);
+    ctx.const_lens.insert("xs".into(), 4);
+    let body = [PirStmt::Return(Some(PirExpr::Index {
+        line: 1,
+        base: Box::new(var("xs")),
+        index: Box::new(var("i")),
+        ty: Ty::Int,
+    }))];
+    ctx.emit_for_range(
+        &mut out,
+        "i",
+        (&PirExpr::Int(0), &PirExpr::Int(0), false),
+        &body,
+        &mut env,
+        1,
+    );
+    assert!(!out.contains(fast), "{out}");
+
+    // Immutable negative operand must not use unsigned remainder lowering.
+    let neg_rem = PirExpr::Binary {
+        op: BinOp::Rem,
+        left: Box::new(PirExpr::Int(-7)),
+        right: Box::new(PirExpr::Int(3)),
+        ty: Ty::Int,
+        line: 5,
+    };
+    let (code, ty) = ctx.emit_expr(&neg_rem, &env);
+    assert_eq!(ty, UTy::Int);
+    assert!(!code.contains("uint64_t"), "{code}");
 }
 
 #[test]

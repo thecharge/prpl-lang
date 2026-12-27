@@ -287,7 +287,7 @@ def bundle_lock(folder, deadline, execute):
 
 def group_tasks(selection, folder, key, execute):
     tasks = []
-    order = sorted(selection, key=lambda p: (p not in ("prpl-backend-c11", "prpl-cli", "prpl-backend-llvm"), p))
+    order = sorted(selection, key=lambda p: (p not in ("prpl-backend-c11", "prpl-cli"), p != "prpl-backend-llvm", p))
     for package in order:
         entry = selection[package]
         if not entry["ids"]:
