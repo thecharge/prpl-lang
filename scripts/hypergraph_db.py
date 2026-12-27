@@ -287,9 +287,9 @@ def index_whole_codebase(conn, root=ROOT):
     conn.execute("""
         DELETE FROM edges WHERE id NOT IN (
             SELECT i.edge_id FROM incidence i JOIN nodes n ON n.id = i.node_id
-            WHERE i.position = 0 AND n.key IN (?, ?)
+            WHERE i.position = 0 AND n.key IN (?, ?, ?)
         )
-    """, (b"run:mutation_bundle", b"run:release_stage"))
+    """, (b"run:mutation_bundle", b"run:release_stage", b"run:cargo_replay"))
     conn.execute("DELETE FROM incidence WHERE edge_id NOT IN (SELECT id FROM edges)")
     conn.execute("DELETE FROM nodes WHERE id NOT IN (SELECT node_id FROM incidence)")
     meta = json.loads(subprocess.check_output(["cargo", "metadata", "--no-deps", "--format-version=1"], cwd=root))

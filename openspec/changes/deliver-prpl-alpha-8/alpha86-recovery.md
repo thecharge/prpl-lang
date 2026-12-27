@@ -856,3 +856,28 @@ The measurement driver uses the reviewed previous release pin. The conventional
 runner assigns packages once across its two active groups, avoiding a second cold wave.
 The seven focused test files in `target/recovery86/test-*-59.log` passed 52 cases.
 Keep the full campaign clock and all source, tool, inventory and test checks.
+
+## Bundled Cargo replacements on 27 December
+
+At `ad1e75f4`, `target/recovery86/verify-all-ad1e75f4-b.log` records 1,785 successful Mutastic cases.
+SQLite dependency closures enabled authenticated reuse of 1,526 cases. The full remaining C11 group passed all 259.
+Cargo had two package groups but still rebuilt individual replacements. Only 82 of 1,643 finished within the shared timer.
+The unmodified controls passed. The incomplete results contained 69 detections and 13 compiler rejections.
+No release receipt was issued.
+
+Tasks 54.41 through 54.44 introduce independent Cargo builds for pristine tests and switchable replacements.
+The release requires the original diff inventory, test names, current tools and policy, and authenticated results.
+Attribute each compiler rejection to its exact edit. Require two activated failures between passing controls on the same executable.
+Record confirmed detector names and timings in SQLite. Bind each lookup to the full replacement and crate dependency fingerprint.
+Timings may change test order only. Missing, changed or interrupted evidence cannot approve a release.
+
+The diagnostic in `target/recovery86/build60/persistent.log` covered 18 crates and 74 source files.
+Both builds listed 1,299 tests across 158 harnesses. The compiler rejected 210 replacements and built 1,433.
+All nine opaque iterator outcomes matched standalone rustc. An interrupted diagnostic recorded 606 confirmed detections.
+It exposed an equivalent bitwise replacement on disjoint masks. Test FRAME and PLOT separately.
+The clean compiler in `target/recovery86/verified60/release/prpl` matched the independent builds byte for byte.
+The 30 focused runtime and CLI tests in `target/recovery86/focus60.log` passed, including generated parity and server output counts.
+All five source graph tests passed. The local Pages dry run checked 748 files with zero drift or broken links.
+Hashing the same 137,983,912-byte test executable took 3.396 seconds before dependency optimization and 80.51 ms after it.
+Both runs returned `7891e8d4d43274ad27593fbea88a0284bd86dd664696f145d522d0fd88f4cc1f`.
+These diagnostic measurements cannot qualify a release. Task 54.45 still requires the timed candidate campaign.

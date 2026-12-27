@@ -12,6 +12,12 @@ fn shared_nodes_keep_order_and_multiplicity() {
     let second = graph.record_edge(&["a'λ"], 3, 5);
     assert_ne!(first, second);
     assert_eq!(graph.total_nodes(), 2);
+    let mut nodes = [
+        (a.as_str(), "a'λ".as_bytes()),
+        (b.as_str(), b"b".as_slice()),
+    ];
+    nodes.sort();
+    assert_eq!(graph.nodes().collect::<Vec<_>>(), nodes);
     assert_eq!(graph.total_edges(), 2);
     assert_eq!(graph.edges().count(), 2);
     assert_eq!(graph.node_key(&a), Some("a'λ".as_bytes()));

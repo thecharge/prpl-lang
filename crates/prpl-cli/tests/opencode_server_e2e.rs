@@ -19,7 +19,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -446,7 +446,8 @@ fn opencode_server_1_to_1_drop_in_substitute_e2e() {
     );
 
     let auth_hdr = [("authorization", "Basic b3BlbmNvZGU6cHJwbC1wYXNz")];
-    let mut child = Command::new(&bin)
+    let child = Command::new(&bin)
+        .stdout(Stdio::piped())
         .env("OPENCODE_ADDR", format!("127.0.0.1:{port}"))
         .env("OPENCODE_CONFIG", example_dir.join("opencode.json"))
         .env("OPENCODE_WORKSPACE", &example_dir)
@@ -469,7 +470,7 @@ fn opencode_server_1_to_1_drop_in_substitute_e2e() {
         send_http(port, "POST", "/instance/dispose", &auth_hdr, "").starts_with("HTTP/1.1 200")
     );
 
-    assert!(child.wait().expect("wait opencode_server").success());
+    check_served(child, 46);
     llm_thread.join().expect("join llm");
     let calls = seen.lock().unwrap();
     assert_eq!(calls.len(), 2, "retry must be deduplicated: {calls:?}");
@@ -480,7 +481,8 @@ fn opencode_server_1_to_1_drop_in_substitute_e2e() {
 
     // Cold restart durability check: fresh process restores session + messages from OPENCODE_DATA_DIR
     let port2 = free_port();
-    let mut child2 = Command::new(&bin)
+    let child2 = Command::new(&bin)
+        .stdout(Stdio::piped())
         .env("OPENCODE_ADDR", format!("127.0.0.1:{port2}"))
         .env("OPENCODE_CONFIG", example_dir.join("opencode.json"))
         .env("OPENCODE_WORKSPACE", &example_dir)
@@ -499,7 +501,13 @@ fn opencode_server_1_to_1_drop_in_substitute_e2e() {
         "",
     );
     assert!(restored_msgs.starts_with("HTTP/1.1 200") && restored_msgs.contains("refactor router"));
-    assert!(child2.wait().expect("wait restored").success());
+    check_served(child2, 2);
+}
+
+fn check_served(child: Child, requests: usize) {
+    let result = child.wait_with_output().expect("wait for server");
+    assert!(result.status.success());
+    assert_eq!(result.stdout, format!("served={requests}\n").as_bytes());
 }
 
 fn mock_agentic_reply(turn: usize, raw: &str) -> (&'static str, &'static str) {
@@ -646,7 +654,8 @@ fn opencode_server_multi_turn_tool_loop_and_sse_streaming_e2e() {
     );
 
     let auth_hdr = [("authorization", "Basic b3BlbmNvZGU6cHJwbC1wYXNz")];
-    let mut child = Command::new(&bin)
+    let child = Command::new(&bin)
+        .stdout(Stdio::piped())
         .env("OPENCODE_ADDR", format!("127.0.0.1:{port}"))
         .env("OPENCODE_CONFIG", example_dir.join("opencode.json"))
         .env("OPENCODE_WORKSPACE", &ws_dir)
@@ -660,6 +669,6 @@ fn opencode_server_multi_turn_tool_loop_and_sse_streaming_e2e() {
         .expect("spawn opencode_server");
 
     verify_agentic_and_stream_turns(port, &auth_hdr, &ws_dir);
-    assert!(child.wait().expect("wait").success());
+    check_served(child, 4);
     llm_thread.join().expect("join agentic llm");
 }

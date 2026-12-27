@@ -21,6 +21,34 @@ def one_line(line, text, part):
 
 
 class SwitchTests(unittest.TestCase):
+    def test_opaque_iterator_replacements_match_standalone_rustc(self):
+        body = "values.iter()"
+        function = "fn read(values: &[u8]) -> impl Iterator<Item = &u8> { " + body + " }"
+        source = function + "\n#[test] fn rows() { assert_eq!(read(&[1, 2]).count(), 2); }\n"
+        signature = dict(return_type="-> impl Iterator<Item = &u8>", span=one_line(1, function, function))
+        replacements = {"empty": "::std::iter::empty()", "one": "::std::iter::once(&values[0])",
+                        "wrong": "::std::iter::once(Box::leak(Box::new(1u8)))"}
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            path = root / "probe.rs"
+            rows = []
+            for name, replacement in replacements.items():
+                path.write_text(source.replace(body, replacement))
+                result = subprocess.run(["rustc", "--edition=2024", "--test", "--emit=metadata",
+                                         path, "-o", root / "probe.rmeta"], capture_output=True, timeout=30)
+                self.assertEqual(result.returncode, int(name == "wrong"), result.stderr)
+                if name == "wrong":
+                    self.assertIn(b"E0271", result.stderr)
+                rows.append(dict(name=name, file=str(path), replacement=replacement,
+                                 function=signature, span=one_line(1, function, body)))
+            path.write_text(source)
+            report = schema.replay(path, rows, root)
+            self.assertEqual(report["compiler_errors"], {"wrong": "E0271"})
+            self.assertEqual(report["caught"], {"empty": ["rows"], "one": ["rows"]})
+            unsupported = dict(signature, return_type="-> impl Clone")
+            with self.assertRaisesRegex(ValueError, "opaque"):
+                schema.render(source, {1: dict(rows[0], function=unsupported)})
+
     def test_nested_function_and_constant_switch_independently(self):
         flag = "    pub const BIT: u16 = 1 << 4;"
         local = "fn local() -> u16 { 3 }"

@@ -68,22 +68,29 @@ def evidence(folder, inputs, names):
     return dict(inputs=inputs, inventory=fingerprint(names), count=names.total(), reports=list(hashes))
 
 
-def qualify(inputs, diff, destination, jobs, started=None, rows=None):
+def qualify(inputs, diff, destination, jobs, started=None, rows=None, *, bundle=False):
     started = time.monotonic() if started is None else started
     rows = candidates(diff) if rows is None else rows
     names = Counter(row["name"] for row in rows)
     if not names:
         raise ValueError("Missing release mutation inventory")
     if (destination / "verified.json").is_file():
-        verify(inputs, destination, expected=names)
+        verify(inputs, destination, expected=names, expected_rows=rows if bundle else None)
         return
-    groups = packages.partition(rows, jobs, len(os.sched_getaffinity(0)))
-    print(f"Qualifying {inputs['commit']} with {names.total()} mutations and {len(groups)} package groups", flush=True)
+    groups = [] if bundle else packages.partition(rows, jobs, len(os.sched_getaffinity(0)))
+    print(f"Qualifying {inputs['commit']} with {names.total()} mutations", flush=True)
     destination.mkdir(parents=True, exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix="campaign-", dir=destination))
     print(f"Mutation evidence: {output}", flush=True)
     os.environ["CARGO_MUTANTS_JOBS"] = str(jobs)
-    if len(groups) > 1:
+    if bundle:
+        import cargo_mutation_gate as gate
+        selected, reports = gate.qualify(rows, output, started, jobs)
+        if selected != names:
+            raise ValueError("Cargo bundle differs from the full mutation inventory")
+        result = dict(inputs=inputs, inventory=fingerprint(names), count=names.total(),
+                      mode=gate.MODE, reports=reports)
+    elif len(groups) > 1:
         plan.run_scope(diff, output, started, groups)
         selected, reports = packages.reports(output, groups, plan.checked_report, plan.digest)
         if selected != names:
@@ -99,12 +106,25 @@ def qualify(inputs, diff, destination, jobs, started=None, rows=None):
     with tempfile.TemporaryDirectory(dir=destination) as staging:
         pending = Path(staging) / "pending.json"
         seal(pending, PURPOSE, dict(directory=output.name, result=result))
-        verify(inputs, destination, pending, names)
+        verify(inputs, destination, pending, names, expected_rows=rows if bundle else None)
         plan.elapsed(started)
         pending.replace(destination / "verified.json")
 
 
-def verify(inputs, destination, receipt=None, expected=None):
+def checked_reports(folder, result, expected_rows):
+    if expected_rows is not None or "mode" in result:
+        import cargo_mutation_gate as gate
+        if result.get("mode") != gate.MODE or "groups" in result:
+            raise ValueError("Expected complete Cargo bundle evidence")
+        return gate.verified(folder, expected_rows)
+    if "groups" in result:
+        return packages.reports(folder, result["groups"], plan.checked_report, plan.digest)
+    reports = list(plan.checked_report(folder / "mutants.out"))
+    rows = json.loads((folder / "mutants.out/mutants.json").read_bytes())
+    return Counter(row["name"] for row in rows), reports
+
+
+def verify(inputs, destination, receipt=None, expected=None, *, expected_rows=None):
     record = load(receipt or destination / "verified.json", PURPOSE)
     result = record["result"]
     seconds = result.get("seconds")
@@ -114,12 +134,7 @@ def verify(inputs, destination, receipt=None, expected=None):
     if inputs != result["inputs"]:
         raise ValueError("Mutation qualification does not match HEAD, tree, tools or policy")
     folder = destination / record["directory"]
-    if "groups" in result:
-        names, reports = packages.reports(folder, result["groups"], plan.checked_report, plan.digest)
-    else:
-        reports = list(plan.checked_report(folder / "mutants.out"))
-        rows = json.loads((folder / "mutants.out/mutants.json").read_bytes())
-        names = Counter(row["name"] for row in rows)
+    names, reports = checked_reports(folder, result, expected_rows)
     if fingerprint(names) != result["inventory"] or names.total() != result["count"]:
         raise ValueError("Mutation inventory has changed")
     if expected is not None and names != expected:
@@ -159,9 +174,9 @@ def main():
             raise ValueError("Missing release conventional mutation inventory")
         if args.command == "qualify":
             bundled_evidence(inputs, destination, selection, start, args.jobs, True)
-            qualify(inputs, diff, destination, args.jobs, start, rows)
+            qualify(inputs, diff, destination, args.jobs, start, rows, bundle=True)
         else:
-            verify(inputs, destination, expected=Counter(row["name"] for row in rows))
+            verify(inputs, destination, expected=Counter(row["name"] for row in rows), expected_rows=rows)
             bundled_evidence(inputs, destination, selection, start, args.jobs, False)
     print(f"Rust mutation {args.command} took {time.monotonic() - start:.3f}s")
 

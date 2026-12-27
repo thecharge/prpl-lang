@@ -282,7 +282,7 @@ def parse_output(output, tests, filtered):
 
 def execute(command, cwd, env, timeout):
     with subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, start_new_session=True) as proc:
+                          stderr=subprocess.PIPE, process_group=0) as proc:
         try:
             stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired as error:

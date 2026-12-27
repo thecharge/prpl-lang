@@ -1,6 +1,6 @@
 """Bundle exact Cargo replacement spans into switchable Rust function bodies.
 
-Experimental diagnostics only. This module cannot write qualification receipts.
+The caller verifies all named outcomes before issuing qualification receipts.
 """
 
 from collections import defaultdict
@@ -126,11 +126,23 @@ def position(text):
     return text.count("\n") + 1, len(text) - text.rfind("\n")
 
 
+def iterator_wrapper(row):
+    """Keep distinct concrete iterators behind the declared item contract."""
+    signature = (row.get("function") or {}).get("return_type") or ""
+    if not signature.startswith("-> impl "):
+        return "", ""
+    trait = signature.removeprefix("-> impl ")
+    if not re.fullmatch(r"Iterator<Item\s*=.+>", trait):
+        raise ValueError("Unsupported opaque return type: " + signature)
+    return "::std::boxed::Box::new({", "}) as ::std::boxed::Box<dyn " + trait + " + '_>"
+
+
 def emit(text, rows):
     groups, constants = regions(text, rows)
     result, arms, edits, offset = "", {}, {}, 0
     for (begin, end), choices in sorted(groups.items()):
         item = constants.get((begin, end))
+        prefix, suffix = iterator_wrapper(rows[choices[0][0]])
         if item:
             result += text[offset:item.start()] + item["prefix"]
             result += f'fn {accessor(item["name"])}() -> {item["kind"]} {{'
@@ -145,21 +157,21 @@ def emit(text, rows):
                 result += activation(number)
             result += ("const" if item else "return") + " {\n"
             first = result.count("\n") + 1
-            result += text[begin:trigger]
+            result += prefix + text[begin:trigger]
             if trigger != begin:
                 result += activation(number)
             result += text[trigger:start]
             edit_start = position(result)
             result += replacement
             edits[number] = edit_start, position(result)
-            result += text[stop:end] + "\n"
+            result += text[stop:end] + suffix + "\n"
             arms[number] = range(first, result.count("\n") + 1)
             result += "}\n},\n"
         if item:
             result += "_ => const {" + text[begin:end] + "}\n}\n}"
             offset = item.end()
         else:
-            result += "_ => {}\n}\n" + text[begin:end]
+            result += "_ => {}\n}\n" + prefix + text[begin:end] + suffix
             offset = end
     schema = Schema(result + text[offset:], arms, {n: row["name"] for n, row in rows.items()}, edits)
     return schema, [item["name"] for item in constants.values()]
@@ -296,7 +308,7 @@ def owner(schemas, diagnostic, root):
     return owners.pop(), code
 
 
-def rejected_inventory(schemas, output, root):
+def rejected_inventory(schemas, output, root, *, witnesses=None):
     """Accept only coded, variant-local errors from rustc or Cargo JSON lines."""
     root = Path(root).resolve()
     sources = {(root / name).resolve(): schema for name, schema in schemas.items()}
@@ -316,6 +328,8 @@ def rejected_inventory(schemas, output, root):
         number, code = owner(sources, diagnostic, root)
         if decisions.setdefault(number, code) != code:
             raise ValueError("Inconsistent compiler rejection for a single replacement")
+        if witnesses is not None and number not in witnesses:
+            witnesses[number] = diagnostic
     if not decisions:
         raise ValueError("Compiler failed without a variant-specific error")
     return decisions

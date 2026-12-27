@@ -33,6 +33,11 @@ TOOLS = ("cargo", "cargo-mutants", "cargo-nextest", "rustc", "cc", "taskset")
 
 def driver_inputs():
     policies = (DRIVER, WORKER_POLICY, TEST_POLICY, BASELINE_POLICY, SCHEDULER, HISTORY, PACKAGES, NATIVE)
+    policies += tuple(Path(__file__).with_name(name + ".py") for name in (
+        "mutation_qualification", "cargo_mutation_gate", "mutation_build", "mutation_schemata",
+        "mutation_bundle_controls", "mutation_replay", "mutation_bundle_replay",
+        "mutation_cargo_graph", "hypergraph_db",
+    ))
     return {path.name: digest(path) for path in policies}
 
 
@@ -195,16 +200,33 @@ def verify(scopes, candidate, directory, started=None):
     return events
 
 
+def push_bundle(diff, candidate, directory, started):
+    import cargo_mutation_gate as gate
+    import mutation_qualification as qualification
+    if not re.search(rb"^\+\+\+ b/crates/.*/src/.*\.rs$", diff, re.M):
+        return []
+    key = identity(diff, candidate)
+    rows = qualification.candidates(diff)
+    output = directory / "push"
+    output.mkdir()
+    if not rows:
+        raise ValueError("Missing push mutation inventory")
+    selected, reports = gate.qualify(rows, output, started, 4)
+    if selected != Counter(row["name"] for row in rows) or key != identity(diff, candidate):
+        raise ValueError("Push inputs or mutation inventory changed")
+    return [dict(scope="push", action="executed", identity=key, reports=reports,
+                 mode=gate.MODE, seconds=elapsed(started))]
+
+
 def main(started):
     candidate, output, mode = sys.argv[1:]
     if mode != "push":
         raise ValueError("Only standalone pushes execute inline Rust mutations")
-    bases = [("push", git("merge-base", "origin/main", "HEAD").decode().strip())]
-    scopes = [(name, git("diff", "--no-renames", "--no-ext-diff", base, "HEAD", "--", "crates"))
-              for name, base in bases]
+    base = git("merge-base", "origin/main", "HEAD").decode().strip()
+    diff = git("diff", "--no-renames", "--no-ext-diff", base, "HEAD", "--", "crates")
     directory = Path(output)
     directory.mkdir(mode=0o700)
-    events = verify(scopes, Path(candidate), directory, started)
+    events = push_bundle(diff, Path(candidate), directory, started)
     (directory / "verified.json").write_text(json.dumps(events, indent=2) + "\n")
 
 

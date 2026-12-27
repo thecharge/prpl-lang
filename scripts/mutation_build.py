@@ -1,4 +1,4 @@
-"""Compile diagnostic Rust mutation bundles in private executable tmpfs.
+"""Compile fresh Rust mutation bundles and retain exact compiler diagnostics.
 
 The output is a temporary test inventory. This tool cannot issue release receipts.
 """
@@ -83,11 +83,16 @@ def copy_sources(destination):
     prepare_inventory_tree(destination)
 
 
-def build_env(work, jobs):
-    if not 1 <= jobs <= 3:
-        raise ValueError("Expected 1 to 3 CPU slots")
+def build_env(work, jobs, *, deadline=None):
+    limit = 3 if deadline is None else len(os.sched_getaffinity(0))
+    if type(jobs) is not int or not 1 <= jobs <= limit:
+        raise ValueError(f"Expected 1 to {limit} CPU slots")
+    # A fixture under a repository-local TMPDIR must not inherit the owner's
+    # checkout. Git still discovers repositories initialized inside the fixture.
     env = dict(isolated_env(), CARGO_TARGET_DIR=str(work / "target"), TMPDIR=str(work),
+               GIT_CEILING_DIRECTORIES=str(work),
                CARGO_PROFILE_TEST_DEBUG="0", CARGO_PROFILE_DEV_DEBUG="0", CARGO_INCREMENTAL="1",
+               CARGO_PROFILE_TEST_DEBUG_ASSERTIONS="true", CARGO_PROFILE_TEST_OVERFLOW_CHECKS="true",
                CARGO_BUILD_JOBS=str(jobs), CARGO_NET_OFFLINE="true", PRPL_NO_CACHE="1",
                PRPL_CACHE_DIR=str(work / "cache"), XDG_CACHE_HOME=str(work / "xdg-cache"),
                ZIG_GLOBAL_CACHE_DIR=str(work / "zig-cache"))
@@ -101,33 +106,57 @@ def command(packages, native, jobs):
     host = re.search(r"^host: (.+)$", subprocess.check_output(["rustc", "-vV"], text=True), re.M)[1]
     config = f"target.{host}.z3"
     args = ["cargo", "test", "--tests", "--no-run", "--message-format=json", "--locked", "--offline",
-            "--jobs", str(jobs),
+            "--jobs", str(jobs), "--config", 'profile.test.package."*".opt-level=0',
             "--config", f'{config}.rustc-link-search=["native={native}"]',
             "--config", f'{config}.rustc-link-lib=["static=z3","stdc++"]']
+    # CLI and solver subprocesses hash the executable to identify their cache.
+    # Optimize those dependencies without changing the workspace test profile.
+    for crate in ("sha2", "digest", "block-buffer"):
+        args.extend(["--config", f'profile.test.package."{crate}".opt-level=3'])
     for name in sorted(packages):
         args.extend(["-p", name])
     return args
 
 
-def compile_group(work, args, env, phase):
+def remaining(deadline, limit):
+    if deadline is None:
+        return limit
+    seconds = deadline - time.monotonic()
+    if not seconds > 0:
+        raise TimeoutError("Rust bundle deadline expired")
+    return min(limit, seconds)
+
+
+def compile_group(work, args, env, phase, *, deadline=None):
     source = work / "source"
     print(f"{phase} at {time.strftime('%T')}", flush=True)
     start = time.monotonic()
     with (work / f"{phase}.stderr").open("w") as log:
         proc = subprocess.run(args, cwd=source, env=env, text=True, stdout=subprocess.PIPE, stderr=log,
-                              timeout=1200, check=False)
+                              timeout=remaining(deadline, 1200), check=False)
     (work / f"{phase}.jsonl").write_text(proc.stdout)
     print(f"{phase} exit {proc.returncode} in {time.monotonic()-start:.1f}s", flush=True)
     return proc
+
+
+def check_executable(path, manifest, source, target, package):
+    if (manifest != source / "crates" / package / "Cargo.toml" or not path.is_file()
+            or path.resolve() != path or not path.is_relative_to(target.resolve())
+            or not os.access(path, os.X_OK)):
+        raise ValueError("Unexpected test executable")
 
 
 def binaries(output, source, target, packages):
     found = {}
     finished = False
     for line in output.splitlines():
+        if finished:
+            raise ValueError("Unexpected Cargo output after completion")
         record = json.loads(line)
         if record.get("reason") == "build-finished":
-            finished = record["success"] is True
+            if record["success"] is not True:
+                raise ValueError("Failed Cargo build")
+            finished = True
         if record.get("reason") != "compiler-artifact" or not record["profile"].get("test"):
             continue
         manifest = Path(record["manifest_path"])
@@ -135,11 +164,9 @@ def binaries(output, source, target, packages):
         if package not in packages or not record.get("executable"):
             continue
         path = Path(record["executable"])
-        if (manifest != source / "crates" / package / "Cargo.toml" or not path.is_file()
-                or not path.resolve().is_relative_to(target.resolve())):
-            raise ValueError("Unexpected test executable")
+        check_executable(path, manifest, source, target, package)
         key = (package, record["target"]["kind"][0], record["target"]["name"])
-        if key in found:
+        if key in found or path in found.values():
             raise ValueError("Duplicate test artifact")
         found[key] = path
     if not finished or set(key[0] for key in found) != set(packages):
@@ -147,11 +174,11 @@ def binaries(output, source, target, packages):
     return found
 
 
-def test_inventory(paths, source, env):
+def test_inventory(paths, source, env, *, deadline=None):
     tests = {}
     for key, path in paths.items():
         listing = subprocess.check_output([path, "--list", "--format=terse"], cwd=source / "crates" / key[0],
-                                          env=env, timeout=30, text=True)
+                                          env=env, timeout=remaining(deadline, 30), text=True)
         names = [entry.removesuffix(": test") for entry in listing.splitlines() if entry.endswith(": test")]
         if len(set(names)) != len(names):
             raise ValueError("Duplicate named test")
@@ -161,31 +188,81 @@ def test_inventory(paths, source, env):
     return tests
 
 
+def replace_file(path, data):
+    if path.resolve() != path or (path.exists() and not path.is_file()):
+        raise ValueError(f"Unexpected bundle file {path}")
+    if path.exists() and path.read_bytes() == data:
+        return
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as pending:
+        temp = Path(pending.name)
+        try:
+            pending.write(data)
+            pending.close()
+            if path.exists():
+                shutil.copymode(path, temp)
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
 def stage(schemas, source, previous, pristine):
-    for name in set(previous) - set(schemas):
-        shutil.copyfile(pristine / name, source / name)
+    for name in sorted(set(previous) - set(schemas)):
+        replace_file(source / name, (pristine / name).read_bytes())
     for name, result in schemas.items():
-        if (source / name).read_text() != result.text:
-            (source / name).write_text(result.text)
+        replace_file(source / name, result.text.encode())
 
 
-def build(work, rows, jobs=3):
+def entries(paths, expected):
+    return [dict(package=k[0], kind=k[1], name=k[2], path=str(path), tests=expected[k])
+            for k, path in sorted(paths.items())]
+
+
+def selected_packages(rows):
+    if not isinstance(rows, list):
+        raise ValueError("Expected ordered Cargo inventory")
+    schema.validate(dict(enumerate(rows, 1)))
+    packages = set()
+    for row in rows:
+        path = Path(row["file"])
+        package = row["package"]
+        if (not re.fullmatch(r"[a-zA-Z0-9_][\w-]*", package)
+                or path.parts[:3] != ("crates", package, "src") or ".." in path.parts
+                or path.as_posix() != row["file"] or path.suffix != ".rs"):
+            raise ValueError("Invalid mutation package path")
+        packages.add(package)
+    return packages
+
+
+def build(work, rows, jobs=3, *, deadline=None):
+    """Build both Cargo test inventories without sharing their embedded binary paths."""
+    work = Path(work).resolve(strict=True)
+    if any(work.iterdir()):
+        raise ValueError("Rust bundles require empty private scratch")
+    remaining(deadline, 1200)
     source, target = work / "source", work / "target"
-    packages = {row["package"] for row in rows}
-    env = build_env(work, jobs)
+    packages = selected_packages(rows)
+    env = build_env(work, jobs, deadline=deadline)
     native = native_dependency.verify(CACHE / native_dependency.PURPOSE / native_dependency.identity())
     args = command(packages, native, jobs)
-    pending = dict(enumerate(rows, 1))
     copy_sources(source)
     pristine = work / "pristine"
     shutil.copytree(source / "crates", pristine / "crates")
-    schemas = schema.render_inventory(pending, pristine)
-    (work / "inventory.json").write_text(json.dumps(rows))
+    schemas = schema.render_inventory(rows, pristine)
+    replace_file(work / "inventory.json", json.dumps(rows).encode())
     print(f"{len(rows)} cases in {len(packages)} crates and {len(schemas)} source files", flush=True)
-    baseline = compile_group(work, args, env, "baseline")
+    # Integration tests embed absolute CARGO_BIN_EXE paths. Keep pristine CLI binaries intact.
+    baseline_target = target / "baseline"
+    clean = dict(env, CARGO_TARGET_DIR=str(baseline_target))
+    baseline = compile_group(work, args, clean, "baseline", deadline=deadline)
     baseline.check_returncode()
-    expected = test_inventory(binaries(baseline.stdout, source, target, packages), source, env)
-    return compile_variants(work, rows, args, expected, env, schemas)
+    paths = binaries(baseline.stdout, source, baseline_target, packages)
+    expected = test_inventory(paths, source, clean, deadline=deadline)
+    report = compile_variants(work, rows, args, expected, env, schemas, deadline=deadline)
+    report["baseline"] = entries(paths, expected)
+    validate_rejections(rows, report["rejections"], report["errors"], pristine)
+    remaining(deadline, 1200)
+    replace_file(work / "binaries.json", json.dumps(report).encode())
+    return report
 
 
 def failed_build(output, stderr):
@@ -201,39 +278,87 @@ def failed_build(output, stderr):
             raise ValueError("Unexpected Cargo error: " + line)
 
 
-def compile_variants(work, rows, args, expected, env, schemas):
-    source, target, pristine = work / "source", work / "target", work / "pristine"
-    packages = {row["package"] for row in rows}
+def rejection_codes(rejections, errors):
+    if not isinstance(errors, dict) or not isinstance(rejections, list) or len(errors) != len(rejections):
+        raise ValueError("Missing or repeated rejection evidence")
+    expected = {}
+    for key, code in errors.items():
+        if type(key) not in (int, str) or not re.fullmatch(r"[1-9]\d*", str(key)) or not schema.valid_rejection(code):
+            raise ValueError("Invalid compiler rejection")
+        expected[int(key)] = code
+    return expected
+
+
+def validate_rejections(rows, rejections, errors, root=ROOT):
+    """Replay the rustc span attribution against pristine source at each repair."""
+    selected_packages(rows)
     pending = dict(enumerate(rows, 1))
-    errors, previous = {}, {}
+    expected = rejection_codes(rejections, errors)
+    index = 0
+    phase = 0
+    while index < len(rejections):
+        phase += 1
+        label = f"bundle-{phase}"
+        rendered = schema.render_inventory(pending, root)
+        begin = index
+        while index < len(rejections) and rejections[index]["phase"] == label:
+            record = rejections[index]
+            number = record["id"]
+            if type(number) is not int or number not in pending or number not in expected:
+                raise ValueError("Unknown or repeated rejected case")
+            row = pending.pop(number)
+            code = expected.pop(number)
+            if (record["name"], record["file"], record["code"]) != (row["name"], row["file"], code):
+                raise ValueError("Compiler rejection identity mismatch")
+            observed = schema.rejected_inventory(rendered, json.dumps(record["diagnostic"]), root)
+            if observed != {number: code}:
+                raise ValueError("Compiler rejection does not match the changed expression")
+            index += 1
+        if begin == index:
+            raise ValueError("Missing rejection phase")
+    if expected:
+        raise ValueError("Missing compiler rejection evidence")
+
+
+def compile_variants(work, rows, args, expected, env, schemas, *, deadline=None):
+    """Repair each failed round and restore all staged sources even on interruption."""
+    source, target, pristine = work / "source", work / "target", work / "pristine"
+    packages = selected_packages(rows)
+    pending = dict(enumerate(rows, 1))
+    errors, previous, evidence = {}, {}, []
+    touched = set(schemas)
     grouped = ["cargo", "build", "--tests", "--profile", "test", "--keep-going", *args[4:]]
-    for attempt in range(1, 17):
-        phase = f"bundle-{attempt}"
-        stage(schemas, source, previous, pristine)
-        proc = compile_group(work, grouped, env, phase)
-        if proc.returncode == 0:
-            phase = "bundled-tests"
-            proc = compile_group(work, args, env, phase)
-        if proc.returncode == 0:
-            paths = binaries(proc.stdout, source, target, packages)
-            if test_inventory(paths, source, env) != expected:
-                raise ValueError("Test inventory differs from baseline")
-            if set(pending) | set(errors) != set(range(1, len(rows) + 1)):
-                raise ValueError("Incomplete Rust bundle")
-            return dict(errors=errors, active=sorted(pending), binaries=[
-                dict(package=k[0], kind=k[1], name=k[2], path=str(path), tests=expected[k])
-                for k, path in sorted(paths.items())])
-        if proc.returncode != 101:
-            proc.check_returncode()
-        output = proc.stdout
-        failed_build(output, (work / f"{phase}.stderr").read_text())
-        rejected = schema.rejected_inventory(schemas, output, source)
-        print(f"Removing {len(rejected)} compiler-rejected cases {Counter(rejected.values())}", flush=True)
-        for number, code in rejected.items():
-            del pending[number]
-            errors[number] = code
-        previous = schemas
-        schemas = schema.render_inventory(pending, pristine)
+    try:
+        for attempt in range(1, len(rows) + 2):
+            phase = f"bundle-{attempt}"
+            touched.update(schemas)
+            stage(schemas, source, previous, pristine)
+            proc = compile_group(work, grouped, env, phase, deadline=deadline)
+            if proc.returncode == 0:
+                proc = compile_group(work, args, env, "bundled-tests", deadline=deadline)
+                proc.check_returncode()
+                paths = binaries(proc.stdout, source, target, packages)
+                if test_inventory(paths, source, env, deadline=deadline) != expected:
+                    raise ValueError("Test inventory differs from baseline")
+                if set(pending) | set(errors) != set(range(1, len(rows) + 1)):
+                    raise ValueError("Incomplete Rust bundle")
+                return dict(errors=errors, active=sorted(pending), binaries=entries(paths, expected),
+                            rejections=evidence)
+            if proc.returncode != 101:
+                proc.check_returncode()
+            failed_build(proc.stdout, (work / f"{phase}.stderr").read_text())
+            witnesses = {}
+            rejected = schema.rejected_inventory(schemas, proc.stdout, source, witnesses=witnesses)
+            print(f"Identified {len(rejected)} compiler-rejected cases {Counter(rejected.values())}", flush=True)
+            for number, code in sorted(rejected.items()):
+                row = pending.pop(number)
+                errors[number] = code
+                evidence.append(dict(id=number, name=row["name"], file=row["file"], code=code,
+                                     phase=phase, diagnostic=witnesses[number]))
+            previous = schemas
+            schemas = schema.render_inventory(pending, pristine) if pending else {}
+    finally:
+        stage({}, source, touched, pristine)
     raise ValueError("Grouped Rust compilation did not converge")
 
 
@@ -243,7 +368,6 @@ def main():
     work = scratch()
     print(f"Scratch {work} on CPU slots {cpus}", flush=True)
     result = build(work, candidate_rows(), len(cpus))
-    (work / "binaries.json").write_text(json.dumps(result))
     print(f"{len(result['active'])} active, {len(result['errors'])} compiler-rejected, "
           f"{len(result['binaries'])} test binaries", flush=True)
 

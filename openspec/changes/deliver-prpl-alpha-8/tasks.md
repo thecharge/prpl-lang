@@ -2135,15 +2135,20 @@ Record measurements and failures in [recovery evidence](alpha86-recovery.md). Ke
 - [x] 54.26 Report complete SQLite finding counts and test past the old limits. Reap failed drivers and retain their diagnostics, including failed writes and linked databases.
 - [ ] 54.27 Strengthen C11, LLVM, query and optimizer tests for missed mutations. Repeat full qualification and preserve disqualifying results.
 - [ ] 54.28 Rebuild and remeasure after the proof and editor corrections. Restore the release checklist only after the new candidate passes every applicable check.
-- [ ] 54.29 Verify C11 cache I/O failure and recovery, separate sanitizer selection and test unchanged LLVM image reuse. Require named mutation witnesses including timeouts.
+- [x] 54.29 Verify C11 cache I/O failure and recovery, separate sanitizer selection and test unchanged LLVM image reuse. Require named mutation witnesses including timeouts.
 - [x] 54.30 Test late driver errors and failed SQLite recovery. Exercise LSP level changes and fresh quick fixes. Recheck the browser hypergraph response with an executable mutation.
 - [x] 54.31 Profile W1 and W4 cold and warm builds through SQLite. Omit unused frame code while retaining frame, plot, data and aliased imports. Verify generated C, executable behavior and size before updating the comparison.
 - [x] 54.32 Isolate W5 policy and allocator startup time. Retain all policy checks and real inputs. Record both W5 ranks and transfer remaining timing misses to beta per the owner decision. Keep the release checks mandatory.
 - [ ] 54.33 Start the CLI and C11 batches together, retain every mutation and both time limits. Verify complete evidence and reject an incomplete group.
 - [x] 54.34 Exercise the browser graph result with all 23 mutations, confirm byte-identical browser output and verify the site bindings.
 - [x] 54.35 Test CLI check, build and test profiles independently. Assert source indexing, status, sampling and timing units, including failures and recovery. Preserve all native and ordered test runs.
-- [ ] 54.36 Recheck both C11 mutation groups after cache owner error and native driver assertions. Retain all operators and require a named witness for every site.
+- [x] 54.36 Recheck both C11 mutation groups after cache owner error and native driver assertions. Retain all operators and require a named witness for every site.
 - [x] 54.37 Fix SQLite recording for real mutation and release stages. Retain timings across reindex. Verify rollback, retry and isolation of test records.
 - [x] 54.38 Restore the measurement command's reviewed base, bound concurrent package groups and isolate packaging clock exports. Verify the complete inventory, failure propagation and cache inputs.
 - [x] 54.39 Rebuild the compiler after adding LLVM fixture coverage. Compare bytes, rerun five scalar paths and WebGPU, update reviewed evidence and check the Pages dry run.
 - [ ] 54.40 Repeat all timed-out C11 cases in the full group without competing builds. Check SQLite timings, complete conventional mutation evidence and report actual elapsed times.
+- [x] 54.41 Bundle the exact Cargo replacement spans. Compare both test inventories. Reject unmatched diagnostics, wrong activation markers, missing controls and changed receipts. Verify the rejection and recovery fixtures.
+- [x] 54.42 Use the SQLite hypergraph for Cargo detector scheduling. Preserve timings across reindex. Check changed columns, dependencies, transaction rollback and recovery. Keep cross-commit result reuse in beta task 8.2.
+- [x] 54.43 Check the graph iterators against standalone rustc and assert node order. Separate FRAME and PLOT feature checks. Compare the release compiler with the independent builds.
+- [x] 54.44 Isolate nested Git test directories, assert server request counts and repeat generated parity. Measure the profile digest on the same input before and after dependency optimization.
+- [ ] 54.45 Qualify the final Cargo bundle with the complete Mutastic inventory under the shared 20-minute timer. Require clean baseline results and confirmed individual witnesses before a rehearsal.

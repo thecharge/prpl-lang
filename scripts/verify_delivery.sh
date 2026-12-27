@@ -21,6 +21,10 @@ python3 -B tests/hooks/test_mutation_bundles.py
 python3 -B tests/hooks/test_mutation_schemata.py
 python3 -B tests/hooks/test_mutation_build.py
 python3 -B tests/hooks/test_mutation_replay.py
+python3 -B tests/hooks/test_mutation_bundle_controls.py
+python3 -B tests/hooks/test_mutation_bundle_replay.py
+python3 -B tests/hooks/test_mutation_cargo_graph.py
+python3 -B tests/hooks/test_cargo_mutation_gate.py
 python3 -B tests/hooks/test_mutation_history.py
 python3 -B tests/hooks/test_qualification.py
 python3 -B tests/hooks/test_distribution_reuse.py

@@ -103,7 +103,7 @@ data_runtime!(
 
 pub(super) fn emit(out: &mut String, features: StdRuntimeFeatures) {
     // Plot uses frames even when the program does not import std/frame directly.
-    if features.has(StdRuntimeFeatures::FRAME | StdRuntimeFeatures::PLOT) {
+    if features.has(StdRuntimeFeatures::FRAME) || features.has(StdRuntimeFeatures::PLOT) {
         out.push_str(PRPL_VAL_RUNTIME_PART4A);
     } else if features.has(StdRuntimeFeatures::DATA) {
         for part in WITHOUT_FRAMES {
