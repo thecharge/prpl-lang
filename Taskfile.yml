@@ -300,7 +300,7 @@ tasks:
     desc: Run fresh Rust mutations on the changed crates
     method: none
     cmds:
-      - python3 -B scripts/mutation_qualification.py qualify --jobs 2
+      - python3 -B scripts/mutation_qualification.py qualify --jobs 4
 
   verify-all:
     desc: Verify the full distribution with the packaged compiler

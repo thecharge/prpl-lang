@@ -108,7 +108,7 @@ fn bits_shr_bounds(args: &[PirExpr], bounds: &BTreeMap<String, (i64, i64)>) -> O
     if !(1..=63).contains(&shift) {
         return None;
     }
-    let sh = u32::try_from(shift).ok()?;
+    let sh = u32::try_from(shift).expect("shift in 1..=63");
     let max = i64::try_from(u64::MAX >> sh).unwrap_or(i64::MAX);
     match expr_bounds(&args[0], bounds) {
         Some((la, ha)) if la >= 0 => Some((la >> sh, ha >> sh)),
@@ -124,9 +124,9 @@ fn bits_shl_bounds(args: &[PirExpr], bounds: &BTreeMap<String, (i64, i64)>) -> O
     if la < 0 || !(0..=62).contains(&shift) {
         return None;
     }
-    let sh = u32::try_from(shift).ok()?;
+    let sh = u32::try_from(shift).expect("shift in 0..=62");
     let hi = ha.checked_mul(1_i64 << sh)?;
-    let lo = la.checked_mul(1_i64 << sh)?;
+    let lo = la << sh;
     Some((lo, hi))
 }
 
@@ -142,7 +142,7 @@ fn bits_pair_bounds(
             // Any bit below the highest possible bit can be set by either operand.
             let bits = ha.max(hb).cast_unsigned();
             let mask = u64::MAX.checked_shr(bits.leading_zeros()).unwrap_or(0);
-            Some((0, i64::try_from(mask).ok()?))
+            Some((0, mask.cast_signed()))
         }
         "wrap_add" => Some((la.checked_add(lb)?, ha.checked_add(hb)?)),
         _ => None,

@@ -4,7 +4,7 @@ use crate::native_launch::run_cmd_retry;
 
 mod runtime;
 
-fn lower(source: &str) -> PirModule {
+pub(in crate::emit_val) fn lower(source: &str) -> PirModule {
     let parsed = prpl_syntax::parse(source, "dispatch.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = prpl_check::check_program(&parsed.program, "dispatch.prpl");

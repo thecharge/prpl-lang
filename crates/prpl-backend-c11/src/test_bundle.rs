@@ -1,7 +1,6 @@
 //! Combine independently lowered PRPL tests only when their generated C prefixes match.
 //! Each invocation runs one original entry point in a new process.
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 
 const VOID: &str = "void) {\n";
 const ARGS: &str = "int _c_argc, char **_c_argv) {\n";
@@ -40,17 +39,27 @@ fn combine(prefix: &str, entries: Vec<(usize, &str)>) -> Group {
         "int main(int argc, char **argv) {\n    if (argc != 2) return 125;\n    const char *selected = argv[1];\n    argv[1] = NULL;\n",
     );
     for (index, entry) in entries {
-        writeln!(source, "static int {symbol}{index}({entry}").unwrap();
+        let idx = index.to_string();
         let args = if entry.starts_with(VOID) {
             ""
         } else {
             "1, argv"
         };
-        writeln!(
-            select,
-            "    if (strcmp(selected, \"{index}\") == 0) return {symbol}{index}({args});"
-        )
-        .unwrap();
+        for part in ["static int ", &symbol, &idx, "(", entry, "\n"] {
+            source.push_str(part);
+        }
+        for part in [
+            "    if (strcmp(selected, \"",
+            &idx,
+            "\") == 0) return ",
+            &symbol,
+            &idx,
+            "(",
+            args,
+            ");\n",
+        ] {
+            select.push_str(part);
+        }
     }
     source.push_str(&select);
     source.push_str("    return 125;\n}\n");

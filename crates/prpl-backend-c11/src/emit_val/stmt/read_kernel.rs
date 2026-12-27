@@ -161,7 +161,7 @@ impl Visitor for Reads<'_> {
                         return Err(());
                     }
                     self.local(input)?;
-                    return walk_expr(self, expr);
+                    return Ok(());
                 }
                 if name == "queue"
                     && method == "push"
@@ -241,5 +241,69 @@ impl ValEmitter<'_> {
         }
         .call(callee, args)
         .is_ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::tests::lower;
+    use super::*;
+
+    fn empty_module() -> prpl_pir::PirModule {
+        lower("")
+    }
+
+    fn radix_call(arg: PirExpr) -> PirExpr {
+        PirExpr::MethodCall {
+            receiver: Box::new(PirExpr::Var("sort".into(), Ty::Unknown)),
+            method: "radix".into(),
+            args: vec![arg],
+            ret_ty: Ty::List(Box::new(Ty::Int)),
+            line: 1,
+        }
+    }
+
+    fn check_expr(writable: &[&str], expr: &PirExpr) -> bool {
+        let module = empty_module();
+        Reads {
+            rings: BTreeSet::new(),
+            module: &module,
+            active: BTreeSet::new(),
+            checked: BTreeSet::new(),
+            writable: writable.iter().map(|s| (*s).to_owned()).collect(),
+        }
+        .expr(expr)
+        .is_ok()
+    }
+
+    #[test]
+    fn radix_requires_local_int_list_var() {
+        let int_list = Ty::List(Box::new(Ty::Int));
+        let float_list = Ty::List(Box::new(Ty::Float));
+
+        // Non-variable argument must be rejected.
+        let lit_arg = PirExpr::List {
+            items: vec![(false, PirExpr::Int(1))],
+            elem_ty: Ty::Int,
+        };
+        assert!(!check_expr(&[], &radix_call(lit_arg)));
+
+        // Non-integer list element must be rejected.
+        assert!(!check_expr(
+            &["xs"],
+            &radix_call(PirExpr::Var("xs".into(), float_list))
+        ));
+
+        // External parameter (not in writable locals) must be rejected.
+        assert!(!check_expr(
+            &[],
+            &radix_call(PirExpr::Var("ext".into(), int_list.clone()))
+        ));
+
+        // Local integer list variable is accepted.
+        assert!(check_expr(
+            &["xs"],
+            &radix_call(PirExpr::Var("xs".into(), int_list))
+        ));
     }
 }
