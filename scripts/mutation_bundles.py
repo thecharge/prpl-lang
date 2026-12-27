@@ -1,6 +1,7 @@
 """Run changed packages with one instrumented build each, before conventional qualification."""
 
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, ExitStack
 import fcntl
 from functools import cache
@@ -11,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 
 import mutation_plan as plan
@@ -283,25 +285,64 @@ def bundle_lock(folder, deadline, execute):
         os.close(fd)
 
 
+def group_tasks(selection, folder, key, execute):
+    tasks = []
+    order = sorted(selection, key=lambda p: (p not in ("prpl-backend-c11", "prpl-cli", "prpl-backend-llvm"), p))
+    for package in order:
+        entry = selection[package]
+        if not entry["ids"]:
+            continue
+        groups = entry.get("groups")
+        if groups is None:
+            tasks.append((package, folder, key, entry))
+            continue
+        if not groups or sorted(site for group in groups for site in group["ids"]) != entry["ids"]:
+            raise ValueError("Bundled groups must cover every original site exactly once")
+        for index, group in enumerate(groups):
+            private = folder / f"group-{index}"
+            if execute:
+                private.mkdir(mode=0o700, exist_ok=True)
+            if private.is_symlink() or not private.is_dir():
+                raise ValueError("Invalid bundle group directory")
+            tasks.append((package, private, fingerprint(dict(key=key, group=group)), group))
+    return tasks
+
+
 def collect(inputs, selection, folder, started, jobs, execute):
     key = identity(inputs)
     deadline = started + plan.LIMIT_SECONDS - plan.SHUTDOWN_SECONDS
     packages = [name for name, entry in selection.items() if entry["ids"]]
     if not packages or any(not re.fullmatch(r"prpl-[a-z0-9-]+", p) for p in selection):
         raise ValueError("Invalid bundled package selection")
+    tasks = group_tasks(selection, folder, key, execute)
+    pool_size = min(3, len(tasks)) if execute and jobs > 1 else 1
+    worker_jobs = max(1, jobs // 2) if pool_size > 1 else jobs
+    native = CACHE / native_dependency.PURPOSE / native_dependency.identity()
     with bundle_lock(folder, deadline, execute), ExitStack() as stack:
-        @cache
-        def settings():
-            temp = stack.enter_context(tempfile.TemporaryDirectory(dir=plan.scratch_parent(), prefix="prpl-bundles."))
-            return build_settings(Path(temp), jobs), CACHE / native_dependency.PURPOSE / native_dependency.identity()
+        local = threading.local()
 
-        for package in sorted(packages, key=lambda p: (p in ("prpl-cli", "prpl-backend-c11"), p)):
+        def settings():
+            if not hasattr(local, "env"):
+                temp = stack.enter_context(tempfile.TemporaryDirectory(dir=plan.scratch_parent(), prefix="prpl-bundles."))
+                local.env = build_settings(Path(temp), worker_jobs)
+            return local.env, native
+
+        def run_task(item):
+            package, dest, group_key, group = item
             start = time.monotonic_ns()
             code, details = 1, {}
             try:
-                count, cached = check_package(inputs, package, folder, key, execute, settings, deadline, selection[package])
+                count, cached = check_group(inputs, package, dest, group_key, execute, settings, deadline, group)
                 code, details = 0, dict(reused=cached, count=count)
                 print(f"{package}: verified {count} bundled mutations (reused={cached})", flush=True)
             finally:
                 elapsed = time.monotonic_ns() - start
                 export_span("bundle." + package, time.time_ns() - elapsed, elapsed, code, details)
+
+        if pool_size == 1:
+            for item in tasks:
+                run_task(item)
+        else:
+            with ThreadPoolExecutor(max_workers=pool_size) as pool:
+                for future in [pool.submit(run_task, item) for item in tasks]:
+                    future.result()

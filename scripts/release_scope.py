@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 
@@ -121,7 +122,8 @@ def supervise(command, env, deadline, *, cwd=None, operation="Delivery"):
             if child is not None:
                 send_group(child.pid, signum)
 
-    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM)}
+    is_main = threading.current_thread() is threading.main_thread()
+    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM)} if is_main else {}
     try:
         child = subprocess.Popen(command, env=env, cwd=cwd, start_new_session=True)
         if interrupted:
