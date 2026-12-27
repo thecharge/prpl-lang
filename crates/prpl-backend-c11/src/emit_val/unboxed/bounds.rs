@@ -452,3 +452,6 @@ mod tests {
         assert!(mutated.contains("b"));
     }
 }
+
+#[cfg(test)]
+mod bounds_witness;

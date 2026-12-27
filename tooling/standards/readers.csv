@@ -160,6 +160,7 @@ crates/prpl-pkg/src/manifest.rs,configuration,6
 crates/prpl-pkg/src/manifest_schema.rs,configuration,42
 crates/prpl-pkg/src/permissions.rs,configuration,1
 crates/prpl-pkg/src/versioning.rs,configuration,5
+crates/prpl-pkg/tests/lock_witness.rs,configuration,2
 crates/prpl-pkg/tests/pkg_git_hydration_e2e.rs,environment,1
 crates/prpl-pkg/tests/pkg_loader_and_manifest.rs,configuration,6
 crates/prpl-spell/src/lib.rs,configuration,1
