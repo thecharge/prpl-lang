@@ -93,7 +93,7 @@ print(kind(item))
     }
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join("dispatch");
-    crate::compile_c11_to_binary(&c, &binary).unwrap();
+    runtime::compile_uninstrumented(&c, &binary);
     let result = run_cmd_retry(&mut std::process::Command::new(binary));
     assert!(result.status.success());
     assert_eq!(result.stdout, b"1\n2\n3\n4\n5\n6\n7\n");
@@ -132,7 +132,7 @@ int64_t count(void) { return samples; }
     );
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join("foreign");
-    crate::compile_c11_to_binary(&c, &binary).unwrap();
+    runtime::compile_uninstrumented(&c, &binary);
     let result = run_cmd_retry(&mut std::process::Command::new(binary));
     assert!(result.status.success());
     assert_eq!(
@@ -271,7 +271,7 @@ print(train() or -1)
     let c = emit_sync_val_module(&lower(source), None).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join("stage");
-    crate::compile_c11_to_binary(&c, &binary).unwrap();
+    runtime::compile_uninstrumented(&c, &binary);
     let run = |setting: Option<(&str, &str)>| {
         let mut command = std::process::Command::new(&binary);
         command.current_dir(dir.path()).env_clear();
@@ -310,7 +310,7 @@ fn run_value_program(source: &str) -> std::process::Output {
     let c = emit_sync_val_module(&lower(source), None).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join("control");
-    crate::compile_c11_to_binary(&c, &binary).unwrap();
+    runtime::compile_uninstrumented(&c, &binary);
     run_cmd_retry(std::process::Command::new(binary).env_clear())
 }
 
@@ -605,7 +605,7 @@ print(rows[0].label, rows[0].n)
     let c = emit_sync_val_module(&lower(source), None).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join("wide");
-    crate::compile_c11_to_binary(&c, &binary).unwrap();
+    runtime::compile_uninstrumented(&c, &binary);
     let csv = dir.path().join("wide.csv");
     let run = || run_cmd_retry(std::process::Command::new(&binary).current_dir(dir.path()));
     for invalid in [

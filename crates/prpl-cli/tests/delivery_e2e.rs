@@ -281,14 +281,15 @@ prove `proof-only marker` {{ assert(2 + 2 == 4, `proof assertion marker`) }}
 }
 
 fn check_engines(cases: &[(&str, Result<&str, &str>)]) {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("main.prpl");
-    for flags in [
-        &["run", "--vm"][..],
-        &["run"],
-        &["run", "--tree-shake", "--optimize"],
-    ] {
-        for (src, expected) in cases {
+    prpl_test_support::case_pool::collect(cases.len(), |index| {
+        let (src, expected) = cases[index];
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("main.prpl");
+        for flags in [
+            &["run", "--vm"][..],
+            &["run"],
+            &["run", "--tree-shake", "--optimize"],
+        ] {
             fs::write(&path, src).unwrap();
             let out = Command::new(env!("CARGO_BIN_EXE_prpl"))
                 .args(flags)
@@ -310,7 +311,7 @@ fn check_engines(cases: &[(&str, Result<&str, &str>)]) {
                 }
             }
         }
-    }
+    });
 }
 
 #[test]

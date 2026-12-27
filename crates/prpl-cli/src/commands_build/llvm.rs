@@ -73,3 +73,31 @@ pub(super) fn options(args: &[String], work_dir: &Path) -> Result<LlvmOptConfig,
         spill_forbid,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn llvm_reports_verifier_and_emission_errors_before_writing_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("app");
+        std::fs::write(&output, "previous build").unwrap();
+        let options = options(&[], dir.path()).unwrap();
+        let defers = "defer print(1)\n".repeat(65);
+        let excessive = format!("fn release(): int {{\n{defers}return 1\n}}\nprint(release())\n");
+        let unsupported = "use `std/html`\nprint(html.nonexistent_fn(`x`))\n";
+        for (src, reason) in [
+            (excessive.as_str(), "exceeds 64 defer slots"),
+            (unsupported, "unsupported native C11 call"),
+        ] {
+            let parsed = prpl_syntax::parse(src, "bad.prpl");
+            assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+            let checked = prpl_check::check_program(&parsed.program, "bad.prpl");
+            let module = prpl_pir::lower_program(&parsed.program, &checked);
+            let error = compile_package(&module, &output, dir.path(), &[], &options).unwrap_err();
+            assert!(error.contains(reason), "{error}");
+            assert_eq!(std::fs::read(&output).unwrap(), b"previous build");
+        }
+    }
+}

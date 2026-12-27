@@ -800,3 +800,31 @@ matched the generator and Chromium audit. After recording the review, the dry ru
 See `target/recovery86` logs with suffix 57 and the independent Chromium report.
 
 The complete 371-case inventory passed 1,062 trials on each VM and C11 engine with tree and slab storage. See `inventory57.log`.
+
+## Release decision after the W5 result
+
+The owner approved carrying nonessential performance regressions into beta if W5 placed first.
+The first chart on port 8081 shows W5 first at 0.172 ms optimized and 0.213 ms baseline.
+All five comparable optimized ranks are first. W4 remains unranked.
+This decision supersedes the earlier timing holds for this candidate only.
+[Beta tasks 6.3 and 8.3](../deliver-prpl-beta/review/alpha86-performance.md) retain the original targets,
+including the open work from 54.14 and 54.22. The older faster measurements remain in the history.
+The release still requires clean verification, both mutation engines, rehearsal and live checks.
+
+The full run at `98dd4965` indexed 26,007 nodes and 120,709 edges. Preflight passed.
+The mutation gate failed after 1,188.733 seconds. The CLI covered 206 tests in 15m59s
+and completed three of 79 mutations before its last progress message.
+C11 had a surviving cache owner error and a sanitizer timeout. The browser graph return mutation
+could not compile with the binding macro on the host. See `target/recovery86/verify-all-98dd4965.log`.
+No release or Pages publication occurred.
+
+The browser export now applies the binding macro on WebAssembly only. The host retained the
+same function body. All 23 mutations were caught with no withdrawals in `wasm-mut58.json`.
+Both browser outputs matched the existing site assets byte for byte. The port 8081 report
+matched the portal file at SHA-256 `28580b9c9d6a4bf05ce2b95c0ec515e10be63dd8c1c737765a92d0d3b36afe5b`.
+Workspace unit tests passed 516 cases before two further CLI unit tests. The CLI then passed
+16 unit and three focused profile tests. Ownership, complexity and workspace Clippy passed.
+The new tests cover cache directory metadata, sanitizer selection, failed output, empty traces,
+indexed source nodes, pass durations, sample counts and compliance diagnostics.
+Independent boundary cases use isolated workspaces in the existing bounded pool.
+The next step remains full verification on a clean commit. Only verified matching receipts can be reused.

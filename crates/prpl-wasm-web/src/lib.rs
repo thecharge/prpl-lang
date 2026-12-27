@@ -298,7 +298,7 @@ pub fn prpl_ast(source: &str, file_name: &str, level: u8) -> String {
 }
 
 /// Index PRPL source into the 3-table `UUIDv7` hypergraph natively inside `wasm32`.
-#[wasm_bindgen]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub fn prpl_hypergraph(source: &str, file_name: &str) -> String {
     let mut graph = prpl_query::HyperGraph::new();
     let rep = prpl_query::index_prpl_source(&mut graph, file_name, source);

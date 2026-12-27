@@ -246,3 +246,18 @@ pub(crate) fn flush_cli_hypergraph(
     );
     let _ = prpl_query::flush_to_sqlite(&graph, &dest);
 }
+
+#[test]
+fn empty_build_trace_never_creates_a_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("main.prpl");
+    let db = dir.path().join("profile.sqlite");
+    std::fs::write(&src, "fn main() { print(42) }\n").unwrap();
+    let args = [format!("--profile-graph={}", db.display())];
+    let mut tracer = prpl_pir::PassTracer::default();
+    flush_build_hypergraph(&tracer, src.to_str().unwrap(), &args);
+    assert!(!db.exists());
+    tracer.record("parse_check_lower", 3, true);
+    flush_build_hypergraph(&tracer, src.to_str().unwrap(), &args);
+    assert!(db.is_file());
+}

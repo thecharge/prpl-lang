@@ -134,6 +134,9 @@ mod tests {
         assert!(cache_owner(temp.path(), &image).is_err());
         assert!(cache_owner(&dir, process).is_err());
         fs::write(&image, "next release")?;
+        // Recursive creation accepts an empty path, but the owner lookup must fail.
+        let unavailable = cached(Path::new(""), &image, || unreachable!());
+        assert_eq!(unavailable.unwrap_err().kind(), io::ErrorKind::NotFound);
         let interrupted = cached(&dir, &image, || {
             fs::remove_dir(&dir).unwrap();
             "a".repeat(64)

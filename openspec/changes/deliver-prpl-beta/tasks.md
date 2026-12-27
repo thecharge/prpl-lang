@@ -550,7 +550,7 @@ Keep the independent language examples and expectations. Retire the draft compil
 - [ ] 6.3 **Make Browser IDE responsive at `320/390 px`, add loop cancellation, and exercise container IDE live** (*Gap 13*, *Gap 18*; `B14b`, `B14c`)
   - **Problem:** Browser IDE is squeezed/clipped at `390 px` (`h1_top_px = 0`), lacks live infinite-loop interruption and stale-response guarding, and Stage 7 container IDE check is check-only (`acceptance-suite.md#L180`).
   - **Fix:** Build stacked/tabbed mobile layout for `web/` preserving learner edits and focus on failed runs; run Browser VM/WASM execution in a Web Worker with `Cancel` termination and request-sequence guard; add live edit/run/cancel assertions to container IDE verification.
-  - **Verify:** Playwright reads, edits, triggers an error (preserving text & focus), fixes, runs, and cancels an infinite loop at `390 px` and `1440 px`; container IDE test executes live edit/run/cancel cleanly.
+  - **Verify:** Playwright reads, edits, triggers an error (preserving text & focus), fixes, runs, and cancels an infinite loop at `390 px` and `1440 px`; container IDE test executes live edit/run/cancel cleanly. Track the [browser module size and parity checks](review/alpha86-performance.md#browser-module).
 
 - [ ] 6.4 **Author `examples/settlement_journey/` (Steps 1–9) and its independent external oracle** (*Gap 19*; `B14a`, `B22b`)
   - **Problem:** Readers must piece together syntax, packaging, JSON ingestion, rings, checkpoints, HTTPS/SQLite, DAP, and SemVer from unrelated lessons (`acceptance-suite.md#L31-L52`).
@@ -643,7 +643,7 @@ Keep the independent language examples and expectations. Retire the draft compil
   - **Investigation.** Preserve `benchmarks/http_ping/failed-repeat.json`. All executable hashes matched. The capped run kept two workers, 864,256 peak server bytes and at least 2,666,218 verified replies/s per interval. Depth-one throughput dropped from 182,595.5 to 126,972.5 replies/s against a 12.98% limit. The Go control dropped 30.43 percent alongside PRPL's 30.46 percent. Host effects remain unconfirmed. The comparison still rejects this result.
   - **Local recovery.** See `benchmarks/http_ping/REVIEW.md` and `recovery.json`. With identical binaries, 40 fresh trials recovered to 217,434 and 6,120,025 median PRPL replies/s at depths one and 32. The new capped test passed all intervals. The push and release paths require fresh local measurements against both baselines. Another host is optional for diagnosis. Fix any confirmed regression with tests and rerun all gates before release.
   - **Release rerun at `1de7ddd`.** The extracted CLI passed both HTTP comparisons. The two-worker capped test averaged 5,483,407 verified replies/s over 30 seconds with a peak of 978,944 bytes. The subsequent Rust mutation failure is recorded under 8.2.
-
+  - **Open alpha.8.6 work.** Resolve [W1, W3 and W5 medians](review/alpha86-performance.md#runtime-medians), [baseline builds](review/alpha86-performance.md#baseline-builds), and [p95 and RSS increases](review/alpha86-performance.md#tail-latency-and-memory). Retain prior misses, both modes, ranks and all existing checks.
 
 - [ ] 8.4 **Bump to `1.0.0-beta.1`, regenerate E2E docs/site/WASM/videos with packaged binary, and cut release** (*Gap 18*, *Gap 21*, *Gap 32*; `B14a`–`B14c`, `B17c`, `B23a`)
   - **Problem:** Release docs, site, WASM bundle, demos, and provenance must all originate from the exact `1.0.0-beta.1` candidate binary.

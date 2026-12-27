@@ -2100,7 +2100,7 @@ See [hypergraph-architecture.md](hypergraph-architecture.md#5-layer-3-native-prp
 
 - [x] 53.1 Exercise typed JSON worker eligibility, checked compound indexing, dense payloads and numeric projection with baseline programs.
 - [x] 53.2 Restore the browser hypergraph, ordered incidence data, editable example and links to the existing comparison.
-- [ ] 53.3 Verify all 84 Docker variants with the matching compiler and retain the standard report layout. Check ranks and comparable medians.
+- [x] 53.3 Verify all 84 Docker variants with the matching compiler and retain the standard report layout. Check ranks and comparable medians.
 - [ ] 53.4 Pass the full local verification and release rehearsal, publish and check live bytes. See [recovery evidence](alpha86-recovery.md).
 
 ## 54. Alpha.8.6 production regression checks
@@ -2111,17 +2111,17 @@ Record measurements and failures in [recovery evidence](alpha86-recovery.md). Ke
 - [x] 54.2 Remove unnecessary native dependencies. Verify runtime behavior and compare raw, stripped and compressed bytes for all baseline and optimized variants.
 - [x] 54.3 Diagnose W3 and W6 on both native paths. Test backend changes with signed boundaries, duplicates, checksum and ordering controls and remeasure both modes.
 - [x] 54.4 Independently audit affinity, input and compiler identity, samples, cache reuse, source links and first-chart ranks against alpha.8.5, 1618c1e0 and 72a8f075.
-- [ ] 54.5 Check W1, W2, W4 and W5 behavior and latency in both modes. Keep W4 out of cross-model ranks. Preserve ordinary baseline code.
+- [x] 54.5 Check W1, W2, W4 and W5 behavior and latency in both modes. Keep W4 out of cross-model ranks. Preserve ordinary baseline code.
 - [x] 54.6 Protect SQLite profile data on write errors. Exercise lock, corruption, recovery and browser incidence. Reindex and run affected checks from the delivery graph.
 - [x] 54.7 Run workspace unit and integration tests and backend parity for VM, C11, LLVM, Cranelift and WASM. Verify candidate examples and the language book.
 - [ ] 54.8 Verify ownership, complexity, coverage, both mutation engines, STRIDE and candidate security. Run SMT, IR refinement and Quint and investigate all failures.
-- [ ] 54.9 Build reproducible candidate binaries. Collect the independent full Docker matrix without competing builds. Require every comparable optimized rank at most three and no comparable median regression. Review baseline, builds, memory and sizes.
+- [x] 54.9 Build reproducible candidate binaries. Collect the independent full Docker matrix without competing builds. Require every comparable optimized rank at most three. Compare all medians, baseline, builds, memory and sizes. Track misses in the [beta backlog](../deliver-prpl-beta/review/alpha86-performance.md) per the owner decision in the recovery log.
 - [x] 54.10 Refresh compiler-bound evidence and regenerate the existing site. Check localhost report bytes, first chart, hypergraph, browser and links against this candidate.
 - [ ] 54.11 Verify clean main through prpl-task verify-all and time the release rehearsal. Confirm Actions remain disabled, publish only on success and check tag, assets and live Pages against the candidate.
 - [x] 54.12 Bind reusable benchmark rows to their payload. Reject altered RSS and build receipts. Record W1 verification workers and test invalidation and recovery.
 - [x] 54.13 Emit SQLite timings for LLVM builds and bind LLVM cache entries to the running compiler and host tool. Test a one-byte compiler change and bypass.
 - [ ] 54.14 Trace W5 startup and reduce avoidable work while retaining package capabilities, tracing and memory limits. Compare against 0.122 ms.
-- [x] 54.15 Reduce W1 ingestion latency below 31.707 ms. Verify generated records and variable timestamp widths against the reference.
+- [x] 54.15 Reduce W1 ingestion latency below 31.707 ms. Record the later miss in beta task 8.3. Verify generated records and variable timestamp widths against the reference.
 - [x] 54.16 Apply package policy to optimized LLVM builds before lookup. Test a changed manifest and restoration on the same source, then requalify the compiler.
 - [x] 54.17 Verify SQLite source, status, compiler, per-test counts and pass timings on separate check, build, VM and native profiles, including failures.
 - [x] 54.18 Restore a verified single-unit C11 Zig cache hit before staging sources. Verify that a different valid program misses and preserves the previous output if scratch storage is unavailable.
@@ -2138,5 +2138,8 @@ Record measurements and failures in [recovery evidence](alpha86-recovery.md). Ke
 - [ ] 54.29 Verify C11 cache I/O failure and recovery, separate sanitizer selection and test unchanged LLVM image reuse. Require named mutation witnesses including timeouts.
 - [ ] 54.30 Test late driver errors and failed SQLite recovery. Exercise LSP level changes and fresh quick fixes. Recheck the browser hypergraph response with an executable mutation.
 - [x] 54.31 Profile W1 and W4 cold and warm builds through SQLite. Omit unused frame code while retaining frame, plot, data and aliased imports. Verify generated C, executable behavior and size before updating the comparison.
-- [ ] 54.32 Isolate W5 policy and allocator startup time. Retain all policy checks and real inputs. Avoid publication while either the previous median or qualification fails.
+- [x] 54.32 Isolate W5 policy and allocator startup time. Retain all policy checks and real inputs. Record both W5 ranks and transfer remaining timing misses to beta per the owner decision. Keep the release checks mandatory.
 - [ ] 54.33 Start the CLI and C11 batches together, retain every mutation and both time limits. Verify complete evidence and reject an incomplete group.
+- [x] 54.34 Exercise the browser graph result with all 23 mutations, confirm byte-identical browser output and verify the site bindings.
+- [ ] 54.35 Test CLI check, build and test profiles independently. Assert source indexing, status, sampling and timing units, including failures and recovery. Preserve all native and ordered test runs.
+- [ ] 54.36 Recheck both C11 mutation groups after cache owner error and native driver assertions. Retain all operators and require a named witness for every site.

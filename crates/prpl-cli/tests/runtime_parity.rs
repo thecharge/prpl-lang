@@ -6,8 +6,7 @@ use support::check_execution;
 
 #[test]
 fn exit_evaluates_its_message_on_both_engines() {
-    let workspace = TempWorkspace::new("exit-expression");
-    for (source, status, message) in [
+    let cases = [
         ("exit\n", 0, ""),
         ("let missing = null or exit\n", 1, "null\n"),
         ("exit `literal`\n", 1, "literal\n"),
@@ -17,9 +16,12 @@ fn exit_evaluates_its_message_on_both_engines() {
             1,
             "invalid count\n",
         ),
-    ] {
+    ];
+    prpl_test_support::case_pool::collect(cases.len(), |index| {
+        let (source, status, message) = cases[index];
+        let workspace = TempWorkspace::new("exit-expression");
         check_execution(&workspace, source, status, "", message);
-    }
+    });
 }
 
 #[test]
@@ -381,17 +383,19 @@ print(mem.limit(10000, () => len(range(0, 5))) or -1)
 
 #[test]
 fn shadowed_intrinsics_retain_the_user_arity_and_body() {
-    let workspace = TempWorkspace::new("shadowed-intrinsics");
     let cli = std::env::var_os(prpl_constants::env::BIN)
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_prpl").into());
-    for source in [
+    let cases = [
         "fn len(): int { return 7 }\nfn call(): int { return len() }\nprint(call())",
         "fn len(xs: int[]): int { return 7 }\nlet data = [1, 2]\nprint(len(data))",
         "fn len(a: text): int { return 7 }\nfn call(): int { return len(`abc`) }\nprint(call())",
         "fn div(n: int): int { return n }\nfn call(): int { return div(7) }\nprint(call())",
         "fn abs(i: int): int { return 7 }\nprint(abs(1))",
         "fn div(a: int, b: int): int { return a + b }\nprint(div(3, 4))",
-    ] {
+    ];
+    prpl_test_support::case_pool::collect(cases.len(), |index| {
+        let source = cases[index];
+        let workspace = TempWorkspace::new("shadowed-intrinsics");
         check_execution(&workspace, source, 0, "7\n", "");
         let out = std::process::Command::new(&cli)
             .current_dir(workspace.path())
@@ -401,7 +405,7 @@ fn shadowed_intrinsics_retain_the_user_arity_and_body() {
         assert!(out.status.success(), "{source} {out:?}");
         assert_eq!(out.stdout, b"7\n", "{source}");
         assert!(out.stderr.is_empty(), "{out:?}");
-    }
+    });
 }
 
 #[test]

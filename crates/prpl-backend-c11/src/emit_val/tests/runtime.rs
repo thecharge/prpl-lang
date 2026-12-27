@@ -1,6 +1,20 @@
 //! Check runtime dependencies and guarded arena reuse in generated code.
 
 use super::{emit_sync_val_module, lower};
+use std::path::Path;
+
+/// Check the default driver before comparing PRPL faults and exit codes without a sanitizer runtime.
+pub(super) fn compile_uninstrumented(c: &str, binary: &Path) {
+    let opts = crate::BuildOptions::default();
+    let (_, flags) = crate::cross::driver_flags(Path::new("unit.prpl.c"), &opts).unwrap();
+    for flag in &flags {
+        assert!(
+            !flag.starts_with("-fsanitize") && !flag.starts_with("-fno-sanitize"),
+            "{flags:?}"
+        );
+    }
+    crate::compile_c11_to_binary(c, binary).unwrap();
+}
 
 #[test]
 fn runtime_dependencies_are_combined_once_for_shared_imports() {
