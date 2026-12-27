@@ -19,6 +19,7 @@ pub struct LspServer {
     spelling: crate::spelling::Workspace,
     spell_issues: BTreeMap<String, Vec<prpl_spell::SpellIssue>>,
     kb: Vec<KbHoverDoc>,
+    query_db: prpl_query::QueryDb,
     level: u8,
     shutdown_requested: bool,
 }
@@ -36,6 +37,7 @@ impl Default for LspServer {
             spelling: crate::spelling::Workspace::default(),
             spell_issues: BTreeMap::new(),
             kb: parse_kb_json(EMBEDDED_KB_JSON),
+            query_db: prpl_query::QueryDb::new(env!("CARGO_PKG_VERSION")),
             level: 2,
             shutdown_requested: false,
         }
@@ -43,6 +45,11 @@ impl Default for LspServer {
 }
 
 impl LspServer {
+    /// Inspect the live 3-table `UUIDv7` hypergraph recorded by this LSP session.
+    #[must_use]
+    pub fn hypergraph(&self) -> &prpl_query::HyperGraph {
+        self.query_db.graph()
+    }
     /// Create a fresh LSP server optionally preloaded with a custom `docs/kb.json`
     /// (defaults to the compile-time embedded `docs/kb.json`).
     pub fn with_kb_json(kb_json: Option<&str>) -> Self {
@@ -263,9 +270,33 @@ impl LspServer {
     fn analyze_buffer(&mut self, uri: &str, text: &str) -> Vec<Value> {
         let issues = self.spelling.issues(uri, text);
         let siblings = self.spelling.scope(&self.docs, uri);
-        let (diags, lsp_diags) = analyze_with_spelling(uri, text, self.level, &issues, siblings);
+        let input_key = prpl_query::QueryDb::digest_bytes(
+            format!(
+                "{}:{}:{}:{}",
+                self.level,
+                issues.len(),
+                self.docs.len(),
+                text
+            )
+            .as_bytes(),
+        );
+        let mut computed: Option<(Vec<Diagnostic>, Vec<Value>)> = None;
+        let (bytes, status) = self.query_db.eval("lsp_check", uri, &input_key, 1, || {
+            let (diags, lsp_diags) =
+                analyze_with_spelling(uri, text, self.level, &issues, siblings);
+            let serialized = serde_json::to_vec(&lsp_diags).unwrap_or_default();
+            computed = Some((diags, lsp_diags));
+            serialized
+        });
+        let lsp_diags = if let Some((diags, lsp_diags)) = computed {
+            self.diags.insert(uri.to_owned(), diags);
+            lsp_diags
+        } else if status == prpl_query::QueryStatus::GreenHit {
+            serde_json::from_slice(&bytes).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         self.spell_issues.insert(uri.to_owned(), issues);
-        self.diags.insert(uri.to_owned(), diags);
         let mut params = json!({ "uri": uri, "diagnostics": lsp_diags });
         if let Some(version) = self.versions.get(uri) {
             params["version"] = json!(version);

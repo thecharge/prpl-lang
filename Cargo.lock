@@ -1330,11 +1330,14 @@ version = "1.0.0-alpha.8.6"
 dependencies = [
  "prpl-backend",
  "prpl-check",
+ "prpl-constants",
  "prpl-diag",
  "prpl-pir",
+ "prpl-query",
  "prpl-syntax",
  "prpl-test-support",
  "serde",
+ "serde_json",
  "z3",
 ]
 
@@ -1471,6 +1474,7 @@ dependencies = [
  "prpl-constants",
  "prpl-diag",
  "prpl-pkg",
+ "prpl-query",
  "prpl-spell",
  "prpl-stdlib",
  "prpl-syntax",
@@ -1642,6 +1646,7 @@ dependencies = [
  "prpl-opt",
  "prpl-pir",
  "prpl-pkg",
+ "prpl-query",
  "prpl-syntax",
  "prpl-test",
  "prpl-vm",

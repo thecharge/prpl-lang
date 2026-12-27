@@ -12,10 +12,13 @@ external-cvc5 = []
 [dependencies]
 prpl-backend.workspace = true
 prpl-check.workspace = true
+prpl-constants.workspace = true
 prpl-diag.workspace = true
 prpl-pir.workspace = true
+prpl-query.workspace = true
 prpl-syntax.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 z3.workspace = true
 
 [dev-dependencies]

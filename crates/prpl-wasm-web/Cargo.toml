@@ -20,6 +20,7 @@ prpl-lsp.workspace = true
 prpl-opt.workspace = true
 prpl-pir.workspace = true
 prpl-pkg.workspace = true
+prpl-query.workspace = true
 prpl-syntax.workspace = true
 prpl-test.workspace = true
 prpl-vm.workspace = true

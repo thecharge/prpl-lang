@@ -61,6 +61,7 @@ crates/prpl-backend-c11/tests/toolchain_selection.rs,environment,2
 crates/prpl-backend-cranelift/tests/jit_and_repl.rs,environment,1
 crates/prpl-backend-gpu/tests/gpu_spirv_ptx.rs,environment,3
 crates/prpl-backend-llvm/tests/llvm_wasm_and_simd.rs,environment,3
+crates/prpl-backend-smt/src/solver.rs,environment,1
 crates/prpl-backend-smt/tests/smt_prove.rs,environment,1
 crates/prpl-backend-smt/tests/solver_process.rs,environment,1
 crates/prpl-backend/src/toolchain.rs,environment,1
@@ -143,7 +144,7 @@ crates/prpl-config/tests/defaults.rs,configuration,17
 crates/prpl-expand/src/decorators.rs,configuration,1
 crates/prpl-interop/tests/arrow_python_interop.rs,environment,1
 crates/prpl-lsp/src/board_lsp.rs,configuration,1
-crates/prpl-lsp/src/server.rs,environment,1
+crates/prpl-lsp/src/server.rs,environment,2
 crates/prpl-lsp/tests/board_lsp_e2e.rs,environment,2
 crates/prpl-lsp/tests/board_lsp_e2e.rs,configuration,1
 crates/prpl-lsp/tests/lsp_jsonrpc.rs,environment,1

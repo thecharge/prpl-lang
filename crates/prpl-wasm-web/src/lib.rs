@@ -297,6 +297,26 @@ pub fn prpl_ast(source: &str, file_name: &str, level: u8) -> String {
     prpl_project_ast(source, file_name, level, "{}")
 }
 
+/// Index PRPL source into the 3-table `UUIDv7` hypergraph natively inside `wasm32`.
+#[wasm_bindgen]
+pub fn prpl_hypergraph(source: &str, file_name: &str) -> String {
+    let mut graph = prpl_query::HyperGraph::new();
+    let rep = prpl_query::index_prpl_source(&mut graph, file_name, source);
+    json!({
+        "nodes": graph.node_count(),
+        "edges": graph.edge_count(),
+        "lines": rep.lines,
+        "calls": rep.calls,
+        "contracts": rep.contracts,
+        "mutable_sites": rep.mutable_sites,
+        "over_cc_15": rep.over_cc_15,
+        "duplicate_bodies": rep.duplicate_bodies,
+        "dead_functions": rep.dead_functions,
+        "trivia_digest": rep.trivia_digest,
+    })
+    .to_string()
+}
+
 /// Inspect the active buffer and its package without shifting binding ranges.
 #[wasm_bindgen]
 pub fn prpl_project_ast(source: &str, file_name: &str, level: u8, files_json: &str) -> String {

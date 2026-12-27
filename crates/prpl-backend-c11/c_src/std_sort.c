@@ -119,23 +119,15 @@ static void prpl_sort_radix_u64_core(uint64_t *restrict a, uint64_t *restrict b,
 typedef struct {
     const int64_t *in;
     int64_t *out;
-    uint32_t *a;
-    uint32_t *b;
+    uint32_t *a, *b;
     size_t n;
-    int64_t min_v;
-    int64_t max_v;
+    int64_t min_v, max_v;
     uint64_t span64;
-    bool all_sorted;
-    bool is_u64;
-    bool fast_u32;
+    bool all_sorted, is_u64, fast_u32, b_owned;
     unsigned top_shift;
-    int64_t t_min[8];
-    int64_t t_max[8];
-    bool t_sorted[8];
-    bool t_u32[8];
-    size_t hists[8][256];
-    size_t bucket_lo[256];
-    size_t bucket_hi[256];
+    int64_t t_min[8], t_max[8];
+    bool t_sorted[8], t_u32[8];
+    size_t hists[8][256], bucket_lo[256], bucket_hi[256];
     int next_bucket;
     atomic_int launch;
     pthread_barrier_t bar;
@@ -285,16 +277,20 @@ static void prpl_par_radix_reduce(prpl_par_radix_shared_t *sh, int nt) {
 
 static void prpl_par_radix_unpack_all(prpl_par_radix_shared_t *sh, int tid, int nt,
                                       uint64_t min_u) {
-    size_t n = sh->n, m1 = n >> 1, m2 = (n + m1) >> 1, m3 = (n + m2) >> 1;
+    size_t n = sh->n;
+    if (sh->b_owned) {
+        prpl_par_unpack_range(sh->out, sh->b, min_u, 0u, n, tid, nt);
+        return;
+    }
+    size_t m1 = n >> 1, m2 = (n + m1) >> 1, m3 = (n + m2) >> 1;
     prpl_par_unpack_range(sh->out, sh->b, min_u, 0u, m1, tid, nt);
     pthread_barrier_wait(&sh->bar);
     prpl_par_unpack_range(sh->out, sh->b, min_u, m1, m2, tid, nt);
     pthread_barrier_wait(&sh->bar);
     prpl_par_unpack_range(sh->out, sh->b, min_u, m2, m3, tid, nt);
     pthread_barrier_wait(&sh->bar);
-    if (tid == 0)
-        for (size_t i = m3; i < n; ++i)
-            sh->out[i] = (int64_t)(min_u + (uint64_t)sh->b[i]);
+    for (size_t i = m3; tid == 0 && i < n; ++i)
+        sh->out[i] = (int64_t)(min_u + (uint64_t)sh->b[i]);
 }
 
 static void *prpl_par_radix_worker(void *raw) {
@@ -364,11 +360,13 @@ static bool prpl_sort_radix_parallel_entry(const int64_t *in, int64_t *out, size
     sh->in = in;
     sh->out = out;
     sh->a = (uint32_t *)(void *)out;
-    sh->b = sh->a + n;
+    uint32_t *b_tmp = (uint32_t *)prpl_sort_tmp_alloc(n * sizeof(uint32_t));
+    sh->b = b_tmp ? b_tmp : (sh->a + n);
+    sh->b_owned = b_tmp != NULL;
     sh->n = n;
-    sh->all_sorted = false;
-    sh->is_u64 = false;
+    sh->all_sorted = sh->is_u64 = false;
     if (pthread_barrier_init(&sh->bar, NULL, NT) != 0) {
+        prpl_sort_tmp_free(b_tmp);
         prpl_sort_tmp_free(sh);
         return false;
     }
@@ -389,6 +387,7 @@ static bool prpl_sort_radix_parallel_entry(const int64_t *in, int64_t *out, size
         pthread_join(threads[t], NULL);
     pthread_barrier_destroy(&sh->bar);
     bool handled = started == NT && !sh->is_u64;
+    prpl_sort_tmp_free(b_tmp);
     prpl_sort_tmp_free(sh);
     return handled;
 }

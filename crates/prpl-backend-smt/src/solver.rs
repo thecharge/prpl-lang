@@ -103,19 +103,48 @@ pub fn prove_program(program: &Program) -> Vec<ProveOutcome> {
     prove_pir_module(&prpl_pir::lower_program(program, &checked))
 }
 
-/// Discharge each reachable fault and the assertion with vendored Z3.
+/// Discharge each reachable fault and the assertion with vendored Z3 (with red-green `prpl-query` caching).
 pub fn prove_obligation_with_z3(ob: &SmtObligation) -> ProveOutcome {
-    discharge(ob, SolverKind::VendoredZ3, |body| {
-        run_z3_body(body, &ob.vars)
-    })
-    .unwrap_or_else(|error| {
-        outcome(
-            ob,
-            SolverKind::VendoredZ3,
-            ProofStatus::Unknown,
-            Some(error),
-        )
-    })
+    use std::sync::{Mutex, OnceLock};
+    static SMT_CACHE: OnceLock<Mutex<prpl_query::QueryDb>> = OnceLock::new();
+
+    let no_cache = std::env::var(prpl_constants::env::NO_CACHE).ok().as_deref() == Some("1");
+    let solve = || {
+        discharge(ob, SolverKind::VendoredZ3, |body| {
+            run_z3_body(body, &ob.vars)
+        })
+        .unwrap_or_else(|error| {
+            outcome(
+                ob,
+                SolverKind::VendoredZ3,
+                ProofStatus::Unknown,
+                Some(error),
+            )
+        })
+    };
+    if no_cache || ob.smt2.is_empty() {
+        return solve();
+    }
+    let db_lock = SMT_CACHE
+        .get_or_init(|| Mutex::new(prpl_query::QueryDb::new(prpl_query::current_exe_sha256())));
+    let key = prpl_query::QueryDb::digest_bytes(
+        format!("{}:{}:{}", ob.name, ob.line, ob.smt2).as_bytes(),
+    );
+    let started = std::time::Instant::now();
+    if let Ok(mut db) = db_lock.lock() {
+        let (bytes, _) = prpl_query::pipeline::eval_smt_obligation(
+            &mut db,
+            &ob.name,
+            &key,
+            "vendored-z3",
+            u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
+            || serde_json::to_vec(&solve()).unwrap_or_default(),
+        );
+        if let Ok(cached) = serde_json::from_slice::<ProveOutcome>(&bytes) {
+            return cached;
+        }
+    }
+    solve()
 }
 
 /// Check the same queries with the external cvc5 solver.

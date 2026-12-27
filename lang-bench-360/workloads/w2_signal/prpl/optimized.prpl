@@ -32,29 +32,29 @@ fn refill_tokens(cur: int, dt: int): int {
 }
 
 @allow_mutation(`fsm non-normal transition`)
-fn step_non_normal(mut sensors: list < int >, sb: int, prev: int, is_anomaly: bool): int {
+fn step_non_normal(mut meta: list < int >, mb: int, prev: int, is_anomaly: bool): int {
     if prev == 1 {
         if is_anomaly {
-            sensors[bits.or(sb, 38)] = 2
-            let tok = sensors[bits.or(sb, 36)]
+            meta[bits.or(mb, 6)] = 2
+            let tok = meta[bits.or(mb, 4)]
             if tok >= 10 {
-                sensors[bits.or(sb, 36)] = bits.wrap_sub(tok, 10)
+                meta[bits.or(mb, 4)] = bits.wrap_sub(tok, 10)
                 return 2
             }
             return 3
         }
-        sensors[bits.or(sb, 38)] = 0
+        meta[bits.or(mb, 6)] = 0
         return 1
     }
     if prev == 2 {
-        sensors[bits.or(sb, 38)] = 3
-        sensors[bits.or(sb, 39)] = 4
+        meta[bits.or(mb, 6)] = 3
+        meta[bits.or(mb, 7)] = 4
         return 1
     }
-    let cd = bits.wrap_sub(sensors[bits.or(sb, 39)], 1)
-    sensors[bits.or(sb, 39)] = cd
+    let cd = bits.wrap_sub(meta[bits.or(mb, 7)], 1)
+    meta[bits.or(mb, 7)] = cd
     if cd <= 0 {
-        sensors[bits.or(sb, 38)] = 0
+        meta[bits.or(mb, 6)] = 0
         return 1
     }
     return 0
@@ -69,32 +69,29 @@ fn calc_val(rng: int, i: int): int {
 }
 
 @allow_mutation(`sum final ema`)
-fn sum_final_ema(sensors: list < int >): int {
+fn sum_final_ema(meta: list < int >): int {
     let mut total = 0
-    for s in 0..16 { total = total + bits.shr(sensors[bits.or(bits.shl(s, 6), 35)], 16) }
+    for s in 0..16 { total = total + bits.shr(meta[bits.or(bits.shl(s, 3), 3)], 16) }
     return total
 }
 
-@allow_mutation(`init sensor state`)
-fn init_sensors(mut sensors: list < int >) {
+@allow_mutation(`init sensor metadata`)
+fn init_meta(mut meta: list < int >) {
     for s in 0..16 {
-        let sb = bits.shl(s, 6)
-        sensors[bits.or(sb, 35)] = 32768000
-        sensors[bits.or(sb, 36)] = 100
+        meta[bits.or(bits.shl(s, 3), 3)] = 32768000
+        meta[bits.or(bits.shl(s, 3), 4)] = 100
     }
 }
 
-fn print_w2(n_events: int, alerts: int, suppressed: int, transitions: int, sensors: list < int >, checksum: int) {
-    print(`W2 events={n_events} alerts={alerts} suppressed={suppressed} transitions={transitions} final_ema={sum_final_ema(sensors)} checksum={hex64(checksum)}`)
+fn print_w2(n_events: int, alerts: int, suppressed: int, transitions: int, meta: list < int >, checksum: int) {
+    print(`W2 events={n_events} alerts={alerts} suppressed={suppressed} transitions={transitions} final_ema={sum_final_ema(meta)} checksum={hex64(checksum)}`)
 }
 
-@allow_mutation(`single-array L1-resident cache-aligned signal pipeline`)
+@allow_mutation(`cache-aligned unboxed signal pipeline`)
 fn run_signal_opt(n_events: int) {
-    // 16 sensors x 64 slots = 1024 ints (8 KiB L1-resident):
-    // [0..31]=window, [32]=win_sum, [33]=win_idx, [34]=win_count,
-    // [35]=ema_q16, [36]=tokens, [37]=last_ts, [38]=state, [39]=cooldown
-    let mut sensors = fill(1024, 0)
-    init_sensors(sensors)
+    let mut windows = fill(512, 0)
+    let mut meta = fill(128, 0)
+    init_meta(meta)
     let mut alerts = 0
     let mut suppressed = 0
     let mut transitions = 0
@@ -103,43 +100,43 @@ fn run_signal_opt(n_events: int) {
     for i in 0..n_events {
         rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
         let sid = bits.and(bits.shr(rng, 32), 15)
-        let sb = bits.shl(sid, 6)
+        let mb = bits.shl(sid, 3)
         let val = calc_val(rng, i)
         let ts = bits.shl(i, 1)
-        let dt = bits.wrap_sub(ts, sensors[bits.or(sb, 37)])
+        let dt = bits.wrap_sub(ts, meta[bits.or(mb, 5)])
         if dt >= 20 {
-            sensors[bits.or(sb, 36)] = refill_tokens(sensors[bits.or(sb, 36)], dt)
-            sensors[bits.or(sb, 37)] = ts
+            meta[bits.or(mb, 4)] = refill_tokens(meta[bits.or(mb, 4)], dt)
+            meta[bits.or(mb, 5)] = ts
         }
-        let window_index = bits.and(sensors[bits.or(sb, 33)], 31)
-        let window_offset = bits.or(sb, window_index)
-        let wc = sensors[bits.or(sb, 34)]
-        let mut ws = sensors[bits.or(sb, 32)]
+        let window_index = bits.and(meta[bits.or(mb, 1)], 31)
+        let window_offset = bits.or(bits.shl(sid, 5), window_index)
+        let wc = meta[bits.or(mb, 2)]
+        let mut ws = meta[mb]
         let mut win_avg = 0
         if wc == 32 {
-            ws = bits.wrap_add(bits.wrap_sub(ws, sensors[window_offset]), val)
+            ws = bits.wrap_add(bits.wrap_sub(ws, windows[window_offset]), val)
             win_avg = bits.shr(ws, 5)
         } else {
             ws = bits.wrap_add(ws, val)
-            sensors[bits.or(sb, 34)] = bits.wrap_add(wc, 1)
+            meta[bits.or(mb, 2)] = bits.wrap_add(wc, 1)
             win_avg = div(ws, bits.wrap_add(wc, 1))
         }
-        sensors[window_offset] = val
-        sensors[bits.or(sb, 32)] = ws
-        sensors[bits.or(sb, 33)] = bits.and(bits.wrap_add(window_index, 1), 31)
-        let ema_prev = sensors[bits.or(sb, 35)]
+        windows[window_offset] = val
+        meta[mb] = ws
+        meta[bits.or(mb, 1)] = bits.and(bits.wrap_add(window_index, 1), 31)
+        let ema_prev = meta[bits.or(mb, 3)]
         let new_ema = bits.wrap_add(ema_prev, ashr3(bits.wrap_sub(bits.shl(val, 16), ema_prev)))
-        sensors[bits.or(sb, 35)] = new_ema
+        meta[bits.or(mb, 3)] = new_ema
         let ema_int = bits.shr(new_ema, 16)
-        let prev = sensors[bits.or(sb, 38)]
+        let prev = meta[bits.or(mb, 6)]
         let anomaly = val > bits.wrap_add(win_avg, 350) && ema_int > 520
         if prev == 0 {
             if anomaly {
-                sensors[bits.or(sb, 38)] = 1
+                meta[bits.or(mb, 6)] = 1
                 transitions = bits.wrap_add(transitions, 1)
             }
         } else {
-            let ev = step_non_normal(sensors, sb, prev, anomaly)
+            let ev = step_non_normal(meta, mb, prev, anomaly)
             if ev > 0 { transitions = bits.wrap_add(transitions, 1) }
             if ev == 2 {
                 alerts = bits.wrap_add(alerts, 1)
@@ -147,7 +144,7 @@ fn run_signal_opt(n_events: int) {
             } else if ev == 3 { suppressed = bits.wrap_add(suppressed, 1) }
         }
     }
-    print_w2(n_events, alerts, suppressed, transitions, sensors, checksum)
+    print_w2(n_events, alerts, suppressed, transitions, meta, checksum)
 }
 
 @allow_mutation(`cli arg parse`)
