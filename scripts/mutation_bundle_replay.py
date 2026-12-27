@@ -11,6 +11,7 @@ from threading import Event
 import time
 
 import mutation_replay as runner
+import mutation_cargo_cache as cache
 from mutation_bundle_controls import manifest, validate_entry
 from release_receipts import fingerprint
 
@@ -159,7 +160,34 @@ def collect(ids, jobs, confirm, observe):
     return sorted(detected, key=lambda result: result["id"])
 
 
-def replay(work, *, jobs, deadline, hints=(), history=None, observe=None):
+def confirmed(cases, ids, jobs, confirm, observe, targets, versions, initial,
+              cache_key, pristine, controls):
+    if cache_key is None:
+        return collect(ids, jobs, confirm, observe), []
+    index = target_index(initial, {row["package"] for row in cases.values()})
+
+    def validate(result):
+        check_result(cases[result["id"]], result, index, math.inf)
+
+    evidence = cache.Evidence(cache_key, cases, ids, pristine, controls, initial, validate)
+    previous = evidence.load()
+    remaining = [number for number in ids if number not in previous]
+    print(f"Authenticated {len(previous)}/{len(ids)} prior Cargo detections", flush=True)
+
+    def checkpoint(records):
+        if cache.file_versions(targets) != versions:
+            raise ValueError("Changed Cargo executable during checkpoint")
+        evidence.store(records)
+        if observe is not None:
+            observe(records)
+
+    fresh = collect(remaining, jobs, confirm, checkpoint)
+    all_results = [*previous.values(), *fresh]
+    return sorted(all_results, key=lambda record: record["id"]), sorted(previous)
+
+
+def replay(work, *, jobs, deadline, hints=(), history=None, observe=None,
+           cache_key=None, pristine=None, controls=None):
     start = time.monotonic()
     if type(jobs) is not int or jobs < 1 or not math.isfinite(deadline) or deadline <= start:
         raise ValueError("Invalid Cargo replay jobs or deadline")
@@ -167,6 +195,7 @@ def replay(work, *, jobs, deadline, hints=(), history=None, observe=None):
     cases, rejected, _ = runner.inventory(work)
     entries = json.loads((work / "binaries.json").read_bytes())["binaries"]
     targets = [runner.checked_binary(work, item) for item in entries]
+    versions = cache.file_versions(targets)
     initial = manifest(targets)
     hashes = {item["target"]: item["sha256"] for item in initial}
     index = hint_index(hints)
@@ -180,12 +209,13 @@ def replay(work, *, jobs, deadline, hints=(), history=None, observe=None):
             raise ValueError(f"Cargo replacement {number}: {row['name']}: {error}") from error
 
     ids = sorted(cases.keys() - rejected.keys())
-    detected = collect(ids, jobs, confirm, observe)
-    if manifest(targets) != initial or time.monotonic() >= deadline:
+    detected, reused = confirmed(cases, ids, jobs, confirm, observe, targets, versions, initial,
+                                 cache_key, pristine, controls)
+    if manifest(targets) != initial or cache.file_versions(targets) != versions or time.monotonic() >= deadline:
         raise ValueError("Changed test executable or expired Cargo replay deadline")
     rows = list(cases.values())
     report = dict(inventory=fingerprint(rows), targets=initial, rejected=sorted(rejected),
-                  detected=detected, seconds=time.monotonic() - start)
+                  detected=detected, reused=reused, seconds=time.monotonic() - start)
     verified(rows, report)
     return report
 
@@ -256,6 +286,17 @@ def verified(rows, payload):
     if (any(type(n) is not int for n in ids)
             or sorted(ids + rejected) != list(cases)):
         raise ValueError("Incomplete or duplicate Cargo replacement IDs")
+    reused = checked_reuse(payload.get("reused", []), ids)
     for result in payload["detected"]:
-        check_result(cases[result["id"]], result, targets, elapsed)
+        # A previous execution's verified duration can exceed this replay's wall time.
+        limit = math.inf if result["id"] in reused else elapsed
+        check_result(cases[result["id"]], result, targets, limit)
     return len(cases)
+
+
+def checked_reuse(reused, ids):
+    if not isinstance(reused, list) or any(type(n) is not int for n in reused):
+        raise ValueError("Invalid cached Cargo replacement IDs")
+    if reused != sorted(set(reused)) or not set(reused).issubset(ids):
+        raise ValueError("Repeated or unknown cached Cargo replacement")
+    return set(reused)

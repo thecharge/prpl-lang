@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import mutation_build as build
 import mutation_bundle_controls as controls
+import release_receipts as receipts
 
 
 def workspace(work):
@@ -62,6 +63,100 @@ class BaselineTests(unittest.TestCase):
 
     def run_baseline(self):
         return controls.baseline(self.work, self.targets, jobs=2, timeout=30)
+
+    def private_cache(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(receipts, "TRUST", root / "trust"))
+        self.enterContext(patch.object(receipts, "CACHE", root / "cache"))
+        return receipts.CACHE / controls.PURPOSE
+
+    def resumed(self, key="fixture"):
+        return controls.baseline(self.work, self.targets, jobs=1, timeout=30, cache_key=key)
+
+    def test_interrupted_pass_reuses_only_completed_harnesses(self):
+        cache = self.private_cache()
+        marker = self.work / "source/crates/probe/fail"
+        marker.touch()
+        try:
+            with self.assertRaisesRegex(ValueError, "launch"):
+                self.resumed()
+        finally:
+            marker.unlink()
+        saved = [receipts.load(path, controls.PURPOSE)["control"] for path in cache.glob("*.json")]
+        self.assertIn(self.expected[1] | {"passed": 2}, saved)
+        self.assertNotIn("probe/test/launch", {row["target"] for row in saved})
+        with patch.object(controls, "run_target", wraps=controls.run_target) as ran:
+            report = self.resumed({"probe": "fixture"})
+            self.assertIn("test", {call.args[1].key[1] for call in ran.call_args_list})
+            self.assertNotIn("lib", {call.args[1].key[1] for call in ran.call_args_list})
+            ran.reset_mock()
+            self.assertEqual(self.resumed(), report)
+            ran.assert_not_called()
+            self.assertEqual(self.resumed(None), report)
+            self.assertEqual(ran.call_count, 3)
+
+    def test_missing_tampered_swapped_and_stale_controls_are_reexecuted(self):
+        cache = self.private_cache()
+        report = self.resumed()
+        first, second, third = sorted(cache.glob("*.json"))
+        first.write_bytes(second.read_bytes())
+        second.write_bytes(b"{}")
+        third.unlink()
+        with patch.object(controls, "run_target", wraps=controls.run_target) as ran:
+            self.assertEqual(self.resumed(), report)
+            self.assertEqual(ran.call_count, 3)
+            ran.reset_mock()
+            invalid = json.loads(second.read_bytes())
+            invalid["mac"] = "0" * 64
+            second.write_bytes(receipts.encode(invalid))
+            self.assertEqual(self.resumed(), report)
+            self.assertEqual(ran.call_count, 1)
+            self.assertEqual(self.resumed({"probe": "changed"}), report)
+            self.assertEqual(ran.call_count, 4)
+        with self.assertRaisesRegex(ValueError, "identity"):
+            self.resumed({})
+
+    def test_cache_checks_companion_and_harness_bytes(self):
+        self.private_cache()
+        report = self.resumed()
+        companion = self.work / "target/baseline/debug/probe"
+        original = companion.read_bytes()
+        try:
+            companion.write_bytes(original.replace(b"pristine", b"modified"))
+            with self.assertRaisesRegex(ValueError, "launch"):
+                self.resumed()
+        finally:
+            companion.write_bytes(original)
+        harness = self.targets[1].path
+        original = harness.read_bytes()
+        try:
+            harness.write_bytes(original + b"extra")
+            with patch.object(controls, "run_target", wraps=controls.run_target) as ran:
+                self.assertNotEqual(self.resumed(), report)
+                self.assertEqual(ran.call_count, 1)
+                self.assertEqual(ran.call_args.args[1].path, harness)
+        finally:
+            harness.write_bytes(original)
+        self.assertEqual(self.resumed(), report)
+
+    def test_change_during_execution_cannot_create_a_receipt(self):
+        cache = self.private_cache()
+        companion = self.work / "target/baseline/debug/probe"
+        original = companion.read_bytes()
+        execute = controls.run_target
+
+        def altered(*args):
+            passed = execute(*args)
+            companion.write_bytes(original + b"changed")
+            return passed
+
+        try:
+            with patch.object(controls, "run_target", altered), self.assertRaisesRegex(ValueError, "companion"):
+                self.resumed()
+            self.assertEqual(list(cache.glob("*.json")), [])
+        finally:
+            companion.write_bytes(original)
+        self.assertEqual(controls.verify(self.resumed(), self.expected), 3)
 
     def test_integration_failure_recovery_and_full_inventory(self):
         package = self.work / "source/crates/probe"

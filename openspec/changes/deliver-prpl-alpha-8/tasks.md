@@ -2148,7 +2148,9 @@ Record measurements and failures in [recovery evidence](alpha86-recovery.md). Ke
 - [x] 54.39 Rebuild the compiler after adding LLVM fixture coverage. Compare bytes, rerun five scalar paths and WebGPU, update reviewed evidence and check the Pages dry run.
 - [ ] 54.40 Repeat all timed-out C11 cases in the full group without competing builds. Check SQLite timings, complete conventional mutation evidence and report actual elapsed times.
 - [x] 54.41 Bundle the exact Cargo replacement spans. Compare both test inventories. Reject unmatched diagnostics, wrong activation markers, missing controls and changed receipts. Verify the rejection and recovery fixtures.
-- [x] 54.42 Use the SQLite hypergraph for Cargo detector scheduling. Preserve timings across reindex. Check changed columns, dependencies, transaction rollback and recovery. Keep cross-commit result reuse in beta task 8.2.
+- [x] 54.42 Use the SQLite hypergraph for Cargo detector scheduling. Preserve timings across reindex. Check changed columns, dependencies, transaction rollback and recovery. Track signed reuse in 54.46.
 - [x] 54.43 Check the graph iterators against standalone rustc and assert node order. Separate FRAME and PLOT feature checks. Compare the release compiler with the independent builds.
 - [x] 54.44 Isolate nested Git test directories, assert server request counts and repeat generated parity. Measure the profile digest on the same input before and after dependency optimization.
 - [ ] 54.45 Qualify the final Cargo bundle with the complete Mutastic inventory under the shared 20-minute timer. Require clean baseline results and confirmed individual witnesses before a rehearsal.
+- [x] 54.46 Resume signed pristine test targets and individual confirmed Cargo replacements from SQLite after interruption. Check cold and warm runs, changed closures, binary changes, tampering, missing controls and recovery.
+- [x] 54.47 Run both engines from the same deadline. Prove simultaneous startup and error propagation. Verify the complete final inventories on the release candidate in 54.45.

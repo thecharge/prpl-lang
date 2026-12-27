@@ -16,7 +16,7 @@ import mutation_bundle_replay as bundle
 from test_mutation_replay import FIXTURE, target
 
 
-class CargoReplayTests(unittest.TestCase):
+class ReplayFixture(unittest.TestCase):
     def setUp(self):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         (self.work / "source/crates/probe").mkdir(parents=True)
@@ -38,6 +38,8 @@ class CargoReplayTests(unittest.TestCase):
     def replay(self, **options):
         return bundle.replay(self.work, jobs=1, deadline=time.monotonic() + 15, **options)
 
+
+class CargoReplayTests(ReplayFixture):
     def test_exact_detectors_controls_confirmation_and_inventory_binding(self):
         hint = self.work / "report.json"
         record = dict(location={"start": {"line": 1}}, coveredBy=["check::extra"], killedBy=["check::extra"])

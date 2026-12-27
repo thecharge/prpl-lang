@@ -881,3 +881,14 @@ All five source graph tests passed. The local Pages dry run checked 748 files wi
 Hashing the same 137,983,912-byte test executable took 3.396 seconds before dependency optimization and 80.51 ms after it.
 Both runs returned `7891e8d4d43274ad27593fbea88a0284bd86dd664696f145d522d0fd88f4cc1f`.
 These diagnostic measurements cannot qualify a release. Task 54.45 still requires the timed candidate campaign.
+
+## Tasks 54.46 and 54.47
+
+The Cargo gate retained one confirmed detection on a clean fixture rebuild and independently verified
+the compiler rejection. The cold run authenticated zero prior detections. The warm run authenticated
+one and prohibited any fresh detection. The combined gate passed six tests and qualification passed
+14. Four cache tests covered interruption, transitive dependency edits, malformed and forged records,
+unstable binaries and recovery. The pristine control suite passed eight tests. The concurrent startup
+test required both workers to observe the same clock and propagated the Cargo error.
+The 606 earlier diagnostic observations remain scheduling hints. Only signed checkpoints qualify for reuse.
+Task 54.45 still requires the complete timed run and both signed inventories.

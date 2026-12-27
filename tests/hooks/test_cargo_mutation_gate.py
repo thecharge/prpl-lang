@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from threading import Event
 import time
 import unittest
 from unittest.mock import patch
@@ -27,7 +28,7 @@ class ReleaseBundle(unittest.TestCase):
         self.enterContext(patch.object(receipts, "TRUST", self.root / "trust"))
         self.enterContext(patch.object(hypergraph_db, "DEFAULT_DB", self.root / "graph.sqlite"))
 
-    def fixture(self):
+    def fixture(self, cache_key=None):
         rows = control_workspace(self.root)
         source = self.root / "source"
         subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=source, check=True)
@@ -43,7 +44,7 @@ class ReleaseBundle(unittest.TestCase):
         scratch = self.root / "private"
         scratch.mkdir()
         (scratch / "selected.json").write_bytes(receipts.encode(rows))
-        gate.run(scratch, self.output, time.monotonic() + 90, 1)
+        gate.run(scratch, self.output, time.monotonic() + 90, 1, cache_key)
         return rows
 
     def test_exact_inventory_compiler_and_named_failure_then_recovery(self):
@@ -77,6 +78,47 @@ class ReleaseBundle(unittest.TestCase):
             qualification.verify(inputs, self.root, expected_rows=rows)
         path.write_bytes(receipts.encode(report))
         qualification.verify(inputs, self.root, expected_rows=rows)
+
+    def test_cold_then_clean_rebuild_reuses_signed_witness(self):
+        self.enterContext(patch.object(receipts, "CACHE", self.root / "cache"))
+        rows = self.fixture("fixture")
+        scratch = self.root / "private"
+        (scratch / "build").rename(self.root / "first")
+        with patch.object(gate.replay, "detect", side_effect=AssertionError("unexpected replay")):
+            gate.run(scratch, self.output, time.monotonic() + 90, 1, "fixture")
+        gate.verified(self.output, rows)
+        report = json.loads((self.output / gate.REPORT).read_bytes())
+        self.assertEqual(report["replay"]["reused"], [1])
+
+    def test_scratch_is_exclusive_and_never_uses_old_contents(self):
+        with patch.object(gate.plan, "scratch_parent", return_value=self.root):
+            with gate.scratch("policy") as path:
+                (path / "previous").touch()
+                with self.assertRaises(FileExistsError), gate.scratch("policy"):
+                    self.fail("overlapping build")
+                self.assertTrue((path / "previous").is_file())
+            with gate.scratch("policy") as fresh:
+                self.assertEqual(path, fresh)
+                self.assertEqual(list(fresh.iterdir()), [])
+
+    def test_campaign_requires_both_engines_and_shares_start(self):
+        cargo, mutastic = Event(), Event()
+
+        def run(*args, **kwargs):
+            self.assertEqual(args[4], 13)
+            cargo.set()
+            self.assertTrue(mutastic.wait(3))
+            raise ValueError("unconfirmed cargo replacement")
+
+        def collect(*args):
+            self.assertEqual(args[3], 13)
+            mutastic.set()
+            self.assertTrue(cargo.wait(3))
+
+        self.enterContext(patch.object(qualification, "qualify", side_effect=run))
+        self.enterContext(patch.object(qualification, "bundled_evidence", side_effect=collect))
+        with self.assertRaisesRegex(ValueError, "unconfirmed cargo"):
+            qualification.qualify_both({}, b"", self.output, {}, 13, 4, [])
 
     def test_deadline_and_supervisor_failure_leave_no_report(self):
         with self.assertRaises(TimeoutError):

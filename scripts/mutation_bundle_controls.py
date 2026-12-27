@@ -11,7 +11,10 @@ import tomllib
 
 import mutation_build as build
 import mutation_replay as replay
+import release_receipts as receipts
 from release_receipts import digest
+
+PURPOSE = "cargo-pristine-target-v1"
 
 
 def targets_from_records(records):
@@ -136,8 +139,68 @@ def priorities():
         yield re.compile(pattern), rule["priority"]
 
 
-def run_all(work, targets, env, deadline, jobs):
+def authenticated(path, expected):
+    try:
+        stored = receipts.load(path, PURPOSE)
+        return receipts.encode(stored) == receipts.encode(expected)
+    except (OSError, KeyError, ValueError, TypeError):
+        return False
+
+
+def run_control(work, binary, env, deadline, identity, entry):
+    if identity is None:
+        return run_target(work, binary, env, deadline)
+    remaining(deadline)
+    key, companions = identity
+    expected = dict(key=key, control=dict(entry, passed=len(binary.tests)))
+    path = receipts.CACHE / PURPOSE / (receipts.fingerprint(expected) + ".json")
+    if authenticated(path, expected):
+        return len(binary.tests)
+    passed = run_target(work, binary, env, deadline)
+    remaining(deadline)
+    if type(passed) is not int or passed != len(binary.tests) or manifest([binary]) != [entry]:
+        raise ValueError("Changed or incomplete pristine control")
+    if any(digest(path) != stamp for path, stamp in companions.items()):
+        raise ValueError("Cargo companion executable changed during baseline")
+    receipts.seal(path, PURPOSE, expected)
+    return passed
+
+
+def companion_paths(work):
+    paths = {}
+    for line in (work / "baseline.jsonl").read_text().splitlines():
+        record = json.loads(line)
+        if not record.get("executable") or record["profile"]["test"]:
+            continue
+        package = Path(record["manifest_path"]).parent.name
+        path = Path(record["executable"])
+        if path.resolve() != path or path.parent != work / "target/baseline/debug":
+            raise ValueError("Unexpected Cargo companion executable")
+        paths.setdefault(package, []).append(path)
+    return paths
+
+
+def identities(work, targets, cache_key):
+    paths = companion_paths(work)
+    result = {}
+    for package in {binary.package for binary in targets}:
+        key = cache_key.get(package) if isinstance(cache_key, dict) else cache_key
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("Invalid pristine cache identity")
+        companions = {path: digest(path) for path in paths.get(package, [])}
+        token = receipts.fingerprint([key, {path.name: stamp for path, stamp in companions.items()}])
+        result[package] = token, companions
+    return result
+
+
+def run_all(work, targets, env, deadline, jobs, cache_key=None):
     rules = list(priorities())
+    keys, entries = {}, {}
+    if cache_key is not None:
+        keys = identities(work, targets, cache_key)
+        entries = {row["target"]: row for row in manifest(targets)}
+        # Initialize the local key once before parallel workers write receipts.
+        receipts.private_key(True)
 
     def priority(binary):
         rank = max((value for pattern, value in rules if any(map(pattern.search, binary.tests))), default=0)
@@ -145,7 +208,8 @@ def run_all(work, targets, env, deadline, jobs):
 
     counts = {}
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        pending = {pool.submit(run_target, work, binary, env, deadline): binary.key
+        pending = {pool.submit(run_control, work, binary, env, deadline, keys.get(binary.package),
+                               entries.get("/".join(binary.key))): binary.key
                    for binary in sorted(targets, key=priority, reverse=True)}
         try:
             for future in as_completed(pending):
@@ -157,10 +221,12 @@ def run_all(work, targets, env, deadline, jobs):
                 future.cancel()
             print(f"Cargo baseline interrupted after {len(counts)} targets: {error}", flush=True)
             raise
+    if cache_key is not None and keys != identities(work, targets, cache_key):
+        raise ValueError("Cargo companion executable changed during baseline")
     return [counts[binary.key] for binary in targets]
 
 
-def baseline(work, targets, *, jobs, timeout):
+def baseline(work, targets, *, jobs, timeout, cache_key=None):
     """Run all tests without name filters. Bound the complete pass by the remaining budget."""
     if type(jobs) is not int or jobs < 1 or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Invalid baseline resources")
@@ -172,8 +238,9 @@ def baseline(work, targets, *, jobs, timeout):
     for key in ("RUST_TEST_NOCAPTURE", "RUST_TEST_SHUFFLE", "RUST_TEST_THREADS", "RUST_TEST_TIME_UNIT"):
         env.pop(key, None)
     before = manifest(targets)
+    validate_manifest(before)
     check_artifacts(work, targets, env, deadline)
-    counts = run_all(work, targets, env, deadline, jobs)
+    counts = run_all(work, targets, env, deadline, jobs, cache_key)
     report = [dict(row, passed=count) for row, count in zip(before, counts, strict=True)]
     verify(report, manifest(targets))
     remaining(deadline)

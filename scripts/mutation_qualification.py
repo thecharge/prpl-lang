@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -68,6 +69,23 @@ def evidence(folder, inputs, names):
     return dict(inputs=inputs, inventory=fingerprint(names), count=names.total(), reports=list(hashes))
 
 
+def cargo_policy(inputs):
+    """Hash shared fixtures separately from the graph's per-crate Rust closures."""
+    tree = plan.git("ls-tree", "-r", "-z", inputs["commit"])
+    shared = hashlib.sha256()
+    for entry in tree.split(b"\0"):
+        if not entry:
+            continue
+        path = entry.split(b"\t", 1)[1]
+        if path.startswith((b".agents/", b".codex/", b".github/", b"site/", b"web/")):
+            continue
+        if not (path.startswith(b"crates/") and path.endswith(b".rs")):
+            shared.update(entry + b"\0")
+    tools = {name: digest(Path(shutil.which(name)).resolve()) for name in ("zig", "git", "python3")}
+    return fingerprint(dict(shared=shared.hexdigest(), host=tools,
+                            inputs={k: inputs[k] for k in ("base", "tools", "policy", "driver")}))
+
+
 def qualify(inputs, diff, destination, jobs, started=None, rows=None, *, bundle=False):
     started = time.monotonic() if started is None else started
     rows = candidates(diff) if rows is None else rows
@@ -85,7 +103,7 @@ def qualify(inputs, diff, destination, jobs, started=None, rows=None, *, bundle=
     os.environ["CARGO_MUTANTS_JOBS"] = str(jobs)
     if bundle:
         import cargo_mutation_gate as gate
-        selected, reports = gate.qualify(rows, output, started, jobs)
+        selected, reports = gate.qualify(rows, output, started, jobs, cache_key=cargo_policy(inputs))
         if selected != names:
             raise ValueError("Cargo bundle differs from the full mutation inventory")
         result = dict(inputs=inputs, inventory=fingerprint(names), count=names.total(),
@@ -158,6 +176,15 @@ def bundled_evidence(inputs, destination, selection, start, jobs, execute):
         seal(receipt, purpose, expected)
 
 
+def qualify_both(inputs, diff, destination, selection, start, jobs, rows):
+    """Both engines share one deadline, with independent signed completion receipts."""
+    destination.mkdir(parents=True, exist_ok=True)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        cargo = pool.submit(qualify, inputs, diff, destination, jobs, start, rows, bundle=True)
+        bundled_evidence(inputs, destination, selection, start, min(jobs, 2), True)
+        cargo.result()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["qualify", "verify"])
@@ -173,8 +200,7 @@ def main():
         if not rows:
             raise ValueError("Missing release conventional mutation inventory")
         if args.command == "qualify":
-            bundled_evidence(inputs, destination, selection, start, args.jobs, True)
-            qualify(inputs, diff, destination, args.jobs, start, rows, bundle=True)
+            qualify_both(inputs, diff, destination, selection, start, args.jobs, rows)
         else:
             verify(inputs, destination, expected=Counter(row["name"] for row in rows), expected_rows=rows)
             bundled_evidence(inputs, destination, selection, start, args.jobs, False)
