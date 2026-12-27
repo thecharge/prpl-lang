@@ -6,6 +6,7 @@ use `std/fs`
 use `std/json`
 use `std/map`
 use `std/mem`
+use `std/meta`
 use `std/os`
 use `std/text`
 use `std/time`
@@ -26,6 +27,8 @@ fn start_report(path: text, args: text[]): record {
     }
     let folder = text.trim(scratch.stdout)
     let id = text.slice(crypto.sha256(`{folder}:{time.utc_now_ns()}`), 0, 32)
+    let pending = { status: `OPEN`, trace_id: id, directory: folder }
+    write(path, json.format(pending) + `\n`, `atomic`) or exit `cannot open task report`
     return { folder: folder, id: id, span: `0000000000000000` }
 }
 
@@ -36,6 +39,16 @@ fn begin_step(parent: record, name: text): record {
     let start = time.utc_now_ns()
     let tick = time.monotonic_ns()
     let key = text.slice(crypto.sha256(`{parent.span}:{name}:{start}:{tick}`), 0, 16)
+    let target = fs.safe_path(parent.folder, `{key}.json`) or exit `invalid span path`
+    let pending = {
+        trace_id: parent.id,
+        span_id: key,
+        parent_span_id: parent.span,
+        name: name,
+        start_time_unix_nano: start,
+        status: `OPEN`,
+    }
+    write(target, json.format(pending), `atomic`) or exit `cannot record task start`
     return {
         folder: parent.folder,
         id: parent.id,
@@ -73,7 +86,10 @@ fn finish_report(path: text, root: record, code: int) {
         return
     }
     let rows = for f in fs.walk(root.folder, `*.json`, true, true) {
-        yield read(f) as text or exit `cannot read task span`
+        let body = read(f) as text or exit `cannot read task span`
+        let span = json.decode(body) or exit `invalid task span`
+        assert(span.trace_id == root.id && span.status != `OPEN`, `incomplete task trace`)
+        yield body
     }
     let cleanup = os.run(`rm`, [`-r`, `--`, root.folder])
     if cleanup.exit != 0 || rows.len == 0 {
@@ -90,7 +106,7 @@ fn child_trace(parent: record): text {
 }
 
 fn task_version(): text {
-    return `1.0.0-alpha.8.6`
+    return meta.version()
 }
 
 fn is_rec(v: any): bool {

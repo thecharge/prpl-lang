@@ -21,6 +21,8 @@ const state = {
   editor: null,
   lsp: null,
   projects: [],
+  drafts: new Map(),
+  revision: 0,
   docs: {},
   currentProject: null,
   files: {},
@@ -117,6 +119,7 @@ function openSnippet(snippet, level) {
     $("#engine").dispatchEvent(new Event("change"));
   }
   state.files["scratch.prpl"] = snippet;
+  state.revision++;
   const existing = state.models.get(fileUri("scratch.prpl"));
   if (existing) existing.setValue(snippet);
   openFile("scratch.prpl");
@@ -316,6 +319,7 @@ function ensureModel(name) {
   model.onDidChangeContent(() => {
     const text = model.getValue();
     state.files[name] = text;
+    state.revision++;
     if (name.endsWith(".prpl") && state.lsp) {
       clearTimeout(timer);
       state.pendingChanges.set(model, flush);
@@ -443,16 +447,23 @@ function indexProjectFiles(files) {
 function loadProject(projId) {
   const proj = state.projects.find((p) => p.id === projId) || state.projects[0];
   if (!proj) return;
+  if (state.currentProject) {
+    state.drafts.set(state.currentProject.id, { files: state.files, generated: state.generatedFiles });
+  }
+  const draft = state.drafts.get(proj.id);
   state.currentProject = proj;
   state.activeFile = "";
   const sel = $("#project");
   if (sel && sel.value !== proj.id) sel.value = proj.id;
   renderProjectList();
-  state.files = { ...proj.files };
-  state.generatedFiles.clear();
+  state.files = { ...(draft?.files ?? proj.files) };
+  state.generatedFiles = new Set(draft?.generated);
+  state.revision++;
   state.openTabs = [];
   closeProjectModels();
   $("#args").value = proj.default_args || "";
+  $("#tier").value = "";
+  $("#fail-stage").value = "";
   $("#level").value = String(proj.default_level || 2);
   if (state.lsp) state.lsp.setLevel(proj.default_level || 2);
   configureProjectSpelling();
@@ -761,8 +772,9 @@ async function boot() {
         let bin = "";
         bytes.forEach((b) => { bin += String.fromCharCode(b); });
         const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-        const url = `${window.location.origin}${window.location.pathname}#code=${b64}`;
-        window.history.replaceState(null, "", `#code=${b64}`);
+        const hash = `#code=${b64}&level=${$("#level").value}`;
+        const url = `${window.location.origin}${window.location.pathname}${hash}`;
+        window.history.replaceState(null, "", hash);
         try {
           await navigator.clipboard.writeText(url);
           appendOutput("$ share", `Copied shareable URL (${url.length} chars) to clipboard.`, "ok");
@@ -819,6 +831,7 @@ async function boot() {
       const clean = name.trim();
       if (!(clean in state.files)) {
         state.files[clean] = "";
+        state.revision++;
       }
       selectFile(clean);
     };

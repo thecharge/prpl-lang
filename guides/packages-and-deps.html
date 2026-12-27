@@ -198,6 +198,8 @@ members = [&quot;core_money&quot;, &quot;risk_engine&quot;, &quot;ledger_store&q
 <p>Run <code>prpl lock</code> once when you upgrade an older workspace.</p>
 <p>Each workspace member now records a <code>source_sha256</code> for its manifest and local PRPL files, including tests.</p>
 <p>A private edit can leave the public API unchanged.</p>
+<p>Missing local dependencies also trigger E033 during checking and building.</p>
+<p>Restore the directory at the locked path, then verify its contents before changing the lock.</p>
 <p>If you see E033, review the edit and restore the file or refresh the lock.</p>
 <p>Use these commands from the workspace root.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Command</th><th>Action</th></tr></thead><tbody><tr><td><code>prpl lock</code></td><td>Resolves exact versions with Minimal Version Selection (MVS)</td></tr><tr><td><code>prpl lock --frozen</code></td><td>Fails if <code>prpl.lock</code> does not match <code>pkg.toml</code></td></tr><tr><td><code>prpl build --frozen --offline</code></td><td>Compiles strictly from the local cache with zero network</td></tr><tr><td><code>prpl publish</code></td><td>Creates <code>artifact.tar.gz</code> and a transitive CycloneDX SBOM</td></tr></tbody></table></div>

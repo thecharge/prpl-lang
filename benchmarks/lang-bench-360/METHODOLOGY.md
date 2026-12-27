@@ -19,7 +19,7 @@ The host stages the report in `/dev/shm` unless `TMPDIR` overrides that path.
 Only the finished report goes into the benchmark directory.
 
 The harness checks the compiler digest inside Docker and on the host.
-It compares the version with `Cargo.toml` and reads the [roster](../.agents/skills/lang-bench-360/languages.toml).
+It compares the version with `Cargo.toml` and reads the [roster](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.6/.agents/skills/lang-bench-360/languages.toml).
 [Raw results](results.json) record the Docker image ID, compiler digest, toolchain versions, dataset digest, hardware and kernel.
 The [tables](RESULTS_TABLE.md) and [report](VISUALIZATIONS/report.html) come from that file.
 
@@ -28,7 +28,7 @@ The [tables](RESULTS_TABLE.md) and [report](VISUALIZATIONS/report.html) come fro
 The image supplies GCC, Rust, Zig, C3, Odin and Blood.
 The host supplies PRPL.
 Every measured language has a baseline build and an optimized build.
-See [build recipes](harness/bench_runner.py) for exact flags.
+See [build recipes](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.6/lang-bench-360/harness/bench_runner.py) for exact flags.
 Some pairs use the same source with different compiler flags.
 PRPL uses default settings for the baseline and LLVM with AVX-512 and tree memory for optimized code.
 
@@ -38,7 +38,7 @@ A successful comparison contains 84 verified rows with 1,120 timed invocations.
 
 ## Verification
 
-The [Python models](harness/reference.py) determine the expected output independently of each timed executable.
+The [Python models](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.6/lang-bench-360/harness/reference.py) determine the expected output independently of each timed executable.
 Each build must pass every input for its workload before any timing starts.
 The RSS run checks the full output again.
 The raw file stores the expected outputs and tested arguments.
@@ -61,6 +61,10 @@ W4 has different sharing models.
 Each PRPL worker updates 512 private keys. Other implementations share tables and pay contention costs.
 Equal counters cannot establish equivalent work. W4 timings carry no comparative ranking.
 PRPL samples one operation per 64 iterations, sorts 7,812 samples per worker and prints the maximum worker p99.
+Each worker sorts its own samples. Before timing each PRPL build, the harness checks the runtime trace
+for an eight-worker pool and eight distinct worker starts. The timing runs omit tracing.
+Alpha.8.5 reported a peak in its baseline and an average in its optimized version as p99.
+These earlier W4 results cannot establish a change in latency for the current workload.
 Some executables report zero. The harness omits latency from output equality and publishes no cross-language tail comparison.
 
 ## Timing
@@ -70,7 +74,7 @@ Hyperfine runs without a shell. W5 warms up five times and measures 30 launches.
 Other workloads warm up twice and run ten times.
 Results include raw wall times, median, nearest-rank p95 and sample variance.
 The timing series uses warm file caches. Startup includes process launch.
-The host also ran release checks during the comparison. CPU pinning did not reserve the cores.
+CPU pinning does not reserve the cores. Other processes on the host can affect timings.
 Use a quiet host for fine comparisons. Small differences can fall within run variation.
 
 GNU time reports peak resident memory during a separate pinned invocation.
@@ -85,5 +89,5 @@ Speed scores normalize optimized median times to each comparable workload's fast
 The scorecard weights resident memory by 15% for W1, 30% for W5 and 10% for W6.
 W5 assigns another 25% to stripped size. Other weight goes to speed.
 Editorial ratings describe assurance, ergonomics and readiness.
-The [original effort estimates](harness/historical_estimates.json) predate the current replay.
+The [original effort estimates](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.6/lang-bench-360/harness/historical_estimates.json) predate the current replay.
 No token or authoring cost was measured during replay.

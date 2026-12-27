@@ -110,6 +110,11 @@
   const prefix = document.body.dataset.prefix || "";
   let indexCache = null;
 
+  function lessonHref(id) {
+    if (id === "syntax/replace-reading") return "PRPL-Syntax.html#replace-one-reading";
+    return String(id).startsWith("00-readme/") ? "README.html" : `${id}.html`;
+  }
+
   async function ensureIndex() {
     if (indexCache) return indexCache;
     try {
@@ -131,9 +136,7 @@
       indexCache = (Array.isArray(data) ? data : []).map((e) => ({
         section: String(e.id).startsWith("language/") ? "Learn" : "Reference",
         title: e.title || e.id || "Topic",
-        href: String(e.id || "").startsWith("00-readme/")
-          ? "README.html"
-          : `${e.id}.html`,
+        href: lessonHref(e.id),
         text: `${e.summary || ""} ${e.code || ""}`,
       }));
     } catch (_) {

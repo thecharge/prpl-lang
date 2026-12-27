@@ -163,6 +163,13 @@
 <span class="tok-kw">fn</span> create_order(req: record): record {
     <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, { item: req.body.item, qty: req.body.qty })
 }</code></pre></div>
+<p>A custom <code>@decorator</code> function named <code>retry</code> takes precedence over the built-in retry policy.</p>
+<p>Remove that declaration to use the built-in policy. Pair <code>@retry(N)</code> with <code>@idempotent</code>.</p>
+<p>The checker follows calls between named functions when validating <code>@pure</code>.</p>
+<p>A helper calling <code>print</code> makes its callers impure.</p>
+<p>Exported functions receive the same marker checks as private functions.</p>
+<p>Use <code>@verify(post)</code> or <code>@verify(pre, post)</code>. An empty contract fails checking.</p>
+<p>Run <code>prpl prove</code> separately to check the contract.</p>
 <p>Custom <code>@decorator</code> functions follow strict security rules.</p>
 <ul>
 <li>Custom decorators cannot run file, network, or shell I/O (<code>E015</code>).</li>
