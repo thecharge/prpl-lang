@@ -60,12 +60,14 @@ class PackageWorkers(unittest.TestCase):
         self.assertEqual(policy["additional_cargo_test_args"], ["--max-fail=1:immediate"])
 
     def test_parallel_builds_share_each_group_without_oversubscription(self):
-        for cpus, jobs in [(2, "1"), (8, "2"), (16, "4")]:
+        for cpus, gib, jobs in [(2, 48, "1"), (8, 48, "2"), (16, 48, "4"), (16, 26, "3")]:
             with self.subTest(cpus=cpus), tempfile.TemporaryDirectory() as work:
                 root = Path(work)
                 (root / "changes.diff").touch()
                 with patch.object(os, "sched_getaffinity", return_value=set(range(cpus))), \
+                        patch.object(packages.shutil, "disk_usage") as space, \
                         patch.object(subprocess, "Popen") as start:
+                    space.return_value.free = gib * 1024**3
                     start.return_value.poll.return_value = 0
                     self.assertEqual(packages.launch(root, root / "report", [["a"], ["b"]]), 0)
                     self.assertEqual(start.call_count, 2)

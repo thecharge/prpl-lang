@@ -517,3 +517,27 @@ archive and tool directories if no tracked file matches the rules. A failed buil
 a compiler diagnostic in the affected file. A failed test needs a named failure in the package.
 Report verification also checks individual log hashes. The campaign still has a 20-minute limit.
 All 44 scheduling, package, history, qualification and pipeline tests passed.
+
+### Results on 5dd24498 and rehearsal fixes
+
+The full timed mutation run passed in 1,047.195 seconds. Two groups used 15 logical CPUs.
+Baseline results were 409 and 599 passed, zero skipped. Named failures caught 923 mutations.
+The compiler rejected 115 with errors at the changed files. No misses or timeouts.
+All 1,247 coverage inputs matched after the final commit. Coverage passed in 911 seconds.
+The VM had 59.96% branch coverage. The five core thresholds do not apply to the VM.
+
+The first rehearsal stopped at 771 seconds. The differential fuzzer needed an explicit
+compiler path. The second started with the independently reproduced release CLI and its digest.
+All 1,241 tests passed, including the complete deep stage. Packaging then stopped on spelling.
+The workflow guide had one finding and the task runner had 47 identifier findings.
+Both failed runs cleaned up their owned containers. Neither reached publication.
+
+The deep stage now selects and verifies the compiler for fuzzing. A checked input list includes
+the compiler, sources and seed files. Preflight also runs spelling before mutation.
+The two mutation groups limit worker copies according to available temporary space.
+Removed an obsolete CBMC loop override for an absent function. Unwinding checks remain on.
+The guide and example fixes passed spelling on 78 documents and 207 examples.
+The rebuilt runner passed both memory policies. The old timing data correctly failed the
+binary check. Fresh measurements, all five delivery tests, 36 IDE projects and 90 portal pages
+passed. The new runner SHA-256 is `2c06c50eca2e054e467f157472dfd04733cc83e5988a8cb67c63bcfb87221170`.
+The new candidate needs its own timed qualification and complete distribution run.

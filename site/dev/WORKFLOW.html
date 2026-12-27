@@ -280,7 +280,7 @@ target/debug/prpl doc docs/books_doc_test.prpl
 <p>Run the mutation command separately on clean local main. Wait for a passing result before starting the rehearsal.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/toolchain_cache.py prepare
 <span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/native_dependency.py prepare
-<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/mutation_qualification.py qualify <span class="tok-op">--jobs</span> 4
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/mutation_qualification.py qualify <span class="tok-op">--jobs</span> 2
 <span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/mutation_qualification.py verify
 <span class="tok-kw">./scripts/measure_packaging.sh</span>
 <span class="tok-kw">./release.sh</span> <span class="tok-op">--dry-run</span></code></pre></div>
@@ -296,7 +296,7 @@ target/debug/prpl doc docs/books_doc_test.prpl
 <p>This benchmark cannot approve a release.</p>
 <p>The release builds run concurrently in empty directories. Both link the same verified read-only Z3 archive.</p>
 <p>Their compiler bytes and SHA-256 values must match. Actual pushes still run their hooks.</p>
-<p>Run <code>target/bin/prpl-task verify-all</code> to check prerequisites, qualify mutations and rehearse the full distribution.</p>
+<p>Run <code>target/bin/prpl-task verify-all</code> to check prerequisites, qualify mutations and run the full distribution checks.</p>
 <p>The mutation campaign has a 20-minute limit. The rehearsal has a separate one-hour limit and never publishes.</p>
 <p>Report full test time separately. Keep every check. A timeout blocks publication.</p>
 <p>Keep the rehearsal files under <code>dist/rehearsals/</code>, <code>target/delivery/</code> and <code>target/qualification/</code> together.</p>

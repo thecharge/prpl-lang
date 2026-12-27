@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -80,6 +81,10 @@ def launch(work, output, groups, native=None):
         raise ValueError("Missing groups or worker slots")
     budget = cpus // max_active
     jobs = max(1, min(4, budget // 2))
+    # Each worker owns a complete incremental target. Leave room for native
+    # fixtures and linking when using a small RAM filesystem.
+    free = shutil.disk_usage(work).free
+    jobs = min(jobs, max(1, free // (max_active * 4 * 1024**3)))
     pending, active, first_error = list(enumerate(groups)), [], 0
     while pending or active:
         while pending and len(active) < max_active:

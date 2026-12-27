@@ -98,6 +98,11 @@ def required_commands(root):
             'record_gate mutations python3 -B scripts/mutation_qualification.py verify',
             'seal_delivery',
         ],
+        "scripts/verify_deep.sh": [
+            'PRPL_BIN="$ROOT/target/debug/prpl"',
+            "export PRPL_BIN",
+            '"$ROOT/scripts/verify_fuzz_smoke.sh"',
+        ],
         "scripts/verify_tier2_simd.sh": ["run_tier2_benchmark"],
         "scripts/verify_fuzz_smoke.sh": [
             'for target in fuzz_parser_checker fuzz_prpl_smith; do',

@@ -81,7 +81,7 @@ if command -v docker >/dev/null 2>&1 && docker image inspect "$toolchain_image" 
         cbmc $FLAGS --unwind 10 /workspace/formal/cbmc/harness_owner.c /workspace/runtime/c11/prpl_owner.c | tail -n 2
         cbmc $FLAGS --unwind 4  /workspace/formal/cbmc/harness_tree.c  /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_tree.c | tail -n 2
         cbmc $FLAGS --unwind 18 /workspace/formal/cbmc/harness_slab.c  /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_slab.c | tail -n 2
-        cbmc $FLAGS --unwind 8 --unwindset strncpy.0:33 /workspace/formal/cbmc/harness_mem.c /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_mem.c | tail -n 2
+        cbmc $FLAGS --unwind 8 /workspace/formal/cbmc/harness_mem.c /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_mem.c | tail -n 2
         # Use the pinned Zig musl headers for the 32-bit data model in this 64-bit image.
         for width in 64 32; do
             model=("--$width")

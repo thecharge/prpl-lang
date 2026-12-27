@@ -79,9 +79,18 @@ python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-python-interop \
 
 echo "== Deep Gate: cargo-fuzz targets & prpl-smith differential fuzz smoke =="
 if prpl_should_run_test fuzz; then
-    python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-fuzz-smoke \
-        --inputs crates/prpl-syntax crates/prpl-check crates/prpl-pir crates/prpl-vm fuzz scripts/verify_fuzz_smoke.sh -- \
+    source "$ROOT/scripts/release_toolchain.sh"
+    if [[ ! -v PRPL_BIN ]]; then
+        unset CARGO_TARGET_DIR CARGO_BUILD_BUILD_DIR
+        cargo build --locked -p prpl-cli
+        PRPL_BIN="$ROOT/target/debug/prpl"
+    fi
+    export PRPL_BIN
+    check_candidate_identity "$PRPL_BIN"
+    python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-fuzz-smoke --compiler "$PRPL_BIN" \
+        --inputs crates tests/language/builtins fuzz scripts/verify_fuzz_smoke.sh scripts/review_native.sh -- \
         "$ROOT/scripts/verify_fuzz_smoke.sh"
+    check_candidate_identity "$PRPL_BIN"
 fi
 
 echo "== Deep Gate: prose checks =="

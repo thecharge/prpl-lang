@@ -19,6 +19,10 @@ tasks:
     cmds:
       - bash scripts/clean.sh --verify
       - test -z "$(git status --porcelain --untracked-files=all)"
+      - cargo build --locked -p prpl-cli
+      - target/debug/prpl spell --check docs
+      - target/debug/prpl spell --check examples
+      - target/debug/prpl spell --check lang-bench-360/
       - python3 -B scripts/toolchain_cache.py verify
       - python3 -B scripts/native_dependency.py verify || python3 -B scripts/native_dependency.py prepare
 
@@ -184,7 +188,7 @@ tasks:
     desc: Run fresh Rust mutations on the changed crates
     method: none
     cmds:
-      - python3 -B scripts/mutation_qualification.py qualify
+      - python3 -B scripts/mutation_qualification.py qualify --jobs 2
 
   verify-all:
     desc: Verify the full distribution with the packaged compiler

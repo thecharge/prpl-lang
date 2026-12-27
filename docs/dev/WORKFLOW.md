@@ -173,7 +173,7 @@ Run the mutation command separately on clean local main. Wait for a passing resu
 ```bash
 python3 -B scripts/toolchain_cache.py prepare
 python3 -B scripts/native_dependency.py prepare
-python3 -B scripts/mutation_qualification.py qualify --jobs 4
+python3 -B scripts/mutation_qualification.py qualify --jobs 2
 python3 -B scripts/mutation_qualification.py verify
 ./scripts/measure_packaging.sh
 ./release.sh --dry-run
@@ -191,7 +191,7 @@ Compare elapsed time, worker time, test names and mutation outcomes under `targe
 This benchmark cannot approve a release.
 The release builds run concurrently in empty directories. Both link the same verified read-only Z3 archive.
 Their compiler bytes and SHA-256 values must match. Actual pushes still run their hooks.
-Run `target/bin/prpl-task verify-all` to check prerequisites, qualify mutations and rehearse the full distribution.
+Run `target/bin/prpl-task verify-all` to check prerequisites, qualify mutations and run the full distribution checks.
 The mutation campaign has a 20-minute limit. The rehearsal has a separate one-hour limit and never publishes.
 Report full test time separately. Keep every check. A timeout blocks publication.
 
