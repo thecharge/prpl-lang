@@ -18,6 +18,7 @@ python3 -B tests/hooks/test_mutation_history.py
 python3 -B tests/hooks/test_qualification.py
 python3 -B tests/hooks/test_distribution_reuse.py
 python3 -B tests/hooks/test_stage_cache.py
+python3 -B tests/hooks/test_live_pages.py
 python3 -B tests/hooks/test_release_filters.py
 python3 -B tests/hooks/test_mutation_unit_cache.py
 tooling/standards/run.sh tooling/standards/test_ownership.py
@@ -65,7 +66,8 @@ python3 -B tests/hooks/test_alpha8_scope.py
 env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 python3 -B tests/hooks/test_proof_trust.py
 env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 python3 -B tests/hooks/test_runner_trust.py
 python3 -B tests/hooks/test_runner_inventory.py
-env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 python3 -B scripts/verify_test_inventory.py
+python3 -B scripts/stage_cache.py run --stage language-inventory --compiler "$candidate" --inputs tests/language examples scripts/test_inventory.py scripts/verify_test_inventory.py -- \
+    env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 python3 -B scripts/verify_test_inventory.py
 python3 -B tests/hooks/test_collection_growth.py
 python3 -B tests/hooks/test_engine_contracts.py "$candidate" Collections
 python3 -B benchmarks/collection_growth/verify.py "$candidate"
@@ -157,6 +159,7 @@ cargo test --locked -p prpl-backend-cranelift --test direct_pir --test jit_and_r
 python3 -B tests/hooks/test_types_review.py "$candidate" Collectors ValueRules.test_elementwise ValueRules.test_present Operands ReturnValues MapReads Totals Callbacks CallableValues Parameters ValueRules.test_marker Mutable TextParameters DataRules.test_shadow_initializers
 python3 -B tests/hooks/test_trace_lesson.py "$candidate"
 bash scripts/verify_otlp.sh "$candidate"
+python3 -B tests/hooks/test_task_report.py "$(dirname "$candidate")/prpl-task" "$candidate"
 python3 -B tests/hooks/test_gateway_chart.py
 python3 -B benchmarks/gateway/pressure/receipt.py
 python3 -B benchmarks/gateway/pressure/test_pressure.py
@@ -191,10 +194,11 @@ done
 env -u PRPL_WRITE_DOCS PRPL_BIN="$candidate" cargo test --locked -p prpl-cli --test integer_ranges --test module_bindings --test runtime_parity --test runtime_environment --test delivery_e2e --test cli_options
 record_gate checkpoint env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 cargo test --locked -p prpl-cli --test cli_p7_checkpoint_resume
 record_gate catalog env -u PRPL_WRITE_DOCS PRPL_BIN="$candidate" cargo test --locked -p prpl-cli --test builtin_reference
-env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 cargo test --locked -p prpl-cli --test generated_parity
+python3 -B scripts/stage_cache.py run --stage generated-parity --compiler "$candidate" --inputs crates tests/language -- \
+    env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 cargo test --locked -p prpl-cli --test generated_parity
 if prpl_should_run_test fuzz; then
-    record_gate fuzz python3 -B scripts/stage_cache.py run --stage delivery-fuzz --compiler "$candidate" \
-        --inputs crates/prpl-syntax crates/prpl-check crates/prpl-pir crates/prpl-vm crates/prpl-backend-c11 crates/prpl-test-support crates/prpl-cli/tests/generated_parity.rs fuzz scripts/verify_fuzz_smoke.sh -- \
+    record_gate fuzz python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-fuzz-smoke --compiler "$candidate" \
+        --inputs crates tests/language/builtins fuzz scripts/verify_fuzz_smoke.sh scripts/review_native.sh -- \
         env PRPL_BIN="$candidate" scripts/verify_fuzz_smoke.sh
 fi
 check_candidate_identity "$candidate"
@@ -282,7 +286,7 @@ if prpl_should_run_bench http-ping; then
 fi
 
 # Run after timing. Coverage builds must never supply the release binaries.
-python3 -B scripts/stage_cache.py run --stage coverage \
+python3 -B scripts/stage_cache.py run --stage coverage --compiler "$candidate" --outputs target/delivery/coverage-current.json \
     --inputs crates tooling/standards/coverage.toml scripts/verify_core_coverage.sh scripts/check_core_coverage.py \
     scripts/coverage_rustc.sh "${conformance_inputs[@]}" tests/hooks/test_candidate_cli.py tests/hooks/test_language_book.py -- \
     scripts/verify_core_coverage.sh

@@ -14,6 +14,8 @@ prpl-task -t examples/prpl_task/Taskfile.yml --sla 5
 
 Plain dependency names can start separate processes. Structured dependencies use PRPL's bounded scheduler.
 The general `--sla` flag checks elapsed time after commands finish.
+The runner checks dependencies first. It checks each declared output in `generates:`.
+Missing or changed files cause a new run.
 Unchanged tasks with `sources:` and `method: checksum` skip execution via SHA-256 receipts.
 
 ## 2. Supported `Taskfile.yml` v3 Features
@@ -23,9 +25,27 @@ Unchanged tasks with `sources:` and `method: checksum` skip execution via SHA-25
 | Root schema | `version: '3'`, `method` (`checksum`, `timestamp`, `none`), `silent`, `vars`, `env`, `dotenv`, `tasks` |
 | Task keys | `desc`, `aliases`, `dir`, `env`, `vars`, `preconditions`, `status`, `sources`, `generates`, `deps`, `cmds`, `defer` |
 | Templating | `{{.VAR}}` interpolation, dynamic `sh:` variables, `ref:` references, CLI `KEY=VALUE` overrides |
-| CLI flags | `-t/--taskfile`, `-d/--dir`, `-l/--list`, `-a/--list-all`, `-f/--force`, `-n/--dry`, `-y/--silent`, `-V/--version`, `--sla` |
+| CLI flags | `-t/--taskfile`, `-d/--dir`, `-l/--list`, `-a/--list-all`, `-f/--force`, `-n/--dry`, `-y/--silent`, `-V/--version`, `--report FILE`, `--sla` |
 
-## 3. Compare task runners
+## 3. Read a task report
+
+Save the trace and send it to a local OpenTelemetry collector.
+
+~~~bash
+prpl-task -t examples/prpl_task/Taskfile.yml --report trace.jsonl
+prpl otlp 4318 < trace.jsonl
+~~~
+
+Each line describes one step. The parent ID links a command to its task.
+Read the duration in nanoseconds and check the exit code.
+A cache hit records the original duration in seconds.
+The report omits command arguments and output.
+The runner writes the report after success or a reported task failure.
+A forced stop can prevent that final write.
+
+The `verify-all`, `release` and `release-publish` tasks save reports in `target/delivery` by default.
+
+## 4. Compare task runners
 
 The [performance lab](../benchmarks.html#taskfile-bench) shows median times from the [raw samples](../benchmarks/prpl_task/taskfile_bench.json).
 The comparison uses a stripped PRPL binary and the installed Go Task v3.42.1 binary on Linux x86-64.
@@ -37,7 +57,7 @@ Other release checks shared this host. These measurements depend on machine load
 
 Run `python3 -B benchmarks/prpl_task/run_bench.py` with the candidate in `target/bin/prpl-task` and Go Task on PATH.
 
-## 4. Release checks
+## 5. Release checks
 
 Run the complete local checks from clean main.
 

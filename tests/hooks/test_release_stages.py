@@ -28,6 +28,7 @@ class StageReports(unittest.TestCase):
                 shutil.copy2(scripts / name, tools / name)
             (checkout / "Cargo.toml").write_text('version = "1.0.0-test"\n')
             (tools / "mutation_qualification.py").write_text("import sys\nassert sys.argv[1:] == ['verify']\n")
+            (tools / "package_stage.sh").write_text('export PRPL_BIN="$ROOT/scripts/verify_deep.sh"\n')
             deep = tools / "verify_deep.sh"
             deep.write_text('#!/bin/bash\ntouch "$PRPL_RELEASE_EVIDENCE/ready"\nexec sleep 60\n')
             deep.chmod(0o700)
@@ -35,6 +36,8 @@ class StageReports(unittest.TestCase):
                          ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "test: fixture"]):
                 subprocess.run(["git", *args], cwd=checkout, check=True)
             env = dict(os.environ, PRPL_RELEASE_EVIDENCE=work)
+            for key in ("PRPL_COMPILER_SHA256", "PRPL_TASK_TRACE_DIR"):
+                env.pop(key, None)
             with subprocess.Popen([tools / "verify_release.sh"], cwd=checkout, env=env, start_new_session=True) as proc:
                 deadline = time.monotonic() + 10
                 while not (root / "ready").exists() and proc.poll() is None and time.monotonic() < deadline:
@@ -43,7 +46,7 @@ class StageReports(unittest.TestCase):
                     os.killpg(proc.pid, signal.SIGTERM)
                 self.assertEqual(proc.wait(timeout=10), 143)
             receipt = json.loads((root / "distribution.json").read_text())
-            self.assertEqual(receipt["stages"][-1]["exit"], 143)
+            self.assertEqual([row["exit"] for row in receipt["stages"]], [0, 143])
 
     def test_comparison_requires_two_complete_runs(self):
         with tempfile.TemporaryDirectory() as work:

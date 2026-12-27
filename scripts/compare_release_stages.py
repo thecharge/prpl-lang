@@ -44,6 +44,11 @@ def compare(before, after):
     candidate, new, second = read_run(after)
     if first["owner"] == second["owner"]:
         raise ValueError("Both reports describe the same invocation")
+    # Compare like with like when the compiler package moved ahead of deep assurance.
+    if "Deep Assurance" in old[7]["stage"] and "Deep Assurance" in new[8]["stage"]:
+        old[7], old[8] = old[8], old[7]
+    if "Deep Assurance" in new[7]["stage"] and "Deep Assurance" in old[8]["stage"]:
+        new[7], new[8] = new[8], new[7]
     rows = []
     for left, right in zip(old, new, strict=True):
         row = {"stage": right["stage"]}

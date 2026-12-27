@@ -1,6 +1,9 @@
 """Verify content-addressed incremental stage receipt cache."""
 
 import json
+import os
+from unittest.mock import patch
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -10,9 +13,78 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import stage_cache  # noqa: E402
+import release_receipts
 
 
 class StageCacheTests(unittest.TestCase):
+    def setUp(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(stage_cache, "CACHE", folder / "cache"))
+        self.enterContext(patch.object(release_receipts, "TRUST", folder / "trust"))
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop("PRPL_RELEASE_ID", None)
+        os.environ.pop("PRPL_RELEASE_EVIDENCE", None)
+        os.environ.pop("PRPL_TASK_TRACE_DIR", None)
+
+    def test_cross_phase_checks_share_a_command_and_inputs(self):
+        def read(name, stage):
+            shell = (ROOT / "scripts" / name).read_text().replace(chr(92) + "\n", "")
+            line, = [line for line in shell.splitlines() if f"--stage {stage} " in line]
+            flags = line.split(f"--stage {stage} ", 1)[1]
+            return shlex.split(flags.replace("$candidate", "$PRPL_BIN"))
+
+        for stage, name in (("deep-wasm", "verify_release.sh"), ("deep-fuzz-smoke", "verify_delivery.sh")):
+            self.assertEqual(read("verify_deep.sh", stage), read(name, stage))
+
+    def test_selective_inputs_and_uncommitted_work(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        module = stage_cache.stage_inputs
+        self.enterContext(patch.object(module, "ROOT", root))
+
+        def git(*args):
+            subprocess.run(["git", *args], cwd=root, check=True)
+
+        def commit(file, data):
+            file.parent.mkdir(exist_ok=True)
+            file.write_text(data)
+            git("add", ".")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "test: fixture")
+            return module.tracked("deep-formal"), module.tracked("coverage")
+
+        git("init", "-q")
+        src = root / "crates/a.rs"
+        first, full = commit(src, "one")
+        second, updated = commit(root / "site/index.html", "page")
+        self.assertEqual(first, second)
+        self.assertNotEqual(full, updated)
+        self.assertNotEqual(second, commit(src, "two")[0])
+        (root / "extra").touch()
+        with self.assertRaisesRegex(ValueError, "clean"):
+            module.tracked("deep-formal")
+
+
+    def test_missing_or_damaged_product_and_changed_environment(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        marker, artifact = root / "runs", root / "result"
+        command = [sys.executable, "-c", "import pathlib,sys; p=pathlib.Path; "
+                   "p(sys.argv[1]).open('a').write('x'); p(sys.argv[2]).write_text('valid')",
+                   str(marker), str(artifact)]
+
+        def run(count):
+            self.assertEqual(stage_cache.run_cached("probe", [], command, outputs=[artifact]), 0)
+            self.assertEqual(artifact.read_text(), "valid")
+            self.assertEqual(marker.read_text(), "x" * count)
+
+        run(1)
+        run(1)
+        artifact.write_text("changed")
+        run(2)
+        artifact.unlink()
+        run(3)
+        os.environ["PRPL_TEST_SETTING"] = "changed"
+        run(4)
+        run(4)
+
     def test_miss_hit_invalidation_and_tamper_rejection(self):
         with tempfile.TemporaryDirectory(dir=ROOT / "target") as tmp:
             work = Path(tmp) / "in"

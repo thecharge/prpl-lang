@@ -43,7 +43,11 @@ if [[ "$DRY_RUN" == 0 && "$TARGET" == gh-pages && "$ALLOW_PAGES_WORKTREE" != 1 ]
 fi
 
 echo "==> Checking the committed site/ bundle for https://prpl.sndv.xyz"
-python3 -B scripts/verify_site_delivery.py
+if [[ -n "${PRPL_RELEASE_ID:-}" && -n "${PRPL_RELEASE_VERIFIED_VERSION:-}" ]]; then
+    python3 -B scripts/distribution_reuse.py verify "$PRPL_RELEASE_VERIFIED_VERSION"
+else
+    python3 -B scripts/verify_site_delivery.py
+fi
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
     FILE_COUNT="$(find "$ROOT/site" -type f | wc -l)"

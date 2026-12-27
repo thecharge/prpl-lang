@@ -32,6 +32,12 @@ tasks:
     cmds:
       - bash scripts/package_release.sh --verify
 
+  gate-formal:
+    desc: Check the solver, refinement and state models
+    method: none
+    cmds:
+      - python3 -B scripts/stage_cache.py run --stage deep-formal --inputs crates/prpl-backend-smt crates/prpl-check crates/prpl-opt crates/prpl-pir specs scripts/verify_formal.sh -- bash scripts/verify_formal.sh
+
   gate-standards:
     desc: Ownership, complexity, backend parity, native format, secrets, openspec
     sources:

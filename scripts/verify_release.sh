@@ -6,6 +6,7 @@ set -euo pipefail
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+export INSTA_PENDING_DIR="$ROOT/target/insta-pending"
 source "$ROOT/scripts/release_toolchain.sh"
 check_release_compiler_environment
 revision="$(git rev-parse HEAD)"
@@ -49,12 +50,14 @@ echo "=========================================="
 echo " PRPL v${VERSION} Release & Pages Gate"
 echo "=========================================="
 
-distribution_step "[1/11] Deep Assurance Gate (clean, fmt, clippy, deny, nextest, hooks, traceability, SMT, Alive2, Quint, Vale)"
+distribution_step "[1/11] Mutation receipt, documentation and reproducible packages"
 python3 -B scripts/mutation_qualification.py verify
-"$ROOT/scripts/verify_deep.sh"
-
-distribution_step "[2/11] E2E Documentation & Books Drift Gate + Automated Doc Standards (STE/Mermaid/Links)"
 source "$ROOT/scripts/package_stage.sh"
+check_candidate_identity "$PRPL_BIN"
+
+distribution_step "[2/11] Deep Assurance Gate (clean, fmt, clippy, deny, nextest, hooks, traceability, SMT, Alive2, Quint, Vale)"
+"$ROOT/scripts/verify_deep.sh"
+check_candidate_identity "$PRPL_BIN"
 
 distribution_step "[3/11] Candidate regression, examples, STRIDE, benchmarks, coverage, packaged Docker IDE, browser and mutation checks"
 python3 -B tests/hooks/test_vector_qualification.py
@@ -68,7 +71,11 @@ distribution_step "[4/11] IDE, publishing, site input and WASM security checks"
 printf '%s  %s\n' "$compiler_sha256" "$PRPL_BIN" | sha256sum --check
 python3 "$ROOT/tests/security/test_publish.py"
 python3 "$ROOT/tests/security/test_site_inputs.py"
-"$ROOT/scripts/verify_wasm_targets.sh"
+check_candidate_identity "$PRPL_BIN"
+python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-wasm --compiler "$PRPL_BIN" \
+    --inputs crates/prpl-backend-llvm crates/prpl-backend-c11 crates/prpl-vm tests/wasm tests/language/conformance/cases \
+        scripts/verify_wasm_browser.mjs scripts/verify_wasm_targets.sh -- \
+    "$ROOT/scripts/verify_wasm_targets.sh"
 
 distribution_step "[5/11] 1.00 GiB <= 14 MB Streaming Benchmark & Unified OTel Artifact Verification"
 python3 - <<'PY'

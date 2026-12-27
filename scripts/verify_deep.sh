@@ -2,10 +2,13 @@
 # Local deep-assurance runner (mutation, formal checks, sanitizers, cleanup).
 set -euo pipefail
 
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+if [[ -z "${PRPL_RELEASE_ID:-}" ]]; then
+    export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 source "$ROOT/scripts/release_filters.sh"
+source "$ROOT/scripts/release_toolchain.sh"
 
 # Keep passing inline snapshots from appending run IDs to tracked pending files.
 export INSTA_PENDING_DIR="$ROOT/target/insta-pending"
@@ -41,7 +44,7 @@ echo "== Deep Gate: baseline grammar & traceability =="
 echo "== Deep Gate: SMT certificates, IR refinement, and Quint specifications =="
 python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-formal \
     --inputs crates/prpl-backend-smt crates/prpl-check crates/prpl-opt crates/prpl-pir specs scripts/verify_formal.sh -- \
-    bash "$ROOT/scripts/verify_formal.sh"
+    bash scripts/verify_formal.sh
 
 echo "== Deep Gate: Pure-C11 libprpl_rt (CBMC + Mull-16 + Sanitizers + NEON) =="
 python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-runtime-c11 \
@@ -49,8 +52,15 @@ python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-runtime-c11 \
         scripts/run_c11_sanitizer.sh scripts/verify_embedded_mutations.sh scripts/verify_runtime_c11.sh -- \
     "$ROOT/scripts/verify_runtime_c11.sh"
 
+if [[ ! -v PRPL_BIN ]]; then
+    unset CARGO_TARGET_DIR CARGO_BUILD_BUILD_DIR
+    cargo build --locked -p prpl-cli
+    PRPL_BIN="$ROOT/target/debug/prpl"
+fi
+export PRPL_BIN
+check_candidate_identity "$PRPL_BIN"
 echo "== Deep Gate: LLVM WebAssembly targets (wasmtime + Chromium Playwright) =="
-python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-wasm \
+python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-wasm --compiler "$PRPL_BIN" \
     --inputs crates/prpl-backend-llvm crates/prpl-backend-c11 crates/prpl-vm tests/wasm tests/language/conformance/cases \
         scripts/verify_wasm_browser.mjs scripts/verify_wasm_targets.sh -- \
     "$ROOT/scripts/verify_wasm_targets.sh"
@@ -79,17 +89,9 @@ python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-python-interop \
 
 echo "== Deep Gate: cargo-fuzz targets & prpl-smith differential fuzz smoke =="
 if prpl_should_run_test fuzz; then
-    source "$ROOT/scripts/release_toolchain.sh"
-    if [[ ! -v PRPL_BIN ]]; then
-        unset CARGO_TARGET_DIR CARGO_BUILD_BUILD_DIR
-        cargo build --locked -p prpl-cli
-        PRPL_BIN="$ROOT/target/debug/prpl"
-    fi
-    export PRPL_BIN
-    check_candidate_identity "$PRPL_BIN"
     python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-fuzz-smoke --compiler "$PRPL_BIN" \
         --inputs crates tests/language/builtins fuzz scripts/verify_fuzz_smoke.sh scripts/review_native.sh -- \
-        "$ROOT/scripts/verify_fuzz_smoke.sh"
+        env PRPL_BIN="$PRPL_BIN" scripts/verify_fuzz_smoke.sh
     check_candidate_identity "$PRPL_BIN"
 fi
 

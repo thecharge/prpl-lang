@@ -35,11 +35,24 @@ class RehearsalEvidence(unittest.TestCase):
                 record(self.folder / filename, "abc", f"{step}/{count} gate", 0, [])
             record(self.folder / filename, "abc", None, 0, [])
         (self.folder / "selection.json").write_text(json.dumps({"exclude_tests": [], "bench_mode": "all"}))
+        (self.folder / "checks.jsonl").write_text("".join(
+            json.dumps(dict(stage=name, reused=False, exit=0)) + "\n" for name in reuse.CHECKS))
         self.cleanup = dict(exit=0, errors=[], elapsed_seconds=30, limit_seconds=3600, owner="run")
         (self.folder / "cleanup.json").write_text(json.dumps(self.cleanup))
         reuse.record(self.folder, self.inputs, "compiler")
         self.verify.assert_called_once_with(self.dist, "1", "abc", "compiler")
         self.verify.reset_mock()
+
+    def test_missing_failed_or_extra_checks_cannot_seal(self):
+        path = self.folder / "checks.jsonl"
+        rows = path.read_text().splitlines(keepends=True)
+        for data in (rows[1:], rows + rows[:1], [rows[0].replace('"exit": 0', '"exit": 1'), *rows[1:]]):
+            path.write_text("".join(data))
+            with self.assertRaisesRegex(ValueError, "release checks"):
+                reuse.finish(self.folder)
+        path.write_text("".join(rows))
+        reuse.finish(self.folder)
+        reuse.validated(self.inputs)
 
     def test_filtered_rehearsals_cannot_seal(self):
         path = self.folder / "selection.json"

@@ -14,8 +14,18 @@ from site_verification import identity
 from verify_release_assets import verify
 
 PURPOSE = "release-rehearsal"
-REPORTS = ("selection.json", "stages.json", "distribution.json", "cleanup.json", "candidate.json")
+CHECKS = (
+    "deep-nextest", "deep-hooks", "deep-formal", "deep-runtime-c11", "deep-wasm", "deep-embedded",
+    "deep-oci", "deep-tier2-simd", "deep-python-interop", "deep-fuzz-smoke", "language-inventory",
+    "generated-parity", "deep-fuzz-smoke", "delivery-spelling", "compatibility", "differential",
+    "examples", "security-stride", "http-ping", "coverage", "stryker-web", "wasm-catalog",
+    "journeys", "playwright-e2e", "deep-wasm",
+)
+REPORTS = ("checks.jsonl", "selection.json", "stages.json", "distribution.json", "cleanup.json", "candidate.json")
 EPHEMERAL = {
+    "PRPL_TASK_TRACE_DIR",
+    "PRPL_TASK_TRACE_ID",
+    "PRPL_TASK_PARENT",
     "PRPL_ALLOW_PAGES_WORKTREE",
     "PRPL_RELEASE_ID",
     "PRPL_RELEASE_EVIDENCE",
@@ -90,6 +100,9 @@ def finish(folder):
     """Called by the supervisor only after its own successful cleanup."""
     if json.loads((folder / "selection.json").read_text()) != {"exclude_tests": [], "bench_mode": "all"}:
         raise ValueError("A filtered rehearsal cannot qualify a release")
+    checks = [json.loads(row) for row in (folder / "checks.jsonl").read_bytes().splitlines()]
+    if tuple(row.get("stage") for row in checks) != CHECKS or any(row.get("exit") != 0 for row in checks):
+        raise ValueError("Missing or failed release checks")
     revision, _, _ = read_run(folder)
     candidate = json.loads((folder / "candidate.json").read_text())
     if candidate["inputs"]["commit"] != revision:

@@ -100,7 +100,7 @@ validate_promotion() {
     exit 2
   fi
 }
-export PRPL_STAGE_CACHE=0
+export PRPL_STAGE_CACHE="${PRPL_STAGE_CACHE:-1}"
 if [[ "$DRY_RUN" == 0 && "$ALLOW_PAGES_WORKTREE" != 1 ]]; then
   echo "GitHub Pages requires explicit permission for a temporary worktree (--allow-pages-worktree)." >&2
   exit 2
@@ -298,6 +298,7 @@ publish_verified_site() {
     fi
   else
     ./scripts/publish_pages.sh --allow-pages-worktree
+    python3 -B scripts/verify_live_pages.py "$evidence/live-pages.json"
   fi
 
   if [[ "$PAGES_ONLY" -eq 1 ]]; then

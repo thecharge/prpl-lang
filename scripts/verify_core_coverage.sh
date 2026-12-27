@@ -7,7 +7,7 @@ mkdir -p target/delivery
 profiles="$(mktemp -d "${TMPDIR:-$ROOT/target/delivery}/coverage.XXXXXXXX")"
 cleanup() {
     local status=$?
-    if [[ -s "$profiles/files.json" ]]; then
+    if [[ $status != 0 && -s "$profiles/files.json" ]]; then
         cp "$profiles/files.json" "target/delivery/${profiles##*/}.json"
     fi
     rm -rf "$profiles"
@@ -39,3 +39,4 @@ python3 -B tests/hooks/test_candidate_cli.py "$PRPL_BIN"
 python3 -B tests/hooks/test_language_book.py "$PRPL_BIN"
 test "$(python3 -B scripts/native_dependency.py verify)" = "$native"
 python3 -B scripts/check_core_coverage.py "$profiles"
+cp --remove-destination "$profiles/files.json" target/delivery/coverage-current.json

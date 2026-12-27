@@ -9,6 +9,8 @@ import shutil
 import statistics
 import tomllib
 
+import lang_bench_tables as tables
+
 BENCH_DIR = Path("lang-bench-360")
 RESULTS_FILE = BENCH_DIR / "results.json"
 ROSTER = Path(".agents/skills/lang-bench-360/languages.toml")
@@ -28,6 +30,7 @@ def _verify_row(work: str, item: dict, vectors: dict) -> None:
         raise ValueError(f"{work} has an unverified result")
     if item["timed_argument"] != arg or arg not in vectors or set(item["verified_arguments"]) != set(vectors):
         raise ValueError(f"{work} missing verification at timing size")
+    tables.check_measurements(item)
     samples = item["samples_ms"]
     count = 30 if work == "w5_edge" else 10
     if item["runs"] != len(samples) or len(samples) < count or any(t <= 0 or not math.isfinite(t) for t in samples):
@@ -86,7 +89,8 @@ def load_results(root: Path) -> dict | None:
 
 
 def copy_results(root: Path, out: Path) -> None:
-    if not load_results(root):
+    data = load_results(root)
+    if not data:
         return
     src = root / BENCH_DIR
     dst = out / "benchmarks" / BENCH_DIR
@@ -95,11 +99,12 @@ def copy_results(root: Path, out: Path) -> None:
         shutil.copy2(src / name, dst / name)
     shutil.copytree(src / "VISUALIZATIONS", dst / "VISUALIZATIONS", dirs_exist_ok=True)
     report = dst / "VISUALIZATIONS/report.html"
-    report.write_text(portal_report(report.read_text(encoding="utf-8")), encoding="utf-8")
+    report.write_text(portal_report(report.read_text(encoding="utf-8"), data), encoding="utf-8")
 
 
-def portal_report(html: str) -> str:
+def portal_report(html: str, data: dict) -> str:
     """Apply the portal's keyboard and zoom behavior to the standalone measurement report."""
+    html = tables.annotate(html, data)
     header = '<header class="top">'
     main = '<main class="report-main">'
     if html.count(header) != 1 or html.count(main) != 1 or html.count("</style>") != 1:
@@ -111,6 +116,8 @@ def portal_report(html: str) -> str:
       .report-main, .report-card, .report-meta { padding: .5rem; }
     }
   </style>"""
+    css = Path(__file__).with_name("pages_assets") / "comparison.css"
+    styles = css.read_text(encoding="utf-8") + styles
     html = html.replace(header, skip + "\n  " + header)
     html = html.replace(main, '<main class="report-main" id="main-content" tabindex="-1">')
     return html.replace("</style>", styles)
@@ -138,8 +145,8 @@ def kpi_strip(root: Path) -> str:
     for work, name in (("w1_ingest", "W1 · NDJSON ingest"), ("w2_signal", "W2 · Signal pipeline"),
                        ("w5_edge", "W5 · CLI startup"), ("w6_radix", "W6 · Image radix sort")):
         row = workloads[work]["prpl"]["optimized"]
-        detail = f"{row['throughput']} {row['throughput_unit']} · {row['peak_rss_kib'] / 1024:.2f} MiB RSS"
-        cards.append(_card(name, _median(workloads, work), detail))
+        detail = f"{row['throughput']} {row['throughput_unit']} · {row['peak_rss_kib'] / 1024:.2f} MiB peak RSS"
+        cards.append(_card(f"{name} · Optimized median", _median(workloads, work), detail))
     return '<ul class="lab-kpi-grid" aria-label="PRPL optimized medians">' + "".join(cards) + "</ul>"
 
 
@@ -159,6 +166,7 @@ def section(root: Path) -> str:
           <span class="lab-hero-eyebrow">{len(verified) + 1} languages measured</span>
           <h2>{len(verified) + 1}-Language 360° Systems Comparison</h2>
           {warning}<p>Compare {version} with {escape(", ".join(verified))}. The host uses {host}.</p>
+          <p>Speed ranks use optimized median time. Memory ranks use optimized peak RAM. Compare both builds and file sizes in the report.</p>
           <p>Release checks shared this machine during the comparison. Small timing differences may reflect that load.</p>
           <p>W4 uses private shards in PRPL. Shared tables experience different contention, so W4 has no ranking.</p>
         </div>

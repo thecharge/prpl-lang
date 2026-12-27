@@ -6,7 +6,7 @@
       "scripts/package_release.sh": "d4fc30c6cb2014c9f14725c4c8b04ce6ec3f641442f35ca056ced6c7dcdc505b",
       "scripts/pack_cli_archive.sh": "f1e04865346cb3aa0ed7a0b4b33fbc98de34d0c30228964312883ae81ee91814",
       "examples/prpl_jq/main.prpl": "5194f09a160dd129ce4250e8c3ae0317489505322ea4f3df3295b3e85cd478aa",
-      "examples/prpl_task/main.prpl": "471b8fb04de03957ff7fab180f2c49feb2dcea2323b4553f084b345ce7de4817",
+      "examples/prpl_task/main.prpl": "b0d03a3ea2d687a643048a7c1b620de88d22211efba2453d20fab441899194dd",
       "benchmarks/grep_rg/prpl_grep.prpl": "3f3cca9f41f52b85db5eeab2b43a2ae9505df77432cf28c612eea47cd2f95ec8"
     }
   },

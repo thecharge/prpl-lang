@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared by distribution stage two and its standalone timing check.
+# Shared by the first distribution stage and its standalone timing check.
 python3 -B tests/hooks/test_package_workspace.py
 python3 -B tests/hooks/test_release_resume.py
 python3 -B tests/hooks/test_release_stages.py

@@ -13,6 +13,7 @@ BENCH = ROOT / "lang-bench-360"
 sys.path[:0] = [str(ROOT / "scripts"), str(BENCH / "harness")]
 import gen_charts as charts
 import lang_bench_results as site
+import lang_bench_tables as tables
 
 
 def verify_samples(row):
@@ -68,13 +69,32 @@ class Comparison(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "raw samples"):
                         verify_samples(dict(row, p95_ms=-1))
 
+    def test_labels_and_measurements(self):
+        timing = tables.measurements(self.data)
+        self.assertEqual(timing.count("Baseline (ms)"), 6)
+        self.assertEqual(timing.count("Optimized (ms)"), 6)
+        self.assertNotIn("#", timing.split("W4 ·")[1].split("</table>")[0])
+        first = timing.split("</tr>")[1]
+        self.assertIn("#1 PRPL", first)
+        self.assertIn("4882.801", first)
+        self.assertIn("71.164", first)
+        self.assertEqual(tables.measurements(self.data, True).count("Optimized (MiB)"), 2)
+        builds = tables.builds(self.data)
+        self.assertEqual(builds.count("Repeat (ms)"), 6)
+        self.assertEqual(builds.count('<th scope="row">'), 84)
+        self.assertIn(tables.SOURCE, (ROOT / "site/benchmarks/lang-bench-360/VISUALIZATIONS/report.html").read_text())
+        pair = next(iter(self.data["workloads"]["w1_ingest"].values()))
+        for value in (None, float("nan"), 0, False, -1):
+            with self.assertRaises(ValueError):
+                tables.check_measurements(dict(pair["optimized"], incr_compile_ms=value))
+
     def test_pages(self):
         images = render(self.data)
         folder = BENCH / "VISUALIZATIONS"
         self.assertEqual(set(images), {path.name for path in folder.iterdir()})
         for name, content in images.items():
             self.assertEqual((folder / name).read_bytes(), content.encode(), name)
-            published = site.portal_report(content) if name == "report.html" else content
+            published = site.portal_report(content, self.data) if name == "report.html" else content
             page = ROOT / "site/benchmarks/lang-bench-360/VISUALIZATIONS" / name
             self.assertEqual(page.read_bytes(), published.encode(), name)
         self.assertEqual((BENCH / "RESULTS_TABLE.md").read_bytes(), charts.table(self.data).encode())

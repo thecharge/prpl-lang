@@ -10,6 +10,85 @@ use `std/os`
 use `std/text`
 use `std/time`
 
+// The report is PRPL span JSONL. Keep commands, bindings and captured output private.
+fn start_report(path: text, args: text[]): record {
+    let incoming = flag_value(args, `--span-dir`, `--span-dir`, ``)
+    if path.len == 0 {
+        return {
+            folder: incoming,
+            id: flag_value(args, `--trace-id`, `--trace-id`, ``),
+            span: flag_value(args, `--parent-id`, `--parent-id`, `0000000000000000`),
+        }
+    }
+    let scratch = os.run(`mktemp`, [`-d`])
+    if scratch.exit != 0 {
+        exit `cannot create task report directory`
+    }
+    let folder = text.trim(scratch.stdout)
+    let id = text.slice(crypto.sha256(`{folder}:{time.utc_now_ns()}`), 0, 32)
+    return { folder: folder, id: id, span: `0000000000000000` }
+}
+
+fn begin_step(parent: record, name: text): record {
+    if parent.folder.len == 0 {
+        return parent
+    }
+    let start = time.utc_now_ns()
+    let tick = time.monotonic_ns()
+    let key = text.slice(crypto.sha256(`{parent.span}:{name}:{start}:{tick}`), 0, 16)
+    return {
+        folder: parent.folder,
+        id: parent.id,
+        parent: parent.span,
+        span: key,
+        label: name,
+        start: start,
+        tick: tick,
+    }
+}
+
+fn end_step(step: record, outcome: text, code: int) {
+    if step.folder.len == 0 {
+        return
+    }
+    let elapsed = time.monotonic_ns() - step.tick
+    let row = {
+        trace_id: step.id,
+        span_id: step.span,
+        parent_span_id: step.parent,
+        name: step.label,
+        start_time_unix_nano: step.start,
+        end_time_unix_nano: step.start + elapsed,
+        duration_ns: elapsed,
+        status: code == 0? `OK`: `ERROR`,
+        attributes: { outcome: outcome, exit_code: code },
+    }
+    let target = fs.safe_path(step.folder, `{step.span}.json`) or exit `invalid span path`
+    write(target, json.format(row), `atomic`) or exit `cannot write task span`
+}
+
+fn finish_report(path: text, root: record, code: int) {
+    end_step(root, code == 0? `PASS`: `FAIL`, code)
+    if path.len == 0 {
+        return
+    }
+    let rows = for f in fs.walk(root.folder, `*.json`, true, true) {
+        yield read(f) as text or exit `cannot read task span`
+    }
+    let cleanup = os.run(`rm`, [`-r`, `--`, root.folder])
+    if cleanup.exit != 0 || rows.len == 0 {
+        exit `incomplete task report`
+    }
+    write(path, text.join(rows, `\n`) + `\n`, `atomic`) or exit `cannot write task report`
+}
+
+fn child_trace(parent: record): text {
+    if parent.folder.len == 0 {
+        return ``
+    }
+    return `--span-dir {shell_literal(parent.folder)} --trace-id {shell_literal(parent.id)} --parent-id {shell_literal(parent.span)} `
+}
+
 fn task_version(): text {
     return `1.0.0-alpha.8.6`
 }
@@ -80,6 +159,7 @@ fn render_template(input: text, vars: any): text {
     return out
 }
 
+@span(`task.variable`)
 fn eval_var_value(raw: any, vars: any): text {
     if is_rec(raw) {
         let sh_cmd = rec_get(raw, `sh`)
@@ -165,33 +245,53 @@ fn hash_source_path(path: text): text {
     return `{path}:absent`
 }
 
-fn compute_sources_checksum(sources: any, vars: record): text {
-    if !is_list(sources) {
+fn compute_sources_checksum(sources: any, vars: record, dir: text): text {
+    if !is_list(sources) || sources.len == 0 {
         return ``
     }
     let hashes = for s in sources {
-        yield hash_source_path(render_template(`{s}`, vars))
+        let input = render_template(`{s}`, vars)
+        let path = dir.len > 0 && !text.starts_with(input, `/`)? `{dir}/{input}`: input
+        yield hash_source_path(path)
+    }
+    for item in hashes {
+        if text.ends_with(item, `:absent`) || text.ends_with(item, `:missing`) {
+            return ``
+        }
     }
     return crypto.sha256(json.format(hashes))
 }
 
-fn task_checksum(task: record, vars: record, path: text, method: text): text {
+fn task_checksum(task: record, vars: record, path: text, method: text, dir: text, env_map: Board<text>): text {
     if method != `checksum` {
         return ``
     }
-    let sources = compute_sources_checksum(rec_get(task, `sources`), vars)
+    let sources = compute_sources_checksum(rec_get(task, `sources`), vars, dir)
     if sources.len == 0 {
         return ``
     }
     let file = hash_source_path(path)
     let values = json.format(vars)
-    return crypto.sha256(`{file}:{values}:{sources}`)
+    let env_values = for key in board.keys(env_map) {
+        yield [key, board.get(env_map, key) or ``]
+    }
+    return crypto.sha256(json.format([file, values, sources, dir, json.format(env_values)]))
+}
+
+fn with_products(sum: text, task: record, vars: record, dir: text): text {
+    let outputs = rec_get(task, `generates`)
+    if sum.len == 0 || !is_list(outputs) || outputs.len == 0 {
+        return sum
+    }
+    let products = compute_sources_checksum(outputs, vars, dir)
+    return products.len > 0? crypto.sha256(`{sum}:{products}`): ``
 }
 
 fn checksum_file_name(task_name: text): text {
-    return text.replace(text.replace(task_name, `:`, `_`), `/`, `_`)
+    return crypto.sha256(task_name)
 }
 
+@span(`task.checksum`)
 fn check_checksum_up_to_date(task_name: text, sum: text): bool {
     if sum.len == 0 {
         return false
@@ -210,7 +310,7 @@ fn save_checksum(task_name: text, sum: text) {
     }
     let _ = os.run(`mkdir`, [`-p`, `.task/checksum`])
     let p = fs.safe_path(`.task/checksum`, checksum_file_name(task_name)) or return
-    let _ = write(p, sum)
+    let _ = write(p, sum, `atomic`)
 }
 
 fn max_file_time(paths: any, vars: record): int {
@@ -233,12 +333,14 @@ fn min_file_time(paths: any, vars: record): int {
     return times.len > 0? min(times): -1
 }
 
-fn check_status_cmds(status_cmds: any, vars: record): bool {
+fn check_status_cmds(status_cmds: any, vars: record, parent: record): bool {
     if !is_list(status_cmds) {
         return false
     }
     for s in status_cmds {
+        let step = begin_step(parent, `status`)
         let res = os.run(`sh`, [`-c`, render_template(`{s}`, vars)])
+        end_step(step, res.exit == 0? `PASS`: `FALSE`, res.exit)
         if res.exit != 0 {
             return false
         }
@@ -246,14 +348,16 @@ fn check_status_cmds(status_cmds: any, vars: record): bool {
     return status_cmds.len > 0
 }
 
-fn check_preconditions(preconds: any, vars: record): text {
+fn check_preconditions(preconds: any, vars: record, parent: record): text {
     if !is_list(preconds) {
         return ``
     }
     for p in preconds {
         let sh_cmd = is_rec(p)? str_or(rec_get(p, `sh`), ``): `{p}`
         let msg = is_rec(p)? str_or(rec_get(p, `msg`), `precondition failed`): `precondition failed`
+        let step = begin_step(parent, `precondition`)
         let res = os.run(`sh`, [`-c`, render_template(sh_cmd, vars)])
+        end_step(step, res.exit == 0? `PASS`: `FALSE`, res.exit)
         if res.exit != 0 {
             return render_template(msg, vars)
         }
@@ -261,10 +365,10 @@ fn check_preconditions(preconds: any, vars: record): text {
     return ``
 }
 
-fn is_task_up_to_date(task_name: text, task: record, method: text, vars: record, sum: text): bool {
+fn is_task_up_to_date(task_name: text, task: record, method: text, vars: record, sum: text, parent: record): bool {
     let status = rec_get(task, `status`)
     if is_list(status) && status.len > 0 {
-        return check_status_cmds(status, vars)
+        return check_status_cmds(status, vars, parent)
     }
     let sources = rec_get(task, `sources`)
     if !is_list(sources) || method == `none` {
@@ -322,17 +426,21 @@ fn resolve_task_name(tasks: record, requested: text): text? {
 }
 
 @allow_mutation(`preserve the first failure while running every cleanup command`)
-fn run_defers(defers: text[], dir: text, env_map: Board<text>, dry: bool, silent: bool): int {
+@span(`task.cleanup`)
+fn run_defers(defers: text[], dir: text, env_map: Board<text>, dry: bool, silent: bool, parent: record): int {
     let mut failure = 0
     for idx in 0..defers.len {
         let cmd = defers[defers.len - 1 - idx]
+        let step = begin_step(parent, `cleanup.{idx + 1}`)
         if dry {
             print(`  [dry defer] {cmd}`)
+            end_step(step, `DRY`, 0)
         } else {
             if !silent {
                 print(`  [defer] {cmd}`)
             }
             let res = os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
+            end_step(step, res.exit == 0? `PASS`: `FAIL`, res.exit)
             if failure == 0 && res.exit != 0 {
                 failure = res.exit
             }
@@ -371,18 +479,18 @@ fn deps_all_plain(deps: any): bool {
     return true
 }
 
-fn build_parallel_deps_cmd(deps: any, opts: record): text {
+fn build_parallel_deps_cmd(deps: any, opts: record, parent: record): text {
     let force_flag = opts.force? ` -f`: ``
     let silent_flag = opts.silent? ` -y`: ``
     let lines = for d in deps {
-        yield `'{opts.self_bin}' -t '{opts.taskfile}'{force_flag}{silent_flag} '{d}' & PIDS="$PIDS $!"`
+        yield `{shell_literal(opts.self_bin)} {child_trace(parent)}-t {shell_literal(opts.taskfile)}{force_flag}{silent_flag} {shell_literal(`{d}`)} & PIDS="$PIDS $!"`
     }
     let body = text.join(lines, `\n`)
     return `PIDS=""; FAIL=0\n{body}\nfor p in $PIDS; do wait "$p" || FAIL=1; done\nexit $FAIL`
 }
 
-fn run_task_deps_parallel(deps: any, opts: record): record {
-    let parallel_command = build_parallel_deps_cmd(deps, opts)
+fn run_task_deps_parallel(deps: any, opts: record, parent: record): record {
+    let parallel_command = build_parallel_deps_cmd(deps, opts, parent)
     let pr = os.run(`sh`, [`-c`, parallel_command])
     if pr.stdout != null && pr.stdout.len > 0 {
         print(pr.stdout)
@@ -397,17 +505,18 @@ fn can_parallel_deps(deps: any, opts: record): bool {
     return deps.len > 1 && !opts.dry && opts.self_bin.len > 0 && deps_all_plain(deps)
 }
 
-fn run_task_deps(doc: record, deps: any, vars: record, opts: record): record {
+@span(`task.dependencies`)
+fn run_task_deps(doc: record, deps: any, vars: record, opts: record, parent: record): record {
     if !is_list(deps) || deps.len == 0 {
         return { exit: 0, out: `` }
     }
     if can_parallel_deps(deps, opts) {
-        return run_task_deps_parallel(deps, opts)
+        return run_task_deps_parallel(deps, opts, parent)
     }
     let dep_results = for d in deps cap 16 {
         let dependency_name = is_rec(d)? str_or(rec_get(d, `task`), ``): `{d}`
         let dvars = is_rec(d)? merge_vars(vars, rec_get(d, `vars`)): vars
-        yield execute_task(doc, dependency_name, dvars, opts)
+        yield execute_task(doc, dependency_name, dvars, opts, parent)
     }
     for dr in dep_results {
         print(`  [{dr.status}] {dr.name} ({dr.ms} ms)`)
@@ -429,42 +538,63 @@ fn collect_task_defers(task: record, vars: record): text[] {
     }
 }
 
-fn condition_passes(spec: any, vars: record, dir: text, env_map: Board<text>): bool {
+fn condition_passes(spec: any, vars: record, dir: text, env_map: Board<text>, parent: record): bool {
     let guard = rec_get(spec, `if`)
     if guard == null {
         return true
     }
     let cmd = render_template(`{guard}`, vars)
+    let step = begin_step(parent, `condition`)
     let result = os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
+    end_step(step, result.exit == 0? `PASS`: `FALSE`, result.exit)
     return result.exit == 0
 }
 
-fn run_one_cmd_item(doc: record, c: any, vars: record, dir: text, env_map: Board<text>, opts: record, silent: bool): record {
-    if !condition_passes(c, vars, dir, env_map) {
-        return { exit: 0, out: `` }
+fn command_scope(parent: record, env_map: Board<text>): Board<text> {
+    if parent.folder.len == 0 {
+        return env_map
+    }
+    let scope: Board<text> = board.open()
+    for key in board.keys(env_map) {
+        board.put(scope, key, board.get(env_map, key) or ``)
+    }
+    board.put(scope, `PRPL_TASK_TRACE_DIR`, parent.folder)
+    board.put(scope, `PRPL_TASK_TRACE_ID`, parent.id)
+    board.put(scope, `PRPL_TASK_PARENT`, parent.span)
+    return scope
+}
+
+@span(`task.command`)
+fn run_one_cmd_item(doc: record, c: any, vars: record, context: record, env_map: Board<text>, opts: record, parent: record): record {
+    if !condition_passes(c, vars, context.dir, env_map, parent) {
+        return { exit: 0, out: ``, result: `SKIP` }
     }
     if is_rec(c) && rec_get(c, `task`) != null {
         let sub_name = str_or(rec_get(c, `task`), ``)
         let sub_vars = merge_vars(vars, rec_get(c, `vars`))
-        let sr = execute_task(doc, sub_name, sub_vars, opts)
+        let sr = execute_task(doc, sub_name, sub_vars, opts, parent)
         print(`  [{sr.status}] {sr.name} ({sr.ms} ms)`)
         return { exit: sr.exit, out: sr.out }
     }
     let raw_c = is_rec(c)? str_or(rec_get(c, `cmd`), ``): `{c}`
-    let cr = exec_single_cmd(render_template(raw_c, vars), dir, env_map, opts.dry, silent)
+    let scope = command_scope(parent, env_map)
+    let cr = exec_single_cmd(render_template(raw_c, vars), context.dir, scope, opts.dry, context.silent)
     return { exit: cr.exit, out: `` }
 }
 
 @allow_mutation(`execute sequential command list with fail-fast`)
-fn run_task_cmds(doc: record, cmds: any, vars: record, dir: text, env_map: Board<text>, opts: record, silent: bool): record {
+fn run_task_cmds(doc: record, cmds: any, vars: record, context: record, env_map: Board<text>, opts: record, parent: record): record {
     if !is_list(cmds) {
         return { exit: 0, out: `` }
     }
     let mut exit_code = 0
     let mut err_out = ``
-    for c in cmds {
+    for index in 0..cmds.len {
         if exit_code == 0 {
-            let r = run_one_cmd_item(doc, c, vars, dir, env_map, opts, silent)
+            let step = begin_step(parent, `command.{index + 1}`)
+            let r = run_one_cmd_item(doc, cmds[index], vars, context, env_map, opts, step)
+            let outcome = r.exit != 0? `FAIL`: opts.dry? `DRY`: str_or(rec_get(r, `result`), `PASS`)
+            end_step(step, outcome, r.exit)
             if r.exit != 0 {
                 exit_code = r.exit
                 err_out = r.out
@@ -474,7 +604,15 @@ fn run_task_cmds(doc: record, cmds: any, vars: record, dir: text, env_map: Board
     return { exit: exit_code, out: err_out }
 }
 
-fn execute_task(doc: record, name: text, cli_vars: record, opts: record): record {
+@span(`task.execute`)
+fn execute_task(doc: record, name: text, cli_vars: record, opts: record, parent: record): record {
+    let step = begin_step(parent, `task.{name}`)
+    let result = run_task(doc, name, cli_vars, opts, step)
+    end_step(step, result.status, result.exit)
+    return result
+}
+
+fn run_task(doc: record, name: text, cli_vars: record, opts: record, parent: record): record {
     let t0 = time.monotonic_ns()
     let resolved = resolve_task_name(doc.tasks, name)
     if resolved == null {
@@ -486,24 +624,25 @@ fn execute_task(doc: record, name: text, cli_vars: record, opts: record): record
     let silent = opts.silent || bool_or(rec_get(task, `silent`), bool_or(rec_get(doc, `silent`), false))
     let dir = render_template(str_or(rec_get(task, `dir`), opts.dir), vars)
     let env_map = build_task_env(doc, task, vars)
-    if !condition_passes(task, vars, dir, env_map) {
+    if !condition_passes(task, vars, dir, env_map, parent) {
         return { name: resolved, status: `SKIP`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: `` }
     }
-    let pre_err = check_preconditions(rec_get(task, `preconditions`), vars)
+    let pre_err = check_preconditions(rec_get(task, `preconditions`), vars, parent)
     if pre_err.len > 0 {
         return { name: resolved, status: `FAIL`, exit: 1, ms: div(time.monotonic_ns() - t0, 1000000), out: pre_err }
     }
-    let sum = task_checksum(task, vars, opts.taskfile, method)
-    if !opts.force && is_task_up_to_date(resolved, task, method, vars, sum) {
-        return { name: resolved, status: `UP-TO-DATE`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: `` }
-    }
-    let dep_r = run_task_deps(doc, rec_get(task, `deps`), vars, opts)
+    let dep_r = run_task_deps(doc, rec_get(task, `deps`), vars, opts, parent)
     if dep_r.exit != 0 {
         return { name: resolved, status: `FAIL`, exit: dep_r.exit, ms: div(time.monotonic_ns() - t0, 1000000), out: dep_r.out }
     }
+    let sum = task_checksum(task, vars, opts.taskfile, method, dir, env_map)
+    let previous = with_products(sum, task, vars, dir)
+    if !opts.force && is_task_up_to_date(resolved, task, method, vars, previous, parent) {
+        return { name: resolved, status: `UP-TO-DATE`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: `` }
+    }
     let defers = collect_task_defers(task, vars)
-    let cmd_r = run_task_cmds(doc, rec_get(task, `cmds`), vars, dir, env_map, opts, silent)
-    let cleanup = run_defers(defers, dir, env_map, opts.dry, silent)
+    let cmd_r = run_task_cmds(doc, rec_get(task, `cmds`), vars, { dir: dir, silent: silent }, env_map, opts, parent)
+    let cleanup = run_defers(defers, dir, env_map, opts.dry, silent, parent)
     let dt = div(time.monotonic_ns() - t0, 1000000)
     if cmd_r.exit != 0 {
         return { name: resolved, status: `FAIL`, exit: cmd_r.exit, ms: dt, out: cmd_r.out }
@@ -511,13 +650,17 @@ fn execute_task(doc: record, name: text, cli_vars: record, opts: record): record
     if cleanup != 0 {
         return { name: resolved, status: `FAIL`, exit: cleanup, ms: dt, out: `cleanup failed` }
     }
-    persist_task_result(opts, method, resolved, sum)
+    persist_task_result(opts, task, vars, env_map, { name: resolved, method: method, dir: dir, before: sum })
     return { name: resolved, status: `PASS`, exit: 0, ms: dt, out: `` }
 }
 
-fn persist_task_result(opts: record, method: text, resolved: text, sum: text) {
-    if !opts.dry && method == `checksum` {
-        save_checksum(resolved, sum)
+fn persist_task_result(opts: record, task: record, vars: record, env_map: Board<text>, state: record) {
+    if opts.dry || state.before.len == 0 {
+        return
+    }
+    let current = task_checksum(task, vars, opts.taskfile, state.method, state.dir, env_map)
+    if state.before == current {
+        save_checksum(state.name, with_products(current, task, vars, state.dir))
     }
 }
 
@@ -556,7 +699,7 @@ fn flag_value(args: text[], short_f: text, long_f: text, fallback: text): text {
 }
 
 fn is_value_flag(a: text): bool {
-    return a == `-t` || a == `--taskfile` || a == `-d` || a == `--dir` || a == `--sla`
+    return a == `-t` || a == `--taskfile` || a == `-d` || a == `--dir` || a == `--sla` || a == `--report` || a == `--span-dir` || a == `--trace-id` || a == `--parent-id`
 }
 
 fn parse_cli_targets(args: text[]): text[] {
@@ -620,6 +763,23 @@ test `hard SLA check enforces 120 second ceiling` {
     assert(!check_time_limit(120001, 120), `over 120s fails`)
 }
 
+fn select_report(args: text[], targets: text[]): text {
+    let path = flag_value(args, `--report`, `--report`, ``)
+    if path.len > 0 {
+        return path
+    }
+    for name in targets {
+        if name == `verify-all` || name == `release-publish` || name == `release` {
+            let folder = os.run(`mkdir`, [`-p`, `target/delivery`])
+            if folder.exit != 0 {
+                exit `cannot make delivery report folder`
+            }
+            return `target/delivery/task-{time.utc_now_ns()}.jsonl`
+        }
+    }
+    return ``
+}
+
 export fn main(args: text[]) {
     let opts = parse_cli(args)
     if opts.show_ver {
@@ -633,22 +793,27 @@ export fn main(args: text[]) {
         return
     }
     let targets: text[] = opts.targets.len > 0? opts.targets: [`default`]
+    let report_path = select_report(args, targets)
+    let root = begin_step(start_report(report_path, args), `prpl-task`)
     let t_start = time.monotonic_ns()
     for t in targets {
-        let res = execute_task(doc, t, opts.cli_vars, opts)
+        let res = execute_task(doc, t, opts.cli_vars, opts, root)
         print(`[{res.status}] {res.name} ({res.ms} ms)`)
         if res.exit != 0 {
             if res.out.len > 0 {
                 print(res.out)
             }
+            finish_report(report_path, root, res.exit)
             exit `task '{res.name}' failed`
         }
     }
     let total_ms = div(time.monotonic_ns() - t_start, 1000000)
     if !check_time_limit(total_ms, opts.time_limit) {
         print(`SLA BREACH: {total_ms} ms > {opts.time_limit * 1000} ms`)
+        finish_report(report_path, root, 1)
         exit `SLA breached`
     }
+    finish_report(report_path, root, 0)
     if opts.time_limit > 0 {
         print(`=== SLA OK: {total_ms} ms <= {opts.time_limit * 1000} ms ===`)
     }

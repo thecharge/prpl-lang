@@ -148,10 +148,25 @@
 <span class="tok-kw">prpl</span>-task <span class="tok-op">-t</span> examples/prpl_task/Taskfile.yml <span class="tok-op">--sla</span> 5</code></pre></div>
 <p>Plain dependency names can start separate processes. Structured dependencies use PRPL&#x27;s bounded scheduler.</p>
 <p>The general <code>--sla</code> flag checks elapsed time after commands finish.</p>
+<p>The runner checks dependencies first. It checks each declared output in <code>generates:</code>.</p>
+<p>Missing or changed files cause a new run.</p>
 <p>Unchanged tasks with <code>sources:</code> and <code>method: checksum</code> skip execution via SHA-256 receipts.</p>
 <h2 id="2-supported-taskfile-yml-v3-features">2. Supported <code>Taskfile.yml</code> v3 Features</h2>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Area</th><th>Supported Keys and Flags</th></tr></thead><tbody><tr><td>Root schema</td><td><code>version: &#x27;3&#x27;</code>, <code>method</code> (<code>checksum</code>, <code>timestamp</code>, <code>none</code>), <code>silent</code>, <code>vars</code>, <code>env</code>, <code>dotenv</code>, <code>tasks</code></td></tr><tr><td>Task keys</td><td><code>desc</code>, <code>aliases</code>, <code>dir</code>, <code>env</code>, <code>vars</code>, <code>preconditions</code>, <code>status</code>, <code>sources</code>, <code>generates</code>, <code>deps</code>, <code>cmds</code>, <code>defer</code></td></tr><tr><td>Templating</td><td><code>{{.VAR}}</code> interpolation, dynamic <code>sh:</code> variables, <code>ref:</code> references, CLI <code>KEY=VALUE</code> overrides</td></tr><tr><td>CLI flags</td><td><code>-t/--taskfile</code>, <code>-d/--dir</code>, <code>-l/--list</code>, <code>-a/--list-all</code>, <code>-f/--force</code>, <code>-n/--dry</code>, <code>-y/--silent</code>, <code>-V/--version</code>, <code>--sla</code></td></tr></tbody></table></div>
-<h2 id="3-compare-task-runners">3. Compare task runners</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Area</th><th>Supported Keys and Flags</th></tr></thead><tbody><tr><td>Root schema</td><td><code>version: &#x27;3&#x27;</code>, <code>method</code> (<code>checksum</code>, <code>timestamp</code>, <code>none</code>), <code>silent</code>, <code>vars</code>, <code>env</code>, <code>dotenv</code>, <code>tasks</code></td></tr><tr><td>Task keys</td><td><code>desc</code>, <code>aliases</code>, <code>dir</code>, <code>env</code>, <code>vars</code>, <code>preconditions</code>, <code>status</code>, <code>sources</code>, <code>generates</code>, <code>deps</code>, <code>cmds</code>, <code>defer</code></td></tr><tr><td>Templating</td><td><code>{{.VAR}}</code> interpolation, dynamic <code>sh:</code> variables, <code>ref:</code> references, CLI <code>KEY=VALUE</code> overrides</td></tr><tr><td>CLI flags</td><td><code>-t/--taskfile</code>, <code>-d/--dir</code>, <code>-l/--list</code>, <code>-a/--list-all</code>, <code>-f/--force</code>, <code>-n/--dry</code>, <code>-y/--silent</code>, <code>-V/--version</code>, <code>--report FILE</code>, <code>--sla</code></td></tr></tbody></table></div>
+<h2 id="3-read-a-task-report">3. Read a task report</h2>
+<p>Save the trace and send it to a local OpenTelemetry collector.</p>
+<p>~~~bash</p>
+<p>prpl-task -t examples/prpl_task/Taskfile.yml --report trace.jsonl</p>
+<p>prpl otlp 4318 &lt; trace.jsonl</p>
+<p>~~~</p>
+<p>Each line describes one step. The parent ID links a command to its task.</p>
+<p>Read the duration in nanoseconds and check the exit code.</p>
+<p>A cache hit records the original duration in seconds.</p>
+<p>The report omits command arguments and output.</p>
+<p>The runner writes the report after success or a reported task failure.</p>
+<p>A forced stop can prevent that final write.</p>
+<p>The <code>verify-all</code>, <code>release</code> and <code>release-publish</code> tasks save reports in <code>target/delivery</code> by default.</p>
+<h2 id="4-compare-task-runners">4. Compare task runners</h2>
 <p>The <a href="../benchmarks.html#taskfile-bench">performance lab</a> shows median times from the <a href="../benchmarks/prpl_task/taskfile_bench.json">raw samples</a>.</p>
 <p>The comparison uses a stripped PRPL binary and the installed Go Task v3.42.1 binary on Linux x86-64.</p>
 <p>Each runner uses a separate directory. Both must list the same three tasks and produce all 16 worker messages.</p>
@@ -160,7 +175,7 @@
 <p>Memory shows peak RSS from <code>/usr/bin/time -v</code>. It does not sum concurrent child processes.</p>
 <p>Other release checks shared this host. These measurements depend on machine load.</p>
 <p>Run <code>python3 -B benchmarks/prpl_task/run_bench.py</code> with the candidate in <code>target/bin/prpl-task</code> and Go Task on PATH.</p>
-<h2 id="4-release-checks">4. Release checks</h2>
+<h2 id="5-release-checks">5. Release checks</h2>
 <p>Run the complete local checks from clean main.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span>-task verify-all</code></pre></div>
 <p>A successful rehearsal records the exact candidate. Keep every check and measure testing separately.</p>
@@ -170,7 +185,7 @@
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/targets-and-os.html"><span class="dir">← Previous</span><span class="title">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</span></a><a class="next" href="../guides/typed-csv.html"><span class="dir">Next →</span><span class="title">Validate a CSV field</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-run-your-first-taskfile-yml">1. Run Your First Taskfile.yml</a></li><li class="lvl2"><a href="#2-supported-taskfile-yml-v3-features">2. Supported Taskfile.yml v3 Features</a></li><li class="lvl2"><a href="#3-compare-task-runners">3. Compare task runners</a></li><li class="lvl2"><a href="#4-release-checks">4. Release checks</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-run-your-first-taskfile-yml">1. Run Your First Taskfile.yml</a></li><li class="lvl2"><a href="#2-supported-taskfile-yml-v3-features">2. Supported Taskfile.yml v3 Features</a></li><li class="lvl2"><a href="#3-read-a-task-report">3. Read a task report</a></li><li class="lvl2"><a href="#4-compare-task-runners">4. Compare task runners</a></li><li class="lvl2"><a href="#5-release-checks">5. Release checks</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
