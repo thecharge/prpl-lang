@@ -314,11 +314,11 @@ def collect(inputs, selection, folder, started, jobs, execute):
     packages = [name for name, entry in selection.items() if entry["ids"]]
     if not packages or any(not re.fullmatch(r"prpl-[a-z0-9-]+", p) for p in selection):
         raise ValueError("Invalid bundled package selection")
-    tasks = group_tasks(selection, folder, key, execute)
-    pool_size = min(3, len(tasks)) if execute and jobs > 1 else 1
-    worker_jobs = max(1, jobs // 2) if pool_size > 1 else jobs
     native = CACHE / native_dependency.PURPOSE / native_dependency.identity()
     with bundle_lock(folder, deadline, execute), ExitStack() as stack:
+        tasks = group_tasks(selection, folder, key, execute)
+        pool_size = min(3, len(tasks)) if execute and jobs > 1 else 1
+        worker_jobs = max(1, jobs // 2) if pool_size > 1 else jobs
         local = threading.local()
 
         def settings():
