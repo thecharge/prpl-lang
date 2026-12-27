@@ -311,9 +311,9 @@ fn task_checksum(task: record, vars: record, path: text, method: text, dir: text
         if closure.len == 0 {
             return ``
         }
-        let file = hash_source_path(path)
+        let cmds = json.format(rec_get(task, `cmds`))
         let values = json.format(vars)
-        return crypto.sha256(json.format([file, values, closure, dir]))
+        return crypto.sha256(json.format([cmds, values, closure, dir]))
     }
     if method != `checksum` {
         return ``

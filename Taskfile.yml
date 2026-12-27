@@ -46,7 +46,6 @@ tasks:
       - target/debug/prpl build --level 3 examples/prpl_task/main.prpl -o target/bin/prpl-task
       - target/debug/prpl graph index
       - target/debug/prpl graph gates
-      - target/debug/prpl graph gc
       - target/debug/prpl spell --check docs examples lang-bench-360/
 
   package:
@@ -228,28 +227,22 @@ tasks:
       - gate-wasm-browser
 
   verify-wave-2:
-    desc: Wave 2 — Rust workspace, C11/CBMC/Mull runtime, conformance/SIMD/fuzz, and embedded/GPU/cluster
+    desc: Wave 2 — Rust workspace, C11/CBMC/Mull runtime, conformance/SIMD/fuzz, embedded/GPU/cluster, coverage, and mutations
     method: none
     deps:
       - gate-rust
       - gate-runtime-c11
       - gate-conformance-examples
       - gate-embedded-gpu-cluster
-
-  verify-wave-3:
-    desc: Wave 3 — core LLVM branch coverage and hypergraph bundled mutations (dedicated CPU/tmpfs)
-    method: none
-    deps:
       - gate-coverage
       - gate-mutations
 
   verify-gates:
-    desc: Run ALL 11 quality gates in 3 CPU-balanced parallel waves backed by the SQLite hypergraph
+    desc: Run ALL 11 quality gates in 2 CPU-balanced parallel waves backed by the SQLite hypergraph (<= 20 min cold)
     method: none
     cmds:
       - task: verify-wave-1
       - task: verify-wave-2
-      - task: verify-wave-3
 
   site-verify:
     desc: Verify the static site bundle for https://prpl.sndv.xyz in dry-run mode
