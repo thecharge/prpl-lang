@@ -1,6 +1,23 @@
 use super::*;
 
 #[test]
+fn rejected_bit_operations_and_void_arguments_have_safe_placeholders() {
+    let sigs = BTreeMap::new();
+    let mut ctx = test_context(&sigs);
+    let env = BTreeMap::new();
+    let mut allocs = false;
+    assert_eq!(
+        algo::check_method_call(&var("bits"), "missing", &[], &env, &sigs, &mut allocs),
+        None
+    );
+    assert_eq!(
+        algo::emit_method_expr(&mut ctx, &var("bits"), "missing", &[], &env),
+        ("INT64_C(0)".to_owned(), UTy::Int)
+    );
+    assert_eq!(algo::unbox_argument(UTy::Void, "unused"), "0");
+}
+
+#[test]
 fn index_proofs_use_matching_lengths_and_pointer_ownership() {
     let sigs = BTreeMap::new();
     let mut ctx = test_context(&sigs);

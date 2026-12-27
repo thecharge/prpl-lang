@@ -263,6 +263,17 @@ fn eytzinger_matches_exact_hits_and_misses_across_sizes() {
 }
 
 #[test]
+fn btree_skips_partial_nodes_and_the_maximum_trailer() {
+    let partial = [9, 10, 20, 30, 40, 50, 60, 70, 80, 5, 6, 7, 8, 9, 10, 11, 80];
+    assert_eq!(search::btree_search(&partial, 5), -1);
+    assert_eq!(search::btree_search(&partial, 10), 1);
+    let trailer = [8, 10, 20, 30, 40, 50, 60, 70, 80, 90];
+    assert_eq!(search::btree_search(&trailer, 90), -1);
+    let full = search::btree_build(&[5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    assert_eq!(search::btree_search(&full, 5), 9);
+}
+
+#[test]
 fn btree_matches_exact_hits_and_misses_across_sizes() {
     assert_eq!(search::btree_build(&[]), vec![0_i64]);
     assert_eq!(search::btree_search(&[0], 10), -1);

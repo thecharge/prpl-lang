@@ -54,7 +54,8 @@ crates/prpl-backend-c11/src/emit_val_ext.rs,environment,1
 crates/prpl-backend-c11/tests/binary_cache.rs,environment,6
 crates/prpl-backend-c11/tests/c11_codegen_unit.rs,environment,2
 crates/prpl-backend-c11/tests/c11_p2_e2e.rs,environment,3
-crates/prpl-backend-c11/tests/p2_exit_gate.rs,environment,3
+crates/prpl-backend-c11/tests/common/parallel.rs,environment,1
+crates/prpl-backend-c11/tests/p2_exit_gate.rs,environment,2
 crates/prpl-backend-c11/tests/runtime_c11_e2e.rs,environment,2
 crates/prpl-backend-c11/tests/toolchain_selection.rs,environment,2
 crates/prpl-backend-cranelift/tests/jit_and_repl.rs,environment,1
@@ -269,7 +270,7 @@ scripts/publish_pages.sh,configuration,1
 scripts/release_filters.sh,environment,2
 scripts/release_scope.py,environment,2
 scripts/release_stages.py,environment,4
-scripts/release_status.prpl,environment,1
+scripts/release_status.prpl,environment,2
 scripts/release_toolchain.sh,environment,4
 scripts/release_worker.sh,environment,8
 scripts/release_worker.sh,configuration,4
@@ -362,6 +363,7 @@ tests/hooks/test_mcu_presets.py,configuration,2
 tests/hooks/test_memory_contracts.py,environment,2
 tests/hooks/test_module_aliases.py,environment,1
 tests/hooks/test_module_aliases.py,configuration,1
+tests/hooks/test_mutation_bundles.py,environment,1
 tests/hooks/test_mutation_history.py,environment,2
 tests/hooks/test_mutation_packages.py,environment,1
 tests/hooks/test_mutation_packages.py,configuration,1
@@ -369,7 +371,7 @@ tests/hooks/test_mutation_scheduling.py,environment,8
 tests/hooks/test_nested_validation.py,environment,1
 tests/hooks/test_otlp_export.py,environment,2
 tests/hooks/test_package_workspace.py,environment,1
-tests/hooks/test_packaged_report.py,environment,3
+tests/hooks/test_packaged_report.py,environment,4
 tests/hooks/test_pipeline.py,environment,3
 tests/hooks/test_plot.py,environment,1
 tests/hooks/test_proof_results.py,environment,2

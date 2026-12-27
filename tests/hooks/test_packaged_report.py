@@ -58,6 +58,31 @@ class Report(unittest.TestCase):
         checks.write_text("")
         self.assertEqual(self.task("release-status", folder).returncode, 0)
 
+    def test_real_task_trace_is_reported_separately(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        report = folder / "tasks.jsonl"
+        runner = candidate.with_name("prpl-task")
+        env = dict(os.environ, PRPL_RELEASE_EVIDENCE=str(folder), PRPL_BIN=str(candidate),
+                   PRPL_TASK_REPORT=str(report))
+        subprocess.run([runner, "--report", report, "gate-release-benchmarks"], cwd=ROOT, env=env,
+                       capture_output=True, timeout=15, check=True)
+
+        def status():
+            return subprocess.run([runner, "release-status"], cwd=ROOT, env=env, text=True,
+                                  capture_output=True, timeout=15)
+
+        raw = report.read_text()
+        result = status()
+        self.assertEqual(result.returncode, 0, result)
+        self.assertIn("Separate task trace", result.stdout)
+        for row in map(json.loads, raw.splitlines()):
+            self.assertIn(row["name"], result.stdout)
+            self.assertIn(row["span_id"], result.stdout)
+        report.write_text("{")
+        self.assertNotEqual(status().returncode, 0)
+        report.write_text(raw)
+        self.assertEqual(status().returncode, 0)
+
     def test_check_order_and_missing_evidence(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         checks = folder / "checks.jsonl"

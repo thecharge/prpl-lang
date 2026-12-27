@@ -249,6 +249,19 @@ fn negative_sort_nth_and_topk_reject_invalid_indices_on_vm_and_c11() {
 }
 
 #[test]
+fn btree_reads_complete_nodes_only() {
+    let src = r"
+use `std/search`
+let partial = [9, 10, 20, 30, 40, 50, 60, 70, 80, 5, 6, 7, 8, 9, 10, 11, 80]
+print(search.btree(partial, 5))
+print(search.btree(partial, 10))
+print(search.btree([8, 10, 20, 30, 40, 50, 60, 70, 80, 90], 90))
+print(search.btree(search.btree_build([5, 6, 7, 8, 9, 10, 11, 12, 13]), 5))
+";
+    assert_vm_and_c11_match(src, "-1\n1\n-1\n9\n");
+}
+
+#[test]
 fn negative_search_empty_and_out_of_range_return_minus_one_and_checker_rejects_unknown_members() {
     let empty_src = r"
 use `std/search`

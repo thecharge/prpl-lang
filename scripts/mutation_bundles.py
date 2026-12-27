@@ -69,7 +69,12 @@ def build_settings(work, jobs):
     subprocess.run(["git", "init", "-q", target / "mutastic"], check=True)
     env = dict(os.environ, TMPDIR=str(work), CARGO_TARGET_DIR=str(target), CARGO_BUILD_JOBS=str(jobs),
                PRPL_MUTATION_WORKERS=str(jobs), PRPL_MUTATION_THRESHOLD="100", PRPL_NO_CACHE="1",
-               CARGO_PROFILE_TEST_DEBUG="0", CARGO_PROFILE_DEV_DEBUG="0")
+               PRPL_CACHE_DIR=str(work / "native-cache"), XDG_CACHE_HOME=str(work / "xdg-cache"),
+               ZIG_GLOBAL_CACHE_DIR=str(work / "zig-cache"), CARGO_PROFILE_TEST_DEBUG="0",
+               CARGO_PROFILE_DEV_DEBUG="0")
+    # Outer workers can each start a parallel sanitizer suite.
+    slots = max(1, len(os.sched_getaffinity(0)) // jobs)
+    env["NEXTEST_TEST_THREADS"] = str(min(slots, max(1, int(env.get("NEXTEST_TEST_THREADS", slots)))))
     for name in ("PRPL_BIN", "PRPL_COMPILER_SHA256", "CARGO_BUILD_BUILD_DIR", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"):
         env.pop(name, None)
     if Path(json_metadata(env)) != target:

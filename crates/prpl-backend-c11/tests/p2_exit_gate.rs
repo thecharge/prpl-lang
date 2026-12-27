@@ -5,7 +5,10 @@
 //! and match `prpl-vm` byte-for-byte.
 
 mod common;
+#[path = "common/parallel.rs"]
+mod parallel;
 use common::run_cmd_retry;
+use parallel::run_parallel;
 use prpl_backend_c11::{BuildOptions, compile_c11_with_options, emit_c11};
 use prpl_check::check_program;
 use prpl_pir::lower_program;
@@ -43,31 +46,6 @@ fn parse_cluster_budget(dir: &Path) -> Option<u64> {
         }
     }
     None
-}
-
-fn run_parallel<F: Fn(usize) + Sync>(len: usize, f: F) {
-    let cap = std::env::var("NEXTEST_TEST_THREADS")
-        .ok()
-        .and_then(|s| s.parse::<usize>().ok())
-        .filter(|&n| n > 0)
-        .unwrap_or_else(|| {
-            std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get)
-        });
-    let workers = cap.min(len.max(1));
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    std::thread::scope(|s| {
-        for _ in 0..workers {
-            s.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    if i >= len {
-                        break;
-                    }
-                    f(i);
-                }
-            });
-        }
-    });
 }
 
 #[test]

@@ -1566,10 +1566,13 @@ The publication checks describe a separately authorized operation.
 - [ ] 39.59 Count native compilations and prototype batching by compatible suite and memory policy. Retain isolated process witnesses and match every trial against the existing adapter.
 - [ ] 39.60 Investigate the 11 field deletions outside the release diff in the [extended VM review](alpha86-recovery.md#vm-acceptance-and-extended-review). Require a failing witness and recovery or demonstrate equivalent behavior for each.
 
-- [x] 39.61 Implement the [PRPL release status and packaged checks](alpha86-pipeline.md#where-prpl-takes-over). Verify interrupted runs, damaged data and recovery with the four packaged tool tests.
+- [x] 39.61 Implement the [PRPL release status and packaged checks](alpha86-pipeline.md#where-prpl-takes-over). Verify interrupted runs, damaged data and recovery with the packaged tool tests.
 - [ ] 39.62 Resolve every [bundled mutation finding](alpha86-pipeline.md#mutation-findings) and verify the full changed-line selection on the same clean revision within 1,200 seconds.
 - [ ] 39.63 Compare the [recorded stage timings](alpha86-pipeline.md#local-measurements) against a complete eleven-step run. Verify reuse across phases and the total through live publication.
 - [x] 39.64 Restore paired bars, separate baseline and optimized headers and expose all 84 builds in the comparison. Check five widths from 320 to 1280 pixels, links and generated site parity.
+
+- [x] 39.65 Reproduce the [B-tree mismatch](alpha86-pipeline.md#follow-up-measurements-and-fixes). Verify partial and complete nodes on VM and C11, including independent expected slots and recovery.
+- [ ] 39.66 Compare the same 37 uncached sanitizer builds in serial and parallel. Repeat the bundled C11 tests under the shared CPU budget. Keep every native comparison and both order checks.
 
 ## 40. Agent terminal and resource monitor
 

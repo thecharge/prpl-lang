@@ -19,7 +19,10 @@ use std::process::Command;
 use tempfile::tempdir;
 
 mod common;
+#[path = "common/parallel.rs"]
+mod parallel;
 use common::run_cmd_retry;
+use parallel::run_parallel;
 
 fn compile_and_run_parity(src: &str, sanitize: bool) {
     let parsed = parse(src, "parity.prpl");
@@ -467,7 +470,8 @@ fn task_6_6_sync_conformance_suite_matches_vm_byte_for_byte_under_asan_ubsan() {
         "val_spread",
     ];
     let dir = tempdir().unwrap();
-    for name in sync_cases {
+    run_parallel(sync_cases.len(), |i| {
+        let name = sync_cases[i];
         let path = cases_dir.join(format!("{name}.prpl"));
         let src = fs::read_to_string(&path).expect("read conformance case");
         let parsed = parse(&src, &path.display().to_string());
@@ -507,7 +511,7 @@ fn task_6_6_sync_conformance_suite_matches_vm_byte_for_byte_under_asan_ubsan() {
             vm.stdout,
             "{name} stdout mismatch"
         );
-    }
+    });
 }
 
 #[test]
@@ -616,7 +620,8 @@ fn task_6_7_may_wait_defer_cap_generator_mem_limit_parity_under_asan_ubsan_tsan(
         opt_level: 1,
         ..BuildOptions::default()
     };
-    for name in may_wait_cases {
+    run_parallel(may_wait_cases.len(), |i| {
+        let name = may_wait_cases[i];
         let path = cases_dir.join(format!("{name}.prpl"));
         let src = fs::read_to_string(&path).expect("read conformance case");
         let parsed = parse(&src, &path.display().to_string());
@@ -656,7 +661,7 @@ fn task_6_7_may_wait_defer_cap_generator_mem_limit_parity_under_asan_ubsan_tsan(
             &tsan_opts,
             "tsan",
         );
-    }
+    });
 }
 
 #[test]

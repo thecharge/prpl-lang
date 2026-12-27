@@ -316,7 +316,8 @@ pub fn btree_search(tree: &[i64], target: i64) -> i64 {
     if tree.len() < 2 + BTREE_FANOUT || tree[0] <= 0 || target > tree[tree.len() - 1] {
         return -1;
     }
-    let n_blocks = tree.len() / BTREE_FANOUT;
+    // Exclude the count and maximum key, as in the native search.
+    let n_blocks = (tree.len() - 2) / BTREE_FANOUT;
     let mut node = 0usize;
     for _ in 0..32 {
         if node >= n_blocks {

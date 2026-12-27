@@ -24,7 +24,7 @@
 
 - [release_status.prpl](../../../scripts/release_status.prpl) distinguishes the current and previous revisions, open or failed steps, elapsed time and cache hits. With no per-check records on the stopped run, it says so. Set `PRPL_RELEASE_EVIDENCE` to inspect another folder.
 - [verify_release_benchmarks.prpl](../../../scripts/verify_release_benchmarks.prpl) replaces the inline Python in stage 5. The packaged task runner and compiler verified two **saved** benchmark reports in 14 ms locally. This does not remeasure a GiB of data.
-- [verify_release_checks.prpl](../../../scripts/verify_release_checks.prpl) checks [the ordered list](../../../scripts/release_checks.txt) and each result. The packaged jq and grep tools independently extract and count exit codes. The [four local integration tests](../../../tests/hooks/test_packaged_report.py) covered failed and malformed records, order, reuse, interruption and recovery. They rejected 13 altered benchmark reports.
+- [verify_release_checks.prpl](../../../scripts/verify_release_checks.prpl) checks [the ordered list](../../../scripts/release_checks.txt) and each result. The packaged jq and grep tools independently extract and count exit codes. The [five local integration tests](../../../tests/hooks/test_packaged_report.py) covered failed and malformed records, order, reuse, interruption and recovery. They rejected 13 altered benchmark reports.
 - Python still supervises processes, selects Rust tests, verifies receipts and checks asset integrity. Shell invokes system tools, packages binaries and coordinates publication. Porting the two checks does not change the cost of the compilers or the slow tests.
 
 ### Mutation findings
@@ -46,7 +46,44 @@ The following targeted replays use older reports as the source of IDs. A caught 
 
 In the isolated C11 replay I omitted a sanitizer script, book files and then the books' CSV input. Those baseline failures gave no mutation credit. I restored the inputs and verified 25 book and two README cases in both memory backends. New regression tests cover source digests, lock errors, symbolic loop bounds, LLVM signatures and invalid right operands. Their normal test runs passed. Record mutation outcomes separately.
 
-The type checker's default operator set produced **zero** changes. The additional operators identify 11 changes on the new sort and search lines, including removal of match arms. The two new tests caught all 11 by name in a targeted replay. The driver now requests that wider set on this package and still rejects empty reports. The earlier note about unrelated constant functions did not explain this gap.
+The type checker's default operator set produced **zero** changes. The additional operators identify 11 changes on the new sort and search lines, including removal of match arms. The two new tests caught all 11 by name in a targeted replay and the full package run. The driver now requests that wider set on this package and still rejects empty reports. The earlier note about unrelated constant functions did not explain this gap.
+
+### Follow-up measurements and fixes
+
+| What ran | Outcome | Scope |
+| --- | --- | --- |
+| Real package collection at 495dded0 | 55.062 s to build and test, 0.006 s to verify the two cached reports | All 11 type-checker mutations and one diagnostics mutation caught by named tests. The full conventional inventory was 1,038 across 13 packages. |
+| C11 replay on a separate source copy | 193 baseline tests and the order check took 8m38s. The last progress line showed 37 caught, 16 missed, two uncovered and seven pending out of 62. | Four conformance suites each had access to all 16 CPUs. I stopped this overloaded run after about 12 minutes. It produced no complete per-ID report. No credit toward release. |
+| B-tree regression | Before the fix the VM returned 9 for a key in an incomplete node. C11 returned -1. Afterward both printed -1, 1, 9 for the original three calls. | The VM now excludes the count and maximum from the node count. The regression checks incomplete data, a valid key, the trailer and recovery on complete data. |
+| Status report | Five integration tests passed with the packaged tools. A damaged trace failed and a restored trace worked. | `PRPL_TASK_REPORT` selects a separate span file. The report shows its path and labels it as timing evidence only. |
+
+Use the [shared worker helper](../../../crates/prpl-backend-c11/tests/common/parallel.rs) for the 21 synchronous cases and eight cases with two sanitizer builds each. Each case keeps its own executable, assertions and VM comparison. The bundle runner divides available CPUs among its workers. It keeps scratch, Cargo products, PRPL, XDG and Zig caches in its private directory. Neither native cache reads nor writes are enabled for these measurements.
+
+In one back-to-back comparison the packaged PRPL runner measured **88.828 s serial and 23.430 s parallel**. That is 3.79 times faster for this pair of tests. Both passed. The earlier overlapping comparison took 159.58 s and 69.54 s. Keep it separate because host load changed. Both binaries ran with `PRPL_NO_CACHE=1 NEXTEST_TEST_THREADS=6` and the same two filters. Rebuild the test binary before and after the loop scheduling change and compare using:
+
+```bash
+PRPL_NO_CACHE=1 NEXTEST_TEST_THREADS=6 cargo test --locked --test c11_p2_e2e -- \
+    --test-threads=1 task_6_6_sync_conformance task_6_7_may_wait
+```
+
+Time only test execution for comparison with the saved pair. The first pair used a competing mutation replay. The second started when those builds were stopped. These timings do not predict the entire test campaign.
+
+The bundled tool runs coverage and then checks order dependencies. See [Mutastic 1.5.4 order checking](https://docs.rs/crate/mutastic-core/1.5.4/source/src/order.rs). This is why the test count can reach its target before the tool finishes. The earlier bundled C11 run took 25m15s, including 13m04s for coverage. That one package alone exceeded the entire 20-minute limit. Changing how those independent builds are scheduled is a local improvement. The complete pipeline still needs a measured plan that fits both kinds of mutation testing.
+
+The local audit folder contains `bundle12.log`, `replay9-*.log`, `replay11-*.log` and `sanitizer-pair.jsonl`. Reports from earlier commits and the private copy cannot approve a new release. Verification is still outstanding for the remaining misses, the full updated inventory, end-to-end testing, publication and live installation.
+
+### W1 memory check
+
+The 605 MiB label is the NDJSON input size. The two numbers in the speed table are 4,882.801 ms baseline and 71.164 ms optimized. PRPL ranks first only on optimized time. The separate table reports process peak RSS. The original measurements and [comparison sources](https://github.com/thecharge/prpl-lang/tree/main/lang-bench-360) remain separate from this follow-up.
+
+An earlier paired host check processed 4.2 million rows with identical results in 48 invocations including warmups. The ten measured pairs per build gave these medians.
+
+| Host version | Baseline ms | Optimized ms | Baseline peak KiB | Optimized peak KiB |
+| --- | ---: | ---: | ---: | ---: |
+| alpha.8.5 | 4337.82 | 91.28 | 264 | 2192 |
+| alpha.8.6 candidate | 4269.73 | 57.38 | 264 | 1172 |
+
+Optimized RSS fell in all ten pairs. The baseline RSS median stayed equal. Seven paired baseline times were slower, with a median paired ratio of 1.009. Small changes remain uncertain under load. This check measured process memory on the host. It cannot verify total machine memory, replace the Docker data or qualify later code. The local raw file is `w1-paired.jsonl`.
 
 ## Where the time went
 

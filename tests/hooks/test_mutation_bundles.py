@@ -26,6 +26,20 @@ class Bundles(unittest.TestCase):
         self.file = dict(source=source.read_text(), mutants=[self.change])
         self.report = dict(files={self.name: self.file}, mutastic=dict(threshold=100, passed=True, score=100))
 
+    def test_private_scratch_and_fresh_outputs(self):
+        with patch.object(bundles, "json_metadata", return_value=self.home / "build"):
+            env = bundles.build_settings(self.home, 2)
+        for key in ("PRPL_CACHE_DIR", "XDG_CACHE_HOME", "ZIG_GLOBAL_CACHE_DIR", "CARGO_TARGET_DIR"):
+            self.assertEqual(Path(env[key]).parent, self.home)
+        self.assertEqual(env["PRPL_NO_CACHE"], "1")
+        with patch.object(bundles.os, "sched_getaffinity", return_value=set(range(8))), \
+                patch.dict(bundles.os.environ, NEXTEST_TEST_THREADS="16"), \
+                patch.object(bundles, "json_metadata", return_value=self.home / "build"):
+            self.assertEqual(bundles.build_settings(self.home, 2)["NEXTEST_TEST_THREADS"], "4")
+        with patch.object(bundles, "json_metadata", return_value=self.home.parent):
+            with self.assertRaisesRegex(ValueError, "escaped"):
+                bundles.build_settings(self.home, 2)
+
     def test_incomplete_or_unwitnessed_results_block(self):
         def count():
             return bundles.inspect_report("prpl-demo", self.report)

@@ -200,6 +200,10 @@ tasks:
           PRPL_RELEASE_EVIDENCE="$(ls -td target/delivery/release-evidence.* 2>/dev/null | head -n1)"
           export PRPL_RELEASE_EVIDENCE
         fi
+        if test -z "${PRPL_TASK_REPORT:-}"; then
+          PRPL_TASK_REPORT="$(ls -t target/delivery/task-*.jsonl 2>/dev/null | head -n1)"
+          export PRPL_TASK_REPORT
+        fi
         cli="${PRPL_BIN:-target/debug/prpl}"
         if ! test -x "$cli"; then cli="$(command -v prpl)"; fi
         "$cli" run --vm --level 3 scripts/release_status.prpl

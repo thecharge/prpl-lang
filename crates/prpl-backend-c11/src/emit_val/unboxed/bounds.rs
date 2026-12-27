@@ -268,6 +268,19 @@ mod tests {
     }
 
     #[test]
+    fn shift_and_bitwise_proofs_require_exactly_two_operands() {
+        let bounds = BTreeMap::new();
+        for method in ["and", "shl", "shr", "or", "wrap_add"] {
+            for len in [0, 1, 3] {
+                let call = mcall("bits", method, vec![PirExpr::Int(1); len]);
+                assert_eq!(expr_bounds(&call, &bounds), None);
+            }
+            let valid = mcall("bits", method, vec![PirExpr::Int(1); 2]);
+            assert!(expr_bounds(&valid, &bounds).is_some());
+        }
+    }
+
+    #[test]
     fn expr_bounds_tracks_arithmetic_and_div() {
         let mut b = BTreeMap::new();
         b.insert("i".to_owned(), (0, 15));

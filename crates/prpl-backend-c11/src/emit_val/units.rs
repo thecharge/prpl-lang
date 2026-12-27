@@ -95,6 +95,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn allocation_and_text_return_each_prevent_splitting_an_otherwise_pure_body() {
+        let parsed = prpl_syntax::parse("fn value(): int { return 7 }", "unit.prpl");
+        let checked = prpl_check::check_program(&parsed.program, "unit.prpl");
+        let pir = prpl_pir::lower_program(&parsed.program, &checked);
+        let mut emitter = ValEmitter::new(&pir);
+        assert!(dependencies(&emitter).contains_key("value"));
+        for (allocates, ret) in [(true, unboxed::UTy::Int), (false, unboxed::UTy::Text)] {
+            let sig = emitter.unboxed_sigs.get_mut("value").unwrap();
+            sig.allocates_locals = allocates;
+            sig.ret = ret;
+            assert!(!dependencies(&emitter).contains_key("value"));
+        }
+        emitter.unboxed_sigs.get_mut("value").unwrap().ret = unboxed::UTy::Int;
+        assert!(dependencies(&emitter).contains_key("value"));
+    }
+
+    #[test]
     fn separate_units_excludes_text_mut_and_allocating_fns() {
         let src = r"
 fn pure_add(a: int, b: int): int {

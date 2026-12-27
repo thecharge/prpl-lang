@@ -49,6 +49,40 @@ fn show_checks(path: text) {
     }
 }
 
+fn show_trace(root: text) {
+    let source = env(`PRPL_TASK_REPORT`) or ``
+    if source == `` { return }
+    let path = text.starts_with(source, `/`)? source: `{root}/{source}`
+    let raw = read(path) as text or exit `cannot read {path}`
+    print(`Separate task trace    {path}    Timings only`)
+    for line in raw.lines {
+        if text.trim(line) == `` { skip }
+        let row = json.decode(line) or exit `incomplete task trace`
+        let name = row.name
+        let ms = div(row.duration_ns, 1000000)
+        let state = row.status == `ERROR`? `FAIL`: row.attributes.reused == true? `REUSED`: row.status
+        let id = row.span_id
+        let parent = row.parent_span_id
+        print(`  {state}    {ms} ms    {name}    span {id}    parent {parent}`)
+    }
+}
+
+fn show_mutations(folder: text) {
+    if !fs.is_file(`{folder}/verified.json`) {
+        print(`BLOCKED    No mutation qualification for this revision`)
+    } else {
+        print(`Mutation record present    Requires authentication before use`)
+    }
+    let bundles = `{folder}/bundles`
+    if !fs.exists(bundles) { return }
+    print(`Bundled test reports    These files alone do not authorize a release`)
+    for path in fs.walk(bundles, `*.json`, true, true) {
+        let report = read_record(path)
+        let state = report.mutastic.passed == true && report.mutastic.score == 100? `REPORTED 100%`: `REVIEW`
+        print(`  {state}    {path}`)
+    }
+}
+
 @span(`release.status`)
 export fn main() {
     let git = os.run(`git`, [`rev-parse`, `HEAD`])
@@ -56,12 +90,8 @@ export fn main() {
     let head = text.trim(git.stdout)
     print(`Current revision    {head}`)
     let root = text.trim(os.run(`git`, [`rev-parse`, `--show-toplevel`]).stdout)
-    let mutation = `{root}/target/qualification/rust-mutations/{head}/verified.json`
-    if !fs.is_file(mutation) {
-        print(`BLOCKED    No mutation qualification for this revision`)
-    } else {
-        print(`Mutation record present    Requires authentication before use`)
-    }
+    show_mutations(`{root}/target/qualification/rust-mutations/{head}`)
+    show_trace(root)
     let source = env(`PRPL_RELEASE_EVIDENCE`) or ``
     let folder = text.starts_with(source, `/`) || source == ``? source: `{root}/{source}`
     print(`Evidence    {folder}`)
