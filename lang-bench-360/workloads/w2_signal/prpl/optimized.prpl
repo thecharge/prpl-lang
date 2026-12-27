@@ -87,6 +87,27 @@ fn print_w2(n_events: int, alerts: int, suppressed: int, transitions: int, meta:
     print(`W2 events={n_events} alerts={alerts} suppressed={suppressed} transitions={transitions} final_ema={sum_final_ema(meta)} checksum={hex64(checksum)}`)
 }
 
+@allow_mutation(`warmup until all 16 sensor windows are full`)
+fn step_warmup(mut windows: list < int >, mut meta: list < int >, sid: int, mb: int, val: int): int {
+    let window_index = bits.and(meta[bits.or(mb, 1)], 31)
+    let window_offset = bits.or(bits.shl(sid, 5), window_index)
+    let wc = meta[bits.or(mb, 2)]
+    let mut ws = meta[mb]
+    let mut win_avg = 0
+    if wc == 32 {
+        ws = bits.wrap_add(bits.wrap_sub(ws, windows[window_offset]), val)
+        win_avg = bits.shr(ws, 5)
+    } else {
+        ws = bits.wrap_add(ws, val)
+        meta[bits.or(mb, 2)] = bits.wrap_add(wc, 1)
+        win_avg = div(ws, bits.wrap_add(wc, 1))
+    }
+    windows[window_offset] = val
+    meta[mb] = ws
+    meta[bits.or(mb, 1)] = bits.and(bits.wrap_add(window_index, 1), 31)
+    return win_avg
+}
+
 @allow_mutation(`cache-aligned unboxed signal pipeline`)
 fn run_signal_opt(n_events: int) {
     let mut windows = fill(512, 0)
@@ -97,6 +118,7 @@ fn run_signal_opt(n_events: int) {
     let mut transitions = 0
     let mut checksum = -7046029254386353131
     let mut rng = 1311768467463790320
+    let mut full_sensors = 0
     for i in 0..n_events {
         rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
         let sid = bits.and(bits.shr(rng, 32), 15)
@@ -108,22 +130,20 @@ fn run_signal_opt(n_events: int) {
             meta[bits.or(mb, 4)] = refill_tokens(meta[bits.or(mb, 4)], dt)
             meta[bits.or(mb, 5)] = ts
         }
-        let window_index = bits.and(meta[bits.or(mb, 1)], 31)
-        let window_offset = bits.or(bits.shl(sid, 5), window_index)
-        let wc = meta[bits.or(mb, 2)]
-        let mut ws = meta[mb]
         let mut win_avg = 0
-        if wc == 32 {
-            ws = bits.wrap_add(bits.wrap_sub(ws, windows[window_offset]), val)
+        if full_sensors == 16 {
+            let window_index = bits.and(meta[bits.or(mb, 1)], 31)
+            let window_offset = bits.or(bits.shl(sid, 5), window_index)
+            let ws = bits.wrap_add(bits.wrap_sub(meta[mb], windows[window_offset]), val)
+            windows[window_offset] = val
+            meta[mb] = ws
+            meta[bits.or(mb, 1)] = bits.and(bits.wrap_add(window_index, 1), 31)
             win_avg = bits.shr(ws, 5)
         } else {
-            ws = bits.wrap_add(ws, val)
-            meta[bits.or(mb, 2)] = bits.wrap_add(wc, 1)
-            win_avg = div(ws, bits.wrap_add(wc, 1))
+            let prev_wc = meta[bits.or(mb, 2)]
+            win_avg = step_warmup(windows, meta, sid, mb, val)
+            if prev_wc == 31 { full_sensors = bits.wrap_add(full_sensors, 1) }
         }
-        windows[window_offset] = val
-        meta[mb] = ws
-        meta[bits.or(mb, 1)] = bits.and(bits.wrap_add(window_index, 1), 31)
         let ema_prev = meta[bits.or(mb, 3)]
         let new_ema = bits.wrap_add(ema_prev, ashr3(bits.wrap_sub(bits.shl(val, 16), ema_prev)))
         meta[bits.or(mb, 3)] = new_ema

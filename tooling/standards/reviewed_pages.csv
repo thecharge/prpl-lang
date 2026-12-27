@@ -1,8 +1,8 @@
 page,status,instruction,sha256
 PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,a82a5e8bde08c7bf3ca244560362954095088e91bbd656aaa396a9bb15d70e38
 README.html,checked,Run the starter and its native build. Check the backtick repair.,9c8ccfdbe3c5347fdab264023920abf19965b7f2ea453c138a03f9a669e2c100
-benchmarks.html,checked,Check the optimized labels and compare the task figures with the measured medians.,e7ba8b2cd573668bacfbec9e8d88952ea23c5cf9bda92b436992f75cbeb5753d
-benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Check paired bars and headings at five widths. Verify every build and keep W4 unranked.,fdc54c0b5da91c998a759d46a891348c17cb2086d4ad6ccbb9baf5b04de4e1cf
+benchmarks.html,checked,Check the optimized labels and compare the task figures with the measured medians.,d797a6a53813ad7571da3bd80a9af5f281e1b31fce37161fef69cd798b4a7a14
+benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Check paired bars and headings at five widths. Verify every build and keep W4 unranked.,8bb77b18a62032a4060d36da7f7d59546d03aa9b6c33346afc314da69ca1ac29
 bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,7f4733a69d109c4d3b4aa3b7d28aef83943c5bf552009499bf21f7ca5127b729
 design-system.html,checked,Checked the paired thermostat views and platform snippets against the controller.,a34a48d72c24506bb8980ae9da2da3510e01e7c8147dfca41b80908620386602
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,9fca2966b06cc78cd695ec579e17eb4ffb1c075e305e9544b606b92b4997020a
