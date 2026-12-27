@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod collection_tests;
+
 use super::LocalBindings;
 use super::types::{
     classify_type_mismatch, describe_sound_ty, is_type_compatible, std_module_has_member,

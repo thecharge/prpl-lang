@@ -1,6 +1,9 @@
 //! Package, versioning, profiling, and shell completion subcommands:
 //! `lock`, `version`, `profile`, and `completions`.
 
+#[cfg(test)]
+mod lock_tests;
+
 use crate::commands_core::{
     find_flag_value, find_positional, load_dir_cluster_and_compliance, print_diags,
     resolve_effective_level,

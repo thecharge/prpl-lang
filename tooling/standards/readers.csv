@@ -253,6 +253,7 @@ scripts/math_evidence.py,environment,1
 scripts/measure_mutations.py,environment,1
 scripts/measure_packaging.sh,environment,3
 scripts/measure_packaging.sh,configuration,3
+scripts/mutation_bundles.py,environment,1
 scripts/mutation_cargo.py,environment,4
 scripts/mutation_native.py,environment,2
 scripts/mutation_packages.py,environment,1
@@ -268,6 +269,7 @@ scripts/publish_pages.sh,configuration,1
 scripts/release_filters.sh,environment,2
 scripts/release_scope.py,environment,2
 scripts/release_stages.py,environment,4
+scripts/release_status.prpl,environment,1
 scripts/release_toolchain.sh,environment,4
 scripts/release_worker.sh,environment,8
 scripts/release_worker.sh,configuration,4
@@ -306,8 +308,10 @@ scripts/verify_linux_archive.sh,environment,1
 scripts/verify_linux_archive.sh,configuration,3
 scripts/verify_native_units.py,environment,1
 scripts/verify_policy.sh,environment,4
-scripts/verify_release.sh,environment,13
+scripts/verify_release.sh,environment,23
 scripts/verify_release.sh,configuration,2
+scripts/verify_release_benchmarks.prpl,environment,1
+scripts/verify_release_checks.prpl,environment,3
 scripts/verify_review.sh,environment,25
 scripts/verify_review.sh,configuration,1
 scripts/verify_runtime_c11.sh,environment,4
@@ -365,6 +369,7 @@ tests/hooks/test_mutation_scheduling.py,environment,8
 tests/hooks/test_nested_validation.py,environment,1
 tests/hooks/test_otlp_export.py,environment,2
 tests/hooks/test_package_workspace.py,environment,1
+tests/hooks/test_packaged_report.py,environment,3
 tests/hooks/test_pipeline.py,environment,3
 tests/hooks/test_plot.py,environment,1
 tests/hooks/test_proof_results.py,environment,2

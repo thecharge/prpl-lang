@@ -14,14 +14,8 @@ from site_verification import identity
 from verify_release_assets import verify
 
 PURPOSE = "release-rehearsal"
-CHECKS = (
-    "deep-nextest", "deep-hooks", "deep-formal", "deep-runtime-c11", "deep-wasm", "deep-embedded",
-    "deep-oci", "deep-tier2-simd", "deep-python-interop", "deep-fuzz-smoke", "language-inventory",
-    "generated-parity", "deep-fuzz-smoke", "delivery-spelling", "compatibility", "differential",
-    "examples", "security-stride", "http-ping", "coverage", "stryker-web", "wasm-catalog",
-    "journeys", "playwright-e2e", "deep-wasm",
-)
-REPORTS = ("checks.jsonl", "selection.json", "stages.json", "distribution.json", "cleanup.json", "candidate.json")
+CHECKS = tuple(Path(__file__).with_name("release_checks.txt").read_text().splitlines())
+REPORTS = ("checks.jsonl", "check-summary.jsonl", "exit-codes", "selection.json", "stages.json", "distribution.json", "cleanup.json", "candidate.json")
 EPHEMERAL = {
     "PRPL_TASK_TRACE_DIR",
     "PRPL_TASK_TRACE_ID",
@@ -103,6 +97,10 @@ def finish(folder):
     checks = [json.loads(row) for row in (folder / "checks.jsonl").read_bytes().splitlines()]
     if tuple(row.get("stage") for row in checks) != CHECKS or any(row.get("exit") != 0 for row in checks):
         raise ValueError("Missing or failed release checks")
+    summary = [json.loads(row) for row in (folder / "check-summary.jsonl").read_bytes().splitlines()]
+    expected = [{name: row[name] for name in ("stage", "reused", "elapsed_ns")} for row in checks]
+    if summary != expected or (folder / "exit-codes").read_text().splitlines() != ["0"] * len(checks):
+        raise ValueError("Packaged PRPL report differs from the original release checks")
     revision, _, _ = read_run(folder)
     candidate = json.loads((folder / "candidate.json").read_text())
     if candidate["inputs"]["commit"] != revision:

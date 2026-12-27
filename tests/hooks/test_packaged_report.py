@@ -1,0 +1,113 @@
+"""Cross-check the packaged task, jq and grep binaries against every expected stage."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from distribution_reuse import CHECKS
+
+
+class Report(unittest.TestCase):
+    def test_exact_exit_counts_and_recovery(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        report = folder / "trace.jsonl"
+        checks = folder / "checks.jsonl"
+        env = dict(os.environ, PRPL_RELEASE_EVIDENCE=str(folder), PRPL_BIN=str(candidate))
+        expected = [dict(stage=name, reused=i % 2 == 0, elapsed_ns=123456789012 + i)
+                    for i, name in enumerate(CHECKS)]
+        for status in (0, 1, 0):
+            rows = [dict(row, exit=0) for row in expected]
+            rows[-1]["exit"] = status
+            checks.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            result = subprocess.run([candidate.with_name("prpl-task"), "--report", report, "gate-check-report"],
+                                    cwd=ROOT, env=env, capture_output=True, timeout=15)
+            self.assertEqual(result.returncode == 0, status == 0, result)
+            spans = [json.loads(row) for row in report.read_bytes().splitlines()]
+            self.assertEqual(any(row["status"] == "ERROR" for row in spans), bool(status))
+            if not status:
+                summary = (folder / "check-summary.jsonl").read_bytes()
+                self.assertEqual([json.loads(row) for row in summary.splitlines()], expected)
+                self.assertEqual((folder / "exit-codes").read_text().splitlines(), ["0"] * len(CHECKS))
+
+    def task(self, name, folder):
+        env = dict(os.environ, PRPL_RELEASE_EVIDENCE=str(folder), PRPL_BIN=str(candidate))
+        return subprocess.run([candidate.with_name("prpl-task"), name], cwd=ROOT, env=env,
+                              capture_output=True, timeout=15, text=True)
+
+    def test_status_separates_interruption_reuse_and_failure(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        report = dict(commit="stale", stages=[dict(stage="incomplete")])
+        (folder / "stages.json").write_text(json.dumps(report))
+        (folder / "cleanup.json").write_text(json.dumps(dict(exit=143, elapsed_seconds=30, limit_seconds=3600)))
+        checks = folder / "checks.jsonl"
+        checks.write_text("".join(json.dumps(dict(stage=name, reused=reused, elapsed_ns=12000000, exit=code)) + "\n"
+                                  for name, reused, code in [("one", False, 0), ("two", True, 0), ("three", False, 1)]))
+        result = self.task("release-status", folder)
+        self.assertEqual(result.returncode, 0, result)
+        for label in ("Previous revision    stale", "exit 143", "OPEN    incomplete", "RAN    12 ms    one",
+                      "REUSED    12 ms    two", "FAIL    12 ms    three"):
+            self.assertIn(label, result.stdout)
+        checks.write_text("{")
+        self.assertNotEqual(self.task("release-status", folder).returncode, 0)
+        checks.write_text("")
+        self.assertEqual(self.task("release-status", folder).returncode, 0)
+
+    def test_check_order_and_missing_evidence(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        checks = folder / "checks.jsonl"
+        rows = [dict(stage=name, reused=False, elapsed_ns=123, exit=0) for name in CHECKS]
+        self.assertEqual(len(rows), 25)
+        for wrong in (rows[1:], rows + rows[:1], rows[::-1], [dict(rows[0], elapsed_ns=-1), *rows[1:]],
+                      [dict(rows[0], reused=None), *rows[1:]]):
+            checks.write_text("".join(json.dumps(row) + "\n" for row in wrong))
+            self.assertNotEqual(self.task("gate-check-report", folder).returncode, 0, wrong[0])
+        checks.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        self.assertEqual(self.task("gate-check-report", folder).returncode, 0)
+
+    def test_real_benchmark_reports_and_recovery(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        result = self.task("gate-release-benchmarks", folder)
+        self.assertEqual(result.returncode, 0, result)
+        for label in ("prpl_local_14m", "prpl_distributed_2c_14m", "Verified streaming trace", "Verified prpl-grep"):
+            self.assertIn(label, result.stdout)
+        scan = Path("jq_1gb/results/benchmark_report.json")
+        grep = Path("grep_rg/grep_report.json")
+        for path in [scan, grep]:
+            (folder / path).parent.mkdir(parents=True)
+            (folder / path).write_bytes((ROOT / "benchmarks" / path).read_bytes())
+        env = dict(os.environ, PRPL_BENCHMARK_ROOT=str(folder))
+
+        def run():
+            return subprocess.run([candidate, "run", "--vm", "--level", "3", "scripts/verify_release_benchmarks.prpl"],
+                                  cwd=ROOT, env=env, capture_output=True, timeout=10).returncode
+
+        for path, keys, replacement in [
+            (scan, ["dataset", "bytes"], 1073741823), (scan, ["dataset", "parity_verified"], False),
+            (scan, ["runs", 0, "oom_killed"], False), (scan, ["runs", -1, "id"], "prpl_local_14m"),
+            (scan, ["runs", -2, "peak_rss_mb"], 14.01), (scan, ["runs", -1, "peak_rss_mb"], 14.01),
+            (scan, ["otel_trace", "unified_trace_id"], "z" * 32), (scan, ["otel_trace", "sampled_waterfall"], []),
+            (grep, ["binary_size_bytes", "prpl_vs_rg_ratio"], 9.99), (grep, ["workloads", 0, "parity_ok"], False),
+            (grep, ["distributed", "parity_ok"], False), (grep, ["distributed", "spans_count"], 19),
+            (grep, ["otel_spans"], []),
+        ]:
+            target = folder / path
+            original = target.read_bytes()
+            data = row = json.loads(original)
+            for key in keys[:-1]:
+                row = row[key]
+            row[keys[-1]] = replacement
+            target.write_text(json.dumps(data))
+            self.assertNotEqual(run(), 0, keys)
+            target.write_bytes(original)
+        self.assertEqual(run(), 0)
+
+
+if __name__ == "__main__":
+    candidate = Path(sys.argv.pop(1)).absolute()
+    unittest.main()

@@ -14,6 +14,7 @@ python3 -B tests/hooks/test_fuzz_gate.py
 python3 -B tests/hooks/test_pipeline.py
 python3 -B tests/hooks/test_mutation_scheduling.py
 python3 -B tests/hooks/test_mutation_packages.py
+python3 -B tests/hooks/test_mutation_bundles.py
 python3 -B tests/hooks/test_mutation_history.py
 python3 -B tests/hooks/test_qualification.py
 python3 -B tests/hooks/test_distribution_reuse.py
@@ -160,6 +161,7 @@ python3 -B tests/hooks/test_types_review.py "$candidate" Collectors ValueRules.t
 python3 -B tests/hooks/test_trace_lesson.py "$candidate"
 bash scripts/verify_otlp.sh "$candidate"
 python3 -B tests/hooks/test_task_report.py "$(dirname "$candidate")/prpl-task" "$candidate"
+python3 -B tests/hooks/test_packaged_report.py "$candidate"
 python3 -B tests/hooks/test_gateway_chart.py
 python3 -B benchmarks/gateway/pressure/receipt.py
 python3 -B benchmarks/gateway/pressure/test_pressure.py

@@ -1,0 +1,30 @@
+// Independently check the sequence before sealing the packaged tool outputs.
+use `std/json`
+use `std/text`
+
+fn validate_row(line: text, name: text) {
+    let row = json.decode(line) or exit `invalid check record`
+    let code = row.exit as int or exit `missing exit code`
+    let ns = row.elapsed_ns as int or exit `missing elapsed time`
+    let reused = row.reused as bool or exit `missing reuse flag`
+    assert(row.stage == name, `missing or out-of-order check {name}`)
+    assert(code == 0 && ns >= 0, `failed or invalid check {name}`)
+    let state = reused? `REUSED`: `RAN`
+    let ms = div(ns, 1000000)
+    print(`{state}    {ms} ms    {name}`)
+}
+
+@span(`release.checks`)
+export fn main() {
+    let directory = env(`PRPL_RELEASE_EVIDENCE`) or exit `missing evidence directory`
+    let path = env(`PRPL_CHECKS`) or exit `missing check list`
+    let passed = int(env(`PRPL_PASSED`) or ``) or exit `missing success count`
+    let expected = read(path) as text or exit `cannot read check list`
+    let raw = read(`{directory}/checks.jsonl`) as text or exit `cannot read check records`
+    let names = text.trim(expected).lines
+    let lines = text.trim(raw).lines
+    assert(passed > 0 && passed == names.len && lines.len == passed, `incomplete release checks`)
+    for i in 0..passed {
+        validate_row(lines[i], names[i])
+    }
+}

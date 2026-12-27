@@ -1,0 +1,74 @@
+// Validate the recorded benchmark results with the extracted release compiler.
+use `std/json`
+use `std/text`
+
+fn load_report(path: text): record {
+    let source = read(path) as text or exit `cannot read {path}`
+    return json.decode(source) or exit `invalid report {path}`
+}
+
+fn check_trace(id: text) {
+    assert(id.len == 32 && id != `00000000000000000000000000000000`, `invalid trace ID`)
+    for i in 0..32 {
+        assert(text.contains(`0123456789abcdef`, text.slice(id, i, i + 1)), `invalid trace digit`)
+    }
+}
+
+fn check_memory(run: record) {
+    let peak = run.peak_rss_mb as float or exit `missing peak RSS`
+    let name = run.id
+    assert(run.status == `ok` && run.exit_code == 0, `failed {name}`)
+    assert(peak > 0.0 && peak <= 14.0, `{name} outside the 14 MB limit`)
+    let speed = run.throughput_mb_s as float or exit `missing throughput`
+    print(`{name}    {peak} MB peak RSS    {speed} MB/s`)
+}
+
+@allow_mutation(`Count each required run once and reject duplicates`)
+@span(`release.streaming`)
+fn check_streaming(report: record) {
+    let size = report.dataset.bytes as int or exit `missing dataset size`
+    assert(size >= 1073741824 && report.dataset.parity_verified == true, `invalid dataset or parity`)
+    let mut dom = 0
+    let mut single = 0
+    let mut distributed = 0
+    for run in report.runs {
+        if run.id == `jq_dom_14m` {
+            assert(run.oom_killed == true, `expected jq DOM to exceed its cap`)
+            dom = dom + 1
+        }
+        if run.id == `prpl_local_14m` {
+            check_memory(run)
+            single = single + 1
+        }
+        if run.id == `prpl_distributed_2c_14m` {
+            check_memory(run)
+            distributed = distributed + 1
+        }
+    }
+    assert(dom == 1 && single == 1 && distributed == 1, `missing or duplicate benchmark`)
+    let id = report.otel_trace.unified_trace_id
+    check_trace(id)
+    assert(report.otel_trace.sampled_waterfall.len >= 20, `missing streaming spans`)
+    print(`Verified streaming trace {id}`)
+}
+
+@span(`release.grep`)
+fn check_grep(report: record) {
+    let ratio = report.binary_size_bytes.prpl_vs_rg_ratio as float or exit `missing size ratio`
+    assert(ratio >= 10.0, `prpl-grep must be at least ten times smaller than ripgrep`)
+    assert(report.workloads.len > 0, `missing grep workloads`)
+    for workload in report.workloads {
+        assert(workload.parity_ok == true, `grep output differs`)
+    }
+    assert(report.distributed.parity_ok == true, `distributed grep output differs`)
+    let count = report.distributed.spans_count as int or exit `missing distributed span count`
+    assert(report.otel_spans.len >= 3 && count >= 20, `missing grep spans`)
+    let bytes = report.binary_size_bytes.prpl_grep as int or exit `missing binary size`
+    print(`Verified prpl-grep    {bytes} bytes    {ratio}x smaller    {count} distributed spans`)
+}
+
+export fn main() {
+    let root = env(`PRPL_BENCHMARK_ROOT`) or exit `missing benchmark directory`
+    check_streaming(load_report(`{root}/jq_1gb/results/benchmark_report.json`))
+    check_grep(load_report(`{root}/grep_rg/grep_report.json`))
+}

@@ -12,6 +12,7 @@ import tempfile
 import time
 
 import mutation_plan as plan
+import mutation_bundles as bundles
 import mutation_packages as packages
 import native_dependency
 import toolchain_cache
@@ -66,9 +67,9 @@ def evidence(folder, inputs, names):
     return dict(inputs=inputs, inventory=fingerprint(names), count=names.total(), reports=list(hashes))
 
 
-def qualify(inputs, diff, destination, jobs, started=None):
+def qualify(inputs, diff, destination, jobs, started=None, rows=None):
     started = time.monotonic() if started is None else started
-    rows = candidates(diff)
+    rows = candidates(diff) if rows is None else rows
     names = Counter(row["name"] for row in rows)
     if (destination / "verified.json").is_file():
         verify(inputs, destination)
@@ -133,9 +134,20 @@ def main():
         inputs, diff = context()
         destination = CACHE / PURPOSE / inputs["commit"]
         if args.command == "qualify":
-            qualify(inputs, diff, destination, args.jobs, start)
+            rows = candidates(diff)
+            selection = sorted({row["package"] for row in rows})
+            bundles.collect(inputs, selection, destination / "bundles", start, args.jobs, True)
+            if context()[0] != inputs:
+                raise ValueError("Bundled inputs changed while testing")
+            seal(destination / "packages.json", bundles.PURPOSE + ":packages",
+                 dict(key=bundles.identity(inputs), packages=selection))
+            qualify(inputs, diff, destination, args.jobs, start, rows)
         else:
             verify(inputs, destination)
+            selected = load(destination / "packages.json", bundles.PURPOSE + ":packages")
+            if selected["key"] != bundles.identity(inputs):
+                raise ValueError("Bundled mutation inputs changed")
+            bundles.collect(inputs, selected["packages"], destination / "bundles", start, args.jobs, False)
     print(f"Rust mutation {args.command} took {time.monotonic() - start:.3f}s")
 
 

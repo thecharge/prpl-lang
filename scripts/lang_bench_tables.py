@@ -4,10 +4,10 @@ from html import escape
 import math
 
 TITLES = {
-    "w1_ingest": "W1 · 605 MiB NDJSON ingest",
+    "w1_ingest": "W1 · 605 MiB NDJSON Ingest",
     "w2_signal": "W2 · Signal pipeline · 2M events",
     "w3_ledger": "W3 · Safety ledger · 1M transfers",
-    "w4_concurrent": "W4 · Different sharing models · Unranked",
+    "w4_concurrent": "W4 · Different KV models · Unranked",
     "w5_edge": "W5 · CLI startup",
     "w6_radix": "W6 · Image radix sort · 1M pixels",
 }
@@ -17,11 +17,11 @@ METHOD = '<section class="report-card">\n      <h2>What Each Workload Tests &amp
 NOTES = (
     "Baseline is the standard build. Optimized uses tuned code or flags for the same task. "
     "Rank uses only optimized time. Each time is the median of 10 runs, or 30 for W5. "
-    "Longer bars mean faster runs. W4 uses different sharing models, so it has no rank. "
+    "The top bar shows baseline speed. The lower bar shows optimized speed. Longer is faster. W4 uses different sharing models, so it has no rank. "
     "Other tests shared the CPU during measurement.",
     "Rank uses the lowest optimized peak first. Peak RSS is the most RAM held by the process "
     "in one separate run. W1 reads a 605 MiB file. That is the input size. Buffered file data "
-    "can stay in the system cache outside the process. Shorter bars mean less RAM.",
+    "can stay in the system cache outside the process. The top bar shows baseline RAM and the lower bar shows optimized RAM. Shorter is better on this log scale.",
     "Each axis runs from 0 to 10. Avg includes all six axes, including Agent Flow and Ergonomics. "
     "Only throughput and compile scores use measured times. The other four are editorial ratings.",
     "Each label gives the score first, then estimated tokens in thousands. The score averages speed "
@@ -51,26 +51,32 @@ def _label(data, key, prefix=""):
     return f'<th scope="row">{prefix}{name}</th>'
 
 
+def _measurement_cells(samples, values, memory):
+    widths = [math.log1p(value / 1024) / math.log1p(max(values) / 1024) if memory
+              else min(values) / value for value in samples]
+    bars = "".join(f'<i style="width:{100 * width:.3f}%"></i>' for width in widths)
+    track = f'<td><span class="track" aria-hidden="true">{bars}</span></td>'
+    numbers = [f"{v / 1024:.2f}" if memory else f"{v:.3f}" for v in samples]
+    cells = "".join(f"<td>{value}</td>" for value in numbers)
+    return track + cells
+
+
 def _metric_table(data, work, memory):
     pairs = data["workloads"][work]
     metric, unit = ("peak_rss_kib", "MiB") if memory else ("median_ms", "ms")
     ranked = work != "w4_concurrent"
     keys = sorted(pairs, key=lambda k: pairs[k]["optimized"][metric] if ranked else k)
     values = [pair[phase][metric] for pair in pairs.values() for phase in PHASES]
-    scale = max(values) if memory else min(values)
-    head = _head(["Language", f"Baseline ({unit})", f"Optimized ({unit})"])
+    head = _head(["Language", "Peak RAM" if memory else "Speed", f"Baseline ({unit})", f"Optimized ({unit})"])
     rows = []
     for rank, key in enumerate(keys, 1):
         label = _label(data, key, f"#{rank} " if ranked else "")
-        cells = []
-        for phase in PHASES:
-            value = pairs[key][phase][metric]
-            ratio = value / scale if memory else scale / value
-            bar = f'<span aria-hidden="true" style="width:{100 * ratio:.3f}%"></span>' if ranked else ""
-            number = f"{value / 1024:.2f}" if memory else f"{value:.3f}"
-            cells.append(f"<td>{number}{bar}</td>")
-        rows.append(f'<tr class="{escape(key)}">{label}{"".join(cells)}</tr>')
-    return f'<table><caption>{TITLES[work]}</caption>{head}<tbody>{"".join(rows)}</tbody></table>'
+        samples = [pairs[key][phase][metric] for phase in PHASES]
+        cells = _measurement_cells(samples, values, memory)
+        winner = " winner" if ranked and rank == 1 else ""
+        rows.append(f'<tr class="{escape(key)}{winner}">{label}{cells}</tr>')
+    return (f'<div class="plot"><table><caption>{TITLES[work]}</caption>{head}'
+            f'<tbody>{"".join(rows)}</tbody></table></div>')
 
 
 def measurements(data, memory=False):
@@ -131,6 +137,8 @@ def annotate(html, data):
     result = result.replace("<h2>Toolchain Matrix</h2>", "<h2>Toolchain Matrix</h2>"
                             '<p class="chart-note">Verified means both builds matched the expected '
                             'outputs on all six tasks. The W3 proof covers two PRPL transfer helpers.</p>')
+    result = result.replace("Peak RSS Memory (Lower MiB = Less RAM)",
+                            "Peak RSS Memory: Sorted Best to Worst (Lower MiB = Less RAM)")
     return result.replace(METHOD, f"""{builds(data)}
     <section class="report-card" id="method"><h2>What Each Workload Tests &amp; Methodology</h2>
       <p><a href="{SOURCE}">View all seven languages, test code and results on GitHub</a>

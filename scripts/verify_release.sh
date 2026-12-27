@@ -78,36 +78,16 @@ python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-wasm --compiler "$PRP
     "$ROOT/scripts/verify_wasm_targets.sh"
 
 distribution_step "[5/11] 1.00 GiB <= 14 MB Streaming Benchmark & Unified OTel Artifact Verification"
-python3 - <<'PY'
-import json, pathlib, sys
-p = pathlib.Path("benchmarks/jq_1gb/results/benchmark_report.json")
-assert p.is_file(), "missing benchmark_report.json"
-d = json.loads(p.read_text(encoding="utf-8"))
-assert d["dataset"]["bytes"] >= 1073741824, "dataset must be >= 1.00 GiB"
-assert d["dataset"]["parity_verified"] is True, "benchmark parity not verified"
-runs = {r["id"]: r for r in d["runs"]}
-assert runs["jq_dom_14m"]["oom_killed"] is True, "jq -s DOM slurp must OOM under 14 MB cap"
-assert runs["prpl_local_14m"]["peak_rss_mb"] <= 14.0, "PRPL local exceeded 14 MB cap"
-assert runs["prpl_distributed_2c_14m"]["peak_rss_mb"] <= 14.0, "PRPL 2-container exceeded 14 MB/node cap"
-assert len(d["otel_trace"]["unified_trace_id"]) == 32, "missing unified 32-hex W3C trace_id"
-assert len(d["otel_trace"]["sampled_waterfall"]) >= 20, "missing sampled OTel waterfall spans"
-print(
-    f"Verified 1.00 GiB benchmark artifact: PRPL local {runs['prpl_local_14m']['peak_rss_mb']} MB RSS "
-    f"({runs['prpl_local_14m']['throughput_mb_s']} MB/s), 2-container {runs['prpl_distributed_2c_14m']['peak_rss_mb']} MB/node, "
-    f"trace_id={d['otel_trace']['unified_trace_id']}."
-)
-gp = pathlib.Path("benchmarks/grep_rg/grep_report.json")
-assert gp.is_file(), "missing grep_report.json"
-gd = json.loads(gp.read_text(encoding="utf-8"))
-assert gd["binary_size_bytes"]["prpl_vs_rg_ratio"] >= 10.0, "prpl-grep must be >=10x smaller than ripgrep"
-assert all(w["parity_ok"] is True for w in gd["workloads"]), "prpl-grep workload parity failed"
-assert gd["distributed"]["parity_ok"] is True, "prpl-grep distributed parity failed"
-assert len(gd["otel_spans"]) >= 3 and gd["distributed"]["spans_count"] >= 20
-print(
-    f"Verified prpl-grep vs ripgrep artifact: {gd['binary_size_bytes']['prpl_grep']} B "
-    f"({gd['binary_size_bytes']['prpl_vs_rg_ratio']}x smaller), distributed spans={gd['distributed']['spans_count']}."
-)
-PY
+packaged_task() {
+    local trace=()
+    if [[ -n "${PRPL_TASK_TRACE_DIR:-}" ]]; then
+        trace=(--span-dir "$PRPL_TASK_TRACE_DIR" --trace-id "$PRPL_TASK_TRACE_ID" --parent-id "$PRPL_TASK_PARENT")
+    elif [[ -n "${PRPL_RELEASE_EVIDENCE:-}" ]]; then
+        trace=(--report "$PRPL_RELEASE_EVIDENCE/$1.jsonl")
+    fi
+    "$(dirname "$PRPL_BIN")/prpl-task" "${trace[@]}" "$1"
+}
+packaged_task gate-release-benchmarks
 
 distribution_step "[6/11] Browser WASM-JIT Web IDE, Static GitHub Pages & Headless Chromium Playwright Gate"
 if [[ "$site_before" == "$(python3 -B scripts/site_verification.py)" ]]; then
@@ -139,7 +119,10 @@ python3 scripts/verify_release_assets.py "$OUT_DIR" "$VERSION" --compiler-sha256
 python3 tests/security/test_release_assets.py "$OUT_DIR" "$VERSION" "$compiler_sha256"
 printf '%s  %s\n' "$compiler_sha256" "$PRPL_BIN" | sha256sum --check
 
-distribution_step "[11/11] Final Workspace Cleanliness Check"
+distribution_step "[11/11] Check the release report with the packaged PRPL tools and verify workspace cleanliness"
+if [[ -n "${PRPL_RELEASE_EVIDENCE:-}" && -z "${PRPL_EXCLUDE_TESTS:-}" && "${PRPL_BENCH_MODE:-all}" == all ]]; then
+    packaged_task gate-check-report
+fi
 "$ROOT/scripts/clean.sh" --verify
 check_revision
 

@@ -1,0 +1,91 @@
+// Report recorded work. Only the authenticated release verifier can approve a release.
+use `std/fs`
+use `std/json`
+use `std/os`
+use `std/text`
+
+fn read_record(path: text): record {
+    let source = read(path) as text or exit `cannot read {path}`
+    return json.decode(source) or exit `invalid record {path}`
+}
+
+fn show_stage(row: record) {
+    let name = row.stage
+    if row.exit == null {
+        print(`  OPEN    {name} (no completion recorded)`)
+        return
+    }
+    let code = row.exit
+    let state = code == 0? `PASS`: `FAIL`
+    let ms = div(row.elapsed_ns, 1000000)
+    print(`  {state}    {ms} ms    {name} (exit {code})`)
+}
+
+fn show_stages(path: text) {
+    if !fs.is_file(path) {
+        print(`  No recorded stages`)
+        return
+    }
+    let report = read_record(path)
+    let rows = report.stages
+    for row in rows {
+        show_stage(row)
+    }
+}
+
+fn show_checks(path: text) {
+    if !fs.is_file(path) {
+        print(`  No individual check records for this run`)
+        return
+    }
+    let raw = read(path) as text or exit `cannot read {path}`
+    for line in raw.lines {
+        if text.trim(line) == `` { skip }
+        let row = json.decode(line) or exit `incomplete check record`
+        let name = row.stage
+        let state = row.exit != 0? `FAIL`: row.reused? `REUSED`: `RAN`
+        let ms = div(row.elapsed_ns, 1000000)
+        print(`  {state}    {ms} ms    {name}`)
+    }
+}
+
+@span(`release.status`)
+export fn main() {
+    let git = os.run(`git`, [`rev-parse`, `HEAD`])
+    if git.exit != 0 { exit `cannot read current revision` }
+    let head = text.trim(git.stdout)
+    print(`Current revision    {head}`)
+    let root = text.trim(os.run(`git`, [`rev-parse`, `--show-toplevel`]).stdout)
+    let mutation = `{root}/target/qualification/rust-mutations/{head}/verified.json`
+    if !fs.is_file(mutation) {
+        print(`BLOCKED    No mutation qualification for this revision`)
+    } else {
+        print(`Mutation record present    Requires authentication before use`)
+    }
+    let source = env(`PRPL_RELEASE_EVIDENCE`) or ``
+    let folder = text.starts_with(source, `/`) || source == ``? source: `{root}/{source}`
+    print(`Evidence    {folder}`)
+    if folder == `` || !fs.is_file(`{folder}/stages.json`) {
+        print(`No release stage records found`)
+        return
+    }
+    let report = read_record(`{folder}/stages.json`)
+    let revision = report.commit
+    if head != revision { print(`Previous revision    {revision}    Results do not qualify current revision`) }
+    let cleanup = `{folder}/cleanup.json`
+    if fs.is_file(cleanup) {
+        let run = read_record(cleanup)
+        let code = run.exit
+        let seconds = run.elapsed_seconds
+        let limit = run.limit_seconds
+        print(`Recorded run    exit {code}    {seconds} s    limit {limit} s`)
+    } else {
+        print(`No final result recorded`)
+    }
+    print(`Release steps`)
+    show_stages(`{folder}/stages.json`)
+    print(`Distribution steps`)
+    show_stages(`{folder}/distribution.json`)
+    print(`Individual checks`)
+    show_checks(`{folder}/checks.jsonl`)
+}

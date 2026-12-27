@@ -68,9 +68,23 @@ fn condition_and_both_branches_are_checked_in_separate_scopes() {
     );
 }
 #[test]
+fn unsupported_signatures_never_emit_a_definition() {
+    for parameter in [false, true] {
+        let mut m = fixture();
+        if parameter {
+            m.functions[0].params[0].1 = Ty::Text;
+        } else {
+            m.functions[0].ret = Ty::Text;
+        }
+        assert!(!can_emit_llvm_fn(&m.functions[0]));
+        assert!(!emit_typed_llvm_ir(&m, None).contains("define "));
+    }
+}
+#[test]
 fn unsupported_binary_operands_leave_no_partial_ir() {
     for (op, left, right, ty) in [
         (BinOp::Add, E::Null, E::Int(1), Ty::Int),
+        (BinOp::Add, E::Int(1), E::Null, Ty::Int),
         (BinOp::Add, E::Float(1.), E::Float(2.), Ty::Text),
         (BinOp::And, E::Float(1.), E::Float(2.), Ty::Float),
         (BinOp::Add, E::Int(1), E::Int(2), Ty::Text),

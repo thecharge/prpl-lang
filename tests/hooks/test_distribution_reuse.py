@@ -35,8 +35,10 @@ class RehearsalEvidence(unittest.TestCase):
                 record(self.folder / filename, "abc", f"{step}/{count} gate", 0, [])
             record(self.folder / filename, "abc", None, 0, [])
         (self.folder / "selection.json").write_text(json.dumps({"exclude_tests": [], "bench_mode": "all"}))
-        (self.folder / "checks.jsonl").write_text("".join(
-            json.dumps(dict(stage=name, reused=False, exit=0)) + "\n" for name in reuse.CHECKS))
+        summary = [dict(stage=name, reused=False, elapsed_ns=123) for name in reuse.CHECKS]
+        (self.folder / "checks.jsonl").write_text("".join(json.dumps(dict(row, exit=0)) + "\n" for row in summary))
+        (self.folder / "check-summary.jsonl").write_text("".join(json.dumps(row) + "\n" for row in summary))
+        (self.folder / "exit-codes").write_text("0\n" * len(summary))
         self.cleanup = dict(exit=0, errors=[], elapsed_seconds=30, limit_seconds=3600, owner="run")
         (self.folder / "cleanup.json").write_text(json.dumps(self.cleanup))
         reuse.record(self.folder, self.inputs, "compiler")

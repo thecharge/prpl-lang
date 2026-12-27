@@ -71,6 +71,7 @@ fn alpha86_unboxed_emit_and_data_runtime_kill_mutants() {
     let with_search = emit_src("use `std/search`\nfn main() { print(search.binary([1, 2], 2)) }\n");
     assert!(!bare.contains("prpl_board_") && !bare.contains("prpl_sort_radix"));
     assert!(with_loop.contains("prpl_board_") && with_as.contains("prpl_board_"));
+    assert!(with_search.contains("static inline int64_t prpl_usearch_lower_bound_i64("));
     assert!(with_sort.contains("prpl_sort_radix") && with_search.contains("prpl_sort_radix"));
     let source = emit_src(unboxed_src());
     // Definitions in the shared runtime do not establish that the function calls them.

@@ -190,6 +190,46 @@ tasks:
       - python3 -B tests/security/test_site_inputs.py
       - python3 -B tests/security/test_controls.py
 
+  release-status:
+    desc: Show the last local run and identify stale or incomplete evidence
+    method: none
+    cmds:
+      - |
+        set -eu
+        if test -z "${PRPL_RELEASE_EVIDENCE:-}"; then
+          PRPL_RELEASE_EVIDENCE="$(ls -td target/delivery/release-evidence.* 2>/dev/null | head -n1)"
+          export PRPL_RELEASE_EVIDENCE
+        fi
+        cli="${PRPL_BIN:-target/debug/prpl}"
+        if ! test -x "$cli"; then cli="$(command -v prpl)"; fi
+        "$cli" run --vm --level 3 scripts/release_status.prpl
+
+  gate-release-benchmarks:
+    desc: Verify streaming and grep reports with the release compiler
+    method: none
+    cmds:
+      - PRPL_BENCHMARK_ROOT="$PWD/benchmarks" "$PRPL_BIN" run --vm --level 3 scripts/verify_release_benchmarks.prpl
+
+  gate-check-report:
+    desc: Use the packaged PRPL tools to verify exit codes and summarize release checks
+    method: none
+    preconditions:
+      - test -s "$PRPL_RELEASE_EVIDENCE/checks.jsonl"
+    cmds:
+      - |
+        set -eu
+        bin="$(dirname "$PRPL_BIN")"
+        "$bin/prpl-jq" -r '.exit' "$PRPL_RELEASE_EVIDENCE/checks.jsonl" > "$PRPL_RELEASE_EVIDENCE/exit-codes"
+      - |
+        set -eu
+        bin="$(dirname "$PRPL_BIN")"
+        passed="$("$bin/prpl-grep" -I -c -x -F 0 "$PRPL_RELEASE_EVIDENCE/exit-codes")"
+        PRPL_PASSED="$passed" PRPL_CHECKS="$PWD/scripts/release_checks.txt" "$PRPL_BIN" run --vm --level 3 scripts/verify_release_checks.prpl
+      - |
+        set -eu
+        bin="$(dirname "$PRPL_BIN")"
+        "$bin/prpl-jq" '{stage: .stage, reused: .reused, elapsed_ns: .elapsed_ns}' "$PRPL_RELEASE_EVIDENCE/checks.jsonl" > "$PRPL_RELEASE_EVIDENCE/check-summary.jsonl"
+
   gate-mutations:
     desc: Run fresh Rust mutations on the changed crates
     method: none
