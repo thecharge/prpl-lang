@@ -428,3 +428,48 @@ fn leaf_inlining_preserves_free_variables_in_either_operand() {
         assert_eq!(report.calls_inlined, 0, "{expression}");
     }
 }
+
+#[test]
+fn fold_recurses_into_method_calls_indices_cap_for_and_mem_limit() {
+    let src = r"
+use `std/bits`
+use `std/mem`
+
+fn mix(x: int): int {
+    return bits.wrap_mul(x, -4658895280553007687)
+}
+
+fn main() {
+    mem.limit(14<MB>) {
+        let mut xs = [0 + 1, 1 * 2]
+        xs[1 - 1] = 2 + 3
+        let r = for i in 0..2 cap 2 {
+            yield mix(xs[0])
+        }
+        print(len(r))
+        return true
+    } or exit `oom`
+}
+";
+    let parsed = prpl_syntax::parse(src, "fold_deep.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let checked = prpl_check::check_program(&parsed.program, "fold_deep.prpl");
+    let pir = prpl_pir::lower_program(&parsed.program, &checked);
+    let (opt, report) = optimize_pir(&pir).expect("optimize_pir");
+    assert!(
+        report.constants_folded >= 4,
+        "expected >=4 deep constant folds inside MethodCall/Index/List/MemLimit/CapFor, got {}",
+        report.constants_folded
+    );
+    // Verify negative literal inside bits.wrap_mul was folded to PirExpr::Int(-4658895280553007687)
+    let mix_fn = opt.functions.iter().find(|f| f.name == "mix").unwrap();
+    let rendered = format!("{:?}", mix_fn.body);
+    assert!(
+        rendered.contains("-4658895280553007687"),
+        "expected folded negative literal in mix body: {rendered}"
+    );
+    assert!(
+        !rendered.contains("Unary"),
+        "expected UnaryOp::Neg on literal to be eliminated: {rendered}"
+    );
+}

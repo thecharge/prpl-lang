@@ -19,9 +19,10 @@ fn verify_sorted(arr: list < int >, n: int) {
     let mut checksum = -7046029254386353131
     let mut sorted = 1
     let mut prev = 0
+    if n > 0 { prev = arr[0] }
     for i in 0..n {
         let v = arr[i]
-        if i > 0 && v < prev { sorted = 0 }
+        if v < prev { sorted = 0 }
         prev = v
         checksum = bits.wrap_add(bits.wrap_mul(checksum, 31), v)
     }

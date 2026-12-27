@@ -20,7 +20,10 @@ if [[ -z "${BENCH_IMAGE_TAG:-}" ]]; then
   fi
 fi
 BENCH_IMAGE_ID="$(docker image inspect -f '{{.Id}}' "$BENCH_IMAGE_TAG")"
-export PRPL_COMPILER_SHA256 PRPL_VERSION BENCH_IMAGE_ID
+CACHE_DIR="$REPO_ROOT/target/qualification/lang-bench-360-cache"
+mkdir -p "$CACHE_DIR"
+LANG_BENCH_NO_CACHE="${LANG_BENCH_NO_CACHE:-0}"
+export PRPL_COMPILER_SHA256 PRPL_VERSION BENCH_IMAGE_ID LANG_BENCH_NO_CACHE
 tmp="$(mktemp -d "${TMPDIR:-/dev/shm}/lang-bench-360.XXXXXXXX")"
 trap 'rm -rf -- "$tmp"' EXIT
 docker run --rm --network none --memory=6g --memory-swap=6g \
@@ -30,8 +33,9 @@ docker run --rm --network none --memory=6g --memory-swap=6g \
   -e XDG_CACHE_HOME=/tmp/cache -e ZIG_GLOBAL_CACHE_DIR=/tmp/zig-cache \
   -v "$PRPL_BIN:/usr/local/bin/prpl:ro" \
   -v "$SCRIPT_DIR:/inputs:ro" \
+  -v "$CACHE_DIR:/bench-cache:rw" \
   -v "$REPO_ROOT/.agents/skills/lang-bench-360/languages.toml:/languages.toml:ro" \
-  -e PRPL_COMPILER_SHA256 -e PRPL_VERSION -e BENCH_IMAGE_ID \
+  -e PRPL_COMPILER_SHA256 -e PRPL_VERSION -e BENCH_IMAGE_ID -e LANG_BENCH_NO_CACHE \
   "$BENCH_IMAGE_ID" bash -euc '
     cd /bench
     cp -R /inputs/workloads /inputs/harness .

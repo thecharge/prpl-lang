@@ -93,7 +93,7 @@ def _metric_table(data, work, memory):
     pairs = data["workloads"][work]
     metric, unit = ("peak_rss_kib", "MiB") if memory else ("median_ms", "ms")
     ranked = work != "w4_concurrent"
-    keys = sorted(pairs, key=lambda k: pairs[k]["optimized"][metric] if ranked else k)
+    keys = sorted(pairs, key=lambda k: pairs[k]["optimized"][metric])
     values = [pair[phase][metric] for pair in pairs.values() for phase in PHASES]
     head = _head(["Language", "Peak RAM" if memory else "Speed", f"Baseline ({unit})", f"Optimized ({unit})"])
     rows = []
@@ -127,7 +127,7 @@ def _build_table(data, work):
     rows = []
     maxima = {field: max(row[phase][field] for row in pairs.values() for phase in PHASES)
               for field in ("cold_compile_ms", "incr_compile_ms", "raw_bytes", "stripped_bytes", "zstd_bytes")}
-    for key in sorted(pairs):
+    for key in sorted(pairs, key=lambda k: pairs[k]["optimized"]["incr_compile_ms"]):
         for phase in PHASES:
             item = pairs[key][phase]
             check_measurements(item)

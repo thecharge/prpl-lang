@@ -122,7 +122,7 @@ class Comparison(unittest.TestCase):
                     sample = pairs[name][phase]
                     yield sample["peak_rss_kib"] / 1024 if memory else round(statistics.median(sample["samples_ms"]), 3)
             ranked = key != "w4_concurrent"
-            expected = sorted(pairs, key=lambda name: list(values(name))[1] if ranked else name)
+            expected = sorted(pairs, key=lambda name: list(values(name))[1])
             scores = {name: list(values(name))[1] for name in expected}
             for name, row in zip(expected, rows, strict=True):
                 i = 1 + sum(value < scores[name] for value in scores.values())

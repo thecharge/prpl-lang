@@ -417,9 +417,16 @@ fn fold_stmts(stmts: &mut Vec<PirStmt>, report: &mut OptReport) {
     for mut stmt in std::mem::take(stmts) {
         match &mut stmt {
             PirStmt::Let { value, .. }
+            | PirStmt::LetPattern { value, .. }
             | PirStmt::Assign { value, .. }
             | PirStmt::Expr(value)
+            | PirStmt::Defer(value)
+            | PirStmt::Yield(value)
             | PirStmt::Return(Some(value)) => fold_expr(value, report),
+            PirStmt::AssignTarget { target, value, .. } => {
+                fold_expr(target, report);
+                fold_expr(value, report);
+            }
             PirStmt::Assert { cond, message, .. } => {
                 fold_expr(cond, report);
                 fold_expr(message, report);
@@ -432,38 +439,27 @@ fn fold_stmts(stmts: &mut Vec<PirStmt>, report: &mut OptReport) {
                 fold_expr(cond, report);
                 fold_stmts(then_body, report);
                 fold_stmts(else_body, report);
-                if let PirExpr::Bool(taken) = cond {
-                    let chosen = if *taken {
-                        else_body.clear();
-                        then_body
-                    } else {
-                        then_body.clear();
-                        else_body
-                    };
-                    report.dead_branches_pruned += 1;
-                    // Declarations and deferred work retain the branch's lexical scope.
-                    if chosen.iter().all(|stmt| {
-                        matches!(
-                            stmt,
-                            PirStmt::Expr(_)
-                                | PirStmt::Assign { .. }
-                                | PirStmt::Print(_)
-                                | PirStmt::Assert { .. }
-                                | PirStmt::Return(_)
-                        )
-                    }) {
-                        out.append(chosen);
-                        continue;
-                    }
+                if try_prune_const_if(cond, then_body, else_body, &mut out, report) {
+                    continue;
                 }
             }
             PirStmt::ForRange {
+                start, end, body, ..
+            }
+            | PirStmt::CapFor {
                 start, end, body, ..
             } => {
                 fold_expr(start, report);
                 fold_expr(end, report);
                 fold_stmts(body, report);
             }
+            PirStmt::ForEach { iter, body, .. } => {
+                fold_expr(iter, report);
+                fold_stmts(body, report);
+            }
+            PirStmt::ForRecordList { body, .. }
+            | PirStmt::Forever { body }
+            | PirStmt::MemLimit { body, .. } => fold_stmts(body, report),
             PirStmt::While { cond, body } => {
                 fold_expr(cond, report);
                 fold_stmts(body, report);
@@ -480,6 +476,40 @@ fn fold_stmts(stmts: &mut Vec<PirStmt>, report: &mut OptReport) {
         out.push(stmt);
     }
     *stmts = out;
+}
+
+fn try_prune_const_if(
+    cond: &PirExpr,
+    then_body: &mut Vec<PirStmt>,
+    else_body: &mut Vec<PirStmt>,
+    out: &mut Vec<PirStmt>,
+    report: &mut OptReport,
+) -> bool {
+    let PirExpr::Bool(taken) = cond else {
+        return false;
+    };
+    let chosen = if *taken {
+        else_body.clear();
+        then_body
+    } else {
+        then_body.clear();
+        else_body
+    };
+    report.dead_branches_pruned += 1;
+    if chosen.iter().all(|stmt| {
+        matches!(
+            stmt,
+            PirStmt::Expr(_)
+                | PirStmt::Assign { .. }
+                | PirStmt::Print(_)
+                | PirStmt::Assert { .. }
+                | PirStmt::Return(_)
+        )
+    }) {
+        out.append(chosen);
+        return true;
+    }
+    false
 }
 
 fn fold_expr(expr: &mut PirExpr, report: &mut OptReport) {
@@ -512,11 +542,47 @@ fn fold_expr(expr: &mut PirExpr, report: &mut OptReport) {
                 report.constants_folded += 1;
             }
         }
+        _ => fold_compound_expr(expr, report),
+    }
+}
+
+fn fold_compound_expr(expr: &mut PirExpr, report: &mut OptReport) {
+    match expr {
         PirExpr::Call { args, .. } => {
             for a in args {
                 fold_expr(a, report);
             }
         }
+        PirExpr::MethodCall { receiver, args, .. } => {
+            fold_expr(receiver, report);
+            for a in args {
+                fold_expr(a, report);
+            }
+        }
+        PirExpr::Index { base, index, .. } => {
+            fold_expr(base, report);
+            fold_expr(index, report);
+        }
+        PirExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => {
+            fold_expr(cond, report);
+            fold_expr(then_expr, report);
+            fold_expr(else_expr, report);
+        }
+        PirExpr::List { items, .. } => {
+            for (_, it) in items {
+                fold_expr(it, report);
+            }
+        }
+        PirExpr::OrElse { left, fallback, .. } => {
+            fold_expr(left, report);
+            fold_expr(fallback, report);
+        }
+        PirExpr::Lambda { body, .. } => fold_stmts(body, report),
         _ => {}
     }
 }
@@ -525,16 +591,27 @@ fn fold_expr(expr: &mut PirExpr, report: &mut OptReport) {
 fn fold_bin_const(op: BinOp, left: &PirExpr, right: &PirExpr) -> Option<PirExpr> {
     match (left, right) {
         (PirExpr::Int(a), PirExpr::Int(b)) => fold_integer_constant(op, *a, *b),
-        (PirExpr::Bool(a), PirExpr::Bool(b)) => match op {
-            BinOp::And => Some(PirExpr::Bool(*a && *b)),
-            BinOp::Or => Some(PirExpr::Bool(*a || *b)),
-            BinOp::Eq => Some(PirExpr::Bool(a == b)),
-            BinOp::Ne => Some(PirExpr::Bool(a != b)),
-            _ => None,
-        },
-        // Algebraic identities (always overflow-safe)
+        (PirExpr::Bool(a), PirExpr::Bool(b)) => fold_bool_constant(op, *a, *b),
+        _ => fold_bin_identity(op, left, right),
+    }
+}
+
+fn fold_bool_constant(op: BinOp, a: bool, b: bool) -> Option<PirExpr> {
+    match op {
+        BinOp::And => Some(PirExpr::Bool(a && b)),
+        BinOp::Or => Some(PirExpr::Bool(a || b)),
+        BinOp::Eq => Some(PirExpr::Bool(a == b)),
+        BinOp::Ne => Some(PirExpr::Bool(a != b)),
+        _ => None,
+    }
+}
+
+fn fold_bin_identity(op: BinOp, left: &PirExpr, right: &PirExpr) -> Option<PirExpr> {
+    match (left, right) {
         (lhs, PirExpr::Int(0)) if op == BinOp::Add || op == BinOp::Sub => Some(lhs.clone()),
+        (PirExpr::Int(0), rhs) if op == BinOp::Add => Some(rhs.clone()),
         (lhs, PirExpr::Int(1)) if op == BinOp::Mul => Some(lhs.clone()),
+        (PirExpr::Int(1), rhs) if op == BinOp::Mul => Some(rhs.clone()),
         _ => None,
     }
 }

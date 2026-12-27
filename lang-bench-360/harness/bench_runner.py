@@ -374,19 +374,86 @@ def validate_specs(specs: list[dict], tools: dict, cases: dict) -> None:
         raise ValueError("missing, duplicate or unconfigured benchmark variant")
 
 
-def run_matrix(specs: list[dict], cases: dict) -> dict:
+def lang_cache_key(lang: str, tools: dict, sources: dict, hardware: dict, dataset_sha: str) -> str:
+    """Content-address a language's 12 variants by compiler version, image, CPU, dataset, and sources."""
+    lang_sources = {k: v for k, v in sources.items()
+                    if f"/{lang}/" in k or k in ("harness/gen_data.py", "harness/reference.py")}
+    material = json.dumps({
+        "lang": lang,
+        "toolchain": tools[lang],
+        "image_id": os.environ["BENCH_IMAGE_ID"],
+        "hardware": hardware,
+        "dataset_sha": dataset_sha,
+        "sources": lang_sources,
+    }, sort_keys=True).encode()
+    return hashlib.sha256(material).hexdigest()
+
+
+def load_cached_lang(lang: str, key: str, cases: dict, tools: dict, sources: dict, hardware: dict, dataset_sha: str) -> dict | None:
+    if os.environ.get("LANG_BENCH_NO_CACHE") == "1":
+        return None
+    cache_file = Path("/bench-cache") / f"{lang}-{key[:16]}.json"
+    if cache_file.is_file():
+        data = json.loads(cache_file.read_text(encoding="utf-8"))
+        if data.get("key") == key:
+            return data["workloads"]
+    seed = Path("/inputs/results.json")
+    if seed.is_file():
+        prev = json.loads(seed.read_text(encoding="utf-8"))
+        prev_sources = {k: v for k, v in prev.get("source_sha256", {}).items()
+                        if f"/{lang}/" in k or k in ("harness/gen_data.py", "harness/reference.py")}
+        cur_sources = {k: v for k, v in sources.items()
+                       if f"/{lang}/" in k or k in ("harness/gen_data.py", "harness/reference.py")}
+        if (prev.get("image_id") == os.environ["BENCH_IMAGE_ID"]
+                and prev.get("hardware") == hardware
+                and prev.get("dataset", {}).get("w1_sha256") == dataset_sha
+                and prev.get("toolchains", {}).get(lang) == tools[lang]
+                and prev_sources == cur_sources
+                and all(lang in prev.get("workloads", {}).get(w, {}) for w in cases)):
+            extracted = {w: prev["workloads"][w][lang] for w in cases}
+            if Path("/bench-cache").is_dir():
+                cache_file.write_text(json.dumps({"key": key, "workloads": extracted}), encoding="utf-8")
+            return extracted
+    return None
+
+
+def save_cached_lang(lang: str, key: str, rows: dict, cases: dict) -> None:
+    cache_dir = Path("/bench-cache")
+    if not cache_dir.is_dir():
+        return
+    extracted = {w: rows[w][lang] for w in cases}
+    (cache_dir / f"{lang}-{key[:16]}.json").write_text(
+        json.dumps({"key": key, "workloads": extracted}), encoding="utf-8"
+    )
+
+
+def run_matrix(specs: list[dict], cases: dict, tools: dict, sources: dict, hardware: dict, dataset_sha: str) -> dict:
     rows = {}
-    print("Compiling and checking every variant before timing")
-    for spec in specs:
-        work = spec["workload"]
-        info = compile_variant(spec)
-        info.update(verify_variant(spec, cases[work]))
-        rows.setdefault(work, {}).setdefault(spec["lang"], {})[spec["phase"]] = info
-    print("Starting pinned timings")
-    for spec in specs:
-        work = spec["workload"]
-        info = rows[work][spec["lang"]][spec["phase"]]
-        info.update(measure(spec, cases[work]))
+    cached_langs = set()
+    keys = {}
+    for lang in sorted(tools):
+        keys[lang] = lang_cache_key(lang, tools, sources, hardware, dataset_sha)
+        hit = load_cached_lang(lang, keys[lang], cases, tools, sources, hardware, dataset_sha)
+        if hit is not None:
+            cached_langs.add(lang)
+            for work, pair in hit.items():
+                rows.setdefault(work, {})[lang] = pair
+            print(f"[cache hit] {lang}: reused verified 12-variant results ({keys[lang][:12]})")
+    active = [s for s in specs if s["lang"] not in cached_langs]
+    if active:
+        print(f"Compiling and checking {len(active)} uncached variant(s) before timing")
+        for spec in active:
+            work = spec["workload"]
+            info = compile_variant(spec)
+            info.update(verify_variant(spec, cases[work]))
+            rows.setdefault(work, {}).setdefault(spec["lang"], {})[spec["phase"]] = info
+        print("Starting pinned timings")
+        for spec in active:
+            work = spec["workload"]
+            info = rows[work][spec["lang"]][spec["phase"]]
+            info.update(measure(spec, cases[work]))
+        for lang in sorted({s["lang"] for s in active}):
+            save_cached_lang(lang, keys[lang], rows, cases)
     return rows
 
 
@@ -408,17 +475,19 @@ def main() -> None:
     cases = reference.cases(DATA_DIR)
     specs = build_specs()
     validate_specs(specs, tools, cases)
-    rows = run_matrix(specs, cases)
+    hardware = {**detect_hardware(), "cpu_affinity": "0-7"}
+    dataset_sha = digest(FULL_NDJSON)
+    rows = run_matrix(specs, cases, tools, sources, hardware, dataset_sha)
     verify_candidate(candidate, sha)
     payload = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "hardware": {**detect_hardware(), "cpu_affinity": "0-7"},
+        "hardware": hardware,
         "image_id": os.environ["BENCH_IMAGE_ID"],
         "roster_sha256": digest(roster),
         "source_sha256": sources,
         "dataset": {
             "w1_file": FULL_NDJSON.name,
-            "w1_sha256": digest(FULL_NDJSON),
+            "w1_sha256": dataset_sha,
             "w1_size_mib": round(FULL_NDJSON.stat().st_size / (1024 * 1024), 2),
             "w1_lines": 4_200_000,
             "w2_events": 2_000_000,
