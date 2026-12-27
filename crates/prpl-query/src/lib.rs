@@ -102,9 +102,12 @@ fn exec_sqlite_script(sql: &str, db_path: &Path) -> std::io::Result<()> {
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()?;
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(sql.as_bytes())?;
-        }
+        // A driver can reject the database before consuming a large batch.
+        // Reap the child even on a broken pipe and preserve its diagnostic.
+        let write = child.stdin.take().map_or_else(
+            || Err(std::io::ErrorKind::BrokenPipe.into()),
+            |mut stdin| stdin.write_all(sql.as_bytes()),
+        );
         let out = child.wait_with_output()?;
         if !out.status.success() {
             let message = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -117,7 +120,7 @@ fn exec_sqlite_script(sql: &str, db_path: &Path) -> std::io::Result<()> {
             };
             return Err(std::io::Error::new(kind, message));
         }
-        Ok(())
+        write
     };
     let mut cli = Command::new("sqlite3");
     cli.arg("-bail").arg(db_path);

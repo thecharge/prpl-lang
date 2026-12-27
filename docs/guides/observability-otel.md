@@ -35,15 +35,15 @@ The executable prints `otel_traced_sum=6325` on standard output. Open `runtime.j
 In `lesson.prpl`, `` @span(`compute_step`) `` names both calls to `compute_step`.
 The annotation `` @span(`pipeline_root`) `` names their caller, `run_traced`.
 
-Here is the first [recorded run](#replay). All four records share trace ID `05cd9f657f30ce87fc2f26db69a85e74`.
+Here is the first [recorded run](#replay). All four records share trace ID `2f0ef3c6b517716883e01ea962829b4a`.
 Your IDs and timings will vary. A child finishes before its parent, so it appears earlier.
 
 | Name | Span ID | Parent span ID | Duration in ns |
 | --- | --- | --- | ---: |
-| `compute_step` | `525736e8becd3991` | `6d010fa6a78c4d60` | 901 |
-| `compute_step` | `42d535eccab1224a` | `6d010fa6a78c4d60` | 911 |
-| `pipeline_root` | `6d010fa6a78c4d60` | `8b4266b783e2b2ce` | 82576 |
-| `program` | `8b4266b783e2b2ce` | `0000000000000000` | 117492 |
+| `compute_step` | `51328578243a264d` | `109bfb25f130e991` | 982 |
+| `compute_step` | `5250e2e98d391bf8` | `109bfb25f130e991` | 962 |
+| `pipeline_root` | `109bfb25f130e991` | `9ad69060530d7b0f` | 71515 |
+| `program` | `9ad69060530d7b0f` | `0000000000000000` | 90361 |
 
 Match each `parent_span_id` to a `span_id` within the same `trace_id`.
 Both sums belong to the pipeline. The zero parent marks the root in this capture.

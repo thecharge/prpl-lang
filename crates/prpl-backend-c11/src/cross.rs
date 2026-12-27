@@ -126,8 +126,12 @@ impl Default for BuildOptions {
 }
 
 impl BuildOptions {
+    fn uses_sanitizer(&self) -> bool {
+        self.sanitize || self.tsan
+    }
+
     fn validate_sanitizer_target(&self) -> Result<(), String> {
-        if self.target != CrossTarget::HostNative && (self.sanitize || self.tsan) {
+        if self.target != CrossTarget::HostNative && self.uses_sanitizer() {
             return Err(prpl_diag::error_text!(cross_sanitizer_unsupported).into());
         }
         Ok(())
@@ -146,10 +150,8 @@ pub(crate) fn safe_compiler_path(path: &Path) -> String {
 // The preferred driver can restore a verified result without starting Zig or
 // materializing the translation unit. Misses still use the full tool probe.
 fn restore_zig(semantic: &str, output: &Path) -> bool {
-    let Ok(command) = toolchain::command("zig") else {
-        return false;
-    };
-    crate::cas_cache::tool_key(semantic, Path::new(command.get_program()))
+    toolchain::command("zig")
+        .and_then(|command| crate::cas_cache::tool_key(semantic, Path::new(command.get_program())))
         .is_ok_and(|key| crate::cas_cache::try_restore_cached_binary(&key, output))
 }
 
@@ -165,8 +167,7 @@ pub fn compile_c11_with_options(
         .map_err(|e| format!(prpl_diag::error_text!(create_output_dir), e))?;
     let semantic =
         crate::cas_cache::cache_dir().map(|_| crate::cas_cache::content_hash(c_source, opts));
-    if !opts.sanitize
-        && !opts.tsan
+    if !opts.uses_sanitizer()
         && semantic
             .as_deref()
             .is_some_and(|key| restore_zig(key, out_bin))
@@ -296,7 +297,7 @@ pub(crate) fn driver_flags(
     c_path: &Path,
     opts: &BuildOptions,
 ) -> Result<(&'static str, Vec<String>), String> {
-    let any_san = opts.sanitize || opts.tsan;
+    let any_san = opts.uses_sanitizer();
     let (program, mut args) = compiler_for(opts)?;
     push_opt_and_small_flags(program, &mut args, opts, any_san);
     if cfg!(test) || any_san {
@@ -350,7 +351,7 @@ pub(crate) fn driver_flags(
 }
 
 fn compiler_for(opts: &BuildOptions) -> Result<(&'static str, Vec<String>), String> {
-    if opts.sanitize || opts.tsan {
+    if opts.uses_sanitizer() {
         opts.validate_sanitizer_target()?;
     } else if has_tool("zig", &["version"]) {
         let mut args = vec![
@@ -418,6 +419,36 @@ mod cross_pthread_tests {
                 "-fno-asynchronous-unwind-tables",
             ] {
                 assert_eq!(args.iter().any(|arg| arg == flag), omit, "{args:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn small_flags_do_not_duplicate_the_static_driver_or_strip_sanitizers() {
+        for (sanitize, tsan) in [(false, false), (true, false), (false, true), (true, true)] {
+            let opts = BuildOptions {
+                sanitize,
+                tsan,
+                small: true,
+                target: CrossTarget::LinuxX86_64,
+                ..BuildOptions::default()
+            };
+            assert_eq!(opts.uses_sanitizer(), sanitize || tsan);
+            for (driver, needs_sections) in [("cc", !sanitize && !tsan), ("zig", false)] {
+                let mut args = Vec::new();
+                push_opt_and_small_flags(driver, &mut args, &opts, opts.uses_sanitizer());
+                for flag in [
+                    "-ffunction-sections",
+                    "-fdata-sections",
+                    "-Wl,--gc-sections",
+                    "-Wl,-s",
+                ] {
+                    assert_eq!(
+                        args.iter().filter(|arg| *arg == flag).count(),
+                        usize::from(needs_sections),
+                        "{args:?}"
+                    );
+                }
             }
         }
     }

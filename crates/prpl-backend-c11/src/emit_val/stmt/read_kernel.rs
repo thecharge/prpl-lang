@@ -288,6 +288,129 @@ mod tests {
         lower("")
     }
 
+    fn projection_worker() -> PirModule {
+        lower(
+            r"
+type Event = { value: int, name: text, valid: bool, weight: float }
+fn project(line: text): int[] {
+    let row = line as Event or return [0]
+    return [row.value]
+}",
+        )
+    }
+
+    fn eligible(module: &PirModule) -> bool {
+        ValEmitter::new(module).read_kernel(&PirExpr::Call {
+            line: 1,
+            callee: "project".into(),
+            args: vec![PirExpr::Var("line".into(), Ty::Text)],
+            ret_ty: Ty::List(Box::new(Ty::Int)),
+        })
+    }
+
+    #[test]
+    fn worker_projection_requires_an_unbounded_text_variable_and_no_type_arguments() {
+        let module = projection_worker();
+        assert!(eligible(&module));
+        for (input, args, bounds) in [
+            (PirExpr::Text("{}".into()), vec![], None),
+            (PirExpr::Var("line".into(), Ty::Int), vec![], None),
+            (
+                PirExpr::Var("line".into(), Ty::Text),
+                vec!["EUR".into()],
+                None,
+            ),
+            (
+                PirExpr::Var("line".into(), Ty::Text),
+                vec![],
+                Some((Some(prpl_pir::PirBound::Int(1)), None, None)),
+            ),
+        ] {
+            let mut changed = module.clone();
+            let PirStmt::Let {
+                value: PirExpr::OrElse { left, .. },
+                ..
+            } = &mut changed.functions[0].body[0]
+            else {
+                panic!("expected a handled record projection");
+            };
+            let PirExpr::As {
+                expr,
+                type_args,
+                limits,
+                ..
+            } = left.as_mut()
+            else {
+                panic!("expected an as expression");
+            };
+            **expr = input;
+            *type_args = args;
+            *limits = bounds;
+            assert!(!eligible(&changed));
+        }
+        assert!(eligible(&module));
+    }
+
+    #[test]
+    fn worker_projection_rejects_each_non_plain_schema_feature() {
+        use prpl_syntax::record_contract::{Entry, RecordContract};
+
+        let module = projection_worker();
+        assert!(eligible(&module));
+        let reject = |case: &str, change: fn(&mut prpl_pir::PirTypeCheck)| {
+            let mut changed = module.clone();
+            change(changed.type_checks.get_mut("Event").unwrap());
+            assert!(!eligible(&changed), "{case}");
+        };
+        reject("scalar", |s| s.base = "text".into());
+        reject("predicate", |s| {
+            s.check = Some(("row".into(), Box::new(PirExpr::Bool(true)), "check".into()));
+        });
+        reject("open dictionary", |s| {
+            s.index = Some(std::sync::Arc::new(RecordContract {
+                fields: std::collections::BTreeMap::new(),
+                index: vec![Entry::Int],
+                required: vec![],
+            }));
+        });
+        reject("union", |s| s.alternatives.push("Other".into()));
+        reject("array", |s| {
+            s.axes.push(prpl_syntax::ast::ArrayDim::Fixed(2));
+        });
+        reject("non-scalar field", |s| s.fields[0].base = "int[]".into());
+
+        let mut changed = module.clone();
+        let event = changed.type_checks.remove("Event").unwrap();
+        assert!(!eligible(&changed));
+        changed.type_checks.insert("Event".into(), event.clone());
+        changed.type_checks.insert("int".into(), event);
+        assert!(!eligible(&changed), "field type has its own validator");
+        changed.type_checks.remove("int");
+        assert!(eligible(&changed));
+    }
+
+    #[test]
+    fn closures_and_indirect_calls_require_ordered_execution() {
+        let module = projection_worker();
+        for effect in [
+            PirExpr::Lambda {
+                params: vec![],
+                body: vec![PirStmt::Return(Some(PirExpr::Int(1)))],
+                ret_ty: Ty::Int,
+            },
+            PirExpr::IndirectCall {
+                callee: Box::new(PirExpr::Var("callback".into(), Ty::Unknown)),
+                args: vec![],
+                ret_ty: Ty::Int,
+            },
+        ] {
+            let mut changed = module.clone();
+            changed.functions[0].body.insert(0, PirStmt::Expr(effect));
+            assert!(!eligible(&changed));
+        }
+        assert!(eligible(&module));
+    }
+
     fn radix_call(arg: PirExpr) -> PirExpr {
         PirExpr::MethodCall {
             receiver: Box::new(PirExpr::Var("sort".into(), Ty::Unknown)),

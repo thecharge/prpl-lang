@@ -191,6 +191,7 @@ examples/yesterday/main.prpl,a square has 21 exact histories including three-cel
 examples/yesterday/main.prpl,a blank frame has more than ten billion exact histories,a blank frame has more than ten billion exact histories,E2e,1,pass
 examples/yesterday/main.prpl,recover from a bad frame and find an exact predecessor,recover from a bad frame and find an exact predecessor,E2e,1,pass
 examples/yesterday/main.prpl,the PRPL logo misses by four pixels in exactly three histories,the PRPL logo misses by four pixels in exactly three histories,E2e,1,pass
+lang-bench-360/workloads/w1_ingest/prpl/optimized.prpl,fixed telemetry fields support different timestamp widths,fixed telemetry fields support different timestamp widths,Unit,1,pass
 runtime/embedded/analog_test.prpl,"PWM rejects fractional frequency, fractional duty and impossible timer sizes","PWM rejects fractional frequency, fractional duty and impossible timer sizes",Unit,1,pass
 runtime/embedded/analog_test.prpl,PWM finds the first exact divider and handles both constant outputs,PWM finds the first exact divider and handles both constant outputs,Integration,1,pass
 runtime/embedded/analog_test.prpl,PWM validates before touching the adapter and recovers after refusal,PWM validates before touching the adapter and recovers after refusal,E2e,1,pass

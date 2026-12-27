@@ -692,3 +692,48 @@ Local evidence under `target/recovery86` includes the following checks.
 No public tag, upload or site deployment. A local commit is required for the clean mutation and rehearsal checks. Never publish this candidate with a failed W5 comparison.
 
 W5 diagnostics in `target/recovery86/sizeprobe/w5hex` covered 20 native binaries with 159 dynamic cases each and ten VM sources with seven cases each. Hex conversion via bytes, formatted text and direct indexing increased size without a consistent startup gain. None was adopted. The pre-commit prose check rejected one word in the cache documentation. The source and its generated copy now use the approved wording.
+
+### Clean checkout 74d0a749 and follow-up work
+
+All commit hooks and preflight passed. The full local run stopped at the mutation gate after 712.503 seconds. See `target/recovery86/verify-all-74d0a749.log`. No release rehearsal or publication ran. The two C11 batches caught 457 of 527 mutations. LLVM caught 102 of 116. SMT caught 15 of 22. Query caught 139 of 168. Optimizer batches caught 71 of 96. The CLI declaration inventory omitted the W1 regression. Four language server tests failed before mutations. The runner requires complete evidence and rejects skipped mutations.
+
+The new W1 inventory entry agrees with the independent scanner across 371 cases and the compiler parser. The first 177 targeted checks passed in `repair56.log`. A separate probe in `target/recovery86/renamed.rs` reproduced stale counterexample names after changing sender to receiver. Disabling reuse restored the correct name. The new key covers the complete lowered obligation. Tests exercise a changed assertion, renamed variable, disabled cache and recovery.
+
+The database contained 588 lint matches, but the Markdown reported only 50 because a display cap was applied before counting. The five security patterns refer to negative controls in tests. Six Python graph tests passed after lifting the report limits. Five graph storage tests passed in `query56.log`, including a driver rejecting a large write before reading its input. The driver now finishes before its diagnostic is interpreted.
+
+### Post-gate repairs
+
+The LSP reproduced all four independent package failures with and without caching. Its query previously used counts where the linked program, dependency errors and spelling facts were needed. The corrected path restores the structured quick-fix data on reopen. Both modes passed all 69 language server checks, including independent reruns of the failing cases. The new WASM IDE module passed the 22 web tests and the policy, import, starter and registry checks. Its size increased from 4,996,952 to 5,049,564 bytes. Keep this distinct from the sizes of compiled PRPL applications.
+
+The targeted optimizer batches at the previous release base caught 68 of 68 and 28 of 28 mutations with no exclusions. See `target/recovery86/prpl-opt-defaults.json` and `prpl-opt-remove-conditional.json`. These local results do not authorize a release. The expanded LLVM checks, compiler profiles, cache recovery and solver edits passed in `llvm56.log`. Workspace Clippy, 453 reviewed configuration readers, ownership, file lengths, complexity, native format and backend parity passed. The next step is a fresh matrix, candidate receipts, browser validation and clean verification.
+
+### Rebuilt 27 December 2026 after solver and editor fixes
+
+Both clean builds under `target/alpha86-independent.PYXU7q0L` produced compiler SHA-256
+`9416e7db2e92ae70323d17b0a329dfe862d7d82c31e05ad9395344ca34c63937`.
+The matrix covers 84 variants. All 12 PRPL rows were measured again. The 72 unchanged peer rows
+matched the earlier full run. Each PRPL executable matched the corresponding 0a750a20 build byte for byte.
+Treat timing changes between those two sets as variation. The result digest is
+`4cc9327dd6f7fe2de11f4a0aa739fcabe98abc456efc6a0d2bd2d675d75fad3d`.
+
+| Workload | Baseline ms | Rank | Optimized ms | Rank | Optimized ms at 1618c1e0 | Optimized ms at 72a8f075 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| W1 | 554.091 | 1 | 30.638 | 1 | 31.707 | 33.629 |
+| W2 | 20.999 | 7 | 12.590 | 1 | 15.907 | 17.017 |
+| W3 | 9.237 | 1 | 8.093 | 1 | 8.756 | 9.868 |
+| W4 | 4.351 | — | 4.280 | — | 4.383 | 4.066 |
+| W5 | 0.167 | 1 | 0.168 | 1 | 0.150 | 0.122 |
+| W6 | 10.878 | 3 | 6.185 | 1 | 9.129 | — |
+
+The owner gate in `target/recovery86/owner-gates-9416e7db2e.json` still fails W5.
+W4 uses different sharing models. All comparable baseline medians improved. Every raw, stripped and
+compressed PRPL application is smaller than at 1618c1e0. W1 and W4 baseline cold builds and the W3
+baseline incremental build remain slower against that revision. Keep both package policies enabled.
+
+The local chart passed Chromium checks at five widths. The Pages dry run verified 748 files with no
+drift or broken links. Logs under `target/recovery86` include `pages56.log`, `native56.log` (508 unit
+and 146 integration tests), `security56.log`, `runtime56.log` (29 host and five ARM controls), and
+`formal-direct56.log` (solver checks, certificates, IR refinement and three Quint models). No release
+or public site deployment. Repeat full qualification on a clean commit.
+
+The full inventory verified 1,062 trials on each of VM/tree, VM/slab, C11/tree and C11/slab across 371 cases. See `inventory56.log`.

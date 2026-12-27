@@ -52,7 +52,7 @@ impl Visitor for LoopCalls {
                 | PirStmt::While { .. }
                 | PirStmt::Forever { .. }
         );
-        walk_stmt(self, stmt)?;
+        let Ok(()) = walk_stmt(self, stmt);
         self.inside = outer;
         Ok(())
     }
@@ -93,8 +93,7 @@ impl Visitor for LeafBudget {
 fn group_loop_leaves(emitter: &ValEmitter<'_>, graph: &mut BTreeMap<String, BTreeSet<String>>) {
     let mut hot = LoopCalls::default();
     for function in &emitter.module.functions {
-        if !graph.contains_key(&function.name) && emitter.unboxed_sigs.contains_key(&function.name)
-        {
+        if emitter.unboxed_sigs.contains_key(&function.name) {
             let Ok(()) = hot.block(&function.body);
         }
     }
@@ -171,6 +170,101 @@ pub(crate) fn emit_units(module: &PirModule) -> Result<NativeUnits, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn score_units(helper: &str, values: &str) -> NativeUnits {
+        let src = format!(
+            r"
+{helper}
+fn total(n: int): int {{
+    let values = {values}
+    let mut score = 0
+    for i in 0..n {{
+        score += n + weight(i)
+    }}
+    return score + len(values)
+}}
+print(total(4))
+"
+        );
+        let parsed = prpl_syntax::parse(&src, "score.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let checked = prpl_check::check_program(&parsed.program, "score.prpl");
+        assert!(checked.diags.is_empty(), "{:?}", checked.diags);
+        let pir = prpl_pir::lower_program(&parsed.program, &checked);
+        emit_units(&pir).unwrap()
+    }
+
+    fn assert_local_weight(units: &NativeUnits) {
+        assert!(units.functions.is_empty());
+        assert!(
+            units
+                .entry
+                .contains("static inline int64_t prpl_ufn_weight(int64_t prpl_uv_x) {")
+        );
+    }
+
+    fn assert_separate_weight(units: &NativeUnits) {
+        let (_, source) = units
+            .functions
+            .iter()
+            .find(|(name, _)| name == "weight")
+            .expect("independent weight unit");
+        assert!(source.contains("int64_t prpl_ufn_weight(int64_t prpl_uv_x) {"));
+        assert!(
+            !units
+                .entry
+                .contains("static inline int64_t prpl_ufn_weight(")
+        );
+    }
+
+    #[test]
+    fn loop_leaf_budget_counts_returns_inside_branches() {
+        // One binding, five branches with returns, and the final return total twelve.
+        let boundary = r"
+fn weight(x: int): int {
+    let y = x + 1
+    if y == 1 { return 3 }
+    if y == 2 { return 5 }
+    if y == 3 { return 8 }
+    if y == 4 { return 13 }
+    if y == 5 { return 21 }
+    return y
+}
+";
+        assert_local_weight(&score_units(boundary, "fill(n, 1)"));
+        let larger = boundary.replace("return 21", "let bonus = y + 16\n        return bonus");
+        assert_separate_weight(&score_units(&larger, "fill(n, 1)"));
+    }
+
+    #[test]
+    fn nested_writes_and_imports_keep_loop_helpers_independent() {
+        let write = r"
+fn weight(x: int): int {
+    let mut y = x
+    if x < 2 { y += 1 }
+    return y
+}
+";
+        assert_separate_weight(&score_units(write, "fill(n, 1)"));
+        let imports = r"
+fn adjust(x: int): int { return x + 1 }
+fn weight(x: int): int { return adjust(x) }
+";
+        let units = score_units(imports, "fill(n, 1)");
+        assert_separate_weight(&units);
+        assert!(units.functions.iter().any(|(name, _)| name == "adjust"));
+    }
+
+    #[test]
+    fn only_a_scalar_loop_caller_groups_a_nested_arithmetic_call() {
+        let helper = "fn weight(x: int): int { return x + 1 }";
+        let boxed = score_units(helper, "[`low`, `high`]");
+        assert!(!boxed.entry.contains("prpl_ufn_total("));
+        assert_separate_weight(&boxed);
+        let unboxed = score_units(helper, "[1, 2]");
+        assert!(unboxed.entry.contains("prpl_ufn_total("));
+        assert_local_weight(&unboxed);
+    }
 
     #[test]
     fn loop_leaf_is_local_unless_an_independent_unit_imports_it() {

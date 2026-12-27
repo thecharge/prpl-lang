@@ -338,11 +338,9 @@ pub fn audit_wasi_imports(
 }
 
 impl LlvmOptConfig {
-    fn add_release_flags(&self, flags: &mut Vec<String>) {
+    fn add_release_flags(&self, flags: &mut Vec<String>, host_os: &str) {
         let static_musl = self.simd_isa != SimdIsa::Auto;
-        if !self.opt_level_3
-            || self.pgo_generate.is_some()
-            || !(cfg!(target_os = "linux") || static_musl)
+        if !self.opt_level_3 || self.pgo_generate.is_some() || !(host_os == "linux" || static_musl)
         {
             return;
         }
@@ -377,7 +375,7 @@ impl LlvmOptConfig {
             flags.push("-static".to_owned());
         }
         flags.push(if self.opt_level_3 { "-O3" } else { "-O2" }.to_owned());
-        self.add_release_flags(&mut flags);
+        self.add_release_flags(&mut flags, std::env::consts::OS);
         if self.lto {
             flags.push("-flto".to_owned());
         }
@@ -513,4 +511,48 @@ fn hex_sha256(bytes: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(bytes);
     format!("{:x}", h.finalize())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LlvmOptConfig, SimdIsa};
+
+    #[test]
+    fn release_flags_follow_the_target_even_when_cross_compiling() {
+        let cases = [
+            ("linux", SimdIsa::Auto, true, false),
+            ("macos", SimdIsa::Auto, false, false),
+            ("windows", SimdIsa::Auto, false, false),
+            ("macos", SimdIsa::ArmNeon, true, true),
+            ("windows", SimdIsa::Avx2, true, true),
+        ];
+        for (host, simd_isa, strip, omit_unwind) in cases {
+            let config = LlvmOptConfig {
+                simd_isa,
+                ..LlvmOptConfig::default()
+            };
+            let mut flags = Vec::new();
+            config.add_release_flags(&mut flags, host);
+            for expected in [
+                "-g0",
+                "-ffunction-sections",
+                "-fdata-sections",
+                "-Wl,--gc-sections",
+                "-Wl,-s",
+            ] {
+                assert_eq!(
+                    flags.iter().any(|flag| flag == expected),
+                    strip,
+                    "{host} {simd_isa:?} {expected}"
+                );
+            }
+            for expected in ["-fno-asynchronous-unwind-tables", "-fno-unwind-tables"] {
+                assert_eq!(
+                    flags.iter().any(|flag| flag == expected),
+                    omit_unwind,
+                    "{host} {simd_isa:?} {expected}"
+                );
+            }
+        }
+    }
 }

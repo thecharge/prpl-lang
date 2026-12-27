@@ -24,10 +24,18 @@ fn compiler_digest() -> &'static str {
 
 /// Bind an emitted LLVM source and its flags to both the PRPL and Zig compilers.
 pub fn llvm_key(source: &str, flags: &[String], compiler: &Path) -> Option<String> {
-    cache_dir()?;
+    cache_dir().and_then(|_| llvm_output_key(source, flags, compiler, compiler_digest()))
+}
+
+fn llvm_output_key(
+    source: &str,
+    flags: &[String],
+    compiler: &Path,
+    digest: &str,
+) -> Option<String> {
     let mut hash = Sha256::new();
     hash.update(b"prpl-llvm-cas-v2");
-    hash.update(compiler_digest());
+    hash.update(digest);
     for flag in flags {
         hash.update(flag.as_bytes());
         hash.update([0]);
@@ -255,6 +263,25 @@ mod tests {
         );
         let target = std::env::temp_dir();
         assert_eq!(output_directory(&target.join("program")), target);
+    }
+
+    #[test]
+    fn llvm_keys_include_exact_flag_boundaries_source_and_both_compilers() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let compiler = temp.path().join("zig");
+        let flags = ["-O3".to_owned(), "-s".to_owned()];
+        let key = |source, args: &[String], cli| llvm_output_key(source, args, &compiler, cli);
+        assert!(key("body", &flags, "abc").is_none());
+        fs::write(&compiler, b"compiler")?;
+        let expected = Sha256::digest(b"prpl-llvm-cas-v2abc-O3\0-s\0\0body");
+        let first = key("body", &flags, "abc");
+        assert_eq!(first, Some(tool_key(&format!("{expected:x}"), &compiler)?));
+        assert_ne!(first, key("body", &flags, "def"));
+        assert_ne!(first, key("body", &["-O3-s".to_owned()], "abc"));
+        assert_ne!(first, key("edited", &flags, "abc"));
+        fs::write(&compiler, b"replacement compiler")?;
+        assert_ne!(first, key("body", &flags, "abc"));
+        Ok(())
     }
 
     #[test]

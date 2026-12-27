@@ -1310,6 +1310,7 @@ dependencies = [
  "prpl-backend",
  "prpl-backend-c11",
  "prpl-check",
+ "prpl-constants",
  "prpl-diag",
  "prpl-opt",
  "prpl-pir",

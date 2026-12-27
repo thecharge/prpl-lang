@@ -30,6 +30,10 @@ const EMBEDDED_KB_JSON: &str = include_str!("../../../docs/kb.json");
 
 impl Default for LspServer {
     fn default() -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
+        let compiler = prpl_query::current_exe_sha256();
+        #[cfg(target_arch = "wasm32")]
+        let compiler = env!("CARGO_PKG_VERSION");
         Self {
             docs: BTreeMap::new(),
             versions: BTreeMap::new(),
@@ -37,7 +41,7 @@ impl Default for LspServer {
             spelling: crate::spelling::Workspace::default(),
             spell_issues: BTreeMap::new(),
             kb: parse_kb_json(EMBEDDED_KB_JSON),
-            query_db: prpl_query::QueryDb::new(env!("CARGO_PKG_VERSION")),
+            query_db: prpl_query::QueryDb::new(compiler),
             level: 2,
             shutdown_requested: false,
         }
@@ -267,35 +271,43 @@ impl LspServer {
             .collect()
     }
 
-    fn analyze_buffer(&mut self, uri: &str, text: &str) -> Vec<Value> {
-        let issues = self.spelling.issues(uri, text);
-        let siblings = self.spelling.scope(&self.docs, uri);
-        let input_key = prpl_query::QueryDb::digest_bytes(
-            format!(
-                "{}:{}:{}:{}",
-                self.level,
-                issues.len(),
-                self.docs.len(),
-                text
-            )
-            .as_bytes(),
-        );
-        let mut computed: Option<(Vec<Diagnostic>, Vec<Value>)> = None;
-        let (bytes, status) = self.query_db.eval("lsp_check", uri, &input_key, 1, || {
-            let (diags, lsp_diags) =
-                analyze_with_spelling(uri, text, self.level, &issues, siblings);
-            let serialized = serde_json::to_vec(&lsp_diags).unwrap_or_default();
-            computed = Some((diags, lsp_diags));
+    fn check_buffer(
+        &mut self,
+        uri: &str,
+        text: &str,
+        issues: &[prpl_spell::SpellIssue],
+        setting: Option<&str>,
+    ) -> (Vec<Diagnostic>, Vec<Value>) {
+        let scope = self.spelling.scope(&self.docs, uri);
+        let input = crate::features::prepare_document(uri, text, scope);
+        let check = || analyze_with_spelling(uri, text, self.level, issues, &input);
+        if setting == Some("1") {
+            return check();
+        }
+        // Changes to a dependency, spelling dictionary or manifest can leave the
+        // current document and even the number of open files and issues unchanged.
+        let Ok(key) = serde_json::to_vec(&(self.level, text, issues, &input)) else {
+            return check();
+        };
+        let digest = prpl_query::QueryDb::digest_bytes(&key);
+        let mut computed = None;
+        let (bytes, _) = self.query_db.eval("lsp_check", uri, &digest, 1, || {
+            let result = check();
+            let serialized = serde_json::to_vec(&result).unwrap_or_default();
+            computed = Some(result);
             serialized
         });
-        let lsp_diags = if let Some((diags, lsp_diags)) = computed {
-            self.diags.insert(uri.to_owned(), diags);
-            lsp_diags
-        } else if status == prpl_query::QueryStatus::GreenHit {
-            serde_json::from_slice(&bytes).unwrap_or_default()
-        } else {
-            Vec::new()
-        };
+        // Reopening a closed document also needs its structured quick-fix data.
+        computed
+            .or_else(|| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_else(check)
+    }
+
+    fn analyze_buffer(&mut self, uri: &str, text: &str) -> Vec<Value> {
+        let issues = self.spelling.issues(uri, text);
+        let setting = std::env::var(prpl_constants::env::NO_CACHE).ok();
+        let (diags, lsp_diags) = self.check_buffer(uri, text, &issues, setting.as_deref());
+        self.diags.insert(uri.to_owned(), diags);
         self.spell_issues.insert(uri.to_owned(), issues);
         let mut params = json!({ "uri": uri, "diagnostics": lsp_diags });
         if let Some(version) = self.versions.get(uri) {
@@ -536,6 +548,26 @@ mod document_version_tests {
         assert_eq!(params["uri"], URI);
         assert!(params["diagnostics"].is_array());
         assert_eq!(params.get("version").cloned(), version.map(Value::from));
+    }
+
+    #[test]
+    fn query_reuses_identical_inputs_and_bypasses_only_on_one() {
+        let mut server = LspServer::default();
+        let text = "// performace performace\n";
+        let issues = server.spelling.issues(URI, text);
+        assert_eq!(issues.len(), 2);
+        let first = server.check_buffer(URI, text, &issues[..1], None);
+        assert_eq!(first.1[0]["range"]["start"]["character"], 3);
+        for setting in [Some(""), Some("0")] {
+            assert_eq!(server.check_buffer(URI, text, &issues[..1], setting), first);
+        }
+        let second = server.check_buffer(URI, text, &issues[1..], Some("1"));
+        assert_eq!(second.1[0]["range"]["start"]["character"], 14);
+        assert_eq!(server.hypergraph().edge_count(), 3);
+        assert_eq!(server.check_buffer(URI, text, &issues[..1], None), first);
+        assert_eq!(server.hypergraph().edges_for_key("status:hit").len(), 3);
+        assert_eq!(server.check_buffer(URI, text, &issues[1..], None), second);
+        assert_eq!(server.hypergraph().edges_for_key("status:miss").len(), 2);
     }
 
     #[test]

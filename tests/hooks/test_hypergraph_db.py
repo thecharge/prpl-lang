@@ -21,6 +21,21 @@ class HypergraphGateTests(unittest.TestCase):
         self.conn.close()
         self.tmp.cleanup()
 
+    def test_full_report_counts_include_findings_past_display_limits(self):
+        for i in range(52):
+            path = f"file:example_{i}.prpl"
+            for category in ("idx:lint", "idx:security"):
+                hg.add_hyperedge(self.conn, [category, "lang:prpl", "rule:test", path, "line:1"])
+            hg.add_hyperedge(self.conn, ["idx:env_read", path])
+        report = hg.build_unified_gates(self.conn)
+        for key in ("lint_findings", "security_findings"):
+            self.assertEqual(len({row["file"] for row in report[key]}), 52)
+        self.assertEqual(len(report["unreviewed_env_files"]), 52)
+        hg.add_hyperedge(self.conn, ["idx:reviewed_reader", "file:example_51.prpl"])
+        after = hg.build_unified_gates(self.conn)
+        self.assertEqual(len(after["unreviewed_env_files"]), 51)
+        self.assertNotIn("file:example_51.prpl", after["unreviewed_env_files"])
+
     def test_exact_three_table_uuid_schema_with_zero_extra_columns(self):
         tables = {
             r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()

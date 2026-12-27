@@ -26,6 +26,61 @@ fn project(app: &str, child: &str) -> LspServer {
     snapshot(app, child, true)
 }
 
+#[test]
+fn cache_setting_preserves_manifest_repairs_and_quick_fixes() {
+    const CASE: &str = "PRPL_TEST_LSP_CACHE_SETTING";
+    if let Ok(case) = std::env::var(CASE) {
+        let mut server = project(GRANTED, GRANTED);
+        assert!(errors(&open(&mut server, APP, SOURCE), APP).is_empty());
+        assert_origin(&open(&mut server, CHILD, INVALID), CHILD);
+        assert!(errors(&open(&mut server, CHILD, GRANTED), APP).is_empty());
+
+        let uri = "untitled:fix.prpl";
+        let text = "let count = 0\ncount += 1\n";
+        let first = open(&mut server, uri, text);
+        assert_eq!(errors(&first, uri)[0]["code"], "E003");
+        server.handle_message(&json!({
+            "method":"textDocument/didClose", "params":{"textDocument":{"uri": uri}}
+        }));
+        assert_eq!(open(&mut server, uri, text), first);
+        let actions = server.handle_message(&json!({
+            "method":"textDocument/codeAction", "id":1, "params":{"textDocument":{"uri":uri}}
+        }));
+        let edit = &actions[0]["result"][0]["edit"]["changes"][uri][0];
+        assert_eq!(edit["newText"], "let mut count");
+        let graph = server.hypergraph();
+        if case == "1" {
+            assert_eq!(graph.edge_count(), 0);
+        } else {
+            assert_eq!(graph.edges_for_key("status:hit").len(), 1);
+            assert!(!graph.edges_for_key("pass:lsp_check").is_empty());
+        }
+        return;
+    }
+
+    // Isolate the actual environment override from concurrent server tests.
+    for setting in [None, Some(""), Some("0"), Some("1")] {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args([
+                "--exact",
+                "cache_setting_preserves_manifest_repairs_and_quick_fixes",
+            ])
+            .env(CASE, setting.unwrap_or("unset"))
+            .env_remove("PRPL_NO_CACHE");
+        if let Some(value) = setting {
+            child.env("PRPL_NO_CACHE", value);
+        }
+        let output = child.output().unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{setting:?}: {stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
 fn snapshot(app: &str, child: &str, workspace: bool) -> LspServer {
     let mut server = LspServer::default();
     let mut files = json!({

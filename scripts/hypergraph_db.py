@@ -400,13 +400,13 @@ def build_unified_gates(conn):
         "total_edges": conn.execute("SELECT COUNT(*) FROM edges").fetchone()[0],
         "languages": [{"lang": l, "files": c, "lines": s} for l, c, s in langs],
         "surfaces": [{"surface": s, "edges": c, "samples": sm, "seconds": sec} for s, c, sm, sec in surfaces],
-        "lint_findings": [{"lang": l, "rule": r, "file": f, "line": ln} for l, r, f, ln, _, _ in query_by_node(conn, "idx:lint", [1, 2, 3, 4], 50)],
+        "lint_findings": [{"lang": l, "rule": r, "file": f, "line": ln} for l, r, f, ln, _, _ in query_by_node(conn, "idx:lint", [1, 2, 3, 4])],
         "complexity_over_15": len(query_by_node(conn, "cc_bucket:over_15", [3, 4])),
         "fn_over_80_lines": len(query_by_node(conn, "fnlen_bucket:over_80", [3, 4])),
         "files_over_1000_lines": len(query_by_node(conn, "loc_bucket:over_1000", [2, 3])),
         "prose_over_20_words": len(query_by_node(conn, "prose_bucket:over_20", [1, 2])),
-        "security_findings": [{"lang": l, "rule": r, "file": f, "line": ln} for l, r, f, ln, _, _ in query_by_node(conn, "idx:security", [1, 2, 3, 4], 50)],
-        "unreviewed_env_files": query_unreviewed_env_reads(conn)[:30],
+        "security_findings": [{"lang": l, "rule": r, "file": f, "line": ln} for l, r, f, ln, _, _ in query_by_node(conn, "idx:security", [1, 2, 3, 4])],
+        "unreviewed_env_files": query_unreviewed_env_reads(conn),
         "stride_controls": len(query_by_node(conn, "idx:stride", [1, 2])),
         "formal_by_solver": [
             {"solver": s, "polarity": p, "obligations": c}

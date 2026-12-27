@@ -2127,5 +2127,11 @@ Record measurements and failures in [recovery evidence](alpha86-recovery.md). Ke
 - [x] 54.18 Restore a verified single-unit C11 Zig cache hit before staging sources. Verify that a different valid program misses and preserves the previous output if scratch storage is unavailable.
 - [x] 54.19 Extend scalar loop helper grouping to bounded branching bodies. Check cache invalidation, alias safety, backend parity and W2 on both variants.
 - [x] 54.20 Repeat the release evidence, browser and graph checks after package policy and text slice corrections. Validate reviewed page hashes and the Pages dry run.
-- [ ] 54.21 Investigate W5 formatting and launch costs in both modes. Keep both package policies in force. Recheck dynamic payloads, size, rank and latency with any changes.
+- [x] 54.21 Investigate W5 formatting and launch costs in both modes. Keep both package policies in force. Recheck dynamic payloads, size, rank and latency with any changes.
 - [ ] 54.22 Resolve the remaining baseline cold build differences for W1, W4 and W6 and the W3 rebuild difference. Keep the existing harness and record independent results.
+- [x] 54.23 Register the W1 timestamp case and require the declaration inventory and parser to agree.
+- [x] 54.24 Bind proof cache keys to every lowered query and model name. Test renamed inputs, changed assertions, disablement and reversion.
+- [x] 54.25 Repair stale LSP diagnostics and edits for dependency and package changes. Verify new and reopened documents, both cache modes and browser WASM.
+- [x] 54.26 Report complete SQLite finding counts and test past the old limits. Reap failed drivers and retain their diagnostics, including failed writes and linked databases.
+- [ ] 54.27 Strengthen C11, LLVM, query and optimizer tests for missed mutations. Repeat full qualification and preserve disqualifying results.
+- [ ] 54.28 Rebuild and remeasure after the proof and editor corrections. Restore the release checklist only after the new candidate passes every applicable check.

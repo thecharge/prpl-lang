@@ -70,16 +70,18 @@ pub fn analyze_document_at_level(
     level: u8,
 ) -> (Vec<Diagnostic>, Vec<Value>) {
     let issues = crate::spelling::Workspace::default().issues(uri, text);
-    analyze_with_spelling(uri, text, level, &issues, crate::project::Scope::default())
+    let input = prepare_document(uri, text, crate::project::Scope::default());
+    analyze_with_spelling(uri, text, level, &issues, &input)
 }
 
-pub(crate) fn analyze_with_spelling(
-    uri: &str,
-    text: &str,
-    level: u8,
-    issues: &[prpl_spell::SpellIssue],
-    scope: crate::project::Scope,
-) -> (Vec<Diagnostic>, Vec<Value>) {
+/// The linked program and errors include the effects of dependency and manifest edits.
+#[derive(serde::Serialize)]
+pub(crate) struct CheckInput {
+    program: Option<prpl_syntax::ast::Program>,
+    diags: Vec<Diagnostic>,
+}
+
+pub(crate) fn prepare_document(uri: &str, text: &str, scope: crate::project::Scope) -> CheckInput {
     if let Some(path) = crate::spelling::file_path(uri)
         && crate::project::is_manifest(&path)
     {
@@ -88,27 +90,38 @@ pub(crate) fn analyze_with_spelling(
             .map(|error| *error)
             .into_iter()
             .collect();
-        return format_diagnostics(uri, text, errors, &[]);
+        return CheckInput {
+            program: None,
+            diags: errors,
+        };
     }
     let mut parsed = parse(text, uri);
     parsed.diags.extend(scope.link(&mut parsed.program));
-    let mut diags = parsed.diags;
+    CheckInput {
+        program: Some(parsed.program),
+        diags: parsed.diags,
+    }
+}
+
+pub(crate) fn analyze_with_spelling(
+    uri: &str,
+    text: &str,
+    level: u8,
+    issues: &[prpl_spell::SpellIssue],
+    input: &CheckInput,
+) -> (Vec<Diagnostic>, Vec<Value>) {
+    let mut diags = input.diags.clone();
+    let Some(program) = &input.program else {
+        return format_diagnostics(uri, text, diags, &[]);
+    };
     if diags.is_empty() {
-        diags.extend(check_program_with_soundness(&parsed.program, uri).diags);
-        diags.extend(check_level_gates(&parsed.program, level, uri));
-        let (_, sec) = check_compliance_with_policy(
-            &parsed.program,
-            &ComplianceConfig::for_level(level),
-            level,
-            uri,
-        );
+        diags.extend(check_program_with_soundness(program, uri).diags);
+        diags.extend(check_level_gates(program, level, uri));
+        let (_, sec) =
+            check_compliance_with_policy(program, &ComplianceConfig::for_level(level), level, uri);
         diags.extend(sec);
-        let mem = check_memory_boundaries(
-            &parsed.program,
-            &ClusterConfig::default(),
-            &BTreeMap::new(),
-            uri,
-        );
+        let mem =
+            check_memory_boundaries(program, &ClusterConfig::default(), &BTreeMap::new(), uri);
         diags.extend(mem.diags);
         let last = text.split('\n').count();
         diags.retain(|d| d.line <= last && d.span.is_none_or(|span| span.end <= text.len()));

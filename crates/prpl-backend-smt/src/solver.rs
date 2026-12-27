@@ -7,6 +7,7 @@ use prpl_syntax::ast::Program;
 use serde::{Deserialize, Serialize};
 use std::io::Write as _;
 use std::process::Stdio;
+use std::sync::{Mutex, OnceLock};
 use z3::ast::{BV, Bool, Float};
 use z3::{Model, SatResult, Solver};
 
@@ -103,17 +104,25 @@ pub fn prove_program(program: &Program) -> Vec<ProveOutcome> {
     prove_pir_module(&prpl_pir::lower_program(program, &checked))
 }
 
+static SMT_CACHE: OnceLock<Mutex<prpl_query::QueryDb>> = OnceLock::new();
+
 /// Discharge each reachable fault and the assertion with vendored Z3 (with red-green `prpl-query` caching).
 pub fn prove_obligation_with_z3(ob: &SmtObligation) -> ProveOutcome {
-    use std::sync::{Mutex, OnceLock};
-    static SMT_CACHE: OnceLock<Mutex<prpl_query::QueryDb>> = OnceLock::new();
+    let setting = std::env::var(prpl_constants::env::NO_CACHE).ok();
+    prove_z3_cached(ob, setting.as_deref(), &SMT_CACHE, |body| {
+        run_z3_body(body, &ob.vars)
+    })
+}
 
-    let no_cache = std::env::var(prpl_constants::env::NO_CACHE).ok().as_deref() == Some("1");
+fn prove_z3_cached(
+    ob: &SmtObligation,
+    setting: Option<&str>,
+    cache: &OnceLock<Mutex<prpl_query::QueryDb>>,
+    check: impl Fn(&str) -> Result<Verdict, String>,
+) -> ProveOutcome {
+    let no_cache = setting == Some("1");
     let solve = || {
-        discharge(ob, SolverKind::VendoredZ3, |body| {
-            run_z3_body(body, &ob.vars)
-        })
-        .unwrap_or_else(|error| {
+        discharge(ob, SolverKind::VendoredZ3, &check).unwrap_or_else(|error| {
             outcome(
                 ob,
                 SolverKind::VendoredZ3,
@@ -125,11 +134,14 @@ pub fn prove_obligation_with_z3(ob: &SmtObligation) -> ProveOutcome {
     if no_cache || ob.smt2.is_empty() {
         return solve();
     }
-    let db_lock = SMT_CACHE
+    // The standalone query omits model display names and individual discharge queries.
+    // Bind both the proof and its diagnostics to the complete lowered obligation.
+    let Ok(input) = serde_json::to_vec(ob) else {
+        return solve();
+    };
+    let key = prpl_query::QueryDb::digest_bytes(&input);
+    let db_lock = cache
         .get_or_init(|| Mutex::new(prpl_query::QueryDb::new(prpl_query::current_exe_sha256())));
-    let key = prpl_query::QueryDb::digest_bytes(
-        format!("{}:{}:{}", ob.name, ob.line, ob.smt2).as_bytes(),
-    );
     let started = std::time::Instant::now();
     if let Ok(mut db) = db_lock.lock() {
         let (bytes, _) = prpl_query::pipeline::eval_smt_obligation(
@@ -462,6 +474,98 @@ fn trim_to_20_words(msg: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn proof_cache_observes_hits_bypass_edits_and_missing_scripts() {
+        let parsed = prpl_syntax::parse("prove `cache policy` { assert(true) }", "cache.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let proofs = crate::lower_program_proofs(&parsed.program);
+        let first = &proofs[0];
+        let db = OnceLock::from(Mutex::new(prpl_query::QueryDb::new("test-compiler")));
+        let calls = std::cell::Cell::new(0);
+        let prove = |ob: &SmtObligation, setting: Option<&str>, total| {
+            let result = prove_z3_cached(ob, setting, &db, |body| {
+                calls.set(calls.get() + 1);
+                run_z3_body(body, &ob.vars)
+            });
+            assert_eq!(calls.get(), total);
+            result
+        };
+
+        let expected = prove(first, None, 1);
+        assert!(expected.proved);
+        for setting in [None, Some(""), Some("0")] {
+            assert_eq!(prove(first, setting, 1), expected);
+        }
+
+        // A disabled cache must neither read a hit nor replace it on a miss.
+        assert_eq!(prove(first, Some("1"), 2), expected);
+        let mut edited = first.clone();
+        edited.assertion_check_smt2 = "(assert true)\n".into();
+        let failure = prove(&edited, Some("1"), 3);
+        assert_eq!(failure.status, ProofStatus::Counterexample);
+        assert_eq!(prove(first, None, 3), expected);
+
+        // A changed discharge body must invalidate the verdict even with the same script.
+        assert_eq!(prove(&edited, None, 4), failure);
+        assert_eq!(prove(first, None, 5), expected);
+        let mut missing = first.clone();
+        missing.smt2.clear();
+        for count in [6, 7] {
+            assert!(prove(&missing, None, count).proved);
+        }
+        assert_eq!(prove(first, None, 7), expected);
+    }
+
+    #[test]
+    fn cache_tracks_renamed_inputs() {
+        const CASE: &str = "PRPL_TEST_PROOF_CACHE_SETTING";
+        if let Ok(case) = std::env::var(CASE) {
+            // Each worker has its own process cache and reads the real environment.
+            assert!(SMT_CACHE.get().is_none());
+            let mut previous = None;
+            for binding in ["sender", "receiver", "sender"] {
+                let source = format!(
+                    "prove `renamed input` {{\nlet {binding}: int = any()\nassert({binding} != 739)\n}}"
+                );
+                let parsed = prpl_syntax::parse(&source, "rename.prpl");
+                assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+                let outcomes = prove_program(&parsed.program);
+                assert_eq!(SMT_CACHE.get().is_some(), case != "1");
+                assert_eq!(outcomes.len(), 1);
+                let result = &outcomes[0];
+                assert_eq!(result.status, ProofStatus::Counterexample);
+                assert!(!result.proved);
+                let detail = result.counterexample.as_deref().unwrap();
+                assert!(detail.contains(&format!("{binding} = 739")), "{detail}");
+                // Lowered solver symbols depend on input order, not source names.
+                let key = (&result.name, result.line, &result.smt2);
+                if let Some((name, line, script)) = &previous {
+                    assert_eq!(key, (name, *line, script));
+                }
+                previous = Some((result.name.clone(), result.line, result.smt2.clone()));
+            }
+            return;
+        }
+        for setting in [None, Some(""), Some("0"), Some("1")] {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
+                .args(["--exact", "solver::tests::cache_tracks_renamed_inputs"])
+                .env(CASE, setting.unwrap_or("unset"))
+                .env_remove(prpl_constants::env::NO_CACHE);
+            if let Some(value) = setting {
+                child.env(prpl_constants::env::NO_CACHE, value);
+            }
+            let output = child.output().unwrap();
+            assert!(
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+                "{setting:?}: {}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
 
     #[test]
     fn smt_float_and_bits_decoders_handle_all_ieee754_forms() {

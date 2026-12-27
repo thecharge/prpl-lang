@@ -473,3 +473,169 @@ fn main() {
         "expected UnaryOp::Neg on literal to be eliminated: {rendered}"
     );
 }
+
+fn folded_body(body: &str) -> (Vec<PirStmt>, prpl_opt::OptReport) {
+    let src = format!("fn sample(x: int, raw: text): int {{\n{body}\n}}");
+    let parsed = parse(&src, "fold.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let checked = check_program(&parsed.program, "fold.prpl");
+    assert!(checked.diags.is_empty(), "{:?}", checked.diags);
+    let pir = lower_program(&parsed.program, &checked);
+    let (mut optimized, report) = optimize_pir(&pir).expect("valid optimized PIR");
+    (optimized.functions.remove(0).body, report)
+}
+
+#[test]
+fn folding_updates_both_sides_of_indexed_writes_and_both_parts_of_iteration() {
+    let (body, report) = folded_body(
+        "let mut values = [0]
+         values[1 - 1] = 4 + 5
+         for n in [2 + 3] { values[0] += 6 + 7 }
+         return values[0]",
+    );
+    let [
+        _,
+        PirStmt::AssignTarget {
+            target: PirExpr::Index { index, .. },
+            value: PirExpr::Int(9),
+            ..
+        },
+        PirStmt::ForEach {
+            iter: PirExpr::List { items, .. },
+            body: inner,
+            ..
+        },
+        _,
+    ] = body.as_slice()
+    else {
+        panic!("missing folded assignment or iteration: {body:?}");
+    };
+    assert!(matches!(**index, PirExpr::Int(0)));
+    assert!(matches!(items.as_slice(), [(false, PirExpr::Int(5))]));
+    assert!(matches!(
+        inner.as_slice(),
+        [PirStmt::AssignTarget {
+            value: PirExpr::Int(13),
+            ..
+        }]
+    ));
+    assert_eq!(report.constants_folded, 4);
+}
+
+#[test]
+fn folding_visits_method_receivers_and_indexed_values() {
+    let (body, report) = folded_body(
+        "let found = [1 + 2].contains(x)
+         return [3 + 4][2 - 2]",
+    );
+    let [
+        PirStmt::Let {
+            value: PirExpr::MethodCall { receiver, .. },
+            ..
+        },
+        PirStmt::Return(Some(PirExpr::Index { base, index, .. })),
+    ] = body.as_slice()
+    else {
+        panic!("missing nested expression: {body:?}");
+    };
+    for (expr, expected) in [(receiver, 3), (base, 7)] {
+        let PirExpr::List { items, .. } = expr.as_ref() else {
+            panic!("expected a list")
+        };
+        assert!(matches!(items.as_slice(), [(false, PirExpr::Int(v))] if *v == expected));
+    }
+    assert!(matches!(**index, PirExpr::Int(0)));
+    assert_eq!(report.constants_folded, 3);
+}
+
+#[test]
+fn folding_visits_fallbacks_and_all_ternary_operands() {
+    let (body, report) = folded_body(
+        "let fallback = raw as int or (4 + 5)
+         return (2 == 2) ? 5 + 6 : 6 + 7",
+    );
+    let [
+        PirStmt::Let {
+            value: PirExpr::OrElse { fallback, .. },
+            ..
+        },
+        PirStmt::Return(Some(PirExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        })),
+    ] = body.as_slice()
+    else {
+        panic!("missing fallback or ternary: {body:?}");
+    };
+    assert!(matches!(**fallback, PirExpr::Int(9)));
+    assert!(matches!(**cond, PirExpr::Bool(true)));
+    assert!(matches!(**then_expr, PirExpr::Int(11)));
+    assert!(matches!(**else_expr, PirExpr::Int(13)));
+    assert_eq!(report.constants_folded, 4);
+}
+
+#[test]
+fn folding_prunes_only_known_branches_and_preserves_local_scope() {
+    for (condition, selected) in [("true", 1), ("false", 2)] {
+        let (body, report) = folded_body(&format!(
+            "if {condition} {{ return 1 }} else {{ return 2 }}"
+        ));
+        assert!(
+            matches!(body.as_slice(), [PirStmt::Return(Some(PirExpr::Int(v)))] if *v == selected)
+        );
+        assert_eq!(report.dead_branches_pruned, 1);
+    }
+    for condition in ["true", "false", "x > 0"] {
+        let (body, report) = folded_body(&format!(
+            "if {condition} {{\nlet a = 1\nreturn a\n}} else {{\nlet b = 2\nreturn b\n}}"
+        ));
+        let [
+            PirStmt::If {
+                then_body,
+                else_body,
+                ..
+            },
+        ] = body.as_slice()
+        else {
+            panic!("local binding escaped the chosen branch: {body:?}");
+        };
+        assert_eq!(then_body.len(), if condition == "false" { 0 } else { 2 });
+        assert_eq!(else_body.len(), if condition == "true" { 0 } else { 2 });
+        assert_eq!(
+            report.dead_branches_pruned,
+            usize::from(condition != "x > 0")
+        );
+    }
+}
+
+#[test]
+fn folding_left_identities_only_removes_the_neutral_operator() {
+    for (expr, op, literal) in [
+        ("0 + x", None, 0),
+        ("0 - x", Some(BinOp::Sub), 0),
+        ("1 * x", None, 1),
+        ("1 + x", Some(BinOp::Add), 1),
+    ] {
+        let (body, report) = folded_body(&format!("return {expr}"));
+        assert_eq!(report.constants_folded, usize::from(op.is_none()), "{expr}");
+        let [PirStmt::Return(Some(value))] = body.as_slice() else {
+            panic!("missing return")
+        };
+        let variable = if let Some(expected) = op {
+            let PirExpr::Binary {
+                op, left, right, ..
+            } = value
+            else {
+                panic!("lost {expr}")
+            };
+            assert_eq!(*op, expected);
+            assert!(matches!(**left, PirExpr::Int(v) if v == literal));
+            right.as_ref()
+        } else {
+            value
+        };
+        assert!(matches!(variable, PirExpr::Var(name, Ty::Int) if name == "x"));
+    }
+}

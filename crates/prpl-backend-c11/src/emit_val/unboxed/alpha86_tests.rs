@@ -319,3 +319,24 @@ fn main() { print(counter(0)) }",
     assert!(c.contains("pv_resolve_idx(prpl_uv_j, prpl_uv_xs.len,"));
     assert!(c.contains("prpl_ud_xs[at] = prpl_sub_i64("));
 }
+
+#[test]
+fn float_updates_keep_fractional_values_and_resolve_constant_subscripts_once() {
+    let c = emit_src(
+        r"
+fn counter(j: int): float {
+    let mut xs = fill(8, 0.25)
+    for i in 0..8 { xs[i] += 0.5 }
+    xs[3] -= 0.25
+    return xs[j]
+}
+fn main() { print(counter(3)) }",
+    );
+    assert!(c.contains("prpl_uv_xs.data[prpl_uv_i] += 0.5;"));
+    assert_eq!(
+        c.matches("pv_resolve_idx(INT64_C(3), prpl_uv_xs.len,")
+            .count(),
+        1
+    );
+    assert!(c.contains("prpl_uv_xs.data[at] -= 0.25;"));
+}

@@ -46,9 +46,24 @@ fn receipt(key: &str, digest: &str) -> String {
     format!("{digest}{checksum:x}")
 }
 
+fn owner_only(meta: &fs::Metadata, uid: u32) -> bool {
+    if meta.mode() & 0o077 != 0 {
+        return false;
+    }
+    meta.uid() == uid
+}
+
+fn private_record(meta: &fs::Metadata, uid: u32) -> bool {
+    meta.is_file() && owner_only(meta, uid) && meta.len() == 128
+}
+
+fn private_directory(meta: &fs::Metadata, uid: u32) -> bool {
+    meta.is_dir() && owner_only(meta, uid)
+}
+
 fn read_record(path: &Path, key: &str, uid: u32) -> Option<String> {
     let meta = fs::symlink_metadata(path).ok()?;
-    if !meta.is_file() || meta.uid() != uid || meta.mode() & 0o077 != 0 || meta.len() != 128 {
+    if !private_record(&meta, uid) {
         return None;
     }
     let mut data = String::new();
@@ -69,7 +84,7 @@ fn cached(dir: &Path, image: &Path, measure: impl FnOnce() -> String) -> io::Res
         .create(dir)?;
     let uid = fs::metadata("/proc/self")?.uid();
     let meta = fs::symlink_metadata(dir)?;
-    if !meta.is_dir() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
+    if !private_directory(&meta, uid) {
         return Ok(measure());
     }
     let key = image_key(image)?;
@@ -87,6 +102,110 @@ fn cached(dir: &Path, image: &Path, measure: impl FnOnce() -> String) -> io::Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verify_cache_metadata_before_opening_a_record() -> io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("cli.image");
+        fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o700))?;
+        let dir = temp.path().metadata()?;
+        let uid = dir.uid();
+        assert!(private_directory(&dir, uid));
+        assert!(!private_directory(&dir, uid.wrapping_add(1)));
+        assert!(!private_record(&dir, uid));
+        fs::write(&path, "a".repeat(128))?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        let meta = path.metadata()?;
+        assert!(!private_directory(&meta, uid));
+        assert!(private_record(&meta, uid));
+        assert!(!private_record(&meta, uid.wrapping_add(1)));
+        fs::write(&path, "a".repeat(127))?;
+        assert!(!private_record(&path.metadata()?, uid));
+        Ok(())
+    }
+
+    #[test]
+    fn image_identity_binds_path_and_stat_even_across_hard_links() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let image = temp.path().join("cli");
+        assert_eq!(
+            image_key(&image).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
+        fs::write(&image, b"release")?;
+        let link = temp.path().join("second");
+        fs::hard_link(&image, &link)?;
+        let meta = fs::metadata(&image)?;
+        let expected = Sha256::new()
+            .chain_update(b"prpl-running-image-v1")
+            .chain_update(image.canonicalize()?.as_os_str().as_encoded_bytes())
+            .chain_update(meta.dev().to_le_bytes())
+            .chain_update(meta.ino().to_le_bytes())
+            .chain_update(7u64.to_le_bytes())
+            .chain_update(meta.ctime().to_le_bytes())
+            .chain_update(meta.ctime_nsec().to_le_bytes())
+            .chain_update(meta.mtime().to_le_bytes())
+            .chain_update(meta.mtime_nsec().to_le_bytes())
+            .finalize();
+        assert_eq!(image_key(&image)?, format!("{expected:x}"));
+        assert_ne!(image_key(&image)?, image_key(&link)?);
+        Ok(())
+    }
+
+    #[test]
+    fn records_require_a_private_owner_and_a_complete_hex_digest() -> io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("entry");
+        let digest = "f".repeat(64);
+        let valid = receipt("key", &digest);
+        fs::write(&path, &valid)?;
+        let uid = fs::metadata(&path)?.uid();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        assert_eq!(read_record(&path, "key", uid), Some(digest.clone()));
+        assert_eq!(read_record(&path, "key", uid.wrapping_add(1)), None);
+        assert_eq!(read_record(&path, "other", uid), None);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640))?;
+        assert_eq!(read_record(&path, "key", uid), None);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        for invalid in [
+            vec![255; 128],
+            b"short".to_vec(),
+            receipt("key", &format!("z{}", "f".repeat(63))).into_bytes(),
+            format!("{}é{}", "f".repeat(63), "1".repeat(63)).into_bytes(),
+        ] {
+            fs::write(&path, invalid)?;
+            assert_eq!(read_record(&path, "key", uid), None);
+        }
+        fs::write(&path, valid)?;
+        assert_eq!(read_record(&path, "key", uid), Some(digest));
+        Ok(())
+    }
+
+    #[test]
+    fn unusable_cache_preserves_files_and_retries_measurement() -> io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir()?;
+        let image = temp.path().join("cli");
+        let dir = temp.path().join("cas");
+        let measure = || "1".repeat(64);
+        fs::write(&image, b"release")?;
+        assert!(cached(&image, &image, measure).is_err());
+        assert_eq!(fs::read(&image)?, b"release");
+        assert!(cached(&dir, &temp.path().join("missing"), measure).is_err());
+        let target = dir.join(format!("{}.image", image_key(&image)?));
+        fs::create_dir(&target)?;
+        assert!(cached(&dir, &image, measure).is_err());
+        assert!(target.is_dir());
+        fs::remove_dir(&target)?;
+        assert_eq!(cached(&dir, &image, measure)?, measure());
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o750))?;
+        assert_eq!(cached(&dir, &image, || "2".repeat(64))?, "2".repeat(64));
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
+        assert_eq!(cached(&dir, &image, || unreachable!())?, measure());
+        Ok(())
+    }
 
     #[test]
     fn unchanged_image_hits_edit_and_corruption_remeasure() -> io::Result<()> {

@@ -9,7 +9,7 @@ use prpl_pir::{PirModule, lower_program};
 use prpl_syntax::ast::{BinOp, Expr, Program, ProveDecl, UnaryOp};
 
 /// SMT-LIB2 scalar sort tracked for symbolic variables and counterexample models.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum SmtSort {
     /// 64-bit bit-vector (`int` when `signed == true`, `u64` when `signed == false`).
     Bv64 {
@@ -34,7 +34,7 @@ impl SmtSort {
 }
 
 /// Metadata for a declared symbolic variable in a `prove` block.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SmtVarInfo {
     /// SMT-LIB2 identifier name (e.g. `x` or `a__limbs__0`).
     pub smt_name: String,
@@ -47,7 +47,7 @@ pub struct SmtVarInfo {
 }
 
 /// Lowered SMT-LIB2 obligation scripts for one `prove` block.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SmtObligation {
     /// First unsupported operation, or the proof declaration for block-wide results.
     pub line: usize,
