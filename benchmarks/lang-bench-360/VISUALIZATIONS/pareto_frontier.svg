@@ -31,10 +31,10 @@
 <text x="671.7" y="167.2" fill="#f3f5f6" font-size="11.5" font-weight="500" text-anchor="start">#3 Blood (8.7, 9.0k)</text>
 <circle cx="497.7" cy="210.5" r="10.5" fill="#6f7d86" stroke="#242424" stroke-width="1.5"/>
 <text x="516.2" y="214.5" fill="#f3f5f6" font-size="11.5" font-weight="500" text-anchor="start">#4 C3 (7.9, 7.9k)</text>
-<circle cx="683.2" cy="220.6" r="10.5" fill="#6f7d86" stroke="#242424" stroke-width="1.5"/>
-<text x="701.7" y="224.6" fill="#f3f5f6" font-size="11.5" font-weight="500" text-anchor="start">#5 Zig (7.8, 9.2k)</text>
+<circle cx="683.2" cy="224.0" r="10.5" fill="#6f7d86" stroke="#242424" stroke-width="1.5"/>
+<text x="701.7" y="228.0" fill="#f3f5f6" font-size="11.5" font-weight="500" text-anchor="start">#5 Zig (7.8, 9.2k)</text>
 <circle cx="355.1" cy="240.9" r="9.0" fill="#6f7d86" stroke="#242424" stroke-width="1.5"/>
 <text x="372.1" y="244.9" fill="#f3f5f6" font-size="11.5" font-weight="500" text-anchor="start">#6 Odin (7.5, 6.9k)</text>
-<circle cx="226.7" cy="322.0" r="7.5" fill="#6f7d86" stroke="#242424" stroke-width="1.5"/>
-<text x="242.2" y="326.0" fill="#f3f5f6" font-size="11.5" font-weight="500" text-anchor="start">#7 C (GCC) (6.3, 6.0k)</text>
+<circle cx="226.7" cy="325.3" r="7.5" fill="#6f7d86" stroke="#242424" stroke-width="1.5"/>
+<text x="242.2" y="329.3" fill="#f3f5f6" font-size="11.5" font-weight="500" text-anchor="start">#7 C (GCC) (6.2, 6.0k)</text>
 </svg>
