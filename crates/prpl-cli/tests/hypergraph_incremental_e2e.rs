@@ -308,3 +308,161 @@ fn monorepo_prpl_corpus_ast_dedup_and_dead_code_fidelity() {
     assert_eq!(rep.duplicate_bodies[0].1, vec!["dup_a", "dup_b"]);
     assert_eq!(rep.dead_functions, vec!["unused_dead"]);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn native_caches_track_running_compiler_and_respect_bypass() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let cli = dir.path().join("prpl");
+    std::fs::copy(prpl_bin(), &cli).unwrap();
+    let src = dir.path().join("main.prpl");
+    std::fs::write(&src, "fn main() { print(42) }\n").unwrap();
+    for backend in ["c11", "llvm"] {
+        let root = dir.path().join(backend);
+        let db = root.join("profile.sqlite");
+        let binary = dir.path().join("out");
+        let build = |bypass: bool| {
+            let out = Command::new(&cli)
+                .env("PRPL_CACHE_DIR", &root)
+                .env("PRPL_NO_CACHE", if bypass { "1" } else { "0" })
+                .args(["build", "--backend", backend])
+                .arg(format!("--profile-graph={}", db.display()))
+                .arg(&src)
+                .arg("-o")
+                .arg(&binary)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let run = Command::new(&binary).output().unwrap();
+            assert_eq!(run.stdout, b"42\n");
+        };
+        let entries = || {
+            std::fs::read_dir(root.join("cas"))
+                .unwrap()
+                .filter_map(Result::ok)
+                .filter(|f| f.path().extension().is_some_and(|s| s == "bin"))
+                .count()
+        };
+        build(false);
+        assert!(verify_sqlite_schema_and_uuids(&db).3 >= 2);
+        assert_eq!(entries(), 1);
+        build(false);
+        assert_eq!(entries(), 1);
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&cli)
+            .unwrap()
+            .write_all(b"x")
+            .unwrap();
+        build(true);
+        assert_eq!(entries(), 1);
+        build(false);
+        assert_eq!(entries(), 2);
+    }
+}
+
+#[test]
+fn busy_profile_database_keeps_prior_samples_and_recovers() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("busy.sqlite");
+    let src = dir.path().join("main.prpl");
+    std::fs::write(&src, "fn main() { print(42) }\n").unwrap();
+    let script = r#"
+import sqlite3, sys, subprocess
+cli, db, src = sys.argv[1:]
+def check():
+    subprocess.run([cli, 'check', '--profile-graph=' + db, src], check=True)
+check()
+c = sqlite3.connect(db)
+c.execute("BEGIN IMMEDIATE")
+before = c.execute("SELECT id FROM edges").fetchall()
+assert before
+check()
+c.rollback()
+c.close()
+c = sqlite3.connect(db)
+assert c.execute("SELECT id FROM edges").fetchall() == before
+check()
+assert c.execute("SELECT COUNT(*) FROM edges").fetchone()[0] > len(before)
+"#;
+    let out = Command::new("python3")
+        .args(["-B", "-c", script, prpl_bin()])
+        .arg(&db)
+        .arg(&src)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn profiles_bind_status_case_counts_source_and_compiler_to_each_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = r#"
+from pathlib import Path
+import hashlib, sqlite3, subprocess, sys
+cli = sys.argv[1]
+with open(cli, "rb") as binary:
+    compiler = "compiler:" + hashlib.file_digest(binary, "sha256").hexdigest()
+src = Path("profile.prpl")
+good = "fn main() { print(42) }\ntest `one` { assert(true) }\ntest `two` { assert(1 == 1) }\n"
+src.write_text(good)
+subprocess.run([cli, "check", str(src)], check=True)
+assert not Path("private/hypergraph.sqlite").exists()
+def check(name, args, expected, status="ok", samples=1):
+    db = Path(name + ".sqlite")
+    result = subprocess.run([cli, *args, "--profile-graph=" + str(db), str(src)], capture_output=True)
+    assert (result.returncode == 0) == (status == "ok"), (args, result.stderr)
+    assert db.is_file()
+    c = sqlite3.connect(db)
+    rows = c.execute("""
+        SELECT CAST(n0.key AS TEXT), CAST(n1.key AS TEXT), CAST(n2.key AS TEXT),
+               CAST(n3.key AS TEXT), CAST(n4.key AS TEXT), e.samples, e.total_ns
+        FROM edges e
+        JOIN incidence i0 ON e.id=i0.edge_id AND i0.position=0 JOIN nodes n0 ON i0.node_id=n0.id
+        JOIN incidence i1 ON e.id=i1.edge_id AND i1.position=1 JOIN nodes n1 ON i1.node_id=n1.id
+        JOIN incidence i2 ON e.id=i2.edge_id AND i2.position=2 JOIN nodes n2 ON i2.node_id=n2.id
+        JOIN incidence i3 ON e.id=i3.edge_id AND i3.position=3 JOIN nodes n3 ON i3.node_id=n3.id
+        JOIN incidence i4 ON e.id=i4.edge_id AND i4.position=4 JOIN nodes n4 ON i4.node_id=n4.id
+        WHERE CAST(n1.key AS TEXT)=?
+    """, (expected,)).fetchall()
+    assert len(rows)==1, (name,rows)
+    surface, _, file, image, state, count, elapsed = rows[0]
+    assert surface == "surface:" + ("compile_pass" if args[0]=="build" else args[0])
+    expected_status = status.upper() if args[0]=="build" else status
+    assert (file,image,state,count) == ("file:profile.prpl",compiler,"status:" + expected_status,samples), rows
+    assert elapsed > 0
+    if args[0]=="build":
+        assert elapsed % 1000 == 0
+    if status=="ok":
+        assert c.execute("SELECT COUNT(*) FROM nodes WHERE key=?", (b"idx:decl_raw",)).fetchone()[0]==1
+    c.close()
+check("success", ["check"], "pass:check")
+check("vm", ["test","--vm"], "pass:test_vm", samples=2)
+check("native", ["test"], "pass:test_native", samples=2)
+check("cross", ["build","--target","linux","-o","out"], "pass:parse_check_lower")
+src.write_text(good.replace("assert(true)", "assert(false)"))
+check("failed", ["test","--vm"], "pass:test_vm", "error", 2)
+src.write_text("fn broken(")
+check("invalid", ["check"], "pass:check", "error")
+"#;
+    let out = Command::new("python3")
+        .current_dir(dir.path())
+        .env("PRPL_CACHE_DIR", dir.path().join("private"))
+        .args(["-B", "-c", script, prpl_bin()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

@@ -79,6 +79,64 @@ fn run_cache_case(test: &str, case: &str) {
 }
 
 #[test]
+fn loop_predicate_edit_rebuilds_one_object_and_recovers() {
+    if std::env::var_os(CASE).is_none() {
+        run_cache_case(
+            "loop_predicate_edit_rebuilds_one_object_and_recovers",
+            "custom",
+        );
+        return;
+    }
+    let build = |cutoff: i32, events: [&str; 2], expected: &[u8]| {
+        let src = format!(
+            "fn keep(x: int): bool {{ return x >= {cutoff} }}\n\
+             fn finish(x: int): int {{ return x + 1 }}\n\
+             fn total(n: int): int {{\n\
+                 let xs = fill(n, 5)\n\
+                 let mut value = 0\n\
+                 for i in 0..n {{ if keep(i) {{ value += xs[i] }} }}\n\
+                 return finish(value)\n\
+             }}\nprint(total(4))\n"
+        );
+        let parsed = prpl_syntax::parse(&src, "predicate.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let checked = prpl_check::check_program(&parsed.program, "predicate.prpl");
+        assert!(checked.diags.is_empty(), "{:?}", checked.diags);
+        let pir = prpl_pir::lower_program(&parsed.program, &checked);
+        let units = prpl_backend_c11::emit_native_units(&pir).unwrap();
+        let bin = Path::new("./program");
+        let mut tracer = prpl_pir::PassTracer::default();
+        let opts = BuildOptions {
+            opt_level: 3,
+            ..BuildOptions::default()
+        };
+        prpl_backend_c11::compile_units(&units, bin, &opts, &mut tracer).unwrap();
+        assert_eq!(tracer.spans().len(), events.len());
+        for (span, event) in tracer.spans().iter().zip(events) {
+            assert!(span.name.starts_with(event), "{}", span.name);
+        }
+        let result = Command::new(bin).output().unwrap();
+        assert!(result.status.success());
+        assert_eq!(result.stdout, expected);
+    };
+    build(
+        2,
+        ["c11.object.compile.entry.", "c11.object.compile.finish."],
+        b"11\n",
+    );
+    build(
+        3,
+        ["c11.object.compile.entry.", "c11.object.hit.finish."],
+        b"6\n",
+    );
+    build(
+        2,
+        ["c11.object.hit.entry.", "c11.object.hit.finish."],
+        b"11\n",
+    );
+}
+
+#[test]
 fn rejects_cached_foreign_sanitizer_builds_before_writing_output() {
     if std::env::var_os(CASE).is_none() {
         run_cache_case(
@@ -192,4 +250,57 @@ fn damaged_cache_is_recompiled_and_repaired() {
     assert!(fs::symlink_metadata(receipt).unwrap().is_file());
     assert_eq!(fs::read(output).unwrap(), original);
     assert_eq!(Command::new("./program").status().unwrap().code(), Some(7));
+}
+
+#[test]
+#[cfg(unix)]
+fn intact_zig_hit_needs_no_source_scratch_but_a_miss_does() {
+    if std::env::var_os(CASE).is_none() {
+        run_cache_case(
+            "intact_zig_hit_needs_no_source_scratch_but_a_miss_does",
+            "custom",
+        );
+        return;
+    }
+    let source = "int main(void) { return 12; }";
+    let output = Path::new("program");
+    let opts = BuildOptions {
+        target: CrossTarget::LinuxX86_64,
+        ..BuildOptions::default()
+    };
+    if let Ok(code) = std::env::var(CASE)
+        && code != "custom"
+    {
+        assert_eq!(
+            compile_c11_with_options(&code, output, &opts).is_ok(),
+            code == source
+        );
+        return;
+    }
+    compile_c11_with_options(source, output, &opts).unwrap();
+    let expected = fs::read(output).unwrap();
+    let retry = |code: &str| {
+        let run = Command::new(std::env::current_exe().unwrap())
+            .env(
+                "TMPDIR",
+                std::env::current_dir().unwrap().join("unavailable"),
+            )
+            .env(CASE, code)
+            .args([
+                "--exact",
+                "intact_zig_hit_needs_no_source_scratch_but_a_miss_does",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stdout)
+        );
+    };
+    fs::write(output, b"old").unwrap();
+    retry(source);
+    assert_eq!(fs::read(output).unwrap(), expected);
+    retry("int main(void) { return 13; }");
+    assert_eq!(fs::read(output).unwrap(), expected);
 }

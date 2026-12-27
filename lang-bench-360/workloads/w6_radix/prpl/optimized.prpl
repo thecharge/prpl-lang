@@ -19,8 +19,21 @@ fn verify_sorted(arr: list < int >, n: int) {
     let mut checksum = -7046029254386353131
     let mut sorted = 1
     let mut prev = 0
-    if n > 0 { prev = arr[0] }
-    for i in 0..n {
+    let groups = div(n, 4)
+    for group in 0..groups {
+        let i = bits.shl(group, 2)
+        let a = arr[i]
+        let b = arr[bits.or(i, 1)]
+        let c = arr[bits.or(i, 2)]
+        let d = arr[bits.or(i, 3)]
+        if a < prev || b < a || c < b || d < c { sorted = 0 }
+        prev = d
+        // Evaluate four steps of the polynomial together, modulo 2^64.
+        let high = bits.wrap_add(bits.wrap_mul(a, 29791), bits.wrap_mul(b, 961))
+        let low = bits.wrap_add(bits.wrap_mul(c, 31), d)
+        checksum = bits.wrap_add(bits.wrap_mul(checksum, 923521), bits.wrap_add(high, low))
+    }
+    for i in bits.shl(groups, 2)..n {
         let v = arr[i]
         if v < prev { sorted = 0 }
         prev = v
@@ -33,7 +46,20 @@ fn verify_sorted(arr: list < int >, n: int) {
 fn run_radix_opt(n: int) {
     let mut a = fill(n, 0)
     let mut rng = 1311768467463790320
-    for i in 0..n {
+    // Compose the generator's affine recurrence for offsets one through four.
+    let groups = div(n, 4)
+    for group in 0..groups {
+        let i = bits.shl(group, 2)
+        let first = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
+        let second = bits.wrap_add(bits.wrap_mul(rng, 7520897724310334953), 1876011003808476466)
+        let third = bits.wrap_add(bits.wrap_mul(rng, 793875393913628917), -7280499659394350823)
+        rng = bits.wrap_add(bits.wrap_mul(rng, -338549647893938671), 7401132627792533940)
+        a[i] = bits.shr(first, 32)
+        a[bits.or(i, 1)] = bits.shr(second, 32)
+        a[bits.or(i, 2)] = bits.shr(third, 32)
+        a[bits.or(i, 3)] = bits.shr(rng, 32)
+    }
+    for i in bits.shl(groups, 2)..n {
         rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
         a[i] = bits.shr(rng, 32)
     }

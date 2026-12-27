@@ -115,29 +115,38 @@ static const unsigned char **pv_scalar_offsets(const char *text, int64_t len) {
     return offsets;
 }
 
-static const unsigned char *pv_advance_scalars(const unsigned char *text, int64_t count) {
-    while (count-- > 0) {
+static const unsigned char *pv_advance_scalars(const unsigned char *text,
+                                               const unsigned char *limit, int64_t count) {
+    while (count-- > 0 && text < limit) {
         ++text;
-        while ((*text & 0xC0u) == 0x80u)
+        while (text < limit && (*text & 0xC0u) == 0x80u)
             ++text;
     }
     return text;
 }
 
-static prpl_val_t pv_contiguous_text(const char *text, pv_slice_range range) {
+static prpl_val_t pv_contiguous_text(prpl_val_t text, int64_t scalars, pv_slice_range range) {
     if (range.stop <= range.start)
         return pv_text("");
-    const unsigned char *first = pv_advance_scalars((const unsigned char *)text, range.start);
-    const unsigned char *end = pv_advance_scalars(first, range.stop - range.start);
+    size_t bytes = pv_text_bytes(text);
+    if ((uint64_t)scalars == bytes)
+        return pv_text_segment(text.as.s + range.start, (size_t)(range.stop - range.start));
+    const unsigned char *base = (const unsigned char *)text.as.s;
+    const unsigned char *first = pv_advance_scalars(base, base + bytes, range.start);
+    const unsigned char *end = pv_advance_scalars(first, base + bytes, range.stop - range.start);
     if (end <= first)
         return pv_text("");
     size_t size = (size_t)(end - first);
     if (size >= (size_t)INT64_MAX)
         return pv_text("");
-    char *result = prpl_rt_alloc(size + 1);
-    memcpy(result, first, size);
-    result[size] = 0;
-    return pv_text_n(result, size);
+    return pv_text_segment((const char *)first, size);
+}
+
+/* Text methods always go forward. Only bracket slices infer a negative stride. */
+static prpl_val_t pv_text_method_slice(prpl_val_t text, prpl_val_t lo, prpl_val_t hi) {
+    int64_t len = (int64_t)pv_text_scalars(text);
+    pv_slice_range bounds = pv_slice_bounds(len, lo, hi, pv_int(1), false);
+    return pv_contiguous_text(text, len, bounds);
 }
 
 // A contiguous slice pins its original backing storage until the first write.
@@ -186,7 +195,7 @@ static prpl_val_t pv_copy_slice(prpl_val_t base, bool list, int64_t len, pv_slic
     if (pv_can_slice_integers(base, list, range))
         return pv_slice_integers(base.as.list, range);
     if (!list && range.step == 1)
-        return pv_contiguous_text(base.as.s, range);
+        return pv_contiguous_text(base, len, range);
     prpl_val_t result = list ? pv_list_new() : pv_null();
     const unsigned char **offsets = list ? NULL : pv_scalar_offsets(base.as.s, len);
     prpl_sbuf_t text = {NULL, 0, 0};

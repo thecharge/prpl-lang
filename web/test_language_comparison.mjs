@@ -6,8 +6,41 @@ const data = JSON.parse(await readFile("lang-bench-360/results.json", "utf8"));
 const tools = Object.keys(data.toolchains);
 const version = data.toolchains.prpl.compiler.split(" ")[1];
 const { browser, server, baseUrl } = await preview();
+async function checkGraph(width) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } });
+  await page.goto(baseUrl + "/");
+  const nav = page.getByRole("navigation", { name: "Language tools" });
+  assert.equal(await nav.getByText("360° language benchmarks").getAttribute("href"),
+    "benchmarks.html#language-comparison");
+  await nav.getByText("Explore the hypergraph").click();
+  const graph = page.locator("#hypergraph");
+  await graph.locator("li").first().waitFor();
+  assert.match(await graph.locator("output").innerText(), /23 nodes · 17 of 17 hyperedges/);
+  assert.equal(await graph.locator("li").count(), 17);
+  await graph.locator("select").selectOption("idx:branch");
+  const branches = graph.locator("li");
+  assert.equal(await branches.count(), 3);
+  for (const row of await branches.all()) {
+    assert.equal(await row.locator("code").first().innerText(), "idx:branch");
+    assert.match(await row.innerText(), /risk_score/);
+    assert.ok(await row.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  }
+  await graph.locator("textarea").fill("fn broken(");
+  assert.equal(await branches.count(), 0);
+  await graph.getByText("Build index", { exact: true }).click();
+  assert.equal(await graph.getAttribute("data-state"), "error");
+  await graph.locator("textarea").fill("print(1)");
+  await graph.getByText("Build index", { exact: true }).click();
+  assert.equal(await graph.getAttribute("data-state"), "ready");
+  assert.doesNotMatch(await graph.innerText(), /decl_raw:file_ast:risk.prpl::risk_score/);
+  await graph.locator("[data-reset]").click();
+  assert.equal(await branches.count(), 17);
+  await page.close();
+}
+
 try {
   for (const width of [320, 390, 768, 1024, 1440]) {
+    await checkGraph(width);
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.goto(baseUrl + "/benchmarks/lang-bench-360/VISUALIZATIONS/report.html");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

@@ -56,7 +56,7 @@ from router_lab import router_table
 from vector_evidence import engine_rows, reviewed_comparison
 from vector_reports import validate_soak
 from site_layout import build_nav_model, page_shell
-from site_lessons import lesson, reference_index
+from site_lessons import hypergraph_explorer, lesson, reference_index
 import site_replay
 from site_syntax import syntax_page
 from site_markdown import extract_md_title, md_to_html
@@ -106,6 +106,7 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <a href="#vector-comparison">Vector 100K</a>
       <a href="#gauntlet">15 Workloads</a>
       <a href="#language-comparison">360° Languages</a>
+      <a href="guides/incremental-native-builds.html#hypergraph">Source hypergraph</a>
       <a href="#deep-dives">Evidence Workbench</a>
       <a href="benchmarks/lang-bench-360/VISUALIZATIONS/report.html">Full 360° Report ↗</a>
     </nav>
@@ -386,7 +387,7 @@ def build_site(out_dir: Path) -> None:
     # Copy external strict-CSP JS modules & Mermaid
     assets_src = ROOT / "scripts" / "pages_assets"
     for js_name in (
-        "site.js", "explore.js", "design_system.js", "pulse_wasm.js", "opentui_rune_wasm.js", "lessons.js", "lessons.json", "replay.js", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
+        "hypergraph.js", "site.js", "explore.js", "design_system.js", "pulse_wasm.js", "opentui_rune_wasm.js", "lessons.js", "lessons.json", "replay.js", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
         "benchmark-summary.js", "benchmark-trace.js", "benchmark-grep.js", "benchmark-levenshtein.js",
     ):
         shutil.copy2(assets_src / js_name, out_dir / "assets" / js_name)
@@ -416,6 +417,10 @@ def write_landing_pages(out_dir: Path, groups, sections) -> None:
 
     home_body = f"""\
 {render_intro()}
+    <nav class="lab-links" aria-label="Language tools">
+      <a href="benchmarks.html#language-comparison">360° language benchmarks</a>
+      <a href="guides/incremental-native-builds.html#hypergraph">Explore the hypergraph</a>
+    </nav>
     {HOME}
 
     <div class="section-head">
@@ -729,6 +734,9 @@ def write_docs(out_dir: Path, groups, sections) -> None:
             scripts = []
             body = explore_doc(rel, guide_figures.render(rel, body))
             body = site_replay.insert(rel, body, scripts)
+            if rel == "guides/incremental-native-builds.html":
+                body += hypergraph_explorer()
+                scripts.append("assets/hypergraph.js")
             if rel == "guides/typed-csv.html":
                 body += lesson("csv", "Edit the CSV row")
                 scripts.append("assets/lessons.js")

@@ -16,9 +16,7 @@ use prpl_backend::BackendAdapter;
 use prpl_backend_c11::{
     BuildOptions, C11Backend, build_rootless_container_bundle_with_caps, compile_c11_to_binary,
 };
-use prpl_backend_llvm::{
-    LlvmOptConfig, WasiCapabilities, WasmTarget, compile_native_o3_simd, compile_wasm_via_llvm,
-};
+use prpl_backend_llvm::{LlvmOptConfig, WasiCapabilities, WasmTarget, compile_wasm_via_llvm};
 use prpl_check::{check_program, parse_budget_bytes};
 use prpl_diag::cli_message;
 use prpl_pir::{PirModule, lower_program};
@@ -195,9 +193,13 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         }
         return build_wasm_target(&pir, path, triple, args, out_path);
     }
+    let start = std::time::Instant::now();
     if let Some(code) =
         dispatch_non_c11_backend(&prog, &pir, path, work_dir, args, out_path.clone())
     {
+        let elapsed = u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX);
+        tracer.record("compile_backend", elapsed, code == 0);
+        crate::commands_build_shared::flush_build_hypergraph(&tracer, file, args);
         return code;
     }
     if profile == Some("embedded") || find_flag_value(args, "--mcu").is_some() {
@@ -410,7 +412,7 @@ fn build_llvm_tier2(
         Err(code) => return code,
     };
     let bin = out_path.unwrap_or_else(|| path.with_extension(""));
-    match compile_native_o3_simd(pir, &bin, &opts) {
+    match llvm::compile_package(pir, &bin, work_dir, args, &opts) {
         Ok(rep) => {
             println!(
                 "Built Tier-2 LLVM binary {} ({} bytes, sha256={}, flags={})",

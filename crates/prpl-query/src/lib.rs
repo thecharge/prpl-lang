@@ -24,14 +24,20 @@ use std::sync::OnceLock;
 pub fn current_exe_sha256() -> &'static str {
     static DIGEST: OnceLock<String> = OnceLock::new();
     DIGEST.get_or_init(|| {
-        std::env::current_exe().and_then(std::fs::read).map_or_else(
-            |_| env!("CARGO_PKG_VERSION").to_owned(),
-            |bytes| {
-                let mut h = Sha256::new();
-                h.update(&bytes);
-                format!("{:x}", h.finalize())
-            },
-        )
+        // A package upgrade can replace the pathname while the old process runs.
+        #[cfg(target_os = "linux")]
+        let file = std::fs::File::open("/proc/self/exe");
+        #[cfg(not(target_os = "linux"))]
+        let file = std::env::current_exe().and_then(std::fs::File::open);
+        let mut h = Sha256::new();
+        if file
+            .and_then(|mut f| std::io::copy(&mut f, &mut h))
+            .is_err()
+        {
+            // Never share entries between unreadable compilers of the same version.
+            return uuid_v7();
+        }
+        format!("{:x}", h.finalize())
     })
 }
 
@@ -72,10 +78,15 @@ pub fn flush_to_sqlite(graph: &HyperGraph, db_path: &Path) -> std::io::Result<()
     let sql = graph.to_sqlite_sql();
     match exec_sqlite_script(&sql, db_path) {
         Ok(()) => Ok(()),
-        Err(first_err) if db_path.is_file() => {
-            // Fail-closed corruption recovery: remove unreadable/corrupt DB and recreate cleanly.
-            let _ = std::fs::remove_file(db_path);
-            exec_sqlite_script(&sql, db_path).map_err(|_| first_err)
+        Err(err)
+            if err.kind() == std::io::ErrorKind::InvalidData
+                && db_path.symlink_metadata()?.is_file() =>
+        {
+            // Preserve the damaged file. Lock contention, missing tools and schema
+            // errors must never replace a database that another writer may own.
+            let backup = db_path.with_extension(format!("{}.corrupt", uuid_v7()));
+            std::fs::rename(db_path, backup)?;
+            exec_sqlite_script(&sql, db_path)
         }
         Err(err) => Err(err),
     }
@@ -96,14 +107,20 @@ fn exec_sqlite_script(sql: &str, db_path: &Path) -> std::io::Result<()> {
         }
         let out = child.wait_with_output()?;
         if !out.status.success() {
-            return Err(std::io::Error::other(
-                String::from_utf8_lossy(&out.stderr).into_owned(),
-            ));
+            let message = String::from_utf8_lossy(&out.stderr).into_owned();
+            let kind = if message.contains("file is not a database")
+                || message.contains("database disk image is malformed")
+            {
+                std::io::ErrorKind::InvalidData
+            } else {
+                std::io::ErrorKind::Other
+            };
+            return Err(std::io::Error::new(kind, message));
         }
         Ok(())
     };
     let mut cli = Command::new("sqlite3");
-    cli.arg(db_path);
+    cli.arg("-bail").arg(db_path);
     match run(cli) {
         Ok(()) => Ok(()),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {

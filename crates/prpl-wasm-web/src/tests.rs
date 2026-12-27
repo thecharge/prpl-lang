@@ -284,3 +284,24 @@ fn syntax_errors_precede_browser_test_level_checks_and_recover() {
     assert_eq!(recovered["passed"], 1);
     assert_eq!(recovered["executions"], json!({"vm":{"tree":1,"slab":1}}));
 }
+
+#[test]
+fn source_graph_keeps_incidence_order_and_isolates_edits() {
+    let graph = response(&prpl_hypergraph(
+        "fn f(x: int): int {\n if x > 0 { return x }\n return 0\n}",
+        FILE,
+    ));
+    let rows = graph["relations"].as_array().unwrap();
+    assert_eq!(graph["edges"], rows.len());
+    assert!(rows.contains(&json!([
+        "idx:branch",
+        "file_ast:session.prpl",
+        "decl_raw:file_ast:session.prpl::f",
+        "line:2"
+    ])));
+    let edited = response(&prpl_hypergraph("", FILE));
+    assert_eq!(edited["edges"], 1);
+    assert_eq!(edited["relations"][0][0], "idx:file_ast");
+    assert_eq!(edited["relations"][0][1], "file_ast:session.prpl");
+    assert_eq!(edited["relations"][0][3], "loc_bucket:ok");
+}

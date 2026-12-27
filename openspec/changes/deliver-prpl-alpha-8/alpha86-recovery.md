@@ -541,3 +541,154 @@ The rebuilt runner passed both memory policies. The old timing data correctly fa
 binary check. Fresh measurements, all five delivery tests, 36 IDE projects and 90 portal pages
 passed. The new runner SHA-256 is `2c06c50eca2e054e467f157472dfd04733cc83e5988a8cb67c63bcfb87221170`.
 The new candidate needs its own timed qualification and complete distribution run.
+
+## 27 December 2026 release recovery
+
+The candidate must place in the first three on each comparable optimized workload with no median regression.
+W4 has different sharing models. Show both series without a cross-language rank.
+Use the normal first speed section of the 360° report. Do not mix host probes into release figures.
+
+### Comparison
+
+The Docker image, hardware and verification vectors match between these two recorded runs.
+All times below are optimized medians in milliseconds.
+
+| Commit | W1 | W2 | W3 | W5 | W6 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1618c1e0 | 31.707 | 15.907 | 8.756 | 0.150 | 8.386 |
+| 72a8f075 | 33.629 | 17.017 | 9.868 | 0.122 | 9.129 |
+
+The first run ranked 1, 2, 2, 1, 1. The second ranked 1, 6, 6, 1, 5.
+The published alpha.8.5 comparison omitted W6 and measured startup differently.
+
+### Local verification
+
+Two independent release builds matched SHA-256 `349da8ad66a7509e69005c72f1ef1a1b378f99abca0cf3e612044aca2b4f914a`.
+The previous digest `fcc365b3` covers the implementation before extracting the local radix input check.
+The final LLVM release link removes debug data and unused sections. Both link regression checks passed.
+The full first run remains separate from the final compiler measurements.
+Reuse competitor samples only when their full inputs and harness match.
+
+- The native suite passed 125 library checks, 11 algorithm and boundary checks and two streaming and JSON checks.
+- The graph index built 25,860 nodes and 120,222 edges. Five index checks and four CLI graph tests passed.
+- The WebAssembly suite passed 15 tests. The browser displayed 17 ordered hyperedges for the payment example.
+- The scalar evidence covers 816 cases per provider on five engines and eight WebGPU methods on SwiftShader.
+- The examples cover 16 slice, worker and memory runs, seven HTTP requests, three traces and two TCP cases.
+- The first automatic worker recording peaked at two active lanes. The new recording reached the required three.
+- All 20 replay tests passed. Browser checks covered keyboard controls, error recovery and five viewport widths.
+
+### Release boundary
+
+Recheck the generated report against raw samples, source digests and compiler identity after the matrix finishes.
+The earlier mutation bundle for `72a8f075` recorded 55 surviving and 38 uncovered query mutants.
+Run fresh verification on clean main. Passing focused tests cannot substitute for mutation, formal and distribution checks.
+Keep GitHub Actions disabled. Only use the authorized temporary Pages worktree during publication.
+
+### Final local result
+
+At 12:44:43 UTC all 84 Docker rows and 1,120 timed samples passed comparison validation.
+The final run measured all 12 PRPL variants and retained the six unchanged competitor series from the preceding full run.
+A prior mutation campaign remained active on CPUs 12–15 during timing. Its original affinity was restored afterwards.
+The first chart at `benchmarks/lang-bench-360/VISUALIZATIONS/report.html` matches the regenerated report.
+
+| Mode | W1 | W2 | W3 | W4 | W5 | W6 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline ms | 682.017 | 28.566 | 13.013 | 5.437 | 0.250 | 22.086 |
+| Optimized ms | 48.977 | 14.871 | 9.747 | 5.072 | 0.164 | 11.122 |
+
+The five ranked optimized variants placed first. W1, W3, W5 and W6 exceeded the stronger comparison medians.
+Optimized W2 shrank from 1,650,248 to 139,464 raw bytes compared with 1618c1e0.
+Its stripped size increased from 137,400 to 139,464 bytes. Baseline rebuild times remain elevated.
+Release rejected. Investigate runtime retention and rebuild latency and repeat qualification on a quiet host.
+
+### Production recheck on 27 December 2026
+
+The original 349da8ad comparison remains a rejected candidate. The independent audit matched 42 chart rows and 84 values on port 8081.
+Its 72 competitor rows matched the preceding run. Alpha.8.5 has a different W5 timing boundary and no W6.
+Use 1618c1e0 and 72a8f075 as additional references. Keep both modes and exclude W4 from cross-model ranks.
+
+- **54.1 and 54.13.** SQLite profiles in `target/recovery86/digest-before` showed 68.272 ms for warm C11 compilation despite four object hits.
+  The LLVM path returned without writing its graph. The 1f417855 probe recorded 7.937 ms and 2.985 ms for these two warm passes.
+  Across ten unprofiled W2 rebuilds, the baseline median fell from 76.910 to 17.520 ms. LLVM took 12.593 ms.
+  Linux now reuses a checksummed SHA-256 measurement in the private native cache. The key includes inode and change timestamps.
+  Proofs and profiles still measure the running image directly. LLVM also keys on the resolved host tool and bypasses PGO reuse.
+  Keep these diagnostics distinct from the final matrix.
+- **54.2 and 54.3.** Host W1 baseline dropped from 252,160 to 218,520 bytes after removing unused text dispatch and release sections.
+  Loop-local predicates keep their caller's object. The edit test exercises caller invalidation, an unchanged helper and recovery.
+  W6 uses one pointer origin for direct and checked list access. All four W3/W6 generated programs passed strict C diagnostics.
+  The W3 baseline varied from 9.520 to 10.291 ms in two probes. The reference is 9.854 ms.
+- **54.5.** The W1 timestamp delimiter check reduced the paired diagnostic median from 33.030 to 28.249 ms.
+  All three vectors and 36 additional records with four timestamp widths matched the independent Python model.
+- **54.6.** The SQLite index had 25,892 nodes and 120,358 hyperedges at the affected-crate check.
+  Its dependency query returned C11, LLVM, SMT, CLI, LSP, query and WASM web. Five delivery graph tests passed.
+  All six CLI graph tests passed, including a busy writer, corruption recovery, a changed executable and cache bypass.
+  The rebuilt WASM and JS matched both previous browser artifacts in web/pkg.
+- **54.7 and 54.8.** All 491 workspace library and binary tests passed with no ignored tests.
+  Workspace Clippy passed. The direct formal suite passed seven adapter tests, 16 solver checks and ten certificate checks.
+  IR validation recorded eleven positive controls, two negative controls and eight dual-solver checks. Three Quint models passed.
+  The clean-checkout gate remains pending. Logs are under `target/recovery86` in `units54.log`, `graphfix.log` and `formal-direct54.log`.
+- **54.12.** Twenty harness tests passed. Old cache entries lack payload receipts. A clean Docker matrix is required.
+  The earlier local comparison correctly failed release validation after the harness changed.
+
+### Independent build 5d742adb
+
+Two clean builds matched byte for byte at 13:13:55 UTC.
+The digest is `5d742adbb2584488807957b251ff9be2c926b0cac72603b22c92e60cc9bc7752`.
+See `target/alpha86-independent.0FgNB3Vg/build.log` and the following files under `target/recovery86`.
+
+| Evidence | Observed outcome |
+| --- | --- |
+| native54.log | 94 integration tests passed across 12 suites, including VM parity, Cranelift conformance, LLVM, browser, WASI and WASM-lite. |
+| security54.log | The candidate passed the security gate, all 21 STRIDE cases, IDE checks, package publication controls and site input tests. |
+| books54.log | Example formatting passed. All 14 candidate CLI tests and nine book tests passed. 25 lessons generated 30 files. |
+| execution-54.log | Three slices, five worker scenarios and eight memory scenarios matched. Peak active lanes for limits one, two, automatic and retry were one, two, three and two. |
+| requests-54.log and stages-54.log | Seven HTTP requests, three trace trees and two TCP cases passed. All 20 capture tests passed. |
+| math-54.log | The five providers covered 816 cases each. Eight WebGPU methods passed with SwiftShader. |
+
+The full offline Docker run started at 13:15:33 UTC with cache reuse disabled after the local tests stopped.
+The previous report is preserved in `target/alpha86-independent.0FgNB3Vg/prior`.
+Verify every row before replacing the local site. Recheck mutation, coverage and rehearsal on the clean revision.
+
+### Independent matrix completed at 13:24 UTC
+
+For compiler `5d742adb`, the Docker harness recorded 1,120 timed invocations across 84 variants. No cached timings were used. The independent evidence is under `target/alpha86-independent.0FgNB3Vg/completed` and the comparisons are in `target/recovery86/owner-gates-5d742adbb2.json`.
+
+| Mode in ms | W1 | W2 | W3 | W4 | W5 | W6 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 569.772 | 23.244 | 9.049 | 4.720 | 0.177 | 11.402 |
+| Optimized | 34.686 | 12.461 | 8.471 | 4.434 | 0.162 | 6.185 |
+
+Every comparable optimized rank was first. Baseline ranks were 1, 7, 1, unranked, 1 and 3. W4 uses different sharing models. W1 and W4 recorded eight active workers. Both modes improved on W3 and W6. All 12 raw, stripped and compressed sizes were lower than 1618c1e0. Every optimized build and rebuild improved against that reference. Some baseline rebuilds remained slower. Release was rejected for W1 above 31.707 and W5 above 0.150 and 0.122. W5 startup methodology changed since alpha.8.5.
+
+The normal site build passed 748 file checks, seven comparison tests and five browser widths. At port 8081 the first chart matched 42 rows and 84 measured bar lengths and the report matched the generated bytes. The browser replay and hypergraph controls passed. This evidence covers only this compiler.
+
+### Follow-up qualification
+
+The LLVM package path now shares C11 hardening. The two paths passed all four environment tests and seven SQLite graph tests including changed policy, restored policy, bypass and profile integrity. The earlier LLVM W5 executable omitted package sandbox setup. Preserve it in every subsequent run. Native text slices now agree with VM descending method ranges and embedded zero bytes. Three parity cases passed on LLVM and sanitized C11 with reverse bracket slicing preserved.
+
+The W1 filter change improved the paired host median from 26.657 to 23.829 ms in 24 samples. The reference vectors, variable widths and 2,400 combinations matched. This is diagnostic only. Seven cache tests and toolchain fallback passed in `restore55.log`. Workspace Clippy, formatting, native formatting, ownership, complexity, 450 reviewed readers, 47 standard modules, five graph tests and workspace hygiene passed. The reader changes cover subprocess test inputs, candidate selection and removal of the package version fallback.
+
+### Independent protected candidate, 13:34 UTC
+
+Both clean builds produced `0a750a20e5aa63feb9e9f846d0bc13919ccd8b5518fab8b36cd49f49cd964215`.
+The second run measured all 12 PRPL variants afresh. Input and payload validation confirmed that all 72 other rows match the previous uncached run. See `target/alpha86-independent.zViJaZcS/followup.p84142FM/{build.log,benchmark.log,audit.log,completed}` and `target/recovery86/owner-gates-0a750a20e5.json`.
+
+| Mode in ms | W1 | W2 | W3 | W4 | W5 | W6 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 556.114 | 21.495 | 9.291 | 5.261 | 0.238 | 10.523 |
+| Optimized | 30.152 | 12.442 | 7.858 | 5.068 | 0.191 | 6.634 |
+
+All comparable optimized ranks were first. Baseline ranks were 1, 7, 1, unranked, 1 and 3. W1 and W4 used all eight workers in each mode. W5 failed both median comparisons against 1618c1e0 (0.185 and 0.150) and 72a8f075 (0.229 and 0.122). Keep publication blocked. All other comparable medians beat both revisions. All raw, stripped and compressed sizes improved against 1618c1e0. Every optimized build and rebuild improved too. Baseline W1, W4 and W6 cold builds took 10095, 1663.9 and 1509.7 ms against 8282, 1572.1 and 1305.7 ms. The W3 baseline rebuild took 17.4 against 15.7 ms.
+
+Local evidence under `target/recovery86` includes the following checks.
+
+- `unit55.log` and `native55.log` passed 491 workspace units and 116 tests across 15 focused suites. None were ignored.
+- `security55.log` passed the candidate gate. `runtime55.log` passed 29 host and five ARM controls. Both CLI hashes match in `target/delivery/runtime-mutations.json`. `mull55.log` scored 81 percent.
+- `formal-direct55.log` passed seven adapter cases, 16 solver checks including ten strict certificates, 11 positive and two negative Alive2 cases, eight dual checks and three Quint models.
+- `books55.log` passed example formatting, candidate CLI and language book checks. The four captures for this compiler regenerated the measurements and passed 20 replay tests.
+- `graph55.log` indexed 25,904 nodes and 120,421 edges. The SQL report lists 39 formal entries and 21 STRIDE controls. It still lists 50 lint findings, five security pattern hits and six environment reader paths. Indexing success alone does not clear these findings.
+- `pages55.log` passed the Pages dry run with 748 files, no drift and no broken links. The 20 harness and seven comparison tests passed. Chromium validated all 42 row positions and 84 values at port 8081. At 320 pixels the existing layout hides the bars. At four larger widths the bar lengths matched. Hypergraph and replay checks passed.
+
+No public tag, upload or site deployment. A local commit is required for the clean mutation and rehearsal checks. Never publish this candidate with a failed W5 comparison.
+
+W5 diagnostics in `target/recovery86/sizeprobe/w5hex` covered 20 native binaries with 159 dynamic cases each and ten VM sources with seven cases each. Hex conversion via bytes, formatted text and direct indexing increased size without a consistent startup gain. None was adopted. The pre-commit prose check rejected one word in the cache documentation. The source and its generated copy now use the approved wording.

@@ -18,6 +18,10 @@
 .prpl-lesson textarea { border: 1px solid var(--c-line); resize: vertical; }
 .prpl-lesson output { min-height: 2.5rem; overflow-wrap: anywhere; white-space: pre-wrap; }
 .prpl-lesson[data-state="error"] output { color: var(--c-red); }
+#hypergraph ol { padding-inline-start: 2rem; }
+#hypergraph li { border-bottom: 1px solid var(--c-line); padding: .5rem 0; }
+#hypergraph li code { white-space: normal; overflow-wrap: anywhere; }
+#hypergraph select { max-width: 100%; }
 .lesson-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
 .reference-list {
   display: grid;

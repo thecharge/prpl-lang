@@ -14,6 +14,39 @@ struct Reads<'a> {
 }
 
 impl Reads<'_> {
+    fn check_projection(&self, cast: &PirExpr) -> Result<(), ()> {
+        match cast {
+            PirExpr::As {
+                expr,
+                target_name,
+                type_args,
+                limits: None,
+                ..
+            } if matches!(expr.as_ref(), PirExpr::Var(_, Ty::Text))
+                && type_args.is_empty()
+                && self.plain_projection(target_name) =>
+            {
+                Ok(())
+            }
+            _ => Err(()),
+        }
+    }
+
+    // User predicates and nested schemas may call functions outside the worker.
+    fn plain_projection(&self, name: &str) -> bool {
+        self.module.type_checks.get(name).is_some_and(|schema| {
+            schema.base == "record"
+                && schema.check.is_none()
+                && schema.index.is_none()
+                && schema.alternatives.is_empty()
+                && schema.axes.is_empty()
+                && schema.fields.iter().all(|field| {
+                    matches!(field.base.as_str(), "int" | "text" | "bool" | "float")
+                        && !self.module.type_checks.contains_key(&field.base)
+                })
+        })
+    }
+
     fn call(&mut self, callee: &str, args: &[PirExpr]) -> Result<(), ()> {
         let Some(f) = self.module.functions.iter().find(|f| f.name == callee) else {
             return match callee {
@@ -85,6 +118,16 @@ impl Reads<'_> {
         Ok(())
     }
 
+    fn local_radix_input(&self, args: &[PirExpr]) -> Result<(), ()> {
+        let [input @ PirExpr::Var(_, Ty::List(element))] = args else {
+            return Err(());
+        };
+        if **element != Ty::Int {
+            return Err(());
+        }
+        self.local(input)
+    }
+
     fn local(&self, expr: &PirExpr) -> Result<(), ()> {
         match expr {
             PirExpr::Var(name, _) if self.writable.contains(name) => Ok(()),
@@ -154,14 +197,7 @@ impl Visitor for Reads<'_> {
                 // Sequential radix reads its input and allocates a fresh result.
                 // Keep nested parallel sorts and externally supplied inputs ordered.
                 if name == "sort" && method == "radix" {
-                    let [input @ PirExpr::Var(_, Ty::List(element))] = args.as_slice() else {
-                        return Err(());
-                    };
-                    if **element != Ty::Int {
-                        return Err(());
-                    }
-                    self.local(input)?;
-                    return Ok(());
+                    return self.local_radix_input(args);
                 }
                 if name == "queue"
                     && method == "push"
@@ -193,9 +229,8 @@ impl Visitor for Reads<'_> {
                     return Err(());
                 }
             }
-            PirExpr::IndirectCall { .. } | PirExpr::Lambda { .. } | PirExpr::As { .. } => {
-                return Err(());
-            }
+            PirExpr::As { .. } => self.check_projection(expr)?,
+            PirExpr::IndirectCall { .. } | PirExpr::Lambda { .. } => return Err(()),
             _ => {}
         }
         walk_expr(self, expr)

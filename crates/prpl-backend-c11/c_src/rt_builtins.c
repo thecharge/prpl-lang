@@ -409,7 +409,9 @@ static prpl_val_t pv_member_text_replace(const pv_method_args *call) {
 }
 
 static prpl_val_t pv_member_text_slice(const pv_method_args *call) {
-    return pv_method_slice(call->receiver, call->argc, call->argv);
+    prpl_val_t lo = call->argc > 0 ? call->argv[0] : pv_null();
+    prpl_val_t hi = call->argc > 1 ? call->argv[1] : pv_null();
+    return pv_text_method_slice(call->receiver, lo, hi);
 }
 
 static prpl_val_t pv_member_text_repeat(const pv_method_args *call) {

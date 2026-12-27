@@ -18,19 +18,19 @@ fn radix_pass(src: list < int >, mut dst: list < int >, n: int, shift: int) {
     let mut counts = fill(256, 0)
     for i in 0..n {
         let bucket = bits.and(bits.shr(src[i], shift), 255)
-        counts[bucket] = bits.wrap_add(counts[bucket], 1)
+        counts[bucket] += 1
     }
     let mut sum = 0
     for k in 0..256 {
         let c = counts[k]
         counts[k] = sum
-        sum = bits.wrap_add(sum, c)
+        sum += c
     }
     for i in 0..n {
         let v = src[i]
         let bucket = bits.and(bits.shr(v, shift), 255)
         let pos = counts[bucket]
-        counts[bucket] = bits.wrap_add(pos, 1)
+        counts[bucket] = pos + 1
         dst[pos] = v
     }
 }

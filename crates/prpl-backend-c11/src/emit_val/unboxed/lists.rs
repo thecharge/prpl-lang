@@ -223,7 +223,20 @@ pub(super) fn emit_index_assignment(
         }
         return;
     }
-    let lhs = format!("prpl_uv_{bname}.data[at]");
+    let ptr = ctx.vec_data_ptr(bname);
+    if matches!(index.as_ref(), PirExpr::Var(..)) && ctx.is_index_proven_in_bounds(base, index) {
+        crate::emit_sync::emit_scalar_assignment(
+            out,
+            pad,
+            &format!("{ptr}[{ic}]"),
+            op,
+            &vc,
+            list_ty == UTy::IntList,
+            *line,
+        );
+        return;
+    }
+    let lhs = format!("{ptr}[at]");
     let _ = writeln!(
         out,
         "{pad}{{ int64_t at = pv_resolve_idx({ic}, prpl_uv_{bname}.len, {line}); if (at >= 0) {{"

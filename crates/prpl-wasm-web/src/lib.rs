@@ -302,9 +302,22 @@ pub fn prpl_ast(source: &str, file_name: &str, level: u8) -> String {
 pub fn prpl_hypergraph(source: &str, file_name: &str) -> String {
     let mut graph = prpl_query::HyperGraph::new();
     let rep = prpl_query::index_prpl_source(&mut graph, file_name, source);
+    let relations: Vec<Vec<_>> = graph
+        .edges()
+        .map(|edge| {
+            edge.nodes
+                .iter()
+                .map(|id| {
+                    std::str::from_utf8(graph.node_key(id).expect("indexed graph node"))
+                        .expect("UTF-8 key")
+                })
+                .collect()
+        })
+        .collect();
     json!({
         "nodes": graph.node_count(),
         "edges": graph.edge_count(),
+        "relations": relations,
         "lines": rep.lines,
         "calls": rep.calls,
         "contracts": rep.contracts,

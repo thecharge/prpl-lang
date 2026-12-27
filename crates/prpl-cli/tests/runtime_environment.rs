@@ -82,3 +82,48 @@ fn trace_context_is_validated_and_recovers() {
         }
     }
 }
+
+#[test]
+#[cfg(target_os = "linux")]
+fn native_builds_include_package_policy_and_recover_with_unchanged_source() {
+    let dir = TempWorkspace::new("native-package-policy");
+    let file = dir.write_prpl("main.prpl", "print(42)\n");
+    let binary = dir.path().join("program");
+    for backend in ["c11", "llvm"] {
+        let build = || {
+            let out = Command::new(env!("CARGO_BIN_EXE_prpl"))
+                .env("PRPL_CACHE_DIR", dir.path().join("cache"))
+                .args(["build", "--backend", backend])
+                .arg(&file)
+                .arg("-o")
+                .arg(&binary)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let run = Command::new(&binary).output().unwrap();
+            assert!(
+                run.status.success(),
+                "{}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+            assert_eq!(run.stdout, b"42\n");
+            std::fs::read(&binary).unwrap()
+        };
+        let plain = build();
+        let marker = b"F009: sandbox failed to set NO_NEW_PRIVS";
+        assert!(!plain.windows(marker.len()).any(|w| w == marker));
+        let manifest =
+            dir.write_manifest(&prpl_test_support::ManifestBuilder::new("demo", "0.1.0"));
+        let packaged = build();
+        assert!(
+            packaged.windows(marker.len()).any(|w| w == marker),
+            "{backend}"
+        );
+        std::fs::remove_file(&manifest).unwrap();
+        assert_eq!(build(), plain);
+    }
+}

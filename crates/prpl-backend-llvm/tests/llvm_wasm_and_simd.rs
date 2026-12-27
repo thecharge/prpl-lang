@@ -427,6 +427,53 @@ fn task_10_1_all_os_applicable_conformance_cases_match_vm_on_wasi_and_browser_wa
 }
 
 #[test]
+fn optimized_elf_drops_unused_sections_but_preserves_instrumentation() {
+    let mut config = LlvmOptConfig {
+        simd_isa: SimdIsa::Avx512,
+        ..Default::default()
+    };
+    for flag in [
+        "-g0",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-Wl,--gc-sections",
+        "-Wl,-s",
+        "-fno-asynchronous-unwind-tables",
+        "-fno-unwind-tables",
+    ] {
+        assert!(config.native_flags().iter().any(|arg| arg == flag));
+    }
+    config.pgo_generate = Some("profile.profraw".to_owned());
+    assert!(!config.native_flags().iter().any(|arg| arg == "-Wl,-s"));
+    let unwinds = |cfg: &LlvmOptConfig| {
+        !cfg.native_flags()
+            .iter()
+            .any(|arg| arg == "-fno-unwind-tables")
+    };
+    assert!(unwinds(&config));
+    config.pgo_generate = None;
+    config.pgo_profile = Some("profile.profdata".to_owned());
+    assert!(unwinds(&config));
+    config.pgo_profile = None;
+    config.opt_level_3 = false;
+    assert!(unwinds(&config));
+    assert!(!config.native_flags().iter().any(|arg| arg == "-Wl,-s"));
+}
+
+#[cfg(target_os = "linux")]
+fn assert_stripped_elf(path: &Path, binary_bytes: usize) {
+    let bytes = fs::read(path).expect("ELF executable");
+    assert_eq!(bytes.len(), binary_bytes);
+    for section in [".debug_info", ".debug_line", ".symtab"] {
+        assert!(
+            !bytes
+                .windows(section.len())
+                .any(|part| part == section.as_bytes())
+        );
+    }
+}
+
+#[test]
 fn llvm_tier2_o3_lto_simd_matches_vm_bit_for_bit() {
     let src = r"
 let mut acc = 0
@@ -446,6 +493,8 @@ print(`simd_acc={acc}`)
     assert!(rep.flags.iter().any(|f| f == "-O3"));
     assert!(rep.flags.iter().any(|f| f == "-flto"));
     assert!(rep.flags.iter().any(|f| f == "-fvectorize"));
+    #[cfg(target_os = "linux")]
+    assert_stripped_elf(&bin_path, rep.binary_bytes);
 
     let t_vm = std::time::Instant::now();
     let vm_out = run_program(&parsed.program, &VmConfig::default());

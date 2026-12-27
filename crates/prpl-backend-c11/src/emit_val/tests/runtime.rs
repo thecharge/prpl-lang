@@ -177,3 +177,28 @@ fn main() {
     }
     assert_eq!(emit(source), code);
 }
+
+#[test]
+fn independent_workers_validate_plain_records_and_preserve_effect_order() {
+    let source = r"
+type Event = { value: int }
+type Total = { count: int }
+fn project(line: text, k: int): Total {
+    let row = line as Event or return {count: 0}
+    return {count: row.value + k}
+}
+fn main() {
+    let line = `\{}`
+    let rows = for k in 0..8 cap 8 { yield project(line, k) }
+    print(rows)
+}";
+    let emit = |src: &str| emit_sync_val_module(&lower(src), None).unwrap();
+    let code = emit(source);
+    assert!(code.contains("prpl_cap_submit(&_capw"));
+    for rejected in [
+        source.replace("let row =", "print(k)\n    let row ="),
+        source.replace("value: int", "value: int, nested: Total"),
+    ] {
+        assert!(emit(&rejected).contains("#pragma message(PRPL_MSG_CAP_ORDERED)"));
+    }
+}

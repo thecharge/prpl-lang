@@ -12,6 +12,31 @@ use std::fs;
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
+#[cfg(target_os = "linux")]
+mod identity;
+
+fn compiler_digest() -> &'static str {
+    #[cfg(target_os = "linux")]
+    return identity::digest();
+    #[cfg(not(target_os = "linux"))]
+    prpl_query::current_exe_sha256()
+}
+
+/// Bind an emitted LLVM source and its flags to both the PRPL and Zig compilers.
+pub fn llvm_key(source: &str, flags: &[String], compiler: &Path) -> Option<String> {
+    cache_dir()?;
+    let mut hash = Sha256::new();
+    hash.update(b"prpl-llvm-cas-v2");
+    hash.update(compiler_digest());
+    for flag in flags {
+        hash.update(flag.as_bytes());
+        hash.update([0]);
+    }
+    hash.update([0]);
+    hash.update(source.as_bytes());
+    tool_key(&format!("{:x}", hash.finalize()), compiler).ok()
+}
+
 /// Compute the deterministic content-addressed SHA-256 cache key.
 pub fn content_hash(c_source: &str, opts: &BuildOptions) -> String {
     let mut h = Sha256::new();
@@ -20,7 +45,7 @@ pub fn content_hash(c_source: &str, opts: &BuildOptions) -> String {
     } else {
         h.update(b"prpl-cas-v2:");
     }
-    h.update(prpl_query::current_exe_sha256().as_bytes());
+    h.update(compiler_digest().as_bytes());
     h.update(b":");
     h.update(std::env::consts::OS.as_bytes());
     h.update(b"-");
@@ -46,7 +71,7 @@ pub fn content_hash(c_source: &str, opts: &BuildOptions) -> String {
     format!("{:x}", h.finalize())
 }
 
-fn cache_dir() -> Option<PathBuf> {
+pub(crate) fn cache_dir() -> Option<PathBuf> {
     if std::env::var(prpl_constants::env::NO_CACHE).ok().as_deref() == Some("1") {
         return None;
     }

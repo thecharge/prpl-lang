@@ -557,11 +557,8 @@ static prpl_val_t pv_json_numeric_value(const char **p) {
         /* A signed 64-bit decimal needs at most 20 bytes, including its sign. */
         size_t length = (size_t)(*p - start);
         if (length <= 20) {
-            char text[21];
-            memcpy(text, start, length);
-            text[length] = '\0';
-            prpl_val_t integer = pv_decimal_value(text, true);
-            if (integer.tag == PV_INT || integer.tag == PV_UINT)
+            prpl_val_t integer = pv_json_integer(start, length);
+            if (integer.tag == PV_INT || integer.tag == PV_UINT || integer.tag == PV_FLOAT)
                 return integer;
         }
     }
@@ -753,8 +750,9 @@ static prpl_val_t pv_std_html(const char *method, int argc, const prpl_val_t *ar
 
 static prpl_val_t pv_text_digest(const char *text, size_t size);
 
-static prpl_val_t pv_std_text_transform(const char *method, int argc, const prpl_val_t *argv,
-                                        prpl_val_t s) {
+/* Call sites name one method. Fold both switches so byte operations need no case tables. */
+PRPL_INLINE prpl_val_t pv_std_text_transform(const char *method, int argc, const prpl_val_t *argv,
+                                             prpl_val_t s) {
     if (strcmp(method, "url_encode") == 0)
         return pv_text_url_encode(s.as.s, pv_text_bytes(s));
     if (strcmp(method, "shell_escape") == 0)
@@ -783,7 +781,7 @@ static prpl_val_t pv_std_text_transform(const char *method, int argc, const prpl
     return pv_null();
 }
 
-static prpl_val_t pv_std_text(const char *method, int argc, const prpl_val_t *argv) {
+PRPL_INLINE prpl_val_t pv_std_text(const char *method, int argc, const prpl_val_t *argv) {
     if (argc < 1)
         return pv_null();
     if (strcmp(method, "fmt") == 0)

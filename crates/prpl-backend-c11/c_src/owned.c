@@ -3,6 +3,18 @@
 #if defined(__linux__) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
 #include <sys/mman.h>
 #define PRPL_LARGE_OWNERS 1
+
+// Keep the exact mapping size. The kernel can back dense arrays with fewer page faults.
+static void *prpl_map_payload(size_t size) {
+    void *block = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (block == MAP_FAILED)
+        return NULL;
+#ifdef MADV_HUGEPAGE
+    if (size >= 4u * 1024u * 1024u)
+        (void)madvise(block, size, MADV_HUGEPAGE);
+#endif
+    return block;
+}
 #endif
 
 typedef struct prpl_owner {
@@ -48,8 +60,8 @@ static void *prpl_owner_resize(prpl_owner *owner, size_t size) {
         return block == MAP_FAILED ? NULL : block;
     }
     if (size >= PRPL_TREE_PAGE_BYTES) {
-        void *block = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if (block == MAP_FAILED)
+        void *block = prpl_map_payload(size);
+        if (!block)
             return NULL;
         if (owner->bytes) {
             memcpy(block, owner->bytes, owner->capacity);

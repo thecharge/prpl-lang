@@ -170,12 +170,60 @@ cd ..</code></pre></div>
 <p>Every cached object binds to <code>sha256(current_exe())</code>, so a new compiler binary forces a clean rebuild.</p>
 <p>Set <code>PRPL_NO_CACHE=1</code> to bypass all cache reads and default hypergraph writes.</p>
 <p>If a database file is corrupted, the compiler deletes it and rebuilds a clean schema automatically.</p>
+<p>Open the profile database in SQLite and group recorded samples by compiler pass.</p>
+<div class="code-block"><div class="code-bar"><span>sql</span></div><pre><code class="lang-sql">SELECT CAST(n.key AS TEXT) AS pass, SUM(e.samples) AS samples, SUM(e.total_ns) AS total_ns
+FROM nodes n
+JOIN incidence i ON i.node_id = n.id
+JOIN edges e ON e.id = i.edge_id
+WHERE CAST(n.key AS TEXT) LIKE &#x27;pass:%&#x27;
+GROUP BY n.key
+ORDER BY total_ns DESC;</code></pre></div>
+<h2 id="inspect-source-dependencies">Inspect source dependencies</h2>
+<p>The browser explorer below indexes one source file locally. Its relations describe code structure and carry no timing data.</p>
+<p>From a PRPL repository checkout, run <code>target/bin/prpl-task graph-index</code> to index the workspace.</p>
+<p>Read <code>target/delivery/unified-hypergraph-report.md</code> or query <code>target/qualification/prpl-hypergraph.sqlite</code>.</p>
+<p>Run <code>python3 scripts/hypergraph_db.py affected crate:prpl-query</code> to trace related work.</p>
+<p>Use these links to choose tests. Run those tests separately to verify behavior.</p>
+    <section class="prpl-lesson" id="hypergraph" aria-labelledby="graph-heading">
+      <h2 id="graph-heading">Explore the source hypergraph</h2>
+      <p>Edit the risk rules and rebuild the index in your browser.
+      Each row lists the nodes of one hyperedge in order. Select a relation to inspect its occurrences.</p>
+      <label for="graph-input">risk.prpl</label>
+      <textarea id="graph-input" rows="10" spellcheck="false">/// Score transfer risk on a bounded 0 to 100 scale.
+export fn risk_score(amount_minor: int, cross_border: bool): int {
+    let mut score = 5
+    if amount_minor &gt; 100000 {
+        score = score + 35
+    }
+    if cross_border {
+        score = score + 25
+    }
+    if score &gt; 100 {
+        return 100
+    }
+    return score
+}
+
+/// Approve transfers whose score stays under the policy threshold.
+export fn is_approved(score: int, max_score: int): bool {
+    return score &lt;= max_score
+}
+</textarea>
+      <div class="lesson-actions">
+        <button type="button" class="ds-control primary" data-index disabled>Build index</button>
+        <button type="button" class="ds-control" data-reset disabled>Reset</button>
+        <select class="ds-control" aria-label="Filter relations" disabled></select>
+      </div>
+      <output aria-live="polite" tabindex="0">Loading the PRPL compiler…</output>
+      <ol aria-label="Indexed hyperedges"></ol>
+    </section>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/http-services.html"><span class="dir">← Previous</span><span class="title">Web · browser and HTTP server</span></a><a class="next" href="../guides/logging-and-observability.html"><span class="dir">Next →</span><span class="title">Logging &amp; Observability (OTel)</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#profile-builds-with-the-sqlite-hypergraph">Profile builds with the SQLite hypergraph</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#profile-builds-with-the-sqlite-hypergraph">Profile builds with the SQLite hypergraph</a></li><li class="lvl2"><a href="#inspect-source-dependencies">Inspect source dependencies</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
+  <script type="module" src="../assets/hypergraph.js"></script>
 </body>
 </html>

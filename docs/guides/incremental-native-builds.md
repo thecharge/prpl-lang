@@ -53,3 +53,24 @@ The database uses three tables: `nodes(id, key)`, `edges(id, samples, total_ns)`
 Every cached object binds to `sha256(current_exe())`, so a new compiler binary forces a clean rebuild.
 Set `PRPL_NO_CACHE=1` to bypass all cache reads and default hypergraph writes.
 If a database file is corrupted, the compiler deletes it and rebuilds a clean schema automatically.
+
+Open the profile database in SQLite and group recorded samples by compiler pass.
+
+```sql
+SELECT CAST(n.key AS TEXT) AS pass, SUM(e.samples) AS samples, SUM(e.total_ns) AS total_ns
+FROM nodes n
+JOIN incidence i ON i.node_id = n.id
+JOIN edges e ON e.id = i.edge_id
+WHERE CAST(n.key AS TEXT) LIKE 'pass:%'
+GROUP BY n.key
+ORDER BY total_ns DESC;
+```
+
+## Inspect source dependencies
+
+The browser explorer below indexes one source file locally. Its relations describe code structure and carry no timing data.
+
+From a PRPL repository checkout, run `target/bin/prpl-task graph-index` to index the workspace.
+Read `target/delivery/unified-hypergraph-report.md` or query `target/qualification/prpl-hypergraph.sqlite`.
+Run `python3 scripts/hypergraph_db.py affected crate:prpl-query` to trace related work.
+Use these links to choose tests. Run those tests separately to verify behavior.

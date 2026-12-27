@@ -4,6 +4,20 @@ use prpl_backend_llvm::{LlvmOptConfig, SimdIsa};
 use prpl_diag::cli_message;
 use std::path::Path;
 
+/// Apply package policy before hashing the native source, just as the C11 driver does.
+pub(super) fn compile_package(
+    pir: &prpl_pir::PirModule,
+    bin: &Path,
+    work_dir: &Path,
+    args: &[String],
+    opts: &LlvmOptConfig,
+) -> Result<prpl_backend_llvm::NativeOptReport, String> {
+    let (optimized, _) = prpl_opt::optimize_pir(pir)?;
+    let source = prpl_backend_c11::emit_c11(&optimized, None)?;
+    let configured = super::apply_manifest_c11_hardening(source, work_dir, args, true);
+    prpl_backend_llvm::compile_native_source(&configured, bin, opts)
+}
+
 pub(super) fn selection(args: &[String], work_dir: &Path) -> prpl_backend::BackendSelection {
     prpl_backend::BackendSelection {
         cli_backend: find_flag_value(args, "--backend").map(str::to_owned),

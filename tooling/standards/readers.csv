@@ -51,7 +51,7 @@ crates/prpl-backend-c11/src/c_runtime/builtins.rs,environment,2
 crates/prpl-backend-c11/src/c_runtime_std/regex_fs.rs,environment,2
 crates/prpl-backend-c11/src/cas_cache.rs,environment,5
 crates/prpl-backend-c11/src/emit_val_ext.rs,environment,1
-crates/prpl-backend-c11/tests/binary_cache.rs,environment,5
+crates/prpl-backend-c11/tests/binary_cache.rs,environment,8
 crates/prpl-backend-c11/tests/c11_codegen_unit.rs,environment,2
 crates/prpl-backend-c11/tests/c11_p2_e2e.rs,environment,3
 crates/prpl-backend-c11/tests/common/parallel.rs,environment,1
@@ -102,7 +102,7 @@ crates/prpl-cli/tests/integer_ranges.rs,environment,2
 crates/prpl-cli/tests/llvm_spill_flag.rs,environment,1
 crates/prpl-cli/tests/opencode_server_e2e.rs,environment,3
 crates/prpl-cli/tests/prpl_smith_differential.rs,environment,4
-crates/prpl-cli/tests/runtime_environment.rs,environment,2
+crates/prpl-cli/tests/runtime_environment.rs,environment,3
 crates/prpl-cli/tests/runtime_parity.rs,environment,12
 crates/prpl-cli/tests/shared_abi_e2e.rs,environment,1
 crates/prpl-cli/tests/std_bpe_e2e.rs,environment,2
@@ -167,7 +167,7 @@ crates/prpl-pkg/src/versioning.rs,configuration,5
 crates/prpl-pkg/tests/lock_witness.rs,configuration,2
 crates/prpl-pkg/tests/pkg_git_hydration_e2e.rs,environment,1
 crates/prpl-pkg/tests/pkg_loader_and_manifest.rs,configuration,6
-crates/prpl-query/src/lib.rs,environment,5
+crates/prpl-query/src/lib.rs,environment,4
 crates/prpl-spell/src/lib.rs,configuration,1
 crates/prpl-stdlib/src/bpe/tests.rs,environment,1
 crates/prpl-stdlib/src/pure_modules.rs,environment,1

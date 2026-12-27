@@ -13,6 +13,10 @@ export PRPL_COMPILER_SHA256=... # Digest from the matching pair
 
 The script reuses the local Docker image and builds it only when missing.
 Set `BENCH_IMAGE_TAG` to an existing image ID to reuse the recorded toolchains.
+Set `LANG_BENCH_NO_CACHE=1` to rebuild and measure all 84 variants.
+Otherwise each language can reuse its previous results when its compiler, image, hardware and source files match.
+The harness checks a digest of the cached rows before reuse. Missing or altered records need fresh measurements.
+Changes to the roster, harness, shared package, dataset or reference answers need new measurements for all languages.
 The release binary and input sources mount read-only.
 The test container runs offline and uses memory-backed storage for fixtures, binaries and caches.
 The host stages the report in `/dev/shm` unless `TMPDIR` overrides that path.
@@ -54,6 +58,8 @@ The raw file stores the expected outputs and tested arguments.
 
 The last input in each row is timed.
 W1 uses a fixed schema and field order. The test covers generated records only.
+The W1 verification run records PRPL's worker limit, allowance, active count and worker IDs for both modes.
+The optimized parser checks the delimiter after ten timestamp digits and scans other widths when needed.
 W3 separately requires a successful PRPL proof for two transfer helpers.
 The proof covers balances and total supply under the stated preconditions. It excludes the transaction loop.
 

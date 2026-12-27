@@ -671,12 +671,9 @@ static inline prpl_utext_t prpl_utext_concat(prpl_utext_t a, prpl_utext_t b) {
     return (prpl_utext_t){buf, (int64_t)(al + bl)};
 }
 
-static prpl_val_t pv_method_slice(prpl_val_t recv, int argc, const prpl_val_t *argv);
-
 static inline prpl_utext_t prpl_utext_slice(prpl_utext_t t, int64_t start, int64_t end) {
-    prpl_val_t args[2] = {pv_int(start), pv_int(end)};
-    prpl_val_t res = pv_method_slice(pv_text_n(t.ptr, (size_t)t.len), 2, args);
-    return prpl_utext_from_cstr(res.tag == PV_TEXT ? res.as.s : "");
+    prpl_val_t text = pv_text_n(t.ptr, (size_t)t.len);
+    return pv_text_view(pv_text_method_slice(text, pv_int(start), pv_int(end)));
 }
 
 static inline prpl_uvec_i64_t prpl_uvec_i64_of(int64_t n, const int64_t *items) {

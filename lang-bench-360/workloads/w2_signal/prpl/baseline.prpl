@@ -21,12 +21,6 @@ fn hex64(v: int): text {
     return out
 }
 
-fn ashr3(diff: int): int {
-    if diff >= 0 { return div(diff, 8) }
-    return -div(-diff + 7, 8)
-}
-
-// Packed state buffer: [0..16]=state, [16..32]=cooldown, [32..48]=tokens, [48..52]=alerts,suppressed,transitions,checksum
 fn next_fsm_state(prev: int, is_anomaly: bool, cd: int): int {
     if prev == 0 {
         if is_anomaly { return 1 }
@@ -77,18 +71,20 @@ fn run_signal(n_events: int) {
         if bits.and(i, 255) < 12 { val = val + 900 }
         let ts = i * 2
         let dt = ts - last_ts[sid]
-        if dt >= 20 {
-            tokens[sid] = refill_tokens(tokens[sid], dt)
-            last_ts[sid] = ts
-        }
+        tokens[sid] = refill_tokens(tokens[sid], dt)
+        last_ts[sid] = dt >= 20 ? ts : last_ts[sid]
         let window_index = win_idx[sid]
         let window_offset = sid * 32 + window_index
-        if win_count[sid] == 32 { win_sum[sid] = win_sum[sid] - windows[window_offset] } else { win_count[sid] = win_count[sid] + 1 }
+        // Unused slots contain zero until the window fills.
+        win_sum[sid] += val - windows[window_offset]
         windows[window_offset] = val
-        win_sum[sid] = win_sum[sid] + val
         win_idx[sid] = bits.and(window_index + 1, 31)
-        let win_avg = div(win_sum[sid], win_count[sid])
-        ema_q16[sid] = ema_q16[sid] + ashr3(val * 65536 - ema_q16[sid])
+        let mut win_avg = div(win_sum[sid], 32)
+        if win_count[sid] < 32 {
+            win_count[sid] += 1
+            win_avg = div(win_sum[sid], win_count[sid])
+        }
+        ema_q16[sid] += (val * 65536 - ema_q16[sid]) >> 3
         let ema_int = div(ema_q16[sid], 65536)
 
         let prev = state[sid]

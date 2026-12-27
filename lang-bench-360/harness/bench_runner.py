@@ -16,12 +16,15 @@ import tomllib
 from pathlib import Path
 
 import reference
+import results_table
 
 BENCH_DIR = Path("/bench")
 WORKLOADS_DIR = BENCH_DIR / "workloads"
 BUILD_DIR = Path("/tmp/bench_bins")
 DATA_DIR = Path("/tmp/bench_data")
 FULL_NDJSON = DATA_DIR / "telemetry_512mb.ndjson"
+CACHE_DIR = Path("/bench-cache")
+SEED_RESULTS = Path("/inputs/results.json")
 
 
 def run_cmd(cmd: str | list[str], cwd: Path | None = None, timeout: int = 300) -> tuple[int, str, str, float]:
@@ -274,26 +277,41 @@ def command_for(spec: dict, arg: str) -> list[str]:
     return [str(spec["bin"])] + ([arg] if arg else [])
 
 
-def verify_prpl_workers(trace: str) -> list[int]:
+def validate_workers(work: str, evidence: dict) -> None:
+    label = work[:2].upper()
+    cap, allowance, active = (evidence[k] for k in ("worker_cap", "worker_allowance", "active_workers"))
+    if any(type(n) is not int for n in (cap, allowance, active)):
+        raise ValueError(f"{label} requires integer worker counts")
+    if cap < 8 or (work == "w4_concurrent" and cap != 8) or allowance != 8 or active != 8:
+        raise ValueError(f"{label} requires one active eight-worker pool")
+    workers = evidence["worker_ids"]
+    if workers != list(range(8)) or any(type(n) is not int for n in workers):
+        raise ValueError(f"{label} requires eight distinct worker starts")
+
+
+def verify_prpl_workers(trace: str, work: str) -> dict:
     pools = re.findall(r"^workers cap=(\d+) allowance=(\d+) active=(\d+) queue=shared$", trace, re.M)
     workers = sorted(map(int, re.findall(r"^worker id=(\d+) cpu=\d+$", trace, re.M)))
-    if len(pools) != 1 or pools[0][0] != "8" or pools[0][2] != "8" or int(pools[0][1]) < 8:
-        raise ValueError("W4 requires one active eight-worker pool")
-    if workers != list(range(8)):
-        raise ValueError("W4 requires eight distinct worker starts")
-    return workers
+    if len(pools) != 1:
+        raise ValueError(f"{work[:2].upper()} requires one worker pool")
+    cap, allowance, active = map(int, pools[0])
+    evidence = {"worker_cap": cap, "worker_allowance": allowance,
+                "active_workers": active, "worker_ids": workers}
+    validate_workers(work, evidence)
+    return evidence
 
 
 def verify_variant(spec: dict, cases: dict[str, str]) -> dict:
     evidence = {}
     for arg, expected in cases.items():
         command = command_for(spec, arg)
-        observe = spec["lang"] == "prpl" and spec["workload"] == "w4_concurrent"
+        observe = (spec["lang"] == "prpl" and spec["workload"] in ("w1_ingest", "w4_concurrent")
+                   and arg == next(reversed(cases)))
         prefix = ["env", "PRPL_TRACE_WORKERS=1"] if observe else []
         out, trace, _ = checked(["taskset", "-c", "0-7", *prefix, *command])
         check_output(spec["workload"], out, expected, command)
         if observe:
-            evidence["worker_ids"] = verify_prpl_workers(trace)
+            evidence = verify_prpl_workers(trace, spec["workload"])
     return evidence
 
 
@@ -312,7 +330,11 @@ def summarize(samples: list[dict], runs: int) -> dict:
     measurements = [m["time_wall_clock"] for m in samples]
     if any(m["unit"] != "second" or m["value"] <= 0 or not math.isfinite(m["value"]) for m in measurements):
         raise ValueError("invalid wall time")
-    times = [m["value"] * 1000 for m in measurements]
+    return sample_statistics([m["value"] * 1000 for m in measurements])
+
+
+def sample_statistics(times: list[float]) -> dict:
+    runs = len(times)
     return {
         "runs": runs,
         "samples_ms": times,
@@ -374,66 +396,106 @@ def validate_specs(specs: list[dict], tools: dict, cases: dict) -> None:
         raise ValueError("missing, duplicate or unconfigured benchmark variant")
 
 
-def lang_cache_key(lang: str, tools: dict, sources: dict, hardware: dict, dataset_sha: str) -> str:
-    """Content-address a language's 12 variants by compiler version, image, CPU, dataset, and sources."""
-    lang_sources = {k: v for k, v in sources.items()
-                    if f"/{lang}/" in k or k in ("harness/gen_data.py", "harness/reference.py")}
+def lang_cache_key(lang: str, inputs: dict) -> str:
+    """Include the full harness and shared inputs alongside each language's own sources."""
+    lang_sources = {k: v for k, v in inputs["source_sha256"].items()
+                    if k.startswith("harness/") or k == "workloads/pkg.toml" or f"/{lang}/" in k}
     material = json.dumps({
         "lang": lang,
-        "toolchain": tools[lang],
-        "image_id": os.environ["BENCH_IMAGE_ID"],
-        "hardware": hardware,
-        "dataset_sha": dataset_sha,
+        "toolchain": inputs["toolchains"][lang],
+        "roster": inputs["roster_sha256"],
+        "image_id": inputs["image_id"],
+        "hardware": inputs["hardware"],
+        "dataset_sha": inputs["dataset"]["w1_sha256"],
+        "vectors": inputs["verification_vectors"],
         "sources": lang_sources,
     }, sort_keys=True).encode()
     return hashlib.sha256(material).hexdigest()
 
 
-def load_cached_lang(lang: str, key: str, cases: dict, tools: dict, sources: dict, hardware: dict, dataset_sha: str) -> dict | None:
+def payload_digest(key: str, workloads: dict) -> str:
+    """Bind the measurements to their input key so accidental payload edits invalidate reuse."""
+    data = {"key": key, "workloads": workloads}
+    encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def validate_cached_row(lang: str, work: str, row: dict, answers: dict) -> None:
+    runs, warmup = (30, 5) if work == "w5_edge" else (10, 2)
+    results_table.check_row(row, answers, runs)
+    if row["warmup"] != warmup or any(type(t) not in (int, float) for t in row["samples_ms"]):
+        raise ValueError("invalid warmup or timing samples")
+    if any(row[k] != value for k, value in sample_statistics(row["samples_ms"]).items()):
+        raise ValueError("inconsistent timing statistics")
+    if not re.fullmatch(r"[a-f0-9]{64}", row["binary_sha256"]):
+        raise ValueError("invalid binary checksum")
+    for k in ("peak_rss_kib", "raw_bytes", "stripped_bytes", "zstd_bytes"):
+        if type(row[k]) is not int or row[k] <= 0:
+            raise ValueError(f"invalid {k}")
+    for k in ("cold_compile_ms", "incr_compile_ms", "throughput"):
+        if type(row[k]) not in (int, float) or row[k] <= 0 or not math.isfinite(row[k]):
+            raise ValueError(f"invalid {k}")
+    if lang == "prpl" and work in ("w1_ingest", "w4_concurrent"):
+        validate_workers(work, row)
+
+
+def read_cached_lang(path: Path, lang: str, key: str, cases: dict) -> dict | None:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if path == SEED_RESULTS:
+            if lang_cache_key(lang, data) != key:
+                return None
+            expected = data["cache_payload_sha256"][lang]
+            rows = {work: pair[lang] for work, pair in data["workloads"].items()}
+        else:
+            if data["key"] != key:
+                return None
+            expected = data["payload_sha256"]
+            rows = data["workloads"]
+        if set(rows) != set(cases) or payload_digest(key, rows) != expected:
+            return None
+        for work, pair in rows.items():
+            if set(pair) != {"baseline", "optimized"}:
+                return None
+            for row in pair.values():
+                validate_cached_row(lang, work, row, cases[work])
+        return rows
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        # A partial, corrupt, or older report is a cache miss. Measure again.
+        return None
+
+
+def load_cached_lang(lang: str, key: str, cases: dict) -> dict | None:
     if os.environ.get("LANG_BENCH_NO_CACHE") == "1":
         return None
-    cache_file = Path("/bench-cache") / f"{lang}-{key[:16]}.json"
-    if cache_file.is_file():
-        data = json.loads(cache_file.read_text(encoding="utf-8"))
-        if data.get("key") == key:
-            return data["workloads"]
-    seed = Path("/inputs/results.json")
-    if seed.is_file():
-        prev = json.loads(seed.read_text(encoding="utf-8"))
-        prev_sources = {k: v for k, v in prev.get("source_sha256", {}).items()
-                        if f"/{lang}/" in k or k in ("harness/gen_data.py", "harness/reference.py")}
-        cur_sources = {k: v for k, v in sources.items()
-                       if f"/{lang}/" in k or k in ("harness/gen_data.py", "harness/reference.py")}
-        if (prev.get("image_id") == os.environ["BENCH_IMAGE_ID"]
-                and prev.get("hardware") == hardware
-                and prev.get("dataset", {}).get("w1_sha256") == dataset_sha
-                and prev.get("toolchains", {}).get(lang) == tools[lang]
-                and prev_sources == cur_sources
-                and all(lang in prev.get("workloads", {}).get(w, {}) for w in cases)):
-            extracted = {w: prev["workloads"][w][lang] for w in cases}
-            if Path("/bench-cache").is_dir():
-                cache_file.write_text(json.dumps({"key": key, "workloads": extracted}), encoding="utf-8")
-            return extracted
-    return None
+    cache_file = CACHE_DIR / f"{lang}-{key[:16]}.json"
+    rows = read_cached_lang(cache_file, lang, key, cases)
+    if rows is None:
+        rows = read_cached_lang(SEED_RESULTS, lang, key, cases)
+        if rows is not None:
+            save_cached_lang(lang, key, rows)
+    return rows
 
 
-def save_cached_lang(lang: str, key: str, rows: dict, cases: dict) -> None:
-    cache_dir = Path("/bench-cache")
-    if not cache_dir.is_dir():
+def save_cached_lang(lang: str, key: str, rows: dict) -> None:
+    if not CACHE_DIR.is_dir():
         return
-    extracted = {w: rows[w][lang] for w in cases}
-    (cache_dir / f"{lang}-{key[:16]}.json").write_text(
-        json.dumps({"key": key, "workloads": extracted}), encoding="utf-8"
+    data = {"key": key, "workloads": rows, "payload_sha256": payload_digest(key, rows)}
+    (CACHE_DIR / f"{lang}-{key[:16]}.json").write_text(
+        json.dumps(data), encoding="utf-8"
     )
 
 
-def run_matrix(specs: list[dict], cases: dict, tools: dict, sources: dict, hardware: dict, dataset_sha: str) -> dict:
+def run_matrix(specs: list[dict], inputs: dict) -> dict:
+    cases = inputs["verification_vectors"]
     rows = {}
     cached_langs = set()
     keys = {}
-    for lang in sorted(tools):
-        keys[lang] = lang_cache_key(lang, tools, sources, hardware, dataset_sha)
-        hit = load_cached_lang(lang, keys[lang], cases, tools, sources, hardware, dataset_sha)
+    for lang in sorted(inputs["toolchains"]):
+        keys[lang] = lang_cache_key(lang, inputs)
+        hit = load_cached_lang(lang, keys[lang], cases)
         if hit is not None:
             cached_langs.add(lang)
             for work, pair in hit.items():
@@ -453,7 +515,7 @@ def run_matrix(specs: list[dict], cases: dict, tools: dict, sources: dict, hardw
             info = rows[work][spec["lang"]][spec["phase"]]
             info.update(measure(spec, cases[work]))
         for lang in sorted({s["lang"] for s in active}):
-            save_cached_lang(lang, keys[lang], rows, cases)
+            save_cached_lang(lang, keys[lang], {w: rows[w][lang] for w in cases})
     return rows
 
 
@@ -477,10 +539,7 @@ def main() -> None:
     validate_specs(specs, tools, cases)
     hardware = {**detect_hardware(), "cpu_affinity": "0-7"}
     dataset_sha = digest(FULL_NDJSON)
-    rows = run_matrix(specs, cases, tools, sources, hardware, dataset_sha)
-    verify_candidate(candidate, sha)
     payload = {
-        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "hardware": hardware,
         "image_id": os.environ["BENCH_IMAGE_ID"],
         "roster_sha256": digest(roster),
@@ -501,9 +560,15 @@ def main() -> None:
         "prpl_z3_proof": proof,
         "verification_vectors": cases,
         "golden_outputs": {work: answers[next(reversed(answers))] for work, answers in cases.items()},
-        "workloads": rows,
         "historical_estimates": json.loads((BENCH_DIR / "harness/historical_estimates.json").read_text()),
     }
+    payload["workloads"] = run_matrix(specs, payload)
+    payload["cache_payload_sha256"] = {
+        lang: payload_digest(lang_cache_key(lang, payload), {w: payload["workloads"][w][lang] for w in cases})
+        for lang in tools
+    }
+    verify_candidate(candidate, sha)
+    payload["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     (BENCH_DIR / "results.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 

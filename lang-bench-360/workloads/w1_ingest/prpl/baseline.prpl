@@ -10,6 +10,15 @@ type LogEvent = {
     bytes: int,
 }
 
+type Summary = {
+    total: int,
+    matched: int,
+    sum_lat: int,
+    max_lat: int,
+    sum_bytes: int,
+    hash: int,
+}
+
 fn mix64(x0: int): int {
     let x1 = bits.xor(x0, bits.shr(x0, 30))
     let x2 = bits.wrap_mul(x1, -4658895280553007687)
@@ -30,20 +39,27 @@ fn hex64(v: int): text {
     return out
 }
 
+fn matches(ev: LogEvent): bool {
+    return (ev.lvl == `error` || ev.lvl == `warn`) && (ev.svc == `checkout` || ev.svc == `billing`) && ev.lat >= 250
+}
+
 @allow_mutation(`streaming aggregation counters`)
-fn run_ingest(path: text) {
+fn summarize(path: text, part: int, parts: int): Summary {
     let mut total = 0
     let mut matched = 0
     let mut sum_lat = 0
     let mut max_lat = 0
     let mut sum_bytes = 0
-    let mut hash = 1469598103934665603
+    let mut hash = 0
 
-    for line in read_lines(path) {
+    for line in read_lines(path, part, parts) {
         if text.byte_len(line) == 0 || text.byte_at(line, 0) != 123 { skip }
         total = total + 1
+        // The fixed schema uses plain service names. Validate each candidate as a record.
+        if !line.contains(`checkout`) && !line.contains(`billing`) { skip }
+        if !line.contains(`error`) && !line.contains(`warn`) { skip }
         let ev = line as LogEvent or skip
-        if (ev.lvl == `error` || ev.lvl == `warn`) && (ev.svc == `checkout` || ev.svc == `billing`) && ev.lat >= 250 {
+        if matches(ev) {
             matched = matched + 1
             sum_lat = sum_lat + ev.lat
             if ev.lat > max_lat { max_lat = ev.lat }
@@ -51,6 +67,29 @@ fn run_ingest(path: text) {
             let k = bits.xor(bits.xor(ev.ts, bits.shl(ev.lat, 17)), bits.shl(ev.bytes, 33))
             hash = bits.xor(hash, mix64(k))
         }
+    }
+    return {total: total, matched: matched, sum_lat: sum_lat, max_lat: max_lat, sum_bytes: sum_bytes, hash: hash}
+}
+
+@allow_mutation(`combine independent summaries`)
+fn run_ingest(path: text) {
+    let parts = 8
+    let summaries = for part in 0..parts cap 8 {
+        yield summarize(path, part, parts)
+    }
+    let mut total = 0
+    let mut matched = 0
+    let mut sum_lat = 0
+    let mut max_lat = 0
+    let mut sum_bytes = 0
+    let mut hash = 1469598103934665603
+    for row in summaries {
+        total += row.total
+        matched += row.matched
+        sum_lat += row.sum_lat
+        if row.max_lat > max_lat { max_lat = row.max_lat }
+        sum_bytes += row.sum_bytes
+        hash = bits.xor(hash, row.hash)
     }
     print(`W1 total={total} matched={matched} sum_lat={sum_lat} max_lat={max_lat} sum_bytes={sum_bytes} hash={hex64(hash)}`)
 }

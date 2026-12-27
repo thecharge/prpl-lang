@@ -143,6 +143,16 @@ pub(crate) fn safe_compiler_path(path: &Path) -> String {
     }
 }
 
+// The preferred driver can restore a verified result without starting Zig or
+// materializing the translation unit. Misses still use the full tool probe.
+fn restore_zig(semantic: &str, output: &Path) -> bool {
+    let Ok(command) = toolchain::command("zig") else {
+        return false;
+    };
+    crate::cas_cache::tool_key(semantic, Path::new(command.get_program()))
+        .is_ok_and(|key| crate::cas_cache::try_restore_cached_binary(&key, output))
+}
+
 /// Compile emitted ISO C11 source to a binary using MIT `zig cc` with [`BuildOptions`].
 pub fn compile_c11_with_options(
     c_source: &str,
@@ -153,6 +163,16 @@ pub fn compile_c11_with_options(
     let parent = crate::cas_cache::output_directory(out_bin);
     std::fs::create_dir_all(parent)
         .map_err(|e| format!(prpl_diag::error_text!(create_output_dir), e))?;
+    let semantic =
+        crate::cas_cache::cache_dir().map(|_| crate::cas_cache::content_hash(c_source, opts));
+    if !opts.sanitize
+        && !opts.tsan
+        && semantic
+            .as_deref()
+            .is_some_and(|key| restore_zig(key, out_bin))
+    {
+        return Ok(());
+    }
     let c_dir = tempfile::Builder::new()
         .prefix("prpl_c11_")
         .tempdir()
@@ -169,8 +189,8 @@ pub fn compile_c11_with_options(
 
     let mut cmd = toolchain::command(program)
         .map_err(|e| format!(prpl_diag::error_text!(spawn_program), program, e))?;
-    let semantic = crate::cas_cache::content_hash(c_source, opts);
-    let cas_key = crate::cas_cache::tool_key(&semantic, Path::new(cmd.get_program())).ok();
+    let cas_key = semantic
+        .and_then(|key| crate::cas_cache::tool_key(&key, Path::new(cmd.get_program())).ok());
     if cas_key
         .as_deref()
         .is_some_and(|key| crate::cas_cache::try_restore_cached_binary(key, out_bin))
@@ -249,16 +269,21 @@ fn push_opt_and_small_flags(
         "-Wextra".into(),
         "-Wno-unused-function".into(),
     ]);
-    if !opts.small || any_san {
+    let stripped_musl = program == "zig" && opts.target.is_linux_musl();
+    let release = stripped_musl && opts.opt_level >= 3;
+    if any_san || !(opts.small || release) {
         return;
     }
+    // PRPL faults use explicit guards. Stripped static executables need no system unwind tables.
     args.extend([
         "-g0".into(),
         "-fno-asynchronous-unwind-tables".into(),
         "-fno-unwind-tables".into(),
-        "-ffunction-sections".into(),
-        "-fdata-sections".into(),
     ]);
+    if stripped_musl {
+        return; // compiler_for already enables section GC and stripping.
+    }
+    args.extend(["-ffunction-sections".into(), "-fdata-sections".into()]);
     if !matches!(
         opts.target,
         CrossTarget::MacosX86_64 | CrossTarget::MacosAarch64
@@ -368,6 +393,34 @@ pub(crate) fn has_tool(name: &'static str, probe_args: &[&str]) -> bool {
 #[cfg(test)]
 mod cross_pthread_tests {
     use super::*;
+
+    #[test]
+    fn suppress_unwind_tables_only_for_small_or_stripped_release_builds() {
+        for (program, level, small, sanitized, omit) in [
+            ("zig", 3, false, false, true),
+            ("zig", 2, false, false, false),
+            ("zig", 2, true, false, true),
+            ("zig", 3, false, true, false),
+            ("zig", 3, true, true, false),
+            ("cc", 3, false, false, false),
+        ] {
+            let opts = BuildOptions {
+                target: CrossTarget::LinuxX86_64,
+                opt_level: level,
+                small,
+                ..BuildOptions::default()
+            };
+            let mut args = Vec::new();
+            push_opt_and_small_flags(program, &mut args, &opts, sanitized);
+            for flag in [
+                "-g0",
+                "-fno-unwind-tables",
+                "-fno-asynchronous-unwind-tables",
+            ] {
+                assert_eq!(args.iter().any(|arg| arg == flag), omit, "{args:?}");
+            }
+        }
+    }
 
     #[test]
     fn failed_link_and_repair() -> Result<(), Box<dyn std::error::Error>> {

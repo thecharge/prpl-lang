@@ -1,5 +1,5 @@
 {
-  "compiler": "4b4e02160ef51daf57483a6395684e47ab8f02c500157a61d5824dacd86887e3",
+  "compiler": "0a750a20e5aa63feb9e9f846d0bc13919ccd8b5518fab8b36cd49f49cd964215",
   "inputs": {
     "benchmarks/workers/overlap.prpl": "40eecd6318c8d6ebdeb5d16f9ec2163d9631f0f0db700333c492081339901a34",
     "benchmarks/workers/repair.prpl": "3ab446b9eddc301e2b4d6c501d157dd969330eb819dddd010d6ab9b9f84c0586",
@@ -13,8 +13,8 @@
     "benchmarks/workers/storage.c": "7da72248fc3b1428c150e4ea107e7735b191028109355067ae86e568be62ef98",
     "scripts/storage_capture.py": "6bc55cce35181c0d606dc857db972f088e72e8289c77705cbedae3e4e7ca3673",
     "crates/prpl-backend-c11/c_src/arena_slots.c": "55a24cc529a2aa1683ad121bc325312bc78a2fcfdbc04b4e38d358cd653be81d",
-    "crates/prpl-backend-c11/c_src/rt_core.c": "a47eefed0b4a43350aa4119546498995c863022de870463b9c1dd351de80b608",
-    "crates/prpl-backend-c11/c_src/std_data.c": "69804d9a51fe7e261612c199071237e238027a0fd0a9c1684a53aa17d0e6278b",
+    "crates/prpl-backend-c11/c_src/rt_core.c": "daa2c8da049f43f2188d1b55bb324e8036f7d3c6605cd44b1f7d4391b4ca18e2",
+    "crates/prpl-backend-c11/c_src/std_data.c": "d8ed23ff8278c3c14990260a1b9d3cf26049cd7b9777bebee539df7482dc3e8a",
     "crates/prpl-backend-c11/c_src/board_dispatch.c": "2fb8da2db393e5664d280c63fc74729f6f6b77e4d148f70d03c63c1fb9c66a43",
     "crates/prpl-backend-c11/c_src/board_map.c": "62b0d89a22a2ca2be3670df7669b7a972e545e4f838ac9e78936e589accf3679",
     "crates/prpl-backend-c11/c_src/board_storage.c": "9ce4eb62af012e945e3ea07ac6403c1fb622eb8fbdce76466e4a15d2e0d3b3e9",
@@ -27,66 +27,66 @@
         "out": "[0, 1] [10, 20]\n[3, 4] [40, 50]\n[10, 20, 30, 40, 50]\n[10, 20, 300, 40, 50]\n",
         "log": "",
         "source": "3ab446b9eddc301e2b4d6c501d157dd969330eb819dddd010d6ab9b9f84c0586",
-        "generated": "41f6302e157edbd51a786d6e2b41fbd78976d739704a28a3fd8cf1d51a44a813",
-        "binary": "768462b1223e9a69e5d98856832ce2e5546593eb4cd2f727d71de59963b0da2d"
+        "generated": "84dc9ba1f52a8e93be91d64df5a4a040adb68c9bdab0b4aa7f58c828c051dad0",
+        "binary": "93e880880edaca2a0cc94e4076cd22ba60775e724e864de3b7fc4ec423a31e53"
       },
       "0": {
         "code": 0,
         "out": "[] []\n[1, 2, 3, 4] [20, 300, 40, 50]\n[30, 20, 300, 40, 50]\n[10, 20, 300, 40, 50]\n",
         "log": "",
         "source": "196b20f0971b8d7c68e34f098d407c6441e322c993b2d62e2b2851184e334b5e",
-        "generated": "ed7b7917ac10cfd33cea85ecc43133a4e03040c1ddbfbd6c4cc9c2bf257fddc7",
-        "binary": "05b60c5c5b66a2853b49dc0010e604e184e30d0a1bf0b65551059dd7961995cf"
+        "generated": "34d0313ab3ad551f309adf0a26832a8658a175a88d00097e710cbad5534207e0",
+        "binary": "f02c2ecef9758eeb73194fe81c92d0e69ae4245ac0b091170414e04e4bf1c938"
       },
       "4": {
         "code": 0,
         "out": "[0, 1, 2, 3] [10, 20, 300, 40]\n[] []\n[10, 20, 300, 40, 30]\n[10, 20, 300, 40, 50]\n",
         "log": "",
         "source": "10f7ebff7015294e588aae6029feaef95743aa4250b9677a5740e3c39f84401d",
-        "generated": "a61df811a832bee2a0967c780cc7fb06aab80a615668e002fe0796d81c405324",
-        "binary": "7b9ad55c6cfaf55ce8738c28134f8d00f49b2d14800569adda611ef1fd242fcc"
+        "generated": "72faf805c9d43c2172c322be7fa2801f6e336afe866f8ecce9ceb572786909db",
+        "binary": "b42a1b26fb7bd8ccf4d582141fcc6e046b0f0db31456045c05be84fd2773a086"
       }
     },
     "cap": {
       "1": {
         "code": 0,
         "out": "[30883, 15362, 65362, 49841, 34320, 18799]\n",
-        "log": "cap start 0 1 0 2138616032991310\ncap finish 0 1 0 2138616033209613\ncap start 1 1 0 2138616033212299\ncap finish 1 1 0 2138616033389284\ncap start 2 1 0 2138616033390987\ncap finish 2 1 0 2138616033567802\ncap start 3 1 0 2138616033569095\ncap finish 3 1 0 2138616033745710\ncap start 4 1 0 2138616033747002\ncap finish 4 1 0 2138616033923877\ncap start 5 1 0 2138616033925721\ncap finish 5 1 0 2138616034488247\n",
+        "log": "cap start 0 1 0 2190261209122135\ncap finish 0 1 0 2190261209451217\ncap start 1 1 0 2190261209454854\ncap finish 1 1 0 2190261209699066\ncap start 2 1 0 2190261209700539\ncap finish 2 1 0 2190261209873987\ncap start 3 1 0 2190261209875199\ncap finish 3 1 0 2190261210054028\ncap start 4 1 0 2190261210055410\ncap finish 4 1 0 2190261210228868\ncap start 5 1 0 2190261210230401\ncap finish 5 1 0 2190261210403799\n",
         "source": "213c7b50329a568faa7354db40262e7a7989c4a51d1bf143b1279e8e767535e0",
-        "generated": "17e1aeb870e37f3a6d19d1bf98f3a67fe4c20106516daa21ba67b7694063a815",
-        "binary": "d39bd2a2ee7f6b2301954e44ce27651f59c313a0be0a1bcad44a807fd901745d"
+        "generated": "74944c57e7c6509c95347e2de115ff512a93b3bb9114d132940dbc6610f2c5f5",
+        "binary": "8d98c0e8342f92f9a483a3fd5fe008f7ea92c8e5c4745f0a1e9ce7ff0dfde5b4"
       },
       "2": {
         "code": 0,
         "out": "[30883, 15362, 65362, 49841, 34320, 18799]\n",
-        "log": "cap start 0 2 0 2138618265266703\ncap start 1 2 1 2138618265335374\ncap finish 0 2 0 2138618265522308\ncap start 2 2 0 2138618265541404\ncap finish 1 2 1 2138618265609283\ncap start 3 2 1 2138618265640612\ncap finish 2 2 0 2138618265735332\ncap start 4 2 0 2138618265757423\ncap finish 3 2 1 2138618265836934\ncap start 5 2 1 2138618265840952\ncap finish 4 2 0 2138618265966460\ncap finish 5 2 1 2138618266034378\n",
+        "log": "cap start 0 2 0 2190262361542258\ncap start 1 2 1 2190262361568548\ncap finish 0 2 0 2190262361790948\ncap start 2 2 0 2190262361792762\ncap finish 1 2 1 2190262361886699\ncap start 3 2 1 2190262361889645\ncap finish 2 2 0 2190262361944399\ncap start 4 2 0 2190262361945671\ncap finish 4 2 0 2190262362103790\ncap finish 3 2 1 2190262362201805\ncap start 5 2 1 2190262362205663\ncap finish 5 2 1 2190262362508496\n",
         "source": "40eecd6318c8d6ebdeb5d16f9ec2163d9631f0f0db700333c492081339901a34",
-        "generated": "8a2de8439a51448e191804582d7f7f3bb54aff64ef18cbfd8e6efc9487aa8af0",
-        "binary": "16024cabf1d7d3b914fa6861c36f37f6dd117da3f27e65ade4198d3076a5283e"
+        "generated": "9eec5ed3b53801652a34de1c73c68b7ca15a0c736cb0ca43ffd42f0ec86bf1f5",
+        "binary": "d3529f935ec3e9de8263cece340c681a1658f759b7cc046cb4f09f35065fad81"
       },
       "0": {
         "code": 0,
         "out": "[30883, 15362, 65362, 49841, 34320, 18799]\n",
-        "log": "cap start 0 3 0 2138621277650903\ncap start 2 3 2 2138621277667664\ncap start 1 3 1 2138621277689957\ncap finish 0 3 0 2138621277836875\ncap start 3 3 0 2138621277840231\ncap finish 2 3 2 2138621277854839\ncap start 5 3 2 2138621277856743\ncap finish 1 3 1 2138621277877151\ncap start 4 3 1 2138621277880899\ncap finish 3 3 0 2138621278028548\ncap finish 5 3 2 2138621278071380\ncap finish 4 3 1 2138621278075197\n",
+        "log": "cap start 0 3 0 2190263479093095\ncap start 2 3 2 2190263479109416\ncap start 1 3 1 2190263479133251\ncap finish 0 3 0 2190263479242037\ncap start 3 3 0 2190263479243750\ncap finish 3 3 0 2190263479385528\ncap finish 2 3 2 2190263479420595\ncap start 5 3 2 2190263479423560\ncap finish 1 3 1 2190263479439220\ncap start 4 3 1 2190263479441684\ncap finish 5 3 2 2190263479707377\ncap finish 4 3 1 2190263479725251\n",
         "source": "3ae591341cd2bdf32f18f9abaaf3c649bacbb51571cda1932f4e7a04749ed834",
-        "generated": "97d0185af0030c4e487bb167f3bc81699fd63ae06828e5d5833f7816187d89c1",
-        "binary": "9e9078d338458f73147a22fc5e5de7e165f35edbf03727c6f1d88d16311d605d"
+        "generated": "1321f9ada0ea41e602d85b3c37f1d61ec6d5b89b53f9af21f295a535c10b4e1e",
+        "binary": "3bb5835eb9a96b0259c97e3208d63f8d3e160f699c0b8b5eedc6d221b8d173e0"
       },
       "fault": {
         "code": 2,
         "out": "",
-        "log": "cap start 0 2 0 2138623122104222\ncap start 1 2 1 2138623122162081\ncap fault 0 2 0 2138623122326232\ncap finish 1 2 1 2138623122340650\nF001: rejected input (line 7)\n",
+        "log": "cap start 0 2 0 2190264591626843\ncap start 1 2 1 2190264591641181\ncap fault 0 2 0 2190264591775665\ncap finish 1 2 1 2190264591936619\nF001: rejected input (line 7)\n",
         "source": "90d7b9050306d09ef02fc2640c8f05b5846947f4ac5b7c4c7914369e43e51040",
-        "generated": "a5584b5b1e37b19b47f21fa2e55e989ce0929c30eaf16e940af433724e0fc18a",
-        "binary": "f103927f846aa7fd5d82b173d2c3883d22881f6ac2e6a20b74d2c9c868dae5c5"
+        "generated": "b247bbb810a5f8050a2f241394e5a0eaa07136530a22625d6d7b19abd4e1e24f",
+        "binary": "8e185d5a4906ef9bc1d51b5976bef6c91b820ca3245663d8a248b680afeb5b84"
       },
       "retry": {
         "code": 0,
         "out": "[30883, 15362, 65362, 49841, 34320, 18799]\n",
-        "log": "cap start 0 2 0 2138625210539245\ncap start 1 2 1 2138625210594981\ncap finish 0 2 0 2138625210734585\ncap start 2 2 0 2138625210737842\ncap finish 1 2 1 2138625210784450\ncap start 3 2 1 2138625210786564\ncap finish 2 2 0 2138625210918674\ncap start 4 2 0 2138625210921319\ncap finish 3 2 1 2138625210966846\ncap start 5 2 1 2138625210968338\ncap finish 4 2 0 2138625211144602\ncap finish 5 2 1 2138625211164210\n",
+        "log": "cap start 0 2 0 2190265665251955\ncap start 1 2 1 2190265665278736\ncap finish 0 2 0 2190265665501738\ncap start 2 2 0 2190265665503471\ncap finish 1 2 1 2190265665516466\ncap start 3 2 1 2190265665517928\ncap finish 2 2 0 2190265665647594\ncap start 4 2 0 2190265665648736\ncap finish 3 2 1 2190265665662001\ncap start 5 2 1 2190265665663113\ncap finish 4 2 0 2190265665792628\ncap finish 5 2 1 2190265665807035\n",
         "source": "40eecd6318c8d6ebdeb5d16f9ec2163d9631f0f0db700333c492081339901a34",
-        "generated": "8a2de8439a51448e191804582d7f7f3bb54aff64ef18cbfd8e6efc9487aa8af0",
-        "binary": "59dfcef3a8a723e9ba34a68938972f4c171e631d406a9d8d072982547f3b0a85"
+        "generated": "9eec5ed3b53801652a34de1c73c68b7ca15a0c736cb0ca43ffd42f0ec86bf1f5",
+        "binary": "60b2ed2093df5b60ee487c0178d9ff9a741d6d3dc08819aba9a32b202b271c7c"
       }
     },
     "memory": {
@@ -102,8 +102,8 @@
         },
         "engine": "tree",
         "source": "166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c",
-        "generated": "7679cecfb11d0917efe39ad68c458db8305944aefdd09d2d3f2e2f81fb2e39a4",
-        "binary": "5cb468a0f1efb8e03bcabc708fdfa20c8b3dbcb11e294951556f61bee10c2bc7"
+        "generated": "e815b3fe9ad30bcb1074b29c652b0f865653274b2344d9227cd7131ae47d8d03",
+        "binary": "83dc176fba99a50386d288c07a2b25507b9941957f29494cec3306fd98c67679"
       },
       "slab2": {
         "code": 0,
@@ -117,8 +117,8 @@
         },
         "engine": "slab",
         "source": "166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c",
-        "generated": "64fdf8b79e80afbf04b04f92ca9cbd772d06b22677c7d2d1654145ab988115ca",
-        "binary": "29d96f59a3fefcc9794979915557dce359fbdba53c97239b66393198dd03bbef"
+        "generated": "a71d06f407d839e01156e47f9201e6f59e08cf926e6943bb4c6bdd9f950d9925",
+        "binary": "5603af494f13c30eff484d6ee2718ff6c62980a6777021b2d112c07325f99ce8"
       },
       "fixed_slab2": {
         "code": 0,
@@ -132,8 +132,8 @@
         },
         "engine": "fixed_slab",
         "source": "166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c",
-        "generated": "00520b80d02fa86a5f8361ba8a7039efd03a8bceb6dff53c3b8c1e577ae34130",
-        "binary": "86b5d01154a01f49a390bb5225a3d10cb0f952ff9832481ff950ac048122afdd"
+        "generated": "2393688279f3e8a055070a24a6d682787d8acfc60d83801642b1a7ed420b6619",
+        "binary": "543504e07781a474b1bcd90e5584a629e9209ce63755122f0f2c1df954b17582"
       },
       "heap2": {
         "code": 0,
@@ -147,8 +147,8 @@
         },
         "engine": "heap",
         "source": "166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c",
-        "generated": "b7c3ac71a0300e3d99698a9ca026bd2297f2794f4b48fb05b5aa90cf43a8523d",
-        "binary": "d4a654cd255fd54458777dff5dfdaaecccb7bc11b62b9aa21fb65c9c1141b3d3"
+        "generated": "17e6d1cc83458979ba792129558ec1e972cae160715ab3af659b59600f3bb849",
+        "binary": "c1e654b85863dbb93d3bf85a9d900570fe364f5f3bde6e99fc887cb72c972760"
       },
       "tree3": {
         "code": 0,
@@ -162,8 +162,8 @@
         },
         "engine": "tree",
         "source": "892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0",
-        "generated": "f798e25c9c5e062c5d9883c921d32ce37e7c162d88169ed03041abfce49507be",
-        "binary": "df52e3c14ee4618a3f547bd42f11336fa393c50d177c1583d5f430950dd62acd"
+        "generated": "ef3c1caff29e3b2946fb80985b5a39b53db04964533bd13773481f6b67d21449",
+        "binary": "6feed2cc96e020f7d0f4e16d9b6f42bde84d3fdad510f0a402d7f95db968b0cb"
       },
       "slab3": {
         "code": 0,
@@ -177,8 +177,8 @@
         },
         "engine": "slab",
         "source": "892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0",
-        "generated": "2ebe01084dd961a7318145bd784ee8bdf9e0a0638e108945ba22d814f6228368",
-        "binary": "0273f8499542ed572667f7f7b52e812993a7f591290ffcd50def87cb43e64df1"
+        "generated": "c112ef94f8daf97d186d5c93ab13020e444dd0bbd8d92680bb8536325c5d4584",
+        "binary": "323cc979f8d8587cf6177fd776a0b56d0621b7153b33e1c06e72615cc8d0444d"
       },
       "fixed_slab3": {
         "code": 0,
@@ -192,8 +192,8 @@
         },
         "engine": "fixed_slab",
         "source": "892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0",
-        "generated": "5c9dc882568d6716ad6695c9ec93a70fdba9cbf52583f35b888c5e5a81f43ece",
-        "binary": "b9bcb9c4703fc349e81436cbb477572c92199dfe09a78be483a4164f985f76b0"
+        "generated": "976db14ac523639ecfecf3da325ad3730f6db9494ae441d9381b92980fa62098",
+        "binary": "53d60a9da0e3a5bb5b933056b1f7496820797343864f979f3efb866526dcf7b6"
       },
       "heap3": {
         "code": 0,
@@ -207,8 +207,8 @@
         },
         "engine": "heap",
         "source": "892fcf99dbf81e589a9d233507de88de2a7aef0a22c7a8a8f6ade9668f0762f0",
-        "generated": "5c45579d94d0af2f55bb51bf5cae8afa7bb3bad004477498f36a90b7a7a131f0",
-        "binary": "fb5aa5c17d34ea70069cf62646e0d1d81e7f212213c476b0af2d07aed54cfb1f"
+        "generated": "092788257b41758dbe19a68662294b87ae4ede7a16c08a39dcdddc00e0a25205",
+        "binary": "73047811fbb668673c0332c93dbb3091ae5a191bc14e6fd85ae0ac827b371be4"
       }
     }
   },

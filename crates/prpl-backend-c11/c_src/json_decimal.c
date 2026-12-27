@@ -1,3 +1,22 @@
+// The JSON lexer has checked the grammar. Up to 18 digits fit without overflow.
+static prpl_val_t pv_json_integer(const char *start, size_t length) {
+    size_t sign = *start == '-' ? 1u : 0u;
+    // JSON negative zero retains its floating sign in the reference VM.
+    if (sign && length == 2 && start[1] == '0')
+        return pv_float(-0.0);
+    if (length - sign <= 18u) {
+        int64_t value = 0;
+        for (size_t i = sign; i < length; ++i)
+            value = value * 10 + (start[i] - '0');
+        return pv_int(sign ? -value : value);
+    }
+    // The caller limits the token to 20 bytes, including any minus sign.
+    char text[21];
+    memcpy(text, start, length);
+    text[length] = '\0';
+    return pv_decimal_value(text, true);
+}
+
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
 static const double prpl_tens[] = {
     1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,  1e10, 1e11,

@@ -447,10 +447,9 @@ static PRPL_TLS size_t prpl_spare_pages = PRPL_TREE_DEFAULT_SPARES;
 static prpl_tree_pg_t *prpl_tree_new_page(size_t cap) {
     size_t size = sizeof(prpl_tree_pg_t) + cap;
 #ifdef PRPL_LARGE_OWNERS
-    void *block = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (block == MAP_FAILED)
+    prpl_tree_pg_t *page = prpl_map_payload(size);
+    if (!page)
         return NULL;
-    prpl_tree_pg_t *page = block;
     ASAN_POISON_MEMORY_REGION(page->data, size - offsetof(prpl_tree_pg_t, data));
     return page;
 #else

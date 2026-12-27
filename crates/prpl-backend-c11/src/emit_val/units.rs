@@ -2,8 +2,8 @@
 
 use super::{ValEmitter, unboxed};
 use crate::{HOSTED_HEADERS, NativeUnits, push_preamble};
-use prpl_pir::visit::{Visitor, walk_expr};
-use prpl_pir::{PirExpr, PirModule};
+use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
+use prpl_pir::{PirExpr, PirModule, PirStmt};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -34,6 +34,83 @@ impl Visitor for UnitCalls {
     }
 }
 
+#[derive(Default)]
+struct LoopCalls {
+    inside: bool,
+    callees: BTreeSet<String>,
+}
+
+impl Visitor for LoopCalls {
+    type Break = std::convert::Infallible;
+
+    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), Self::Break> {
+        let outer = self.inside;
+        self.inside |= matches!(
+            stmt,
+            PirStmt::ForRange { .. }
+                | PirStmt::ForEach { .. }
+                | PirStmt::While { .. }
+                | PirStmt::Forever { .. }
+        );
+        walk_stmt(self, stmt)?;
+        self.inside = outer;
+        Ok(())
+    }
+
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), Self::Break> {
+        if self.inside
+            && let PirExpr::Call { callee, .. } = expr
+        {
+            self.callees.insert(callee.clone());
+        }
+        walk_expr(self, expr)
+    }
+}
+
+// Include small branch-only helpers, but keep loops and larger bodies independent.
+#[derive(Default)]
+struct LeafBudget(usize);
+
+impl Visitor for LeafBudget {
+    type Break = ();
+
+    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+        self.0 += 1;
+        if self.0 > 12
+            || !matches!(
+                stmt,
+                PirStmt::If { .. } | PirStmt::Let { .. } | PirStmt::Return(Some(_))
+            )
+        {
+            return Err(());
+        }
+        walk_stmt(self, stmt)
+    }
+}
+
+// Keep small leaves with their hot caller so the native compiler
+// can inline them. Independent importers still require an external definition.
+fn group_loop_leaves(emitter: &ValEmitter<'_>, graph: &mut BTreeMap<String, BTreeSet<String>>) {
+    let mut hot = LoopCalls::default();
+    for function in &emitter.module.functions {
+        if !graph.contains_key(&function.name) && emitter.unboxed_sigs.contains_key(&function.name)
+        {
+            let Ok(()) = hot.block(&function.body);
+        }
+    }
+    for imported in graph.values().flatten() {
+        hot.callees.remove(imported);
+    }
+    for function in &emitter.module.functions {
+        if hot.callees.contains(&function.name)
+            && graph.get(&function.name).is_some_and(BTreeSet::is_empty)
+            && LeafBudget::default().block(&function.body).is_ok()
+        {
+            graph.remove(&function.name);
+        }
+    }
+}
+
 fn dependencies(emitter: &ValEmitter<'_>) -> BTreeMap<String, BTreeSet<String>> {
     let mut graph: BTreeMap<_, _> = emitter
         .module
@@ -57,6 +134,7 @@ fn dependencies(emitter: &ValEmitter<'_>) -> BTreeMap<String, BTreeSet<String>> 
         let available: BTreeSet<_> = graph.keys().cloned().collect();
         graph.retain(|_, imports| imports.is_subset(&available));
         if graph.len() == available.len() {
+            group_loop_leaves(emitter, &mut graph);
             return graph;
         }
     }
@@ -93,6 +171,50 @@ pub(crate) fn emit_units(module: &PirModule) -> Result<NativeUnits, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loop_leaf_is_local_unless_an_independent_unit_imports_it() {
+        let source = r"
+fn eligible(x: int): bool { return x >= 2 }
+fn cold(x: int): int { return x + 1 }
+fn total(n: int): int {
+    let xs = fill(n, 5)
+    let mut value = 0
+    for i in 0..n {
+        if eligible(i) { value += xs[i] }
+    }
+    return cold(value)
+}
+print(total(4))
+";
+        let emit = |src: &str| {
+            let parsed = prpl_syntax::parse(src, "loop.prpl");
+            assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+            let checked = prpl_check::check_program(&parsed.program, "loop.prpl");
+            assert!(checked.diags.is_empty(), "{:?}", checked.diags);
+            let pir = prpl_pir::lower_program(&parsed.program, &checked);
+            emit_units(&pir).unwrap()
+        };
+        let local = emit(source);
+        assert!(
+            local
+                .entry
+                .contains("static inline bool prpl_ufn_eligible(")
+        );
+        assert_eq!(local.functions.len(), 1);
+        assert_eq!(local.functions[0].0, "cold");
+        let branch =
+            emit(&source.replace("return x >= 2", "if x < 2 { return false }\n return true"));
+        assert_eq!(branch.functions.len(), 1);
+        assert_eq!(branch.functions[0].0, "cold");
+        let shared =
+            emit(&source.replace("return x + 1", "if eligible(x) { return x + 1 }\n return x"));
+        assert!(shared.functions.iter().any(|(name, _)| name == "eligible"));
+        let edited = emit(&source.replace("x >= 2", "x >= 3"));
+        assert_ne!(local.entry, edited.entry);
+        assert_eq!(local.functions, edited.functions);
+        assert_eq!(local.entry, emit(source).entry);
+    }
 
     #[test]
     fn allocation_and_text_return_each_prevent_splitting_an_otherwise_pure_body() {

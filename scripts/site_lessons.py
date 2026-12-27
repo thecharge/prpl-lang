@@ -6,6 +6,25 @@ import json
 from site_sources import ROOT
 
 
+def hypergraph_explorer():
+    source = (ROOT / "examples/21_payments_workspace/risk/lib.prpl").read_text()
+    return f"""
+    <section class="prpl-lesson" id="hypergraph" aria-labelledby="graph-heading">
+      <h2 id="graph-heading">Explore the source hypergraph</h2>
+      <p>Edit the risk rules and rebuild the index in your browser.
+      Each row lists the nodes of one hyperedge in order. Select a relation to inspect its occurrences.</p>
+      <label for="graph-input">risk.prpl</label>
+      <textarea id="graph-input" rows="10" spellcheck="false">{html.escape(source)}</textarea>
+      <div class="lesson-actions">
+        <button type="button" class="ds-control primary" data-index disabled>Build index</button>
+        <button type="button" class="ds-control" data-reset disabled>Reset</button>
+        <select class="ds-control" aria-label="Filter relations" disabled></select>
+      </div>
+      <output aria-live="polite" tabindex="0">Loading the PRPL compiler…</output>
+      <ol aria-label="Indexed hyperedges"></ol>
+    </section>"""
+
+
 def lesson(key, title):
     catalog = json.loads((ROOT / "scripts/pages_assets/lessons.json").read_text())
     project = catalog[key]

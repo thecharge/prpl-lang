@@ -12,6 +12,7 @@ from release_receipts import ROOT, digest
 
 ORIGIN = "https://prpl.sndv.xyz/"
 PATHS = ("index.html", "docs.html", "benchmarks.html", "ide/index.html",
+         "guides/incremental-native-builds.html", "assets/hypergraph.js", "ide/pkg/prpl_wasm_web.js",
          "ide/pkg/prpl_wasm_web_bg.wasm", "benchmarks/lang-bench-360/results.json",
          "benchmarks/lang-bench-360/VISUALIZATIONS/report.html")
 

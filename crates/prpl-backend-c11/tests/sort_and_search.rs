@@ -270,6 +270,9 @@ print(pipeline(128))
     let pir = lower_program(&parsed.program, &checked);
     let c = emit_c11(&pir, None).expect("emit C11");
     let c = unboxed_body(&c, "pipeline");
+    let derived = c.find("prpl_uv_xs.data = prpl_ud_xs;").unwrap();
+    assert!(derived < c.find("prpl_ud_xs[prpl_uv_i]").unwrap());
+    assert!(derived < c.find("prpl_usort_radix_i64(prpl_uv_xs)").unwrap());
     assert!(
         c.contains("prpl_usort_radix_i64("),
         "expected unboxed radix sort"
@@ -418,4 +421,36 @@ fn main() {
         );
     }
     assert_vm_and_c11_match(src, "5248\n22.0\n1131\n-561\n");
+}
+
+#[test]
+fn dense_payloads_keep_zero_initialization_and_boundary_writes() {
+    let src = r"
+fn check(n: int) {
+    let mut xs = fill(n, 0)
+    xs[0] += 4
+    xs[n - 1] += 9
+    print(xs[0], xs[1], xs[n - 1])
+}
+check(524287)
+check(524288)
+check(524289)
+check(524288)";
+    assert_vm_and_c11_match(src, &"4 0 9\n".repeat(4));
+}
+
+#[test]
+fn json_integer_projection_respects_sign_width_and_invalid_tokens() {
+    let src = r#"
+type Row = { value: int }
+for line in [`\{"value":-999999999999999999}`, `\{"value":999999999999999999}`,
+             `\{"value":-9223372036854775808}`, `\{"value":9223372036854775807}`,
+             `\{"value":-}`, `\{"value":00}`, `\{"value":-0}`, `\{"value":17}`] {
+    let row = line as Row or skip
+    print(row.value)
+}"#;
+    assert_vm_and_c11_match(
+        src,
+        "-999999999999999999\n999999999999999999\n-9223372036854775808\n9223372036854775807\n17\n",
+    );
 }

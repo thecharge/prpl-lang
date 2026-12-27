@@ -26,7 +26,7 @@ fn ashr3(diff: int): int {
 }
 
 fn refill_tokens(cur: int, dt: int): int {
-    let nt = bits.wrap_add(cur, bits.shr(bits.wrap_mul(dt, 209716), 22))
+    let nt = bits.wrap_add(cur, div(dt, 20))
     if nt > 100 { return 100 }
     return nt
 }
@@ -125,11 +125,11 @@ fn run_signal_opt(n_events: int) {
         let mb = bits.shl(sid, 3)
         let val = calc_val(rng, i)
         let ts = bits.shl(i, 1)
-        let dt = bits.wrap_sub(ts, meta[bits.or(mb, 5)])
-        if dt >= 20 {
-            meta[bits.or(mb, 4)] = refill_tokens(meta[bits.or(mb, 4)], dt)
-            meta[bits.or(mb, 5)] = ts
-        }
+        let last = meta[bits.or(mb, 5)]
+        let dt = bits.wrap_sub(ts, last)
+        meta[bits.or(mb, 4)] = refill_tokens(meta[bits.or(mb, 4)], dt)
+        let keep = bits.shr(bits.wrap_sub(dt, 20), 63)
+        meta[bits.or(mb, 5)] = bits.wrap_sub(ts, bits.wrap_mul(dt, keep))
         let mut win_avg = 0
         if full_sensors == 16 {
             let window_index = bits.and(meta[bits.or(mb, 1)], 31)
@@ -149,14 +149,14 @@ fn run_signal_opt(n_events: int) {
         meta[bits.or(mb, 3)] = new_ema
         let ema_int = bits.shr(new_ema, 16)
         let prev = meta[bits.or(mb, 6)]
-        let anomaly = val > bits.wrap_add(win_avg, 350) && ema_int > 520
+        let high = bits.wrap_sub(bits.wrap_add(win_avg, 350), val)
+        let hot = bits.wrap_sub(520, ema_int)
+        let anomaly = bits.shr(bits.and(high, hot), 63)
         if prev == 0 {
-            if anomaly {
-                meta[bits.or(mb, 6)] = 1
-                transitions = bits.wrap_add(transitions, 1)
-            }
+            meta[bits.or(mb, 6)] = anomaly
+            transitions = bits.wrap_add(transitions, anomaly)
         } else {
-            let ev = step_non_normal(meta, mb, prev, anomaly)
+            let ev = step_non_normal(meta, mb, prev, anomaly == 1)
             if ev > 0 { transitions = bits.wrap_add(transitions, 1) }
             if ev == 2 {
                 alerts = bits.wrap_add(alerts, 1)

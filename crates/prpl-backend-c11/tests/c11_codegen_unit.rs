@@ -194,6 +194,83 @@ fn adapter_cross_embedded_and_needs_value_emitter_boundaries() {
     assert_cross_target_flags();
 }
 
+#[test]
+fn text_slice_methods_clamp_forward_bounds_and_preserve_zero_bytes() {
+    let src = r"use `std/text`
+fn part(s: text, lo: int, hi: int): text {
+    return text.slice(s, lo, hi)
+}
+fn main() {
+    let source = `αb🌍z`
+    print(part(source, 3, 0))
+    print(part(source, 1, -1))
+    print(part(source, -8, 8))
+    print(part(source, 0, 0))
+    print(source.slice(3, 0))
+    print(source.slice(-2, 4))
+    print(source[3:0])
+    print(source[1:3])
+    let with_zero = part(`x\0y`, 0, 3)
+    print(text.byte_len(with_zero))
+    print(text.byte_at(with_zero, 1))
+    print(text.byte_at(with_zero, 2))
+}";
+    let expected = "\nb🌍\nαb🌍z\n\n\n🌍z\nz🌍b\nb🌍\n3\n0\n121\n";
+    let parsed = parse(src, "slice.prpl");
+    let vm = prpl_vm::run_program(&parsed.program, &prpl_vm::VmConfig::default());
+    assert_eq!(vm.stdout, expected);
+    let c = emit_c11(&lower(src), None).unwrap();
+    assert!(c.contains("prpl_ufn_part("));
+    let (rc, output) = compile_and_run_fast(&c, None, &[]);
+    assert_eq!(rc, 0);
+    assert_eq!(output, expected);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn byte_operations_drop_unused_case_tables_and_restore_unicode_on_demand() {
+    let dir = tempdir().unwrap();
+    let build = |name: &str, transform: &str, expected: &[u8]| {
+        let src = format!(
+            "use `std/text`\nexport fn main(args: text[]) {{\n\
+             let value = {transform}\n\
+             print(text.byte_len(value))\n\
+             print(text.byte_at(value, 0))\n\
+             print(text.byte_at(value, 1))\n\
+             print(text.byte_at(value, 2))\n\
+             print(text.byte_at(value, 3))\n\
+             print(text.byte_at(value, 4))\n\
+             print(value)\n}}"
+        );
+        let c = emit_c11(&lower(&src), None).unwrap();
+        let bin = dir.path().join(name);
+        let opts = BuildOptions {
+            opt_level: 3,
+            ..BuildOptions::default()
+        };
+        compile_c11_with_options(&c, &bin, &opts).unwrap();
+        let run = run_cmd_retry(Command::new(&bin).arg("ßabc"));
+        assert!(run.status.success());
+        assert_eq!(run.stdout, expected);
+        fs::metadata(bin).unwrap().len()
+    };
+    let bytes = build(
+        "bytes",
+        "args[0]",
+        "5\n195\n159\n97\n98\n99\nßabc\n".as_bytes(),
+    );
+    let upper = build(
+        "upper",
+        "text.upper(args[0])",
+        b"5\n83\n83\n65\n66\n67\nSSABC\n",
+    );
+    // The two Unicode mapping tables alone occupy more than one 4 KiB page.
+    assert!(
+        bytes + 4096 < upper,
+        "byte-only {bytes}, with case mapping {upper}"
+    );
+}
+
 fn assert_cross_target_flags() {
     for (target, triple, is_musl) in [
         (CrossTarget::LinuxX86_64, "x86_64-linux-musl", true),
@@ -218,6 +295,7 @@ fn assert_cross_target_flags() {
         assert!(args.iter().any(|a| a == "-O3") && args.iter().any(|a| a == triple));
         assert_eq!(args.iter().any(|a| a == "-static"), is_musl);
         assert_eq!(args.iter().any(|a| a == "-Wl,--build-id=none"), is_musl);
+        assert_eq!(args.iter().any(|a| a == "-fno-unwind-tables"), is_musl);
     }
     let (_, asan_args) = build_compiler_args(
         Path::new("x.c"),

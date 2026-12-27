@@ -2095,3 +2095,37 @@ See [hypergraph-architecture.md](hypergraph-architecture.md#5-layer-3-native-prp
 - [x] 52.9 Run differential parity comparing iterative hypergraph builds vs `PRPL_NO_CACHE=1` across VM, C11, LLVM, Cranelift and WASM-lite (diagnostics, stdout, stderr, exit code); inject a corrupted cache object and verify fail-closed rebuild and recovery.
 - [x] 52.10a Benchmark cold, warm and single-function-edit `prpl build`/`prpl check` on a multi-module workspace and record verified `(samples, total_ns)` profiles in the hypergraph.
 - [x] 52.10b Benchmark `prpl-lsp` incremental keystroke diagnostics (body edit vs signature edit) and record verified p50/p95 latency in the hypergraph.
+
+## 53. Alpha.8.6 release recovery
+
+- [x] 53.1 Exercise typed JSON worker eligibility, checked compound indexing, dense payloads and numeric projection with baseline programs.
+- [x] 53.2 Restore the browser hypergraph, ordered incidence data, editable example and links to the existing comparison.
+- [ ] 53.3 Verify all 84 Docker variants with the matching compiler and retain the standard report layout. Check ranks and comparable medians.
+- [ ] 53.4 Pass the full local verification and release rehearsal, publish and check live bytes. See [recovery evidence](alpha86-recovery.md).
+
+## 54. Alpha.8.6 production regression checks
+
+Record measurements and failures in [recovery evidence](alpha86-recovery.md). Keep 53.3 and 53.4 open until the corresponding gates pass.
+
+- [x] 54.1 Profile C11 and LLVM builds through SQLite. Fix the repeated compiler digest cost and verify cold, warm, changed executable, corrupt cache and bypass behavior against the same source.
+- [x] 54.2 Remove unnecessary native dependencies. Verify runtime behavior and compare raw, stripped and compressed bytes for all baseline and optimized variants.
+- [x] 54.3 Diagnose W3 and W6 on both native paths. Test backend changes with signed boundaries, duplicates, checksum and ordering controls and remeasure both modes.
+- [x] 54.4 Independently audit affinity, input and compiler identity, samples, cache reuse, source links and first-chart ranks against alpha.8.5, 1618c1e0 and 72a8f075.
+- [ ] 54.5 Check W1, W2, W4 and W5 behavior and latency in both modes. Keep W4 out of cross-model ranks. Preserve ordinary baseline code.
+- [x] 54.6 Protect SQLite profile data on write errors. Exercise lock, corruption, recovery and browser incidence. Reindex and run affected checks from the delivery graph.
+- [x] 54.7 Run workspace unit and integration tests and backend parity for VM, C11, LLVM, Cranelift and WASM. Verify candidate examples and the language book.
+- [ ] 54.8 Verify ownership, complexity, coverage, both mutation engines, STRIDE and candidate security. Run SMT, IR refinement and Quint and investigate all failures.
+- [ ] 54.9 Build reproducible candidate binaries. Collect the independent full Docker matrix without competing builds. Require every comparable optimized rank at most three and no comparable median regression. Review baseline, builds, memory and sizes.
+- [x] 54.10 Refresh compiler-bound evidence and regenerate the existing site. Check localhost report bytes, first chart, hypergraph, browser and links against this candidate.
+- [ ] 54.11 Verify clean main through prpl-task verify-all and time the release rehearsal. Confirm Actions remain disabled, publish only on success and check tag, assets and live Pages against the candidate.
+- [x] 54.12 Bind reusable benchmark rows to their payload. Reject altered RSS and build receipts. Record W1 verification workers and test invalidation and recovery.
+- [x] 54.13 Emit SQLite timings for LLVM builds and bind LLVM cache entries to the running compiler and host tool. Test a one-byte compiler change and bypass.
+- [ ] 54.14 Trace W5 startup and reduce avoidable work while retaining package capabilities, tracing and memory limits. Compare against 0.122 ms.
+- [x] 54.15 Reduce W1 ingestion latency below 31.707 ms. Verify generated records and variable timestamp widths against the reference.
+- [x] 54.16 Apply package policy to optimized LLVM builds before lookup. Test a changed manifest and restoration on the same source, then requalify the compiler.
+- [x] 54.17 Verify SQLite source, status, compiler, per-test counts and pass timings on separate check, build, VM and native profiles, including failures.
+- [x] 54.18 Restore a verified single-unit C11 Zig cache hit before staging sources. Verify that a different valid program misses and preserves the previous output if scratch storage is unavailable.
+- [x] 54.19 Extend scalar loop helper grouping to bounded branching bodies. Check cache invalidation, alias safety, backend parity and W2 on both variants.
+- [x] 54.20 Repeat the release evidence, browser and graph checks after package policy and text slice corrections. Validate reviewed page hashes and the Pages dry run.
+- [ ] 54.21 Investigate W5 formatting and launch costs in both modes. Keep both package policies in force. Recheck dynamic payloads, size, rank and latency with any changes.
+- [ ] 54.22 Resolve the remaining baseline cold build differences for W1, W4 and W6 and the W3 rebuild difference. Keep the existing harness and record independent results.

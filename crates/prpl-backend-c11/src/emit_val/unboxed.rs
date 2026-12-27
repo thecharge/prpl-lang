@@ -736,26 +736,26 @@ impl UEmitCtx<'_> {
         );
         env.insert(name.to_owned(), vt);
         if !self.mutated.contains(name) {
-            if let Some(n) = bounds::fill_const_len(value) {
+            let fixed_length = if let Some(n) = bounds::fill_const_len(value) {
                 self.const_lens.insert(name.to_owned(), n);
-                if vt == UTy::IntList {
-                    let _ = writeln!(
-                        out,
-                        "{pad}int64_t * restrict prpl_ud_{name} = prpl_uv_{name}.data;"
-                    );
-                    self.restrict_vecs.insert(name.to_owned());
-                }
+                true
             } else if let Some(sym) = bounds::fill_sym_len(value)
                 && !self.mutated.contains(&sym)
             {
                 self.sym_lens.insert(name.to_owned(), sym);
-                if vt == UTy::IntList {
-                    let _ = writeln!(
-                        out,
-                        "{pad}int64_t * restrict prpl_ud_{name} = prpl_uv_{name}.data;"
-                    );
-                    self.restrict_vecs.insert(name.to_owned());
-                }
+                true
+            } else {
+                false
+            };
+            if fixed_length && vt == UTy::IntList {
+                // Checked indexing and calls pass the vector itself. Base those
+                // accesses on the same restricted pointer as direct indexing.
+                let _ = writeln!(
+                    out,
+                    "{pad}int64_t * restrict prpl_ud_{name} = prpl_uv_{name}.data;\n\
+                     {pad}prpl_uv_{name}.data = prpl_ud_{name};"
+                );
+                self.restrict_vecs.insert(name.to_owned());
             }
             if let Some(b) = bounds::expr_bounds(value, &self.var_bounds) {
                 self.var_bounds.insert(name.to_owned(), b);

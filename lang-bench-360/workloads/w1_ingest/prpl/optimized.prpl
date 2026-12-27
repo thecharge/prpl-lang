@@ -40,20 +40,33 @@ fn skip_digits(s: text, start: int, n: int): int {
     return n
 }
 
-fn match_svc_len(line: text, p1: int): int {
-    let b0 = text.byte_at(line, p1)
-    let b1 = text.byte_at(line, p1 + 1)
-    if b0 == 99 && b1 == 104 { return 9 }
-    if b0 == 98 && b1 == 105 { return 8 }
-    return 0
+fn decimal_pair(s: text, at: int): int {
+    // Subtract both ASCII zero offsets after combining the two digits.
+    return text.byte_at(s, at) * 10 + text.byte_at(s, at + 1) - 11 * 48
 }
 
-fn match_lvl_len(line: text, p2: int): int {
-    let b0 = text.byte_at(line, p2)
-    let b1 = text.byte_at(line, p2 + 1)
-    if b0 == 101 && b1 == 114 { return 6 }
-    if b0 == 119 && b1 == 97 { return 5 }
-    return 0
+fn timestamp(line: text, n: int): int {
+    if text.byte_at(line, 16) != 44 { return parse_int_at(line, 6, n) }
+    let high = decimal_pair(line, 6) * 100 + decimal_pair(line, 8)
+    let low = decimal_pair(line, 10) * 10000 + decimal_pair(line, 12) * 100 + decimal_pair(line, 14)
+    return high * 1000000 + low
+}
+
+// Each service and level in the generator has a unique two-byte prefix.
+fn tag(line: text, at: int): int {
+    return bits.or (bits.shl(text.byte_at(line, at), 8), text.byte_at(line, at + 1))
+}
+
+fn latency_start(line: text, n: int): int {
+    // Common Unix timestamps have ten decimal digits. Fall back for other widths.
+    let p1 = text.byte_at(line, 16) == 44? 24: skip_digits(line, 6, n) + 8
+    let svc = tag(line, p1)
+    let p2 = p1 + (svc == tag(`checkout`, 0)? 17: 16)
+    let lvl = tag(line, p2)
+    let service_match = svc == tag(`billing`, 0) || svc == tag(`checkout`, 0)? 1: 0
+    let level_match = lvl == tag(`error`, 0) || lvl == tag(`warn`, 0)? 1: 0
+    if bits.and(service_match, level_match) == 0 { return 0 }
+    return p2 + (lvl == tag(`error`, 0)? 13: 12)
 }
 
 @allow_mutation(`parallel shard streaming aggregation`)
@@ -69,17 +82,14 @@ fn ingest_shard(path: text, shard: int, total_shards: int): list < int > {
         let n = text.byte_len(line)
         if n < 40 || text.byte_at(line, 0) != 123 { skip }
         total = total + 1
-        let p1 = skip_digits(line, 6, n) + 8
-        let svc_len = match_svc_len(line, p1)
-        if svc_len == 0 { skip }
-        let p2 = p1 + svc_len + 8
-        let lvl_len = match_lvl_len(line, p2)
-        if lvl_len == 0 { skip }
-        let p3 = p2 + lvl_len + 7
+        let p3 = latency_start(line, n)
+        if p3 == 0 { skip }
         let lat = parse_int_at(line, p3, n)
         if lat >= 250 {
-            let ts = parse_int_at(line, 6, n)
-            let bytes = parse_int_at(line, skip_digits(line, p3, n) + 9, n)
+            let ts = timestamp(line, n)
+            // A matching latency has at least three decimal digits.
+            let digits = lat < 1000? 3: lat < 10000? 4: skip_digits(line, p3, n) - p3
+            let bytes = parse_int_at(line, p3 + digits + 9, n)
             matched = matched + 1
             sum_lat = sum_lat + lat
             if lat > max_lat { max_lat = lat }
@@ -90,10 +100,11 @@ fn ingest_shard(path: text, shard: int, total_shards: int): list < int > {
     return [total, matched, sum_lat, max_lat, sum_bytes, hash]
 }
 
-@allow_mutation(`merge 16 parallel shards`)
+@allow_mutation(`merge one shard per worker`)
 fn run_ingest_fast(path: text) {
-    let shards = for tid in 0..16 cap 16 {
-        yield ingest_shard(path, tid, 16)
+    let parts = 8
+    let shards = for tid in 0..parts cap 8 {
+        yield ingest_shard(path, tid, parts)
     }
     let mut total = 0
     let mut matched = 0
@@ -110,6 +121,25 @@ fn run_ingest_fast(path: text) {
         hash = bits.xor(hash, r[5])
     }
     print(`W1 total={total} matched={matched} sum_lat={sum_lat} max_lat={max_lat} sum_bytes={sum_bytes} hash={hex64(hash)}`)
+}
+
+test `fixed telemetry fields support different timestamp widths` {
+    let short = `\{"ts":9,"svc":"billing","lvl":"warn","lat":250,"bytes":104}`
+    let normal = `\{"ts":1700123456,"svc":"checkout","lvl":"error","lat":1200,"bytes":99}`
+    let long = `\{"ts":1234567890123,"svc":"billing","lvl":"error","lat":249,"bytes":11}`
+    assert(timestamp(short, text.byte_len(short)) == 9)
+    assert(timestamp(normal, text.byte_len(normal)) == 1700123456)
+    assert(timestamp(long, text.byte_len(long)) == 1234567890123)
+    for line in [short, normal, long] {
+        let n = text.byte_len(line)
+        let at = latency_start(line, n)
+        assert(at > 0)
+        assert(parse_int_at(line, at, n) == (line == short? 250: line == normal? 1200: 249))
+    }
+    let debug = `\{"ts":1700123456,"svc":"checkout","lvl":"debug","lat":1000,"bytes":99}`
+    let other = `\{"ts":1700123456,"svc":"ingest","lvl":"error","lat":1000,"bytes":99}`
+    assert(latency_start(debug, text.byte_len(debug)) == 0)
+    assert(latency_start(other, text.byte_len(other)) == 0)
 }
 
 export fn main(args: text[]) {

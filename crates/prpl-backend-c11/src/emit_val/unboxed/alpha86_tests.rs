@@ -80,7 +80,9 @@ fn alpha86_unboxed_emit_and_data_runtime_kill_mutants() {
         .expect("unboxed locals");
     let (c, _) = body.split_once("\n}").expect("end of unboxed function");
     for sym in [
+        "prpl_uv_a.data = prpl_ud_a;",
         "int64_t * restrict prpl_ud_b",
+        "prpl_uv_b.data = prpl_ud_b;",
         "prpl_ud_a[prpl_uv_i]",
         "prpl_ud_a[prpl_uv_j]",
         "prpl_ud_b[prpl_uv_k]",
@@ -299,4 +301,21 @@ fn check_method_call_returns_none_when_argument_cannot_unbox() {
         ),
         None
     );
+}
+
+#[test]
+fn compound_updates_keep_overflow_and_unknown_index_checks() {
+    let c = emit_src(
+        r"
+fn counter(j: int): int {
+    let mut xs = fill(8, 0)
+    for i in 0..8 { xs[i] += i }
+    xs[j] -= 1
+    return xs[0]
+}
+fn main() { print(counter(0)) }",
+    );
+    assert!(c.contains("prpl_ud_xs[prpl_uv_i] = prpl_add_i64("));
+    assert!(c.contains("pv_resolve_idx(prpl_uv_j, prpl_uv_xs.len,"));
+    assert!(c.contains("prpl_ud_xs[at] = prpl_sub_i64("));
 }

@@ -66,6 +66,18 @@ def verify_release(root: Path, data: dict, expected: str) -> None:
     _verify_workloads(data, active)
 
 
+def _verify_workers(work: str, item: dict) -> None:
+    error = f"Missing or invalid PRPL worker evidence for {work[:2].upper()}"
+    workers = item.get("worker_ids")
+    if workers != list(range(8)) or any(type(value) is not int for value in workers):
+        raise ValueError(error)
+    cap, allowance, active = (item.get(k) for k in ("worker_cap", "worker_allowance", "active_workers"))
+    if any(type(n) is not int for n in (cap, allowance, active)):
+        raise ValueError(error)
+    if cap < 8 or (work == "w4_concurrent" and cap != 8) or allowance != 8 or active != 8:
+        raise ValueError(error)
+
+
 def _verify_workloads(data: dict, active: set[str]) -> None:
     for work, languages in data["workloads"].items():
         if set(languages) != active:
@@ -74,10 +86,8 @@ def _verify_workloads(data: dict, active: set[str]) -> None:
             if set(pair) != {"baseline", "optimized"}:
                 raise ValueError(f"{work} missing phase")
             for item in pair.values():
-                if work == "w4_concurrent" and language == "prpl":
-                    workers = item.get("worker_ids")
-                    if workers != list(range(8)) or any(type(value) is not int for value in workers):
-                        raise ValueError("Missing or invalid PRPL worker evidence for W4")
+                if language == "prpl" and work in ("w1_ingest", "w4_concurrent"):
+                    _verify_workers(work, item)
                 _verify_row(work, item, data["verification_vectors"][work])
 
 

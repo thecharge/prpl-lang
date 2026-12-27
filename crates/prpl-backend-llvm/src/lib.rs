@@ -338,6 +338,29 @@ pub fn audit_wasi_imports(
 }
 
 impl LlvmOptConfig {
+    fn add_release_flags(&self, flags: &mut Vec<String>) {
+        let static_musl = self.simd_isa != SimdIsa::Auto;
+        if !self.opt_level_3
+            || self.pgo_generate.is_some()
+            || !(cfg!(target_os = "linux") || static_musl)
+        {
+            return;
+        }
+        flags.extend([
+            "-g0".to_owned(),
+            "-ffunction-sections".to_owned(),
+            "-fdata-sections".to_owned(),
+            "-Wl,--gc-sections".to_owned(),
+            "-Wl,-s".to_owned(),
+        ]);
+        if static_musl && self.pgo_profile.is_none() {
+            flags.extend([
+                "-fno-asynchronous-unwind-tables".to_owned(),
+                "-fno-unwind-tables".to_owned(),
+            ]);
+        }
+    }
+
     /// Compiler flags used for the native binary and its isolated benchmark kernels.
     pub fn native_flags(&self) -> Vec<String> {
         let mut flags = vec!["-std=c11".to_owned(), "-pthread".to_owned()];
@@ -354,6 +377,7 @@ impl LlvmOptConfig {
             flags.push("-static".to_owned());
         }
         flags.push(if self.opt_level_3 { "-O3" } else { "-O2" }.to_owned());
+        self.add_release_flags(&mut flags);
         if self.lto {
             flags.push("-flto".to_owned());
         }
@@ -390,8 +414,16 @@ pub fn compile_native_source(
     opts: &LlvmOptConfig,
 ) -> Result<NativeOptReport, String> {
     let flags = opts.native_flags();
-    let cache_key = hex_sha256(format!("llvm-cas-v1\0{}\0{c_src}", flags.join(" ")).as_bytes());
-    if prpl_backend_c11::cas_cache::try_restore_cached_binary(&cache_key, out_bin)
+    let mut compiler = toolchain::command("zig")
+        .map_err(|e| format!(prpl_diag::error_text!(invoke_optimizing_compiler), e))?;
+    // PGO profiles are external inputs whose contents can change at the same path.
+    let cache_key = if opts.pgo_generate.is_none() && opts.pgo_profile.is_none() {
+        prpl_backend_c11::cas_cache::llvm_key(c_src, &flags, Path::new(compiler.get_program()))
+    } else {
+        None
+    };
+    if let Some(key) = &cache_key
+        && prpl_backend_c11::cas_cache::try_restore_cached_binary(key, out_bin)
         && let Ok(bytes) = fs::read(out_bin)
     {
         return Ok(NativeOptReport {
@@ -404,8 +436,7 @@ pub fn compile_native_source(
         fs::write(c_path, c_src)
             .map_err(|e| format!(prpl_diag::error_text!(write_optimized_source), e))?;
 
-        let out = toolchain::command("zig")
-            .map_err(|e| format!(prpl_diag::error_text!(invoke_optimizing_compiler), e))?
+        let out = compiler
             .arg("cc")
             .args(&flags)
             .arg(c_path)
@@ -429,7 +460,9 @@ pub fn compile_native_source(
             flags: flags.clone(),
         })
     })?;
-    prpl_backend_c11::cas_cache::store_cached_binary(&cache_key, out_bin);
+    if let Some(key) = &cache_key {
+        prpl_backend_c11::cas_cache::store_cached_binary(key, out_bin);
+    }
     Ok(report)
 }
 
