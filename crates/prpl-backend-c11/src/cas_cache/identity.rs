@@ -21,6 +21,10 @@ pub(super) fn digest() -> &'static str {
 
 fn image_key(image: &Path) -> io::Result<String> {
     let meta = image.metadata()?;
+    measured_key(image, &meta)
+}
+
+fn measured_key(image: &Path, meta: &fs::Metadata) -> io::Result<String> {
     let mut hash = Sha256::new();
     hash.update(b"prpl-running-image-v1");
     hash.update(image.canonicalize()?.as_os_str().as_encoded_bytes());
@@ -66,6 +70,10 @@ fn read_record(path: &Path, key: &str, uid: u32) -> Option<String> {
     if !private_record(&meta, uid) {
         return None;
     }
+    read_receipt(path, key)
+}
+
+fn read_receipt(path: &Path, key: &str) -> Option<String> {
     let mut data = String::new();
     fs::File::open(path)
         .ok()?
@@ -77,31 +85,85 @@ fn read_record(path: &Path, key: &str, uid: u32) -> Option<String> {
         .then(|| digest.to_owned())
 }
 
+fn cache_owner(dir: &Path, process: &Path) -> io::Result<Option<u32>> {
+    let uid = fs::metadata(process)?.uid();
+    let meta = fs::symlink_metadata(dir)?;
+    Ok(private_directory(&meta, uid).then_some(uid))
+}
+
+fn publish(mut file: tempfile::NamedTempFile, path: &Path, record: &str) -> io::Result<()> {
+    file.write_all(record.as_bytes())?;
+    file.persist(path)?;
+    Ok(())
+}
+
 fn cached(dir: &Path, image: &Path, measure: impl FnOnce() -> String) -> io::Result<String> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(dir)?;
-    let uid = fs::metadata("/proc/self")?.uid();
-    let meta = fs::symlink_metadata(dir)?;
-    if !private_directory(&meta, uid) {
+    let Some(uid) = cache_owner(dir, Path::new("/proc/self"))? else {
         return Ok(measure());
-    }
+    };
     let key = image_key(image)?;
     let path = dir.join(format!("{key}.image"));
     if let Some(digest) = read_record(&path, &key, uid) {
         return Ok(digest);
     }
     let digest = measure();
-    let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    file.write_all(receipt(&key, &digest).as_bytes())?;
-    file.persist(path)?;
+    let file = tempfile::NamedTempFile::new_in(dir)?;
+    publish(file, &path, &receipt(&key, &digest))?;
     Ok(digest)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disappearing_inputs_are_misses_and_never_panics() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let image = temp.path().join("cli");
+        let dir = temp.path().join("cas");
+        let process = Path::new("/proc/self");
+        fs::write(&image, "release")?;
+        let meta = image.metadata()?;
+        fs::remove_file(&image)?;
+        assert!(measured_key(&image, &meta).is_err());
+        assert_eq!(read_receipt(&image, "missing"), None);
+        assert!(cache_owner(temp.path(), &image).is_err());
+        assert!(cache_owner(&dir, process).is_err());
+        fs::write(&image, "next release")?;
+        let interrupted = cached(&dir, &image, || {
+            fs::remove_dir(&dir).unwrap();
+            "a".repeat(64)
+        });
+        assert_eq!(interrupted.unwrap_err().kind(), io::ErrorKind::NotFound);
+        let digest = "b".repeat(64);
+        assert_eq!(cached(&dir, &image, || digest.clone())?, digest);
+        assert_eq!(cached(&dir, &image, || unreachable!())?, digest);
+        Ok(())
+    }
+
+    #[test]
+    fn failed_receipt_write_preserves_the_previous_measurement() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let target = temp.path().join("key.image");
+        let previous = receipt("key", &"1".repeat(64));
+        let next = receipt("key", &"2".repeat(64));
+        fs::write(&target, &previous)?;
+        let path = tempfile::NamedTempFile::new_in(temp.path())?.into_temp_path();
+        let read_only = tempfile::NamedTempFile::from_parts(fs::File::open(&path)?, path);
+        assert!(publish(read_only, &target, &next).is_err());
+        assert_eq!(fs::read_to_string(&target)?, previous);
+        publish(
+            tempfile::NamedTempFile::new_in(temp.path())?,
+            &target,
+            &next,
+        )?;
+        assert_eq!(fs::read_to_string(&target)?, next);
+        Ok(())
+    }
 
     #[test]
     fn verify_cache_metadata_before_opening_a_record() -> io::Result<()> {

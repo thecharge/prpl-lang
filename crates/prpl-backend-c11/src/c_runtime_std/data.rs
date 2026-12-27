@@ -3,75 +3,111 @@
 //! `std/queue` (`Ring<T>`), `std/http`, `std/db`, and `std/testing` (`-Wall -Wextra -Werror`,
 //! ASan/LSan/UBSan/TSan clean).
 
-/// Part 4 of the pure-MIT ISO C11 runtime: units, JSON/limits validation, and `std/*` modules.
-pub const PRPL_VAL_RUNTIME_PART4A: &str = concat!(
-    include_str!("../../c_src/range_i64.c"),
-    "\n",
-    include_str!("../../../../runtime/c11/prpl_board_core.h"),
-    include_str!("../../c_src/board_values.c"),
-    include_str!("../../c_src/board_storage.c"),
-    include_str!("../../c_src/board_map.c"),
-    include_str!("../../c_src/arena_scope.c"),
-    include_str!("../../c_src/promote.c"),
-    include_str!("../../c_src/json_decimal.c"),
-    "\n",
-    include_str!("../../c_src/std_data.c"),
-    include_str!("../../c_src/std_bits.c"),
-    include_str!("../../c_src/std_math.c"),
-    include_str!("../../c_src/std_num.c"),
-    include_str!("../../c_src/std_fft.c"),
-    include_str!("../../c_src/std_signal.c"),
-    include_str!("../../c_src/std_inference.c"),
-    include_str!("../../c_src/std_interpolate.c"),
-    include_str!("../../c_src/std_linalg.c"),
-    include_str!("../../c_src/std_spectral.c"),
-    include_str!("../../c_src/std_sparse.c"),
-    include_str!("../../c_src/std_grid.c"),
-    include_str!("../../c_src/std_spatial.c"),
-    include_str!("../../c_src/std_ndimage.c"),
-    include_str!("../../c_src/std_array_ops.c"),
-    include_str!("../../c_src/std_array_reduce.c"),
-    include_str!("../../c_src/std_array_order.c"),
-    include_str!("../../c_src/std_array_product.c"),
-    include_str!("../../c_src/std_array_npy.c"),
-    include_str!("../../c_src/std_array_sq8.c"),
-    include_str!("../../c_src/std_frame.c"),
-    include_str!("../../c_src/std_frame_fixed.c"),
-    include_str!("../../c_src/std_frame_order.c"),
-    include_str!("../../c_src/std_frame_group.c"),
-    include_str!("../../c_src/std_frame_join.c"),
-    include_str!("../../c_src/std_frame_csv.c"),
-    include_str!("../../c_src/std_frame_convert.c"),
-    include_str!("../../c_src/std_frame_reshape.c"),
-    include_str!("../../c_src/std_frame_rolling.c"),
-    include_str!("../../c_src/std_frame_parquet.c"),
-    include_str!("../../c_src/std_frame_parquet_read.c"),
-    include_str!("../../c_src/gpu_stage.c"),
-    include_str!("../../c_src/gpu_cuda.c"),
-    include_str!("../../c_src/gpu_vulkan.c"),
-    include_str!("../../c_src/std_gpu.c"),
-    include_str!("../../c_src/std_time.c"),
-    include_str!("../../c_src/time_ntp.c"),
-    include_str!("../../c_src/time_wall.c"),
-    include_str!("../../c_src/time_civil.c"),
-    include_str!("../../c_src/time_zones.c"),
-    include_str!("../../c_src/time_pattern.c"),
+use super::StdRuntimeFeatures;
+
+// Keep a single copy of the complete public runtime. Frame profiling follows the time helpers.
+macro_rules! data_runtime {
+    ($head:expr, $frames:expr, $middle:expr, $profile:expr, $tail:expr $(,)?) => {
+        /// Full data runtime, including frame operations and their dependencies.
+        pub const PRPL_VAL_RUNTIME_PART4A: &str = concat!($head, $frames, $middle, $profile, $tail);
+
+        const WITHOUT_FRAMES: [&str; 3] = {
+            let (head, rest) = PRPL_VAL_RUNTIME_PART4A.split_at($head.len());
+            let (_, rest) = rest.split_at($frames.len());
+            let (middle, rest) = rest.split_at($middle.len());
+            let (_, tail) = rest.split_at($profile.len());
+            [head, middle, tail]
+        };
+    };
+}
+
+data_runtime!(
+    concat!(
+        include_str!("../../c_src/range_i64.c"),
+        "\n",
+        include_str!("../../../../runtime/c11/prpl_board_core.h"),
+        include_str!("../../c_src/board_values.c"),
+        include_str!("../../c_src/board_storage.c"),
+        include_str!("../../c_src/board_map.c"),
+        include_str!("../../c_src/arena_scope.c"),
+        include_str!("../../c_src/promote.c"),
+        include_str!("../../c_src/json_decimal.c"),
+        "\n",
+        include_str!("../../c_src/std_data.c"),
+        include_str!("../../c_src/std_bits.c"),
+        include_str!("../../c_src/std_math.c"),
+        include_str!("../../c_src/std_num.c"),
+        include_str!("../../c_src/std_fft.c"),
+        include_str!("../../c_src/std_signal.c"),
+        include_str!("../../c_src/std_inference.c"),
+        include_str!("../../c_src/std_interpolate.c"),
+        include_str!("../../c_src/std_linalg.c"),
+        include_str!("../../c_src/std_spectral.c"),
+        include_str!("../../c_src/std_sparse.c"),
+        include_str!("../../c_src/std_grid.c"),
+        include_str!("../../c_src/std_spatial.c"),
+        include_str!("../../c_src/std_ndimage.c"),
+        include_str!("../../c_src/std_array_ops.c"),
+        include_str!("../../c_src/std_array_reduce.c"),
+        include_str!("../../c_src/std_array_order.c"),
+        include_str!("../../c_src/std_array_product.c"),
+        include_str!("../../c_src/std_array_npy.c"),
+        include_str!("../../c_src/std_array_sq8.c"),
+    ),
+    concat!(
+        include_str!("../../c_src/std_frame.c"),
+        include_str!("../../c_src/std_frame_fixed.c"),
+        include_str!("../../c_src/std_frame_order.c"),
+        include_str!("../../c_src/std_frame_group.c"),
+        include_str!("../../c_src/std_frame_join.c"),
+        include_str!("../../c_src/std_frame_csv.c"),
+        include_str!("../../c_src/std_frame_convert.c"),
+        include_str!("../../c_src/std_frame_reshape.c"),
+        include_str!("../../c_src/std_frame_rolling.c"),
+        include_str!("../../c_src/std_frame_parquet.c"),
+        include_str!("../../c_src/std_frame_parquet_read.c"),
+    ),
+    concat!(
+        include_str!("../../c_src/gpu_stage.c"),
+        include_str!("../../c_src/gpu_cuda.c"),
+        include_str!("../../c_src/gpu_vulkan.c"),
+        include_str!("../../c_src/std_gpu.c"),
+        include_str!("../../c_src/std_time.c"),
+        include_str!("../../c_src/time_ntp.c"),
+        include_str!("../../c_src/time_wall.c"),
+        include_str!("../../c_src/time_civil.c"),
+        include_str!("../../c_src/time_zones.c"),
+        include_str!("../../c_src/time_pattern.c"),
+    ),
     include_str!("../../c_src/std_frame_profile.c"),
-    include_str!("../../c_src/iso_registry.c"),
-    include_str!("../../c_src/std_iso.c"),
-    include_str!("../../c_src/iso_parts.c"),
-    include_str!("../../c_src/iso_address.c"),
-    include_str!("../../c_src/iso_version.c"),
-    include_str!("../../c_src/iso_formats.c"),
-    include_str!("../../c_src/set_index.c"),
-    include_str!("../../c_src/std_collections.c"),
-    include_str!("../../c_src/std_bytes_buf.c"),
-    include_str!("../../c_src/std_crypto.c"),
-    include_str!("../../c_src/std_encoding.c"),
-    include_str!("../../c_src/board_dispatch.c"),
-    "\n",
-    include_str!("../../c_src/table_encode.c"),
-    include_str!("../../c_src/table_decode.c"),
-    include_str!("../../c_src/host_files.c"),
-    include_str!("../../c_src/record_ranges.c")
+    concat!(
+        include_str!("../../c_src/iso_registry.c"),
+        include_str!("../../c_src/std_iso.c"),
+        include_str!("../../c_src/iso_parts.c"),
+        include_str!("../../c_src/iso_address.c"),
+        include_str!("../../c_src/iso_version.c"),
+        include_str!("../../c_src/iso_formats.c"),
+        include_str!("../../c_src/set_index.c"),
+        include_str!("../../c_src/std_collections.c"),
+        include_str!("../../c_src/std_bytes_buf.c"),
+        include_str!("../../c_src/std_crypto.c"),
+        include_str!("../../c_src/std_encoding.c"),
+        include_str!("../../c_src/board_dispatch.c"),
+        "\n",
+        include_str!("../../c_src/table_encode.c"),
+        include_str!("../../c_src/table_decode.c"),
+        include_str!("../../c_src/host_files.c"),
+        include_str!("../../c_src/record_ranges.c")
+    ),
 );
+
+pub(super) fn emit(out: &mut String, features: StdRuntimeFeatures) {
+    // Plot uses frames even when the program does not import std/frame directly.
+    if features.has(StdRuntimeFeatures::FRAME | StdRuntimeFeatures::PLOT) {
+        out.push_str(PRPL_VAL_RUNTIME_PART4A);
+    } else if features.has(StdRuntimeFeatures::DATA) {
+        for part in WITHOUT_FRAMES {
+            out.push_str(part);
+        }
+    }
+}

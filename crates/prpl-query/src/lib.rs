@@ -93,6 +93,26 @@ pub fn flush_to_sqlite(graph: &HyperGraph, db_path: &Path) -> std::io::Result<()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+fn sqlite_result(
+    write: std::io::Result<()>,
+    response: std::io::Result<std::process::Output>,
+) -> std::io::Result<()> {
+    let out = response?;
+    if out.status.success() {
+        return write;
+    }
+    let message = String::from_utf8_lossy(&out.stderr).into_owned();
+    let kind = if message.contains("file is not a database")
+        || message.contains("database disk image is malformed")
+    {
+        std::io::ErrorKind::InvalidData
+    } else {
+        std::io::ErrorKind::Other
+    };
+    Err(std::io::Error::new(kind, message))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn exec_sqlite_script(sql: &str, db_path: &Path) -> std::io::Result<()> {
     use std::io::Write as _;
     use std::process::{Command, Stdio};
@@ -108,19 +128,7 @@ fn exec_sqlite_script(sql: &str, db_path: &Path) -> std::io::Result<()> {
             || Err(std::io::ErrorKind::BrokenPipe.into()),
             |mut stdin| stdin.write_all(sql.as_bytes()),
         );
-        let out = child.wait_with_output()?;
-        if !out.status.success() {
-            let message = String::from_utf8_lossy(&out.stderr).into_owned();
-            let kind = if message.contains("file is not a database")
-                || message.contains("database disk image is malformed")
-            {
-                std::io::ErrorKind::InvalidData
-            } else {
-                std::io::ErrorKind::Other
-            };
-            return Err(std::io::Error::new(kind, message));
-        }
-        write
+        sqlite_result(write, child.wait_with_output())
     };
     let mut cli = Command::new("sqlite3");
     cli.arg("-bail").arg(db_path);
@@ -137,6 +145,46 @@ fn exec_sqlite_script(sql: &str, db_path: &Path) -> std::io::Result<()> {
             run(py)
         }
         Err(err) => Err(err),
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod driver_tests {
+    use super::sqlite_result;
+    use std::io::ErrorKind;
+
+    #[test]
+    fn wait_error_takes_priority_over_a_failed_write() {
+        let result = sqlite_result(
+            Err(ErrorKind::BrokenPipe.into()),
+            Err(ErrorKind::InvalidInput.into()),
+        );
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::InvalidInput);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sqlite_failure_diagnostics_survive_a_broken_pipe() {
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::{ExitStatus, Output};
+        let finish = |status, message: &str| {
+            let response = Output {
+                status: ExitStatus::from_raw(status),
+                stdout: Vec::new(),
+                stderr: message.as_bytes().to_vec(),
+            };
+            sqlite_result(Err(ErrorKind::BrokenPipe.into()), Ok(response)).unwrap_err()
+        };
+        assert_eq!(finish(0, "").kind(), ErrorKind::BrokenPipe);
+        for (message, kind) in [
+            ("database is locked", ErrorKind::Other),
+            ("file is not a database", ErrorKind::InvalidData),
+            ("database disk image is malformed", ErrorKind::InvalidData),
+        ] {
+            let error = finish(1 << 8, message);
+            assert_eq!(error.kind(), kind);
+            assert_eq!(error.to_string(), message);
+        }
     }
 }
 

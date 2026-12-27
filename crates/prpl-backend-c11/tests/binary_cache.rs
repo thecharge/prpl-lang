@@ -304,3 +304,38 @@ fn intact_zig_hit_needs_no_source_scratch_but_a_miss_does() {
     retry("int main(void) { return 13; }");
     assert_eq!(fs::read(output).unwrap(), expected);
 }
+
+#[test]
+#[cfg(target_os = "linux")]
+fn llvm_cache_tracks_the_running_compiler_only_when_enabled() {
+    use prpl_backend_c11::cas_cache::llvm_key;
+    const TEST: &str = "llvm_cache_tracks_the_running_compiler_only_when_enabled";
+    let Ok(case) = std::env::var(CASE) else {
+        run_cache_case(TEST, "disabled");
+        run_cache_case(TEST, "custom");
+        return;
+    };
+    let compiler = Path::new("compiler");
+    fs::write(compiler, "first").unwrap();
+    let key = || llvm_key("source", &["-O3".to_owned()], compiler);
+    let first = key();
+    let cache = Path::new("custom/cas");
+    if case == "disabled" {
+        assert_eq!(first, None);
+        assert!(!cache.exists());
+        return;
+    }
+    let first = first.unwrap();
+    assert_eq!(key().as_deref(), Some(first.as_str()));
+    let images: Vec<_> = fs::read_dir(cache)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|file| file.extension().is_some_and(|ext| ext == "image"))
+        .collect();
+    assert_eq!(images.len(), 1);
+    let record = fs::read_to_string(&images[0]).unwrap();
+    assert_eq!(record.len(), 128);
+    assert_eq!(&record[..64], prpl_query::current_exe_sha256());
+    fs::write(compiler, "replacement").unwrap();
+    assert_ne!(key().unwrap(), first);
+}

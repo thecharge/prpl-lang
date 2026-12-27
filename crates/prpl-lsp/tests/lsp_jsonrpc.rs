@@ -5,6 +5,45 @@ use serde_json::json;
 use std::io::Cursor;
 
 #[test]
+fn language_level_changes_recheck_the_open_version() {
+    let mut server = LspServer::default();
+    let uri = "untitled:library.prpl";
+    let source = "\nexport fn one(): int { return 1 }\n";
+    let opened = server.handle_message(&json!({
+        "method":"textDocument/didOpen",
+        "params":{"textDocument":{"uri":uri,"version":7,"text":source}}
+    }));
+    assert_eq!(opened[0]["params"]["diagnostics"], json!([]));
+    for level in [1, 2, 1] {
+        let messages = server.handle_message(&json!({
+            "method":"workspace/didChangeConfiguration",
+            "params":{"settings":{"level":level}}
+        }));
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["method"], "textDocument/publishDiagnostics");
+        let params = &messages[0]["params"];
+        assert_eq!(params["uri"], uri);
+        assert_eq!(params["version"], 7);
+        let diagnostics = params["diagnostics"].as_array().unwrap();
+        if level == 2 {
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        } else {
+            assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+            let diagnostic = &diagnostics[0];
+            assert_eq!(diagnostic["code"], "E030");
+            assert_eq!(diagnostic["severity"], 1);
+            assert_eq!(diagnostic["range"]["start"]["line"], 1);
+            assert!(
+                diagnostic["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("'export' requires PRPL Level 2")
+            );
+        }
+    }
+}
+
+#[test]
 fn versioned_full_sync_recovers_after_stale_or_partial_edits_and_reopen() {
     let mut server = LspServer::default();
     let uri = "untitled:version";

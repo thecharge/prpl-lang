@@ -32,6 +32,22 @@ class Bundles(unittest.TestCase):
         self.report = dict(files={self.name: self.file}, testFiles={self.name: self.tests},
                            mutastic=dict(threshold=100, passed=True, score=100))
 
+    def test_split_c11_batches_do_not_delay_the_cli(self):
+        groups = [dict(ids=["c1"]), dict(ids=["c2"])]
+        selection = {
+            "prpl-backend-c11": dict(ids=["c1", "c2"], groups=groups),
+            "prpl-backend-llvm": dict(ids=["llvm"]),
+            "prpl-cli": dict(ids=["cli"]),
+        }
+        tasks = bundles.group_tasks(selection, self.home, "key", True)
+        self.assertEqual([task[0] for task in tasks[:2]], ["prpl-cli", "prpl-backend-c11"])
+        self.assertCountEqual([site for task in tasks for site in task[3]["ids"]],
+                              ["cli", "c1", "c2", "llvm"])
+        self.assertEqual(tasks, bundles.group_tasks(selection, self.home, "key", False))
+        groups.pop()
+        with self.assertRaises(ValueError):
+            bundles.group_tasks(selection, self.home, "key", False)
+
     def test_private_scratch_and_fresh_outputs(self):
         with patch.object(bundles, "json_metadata", return_value=self.home / "build"):
             env = bundles.build_settings(self.home, 2)

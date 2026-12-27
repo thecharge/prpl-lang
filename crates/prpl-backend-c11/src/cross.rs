@@ -130,6 +130,10 @@ impl BuildOptions {
         self.sanitize || self.tsan
     }
 
+    fn preferred_zig_key<'a>(&self, semantic: Option<&'a str>) -> Option<&'a str> {
+        semantic.filter(|_| !self.uses_sanitizer())
+    }
+
     fn validate_sanitizer_target(&self) -> Result<(), String> {
         if self.target != CrossTarget::HostNative && self.uses_sanitizer() {
             return Err(prpl_diag::error_text!(cross_sanitizer_unsupported).into());
@@ -167,10 +171,9 @@ pub fn compile_c11_with_options(
         .map_err(|e| format!(prpl_diag::error_text!(create_output_dir), e))?;
     let semantic =
         crate::cas_cache::cache_dir().map(|_| crate::cas_cache::content_hash(c_source, opts));
-    if !opts.uses_sanitizer()
-        && semantic
-            .as_deref()
-            .is_some_and(|key| restore_zig(key, out_bin))
+    if opts
+        .preferred_zig_key(semantic.as_deref())
+        .is_some_and(|key| restore_zig(key, out_bin))
     {
         return Ok(());
     }
@@ -394,6 +397,44 @@ pub(crate) fn has_tool(name: &'static str, probe_args: &[&str]) -> bool {
 #[cfg(test)]
 mod cross_pthread_tests {
     use super::*;
+
+    #[test]
+    fn sanitizer_builds_always_require_a_host_compiler() {
+        for (sanitize, tsan, key) in [
+            (false, false, Some("source")),
+            (true, false, None),
+            (false, true, None),
+            (true, true, None),
+        ] {
+            let opts = BuildOptions {
+                sanitize,
+                tsan,
+                ..BuildOptions::default()
+            };
+            assert_eq!(opts.uses_sanitizer(), key.is_none());
+            assert_eq!(opts.preferred_zig_key(Some("source")), key);
+            assert_eq!(opts.preferred_zig_key(None), None);
+        }
+    }
+
+    #[test]
+    fn static_cross_build_uses_zig_and_never_the_host_fallback() {
+        let opts = BuildOptions {
+            target: CrossTarget::LinuxAarch64,
+            ..BuildOptions::default()
+        };
+        let driver = compiler_for(&opts);
+        if has_tool("zig", &["version"]) {
+            let (program, flags) = driver.unwrap();
+            assert_eq!(program, "zig");
+            assert_eq!(&flags[..3], ["cc", "-target", "aarch64-linux-musl"]);
+        } else {
+            assert_eq!(
+                driver.unwrap_err(),
+                prpl_diag::error_text!(cross_compiler_missing)
+            );
+        }
+    }
 
     #[test]
     fn suppress_unwind_tables_only_for_small_or_stripped_release_builds() {

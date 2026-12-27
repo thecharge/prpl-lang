@@ -718,6 +718,7 @@ impl<'a> ValEmitter<'a> {
             (regex_fs, StdRuntimeFeatures::REGEX_FS),
             (grep, StdRuntimeFeatures::GREP),
             (Self::needs_zone_data(module), StdRuntimeFeatures::ZONES),
+            (imported("std/frame"), StdRuntimeFeatures::FRAME),
             (imported("std/plot"), StdRuntimeFeatures::PLOT),
             (imported("std/integrate"), StdRuntimeFeatures::INTEGRATE),
             (imported("std/optimize"), StdRuntimeFeatures::OPTIMIZE),

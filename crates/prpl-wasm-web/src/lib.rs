@@ -314,7 +314,7 @@ pub fn prpl_hypergraph(source: &str, file_name: &str) -> String {
                 .collect()
         })
         .collect();
-    json!({
+    let response = json!({
         "nodes": graph.node_count(),
         "edges": graph.edge_count(),
         "relations": relations,
@@ -326,8 +326,8 @@ pub fn prpl_hypergraph(source: &str, file_name: &str) -> String {
         "duplicate_bodies": rep.duplicate_bodies,
         "dead_functions": rep.dead_functions,
         "trivia_digest": rep.trivia_digest,
-    })
-    .to_string()
+    });
+    response.to_string()
 }
 
 /// Inspect the active buffer and its package without shifting binding ranges.

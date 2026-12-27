@@ -57,6 +57,9 @@ impl StdRuntimeFeatures {
     /// Include native `std/sort` and `std/search` SIMD/radix/B-tree kernels.
     pub const SORT_SEARCH: u16 = 1 << 12;
 
+    /// Include structural frames, grouping, file formats and frame profiling.
+    pub const FRAME: u16 = 1 << 13;
+
     /// Construct a feature mask from raw flags.
     #[must_use]
     pub const fn from_bits(bits: u16) -> Self {
@@ -94,9 +97,7 @@ pub fn push_c_runtime_std_for(out: &mut String, features: StdRuntimeFeatures) {
     if features.has(StdRuntimeFeatures::ZONES) {
         zones::emit(out);
     }
-    if features.has(StdRuntimeFeatures::DATA) {
-        out.push_str(PRPL_VAL_RUNTIME_PART4A);
-    }
+    data::emit(out, features);
     if features.has(StdRuntimeFeatures::PLOT) {
         plot::emit(out);
     }
@@ -137,10 +138,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn frame_runtime_preserves_dependencies_and_order_for_each_consumer() {
+        use StdRuntimeFeatures as Flags;
+        let mut empty = String::new();
+        push_c_runtime_std_for(&mut empty, Flags::default());
+        assert!(!empty.contains("pv_std_bits("));
+        assert!(!empty.contains("pv_std_frame("));
+        for mask in [
+            Flags::FRAME,
+            Flags::PLOT,
+            Flags::DATA | Flags::FRAME | Flags::PLOT,
+        ] {
+            let mut selected = String::new();
+            push_c_runtime_std_for(&mut selected, Flags::from_bits(mask));
+            assert_eq!(selected.matches(PRPL_VAL_RUNTIME_PART4A).count(), 1);
+            assert_eq!(
+                selected.matches("static prpl_val_t pv_std_frame(").count(),
+                1
+            );
+            assert_eq!(
+                selected.matches("static double pv_frame_quartile(").count(),
+                1
+            );
+        }
+    }
+
+    #[test]
     fn push_c_runtime_std_emits_full_runtime_sections() {
         let mut full = String::new();
         push_c_runtime_std(&mut full);
         assert!(full.contains("prpl_sort_radix"));
+        assert_eq!(full.matches(PRPL_VAL_RUNTIME_PART4A).count(), 1);
         let search = "static inline int64_t prpl_usearch_lower_bound_i64(";
         assert_eq!(full.matches(search).count(), 1);
         for (flags, enabled) in [(0, false), (StdRuntimeFeatures::SORT_SEARCH, true)] {

@@ -737,3 +737,66 @@ and 146 integration tests), `security56.log`, `runtime56.log` (29 host and five 
 or public site deployment. Repeat full qualification on a clean commit.
 
 The full inventory verified 1,062 trials on each of VM/tree, VM/slab, C11/tree and C11/slab across 371 cases. See `inventory56.log`.
+
+### Clean checkout 718566cc
+
+The 748-file Pages dry run and preflight passed. The full gate failed after 1,211.012 seconds,
+before rehearsal. The CLI worker reached 22 of 26 test binaries when the mutation deadline stopped it.
+The log is `target/recovery86/verify-all-718566cc.log`. LLVM caught 116/116, SMT 22/22, optimizer 96/96
+and VM 113/113. C11 caught 517/528, the editor 245/247 and query storage 161/165. One of 23 browser
+mutations would not compile. Keep it open even though the runner displayed 100% on the other 22.
+
+The next changes add cache write failures, missing paths, sanitizer selection, editor level changes
+and SQLite diagnostic controls. The scheduler now starts CLI with the first C11 group. All 13 scheduler
+tests passed. The original 20-minute budget and full set of required mutations stay in force.
+
+Host diagnostics used the previous compiler with Zig 0.14 under load. These measurements do not
+replace the Docker results with Zig 0.17.1. In `target/recovery86/builds56-t01uw236`, W1 native
+compilation took 16,652.096 ms from a cold toolchain, 3,287.827 ms after populating the toolchain
+with an empty PRPL cache, and 1.445 ms with a PRPL hit. W4 took 2,331.420, 2,398.642 and 1.337 ms.
+The executable digest agreed for all three builds of each workload.
+[Zig documents building and caching musl](https://ziglang.org/learn/overview/).
+
+In `target/recovery86/boot56`, a small initial tree page avoided one mapping and matched 26 dynamic
+input checks. It saved 8.641 and 4.283 microseconds in two paired launch experiments, but added 144 bytes.
+It remains a diagnostic only. Across 1,000 instrumented W5 launches the median privilege, Landlock,
+seccomp and main durations were 0.641, 5.741, 30.678 and 17.533 microseconds. These are individual
+stage medians, excluding process startup. Preserve the [privilege requirement](https://docs.kernel.org/userspace-api/seccomp_filter.html)
+and [Landlock ABI check](https://docs.kernel.org/userspace-api/landlock.html). The kernel can
+[compile attached filters](https://docs.kernel.org/networking/filter.html).
+
+### Clean compiler pair e035698b
+
+The independent release builds in `target/alpha86-independent.kPZ469qi` agreed on
+`e035698b447d0fb8b7193f1ec908e1e3ddb108222c5600a649b9e0ba94cb6ec3`. All 12 PRPL variants
+were built and timed again. The 72 peer rows matched verified inputs. Docker results SHA-256
+`d890e6e68933a2aa6927c8f66a1efa37d6c041ec3c516d2cdff088bdd646b3aa` contains 1,120 samples.
+The first chart on port 8081 passed five widths with all 42 row positions and 84 values checked.
+The normal 320 px layout shows the numbers without bars. W4 uses a different sharing model.
+The independent checks include 20 harness and seven comparison tests.
+
+| Workload | Baseline ms | Rank | Optimized ms | Rank |
+| --- | ---: | ---: | ---: | ---: |
+| W1 | 592.226 | 2 | 31.997 | 1 |
+| W2 | 21.552 | 7 | 13.324 | 1 |
+| W3 | 9.497 | 1 | 8.101 | 1 |
+| W4 | 4.327 | — | 4.296 | — |
+| W5 | 0.213 | 1 | 0.172 | 1 |
+| W6 | 10.593 | 3 | 6.358 | 1 |
+
+The benchmark executables are identical to the last pair on all 12 SHA-256 comparisons.
+Omitting 110,853 bytes of unused frame source did not establish a build time improvement.
+W1 baseline built in 10,703.3 ms and W4 in 1,699.5 ms. All raw, stripped and compressed sizes
+were smaller than at 1618c1e0. See `target/recovery86/owner-gates-e035698b44.json`.
+Optimized W1 and W5 failed the 31.707 and 0.150 ms targets. W5 also missed 0.122 ms.
+Baseline W3 and W5 missed 9.438 and 0.185 ms. Do not tag, publish or replace the public site.
+
+The changes passed 516 unit and 147 integration tests. Four CLI tests initially failed to write
+to the read-only Zig cache. All 14 CLI unit tests passed using writable build storage.
+The new browser module is 5,049,551 bytes. The browser suite, seven request captures, three trace
+trees, two TCP flows, execution, math, host and ARM runtime, STRIDE, solver, IR and three bounded
+Quint checks passed. The first Pages check caught an outstanding report review. The portal output
+matched the generator and Chromium audit. After recording the review, the dry run passed on all 748 files.
+See `target/recovery86` logs with suffix 57 and the independent Chromium report.
+
+The complete 371-case inventory passed 1,062 trials on each VM and C11 engine with tree and slab storage. See `inventory57.log`.

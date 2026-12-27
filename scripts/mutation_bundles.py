@@ -323,7 +323,10 @@ def bundle_lock(folder, deadline, execute):
 
 def group_tasks(selection, folder, key, execute):
     tasks = []
-    order = sorted(selection, key=lambda p: (p not in ("prpl-backend-c11", "prpl-cli"), p != "prpl-backend-llvm", p))
+    # Start the long CLI integration run alongside the first C11 group.
+    # Alphabetical ordering put both C11 groups ahead of the CLI on a two-worker host.
+    priority = {"prpl-cli": 0, "prpl-backend-c11": 1, "prpl-backend-llvm": 2}
+    order = sorted(selection, key=lambda p: (priority.get(p, 3), p))
     for package in order:
         entry = selection[package]
         if not entry["ids"]:

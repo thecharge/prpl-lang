@@ -51,10 +51,10 @@ fn cache_precedence_and_empty_values() {
             ])
             .output()
             .unwrap();
+        let stdout = String::from_utf8_lossy(&run.stdout);
         assert!(
-            run.status.success(),
-            "{expected}: {}",
-            String::from_utf8_lossy(&run.stdout)
+            run.status.success() && stdout.contains("test result: ok. 1 passed;"),
+            "{expected}: {stdout}"
         );
     }
 }
@@ -125,6 +125,19 @@ fn corrupt_symlinks_and_blocked_parents_keep_their_contents() {
     assert!(link.is_symlink());
     assert_eq!(fs::read(&image).unwrap(), bytes);
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+    #[cfg(target_os = "linux")]
+    {
+        // The database fits a 255-byte component. Its UUID backup name does not.
+        let long = dir.join(format!("{}.sqlite", "p".repeat(220)));
+        fs::write(&long, bytes).unwrap();
+        let err = flush_to_sqlite(&graph, &long).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidFilename);
+        assert_eq!(fs::read(&long).unwrap(), bytes);
+        let short = dir.join("short.sqlite");
+        fs::rename(long, &short).unwrap();
+        flush_to_sqlite(&graph, &short).unwrap();
+        assert!(fs::read(short).unwrap().starts_with(b"SQLite format 3\0"));
+    }
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -139,6 +152,11 @@ fn driver_rejection_is_not_silently_retried_with_a_different_driver() {
         let err = flush_to_sqlite(&graph, Path::new("profile.sqlite")).unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::Other);
         assert!(err.to_string().contains("database is locked"), "{err}");
+        // The file can disappear after the driver reports corruption.
+        let gone = Path::new("vanished.sqlite");
+        let err = flush_to_sqlite(&graph, gone).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+        assert!(!gone.exists());
         return;
     }
     let dir = std::env::temp_dir().join(format!("prpl-query-{}", uuid_v7()));
@@ -147,8 +165,12 @@ fn driver_rejection_is_not_silently_retried_with_a_different_driver() {
     fs::write(
         &tool,
         r#"#!/bin/sh
-test "$1" = "-bail" && test "$2" = "profile.sqlite" || exit 3
-echo 'database is locked' >&2
+test "$1" = "-bail" || exit 3
+case "$2" in
+    profile.sqlite) echo 'database is locked' >&2 ;;
+    vanished.sqlite) echo 'database disk image is malformed' >&2 ;;
+    *) exit 3 ;;
+esac
 exit 1
 "#,
     )

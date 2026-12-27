@@ -2135,3 +2135,8 @@ Record measurements and failures in [recovery evidence](alpha86-recovery.md). Ke
 - [x] 54.26 Report complete SQLite finding counts and test past the old limits. Reap failed drivers and retain their diagnostics, including failed writes and linked databases.
 - [ ] 54.27 Strengthen C11, LLVM, query and optimizer tests for missed mutations. Repeat full qualification and preserve disqualifying results.
 - [ ] 54.28 Rebuild and remeasure after the proof and editor corrections. Restore the release checklist only after the new candidate passes every applicable check.
+- [ ] 54.29 Verify C11 cache I/O failure and recovery, separate sanitizer selection and test unchanged LLVM image reuse. Require named mutation witnesses including timeouts.
+- [ ] 54.30 Test late driver errors and failed SQLite recovery. Exercise LSP level changes and fresh quick fixes. Recheck the browser hypergraph response with an executable mutation.
+- [x] 54.31 Profile W1 and W4 cold and warm builds through SQLite. Omit unused frame code while retaining frame, plot, data and aliased imports. Verify generated C, executable behavior and size before updating the comparison.
+- [ ] 54.32 Isolate W5 policy and allocator startup time. Retain all policy checks and real inputs. Avoid publication while either the previous median or qualification fails.
+- [ ] 54.33 Start the CLI and C11 batches together, retain every mutation and both time limits. Verify complete evidence and reject an incomplete group.

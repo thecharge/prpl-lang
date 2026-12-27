@@ -292,10 +292,7 @@ impl LspServer {
         let digest = prpl_query::QueryDb::digest_bytes(&key);
         let mut computed = None;
         let (bytes, _) = self.query_db.eval("lsp_check", uri, &digest, 1, || {
-            let result = check();
-            let serialized = serde_json::to_vec(&result).unwrap_or_default();
-            computed = Some(result);
-            serialized
+            serde_json::to_vec(computed.insert(check())).unwrap_or_default()
         });
         // Reopening a closed document also needs its structured quick-fix data.
         computed

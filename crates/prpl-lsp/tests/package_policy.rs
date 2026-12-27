@@ -26,6 +26,49 @@ fn project(app: &str, child: &str) -> LspServer {
     snapshot(app, child, true)
 }
 
+fn check_quick_fix_refresh(server: &mut LspServer) {
+    let uri = "untitled:fix.prpl";
+    let text = "let count = 0\ncount += 1\n";
+    let actions = |server: &mut LspServer| {
+        let response = server.handle_message(&json!({
+            "method":"textDocument/codeAction", "id":1, "params":{"textDocument":{"uri":uri}}
+        }));
+        response[0]["result"].clone()
+    };
+    let change = |version: i64, text: &str| {
+        json!({
+            "method":"textDocument/didChange",
+            "params":{"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":text}]}
+        })
+    };
+
+    let first = open(server, uri, text);
+    assert_eq!(errors(&first, uri)[0]["code"], "E003");
+    let original = actions(server);
+    assert_eq!(
+        original[0]["edit"]["changes"][uri][0]["newText"],
+        "let mut count"
+    );
+    server.handle_message(&json!({
+        "method":"textDocument/didClose", "params":{"textDocument":{"uri": uri}}
+    }));
+    assert_eq!(open(server, uri, text), first);
+    assert_eq!(actions(server), original);
+
+    // Replacing a binding of the same length must update the proposed edit.
+    let edited = server.handle_message(&change(2, "let total = 0\ntotal += 1\n"));
+    assert_eq!(edited[0]["params"]["version"], 2);
+    assert_eq!(errors(&edited, uri)[0]["code"], "E003");
+    assert_eq!(
+        actions(server)[0]["edit"]["changes"][uri][0]["newText"],
+        "let mut total"
+    );
+    let fixed = server.handle_message(&change(3, "let mut total = 0\ntotal += 1\n"));
+    assert_eq!(fixed[0]["params"]["version"], 3);
+    assert!(errors(&fixed, uri).is_empty(), "{fixed:?}");
+    assert_eq!(actions(server), json!([]));
+}
+
 #[test]
 fn cache_setting_preserves_manifest_repairs_and_quick_fixes() {
     const CASE: &str = "PRPL_TEST_LSP_CACHE_SETTING";
@@ -35,19 +78,7 @@ fn cache_setting_preserves_manifest_repairs_and_quick_fixes() {
         assert_origin(&open(&mut server, CHILD, INVALID), CHILD);
         assert!(errors(&open(&mut server, CHILD, GRANTED), APP).is_empty());
 
-        let uri = "untitled:fix.prpl";
-        let text = "let count = 0\ncount += 1\n";
-        let first = open(&mut server, uri, text);
-        assert_eq!(errors(&first, uri)[0]["code"], "E003");
-        server.handle_message(&json!({
-            "method":"textDocument/didClose", "params":{"textDocument":{"uri": uri}}
-        }));
-        assert_eq!(open(&mut server, uri, text), first);
-        let actions = server.handle_message(&json!({
-            "method":"textDocument/codeAction", "id":1, "params":{"textDocument":{"uri":uri}}
-        }));
-        let edit = &actions[0]["result"][0]["edit"]["changes"][uri][0];
-        assert_eq!(edit["newText"], "let mut count");
+        check_quick_fix_refresh(&mut server);
         let graph = server.hypergraph();
         if case == "1" {
             assert_eq!(graph.edge_count(), 0);

@@ -14,6 +14,7 @@ fn runtime_dependencies_are_combined_once_for_shared_imports() {
         ("std/regex", Flags::REGEX_FS | Flags::GREP),
         ("std/http", Flags::HTTP | Flags::REGEX_FS | Flags::STAGE_RPC),
         ("std/db", Flags::DB),
+        ("std/frame", Flags::FRAME),
         ("std/plot", Flags::PLOT),
         ("std/bpe", Flags::BPE),
         ("std/iso", Flags::REGISTRY),
@@ -37,6 +38,51 @@ fn runtime_dependencies_are_combined_once_for_shared_imports() {
         ValEmitter::std_runtime_features(&module),
         Flags::from_bits(expected)
     );
+}
+
+#[test]
+fn only_frame_and_plot_imports_need_frame_code() {
+    let emit = |source: &str| emit_sync_val_module(&lower(source), None).unwrap();
+    let data = emit(
+        r"use `std/data`
+let encoded = data.format(42, `json`) or exit `encode`
+print(encoded)",
+    );
+    let sorted = emit(
+        r"use `std/mem`
+use `std/bits`
+use `std/sort`
+fn main() {
+    mem.limit(32<MB>) {
+        print(sort.radix([bits.xor(1, 2), 0]))
+        return true
+    } or exit `memory limit exceeded`
+}",
+    );
+    assert!(data.contains("static prpl_val_t pv_std_data("));
+    assert!(sorted.contains("static prpl_val_t pv_std_sort("));
+    for code in [&data, &sorted] {
+        assert!(code.contains("static prpl_val_t pv_std_bits("));
+        assert!(code.contains("static prpl_val_t pv_std_time("));
+        assert!(code.contains("static prpl_val_t pv_std_iso("));
+        assert!(!code.contains("pv_std_frame("));
+        assert!(!code.contains("pv_frame_quartile("));
+    }
+
+    let frame = emit(
+        r"use `std/frame` as df
+let rows = df.group_fixed(`a;1.0`, `;`, 1)
+print(rows.groups[0].key)",
+    );
+    let plot = emit(
+        r"use `std/plot` as p
+let figure = p.figure(8.0, 4.0, 100, `#ffffff`)",
+    );
+    for code in [&frame, &plot] {
+        assert!(code.contains(crate::c_runtime_std::PRPL_VAL_RUNTIME_PART4A));
+    }
+    assert!(frame.contains("pv_std_frame(\"group_fixed\""));
+    assert!(plot.contains("pv_std_plot(\"figure\""));
 }
 
 #[test]
