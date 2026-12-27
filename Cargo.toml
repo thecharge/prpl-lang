@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/prpl-constants",
     "crates/prpl-config",
+    "crates/prpl-query",
     "crates/prpl-test-support",
     "crates/prpl-diag",
     "crates/prpl-syntax",
@@ -43,6 +44,7 @@ rustix = { version = "1.1", features = ["fs"] }
 native-tls = { version = "0.2.18", features = ["vendored"] }
 prpl-constants = { path = "crates/prpl-constants", version = "1.0.0-alpha.8.6" }
 prpl-config = { path = "crates/prpl-config", version = "1.0.0-alpha.8.6" }
+prpl-query = { path = "crates/prpl-query", version = "1.0.0-alpha.8.6" }
 prpl-test-support = { path = "crates/prpl-test-support", version = "1.0.0-alpha.8.6" }
 prpl-diag = { path = "crates/prpl-diag", version = "1.0.0-alpha.8.6" }
 prpl-syntax = { path = "crates/prpl-syntax", version = "1.0.0-alpha.8.6" }

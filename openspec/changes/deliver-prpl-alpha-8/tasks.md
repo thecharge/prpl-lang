@@ -2061,3 +2061,37 @@ The original checks record historical claims. Use 39.41–49 to establish curren
 - [ ] 50.3 [Verify the candidate comparison](alpha86-pipeline.md#comparison-evidence). Reject a different compiler digest, remeasure every configured language and confirm the published bytes.
 - [ ] 50.4 [Align instructions with the roster](alpha86-pipeline.md#comparison-evidence). Prove the skill, README, generated portal and report agree. Reject a missing language or phase.
 - [ ] 50.5 [Check actual public artifacts](alpha86-pipeline.md#comparison-evidence). Verify public downloads and fresh installations. Reject changed assets and recover the same revision.
+
+## 51. Indexed 3-table UUID hypergraph for the whole codebase and query-driven gates
+
+See [hypergraph-architecture.md](hypergraph-architecture.md) for the exact 3-table UUID schema, multi-language indexing and SQL gate query packs.
+
+- [x] 51.1 Implement the exact 3-table UUIDv5 SQLite schema (`nodes(id TEXT, key BLOB)`, `edges(id TEXT, samples, total_ns)`, `incidence(edge_id, node_id, position)` + `incidence_by_node`) in `scripts/hypergraph_db.py` with zero extra columns.
+- [x] 51.2 Index the entire multi-language codebase (Rust, C11, PRPL, JS/TS, Python, Shell, Docs/Markdown, Cargo.toml/Cargo.lock) directly into `idx:file`, `idx:fn`, `idx:dep`, `idx:call`, `idx:mut_site`, `idx:lint`, `idx:security`, `idx:env_read`, `idx:guide_prose` and `idx:license` hyperedges.
+- [x] 51.3 Implement the SQL **Linting Query Pack** over the indexed hypergraph (forbidden `unsafe`, `todo!`/`unimplemented!`, TS `any`, `eval`/`innerHTML`, banned shell/Python patterns) with negative-control and recovery tests.
+- [x] 51.4 Implement the SQL **Complexity & Coding Guides Query Pack** over the indexed hypergraph (`cc > 15`, `fn_lines > 80`, `file_lines > 1000`, ASD-STE100 doc sentences `> 20` words) across all languages.
+- [x] 51.5 Implement the SQL **Security & AppSec Query Pack** over the indexed hypergraph (hardcoded secret patterns, weak crypto, unreviewed env/config reads vs `readers.csv`, copyleft license check, STRIDE threat→control completeness, Recursive CTE taint/call flow).
+- [x] 51.6 Implement the SQL **Mutation Site Selection & Batch Plan Query Pack** over indexed `idx:mut_site` + `idx:dep` + test coverage hyperedges so mutation testing executes in batches driven directly by SQL queries and writes real `(samples, total_ns)` back.
+- [x] 51.7 Generate one unified SQL-driven verification report (`target/delivery/unified-hypergraph-report.md` and `.json`) covering all five gate packs (lint, complexity/guides, security, mutation batch plan, language completeness) and verify via `tests/hooks/test_hypergraph_db.py`.
+- [x] 51.8 Wire the hypergraph query packs and batched mutation execution into `Taskfile.yml` for ≤ 20-minute fast-lane release alongside full cold verification.
+
+## 52. End-to-end iterative PRPL compiler and language hypergraph
+
+See [hypergraph-architecture.md](hypergraph-architecture.md#5-layer-3-native-prpl-compiler--language-implementation) for the compiler-native 3-table UUID hypergraph, WASM isolation and query-driven checks.
+
+- [x] 52.1a Add `crates/prpl-query` (`#![forbid(unsafe_code)]`) implementing the exact 3-table UUIDv7 hypergraph (`nodes`, `edges`, `incidence`) behind a pure-Rust `QueryStore` trait with an in-memory backend and red-green early-cutoff engine; verify `cargo check --target wasm32-unknown-unknown -p prpl-wasm-web` and `cargo deny check` pass.
+- [x] 52.1b Add feature-gated native SQLite persistence (`#[cfg(not(target_arch = "wasm32"))]`) stored under `$XDG_CACHE_HOME/prpl/hypergraph.sqlite` (distinct from `prpl-pkg`'s `.prpl-cache/`) with fail-closed corruption recovery.
+- [x] 52.2a Index `prpl-syntax` outputs as deterministic UUIDv7 `file_ast`, `decl_raw`, `branch`, `call`, `contract` and `mut_site` nodes; prove comment/whitespace edits cut off before expansion while token edits invalidate.
+- [x] 52.2b Cache `prpl-expand` per `(decl_raw, decorator_set)` UUID hyperedge so editing a decorator body invalidates all decorated declarations and callers while unrelated declarations cut off.
+- [x] 52.3a Run PRPL linting, complexity (`cc <= 15`, `lines <= 1000`), coding-guide rules and security/taint checks (`E016`, `E035`, `E036`, `E039`) as deterministic queries over the indexed PRPL hypergraph.
+- [x] 52.3b Split `prpl-check` into `type_sig` (binding `pkg.toml`, `prpl.lock` and resolved `use` export digests) vs `type_body` and propagate `monomorph`/`shake` sets separately; prove body-only edits with unchanged `type_sig` keep callers green.
+- [x] 52.4a Cache per-function `prpl-pir` lowering hyperedges keyed on `(type_body, callee_sigs, mono_keys, compiler_exe_sha256)`; verify hit on unchanged function and miss on callee signature change.
+- [x] 52.4b Cache per-function `prpl-opt` hyperedges keyed on `(pir_fn, opt_level, compiler_exe_sha256)`; verify bitwise identical PIR vs `PRPL_NO_CACHE=1`.
+- [x] 52.5 Cache `prpl-backend-smt` proof hyperedges per `(obligation, z3_version, compiler_exe_sha256)`; prove editing an unrelated function records 0 Z3 invocations while weakening a contract or changing Z3 version forces a cache miss.
+- [x] 52.6a Unify existing `prpl-backend-c11::units` + `cas_cache` with `prpl-query` and split `emit_sync` into shared `runtime.o` + per-function CGU `.o` files with internal C header prototypes; verify a single-function edit recompiles only 1 `.o`.
+- [x] 52.6b Split `prpl-backend-llvm` into per-module/per-function `.bc`/`.o` CGUs cached by `(pir_fn, target_triple, flags, compiler_exe_sha256)` and relink unchanged objects; verify identical binary behavior vs monolithic emission.
+- [x] 52.7 Bind every `prpl-query` and `cas_cache` entry to `sha256(std::env::current_exe())` and bypass all cache reads/writes when `PRPL_NO_CACHE=1`; prove a 1-byte-modified compiler binary forces 100% cache miss.
+- [x] 52.8 Expose `--profile-graph` on `prpl build`, `prpl check` and `prpl test` recording real per-pass and per-test `(samples, total_ns)` UUID hyperedges into the 3-table SQLite hypergraph; verify exact hit/miss transitions across cold, warm and single-edit runs.
+- [x] 52.9 Run differential parity comparing iterative hypergraph builds vs `PRPL_NO_CACHE=1` across VM, C11, LLVM, Cranelift and WASM-lite (diagnostics, stdout, stderr, exit code); inject a corrupted cache object and verify fail-closed rebuild and recovery.
+- [x] 52.10a Benchmark cold, warm and single-function-edit `prpl build`/`prpl check` on a multi-module workspace and record verified `(samples, total_ns)` profiles in the hypergraph.
+- [x] 52.10b Benchmark `prpl-lsp` incremental keystroke diagnostics (body edit vs signature edit) and record verified p50/p95 latency in the hypergraph.

@@ -20,7 +20,7 @@ pub fn content_hash(c_source: &str, opts: &BuildOptions) -> String {
     } else {
         h.update(b"prpl-cas-v2:");
     }
-    h.update(env!("CARGO_PKG_VERSION").as_bytes());
+    h.update(prpl_query::current_exe_sha256().as_bytes());
     h.update(b":");
     h.update(std::env::consts::OS.as_bytes());
     h.update(b"-");

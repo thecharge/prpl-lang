@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 prpl-constants.workspace = true
+prpl-query.workspace = true
 prpl-backend.workspace = true
 prpl-backend-gpu.workspace = true
 prpl-check.workspace = true

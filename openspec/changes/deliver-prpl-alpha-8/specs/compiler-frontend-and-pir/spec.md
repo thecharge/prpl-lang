@@ -184,3 +184,16 @@ PRPL SHALL preserve unit expressions when formatting, validate the result before
 #### Scenario: Handle deep source
 - **WHEN** an expression contains twenty thousand consecutive binary additions
 - **THEN** CLI and editor paths produce a source diagnostic without aborting or overwriting input
+
+### Requirement: Hypergraph incremental compilation with early cutoff and pass profiling
+The PRPL compiler SHALL index user PRPL modules, declarations, branches, calls, contracts, types, PIR functions, SMT proof obligations and codegen units directly into the exact same 3-table UUID hypergraph (`nodes(id TEXT, key BLOB)`, `edges(id TEXT, samples, total_ns)`, `incidence(edge_id, node_id, position)`). PRPL linting, complexity and coding-guide checks, security and taint analysis, batched mutation selection and iterative red-green early-cutoff compilation SHALL execute as queries over this hypergraph, SHALL bind cached artifacts to `sha256(current_exe())`, SHALL match `PRPL_NO_CACHE=1` identically, and SHALL record real per-pass `(samples, total_ns)`.
+
+#### Scenario: Early cutoff and query-driven checks inside PRPL
+- **WHEN** a PRPL function body is edited without changing its expanded signature, contract, capabilities or generic instantiations
+- **THEN** lint, complexity, security and type queries re-evaluate only the affected hyperedges and callers remain green without re-proving unchanged SMT obligations
+- **AND** per-pass `(samples, total_ns)` profiles are recorded in `edges`
+
+#### Scenario: Invalidate on compiler identity change and verify parity
+- **WHEN** the compiler executable digest changes or `PRPL_NO_CACHE=1` is set
+- **THEN** cached compiler hyperedges are not reused
+- **AND** iterative output matches fresh uncached diagnostics, stdout, stderr and exit status identically

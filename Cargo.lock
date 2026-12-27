@@ -1255,6 +1255,7 @@ dependencies = [
  "prpl-diag",
  "prpl-pir",
  "prpl-pkg",
+ "prpl-query",
  "prpl-stdlib",
  "prpl-syntax",
  "prpl-test",
@@ -1387,6 +1388,7 @@ dependencies = [
  "prpl-opt",
  "prpl-pir",
  "prpl-pkg",
+ "prpl-query",
  "prpl-spell",
  "prpl-stdlib",
  "prpl-syntax",
@@ -1524,6 +1526,16 @@ dependencies = [
  "spdx",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "prpl-query"
+version = "1.0.0-alpha.8.6"
+dependencies = [
+ "prpl-constants",
+ "prpl-stdlib",
+ "prpl-syntax",
+ "sha2",
 ]
 
 [[package]]

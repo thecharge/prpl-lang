@@ -302,11 +302,24 @@ tasks:
     cmds:
       - python3 -B scripts/mutation_qualification.py qualify --jobs 4
 
+  graph-index:
+    desc: Index the entire multi-language codebase into the 3-table UUIDv7 SQLite hypergraph
+    method: none
+    cmds:
+      - python3 -B scripts/hypergraph_db.py index
+
+  graph-gates:
+    desc: Run all unified SQL verification gate packs over the 3-table UUIDv7 SQLite hypergraph
+    method: none
+    cmds:
+      - python3 -B scripts/hypergraph_db.py gates
+
   verify-all:
     desc: Verify the full distribution with the packaged compiler
     method: none
     cmds:
       - task: preflight
+      - task: graph-index
       - task: gate-mutations
       - bash release.sh --dry-run
 

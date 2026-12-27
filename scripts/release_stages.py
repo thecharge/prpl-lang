@@ -57,6 +57,13 @@ def finish_previous(path, report, now, status, used):
             export_span(row["stage"], row["unix_ns"], row["elapsed_ns"], row["exit"],
                         dict(start_bytes=row["start_bytes"], end_bytes=used,
                              batch=row.get("batch", []), graph_sha256=report["graph"]["graph_sha256"]))
+            try:
+                import hypergraph_db
+                hypergraph_db.record_execution_edge(
+                    hypergraph_db.DEFAULT_DB, "run:release_stage", f"stage:{row['stage']}",
+                    row["elapsed_ns"], 1, "error" if row["exit"] else "ok")
+            except Exception:
+                pass
 
 
 def transition(path, report, now, stage, status, directories, completed):

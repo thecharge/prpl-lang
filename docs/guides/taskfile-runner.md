@@ -62,6 +62,8 @@ Run `python3 -B benchmarks/prpl_task/run_bench.py` with the candidate in `target
 ## 5. Release checks
 
 Run `prpl-task release-doctor` to check host tools, the desktop session, rootless Docker and its prepared images.
+Run `prpl-task graph-index` to index the whole codebase into `target/qualification/prpl-hypergraph.sqlite`.
+Run `prpl-task graph-gates` to inspect unified lint, complexity, security, formal and mutation batch reports.
 This check does not compile code. The complete run includes this check and both Rust mutation engines.
 Run it from clean main.
 

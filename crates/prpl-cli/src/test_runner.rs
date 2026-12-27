@@ -29,7 +29,25 @@ pub(crate) fn run(path: &Path, args: &[String]) -> u8 {
     let mut native = native::Executor::default();
     let executor: &mut dyn CaseExecutor = if vm { &mut VmExecutor } else { &mut native };
     let file = path.display().to_string();
+    let started = std::time::Instant::now();
     let rep = plan.run(&file, &cfg, executor, true);
+    crate::commands_build_shared::flush_cli_hypergraph(
+        "surface:test",
+        if vm {
+            "pass:test_vm"
+        } else {
+            "pass:test_native"
+        },
+        &file,
+        if rep.failed_count() > 0 || !rep.diagnostics.is_empty() {
+            "error"
+        } else {
+            "ok"
+        },
+        rep.cases.len().max(1) as u64,
+        u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
+        args,
+    );
     if args.iter().any(|a| a == "--json") {
         return report_json(&rep, cfg.name_filter.as_deref());
     }

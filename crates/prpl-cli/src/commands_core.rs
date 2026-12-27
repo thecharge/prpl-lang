@@ -207,8 +207,18 @@ pub(crate) fn cmd_check(args: &[String]) -> u8 {
         return 3;
     };
     let path = Path::new(file);
+    let started = std::time::Instant::now();
     let diags = crate::source_directory::check(path, args);
     let has_errors = diags.iter().any(|d| d.severity == Severity::Error);
+    crate::commands_build_shared::flush_cli_hypergraph(
+        "surface:check",
+        "pass:check",
+        file,
+        if has_errors { "error" } else { "ok" },
+        1,
+        u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
+        args,
+    );
     if show_types {
         print_type_stats(path, json);
     }

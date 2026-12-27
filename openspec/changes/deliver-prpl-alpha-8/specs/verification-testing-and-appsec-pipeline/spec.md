@@ -147,3 +147,15 @@ Local release verification SHALL check each current package, installer and docum
 #### Scenario: Detect version drift
 - **WHEN** any current version reference is changed to an older release
 - **THEN** release verification identifies the stale output and fails until it is regenerated and checked against the candidate
+
+### Requirement: Unified SQLite hypergraph verification and profiling
+PRPL SHALL index the entire multi-language codebase (Rust, C11, PRPL, JS/TS, Python, Shell, documentation and manifests) into one exact 3-table UUID SQLite hypergraph (`nodes(id TEXT, key BLOB)`, `edges(id TEXT, samples, total_ns)`, `incidence(edge_id, node_id, position)` indexed by `incidence_by_node(node_id, edge_id)`). Linting, cyclomatic complexity, coding guidelines, security checks (secrets, weak crypto, env-reader ownership, copyleft licenses, STRIDE completeness, taint flow), mutation-site batch selection and release gate verdicts SHALL execute as deterministic SQL queries over that indexed hypergraph.
+
+#### Scenario: Drive linting, complexity, security and mutation batching from SQL queries
+- **WHEN** the repository is indexed into the 3-table UUID hypergraph
+- **THEN** deterministic SQL queries over `incidence_by_node` report all lint, complexity, file-length, coding-guide, security and STRIDE findings across all languages in one unified report
+- **AND** the mutation query selects the exact affected mutable sites and covering tests for batched execution, recording measured `(samples, total_ns)` back into `edges`
+
+#### Scenario: Detect violations across any indexed language
+- **WHEN** a Rust, C11, PRPL, JS/TS, Python or Shell function exceeds complexity 15, a file exceeds 1,000 lines, a copyleft dependency or secret pattern is introduced, or a STRIDE control is missing
+- **THEN** the corresponding SQL gate query identifies the exact violating UUID node and fails verification until repaired

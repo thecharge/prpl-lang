@@ -242,6 +242,22 @@ def check_package(inputs, package, folder, key, execute, settings, deadline, sel
     return count, reused
 
 
+def package_closure_key(package, inputs, selection):
+    """Key a crate's bundled mutation receipt on its hypergraph transitive closure."""
+    import hypergraph_db
+    conn = hypergraph_db.connect(hypergraph_db.DEFAULT_DB)
+    try:
+        closure = hypergraph_db.crate_closure_digest(conn, package, ROOT)
+    finally:
+        conn.close()
+    return fingerprint(dict(
+        package=package, closure=closure, base=inputs["base"],
+        ids=selection["ids"], operators=selection["operators"],
+        tools=inputs["tools"], runner=digest(Path(__file__)), driver=digest(DRIVER),
+        tool=digest(Path(shutil.which("mutastic")).resolve(strict=True)),
+    ))
+
+
 def check_group(inputs, package, folder, key, execute, settings, deadline, selection):
     expected = selection["ids"]
     cached = True
@@ -255,8 +271,28 @@ def check_group(inputs, package, folder, key, execute, settings, deadline, selec
         receipt = folder / (package + ".receipt")
         receipt.unlink(missing_ok=True)
         path.unlink(missing_ok=True)
-        run_package(package, inputs, settings, path, deadline, selection["operators"])
-        inspect_report(package, json.loads(path.read_bytes()), expected)
+        reused_closure = False
+        try:
+            ckey = package_closure_key(package, inputs, selection)
+            cdir = CACHE / PURPOSE / "by-closure" / package / ckey[:16]
+            cpath = cdir / (package + ".json")
+            if verified(cdir, package, ckey, expected) == len(expected):
+                shutil.copyfile(cpath, path)
+                reused_closure = True
+                cached = True
+        except Exception:
+            reused_closure = False
+        if not reused_closure:
+            run_package(package, inputs, settings, path, deadline, selection["operators"])
+            inspect_report(package, json.loads(path.read_bytes()), expected)
+            try:
+                ckey = package_closure_key(package, inputs, selection)
+                cdir = CACHE / PURPOSE / "by-closure" / package / ckey[:16]
+                cdir.mkdir(mode=0o700, parents=True, exist_ok=True)
+                shutil.copyfile(path, cdir / (package + ".json"))
+                seal(cdir / (package + ".receipt"), PURPOSE, dict(package=package, key=ckey, report=digest(cdir / (package + ".json"))))
+            except Exception:
+                pass
         if plan.git("status", "--porcelain") or plan.git("rev-parse", "HEAD").decode().strip() != inputs["commit"]:
             raise ValueError("Mutation inputs changed")
         seal(receipt, PURPOSE, dict(package=package, key=key, report=digest(path)))
@@ -338,6 +374,13 @@ def collect(inputs, selection, folder, started, jobs, execute):
             finally:
                 elapsed = time.monotonic_ns() - start
                 export_span("bundle." + package, time.time_ns() - elapsed, elapsed, code, details)
+                try:
+                    import hypergraph_db
+                    hypergraph_db.record_execution_edge(
+                        hypergraph_db.DEFAULT_DB, "run:mutation_bundle", f"crate:{package}",
+                        elapsed, details.get("count", 1), "error" if code else ("cached" if details.get("reused") else "ok"))
+                except Exception:
+                    pass
 
         if pool_size == 1:
             for item in tasks:

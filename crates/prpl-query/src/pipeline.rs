@@ -1,0 +1,510 @@
+//! Compiler-native PRPL AST indexing and incremental query passes over `QueryDb`.
+//!
+//! Uses `prpl_syntax::{lex, parse, AstVisitor}` directly (zero regexes or string heuristics).
+
+use crate::graph::HyperGraph;
+use crate::red_green::{QueryDb, QueryStatus};
+use prpl_syntax::ast::{BinOp, Decorator, Expr, Item, Stmt};
+use prpl_syntax::{
+    AstVisitor, SyntaxKind, lex, parse, walk_expr, walk_item, walk_program, walk_stmt,
+};
+
+/// Deterministic PRPL quality and contract metrics computed over the real PRPL AST.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct PrplFileReport {
+    /// Total physical lines in the source file.
+    pub lines: usize,
+    /// Functions whose cyclomatic complexity exceeds 15.
+    pub over_cc_15: Vec<(String, u64)>,
+    /// Number of `@requires`/`@ensures`/`prove` contract clauses indexed.
+    pub contracts: usize,
+    /// Number of indexed AST call sites.
+    pub calls: usize,
+    /// Number of indexed AST mutable sites.
+    pub mutable_sites: usize,
+    /// Duplicate function body groups `(body_hash, [fn_names...])`.
+    pub duplicate_bodies: Vec<(String, Vec<String>)>,
+    /// Unreferenced non-exported, non-`main` functions (dead-code candidates).
+    pub dead_functions: Vec<String>,
+    /// Canonical lexer-stripped SHA-256 digest (comments/layout ignored, strings preserved).
+    pub trivia_digest: String,
+}
+
+/// Strip PRPL comments and layout tokens using `prpl_syntax::lex` (preserves string literals).
+#[must_use]
+pub fn strip_trivia(src: &str) -> String {
+    let (tokens, _) = lex(src, "<trivia>");
+    let mut out = String::with_capacity(src.len());
+    for tok in tokens {
+        if tok.kind.is_trivia() || matches!(tok.kind, SyntaxKind::Newline | SyntaxKind::Eof) {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(&src[tok.span.start..tok.span.end]);
+    }
+    out
+}
+
+/// Index a PRPL source file via `prpl_syntax::parse` and `AstVisitor` into the 3-table hypergraph.
+pub fn index_prpl_source(graph: &mut HyperGraph, file: &str, src: &str) -> PrplFileReport {
+    let fkey = format!("file_ast:{file}");
+    let trivia = strip_trivia(src);
+    let trivia_digest = QueryDb::digest_bytes(trivia.as_bytes());
+    let lines = src.lines().count();
+    graph.add_edge(
+        &[
+            "idx:file_ast",
+            &fkey,
+            &format!("trivia:{trivia_digest}"),
+            if lines > 1000 {
+                "loc_bucket:over_1000"
+            } else {
+                "loc_bucket:ok"
+            },
+        ],
+        lines as u64,
+        0,
+    );
+    let parsed = parse(src, file);
+    let mut indexer = AstIndexer {
+        graph,
+        fkey: &fkey,
+        src,
+        cur_decl: None,
+        cur_cc: 1,
+        in_export: false,
+        defined_private: Vec::new(),
+        called_names: std::collections::BTreeSet::new(),
+        body_groups: std::collections::BTreeMap::new(),
+        report: PrplFileReport {
+            lines,
+            trivia_digest,
+            ..Default::default()
+        },
+    };
+    walk_program(&mut indexer, &parsed.program);
+    for (hash, names) in indexer.body_groups {
+        if names.len() > 1 {
+            indexer.report.duplicate_bodies.push((hash, names));
+        }
+    }
+    for name in indexer.defined_private {
+        if name != "main" && !indexer.called_names.contains(&name) {
+            indexer.report.dead_functions.push(name);
+        }
+    }
+    indexer.report
+}
+
+struct AstIndexer<'a> {
+    graph: &'a mut HyperGraph,
+    fkey: &'a str,
+    src: &'a str,
+    cur_decl: Option<String>,
+    cur_cc: u64,
+    in_export: bool,
+    defined_private: Vec<String>,
+    called_names: std::collections::BTreeSet<String>,
+    body_groups: std::collections::BTreeMap<String, Vec<String>>,
+    report: PrplFileReport,
+}
+
+impl AstIndexer<'_> {
+    fn index_decorators(&mut self, decorators: &[Decorator]) {
+        for dec in decorators {
+            if matches!(dec.name.as_str(), "requires" | "ensures") {
+                self.report.contracts += 1;
+                self.graph.add_edge(
+                    &[
+                        "idx:contract",
+                        self.fkey,
+                        &format!("dec:{}", dec.name),
+                        &format!("line:{}", dec.line),
+                    ],
+                    1,
+                    0,
+                );
+            }
+        }
+    }
+
+    fn record_branch(&mut self, line: usize) {
+        self.cur_cc += 1;
+        let decl = self.cur_decl.as_deref().unwrap_or(self.fkey);
+        self.graph.add_edge(
+            &["idx:branch", self.fkey, decl, &format!("line:{line}")],
+            1,
+            0,
+        );
+    }
+
+    fn record_mut_site(&mut self, kind: &str, line: usize) {
+        self.report.mutable_sites += 1;
+        let decl = self.cur_decl.as_deref().unwrap_or(self.fkey);
+        self.graph.add_edge(
+            &[
+                "idx:mut_site",
+                self.fkey,
+                decl,
+                kind,
+                &format!("line:{line}"),
+            ],
+            1,
+            0,
+        );
+    }
+}
+
+impl AstVisitor for AstIndexer<'_> {
+    fn visit_item(&mut self, item: &Item) {
+        match item {
+            Item::Use { path, line, .. } => {
+                self.graph.add_edge(
+                    &[
+                        "idx:use",
+                        self.fkey,
+                        &format!("use:{path}"),
+                        &format!("line:{line}"),
+                    ],
+                    1,
+                    0,
+                );
+            }
+            Item::Export { decorators, .. } => {
+                self.index_decorators(decorators);
+                let prev = std::mem::replace(&mut self.in_export, true);
+                walk_item(self, item);
+                self.in_export = prev;
+            }
+            Item::FnDecl(fd) => {
+                self.index_decorators(&fd.decorators);
+                if !self.in_export {
+                    self.defined_private.push(fd.name.clone());
+                }
+                let body_src: String = self
+                    .src
+                    .lines()
+                    .skip(fd.line.saturating_sub(1))
+                    .take(fd.end_line.saturating_sub(fd.line).saturating_add(1))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let body_toks = strip_trivia(&body_src);
+                let body_only = body_toks
+                    .find('{')
+                    .map_or(body_toks.as_str(), |i| &body_toks[i..]);
+                let body_hash = QueryDb::digest_bytes(body_only.as_bytes());
+                self.body_groups
+                    .entry(body_hash.clone())
+                    .or_default()
+                    .push(fd.name.clone());
+                let prev = self
+                    .cur_decl
+                    .replace(format!("decl_raw:{}::{}", self.fkey, fd.name));
+                let prev_cc = std::mem::replace(&mut self.cur_cc, 1);
+                walk_item(self, item);
+                let cc = std::mem::replace(&mut self.cur_cc, prev_cc);
+                let dkey = self.cur_decl.take().unwrap_or_default();
+                self.cur_decl = prev;
+                let bucket = if cc > 15 {
+                    self.report.over_cc_15.push((fd.name.clone(), cc));
+                    "cc_bucket:over_15"
+                } else {
+                    "cc_bucket:ok"
+                };
+                let bnode = format!("fn_body:{body_hash}");
+                self.graph
+                    .add_edge(&["idx:decl_raw", self.fkey, &dkey, bucket, &bnode], cc, 0);
+            }
+            Item::ProveDecl(pd) => {
+                self.report.contracts += 1;
+                self.graph.add_edge(
+                    &[
+                        "idx:contract",
+                        self.fkey,
+                        "dec:prove",
+                        &format!("line:{}", pd.line),
+                    ],
+                    1,
+                    0,
+                );
+                walk_item(self, item);
+            }
+            _ => walk_item(self, item),
+        }
+    }
+
+    fn visit_stmt(&mut self, stmt: &Stmt) {
+        match stmt {
+            Stmt::If { line, .. } => {
+                self.record_branch(*line);
+                self.record_mut_site("mut_op:cond", *line);
+            }
+            Stmt::Return { line, .. } => {
+                self.record_mut_site("mut_op:return", *line);
+            }
+            _ => {}
+        }
+        walk_stmt(self, stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &Expr) {
+        match expr {
+            Expr::Binary { op, line, .. } => {
+                if matches!(op, BinOp::And | BinOp::Or) {
+                    self.record_branch(*line);
+                }
+                if !matches!(op, BinOp::Bit(_)) {
+                    self.record_mut_site("mut_op:binary", *line);
+                }
+            }
+            Expr::Call { callee, line, .. } => {
+                self.report.calls += 1;
+                let target = match callee.as_ref() {
+                    Expr::Ident { name, .. } => {
+                        self.called_names.insert(name.clone());
+                        name.as_str()
+                    }
+                    _ => "<expr>",
+                };
+                let decl = self.cur_decl.as_deref().unwrap_or(self.fkey);
+                self.graph.add_edge(
+                    &[
+                        "idx:call",
+                        decl,
+                        &format!("callee:{target}"),
+                        &format!("line:{line}"),
+                    ],
+                    1,
+                    0,
+                );
+            }
+            Expr::For { line, .. } | Expr::Ternary { line, .. } | Expr::Or { line, .. } => {
+                self.record_branch(*line);
+            }
+            _ => {}
+        }
+        walk_expr(self, expr);
+    }
+}
+
+/// Evaluate a decorator-aware expansion query (`52.2b`).
+pub fn eval_expand<F>(
+    db: &mut QueryDb,
+    decl: &str,
+    decl_digest: &str,
+    decorator_digest: &str,
+    elapsed_ns: u64,
+    compute: F,
+) -> (Vec<u8>, QueryStatus)
+where
+    F: FnOnce() -> Vec<u8>,
+{
+    let key = format!("{decl_digest}:{decorator_digest}");
+    db.eval("expand", decl, &key, elapsed_ns, compute)
+}
+
+/// Evaluate a split `type_sig` query (`52.3b`) whose early cutoff keeps callers green.
+pub fn eval_type_sig<F>(
+    db: &mut QueryDb,
+    decl: &str,
+    pkg_lock_digest: &str,
+    sig_source_digest: &str,
+    elapsed_ns: u64,
+    compute: F,
+) -> (Vec<u8>, QueryStatus)
+where
+    F: FnOnce() -> Vec<u8>,
+{
+    let key = format!("{pkg_lock_digest}:{sig_source_digest}");
+    db.eval("type_sig", decl, &key, elapsed_ns, compute)
+}
+
+/// Evaluate a per-function `type_body` query (`52.3b`).
+pub fn eval_type_body<F>(
+    db: &mut QueryDb,
+    decl: &str,
+    body_digest: &str,
+    callee_sigs_digest: &str,
+    elapsed_ns: u64,
+    compute: F,
+) -> (Vec<u8>, QueryStatus)
+where
+    F: FnOnce() -> Vec<u8>,
+{
+    let key = format!("{body_digest}:{callee_sigs_digest}");
+    db.eval("type_body", decl, &key, elapsed_ns, compute)
+}
+
+/// Evaluate a per-function PIR lowering query (`52.4a`).
+pub fn eval_pir_fn<F>(
+    db: &mut QueryDb,
+    decl: &str,
+    type_body_digest: &str,
+    mono_digest: &str,
+    elapsed_ns: u64,
+    compute: F,
+) -> (Vec<u8>, QueryStatus)
+where
+    F: FnOnce() -> Vec<u8>,
+{
+    let key = format!("{type_body_digest}:{mono_digest}");
+    db.eval("pir_fn", decl, &key, elapsed_ns, compute)
+}
+
+/// Evaluate a per-function PIR optimizer query (`52.4b`).
+pub fn eval_opt_fn<F>(
+    db: &mut QueryDb,
+    decl: &str,
+    pir_digest: &str,
+    opt_level: u8,
+    elapsed_ns: u64,
+    compute: F,
+) -> (Vec<u8>, QueryStatus)
+where
+    F: FnOnce() -> Vec<u8>,
+{
+    let key = format!("{pir_digest}:O{opt_level}");
+    db.eval("opt_fn", decl, &key, elapsed_ns, compute)
+}
+
+/// Evaluate a per-obligation SMT proof query (`52.5`).
+pub fn eval_smt_obligation<F>(
+    db: &mut QueryDb,
+    obligation: &str,
+    contract_digest: &str,
+    z3_version: &str,
+    elapsed_ns: u64,
+    compute: F,
+) -> (Vec<u8>, QueryStatus)
+where
+    F: FnOnce() -> Vec<u8>,
+{
+    let key = format!("{contract_digest}:{z3_version}");
+    db.eval("smt_obligation", obligation, &key, elapsed_ns, compute)
+}
+
+/// Evaluate a per-function backend CGU object query (`52.6a` C11 / `52.6b` LLVM).
+pub fn eval_cgu<F>(
+    db: &mut QueryDb,
+    backend: &str,
+    decl: &str,
+    pir_digest: &str,
+    target_flags: &str,
+    elapsed_ns: u64,
+    compute: F,
+) -> (Vec<u8>, QueryStatus)
+where
+    F: FnOnce() -> Vec<u8>,
+{
+    let pass = format!("cgu_{backend}");
+    let key = format!("{pir_digest}:{target_flags}");
+    db.eval(&pass, decl, &key, elapsed_ns, compute)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trivia_edits_cut_off_while_token_edits_invalidate() {
+        let mut g = HyperGraph::new();
+        let v1 = "@requires(x >= 0)\nfn add(x: int): int {\n  return x + 1\n}\n";
+        let v2 = "// comment added\n@requires(x >= 0)\nfn add(x: int): int {\n    return x + 1  // trailing\n}\n";
+        let v3 = "@requires(x >= 0)\nfn add(x: int): int {\n  return x + 2\n}\n";
+        let r1 = index_prpl_source(&mut g, "math.prpl", v1);
+        let r2 = index_prpl_source(&mut g, "math.prpl", v2);
+        let r3 = index_prpl_source(&mut g, "math.prpl", v3);
+        assert_eq!(r1.trivia_digest, r2.trivia_digest);
+        assert_ne!(r1.trivia_digest, r3.trivia_digest);
+        assert_eq!(r1.contracts, 1);
+        assert!(r1.mutable_sites >= 1);
+    }
+
+    #[test]
+    fn decorator_type_sig_pir_opt_smt_and_cgu_cutoff_behave_accurately() {
+        let mut db = QueryDb::new("exe-sha-v1");
+        // 52.2b: decorator edit invalidates decorated decl, unrelated stays green.
+        let (_, s1) = eval_expand(&mut db, "f", "d1", "dec-v1", 10, || b"exp1".to_vec());
+        let (_, s2) = eval_expand(&mut db, "g", "d2", "none", 10, || b"exp2".to_vec());
+        assert_eq!((s1, s2), (QueryStatus::RedChanged, QueryStatus::RedChanged));
+        let (_, s3) = eval_expand(&mut db, "f", "d1", "dec-v2", 10, || b"exp1-new".to_vec());
+        let (_, s4) = eval_expand(&mut db, "g", "d2", "none", 10, || unreachable!());
+        assert_eq!((s3, s4), (QueryStatus::RedChanged, QueryStatus::GreenHit));
+
+        // 52.3b: body-only edit keeps type_sig green -> caller type_body stays green!
+        let (sig1, _) = eval_type_sig(&mut db, "f", "lock1", "sig-v1", 5, || b"int->int".to_vec());
+        let sig_hash = QueryDb::digest_bytes(&sig1);
+        let (_, cb1) = eval_type_body(&mut db, "caller", "body1", &sig_hash, 5, || b"ok".to_vec());
+        assert_eq!(cb1, QueryStatus::RedChanged);
+        let (sig2, st) = eval_type_sig(&mut db, "f", "lock1", "sig-v1-comment", 5, || {
+            b"int->int".to_vec()
+        });
+        assert_eq!(st, QueryStatus::GreenCutoff);
+        let (_, cb2) = eval_type_body(
+            &mut db,
+            "caller",
+            "body1",
+            &QueryDb::digest_bytes(&sig2),
+            5,
+            || unreachable!(),
+        );
+        assert_eq!(cb2, QueryStatus::GreenHit);
+
+        // 52.4a & 52.4b & 52.6a/b: PIR, Opt, C11/LLVM CGU reuse.
+        let (pir, _) = eval_pir_fn(&mut db, "f", "tb1", "m1", 20, || b"pir-f".to_vec());
+        let pir_h = QueryDb::digest_bytes(&pir);
+        let (opt, _) = eval_opt_fn(&mut db, "f", &pir_h, 2, 15, || b"opt-f".to_vec());
+        let (_, opt_hit) = eval_opt_fn(&mut db, "f", &pir_h, 2, 15, || unreachable!());
+        assert_eq!(opt_hit, QueryStatus::GreenHit);
+        let opt_h = QueryDb::digest_bytes(&opt);
+        let (_, c1) = eval_cgu(&mut db, "c11", "f", &opt_h, "x86_64", 100, || {
+            b"obj-f".to_vec()
+        });
+        let (_, c2) = eval_cgu(
+            &mut db,
+            "c11",
+            "f",
+            &opt_h,
+            "x86_64",
+            100,
+            || unreachable!(),
+        );
+        let (_, l1) = eval_cgu(&mut db, "llvm", "f", &opt_h, "x86_64", 100, || {
+            b"bc-f".to_vec()
+        });
+        assert_eq!(
+            (c1, c2, l1),
+            (
+                QueryStatus::RedChanged,
+                QueryStatus::GreenHit,
+                QueryStatus::RedChanged
+            )
+        );
+
+        // 52.5: SMT obligation caches on (contract, z3_version), misses on Z3 upgrade.
+        let mut z3_calls = 0usize;
+        let (_, z1) = eval_smt_obligation(&mut db, "f::req0", "c1", "z3-4.13.4", 50, || {
+            z3_calls += 1;
+            b"proved".to_vec()
+        });
+        let (_, z2) = eval_smt_obligation(&mut db, "f::req0", "c1", "z3-4.13.4", 50, || {
+            z3_calls += 1;
+            b"proved".to_vec()
+        });
+        let (_, z3) = eval_smt_obligation(&mut db, "f::req0", "c1", "z3-5.5.0", 50, || {
+            z3_calls += 1;
+            b"proved".to_vec()
+        });
+        assert_eq!(z3_calls, 2);
+        assert_eq!(
+            (z1, z2, z3),
+            (
+                QueryStatus::RedChanged,
+                QueryStatus::GreenHit,
+                QueryStatus::GreenCutoff
+            )
+        );
+    }
+}

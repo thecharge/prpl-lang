@@ -187,6 +187,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
                 &mut tracer,
             );
             flush_build_otel_spans(&tracer, &otel_mode, otel_out.as_deref());
+            crate::commands_build_shared::flush_build_hypergraph(&tracer, file, args);
             return status;
         }
         if let Err(code) = check_wasm_cli_gate(&prog, path, triple) {
@@ -208,7 +209,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "--container") {
         return build_container_target(&pir, path, work_dir, args, out_path);
     }
-    finish_c11_build(
+    let status = finish_c11_build(
         &pir,
         path,
         work_dir,
@@ -218,7 +219,9 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         &mut tracer,
         &otel_mode,
         otel_out.as_deref(),
-    )
+    );
+    crate::commands_build_shared::flush_build_hypergraph(&tracer, file, args);
+    status
 }
 
 fn dispatch_non_c11_backend(

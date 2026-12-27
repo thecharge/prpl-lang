@@ -179,6 +179,8 @@
 <p>Run <code>python3 -B benchmarks/prpl_task/run_bench.py</code> with the candidate in <code>target/bin/prpl-task</code> and Go Task on PATH.</p>
 <h2 id="5-release-checks">5. Release checks</h2>
 <p>Run <code>prpl-task release-doctor</code> to check host tools, the desktop session, rootless Docker and its prepared images.</p>
+<p>Run <code>prpl-task graph-index</code> to index the whole codebase into <code>target/qualification/prpl-hypergraph.sqlite</code>.</p>
+<p>Run <code>prpl-task graph-gates</code> to inspect unified lint, complexity, security, formal and mutation batch reports.</p>
 <p>This check does not compile code. The complete run includes this check and both Rust mutation engines.</p>
 <p>Run it from clean main.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span>-task verify-all</code></pre></div>

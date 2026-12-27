@@ -1,8 +1,8 @@
 page,status,instruction,sha256
 PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,a82a5e8bde08c7bf3ca244560362954095088e91bbd656aaa396a9bb15d70e38
 README.html,checked,Run the starter and its native build. Check the backtick repair.,c816920a388d8c3c6245370222070a102fbf77487c79cbfb9270c850701f4fc7
-benchmarks.html,checked,Check the optimized labels and compare the task figures with the measured medians.,cf24a777d32bf37fa25f912fe0e0792d412c28b5071508999a3e30e95c848bfe
-benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Check paired bars and headings at five widths. Verify every build and keep W4 unranked.,5d6570fed609c7b6e9350b1703dceb328f19d2a8c634f4c731e2966818f6fcad
+benchmarks.html,checked,Check the optimized labels and compare the task figures with the measured medians.,e6cb4df4a44504ca70075b0471705f2965440e25b7987f2e9bfa6cb8aaf7af56
+benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Check paired bars and headings at five widths. Verify every build and keep W4 unranked.,234af21ac87a3ea330a830913fd9ef113d5ba239be48970f3889820eb5b8a6c9
 bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,7f4733a69d109c4d3b4aa3b7d28aef83943c5bf552009499bf21f7ca5127b729
 design-system.html,checked,Checked the paired thermostat views and platform snippets against the controller.,a34a48d72c24506bb8980ae9da2da3510e01e7c8147dfca41b80908620386602
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,9fca2966b06cc78cd695ec579e17eb4ffb1c075e305e9544b606b92b4997020a
@@ -32,7 +32,7 @@ guides/editors-and-lsp.html,checked,Open the package and request completions on 
 guides/ffi-and-interop.html,checked,Ran the training and replacement lesson against a clean native build.,7a576dc41a554d748f04345939ef02198818b1e933f2fb5e5685d4f2b32e9dbe
 guides/gpu-and-embedded.html,fixed,Checked eight processor examples and the link to the emulated reset.,9a8f6dce8066e553ad2d2be44d37236f97caa039374b1f3ad45ce1d245501f36
 guides/http-services.html,checked,Compared the form with 400 and 200 responses from both PRPL listeners.,87530cfc1a8415bf14ffac93093426ba163785631e17d1e044048d4e8d9852ee
-guides/incremental-native-builds.html,checked,Change the risk score and inspect object reuse.,e546908010bca9b445fa0b5a799d390eb1981973303bf274a2d2afbcb5d8a0c1
+guides/incremental-native-builds.html,checked,Change the risk score and inspect object reuse.,59588a6742d3c3ecc128725ddc816e4e6c38cf72f5dde6df62887e86862488b4
 guides/language-comparison.html,checked,Check that an old bookmark opens the CSV lesson without a search result.,a1af434061f17c61e253853c2a96588cc6e32a9ac8afef084eb6348121c7728c
 guides/logging-and-observability.html,checked,Match the accepted page size and its trace to the handler.,4146e77e2bb6d59850412fae65be44acdc567dca95297602e6b7e3c0c72f04a4
 guides/mcu-ch32v003.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,dbef4810192ab91f4ba0dfed1eb40237fbe34d5cc5e84b74cfbf49960ac04771
@@ -53,7 +53,7 @@ guides/production-readiness.html,checked,"Reviewed production readiness, resilie
 guides/security-regression-tests.html,checked,Build the selected compiler before running the security suite.,b126bb7fe8431b0ba111bd539426999f26100ac70c49300daf94764402e645a0
 guides/stdlib-reference.html,checked,Verified fixed-point group totals and rejection of the second input row.,f8f2da541dc3ce8cbabae2588859915215c593266fcde6f4babfc7a4f292e194
 guides/targets-and-os.html,checked,Distinguish target flags from host requirements.,b2da7ebc1a3eefee0a67366efffd6cf7a790c2fb38784a2927f07b16f2c51137
-guides/taskfile-runner.html,checked,Check the task outcomes and cache invalidation. Send the task trace to a local collector.,79ce45c5be44e1230150894a448881334f4ed23513d768f8ce1afa800a1645d1
+guides/taskfile-runner.html,checked,Check the task outcomes and cache invalidation. Send the task trace to a local collector.,70e50b03e7b90478a928f223eefd1c6a1f6babb9100e9c89f7422f17e332bca5
 guides/typed-csv.html,checked,Change a count and verify field completion and binding spans after edits and undo.,4ce0ac4247dc258522d6aa6c1bcf0c7ffd882c3f8656be12db30bd88b9c0faee
 guides/types-and-conversions.html,checked,Checked invoice rejection and replayed structured identifiers,98a319e0194e63f9ceefa98f55ce1775166abe1e63b7642bd7c04533cb5f32eb
 hopf-loom.html,checked,Separate the rings and check the link count before exporting the mesh.,a0fba44dee62c0acd48c53216db275357dbb37b2a78487ee29404e3b7d116bee

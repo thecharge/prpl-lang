@@ -36,3 +36,20 @@ Read `app/build.jsonl` to see which functions changed.
 | --- | --- |
 | `__m1__risk_score` | Compiled |
 | `__m2__net_settlement` | Reused |
+
+## Profile builds with the SQLite hypergraph
+
+Pass `--profile-graph` to `prpl check`, `prpl build`, or `prpl test`.
+The compiler writes timed `UUIDv7` hyperedges to `$XDG_CACHE_HOME/prpl/hypergraph.sqlite`.
+Pass `--profile-graph=/path/to/file.sqlite` to select a custom database path.
+
+```sh
+prpl check --profile-graph app/main.prpl
+prpl build --profile-graph app/main.prpl -o payment
+prpl test --vm --profile-graph app/main.prpl
+```
+
+The database uses three tables: `nodes(id, key)`, `edges(id, samples, total_ns)`, and `incidence(edge_id, node_id, position)`.
+Every cached object binds to `sha256(current_exe())`, so a new compiler binary forces a clean rebuild.
+Set `PRPL_NO_CACHE=1` to bypass all cache reads and default hypergraph writes.
+If a database file is corrupted, the compiler deletes it and rebuilds a clean schema automatically.

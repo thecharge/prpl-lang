@@ -173,3 +173,76 @@ pub(crate) fn flush_build_otel_spans(
         let _ = std::fs::write(dest, buf);
     }
 }
+
+/// Resolve `--profile-graph[=<path>]` destination when requested.
+pub(crate) fn profile_graph_destination(args: &[String]) -> Option<PathBuf> {
+    let explicit = args
+        .iter()
+        .find_map(|a| a.strip_prefix("--profile-graph=").map(PathBuf::from));
+    let enabled = explicit.is_some() || args.iter().any(|a| a == "--profile-graph");
+    if !enabled {
+        return None;
+    }
+    explicit.or_else(prpl_query::default_hypergraph_path)
+}
+
+/// Record compiler pass timings into the 3-table `UUIDv7` `SQLite` hypergraph when `--profile-graph` is set.
+pub(crate) fn flush_build_hypergraph(tracer: &prpl_pir::PassTracer, file: &str, args: &[String]) {
+    let Some(dest) = profile_graph_destination(args) else {
+        return;
+    };
+    if tracer.spans().is_empty() {
+        return;
+    }
+    let mut graph = prpl_query::HyperGraph::new();
+    if let Ok(src) = std::fs::read_to_string(file) {
+        let _ = prpl_query::index_prpl_source(&mut graph, file, &src);
+    }
+    let comp = format!("compiler:{}", prpl_query::current_exe_sha256());
+    let file_node = format!("file:{file}");
+    for sp in tracer.spans() {
+        let pass_node = format!("pass:{}", sp.name);
+        let status_node = format!("status:{}", sp.status);
+        let dur_ns = sp.duration_us.saturating_mul(1000);
+        graph.add_edge(
+            &[
+                "surface:compile_pass",
+                &pass_node,
+                &file_node,
+                &comp,
+                &status_node,
+            ],
+            1,
+            dur_ns,
+        );
+    }
+    let _ = prpl_query::flush_to_sqlite(&graph, &dest);
+}
+
+/// Record a single CLI pass or test suite execution into the 3-table `UUIDv7` `SQLite` hypergraph.
+pub(crate) fn flush_cli_hypergraph(
+    surface: &str,
+    subject: &str,
+    file: &str,
+    status: &str,
+    samples: u64,
+    elapsed_ns: u64,
+    args: &[String],
+) {
+    let Some(dest) = profile_graph_destination(args) else {
+        return;
+    };
+    let mut graph = prpl_query::HyperGraph::new();
+    if let Ok(src) = std::fs::read_to_string(file) {
+        let _ = prpl_query::index_prpl_source(&mut graph, file, &src);
+    }
+    let comp = format!("compiler:{}", prpl_query::current_exe_sha256());
+    let file_node = format!("file:{file}");
+    let status_node = format!("status:{status}");
+    graph.add_edge(
+        &[surface, subject, &file_node, &comp, &status_node],
+        samples,
+        elapsed_ns,
+    );
+    let _ = prpl_query::flush_to_sqlite(&graph, &dest);
+}

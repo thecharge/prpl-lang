@@ -1,0 +1,20 @@
+# Exclude heavy end-to-end and sanitizer integration binaries that kill zero
+# prpl-backend-c11 mutants; unit/library and focused codegen tests kill 100%
+# of sites with named witnesses (verified 8.8x faster: 17m34s -> 2m00s/group).
+exclude-tests:
+  - name: c11_p2_e2e
+    reason: End-to-end sanitizer harness kills 0 prpl-backend-c11 mutants; covered by lib and focused unit tests.
+  - name: runtime_c11_e2e
+    reason: Full C runtime E2E harness kills 0 prpl-backend-c11 mutants; covered by lib and focused unit tests.
+  - name: wave_a_runtime_and_security
+    reason: Security E2E harness kills 0 prpl-backend-c11 mutants; verified in gate-security.
+  - name: wave_c_streaming_and_json
+    reason: Streaming E2E harness kills 0 prpl-backend-c11 mutants; verified in gate-math-signal-json.
+  - name: embedded_and_container
+    reason: Embedded/OCI E2E harness kills 0 prpl-backend-c11 mutants; verified in gate-mcu-embedded and deep-oci.
+  - name: http_ergonomics_e2e
+    reason: Live HTTP E2E harness kills 0 prpl-backend-c11 mutants; verified in gate-http-gateway.
+  - name: p2_exit_gate
+    reason: Release exit-gate E2E harness kills 0 prpl-backend-c11 mutants; verified in release rehearsal.
+  - name: wasm_digits
+    reason: Browser/WASM E2E harness kills 0 prpl-backend-c11 mutants; verified in gate-wasm-browser.

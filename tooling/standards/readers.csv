@@ -49,7 +49,7 @@ crates/prpl-backend-c11/c_src/test_entry.c,environment,1
 crates/prpl-backend-c11/c_src/wasm_runtime.c,environment,1
 crates/prpl-backend-c11/src/c_runtime/builtins.rs,environment,2
 crates/prpl-backend-c11/src/c_runtime_std/regex_fs.rs,environment,2
-crates/prpl-backend-c11/src/cas_cache.rs,environment,6
+crates/prpl-backend-c11/src/cas_cache.rs,environment,5
 crates/prpl-backend-c11/src/emit_val_ext.rs,environment,1
 crates/prpl-backend-c11/tests/binary_cache.rs,environment,6
 crates/prpl-backend-c11/tests/c11_codegen_unit.rs,environment,2
@@ -96,6 +96,7 @@ crates/prpl-cli/tests/embedded_boards.rs,environment,6
 crates/prpl-cli/tests/generated_c11.rs,environment,3
 crates/prpl-cli/tests/generated_parity.rs,environment,3
 crates/prpl-cli/tests/http_fetch_e2e.rs,environment,1
+crates/prpl-cli/tests/hypergraph_incremental_e2e.rs,environment,2
 crates/prpl-cli/tests/integer_ranges.rs,environment,2
 crates/prpl-cli/tests/llvm_spill_flag.rs,environment,1
 crates/prpl-cli/tests/opencode_server_e2e.rs,environment,3
@@ -165,6 +166,7 @@ crates/prpl-pkg/src/versioning.rs,configuration,5
 crates/prpl-pkg/tests/lock_witness.rs,configuration,2
 crates/prpl-pkg/tests/pkg_git_hydration_e2e.rs,environment,1
 crates/prpl-pkg/tests/pkg_loader_and_manifest.rs,configuration,6
+crates/prpl-query/src/lib.rs,environment,5
 crates/prpl-spell/src/lib.rs,configuration,1
 crates/prpl-stdlib/src/bpe/tests.rs,environment,1
 crates/prpl-stdlib/src/pure_modules.rs,environment,1
@@ -249,6 +251,7 @@ scripts/dev_pages.sh,environment,2
 scripts/dev_pages.sh,configuration,1
 scripts/distribution_reuse.py,environment,1
 scripts/execution_capture.py,environment,1
+scripts/hypergraph_db.py,configuration,2
 scripts/install.sh,environment,11
 scripts/lang_bench_results.py,environment,1
 scripts/lang_bench_results.py,configuration,1
@@ -373,6 +376,7 @@ tests/hooks/test_http_errors.py,environment,1
 tests/hooks/test_http_fields.py,environment,1
 tests/hooks/test_http_flow.py,environment,2
 tests/hooks/test_https_pool.py,environment,1
+tests/hooks/test_hypergraph_db.py,environment,1
 tests/hooks/test_iso_registry.py,environment,2
 tests/hooks/test_language_book.py,environment,2
 tests/hooks/test_language_book.py,configuration,1
