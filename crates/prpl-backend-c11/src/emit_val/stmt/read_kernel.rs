@@ -303,8 +303,18 @@ mod tests {
         // Local integer list variable is accepted.
         assert!(check_expr(
             &["xs"],
-            &radix_call(PirExpr::Var("xs".into(), int_list))
+            &radix_call(PirExpr::Var("xs".into(), int_list.clone()))
         ));
+
+        // Non-sort receiver calling radix must be rejected.
+        let other_radix = PirExpr::MethodCall {
+            receiver: Box::new(PirExpr::Var("other".into(), Ty::Unknown)),
+            method: "radix".into(),
+            args: vec![PirExpr::Var("xs".into(), int_list)],
+            ret_ty: Ty::List(Box::new(Ty::Int)),
+            line: 1,
+        };
+        assert!(!check_expr(&["xs"], &other_radix));
 
         // Non-radix allowlisted method must not fall into the sort.radix guard.
         let bits_call = PirExpr::MethodCall {

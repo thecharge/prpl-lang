@@ -159,17 +159,45 @@ fn symbolic_loop_bounds_are_scoped_and_exclusive() {
     );
     assert!(!out.contains(fast), "{out}");
 
-    // Immutable negative operand must not use unsigned remainder lowering.
-    let neg_rem = PirExpr::Binary {
+    // Negative-start constant loop must not record var_bounds for the loop variable.
+    let mut neg_out = String::new();
+    let neg_body = [PirStmt::Return(Some(PirExpr::Binary {
         op: BinOp::Rem,
-        left: Box::new(PirExpr::Int(-7)),
+        left: Box::new(PirExpr::Binary {
+            op: BinOp::Add,
+            left: Box::new(var("i")),
+            right: Box::new(PirExpr::Int(5)),
+            ty: Ty::Int,
+            line: 2,
+        }),
         right: Box::new(PirExpr::Int(3)),
         ty: Ty::Int,
-        line: 5,
+        line: 2,
+    }))];
+    ctx.emit_for_range(
+        &mut neg_out,
+        "i",
+        (&PirExpr::Int(-2), &PirExpr::Int(4), false),
+        &neg_body,
+        &mut env,
+        1,
+    );
+    assert!(!neg_out.contains("uint64_t"), "{neg_out}");
+
+    // Float left operand with positive var_bounds must not use unsigned integer remainder.
+    ctx.var_bounds.insert("fx".into(), (0, 10));
+    env.insert("fx".into(), UTy::Float);
+    let float_rem = PirExpr::Binary {
+        op: BinOp::Rem,
+        left: Box::new(PirExpr::Var("fx".into(), Ty::Float)),
+        right: Box::new(PirExpr::Int(3)),
+        ty: Ty::Float,
+        line: 6,
     };
-    let (code, ty) = ctx.emit_expr(&neg_rem, &env);
-    assert_eq!(ty, UTy::Int);
-    assert!(!code.contains("uint64_t"), "{code}");
+    let rejected = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        ctx.emit_expr(&float_rem, &env)
+    }));
+    assert!(rejected.is_err());
 }
 
 #[test]

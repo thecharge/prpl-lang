@@ -317,8 +317,8 @@ def collect(inputs, selection, folder, started, jobs, execute):
     native = CACHE / native_dependency.PURPOSE / native_dependency.identity()
     with bundle_lock(folder, deadline, execute), ExitStack() as stack:
         tasks = group_tasks(selection, folder, key, execute)
-        pool_size = min(3, len(tasks)) if execute and jobs > 1 else 1
-        worker_jobs = max(1, jobs // 2) if pool_size > 1 else jobs
+        pool_size = min(2, len(tasks)) if execute and jobs > 1 else 1
+        worker_jobs = jobs
         local = threading.local()
 
         def settings():
