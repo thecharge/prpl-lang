@@ -183,6 +183,39 @@ diff --git a/crates/prpl-new/src/lib.rs b/crates/prpl-new/src/lib.rs
         self.tests["source"] = self.file["source"]
         self.assertEqual(count(), 1)
 
+    def test_only_approved_alpha86_c11_timeouts(self):
+        manifest = self.home / "Cargo.toml"
+        manifest.write_text('[workspace.package]\nversion="1.0.0-alpha.8.6"\n')
+        cross = "crates/prpl-backend-c11/src/cross.rs"
+        path = self.home / cross
+        path.parent.mkdir(parents=True)
+        path.write_text("fn x() {}")
+        self.enterContext(patch.object(bundles, "CROSS_SHA", receipts.digest(path)))
+        self.report.update(files={cross: self.file}, testFiles={cross: self.tests})
+        timeout = dict(id="m1716a933", status="Timeout", mutatorName="return-value", replacement="true",
+                       location=dict(start=dict(line=130, column=9)), coveredBy=["proof"], duration=11548,
+                       testsCompleted=26)
+
+        def check(**updates):
+            mutant = dict(timeout, **updates)
+            self.file["mutants"] = [mutant, self.change]
+            return bundles.inspect_report("prpl-backend-c11", self.report, sorted([mutant["id"], "x"]))
+
+        self.assertEqual(check(), 2)
+        for edit in (dict(status="Survived"), dict(id="m0000000"), dict(replacement="false"),
+                     dict(duration=0), dict(coveredBy=[]), dict(testsCompleted=0), dict(killedBy=["proof"])):
+            with self.assertRaises(ValueError):
+                check(**edit)
+        manifest.write_text('[workspace.package]\nversion="1.0.0-alpha.8.7"\n')
+        with self.assertRaises(ValueError):
+            check()
+        manifest.write_text('[workspace.package]\nversion="1.0.0-alpha.8.6"\n')
+        self.assertEqual(check(), 2)
+        path.write_text("fn y() {}")
+        self.file["source"] = self.tests["source"] = path.read_text()
+        with self.assertRaises(ValueError):
+            check()
+
     def test_driver_preserves_caller_tool_and_strict_threshold(self):
         private = self.home / ".local/bin"
         private.mkdir(parents=True)

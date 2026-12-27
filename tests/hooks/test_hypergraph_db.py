@@ -3,6 +3,7 @@
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
+import json
 import sys
 import tempfile
 import unittest
@@ -121,6 +122,27 @@ class HypergraphGateTests(unittest.TestCase):
                          [(package, "status:cached", 11, 789), (package, "status:ok", 7, 123)])
         self.assertEqual(hg.query_by_node(self.conn, "run:release_stage", [1, 2]),
                          [("stage:deep", "status:error", 1, 456)])
+
+    def test_workspace_dev_and_build_dependencies_invalidate_mutations(self):
+        packages = [
+            dict(name="app", dependencies=[dict(name="fixture", kind="dev"), dict(name="builder", kind="build")]),
+            dict(name="fixture", dependencies=[dict(name="app", kind=None)]),
+            dict(name="builder", dependencies=[]),
+        ]
+        root = Path(self.tmp.name)
+        with patch.object(hg.subprocess, "check_output", side_effect=[json.dumps(dict(packages=packages)), ""]), \
+                patch.object(hg, "index_policies_and_lang_defs"):
+            hg.index_whole_codebase(self.conn, root)
+        for package in ("fixture", "builder"):
+            source = root / "crates" / package / "src/lib.rs"
+            source.parent.mkdir(parents=True)
+            source.write_text("before")
+            digest = hg.crate_closure_digest(self.conn, "app", root)
+            source.write_text("after")
+            self.assertNotEqual(digest, hg.crate_closure_digest(self.conn, "app", root))
+            self.assertIn("crate:app", hg.query_affected(self.conn, ["crate:" + package]))
+            source.write_text("before")
+            self.assertEqual(digest, hg.crate_closure_digest(self.conn, "app", root))
 
     def test_csv_header_validation_rejects_bad_headers(self):
         bad = Path(self.tmp.name) / "bad.csv"

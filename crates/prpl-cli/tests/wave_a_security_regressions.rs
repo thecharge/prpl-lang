@@ -321,14 +321,12 @@ fn task_14_8_version_git_baseline_publish_dirty_and_sec_audit() {
         &["commit", "-m", "init"][..],
         &["tag", "v1.0.0"][..],
     ] {
-        assert!(
-            Command::new("git")
-                .current_dir(&pkg)
-                .args(args)
-                .status()
-                .expect("git")
-                .success()
-        );
+        let output = Command::new("git")
+            .current_dir(&pkg)
+            .args(args)
+            .output()
+            .expect("git");
+        assert!(output.status.success(), "git {args:?} failed: {output:?}");
     }
 
     // Break API -> dirty repo blocks publish, and prpl version detects Major bump against v1.0.0!

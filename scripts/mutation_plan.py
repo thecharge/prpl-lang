@@ -36,7 +36,7 @@ def driver_inputs():
     policies += tuple(Path(__file__).with_name(name + ".py") for name in (
         "mutation_qualification", "cargo_mutation_gate", "mutation_build", "mutation_schemata",
         "mutation_bundle_controls", "mutation_replay", "mutation_bundle_replay",
-        "mutation_cargo_graph", "hypergraph_db", "mutation_cargo_cache", "release_receipts", "mutation_plan",
+        "mutation_build_restart", "mutation_cargo_graph", "hypergraph_db", "mutation_cargo_cache", "release_receipts", "mutation_plan",
     ))
     return {path.name: digest(path) for path in policies}
 

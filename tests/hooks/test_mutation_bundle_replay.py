@@ -29,6 +29,8 @@ class ReplayFixture(unittest.TestCase):
         integration = target(self.work, "test", "check", ["works", "extra", "another"])
         inventory = dict(active=[1, 3], errors={"2": "E0308"}, binaries=[integration, self.unit])
         (self.work / "binaries.json").write_text(json.dumps(inventory))
+        for phase in ("baseline", "bundled-tests"):
+            (self.work / f"{phase}.jsonl").write_text('{"reason":"build-finished","success":true}\n')
         self.modes({})
 
     def modes(self, values):

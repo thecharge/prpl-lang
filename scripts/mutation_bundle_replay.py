@@ -160,7 +160,7 @@ def collect(ids, jobs, confirm, observe):
     return sorted(detected, key=lambda result: result["id"])
 
 
-def confirmed(cases, ids, jobs, confirm, observe, targets, versions, initial,
+def confirmed(cases, ids, jobs, confirm, observe, artifacts, initial,
               cache_key, pristine, controls):
     if cache_key is None:
         return collect(ids, jobs, confirm, observe), []
@@ -169,14 +169,13 @@ def confirmed(cases, ids, jobs, confirm, observe, targets, versions, initial,
     def validate(result):
         check_result(cases[result["id"]], result, index, math.inf)
 
-    evidence = cache.Evidence(cache_key, cases, ids, pristine, controls, initial, validate)
+    evidence = cache.Evidence(cache_key, cases, ids, pristine, controls, initial, artifacts.companions, validate)
     previous = evidence.load()
     remaining = [number for number in ids if number not in previous]
     print(f"Authenticated {len(previous)}/{len(ids)} prior Cargo detections", flush=True)
 
     def checkpoint(records):
-        if cache.file_versions(targets) != versions:
-            raise ValueError("Changed Cargo executable during checkpoint")
+        artifacts.check()
         evidence.store(records)
         if observe is not None:
             observe(records)
@@ -195,7 +194,7 @@ def replay(work, *, jobs, deadline, hints=(), history=None, observe=None,
     cases, rejected, _ = runner.inventory(work)
     entries = json.loads((work / "binaries.json").read_bytes())["binaries"]
     targets = [runner.checked_binary(work, item) for item in entries]
-    versions = cache.file_versions(targets)
+    artifacts = cache.Artifacts(work, targets)
     initial = manifest(targets)
     hashes = {item["target"]: item["sha256"] for item in initial}
     index = hint_index(hints)
@@ -209,12 +208,14 @@ def replay(work, *, jobs, deadline, hints=(), history=None, observe=None,
             raise ValueError(f"Cargo replacement {number}: {row['name']}: {error}") from error
 
     ids = sorted(cases.keys() - rejected.keys())
-    detected, reused = confirmed(cases, ids, jobs, confirm, observe, targets, versions, initial,
+    detected, reused = confirmed(cases, ids, jobs, confirm, observe, artifacts, initial,
                                  cache_key, pristine, controls)
-    if manifest(targets) != initial or cache.file_versions(targets) != versions or time.monotonic() >= deadline:
+    if (manifest(targets) != initial or cache.companion_manifest(work) != artifacts.companions
+            or time.monotonic() >= deadline):
         raise ValueError("Changed test executable or expired Cargo replay deadline")
+    artifacts.check()
     rows = list(cases.values())
-    report = dict(inventory=fingerprint(rows), targets=initial, rejected=sorted(rejected),
+    report = dict(inventory=fingerprint(rows), targets=initial, companions=artifacts.companions, rejected=sorted(rejected),
                   detected=detected, reused=reused, seconds=time.monotonic() - start)
     verified(rows, report)
     return report
@@ -278,7 +279,9 @@ def verified(rows, payload):
     if payload["inventory"] != fingerprint(rows):
         raise ValueError("Changed Cargo replacement inventory")
     elapsed = duration(payload)
-    targets = target_index(payload["targets"], {row["package"] for row in rows})
+    packages = {row["package"] for row in rows}
+    targets = target_index(payload["targets"], packages)
+    cache.validate_companions(payload.get("companions"), packages)
     rejected = payload["rejected"]
     if not isinstance(rejected, list) or any(type(n) is not int for n in rejected):
         raise ValueError("Invalid rejected IDs")

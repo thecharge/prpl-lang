@@ -166,15 +166,21 @@ def run_control(work, binary, env, deadline, identity, entry):
     return passed
 
 
-def companion_paths(work):
+def companion_paths(work, *, instrumented=False):
+    """Only the final successful Cargo test invocation owns companion binaries."""
+    phase = "bundled-tests" if instrumented else "baseline"
+    target = work / ("target" if instrumented else "target/baseline")
     paths = {}
-    for line in (work / "baseline.jsonl").read_text().splitlines():
+    for line in (work / f"{phase}.jsonl").read_text().splitlines():
         record = json.loads(line)
         if not record.get("executable") or record["profile"]["test"]:
             continue
-        package = Path(record["manifest_path"]).parent.name
+        manifest_path = Path(record["manifest_path"])
+        package = manifest_path.parent.name
         path = Path(record["executable"])
-        if path.resolve() != path or path.parent != work / "target/baseline/debug":
+        build.check_executable(path, manifest_path, work / "source", target, package)
+        if (path.parent != target / "debug" or path.name != record["target"]["name"]
+                or path in paths.get(package, ())):
             raise ValueError("Unexpected Cargo companion executable")
         paths.setdefault(package, []).append(path)
     return paths

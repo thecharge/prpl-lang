@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import tomllib
 
 import mutation_plan as plan
 import native_dependency
@@ -145,21 +146,68 @@ def has_witness(mutant, names):
     return set(witnesses) <= names.intersection(covered)
 
 
+# Release owner decision recorded in deliver-prpl-alpha-8/alpha86-recovery.md.
+# Never apply this to another version, source, operator or result kind.
+CROSS_SOURCE = "crates/prpl-backend-c11/src/cross.rs"
+CROSS_SHA = "cdd31372357e961788359b0230425bd7c2955446f33b7d8f259fd5bb32f07d22"
+ALPHA86_TIMEOUTS = {
+    "m1716a933": (130, 9, "return-value", "true"),
+    "m5020b695": (130, 9, "return-value", "false"),
+    "ma42237bb": (130, 23, "logical-connector", "&&"),
+    "maad27033": (134, 9, "return-value", "None"),
+    "md63adb10": (138, 51, "logical-connector", "||"),
+    "m109fd9d4": (276, 42, "logical-connector", "||"),
+}
+
+
+def timed_attempt(record, names):
+    if not all(type(record[k]) is int and record[k] > 0 for k in ("duration", "testsCompleted")):
+        return False
+    covered = record.get("coveredBy")
+    return isinstance(covered, list) and bool(names.intersection(covered))
+
+
+def approved_timeouts(package, report, expected, names):
+    if package != "prpl-backend-c11" or not expected or CROSS_SOURCE not in report["files"]:
+        return set()
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    if version != "1.0.0-alpha.8.6" or digest(ROOT / CROSS_SOURCE) != CROSS_SHA:
+        return set()
+    accepted = set()
+    for record in report["files"][CROSS_SOURCE]["mutants"]:
+        if record["status"] != "Timeout" or record["id"] not in ALPHA86_TIMEOUTS:
+            continue
+        start = record["location"]["start"]
+        site = (start["line"], start["column"], record["mutatorName"], record["replacement"])
+        if site != ALPHA86_TIMEOUTS[record["id"]] or record.get("killedBy"):
+            continue
+        if timed_attempt(record, names):
+            accepted.add(record["id"])
+    return accepted
+
+
+def require_witnesses(records, names, exceptions):
+    for key, mutant in records.items():
+        if key not in exceptions and not has_witness(mutant, names):
+            raise ValueError(f"No covering test named for {key}")
+
+
 def inspect_report(package, report, expected=None):
     records = source_records(package, report)
     if expected is not None and sorted(records) != expected:
         raise ValueError(f"{package}: bundled sites differ from the release diff")
     counts = Counter(m["status"] for m in records.values())
-    if not records or counts["Killed"] != len(records):
+    names = named_tests(package, report)
+    exceptions = approved_timeouts(package, report, expected, names) if counts["Timeout"] else set()
+    if not records or counts["Killed"] + len(exceptions) != len(records):
         missing = [key for key, mutant in records.items() if mutant["status"] != "Killed"]
         raise ValueError(f"{package}: incomplete bundled test evidence {dict(counts)}. First IDs {missing[:5]}")
-    names = named_tests(package, report)
-    for key, mutant in records.items():
-        if not has_witness(mutant, names):
-            raise ValueError(f"{package}: no covering test named for {key}")
+    require_witnesses(records, names, exceptions)
     stats = report["mutastic"]
     if stats["passed"] is not True or stats["threshold"] != 100 or stats["score"] != 100:
         raise ValueError("Expected a complete bundled result")
+    if exceptions:
+        print(f"alpha.8.6 C11: {counts['Killed']} witnessed, timeout exceptions {sorted(exceptions)}", flush=True)
     return len(records)
 
 
@@ -205,6 +253,10 @@ def json_metadata(env):
 
 def run_package(package, inputs, settings, output, deadline, operators):
     env, folder = settings()
+    # The long CLI coverage pass can use more workers than C11 sanitizer tests.
+    env = dict(env)
+    if package == "prpl-backend-c11":
+        env["PRPL_MUTATION_WORKERS"] = str(min(2, int(env.get("PRPL_MUTATION_WORKERS", "1"))))
     native = native_dependency.verify(folder)
     if load(native / "result.json", native_dependency.PURPOSE)["archive"] != inputs["tools"]["z3"]:
         raise ValueError("Changed mutation dependency")

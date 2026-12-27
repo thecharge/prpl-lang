@@ -283,7 +283,7 @@ def index_formal_suites(conn, root):
 def index_whole_codebase(conn, root=ROOT):
     start = time.monotonic_ns()
     # Rebuild the static index without erasing measured release and mutation runs.
-    # Keep only execution edges. They are timings, never proof of a pass.
+    # Preserve execution observations. Only separately authenticated checkpoints prove a detection.
     conn.execute("""
         DELETE FROM edges WHERE id NOT IN (
             SELECT i.edge_id FROM incidence i JOIN nodes n ON n.id = i.node_id
@@ -296,7 +296,8 @@ def index_whole_codebase(conn, root=ROOT):
     pkgs = {pkg["name"]: pkg for pkg in meta["packages"]}
     for name, pkg in sorted(pkgs.items()):
         for dep in pkg["dependencies"]:
-            if dep.get("kind") is None and dep["name"] in pkgs:
+            # Build scripts and test helpers affect the binaries that detect replacements.
+            if dep["name"] in pkgs:
                 add_hyperedge(conn, ["idx:dep", f"crate:{name}", f"crate:{dep['name']}"])
     for rel in sorted(subprocess.check_output(["git", "ls-files"], cwd=root, text=True).splitlines()):
         if should_skip(rel):

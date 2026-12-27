@@ -2,6 +2,7 @@
 
 from contextlib import closing
 from copy import deepcopy
+from hashlib import sha256
 import json
 from pathlib import Path
 import unittest
@@ -33,6 +34,69 @@ class CargoCacheTests(ReplayFixture):
     def cached(self, **changes):
         options = dict(cache_key="candidate", pristine=self.pristine, controls=self.controls)
         return self.replay(**dict(options, **changes))
+
+    def companions(self):
+        paths = []
+        for phase, directory in [("baseline", "target/baseline"), ("bundled-tests", "target")]:
+            path = self.work / directory / "debug/probe"
+            path.parent.mkdir(parents=True)
+            path.write_text(phase)
+            path.chmod(0o700)
+            entry = dict(reason="compiler-artifact", target=dict(kind=["bin"], name="probe"),
+                         manifest_path=str(self.work / "source/crates/probe/Cargo.toml"),
+                         executable=str(path), profile=dict(test=False))
+            log = self.work / f"{phase}.jsonl"
+            log.write_text(json.dumps(entry) + "\n" + log.read_text())
+            paths.append(path)
+        return paths
+
+    def test_companions_are_scoped_to_both_successful_builds(self):
+        clean, changed = self.companions()
+        (self.work / "bundle-1.jsonl").write_text("invalid intermediate artifact")
+        report = self.cached()
+        expected = dict(target="probe/probe", pristine=sha256(b"baseline").hexdigest(),
+                        instrumented=sha256(b"bundled-tests").hexdigest())
+        self.assertEqual(report["companions"], [expected])
+        for path in (changed, clean):
+            original = path.read_bytes()
+            path.write_bytes(original + b" altered")
+            observed = []
+            self.assertFalse(self.cached(observe=observed.extend)["reused"])
+            self.assertEqual({row["id"] for row in observed}, {1, 3})
+            path.write_bytes(original)
+            self.assertEqual(self.cached()["reused"], [1, 3])
+        for invalid in [None, [expected] * 2, [dict(expected, pristine="absent")]]:
+            with self.assertRaisesRegex(ValueError, "companion"):
+                replay.verified(self.rows, dict(report, companions=invalid))
+
+    def test_changed_companion_blocks_checkpoint_and_final_verification(self):
+        clean, changed = self.companions()
+        attempt = replay.runner.attempt
+
+        def mutate(*args):
+            changed.write_text("changed")
+            return attempt(*args)
+
+        with patch.object(replay.runner, "attempt", side_effect=mutate):
+            with self.assertRaisesRegex(ValueError, "Changed Cargo executable"):
+                self.cached()
+        changed.write_text("bundled-tests")
+        self.assertFalse(self.cached()["reused"])
+        with self.assertRaisesRegex(ValueError, "Changed test executable"):
+            self.replay(observe=lambda batch: clean.write_text("changed"))
+        clean.write_text("baseline")
+        self.assertEqual(self.cached()["reused"], [1, 3])
+
+    def test_missing_or_misdirected_companions_fail_before_replay(self):
+        clean, changed = self.companions()
+        log = self.work / "bundled-tests.jsonl"
+        original = log.read_text()
+        for bad in (original.splitlines()[-1], original.replace(str(changed), str(clean))):
+            log.write_text(bad)
+            with self.assertRaisesRegex(ValueError, "companion"):
+                self.cached()
+        log.write_text(original)
+        self.assertFalse(self.cached()["reused"])
 
     def test_interruption_resumes_only_confirmed_observations(self):
         self.modes({"3": "wrong"})

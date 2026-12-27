@@ -20,6 +20,8 @@ python3 -B tests/hooks/test_mutation_packages.py
 python3 -B tests/hooks/test_mutation_bundles.py
 python3 -B tests/hooks/test_mutation_schemata.py
 python3 -B tests/hooks/test_mutation_build.py
+python3 -B tests/hooks/test_mutation_build_restart.py
+python3 -B tests/hooks/test_hypergraph_db.py
 python3 -B tests/hooks/test_mutation_replay.py
 python3 -B tests/hooks/test_mutation_bundle_controls.py
 python3 -B tests/hooks/test_mutation_bundle_replay.py

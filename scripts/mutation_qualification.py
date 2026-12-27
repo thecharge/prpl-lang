@@ -179,9 +179,12 @@ def bundled_evidence(inputs, destination, selection, start, jobs, execute):
 def qualify_both(inputs, diff, destination, selection, start, jobs, rows):
     """Both engines share one deadline, with independent signed completion receipts."""
     destination.mkdir(parents=True, exist_ok=True)
+    # Each libtest target can start its own native compilation pool.
+    # Bound nested pools as well as the two outer mutation schedulers.
+    os.environ.setdefault("NEXTEST_TEST_THREADS", str(max(1, len(os.sched_getaffinity(0)) // (jobs * 2))))
     with ThreadPoolExecutor(max_workers=1) as pool:
         cargo = pool.submit(qualify, inputs, diff, destination, jobs, start, rows, bundle=True)
-        bundled_evidence(inputs, destination, selection, start, min(jobs, 2), True)
+        bundled_evidence(inputs, destination, selection, start, jobs, True)
         cargo.result()
 
 

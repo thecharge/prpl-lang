@@ -270,11 +270,12 @@ scripts/measure_packaging.sh,configuration,3
 scripts/mutation_build.py,environment,1
 scripts/mutation_bundle_controls.py,configuration,1
 scripts/mutation_bundles.py,environment,1
+scripts/mutation_bundles.py,configuration,1
 scripts/mutation_cargo.py,environment,4
 scripts/mutation_native.py,environment,2
 scripts/mutation_packages.py,environment,1
 scripts/mutation_plan.py,environment,1
-scripts/mutation_qualification.py,environment,1
+scripts/mutation_qualification.py,environment,2
 scripts/mutation_schemata.py,environment,1
 scripts/mutation_workers.sh,environment,1
 scripts/native_dependency.py,configuration,1

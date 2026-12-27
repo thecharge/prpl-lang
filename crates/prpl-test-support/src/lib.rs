@@ -290,12 +290,16 @@ fn quote_list(items: &[String]) -> String {
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let output = Command::new("git")
         .args(args)
         .current_dir(dir)
-        .status()
+        .output()
         .unwrap_or_else(|e| panic!("failed to spawn git {args:?}: {e}"));
-    assert!(status.success(), "git {args:?} failed in {}", dir.display());
+    assert!(
+        output.status.success(),
+        "git {args:?} failed in {}: {output:?}",
+        dir.display()
+    );
 }
 
 /// Check a source file, then compare native and VM exit status and both output streams.
@@ -341,6 +345,15 @@ pub fn check_execution(
             "{args:?} {source}"
         );
     }
+}
+
+#[test]
+fn git_fixture_reports_missing_tags_and_recovers_after_release() {
+    let repo = GitRepoFixture::init_package("demo", "1.0.0", "v1.0.0", "print(1)");
+    let verify = || run_git(repo.path(), &["rev-parse", "--verify", "refs/tags/v1.1.0"]);
+    assert!(std::panic::catch_unwind(verify).is_err());
+    repo.release_update("1.1.0", "v1.1.0", "demo", "print(2)");
+    verify();
 }
 
 #[test]

@@ -15,6 +15,7 @@ import mutation_build as build
 import mutation_bundle_controls as controls
 import mutation_bundle_replay as replay
 import mutation_cargo_graph as graph
+import mutation_build_restart as restart
 import mutation_bundles
 import mutation_history
 import mutation_plan as plan
@@ -81,12 +82,27 @@ def coverage_hints(root):
     return list(reports.values())
 
 
+def prepare_native(work, deadline):
+    """Build the private Zig musl sysroot before the first timed parity case."""
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        probe = Path(directory) / "probe.c"
+        probe.write_text("int main(void) { return 0; }\n")
+        env = build.build_env(work, 1)
+        subprocess.run(["zig", "cc", "-target", "native-linux-musl", "-static", "-O2",
+                        probe, "-o", probe.with_suffix("")], cwd=directory, env=env,
+                       timeout=build.remaining(deadline, 120), check=True)
+        subprocess.run([probe.with_suffix("")], cwd=directory, env=env,
+                       timeout=build.remaining(deadline, 10), check=True)
+
+
 def run(work, output, deadline, jobs, cache_key=None):
     rows = json.loads((work / "selected.json").read_bytes())
     work = work / "build"
     work.mkdir()
     cpus = len(os.sched_getaffinity(0))
-    artifacts = build.build(work, rows, jobs=min(cpus, jobs * 2), deadline=deadline)
+    artifacts = restart.build_or_restore(work, rows, jobs=min(cpus, jobs * 2),
+                                         deadline=deadline, cache_key=cache_key)
+    companions = replay.cache.companion_manifest(work)
     original = controls.targets_from_records(artifacts["baseline"])
     changed = controls.targets_from_records(artifacts["binaries"])
     baseline = controls.manifest(original)
@@ -96,7 +112,9 @@ def run(work, output, deadline, jobs, cache_key=None):
     closures = {}
     history = graph.learn(rows, mutation_history.learn(output.parent.parent), closures=closures)
     keys = {pkg: fingerprint([cache_key, value]) for pkg, value in closures.items()} if cache_key else None
-    tested = controls.baseline(work, original, jobs=min(cpus, jobs + 1),
+    if "prpl-cli" in closures:
+        prepare_native(work, deadline)
+    tested = controls.baseline(work, original, jobs=min(cpus, jobs * 2),
                                timeout=deadline - time.monotonic(), cache_key=keys)
     controls.verify(tested, baseline)
     if controls.manifest(original) != baseline or controls.manifest(changed) != instrumented:
@@ -106,6 +124,8 @@ def run(work, output, deadline, jobs, cache_key=None):
     result = replay.replay(work, jobs=min(cpus, jobs * 2), deadline=deadline, hints=hints,
                            cache_key=cache_key, pristine=baseline, controls=tested,
                            history=history, observe=lambda batch: graph.record(rows, batch, closures=closures))
+    if result["companions"] != companions:
+        raise ValueError("Changed Cargo companion during pristine tests")
     data = dict(mode=MODE, inventory=fingerprint(rows), rows=rows, baseline=baseline, controls=tested,
                 instrumented=instrumented, errors=artifacts["errors"], rejections=artifacts["rejections"],
                 replay=result)

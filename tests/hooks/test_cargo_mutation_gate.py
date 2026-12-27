@@ -81,6 +81,8 @@ class ReleaseBundle(unittest.TestCase):
 
     def test_cold_then_clean_rebuild_reuses_signed_witness(self):
         self.enterContext(patch.object(receipts, "CACHE", self.root / "cache"))
+        self.enterContext(patch.object(gate.build, "git",
+                                       side_effect=lambda cmd, *_: b"" if cmd == "status" else b"head\ntree\n"))
         rows = self.fixture("fixture")
         scratch = self.root / "private"
         (scratch / "build").rename(self.root / "first")

@@ -892,3 +892,35 @@ unstable binaries and recovery. The pristine control suite passed eight tests. T
 test required both workers to observe the same clock and propagated the Cargo error.
 The 606 earlier diagnostic observations remain scheduling hints. Only signed checkpoints qualify for reuse.
 Task 54.45 still requires the complete timed run and both signed inventories.
+
+## Alpha.8.6 release exception and restart checks
+
+The release owner approved six Mutastic timeouts for v1.0.0-alpha.8.6 only on 2026-12-27.
+The group 0 C11 report for f0a87930 had 274 named catches and six timeouts.
+All six occurred in crates/prpl-backend-c11/src/cross.rs with SHA-256
+`cdd31372357e961788359b0230425bd7c2955446f33b7d8f259fd5bb32f07d22`.
+The corresponding IDs had named detections in the earlier ad1e75f4 report.
+
+| Line and column | Operator | Replacement | ID |
+| --- | --- | --- | --- |
+| 130, 9 | return-value | true | m1716a933 |
+| 130, 9 | return-value | false | m5020b695 |
+| 130, 23 | logical-connector | && | ma42237bb |
+| 134, 9 | return-value | None | maad27033 |
+| 138, 51 | logical-connector | \|\| | md63adb10 |
+| 276, 42 | logical-connector | \|\| | m109fd9d4 |
+
+Keep these cases in the inventory and report any exception separately from confirmed catches.
+A survivor, absent case, uncovered site or failure of another check blocks release.
+The exception expires with this version. Rerun these sites under the normal requirements for the next release.
+
+The prior Cargo baseline exited 124 when seed [9, 9, 1, 2] exceeded the 30-second compile limit.
+The isolated build took 14.407 seconds and produced the expected cleanup order and F004.
+A clean baseline remains mandatory. The new build restart cache keeps one signed pair of builds.
+It restores private copies only after authenticating the inventory and every file.
+
+The eight focused Python suites passed 66 checks in target/recovery86/final62-*.log.
+These include the real offline build restart, fixture corruption, partial controls and version expiry.
+The original C11 report retained 274 confirmed catches and exactly six named exceptions in validation.
+The Git helper recovery test, CLI security fixture and both Git package integration suites passed.
+The native preparation probe compiled and ran successfully. Task 54.50 requires the full candidate.
