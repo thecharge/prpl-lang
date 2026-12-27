@@ -934,3 +934,10 @@ Bind the signed decision to the candidate, predecessor, workspace manifest, lock
 The ordinary test suite, runtime mutation checks, security, formal, benchmark, package and Pages gates remain mandatory.
 Use the normal Rust mutation requirements for the next release.
 The 15 qualification tests and 11 distribution reuse tests passed. The candidate compiler checked the release status script.
+
+## Installed quickstart
+
+The package check at 48b2c4b9 rejected the published version commands because its fixture ended at the PATH export.
+The browser test now checks the README and guide independently, installs into fresh homes and checks the four tool identities against the archive version.
+Running web/test_install_quickstart.mjs with the verified alpha.8.6 Linux archive passed the vector replay, starter, native build, LSP and browser completion checks.
+The prose check passed for 68 files.

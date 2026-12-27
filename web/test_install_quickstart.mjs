@@ -26,22 +26,32 @@ try {
   const [install, create, run, greeting, test, passed, build, launch, nativeGreeting, implementation, unitTest] = blocks;
   assert.equal(blocks.length, 11);
   const filename = basename(archive);
-  assert.match(filename, /^prpl-v[0-9A-Za-z.-]+-linux-x86_64\.tar\.gz$/);
-  assert.equal(install, `bash install.sh --archive ${filename}\nexport PATH="$HOME/.local/bin:$PATH"`);
+  const match = /^prpl-v([0-9A-Za-z.-]+)-linux-x86_64\.tar\.gz$/.exec(filename);
+  assert.ok(match);
+  const version = match[1];
+  assert.equal(install, `bash install.sh --archive ${filename}\nexport PATH="$HOME/.local/bin:$PATH"\nprpl --version\nprpl-task --version`);
   await page.goto(`${baseUrl}/guides/packaging-install.html`);
   const guideInstall = await page.locator("main pre code").first().innerText();
-  assert.equal(guideInstall.trim(), install, "Both published installation paths must work from an empty directory");
+  assert.equal(guideInstall.trim(), `${install}\nprpl-grep -V\nprpl-jq -V`);
   const download = join(work, "download");
   mkdirSync(download);
   for (const asset of [filename, "SHA256SUMS.txt", "install.sh"]) {
     copyFileSync(join(release, asset), join(download, asset));
   }
   const env = { HOME: work, PATH: "/usr/bin:/bin", TMPDIR: work };
-  const installLog = execFileSync("sh", ["-ec", install + "\ncommand -v prpl"], {
-    cwd: download, env, encoding: "utf8", timeout: 30000,
-  });
+  for (const [snippet, home, tools] of [
+    [install, work, ["prpl", "prpl-task"]],
+    [guideInstall.trim(), join(work, "guide"), ["prpl", "prpl-task", "prpl-grep", "prpl-jq"]],
+  ]) {
+    mkdirSync(home, {recursive: true});
+    const log = execFileSync("sh", ["-ec", snippet + "\ncommand -v prpl"], {
+      cwd: download, env: {...env, HOME: home}, encoding: "utf8", timeout: 30000,
+    }).trim().split("\n");
+    assert.equal(log.pop(), join(home, ".local/bin/prpl"));
+    const versions = log.slice(-tools.length).map(line => line.split(" (")[0]);
+    assert.deepEqual(versions, tools.map(name => `${name} ${version}`));
+  }
   const cli = join(work, ".local/bin/prpl");
-  assert.equal(installLog.trim().split("\n").at(-1), cli);
   const gateway = join(work, ".local/share/prpl/examples/gateway.zip");
   assert.deepEqual(readFileSync(gateway), readFileSync("site/benchmarks/gateway.zip"));
   const peripherals = join(work, ".local/share/prpl/examples/peripherals.zip");
