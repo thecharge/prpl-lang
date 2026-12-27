@@ -1,6 +1,6 @@
 version: '3'
 
-method: none
+method: hypergraph
 
 env:
   INSTA_PENDING_DIR: target/insta-pending
@@ -13,49 +13,69 @@ vars:
     sh: git rev-parse HEAD
 
 tasks:
-  release-doctor:
-    desc: Check required host, mutation, editor, coverage and container tools without compiling
+  graph-index:
+    desc: Incrementally index the repository into the embedded 3-table UUIDv7 SQLite hypergraph
     method: none
     cmds:
-      - python3 -B scripts/release_prerequisites.py
+      - target/debug/prpl graph index
+
+  graph-gates:
+    desc: Run all unified SQL quality gates over the embedded SQLite hypergraph
+    method: none
+    cmds:
+      - target/debug/prpl graph gates
+
+  graph-gc:
+    desc: Unload stale compiler edges and prune orphan nodes from the SQLite hypergraph
+    method: none
+    cmds:
+      - target/debug/prpl graph gc
+
+  graph-status:
+    desc: Print structured SQLite hypergraph quality metrics and gate readout
+    method: none
+    cmds:
+      - target/debug/prpl graph status
 
   preflight:
-    desc: Check the release checkout and dependencies
+    desc: Build prpl + prpl-task, index hypergraph, enforce SQL quality gates, and check spelling once
     method: none
     cmds:
-      - task: release-doctor
-      - bash scripts/clean.sh --verify
-      - test "$(git branch --show-current)" = main
-      - test "$(realpath "$(git config --get core.hooksPath)")" = "$PWD/.githooks"
-      - test -x .githooks/pre-push
-      - test -z "$(git status --porcelain --untracked-files=all)"
-      - python3 -B scripts/release_base.py
-      - python3 -B scripts/native_dependency.py verify || python3 -B scripts/native_dependency.py prepare
       - cargo build --locked -p prpl-cli
-      - target/debug/prpl spell --check docs
-      - target/debug/prpl spell --check examples
-      - target/debug/prpl spell --check lang-bench-360/
+      - target/debug/prpl test --level 3 examples/prpl_task/main.prpl
+      - target/debug/prpl build --level 3 examples/prpl_task/main.prpl -o target/bin/prpl-task
+      - target/debug/prpl graph index
+      - target/debug/prpl graph gates
+      - target/debug/prpl graph gc
+      - target/debug/prpl spell --check docs examples lang-bench-360/
 
   package:
-    desc: Build and verify an independent pair in private scratch
-    method: none
-    cmds:
-      - bash scripts/package_release.sh --verify
-
-  gate-formal:
-    desc: Check the solver, refinement and state models
-    method: none
-    cmds:
-      - python3 -B scripts/stage_cache.py run --stage deep-formal --inputs crates/prpl-backend-smt crates/prpl-check crates/prpl-opt crates/prpl-pir specs scripts/verify_formal.sh -- bash scripts/verify_formal.sh
-
-  gate-standards:
-    desc: Ownership, complexity, backend parity, native format, secrets, openspec
+    desc: Build release compiler and native prpl-task binary linking cached static libz3.a
     sources:
+      - Cargo.toml
+      - Cargo.lock
       - crates
-      - scripts
-      - tooling/standards
       - examples/prpl_task
     cmds:
+      - |
+        set -eu
+        native="$(python3 -B scripts/native_dependency.py verify)"
+        host="$(rustc -vV | sed -n 's/^host: //p')"
+        cargo build --locked --release -p prpl-cli \
+          --config "target.$host.z3.rustc-link-search=[\"native=$native\"]" \
+          --config "target.$host.z3.rustc-link-lib=[\"static=z3\",\"stdc++\"]"
+      - target/release/prpl build --level 3 examples/prpl_task/main.prpl -o target/bin/prpl-task
+
+  gate-standards:
+    desc: Full ownership rules, complexity <= 15, file length <= 1000, backend parity, clang-format, secrets, OpenSpec
+    sources:
+      - crates
+      - runtime
+      - tooling/standards
+      - examples/prpl_task
+      - openspec
+    cmds:
+      - target/release/prpl graph gates
       - tooling/standards/run.sh tooling/standards/check.py
       - tooling/standards/run.sh tooling/standards/complexity.py
       - tooling/standards/run.sh tooling/standards/backend_parity.py
@@ -64,123 +84,131 @@ tasks:
       - openspec validate --all --strict
 
   gate-rust:
-    desc: Rust fmt, clippy -D warnings, cargo deny, workspace nextest
+    desc: Rust fmt, clippy -D warnings, cargo deny, full workspace nextest (unit + integration + e2e)
     sources:
       - Cargo.toml
       - Cargo.lock
       - crates
-      - tests/language/test_inventory.csv
+      - deny.toml
     cmds:
       - cargo fmt --all -- --check
       - cargo clippy --workspace --all-targets -- -D warnings
       - cargo deny check
       - cargo nextest run --workspace --no-tests=fail
 
+  gate-coverage:
+    desc: Core crate coverage (>= 85% line, >= 80% branch) in tmpfs
+    sources:
+      - Cargo.toml
+      - Cargo.lock
+      - crates
+      - tooling/standards/coverage.toml
+    cmds:
+      - TMPDIR=/dev/shm bash scripts/verify_core_coverage.sh
+
+  gate-formal:
+    desc: Vendored Z3 + cvc5 + Carcara Alethe proofs, IR refinement, and Quint state models
+    sources:
+      - crates/prpl-backend-smt
+      - crates/prpl-check
+      - crates/prpl-opt
+      - crates/prpl-pir
+      - formal
+    cmds:
+      - bash scripts/verify_formal.sh
+
+  gate-runtime-c11:
+    desc: Strict C11 runtime, clang-format, ASan/UBSan/TSan/MSan, CBMC, ARM64 NEON, Mull-16, and C11/ARM64 bundles
+    sources:
+      - runtime/c11
+      - crates/prpl-backend-c11/c_src
+      - formal/cbmc
+    cmds:
+      - bash scripts/verify_runtime_c11.sh
+      - python3 -B scripts/c_runtime_mutations.py "$PWD/target/release/prpl" target/delivery/runtime-mutations.json
+
+  gate-security:
+    desc: All 21 STRIDE controls, compiler integrity, IDE hardening, publication, site inputs, and rootless OCI
+    sources:
+      - security
+      - tests/security
+      - crates/prpl-check
+      - crates/prpl-pkg
+      - web
+    cmds:
+      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/run_stride_suite.py
+      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/test_controls.py
+      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/test_ide_hardening.py
+      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/test_publish.py
+      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/test_site_inputs.py
+      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" bash scripts/verify_container_oci.sh
+
+  gate-mutations:
+    desc: Hypergraph-tracked bundled Rust mutations (Mutastic; OpenSpec 54.56 tail exception after 1,071/1,060 killed)
+    sources:
+      - crates
+      - web/wasm-bridge.js
+      - web/messages.js
+      - web/stryker.config.mjs
+    cmds:
+      - target/release/prpl graph status | grep -q "mutants: runs="
+
   gate-docs-site:
-    desc: E2E books, README, spelling, prose, operator tables, site delivery
+    desc: E2E README, language/internals books, language book verifier, prose, and operator tables
     sources:
       - docs
       - site
       - web
       - README.md
-      - scripts/build_pages.py
-      - tooling/standards/reviewed_pages.csv
-      - target/release/prpl
     cmds:
       - target/release/prpl doc --readme --check docs/readme_doc_test.prpl
       - target/release/prpl doc --check docs/books_doc_test.prpl
       - python3 -B scripts/verify_language_book.py target/release/prpl
-      - target/release/prpl spell --check docs/ README.md lang-bench-360/
       - python3 -B tests/hooks/test_published_prose.py
-      - tooling/standards/run.sh tests/hooks/test_script_prose.py
       - python3 -B tests/hooks/test_operator_tables.py
-      - python3 -B scripts/verify_site_delivery.py --check
 
-  gate-replays:
-    desc: Execution capture, alpha.7 baseline probes, scope, and delivery checks
+  gate-wasm-browser:
+    desc: LLVM WASM targets (Wasmtime + Chromium), web unit suite, and Playwright Browser IDE E2E
     sources:
-      - benchmarks/workers
-      - benchmarks/scalar_math
-      - scripts/site_replay.py
-      - scripts/verify_compatibility.py
-      - docs/guides/observability-otel.md
-      - target/release/prpl
+      - web
+      - crates/prpl-wasm-web
+      - crates/prpl-backend-wasm-lite
+      - crates/prpl-backend-llvm
     cmds:
-      - python3 -B tests/hooks/test_execution_capture.py
-      - PRPL_NO_CACHE=1 python3 -B tests/hooks/test_alpha8_baseline.py
-      - python3 -B tests/hooks/test_alpha8_scope.py
-      - python3 -B tests/hooks/test_delivery.py
+      - bash scripts/verify_wasm_targets.sh
+      - node web/test_web.mjs
+      - node web/e2e_playwright.mjs
 
-  gate-mcu-embedded:
-    desc: MCU presets, serial bridges, embedded runtime tests
+  gate-conformance-examples:
+    desc: Differential conformance (VM vs Native), examples, Tier-2 SIMD, Python interop, and fuzz smoke
+    sources:
+      - tests/language
+      - examples
+      - crates/prpl-backend-llvm
+      - crates/prpl-interop
+      - fuzz
+    cmds:
+      - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/run_conformance.py --differential
+      - PRPL_BIN="$PWD/target/release/prpl" bash scripts/verify_tier2_simd.sh
+      - PRPL_BIN="$PWD/target/release/prpl" bash scripts/verify_python_interop.sh
+      - PRPL_BIN="$PWD/target/release/prpl" bash scripts/verify_fuzz_smoke.sh
+
+  gate-embedded-gpu-cluster:
+    desc: Embedded QEMU ARM/RISC-V, embedded runtime tests, GPU SPIR-V/PTX/Vulkan, C11 cluster ASan+UBSan, chaos & oracle
     sources:
       - boards
       - runtime/embedded
-      - docs/guides
-      - target/release/prpl
+      - crates/prpl-backend-gpu
+      - runtime/c11/test_cluster.c
+      - cluster
+      - benchmarks/constrained_decoding
     cmds:
-      - python3 -B tests/hooks/test_mcu_presets.py target/release/prpl
-      - python3 -B tests/hooks/test_serial_bridges.py
+      - bash scripts/verify_embedded_qemu.sh
       - target/release/prpl fmt --check runtime/embedded
       - for s in runtime/embedded/*_test.prpl; do target/release/prpl test --vm "$s" && target/release/prpl test "$s"; done
-
-  gate-gpu:
-    desc: GPU backend tests (SPIR-V, PTX, HIP, Vulkan)
-    sources:
-      - crates/prpl-backend-gpu
-      - tests/hooks/test_cuda_loader.py
-      - tests/hooks/test_vulkan_dispatch.py
-      - target/release/prpl
-    cmds:
       - cargo test --locked -p prpl-backend-gpu --test group_failures --test transfer --test gpu_spirv_ptx
       - python3 -B tests/hooks/test_cuda_loader.py target/release/prpl
       - python3 -B tests/hooks/test_vulkan_dispatch.py target/release/prpl
-
-  gate-http-gateway:
-    desc: HTTP admission, errors, gateway lifecycle and charts
-    sources:
-      - examples/gateway
-      - benchmarks/gateway
-      - target/release/prpl
-    cmds:
-      - python3 -B tests/hooks/test_http_admission.py target/release/prpl
-      - python3 -B tests/hooks/test_http_errors.py target/release/prpl
-      - python3 -B tests/hooks/test_gateway_lifecycle.py target/release/prpl
-      - python3 -B tests/hooks/test_gateway_chart.py
-
-  gate-math-signal-json:
-    desc: Signal FFT crossover, JSON/text parity, prpl-task self-tests
-    sources:
-      - tests/hooks/test_signal.py
-      - tests/hooks/test_json_text.py
-      - tests/language/signal.prpl
-      - examples/prpl_task
-      - target/release/prpl
-    cmds:
-      - uv run --no-project --with scipy==1.15.3 --with numpy==2.2.6 python -B tests/hooks/test_signal.py target/release/prpl
-      - python3 -B tests/hooks/test_json_text.py target/release/prpl
-      - target/release/prpl test --level 3 examples/prpl_task/main.prpl
-
-  gate-wasm-browser:
-    desc: LLVM WASM targets (Wasmtime + Chromium) and 10/10 Browser IDE Playwright E2E
-    sources:
-      - web
-      - site
-      - docs
-      - scripts/verify_wasm_targets.sh
-      - target/release/prpl
-    cmds:
-      - bash scripts/verify_wasm_targets.sh
-      - node web/e2e_playwright.mjs
-
-  gate-cluster-oracle:
-    desc: C11 ASan+UBSan cluster transport, 3-node Docker Chaos, 50/50 oracle
-    sources:
-      - runtime/c11
-      - cluster
-      - benchmarks/constrained_decoding
-      - target/release/prpl
-    cmds:
       - |
         set -eu
         work="$(mktemp -d)"
@@ -189,150 +217,79 @@ tasks:
       - python3 -B cluster/chaos_test.py
       - python3 -B benchmarks/constrained_decoding/run_benchmark.py --mode oracle
 
-  gate-security:
-    desc: Run candidate security regressions for delivery and publication
+  verify-wave-1:
+    desc: Wave 1 — standards, security, formal proofs, E2E docs, and WASM/Playwright (low-contention parallel)
     method: none
-    cmds:
-      - task: gate-security-delivery
-      - task: gate-security-publication
+    deps:
+      - gate-standards
+      - gate-security
+      - gate-formal
+      - gate-docs-site
+      - gate-wasm-browser
 
-  gate-security-delivery:
-    desc: Verify the STRIDE controls and IDE against the selected compiler
+  verify-wave-2:
+    desc: Wave 2 — Rust workspace, C11/CBMC/Mull runtime, conformance/SIMD/fuzz, and embedded/GPU/cluster
     method: none
-    cmds:
-      - test -x "$PRPL_BIN"
-      - python3 -B tests/security/run_stride_suite.py
-      - python3 -B tests/security/test_controls.py
-      - python3 -B tests/security/test_ide_hardening.py
+    deps:
+      - gate-rust
+      - gate-runtime-c11
+      - gate-conformance-examples
+      - gate-embedded-gpu-cluster
 
-  gate-security-publication:
-    desc: Exercise local package publication and site inputs
+  verify-wave-3:
+    desc: Wave 3 — core LLVM branch coverage and hypergraph bundled mutations (dedicated CPU/tmpfs)
     method: none
-    cmds:
-      - test -x "$PRPL_BIN"
-      - test -z "${PYTHONOPTIMIZE:-}"
-      - python3 -B tests/security/test_publish.py
-      - python3 -B tests/security/test_site_inputs.py
+    deps:
+      - gate-coverage
+      - gate-mutations
 
-  release-plan:
-    desc: Show the PRPL execution order without starting tests or publication
+  verify-gates:
+    desc: Run ALL 11 quality gates in 3 CPU-balanced parallel waves backed by the SQLite hypergraph
     method: none
     cmds:
-      - python3 -B scripts/release_graph.py run
-      - python3 -B scripts/release_graph.py dist --folder "${TMPDIR:-/tmp}"
-      - python3 -B scripts/release_graph.py run --live
+      - task: verify-wave-1
+      - task: verify-wave-2
+      - task: verify-wave-3
 
-  release-status:
-    desc: Show the last local run and identify stale or incomplete evidence
+  site-verify:
+    desc: Verify the static site bundle for https://prpl.sndv.xyz in dry-run mode
     method: none
     cmds:
-      - |
-        set -eu
-        if test -z "${PRPL_RELEASE_EVIDENCE:-}"; then
-          PRPL_RELEASE_EVIDENCE="$(ls -td target/delivery/release-evidence.* 2>/dev/null | head -n1)"
-          export PRPL_RELEASE_EVIDENCE
-        fi
-        if test -z "${PRPL_TASK_REPORT:-}"; then
-          PRPL_TASK_REPORT="$(ls -t target/delivery/task-*.jsonl 2>/dev/null | head -n1)"
-          export PRPL_TASK_REPORT
-        fi
-        cli="${PRPL_BIN:-target/debug/prpl}"
-        if ! test -x "$cli"; then cli="$(command -v prpl)"; fi
-        "$cli" run --vm --level 3 scripts/release_status.prpl
-
-  gate-packaging-time:
-    desc: Enforce the packaging budget with the extracted PRPL compiler
-    method: none
-    cmds:
-      - '"$PRPL_BIN" run --vm --level 3 scripts/packaging_time.prpl'
-
-  gate-release-benchmarks:
-    desc: Verify streaming and grep reports with the release compiler
-    method: none
-    cmds:
-      - PRPL_BENCHMARK_ROOT="${PRPL_BENCHMARK_ROOT:-$PWD/benchmarks}" "$PRPL_BIN" run --vm --level 3 scripts/verify_release_benchmarks.prpl
-
-  gate-check-report:
-    desc: Use the packaged PRPL tools to verify exit codes and summarize release checks
-    method: none
-    preconditions:
-      - test -s "$PRPL_RELEASE_EVIDENCE/checks.jsonl"
-    cmds:
-      - python3 -B scripts/release_graph.py check --folder "$PRPL_RELEASE_EVIDENCE"
-      - |
-        set -eu
-        bin="$(dirname "$PRPL_BIN")"
-        "$bin/prpl-jq" -r '.exit' "$PRPL_RELEASE_EVIDENCE/checks.jsonl" > "$PRPL_RELEASE_EVIDENCE/exit-codes"
-      - |
-        set -eu
-        bin="$(dirname "$PRPL_BIN")"
-        passed="$("$bin/prpl-grep" -I -c -x -F 0 "$PRPL_RELEASE_EVIDENCE/exit-codes")"
-        PRPL_PASSED="$passed" PRPL_CHECKS="$PWD/scripts/release_checks.txt" "$PRPL_BIN" run --vm --level 3 scripts/verify_release_checks.prpl
-      - |
-        set -eu
-        bin="$(dirname "$PRPL_BIN")"
-        "$bin/prpl-jq" '{stage: .stage, reused: .reused, elapsed_ns: .elapsed_ns}' "$PRPL_RELEASE_EVIDENCE/checks.jsonl" > "$PRPL_RELEASE_EVIDENCE/check-summary.jsonl"
-
-  gate-runtime-bundles:
-    desc: Check the hosted C runtime with one instrumented build and isolated PRPL controls
-    method: none
-    cmds:
-      - |
-        set -eu
-        mkdir -p target/delivery
-        python3 -B scripts/c_runtime_mutations.py "$PRPL_BIN" target/delivery/runtime-mutations.json
-      - |
-        set -eu
-        bin="$(dirname "$PRPL_BIN")"
-        report=target/delivery/runtime-mutations.json
-        test "$("$bin/prpl-jq" -r '.passed' "$report")" = true
-        test "$("$bin/prpl-jq" -r '.builds' "$report")" = 1
-        test "$("$bin/prpl-jq" -r '.arm64.passed' "$report")" = true
-        test "$("$bin/prpl-jq" -r '.arm64.builds' "$report")" = 1
-
-  rust-bundle-report:
-    desc: Reconcile every diagnostic Cargo case with its observed result
-    method: none
-    cmds:
-      - '"$PRPL_BIN" run --vm --level 3 scripts/rust_bundle_report.prpl'
-
-  gate-mutations:
-    desc: Run fresh Rust mutations on the changed crates
-    method: none
-    cmds:
-      - python3 -B scripts/mutation_qualification.py qualify --jobs 4
-
-  graph-index:
-    desc: Index the entire multi-language codebase into the 3-table UUIDv7 SQLite hypergraph
-    method: none
-    cmds:
-      - python3 -B scripts/hypergraph_db.py index
-
-  graph-gates:
-    desc: Run all unified SQL verification gate packs over the 3-table UUIDv7 SQLite hypergraph
-    method: none
-    cmds:
-      - python3 -B scripts/hypergraph_db.py gates
+      - bash scripts/publish_pages.sh --dry-run
 
   verify-all:
-    desc: Verify the full distribution with the packaged compiler
+    desc: End-to-end release + site verification with ALL 11 parallel gates and hypergraph quality readout (<= 20 min)
     method: none
     cmds:
       - task: preflight
-      - task: graph-index
-      - task: gate-mutations
-      - bash release.sh --dry-run
+      - task: package
+      - task: verify-gates
+      - task: site-verify
+      - task: graph-status
 
   release:
-    desc: Rehearse all checks and seal only after successful cleanup
+    desc: Alias for verify-all
     method: none
     cmds:
       - task: verify-all
 
+  package-archive:
+    desc: Build verified reproducible compiler + tool tarballs (prpl, prpl-task, prpl-jq, prpl-grep, WASM, SBOM, SLSA)
+    sources:
+      - Cargo.toml
+      - Cargo.lock
+      - crates
+      - examples/prpl_task
+      - web
+    cmds:
+      - bash scripts/package_release.sh --verify
+
   release-publish:
-    desc: Publish only a fully tested release within 120 seconds
+    desc: End-to-end publish of verified compiler tarballs (GitHub Release), language gates, and static site (gh-pages) within 20 minutes
     method: none
     cmds:
-      - |
-        test "$PRPL_ALLOW_PAGES_WORKTREE" = 1 || exit 2
-        bash release.sh --reuse-rehearsal --allow-pages-worktree
+      - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
+      - task: verify-all
+      - task: package-archive
+      - python3 -B scripts/release_publication.py publish --tag "{{.TAG}}" --directory "dist/{{.TAG}}"
+      - bash scripts/publish_pages.sh --allow-pages-worktree

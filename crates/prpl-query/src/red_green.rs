@@ -60,6 +60,35 @@ impl QueryDb {
         format!("{:x}", h.finalize())
     }
 
+    /// Hydrate prior output digests from the embedded `SQLite` hypergraph for early-cutoff reuse.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn hydrate_from_sqlite(
+        &mut self,
+        store: &crate::sqlite_store::SqliteHyperGraph,
+    ) -> std::io::Result<usize> {
+        let loaded = store
+            .hydrate_query_memos(&self.compiler_digest)
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        let count = loaded.len();
+        for (key, (input_digest, output_digest)) in loaded {
+            self.memos.entry(key).or_insert(Memo {
+                input_digest,
+                output_digest,
+                payload: Vec::new(),
+            });
+        }
+        Ok(count)
+    }
+
+    /// Persist all recorded pass hyperedges from this query session into `SQLite`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn persist_to_sqlite(
+        &self,
+        store: &mut crate::sqlite_store::SqliteHyperGraph,
+    ) -> std::io::Result<()> {
+        store.flush_graph(&self.graph)
+    }
+
     /// Evaluate `(pass, subject)` with red-green early cutoff and record `(1, elapsed_ns)`.
     pub fn eval<F>(
         &mut self,

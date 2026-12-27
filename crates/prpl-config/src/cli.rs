@@ -61,6 +61,7 @@ fn requires_value(command: &str, flag: &str) -> bool {
             | ("publish", "--registry" | "--branch")
             | ("version", "--set" | "--pre" | "--baseline")
             | ("spell", "--dict" | "--exclude")
+            | ("graph", "--db" | "--base" | "--jobs" | "--min-score")
     )
 }
 
@@ -192,6 +193,12 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
         name: "prove",
         usage: "prpl prove <file.prpl> [--accept-bounded]",
         summary: "Check proof blocks with Z3",
+        group: CommandGroup::Verify,
+    },
+    CliCommandSpec {
+        name: "graph",
+        usage: "prpl graph <index|gates|mutate|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]",
+        summary: "Query, index, gate, mutate, and cache via the embedded SQLite hypergraph",
         group: CommandGroup::Verify,
     },
     CliCommandSpec {

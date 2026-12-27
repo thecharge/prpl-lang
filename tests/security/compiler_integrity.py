@@ -22,8 +22,7 @@ def verify_entry_points():
     with tempfile.TemporaryDirectory() as temp:
         missing = str(Path(temp) / "missing-wrapper")
         commands = (
-            ["release.sh", "--dry-run"], ["scripts/verify_release.sh", temp],
-            ["scripts/package_release.sh", "--verify", temp], ["scripts/verify_delivery.sh"],
+            ["scripts/package_release.sh", "--verify", temp],
             [".githooks/pre-push"],
         )
         for command in commands:

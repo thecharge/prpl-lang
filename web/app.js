@@ -105,7 +105,14 @@ function isTestSnippet(snippet) {
   return /(?:^|\n)\s*test\s+`/.test(snippet);
 }
 
-function openSnippet(snippet, level) {
+function inferSnippetLevel(snippet, explicitLevel) {
+  if (explicitLevel) return explicitLevel;
+  if (/@gpu|std\/gpu|@requires|@ensures|\bprove\b|\bstage\s+/.test(snippet)) return 3;
+  return null;
+}
+
+function openSnippet(snippet, explicitLevel) {
+  const level = inferSnippetLevel(snippet, explicitLevel);
   if (!state.currentProject) loadProject("examples");
   if (level) {
     // Keep an open project's edited files when opening a lesson from embedded help.

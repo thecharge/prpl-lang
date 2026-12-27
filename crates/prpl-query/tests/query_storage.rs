@@ -143,54 +143,83 @@ fn corrupt_symlinks_and_blocked_parents_keep_their_contents() {
 
 #[test]
 #[cfg(unix)]
-fn driver_rejection_is_not_silently_retried_with_a_different_driver() {
-    use std::os::unix::fs::PermissionsExt;
-    const CHILD: &str = "PRPL_QUERY_DRIVER_TEST";
-    if std::env::var_os(CHILD).is_some() {
-        let mut graph = HyperGraph::new();
-        graph.add_edge(&["pass:check", &"x".repeat(256 * 1024)], 1, 1);
-        let err = flush_to_sqlite(&graph, Path::new("profile.sqlite")).unwrap_err();
-        assert_eq!(err.kind(), std::io::ErrorKind::Other);
-        assert!(err.to_string().contains("database is locked"), "{err}");
-        // The file can disappear after the driver reports corruption.
-        let gone = Path::new("vanished.sqlite");
-        let err = flush_to_sqlite(&graph, gone).unwrap_err();
-        assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
-        assert!(!gone.exists());
-        return;
-    }
-    let dir = std::env::temp_dir().join(format!("prpl-query-{}", uuid_v7()));
+fn embedded_sqlite_works_without_external_sqlite_or_python_binaries() {
+    use prpl_query::SqliteHyperGraph;
+    let dir = std::env::temp_dir().join(format!("prpl-query-embedded-{}", uuid_v7()));
     fs::create_dir(&dir).unwrap();
-    let tool = dir.join("sqlite3");
-    fs::write(
-        &tool,
-        r#"#!/bin/sh
-test "$1" = "-bail" || exit 3
-case "$2" in
-    profile.sqlite) echo 'database is locked' >&2 ;;
-    vanished.sqlite) echo 'database disk image is malformed' >&2 ;;
-    *) exit 3 ;;
-esac
-exit 1
-"#,
-    )
-    .unwrap();
-    fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
-    let output = Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "driver_rejection_is_not_silently_retried_with_a_different_driver",
-        ])
-        .current_dir(&dir)
-        .env(CHILD, "1")
-        .env(prpl_constants::env::PATH, &dir)
-        .output()
+    let db_path = dir.join("hypergraph.sqlite");
+
+    let mut store = SqliteHyperGraph::open(&db_path).unwrap();
+    store
+        .record_edge(&["idx:dep", "crate:prpl-cli", "crate:prpl-check"], 1, 0)
         .unwrap();
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    store
+        .record_edge(
+            &[
+                "idx:file",
+                "file:crates/prpl-check/src/lib.rs",
+                "lang:rust",
+                "crate:prpl-check",
+                "file_sha:abc123",
+                "loc_bucket:ok",
+            ],
+            10,
+            0,
+        )
+        .unwrap();
+
+    let affected = store
+        .query_affected(&["crates/prpl-check/src/lib.rs".to_string()])
+        .unwrap();
+    assert_eq!(affected, vec!["crate:prpl-check", "crate:prpl-cli"]);
+
+    let closure_a = store.crate_closure_digest("prpl-cli").unwrap();
+    let closure_b = store.crate_closure_digest("prpl-cli").unwrap();
+    assert_eq!(closure_a, closure_b);
+
     assert!(
-        output.status.success() && stdout.contains("1 passed"),
-        "{stdout}"
+        store
+            .check_gate_cached("gate-rust", &closure_a, "comp-1")
+            .unwrap()
+            .is_none()
     );
-    assert!(!dir.join("profile.sqlite").exists());
+    store
+        .record_gate_run("gate-rust", &closure_a, "comp-1", "ok", 42, 12345)
+        .unwrap();
+    assert_eq!(
+        store
+            .check_gate_cached("gate-rust", &closure_a, "comp-1")
+            .unwrap(),
+        Some(12345)
+    );
+
+    store
+        .record_mutant_run(
+            "m1",
+            "prpl-check",
+            &closure_a,
+            "comp-1",
+            "killed",
+            "test_foo",
+            500,
+        )
+        .unwrap();
+    assert_eq!(
+        store
+            .check_mutant_killed("m1", &closure_a, "comp-1")
+            .unwrap()
+            .as_deref(),
+        Some("killer:test_foo")
+    );
+
+    let (removed_edges, _) = store.gc_stale_edges("comp-2").unwrap();
+    assert!(removed_edges >= 2);
+    assert!(
+        store
+            .check_gate_cached("gate-rust", &closure_a, "comp-1")
+            .unwrap()
+            .is_none()
+    );
+
     fs::remove_dir_all(dir).unwrap();
 }

@@ -143,4 +143,9 @@ define_templates! {
     unsupported_wasm => "Unsupported --target `{}`. Use wasm32-wasip1, wasm32-wasip2, or wasm32-unknown-unknown.",
     wgsl_error => "GPU WGSL error: {}",
     write_path => "Failed to write {}: {}",
+    graph_usage => "Usage: prpl graph <index|gates|mutate|affected|closure|cache-check|cache-record|gc|status>",
+    graph_unknown => "Unknown graph subcommand: {}",
+    graph_open => "Cannot open hypergraph database {}: {}",
+    graph_failed => "Graph operation {} failed: {}",
+    graph_violation => "  [{}] {}: {}",
 }

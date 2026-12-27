@@ -42,12 +42,18 @@ if [[ "$DRY_RUN" == 0 && "$TARGET" == gh-pages && "$ALLOW_PAGES_WORKTREE" != 1 ]
     exit 2
 fi
 
-echo "==> Checking the committed site/ bundle for https://prpl.sndv.xyz"
-if [[ -n "${PRPL_RELEASE_ID:-}" && -n "${PRPL_RELEASE_VERIFIED_VERSION:-}" ]]; then
-    python3 -B scripts/distribution_reuse.py verify "$PRPL_RELEASE_VERIFIED_VERSION"
-else
-    python3 -B scripts/verify_site_delivery.py
-fi
+verify_site_bundle() {
+    echo "==> Checking the committed site/ bundle for https://prpl.sndv.xyz"
+    local cli="${PRPL_BIN:-$ROOT/target/release/prpl}"
+    [[ -x "$cli" ]] || cli="$ROOT/target/debug/prpl"
+    [[ -x "$cli" ]] && "$cli" graph gates
+    for required in .nojekyll CNAME _headers robots.txt sitemap.xml index.html benchmarks.html ide/index.html; do
+        test -s "$ROOT/site/$required" || { echo "Missing required site artifact: site/$required" >&2; exit 1; }
+    done
+    grep -Fx "prpl.sndv.xyz" "$ROOT/site/CNAME" >/dev/null || { echo "Unexpected CNAME in site/CNAME" >&2; exit 1; }
+}
+
+verify_site_bundle
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
     FILE_COUNT="$(find "$ROOT/site" -type f | wc -l)"

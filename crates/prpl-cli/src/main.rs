@@ -17,6 +17,7 @@ mod commands_build;
 mod commands_build_shared;
 mod commands_core;
 mod commands_dev;
+mod commands_graph;
 mod commands_otlp;
 mod commands_pkg_ops;
 mod commands_spell;
@@ -68,6 +69,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("doc", commands_test_doc::cmd_doc),
     ("fix", commands_core::cmd_fix),
     ("fmt", commands_core::cmd_fmt),
+    ("graph", commands_graph::cmd_graph),
     ("init", commands_dev::cmd_init),
     ("learn", commands_dev::cmd_learn),
     ("lock", commands_pkg_ops::cmd_lock),

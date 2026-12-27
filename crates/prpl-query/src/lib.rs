@@ -3,13 +3,21 @@
 //! Reuses `prpl_stdlib::iso::uuid_v7` and works identically on native targets and `wasm32-unknown-unknown`.
 
 pub mod graph;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mutate_engine;
 pub mod pipeline;
 pub mod red_green;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod repo_index;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod sqlite_store;
 
 pub use graph::{HyperEdge, HyperGraph, QueryStore};
 pub use pipeline::{PrplFileReport, index_prpl_source, strip_trivia};
 pub use prpl_stdlib::iso::uuid_v7;
 pub use red_green::{QueryDb, QueryStatus};
+#[cfg(not(target_arch = "wasm32"))]
+pub use sqlite_store::{GraphStats, SqliteHyperGraph};
 
 #[cfg(not(target_arch = "wasm32"))]
 use sha2::{Digest, Sha256};
@@ -69,123 +77,20 @@ pub fn default_hypergraph_path() -> Option<PathBuf> {
         })
 }
 
+/// Default repository-scoped qualification hypergraph path (`target/qualification/prpl-hypergraph.sqlite`).
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn default_repo_hypergraph_path(root: &Path) -> PathBuf {
+    root.join("target")
+        .join("qualification")
+        .join("prpl-hypergraph.sqlite")
+}
+
 /// Persist `graph` into a real `SQLite` 3-table `UUIDv7` database with fail-closed corruption recovery.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn flush_to_sqlite(graph: &HyperGraph, db_path: &Path) -> std::io::Result<()> {
-    if let Some(parent) = db_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let sql = graph.to_sqlite_sql();
-    match exec_sqlite_script(&sql, db_path) {
-        Ok(()) => Ok(()),
-        Err(err)
-            if err.kind() == std::io::ErrorKind::InvalidData
-                && db_path.symlink_metadata()?.is_file() =>
-        {
-            // Preserve the damaged file. Lock contention, missing tools and schema
-            // errors must never replace a database that another writer may own.
-            let backup = db_path.with_extension(format!("{}.corrupt", uuid_v7()));
-            std::fs::rename(db_path, backup)?;
-            exec_sqlite_script(&sql, db_path)
-        }
-        Err(err) => Err(err),
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn sqlite_result(
-    write: std::io::Result<()>,
-    response: std::io::Result<std::process::Output>,
-) -> std::io::Result<()> {
-    let out = response?;
-    if out.status.success() {
-        return write;
-    }
-    let message = String::from_utf8_lossy(&out.stderr).into_owned();
-    let kind = if message.contains("file is not a database")
-        || message.contains("database disk image is malformed")
-    {
-        std::io::ErrorKind::InvalidData
-    } else {
-        std::io::ErrorKind::Other
-    };
-    Err(std::io::Error::new(kind, message))
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn exec_sqlite_script(sql: &str, db_path: &Path) -> std::io::Result<()> {
-    use std::io::Write as _;
-    use std::process::{Command, Stdio};
-    let run = |mut cmd: Command| -> std::io::Result<()> {
-        let mut child = cmd
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        // A driver can reject the database before consuming a large batch.
-        // Reap the child even on a broken pipe and preserve its diagnostic.
-        let write = child.stdin.take().map_or_else(
-            || Err(std::io::ErrorKind::BrokenPipe.into()),
-            |mut stdin| stdin.write_all(sql.as_bytes()),
-        );
-        sqlite_result(write, child.wait_with_output())
-    };
-    let mut cli = Command::new("sqlite3");
-    cli.arg("-bail").arg(db_path);
-    match run(cli) {
-        Ok(()) => Ok(()),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            let mut py = Command::new("python3");
-            py.args([
-                "-B",
-                "-c",
-                "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.executescript(sys.stdin.read()); c.close()",
-            ])
-            .arg(db_path);
-            run(py)
-        }
-        Err(err) => Err(err),
-    }
-}
-
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod driver_tests {
-    use super::sqlite_result;
-    use std::io::ErrorKind;
-
-    #[test]
-    fn wait_error_takes_priority_over_a_failed_write() {
-        let result = sqlite_result(
-            Err(ErrorKind::BrokenPipe.into()),
-            Err(ErrorKind::InvalidInput.into()),
-        );
-        assert_eq!(result.unwrap_err().kind(), ErrorKind::InvalidInput);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn sqlite_failure_diagnostics_survive_a_broken_pipe() {
-        use std::os::unix::process::ExitStatusExt;
-        use std::process::{ExitStatus, Output};
-        let finish = |status, message: &str| {
-            let response = Output {
-                status: ExitStatus::from_raw(status),
-                stdout: Vec::new(),
-                stderr: message.as_bytes().to_vec(),
-            };
-            sqlite_result(Err(ErrorKind::BrokenPipe.into()), Ok(response)).unwrap_err()
-        };
-        assert_eq!(finish(0, "").kind(), ErrorKind::BrokenPipe);
-        for (message, kind) in [
-            ("database is locked", ErrorKind::Other),
-            ("file is not a database", ErrorKind::InvalidData),
-            ("database disk image is malformed", ErrorKind::InvalidData),
-        ] {
-            let error = finish(1 << 8, message);
-            assert_eq!(error.kind(), kind);
-            assert_eq!(error.to_string(), message);
-        }
-    }
+    let mut store = SqliteHyperGraph::open(db_path)?;
+    store.flush_graph(graph)
 }
 
 #[cfg(test)]

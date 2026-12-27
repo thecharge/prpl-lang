@@ -53,6 +53,9 @@ Look up a diagnostic or show the catalog
 .B prpl prove <file.prpl> [--accept-bounded]
 Check proof blocks with Z3
 .TP
+.B prpl graph <index|gates|mutate|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]
+Query, index, gate, mutate, and cache via the embedded SQLite hypergraph
+.TP
 .B prpl mutate <file.prpl>
 Run mutation testing with E044 exclusion audit
 .TP
