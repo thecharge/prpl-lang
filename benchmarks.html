@@ -146,21 +146,21 @@
         <p class="lab-hero-lead">Explore 15 PRPL workloads and compare 7 languages on 6 shared tasks. Open the raw results to check the measurements.</p>
       </div>
       <ul class="lab-kpi-grid" aria-label="PRPL optimized medians"><li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W1 · NDJSON ingest</span>
+        <span class="lab-kpi-kicker">W1 · NDJSON ingest · Optimized median</span>
         <strong class="lab-kpi-val">71.16 ms</strong>
-        <span class="lab-kpi-sub">8504.42 MiB/s · 1.00 MiB RSS</span>
+        <span class="lab-kpi-sub">8504.42 MiB/s · 1.00 MiB peak RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W2 · Signal pipeline</span>
+        <span class="lab-kpi-kicker">W2 · Signal pipeline · Optimized median</span>
         <strong class="lab-kpi-val">22.73 ms</strong>
-        <span class="lab-kpi-sub">87.99 Mev/s · 0.32 MiB RSS</span>
+        <span class="lab-kpi-sub">87.99 Mev/s · 0.32 MiB peak RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W5 · CLI startup</span>
+        <span class="lab-kpi-kicker">W5 · CLI startup · Optimized median</span>
         <strong class="lab-kpi-val">0.35 ms</strong>
-        <span class="lab-kpi-sub">2873.56 inv/s · 0.25 MiB RSS</span>
+        <span class="lab-kpi-sub">2873.56 inv/s · 0.25 MiB peak RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W6 · Image radix sort</span>
+        <span class="lab-kpi-kicker">W6 · Image radix sort · Optimized median</span>
         <strong class="lab-kpi-val">23.60 ms</strong>
-        <span class="lab-kpi-sub">42.37 Mpx/s · 15.12 MiB RSS</span>
+        <span class="lab-kpi-sub">42.37 Mpx/s · 15.12 MiB peak RSS</span>
       </a></li></ul>
     </header>
     <nav class="lab-links" aria-label="Performance Lab sections">
@@ -290,6 +290,7 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
           <span class="lab-hero-eyebrow">7 languages measured</span>
           <h2>7-Language 360° Systems Comparison</h2>
           <p>Compare prpl 1.0.0-alpha.8.6 with C, Rust, Zig, C3, Odin, Blood. The host uses AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics.</p>
+          <p>Speed ranks use optimized median time. Memory ranks use optimized peak RAM. Compare both builds and file sizes in the report.</p>
           <p>Release checks shared this machine during the comparison. Small timing differences may reflect that load.</p>
           <p>W4 uses private shards in PRPL. Shared tables experience different contention, so W4 has no ranking.</p>
         </div>
@@ -320,7 +321,7 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
       <div class="table-scroll" tabindex="0">
         <table>
           <thead><tr><th>Workload</th><th>prpl-task (PRPL)</th><th>go-task v3.42.1</th><th>Go / PRPL</th></tr></thead>
-          <tbody><tr><th scope='row'>Executable size</th><td><strong>535 KiB</strong></td><td>15.94 MiB</td><td>30.5×</td></tr><tr><th scope='row'>List three tasks (30 runs)</th><td><strong>2.26 ms · 1.91 MiB</strong></td><td>13.23 ms · 18.30 MiB</td><td>5.9× time · 9.6× peak RSS</td></tr><tr><th scope='row'>50 checksum hits</th><td><strong>16.42 ms · 1.91 MiB</strong></td><td>54.10 ms · 25.32 MiB</td><td>3.3× time · 13.3× peak RSS</td></tr><tr><th scope='row'>16 parallel dependencies</th><td><strong>7.60 ms · 1.91 MiB</strong></td><td>65.46 ms · 22.72 MiB</td><td>8.6× time · 11.9× peak RSS</td></tr></tbody>
+          <tbody><tr><th scope='row'>Executable size</th><td><strong>621 KiB</strong></td><td>15.94 MiB</td><td>26.3×</td></tr><tr><th scope='row'>List three tasks (30 runs)</th><td><strong>2.09 ms · 1.85 MiB</strong></td><td>12.88 ms · 19.71 MiB</td><td>6.2× time · 10.7× peak RSS</td></tr><tr><th scope='row'>50 checksum hits</th><td><strong>17.07 ms · 1.91 MiB</strong></td><td>54.72 ms · 27.08 MiB</td><td>3.2× time · 14.2× peak RSS</td></tr><tr><th scope='row'>16 parallel dependencies</th><td><strong>8.37 ms · 1.91 MiB</strong></td><td>66.40 ms · 23.85 MiB</td><td>7.9× time · 12.5× peak RSS</td></tr></tbody>
         </table>
       </div>
     </section>
