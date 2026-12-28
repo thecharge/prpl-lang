@@ -1,0 +1,36 @@
+{
+  "suite": "x_algorithm",
+  "title": "X Algorithm Feed Ranker (1M Posts vs xai-org/x-algorithm Rust)",
+  "reference_repo": "https://github.com/xai-org/x-algorithm",
+  "reference_commit": "303c941",
+  "reference_license": "Apache-2.0",
+  "attribution": "Independent clean-room benchmark port of xai-org/x-algorithm (commit 303c941, Apache-2.0). Not affiliated with or endorsed by X Corp. or xAI.",
+  "workload": {
+    "posts": 1000000,
+    "viewers": 1000,
+    "now_epoch": 1798440416,
+    "golden_checksum": "-2411715522037696261",
+    "checksum_match_1t": true,
+    "checksum_match_8t": true
+  },
+  "prpl": {
+    "feeds_per_sec_1t": 508,
+    "feeds_per_sec_8t": 2976,
+    "load_ms": 307,
+    "store_kib": 28236,
+    "peak_rss_kib": 41100,
+    "binary_bytes": 376600,
+    "loc": 467,
+    "z3_obligations_proved": 1,
+    "unit_tests_passed": 6
+  },
+  "baselines": {
+    "x_algorithm_rust_1t": {
+      "feeds_per_sec": 210,
+      "peak_rss_kib": 260096
+    }
+  },
+  "speedup_1t_vs_rust": 2.4,
+  "speedup_8t_vs_rust": 14.2,
+  "ram_ratio_vs_rust": 6.3
+}

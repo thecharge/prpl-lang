@@ -5,7 +5,9 @@ skill = ".agents/skills/prpl-standards/SKILL.md"
 [complexity]
 maximum = 15
 max_file_lines = 1000
-extensions = [".rs", ".c", ".h", ".cc", ".cpp", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".sh"]
+max_fn_lines = 80
+max_nesting = 4
+extensions = [".rs", ".c", ".h", ".cc", ".cpp", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".sh", ".prpl"]
 # Published copies, generated WASM bindings, external multi-language benchmark workloads.
 copies = ["site/", "web/pkg/", "lang-bench-360/"]
 
@@ -255,3 +257,18 @@ paths = ["scripts/*.sh", ".githooks/*", "release.sh"]
 patterns = ["toolchain_image=$IMAGE", "TOOLCHAIN_IMAGE=$IMAGE"]
 literal_arguments = ["IMAGE"]
 static_shell_value = true
+
+[[rule]]
+id = "rust-cli-stdout-graph"
+language = "rust"
+paths = ["crates/prpl-cli/src/commands_graph.rs"]
+owners = ["crates/prpl-diag/*"]
+stderr_macro = "println"
+
+[[rule]]
+id = "rust-graph-hardcoded-path"
+language = "rust"
+paths = ["crates/prpl-query/src/*.rs", "crates/prpl-cli/src/commands_graph.rs"]
+owners = ["crates/prpl-constants/*"]
+owned_text = ["target/qualification/prpl-hypergraph.sqlite", "tooling/standards/ownership.toml", "security/stride.toml", "scripts/release_base.toml"]
+production_only = true

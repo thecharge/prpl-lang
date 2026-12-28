@@ -1,0 +1,44 @@
+// Made-up posts, follows and predictions. The Rust program draws exactly the same ones.
+use `std/bits`
+
+export fn mix(seed: int): int {
+    let a = bits.wrap_add(seed, -7046029254386353131)
+    let b = bits.wrap_mul(bits.xor(a, a >>> 30), -4658895280553007687)
+    let c = bits.wrap_mul(bits.xor(b, b >>> 27), -7723592293110705685)
+    return bits.xor(c, c >>> 31)
+}
+
+export fn draw(i: int, k: int, n: int): int { return (mix(i * 16 + k) >>> 1) % n }
+
+/// A 64-bit account id, as X hands them out today.
+export fn account(k: int): int { return 1500000000000000001 + k * 1000003 }
+
+export fn author_id(i: int, authors: int): int {
+    let a = draw(i, 1, authors)
+    let b = draw(i, 2, authors)
+    return account(a < b? a: b)
+}
+
+export fn post_id(i: int, n: int, now: int): int {
+    let ms = now * 1000 - div((n - 1 - i) * 169200000, n)
+    return ((ms - 1288834974657) << 22) | (mix(i * 16 + 9) & 0x3FFFFF)
+}
+
+/// 0 original, 1 reply, 2 repost, plus 4 for a video.
+export fn kind_of(i: int): int {
+    let d = i == 0? 0: draw(i, 3, 100)
+    let kind = d < 55? 0: d < 85? 1: 2
+    return kind != 2 && draw(i, 5, 10) == 0? kind + 4: kind
+}
+
+/// The earlier post that this one answers or repeats.
+export fn link_of(i: int): int { return i == 0? 0: i - 1 - draw(i, 4, i < 50000? i: 50000) }
+
+/// The model's answers as one flat matrix: 65,536 made-up rows of 22 chances each, rare actions small.
+export fn answers(): float[] {
+    let scale = [0.3, 0.05, 0.08, 0.2, 0.4, 0.05, 0.03, 0.01, 0.005, 0.8, 0.02, 0.1, 20.0, 4.0, 0.01, 0.004, 0.001, 0.001, 0.0002, 0.6, 0.5, 0.002]
+    return for j in 0..65536 * 22 { yield float(mix(j) >>> 40) / 16777216.0 * scale[j % 22] }
+}
+
+/// Which row answers for this viewer and post.
+export fn answer_row(viewer: int, id: int): int { return mix(bits.xor(viewer * 1000003, id)) & 65535 }

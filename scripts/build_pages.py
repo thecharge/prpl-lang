@@ -48,6 +48,7 @@ from design_tokens import brand_css
 from site_design_system import build_design_system_html
 from site_explore import explore_doc, lab_chart
 from site_experiments import HOME, write_experiments
+from site_demos import build_demos_html
 from site_opentui_rune import build_opentui_rune_html
 from site_pulse import build_pulse_html
 from site_showcase import render_intro
@@ -355,7 +356,7 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
     </section>
     """
     toc = [
-        (2, "15 Interactive Workloads", "gauntlet"),
+        (2, "16 Interactive Workloads", "gauntlet"),
         (2, "7-Language 360° Comparison", "language-comparison"),
         (2, "Unified Evidence Workbench", "deep-dives"),
     ]
@@ -387,7 +388,7 @@ def build_site(out_dir: Path) -> None:
     # Copy external strict-CSP JS modules & Mermaid
     assets_src = ROOT / "scripts" / "pages_assets"
     for js_name in (
-        "hypergraph.js", "site.js", "explore.js", "design_system.js", "pulse_wasm.js", "opentui_rune_wasm.js", "lessons.js", "lessons.json", "replay.js", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
+        "hypergraph.js", "site.js", "explore.js", "design_system.js", "pulse_wasm.js", "opentui_rune_wasm.js", "demos_wasm.js", "lessons.js", "lessons.json", "replay.js", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
         "benchmark-summary.js", "benchmark-trace.js", "benchmark-grep.js", "benchmark-levenshtein.js",
     ):
         shutil.copy2(assets_src / js_name, out_dir / "assets" / js_name)
@@ -674,6 +675,21 @@ def write_benchmark_page(out_dir: Path, groups, sections) -> None:
         ),
         encoding="utf-8",
     )
+    demos_body, demos_toc = build_demos_html(ROOT)
+    (out_dir / "demos.html").write_text(
+        page_shell(
+            "PRPL Interactive Demos & Playable Animations",
+            demos_body,
+            "",
+            "demos.html",
+            "Interactive Demos",
+            groups,
+            sections,
+            demos_toc,
+            extra_scripts=["assets/demos_wasm.js"],
+        ),
+        encoding="utf-8",
+    )
 
 
 def _copy_docs_assets(out_dir: Path) -> None:
@@ -801,7 +817,10 @@ def copy_ide(out_dir: Path) -> None:
         "index.html",
         "app.js",
         "commands.js",
+        "docs-view.js",
+        "layout.js",
         "telemetry.js",
+        "theme.js",
         "monaco-lsp.js",
         "messages.js",
         "prpl-lang.js",

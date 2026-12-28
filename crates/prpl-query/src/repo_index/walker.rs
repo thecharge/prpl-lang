@@ -1,0 +1,269 @@
+//! Repository file walking, Cargo dependency graph, STRIDE, formal, and supply-chain indexing.
+
+use super::err_io;
+use crate::graph::HyperGraph;
+use crate::sqlite_store::SqliteHyperGraph;
+use prpl_constants::graph::{
+    EDGE_IDX_C11_SINK, EDGE_IDX_DEP, EDGE_IDX_EXT_DEP, EDGE_IDX_FORMAL, EDGE_IDX_STRIDE,
+    INDEX_ROOTS, STRIDE_TOML_REL, TOOL_CARGO,
+};
+use std::collections::BTreeSet;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub(super) fn collect_repo_files(root: &Path) -> io::Result<BTreeSet<PathBuf>> {
+    let mut disk_files = BTreeSet::new();
+    for dir_name in INDEX_ROOTS {
+        let dir = root.join(dir_name);
+        if dir.is_dir() {
+            walk_source_files(&dir, &mut disk_files)?;
+        }
+    }
+    Ok(disk_files)
+}
+
+pub(super) fn walk_source_files(dir: &Path, out: &mut BTreeSet<PathBuf>) -> io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let name = entry.file_name();
+        let s = name.to_string_lossy();
+        if matches!(
+            s.as_ref(),
+            ".git" | "target" | "node_modules" | "__pycache__" | "pkg" | "vendor"
+        ) {
+            continue;
+        }
+        if path.is_dir() {
+            walk_source_files(&path, out)?;
+        } else if path.is_file() {
+            out.insert(path);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn index_cargo_deps(
+    store: &mut SqliteHyperGraph,
+    root: &Path,
+    batch: &mut HyperGraph,
+) -> io::Result<()> {
+    let out = Command::new(TOOL_CARGO)
+        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .current_dir(root)
+        .output()?;
+    if !out.status.success() {
+        return Ok(());
+    }
+    let Ok(val) = serde_json::from_slice::<serde_json::Value>(&out.stdout) else {
+        return Ok(());
+    };
+    let Some(pkgs) = val.get("packages").and_then(|v| v.as_array()) else {
+        return Ok(());
+    };
+    let workspace_names: BTreeSet<String> = pkgs
+        .iter()
+        .filter_map(|p| p.get("name").and_then(|v| v.as_str()).map(str::to_string))
+        .collect();
+    store.delete_edges_by_kind(EDGE_IDX_DEP).map_err(err_io)?;
+    for pkg in pkgs {
+        emit_pkg_deps(pkg, &workspace_names, batch);
+    }
+    Ok(())
+}
+
+fn emit_pkg_deps(
+    pkg: &serde_json::Value,
+    workspace_names: &BTreeSet<String>,
+    batch: &mut HyperGraph,
+) {
+    let Some(src_name) = pkg.get("name").and_then(|v| v.as_str()) else {
+        return;
+    };
+    let Some(deps) = pkg.get("dependencies").and_then(|v| v.as_array()) else {
+        return;
+    };
+    for dep in deps {
+        if let Some(dep_name) = dep.get("name").and_then(|v| v.as_str())
+            && workspace_names.contains(dep_name)
+        {
+            batch.add_edge(
+                &[
+                    EDGE_IDX_DEP,
+                    &format!("crate:{src_name}"),
+                    &format!("crate:{dep_name}"),
+                ],
+                1,
+                0,
+            );
+        }
+    }
+}
+
+pub(super) fn index_stride_and_formal(
+    store: &mut SqliteHyperGraph,
+    root: &Path,
+    batch: &mut HyperGraph,
+) -> io::Result<()> {
+    store
+        .delete_edges_by_kind(EDGE_IDX_STRIDE)
+        .map_err(err_io)?;
+    index_stride_toml(root, batch);
+    store
+        .delete_edges_by_kind(EDGE_IDX_FORMAL)
+        .map_err(err_io)?;
+    index_formal_dir(root, batch)
+}
+
+fn index_stride_toml(root: &Path, batch: &mut HyperGraph) {
+    let stride_path = root.join(STRIDE_TOML_REL);
+    let Ok(raw) = std::fs::read_to_string(&stride_path) else {
+        return;
+    };
+    let Ok(doc) = raw.parse::<toml::Value>() else {
+        return;
+    };
+    let Some(tbl) = doc.as_table() else {
+        return;
+    };
+    let file_node = format!("file:{STRIDE_TOML_REL}");
+    for entries in tbl.values().filter_map(toml::Value::as_table) {
+        for key in entries.keys() {
+            batch.add_edge(
+                &[EDGE_IDX_STRIDE, &file_node, &format!("stride:{key}")],
+                1,
+                0,
+            );
+        }
+    }
+}
+
+fn index_formal_dir(root: &Path, batch: &mut HyperGraph) -> io::Result<()> {
+    let formal_dir = root.join("formal");
+    if !formal_dir.is_dir() {
+        return Ok(());
+    }
+    let mut files = BTreeSet::new();
+    walk_source_files(&formal_dir, &mut files)?;
+    for path in files {
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        if matches!(ext, "smt2" | "opt" | "qnt" | "c")
+            && let Ok(rel) = path.strip_prefix(root)
+        {
+            let rel_s = rel.to_string_lossy().replace('\\', "/");
+            batch.add_edge(
+                &[
+                    EDGE_IDX_FORMAL,
+                    &format!("file:{rel_s}"),
+                    &format!("proof:{ext}"),
+                ],
+                1,
+                0,
+            );
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn index_supply_chain(
+    store: &mut SqliteHyperGraph,
+    root: &Path,
+    batch: &mut HyperGraph,
+) -> io::Result<()> {
+    store
+        .delete_edges_by_kind(EDGE_IDX_EXT_DEP)
+        .map_err(err_io)?;
+    index_cargo_lock(root, batch);
+    store
+        .delete_edges_by_kind(EDGE_IDX_C11_SINK)
+        .map_err(err_io)?;
+    index_c11_sinks(root, batch)
+}
+
+fn index_cargo_lock(root: &Path, batch: &mut HyperGraph) {
+    let Ok(raw) = std::fs::read_to_string(root.join("Cargo.lock")) else {
+        return;
+    };
+    let Ok(doc) = raw.parse::<toml::Value>() else {
+        return;
+    };
+    let Some(pkgs) = doc.get("package").and_then(toml::Value::as_array) else {
+        return;
+    };
+    for pkg in pkgs {
+        let Some(name) = pkg.get("name").and_then(toml::Value::as_str) else {
+            continue;
+        };
+        let Some(source) = pkg.get("source").and_then(toml::Value::as_str) else {
+            continue;
+        };
+        let ver = pkg
+            .get("version")
+            .and_then(toml::Value::as_str)
+            .unwrap_or("0.0.0");
+        batch.add_edge(
+            &[
+                EDGE_IDX_EXT_DEP,
+                &format!("ext:{name}"),
+                &format!("ver:{ver}"),
+                &format!("src:{source}"),
+            ],
+            1,
+            0,
+        );
+    }
+}
+
+fn index_c11_sinks(root: &Path, batch: &mut HyperGraph) -> io::Result<()> {
+    let mut files = BTreeSet::new();
+    for rel_dir in ["runtime/c11", "crates/prpl-backend-c11/c_src"] {
+        let dir = root.join(rel_dir);
+        if dir.is_dir() {
+            walk_source_files(&dir, &mut files)?;
+        }
+    }
+    for path in files {
+        scan_c11_file_sinks(root, &path, batch);
+    }
+    Ok(())
+}
+
+fn scan_c11_file_sinks(root: &Path, path: &Path, batch: &mut HyperGraph) {
+    const SINKS: &[&str] = &[
+        "malloc(", "calloc(", "realloc(", "memcpy(", "memmove(", "setjmp(", "longjmp(", "popen(",
+        "system(", "dlopen(",
+    ];
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    if !matches!(ext, "c" | "h") {
+        return;
+    }
+    let Ok(rel) = path.strip_prefix(root) else {
+        return;
+    };
+    let Ok(src) = std::fs::read_to_string(path) else {
+        return;
+    };
+    let file_node = format!("file:{}", rel.to_string_lossy().replace('\\', "/"));
+    for (idx, line) in src.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with('*') {
+            continue;
+        }
+        for &sink in SINKS {
+            if trimmed.contains(sink) {
+                let sname = sink.trim_end_matches('(');
+                batch.add_edge(
+                    &[
+                        EDGE_IDX_C11_SINK,
+                        &file_node,
+                        &format!("sink:{sname}"),
+                        &format!("line:{}", idx + 1),
+                    ],
+                    1,
+                    0,
+                );
+            }
+        }
+    }
+}

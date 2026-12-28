@@ -24,6 +24,7 @@ struct PackagePolicy {
 struct SourceChecks {
     permissions: prpl_pkg::permissions::Policies,
     policies: BTreeMap<PathBuf, PackagePolicy>,
+    visited: std::collections::BTreeSet<PathBuf>,
     entry: PathBuf,
     diags: Vec<Diagnostic>,
     expand: bool,
@@ -49,6 +50,13 @@ impl SourceChecks {
     }
 
     fn check(&mut self, source: BundleSource<'_>) {
+        let canon = source
+            .path
+            .canonicalize()
+            .unwrap_or_else(|_| source.path.to_path_buf());
+        if !self.visited.insert(canon) {
+            return;
+        }
         self.diags.extend_from_slice(source.diagnostics);
         let owner = &self.owner(source.path.parent().unwrap_or(Path::new(".")));
         let policy = self.policies.entry(owner.clone()).or_insert_with(|| {
@@ -177,7 +185,25 @@ pub(crate) fn check_package(
     level: u8,
     expand: bool,
 ) -> Result<CheckedPackage, Vec<Diagnostic>> {
-    check_package_with_cache(path, level, expand, None)
+    check_package_with_profile(path, level, expand, false)
+}
+
+pub(crate) fn check_package_with_profile(
+    path: &Path,
+    level: u8,
+    expand: bool,
+    generated_profile: bool,
+) -> Result<CheckedPackage, Vec<Diagnostic>> {
+    check_package_inner(path, level, expand, None, generated_profile)
+}
+
+pub(crate) fn check_package_with_cache(
+    path: &Path,
+    level: u8,
+    expand: bool,
+    offline_cache: Option<&Path>,
+) -> Result<CheckedPackage, Vec<Diagnostic>> {
+    check_package_inner(path, level, expand, offline_cache, false)
 }
 
 fn entry_settings(
@@ -189,21 +215,29 @@ fn entry_settings(
         .map_err(|error| vec![*error])
 }
 
-pub(crate) fn check_package_with_cache(
-    path: &Path,
+struct EntryContext {
+    cluster: prpl_check::ClusterConfig,
+    compliance: prpl_config::compliance::ComplianceOverrides,
+    config: ComplianceConfig,
+    manifest: Option<prpl_config::manifest::RuntimeSettings>,
+    checks: SourceChecks,
+}
+
+fn build_entry_checks(
+    dir: &Path,
     level: u8,
     expand: bool,
-    offline_cache: Option<&Path>,
-) -> Result<CheckedPackage, Vec<Diagnostic>> {
-    let (source, mut entry_program) = read_checked_entry(path)?;
-    let dir = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let file = path.display().to_string();
+    generated_profile: bool,
+    entry_program: &mut Program,
+) -> Result<EntryContext, Vec<Diagnostic>> {
     let mut diags = Vec::new();
     let (cluster, compliance) = load_dir_cluster_and_compliance(dir, &mut diags);
-    let config = compliance.resolve(level);
+    let resolved = compliance.resolve(level);
+    let config = if generated_profile {
+        resolved.with_style_lints_relaxed()
+    } else {
+        resolved
+    };
     let entry = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
     let manifest = entry_settings(dir)?;
     let memory = manifest.as_ref().and_then(memory_contract);
@@ -211,7 +245,7 @@ pub(crate) fn check_package_with_cache(
     if let Some(settings) = &manifest {
         permissions.register(&entry, settings);
         if !settings.capabilities.env {
-            prpl_pkg::bundle::use_environment_defaults(&mut entry_program);
+            prpl_pkg::bundle::use_environment_defaults(entry_program);
         }
     }
     let policy = PackagePolicy {
@@ -220,13 +254,43 @@ pub(crate) fn check_package_with_cache(
         memory,
         hatches: Vec::new(),
     };
-    let mut checks = SourceChecks {
+    let checks = SourceChecks {
         permissions,
         policies: BTreeMap::from([(entry.clone(), policy)]),
+        visited: std::collections::BTreeSet::new(),
         entry,
         diags,
         expand,
     };
+    Ok(EntryContext {
+        cluster,
+        compliance,
+        config,
+        manifest,
+        checks,
+    })
+}
+
+fn check_package_inner(
+    path: &Path,
+    level: u8,
+    expand: bool,
+    offline_cache: Option<&Path>,
+    generated_profile: bool,
+) -> Result<CheckedPackage, Vec<Diagnostic>> {
+    let (source, mut entry_program) = read_checked_entry(path)?;
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let file = path.display().to_string();
+    let EntryContext {
+        cluster,
+        compliance,
+        config,
+        manifest,
+        mut checks,
+    } = build_entry_checks(dir, level, expand, generated_profile, &mut entry_program)?;
     let linked = checks.link(
         BundleSource {
             path,

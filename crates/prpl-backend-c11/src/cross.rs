@@ -269,6 +269,7 @@ fn push_opt_and_small_flags(
     args.extend([
         "-std=c11".into(),
         opt_flag,
+        "-ffp-contract=off".into(),
         "-Wall".into(),
         "-Wextra".into(),
         "-Wno-unused-function".into(),
@@ -350,7 +351,19 @@ pub(crate) fn driver_flags(
     ) {
         args.push("-pthread".into());
     }
+    push_fast_linker_flag(program, any_san, &mut args);
     Ok((program, args))
+}
+
+fn push_fast_linker_flag(program: &str, any_san: bool, args: &mut Vec<String>) {
+    if !cfg!(target_os = "linux") || program == "zig" || any_san {
+        return;
+    }
+    if has_tool("mold", &["--version"]) {
+        args.push("-fuse-ld=mold".into());
+    } else if has_tool("ld.lld", &["--version"]) {
+        args.push("-fuse-ld=lld".into());
+    }
 }
 
 fn compiler_for(opts: &BuildOptions) -> Result<(&'static str, Vec<String>), String> {

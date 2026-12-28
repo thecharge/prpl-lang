@@ -667,6 +667,11 @@ fn eval_call(
             let value = eval_expr(ctx, value, env, pc);
             return array_length(ctx, Some(&value));
         }
+        if let ("div", [left, right]) = (callee, args) {
+            let lhs = eval_expr(ctx, left, env, pc);
+            let rhs = eval_expr(ctx, right, env, pc);
+            return eval_binary_vals(ctx, BinOp::Div, &lhs, &rhs, pc);
+        }
         return unsupported(ctx);
     };
     if ctx.call_depth >= ctx.unroll_bound {

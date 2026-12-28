@@ -475,6 +475,14 @@ fn validate_word(val: Value, format: prpl_syntax::bitwise::IntFormat, input: Inp
         _ if input.member => {
             return validation_err(input.path, prpl_diag::native::NO_MATCHING_UNION_MEMBER);
         }
+        Value::Text(s) | Value::Data { raw: s, .. }
+            if !format.signed && format.width == prpl_syntax::bitwise::Width::Double =>
+        {
+            s.trim().parse::<u64>().map_or_else(
+                |_| validation_err(input.path, prpl_diag::native::EXPECTED_INT),
+                Value::Unsigned,
+            )
+        }
         _ => validate_int(val, input.path),
     };
     if matches!(number, Value::Err { .. }) || crate::eval::words::fits(&number, format) {
@@ -526,7 +534,7 @@ fn validate_primitive(v: Value, name: Option<&str>, field_path: &str) -> Value {
             Value::Int(i) => Value::Float(i as f64),
             Value::Text(s) | Value::JsonText(s) | Value::Data { raw: s, .. } => {
                 s.trim().parse::<f64>().map_or_else(
-                    |_| validation_err(field_path, prpl_diag::native::EXPECTED_FLOAT),
+                    |_| validation_err(field_path, prpl_diag::native::NOT_A_VALID_FLOAT),
                     Value::Float,
                 )
             }

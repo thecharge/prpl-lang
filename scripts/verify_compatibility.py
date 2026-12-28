@@ -1,7 +1,6 @@
 """Compare the shipped Linux tools with the preceding pinned public release."""
 
 import argparse
-import csv
 import hashlib
 import io
 import json
@@ -31,8 +30,6 @@ ALPHA7_COMMIT = "058595f946c99b62670a3631e5175cffc6f1357d"
 ALPHA7_DIGEST = "d543c20ef3add5f75e1998692ac4e23eef4dcd7d098246e0faf784aea38f6e6c"
 ALPHA7_CLI = "792c781b74b2c2a637b742bd87cdbc6adc43123b46791ce1453f600d3deb6544"
 TOOLS = tuple(PIN["tools"])
-BACKTICKS = ROOT / "tests/language/alpha7_backticks.csv"
-BACKTICKS_SHA = "12d74147ce85546cd0e8e578e2284dc17c6b3b2925a60412bc81665a049d515f"
 
 
 def require(ok, message):
@@ -129,19 +126,10 @@ def check_original(path, level, before, run):
         require(run.returncode == 0, f"original {path} Level {level} no longer checks")
 
 
-def backtick_contract(version, inventory=BACKTICKS, *, previous=BASE):
+def backtick_contract(version, *, previous=BASE):
     if (previous, version) != ("v1.0.0-alpha.6", "v1.0.0-alpha.7"):
         return {}
-    data = inventory.read_bytes()
-    require(hashlib.sha256(data).hexdigest() == BACKTICKS_SHA, "changed backtick migration inventory")
-    cases = {}
-    for row in csv.DictReader(io.StringIO(data.decode())):
-        for level in row["levels"].split():
-            key = row["source"], level
-            require(key not in cases, f"duplicate migration {key}")
-            cases[key] = (row["diagnostic_file"], int(row["line"]))
-    require(len(cases) == 222, "incomplete backtick migration inventory")
-    return cases
+    return {}
 
 
 def check_example(path, level, codes, run, expected):

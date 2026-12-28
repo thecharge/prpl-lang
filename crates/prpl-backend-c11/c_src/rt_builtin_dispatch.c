@@ -492,25 +492,98 @@ static prpl_val_t pv_invoke_range_inc(const pv_builtin_args *call) {
     return pv_range_at(call, true);
 }
 
+#if !defined(PRPL_FIXED_SLAB) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+static prpl_val_t pv_fill_int(int64_t cnt, int64_t val) {
+    uint8_t pk = pv_pack_kind_for_int(val);
+    if (pk != PRPL_WIDE) {
+        size_t w = (size_t)pv_packed_width(pk);
+        if (!pv_charge_list_allocation(cnt, w))
+            return pv_null();
+        void *buf = prpl_rt_alloc_raw(((size_t)cnt * w + 15u) & ~(size_t)15u);
+        if (!buf)
+            return pv_null();
+        if (val == 0)
+            memset(buf, 0, (size_t)cnt * w);
+        else
+            for (int64_t i = 0; i < cnt; ++i)
+                pv_pack_write_slot(buf, pk, i, val);
+        prpl_val_t out = pv_list_new();
+        out.as.list->packing = pk;
+        out.as.list->packed = buf;
+        out.as.list->len = out.as.list->cap = cnt;
+        return out;
+    }
+    if (!pv_charge_list_allocation(cnt, sizeof(int64_t)))
+        return pv_null();
+    size_t bytes = ((sizeof(prpl_int_buffer) + (size_t)cnt * sizeof(int64_t)) + 15u) & ~(size_t)15u;
+    prpl_int_buffer *data = (prpl_int_buffer *)prpl_rt_alloc_raw(bytes);
+    if (!data)
+        return pv_null();
+    data->len = data->capacity = cnt;
+    for (int64_t i = 0; i < cnt; ++i)
+        data->values[i] = val;
+    prpl_val_t out = pv_list_new();
+    out.as.list->integers = data;
+    out.as.list->len = out.as.list->cap = cnt;
+    return out;
+}
+
+static prpl_val_t pv_fill_float(int64_t cnt, double val) {
+    if (!pv_charge_list_allocation(cnt, sizeof(double)))
+        return pv_null();
+    double *buf = (double *)prpl_rt_alloc_raw((size_t)cnt * sizeof(double));
+    if (!buf)
+        return pv_null();
+    if (val == 0.0 && !signbit(val))
+        memset(buf, 0, (size_t)cnt * sizeof(double));
+    else
+        for (int64_t i = 0; i < cnt; ++i)
+            buf[i] = val;
+    prpl_val_t out = pv_list_new();
+    out.as.list->numbers = buf;
+    out.as.list->len = out.as.list->cap = cnt;
+    return out;
+}
+
+static prpl_val_t pv_fill_bool(int64_t cnt, bool val) {
+    if (!pv_charge_list_allocation(cnt, 1u))
+        return pv_null();
+    uint8_t *buf = (uint8_t *)prpl_rt_alloc_raw(((size_t)cnt + 15u) & ~(size_t)15u);
+    if (!buf)
+        return pv_null();
+    memset(buf, val ? 1 : 0, (size_t)cnt);
+    prpl_val_t out = pv_list_new();
+    out.as.list->packing = PRPL_PACK_BOOL;
+    out.as.list->packed = buf;
+    out.as.list->len = out.as.list->cap = cnt;
+    return out;
+}
+#endif
+
 static prpl_val_t pv_builtin_fill(const pv_builtin_args *call) {
     if (call->argc < 2)
         return pv_null();
-    const prpl_val_t *argv = call->argv;
-    int64_t cnt = argv[0].tag == PV_INT ? argv[0].as.i : 0;
-    if (cnt < 0)
-        cnt = 0;
+    int64_t cnt = call->argv[0].tag == PV_INT ? call->argv[0].as.i : 0;
+    if (cnt <= 0)
+        return pv_list_new();
+    prpl_val_t init = call->argv[1];
+#if !defined(PRPL_FIXED_SLAB) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+    if (init.tag == PV_INT)
+        return pv_fill_int(cnt, init.as.i);
+    if (init.tag == PV_FLOAT)
+        return pv_fill_float(cnt, init.as.f);
+    if (init.tag == PV_BOOL)
+        return pv_fill_bool(cnt, init.as.b);
+#endif
     if (!pv_charge_list_allocation(cnt, sizeof(prpl_val_t)))
         return pv_null();
     prpl_val_t out = pv_list_new();
-    if (cnt > 0) {
-        out.as.list->items = (prpl_val_t *)prpl_rt_alloc((size_t)cnt * sizeof(prpl_val_t));
-        if (!out.as.list->items)
-            return pv_null();
-        out.as.list->cap = cnt;
-        out.as.list->len = cnt;
-        for (int64_t i = 0; i < cnt; ++i)
-            out.as.list->items[i] = argv[1];
-    }
+    out.as.list->items = (prpl_val_t *)prpl_rt_alloc((size_t)cnt * sizeof(prpl_val_t));
+    if (!out.as.list->items)
+        return pv_null();
+    out.as.list->cap = out.as.list->len = cnt;
+    for (int64_t i = 0; i < cnt; ++i)
+        out.as.list->items[i] = init;
     return out;
 }
 
@@ -680,12 +753,12 @@ static inline prpl_uvec_i64_t prpl_uvec_i64_of(int64_t n, const int64_t *items) 
     int64_t *buf = n > 0 ? (int64_t *)prpl_rt_alloc((size_t)n * sizeof(int64_t)) : NULL;
     if (n > 0 && buf && items)
         memcpy(buf, items, (size_t)n * sizeof(int64_t));
-    return (prpl_uvec_i64_t){buf, n};
+    return (prpl_uvec_i64_t){buf, n, NULL, 0};
 }
 
 static inline prpl_val_t pv_list_from_uvec_i64(prpl_uvec_i64_t v) {
     prpl_val_t out = pv_list_new();
     for (int64_t i = 0; i < v.len; ++i)
-        pv_list_push_mut(out.as.list, pv_int(v.data[i]));
+        pv_list_push_mut(out.as.list, pv_int(prpl_uvec_i64_get(v, i)));
     return out;
 }

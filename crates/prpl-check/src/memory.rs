@@ -410,7 +410,7 @@ impl MemWalkCtx<'_> {
         if scope.inside_loop
             && let Expr::Ident { name, .. } = target
             && outer_muts.contains(name)
-            && matches!(value, Expr::List { .. })
+            && matches!(value, Expr::List { .. } | Expr::Record { .. })
         {
             self.diags.push(prpl_diag::checking::replaced_container(
                 self.file, line, name,
@@ -424,12 +424,22 @@ impl MemWalkCtx<'_> {
                 self.check_call(callee, args, *line, scope, outer_muts);
             }
             Expr::For { kind, body, line } => {
-                if let ForKind::Each { cap: Some(_), .. } = kind
-                    && self.zero_storage
-                    && !scope.inside_limit
-                {
-                    self.diags
-                        .push(e046(self.file, *line, scope.fn_name, "cap loop"));
+                if self.zero_storage && !scope.inside_limit {
+                    match kind {
+                        ForKind::Each { cap: Some(_), .. } => {
+                            self.diags
+                                .push(e046(self.file, *line, scope.fn_name, "cap loop"));
+                        }
+                        ForKind::While(_) | ForKind::Forever if block_allocates_heap(body) => {
+                            self.diags.push(e046(
+                                self.file,
+                                *line,
+                                scope.fn_name,
+                                "unbounded loop",
+                            ));
+                        }
+                        ForKind::Each { .. } | ForKind::While(_) | ForKind::Forever => {}
+                    }
                 }
                 self.check_block(body, scope.in_loop(), outer_muts);
             }
@@ -630,4 +640,35 @@ fn protected_functions(program: &Program, fns: &BTreeMap<String, &FnDecl>) -> BT
     propagate(&mut roots.inherited, &graph);
     roots.bounded.retain(|name| !roots.inherited.contains(name));
     roots.bounded
+}
+
+fn block_allocates_heap(body: &Block) -> bool {
+    struct HeapFinder {
+        found: bool,
+    }
+    impl prpl_syntax::visitor::AstVisitor for HeapFinder {
+        fn visit_expr(&mut self, expr: &Expr) {
+            if self.found {
+                return;
+            }
+            if matches!(expr, Expr::List { .. } | Expr::Record { .. }) {
+                self.found = true;
+                return;
+            }
+            prpl_syntax::visitor::walk_expr(self, expr);
+        }
+        fn visit_stmt(&mut self, stmt: &Stmt) {
+            if self.found {
+                return;
+            }
+            if matches!(stmt, Stmt::Yield { .. }) {
+                self.found = true;
+                return;
+            }
+            prpl_syntax::visitor::walk_stmt(self, stmt);
+        }
+    }
+    let mut finder = HeapFinder { found: false };
+    finder.visit_block(body);
+    finder.found
 }

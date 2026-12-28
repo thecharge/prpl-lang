@@ -216,6 +216,29 @@ PRPL_INLINE void pv_self_push(prpl_val_t *list, prpl_val_t value) {
     pv_list_push_mut(list->as.list, value);
 }
 
+static void pv_rec_field_push(prpl_val_t *rec, const char *key, prpl_val_t item, int line) {
+    if (rec->tag != PV_REC || !rec->as.rec) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_INDEX_OUT_OF_BOUNDS, line);
+        return;
+    }
+    if (rec->as.rec->shared) {
+        rec->as.rec = pv_rec_shallow_clone(rec->as.rec);
+    }
+    int64_t pos = pv_rec_position(rec->as.rec, key);
+    if (pos >= 0 && rec->as.rec->entries[pos].val.tag == PV_LIST &&
+        rec->as.rec->entries[pos].val.as.list) {
+        pv_self_push(&rec->as.rec->entries[pos].val, item);
+        return;
+    }
+    prpl_val_t field = pv_rec_get_field(*rec, key);
+    if (field.tag == PV_LIST && field.as.list) {
+        pv_self_push(&field, item);
+        *rec = pv_set_index(*rec, pv_text(key), field, line);
+    } else {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_INDEX_OUT_OF_BOUNDS, line);
+    }
+}
+
 static void pv_self_push_reclaim(prpl_val_t *list, prpl_val_t value, prpl_arena_mark_t mark) {
 #if defined(PRPL_MEM_ENGINE_TREE) && !defined(PRPL_EMBEDDED_NO_STD)
     prpl_vlist_t *l = list->as.list;

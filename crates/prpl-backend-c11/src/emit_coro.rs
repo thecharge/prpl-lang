@@ -136,8 +136,26 @@ fn emit_unwinder(
 
 pub(crate) const FAULT_EXIT: &str = "prpl_generator_failed";
 
+fn has_unbounded_loop(stmts: &[PirStmt]) -> bool {
+    stmts.iter().any(|stmt| match stmt {
+        PirStmt::While { .. } | PirStmt::Forever { .. } => true,
+        PirStmt::If {
+            then_body,
+            else_body,
+            ..
+        } => has_unbounded_loop(then_body) || has_unbounded_loop(else_body),
+        PirStmt::ForRange { body, .. }
+        | PirStmt::ForEach { body, .. }
+        | PirStmt::ForRecordList { body, .. }
+        | PirStmt::CapFor { body, .. }
+        | PirStmt::MemLimit { body, .. } => has_unbounded_loop(body),
+        _ => false,
+    })
+}
+
 fn emit_step_fn(em: &mut ValEmitter<'_>, out: &mut String, func: &PirFn, has_defers: bool) {
     let fname = &func.name;
+    let use_loop_scope = has_unbounded_loop(func.statements());
     let _ = writeln!(
         out,
         "static bool prpl_step_{fname}(void *raw_frame, prpl_val_t *yield_out) {{"
@@ -160,6 +178,9 @@ fn emit_step_fn(em: &mut ValEmitter<'_>, out: &mut String, func: &PirFn, has_def
         let _ = writeln!(out, "        prpl_unwind_{fname}(f);");
         out.push_str("        f->hdr.done = 1;\n        prpl_rethrow_fault();\n        return false;\n    }\n");
     }
+    if use_loop_scope {
+        out.push_str("#ifndef PRPL_EMBEDDED_NO_STD\n    prpl_scope _coro_scope;\n    bool _coro_scope_open = false;\n    prpl_scope_begin(&_coro_scope);\n    _coro_scope_open = true;\n#endif\n");
+    }
     out.push_str("    for (;;) {\n");
     ValEmitter::emit_fault_jump(out, "        ", FAULT_EXIT);
     out.push_str("    switch (f->hdr.state) {\n");
@@ -176,6 +197,7 @@ fn emit_step_fn(em: &mut ValEmitter<'_>, out: &mut String, func: &PirFn, has_def
         next_range: 0,
         defer_idx: 0,
         has_defers,
+        use_loop_scope,
     };
     ctx.emit_stmts(func.statements(), 0, None);
     out.push_str(&states_buf);
@@ -185,9 +207,14 @@ fn emit_step_fn(em: &mut ValEmitter<'_>, out: &mut String, func: &PirFn, has_def
     } else {
         ""
     };
+    let close_scope = if use_loop_scope {
+        "#ifndef PRPL_EMBEDDED_NO_STD\n    if (_coro_scope_open && prpl_current_scope == &_coro_scope) { (void)prpl_scope_end(&_coro_scope, pv_null(), !g_prpl_in_fault); _coro_scope_open = false; }\n#endif\n"
+    } else {
+        ""
+    };
     let _ = writeln!(
         out,
-        "        default:\n{pop}            prpl_unwind_{fname}(f);\n            f->hdr.done = 1;\n            return false;\n    }}\n    }}\n#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{FAULT_EXIT}: (void)0;\n#endif\n{pop}    prpl_unwind_{fname}(f);\n    f->hdr.done = 1;\n    if (g_prpl_in_fault) prpl_rethrow_fault();\n    return false;\n}}\n"
+        "        default:\n{pop}{close_scope}            prpl_unwind_{fname}(f);\n            f->hdr.done = 1;\n            return false;\n    }}\n    }}\n#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{FAULT_EXIT}: (void)0;\n#endif\n{pop}{close_scope}    prpl_unwind_{fname}(f);\n    f->hdr.done = 1;\n    if (g_prpl_in_fault) prpl_rethrow_fault();\n    return false;\n}}\n"
     );
 }
 
@@ -261,6 +288,7 @@ struct GenCtx<'a, 'b> {
     next_range: usize,
     defer_idx: usize,
     has_defers: bool,
+    use_loop_scope: bool,
 }
 
 impl GenCtx<'_, '_> {
@@ -369,6 +397,13 @@ impl GenCtx<'_, '_> {
         let resume = self.alloc_state();
         let _ = writeln!(self.out, "{pad}*yield_out = {value};");
         ValEmitter::emit_fault_jump(self.out, pad, FAULT_EXIT);
+        if self.use_loop_scope {
+            let fname = self.fname;
+            let _ = writeln!(
+                self.out,
+                "#ifndef PRPL_EMBEDDED_NO_STD\n{pad}if (_coro_scope_open) {{ prpl_promote_{fname}(f); *yield_out = prpl_scope_end(&_coro_scope, *yield_out, true); _coro_scope_open = false; }}\n#endif"
+            );
+        }
         let _ = writeln!(
             self.out,
             "{pad}f->hdr.yielded = 1;\n{pad}f->hdr.state = {resume};\n{pop}{pad}return true;\n        }}"
@@ -385,9 +420,14 @@ impl GenCtx<'_, '_> {
             );
         } else {
             let fname = self.fname;
+            let close_scope = if self.use_loop_scope {
+                "#ifndef PRPL_EMBEDDED_NO_STD\n            if (_coro_scope_open && prpl_current_scope == &_coro_scope) { (void)prpl_scope_end(&_coro_scope, pv_null(), !g_prpl_in_fault); _coro_scope_open = false; }\n#endif\n"
+            } else {
+                ""
+            };
             let _ = writeln!(
                 self.out,
-                "{pop}{pad}prpl_unwind_{fname}(f);\n{pad}f->hdr.done = 1;\n{pad}f->hdr.state = 0xFFFFu;\n{pad}if (g_prpl_in_fault) prpl_rethrow_fault();\n{pad}return false;\n        }}"
+                "{pop}{close_scope}{pad}prpl_unwind_{fname}(f);\n{pad}f->hdr.done = 1;\n{pad}f->hdr.state = 0xFFFFu;\n{pad}if (g_prpl_in_fault) prpl_rethrow_fault();\n{pad}return false;\n        }}"
             );
         }
     }
@@ -414,6 +454,16 @@ impl GenCtx<'_, '_> {
         let _ = writeln!(self.out, "        case {join_st}: {{");
     }
 
+    fn emit_rotate_scope(&mut self, pad: &str) {
+        if self.use_loop_scope {
+            let fname = self.fname;
+            let _ = writeln!(
+                self.out,
+                "#ifndef PRPL_EMBEDDED_NO_STD\n{pad}if (_coro_scope_open) {{ prpl_promote_{fname}(f); (void)prpl_scope_end(&_coro_scope, pv_null(), true); prpl_scope_begin(&_coro_scope); }}\n#endif"
+            );
+        }
+    }
+
     fn emit_while(&mut self, cond: &PirExpr, body: &[PirStmt]) {
         let pad = "            ";
         let head_st = self.alloc_state();
@@ -423,6 +473,7 @@ impl GenCtx<'_, '_> {
             "{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
         );
         let _ = writeln!(self.out, "        case {head_st}: {{");
+        self.emit_rotate_scope(pad);
         let cv = self.em.emit_expr(self.out, cond, pad);
         let body_st = self.alloc_state();
         let _ = writeln!(
@@ -435,13 +486,20 @@ impl GenCtx<'_, '_> {
 
     fn emit_forever(&mut self, body: &[PirStmt]) {
         let pad = "            ";
+        let head_st = self.alloc_state();
         let body_st = self.alloc_state();
+        let exit_st = self.alloc_state();
+        let _ = writeln!(
+            self.out,
+            "{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
+        );
+        let _ = writeln!(self.out, "        case {head_st}: {{");
+        self.emit_rotate_scope(pad);
         let _ = writeln!(
             self.out,
             "{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
         );
-        let exit_st = self.alloc_state();
-        self.emit_loop_body(body, body_st, body_st, exit_st);
+        self.emit_loop_body(body, body_st, head_st, exit_st);
         let _ = writeln!(self.out, "        case {exit_st}: {{");
     }
 

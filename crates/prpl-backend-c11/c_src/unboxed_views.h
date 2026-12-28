@@ -1,3 +1,17 @@
+#ifndef PRPL_PACK_ENUM_DEFINED
+#define PRPL_PACK_ENUM_DEFINED
+enum {
+    PRPL_WIDE,
+    PRPL_PACK_I8,
+    PRPL_PACK_U8,
+    PRPL_PACK_I16,
+    PRPL_PACK_U16,
+    PRPL_PACK_I32,
+    PRPL_PACK_U32,
+    PRPL_PACK_F32
+};
+#endif
+
 typedef struct {
     const char *ptr;
     int64_t len;
@@ -6,7 +20,30 @@ typedef struct {
 typedef struct {
     int64_t *data;
     int64_t len;
+    const void *packed;
+    uint8_t packing;
 } prpl_uvec_i64_t;
+
+static inline int64_t prpl_uvec_i64_get(prpl_uvec_i64_t vector, int64_t index) {
+    if (!vector.packing)
+        return vector.data[index];
+    switch (vector.packing) {
+    case PRPL_PACK_I8:
+        return ((const int8_t *)vector.packed)[index];
+    case PRPL_PACK_U8:
+        return ((const uint8_t *)vector.packed)[index];
+    case PRPL_PACK_I16:
+        return ((const int16_t *)vector.packed)[index];
+    case PRPL_PACK_U16:
+        return ((const uint16_t *)vector.packed)[index];
+    case PRPL_PACK_I32:
+        return ((const int32_t *)vector.packed)[index];
+    case PRPL_PACK_U32:
+        return ((const uint32_t *)vector.packed)[index];
+    default:
+        return vector.data ? vector.data[index] : 0;
+    }
+}
 
 typedef struct {
     prpl_utext_t *data;
@@ -56,7 +93,7 @@ static inline bool prpl_uvec_bool_at(prpl_uvec_bool_t vector, int64_t index, int
 
 static inline int64_t prpl_uvec_i64_at(prpl_uvec_i64_t vector, int64_t index, int line) {
     int64_t at = pv_resolve_idx(index, vector.len, line);
-    return at < 0 ? 0 : vector.data[at];
+    return at < 0 ? 0 : prpl_uvec_i64_get(vector, at);
 }
 
 static inline prpl_utext_t prpl_uvec_text_at(prpl_uvec_text_t vector, int64_t index, int line) {

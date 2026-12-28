@@ -1,0 +1,72 @@
+// X's value model: predicted actions times published weights, in the default "weighted" mode.
+use `std/sort`
+
+/// favorite, reply, repost, photo, click, link, share, share by message, copy link, dwell, quote, quoted click,
+/// dwell time, click dwell time, follow, not interested, block, mute, report, not dwelled, unexplored, video
+let WEIGHTS: float[] = [0.708, 5.0, 1.0, 0.05, 0.274, 0.2, 2.118, 5.0, 20.0, 0.05, 7.0, 0.05, 0.0075, 0.385, 4.0, -61.8, -31.2, -58.8, -234.0, -0.02, 0.02, 25.0]
+let HEADS: int = 22
+
+/// What a candidate is to the viewer. The number picks its weights.
+/// 0 reply or repost, 1 original, 2 original by someone who follows them back, 3 from a stranger.
+/// Four weight lists in one: friends' originals get 15 more for a reply, strangers nothing for "unexplored".
+export fn weight_lists(): float[] {
+    return for i in 0..4 * HEADS { yield i == 2 * HEADS + 1? 20.0: i == 4 * HEADS - 2? 0.0: WEIGHTS[i % HEADS] }
+}
+
+/// The weighted sum of each candidate's predictions, read straight from the model's matrix at `row`, shifted so bad posts stay just above zero.
+/// 385.82 is the total of the negative weights, 456.29 the total of all, signs dropped.
+export fn weigh(p: float[], w: float[], row: int[], class: int[], mut out: float[]) {
+    for i in 0..len(class) {
+        let at = row[i] * 22
+        let from = class[i] * 22
+        let mut sum = 0.0
+        for k in 0..22 { sum += p[at + k] * w[from + k] }
+        out[i] = sum < 0.0? - (sum + 385.82) / 456.29 * 0.001: -sum - 0.001
+    }
+}
+
+/// Best first, each further post by the same author counts less: 1, 0.625, 0.4375, down to 0.25.
+/// Strangers' posts, replies and reposts keep three quarters. `seen` is a small table that counts
+/// posts per author: the author in the high bits, the count in the low 12.
+export fn spread(order: int[], author: int[], class: int[], mut seen: int[], mut out: float[]) {
+    let mask = 4095
+    for i in order {
+        let mut at = author[i] & mask
+        for _ in 0..mask {
+            if seen[at] == 0 || seen[at] >> 12 == author[i] { stop }
+            at = (at + 1) & mask
+        }
+        let count = seen[at] & 4095
+        seen[at] = (author[i] << 12) + count + 1
+        out[i] *= (0.75 / float(1 << (count < 60? count: 60)) + 0.25) * (class[i] == 0 || class[i] == 3? 0.75: 1.0)
+    }
+}
+
+/// Sort keys: the score in the high bits, turned around so the best comes first, and the position in the low 11.
+export fn keys(score: float[], mut out: int[]) {
+    for i in 0..len(score) { out[i] = (int(score[i] * 17592186044416.0) << 11) + i }
+}
+
+/// A full-width list to write sort keys into.
+fn ids_like(row: int[]): int[] { return for r in row { yield (1 << 40) + r } }
+
+/// The positions of the best candidates, best first, using precomputed weight lists `w`.
+export fn rank_with(p: float[], w: float[], row: int[], class: int[], author: int[], most: int): int[] {
+    let n = len(class)
+    let mut score = fill(n, 0.0)
+    let mut key = fill(n, 1 << 40)
+    let mut seen = fill(4096, 0)
+    weigh(p, w, row, class, score)
+    keys(score, key)
+    let first = sort.radix(key)
+    let order = for k in first { yield k & 2047 }
+    spread(order, author, class, seen, score)
+    keys(score, key)
+    let final = sort.radix(key)
+    return for i in 0..most { yield final[i] & 2047 }
+}
+
+/// The positions of the best candidates, best first. `blank` is kept for API compatibility.
+export fn rank(p: float[], row: int[], class: int[], author: int[], blank: int[], most: int): int[] {
+    return rank_with(p, weight_lists(), row, class, author, most)
+}

@@ -217,16 +217,21 @@ impl<'a> SmtCtx<'a> {
                 &mut ExecFrame { env, pc, ret },
             ),
             PirStmt::While { cond, body } => self.exec_while(cond, body, env, pc, ret),
+            PirStmt::Forever { body } => self.exec_while(&PirExpr::Bool(true), body, env, pc, ret),
             PirStmt::Return(opt) => self.exec_return(opt.as_ref(), env, pc, ret),
             PirStmt::Assert { cond, line, .. } => {
                 self.exec_assert(cond, env, pc);
                 self.locate_unsupported(*line);
             }
             PirStmt::Expr(expr) => self.exec_expr_stmt(expr, env, pc),
-            _ => {
-                self.unsupported
-                    .get_or_insert(prpl_diag::error_text!(solver_statement));
-            }
+            other => self.exec_other_stmt(other),
+        }
+    }
+
+    fn exec_other_stmt(&mut self, stmt: &PirStmt) {
+        if !matches!(stmt, PirStmt::Skip | PirStmt::Stop) {
+            self.unsupported
+                .get_or_insert(prpl_diag::error_text!(solver_statement));
         }
     }
 

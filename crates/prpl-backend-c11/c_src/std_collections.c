@@ -52,6 +52,26 @@ static prpl_val_t pv_map_update(prpl_val_t base, prpl_val_t key, prpl_val_t val,
     return base;
 }
 
+PRPL_INLINE bool pv_is_scalar_val(prpl_val_t val) {
+    return val.tag == PV_INT || val.tag == PV_FLOAT || val.tag == PV_BOOL || val.tag == PV_NULL;
+}
+
+static prpl_val_t pv_map_update_reclaim(prpl_val_t base, prpl_val_t key, prpl_val_t val,
+                                        bool consume, prpl_arena_mark_t mark) {
+    const char *text = pv_to_str(key);
+    size_t bytes = key.tag == PV_TEXT ? pv_text_bytes(key) : strlen(text);
+    prpl_vrec_t *r = base.tag == PV_REC ? base.as.rec : NULL;
+    if (consume && r && r->map && !r->map->shared && pv_is_scalar_val(val)) {
+        int64_t index = pv_map_position(r, text, bytes);
+        if (index >= 0) {
+            r->entries[index].val = val;
+            prpl_arena_rewind(mark);
+            return base;
+        }
+    }
+    return pv_map_update(base, key, val, consume);
+}
+
 static prpl_val_t pv_map_key_op(const char *method, const prpl_vrec_t *m, int argc,
                                 const prpl_val_t *argv) {
     prpl_val_t arg = argc > 1 ? argv[1] : pv_text("");

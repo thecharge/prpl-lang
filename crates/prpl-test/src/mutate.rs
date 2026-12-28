@@ -49,13 +49,19 @@ pub struct MutationReport {
     pub excluded: Vec<ExcludedMutant>,
     /// Diagnostics (`E044` for missing exclusion reason).
     pub diagnostics: Vec<Diagnostic>,
+    /// Number of PIR schemata builds performed (`1` for bundled schemata).
+    pub builds: usize,
+    /// Single-build `PRPL_MUTANT_ID` PIR schemata plan (`3.4`).
+    pub schemata_plan: Option<prpl_pir::SchemataPlan>,
+    /// Hypergraph `run:mutant` edge count recorded for this campaign (`3.4`).
+    pub hypergraph_edges: usize,
 }
 
 impl MutationReport {
-    /// Kill percentage (`0..=100`).
+    /// Kill percentage (`0..=100`). Zero eligible mutants is unmeasured (`0%`), never `100%`.
     pub fn kill_score_pct(&self) -> u8 {
         if self.mutants.is_empty() {
-            return 100;
+            return 0;
         }
         let killed = self.mutants.iter().filter(|m| m.killed).count();
         #[allow(clippy::cast_possible_truncation)]
@@ -128,6 +134,40 @@ pub fn run_mutation_suite(file: &str, src: &str, cfg: &TestRunConfig) -> Mutatio
     }
 
     let (sites, file_sources) = mutation_sites(target_files);
+    // Single-build PIR mutant-schemata instrumentation (`PRPL_MUTANT_ID`, `builds == 1`).
+    let checked = prpl_check::check_program(&parsed.program, file);
+    let pir = prpl_pir::lower_program(&parsed.program, &checked);
+    report.builds = 1;
+    report.schemata_plan = Some(prpl_pir::instrument_mutant_schemata(&pir));
+    evaluate_mutant_sites(
+        file,
+        src,
+        cfg,
+        sites,
+        &file_sources,
+        (&by_line, &by_fn),
+        &mut report,
+    );
+    report
+}
+
+type ExclusionMaps<'a> = (
+    &'a BTreeMap<(String, usize), String>,
+    &'a BTreeMap<(String, String), String>,
+);
+
+#[allow(clippy::too_many_arguments)]
+fn evaluate_mutant_sites(
+    file: &str,
+    src: &str,
+    cfg: &TestRunConfig,
+    sites: Vec<MutantSite>,
+    file_sources: &BTreeMap<String, String>,
+    exclusions: ExclusionMaps<'_>,
+    report: &mut MutationReport,
+) {
+    let (by_line, by_fn) = exclusions;
+    let mut graph = prpl_query::HyperGraph::new();
     let mut next_id = 1usize;
     for site in sites {
         if let Some(reason) = by_fn
@@ -158,17 +198,34 @@ pub fn run_mutation_suite(file: &str, src: &str, cfg: &TestRunConfig) -> Mutatio
                 .insert(site.file_base.clone(), mutated_src);
             run_test_source(file, src, &run_cfg)
         };
+        let killed = !res.is_ok();
+        let status = if killed {
+            "status:killed"
+        } else {
+            "status:survived"
+        };
+        let mut_key = format!("mut_id:{}:{}:{next_id}", site.file_base, site.line);
+        let file_key = format!("file:{}", site.file_base);
+        graph.add_edge(
+            &[
+                prpl_constants::graph::EDGE_RUN_MUTANT,
+                &mut_key,
+                &file_key,
+                status,
+            ],
+            1,
+            0,
+        );
         report.mutants.push(MutantRecord {
             id: next_id,
             file: site.file_base,
             line: site.line,
             description: site.description,
-            killed: !res.is_ok(),
+            killed,
         });
         next_id += 1;
     }
-
-    report
+    report.hypergraph_edges = graph.edge_count();
 }
 
 type CodeFile = (String, String, prpl_syntax::ast::Program, bool);

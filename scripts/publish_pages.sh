@@ -46,8 +46,10 @@ verify_site_bundle() {
     echo "==> Checking the committed site/ bundle for https://prpl.sndv.xyz"
     local cli="${PRPL_BIN:-$ROOT/target/release/prpl}"
     [[ -x "$cli" ]] || cli="$ROOT/target/debug/prpl"
-    [[ -x "$cli" ]] && "$cli" graph gates
-    for required in .nojekyll CNAME _headers robots.txt sitemap.xml index.html benchmarks.html ide/index.html; do
+    test -x "$cli" || { echo "Missing required PRPL CLI binary: $cli" >&2; exit 1; }
+    "$cli" graph gates
+    test -e "$ROOT/site/.nojekyll" || { echo "Missing required site artifact: site/.nojekyll" >&2; exit 1; }
+    for required in CNAME _headers robots.txt sitemap.xml index.html benchmarks.html ide/index.html; do
         test -s "$ROOT/site/$required" || { echo "Missing required site artifact: site/$required" >&2; exit 1; }
     done
     grep -Fx "prpl.sndv.xyz" "$ROOT/site/CNAME" >/dev/null || { echo "Unexpected CNAME in site/CNAME" >&2; exit 1; }

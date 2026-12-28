@@ -209,6 +209,8 @@ static bool prpl_http_tick(prpl_http_server *server, prpl_scope *scope) {
 static void prpl_http_write_budget(bool streaming) {
 #if defined(PRPL_MEM_ENGINE_TREE)
     prpl_spare_pages = streaming ? 0u : PRPL_TREE_DEFAULT_SPARES;
+    if (streaming)
+        prpl_trim_spares();
 #else
     (void)streaming;
 #endif

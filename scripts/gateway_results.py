@@ -14,12 +14,12 @@ import evidence
 sys.path.pop(0)
 
 REVIEWED = {
-    "samples.zip": "6a3afa8ba0fd3e14ca0cc93e6c0fc63712fe8eddcf17a2cdbfc3039aaca2c6e3",
-    "comparison.json": "32905125fb38c1d361c492f3dea3f957f946a160715201d9cc417fef96311f8e",
+    "samples.zip": "fe4736a72811b4a4aafc4e632478dedcab8bbaa7f5342f0565b9028cf3bf3faa",
+    "comparison.json": "20a865aba2898c7e2207816aae534ed9fcd8dc18d91128625b105fc0d3d8881f",
 }
 PRESSURE = {
-    "soak.json": "6305aa22486d7906badf9bdfc3519cda8253b72a3392fbf0302bbd633de5785c",
-    "pressure.json": "0fb8703dd598f5fefa493503f25242eadd621875aa65a6c280e8a2d334e011b6",
+    "soak.json": "97f738bee322034a940b5b81df05d6c25bb0870ef60969a83d5a0c1569203b0d",
+    "pressure.json": "5a787007263bd26eade69c11f42e99008ba10777453c78d10905f198f2ca5afd",
     "pressure.tar.xz": "fd1a1c2b50a5fe0fb8aee05c7e044fc4c2b05aa29ef8806449f002731e0fa3db",
 }
 

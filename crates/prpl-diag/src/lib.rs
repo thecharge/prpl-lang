@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn all_catalog_summaries_obey_ste_word_limit() {
-        assert_eq!(CATALOG.len(), 60);
+        assert_eq!(CATALOG.len(), 61);
         for entry in CATALOG {
             assert!(
                 check_ste_sentence(entry.summary).is_ok(),

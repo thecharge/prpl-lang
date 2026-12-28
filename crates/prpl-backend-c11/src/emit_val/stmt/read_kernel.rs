@@ -119,10 +119,12 @@ impl Reads<'_> {
     }
 
     fn local_radix_input(&self, args: &[PirExpr]) -> Result<(), ()> {
-        let [input @ PirExpr::Var(_, Ty::List(element))] = args else {
+        let [input @ PirExpr::Var(_, ty)] = args else {
             return Err(());
         };
-        if **element != Ty::Int {
+        let valid_ty = matches!(ty, Ty::Unknown)
+            || matches!(ty, Ty::List(elem) if matches!(elem.as_ref(), Ty::Int | Ty::Unknown));
+        if !valid_ty {
             return Err(());
         }
         self.local(input)
@@ -169,9 +171,11 @@ impl Visitor for Reads<'_> {
                 ..
             } => self.local(base)?,
             PirStmt::If { .. }
+            | PirStmt::While { .. }
             | PirStmt::ForRange { .. }
             | PirStmt::ForEach { cap: None, .. }
             | PirStmt::ForRecordList { .. }
+            | PirStmt::MemLimit { .. }
             | PirStmt::Return(_)
             | PirStmt::Assert { .. }
             | PirStmt::Expr(_)
@@ -196,8 +200,10 @@ impl Visitor for Reads<'_> {
                 };
                 // Sequential radix reads its input and allocates a fresh result.
                 // Keep nested parallel sorts and externally supplied inputs ordered.
-                if name == "sort" && method == "radix" {
-                    return self.local_radix_input(args);
+                if name == "sort" && matches!(method.as_str(), "radix" | "argsort" | "topk") {
+                    return args.first().map_or(Err(()), |first| {
+                        self.local_radix_input(std::slice::from_ref(first))
+                    });
                 }
                 if name == "queue"
                     && method == "push"
@@ -224,7 +230,7 @@ impl Visitor for Reads<'_> {
                                 | "wrap_mul"
                         )
                         | ("text", "byte_len" | "byte_at")
-                        | (_, "contains" | "push" | "split" | "replace")
+                        | (_, "contains" | "push" | "split" | "replace" | "slice")
                 ) {
                     return Err(());
                 }

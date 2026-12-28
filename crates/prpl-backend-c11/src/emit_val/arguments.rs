@@ -64,9 +64,135 @@ impl Visitor for Writes<'_, '_> {
     }
 }
 
+pub(super) fn needs_member_names(schema: &prpl_check::RecordSchema) -> bool {
+    schema.fields.iter().any(|field| {
+        let name = &field.name;
+        !name.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
+            || name
+                .bytes()
+                .any(|b| b != b'_' && !b.is_ascii_alphanumeric())
+            || matches!(
+                name.as_str(),
+                "auto"
+                    | "break"
+                    | "case"
+                    | "char"
+                    | "const"
+                    | "continue"
+                    | "default"
+                    | "do"
+                    | "double"
+                    | "else"
+                    | "enum"
+                    | "extern"
+                    | "float"
+                    | "for"
+                    | "goto"
+                    | "if"
+                    | "inline"
+                    | "int"
+                    | "long"
+                    | "register"
+                    | "restrict"
+                    | "return"
+                    | "short"
+                    | "signed"
+                    | "sizeof"
+                    | "static"
+                    | "struct"
+                    | "switch"
+                    | "typedef"
+                    | "union"
+                    | "unsigned"
+                    | "void"
+                    | "volatile"
+                    | "while"
+                    | "bool"
+                    | "true"
+                    | "false"
+                    | "NULL"
+            )
+    })
+}
+
+pub(super) fn outer_self_push_item<'a>(name: &str, value: &'a PirExpr) -> Option<&'a PirExpr> {
+    let PirExpr::MethodCall {
+        receiver,
+        method,
+        args,
+        ..
+    } = value
+    else {
+        return None;
+    };
+    let PirExpr::Var(base, prpl_check::Ty::List(_)) = receiver.as_ref() else {
+        return None;
+    };
+    let [item] = args.as_slice() else {
+        return None;
+    };
+    (method == "push" && base == name && !matches!(item, PirExpr::Spread(_))).then_some(item)
+}
+
+fn root_var_name(expr: &PirExpr) -> Option<&str> {
+    match expr {
+        PirExpr::Var(name, _) | PirExpr::Field { base: name, .. } => Some(name.as_str()),
+        PirExpr::Index { base, .. } => root_var_name(base),
+        _ => None,
+    }
+}
+
+struct WritesVar<'a, 'b> {
+    emitter: &'a ValEmitter<'b>,
+    target: &'a str,
+}
+
+impl Visitor for WritesVar<'_, '_> {
+    type Break = ();
+
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+        match expr {
+            PirExpr::Call { callee, args, .. } => {
+                if let Some(mut_fn) = self.emitter.mut_functions.get(callee) {
+                    for (arg, &is_mut) in args.iter().zip(mut_fn.mut_params.iter()) {
+                        if is_mut && root_var_name(arg).is_none_or(|root| root == self.target) {
+                            return Err(());
+                        }
+                    }
+                }
+            }
+            PirExpr::IndirectCall { .. } => return Err(()),
+            _ => {}
+        }
+        visit::walk_expr(self, expr)
+    }
+
+    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+        match stmt {
+            PirStmt::Assign { name, .. } if name == self.target => return Err(()),
+            PirStmt::AssignTarget { target, .. }
+                if root_var_name(target).is_none_or(|root| root == self.target) =>
+            {
+                return Err(());
+            }
+            _ => {}
+        }
+        visit::walk_stmt(self, stmt)
+    }
+}
+
 impl ValEmitter<'_> {
     pub(super) fn may_write(&self, expr: &PirExpr) -> bool {
         Writes(self).expr(expr).is_err()
+    }
+
+    pub(super) fn may_write_var(&self, expr: &PirExpr, var: &str) -> bool {
+        WritesVar {
+            emitter: self,
+            target: var,
+        }
+        .expr(expr)
+        .is_err()
     }
 
     // ISO C leaves operand evaluation order unspecified. Force the earlier
@@ -94,7 +220,11 @@ impl ValEmitter<'_> {
             return value;
         }
         let name = self.fresh("left");
-        let save = rest.iter().any(|other| self.may_write(other));
+        let save = if let PirExpr::Var(var, _) = expr {
+            rest.iter().any(|other| self.may_write_var(other, var))
+        } else {
+            rest.iter().any(|other| self.may_write(other))
+        };
         let snapshot = if save {
             format!("pv_share({value})")
         } else {
@@ -311,6 +441,69 @@ impl ValEmitter<'_> {
         } else {
             out.push_str(rhs);
             self.write_binding(out, pad, name, rv);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prpl_check::Ty;
+
+    fn mk_push(recv: PirExpr, method: &str, args: Vec<PirExpr>) -> PirExpr {
+        PirExpr::MethodCall {
+            receiver: Box::new(recv),
+            method: method.to_owned(),
+            args,
+            ret_ty: Ty::List(Box::new(Ty::Int)),
+            line: 1,
+        }
+    }
+
+    #[test]
+    fn outer_self_push_item_matches_only_same_list_single_arg_push() {
+        let list_var = PirExpr::Var("xs".to_owned(), Ty::List(Box::new(Ty::Int)));
+        let item = PirExpr::Int(42);
+        let ok = mk_push(list_var.clone(), "push", vec![item.clone()]);
+        assert!(matches!(
+            outer_self_push_item("xs", &ok),
+            Some(PirExpr::Int(42))
+        ));
+        assert!(outer_self_push_item("ys", &ok).is_none());
+        let wrong_method = mk_push(list_var.clone(), "pop", vec![item.clone()]);
+        assert!(outer_self_push_item("xs", &wrong_method).is_none());
+        let two_args = mk_push(list_var, "push", vec![item.clone(), item.clone()]);
+        assert!(outer_self_push_item("xs", &two_args).is_none());
+        let non_list = mk_push(PirExpr::Var("xs".to_owned(), Ty::Int), "push", vec![item]);
+        assert!(outer_self_push_item("xs", &non_list).is_none());
+        assert!(outer_self_push_item("xs", &PirExpr::Int(1)).is_none());
+    }
+
+    #[test]
+    fn needs_member_names_flags_keywords_and_non_c_identifiers() {
+        let mk_schema = |names: &[&str]| prpl_check::RecordSchema {
+            name: "R".to_owned(),
+            fields: names
+                .iter()
+                .map(|n| prpl_check::FieldInfo {
+                    name: (*n).to_owned(),
+                    ty: Ty::Int,
+                    guard_scalar: None,
+                    optional: false,
+                    min_bound: None,
+                    max_bound: None,
+                    default_text: None,
+                    default_int: None,
+                    default_bool: None,
+                    default_float_bits: None,
+                })
+                .collect(),
+        };
+        assert!(!needs_member_names(&mk_schema(&["x", "count_1", "_id"])));
+        assert!(needs_member_names(&mk_schema(&["1bad"])));
+        assert!(needs_member_names(&mk_schema(&["a-b"])));
+        for kw in ["int", "return", "NULL", "true", "false", "struct", "while"] {
+            assert!(needs_member_names(&mk_schema(&[kw])), "{kw}");
         }
     }
 }

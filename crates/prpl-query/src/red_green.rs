@@ -114,7 +114,14 @@ impl QueryDb {
         {
             let payload = prev.payload.clone();
             let out_digest = prev.output_digest.clone();
-            self.record_pass(pass, subject, &out_digest, QueryStatus::GreenHit, 0);
+            self.record_pass(
+                pass,
+                subject,
+                &scoped_input,
+                &out_digest,
+                QueryStatus::GreenHit,
+                0,
+            );
             return (payload, QueryStatus::GreenHit);
         }
         let payload = compute();
@@ -126,12 +133,19 @@ impl QueryDb {
         self.memos.insert(
             memo_key,
             Memo {
-                input_digest: scoped_input,
+                input_digest: scoped_input.clone(),
                 output_digest: out_digest.clone(),
                 payload: payload.clone(),
             },
         );
-        self.record_pass(pass, subject, &out_digest, status, elapsed_ns);
+        self.record_pass(
+            pass,
+            subject,
+            &scoped_input,
+            &out_digest,
+            status,
+            elapsed_ns,
+        );
         (payload, status)
     }
 
@@ -139,6 +153,7 @@ impl QueryDb {
         &mut self,
         pass: &str,
         subject: &str,
+        scoped_input: &str,
         output_digest: &str,
         status: QueryStatus,
         elapsed_ns: u64,
@@ -147,12 +162,16 @@ impl QueryDb {
         let subj_k = format!("subject:{subject}");
         let out_k = format!("out:{output_digest}");
         let comp_k = format!("compiler:{}", self.compiler_digest);
+        let in_k = format!("in:{scoped_input}");
         let stat_k = match status {
             QueryStatus::GreenHit => "status:hit",
             QueryStatus::GreenCutoff => "status:cutoff",
             QueryStatus::RedChanged => "status:miss",
         };
-        self.graph
-            .add_edge(&[&pass_k, &subj_k, &comp_k, &out_k, stat_k], 1, elapsed_ns);
+        self.graph.add_edge(
+            &[&pass_k, &subj_k, &comp_k, &out_k, stat_k, &in_k],
+            1,
+            elapsed_ns,
+        );
     }
 }

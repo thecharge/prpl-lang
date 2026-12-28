@@ -40,15 +40,28 @@ LLVM_PROFILE_FILE="$profiles/list/%m.profraw" cargo nextest list "${options[@]}"
     --message-format json >"$profiles/suites.json"
 cargo nextest run "${options[@]}" --test-threads "$workers" --no-tests=fail --retries 0
 python3 -B scripts/check_core_coverage.py "$profiles" --verify-tests
-# nextest does not run doctests. Keep Cargo's doctests and the same instrumentation.
-cargo test "${workspace[@]}" --doc | tee "$profiles/doctests"
-unset RUSTC_WORKSPACE_WRAPPER
-# Workspace tests do not exercise all language levels, fault paths or security
-# diagnostics. Replay the language cases with Cargo's instrumented CLI as well.
+# nextest does not run doctests. Run doctests and instrumented CLI replays concurrently.
 PRPL_BIN="$(python3 -B scripts/check_core_coverage.py "$profiles" --cli)"
-PRPL_BIN="$PRPL_BIN" python3 -B scripts/run_conformance.py --differential
-python3 -B tests/hooks/test_candidate_cli.py "$PRPL_BIN"
-python3 -B tests/hooks/test_language_book.py "$PRPL_BIN"
+cargo test "${workspace[@]}" --doc >"$profiles/doctests" 2>&1 &
+pid_doc=$!
+(
+    unset RUSTC_WORKSPACE_WRAPPER
+    PRPL_BIN="$PRPL_BIN" python3 -B scripts/run_conformance.py --differential
+) &
+pid_conf=$!
+(
+    unset RUSTC_WORKSPACE_WRAPPER
+    python3 -B tests/hooks/test_candidate_cli.py "$PRPL_BIN"
+    python3 -B tests/hooks/test_language_book.py "$PRPL_BIN"
+) &
+pid_cli=$!
+cov_status=0
+wait "$pid_doc" || cov_status=$?
+cat "$profiles/doctests"
+wait "$pid_conf" || cov_status=$?
+wait "$pid_cli" || cov_status=$?
+if (( cov_status != 0 )); then exit "$cov_status"; fi
+unset RUSTC_WORKSPACE_WRAPPER
 test "$(python3 -B scripts/native_dependency.py verify)" = "$native"
 python3 -B scripts/check_core_coverage.py "$profiles"
 cp --remove-destination "$profiles/files.json" target/delivery/coverage-current.json

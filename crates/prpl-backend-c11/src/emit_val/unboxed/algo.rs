@@ -290,10 +290,10 @@ fn emit_div_call(
 
 pub(super) fn unbox_argument(ty: UTy, arg_c: &str) -> String {
     match ty {
-        UTy::Int => format!("({arg_c}.tag == PV_INT ? {arg_c}.as.i : 0)"),
-        UTy::Float => format!("({arg_c}.tag == PV_FLOAT ? {arg_c}.as.f : (double){arg_c}.as.i)"),
-        UTy::Bool => format!("pv_truthy({arg_c})"),
-        UTy::Text => format!("pv_text_view({arg_c})"),
+        UTy::Int => format!("pv_unbox_i64({arg_c})"),
+        UTy::Float => format!("pv_unbox_f64({arg_c})"),
+        UTy::Bool => format!("pv_unbox_bool({arg_c})"),
+        UTy::Text => format!("pv_unbox_text({arg_c})"),
         UTy::IntList => format!("prpl_uvec_i64_from_pv({arg_c})"),
         UTy::FloatList => format!("prpl_uvec_f64_from_pv({arg_c})"),
         UTy::BoolList => format!("prpl_uvec_bool_from_pv({arg_c})"),

@@ -13,6 +13,17 @@ test -x "$adapter"
 if command -v z3 >/dev/null && command -v cvc5 >/dev/null && command -v carcara >/dev/null; then
     "$adapter"
     python3 -B formal/smt-alethe/verify.py --require-solvers --max-seconds 5.0
+    for proof in \
+        formal/smt/01_sq8_quantization_error_bound.smt2 \
+        formal/smt/02_hypergraph_closure_monotonicity.smt2 \
+        formal/smt/03_security_triage_fail_closed.smt2 \
+        formal/smt/05_hgnn_diffusion_contraction.smt2 \
+        formal/smt/06_fuzz_loop_coverage_monotonicity.smt2 \
+        formal/smt/07_temporal_hed_vector_drift_metric.smt2 \
+        formal/smt/08_causal_cut_sensitivity_bounds.smt2; do
+        test "$(z3 "$proof" | head -n1)" = "unsat"
+    done
+    test "$(z3 formal/smt/04_similarity_non_soundness_counterexample.smt2 | head -n1)" = "sat"
 else
     toolchain_image="$(docker/toolchain-image)"
     docker image inspect "$toolchain_image" >/dev/null
@@ -20,6 +31,8 @@ else
         -v "$adapter:/solver-check:ro" "$toolchain_image" /solver-check
     docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -v "$root:/workspace:ro" "$toolchain_image" \
         python3 -B /workspace/formal/smt-alethe/verify.py --require-solvers --max-seconds 5.0
+    docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -v "$root:/workspace:ro" "$toolchain_image" \
+        bash -c 'set -euo pipefail; for p in 01_sq8_quantization_error_bound 02_hypergraph_closure_monotonicity 03_security_triage_fail_closed 05_hgnn_diffusion_contraction 06_fuzz_loop_coverage_monotonicity 07_temporal_hed_vector_drift_metric 08_causal_cut_sensitivity_bounds; do test "$(z3 "/workspace/formal/smt/${p}.smt2" | head -n1)" = "unsat"; done; test "$(z3 /workspace/formal/smt/04_similarity_non_soundness_counterexample.smt2 | head -n1)" = "sat"'
 fi
 
 python3 -B formal/ir-val/validate_refinement.py

@@ -53,14 +53,25 @@ fn field_schema(program: &Program, ty: &TypeExpr) -> Value {
         _ => return json!({}),
     };
     let mut field = json!({"type":kind});
-    if let TypeExpr::Limits { lo, hi, .. } = ty
-        && matches!(kind, "integer" | "number")
-    {
-        if let Some(value) = lo.as_ref().and_then(number) {
-            field["minimum"] = value;
-        }
-        if let Some(value) = hi.as_ref().and_then(number) {
-            field["maximum"] = value;
+    let inner = match ty {
+        TypeExpr::Optional(inner) => inner.as_ref(),
+        other => other,
+    };
+    if let TypeExpr::Limits { lo, hi, .. } = inner {
+        if matches!(kind, "integer" | "number") {
+            if let Some(value) = lo.as_ref().and_then(number) {
+                field["minimum"] = value;
+            }
+            if let Some(value) = hi.as_ref().and_then(number) {
+                field["maximum"] = value;
+            }
+        } else if kind == "string" {
+            if let Some(value) = lo.as_ref().and_then(number) {
+                field["minLength"] = value;
+            }
+            if let Some(value) = hi.as_ref().and_then(number) {
+                field["maxLength"] = value;
+            }
         }
     }
     if matches!(ty, TypeExpr::Optional(_)) {

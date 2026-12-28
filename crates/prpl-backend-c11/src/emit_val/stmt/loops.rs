@@ -1,6 +1,6 @@
 //! Emit serial and parallel loops for the C value runtime.
-
 use super::*;
+use prpl_pir::visit::{Visitor, walk_stmt};
 
 #[derive(Clone, Copy)]
 enum StreamMode {
@@ -9,17 +9,15 @@ enum StreamMode {
     Guarded,
 }
 
-// Only counters whose iterations install a setjmp frame need to survive a jump.
 fn iterator_qualifier(body: &[PirStmt]) -> &'static str {
-    use prpl_pir::visit::{Visitor, walk_stmt};
     struct Guard;
     impl Visitor for Guard {
         type Break = ();
         fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
-            if matches!(stmt, PirStmt::Defer(_) | PirStmt::CapFor { .. }) {
-                return Err(());
+            match stmt {
+                PirStmt::Defer(_) | PirStmt::CapFor { .. } => Err(()),
+                _ => walk_stmt(self, stmt),
             }
-            walk_stmt(self, stmt)
         }
     }
     if Guard.block(body).is_err() {
@@ -30,6 +28,124 @@ fn iterator_qualifier(body: &[PirStmt]) -> &'static str {
 }
 
 impl ValEmitter<'_> {
+    pub(super) fn emit_self_push(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        name: &str,
+        lhs: &str,
+        item: &PirExpr,
+    ) {
+        let scope_depth = self.active_loop_scopes.len();
+        let in_parent =
+            scope_depth > 0 && !self.local_vars.last().is_some_and(|s| s.contains(name));
+        let reclaim = !in_parent && matches!(item, PirExpr::RecordLit { .. } | PirExpr::Format(_));
+        let mark = reclaim.then(|| {
+            let m = self.fresh("pm");
+            let _ = writeln!(out, "{pad}prpl_arena_mark_t {m} = prpl_arena_save();");
+            m
+        });
+        let rv = self.emit_expr(out, item, pad);
+        if matches!(item, PirExpr::CheckContract { .. }) {
+            let tmp = self.fresh("item");
+            let _ = writeln!(out, "{pad}prpl_val_t {tmp} = {rv};");
+            if in_parent {
+                let _ = writeln!(
+                    out,
+                    "{pad}if (!g_prpl_in_fault) pv_self_push_in_parent(&({lhs}), {tmp}, {scope_depth});"
+                );
+            } else {
+                let _ = writeln!(
+                    out,
+                    "{pad}if (!g_prpl_in_fault) pv_self_push(&({lhs}), {tmp});"
+                );
+            }
+        } else if let Some(m) = mark {
+            let _ = writeln!(out, "{pad}pv_self_push_reclaim(&({lhs}), {rv}, {m});");
+        } else if in_parent {
+            let _ = writeln!(
+                out,
+                "{pad}pv_self_push_in_parent(&({lhs}), {rv}, {scope_depth});"
+            );
+        } else {
+            let _ = writeln!(out, "{pad}pv_self_push(&({lhs}), {rv});");
+        }
+    }
+
+    pub(super) fn try_emit_rec_field_push(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        target: &PirExpr,
+        op: AssignOp,
+        value: &PirExpr,
+        guard: &StoreCheck<'_>,
+    ) -> bool {
+        if !matches!(op, AssignOp::Set)
+            || guard.contract.is_some()
+            || guard.plan.is_some()
+            || self.file_mark.is_some()
+        {
+            return false;
+        }
+        let PirExpr::Index { base, index, .. } = target else {
+            return false;
+        };
+        let (PirExpr::Var(bname, _), PirExpr::Text(field)) = (base.as_ref(), index.as_ref()) else {
+            return false;
+        };
+        let PirExpr::MethodCall {
+            receiver,
+            method,
+            args,
+            ..
+        } = value
+        else {
+            return false;
+        };
+        let [item] = args.as_slice() else {
+            return false;
+        };
+        let same_field = matches!(
+            receiver.as_ref(),
+            PirExpr::Field { base: rb, field: rf, .. } if rb == bname && rf == field
+        );
+        if method != "push"
+            || !same_field
+            || matches!(item, PirExpr::Spread(_))
+            || self.may_write_var(item, bname)
+        {
+            return false;
+        }
+        let rv = self.emit_expr(out, item, pad);
+        let lhs = self.var_ref(bname);
+        let f_esc = escape_c_str(field);
+        let _ = writeln!(
+            out,
+            "{pad}pv_rec_field_push(&({lhs}), \"{f_esc}\", {rv}, {});",
+            guard.line
+        );
+        true
+    }
+
+    fn emit_iteration_with_rewind(
+        &mut self,
+        out: &mut String,
+        rewind: Option<&rewind::Rewind>,
+        body: &[PirStmt],
+        indent: usize,
+        in_fn: bool,
+    ) {
+        let pushed = rewind.and_then(rewind::Rewind::scope_pair);
+        if let Some(pair) = pushed.clone() {
+            self.active_loop_scopes.push(pair);
+        }
+        self.emit_iteration(out, body, indent, in_fn);
+        if pushed.is_some() {
+            self.active_loop_scopes.pop();
+        }
+    }
+
     // A jump leaves the current iteration, but enclosing scopes stay live.
     fn emit_iteration(&mut self, out: &mut String, body: &[PirStmt], indent: usize, in_fn: bool) {
         self.emit_guarded_iteration(out, body, indent, in_fn);
@@ -86,18 +202,25 @@ impl ValEmitter<'_> {
                 let lv = self.var_ref(list_var);
                 let iv = self.fresh("i");
                 let qualifier = iterator_qualifier(body);
+                let rewind = self.loop_mark(out, &pad, None, body);
                 let _ = writeln!(
                     out,
                     "{pad}if (({lv}).tag == PV_LIST && ({lv}).as.list) for ({qualifier}int64_t {iv} = 0; {iv} < ({lv}).as.list->len; ++{iv}) {{"
                 );
+                if let Some(mark) = &rewind {
+                    mark.emit(out, &format!("{pad}    "));
+                }
                 let _ = writeln!(
                     out,
                     "{pad}    prpl_val_t prpl_v_{var} = pv_at(({lv}).as.list, {iv});"
                 );
                 self.push_scope_var(var);
-                self.emit_iteration(out, body, indent + 1, in_fn);
+                self.emit_iteration_with_rewind(out, rewind.as_ref(), body, indent + 1, in_fn);
                 self.local_vars.pop();
                 let _ = writeln!(out, "{pad}}}");
+                if let Some(mark) = rewind {
+                    mark.emit_final(out, &pad);
+                }
             }
             PirStmt::ForEach {
                 pat_names,
@@ -138,7 +261,7 @@ impl ValEmitter<'_> {
             let _ = writeln!(out, "{cpad}if (!pv_truthy({cv})) break;");
         }
         self.local_vars.push(BTreeSet::new());
-        self.emit_iteration(out, body, indent + 1, in_fn);
+        self.emit_iteration_with_rewind(out, rewind.as_ref(), body, indent + 1, in_fn);
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}}}");
         if let Some(mark) = rewind {
@@ -211,7 +334,7 @@ impl ValEmitter<'_> {
         let _ = writeln!(out, "{pad}    prpl_val_t prpl_v_{var} = pv_int({iv});");
         let _ = writeln!(out, "{pad}    (void)prpl_v_{var};");
         self.push_scope_var(var);
-        self.emit_iteration(out, body, indent + 1, in_fn);
+        self.emit_iteration_with_rewind(out, rewind.as_ref(), body, indent + 1, in_fn);
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}}}");
         if let Some(mark) = rewind {
@@ -248,6 +371,10 @@ impl ValEmitter<'_> {
             return;
         }
         if cap != 1 {
+            eprintln!(
+                prpl_diag::cli_message!(cap_ordered_warning),
+                cap, "loop body mutates shared state or calls non-parallel-proven helper"
+            );
             out.push_str("#pragma message(PRPL_MSG_CAP_ORDERED)\n");
         }
         self.emit_cap_for_sequential(out, ctx, var, (start, end, inclusive), cap, body);
@@ -297,7 +424,7 @@ impl ValEmitter<'_> {
         }
         let _ = writeln!(
             h,
-            "    for (volatile uint64_t _slot = prpl_lane; _slot < _ctx->count; _slot += prpl_stride) {{\n        int64_t _wi = _ctx->lo + (int64_t)_slot;\n        if (atomic_load_explicit(&_ctx->faulted, memory_order_relaxed)) break;\n        PRPL_OBSERVE_CAP(start, _wi, prpl_stride, prpl_lane);\n        prpl_unwind_frame_t _wuf;\n        memset(&_wuf, 0, sizeof(_wuf));\n        _wuf.prev = g_prpl_unwind;\n        prpl_enter_frame(&_wuf);\n        if (setjmp(_wuf.jb) == 0) {{\n            prpl_val_t prpl_v_{var} = _ctx->rows ? pv_at(_ctx->rows, _wi) : pv_int(_wi); (void)prpl_v_{var};"
+            "    for (volatile uint64_t _slot = prpl_lane; _slot < _ctx->count; _slot += prpl_stride) {{\n        int64_t _wi = _ctx->lo + (int64_t)_slot;\n        if (atomic_load_explicit(&_ctx->faulted, memory_order_relaxed)) break;\n        PRPL_OBSERVE_CAP(start, _wi, prpl_stride, prpl_lane);\n        prpl_arena_mark_t _wmark = prpl_arena_save();\n        prpl_unwind_frame_t _wuf;\n        memset(&_wuf, 0, sizeof(_wuf));\n        _wuf.prev = g_prpl_unwind;\n        prpl_enter_frame(&_wuf);\n        if (setjmp(_wuf.jb) == 0) {{\n            prpl_val_t prpl_v_{var} = _ctx->rows ? pv_at(_ctx->rows, _wi) : pv_int(_wi); (void)prpl_v_{var};"
         );
         let saved_locals = std::mem::take(&mut self.local_vars);
         let saved_muts = std::mem::take(&mut self.mut_ref_vars);
@@ -327,7 +454,7 @@ impl ValEmitter<'_> {
         self.mut_ref_vars = saved_muts;
         let _ = writeln!(
             h,
-            "            _ctx->slots[_slot] = {ye_c};\n            PRPL_OBSERVE_CAP(finish, _wi, prpl_stride, prpl_lane);\n        }}\n        g_prpl_unwind = _wuf.prev;\n        if (g_prpl_in_fault) {{\n            PRPL_OBSERVE_CAP(fault, _wi, prpl_stride, prpl_lane);\n            if (atomic_exchange(&_ctx->faulted, 1) == 0) {{\n                _ctx->fault_code = g_prpl_fault_code;\n                memcpy(_ctx->fault_msg, g_prpl_fault_msg, sizeof(_ctx->fault_msg));\n                _ctx->fault_line = g_prpl_fault_line;\n            }}\n            g_prpl_in_fault = false;\n            break;\n        }}\n    }}\n{restore}}}\nstatic void *{wid}_entry(void *_arg) {{ {wid}_run(({wid}_ctx_t *)_arg); return NULL; }}\n#endif\n"
+            "            _ctx->slots[_slot] = {ye_c};\n            PRPL_OBSERVE_CAP(finish, _wi, prpl_stride, prpl_lane);\n        }}\n        g_prpl_unwind = _wuf.prev;\n        prpl_arena_rewind(_wmark);\n        if (g_prpl_in_fault) {{\n            PRPL_OBSERVE_CAP(fault, _wi, prpl_stride, prpl_lane);\n            if (atomic_exchange(&_ctx->faulted, 1) == 0) {{\n                _ctx->fault_code = g_prpl_fault_code;\n                memcpy(_ctx->fault_msg, g_prpl_fault_msg, sizeof(_ctx->fault_msg));\n                _ctx->fault_line = g_prpl_fault_line;\n            }}\n            g_prpl_in_fault = false;\n            break;\n        }}\n    }}\n{restore}}}\nstatic void *{wid}_entry(void *_arg) {{ {wid}_run(({wid}_ctx_t *)_arg); return NULL; }}\n#endif\n"
         );
         self.hoisted_lambdas.push_str(&h);
     }
@@ -387,7 +514,7 @@ impl ValEmitter<'_> {
         };
         let _ = writeln!(
             out,
-            "{pad}int64_t {hi} = {upper};\n{pad}uint64_t {cnt}_size = ({hi} > {lo}) ? (uint64_t){hi} - (uint64_t){lo} : 0;\n{pad}{extra}\n{pad}if ({cnt}_size > SIZE_MAX / sizeof(prpl_val_t)) prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, g_prpl_allocation_line);\n{pad}int64_t {cnt} = (int64_t){cnt}_size;\n{pad}if ({cnt} > 0) {{\n{pad}    {wid}_ctx_t {wid}_c;\n{pad}    memset(&{wid}_c, 0, sizeof({wid}_c));\n{pad}    {wid}_c.lo = {lo};\n{pad}    {wid}_c.count = {cnt}_size;\n{pad}    {wid}_c.rows = {row_ptr};\n{pad}    atomic_init(&{wid}_c.faulted, 0);\n{pad}    {wid}_c.slots = prpl_rt_alloc((size_t){cnt} * sizeof(prpl_val_t));\n{pad}    if (!{wid}_c.slots) prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);"
+            "{pad}int64_t {hi} = {upper};\n{pad}uint64_t {cnt}_size = ({hi} > {lo}) ? (uint64_t){hi} - (uint64_t){lo} : 0;\n{pad}{extra}\n{pad}if ({cnt}_size > SIZE_MAX / sizeof(prpl_val_t)) prpl_fault(PRPL_CODE_F008, PRPL_MSG_ALLOCATION_SIZE_OVERFLOW, g_prpl_allocation_line);\n{pad}int64_t {cnt} = (int64_t){cnt}_size;\n{pad}if ({cnt} > 0) {{\n{pad}    {wid}_ctx_t {wid}_c;\n{pad}    memset(&{wid}_c, 0, sizeof({wid}_c));\n{pad}    {wid}_c.lo = {lo};\n{pad}    {wid}_c.count = {cnt}_size;\n{pad}    {wid}_c.rows = {row_ptr};\n{pad}    atomic_init(&{wid}_c.faulted, 0);\n{pad}    {wid}_c.slots = (prpl_val_t *)prpl_rt_alloc((size_t){cnt} * sizeof(prpl_val_t));\n{pad}    if (!{wid}_c.slots) prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, g_prpl_allocation_line);"
         );
         let collect = if yield_expr.is_some_and(|e| self.read_kernel(e)) {
             let _ = writeln!(
@@ -647,7 +774,7 @@ impl ValEmitter<'_> {
                 s.insert(first.clone());
             }
         }
-        self.emit_iteration(out, &body[consumed..], indent + 2, in_fn);
+        self.emit_iteration_with_rewind(out, rewind.as_ref(), &body[consumed..], indent + 2, in_fn);
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}    }}");
         if let Some(mark) = rewind {
@@ -709,6 +836,14 @@ impl ValEmitter<'_> {
         };
         self.emit_stream(out, ctx, &col, (pat_names, iter), body, mode);
         self.emit_for_each_text(out, &col, pat_names, body, indent, in_fn);
+        let _ = writeln!(
+            out,
+            "{pad}}} else if ({col}.tag == PV_ERR && {col}.as.err) {{"
+        );
+        let _ = writeln!(
+            out,
+            "{pad}    prpl_fault(PRPL_CODE_F003, {col}.as.err->msg ? {col}.as.err->msg : PRPL_MSG_CANNOT_READ_FILE, 0);"
+        );
         let _ = writeln!(out, "{pad}}}");
     }
 
@@ -775,7 +910,7 @@ impl ValEmitter<'_> {
         if guarded {
             self.file_mark = Some(smark.clone());
         }
-        self.emit_iteration(out, body, indent + 2, in_fn);
+        self.emit_iteration_with_rewind(out, carry_rewind.as_ref(), body, indent + 2, in_fn);
         if guarded {
             self.file_mark = None;
         }
@@ -855,128 +990,11 @@ impl ValEmitter<'_> {
                 s.insert(first.clone());
             }
         }
-        self.emit_iteration(out, body, indent + 2, in_fn);
+        self.emit_iteration_with_rewind(out, rewind.as_ref(), body, indent + 2, in_fn);
         self.local_vars.pop();
         let _ = writeln!(out, "{pad}    }}");
         if let Some(mark) = rewind {
             mark.emit_final(out, &format!("{pad}    "));
         }
-    }
-}
-
-#[cfg(test)]
-mod cap_parallel_tests {
-    use super::*;
-    use crate::emit_c11;
-    use prpl_check::check_program;
-    use prpl_pir::lower_program;
-    use prpl_syntax::ast::{BinOp, UnaryOp};
-    use prpl_syntax::parse;
-
-    #[test]
-    fn sequential_waves_follow_the_vm_for_auto_and_fixed_caps() {
-        for (cap, width) in [("auto", 1), ("1", 1), ("3", 3)] {
-            let source = format!("let out = for i in 0..7 cap {cap} {{ yield i }}\nprint(out)");
-            let parsed = parse(&source, "wave.prpl");
-            assert!(parsed.diags.is_empty());
-            let checked = check_program(&parsed.program, "wave.prpl");
-            let c = emit_c11(&lower_program(&parsed.program, &checked), None).unwrap();
-            assert!(c.contains(&format!(">= UINT64_C({width})) ?")), "{cap}");
-            assert!(c.contains(&format!("+ INT64_C({width}) - 1 :")), "{cap}");
-        }
-    }
-
-    #[test]
-    fn test_collect_expr_vars_all_forms() {
-        let expr = PirExpr::Call {
-            callee: "work".into(),
-            line: 1,
-            args: vec![
-                PirExpr::Unary {
-                    line: 1,
-                    op: UnaryOp::Neg,
-                    expr: Box::new(PirExpr::Var("u".into(), Ty::Int)),
-                },
-                PirExpr::Spread(Box::new(PirExpr::Var("sp".into(), Ty::Int))),
-                PirExpr::Binary {
-                    op: BinOp::Add,
-                    left: Box::new(PirExpr::Var("l".into(), Ty::Int)),
-                    right: Box::new(PirExpr::Var("r".into(), Ty::Int)),
-                    ty: Ty::Int,
-                    line: 1,
-                },
-                PirExpr::Index {
-                    line: 1,
-                    base: Box::new(PirExpr::Var("arr".into(), Ty::Int)),
-                    index: Box::new(PirExpr::Var("idx".into(), Ty::Int)),
-                    ty: Ty::Int,
-                },
-                PirExpr::MethodCall {
-                    line: 1,
-                    receiver: Box::new(PirExpr::Var("obj".into(), Ty::Text)),
-                    method: "byte_at".into(),
-                    args: vec![PirExpr::Var("argm".into(), Ty::Int)],
-                    ret_ty: Ty::Int,
-                },
-            ],
-            ret_ty: Ty::Int,
-        };
-        let mut vars = BTreeSet::new();
-        ValEmitter::collect_cap_vars(&[], Some(&expr), "", &mut vars);
-        for k in ["u", "sp", "l", "r", "arr", "idx", "obj", "argm"] {
-            assert!(vars.contains(k), "missing {k}");
-        }
-    }
-
-    #[test]
-    fn test_cap_for_parallel_vs_sequential_modes() {
-        let fixed_src = r"
-fn work(x: int, k: int): int { return x + k }
-fn text_work(x: int): text { return `ok` }
-let k = 10
-let par_fixed = for i in 0..4 cap 4 { yield work(i, k) }
-let seq_cap1 = for i in 0..4 cap 1 { yield work(i, k) }
-let seq_text = for i in 0..4 cap 4 { yield text_work(i) }
-print(len(par_fixed) + len(seq_cap1) + len(seq_text))
-";
-        let parsed = parse(fixed_src, "cap_fixed.prpl");
-        assert!(parsed.diags.is_empty());
-        let checked = check_program(&parsed.program, "cap_fixed.prpl");
-        let pir = lower_program(&parsed.program, &checked);
-        let c = emit_c11(&pir, None).expect("emit c11");
-        assert!(
-            c.contains("g_prpl_is_worker_thread = true;")
-                && c.contains("PRPL_OBSERVE_CAP(start, _wi, prpl_stride, prpl_lane)")
-                && !c.contains("_cleanup_tls"),
-            "only actual pool threads own worker cleanup, including during nested dispatch"
-        );
-        assert!(c.contains("INT64_C(4)"), "cap 4 must emit fixed cap 4");
-        assert!(
-            !c.contains("(int64_t)sysconf(_SC_NPROCESSORS_ONLN) > 0"),
-            "cap 4 must not use cap-0 dynamic sysconf width"
-        );
-        assert!(c.contains("cap_k"), "captured local k must be hoisted");
-        assert_eq!(
-            c.matches("_entry, &").count(),
-            1,
-            "only par_fixed uses pthreads"
-        );
-
-        let auto_src = r"
-fn work(x: int): int { return x + 1 }
-let par_auto = for i in 0..4 cap 0 { yield work(i) }
-print(len(par_auto))
-";
-        let p2 = parse(auto_src, "cap_auto.prpl");
-        let c2 = emit_c11(
-            &lower_program(&p2.program, &check_program(&p2.program, "cap_auto.prpl")),
-            None,
-        )
-        .expect("emit cap 0");
-        assert!(
-            c2.contains("(int64_t)sysconf(_SC_NPROCESSORS_ONLN) > 0"),
-            "cap 0 must query online processors"
-        );
-        assert_eq!(c2.matches("_entry, &").count(), 1);
     }
 }

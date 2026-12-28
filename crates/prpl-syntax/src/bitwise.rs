@@ -19,6 +19,8 @@ pub enum Width {
     Quad,
     /// Two hundred and fifty-six bits.
     Oct,
+    /// Five hundred and twelve bits.
+    Hex,
     /// The destination machine's pointer width.
     Pointer,
 }
@@ -33,6 +35,7 @@ impl Width {
             Self::Double => 63,
             Self::Quad => 127,
             Self::Oct => 255,
+            Self::Hex => 511,
             Self::Pointer => usize::BITS as i64 - 1,
         }
     }
@@ -66,14 +69,14 @@ impl IntFormat {
     pub const fn needs_word(self) -> bool {
         matches!(
             self.width,
-            Width::Double | Width::Quad | Width::Oct | Width::Pointer
+            Width::Double | Width::Quad | Width::Oct | Width::Hex | Width::Pointer
         )
     }
 
     /// Resolve a scalar name. Plain int and i64 use the signed fast path.
     pub fn named(name: &str) -> Option<Self> {
         use prpl_constants::types::{
-            I8, I16, I32, I128, I256, ISIZE, U8, U16, U32, U64, U128, U256, USIZE,
+            I8, I16, I32, I128, I256, I512, ISIZE, U8, U16, U32, U64, U128, U256, U512, USIZE,
         };
         let width = match name {
             I8 | U8 => Width::Byte,
@@ -82,12 +85,13 @@ impl IntFormat {
             U64 => Width::Double,
             I128 | U128 => Width::Quad,
             I256 | U256 => Width::Oct,
+            I512 | U512 => Width::Hex,
             ISIZE | USIZE => Width::Pointer,
             _ => return None,
         };
         Some(Self {
             width,
-            signed: matches!(name, I8 | I16 | I32 | I128 | I256 | ISIZE),
+            signed: matches!(name, I8 | I16 | I32 | I128 | I256 | I512 | ISIZE),
         })
     }
 
@@ -260,6 +264,7 @@ impl BitOp {
             31 => native::SHIFT_COUNT_32,
             127 => native::SHIFT_COUNT_128,
             255 => native::SHIFT_COUNT_256,
+            511 => native::SHIFT_COUNT_512,
             _ => native::SHIFT_COUNT,
         }
     }

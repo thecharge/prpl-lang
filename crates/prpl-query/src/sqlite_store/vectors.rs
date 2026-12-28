@@ -1,0 +1,365 @@
+//! SQ8 vector sidecar persistence, Type-1/2/3 clone search, supply-chain summary,
+//! and fail-closed triage queries (`HyperVec`, Alpha 8.7 Section 18).
+
+use super::{SqliteHyperGraph, sqlite_to_io};
+use crate::vector_embed::{NodeVectorRecord, bytes_to_sq8, cosine_sq8, sq8_to_bytes};
+use prpl_constants::graph::{
+    EDGE_IDX_C11_SINK, EDGE_IDX_EXT_DEP, HYPERVEC_DIM, VEC_KIND_FN_STRUCT,
+};
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::io;
+
+/// Clone cluster returned by `prpl graph clones`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CloneCluster {
+    /// Clone kind (`type1`, `type2`, or `type3`).
+    pub kind: String,
+    /// Similarity score (`1.0` for exact Type-1/Type-2, SQ8 cosine for Type-3).
+    pub similarity: f32,
+    /// Shared hash or anchor identifier.
+    pub signature: String,
+    /// Member function/declaration keys in the cluster.
+    pub members: Vec<String>,
+}
+
+/// Supply-chain summary returned by `prpl graph supply-chain`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SupplyChainReport {
+    /// External packages parsed from `Cargo.lock`.
+    pub external_crates: usize,
+    /// Distinct C11 native boundary files containing memory/FFI/process sinks.
+    pub c11_sink_files: usize,
+    /// Total C11 sink edges indexed across `runtime/c11` and `c_src`.
+    pub c11_sink_edges: usize,
+    /// Top C11 sink files ordered by sink count descending.
+    pub top_c11_files: Vec<(String, usize)>,
+}
+
+/// Fail-closed triage entry returned by `prpl graph triage`.
+///
+/// Confirmed exact violations always receive priority in `[2.5, 3.5]`; heuristic vector
+/// candidates receive priority in `[1.0, 2.0]` (strictly dominated per Proof 03).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TriageEntry {
+    /// Priority score (`[2.5, 3.5]` exact violation, `[1.0, 2.0]` vector heuristic).
+    pub priority: f32,
+    /// Source category (`exact_gate` or `vector_triage`).
+    pub source: String,
+    /// Rule or signal name.
+    pub rule: String,
+    /// Subject node key or file path.
+    pub subject: String,
+    /// Human-readable diagnostic or similarity detail.
+    pub detail: String,
+}
+
+impl SqliteHyperGraph {
+    /// Upsert a batch of SQ8 `node_vectors` rows inside one `SQLite` transaction.
+    pub fn flush_vectors(&mut self, vectors: &[NodeVectorRecord]) -> io::Result<()> {
+        if vectors.is_empty() {
+            return Ok(());
+        }
+        let tx = self.conn.transaction().map_err(sqlite_to_io)?;
+        {
+            let mut ins_node = tx
+                .prepare_cached("INSERT OR IGNORE INTO nodes(id, key) VALUES(?1, ?2)")
+                .map_err(sqlite_to_io)?;
+            let mut upsert = tx
+                .prepare_cached(
+                    "INSERT OR REPLACE INTO node_vectors(node_id, vec_kind, dim, qvec, body_t2_hash) \
+                     VALUES((SELECT id FROM nodes WHERE key = ?1), ?2, ?3, ?4, ?5)",
+                )
+                .map_err(sqlite_to_io)?;
+            for rec in vectors {
+                let id = prpl_stdlib::iso::uuid_v7();
+                ins_node
+                    .execute(params![id, rec.node_key.as_bytes()])
+                    .map_err(sqlite_to_io)?;
+                let qbytes = sq8_to_bytes(&rec.qvec);
+                upsert
+                    .execute(params![
+                        rec.node_key.as_bytes(),
+                        rec.vec_kind,
+                        i64::try_from(HYPERVEC_DIM).unwrap_or(64),
+                        qbytes.as_slice(),
+                        rec.body_t2_hash
+                    ])
+                    .map_err(sqlite_to_io)?;
+            }
+        }
+        tx.commit().map_err(sqlite_to_io)
+    }
+
+    /// Remove `node_vectors` rows belonging to functions in a modified or deleted file.
+    pub fn delete_file_vectors(&self, rel_path: &str) -> rusqlite::Result<usize> {
+        let prefix = format!("fn:{rel_path}::%");
+        self.conn.execute(
+            "DELETE FROM node_vectors WHERE node_id IN \
+             (SELECT id FROM nodes WHERE CAST(key AS TEXT) LIKE ?1)",
+            params![prefix],
+        )
+    }
+
+    /// Count total persisted SQ8 vectors in `node_vectors`.
+    pub fn vector_count(&self) -> rusqlite::Result<u64> {
+        let n: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM node_vectors", [], |r| r.get(0))?;
+        Ok(u64::try_from(n).unwrap_or(0))
+    }
+
+    /// Find Type-2 (exact alpha-normalized token hash) clone clusters.
+    pub fn query_type2_clones(&self, limit: usize) -> io::Result<Vec<CloneCluster>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT v.body_t2_hash, CAST(n.key AS TEXT) \
+                 FROM node_vectors v \
+                 JOIN nodes n ON n.id = v.node_id \
+                 WHERE v.vec_kind = ?1 AND v.body_t2_hash != '' \
+                 ORDER BY v.body_t2_hash, n.key",
+            )
+            .map_err(sqlite_to_io)?;
+        let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let rows = stmt
+            .query_map(params![VEC_KIND_FN_STRUCT], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(sqlite_to_io)?;
+        for row in rows {
+            let (hash, key) = row.map_err(sqlite_to_io)?;
+            groups.entry(hash).or_default().push(key);
+        }
+        let mut out: Vec<CloneCluster> = groups
+            .into_iter()
+            .filter(|(_, members)| members.len() >= 2)
+            .map(|(sig, members)| CloneCluster {
+                kind: "type2".to_string(),
+                similarity: 1.0,
+                signature: sig[..sig.len().min(16)].to_string(),
+                members,
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            b.members
+                .len()
+                .cmp(&a.members.len())
+                .then(a.signature.cmp(&b.signature))
+        });
+        out.truncate(limit);
+        Ok(out)
+    }
+
+    /// Find Type-3 near-duplicate pairs using 64-dim SQ8 cosine similarity.
+    pub fn query_type3_clones(&self, min_sim: f32, limit: usize) -> io::Result<Vec<CloneCluster>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT CAST(n.key AS TEXT), v.qvec, v.body_t2_hash \
+                 FROM node_vectors v \
+                 JOIN nodes n ON n.id = v.node_id \
+                 WHERE v.vec_kind = ?1 \
+                 ORDER BY n.key",
+            )
+            .map_err(sqlite_to_io)?;
+        let rows = stmt
+            .query_map(params![VEC_KIND_FN_STRUCT], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(sqlite_to_io)?;
+        let mut items = Vec::new();
+        for row in rows {
+            let (key, blob, hash) = row.map_err(sqlite_to_io)?;
+            if let Some(q) = bytes_to_sq8(&blob) {
+                items.push((key, q, hash));
+            }
+        }
+        let mut clusters = Vec::new();
+        let cap = items.len().min(2000);
+        for i in 0..cap {
+            for j in (i + 1)..cap {
+                if items[i].2 == items[j].2 {
+                    continue;
+                }
+                let sim = cosine_sq8(&items[i].1, &items[j].1);
+                if sim >= min_sim {
+                    clusters.push(CloneCluster {
+                        kind: "type3".to_string(),
+                        similarity: (sim * 10_000.0).round() / 10_000.0,
+                        signature: format!("cos:{sim:.4}"),
+                        members: vec![items[i].0.clone(), items[j].0.clone()],
+                    });
+                    if clusters.len() >= limit * 4 {
+                        break;
+                    }
+                }
+            }
+            if clusters.len() >= limit * 4 {
+                break;
+            }
+        }
+        clusters.sort_by(|a, b| {
+            b.similarity
+                .total_cmp(&a.similarity)
+                .then_with(|| a.members.cmp(&b.members))
+        });
+        clusters.truncate(limit);
+        Ok(clusters)
+    }
+
+    /// Summarize external `Cargo.lock` dependencies and C11 boundary sinks (`18.3`).
+    pub fn query_supply_chain(&self) -> io::Result<SupplyChainReport> {
+        let ext_count: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM incidence i JOIN nodes n ON n.id = i.node_id \
+                 WHERE i.position = 0 AND n.key = ?1",
+                params![EDGE_IDX_EXT_DEP.as_bytes()],
+                |r| r.get(0),
+            )
+            .map_err(sqlite_to_io)?;
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT CAST(n1.key AS TEXT), COUNT(*) \
+                 FROM edges e \
+                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
+                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = ?1 \
+                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1 \
+                 JOIN nodes n1 ON n1.id = i1.node_id \
+                 GROUP BY n1.key ORDER BY COUNT(*) DESC, n1.key ASC",
+            )
+            .map_err(sqlite_to_io)?;
+        let rows = stmt
+            .query_map(params![EDGE_IDX_C11_SINK.as_bytes()], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+            })
+            .map_err(sqlite_to_io)?;
+        let mut by_file = Vec::new();
+        let mut total_sinks = 0usize;
+        for row in rows {
+            let (fkey, cnt) = row.map_err(sqlite_to_io)?;
+            let c = usize::try_from(cnt).unwrap_or(0);
+            total_sinks += c;
+            by_file.push((fkey.strip_prefix("file:").unwrap_or(&fkey).to_string(), c));
+        }
+        let sink_files = by_file.len();
+        by_file.truncate(15);
+        Ok(SupplyChainReport {
+            external_crates: usize::try_from(ext_count).unwrap_or(0),
+            c11_sink_files: sink_files,
+            c11_sink_edges: total_sinks,
+            top_c11_files: by_file,
+        })
+    }
+
+    /// Produce fail-closed triage entries (`18.5`, Proof 03):
+    /// exact quality-gate violations receive priority `3.0` (`[2.5, 3.5]`), strictly
+    /// dominating heuristic vector clone and C11-sink candidates (`[1.0, 2.0]`).
+    pub fn query_fail_closed_triage(
+        &self,
+        root: &std::path::Path,
+        compiler_digest: &str,
+        limit: usize,
+    ) -> io::Result<Vec<TriageEntry>> {
+        let gate_report = crate::repo_index::run_quality_gates(self, root, compiler_digest)?;
+        let mut entries = Vec::new();
+        for v in gate_report.violations {
+            entries.push(TriageEntry {
+                priority: 3.0,
+                source: "exact_gate".to_string(),
+                rule: v.rule,
+                subject: v.subject,
+                detail: v.detail,
+            });
+        }
+        for (target, branch) in self.query_fuzz_crashes()? {
+            entries.push(TriageEntry {
+                priority: 3.2,
+                source: "exact_gate".to_string(),
+                rule: "fuzz_crash".to_string(),
+                subject: target,
+                detail: format!("confirmed crash on {branch}"),
+            });
+        }
+        for adv in crate::repo_index::collect_heuristic_fn_advisories(self, root)?
+            .into_iter()
+            .take(limit.min(10))
+        {
+            entries.push(TriageEntry {
+                priority: 1.5,
+                source: "vector_triage".to_string(),
+                rule: adv.rule,
+                subject: adv.subject,
+                detail: adv.detail,
+            });
+        }
+        let clones =
+            self.query_type3_clones(prpl_constants::graph::DEFAULT_CLONE_MIN_SIM, limit.min(15))?;
+        for cl in clones {
+            let p = 1.0 + cl.similarity.clamp(0.0, 1.0);
+            entries.push(TriageEntry {
+                priority: (p * 1000.0).round() / 1000.0,
+                source: "vector_triage".to_string(),
+                rule: "clone_candidate".to_string(),
+                subject: cl.members.join(" <-> "),
+                detail: format!("type3 cosine={:.4}", cl.similarity),
+            });
+        }
+        let sc = self.query_supply_chain()?;
+        for (file, count) in sc.top_c11_files.into_iter().take(limit.min(10)) {
+            #[allow(clippy::cast_precision_loss)]
+            let norm = ((count as f32) / 50.0).clamp(0.0, 1.0);
+            let p = 1.0 + norm;
+            entries.push(TriageEntry {
+                priority: (p * 1000.0).round() / 1000.0,
+                source: "vector_triage".to_string(),
+                rule: "c11_sink_density".to_string(),
+                subject: file,
+                detail: format!("{count} C11 boundary sinks"),
+            });
+        }
+        entries.sort_by(|a, b| {
+            b.priority
+                .total_cmp(&a.priority)
+                .then_with(|| a.source.cmp(&b.source))
+                .then_with(|| a.subject.cmp(&b.subject))
+        });
+        entries.truncate(limit.max(1));
+        Ok(entries)
+    }
+
+    /// Return all confirmed `run:fuzz_trace` crash `(target, branch)` pairs (`18.7`).
+    pub fn query_fuzz_crashes(&self) -> io::Result<Vec<(String, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT CAST(n1.key AS TEXT), CAST(n3.key AS TEXT) \
+                 FROM edges e \
+                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
+                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = ?1 \
+                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1 \
+                 JOIN nodes n1 ON n1.id = i1.node_id \
+                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2 \
+                 JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = X'7374617475733a6372617368' \
+                 JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3 \
+                 JOIN nodes n3 ON n3.id = i3.node_id \
+                 ORDER BY e.id DESC",
+            )
+            .map_err(sqlite_to_io)?;
+        let rows = stmt
+            .query_map(
+                params![prpl_constants::graph::EDGE_RUN_FUZZ_TRACE.as_bytes()],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )
+            .map_err(sqlite_to_io)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(sqlite_to_io)
+    }
+}

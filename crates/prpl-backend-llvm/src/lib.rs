@@ -242,10 +242,16 @@ pub fn compile_wasm_via_llvm(
             .arg("-target")
             .arg(target.zig_target())
             .arg("-std=c11")
-            .arg("-O2")
+            .arg("-Os")
+            .arg("-ffp-contract=off")
             .arg("-ffunction-sections")
             .arg("-fdata-sections")
             .arg("-Wl,--gc-sections")
+            .arg("-Wl,--strip-all")
+            .arg(format!(
+                "-ffile-prefix-map={}=/prpl",
+                c_path.parent().unwrap_or_else(|| Path::new(".")).display()
+            ))
             .arg("-DPRPL_MEM_BACKEND_TREE=1");
         if target == WasmTarget::BrowserUnknown || !caps.has_fs() {
             cmd.arg("-DPRPL_WASM_NO_FS=1");
@@ -361,7 +367,11 @@ impl LlvmOptConfig {
 
     /// Compiler flags used for the native binary and its isolated benchmark kernels.
     pub fn native_flags(&self) -> Vec<String> {
-        let mut flags = vec!["-std=c11".to_owned(), "-pthread".to_owned()];
+        let mut flags = vec![
+            "-std=c11".to_owned(),
+            "-ffp-contract=off".to_owned(),
+            "-pthread".to_owned(),
+        ];
         match self.mem_engine.as_deref() {
             Some("slab" | "fixed_slab") => flags.push("-DPRPL_MEM_ENGINE_SLAB=1".to_owned()),
             Some("heap") => flags.push("-DPRPL_MEM_ENGINE_HEAP=1".to_owned()),

@@ -63,6 +63,33 @@ pub fn endpoint(source: &str, negative: bool) -> Option<i64> {
     .ok()
 }
 
+/// Parse an unsigned 512-bit decimal, `0x` hex, or `0b` binary literal into little-endian `[u64; 8]`.
+/// Returns `None` on invalid digits or overflow (`>= 2^512`).
+pub fn wide_literal(source: &str) -> Option<[u64; 8]> {
+    let clean = source.replace('_', "");
+    let (radix, digits) = match Prefix::read(clean.as_bytes()) {
+        Some(prefix) => (u64::from(prefix.radix()), &clean[2..]),
+        None => (10u64, clean.as_str()),
+    };
+    if digits.is_empty() {
+        return None;
+    }
+    let mut limbs = [0u64; 8];
+    for ch in digits.chars() {
+        let digit = u64::from(ch.to_digit(u32::try_from(radix).ok()?)?);
+        let mut carry = u128::from(digit);
+        for limb in &mut limbs {
+            let acc = u128::from(*limb) * u128::from(radix) + carry;
+            *limb = u64::try_from(acc & u128::from(u64::MAX)).unwrap_or(0);
+            carry = acc >> 64;
+        }
+        if carry != 0 {
+            return None;
+        }
+    }
+    Some(limbs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,6 +108,26 @@ mod tests {
         for invalid in ["", "0x", "0b2", "0O77", "0x10000000000000000"] {
             assert_eq!(expression(invalid), None);
         }
+    }
+
+    #[test]
+    fn wide_literal_parses_decimal_hex_binary_and_rejects_overflow() {
+        assert_eq!(wide_literal("42"), Some([42, 0, 0, 0, 0, 0, 0, 0]));
+        assert_eq!(
+            wide_literal("0x1_0000_0000_0000_0000"),
+            Some([0, 1, 0, 0, 0, 0, 0, 0])
+        );
+        assert_eq!(
+            wide_literal("0b1010_0101"),
+            Some([0xa5, 0, 0, 0, 0, 0, 0, 0])
+        );
+        let max_hex = format!("0x{}", "f".repeat(128));
+        assert_eq!(wide_literal(&max_hex), Some([u64::MAX; 8]));
+        let ovf_hex = format!("0x1{}", "0".repeat(128));
+        assert_eq!(wide_literal(&ovf_hex), None);
+        assert_eq!(wide_literal(""), None);
+        assert_eq!(wide_literal("0x"), None);
+        assert_eq!(wide_literal("0xzz"), None);
     }
 }
 

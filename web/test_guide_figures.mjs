@@ -11,7 +11,7 @@ async function guides(page) {
     const figure = page.locator("main .guide-figure");
     await figure.locator("svg").waitFor({ timeout: 5000 });
     assert.equal(await figure.locator("figcaption").textContent(), item.question);
-    assert.deepEqual(await figure.locator("li code").allTextContents(), Object.keys(item.sources));
+    assert.deepEqual((await figure.locator("li code").allTextContents()).sort(), Object.keys(item.sources).sort());
     assert.equal(await page.locator(".prpl-anim-lab").count(), 0);
   }
   const route = baseUrl + "/guides/cli-reference.html";

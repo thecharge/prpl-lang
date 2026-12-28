@@ -1,10 +1,18 @@
 // Copy only reachable values. Handles retain identity across repeated references.
 static PRPL_TLS bool prpl_force_promote;
 static prpl_val_t prpl_promote(prpl_val_t v);
+static prpl_val_t pv_map_clone(const prpl_vrec_t *src, int64_t skip);
 
 static prpl_vrec_t *prpl_promote_record(prpl_vrec_t *source) {
     if (!source)
         return NULL;
+    if (source->map) {
+        prpl_val_t promoted = pv_map_clone(source, -1);
+        prpl_vrec_t *copy = promoted.as.rec;
+        for (int64_t i = 0; i < copy->len; ++i)
+            copy->entries[i].val = prpl_promote(copy->entries[i].val);
+        return copy;
+    }
     prpl_vrec_t *copy = pv_rec_alloc(source->len);
     for (int64_t i = 0; i < source->len; ++i) {
         prpl_kv_t field = source->entries[i];
@@ -256,6 +264,35 @@ static prpl_val_t prpl_scope_end(prpl_scope *scope, prpl_val_t result, bool comm
 static void prpl_rollback_scopes_to(void *target) {
     while (prpl_current_scope && (void *)prpl_current_scope != target)
         (void)prpl_scope_end(prpl_current_scope, pv_null(), false);
+}
+
+static void pv_self_push_in_parent(prpl_val_t *list, prpl_val_t item, int depth) {
+#if !defined(PRPL_EMBEDDED_NO_STD)
+    prpl_scope *target = prpl_current_scope;
+    while (target && depth > 1 && target->outer) {
+        target = target->outer;
+        --depth;
+    }
+    if (target) {
+        prpl_storage child = prpl_storage_take();
+        prpl_storage_restore(target->parent);
+        prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
+        prpl_enter_frame(&guard);
+        if (setjmp(guard.jb) == 0) {
+            prpl_val_t promoted = prpl_promote(item);
+            pv_self_push(list, promoted);
+        }
+        g_prpl_unwind = guard.prev;
+        target->parent = prpl_storage_take();
+        prpl_storage_restore(child);
+        if (g_prpl_in_fault)
+            prpl_rethrow_fault();
+        return;
+    }
+#else
+    (void)depth;
+#endif
+    pv_self_push(list, item);
 }
 
 // Keep the mutable budget and write log outside the function containing setjmp.

@@ -195,9 +195,7 @@ impl ValEmitter<'_> {
                 type_args,
                 limits.as_ref(),
             ),
-            PirExpr::Quantity { value, unit } => {
-                format!("pv_qty_parse({value:?}, \"{}\")", escape_c_str(unit))
-            }
+            PirExpr::Quantity { value, unit } => super::units_parse::emit_quantity_c(*value, unit),
             PirExpr::CheckContract {
                 expr,
                 guard,

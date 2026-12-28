@@ -2,7 +2,7 @@
 //! `test`, `mutate`, and `doc`.
 
 use crate::commands_core::{
-    find_flag_value, find_positional, print_diags, read_and_parse, resolve_effective_level,
+    find_flag_value, find_positional, print_diags, resolve_effective_level,
 };
 use prpl_backend_smt::{ProofStatus, ProveOutcome, prove_program};
 use prpl_diag::cli_message;
@@ -53,7 +53,13 @@ pub(crate) fn cmd_prove(args: &[String]) -> u8 {
         eprintln!(cli_message!(prove_usage));
         return 3;
     };
-    let (src, prog) = match read_and_parse(Path::new(file)) {
+    let path = Path::new(file);
+    let work_dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let level = crate::commands_core::resolve_effective_level(args, work_dir).max(2);
+    let (src, prog) = match crate::commands_core::checked_build_program(path, level) {
         Ok(ok) => ok,
         Err(diags) => {
             print_diags(&diags, false);

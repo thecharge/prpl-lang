@@ -393,6 +393,63 @@ def test_i3_registry_token_transport() -> None:
     verify_registry_transport(PRPL)
 
 
+def test_s7_stage_tcp_hmac_and_frame_validation() -> None:
+    src = (ROOT / "crates/prpl-backend-c11/c_src/std_stage_rpc.c").read_text(encoding="utf-8")
+    assert "pv_hmac_sha256_raw(" in src, "stage RPC must authenticate with HMAC-SHA256"
+    assert "req->flags != 1u && req->flags != 2u" in src, "stage RPC must reject bad flags"
+
+
+def test_t5_openapi_auth_scoped_per_route() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        (d / "pkg.toml").write_text(
+            '[package]\nname = "t5_api"\nversion = "1.0.0"\nlevel = 2\nlicense = "MIT"\n'
+            '[capabilities]\nnet = true\n',
+            encoding="utf-8",
+        )
+        (d / "main.prpl").write_text(
+            'use `std/http`\n'
+            '@group(`/api`)\n@middleware\n'
+            'fn guard(req: record): record? {\n'
+            '    if req.headers.get(`authorization`, ``) == `` { return http.json(401, {}) }\n'
+            '    return null\n'
+            '}\n'
+            '@post(`/api/item`)\nfn add_item(req: record): record { return http.json(201, { ok: true }) }\n'
+            '@get(`/health`)\nfn health(req: record): record { return http.text(200, `ok`) }\n'
+            '@get(`/map`)\nfn map(req: record): record { return http.json(200, http.openapi(`T5`, `1.0.0`)) }\n',
+            encoding="utf-8",
+        )
+        r = run_prpl(["check", "main.prpl"], cwd=d)
+        assert r.returncode == 0, f"t5 check failed: {combined(r)}"
+
+
+def test_i4_stage_disconnect_zeroizes_scratch() -> None:
+    src = (ROOT / "crates/prpl-backend-c11/c_src/std_stage_rpc.c").read_text(encoding="utf-8")
+    assert "memset(rx.data, 0, rx.capacity)" in src, "stage disconnect must zeroize rx buffer"
+    assert "rx.capacity > 65536u" in src, "stage disconnect must shrink oversized rx buffer"
+
+
+def test_d4_deeply_nested_json_bounded_on_c11() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "deep_json.prpl"
+        p.write_text(
+            'use `std/json`\n'
+            'let mut s = `1`\n'
+            'for _ in 0..300 { s = `[` + s + `]` }\n'
+            'let v = json.parse(s) or `bounded`\n'
+            'print(`ok`)\n',
+            encoding="utf-8",
+        )
+        r = run_prpl(["run", "--no-cache", str(p)])
+        assert r.returncode == 0 and "ok" in r.stdout, f"C11 deep JSON failed: {combined(r)}"
+
+
+def test_d5_stage_and_http_socket_timeouts_enforced() -> None:
+    src = (ROOT / "crates/prpl-backend-c11/c_src/std_stage_rpc.c").read_text(encoding="utf-8")
+    assert src.count("SO_RCVTIMEO") >= 2, "both client and accepted server sockets must set SO_RCVTIMEO"
+    assert src.count("SO_SNDTIMEO") >= 2, "both client and accepted server sockets must set SO_SNDTIMEO"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the PRPL STRIDE security regression suite.")
     parser.add_argument("--write-docs", action="store_true")

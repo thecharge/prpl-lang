@@ -49,6 +49,7 @@ pub fn lower_http_routes(program: &Program) -> Cow<'_, Program> {
         return Cow::Borrowed(program);
     }
     let mut out = program.clone();
+    let has_global_mw = middlewares.iter().any(|m| m.prefix.is_none());
     let openapi_routes: Vec<super::openapi::OpenApiRoute<'_>> = routes
         .iter()
         .map(|r| super::openapi::OpenApiRoute {
@@ -58,12 +59,13 @@ pub fn lower_http_routes(program: &Program) -> Cow<'_, Program> {
             is_sse: r.kind == RouteKind::Sse,
             is_stream: r.kind == RouteKind::Stream,
             body_schema: r.body_ty.as_deref().map(|name| body::schema(program, name)),
+            success_status: infer_route_success_status(program, &r.fn_name),
+            has_middleware: route_matches_middleware(&r.path, &middlewares),
         })
         .collect();
-    let has_mw = !middlewares.is_empty();
     for item in &mut out.items {
         strip_and_instrument_http(item, &routes, &middlewares);
-        rewrite_item_http_app(item, &openapi_routes, has_mw);
+        rewrite_item_http_app(item, &openapi_routes, has_global_mw);
     }
     let anchor_line = routes
         .first()
@@ -838,3 +840,102 @@ fn rewrite_expr(expr: &mut Expr, routes: &[super::openapi::OpenApiRoute<'_>], ha
         _ => {}
     }
 }
+
+fn route_matches_middleware(route_path: &str, middlewares: &[MiddlewareEntry]) -> bool {
+    middlewares.iter().any(|mw| {
+        let Some(prefix) = mw.prefix.as_deref() else {
+            return true;
+        };
+        let norm = prefix.trim_end_matches('/');
+        if norm.is_empty() {
+            return true;
+        }
+        route_path == norm
+            || route_path
+                .strip_prefix(norm)
+                .is_some_and(|rest| rest.starts_with('/'))
+    })
+}
+
+fn infer_route_success_status(program: &Program, fn_name: &str) -> u16 {
+    for item in &program.items {
+        let fd = match item {
+            Item::FnDecl(f) => Some(f),
+            Item::Export { item, .. } => match item.as_ref() {
+                Item::FnDecl(f) => Some(f),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(f) = fd
+            && f.name == fn_name
+            && let Some(code) = find_success_status_in_block(&f.body)
+        {
+            return code;
+        }
+    }
+    200
+}
+
+fn find_success_status_in_block(block: &Block) -> Option<u16> {
+    for stmt in &block.stmts {
+        match stmt {
+            Stmt::Return { value: Some(e), .. } | Stmt::Expr { expr: e, .. } => {
+                if let Some(c) = extract_http_status_code(e) {
+                    return Some(c);
+                }
+            }
+            Stmt::If {
+                then_block,
+                else_branch,
+                ..
+            } => {
+                if let Some(c) = find_success_status_in_block(then_block) {
+                    return Some(c);
+                }
+                if let Some(eb) = else_branch {
+                    match eb {
+                        ElseBranch::Block(b) => {
+                            if let Some(c) = find_success_status_in_block(b) {
+                                return Some(c);
+                            }
+                        }
+                        ElseBranch::ElseIf(s) => {
+                            if let Stmt::If { then_block: tb, .. } = s.as_ref()
+                                && let Some(c) = find_success_status_in_block(tb)
+                            {
+                                return Some(c);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn extract_http_status_code(expr: &Expr) -> Option<u16> {
+    let Expr::Call { callee, args, .. } = expr else {
+        return None;
+    };
+    let Expr::Field { value, field, .. } = callee.as_ref() else {
+        return None;
+    };
+    if !matches!(value.as_ref(), Expr::Ident { name, .. } if name == "http") {
+        return None;
+    }
+    if !matches!(field.as_str(), "json" | "text" | "html" | "response") {
+        return None;
+    }
+    let Some((_, Expr::Int { value: code, .. })) = args.first() else {
+        return None;
+    };
+    u16::try_from(*code)
+        .ok()
+        .filter(|&c| (200..300).contains(&c))
+}
+
+#[cfg(test)]
+mod tests;

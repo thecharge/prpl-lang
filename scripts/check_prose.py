@@ -34,9 +34,17 @@ def strip_markdown_code(text: str) -> list[tuple[int, str]]:
                 fence = ""
             out.append((idx, ""))
             continue
-        if fence or line.startswith(("<!--", "---", "===")):
+        if (
+            fence
+            or line.startswith(("<!--", "---", "===", "$$", "**Keywords:**"))
+            or re.match(r"^(?:[-*+]\s+|\d+[.)]\s+)?\[\d+\]\s+", line)
+            or "DOI:" in line
+            or re.match(r"^\d+\.\s+[A-Z]\.\s", line)
+        ):
+            out.append((idx, ""))
             continue
         cleaned = re.sub(r"`[^`]+`", "CODE", line)
+        cleaned = re.sub(r"\$[^$]+\$", "MATH", cleaned)
         cleaned = re.sub(r"!?\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
         cleaned = cleaned.replace("**", "").replace("__", "")
         if line.startswith("|"):

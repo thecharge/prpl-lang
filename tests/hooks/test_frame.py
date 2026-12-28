@@ -1,5 +1,6 @@
 """Cross-engine frame contracts and an independent pandas comparison."""
 
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import io
 import json
@@ -35,20 +36,34 @@ class Frames(unittest.TestCase):
         self.assertEqual(result.stdout, "".join(line + "\n" for line in answer))
 
     def test_errors_then_recovery(self):
-        for engine in ENGINES:
-            for code, expressions in CASES["errors"].items():
-                for expr in expressions:
-                    with self.subTest(engine=engine, expr=expr):
-                        self.case.write_text(CASES["prefix"] + f"print({expr})\n")
-                        result = self.invoke(CLI, "run", *engine, self.case)
-                        self.assertEqual((result.returncode, result.stdout), (3 if code == "E005" else 2, ""))
-                        self.assertRegex(result.stderr, code + ".*line 5")
-                        if expr.startswith("df.astype(df.read_csv"):
-                            row = 3 if "NA\\n2147483648" in expr else 2 if "2\\nx" in expr else 1
-                            self.assertIn(f"cannot convert column 'a' at row {row} ", result.stderr)
-                        if "x+2147483647" in expr:
-                            self.assertIn("cannot convert column 'n' at row 3 ", result.stderr)
-            self.verify(engine, FIXTURES / "modules/frame.prpl", CASES["lesson"])
+        jobs = [
+            (idx, engine, code, expr)
+            for idx, (engine, code, expr) in enumerate(
+                (engine, code, expr)
+                for engine in ENGINES
+                for code, expressions in CASES["errors"].items()
+                for expr in expressions
+            )
+        ]
+
+        def run_one(job):
+            idx, engine, code, expr = job
+            case_file = self.root / f"err_{idx}.prpl"
+            case_file.write_text(CASES["prefix"] + f"print({expr})\n")
+            return job, self.invoke(CLI, "run", *engine, case_file)
+
+        workers = min(16, max(4, os.cpu_count() or 8))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for (idx, engine, code, expr), result in pool.map(run_one, jobs):
+                with self.subTest(engine=engine, expr=expr):
+                    self.assertEqual((result.returncode, result.stdout), (3 if code == "E005" else 2, ""))
+                    self.assertRegex(result.stderr, code + ".*line 5")
+                    if expr.startswith("df.astype(df.read_csv"):
+                        row = 3 if "NA\\n2147483648" in expr else 2 if "2\\nx" in expr else 1
+                        self.assertIn(f"cannot convert column 'a' at row {row} ", result.stderr)
+                    if "x+2147483647" in expr:
+                        self.assertIn("cannot convert column 'n' at row 3 ", result.stderr)
+            list(pool.map(lambda eng: self.verify(eng, FIXTURES / "modules/frame.prpl", CASES["lesson"]), ENGINES))
 
     def test_copy_and_nested_stores(self):
         for engine in ENGINES:
@@ -60,19 +75,27 @@ class Frames(unittest.TestCase):
                 self.verify(engine, FIXTURES / "frame.prpl", CASES["operations"])
 
     def test_sanitized(self):
-        for file, key in [("frame.prpl", "operations"), ("frame_order.prpl", "order"),
-                          ("frame_groups.prpl", "groups"), ("frame_join.prpl", "join"),
-                          ("frame_csv.prpl", "csv"), ("frame_convert.prpl", "convert"), ("frame_reshape.prpl", "reshape"), ("frame_profile.prpl", "profile"), ("frame_rolling.prpl", "rolling"), ("frame_cases.prpl", "cases"), ("frame_parquet.prpl", "parquet")]:
-            with self.subTest(file=file):
-                self.sanitize(FIXTURES / file, CASES[key])
+        targets = [
+            ("frame.prpl", "operations"), ("frame_order.prpl", "order"),
+            ("frame_groups.prpl", "groups"), ("frame_join.prpl", "join"),
+            ("frame_csv.prpl", "csv"), ("frame_convert.prpl", "convert"),
+            ("frame_reshape.prpl", "reshape"), ("frame_profile.prpl", "profile"),
+            ("frame_rolling.prpl", "rolling"), ("frame_cases.prpl", "cases"),
+            ("frame_parquet.prpl", "parquet"),
+        ]
+        workers = min(8, max(4, os.cpu_count() or 8))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(lambda pair: self.sanitize(FIXTURES / pair[0], CASES[pair[1]], pair[1]), targets))
 
-    def sanitize(self, source, answer):
-        result = self.invoke(CLI, "build", "--level", "2", "--emit-c", source, "-o", "main.c")
+    def sanitize(self, source, answer, tag="main"):
+        c_file = f"{tag}.c"
+        bin_file = f"./{tag}_bin"
+        result = self.invoke(CLI, "build", "--level", "2", "--emit-c", source, "-o", c_file)
         self.assertEqual(result.returncode, 0, result.stderr)
         result = self.invoke("gcc", "-O1", "-fno-omit-frame-pointer", "-fsanitize=address,undefined",
-                             "-no-pie", "main.c", "-lm", "-pthread", "-o", "main")
+                             "-no-pie", c_file, "-lm", "-pthread", "-o", bin_file)
         self.assertEqual(result.returncode, 0, result.stderr)
-        result = self.invoke("./main")
+        result = self.invoke(bin_file)
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertEqual(result.stdout.splitlines(), answer)
 

@@ -8,3 +8,4 @@ description = "Taskfile v3 runner for the PRPL release workflow, written in PRPL
 fs = "write"
 exec = true
 net = true
+env = true

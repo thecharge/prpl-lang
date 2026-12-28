@@ -108,6 +108,7 @@ runtime_messages! {
     SHIFT_COUNT => "shift count must be between 0 and 63",
     SHIFT_COUNT_128 => "shift count must be between 0 and 127",
     SHIFT_COUNT_256 => "shift count must be between 0 and 255",
+    SHIFT_COUNT_512 => "shift count must be between 0 and 511",
     EXPECTED_ARRAY_END => "expected ']'",
     EXPECTED_BOOL => "expected bool",
     EXPECTED_COLON => "expected ':'",

@@ -8,26 +8,20 @@ typedef struct {
 } prpl_arena_mark_t;
 
 static uint64_t g_prpl_arena_resets = 0;
-
 static prpl_arena_mark_t prpl_arena_save(void) {
-    prpl_arena_mark_t m = {NULL, prpl_slab_offset, g_prpl_live_bytes, prpl_owners,
-                           prpl_owned_bytes};
-    return m;
+    return (prpl_arena_mark_t){NULL, prpl_slab_offset, g_prpl_live_bytes, prpl_owners,
+                               prpl_owned_bytes};
 }
-
 static void prpl_arena_rewind(prpl_arena_mark_t mark) {
     prpl_owner_unwind(mark.owners);
     if (!prpl_detached_cleanup)
         pv_mem_release((g_prpl_live_bytes - prpl_owned_bytes) - (mark.live - mark.owned));
-    if (mark.used <= prpl_slab_offset) {
+    if (mark.used <= prpl_slab_offset)
         prpl_slab_offset = mark.used;
-    }
     g_prpl_arena_resets++;
 }
-
 static void prpl_rt_cleanup(void) {}
 static void prpl_rt_thread_cleanup(void) {}
-
 static void *prpl_rt_alloc_raw(size_t n) {
     prpl_charge_raw(n);
     size_t need = n > 0 ? n : 1u;
@@ -38,12 +32,10 @@ static void *prpl_rt_alloc_raw(size_t n) {
     }
     return p;
 }
-
 static void *prpl_rt_alloc(size_t n) {
-    size_t need = n > 0 ? n : 1u;
-    void *p = prpl_rt_alloc_raw(need);
+    void *p = prpl_rt_alloc_raw(n > 0 ? n : 1u);
     if (p)
-        memset(p, 0, need);
+        memset(p, 0, n > 0 ? n : 1u);
     if (!p) {
         prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, g_prpl_allocation_line);
         return NULL;
@@ -498,6 +490,15 @@ static void prpl_rt_thread_cleanup(void) {
     prpl_release_spares();
 }
 
+static void prpl_trim_spares(void) {
+    while (g_prpl_tree_cache && g_prpl_tree_cache_len > prpl_spare_pages) {
+        prpl_tree_pg_t *pg = g_prpl_tree_cache;
+        g_prpl_tree_cache = pg->next;
+        g_prpl_tree_cache_len--;
+        prpl_rt_free_page(pg);
+    }
+}
+
 static prpl_arena_mark_t prpl_arena_save(void) {
     return (prpl_arena_mark_t){.owned = prpl_owned_bytes,
                                .owners = prpl_owners,
@@ -613,7 +614,7 @@ static void *prpl_rt_alloc(size_t n) {
 #endif
 static bool pv_charge_list_allocation(int64_t count, size_t item_size);
 static inline prpl_uvec_i64_t prpl_uvec_i64_fill(int64_t n, int64_t val) {
-    prpl_uvec_i64_t v = {NULL, n > 0 ? n : 0};
+    prpl_uvec_i64_t v = {NULL, n > 0 ? n : 0, NULL, 0};
     if (!pv_charge_list_allocation(v.len, sizeof(int64_t)) || v.len == 0)
         return (prpl_uvec_i64_t){0};
     v.data = (int64_t *)(val == 0 ? prpl_rt_alloc((size_t)v.len * sizeof(int64_t))
@@ -924,6 +925,8 @@ typedef struct {
     int64_t values[];
 } prpl_int_buffer;
 
+#ifndef PRPL_PACK_ENUM_DEFINED
+#define PRPL_PACK_ENUM_DEFINED
 enum {
     PRPL_WIDE,
     PRPL_PACK_I8,
@@ -934,6 +937,7 @@ enum {
     PRPL_PACK_U32,
     PRPL_PACK_F32
 };
+#endif
 #if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) &&                             \
     !defined(PRPL_EMBEDDED_NO_STD)
 typedef atomic_bool prpl_shared_flag;
@@ -970,26 +974,23 @@ typedef struct {
     const char *key;
     prpl_val_t val;
 } prpl_kv_t;
-
 typedef struct {
     prpl_owner *buffer;
     prpl_shared_flag shared;
 } prpl_map_index;
-
 struct prpl_vrec {
     const char *wire_type;
     prpl_kv_t *entries;
     int64_t len;
     int64_t cap;
     prpl_map_index *map;
+    prpl_shared_flag shared;
 };
-
 struct prpl_venum {
     const char *enum_name;
     const char *variant;
     prpl_vlist_t *fields;
 };
-
 struct prpl_verr {
     const char *kind;
     const char *msg;

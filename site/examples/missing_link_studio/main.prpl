@@ -1,0 +1,63 @@
+use `std/math`
+
+type Petals = int(3, 12)
+type Shape = { petals: Petals, twist: float }
+
+/// How far the shape reaches in one direction.
+fn reach(s: Shape, u: float, v: float): float {
+    let lean = s.twist * math.cos(v * 2.0)
+    let wave = math.sin(float(s.petals) * u + lean)
+    let fade = math.sin(v * 3.0)
+    return 1.5 + 0.6 * wave * fade * fade
+}
+
+/// Print one shape as a grid of distances.
+fn grid(s: Shape, rows: int, cols: int): int {
+    for j in 0..rows {
+        for i in 0..cols {
+            let u = float(i) / float(cols) * 6.283185307179586
+            let v = float(j) / float(rows) * 3.141592653589793
+            print(int(reach(s, u, v) * 10000.0))
+        }
+    }
+    return rows * cols
+}
+
+let shapes: Shape[] = [
+    { petals: 3, twist: 0.0 },
+    { petals: 5, twist: 0.0 },
+    { petals: 5, twist: 2.0 },
+    { petals: 8, twist: 2.0 },
+    { petals: 8, twist: 4.0 },
+    { petals: 12, twist: 4.0 },
+    { petals: 12, twist: 1.0 },
+    { petals: 7, twist: 1.0 },
+    { petals: 7, twist: 3.0 },
+    { petals: 9, twist: 3.0 },
+    { petals: 9, twist: 5.5 },
+    { petals: 4, twist: 5.5 },
+    { petals: 4, twist: -3.0 },
+    { petals: 11, twist: -3.0 },
+    { petals: 11, twist: 2.0 },
+    { petals: 6, twist: 2.0 },
+    { petals: 6, twist: 6.0 },
+    { petals: 10, twist: 6.0 },
+    { petals: 10, twist: -2.0 },
+    { petals: 5, twist: -2.0 },
+    { petals: 5, twist: 4.0 },
+    { petals: 8, twist: 4.0 },
+    { petals: 8, twist: 1.0 },
+    { petals: 3, twist: 1.0 },
+    { petals: 3, twist: 3.0 },
+    { petals: 7, twist: 3.0 },
+]
+fn main(args: text[]) {
+    let rows = int(args.get(0) or `181`)
+    let cols = int(args.get(1) or `480`)
+    let limit = int(args.get(2) or `26`)
+    let mut points = 0
+    for idx in 0..(limit < len(shapes)? limit: len(shapes)) {
+        points += grid(shapes[idx], rows, cols)
+    }
+    print(`points={points}`)
+}

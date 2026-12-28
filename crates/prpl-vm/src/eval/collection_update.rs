@@ -30,7 +30,7 @@ impl AstVisitor for MayWrite {
     }
 }
 
-fn read_only(expr: &Expr) -> bool {
+pub(super) fn read_only(expr: &Expr) -> bool {
     let mut effects = MayWrite::default();
     effects.visit_expr(expr);
     !effects.0
@@ -266,7 +266,11 @@ impl Vm<'_> {
         let mut retained = size_deep_value(&value);
         let bytes = match (&key, self.scopes[index].get(name)) {
             (None, Some(Value::List(_))) => 8,
-            (Some(k), Some(Value::Record(map))) if map.contains_key(k) => 0,
+            (Some(k), Some(Value::Record(map))) if map.contains_key(k) => {
+                let old_size = map.get(k).map_or(0, size_deep_value);
+                retained = retained.saturating_sub(old_size);
+                0
+            }
             (Some(k), Some(Value::Record(_))) => {
                 retained += 16 + k.len() as u64;
                 8
@@ -293,5 +297,396 @@ impl Vm<'_> {
             retained + bytes,
         );
         Ok(Control::Next)
+    }
+
+    pub(super) fn local_field_value(&self, value: &Expr, field: &str) -> Option<Value> {
+        match self.local_value(value)? {
+            Value::Record(fields) => fields.get(field).cloned(),
+            Value::List(items) => match field {
+                "len" => Some(Value::Int(i64::try_from(items.len()).unwrap_or(i64::MAX))),
+                "is_empty" => Some(Value::Bool(items.is_empty())),
+                "first" => Some(items.first().cloned().unwrap_or(Value::Null)),
+                "last" => Some(items.last().cloned().unwrap_or(Value::Null)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn eval_list_len_intrinsic(&self, callee: &Expr, args: &[(bool, Expr)]) -> Option<Value> {
+        let Expr::Ident { name, .. } = callee else {
+            return None;
+        };
+        if name != "len" || self.functions.contains_key(name) || self.lexical_value(name).is_some()
+        {
+            return None;
+        }
+        let [(false, arg)] = args else {
+            return None;
+        };
+        let n = match self.local_value(arg)? {
+            Value::List(items) => items.len(),
+            Value::InputList(items) => items.len(),
+            Value::FloatList(items) => items.len(),
+            _ => return None,
+        };
+        Some(Value::Int(i64::try_from(n).unwrap_or(i64::MAX)))
+    }
+
+    pub(super) fn eval_list_intrinsic(
+        &mut self,
+        callee: &Expr,
+        args: &[(bool, Expr)],
+    ) -> Result<Option<Value>, Control> {
+        if let Some(len) = self.eval_list_len_intrinsic(callee, args) {
+            return Ok(Some(len));
+        }
+        let Expr::Field { value, field, .. } = callee else {
+            return Ok(None);
+        };
+        let Expr::Ident { name, .. } = value.as_ref() else {
+            return Ok(None);
+        };
+        if field != "get" || !matches!(self.lexical_value(name), Some(Value::List(_))) {
+            return Ok(None);
+        }
+        let [(false, idx_expr)] = args else {
+            return Ok(None);
+        };
+        if !read_only(idx_expr) {
+            return Ok(None);
+        }
+        if let Value::Int(i) = self.eval_expr(idx_expr)?
+            && let Some(Value::List(items)) = self.lexical_value(name)
+        {
+            return Ok(Some(
+                crate::methods::resolve_signed_index(i, items.len())
+                    .map_or(Value::Null, |at| items[at].clone()),
+            ));
+        }
+        Ok(None)
+    }
+
+    pub(super) fn eval_readonly_list_index(
+        &mut self,
+        value: &Expr,
+        indices: &[prpl_syntax::ast::IndexItem],
+    ) -> Result<Option<Value>, Control> {
+        let [prpl_syntax::ast::IndexItem::Single(idx_expr)] = indices else {
+            return Ok(None);
+        };
+        if self.local_value(value).is_none() || !read_only(idx_expr) {
+            return Ok(None);
+        }
+        let Value::Int(i) = self.eval_expr(idx_expr)? else {
+            return Ok(None);
+        };
+        let found = match self.local_value(value) {
+            Some(Value::List(items)) => {
+                crate::methods::resolve_signed_index(i, items.len()).map(|at| items[at].clone())
+            }
+            Some(Value::InputList(items)) => {
+                crate::methods::resolve_signed_index(i, items.len()).map(|at| items[at].clone())
+            }
+            Some(Value::FloatList(items)) => crate::methods::resolve_signed_index(i, items.len())
+                .map(|at| Value::Float(items[at])),
+            _ => None,
+        };
+        Ok(found)
+    }
+}
+
+#[cfg(test)]
+mod readonly_index_tests {
+    use crate::{VmConfig, run_program};
+    use prpl_syntax::parse;
+
+    #[test]
+    fn readonly_list_and_float_index_handles_in_bounds_negative_and_oob() {
+        let src = r"
+let xs = [10, 20, 30]
+let fs = fill(4, 1.5)
+print(xs[0], xs[-1], xs.get(1), xs.get(-1), xs.get(9), fs[2], fs[-1])
+";
+        let parsed = parse(src, "ro_idx.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let out = run_program(&parsed.program, &VmConfig::default());
+        assert!(out.fault.is_none(), "{:?}", out.fault);
+        assert_eq!(out.stdout.trim(), "10 30 20 30 null 1.5 1.5");
+
+        let fast_path = r"
+use `std/mem`
+let xs = fill(1000, 7)
+let fs = fill(1000, 2.5)
+let rec = { a: 11 }
+let total = mem.limit(32<KB>) {
+    let mut s = 0
+    for i in 0..400 {
+        s = s + xs[0] + (xs.get(1) or 0) + len(xs) + rec.a + int(fs[0])
+    }
+    return s
+} or -1
+print(total)
+";
+        let pf = parse(fast_path, "fast_path.prpl");
+        assert!(pf.diags.is_empty(), "{:?}", pf.diags);
+        let of = run_program(&pf.program, &VmConfig::default());
+        assert!(of.fault.is_none(), "{:?}", of.fault);
+        assert_eq!(of.stdout.trim(), "410800");
+    }
+
+    #[test]
+    fn direct_local_field_and_len_intrinsics_cover_fast_and_shadowed_paths() {
+        use super::Vm;
+        use crate::value::Value;
+        use indexmap::IndexMap;
+        use prpl_syntax::ast::Expr;
+
+        let cfg = VmConfig::default();
+        let mut vm = Vm::new(&cfg);
+        let mut rec = IndexMap::new();
+        rec.insert("a".to_owned(), Value::Int(11));
+        vm.scopes[0].insert("rec".to_owned(), Value::Record(rec));
+        vm.scopes[0].insert(
+            "xs".to_owned(),
+            Value::List(vec![Value::Int(10), Value::Int(20), Value::Int(30)]),
+        );
+        vm.scopes[0].insert("empty".to_owned(), Value::List(vec![]));
+
+        let ident = |name: &str| Expr::Ident {
+            name: name.to_owned(),
+            line: 1,
+            span: None,
+            mut_arg: false,
+        };
+        assert_eq!(
+            vm.local_field_value(&ident("rec"), "a"),
+            Some(Value::Int(11))
+        );
+        assert_eq!(
+            vm.local_field_value(&ident("xs"), "len"),
+            Some(Value::Int(3))
+        );
+        assert_eq!(
+            vm.local_field_value(&ident("xs"), "is_empty"),
+            Some(Value::Bool(false))
+        );
+        assert_eq!(
+            vm.local_field_value(&ident("empty"), "is_empty"),
+            Some(Value::Bool(true))
+        );
+        assert_eq!(
+            vm.local_field_value(&ident("xs"), "first"),
+            Some(Value::Int(10))
+        );
+        assert_eq!(
+            vm.local_field_value(&ident("xs"), "last"),
+            Some(Value::Int(30))
+        );
+        assert_eq!(
+            vm.local_field_value(&ident("empty"), "first"),
+            Some(Value::Null)
+        );
+        assert_eq!(
+            vm.local_field_value(&ident("empty"), "last"),
+            Some(Value::Null)
+        );
+
+        let len_args = [(false, ident("xs"))];
+        assert_eq!(
+            vm.eval_list_intrinsic(&ident("len"), &len_args).unwrap(),
+            Some(Value::Int(3))
+        );
+        assert_eq!(
+            vm.eval_list_intrinsic(&ident("other"), &len_args).unwrap(),
+            None
+        );
+
+        let shadow_fn = parse(
+            "fn len(x) { return 99 }\nlet xs = [1, 2, 3]\nprint(len(xs))\n",
+            "s.prpl",
+        );
+        let out_fn = run_program(&shadow_fn.program, &VmConfig::default());
+        assert!(out_fn.fault.is_none(), "{:?}", out_fn.fault);
+        assert_eq!(out_fn.stdout.trim(), "99");
+
+        vm.scopes[0].insert("len".to_owned(), Value::Int(1));
+        assert_eq!(
+            vm.eval_list_intrinsic(&ident("len"), &len_args).unwrap(),
+            None
+        );
+    }
+
+    fn ident_expr(name: &str) -> prpl_syntax::ast::Expr {
+        prpl_syntax::ast::Expr::Ident {
+            name: name.to_owned(),
+            line: 1,
+            span: None,
+            mut_arg: false,
+        }
+    }
+
+    fn int_expr(value: i64) -> prpl_syntax::ast::Expr {
+        prpl_syntax::ast::Expr::Int {
+            value,
+            unsigned_pattern: false,
+            unit: None,
+            line: 1,
+        }
+    }
+
+    #[test]
+    fn direct_list_get_intrinsic_covers_all_branches() {
+        use super::Vm;
+        use crate::value::Value;
+        use prpl_syntax::ast::{BinOp, Expr};
+
+        let cfg = VmConfig::default();
+        let mut vm = Vm::new(&cfg);
+        vm.scopes[0].insert(
+            "xs".to_owned(),
+            Value::List(vec![Value::Int(10), Value::Int(20), Value::Int(30)]),
+        );
+        vm.scopes[0].insert("num".to_owned(), Value::Int(5));
+
+        let field_call = |recv: &str, field: &str| Expr::Field {
+            value: Box::new(ident_expr(recv)),
+            field: field.to_owned(),
+            line: 1,
+            span: None,
+        };
+        let impure = Expr::Call {
+            callee: Box::new(ident_expr("side_effect")),
+            args: vec![],
+            line: 1,
+        };
+        let rem_zero = Expr::Binary {
+            op: BinOp::Rem,
+            left: Box::new(int_expr(1)),
+            right: Box::new(int_expr(0)),
+            line: 1,
+        };
+
+        assert_eq!(
+            vm.eval_list_intrinsic(&field_call("xs", "get"), &[(false, int_expr(1))])
+                .unwrap(),
+            Some(Value::Int(20))
+        );
+        assert_eq!(
+            vm.eval_list_intrinsic(&field_call("xs", "get"), &[(false, int_expr(-1))])
+                .unwrap(),
+            Some(Value::Int(30))
+        );
+        assert_eq!(
+            vm.eval_list_intrinsic(&field_call("xs", "get"), &[(false, int_expr(9))])
+                .unwrap(),
+            Some(Value::Null)
+        );
+        assert_eq!(
+            vm.eval_list_intrinsic(&field_call("xs", "push"), &[(false, int_expr(1))])
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            vm.eval_list_intrinsic(&field_call("num", "get"), &[(false, int_expr(0))])
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            vm.eval_list_intrinsic(&field_call("xs", "get"), &[(false, impure)])
+                .unwrap(),
+            None
+        );
+        assert!(
+            vm.eval_list_intrinsic(&field_call("xs", "get"), &[(false, rem_zero)])
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn direct_readonly_index_covers_all_branches() {
+        use super::Vm;
+        use crate::value::Value;
+        use prpl_syntax::ast::{BinOp, Expr, IndexItem};
+
+        let cfg = VmConfig::default();
+        let mut vm = Vm::new(&cfg);
+        vm.scopes[0].insert(
+            "xs".to_owned(),
+            Value::List(vec![Value::Int(10), Value::Int(20), Value::Int(30)]),
+        );
+        let impure = Expr::Call {
+            callee: Box::new(ident_expr("side_effect")),
+            args: vec![],
+            line: 1,
+        };
+        let rem_zero = Expr::Binary {
+            op: BinOp::Rem,
+            left: Box::new(int_expr(1)),
+            right: Box::new(int_expr(0)),
+            line: 1,
+        };
+
+        assert_eq!(
+            vm.eval_readonly_list_index(&ident_expr("xs"), &[IndexItem::Single(int_expr(0))])
+                .unwrap(),
+            Some(Value::Int(10))
+        );
+        assert_eq!(
+            vm.eval_readonly_list_index(&int_expr(1), &[IndexItem::Single(int_expr(0))])
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            vm.eval_readonly_list_index(&ident_expr("xs"), &[IndexItem::Single(impure)])
+                .unwrap(),
+            None
+        );
+        assert!(
+            vm.eval_readonly_list_index(&ident_expr("xs"), &[IndexItem::Single(rem_zero)])
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn map_set_overwrite_reuses_budget_without_double_charging() {
+        use super::Vm;
+        use crate::value::{Bindings, Value};
+        use indexmap::IndexMap;
+        use prpl_syntax::ast::Expr;
+
+        let cfg = VmConfig::default();
+        let mut vm = Vm::new(&cfg);
+        let payload = Value::List(vec![Value::Int(1); 100]);
+        let mut map = IndexMap::new();
+        map.insert("k".to_owned(), payload.clone());
+        vm.scopes[0].insert("m".to_owned(), Value::Record(map));
+        vm.scopes[0].insert("p".to_owned(), payload);
+        vm.scopes[0].insert("k1".to_owned(), Value::Text("k".to_owned()));
+        vm.scopes[0].insert("k2".to_owned(), Value::Text("new_k".to_owned()));
+        vm.scopes.push(Bindings::default());
+        vm.regions.enter(vm.live_bytes, "tree");
+        vm.regions.charge(5000);
+
+        let ident = |name: &str| Expr::Ident {
+            name: name.to_owned(),
+            line: 1,
+            span: None,
+            mut_arg: false,
+        };
+        let val = ident("p");
+
+        let before = vm.live_bytes;
+        vm.extend_binding(0, "m", Some(&ident("k1")), &val, 1)
+            .unwrap();
+        assert_eq!(vm.live_bytes, before);
+        assert_eq!(vm.regions.leave(vm.live_bytes, 0), 5000);
+
+        vm.regions.enter(vm.live_bytes, "tree");
+        vm.regions.charge(5000);
+        vm.extend_binding(0, "m", Some(&ident("k2")), &val, 1)
+            .unwrap();
+        assert_eq!(vm.live_bytes, before + 8);
+        assert!(vm.regions.leave(vm.live_bytes, 0) < 5000);
     }
 }

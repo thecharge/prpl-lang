@@ -7,7 +7,7 @@ try {
   const page = await browser.newPage();
   await page.goto(baseUrl + "/ide/");
   for (const [assumption, assertion, status] of [
-    ["false", "true", "INCONCLUSIVE"], ["true", "false", "FAILED"], ["true", "true", "PROVED"]
+    ["false", "true", "INCONCLUSIVE"], ["true", "false", "FAILED"], ["true", "true", "BOUNDED_PASS"]
   ]) {
     const trial = await page.evaluate(async source => {
       const bridge = await import("./wasm-bridge.js");
@@ -18,7 +18,7 @@ try {
     assert(${assertion})
 }`);
     assert.ok(trial.output.startsWith(status), trial.output);
-    assert.equal(trial.exit_code, Number(status !== "PROVED"));
+    assert.equal(trial.exit_code, Number(status !== "BOUNDED_PASS"));
   }
   const predicates = await page.evaluate(async () => {
     const bridge = await import("./wasm-bridge.js");
@@ -56,7 +56,9 @@ try {
     for (const result of runs) {
       assert.equal(result.exit_code, 0, name + " " + JSON.stringify(result));
       if (proof) {
-        assert.equal(result.proved, 1, name);
+        assert.equal(result.proved, 0, name);
+        assert.equal(result.sampled_pass, 1, name);
+        assert.equal(result.proof_kind, "bounded_sampling", name);
         assert.equal(result.failed, 0, name);
       } else {
         assert.equal(result.stdout, expected, name);

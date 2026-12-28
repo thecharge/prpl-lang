@@ -1,0 +1,131 @@
+//! Shared hypergraph, indexing, quality-gate, and mutation engine constants (`4.1`).
+
+/// Default relative path to the repository qualification `SQLite` hypergraph database.
+pub const DEFAULT_REPO_GRAPH_REL: &str = "target/qualification/prpl-hypergraph.sqlite";
+
+/// Relative path to the standards ownership and vendor-exception manifest.
+pub const OWNERSHIP_TOML_REL: &str = "tooling/standards/ownership.toml";
+
+/// Relative path to the STRIDE security control catalog.
+pub const STRIDE_TOML_REL: &str = "security/stride.toml";
+
+/// Relative path to the persisted Mutastic mutation reports directory.
+pub const MUTASTIC_REPORTS_REL: &str = "target/qualification/mutastic";
+
+/// Relative path to the vendored Z3 static archive cache directory.
+pub const VENDORED_Z3_REL: &str = "target/qualification/vendored-z3";
+
+/// Relative path to the release base commit manifest.
+pub const RELEASE_BASE_TOML_REL: &str = "scripts/release_base.toml";
+
+/// External tool binary names invoked by the hypergraph engine.
+pub const TOOL_CARGO: &str = "cargo";
+/// External `cargo-mutastic` binary name.
+pub const TOOL_CARGO_MUTASTIC: &str = "cargo-mutastic";
+/// External `git` binary name.
+pub const TOOL_GIT: &str = "git";
+/// External `rustc` binary name.
+pub const TOOL_RUSTC: &str = "rustc";
+
+/// Maximum physical lines per source file before `max_file_lines` triggers.
+pub const MAX_FILE_LINES: usize = 1000;
+
+/// Maximum cyclomatic complexity per function before `max_cc` triggers.
+pub const MAX_CYCLOMATIC_COMPLEXITY: usize = 15;
+
+/// Maximum lines per function before `max_fn_lines` triggers.
+pub const MAX_FN_LINES: usize = 80;
+
+/// Maximum control-flow nesting depth per function before `max_nesting` triggers.
+pub const MAX_NESTING_DEPTH: usize = 4;
+
+/// Default minimum mutation kill score percentage (`0..=100`).
+pub const DEFAULT_MIN_MUTATION_SCORE: f64 = 80.0;
+
+/// Default `SQLite` busy timeout in milliseconds.
+pub const SQLITE_BUSY_TIMEOUT_MS: u64 = 30_000;
+
+/// Default parallel worker count for `prpl graph mutate`.
+pub const DEFAULT_MUTATION_JOBS: usize = 8;
+
+/// Process exit codes shared across `prpl` CLI and `prpl-task`.
+pub const EXIT_OK: u8 = 0;
+/// Process exit code for test/gate/runtime failures.
+pub const EXIT_FAIL: u8 = 1;
+/// Process exit code for compile/type/usage errors.
+pub const EXIT_COMPILE: u8 = 3;
+/// Process exit code for internal/I/O failures.
+pub const EXIT_INTERNAL: u8 = 4;
+
+/// Workspace roots indexed into the `SQLite` hypergraph.
+pub const INDEX_ROOTS: &[&str] = &[
+    "crates",
+    "runtime",
+    "examples",
+    "tests",
+    "web",
+    "formal",
+    "security",
+    "docs",
+    "scripts",
+    "tooling",
+    "editors",
+    "ide",
+    "cluster",
+    "python",
+    "benchmarks",
+    ".githooks",
+];
+
+/// Edge kind for indexed files (`idx:file`).
+pub const EDGE_IDX_FILE: &str = "idx:file";
+/// Edge kind for indexed declarations (`idx:decl_raw`).
+pub const EDGE_IDX_DECL_RAW: &str = "idx:decl_raw";
+/// Edge kind for indexed functions (`idx:fn`).
+pub const EDGE_IDX_FN: &str = "idx:fn";
+/// Edge kind for indexed security findings (`idx:security`).
+pub const EDGE_IDX_SECURITY: &str = "idx:security";
+/// Edge kind for indexed STRIDE controls (`idx:stride`).
+pub const EDGE_IDX_STRIDE: &str = "idx:stride";
+/// Edge kind for indexed formal proof artifacts (`idx:formal`).
+pub const EDGE_IDX_FORMAL: &str = "idx:formal";
+/// Edge kind for indexed mutable sites (`idx:mut_site`).
+pub const EDGE_IDX_MUT_SITE: &str = "idx:mut_site";
+/// Edge kind for indexed Cargo dependencies (`idx:dep`).
+pub const EDGE_IDX_DEP: &str = "idx:dep";
+/// Edge kind for indexed env reads (`idx:env_read`).
+pub const EDGE_IDX_ENV_READ: &str = "idx:env_read";
+/// Edge kind for indexed PRPL loops (`idx:loop`).
+pub const EDGE_IDX_LOOP: &str = "idx:loop";
+/// Edge kind for calls inside PRPL loops (`idx:call_in_loop`).
+pub const EDGE_IDX_CALL_IN_LOOP: &str = "idx:call_in_loop";
+/// Edge kind for heap allocations inside PRPL functions or loops (`idx:fn_alloc`).
+pub const EDGE_IDX_FN_ALLOC: &str = "idx:fn_alloc";
+/// Edge kind for PRPL function-to-function call edges (`idx:fn_call`).
+pub const EDGE_IDX_FN_CALL: &str = "idx:fn_call";
+/// Edge kind for loop rewindability classification (`idx:loop_rewind_status`).
+pub const EDGE_IDX_LOOP_REWIND_STATUS: &str = "idx:loop_rewind_status";
+/// Edge kind for mutation runs (`run:mutant`).
+pub const EDGE_RUN_MUTANT: &str = "run:mutant";
+/// Edge kind for gate executions (`run:gate`).
+pub const EDGE_RUN_GATE: &str = "run:gate";
+/// Edge kind for external `Cargo.lock` supply-chain dependencies (`idx:ext_dep`).
+pub const EDGE_IDX_EXT_DEP: &str = "idx:ext_dep";
+/// Edge kind for C11 native boundary/memory sinks (`idx:c11_sink`).
+pub const EDGE_IDX_C11_SINK: &str = "idx:c11_sink";
+/// Vector kind identifier for 64-dim function structural embeddings.
+pub const VEC_KIND_FN_STRUCT: &str = "fn_struct_v1";
+/// Vector kind identifier for 64-dim mutation-site embeddings.
+pub const VEC_KIND_MUT_SITE: &str = "mut_site_v1";
+/// Fixed dimension of deterministic `HyperVec` SQ8 structural vectors.
+pub const HYPERVEC_DIM: usize = 64;
+/// Fixed SQ8 quantization scale (`round(127.0 * x)`).
+pub const SQ8_SCALE: f32 = 127.0;
+/// Default cosine similarity threshold for Type-3 clone retrieval.
+pub const DEFAULT_CLONE_MIN_SIM: f32 = 0.92;
+/// Hyperedge kind for closed-loop fuzzer coverage and crash traces (`18.7`).
+pub const EDGE_RUN_FUZZ_TRACE: &str = "run:fuzz_trace";
+/// Default damping factor `alpha` for normalized hypergraph Laplacian diffusion (`18.6`).
+pub const DEFAULT_DIFFUSION_ALPHA: f32 = 0.5;
+/// Default iteration count for normalized hypergraph Laplacian diffusion (`18.6`).
+pub const DEFAULT_DIFFUSION_STEPS: usize = 8;

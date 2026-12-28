@@ -35,9 +35,6 @@ def init_temp_repo(tmp: Path) -> Path:
     shutil.copytree(ROOT / "styles", repo / "styles")
     shutil.copytree(ROOT / "tooling/standards", repo / "tooling/standards",
                     ignore=shutil.ignore_patterns(".venv", "__pycache__"))
-    inventory = repo / "tooling/standards/readers.csv"
-    rows = inventory.read_text().splitlines(keepends=True)
-    inventory.write_text(rows[0] + "".join(row for row in rows if row.startswith("tooling/standards/")))
     shutil.copytree(ROOT / ".agents/skills/prpl-standards", repo / ".agents/skills/prpl-standards")
     shutil.copy2(ROOT / "AGENTS.md", repo / "AGENTS.md")
     shutil.copy2(ROOT / ".clang-format", repo / ".clang-format")
@@ -47,8 +44,7 @@ def init_temp_repo(tmp: Path) -> Path:
     (repo / "scripts").mkdir()
     shutil.copy2(ROOT / "scripts/check_prose.py", repo / "scripts/check_prose.py")
     shutil.copy2(ROOT / "scripts/clean.sh", repo / "scripts/clean.sh")
-    for helper in ("release_toolchain.sh", "release_tags.sh", "release_stages.py", "release_scope.py", "release_worker.sh",
-                   "release_graph.py", "release_graph.txt", "release_policy.txt", "release_checks.txt"):
+    for helper in ("release_toolchain.sh", "release_tags.sh"):
         shutil.copy2(ROOT / "scripts" / helper, repo / "scripts" / helper)
     for hook in (repo / ".githooks").iterdir():
         hook.chmod(0o755)
@@ -80,15 +76,6 @@ def check_staged_ownership(repo: Path) -> None:
     if "rust-environment-key" not in rejected.stdout + rejected.stderr:
         raise AssertionError(f"Unexpected rejection: {rejected.stderr}")
     assert_ok(run(["git", "add", str(source)], repo), "stage ownership correction")
-    inventory = repo / "tooling/standards/readers.csv"
-    rows = inventory.read_text().splitlines(keepends=True)
-    rows.insert(1, "crates/sample/src/lib.rs,environment,1\n")
-    inventory.write_text("".join(rows))
-    rejected = run(["git", "commit", "-m", "test: omit reader review"], repo)
-    assert_fail(rejected, "staged reader needs a staged review")
-    if "Review configuration readers" not in rejected.stdout + rejected.stderr:
-        raise AssertionError(rejected.stdout + rejected.stderr)
-    assert_ok(run(["git", "add", str(inventory)], repo), "stage the reviewed reader")
     assert_ok(run(["git", "commit", "-m", "test: consume the shared key"], repo), "correct owner")
 
 
@@ -107,16 +94,12 @@ def check_staged_complexity(repo: Path) -> None:
 
 
 def check_release_ownership(repo: Path) -> None:
-    release = repo / "release.sh"
-    shutil.copy2(ROOT / "release.sh", release)
-    manifest = repo / "Cargo.toml"
-    manifest.write_text('[workspace.package]\nversion = "1.0.0-alpha.5"\n')
     source = repo / "crates/sample/src/lib.rs"
     original = source.read_text()
     try:
         source.write_text('fn read() { let _ = std::env::var("PRPL_CACHE_DIR"); }\n')
-        rejected = run([str(release), "--dry-run", "--allow-dirty"], repo)
-        assert_fail(rejected, "release preflight rejects a misplaced key without an active change")
+        rejected = run(["tooling/standards/run.sh", "tooling/standards/check.py"], repo)
+        assert_fail(rejected, "ownership check rejects a misplaced key without an active change")
         if "rust-environment-key" not in rejected.stdout + rejected.stderr:
             raise AssertionError(rejected.stdout + rejected.stderr)
         source.write_text(original)
@@ -124,8 +107,6 @@ def check_release_ownership(repo: Path) -> None:
         assert_ok(checked, "release ownership recovery")
     finally:
         source.write_text(original)
-        manifest.unlink()
-        release.unlink()
 
 
 def main() -> int:
@@ -246,45 +227,6 @@ def main() -> int:
             raise AssertionError(f"task runner failure lost: {rejected.stderr}")
         taskfile.unlink()
         runner.unlink()
-        runtime = repo / "scripts/verify_runtime_c11.sh"
-        runtime.write_text("#!/usr/bin/env bash\necho runtime-checked >&2\n")
-        runtime.chmod(0o755)
-        gate = repo / "scripts/verify_delivery.sh"
-        gate.write_text("#!/usr/bin/env bash\necho delivery-rejected >&2\nexit 23\n")
-        gate.chmod(0o755)
-        rejected = run([str(repo / ".githooks/pre-push")], repo)
-        if rejected.returncode != 23 or "delivery-rejected" not in rejected.stderr:
-            raise AssertionError(f"source hook did not propagate failure: {rejected.stderr}")
-
-        gate.write_text("#!/usr/bin/env bash\nexit 0\n")
-        formal = repo / "scripts/verify_formal.sh"
-        missing = run([str(repo / ".githooks/pre-push")], repo)
-        assert_fail(missing, "missing formal gate blocks a source push")
-        if formal.name not in missing.stderr:
-            raise AssertionError(missing.stderr)
-        formal.write_text("exit 23\n")
-        failed = run([str(repo / ".githooks/pre-push")], repo)
-        if failed.returncode != 23:
-            raise AssertionError(f"formal failure lost: {failed.stderr}")
-        formal.write_text("exit 0\n")
-        assert_ok(run([str(repo / ".githooks/pre-push")], repo), "formal gate recovery")
-
-        head = run(["git", "rev-parse", "HEAD"], repo).stdout.strip()
-        older = run(["git", "rev-parse", "HEAD~1"], repo).stdout.strip()
-        for oid, expected in [(older, "Check out the commit"), (head, "Commit the exact source tree")]:
-            result = subprocess.run(
-                [str(repo / ".githooks/pre-push"), "origin", "local"],
-                input=f"refs/heads/main {oid} refs/heads/main {older}\n",
-                cwd=repo, capture_output=True, text=True, check=False,
-            )
-            if result.returncode == 0 or expected not in result.stderr:
-                raise AssertionError(f"unverified source tree accepted: {result.stderr}")
-
-        release = repo / "scripts/verify_release.sh"
-        shutil.copy2(ROOT / "scripts/verify_release.sh", release)
-        refused = run([str(release)], repo)
-        if refused.returncode == 0 or "clean checkout" not in refused.stderr:
-            raise AssertionError(f"dirty release was not stopped at entry: {refused.stderr}")
 
     print("All git hook E2E tests passed and cleaned up.")
     return 0

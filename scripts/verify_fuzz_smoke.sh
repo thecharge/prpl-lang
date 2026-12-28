@@ -15,30 +15,28 @@ coverage+=" -Cllvm-args=-sanitizer-coverage-pc-table -Cllvm-args=-sanitizer-cove
 RUSTFLAGS="$coverage" cargo build --locked --manifest-path fuzz/Cargo.toml \
     --target "$host" --target-dir "$build" -j 4
 echo "Fuzz logs and failure inputs: $work"
-for target in fuzz_parser_checker fuzz_prpl_smith; do
-    corpus="$work/corpus/$target"
-    mkdir -p "$corpus"
-    cp tests/language/builtins/*.prpl "$corpus/"
-    log="$work/$target.log"
-    timeout 180s "$build/$host/debug/$target" "$corpus" -seed=151 -runs=1000 \
-        -timeout=5 -max_len=512 -artifact_prefix="$work/$target-" 2>&1 | tee "$log" | tail -6
-    grep -Eq '^#1000[[:space:]]+DONE[[:space:]]+cov: [1-9]' "$log"
-done
 export PRPL_BIN="${PRPL_BIN:?Select a compiler before running the differential fuzzer}"
-target=fuzz_prpl_parity
-corpus="$work/corpus/$target"
-mkdir -p "$corpus"
-for family in {0..9} a b c d; do
-    printf '%b' "\\x0$family\\x07\\x02\\x01\\x00" > "$corpus/$family"
-done
-log="$work/$target.log"
-timeout 300s "$build/$host/debug/$target" "$corpus" -seed=151 -runs=64 \
-    -timeout=40 -max_len=5 -artifact_prefix="$work/$target-" 2>&1 | tee "$log" | tail -6
-grep -Eq '^#64[[:space:]]+DONE[[:space:]]+cov: [1-9]' "$log"
-export PRPL_FUZZ_SECONDS="${PRPL_FUZZ_SECONDS:-5}"
-run_case() {
-    cargo nextest run --locked -p prpl-cli --test "$1" "${native_args[@]}" --no-tests=fail -E "test(=$2)"
+run_fuzzer() {
+    local target="$1" runs="$2" tmo="$3" maxlen="$4" seed_mode="$5"
+    local corpus="$work/corpus/$target" log="$work/$target.log"
+    mkdir -p "$corpus"
+    if [[ "$seed_mode" == "builtins" ]]; then
+        cp tests/language/builtins/*.prpl "$corpus/"
+    else
+        for family in {0..9} a b c d; do
+            printf '%b' "\\x0$family\\x07\\x02\\x01\\x00" > "$corpus/$family"
+        done
+    fi
+    timeout 300s "$build/$host/debug/$target" "$corpus" -seed=151 -runs="$runs" \
+        -timeout="$tmo" -max_len="$maxlen" -artifact_prefix="$work/$target-" >"$log" 2>&1
+    tail -6 "$log"
+    grep -Eq "^#${runs}[[:space:]]+DONE[[:space:]]+cov: [1-9]" "$log"
 }
-run_case prpl_smith_differential grammar_aware_parser_checker_fuzz_smoke_never_panics
-run_case prpl_smith_differential prpl_smith_differential_parity_native_vs_rust_vm
-run_case generated_c11 generated_trees_match_the_vm_native_and_instrumented_c
+run_fuzzer fuzz_parser_checker 1000 5 512 builtins & p1=$!
+run_fuzzer fuzz_prpl_smith 1000 5 512 builtins & p2=$!
+run_fuzzer fuzz_prpl_parity 64 40 5 bytes & p3=$!
+wait "$p1" "$p2" "$p3"
+export PRPL_FUZZ_SECONDS="${PRPL_FUZZ_SECONDS:-5}"
+cargo nextest run --locked -p prpl-cli --test prpl_smith_differential --test generated_c11 \
+    "${native_args[@]}" --no-tests=fail \
+    -E 'test(=grammar_aware_parser_checker_fuzz_smoke_never_panics) | test(=prpl_smith_differential_parity_native_vs_rust_vm) | test(=generated_trees_match_the_vm_native_and_instrumented_c)'

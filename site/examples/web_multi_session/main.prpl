@@ -123,7 +123,7 @@ fn run_isolated_session(session_id: text, tenant: text, secret: text, rounds: in
 fn run_adversarial_oom_program(): bool {
     // Program A intentionally exceeds a strict 64 KB ceiling; PRPL faults only this scope.
     let res = mem.limit(64<KB>) {
-        let huge = fill(32_000, 7)
+        let huge = fill(100_000, 7)
         return len(huge)
     } or -1
     return res == -1

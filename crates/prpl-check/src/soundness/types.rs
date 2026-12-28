@@ -742,9 +742,11 @@ fn named_int_ty(name: &str) -> Option<SoundTy> {
         | types::I64
         | types::I128
         | types::I256
+        | types::I512
         | types::U64
         | types::U128
         | types::U256
+        | types::U512
         | types::ISIZE
         | types::USIZE => Some(SoundTy::Int(None, None)),
         types::UINT64 => Some(SoundTy::UInt64),

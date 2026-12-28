@@ -106,6 +106,7 @@ Square brackets mark optional arguments. Angle brackets mark values you supply.
 - `prpl config [--json|--markdown] [--board <file.toml>]` — Show compiler defaults or inspect a board's peripheral declarations.
 - `prpl diag [code|--json|--markdown]` — Look up a diagnostic or show the catalog.
 - `prpl prove <file.prpl> [--accept-bounded]` — Check proof blocks with Z3.
+- `prpl graph <index|gates|mutate|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]` — Query, index, gate, mutate, and cache via the embedded SQLite hypergraph.
 - `prpl mutate <file.prpl>` — Run mutation testing with E044 exclusion audit.
 - `prpl sec <file.prpl>` — Run AppSec taint, secret, crypto, freeze, and license audit.
 - `prpl otlp <port>` — Send JSON lines from stdin to a local OTLP HTTP trace receiver.

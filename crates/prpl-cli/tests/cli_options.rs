@@ -117,7 +117,11 @@ fn documented_options_reject_attached_values_without_echoing_them() {
 fn examples() -> Vec<(&'static str, &'static str)> {
     vec![
         ("init --force hello", "Initialized"),
+        ("graph index --db hypergraph.sqlite", "hypergraph index:"),
+        ("graph status --db hypergraph.sqlite", "PRPL Hypergraph"),
         ("graph status --db hypergraph.sqlite --json", "\"nodes\""),
+        ("graph gc --db hypergraph.sqlite", "hypergraph gc:"),
+        ("graph gc --db hypergraph.sqlite --json", "unloaded_edges="),
         (
             "run --vm --level 2 --otel file --otel-out run.jsonl main.prpl",
             "Hello, PRPL!",

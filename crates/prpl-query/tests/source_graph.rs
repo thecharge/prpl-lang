@@ -78,8 +78,10 @@ fn cache_hit_records_zero_time_after_early_cutoff() {
         let edges = graph.edges_for_key(status);
         assert_eq!(edges.len(), 1);
         assert_eq!((edges[0].samples, edges[0].total_ns), (1, time));
+        let keys = ordered_keys(graph, edges[0]);
+        assert_eq!(keys.len(), 6);
         assert_eq!(
-            ordered_keys(graph, edges[0]),
+            &keys[..5],
             [
                 "pass:type_sig",
                 "subject:math::sum",
@@ -88,6 +90,7 @@ fn cache_hit_records_zero_time_after_early_cutoff() {
                 status
             ]
         );
+        assert!(keys[5].starts_with("in:"));
     }
 }
 

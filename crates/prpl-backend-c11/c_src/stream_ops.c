@@ -43,6 +43,11 @@ static prpl_val_t pv_stream_copy(prpl_val_t source, bool open) {
 }
 
 static prpl_val_t pv_stream_open(prpl_val_t source) {
+    if (source.tag == PV_ERR && source.as.err) {
+        prpl_fault(PRPL_CODE_F003,
+                   source.as.err->msg ? source.as.err->msg : PRPL_MSG_CANNOT_READ_FILE, 0);
+        return pv_null();
+    }
     if (source.tag != PV_STREAM || !source.as.stream)
         return source;
     if (!source.as.stream->promote_fields && !source.as.stream->ops_head)

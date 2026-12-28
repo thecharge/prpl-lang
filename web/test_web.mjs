@@ -572,3 +572,27 @@ test("table test bindings are checked inside the body and cannot escape", () => 
   assert.equal(runPrplVm(source).exit_code, 0);
   assert.match(runPrplTool("test", source).output, /4 passed, 0 failed/);
 });
+
+test("guaranteeBadge distinguishes every guarantee ledger category and falls back cleanly", () => {
+  assert.equal(messages.guaranteeBadge("compile_time_safety"), "Compile-Time Safety");
+  assert.equal(messages.guaranteeBadge("validated_input"), "Validated Input");
+  assert.equal(messages.guaranteeBadge("runtime_checked"), "Runtime Checked");
+  assert.equal(messages.guaranteeBadge("bounded_sampling"), "BOUNDED_PASS (Sampled)");
+  assert.equal(messages.guaranteeBadge("smt_proved"), "SMT PROVED (Z3)");
+  assert.equal(messages.guaranteeBadge("target_unsupported"), "Target Unsupported");
+  assert.equal(messages.guaranteeBadge("custom_kind"), "custom_kind");
+  assert.equal(messages.nativeRuntime, "Native prpl (Docker)");
+  assert.equal(messages.nativeReady, "Native prpl Ready");
+  assert.equal(messages.wasmReady, "Rust WASM Ready");
+  assert.equal(messages.jitActive, "WASM-JIT Active");
+  assert.equal(messages.lspReady, "LSP Ready");
+  assert.equal(messages.wasmError, "WASM Error");
+  assert.equal(messages.backToLesson, "← Back to lesson");
+  assert.equal(messages.executionStopped, "Execution stopped by user.");
+  assert.equal(messages.newFilePrompt, "New virtual file name (e.g. demo.prpl or data.csv):");
+  assert.equal(messages.shareCopied(42), "Copied shareable URL (42 chars) to clipboard.");
+  assert.equal(messages.shareUpdated("#x"), "Updated address bar hash: #x");
+  assert.equal(messages.initFailed, "Initialization failed");
+  assert.equal(messages.closeFile("a.prpl"), "Close a.prpl");
+  assert.equal(messages.loadedProject("demo"), "$ loaded project: demo");
+});

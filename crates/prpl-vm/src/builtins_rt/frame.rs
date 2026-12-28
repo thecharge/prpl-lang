@@ -204,7 +204,7 @@ impl<'a> Column<'a> {
                 let change = if fill {
                     !self.valid(i)
                 } else {
-                    self.valid(i) && *v == args[2]
+                    self.valid(i) && same_cell(v, &args[2])
                 };
                 if change { new.clone() } else { v.clone() }
             })
@@ -213,6 +213,13 @@ impl<'a> Column<'a> {
         Ok(make_column(self.name, self.dtype, V::List(data), bits))
     }
 }
+fn same_cell(a: &V, b: &V) -> bool {
+    match (a, b) {
+        (V::Float(x), V::Float(y)) => x.to_bits() == y.to_bits(),
+        _ => a == b,
+    }
+}
+
 fn assemble(labels: V, columns: Vec<V>) -> Checked<V> {
     let rows = list(&labels)?.len();
     let names = columns

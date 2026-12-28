@@ -3,8 +3,17 @@
 //! Replaces external Python hypergraph, stage-cache, standards, and mutation scripts
 //! with native Rust execution backed directly by `prpl_query::SqliteHyperGraph`.
 
+use prpl_constants::graph::{
+    DEFAULT_CLONE_MIN_SIM, DEFAULT_DIFFUSION_ALPHA, DEFAULT_DIFFUSION_STEPS,
+    DEFAULT_MIN_MUTATION_SCORE, DEFAULT_MUTATION_JOBS, EXIT_COMPILE, EXIT_FAIL, EXIT_INTERNAL,
+    EXIT_OK,
+};
 use prpl_diag::cli_message;
-use prpl_query::mutate_engine::{resolve_base_rev, run_bundled_mutations};
+use prpl_query::hypervec_analysis::{
+    FuzzTraceRecord, compute_cut_impact, compute_temporal_drift, ingest_fuzz_trace, propagate_risk,
+    rank_fuzz_targets, record_snapshot,
+};
+use prpl_query::mutate_engine::{resolve_base_rev, run_bundled_mutations_with_options};
 use prpl_query::repo_index::{index_repo, run_quality_gates};
 use prpl_query::{SqliteHyperGraph, current_exe_sha256, default_repo_hypergraph_path};
 use std::path::{Path, PathBuf};
@@ -14,6 +23,12 @@ struct GraphOpts {
     base_rev: Option<String>,
     jobs: usize,
     min_score: f64,
+    min_sim: f32,
+    alpha: f32,
+    steps: usize,
+    clone_kind: String,
+    limit: usize,
+    prioritize: bool,
     json: bool,
     positional: Vec<String>,
 }
@@ -22,73 +37,124 @@ struct GraphOpts {
 pub fn cmd_graph(args: &[String]) -> u8 {
     let Some((sub, rest)) = args.split_first() else {
         eprintln!(cli_message!(graph_usage));
-        return 3;
+        return EXIT_COMPILE;
     };
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let opts = parse_opts(&root, rest);
-    match sub.as_str() {
-        "index" => run_index(&root, &opts),
-        "gates" => run_gates(&root, &opts),
-        "mutate" => run_mutate(&root, &opts),
-        "affected" => run_affected(&opts),
-        "closure" => run_closure(&root, &opts),
-        "cache-check" => run_cache_check(&opts),
-        "cache-record" => run_cache_record(&opts),
-        "gc" => run_gc(&opts),
-        "status" => run_status(&opts),
+    dispatch_graph_sub(sub.as_str(), &root, &opts)
+}
+
+fn dispatch_graph_sub(sub: &str, root: &Path, opts: &GraphOpts) -> u8 {
+    if let Some(code) = dispatch_analysis_sub(sub, root, opts) {
+        return code;
+    }
+    match sub {
+        "index" => run_index(root, opts),
+        "gates" => run_gates(root, opts),
+        "mutate" => run_mutate(root, opts),
+        "affected" => run_affected(opts),
+        "closure" => run_closure(root, opts),
+        "cache-check" => run_cache_check(opts),
+        "cache-record" => run_cache_record(opts),
+        "gc" => run_gc(opts),
+        "status" => run_status(opts),
         other => {
             eprintln!(cli_message!(graph_unknown), other);
-            3
+            EXIT_COMPILE
         }
     }
 }
 
-fn parse_opts(root: &Path, args: &[String]) -> GraphOpts {
-    let mut db_path = default_repo_hypergraph_path(root);
-    let mut base_rev = None;
-    let mut jobs = std::thread::available_parallelism()
-        .map_or(4, std::num::NonZeroUsize::get)
-        .min(8);
-    let mut min_score = 80.0_f64;
-    let mut json = false;
-    let mut positional = Vec::new();
+fn dispatch_analysis_sub(sub: &str, root: &Path, opts: &GraphOpts) -> Option<u8> {
+    Some(match sub {
+        "clones" => run_clones(opts),
+        "supply-chain" => run_supply_chain(opts),
+        "triage" => run_triage(root, opts),
+        "propagate" => run_propagate(opts),
+        "fuzz-targets" => run_fuzz_targets(opts),
+        "fuzz-ingest" => run_fuzz_ingest(opts),
+        "snapshot" => run_snapshot(opts),
+        "drift" => run_drift(opts),
+        "impact" => run_impact(opts),
+        _ => return None,
+    })
+}
 
+fn parse_opts(root: &Path, args: &[String]) -> GraphOpts {
+    let mut opts = GraphOpts {
+        db_path: default_repo_hypergraph_path(root),
+        base_rev: None,
+        jobs: std::thread::available_parallelism()
+            .map_or(4, std::num::NonZeroUsize::get)
+            .min(DEFAULT_MUTATION_JOBS),
+        min_score: DEFAULT_MIN_MUTATION_SCORE,
+        min_sim: DEFAULT_CLONE_MIN_SIM,
+        alpha: DEFAULT_DIFFUSION_ALPHA,
+        steps: DEFAULT_DIFFUSION_STEPS,
+        clone_kind: "all".to_string(),
+        limit: 25,
+        prioritize: false,
+        json: false,
+        positional: Vec::new(),
+    };
     let mut i = 0;
     while i < args.len() {
-        match args[i].as_str() {
-            "--db" if i + 1 < args.len() => {
-                db_path = PathBuf::from(&args[i + 1]);
-                i += 2;
-            }
-            "--base" if i + 1 < args.len() => {
-                base_rev = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "--jobs" if i + 1 < args.len() => {
-                jobs = args[i + 1].parse().unwrap_or(jobs);
-                i += 2;
-            }
-            "--min-score" if i + 1 < args.len() => {
-                min_score = args[i + 1].parse().unwrap_or(min_score);
-                i += 2;
-            }
-            "--json" => {
-                json = true;
-                i += 1;
-            }
-            other => {
-                positional.push(other.to_string());
-                i += 1;
-            }
-        }
+        i += apply_opt(&mut opts, args, i);
     }
-    GraphOpts {
-        db_path,
-        base_rev,
-        jobs,
-        min_score,
-        json,
-        positional,
+    opts
+}
+
+fn apply_opt(opts: &mut GraphOpts, args: &[String], i: usize) -> usize {
+    let next = args.get(i + 1);
+    match (args[i].as_str(), next) {
+        ("--db", Some(v)) => {
+            opts.db_path = PathBuf::from(v);
+            2
+        }
+        ("--base", Some(v)) => {
+            opts.base_rev = Some(v.clone());
+            2
+        }
+        ("--jobs", Some(v)) => {
+            opts.jobs = v.parse().unwrap_or(opts.jobs);
+            2
+        }
+        ("--min-score", Some(v)) => {
+            opts.min_score = v.parse().unwrap_or(opts.min_score);
+            2
+        }
+        ("--min-sim", Some(v)) => {
+            opts.min_sim = v.parse().unwrap_or(opts.min_sim);
+            2
+        }
+        ("--alpha", Some(v)) => {
+            opts.alpha = v.parse().unwrap_or(opts.alpha);
+            2
+        }
+        ("--steps", Some(v)) => {
+            opts.steps = v.parse().unwrap_or(opts.steps);
+            2
+        }
+        ("--kind", Some(v)) => {
+            opts.clone_kind.clone_from(v);
+            2
+        }
+        ("--limit", Some(v)) => {
+            opts.limit = v.parse().unwrap_or(opts.limit);
+            2
+        }
+        ("--prioritize", _) => {
+            opts.prioritize = true;
+            1
+        }
+        ("--json", _) => {
+            opts.json = true;
+            1
+        }
+        (other, _) => {
+            opts.positional.push(other.to_string());
+            1
+        }
     }
 }
 
@@ -104,7 +170,7 @@ fn open_store(db_path: &Path) -> Option<SqliteHyperGraph> {
 
 fn run_index(root: &Path, opts: &GraphOpts) -> u8 {
     let Some(mut store) = open_store(&opts.db_path) else {
-        return 4;
+        return EXIT_INTERNAL;
     };
     match index_repo(&mut store, root) {
         Ok(summary) => {
@@ -115,7 +181,7 @@ fn run_index(root: &Path, opts: &GraphOpts) -> u8 {
                 );
             } else {
                 println!(
-                    "hypergraph index: scanned={} updated={} skipped={} unloaded={} elapsed={}ms",
+                    cli_message!(graph_index_summary),
                     summary.scanned,
                     summary.updated,
                     summary.skipped,
@@ -123,18 +189,18 @@ fn run_index(root: &Path, opts: &GraphOpts) -> u8 {
                     summary.elapsed_ms
                 );
             }
-            0
+            EXIT_OK
         }
         Err(err) => {
             eprintln!(cli_message!(graph_failed), "index", err);
-            1
+            EXIT_FAIL
         }
     }
 }
 
 fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
     let Some(store) = open_store(&opts.db_path) else {
-        return 4;
+        return EXIT_INTERNAL;
     };
     let compiler = current_exe_sha256();
     match run_quality_gates(&store, root, compiler) {
@@ -146,7 +212,7 @@ fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
                 );
             } else {
                 println!(
-                    "hypergraph gates: passed={} files={} stride={} formal={} mut_sites={} violations={} elapsed={}ms",
+                    cli_message!(graph_gates_summary),
                     report.passed,
                     report.files_checked,
                     report.stride_controls,
@@ -159,25 +225,33 @@ fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
                     eprintln!(cli_message!(graph_violation), v.rule, v.subject, v.detail);
                 }
             }
-            u8::from(!report.passed)
+            if report.passed { EXIT_OK } else { EXIT_FAIL }
         }
         Err(err) => {
             eprintln!(cli_message!(graph_failed), "gates", err);
-            1
+            EXIT_FAIL
         }
     }
 }
 
 fn run_mutate(root: &Path, opts: &GraphOpts) -> u8 {
     let Some(store) = open_store(&opts.db_path) else {
-        return 4;
+        return EXIT_INTERNAL;
     };
     let base = opts
         .base_rev
         .clone()
         .unwrap_or_else(|| resolve_base_rev(root));
     let compiler = current_exe_sha256();
-    match run_bundled_mutations(&store, root, &base, compiler, opts.jobs, opts.min_score) {
+    match run_bundled_mutations_with_options(
+        &store,
+        root,
+        &base,
+        compiler,
+        opts.jobs,
+        opts.min_score,
+        opts.prioritize,
+    ) {
         Ok(report) => {
             if opts.json {
                 println!(
@@ -186,7 +260,7 @@ fn run_mutate(root: &Path, opts: &GraphOpts) -> u8 {
                 );
             } else {
                 println!(
-                    "hypergraph mutate: passed={} base={} crates={} elapsed={}ms",
+                    cli_message!(graph_mutate_summary),
                     report.passed,
                     report.base_rev,
                     report.crates.len(),
@@ -194,7 +268,7 @@ fn run_mutate(root: &Path, opts: &GraphOpts) -> u8 {
                 );
                 for c in &report.crates {
                     println!(
-                        "  {} cached={} score={:.1}% killed={}/{} survived={} timeout={} elapsed={}ms",
+                        cli_message!(graph_mutate_crate),
                         c.crate_name,
                         c.cached,
                         c.score_pct,
@@ -206,29 +280,29 @@ fn run_mutate(root: &Path, opts: &GraphOpts) -> u8 {
                     );
                 }
             }
-            u8::from(!report.passed)
+            if report.passed { EXIT_OK } else { EXIT_FAIL }
         }
         Err(err) => {
             eprintln!(cli_message!(graph_failed), "mutate", err);
-            1
+            EXIT_FAIL
         }
     }
 }
 
 fn run_affected(opts: &GraphOpts) -> u8 {
     let Some(store) = open_store(&opts.db_path) else {
-        return 4;
+        return EXIT_INTERNAL;
     };
     match store.query_affected(&opts.positional) {
         Ok(items) => {
             for item in items {
                 println!("{item}");
             }
-            0
+            EXIT_OK
         }
         Err(err) => {
             eprintln!(cli_message!(graph_failed), "affected", err);
-            1
+            EXIT_FAIL
         }
     }
 }
@@ -238,27 +312,27 @@ fn run_closure(root: &Path, opts: &GraphOpts) -> u8 {
         && let Some(krate) = opts.positional[0].strip_prefix("crate:")
     {
         let Some(store) = open_store(&opts.db_path) else {
-            return 4;
+            return EXIT_INTERNAL;
         };
         return match store.crate_closure_digest(krate) {
             Ok(digest) => {
                 println!("{digest}");
-                0
+                EXIT_OK
             }
             Err(err) => {
                 eprintln!(cli_message!(graph_failed), "closure", err);
-                1
+                EXIT_FAIL
             }
         };
     }
     match SqliteHyperGraph::paths_closure_digest(root, &opts.positional) {
         Ok(digest) => {
             println!("{digest}");
-            0
+            EXIT_OK
         }
         Err(err) => {
             eprintln!(cli_message!(graph_failed), "closure", err);
-            1
+            EXIT_FAIL
         }
     }
 }
@@ -266,25 +340,25 @@ fn run_closure(root: &Path, opts: &GraphOpts) -> u8 {
 fn run_cache_check(opts: &GraphOpts) -> u8 {
     if opts.positional.len() < 2 {
         eprintln!(cli_message!(graph_usage));
-        return 3;
+        return EXIT_COMPILE;
     }
     let Ok(store) = SqliteHyperGraph::open(&opts.db_path) else {
-        return 1;
+        return EXIT_FAIL;
     };
     let compiler = current_exe_sha256();
     match store.check_gate_cached(&opts.positional[0], &opts.positional[1], compiler) {
-        Ok(Some(_)) => 0,
-        _ => 1,
+        Ok(Some(_)) => EXIT_OK,
+        _ => EXIT_FAIL,
     }
 }
 
 fn run_cache_record(opts: &GraphOpts) -> u8 {
     if opts.positional.len() < 3 {
         eprintln!(cli_message!(graph_usage));
-        return 3;
+        return EXIT_COMPILE;
     }
     let Some(store) = open_store(&opts.db_path) else {
-        return 4;
+        return EXIT_INTERNAL;
     };
     let samples = opts
         .positional
@@ -305,34 +379,34 @@ fn run_cache_record(opts: &GraphOpts) -> u8 {
         samples,
         elapsed_ns,
     ) {
-        Ok(_) => 0,
+        Ok(_) => EXIT_OK,
         Err(err) => {
             eprintln!(cli_message!(graph_failed), "cache-record", err);
-            1
+            EXIT_FAIL
         }
     }
 }
 
 fn run_gc(opts: &GraphOpts) -> u8 {
     let Some(mut store) = open_store(&opts.db_path) else {
-        return 4;
+        return EXIT_INTERNAL;
     };
     let compiler = current_exe_sha256();
     match store.gc_stale_edges(compiler) {
         Ok((edges, nodes)) => {
-            println!("hypergraph gc: unloaded_edges={edges} pruned_nodes={nodes}");
-            0
+            println!(cli_message!(graph_gc_summary), edges, nodes);
+            EXIT_OK
         }
         Err(err) => {
             eprintln!(cli_message!(graph_failed), "gc", err);
-            1
+            EXIT_FAIL
         }
     }
 }
 
 fn run_status(opts: &GraphOpts) -> u8 {
     let Some(store) = open_store(&opts.db_path) else {
-        return 4;
+        return EXIT_INTERNAL;
     };
     match store.stats() {
         Ok(stats) => {
@@ -343,11 +417,7 @@ fn run_status(opts: &GraphOpts) -> u8 {
                 );
             } else {
                 println!(
-                    "=== PRPL Hypergraph Quality Readout ===\n\
-                     graph:   nodes={} edges={} incidence={}\n\
-                     index:   files={} stride_controls={} formal_proofs={} mut_sites={}\n\
-                     mutants: runs={} killed={} survived={}\n\
-                     gates:   recorded={}",
+                    cli_message!(graph_status_summary),
                     stats.nodes,
                     stats.edges,
                     stats.incidence,
@@ -362,7 +432,7 @@ fn run_status(opts: &GraphOpts) -> u8 {
                 );
                 for g in &stats.gates {
                     println!(
-                        "  [{:<5}] {:<28} samples={:<6} elapsed={}ms",
+                        cli_message!(graph_status_gate),
                         g.status.to_uppercase(),
                         g.gate,
                         g.samples,
@@ -370,11 +440,291 @@ fn run_status(opts: &GraphOpts) -> u8 {
                     );
                 }
             }
-            0
+            EXIT_OK
         }
         Err(err) => {
             eprintln!(cli_message!(graph_failed), "status", err);
-            1
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_clones(opts: &GraphOpts) -> u8 {
+    let Some(store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    let mut clusters = Vec::new();
+    let want_t2 = matches!(opts.clone_kind.as_str(), "all" | "type1" | "type2");
+    let want_t3 = matches!(opts.clone_kind.as_str(), "all" | "type3");
+    if want_t2 {
+        match store.query_type2_clones(opts.limit) {
+            Ok(mut c) => clusters.append(&mut c),
+            Err(err) => {
+                eprintln!(cli_message!(graph_failed), "clones", err);
+                return EXIT_FAIL;
+            }
+        }
+    }
+    if want_t3 {
+        match store.query_type3_clones(opts.min_sim, opts.limit) {
+            Ok(mut c) => clusters.append(&mut c),
+            Err(err) => {
+                eprintln!(cli_message!(graph_failed), "clones", err);
+                return EXIT_FAIL;
+            }
+        }
+    }
+    if opts.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&clusters).unwrap_or_default()
+        );
+    } else {
+        for c in &clusters {
+            println!(
+                cli_message!(graph_clone_row),
+                c.kind,
+                c.similarity,
+                c.signature,
+                c.members.join(", ")
+            );
+        }
+    }
+    EXIT_OK
+}
+
+fn run_supply_chain(opts: &GraphOpts) -> u8 {
+    let Some(store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    match store.query_supply_chain() {
+        Ok(report) => {
+            if opts.json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report).unwrap_or_default()
+                );
+            } else {
+                println!(
+                    cli_message!(graph_supply_chain_summary),
+                    report.external_crates, report.c11_sink_files, report.c11_sink_edges
+                );
+                for (file, cnt) in &report.top_c11_files {
+                    println!(cli_message!(graph_supply_chain_row), cnt, file);
+                }
+            }
+            EXIT_OK
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "supply-chain", err);
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_triage(root: &Path, opts: &GraphOpts) -> u8 {
+    let Some(store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    let compiler = current_exe_sha256();
+    match store.query_fail_closed_triage(root, compiler, opts.limit) {
+        Ok(entries) => {
+            if opts.json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&entries).unwrap_or_default()
+                );
+            } else {
+                for e in &entries {
+                    println!(
+                        cli_message!(graph_triage_row),
+                        e.priority, e.source, e.rule, e.subject, e.detail
+                    );
+                }
+            }
+            EXIT_OK
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "triage", err);
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_propagate(opts: &GraphOpts) -> u8 {
+    let Some(store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    match propagate_risk(&store, opts.alpha, opts.steps, opts.limit) {
+        Ok(rows) => {
+            if opts.json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&rows).unwrap_or_default()
+                );
+            } else {
+                for r in &rows {
+                    println!(
+                        cli_message!(graph_propagate_row),
+                        r.diffused_risk, r.initial_risk, r.observed, r.node_key
+                    );
+                }
+            }
+            EXIT_OK
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "propagate", err);
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_fuzz_targets(opts: &GraphOpts) -> u8 {
+    let Some(store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    match rank_fuzz_targets(&store, opts.alpha, opts.steps, opts.limit) {
+        Ok(rows) => {
+            if opts.json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&rows).unwrap_or_default()
+                );
+            } else {
+                for r in &rows {
+                    println!(
+                        cli_message!(graph_fuzz_target_row),
+                        r.score, r.diffused_risk, r.centrality, r.anomaly, r.observed, r.node_key
+                    );
+                }
+            }
+            EXIT_OK
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "fuzz-targets", err);
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_fuzz_ingest(opts: &GraphOpts) -> u8 {
+    let Some(path) = opts.positional.first() else {
+        eprintln!(cli_message!(graph_usage));
+        return EXIT_COMPILE;
+    };
+    let Some(store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    let raw = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "fuzz-ingest", err);
+            return EXIT_FAIL;
+        }
+    };
+    let traces: Vec<FuzzTraceRecord> = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "fuzz-ingest", err);
+            return EXIT_FAIL;
+        }
+    };
+    match ingest_fuzz_trace(&store, &traces) {
+        Ok(n) => {
+            println!(cli_message!(graph_fuzz_ingest_summary), n);
+            EXIT_OK
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "fuzz-ingest", err);
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_snapshot(opts: &GraphOpts) -> u8 {
+    let Some(snap_id) = opts.positional.first() else {
+        eprintln!(cli_message!(graph_usage));
+        return EXIT_COMPILE;
+    };
+    let Some(store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    match record_snapshot(&store, snap_id) {
+        Ok((edges, vecs)) => {
+            println!(cli_message!(graph_snapshot_summary), snap_id, edges, vecs);
+            EXIT_OK
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "snapshot", err);
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_drift(opts: &GraphOpts) -> u8 {
+    if opts.positional.len() < 2 {
+        eprintln!(cli_message!(graph_usage));
+        return EXIT_COMPILE;
+    }
+    let Some(store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    match compute_temporal_drift(&store, &opts.positional[0], &opts.positional[1], opts.limit) {
+        Ok(rep) => {
+            if opts.json {
+                println!("{}", serde_json::to_string_pretty(&rep).unwrap_or_default());
+            } else {
+                println!(
+                    cli_message!(graph_drift_summary),
+                    rep.from_snap,
+                    rep.to_snap,
+                    rep.added_edges,
+                    rep.deleted_edges,
+                    rep.hed_raw,
+                    rep.hed_normalized,
+                    rep.drifted_nodes.len()
+                );
+                for d in &rep.drifted_nodes {
+                    println!(cli_message!(graph_drift_row), d.cosine_drift, d.node_key);
+                }
+            }
+            EXIT_OK
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "drift", err);
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_impact(opts: &GraphOpts) -> u8 {
+    let Some(target) = opts.positional.first() else {
+        eprintln!(cli_message!(graph_usage));
+        return EXIT_COMPILE;
+    };
+    let Some(store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    match compute_cut_impact(&store, target) {
+        Ok(rep) => {
+            if opts.json {
+                println!("{}", serde_json::to_string_pretty(&rep).unwrap_or_default());
+            } else {
+                println!(
+                    cli_message!(graph_impact_summary),
+                    rep.target,
+                    rep.baseline_reach,
+                    rep.post_cut_reach,
+                    rep.delta_reach,
+                    rep.sensitivity,
+                    rep.affected_nodes.len()
+                );
+            }
+            EXIT_OK
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "impact", err);
+            EXIT_FAIL
         }
     }
 }

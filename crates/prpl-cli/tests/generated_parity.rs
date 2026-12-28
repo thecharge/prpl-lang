@@ -18,6 +18,16 @@ fn inventory_matches_parsed_declarations() {
         }
     }
     assert!(!recorded.is_empty());
+    if !root.join(".git").exists() {
+        for (file, expected) in &recorded {
+            let path = root.join(file);
+            if path.is_file() {
+                let source = std::fs::read_to_string(path).unwrap();
+                assert_eq!(&parsed_tests(&source, file), expected, "{file}");
+            }
+        }
+        return;
+    }
     let files = Command::new("git")
         .args([
             "ls-files",

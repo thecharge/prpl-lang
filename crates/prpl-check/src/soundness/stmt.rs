@@ -284,6 +284,20 @@ impl<'a> SoundnessCtx<'a> {
         let mut top_env = LocalBindings::default();
         let top_scope = EvalScope::new(false);
         let test_scope = EvalScope::new(true);
+        // Pass 1: evaluate top-level statements (`let` constants) so sibling files can reference them.
+        for (item, file) in self.sources.items(program) {
+            self.file = file;
+            match item {
+                Item::Stmt(s) => self.check_stmt(s, &mut top_env, top_scope),
+                Item::Export { item: inner, .. } => {
+                    if let Item::Stmt(s) = inner.as_ref() {
+                        self.check_stmt(s, &mut top_env, top_scope);
+                    }
+                }
+                _ => {}
+            }
+        }
+        // Pass 2: check functions, tests, and proofs with full top-level bindings in scope.
         for (item, file) in self.sources.items(program) {
             self.file = file;
             match item {
@@ -291,8 +305,6 @@ impl<'a> SoundnessCtx<'a> {
                 Item::Export { item: inner, .. } => {
                     if let Item::FnDecl(fd) = inner.as_ref() {
                         self.check_fn(fd, &top_env);
-                    } else if let Item::Stmt(s) = inner.as_ref() {
-                        self.check_stmt(s, &mut top_env, top_scope);
                     }
                 }
                 Item::TestDecl(td) => {
@@ -318,7 +330,6 @@ impl<'a> SoundnessCtx<'a> {
                         },
                     );
                 }
-                Item::Stmt(s) => self.check_stmt(s, &mut top_env, top_scope),
                 _ => {}
             }
         }

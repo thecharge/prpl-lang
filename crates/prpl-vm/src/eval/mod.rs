@@ -7,6 +7,7 @@ mod arrays;
 pub(crate) use arrays::matches_array_shape;
 mod bits;
 pub mod words;
+mod words_u512;
 pub use accounting::{MemoryPlan, SlotCounts};
 mod call;
 mod collection_update;

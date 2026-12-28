@@ -14,7 +14,7 @@ fn verify_sqlite_schema_and_uuids(db: &Path) -> (i64, i64, i64, i64) {
 import re, sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
 tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-assert tables == {"nodes", "edges", "incidence"}, f"unexpected tables: {tables}"
+assert tables == {"nodes", "edges", "incidence", "node_vectors", "graph_snapshots"}, f"unexpected tables: {tables}"
 cols = {
     t: [r[1] for r in c.execute(f"PRAGMA table_info({t})")]
     for t in ("nodes", "edges", "incidence")
@@ -464,5 +464,66 @@ check("invalid", ["check"], "pass:check", "error")
         out.status.success(),
         "{}",
         String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn graph_cli_subcommands_cover_index_gates_cache_closure_gc_and_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("g.sqlite");
+    let db_s = db.to_str().unwrap();
+    std::fs::write(dir.path().join("Cargo.toml"), "[workspace]\n").unwrap();
+    std::fs::write(dir.path().join("main.prpl"), "print(1)\n").unwrap();
+
+    let run = |args: &[&str]| {
+        Command::new(prpl_bin())
+            .current_dir(dir.path())
+            .args(args)
+            .output()
+            .unwrap()
+    };
+
+    assert_eq!(run(&["graph"]).status.code(), Some(3));
+    assert_eq!(run(&["graph", "bogus"]).status.code(), Some(3));
+
+    let idx = run(&["graph", "index", "--db", db_s, "--json"]);
+    assert!(idx.status.success(), "{idx:?}");
+    assert!(String::from_utf8_lossy(&idx.stdout).contains("\"scanned\""));
+
+    let st = run(&["graph", "status", "--db", db_s, "--json"]);
+    assert!(st.status.success());
+    assert!(String::from_utf8_lossy(&st.stdout).contains("\"nodes\""));
+
+    let cls = run(&["graph", "closure", "--db", db_s, "main.prpl"]);
+    assert!(cls.status.success());
+    assert_eq!(String::from_utf8_lossy(&cls.stdout).trim().len(), 64);
+
+    assert_eq!(
+        run(&["graph", "cache-check", "--db", db_s, "g1", "d1"])
+            .status
+            .code(),
+        Some(1)
+    );
+    assert!(
+        run(&["graph", "cache-record", "--db", db_s, "g1", "d1", "ok"])
+            .status
+            .success()
+    );
+    assert!(
+        run(&["graph", "cache-check", "--db", db_s, "g1", "d1"])
+            .status
+            .success()
+    );
+    assert!(run(&["graph", "gc", "--db", db_s]).status.success());
+    let gates = run(&["graph", "gates", "--db", db_s, "--json"]);
+    assert!(!gates.status.success());
+    let g_out = format!(
+        "{}{}",
+        String::from_utf8_lossy(&gates.stdout),
+        String::from_utf8_lossy(&gates.stderr)
+    );
+    assert!(
+        g_out.contains("passed") || g_out.contains("violations"),
+        "{g_out}"
     );
 }

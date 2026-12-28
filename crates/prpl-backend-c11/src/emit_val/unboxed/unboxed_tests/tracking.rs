@@ -123,7 +123,7 @@ fn loop_access(start: i64, end: &PirExpr, inclusive: bool, mutable: bool, shadow
 
 #[test]
 fn symbolic_loop_bounds_are_scoped_and_exclusive() {
-    let fast = "prpl_uv_xs.data[prpl_uv_i]";
+    let fast = "prpl_uvec_i64_get(prpl_uv_xs, prpl_uv_i)";
     for shadow in [true, false] {
         assert!(loop_access(0, &var("n"), false, false, shadow).contains(fast));
         for (start, end, inclusive, mutable) in [
@@ -337,7 +337,11 @@ fn only_nonempty_nonnegative_integer_ranges_prove_index_safety() {
             &mut env,
             1,
         );
-        assert_eq!(out.contains("prpl_uv_xs.data[prpl_uv_i]"), fast, "{out}");
+        assert_eq!(
+            out.contains("prpl_uvec_i64_get(prpl_uv_xs, prpl_uv_i)"),
+            fast,
+            "{out}"
+        );
         assert_eq!(out.contains("prpl_uvec_i64_at("), !fast, "{out}");
         assert!(!ctx.var_bounds.contains_key("i"));
     }

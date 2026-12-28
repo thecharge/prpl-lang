@@ -1,0 +1,88 @@
+/// Two heavy cores fly past each other. Every star feels both.
+use `std/math`
+
+type Core = { x: float, y: float, u: float, v: float }
+
+@pure
+fn pull(d2: float): float {
+    let s = d2 + 0.02
+    return 1.0 / (s * math.sqrt(s))
+}
+
+/// How hard one core at (cx, cy) pulls each star.
+fn reach(x: float[], y: float[], z: float[], mut g: float[], n: int, cx: float, cy: float): int {
+    for i in 0..n {
+        let px = cx - x[i]
+        let py = cy - y[i]
+        g[i] = pull(px * px + py * py + z[i] * z[i])
+    }
+    return n
+}
+
+/// Speed up along one axis, then move.
+fn drift(mut x: float[], mut u: float[], p: float[], q: float[], n: int, a: float, b: float): int {
+    let h = 0.01
+    for i in 0..n {
+        let at = x[i]
+        let speed = u[i] + ((a - at) * p[i] + (b - at) * q[i]) * h
+        u[i] = speed
+        x[i] = at + speed * h
+    }
+    return n
+}
+
+/// Pull one core toward the other, then move it.
+@pure
+fn swing(a: Core, b: Core): Core {
+    let h = 0.01
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let g = pull(dx * dx + dy * dy)
+    let u = a.u + dx * g * h
+    let v = a.v + dy * g * h
+    return { x: a.x + u * h, y: a.y + v * h, u: u, v: v }
+}
+
+fn main(args: text[]) {
+    let n = int(args.get(0) or `40000`)
+    let frames = int(args.get(1) or `420`)
+    let mut x = fill(n, 0.0)
+    let mut y = fill(n, 0.0)
+    let mut z = fill(n, 0.0)
+    let mut u = fill(n, 0.0)
+    let mut v = fill(n, 0.0)
+    let mut w = fill(n, 0.0)
+    let mut p = fill(n, 0.0)
+    let mut q = fill(n, 0.0)
+    let mut a: Core = { x: -3.2, y: -0.9, u: 0.27, v: 0.0 }
+    let mut b: Core = { x: 3.2, y: 0.9, u: -0.27, v: 0.0 }
+    for i in 0..n {
+        let first = i % 2 == 0
+        let home = first? a: b
+        let r = 0.25 + 1.75 * math.sqrt(float(i) / float(n))
+        let t = float(i) * 2.399963229728653
+        let speed = r * math.sqrt(pull(r * r))
+        let tilt = first? 0.35: -0.9
+        x[i] = home.x + r * math.cos(t)
+        y[i] = home.y + r * math.sin(t) * math.cos(tilt)
+        z[i] = r * math.sin(t) * math.sin(tilt)
+        u[i] = home.u - speed * math.sin(t)
+        v[i] = speed * math.cos(t) * math.cos(tilt)
+        w[i] = speed * math.cos(t) * math.sin(tilt)
+    }
+    for f in 0..frames {
+        for k in 0..4 {
+            let next = swing(a, b)
+            b = swing(b, a)
+            a = next
+            let near = reach(x, y, z, p, n, a.x, a.y)
+            let far = reach(x, y, z, q, n, b.x, b.y)
+            let dx = drift(x, u, p, q, n, a.x, b.x)
+            let dy = drift(y, v, p, q, n, a.y, b.y)
+            let dz = drift(z, w, p, q, n, 0.0, 0.0)
+        }
+        for i in 0..n {
+            print(`{int(x[i] * 1000.0)} {int(y[i] * 1000.0)} {int(z[i] * 1000.0)}`)
+        }
+    }
+}

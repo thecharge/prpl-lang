@@ -22,6 +22,8 @@ static prpl_val_t pv_record_index_value(prpl_val_t base, prpl_val_t idx, int lin
 }
 
 static prpl_val_t pv_index_slow(prpl_val_t base, prpl_val_t idx, int line) {
+    if (base.tag == PV_NULL)
+        return pv_null();
     if (base.tag == PV_REC)
         return pv_record_index_value(base, idx, line);
     if (idx.tag != PV_INT) {
@@ -62,6 +64,39 @@ PRPL_INLINE prpl_val_t pv_index(prpl_val_t base, prpl_val_t idx, int line) {
         (uint64_t)idx.as.i < (uint64_t)base.as.list->len)
         return pv_at(base.as.list, idx.as.i);
     return pv_index_slow(base, idx, line);
+}
+
+PRPL_INLINE int64_t pv_unbox_i64(prpl_val_t v) {
+    if (v.tag != PV_INT) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_UNSUPPORTED_OPERANDS, g_prpl_allocation_line);
+        return 0;
+    }
+    return v.as.i;
+}
+
+PRPL_INLINE double pv_unbox_f64(prpl_val_t v) {
+    if (v.tag == PV_FLOAT)
+        return v.as.f;
+    if (v.tag == PV_INT)
+        return (double)v.as.i;
+    prpl_fault(PRPL_CODE_F003, PRPL_MSG_UNSUPPORTED_OPERANDS, g_prpl_allocation_line);
+    return 0.0;
+}
+
+PRPL_INLINE bool pv_unbox_bool(prpl_val_t v) {
+    if (v.tag != PV_BOOL) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_UNSUPPORTED_OPERANDS, g_prpl_allocation_line);
+        return false;
+    }
+    return v.as.b;
+}
+
+PRPL_INLINE prpl_utext_t pv_unbox_text(prpl_val_t v) {
+    if (v.tag != PV_TEXT) {
+        prpl_fault(PRPL_CODE_F003, PRPL_MSG_UNSUPPORTED_OPERANDS, g_prpl_allocation_line);
+        return (prpl_utext_t){"", 0};
+    }
+    return pv_text_view(v);
 }
 
 typedef struct {
@@ -323,16 +358,30 @@ static void pv_store_cloned(prpl_val_t base, prpl_val_t key, prpl_val_t value, i
     }
 }
 
+static prpl_vrec_t *pv_rec_shallow_clone(const prpl_vrec_t *src) {
+    prpl_vrec_t *nr = pv_rec_alloc(src->len > 0 ? src->len : 4);
+    nr->wire_type = src->wire_type;
+    for (int64_t i = 0; i < src->len; ++i)
+        pv_rec_set_mut_n(nr, src->entries[i].key, pv_map_key_size(src, (size_t)i),
+                         pv_share(src->entries[i].val));
+    return nr;
+}
+
 static prpl_val_t pv_set_index_slow(prpl_val_t base, prpl_val_t idx, prpl_val_t val, int line) {
-    prpl_val_t cloned = pv_clone(base);
-    if (cloned.tag == PV_REC && cloned.as.rec) {
-        if (idx.tag == PV_TEXT)
-            pv_rec_set_mut_n(cloned.as.rec, idx.as.s, pv_text_bytes(idx), val);
-        else
+    if (base.tag == PV_REC && base.as.rec) {
+        if (idx.tag != PV_TEXT) {
             prpl_fault(PRPL_CODE_F003, PRPL_MSG_INDEX_MUST_BE_TEXT, line);
-    } else {
-        pv_store_cloned(cloned, idx, val, line);
+            return base;
+        }
+        prpl_val_t cloned;
+        memset(&cloned, 0, sizeof(cloned));
+        cloned.tag = PV_REC;
+        cloned.as.rec = pv_rec_shallow_clone(base.as.rec);
+        pv_rec_set_mut_n(cloned.as.rec, idx.as.s, pv_text_bytes(idx), val);
+        return cloned;
     }
+    prpl_val_t cloned = pv_clone(base);
+    pv_store_cloned(cloned, idx, val, line);
     return cloned;
 }
 
@@ -344,6 +393,11 @@ PRPL_INLINE prpl_val_t pv_set_index(prpl_val_t base, prpl_val_t idx, prpl_val_t 
                          : pv_resolve_idx(idx.as.i, list->len, line);
         if (at < 0 || pv_write_unshared(list, at, val))
             return base;
+    }
+    if (base.tag == PV_REC && base.as.rec && idx.tag == PV_TEXT && !base.as.rec->shared &&
+        !base.as.rec->map) {
+        pv_rec_set_mut_n(base.as.rec, idx.as.s, pv_text_bytes(idx), val);
+        return base;
     }
     return pv_set_index_slow(base, idx, val, line);
 }
@@ -607,6 +661,7 @@ static prpl_val_t pv_sort_list(prpl_val_t v) {
     prpl_val_t out = pv_clone(v);
     if (out.tag != PV_LIST || !out.as.list)
         return out;
+    pv_list_materialize_items(out.as.list);
     int64_t n = out.as.list->len;
     for (int64_t i = 1; i < n; ++i) {
         prpl_val_t key = pv_at(out.as.list, i);
@@ -688,7 +743,10 @@ static prpl_val_t pv_as_word(prpl_val_t value, unsigned width, bool sign, bool m
     if (!pv_integer_tag(value.tag)) {
         if (member)
             return pv_err("ValidationError", PRPL_MSG_NO_MATCHING_UNION_MEMBER);
-        value = pv_as_int(value);
+        value = (!sign && width == 64 && value.tag == PV_TEXT && value.origin == PRPL_PLAIN_TEXT &&
+                 !pv_contains_zero(value))
+                    ? pv_decimal_value(value.as.s, true)
+                    : pv_as_int(value);
         if (value.tag == PV_ERR)
             return value;
     }

@@ -364,7 +364,15 @@ fn outcome(
 }
 
 fn run_z3_body(smt_body: &str, vars: &[SmtVarInfo]) -> Result<Verdict, String> {
-    let solver = Solver::new();
+    let uses_fp = smt_body.contains("Float64") || smt_body.contains("fp.");
+    let uses_arrays = smt_body.contains("(Array ") || smt_body.contains("select ");
+    let solver = if uses_arrays {
+        Solver::new()
+    } else if uses_fp {
+        Solver::new_for_logic("QF_BVFP").unwrap_or_default()
+    } else {
+        Solver::new_for_logic("QF_BV").unwrap_or_default()
+    };
     solver
         .load_smtlib2(smt_body)
         .map_err(|e| format!(prpl_diag::error_text!(parse_smt), e))?;
@@ -626,5 +634,16 @@ mod tests {
     fn external_smt2_rejects_vendored_kind() {
         let err = run_external_smt2(SolverKind::VendoredZ3, "(check-sat)").unwrap_err();
         assert!(err.contains("prove_obligation_with_z3"));
+    }
+
+    #[test]
+    fn run_z3_body_selects_bv_bvfp_and_array_logics() {
+        let bv = "(declare-const x (_ BitVec 64))\n(assert (not (= x x)))\n";
+        assert!(matches!(run_z3_body(bv, &[]), Ok(Verdict::Unsat)));
+        let fp = "(declare-const f Float64)\n(assert (not (= f f)))\n";
+        assert!(run_z3_body(fp, &[]).is_ok());
+        let arr =
+            "(declare-const a (Array Int Int))\n(assert (not (= (select a 0) (select a 0))))\n";
+        assert!(matches!(run_z3_body(arr, &[]), Ok(Verdict::Unsat)));
     }
 }

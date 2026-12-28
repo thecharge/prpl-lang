@@ -460,7 +460,7 @@ fn nested_control_flow_keeps_each_body_inside_its_generated_scope() {
             },
             4,
             1,
-            0,
+            1,
         ),
         (PirStmt::Forever { body: body() }, 4, 1, 1),
         (

@@ -13,10 +13,15 @@ static void check_decimal(int64_t value) {
     assert(strcmp(expected, buffer.data) == 0);
 }
 
+static bool list_has_backing(const prpl_vlist_t *list) {
+    return list->items != NULL || list->packed != NULL;
+}
+
 static void check_fresh(prpl_val_t vector, prpl_val_t copy, int64_t expected) {
     prpl_val_t fresh = pv_list_new();
     pv_list_spread_mut(fresh.as.list, vector);
-    void *backing = fresh.as.list->items;
+    void *backing =
+        fresh.as.list->items ? (void *)fresh.as.list->items : (void *)fresh.as.list->packed;
     pv_finish_comprehension(fresh);
     assert(fresh.as.list->signed_bytes == backing && !fresh.as.list->items);
     prpl_val_t total = pv_int(-9);
@@ -169,11 +174,11 @@ int main(void) {
     assert(pv_try_packed_sum(&total, copy, copy, 1) && total.as.i == 16384);
     pv_list_push_mut(vector.as.list, pv_int(128));
     pv_finish_comprehension(vector);
-    assert(vector.as.list->items && !vector.as.list->signed_bytes);
+    assert(list_has_backing(vector.as.list) && !vector.as.list->signed_bytes);
     vector.as.list->shared = true;
     vector.as.list->len--;
     pv_finish_comprehension(vector);
-    assert(vector.as.list->items && pv_at(vector.as.list, 0).as.i == -128);
+    assert(list_has_backing(vector.as.list) && pv_at(vector.as.list, 0).as.i == -128);
     vector.as.list->len++;
     pv_board_replace(&slot, vector);
     assert(!slot.val.as.list->signed_bytes && pv_at(slot.val.as.list, 1536).as.i == 128);

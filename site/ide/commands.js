@@ -14,8 +14,9 @@ export function commandOutput(result) {
 }
 
 export function runTarget(project, file) {
+  if (project?.run_targets?.[file]) return project.run_targets[file];
   const folder = file.slice(0, file.lastIndexOf("/"));
-  return file.includes("/") ? project?.run_targets?.[folder] : undefined;
+  return file.includes("/") ? project?.run_targets?.[folder] : project?.run_targets?.["."];
 }
 
 function options(state, extra) {

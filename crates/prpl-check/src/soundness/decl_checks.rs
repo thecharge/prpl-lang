@@ -706,12 +706,14 @@ fn is_builtin_type_name(name: &str) -> bool {
             | types::I64
             | types::I128
             | types::I256
+            | types::I512
             | types::U8
             | types::U16
             | types::U32
             | types::U64
             | types::U128
             | types::U256
+            | types::U512
             | types::USIZE
             | types::ISIZE
             | types::F16

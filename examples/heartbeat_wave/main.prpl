@@ -1,0 +1,76 @@
+use `std/math`
+
+/// One heart cell: where it sits, in millimetres, and which chambers it belongs to.
+type Cell = { x: float, y: float, z: float, ventricle: bool }
+
+/// A cell that fires tells every neighbour within 4 mm. Cells come sorted by height, so it can stop early.
+fn wake(who: int, x: float[], y: float[], z: float[], low: int[], start: int[], mut due: float[]): int {
+    let speed = low[who] == 1? 1.1: 0.9
+    let mut heard = 0
+    for j in start[who]..len(z) {
+        let dz = z[j] - z[who]
+        if dz > 4.0 { stop }
+        let dx = x[j] - x[who]
+        let dy = y[j] - y[who]
+        let gap = dx * dx + dy * dy + dz * dz
+        if gap < 16.0 && low[j] == low[who] {
+            let when = due[who] + math.sqrt(gap) / speed
+            if when < due[j] {
+                due[j] = when
+                heard += 1
+            }
+        }
+    }
+    return heard
+}
+
+/// The sinus node starts the beat. The septum hears about it 150 ms later.
+fn first(x: float, y: float, z: float, low: int): float {
+    if low == 0 {
+        let node = (x + 15.5) * (x + 15.5) + (y + 104.4) * (y + 104.4) + (z - 1278.8) * (z - 1278.8)
+        return node < 16.0? 0.0: 1000.0
+    }
+    let septum = (x - 48.5) * (x - 48.5) + (y + 145.7) * (y + 145.7) + (z - 1209.6) * (z - 1209.6)
+    return septum < 196.0? 150.0: 1000.0
+}
+
+/// For each cell, the first one that is close enough in height to matter.
+fn lowest(z: float[]): int[] {
+    let mut from = 0
+    let mut start: int[] = fill(len(z), 0)
+    for i in 0..len(z) {
+        for k in from..i {
+            if z[i] - z[k] <= 4.0 { stop }
+            from = k + 1
+        }
+        start[i] = from
+    }
+    return start
+}
+
+/// The cells whose moment has come and who have not told anyone yet.
+fn ready(due: float[], told: float[], now: float): int[] {
+    return for i in 0..len(due) { if due[i] < told[i] && due[i] <= now { yield i } }
+}
+
+fn main(args: text[]) {
+    let ms_limit = int(args.get(0) or `400`)
+    let lines = read_lines(`cells.ndjson`) or exit `cannot read the cells`
+    let cells = for line in lines { yield line as Cell or exit `bad cell` }
+    let x = for c in cells { yield c.x }
+    let y = for c in cells { yield c.y }
+    let z = for c in cells { yield c.z }
+    let low = for c in cells { yield c.ventricle? 1: 0 }
+    let n = len(x)
+    let start = lowest(z)
+    let mut due = for i in 0..n { yield first(x[i], y[i], z[i], low[i]) }
+    let mut told = fill(n, 1000.0)
+    for ms in 0..ms_limit {
+        for i in ready(due, told, float(ms)) {
+            told[i] = due[i]
+            let heard = wake(i, x, y, z, low, start, due)
+            assert(heard >= 0)
+        }
+    }
+    for i in 0..n { print(due[i]) }
+}

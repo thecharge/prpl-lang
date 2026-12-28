@@ -246,6 +246,7 @@ impl PirRunner<'_> {
                 return self.exec_range(var, start, end, *inclusive, body, env);
             }
             PirStmt::While { cond, body } => return self.exec_while(cond, body, env),
+            PirStmt::Forever { body } => return self.exec_while(&PirExpr::Bool(true), body, env),
             PirStmt::Return(opt) => {
                 return opt
                     .as_ref()
@@ -257,15 +258,19 @@ impl PirRunner<'_> {
                 return self.check_assertion(cond, message, env).map(|()| None);
             }
             PirStmt::Expr(expr) => return self.eval_expr(expr, env).map(|_| None),
-            PirStmt::AssignTarget { line, .. } => {
-                return Err(format!(
-                    prpl_diag::error_text!(unsupported_cranelift_store),
-                    line
-                ));
-            }
-            _ => return Err(prpl_diag::error_text!(unsupported_cranelift_statement).to_owned()),
+            _ => return Self::exec_unsupported_stmt(stmt),
         }
         Ok(None)
+    }
+
+    fn exec_unsupported_stmt(stmt: &PirStmt) -> Result<Option<i64>, String> {
+        if let PirStmt::AssignTarget { line, .. } = stmt {
+            return Err(format!(
+                prpl_diag::error_text!(unsupported_cranelift_store),
+                line
+            ));
+        }
+        Err(prpl_diag::error_text!(unsupported_cranelift_statement).to_owned())
     }
 
     fn assign(

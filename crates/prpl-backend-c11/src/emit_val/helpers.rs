@@ -8,6 +8,13 @@ use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+pub(super) use super::arguments::needs_member_names;
+
+fn is_queue_transfer(receiver: &PirExpr, method: &str) -> bool {
+    matches!(method, "push" | "pop")
+        && matches!(receiver, PirExpr::Var(module, _) if module == "queue")
+}
+
 pub(super) fn expr_is_pure_scalar(e: &PirExpr) -> bool {
     match e {
         PirExpr::Int(_)
@@ -18,9 +25,20 @@ pub(super) fn expr_is_pure_scalar(e: &PirExpr) -> bool {
         PirExpr::Var(_, ty)
         | PirExpr::Field { ty, .. }
         | PirExpr::FieldExpr { ty, .. }
+        | PirExpr::Index { ty, .. }
         | PirExpr::Call { ret_ty: ty, .. }
         | PirExpr::MethodCall { ret_ty: ty, .. } => matches!(ty, Ty::Int | Ty::Float | Ty::Bool),
         PirExpr::Unary { expr, .. } => expr_is_pure_scalar(expr),
+        PirExpr::Ternary {
+            then_expr,
+            else_expr,
+            ty,
+            ..
+        } => {
+            matches!(ty, Ty::Int | Ty::Float | Ty::Bool)
+                && expr_is_pure_scalar(then_expr)
+                && expr_is_pure_scalar(else_expr)
+        }
         PirExpr::Binary {
             left, right, ty, ..
         } => {
@@ -55,14 +73,24 @@ struct OuterMutation<'a> {
     guard_stores: bool,
     local_yield: bool,
     in_callee: bool,
+    return_count: usize,
     mode: RewindMode,
     reachable: Vec<usize>,
     loop_locals: BTreeSet<String>,
+    callee_locals: BTreeSet<String>,
     carried: BTreeMap<String, (CarryKind, usize)>,
 }
 
 impl OuterMutation<'_> {
-    fn assignment(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+    fn is_local_binding(&self, name: &str) -> bool {
+        if self.in_callee {
+            self.callee_locals.contains(name)
+        } else {
+            self.loop_locals.contains(name)
+        }
+    }
+
+    fn assignment(&mut self, stmt: &PirStmt) -> Result<bool, ()> {
         let PirStmt::Assign {
             name,
             op,
@@ -71,10 +99,10 @@ impl OuterMutation<'_> {
             value,
         } = stmt
         else {
-            return Ok(());
+            return Ok(false);
         };
-        if !self.in_callee && self.loop_locals.contains(name) {
-            return Ok(());
+        if self.is_local_binding(name) {
+            return Ok(false);
         }
         if matches!(ty, Ty::Decimal | Ty::Text) {
             if self.in_callee || self.guard_stores {
@@ -86,18 +114,23 @@ impl OuterMutation<'_> {
                 CarryKind::Text
             };
             self.carried.entry(name.clone()).or_insert((kind, *line));
-            return Ok(());
+            return Ok(false);
         }
         if matches!(ty, Ty::Int | Ty::Float | Ty::Bool)
             && (op.binary().is_some() || expr_is_pure_scalar(value))
         {
-            return Ok(());
+            return Ok(false);
         }
         if !self.in_callee && !self.guard_stores && op.binary().is_none() {
+            if let Some(item) = super::arguments::outer_self_push_item(name, value) {
+                self.mode = RewindMode::Scope;
+                self.expr(item)?;
+                return Ok(true);
+            }
             self.carried
                 .entry(name.clone())
                 .or_insert((CarryKind::Value, *line));
-            return Ok(());
+            return Ok(false);
         }
         Err(())
     }
@@ -134,20 +167,23 @@ impl OuterMutation<'_> {
     }
 
     fn record_loop_local(&mut self, stmt: &PirStmt) {
-        if self.in_callee {
-            return;
-        }
+        let target = if self.in_callee {
+            &mut self.callee_locals
+        } else {
+            &mut self.loop_locals
+        };
         match stmt {
             PirStmt::Let { name, .. }
             | PirStmt::ForRange { var: name, .. }
+            | PirStmt::ForRecordList { var: name, .. }
             | PirStmt::CapFor { var: name, .. } => {
-                self.loop_locals.insert(name.clone());
+                target.insert(name.clone());
             }
             PirStmt::LetPattern { names, .. }
             | PirStmt::ForEach {
                 pat_names: names, ..
             } => {
-                self.loop_locals.extend(names.iter().cloned());
+                target.extend(names.iter().cloned());
             }
             _ => {}
         }
@@ -168,10 +204,10 @@ impl Visitor for OuterMutation<'_> {
             }
             PirExpr::MethodCall {
                 receiver, method, ..
-            } if !self.guard_stores
-                && matches!(method.as_str(), "push" | "pop")
-                && matches!(receiver.as_ref(), PirExpr::Var(module, _) if module == "queue") =>
-            {
+            } if !self.guard_stores && is_queue_transfer(receiver, method) => {
+                if self.in_callee {
+                    self.mode = RewindMode::Scope;
+                }
                 false
             }
             PirExpr::MethodCall { method, .. } => matches!(
@@ -220,10 +256,22 @@ impl Visitor for OuterMutation<'_> {
         }
         self.record_loop_local(stmt);
         match stmt {
-            PirStmt::Assign { .. } => self.assignment(stmt)?,
+            PirStmt::Assign { .. } => {
+                if self.assignment(stmt)? {
+                    return Ok(());
+                }
+            }
             PirStmt::Yield(_) if !self.local_yield => return Err(()),
-            PirStmt::Return(_) if !self.in_callee => return Err(()),
-            PirStmt::AssignTarget { .. } | PirStmt::Defer(_) => return Err(()),
+            PirStmt::Return(opt) if !self.in_callee => {
+                self.return_count += 1;
+                self.mode = RewindMode::Scope;
+                return opt.as_ref().map_or(Ok(()), |expr| self.expr(expr));
+            }
+            PirStmt::Defer(expr) => {
+                self.mode = RewindMode::Scope;
+                return self.expr(expr);
+            }
+            PirStmt::AssignTarget { .. } => return Err(()),
             _ => {}
         }
         visit::walk_stmt(self, stmt)
@@ -272,18 +320,25 @@ pub(super) fn check_rewind(
         guard_stores,
         local_yield: false,
         in_callee: false,
+        return_count: 0,
         mode: RewindMode::Arena,
         reachable: Vec::new(),
         loop_locals: BTreeSet::new(),
+        callee_locals: BTreeSet::new(),
         carried: BTreeMap::new(),
     };
     if condition.is_some_and(|expr| effects.expr(expr).is_err()) || effects.block(body).is_err() {
         return None;
     }
+    if effects.return_count > 0 && !effects.carried.is_empty() {
+        return None;
+    }
     effects.in_callee = true;
     let mut next = 0;
     while let Some(&index) = effects.reachable.get(next) {
-        if effects.block(&module.functions[index].body).is_err() {
+        let callee = &module.functions[index];
+        effects.callee_locals = callee.params.iter().map(|(n, _)| n.clone()).collect();
+        if effects.block(&callee.body).is_err() {
             return None;
         }
         next += 1;
@@ -292,6 +347,65 @@ pub(super) fn check_rewind(
         carried: effects.carried,
         scoped: effects.mode == RewindMode::Scope,
     })
+}
+
+fn returns_are_pure_scalar(body: &[PirStmt]) -> bool {
+    struct ScalarReturns;
+    impl Visitor for ScalarReturns {
+        type Break = ();
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            if let PirStmt::Return(Some(expr)) = stmt
+                && !expr_is_pure_scalar(expr)
+            {
+                return Err(());
+            }
+            visit::walk_stmt(self, stmt)
+        }
+    }
+    ScalarReturns.block(body).is_ok()
+}
+
+/// True when a boxed scalar-returning function cannot leak heap mutations to callers,
+/// allowing O(1) entry/exit arena rewind for all internal scratch allocations.
+pub(super) fn fn_can_rewind_scratch(module: &PirModule, f: &PirFn) -> bool {
+    if !matches!(f.ret, Ty::Int | Ty::Float | Ty::Bool | Ty::Void)
+        || f.is_generator
+        || f.mut_params.contains(&true)
+        || f.params
+            .iter()
+            .any(|(_, ty)| matches!(ty, Ty::Unknown | Ty::Data))
+        || !f.decorators.is_empty()
+        || f.stage_name.is_some()
+        || !super::module_bindings::captured(module).is_empty()
+        || !returns_are_pure_scalar(&f.body)
+    {
+        return false;
+    }
+    let mut effects = OuterMutation {
+        module,
+        guard_stores: false,
+        local_yield: false,
+        in_callee: true,
+        return_count: 0,
+        mode: RewindMode::Arena,
+        reachable: Vec::new(),
+        loop_locals: BTreeSet::new(),
+        callee_locals: f.params.iter().map(|(n, _)| n.clone()).collect(),
+        carried: BTreeMap::new(),
+    };
+    if effects.block(&f.body).is_err() || effects.mode != RewindMode::Arena {
+        return false;
+    }
+    let mut next = 0;
+    while let Some(&index) = effects.reachable.get(next) {
+        let callee = &module.functions[index];
+        effects.callee_locals = callee.params.iter().map(|(n, _)| n.clone()).collect();
+        if effects.block(&callee.body).is_err() || effects.mode != RewindMode::Arena {
+            return false;
+        }
+        next += 1;
+    }
+    true
 }
 
 pub(super) fn fn_needs_wrapper(f: &PirFn) -> bool {

@@ -81,7 +81,7 @@ def artifacts(log):
 
 
 def configure(work):
-    workers = min(4, len(os.sched_getaffinity(0)))
+    workers = min(8, len(os.sched_getaffinity(0)))
     (work / "list").mkdir()
     store = json.dumps(str(work / "nextest"))
     (work / "nextest.toml").write_text(

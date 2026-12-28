@@ -528,6 +528,11 @@ impl ValEmitter<'_> {
             | PirExpr::Int(_)
             | PirExpr::Float(_)
             | PirExpr::Binary { ty: Ty::Bool, .. } => rv,
+            PirExpr::Call { callee, .. }
+                if matches!(callee.as_str(), "fill" | "range" | "range_inc") =>
+            {
+                rv
+            }
             _ => format!("pv_bind({rv})"),
         }
     }
@@ -562,10 +567,18 @@ impl ValEmitter<'_> {
         // Apply record schema defaults when `let u: User = { ... }`
         if let Ty::Record(rname) = ty
             && let Some(schema) = self.module.records.get(rname)
+            && schema
+                .fields
+                .iter()
+                .any(|f| crate::emit_val_ext::field_default(f).is_some())
         {
             let _ = writeln!(
                 out,
                 "{pad}if (prpl_v_{name}.tag == PV_REC && prpl_v_{name}.as.rec) {{"
+            );
+            let _ = writeln!(
+                out,
+                "{pad}    prpl_v_{name} = pv_bind_rec_for_defaults(prpl_v_{name});"
             );
             for f in &schema.fields {
                 if let Some(value) = crate::emit_val_ext::field_default(f) {
@@ -762,7 +775,7 @@ impl ValEmitter<'_> {
             || !self.is_any_local(name)
             || args
                 .iter()
-                .any(|a| matches!(a, PirExpr::Spread(_)) || self.may_write(a))
+                .any(|a| matches!(a, PirExpr::Spread(_)) || self.may_write_var(a, name))
         {
             return false;
         }
@@ -773,13 +786,15 @@ impl ValEmitter<'_> {
         let saved = self.fresh("site");
         let _ = writeln!(out, "{pad}int {saved} = prpl_allocation_site({line});");
         if let Some(key) = key {
+            let mark = self.fresh("mm");
+            let _ = writeln!(out, "{pad}prpl_arena_mark_t {mark} = prpl_arena_save();");
             let key_slot = self.fresh("key");
             let key = self.emit_expr(out, key, pad);
             let _ = writeln!(out, "{pad}prpl_val_t {key_slot} = {key};");
             let item = self.emit_expr(out, item, pad);
             let _ = writeln!(
                 out,
-                "{pad}{lhs} = pv_map_update({lhs}, {key_slot}, {item}, true);"
+                "{pad}{lhs} = pv_map_update_reclaim({lhs}, {key_slot}, {item}, true, {mark});"
             );
         } else {
             let item = self.emit_expr(out, item, pad);
@@ -787,28 +802,6 @@ impl ValEmitter<'_> {
         }
         let _ = writeln!(out, "{pad}prpl_allocation_site({saved});");
         true
-    }
-
-    fn emit_self_push(&mut self, out: &mut String, pad: &str, lhs: &str, item: &PirExpr) {
-        let reclaim = matches!(item, PirExpr::RecordLit { .. } | PirExpr::Format(_));
-        let mark = reclaim.then(|| {
-            let m = self.fresh("pm");
-            let _ = writeln!(out, "{pad}prpl_arena_mark_t {m} = prpl_arena_save();");
-            m
-        });
-        let rv = self.emit_expr(out, item, pad);
-        if matches!(item, PirExpr::CheckContract { .. }) {
-            let tmp = self.fresh("item");
-            let _ = writeln!(out, "{pad}prpl_val_t {tmp} = {rv};");
-            let _ = writeln!(
-                out,
-                "{pad}if (!g_prpl_in_fault) pv_self_push(&({lhs}), {tmp});"
-            );
-        } else if let Some(m) = mark {
-            let _ = writeln!(out, "{pad}pv_self_push_reclaim(&({lhs}), {rv}, {m});");
-        } else {
-            let _ = writeln!(out, "{pad}pv_self_push(&({lhs}), {rv});");
-        }
     }
 
     fn emit_assign_set(&mut self, out: &mut String, pad: &str, name: &str, value: &PirExpr) {
@@ -827,9 +820,9 @@ impl ValEmitter<'_> {
             && base == name
             && let [item] = args.as_slice()
             && !matches!(item, PirExpr::Spread(_))
-            && !self.may_write(item)
+            && !self.may_write_var(item, name)
         {
-            self.emit_self_push(out, pad, &lhs, item);
+            self.emit_self_push(out, pad, name, &lhs, item);
             return;
         }
         let rv = self.emit_binding_value(out, pad, value);
@@ -887,6 +880,9 @@ impl ValEmitter<'_> {
         } = guard;
         if matches!(target,PirExpr::Index{base,..} if matches!(base.as_ref(),PirExpr::Index{..})) {
             self.emit_nested_store(out, pad, target, op, value, guard);
+            return;
+        }
+        if self.try_emit_rec_field_push(out, pad, target, op, value, &guard) {
             return;
         }
         let rv = self.emit_expr(out, value, pad);
@@ -981,17 +977,6 @@ impl ValEmitter<'_> {
     }
 }
 
+#[cfg(test)]
+mod cap_tests;
 mod loops;
-
-#[test]
-fn assignment_helpers_distinguish_replacement_and_arithmetic() {
-    for (op, expected) in [
-        (AssignOp::Set, None),
-        (AssignOp::Add, Some("pv_add")),
-        (AssignOp::Sub, Some("pv_sub")),
-        (AssignOp::Mul, Some("pv_mul")),
-        (AssignOp::Div, Some("pv_div")),
-    ] {
-        assert_eq!(assignment_operator(op), expected);
-    }
-}

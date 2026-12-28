@@ -1,0 +1,42 @@
+/// One Runge-Kutta step of the Halvorsen system.
+type P = { x: float, y: float, z: float }
+
+@pure
+fn slope(p: P): P {
+    return {
+        x: -1.4 * p.x - 4.0 * p.y - 4.0 * p.z - p.y * p.y,
+        y: -1.4 * p.y - 4.0 * p.z - 4.0 * p.x - p.z * p.z,
+        z: -1.4 * p.z - 4.0 * p.x - 4.0 * p.y - p.x * p.x,
+    }
+}
+
+@pure
+fn along(p: P, d: P, h: float): P {
+    return { x: p.x + d.x * h, y: p.y + d.y * h, z: p.z + d.z * h }
+}
+
+@pure
+fn step(p: P, h: float): P {
+    let a = slope(p)
+    let b = slope(along(p, a, h / 2.0))
+    let c = slope(along(p, b, h / 2.0))
+    let d = slope(along(p, c, h))
+    return {
+        x: p.x + (a.x + 2.0 * b.x + 2.0 * c.x + d.x) * h / 6.0,
+        y: p.y + (a.y + 2.0 * b.y + 2.0 * c.y + d.y) * h / 6.0,
+        z: p.z + (a.z + 2.0 * b.z + 2.0 * c.z + d.z) * h / 6.0,
+    }
+}
+
+fn main() {
+    let mut p: P = { x: -1.48, y: -1.51, z: 2.04 }
+    let mut twin: P = { x: -1.48 + 0.000000000001, y: -1.51, z: 2.04 }
+    for i in 0..18000 {
+        p = step(p, 0.005)
+        twin = step(twin, 0.005)
+        if i % 2 == 0 {
+            print(`{p.x} {p.y} {p.z} {twin.x} {twin.y} {twin.z}`)
+        }
+    }
+    print(`end {p.x} {p.y} {p.z}`)
+}

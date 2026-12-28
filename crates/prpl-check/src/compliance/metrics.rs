@@ -79,12 +79,15 @@ impl InspectCtx<'_> {
             Item::Stmt(Stmt::Let {
                 decorators,
                 is_mut,
+                ty,
+                value,
                 line,
                 ..
             }) => {
                 self.collect_escape_hatches(decorators);
                 if self.level >= 3
                     && *is_mut
+                    && !is_managed_state_let(ty.as_ref(), value)
                     && !decorators.iter().any(|d| d.name == "allow_mutation")
                 {
                     self.diags.push(prpl_diag::compliance::unexplained_mutation(
@@ -454,13 +457,45 @@ fn first_mutation_line(fd: &FnDecl) -> Option<usize> {
     first_mutation_in_block(&fd.body)
 }
 
+fn is_managed_state_let(ty: Option<&prpl_syntax::ast::TypeExpr>, value: &Expr) -> bool {
+    if let Some(prpl_syntax::ast::TypeExpr::Named { path, .. }) = ty
+        && path
+            .last()
+            .is_some_and(|name| matches!(name.as_str(), "Ring" | "Board"))
+    {
+        return true;
+    }
+    matches!(
+        value,
+        Expr::Call { callee, .. }
+            if matches!(
+                callee.as_ref(),
+                Expr::Field {
+                    value: object,
+                    field,
+                    ..
+                }
+                    if matches!(
+                        object.as_ref(),
+                        Expr::Ident { name, .. }
+                            if (name == "queue" && field == "ring")
+                                || (name == "board" && field == "open")
+                    )
+            )
+    )
+}
+
 fn first_mutation_in_block(block: &Block) -> Option<usize> {
     for s in &block.stmts {
         match s {
             Stmt::Let {
-                is_mut: true, line, ..
-            }
-            | Stmt::Assign { line, .. } => return Some(*line),
+                is_mut: true,
+                ty,
+                value,
+                line,
+                ..
+            } if !is_managed_state_let(ty.as_ref(), value) => return Some(*line),
+            Stmt::Assign { line, .. } => return Some(*line),
             Stmt::If {
                 then_block,
                 else_branch,

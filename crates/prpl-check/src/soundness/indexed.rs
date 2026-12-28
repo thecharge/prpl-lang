@@ -381,6 +381,18 @@ impl SoundnessCtx<'_> {
         line: usize,
         store: bool,
     ) -> Option<SoundTy> {
+        if !store && let SoundTy::Optional(inner) = base {
+            return self
+                .record_index(inner, key, env, scope, line, false)
+                .map(|ty| match ty {
+                    SoundTy::Optional(_) | SoundTy::Null => ty,
+                    other => SoundTy::Optional(Box::new(other)),
+                });
+        }
+        if !store && matches!(base, SoundTy::Null) {
+            self.infer_expr(key, env, scope);
+            return Some(SoundTy::Null);
+        }
         if !matches!(
             base,
             SoundTy::Record { .. } | SoundTy::Indexed { .. } | SoundTy::AppliedRecord(..)
@@ -482,4 +494,35 @@ impl SoundnessCtx<'_> {
             _ => None,
         }
     }
+}
+
+pub(super) enum ScalarProp {
+    Valid(SoundTy),
+    Unknown,
+    NotScalar,
+}
+
+pub(super) fn scalar_property(ty: &SoundTy, field: &str) -> ScalarProp {
+    let found = match ty {
+        SoundTy::Int(_, _) => match field {
+            "abs" | "sign" => Some(SoundTy::Int(None, None)),
+            "is_even" | "is_odd" => Some(SoundTy::Bool),
+            _ => None,
+        },
+        SoundTy::Float(unit) => match field {
+            "abs" => Some(SoundTy::Float(unit.clone())),
+            "floor" | "ceil" | "round" => Some(SoundTy::Int(None, None)),
+            "is_finite" | "is_nan" => Some(SoundTy::Bool),
+            _ => None,
+        },
+        SoundTy::Text | SoundTy::TextValue(_) => match field {
+            "len" | "byte_len" => Some(SoundTy::Int(None, None)),
+            "is_empty" => Some(SoundTy::Bool),
+            "chars" | "lines" => Some(SoundTy::List(Box::new(SoundTy::Text))),
+            _ => None,
+        },
+        SoundTy::Bool | SoundTy::BoolValue(_) | SoundTy::Decimal | SoundTy::Void => None,
+        _ => return ScalarProp::NotScalar,
+    };
+    found.map_or(ScalarProp::Unknown, ScalarProp::Valid)
 }

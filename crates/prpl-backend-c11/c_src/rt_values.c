@@ -255,15 +255,20 @@ static prpl_val_t pv_int_range(int64_t start, int64_t end) {
     prpl_vlist_t *list = pv_list_alloc(0);
     list->integers = data;
     list->len = data->len;
-    list->shared = true;
+    list->cap = data->capacity;
+    list->shared = false;
     return (prpl_val_t){.tag = PV_LIST, .as.list = list};
 }
 
 PRPL_INLINE prpl_val_t pv_share(prpl_val_t v) {
     if (v.tag == PV_LIST && v.as.list && !v.as.list->shared)
         v.as.list->shared = true;
-    if (v.tag == PV_REC && v.as.rec && v.as.rec->map && !v.as.rec->map->shared)
-        v.as.rec->map->shared = true;
+    if (v.tag == PV_REC && v.as.rec) {
+        if (!v.as.rec->shared)
+            v.as.rec->shared = true;
+        if (v.as.rec->map && !v.as.rec->map->shared)
+            v.as.rec->map->shared = true;
+    }
     return v;
 }
 
@@ -753,46 +758,48 @@ static prpl_vrec_t *pv_record_binding(const prpl_vrec_t *src) {
     return copy;
 }
 
-// Keep numbers in registers. Lists detach on the first write through a shared binding.
-PRPL_INLINE prpl_val_t pv_bind(prpl_val_t v) {
+PRPL_INLINE prpl_val_t pv_bind_rec_for_defaults(prpl_val_t v) {
     if (v.tag == PV_REC && v.as.rec && !v.as.rec->map)
         v.as.rec = pv_record_binding(v.as.rec);
     return pv_share(v);
 }
 
+// Keep numbers in registers. Lists and records detach on the first write through a shared binding.
+PRPL_INLINE prpl_val_t pv_bind(prpl_val_t v) { return pv_share(v); }
+
+#if !defined(PRPL_EMBEDDED_NO_STD)
+static prpl_vlist_t *pv_clone_compact_list(const prpl_vlist_t *src);
+#else
+static prpl_vlist_t *pv_clone_compact_list(const prpl_vlist_t *src) {
+    (void)src;
+    return NULL;
+}
+#endif
+static prpl_vrec_t *pv_rec_shallow_clone(const prpl_vrec_t *src);
+
 static prpl_val_t pv_clone(prpl_val_t v) {
     if (v.tag == PV_LIST && v.as.list) {
         const prpl_vlist_t *src = v.as.list;
-        prpl_vlist_t *nl = pv_list_alloc(src->len > 0 ? src->len : 4);
-        if (pv_list_wide(src) && src->integers) {
-            for (int64_t i = 0; i < src->len; ++i)
-                nl->items[i] = pv_int(src->integers->values[i]);
-        } else if (src->numbers) {
-            for (int64_t i = 0; i < src->len; ++i)
-                nl->items[i] = pv_float(src->numbers[i]);
-        } else {
-            for (int64_t i = 0; i < src->len; ++i)
-                nl->items[i] = pv_share(pv_clone(pv_at(src, i)));
+        prpl_val_t out = {.tag = PV_LIST, .array_rank = v.array_rank};
+        prpl_vlist_t *compact = pv_clone_compact_list(src);
+        if (compact) {
+            out.as.list = compact;
+            return out;
         }
+        prpl_vlist_t *nl = pv_list_alloc(src->len > 0 ? src->len : 4);
+        for (int64_t i = 0; i < src->len; ++i)
+            nl->items[i] = pv_share(pv_clone(pv_at(src, i)));
         nl->len = src->len;
-        prpl_val_t out;
-        memset(&out, 0, sizeof(out));
-        out.tag = PV_LIST;
-        out.array_rank = v.array_rank;
         out.as.list = nl;
         return out;
     }
     if (v.tag == PV_REC && v.as.rec) {
         prpl_vrec_t *nr = pv_rec_alloc(v.as.rec->len > 0 ? v.as.rec->len : 4);
-        for (int64_t i = 0; i < v.as.rec->len; ++i) {
+        nr->wire_type = v.as.rec->wire_type;
+        for (int64_t i = 0; i < v.as.rec->len; ++i)
             pv_rec_set_mut_n(nr, v.as.rec->entries[i].key, pv_map_key_size(v.as.rec, (size_t)i),
                              pv_clone(v.as.rec->entries[i].val));
-        }
-        prpl_val_t out;
-        memset(&out, 0, sizeof(out));
-        out.tag = PV_REC;
-        out.as.rec = nr;
-        return out;
+        return (prpl_val_t){.tag = PV_REC, .as.rec = nr};
     }
     return v;
 }
@@ -957,6 +964,11 @@ static bool pv_fits_bytes(const prpl_vlist_t *src) {
 
 static void pv_narrow_packed_bytes(prpl_vlist_t *list) {
     int64_t len = list->len;
+    if (list->packing == PRPL_PACK_I8 && list->packed && !list->buffer) {
+        int8_t *bytes = (int8_t *)list->packed;
+        *list = (prpl_vlist_t){.signed_bytes = bytes, .len = len, .shared = true};
+        return;
+    }
     int8_t *bytes = (int8_t *)prpl_rt_alloc_raw((size_t)len);
     if (!bytes)
         return;
@@ -965,8 +977,6 @@ static void pv_narrow_packed_bytes(prpl_vlist_t *list) {
     *list = (prpl_vlist_t){.signed_bytes = bytes, .len = len, .shared = true};
 }
 
-// A completed comprehension owns its fresh storage. Narrow only after validating every value.
-// The byte at i precedes the next unread boxed value. No extra allocation or alias is needed.
 static void pv_finish_comprehension(prpl_val_t result) {
     if (result.tag != PV_LIST || !result.as.list)
         return;
@@ -980,10 +990,9 @@ static void pv_finish_comprehension(prpl_val_t result) {
         *list = (prpl_vlist_t){.signed_bytes = bytes, .len = list->len, .shared = true};
     } else if (pv_list_wide(list) && list->integers && !list->buffer) {
         int8_t *bytes = (int8_t *)list->integers;
-        int64_t len = list->len;
-        for (int64_t i = 0; i < len; ++i)
+        for (int64_t i = 0; i < list->len; ++i)
             bytes[i] = (int8_t)list->integers->values[i];
-        *list = (prpl_vlist_t){.signed_bytes = bytes, .len = len, .shared = true};
+        *list = (prpl_vlist_t){.signed_bytes = bytes, .len = list->len, .shared = true};
     } else if ((list->packing && list->packed) || list->buffer) {
         pv_narrow_packed_bytes(list);
     }

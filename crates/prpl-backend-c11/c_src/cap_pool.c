@@ -259,7 +259,9 @@ static void prpl_cap_dispatch(size_t count, prpl_lane_action action, void *conte
     prpl_cap_submit(&job, prpl_lane_run, &group, count);
     prpl_lane = 0;
     prpl_stride = job.width;
+    prpl_arena_mark_t mark = prpl_arena_save();
     prpl_lane_run(&group);
+    prpl_arena_rewind(mark);
     prpl_lane = lane;
     prpl_stride = stride;
     prpl_cap_finish(&job);

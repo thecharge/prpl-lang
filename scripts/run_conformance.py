@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from conformance_contracts import check_effects, compare_engines, check_controls, compare_tests
@@ -138,14 +139,21 @@ def check_text_output(out, err, h):
 
 
 def run_cases(differential, candidate):
-    results = []
     with isolated_suite(candidate) as (tree, environment):
-        for name, command in inventory(tree).items():
+        items = list(inventory(tree).items())
+        workers = max(1, int(os.environ.get("PRPL_CONFORMANCE_WORKERS", "6")))
+
+        def _one(pair):
+            name, command = pair
             try:
-                results.append(run_case(tree / name, tree, differential, candidate, environment, command))
+                return run_case(tree / name, tree, differential, candidate, environment, command)
             except (ValueError, KeyError, OSError, subprocess.TimeoutExpired) as exc:
-                results.append({"file": name, "pass": False, "command": command, "problems": [str(exc)]})
-    return results
+                return {"file": name, "pass": False, "command": command, "problems": [str(exc)]}
+
+        if workers == 1 or len(items) <= 1:
+            return [_one(item) for item in items]
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return list(pool.map(_one, items))
 
 
 def report_outcomes(results):

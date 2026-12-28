@@ -6,12 +6,14 @@ test_s3_publish_rejects_unclean_or_unsigned_repo = "Publication fails outside a 
 test_s4_editor_compiler_selection = "Workspace settings and project executables cannot select the editor compiler automatically."
 test_s5_release_compiler_selection = "Release entry points reject compiler overrides before building."
 test_s6_native_compiler_selection = "Native builds reject project-local compiler paths and recover with an installed driver."
+test_s7_stage_tcp_hmac_and_frame_validation = "Stage TCP RPC authenticates requests with HMAC-SHA256 and rejects malformed framing flags."
 
 [Tampering]
 test_t1_checkpoint_tampering_rejected = "Restoring a changed checkpoint fails its integrity check."
 test_t2_c11_codegen_string_escape_injection_blocked = "The C compiler preserves PRPL string data."
 test_t3_copyleft_license_rejected = "Package checks enforce the license policy."
 test_t4_packaged_compiler_identity = "The packaged compiler must match the independent build digest."
+test_t5_openapi_auth_scoped_per_route = "OpenAPI generation scopes auth security requirements strictly to @group-protected routes."
 
 [Repudiation]
 test_r1_hardcoded_secret_e035_cannot_be_bypassed = "The security checker reports embedded secrets."
@@ -21,11 +23,14 @@ test_r2_weak_crypto_e036_cannot_be_bypassed = "The security checker reports weak
 test_i1_taint_laundering_blocked_e016 = "The checker follows untrusted data into a restricted operation."
 test_i2_doc_target_path_traversal_rejected_e039 = "Documentation output stays inside its target directory."
 test_i3_registry_token_transport = "Registry downloads block credentials on HTTP hosts that only resemble loopback addresses."
+test_i4_stage_disconnect_zeroizes_scratch = "Stage TCP server zeroizes and shrinks receive buffers on client disconnect."
 
 ["Denial of service"]
 test_d1_deeply_nested_expressions_bounded_no_crash = "The compiler handles the tested expression depth without a panic."
 test_d2_deeply_nested_json_bounded_no_crash = "The VM handles the tested JSON depth without a panic."
 test_d3_mem_limit_enforced_with_memory_error_vm_and_native = "The VM and native runtime report memory exhaustion at a declared limit."
+test_d4_deeply_nested_json_bounded_on_c11 = "Both VM and C11 runtimes bound deeply nested JSON without crashing."
+test_d5_stage_and_http_socket_timeouts_enforced = "Accepted stage TCP sockets enforce SO_RCVTIMEO and SO_SNDTIMEO against Slowloris stalls."
 
 ["Elevation of privilege"]
 test_e1_native_sandbox_and_capability_enforcement = "Package checking rejects capabilities outside the parent package limit."

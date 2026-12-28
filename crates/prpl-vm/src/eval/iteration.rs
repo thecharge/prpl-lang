@@ -9,7 +9,7 @@ pub(super) enum LoopInput {
 }
 
 impl Vm<'_> {
-    pub(super) fn loop_items(&mut self, iter: &Expr) -> Result<LoopInput, Control> {
+    pub(super) fn loop_items(&mut self, iter: &Expr, line: usize) -> Result<LoopInput, Control> {
         if let Expr::Range {
             start,
             end,
@@ -41,6 +41,13 @@ impl Vm<'_> {
             Value::Text(text) | Value::JsonText(text) => {
                 let items: Vec<_> = text.chars().map(|c| Value::Text(c.to_string())).collect();
                 LoopInput::Items(Box::new(items.into_iter()))
+            }
+            Value::Err { message, .. } => {
+                return Err(Control::Fault(crate::VmFault::new(
+                    prpl_diag::code::F003,
+                    line,
+                    message,
+                )));
             }
             _ => LoopInput::Items(Box::new(std::iter::empty())),
         })

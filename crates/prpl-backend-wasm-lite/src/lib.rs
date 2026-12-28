@@ -237,6 +237,11 @@ impl<'a> CompileCtx<'a> {
 }
 
 fn emit_consume_fuel(ctx: &mut CompileCtx<'_>) {
+    // `fuel <= 0` disables the bounded step cap for long-running event loops.
+    ctx.body.global_get(GLOBAL_FUEL);
+    ctx.body.i64_const(0);
+    ctx.body.op(0x55); // i64.gt_s
+    ctx.body.if_void();
     ctx.body.global_get(GLOBAL_FUEL);
     ctx.body.i64_const(1);
     ctx.body.op(0x7D); // i64.sub
@@ -246,6 +251,7 @@ fn emit_consume_fuel(ctx: &mut CompileCtx<'_>) {
     ctx.body.op(0x57); // i64.le_s
     ctx.body.if_void();
     ctx.body.unreachable();
+    ctx.body.end();
     ctx.body.end();
 }
 

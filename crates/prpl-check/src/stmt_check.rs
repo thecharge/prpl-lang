@@ -7,6 +7,20 @@ use prpl_syntax::ast::{AssignOp, Block, ElseBranch, Expr, FnDecl, ForKind, Item,
 
 impl Checker<'_> {
     pub(crate) fn check_items(&mut self, program: &Program) {
+        // Pass 1: top-level statements (`let` constants) so sibling files can reference them.
+        for (item, file) in self.sources.items(program) {
+            self.file = file;
+            match item {
+                Item::Stmt(stmt) => self.check_stmt(stmt),
+                Item::Export { item, .. } => {
+                    if let Item::Stmt(stmt) = item.as_ref() {
+                        self.check_stmt(stmt);
+                    }
+                }
+                _ => {}
+            }
+        }
+        // Pass 2: functions and tests with all top-level bindings in scope.
         for (item, file) in self.sources.items(program) {
             self.file = file;
             match item {
@@ -31,7 +45,6 @@ impl Checker<'_> {
                     self.check_block(&td.body);
                     self.pop_scope();
                 }
-                Item::Stmt(stmt) => self.check_stmt(stmt),
                 _ => {}
             }
         }
@@ -236,7 +249,20 @@ impl Checker<'_> {
             self.check_binary(bin, target, value, line);
         } else {
             self.check_expr(target);
-            self.check_expr(value);
+            let val_ty = self.check_expr(value);
+            if let Expr::Ident { name, .. } = target
+                && let Some(binding) = self.lookup(name).cloned()
+                && !types_compatible(&val_ty, &binding.ty)
+            {
+                self.result
+                    .diags
+                    .push(prpl_diag::statements::return_type_mismatch(
+                        self.file,
+                        line,
+                        &describe_ty(&binding.ty),
+                        &describe_ty(&val_ty),
+                    ));
+            }
         }
     }
 
@@ -305,7 +331,12 @@ impl Checker<'_> {
                 self.bind_iteration(pat, iter, body.line);
             }
             ForKind::While(cond) => {
-                let _ = self.check_expr(cond);
+                let cond_ty = self.check_expr(cond);
+                if cond_ty != Ty::Bool && cond_ty != Ty::Unknown {
+                    self.result
+                        .diags
+                        .push(prpl_diag::statements::condition_type(self.file, body.line));
+                }
             }
             ForKind::Forever => {}
         }

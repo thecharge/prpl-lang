@@ -4,10 +4,64 @@
 
 use crate::graph::HyperGraph;
 use crate::red_green::{QueryDb, QueryStatus};
+use crate::vector_embed::{NodeVectorRecord, embed_function_struct, embed_mut_site};
+use prpl_constants::graph::{EDGE_IDX_MUT_SITE, VEC_KIND_FN_STRUCT};
 use prpl_syntax::ast::{BinOp, Decorator, Expr, Item, Stmt};
 use prpl_syntax::{
     AstVisitor, SyntaxKind, lex, parse, walk_expr, walk_item, walk_program, walk_stmt,
 };
+
+/// Canonical compilation cache matrix key binding every codegen/runtime axis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct CacheMatrixKey {
+    /// Target triple (e.g., `native-linux-musl`, `aarch64-linux-musl`).
+    pub target_triple: String,
+    /// Optimization level (`0`..=`3`).
+    pub opt_level: u8,
+    /// Memory engine (`tree`, `slab`, `heap`, `fixed_slab`).
+    pub mem_engine: String,
+    /// Backend identifier (`c11`, `llvm`, `wasm-lite`, `gpu`).
+    pub backend: String,
+    /// `AddressSanitizer` + `UBSan` enabled.
+    pub sanitize: bool,
+    /// `ThreadSanitizer` enabled.
+    pub tsan: bool,
+    /// Small binary mode (`-Os`).
+    pub small: bool,
+    /// Deterministic build flags enabled.
+    pub deterministic: bool,
+    /// Active compiler binary SHA-256 digest.
+    pub compiler_sha: String,
+}
+
+impl CacheMatrixKey {
+    /// Compute a canonical SHA-256 digest over all matrix axes and `content`.
+    #[must_use]
+    pub fn digest(&self, content: &str) -> String {
+        let mut payload = Vec::with_capacity(content.len() + 256);
+        payload.extend_from_slice(b"prpl-matrix-v1:");
+        for part in [
+            self.compiler_sha.as_str(),
+            self.target_triple.as_str(),
+            self.mem_engine.as_str(),
+            self.backend.as_str(),
+        ] {
+            payload.extend_from_slice(part.as_bytes());
+            payload.push(0);
+        }
+        payload.extend_from_slice(&[
+            self.opt_level,
+            u8::from(self.sanitize),
+            u8::from(self.tsan),
+            u8::from(self.small),
+            u8::from(self.deterministic),
+            0,
+        ]);
+        payload.extend_from_slice(content.as_bytes());
+        QueryDb::digest_bytes(&payload)
+    }
+}
 
 /// Deterministic PRPL quality and contract metrics computed over the real PRPL AST.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -49,6 +103,17 @@ pub fn strip_trivia(src: &str) -> String {
 
 /// Index a PRPL source file via `prpl_syntax::parse` and `AstVisitor` into the 3-table hypergraph.
 pub fn index_prpl_source(graph: &mut HyperGraph, file: &str, src: &str) -> PrplFileReport {
+    let mut ignored = Vec::new();
+    index_prpl_source_with_vectors(graph, &mut ignored, file, src)
+}
+
+/// Index a PRPL source file and emit SQ8 `fn_struct_v1` / `mut_site_v1` vectors.
+pub fn index_prpl_source_with_vectors(
+    graph: &mut HyperGraph,
+    vectors: &mut Vec<NodeVectorRecord>,
+    file: &str,
+    src: &str,
+) -> PrplFileReport {
     let fkey = format!("file_ast:{file}");
     let trivia = strip_trivia(src);
     let trivia_digest = QueryDb::digest_bytes(trivia.as_bytes());
@@ -68,8 +133,12 @@ pub fn index_prpl_source(graph: &mut HyperGraph, file: &str, src: &str) -> PrplF
         0,
     );
     let parsed = parse(src, file);
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::loop_leak::index_prpl_loop_leaks(graph, file, &parsed.program);
     let mut indexer = AstIndexer {
         graph,
+        vectors,
+        rel_file: file,
         fkey: &fkey,
         src,
         cur_decl: None,
@@ -100,6 +169,8 @@ pub fn index_prpl_source(graph: &mut HyperGraph, file: &str, src: &str) -> PrplF
 
 struct AstIndexer<'a> {
     graph: &'a mut HyperGraph,
+    vectors: &'a mut Vec<NodeVectorRecord>,
+    rel_file: &'a str,
     fkey: &'a str,
     src: &'a str,
     cur_decl: Option<String>,
@@ -143,17 +214,76 @@ impl AstIndexer<'_> {
     fn record_mut_site(&mut self, kind: &str, line: usize) {
         self.report.mutable_sites += 1;
         let decl = self.cur_decl.as_deref().unwrap_or(self.fkey);
+        let mut_hash =
+            QueryDb::digest_bytes(format!("{}::{decl}::{kind}::{line}", self.rel_file).as_bytes());
+        let short_id = &mut_hash[..16];
+        let file_node = format!("file:{}", self.rel_file);
         self.graph.add_edge(
             &[
-                "idx:mut_site",
-                self.fkey,
+                EDGE_IDX_MUT_SITE,
+                &file_node,
                 decl,
+                "lang:prpl",
                 kind,
+                &format!("mut_id:{short_id}"),
                 &format!("line:{line}"),
             ],
             1,
             0,
         );
+        self.vectors.push(embed_mut_site(
+            format!("mut:{}::{short_id}", self.rel_file),
+            kind,
+            decl,
+            line,
+        ));
+    }
+    fn visit_fn_decl(&mut self, item: &Item, fd: &prpl_syntax::ast::FnDecl) {
+        self.index_decorators(&fd.decorators);
+        if !self.in_export {
+            self.defined_private.push(fd.name.clone());
+        }
+        let body_src: String = self
+            .src
+            .lines()
+            .skip(fd.line.saturating_sub(1))
+            .take(fd.end_line.saturating_sub(fd.line).saturating_add(1))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let body_toks = strip_trivia(&body_src);
+        let body_only = body_toks
+            .find('{')
+            .map_or(body_toks.as_str(), |i| &body_toks[i..]);
+        let body_hash = QueryDb::digest_bytes(body_only.as_bytes());
+        self.body_groups
+            .entry(body_hash.clone())
+            .or_default()
+            .push(fd.name.clone());
+        let prev = self
+            .cur_decl
+            .replace(format!("decl_raw:{}::{}", self.fkey, fd.name));
+        let prev_cc = std::mem::replace(&mut self.cur_cc, 1);
+        walk_item(self, item);
+        let cc = std::mem::replace(&mut self.cur_cc, prev_cc);
+        let dkey = self.cur_decl.take().unwrap_or_default();
+        self.cur_decl = prev;
+        let bucket = if cc > 15 {
+            self.report.over_cc_15.push((fd.name.clone(), cc));
+            "cc_bucket:over_15"
+        } else {
+            "cc_bucket:ok"
+        };
+        let bnode = format!("fn_body:{body_hash}");
+        self.graph
+            .add_edge(&["idx:decl_raw", self.fkey, &dkey, bucket, &bnode], cc, 0);
+        let fn_lines = fd.end_line.saturating_sub(fd.line).saturating_add(1);
+        let (qvec, body_t2_hash) = embed_function_struct(&body_src, cc, fn_lines, 1);
+        self.vectors.push(NodeVectorRecord {
+            node_key: format!("fn:{}::{}", self.rel_file, fd.name),
+            vec_kind: VEC_KIND_FN_STRUCT.to_string(),
+            qvec,
+            body_t2_hash,
+        });
     }
 }
 
@@ -178,45 +308,7 @@ impl AstVisitor for AstIndexer<'_> {
                 walk_item(self, item);
                 self.in_export = prev;
             }
-            Item::FnDecl(fd) => {
-                self.index_decorators(&fd.decorators);
-                if !self.in_export {
-                    self.defined_private.push(fd.name.clone());
-                }
-                let body_src: String = self
-                    .src
-                    .lines()
-                    .skip(fd.line.saturating_sub(1))
-                    .take(fd.end_line.saturating_sub(fd.line).saturating_add(1))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                let body_toks = strip_trivia(&body_src);
-                let body_only = body_toks
-                    .find('{')
-                    .map_or(body_toks.as_str(), |i| &body_toks[i..]);
-                let body_hash = QueryDb::digest_bytes(body_only.as_bytes());
-                self.body_groups
-                    .entry(body_hash.clone())
-                    .or_default()
-                    .push(fd.name.clone());
-                let prev = self
-                    .cur_decl
-                    .replace(format!("decl_raw:{}::{}", self.fkey, fd.name));
-                let prev_cc = std::mem::replace(&mut self.cur_cc, 1);
-                walk_item(self, item);
-                let cc = std::mem::replace(&mut self.cur_cc, prev_cc);
-                let dkey = self.cur_decl.take().unwrap_or_default();
-                self.cur_decl = prev;
-                let bucket = if cc > 15 {
-                    self.report.over_cc_15.push((fd.name.clone(), cc));
-                    "cc_bucket:over_15"
-                } else {
-                    "cc_bucket:ok"
-                };
-                let bnode = format!("fn_body:{body_hash}");
-                self.graph
-                    .add_edge(&["idx:decl_raw", self.fkey, &dkey, bucket, &bnode], cc, 0);
-            }
+            Item::FnDecl(fd) => self.visit_fn_decl(item, fd),
             Item::ProveDecl(pd) => {
                 self.report.contracts += 1;
                 self.graph.add_edge(

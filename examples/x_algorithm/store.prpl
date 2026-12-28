@@ -1,0 +1,98 @@
+// The in-network post store: every post is one row, spread over three columns.
+use `std/bits`
+
+/// Row 0 and author 0 are unused, so 0 can mean "none". Each column keeps two facts per number:
+/// `by` holds the author's previous post of the same kind (high half) and the author (low half).
+/// `about` holds the post it answers or repeats (high half) and what it is (low half).
+/// `table` finds an author's number by account id. `blank` and `small` are zeros to copy from.
+/// Per author: `who` is the account id, `heads` the newest original, reply or repost, and video.
+export type Store = { id: int[], by: int[], about: int[], who: int[], heads: int[], videos: int[], table: int[], blank: int[], small: int[] }
+
+/// What a post is, and later, that it is gone.
+let REPLY: int = 1
+let REPOST: int = 2
+let VIDEO: int = 4
+let DELETED: int = 8
+
+export fn pair(high: int, low: int): int { return (high << 32) | low }
+
+export fn high(x: int): int { return x >> 32 }
+
+export fn low(x: int): int { return x & 0xFFFFFFFF }
+
+export fn is_original(about: int): bool { return (about & (REPLY | REPOST)) == 0 }
+
+export fn is_reply(about: int): bool { return (about & REPLY) != 0 }
+
+export fn is_repost(about: int): bool { return (about & REPOST) != 0 }
+
+export fn is_gone(about: int): bool { return (about & DELETED) != 0 }
+
+/// Zeros at full width, for a table that lives long and is read by native code.
+/// One filler at the end is too big for 32 bits, so the list never shrinks to a narrower form.
+export fn column(n: int): int[] { return for i in 0..=n { yield i == n? 1 << 40: 0 } }
+
+/// The same numbers in the tight form that `push` builds.
+export fn tight(xs: int[]): int[] {
+    let mut out: int[] = []
+    for x in xs { out = out.push(x) }
+    return out
+}
+
+/// Where a key belongs in a table with 2^k slots.
+export fn home(key: int, slots: int): int {
+    return (bits.wrap_mul(key, 0x1E3779B97F4A7C15) >>> 20) & (slots - 1)
+}
+
+/// The author's number, adding a new author when needed.
+export fn author_number(mut who: int[], mut heads: int[], mut table: int[], id: int): int {
+    let size = len(table) - 1
+    let mut at = home(id, size)
+    for table[at] != 0 && who[table[at]] != id { at = (at + 1) & (size - 1) }
+    if table[at] == 0 {
+        table[at] = len(who)
+        who = who.push(id)
+        for _ in 0..3 { heads = heads.push(0) }
+    }
+    return table[at]
+}
+
+/// Ids grow with time, so a post is found by halving. Returns 0 when it is not here.
+export fn find(mut id: int[], wanted: int): int {
+    let mut from = 1
+    let mut to = len(id)
+    for from < to {
+        let mid = (from + to) >> 1
+        if id[mid] < wanted { from = mid + 1 } else { to = mid }
+    }
+    return from < len(id) && id[from] == wanted? from: 0
+}
+
+/// Videos have a line of their own. A repost of a video counts, a reply never does.
+export fn is_video(own: int, source: int): bool {
+    if is_repost(own) { return (source & (VIDEO | REPLY | DELETED)) == VIDEO }
+    return (own & (VIDEO | REPLY)) == VIDEO
+}
+
+export fn delete(mut id: int[], mut about: int[], gone: int) {
+    let row = find(id, gone)
+    if row != 0 { about[row] = about[row] | DELETED }
+}
+
+/// An author's number, or 0 when we hold nothing from them.
+export fn lookup(table: int[], who: int[], id: int): int {
+    let mask = len(table) - 2
+    let mut at = home(id, mask + 1)
+    for _ in 0..mask {
+        if table[at] == 0 { return 0 }
+        if who[table[at]] == id { return table[at] }
+        at = (at + 1) & mask
+    }
+    return 0
+}
+
+prove `two facts packed into one number come back unchanged` {
+    let a: int(0, 2147483647) = any()
+    let b: int(0, 4294967295) = any()
+    assert(high(pair(a, b)) == a && low(pair(a, b)) == b, `both halves survive`)
+}

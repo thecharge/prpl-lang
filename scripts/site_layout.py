@@ -14,6 +14,7 @@ CSP_META = (
 )
 
 LAB = [
+    ("Interactive Demos", "demos.html"),
     ("Thermostat and terminal", "design-system.html"),
     ("PRPL Pulse", "pulse.html"),
     ("OpenTUI and Rune", "opentui-rune.html"),

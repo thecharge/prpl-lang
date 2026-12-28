@@ -45,38 +45,38 @@ fn llvm_output_key(
     tool_key(&format!("{:x}", hash.finalize()), compiler).ok()
 }
 
+fn detect_mem_engine(c_source: &str) -> &'static str {
+    if c_source.contains("#define PRPL_MEM_ENGINE_SLAB") {
+        "slab"
+    } else if c_source.contains("#define PRPL_MEM_ENGINE_HEAP") {
+        "heap"
+    } else if c_source.contains("#define PRPL_FIXED_SLAB") {
+        "fixed_slab"
+    } else {
+        "tree"
+    }
+}
+
 /// Compute the deterministic content-addressed SHA-256 cache key.
 pub fn content_hash(c_source: &str, opts: &BuildOptions) -> String {
-    let mut h = Sha256::new();
-    if opts.sanitize || opts.tsan {
-        h.update(b"prpl-cas-sanitized-native-v3:");
-    } else {
-        h.update(b"prpl-cas-v2:");
-    }
-    h.update(compiler_digest().as_bytes());
-    h.update(b":");
-    h.update(std::env::consts::OS.as_bytes());
-    h.update(b"-");
-    h.update(std::env::consts::ARCH.as_bytes());
-    h.update(b":");
-    h.update(
-        std::env::var(prpl_constants::env::CC)
-            .unwrap_or_default()
-            .as_bytes(),
-    );
-    h.update(b":");
-    h.update(opts.target.zig_triple().as_bytes());
-    h.update(b":");
-    h.update([
-        opts.opt_level,
-        u8::from(opts.sanitize),
-        u8::from(opts.tsan),
-        u8::from(opts.deterministic),
-        u8::from(opts.small),
-    ]);
-    h.update(b":");
-    h.update(c_source.as_bytes());
-    format!("{:x}", h.finalize())
+    let cc = std::env::var(prpl_constants::env::CC).unwrap_or_default();
+    let matrix = prpl_query::pipeline::CacheMatrixKey {
+        target_triple: format!(
+            "{}-{}:{cc}:{}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            opts.target.zig_triple()
+        ),
+        opt_level: opts.opt_level,
+        mem_engine: detect_mem_engine(c_source).to_owned(),
+        backend: "c11".to_owned(),
+        sanitize: opts.sanitize,
+        tsan: opts.tsan,
+        small: opts.small,
+        deterministic: opts.deterministic,
+        compiler_sha: compiler_digest().to_owned(),
+    };
+    matrix.digest(c_source)
 }
 
 pub(crate) fn cache_dir() -> Option<PathBuf> {

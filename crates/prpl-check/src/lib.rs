@@ -171,16 +171,35 @@ pub fn check_linked_program(
 
 fn merge_diagnostics(diags: &mut Vec<Diagnostic>, mut extra: Vec<Diagnostic>) {
     let mut primary = BTreeMap::<&Diagnostic, usize>::new();
+    let mut primary_e005 = std::collections::BTreeSet::<(&str, usize)>::new();
     for diag in diags.iter() {
         *primary.entry(diag).or_default() += 1;
-    }
-    extra.retain(|diag| match primary.get_mut(diag) {
-        Some(count) if *count > 0 => {
-            *count -= 1;
-            false
+        if diag.code == prpl_diag::code::E005 {
+            primary_e005.insert((diag.file.as_str(), diag.line));
         }
-        _ => true,
+    }
+    let mut prefer_extra_e005 = std::collections::BTreeSet::<(String, usize)>::new();
+    extra.retain(|diag| {
+        if let Some(count) = primary.get_mut(diag)
+            && *count > 0
+        {
+            *count -= 1;
+            return false;
+        }
+        if diag.code == prpl_diag::code::E005
+            && !primary.contains_key(diag)
+            && primary_e005.contains(&(diag.file.as_str(), diag.line))
+        {
+            prefer_extra_e005.insert((diag.file.clone(), diag.line));
+        }
+        true
     });
+    if !prefer_extra_e005.is_empty() {
+        diags.retain(|d| {
+            !(d.code == prpl_diag::code::E005
+                && prefer_extra_e005.contains(&(d.file.clone(), d.line)))
+        });
+    }
     diags.extend(extra);
 }
 
@@ -227,6 +246,107 @@ mod tests {
             vec![a.clone(), b.clone(), a.clone(), a.clone()],
         );
         assert_eq!(primary, [a.clone(), a.clone(), b, a]);
+    }
+
+    #[test]
+    fn merge_diagnostics_prefers_distinct_soundness_e005_on_same_line() {
+        let primary_d = prpl_diag::expressions::filter_type("probe", 3);
+        let mut sound_d = prpl_diag::expressions::filter_type("probe", 3);
+        sound_d.message = "soundness mismatch".to_owned();
+        let other_line = prpl_diag::expressions::filter_type("probe", 4);
+        let mut primary = vec![primary_d, other_line.clone()];
+        merge_diagnostics(&mut primary, vec![sound_d.clone()]);
+        assert_eq!(primary, [other_line, sound_d]);
+    }
+
+    #[test]
+    fn merge_diagnostics_preserves_non_e005_and_unmatched_e005() {
+        let e009_l1 = prpl_diag::checking::integer_division("probe", 1);
+        let e005_l1 = prpl_diag::expressions::filter_type("probe", 1);
+        let mut extra_e005_l1 = prpl_diag::expressions::filter_type("probe", 1);
+        extra_e005_l1.message = "soundness l1".to_owned();
+        let e005_l3 = prpl_diag::expressions::filter_type("probe", 3);
+        let extra_e009_l3 = prpl_diag::checking::integer_division("probe", 3);
+        let mut primary = vec![e009_l1.clone(), e005_l1, e005_l3.clone()];
+        merge_diagnostics(
+            &mut primary,
+            vec![extra_e005_l1.clone(), extra_e009_l3.clone()],
+        );
+        assert_eq!(primary, [e009_l1, e005_l3, extra_e005_l1, extra_e009_l3]);
+    }
+
+    #[test]
+    fn core_checker_direct_exports_assignments_and_while_conditions() {
+        let codes = |src: &str| -> Vec<String> {
+            let parsed = parse(src, "core.prpl");
+            assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+            let resolved = soundness::words::resolve(&parsed.program, "core.prpl");
+            check_resolved(
+                &resolved,
+                prpl_syntax::origins::Sources::single("core.prpl"),
+            )
+            .diags
+            .into_iter()
+            .map(|d| d.code)
+            .collect()
+        };
+        assert_eq!(codes("export let ratio = 1 / 2\n"), vec!["E009"]);
+        assert_eq!(
+            codes("fn f() { let mut x: int = 1\nx = `nope` }\n"),
+            vec!["E005"]
+        );
+        assert!(codes("fn f() { let mut x: int = 1\nx = 2 }\n").is_empty());
+        assert_eq!(
+            codes(
+                "fn f() {\n    for true {\n        stop\n    }\n    for null {\n        stop\n    }\n}\n"
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(codes("fn f() { for 42 { stop } }\n"), vec!["E005"]);
+    }
+
+    #[test]
+    fn orderable_check_accepts_scalars_generics_and_rejects_aggregates() {
+        let ok = "fn cmp<T>(a: T, b: T): bool { return a < b }\n";
+        let p_ok = parse(ok, "ord_ok.prpl");
+        assert!(
+            check_program_with_soundness(&p_ok.program, "ord_ok.prpl")
+                .diags
+                .is_empty()
+        );
+        let bad = "fn cmp(a: int[], b: int[]): bool { return a < b }\n";
+        let p_bad = parse(bad, "ord_bad.prpl");
+        assert!(
+            check_program_with_soundness(&p_bad.program, "ord_bad.prpl")
+                .diags
+                .iter()
+                .any(|d| d.code == "E005")
+        );
+        for src in [
+            "fn cmp(a: bool, b: bool): bool { return a < b }\n",
+            "fn cmp(a: int, b: bool): bool { return a < b }\n",
+            "type R = { x: int }\nfn cmp(a: R, b: R): bool { return a < b }\n",
+            "fn cmp(a: int?, b: int): bool { return a < b }\n",
+            "fn bad_assign() { let mut x: int = 1\nx = `nope` }\n",
+            "type Rec = { a: int }\nfn opt_idx(r: Rec?): int { return r[`a`] }\n",
+            "type Rec = { a: int }\nfn null_idx(): int { let r: Rec? = null\nreturn r[`a`] }\n",
+        ] {
+            let p = parse(src, "ord_case.prpl");
+            assert!(
+                check_program_with_soundness(&p.program, "ord_case.prpl")
+                    .diags
+                    .iter()
+                    .any(|d| d.code == "E005"),
+                "{src}"
+            );
+        }
+        let ok_union = "fn cmp(a: int | float, b: int): bool { return a < b }\n";
+        let pu = parse(ok_union, "ord_union.prpl");
+        assert!(
+            check_program_with_soundness(&pu.program, "ord_union.prpl")
+                .diags
+                .is_empty()
+        );
     }
 
     #[test]

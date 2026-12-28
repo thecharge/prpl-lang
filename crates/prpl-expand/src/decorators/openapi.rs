@@ -14,6 +14,8 @@ pub(super) struct OpenApiRoute<'a> {
     pub is_sse: bool,
     pub is_stream: bool,
     pub body_schema: Option<serde_json::Value>,
+    pub success_status: u16,
+    pub has_middleware: bool,
 }
 
 fn json_escape(s: &str) -> String {
@@ -60,7 +62,11 @@ fn normalize_path(path: &str) -> (String, Vec<String>) {
     (out, params)
 }
 
-fn format_operation(route: &OpenApiRoute<'_>, params: &[String], has_middleware: bool) -> String {
+fn format_operation(
+    route: &OpenApiRoute<'_>,
+    params: &[String],
+    has_global_middleware: bool,
+) -> String {
     let mut fields = Vec::new();
     fields.push(format!(
         "\"operationId\":{}",
@@ -93,15 +99,26 @@ fn format_operation(route: &OpenApiRoute<'_>, params: &[String], has_middleware:
     } else {
         "application/json"
     };
+    let status_desc = match route.success_status {
+        201 => "Created",
+        202 => "Accepted",
+        204 => "No Content",
+        _ => "OK",
+    };
     let mut resps = vec![
         format!(
-            "\"200\":{{\"description\":\"OK\",\"content\":{{{}:{{\"schema\":{{\"type\":\"object\"}}}}}}}}",
+            "\"{}\":{{\"description\":\"{}\",\"content\":{{{}:{{\"schema\":{{\"type\":\"object\"}}}}}}}}",
+            route.success_status,
+            status_desc,
             json_escape(ok_media)
         ),
         "\"400\":{\"description\":\"Bad Request\"}".to_owned(),
     ];
-    if has_middleware {
+    if route.has_middleware {
         resps.push("\"401\":{\"description\":\"Unauthorized\"}".to_owned());
+        if !has_global_middleware {
+            fields.push("\"security\":[{\"BasicAuth\":[]},{\"BearerAuth\":[]}]".to_owned());
+        }
     }
     resps.push("\"404\":{\"description\":\"Not Found\"}".to_owned());
     fields.push(format!("\"responses\":{{{}}}", resps.join(",")));
@@ -113,13 +130,14 @@ pub(super) fn generate_openapi_json(
     title: &str,
     version: &str,
     routes: &[OpenApiRoute<'_>],
-    has_middleware: bool,
+    has_global_middleware: bool,
 ) -> String {
+    let any_middleware = has_global_middleware || routes.iter().any(|r| r.has_middleware);
     let mut by_path: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for route in routes {
         let (norm_path, params) = normalize_path(route.path);
         let method_key = route.method.to_ascii_lowercase();
-        let op = format_operation(route, &params, has_middleware);
+        let op = format_operation(route, &params, has_global_middleware);
         by_path
             .entry(norm_path)
             .or_default()
@@ -129,8 +147,10 @@ pub(super) fn generate_openapi_json(
         .into_iter()
         .map(|(p, ops)| format!("{}:{{{}}}", json_escape(&p), ops.join(",")))
         .collect();
-    let security_part = if has_middleware {
+    let security_part = if has_global_middleware {
         ",\"components\":{\"securitySchemes\":{\"BasicAuth\":{\"type\":\"http\",\"scheme\":\"basic\"},\"BearerAuth\":{\"type\":\"http\",\"scheme\":\"bearer\"}}},\"security\":[{\"BasicAuth\":[]},{\"BearerAuth\":[]}]"
+    } else if any_middleware {
+        ",\"components\":{\"securitySchemes\":{\"BasicAuth\":{\"type\":\"http\",\"scheme\":\"basic\"},\"BearerAuth\":{\"type\":\"http\",\"scheme\":\"bearer\"}}}"
     } else {
         ""
     };

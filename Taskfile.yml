@@ -49,21 +49,16 @@ tasks:
       - target/debug/prpl spell --check docs examples lang-bench-360/
 
   package:
-    desc: Build release compiler and native prpl-task binary linking cached static libz3.a
+    desc: Unified reproducible dual /dev/shm build installing BIN1 to target/release/prpl + target/bin/prpl-task and writing dist/vTAG
     sources:
       - Cargo.toml
       - Cargo.lock
       - crates
       - examples/prpl_task
+      - web
     cmds:
-      - |
-        set -eu
-        native="$(python3 -B scripts/native_dependency.py verify)"
-        host="$(rustc -vV | sed -n 's/^host: //p')"
-        cargo build --locked --release -p prpl-cli \
-          --config "target.$host.z3.rustc-link-search=[\"native=$native\"]" \
-          --config "target.$host.z3.rustc-link-lib=[\"static=z3\",\"stdc++\"]"
-      - target/release/prpl build --level 3 examples/prpl_task/main.prpl -o target/bin/prpl-task
+      - rm -rf "dist/{{.TAG}}"
+      - PRPL_INSTALL_LOCAL=1 bash scripts/package_release.sh --verify "dist/{{.TAG}}"
 
   gate-standards:
     desc: Full ownership rules, complexity <= 15, file length <= 1000, backend parity, clang-format, secrets, OpenSpec
@@ -75,11 +70,15 @@ tasks:
       - openspec
     cmds:
       - target/release/prpl graph gates
+      - target/release/prpl graph supply-chain --json >/dev/null
+      - target/release/prpl graph triage --limit 5 --json >/dev/null
+      - target/release/prpl graph propagate --limit 5 --json >/dev/null
       - tooling/standards/run.sh tooling/standards/check.py
       - tooling/standards/run.sh tooling/standards/complexity.py
       - tooling/standards/run.sh tooling/standards/backend_parity.py
       - tooling/standards/run.sh tooling/standards/native_format.py
       - python3 -B scripts/verify_source_secrets.py
+      - bash scripts/verify_baseline.sh
       - openspec validate --all --strict
 
   gate-rust:
@@ -100,7 +99,13 @@ tasks:
     sources:
       - Cargo.toml
       - Cargo.lock
-      - crates
+      - crates/prpl-syntax
+      - crates/prpl-check
+      - crates/prpl-pir
+      - crates/prpl-vm
+      - crates/prpl-opt
+      - crates/prpl-query
+      - crates/prpl-expand
       - tooling/standards/coverage.toml
     cmds:
       - TMPDIR=/dev/shm bash scripts/verify_core_coverage.sh
@@ -124,10 +129,14 @@ tasks:
       - formal/cbmc
     cmds:
       - bash scripts/verify_runtime_c11.sh
+      - python3 -B scripts/verify_alpha4.py "$PWD/target/release/prpl"
       - python3 -B scripts/c_runtime_mutations.py "$PWD/target/release/prpl" target/delivery/runtime-mutations.json
+      - |
+        set -eu
+        python3 -B -c 'import json; d = json.load(open("target/delivery/runtime-mutations.json")); assert d["passed"] and d["builds"] == 1 and d["arm64"]["passed"] and d["arm64"]["builds"] == 1, d'
 
   gate-security:
-    desc: All 21 STRIDE controls, compiler integrity, IDE hardening, publication, site inputs, and rootless OCI
+    desc: All 26 STRIDE controls, compiler integrity, IDE hardening, publication, site inputs, and rootless OCI
     sources:
       - security
       - tests/security
@@ -143,14 +152,16 @@ tasks:
       - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" bash scripts/verify_container_oci.sh
 
   gate-mutations:
-    desc: Hypergraph-tracked bundled Rust mutations (Mutastic; OpenSpec 54.56 tail exception after 1,071/1,060 killed)
+    desc: Zero-waiver hypergraph-tracked bundled Rust mutations (Mutastic) + Web StrykerJS (>= 80%)
     sources:
       - crates
       - web/wasm-bridge.js
       - web/messages.js
+      - web/app.js
       - web/stryker.config.mjs
     cmds:
-      - target/release/prpl graph status | grep -q "mutants: runs="
+      - target/release/prpl graph mutate --jobs 8 --min-score 80 --prioritize
+      - npm --prefix web run mutate
 
   gate-docs-site:
     desc: E2E README, language/internals books, language book verifier, prose, and operator tables
@@ -163,11 +174,15 @@ tasks:
       - target/release/prpl doc --readme --check docs/readme_doc_test.prpl
       - target/release/prpl doc --check docs/books_doc_test.prpl
       - python3 -B scripts/verify_language_book.py target/release/prpl
+      - python3 -B scripts/build_pages.py --check-drift
+      - python3 -B scripts/verify_guarantee_ledger.py
+      - python3 -B scripts/check_prose.py README.md AGENTS.md CONTRIBUTING.md SECURITY.md docs/guidelines/CODING_GUIDELINES.md docs/dev/WORKFLOW.md
+      - target/release/prpl spell --check README.md runtime/embedded
       - python3 -B tests/hooks/test_published_prose.py
       - python3 -B tests/hooks/test_operator_tables.py
 
   gate-wasm-browser:
-    desc: LLVM WASM targets (Wasmtime + Chromium), web unit suite, and Playwright Browser IDE E2E
+    desc: LLVM WASM targets (Wasmtime + Chromium), all web/test_*.mjs suites, and Playwright Browser IDE E2E
     sources:
       - web
       - crates/prpl-wasm-web
@@ -175,25 +190,96 @@ tasks:
       - crates/prpl-backend-llvm
     cmds:
       - bash scripts/verify_wasm_targets.sh
-      - node web/test_web.mjs
+      - |
+        set -eu
+        candidate="$PWD/target/release/prpl"
+        printf '%s\n' \
+          "node --test web/test_web.mjs" \
+          "node web/test_operator_tables.mjs" \
+          "node web/test_first_project.mjs" \
+          "node web/test_mapped_types.mjs '$candidate'" \
+          "node web/test_iso_registry.mjs" \
+          "node web/test_package_policy.mjs" \
+          "PRPL_NO_CACHE=1 node web/test_scalar_math.mjs '$candidate'" \
+          "node web/test_math_results.mjs" \
+          "node web/test_language_comparison.mjs" \
+          "node web/test_demand.mjs" \
+          "node web/test_array_shapes.mjs" \
+          "node web/test_frame.mjs" \
+          "node web/test_household.mjs '$candidate'" \
+          "node web/test_fft.mjs" \
+          "node web/test_gpu_kernels.mjs '$candidate'" \
+          "node web/test_webgpu_math.mjs '$candidate'" \
+          "node web/test_climate.mjs '$candidate'" \
+          "node web/test_sections.mjs" \
+          "node web/test_ide_panes.mjs" \
+          "node web/test_book_engines.mjs" \
+          "node web/test_syntax_journeys.mjs" \
+          "node web/test_search_form.mjs '$candidate'" \
+          "node web/test_http_ping.mjs" \
+          "node web/test_vector_db.mjs" \
+          "node web/test_gauntlet.mjs" \
+          "node web/test_builtin_editor.mjs '$candidate'" \
+          "node web/test_builtin_runtime.mjs" \
+          "node web/test_compiled_catalog.mjs '$candidate'" \
+          "node web/test_account_types.mjs" \
+          "node web/test_spelling_editor.mjs" \
+          "node web/test_typed_files.mjs" \
+          "node web/test_portal.mjs" \
+          "node web/test_reference_access.mjs" \
+          "PRPL_BIN='$candidate' node web/test_experiments.mjs" \
+          "node web/test_lessons.mjs" \
+          "node web/test_workspace_results.mjs" \
+          "PRPL_NO_CACHE=1 node web/test_compiled_arrays.mjs '$candidate'" \
+          "node web/test_replay.mjs" \
+          "node web/test_stage_reports.mjs" \
+          "node web/test_guide_figures.mjs" \
+          "node web/test_csv_editor.mjs" \
+          | xargs -P 6 -I{} bash -ec 'eval "{}" >/dev/null'
       - node web/e2e_playwright.mjs
 
   gate-conformance-examples:
-    desc: Differential conformance (VM vs Native), examples, Tier-2 SIMD, Python interop, and fuzz smoke
+    desc: Differential conformance (VM vs Native), examples, HTTP/parity/CLI/book/editor hooks, Tier-2 SIMD, Python interop, and fuzz smoke
     sources:
       - tests/language
+      - tests/hooks
       - examples
       - crates/prpl-backend-llvm
       - crates/prpl-interop
       - fuzz
     cmds:
       - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/run_conformance.py --differential
+      - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_differential_and_scaling.py
+      - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_alpha87_perf.py
+      - |
+        set -eu
+        candidate="$PWD/target/release/prpl"
+        printf '%s\n' \
+          "python3 -B tests/hooks/test_http_admission.py '$candidate'" \
+          "python3 -B tests/hooks/test_http_errors.py '$candidate'" \
+          "python3 -B tests/hooks/test_http_flow.py '$candidate'" \
+          "python3 -B tests/hooks/test_http_pool.py '$candidate'" \
+          "python3 -B tests/hooks/test_http_binary.py '$candidate'" \
+          "python3 -B tests/hooks/test_https_pool.py '$candidate'" \
+          "python3 -B tests/hooks/test_http_fields.py '$candidate'" \
+          "python3 -B tests/hooks/test_gateway_lifecycle.py '$candidate'" \
+          "python3 -B tests/hooks/test_gateway_monitor.py '$candidate'" \
+          "python3 -B tests/hooks/test_gateway_chart.py" \
+          "python3 -B tests/hooks/test_value_parity.py '$candidate'" \
+          "python3 -B tests/hooks/test_regex_parity.py '$candidate'" \
+          "python3 -B tests/hooks/test_json_text.py '$candidate'" \
+          "python3 -B tests/hooks/test_hooks.py" \
+          "python3 -B tests/hooks/test_candidate_cli.py '$candidate'" \
+          "python3 -B tests/hooks/test_language_book.py '$candidate'" \
+          "tooling/standards/run.sh tests/hooks/test_editor_mutations.py" \
+          | xargs -P 8 -I{} bash -ec 'eval "{}" >/dev/null'
+      - PRPL_BIN="$PWD/target/release/prpl" bash scripts/verify_examples.sh
       - PRPL_BIN="$PWD/target/release/prpl" bash scripts/verify_tier2_simd.sh
       - PRPL_BIN="$PWD/target/release/prpl" bash scripts/verify_python_interop.sh
       - PRPL_BIN="$PWD/target/release/prpl" bash scripts/verify_fuzz_smoke.sh
 
   gate-embedded-gpu-cluster:
-    desc: Embedded QEMU ARM/RISC-V, embedded runtime tests, GPU SPIR-V/PTX/Vulkan, C11 cluster ASan+UBSan, chaos & oracle
+    desc: Embedded QEMU ARM/RISC-V, math/SciPy/frame & MCU hooks, GPU SPIR-V/PTX/Vulkan, C11 cluster ASan+UBSan, chaos & oracle
     sources:
       - boards
       - runtime/embedded
@@ -204,7 +290,31 @@ tasks:
     cmds:
       - bash scripts/verify_embedded_qemu.sh
       - target/release/prpl fmt --check runtime/embedded
-      - for s in runtime/embedded/*_test.prpl; do target/release/prpl test --vm "$s" && target/release/prpl test "$s"; done
+      - ls runtime/embedded/*_test.prpl | xargs -P 6 -I{} sh -ec 'target/release/prpl test --vm "$1" && target/release/prpl test "$1"' _ {}
+      - |
+        set -eu
+        candidate="$PWD/target/release/prpl"
+        printf '%s\n' \
+          "PRPL_NO_CACHE=1 UBSAN_OPTIONS=halt_on_error=1 uv run --no-project --with numpy==2.2.6 python -B tests/hooks/test_fft.py '$candidate'" \
+          "PRPL_NO_CACHE=1 UBSAN_OPTIONS=halt_on_error=1 uv run --no-project --with scipy==1.15.3 --with numpy==2.2.6 python -B tests/hooks/test_signal.py '$candidate'" \
+          "PRPL_NO_CACHE=1 UBSAN_OPTIONS=halt_on_error=1 uv run --no-project --with scipy==1.15.3 --with numpy==2.2.6 python -B tests/hooks/test_science.py '$candidate'" \
+          "PRPL_NO_CACHE=1 UBSAN_OPTIONS=halt_on_error=1 uv run --no-project --with numpy==2.2.6 python -B tests/hooks/test_linalg.py '$candidate'" \
+          "uv run --no-project --with pandas==2.2.3 --with numpy==2.2.6 python -B tests/hooks/test_frame.py '$candidate'" \
+          "python3 -B tests/hooks/test_mcu_presets.py '$candidate'" \
+          "uv run --no-project --with pyelftools==0.32 --with unicorn==2.1.4 python -B tests/hooks/test_mcu_math.py '$candidate'" \
+          "python3 -B tests/hooks/test_c61_sdk.py '$candidate'" \
+          "python3 -B tests/hooks/test_c61_panel.py '$candidate'" \
+          "uv run --no-project --with pyelftools==0.32 --with unicorn==2.1.4 python -B tests/hooks/test_c61_filter.py '$candidate'" \
+          "python3 -B tests/hooks/test_embedded_uart.py '$candidate'" \
+          "python3 -B tests/hooks/test_embedded_restart.py '$candidate'" \
+          "python3 -B tests/hooks/test_embedded_media.py '$candidate'" \
+          "python3 -B tests/hooks/test_embedded_streams.py '$candidate'" \
+          "python3 -B tests/hooks/test_embedded_camera.py '$candidate'" \
+          "uv run --no-project --with pyelftools==0.32 --with unicorn==2.1.4 python -B tests/hooks/test_embedded_cleanup.py '$candidate'" \
+          "uv run --no-project --with pyelftools==0.32 --with unicorn==2.1.4 python -B tests/hooks/test_pwm_firmware.py '$candidate'" \
+          "uv run --no-project --with pyelftools==0.32 --with unicorn==2.1.4 python -B tests/hooks/test_cortex_firmware.py '$candidate'" \
+          "python3 -B tests/hooks/test_serial_bridges.py" \
+          | xargs -P 8 -I{} bash -ec 'eval "{}" >/dev/null'
       - cargo test --locked -p prpl-backend-gpu --test group_failures --test transfer --test gpu_spirv_ptx
       - python3 -B tests/hooks/test_cuda_loader.py target/release/prpl
       - python3 -B tests/hooks/test_vulkan_dispatch.py target/release/prpl
@@ -267,15 +377,10 @@ tasks:
       - task: verify-all
 
   package-archive:
-    desc: Build verified reproducible compiler + tool tarballs (prpl, prpl-task, prpl-jq, prpl-grep, WASM, SBOM, SLSA)
-    sources:
-      - Cargo.toml
-      - Cargo.lock
-      - crates
-      - examples/prpl_task
-      - web
+    desc: Alias for unified reproducible package build (dist/vTAG already verified by package)
+    method: none
     cmds:
-      - bash scripts/package_release.sh --verify "dist/{{.TAG}}"
+      - task: package
 
   release-publish:
     desc: End-to-end publish of verified compiler tarballs (GitHub Release), language gates, and static site (gh-pages) within 20 minutes
@@ -283,6 +388,45 @@ tasks:
     cmds:
       - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
       - task: verify-all
-      - task: package-archive
-      - python3 -B scripts/release_publication.py publish --tag "{{.TAG}}" --directory "dist/{{.TAG}}"
+      - git push origin main
+      - git push origin "{{.TAG}}"
+      - python3 -B scripts/release_publication.py publish "dist/{{.TAG}}" "{{.TAG}}" "dist/{{.TAG}}/RELEASE_NOTES_{{.TAG}}.md"
       - bash scripts/publish_pages.sh --allow-pages-worktree
+      - python3 -B scripts/verify_live_pages.py
+
+  release-site:
+    desc: Fast docs/site-only release (<= 120s) verified via SQLite hypergraph closure with zero hook bypass
+    method: none
+    cmds:
+      - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
+      - |
+        set -eu
+        affected="$(target/release/prpl graph affected --base origin/main)"
+        if echo "$affected" | grep -Eq '^(crates/|runtime/)'; then
+          echo "ERROR: release-site cannot run when crates/ or runtime/ changed; use release-hotfix or release-publish." >&2
+          exit 2
+        fi
+      - python3 -B scripts/generate_web_bundle_data.py
+      - python3 -B scripts/build_pages.py
+      - task: gate-docs-site
+      - task: gate-standards
+      - git push origin main
+      - bash scripts/publish_pages.sh --allow-pages-worktree
+      - python3 -B scripts/verify_live_pages.py
+
+  release-hotfix:
+    desc: Hypergraph-scoped hotfix release (<= 300s) running only transitive dirty closures with fail-closed core expansion
+    method: none
+    cmds:
+      - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
+      - task: preflight
+      - task: package
+      - task: gate-standards
+      - task: gate-security
+      - target/release/prpl graph mutate --jobs 8 --min-score 80 --prioritize
+      - task: package-archive
+      - git push origin main
+      - git push origin "{{.TAG}}"
+      - python3 -B scripts/release_publication.py publish "dist/{{.TAG}}" "{{.TAG}}" "dist/{{.TAG}}/RELEASE_NOTES_{{.TAG}}.md"
+      - bash scripts/publish_pages.sh --allow-pages-worktree
+      - python3 -B scripts/verify_live_pages.py

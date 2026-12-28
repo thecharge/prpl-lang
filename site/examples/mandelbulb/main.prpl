@@ -1,0 +1,55 @@
+/// Two chemicals spread and react on a doughnut. Edges wrap around.
+fn react(mut a: float[], mut b: float[], mut c: float[], mut d: float[], w: int, h: int): int {
+    for y in 0..h {
+        let up = ((y + h - 1) % h) * w
+        let down = ((y + 1) % h) * w
+        let row = y * w
+        for x in 0..w {
+            let left = (x + w - 1) % w
+            let right = (x + 1) % w
+            let i = row + x
+            let p = a[i]
+            let q = b[i]
+            let lp = a[row + left] + a[row + right] + a[up + x] + a[down + x] - 4.0 * p
+            let lq = b[row + left] + b[row + right] + b[up + x] + b[down + x] - 4.0 * q
+            let r = p * q * q
+            c[i] = p + 0.16 * lp - r + 0.0545 * (1.0 - p)
+            d[i] = q + 0.08 * lq + r - 0.1165 * q
+        }
+    }
+    return w
+}
+
+fn main(args: text[]) {
+    let w = int(args.get(0) or `360`)
+    let h = int(args.get(1) or `180`)
+    let frames = int(args.get(2) or `200`)
+    let sub = int(args.get(3) or `25`)
+    let mut a = fill(w * h, 1.0)
+    let mut b = fill(w * h, 0.0)
+    let mut c = fill(w * h, 0.0)
+    let mut d = fill(w * h, 0.0)
+    let mut s = 7
+    for k in 0..40 {
+        s = (s * 1103515245 + 12345) % 2147483648
+        let sx = div(s, 65536) % w
+        s = (s * 1103515245 + 12345) % 2147483648
+        let sy = div(s, 65536) % h
+        for j in 0..12 {
+            for i in 0..12 {
+                let at = ((sy + j) % h) * w + (sx + i) % w
+                a[at] = 0.5
+                b[at] = 0.25
+            }
+        }
+    }
+    for f in 0..frames {
+        for k in 0..sub {
+            let there = react(a, b, c, d, w, h)
+            let back = react(c, d, a, b, w, h)
+        }
+        for i in 0..w * h {
+            print(int(b[i] * 1000.0))
+        }
+    }
+}

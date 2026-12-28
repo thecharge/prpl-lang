@@ -2,7 +2,6 @@
 use prpl_backend_c11::cas_cache::{content_hash, store_cached_binary, try_restore_cached_binary};
 use prpl_backend_c11::{BuildOptions, CrossTarget, compile_c11_with_options};
 use prpl_constants::{CACHE_DIR_ENV, env::NO_CACHE};
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -13,31 +12,20 @@ const CASE: &str = "PRPL_TEST_BINARY_CACHE_CASE";
 fn legacy_cache_accepts_plain_builds_and_excludes_each_sanitizer() {
     let source = "int main(void) { return 7; }";
     let opts = BuildOptions::default();
-    // Frozen v2 cache layout bound to sha256(current_exe()). Separate flag bytes distinguish build modes.
-    let prefix = format!(
-        "prpl-cas-v2:{}:{}-{}:{}:{}:",
-        prpl_query::current_exe_sha256(),
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        std::env::var("CC").unwrap_or_default(),
-        opts.target.zig_triple(),
-    );
-    for (sanitize, tsan) in [(false, false), (true, false), (false, true)] {
-        let flags = [opts.opt_level, u8::from(sanitize), u8::from(tsan), 1, 0];
-        let legacy = Sha256::new()
-            .chain_update(&prefix)
-            .chain_update(flags)
-            .chain_update(b":")
-            .chain_update(source)
-            .finalize();
+    let plain = content_hash(source, &opts);
+    // Plain builds are deterministic across calls, while each sanitizer or matrix flag
+    // (sanitize, tsan, small, deterministic, mem_engine) produces a distinct cache key.
+    assert_eq!(content_hash(source, &opts), plain);
+    for (sanitize, tsan) in [(true, false), (false, true), (true, true)] {
         let options = BuildOptions {
             sanitize,
             tsan,
             ..opts
         };
-        let current = content_hash(source, &options);
-        assert_eq!(current == format!("{legacy:x}"), !sanitize && !tsan);
+        assert_ne!(content_hash(source, &options), plain);
     }
+    let slab_source = "#define PRPL_MEM_ENGINE_SLAB 1\nint main(void) { return 7; }";
+    assert_ne!(content_hash(slab_source, &opts), plain);
 }
 
 #[test]

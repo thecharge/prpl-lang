@@ -352,6 +352,9 @@ fn build_native_program(
         })
         .and_then(|mut units| {
             units.entry = apply_manifest_c11_hardening(units.entry, dir, args, true);
+            for (_, body) in &mut units.functions {
+                *body = apply_manifest_c11_hardening(std::mem::take(body), dir, args, false);
+            }
             let start = std::time::Instant::now();
             let result = prpl_backend_c11::compile_units(&units, bin, options, tracer);
             tracer.record(
@@ -840,6 +843,7 @@ fn run_on_vm(
             otel_mode,
             otel_out,
             sandbox_fs,
+            max_steps: u64::MAX,
             ..VmConfig::default()
         },
         &mut std::io::stdout(),

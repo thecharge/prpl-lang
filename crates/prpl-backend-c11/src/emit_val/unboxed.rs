@@ -263,9 +263,11 @@ fn check_stmt(
             array: None,
             ..
         } => check_expr(value, env, sigs, allocs)
-            .filter(|ty| *ty != UTy::Void)
+            .filter(|ty| *ty != UTy::Void || name == "_")
             .is_some_and(|ty| {
-                env.insert(name.clone(), ty);
+                if name != "_" {
+                    env.insert(name.clone(), ty);
+                }
                 true
             }),
         PirStmt::Assign {
@@ -729,6 +731,10 @@ impl UEmitCtx<'_> {
         env: &mut BTreeMap<String, UTy>,
     ) {
         let (vc, vt) = self.emit_expr(value, env);
+        if name == "_" {
+            let _ = writeln!(out, "{pad}(void)({vc});");
+            return;
+        }
         let _ = writeln!(
             out,
             "{pad}{} prpl_uv_{name} = {vc};\n{pad}(void)prpl_uv_{name};",

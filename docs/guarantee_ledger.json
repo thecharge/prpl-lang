@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "release": "v1.0.0-alpha.8.7",
+  "pillars": {
+    "memory": {
+      "default_complexity": "O(1)",
+      "enforced_by": ["prpl graph gates (loop_transitive_alloc_leak CTE)", "gate-runtime-c11 (ASan/UBSan/TSan/MSan/CBMC)", "verify_differential_and_scaling.py (64KB budget)", "alpha87_e2e_guarantees (O(1) RSS)"],
+      "rule": "Flat O(1) steady-state memory per loop/call by default; any non-O(1) allocation requires explicit mem.limit or Ring/Buf justification."
+    },
+    "segmentation": {
+      "default_complexity": "O(1)",
+      "enforced_by": ["gate-standards (ownership.toml, complexity <= 15, file <= 1000)", "prpl graph gates (unsafe_forbid, module boundaries)", "gate-embedded-gpu-cluster (no_std, @gpu, @stage isolation)"],
+      "rule": "Strict separation of diagnostics, constants, config, runtime, and target capabilities with zero cross-layer leakage."
+    },
+    "performance": {
+      "default_complexity": "O(1)",
+      "enforced_by": ["verify_alpha87_perf.py (candidate-bound p50/p95/p99)", "verify_tier2_simd.sh (LLVM -O3+LTO+PGO+NEON)", "verify_examples.sh"],
+      "rule": "Zero performance regressions; O(1) indexed access, O(log n) zero-alloc packed search, and < 20m cold single-hook delivery."
+    },
+    "security": {
+      "default_complexity": "O(1)",
+      "enforced_by": ["gate-security (21/21 STRIDE, OCI/Landlock/seccomp, IDE CSP)", "gate-standards (verify_source_secrets.py, ISO/PCI compliance)", "gate-formal (Z3+cvc5+Carcara+Alive2+Quint)"],
+      "rule": "Non-waivable compile-time safety, taint isolation, secret scanning, ISO/PCI compliance, and cryptographic verification."
+    },
+    "efficiency": {
+      "default_complexity": "O(1)",
+      "enforced_by": ["prpl graph index/gates/mutate (SQLite incremental hypergraph)", "verify_core_coverage.sh (>=85% line / >=80% branch)", "gate-docs-site (prose, spelling, E2E docs, 0 drift)"],
+      "rule": "Compact binaries, zero-copy packed representations, ergonomic APIs, incremental hypergraph caching, and zero-waiver quality gates."
+    }
+  },
+  "categories": {
+    "compile_time_safety": {
+      "label": "Compile-Time Safety (Static)",
+      "non_waivable": true,
+      "guarantees": [
+        {
+          "id": "CS-01",
+          "name": "Level 3 Nullable Record & Scalar Field Soundness",
+          "codes": ["E010"],
+          "gate": "gate-rust",
+          "description": "Field access on Optional<Record> propagates Optional<FieldT> through variables, calls, and returns; requires explicit narrowing or `or`."
+        },
+        {
+          "id": "CS-02",
+          "name": "Mutable Reassignment Type Compatibility",
+          "codes": ["E010"],
+          "gate": "gate-rust",
+          "description": "Reassigning a declared mutable binding to an incompatible type is rejected at compile time."
+        },
+        {
+          "id": "CS-03",
+          "name": "Bounded Unbounded-Loop Memory & GPU Purity",
+          "codes": ["E022", "E046", "W003"],
+          "gate": "gate-rust",
+          "description": "Allocating `for {}` or `for cond` loops in strict spill=none mode are rejected (`E046`); `@gpu` kernels forbid `for {}` (`E022`)."
+        },
+        {
+          "id": "CS-04",
+          "name": "Interprocedural Taint & Escape-Hatch Audit",
+          "codes": ["E015", "E016", "E019", "E035", "E036"],
+          "gate": "gate-security",
+          "description": "Untrusted sources cannot flow into sinks without sanitization; all unsafe/extern boundaries are audited."
+        }
+      ]
+    },
+    "validated_input": {
+      "label": "Validated Input & Conversions",
+      "non_waivable": true,
+      "guarantees": [
+        {
+          "id": "VI-01",
+          "name": "Exact Decimal Text to u64 Conversion",
+          "codes": ["E005", "F003"],
+          "gate": "gate-conformance-examples",
+          "description": "Decimal text `as u64` preserves exact 64-bit unsigned values up to 18446744073709551615 identically in VM and C11."
+        },
+        {
+          "id": "VI-02",
+          "name": "Strict Text to Float Conversion Parity",
+          "codes": ["F003"],
+          "gate": "gate-conformance-examples",
+          "description": "Invalid decimal text `as float` produces identical error diagnostics across VM and C11."
+        }
+      ]
+    },
+    "runtime_checked": {
+      "label": "Runtime Checked & Bounded",
+      "non_waivable": true,
+      "guarantees": [
+        {
+          "id": "RC-01",
+          "name": "Checked Unboxed C11 Bridges",
+          "codes": ["F003"],
+          "gate": "gate-conformance-examples",
+          "description": "Passing null or mismatched dynamic tags into unboxed C11 functions faults `F003` instead of coercing to 0."
+        },
+        {
+          "id": "RC-02",
+          "name": "Managed Memory Budget & Flat-RSS Loops",
+          "codes": ["F008"],
+          "gate": "gate-conformance-examples",
+          "description": "`mem.limit(...)`, streaming generators, `map.set` loops, and explicit `for {}` loops enforce flat O(1) memory on VM and C11."
+        },
+        {
+          "id": "RC-03",
+          "name": "Streaming File I/O Error Propagation",
+          "codes": ["F003"],
+          "gate": "gate-conformance-examples",
+          "description": "`read_lines` and `read_chunks` propagate file-open errors as `F003` faults when iterated or collected."
+        }
+      ]
+    },
+    "bounded_sampling": {
+      "label": "Bounded Sampled Trials (Browser IDE)",
+      "non_waivable": false,
+      "guarantees": [
+        {
+          "id": "BS-01",
+          "name": "Browser WASM Bounded Property Sampling",
+          "verdict": "BOUNDED_PASS",
+          "proof_kind": "bounded_sampling",
+          "gate": "gate-wasm-browser",
+          "description": "Browser `prpl prove` runs bounded deterministic sampling (`proved: 0`, `sampled_pass: N`) and never labels sampled checks as SMT `PROVED`."
+        }
+      ]
+    },
+    "smt_proved": {
+      "label": "SMT Formally Proved (Native Z3 / cvc5)",
+      "non_waivable": true,
+      "guarantees": [
+        {
+          "id": "SP-01",
+          "name": "Vendored Z3 + cvc5 + Carcara Alethe Proofs",
+          "verdict": "PROVED",
+          "proof_kind": "smt_z3",
+          "gate": "gate-formal",
+          "description": "Native `prpl prove` discharges universal obligations via vendored static `libz3.a`, cross-checked with cvc5, Carcara, Alive2, and Quint."
+        }
+      ]
+    },
+    "target_unsupported": {
+      "label": "Target-Specific Unsupported Features",
+      "non_waivable": true,
+      "guarantees": [
+        {
+          "id": "TU-01",
+          "name": "Target Capability Boundaries",
+          "codes": ["E022", "E046", "E050"],
+          "gate": "gate-embedded-gpu-cluster",
+          "description": "`wasm-lite`, `@gpu` SPIR-V/PTX, and embedded `no_std` reject unsupported host I/O, heap allocation, and unbounded GPU loops at compile time."
+        }
+      ]
+    }
+  }
+}

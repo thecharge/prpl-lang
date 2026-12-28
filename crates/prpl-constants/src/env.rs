@@ -129,7 +129,8 @@ host_keys!(
     GIT_TERMINAL_PROMPT,
     SOURCE_DATE_EPOCH,
     TAR_OPTIONS,
-    GITHUB_TOKEN
+    GITHUB_TOKEN,
+    CARGO_TARGET_DIR
 );
 
 /// W3C propagation header received from the host.

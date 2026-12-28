@@ -1,109 +1,12 @@
 // prpl-task runs the subset of Taskfile v3 used by the PRPL release.
 use `std/board`
-use `std/crypto`
 use `std/data`
 use `std/fs`
-use `std/json`
 use `std/map`
-use `std/mem`
 use `std/meta`
 use `std/os`
 use `std/text`
 use `std/time`
-
-// The report is PRPL span JSONL. Keep commands, bindings and captured output private.
-fn start_report(path: text, args: text[]): record {
-    let incoming = flag_value(args, `--span-dir`, `--span-dir`, ``)
-    if path.len == 0 {
-        return {
-            folder: incoming,
-            id: flag_value(args, `--trace-id`, `--trace-id`, ``),
-            span: flag_value(args, `--parent-id`, `--parent-id`, `0000000000000000`),
-        }
-    }
-    let scratch = os.run(`mktemp`, [`-d`])
-    if scratch.exit != 0 {
-        exit `cannot create task report directory`
-    }
-    let folder = text.trim(scratch.stdout)
-    let id = text.slice(crypto.sha256(`{folder}:{time.utc_now_ns()}`), 0, 32)
-    let pending = { status: `OPEN`, trace_id: id, directory: folder }
-    write(path, json.format(pending) + `\n`, `atomic`) or exit `cannot open task report`
-    return { folder: folder, id: id, span: `0000000000000000` }
-}
-
-fn begin_step(parent: record, name: text): record {
-    if parent.folder.len == 0 {
-        return parent
-    }
-    let start = time.utc_now_ns()
-    let tick = time.monotonic_ns()
-    let key = text.slice(crypto.sha256(`{parent.span}:{name}:{start}:{tick}`), 0, 16)
-    let target = fs.safe_path(parent.folder, `{key}.json`) or exit `invalid span path`
-    let pending = {
-        trace_id: parent.id,
-        span_id: key,
-        parent_span_id: parent.span,
-        name: name,
-        start_time_unix_nano: start,
-        status: `OPEN`,
-    }
-    write(target, json.format(pending), `atomic`) or exit `cannot record task start`
-    return {
-        folder: parent.folder,
-        id: parent.id,
-        parent: parent.span,
-        span: key,
-        label: name,
-        start: start,
-        tick: tick,
-    }
-}
-
-fn end_step(step: record, outcome: text, code: int) {
-    if step.folder.len == 0 {
-        return
-    }
-    let elapsed = time.monotonic_ns() - step.tick
-    let row = {
-        trace_id: step.id,
-        span_id: step.span,
-        parent_span_id: step.parent,
-        name: step.label,
-        start_time_unix_nano: step.start,
-        end_time_unix_nano: step.start + elapsed,
-        duration_ns: elapsed,
-        status: code == 0? `OK`: `ERROR`,
-        attributes: { outcome: outcome, exit_code: code },
-    }
-    let target = fs.safe_path(step.folder, `{step.span}.json`) or exit `invalid span path`
-    write(target, json.format(row), `atomic`) or exit `cannot write task span`
-}
-
-fn finish_report(path: text, root: record, code: int) {
-    end_step(root, code == 0? `PASS`: `FAIL`, code)
-    if path.len == 0 {
-        return
-    }
-    let rows = for f in fs.walk(root.folder, `*.json`, true, true) {
-        let body = read(f) as text or exit `cannot read task span`
-        let span = json.decode(body) or exit `invalid task span`
-        assert(span.trace_id == root.id && span.status != `OPEN`, `incomplete task trace`)
-        yield body
-    }
-    let cleanup = os.run(`rm`, [`-r`, `--`, root.folder])
-    if cleanup.exit != 0 || rows.len == 0 {
-        exit `incomplete task report`
-    }
-    write(path, text.join(rows, `\n`) + `\n`, `atomic`) or exit `cannot write task report`
-}
-
-fn child_trace(parent: record): text {
-    if parent.folder.len == 0 {
-        return ``
-    }
-    return `--span-dir {shell_literal(parent.folder)} --trace-id {shell_literal(parent.id)} --parent-id {shell_literal(parent.span)} `
-}
 
 fn task_version(): text {
     return meta.version()
@@ -245,146 +148,6 @@ fn build_task_env(doc: record, task: record, vars: record): Board<text> {
     return env_map
 }
 
-fn hash_source_path(path: text): text {
-    if fs.is_file(path) {
-        let h = fs.sha256(path) or `missing`
-        return `{path}:{h}`
-    }
-    if fs.is_dir(path) {
-        let files = fs.walk(path)
-        let items = for f in files {
-            let fh = fs.sha256(f) or `missing`
-            yield `{f}:{fh}`
-        }
-        return `{path}:{crypto.sha256(json.format(items))}`
-    }
-    return `{path}:absent`
-}
-
-fn compute_sources_checksum(sources: any, vars: record, dir: text): text {
-    if !is_list(sources) || sources.len == 0 {
-        return ``
-    }
-    let hashes = for s in sources {
-        let input = render_template(`{s}`, vars)
-        let path = dir.len > 0 && !text.starts_with(input, `/`)? `{dir}/{input}`: input
-        yield hash_source_path(path)
-    }
-    for item in hashes {
-        if text.ends_with(item, `:absent`) || text.ends_with(item, `:missing`) {
-            return ``
-        }
-    }
-    return crypto.sha256(json.format(hashes))
-}
-
-fn resolve_prpl_bin(): text {
-    let custom = env(`PRPL_BIN`) or ``
-    if custom.len > 0 && fs.is_file(custom) {
-        return custom
-    }
-    if fs.is_file(`target/release/prpl`) {
-        return `target/release/prpl`
-    }
-    if fs.is_file(`target/debug/prpl`) {
-        return `target/debug/prpl`
-    }
-    return `prpl`
-}
-
-fn hypergraph_sources_digest(sources: any, vars: record, dir: text): text {
-    if !is_list(sources) || sources.len == 0 {
-        return ``
-    }
-    let prpl_bin = resolve_prpl_bin()
-    let paths = for s in sources {
-        let input = render_template(`{s}`, vars)
-        yield dir.len > 0 && !text.starts_with(input, `/`)? `{dir}/{input}`: input
-    }
-    let res = os.run(prpl_bin, [`graph`, `closure`, ...paths])
-    return res.exit == 0? text.trim(res.stdout): ``
-}
-
-fn task_checksum(task: record, vars: record, path: text, method: text, dir: text, env_map: Board<text>): text {
-    if method == `hypergraph` {
-        let closure = hypergraph_sources_digest(rec_get(task, `sources`), vars, dir)
-        if closure.len == 0 {
-            return ``
-        }
-        let cmds = json.format(rec_get(task, `cmds`))
-        let values = json.format(vars)
-        return crypto.sha256(json.format([cmds, values, closure, dir]))
-    }
-    if method != `checksum` {
-        return ``
-    }
-    let sources = compute_sources_checksum(rec_get(task, `sources`), vars, dir)
-    if sources.len == 0 {
-        return ``
-    }
-    let file = hash_source_path(path)
-    let values = json.format(vars)
-    let env_values = for key in board.keys(env_map) {
-        yield [key, board.get(env_map, key) or ``]
-    }
-    return crypto.sha256(json.format([file, values, sources, dir, json.format(env_values)]))
-}
-
-fn with_products(sum: text, task: record, vars: record, dir: text): text {
-    let outputs = rec_get(task, `generates`)
-    if sum.len == 0 || !is_list(outputs) || outputs.len == 0 {
-        return sum
-    }
-    let products = compute_sources_checksum(outputs, vars, dir)
-    return products.len > 0? crypto.sha256(`{sum}:{products}`): ``
-}
-
-fn checksum_file_name(task_name: text): text {
-    return crypto.sha256(task_name)
-}
-
-@span(`task.checksum`)
-fn check_checksum_up_to_date(task_name: text, sum: text): bool {
-    if sum.len == 0 {
-        return false
-    }
-    let p = fs.safe_path(`.task/checksum`, checksum_file_name(task_name)) or return false
-    if !fs.is_file(p) {
-        return false
-    }
-    let prev = read(p) as text or return false
-    return text.trim(prev) == sum
-}
-
-fn save_checksum(task_name: text, sum: text) {
-    if sum.len == 0 {
-        return
-    }
-    let _ = os.run(`mkdir`, [`-p`, `.task/checksum`])
-    let p = fs.safe_path(`.task/checksum`, checksum_file_name(task_name)) or return
-    let _ = write(p, sum, `atomic`)
-}
-
-fn max_file_time(paths: any, vars: record): int {
-    if !is_list(paths) {
-        return 0
-    }
-    let times = for p in paths {
-        yield fs.modified_seconds(render_template(`{p}`, vars))
-    }
-    return times.len > 0? max(times): 0
-}
-
-fn min_file_time(paths: any, vars: record): int {
-    if !is_list(paths) {
-        return -1
-    }
-    let times = for p in paths {
-        yield fs.modified_seconds(render_template(`{p}`, vars))
-    }
-    return times.len > 0? min(times): -1
-}
-
 fn check_status_cmds(status_cmds: any, vars: record, parent: record): bool {
     if !is_list(status_cmds) {
         return false
@@ -406,7 +169,7 @@ fn check_preconditions(preconds: any, vars: record, parent: record): text {
     }
     for p in preconds {
         let sh_cmd = is_rec(p)? str_or(rec_get(p, `sh`), ``): `{p}`
-        let msg = is_rec(p)? str_or(rec_get(p, `msg`), `precondition failed`): `precondition failed`
+        let msg = is_rec(p)? str_or(rec_get(p, `msg`), msg_precondition_failed()): msg_precondition_failed()
         let step = begin_step(parent, `precondition`)
         let res = os.run(`sh`, [`-c`, render_template(sh_cmd, vars)])
         end_step(step, res.exit == 0? `PASS`: `FALSE`, res.exit)
@@ -415,43 +178,6 @@ fn check_preconditions(preconds: any, vars: record, parent: record): text {
         }
     }
     return ``
-}
-
-fn check_hypergraph_up_to_date(task_name: text, sum: text): bool {
-    if sum.len == 0 {
-        return false
-    }
-    let prpl_bin = resolve_prpl_bin()
-    let res = os.run(prpl_bin, [`graph`, `cache-check`, task_name, sum])
-    return res.exit == 0
-}
-
-fn save_hypergraph_result(task_name: text, sum: text, elapsed_ns: int) {
-    if sum.len == 0 {
-        return
-    }
-    let prpl_bin = resolve_prpl_bin()
-    let _ = os.run(prpl_bin, [`graph`, `cache-record`, task_name, sum, `ok`, `1`, `{elapsed_ns}`])
-}
-
-fn is_task_up_to_date(task_name: text, task: record, method: text, vars: record, sum: text, parent: record): bool {
-    let status = rec_get(task, `status`)
-    if is_list(status) && status.len > 0 {
-        return check_status_cmds(status, vars, parent)
-    }
-    let sources = rec_get(task, `sources`)
-    if !is_list(sources) || method == `none` {
-        return false
-    }
-    if method == `hypergraph` {
-        return check_hypergraph_up_to_date(task_name, sum)
-    }
-    if method == `timestamp` {
-        let src_m = max_file_time(sources, vars)
-        let gen_m = min_file_time(rec_get(task, `generates`), vars)
-        return gen_m >= src_m && gen_m > 0
-    }
-    return check_checksum_up_to_date(task_name, sum)
 }
 
 fn shell_literal(value: text): text {
@@ -554,16 +280,17 @@ fn deps_all_plain(deps: any): bool {
 fn build_parallel_deps_cmd(deps: any, opts: record, parent: record): text {
     let force_flag = opts.force? ` -f`: ``
     let silent_flag = opts.silent? ` -y`: ``
+    let timeout_prefix = opts.time_limit > 0? `timeout -k 5 {opts.time_limit} `: ``
     let lines = for d in deps {
-        yield `{shell_literal(opts.self_bin)} {child_trace(parent)}-t {shell_literal(opts.taskfile)}{force_flag}{silent_flag} {shell_literal(`{d}`)} & PIDS="$PIDS $!"`
+        yield `while [ "$(jobs -rp | wc -l)" -ge "$MAX_JOBS" ]; do wait -n || FAIL=1; done\n{timeout_prefix}{shell_literal(opts.self_bin)} {child_trace(parent)}-t {shell_literal(opts.taskfile)}{force_flag}{silent_flag} {shell_literal(`{d}`)} & PIDS="$PIDS $!"`
     }
     let body = text.join(lines, `\n`)
-    return `PIDS=""; FAIL=0\n{body}\nfor p in $PIDS; do wait "$p" || FAIL=1; done\nexit $FAIL`
+    return `MAX_JOBS="$\{PRPL_TASK_JOBS:-4}"; PIDS=""; FAIL=0\n{body}\nfor p in $PIDS; do wait "$p" || FAIL=1; done\nexit $FAIL`
 }
 
 fn run_task_deps_parallel(deps: any, opts: record, parent: record): record {
     let parallel_command = build_parallel_deps_cmd(deps, opts, parent)
-    let pr = os.run(`sh`, [`-c`, parallel_command])
+    let pr = os.run(`bash`, [`-c`, parallel_command])
     if pr.stdout != null && pr.stdout.len > 0 {
         print(pr.stdout)
     }
@@ -688,7 +415,7 @@ fn run_task(doc: record, name: text, cli_vars: record, opts: record, parent: rec
     let t0 = time.monotonic_ns()
     let resolved = resolve_task_name(doc.tasks, name)
     if resolved == null {
-        return { name: name, status: `FAIL`, exit: 2, ms: 0, out: `task not found: {name}` }
+        return { name: name, status: `FAIL`, exit: 2, ms: 0, out: msg_task_not_found(name) }
     }
     let task = doc.tasks[resolved]
     let vars = merge_vars(merge_vars(cli_vars, rec_get(doc, `vars`)), rec_get(task, `vars`))
@@ -720,25 +447,10 @@ fn run_task(doc: record, name: text, cli_vars: record, opts: record, parent: rec
         return { name: resolved, status: `FAIL`, exit: cmd_r.exit, ms: dt, out: cmd_r.out }
     }
     if cleanup != 0 {
-        return { name: resolved, status: `FAIL`, exit: cleanup, ms: dt, out: `cleanup failed` }
+        return { name: resolved, status: `FAIL`, exit: cleanup, ms: dt, out: msg_cleanup_failed() }
     }
     persist_task_result(opts, task, vars, env_map, { name: resolved, method: method, dir: dir, before: sum, elapsed_ns: time.monotonic_ns() - t0 })
     return { name: resolved, status: `PASS`, exit: 0, ms: dt, out: `` }
-}
-
-fn persist_task_result(opts: record, task: record, vars: record, env_map: Board<text>, state: record) {
-    if opts.dry || state.before.len == 0 {
-        return
-    }
-    let current = task_checksum(task, vars, opts.taskfile, state.method, state.dir, env_map)
-    if state.before == current {
-        let final_sum = with_products(current, task, vars, state.dir)
-        if state.method == `hypergraph` {
-            save_hypergraph_result(state.name, final_sum, state.elapsed_ns)
-        } else {
-            save_checksum(state.name, final_sum)
-        }
-    }
 }
 
 fn list_tasks(doc: record, show_all: bool) {
@@ -840,31 +552,14 @@ test `hard SLA check enforces 120 second ceiling` {
     assert(!check_time_limit(120001, 120), `over 120s fails`)
 }
 
-fn select_report(args: text[], targets: text[]): text {
-    let path = flag_value(args, `--report`, `--report`, ``)
-    if path.len > 0 {
-        return path
-    }
-    for name in targets {
-        if name == `verify-all` || name == `release-publish` || name == `release` {
-            let folder = os.run(`mkdir`, [`-p`, `target/delivery`])
-            if folder.exit != 0 {
-                exit `cannot make delivery report folder`
-            }
-            return `target/delivery/task-{time.utc_now_ns()}.jsonl`
-        }
-    }
-    return ``
-}
-
 export fn main(args: text[]) {
     let opts = parse_cli(args)
     if opts.show_ver {
         print(`prpl-task {task_version()}`)
         return
     }
-    let raw = read(opts.taskfile) as text or exit `cannot read {opts.taskfile}`
-    let doc = data.parse(raw, `yaml`) or exit `invalid YAML in {opts.taskfile}`
+    let raw = read(opts.taskfile) as text or exit msg_cannot_read_file(opts.taskfile)
+    let doc = data.parse(raw, `yaml`) or exit msg_invalid_yaml(opts.taskfile)
     if opts.list {
         list_tasks(doc, opts.list_all)
         return
@@ -881,14 +576,14 @@ export fn main(args: text[]) {
                 print(res.out)
             }
             finish_report(report_path, root, res.exit)
-            exit `task '{res.name}' failed`
+            exit msg_task_failed(res.name)
         }
     }
     let total_ms = div(time.monotonic_ns() - t_start, 1000000)
     if !check_time_limit(total_ms, opts.time_limit) {
         print(`SLA BREACH: {total_ms} ms > {opts.time_limit * 1000} ms`)
         finish_report(report_path, root, 1)
-        exit `SLA breached`
+        exit msg_sla_breached()
     }
     finish_report(report_path, root, 0)
     if opts.time_limit > 0 {

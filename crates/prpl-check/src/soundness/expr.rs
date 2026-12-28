@@ -449,6 +449,20 @@ impl SoundnessCtx<'_> {
         line: usize,
         span: Option<prpl_diag::Span>,
     ) -> SoundTy {
+        if let SoundTy::Optional(inner) = record {
+            let target = match inner.as_ref() {
+                SoundTy::AppliedRecord(rec, _) => rec.as_ref(),
+                other => other,
+            };
+            let ty = self.resolve_field(target, field, line, span);
+            return match ty {
+                SoundTy::Optional(_) | SoundTy::Null => ty,
+                other => SoundTy::Optional(Box::new(other)),
+            };
+        }
+        if matches!(record, SoundTy::Null) {
+            return SoundTy::Null;
+        }
         if let SoundTy::Union(parts) = record {
             if let Some(ty) = super::indexed::union_property(parts, field) {
                 return ty;
@@ -471,6 +485,20 @@ impl SoundnessCtx<'_> {
                     self.file, line, name, field, span,
                 ));
             }
+            return SoundTy::Unknown;
+        }
+        match super::indexed::scalar_property(record, field) {
+            super::indexed::ScalarProp::Valid(ty) => return ty,
+            super::indexed::ScalarProp::Unknown => {
+                self.diags.push(crate::missing_record_field(
+                    self.file,
+                    line,
+                    &super::types::describe_sound_ty(record),
+                    field,
+                    span,
+                ));
+            }
+            super::indexed::ScalarProp::NotScalar => {}
         }
         SoundTy::Unknown
     }
@@ -882,6 +910,11 @@ pub(super) fn widen_list_elem_ty(ty: SoundTy) -> SoundTy {
 
 fn resolve_indexed_type(base_ty: SoundTy, indices: &[IndexItem], has_slice: bool) -> SoundTy {
     match base_ty {
+        SoundTy::Optional(inner) => match resolve_indexed_type(*inner, indices, has_slice) {
+            ty @ (SoundTy::Optional(_) | SoundTy::Null) => ty,
+            other => SoundTy::Optional(Box::new(other)),
+        },
+        SoundTy::Null => SoundTy::Null,
         SoundTy::List(elem) => {
             if has_slice {
                 SoundTy::List(elem)

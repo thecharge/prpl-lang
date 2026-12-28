@@ -468,16 +468,21 @@ static prpl_val_t pv_std_os(const char *method, int argc, const prpl_val_t *argv
         return rec;
 #else
         const char *cmd = pv_to_str(argv[0]);
-        char *exec_argv[260];
+        int64_t n =
+            (argc >= 2 && argv[1].tag == PV_LIST && argv[1].as.list) ? argv[1].as.list->len : 0;
+        if (n < 0)
+            n = 0;
+        char **exec_argv = (char **)prpl_rt_alloc_raw(((size_t)n + 2u) * sizeof(char *));
+        if (!exec_argv) {
+            prpl_val_t rec = pv_rec_new();
+            pv_rec_set_mut(rec.as.rec, "exit", pv_int(-1));
+            pv_rec_set_mut(rec.as.rec, "stdout", pv_text(""));
+            return rec;
+        }
         size_t pos = 0;
         exec_argv[pos++] = (char *)cmd;
-        if (argc >= 2 && argv[1].tag == PV_LIST && argv[1].as.list) {
-            int64_t n = argv[1].as.list->len;
-            if (n > 256)
-                n = 256;
-            for (int64_t i = 0; i < n; i++)
-                exec_argv[pos++] = (char *)pv_to_str(pv_at(argv[1].as.list, i));
-        }
+        for (int64_t i = 0; i < n; i++)
+            exec_argv[pos++] = (char *)pv_to_str(pv_at(argv[1].as.list, i));
         exec_argv[pos] = NULL;
         prpl_sbuf_t out_sb = {0};
         int exit_code = prpl_test_capture(exec_argv, &out_sb);

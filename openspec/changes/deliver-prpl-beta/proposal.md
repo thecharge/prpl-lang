@@ -95,3 +95,11 @@ Keep the general HTTP/TLS, full language soundness and release qualification req
 - **Runtime C11 files affected:** `runtime/c11/prpl_slab.c`, `runtime/c11/prpl_tree.c`, `crates/prpl-backend-c11/c_src/{rt_core.c,rt_ops.c,rt_builtins.c,rt_collections.c,std_data.c,std_system.c}`.
 - **Examples, Docs, Site & Benchmarks:** `examples/prpl_jq/`, `examples/prpl_grep/`, `examples/21_payments_workspace/`, `examples/https_client_server/`, `examples/sqlite_notes_api/`, `examples/embedded_mcu/`, `examples/settlement_journey/`, `docs/books_doc_test.prpl`, `scripts/build_pages.py`, `scripts/verify_*.sh`, `scripts/package_release.sh`, `benchmarks/`.
 - **Evidence & Release:** Independent review evidence preserved under `openspec/changes/deliver-prpl-beta/review/`; `v1.0.0-beta.1` gated on 0 failed/missing mandatory rows across `B01a`–`B23a`, published to `https://prpl.sndv.xyz/` with MIT/permissive `cargo deny` compliance.
+
+## Alpha.9 / Beta By-Design Architecture Multipliers (Scheduled from Alpha.8.7 `16.2`)
+
+- **Perceus 32-bit Saturating RC + In-Place `Reuse` Tokens (`crates/prpl-opt/src/reuse.rs`):** Replace `shared: bool` sticky flags on `prpl_vlist_t` and `prpl_vrec_t` with 32-bit saturating reference counts and compile-time `drop`/`reuse` token insertion so unique records and lists recycle memory in-place without arena growth.
+- **Struct-of-Scalars `UTy::Record(RecordId)`:** Lower flat numeric records (`Post`, `Vec3`, `Row`) to unboxed C11 structs in `emit_val/unboxed/`, eliminating 24-byte `prpl_val_t` boxing across record-heavy loops.
+- **Unified 32B-Aligned `prpl_vec_view_t`:** Unify `prpl_uvec_i64_t`, `prpl_uvec_f64_t`, and packed narrow views behind a single cache-line-aligned descriptor for zero-copy AVX2/AVX-512/NEON kernels.
+- **Worklist E-Graph with `(Interval, KnownBits, NonZero)` Analysis (`crates/prpl-opt/src/egraph.rs`):** Extend `prpl-opt`'s E-Graph to track abstract value intervals, known bits, and non-zero facts to prove bounds-check and overflow-check elimination directly in PIR.
+- **Type-Level `Secret<T>` + PIR Capability/Taint Enforcement:** Constant-time `cmov` operations, mandatory `explicit_bzero` on scope exit, and PIR-level taint/capability verification preventing secret leakage across logs, JSON, or network boundaries.

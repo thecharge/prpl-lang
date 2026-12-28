@@ -39,7 +39,56 @@ def shell_metrics(source):
         yield name, fn.range().start.line + 1, score
 
 
+def _strip_backticks(line):
+    out, in_str, esc = [], False, False
+    for ch in line:
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == "`":
+                in_str = False
+            continue
+        if ch == "`":
+            in_str = True
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def prpl_metrics(source):
+    cur = None
+    depth = 0
+    for lineno, raw in enumerate(source.splitlines(), start=1):
+        trimmed = raw.strip()
+        if trimmed.startswith("//"):
+            continue
+        code = _strip_backticks(trimmed)
+        if cur is None and (code.startswith("fn ") or code.startswith("export fn ")):
+            after = code.split("fn ", 1)[1]
+            name = after.split("(", 1)[0].strip()
+            cur = [name, lineno, 1, depth, 0, 0]
+        opens = code.count("{")
+        closes = code.count("}")
+        depth = max(0, depth + opens - closes)
+        if cur is not None:
+            cur[5] += 1
+            rel = max(0, depth - cur[3] - 1)
+            if rel > cur[4]:
+                cur[4] = rel
+            for kw in ("if ", "for ", "&&", "||", "? "):
+                cur[2] += code.count(kw)
+            if closes > 0 and depth <= cur[3]:
+                yield cur[0], cur[1], cur[2], cur[5], cur[4]
+                cur = None
+
+
 def metrics(path, source):
+    if path.endswith(".prpl"):
+        for name, line, score, _length, _nest in prpl_metrics(source):
+            yield name, line, score
+        return
     if path.endswith(".sh") or source.startswith(
         ("#!/usr/bin/env bash", "#!/bin/bash", "#!/bin/sh")
     ):
@@ -48,6 +97,23 @@ def metrics(path, source):
     filename = path if Path(path).suffix else path + ".py"
     for fn in lizard.analyze_file.analyze_source_code(filename, source).function_list:
         yield fn.name, fn.start_line, fn.cyclomatic_complexity
+
+
+def fn_length_and_nesting_violations(path, source, max_fn_lines=80, max_nesting=4):
+    if path.endswith(".prpl"):
+        for name, line, _cc, length, nest in prpl_metrics(source):
+            if length > max_fn_lines:
+                yield f"{path}:{line}: {name} has {length} lines (maximum {max_fn_lines})"
+            if nest > max_nesting:
+                yield f"{path}:{line}: {name} has nesting {nest} (maximum {max_nesting})"
+        return
+    filename = path if Path(path).suffix else path + ".py"
+    for fn in lizard.analyze_file.analyze_source_code(filename, source).function_list:
+        length = fn.end_line - fn.start_line + 1
+        if length > max_fn_lines:
+            yield f"{path}:{fn.start_line}: {fn.name} has {length} lines (maximum {max_fn_lines})"
+        if getattr(fn, "max_nesting_depth", 0) > max_nesting:
+            yield f"{path}:{fn.start_line}: {fn.name} has nesting {fn.max_nesting_depth} (maximum {max_nesting})"
 
 
 def sources(paths, policy, staged):

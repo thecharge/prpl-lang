@@ -266,6 +266,11 @@ fn apply_quantity_binary(op: BinOp, lv: &Value, rv: &Value) -> Option<Value> {
             }
             Some(Value::Quantity(a.powf(*exp as f64), dims))
         }
+        (
+            BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge,
+            Value::Quantity(a, da),
+            Value::Quantity(b, db),
+        ) if da == db => Some(ordered_result(op, *a, *b)),
         _ => None,
     }
 }

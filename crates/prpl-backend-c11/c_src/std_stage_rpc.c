@@ -26,23 +26,25 @@ typedef struct {
 
 static uint64_t prpl_stage_auth_hash(const uint8_t *payload, size_t len, uint64_t trace_hi,
                                      uint64_t trace_lo) {
-    uint64_t h = UINT64_C(14695981039346656037);
     const char *tok = getenv(PRPL_ENV_STAGE_TOKEN);
-    if (tok) {
-        for (const unsigned char *p = (const unsigned char *)tok; *p; ++p) {
-            h ^= (uint64_t)*p;
-            h *= UINT64_C(1099511628211);
-        }
-    }
-    h ^= trace_hi;
-    h *= UINT64_C(1099511628211);
-    h ^= trace_lo;
-    h *= UINT64_C(1099511628211);
-    for (size_t i = 0; i < len; ++i) {
-        h ^= (uint64_t)payload[i];
-        h *= UINT64_C(1099511628211);
-    }
-    return h;
+    const uint8_t *key = (const uint8_t *)(tok ? tok : "");
+    size_t klen = tok ? strlen(tok) : 0u;
+    size_t total = 16u + len;
+    uint8_t stack_buf[272];
+    uint8_t *msg = total <= sizeof(stack_buf) ? stack_buf : (uint8_t *)malloc(total);
+    if (!msg)
+        return 0u;
+    memcpy(msg, &trace_hi, 8u);
+    memcpy(msg + 8u, &trace_lo, 8u);
+    if (len > 0u)
+        memcpy(msg + 16u, payload, len);
+    uint8_t mac[32];
+    pv_hmac_sha256_raw(key, klen, msg, total, mac);
+    if (msg != stack_buf)
+        free(msg);
+    uint64_t tag = 0u;
+    memcpy(&tag, mac, sizeof(tag));
+    return tag;
 }
 
 static bool prpl_sock_send_all(int fd, const void *buf, size_t len) {
@@ -192,6 +194,7 @@ static prpl_val_t prpl_stage_receive_result(prpl_otel_span_t *sp) {
 }
 
 static prpl_val_t prpl_stage_exchange(prpl_otel_span_t *sp, int argc, const prpl_val_t *argv) {
+    prpl_arena_mark_t smark = prpl_arena_save();
     const uint8_t *payload = NULL;
     size_t plen = 0u;
     uint32_t flags = 2u;
@@ -210,6 +213,7 @@ static prpl_val_t prpl_stage_exchange(prpl_otel_span_t *sp, int argc, const prpl
     }
     sp->bytes_in = (int64_t)plen;
     if (plen > PRPL_STAGE_MAX_WIRE) {
+        prpl_arena_rewind(smark);
         return prpl_stage_make_node_err("Disconnected", PRPL_MSG_STAGE_PAYLOAD_LIMIT);
     }
     prpl_stage_req_hdr_t req;
@@ -222,8 +226,10 @@ static prpl_val_t prpl_stage_exchange(prpl_otel_span_t *sp, int argc, const prpl
     req.parent_span_id = sp->active ? sp->span_id : trace.parent;
     req.auth_tag = prpl_stage_auth_hash(payload, plen, req.trace_hi, req.trace_lo);
     req.payload_len = (uint32_t)plen;
-    if (!prpl_sock_send_all(g_prpl_stage_fd, &req, sizeof(req)) ||
-        (plen > 0u && !prpl_sock_send_all(g_prpl_stage_fd, payload, plen))) {
+    bool sent = prpl_sock_send_all(g_prpl_stage_fd, &req, sizeof(req)) &&
+                (plen == 0u || prpl_sock_send_all(g_prpl_stage_fd, payload, plen));
+    prpl_arena_rewind(smark);
+    if (!sent) {
         return prpl_stage_disconnected(PRPL_MSG_STAGE_SEND);
     }
     return prpl_stage_receive_result(sp);
@@ -290,7 +296,8 @@ typedef struct {
 static bool prpl_stage_read_request(int cli, prpl_stage_req_hdr_t *req, prpl_stage_buffer *rx) {
     if (!prpl_sock_recv_all(cli, req, sizeof(*req)))
         return false;
-    if (req->magic != PRPL_STAGE_REQ_MAGIC || req->payload_len > PRPL_STAGE_MAX_WIRE)
+    if (req->magic != PRPL_STAGE_REQ_MAGIC || req->payload_len > PRPL_STAGE_MAX_WIRE ||
+        (req->flags != 1u && req->flags != 2u))
         return false;
     if ((size_t)req->payload_len + 1u > rx->capacity) {
         size_t ncap = (size_t)req->payload_len + 1u;
@@ -317,7 +324,9 @@ static prpl_val_t prpl_stage_invoke(const prpl_stage_req_hdr_t *req, char *rx_bu
         const char *jp = rx_buf;
         prpl_val_t args_v = pv_json_parse_val_depth(&jp, 0);
         if (args_v.tag == PV_LIST && args_v.as.list) {
-            ret_val = handler(NULL, (int)args_v.as.list->len, args_v.as.list->items);
+            int n = (int)args_v.as.list->len;
+            const prpl_val_t *items = n > 0 ? pv_list_items(args_v.as.list) : NULL;
+            ret_val = handler(NULL, n, items);
         } else {
             ret_val = handler(NULL, 0, NULL);
         }
@@ -381,6 +390,11 @@ static int prpl_stage_serve_loop(const char *listen_addr, const char *stage_name
             break;
         }
         setsockopt(cli, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        struct timeval tv;
+        tv.tv_sec = 30;
+        tv.tv_usec = 0;
+        setsockopt(cli, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        setsockopt(cli, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
         prpl_arena_mark_t smark = prpl_arena_save();
         for (;;) {
             prpl_arena_rewind(smark);
@@ -391,6 +405,14 @@ static int prpl_stage_serve_loop(const char *listen_addr, const char *stage_name
         }
         prpl_arena_rewind(smark);
         close(cli);
+        if (rx.data && rx.capacity > 0u) {
+            memset(rx.data, 0, rx.capacity);
+        }
+        if (rx.capacity > 65536u) {
+            free(rx.data);
+            rx.data = NULL;
+            rx.capacity = 0u;
+        }
         prpl_otel_rt_flush();
         if (serve_once)
             break;

@@ -225,6 +225,18 @@ impl ComplianceConfig {
         }
     }
 
+    /// Relax readability/style lints (`E017`) for generated code while keeping all safety
+    /// diagnostics (`E005`/`E010`/`E012`/`E015`/`E016`/`E035`/`E036`/`E046`/`E049`) strictly active.
+    #[must_use]
+    pub fn with_style_lints_relaxed(mut self) -> Self {
+        self.max_fn_lines = usize::MAX;
+        self.max_complexity = usize::MAX;
+        self.max_nesting = usize::MAX;
+        self.max_file_lines = usize::MAX;
+        self.max_params = usize::MAX;
+        self
+    }
+
     /// Return the effective defaults for a program without package overrides.
     pub fn for_level(level: u8) -> Self {
         match level {

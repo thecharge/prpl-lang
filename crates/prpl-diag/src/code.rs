@@ -69,6 +69,7 @@ catalog! {
     W002, Warning, "Program overrides a library memory backend hint.", "S-SET-4";
     W003, Warning, "Loop replaces an outer mutable list or record.", "S-MEM-23";
     W004, Warning, "Newer security fix exists above frozen package version.", "S-PKG-15";
+    W005, Warning, "cap loop runs in order because parallel safety could not be proven.", "S-CON-3";
     W010, Warning, "Possible spelling error or forbidden term in source or docs.", "S-SPELL-1";
     F001, Fault, "Assertion condition evaluated to false.", "S-ERR-7";
     F002, Fault, "Signed or unsigned whole-number arithmetic overflowed.", "S-ERR-7";

@@ -31,7 +31,7 @@ try {
   assert.match(wrong.stderr, /F009/);
   assert.equal(valid.exit_code, 0, valid.stderr);
   assert.deepEqual(valid.stdout.trimEnd().split("\n").map(line => JSON.parse(line)), [
-    [1, 2, 3, 4], [], [[], []], [[], []], [[3, 6, 9], [4, 8, 12]],
+    [4, 6], [1, 2, 3, 4], [], [[], []], [[], []], [[3, 6, 9], [4, 8, 12]],
     [[8, 6, 4], [7, 4, 1]], [18, 9, 6], [2, 4, 6],
     [[[22, 33], [26, 39], [34, 51]], [[55, 77], [65, 91], [85, 119]]], [1, 2],
   ]);

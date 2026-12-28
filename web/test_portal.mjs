@@ -26,7 +26,7 @@ try {
   assert.deepEqual(await hrefs(intro.locator(".hero-install a")), [
     "README.html#install-and-hello-world", "guides/building-from-source.html",
   ]);
-  const demos = firstVisit.locator(".home-intro + .lab-feature a");
+  const demos = firstVisit.locator(".home-intro ~ .lab-feature a");
   assert.equal(await demos.locator("img, svg").count(), 5);
   assert.deepEqual(await hrefs(demos), [
     "hopf-loom.html", "yesterday.html", "bloody-good.html", "event-horizon.html", "echo-vault.html",

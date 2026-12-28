@@ -471,6 +471,8 @@ pub(super) fn emit_for_each(
     );
     let elem_expr = if it == UTy::BoolList {
         format!("({seq}.values[{idx}] == {seq}.gen)")
+    } else if it == UTy::IntList {
+        format!("prpl_uvec_i64_get({seq}, {idx})")
     } else {
         format!("{seq}.data[{idx}]")
     };
@@ -495,11 +497,12 @@ pub(in crate::emit_val) fn emit_boxed_bridge(out: &mut String, name: &str, sig: 
         "static prpl_val_t prpl_fn_{name}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv) {{"
     );
     let _ = writeln!(out, "    (void)_env; (void)_argc; (void)_argv;");
-    let needs_conv_mark = sig
-        .params
-        .iter()
-        .any(|(_, t)| matches!(t, UTy::IntList | UTy::BoolList | UTy::TextList))
-        && sig.ret != UTy::Text;
+    let needs_conv_mark = sig.params.iter().any(|(_, t)| {
+        matches!(
+            t,
+            UTy::IntList | UTy::FloatList | UTy::BoolList | UTy::TextList
+        )
+    }) && sig.ret != UTy::Text;
     if needs_conv_mark {
         let _ = writeln!(out, "    prpl_arena_mark_t _cmark = prpl_arena_save();");
     }
@@ -718,7 +721,14 @@ pub(super) fn emit_index_expr(
         .expect("unboxed index has a checked list type");
     if matches!(bt, UTy::IntList | UTy::FloatList) && ctx.is_index_proven_in_bounds(base, index) {
         if let PirExpr::Var(bname, _) = base {
-            (format!("{}[{ic}]", ctx.vec_data_ptr(bname)), et)
+            let ptr = ctx.vec_data_ptr(bname);
+            if bt == UTy::IntList && !ptr.starts_with("prpl_ud_") {
+                (format!("prpl_uvec_i64_get({bc}, {ic})"), et)
+            } else {
+                (format!("{ptr}[{ic}]"), et)
+            }
+        } else if bt == UTy::IntList {
+            (format!("prpl_uvec_i64_get({bc}, {ic})"), et)
         } else {
             (format!("({bc}).data[{ic}]"), et)
         }

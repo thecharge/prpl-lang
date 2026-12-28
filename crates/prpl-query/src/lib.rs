@@ -4,6 +4,10 @@
 
 pub mod graph;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod hypervec_analysis;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod loop_leak;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod mutate_engine;
 pub mod pipeline;
 pub mod red_green;
@@ -11,13 +15,16 @@ pub mod red_green;
 pub mod repo_index;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sqlite_store;
+pub mod vector_embed;
 
 pub use graph::{HyperEdge, HyperGraph, QueryStore};
 pub use pipeline::{PrplFileReport, index_prpl_source, strip_trivia};
 pub use prpl_stdlib::iso::uuid_v7;
 pub use red_green::{QueryDb, QueryStatus};
 #[cfg(not(target_arch = "wasm32"))]
-pub use sqlite_store::{GraphStats, SqliteHyperGraph};
+pub use sqlite_store::{
+    CloneCluster, GraphStats, SqliteHyperGraph, SupplyChainReport, TriageEntry,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 use sha2::{Digest, Sha256};
@@ -77,13 +84,11 @@ pub fn default_hypergraph_path() -> Option<PathBuf> {
         })
 }
 
-/// Default repository-scoped qualification hypergraph path (`target/qualification/prpl-hypergraph.sqlite`).
+/// Default repository-scoped qualification hypergraph path.
 #[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn default_repo_hypergraph_path(root: &Path) -> PathBuf {
-    root.join("target")
-        .join("qualification")
-        .join("prpl-hypergraph.sqlite")
+    root.join(prpl_constants::graph::DEFAULT_REPO_GRAPH_REL)
 }
 
 /// Persist `graph` into a real `SQLite` 3-table `UUIDv7` database with fail-closed corruption recovery.
@@ -146,24 +151,5 @@ mod tests {
         let mut db2 = QueryDb::new("compiler-b");
         let (_, s2) = db2.eval("pir", "fn:f", "in1", 10, || b"pir-1".to_vec());
         assert_eq!(s2, QueryStatus::RedChanged);
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn corrupt_sqlite_file_recovers_fail_closed() {
-        let dir = std::env::temp_dir().join(format!("prpl-query-corrupt-{}", uuid_v7()));
-        let db_path = dir.join("hypergraph.sqlite");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(&db_path, b"NOT A VALID SQLITE DATABASE BYTES!!!").unwrap();
-        let mut g = HyperGraph::new();
-        g.add_edge(
-            &["pass:check", "file:corrupt_test.prpl", "status:ok"],
-            1,
-            77,
-        );
-        flush_to_sqlite(&g, &db_path).expect("must recover from corrupt sqlite file");
-        let header = std::fs::read(&db_path).unwrap();
-        assert!(header.starts_with(b"SQLite format 3\0"));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

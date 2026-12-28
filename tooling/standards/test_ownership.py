@@ -11,6 +11,9 @@ class OwnershipTests(unittest.TestCase):
         rules = load_rules()
         for path, snippet, rule in [
             ("crates/prpl-cli/src/run.rs", 'std::env::var("PATH")', "rust-environment-key"),
+            ("crates/prpl-cli/src/commands_graph.rs", 'println!("status={}", x);', "rust-cli-stdout-graph"),
+            ("crates/prpl-query/src/demo.rs", 'let p = "tooling/standards/ownership.toml";', "rust-graph-hardcoded-path"),
+            ("crates/prpl-query/src/demo.rs", 'Err(format!("bad {}", x))', "rust-returned-error"),
             ("ide/web/proxy.py", 'os.environ.get("HOME")', "python-service-environment"),
             ("runtime/c11/run.c", 'void f(void) { getenv("CC"); }', "native-environment-key"),
             ("benchmarks/run.go", 'os.Getenv("PATH")', "go-environment-key"),

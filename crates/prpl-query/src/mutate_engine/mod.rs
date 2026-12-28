@@ -1,0 +1,13 @@
+//! Bundled-only mutation testing engine driven by the embedded `SQLite` hypergraph.
+//!
+//! Eliminates legacy per-mutant `cargo-mutants` rebuilds, 4x sequential Python replay,
+//! and hardcoded release waivers. Uses `cargo-mutastic` single-build schemata scoped to
+//! changed crates and tracks every mutant and crate closure directly in `SQLite`.
+
+mod discover;
+mod report;
+mod runner;
+
+pub use discover::resolve_base_rev;
+pub use report::{CrateMutationResult, MutationCampaignReport, parse_mutastic_report};
+pub use runner::{run_bundled_mutations, run_bundled_mutations_with_options};

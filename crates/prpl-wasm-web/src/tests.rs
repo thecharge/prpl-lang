@@ -146,8 +146,10 @@ prove `wrong` { assert(false) }
 prove `right` { assert(true) }";
     let reply = response(&prpl_prove(source, FILE, "{}"));
     assert_eq!(reply["failed"], 2, "{reply}");
-    assert_eq!(reply["proved"], 1);
-    for status in ["INCONCLUSIVE", "FAILED wrong", "PROVED right"] {
+    assert_eq!(reply["proved"], 0);
+    assert_eq!(reply["sampled_pass"], 1);
+    assert_eq!(reply["proof_kind"], "bounded_sampling");
+    for status in ["INCONCLUSIVE", "FAILED wrong", "BOUNDED_PASS right"] {
         assert!(reply["output"].as_str().unwrap().contains(status));
     }
     let valid = parse("assert(true)", FILE);
@@ -262,7 +264,9 @@ fn browser_wasm_multi_session_and_cross_program_isolation() {
     let files = json!({ "pkg.toml": toml }).to_string();
     let proved = response(&prpl_prove(&src, "main.prpl", &files));
     assert_eq!(proved["exit_code"], 0, "{proved}");
-    assert_eq!(proved["proved"], 3, "{proved}");
+    assert_eq!(proved["proved"], 0, "{proved}");
+    assert_eq!(proved["sampled_pass"], 3, "{proved}");
+    assert_eq!(proved["proof_kind"], "bounded_sampling", "{proved}");
 }
 
 #[test]

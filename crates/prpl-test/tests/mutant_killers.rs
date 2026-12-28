@@ -144,6 +144,7 @@ fn mutation_score_and_type_fuzzer_all_types_and_limits() {
         ],
         excluded: Vec::new(),
         diagnostics: Vec::new(),
+        ..MutationReport::default()
     };
     assert_eq!(rep.kill_score_pct(), 50);
     let mut rep3 = rep.clone();

@@ -40,64 +40,78 @@ echo "== P3 Gate [3/7]: TSan =="
 bash scripts/run_c11_sanitizer.sh thread "$TMPDIR_RT/test_rt_tsan" -I runtime/c11 $SRCS
 
 if command -v docker >/dev/null 2>&1 && docker image inspect "$toolchain_image" >/dev/null 2>&1; then
-    echo "== P3 Gate [4/7]: MSan (clang-16 -fsanitize=memory) =="
-    docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 -v "$ROOT:/workspace:ro" "$toolchain_image" bash -c '
-        set -euo pipefail
-        cd "$(mktemp -d)"
-        CS="/workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_tree.c /workspace/runtime/c11/prpl_slab.c /workspace/runtime/c11/prpl_mem.c /workspace/runtime/c11/prpl_sched.c /workspace/runtime/c11/prpl_sandbox_linux.c /workspace/runtime/c11/prpl_otel.c /workspace/runtime/c11/test_runtime.c"
-        clang-16 -std=c11 -O1 -g -fPIE -pie -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer -Wall -Wextra -Werror -I /workspace/runtime/c11 $CS -lm -lpthread -o ./test_rt_msan
-        for _try in 1 2 3 4 5 6 7 8 9 10; do
-            set +e
-            ./test_rt_msan 2>./msan.err
-            rc=$?
-            set -e
-            if [ "$rc" -eq 0 ]; then
+    echo "== P3 Gates [4-7/7]: MSan, ARM64 NEON, CBMC, and Mull-16 (parallel) =="
+    (
+        echo "-- [4/7] MSan (clang-16 -fsanitize=memory)"
+        docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 -v "$ROOT:/workspace:ro" "$toolchain_image" bash -c '
+            set -euo pipefail
+            cd "$(mktemp -d)"
+            CS="/workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_tree.c /workspace/runtime/c11/prpl_slab.c /workspace/runtime/c11/prpl_mem.c /workspace/runtime/c11/prpl_sched.c /workspace/runtime/c11/prpl_sandbox_linux.c /workspace/runtime/c11/prpl_otel.c /workspace/runtime/c11/test_runtime.c"
+            clang-16 -std=c11 -O1 -g -fPIE -pie -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer -Wall -Wextra -Werror -I /workspace/runtime/c11 $CS -lm -lpthread -o ./test_rt_msan
+            for _try in 1 2 3 4 5 6 7 8 9 10; do
+                set +e
+                ./test_rt_msan 2>./msan.err
+                rc=$?
+                set -e
+                if [ "$rc" -eq 0 ]; then
+                    cat ./msan.err >&2
+                    exit 0
+                fi
+                if grep -q "out of application range" ./msan.err || { [ "$rc" -eq 139 ] && [ ! -s ./msan.err ]; }; then
+                    continue
+                fi
                 cat ./msan.err >&2
-                exit 0
-            fi
-            # Linux 6.6+ high-entropy ASLR occasionally collides with clang-16 MSan shadow mapping
-            # (either reporting "out of application range" or crashing at startup with empty stderr).
-            # Any real MSan diagnostic writes "MemorySanitizer:" to stderr and exits immediately.
-            if grep -q "out of application range" ./msan.err || { [ "$rc" -eq 139 ] && [ ! -s ./msan.err ]; }; then
-                continue
-            fi
+                exit "$rc"
+            done
             cat ./msan.err >&2
-            exit "$rc"
-        done
-        cat ./msan.err >&2
-        exit 1
-    '
+            exit 1
+        '
+    ) & p_msan=$!
 
-    echo "== P3 Gate [5/7]: ARM64 NEON cross-parity (qemu-aarch64) =="
-    zig cc -target aarch64-linux-musl -static -std=c11 -O2 -Wall -Wextra -Werror -I runtime/c11 $SRCS -lm -lpthread -o "$TMPDIR_RT/test_rt_arm64"
-    docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 \
-        -v "$TMPDIR_RT/test_rt_arm64:/test_rt_arm64:ro" \
-        "$toolchain_image" qemu-aarch64 /test_rt_arm64
+    (
+        echo "-- [5/7] ARM64 NEON cross-parity (qemu-aarch64)"
+        zig cc -target aarch64-linux-musl -static -std=c11 -O2 -Wall -Wextra -Werror -I runtime/c11 $SRCS -lm -lpthread -o "$TMPDIR_RT/test_rt_arm64"
+        docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 \
+            -v "$TMPDIR_RT/test_rt_arm64:/test_rt_arm64:ro" \
+            "$toolchain_image" qemu-aarch64 /test_rt_arm64
+    ) & p_arm64=$!
 
-    echo "== P3 Gate [6/7]: CBMC formal verification harnesses (Tasks 8.1, 8.2, 8.3, 8.6) =="
-    docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -v "$ROOT:/workspace:ro" "$toolchain_image" bash -c '
-        set -euo pipefail
-        FLAGS="--bounds-check --pointer-check --signed-overflow-check --unsigned-overflow-check --div-by-zero-check --unwinding-assertions -DCBMC -I /workspace/runtime/c11"
-        cbmc $FLAGS --unwind 10 /workspace/formal/cbmc/harness_owner.c /workspace/runtime/c11/prpl_owner.c | tail -n 2
-        cbmc $FLAGS --unwind 4  /workspace/formal/cbmc/harness_tree.c  /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_tree.c | tail -n 2
-        cbmc $FLAGS --unwind 18 /workspace/formal/cbmc/harness_slab.c  /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_slab.c | tail -n 2
-        cbmc $FLAGS --unwind 8 /workspace/formal/cbmc/harness_mem.c /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_mem.c | tail -n 2
-        # Use the pinned Zig musl headers for the 32-bit data model in this 64-bit image.
-        for width in 64 32; do
-            model=("--$width")
-            if [[ "$width" == 32 ]]; then
-                model+=(-I /opt/zig/lib/libc/include/x86-linux-musl -I /opt/zig/lib/libc/include/generic-musl)
-            fi
-            echo "Embedded CBMC fixtures ($width-bit)"
-            cbmc $FLAGS "${model[@]}" --object-bits 14 --slice-formula --verbosity 5 --unwind 10 --unwindset prpl_slot_free_end.0:6,prpl_slot_alloc.0:6 /workspace/formal/cbmc/harness_embedded_slab.c | tail -n 2
-            cbmc $FLAGS "${model[@]}" --object-bits 14 --slice-formula --verbosity 5 --unwind 10 /workspace/formal/cbmc/harness_embedded_irq.c | tail -n 2
-            cbmc $FLAGS "${model[@]}" --object-bits 14 --slice-formula --verbosity 5 --unwind 10 /workspace/formal/cbmc/harness_embedded_dma.c | tail -n 2
-        done
-    '
+    (
+        echo "-- [6/7] CBMC formal verification harnesses (Tasks 8.1, 8.2, 8.3, 8.6)"
+        docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -v "$ROOT:/workspace:ro" "$toolchain_image" bash -c '
+            set -euo pipefail
+            FLAGS="--bounds-check --pointer-check --signed-overflow-check --unsigned-overflow-check --div-by-zero-check --unwinding-assertions -DCBMC -I /workspace/runtime/c11"
+            cbmc $FLAGS --unwind 10 /workspace/formal/cbmc/harness_owner.c /workspace/runtime/c11/prpl_owner.c | tail -n 2
+            cbmc $FLAGS --unwind 4  /workspace/formal/cbmc/harness_tree.c  /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_tree.c | tail -n 2
+            cbmc $FLAGS --unwind 18 /workspace/formal/cbmc/harness_slab.c  /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_slab.c | tail -n 2
+            cbmc $FLAGS --unwind 8 /workspace/formal/cbmc/harness_mem.c /workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_mem.c | tail -n 2
+            cbmc $FLAGS --unwind 8 /workspace/formal/cbmc/harness_compact_list.c | tail -n 2
+            cbmc $FLAGS --unwind 6 /workspace/formal/cbmc/harness_arena_scope.c | tail -n 2
+            cbmc $FLAGS --unwind 4 /workspace/formal/cbmc/harness_stage_frame.c | tail -n 2
+            for width in 64 32; do
+                model=("--$width")
+                if [[ "$width" == 32 ]]; then
+                    model+=(-I /opt/zig/lib/libc/include/x86-linux-musl -I /opt/zig/lib/libc/include/generic-musl)
+                fi
+                echo "Embedded CBMC fixtures ($width-bit)"
+                cbmc $FLAGS "${model[@]}" --object-bits 14 --slice-formula --verbosity 5 --unwind 10 --unwindset prpl_slot_free_end.0:6,prpl_slot_alloc.0:6 /workspace/formal/cbmc/harness_embedded_slab.c | tail -n 2
+                cbmc $FLAGS "${model[@]}" --object-bits 14 --slice-formula --verbosity 5 --unwind 10 /workspace/formal/cbmc/harness_embedded_irq.c | tail -n 2
+                cbmc $FLAGS "${model[@]}" --object-bits 14 --slice-formula --verbosity 5 --unwind 10 /workspace/formal/cbmc/harness_embedded_dma.c | tail -n 2
+            done
+        '
+    ) & p_cbmc=$!
 
-    echo "== P3 Gate [7/7]: Mull-16 C11 mutation testing (>=80% required) =="
-    bash scripts/verify_embedded_mutations.sh
-    bash scripts/verify_runtime_mutations.sh
+    (
+        echo "-- [7a/7] Mull-16 embedded C11 mutation testing (>=80% required)"
+        bash scripts/verify_embedded_mutations.sh
+    ) & p_mull_emb=$!
+
+    (
+        echo "-- [7b/7] Mull-16 hosted C11 mutation testing (>=80% required)"
+        bash scripts/verify_runtime_mutations.sh
+    ) & p_mull_rt=$!
+
+    wait "$p_msan" "$p_arm64" "$p_cbmc" "$p_mull_emb" "$p_mull_rt"
 else
     echo "ERROR: ${toolchain_image} image not found for CBMC + Mull-16 verification." >&2
     exit 1

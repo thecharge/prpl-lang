@@ -1,8 +1,8 @@
 // Fixed-width integers for hosts, Wasm and freestanding targets.
 // Least significant limb first. Every carry fits in a C11 uint64_t.
-// A word has 1, 2, 4 or 8 live limbs. Padding above the live limbs is zero.
+// A word has 1, 2, 4, 8 or 16 live limbs (up to 512 bits). Padding above live limbs is zero.
 typedef struct {
-    uint32_t limb[8];
+    uint32_t limb[16];
     unsigned count;
     bool sign;
 } prpl_word;
@@ -211,8 +211,8 @@ static bool word_power(prpl_word base, prpl_word exponent, prpl_word *result) {
     return true;
 }
 
-// 2^256 - 1 has 78 digits. Include a possible minus sign and the terminator.
-static size_t word_decimal(prpl_word a, char out[80]) {
+// 2^512 - 1 has 155 digits. Include a possible minus sign and the terminator.
+static size_t word_decimal(prpl_word a, char out[160]) {
     prpl_word v = word_magnitude(a);
     size_t n = 0;
     do {

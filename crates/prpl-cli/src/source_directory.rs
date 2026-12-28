@@ -114,19 +114,26 @@ pub(crate) fn check(path: &Path, args: &[String]) -> Vec<Diagnostic> {
     if paths.is_empty() {
         return vec![prpl_diag::testing::no_sources(&path.display().to_string())];
     }
+    let generated = crate::commands_core::find_flag_value(args, "--profile") == Some("generated");
     let mut diagnostics = Vec::new();
+    let mut seen = std::collections::BTreeSet::<(PathBuf, usize, String, String)>::new();
     for file in paths {
         let dir = file
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
         let level = crate::commands_core::resolve_effective_level(args, dir);
-        let found = match crate::package_check::check_package(&file, level, false) {
+        let found = match crate::package_check::check_package_with_profile(
+            &file, level, false, generated,
+        ) {
             Ok(package) => package.diagnostics,
             Err(errors) => errors,
         };
         for diag in found {
-            if !diagnostics.contains(&diag) {
+            let canon = Path::new(&diag.file)
+                .canonicalize()
+                .unwrap_or_else(|_| PathBuf::from(&diag.file));
+            if seen.insert((canon, diag.line, diag.code.clone(), diag.message.clone())) {
                 diagnostics.push(diag);
             }
         }

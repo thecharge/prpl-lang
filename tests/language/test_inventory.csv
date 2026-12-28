@@ -183,6 +183,12 @@ examples/vector_db/server/quantization.prpl,calibration includes alternating coo
 examples/vector_db/server/timestamp.prpl,calendar boundaries,calendar boundaries,Unit,1,pass
 examples/web_multi_session/main.prpl,cross-session isolation blocks unauthorized access and prevents secret leakage,cross-session isolation blocks unauthorized access and prevents secret leakage,Unit,1,pass
 examples/web_multi_session/main.prpl,program A OOM cannot interfere with program B and repeated sessions do not leak,program A OOM cannot interfere with program B and repeated sessions do not leak,Unit,1,pass
+examples/x_algorithm/feed_test.prpl,"everyone followed: newest first, the deleted post stays out","everyone followed: newest first, the deleted post stays out",Unit,1,pass
+examples/x_algorithm/feed_test.prpl,a reply to a reply needs its author followed,a reply to a reply needs its author followed,Unit,1,pass
+examples/x_algorithm/feed_test.prpl,"your own post, reposted, is not news to you","your own post, reposted, is not news to you",Unit,1,pass
+examples/x_algorithm/feed_test.prpl,hidden and too old posts stay out,hidden and too old posts stay out,Unit,1,pass
+examples/x_algorithm/feed_test.prpl,the same author counts less each time,the same author counts less each time,Unit,1,pass
+examples/x_algorithm/feed_test.prpl,a post is found by its id,a post is found by its id,Unit,1,pass
 examples/yesterday/main.prpl,"dead edges, births, survival and overcrowding","dead edges, births, survival and overcrowding",Unit,1,pass
 examples/yesterday/main.prpl,reject malformed images and recover without losing a column bit,reject malformed images and recover without losing a column bit,Unit,1,pass
 examples/yesterday/main.prpl,all 4096 packed neighborhoods match direct simulation,all 4096 packed neighborhoods match direct simulation,Integration,1,pass

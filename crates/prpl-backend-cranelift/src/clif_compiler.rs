@@ -174,6 +174,7 @@ fn stmt_eligible(s: &PirStmt) -> bool {
             start, end, body, ..
         } => expr_eligible(start) && expr_eligible(end) && body.iter().all(stmt_eligible),
         PirStmt::While { cond, body } => expr_eligible(cond) && body.iter().all(stmt_eligible),
+        PirStmt::Forever { body } => body.iter().all(stmt_eligible),
         _ => false,
     }
 }
@@ -258,6 +259,7 @@ impl ClifLowerer<'_, '_> {
                 body,
             } => self.lower_for_range(var, start, end, *inclusive, body),
             PirStmt::While { cond, body } => self.lower_while(cond, body),
+            PirStmt::Forever { body } => self.lower_while(&PirExpr::Bool(true), body),
             PirStmt::Expr(e) => {
                 let _ = self.lower_expr(e)?;
                 Ok(false)

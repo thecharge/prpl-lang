@@ -1,0 +1,69 @@
+// Shared message catalog and exit codes for prpl-task (4.1, 4.2).
+
+fn msg_mktemp_failed(): text {
+    return `cannot create task report directory`
+}
+
+fn msg_open_report_failed(): text {
+    return `cannot open task report`
+}
+
+fn msg_invalid_span_path(): text {
+    return `invalid span path`
+}
+
+fn msg_record_start_failed(): text {
+    return `cannot record task start`
+}
+
+fn msg_write_span_failed(): text {
+    return `cannot write task span`
+}
+
+fn msg_read_span_failed(): text {
+    return `cannot read task span`
+}
+
+fn msg_invalid_span(): text {
+    return `invalid task span`
+}
+
+fn msg_incomplete_report(): text {
+    return `incomplete task report`
+}
+
+fn msg_write_report_failed(): text {
+    return `cannot write task report`
+}
+
+fn msg_delivery_dir_failed(): text {
+    return `cannot make delivery report folder`
+}
+
+fn msg_cannot_read_file(path: text): text {
+    return `cannot read {path}`
+}
+
+fn msg_invalid_yaml(path: text): text {
+    return `invalid YAML in {path}`
+}
+
+fn msg_task_not_found(name: text): text {
+    return `task not found: {name}`
+}
+
+fn msg_task_failed(name: text): text {
+    return `task '{name}' failed`
+}
+
+fn msg_sla_breached(): text {
+    return `SLA breached`
+}
+
+fn msg_cleanup_failed(): text {
+    return `cleanup failed`
+}
+
+fn msg_precondition_failed(): text {
+    return `precondition failed`
+}

@@ -151,10 +151,10 @@ fn typed_methods_reject_invalid_specializations_without_allocating() {
 #[test]
 fn bridge_converts_each_argument_from_its_own_value() {
     for (ty, conversion) in [
-        (UTy::Int, "input.as.i"),
-        (UTy::Float, "input.as.f"),
-        (UTy::Bool, "pv_truthy(input)"),
-        (UTy::Text, "pv_text_view(input)"),
+        (UTy::Int, "pv_unbox_i64(input)"),
+        (UTy::Float, "pv_unbox_f64(input)"),
+        (UTy::Bool, "pv_unbox_bool(input)"),
+        (UTy::Text, "pv_unbox_text(input)"),
         (UTy::IntList, "prpl_uvec_i64_from_pv(input)"),
         (UTy::FloatList, "prpl_uvec_f64_from_pv(input)"),
         (UTy::BoolList, "prpl_uvec_bool_from_pv(input)"),

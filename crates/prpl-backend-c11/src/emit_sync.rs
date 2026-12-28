@@ -405,12 +405,16 @@ fn emit_stmt(out: &mut String, stmt: &PirStmt, indent: usize) {
         PirStmt::Let {
             name, ty, value, ..
         } => {
-            let _ = writeln!(
-                out,
-                "{pad}{} prpl_v_{name} = {};",
-                c_type(ty),
-                emit_expr(value)
-            );
+            if name == "_" {
+                let _ = writeln!(out, "{pad}(void)({});", emit_expr(value));
+            } else {
+                let _ = writeln!(
+                    out,
+                    "{pad}{} prpl_v_{name} = {};",
+                    c_type(ty),
+                    emit_expr(value)
+                );
+            }
         }
         PirStmt::LoadCsv {
             var_name,

@@ -1,0 +1,48 @@
+{
+  "metadata": {
+    "title": "HyperVec: Hybrid Exact Hypergraphs and Quantized Structural Vectors for Language-Agnostic Code Analysis and Fail-Closed Verification",
+    "upload_type": "publication",
+    "publication_type": "technicalnote",
+    "publication_date": "2026-12-28",
+    "creators": [
+      {
+        "name": "Sandov, Radoslav",
+        "affiliation": "PRPL Language Project"
+      }
+    ],
+    "description": "HyperVec is a language-agnostic static and dynamic analysis architecture that pairs an embedded 3-table UUIDv7 SQLite hypergraph with deterministic, offline 8-bit scalar quantized (SQ8) structural vector embeddings for polyglot codebases and compilers. We evaluate six foundational hypotheses and five extended pillars—HGNN Laplacian diffusion over unobserved branches, closed-loop directed greybox fuzzing, temporal hypergraph edit distance (HED) and SQ8 vector drift, counterfactual causal edge-cut sensitivity, and O(1) predictable-memory guarantees—empirically on the polyglot prpl-lang repository (3,191 files, 16,219 functions, 61,170 nodes, 117,454 hyperedges). We prove eight formal theorems and counterexamples in Z3 5.4.1 SMT-LIB2 (7 unsat, 1 sat counterexample) in 0.08 s total.",
+    "access_right": "open",
+    "license": "cc-by-4.0",
+    "version": "1.0.0",
+    "language": "eng",
+    "keywords": [
+      "language-agnostic static analysis",
+      "polyglot code analysis",
+      "hypergraph",
+      "hypergraph neural networks",
+      "Laplacian diffusion",
+      "directed greybox fuzzing",
+      "hypergraph edit distance",
+      "causal sensitivity",
+      "SQ8 vector quantization",
+      "O(1) predictable memory",
+      "fail-closed SMT verification",
+      "Z3",
+      "SQLite",
+      "UUIDv7"
+    ],
+    "related_identifiers": [
+      {
+        "identifier": "https://github.com/thecharge/prpl-lang",
+        "relation": "isSupplementTo",
+        "resource_type": "software"
+      },
+      {
+        "identifier": "https://prpl.sndv.xyz",
+        "relation": "isDocumentedBy",
+        "resource_type": "other"
+      }
+    ],
+    "notes": "Includes PAPER.md, standalone PAPER.html/PAPER.pdf, eight Z3 5.4.1 verified SMT-LIB2 proof files (proofs/01..08*.smt2), VERIFICATION_LOG.txt, CITATION.cff, and SHA256SUMS.txt."
+  }
+}

@@ -3,6 +3,57 @@
 
 #if !defined(PRPL_EMBEDDED_NO_STD)
 
+static prpl_vlist_t *pv_clone_compact_list(const prpl_vlist_t *src) {
+    if (src->len <= 0)
+        return NULL;
+    if (src->packing && src->packed) {
+        size_t w = (size_t)pv_packed_width(src->packing);
+        void *buf = prpl_rt_alloc_raw(((size_t)src->len * w + 15u) & ~(size_t)15u);
+        if (!buf)
+            return NULL;
+        memcpy(buf, src->packed, (size_t)src->len * w);
+        prpl_vlist_t *nl = pv_list_alloc(0);
+        nl->packing = src->packing;
+        nl->packed = buf;
+        nl->len = nl->cap = src->len;
+        return nl;
+    }
+    if (src->signed_bytes) {
+        int8_t *buf = (int8_t *)prpl_rt_alloc_raw(((size_t)src->len + 15u) & ~(size_t)15u);
+        if (!buf)
+            return NULL;
+        memcpy(buf, src->signed_bytes, (size_t)src->len);
+        prpl_vlist_t *nl = pv_list_alloc(0);
+        nl->signed_bytes = buf;
+        nl->len = nl->cap = src->len;
+        return nl;
+    }
+    if (pv_list_wide(src) && src->integers) {
+        size_t bytes =
+            ((sizeof(prpl_int_buffer) + (size_t)src->len * sizeof(int64_t)) + 15u) & ~(size_t)15u;
+        prpl_int_buffer *buf = (prpl_int_buffer *)prpl_rt_alloc_raw(bytes);
+        if (!buf)
+            return NULL;
+        buf->len = buf->capacity = src->len;
+        memcpy(buf->values, src->integers->values, (size_t)src->len * sizeof(int64_t));
+        prpl_vlist_t *nl = pv_list_alloc(0);
+        nl->integers = buf;
+        nl->len = nl->cap = src->len;
+        return nl;
+    }
+    if (src->numbers) {
+        double *buf = (double *)prpl_rt_alloc_raw((size_t)src->len * sizeof(double));
+        if (!buf)
+            return NULL;
+        memcpy(buf, src->numbers, (size_t)src->len * sizeof(double));
+        prpl_vlist_t *nl = pv_list_alloc(0);
+        nl->numbers = buf;
+        nl->len = nl->cap = src->len;
+        return nl;
+    }
+    return NULL;
+}
+
 struct prpl_str_pool {
     char *buf;
     uint32_t *offsets;

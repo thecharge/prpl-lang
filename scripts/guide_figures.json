@@ -1,69 +1,69 @@
 {
   "building-from-source": {
-    "question": "Which build creates each tool?",
     "diagram": "b7ce797735d91f10e465dfbb1b30a161dc14d79fce7a20f11325c75e1b907eb5",
+    "question": "Which build creates each tool?",
     "sources": {
-      "scripts/package_release.sh": "a191b5d7ca3ba75ba3866921062d252780daa4e4dde1bb9da382f57c5a6a4748",
-      "scripts/pack_cli_archive.sh": "f1e04865346cb3aa0ed7a0b4b33fbc98de34d0c30228964312883ae81ee91814",
+      "benchmarks/grep_rg/prpl_grep.prpl": "3f3cca9f41f52b85db5eeab2b43a2ae9505df77432cf28c612eea47cd2f95ec8",
       "examples/prpl_jq/main.prpl": "e250e38967e4286a3784b29b66ec6cd417530efec83e8845ecd05701e0d3cab1",
-      "examples/prpl_task/main.prpl": "8fcc9133549c1ff2117f94839db37d68c68e6eb539144bffbbf8b38effbdd1ad",
-      "benchmarks/grep_rg/prpl_grep.prpl": "3f3cca9f41f52b85db5eeab2b43a2ae9505df77432cf28c612eea47cd2f95ec8"
+      "examples/prpl_task/main.prpl": "1d7fe02e6b3b5ee8f66068aba2fbc7646ac07d9367b203aa54138a1fbb6af99c",
+      "scripts/pack_cli_archive.sh": "f1e04865346cb3aa0ed7a0b4b33fbc98de34d0c30228964312883ae81ee91814",
+      "scripts/package_release.sh": "1a65fdfb870efeb53bba4a7feb41216d2a4d666a7559367bb8d00437eabe5a89"
     }
   },
   "cli-reference": {
-    "question": "Which command prints the total?",
     "diagram": "b06846a940c9acedd3a2a85770c106e041ec880b70adca188029e5e22ad618f0",
+    "question": "Which command prints the total?",
     "sources": {
       "examples/14_distributed_stage_checkpoint.prpl": "18d7dc39156063cad01a6ecc1e3374a5e48d3a0693a1860b3f87389f47dd3731",
       "scripts/stage_capture.py": "acd100a8c9bedc1c5cb7f0b0693fb0d376310dc01d2adc4eea9f49995c892cf8"
     }
   },
   "decorators-and-quality": {
-    "question": "Which check reports each problem?",
     "diagram": "bbfb6ca15a1433109a0b1453bb3d3e45179b4955d6130bd9e185103f8fc62972",
+    "question": "Which check reports each problem?",
     "sources": {
-      "tests/hooks/test_candidate_cli.py": "51141a97a578b2af6cbdd5b5d06cd5024df84856cfa4a01938895fb20045405b",
-      "scripts/verify_spelling.py": "0e988f2d41bc8d132f510a4d02dd53b5c7c55417124263589e32ce4b2691a541"
+      "scripts/verify_spelling.py": "0e988f2d41bc8d132f510a4d02dd53b5c7c55417124263589e32ce4b2691a541",
+      "tests/hooks/test_candidate_cli.py": "51141a97a578b2af6cbdd5b5d06cd5024df84856cfa4a01938895fb20045405b"
     }
   },
   "http-services": {
-    "question": "What changes after you correct the limit?",
     "diagram": "921493ee3606c4caab2f10b6910efb7a409fefb8e13d4a49206c6bc21172d534",
+    "question": "What changes after you correct the limit?",
     "sources": {
       "tests/language/http_fields/main.prpl": "1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07",
       "web/test_search_form.mjs": "5abb3247ba4ea48d2ad315f76608e0b9fa1891b30c9f7aea609911e3ce852b38"
     }
   },
   "packages-and-deps": {
-    "question": "Which file records the resolved versions?",
     "diagram": "91dc1e0065ccf34f134e7514247f761a0d1aa99af1300c611458251f37c4ae80",
+    "question": "Which file records the resolved versions?",
     "sources": {
-      "examples/21_payments_workspace/pkg.toml": "db7397837ca860db4ad276f3e56b915790c7e5d4b4b327bd468636dd2957007e",
       "examples/21_payments_workspace/app/main.prpl": "3a40acc85db40641c6ee05f0b049a44f676c1f0839aab1a8961c498bce273c93",
+      "examples/21_payments_workspace/pkg.toml": "db7397837ca860db4ad276f3e56b915790c7e5d4b4b327bd468636dd2957007e",
       "tests/hooks/test_candidate_cli.py": "51141a97a578b2af6cbdd5b5d06cd5024df84856cfa4a01938895fb20045405b"
     }
   },
   "packaging-install": {
-    "question": "What does the installer check before running the compiler?",
     "diagram": "ff261d8d4f5759a357f487a91177e672c2a7a8f49b647a93fde2332e8e4ca3f2",
+    "question": "What does the installer check before running the compiler?",
     "sources": {
       "scripts/install.sh": "e2b514628754045a1294da9dc86b57e89f382fad6d659789790163d1b86a6c46",
       "scripts/verify_linux_archive.sh": "221cb3cc715c134d5d6dba6d27dbb0f7f7f314a07ee1191817d2d6cf47e30f30"
     }
   },
   "stdlib-reference": {
-    "question": "Why does the order round up to six metres?",
     "diagram": "9839e48ce81d899a28ab9c1d95a2223bb34078dcff00beacb0b1fd125bdec447",
+    "question": "Why does the order round up to six metres?",
     "sources": {
-      "crates/prpl-config/templates/builtin-guide.md.in": "93fbb1ea5bc82f8f0d11bcbd14e089ec6f38bc3e4de57a309fe9a1e03fcca6de",
-      "crates/prpl-cli/tests/builtin_reference.rs": "8ecb63674761928daa55b36db05f10a86346c518564f8787bafd6fb98b550f8e"
+      "crates/prpl-cli/tests/builtin_reference.rs": "8ecb63674761928daa55b36db05f10a86346c518564f8787bafd6fb98b550f8e",
+      "crates/prpl-config/templates/builtin-guide.md.in": "93fbb1ea5bc82f8f0d11bcbd14e089ec6f38bc3e4de57a309fe9a1e03fcca6de"
     }
   },
   "targets-and-os": {
-    "question": "Which output needs a firmware linker?",
     "diagram": "1769fd7905f4470600a711057fb0caec6052d0c8dfb675ef4470625b4a73a5e3",
+    "question": "Which output needs a firmware linker?",
     "sources": {
-      "crates/prpl-cli/tests/cli_options.rs": "274d887effc87a8573102f6ff036a5c5e380e8e176071314d6e003b578ae0acd"
+      "crates/prpl-cli/tests/cli_options.rs": "958e96b62bc1db498e0165777c11cd7ef5350d719d103ba10a93a1d2b61d4c20"
     }
   }
 }

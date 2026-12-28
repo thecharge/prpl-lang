@@ -1,0 +1,37 @@
+// A tiny feed, checked by hand. Rows: 1 A posts, 2 B replies to A, 3 C reposts A, 4 A replies to B, 5 B is deleted.
+fn tiny(): Store {
+    let id = tight([0, 10 << 40, 20 << 40, 30 << 40, 40 << 40, 50 << 40])
+    let by = tight([0, pair(0, 1), pair(0, 2), pair(0, 3), pair(0, 1), pair(0, 2)])
+    let about = tight([0, 0, pair(1, 1), pair(1, 2), pair(2, 1), 8])
+    let heads = [0, 0, 0, 1, 4, 0, 5, 2, 0, 0, 3, 0]
+    return { id: id, by: by, about: about, who: [1, 101, 102, 103], heads: heads, videos: [0, 0], table: column(8), blank: tight(column(100)), small: tight(column(4096)) }
+}
+
+test `everyone followed: newest first, the deleted post stays out` {
+    assert(in_network(tiny(), 9, [1, 2, 3], [], 0, tiny().blank) == [4, 3, 2, 1])
+}
+
+test `a reply to a reply needs its author followed` {
+    // Row 4 answers B's reply. Without B it goes away.
+    assert(in_network(tiny(), 9, [1, 3], [], 0, tiny().blank) == [3, 1])
+}
+
+test `your own post, reposted, is not news to you` {
+    assert(in_network(tiny(), 1, [2, 3], [], 0, tiny().blank) == [2])
+}
+
+test `hidden and too old posts stay out` {
+    assert(in_network(tiny(), 9, [1, 2, 3], [3], 15 << 40, tiny().blank) == [4, 2])
+}
+
+test `the same author counts less each time` {
+    let mut score = [-1.0, -1.0, -1.0, -1.0]
+    let mut seen = tight(column(4096))
+    spread([0, 1, 2, 3], [7, 7, 7, 8], [1, 1, 1, 3], seen, score)
+    assert(score == [-1.0, -0.625, -0.4375, -0.75])
+}
+
+test `a post is found by its id` {
+    let mut id = tight([0, 5 << 40, 6 << 40, 9 << 40])
+    assert(find(id, 6 << 40) == 2 && find(id, 7 << 40) == 0)
+}

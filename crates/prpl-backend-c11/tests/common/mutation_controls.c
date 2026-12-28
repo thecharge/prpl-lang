@@ -82,7 +82,7 @@ static int regex_control(void) {
 }
 
 static int sort_control(void) {
-    prpl_uvec_i64_t a = {(int64_t[]){3, 1, 1}, 3};
+    prpl_uvec_i64_t a = {(int64_t[]){3, 1, 1}, 3, NULL, 0};
     prpl_uvec_i64_t p = prpl_usort_argsort_i64(a);
     REQUIRE(p.len == 3 && p.data[0] == 1 && p.data[1] == 2 && p.data[2] == 0);
     prpl_uvec_i64_t sorted = prpl_usort_radix_i64(a);
@@ -95,7 +95,7 @@ static int sort_control(void) {
 }
 
 static int search_control(void) {
-    prpl_uvec_i64_t a = {(int64_t[]){0, 2, 2, 2, 9}, 5};
+    prpl_uvec_i64_t a = {(int64_t[]){0, 2, 2, 2, 9}, 5, NULL, 0};
     REQUIRE(prpl_usearch_lower_bound_i64(a, 2) == 1);
     REQUIRE(prpl_usearch_upper_bound_i64(a, 2) == 4);
     REQUIRE(prpl_usearch_binary_i64(a, 2) == 1);

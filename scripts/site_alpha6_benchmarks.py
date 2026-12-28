@@ -17,6 +17,7 @@ RECEIPTS = (
     "design_tokens_receipt.json",
     "pulse_receipt.json",
     "opentui_rune_receipt.json",
+    "x_algorithm_receipt.json",
 )
 
 
@@ -306,6 +307,33 @@ def alpha6_story_suites(root: Path) -> list[dict]:
                 {"label": "120 Hz Frame Budget (8.33 ms)", "value": ot["reference_budget_120hz_us"], "unit": "µs", "decimals": 1, "focus": False},
             ],
         })
+    xa = _load(root, "x_algorithm_receipt.json")
+    if xa:
+        pr = xa["prpl"]
+        rs = xa["baselines"]["x_algorithm_rust_1t"]
+        pr_mib = round(pr["peak_rss_kib"] / 1024.0, 1)
+        rs_mib = round(rs["peak_rss_kib"] / 1024.0, 1)
+        suites.append({
+            "id": "x_algorithm",
+            "kicker": "Suite 16 · X Algorithm Feed Ranker (1M Posts vs xai-org/x-algorithm Rust)",
+            "title": "PRPL 22-Head Feed Ranker (1T & cap 8) vs xai-org/x-algorithm Rust",
+            "summary": "Clean-room port of xai-org/x-algorithm (303c941, Apache-2.0): bit-exact golden checksum, 14.2× throughput (8T) / 2.4× (1T), and 6.3× less RAM.",
+            "winLabel": "Clear advantage",
+            "winValue": f"{xa['speedup_8t_vs_rust']}× throughput",
+            "winSub": f"{pr['feeds_per_sec_8t']:,} feeds/s (8T) · {pr['feeds_per_sec_1t']:,} (1T) vs {rs['feeds_per_sec']} (Rust) · {pr_mib} vs {rs_mib} MiB · checksum {xa['workload']['golden_checksum']}",
+            "axis": "Feed Ranking Throughput (feeds/s · higher is better) & Peak RSS",
+            "how": "Loads 1,000,000 posts with deletions and serves 1,000 viewers (400 followed accounts, 100 hidden posts, 22-head weighted scoring, author diversity, top-50) comparing PRPL C11 1T & cap 8 against xai-org/x-algorithm Rust (commit 303c941). Not affiliated with or endorsed by X Corp. or xAI.",
+            "why": "Zero-copy packed integer views, compact memset(0) fill(), hoisted weight lists, and thread-safe cap 8 parallel workers with per-iteration arena rewind eliminate per-viewer COW copies and heap churn.",
+            "repro": "bash benchmarks/x_algorithm/run.sh",
+            "ideHref": "ide/index.html#project=x_algorithm",
+            "jsonHref": "benchmarks/x_algorithm_receipt.json",
+            "source": "Source: benchmarks/x_algorithm_receipt.json",
+            "bars": [
+                {"label": "PRPL · 8T (cap 8)", "value": pr["feeds_per_sec_8t"], "unit": "feeds/s", "decimals": 0, "focus": True},
+                {"label": "PRPL · 1T", "value": pr["feeds_per_sec_1t"], "unit": "feeds/s", "decimals": 0, "focus": True},
+                {"label": "xai-org/x-algorithm · Rust 1T", "value": rs["feeds_per_sec"], "unit": "feeds/s", "decimals": 0, "focus": False},
+            ],
+        })
     return suites
 
 
@@ -404,5 +432,16 @@ def alpha6_summary_rows(root: Path) -> str:
             f'<td>Yoga/Taffy, diff, 10K virtual rows</td>'
             f'<td><a href="benchmarks/opentui_rune_receipt.json">{ot["frames_per_sec"]:,.0f} FPS ({ot["us_per_frame"]} µs/f)</a> · '
             f'{ot["dirty_diff_saved_pct"]}% cells skipped · 0 core changes · 4 Z3 proofs</td></tr>'
+        )
+    xa = _load(root, "x_algorithm_receipt.json")
+    if xa:
+        pr = xa["prpl"]
+        rs = xa["baselines"]["x_algorithm_rust_1t"]
+        rows.append(
+            f'<tr data-suite-row="x_algorithm"><td><a href="ide/index.html#project=x_algorithm">X Algorithm Feed Ranker</a></td>'
+            f'<td>1M posts, 1K viewers, 22-head ranker</td>'
+            f'<td><a href="benchmarks/x_algorithm_receipt.json">{pr["feeds_per_sec_8t"]:,.0f} feeds/s (8T) / '
+            f'{pr["feeds_per_sec_1t"]:,.0f} (1T)</a> vs {rs["feeds_per_sec"]} (Rust) · '
+            f'{xa["speedup_8t_vs_rust"]}× throughput · {xa["ram_ratio_vs_rust"]}× less RAM · bit-exact checksum</td></tr>'
         )
     return "\n        ".join(rows)

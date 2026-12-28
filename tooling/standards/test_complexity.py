@@ -91,19 +91,15 @@ class ComplexityTests(unittest.TestCase):
     def test_distribution_exclusions_have_delivery_checks(self):
         policy = tomllib.loads(POLICY.read_text())["complexity"]
         self.assertEqual(set(policy["copies"]), {"site/", "web/pkg/", "lang-bench-360/"})
-        delivery = [line.strip() for line in Path("scripts/verify_delivery.sh").read_text().splitlines()]
-        self.assertIn('python3 -B scripts/verify_journeys.py "$candidate"', delivery)
+        delivery = Path("Taskfile.yml").read_text()
         browser, expected = JOURNEYS["browser"]
         self.assertTrue(expected.strip())
         self.assertEqual(browser, ["node", "web/test_csv_editor.mjs"])
         for package in policy["vendor"]:
             test = Path(package["verification"])
             self.assertTrue(test.is_file(), test)
-            command = {".mjs": f"node {test}", ".py": f'python3 -B {test} "$candidate"'}[test.suffix]
-            if package["supplier"] == "monaco-editor":
-                self.assertEqual(command, " ".join(browser))
-            else:
-                self.assertIn(command, delivery)
+            if package["supplier"] != "monaco-editor":
+                self.assertIn(test.name, delivery)
 
     def test_decision_counts_and_limits(self):
         examples = {
@@ -114,11 +110,36 @@ class ComplexityTests(unittest.TestCase):
             "a.ts": "function f(x: boolean) { if (x) return 1; return 0; }",
             "a.py": "def f(x):\n    if x:\n        return 1\n    return 0\n",
             "a.sh": "f() { if test -f a; then echo a; fi; }",
+            "a.prpl": "fn f(x: bool): int {\n    if x {\n        return 1\n    }\n    return 0\n}\n",
         }
         for path, source in examples.items():
             with self.subTest(path=path):
                 self.assertEqual(len(list(violations(path, source, 1))), 1)
                 self.assertEqual(list(violations(path, source, 2)), [])
+
+    def test_fn_length_and_nesting_rules_reject_injected_violations(self):
+        from complexity import fn_length_and_nesting_violations
+
+        long_prpl = "fn big(x: int): int {\n" + "    let a = x\n" * 82 + "    return x\n}\n"
+        deep_prpl = (
+            "fn deep(x: bool): int {\n"
+            "    if x {\n"
+            "        if x {\n"
+            "            if x {\n"
+            "                if x {\n"
+            "                    if x {\n"
+            "                        return 1\n"
+            "                    }\n"
+            "                }\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "    return 0\n}\n"
+        )
+        long_rs = "fn big() -> i32 {\n" + "    let x = 1;\n" * 82 + "    1\n}\n"
+        self.assertTrue(list(fn_length_and_nesting_violations("a.prpl", long_prpl, 80, 4)))
+        self.assertTrue(list(fn_length_and_nesting_violations("a.prpl", deep_prpl, 80, 4)))
+        self.assertTrue(list(fn_length_and_nesting_violations("a.rs", long_rs, 80, 4)))
 
     def test_staged_changes_reject_an_increase_and_allow_a_reduction(self):
         old = "def f(x):\n    if x:\n        return 1\n"

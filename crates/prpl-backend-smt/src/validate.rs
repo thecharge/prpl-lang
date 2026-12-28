@@ -163,6 +163,9 @@ fn eval_bv(expr: &PirExpr, env: &BTreeMap<String, BV>) -> Result<(BV, Bool), ()>
         PirExpr::Binary {
             op, left, right, ..
         } => eval_binary_bv(*op, left, right, env),
+        PirExpr::Call { callee, args, .. } if callee == "div" && args.len() == 2 => {
+            eval_binary_bv(BinOp::Div, &args[0], &args[1], env)
+        }
         _ => Err(()),
     }
 }
@@ -188,6 +191,20 @@ fn eval_binary_bv(
         BinOp::Mul => {
             let no_ovf = Bool::and(&[&l.bvmul_no_overflow(&r, true), &l.bvmul_no_underflow(&r)]);
             Ok((l.bvmul(&r), Bool::and(&[&both, &no_ovf])))
+        }
+        BinOp::Div | BinOp::Rem => {
+            let zero = BV::from_i64(0, BITS);
+            let neg_one = BV::from_i64(-1, BITS);
+            let min_val = BV::from_i64(i64::MIN, BITS);
+            let non_zero = r.eq(&zero).not();
+            let no_min_ovf = Bool::and(&[&l.eq(&min_val), &r.eq(&neg_one)]).not();
+            let ok = Bool::and(&[&both, &non_zero, &no_min_ovf]);
+            let val = if op == BinOp::Div {
+                l.bvsdiv(&r)
+            } else {
+                l.bvsrem(&r)
+            };
+            Ok((val, ok))
         }
         _ => Err(()),
     }
@@ -297,6 +314,46 @@ mod tests {
         assert!(matches!(
             verify_fn_contracts(&lower(bad)).as_slice(),
             [ValidationResult::Counterexample(_)]
+        ));
+    }
+
+    #[test]
+    fn div_call_refines_binop_div_and_distinguishes_rem() {
+        let lower = |src: &str| {
+            let parsed = prpl_syntax::parse(src, "div_test.prpl");
+            let checked = prpl_check::check_program(&parsed.program, "div_test.prpl");
+            prpl_pir::lower_program(&parsed.program, &checked)
+                .functions
+                .into_iter()
+                .next()
+                .expect("fn")
+        };
+        let div_call = lower("fn f(a: int, b: int): int { return div(a, b) }\n");
+        let bin_div = lower("fn f(a: int, b: int): int { return a / b }\n");
+        let bin_rem = lower("fn f(a: int, b: int): int { return a % b }\n");
+        let other = lower("fn f(a: int, b: int): int { return abs(a) }\n");
+        let mut bad_div_arity = div_call.clone();
+        bad_div_arity.body = vec![PirStmt::Return(Some(PirExpr::Call {
+            callee: "div".to_owned(),
+            args: vec![PirExpr::Var("a".to_owned(), Ty::Int)],
+            ret_ty: Ty::Int,
+            line: 1,
+        }))];
+        assert_eq!(
+            validate_fn_refinement(&div_call, &bin_div),
+            ValidationResult::Proven
+        );
+        assert!(matches!(
+            validate_fn_refinement(&div_call, &bin_rem),
+            ValidationResult::Counterexample(_)
+        ));
+        assert!(matches!(
+            validate_fn_refinement(&other, &bin_div),
+            ValidationResult::Unsupported(_)
+        ));
+        assert!(matches!(
+            validate_fn_refinement(&bad_div_arity, &bin_div),
+            ValidationResult::Unsupported(_)
         ));
     }
 }

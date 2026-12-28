@@ -64,7 +64,7 @@ static int radix(int n, int fail) {
         data[i] = n - i;
     fail_at = fail;
     started = joined = 0;
-    prpl_uvec_i64_t result = prpl_usort_radix_parallel_i64((prpl_uvec_i64_t){data, n});
+    prpl_uvec_i64_t result = prpl_usort_radix_parallel_i64((prpl_uvec_i64_t){data, n, NULL, 0});
     int expected = n < 65536 || fail == 0 ? 0 : fail - 1;
     if (started != expected || joined != expected || result.len != n)
         return 10;

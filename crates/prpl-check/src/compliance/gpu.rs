@@ -218,7 +218,7 @@ impl GpuWalker<'_, '_> {
                 self.check_expr(iter);
             }
             ForKind::While(cond) => self.check_expr(cond),
-            ForKind::Forever => {}
+            ForKind::Forever => self.emit_e022(line, "infinite loop"),
         }
         self.check_block(body);
     }

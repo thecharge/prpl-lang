@@ -22,6 +22,7 @@ mod stmt;
 mod words;
 pub(crate) use stmt::array_matches;
 mod units;
+mod units_parse;
 pub(crate) use units::emit_units;
 mod unboxed;
 
@@ -29,6 +30,7 @@ use crate::c_runtime::push_c_runtime_for;
 use crate::c_runtime_std::{StdRuntimeFeatures, push_c_runtime_std_for};
 use crate::emit_val_ext::{c_fn_ident, emit_overload_dispatchers};
 use crate::{STATE_MACHINE_RUNTIME, emit_build_meta, escape_c_str, push_preamble};
+use helpers::needs_member_names;
 use helpers::{
     emit_fn_wrapper, emit_stage_server_dispatch, fn_c_signature, fn_needs_wrapper,
     fn_raw_c_signature, scalar_c_type,
@@ -42,7 +44,7 @@ use std::fmt::Write as _;
 /// Return true when a `Sync` module uses rich value features that benefit from
 /// the full `prpl_val_t` strict ISO C11 emitter (`Task 6.6`).
 pub fn needs_value_emitter(module: &PirModule, test_index: Option<usize>) -> bool {
-    if module.records.values().any(needs_member_names) {
+    if module.records.values().any(helpers::needs_member_names) {
         return true;
     }
     if !module_bindings::captured(module).is_empty() {
@@ -65,59 +67,6 @@ pub fn needs_value_emitter(module: &PirModule, test_index: Option<usize>) -> boo
         None => module.main_stmts.as_slice(),
     };
     stmts_need_val(stmts)
-}
-
-// Reserve a whole layout's identifiers together so quoted names cannot collide
-// with an identifier already declared by the user.
-fn needs_member_names(schema: &RecordSchema) -> bool {
-    schema.fields.iter().any(|field| {
-        let name = &field.name;
-        !name.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
-            || name
-                .bytes()
-                .any(|b| b != b'_' && !b.is_ascii_alphanumeric())
-            || matches!(
-                name.as_str(),
-                "auto"
-                    | "break"
-                    | "case"
-                    | "char"
-                    | "const"
-                    | "continue"
-                    | "default"
-                    | "do"
-                    | "double"
-                    | "else"
-                    | "enum"
-                    | "extern"
-                    | "float"
-                    | "for"
-                    | "goto"
-                    | "if"
-                    | "inline"
-                    | "int"
-                    | "long"
-                    | "register"
-                    | "restrict"
-                    | "return"
-                    | "short"
-                    | "signed"
-                    | "sizeof"
-                    | "static"
-                    | "struct"
-                    | "switch"
-                    | "typedef"
-                    | "union"
-                    | "unsigned"
-                    | "void"
-                    | "volatile"
-                    | "while"
-                    | "bool"
-                    | "true"
-                    | "false"
-                    | "NULL"
-            )
-    })
 }
 
 fn member_name(renamed: bool, idx: usize, name: &str) -> String {
@@ -355,6 +304,8 @@ pub(crate) struct ValEmitter<'a> {
     pub(crate) frame_prefix: Option<String>,
     yield_target: Option<String>,
     loop_defer_base: usize,
+    active_loop_scopes: Vec<(String, String)>,
+    fn_arena_mark: Option<String>,
     file_mark: Option<String>,
     active_defers: Vec<(String, Cleanup)>,
     result_array: Option<stmt::ArrayGuard>,
@@ -409,6 +360,8 @@ impl<'a> ValEmitter<'a> {
             frame_prefix: None,
             yield_target: None,
             loop_defer_base: 0,
+            active_loop_scopes: Vec::new(),
+            fn_arena_mark: None,
             file_mark: None,
             active_defers: Vec::new(),
             result_array: None,
@@ -844,10 +797,19 @@ impl<'a> ValEmitter<'a> {
         let saved_locals = std::mem::take(&mut self.local_vars);
         let saved_muts = std::mem::take(&mut self.mut_ref_vars);
         let saved_defers = std::mem::take(&mut self.active_defers);
+        let saved_fmark = self.fn_arena_mark.take();
         self.local_vars = vec![BTreeSet::new()];
 
         self.bind_arguments(out, f);
         self.emit_parameter_setup(out, f, "_argc");
+        if helpers::fn_can_rewind_scratch(self.module, f) {
+            let fmark = self.fresh("fmark");
+            let _ = writeln!(
+                out,
+                "    prpl_arena_mark_t {fmark} = prpl_arena_save(); (void){fmark};"
+            );
+            self.fn_arena_mark = Some(fmark);
+        }
         if let Some(ref st) = f.stage_name {
             let _ = writeln!(
                 out,
@@ -858,11 +820,15 @@ impl<'a> ValEmitter<'a> {
 
         self.emit_block(out, f.statements(), 1, true);
         self.result_array = None;
+        if let Some(ref fmark) = self.fn_arena_mark {
+            let _ = writeln!(out, "    prpl_arena_rewind({fmark});");
+        }
         out.push_str("    g_prpl_call_depth = _prpl_cd;\n    return pv_null();\n}\n\n");
 
         self.local_vars = saved_locals;
         self.mut_ref_vars = saved_muts;
         self.active_defers = saved_defers;
+        self.fn_arena_mark = saved_fmark;
 
         if needs_wrapper {
             emit_fn_wrapper(out, f, is_ov, &cid, package);
@@ -930,7 +896,25 @@ impl<'a> ValEmitter<'a> {
         // before any frame is unlinked for the normal return.
         Self::emit_fault_jump(out, pad, fault_label);
         self.emit_active_defers_unwind(out, pad);
+        for (scope, open) in self.active_loop_scopes.iter().rev() {
+            let _ = writeln!(out, "#ifndef PRPL_EMBEDDED_NO_STD");
+            if in_fn {
+                let _ = writeln!(
+                    out,
+                    "{pad}if ({open}) {{ {rtmp} = prpl_scope_end(&{scope}, {rtmp}, true); {open} = false; }}"
+                );
+            } else {
+                let _ = writeln!(
+                    out,
+                    "{pad}if ({open}) {{ (void)prpl_scope_end(&{scope}, pv_null(), true); {open} = false; }}"
+                );
+            }
+            let _ = writeln!(out, "#endif");
+        }
         if in_fn {
+            if let Some(ref fmark) = self.fn_arena_mark {
+                let _ = writeln!(out, "{pad}prpl_arena_rewind({fmark});");
+            }
             let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
             let _ = writeln!(out, "{pad}return {rtmp};");
         } else {

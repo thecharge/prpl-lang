@@ -1,0 +1,114 @@
+// The race: load made-up posts, then build feeds. Times cover fetching and ranking, not making up predictions.
+use `std/bits`
+use `std/mem`
+use `std/time`
+
+/// Take in posts in time order, one row each, then the deletions.
+fn load(n: int, now: int): Store {
+    let mut id = [0]
+    let mut by = [0]
+    let mut about = [0]
+    let mut who = [1]
+    let mut heads = [0, 0, 0]
+    let mut videos = [0, 0]
+    let mut table = column(1 << (64 - bits.clz(div(n, 10) * 3 >> 1)))
+    for i in 0..n {
+        let kind = kind_of(i)
+        let to = (kind & 3) == 0? 0: find(id, post_id(link_of(i), n, now))
+        let a = author_number(who, heads, table, author_id(i, div(n, 10)))
+        let line = a * 3 + ((kind & 3) == 0? 0: 1)
+        let row = len(id)
+        id = id.push(post_id(i, n, now))
+        by = by.push(pair(heads[line], a))
+        about = about.push(pair(to, kind))
+        heads[line] = row
+        if is_video(about[row], about[to]) {
+            videos = videos.push(row)
+            videos = videos.push(heads[a * 3 + 2])
+            heads[a * 3 + 2] = len(videos) - 2
+        }
+    }
+    for k in 0..div(n, 100) { delete(id, about, post_id(draw(k, 6, n), n, now)) }
+    return { id: id, by: by, about: about, who: who, heads: heads, videos: videos, table: tight(table), blank: [], small: [] }
+}
+
+/// Fetch what the viewer could see from the 400 accounts they follow, without 100 posts they have seen.
+fn fetch(s: Store, v: int, n: int, now: int): int[] {
+    let people = known(s, for k in 0..400 { yield author_id(v * 1000 + k + 77000000, div(n, 10)) }, s.small)
+    let hide = for k in 0..100 { yield draw(v * 1000 + k, 7, n) + 1 }
+    return in_network(s, lookup(s.table, s.who, account(v)), people, hide, ((now - 172800) * 1000 - 1288834974657) << 22, s.blank)
+}
+
+/// What each candidate is to the viewer. The first `inside` rows come from people they follow.
+fn classes(s: Store, rows: int[], inside: int): int[] {
+    return for i in 0..len(rows) {
+        let r = rows[i]
+        yield i >= inside? 3: !is_original(s.about[r])? 0: s.who[low(s.by[r])] % 3 == 0? 2: 1
+    }
+}
+
+/// One feed for one viewer: the ids of the 50 best posts. Pure, so many can run at once.
+fn feed(s: Store, p: float[], w: float[], v: int, n: int, now: int): int[] {
+    let near = fetch(s, v, n, now)
+    let inside = len(near)
+    let rows = [...near, ...for k in 0..400 { yield draw(v * 1000 + k, 8, n) + 1 }]
+    let ids = for r in rows { yield s.id[r] }
+    let answer = for id in ids { yield answer_row(v, id) }
+    let author = for r in rows { yield low(s.by[r]) }
+    return for i in rank_with(p, w, answer, classes(s, rows, inside), author, 50) { yield ids[i] }
+}
+
+/// Loading runs in an arena of its own. Only the finished columns stay.
+fn loaded(n: int, now: int): Store {
+    return mem.limit(512<MB>) { return load(n, now) } or exit `loading used more than 512 MB`
+}
+
+/// One viewer checksum computed in a bounded 8 MB arena.
+fn viewer_checksum(s: Store, p: float[], w: float[], v: int, n: int, now: int): int {
+    let top = mem.limit(8<MB>) { return feed(s, p, w, v, n, now) } or exit `a feed used more than 8 MB`
+    let mut sum = 0
+    for id in top { sum = mix(bits.xor(sum, id)) }
+    return sum
+}
+
+/// One viewer checksum computed in a bounded 8 MB arena (parallel-safe, no exit).
+fn viewer_checksum_par(s: Store, p: float[], w: float[], v: int, n: int, now: int): int {
+    let top = feed(s, p, w, v, n, now)
+    let mut sum = 0
+    for id in top { sum = mix(bits.xor(sum, id)) }
+    return sum
+}
+
+/// Serve viewers sequentially (1T) or in parallel (`cap 8`), each in an 8 MB arena.
+fn serve(s: Store, p: float[], first: int, last: int, n: int, now: int, threads: int): int[] {
+    let w = weight_lists()
+    if threads <= 1 {
+        return for v in first..last { yield viewer_checksum(s, p, w, v, n, now) }
+    }
+    return for v in first..last cap 8 { yield viewer_checksum_par(s, p, w, v, n, now) }
+}
+
+fn fold(sums: int[]): int {
+    let mut sum = 0
+    for x in sums { sum = mix(bits.xor(sum, x)) }
+    return sum
+}
+
+fn main(args: text[]) {
+    let n = int(args.get(0) or `1000000`)
+    let viewers = int(args.get(1) or `2000`)
+    let now = int(args.get(2) or `1798440000`)
+    // Several nodes can share the viewers: each starts at a different one.
+    let first = int(args.get(3) or `0`)
+    let threads = int(args.get(4) or `1`)
+    let p = answers()
+    let before = mem.rss_bytes()
+    let t0 = time.monotonic_ns()
+    let s = loaded(n, now)
+    let t1 = time.monotonic_ns()
+    let held = mem.rss_bytes()
+    print(`checksum {fold(serve(s, p, first, first + viewers, n, now, threads))}`)
+    let took = time.monotonic_ns() - t1
+    print(`load {div(t1 - t0, 1000000)} ms  store {div(held - before, 1024)} kB  now {div(mem.rss_bytes(), 1024)} kB`)
+    print(`{div(viewers * 1000000000, took)} feeds a second`)
+}

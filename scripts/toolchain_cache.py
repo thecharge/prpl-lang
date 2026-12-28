@@ -1,46 +1,71 @@
-"""Resolve the content-tagged Docker toolchain image without external release modules."""
+"""Prepare the content-tagged Docker toolchain or verify its immutable local ID."""
 
-import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
+import time
 
-ROOT = Path(__file__).resolve().parents[1]
+from release_receipts import CACHE, ROOT, digest, fingerprint, load, seal
+
 DOCKER = ROOT / "docker"
+PURPOSE = "verification-image"
 LABEL = "io.prpl.toolchain"
 
 
-def _digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _fingerprint(obj: dict) -> str:
-    raw = json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
-    return hashlib.sha256(raw).hexdigest()
-
-
-def image_name() -> str:
-    inputs = {p.name: _digest(p) for p in sorted(DOCKER.iterdir()) if p.is_file()}
+def image_name():
+    inputs = {path.name: digest(path) for path in sorted(DOCKER.iterdir()) if path.is_file()}
     repository = json.loads((DOCKER / "ci-toolchain.json").read_bytes())["x-repository"]
-    return repository + ":" + _fingerprint(inputs)
+    return repository + ":" + fingerprint(inputs)
 
 
-def resolve(prepare: bool = False) -> str:
-    image = image_name()
-    key = image.split(":")[1]
-    if prepare:
-        subprocess.run(
-            ["docker", "build", "--load", "--label", f"{LABEL}={key}", "-t", image,
-             "-f", DOCKER / "ci-toolchain.Dockerfile", DOCKER],
-            check=True,
-        )
+def inspect(image):
     result = subprocess.check_output(["docker", "image", "inspect", image], timeout=10)
     (item,) = json.loads(result)
-    return item["Id"]
+    if item["Config"]["Labels"].get(LABEL) != image.split(":")[1]:
+        raise ValueError("Wrong toolchain content label")
+    return {"image": image, "digest": item["Id"]}
+
+
+def resolve(prepare=False):
+    start = time.monotonic()
+    image = image_name()
+    receipt = CACHE / PURPOSE / f"{image.split(':')[1]}.json"
+    if prepare:
+        try:
+            current = inspect(image)
+        except (subprocess.CalledProcessError, ValueError):
+            subprocess.run(
+                [
+                    "docker",
+                    "build",
+                    "--label",
+                    f"{LABEL}={image.split(':')[1]}",
+                    "-t",
+                    image,
+                    "-f",
+                    str(DOCKER / "Dockerfile.ci"),
+                    str(DOCKER),
+                ],
+                cwd=ROOT,
+                check=True,
+            )
+            current = inspect(image)
+        seal(receipt, PURPOSE, current)
+        print(f"Prepared {image} in {time.monotonic() - start:.2f}s", file=sys.stderr)
+        return image
+    expected = load(receipt, PURPOSE)
+    if expected != inspect(image):
+        raise ValueError("Toolchain image changed after preparation")
+    if time.monotonic() - start > 15.0:
+        raise ValueError("Toolchain verification exceeded 15s budget")
+    return image
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["prepare"], ["verify"]):
+    if sys.argv[1:] == ["prepare"]:
+        print(resolve(prepare=True))
+    elif sys.argv[1:] == ["verify"]:
+        print(resolve(prepare=False))
+    else:
         raise SystemExit("Expected prepare or verify")
-    print(resolve(sys.argv[1] == "prepare"))

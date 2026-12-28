@@ -6,7 +6,7 @@ import shutil
 
 from math_evidence import RESULT, TARGETS, VECTORS, counts, inputs, validate_webgpu
 
-RECEIPT = "5e30c2f724d022fdd2a816dac88f0bb35a36fc8c246e333f940f4199fb547ea0"
+RECEIPT = "21cc4c825f3119a0308258bbb4af228bcdafffd2ac50914088c00ca3564a8104"
 
 
 def validate(root, report):

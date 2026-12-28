@@ -80,16 +80,22 @@ static void prpl_grep_scan_path(prpl_grep_pool_t *pool, size_t index) {
         prpl_grep_run_one_file(pool->set, pool->paths[index], &options, &pool->outs[index], NULL);
 }
 
-static void *prpl_grep_worker_main(void *arg) {
-    prpl_grep_pool_t *pool = arg;
+static void prpl_grep_worker_loop(prpl_grep_pool_t *pool) {
     for (;;) {
         pthread_mutex_lock(&pool->mu);
         size_t index = pool->next_idx++;
         pthread_mutex_unlock(&pool->mu);
         if (index >= pool->npaths)
-            return NULL;
+            return;
         prpl_grep_scan_path(pool, index);
     }
+}
+
+static void *prpl_grep_worker_main(void *arg) {
+    g_prpl_is_worker_thread = true;
+    prpl_grep_worker_loop((prpl_grep_pool_t *)arg);
+    prpl_rt_thread_cleanup();
+    return NULL;
 }
 
 static void prpl_grep_scan_pool(prpl_grep_pool_t *pool, size_t workers) {
@@ -106,7 +112,7 @@ static void prpl_grep_scan_pool(prpl_grep_pool_t *pool, size_t workers) {
     while (started + 1 < workers &&
            !pthread_create(&peers[started], NULL, prpl_grep_worker_main, pool))
         ++started;
-    prpl_grep_worker_main(pool);
+    prpl_grep_worker_loop(pool);
     for (size_t i = 0; i < started; ++i)
         pthread_join(peers[i], NULL);
     pthread_mutex_destroy(&pool->mu);

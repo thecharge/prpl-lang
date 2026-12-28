@@ -254,7 +254,7 @@ __attribute__((noinline))
 #endif
 static void
 pv_fmt_word(prpl_sbuf_t *sb, prpl_val_t v) {
-    char digits[80];
+    char digits[160];
     word_decimal(*v.as.word, digits);
     sb_append(sb, digits);
 }
@@ -764,24 +764,51 @@ static prpl_val_t pv_broadcast_op(prpl_val_t a, prpl_val_t b, enum prpl_math_op 
 }
 
 static inline prpl_uvec_i64_t prpl_uvec_i64_from_pv(prpl_val_t v) {
-    prpl_uvec_i64_t out = {NULL, 0};
+    prpl_uvec_i64_t out = {NULL, 0, NULL, 0};
     if (v.tag == PV_LIST && v.as.list && v.as.list->len > 0) {
-        if (pv_list_wide(v.as.list) && v.as.list->integers)
-            return (prpl_uvec_i64_t){v.as.list->integers->values, v.as.list->len};
-        int64_t n = v.as.list->len;
+        const prpl_vlist_t *l = v.as.list;
+        if (pv_list_wide(l) && l->integers)
+            return (prpl_uvec_i64_t){l->integers->values, l->len, NULL, 0};
+#if !defined(PRPL_EMBEDDED_NO_STD)
+        if (l->packing >= PRPL_PACK_I8 && l->packing <= PRPL_PACK_U32 && l->packed)
+            return (prpl_uvec_i64_t){NULL, l->len, l->packed, l->packing};
+#endif
+        if (l->signed_bytes)
+            return (prpl_uvec_i64_t){NULL, l->len, l->signed_bytes, PRPL_PACK_I8};
+        int64_t n = l->len;
         out.data = (int64_t *)prpl_rt_alloc_raw((size_t)n * sizeof(int64_t));
         out.len = n;
-        if (v.as.list->signed_bytes) {
-            for (int64_t i = 0; i < n; ++i)
-                out.data[i] = (int64_t)v.as.list->signed_bytes[i];
-            return out;
-        }
         for (int64_t i = 0; i < n; ++i) {
-            prpl_val_t elem = pv_at(v.as.list, i);
+            prpl_val_t elem = pv_at(l, i);
             out.data[i] = elem.tag == PV_INT ? elem.as.i : 0;
         }
     }
     return out;
+}
+
+static inline prpl_uvec_i64_t prpl_uvec_i64_ensure_wide(prpl_uvec_i64_t xs) {
+    if (!xs.packing || xs.len <= 0)
+        return xs;
+    int64_t *buf = (int64_t *)prpl_rt_alloc_raw((size_t)xs.len * sizeof(int64_t));
+    if (!buf)
+        return (prpl_uvec_i64_t){NULL, 0, NULL, 0};
+    for (int64_t i = 0; i < xs.len; ++i)
+        buf[i] = prpl_uvec_i64_get(xs, i);
+    return (prpl_uvec_i64_t){buf, xs.len, NULL, 0};
+}
+
+static prpl_val_t prpl_uvec_i64_to_pv_list(prpl_uvec_i64_t v) {
+    prpl_val_t lst = pv_list_new();
+    for (int64_t i = 0; i < v.len; ++i)
+        pv_list_push_mut(lst.as.list, pv_int(prpl_uvec_i64_get(v, i)));
+    return lst;
+}
+
+static prpl_val_t prpl_uvec_f64_to_pv_list(prpl_uvec_f64_t v) {
+    prpl_val_t lst = pv_list_new();
+    for (int64_t i = 0; i < v.len; ++i)
+        pv_list_push_mut(lst.as.list, pv_float(v.data[i]));
+    return lst;
 }
 
 static inline prpl_uvec_f64_t prpl_uvec_f64_from_pv(prpl_val_t v) {
@@ -866,16 +893,16 @@ static inline prpl_uvec_text_t prpl_uvec_text_from_pv(prpl_val_t v) {
 static prpl_uvec_i64_t prpl_mut_i64(volatile prpl_val_t *v) {
     prpl_vlist_t *src = v->as.list;
     if (!src->shared && pv_list_wide(src) && src->integers)
-        return (prpl_uvec_i64_t){src->integers->values, src->len};
+        return (prpl_uvec_i64_t){src->integers->values, src->len, NULL, 0};
     prpl_val_t dst = pv_int_range(0, src->len);
     if (!src->len)
-        return (prpl_uvec_i64_t){NULL, 0};
+        return (prpl_uvec_i64_t){NULL, 0, NULL, 0};
     dst.as.list->shared = false;
     int64_t *data = dst.as.list->integers->values;
     for (int64_t i = 0; i < src->len; ++i)
         data[i] = pv_at(src, i).as.i;
     *v = dst;
-    return (prpl_uvec_i64_t){data, src->len};
+    return (prpl_uvec_i64_t){data, src->len, NULL, 0};
 }
 
 static prpl_uvec_f64_t prpl_mut_f64(volatile prpl_val_t *v) {

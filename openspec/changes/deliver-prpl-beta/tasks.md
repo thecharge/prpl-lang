@@ -154,12 +154,7 @@ Keep the independent language examples and expectations. Retire the draft compil
 - [x] LIVE-134 Run checkpoint integrity and recovery tests against the pinned delivery compiler. Require its receipt before qualification.
 - [x] LIVE-34 Keep formatter help and unknown switches read-only. Verify an explicit format still works afterward.
 
-## Phase 1 — P0 Language Soundness, Refinements, Units, Visibility & Stdlib Parity (19 tasks)
-
-- [ ] 1.1 **Reject invalid mutable reassignments & compound updates in `prpl-check`** (*Gap 23*; `B02a`, `B02c`)
-  - **Problem:** `crates/prpl-check/src/stmt_check.rs#L162` skips declared-type and unit checks on reassignment and compound updates (`let mut x: int = 1; x = "no"`, wrong returns, and `let mut a: float<m> = 1.0<m>; a += 2.0<s>` pass `prpl check` and print wrong values on VM).
-  - **Fix:** Enforce declared variable type, return type, and physical unit compatibility on `=`, `+=`, `-=`, `*=`, and `/=` across all control-flow paths including dead branches; emit `E010` (type mismatch) or `E012` (unit mismatch).
-  - **Verify:** `prpl check` exits non-zero (`E010`/`E012`) on `follow/type-write`, `follow/wrong-return`, and `follow/compound-unit` from `review/probes.csv`; valid typed mutations pass `check`, VM, and C11 identically.
+## Phase 1 — P0 Language Soundness, Refinements, Units, Visibility & Stdlib Parity (17 tasks; `1.1` & `1.16` moved to `deliver-prpl-alpha-8-7` Tasks `10.1` & `9.5`)
 
 - [ ] 1.2 **Enforce named/aliased refinement bounds across all 8 paths** (*Gap 01*; `B02a`)
   - **Problem:** `crates/prpl-pir/src/lower/stmt.rs#L58` enforces direct `int(1, 65535)` bindings but silently bypasses named aliases (`type Port = int(1, 65535)`) in 6 of 8 paths (named `let`, mutation, parameter, return, record field, and C11 `as` cast).
@@ -231,12 +226,7 @@ Keep the independent language examples and expectations. Retire the draft compil
   - **Fix:** Inject real git revision and workspace `prpl.lock` SHA-256 into `std/meta` at compile time; fix `testing.mock` dispatch in C11; update `catalog.rs#L603` and docs to `.exit` matching runtime.
   - **Verify:** Paired VM == C11 tests verify non-placeholder `meta.git_rev`/`lock_sha256`, passing C11 `testing.mock`, and matching `.exit` field on `testing.run`.
 
-- [ ] 1.16 **Fix Level 3 `E018` rejections on `ring` and `board` examples** (*Gap 26*; `B06a`)
-  - **Problem:** Seven `ring`/`board` probes fail `E018` at Level 3 despite being core bounded-memory primitives designed for Level 3.
-  - **Fix:** Update Level 3 capability/effect typing rules in `prpl-check` for `ring` and `board` declarations and operations while preserving genuine `E018` violations.
-  - **Verify:** All 7 failing `ring`/`board` probes plus `examples/07_ring_and_board.prpl` pass `prpl check --level 3`, VM, and native C11 identically; genuine `E018` negative control still fails.
-
-- [ ] 1.17 **Reconcile all 7 failing frozen conformance fixtures to `167/167` and eliminate 12 stderr divergences** (*Gap 10*; `B01b`, `B05a`)
+- [ ] 1.17 **Reconcile remaining frozen conformance fixtures to `167/167` and eliminate 12 stderr divergences** (*Gap 10*; `B01b`, `B05a`; differential oracle infrastructure moved to `deliver-prpl-alpha-8-7` Task `9.1`)
   - **Problem:** `scripts/run_conformance.py` passes only `160/167` (`pkgs/private/main.prpl`, `lvl_gate`, `sec_scan`, `tool_fmt_bad`, `tool_fmt_ok`, `settings_profile`, `settings_stream`), and 12 of 127 differential `run` replays differ on stderr.
   - **Fix:** Apply the pinned resolutions in `specs/compiler-frontend-and-pir/spec.md` (fix `pkgs/private` via 1.5; keep Level 1 `enum` and test a Level 2-only feature in `lvl_gate`; pin `E035` code in `sec_scan`; test `fmt --check` separately from `fmt` in `tool_fmt_*`; assert parsed OTLP spans in `settings_*`) and align VM vs C11 stderr formatting across the 12 diverging `run` fixtures.
   - **Verify:** Copy frozen fixtures to a temp dir and run `scripts/run_conformance.py` + 127-case VM vs C11 differential replay: **`167/167` pass**, `0` silent skips, `0` unexplained stdout or stderr diffs.
@@ -268,7 +258,7 @@ Keep the independent language examples and expectations. Retire the draft compil
 
 ---
 
-## Phase 2 — P0 Memory Engines, Concurrency, Distributed Faults & Data Ingestion Integrity (14 tasks)
+## Phase 2 — P0 Memory Engines, Concurrency, Distributed Faults & Data Ingestion Integrity (11 tasks; `2.3`, `2.4`, `2.8` moved to `deliver-prpl-alpha-8-7` Tasks `10.4` & `10.5`)
 
 - [ ] 2.1 **Wire real `pkg.toml` + `cluster.toml` memory contracts (`E045`/`E049`) across all 6 CLI commands and backend codegen** (*Gap 29*; `B07a`, `B07b`)
   - **Problem:** `crates/prpl-cli/src/commands_core.rs#L192` passes `&BTreeMap::new()` into `check_memory_boundaries` (`crates/prpl-pkg/src/contracts.rs#L114`): `unsupported` (`fixed_slab`) and `disk` (`spill="forbid"`) exit `0` across all 6 commands; all 7 valid/invalid configs compile to the exact same binary SHA-256 (`memory.csv`); `tiny` (`1KB`) budget is unenforced at runtime.
@@ -280,17 +270,7 @@ Keep the independent language examples and expectations. Retire the draft compil
   - **Fix:** Enforce full static + memory contract checks before profiling, execute the actual compiled/VM binary with per-owner runtime allocation counters, and label output fields explicitly as `observed` (with any static upper bound separated as `estimated`).
   - **Verify:** `prpl profile --by-package` and `--slots` fail `E045`/`E049` on invalid configs and syntax errors, and their reported peak/owner bytes match actual runtime allocation events on `examples/06_memory_backends/`.
 
-- [ ] 2.3 **Enforce pre-reload budget reservation in `runtime/c11/prpl_slab.c` and fix `ftruncate` warning** (*Gap 30*; `B07d`)
-  - **Problem:** `runtime/c11/prpl_slab.c#L257` reloads a paused region before evicting cold data, doubling live memory `256 → 512` bytes past a `256`-byte budget; `prpl_slab.c#L406` ignores `ftruncate` return value under GCC.
-  - **Fix:** Reserve live budget bytes via cold non-pinned eviction **before** reading a paused region back into memory; return typed `MemoryError` without partial state if headroom cannot be reclaimed; check `ftruncate` return value explicitly.
-  - **Verify:** Run 100,000 alternating hot/cold pressure events under a 256-byte budget (with pinned, active, no-file, and no-spill controls): live bytes NEVER exceed `256`, payloads match unconstrained bytes, p99/p99.9 pause metrics are recorded, and GCC compiles with zero warnings under ASan/UBSan.
-
-- [ ] 2.4 **Bound retained pages across resets in `runtime/c11/prpl_tree.c`** (*Gap 31*; `B07c`, `B07e`)
-  - **Problem:** `runtime/c11/prpl_tree.c#L63, #L113` retains pages linearly across identical batch resets (`4 → 31 → 61` pages over 20 batches) with an O(pages) reset walk.
-  - **Fix:** Cap the retained warm free-page pool, release excess pages via `munmap`/`free` on reset, reset active cursors in bounded time, and keep secure volatile zeroing isolated to protected allocations.
-  - **Verify:** Run `10,000` consecutive equal tree batches + nested adoption/return/protected-wipe tests: retained page count plateaus after warm-up (slope `~0`), live bytes do not grow, and memory-wipe check verifies zero leaked protected bytes.
-
-- [ ] 2.5 **Charge `mem.limit(...)` before OS/heap allocation in C11 and VM** (*Gap 11*; `B07a`)
+- [ ] 2.5 **Charge `mem.limit(...)` before OS/heap allocation in C11 and VM** (*Gap 11*; `B07a`; streaming generator & `map.set` loop memory moved to `deliver-prpl-alpha-8-7` Tasks `8.5`, `8.7a`, `8.7b`)
   - **Problem:** `crates/prpl-backend-c11/src/emit_val/expr.rs#L513` (`emit_mem_limit_call`) and `c_src/rt_ops.c#L676` charge `mem.limit` *after* allocation, causing 8×–24× native RSS overruns and VM `F006` trapping only at 113 MiB for a `1<MB>` ceiling.
   - **Fix:** Check and reserve requested byte counts against the active `mem.limit` scope **before** calling `malloc`/`mmap` or allocating VM collections; roll back reservation on error and allow recovery after typed `MemoryError`.
   - **Verify:** `mem.limit(1<MB>)` traps deterministically with `F006` before RSS exceeds `2×` limit on both VM and native C11, and subsequent work in the same process succeeds after handling the error.
@@ -305,12 +285,7 @@ Keep the independent language examples and expectations. Retire the draft compil
   - **Fix:** Emit valid OTLP camelCase JSON (`resourceSpans`, `scopeSpans`, `traceId`, `spanId`, `parentSpanId`, `startTimeUnixNano`) over buffered non-blocking transport with explicit dropped-span counters when the collector is slow or disconnected.
   - **Verify:** Run `examples/15_otel_observability.prpl` against a live loopback OTLP receiver in off, buffered, streaming, slow, and disconnected modes: an independent OTLP validator parses every span and parent link, drop counters increment cleanly on disconnect, and application results/exit are unaffected.
 
-- [ ] 2.8 **Propagate file-open and read I/O errors out of `read_lines` / `read_chunks`** (*Gap 27*; `B09b`, `B20b`)
-  - **Problem:** `crates/prpl-backend-c11/c_src/rt_ops.c#L589` constructs an I/O error on an absent file, but the streaming loop swallows it and exits `0` with `0` bytes / `0` records (indistinguishable from an empty file).
-  - **Fix:** Propagate open/read/short-read I/O errors explicitly out of `read_lines`/`read_chunks` (and child process non-zero exits) so callers receive a typed error or non-zero exit.
-  - **Verify:** Running the scanner on a nonexistent file exits non-zero with a clear I/O error; running on a real 0-byte empty file exits `0` with `0` rows.
-
-- [ ] 2.9 **Bound `@stage` RPC retries with deadlines and verify idempotent checkpoint resume** (*Gap 27*; `B09a`, `B09b`)
+- [ ] 2.9 **Bound `@stage` RPC retries with deadlines and verify idempotent checkpoint resume** (*Gap 27*; `B09a`, `B09b`; deterministic concurrency/checkpoint test substrate moved to `deliver-prpl-alpha-8-7` Task `9.6`)
   - **Problem:** `crates/prpl-backend-c11/c_src/std_system.c#L774` retries endlessly per call (177 s) and `benchmarks/jq_1gb/prpl_jq.prpl#L51` substitutes zero totals on stage failure, exiting `0` with `0` rows when no worker is listening.
   - **Fix:** Enforce a configurable RPC deadline in `std_system.c`, propagate worker/transport loss as typed `StageError` (never substituting zero totals), validate checkpoint integrity, and make checkpoint resume idempotent across retries.
   - **Verify:** Negative control (TCP selected, no worker listening) fails non-zero within the configured deadline (e.g., `<= 5 s`); killing a worker mid-run before/after checkpoint acknowledgement and resuming twice across local, 2-container, and 3-node runs yields exact deduplicated partition IDs and totals.
@@ -343,17 +318,7 @@ Keep the independent language examples and expectations. Retire the draft compil
 
 ---
 
-## Phase 3 — P0 Verification, Mutation, Testing, Spelling, Workspace & Publishing Integrity (15 tasks)
-
-- [ ] 3.1 **Implement honest 5-state proof labels (`SAMPLED` vs `PROVED`) across CLI, Browser IDE, and Playwright** (*Gap 04*; `B10e`)
-  - **Problem:** `crates/prpl-wasm-web/src/lib.rs#L665` runs 32 VM trials and prints `PROVED` even on false invariants (`web/e2e_playwright.mjs#L292` asserts `PROVED`).
-  - **Fix:** Introduce the 5-state enum (`PROVED`, `REFUTED`, `SAMPLED`, `UNKNOWN`, `UNMEASURED`) across CLI JSON, Browser WASM IDE, and Playwright; Browser 32-trial checks MUST label non-refuted runs `SAMPLED` (never `PROVED`) and false invariants `REFUTED` with executed counterexample; reject corrupted proof certificates.
-  - **Verify:** True, false, overflow, and undecidable `prove` fixtures plus a corrupted certificate pass CLI SMT (`PROVED`/`REFUTED`/`UNKNOWN`/reject) and Browser IDE (`SAMPLED`/`REFUTED`, never `PROVED` without SMT).
-
-- [ ] 3.2 **Require green baseline and non-zero eligible denominator in `prpl mutate`** (*Gap 04*, *Gap 38*; `B10c`)
-  - **Problem:** `crates/prpl-test/src/mutate.rs#L56` scores `0` eligible mutants as `100.0%` and exits `0` even when the unmutated test suite already fails.
-  - **Fix:** Run the unmutated baseline test suite first and abort non-zero if baseline fails; report `killed`, `survived`, `invalid`, `timed_out`, and `excluded` (with mandatory reason) separately; mark `0` eligible mutants `UNMEASURED` and exit non-zero.
-  - **Verify:** Running `prpl mutate` on a broken baseline or a zero-mutant file exits non-zero (never `100%`); running on a seeded surviving mutant fails with exact survivor ID; fixing the test restores exit `0`.
+## Phase 3 — P0 Verification, Mutation, Testing, Spelling, Workspace & Publishing Integrity (11 tasks; `3.1`, `3.2`, `3.6`, `3.13` moved to `deliver-prpl-alpha-8-7` Tasks `8.8`, `10.2`, `10.6`, `10.3`)
 
 - [ ] 3.3 **Propagate coverage and mutant kills into `testing.run("child.prpl")` subprocesses** (*Gap 38*; `B10c`, `B10f`)
   - **Problem:** `@e2e` tests launching `testing.run("child.prpl")` report `0 of 0 statements (100.0%)` coverage and `0 of 0 mutants (100.0%)` (`review/child.csv`, `review/effects.md`).
@@ -369,11 +334,6 @@ Keep the independent language examples and expectations. Retire the draft compil
   - **Problem:** `commands_test_doc.rs#L52` hardcodes `seed=1, count=50`, and `prpl doc` exits `0` when 0 doc tests match.
   - **Fix:** Expose `--seed <u64>` and `--count <usize>` on `prpl test --fuzz` (saving minimized failing seed/input for replay) and exit non-zero in `prpl doc` when 0 doc tests exist.
   - **Verify:** `prpl test --fuzz --seed 42 --count 100` executes 100 trials and replays a saved failing seed deterministically; `prpl doc` on a file with 0 doc tests exits non-zero.
-
-- [ ] 3.6 **Isolate snapshot-update tests in temp dirs and verify multiline snapshot check/update semantics** (*Gap 21*; `B10b`)
-  - **Problem:** Workspace snapshot tests mutate tracked snapshot files inside the git working tree (`Gap 21`).
-  - **Fix:** Run all snapshot-update tests inside disposable `tempdir` copies, verify check-mode drift fails without writing, and verify explicit `--update-snapshots` updates only the intended snapshot byte-for-byte.
-  - **Verify:** Multiline snapshot with blank lines fails `--check` on 1-byte drift without disk writes, updates cleanly in a disposable copy, and `cargo test --workspace` leaves `git status` 100% clean.
 
 - [ ] 3.7 **Resolve workspace root `prpl.lock` on `prpl build --frozen --offline` from any CWD** (*Gap 05*; `B12b`)
   - **Problem:** `examples/21_payments_workspace/`: `prpl lock --offline` succeeds at workspace root, yet `prpl build --frozen --offline app/main.prpl` fails `E033` looking for `app/prpl.lock` instead of walking up to the workspace lockfile.
@@ -407,11 +367,6 @@ Keep the independent language examples and expectations. Retire the draft compil
   - **Problem:** `crates/prpl-lsp/src/features.rs#L93, #L306` ignores `pkg.toml` `[spell]` (`dictionary_file`, `extra_words`, `ignore`, `forbidden_words`, inline suppressions); `prpl spell --check missing` exits `0`; shipped `examples/` (527 warnings) and `docs/` (159 warnings) fail `prpl spell --check` due to valid technical terms (`KiB`, `GiB`, `GoF`, `idx`, `acc`, `res`, `collector`).
   - **Fix:** Extract one shared `SpellConfig::load_for_path` used by both `prpl-cli` and `prpl-lsp` (reloading on dictionary edits); exit non-zero when any target path does not exist; calibrate built-in technical dictionary + repo `prpl.dict` so real typos fail while standard engineering terms pass cleanly.
   - **Verify:** Replay `extras/pkg.toml` (`quality.csv#L3, L37, L48-L50`): CLI and LSP report the exact same spans (flagging `user` and `performace`, allowing `calcluate`/`recieve`/`inpt`); `prpl spell --check missing` exits non-zero; `prpl spell --check examples/ docs/` exits `0`.
-
-- [ ] 3.13 **Fix native C11 runtime fault source line numbers (`F002`/`F003`/`F005`/`F006` never `line 0`)** (*Gap 12*; `B13b`)
-  - **Problem:** Native C11 runtime faults (`F002`, `F003`, `F005`) emit `(line 0)` instead of the exact `.prpl` line number (`probes.csv` `direct-0`/`direct-65536`, `review/experience.md`).
-  - **Fix:** Thread `.prpl` AST/PIR source line numbers through `crates/prpl-backend-c11` into every generated runtime trap call (`pv_add`, `pv_check_range`, index bounds, division/modulo checks).
-  - **Verify:** Native binaries triggering `F002`, `F003`, `F005`, and `F006` print exact `.prpl` line numbers matching `prpl run --vm` 100%.
 
 - [ ] 3.14 **Fix missing-file & `E030` CLI diagnostics, reconcile `config`/`diag` commands, and align conflicting guides** (*Gap 12*; `B01a`, `B11a`, `B11b`, `B11c`, `B14a`)
   - **Problem:** Missing source file reports `E001` (syntax error); `E030` suggests `pkg.toml` for standalone scripts; `config` and `diag` exist in `main.rs#L62-L63` dispatch without matching `--help`/`man`/completions; `docs/guides/targets-and-os.md` omits `--level 3` on GPU command and units/DAP docs conflict.
@@ -534,12 +489,7 @@ Keep the independent language examples and expectations. Retire the draft compil
 
 ---
 
-## Phase 6 — Portal Mobile/Accessibility, Chapter 5 Repair & 9-Step Flagship Journey (7 tasks)
-
-- [ ] 6.1 **Fix Chapter 5 CSV lesson (`@e2e` + fixture) and Playwright-test all 11 chapter IDE links** (*Gap 07*; `B14b`, `B14c`)
-  - **Problem:** `docs/books_doc_test.prpl` Chapter 5 drops `@e2e` in rendered HTML so Browser IDE rejects `read("data/people.csv")` with `E043`; `web/e2e_playwright.mjs#L328` clicks only 1 of 11 chapter buttons.
-  - **Fix:** Preserve `@e2e` annotation and virtual `data/people.csv` fixture in rendered Chapter 5 HTML and IDE deep-links in `scripts/build_pages.py`; expand `web/e2e_playwright.mjs` to open and run **all 11 chapter IDE links** in fresh browser sessions.
-  - **Verify:** `node web/e2e_playwright.mjs` executes all 11 chapters (including Chapter 5 CSV) with exact expected outputs, exit `0`, and zero console/page errors.
+## Phase 6 — Portal Mobile/Accessibility & 9-Step Flagship Journey (6 tasks; `6.1` moved to `deliver-prpl-alpha-8-7` Task `10.6`)
 
 - [x] 6.2 **Fix mobile horizontal overflow, buried `<h1>`, duplicate `<h1>`, and 53-Tab keyboard nav on all 45+ pages** (*Gap 13*; `B14b`)
   - **Problem:** `pages.csv` & `scripts/build_pages.py#L996`: horizontal overflow on 11/45 pages at `390 px` and 18/45 at `320 px`; stacked sidebar pushes `<h1>` to `2,090–2,388 px` on 44/45 pages; `ide/index.html` and `language/book.html` have 12 `<h1>` tags; reaching `<main>` takes **53 Tab presses**.

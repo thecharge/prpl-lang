@@ -522,16 +522,28 @@ impl Vm<'_> {
         body: &Block,
         line: usize,
     ) -> Result<Value, Control> {
-        let mut seq = match self.loop_items(iter)? {
+        let mut seq = match self.loop_items(iter, line)? {
             super::iteration::LoopInput::Items(items) => items,
             super::iteration::LoopInput::Stream(stream) => {
                 return self.eval_for_stream(*stream, pat, body, line);
             }
         };
-        // A direct range copy has a known result size. Report the entire request,
-        // even when the first rejected element would be much earlier.
-        if is_range_copy(pat, iter, body) {
-            self.check_collection(seq.size_hint().0, line)?;
+        if is_range_copy(pat, iter, body)
+            && self
+                .stream_consumer
+                .as_ref()
+                .is_none_or(|c| c.for_loop.is_none())
+        {
+            let count = self
+                .stream_consumer
+                .as_ref()
+                .map_or(seq.size_hint().0, |c| {
+                    c.stages.iter().fold(seq.size_hint().0, |acc, s| match s {
+                        super::StreamStage::Take { remaining } => acc.min(*remaining),
+                        _ => acc,
+                    })
+                });
+            self.check_collection(count, line)?;
         }
         let batch_size = match cap {
             Some(CapSpec::Fixed(n)) if *n > 1 => usize::try_from(*n).unwrap_or(1),
@@ -670,10 +682,20 @@ impl Vm<'_> {
         );
     }
 
+    fn exec_loop_iteration(&mut self, body: &Block) -> Control {
+        self.push_mem_scope();
+        let ctrl = self.exec_block(body);
+        self.pop_mem_scope(match &ctrl {
+            Control::Return(v, _) => size_deep_value(v),
+            _ => 0,
+        });
+        ctrl
+    }
+
     fn eval_for_while(&mut self, cond: &Expr, body: &Block, line: usize) -> Result<Value, Control> {
         while self.eval_expr(cond)? == Value::Bool(true) {
             self.step(line)?;
-            match self.exec_block(body) {
+            match self.exec_loop_iteration(body) {
                 Control::Next | Control::Skip => {}
                 Control::Stop => break,
                 other => return Err(other),
@@ -685,7 +707,7 @@ impl Vm<'_> {
     fn eval_for_forever(&mut self, body: &Block, line: usize) -> Result<Value, Control> {
         loop {
             self.step(line)?;
-            match self.exec_block(body) {
+            match self.exec_loop_iteration(body) {
                 Control::Next | Control::Skip => {}
                 Control::Stop => break,
                 other => return Err(other),

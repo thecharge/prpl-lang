@@ -708,6 +708,18 @@ fn is_main_decl(item: &prpl_syntax::ast::Item) -> bool {
     }
 }
 
+fn prove_response(exit_code: i32, output: &str, sampled_pass: usize, failed: usize) -> String {
+    json!({
+        "exit_code": exit_code,
+        "output": output,
+        "proof_kind": "bounded_sampling",
+        "sampled_pass": sampled_pass,
+        "proved": 0,
+        "failed": failed,
+    })
+    .to_string()
+}
+
 /// Verify `prove` blocks inside the browser WASM sandbox using bounded trials.
 #[wasm_bindgen]
 pub fn prpl_prove(source: &str, file_name: &str, files_json: &str) -> String {
@@ -719,13 +731,7 @@ pub fn prpl_prove(source: &str, file_name: &str, files_json: &str) -> String {
         parsed.diags
     };
     if issues.iter().any(|d| d.severity == Severity::Error) {
-        return json!({
-            "exit_code": 3,
-            "output": render_diags(&issues),
-            "proved": 0,
-            "failed": 0,
-        })
-        .to_string();
+        return prove_response(3, &render_diags(&issues), 0, 0);
     }
     let mut decls = Vec::new();
     let mut prove_blocks = Vec::new();
@@ -738,16 +744,15 @@ pub fn prpl_prove(source: &str, file_name: &str, files_json: &str) -> String {
         }
     }
     if prove_blocks.is_empty() {
-        return json!({
-            "exit_code": 0,
-            "output": "No `prove` blocks found in this file.\nTip: Open 12_prove_smt.prpl to try formal proofs.\n",
-            "proved": 0,
-            "failed": 0,
-        })
-        .to_string();
+        return prove_response(
+            0,
+            "No `prove` blocks found in this file.\nTip: Open 12_prove_smt.prpl to try formal proofs.\n",
+            0,
+            0,
+        );
     }
     let mut out = String::new();
-    let mut proved = 0usize;
+    let mut sampled_pass = 0usize;
     let mut failed = 0usize;
     for p in &prove_blocks {
         let mut items = decls.clone();
@@ -770,22 +775,19 @@ pub fn prpl_prove(source: &str, file_name: &str, files_json: &str) -> String {
                 prpl_diag::expressions::inconclusive_trial(&p.name, accepted, 32)
             );
         } else {
-            proved += 1;
+            sampled_pass += 1;
             let _ = writeln!(
                 out,
-                "PROVED {} (32 bounded browser trials; run `prpl prove` locally for full Z3 SMT)",
+                "BOUNDED_PASS {} (32 bounded browser trials; formal proof NOT run; run `prpl prove` locally for full Z3 SMT)",
                 p.name
             );
         }
     }
-    let _ = writeln!(out, "{proved} proved, {failed} not proved");
-    json!({
-        "exit_code": i32::from(failed > 0),
-        "output": out,
-        "proved": proved,
-        "failed": failed,
-    })
-    .to_string()
+    let _ = writeln!(
+        out,
+        "{sampled_pass} bounded pass (0 proved), {failed} failed"
+    );
+    prove_response(i32::from(failed > 0), &out, sampled_pass, failed)
 }
 
 fn rejected_run(diags: &[Diagnostic]) -> String {

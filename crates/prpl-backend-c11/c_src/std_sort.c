@@ -440,8 +440,9 @@ static void prpl_sort_radix_narrow(const int64_t *restrict in, int64_t *out_data
 }
 
 static prpl_uvec_i64_t prpl_usort_radix_i64_impl(prpl_uvec_i64_t xs, bool parallel) {
+    xs = prpl_uvec_i64_ensure_wide(xs);
     int64_t n = xs.len;
-    prpl_uvec_i64_t out = {NULL, n};
+    prpl_uvec_i64_t out = {NULL, n, NULL, 0};
     if (n <= 0)
         return out;
     out.data = (int64_t *)prpl_rt_alloc_raw((size_t)n * sizeof(int64_t));
@@ -617,8 +618,9 @@ static void prpl_sort_intro_i64(int64_t *restrict a, size_t n, int depth) {
 }
 
 static prpl_uvec_i64_t prpl_usort_unstable_i64(prpl_uvec_i64_t xs) {
+    xs = prpl_uvec_i64_ensure_wide(xs);
     int64_t n = xs.len;
-    prpl_uvec_i64_t out = {NULL, n};
+    prpl_uvec_i64_t out = {NULL, n, NULL, 0};
     if (n <= 0)
         return out;
     out.data = (int64_t *)prpl_rt_alloc((size_t)n * sizeof(int64_t));
@@ -682,6 +684,7 @@ static int64_t prpl_select_i64_core(int64_t *restrict a, size_t n, size_t k) {
 }
 
 static int64_t prpl_usort_nth_i64(prpl_uvec_i64_t xs, int64_t k, int line) {
+    xs = prpl_uvec_i64_ensure_wide(xs);
     if (k < 0 || k >= xs.len) {
         prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INDEX_OUT_OF_RANGE, line);
         return 0;
@@ -698,7 +701,8 @@ static int64_t prpl_usort_nth_i64(prpl_uvec_i64_t xs, int64_t k, int line) {
 }
 
 static prpl_uvec_i64_t prpl_usort_topk_i64(prpl_uvec_i64_t xs, int64_t k, int line) {
-    prpl_uvec_i64_t out = {NULL, 0};
+    xs = prpl_uvec_i64_ensure_wide(xs);
+    prpl_uvec_i64_t out = {NULL, 0, NULL, 0};
     if (k < 0) {
         prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INDEX_OUT_OF_RANGE, line);
         return out;
@@ -726,7 +730,7 @@ static prpl_uvec_i64_t prpl_usort_topk_i64(prpl_uvec_i64_t xs, int64_t k, int li
 
 static inline bool prpl_usort_is_sorted_i64(prpl_uvec_i64_t xs) {
     for (int64_t i = 1; i < xs.len; ++i) {
-        if (xs.data[i] < xs.data[i - 1])
+        if (prpl_uvec_i64_get(xs, i) < prpl_uvec_i64_get(xs, i - 1))
             return false;
     }
     return true;
@@ -763,8 +767,9 @@ static void prpl_argsort_merge_i64(const int64_t *vals, int64_t *idx, int64_t *t
 }
 
 static prpl_uvec_i64_t prpl_usort_argsort_i64(prpl_uvec_i64_t xs) {
+    xs = prpl_uvec_i64_ensure_wide(xs);
     int64_t n = xs.len;
-    prpl_uvec_i64_t out = {NULL, n};
+    prpl_uvec_i64_t out = {NULL, n, NULL, 0};
     if (n <= 0)
         return out;
     out.data = (int64_t *)prpl_rt_alloc((size_t)n * sizeof(int64_t));
@@ -828,20 +833,6 @@ static void prpl_argsort_merge_str(const prpl_val_t *vals, int64_t *idx, int64_t
     memcpy(idx + lo, tmp + lo, (hi - lo) * sizeof(int64_t));
 }
 
-static prpl_val_t prpl_uvec_i64_to_pv_list(prpl_uvec_i64_t v) {
-    prpl_val_t lst = pv_list_new();
-    for (int64_t i = 0; i < v.len; ++i)
-        pv_list_push_mut(lst.as.list, pv_int(v.data[i]));
-    return lst;
-}
-
-static prpl_val_t prpl_uvec_f64_to_pv_list(prpl_uvec_f64_t v) {
-    prpl_val_t lst = pv_list_new();
-    for (int64_t i = 0; i < v.len; ++i)
-        pv_list_push_mut(lst.as.list, pv_float(v.data[i]));
-    return lst;
-}
-
 static int prpl_sort_classify_items(const prpl_vlist_t *l, bool allow_text) {
     bool all_int = true, all_num = true, all_str = true;
     for (size_t i = 0; i < (size_t)l->len; ++i) {
@@ -860,13 +851,14 @@ static int prpl_sort_classify_items(const prpl_vlist_t *l, bool allow_text) {
     return (allow_text && all_str) ? 2 : -1;
 }
 
-/* Kind: 0=empty/int, 1=float, 2=text, -1=invalid */
 static int prpl_sort_classify_pv(prpl_val_t v, bool allow_text) {
     if (v.tag != PV_LIST || !v.as.list)
         return -1;
     prpl_vlist_t *l = v.as.list;
     if (l->len == 0)
         return 0;
+    if (l->packing)
+        return l->packing == PRPL_PACK_F32 ? 1 : 0;
     if (l->integers != NULL || l->signed_bytes != NULL)
         return 0;
     if (l->numbers != NULL || l->singles != NULL)
@@ -876,7 +868,6 @@ static int prpl_sort_classify_pv(prpl_val_t v, bool allow_text) {
     pv_list_materialize_items(l);
     return prpl_sort_classify_items(l, allow_text);
 }
-
 static prpl_val_t pv_std_sort_i64(const char *method, int argc, const prpl_val_t *args, int line) {
     prpl_uvec_i64_t uv = prpl_uvec_i64_from_pv(args[0]);
     if (strcmp(method, "radix") == 0)
@@ -904,7 +895,7 @@ static prpl_val_t pv_std_sort_i64(const char *method, int argc, const prpl_val_t
 }
 
 static prpl_val_t pv_std_sort_f64_argsort(prpl_uvec_f64_t uv) {
-    prpl_uvec_i64_t idx = {NULL, uv.len};
+    prpl_uvec_i64_t idx = {NULL, uv.len, NULL, 0};
     if (uv.len <= 0)
         return prpl_uvec_i64_to_pv_list(idx);
     idx.data = (int64_t *)prpl_rt_alloc((size_t)uv.len * sizeof(int64_t));

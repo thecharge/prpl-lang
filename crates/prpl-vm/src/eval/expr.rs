@@ -315,10 +315,8 @@ impl Vm<'_> {
         {
             return Ok(v.clone());
         }
-        if let Some(Value::Record(fields)) = self.local_value(value)
-            && let Some(member) = fields.get(field)
-        {
-            return Ok(member.clone());
+        if let Some(found) = self.local_field_value(value, field) {
+            return Ok(found);
         }
         let receiver = self.eval_expression_value(value)?;
         Self::field_value(receiver, field, line)
@@ -505,6 +503,9 @@ impl Vm<'_> {
         } else {
             args
         };
+        if let Some(found) = self.eval_list_intrinsic(callee, args)? {
+            return Ok(Some(found));
+        }
         if let Expr::Field { value, field, .. } = callee
             && let Expr::Ident { name, .. } = value.as_ref()
         {
@@ -615,7 +616,7 @@ impl Vm<'_> {
         apply_binary(op, &lv, &rv, line)
     }
 
-    fn local_value(&self, expr: &Expr) -> Option<&Value> {
+    pub(super) fn local_value(&self, expr: &Expr) -> Option<&Value> {
         let Expr::Ident { name, .. } = expr else {
             return None;
         };
@@ -646,6 +647,9 @@ impl Vm<'_> {
         line: usize,
     ) -> Result<Value, Control> {
         if let Some(element) = self.local_element(value, indices) {
+            return Ok(element);
+        }
+        if let Some(element) = self.eval_readonly_list_index(value, indices)? {
             return Ok(element);
         }
         let base = self.eval_expression_value(value)?;

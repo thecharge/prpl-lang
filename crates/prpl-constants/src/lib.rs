@@ -6,6 +6,7 @@
 
 pub mod embedded;
 pub mod env;
+pub mod graph;
 pub mod http;
 /// State budget for a compiled regular expression with repetition.
 pub const REGEX_STATES: usize = 2048;

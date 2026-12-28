@@ -1,0 +1,151 @@
+//! Incremental whole-repo multi-language indexer and SQL quality gate engine.
+//!
+//! Replaces external Python indexers and CSV ledgers (`hypergraph_db.py`, `complexity.py`,
+//! `readers.csv`) with native Rust delta indexing directly into the 3-table `UUIDv7` hypergraph.
+
+mod gates;
+mod metrics;
+mod walker;
+
+pub use gates::{collect_heuristic_fn_advisories, run_quality_gates};
+
+use crate::graph::HyperGraph;
+use crate::red_green::QueryDb;
+use crate::sqlite_store::SqliteHyperGraph;
+use crate::vector_embed::NodeVectorRecord;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
+use std::path::Path;
+use std::time::Instant;
+
+/// Summary of an incremental repository index pass.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct IndexSummary {
+    /// Files scanned on disk.
+    pub scanned: usize,
+    /// Files re-indexed because their content digest changed.
+    pub updated: usize,
+    /// Unchanged files skipped via hypergraph digest match.
+    pub skipped: usize,
+    /// Deleted files unloaded from the hypergraph.
+    pub unloaded: usize,
+    /// Elapsed wall time in milliseconds.
+    pub elapsed_ms: u64,
+}
+
+/// One quality gate finding reported by `run_quality_gates`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GateViolation {
+    /// Gate rule identifier (e.g. `max_file_lines`, `max_cc`, `unsafe_forbid`, `secret`).
+    pub rule: String,
+    /// Affected file or symbol.
+    pub subject: String,
+    /// Observed value or short description.
+    pub detail: String,
+}
+
+/// Aggregate result of all SQL hypergraph quality gates.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct QualityGateReport {
+    /// Whether all mandatory quality gates passed.
+    pub passed: bool,
+    /// Number of indexed source files checked.
+    pub files_checked: u64,
+    /// Number of STRIDE security controls indexed.
+    pub stride_controls: u64,
+    /// Number of formal proof artifacts indexed.
+    pub formal_artifacts: u64,
+    /// Number of indexed mutable sites.
+    pub mutable_sites: u64,
+    /// List of blocking gate violations (empty when `passed == true`).
+    pub violations: Vec<GateViolation>,
+    /// Elapsed wall time in milliseconds.
+    pub elapsed_ms: u64,
+}
+
+struct IndexPass<'a> {
+    store: &'a mut SqliteHyperGraph,
+    root: &'a Path,
+    existing: &'a BTreeMap<String, String>,
+    seen_keys: BTreeSet<String>,
+    summary: IndexSummary,
+    batch: HyperGraph,
+    vectors: Vec<NodeVectorRecord>,
+}
+
+/// Incrementally index the repository into `store`, unloading deleted/changed files.
+pub fn index_repo(store: &mut SqliteHyperGraph, root: &Path) -> io::Result<IndexSummary> {
+    let start = Instant::now();
+    let existing = store.indexed_file_shas().map_err(err_io)?;
+    let disk_files = walker::collect_repo_files(root)?;
+    let mut pass = IndexPass {
+        store,
+        root,
+        existing: &existing,
+        seen_keys: BTreeSet::new(),
+        summary: IndexSummary::default(),
+        batch: HyperGraph::new(),
+        vectors: Vec::new(),
+    };
+
+    for path in &disk_files {
+        process_disk_file(&mut pass, path)?;
+    }
+    for stale in existing.keys().filter(|k| !pass.seen_keys.contains(*k)) {
+        pass.store.delete_static_file_edges(stale).map_err(err_io)?;
+        pass.summary.unloaded += 1;
+    }
+
+    walker::index_cargo_deps(pass.store, root, &mut pass.batch)?;
+    walker::index_stride_and_formal(pass.store, root, &mut pass.batch)?;
+    walker::index_supply_chain(pass.store, root, &mut pass.batch)?;
+    if pass.batch.edge_count() > 0 {
+        pass.store.flush_graph(&pass.batch)?;
+    }
+    if !pass.vectors.is_empty() {
+        pass.store.flush_vectors(&pass.vectors)?;
+    }
+
+    pass.summary.elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    Ok(pass.summary)
+}
+
+fn process_disk_file(pass: &mut IndexPass<'_>, path: &Path) -> io::Result<()> {
+    let Ok(rel_path) = path.strip_prefix(pass.root) else {
+        return Ok(());
+    };
+    let rel = rel_path.to_string_lossy().replace('\\', "/");
+    let file_key = format!("file:{rel}");
+    pass.seen_keys.insert(file_key.clone());
+    pass.summary.scanned += 1;
+
+    let Ok(bytes) = std::fs::read(path) else {
+        return Ok(());
+    };
+    let sha_node = format!("file_sha:{}", QueryDb::digest_bytes(&bytes));
+    if pass.existing.get(&file_key).map(String::as_str) == Some(sha_node.as_str()) {
+        pass.summary.skipped += 1;
+        return Ok(());
+    }
+    if pass.existing.contains_key(&file_key) {
+        pass.store
+            .delete_static_file_edges(&file_key)
+            .map_err(err_io)?;
+    }
+    metrics::index_single_file(
+        &mut pass.batch,
+        &mut pass.vectors,
+        &rel,
+        &file_key,
+        &sha_node,
+        &bytes,
+    );
+    pass.summary.updated += 1;
+    Ok(())
+}
+
+#[allow(clippy::needless_pass_by_value)]
+pub(super) fn err_io(err: rusqlite::Error) -> io::Error {
+    io::Error::other(err.to_string())
+}

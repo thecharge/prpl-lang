@@ -37,7 +37,15 @@ B2_TARGET="$BUILD_WORK/build2"
 build_release_pair "$B1_TARGET" "$B2_TARGET"
 BIN1="$B1_TARGET/release/prpl"
 BIN2="$B2_TARGET/release/prpl"
+install_local_bin() {
+  [[ "${PRPL_INSTALL_LOCAL:-0}" == "1" ]] || return 0
+  mkdir -p "$(dirname "$2")"
+  cp -f "$1" "$2"
+  chmod 0755 "$2"
+}
+
 compare_release_pair "$BIN1" "$BIN2"
+install_local_bin "$BIN1" "$ROOT/target/release/prpl"
 BIN_SHA1="$(sha256sum "$BIN1" | awk '{print $1}')"
 BIN_SHA2="$(sha256sum "$BIN2" | awk '{print $1}')"
 
@@ -79,6 +87,7 @@ cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-jq-v${VERSION}/LICENSE"
 cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-grep-v${VERSION}/LICENSE"
 cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-task-v${VERSION}/LICENSE"
 chmod 0755 "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" "$TOOLS_STAGE/prpl-task-v${VERSION}/prpl-task"
+install_local_bin "$TOOLS_STAGE/prpl-task-v${VERSION}/prpl-task" "$ROOT/target/bin/prpl-task"
 
 # Smoke-test compiled static tools
 "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" -V | grep -q "prpl-jq ${VERSION}"

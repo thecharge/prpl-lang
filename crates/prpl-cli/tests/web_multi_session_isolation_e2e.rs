@@ -270,7 +270,7 @@ fn cross_program_memory_isolation_under_spill_forbid() {
     std::fs::copy(&manifest, pkg_b.join("pkg.toml")).unwrap();
     std::fs::write(
         pkg_a.join("main.prpl"),
-        "use `std/mem`\nlet oom = mem.limit(64<KB>) { let b = fill(32_000, 9)\n return len(b) } or -1\nassert(oom == -1)\nprint(`prog_a_contained=true`)\n",
+        "use `std/mem`\nlet oom = mem.limit(64<KB>) { let b = fill(100_000, 9)\n return len(b) } or -1\nassert(oom == -1)\nprint(`prog_a_contained=true`)\n",
     )
     .unwrap();
     std::fs::write(

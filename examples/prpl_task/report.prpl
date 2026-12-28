@@ -1,0 +1,118 @@
+// OpenTelemetry span JSONL reporting for prpl-task (4.3b).
+use `std/crypto`
+use `std/fs`
+use `std/json`
+use `std/os`
+use `std/text`
+use `std/time`
+
+// The report is PRPL span JSONL. Keep commands, bindings and captured output private.
+fn start_report(path: text, args: text[]): record {
+    let incoming = flag_value(args, `--span-dir`, `--span-dir`, ``)
+    if path.len == 0 {
+        return {
+            folder: incoming,
+            id: flag_value(args, `--trace-id`, `--trace-id`, ``),
+            span: flag_value(args, `--parent-id`, `--parent-id`, `0000000000000000`),
+        }
+    }
+    let scratch = os.run(`mktemp`, [`-d`])
+    if scratch.exit != 0 {
+        exit msg_mktemp_failed()
+    }
+    let folder = text.trim(scratch.stdout)
+    let id = text.slice(crypto.sha256(`{folder}:{time.utc_now_ns()}`), 0, 32)
+    let pending = { status: `OPEN`, trace_id: id, directory: folder }
+    write(path, json.format(pending) + `\n`, `atomic`) or exit msg_open_report_failed()
+    return { folder: folder, id: id, span: `0000000000000000` }
+}
+
+fn begin_step(parent: record, name: text): record {
+    if parent.folder.len == 0 {
+        return parent
+    }
+    let start = time.utc_now_ns()
+    let tick = time.monotonic_ns()
+    let key = text.slice(crypto.sha256(`{parent.span}:{name}:{start}:{tick}`), 0, 16)
+    let target = fs.safe_path(parent.folder, `{key}.json`) or exit msg_invalid_span_path()
+    let pending = {
+        trace_id: parent.id,
+        span_id: key,
+        parent_span_id: parent.span,
+        name: name,
+        start_time_unix_nano: start,
+        status: `OPEN`,
+    }
+    write(target, json.format(pending), `atomic`) or exit msg_record_start_failed()
+    return {
+        folder: parent.folder,
+        id: parent.id,
+        parent: parent.span,
+        span: key,
+        label: name,
+        start: start,
+        tick: tick,
+    }
+}
+
+fn end_step(step: record, outcome: text, code: int) {
+    if step.folder.len == 0 {
+        return
+    }
+    let elapsed = time.monotonic_ns() - step.tick
+    let row = {
+        trace_id: step.id,
+        span_id: step.span,
+        parent_span_id: step.parent,
+        name: step.label,
+        start_time_unix_nano: step.start,
+        end_time_unix_nano: step.start + elapsed,
+        duration_ns: elapsed,
+        status: code == 0? `OK`: `ERROR`,
+        attributes: { outcome: outcome, exit_code: code },
+    }
+    let target = fs.safe_path(step.folder, `{step.span}.json`) or exit msg_invalid_span_path()
+    write(target, json.format(row), `atomic`) or exit msg_write_span_failed()
+}
+
+fn finish_report(path: text, root: record, code: int) {
+    end_step(root, code == 0? `PASS`: `FAIL`, code)
+    if path.len == 0 {
+        return
+    }
+    let rows = for f in fs.walk(root.folder, `*.json`, true, true) {
+        let body = read(f) as text or exit msg_read_span_failed()
+        let span = json.decode(body) or exit msg_invalid_span()
+        assert(span.trace_id == root.id && span.status != `OPEN`, `incomplete task trace`)
+        yield body
+    }
+    let cleanup = os.run(`rm`, [`-r`, `--`, root.folder])
+    if cleanup.exit != 0 || rows.len == 0 {
+        exit msg_incomplete_report()
+    }
+    write(path, text.join(rows, `\n`) + `\n`, `atomic`) or exit msg_write_report_failed()
+}
+
+fn child_trace(parent: record): text {
+    if parent.folder.len == 0 {
+        return ``
+    }
+    return `--span-dir {shell_literal(parent.folder)} --trace-id {shell_literal(parent.id)} --parent-id {shell_literal(parent.span)} `
+}
+
+fn select_report(args: text[], targets: text[]): text {
+    let path = flag_value(args, `--report`, `--report`, ``)
+    if path.len > 0 {
+        return path
+    }
+    for name in targets {
+        if name == `verify-all` || name == `release-publish` || name == `release` {
+            let folder = os.run(`mkdir`, [`-p`, `target/delivery`])
+            if folder.exit != 0 {
+                exit msg_delivery_dir_failed()
+            }
+            return `target/delivery/task-{time.utc_now_ns()}.jsonl`
+        }
+    }
+    return ``
+}

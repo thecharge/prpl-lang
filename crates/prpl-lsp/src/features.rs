@@ -353,7 +353,7 @@ pub fn build_hover(
                 return Some(json!({
                     "contents": {
                         "kind": "markdown",
-                        "value": format!("Defined symbol `{name}` at `{uri}:{line}`.")
+                        "value": format_item_hover(item, text, uri, line)
                     }
                 }));
             }
@@ -551,6 +551,62 @@ pub fn build_format_edits(text: &str) -> Vec<Value> {
         },
         "newText": formatted
     })]
+}
+
+fn format_item_hover(item: &Item, source: &str, uri: &str, line: usize) -> String {
+    let inner = match item {
+        Item::Export { item, .. } => item.as_ref(),
+        other => other,
+    };
+    let header_line = source
+        .lines()
+        .nth(line.saturating_sub(1))
+        .unwrap_or("")
+        .split('{')
+        .next()
+        .unwrap_or("")
+        .trim();
+    match inner {
+        Item::FnDecl(fd) => {
+            let sig = if header_line.is_empty() {
+                format!("fn {}", fd.name)
+            } else {
+                header_line.to_owned()
+            };
+            let docs = if fd.doc.is_empty() {
+                String::new()
+            } else {
+                format!("\n\n{}", fd.doc.join("\n"))
+            };
+            format!("```prpl\n{sig}\n```{docs}\n\nDefined at `{uri}:{line}`.")
+        }
+        Item::TypeDecl(td) => {
+            let sig = if header_line.is_empty() {
+                format!("type {}", td.name)
+            } else {
+                header_line.to_owned()
+            };
+            format!("```prpl\n{sig}\n```\n\nDefined at `{uri}:{line}`.")
+        }
+        Item::EnumDecl(ed) => {
+            let variants = ed
+                .variants
+                .iter()
+                .map(|v| v.name.as_str())
+                .collect::<Vec<_>>()
+                .join(" | ");
+            format!(
+                "```prpl\nenum {} {{ {variants} }}\n```\n\nDefined at `{uri}:{line}`.",
+                ed.name
+            )
+        }
+        _ => {
+            let name = item_symbol_info(item)
+                .map(|(n, _, _)| n)
+                .unwrap_or_default();
+            format!("Defined symbol `{name}` at `{uri}:{line}`.")
+        }
+    }
 }
 
 pub(crate) fn item_symbol_info(

@@ -18,6 +18,8 @@ pub const I64: &str = "i64";
 pub const I128: &str = "i128";
 /// 256-bit signed integer.
 pub const I256: &str = "i256";
+/// 512-bit signed integer.
+pub const I512: &str = "i512";
 /// 8-bit unsigned integer.
 pub const U8: &str = "u8";
 /// 16-bit unsigned integer.
@@ -30,6 +32,8 @@ pub const U64: &str = "u64";
 pub const U128: &str = "u128";
 /// 256-bit unsigned integer.
 pub const U256: &str = "u256";
+/// 512-bit unsigned integer.
+pub const U512: &str = "u512";
 /// Pointer-sized signed index.
 pub const ISIZE: &str = "isize";
 /// Pointer-sized unsigned index.
@@ -195,6 +199,14 @@ pub const PRIMITIVE_TYPE_DOCS: &[PrimitiveTypeDoc] = &[
         example: "let acc: i256 = 0",
     },
     PrimitiveTypeDoc {
+        name: I512,
+        category: "Numeric",
+        layout: "512-bit signed stack/arena value (8x64-bit limbs, zero heap)",
+        range_or_standard: "-2^511 .. 2^511 - 1",
+        summary: "Wide 512-bit signed integer for exact intermediate products, cryptography, and proofs without heap BigInt.",
+        example: "let acc: i512 = 0",
+    },
+    PrimitiveTypeDoc {
         name: U8,
         category: "Numeric",
         layout: "8-bit unsigned stack/register value (zero heap)",
@@ -241,6 +253,14 @@ pub const PRIMITIVE_TYPE_DOCS: &[PrimitiveTypeDoc] = &[
         range_or_standard: "0 .. 2^256 - 1",
         summary: "Unsigned 256-bit integer for SHA-256 digests, cryptographic keys, and ledger values.",
         example: "let digest_num: u256 = 0",
+    },
+    PrimitiveTypeDoc {
+        name: U512,
+        category: "Numeric",
+        layout: "512-bit unsigned stack/arena value (8x64-bit limbs, zero heap)",
+        range_or_standard: "0 .. 2^512 - 1",
+        summary: "Unsigned 512-bit integer for SHA-512 digests, RSA/EC intermediate products, and wide bitmasks.",
+        example: "let digest_512: u512 = 0",
     },
     PrimitiveTypeDoc {
         name: ISIZE,
@@ -499,9 +519,11 @@ mod tests {
             I8,
             I128,
             I256,
+            I512,
             U8,
             U128,
             U256,
+            U512,
             F16,
             BF16,
             F128,

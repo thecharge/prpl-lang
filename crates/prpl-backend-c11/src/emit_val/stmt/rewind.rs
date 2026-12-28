@@ -74,6 +74,10 @@ impl ValEmitter<'_> {
 }
 
 impl Rewind {
+    pub(super) fn scope_pair(&self) -> Option<(String, String)> {
+        self.scope.clone()
+    }
+
     fn has_value_carry(&self) -> bool {
         self.carry
             .iter()

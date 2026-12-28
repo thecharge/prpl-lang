@@ -26,6 +26,16 @@ pub fn minimal_manifest(name: &str, version: &str) -> String {
     toml::to_string(&manifest).expect("package names and versions serialize to TOML")
 }
 
+/// Render a minimal Cargo workspace manifest listing `members`.
+pub fn minimal_workspace_manifest(members: &[&str]) -> String {
+    let list: Vec<String> = members.iter().map(|m| (*m).to_string()).collect();
+    let manifest = toml::toml! {
+        [workspace]
+        members = (list)
+    };
+    toml::to_string(&manifest).expect("workspace members serialize to TOML")
+}
+
 /// Managed temporary workspace with automatic cleanup on drop.
 pub struct TempWorkspace {
     dir: TempDir,

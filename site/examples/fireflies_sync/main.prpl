@@ -1,0 +1,74 @@
+use `std/bits`
+
+/// Next number in a fixed random sequence.
+fn next(x: int): int {
+    return bits.wrap_add(bits.wrap_mul(x, 6364136223846793005), 1442695040888963407)
+}
+
+/// Turn a random number into a fraction from 0 to 1.
+fn part(x: int): float {
+    return float(bits.shr(x, 33)) / 2147483648.0
+}
+
+/// How strongly they notice each other, second by second.
+fn care(ms: int): float {
+    let s = float(ms) / 1000.0
+    if s < 27.0 { return 0.0 }
+    if s > 57.0 { return 0.10 }
+    return 0.004 + 0.096 * ((s - 27.0) / 30.0) * ((s - 27.0) / 30.0)
+}
+
+/// One flash: every neighbour who has rested hurries up a little.
+fn flash(who: int, step: int, x: float[], z: float[], mut phase: float[], mut due: int[]): int {
+    let eps = care(step * 4)
+    for j in 0..len(x) {
+        let dx = x[j] - x[who]
+        let dz = z[j] - z[who]
+        if phase[j] > 0.35 && dx * dx + dz * dz < 9.0 {
+            phase[j] = phase[j] * (1.0 + eps)
+            if phase[j] >= 1.0 {
+                phase[j] = 0.0
+                due[j] = step + 3
+            }
+        }
+    }
+    return step
+}
+
+fn main(args: text[]) {
+    let n = int(args.get(0) or `2400`)
+    let steps = int(args.get(1) or `26400`)
+    let mut x = fill(n, 0.0)
+    let mut z = fill(n, 0.0)
+    let mut phase = fill(n, 0.0)
+    let mut pace = fill(n, 0.0)
+    let mut due = fill(n, 0)
+    let mut lit = fill(n, 0)
+    let mut r = 20261228
+    for i in 0..n {
+        r = next(r)
+        x[i] = part(r) * 52.0 - 26.0
+        r = next(r)
+        z[i] = 3.0 + part(r) * 43.0
+        r = next(r)
+        phase[i] = part(r)
+        r = next(r)
+        pace[i] = 1.0 / (0.97 + 0.13 * part(r))
+        print(`f {i} {int(x[i] * 1000.0)} {int(z[i] * 1000.0)}`)
+    }
+    for step in 1..steps {
+        let mut count = 0
+        for i in 0..n {
+            phase[i] = phase[i] + pace[i] * 0.004
+            if phase[i] >= 1.0 || due[i] == step {
+                phase[i] = 0.0
+                lit[count] = i
+                count += 1
+            }
+        }
+        for k in 0..count {
+            print(`{step * 4} {lit[k]}`)
+            if step >= 6750 { let _ = flash(lit[k], step, x, z, phase, due) }
+        }
+    }
+}

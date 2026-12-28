@@ -51,6 +51,17 @@ impl SoundnessCtx<'_> {
             ));
             return true;
         }
+        if matches!(op, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge)
+            && (!is_orderable(lt) || !is_orderable(rt) || disjoint(lt, rt))
+        {
+            self.diags.push(prpl_diag::expressions::disjoint_comparison(
+                self.file,
+                line,
+                &describe_sound_ty(lt),
+                &describe_sound_ty(rt),
+            ));
+            return true;
+        }
         if invalid_text_operation(op, lt, rt) {
             self.diags
                 .push(prpl_diag::expressions::text_operands(self.file, line));
@@ -68,6 +79,22 @@ impl SoundnessCtx<'_> {
             return true;
         }
         false
+    }
+}
+
+fn is_orderable(ty: &SoundTy) -> bool {
+    match ty {
+        SoundTy::Int(_, _)
+        | SoundTy::UInt64
+        | SoundTy::Float(_)
+        | SoundTy::Decimal
+        | SoundTy::Text
+        | SoundTy::TextValue(_)
+        | SoundTy::Generic(_)
+        | SoundTy::Any
+        | SoundTy::Unknown => true,
+        SoundTy::Union(parts) => parts.iter().any(is_orderable),
+        _ => false,
     }
 }
 

@@ -172,6 +172,7 @@ def gauntlet_table(root, reference):
         <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="design_tokens_tui"><span class="story-tab-num">13</span> Climate TUI</button>
         <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="prpl_pulse"><span class="story-tab-num">14</span> PRPL Pulse</button>
         <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="opentui_rune_adapter"><span class="story-tab-num">15</span> OpenTUI+Rune</button>
+        <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="x_algorithm"><span class="story-tab-num">16</span> X Algorithm</button>
       </div>
       <div class="story-stage" id="gauntlet-stage" role="tabpanel">
         <div class="story-head">

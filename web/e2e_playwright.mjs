@@ -273,12 +273,12 @@ try {
   await page.locator("#files li", { hasText: "12_prove_smt.prpl" }).click();
   await page.click('#toolbar button[data-cmd="prove"]');
   await page.waitForFunction(() =>
-    document.querySelector("#output")?.textContent.includes("PROVED clamp_unit"),
+    document.querySelector("#output")?.textContent.includes("BOUNDED_PASS clamp_unit"),
   );
   await page.selectOption("#project", "web_multi_session");
   await page.click('#toolbar button[data-cmd="prove"]');
   await page.waitForFunction(() =>
-    document.querySelector("#output")?.textContent.includes("3 proved, 0 not proved"),
+    document.querySelector("#output")?.textContent.includes("3 bounded pass (0 proved), 0 failed"),
   );
   console.log("PASS 7/10: Prove button verified 12_prove_smt.prpl and web_multi_session in browser WASM");
 

@@ -61,6 +61,7 @@ Every diagnostic reports the file, line, cause, and one plain-English fix.
 | `W002` | `S-SET-4` | Program overrides a library memory backend hint. |
 | `W003` | `S-MEM-23` | Loop replaces an outer mutable list or record. |
 | `W004` | `S-PKG-15` | Newer security fix exists above frozen package version. |
+| `W005` | `S-CON-3` | cap loop runs in order because parallel safety could not be proven. |
 | `W010` | `S-SPELL-1` | Possible spelling error or forbidden term in source or docs. |
 
 ## Runtime Faults (`F001`–`F010`, Exit Code `2`)
