@@ -1,0 +1,15 @@
+type Counter = { n: int }
+type Alias = Counter
+fn set(mut row: Counter) { row.n = 99 }
+fn bump(mut row: Counter) { row.n += 1 }
+fn forward(mut item: Counter) {
+    set(item)
+    bump(item)
+}
+let mut row: Counter = { n: 2 }
+let copy = row
+forward(row)
+print(row.n, copy.n)
+let mut item: Alias = row
+bump(item)
+print(item.n, row.n)

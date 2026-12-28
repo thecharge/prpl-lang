@@ -1,0 +1,3 @@
+type Word = text(1, 2, `expected one or two`)
+type Label = Word
+fn get(t: text): text { return t }

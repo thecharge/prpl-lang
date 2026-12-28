@@ -1,0 +1,36 @@
+
+use `std/bits`
+use `std/math`
+
+fn choose(flag: bool, a: int, b: int): int {
+    let mut out: int = b
+    if flag {
+        out = a
+    } else {
+        out = b
+    }
+    return out
+}
+
+prove `bits math and boolean branches` {
+    let flag: bool = any()
+    let x: int(-50, 50) = any()
+    let y: int(-50, 50) = any()
+    assert(choose(flag, x, y) == x || choose(flag, x, y) == y)
+    assert(math.abs(x) >= 0)
+    assert(math.min(x, y) <= math.max(x, y))
+
+    let a: int(0, 100) = any()
+    let b: int(0, 100) = any()
+    assert(bits.band(a, b) == bits.band(b, a))
+    assert(bits.bor(a, b) == bits.bor(b, a))
+    assert(bits.bxor(a, a) == 0)
+    assert(bits.bnot(bits.bnot(a)) == a)
+    let { diff, borrow } = bits.sub_borrow(a, a, 0)
+    assert(diff == 0 && borrow == 0)
+}
+
+prove `boolean negation fails cleanly` {
+    let flag: bool = any()
+    assert(flag && !flag)
+}

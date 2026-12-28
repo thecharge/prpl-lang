@@ -1,0 +1,8 @@
+fn numbers(): yield int {
+    for i in 0..2 {
+        let own = for j in 0..2 { yield i * 10 + j }
+        for item in own { yield item + 1 }
+    }
+}
+let result = for n in numbers() { yield n * 2 }
+print(result)

@@ -1,0 +1,6 @@
+let base: int[] = [1, 2, 3]
+let rows = [[1], [2], [3]]
+print((base ^ rows) % [2, 4, 5])
+print([...base, ...(base + 1)])
+print([`red`, `blue`] + [`!`])
+print(base)

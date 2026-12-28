@@ -1,0 +1,9 @@
+let mut a = []
+a = a.push(200)
+a = a.push(-5)
+a = a.push(70000)
+a = a.push(5000000000)
+let mut bs = []
+bs = bs.push(true)
+bs = bs.push(false)
+print(a[0], a[1], a[2], a[3], bs[0], bs[1])

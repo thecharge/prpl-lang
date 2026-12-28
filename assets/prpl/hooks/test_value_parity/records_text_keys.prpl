@@ -1,0 +1,5 @@
+let r = { a: 10, inner: { n: 7 }, b: `x` }
+print(r[`a`], r[`missing`], r[`b`], r[`inner`][`n`])
+let key = `b`
+print([r][0][key])
+print(r[``], r[`N`], r[`A`])

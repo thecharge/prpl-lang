@@ -6,18 +6,12 @@ import subprocess
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
+
 CLI = Path(os.environ["PRPL_BIN"]).resolve()
 MODES = ("--vm", "--no-optimize", "--optimize")
 MANIFEST = '[package]\nname = "probe"\nversion = "1.0.0"\nlevel = 3\n[capabilities]\nfs = "read"\n'
-ROWS = '''use `std/search`
-fn direct(s: int, n: int) {
-    for row in read_lines(`input.txt`, s, n) { print(row) }
-}
-fn saved(s: int, n: int) {
-    let parts = read_lines(`input.txt`, s, n) or exit `read failed`
-    for row in parts { print(row) }
-}
-'''
+ROWS = asset_text("hooks/test_alpha86_regressions/rows.prpl")
 
 
 class ProductRegression(unittest.TestCase):
@@ -39,13 +33,7 @@ class ProductRegression(unittest.TestCase):
                 self.assertEqual(result.stdout, "one\n\nlast\ntrue\n")
 
     def test_signed_zero_uses_numeric_equality(self):
-        source = """fn same(x: float, y: float): bool { return x == y }
-fn different(x: float, y: float): bool { return x != y }
-print(same(0.0, -0.0))
-print(different(0.0, -0.0))
-print(same(1.0, -1.0))
-print(different(1.0, -1.0))
-"""
+        source = asset_text("hooks/test_alpha86_regressions/signed_zero.prpl")
         for mode in MODES:
             with self.subTest(mode=mode):
                 result = self.cli(source, "run", mode)

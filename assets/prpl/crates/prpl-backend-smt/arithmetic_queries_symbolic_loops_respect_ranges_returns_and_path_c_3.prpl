@@ -1,0 +1,8 @@
+@bound(2)
+prove `assumptions restrict trip counts` {
+    let n: int(0, 100) = any()
+    assume(n <= 2)
+    let mut x = 0
+    for i in 0..n { for x < n { x += 1 } }
+    assert(x == n)
+}

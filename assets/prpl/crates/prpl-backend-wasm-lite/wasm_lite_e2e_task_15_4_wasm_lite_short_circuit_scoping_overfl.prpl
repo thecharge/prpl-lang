@@ -1,0 +1,10 @@
+
+let x = 10
+if true {
+    let x = 99
+    assert(x == 99, `inner shadow`)
+}
+assert(x == 10, `outer preserved`)
+let a = false and (div(1, 0) == 1)
+let b = true or (div(1, 0) == 1)
+print(`ok={x}`)

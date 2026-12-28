@@ -1,0 +1,7 @@
+fn add(x: int): int { return x + 1 }
+let f = x => x + 1
+let r = { f: (y: int) => y+1 }
+print(apply(s => s + `!`, `ok`))
+print(apply(n => n + 1, 2))
+print([1, 2].map(add))
+print(f(41), r.f(3))

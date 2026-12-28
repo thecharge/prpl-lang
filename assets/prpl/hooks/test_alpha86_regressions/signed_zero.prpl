@@ -1,0 +1,6 @@
+fn same(x: float, y: float): bool { return x == y }
+fn different(x: float, y: float): bool { return x != y }
+print(same(0.0, -0.0))
+print(different(0.0, -0.0))
+print(same(1.0, -1.0))
+print(different(1.0, -1.0))

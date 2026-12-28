@@ -1,0 +1,6 @@
+
+type Leaf = { port: int(1, 65535) }
+type Plain = { tag: text, parent?: Plain }
+type Branch = { a: Leaf, b: Leaf }
+type Root = { left: Branch, right: Branch, parent?: Root, other?: Plain }
+let tree: Root = { ...base }

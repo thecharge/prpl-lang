@@ -1,0 +1,24 @@
+fn nest_ok(x: i32) {
+if x > 0 {
+for _ in 0..1 {
+while x > 1 {
+match x {
+_ => {}
+}
+}
+}
+}
+}
+fn nest_deep(x: i32) {
+if x > 0 {
+for _ in 0..1 {
+while x > 1 {
+loop {
+if x > 2 {
+break;
+}
+}
+}
+}
+}
+}

@@ -96,14 +96,10 @@ fn cache_hit_records_zero_time_after_early_cutoff() {
 
 #[test]
 fn export_and_proof_keep_their_own_contracts_and_call_sites() {
-    let src = r"@hot
-@ensures(result > 0)
-export fn api(): int { return 1 }
-fn mask(x: int): int { return x & 3 }
-fn unused(): int { return 0 }
-prove `mask preserves two bits` {
-    assert(mask(3) == 3)
-}";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-query/source_graph_export_and_proof_keep_their_own_contracts_and_ca.prpl"
+    ));
     let parsed = prpl_syntax::parse(src, "api.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let mut graph = HyperGraph::new();
@@ -133,15 +129,10 @@ prove `mask preserves two bits` {
 
 #[test]
 fn source_index_counts_contracts_calls_and_branch_sites() {
-    let src = r"use `std/text`
-@requires(x > 0)
-fn used(x: int): int { return x }
-fn unused(x: int): int { return x }
-export fn api(x: int): int {
-    if x > 0 && x < 5 || x == 9 { return used(x) }
-    return x > 1 ? 1 : 0
-}
-fn main() { print(api(4)) }";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-query/source_graph_source_index_counts_contracts_calls_and_branch_s.prpl"
+    ));
     let mut graph = HyperGraph::new();
     let report = index_prpl_source(&mut graph, "demo.prpl", src);
     assert_eq!(report.lines, 9);

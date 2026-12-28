@@ -1,0 +1,19 @@
+fn bump(mut n: int): int {
+    n += 1
+    return n
+}
+fn update(mut n: int[]): int {
+    n[0] += 1
+    return n[0]
+}
+fn display(old: int[], fresh: int) { print(old, fresh) }
+let mut n = 1
+print(n - bump(n))
+print(n)
+let mut xs = [1]
+display(xs, update(xs))
+print(xs)
+print(xs, update(xs))
+print(xs)
+print(xs.push(update(xs)))
+print(xs)

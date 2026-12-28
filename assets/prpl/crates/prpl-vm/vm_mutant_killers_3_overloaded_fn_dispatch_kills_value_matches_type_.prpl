@@ -1,0 +1,15 @@
+
+type Box = { v: int }
+fn tag(x: int): text { return `int` }
+fn tag(x: float): text { return `float` }
+fn tag(x: text): text { return `text` }
+fn tag(x: bool): text { return `bool` }
+fn tag(x: Box): text { return `box` }
+fn tag(x: int[]): text { return `list` }
+assert(tag(1) == `int`, `int`)
+assert(tag(1.5) == `float`, `float`)
+assert(tag(`hi`) == `text`, `text`)
+assert(tag(true) == `bool`, `bool`)
+assert(tag({ v: 9 }) == `box`, `box`)
+assert(tag([1, 2]) == `list`, `list`)
+print(`overload_ok`)

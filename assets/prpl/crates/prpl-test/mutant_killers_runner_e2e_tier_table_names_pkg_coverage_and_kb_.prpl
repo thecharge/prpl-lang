@@ -1,0 +1,10 @@
+use `std/testing`
+let cases = [{ name: `alpha`, n: 3 }, { name: `beta`, n: 4 }]
+test `row {c.name}` for c in cases {
+    assert(work(c.n) >= 3, `ok`)
+}
+@e2e
+test `runs_child` {
+    let r = testing.run(`sub/child.prpl`, {})
+    assert(r.exit == 0, `ok`)
+}

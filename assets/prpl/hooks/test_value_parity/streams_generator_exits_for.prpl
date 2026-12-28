@@ -1,0 +1,14 @@
+fn values(): yield int {
+    defer print(`finish`)
+    for i in 0..5 {
+        defer print(`outer {i}`)
+        if i == 1 { defer print(`skip`)
+            skip }
+        if i == 3 { defer print(`stop`)
+            stop }
+        if i == 0 { defer print(`zero`)
+            yield -1 }
+        yield i
+    }
+}
+print(collect(values()))

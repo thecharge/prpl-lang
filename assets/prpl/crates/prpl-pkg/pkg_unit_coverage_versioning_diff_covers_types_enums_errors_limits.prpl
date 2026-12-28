@@ -1,0 +1,4 @@
+export type Pt = { x: int }
+export enum Color { Red, Blue(int) }
+export let ver: int = 1
+export fn work(n: int(10, 50)): int or ErrA | ErrB { return n }

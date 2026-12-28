@@ -1,0 +1,3 @@
+use `red` as east
+use `blue` as west
+print(east.count(), west.count())

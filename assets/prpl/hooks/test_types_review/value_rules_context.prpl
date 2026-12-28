@@ -1,0 +1,4 @@
+fn size(params: list<any>): int { return len(params) }
+let xs: any[] = [1, true]
+print(len(xs))
+print(size([`id`, `namespace`, 42]))

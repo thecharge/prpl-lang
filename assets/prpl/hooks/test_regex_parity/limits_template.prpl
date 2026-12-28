@@ -1,0 +1,3 @@
+print(regex.is_match(`__NESTED__`, `é`))
+print(regex.is_match(`a\{2047}`, `a`.repeat(2047)))
+print(regex.is_match(`a\{2048}`, `a`.repeat(2048)))

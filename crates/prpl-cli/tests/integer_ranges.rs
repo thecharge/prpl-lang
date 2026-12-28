@@ -223,19 +223,10 @@ fn passing_a_named_function_keeps_its_port_contract() {
 #[test]
 fn json_cast_checks_the_nested_port_and_preserves_its_error_path() {
     let workspace = TempWorkspace::new("json-port");
-    let source = r"use `std/data`
-type Port = int(1, 65535, `choose a port`)
-type Listener = { port: Port }
-type Server = { listener: Listener }
-fn inspect(): text {
-    let source = read(`server.json`) or exit `read failed`
-    let doc = data.parse(source, `json`) or exit `parse failed`
-    let server = doc as Server
-    if server is ValidationError { return `{server.path}: {server.message}` }
-    return `{server.listener.port}`
-}
-print(inspect())
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/integer_ranges_json_cast_checks_the_nested_port_and_preserves_i.prpl"
+    ));
     for (port, output) in [
         (0, "listener.port: choose a port\n"),
         (1, "1\n"),
@@ -303,13 +294,10 @@ fn check_optimized_increment(function: &str, name: &str, list: bool) {
 #[test]
 fn extreme_slice_steps_preserve_list_and_scalar_text_bounds() {
     let workspace = TempWorkspace::new("slice-bounds");
-    let source = r"let xs = [10, 20, 30]
-let s = `aβc`
-print(xs[1..=9223372036854775807:9223372036854775807])
-print(s[1..=9223372036854775807:9223372036854775807])
-print(xs[2..=0:-9223372036854775807])
-print(s[2..=0:-9223372036854775807])
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/integer_ranges_extreme_slice_steps_preserve_list_and_scalar_tex.prpl"
+    ));
     check_execution(&workspace, source, 0, "[20]\nβ\n[30]\nc\n", "");
 }
 

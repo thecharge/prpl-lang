@@ -1,0 +1,16 @@
+enum Status {
+    Ready
+    Waiting
+}
+type Flags = { [k in Status]: bool }
+type Numbers = { [k in text]: int }
+type Box<T> = { value: T }
+type Summary<T> = { [k in keyof T as `item_{k}`]: T[k] }
+let flags: Flags = { Ready: true, Waiting: false }
+let counts: Numbers = { seen: 42 }
+let row: Summary<Box<int>> = { item_value: 2 }
+print(flags.Ready)
+print(flags.Waiting)
+print(counts[`seen`] or 0)
+print(counts[`missing`] or 0)
+print(row.item_value)

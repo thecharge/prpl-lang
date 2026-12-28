@@ -1,0 +1,11 @@
+fn values(): yield int {
+    defer print(`closed`)
+    for i in 0..3 { yield i }
+}
+fn consume(): int {
+    defer print(`done`)
+    let iter = values()
+    %s
+    return 0
+}
+print(consume())

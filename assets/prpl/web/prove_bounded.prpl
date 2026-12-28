@@ -1,0 +1,4 @@
+prove `bounded` {
+    assume(ASSUMPTION)
+    assert(ASSERTION)
+}

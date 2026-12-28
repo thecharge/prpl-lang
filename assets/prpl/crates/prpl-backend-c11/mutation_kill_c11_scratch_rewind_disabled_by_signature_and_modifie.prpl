@@ -1,0 +1,17 @@
+enum Tag { A }
+@decorator
+fn wrap(f: fn(int): int): fn(int): int { return f }
+fn ret_text(): text { return `hi` }
+fn with_mut(mut x: int): int {
+x = x + 1
+return x
+}
+fn with_data(x: int, d: text): int {
+let _ = { k: d }
+return x
+}
+@wrap
+fn dec_fn(x: int): int { return x }
+@stage(`s1`)
+fn st_fn(x: int): int { return x }
+print(ret_text())

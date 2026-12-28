@@ -1,0 +1,17 @@
+use `std/mem`
+fn nums(n: int): yield int {
+    for i in 0..n { yield i }
+}
+let total = mem.limit(64<KB>) {
+    let mut s = 0
+    for x in nums(10000) { s += x }
+    return s
+} or -1
+let prefix = mem.limit(64<KB>) {
+    return nums(1000000000) |> take(5) |> collect()
+} or [-1]
+let mat = mem.limit(64<KB>) {
+    let xs = for i in 0..10000 { yield i }
+    return len(xs)
+} or -99
+print(total, prefix, mat)

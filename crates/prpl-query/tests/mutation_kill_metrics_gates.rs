@@ -221,32 +221,10 @@ fn build_rust_metrics_fixture() -> String {
              x\n\
          }\n",
     );
-    src.push_str(
-        "fn nest_ok(x: i32) {\n\
-             if x > 0 {\n\
-                 for _ in 0..1 {\n\
-                     while x > 1 {\n\
-                         match x {\n\
-                             _ => {}\n\
-                         }\n\
-                     }\n\
-                 }\n\
-             }\n\
-         }\n\
-         fn nest_deep(x: i32) {\n\
-             if x > 0 {\n\
-                 for _ in 0..1 {\n\
-                     while x > 1 {\n\
-                         loop {\n\
-                             if x > 2 {\n\
-                                 break;\n\
-                             }\n\
-                         }\n\
-                     }\n\
-                 }\n\
-             }\n\
-         }\n",
-    );
+    src.push_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-query/mutation_kill_metrics_gates_strings_and_muts.prpl"
+    )));
     src.push_str("fn len_80() {\n");
     for _ in 0..78 {
         src.push_str("    let _ = 1;\n");
@@ -567,9 +545,7 @@ fn gates_secret_env_read_unsafe_forbid_and_production_loop_leak() {
     // Production unbounded while loop leak in crates/
     ws.write_prpl(
         "crates/good/src/leak.prpl",
-        "fn alloc(x: int): { v: int } { return { v: x } }\n\
-         fn step(mut acc: int[], i: int): int { let r = alloc(i)\n acc[0] = r.v\n return r.v }\n\
-         let mut buf = [0]\nlet mut i = 0\nfor i < 10 { let _ = step(mut buf, i)\n i = i + 1 }\n",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-query/mutation_kill_metrics_gates_gates_secret_env_read_unsafe_forbid_and_producti.prpl")),
     );
 
     let mut store = open_store(&ws);

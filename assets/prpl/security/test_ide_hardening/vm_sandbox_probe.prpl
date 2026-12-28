@@ -1,0 +1,6 @@
+let etc = read(`/etc/passwd`)
+if etc is IoError {
+    print(`BLOCKED_FS`)
+}
+let sec = env(`PRPL_SUPER_SECRET_TEST`) or `BLOCKED_ENV`
+print(sec)

@@ -1,0 +1,38 @@
+
+let mut hits = 0
+for item in [null, 1, null, 2] {
+    let v = item or skip
+    hits += v
+}
+print(hits)
+
+let mut stops = 0
+for item in [1, null, 2] {
+    let v = item or stop
+    stops += v
+}
+print(stops)
+
+if 5 is int { print(`is_int`) }
+if 1.5 is float { print(`is_float`) }
+if `hi` is text { print(`is_text`) }
+if true is bool { print(`is_bool`) }
+if null is null { print(`is_null`) }
+
+type Rec = {
+    flag: bool
+    ratio: float
+    note?: text
+    code: text(2, 4)
+}
+let ok = { flag: `true`, ratio: `2.5`, code: `ab` } as Rec or exit `bad`
+print(`{ok.flag}:{ok.ratio}:{ok.note}:{ok.code}`)
+let bad_bool = { flag: `maybe`, ratio: 1.0, code: `ab` } as Rec
+let bad_short = { flag: `false`, ratio: 1, code: `x` } as Rec
+let bad_long = { flag: false, ratio: 1.0, code: `abcdef` } as Rec
+let bad_int = `nope` as int
+let bad_float = `nope` as float
+let bad_json = json.parse(`broken`)
+print(`{is_ok(bad_bool)}:{is_ok(bad_short)}:{is_ok(bad_long)}:{is_ok(bad_int)}:{is_ok(bad_float)}:{is_ok(bad_json)}`)
+let nums = [`1`, `2`] as int[] or exit `nums`
+print(nums)

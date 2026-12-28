@@ -1,0 +1,3 @@
+@gpu
+@allow_mutation(`update`)
+fn bad(i: int, z: float[], x: float[], mut y: float[]) { y[i] = y[i] * z[i] }

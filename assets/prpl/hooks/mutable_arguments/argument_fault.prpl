@@ -1,0 +1,11 @@
+fn bump(mut n: int): int {
+    n += 1
+    return n
+}
+fn add(a: int, b: int): int { return a+b }
+fn run(n: int) {
+    let mut x = 1
+    defer print(`after={x}`)
+    print(add(div(1,n), bump(x)))
+}
+run(0)

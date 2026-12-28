@@ -1,0 +1,9 @@
+fn bump(mut n: int[]): int {
+    n[0] += 1
+    return n[0]
+}
+let mut xs = [1]
+print(...[xs], bump(xs))
+print(...[], ...xs, ...[2, 3], ...[])
+print(...[])
+print(xs)

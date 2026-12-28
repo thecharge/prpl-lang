@@ -1,0 +1,7 @@
+let a = 1
+let f = n => n + a
+let g = f
+if true {
+    let a = `other`
+    print(ap(g))
+}

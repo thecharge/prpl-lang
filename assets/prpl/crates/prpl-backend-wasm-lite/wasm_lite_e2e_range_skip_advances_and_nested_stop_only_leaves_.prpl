@@ -1,0 +1,10 @@
+
+let mut total = 0
+for i in 1..5 {
+    if i == 2 { skip }
+    for j in 1..6 {
+        if j == 3 { stop }
+        total += i * j
+    }
+}
+print(total)

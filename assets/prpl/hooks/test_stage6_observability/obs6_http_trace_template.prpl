@@ -1,0 +1,7 @@
+use `std/http`
+use `std/log`
+fn handle(req: any): any {
+  let line = log.info(`req`, { path: req.path })
+  return { status: 200, content_type: `application/json`, body: line }
+}
+let _ = http.serve(`127.0.0.1:__PORT__`, handle, 7)

@@ -1,0 +1,20 @@
+use `std/http`
+@post(`/non_http`)
+fn non_http(): record {
+    return other.json(201, {})
+}
+@post(`/non_resp`)
+fn non_resp(): record {
+    return http.redirect(201, `/next`)
+}
+@get(`/code_300`)
+fn code_300(): record {
+    return http.json(300, {})
+}
+@post(`/code_201`)
+fn code_201(): record {
+    return http.json(201, {})
+}
+fn spec(): text {
+    return http.openapi(`Status API`, `1.0.0`)
+}

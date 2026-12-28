@@ -1,0 +1,6 @@
+for i in 0..3 {
+let a = 1.0<rad> * float(i) / 2.0
+print(a)
+print(float(a))
+print(a / 1.0<rad>)
+}

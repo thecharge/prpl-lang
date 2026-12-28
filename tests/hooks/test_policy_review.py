@@ -1,6 +1,8 @@
 """Replay private package and data handling reports with disposable inputs."""
 import json
 import unittest
+
+from prpl_assets import asset_text
 from trust import Paired
 
 
@@ -44,7 +46,7 @@ class Permissions(Checks):
         self.write("../store/lib.prpl", body)
 
     def test_sec1(self):
-        body = "export fn value(): bool {\n    return is_ok(read(`fixture`))\n}\n"
+        body = asset_text("hooks/test_policy_review/read_fixture.prpl")
         self.dependency("none", body)
         self.rejected("use `store`\nprint(store.value())\n", "E015", "store/lib.prpl", 2)
         self.dependency("read", body)
@@ -81,8 +83,7 @@ class Permissions(Checks):
         self.dependency("none", body)
         self.write("../api/pkg.toml", '[package]\nname = "api"\nlevel = 2\n[dependencies]\n'
                    'store = { path = "../store" }\n')
-        self.write("../api/lib.prpl", "use `store`\nexport fn public_value(): int {\n"
-                   "    return store.value()\n}\n")
+        self.write("../api/lib.prpl", asset_text("hooks/test_policy_review/imported_api.prpl"))
         self.write("pkg.toml", '[package]\nname = "app"\nlevel = 2\n[dependencies]\n'
                    'api = { path = "../api" }\n')
         self.rejected("use `api`\nprint(api.public_value())\n", "E002", "api/lib.prpl", 3)
@@ -93,13 +94,12 @@ class Permissions(Checks):
 class DataFlow(Checks):
     def test_sec5(self):
         head = "use `std/db`\nlet q = env(`SAMPLE`) or `x`\n"
-        for lines, expr in [("", "q.upper()"), ("let mut s = ``\nfor i in 0..3 {\n    s += q\n    s += `!`\n}\n", "s")]:
+        repair_tail = asset_text("hooks/test_policy_review/taint_repair_tail.prpl")
+        for lines, expr in [("", "q.upper()"), (asset_text("hooks/test_policy_review/taint_loop.prpl"), "s")]:
             with self.subTest(expr=expr):
                 source = head + lines + f"let _ = db.query(`fixture`, {expr}) or exit `failed`\n"
                 self.rejected(source, "E016", "main.prpl", source.count("\n"))
-                repair = head + lines + "if false {\n" + (
-                    f"    let _ = db.query_with(`fixture`, `select $1`, [{expr}]) or exit `failed`\n"
-                    "}\nprint(7)\n")
+                repair = head + lines + repair_tail.replace("__EXPR__", expr)
                 self.repaired("7", repair)
 
 

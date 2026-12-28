@@ -1,0 +1,13 @@
+
+type User = {
+    name: text(1, 10)
+    age: int(0, 120)
+    city: text = `unknown`
+}
+let ok = { name: `Ada`, age: `36` } as User or exit `bad`
+print(`{ok.name}:{ok.age}:{ok.city}`)
+let bad = { name: `Ada`, age: 200 } as User
+print(is_ok(bad))
+print(bad.field)
+let rows = csv.parse(`name,age\nAda,36\n`) as User[] or exit `csv`
+print(len(rows))

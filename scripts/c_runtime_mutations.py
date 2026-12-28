@@ -15,13 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "crates/prpl-backend-c11"
 COMMON = BACKEND / "tests/common"
 SRC = BACKEND / "c_src"
-PROGRAM = """use `std/sort`
-use `std/search`
-use `std/regex`
-print(sort.argsort([3.0, 1.0, 1.0]))
-print(search.binary([1, 2, 3], 2))
-print(regex.is_match(`item-[0-9]+`, `item-42`))
-"""
+ASSETS = ROOT / "assets/prpl/scripts"
+PROGRAM = (ASSETS / "c_runtime_controls.prpl").read_text(encoding="utf-8")
 SELECTION = r"""
 #include <stdio.h>
 #include <stdatomic.h>

@@ -1,0 +1,15 @@
+
+fn pairs(n: int): yield int {
+    let mut i = 0
+    for i < n {
+        let doubled = i * 2
+        if doubled > 0 {
+            let bonus = doubled + 10
+            print(`bonus={bonus}`)
+        }
+        yield doubled
+        yield doubled + 1
+        i += 1
+    }
+}
+print(pairs(3) |> collect())

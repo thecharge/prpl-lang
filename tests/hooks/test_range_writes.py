@@ -4,18 +4,14 @@ import sys
 import unittest
 from pathlib import Path
 
+from prpl_assets import asset_text
 import test_engine_contracts as engines
 
 
 BYTE = "F005: int out of range"
 SMALL = "F005: must be from 0 to 5"
 LENGTH = "F005: must be from 1 to 2"
-NESTED = """type Box = { rows: u8[] }
-let mut b: Box = { rows: [1] }
-defer print(b.rows)
-let n: any = 256
-b.rows[0] = n
-"""
+NESTED = asset_text("hooks/test_range_writes/nested_box.prpl")
 
 
 class Ranges(engines.Engines):
@@ -33,14 +29,7 @@ class Ranges(engines.Engines):
         self.verify("let a: int[](1,2) = [1,2,3]\nprint(a)\n", "", LENGTH, 1)
 
     def test_recoverable_conversions(self):
-        self.verify("""type Counts = int[](1,2)
-type Bag = { xs: Counts }
-print(([1,2,3] as Counts) is ValidationError)
-print(({xs:[1,2,3]} as Bag) is ValidationError)
-print(([256] as u8[]) is ValidationError)
-print([260] as u8[] or [5])
-print(([1,2] as Counts) is ValidationError)
-""", "true\ntrue\ntrue\n[5]\nfalse\n")
+        self.verify(asset_text("hooks/test_range_writes/recoverable_conversions.prpl"), "true\ntrue\ntrue\n[5]\nfalse\n")
 
     def test_failed_updates_preserve_the_old_value(self):
         initial = "let mut a: u8[] = [1]\ndefer print(a)\nlet n: any = 256\n"
@@ -69,39 +58,13 @@ print(([1,2] as Counts) is ValidationError)
                     "let mut a: u8[] = [1]\ndefer print(a)\nput(mut a, 256)\n", "[1]\n", BYTE, 1)
 
     def test_captured_alias(self):
-        self.verify("""type Small = int(0,5)
-type Item = {value: Small}
-let a: Item = {value: 1}
-let f = () => {
-    let mut b = a
-    defer print(b.value)
-    let v: any = 9
-    b.value = v
-    return b.value
-}
-print(f())
-""", "1\n", SMALL, 8)
+        self.verify(asset_text("hooks/test_range_writes/captured_alias.prpl"), "1\n", SMALL, 8)
 
     def test_nested_and_recursive_construction(self):
         self.verify(NESTED, "[1]\n", BYTE, 5)
-        self.verify("""type Chain = { n: int(0,5), next: Chain? }
-let raw: any = {n: 1, next: {n: 6, next: null}}
-let one: Chain = raw
-print(one.n)
-""", "", SMALL, 3)
-        self.verify("""type Pack = { ns: u8[] }
-let base: Pack = {ns:[1]}
-let mut copy: Pack = {...base}
-copy.ns[0] = 2
-print(base.ns)
-print(copy.ns)
-""", "[1]\n[2]\n")
-        self.verify("""let raw: any = [[1,2],[3,4]]
-let mut a: u8[][] = raw
-defer print(a)
-let n: any = 256
-a[-1][-1] = n
-""", "[[1, 2], [3, 4]]\n", BYTE, 5)
+        self.verify(asset_text("hooks/test_range_writes/recursive_chain.prpl"), "", SMALL, 3)
+        self.verify(asset_text("hooks/test_range_writes/pack_spread_copy.prpl"), "[1]\n[2]\n")
+        self.verify(asset_text("hooks/test_range_writes/nested_list_negative_index.prpl"), "[[1, 2], [3, 4]]\n", BYTE, 5)
 
     def test_bounds_before_range(self):
         for ty, initial, target in (("u8[]", "[1]", "a[2]"), ("u8[][]", "[[1]]", "a[0][2]")):
@@ -111,24 +74,12 @@ a[-1][-1] = n
     def test_fallback_and_projections(self):
         self.verify("let n: any = [300]\nlet mut a = [300] as u8[] or n\nprint(a)\n",
                     "", BYTE, 2)
-        self.verify("""let a: u8[][] = [[1],[2,3]]
-let mut [b,...rest] = a
-defer print(b)
-let n: any = 300
-b[0] = n
-print(rest)
-""", "[1]\n", BYTE, 5)
+        self.verify(asset_text("hooks/test_range_writes/fallback_list_destructure.prpl"), "[1]\n", BYTE, 5)
         first = "type Wrap = { xs: u8[] }\nlet a: Wrap = {xs:[1]}\n"
         for bind, place in (("let mut {xs} = a", "xs"), ("let mut b = {...a}", "b.xs")):
             self.verify(first + f"{bind}\ndefer print({place})\nlet n: any = 300\n{place}[0] = n\n",
                         "[1]\n", BYTE, 6)
-        self.verify("""let a: u8[] = [1]
-let b: u8[] = [2]
-let mut x = a.len == 1 ? a : b
-defer print(x)
-let n: any = 300
-x[0] = n
-""", "[1]\n", BYTE, 6)
+        self.verify(asset_text("hooks/test_range_writes/fallback_ternary_projection.prpl"), "[1]\n", BYTE, 6)
 
     def test_range_requires_the_right_primitive(self):
         for ty, value in (("int(0,5)", "`2`"), ("text(1,2)", "2"), ("float(0.0,1.0)", "2")):
@@ -144,38 +95,18 @@ x[0] = n
                     "[1]\n", BYTE, 5)
 
     def test_loop_bindings(self):
+        template = asset_text("hooks/test_range_writes/loop_bindings_pack.prpl")
         for cap in ("", " cap 2"):
-            self.verify("""type Pack = { ns: u8[] }
-let a: Pack[] = [{ns:[1]}]
-let v:any=256
-let res = for p in a""" + cap + """ {
-    let mut t = p.ns
-    t[0] = v
-    yield t
-}
-print(res)
-""", "", BYTE, 6)
-        self.verify("""let xs: u8[][] = [[1],[2,3]]
-let mut [a,...rest] = xs
-let v:any = 256
-defer print(rest)
-rest[0][0] = v
-""", "[[2, 3]]\n", BYTE, 5)
+            self.verify(template.replace("__CAP__", cap), "", BYTE, 6)
+        self.verify(asset_text("hooks/test_range_writes/loop_bindings_rest.prpl"), "[[2, 3]]\n", BYTE, 5)
 
     def test_callback_parameters(self):
         self.verify("let v:any = [256]\nlet f = (p: u8[]) => p[0]\nprint(f(v))\n",
                     "", BYTE, 2)
         self.verify("let v:any=256\nlet x = [v].map((p:u8) => p)\nprint(x)\n", "", BYTE, 2)
+        template = asset_text("hooks/test_range_writes/callback_map_param.prpl")
         for param in ("(p: u8[])", "p"):
-            self.verify("""let v:any=256
-let a:u8[][] = [[1]]
-let x = a.map(""" + param + """ => {
-    let mut t = p
-    t[0] = v
-    return t
-})
-print(x)
-""", "", BYTE, 5)
+            self.verify(template.replace("__PARAM__", param), "", BYTE, 5)
         self.verify("let f = (p:u8[]) => p[0]\nprint(f([255]))\n", "255\n")
         self.reject("let f = (p:u8[]) => p[0]\nprint(f([256]))\n", "E005:")
 
@@ -183,14 +114,7 @@ print(x)
         for result in ("for p in a {yield p}", "a.map(x => x)", "a.filter(x => true)", "[a[0]]"):
             self.verify("let n:any=256\nlet a:u8[][] = [[1]]\nlet b = " + result
                         + "\nlet mut t = b[0]\ndefer print(t)\nt[0] = n\n", "[1]\n", BYTE, 6)
-        self.verify("""type Pack = { ns: u8[] }
-let a: Pack = {ns:[1]}
-let v:any=[256]
-let b = [a]
-let mut t = b[0]
-defer print(t.ns)
-t.ns = v
-""", "[1]\n", BYTE, 7)
+        self.verify(asset_text("hooks/test_range_writes/copying_structured_pack.prpl"), "[1]\n", BYTE, 7)
 
     def test_index_slice_and_pipeline_projections(self):
         for start, projection in (("type Pack = { ns: u8[] }\nlet a: Pack = {ns:[1]}", "a[`ns`]"),
@@ -218,41 +142,12 @@ t.ns = v
     def test_parameter_defaults_and_branch_returns(self):
         self.verify("fn f(a: any, b:u8[] = a):int { return b.len }\nprint(f([256]))\n",
                     "", BYTE, 1)
-        self.verify("""fn f(a: any, b?:u8[]):int {
-    if b == null {return 1}
-    return b.len
-}
-let raw:any = [256]
-print(f(raw))
-print(f(raw,raw))
-""", "1\n", BYTE, 1)
-        self.verify("""fn f(a:any):u8[] {
-    if a == null {return [1]} else {
-        return a
-    }
-}
-print(f([256]))
-""", "", BYTE, 3)
+        self.verify(asset_text("hooks/test_range_writes/optional_param_range.prpl"), "1\n", BYTE, 1)
+        self.verify(asset_text("hooks/test_range_writes/branch_return_range.prpl"), "", BYTE, 3)
 
     def test_generator_bounds_follow_demand(self):
-        self.verify("""fn f(a:any):yield u8[] {
-    defer print(`cleanup`)
-    yield [1]
-    yield a
-}
-let xs = f([256])
-print(collect(take(xs,1)))
-print(collect(xs))
-""", "cleanup\n[[1]]\ncleanup\n", BYTE, 4)
-        self.verify("""fn f(a:any): yield u8 {
-    let ys = for i in 0..3 { yield 1000+i }
-    print(ys)
-    for i in 0..3 {
-        if i == 2 { yield a } else { yield 1 }
-    }
-}
-print(collect(f(256)))
-""", "[1000, 1001, 1002]\n", BYTE, 5)
+        self.verify(asset_text("hooks/test_range_writes/generator_bounds_list.prpl"), "cleanup\n[[1]]\ncleanup\n", BYTE, 4)
+        self.verify(asset_text("hooks/test_range_writes/generator_bounds_scalar.prpl"), "[1000, 1001, 1002]\n", BYTE, 5)
 
     def test_providers_and_sanitizers(self):
         error = BYTE + " (line 5)\n"

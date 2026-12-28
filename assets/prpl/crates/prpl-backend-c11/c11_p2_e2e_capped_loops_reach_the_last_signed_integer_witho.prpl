@@ -1,0 +1,9 @@
+
+fn identity(value: int): int { return value }
+let ordered = for i in 9223372036854775805..9223372036854775807 cap 4 {
+    let n = identity(i)
+    yield n
+}
+let concurrent = for i in 9223372036854775805..9223372036854775807 cap 4 { yield identity(i) }
+print(ordered)
+print(concurrent)

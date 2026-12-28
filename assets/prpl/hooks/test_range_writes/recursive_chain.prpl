@@ -1,0 +1,4 @@
+type Chain = { n: int(0,5), next: Chain? }
+let raw: any = {n: 1, next: {n: 6, next: null}}
+let one: Chain = raw
+print(one.n)

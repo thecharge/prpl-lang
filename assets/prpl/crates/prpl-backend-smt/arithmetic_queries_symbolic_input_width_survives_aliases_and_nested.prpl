@@ -1,0 +1,11 @@
+type Byte = u8
+type Row = { count: int(2, 4), deltas: i16[2], code: Byte }
+prove `row` {
+    let r: Row = any()
+    let x: u32 = any()
+    let r__count: int = any()
+    assume(r__count == 6)
+    assert(r.count >= 2 && r.count <= 4 && r.code <= 255)
+    assert(r.deltas[0] >= -32768 && r.deltas[1] <= 32767)
+    assert(x <= 4294967295 && x >= 0)
+}

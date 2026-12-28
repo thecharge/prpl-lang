@@ -6,33 +6,11 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
 from test_gateway_lifecycle import ASSET, address, backend, connect, free_port
 
 CLI = Path(sys.argv.pop(1)).resolve()
-PROGRAM = """use `std/http`
-
-@get(`/assets/*`)
-fn read_asset(req: record): record {
-    let source = http.fetch(`http://BACKEND{req.path}`, { response_base64: true }) or return http.json(502, {})
-    return { status: 200, body_base64: source.body, content_type: `application/octet-stream` }
-}
-
-@get(`/bad`)
-fn bad(req: record): record {
-    return { status: 200, body_base64: `/w==!`, body: `wrong` }
-}
-
-@get(`/short`)
-fn short(req: record): record {
-    return { status: 200, body_base64: `AP8=`, content_type: `image/test` }
-}
-
-fn main(args: text[]) {
-    let listen = args.get(0) or exit `missing port`
-    let served = http.serve(listen, http.app(), 6) or exit `server`
-    print(served)
-}
-"""
+PROGRAM = asset_text("hooks/test_http_binary/server.prpl")
 CASES = (
     ("/assets/bytes", 200, ASSET),
     ("/assets/chunked", 200, ASSET),

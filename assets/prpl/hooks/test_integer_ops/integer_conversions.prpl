@@ -1,0 +1,8 @@
+type Word = u64
+let high: Word = 0x8000000000000000
+let one: u128 = 1
+let huge = one << 96
+let n = -1
+print(high >> 63, (0xffffffffffffffff as Word) or 2)
+print(256 as u8 or 5, n as Word or 6, huge as u64 or 7)
+print((`255` as u8) or 0, (255 as i8) or 3)

@@ -1,0 +1,10 @@
+fn bad(i: int): int {
+    let name = `item{i}`
+    let mut x = 1
+    defer print(`first {name} {x}`)
+    defer print(`second`)
+    x = 42
+    let xs = [1]
+    return xs[i]
+}
+print(bad(2))

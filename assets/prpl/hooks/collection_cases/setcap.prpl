@@ -1,0 +1,6 @@
+use `std/set`
+let mut s = set.new()
+for i in 0..256 { s = set.add(s, i) }
+let retained = for j in 0..8 cap 3 { yield s }
+s = set.add(s, 256)
+print(set.len(s), set.len(retained[0]), set.len(retained[7]), set.has(retained[0], 256))

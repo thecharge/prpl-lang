@@ -1,0 +1,4 @@
+
+let a = for i in 0..20001 { yield i % 251 - 125 }
+let b = for i in 0..20001 { yield i % 241 - 120 }
+print(dot_i8(a, b))

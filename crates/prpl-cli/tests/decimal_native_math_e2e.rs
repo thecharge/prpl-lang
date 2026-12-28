@@ -31,15 +31,10 @@ fn run_prpl(source: &str, mode: &[&str]) -> String {
 
 #[test]
 fn decimal_totals_survive_their_memory_limit() {
-    let program = r"use `std/mem`
-fn invoice(price: decimal): record {
-    return mem.limit(4<MB>) {
-        return { total: price + 0.50d }
-    } or { total: 0d }
-}
-let first = invoice(100d)
-let next = invoice(2d)
-print(`{first.total},{next.total}`)";
+    let program = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/decimal_native_math_e2e_decimal_totals_survive_their_memory_limit.prpl"
+    ));
     for mode in [
         &["--level", "2", "--vm"][..],
         &["--level", "2", "--mem-engine", "tree"],
@@ -78,10 +73,10 @@ fn decimal_faults_distinguish_overflow_from_zero_and_recover() {
             assert!(error.contains(fault), "{mode:?} {expr}: {error}");
             assert!(out.stdout.is_empty());
         }
-        let valid = r"use `std/decimal`
-let rounded = decimal.round(`12345678901234567890123456789012345678`, 2) or exit
-let quotient = 10d / 4
-print(`{rounded},{quotient}`)";
+        let valid = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-cli/decimal_native_math_e2e_decimal_faults_distinguish_overflow_from_zero_an.prpl"
+        ));
         assert_eq!(
             run_prpl(valid, mode),
             "12345678901234567890123456789012345678.00,2.5\n"
@@ -91,40 +86,10 @@ print(`{rounded},{quotient}`)";
 
 #[test]
 fn native_decimal_literals_casts_and_math_match_across_vm_c11_llvm_and_embedded() {
-    let program = r"
-fn total_invoice(price: decimal, qty: int, tax: decimal): decimal {
-    return (price * qty) * (1 + tax)
-}
-
-fn quad(a: decimal, b: decimal): decimal {
-    return a + b^2
-}
-
-fn main() {
-    let exact = 0.10d + 0.20d
-    let eq_ok = exact == 0.3d
-    let inv = total_invoice(19.99d, 3, 0.08d)
-    let q = quad(1.5d, 2.5d)
-    let neg_val = -inv
-    let half = 10d / 4
-    let cast_ok = decimal(`123.45`) + 10
-    let validated = `99.95` as decimal or 0d
-    let bad_recovered = `not-a-dec` as decimal or -1d
-    let cmp_ok = 10d > 9 && 10d >= 10 && 10d < 10.5d
-    let is_dec = exact is decimal
-    print(`{exact},{eq_ok},{inv},{q},{neg_val},{half},{cast_ok},{validated},{bad_recovered},{cmp_ok},{is_dec}`)
-    let small = 0d + 0.000001
-    let precise = 1.2345678901234567 + 0d
-    let big = decimal(1000000000000000.0)
-    let neg = decimal(-0.000012345)
-    let different = 0.000001 != 0.000002d
-    let ordered = -0.000001d < 0.000001
-    print(`{small},{precise},{big},{neg},{different},{ordered}`)
-    let reciprocal = 2d ^ -2
-    let ordinary = 1d / 4
-    print(`{reciprocal},{ordinary}`)
-}
-";
+    let program = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/decimal_native_math_e2e_native_decimal_literals_casts_and_math_match_acr.prpl"
+    ));
 
     let expected = concat!(
         "0.30,true,64.7676,7.75,-64.7676,2.5,133.45,99.95,-1,true,true\n",

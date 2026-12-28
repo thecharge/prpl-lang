@@ -1,0 +1,13 @@
+let result = for i in 0..2 {
+    for j in 0..2 { yield i * 10 + j }
+}
+print(result)
+let empty = for i in 0..0 {
+    for j in [1, 2] { yield i + j }
+}
+print(empty)
+let pairs = for i in [3, 5] {
+    let own = for k in 0..2 { yield i + k }
+    for x in own { yield x * 2 }
+}
+print(pairs)

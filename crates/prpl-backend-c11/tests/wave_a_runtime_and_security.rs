@@ -89,14 +89,10 @@ fn bit_patterns_are_defined_for_negative_operands() {
 
 #[test]
 fn task_14_1_scoped_arena_flat_rss_over_200k_iterations_asan_clean() {
-    let src = r"
-let mut total = 0
-for i in 0..200000 {
-    let row = { id: i, tag: `item-{i}`, nums: [i, i + 1, i + 2] }
-    total += row.id
-}
-print(total)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/wave_a_runtime_and_security_task_14_1_scoped_arena_flat_rss_over_200k_iterat.prpl"
+    ));
     let pir = lower_src(src);
     let c = emit_c11(&pir, None).expect("emit c11");
     assert!(
@@ -143,17 +139,10 @@ print(total)
 
 #[test]
 fn task_14_2_c11_defer_and_format_string_safety() {
-    let defer_src = r"
-fn calc(x: int): float {
-    defer print(`cleanup`)
-    if x < 0 {
-        return 1.5
-    }
-    return 2.5
-}
-print(calc(-3))
-print(calc(4))
-";
+    let defer_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/wave_a_runtime_and_security_task_14_2_c11_defer_and_format_string_safety.prpl"
+    ));
     let pir = lower_src(defer_src);
     let c = emit_c11(&pir, None).expect("emit defer c11");
     let dir = tempdir().expect("tempdir");
@@ -290,93 +279,10 @@ fn task_14_3_hardened_linux_sandbox_audit_arch_and_container_validation() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "42");
 }
 
-const PARITY_PRPL: &str = r#"
-use `std/html`
-use `std/text`
-use `std/stats`
-use `std/json`
-use `std/csv`
-use `std/board`
-use `std/queue`
-
-let xs = [3, 1, 4, 1, 5]
-print(xs.len)
-print(xs.is_empty)
-print(xs.first)
-print(xs.last)
-print(xs.get(-1))
-print(xs.slice(1, 4))
-print(xs.drop(2))
-print(xs.chunk(2))
-print([[1, 2], [3]].flatten())
-print(xs.push(9))
-print(xs.concat([8, 7]))
-print(xs.min())
-print(xs.max())
-print(xs.find(x => x > 3))
-print(xs.some(x => x == 4))
-print(xs.every(x => x > 0))
-print([10, 20].zip([1, 2]))
-print([`a`, `b`].enumerate())
-
-let s = `Hello, PRPL!`
-print(s.len)
-print(s.byte_len)
-print(s.is_empty)
-print(s.starts_with(`Hel`))
-print(s.ends_with(`!`))
-print(s.replace(`PRPL`, `World`))
-print(s.slice(0, 5))
-print(`ab`.split(``))
-print(`ab`.chars())
-print(`Aé界🙂`.replace(``, `|`))
-print(`Aé界🙂`.split(``))
-print(`Aé界🙂`.chars())
-print(`Aé界🙂`.slice(1, 3))
-let highest = 9223372036854775807
-assert(len(highest..=highest) == 1, `inclusive maximum occurs once`)
-assert(len((highest - 1)..=highest) == 2, `both endpoints occur`)
-assert(len(highest..highest) == 0, `exclusive singleton is empty`)
-assert(len(highest..=(highest - 1)) == 0, `reversed range is empty`)
-print(`a\nb\n`.lines())
-print(`ha`.repeat(3))
-print(`abc`.reverse())
-
-print((-7).abs)
-print(3.min(5))
-print(3.max(5))
-print((-2.5).abs)
-print((2.7).floor)
-print((2.1).ceil)
-print((2.6).round)
-print((1.5).clamp(2.0, 3.0))
-print(true.to_int())
-print(false.to_text())
-print(text(42))
-print(is_ok(42))
-print(is_err(42))
-
-let r = { a: 1, b: 2 }
-print(r.keys)
-print(r.values)
-print(r.entries())
-
-print(html.escape(`<a href="x">'&'</a>`))
-print(text.replace(text.trim(`  hi prpl  `), `prpl`, `c11`))
-print(text.join([`x`, `y`], `-`))
-print(stats.mean([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]))
-print(stats.median([1.0, 9.0, 3.0, 5.0]))
-print(stats.variance([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]))
-print(stats.stddev([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]))
-print(json.parse(`[1, 2, 3]`))
-print(csv.parse(`a,b\n1,2`))
-
-let b: Board<int> = board.open(`demo`)
-board.put(b, `x`, 7)
-board.put(b, `y`, 9)
-print(board.get(b, `x`))
-print(board.get(b, `y`))
-"#;
+const PARITY_PRPL: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/prpl/crates/prpl-backend-c11/wave_a_runtime_and_security_parity_prpl.prpl"
+));
 
 #[test]
 fn task_14_9_differential_vm_vs_c11_methods_and_stdlib_parity() {

@@ -1,0 +1,50 @@
+
+use `std/bits`
+use `std/sort`
+use `std/search`
+
+fn fast_loop(): int {
+    let mut xs = fill(64, 0)
+    let mut total = 0
+    for i in 0..64 {
+        xs[i] = i + 1
+        let r = i % 16
+        let q = div(i, 4)
+        let m = bits.and(i, 63)
+        total += xs[i] + xs[r] + xs[q] + xs[m]
+    }
+    return total
+}
+
+fn direct_float(fs: float[], key: float): int {
+    let a = sort.radix(fs)
+    let b = search.binary(a, key)
+    let l = search.lower_bound(a, key)
+    let u = search.upper_bound(a, key)
+    let i = search.interp(a, key)
+    return 1000 * b + 100 * l + 10 * u + i
+}
+
+fn float_algos(fs: float[]): float {
+    let a = sort.radix(fs)
+    let b = sort.radix_parallel(fs)
+    let c = sort.unstable(fs)
+    let d = sort.stable(fs)
+    let idx = sort.argsort(fs)
+    let k = sort.nth(fs, 1)
+    let top = sort.topk(fs, 2)
+    let ok = sort.is_sorted(a)
+    let p1 = search.binary(a, 2.0)
+    let p2 = search.lower_bound(a, 2.0)
+    let p3 = search.upper_bound(a, 2.0)
+    let p4 = search.interp(a, 2.0)
+    if ok { return k + top[0] + float(b.len + c.len + d.len + idx.len + p1 + p2 + p3 + p4) }
+    return 0.0
+}
+
+fn main() {
+    print(fast_loop())
+    print(float_algos([3.0, 1.0, 2.0]))
+    print(direct_float([3.0, 1.0, 2.0, 2.0], 2.0))
+    print(direct_float([3.0, 1.0, 2.0, 2.0], 4.0))
+}

@@ -4,51 +4,10 @@ use super::{PirExpr, Ty, UTy, algo};
 use std::collections::BTreeMap;
 
 fn unboxed_src() -> &'static str {
-    r"
-use `std/sort`
-use `std/search`
-use `std/text`
-
-fn helper(x: int): int { return x + 1 }
-
-fn unboxed_all(n: int, xi: int[], xf: float[], s: text): int {
-    let mut acc = 0
-    let a = fill(4, 0)
-    let b = fill(n, 0)
-    for i in 0..4 { acc = acc + a[i] + (i % 2) }
-    for j in 0..=3 { acc = acc + a[j] }
-    for k in 0..n { acc = acc + b[k] }
-    let si1 = sort.radix(xi)
-    let si2 = sort.radix_parallel(xi)
-    let si3 = sort.unstable(xi)
-    let si4 = sort.stable(xi)
-    let si5 = sort.argsort(xi)
-    let nth_i = sort.nth(xi, 0)
-    let top_i = sort.topk(xi, 1)
-    let ok_i = sort.is_sorted(si1)
-    let sf1 = sort.radix(xf)
-    let sf2 = sort.radix_parallel(xf)
-    let ok_f = sort.is_sorted(sf1)
-    let p1 = search.binary(si1, 1)
-    let p2 = search.lower_bound(si1, 1)
-    let p3 = search.upper_bound(si1, 1)
-    let p4 = search.interp(si1, 1)
-    let ey = search.eytzinger_build(si1)
-    let bt = search.btree_build(si1)
-    let p5 = search.eytzinger(ey, 1)
-    let p6 = search.btree(bt, 1)
-    let sub = text.slice(s, 0, 1)
-    let f1 = float(acc)
-    let f2 = sqrt(abs(f1))
-    let i1 = int(f2) + abs(-3)
-    let t0 = now_ns()
-    let len_sum = si2.len + si3.len + si4.len + si5.len + top_i.len + sf2.len + sub.len
-    if ok_i && ok_f && t0 >= 0 { return helper(i1 + nth_i + p1 + p2 + p3 + p4 + p5 + p6 + len_sum) }
-    return 0
-}
-
-print(unboxed_all(2, [2, 1], [2.0, 1.0], `ab`))
-"
+    include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha86_tests_unboxed_src.prpl"
+    ))
 }
 
 fn emit_src(src: &str) -> String {
@@ -249,11 +208,10 @@ fn unsigned_division_requires_a_nonnegative_dividend_and_positive_divisor() {
 // A text argument alone prevents splitting even when the body needs no text runtime.
 #[test]
 fn separate_unit_requires_an_independent_signature() {
-    let source = r"
-fn plain(n: int): int { return n }
-fn with_label(label: text, n: int): int { return n }
-fn main() { print(plain(1), with_label(`a`, 2)) }
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha86_tests_separate_unit_requires_an_independent_signature.prpl"
+    ));
     let parsed = prpl_syntax::parse(source, "signature.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = prpl_check::check_program(&parsed.program, "signature.prpl");
@@ -267,18 +225,10 @@ fn main() { print(plain(1), with_label(`a`, 2)) }
 
 #[test]
 fn empty_range_cannot_prove_an_index_in_bounds() {
-    let c = emit_src(
-        r"
-fn read_first(n: int): int {
-    let a = fill(4, n)
-    let mut acc = 0
-    for empty in 1..1 { acc = acc + a[empty] }
-    for single in 1..=1 { acc = acc + a[single] }
-    return acc
-}
-print(read_first(3))
-",
-    );
+    let c = emit_src(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha86_tests_empty_range_cannot_prove_an_index_in_bounds.prpl"
+    )));
     assert!(c.contains("prpl_ud_a[prpl_uv_single]"));
     assert!(
         c.lines()
@@ -305,16 +255,10 @@ fn check_method_call_returns_none_when_argument_cannot_unbox() {
 
 #[test]
 fn compound_updates_keep_overflow_and_unknown_index_checks() {
-    let c = emit_src(
-        r"
-fn counter(j: int): int {
-    let mut xs = fill(8, 0)
-    for i in 0..8 { xs[i] += i }
-    xs[j] -= 1
-    return xs[0]
-}
-fn main() { print(counter(0)) }",
-    );
+    let c = emit_src(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha86_tests_compound_updates_keep_overflow_and_unknown_index.prpl"
+    )));
     assert!(c.contains("prpl_ud_xs[prpl_uv_i] = prpl_add_i64("));
     assert!(c.contains("pv_resolve_idx(prpl_uv_j, prpl_uv_xs.len,"));
     assert!(c.contains("prpl_ud_xs[at] = prpl_sub_i64("));
@@ -322,16 +266,10 @@ fn main() { print(counter(0)) }",
 
 #[test]
 fn float_updates_keep_fractional_values_and_resolve_constant_subscripts_once() {
-    let c = emit_src(
-        r"
-fn counter(j: int): float {
-    let mut xs = fill(8, 0.25)
-    for i in 0..8 { xs[i] += 0.5 }
-    xs[3] -= 0.25
-    return xs[j]
-}
-fn main() { print(counter(3)) }",
-    );
+    let c = emit_src(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha86_tests_float_updates_keep_fractional_values_and_resolve.prpl"
+    )));
     assert!(c.contains("prpl_uv_xs.data[prpl_uv_i] += 0.5;"));
     assert_eq!(
         c.matches("pv_resolve_idx(INT64_C(3), prpl_uv_xs.len,")

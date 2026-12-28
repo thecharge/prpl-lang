@@ -1,0 +1,16 @@
+
+type Reading = { label: text }
+fn select(rows: Reading[]): yield text {
+    for row in rows {
+        if row.label != `` { yield row.label }
+    }
+}
+fn flatten(rows: Reading[]): yield text {
+    for label in select(rows) {
+        for letter in label { yield letter }
+    }
+}
+fn main() {
+    let rows: Reading[] = [{ label: `a` }, { label: `` }, { label: `βc` }]
+    for letter in flatten(rows) { print(letter) }
+}

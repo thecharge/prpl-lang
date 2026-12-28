@@ -9,17 +9,10 @@ use prpl_syntax::parse;
 
 #[test]
 fn decorator_evaluator_expands_retry_trace_enforces_e021_and_bounds() {
-    let src = r"@idempotent
-@retry(3)
-@trace
-export fn fetch(x: int): int {
-    return x + 1
-}
-@retry(2)
-fn unsafe_retry(x: int): int {
-    return x
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/expand_all_decorator_evaluator_expands_retry_trace_enforces.prpl"
+    ));
     let prog = parse(src, "dec.prpl").program;
     let res = expand_decorators(&prog, DecoratorBudget::default(), "dec.prpl");
     assert_eq!(res.expanded_count, 2);
@@ -72,12 +65,10 @@ fn unsafe_retry(x: int): int {
 
 #[test]
 fn monomorphizer_specializes_generic_functions_types_and_checks_arity() {
-    let src = r"type Box<T> = { value: T }
-type VecN<T, N: int> = T[N]
-fn identity<T>(x: T): T {
-    return x
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/expand_all_monomorphizer_specializes_generic_functions_type.prpl"
+    ));
     let prog = parse(src, "mono.prpl").program;
     let keys = vec![
         InstantiationKey {
@@ -133,26 +124,10 @@ fn identity<T>(x: T): T {
 
 #[test]
 fn tree_shaker_prunes_unreachable_items_and_respects_keep_tests() {
-    let src = r"type UsedType = { x: int }
-type DeadType = { y: text }
-fn helper(u: UsedType): int {
-    return u.x
-}
-fn dead_fn(): int {
-    return 99
-}
-export fn api(u: UsedType): int {
-    return helper(u)
-}
-fn test_helper(): int {
-    return 7
-}
-fn table_rows(): int[] { return [7] }
-test `table entry` for row in table_rows() { assert(row == 7, `entry`) }
-test `uses test_helper` {
-    assert(test_helper() == 7, `ok`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/expand_all_tree_shaker_prunes_unreachable_items_and_respect.prpl"
+    ));
     let ast_prog = parse(src, "shake.prpl").program;
 
     let prod = shake_program(&ast_prog, false);
@@ -173,11 +148,10 @@ test `uses test_helper` {
 
 #[test]
 fn monomorphizer_and_shaker_cover_complex_types_expressions_and_limits() {
-    let m_src = r"type Wrap<T> = { a: T[], b: T?, c: T | text, d: T & Base, e: Box<T> }
-fn id<T>(x: T): T or Err {
-    return x
-}
-";
+    let m_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/expand_all_monomorphizer_and_shaker_cover_complex_types_exp.prpl"
+    ));
     let m_prog = parse(m_src, "m2.prpl").program;
     let ok = monomorphize_program(
         &m_prog,
@@ -216,38 +190,10 @@ fn id<T>(x: T): T or Err {
     assert!(overflow.diags.iter().any(|d| d.code == "E017"));
 
     // Tree shaker traversing extern, enum, prove, if/else-if/else, for, lambda, list, pipe, as, defer, yield, exit.
-    let s_src = r"type TUsed = int | text
-type TUnused = int
-enum EUsed { One(TUsed) }
-extern fn c_used(x: int): int
-fn f_used(x: int): yield int {
-    let mut v: TUsed = x
-    v = c_used(x)
-    if x > 0 {
-        let f = (a: int) => a + 1
-        let g = (a: int) => { return a }
-        let xs = [f(1), g(2)] |> len()
-        yield xs
-    } else if x == 0 {
-        defer print(`d {v}`)
-        for x < 0 {
-            exit `e`
-        }
-    } else {
-        for i in 0..2 {
-            let y = i as TUsed
-            print(`{y}`)
-        }
-    }
-    return 0
-}
-fn main() {
-    let _ = f_used(1)
-}
-prove `p` {
-    let _ = EUsed
-}
-";
+    let s_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/expand_all_id.prpl"
+    ));
     let s_prog = parse(s_src, "s2.prpl").program;
     let kept_all = shake_program(&s_prog, true);
     assert!(kept_all.kept.contains("main"));
@@ -364,32 +310,10 @@ fn mono_exact_field_assertions() {
 
 #[test]
 fn shake_unique_reachability_edges() {
-    let sh_src = r"type TExt = int
-type TSub = int
-type TEnumSub = int
-type TAs = int
-extern fn ext_f(x: TExt): int
-export type PubT = TSub
-export enum PubE { V(TEnumSub) }
-export let pub_c = ext_f(1)
-fn f_top(): int { return 1 }
-fn f_if(): int { return 1 }
-fn f_str(): int { return 1 }
-fn f_or(): int { return 1 }
-fn f_for(): int { return 1 }
-fn f_lam(): int { return 1 }
-fn f_list(): int { return 1 }
-fn main() {
-    if true { let _ = f_if() }
-    print(`{f_str()}`)
-    let _ = (f_or() or 0) as TAs
-    for i in 0..1 { let _ = f_for() }
-    let g = () => f_lam()
-    let xs = [f_list()]
-    print(`{g} {xs}`)
-}
-let _ = f_top()
-";
+    let sh_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/expand_all_shake_unique_reachability_edges.prpl"
+    ));
     let sh = shake_program(&parse(sh_src, "sh.prpl").program, false);
     for sym in [
         "TExt", "TSub", "TEnumSub", "TAs", "ext_f", "f_top", "f_if", "f_str", "f_or", "f_for",
@@ -429,12 +353,10 @@ fn retry_expansion_avoids_existing_declarations_and_is_idempotent() {
 
 #[test]
 fn validate_rebinds_parsed_body_for_route_handler() {
-    let src = r"
-type NewUser = { name: text }
-@post(`/users`)
-@validate(NewUser)
-fn create_user(req: record): record { return req }
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/expand_all_validate_rebinds_parsed_body_for_route_handler.prpl"
+    ));
     let parsed = parse(src, "val_body.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let expanded = expand_decorators(&parsed.program, DecoratorBudget::default(), "val_body.prpl");
@@ -446,16 +368,10 @@ fn create_user(req: record): record { return req }
 
 #[test]
 fn custom_retry_decorator_allows_mut_inside_returned_lambda() {
-    let src = r"
-@decorator
-fn retry_custom(f: fn(int): int): fn(int): int {
-    return (x) => {
-        let mut attempts = 0
-        attempts = attempts + 1
-        return f(x) + attempts
-    }
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/expand_all_custom_retry_decorator_allows_mut_inside_returne.prpl"
+    ));
     let parsed = parse(src, "retry_dec.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let expanded = expand_decorators(
@@ -472,12 +388,10 @@ fn retry_custom(f: fn(int): int): fn(int): int {
 
 #[test]
 fn custom_decorator_collection_distinguishes_local_exported_and_plain_fns() {
-    let local_src = r"
-@decorator
-fn retry(f: fn(int): int): fn(int): int { return f }
-@retry
-fn a(x: int): int { return x }
-";
+    let local_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/expand_all_custom_decorator_collection_distinguishes_local_.prpl"
+    ));
     let local_p = parse(local_src, "local_dec.prpl");
     assert!(local_p.diags.is_empty(), "{:?}", local_p.diags);
     let local_exp = expand_decorators(
@@ -491,12 +405,10 @@ fn a(x: int): int { return x }
         local_exp.diags
     );
 
-    let export_src = r"
-@decorator
-export fn retry(f: fn(int): int): fn(int): int { return f }
-@retry
-fn b(x: int): int { return x }
-";
+    let export_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/expand_all_a.prpl"
+    ));
     let export_p = parse(export_src, "export_dec.prpl");
     assert!(export_p.diags.is_empty(), "{:?}", export_p.diags);
     let export_exp = expand_decorators(
@@ -510,12 +422,10 @@ fn b(x: int): int { return x }
         export_exp.diags
     );
 
-    let plain_src = r"
-@idempotent
-fn retry(x: int): int { return x }
-@retry(2)
-fn c(x: int): int { return x }
-";
+    let plain_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/expand_all_b.prpl"
+    ));
     let plain_p = parse(plain_src, "plain_dec.prpl");
     assert!(plain_p.diags.is_empty(), "{:?}", plain_p.diags);
     let plain_exp = expand_decorators(

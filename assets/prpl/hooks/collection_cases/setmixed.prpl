@@ -1,0 +1,17 @@
+use `std/set`
+let mut s: any[] = []
+s = set.add(s, 1)
+s = set.add(s, `1`)
+s = set.add(s, true)
+s = set.add(s, `true`)
+s = set.add(s, 1.0)
+s = set.add(s, -0.0)
+s = set.add(s, 0.0)
+s = set.add(s, null)
+s = set.add(s, true)
+s = set.add(s, { x: 7 })
+s = set.add(s, { x: 7 })
+s = set.add(s, [1, 2])
+s = set.add(s, [1, 2])
+print(s, set.len(s))
+print(set.has(s, 0), set.has(s, 0.0), set.has(s, 1.0))

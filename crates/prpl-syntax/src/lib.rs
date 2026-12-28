@@ -187,45 +187,10 @@ mod tests {
         }
 
         // Exercise Level 2/3 grammar forms (enum, extern, prove, defer, yield, cap, closures, pipes, record/list, is, or).
-        let rich = r"
-use `std/math`
-export type Alias = int | text
-export enum Color {
-    Red
-    Rgb(int, int, int)
-}
-extern fn c_abs(x: int): int
-prove `nonneg` {
-    let x: int = any()
-    assert(x * x >= 0)
-}
-fn demo(xs: int[]): int {
-    defer print(`done`)
-    let f = (a: int) => a + 1
-    let mut sum = 0
-    let [p, q] = [1, 2]
-    let m = { k: p + q }
-    let v = xs[0] or 0
-    if v is int {
-        sum += f(v)
-    } else if v == 0 {
-        skip
-    } else {
-        stop
-    }
-    for i in 0..3 cap 2 {
-        yield i
-    }
-    for sum < 10 {
-        sum += 1
-    }
-    for {
-        stop
-    }
-    let piped = xs |> len()
-    return sum + piped + m.k
-}
-";
+        let rich = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-syntax/lib_parser_handles_syntax_errors_and_all_level_const.prpl"
+        ));
         let out = parse(rich, "rich.prpl");
         assert!(out.diags.is_empty(), "diags: {:?}", out.diags);
         assert_eq!(out.cst.text().to_string(), rich);
@@ -460,11 +425,10 @@ fn demo(xs: int[]): int {
     #[test]
     fn parser_ast_verifies_string_interpolations() {
         use ast::{Expr, Item, Stmt, StrPart};
-        let src = r#"fn exprs() {
-    let s = `a\nb\tc\r\0" { { k: 1 }.k } end`
-    let empty = ``
-}
-"#;
+        let src = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-syntax/lib_parser_ast_verifies_string_interpolations.prpl"
+        ));
         let out = parse(src, "interp.prpl");
         assert!(out.diags.is_empty(), "diags: {:?}", out.diags);
         let Item::FnDecl(f) = &out.program.items[0] else {
@@ -534,12 +498,10 @@ fn demo(xs: int[]): int {
     #[test]
     fn parser_ast_verifies_slices_and_patterns() {
         use ast::{Expr, IndexItem, Item, Pattern, Stmt};
-        let src = r"fn pats(xs: int[]) {
-    let sl = xs[1:3]
-    let [p = 1, ...rest] = xs
-    let { k: v = 2, ...more } = { k: 1, ...rest }
-}
-";
+        let src = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-syntax/lib_parser_ast_verifies_slices_and_patterns.prpl"
+        ));
         let out = parse(src, "pats.prpl");
         assert!(out.diags.is_empty(), "diags: {:?}", out.diags);
         let Item::FnDecl(f) = &out.program.items[0] else {
@@ -580,17 +542,10 @@ fn demo(xs: int[]): int {
                 _ => panic!("expected let or"),
             }
         }
-        let src = r"fn flow(xs: int[]) {
-    let r1 = xs[0] or return
-    let r2 = xs[0] or return 1
-    let r3 = xs[0] or exit
-    let r4 = xs[0] or exit `boom`
-    for x in xs cap auto {
-        let r5 = xs[0] or skip
-        let r6 = xs[0] or stop
-    }
-}
-";
+        let src = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-syntax/lib_action.prpl"
+        ));
         let out = parse(src, "flow.prpl");
         assert!(out.diags.is_empty(), "diags: {:?}", out.diags);
         let Item::FnDecl(f) = &out.program.items[0] else {
@@ -673,14 +628,10 @@ fn demo(xs: int[]): int {
         );
 
         // Unified `..` and `..=` slices and ranges + trailing-block `mem.limit`
-        let ok_src = r"let a = arr[1..3]
-let b = arr[1..=3]
-let c = arr[..=2]
-let d = arr[1..]
-let r = mem.limit(14<MB>) {
-    return 1..=5
-}
-";
+        let ok_src = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-syntax/lib_task_17_1_raw_strings_and_slices.prpl"
+        ));
         let ok_out = parse(ok_src, "ok.prpl");
         assert!(ok_out.diags.is_empty(), "diags: {:?}", ok_out.diags);
     }

@@ -1,0 +1,9 @@
+use `std/mem`
+fn budget(value: text): int {
+    return mem.limit(value, () => len(fill(20, 1))) or -1
+}
+print(budget(`1B`))
+print(budget(`1bogus`))
+print(budget(`18446744073709551616B`))
+print(budget(`18014398509481984KiB`))
+print(budget(` 1_024 B `))

@@ -1,0 +1,4 @@
+fn scalar(x: float): float { return x }
+fn consume(x: float<m>): int { return 1 }
+fn produce(): float<m> { return 1.0<m> }
+fn distance(x: float<m>): float<m> { return x }

@@ -1,0 +1,9 @@
+type Counters = { [k: text]: int }
+fn replace(mut alias: Counters) { alias = {} }
+fn get(mut row: Counters, key: text): int {
+    if row[key] is null { return 0 }
+    return row[key]
+}
+let mut counts: Counters = { retries: 5 }
+print(get(counts, `retries`))
+print(get(counts, `missing`))

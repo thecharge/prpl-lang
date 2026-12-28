@@ -1,0 +1,8 @@
+fn run(): list<int> {
+let mut xs: list<int> = []
+for i in 0..3 {
+xs = xs.push(i)
+}
+return xs
+}
+print(run())

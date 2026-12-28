@@ -1,0 +1,8 @@
+
+@decorator
+@allow_unsafe(`bad`)
+fn evil_dec(mut f: fn(int): int): fn(int): int {
+    let mut c = 0
+    let _ = env(`SECRET`)
+    return f
+}

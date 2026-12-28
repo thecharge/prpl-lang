@@ -1,0 +1,18 @@
+
+let k = 5
+let eq_f = 1 == 2
+let ne_f = 1 != 1
+let lt_f = 2 < 2
+let lt_f2 = 3 < 2
+let le_f = 3 <= 2
+let gt_f = 2 > 2
+let gt_f2 = 1 > 2
+let ge_f = 1 >= 2
+let ba_t = true && true
+let bo_f = false || false
+let beq_f = true == false
+let bne_f = false != false
+let keep_mul0 = k * 0
+let keep_add1 = k + 1
+let drop_sub0 = k - 0
+let drop_mul1 = k * 1

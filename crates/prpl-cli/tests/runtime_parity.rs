@@ -26,15 +26,10 @@ fn exit_evaluates_its_message_on_both_engines() {
 
 #[test]
 fn each_take_limits_its_own_stream_stage() {
-    let source = r"fn numbers(): yield int {
-    for n in 1..8 { yield n }
-}
-let limited = numbers() |> take(2) |> filter(x => x > 2) |> collect()
-let filtered = numbers() |> filter(x => x > 2) |> take(2) |> collect()
-print(limited)
-print(filtered)
-for x in numbers() |> take(2) { print(x) }
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/runtime_parity_each_take_limits_its_own_stream_stage.prpl"
+    ));
     let workspace = TempWorkspace::new("stream-stage-order");
     workspace.write_manifest(&prpl_test_support::ManifestBuilder::new("limits", "0.1.0").level(2));
     check_execution(&workspace, source, 0, "[]\n[3, 4]\n1\n2\n", "");
@@ -42,13 +37,10 @@ for x in numbers() |> take(2) { print(x) }
 
 #[test]
 fn integer_power_supports_the_full_nonnegative_exponent_range() {
-    let source = r"fn power(base: int, exp: int): int { return base ^ exp }
-print(power(-1, 9223372036854775807))
-print(power(-1, 4294967296))
-print(power(0, 4294967296))
-print(power(1, 9223372036854775807))
-print(power(-2, 63))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/runtime_parity_integer_power_supports_the_full_nonnegative_expo.prpl"
+    ));
     let workspace = TempWorkspace::new("power-boundaries");
     check_execution(
         &workspace,
@@ -61,16 +53,10 @@ print(power(-2, 63))
 
 #[test]
 fn dynamic_memory_budgets_handle_units_and_overflow() {
-    let source = r"use `std/mem`
-fn budget(value: text): int {
-    return mem.limit(value, () => len(fill(20, 1))) or -1
-}
-print(budget(`1B`))
-print(budget(`1bogus`))
-print(budget(`18446744073709551616B`))
-print(budget(`18014398509481984KiB`))
-print(budget(` 1_024 B `))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/runtime_parity_dynamic_memory_budgets_handle_units_and_overflow.prpl"
+    ));
     let workspace = TempWorkspace::new("dynamic-memory-budget");
     workspace.write_manifest(&prpl_test_support::ManifestBuilder::new("limits", "0.1.0").level(2));
     check_execution(&workspace, source, 0, "-1\n20\n20\n20\n20\n", "");
@@ -166,11 +152,7 @@ fn testing_directories_use_private_roots_and_recover_after_failure() {
     let binary = workspace.path().join("program");
     workspace.write_prpl(
         "main.prpl",
-        r"use `std/testing`
-let first_path = testing.tempdir() or exit `cannot create directory`
-print(first_path)
-print(testing.tempdir() or exit `cannot create directory`)
-",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-cli/runtime_parity_testing_directories_use_private_roots_and_recove.prpl")),
     );
     let build = Command::new(&cli)
         .current_dir(workspace.path())
@@ -223,14 +205,10 @@ fn file_handles_recover_after_missing_inputs_and_repeated_closes() {
             .level(3)
             .raw_section("[capabilities]\nfs = \"write\""),
     );
-    let source = r"print(is_err(open(`missing.txt`)))
-let original = create(`fresh.txt`) or exit `create failed`
-close(original)
-let current = open(`fresh.txt`) or exit `open failed`
-close(original)
-close(current)
-print(is_ok(open(`fresh.txt`)))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/runtime_parity_file_handles_recover_after_missing_inputs_and_re.prpl"
+    ));
     check_execution(&workspace, source, 0, "true\ntrue\n", "");
 }
 
@@ -297,13 +275,10 @@ fn builtin_constraints_respect_user_functions_and_recover() {
         "7\n8\n",
         "",
     );
-    let callback = r"fn size(): int {
-    let xs = filter([1], x => { return x > 0 })
-    return len(xs)
-}
-print(size())
-print(filter(`ab`, x => x == `a`))
-print(`ab` |> filter(x => x == `b`))";
+    let callback = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/runtime_parity_builtin_constraints_respect_user_functions_and_r.prpl"
+    ));
     check_execution(&work, callback, 0, "1\n[\"a\"]\n[\"b\"]\n", "");
     let source = "fn upper(x: int): int { return x + 1 }\nfn upper(x: text): int { return 12 }\nfn upper(x: int, y: int): int { return x + y }\nprint(upper(7))\nprint(upper(`test`))\nprint(2 |> upper(3))\n";
     check_execution(&work, source, 0, "8\n12\n5\n", "");
@@ -411,12 +386,9 @@ fn shadowed_intrinsics_retain_the_user_arity_and_body() {
 #[test]
 fn text_comparisons_preserve_order_and_short_circuit() {
     let workspace = TempWorkspace::new("text-comparison");
-    let source = r"
-fn sample(n: int): text { print(n)
-    return `word` }
-fn compare(enabled: bool): bool { return enabled && sample(1) == sample(2) }
-print(compare(false))
-print(compare(true))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/runtime_parity_text_comparisons_preserve_order_and_short_circui.prpl"
+    ));
     check_execution(&workspace, source, 0, "false\n1\n2\ntrue\n", "");
 }

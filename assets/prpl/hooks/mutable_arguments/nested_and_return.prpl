@@ -1,0 +1,10 @@
+type Row = { part: { n: int }, a: int[] }
+fn bump(mut r: Row): int {
+    r.part.n += 1
+    r.a[0] += 5
+    return r.part.n + r.a[0]
+}
+let mut row: Row = { part: { n: 1 }, a: [5, 6] }
+let other = row
+let sum = bump(row)
+print(sum, row.part.n, row.a[0], other.part.n, other.a[0])

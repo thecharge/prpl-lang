@@ -1,0 +1,6 @@
+let a: u8[] = [1]
+let b: u8[] = [2]
+let mut x = a.len == 1 ? a : b
+defer print(x)
+let n: any = 300
+x[0] = n

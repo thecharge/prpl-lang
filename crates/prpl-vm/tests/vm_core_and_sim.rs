@@ -13,15 +13,10 @@ fn run_src(src: &str) -> prpl_vm::VmOutcome {
 
 #[test]
 fn defer_unwinds_in_lifo_order_on_early_return() {
-    let src = r"
-fn work(): int {
-    defer print(`first`)
-    defer print(`second`)
-    print(`body`)
-    return 42
-}
-print(work())
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_core_and_sim_defer_unwinds_in_lifo_order_on_early_return.prpl"
+    ));
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "body\nsecond\nfirst\n42\n");
@@ -29,21 +24,10 @@ print(work())
 
 #[test]
 fn or_and_enum_is_destructuring_work() {
-    let src = r"
-enum Err {
-    Bad(text)
-}
-fn parse_num(raw: text): int or Err {
-    let n = raw as int or return Err.Bad(raw)
-    return n
-}
-let a = parse_num(`12`) or 0
-let b = parse_num(`nope`)
-print(a)
-if b is Err.Bad(val) {
-    print(`bad:{val}`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_core_and_sim_or_and_enum_is_destructuring_work.prpl"
+    ));
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "12\nbad:nope\n");
@@ -51,20 +35,10 @@ if b is Err.Bad(val) {
 
 #[test]
 fn cap_loop_preserves_input_order_and_ring_board_work() {
-    let src = r"
-let ys = for x in [1, 2, 3, 4] cap 2 {
-    yield x * 10
-}
-print(ys)
-let r = queue.ring(2)
-queue.push(r, 7)
-queue.push(r, 9)
-print(len(r))
-print(queue.pop(r) or 0)
-let b = board.open()
-board.set(b, `k`, `v`)
-print(board.get(b, `k`) or `none`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_core_and_sim_cap_loop_preserves_input_order_and_ring_board_wo.prpl"
+    ));
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "[10, 20, 30, 40]\n2\n7\nv\n");
@@ -72,18 +46,10 @@ print(board.get(b, `k`) or `none`)
 
 #[test]
 fn lazy_generator_stops_after_take_and_unwinds_defer() {
-    let src = r"
-fn naturals(): yield int {
-    defer print(`closed`)
-    let mut n = 1
-    for {
-        yield n
-        n += 1
-    }
-}
-let xs = naturals() |> filter(x => x % 2 == 0) |> map(x => x * 3) |> take(3) |> collect()
-print(xs)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_core_and_sim_lazy_generator_stops_after_take_and_unwinds_defe.prpl"
+    ));
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "closed\n[6, 12, 18]\n");
@@ -91,20 +57,10 @@ print(xs)
 
 #[test]
 fn as_validation_reports_field_paths_and_applies_defaults() {
-    let src = r"
-type User = {
-    name: text(1, 10)
-    age: int(0, 120)
-    city: text = `unknown`
-}
-let ok = { name: `Ada`, age: `36` } as User or exit `bad`
-print(`{ok.name}:{ok.age}:{ok.city}`)
-let bad = { name: `Ada`, age: 200 } as User
-print(is_ok(bad))
-print(bad.field)
-let rows = csv.parse(`name,age\nAda,36\n`) as User[] or exit `csv`
-print(len(rows))
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_core_and_sim_as_validation_reports_field_paths_and_applies_de.prpl"
+    ));
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "Ada:36:unknown\nfalse\nage\n1\n");
@@ -112,20 +68,10 @@ print(len(rows))
 
 #[test]
 fn mem_limit_catches_memory_error_and_probe_counts_steps_and_bytes() {
-    let src = r"
-let res = mem.limit(`32B`, () => {
-    let big = `0123456789012345678901234567890123456789`
-    return big
-})
-print(is_ok(res))
-print(probe.steps() > 0)
-// Only the budget string (16 + 3 bytes) survived preflight.
-print(probe.bytes())
-let recovered = mem.limit(`64B`, () => `0123456789012345678901234567890123456789`)
-print(is_ok(recovered))
-print(probe.bytes() >= 40)
-print(probe.bytes())
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_core_and_sim_mem_limit_catches_memory_error_and_probe_counts_.prpl"
+    ));
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     // Two budget strings and one successfully allocated 40-byte string.
@@ -280,22 +226,10 @@ fn fixed_server_in_the_vm_is_a_recoverable_native_only_error() {
 
 #[test]
 fn document_validation_distinguishes_empty_missing_null_and_union_members() {
-    let src = r"
-type Home = { city: text }
-type Mail = { email: text }
-type Contact = Home | Mail
-type Row = { label: text, count?: int, removed: null }
-let contact = { email: `hello` } as Contact or exit `expected mail`
-print(contact.email)
-let bad = { unrelated: 5 } as Contact
-if bad is ValidationError { print(bad.message) }
-let row = { label: ``, count: `42`, removed: null } as Row or exit `expected row`
-print(`/{row.label}/{row.count}`)
-let absent = { label: `ok`, removed: null } as Row or exit `optional count`
-print(absent.count)
-let wrong = { label: `ok`, removed: 3 } as Row
-if wrong is ValidationError { print(wrong.path) }
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_core_and_sim_document_validation_distinguishes_empty_missing_.prpl"
+    ));
     let out = run_src(src);
     assert_eq!(out.exit_code, 0, "{}", out.stderr);
     assert_eq!(

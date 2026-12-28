@@ -1,0 +1,9 @@
+fn glue(a: text, b: text): text { return a + b }
+fn chain(a: text, b: text): text { return a + `,` + b }
+print(glue(`zebra`, `apple`))
+print(chain(`α`, `β`))
+let mut a = glue(`a\0`, `β`)
+a += `0`
+print(a)
+print(a.len, a.byte_len, a == `a\0β0`)
+print(a[1] == `\0`, a[1..3] == `\0β`)

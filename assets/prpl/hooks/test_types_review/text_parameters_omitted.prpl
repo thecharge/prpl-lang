@@ -1,0 +1,6 @@
+type Label = text(1, 2)
+fn emit(t?: Label) { print(t or `missing`) }
+emit()
+emit(null)
+emit(`é`)
+emit(`bad`)

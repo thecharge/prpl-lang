@@ -1,0 +1,7 @@
+type Pack = { ns: u8[] }
+let a: Pack = {ns:[1]}
+let v:any=[256]
+let b = [a]
+let mut t = b[0]
+defer print(t.ns)
+t.ns = v

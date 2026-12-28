@@ -1,0 +1,14 @@
+fn g(k: int): int {
+    let name = `res{k}`
+    defer print(`closing {name}`)
+    for i in 0..5 {
+        defer print(`d{i}`)
+        if i == 1 { skip }
+        if i == 2 { stop }
+        print(`tick{i}`)
+    }
+    return k
+}
+print(g(4))
+let xs = [1]
+print(xs[2])

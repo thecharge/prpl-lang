@@ -1,0 +1,7 @@
+let top = 9223372036854775807
+let bottom = -9223372036854775807 - 1
+print(sum([top, -1, 1]))
+print([bottom, 1, -1].sum())
+let packed = for i in 0..4 { yield i }
+print(sum(packed))
+print(packed.sum())

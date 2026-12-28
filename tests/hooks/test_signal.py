@@ -10,6 +10,8 @@ import unittest
 import numpy as np
 from scipy import signal
 
+from prpl_assets import asset_text
+
 
 CLI = Path(sys.argv.pop(1)).resolve()
 FIXTURES = Path("tests/language").resolve()
@@ -93,11 +95,12 @@ class Signal(unittest.TestCase):
         self.compare(self.good("./main"))
 
     def test_repair(self):
+        probe_template = asset_text("hooks/test_signal/expr_probe_template.prpl")
         for engine in ENGINES:
             for code, expressions in ERRORS.items():
                 for expr in expressions:
                     with self.subTest(engine=engine, expr=expr):
-                        self.case.write_text("use `std/signal`\nuse `std/math`\nprint(" + expr + ")\n")
+                        self.case.write_text(probe_template.replace("__EXPR__", expr))
                         result = self.invoke(CLI, "run", "--level", "2", *engine, self.case)
                         self.assertRegex(result.stderr, code + ".*line 3")
                         self.assertEqual((result.returncode, result.stdout), (3 if code == "E005" else 2, ""))

@@ -1,0 +1,4 @@
+fn exprs() {
+    let s = `a\nb\tc\r\0" { { k: 1 }.k } end`
+    let empty = ``
+}

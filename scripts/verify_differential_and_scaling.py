@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
+ASSETS = ROOT / "assets/prpl/scripts"
 PRPL_BIN = Path(os.environ.get("PRPL_BIN", ROOT / "target/debug/prpl")).resolve()
 
 
@@ -32,18 +33,7 @@ def oracle_program() -> tuple[str, list[str]]:
             if b != 0:
                 expected.append(f"{trunc_div(a, b)} {trunc_rem(a, b)}")
     vals_lit = ", ".join(str(v) for v in vals)
-    src = f"""fn main() {{
-    let vals = [{vals_lit}]
-    for a in vals {{
-        for b in vals {{
-            print(a + b, a - b, a * b)
-            if b != 0 {{
-                print(div(a, b), a % b)
-            }}
-        }}
-    }}
-}}
-"""
+    src = (ASSETS / "integer_oracle.prpl").read_text(encoding="utf-8").replace("VALS_LIT", vals_lit)
     return src, expected
 
 
@@ -81,19 +71,7 @@ def measure_child_rss_kb(cmd: list[str]) -> tuple[str, int]:
 
 
 def check_rss_scaling(work: Path) -> None:
-    prog = """use `std/mem`
-fn nums(n: int): yield int {
-    for i in 0..n { yield i }
-}
-fn main() {
-    let total = mem.limit(64<KB>) {
-        let mut s = 0
-        for x in nums(N_VAL) { s += x }
-        return s
-    } or -1
-    print(total)
-}
-"""
+    prog = (ASSETS / "rss_scaling.prpl").read_text(encoding="utf-8")
     for n in (1_000, 50_000):
         expected = str(n * (n - 1) // 2)
         src_path = work / f"scale_{n}.prpl"

@@ -117,13 +117,10 @@ fn credential_fields_are_rejected_before_opening_a_checkpoint() {
     build(
         dir,
         "secret",
-        r"
-type Key = { api_key: text }
-@checkpoint
-fn state(): Key { return { api_key: `sentinel` } }
-let value = state()
-print(value.api_key)
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-cli/checkpoint_crash_credential_fields_are_rejected_before_opening_a_.prpl"
+        )),
     );
     let out = write(dir, "secret", None);
     assert!(!out.status.success());

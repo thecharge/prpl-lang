@@ -6,6 +6,8 @@ import re
 import sys
 import unittest
 
+from prpl_assets import asset_text
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import site_markdown as md
@@ -31,7 +33,7 @@ class Tables(unittest.TestCase):
         self.assertIn('href="./ide/', browser)
 
     def test_integer_highlighting(self):
-        code = "let xor = 5\nlet n = ~xor & 3 | (4 xor 5) << 1 >> 2 >>> 3\nprint(bits.xor(1, 2))"
+        code = asset_text("hooks/test_operator_tables/integer_highlighting.prpl")
         for renderer in (md, prpl_highlight):
             output = renderer.highlight_prpl(code)
             self.assertEqual(unescape(re.sub(r"</?span[^>]*>", "", output)), code)

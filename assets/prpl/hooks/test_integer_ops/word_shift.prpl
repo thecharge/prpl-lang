@@ -1,0 +1,10 @@
+fn mix(x: u256, y: i128): u256 {
+    let high = x << 255
+    let low = y >>> 127
+    return high | low
+}
+let unit: u64 = 1
+print(unit << 63, mix(1, -1))
+let big: i256 = 1
+let negative = big << 255
+print(negative, negative >> 255, negative >>> 255)

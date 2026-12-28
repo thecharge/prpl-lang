@@ -1,0 +1,4 @@
+type Row = { id: int, name: text }
+let data = read(`input.csv`)
+let rows = data as Row[]
+print(rows is ValidationError)

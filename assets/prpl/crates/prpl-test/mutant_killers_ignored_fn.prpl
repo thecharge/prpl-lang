@@ -1,0 +1,5 @@
+test `compute kills mutants` {
+    assert(compute(2, 4, true) == 9, `base`)
+    assert(compute(4, 2, false) == 0, `false branch`)
+    assert(ignored_fn(5) == 6, `ignored`)
+}

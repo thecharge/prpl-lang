@@ -1,0 +1,17 @@
+
+@pack
+type Pkt = {
+    tag: bool
+    seq: int
+}
+
+@align(16)
+type Vec2 = {
+    x: float
+    y: float
+}
+
+@allow_unsafe(`ffi`)
+extern fn ext_ping(v: int): int
+
+print(`ok`)

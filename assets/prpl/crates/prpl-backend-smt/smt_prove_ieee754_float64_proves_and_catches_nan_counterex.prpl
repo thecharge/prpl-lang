@@ -1,0 +1,27 @@
+
+use `std/math`
+
+fn half(x: float): float {
+    return x / 2.0
+}
+
+@bound(16)
+prove `finite float halving preserves order` {
+    let x: float = any()
+    assume(x >= 0.0 && x <= 100.0)
+    assert(half(x) >= 0.0 && half(x) <= x)
+    assert(math.abs(-x) == x)
+}
+
+prove `float add sub mul identities on bounded values` {
+    let x: float = any()
+    assume(x >= 1.0 && x <= 10.0)
+    assert(x + 0.0 == x)
+    assert(x - x == 0.0)
+    assert(x * 1.0 == x)
+}
+
+prove `unguarded float self equality fails on NaN` {
+    let x: float = any()
+    assert(x == x)
+}

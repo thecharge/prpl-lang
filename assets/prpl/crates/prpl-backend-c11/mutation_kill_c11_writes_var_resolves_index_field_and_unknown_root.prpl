@@ -1,0 +1,7 @@
+type Row = { f: int }
+fn bump(mut a: int): int {
+a = a + 1
+return a
+}
+fn run(mut x: int, mut y: int): int { return x + bump(y) }
+print(run(1, 2))

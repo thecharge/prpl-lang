@@ -1,0 +1,6 @@
+
+
+
+fn earlier(): int {
+    return `wrong`
+}

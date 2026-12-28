@@ -1,0 +1,6 @@
+fn find(ok: bool): int? {
+    if ok { return 7 }
+    return null
+}
+print(find(true) or -1)
+print(find(false) or -1)

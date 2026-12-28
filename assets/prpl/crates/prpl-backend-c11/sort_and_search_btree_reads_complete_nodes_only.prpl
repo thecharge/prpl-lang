@@ -1,0 +1,7 @@
+
+use `std/search`
+let partial = [9, 10, 20, 30, 40, 50, 60, 70, 80, 5, 6, 7, 8, 9, 10, 11, 80]
+print(search.btree(partial, 5))
+print(search.btree(partial, 10))
+print(search.btree([8, 10, 20, 30, 40, 50, 60, 70, 80, 90], 90))
+print(search.btree(search.btree_build([5, 6, 7, 8, 9, 10, 11, 12, 13]), 5))

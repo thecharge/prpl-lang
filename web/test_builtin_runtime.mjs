@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { sources } from "./builtin_cases.mjs";
 import { preview } from "./preview_server.mjs";
+
+const PROVE_BOUNDED = readFileSync(
+  new URL("../assets/prpl/web/prove_bounded.prpl", import.meta.url),
+  "utf8",
+).trimEnd();
 
 const { browser, server, baseUrl } = await preview();
 try {
@@ -13,10 +19,7 @@ try {
       const bridge = await import("./wasm-bridge.js");
       await bridge.initPrplWasm();
       return bridge.runPrplTool("prove", source, {level:3});
-    }, `prove \`bounded\` {
-    assume(${assumption})
-    assert(${assertion})
-}`);
+    }, PROVE_BOUNDED.replace("ASSUMPTION", assumption).replace("ASSERTION", assertion));
     assert.ok(trial.output.startsWith(status), trial.output);
     assert.equal(trial.exit_code, Number(status !== "BOUNDED_PASS"));
   }

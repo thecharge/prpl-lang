@@ -1,0 +1,6 @@
+use `std/map`
+let mut m = map.new()
+for i in 0..120 { m = map.set(m, `k{i}`, i) }
+let owners = for i in 0..64 cap 4 { yield m }
+m = map.set(m, `k0`, 777)
+print(map.get(owners[0], `k0`), map.get(owners[63], `k0`), map.get(m, `k0`))

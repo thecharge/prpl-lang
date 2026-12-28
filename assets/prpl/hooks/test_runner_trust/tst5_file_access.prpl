@@ -1,0 +1,4 @@
+fn save(path: text) {
+    write(path, `yes`) or exit `no`
+}
+test `writer` { save(`wrote`) }

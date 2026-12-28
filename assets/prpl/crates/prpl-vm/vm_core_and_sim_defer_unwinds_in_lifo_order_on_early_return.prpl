@@ -1,0 +1,8 @@
+
+fn work(): int {
+    defer print(`first`)
+    defer print(`second`)
+    print(`body`)
+    return 42
+}
+print(work())

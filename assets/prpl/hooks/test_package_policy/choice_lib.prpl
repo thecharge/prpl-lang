@@ -1,0 +1,3 @@
+enum Phase { Idle, Full }
+export fn phase(): Phase { return Phase.Idle }
+export fn matches(p: Phase): bool { return p is Phase.Idle }

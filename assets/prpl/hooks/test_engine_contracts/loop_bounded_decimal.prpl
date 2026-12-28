@@ -1,0 +1,10 @@
+use `std/mem`
+fn sum(): decimal {
+    let mut x = 1d
+    for i in 0..20000 { x += 3 }
+    return x
+}
+let value = mem.limit(64<KB>) {
+    return sum()
+} or exit `too large`
+print(value)

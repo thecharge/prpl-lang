@@ -1,0 +1,7 @@
+
+use `settings_profile/geo`
+fn work(): int {
+    let ids = 0..10
+    return len(geo.squares(len(ids)))
+}
+print(work())

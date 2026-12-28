@@ -1,0 +1,13 @@
+use `std/http`
+@group(`/api`)
+@middleware
+fn guard(req: record): record? {
+    if req.headers.get(`authorization`, ``) == `` { return http.json(401, {}) }
+    return null
+}
+@post(`/api/item`)
+fn add_item(req: record): record { return http.json(201, { ok: true }) }
+@get(`/health`)
+fn health(req: record): record { return http.text(200, `ok`) }
+@get(`/map`)
+fn map(req: record): record { return http.json(200, http.openapi(`T5`, `1.0.0`)) }

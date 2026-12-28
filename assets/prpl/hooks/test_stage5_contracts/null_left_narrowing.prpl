@@ -1,0 +1,3 @@
+fn f(x: int?): int { if null != x { return x + 1 }
+ return 0 }
+print(f(null), f(5))

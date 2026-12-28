@@ -6,6 +6,8 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
+
 ROOT = Path(__file__).resolve().parents[2]
 CLI = Path(sys.argv.pop(1)).resolve()
 SAXPY = ROOT / "examples/13_gpu_kernel.prpl"
@@ -68,7 +70,7 @@ class Shaders(unittest.TestCase):
     def test_dispatch(self):
         source = self.work / "dispatch.prpl"
         fixture = (ROOT / "tests/language/gpu_dispatch.prpl").read_text()
-        poison = "\nfn poison(): float {\n    print(`arg evaluated`)\n    return 2.0\n}\n"
+        poison = asset_text("hooks/test_gpu_artifacts/poison.prpl")
         for flags in (["--vm"], [], ["--optimize"], ["--backend", "llvm"]):
             for name in ("cuda", "hip", "webgpu", "vulkan", "other", "auto", "cpu"):
                 with self.subTest(engine=flags, provider=name):
@@ -109,15 +111,12 @@ class Shaders(unittest.TestCase):
 
     def test_source_lines(self):
         out = self.work / "kernel.wgsl"
-        for code, line in [("@gpu\nfn bad(i: int) {\n    print(i)\n}\n", 3),
+        for code, line in [(asset_text("hooks/test_gpu_artifacts/bad_print.prpl"), 3),
                            ("@gpu\nfn bad(i: int, j: int): int { return j * 2 + 1 }\n", 2),
-                           ("@gpu\n@allow_mutation(`update`)\nfn bad(i: int, x: int[], mut y: int[]) "
-                            "{ y[i] = y[i] * x[i] }\n", 3),
-                           ("@gpu\n@allow_mutation(`update`)\nfn bad(i: int, z: float[], x: float[], mut y: float[]) "
-                            "{ y[i] = y[i] * z[i] }\n", 3),
+                           (asset_text("hooks/test_gpu_artifacts/bad_int_mul.prpl"), 3),
+                           (asset_text("hooks/test_gpu_artifacts/bad_three_arrays.prpl"), 3),
                            ("@gpu\nfn bad(i: int): int { return i * i }\n", 2),
-                           ("@gpu\n@allow_mutation(`update`)\nfn bad(i: int, a: float, x: float[], mut y: float[]) "
-                            "{ y[i] = 4.0 * x[i] + y[i] }\n", 3)]:
+                           (asset_text("hooks/test_gpu_artifacts/bad_const_scale.prpl"), 3)]:
             self.affine.write_text(code)
             error = self.build(self.affine, out, status=3)
             self.assertIn("E022", error)

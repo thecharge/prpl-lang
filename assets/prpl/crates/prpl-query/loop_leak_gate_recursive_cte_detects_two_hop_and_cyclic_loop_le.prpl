@@ -1,0 +1,15 @@
+
+fn inner(x: int): { v: int } {
+    return { v: x + 1 }
+}
+
+fn outer(mut acc: int[], i: int): int {
+    let r = inner(i)
+    acc[0] = r.v
+    return r.v
+}
+
+let mut buf = [0]
+for i in 0..1000 {
+    let _ = outer(mut buf, i)
+}

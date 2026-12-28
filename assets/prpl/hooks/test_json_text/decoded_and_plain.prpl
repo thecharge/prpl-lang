@@ -1,0 +1,18 @@
+use `std/json`
+let quoted = json.decode(`"1"`) or exit `bad json`
+print(quoted is text)
+print(quoted as int or -1)
+let plain = quoted as text or exit `bad text`
+print(plain as int or -1)
+print(text(quoted) as int or -1)
+let valid = json.decode(`1`) or exit `bad json`
+print(valid as int or -1)
+let decimal = json.parse(`1.0`) or exit `bad json`
+print(decimal as int or -1)
+let bad = json.parse(`"1"`) or exit `bad json`
+print(bad as int(0,9) or 9)
+print(valid as int(0,9) or 9)
+let data = json.decode(`\{"value":"2"}`) or exit `bad json`
+type Amount = { value: int }
+let result = data as Amount
+print(result is ValidationError)

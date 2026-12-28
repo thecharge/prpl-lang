@@ -62,17 +62,10 @@ fn only_frame_and_plot_imports_need_frame_code() {
 let encoded = data.format(42, `json`) or exit `encode`
 print(encoded)",
     );
-    let sorted = emit(
-        r"use `std/mem`
-use `std/bits`
-use `std/sort`
-fn main() {
-    mem.limit(32<MB>) {
-        print(sort.radix([bits.xor(1, 2), 0]))
-        return true
-    } or exit `memory limit exceeded`
-}",
-    );
+    let sorted = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/runtime_only_frame_and_plot_imports_need_frame_code.prpl"
+    )));
     assert!(data.contains("static prpl_val_t pv_std_data("));
     assert!(sorted.contains("static prpl_val_t pv_std_sort("));
     for code in [&data, &sorted] {
@@ -103,13 +96,10 @@ let figure = p.figure(8.0, 4.0, 100, `#ffffff`)",
 fn queue_updates_allow_local_rewind_and_block_guarded_rewind() {
     use super::super::helpers::check_rewind;
 
-    let module = lower(
-        r"use `std/queue`
-fn work(r: Ring<int>) {
-    queue.push(r, 4)
-    queue.pop(r)
-}",
-    );
+    let module = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/runtime_queue_updates_allow_local_rewind_and_block_guard.prpl"
+    )));
     let body = &module
         .functions
         .iter()
@@ -122,12 +112,10 @@ fn work(r: Ring<int>) {
         assert!(check_rewind(&module, None, statements, false).is_some());
         assert!(check_rewind(&module, None, statements, true).is_none());
     }
-    let program = lower(
-        r"use `std/queue`
-fn work(r: Ring<int>) {
-    for i in 0..8 { queue.push(r, i) }
-}",
-    );
+    let program = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/runtime_work.prpl"
+    )));
     let code = emit_sync_val_module(&program, None).unwrap();
     assert!(
         code.lines()
@@ -214,17 +202,10 @@ fn queue_names_distinguish_local_transfers_from_retained_writes() {
 
 #[test]
 fn independent_workers_can_sort_local_integer_samples() {
-    let source = r"
-use `std/sort`
-fn sample(k: int): int[] {
-    let times = [k + 1, k]
-    let sorted = sort.radix(times)
-    return [sorted[0], times[0]]
-}
-fn main() {
-    let results = for k in 0..8 cap 8 { yield sample(k) }
-    print(results)
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/runtime_independent_workers_can_sort_local_integer_sampl.prpl"
+    ));
     let emit = |src: &str| emit_sync_val_module(&lower(src), None).unwrap();
     let code = emit(source);
     assert!(code.contains("prpl_cap_submit(&_capw"));
@@ -240,18 +221,10 @@ fn main() {
 
 #[test]
 fn independent_workers_validate_plain_records_and_preserve_effect_order() {
-    let source = r"
-type Event = { value: int }
-type Total = { count: int }
-fn project(line: text, k: int): Total {
-    let row = line as Event or return {count: 0}
-    return {count: row.value + k}
-}
-fn main() {
-    let line = `\{}`
-    let rows = for k in 0..8 cap 8 { yield project(line, k) }
-    print(rows)
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/runtime_independent_workers_validate_plain_records_and_p.prpl"
+    ));
     let emit = |src: &str| emit_sync_val_module(&lower(src), None).unwrap();
     let code = emit(source);
     assert!(code.contains("prpl_cap_submit(&_capw"));

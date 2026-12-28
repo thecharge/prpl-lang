@@ -1,0 +1,5 @@
+
+print(next(41))
+print(twice(1.25))
+print(hi(`Ada`))
+print(choose(false))

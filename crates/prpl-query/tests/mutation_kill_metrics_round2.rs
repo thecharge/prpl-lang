@@ -428,56 +428,10 @@ fn gates_vendor_dirs_exclusions_buckets_and_error_paths() {
     assert!(run_quality_gates(&store, ws.path(), "d").is_err());
 }
 
-const LEAKS_R2_PRPL: &str = r"
-use `std/queue`
-
-fn helper(v: int): int {
-    let _ = [v]
-    return v
-}
-
-fn clean_and_managed(items: int[]): int {
-    let mut ring: Ring<int> = queue.ring(4)
-    let mut s = 0
-    for i in 0..3 {
-        s = s + 1
-        ring = queue.ring(4)
-        ring.push(i)
-        let _ = `plain_no_interp`
-    }
-    return s
-}
-
-fn outer_mutate_and_comprehension(items: int[]): int {
-    let mut acc = [0]
-    let comp = for i in 0..2 {
-        i
-    }
-    for x in items {
-        acc.push(x)
-        let _ = `val={clone(x)}`
-        let _ = clone(x) |> helper
-        let _ = [clone(x)]
-        let _ = (clone(x) + clone(x)) or clone(x)
-        let _ = acc[clone(x)]
-        let _ = x > 0? clone(x): clone(x)
-        let _ = { k: clone(x) }
-    }
-    let _ = comp
-    return 0
-}
-
-fn closure_and_cap(items: int[]): int {
-    for x in items cap 4 {
-        let _ = [x]
-    }
-    for x in items {
-        let f = (v: int) => v + 1
-        let _ = f(x)
-    }
-    return 0
-}
-";
+const LEAKS_R2_PRPL: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/prpl/crates/prpl-query/mutation_kill_metrics_round2_leaks_r2_prpl.prpl"
+));
 
 #[test]
 fn loop_leak_rewind_reasons_managed_bindings_and_subexpr_allocs() {

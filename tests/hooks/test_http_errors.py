@@ -6,28 +6,11 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
 from test_http_admission import connect, free_port, response
 
 CLI = Path(sys.argv.pop(1)).resolve() if __name__ == "__main__" else None
-SOURCE = """use `std/http`
-
-@get(`/boom`)
-fn boom(req: record): record {
-    let values = [1]
-    let i = 3
-    return http.json(200, { value: values[i] })
-}
-
-@get(`/ready`)
-fn ready(req: record): record { return http.json(200, { ok: true }) }
-
-fn main(args: text[]) {
-    let port = args.get(0) or exit `missing port`
-    let count = int(args.get(1) or `0`)
-    let served = http.serve(`127.0.0.1:{port}`, http.app(), count, { max_body_bytes: 16 }) or exit `server`
-    print(served)
-}
-"""
+SOURCE = asset_text("hooks/test_http_errors/server.prpl")
 LOCAL = "Host: localhost\r\n"
 CASES = [
     (400, "", "1.1"),

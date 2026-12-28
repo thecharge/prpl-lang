@@ -1,0 +1,19 @@
+
+type Sale = { amount: int, code: int = 0, name: text = `sale`, note?: text }
+type Item = { price: int }
+fn kind(value: int): int { return 1 }
+fn kind(value: bool): int { return 2 }
+fn kind(value: float): int { return 3 }
+fn kind(value: text): int { return 4 }
+fn kind(value: int[]): int { return 5 }
+fn kind(value: Sale): int { return 6 }
+fn kind(value: Item): int { return 7 }
+print(kind(42))
+print(kind(true))
+print(kind(3.5))
+print(kind(`abc`))
+print(kind([1, 2]))
+let sale: Sale = { amount: 10 }
+let item: Item = { price: 4 }
+print(kind(sale))
+print(kind(item))

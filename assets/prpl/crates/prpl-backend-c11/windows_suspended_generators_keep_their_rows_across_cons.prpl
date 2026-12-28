@@ -1,0 +1,8 @@
+
+fn values(): yield text {
+    let rows = `a,b,c`.split(`,`)
+    for row in rows { yield row }
+}
+fn main() {
+    for value in values() { print(value) }
+}

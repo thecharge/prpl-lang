@@ -1,0 +1,5 @@
+use `std/json`
+let mut s = `1`
+for _ in 0..300 { s = `[` + s + `]` }
+let v = json.parse(s) or `bounded`
+print(`ok`)

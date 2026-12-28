@@ -1,0 +1,5 @@
+
+fn negative(x: float): float { return -x }
+fn negate(x: int): int { return -x }
+fn inverse(x: bool): bool { return !x }
+print(negative(1.25), negate(7), inverse(false))

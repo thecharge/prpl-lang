@@ -234,10 +234,10 @@ fn import_path_components_do_not_pull_in_other_bindings() {
 
 #[test]
 fn standalone_recipe_keeps_transitive_imports_in_source_order() {
-    let source = r"use `std/math`
-fn twice(n: int): int { return math.abs(n) * 2 }
-fn unrelated(): int { return 0 }
-test `example` { assert(twice(-2) == 4, `twice`) }";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/doc_recipe_standalone_recipe_keeps_transitive_imports_in_so.prpl"
+    ));
     let parsed = prpl_syntax::parse(source, "math.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let items = &parsed.program.items;

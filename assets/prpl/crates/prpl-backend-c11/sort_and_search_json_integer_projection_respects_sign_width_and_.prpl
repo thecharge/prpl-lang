@@ -1,0 +1,8 @@
+
+type Row = { value: int }
+for line in [`\{"value":-999999999999999999}`, `\{"value":999999999999999999}`,
+             `\{"value":-9223372036854775808}`, `\{"value":9223372036854775807}`,
+             `\{"value":-}`, `\{"value":00}`, `\{"value":-0}`, `\{"value":17}`] {
+    let row = line as Row or skip
+    print(row.value)
+}

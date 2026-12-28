@@ -1,0 +1,5 @@
+let xs = for i in 0..2 cap 2 {
+    sleep(5)
+    yield i
+}
+print(len(xs))

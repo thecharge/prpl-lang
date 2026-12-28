@@ -1,0 +1,3 @@
+print(decoded.names, df.values(decoded,`b`), df.isna(decoded,`b`))
+let t = df.read_csv([`a,b\n0,3\nNA,NA`],[`i32`,`i32`],`NA`)
+print(bytes.to_hex(df.to_parquet(t)))

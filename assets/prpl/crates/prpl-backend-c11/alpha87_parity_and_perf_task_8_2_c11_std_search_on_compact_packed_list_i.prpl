@@ -1,0 +1,9 @@
+use `std/search`
+let mut xs = []
+for i in 0..8000 { xs = xs.push(i * 2) }
+let mut hits = 0
+for k in 0..50000 {
+    let idx = search.binary(xs, (k % 8000) * 2)
+    if idx == (k % 8000) { hits += 1 }
+}
+print(hits, search.lower_bound(xs, 100), search.upper_bound(xs, 100), search.interp(xs, 4000))

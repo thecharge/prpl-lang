@@ -1,0 +1,17 @@
+type Octet = u8
+let a: i8 = -1
+let b: u8 = 255
+let c: Octet = 255
+let copy = b << 1
+print(a << 7, a >> 3, a >>> 1, a >>> 0, ~a, b << 1, b >> 3, b >>> 1, ~b, c << 1, copy << 1)
+fn typed(v: i16, n: int): int { return v >>> n }
+print(typed(-1, 15))
+fn signed(v: i32, n: int): int { return v << n }
+print(signed(1, 31))
+fn via(v: Octet): int { return v << 1 }
+print(via(255))
+if true {
+    let b: int = 255
+    print(b << 8)
+}
+print((b << 1) << 1)

@@ -741,16 +741,10 @@ mod tests {
 
     #[test]
     fn local_shadow_ends_at_the_closing_brace() {
-        let source = r"
-fn product(): int { return 7 }
-fn example(): int {
-    if true {
-        let mut product = 1
-        for i in 0..4 { product += i }
-        assert(product == 7)
-    }
-    return product()
-}";
+        let source = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-syntax/link_local_shadow_ends_at_the_closing_brace.prpl"
+        ));
         let parsed = crate::parse(source, "shadow.prpl");
         assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
         let mut items = parsed.program.items;

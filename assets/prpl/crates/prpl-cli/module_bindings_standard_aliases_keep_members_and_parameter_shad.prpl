@@ -1,0 +1,5 @@
+use `std/bits` as flags
+use `std/text` as labels
+type Row = { value: int }
+fn read_value(flags: Row): int { return flags.value }
+print(flags.xor(7, 3), labels.trim(` valid `), read_value({ value: 9 }))

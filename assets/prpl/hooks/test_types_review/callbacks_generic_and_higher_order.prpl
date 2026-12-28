@@ -1,0 +1,3 @@
+print(apply(1, x => x + 1))
+print(apply(`z`, s => s + `!`))
+print([1, 2].map(x => x + 1))

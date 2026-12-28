@@ -1,0 +1,13 @@
+use `std/map`
+let mut m = map.new()
+for i in 0..64 { m = map.set(m, `k{i}`, i) }
+let before = m
+let nested = { state: m }
+let saved = [m]
+let lookup = (k: text) => map.get(m, k) or -1
+m = map.set(m, `k1`, 88)
+m = map.set(m, `added`, 99)
+print(map.get(before, `k1`), map.get(nested.state, `k1`), map.get(saved[0], `k1`), lookup(`k1`))
+print(map.len(m), map.len(before), map.has(before, `added`), map.get(m, `k1`))
+let after = map.remove(m, `k1`)
+print(map.has(m, `k1`), map.has(after, `k1`), map.keys(after)[1], map.keys(after)[63])

@@ -1,0 +1,30 @@
+fn h_assign(): int {
+    return 1
+}
+fn h_if(): bool {
+    return true
+}
+fn h_bin(): int {
+    return 2
+}
+fn h_list(): int {
+    return 3
+}
+fn h_for(): int {
+    return 4
+}
+/// # Solo Page
+/// One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.
+@doc(`01-one/01-solo`)
+test `solo` {
+    let mut a = 0
+    a = h_assign()
+    if h_if() {
+        let xs = [h_list()]
+        let b = a + h_bin() + xs[0]
+        for i in 0..1 {
+            let _ = h_for() + i + b
+        }
+    }
+    print(`solo`)
+}

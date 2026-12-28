@@ -1,0 +1,12 @@
+fn bad(i: int): int {
+    defer print(`outer`)
+    for n in 0..4 {
+        defer print(`inner {n}`)
+        if n == 1 {
+            let xs = [9]
+            return xs[i]
+        }
+    }
+    return -1
+}
+print(bad(2))

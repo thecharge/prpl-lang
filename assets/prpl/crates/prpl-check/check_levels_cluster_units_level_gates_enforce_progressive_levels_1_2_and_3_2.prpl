@@ -1,0 +1,6 @@
+use `std/gpu`
+@pack
+type Header = { id: int }
+@gpu
+fn kernel(x: int): int { return x }
+extern fn c_abs(x: int): int

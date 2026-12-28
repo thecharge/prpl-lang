@@ -9,27 +9,10 @@ import tempfile
 import unittest
 
 from instrumented import MEMORY_ENGINES, instrumented
+from prpl_assets import asset_text
 from test_http_fields import exchange
 
-SERVER = """use `std/http`
-
-type Small = int(0,9)
-type U = SCHEMA
-
-@validate(U)
-@post(`/tags`)
-fn submit(req: record): record {
-    print(`accepted`)
-    return http.json(201, { saved: true })
-}
-
-fn main(args: text[]) {
-    let port = args.get(0) or exit `missing port`
-    let count = int(args.get(1) or `0`)
-    let served = http.serve(`127.0.0.1:{port}`, http.app(), count, { stream_json: true }) or exit `failed`
-    print(served)
-}
-"""
+SERVER = asset_text("hooks/test_nested_validation/server.prpl")
 PAYLOADS = [
     ("ada", ["waytoolong"], 400),
     ("longname", ["ok"], 400),
@@ -45,13 +28,12 @@ def source_for_cast(target, bad, good):
     def literal(value):
         data = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         return "`" + data.replace("{", "\\{") + "`" if isinstance(value, dict) else data
-    return f"""type Small = int(0,9)
-type Check = {target}
-let invalid = {literal(bad)} as Check
-if invalid is ValidationError {{ print(invalid.path) }} else {{ print(`accepted`) }}
-let repaired = {literal(good)} as Check
-if repaired is ValidationError {{ print(`failed`) }} else {{ print(`ok`) }}
-"""
+    return (
+        asset_text("hooks/test_nested_validation/cast_template.prpl")
+        .replace("__TARGET__", target)
+        .replace("__BAD__", literal(bad))
+        .replace("__GOOD__", literal(good))
+    )
 
 
 class Validation(unittest.TestCase):
@@ -180,13 +162,7 @@ class Validation(unittest.TestCase):
                                  (0, "rows[1].samples[1][1]\nok\n", ""))
 
     def test_inline_cast(self):
-        self.compare("""let a = [1, 6] as int(1,5)[]
-if a is ValidationError { print(a.path) }
-let b = 6 as int(1,5)?
-if b is ValidationError { print(`bounded`) }
-let c = `\\{"a":0}` as { a: int(1,5) }
-if c is ValidationError { print(c.path) }
-""", "[1]\nbounded\na\n")
+        self.compare(asset_text("hooks/test_nested_validation/inline_cast.prpl"), "[1]\nbounded\na\n")
 
 
 if __name__ == "__main__":

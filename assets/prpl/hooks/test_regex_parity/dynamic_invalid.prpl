@@ -1,0 +1,4 @@
+fn get(): text { return `[` }
+print(regex.is_match(`abc`, `abc`))
+print(regex.is_match(get(), `abc`))
+print(`unreachable`)

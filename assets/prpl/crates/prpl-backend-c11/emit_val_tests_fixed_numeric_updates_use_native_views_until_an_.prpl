@@ -1,0 +1,13 @@
+
+fn update(mut ids: int[], mut scores: float[], k: int) {
+    if scores[k] > scores[0] {
+        ids[0] = ids[k]
+        scores[0] = scores[k]
+    }
+}
+fn main() {
+    let mut ids = [42, 17]
+    let mut scores = [0.125, 0.5]
+    update(ids, scores, 1)
+    print(ids)
+}

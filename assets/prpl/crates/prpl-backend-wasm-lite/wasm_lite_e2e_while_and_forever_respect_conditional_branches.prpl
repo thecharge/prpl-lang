@@ -1,0 +1,14 @@
+
+let mut n = 0
+for n < 4 {
+    n += 1
+    if n == 1 { skip }
+    if n > 2 { stop }
+    print(n)
+}
+for {
+    n -= 1
+    if n == 0 { stop }
+    if n == 2 { skip }
+    print(n)
+}

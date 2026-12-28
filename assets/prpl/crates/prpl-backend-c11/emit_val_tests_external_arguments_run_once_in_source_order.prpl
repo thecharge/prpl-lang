@@ -1,0 +1,13 @@
+
+extern fn sample(): float
+extern fn combine(a: float, b: float): float
+extern fn invert(flag: bool): bool
+extern fn label(value: text): text
+extern fn remember(n: int)
+extern fn count(): int
+print(combine(sample(), sample()))
+print(count())
+print(invert(false))
+print(label(`ready`))
+remember(9)
+print(count())

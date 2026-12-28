@@ -1,0 +1,7 @@
+print(regex.is_match_i(`k`, `K`), regex.is_match_i(`s`, `ſ`))
+print(regex.find_all(`(?i)[Kſ]+`, `kKKsSſπ`))
+print(regex.find_all(`(?i)[ς]+`, `Σσςσ`))
+print(regex.find_all(`(?i)[ß]+`, `SSẞß`))
+print(regex.find_all(`(?i)\\w+`, `ſKk-sé`))
+print(regex.find_all(`(?i)[^\\W]+`, `ſKk-sé`))
+print(regex.find_all(`(?i)\\bABC\\b`, `Kabcſ`))

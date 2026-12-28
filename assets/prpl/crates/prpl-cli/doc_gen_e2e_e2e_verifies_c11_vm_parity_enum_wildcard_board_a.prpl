@@ -1,0 +1,35 @@
+use `std/board`
+
+enum Pair {
+    Both(int, int)
+}
+
+fn make_doubler(): record {
+    return {
+        label: `x2`,
+        apply: (n: int) => n * 2,
+    }
+}
+
+fn main() {
+    let p = Pair.Both(11, 99)
+    let mut got = 0
+    if p is Pair.Both(_, second) {
+        got = second
+    }
+    assert(got == 99, `enum wildcard slot must not shift second field`)
+
+    let b: Board<int> = board.open()
+    board.put(b, `alpha`, 10)
+    board.put(b, `beta`, 20)
+    assert(board.len(b) == 2, `board.len`)
+    assert(board.keys(b).len == 2, `board.keys`)
+    assert(board.delete(b, `alpha`), `board.delete existing`)
+    assert(!board.delete(b, `missing`), `board.delete missing`)
+    assert(board.len(b) == 1, `board.len after delete`)
+
+    let d = make_doubler()
+    let doubled = d.apply(21)
+    assert(doubled == 42, `record-field closure call`)
+    print(`parity_ok={got},{board.len(b)},{doubled}`)
+}

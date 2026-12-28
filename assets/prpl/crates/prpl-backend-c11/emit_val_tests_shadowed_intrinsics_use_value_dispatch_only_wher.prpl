@@ -1,0 +1,5 @@
+
+fn len(a: text): int { return 7 }
+fn call(): int { return 1 + len(`abc`) }
+fn show(n: int) { print(n) }
+show(call())

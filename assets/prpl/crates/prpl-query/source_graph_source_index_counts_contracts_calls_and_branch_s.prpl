@@ -1,0 +1,9 @@
+use `std/text`
+@requires(x > 0)
+fn used(x: int): int { return x }
+fn unused(x: int): int { return x }
+export fn api(x: int): int {
+    if x > 0 && x < 5 || x == 9 { return used(x) }
+    return x > 1 ? 1 : 0
+}
+fn main() { print(api(4)) }

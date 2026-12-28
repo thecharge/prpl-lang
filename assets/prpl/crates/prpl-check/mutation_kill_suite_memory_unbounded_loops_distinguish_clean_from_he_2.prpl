@@ -1,0 +1,6 @@
+fn alloc_list() {
+    for {
+        let xs = [1, 2]
+        stop
+    }
+}

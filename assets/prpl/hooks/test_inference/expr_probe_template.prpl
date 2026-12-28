@@ -1,0 +1,3 @@
+use `std/stats`
+use `std/math`
+print(__EXPR__)

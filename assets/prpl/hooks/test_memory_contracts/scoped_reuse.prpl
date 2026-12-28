@@ -1,0 +1,8 @@
+
+fn measure(n: int): int {
+    let xs = 0..n
+    return len(xs)
+}
+for i in 0..10000 {
+    let _ = measure(800)
+}

@@ -1,0 +1,19 @@
+
+use `std/bits`
+use `std/mem`
+
+fn mix(x: int): int {
+    return bits.wrap_mul(x, -4658895280553007687)
+}
+
+fn main() {
+    mem.limit(14<MB>) {
+        let mut xs = [0 + 1, 1 * 2]
+        xs[1 - 1] = 2 + 3
+        let r = for i in 0..2 cap 2 {
+            yield mix(xs[0])
+        }
+        print(len(r))
+        return true
+    } or exit `oom`
+}

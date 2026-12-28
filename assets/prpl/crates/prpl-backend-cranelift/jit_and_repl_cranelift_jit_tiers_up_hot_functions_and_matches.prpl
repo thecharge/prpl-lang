@@ -1,0 +1,11 @@
+
+fn square(n: int): int {
+    return n * n
+}
+
+let mut sum = 0
+for i in 1..11 {
+    sum += square(i)
+}
+assert(sum == 385, `sum of squares 1..10 is 385`)
+print(`jit_sum={sum}`)

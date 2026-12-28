@@ -14,6 +14,8 @@ import {
 } from "./wasm-bridge.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ASSETS = path.join(HERE, "..", "assets", "prpl", "web");
+const loadPrpl = name => fs.readFileSync(path.join(ASSETS, name), "utf8");
 const WASM_BYTES = fs.readFileSync(path.join(HERE, "pkg", "prpl_wasm_web_bg.wasm"));
 const PROJECTS = JSON.parse(fs.readFileSync(path.join(HERE, "projects.json"), "utf8"));
 const DOCS = JSON.parse(fs.readFileSync(path.join(HERE, "docs_data.json"), "utf8"));
@@ -21,14 +23,9 @@ const DOCS = JSON.parse(fs.readFileSync(path.join(HERE, "docs_data.json"), "utf8
 const firstInit = await initPrplWasm(WASM_BYTES);
 
 test("recursive calls hit a VM fault and the same instance runs again", () => {
+  const downTemplate = loadPrpl("recursive_down.prpl").trimEnd();
   for (const n of [63, 64, 10000, 1]) {
-    const outcome = runPrplVm([
-      "fn down(n: int): int {",
-      "    if n == 0 { return 7 }",
-      "    return 1 + down(n - 1)",
-      "}",
-      "print(down(" + n + "))"
-    ].join("\n"), {level: 2});
+    const outcome = runPrplVm(downTemplate.replace("N_VAL", String(n)), {level: 2});
     assert.equal(outcome.exit_code, n < 64 ? 0 : 2);
     assert.equal(outcome.stdout, n < 64 ? `${n + 7}\n` : "");
     assert.equal(outcome.stderr, n < 64 ? "" : "F008: VM call depth limit exceeded (line 3)\n");
@@ -54,7 +51,7 @@ test("initPrplWasm initializes once and returns cached=true on subsequent calls"
   const secondInit = await initPrplWasm(WASM_BYTES);
   assert.equal(secondInit, true);
 
-  const r = runPrplVm('fn main(args: text[]) {\n    print(len(args))\n}\n');
+  const r = runPrplVm(loadPrpl("main_args_len.prpl"));
   assert.equal(r.exit_code, 0);
   assert.equal(r.stdout, "0\n");
   assert.equal(r.engine, "Rust Tier-0 VM (WASM)");
@@ -98,12 +95,8 @@ test("WASM checks the last Port value after a record spread", () => {
 });
 
 test("WASM checks Port fields in recursive records", () => {
-  const run = port => runPrplVm([
-    'type Node = { port: int(1, 65535, `choose a port`), next?: Node }',
-    `let base = { port: 1, next: { port: ${port} } }`,
-    "let root: Node = { ...base }",
-    "print(root.next.port)",
-  ].join("\n"));
+  const nodeTemplate = loadPrpl("recursive_node_port.prpl").trimEnd();
+  const run = port => runPrplVm(nodeTemplate.replace("PORT_VAL", String(port)));
   const invalid = run(0);
   assert.equal(invalid.exit_code, 2);
   assert.match(invalid.stderr, /F005: next\.port: choose a port \(line 3\)/);
@@ -159,13 +152,12 @@ test("Rust WASM VM runs all real PRPL examples with virtual files", () => {
 });
 
 test("Rust WASM VM forwards cli args, failStage, and trace flags", () => {
-  const srcArgs = "fn main(args: text[]) {\n    print(args[0])\n}\n";
+  const srcArgs = loadPrpl("main_args_first.prpl");
   const rArgs = runPrplVm(srcArgs, { fileName: "main.prpl", level: 1, args: ["hello"] });
   assert.equal(rArgs.exit_code, 0);
   assert.equal(rArgs.stdout, "hello\n");
 
-  const srcStage =
-    '@stage(`fetch`)\nfn fetch(): int or NodeError {\n    return 1\n}\nlet x = fetch() or -1\nprint(x)\n';
+  const srcStage = loadPrpl("stage_fetch.prpl");
   const rStageFail = runPrplVm(srcStage, {
     fileName: "s.prpl",
     level: 3,
@@ -178,16 +170,14 @@ test("Rust WASM VM forwards cli args, failStage, and trace flags", () => {
   assert.equal(rStageOk.exit_code, 0);
   assert.equal(rStageOk.stdout, "1\n");
 
-  const srcTrace =
-    "let xs = for i in 0..2 cap 2 {\n    sleep(5)\n    yield i\n}\nprint(len(xs))\n";
+  const srcTrace = loadPrpl("trace_cap.prpl");
   const rTrace = runPrplVm(srcTrace, { fileName: "t.prpl", level: 2, trace: true });
   assert.equal(rTrace.exit_code, 0);
   assert.ok(rTrace.stderr.includes("round 0 on worker"));
 });
 
 test("Browser WASM-JIT matches Tier-0 VM byte-for-byte and handles errors", async () => {
-  const src =
-    'fn fib(n: int): int {\n    if n <= 1 {\n        return n\n    }\n    return fib(n - 1) + fib(n - 2)\n}\nprint(`fib=`, fib(10))\n';
+  const src = loadPrpl("fib_10.prpl");
   const vm = runPrplVm(src, { fileName: "fib.prpl", level: 1 });
   const jit = await runPrplWasmJit(src);
   assert.equal(jit.exit_code, 0);
@@ -202,7 +192,7 @@ test("Browser WASM-JIT matches Tier-0 VM byte-for-byte and handles errors", asyn
   assert.ok(jit.elapsedMs >= 0 && jit.elapsedMs < 5000);
 
   // Level-gated yield generator fails at level 1, succeeds at level 2
-  const lvlSrc = "fn gen(): yield int {\n    yield 1\n}\nprint(1)\n";
+  const lvlSrc = loadPrpl("gen_yield_level.prpl");
   const jitL1 = await runPrplWasmJit(lvlSrc, { fileName: "lvl.prpl", level: 1 });
   assert.equal(jitL1.exit_code, 3);
   assert.equal(jitL1.stdout, "");
@@ -221,10 +211,9 @@ test("Browser WASM-JIT matches Tier-0 VM byte-for-byte and handles errors", asyn
 });
 
 test("runPrplTool executes every PRPL tool subcommand accurately", () => {
-  const good =
-    "fn dbl(x: int): int {\n    return x * 2\n}\nfn unused(): int {\n    return 1\n}\nprint(dbl(4))\n";
+  const good = loadPrpl("tool_dbl_unused.prpl");
   assert.equal(runPrplTool("check", good).exit_code, 0);
-  assert.equal(runPrplTool("check", "fn gen(): yield int {\n    yield 1\n}\n", { level: 1 }).exit_code, 3);
+  assert.equal(runPrplTool("check", loadPrpl("gen_yield.prpl"), { level: 1 }).exit_code, 3);
   assert.equal(runPrplTool("prove", 'prove `triv` {\n    assert(1 + 1 == 2)\n}\n').exit_code, 0);
 
   const mutBad = "let x = 1\nx = 2\n";
@@ -258,8 +247,7 @@ test("runPrplTool executes every PRPL tool subcommand accurately", () => {
   assert.ok(profRes.output.includes("region peak:"));
   assert.ok(profRes.output.includes("Ada"));
 
-  const testSrc =
-    'fn grade(s: int): text {\n    if s >= 50 {\n        return `pass`\n    }\n    return `fail`\n}\ntest `ok` {\n    assert(grade(80) == `pass`)\n}\n';
+  const testSrc = loadPrpl("grade_test.prpl");
   const testRes = runPrplTool("test", testSrc, {
     fileName: "t.prpl",
     tier: "unit",
@@ -302,7 +290,7 @@ test("WasmLspClient serves live diagnostics, completions, hover, definition, sym
 
   const uri = "file:///workspace/demo.prpl";
   // At initialized level 1, yield generator triggers E030 immediately
-  lsp.didOpen(uri, "fn gen(): yield int {\n    yield 1\n}\n");
+  lsp.didOpen(uri, loadPrpl("gen_yield.prpl"));
   assert.equal(lsp.versions.get(uri), 1);
   assert.ok(notifications[notifications.length - 1].params.diagnostics.some((d) => d.code === "E030"));
 
@@ -310,10 +298,7 @@ test("WasmLspClient serves live diagnostics, completions, hover, definition, sym
   lsp.setLevel(2);
   assert.equal(notifications[notifications.length - 1].params.diagnostics.length, 0);
 
-  lsp.didChange(
-    uri,
-    "fn add(a: int, b: int): int {\n    return a + b\n}\nlet x = 1\nx = 2\nprint(add(x, 3))\n",
-  );
+  lsp.didChange(uri, loadPrpl("lsp_add_mut_error.prpl"));
   assert.equal(lsp.versions.get(uri), 2);
   const lastDiag = notifications[notifications.length - 1];
   assert.equal(lastDiag.method, "textDocument/publishDiagnostics");
@@ -354,7 +339,7 @@ test("WasmLspClient serves live diagnostics, completions, hover, definition, sym
 
   // Default constructor with no args also works cleanly
   const defaultLsp = new WasmLspClient();
-  defaultLsp.didOpen("file:///workspace/ok.prpl", "enum E {\n    A\n}\n");
+  defaultLsp.didOpen("file:///workspace/ok.prpl", loadPrpl("enum_e.prpl"));
   assert.equal(defaultLsp.versions.get("file:///workspace/ok.prpl"), 1);
 });
 
@@ -553,7 +538,7 @@ test("JIT executes main once after top-level code and preserves process exit sta
     "fn main() { print(42) }\nprint(7)",
     "fn main(): int { return 7 }",
     "fn main(): int { return 2147483648 }",
-    "fn memory(): int { return 4 }\nfn fuel(): int { return 3 }\nfn main() { print(memory() + fuel()) }",
+    loadPrpl("jit_main_memory_fuel.prpl").trimEnd(),
   ]) {
     for (const optimize of [false, true]) {
       const vm = runPrplVm(source);

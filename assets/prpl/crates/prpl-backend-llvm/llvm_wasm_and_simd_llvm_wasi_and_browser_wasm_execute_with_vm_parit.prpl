@@ -1,0 +1,11 @@
+
+fn cube(n: int): int {
+    return n * n * n
+}
+
+let mut sum = 0
+for i in 1..6 {
+    sum += cube(i)
+}
+assert(sum == 225, `sum of cubes 1..5 is 225`)
+print(`cubes={sum}`)

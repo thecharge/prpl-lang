@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
+
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples/06_memory_backends"
 OPERATIONS = {
     "check": ["check"],
@@ -152,15 +154,7 @@ class MemoryContract(unittest.TestCase):
             with self.subTest(backend=backend), tempfile.TemporaryDirectory() as work:
                 root = Path(work)
                 configure(root, backend)
-                (root / "main.prpl").write_text("""
-fn measure(n: int): int {
-    let xs = 0..n
-    return len(xs)
-}
-for i in 0..10000 {
-    let _ = measure(800)
-}
-""")
+                (root / "main.prpl").write_text(asset_text("hooks/test_memory_contracts/scoped_reuse.prpl"))
                 report = self.profile(root)
                 size = 16 + 800 * 8
                 owner = "memory_backends_demo"
@@ -178,14 +172,7 @@ for i in 0..10000 {
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             shutil.copytree(fixture, root, dirs_exist_ok=True)
-            (root / "main.prpl").write_text("""
-use `settings_profile/geo`
-fn work(): int {
-    let ids = 0..10
-    return len(geo.squares(len(ids)))
-}
-print(work())
-""")
+            (root / "main.prpl").write_text(asset_text("hooks/test_memory_contracts/mixed_owners.prpl"))
             report = self.profile(root)
             self.assertEqual(report["package_backends"], {"settings_profile": "slab", "geo": "tree"})
             self.assertEqual(report["package_bytes"], {"settings_profile": 96, "geo": 96})
@@ -210,26 +197,8 @@ budget = "1MB"
 geo = "{engines[geo]}"
 """)
                 with (root / "geo/area.prpl").open("a") as source:
-                    source.write("""
-export fn rows(): yield int[] {
-    for i in 1..4 {
-        yield squares(i)
-    }
-}
-""")
-                (root / "main.prpl").write_text("""
-use `settings_profile/geo`
-use `std/mem`
-let fail = mem.limit(256, () => len(geo.squares(800))) or -1
-let root_values = 0..10
-let kept = geo.squares(len(root_values))
-@allow_mutation(`Accumulate row lengths without retaining the stream`)
-let mut total = 0
-for row in geo.rows() {
-    total += len(row)
-}
-print(fail, kept[9], total)
-""")
+                    source.write(asset_text("hooks/test_memory_contracts/geo_rows_append.prpl"))
+                (root / "main.prpl").write_text(asset_text("hooks/test_memory_contracts/native_packages_main.prpl"))
                 if app == 2:
                     check = self.invoke(root, "profile --native")
                     self.assertEqual(check.returncode, 3)
@@ -260,12 +229,7 @@ print(fail, kept[9], total)
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             configure(root, "tiny")
-            (root / "main.prpl").write_text("""
-let xs = for i in 0..5000 {
-    yield i
-}
-print(len(xs))
-""")
+            (root / "main.prpl").write_text(asset_text("hooks/test_memory_contracts/refusal.prpl"))
             for operation in ("run --vm", "run", "profile --slots", "profile --native", "build"):
                 with self.subTest(operation=operation):
                     result = self.invoke(root, operation)

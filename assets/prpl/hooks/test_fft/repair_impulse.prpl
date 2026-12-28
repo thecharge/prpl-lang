@@ -1,0 +1,11 @@
+use `std/fft`
+let zero = fill(5, 0.0)
+let unit = [1.0, 0.0, 0.0, 0.0, 0.0]
+let all = fft.fft(unit, zero)
+let half = fft.rfft(unit)
+print(all.real)
+print(all.imag)
+print(half.real)
+print(half.imag)
+print(fft.irfft([1.0,1.0,1.0], [0.0,0.0,0.0], 5))
+print(fft.ifft(fill(4,1.0),fill(4,0.0)).real)

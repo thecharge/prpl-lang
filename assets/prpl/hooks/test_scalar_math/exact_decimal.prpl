@@ -1,0 +1,3 @@
+use `std/decimal`
+let exact = decimal.add(`9007199254740992`, `1`) or exit
+print(exact, decimal.to_float(exact) or exit)

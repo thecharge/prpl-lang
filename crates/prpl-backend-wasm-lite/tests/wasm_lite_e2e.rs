@@ -18,27 +18,10 @@ fn run_in_node_wasm(wasm_bytes: &[u8]) -> String {
 
 #[test]
 fn wasm_lite_executes_functions_loops_and_matches_vm_byte_for_byte() {
-    let src = r"
-fn square(n: int): int {
-    return n * n
-}
-
-fn fib(n: int): int {
-    if n <= 1 {
-        return n
-    }
-    return fib(n - 1) + fib(n - 2)
-}
-
-let mut sum = 0
-for i in 1..6 {
-    sum += square(i)
-}
-assert(sum == 55, `sum of squares`)
-let f = fib(10)
-assert(f == 55, `fib 10`)
-print(`sum={sum} fib={f}`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-wasm-lite/wasm_lite_e2e_wasm_lite_executes_functions_loops_and_matches_v.prpl"
+    ));
     let parsed = parse(src, "demo.prpl");
     assert!(parsed.diags.is_empty(), "parse diags: {:?}", parsed.diags);
     let checked = check_program(&parsed.program, "demo.prpl");
@@ -96,17 +79,10 @@ const bytes = fs.readFileSync(process.argv[1]);
 #[test]
 fn task_15_4_wasm_lite_short_circuit_scoping_overflow_fuel_and_errors() {
     // 1. Short-circuit `and`/`or` + scoped shadowing + single-pass real WAT instructions
-    let src = r"
-let x = 10
-if true {
-    let x = 99
-    assert(x == 99, `inner shadow`)
-}
-assert(x == 10, `outer preserved`)
-let a = false and (div(1, 0) == 1)
-let b = true or (div(1, 0) == 1)
-print(`ok={x}`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-wasm-lite/wasm_lite_e2e_task_15_4_wasm_lite_short_circuit_scoping_overfl.prpl"
+    ));
     let parsed = parse(src, "sc.prpl");
     let checked = check_program(&parsed.program, "sc.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -187,18 +163,10 @@ fn bit_patterns_and_invalid_counts() {
 #[test]
 fn closed_range_can_skip_its_maximum_without_wrapping() {
     compare(
-        r"
-let limit = 9223372036854775807
-let mut visits = 0
-for i in limit - 1..=limit {
-    visits += 1
-    if visits > 2 { stop }
-    if i == limit { skip }
-    print(i)
-}
-for i in limit..=limit - 1 { print(i) }
-print(visits)
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-wasm-lite/wasm_lite_e2e_closed_range_can_skip_its_maximum_without_wrappi.prpl"
+        )),
         "9223372036854775806\n2\n",
     );
 }
@@ -206,17 +174,10 @@ print(visits)
 #[test]
 fn range_skip_advances_and_nested_stop_only_leaves_the_inner_loop() {
     compare(
-        r"
-let mut total = 0
-for i in 1..5 {
-    if i == 2 { skip }
-    for j in 1..6 {
-        if j == 3 { stop }
-        total += i * j
-    }
-}
-print(total)
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-wasm-lite/wasm_lite_e2e_range_skip_advances_and_nested_stop_only_leaves_.prpl"
+        )),
         "24\n",
     );
     compare(
@@ -228,21 +189,10 @@ print(total)
 #[test]
 fn while_and_forever_respect_conditional_branches() {
     compare(
-        r"
-let mut n = 0
-for n < 4 {
-    n += 1
-    if n == 1 { skip }
-    if n > 2 { stop }
-    print(n)
-}
-for {
-    n -= 1
-    if n == 0 { stop }
-    if n == 2 { skip }
-    print(n)
-}
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-wasm-lite/wasm_lite_e2e_while_and_forever_respect_conditional_branches.prpl"
+        )),
         "2\n1\n",
     );
 }
@@ -327,17 +277,10 @@ fn remainder_evaluates_operands_once_in_source_order() {
 #[test]
 fn jumps_in_a_conditional_loop_stay_inside_the_outer_if() {
     compare(
-        r"
-if true {
-    for i in 1..6 {
-        if i == 2 { skip }
-        if i == 4 { stop }
-        print(i)
-    }
-    print(7)
-}
-print(9)
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-wasm-lite/wasm_lite_e2e_jumps_in_a_conditional_loop_stay_inside_the_oute.prpl"
+        )),
         "1\n3\n7\n9\n",
     );
 }

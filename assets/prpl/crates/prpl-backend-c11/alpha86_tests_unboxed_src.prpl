@@ -1,0 +1,44 @@
+
+use `std/sort`
+use `std/search`
+use `std/text`
+
+fn helper(x: int): int { return x + 1 }
+
+fn unboxed_all(n: int, xi: int[], xf: float[], s: text): int {
+    let mut acc = 0
+    let a = fill(4, 0)
+    let b = fill(n, 0)
+    for i in 0..4 { acc = acc + a[i] + (i % 2) }
+    for j in 0..=3 { acc = acc + a[j] }
+    for k in 0..n { acc = acc + b[k] }
+    let si1 = sort.radix(xi)
+    let si2 = sort.radix_parallel(xi)
+    let si3 = sort.unstable(xi)
+    let si4 = sort.stable(xi)
+    let si5 = sort.argsort(xi)
+    let nth_i = sort.nth(xi, 0)
+    let top_i = sort.topk(xi, 1)
+    let ok_i = sort.is_sorted(si1)
+    let sf1 = sort.radix(xf)
+    let sf2 = sort.radix_parallel(xf)
+    let ok_f = sort.is_sorted(sf1)
+    let p1 = search.binary(si1, 1)
+    let p2 = search.lower_bound(si1, 1)
+    let p3 = search.upper_bound(si1, 1)
+    let p4 = search.interp(si1, 1)
+    let ey = search.eytzinger_build(si1)
+    let bt = search.btree_build(si1)
+    let p5 = search.eytzinger(ey, 1)
+    let p6 = search.btree(bt, 1)
+    let sub = text.slice(s, 0, 1)
+    let f1 = float(acc)
+    let f2 = sqrt(abs(f1))
+    let i1 = int(f2) + abs(-3)
+    let t0 = now_ns()
+    let len_sum = si2.len + si3.len + si4.len + si5.len + top_i.len + sf2.len + sub.len
+    if ok_i && ok_f && t0 >= 0 { return helper(i1 + nth_i + p1 + p2 + p3 + p4 + p5 + p6 + len_sum) }
+    return 0
+}
+
+print(unboxed_all(2, [2, 1], [2.0, 1.0], `ab`))

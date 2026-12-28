@@ -1,0 +1,11 @@
+type Small = int(0,5)
+type Item = {value: Small}
+let a: Item = {value: 1}
+let f = () => {
+    let mut b = a
+    defer print(b.value)
+    let v: any = 9
+    b.value = v
+    return b.value
+}
+print(f())

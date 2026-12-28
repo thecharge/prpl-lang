@@ -200,11 +200,10 @@ mod tests {
 
     #[test]
     fn sequential_tasks_share_stack_and_preemption_adds_context() {
-        let m = lower(
-            "fn leaf(x: int): int { return x + 1 }\n\
-             fn task_a(n: int): int { let a = leaf(n)\nreturn a }\n\
-             fn task_b(n: int): int { let b = leaf(n)\nreturn b }\n",
-        );
+        let m = lower(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/embedded_stack_sequential_tasks_share_stack_and_preemption_adds.prpl"
+        )));
         let coop = plan_embedded_stack(
             &m,
             StackPlanConfig {

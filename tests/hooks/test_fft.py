@@ -10,6 +10,8 @@ import unittest
 
 import numpy as np
 
+from prpl_assets import asset_text
+
 
 CLI = Path(sys.argv.pop(1)).resolve()
 FIXTURES = Path("tests/language").resolve()
@@ -102,26 +104,16 @@ class Fourier(unittest.TestCase):
                 self.compare(self.good("./wide"))
 
     def test_diagnostics_and_repair(self):
+        probe_template = asset_text("hooks/test_fft/expr_probe_template.prpl")
         for engine in ENGINES:
             for code, expressions in ERRORS.items():
                 for expr in expressions:
                     with self.subTest(engine=engine, expr=expr):
-                        self.case.write_text("use `std/fft`\nuse `std/math`\nprint(" + expr + ")\n")
+                        self.case.write_text(probe_template.replace("__EXPR__", expr))
                         result = self.invoke(CLI, "run", "--level", "2", *engine, self.case)
                         self.assertRegex(result.stderr, code + ".*line 3")
                         self.assertEqual((result.returncode, result.stdout), (3 if code == "E005" else 2, ""))
-            self.case.write_text("""use `std/fft`
-let zero = fill(5, 0.0)
-let unit = [1.0, 0.0, 0.0, 0.0, 0.0]
-let all = fft.fft(unit, zero)
-let half = fft.rfft(unit)
-print(all.real)
-print(all.imag)
-print(half.real)
-print(half.imag)
-print(fft.irfft([1.0,1.0,1.0], [0.0,0.0,0.0], 5))
-print(fft.ifft(fill(4,1.0),fill(4,0.0)).real)
-""")
+            self.case.write_text(asset_text("hooks/test_fft/repair_impulse.prpl"))
             lines = self.good(CLI, "run", "--level", "2", *engine, self.case)
             expected = [[1]*5, [0]*5, [1]*3, [0]*3, [1,0,0,0,0], [1,0,0,0]]
             for line, reference in zip(lines, expected, strict=True):

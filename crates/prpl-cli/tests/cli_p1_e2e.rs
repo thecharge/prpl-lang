@@ -12,29 +12,10 @@ fn prpl_bin() -> &'static str {
 fn callback_parameters_shadow_functions_only_in_their_own_scope() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("callbacks.prpl");
-    let program = r"
-fn sample(x: int): int { return x + 100 }
-fn plus(a: int, b: int): int { return a + b }
-fn apply(sample: fn(int, int): int): int { return sample(2, 3) }
-fn forward(f: fn(int): int): int { return f(2) }
-fn outside(): int { return sample(2) + forward(sample) + forward(x => sample(x)) }
-fn invoke(sample: fn(int): int): int { return sample(4) + outside() }
-fn adjust(mut x: int): int {
-    x = x + 1
-    return x
-}
-fn unmodified(adjust: fn(int): int): int {
-    let mut x = 4
-    let adjusted = adjust(x)
-    return x + adjusted
-}
-fn main() {
-    print(apply(plus))
-    print(invoke(x => x * 3))
-    print(sample(1))
-    print(unmodified(x => x * 3))
-}
-";
+    let program = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/cli_p1_e2e_callback_parameters_shadow_functions_only_in_the.prpl"
+    ));
     fs::write(&file, program).unwrap();
     for engine in [
         &["--vm"][..],
@@ -108,36 +89,14 @@ fn native_tests_report_link_errors_and_recover_after_repair() {
 fn or_return_leaves_the_correct_program_test_or_function() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("entry.prpl");
-    let program = r"
-fn get(ok: bool): int? {
-    if ok { return 7 }
-    return null
-}
-fn helper(): int {
-    let x = get(false) or return 31
-    return x
-}
-fn main() { print(999) }
-let good = get(true) or return
-print(good)
-print(helper())
-let absent = get(false) or return
-print(888)
-";
-    let cases = r"
-fn maybe(ok: bool): int? {
-    if ok { return 7 }
-    return null
-}
-test `absent` {
-    let v = maybe(false) or return
-    assert(false, `unreachable`)
-}
-test `present` {
-    let v = maybe(true) or return
-    assert(v == 7, `value`)
-}
-";
+    let program = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/cli_p1_e2e_or_return_leaves_the_correct_program_test_or_fun.prpl"
+    ));
+    let cases = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/cli_p1_e2e_main.prpl"
+    ));
     for (command, source) in [("run", program), ("test", cases)] {
         fs::write(&file, source).unwrap();
         for vm in [true, false] {

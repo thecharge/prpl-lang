@@ -1,0 +1,8 @@
+
+type A = { city: text }
+type B = { email: text }
+type C = { phone: text }
+let a: A = { city: `Sofia` }
+let b: B = { email: `hello` }
+let c: C = { phone: `123` }
+let contacts = [a, b, c]

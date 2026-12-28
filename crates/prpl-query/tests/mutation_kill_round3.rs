@@ -106,76 +106,15 @@ class Outer:
             return x
 ";
 
-const LOOP_EXPRS_FIXTURE: &str = r"
-use `std/mem`
-fn local_id(x: int[]): int { return x[0] }
-fn get_fn(x: int[]): fn(int[]): int { return local_id }
-fn list_and_for_val(): int {
-    for i in 0..2 { let _ = [[1]] }
-    let _ = for i in 0..2 { i }
-    return 0
-}
-fn pipe_and_bin_and_or(): int {
-    let _ = [1] |> local_id
-    let _ = [1] == [2]
-    let _ = ([1]) or [2]
-    let _ = local_id([1]) + local_id([2])
-    return 0
-}
-fn index_ternary_record_str(): int {
-    let _ = ([1])[[2][0]]
-    let _ = ([1][0] > 0)? [2]: [3]
-    let _ = { a: [1] }
-    let _ = `plain text`
-    let _ = `val={[1][0]}`
-    return 0
-}
-fn iter_while_memlimit_and_calls(): int {
-    for x in [1, 2] { let _ = x }
-    for x in 0..2 { let _ = x }
-    for [1][0] < 0 { let _ = 1 }
-    mem.limit(2<MB>) { let _ = local_id([1]) }
-    let _ = get_fn([1])([2])
-    let _ = ext_unknown([1])
-    return 0
-}
-";
+const LOOP_EXPRS_FIXTURE: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/prpl/crates/prpl-query/mutation_kill_round3_loop_exprs_fixture.prpl"
+));
 
-const LOOP_BLOCKERS_FIXTURE: &str = r"
-use `std/queue`
-use `std/map`
-use `std/text`
-fn local_clean_and_managed(): int {
-    let mut ring_typed: Ring<int> = queue.ring(4)
-    let mut ring_ref = queue.ring
-    let mut other = [0]
-    for i in 0..3 {
-        let mut loc = [i]
-        loc = [i + 1]
-        ring_typed = [i]
-        ring_typed.push(i)
-        ring_ref.push(i)
-        queue.push(ring_typed, i)
-        let _ = other.len()
-        if i == 2 { return 1 }
-    }
-    return 0
-}
-fn outer_assign_and_index(): int {
-    let mut outer = [0]
-    for i in 0..3 { outer = [i] }
-    for i in 0..3 { outer[0] = i }
-    return 0
-}
-fn call_alloc_classifiers(x: int): text {
-    let _ = clone(x)
-    let _ = x.clone()
-    let _ = map.new()
-    let t = text.concat(`a`, `b`)
-    let _ = plain_noop(x)
-    return t
-}
-";
+const LOOP_BLOCKERS_FIXTURE: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/prpl/crates/prpl-query/mutation_kill_round3_loop_blockers_fixture.prpl"
+));
 
 fn open_store(ws: &TempWorkspace) -> SqliteHyperGraph {
     SqliteHyperGraph::open(&ws.path().join("graph.sqlite")).expect("open sqlite hypergraph")
@@ -352,8 +291,10 @@ fn pipeline_cache_matrix_key_lib_path_and_prpl_ast_vectors() {
         assert_ne!(d0, alt.digest("fn main() { }"));
     }
 
-    let src = "fn f(a: int, b: int): int {\nlet x = a + b\nlet y = x + 1\n\
-               let z = y + 2\nif a == b {\nreturn z\n}\nreturn y\n}\n";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-query/mutation_kill_round3_pipeline_cache_matrix_key_lib_path_and_prpl_ast_.prpl"
+    ));
     let mut graph = HyperGraph::new();
     let mut vectors = Vec::new();
     let _ = index_prpl_source_with_vectors(&mut graph, &mut vectors, "src/sample.prpl", src);

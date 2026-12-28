@@ -1,0 +1,30 @@
+
+print(1 < 2)
+print(2 < 2)
+print(3 < 2)
+print(1.0 < 1.0)
+print(1.0 > 1.0)
+print(-2.5)
+print(2.0<m> * 3.0<m>)
+print(int(7))
+print(float(2.5))
+print(sqrt(9))
+let xs = [1, 2, 3]
+print(probe.bytes())
+let r = { a: 1, b: 2 }
+print(probe.bytes())
+let ok_int_lim = mem.limit(64, () => 99)
+print(ok_int_lim)
+let ok_kb_lim = mem.limit(`1KB`, () => `hi`)
+print(ok_kb_lim)
+let ok_mb_lim = mem.limit(`1MB`, () => `ok`)
+print(ok_mb_lim)
+fn gen(): yield int {
+    yield 10
+    yield 20
+}
+let mut s = 0
+for v in gen() {
+    s += v
+}
+print(s)

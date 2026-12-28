@@ -1,0 +1,9 @@
+type R = { x: int }
+fn inc(v: int): int { return v + 1 }
+fn test_rebind(mut r: R?): int {
+    if r != null {
+        r = null
+        return inc(r.x)
+    }
+    return 0
+}

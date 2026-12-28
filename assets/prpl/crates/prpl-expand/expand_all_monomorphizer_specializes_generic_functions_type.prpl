@@ -1,0 +1,5 @@
+type Box<T> = { value: T }
+type VecN<T, N: int> = T[N]
+fn identity<T>(x: T): T {
+    return x
+}

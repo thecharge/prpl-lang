@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
+
 BENCH = Path(__file__).resolve().parents[2] / "benchmarks/jq_1gb"
 EVENT = b'{"service":"checkout","level":"error","latency_ms":251}'
 BASE = EVENT[:-1] + b',"padding":"'
@@ -120,15 +122,7 @@ class ChunkRecords(unittest.TestCase):
                 expected.append(row["s"])
             except (ValueError, KeyError):
                 expected.append("invalid")
-        source = """
-type Row = { s: text }
-fn main(args: text[]) {
-    for line in read_lines(args[0]) or exit `cannot read` {
-        let row = line as Row or { s: `invalid` }
-        print(row.s)
-    }
-}
-"""
+        source = asset_text("hooks/test_chunk_records/utf16_rows.prpl")
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             path = root / "escapes.ndjson"

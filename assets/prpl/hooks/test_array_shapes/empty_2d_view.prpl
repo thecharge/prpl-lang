@@ -1,0 +1,3 @@
+use `std/array` as num
+let a = num.array([[],[]])
+print(a.shape, num.values(a))

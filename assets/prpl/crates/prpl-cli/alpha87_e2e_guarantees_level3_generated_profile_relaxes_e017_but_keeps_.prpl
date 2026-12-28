@@ -1,0 +1,9 @@
+
+use `std/queue`
+use `std/board`
+let mut r: Ring<int> = queue.ring(4)
+queue.push(r, 1)
+queue.push(r, 2)
+let mut b: Board<int> = board.open()
+board.put(b, `k`, 9)
+print(`{queue.items(r)} {board.get(b, `k`) or 0}`)

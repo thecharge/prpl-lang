@@ -1,0 +1,9 @@
+let found = regex.search_file(`é+|🤖`, `data`, {
+    only_matching: true, line_numbers: true, column: true, byte_offset: true
+})
+print(found.matches, found.match_spans, found.error)
+print(found.lines)
+let grouped = regex.search_file(`unused`, `data`, {patterns: [`é`, `é+`, `🤖`], only_matching: true})
+print(grouped.lines)
+let folded = regex.search_file(`(?i)É`, `data`, {count_matches: true})
+print(folded.matches, folded.match_spans)

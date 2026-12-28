@@ -1,0 +1,7 @@
+@allow_mutation(`test policy`)
+fn route(a: int, b: int): int {
+    if a > 0 {
+        if b > 0 { return a }
+    }
+    return b
+}

@@ -1,0 +1,6 @@
+print(regex.find_all(`\\bhi\\b`, `hi high this hi_ hi-1`))
+print(regex.replace(`\\Bhi\\B`, `hi high this`, `!`))
+print(regex.find_all(`\\b`, `éhi!`))
+print(regex.find_all(`\\W+`, `hello🥁é!123·_`))
+print(regex.find_all(`[\\D]+`, `2hi é💜9`))
+print(regex.find_all(`[\\dα-ω]+`, `éβ3_2`))

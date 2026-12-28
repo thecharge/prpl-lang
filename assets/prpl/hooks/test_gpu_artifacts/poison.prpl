@@ -1,0 +1,5 @@
+
+fn poison(): float {
+    print(`arg evaluated`)
+    return 2.0
+}

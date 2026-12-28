@@ -1,0 +1,20 @@
+use `std/data`
+type Counter = { [key: text]: int | `value`, key_name: `value` }
+type Batch = { rows: Counter[] }
+let mut counter: Counter = { key_name: `value` }
+for i in 1..=16 {
+    let name = `attempt-{i}`
+    counter[name] = i
+}
+let batch: Batch = { rows: [counter] }
+let doc = data.format(batch, `json`) or exit `encode`
+write(`batch.json`, doc) or exit `save`
+let raw = read(`batch.json`) or exit `load`
+let restored = data.parse(raw, `json`) or exit `parse`
+let checked = restored as Batch or exit `check`
+print(checked.rows[0][`key_name`])
+print(checked.rows[0][`attempt-1`])
+print(checked.rows[0][`attempt-16`])
+let invalid = read(`bad.json`) or exit `load bad sample`
+let result = invalid as Batch
+if result is ValidationError { print(result.path) }

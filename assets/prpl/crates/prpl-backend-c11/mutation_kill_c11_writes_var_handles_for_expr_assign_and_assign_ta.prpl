@@ -1,0 +1,45 @@
+fn bump(mut a: list<int>): int {
+a = a.push(1)
+return 1
+}
+fn f_for_assign_same(): int {
+let mut x = 1
+let y = x + (for i in 0..1 {
+x = 2
+yield i
+})[0]
+return y
+}
+fn f_for_assign_other(): int {
+let mut x = 1
+let mut z = 1
+let y = x + (for i in 0..1 {
+z = 2
+yield i
+})[0]
+return y
+}
+fn f_for_target_same(): list<int> {
+let mut x = [1]
+let _ = x.slice(0, (for i in 0..1 {
+x[0] = 2
+yield i
+})[0])
+return x
+}
+fn f_for_target_other(): list<int> {
+let mut x = [1]
+let mut z = [1]
+let _ = x.slice(0, (for i in 0..1 {
+z[0] = 2
+yield i
+})[0])
+return x
+}
+fn f_multi_arg_var(mut x: list<int>): list<int> {
+return x.slice(0, bump(x))
+}
+fn f_multi_arg_expr(mut y: list<int>): list<int> {
+return [1, 2].slice(0, bump(y))
+}
+print(f_for_assign_same())

@@ -1,0 +1,4 @@
+@allow_unsafe(`reference a C declaration`)
+extern fn prpl_suite_0(n: i32): i32
+test `first` { print(1) }
+test `second` { print(2) }

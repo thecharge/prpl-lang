@@ -1,0 +1,25 @@
+
+use `std/mem`
+
+type Item = { x: float, y: float }
+
+fn inner(xs: Item[]): float {
+    let mut s = 0.0
+    for it in xs {
+        s = s + it.x + it.y
+    }
+    return s
+}
+
+fn outer(xs: Item[]): float {
+    return inner(xs)
+}
+
+mem.limit(2<MB>) {
+    let xs: Item[] = for i in 0..16 { yield { x: 1.0, y: 2.0 } }
+    let mut out: float[] = [0.0]
+    for i in 0..100000 {
+        out[0] = outer(xs)
+    }
+    print(`{out[0]}`)
+}

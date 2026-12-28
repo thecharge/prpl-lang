@@ -196,25 +196,10 @@ fn adapter_cross_embedded_and_needs_value_emitter_boundaries() {
 
 #[test]
 fn text_slice_methods_clamp_forward_bounds_and_preserve_zero_bytes() {
-    let src = r"use `std/text`
-fn part(s: text, lo: int, hi: int): text {
-    return text.slice(s, lo, hi)
-}
-fn main() {
-    let source = `αb🌍z`
-    print(part(source, 3, 0))
-    print(part(source, 1, -1))
-    print(part(source, -8, 8))
-    print(part(source, 0, 0))
-    print(source.slice(3, 0))
-    print(source.slice(-2, 4))
-    print(source[3:0])
-    print(source[1:3])
-    let with_zero = part(`x\0y`, 0, 3)
-    print(text.byte_len(with_zero))
-    print(text.byte_at(with_zero, 1))
-    print(text.byte_at(with_zero, 2))
-}";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_codegen_unit_text_slice_methods_clamp_forward_bounds_and_pres.prpl"
+    ));
     let expected = "\nb🌍\nαb🌍z\n\n\n🌍z\nz🌍b\nb🌍\n3\n0\n121\n";
     let parsed = parse(src, "slice.prpl");
     let vm = prpl_vm::run_program(&parsed.program, &prpl_vm::VmConfig::default());
@@ -319,73 +304,17 @@ fn assert_cross_target_flags() {
     assert!(!tsan_args.iter().any(|a| a == "-static"));
 }
 
-const SIMPLE_SYNC_FIXTURE: &str = r"
-@pack
-type Row = { name: text = `x`, qty: int = 1, ok: bool }
-@align(16)
-type Aligned = { v: int }
-fn id_row(r: Row): int { return r.qty }
-fn math_ops(a: int, b: int): int {
-    let mut r = a + b
-    let prod = a * b
-    r = r - 1
-    r -= 1
-    r *= 2
-    r /= 2
-    let rem = r % 3
-    if a == b {
-        return a - b
-    } else if a < b && b >= a && a <= b && b > a && a != b || false {
-        return r + rem + prod
-    }
-    return -r
-}
-fn stream_sm(flag: bool): yield int {
-    defer print(`sm-d1`)
-    defer print(`sm-d2`)
-    if flag { yield 10 }
-    for i in 0..2 { yield 1 }
-}
-let rows = read(`items.csv`) as Row[] or exit `bad csv`
-let mut total = 0
-for row in rows {
-    total += id_row(row)
-    print(`{row.name}:{row.qty}`)
-}
-let mut i = 0
-for i < 4 {
-    i += 1
-    if i == 2 { skip }
-    if i == 4 { stop }
-    print(i)
-}
-for {
-    print(`once`)
-    stop
-}
-print(total)
-print(math_ops(4, 6))
-print(true)
-stream_sm(true)
-defer print(`main-defer`)
-";
+const SIMPLE_SYNC_FIXTURE: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/prpl/crates/prpl-backend-c11/c11_codegen_unit_simple_sync_fixture.prpl"
+));
 
 #[test]
 fn scalar_statemachine_resumes_at_the_correct_loop_and_branch() {
-    let pir = lower(
-        r"
-fn series(flag: bool): yield int {
-    defer print(`first`)
-    defer print(`second`)
-    if flag { yield 11 } else { yield 12 }
-    for i in 1..4 {
-        yield i
-        for j in 5..7 { yield j }
-    }
-    for k in 4..4 { yield k }
-}
-",
-    );
+    let pir = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_codegen_unit_scalar_statemachine_resumes_at_the_correct_loop_.prpl"
+    )));
     assert!(!needs_value_emitter(&pir, None));
     let mut c = emit_c11(&pir, None)
         .unwrap()
@@ -690,16 +619,10 @@ fn sanitized_builds_link_the_requested_runtime_and_reject_cross_targets() {
 
 #[test]
 fn stream_loop_carries_outer_decimal_and_text_with_arena_rewind() {
-    let src = r"
-let mut total: decimal = 0.00d
-let mut last = ``
-for line in read_lines(`items.txt`) {
-    total = total + 1.25d
-    last = line
-}
-print(total)
-print(last)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_codegen_unit_stream_loop_carries_outer_decimal_and_text_with_.prpl"
+    ));
     let parsed = parse(src, "carry.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let pir = lower_program(
@@ -721,16 +644,10 @@ print(last)
 
 #[test]
 fn cap_loops_with_sleep_dispatch_parallel_workers() {
-    let src = r"
-let out = for i in 0..4 cap 4 {
-    sleep(10)
-    yield i
-}
-for i in 0..4 cap 4 {
-    sleep(10)
-}
-print(len(out))
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_codegen_unit_cap_loops_with_sleep_dispatch_parallel_workers.prpl"
+    ));
     let parsed = parse(src, "cap_sleep.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let pir = lower_program(
@@ -747,19 +664,10 @@ print(len(out))
 
 #[test]
 fn stream_loop_carries_outer_list_record_map_and_board() {
-    let src = r"
-use `std/board`
-let mut xs = [0]
-let mut rec = { a: `` }
-let mut b: Board<text> = board.open()
-for line in read_lines(`items.txt`) {
-    xs = [1, 2]
-    rec = { a: line }
-    b = board.open()
-}
-print(len(xs))
-print(rec.a)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_codegen_unit_stream_loop_carries_outer_list_record_map_and_bo.prpl"
+    ));
     let parsed = parse(src, "carry_val.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let pir = lower_program(
@@ -779,15 +687,10 @@ print(rec.a)
 
 #[test]
 fn plain_main_without_imports_emits_data_runtime_for_carry_and_range_guards() {
-    let carry_src = r"
-fn main() {
-    let mut xs = [0]
-    for i in 0..5 {
-        xs = [i, i + 1]
-    }
-    print(xs)
-}
-";
+    let carry_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_codegen_unit_plain_main_without_imports_emits_data_runtime_fo.prpl"
+    ));
     let p1 = parse(carry_src, "plain_carry.prpl");
     assert!(p1.diags.is_empty(), "{:?}", p1.diags);
     let c1 = emit_c11(
@@ -797,12 +700,10 @@ fn main() {
     .expect("emit c11");
     assert!(c1.contains("typedef struct {\n    prpl_val_t val;\n    prpl_storage storage;"));
 
-    let range_src = r"
-fn main() {
-    let xs: int(0, 255)[] = [1, 2, 255]
-    print(xs)
-}
-";
+    let range_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_codegen_unit_main.prpl"
+    ));
     let p2 = parse(range_src, "plain_range.prpl");
     assert!(p2.diags.is_empty(), "{:?}", p2.diags);
     let c2 = emit_c11(
@@ -815,15 +716,10 @@ fn main() {
 
 #[test]
 fn board_put_loop_uses_scoped_iteration_commit() {
-    let src = r"
-use `std/board`
-let totals: Board<int> = board.open()
-for line in read_lines(`rows.txt`) {
-    let cur = board.get(totals, line) or 0
-    board.put(totals, line, cur + 1)
-}
-print(len(board.keys(totals)))
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_codegen_unit_board_put_loop_uses_scoped_iteration_commit.prpl"
+    ));
     let parsed = parse(src, "board_loop.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let pir = lower_program(

@@ -1,0 +1,3 @@
+use `shared`
+use `external`
+print(shared.value(), external.value())

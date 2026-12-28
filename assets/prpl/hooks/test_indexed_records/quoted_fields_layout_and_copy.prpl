@@ -1,0 +1,9 @@
+type Headers = { [`te` + `st`]: int, `x-rate-limit`: int, prpl_member_1: int }
+let mut row: Headers = { test: 2, `x-rate-limit`: 9, prpl_member_1: 3 }
+let saved = row
+print(row.test)
+print(row[`test`])
+row[`x-rate-limit`] += 1
+print(row[`x-rate-limit`])
+print(saved[`x-rate-limit`])
+print(row.prpl_member_1)

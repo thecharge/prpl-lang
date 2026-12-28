@@ -1,0 +1,38 @@
+
+prove `bounded add sub mul div prove overflow free` {
+    let a: int(-100, 100) = any()
+    let b: int(1, 50) = any()
+    let s = a + b
+    let d = a - b
+    let p = a * 3
+    let q = a / 4
+    let r = a % 4
+    let n = -a
+    assert(s - b == a)
+    assert(d + b == a)
+    assert(p == a + a + a)
+    assert(q * 4 + r == a)
+    assert(-n == a)
+}
+
+prove `unguarded sub overflows` {
+    let a: int = any()
+    let b: int = any()
+    assert(a - b == a - b)
+}
+
+prove `unguarded mul overflows` {
+    let a: int = any()
+    assert(a * 2 == a * 2)
+}
+
+prove `divisor can be zero` {
+    let a: int(1, 10) = any()
+    let b: int(0, 10) = any()
+    assert(a / b >= 0)
+}
+
+prove `neg i64 min overflows` {
+    let a: int = any()
+    assert(-a == -a)
+}

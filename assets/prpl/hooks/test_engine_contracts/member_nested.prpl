@@ -1,0 +1,13 @@
+type Names = text[]
+type Numbers = int(1, 3)[]
+type Choice = Names | Numbers
+type User = { score: float(0.0, 1.0), tags: text[] }
+type Entry = User | bool
+let a = [1.5] as Choice
+let b = [4] as Choice
+let c = { score: 0.5, tags: [1] } as Entry
+let d = { score: 5.0, tags: [`x`] } as Entry
+print(a is ValidationError,b is ValidationError,c is ValidationError,d is ValidationError)
+let e = [`001`,`002`] as Choice or exit `list`
+let g = { score: 0.5, tags: [`x`] } as Entry
+print(e, g is ValidationError)

@@ -1,0 +1,11 @@
+
+fn step(x: int): int {
+    return x + 1
+}
+let items = [10, 20, 30]
+let mut total = 0
+for x in items {
+    total += step(x)
+}
+assert(total == 63, `embedded sum`)
+print(`v={total}`)

@@ -1,0 +1,6 @@
+type Reading = { value: int, spare: int }
+let row: Reading = { value: 42, spare: 7 }
+let { value: measured, spare } = row
+fn read(): int { return measured }
+fn shadow(spare: int): int { return spare }
+print(read(), shadow(3), spare)

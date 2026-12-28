@@ -1,0 +1,53 @@
+
+use `std/math`
+use `std/json`
+use `std/http`
+
+enum Choice {
+    None
+    Some(int)
+}
+
+type Boxed = {
+    x: int
+}
+
+fn add(a: int, b: int): int {
+    return a + b
+}
+
+fn overload_fn(x: int): int { return x }
+fn overload_fn(x: text): text { return x }
+
+fn handle_all(c: Choice, xs: int[]): int {
+    if c is Choice.Some(v) {
+        let msg = `got {v}`
+        let _ = msg
+    } else if c is null {
+        return 0
+    }
+    let dbl = (n: int) => n * 2
+    let piped = 3 |> add(4)
+    let [first, ...rest] = xs
+    let mut ys = [1, 2, 3]
+    ys[0] = first
+    let sl = ys[0:2]
+    let rec = { x: piped }
+    let root = math.sqrt(9.0)
+    let raw = http.get(`https://example.invalid`) or return 0
+    let parsed = json.parse(raw) as Boxed or exit `bad json`
+    for item in ys cap auto {
+        yield item
+    }
+    let _ = dbl
+    let _ = rest
+    let _ = sl
+    let _ = rec
+    let _ = root
+    let _ = parsed
+    return 1
+}
+
+prove `nonneg` {
+    assert(1 + 1 == 2)
+}

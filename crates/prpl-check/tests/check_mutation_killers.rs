@@ -20,18 +20,10 @@ fn check_codes(src: &str) -> Vec<String> {
 
 #[test]
 fn core_checker_verifies_record_metadata_and_fn_signatures() {
-    let schema_src = r"type Rec = {
-    a: int(1, 9) = 5
-    b: text = `hi`
-    c: float
-    d: bool
-    e: void
-    xs: int[]
-}
-fn take(r: Rec): int {
-    return r.a
-}
-";
+    let schema_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/check_mutation_killers_core_checker_verifies_record_metadata_and_fn_sig.prpl"
+    ));
     let res = check_program(&parse(schema_src, "s.prpl").program, "s.prpl");
     assert!(res.diags.is_empty(), "diags: {:?}", res.diags);
     let fields = &res.records["Rec"].fields;
@@ -95,24 +87,10 @@ fn core_checker_verifies_exact_isolated_errors() {
 
 #[test]
 fn compliance_verifies_exact_metrics_boundaries_and_escape_hatch_reasons() {
-    let src = r"type T = int
-enum E { A }
-@ignore_metric(`approved budget`)
-export fn measured(a: int): int {
-    if a > 0 {
-        if a > 1 {
-            return a
-        } else {
-            return 1
-        }
-    } else if a < 0 {
-        for i in 0..2 {
-            print(`{i}`)
-        }
-    }
-    return 0
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/check_mutation_killers_compliance_verifies_exact_metrics_boundaries_and.prpl"
+    ));
     let prog = parse(src, "m.prpl").program;
     let strict = ComplianceConfig {
         max_fn_lines: 14,
@@ -265,21 +243,10 @@ fn compliance_isolates_taint_propagation_paths() {
 
 #[test]
 fn memory_verifies_wait_effect_fixpoint_and_isolated_zero_storage_recursion() {
-    let src = r"export fn via_http() { let _ = http.get(`u`) }
-fn via_db() { db.query(`q`) }
-fn via_board() { let b: Board<int> = board.open(`k`) }
-@stage(`worker`)
-fn via_stage() { print(`s`) }
-fn via_yield(): yield int { yield 1 }
-fn via_cap() { for i in 0..2 cap 2 { print(`{i}`) } }
-fn via_if(b: bool) { if b { sleep(1) } }
-fn via_for() { for i in 0..1 { let _ = (1 + sleep(1)) } }
-fn via_lambda() { let f = () => sleep(1) }
-fn pure_fn(x: int): int { return x + 1 }
-fn rec(n: int): int { if n <= 0 { return 0 } return rec(n - 1) }
-fn calls_rec() { let _ = rec(5) }
-fn calls_pure() { let _ = pure_fn(5) }
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/check_mutation_killers_memory_verifies_wait_effect_fixpoint_and_isolate.prpl"
+    ));
     let prog = parse(src, "w.prpl").program;
     let disk =
         check_memory_boundaries(&prog, &ClusterConfig::default(), &BTreeMap::new(), "w.prpl");
@@ -390,31 +357,10 @@ fn soundness_isolated_positive_and_negative_cases() {
 
 #[test]
 fn list_generic_byte_ops_fill_and_mem_limit_type_killers() {
-    let src = r"
-use `std/text`
-use `std/mem`
-fn work(xs: list<int>, s: text): int {
-    let ys = fill(4, 0)
-    let b1 = text.byte_at(s, 0)
-    let b2 = text.byte_len(s)
-    let b3 = s.byte_at(0)
-    let u = mem.used()
-    return xs[0] + ys[0] + b1 + b2 + b3 + u
-}
-fn bad_byte(s: text): text {
-    return s.byte_at(0)
-}
-fn bad_std_byte(s: text): text {
-    return text.byte_len(s)
-}
-fn bad_fill(): text {
-    return fill(2, 0)
-}
-fn bad_mem_limit(): int {
-    let r: text = mem.limit(64, fn() { return 1 })
-    return 0
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/check_mutation_killers_list_generic_byte_ops_fill_and_mem_limit_type_ki.prpl"
+    ));
     let prog = parse(src, "l.prpl").program;
     let chk = check_program(&prog, "l.prpl");
     assert_eq!(
@@ -431,15 +377,10 @@ fn bad_mem_limit(): int {
         chk.diags
     );
 
-    let sound_bad = r"
-use `std/text`
-use `std/mem`
-fn t1(s: text) { let _ = [text.byte_len(s), `x`] }
-fn t2() { let r = fill(2, read(`a`))
-    let _ = r[0] + 1
-}
-fn t3() { let x: int = mem.limit(64, fn() { return 1 }) }
-";
+    let sound_bad = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/check_mutation_killers_bad_mem_limit.prpl"
+    ));
     let sdiags = check_soundness_passes(&parse(sound_bad, "sb.prpl").program, "sb.prpl");
     assert!(
         sdiags.iter().any(|d| d.line == 4),
@@ -486,31 +427,10 @@ fn field_queries_retain_nested_decimal_and_branch_types() {
 
 #[test]
 fn sort_and_search_return_types_are_inferred_precisely() {
-    let ok_src = r"use `std/sort`
-use `std/search`
-
-fn probe_sort_search(xs: int[], fs: float[]): int {
-    let a: int[] = sort.radix(xs)
-    let b: int[] = sort.radix_parallel(xs)
-    let c: int[] = sort.unstable(xs)
-    let d: int[] = sort.stable(xs)
-    let e: int[] = sort.topk(xs, 2)
-    let f: int[] = sort.argsort(fs)
-    let g: bool = sort.is_sorted(xs)
-    let h: int = sort.nth(xs, 0)
-    let i: float = sort.nth(fs, 0)
-    let eyt: int[] = search.eytzinger_build(a)
-    let bt: int[] = search.btree_build(a)
-    let p1: int = search.binary(a, 1)
-    let p2: int = search.lower_bound(a, 1)
-    let p3: int = search.upper_bound(a, 1)
-    let p4: int = search.interp(a, 1)
-    let p5: int = search.eytzinger(eyt, 1)
-    let p6: int = search.btree(bt, 1)
-    if g { return h + p1 + p2 + p3 + p4 + p5 + p6 + b.len + c.len + d.len + e.len + f.len }
-    return int(i)
-}
-";
+    let ok_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/check_mutation_killers_sort_and_search_return_types_are_inferred_precis.prpl"
+    ));
     assert!(check_codes(ok_src).is_empty(), "{:?}", check_codes(ok_src));
     for bad in [
         "use `std/sort`\nfn f(xs: int[]): text { return sort.radix(xs) }\n",

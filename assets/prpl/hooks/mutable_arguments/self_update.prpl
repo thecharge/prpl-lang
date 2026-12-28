@@ -1,0 +1,17 @@
+fn change(mut xs: int[]): int {
+    xs[0] += 1
+    return xs[0]
+}
+fn bump(mut n: int): int {
+    n += 1
+    return n
+}
+let mut n = 1
+let mut xs = [1]
+xs = xs.push(change(xs))
+print(xs)
+print(bump(n) - n)
+print(n)
+print([xs, [change(xs)]])
+print({xs: xs, value: change(xs)})
+print(xs)

@@ -1,0 +1,9 @@
+type Point = { x: int, y: int }
+fn values({x,y}: Point, b: int = x+y): yield int {
+    yield b
+    yield x
+    yield y
+}
+let src = values({x:1,y:2})
+print(collect(src))
+print(collect(src))

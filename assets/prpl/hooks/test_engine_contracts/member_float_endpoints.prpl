@@ -1,0 +1,13 @@
+type Unit = float(0.0,1.0)
+let lo = 0.0 as Unit or exit `lo`
+let hi = 1.0 as Unit or exit `hi`
+let low = -0.01 as Unit
+let high = 1.001 as Unit
+let bad = [0.0, 5.0] as float(0.0,1.0)[]
+let neg = -0.1 as float(0,_)
+let nan = `NaN` as Unit
+let ok = 0.5 as float(_,1) or exit `below`
+print(lo, hi, ok)
+print(low is ValidationError, high is ValidationError, bad is ValidationError, neg is ValidationError, nan is ValidationError)
+let recovered = 5.0 as Unit or 0.25
+print(recovered)

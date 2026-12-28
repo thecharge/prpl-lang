@@ -1,0 +1,3 @@
+use `std/log`
+let line = log.warn(`hi`, { level: `user`, time: 42, msg: `override`, ok: 1 })
+print(line)

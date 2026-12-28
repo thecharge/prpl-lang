@@ -1,0 +1,7 @@
+type Word = text(1, 2)
+type Label = Word
+fn inline(t: text(1, 2)): text { return t }
+fn alias(t: Label): text { return t }
+fn get(t: text): text { return t }
+print(inline(get(`é`)), alias(get(`é☀`)))
+print(inline(get(`🤖🤖`)), alias(get(`é`)))

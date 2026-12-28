@@ -154,14 +154,10 @@ mod tests {
 
     #[test]
     fn analyzes_arena_scope_and_escape_loops() {
-        let src = r"
-fn main() {
-    let mut s = 0
-    for i in 0..10 { s += i }
-    let mut xs: int[] = []
-    for i in 0..10 { xs = xs.push(i) }
-}
-";
+        let src = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-opt/regions_analyzes_arena_scope_and_escape_loops.prpl"
+        ));
         let parsed = parse(src, "region.prpl");
         let checked = prpl_check::check_program(&parsed.program, "region.prpl");
         let pir = lower_program(&parsed.program, &checked);

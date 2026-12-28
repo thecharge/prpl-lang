@@ -1,0 +1,4 @@
+fn ok(): bool {
+    return is_ok(__EXPR__)
+}
+print(ok())

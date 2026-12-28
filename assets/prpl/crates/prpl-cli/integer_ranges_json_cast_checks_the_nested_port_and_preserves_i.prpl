@@ -1,0 +1,12 @@
+use `std/data`
+type Port = int(1, 65535, `choose a port`)
+type Listener = { port: Port }
+type Server = { listener: Listener }
+fn inspect(): text {
+    let source = read(`server.json`) or exit `read failed`
+    let doc = data.parse(source, `json`) or exit `parse failed`
+    let server = doc as Server
+    if server is ValidationError { return `{server.path}: {server.message}` }
+    return `{server.listener.port}`
+}
+print(inspect())

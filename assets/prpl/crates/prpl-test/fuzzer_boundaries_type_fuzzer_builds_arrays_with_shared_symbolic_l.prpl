@@ -1,0 +1,6 @@
+fn verify(x: int[2,N], y: int[N]): int {
+        assert(len(x) == 2, `rows`)
+        assert(len(x[0]) == len(y), `shared`)
+        assert(len(y) != 2, `hit`)
+        return 0
+    }

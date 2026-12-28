@@ -1,0 +1,34 @@
+
+use `std/queue`
+use `std/map`
+use `std/text`
+fn local_clean_and_managed(): int {
+    let mut ring_typed: Ring<int> = queue.ring(4)
+    let mut ring_ref = queue.ring
+    let mut other = [0]
+    for i in 0..3 {
+        let mut loc = [i]
+        loc = [i + 1]
+        ring_typed = [i]
+        ring_typed.push(i)
+        ring_ref.push(i)
+        queue.push(ring_typed, i)
+        let _ = other.len()
+        if i == 2 { return 1 }
+    }
+    return 0
+}
+fn outer_assign_and_index(): int {
+    let mut outer = [0]
+    for i in 0..3 { outer = [i] }
+    for i in 0..3 { outer[0] = i }
+    return 0
+}
+fn call_alloc_classifiers(x: int): text {
+    let _ = clone(x)
+    let _ = x.clone()
+    let _ = map.new()
+    let t = text.concat(`a`, `b`)
+    let _ = plain_noop(x)
+    return t
+}

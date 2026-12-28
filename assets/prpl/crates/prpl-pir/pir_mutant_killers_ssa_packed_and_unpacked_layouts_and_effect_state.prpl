@@ -1,0 +1,19 @@
+
+@pack
+type Packed = {
+    a: bool
+    b: int
+}
+type Padded = {
+    a: bool
+    b: int
+    c: bool
+    d: bool
+}
+let [x, y] = [1, 2]
+for item in [1, 2] {
+    print(item)
+}
+let mut total = x + y
+total += 1
+print(total)

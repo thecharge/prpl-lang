@@ -1,0 +1,16 @@
+
+fn failing_gen(n: int): yield int {
+    defer print(`gen-defer-1`)
+    defer print(`gen-defer-2`)
+    let mut i = 0
+    for i < n {
+        if i == 2 {
+            assert(false, `gen-boom`)
+        }
+        yield i
+        i += 1
+    }
+}
+for x in failing_gen(5) {
+    print(`got {x}`)
+}

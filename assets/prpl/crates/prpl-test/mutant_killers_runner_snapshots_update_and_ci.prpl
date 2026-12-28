@@ -1,0 +1,5 @@
+use `std/testing`
+
+test `snap` {
+    testing.snapshot(`line1\n\nline2`, `greeting`)
+}

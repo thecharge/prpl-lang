@@ -1,0 +1,13 @@
+fn values(): yield int {
+    defer print(`close source`)
+    for i in 0..3 {
+        yield div(1,1-i)
+    }
+}
+fn consume(): int {
+    defer print(`done`)
+    let iter = values()
+    for n in iter { print(n) }
+    return 0
+}
+print(consume())

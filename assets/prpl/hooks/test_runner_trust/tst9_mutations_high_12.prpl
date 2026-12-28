@@ -1,0 +1,5 @@
+fn high(n: int): bool {
+    if n > 10 { return true }
+    return false
+}
+test `high` { assert(high(12)) }

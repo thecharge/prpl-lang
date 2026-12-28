@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { preview } from "./preview_server.mjs";
+
+const STOP_LOOP = readFileSync(new URL("../assets/prpl/web/stop_loop.prpl", import.meta.url), "utf8");
 
 const {browser, server, baseUrl} = await preview();
 const page = await browser.newPage({viewport:{width:1440,height:900}});
@@ -60,14 +63,8 @@ async function panels() {
 async function stop() {
   await page.selectOption("#project", "examples");
   await page.selectOption("#engine", "vm");
-  const source = `let mut sum = 0
-for i in 0..1000000000 {
-    sum += i
-}
-print(sum)
-`;
   const edit = text => page.evaluate(s => window.__PRPL_IDE__.state.editor.setValue(s), text);
-  await edit(source);
+  await edit(STOP_LOOP);
   await run();
   await page.locator("body.busy #stop-btn").click();
   await output("Execution stopped by user.");

@@ -1,0 +1,19 @@
+use `std/text`
+fn part(s: text, lo: int, hi: int): text {
+    return text.slice(s, lo, hi)
+}
+fn main() {
+    let source = `αb🌍z`
+    print(part(source, 3, 0))
+    print(part(source, 1, -1))
+    print(part(source, -8, 8))
+    print(part(source, 0, 0))
+    print(source.slice(3, 0))
+    print(source.slice(-2, 4))
+    print(source[3:0])
+    print(source[1:3])
+    let with_zero = part(`x\0y`, 0, 3)
+    print(text.byte_len(with_zero))
+    print(text.byte_at(with_zero, 1))
+    print(text.byte_at(with_zero, 2))
+}

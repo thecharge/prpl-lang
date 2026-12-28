@@ -1,0 +1,4 @@
+test `helpers` {
+    assert(add(2, 3) == 5)
+    assert(big(3) == 3)
+}

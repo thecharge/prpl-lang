@@ -1,0 +1,3 @@
+
+use `nope`
+export fn load(): int { return 42 }

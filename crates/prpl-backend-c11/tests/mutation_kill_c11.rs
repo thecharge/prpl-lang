@@ -54,20 +54,10 @@ fn u8_guard() -> Guard {
 
 #[test]
 fn scratch_rewind_enabled_for_pure_scalar_fn_and_callee() {
-    let c = emit(
-        "enum Tag { A }\n\
-         fn helper(n: int, tag: text): int {\n\
-             let tmp = { k: tag }\n\
-             let mut k = n\n\
-             k = k + 1\n\
-             return k\n\
-         }\n\
-         fn entry(x: int, tag: text): int {\n\
-             let s = { k: tag }\n\
-             return helper(x, tag)\n\
-         }\n\
-         print(entry(3, `ok`))",
-    );
+    let c = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_scratch_rewind_enabled_for_pure_scalar_fn_and_ca.prpl"
+    )));
     let helper = fn_slice(&c, "static prpl_val_t prpl_fn_helper(");
     assert!(helper.contains("prpl_arena_mark_t _fmark"), "{helper}");
     assert!(helper.contains("prpl_arena_rewind(_fmark"), "{helper}");
@@ -78,25 +68,10 @@ fn scratch_rewind_enabled_for_pure_scalar_fn_and_callee() {
 
 #[test]
 fn scratch_rewind_disabled_by_signature_and_modifiers() {
-    let mut m = lower(
-        "enum Tag { A }\n\
-         @decorator\n\
-         fn wrap(f: fn(int): int): fn(int): int { return f }\n\
-         fn ret_text(): text { return `hi` }\n\
-         fn with_mut(mut x: int): int {\n\
-             x = x + 1\n\
-             return x\n\
-         }\n\
-         fn with_data(x: int, d: text): int {\n\
-             let _ = { k: d }\n\
-             return x\n\
-         }\n\
-         @wrap\n\
-         fn dec_fn(x: int): int { return x }\n\
-         @stage(`s1`)\n\
-         fn st_fn(x: int): int { return x }\n\
-         print(ret_text())",
-    );
+    let mut m = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_scratch_rewind_disabled_by_signature_and_modifie.prpl"
+    )));
     let wd = m
         .functions
         .iter_mut()
@@ -121,26 +96,20 @@ fn scratch_rewind_disabled_by_signature_and_modifiers() {
 
 #[test]
 fn scratch_rewind_disabled_when_module_captures_binding() {
-    let c = emit(
-        "let g = 10\n\
-         fn read_g(): int { return g }\n\
-         fn pure_f(x: int): int { return x + 1 }\n\
-         print(read_g() + pure_f(2))",
-    );
+    let c = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_scratch_rewind_disabled_when_module_captures_bin.prpl"
+    )));
     let body = fn_slice(&c, "static prpl_val_t prpl_fn_pure_f(");
     assert!(!body.contains("prpl_arena_mark_t _fmark"), "{body}");
 }
 
 #[test]
 fn scratch_rewind_disabled_when_return_not_pure_scalar() {
-    let mut module = lower(
-        "enum Tag { A }\n\
-         fn nested_ret(flag: bool): int {\n\
-             if flag { return 1 }\n\
-             return 2\n\
-         }\n\
-         print(nested_ret(true))",
-    );
+    let mut module = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_scratch_rewind_disabled_when_return_not_pure_sca.prpl"
+    )));
     let f = module
         .functions
         .iter_mut()
@@ -156,31 +125,10 @@ fn scratch_rewind_disabled_when_return_not_pure_scalar() {
 
 #[test]
 fn scratch_rewind_disabled_by_body_or_callee_effects() {
-    let c = emit(
-        "use `std/queue`\n\
-         fn mutates_idx(xs: list<int>): int {\n\
-             let mut a = xs\n\
-             a[0] = 1\n\
-             return 0\n\
-         }\n\
-         fn has_defer(x: int): int {\n\
-             defer print(x)\n\
-             return x\n\
-         }\n\
-         fn calls_mut(xs: list<int>): int {\n\
-             let _ = mutates_idx(xs)\n\
-             return 1\n\
-         }\n\
-         fn calls_defer(x: int): int {\n\
-             let _ = has_defer(x)\n\
-             return 1\n\
-         }\n\
-         fn uses_queue(r: Ring<int>): int {\n\
-             queue.push(r, 1)\n\
-             return 1\n\
-         }\n\
-         print(calls_mut([1]) + calls_defer(2))",
-    );
+    let c = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_scratch_rewind_disabled_by_body_or_callee_effect.prpl"
+    )));
     for marker in [
         "static prpl_val_t prpl_fn_mutates_idx(",
         "static prpl_val_t prpl_fn_has_defer(",
@@ -201,16 +149,10 @@ fn scratch_rewind_disabled_by_body_or_callee_effects() {
 #[test]
 fn loop_rewind_distinguishes_pure_and_impure_ternary_assignments() {
     let mk_loop_mod = |rhs: PirExpr| {
-        let mut m = lower(
-            "enum Tag { A }\n\
-             fn run(tag: text): int {\n\
-                 let _ = { k: tag }\n\
-                 let mut x = 0\n\
-                 for i in 0..3 { x = i }\n\
-                 return x\n\
-             }\n\
-             print(run(`ok`))",
-        );
+        let mut m = lower(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_loop_rewind_distinguishes_pure_and_impure_ternar.prpl"
+        )));
         let f = m.functions.iter_mut().find(|f| f.name == "run").unwrap();
         if let PirStmt::ForRange { body, .. } = &mut f.body[2]
             && let PirStmt::Assign { value, .. } = &mut body[0]
@@ -258,28 +200,10 @@ fn loop_rewind_distinguishes_pure_and_impure_ternary_assignments() {
 
 #[test]
 fn loop_locals_and_callee_locals_are_tracked_separately() {
-    let c = emit(
-        "enum Tag { A }\n\
-         fn callee_ok(): int {\n\
-             let mut loc = `a`\n\
-             loc = `b`\n\
-             let [p, q] = [`x`, `y`]\n\
-             p = `z`\n\
-             return 1\n\
-         }\n\
-         fn run(): int {\n\
-             let mut acc = 0\n\
-             for i in 0..3 {\n\
-                 let mut inner = [1]\n\
-                 inner = [2]\n\
-                 let [a, b] = [`u`, `v`]\n\
-                 a = `w`\n\
-                 acc = acc + callee_ok()\n\
-             }\n\
-             return acc\n\
-         }\n\
-         print(run())",
-    );
+    let c = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_loop_locals_and_callee_locals_are_tracked_separa.prpl"
+    )));
     let body = fn_slice(&c, "static prpl_val_t prpl_fn_run(");
     assert!(body.contains("prpl_arena_mark_t _lmark"), "{body}");
     assert!(!body.contains("prpl_val_carry"), "{body}");
@@ -288,18 +212,10 @@ fn loop_locals_and_callee_locals_are_tracked_separately() {
 
 #[test]
 fn loop_assignment_rhs_side_effects_block_rewind() {
-    let mut m = lower(
-        "extern fn ext_text(): text\n\
-         fn run(): text {\n\
-             let mut out = ``\n\
-             for i in 0..3 {\n\
-                 let mut loc = ``\n\
-                 loc = ext_text()\n\
-             }\n\
-             return out\n\
-         }\n\
-         print(run())",
-    );
+    let mut m = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_loop_assignment_rhs_side_effects_block_rewind.prpl"
+    )));
     let c1 = emit_c11(&m, None).expect("emit_c11");
     let b1 = fn_slice(&c1, "static prpl_val_t prpl_fn_run(");
     assert!(!b1.contains("prpl_arena_mark_t _lmark"), "{b1}");
@@ -320,31 +236,18 @@ fn loop_assignment_rhs_side_effects_block_rewind() {
 
 #[test]
 fn loop_outer_self_push_uses_scope_and_rejects_impure_item() {
-    let c_ok = emit(
-        "fn run(): list<int> {\n\
-             let mut xs: list<int> = []\n\
-             for i in 0..3 {\n\
-                 xs = xs.push(i)\n\
-             }\n\
-             return xs\n\
-         }\n\
-         print(run())",
-    );
+    let c_ok = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_loop_outer_self_push_uses_scope_and_rejects_impu.prpl"
+    )));
     let b_ok = fn_slice(&c_ok, "static prpl_val_t prpl_fn_run(");
     assert!(b_ok.contains("prpl_scope _lscope"), "{b_ok}");
     assert!(!b_ok.contains("prpl_val_carry"), "{b_ok}");
 
-    let c_bad = emit(
-        "extern fn ext_int(): int\n\
-         fn run(): list<int> {\n\
-             let mut xs: list<int> = []\n\
-             for i in 0..3 {\n\
-                 xs = xs.push(ext_int())\n\
-             }\n\
-             return xs\n\
-         }\n\
-         print(run())",
-    );
+    let c_bad = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_loop_outer_self_push_uses_scope_and_rejects_impu_2.prpl"
+    )));
     let b_bad = fn_slice(&c_bad, "static prpl_val_t prpl_fn_run(");
     assert!(!b_bad.contains("prpl_scope _lscope"), "{b_bad}");
     assert!(!b_bad.contains("prpl_arena_mark_t _lmark"), "{b_bad}");
@@ -352,47 +255,10 @@ fn loop_outer_self_push_uses_scope_and_rejects_impure_item() {
 
 #[test]
 fn loop_return_defer_and_assign_target_rewind_rules() {
-    let c = emit(
-        "use `std/queue`\n\
-         extern fn ext_int(): int\n\
-         fn ret_in_loop(tag: text): int {\n\
-             let _ = { k: tag }\n\
-             for i in 0..3 { if i == 2 { return i } }\n\
-             return 0\n\
-         }\n\
-         fn ret_with_carry(): text {\n\
-             let mut s = ``\n\
-             for i in 0..3 {\n\
-                 s = `x`\n\
-                 if i == 2 { return s }\n\
-             }\n\
-             return s\n\
-         }\n\
-         fn ret_with_impure(tag: text): int {\n\
-             let _ = { k: tag }\n\
-             for i in 0..3 { return ext_int() }\n\
-             return 0\n\
-         }\n\
-         fn defer_with_impure(tag: text): int {\n\
-             let _ = { k: tag }\n\
-             for i in 0..3 { defer ext_int() }\n\
-             return 0\n\
-         }\n\
-         fn assign_target_in_loop(): list<int> {\n\
-             let mut a = [1, 2, 3]\n\
-             for i in 0..3 { a[0] = i }\n\
-             return a\n\
-         }\n\
-         fn queue_callee(r: Ring<int>): int {\n\
-             queue.push(r, 1)\n\
-             return 1\n\
-         }\n\
-         fn loop_calls_queue(r: Ring<int>): int {\n\
-             for i in 0..3 { let _ = queue_callee(r) }\n\
-             return 0\n\
-         }\n\
-         print(ret_in_loop(`ok`))",
-    );
+    let c = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_loop_return_defer_and_assign_target_rewind_rules.prpl"
+    )));
     let b_ret = fn_slice(&c, "static prpl_val_t prpl_fn_ret_in_loop(");
     assert!(b_ret.contains("prpl_scope _lscope"), "{b_ret}");
 
@@ -415,22 +281,10 @@ fn loop_return_defer_and_assign_target_rewind_rules() {
 
 #[test]
 fn callee_assigning_outer_binding_blocks_loop_rewind() {
-    let mut m = lower(
-        "enum Tag { A }\n\
-         fn bad_callee(): int {\n\
-             let mut x = `a`\n\
-             x = `b`\n\
-             return 1\n\
-         }\n\
-         fn run(): int {\n\
-             for i in 0..3 {\n\
-                 let mut x = `loop`\n\
-                 let _ = bad_callee()\n\
-             }\n\
-             return 0\n\
-         }\n\
-         print(run())",
-    );
+    let mut m = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_callee_assigning_outer_binding_blocks_loop_rewin.prpl"
+    )));
     let f = m
         .functions
         .iter_mut()
@@ -453,39 +307,10 @@ fn needs_member_names_triggers_when_any_field_is_c_keyword() {
 
 #[test]
 fn emit_first_snapshots_only_when_following_operand_writes_target_var() {
-    let c = emit(
-        "fn bump(mut a: int): int {\n\
-             let _ = { k: a }\n\
-             a = a + 1\n\
-             return a\n\
-         }\n\
-         fn read_first(a: int, mut b: int): int {\n\
-             let _ = { k: a }\n\
-             b = b + 1\n\
-             return a + b\n\
-         }\n\
-         fn f_mut_same(mut x: int): int {\n\
-             let _ = { k: 1 }\n\
-             return x + bump(x)\n\
-         }\n\
-         fn f_mut_other(mut x: int, mut y: int): int {\n\
-             let _ = { k: 1 }\n\
-             return x + bump(y)\n\
-         }\n\
-         fn f_mut_readonly_first(x: int, mut y: int): int {\n\
-             let _ = { k: 1 }\n\
-             return x + read_first(x, y)\n\
-         }\n\
-         fn f_nested_mut(mut x: int): int {\n\
-             let _ = { k: 1 }\n\
-             return x + (1 + bump(x))\n\
-         }\n\
-         fn f_indirect(x: int, cbs: list<fn(): int>): int {\n\
-             let _ = { k: 1 }\n\
-             return x + cbs[0]()\n\
-         }\n\
-         print(f_mut_same(1))",
-    );
+    let c = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_emit_first_snapshots_only_when_following_operand.prpl"
+    )));
     let s_same = fn_slice(&c, "static prpl_val_t prpl_fn_f_mut_same(");
     assert!(s_same.contains("= pv_share((*prpl_p_x));"), "{s_same}");
     let s_other = fn_slice(&c, "static prpl_val_t prpl_fn_f_mut_other(");
@@ -501,53 +326,10 @@ fn emit_first_snapshots_only_when_following_operand_writes_target_var() {
 
 #[test]
 fn writes_var_handles_for_expr_assign_and_assign_target_and_multi_args() {
-    let c = emit(
-        "fn bump(mut a: list<int>): int {\n\
-             a = a.push(1)\n\
-             return 1\n\
-         }\n\
-         fn f_for_assign_same(): int {\n\
-             let mut x = 1\n\
-             let y = x + (for i in 0..1 {\n\
-                 x = 2\n\
-                 yield i\n\
-             })[0]\n\
-             return y\n\
-         }\n\
-         fn f_for_assign_other(): int {\n\
-             let mut x = 1\n\
-             let mut z = 1\n\
-             let y = x + (for i in 0..1 {\n\
-                 z = 2\n\
-                 yield i\n\
-             })[0]\n\
-             return y\n\
-         }\n\
-         fn f_for_target_same(): list<int> {\n\
-             let mut x = [1]\n\
-             let _ = x.slice(0, (for i in 0..1 {\n\
-                 x[0] = 2\n\
-                 yield i\n\
-             })[0])\n\
-             return x\n\
-         }\n\
-         fn f_for_target_other(): list<int> {\n\
-             let mut x = [1]\n\
-             let mut z = [1]\n\
-             let _ = x.slice(0, (for i in 0..1 {\n\
-                 z[0] = 2\n\
-                 yield i\n\
-             })[0])\n\
-             return x\n\
-         }\n\
-         fn f_multi_arg_var(mut x: list<int>): list<int> {\n\
-             return x.slice(0, bump(x))\n\
-         }\n\
-         fn f_multi_arg_expr(mut y: list<int>): list<int> {\n\
-             return [1, 2].slice(0, bump(y))\n\
-         }\n\
-         print(f_for_assign_same())",
-    );
+    let c = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_writes_var_handles_for_expr_assign_and_assign_ta.prpl"
+    )));
     assert!(
         fn_slice(&c, "static prpl_val_t prpl_fn_f_for_assign_same(").contains("pv_share(prpl_v_x)")
     );
@@ -572,15 +354,10 @@ fn writes_var_handles_for_expr_assign_and_assign_target_and_multi_args() {
 #[test]
 fn writes_var_resolves_index_field_and_unknown_root_in_mut_call() {
     let mk_call_arg = |arg: PirExpr| {
-        let mut m = lower(
-            "type Row = { f: int }\n\
-             fn bump(mut a: int): int {\n\
-                 a = a + 1\n\
-                 return a\n\
-             }\n\
-             fn run(mut x: int, mut y: int): int { return x + bump(y) }\n\
-             print(run(1, 2))",
-        );
+        let mut m = lower(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_writes_var_resolves_index_field_and_unknown_root.prpl"
+        )));
         let f = m.functions.iter_mut().find(|f| f.name == "run").unwrap();
         if let PirStmt::Return(Some(PirExpr::Binary { right, .. })) = &mut f.body[0]
             && let PirExpr::Call { args, .. } = right.as_mut()
@@ -625,35 +402,20 @@ fn writes_var_resolves_index_field_and_unknown_root_in_mut_call() {
 
 #[test]
 fn iterator_qualifier_marks_volatile_for_nested_defer() {
-    let c = emit(
-        "fn run(): int {\n\
-             for i in 0..3 {\n\
-                 if i == 1 { defer print(i) }\n\
-             }\n\
-             return 0\n\
-         }\n\
-         print(run())",
-    );
+    let c = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_iterator_qualifier_marks_volatile_for_nested_def.prpl"
+    )));
     let body = fn_slice(&c, "static prpl_val_t prpl_fn_run(");
     assert!(body.contains("for (volatile int64_t "), "{body}");
 }
 
 #[test]
 fn emit_self_push_covers_plain_reclaim_and_in_parent() {
-    let c = emit(
-        "fn run(): list<data> {\n\
-             let mut top: list<data> = []\n\
-             top = top.push(1)\n\
-             top = top.push({ a: 1 })\n\
-             for i in 0..3 { top = top.push(i) }\n\
-             for i in 0..3 {\n\
-                 let mut inner: list<data> = []\n\
-                 inner = inner.push({ a: i })\n\
-             }\n\
-             return top\n\
-         }\n\
-         print(run())",
-    );
+    let c = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_emit_self_push_covers_plain_reclaim_and_in_paren.prpl"
+    )));
     let body = fn_slice(&c, "static prpl_val_t prpl_fn_run(");
     assert!(
         body.contains("pv_self_push(&(prpl_v_top), pv_int(INT64_C(1)));"),
@@ -675,15 +437,10 @@ fn emit_self_push_covers_plain_reclaim_and_in_parent() {
 
 #[test]
 fn emit_self_push_handles_check_contract_outside_and_in_parent() {
-    let mut m = lower(
-        "fn checked_push(): list<int> {\n\
-             let mut xs: list<int> = []\n\
-             xs = xs.push(1)\n\
-             for i in 0..2 { xs = xs.push(i) }\n\
-             return xs\n\
-         }\n\
-         print(checked_push())",
-    );
+    let mut m = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_emit_self_push_handles_check_contract_outside_an.prpl"
+    )));
     let guard = u8_guard();
     let wrap_check = |expr: PirExpr| PirExpr::CheckContract {
         expr: Box::new(expr),
@@ -751,12 +508,10 @@ fn mk_rec_field_push_stmt() -> PirStmt {
 }
 
 fn emit_rec_field_push_case(mutate: impl FnOnce(&mut PirStmt)) -> String {
-    let mut m = lower(
-        "type Row = { items: list<int>, other: list<int> }\n\
-         fn bump(mut a: data): int { return 1 }\n\
-         fn run(mut r: data): data { return r }\n\
-         print(run({ items: [] }))",
-    );
+    let mut m = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_emit_rec_field_push_case.prpl"
+    )));
     let mut stmt = mk_rec_field_push_stmt();
     mutate(&mut stmt);
     let f = m.functions.iter_mut().find(|f| f.name == "run").unwrap();
@@ -883,14 +638,10 @@ fn try_emit_rec_field_push_value_and_method_guards() {
 
 #[test]
 fn stmt_collection_update_blocks_spread_argument() {
-    let mut m = lower(
-        "use `std/map`\n\
-         fn run(mut m: data, extra: list<data>): int {\n\
-             m = map.set(m, `k`, 1)\n\
-             return 0\n\
-         }\n\
-         print(run(map.new(), []))",
-    );
+    let mut m = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_stmt_collection_update_blocks_spread_argument.prpl"
+    )));
     let f = m.functions.iter_mut().find(|f| f.name == "run").unwrap();
     if let PirStmt::Assign {
         value: PirExpr::MethodCall { args, .. },
@@ -909,17 +660,10 @@ fn stmt_collection_update_blocks_spread_argument() {
 
 #[test]
 fn loop_outer_scalar_compound_assign_does_not_carry() {
-    let c = emit(
-        "fn run(tag: text): int {\n\
-             let _ = { k: tag }\n\
-             let mut sum = 0\n\
-             for i in 0..4 {\n\
-                 sum += i\n\
-             }\n\
-             return sum\n\
-         }\n\
-         print(run(`ok`))",
-    );
+    let c = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_loop_outer_scalar_compound_assign_does_not_carry.prpl"
+    )));
     let out = fn_slice(&c, "static prpl_val_t prpl_fn_run(");
     assert!(out.contains("prpl_arena_mark_t _lmark"), "{out}");
     assert!(!out.contains("prpl_val_carry"), "{out}");
@@ -927,15 +671,10 @@ fn loop_outer_scalar_compound_assign_does_not_carry() {
 
 #[test]
 fn for_record_list_emits_per_iteration_and_final_rewind() {
-    let mut m = lower(
-        "type Row = { v: int }\n\
-         enum Tag { A }\n\
-         fn run(xs: list<data>): int {\n\
-             let mut n = 0\n\
-             return n\n\
-         }\n\
-         print(run([]))",
-    );
+    let mut m = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_for_record_list_emits_per_iteration_and_final_re.prpl"
+    )));
     let f = m.functions.iter_mut().find(|f| f.name == "run").unwrap();
     f.body.insert(
         1,
@@ -962,28 +701,10 @@ fn for_record_list_emits_per_iteration_and_final_rewind() {
 
 #[test]
 fn stmt_binding_value_defaults_and_collection_update_guards() {
-    let c = emit(
-        "use `std/map`\n\
-         type WithDef = { name: text, role: text = `guest` }\n\
-         type NoDef = { x: int, y: int }\n\
-         fn make_list(): list<int> { return [1] }\n\
-         fn bump_map(mut m: data): int { return 1 }\n\
-         fn bump_list(mut xs: list<int>): int {\n\
-             xs = xs.push(9)\n\
-             return 1\n\
-         }\n\
-         fn run(mut m: data, mut xs: list<int>): int {\n\
-             let a = fill(3, 0)\n\
-             let b = make_list()\n\
-             let u: WithDef = { name: `ada` }\n\
-             let p: NoDef = { x: 1, y: 2 }\n\
-             m = map.set(m, `k`, 1)\n\
-             m = map.set(m, `k`, bump_map(m))\n\
-             xs = xs.push(bump_list(xs))\n\
-             return 0\n\
-         }\n\
-         print(run(map.new(), []))",
-    );
+    let c = emit(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/mutation_kill_c11_stmt_binding_value_defaults_and_collection_updat.prpl"
+    )));
     let out = fn_slice(&c, "static prpl_val_t prpl_fn_run(");
     assert!(out.contains("pv_invoke_fill("), "{out}");
     assert!(

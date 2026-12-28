@@ -1,0 +1,6 @@
+
+
+
+export fn price(): int {
+    return nosuch(1)
+}

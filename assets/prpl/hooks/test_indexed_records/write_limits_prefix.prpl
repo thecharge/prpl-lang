@@ -1,0 +1,6 @@
+type A = { x: int(0, 10) }
+type B = { a: A }
+let mut a: A = { x: 1 }
+let mut b: B = { a: a }
+let mut xs: int[] = [1,2]
+fn temporary(): int[] { return [1,2] }

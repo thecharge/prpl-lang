@@ -78,17 +78,10 @@ fn task_8_1_vm_computed_index_lookup_scales_o1() {
 
 #[test]
 fn task_8_2_c11_std_search_on_compact_packed_list_is_fast_and_exact() {
-    let src = "\
-use `std/search`
-let mut xs = []
-for i in 0..8000 { xs = xs.push(i * 2) }
-let mut hits = 0
-for k in 0..50000 {
-    let idx = search.binary(xs, (k % 8000) * 2)
-    if idx == (k % 8000) { hits += 1 }
-}
-print(hits, search.lower_bound(xs, 100), search.upper_bound(xs, 100), search.interp(xs, 4000))
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha87_parity_and_perf_task_8_2_c11_std_search_on_compact_packed_list_i.prpl"
+    ));
     let start = Instant::now();
     let (ok, out, err) = run_c11(src);
     let elapsed = start.elapsed();
@@ -112,12 +105,10 @@ print(r.x or 0, r[`x`] or 0)
     assert_eq!(cout.trim(), "0 0");
 
     // Dynamic/untyped call passing null into an int function MUST fault F003 on both VM and C11.
-    let dynamic_null = "\
-type R = { x: int }
-fn inc(x: int): int { return x + 1 }
-let r: R? = null
-print(inc(r.x))
-";
+    let dynamic_null = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha87_parity_and_perf_task_8_3_and_8_4_nullable_index_fallback_and_che.prpl"
+    ));
     let (vok2, vout2, _) = run_vm(dynamic_null);
     let (cok2, cout2, cerr2) = run_c11(dynamic_null);
     assert!(!vok2, "VM must fault on inc(null), got stdout={vout2}");
@@ -133,25 +124,10 @@ print(inc(r.x))
 
 #[test]
 fn task_8_5_streaming_generator_and_take_stay_within_64kb_on_vm_and_c11() {
-    let streaming = "\
-use `std/mem`
-fn nums(n: int): yield int {
-    for i in 0..n { yield i }
-}
-let total = mem.limit(64<KB>) {
-    let mut s = 0
-    for x in nums(10000) { s += x }
-    return s
-} or -1
-let prefix = mem.limit(64<KB>) {
-    return nums(1000000000) |> take(5) |> collect()
-} or [-1]
-let mat = mem.limit(64<KB>) {
-    let xs = for i in 0..10000 { yield i }
-    return len(xs)
-} or -99
-print(total, prefix, mat)
-";
+    let streaming = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha87_parity_and_perf_task_8_5_streaming_generator_and_take_stay_withi.prpl"
+    ));
     let (vok, vout, verr) = run_vm(streaming);
     let (cok, cout, cerr) = run_c11(streaming);
     assert!(vok, "vm failed: {verr}");
@@ -162,32 +138,18 @@ print(total, prefix, mat)
 
 #[test]
 fn task_8_6_duplicate_discard_let_compiles_and_runs_on_c11() {
-    let scalar_src = "\
-fn tick(x: int): int { return x + 1 }
-let _ = tick(0)
-let _ = tick(1)
-for i in 0..3 {
-    let _ = tick(i)
-    let _ = tick(i + 1)
-}
-print(42)
-";
+    let scalar_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha87_parity_and_perf_task_8_6_duplicate_discard_let_compiles_and_runs.prpl"
+    ));
     let (cok1, cout1, cerr1) = run_c11(scalar_src);
     assert!(cok1, "scalar duplicate let _ failed: {cerr1}");
     assert_eq!(cout1.trim(), "42");
 
-    let unboxed_src = "\
-fn tick(x: int): int { return x + 1 }
-fn work(n: int): int {
-    for i in 0..n {
-        let _ = tick(i)
-        let _ = tick(i + 1)
-    }
-    return n
-}
-let xs = [work(3)]
-print(xs)
-";
+    let unboxed_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha87_parity_and_perf_tick.prpl"
+    ));
     let (cok2, cout2, cerr2) = run_c11(unboxed_src);
     assert!(cok2, "unboxed duplicate let _ failed: {cerr2}");
     assert_eq!(cout2.trim(), "[3]");
@@ -195,18 +157,10 @@ print(xs)
 
 #[test]
 fn task_8_7_map_set_loop_stays_bounded_in_c11_and_vm() {
-    let src = "\
-use `std/mem`
-use `std/map`
-let res = mem.limit(2<MB>) {
-    let mut m = map.new()
-    for i in 0..100000 {
-        m = map.set(m, `k{i % 64}`, i)
-    }
-    return map.len(m)
-} or -1
-print(res)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha87_parity_and_perf_task_8_7_map_set_loop_stays_bounded_in_c11_and_v.prpl"
+    ));
     let (vok, vout, verr) = run_vm(src);
     let (cok, cout, cerr) = run_c11(src);
     assert!(vok, "vm map.set failed: {verr}");
@@ -217,17 +171,10 @@ print(res)
 
 #[test]
 fn task_7_2_and_7_8_infinite_loop_and_200k_float_parity_match_vm_and_c11() {
-    let inf_src = "\
-let mut i = 0
-let mut acc = 0
-for {
-    let tmp = `row-{i % 8}`
-    acc += tmp.len
-    i += 1
-    if i >= 100005 { stop }
-}
-print(i, acc)
-";
+    let inf_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha87_parity_and_perf_task_7_2_and_7_8_infinite_loop_and_200k_float_pa.prpl"
+    ));
     let (vok, vout, verr) = run_vm(inf_src);
     let (cok, cout, cerr) = run_c11(inf_src);
     assert!(vok, "vm infinite loop failed: {verr}");
@@ -235,16 +182,10 @@ print(i, acc)
     assert_eq!(vout.trim(), cout.trim());
     assert_eq!(vout.trim(), "100005 500025");
 
-    let float_src = "\
-let mut a = 0.5609252898702478
-let mut b = -0.8112323853716793
-for i in 0..20000 {
-    let next = a * 0.99991 + b * 0.01341 - 0.00007
-    b = b * 0.99991 - a * 0.01341 + 0.00003
-    a = next
-}
-print(a, b)
-";
+    let float_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/alpha87_parity_and_perf_task_7_2_and_7_8_infinite_loop_and_200k_float_pa_2.prpl"
+    ));
     let (vm_ok, vm_out, vm_err) = run_vm(float_src);
     let (native_ok, native_out, native_err) = run_c11(float_src);
     assert!(vm_ok, "vm float loop failed: {vm_err}");

@@ -1,0 +1,7 @@
+fn add(mut n: int, ...xs: int[]) {
+    for x in xs { n += x }
+}
+let mut n = 1
+add(n)
+add(mut n, 2, ...[3, 4], 5)
+print(n)

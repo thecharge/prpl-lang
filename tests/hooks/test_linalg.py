@@ -10,6 +10,8 @@ import unittest
 
 import numpy as np
 
+from prpl_assets import asset_text
+
 
 
 CLI = Path(sys.argv.pop(1)).resolve()
@@ -200,21 +202,23 @@ class Linear(unittest.TestCase):
         self.assertIn("E015", result.stderr)
         self.assertIn("std/linalg", result.stderr)
         self.assertFalse(obj.exists())
+        gpu_template = asset_text("hooks/test_linalg/gpu_reject_template.prpl")
         for expr in ("la.svd([[x]]).s[0]", "la.qr([[x]]).r[0][0]", "la.norm([x])",
                      "la.solve([[x]], [x])[0]", "la.det([[x]])", "la.cholesky([[x]])[0][0]",
                      "la.eigh([[x]]).values[0]", "la.lstsq([[x]], [x]).residual"):
-            self.case.write_text("use `std/linalg` as la\n@gpu\nfn bad(x: float): float { return " + expr + " }\n")
+            self.case.write_text(gpu_template.replace("__EXPR__", expr))
             result = self.invoke(CLI, "check", "--level", "3", self.case)
             self.assertIn("E022", result.stderr, expr)
         self.case.write_text("@gpu\nfn good(x: float): float { return x * x }\n")
         self.good(CLI, "check", "--level", "3", self.case)
 
     def test_repair(self):
+        probe_template = asset_text("hooks/test_linalg/expr_probe_template.prpl")
         for engine in ENGINES:
             for code, expressions in ERRORS.items():
                 for expr in expressions:
                     with self.subTest(engine=engine, expr=expr):
-                        self.case.write_text("use `std/linalg`\nuse `std/math`\nprint(" + expr + ")\n")
+                        self.case.write_text(probe_template.replace("__EXPR__", expr))
                         result = self.invoke(CLI, "run", "--level", "2", *engine, self.case)
                         self.assertRegex(result.stderr, code + ".*line 3")
                         self.assertEqual((result.returncode, result.stdout), (3 if code == "E005" else 2, ""))

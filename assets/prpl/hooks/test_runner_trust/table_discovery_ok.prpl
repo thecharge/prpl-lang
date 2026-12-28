@@ -1,0 +1,5 @@
+fn cases(): int[] {
+    print(`this is not the row count`)
+    return [1, 2]
+}
+test `square {n}` for n in cases() { print(n * n) }

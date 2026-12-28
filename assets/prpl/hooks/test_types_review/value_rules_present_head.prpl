@@ -1,0 +1,3 @@
+fn matches(x: int?): bool {
+    return x != null && x == 1
+}

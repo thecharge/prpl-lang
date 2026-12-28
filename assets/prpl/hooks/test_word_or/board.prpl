@@ -1,0 +1,7 @@
+use `std/board`
+type Response = { appended?: bool }
+fn chosen(response: Response): bool { return response.appended or true }
+let seen: Board<bool> = board.open()
+board.put(seen, `x`, false)
+print(board.get(seen, `x`) or true)
+print(chosen({appended: false}))

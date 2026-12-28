@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import unittest
 
+from prpl_assets import asset_text
 import test_engine_contracts as engines
 
 if __name__ == "__main__":
@@ -38,25 +39,12 @@ class Packages(engines.Engines):
 class FunctionOrder(Packages):
     def test_scalars(self):
         first = "fn first(n: int): int { return second(n) }\n"
-        second = """fn second(n: int): int {
-    if n < 0 { return 0 }
-    return n + 1
-}
-"""
+        second = asset_text("hooks/test_compiler_cycles/second.prpl")
         for code in (first + second, second + first):
             self.verify(code + "print(first(41), first(-1))\n", "42 0\n")
 
     def test_mutual(self):
-        source = """fn even(n: int): bool {
-    if n == 0 { return true }
-    return odd(n - 1)
-}
-fn odd(n: int): bool {
-    if n == 0 { return false }
-    return even(n - 1)
-}
-print(even(10), odd(11), odd(0))
-"""
+        source = asset_text("hooks/test_compiler_cycles/mutual.prpl")
         self.verify(source, "true true false\n")
         self.source.write_text(source)
         self.invoke(engines.CLI, "build", "--level", "2", "--emit-c", self.source, "-o", "unit.c")
@@ -68,10 +56,7 @@ print(even(10), odd(11), odd(0))
 
     def test_alias_and_import(self):
         self.write("pkg.toml", self.manifest("shop"))
-        self.write("pricing/prices.prpl", """type Cost = int
-export fn adjusted(x: Cost): Cost { return plus(x) }
-fn plus(x: Cost): Cost { return x + 1 }
-""")
+        self.write("pricing/prices.prpl", asset_text("hooks/test_compiler_cycles/pricing.prpl"))
         self.verify("use `shop/pricing` as p\nprint(p.adjusted(41))\n", "42\n")
 
 
@@ -100,21 +85,21 @@ export fn run(): int { return people.number() + 1 }
 
     def test_sibling_missing(self):
         self.write("pkg.toml", self.manifest("shop"))
-        self.write("sibling.prpl", "\n\nuse `absent`\n")
+        self.write("sibling.prpl", asset_text("hooks/test_compiler_cycles/sibling_missing.prpl"))
         self.check_error("print(42)\n", "E002", ("sibling.prpl", 3))
 
     def test_transitive_missing(self):
         self.write("pkg.toml", self.manifest("app", {"db": "libs/data"}))
         self.write("libs/data/pkg.toml", self.manifest("storage"))
-        self.write("libs/data/lib.prpl", "\nuse `nope`\nexport fn load(): int { return 42 }\n")
+        self.write("libs/data/lib.prpl", asset_text("hooks/test_compiler_cycles/transitive_missing.prpl"))
         self.check_error("use `db`\nprint(db.load())\n", "E002", ("libs/data/lib.prpl", 2))
 
 
 class Locations(Packages):
     def test_siblings(self):
         self.write("pkg.toml", self.manifest("shop"))
-        a = self.write("a.prpl", "\n\n\nfn earlier(): int {\n    return `wrong`\n}\n")
-        b = self.write("b.prpl", "\n\n\nfn later(): int {\n    return `wrong`\n}\n")
+        a = self.write("a.prpl", asset_text("hooks/test_compiler_cycles/sibling_earlier.prpl"))
+        b = self.write("b.prpl", asset_text("hooks/test_compiler_cycles/sibling_later.prpl"))
         diagnostics = self.check_error("print(later())", "E005", ("b.prpl", 5))
         self.assertEqual({(d["file"], d["line"]) for d in diagnostics},
                          {(str(a), 5), (str(b), 5)})
@@ -129,7 +114,7 @@ class Locations(Packages):
 export fn answer(): int { return helper.price() }
 """)
         self.write("libs/b/pkg.toml", self.manifest("prices"))
-        source = "\n\n\nexport fn price(): int {\n    return nosuch(1)\n}\n"
+        source = asset_text("hooks/test_compiler_cycles/dep_price.prpl")
         b = self.write("libs/b/b.prpl", source)
         program = "use `one` as orders\nprint(orders.answer())\n"
         errors = self.check_error(program, "E002", ("b/b.prpl", 5))

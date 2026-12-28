@@ -1,0 +1,5 @@
+let __MODE___full = http.get(`__BASE__/__MODE__/1048576`) or exit `full`
+print(text.byte_len(__MODE___full.body))
+print(is_err(http.get(`__BASE__/__MODE__/1048577`)))
+let __MODE___next = http.get(`__BASE__/__MODE__/64`) or exit `recovery`
+print(text.byte_len(__MODE___next.body))

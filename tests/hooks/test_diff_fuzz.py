@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 
+from prpl_assets import asset_text
+
 ROOT = Path(__file__).resolve().parents[2]
 PRPL = Path(os.environ.get("PRPL_BIN", ROOT / "target" / "debug" / "prpl")).resolve()
 
@@ -31,22 +33,12 @@ def gen_program(seed: int) -> str:
     e1 = gen_expr(rng, ["x", "y"], 2)
     e2 = gen_expr(rng, ["acc", "i"], 2)
     return (
-        "@pure @hot\n"
-        f"fn helper(x: int, y: int): int {{\n"
-        f"    let t = {e1}\n"
-        f"    if t < 0 {{ return -t }}\n"
-        f"    return t\n"
-        f"}}\n"
-        f"fn main() {{\n"
-        f"    let mut acc = helper({a}, {b})\n"
-        f"    let xs = [1, 2, 3, 4, 5]\n"
-        f"    for i in 0..{limit} {{\n"
-        f"        let inv = helper({a}, {b})\n"
-        f"        acc = acc + inv + xs[i % 5] + ({e2}) % 17\n"
-        f"    }}\n"
-        f"    print(acc)\n"
-        f"}}\n"
-        f"main()\n"
+        asset_text("hooks/test_diff_fuzz/fuzz_template.prpl")
+        .replace("__E1__", e1)
+        .replace("__A__", str(a))
+        .replace("__B__", str(b))
+        .replace("__LIMIT__", str(limit))
+        .replace("__E2__", e2)
     )
 
 
@@ -79,30 +71,7 @@ def test_differential_fuzz_vm_vs_native_and_optimize() -> None:
 
 
 def test_polyhedral_gemm_vm_vs_optimize() -> None:
-    src = (
-        "fn gemm(): int {\n"
-        "    let n = 8\n"
-        "    let mut a: int[] = []\n"
-        "    let mut b: int[] = []\n"
-        "    let mut c: int[] = []\n"
-        "    for idx in 0..(n * n) {\n"
-        "        a = a.push((idx % 5) + 1)\n"
-        "        b = b.push((idx % 7) + 1)\n"
-        "        c = c.push(0)\n"
-        "    }\n"
-        "    for i in 0..n {\n"
-        "        for j in 0..n {\n"
-        "            for k in 0..n {\n"
-        "                c[i * n + j] = c[i * n + j] + a[i * n + k] * b[k * n + j]\n"
-        "            }\n"
-        "        }\n"
-        "    }\n"
-        "    let mut total = 0\n"
-        "    for v in c { total = total + v }\n"
-        "    return total\n"
-        "}\n"
-        "print(gemm())\n"
-    )
+    src = asset_text("hooks/test_diff_fuzz/gemm.prpl")
     with tempfile.TemporaryDirectory(prefix="prpl_poly_") as tmp:
         file = Path(tmp) / "gemm.prpl"
         file.write_text(src)

@@ -1,0 +1,6 @@
+let mut a: any[] = []
+a = a.push(1)
+a = a.push(2)
+let b = a
+a = a.push(`text`)
+print(len(b), b[1], len(a), a[2])

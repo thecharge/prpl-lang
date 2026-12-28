@@ -1,0 +1,3 @@
+let xs = [`1`].map(s => { if s == `x` { return s as int }
+    return 3
+})

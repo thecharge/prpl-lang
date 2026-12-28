@@ -3,6 +3,7 @@ import json
 import unittest
 
 from instrumented import MEMORY_ENGINES, instrumented
+from prpl_assets import asset_text
 from trust import Paired, ROOT
 
 
@@ -46,7 +47,7 @@ class Reductions(Paired):
             f"let xs = {SAMPLE}",
             "let xs = map([`1`, `x`], s => s as int)",
             "let xs = [`1`].map(s => { return s as int })",
-            "let xs = [`1`].map(s => { if s == `x` { return s as int }\n    return 3\n})",
+            asset_text("hooks/test_reduction_inputs/block_return_case.prpl"),
             "let xs = [`1`].map(s => s == `x` ? (s as int) : 3)",
             "fn parse(s: text): int or ValidationError { return s as int }\nlet xs = [`1`].map(parse)",
             "let f = s => s as int\nlet xs = map([`1`], f)",
@@ -63,23 +64,16 @@ class Reductions(Paired):
         self.rejected(f"let xs = {SAMPLE}\nprint(xs |> sum)\n")
 
     def test_recovery(self):
-        source = """let xs = map([`2`, `x`], s => (s as int) or 0)
-print(xs.sum())
-print(sum(xs))
-print(mean(xs))
-let ys = for s in [`1`, `4`] { yield (s as int) or 0 }
-print(ys.sum())
-print(sum([2, 4]))
-print(mean([2.0, 4.0]))
-"""
+        source = asset_text("hooks/test_reduction_inputs/recovery.prpl")
         self.run_modes(source, "2\n2\n1.0\n5\n6\n3.0\n")
 
     def test_dynamic_values(self):
+        template = asset_text("hooks/test_reduction_inputs/dynamic_values_template.prpl")
         for items in ("item(1), item(`x`)", "item(1.0), item(false)", "item(null), item(2)",
                       "item(1), item(`x` as int)"):
             for op in REDUCTIONS:
                 with self.subTest(items=items, op=op):
-                    source = f"fn item(x: any): any {{ return x }}\nlet xs = [{items}]\nprint({op})\n"
+                    source = template.replace("__ITEMS__", items).replace("__OP__", op)
                     self.run_modes(source, "", status=2, error=f"{ERROR} (line 3)\n")
         self.run_modes("let xs: any[] = [1, 2, 3]\nprint(xs.sum())\n", "6\n")
 
@@ -110,10 +104,10 @@ print(mean([2.0, 4.0]))
                 self.assertEqual(self.invoke("./llvm", status=2), expected)
 
     def test_native_instrumentation(self):
+        template = asset_text("hooks/test_reduction_inputs/dynamic_values_template.prpl")
         for op in REDUCTIONS:
             with self.subTest(op=op):
-                self.write("fn item(x: any): any { return x }\nlet xs = [item(1), item(`x` as int)]\n"
-                           f"print({op})\n")
+                self.write(template.replace("__ITEMS__", "item(1), item(`x` as int)").replace("__OP__", op))
                 for engine in MEMORY_ENGINES:
                     with self.subTest(engine=engine):
                         result = instrumented(self.cli, self.work / "main.prpl", self.env, engine)

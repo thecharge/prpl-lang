@@ -1,0 +1,6 @@
+use `std/set`
+let mut s = set.new()
+for i in 0..18 { s = set.add(s, `k{i % 9}`) }
+print(s)
+s = set.add(s, s)
+print(s)

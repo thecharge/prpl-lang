@@ -1,0 +1,7 @@
+
+fn sample(n: int): text { print(n)
+    return `word` }
+fn compare(): bool { return sample(1) == sample(2) }
+fn different(s: text): bool { return s != `word` }
+print(compare())
+print(different(`ward`), different(`word`), different(`words`))

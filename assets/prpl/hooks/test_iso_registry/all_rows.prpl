@@ -1,0 +1,17 @@
+use `std/iso` as codes
+for item in codes.countries() {
+    let found = codes.country(item.code) or exit
+    assert(found.code == item.code)
+    assert(found.alpha3 == item.alpha3)
+    assert(found.numeric == item.numeric)
+    assert(found.name == item.name)
+    print(item.code, item.name)
+}
+for unit in codes.currencies() {
+    let found = codes.currency_info(unit.code) or exit
+    assert(found.code == unit.code)
+    assert(found.numeric == unit.numeric)
+    assert(found.name == unit.name)
+    assert((found.minor_units or -1) == (unit.minor_units or -1))
+    print(unit.code, unit.name)
+}

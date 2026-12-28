@@ -1,0 +1,31 @@
+type TUsed = int | text
+type TUnused = int
+enum EUsed { One(TUsed) }
+extern fn c_used(x: int): int
+fn f_used(x: int): yield int {
+    let mut v: TUsed = x
+    v = c_used(x)
+    if x > 0 {
+        let f = (a: int) => a + 1
+        let g = (a: int) => { return a }
+        let xs = [f(1), g(2)] |> len()
+        yield xs
+    } else if x == 0 {
+        defer print(`d {v}`)
+        for x < 0 {
+            exit `e`
+        }
+    } else {
+        for i in 0..2 {
+            let y = i as TUsed
+            print(`{y}`)
+        }
+    }
+    return 0
+}
+fn main() {
+    let _ = f_used(1)
+}
+prove `p` {
+    let _ = EUsed
+}

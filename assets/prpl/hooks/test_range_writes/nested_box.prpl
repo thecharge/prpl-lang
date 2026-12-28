@@ -1,0 +1,5 @@
+type Box = { rows: u8[] }
+let mut b: Box = { rows: [1] }
+defer print(b.rows)
+let n: any = 256
+b.rows[0] = n

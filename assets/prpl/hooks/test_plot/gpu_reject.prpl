@@ -1,0 +1,5 @@
+use `std/plot` as p
+@gpu
+fn bad(x: float): float {
+return p.linear_scale(x,0.0,2.0,0.0,1.0,false)
+}

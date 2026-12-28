@@ -1,0 +1,10 @@
+extern fn ext_text(): text
+fn run(): text {
+let mut out = ``
+for i in 0..3 {
+let mut loc = ``
+loc = ext_text()
+}
+return out
+}
+print(run())

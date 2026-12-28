@@ -15,11 +15,10 @@ use std::process::Command;
 use std::time::Duration;
 use tempfile::tempdir;
 
-const WORKLOAD: &str = r"
-let a = for i in 0..20001 { yield i % 251 - 125 }
-let b = for i in 0..20001 { yield i % 241 - 120 }
-print(dot_i8(a, b))
-";
+const WORKLOAD: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/prpl/crates/prpl-backend-llvm/tier2_simd_bench_workload.prpl"
+));
 
 fn timed_kernel(bin: &Path, calls: u64, expected: i64) -> Duration {
     let output = Command::new(bin).arg(calls.to_string()).output().unwrap();

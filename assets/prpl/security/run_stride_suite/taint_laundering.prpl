@@ -1,0 +1,5 @@
+use `std/db`
+let user = env(`UNTRUSTED_USER`)
+let aliased = user
+let q = `SELECT * FROM users WHERE name = '{aliased}'`
+db.query(q)

@@ -1,0 +1,4 @@
+
+fn add(n: int): int { return n + 1 }
+fn increase(n: float): float { return n + 0.25 }
+print(add(41), increase(1.25))

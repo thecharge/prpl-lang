@@ -1,0 +1,9 @@
+fn numbers(first: int, ...xs: int[]): yield int {
+    yield first
+    for x in xs { yield x }
+}
+let src = numbers(1, 2, 3)
+print(collect(src))
+print(collect(src))
+print(collect(numbers(4)))
+print(collect(numbers(5, ...[6, 7])))

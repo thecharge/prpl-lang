@@ -1,0 +1,9 @@
+@isolate
+@span(`risky`)
+fn risky(x: int): int {
+  return div(100, x)
+}
+let r = risky(0) or -1
+let ok = risky(5) or -1
+print(r)
+print(ok)

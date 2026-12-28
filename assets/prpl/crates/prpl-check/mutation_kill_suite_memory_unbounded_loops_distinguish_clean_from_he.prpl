@@ -1,0 +1,11 @@
+fn spin() {
+    let mut n = 0
+    for n < 3 {
+        let m = n + 1
+        n = m
+        stop
+    }
+    for {
+        stop
+    }
+}

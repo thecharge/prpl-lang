@@ -1,0 +1,6 @@
+type Pack = { ns: u8[] }
+let base: Pack = {ns:[1]}
+let mut copy: Pack = {...base}
+copy.ns[0] = 2
+print(base.ns)
+print(copy.ns)

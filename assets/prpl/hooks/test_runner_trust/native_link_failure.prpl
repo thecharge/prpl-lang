@@ -1,0 +1,4 @@
+@allow_unsafe(`reference a missing C symbol`)
+extern fn unresolved_case(n: i32): i32
+test `first` { print(1) }
+test `second` { print(unresolved_case(2)) }

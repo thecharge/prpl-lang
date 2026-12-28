@@ -1,0 +1,13 @@
+type Port = int(1, 65535)
+type State = { port: Port, name: text }
+type Patch<T> = { [k in keyof T]?: T[k] }
+type Update = Patch<State>
+let missing = `\{"name":"web"}` as Update or exit `bad`
+let state = { port: 443, ...missing }
+print(state.port)
+let invalid = `\{"port":null}` as Update
+if invalid is ValidationError { print(invalid.path) }
+let outside = `\{"port":65536}` as Update
+if outside is ValidationError { print(outside.path) }
+let valid = `\{"port":65535}` as Update or exit `bad`
+print(valid.port or 0)

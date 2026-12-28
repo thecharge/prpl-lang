@@ -1,0 +1,5 @@
+fn pats(xs: int[]) {
+    let sl = xs[1:3]
+    let [p = 1, ...rest] = xs
+    let { k: v = 2, ...more } = { k: 1, ...rest }
+}

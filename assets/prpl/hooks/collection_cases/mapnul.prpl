@@ -1,0 +1,8 @@
+use `std/map`
+let mut m = map.new()
+m = map.set(m, `a`, 1)
+m = map.set(m, `a\0b`, 2)
+m = map.set(m, `a\0c`, 3)
+m = map.set(m, ``, 4)
+m = map.set(m, `Да`, 5)
+print(map.len(m), map.get(m, `a`), map.get(m, `a\0b`), map.get(m, `a\0c`), map.get(m, ``), map.get(m, `Да`))

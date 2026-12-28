@@ -1,0 +1,10 @@
+fn values(x: int): yield int {
+    for i in 0..5 { yield i + x }
+}
+let s = values(2)
+let a = s |> filter(n => n % 2 == 0) |> take(2)
+let b = s |> map(n => n + 4)
+print(collect(a))
+print(collect(b))
+print(collect(a))
+print(collect(s))

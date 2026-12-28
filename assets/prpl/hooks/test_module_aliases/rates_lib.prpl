@@ -1,0 +1,3 @@
+use `std/bits` as mask
+export type Row = { n: int }
+export fn value(row: Row): int { return mask.xor(row.n, 2) }

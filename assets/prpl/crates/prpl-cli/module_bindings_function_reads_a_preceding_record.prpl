@@ -1,0 +1,4 @@
+type Person = { name: text }
+let p: Person = { name: `Ada` }
+fn show(): text { return p.name }
+print(show())

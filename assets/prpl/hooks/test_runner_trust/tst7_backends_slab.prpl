@@ -1,0 +1,5 @@
+test `slab` {
+    let engine = env(`PRPL_MEMORY_BACKEND`) or `missing`
+    print(engine)
+    assert(false, `fail`)
+}

@@ -31,26 +31,10 @@ fn temp_file(name: &str, contents: &str) -> (PathBuf, PathBuf) {
 
 #[test]
 fn c11_forever_loop_with_defer_and_temporaries_stays_under_2mb() {
-    let src = r"
-use `std/mem`
-
-fn work(): int {
-    let mut i = 0
-    for {
-        defer 0
-        let msg = `iter-{i}-payload-abcdef0123456789`
-        if i >= 50000 {
-            return i + len(msg) - len(msg)
-        }
-        i = i + 1
-    }
-    return 0
-}
-
-mem.limit(2<MB>) {
-    print(`{work()}`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/alpha87_e2e_guarantees_c11_forever_loop_with_defer_and_temporaries_stay.prpl"
+    ));
     let (dir, file) = temp_file("defer_rewind", src);
     let out = Command::new(prpl_bin())
         .args(["run", "--level", "2", file.to_str().unwrap()])
@@ -68,31 +52,10 @@ mem.limit(2<MB>) {
 
 #[test]
 fn c11_coroutine_forever_loop_reclaims_temporaries_under_2mb() {
-    let src = r"
-use `std/mem`
-
-fn stream_forever(): yield int {
-    let mut i = 0
-    for {
-        let tmp = `frame-{i}-abcdefghijklmnopqrstuvwxyz`
-        if len(tmp) > 0 {
-            yield i
-        }
-        i = i + 1
-        if i >= 20000 {
-            stop
-        }
-    }
-}
-
-mem.limit(2<MB>) {
-    let mut total = 0
-    for x in stream_forever() {
-        total = total + x
-    }
-    print(`{total}`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/alpha87_e2e_guarantees_c11_coroutine_forever_loop_reclaims_temporaries_.prpl"
+    ));
     let (dir, file) = temp_file("coro_rewind", src);
     let out = Command::new(prpl_bin())
         .args(["run", "--level", "2", file.to_str().unwrap()])
@@ -159,16 +122,10 @@ fn level3_generated_profile_relaxes_e017_but_keeps_safety_and_allows_ring_board(
     assert!(!safety.status.success(), "E010 must remain non-waivable");
 
     // 3. Ring<T> and Board<T> pass Level 3 without E018
-    let rb = r"
-use `std/queue`
-use `std/board`
-let mut r: Ring<int> = queue.ring(4)
-queue.push(r, 1)
-queue.push(r, 2)
-let mut b: Board<int> = board.open()
-board.put(b, `k`, 9)
-print(`{queue.items(r)} {board.get(b, `k`) or 0}`)
-";
+    let rb = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/alpha87_e2e_guarantees_level3_generated_profile_relaxes_e017_but_keeps_.prpl"
+    ));
     let (dir3, file3) = temp_file("l3_ring_board", rb);
     let check_rb = Command::new(prpl_bin())
         .args(["check", "--level", "3", file3.to_str().unwrap()])
@@ -184,31 +141,10 @@ print(`{queue.items(r)} {board.get(b, `k`) or 0}`)
 
 #[test]
 fn deterministic_cap_widths_preserve_order_and_board_integrity() {
-    let src = r"
-use `std/board`
-
-let xs = for i in 0..32 { yield i }
-let r1 = for x in xs cap 1 { yield x * x }
-let r2 = for x in xs cap 2 { yield x * x }
-let r4 = for x in xs cap 4 { yield x * x }
-let r8 = for x in xs cap 8 { yield x * x }
-assert(r1 == r2, `cap 1 == cap 2`)
-assert(r2 == r4, `cap 2 == cap 4`)
-assert(r4 == r8, `cap 4 == cap 8`)
-assert(len(r8) == 32, `no lost or duplicated items`)
-
-let mut b: Board<int> = board.open()
-let done = for i in 0..16 cap 4 {
-    board.put(b, `k{i}`, i * 10)
-    yield i
-}
-assert(len(done) == 16, `all board writes completed`)
-let mut sum = 0
-for i in 0..16 {
-    sum = sum + (board.get(b, `k{i}`) or 0)
-}
-print(`{sum}`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/alpha87_e2e_guarantees_deterministic_cap_widths_preserve_order_and_boar.prpl"
+    ));
     let (dir, file) = temp_file("cap_board", src);
     for args in [
         vec!["run", "--level", "2", "--vm", file.to_str().unwrap()],
@@ -271,32 +207,10 @@ fn read_lines_propagates_io_error_and_handles_empty_file_on_vm_and_c11() {
 
 #[test]
 fn record_list_through_two_functions_in_loop_stays_flat_o1_on_c11_and_llvm() {
-    let src = r"
-use `std/mem`
-
-type Item = { x: float, y: float }
-
-fn inner(xs: Item[]): float {
-    let mut s = 0.0
-    for it in xs {
-        s = s + it.x + it.y
-    }
-    return s
-}
-
-fn outer(xs: Item[]): float {
-    return inner(xs)
-}
-
-mem.limit(2<MB>) {
-    let xs: Item[] = for i in 0..16 { yield { x: 1.0, y: 2.0 } }
-    let mut out: float[] = [0.0]
-    for i in 0..100000 {
-        out[0] = outer(xs)
-    }
-    print(`{out[0]}`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/alpha87_e2e_guarantees_record_list_through_two_functions_in_loop_stays_.prpl"
+    ));
     let (dir, file) = temp_file("rec_list_o1", src);
     for backend in ["c11", "llvm"] {
         let bin = dir.join(format!("rec_{backend}"));

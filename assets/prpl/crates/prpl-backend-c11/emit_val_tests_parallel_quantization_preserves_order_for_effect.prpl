@@ -1,0 +1,10 @@
+
+use `std/array`
+fn pack(xs: float[], low: float, high: float): int[] {
+    return array.quantize_sq8(xs, low, high)
+}
+fn main() {
+    let rows = [[0.0], [1.0]]
+    let codes = for row in rows cap 2 { yield pack(row, 0.0, 1.0) }
+    print(codes)
+}

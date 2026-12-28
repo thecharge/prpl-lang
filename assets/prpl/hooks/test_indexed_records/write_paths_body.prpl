@@ -1,0 +1,9 @@
+let mut a: Entry = { x: 1, plus: 1, y: { z: 1 }, items: [1,2] }
+let old = a
+a.x = 5
+a.plus += 5
+a.y.z = 5
+a.items[index()] = 9
+a.items[-1] += 3
+print(a.x, a.plus, a.y.z, a.items[0], a.items[1])
+print(old.x, old.plus, old.y.z, old.items[0], old.items[1])

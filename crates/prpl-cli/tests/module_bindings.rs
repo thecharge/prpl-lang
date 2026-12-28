@@ -29,12 +29,10 @@ fn sibling_files_can_choose_the_same_local_name() {
 fn standard_aliases_keep_members_and_parameter_shadowing_separate() {
     let workspace = TempWorkspace::new("standard-aliases");
     workspace.write_manifest(&ManifestBuilder::new("client", "1.0.0").level(2));
-    let source = r"use `std/bits` as flags
-use `std/text` as labels
-type Row = { value: int }
-fn read_value(flags: Row): int { return flags.value }
-print(flags.xor(7, 3), labels.trim(` valid `), read_value({ value: 9 }))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/module_bindings_standard_aliases_keep_members_and_parameter_shad.prpl"
+    ));
     support::check_execution(&workspace, source, 0, "4 valid 9\n", "");
 }
 
@@ -68,13 +66,10 @@ export fn count(row: Row): int {{ return row.amount + base }}
             ),
         );
     }
-    let source = r"use `west` as a
-use `west` as again
-use `east` as b
-let first: a.Row = { amount: 2 }
-let second: b.Row = { amount: 4 }
-print(a.count(first), again.base, b.count(second))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/module_bindings_init.prpl"
+    ));
     support::check_execution(
         &workspace,
         source,
@@ -98,45 +93,31 @@ fn ternary_conditions_and_both_branches_use_the_declaring_package() {
     );
     workspace.write_prpl(
         "deps/rules/lib.prpl",
-        r"
-fn positive(x: int): bool { return x > 0 }
-fn high(): int { return 7 }
-fn low(): int { return 8 }
-export fn choose(x: int): int { return positive(x) ? high() : low() }
-",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-cli/module_bindings_ternary_conditions_and_both_branches_use_the_dec.prpl")),
     );
-    let source = r"
-use `rules`
-fn positive(x: int): bool { return x < 0 }
-fn high(): int { return 70 }
-fn low(): int { return 80 }
-print(rules.choose(1))
-print(rules.choose(0))
-print(positive(-1) ? high() : low())
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/module_bindings_low.prpl"
+    ));
     support::check_execution(&workspace, source, 0, "7\n8\n70\n", "");
 }
 
 #[test]
 fn function_reads_a_preceding_record() {
     let workspace = TempWorkspace::new("module-record");
-    let source = r"type Person = { name: text }
-let p: Person = { name: `Ada` }
-fn show(): text { return p.name }
-print(show())
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/module_bindings_function_reads_a_preceding_record.prpl"
+    ));
     support::check_execution(&workspace, source, 0, "Ada\n", "");
 }
 
 #[test]
 fn parameter_shadows_module_record_without_changing_it() {
     let workspace = TempWorkspace::new("shadowed-module-record");
-    let source = r"type Person = { name: text }
-let p: Person = { name: `Ada` }
-fn show(p: Person): text { return p.name }
-fn original(): text { return p.name }
-print(show({ name: `Grace` }))
-print(original())
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/module_bindings_parameter_shadows_module_record_without_changing.prpl"
+    ));
     support::check_execution(&workspace, source, 0, "Grace\nAda\n", "");
 }

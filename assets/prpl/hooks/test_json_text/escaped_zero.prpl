@@ -1,0 +1,5 @@
+use `std/json`
+let data = json.parse(`"one\\u0000two"`) or exit `bad json`
+let value = data as text or exit `bad text`
+print(len(value))
+print(json.format(value))

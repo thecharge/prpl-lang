@@ -1,0 +1,4 @@
+type Wrap<T> = { a: T[], b: T?, c: T | text, d: T & Base, e: Box<T> }
+fn id<T>(x: T): T or Err {
+    return x
+}

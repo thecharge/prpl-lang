@@ -1,0 +1,3 @@
+let xs: any[] = [1, true]
+let n = 40 + 2
+print(n)

@@ -1,0 +1,14 @@
+
+use `std/text`
+
+fn main() {
+    let pi = 3.14159
+    let n = 42
+    let neg = -7
+    let tag = `ok`
+    print(`{pi:.2}|{n:04x}|{n:X}|{n:08b}|{n:o}|{neg:04d}|[{tag:>5}]|[{tag:^6}]`)
+    print(text.fmt(12.5, `.3f`))
+    print(text.url_encode(`hello world/a+b=1`))
+    print(text.shell_escape(`it's safe`))
+    print(text.regex_escape(`a+b*(c)?[0]`))
+}

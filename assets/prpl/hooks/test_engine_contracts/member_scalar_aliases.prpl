@@ -1,0 +1,18 @@
+type Whole = int(0, 9)
+type Mixed = Whole | text
+type Narrow = bool | float(0.0, 1.0)
+type Exact = `ok` | 5
+let numeric = `007` as Mixed or exit `text`
+let i = 9 as Mixed or exit `int`
+print(numeric, i)
+let b = true as Narrow or exit `bool`
+let f = 0.25 as Narrow or exit `float`
+print(b, f)
+let bad = 1.5 as Mixed
+let wrong = false as Mixed
+let high = 10 as Mixed
+let wide = 1.01 as Narrow
+let wrongtag = `5` as Exact
+print(bad is ValidationError, wrong is ValidationError, high is ValidationError, wide is ValidationError, wrongtag is ValidationError)
+let parsed = `007` as int or 0
+print(parsed)

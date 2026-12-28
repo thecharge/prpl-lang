@@ -3,14 +3,10 @@ use super::{emit_sync_val_module, lower};
 
 #[test]
 fn guarded_packed_reduction_preserves_checked_fallback() {
-    let source = r"
-fn sum(a: int[], b: int[]): int {
-    let mut total = 4
-    for i in 0..a.len { total += a[i] * b[i] }
-    return total
-}
-fn main() { print(sum([1, 2], [3, 4])) }
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/packed_guarded_packed_reduction_preserves_checked_fallb.prpl"
+    ));
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     let (_, fallback) = code
         .split_once("if (!pv_try_packed_sum(&prpl_v_total, prpl_v_a, prpl_v_b,")

@@ -1,0 +1,9 @@
+use `std/gpu`
+@gpu
+@allow_mutation(`write the two outputs`)
+fn scale(i: int, mut x: float[], mut y: float[]) {
+    x[i] = 2.0
+    y[i] = 3.0
+}
+@allow_mutation(`store the output`)
+let mut y = [1.0]

@@ -1,0 +1,9 @@
+
+fn row(x: int): int[] {
+    let [{ score: value }] = [{ score: x }]
+    return [value]
+}
+fn main() {
+    let rows = for i in 0..8 cap 4 { yield row(i) }
+    print(rows)
+}

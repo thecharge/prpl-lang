@@ -1,0 +1,9 @@
+
+fn overflow_guard(x: int): int {
+    if false {
+        return 0
+    } else {
+        return x + (9223372036854775807 + 1)
+    }
+}
+print(1)

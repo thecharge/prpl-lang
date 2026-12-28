@@ -1,0 +1,3 @@
+enum ReadError { Failed }
+fn read_flag(): bool or ReadError { return false }
+print(read_flag() or true)

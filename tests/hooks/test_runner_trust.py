@@ -3,6 +3,7 @@ import json
 import re
 import unittest
 
+from prpl_assets import asset_text
 from trust import Paired
 
 FILE = "main_test.prpl"
@@ -12,17 +13,7 @@ name = "math"
 version = "1.0.0"
 level = 2
 """
-LIBRARY = """fn add(a: int, b: int): int {
-    let x = a + b
-    return x
-}
-fn big(n: int): int {
-    if n > 10 {
-        return 10
-    }
-    return n
-}
-"""
+LIBRARY = asset_text("hooks/test_runner_trust/library.prpl")
 
 
 class Runner(Paired):
@@ -41,15 +32,7 @@ class Runner(Paired):
             yield "".join(streams)
 
     def test_native_group_preserves_isolated_failure_and_filter(self):
-        source = """test `first` {
-    assert(1 == 1, `one`)
-}
-test `middle` {
-    assert(2 == 3, `two`)
-}
-test `last` {
-    assert(3 == 3, `three`)
-}"""
+        source = asset_text("hooks/test_runner_trust/native_group_isolated_failure.prpl")
         self.write(source)
         def run(*args, status):
             output, _ = self.invoke(self.cli, "test", "--ci", "--json", *args, FILE, status=status)
@@ -76,10 +59,7 @@ test `last` {
         return report
 
     def test_native_dispatcher_preserves_extern_names(self):
-        source = """@allow_unsafe(`reference a C declaration`)
-extern fn prpl_suite_0(n: i32): i32
-test `first` { print(1) }
-test `second` { print(2) }"""
+        source = asset_text("hooks/test_runner_trust/native_dispatcher_extern_names.prpl")
         suite = self.native_pair(source)
         self.assertEqual(suite["executions"], {"c11": {"slab": 2, "tree": 2}})
         self.assertEqual([(row["name"], row["stdout"]) for row in suite["cases"]],
@@ -89,10 +69,7 @@ test `second` { print(2) }"""
         self.assertEqual(single["executions"], {"c11": {"slab": 1, "tree": 1}})
 
     def test_native_link_failure_isolated_and_repaired(self):
-        source = """@allow_unsafe(`reference a missing C symbol`)
-extern fn unresolved_case(n: i32): i32
-test `first` { print(1) }
-test `second` { print(unresolved_case(2)) }"""
+        source = asset_text("hooks/test_runner_trust/native_link_failure.prpl")
         report = self.native_pair(source, status=1)
         self.assertEqual(report["executions"], {"c11": {"slab": 1, "tree": 1}})
         first, second = report["cases"]
@@ -105,10 +82,7 @@ test `second` { print(unresolved_case(2)) }"""
         self.assertEqual([row["stdout"] for row in restored["cases"]], ["1\n", "2\n"])
 
     def test_tst1_property(self):
-        bad = """test `random` {
-    let a: int(0, 1000) = any()
-    assert(a < 500, `too high {a}`)
-}"""
+        bad = asset_text("hooks/test_runner_trust/tst1_property.prpl")
         self.write(bad)
         self.assertIn("PASS random", self.released())
         self.assertIn("too high 959", self.released("--vm", status=1))
@@ -124,10 +98,7 @@ test `second` { print(unresolved_case(2)) }"""
             self.assertIn("PASS random (100 runs)", output)
 
     def test_tst2_ranges(self):
-        bounded = """test `bounded` {
-    let a: int(5, 9) = any()
-    assert(a >= 5 && a <= 9)
-}"""
+        bounded = asset_text("hooks/test_runner_trust/tst2_ranges.prpl")
         self.write(bounded)
         self.assertIn("F005", self.released(status=1))
         self.write(bounded.replace("assert(", """let b: int(42, 42) = any()
@@ -138,20 +109,7 @@ test `second` { print(unresolved_case(2)) }"""
             self.assertIn("PASS bounded (100 runs)", output)
 
     def test_tst2_mixed_input_domains(self):
-        self.write("""type Amount = int(-8, -5)
-test `signed, unsigned and fractional inputs` {
-    let v: Amount = any()
-    let x: i8 = any()
-    let b: u8 = any()
-    let f: float(0.25, 0.75) = any()
-    let s: text(2, 4) = any()
-    assert(v >= -8 && v <= -5)
-    assert(x >= -128 && x <= 127)
-    assert(b >= 0 && b <= 255)
-    assert(f >= 0.25 && f <= 0.75)
-    assert(s.len >= 2 && s.len <= 4)
-    print(`{v} {x} {b} {f} {s}`)
-}""")
+        self.write(asset_text("hooks/test_runner_trust/tst2_mixed_input_domains.prpl"))
         previous = None
         for engine, output in zip(("c11", "vm"), self.both("--json", "--level", "2", "--ci"), strict=True):
             report = json.loads(output)
@@ -172,17 +130,7 @@ test `signed, unsigned and fractional inputs` {
             previous = values
 
     def test_nested_generation(self):
-        bounded = """type Even = int(5, 9) check(n => n % 2 == 0, `even`)
-type Box = { n: Even, tag: text(2, 3) }
-type Parcel = { box: Box, ids: int(42, 42)[], label: text(1, 4) = `old` }
-test `parcel` {
-    let v: Parcel = { ...any(), label: `new` }
-    assert(v.label == `new`)
-    assert(v.box.n == 6 || v.box.n == 8)
-    assert(v.box.tag.len >= 2 && v.box.tag.len <= 3)
-    for i in v.ids { assert(i == 42) }
-    print(v.box.n)
-}"""
+        bounded = asset_text("hooks/test_runner_trust/nested_generation.prpl")
         self.write(bounded)
         cases = []
         for output in self.both("--json"):
@@ -201,11 +149,7 @@ test `parcel` {
             self.assertNotIn("PASS", output)
 
     def test_tst3_factory(self):
-        factory = """type Item = { name: text(1, 4), count: int(5, 9) }
-test `tea` {
-    let tea: Item = { ...any(), name: `Tea` }
-    assert(tea.name == `Tea` && tea.count >= 5 && tea.count <= 9)
-}"""
+        factory = asset_text("hooks/test_runner_trust/tst3_factory.prpl")
         self.write(factory)
         self.assertIn("F005", self.released(status=1))
         for output in self.both():
@@ -218,12 +162,7 @@ test `tea` {
             self.assertIn("seed ", output)
 
     def test_trial_witness(self):
-        self.write("""use `std/log`
-print(`top level script`)
-test `one {c}` for c in [1, ...[2, 3]] {
-    log.info(`deterministic`, { c: c })
-    print(c)
-}""")
+        self.write(asset_text("hooks/test_runner_trust/trial_witness.prpl"))
         results = []
         for args, selected in zip(ENGINES, ("c11", "vm")):
             out, errors = self.invoke(self.cli, "test", "--level", "2", "--json", *args, FILE)
@@ -239,29 +178,17 @@ test `one {c}` for c in [1, ...[2, 3]] {
         self.assertEqual(*results)
 
     def test_table_discovery(self):
-        self.write("""fn cases(): int[] {
-    print(`this is not the row count`)
-    return [1, 2]
-}
-test `square {n}` for n in cases() { print(n * n) }""")
+        self.write(asset_text("hooks/test_runner_trust/table_discovery_ok.prpl"))
         for output in self.both("--json"):
             rows = json.loads(output)["cases"]
             self.assertEqual([(r["name"], r["stdout"]) for r in rows],
                              [("square 1", "1\n"), ("square 2", "4\n")])
-        self.write("""fn cases(): int[] {
-    assert(false, `table failed`)
-    return [1, 2]
-}
-test `square {n}` for n in cases() { print(n * n) }""")
+        self.write(asset_text("hooks/test_runner_trust/table_discovery_fail.prpl"))
         for output in self.both(status=3):
             self.assertIn("E042", output)
             self.assertIn("table failed", output)
             self.assertNotIn("has no cases", output)
-        self.write("""fn forever(): int[] {
-    for { }
-    return []
-}
-test `case {n}` for n in forever() { print(n) }""")
+        self.write(asset_text("hooks/test_runner_trust/table_discovery_forever.prpl"))
         for output in self.both("--timeout-ms", "5", status=3):
             self.assertIn("E042", output)
             self.assertIn("F006", output)
@@ -272,19 +199,12 @@ test `case {n}` for n in forever() { print(n) }""")
             "fn handle(next: fn(int): int, n: int): int { return next(n) }",
         ]
         for order in (parts, reversed(parts)):
-            self.write("\n".join(order) + """
-test `helper` {
-    assert(handle(1) == 2)
-    assert(handle(x => x * 2, 4) == 8)
-}""")
+            self.write("\n".join(order) + asset_text("hooks/test_runner_trust/overloaded_helpers_test.prpl"))
             for output in self.both():
                 self.assertIn("PASS helper", output)
 
     def test_tst4_table(self):
-        table = """let cases = [{ a: 2, b: 3 }, { a: 5, b: 6 }]
-test `add {c.a}` for c in cases {
-    assert(c.a + 1 == c.b)
-}"""
+        table = asset_text("hooks/test_runner_trust/tst4_table.prpl")
         self.write(table)
         self.assertIn("PASS add {c.a}", self.released())
         for output in self.both():
@@ -299,10 +219,7 @@ test `add {c.a}` for c in cases {
             self.assertNotIn("add 5", output)
 
     def test_tst5_file_access(self):
-        code = """fn save(path: text) {
-    write(path, `yes`) or exit `no`
-}
-test `writer` { save(`wrote`) }"""
+        code = asset_text("hooks/test_runner_trust/tst5_file_access.prpl")
         self.write(code)
         self.assertIn("PASS writer", self.released())
         self.assertEqual((self.work / "wrote").read_text(), "yes")
@@ -349,12 +266,7 @@ test `card` { testing.snapshot(`hello`) }"""
         self.assertEqual(*outputs)
 
     def test_snapshot_transaction(self):
-        source = r"""use `std/testing`
-test `invoice` {
-    testing.snapshot(`first\nsecond`, `lines`)
-    testing.snapshot({ price: 42, items: [`α`, `β`] }, `values`)
-}
-test `commit` { assert(false) }"""
+        source = asset_text("hooks/test_runner_trust/snapshot_transaction.prpl")
         outputs = []
         for index, engine in enumerate(ENGINES):
             folder = self.work / f"transaction{index}"
@@ -377,20 +289,13 @@ test `commit` { assert(false) }"""
         self.assertEqual(*outputs)
 
     def test_tst7_backends(self):
-        self.write("""test `engines` {
-    let engine = env(`PRPL_MEMORY_BACKEND`) or `missing`
-    assert(engine == `tree`, `unexpected {engine}`)
-}""")
+        self.write(asset_text("hooks/test_runner_trust/tst7_backends_engines.prpl"))
         self.assertIn("differ between tree and slab", self.released(status=1))
         for output in self.both(status=2):
             self.assertIn("tree: PASS engines", output)
             self.assertIn("slab: FAIL engines", output)
             self.assertIn("unexpected slab", output)
-        self.write("""test `slab` {
-    let engine = env(`PRPL_MEMORY_BACKEND`) or `missing`
-    print(engine)
-    assert(false, `fail`)
-}""")
+        self.write(asset_text("hooks/test_runner_trust/tst7_backends_slab.prpl"))
         before = self.released(status=1)
         self.assertIn("F001", before)
         self.assertNotIn("differ", before)
@@ -402,18 +307,12 @@ test `commit` { assert(false) }"""
     def test_tst8_coverage(self):
         self.write(MANIFEST, "pkg.toml")
         self.write(LIBRARY, "lib.prpl")
-        self.write("""test `helpers` {
-    assert(add(2, 3) == 5)
-    assert(big(3) == 3)
-}""")
+        self.write(asset_text("hooks/test_runner_trust/tst8_coverage_helpers_small.prpl"))
         self.assertIn("0 of 5 statements ran", self.released("--coverage"))
         for output in self.both("--coverage"):
             self.assertIn("coverage: 4 of 5 statements ran (80.0%)", output)
             self.assertIn("lib.prpl: lines 7 never ran", output)
-        self.write("""test `helpers` {
-    assert(add(2, 3) == 5)
-    assert(big(20) == 10)
-}""")
+        self.write(asset_text("hooks/test_runner_trust/tst8_coverage_helpers_big.prpl"))
         self.write("fn untouched(): int {\n    return 3\n}", "other.prpl")
         for output in self.both("--coverage"):
             self.assertIn("coverage: 4 of 6 statements ran", output)
@@ -422,25 +321,9 @@ test `commit` { assert(false) }"""
 
     def test_tst8_e2e_child(self):
         self.write(MANIFEST + 'entry = "main.prpl"\n[capabilities]\nenv = true', "pkg.toml")
-        self.write("""fn greet(name: text) {
-    print(`hello {name}`)
-}""", "lib.prpl")
-        self.write("""fn main(args: text[]) {
-    if len(args) == 1 && args[0] == `--vm` {
-        let name = env(`WHO`) or `missing`
-        greet(name)
-        return
-    }
-    exit `say hi`
-}""", "main.prpl")
-        self.write(r"""use `std/testing`
-@e2e
-test `child` {
-    let a = testing.run(`main.prpl`, { args: [`--vm`], env: { WHO: `Ada` } })
-    assert(a.exit == 0 && a.stdout == `hello Ada\n` && a.stderr == ``, `child output {a}`)
-    let b = testing.run(`main.prpl`, { args: [`bad`] })
-    assert(b.exit == 1 && b.stderr == `say hi\n` && b.stdout == ``)
-}""")
+        self.write(asset_text("hooks/test_runner_trust/tst8_e2e_lib.prpl"), "lib.prpl")
+        self.write(asset_text("hooks/test_runner_trust/tst8_e2e_main.prpl"), "main.prpl")
+        self.write(asset_text("hooks/test_runner_trust/tst8_e2e_test.prpl"))
         self.assertIn("FAIL child", self.released(status=1))
         for output in self.both("--coverage"):
             self.assertIn("PASS child [e2e]", output)
@@ -455,10 +338,7 @@ test `child` {
 
     def test_tst9_coverage_minimum(self):
         self.write(LIBRARY, "lib.prpl")
-        self.write("""test `helpers` {
-    assert(add(2, 3) == 5)
-    assert(big(3) == 3)
-}""")
+        self.write(asset_text("hooks/test_runner_trust/tst9_coverage_helpers.prpl"))
         self.policy("min_coverage", 81)
         self.assertIn("0 of 5 statements ran", self.released("--coverage"))
         for threshold, status in ((81, 3), (80, 0), (79, 0)):
@@ -476,11 +356,7 @@ test `child` {
                 self.assertIn("min_coverage", output)
 
     def test_tst9_mutations(self):
-        self.write("""fn high(n: int): bool {
-    if n > 10 { return true }
-    return false
-}
-test `high` { assert(high(12)) }""")
+        self.write(asset_text("hooks/test_runner_trust/tst9_mutations_high_12.prpl"))
         self.policy("min_mutation_score", 100)
         before, _ = self.invoke(self.previous, "mutate", FILE)
         self.assertIn("1 of 4 mutants killed (25.0%)", before)
@@ -495,17 +371,9 @@ test `high` { assert(high(12)) }""")
         self.policy("min_mutation_score", 90)
         self.write("""test `ok` { assert(true) }""")
         self.assertIn("E041", "".join(self.invoke(self.cli, "mutate", FILE, status=1)))
-        self.write("""fn high(n: int): bool {
-    if n > 10 { return true }
-    return false
-}
-test `high` { assert(high(9)) }""")
+        self.write(asset_text("hooks/test_runner_trust/tst9_mutations_high_9.prpl"))
         self.assertIn("E041", "".join(self.invoke(self.cli, "mutate", FILE, status=1)))
-        self.write("""fn high(n: int): bool {
-    if n > 10 { return true }
-    return false
-}
-test `high` { assert(high(11) && !high(10)) }""")
+        self.write(asset_text("hooks/test_runner_trust/tst9_mutations_high_both.prpl"))
         self.assertIn("100.0%", self.invoke(self.cli, "mutate", FILE)[0])
 
     def test_tst10_empty(self):

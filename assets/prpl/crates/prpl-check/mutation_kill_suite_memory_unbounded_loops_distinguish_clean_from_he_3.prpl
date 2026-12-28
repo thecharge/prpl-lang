@@ -1,0 +1,10 @@
+fn sink(x: int) {
+    print(`{x}`)
+}
+fn alloc_nested() {
+    let mut run = true
+    for run {
+        sink({ a: 1 })
+        stop
+    }
+}

@@ -27,11 +27,7 @@ fn loader_covers_extern_destructuring_and_missing_dir() {
     let ws = TempWorkspace::new("loader_extern");
     ws.write_prpl(
         "all.prpl",
-        r"extern fn c_add(x: int): int
-let [a, ...rest] = [1, 2, 3]
-let { k, ...more } = { k: 1, z: 2 }
-let _ = 0
-",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-pkg/pkg_unit_coverage_loader_covers_extern_destructuring_and_missing_d.prpl")),
     );
     let (pkg, diags) = load_package(ws.path(), "all", false);
     assert!(diags.is_empty(), "diags: {diags:?}");
@@ -43,17 +39,10 @@ let _ = 0
 
 #[test]
 fn loader_covers_all_canonical_type_sigs() {
-    let sig_src = r"type T1 = float<m/s>
-type T2 = Box<int, 4, 1.5, `USD`>
-type T3 = int[]
-type T4 = float[3, N]
-type T5 = text?
-type T6 = int | text
-type T7 = A & B
-type T8 = { z: int, a: text }
-type T9 = fn(int, text): bool
-type T10 = int(0, 10)
-";
+    let sig_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pkg/pkg_unit_coverage_loader_covers_all_canonical_type_sigs.prpl"
+    ));
     let parsed = parse(sig_src, "sigs.prpl");
     assert!(parsed.diags.is_empty(), "diags: {:?}", parsed.diags);
     let sigs: Vec<String> = parsed
@@ -395,11 +384,10 @@ fn versioning_diff_covers_types_enums_errors_limits_memory_commits_and_pre1() {
             "[memory]\nsupported = [\"tree\", \"slab\"]\nzero_storage_safe = true\nspill_policy = \"forbid\"",
         )
         .build_toml();
-    let base_src = r"export type Pt = { x: int }
-export enum Color { Red, Blue(int) }
-export let ver: int = 1
-export fn work(n: int(10, 50)): int or ErrA | ErrB { return n }
-";
+    let base_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pkg/pkg_unit_coverage_versioning_diff_covers_types_enums_errors_limits.prpl"
+    ));
     let s1 = surface_from(base_src, &base_toml);
 
     // Additive changes: widened limit (0, 100), narrowed error union (ErrA), optional param, added type/const/backend.
@@ -408,13 +396,10 @@ export fn work(n: int(10, 50)): int or ErrA | ErrB { return n }
             "[memory]\nsupported = [\"tree\", \"slab\", \"fixed_slab\"]\nzero_storage_safe = true\nspill_policy = \"forbid\"",
         )
         .build_toml();
-    let add_src = r"export type Pt = { x: int }
-export type Extra = text
-export enum Color { Red, Blue(int) }
-export let ver: int = 1
-export let bonus: int = 2
-export fn work(n: int(0, 100), flag: bool = false): int or ErrA { return n }
-";
+    let add_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pkg/pkg_unit_coverage_versioning_diff_covers_types_enums_errors_limits_2.prpl"
+    ));
     let s_add = surface_from(add_src, &add_toml);
     let d_add = diff_api_surface(&s1, &s_add);
     assert_eq!(d_add.required_bump, BumpKind::Minor);

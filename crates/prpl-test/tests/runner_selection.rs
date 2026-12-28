@@ -32,12 +32,10 @@ impl CaseExecutor for ObservedVm {
 }
 
 fn run(name: Option<&str>, both: bool) -> (TestSuiteReport, Vec<String>) {
-    let source = r"
-test `zeta` { print(7) }
-@integration
-test `external` { print(8) }
-test `alpha` { print(9) }
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/runner_selection_run.prpl"
+    ));
     let parsed = prpl_syntax::parse(source, "selection.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let cfg = TestRunConfig {

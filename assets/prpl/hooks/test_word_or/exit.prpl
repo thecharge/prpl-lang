@@ -1,0 +1,7 @@
+fn bye() {
+    defer print(`bye`)
+    let x: int? = null
+    let n = x or exit `gone`
+    print(n)
+}
+bye()

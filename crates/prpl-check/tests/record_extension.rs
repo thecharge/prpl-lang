@@ -117,15 +117,10 @@ fn composed_record_results_can_propagate_the_declared_error() {
 
 #[test]
 fn lists_keep_all_record_alternatives_and_reject_scalar_elements() {
-    let source = r"
-type A = { city: text }
-type B = { email: text }
-type C = { phone: text }
-let a: A = { city: `Sofia` }
-let b: B = { email: `hello` }
-let c: C = { phone: `123` }
-let contacts = [a, b, c]
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/record_extension_lists_keep_all_record_alternatives_and_reject_sc.prpl"
+    ));
     assert!(errors(source).is_empty());
     assert!(!errors(&source.replace("[a, b, c]", "[a, 42]")).is_empty());
     assert!(!errors(&source.replace("[a, b, c]", "[a, b, c, 42]")).is_empty());
@@ -133,19 +128,10 @@ let contacts = [a, b, c]
 
 #[test]
 fn result_propagation_checks_error_and_success_types() {
-    let source = r"
-enum Fault { Missing }
-enum Other { Missing }
-type A = { id: int }
-type B = { name: text }
-fn read_a(): A or Fault { return { id: 1 } }
-fn forward(): A or Fault {
-    let result = read_a()
-    if result is Fault { return result }
-    return result
-}
-fn passthrough(): A or Fault { return read_a() }
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/record_extension_result_propagation_checks_error_and_success_type.prpl"
+    ));
     assert!(errors(source).is_empty(), "{:?}", errors(source));
     for (from, to) in [
         ("forward(): A or Fault", "forward(): A or Other"),
@@ -248,11 +234,10 @@ fn checker_exposes_the_receiver_of_the_requested_field_only() {
 
 #[test]
 fn declared_text_refinements_check_literal_lengths_and_patterns() {
-    let schema = r"use `std/regex`
-type Size = text(2, 4, `length rule`)
-type Code = Size check(s => regex.is_match(`^[a-z]+$`, s), `format rule`)
-type Row = { code?: Code }
-";
+    let schema = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/record_extension_declared_text_refinements_check_literal_lengths_.prpl"
+    ));
     for (literal, message) in [
         ("ab", None),
         ("abcd", None),
@@ -317,11 +302,10 @@ let c: C = `b`";
 
 #[test]
 fn value_parameters_bind_once_across_arguments_and_preserve_the_result() {
-    let source = r"type Money<c: text> = { cents: int } check(m => m.cents >= 0, `positive`)
-fn pair<c: text>(a: Money<c>, b: Money<c>): Money<c> { return a }
-let euro: Money<`EUR`> = { cents: 100 }
-let dollar: Money<`USD`> = { cents: 200 }
-let total: Money<`EUR`> = pair(euro, euro)";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/record_extension_value_parameters_bind_once_across_arguments_and_.prpl"
+    ));
     assert_eq!(errors(source), Vec::<String>::new());
     assert!(!errors(&source.replace("pair(euro, euro)", "pair(euro, dollar)")).is_empty());
     assert!(!errors(&source.replace("total: Money<`EUR`>", "total: Money<`USD`>")).is_empty());
@@ -368,22 +352,18 @@ fn a_text_literal_with_zero_segments_has_zero_characters() {
 
 #[test]
 fn stage_calls_require_handling_node_error() {
-    let bad = r"
-@stage(`work`)
-fn remote(x: int): int { return x * 2 }
-let v = remote(21)
-print(v + 1)
-";
+    let bad = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/record_extension_stage_calls_require_handling_node_error.prpl"
+    ));
     let errs = errors(bad);
     assert!(
         errs.iter().any(|e| e.contains("fallible")),
         "expected fallible E006 for unhandled @stage call, got {errs:?}"
     );
-    let good = r"
-@stage(`work`)
-fn remote(x: int): int { return x * 2 }
-let v = remote(21) or -1
-print(v + 1)
-";
+    let good = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/record_extension_remote.prpl"
+    ));
     assert_eq!(errors(good), Vec::<String>::new());
 }

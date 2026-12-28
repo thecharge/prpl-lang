@@ -1,0 +1,4 @@
+test `bounded` {
+    let a: int(5, 9) = any()
+    assert(a >= 5 && a <= 9)
+}

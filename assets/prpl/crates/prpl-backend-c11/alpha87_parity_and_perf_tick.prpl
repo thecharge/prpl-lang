@@ -1,0 +1,10 @@
+fn tick(x: int): int { return x + 1 }
+fn work(n: int): int {
+    for i in 0..n {
+        let _ = tick(i)
+        let _ = tick(i + 1)
+    }
+    return n
+}
+let xs = [work(3)]
+print(xs)

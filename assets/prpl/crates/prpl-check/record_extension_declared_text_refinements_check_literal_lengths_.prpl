@@ -1,0 +1,4 @@
+use `std/regex`
+type Size = text(2, 4, `length rule`)
+type Code = Size check(s => regex.is_match(`^[a-z]+$`, s), `format rule`)
+type Row = { code?: Code }

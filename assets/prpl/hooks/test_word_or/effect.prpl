@@ -1,0 +1,4 @@
+fn probe(label: text, result: bool): bool {
+    print(label)
+    return result
+}

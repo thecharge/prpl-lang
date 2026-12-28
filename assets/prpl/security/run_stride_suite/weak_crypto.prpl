@@ -1,0 +1,3 @@
+use `std/crypto`
+let h = crypto.md5(`pw`)
+print(h)

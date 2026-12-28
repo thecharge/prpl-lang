@@ -1,0 +1,8 @@
+type Counts = { [k: text]: int, retries?: int }
+let first: Counts = { attempts: 3 }
+let mut next: Counts = { ...first, attempts: 4 }
+print(next[`retries`] or 0)
+next[`retries`] = 8
+print(next[`retries`])
+print(next[`attempts`])
+print(first[`attempts`])

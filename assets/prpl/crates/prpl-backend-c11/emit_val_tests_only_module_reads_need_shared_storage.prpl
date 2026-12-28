@@ -1,0 +1,7 @@
+type Person = { name: text }
+let p: Person = { name: `Ada` }
+let age = 42
+let local = 1
+fn read(): text { return p.name }
+fn value(): int { return age }
+fn shadow(local: int): int { return local }

@@ -1,0 +1,8 @@
+let v:any=256
+let a:u8[][] = [[1]]
+let x = a.map(__PARAM__ => {
+    let mut t = p
+    t[0] = v
+    return t
+})
+print(x)

@@ -1,0 +1,4 @@
+@gpu
+fn bad(i: int) {
+    print(i)
+}

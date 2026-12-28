@@ -1,0 +1,3 @@
+type Node = { x: int, next: Node? }
+let n: Node = { x: 1, next: null }
+print(n.x)

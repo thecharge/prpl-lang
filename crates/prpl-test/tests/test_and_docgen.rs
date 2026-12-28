@@ -13,17 +13,10 @@ use tempfile::tempdir;
 
 #[test]
 fn tiers_unit_io_block_and_e043_requirement() {
-    let src = r"
-@unit
-test `unit blocks io` {
-    let _ = read(`nope.csv`)
-}
-
-@integration
-test `integration math` {
-    assert(2 + 2 == 4, `math`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/test_and_docgen_tiers_unit_io_block_and_e043_requirement.prpl"
+    ));
     let cfg = TestRunConfig {
         require_all_tiers: true,
         ..TestRunConfig::default()
@@ -41,26 +34,18 @@ test `integration math` {
 
 #[test]
 fn table_tests_run_rows_and_reject_empty_cases_with_e042() {
-    let src = r"
-let cases = [
-    { a: 2, b: 3, want: 5 },
-    { a: 10, b: 20, want: 30 }
-]
-
-test `adds {c.a} + {c.b}` for c in cases {
-    assert(c.a + c.b == c.want, `sum`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/test_and_docgen_table_tests_run_rows_and_reject_empty_cases_with.prpl"
+    ));
     let rep = run_test_source("table.prpl", src, &TestRunConfig::default());
     assert!(rep.is_ok(), "unexpected errors: {:?}", rep.diagnostics);
     assert_eq!(rep.passed_count(), 2);
 
-    let empty_src = r"
-let cases = []
-test `empty` for c in cases {
-    assert(true, `never`)
-}
-";
+    let empty_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/test_and_docgen_table_tests_run_rows_and_reject_empty_cases_with_2.prpl"
+    ));
     let empty_rep = run_test_source("empty.prpl", empty_src, &TestRunConfig::default());
     assert!(empty_rep.diagnostics.iter().any(|d| d.code == "E042"));
 }
@@ -98,17 +83,10 @@ fn seeded_property_factory_snapshots_mocks_and_testing_run() {
 
 #[test]
 fn coverage_gate_e040_and_mutation_e044_and_type_fuzzer() {
-    let low_cov_src = r"
-fn unused_helper(x: int): int {
-    let a = x + 1
-    let b = a + 2
-    let c = b + 3
-    return c
-}
-test `tiny` {
-    assert(1 == 1, `ok`)
-}
-";
+    let low_cov_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/test_and_docgen_coverage_gate_e040_and_mutation_e044_and_type_fu.prpl"
+    ));
     let cfg = TestRunConfig {
         min_coverage_pct: Some(90),
         ..TestRunConfig::default()
@@ -116,14 +94,10 @@ test `tiny` {
     let cov_rep = run_test_source("cov.prpl", low_cov_src, &cfg);
     assert!(cov_rep.diagnostics.iter().any(|d| d.code == "E040"));
 
-    let mut_src = r"
-fn add(a: int, b: int): int {
-    return a + b
-}
-test `add works` {
-    assert(add(2, 3) == 5, `sum`)
-}
-";
+    let mut_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/test_and_docgen_unused_helper.prpl"
+    ));
     let mrep = run_mutation_suite("mut.prpl", mut_src, &TestRunConfig::default());
     assert!(mrep.diagnostics.is_empty());
     assert!(!mrep.mutants.is_empty());
@@ -157,8 +131,10 @@ fn docgen_enforces_e037_e038_e039_atomic_zero_write_and_one_byte_drift() {
     assert!(e37.iter().any(|d| d.code == "E037"));
 
     // E038: >20 words in a single STE sentence
-    let long_prose = "/// One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone.\n\
-@doc(`language/01-b`)\ntest `long` {\n    print(1)\n}\n";
+    let long_prose = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/test_and_docgen_docgen_enforces_e037_e038_e039_atomic_zero_write.prpl"
+    ));
     let e38 = generate_docs_from_source("b.prpl", long_prose, dir.path(), false).unwrap_err();
     assert!(e38.iter().any(|d| d.code == "E038"));
 
@@ -174,21 +150,10 @@ fn docgen_enforces_e037_e038_e039_atomic_zero_write_and_one_byte_drift() {
     assert!(fs::read_dir(dir.path()).unwrap().next().is_none());
 
     // Passing full bundle writes language/, internals/, kb.json, man/prpl.1 and detects 1-byte drift
-    let good = r"
-/// ## Basics
-/// PRPL prints values clearly.
-@doc(`language/01-basics`)
-test `basics recipe` {
-    print(`hi`)
-}
-
-/// ## PIR Core
-/// PIR lowers typed functions cleanly.
-@doc(`internals/01-pir`)
-test `pir recipe` {
-    print(`pir`)
-}
-";
+    let good = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/test_and_docgen_docgen_enforces_e037_e038_e039_atomic_zero_write_2.prpl"
+    ));
     let bundle = generate_docs_from_source("good.prpl", good, dir.path(), false).unwrap();
     write_doc_bundle(&bundle, dir.path()).unwrap();
     assert!(check_doc_drift(&bundle, dir.path()).is_clean());
@@ -240,39 +205,10 @@ fn docgen_matches_repo_readme_byte_for_byte() {
 #[test]
 fn docgen_snippets_include_referenced_decls_and_run_standalone() {
     let dir = tempdir().unwrap();
-    let src = r"
-type Point = {
-    x: int
-    y: int
-}
-
-enum Status {
-    Ok(int)
-    Err(text)
-}
-
-fn manhattan(p: Point): int {
-    return p.x.abs + p.y.abs
-}
-
-fn unused_fn(): int {
-    return 999
-}
-
-/// ## Standalone Recipes
-/// Every rendered doc snippet includes referenced declarations automatically.
-@doc(`language/01-standalone`)
-test `point distance` {
-    let p = { x: -3, y: 4 }
-    let s = Status.Ok(manhattan(p))
-    if s is Status.Ok(d) {
-        assert(d == 7, `distance is 7`)
-    } else {
-        assert(false, `expected Ok`)
-    }
-    print(`dist={manhattan(p)}`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/test_and_docgen_docgen_snippets_include_referenced_decls_and_run.prpl"
+    ));
     let bundle = generate_docs_from_source("standalone.prpl", src, dir.path(), false).unwrap();
     assert_eq!(bundle.entries.len(), 1);
     let recipe = &bundle.entries[0].recipe;

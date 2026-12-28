@@ -1,0 +1,14 @@
+fn values(): yield int {
+    defer print(`closed inner`)
+    for i in 0..3 { yield i }
+}
+fn expanded(): yield int {
+    defer print(`closed outer`)
+    for x in values() { yield div(1,x) }
+}
+fn run(): int {
+    defer print(`done`)
+    print(collect(expanded()))
+    return 0
+}
+print(run())

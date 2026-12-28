@@ -1,0 +1,6 @@
+type Flags = { [name: text]: bool }
+fn flag(flags: Flags, k: text): bool {
+    if flags[k] is null { return true }
+    return flags[k] or true
+}
+print(flag({test: false}, `test`))

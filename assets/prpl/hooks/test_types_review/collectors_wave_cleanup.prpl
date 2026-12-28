@@ -1,0 +1,10 @@
+let xs = for i in 0..8 cap 2 {
+    defer print(`cleanup {i}`)
+    if i == 1 { skip }
+    if i == 3 { stop }
+    for j in 0..4 {
+        if j == 2 { stop }
+        yield 10 * i + j
+    }
+}
+print(xs)

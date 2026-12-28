@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from cleanup_cases import CASES, expected_error
 from collection_cases import SETS, UPDATES
+from prpl_assets import asset_text
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI = Path(sys.argv.pop(1)).resolve() if __name__ == "__main__" else None
@@ -127,16 +128,7 @@ class Collections(Engines):
 
 class Recursion(Engines):
     def test_depth_error_and_recovery(self):
-        body = """fn ping(n: int): int {
-    if n == 0 { return 0 }
-    return 1 + pong(n - 1)
-}
-fn pong(n: int): int {
-    if n == 0 { return 0 }
-    return 1 + ping(n - 1)
-}
-defer print(`done`)
-"""
+        body = asset_text("hooks/test_engine_contracts/recursion_depth_body.prpl")
         for n in (10000, 21):
             self.source.write_text(body + f"print(ping({n}))\n")
             result = self.invoke(CLI, "run", "--vm", "--level", "2", self.source,
@@ -151,11 +143,7 @@ class Text(Engines):
         expressions = ["==", "!=", "<", "<=", ">", ">="]
         pairs = [("zebra", "apple"), ("az", "a"), ("α", "β"), ("", "b"), ("z", "z"),
                  ("a\0b", "a\0a"), ("a\0", "a"), ("a\0β", "a\0β")]
-        source = """fn mx(a: text, b: text): text {
-    if a > b { return a }
-    return b
-}
-"""
+        source = asset_text("hooks/test_engine_contracts/text_orders_mx.prpl")
         for i, op in enumerate(expressions):
             source += f"fn c{i}(a: text, b: text): bool {{ return a {op} b }}\n"
         output = ""
@@ -169,16 +157,10 @@ class Text(Engines):
         self.verify(source, output)
 
     def test_joins(self):
-        self.verify(r"""fn glue(a: text, b: text): text { return a + b }
-fn chain(a: text, b: text): text { return a + `,` + b }
-print(glue(`zebra`, `apple`))
-print(chain(`α`, `β`))
-let mut a = glue(`a\0`, `β`)
-a += `0`
-print(a)
-print(a.len, a.byte_len, a == `a\0β0`)
-print(a[1] == `\0`, a[1..3] == `\0β`)
-""", "zebraapple\nα,β\na\0β0\n4 5 true\ntrue true\n")
+        self.verify(
+            asset_text("hooks/test_engine_contracts/text_joins.prpl"),
+            "zebraapple\nα,β\na\0β0\n4 5 true\ntrue true\n",
+        )
 
     def test_incompatible(self):
         for expression in ["a + 1", "a - b", "a * b", "a / b", "a < 0"]:
@@ -188,75 +170,19 @@ print(a[1] == `\0`, a[1..3] == `\0β`)
 
 class LoopStorage(Engines):
     def test_compound_decimal(self):
-        program = """let mut a = 1d
-let mut b = 1d
-let mut c = 1d
-let mut d = 1d
-let saved = a
-for i in 0..5 {
-    a += 3
-    b -= 3
-    c *= 3
-    d /= 2
-}
-print(a, b, c, d, saved)
-let mut n = 0
-for n < 4 {
-    n += 1
-    a += 2
-    if n == 1 { skip }
-    if n == 3 { stop }
-}
-print(a)
-for i in [3, 5, 9] { a -= i }
-print(a)
-for ch in `αβ` { a *= 2 }
-print(a)
-for i in 0..0 { a /= 0 }
-print(a)
-"""
+        program = asset_text("hooks/test_engine_contracts/loop_compound_decimal.prpl")
         output = "16 -14 243 0.03125 1\n22\n5\n20\n20\n"
         self.verify(program, output)
         self.sanitize(program, output)
 
     def test_mixed_owners(self):
-        program = """use `std/map`
-let mut s = `v`
-let mut xs: int[] = []
-let mut m = map.new()
-let mut total = 2d
-let mut n = 0
-for n < 3 {
-    s += `x`
-    xs = xs.push(n)
-    m = map.set(m, `k{n}`, n)
-    total += 4
-    n += 1
-}
-for i in [3, 4] {
-    s += `z`
-    xs = xs.push(i)
-    m = map.set(m, `k{i}`, i)
-    total -= 1
-}
-print(s, xs, map.len(m), map.get(m, `k4`), total)
-"""
+        program = asset_text("hooks/test_engine_contracts/loop_mixed_owners.prpl")
         output = "vxxxzz [0, 1, 2, 3, 4] 5 4 12\n"
         self.verify(program, output)
         self.sanitize(program, output)
 
     def test_bounded_decimal(self):
-        program = """use `std/mem`
-fn sum(): decimal {
-    let mut x = 1d
-    for i in 0..20000 { x += 3 }
-    return x
-}
-let value = mem.limit(64<KB>) {
-    return sum()
-} or exit `too large`
-print(value)
-"""
+        program = asset_text("hooks/test_engine_contracts/loop_bounded_decimal.prpl")
         self.verify(program, "60001\n")
         self.sanitize(program, "60001\n")
 
@@ -324,92 +250,37 @@ class Calls(Engines):
                     'let v: int = f(3,5)\nprint(v, f(2))\n', "8 word\n")
 
     def test_resolved_calls(self):
-        self.verify("""use `std/crypto` as digest
-fn sin(x: int): int { return x + 1 }
-fn size(x: int, n: int = 2): int { return x * n }
-fn kind(value: int): int { return 11 }
-fn kind(value: text): int { return 22 }
-fn total(...values: float[]): float { return sum(values) }
-let plus = (x: int) => x + 3
-let upper = `hey`.upper()
-print(sin(3), size(7), size(3, 5))
-print(kind(0), kind(`x`), plus(4))
-print(total(1.0, ...[2.0, 3.0]), upper)
-let xs = [1, 2, 3] |> take(2)
-print(xs, xs.slice(1))
-print(digest.sha256(`abc`))
-""", "4 14 15\n11 22 7\n6.0 HEY\n[1, 2] [2]\n"
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n")
+        self.verify(
+            asset_text("hooks/test_engine_contracts/calls_resolved.prpl"),
+            "4 14 15\n11 22 7\n6.0 HEY\n[1, 2] [2]\n"
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n",
+        )
 
 
 class MemberChecks(Engines):
     def test_review_casts(self):
-        self.verify("""type M = int | text
-let a = 1.5 as M
-let b = 5.0 as float(0.0, 1.0)
-let c = [5.0] as float(0.0,1.0)[]
-print(a is ValidationError, b is ValidationError, c is ValidationError)
-""", "true true true\n")
+        self.verify(asset_text("hooks/test_engine_contracts/member_review_casts.prpl"), "true true true\n")
 
     def test_scalar_members_and_aliases(self):
-        self.verify("""type Whole = int(0, 9)
-type Mixed = Whole | text
-type Narrow = bool | float(0.0, 1.0)
-type Exact = `ok` | 5
-let numeric = `007` as Mixed or exit `text`
-let i = 9 as Mixed or exit `int`
-print(numeric, i)
-let b = true as Narrow or exit `bool`
-let f = 0.25 as Narrow or exit `float`
-print(b, f)
-let bad = 1.5 as Mixed
-let wrong = false as Mixed
-let high = 10 as Mixed
-let wide = 1.01 as Narrow
-let wrongtag = `5` as Exact
-print(bad is ValidationError, wrong is ValidationError, high is ValidationError, wide is ValidationError, wrongtag is ValidationError)
-let parsed = `007` as int or 0
-print(parsed)
-""", "007 9\ntrue 0.25\ntrue true true true true\n7\n")
+        self.verify(
+            asset_text("hooks/test_engine_contracts/member_scalar_aliases.prpl"),
+            "007 9\ntrue 0.25\ntrue true true true true\n7\n",
+        )
 
     def test_nested_members(self):
-        self.verify("""type Names = text[]
-type Numbers = int(1, 3)[]
-type Choice = Names | Numbers
-type User = { score: float(0.0, 1.0), tags: text[] }
-type Entry = User | bool
-let a = [1.5] as Choice
-let b = [4] as Choice
-let c = { score: 0.5, tags: [1] } as Entry
-let d = { score: 5.0, tags: [`x`] } as Entry
-print(a is ValidationError,b is ValidationError,c is ValidationError,d is ValidationError)
-let e = [`001`,`002`] as Choice or exit `list`
-let g = { score: 0.5, tags: [`x`] } as Entry
-print(e, g is ValidationError)
-""", "true true true true\n[\"001\", \"002\"] false\n")
+        self.verify(
+            asset_text("hooks/test_engine_contracts/member_nested.prpl"),
+            "true true true true\n[\"001\", \"002\"] false\n",
+        )
 
     def test_float_endpoints_and_recovery(self):
-        self.verify("""type Unit = float(0.0,1.0)
-let lo = 0.0 as Unit or exit `lo`
-let hi = 1.0 as Unit or exit `hi`
-let low = -0.01 as Unit
-let high = 1.001 as Unit
-let bad = [0.0, 5.0] as float(0.0,1.0)[]
-let neg = -0.1 as float(0,_)
-let nan = `NaN` as Unit
-let ok = 0.5 as float(_,1) or exit `below`
-print(lo, hi, ok)
-print(low is ValidationError, high is ValidationError, bad is ValidationError, neg is ValidationError, nan is ValidationError)
-let recovered = 5.0 as Unit or 0.25
-print(recovered)
-""", "0.0 1.0 0.5\ntrue true true true true\n0.25\n")
+        self.verify(
+            asset_text("hooks/test_engine_contracts/member_float_endpoints.prpl"),
+            "0.0 1.0 0.5\ntrue true true true true\n0.25\n",
+        )
 
     def test_inline_union(self):
-        self.verify("""let invalid = 1.5 as int | text
-print(invalid is ValidationError)
-let s = `007` as int | text or exit `missing`
-print(s)
-""", "true\n007\n")
+        self.verify(asset_text("hooks/test_engine_contracts/member_inline_union.prpl"), "true\n007\n")
 
 
 class FileGrants(Engines):

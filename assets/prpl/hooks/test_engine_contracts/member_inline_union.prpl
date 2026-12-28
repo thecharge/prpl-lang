@@ -1,0 +1,4 @@
+let invalid = 1.5 as int | text
+print(invalid is ValidationError)
+let s = `007` as int | text or exit `missing`
+print(s)

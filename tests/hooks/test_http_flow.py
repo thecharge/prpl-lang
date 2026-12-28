@@ -12,24 +12,11 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
+from prpl_assets import asset_text
 from test_http_admission import connect, free_port, wait_for_cutoff
 
 ROOT = Path(__file__).resolve().parents[2]
-ECHO = """use `std/http`
-use `std/mem`
-
-fn echo(req: record): record {
-    return { status: 200, content_type: `text/plain`, body: req.body }
-}
-
-fn main(args: text[]) {
-    let port = args.get(0) or exit `port required`
-    let count = mem.limit(8<MB>) {
-        return http.serve(`127.0.0.1:{port}`, echo, 0, { max_body_bytes: 2<MB> })
-    } or exit `server failed`
-    print(count)
-}
-"""
+ECHO = asset_text("hooks/test_http_flow/echo.prpl")
 PREFIX = b'{"batch":{"vectors":[[1,2]]}'
 JSON = PREFIX + b'}'
 BLOCK = b"abcdefgh" * 98304

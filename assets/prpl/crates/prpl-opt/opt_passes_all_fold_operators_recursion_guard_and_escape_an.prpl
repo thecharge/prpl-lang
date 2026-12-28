@@ -1,0 +1,31 @@
+
+fn rec(n: int): int {
+    return rec(n)
+}
+fn ret_local(x: int): int {
+    let kept = x
+    return kept
+}
+let s1 = 10 - 3
+let s2 = 6 * 7
+let s3 = 20 / 4
+let s4 = 23 % 5
+let s5 = -9
+let b1 = !false
+let b2 = true && false
+let b3 = false || true
+let c1 = 1 == 1
+let c2 = 1 != 2
+let c3 = 1 < 2
+let c4 = 2 <= 2
+let c5 = 3 > 2
+let c6 = 3 >= 3
+let b_eq = true == true
+let b_ne = true != false
+if false {
+    let dead = 1
+} else {
+    let alive = 2 - 0
+}
+assert(s1 == 7 && s2 == 42 && s3 == 5 && s4 == 3 && s5 == -9, `arith`)
+assert(b1 && !b2 && b3 && c1 && c2 && c3 && c4 && c5 && c6 && b_eq && b_ne, `bool`)

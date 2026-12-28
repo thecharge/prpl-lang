@@ -1,0 +1,6 @@
+fn alloc_yield() {
+    let _ = for {
+        yield 1
+        stop
+    }
+}

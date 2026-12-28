@@ -1,0 +1,11 @@
+
+@span(`compute_work`)
+fn work(n: int): int {
+    let mut acc = 0
+    for i in 0..n {
+        acc += i
+    }
+    return acc
+}
+
+print(work(200))

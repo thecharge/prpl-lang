@@ -1,0 +1,12 @@
+fn mark(): int {
+    print(`default`)
+    return 3
+}
+fn values(n: int = mark()): yield int {
+    yield n
+}
+let src = values()
+print(`saved`)
+print(collect(src))
+print(collect(src))
+print(collect(values(4)))

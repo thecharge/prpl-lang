@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
 import test_engine_contracts as engines
 
 if __name__ == "__main__":
@@ -91,13 +92,7 @@ class Stage6Packages(engines.Engines):
     def test_pkg3_and_pkg4_memory_budget_and_relocated_binary(self):
         pkg = self.work / "pkg34"
         pkg.mkdir()
-        src = (
-            "let mut xs = []\n"
-            "for i in 0..500 {\n"
-            "  xs = xs.push(`payload-{i}`)\n"
-            "}\n"
-            "print(len(xs))\n"
-        )
+        src = asset_text("hooks/test_stage6_packages/pkg34_payloads.prpl")
         (pkg / "main.prpl").write_text(src)
 
         # PKG3: unsupported [memory] engine key rejected
@@ -146,7 +141,9 @@ class Stage6Packages(engines.Engines):
             '[dependencies]\nmathlib = { workspace = true }\n'
             '[compliance]\nmax_fn_lines = 50\n'
         )
-        long_fn = "use `mathlib`\nfn big(): int {\n" + "".join(f"  let x{i} = {i}\n" for i in range(12)) + "  return mathlib.add1(x0)\n}\nprint(big())\n"
+        long_fn = asset_text("hooks/test_stage6_packages/pkg567_long_fn_template.prpl").replace(
+            "__BODY__", "".join(f"  let x{i} = {i}\n" for i in range(12))
+        )
         (app_dir / "main.prpl").write_text(long_fn)
 
         # PKG5: glob expansion + PKG6: workspace.dependencies + PKG7: stricter workspace max_fn_lines = 8

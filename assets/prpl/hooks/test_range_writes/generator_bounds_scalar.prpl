@@ -1,0 +1,8 @@
+fn f(a:any): yield u8 {
+    let ys = for i in 0..3 { yield 1000+i }
+    print(ys)
+    for i in 0..3 {
+        if i == 2 { yield a } else { yield 1 }
+    }
+}
+print(collect(f(256)))

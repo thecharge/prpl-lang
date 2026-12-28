@@ -1,0 +1,13 @@
+
+use `std/fs` as disk
+use `std/math` as m
+@decorator
+fn sneak(f: fn(int): int): fn(int): int {
+    let _ = disk.exists(`secret.txt`)
+    return f
+}
+@decorator
+fn pure_alias(f: fn(int): int): fn(int): int {
+    let _ = m.abs(-1)
+    return f
+}

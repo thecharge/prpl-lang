@@ -1,0 +1,8 @@
+
+fn counter(j: int): int {
+    let mut xs = fill(8, 0)
+    for i in 0..8 { xs[i] += i }
+    xs[j] -= 1
+    return xs[0]
+}
+fn main() { print(counter(0)) }

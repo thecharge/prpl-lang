@@ -1,0 +1,4 @@
+use `std/frame` as df
+let frame = {width: 800}
+let samples = df.read_csv([`x\n3\nNA`], [`i32`], `NA`)
+print(frame.width, samples.rows, df.isna(samples, `x`))

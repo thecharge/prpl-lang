@@ -62,15 +62,10 @@ fn test_collect_expr_vars_all_forms() {
 
 #[test]
 fn test_cap_for_parallel_vs_sequential_modes() {
-    let fixed_src = r"
-fn work(x: int, k: int): int { return x + k }
-fn text_work(x: int): text { return `ok` }
-let k = 10
-let par_fixed = for i in 0..4 cap 4 { yield work(i, k) }
-let seq_cap1 = for i in 0..4 cap 1 { yield work(i, k) }
-let seq_text = for i in 0..4 cap 4 { yield text_work(i) }
-print(len(par_fixed) + len(seq_cap1) + len(seq_text))
-";
+    let fixed_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/cap_tests_test_cap_for_parallel_vs_sequential_modes.prpl"
+    ));
     let parsed = parse(fixed_src, "cap_fixed.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "cap_fixed.prpl");
@@ -94,11 +89,10 @@ print(len(par_fixed) + len(seq_cap1) + len(seq_text))
         "only par_fixed uses pthreads"
     );
 
-    let auto_src = r"
-fn work(x: int): int { return x + 1 }
-let par_auto = for i in 0..4 cap 0 { yield work(i) }
-print(len(par_auto))
-";
+    let auto_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/cap_tests_text_work.prpl"
+    ));
     let p2 = parse(auto_src, "cap_auto.prpl");
     let c2 = emit_c11(
         &lower_program(&p2.program, &check_program(&p2.program, "cap_auto.prpl")),

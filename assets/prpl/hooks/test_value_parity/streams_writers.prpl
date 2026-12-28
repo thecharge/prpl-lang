@@ -1,0 +1,15 @@
+type Row = { id: int }
+fn rows(): yield Row {
+    defer print(`close`)
+    for i in 1..3 {
+        print(i)
+        yield { id: i }
+    }
+}
+let saved = rows()
+write_csv(take(saved, 1), `one.csv`) or exit `CSV failed`
+write_json(saved, `all.json`) or exit `JSON failed`
+write_jsonl(saved, `all.jsonl`) or exit `JSONL failed`
+write_tsv(saved, `all.tsv`) or exit `TSV failed`
+write_psv(saved, `all.psv`) or exit `PSV failed`
+print(collect(saved).len)

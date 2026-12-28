@@ -1,0 +1,11 @@
+fn values(a: int): yield int {
+    let b = a + 1
+    defer print(`end {b}`)
+    if a > 0 {
+        let b = a + 2
+        defer print(`inside {b}`)
+        yield b
+    }
+    yield b
+}
+print(collect(values(1)))

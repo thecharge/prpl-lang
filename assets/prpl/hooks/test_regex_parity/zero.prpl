@@ -1,0 +1,10 @@
+use `std/json`
+let data = json.parse(`"é\\u0000🤖"`) or exit `bad json`
+let s = data as text or exit `bad text`
+let pattern = json.parse(`"\\u0000🤖"`) or exit `bad json`
+let p = pattern as text or exit `bad text`
+print(regex.is_match(p, s), regex.is_match(p, `é`))
+print(json.format(regex.replace(`é`, s, `x`)))
+print(json.format(regex.replace(p, s, `!`)))
+print(regex.find_all(`.`, s).len)
+print(regex.split(p, s).len)

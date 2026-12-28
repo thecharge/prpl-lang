@@ -1,0 +1,6 @@
+enum Color { Red, Blue }
+prove `opaque` {
+    let a: __KIND__ = any()
+    let b: __KIND__ = any()
+    assert(a != b)
+}

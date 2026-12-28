@@ -1,0 +1,7 @@
+use `std/map`
+let mut m = map.new()
+m = map.set(m, `a`, 1)
+m = map.set(m, `child`, m)
+m = map.set(m, `a`, 2)
+let prior = map.get(m, `child`) or {}
+print(map.get(m, `a`), map.get(prior, `a`), map.len(prior))

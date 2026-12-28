@@ -1,0 +1,4 @@
+type Count = Small
+type Small = int(0, 9)
+fn checked(x: Count): Count { return x }
+fn number(x: int): int { return x }

@@ -1,0 +1,16 @@
+use `std/json`
+use `std/board`
+let raw = json.parse(`"a\\u0000b"`) or exit `bad json`
+let s = raw as text or exit `bad text`
+for policy in [`exclusive`, `cow`, `dedup`] {
+    let store: Board<text> = board.open({ storage: policy })
+    board.put(store, `k`, s)
+    print(json.format(board.get(store, `k`) or ``))
+    board.put(store, `q`, `a`)
+    board.put(store, `q` + s, s)
+    print(json.format(board.get(store, `q`) or ``))
+    print(json.format(board.get(store, `q` + s) or ``))
+    print(json.format(board.keys(store)))
+    board.delete(store, `q` + s)
+    print(json.format(board.keys(store)))
+}

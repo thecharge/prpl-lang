@@ -15,13 +15,10 @@ use std::collections::BTreeMap;
 
 #[test]
 fn explicit_budgets_are_enforced_at_every_language_level() {
-    let src = r"@allow_mutation(`test policy`)
-fn route(a: int, b: int): int {
-    if a > 0 {
-        if b > 0 { return a }
-    }
-    return b
-}";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/check_soundness_compliance_memory_explicit_budgets_are_enforced_at_every_language_.prpl"
+    ));
     let parsed = parse(src, "route.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let strict = ComplianceConfig {
@@ -79,14 +76,10 @@ fn source_policy_distinguishes_format_warnings_and_file_limit_errors() {
 
 #[test]
 fn canonical_record_layouts_recursive_boxing_variance_and_overloads() {
-    let src = r"type StructA = { flag: bool, age: int, name: text }
-@pack
-type PackedA = { flag: bool, age: int, name: text }
-enum Expr {
-    Lit(int)
-    Add(Expr, Expr)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/check_soundness_compliance_memory_canonical_record_layouts_recursive_boxing_varian.prpl"
+    ));
     let prog = parse(src, "layout.prpl").program;
     let layouts = compute_record_layouts(&prog);
     // Structural record sorts by (align DESC, name ASC): age(8), name(8), flag(1).
@@ -201,35 +194,10 @@ fn order_independent_overloads_and_generic_instantiation_traces() {
 
 #[test]
 fn soundness_checks_data_any_cap_units_optionals_results_and_exhaustiveness() {
-    let src = r"enum Color {
-    Red
-    Green
-    Blue
-}
-fn bad_things(c: Color, opt: int?) {
-    let raw = read(`in.csv`)
-    let bad_sum = raw + 1
-    let bad_opt = opt + 1
-    let unchk: int = raw as int
-    let x = any()
-    let d: float<m> = 10.0<m>
-    let t: float<s> = 2.0<s>
-    let bad_u = d + t
-    let mut outer = 0
-    for i in 0..3 cap 2 {
-        outer += i
-    }
-    if c is Color.Red {
-        print(`r`)
-    } else if c is Color.Green {
-        print(`g`)
-    }
-}
-test `any allowed here` {
-    let x = any()
-    print(`{x}`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/check_soundness_compliance_memory_soundness_checks_data_any_cap_units_optionals_re.prpl"
+    ));
     let parsed = parse(src, "sound.prpl");
     assert!(parsed.diags.is_empty(), "parse diags: {:?}", parsed.diags);
     let diags = check_soundness_passes(&parsed.program, "sound.prpl");
@@ -299,37 +267,10 @@ fn compliance_catches_taint_secrets_weak_crypto_metrics_gpu_idempotent_and_emits
 
 #[test]
 fn memory_boundaries_check_wait_effects_zero_storage_ring_board_w003_and_pkg_contracts() {
-    let src = r"fn pure_add(a: int, b: int): int {
-    return a + b
-}
-fn fetch(): int {
-    sleep(1)
-    return 1
-}
-fn caller(): int {
-    return fetch()
-}
-fn recurse(n: int): int {
-    if n <= 0 {
-        return 0
-    }
-    return recurse(n - 1)
-}
-fn work() {
-    let b = board.open(`kv`)
-    let r: Ring<text> = queue.ring(8)
-    let mut xs = [1]
-    for i in 0..3 {
-        xs = [i]
-    }
-    for i in 0..3 cap 2 {
-        print(`{i}`)
-    }
-    mem.limit(`64MB`, () => {
-        let _ = recurse(5)
-    })
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/check_soundness_compliance_memory_memory_boundaries_check_wait_effects_zero_storag.prpl"
+    ));
     let parsed = parse(src, "mem.prpl");
     assert!(parsed.diags.is_empty(), "parse diags: {:?}", parsed.diags);
     let cluster = parse_cluster_toml(

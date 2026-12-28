@@ -1,0 +1,6 @@
+fn pair(x: int[N], y: int[N]): int { return 7 }
+let xs: int[] = [1,2]
+let ys: int[] = [3]
+let x: int[N] = xs
+let y: int[N] = ys
+print(pair(x,y))

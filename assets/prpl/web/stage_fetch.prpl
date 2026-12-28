@@ -1,0 +1,6 @@
+@stage(`fetch`)
+fn fetch(): int or NodeError {
+    return 1
+}
+let x = fetch() or -1
+print(x)

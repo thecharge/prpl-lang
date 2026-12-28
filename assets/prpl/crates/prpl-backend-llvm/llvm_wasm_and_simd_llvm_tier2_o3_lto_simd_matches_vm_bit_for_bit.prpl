@@ -1,0 +1,6 @@
+
+let mut acc = 0
+for i in 1..20001 {
+    acc += i * 3 + 1
+}
+print(`simd_acc={acc}`)

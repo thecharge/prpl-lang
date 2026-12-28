@@ -7,27 +7,10 @@ fn prpl_bin() -> String {
     env!("CARGO_BIN_EXE_prpl").to_owned()
 }
 
-const LIB_SRC: &str = r"
-use `std/text`
-
-let prefix = `PRPL`
-
-export fn add_i64(a: int, b: int): int {
-    return a + b
-}
-
-export fn scale_f64(x: float, factor: float): float {
-    return x * factor
-}
-
-export fn is_positive(n: int): bool {
-    return n > 0
-}
-
-export fn shout(name: text): text {
-    return `{prefix}:{text.upper(name)}`
-}
-";
+const LIB_SRC: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/prpl/crates/prpl-cli/shared_abi_e2e_lib_src.prpl"
+));
 
 #[test]
 fn prpl_build_shared_c_abi_and_python_ctypes() {

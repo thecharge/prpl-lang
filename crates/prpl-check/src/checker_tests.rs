@@ -26,10 +26,10 @@ fn nested_program_runs_require_an_explicit_test_tier() {
 
 #[test]
 fn record_patterns_bind_fields_and_skip_discarded_rest() {
-    let source = r"type Person = { name: text, id: int }
-let p: Person = { name: `a`, id: 2 }
-let { id: number, ...rest } = p
-let { name, ..._ } = p";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/checker_tests_record_patterns_bind_fields_and_skip_discarded_r.prpl"
+    ));
     let parsed = parse(source, "bindings.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let mut checker = Checker::new("bindings.prpl");

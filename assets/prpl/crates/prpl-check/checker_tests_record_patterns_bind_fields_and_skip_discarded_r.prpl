@@ -1,0 +1,4 @@
+type Person = { name: text, id: int }
+let p: Person = { name: `a`, id: 2 }
+let { id: number, ...rest } = p
+let { name, ..._ } = p

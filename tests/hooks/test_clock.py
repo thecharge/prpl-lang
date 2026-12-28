@@ -12,25 +12,12 @@ import threading
 import time
 import unittest
 
+from prpl_assets import asset_text
 
-PROGRAM = """use `std/time`
-let reading = time.sample()
-print(reading.source, reading.quality, reading.synchronized, reading.attempts)
-print(reading.host_ms, reading.epoch_ms, reading.stratum)
-print(reading.offset_us, reading.delay_us, reading.uncertainty_us)
-print(reading.reason)
-if !reading.synchronized {
-    print(`clock rejected`)
-}
-"""
 
-OFFLINE = """use `std/time`
-let reading = time.sample()
-assert(reading.host_ms == reading.epoch_ms)
-assert(time.utc_now_ms() > 0)
-assert(time.utc_now_ns() > 0)
-print(reading.source, reading.quality, reading.attempts)
-"""
+PROGRAM = asset_text("hooks/test_clock/sample.prpl")
+
+OFFLINE = asset_text("hooks/test_clock/offline.prpl")
 
 CONFIG = """[package]
 name = "clock-reader"
@@ -159,11 +146,7 @@ class Clock(unittest.TestCase):
         self.assertEqual(self.server.requests, [])
 
     def test_format_and_monotonic(self):
-        self.source.write_text("""use `std/time`
-let start = time.monotonic_ns()
-print(time.format(0, `UTC`, `%Y`) or exit)
-assert(time.monotonic_ns() >= start)
-""")
+        self.source.write_text(asset_text("hooks/test_clock/format_monotonic.prpl"))
         for args in self.consumers():
             self.assertEqual(self.command(*args), ["1970"])
         self.assertEqual(self.server.requests, [])
@@ -300,12 +283,7 @@ assert(time.monotonic_ns() >= start)
             self.assertEqual(len(self.server.requests), 4)
 
     def test_legacy_scalars(self):
-        self.source.write_text("""use `std/time`
-let start = time.monotonic_ns()
-print(time.utc_now_ms())
-print(time.utc_now_ns())
-assert(time.monotonic_ns() >= start)
-""")
+        self.source.write_text(asset_text("hooks/test_clock/legacy_scalars.prpl"))
         for args in self.consumers():
             self.server.requests.clear()
             self.server.actions = [["valid"], ["valid"]]

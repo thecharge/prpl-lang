@@ -1,0 +1,30 @@
+
+use `std/board`
+use `std/text`
+fn helper(x: int): text {
+    let s = `val={x}`
+    let y = x > 0? text.concat(s, `!`): `zero`
+    return y
+}
+export fn run_all(items: int[]): int {
+    let b: Board<text> = board.open()
+    let mut out = [0]
+    let f = (v: int) => v + 1
+    let mut i = 0
+    for i < items.len {
+        let v = items[i]
+        if v == 1 {
+            out = [v]
+        } else if v == 2 {
+            board.put(b, `k`, helper(v))
+        } else {
+            let _ = v |> f
+        }
+        i = i + 1
+    }
+    let collected = for x in items {
+        yield x + 1
+    }
+    let _ = collected.len
+    return i
+}

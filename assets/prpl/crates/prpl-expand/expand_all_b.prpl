@@ -1,0 +1,5 @@
+
+@idempotent
+fn retry(x: int): int { return x }
+@retry(2)
+fn c(x: int): int { return x }

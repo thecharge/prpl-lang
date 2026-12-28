@@ -55,17 +55,10 @@ fn optional_record_fallback_optional_target_and_narrowing_succeed() {
 
 #[test]
 fn flow_narrowing_expires_after_reassignment() {
-    let bad = "\
-type R = { x: int }
-fn inc(v: int): int { return v + 1 }
-fn test_rebind(mut r: R?): int {
-    if r != null {
-        r = null
-        return inc(r.x)
-    }
-    return 0
-}
-";
+    let bad = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/alpha87_soundness_flow_narrowing_expires_after_reassignment.prpl"
+    ));
     let diags = errors(bad);
     assert!(
         diags.iter().any(|d| d.code == "E005"),

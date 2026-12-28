@@ -1,0 +1,6 @@
+prove `excluded` {
+    assume(false)
+    assert(true)
+}
+prove `wrong` { assert(false) }
+prove `right` { assert(true) }

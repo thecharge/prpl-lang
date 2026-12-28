@@ -1,0 +1,5 @@
+fn main(args: text[]) {
+    let line = read_line() or exit `no input`
+    let raw = read(`input.txt`) or exit `no file`
+    print(args[0], line, env(`COLOR`), raw)
+}

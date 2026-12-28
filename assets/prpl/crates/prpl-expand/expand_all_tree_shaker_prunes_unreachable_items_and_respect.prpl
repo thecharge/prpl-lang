@@ -1,0 +1,19 @@
+type UsedType = { x: int }
+type DeadType = { y: text }
+fn helper(u: UsedType): int {
+    return u.x
+}
+fn dead_fn(): int {
+    return 99
+}
+export fn api(u: UsedType): int {
+    return helper(u)
+}
+fn test_helper(): int {
+    return 7
+}
+fn table_rows(): int[] { return [7] }
+test `table entry` for row in table_rows() { assert(row == 7, `entry`) }
+test `uses test_helper` {
+    assert(test_helper() == 7, `ok`)
+}

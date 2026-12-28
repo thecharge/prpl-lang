@@ -1,0 +1,8 @@
+
+@gpu
+fn affine_step(x: int): int {
+    return x * 3 + 5
+}
+for i in 1..17 {
+    print(affine_step(i))
+}

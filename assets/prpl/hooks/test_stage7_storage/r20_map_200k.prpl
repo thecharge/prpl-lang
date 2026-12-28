@@ -1,0 +1,6 @@
+use `std/map`
+let mut m = map.new()
+for i in 0..200000 { m = map.set(m, `k{i}`, i) }
+let snap = m
+m = map.set(m, `k0`, -1)
+print(map.len(snap), map.get(snap, `k0`), map.get(m, `k0`), map.get(m, `k199999`))

@@ -1,0 +1,20 @@
+
+type Port = int(1, 65535)
+fn port(n: int): Port { return n }
+prove `below range` { assert(port(0) == 0) }
+prove `above range` { assert(port(65536) == 65536) }
+prove `endpoints` { assert(port(65535) == 65535 && port(1) == 1) }
+prove `guarded` {
+    let n: int = any()
+    if n >= 1 && n <= 65535 { assert(port(n) == n) }
+}
+prove `reachable invalid field` {
+    let n: int = any()
+    let listener: { port: Port } = { port: n }
+    assert(listener.port == n)
+}
+prove `short circuit` {
+    let n: int = any()
+    assert(n < 1 || n > 65535 || port(n) == n)
+    assert(!(n >= 1 && n <= 65535 && port(n) != n))
+}

@@ -1,0 +1,4 @@
+fn mx(a: text, b: text): text {
+    if a > b { return a }
+    return b
+}

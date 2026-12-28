@@ -1,0 +1,9 @@
+let top = __LAST__
+let a = for i in top - 4..=top cap 2 { yield i }
+let b = for i in top..=top cap 1 { yield i }
+let c = for i in top..=top - 1 cap 1 { yield i }
+let d = for i in top - 2..=top cap 1 {
+    if i == top - 1 { stop }
+    yield i
+}
+print(a, b, c, d)

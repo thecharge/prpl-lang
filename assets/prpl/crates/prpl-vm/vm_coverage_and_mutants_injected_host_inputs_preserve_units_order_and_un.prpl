@@ -1,0 +1,5 @@
+
+print(now(), now_ms(), now_ns())
+print(read_line(), read_line())
+print(first(`🌍ab`), len(take(`🌍ab`, 2)), text(17))
+print(first(collect(read_chunks(`data.txt`, 1024))))

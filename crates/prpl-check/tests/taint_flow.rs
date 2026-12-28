@@ -139,17 +139,10 @@ fn readonly_searches_are_sources_and_only_writes_check_their_path() {
 
 #[test]
 fn path_sanitizers_work_across_calls_without_clearing_other_sinks() {
-    let source = r"fn paths(key: text): text[] {
-    let mut files: text[] = []
-    for k in [key] {
-        let path = fs.safe_path(`logs`, k) or exit `bad key`
-        files = files.push(path)
-    }
-    return files
-}
-let sources = paths(q)
-write(`archive`, sources, `atomic_lines`)
-db.query(sources[0])";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/taint_flow_path_sanitizers_work_across_calls_without_cleari.prpl"
+    ));
     check(source, &[12]);
     check(
         "fn path(k: text): text { return fs.safe_path(`logs`, k) or k }\nwrite(path(q), ``)",

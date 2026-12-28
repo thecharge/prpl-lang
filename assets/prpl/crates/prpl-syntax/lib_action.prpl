@@ -1,0 +1,10 @@
+fn flow(xs: int[]) {
+    let r1 = xs[0] or return
+    let r2 = xs[0] or return 1
+    let r3 = xs[0] or exit
+    let r4 = xs[0] or exit `boom`
+    for x in xs cap auto {
+        let r5 = xs[0] or skip
+        let r6 = xs[0] or stop
+    }
+}

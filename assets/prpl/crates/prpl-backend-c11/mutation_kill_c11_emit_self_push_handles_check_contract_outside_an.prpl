@@ -1,0 +1,7 @@
+fn checked_push(): list<int> {
+let mut xs: list<int> = []
+xs = xs.push(1)
+for i in 0..2 { xs = xs.push(i) }
+return xs
+}
+print(checked_push())

@@ -1,0 +1,5 @@
+type UserId = int
+type Count = UserId
+type Price = float
+type Label = text
+type Choice = bool

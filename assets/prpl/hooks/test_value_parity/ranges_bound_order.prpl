@@ -1,0 +1,6 @@
+fn bound(n: int): int {
+    print(n)
+    return n
+}
+for i in bound(2)..=bound(3) { print(i) }
+for i in bound(4)..bound(6) { print(i) }

@@ -13,16 +13,10 @@ use tempfile::tempdir;
 
 #[test]
 fn arrow_and_parquet_zero_copy_validation_enforces_prpl_as_bounds_and_defaults() {
-    let src = r"
-type Person = {
-    name: text(1, 50)
-    age: int(0, 150)
-    score: float
-    active: bool
-    city: text = `unknown`
-}
-let x = 1
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-interop/arrow_python_interop_arrow_and_parquet_zero_copy_validation_enforces_.prpl"
+    ));
     let parsed = parse(src, "schema.prpl");
     let checked = check_program(&parsed.program, "schema.prpl");
     let schema = checked.records.get("Person").expect("Person schema");

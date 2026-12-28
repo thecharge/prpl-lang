@@ -1,0 +1,11 @@
+type Rec = {
+    a: int(1, 9) = 5
+    b: text = `hi`
+    c: float
+    d: bool
+    e: void
+    xs: int[]
+}
+fn take(r: Rec): int {
+    return r.a
+}

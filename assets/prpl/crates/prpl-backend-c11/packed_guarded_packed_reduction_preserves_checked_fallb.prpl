@@ -1,0 +1,7 @@
+
+fn sum(a: int[], b: int[]): int {
+    let mut total = 4
+    for i in 0..a.len { total += a[i] * b[i] }
+    return total
+}
+fn main() { print(sum([1, 2], [3, 4])) }

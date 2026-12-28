@@ -1,0 +1,12 @@
+use `std/http`
+@middleware(`/`)
+fn root_mw(req: record): record? {
+    return null
+}
+@get(`health`)
+fn health(): record {
+    return http.json(200, {})
+}
+fn spec(): text {
+    return http.openapi(`Root MW`, `1.0.0`)
+}

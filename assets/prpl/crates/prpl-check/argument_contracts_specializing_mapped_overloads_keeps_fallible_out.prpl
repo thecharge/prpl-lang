@@ -1,0 +1,9 @@
+type Count = { n: int }
+type Raw = { s: text }
+fn value(item: Count): int { return item.n }
+fn value(item: Raw): int or ValidationError { return item.s as int }
+fn total<T>(items: T[]): int {
+    return items |> map(x => value(x)) |> sum()
+}
+let valid: Count = { n: 1 }
+let raw: Raw = { s: `bad` }

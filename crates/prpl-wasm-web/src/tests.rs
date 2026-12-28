@@ -15,11 +15,10 @@ fn run(source: &str, files: &str, args: &str, flags: u8) -> Value {
 
 #[test]
 fn explicit_inputs_are_per_invocation() {
-    let source = r"fn main(args: text[]) {
-    let line = read_line() or exit `no input`
-    let raw = read(`input.txt`) or exit `no file`
-    print(args[0], line, env(`COLOR`), raw)
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-wasm-web/tests_explicit_inputs_are_per_invocation.prpl"
+    ));
     let args = r#"{"args":["one"],"stdin":["two"],"environment":{"COLOR":"blue"}}"#;
     for flags in 0..4 {
         let reply = run(source, r#"{"input.txt":"three"}"#, args, flags);
@@ -36,11 +35,10 @@ fn explicit_inputs_are_per_invocation() {
 
 #[test]
 fn empty_filesystem_has_no_host_fallback() {
-    let source = r"use `std/fs`
-print(is_err(read(`Cargo.toml`)), fs.exists(`Cargo.toml`), fs.is_dir(`src`))
-write(`out/sample.txt`, `hello`) or exit `write`
-print(fs.exists(`out`), fs.is_file(`out/sample.txt`), fs.file_size(`out/sample.txt`))
-print(fs.file_size(`missing.txt`), len(fs.walk(`out`, `*.txt`)))";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-wasm-web/tests_empty_filesystem_has_no_host_fallback.prpl"
+    ));
     let result = run(source, "{}", "[]", 0);
     assert_eq!(
         result["stdout"], "true false false\ntrue true 5\n-1 1\n",
@@ -138,12 +136,10 @@ fn browser_proof_distinguishes_invalid_excluded_false_and_accepted() {
         assert_eq!(rejected["exit_code"], 3, "{rejected}");
         assert_eq!(rejected["steps"], 0);
     }
-    let source = r"prove `excluded` {
-    assume(false)
-    assert(true)
-}
-prove `wrong` { assert(false) }
-prove `right` { assert(true) }";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-wasm-web/tests_browser_proof_distinguishes_invalid_excluded_fal.prpl"
+    ));
     let reply = response(&prpl_prove(source, FILE, "{}"));
     assert_eq!(reply["failed"], 2, "{reply}");
     assert_eq!(reply["proved"], 0);

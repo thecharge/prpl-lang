@@ -1,0 +1,21 @@
+
+type Route<T> = { path: text, payload: T }
+fn payload<T>(route: Route<T>): T { return route.payload }
+prove `integer payload` {
+    let n: int = any()
+    let route: Route<int> = { path: `/code`, payload: n }
+    assert(payload(route) == n)
+}
+prove `wrong payload` {
+    let n: int = any()
+    let route: Route<int> = { path: `/code`, payload: 42 }
+    assert(payload(route) == n)
+}
+prove `distinct text` {
+    let route: Route<text> = { path: `/code`, payload: `route` }
+    assert(payload(route) != route.path)
+}
+prove `wrong text` {
+    let route: Route<text> = { path: `/code`, payload: `route` }
+    assert(payload(route) == route.path)
+}

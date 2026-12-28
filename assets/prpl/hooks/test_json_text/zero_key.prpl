@@ -1,0 +1,10 @@
+use `std/json`
+let data = json.decode(`\{"a":1,"a\\u0000b":2,"a\\u0000":3}`) or exit `bad json`
+print(json.format(data))
+let key = json.parse(`"a\\u0000b"`) or exit `bad key`
+let name = key as text or exit `bad text`
+print(data[name])
+let raw = json.parse(`\{"a\\u0000b":2}`) or exit `bad json`
+type Doc = { a: int }
+let checked = raw as Doc
+print(checked is ValidationError)

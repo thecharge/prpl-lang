@@ -1,0 +1,8 @@
+use `std/http` as client
+fn fetch() {
+    let page = client.get(`ftp://example.org`)
+    assert(page is UnimplementedError)
+}
+fetch()
+@integration
+test `unsupported scheme` { fetch() }

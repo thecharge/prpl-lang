@@ -1,0 +1,25 @@
+use `std/json`
+use `std/text`
+let raw = json.parse(`" a\\u0000B猫 "`) or exit `bad json`
+let s = raw as text or exit `bad text`
+let zero = s[2]
+print(text.byte_len(s))
+print(text.byte_at(s, 2))
+print(text.byte_at(s, 3))
+print(json.format(s.upper()))
+print(json.format(s.lower()))
+print(json.format(text.upper(s)))
+print(json.format(text.lower(s)))
+print(json.format(s.trim()))
+print(json.format(text.trim(s)))
+print(text.contains(s, `B`))
+print(text.contains(s, zero + `Q`))
+print(text.starts_with(s, ` a` + zero))
+print(text.ends_with(s, `B猫 `))
+print(json.format(text.slice(s, 2, 4)))
+print(json.format(text.replace(s, zero, `-`)))
+print(json.format(text.replace(s, `B`, zero)))
+print(json.format(text.split(s, zero)))
+print(json.format(text.join([s, `x`], zero)))
+print(json.format(`<{s}>`))
+print(json.format(zero.repeat(2)))

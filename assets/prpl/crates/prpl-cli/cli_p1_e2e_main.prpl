@@ -1,0 +1,13 @@
+
+fn maybe(ok: bool): int? {
+    if ok { return 7 }
+    return null
+}
+test `absent` {
+    let v = maybe(false) or return
+    assert(false, `unreachable`)
+}
+test `present` {
+    let v = maybe(true) or return
+    assert(v == 7, `value`)
+}

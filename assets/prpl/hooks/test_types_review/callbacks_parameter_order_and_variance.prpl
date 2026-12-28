@@ -1,0 +1,4 @@
+fn wide(i: int): int { return i }
+fn call(f: fn(int(1, 9)): int): int { return f(5) }
+print(pair((s, i) => i + s.len))
+print(call(wide))

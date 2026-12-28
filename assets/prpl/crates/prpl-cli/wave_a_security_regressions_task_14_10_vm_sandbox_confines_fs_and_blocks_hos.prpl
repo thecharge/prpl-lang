@@ -1,0 +1,14 @@
+
+let ok = read(`local.txt`) or exit `ERR_LOCAL`
+let ok_txt = ok as text or `ERR_CAST`
+let esc = read(`/etc/passwd`)
+if esc is IoError {
+    print(`BLOCKED_ABS`)
+}
+let trav = read(`../outside.txt`)
+if trav is IoError {
+    print(`BLOCKED_TRAV`)
+}
+let secret = env(`PRPL_TEST_SANDBOX_SECRET`) or `BLOCKED_ENV`
+print(ok_txt)
+print(secret)

@@ -1,0 +1,20 @@
+
+fn calc_ops(a: int, b: int): int {
+    let mut x = a
+    x -= 1
+    x *= 2
+    if x != b && x >= 2 || false {
+        return (x % 5) + (2 ^ 3) - (-1)
+    } else {
+        return 0
+    }
+}
+let mut s = 0
+for i in 0..4 {
+    s += i
+}
+let f: float = 3.5 + 1.0 - 2.0 * 1.0 / 2.0
+let ok: bool = !false && (1 <= 2) && (3 > 2) && (1 < 2)
+mem.limit(1024, () => {
+    print(`calc={calc_ops(4, 99)} s={s} f={f} ok={ok}`)
+})

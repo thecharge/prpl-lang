@@ -1,0 +1,28 @@
+
+fn int_sum(x: int, y: int): int { return x + y }
+fn int_difference(x: int, y: int): int { return x - y }
+fn int_product(x: int, y: int): int { return x * y }
+fn int_negative(x: int): int { return -x }
+fn int_equal(x: int, y: int): bool { return x == y }
+fn int_different(x: int, y: int): bool { return x != y }
+fn int_below(x: int, y: int): bool { return x < y }
+fn int_at_most(x: int, y: int): bool { return x <= y }
+fn int_above(x: int, y: int): bool { return x > y }
+fn int_at_least(x: int, y: int): bool { return x >= y }
+fn bool_equal(x: bool, y: bool): bool { return x == y }
+fn bool_different(x: bool, y: bool): bool { return x != y }
+fn bool_both(x: bool, y: bool): bool { return x && y }
+fn bool_either(x: bool, y: bool): bool { return x || y }
+fn bool_invert(x: bool): bool { return !x }
+fn float_sum(x: float, y: float): float { return x + y }
+fn float_difference(x: float, y: float): float { return x - y }
+fn float_product(x: float, y: float): float { return x * y }
+fn float_ratio(x: float, y: float): float { return x / y }
+fn float_negative(x: float): float { return -x }
+fn float_equal(x: float, y: float): bool { return x == y }
+fn float_different(x: float, y: float): bool { return x != y }
+fn float_below(x: float, y: float): bool { return x < y }
+fn float_at_most(x: float, y: float): bool { return x <= y }
+fn float_above(x: float, y: float): bool { return x > y }
+fn float_at_least(x: float, y: float): bool { return x >= y }
+fn pick_side(x: bool, y: int, z: int): int { if x { return y } else { return z } }

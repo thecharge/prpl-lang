@@ -1,0 +1,8 @@
+use `std/testing`
+@e2e
+test `child` {
+    let a = testing.run(`main.prpl`, { args: [`--vm`], env: { WHO: `Ada` } })
+    assert(a.exit == 0 && a.stdout == `hello Ada\n` && a.stderr == ``, `child output {a}`)
+    let b = testing.run(`main.prpl`, { args: [`bad`] })
+    assert(b.exit == 1 && b.stderr == `say hi\n` && b.stdout == ``)
+}

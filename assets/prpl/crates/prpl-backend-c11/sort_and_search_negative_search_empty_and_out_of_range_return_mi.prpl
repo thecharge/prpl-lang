@@ -1,0 +1,8 @@
+
+use `std/search`
+print(search.binary([], 42))
+print(search.interp([], 42))
+print(search.eytzinger([], 42))
+print(search.btree([], 42))
+print(search.lower_bound([], 42))
+print(search.upper_bound([], 42))

@@ -1,0 +1,11 @@
+use `std/http`
+@get(`/ping`)
+fn ping(): record {
+    return http.json(200, { ok: true })
+}
+fn app_entry(): record {
+    return http.app()
+}
+fn spec(): text {
+    return http.openapi(`Public API`, `1.2.3`)
+}

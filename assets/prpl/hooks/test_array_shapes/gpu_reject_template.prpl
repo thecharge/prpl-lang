@@ -1,0 +1,3 @@
+use `std/array` as num
+@gpu
+fn bad(x: int): int { return __EXPR__ }

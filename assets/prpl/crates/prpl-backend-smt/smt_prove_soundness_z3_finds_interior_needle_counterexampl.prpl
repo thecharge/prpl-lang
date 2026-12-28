@@ -1,0 +1,5 @@
+
+prove `needle in haystack fails` {
+    let x: int(0, 1000) = any()
+    assert(x != 739)
+}

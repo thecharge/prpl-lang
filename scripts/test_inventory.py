@@ -50,6 +50,8 @@ def discover(root=ROOT):
     mirrors = {}
     for raw in sorted(set(tracked.split(b"\0")) - {b""}):
         name = raw.decode("utf-8")
+        if name.startswith("assets/prpl/"):
+            continue
         path = root / name
         if not path.is_file():
             continue

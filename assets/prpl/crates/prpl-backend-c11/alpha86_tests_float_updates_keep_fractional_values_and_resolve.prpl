@@ -1,0 +1,8 @@
+
+fn counter(j: int): float {
+    let mut xs = fill(8, 0.25)
+    for i in 0..8 { xs[i] += 0.5 }
+    xs[3] -= 0.25
+    return xs[j]
+}
+fn main() { print(counter(3)) }

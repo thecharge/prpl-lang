@@ -1,0 +1,9 @@
+test `first` {
+    assert(1 == 1, `one`)
+}
+test `middle` {
+    assert(2 == 3, `two`)
+}
+test `last` {
+    assert(3 == 3, `three`)
+}

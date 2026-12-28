@@ -1,0 +1,6 @@
+let mut ts = []
+ts = ts.push(``)
+ts = ts.push(`héllo 🌍`)
+let alias = ts
+ts = ts.push(`ok`)
+print(len(alias), alias[1], len(ts), ts[2])

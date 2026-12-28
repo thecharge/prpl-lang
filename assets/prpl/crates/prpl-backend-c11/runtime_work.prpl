@@ -1,0 +1,4 @@
+use `std/queue`
+fn work(r: Ring<int>) {
+    for i in 0..8 { queue.push(r, i) }
+}

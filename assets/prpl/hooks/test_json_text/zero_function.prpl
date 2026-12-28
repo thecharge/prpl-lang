@@ -1,0 +1,7 @@
+use `std/json`
+fn join(a: text,b: text): text { return a + b }
+fn smaller(a: text,b: text): bool { return a < b }
+let raw = json.parse(`"a\\u0000b"`) or exit `bad json`
+let s = raw as text or exit `bad text`
+print(json.format(join(s,s)))
+print(smaller(`a`,s))

@@ -1,0 +1,9 @@
+let empty: int[] = []
+let width: int[0, 2] = []
+let rows: int[2, 0] = [[], []]
+print(empty + [1])
+print(empty / 0)
+print(1 % empty)
+print(width ^ [2, 2])
+print([2] ^ rows)
+print([...empty, ...[1]])

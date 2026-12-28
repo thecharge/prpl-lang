@@ -1,0 +1,9 @@
+
+fn tick(): int {
+    print(1)
+    return 5
+}
+fn sq(x: int): int {
+    return x * x
+}
+print(sq(tick()))

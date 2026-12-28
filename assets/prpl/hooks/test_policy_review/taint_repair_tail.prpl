@@ -1,0 +1,4 @@
+if false {
+    let _ = db.query_with(`fixture`, `select $1`, [__EXPR__]) or exit `failed`
+}
+print(7)

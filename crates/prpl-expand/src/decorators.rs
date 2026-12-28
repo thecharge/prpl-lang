@@ -453,15 +453,10 @@ mod sandbox_tests {
 
     #[test]
     fn decorator_sandbox_rejects_io_mutation_and_security_hatches() {
-        let src = r"
-@decorator
-@allow_unsafe(`bad`)
-fn evil_dec(mut f: fn(int): int): fn(int): int {
-    let mut c = 0
-    let _ = env(`SECRET`)
-    return f
-}
-";
+        let src = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-expand/decorators_decorator_sandbox_rejects_io_mutation_and_securi.prpl"
+        ));
         let parsed = prpl_syntax::parse(src, "dec.prpl");
         assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
         let res = expand_decorators(&parsed.program, DecoratorBudget::default(), "dec.prpl");
@@ -472,20 +467,10 @@ fn evil_dec(mut f: fn(int): int): fn(int): int {
         assert!(is_forbidden_decorator_io("regex.search_file"));
         assert!(!is_forbidden_decorator_io("regex.match"));
 
-        let alias_src = r"
-use `std/fs` as disk
-use `std/math` as m
-@decorator
-fn sneak(f: fn(int): int): fn(int): int {
-    let _ = disk.exists(`secret.txt`)
-    return f
-}
-@decorator
-fn pure_alias(f: fn(int): int): fn(int): int {
-    let _ = m.abs(-1)
-    return f
-}
-";
+        let alias_src = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-expand/decorators_evil_dec.prpl"
+        ));
         let alias_parsed = prpl_syntax::parse(alias_src, "alias.prpl");
         assert!(alias_parsed.diags.is_empty(), "{:?}", alias_parsed.diags);
         let alias_res = expand_decorators(
@@ -496,14 +481,10 @@ fn pure_alias(f: fn(int): int): fn(int): int {
         assert_eq!(alias_res.diags.len(), 1, "{:?}", alias_res.diags);
         assert_eq!(alias_res.diags[0].code, "E015");
 
-        let retry_src = r"
-@idempotent
-@retry(2)
-fn flaky(x: int): int {
-    let y = x + 1
-    return y
-}
-";
+        let retry_src = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-expand/decorators_pure_alias.prpl"
+        ));
         let retry_parsed = prpl_syntax::parse(retry_src, "retry.prpl");
         assert!(retry_parsed.diags.is_empty(), "{:?}", retry_parsed.diags);
         let retry_res = expand_decorators(

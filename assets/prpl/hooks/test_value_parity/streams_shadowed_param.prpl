@@ -1,0 +1,8 @@
+fn points(i: int): yield int {
+    if i == 1 {
+        let i = i+1
+        yield i
+    }
+    yield i
+}
+print(collect(points(1)))

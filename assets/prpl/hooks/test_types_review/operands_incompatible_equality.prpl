@@ -1,0 +1,8 @@
+fn same(x: text?): bool {
+    if null == x { return false }
+    return x == `1`
+}
+print(same(`1`))
+print(same(null))
+print(1 == (`1` as int or 0))
+print(2 != (`1` as int or 0))

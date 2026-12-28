@@ -1,0 +1,20 @@
+
+fn take(n: int): int? {
+    if n < 0 { return null }
+    return n
+}
+fn report(n: int) { print(n) }
+fn claim(n: int): int {
+    let first = take(n) or return -1
+    defer report(first)
+    if n == 0 { return 0 }
+    let second = n + 4
+    defer report(second)
+    defer print(first + second)
+    assert(n < 2, `interrupt`)
+    return second
+}
+print(claim(-1))
+print(claim(0))
+print(claim(1))
+print(claim(2))

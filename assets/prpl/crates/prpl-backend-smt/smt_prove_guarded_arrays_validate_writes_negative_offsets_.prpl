@@ -1,0 +1,11 @@
+
+fn store(n: int, i: int): int {
+    let mut xs: u8[2] = [3, 4]
+    xs[i] = n
+    return xs[-1]
+}
+prove `invalid high` { assert(store(256, -1) == 256) }
+prove `invalid low` { assert(store(-1, -1) == -1) }
+prove `invalid index` { assert(store(2, 2) == 4) }
+prove `valid endpoints` { assert(store(0, -1) == 0 && store(255, 1) == 255) }
+prove `unmodified element` { assert(store(1, -2) == 4) }

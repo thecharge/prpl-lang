@@ -1,0 +1,10 @@
+@idempotent
+@retry(3)
+@trace
+export fn fetch(x: int): int {
+    return x + 1
+}
+@retry(2)
+fn unsafe_retry(x: int): int {
+    return x
+}

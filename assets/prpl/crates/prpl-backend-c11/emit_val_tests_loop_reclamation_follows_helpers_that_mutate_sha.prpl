@@ -1,0 +1,4 @@
+use `std/board`
+fn store(b: Board<int>, i: int) { board.put(b, text(i), i) }
+fn relay(b: Board<int>, i: int) { store(b, i) }
+fn pure(i: int): int { return i }

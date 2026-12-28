@@ -1,0 +1,4 @@
+use `rates` as first
+use `rates` as second
+let row: first.Row = { n: 5 }
+print(first.value(row), second.value(row))

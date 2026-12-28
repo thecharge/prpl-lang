@@ -1,0 +1,10 @@
+use `std/json`
+use `std/board`
+let quoted = json.decode(`"1"`) or exit `bad json`
+for policy in [`exclusive`, `cow`, `dedup`] {
+    let store: Board<text> = board.open({ storage: policy })
+    board.put(store, `k`, quoted)
+    board.put(store, `q`, `1`)
+    print((board.get(store, `k`) or ``) as int or -1)
+    print((board.get(store, `q`) or ``) as int or -1)
+}

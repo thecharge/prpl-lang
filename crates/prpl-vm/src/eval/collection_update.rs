@@ -403,31 +403,20 @@ mod readonly_index_tests {
 
     #[test]
     fn readonly_list_and_float_index_handles_in_bounds_negative_and_oob() {
-        let src = r"
-let xs = [10, 20, 30]
-let fs = fill(4, 1.5)
-print(xs[0], xs[-1], xs.get(1), xs.get(-1), xs.get(9), fs[2], fs[-1])
-";
+        let src = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-vm/collection_update_readonly_list_and_float_index_handles_in_bounds_.prpl"
+        ));
         let parsed = parse(src, "ro_idx.prpl");
         assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
         let out = run_program(&parsed.program, &VmConfig::default());
         assert!(out.fault.is_none(), "{:?}", out.fault);
         assert_eq!(out.stdout.trim(), "10 30 20 30 null 1.5 1.5");
 
-        let fast_path = r"
-use `std/mem`
-let xs = fill(1000, 7)
-let fs = fill(1000, 2.5)
-let rec = { a: 11 }
-let total = mem.limit(32<KB>) {
-    let mut s = 0
-    for i in 0..400 {
-        s = s + xs[0] + (xs.get(1) or 0) + len(xs) + rec.a + int(fs[0])
-    }
-    return s
-} or -1
-print(total)
-";
+        let fast_path = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-vm/collection_update_readonly_list_and_float_index_handles_in_bounds__2.prpl"
+        ));
         let pf = parse(fast_path, "fast_path.prpl");
         assert!(pf.diags.is_empty(), "{:?}", pf.diags);
         let of = run_program(&pf.program, &VmConfig::default());

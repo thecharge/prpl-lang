@@ -1,0 +1,20 @@
+use `std/http`
+@middleware(`/api`)
+fn api_auth(req: record): record? {
+    return null
+}
+@middleware(`/admin`)
+fn admin_auth(req: record): record? {
+    return null
+}
+@get(`/api/users`)
+fn list_users(): record {
+    return http.json(200, {})
+}
+@get(`/public`)
+fn public_info(): record {
+    return http.json(200, {})
+}
+fn spec(): text {
+    return http.openapi(`Mixed API`, `1.0.0`)
+}

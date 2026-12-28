@@ -1,0 +1,20 @@
+use `std/map`
+type WithDef = { name: text, role: text = `guest` }
+type NoDef = { x: int, y: int }
+fn make_list(): list<int> { return [1] }
+fn bump_map(mut m: data): int { return 1 }
+fn bump_list(mut xs: list<int>): int {
+xs = xs.push(9)
+return 1
+}
+fn run(mut m: data, mut xs: list<int>): int {
+let a = fill(3, 0)
+let b = make_list()
+let u: WithDef = { name: `ada` }
+let p: NoDef = { x: 1, y: 2 }
+m = map.set(m, `k`, 1)
+m = map.set(m, `k`, bump_map(m))
+xs = xs.push(bump_list(xs))
+return 0
+}
+print(run(map.new(), []))

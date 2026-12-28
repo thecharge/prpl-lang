@@ -1,0 +1,13 @@
+use `std/http`
+type Payload = {
+    age: int(1, 120),
+    score: float(0.5, 9.5),
+}
+@post(`/items`)
+@validate(Payload)
+fn create_item(req: record): record {
+    return http.json(201, {})
+}
+fn spec(): text {
+    return http.openapi(`Schema API`, `1.0.0`)
+}

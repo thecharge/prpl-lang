@@ -1,0 +1,4 @@
+let x: usize = 1
+let y: isize = -1
+print(~x, y >>> 1, x << 31)
+print(x << 32)

@@ -1,0 +1,7 @@
+
+type Row = { label: text, n: int }
+let name = `wide.csv`
+let dynamic = read(name) as Row[] or []
+let rows = read(`wide.csv`) as Row[] or exit `invalid input`
+assert(dynamic == rows)
+print(rows[0].label, rows[0].n)

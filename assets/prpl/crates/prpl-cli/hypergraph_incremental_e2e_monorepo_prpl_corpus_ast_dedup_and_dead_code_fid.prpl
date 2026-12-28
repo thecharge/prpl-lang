@@ -1,0 +1,15 @@
+fn dup_a(x: int): int {
+  return x + 1
+}
+
+fn dup_b(x: int): int {
+  return x + 1
+}
+
+fn unused_dead(z: int): int {
+  return z * 3
+}
+
+fn main() {
+  print(dup_a(1) + dup_b(2))
+}

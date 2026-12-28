@@ -1,0 +1,20 @@
+
+use `std/board`
+fn dot(a: float[], b: float[]): float {
+    let mut sum = 0.0
+    for i in 0..a.len {
+        sum += a[i] * b[i]
+    }
+    return sum
+}
+fn probe(store: Board<int>): int {
+    defer print(`first`)
+    defer print(`second`)
+    let v = board.get(store, `missing`) or return -1
+    return v
+}
+fn main() {
+    let store: Board<int> = board.open()
+    print(probe(store))
+    print(dot([1.5, 2.0], [2.0, 3.0]))
+}

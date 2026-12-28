@@ -1,0 +1,4 @@
+test `random` {
+    let a: int(0, 1000) = any()
+    assert(a < 500, `too high {a}`)
+}

@@ -1,0 +1,4 @@
+fn identity(v: Label): __TY__ { return v }
+type Label = Alias
+type Alias = __TY__
+print(identity(__VALUE__))

@@ -30,24 +30,10 @@ fn run_in_dir(dir: &std::path::Path, source: &str, mode: &[&str]) -> String {
 
 #[test]
 fn streaming_writers_csv_psv_tsv_json_jsonl_match_across_vm_and_c11() {
-    let program = r"
-type Row = { id: int, name: text, amount: decimal }
-
-fn gen_rows(): yield Row {
-    yield { id: 1, name: `alpha`, amount: 12.50d }
-    yield { id: 2, name: `beta`, amount: 3.75d }
-}
-
-fn main() {
-    write_csv(gen_rows(), `out.csv`) or exit `csv fail`
-    write_psv(gen_rows(), `out.psv`) or exit `psv fail`
-    write_tsv(gen_rows(), `out.tsv`) or exit `tsv fail`
-    write_json(gen_rows(), `out.json`) or exit `json fail`
-    write_jsonl(gen_rows(), `out.jsonl`) or exit `jsonl fail`
-    let bad = write_csv([{ id: 1 }, { id: 2, extra: 3 }], `bad.csv`)
-    print(`{is_err(bad)}`)
-}
-";
+    let program = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/streaming_writers_and_spreads_e2e_streaming_writers_csv_psv_tsv_json_jsonl_match_a.prpl"
+    ));
     let vm_dir = tempfile::tempdir().expect("vm dir");
     let c11_dir = tempfile::tempdir().expect("c11 dir");
     assert_eq!(run_in_dir(vm_dir.path(), program, &["--vm"]), "true\n");
@@ -63,44 +49,10 @@ fn main() {
 
 #[test]
 fn multi_type_spreads_custom_validation_messages_and_enum_keyed_maps_match() {
-    let program = r"
-use `std/map`
-
-type Identity = { id: int(1, 9999, `id must be between 1 and 9999`) }
-type Contact = { email: text(3, 120, `email length out of bounds`) }
-type Account = {
-    ...Identity
-    ...Contact
-    active: bool
-}
-
-enum Role {
-    Admin
-    Editor
-    Viewer
-}
-
-fn role_key(r: Role): text {
-    if r is Role.Admin { return `admin` }
-    if r is Role.Editor { return `editor` }
-    return `viewer`
-}
-
-fn main() {
-    let acc: Account = { id: 42, email: `ada@prpl.dev`, active: true }
-    let bad_acc = { id: 0, email: `ada@prpl.dev`, active: true } as Account
-    let mut msg = `ok`
-    if bad_acc is ValidationError {
-        msg = bad_acc.message
-    }
-    let perms = map.new()
-        |> map.set(role_key(Role.Admin), `rw`)
-        |> map.set(role_key(Role.Viewer), `r`)
-    let admin_p = map.get(perms, role_key(Role.Admin)) or `none`
-    let viewer_p = map.get(perms, role_key(Role.Viewer)) or `none`
-    print(`{acc.id}|{acc.email}|{msg}|{admin_p}|{viewer_p}`)
-}
-";
+    let program = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/streaming_writers_and_spreads_e2e_multi_type_spreads_custom_validation_messages_an.prpl"
+    ));
     let dir = tempfile::tempdir().expect("dir");
     let vm_out = run_in_dir(dir.path(), program, &["--vm"]);
     let c11_out = run_in_dir(dir.path(), program, &[]);

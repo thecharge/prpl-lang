@@ -60,9 +60,7 @@ fn profile_graph_records_check_build_test_and_recovers_from_corruption() {
     let db = dir.path().join("hypergraph.sqlite");
     std::fs::write(
         &src,
-        "fn add(a: int, b: int): int {\n  return a + b\n}\n\n\
-         fn main() {\n  print(add(20, 22))\n}\n\n\
-         test `adds` {\n  assert(add(2, 3) == 5)\n}\n",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-cli/hypergraph_incremental_e2e_profile_graph_records_check_build_test_and_recov.prpl")),
     )
     .unwrap();
 
@@ -142,16 +140,18 @@ fn cold_warm_trivia_and_single_edit_iteration_fidelity() {
     let db = dir.path().join("iter.sqlite");
     let graph_flag = format!("--profile-graph={}", db.display());
 
-    let v1 = "fn helper(x: int): int {\n  return x * 2\n}\n\n\
-              fn add(a: int, b: int): int {\n  return a + b\n}\n\n\
-              fn main() {\n  print(add(helper(10), 22))\n}\n";
-    let v2_trivia = "// comment added for trivia cutoff test\n\n\
-                     fn helper(x: int): int {\n  return x * 2  // inline\n}\n\n\
-                     fn add(a: int, b: int): int {\n  return a + b\n}\n\n\
-                     fn main() {\n  print(add(helper(10), 22))\n}\n";
-    let v3_body_edit = "fn helper(x: int): int {\n  return x * 2\n}\n\n\
-                        fn add(a: int, b: int): int {\n  return a + b + 1\n}\n\n\
-                        fn main() {\n  print(add(helper(10), 22))\n}\n";
+    let v1 = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/hypergraph_incremental_e2e_cold_warm_trivia_and_single_edit_iteration_fidel.prpl"
+    ));
+    let v2_trivia = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/hypergraph_incremental_e2e_main.prpl"
+    ));
+    let v3_body_edit = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/hypergraph_incremental_e2e_main_2.prpl"
+    ));
 
     // Prove trivia-stripped digest matches between v1 and v2_trivia, differs on v3_body_edit.
     assert_eq!(
@@ -293,10 +293,10 @@ fn monorepo_prpl_corpus_ast_dedup_and_dead_code_fidelity() {
     );
 
     // Prove AST duplicate-body and dead-code detection on real PRPL code.
-    let dedup_src = "fn dup_a(x: int): int {\n  return x + 1\n}\n\n\
-                     fn dup_b(x: int): int {\n  return x + 1\n}\n\n\
-                     fn unused_dead(z: int): int {\n  return z * 3\n}\n\n\
-                     fn main() {\n  print(dup_a(1) + dup_b(2))\n}\n";
+    let dedup_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/hypergraph_incremental_e2e_monorepo_prpl_corpus_ast_dedup_and_dead_code_fid.prpl"
+    ));
     let mut g2 = prpl_query::HyperGraph::new();
     let rep = prpl_query::index_prpl_source(&mut g2, "dedup_dead.prpl", dedup_src);
     assert_eq!(

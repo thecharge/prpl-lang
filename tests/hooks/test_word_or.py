@@ -8,13 +8,10 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
 from test_alpha8_baseline import ROOT, compat
 
-EFFECT = """fn probe(label: text, result: bool): bool {
-    print(label)
-    return result
-}
-"""
+EFFECT = asset_text("hooks/test_word_or/effect.prpl")
 CASES = [
     ("false or true", "false", "true"),
     ("probe(`L`, true) or probe(`R`, false)", "L\ntrue", "L\ntrue"),
@@ -22,70 +19,13 @@ CASES = [
     ("false or true && false || true", "false", "true"),
     ("(false or true) ? 2 : 3", "3", "2"),
 ]
-RECOVERY = """fn choose(flag: bool?): bool {
-    if flag is null { return true }
-    return flag or probe(`unexpected`, true)
-}
-let present: bool? = false
-let missing: bool? = null
-print(present or probe(`unexpected`, true))
-print(missing or probe(`missing`, true))
-print(choose(present))
-"""
-CONTROL = """fn selected(n: int): int? {
-    if n == 2 { return null }
-    return n
-}
-fn choose(n: int): int {
-    defer print(`return {n}`)
-    let v = selected(n) or return 9
-    return v
-}
-print(choose(2))
-for n in [1, 2, 3] {
-    defer print(`skip {n}`)
-    let v = selected(n) or skip
-    print(v)
-}
-for n in [1, 2, 3] {
-    defer print(`stop {n}`)
-    let v = selected(n) or stop
-    print(v)
-}"""
-NESTED = """fn nested() {
-    defer print(`outer`)
-    for i in 0..2 {
-        defer print(`outer {i}`)
-        for j in 0..2 {
-            defer print(`inner {j}`)
-            if j == 0 { skip }
-            stop
-        }
-        print(i)
-    }
-}
-nested()"""
-EXIT = """fn bye() {
-    defer print(`bye`)
-    let x: int? = null
-    let n = x or exit `gone`
-    print(n)
-}
-bye()"""
-FLAGS = """type Flags = { [name: text]: bool }
-fn flag(flags: Flags, k: text): bool {
-    if flags[k] is null { return true }
-    return flags[k] or true
-}
-print(flag({test: false}, `test`))"""
+RECOVERY = asset_text("hooks/test_word_or/recovery.prpl")
+CONTROL = asset_text("hooks/test_word_or/control.prpl")
+NESTED = asset_text("hooks/test_word_or/nested.prpl")
+EXIT = asset_text("hooks/test_word_or/exit.prpl")
+FLAGS = asset_text("hooks/test_word_or/flags.prpl")
 
-BOARD = """use `std/board`
-type Response = { appended?: bool }
-fn chosen(response: Response): bool { return response.appended or true }
-let seen: Board<bool> = board.open()
-board.put(seen, `x`, false)
-print(board.get(seen, `x`) or true)
-print(chosen({appended: false}))"""
+BOARD = asset_text("hooks/test_word_or/board.prpl")
 # Pin the source spans and expression forms, independently of inferred types.
 INVENTORY = "d3cef092eec5f81442aa87baadbf05da0e90182202e3d0d04e5b54460a70408d"
 
@@ -183,9 +123,7 @@ class WordOr(unittest.TestCase):
 
     def test_absence(self):
         self.replay(self.cli, EFFECT + RECOVERY, "false\nmissing\ntrue\nfalse")
-        src = """enum ReadError { Failed }
-fn read_flag(): bool or ReadError { return false }
-print(read_flag() or true)"""
+        src = asset_text("hooks/test_word_or/read_flag.prpl")
         self.replay(self.cli, src, "false")
 
     def test_scopes(self):
@@ -208,9 +146,7 @@ print(flag(false))""", "true")
         self.assertIn("T?", diag)
         self.replay(self.cli, """fn pick(v: bool, other: bool): bool { return v || other }
 print(pick(false, true))""", "true")
-        self.replay(self.cli, """fn pick<T>(v: T?, other: T): T { return v or other }
-let x: bool? = false
-print(pick(x, true))""", "false")
+        self.replay(self.cli, asset_text("hooks/test_word_or/generic_pick_optional.prpl"), "false")
 
     def test_reject(self):
         for src in ["print(true or 7)", "let f = (b: bool) => true or 7", "fn pick<T>(v: T, other: T): T { return v or other }"]:

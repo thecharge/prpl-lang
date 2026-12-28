@@ -1,0 +1,8 @@
+fn main(args: text[]) {
+    if len(args) == 1 && args[0] == `--vm` {
+        let name = env(`WHO`) or `missing`
+        greet(name)
+        return
+    }
+    exit `say hi`
+}

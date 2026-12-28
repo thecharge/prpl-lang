@@ -1,0 +1,8 @@
+use `std/search`
+fn direct(s: int, n: int) {
+    for row in read_lines(`input.txt`, s, n) { print(row) }
+}
+fn saved(s: int, n: int) {
+    let parts = read_lines(`input.txt`, s, n) or exit `read failed`
+    for row in parts { print(row) }
+}

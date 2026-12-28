@@ -1,0 +1,26 @@
+
+use `std/mem`
+
+enum Status { Ready, Failed(text) }
+let st = Status.Failed(`disk`)
+let mut label = ``
+if st is Status.Failed(msg) {
+    label = msg
+}
+
+let letters = for ch in `PRPL` {
+    yield `{ch}.`
+}
+
+let piped = `a b c d` |> filter(c => c != ` `) |> map(c => c.upper()) |> take(3)
+let chunked = `abcdefg`.chunks(3)
+let inc_range = 1..=4
+let mut sum_inc = 0
+for i in 1..=4 {
+    sum_inc += i
+}
+let xs = [10, 20, 30, 40]
+let budget_res = mem.limit(1<MB>) {
+    return xs[1..=-1]
+}
+print(label, letters.join(``), piped, chunked, inc_range, sum_inc, budget_res)

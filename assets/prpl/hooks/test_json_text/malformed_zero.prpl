@@ -1,0 +1,10 @@
+use `std/json`
+for raw in [`"\\u000"`, `"\\u000g"`, `"\\uD800\\u0000"`, `"\\udc00"`] {
+    let bad = json.parse(raw)
+    print(bad is ValidationError)
+}
+let raw = json.parse(`"1\\u0000x"`) or exit `bad json`
+let text = raw as text or exit `bad text`
+let bad = json.parse(text)
+print(bad is ValidationError)
+print(text as int or -1)

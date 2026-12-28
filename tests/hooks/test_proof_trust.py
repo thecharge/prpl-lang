@@ -1,62 +1,23 @@
 """PRF1–PRF4. Distinguish evidence, a counterexample and an inconclusive proof."""
 import re
 import unittest
+
+from prpl_assets import asset_text
 from trust import Paired
 
-LOOP = """fn s(n: int): int {
-    let mut count = 0
-    for i in 0..n { count += 1 }
-    return count
-}
-prove `count stays below 20` {
-    let n: int(0, 100) = any()
-    assert(s(n) < 20)
-}
-"""
-IMPOSSIBLE = """prove `impossible` {
-    let n: int(0, 100) = any()
-    assume(n > 200)
-    assert(false)
-}
-"""
+LOOP = asset_text("hooks/test_proof_trust/loop.prpl")
+IMPOSSIBLE = asset_text("hooks/test_proof_trust/impossible.prpl")
 EMPTY = """prove `empty` {
 }
 """
-UNSUPPORTED = """enum Color { Red, Blue }
-fn count(n: int): int { return count(n) }
-prove `text` {
-    let t: text = any()
-    assert(t.upper() == t)
-}
-prove `list` {
-    let xs: int[] = any()
-    assert(xs.sum() > 0)
-}
-prove `enum` {
-    let c: Color = any()
-    assert(c == Color.Red)
-}
-prove `recursive` {
-    let n: int = any()
-    assert(count(n) == n)
-}
-prove `variable` {
-    let n: int = any()
-    assert(div(6, n) == 1)
-}
-"""
+UNSUPPORTED = asset_text("hooks/test_proof_trust/unsupported.prpl")
 
 
 class Proofs(Paired):
     def test_PRF4_no_fabricated_witness(self):
+        template = asset_text("hooks/test_proof_trust/opaque_template.prpl")
         for kind in ("text", "Color", "int[]", "int?", "decimal"):
-            program = f"""enum Color {{ Red, Blue }}
-prove `opaque` {{
-    let a: {kind} = any()
-    let b: {kind} = any()
-    assert(a != b)
-}}
-"""
+            program = template.replace("__KIND__", kind)
             expr = "a != b"
             if kind == "int?":
                 (self.work / "probe.prpl").write_text(program)
@@ -71,15 +32,15 @@ prove `opaque` {{
             self.assertNotIn("PROVED", out)
 
     def test_PRF2_declared_width_limits_the_witness(self):
+        template = asset_text("hooks/test_proof_trust/width_template.prpl")
         for kind, low, high in (("i8", -128, 127), ("u8", 0, 255), ("i16", -32768, 32767),
                                 ("u16", 0, 65535), ("i32", -2147483648, 2147483647),
                                 ("u32", 0, 4294967295)):
-            source = f"""type Scalar = {kind}
-prove `width` {{
-    let a: Scalar = any()
-    assert(a >= {low} && a <= {high})
-}}
-"""
+            source = (
+                template.replace("__KIND__", kind)
+                .replace("__LOW__", str(low))
+                .replace("__HIGH__", str(high))
+            )
             with self.subTest(kind=kind):
                 self.assertIn("PROVED width", self.proof(source))
                 wrong = source.replace(f"a >= {low}", f"a > {low}")

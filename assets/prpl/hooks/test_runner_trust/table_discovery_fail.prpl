@@ -1,0 +1,5 @@
+fn cases(): int[] {
+    assert(false, `table failed`)
+    return [1, 2]
+}
+test `square {n}` for n in cases() { print(n * n) }

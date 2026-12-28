@@ -1,0 +1,6 @@
+use `std/time`
+let reading = time.sample()
+assert(reading.host_ms == reading.epoch_ms)
+assert(time.utc_now_ms() > 0)
+assert(time.utc_now_ns() > 0)
+print(reading.source, reading.quality, reading.attempts)

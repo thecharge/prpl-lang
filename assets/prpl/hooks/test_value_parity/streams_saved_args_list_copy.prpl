@@ -1,0 +1,9 @@
+fn values(a: int[]): yield int {
+    yield a[0]
+}
+let mut xs = [1,2]
+let s = values(xs)
+xs[0] = 9
+print(collect(s))
+print(collect(s))
+print(xs)

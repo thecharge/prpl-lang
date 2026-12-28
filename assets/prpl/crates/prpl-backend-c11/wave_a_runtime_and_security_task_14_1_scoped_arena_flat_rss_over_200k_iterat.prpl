@@ -1,0 +1,7 @@
+
+let mut total = 0
+for i in 0..200000 {
+    let row = { id: i, tag: `item-{i}`, nums: [i, i + 1, i + 2] }
+    total += row.id
+}
+print(total)

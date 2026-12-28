@@ -1,0 +1,10 @@
+fn add(a: int, b: int): int {
+    let x = a + b
+    return x
+}
+fn big(n: int): int {
+    if n > 10 {
+        return 10
+    }
+    return n
+}

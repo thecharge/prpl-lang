@@ -1,0 +1,19 @@
+
+type Profile = {
+    name: text(2, 4)
+    age: int(0, 10)
+    score: float
+    active: bool
+    note: text = `def`
+}
+let ok1 = (read(`ok1.json`) or ``) as Profile or { name: `x`, age: 1, score: 0.0, active: true, note: `bad` }
+assert(ok1.age == 0 && !ok1.active && ok1.note == `def`, `exact_min_and_default`)
+let ok2 = (read(`ok2.json`) or ``) as Profile or { name: `x`, age: 1, score: 0.0, active: false, note: `bad` }
+assert(ok2.age == 10 && ok2.active, `exact_max`)
+let bad_hi = (read(`bad_hi.json`) or ``) as Profile
+assert(!is_ok(bad_hi), `over_max`)
+let bad_lo = (read(`bad_lo.json`) or ``) as Profile
+assert(!is_ok(bad_lo), `under_min_len`)
+let bad_long = (read(`bad_long.json`) or ``) as Profile
+assert(!is_ok(bad_long), `over_max_len`)
+print(`val_ok`)

@@ -1,0 +1,10 @@
+
+fn scale(xs: float[], k: float): float[] {
+    let values = for x in xs { yield x / k }
+    return values
+}
+fn main() {
+    let rows = [[1.0, 3.0], [4.0, 5.0]]
+    let out = for row in rows cap 2 { yield scale(row, 2.0) }
+    print(out)
+}

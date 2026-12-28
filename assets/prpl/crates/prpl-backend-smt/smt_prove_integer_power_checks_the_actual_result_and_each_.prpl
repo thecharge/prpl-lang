@@ -1,0 +1,17 @@
+
+prove `product differs` { assert(2 ^ 3 == 6) }
+prove `cube` { assert(2 ^ 3 == 8) }
+prove `empty product` { assert(0 ^ 0 == 1) }
+prove `overflow` { assert(2 ^ 63 > 0) }
+prove `minimum` { assert((-2) ^ 63 == -9223372036854775807 - 1) }
+prove `floating product differs` { assert(2.0 ^ 3.0 == 6.0) }
+prove `symbolic exponent` {
+    let n: int(2, 3) = any()
+    let x = 2 ^ n
+    assert(x == 4 || x == 8)
+}
+prove `odd exponent` {
+    let n: int(9223372036854775807, 9223372036854775807) = any()
+    assert((-1) ^ n == -1)
+}
+prove `negative exponent` { assert(1 ^ (-1) == 1) }

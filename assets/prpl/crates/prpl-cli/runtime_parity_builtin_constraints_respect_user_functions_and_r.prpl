@@ -1,0 +1,7 @@
+fn size(): int {
+    let xs = filter([1], x => { return x > 0 })
+    return len(xs)
+}
+print(size())
+print(filter(`ab`, x => x == `a`))
+print(`ab` |> filter(x => x == `b`))

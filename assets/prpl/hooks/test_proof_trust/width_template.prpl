@@ -1,0 +1,5 @@
+type Scalar = __KIND__
+prove `width` {
+    let a: Scalar = any()
+    assert(a >= __LOW__ && a <= __HIGH__)
+}

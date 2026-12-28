@@ -1,0 +1,21 @@
+use `std/mem`
+fn make(n: int): int[] {
+    let mut xs: int[] = []
+    for i in 0..n { xs = xs.push(i) }
+    return xs
+}
+fn size(n: int): int {
+    let xs = make(n)
+    return len(xs) + xs[n - 1]
+}
+let failed = mem.limit(50<KB>, () => size(17000)) or -1
+let good = mem.limit(2<MB>, () => size(17000)) or -1
+print(failed, good)
+let mut xs = make(8192)
+let old = xs
+xs = xs.push(8192)
+xs[4095] = 100
+print(xs[2048], xs[4095], xs[8192], old[4095], len(old))
+let mut n = 0
+for v in old { n += v }
+print(n)

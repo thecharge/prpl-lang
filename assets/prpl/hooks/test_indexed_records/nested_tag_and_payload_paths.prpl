@@ -1,0 +1,11 @@
+type Success = { kind: `ok`, count: int }
+type Failure = { kind: `error`, problem: text }
+type Reply = Success | Failure
+type Batch = { replies: Reply[] }
+let bad = `\{"replies":[\{"kind":"ok","count":1},\{"kind":"other","count":0}]}` as Batch
+if bad is ValidationError { print(bad.path) }
+let incomplete = `\{"replies":[\{"kind":"error"}]}` as Batch
+if incomplete is ValidationError { print(incomplete.path) }
+let valid = `\{"replies":[\{"kind":"ok","count":7}]}` as Batch or exit `invalid batch`
+let one = valid.replies[0]
+if one.kind == `ok` { print(one.count) }

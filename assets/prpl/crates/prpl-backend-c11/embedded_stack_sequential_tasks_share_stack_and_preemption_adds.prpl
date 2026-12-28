@@ -1,0 +1,5 @@
+fn leaf(x: int): int { return x + 1 }
+fn task_a(n: int): int { let a = leaf(n)
+return a }
+fn task_b(n: int): int { let b = leaf(n)
+return b }

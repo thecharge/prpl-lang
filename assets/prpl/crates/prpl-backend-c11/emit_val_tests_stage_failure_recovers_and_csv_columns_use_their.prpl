@@ -1,0 +1,9 @@
+
+type Row = { n: int = 17, label: text = `empty`, score: float, valid: bool }
+@stage(`train`)
+fn train(): int or NodeError { return 7 }
+let rows = read(`input.csv`) as Row[] or exit `missing rows`
+print(rows[0].n, rows[0].label, rows[0].score, rows[0].valid)
+print(rows[1].n, rows[1].label, rows[1].score, rows[1].valid)
+print(rows[0].score is float, rows[1].valid is bool)
+print(train() or -1)

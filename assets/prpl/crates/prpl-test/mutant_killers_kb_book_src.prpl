@@ -1,0 +1,57 @@
+/// # First Page
+/// Short `inline code` sentence one. Second sentence with twenty words one two three four five six seven eight nine ten eleven twelve thirteen.
+/// ```
+/// inside fence has many many many many many many many many many many many many many many many many many many many many words
+/// ```
+@doc(`01-start/01-first`)
+test `first` {
+    let p = ({ v: 3 } as Item) or { v: 0 }
+    let mut y = bump(p.v)
+    if y > 0 {
+        y = y + 1
+    } else {
+        y = -y
+    }
+    let xs = [y, 2]
+    let mut s = 0
+    for n in xs {
+        s = s + n
+    }
+    let d = read(`note.txt`) or `fallback`
+    print(`{s} {d}`)
+}
+
+use `std/text`
+
+type Item = {
+    v: int
+}
+
+enum Kind {
+    Fast
+    Safe
+}
+
+fn bump(x: int): int {
+    return x + 1
+}
+
+/// # Sub Page
+/// Explains nested sub section.
+@doc(`01-start/01-sub/01-child`)
+test `child` {
+    let k = Kind.Fast
+    print(text.trim(`  hi  `))
+    assert(k == Kind.Fast, `enum`)
+}
+
+/// # Second Section
+/// Final chapter page.
+@doc(`02-more/01-end`)
+test `end` {
+    print(`done`)
+}
+
+test `non_doc_helper_test` {
+    assert(true, `ignored by doc`)
+}

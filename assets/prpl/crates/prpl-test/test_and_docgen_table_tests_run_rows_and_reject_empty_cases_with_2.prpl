@@ -1,0 +1,5 @@
+
+let cases = []
+test `empty` for c in cases {
+    assert(true, `never`)
+}

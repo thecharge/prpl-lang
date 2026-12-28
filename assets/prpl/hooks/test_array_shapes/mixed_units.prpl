@@ -1,0 +1,3 @@
+let x: float<m>[1] = [1.0<m>]
+let y: float<s>[1] = [1.0<s>]
+print(x+y)

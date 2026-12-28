@@ -1,0 +1,5 @@
+
+fn main() {
+    let xs: int(0, 255)[] = [1, 2, 255]
+    print(xs)
+}

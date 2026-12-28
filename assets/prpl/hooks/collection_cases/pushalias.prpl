@@ -1,0 +1,8 @@
+let mut a: int[] = []
+for i in 0..90 { a = a.push(i) }
+let before = a
+let boxed = { old: a }
+let fnsize = (n: int) => len(a) + n
+let saved = for j in 0..8 cap 3 { yield a }
+a = a.push(a[11])
+print(len(a), a[90], len(before), len(boxed.old), fnsize(0), len(saved[0]), len(saved[7]))

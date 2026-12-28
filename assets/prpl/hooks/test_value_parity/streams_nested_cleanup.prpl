@@ -1,0 +1,13 @@
+fn inner(): yield int {
+    defer print(`inner`)
+    yield 1
+    yield 2
+}
+fn outer(): yield int {
+    defer print(`outer`)
+    for i in inner() {
+        defer print(`item {i}`)
+        yield i
+    }
+}
+print(collect(take(outer(), 1)))

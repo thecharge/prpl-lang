@@ -1,0 +1,3 @@
+let mut xs = []
+for i in 0..5000000 { xs = xs.push(i % 256) }
+print(len(xs), xs[0], xs[255], xs[4999999])

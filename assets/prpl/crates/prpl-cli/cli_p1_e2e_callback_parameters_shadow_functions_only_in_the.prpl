@@ -1,0 +1,22 @@
+
+fn sample(x: int): int { return x + 100 }
+fn plus(a: int, b: int): int { return a + b }
+fn apply(sample: fn(int, int): int): int { return sample(2, 3) }
+fn forward(f: fn(int): int): int { return f(2) }
+fn outside(): int { return sample(2) + forward(sample) + forward(x => sample(x)) }
+fn invoke(sample: fn(int): int): int { return sample(4) + outside() }
+fn adjust(mut x: int): int {
+    x = x + 1
+    return x
+}
+fn unmodified(adjust: fn(int): int): int {
+    let mut x = 4
+    let adjusted = adjust(x)
+    return x + adjusted
+}
+fn main() {
+    print(apply(plus))
+    print(invoke(x => x * 3))
+    print(sample(1))
+    print(unmodified(x => x * 3))
+}

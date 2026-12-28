@@ -1,0 +1,5 @@
+use `std/json`
+for token in [`1e308`, `1e309`, `[1.0e99999]`, `-2.0e300`, `-2e309`] {
+    print(json.parse(token) is ValidationError)
+    print(json.decode(token) is ValidationError)
+}

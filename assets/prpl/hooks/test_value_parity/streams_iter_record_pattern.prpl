@@ -1,0 +1,6 @@
+fn points(): yield int {
+    for {x, y} in [{x: 1, y: 2}, {x: 3, y: 4}] {
+        yield x + y
+    }
+}
+print(collect(points()))

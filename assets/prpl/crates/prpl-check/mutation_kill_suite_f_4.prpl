@@ -1,0 +1,4 @@
+fn f() {
+    let mut n = null
+    n[`a`] = 1
+}

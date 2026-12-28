@@ -1,0 +1,39 @@
+
+use `std/http`
+
+@middleware(`/api/**`)
+fn require_token(req: record): record? {
+    if req.token != `ok` {
+        return http.json(401, { error: `unauthorized` })
+    }
+    return null
+}
+
+@get(`/api/users/:id`)
+fn get_user(req: record): record {
+    return http.json(200, { id: req.params.id })
+}
+
+@sse(`/events`)
+fn events(req: record): record {
+    return http.sse([{ event: `tick`, data: `1` }])
+}
+
+@stream(`/chunks`)
+fn chunks(req: record): record {
+    return http.stream([`a`, `b`], `text/plain`)
+}
+
+fn main() {
+    let app = http.app()
+    let denied = app({ method: `GET`, path: `/api/users/42`, token: `no` })
+    let ok = app({ method: `GET`, path: `/api/users/42`, token: `ok` })
+    let ev = app({ method: `GET`, path: `/events`, token: `` })
+    let st = app({ method: `GET`, path: `/chunks`, token: `` })
+    let miss = app({ method: `GET`, path: `/missing`, token: `` })
+    print(denied.status, denied.body)
+    print(ok.status, ok.body)
+    print(ev.status, ev.content_type)
+    print(st.status, st.content_type)
+    print(miss.status, miss.body)
+}

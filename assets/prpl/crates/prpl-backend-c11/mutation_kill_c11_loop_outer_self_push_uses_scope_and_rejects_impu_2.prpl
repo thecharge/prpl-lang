@@ -1,0 +1,9 @@
+extern fn ext_int(): int
+fn run(): list<int> {
+let mut xs: list<int> = []
+for i in 0..3 {
+xs = xs.push(ext_int())
+}
+return xs
+}
+print(run())

@@ -1,0 +1,17 @@
+type Word = u__WIDTH__
+type Packet = { word: Word }
+fn bit(i: int): Word {
+    let seed: Word = 1
+    return seed << i
+}
+fn twice(x: Word): Word { return x << 1 }
+let mark = bit(__SHIFT__)
+let row: Packet = { word: mark }
+let flags: Word[] = [mark, 1]
+let mut mask: Word = 0
+mask = bit(__SHIFT__)
+print(mark, ~mark)
+print(row.word, row.word >> __SHIFT__)
+print(flags[0], flags[1] << __SHIFT__)
+print(mask, twice(mark))
+print(bit(1) >>> 1, mask == mark)

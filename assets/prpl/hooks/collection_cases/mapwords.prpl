@@ -1,0 +1,10 @@
+use `std/map`
+let mut m = map.new()
+for i in 0..1200 {
+    let k = `customer-{i % 31}`
+    let prev = map.get(m, k) or 0
+    m = map.set(m, k, prev + i)
+}
+let mut total = 0
+for key in map.keys(m) { total += map.get(m, key) or 0 }
+print(map.len(m), total, map.get(m, `customer-0`), map.get(m, `customer-30`))

@@ -1,0 +1,18 @@
+
+fn square(n: int): int {
+    return n * n
+}
+fn fib(n: int): int {
+    if n <= 1 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+fn sum_up(limit: int): int {
+    let mut acc = 0
+    for i in 1..limit {
+        acc += i
+    }
+    return acc
+}
+print(`{square(9)} {fib(10)} {sum_up(101)}`)

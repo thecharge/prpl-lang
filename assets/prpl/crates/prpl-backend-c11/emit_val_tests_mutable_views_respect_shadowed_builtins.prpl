@@ -1,0 +1,8 @@
+
+fn abs(i: int): int { return 7 }
+fn update(mut ids: int[], k: int) { ids[0] = abs(k) }
+fn main() {
+    let mut ids = [42]
+    update(ids, -1)
+    print(ids[0])
+}

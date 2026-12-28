@@ -1,0 +1,7 @@
+fn update(mut xs: int[], before: int[]) {
+    xs[0] += 1
+    print(before[0], xs[0])
+}
+let mut numbers = [1]
+update(numbers, numbers)
+print(numbers)

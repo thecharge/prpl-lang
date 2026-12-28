@@ -1,0 +1,4 @@
+defer print(`end`)
+print(`running`)
+return
+defer print(`never`)

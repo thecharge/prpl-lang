@@ -68,22 +68,10 @@ fn arithmetic_faults_do_not_poison_later_calls() {
 
 #[test]
 fn closed_range_retains_its_last_value_at_each_tier() {
-    let (program, module) = lower(
-        r"
-fn count(lo: int, hi: int): int {
-    let mut n = 0
-    for i in lo..=hi {
-        n += 1
-        if n > 3 { return -1 }
-    }
-    return n
-}
-let last = 9223372036854775807
-print(count(last, last))
-print(count(last - 2, last))
-print(count(last, last - 1))
-",
-    );
+    let (program, module) = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-cranelift/direct_pir_closed_range_retains_its_last_value_at_each_tier.prpl"
+    )));
     let expected = "1\n3\n0\n";
     assert_eq!(run_program(&program, &VmConfig::default()).stdout, expected);
     for threshold in [1, 100] {
@@ -95,38 +83,10 @@ print(count(last, last - 1))
 
 #[test]
 fn direct_control_flow_preserves_returns_effects_and_lazy_operands() {
-    let source = r"
-fn early(x: int): int {
-    for i in 1..5 {
-        if i == x { return -i }
-    }
-    return 17
-}
-fn once(n: int): int {
-    let mut visits = 0
-    for n > 0 {
-        visits += 1
-        assert(visits == 1)
-        return n * 2
-    }
-    return 13
-}
-fn report() { print(42) }
-let mut n = 5
-n += 4
-n *= 2
-n -= 1
-if !false { print(n) } else { print(0) }
-if false { print(1) } else { print(2) }
-print(early(3))
-print(early(6))
-print(once(5))
-report()
-assert(false || true)
-assert(true && true)
-assert(true || (1 % 0 == 0))
-assert(!(false && (1 % 0 == 0)))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-cranelift/direct_pir_direct_control_flow_preserves_returns_effects_an.prpl"
+    ));
     let (program, module) = lower(source);
     let mut engine = TierUpJitEngine::new(10);
     let direct = engine.run_module(&module).unwrap();

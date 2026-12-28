@@ -1,0 +1,9 @@
+
+fn read_first(n: int): int {
+    let a = fill(4, n)
+    let mut acc = 0
+    for empty in 1..1 { acc = acc + a[empty] }
+    for single in 1..=1 { acc = acc + a[single] }
+    return acc
+}
+print(read_first(3))

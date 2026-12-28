@@ -1,0 +1,4 @@
+use `std/frame` as df
+use `std/bytes` as bytes
+let raw = bytes.from_hex(`__HEX__`) or []
+let decoded = df.read_parquet(raw,__COLUMNS__)

@@ -25,25 +25,10 @@ use tempfile::tempdir;
 
 #[test]
 fn cranelift_compiles_real_native_machine_code_and_executes_with_vm_parity() {
-    let src = r"
-fn square(n: int): int {
-    return n * n
-}
-fn fib(n: int): int {
-    if n <= 1 {
-        return n
-    }
-    return fib(n - 1) + fib(n - 2)
-}
-fn sum_up(limit: int): int {
-    let mut acc = 0
-    for i in 1..limit {
-        acc += i
-    }
-    return acc
-}
-print(`{square(9)} {fib(10)} {sum_up(101)}`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-cranelift/jit_and_repl_cranelift_compiles_real_native_machine_code_and_.prpl"
+    ));
     let parsed = parse(src, "native_clif.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "native_clif.prpl");
@@ -100,18 +85,10 @@ print(`{square(9)} {fib(10)} {sum_up(101)}`)
 
 #[test]
 fn cranelift_jit_tiers_up_hot_functions_and_matches_vm_byte_for_byte() {
-    let src = r"
-fn square(n: int): int {
-    return n * n
-}
-
-let mut sum = 0
-for i in 1..11 {
-    sum += square(i)
-}
-assert(sum == 385, `sum of squares 1..10 is 385`)
-print(`jit_sum={sum}`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-cranelift/jit_and_repl_cranelift_jit_tiers_up_hot_functions_and_matches.prpl"
+    ));
     let parsed = parse(src, "jit.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "jit.prpl");

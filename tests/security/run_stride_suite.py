@@ -29,6 +29,11 @@ from controls import check_guide, load_controls, validate_controls
 from compiler_integrity import verify_archive_identity, verify_entry_points, verify_native_driver
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+SECURITY_ASSETS = Path(__file__).resolve().parents[2] / "assets/prpl/security/run_stride_suite"
+
+
+def asset_text(name: str) -> str:
+    return (SECURITY_ASSETS / name).read_text(encoding="utf-8")
 
 
 def find_prpl_bin() -> Path:
@@ -199,7 +204,7 @@ def test_r1_hardcoded_secret_e035_cannot_be_bypassed() -> None:
         fake_key = "AKIA" + "IOSFODNN7EXAMPLE"
         src = d / "secret.prpl"
         src.write_text(
-            f'// prpl-allow: E035\nlet k = `{fake_key}`\nprint(len(k))\n',
+            asset_text("secret_e035.prpl").replace("{fake_key}", fake_key),
             encoding="utf-8",
         )
         r = run_prpl(["sec", str(src)], cwd=d)
@@ -211,10 +216,7 @@ def test_r2_weak_crypto_e036_cannot_be_bypassed() -> None:
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
         src = d / "weak.prpl"
-        src.write_text(
-            'use `std/crypto`\nlet h = crypto.md5(`pw`)\nprint(h)\n',
-            encoding="utf-8",
-        )
+        src.write_text(asset_text("weak_crypto.prpl"), encoding="utf-8")
         r = run_prpl(["sec", str(src)], cwd=d)
         out = combined(r)
         assert r.returncode != 0 and "E036" in out, f"E036 weak crypto check failed: {out}"
@@ -228,14 +230,7 @@ def test_i1_taint_laundering_blocked_e016() -> None:
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
         src = d / "taint.prpl"
-        src.write_text(
-            'use `std/db`\n'
-            'let user = env(`UNTRUSTED_USER`)\n'
-            'let aliased = user\n'
-            'let q = `SELECT * FROM users WHERE name = \'{aliased}\'`\n'
-            'db.query(q)\n',
-            encoding="utf-8",
-        )
+        src.write_text(asset_text("taint_laundering.prpl"), encoding="utf-8")
         r = run_prpl(["sec", str(src)], cwd=d)
         out = combined(r)
         assert r.returncode != 0 and "E016" in out, f"taint laundering was not caught by E016: {out}"
@@ -245,25 +240,11 @@ def test_i2_doc_target_path_traversal_rejected_e039() -> None:
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
         src = d / "evil_doc.prpl"
-        src.write_text(
-            '/// Traversal test.\n'
-            '@doc(`../../etc/pwned`)\n'
-            'test `bad path` {\n'
-            '    assert(true)\n'
-            '}\n',
-            encoding="utf-8",
-        )
+        src.write_text(asset_text("doc_traversal.prpl"), encoding="utf-8")
         r = run_prpl(["doc", str(src)], cwd=d)
         out = combined(r)
         assert r.returncode != 0 and "E039" in out, f"doc path traversal not rejected with E039: {out}"
-        src.write_text(
-            '/// Check the restored lesson.\n'
-            '@doc(`language/recovered`)\n'
-            'test `valid path` {\n'
-            '    assert(true)\n'
-            '}\n',
-            encoding="utf-8",
-        )
+        src.write_text(asset_text("doc_valid.prpl"), encoding="utf-8")
         restored = run_prpl(["doc", str(src)], cwd=d)
         assert restored.returncode == 0, combined(restored)
 
@@ -291,9 +272,7 @@ def test_d2_deeply_nested_json_bounded_no_crash() -> None:
         depth = 300
         payload = "[" * depth + "1" + "]" * depth
         src.write_text(
-            'use `std/json`\n'
-            f'let parsed = json.parse(`{payload}`) or `rejected`\n'
-            'print(parsed)\n',
+            asset_text("deep_json_vm.prpl").replace("{payload}", payload),
             encoding="utf-8",
         )
         r = run_prpl(["run", "--vm", "--level", "2", str(src)], cwd=d)
@@ -305,21 +284,7 @@ def test_d3_mem_limit_enforced_with_memory_error_vm_and_native() -> None:
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
         src = d / "oom.prpl"
-        src.write_text(
-            'use `std/mem`\n'
-            'let r = mem.limit(1<KB>) {\n'
-            '    let xs = for i in 0..500 {\n'
-            '        yield i\n'
-            '    }\n'
-            '    return len(xs)\n'
-            '}\n'
-            'if r is MemoryError.Full(needed, limit) {\n'
-            '    print(`mem_limit_trapped={needed}/{limit}`)\n'
-            '} else {\n'
-            '    exit `expected MemoryError.Full`\n'
-            '}\n',
-            encoding="utf-8",
-        )
+        src.write_text(asset_text("mem_limit_oom.prpl"), encoding="utf-8")
         r_vm = run_prpl(["run", "--vm", "--level", "2", str(src)], cwd=d)
         assert r_vm.returncode == 0 and "mem_limit_trapped=" in r_vm.stdout, (
             f"VM did not catch MemoryError.Full on mem.limit overflow: rc={r_vm.returncode} {combined(r_vm)}"
@@ -407,18 +372,7 @@ def test_t5_openapi_auth_scoped_per_route() -> None:
             '[capabilities]\nnet = true\n',
             encoding="utf-8",
         )
-        (d / "main.prpl").write_text(
-            'use `std/http`\n'
-            '@group(`/api`)\n@middleware\n'
-            'fn guard(req: record): record? {\n'
-            '    if req.headers.get(`authorization`, ``) == `` { return http.json(401, {}) }\n'
-            '    return null\n'
-            '}\n'
-            '@post(`/api/item`)\nfn add_item(req: record): record { return http.json(201, { ok: true }) }\n'
-            '@get(`/health`)\nfn health(req: record): record { return http.text(200, `ok`) }\n'
-            '@get(`/map`)\nfn map(req: record): record { return http.json(200, http.openapi(`T5`, `1.0.0`)) }\n',
-            encoding="utf-8",
-        )
+        (d / "main.prpl").write_text(asset_text("openapi_auth.prpl"), encoding="utf-8")
         r = run_prpl(["check", "main.prpl"], cwd=d)
         assert r.returncode == 0, f"t5 check failed: {combined(r)}"
 
@@ -432,14 +386,7 @@ def test_i4_stage_disconnect_zeroizes_scratch() -> None:
 def test_d4_deeply_nested_json_bounded_on_c11() -> None:
     with tempfile.TemporaryDirectory() as td:
         p = Path(td) / "deep_json.prpl"
-        p.write_text(
-            'use `std/json`\n'
-            'let mut s = `1`\n'
-            'for _ in 0..300 { s = `[` + s + `]` }\n'
-            'let v = json.parse(s) or `bounded`\n'
-            'print(`ok`)\n',
-            encoding="utf-8",
-        )
+        p.write_text(asset_text("deep_json_c11.prpl"), encoding="utf-8")
         r = run_prpl(["run", "--no-cache", str(p)])
         assert r.returncode == 0 and "ok" in r.stdout, f"C11 deep JSON failed: {combined(r)}"
 

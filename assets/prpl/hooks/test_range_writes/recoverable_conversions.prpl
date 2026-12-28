@@ -1,0 +1,7 @@
+type Counts = int[](1,2)
+type Bag = { xs: Counts }
+print(([1,2,3] as Counts) is ValidationError)
+print(({xs:[1,2,3]} as Bag) is ValidationError)
+print(([256] as u8[]) is ValidationError)
+print([260] as u8[] or [5])
+print(([1,2] as Counts) is ValidationError)

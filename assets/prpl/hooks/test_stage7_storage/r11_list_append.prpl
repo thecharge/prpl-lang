@@ -1,0 +1,5 @@
+let mut xs = []
+for i in 0..100000 { xs = xs.push(i) }
+let alias = xs
+xs = xs.push(100000)
+print(len(alias), len(xs), alias[0], alias[99999], xs[100000])

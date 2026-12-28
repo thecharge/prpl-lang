@@ -211,8 +211,7 @@ fn every_documented_option_runs_on_its_owning_command() {
             work.write_file("named_test.prpl", "test `greet` {\n    assert(true)\n}\n");
             work.write_file(
                 "proof.prpl",
-                "fn count(n: int): int {\n    let mut x = 0\n    for i in 0..n { x += 1 }\n    return x\n}\n\
-                 prove `bounded` {\n    let n: int(0, 10) = any()\n    assert(count(n) < 20)\n}\n",
+                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-cli/cli_options_every_documented_option_runs_on_its_owning_comma.prpl")),
             );
             work.write_file(
                 "pico.toml",

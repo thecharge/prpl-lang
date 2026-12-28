@@ -1,0 +1,4 @@
+use `std/json`
+let one: u256 = 1
+let high = one << 255
+print(json.format({ xs: [high, 0], label: `test` }))

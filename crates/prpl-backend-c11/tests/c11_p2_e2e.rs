@@ -57,27 +57,10 @@ fn compile_and_run_parity(src: &str, sanitize: bool) {
 #[test]
 fn local_deferred_actions_only_run_after_registration() {
     compile_and_run_parity(
-        r"
-fn take(n: int): int? {
-    if n < 0 { return null }
-    return n
-}
-fn report(n: int) { print(n) }
-fn claim(n: int): int {
-    let first = take(n) or return -1
-    defer report(first)
-    if n == 0 { return 0 }
-    let second = n + 4
-    defer report(second)
-    defer print(first + second)
-    assert(n < 2, `interrupt`)
-    return second
-}
-print(claim(-1))
-print(claim(0))
-print(claim(1))
-print(claim(2))
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_local_deferred_actions_only_run_after_registrati.prpl"
+        )),
         true,
     );
 }
@@ -106,45 +89,20 @@ fn full_defer_mask_preserves_reverse_order_and_excess_fails_verification() {
 #[test]
 fn capped_loops_reach_the_last_signed_integer_without_wraparound() {
     compile_and_run_parity(
-        r"
-fn identity(value: int): int { return value }
-let ordered = for i in 9223372036854775805..9223372036854775807 cap 4 {
-    let n = identity(i)
-    yield n
-}
-let concurrent = for i in 9223372036854775805..9223372036854775807 cap 4 { yield identity(i) }
-print(ordered)
-print(concurrent)
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_capped_loops_reach_the_last_signed_integer_witho.prpl"
+        )),
         true,
     );
 }
 
 #[test]
 fn sync_c11_matches_prpl_vm_and_is_asan_ubsan_clean() {
-    let src = r"
-fn compute(n: int): int {
-    defer print(`cleanup-1`)
-    defer print(`cleanup-2`)
-    let mut acc = 0
-    let mut i = 0
-    for i < n {
-        i += 1
-        if i == 2 {
-            skip
-        }
-        if i == 5 {
-            stop
-        }
-        acc += i * 3
-    }
-    return acc
-}
-
-let res = compute(10)
-print(`res={res}`)
-assert(res == 24, `expected 24`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_sync_c11_matches_prpl_vm_and_is_asan_ubsan_clean.prpl"
+    ));
     compile_and_run_parity(src, false);
     compile_and_run_parity(src, true);
 }
@@ -160,17 +118,10 @@ fn checked_overflow_f002_and_div_zero_f004_trap_with_exit_2() {
 
 #[test]
 fn may_wait_state_machine_unwinds_defer_mask_in_lifo_order_under_asan() {
-    let src = r"
-fn stream_task(x: int): yield int {
-    defer print(`first-registered`)
-    defer print(`second-registered`)
-    yield x
-    yield x + 1
-}
-
-stream_task(7)
-print(`done`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_may_wait_state_machine_unwinds_defer_mask_in_lif.prpl"
+    ));
     let parsed = parse(src, "sm.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = check_program(&parsed.program, "sm.prpl");
@@ -203,15 +154,10 @@ print(`done`)
 
 #[test]
 fn single_compile_mutant_schemata_switches_via_env_without_recompiling() {
-    let src = r"
-fn add(a: int, b: int): int {
-    return a + b
-}
-
-test `add works` {
-    assert(add(2, 3) == 5, `sum`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_single_compile_mutant_schemata_switches_via_env_.prpl"
+    ));
     let parsed = parse(src, "mut.prpl");
     let checked = check_program(&parsed.program, "mut.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -233,24 +179,10 @@ test `add works` {
 
 #[test]
 fn packed_aligned_extern_and_embedded_meta_emit_valid_c11() {
-    let src = r"
-@pack
-type Pkt = {
-    tag: bool
-    seq: int
-}
-
-@align(16)
-type Vec2 = {
-    x: float
-    y: float
-}
-
-@allow_unsafe(`ffi`)
-extern fn ext_ping(v: int): int
-
-print(`ok`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_packed_aligned_extern_and_embedded_meta_emit_val.prpl"
+    ));
     let parsed = parse(src, "meta.prpl");
     let checked = check_program(&parsed.program, "meta.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -341,27 +273,10 @@ fn c11_csv_loader_and_all_operators_and_control_flow_parity() {
         "Ada from London is an adult\nChen from Taipei is an adult\n2 adults out of 4 people\n"
     );
 
-    let ops_src = r"
-fn calc_ops(a: int, b: int): int {
-    let mut x = a
-    x -= 1
-    x *= 2
-    if x != b && x >= 2 || false {
-        return (x % 5) + (2 ^ 3) - (-1)
-    } else {
-        return 0
-    }
-}
-let mut s = 0
-for i in 0..4 {
-    s += i
-}
-let f: float = 3.5 + 1.0 - 2.0 * 1.0 / 2.0
-let ok: bool = !false && (1 <= 2) && (3 > 2) && (1 < 2)
-mem.limit(1024, () => {
-    print(`calc={calc_ops(4, 99)} s={s} f={f} ok={ok}`)
-})
-";
+    let ops_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_c11_csv_loader_and_all_operators_and_control_flo.prpl"
+    ));
     compile_and_run_parity(ops_src, false);
 
     let exit_src = "exit `stop-now`\n";
@@ -519,30 +434,10 @@ fn task_17_1_ergonomics_c11_vm_parity_under_asan_ubsan() {
     // Verify Tasks 13.1-13.3 + 17.1 ergonomics (pure raw backticks, interpolated """,
     // nested destructuring, unified .. / ..= slicing, iterable/streamable text, Level 1 enum,
     // unit-typed mem.limit trailing block, Day-1 methods) under ASan+UBSan!
-    let ergo = r#"
-use `std/mem`
-enum Color { Red, Blue }
-let c = Color.Red
-let arr = [10, 20, 30, 40, 50]
-let obj = { k: `ok`, sub: { inner: 42 }, nums: [1, 2, 3, 4] }
-let { k, sub: { inner: renamed }, nums: [_, ...tail] } = obj
-let [head, ...mid, last] = arr
-let raw = `C:\\\\tmp\\\\\\\{not_interp}`
-let card = `k="\{k}" id=\{renamed}
-tail=\{tail} slice=\{arr[1..=2]} last=\{arr[-1]}`
-print(raw)
-print(card)
-print(arr.map(x => x * 2).filter(x => x >= 60), head, mid, last)
-let mut chars_out = ``
-for ch in `PRPL` {
-    chars_out = `\{chars_out}\{ch}-`
-}
-print(chars_out, `a b c` |> filter(ch => ch != ` `) |> map(ch => ch.upper()) |> take(2), `abcdef`.chunks(2))
-let lim_res = mem.limit(1<MB>) {
-    return 1..=4
-}
-print(lim_res, c is Color.Red)
-"#;
+    let ergo = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_task_17_1_ergonomics_c11_vm_parity_under_asan_ub.prpl"
+    ));
     compile_and_run_parity(ergo, true);
 }
 
@@ -667,59 +562,23 @@ fn task_6_7_may_wait_defer_cap_generator_mem_limit_parity_under_asan_ubsan_tsan(
 #[test]
 fn task_6_7_defer_unwinds_on_memory_error_and_generator_fault() {
     // Defer unwind on MemoryError inside mem.limit + generator defer unwind on fault
-    let mem_defer = r"
-use `std/mem`
-fn alloc_with_defer(): int {
-    defer print(`first-defer`)
-    defer print(`second-defer`)
-    let xs = for i in 0..500 {
-        yield i
-    }
-    return len(xs)
-}
-let r = mem.limit(1_000, () => alloc_with_defer())
-if r is MemoryError.Full(needed, limit) {
-    print(`caught {needed}/{limit}`)
-}
-";
+    let mem_defer = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_task_6_7_defer_unwinds_on_memory_error_and_gener.prpl"
+    ));
     compile_and_run_parity(mem_defer, true);
 
-    let gen_defer_fault = r"
-fn failing_gen(n: int): yield int {
-    defer print(`gen-defer-1`)
-    defer print(`gen-defer-2`)
-    let mut i = 0
-    for i < n {
-        if i == 2 {
-            assert(false, `gen-boom`)
-        }
-        yield i
-        i += 1
-    }
-}
-for x in failing_gen(5) {
-    print(`got {x}`)
-}
-";
+    let gen_defer_fault = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_alloc_with_defer.prpl"
+    ));
     compile_and_run_parity(gen_defer_fault, true);
 
     // Multi-yield generator with locals inside while + if (verifies state IDs and frame lifting)
-    let multi_yield_gen = r"
-fn pairs(n: int): yield int {
-    let mut i = 0
-    for i < n {
-        let doubled = i * 2
-        if doubled > 0 {
-            let bonus = doubled + 10
-            print(`bonus={bonus}`)
-        }
-        yield doubled
-        yield doubled + 1
-        i += 1
-    }
-}
-print(pairs(3) |> collect())
-";
+    let multi_yield_gen = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_failing_gen.prpl"
+    ));
     compile_and_run_parity(multi_yield_gen, true);
 }
 
@@ -756,28 +615,10 @@ fn value_emitter_handles_entrypoint_arguments_with_a_scalar_body() {
 
 #[test]
 fn native_document_codecs_validate_nested_lists_aliases_and_defaults() {
-    let source = r"use `std/data`
-type Reading = { count: int, label: text = `untitled` }
-type Batch = { rows: Reading[] }
-type Message = { text: text }
-type Payload = Reading | Message
-let input = read(`good.json`) or exit `read`
-let doc = data.parse(input, `json`) or exit `decode`
-let batches = doc as Batch[] or exit `validate`
-print(`{batches[0].rows[0].label}={batches[0].rows[0].count}`)
-let encoded = data.format(batches[0].rows[0].count, `json`) or exit `encode`
-print(encoded)
-let bad = read(`bad.json`) or exit `read`
-let quoted = read(`quoted.json`) or exit `read`
-let quoted_doc = data.parse(quoted, `json`) or exit `decode`
-let quoted_result = quoted_doc as Batch[]
-if quoted_result is ValidationError { print(`quoted {quoted_result.path}`) }
-let invalid = data.parse(bad, `json`) or exit `decode`
-let result = invalid as Batch[]
-if result is ValidationError { print(result.path) }
-let miss = [{ unknown: true }] as Payload[]
-if miss is ValidationError { print(`{miss.path}: {miss.message}`) }
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_native_document_codecs_validate_nested_lists_ali.prpl"
+    ));
     let parsed = parse(source, "schema.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let pir = lower_program(
@@ -813,33 +654,20 @@ if miss is ValidationError { print(`{miss.path}: {miss.message}`) }
 #[test]
 fn value_loop_skips_one_item_and_stops_before_the_end() {
     compile_and_run_parity(
-        r"
-let values = [11, 22, 33, 44]
-let mut n = 0
-for {
-    n += 1
-    if n == 2 { skip }
-    if n > 3 { stop }
-    print(values[n - 1])
-}
-print(n)
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_value_loop_skips_one_item_and_stops_before_the_e.prpl"
+        )),
         true,
     );
 }
 
 #[test]
 fn pooled_list_maps_preserve_order_and_field_captures() {
-    let source = r"
-type Inputs = { rows: int[], scale: int }
-fn scale(x: int, n: int): int { return x * n }
-let data: Inputs = { rows: [3, 5, 2, 1, 8, 7], scale: 4 }
-for iteration in 0..24 {
-    let mapped = for row in data.rows cap 4 { yield scale(row, data.scale) }
-    let incremented = for row in mapped cap 3 { yield row + iteration }
-    print(incremented)
-}
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_pooled_list_maps_preserve_order_and_field_captur.prpl"
+    ));
     let p = parse(source, "pool.prpl");
     let checked = check_program(&p.program, "pool.prpl");
     let c = emit_c11(&lower_program(&p.program, &checked), None).unwrap();
@@ -891,22 +719,10 @@ fn retry_observes_early_errors_and_preserves_the_final_attempt() {
 #[test]
 fn signed_products_and_marked_skips_match_the_vm() {
     compile_and_run_parity(
-        r"
-use `std/mem`
-use `std/board`
-let rows: Board<int[]> = board.open({ storage: `exclusive` })
-let bytes = for i in 0..1537 { yield i % 256 - 128 }
-board.put(rows, 0, bytes)
-let packed = board.get(rows, 0) or []
-print(dot_i8(packed, packed))
-print(norm2_i8(packed))
-let mut seen = for i in 0..10 { yield false }
-for i in [3, 5, 3, -1, 9, 0] {
-    if seen[i] { skip }
-    seen[i] = true
-    print(i)
-}
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/c11_p2_e2e_signed_products_and_marked_skips_match_the_vm.prpl"
+        )),
         true,
     );
 }

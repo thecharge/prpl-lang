@@ -7,6 +7,8 @@ import tempfile
 import tomllib
 import unittest
 
+from prpl_assets import asset_text
+
 
 def manifest(name):
     return f'[package]\nname = "{name}"\nversion = "1.0.0"\nlevel = 2\nlicense = "MIT"\n'
@@ -32,13 +34,9 @@ class Imports(unittest.TestCase):
 
     def test_module_name_is_also_a_local_value(self):
         self.package.write_text(manifest("module_value"))
-        self.main.write_text("use `std/frame` as df\nlet frame = {width: 800}\nprint(df.width)\n")
+        self.main.write_text(asset_text("hooks/test_module_aliases/module_value_bad.prpl"))
         self.assertIn("E002",self.invoke("check","main.prpl", status=3))
-        self.main.write_text("""use `std/frame` as df
-let frame = {width: 800}
-let samples = df.read_csv([`x\\n3\\nNA`], [`i32`], `NA`)
-print(frame.width, samples.rows, df.isna(samples, `x`))
-""")
+        self.main.write_text(asset_text("hooks/test_module_aliases/module_value_good.prpl"))
         for args in (["--vm"], [], ["--optimize"], ["--backend","llvm"]):
             self.assertEqual(self.invoke("run", *args, "main.prpl").strip(), "800 2 [false, true]")
 
@@ -72,15 +70,7 @@ print(frame.width, samples.rows, df.isna(samples, `x`))
         self.assertIn("E054", self.invoke("check", "main.prpl", status=3))
 
     def test_denial_and_recovery_before_execution(self):
-        self.main.write_text("""use `std/http` as client
-fn fetch() {
-    let page = client.get(`ftp://example.org`)
-    assert(page is UnimplementedError)
-}
-fetch()
-@integration
-test `unsupported scheme` { fetch() }
-""")
+        self.main.write_text(asset_text("hooks/test_module_aliases/denial_recovery.prpl"))
         plain = manifest("app")
         actions = ["check", "sec", "run --vm", "run", "build -o compiled", "test --vm", "test"]
         for granted in [False, True, False]:
@@ -102,11 +92,7 @@ export fn read_input(): text { return client.get(`https://example.test`) or `` }
 """)
         self.package.write_text(manifest("app") + '[dependencies]\nsource = { path = "../source" }\n'
                                 '[capabilities]\nnet = true\nfs = "write"\n')
-        self.main.write_text("""use `source` as incoming
-use `std/db` as reports
-let data = incoming.read_input()
-reports.query(`offline`, data)
-""")
+        self.main.write_text(asset_text("hooks/test_module_aliases/taint_main.prpl"))
         result = self.invoke("check", "main.prpl", status=3)
         self.assertIn("E016", result)
         self.main.write_text(self.main.read_text().replace("incoming.read_input()", "`fixed`"))
@@ -117,16 +103,9 @@ reports.query(`offline`, data)
         lib = self.root / "rates"
         lib.mkdir()
         (lib / "pkg.toml").write_text(manifest("rates"))
-        (lib / "lib.prpl").write_text("""use `std/bits` as mask
-export type Row = { n: int }
-export fn value(row: Row): int { return mask.xor(row.n, 2) }
-""")
+        (lib / "lib.prpl").write_text(asset_text("hooks/test_module_aliases/rates_lib.prpl"))
         self.package.write_text(manifest("app") + '[dependencies]\nrates = { path = "../rates" }\n')
-        source = """use `rates` as first
-use `rates` as second
-let row: first.Row = { n: 5 }
-print(first.value(row), second.value(row))
-"""
+        source = asset_text("hooks/test_module_aliases/rates_main.prpl")
         self.main.write_text(source)
         self.invoke("lock", "--offline", cwd=self.root)
         lock = self.root / "prpl.lock"
@@ -154,7 +133,7 @@ print(first.value(row), second.value(row))
             (folder / "lib.prpl").write_text(f"export fn count(): int {{ return {value} }}\n")
             config += f'{name} = {{ version = "1.0.0", registry = "local" }}\n'
         self.package.write_text(config)
-        self.main.write_text("use `red` as east\nuse `blue` as west\nprint(east.count(), west.count())\n")
+        self.main.write_text(asset_text("hooks/test_module_aliases/local_registry_main.prpl"))
         self.invoke("lock", "--offline")
         for action in ["run", "run --vm"]:
             self.assertIn("5 7\n", self.invoke(*action.split(), "--frozen", "--offline", "main.prpl"))

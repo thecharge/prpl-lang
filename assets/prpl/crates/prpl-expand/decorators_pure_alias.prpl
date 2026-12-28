@@ -1,0 +1,7 @@
+
+@idempotent
+@retry(2)
+fn flaky(x: int): int {
+    let y = x + 1
+    return y
+}

@@ -1,0 +1,12 @@
+fn bump(mut n: int): int {
+    n += 1
+    return n
+}
+fn add(b: int, mut n: int) { n += b }
+let mut n = 1
+print(n |> bump)
+print(n)
+2 |> add(mut n)
+print(n)
+3 |> add(n)
+print(n)

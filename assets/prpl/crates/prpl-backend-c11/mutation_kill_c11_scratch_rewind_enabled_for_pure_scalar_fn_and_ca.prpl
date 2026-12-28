@@ -1,0 +1,12 @@
+enum Tag { A }
+fn helper(n: int, tag: text): int {
+let tmp = { k: tag }
+let mut k = n
+k = k + 1
+return k
+}
+fn entry(x: int, tag: text): int {
+let s = { k: tag }
+return helper(x, tag)
+}
+print(entry(3, `ok`))

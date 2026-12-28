@@ -1,0 +1,4 @@
+let mut q = queue.ring(8)
+let mut b = board.open(`kv`)
+let mut typed_r: Ring<int> = make_ring()
+let mut typed_b: Board<text, int> = make_board()

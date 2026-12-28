@@ -1,0 +1,8 @@
+
+enum Status { Ready, Failed(text) }
+let st = Status.Failed(`disk`)
+let mut label = ``
+if st is Status.Failed(msg) {
+    label = msg
+}
+print(label)

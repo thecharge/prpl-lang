@@ -1,0 +1,12 @@
+use `std/mem`
+fn nums(n: int): yield int {
+    for i in 0..n { yield i }
+}
+fn main() {
+    let total = mem.limit(64<KB>) {
+        let mut s = 0
+        for x in nums(N_VAL) { s += x }
+        return s
+    } or -1
+    print(total)
+}

@@ -1,0 +1,7 @@
+print(regex.find_all(`é+`, `aéébbé`))
+print(regex.find_all(`[é🤖]+`, `áxéé🤖😀a`))
+print(regex.find_all(`.`, `aé🤖é`))
+print(regex.find_all(`[α-ω]+`, `αβγ#δ`))
+print(regex.find_all(`[^é]+`, `a🤖é😀éΩ`))
+print(regex.is_match(`[é]`, `á`), regex.is_match(`^[🤖]$`, `🤖`))
+print(regex.find_all(`(é|🤖)\{2,3}`, `é🤖🤖!🤖é`))

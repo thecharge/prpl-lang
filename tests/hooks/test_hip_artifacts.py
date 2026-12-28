@@ -6,6 +6,8 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
+
 CLI = Path(sys.argv.pop(1)).resolve()
 SOURCE = Path("examples/27_gpu_multi_kernel.prpl")
 FLAGS = ["clang++", "-x", "hip", "--offload-device-only", "--no-gpu-bundle-output",
@@ -70,7 +72,7 @@ class Hip(unittest.TestCase):
     def test_reject_and_repair(self):
         output = self.work / "original.hip"
         source = self.work / "job.prpl"
-        source.write_text("@gpu\nfn check(i: int) {\n    print(i)\n}\n")
+        source.write_text(asset_text("hooks/test_hip_artifacts/bad_print.prpl"))
         self.assertIn("E022", emit(source, output, status=3))
         self.assertFalse(output.exists())
         source.write_text("@gpu\nfn step(i: int): int { return i * 2 + 3 }\n")

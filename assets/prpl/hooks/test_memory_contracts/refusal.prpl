@@ -1,0 +1,5 @@
+
+let xs = for i in 0..5000 {
+    yield i
+}
+print(len(xs))

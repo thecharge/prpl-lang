@@ -1,0 +1,12 @@
+
+type Event = { value: int }
+type Total = { count: int }
+fn project(line: text, k: int): Total {
+    let row = line as Event or return {count: 0}
+    return {count: row.value + k}
+}
+fn main() {
+    let line = `\{}`
+    let rows = for k in 0..8 cap 8 { yield project(line, k) }
+    print(rows)
+}

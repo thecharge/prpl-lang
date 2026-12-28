@@ -94,18 +94,7 @@ fn level_gates_enforce_progressive_levels_1_2_and_3() {
     assert!(check_level_gates(&l1_clean, 1, "l1.prpl").is_empty());
 
     let l2_prog = parse(
-        r"use `std/mem`
-export enum Color { Red, Blue }
-export fn gen<T>(xs: T[]): yield T {
-    defer print(`end`)
-    for x in xs cap 2 {
-        yield x
-    }
-}
-prove `ok` {
-    assert(true, `ok`)
-}
-",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-check/check_levels_cluster_units_level_gates_enforce_progressive_levels_1_2_and_3.prpl")),
         "l2.prpl",
     )
     .program;
@@ -114,13 +103,7 @@ prove `ok` {
     assert!(check_level_gates(&l2_prog, 2, "l2.prpl").is_empty());
 
     let l3_prog = parse(
-        r"use `std/gpu`
-@pack
-type Header = { id: int }
-@gpu
-fn kernel(x: int): int { return x }
-extern fn c_abs(x: int): int
-",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-check/check_levels_cluster_units_level_gates_enforce_progressive_levels_1_2_and_3_2.prpl")),
         "l3.prpl",
     )
     .program;

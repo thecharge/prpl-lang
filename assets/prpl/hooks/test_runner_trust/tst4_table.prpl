@@ -1,0 +1,4 @@
+let cases = [{ a: 2, b: 3 }, { a: 5, b: 6 }]
+test `add {c.a}` for c in cases {
+    assert(c.a + 1 == c.b)
+}

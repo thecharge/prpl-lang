@@ -1,0 +1,5 @@
+fn inc(mut n: int, step: int = 1) { n += step }
+let mut n = 3
+inc(n)
+inc(n, 2)
+print(n)

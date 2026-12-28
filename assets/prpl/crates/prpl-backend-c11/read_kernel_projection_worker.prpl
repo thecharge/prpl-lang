@@ -1,0 +1,6 @@
+
+type Event = { value: int, name: text, valid: bool, weight: float }
+fn project(line: text): int[] {
+    let row = line as Event or return [0]
+    return [row.value]
+}

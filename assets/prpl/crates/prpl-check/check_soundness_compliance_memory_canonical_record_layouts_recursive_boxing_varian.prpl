@@ -1,0 +1,7 @@
+type StructA = { flag: bool, age: int, name: text }
+@pack
+type PackedA = { flag: bool, age: int, name: text }
+enum Expr {
+    Lit(int)
+    Add(Expr, Expr)
+}

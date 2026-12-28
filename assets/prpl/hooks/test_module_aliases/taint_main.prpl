@@ -1,0 +1,4 @@
+use `source` as incoming
+use `std/db` as reports
+let data = incoming.read_input()
+reports.query(`offline`, data)

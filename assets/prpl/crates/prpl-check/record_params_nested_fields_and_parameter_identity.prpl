@@ -1,0 +1,5 @@
+type Box<T> = { data: T }
+type Bag<U> = { items: Box<U>[] }
+type Tag<T> = { code: int }
+let box: Box<text> = { data: `ok` }
+let t: Tag<int> = { code: 10 }

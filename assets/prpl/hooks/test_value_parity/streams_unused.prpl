@@ -1,0 +1,8 @@
+fn values(): yield int {
+    defer print(`close`)
+    print(`start`)
+    yield 42
+}
+let saved = values()
+let unused = take(saved, 2)
+print(`end`)

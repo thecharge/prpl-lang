@@ -5,14 +5,10 @@ use prpl_syntax::parse;
 
 #[test]
 fn ssa_keeps_scalar_and_spread_port_checks_before_use() {
-    let source = r"type Port = int(1, 65535, `choose a port`)
-type Config = { port: Port }
-fn checked(value: int): int {
-    let port: Port = value
-    let base = { port: value }
-    let cfg: Config = { ...base }
-    return port + cfg.port
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/port_guards_ssa_keeps_scalar_and_spread_port_checks_before_u.prpl"
+    ));
     let parsed = parse(source, "guards.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "guards.prpl");

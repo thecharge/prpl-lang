@@ -1,0 +1,5 @@
+
+fn half(n: int): int { return div(n, 2) }
+fn fee(n: int): int { return half(n) + 1 }
+let amounts = [82, 16]
+print(fee(amounts[0]))

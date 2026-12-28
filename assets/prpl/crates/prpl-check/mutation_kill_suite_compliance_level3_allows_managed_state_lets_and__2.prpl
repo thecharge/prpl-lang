@@ -1,0 +1,5 @@
+fn managed() {
+    let mut q = queue.ring(8)
+    let mut r: Ring<int> = make_ring()
+    let mut b: Board<text, int> = make_board()
+}

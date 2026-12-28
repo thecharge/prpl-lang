@@ -1,0 +1,28 @@
+
+fn id(x: int): int {
+    return -x
+}
+fn nested(x: int): int {
+    return id(x) + 1
+}
+fn rec_bin(n: int): int {
+    return 1 + rec_bin(n - 1)
+}
+fn rec_un(n: int): int {
+    return -rec_un(n)
+}
+fn escape_if(flag: bool, x: int): int {
+    let a = x
+    let b = x + 1
+    if flag {
+        return a
+    }
+    return 0
+}
+let mut k = 0
+for k < 2 {
+    k += id(0 + 1)
+}
+for j in 0..(1 + 2) {
+    print(`v={nested(j + 0)}`)
+}

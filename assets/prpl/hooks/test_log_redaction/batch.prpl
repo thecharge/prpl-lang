@@ -1,0 +1,5 @@
+use `std/log`
+for i in 0..400 cap 8 {
+   let item = { token: `value{i}`, label: `ok\t{i}` }
+   let _ = log.info(`item`, { row: i, nested: [item, item], extra: `é`.repeat(1500) })
+}

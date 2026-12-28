@@ -1,0 +1,6 @@
+
+let mut xs = [1]
+for i in 2..25 {
+    xs = xs.push(i)
+}
+print(`n={xs.len} s={xs.sum()}`)

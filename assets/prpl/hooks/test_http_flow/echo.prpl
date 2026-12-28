@@ -1,0 +1,14 @@
+use `std/http`
+use `std/mem`
+
+fn echo(req: record): record {
+    return { status: 200, content_type: `text/plain`, body: req.body }
+}
+
+fn main(args: text[]) {
+    let port = args.get(0) or exit `port required`
+    let count = mem.limit(8<MB>) {
+        return http.serve(`127.0.0.1:{port}`, echo, 0, { max_body_bytes: 2<MB> })
+    } or exit `server failed`
+    print(count)
+}

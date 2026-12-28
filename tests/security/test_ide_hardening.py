@@ -107,13 +107,9 @@ class TestIdeHardening(unittest.TestCase):
         os.environ["PRPL_SUPER_SECRET_TEST"] = "leaked-value"
         try:
             src = (
-                'let etc = read(`/etc/passwd`)\n'
-                "if etc is IoError {\n"
-                '    print(`BLOCKED_FS`)\n'
-                "}\n"
-                'let sec = env(`PRPL_SUPER_SECRET_TEST`) or `BLOCKED_ENV`\n'
-                "print(sec)\n"
-            )
+                Path(__file__).resolve().parents[2]
+                / "assets/prpl/security/test_ide_hardening/vm_sandbox_probe.prpl"
+            ).read_text(encoding="utf-8")
             payload = json.dumps({"source": src, "vm": False}).encode("utf-8")
             code, raw = self._post(
                 "/api/run",

@@ -1,0 +1,9 @@
+use `std/mem`
+fn invoice(price: decimal): record {
+    return mem.limit(4<MB>) {
+        return { total: price + 0.50d }
+    } or { total: 0d }
+}
+let first = invoice(100d)
+let next = invoice(2d)
+print(`{first.total},{next.total}`)

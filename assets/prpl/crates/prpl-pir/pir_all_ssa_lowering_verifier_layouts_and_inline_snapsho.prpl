@@ -1,0 +1,24 @@
+
+@pack
+type Header = {
+    flag: bool
+    id: int
+}
+
+type Padded = {
+    flag: bool
+    id: int
+}
+
+fn compute(x: int): int {
+    defer print(`done`)
+    let mut acc = 0
+    for i in 0..x {
+        if i > 2 {
+            acc += i
+        }
+    }
+    return acc
+}
+
+print(compute(5))

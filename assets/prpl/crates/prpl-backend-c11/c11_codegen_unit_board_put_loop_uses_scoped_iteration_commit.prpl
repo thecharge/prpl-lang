@@ -1,0 +1,8 @@
+
+use `std/board`
+let totals: Board<int> = board.open()
+for line in read_lines(`rows.txt`) {
+    let cur = board.get(totals, line) or 0
+    board.put(totals, line, cur + 1)
+}
+print(len(board.keys(totals)))

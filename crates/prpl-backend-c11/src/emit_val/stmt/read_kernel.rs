@@ -295,14 +295,10 @@ mod tests {
     }
 
     fn projection_worker() -> PirModule {
-        lower(
-            r"
-type Event = { value: int, name: text, valid: bool, weight: float }
-fn project(line: text): int[] {
-    let row = line as Event or return [0]
-    return [row.value]
-}",
-        )
+        lower(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/read_kernel_projection_worker.prpl"
+        )))
     }
 
     fn eligible(module: &PirModule) -> bool {

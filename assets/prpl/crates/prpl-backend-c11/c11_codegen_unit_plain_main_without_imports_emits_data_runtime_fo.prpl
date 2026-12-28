@@ -1,0 +1,8 @@
+
+fn main() {
+    let mut xs = [0]
+    for i in 0..5 {
+        xs = [i, i + 1]
+    }
+    print(xs)
+}

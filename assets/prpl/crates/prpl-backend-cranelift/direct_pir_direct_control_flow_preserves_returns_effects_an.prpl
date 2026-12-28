@@ -1,0 +1,31 @@
+
+fn early(x: int): int {
+    for i in 1..5 {
+        if i == x { return -i }
+    }
+    return 17
+}
+fn once(n: int): int {
+    let mut visits = 0
+    for n > 0 {
+        visits += 1
+        assert(visits == 1)
+        return n * 2
+    }
+    return 13
+}
+fn report() { print(42) }
+let mut n = 5
+n += 4
+n *= 2
+n -= 1
+if !false { print(n) } else { print(0) }
+if false { print(1) } else { print(2) }
+print(early(3))
+print(early(6))
+print(once(5))
+report()
+assert(false || true)
+assert(true && true)
+assert(true || (1 % 0 == 0))
+assert(!(false && (1 % 0 == 0)))

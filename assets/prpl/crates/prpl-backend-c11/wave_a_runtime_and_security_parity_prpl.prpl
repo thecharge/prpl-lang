@@ -1,0 +1,86 @@
+
+use `std/html`
+use `std/text`
+use `std/stats`
+use `std/json`
+use `std/csv`
+use `std/board`
+use `std/queue`
+
+let xs = [3, 1, 4, 1, 5]
+print(xs.len)
+print(xs.is_empty)
+print(xs.first)
+print(xs.last)
+print(xs.get(-1))
+print(xs.slice(1, 4))
+print(xs.drop(2))
+print(xs.chunk(2))
+print([[1, 2], [3]].flatten())
+print(xs.push(9))
+print(xs.concat([8, 7]))
+print(xs.min())
+print(xs.max())
+print(xs.find(x => x > 3))
+print(xs.some(x => x == 4))
+print(xs.every(x => x > 0))
+print([10, 20].zip([1, 2]))
+print([`a`, `b`].enumerate())
+
+let s = `Hello, PRPL!`
+print(s.len)
+print(s.byte_len)
+print(s.is_empty)
+print(s.starts_with(`Hel`))
+print(s.ends_with(`!`))
+print(s.replace(`PRPL`, `World`))
+print(s.slice(0, 5))
+print(`ab`.split(``))
+print(`ab`.chars())
+print(`Aé界🙂`.replace(``, `|`))
+print(`Aé界🙂`.split(``))
+print(`Aé界🙂`.chars())
+print(`Aé界🙂`.slice(1, 3))
+let highest = 9223372036854775807
+assert(len(highest..=highest) == 1, `inclusive maximum occurs once`)
+assert(len((highest - 1)..=highest) == 2, `both endpoints occur`)
+assert(len(highest..highest) == 0, `exclusive singleton is empty`)
+assert(len(highest..=(highest - 1)) == 0, `reversed range is empty`)
+print(`a\nb\n`.lines())
+print(`ha`.repeat(3))
+print(`abc`.reverse())
+
+print((-7).abs)
+print(3.min(5))
+print(3.max(5))
+print((-2.5).abs)
+print((2.7).floor)
+print((2.1).ceil)
+print((2.6).round)
+print((1.5).clamp(2.0, 3.0))
+print(true.to_int())
+print(false.to_text())
+print(text(42))
+print(is_ok(42))
+print(is_err(42))
+
+let r = { a: 1, b: 2 }
+print(r.keys)
+print(r.values)
+print(r.entries())
+
+print(html.escape(`<a href="x">'&'</a>`))
+print(text.replace(text.trim(`  hi prpl  `), `prpl`, `c11`))
+print(text.join([`x`, `y`], `-`))
+print(stats.mean([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]))
+print(stats.median([1.0, 9.0, 3.0, 5.0]))
+print(stats.variance([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]))
+print(stats.stddev([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]))
+print(json.parse(`[1, 2, 3]`))
+print(csv.parse(`a,b\n1,2`))
+
+let b: Board<int> = board.open(`demo`)
+board.put(b, `x`, 7)
+board.put(b, `y`, 9)
+print(board.get(b, `x`))
+print(board.get(b, `y`))

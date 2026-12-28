@@ -1,0 +1,15 @@
+fn last(n: int): int[] {
+    return for i in n - 2..=n { yield i }
+}
+fn suspended(n: int): yield int {
+    for i in n - 2..=n {
+        if i == n - 1 { skip }
+        yield i
+    }
+}
+print(last(__LAST__))
+print(collect(suspended(__LAST__)))
+let upper = __LAST__
+print(for i in upper..=upper { yield i })
+print(for i in upper..=upper - 1 { yield i })
+print(for i in upper - 1..=upper { yield false })

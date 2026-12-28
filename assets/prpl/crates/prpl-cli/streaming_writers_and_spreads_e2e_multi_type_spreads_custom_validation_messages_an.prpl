@@ -1,0 +1,37 @@
+
+use `std/map`
+
+type Identity = { id: int(1, 9999, `id must be between 1 and 9999`) }
+type Contact = { email: text(3, 120, `email length out of bounds`) }
+type Account = {
+    ...Identity
+    ...Contact
+    active: bool
+}
+
+enum Role {
+    Admin
+    Editor
+    Viewer
+}
+
+fn role_key(r: Role): text {
+    if r is Role.Admin { return `admin` }
+    if r is Role.Editor { return `editor` }
+    return `viewer`
+}
+
+fn main() {
+    let acc: Account = { id: 42, email: `ada@prpl.dev`, active: true }
+    let bad_acc = { id: 0, email: `ada@prpl.dev`, active: true } as Account
+    let mut msg = `ok`
+    if bad_acc is ValidationError {
+        msg = bad_acc.message
+    }
+    let perms = map.new()
+        |> map.set(role_key(Role.Admin), `rw`)
+        |> map.set(role_key(Role.Viewer), `r`)
+    let admin_p = map.get(perms, role_key(Role.Admin)) or `none`
+    let viewer_p = map.get(perms, role_key(Role.Viewer)) or `none`
+    print(`{acc.id}|{acc.email}|{msg}|{admin_p}|{viewer_p}`)
+}

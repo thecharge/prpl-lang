@@ -1,0 +1,16 @@
+
+use `std/sort`
+let a = [42, -7, 100, 0, -7, 15, 999999, -1000000]
+print(sort.radix(a))
+print(sort.radix_parallel(a))
+print(sort.unstable(a))
+print(sort.stable(a))
+print(sort.argsort(a))
+print(sort.nth(a, 0))
+print(sort.nth(a, 3))
+print(sort.nth(a, 7))
+print(sort.topk(a, 3))
+print(sort.is_sorted(a))
+print(sort.is_sorted(sort.radix(a)))
+let wide = [9223372036854775807, -9223372036854775807, 0, 5000000000000, -5000000000000]
+print(sort.radix(wide))

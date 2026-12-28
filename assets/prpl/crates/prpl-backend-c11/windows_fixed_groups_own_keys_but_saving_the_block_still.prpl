@@ -1,0 +1,10 @@
+
+use `std/frame`
+fn main() {
+    let mut last = ``
+    for chunk in read_chunks(`test`, 1024) or exit `read` {
+        let rows = frame.group_fixed(chunk, `;`, 1)
+        last = rows.groups[0].key
+    }
+    print(last)
+}

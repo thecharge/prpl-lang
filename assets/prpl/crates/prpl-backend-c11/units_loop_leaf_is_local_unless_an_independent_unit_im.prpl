@@ -1,0 +1,12 @@
+
+fn eligible(x: int): bool { return x >= 2 }
+fn cold(x: int): int { return x + 1 }
+fn total(n: int): int {
+    let xs = fill(n, 5)
+    let mut value = 0
+    for i in 0..n {
+        if eligible(i) { value += xs[i] }
+    }
+    return cold(value)
+}
+print(total(4))

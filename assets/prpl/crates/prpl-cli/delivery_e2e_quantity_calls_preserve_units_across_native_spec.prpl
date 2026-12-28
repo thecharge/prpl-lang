@@ -1,0 +1,6 @@
+fn distance(x: float<m>): float<m> { return x }
+fn twice(x: float<m>): float<m> { return distance(x) + x }
+fn scalar(x: float): float { return x }
+print(distance(1.0<m>))
+print(twice(1.25<m>))
+print(scalar(1.25))

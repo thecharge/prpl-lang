@@ -7,6 +7,8 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
+
 CLI = Path(sys.argv.pop(1)).resolve()
 PROJECT = Path("examples/household_power").resolve()
 JUMPS = Path("tests/language/generator_jumps.prpl").resolve()
@@ -55,25 +57,7 @@ class Meter(unittest.TestCase):
     def test_file_owners(self):
         self.data.write_text("A" * 1023 + "\n" + ("B" * 1023 + "\n") * 45 + "end\n")
         source = self.root / "retain.prpl"
-        source.write_text("""@allow_mutation(`retain snapshots and count file windows`)
-fn main() {
-    let mut nums = fill(2, 0)
-    let before = nums
-    let mut names = [``, ``]
-    for chunk in read_chunks(`input.txt`, 1024) or exit `read` {
-        nums[0] += 1
-        if nums[0] == 1 {
-            names[0] = chunk.trim()
-            skip
-        }
-        if chunk.trim() == `end` {
-            names[1] = chunk
-            stop
-        }
-    }
-    print(before, nums, names[0], names[1].trim())
-}
-""")
+        source.write_text(asset_text("hooks/test_household/retain_snapshots.prpl"))
         expected = "[0, 0] [47, 0] " + "A" * 1023 + " end\n"
         self.assertGreater(self.emit(source).count("pv_set_index_scoped("), 1)
         self.assertEqual(self.good("./main"), expected)

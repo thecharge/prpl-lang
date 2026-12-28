@@ -1,0 +1,13 @@
+use `std/log`
+
+fn main() {
+    let scores = [10, 20, 30, 40, 50]
+    assert(scores[-1..=2] == [50, 40, 30], `descending negative slice`)
+    assert(scores[::-1] == [50, 40, 30, 20, 10], `reverse slice`)
+    assert(scores[0..5:2] == [10, 30, 50], `stepped slice`)
+    assert(`prpl`[::-1] == `lprp`, `reverse text slice`)
+    let line = log.info(`ready`, { service: `api`, token: `top-secret-xyz` })
+    assert(line.contains(`[REDACTED]`), `log redacts token`)
+    assert(!line.contains(`top-secret-xyz`), `raw secret excluded`)
+    print(`slice_and_log_ok`)
+}

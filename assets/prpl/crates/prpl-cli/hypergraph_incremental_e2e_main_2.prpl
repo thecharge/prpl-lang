@@ -1,0 +1,11 @@
+fn helper(x: int): int {
+  return x * 2
+}
+
+fn add(a: int, b: int): int {
+  return a + b + 1
+}
+
+fn main() {
+  print(add(helper(10), 22))
+}

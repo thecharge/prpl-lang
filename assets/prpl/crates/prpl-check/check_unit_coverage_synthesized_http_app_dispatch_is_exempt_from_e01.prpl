@@ -1,0 +1,9 @@
+fn __prpl_http_app_dispatch(req: record): record {
+    let idx = 0
+    if idx == 0 { return req }
+    if idx == 1 { return req }
+    if idx == 2 { return req }
+    if idx == 3 { return req }
+    if idx == 4 { return req }
+    return req
+}

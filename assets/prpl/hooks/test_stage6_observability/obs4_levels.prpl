@@ -1,0 +1,8 @@
+use `std/log`
+let _ = log.set_level(`warn`) or exit `unexpected`
+let bad = log.set_level(`bogus`) or `caught`
+let suppressed = log.info(`hidden`)
+let shown = log.warn(`visible`)
+print(bad)
+print(suppressed)
+print(shown)

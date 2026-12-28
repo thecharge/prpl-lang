@@ -1,0 +1,5 @@
+let raw: any = [[1,2],[3,4]]
+let mut a: u8[][] = raw
+defer print(a)
+let n: any = 256
+a[-1][-1] = n

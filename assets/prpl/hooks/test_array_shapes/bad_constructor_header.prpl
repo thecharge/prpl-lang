@@ -1,0 +1,3 @@
+use `std/array` as num
+use `std/math`
+let a = num.array([1,2])

@@ -1,0 +1,22 @@
+
+fn compute(n: int): int {
+    defer print(`cleanup-1`)
+    defer print(`cleanup-2`)
+    let mut acc = 0
+    let mut i = 0
+    for i < n {
+        i += 1
+        if i == 2 {
+            skip
+        }
+        if i == 5 {
+            stop
+        }
+        acc += i * 3
+    }
+    return acc
+}
+
+let res = compute(10)
+print(`res={res}`)
+assert(res == 24, `expected 24`)

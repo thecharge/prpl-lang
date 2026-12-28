@@ -1,0 +1,17 @@
+type T = int
+enum E { A }
+@ignore_metric(`approved budget`)
+export fn measured(a: int): int {
+    if a > 0 {
+        if a > 1 {
+            return a
+        } else {
+            return 1
+        }
+    } else if a < 0 {
+        for i in 0..2 {
+            print(`{i}`)
+        }
+    }
+    return 0
+}

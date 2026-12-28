@@ -1,0 +1,44 @@
+
+use `std/http`
+
+@middleware
+fn first(req: record): record? {
+    print(`first`)
+    return null
+}
+
+@group(`/v1`)
+@middleware
+fn second(req: record): record? {
+    print(`second`)
+    if req.block { return http.json(403, {}) }
+    return null
+}
+
+@middleware
+fn third(req: record): record? {
+    print(`third`)
+    return null
+}
+
+@post(`/v1/items/:int`)
+fn add(req: record): record { return http.json(201, {}) }
+
+@get(`/v1/items/:int`)
+fn read(req: record): record {
+    print(`handler`)
+    return http.json(200, {})
+}
+
+@get(`/v10`)
+fn sibling(req: record): record { return http.json(202, {}) }
+
+fn main() {
+    let app = http.app()
+    print(app({ method: `GET`, path: `/v1/items/3`, block: false }).status)
+    print(app({ method: `GET`, path: `/v1/items/3`, block: true }).status)
+    print(app({ method: `GET`, path: `/v10`, block: true }).status)
+    print(app({ method: `GET`, path: `/v1/items/x`, block: false }).status)
+    let wrong = app({ method: `PUT`, path: `/v1/items/3`, block: false })
+    print(wrong.status, wrong.headers.allow)
+}

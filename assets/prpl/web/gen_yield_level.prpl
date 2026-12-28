@@ -1,0 +1,4 @@
+fn gen(): yield int {
+    yield 1
+}
+print(1)

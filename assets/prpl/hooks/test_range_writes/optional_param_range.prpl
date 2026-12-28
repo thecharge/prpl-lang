@@ -1,0 +1,7 @@
+fn f(a: any, b?:u8[]):int {
+    if b == null {return 1}
+    return b.len
+}
+let raw:any = [256]
+print(f(raw))
+print(f(raw,raw))

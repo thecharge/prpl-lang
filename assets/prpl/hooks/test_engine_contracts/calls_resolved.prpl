@@ -1,0 +1,14 @@
+use `std/crypto` as digest
+fn sin(x: int): int { return x + 1 }
+fn size(x: int, n: int = 2): int { return x * n }
+fn kind(value: int): int { return 11 }
+fn kind(value: text): int { return 22 }
+fn total(...values: float[]): float { return sum(values) }
+let plus = (x: int) => x + 3
+let upper = `hey`.upper()
+print(sin(3), size(7), size(3, 5))
+print(kind(0), kind(`x`), plus(4))
+print(total(1.0, ...[2.0, 3.0]), upper)
+let xs = [1, 2, 3] |> take(2)
+print(xs, xs.slice(1))
+print(digest.sha256(`abc`))

@@ -1,0 +1,5 @@
+prove `impossible` {
+    let n: int(0, 100) = any()
+    assume(n > 200)
+    assert(false)
+}

@@ -1,0 +1,11 @@
+fn numbers(): yield int {
+    defer print(`closed`)
+    for i in 0..5 { yield i }
+}
+let s = numbers()
+for item in s {
+    print(item)
+    if item == 1 { stop }
+}
+print(collect(s))
+print(collect(s))

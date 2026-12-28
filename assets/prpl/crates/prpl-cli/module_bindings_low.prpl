@@ -1,0 +1,8 @@
+
+use `rules`
+fn positive(x: int): bool { return x < 0 }
+fn high(): int { return 70 }
+fn low(): int { return 80 }
+print(rules.choose(1))
+print(rules.choose(0))
+print(positive(-1) ? high() : low())

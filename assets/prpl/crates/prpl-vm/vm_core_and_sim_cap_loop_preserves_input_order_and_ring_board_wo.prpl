@@ -1,0 +1,13 @@
+
+let ys = for x in [1, 2, 3, 4] cap 2 {
+    yield x * 10
+}
+print(ys)
+let r = queue.ring(2)
+queue.push(r, 7)
+queue.push(r, 9)
+print(len(r))
+print(queue.pop(r) or 0)
+let b = board.open()
+board.set(b, `k`, `v`)
+print(board.get(b, `k`) or `none`)

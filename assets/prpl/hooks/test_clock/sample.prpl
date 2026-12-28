@@ -1,0 +1,9 @@
+use `std/time`
+let reading = time.sample()
+print(reading.source, reading.quality, reading.synchronized, reading.attempts)
+print(reading.host_ms, reading.epoch_ms, reading.stratum)
+print(reading.offset_us, reading.delay_us, reading.uncertainty_us)
+print(reading.reason)
+if !reading.synchronized {
+    print(`clock rejected`)
+}

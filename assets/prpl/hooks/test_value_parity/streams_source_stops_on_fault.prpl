@@ -1,0 +1,12 @@
+fn numbers(a: int, b: int): yield int {
+    defer print(`close`)
+    yield a
+    let x = EXPR
+    defer print(`too late`)
+    yield x
+}
+fn display() {
+    defer print(`done`)
+    for k in numbers(A, B) { print(k) }
+}
+display()

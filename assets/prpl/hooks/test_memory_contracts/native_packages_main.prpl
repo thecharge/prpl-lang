@@ -1,0 +1,12 @@
+
+use `settings_profile/geo`
+use `std/mem`
+let fail = mem.limit(256, () => len(geo.squares(800))) or -1
+let root_values = 0..10
+let kept = geo.squares(len(root_values))
+@allow_mutation(`Accumulate row lengths without retaining the stream`)
+let mut total = 0
+for row in geo.rows() {
+    total += len(row)
+}
+print(fail, kept[9], total)

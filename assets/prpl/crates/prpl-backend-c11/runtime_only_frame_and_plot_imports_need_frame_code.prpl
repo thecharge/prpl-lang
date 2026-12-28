@@ -1,0 +1,9 @@
+use `std/mem`
+use `std/bits`
+use `std/sort`
+fn main() {
+    mem.limit(32<MB>) {
+        print(sort.radix([bits.xor(1, 2), 0]))
+        return true
+    } or exit `memory limit exceeded`
+}

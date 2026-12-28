@@ -1,0 +1,5 @@
+
+test `zeta` { print(7) }
+@integration
+test `external` { print(8) }
+test `alpha` { print(9) }

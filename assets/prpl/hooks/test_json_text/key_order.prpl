@@ -1,0 +1,10 @@
+use `std/board`
+let rows: Board<int> = board.open()
+board.put(rows, `z`, 1)
+board.put(rows, `a`, 2)
+board.put(rows, `m`, 3)
+print(board.keys(rows))
+board.put(rows, `z`, 4)
+board.delete(rows, `a`)
+board.put(rows, `a`, 5)
+print(board.keys(rows))

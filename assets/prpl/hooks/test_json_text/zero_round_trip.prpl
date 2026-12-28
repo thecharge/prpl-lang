@@ -1,0 +1,13 @@
+use `std/json`
+type Doc = { name: text(3,3), nested: text[] }
+let raw = json.parse(`\{"name":"a\\u0000Ω","nested":["\\u0000","\\u0000b","z\\u0000","\\u0000\\u0000"]}`) or exit `bad json`
+let doc = raw as Doc or exit `bad doc`
+print(json.format(doc))
+print(doc.name)
+print(doc.name[1])
+print(json.format(doc.name[1..3]))
+print(doc.name == `a`)
+print(doc.name > `a`)
+let again = json.parse(json.format(doc)) or exit `bad round trip`
+let next = again as Doc or exit `bad result`
+print(json.format(next))

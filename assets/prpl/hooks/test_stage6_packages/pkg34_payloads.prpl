@@ -1,0 +1,5 @@
+let mut xs = []
+for i in 0..500 {
+  xs = xs.push(`payload-{i}`)
+}
+print(len(xs))

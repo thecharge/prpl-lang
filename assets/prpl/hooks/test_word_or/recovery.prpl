@@ -1,0 +1,9 @@
+fn choose(flag: bool?): bool {
+    if flag is null { return true }
+    return flag or probe(`unexpected`, true)
+}
+let present: bool? = false
+let missing: bool? = null
+print(present or probe(`unexpected`, true))
+print(missing or probe(`missing`, true))
+print(choose(present))

@@ -1,0 +1,14 @@
+
+fn rich(n: int): int {
+    let mut s = 0
+    for i in 0..n {
+        if i != 1 && i <= 5 {
+            s += i * 2
+        }
+    }
+    let mut k = 0
+    for k < 2 {
+        k += 1
+    }
+    return -s
+}

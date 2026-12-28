@@ -1,0 +1,10 @@
+use `std/mem`
+use `std/map`
+let res = mem.limit(2<MB>) {
+    let mut m = map.new()
+    for i in 0..100000 {
+        m = map.set(m, `k{i % 64}`, i)
+    }
+    return map.len(m)
+} or -1
+print(res)

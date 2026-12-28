@@ -1,0 +1,11 @@
+
+fn naturals(): yield int {
+    defer print(`closed`)
+    let mut n = 1
+    for {
+        yield n
+        n += 1
+    }
+}
+let xs = naturals() |> filter(x => x % 2 == 0) |> map(x => x * 3) |> take(3) |> collect()
+print(xs)

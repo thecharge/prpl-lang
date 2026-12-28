@@ -1,0 +1,11 @@
+fn main() {
+    let vals = [VALS_LIT]
+    for a in vals {
+        for b in vals {
+            print(a + b, a - b, a * b)
+            if b != 0 {
+                print(div(a, b), a % b)
+            }
+        }
+    }
+}

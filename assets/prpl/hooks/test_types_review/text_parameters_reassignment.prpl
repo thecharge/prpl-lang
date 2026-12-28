@@ -1,0 +1,10 @@
+type Label = text(1, 2)
+fn get(t: text): text { return t }
+fn emit(mut t: Label) {
+    t = get(`ok`)
+    print(t)
+    t = get(`bad`)
+    print(t)
+}
+let mut x: Label = `x`
+emit(x)

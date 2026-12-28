@@ -1,0 +1,11 @@
+
+fn series(flag: bool): yield int {
+    defer print(`first`)
+    defer print(`second`)
+    if flag { yield 11 } else { yield 12 }
+    for i in 1..4 {
+        yield i
+        for j in 5..7 { yield j }
+    }
+    for k in 4..4 { yield k }
+}

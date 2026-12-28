@@ -1,0 +1,6 @@
+fn value(n: int? = 10): int {
+    return n or 99
+}
+print(value())
+print(value(null))
+print(value(4))

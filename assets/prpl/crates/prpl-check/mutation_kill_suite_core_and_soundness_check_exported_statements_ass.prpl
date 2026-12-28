@@ -1,0 +1,4 @@
+fn f() {
+    let mut x: int = 1
+    x = `nope`
+}

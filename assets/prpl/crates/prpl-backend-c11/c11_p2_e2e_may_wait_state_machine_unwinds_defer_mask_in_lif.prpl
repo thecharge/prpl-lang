@@ -1,0 +1,10 @@
+
+fn stream_task(x: int): yield int {
+    defer print(`first-registered`)
+    defer print(`second-registered`)
+    yield x
+    yield x + 1
+}
+
+stream_task(7)
+print(`done`)

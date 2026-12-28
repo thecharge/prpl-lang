@@ -1,0 +1,3 @@
+fn value(): text {
+    return env(`SAMPLE`) or `x`
+}

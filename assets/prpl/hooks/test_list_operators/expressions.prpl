@@ -1,0 +1,9 @@
+let mut xs: int[] = []
+for i in 1..4 { xs = xs.push(i) }
+let before = xs
+xs += [1]
+xs *= 2
+print(xs)
+print(before)
+print((for i in 1..4 { yield i * 2 }) + before)
+print((for i in 1..4 { yield float(i) }) + [1.0])

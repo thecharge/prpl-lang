@@ -1,0 +1,8 @@
+
+fn main() {
+    let mut last = ``
+    for chunk in read_chunks(`test`, 1024) or exit `read` {
+        last = chunk
+    }
+    print(last)
+}

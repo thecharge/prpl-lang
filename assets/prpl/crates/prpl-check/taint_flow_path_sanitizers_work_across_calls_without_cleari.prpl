@@ -1,0 +1,11 @@
+fn paths(key: text): text[] {
+    let mut files: text[] = []
+    for k in [key] {
+        let path = fs.safe_path(`logs`, k) or exit `bad key`
+        files = files.push(path)
+    }
+    return files
+}
+let sources = paths(q)
+write(`archive`, sources, `atomic_lines`)
+db.query(sources[0])

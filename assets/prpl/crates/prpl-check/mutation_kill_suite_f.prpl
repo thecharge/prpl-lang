@@ -1,0 +1,4 @@
+type Rec = { a: int }
+fn f(mut r: Rec?) {
+    r[`a`] = `bad`
+}

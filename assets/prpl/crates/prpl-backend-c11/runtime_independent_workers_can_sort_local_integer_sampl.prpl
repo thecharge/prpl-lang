@@ -1,0 +1,11 @@
+
+use `std/sort`
+fn sample(k: int): int[] {
+    let times = [k + 1, k]
+    let sorted = sort.radix(times)
+    return [sorted[0], times[0]]
+}
+fn main() {
+    let results = for k in 0..8 cap 8 { yield sample(k) }
+    print(results)
+}

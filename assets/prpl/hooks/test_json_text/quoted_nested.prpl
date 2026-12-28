@@ -1,0 +1,16 @@
+use `std/json`
+type Count = int(0,9)
+type Row = { main: Count, more: { values: int[] } }
+for raw in [`\{"main":"1","more":\{"values":[2]}}`,
+            `\{"main":1,"more":\{"values":[2,"3"]}}`,
+            `\{"main":1,"more":\{"values":[2,3]}}`] {
+    let data = json.parse(raw) or exit `bad json`
+    let row = data as Row
+    if row is ValidationError { print(row.path) } else { print(`ok`) }
+}
+let raw = json.parse(`["1",2]`) or exit `bad json`
+let items = raw as int[]
+print(items is ValidationError)
+let typed = json.parse(`"2"`) or exit `bad json`
+let s = typed as text or exit `bad text`
+print(s as int or -1)

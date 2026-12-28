@@ -1,0 +1,14 @@
+fn other(n: int) {
+    print(`other`)
+    print([1][n])
+}
+fn numbers(a: int, b: int): __SUFFIX__ {
+    defer print(`close`)
+    defer other(2)
+    __STEP__ div(a,b)
+}
+fn display() {
+    defer print(`done`)
+    __INVOCATION__
+}
+display()

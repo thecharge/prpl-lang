@@ -1,0 +1,4 @@
+use `std/math`
+fn twice(n: int): int { return math.abs(n) * 2 }
+fn unrelated(): int { return 0 }
+test `example` { assert(twice(-2) == 4, `twice`) }

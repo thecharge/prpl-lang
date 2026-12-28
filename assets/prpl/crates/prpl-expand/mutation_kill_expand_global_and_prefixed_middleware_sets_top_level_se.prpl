@@ -1,0 +1,16 @@
+use `std/http`
+@middleware
+fn global_auth(req: record): record? {
+    return null
+}
+@middleware(`/admin`)
+fn admin_auth(req: record): record? {
+    return null
+}
+@get(`/status`)
+fn status(): record {
+    return http.json(200, {})
+}
+fn spec(): text {
+    return http.openapi(`Global API`, `2.0.0`)
+}

@@ -1,0 +1,9 @@
+type Pack = { ns: u8[] }
+let a: Pack[] = [{ns:[1]}]
+let v:any=256
+let res = for p in a__CAP__ {
+    let mut t = p.ns
+    t[0] = v
+    yield t
+}
+print(res)

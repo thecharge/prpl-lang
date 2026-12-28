@@ -1,0 +1,8 @@
+type Code = text(2, 4)
+fn make(x: int): Code {
+    defer print(`clean`)
+    if x == 1 { return `ab` }
+    return `toolong`
+}
+print(make(1))
+print(make(2))

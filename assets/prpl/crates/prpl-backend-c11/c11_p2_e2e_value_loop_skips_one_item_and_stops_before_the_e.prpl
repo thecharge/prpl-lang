@@ -1,0 +1,10 @@
+
+let values = [11, 22, 33, 44]
+let mut n = 0
+for {
+    n += 1
+    if n == 2 { skip }
+    if n > 3 { stop }
+    print(values[n - 1])
+}
+print(n)

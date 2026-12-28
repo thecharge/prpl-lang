@@ -1,0 +1,13 @@
+fn change(mut xs: int[], mut n: int) {
+    xs[0] = n
+    n += 1
+}
+fn outer(mut ys: int[], mut base: int) {
+    change(mut ys, base)
+    change(ys, mut base)
+}
+let mut xs = [0]
+let alias = xs
+let mut n = 7
+outer(mut xs, mut n)
+print(xs[0], alias[0], n)

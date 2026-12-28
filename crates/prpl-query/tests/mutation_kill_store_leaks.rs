@@ -19,76 +19,10 @@ fn open_store(ws: &TempWorkspace) -> SqliteHyperGraph {
     SqliteHyperGraph::open(&ws.path().join("graph.sqlite")).expect("open sqlite hypergraph")
 }
 
-const LOOP_LEAK_ALL_SRC: &str = r"
-use `std/map`
-use `std/text`
-use `std/queue`
-use `std/board`
-use `std/mem`
-
-fn alloc_helpers(x: int): text {
-    let m = map.new()
-    let m2 = map.set(m, `k`, x)
-    let _ = map.put(m2, `k2`, x)
-    let _ = map.merge(m, m2)
-    let c1 = clone(x)
-    let c2 = m.clone()
-    let t1 = text.concat(`a`, `b`)
-    let t2 = text.join([`a`, `b`], `,`)
-    let t3 = text.format(`{}`, x)
-    let t4 = text.replace(t1, `a`, `c`)
-    let t5 = text.slice(t2, 0, 1)
-    let t6 = text.split(t3, `,`)
-    let j = json.encode(m)
-    let plain = `constant`
-    let interp = `v={c1}`
-    let rec = { a: 1, b: 2 }
-    let _ = c2
-    let _ = t4
-    let _ = t5
-    let _ = t6
-    let _ = j
-    let _ = plain
-    let _ = interp
-    let _ = rec
-    return t1
-}
-
-export fn ast_forms(mut acc: int[], items: int[]): int {
-    let mut ring_buf: Ring<int> = queue.ring(8)
-    let mut b: Board<int> = board.open()
-    let mut out = [0]
-    let mut scalar = 0
-    for x in items {
-        let local_list = [x]
-        scalar = scalar + 1
-        out.push(x)
-        ring_buf.push(x)
-        queue.push(ring_buf, x)
-        board.put(b, `k`, x)
-        let f = (v: int) => {
-            let z = v + 1
-            return z
-        }
-        let d = (x + 1) or 0
-        let u = -d
-        let t = x > 0? u: 0
-        let _ = alloc_helpers(t)
-        let _ = local_list[0] |> f
-    }
-    mem.limit(2<MB>) {
-        for i in 0..5 {
-            out[0] = i
-            let _ = alloc_helpers(i)
-        }
-    }
-    for {
-        out[0] = 1
-        let _ = alloc_helpers(1)
-        return 1
-    }
-}
-";
+const LOOP_LEAK_ALL_SRC: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/prpl/crates/prpl-query/mutation_kill_store_leaks_loop_leak_all_src.prpl"
+));
 
 #[test]
 fn loop_leak_covers_all_alloc_kinds_ast_forms_and_vendor_filter() {
@@ -132,22 +66,10 @@ fn loop_leak_covers_all_alloc_kinds_ast_forms_and_vendor_filter() {
 #[test]
 fn loop_leak_managed_and_scalar_assignments_stay_rewindable() {
     let ws = TempWorkspace::new("loop_leak_rewind");
-    let src = r"
-fn pure_loop(items: int[]): int {
-    let mut acc = 0
-    let mut flag = false
-    for x in items {
-        let local_arr = [x, x + 1]
-        let _ = local_arr
-        acc = acc + x
-        flag = !flag
-        if x < 0 {
-            return acc
-        }
-    }
-    return acc
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-query/mutation_kill_store_leaks_loop_leak_managed_and_scalar_assignments_stay_re.prpl"
+    ));
     ws.write_prpl("examples/clean/main.prpl", src);
     let mut store = open_store(&ws);
     index_repo(&mut store, ws.path()).expect("index");

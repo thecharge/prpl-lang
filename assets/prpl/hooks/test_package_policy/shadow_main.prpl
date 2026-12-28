@@ -1,0 +1,3 @@
+use `api` as data
+fn total(data: { value: int }): int { return data.value }
+print(total({ value: 40 }) + data.get())

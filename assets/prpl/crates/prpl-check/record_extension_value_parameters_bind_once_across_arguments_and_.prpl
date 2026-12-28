@@ -1,0 +1,5 @@
+type Money<c: text> = { cents: int } check(m => m.cents >= 0, `positive`)
+fn pair<c: text>(a: Money<c>, b: Money<c>): Money<c> { return a }
+let euro: Money<`EUR`> = { cents: 100 }
+let dollar: Money<`USD`> = { cents: 200 }
+let total: Money<`EUR`> = pair(euro, euro)

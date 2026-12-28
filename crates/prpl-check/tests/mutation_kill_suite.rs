@@ -66,77 +66,49 @@ fn core_codes(src: &str) -> Vec<String> {
 
 #[test]
 fn memory_scalar_loop_assignment_and_limited_cap_loop_are_clean() {
-    let scalar_src = r"fn bump() {
-    let mut count = 0
-    for i in 0..3 {
-        count = i
-    }
-}
-";
+    let scalar_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_memory_scalar_loop_assignment_and_limited_cap_lo.prpl"
+    ));
     assert!(memory_codes(scalar_src).is_empty());
 
-    let limited_cap = r"fn bounded() {
-    mem.limit(`64MB`, () => {
-        for i in 0..3 cap 2 {
-            print(`{i}`)
-        }
-    })
-}
-";
+    let limited_cap = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_memory_scalar_loop_assignment_and_limited_cap_lo_2.prpl"
+    ));
     assert!(memory_codes(limited_cap).is_empty());
 }
 
 #[test]
 fn memory_unbounded_loops_distinguish_clean_from_heap_allocations() {
-    let clean_loops = r"fn spin() {
-    let mut n = 0
-    for n < 3 {
-        let m = n + 1
-        n = m
-        stop
-    }
-    for {
-        stop
-    }
-}
-";
+    let clean_loops = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_memory_unbounded_loops_distinguish_clean_from_he.prpl"
+    ));
     assert!(memory_codes(clean_loops).is_empty());
 
-    let list_loop = r"fn alloc_list() {
-    for {
-        let xs = [1, 2]
-        stop
-    }
-}
-";
+    let list_loop = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_memory_unbounded_loops_distinguish_clean_from_he_2.prpl"
+    ));
     let list_diags = memory_codes(list_loop);
     assert_eq!(list_diags.len(), 1);
     assert_eq!(list_diags[0].0, "E046");
     assert!(list_diags[0].1.contains("unbounded loop"));
 
-    let nested_record = r"fn sink(x: int) {
-    print(`{x}`)
-}
-fn alloc_nested() {
-    let mut run = true
-    for run {
-        sink({ a: 1 })
-        stop
-    }
-}
-";
+    let nested_record = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_memory_unbounded_loops_distinguish_clean_from_he_3.prpl"
+    ));
     let nested_diags = memory_codes(nested_record);
     assert_eq!(nested_diags.len(), 1);
     assert_eq!(nested_diags[0].0, "E046");
     assert!(nested_diags[0].1.contains("unbounded loop"));
 
-    let yield_loop = r"fn alloc_yield() {
-    let _ = for {
-        yield 1
-        stop
-    }
-}
-";
+    let yield_loop = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_alloc_nested.prpl"
+    ));
     let yield_diags = memory_codes(yield_loop);
     assert_eq!(yield_diags.len(), 1);
     assert_eq!(yield_diags[0].0, "E046");
@@ -145,22 +117,19 @@ fn alloc_nested() {
 
 #[test]
 fn compliance_level3_allows_managed_state_lets_and_flags_plain_mutations() {
-    let managed_top = r"let mut q = queue.ring(8)
-let mut b = board.open(`kv`)
-let mut typed_r: Ring<int> = make_ring()
-let mut typed_b: Board<text, int> = make_board()
-";
+    let managed_top = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_compliance_level3_allows_managed_state_lets_and_.prpl"
+    ));
     assert!(level3_codes(managed_top).is_empty());
 
     let plain_top = "let mut count: int = 1\n";
     assert_eq!(level3_codes(plain_top), vec!["E018"]);
 
-    let managed_fn = r"fn managed() {
-    let mut q = queue.ring(8)
-    let mut r: Ring<int> = make_ring()
-    let mut b: Board<text, int> = make_board()
-}
-";
+    let managed_fn = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_compliance_level3_allows_managed_state_lets_and__2.prpl"
+    ));
     assert!(level3_codes(managed_fn).is_empty());
 
     let mut_let_fn = r"fn local_mut() {
@@ -179,42 +148,37 @@ let mut typed_b: Board<text, int> = make_board()
 #[test]
 fn soundness_indexed_reads_and_writes_on_optional_and_null_bases() {
     // Reading from Optional(Record) yields Optional(field_ty), rejecting incompatible target.
-    let opt_read_bad = r"type Rec = { a: int }
-fn f(r: Rec?): text {
-    return r[`a`]
-}
-";
+    let opt_read_bad = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_soundness_indexed_reads_and_writes_on_optional_a.prpl"
+    ));
     assert_eq!(soundness_codes(opt_read_bad), vec!["E005"]);
 
     // Writing to Optional(Record) only flags invalid assignment target (no extra field E005).
-    let opt_write = r"type Rec = { a: int }
-fn f(mut r: Rec?) {
-    r[`a`] = `bad`
-}
-";
+    let opt_write = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_f.prpl"
+    ));
     assert_eq!(soundness_codes(opt_write), vec!["E005"]);
 
     // Reading from Null returns Null (rejects int) AND checks key expression (catches E009).
-    let null_read_type = r"fn f(): int {
-    let n = null
-    return n[`a`]
-}
-";
+    let null_read_type = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_f_2.prpl"
+    ));
     assert_eq!(soundness_codes(null_read_type), vec!["E005"]);
 
-    let null_read_key_err = r"fn f() {
-    let n = null
-    let _ = n[1 / 2]
-}
-";
+    let null_read_key_err = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_f_3.prpl"
+    ));
     assert_eq!(soundness_codes(null_read_key_err), vec!["E009"]);
 
     // Writing to Null only flags invalid assignment target (no extra Null vs int E005).
-    let null_write = r"fn f() {
-    let mut n = null
-    n[`a`] = 1
-}
-";
+    let null_write = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_f_4.prpl"
+    ));
     assert_eq!(soundness_codes(null_write), vec!["E005"]);
 }
 
@@ -264,37 +228,28 @@ fn core_and_soundness_check_exported_statements_assignments_and_while_conditions
     assert_eq!(soundness_codes(export_div), vec!["E009"]);
 
     // Core checker detects assignment type mismatch directly.
-    let assign_bad = r"fn f() {
-    let mut x: int = 1
-    x = `nope`
-}
-";
+    let assign_bad = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_core_and_soundness_check_exported_statements_ass.prpl"
+    ));
     assert_eq!(core_codes(assign_bad), vec!["E005"]);
 
-    let assign_ok = r"fn f() {
-    let mut x: int = 1
-    x = 2
-}
-";
+    let assign_ok = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_core_and_soundness_check_exported_statements_ass_2.prpl"
+    ));
     assert!(core_codes(assign_ok).is_empty());
 
     // While loop condition: bool passes, non-bool fails.
-    let while_ok = r"fn f(cond: bool) {
-    for true {
-        stop
-    }
-    for cond {
-        stop
-    }
-}
-";
+    let while_ok = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_core_and_soundness_check_exported_statements_ass_3.prpl"
+    ));
     assert!(core_codes(while_ok).is_empty());
 
-    let while_bad = r"fn f() {
-    for 42 {
-        stop
-    }
-}
-";
+    let while_bad = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/mutation_kill_suite_core_and_soundness_check_exported_statements_ass_4.prpl"
+    ));
     assert_eq!(core_codes(while_bad), vec!["E005"]);
 }

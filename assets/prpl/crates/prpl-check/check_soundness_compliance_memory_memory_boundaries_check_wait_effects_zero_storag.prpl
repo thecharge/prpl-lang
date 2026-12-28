@@ -1,0 +1,30 @@
+fn pure_add(a: int, b: int): int {
+    return a + b
+}
+fn fetch(): int {
+    sleep(1)
+    return 1
+}
+fn caller(): int {
+    return fetch()
+}
+fn recurse(n: int): int {
+    if n <= 0 {
+        return 0
+    }
+    return recurse(n - 1)
+}
+fn work() {
+    let b = board.open(`kv`)
+    let r: Ring<text> = queue.ring(8)
+    let mut xs = [1]
+    for i in 0..3 {
+        xs = [i]
+    }
+    for i in 0..3 cap 2 {
+        print(`{i}`)
+    }
+    mem.limit(`64MB`, () => {
+        let _ = recurse(5)
+    })
+}

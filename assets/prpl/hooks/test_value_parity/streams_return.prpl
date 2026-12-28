@@ -1,0 +1,10 @@
+fn values(): yield int {
+    defer print(`closed`)
+    for i in 1..5 { yield i }
+}
+fn first(): int {
+    let iter = values()
+    for i in iter { return i }
+    return -1
+}
+print(first())

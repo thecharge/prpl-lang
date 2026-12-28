@@ -56,18 +56,10 @@ fn extract_openapi_json(program: &Program, fn_name: &str) -> Value {
 
 #[test]
 fn rewrites_http_app_and_openapi_without_middleware() {
-    let src = r"use `std/http`
-@get(`/ping`)
-fn ping(): record {
-    return http.json(200, { ok: true })
-}
-fn app_entry(): record {
-    return http.app()
-}
-fn spec(): text {
-    return http.openapi(`Public API`, `1.2.3`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/mutation_kill_expand_rewrites_http_app_and_openapi_without_middleware.prpl"
+    ));
     let program = expand_program(src, "public_api.prpl");
 
     // Verify `rewrite_item_http_app` rewrote `http.app()` to `__prpl_http_app_dispatch`.
@@ -93,27 +85,10 @@ fn spec(): text {
 
 #[test]
 fn prefixed_middleware_sets_per_operation_security_and_components_only() {
-    let src = r"use `std/http`
-@middleware(`/api`)
-fn api_auth(req: record): record? {
-    return null
-}
-@middleware(`/admin`)
-fn admin_auth(req: record): record? {
-    return null
-}
-@get(`/api/users`)
-fn list_users(): record {
-    return http.json(200, {})
-}
-@get(`/public`)
-fn public_info(): record {
-    return http.json(200, {})
-}
-fn spec(): text {
-    return http.openapi(`Mixed API`, `1.0.0`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/mutation_kill_expand_prefixed_middleware_sets_per_operation_security_.prpl"
+    ));
     let program = expand_program(src, "prefixed_mw.prpl");
     let doc = extract_openapi_json(&program, "spec");
 
@@ -138,23 +113,10 @@ fn spec(): text {
 
 #[test]
 fn global_and_prefixed_middleware_sets_top_level_security_only() {
-    let src = r"use `std/http`
-@middleware
-fn global_auth(req: record): record? {
-    return null
-}
-@middleware(`/admin`)
-fn admin_auth(req: record): record? {
-    return null
-}
-@get(`/status`)
-fn status(): record {
-    return http.json(200, {})
-}
-fn spec(): text {
-    return http.openapi(`Global API`, `2.0.0`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/mutation_kill_expand_global_and_prefixed_middleware_sets_top_level_se.prpl"
+    ));
     let program = expand_program(src, "global_mw.prpl");
     let doc = extract_openapi_json(&program, "spec");
 
@@ -173,19 +135,10 @@ fn spec(): text {
 
 #[test]
 fn root_slash_middleware_matches_non_leading_slash_route() {
-    let src = r"use `std/http`
-@middleware(`/`)
-fn root_mw(req: record): record? {
-    return null
-}
-@get(`health`)
-fn health(): record {
-    return http.json(200, {})
-}
-fn spec(): text {
-    return http.openapi(`Root MW`, `1.0.0`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/mutation_kill_expand_root_slash_middleware_matches_non_leading_slash_.prpl"
+    ));
     let program = expand_program(src, "root_mw.prpl");
     let doc = extract_openapi_json(&program, "spec");
 
@@ -197,27 +150,10 @@ fn spec(): text {
 
 #[test]
 fn status_code_inference_rejects_non_http_non_response_and_300() {
-    let src = r"use `std/http`
-@post(`/non_http`)
-fn non_http(): record {
-    return other.json(201, {})
-}
-@post(`/non_resp`)
-fn non_resp(): record {
-    return http.redirect(201, `/next`)
-}
-@get(`/code_300`)
-fn code_300(): record {
-    return http.json(300, {})
-}
-@post(`/code_201`)
-fn code_201(): record {
-    return http.json(201, {})
-}
-fn spec(): text {
-    return http.openapi(`Status API`, `1.0.0`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/mutation_kill_expand_status_code_inference_rejects_non_http_non_respo.prpl"
+    ));
     let program = expand_program(src, "status.prpl");
     let doc = extract_openapi_json(&program, "spec");
 
@@ -251,20 +187,10 @@ fn extract_validated_properties(src: &str, file: &str) -> Value {
 
 #[test]
 fn validated_body_schema_emits_numeric_limits() {
-    let src = r"use `std/http`
-type Payload = {
-    age: int(1, 120),
-    score: float(0.5, 9.5),
-}
-@post(`/items`)
-@validate(Payload)
-fn create_item(req: record): record {
-    return http.json(201, {})
-}
-fn spec(): text {
-    return http.openapi(`Schema API`, `1.0.0`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/mutation_kill_expand_validated_body_schema_emits_numeric_limits.prpl"
+    ));
     let props = extract_validated_properties(src, "body_numeric.prpl");
     assert_eq!(
         props["age"],
@@ -278,20 +204,10 @@ fn spec(): text {
 
 #[test]
 fn validated_body_schema_emits_string_limits_and_skips_bool_limits() {
-    let src = r"use `std/http`
-type Payload = {
-    name: text(2, 32),
-    flag: bool(0, 1),
-}
-@post(`/items`)
-@validate(Payload)
-fn create_item(req: record): record {
-    return http.json(201, {})
-}
-fn spec(): text {
-    return http.openapi(`Schema API`, `1.0.0`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/mutation_kill_expand_validated_body_schema_emits_string_limits_and_sk.prpl"
+    ));
     let props = extract_validated_properties(src, "body_str_bool.prpl");
     assert_eq!(
         props["name"],

@@ -1,0 +1,9 @@
+
+let out = for i in 0..4 cap 4 {
+    sleep(10)
+    yield i
+}
+for i in 0..4 cap 4 {
+    sleep(10)
+}
+print(len(out))

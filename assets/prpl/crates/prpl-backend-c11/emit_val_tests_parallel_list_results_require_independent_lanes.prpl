@@ -1,0 +1,11 @@
+
+fn row(x: int): int[] {
+    let mut flags = for i in 0..32 { yield false }
+    flags[x] = true
+    if flags[x] { return [x, x+1] }
+    return []
+}
+fn main() {
+    let rows = for i in 0..8 cap 4 { yield row(i) }
+    print(rows)
+}

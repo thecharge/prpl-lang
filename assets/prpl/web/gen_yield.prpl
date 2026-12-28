@@ -1,0 +1,3 @@
+fn gen(): yield int {
+    yield 1
+}

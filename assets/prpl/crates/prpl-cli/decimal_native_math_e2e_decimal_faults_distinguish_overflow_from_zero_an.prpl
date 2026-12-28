@@ -1,0 +1,4 @@
+use `std/decimal`
+let rounded = decimal.round(`12345678901234567890123456789012345678`, 2) or exit
+let quotient = 10d / 4
+print(`{rounded},{quotient}`)

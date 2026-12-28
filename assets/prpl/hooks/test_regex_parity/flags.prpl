@@ -1,0 +1,8 @@
+print(regex.is_match(`(?i)abc`, `ABC`))
+print(regex.find_all(`(?i)warn|error`, `WARN ok Error no`))
+print(regex.find_all(`(?i)[a-z]+`, `!AbC5xY`))
+print(regex.is_match(`(?i)^é+ω$`, `ÉéΩ`))
+print(regex.is_match_i(`é+ω`, `ÉéΩ`))
+print(regex.is_match(`(?i)^([^a]+)$`, `aaA`))
+print(regex.is_match(`(?i:a)bc`, `Abc`), regex.is_match(`(?i:a)bc`, `ABC`))
+print(regex.is_match(`(?i)hello(?-i)X`, `HELLOx`))

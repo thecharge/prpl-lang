@@ -220,17 +220,10 @@ print(total(4))
     #[test]
     fn loop_leaf_budget_counts_returns_inside_branches() {
         // One binding, five branches with returns, and the final return total twelve.
-        let boundary = r"
-fn weight(x: int): int {
-    let y = x + 1
-    if y == 1 { return 3 }
-    if y == 2 { return 5 }
-    if y == 3 { return 8 }
-    if y == 4 { return 13 }
-    if y == 5 { return 21 }
-    return y
-}
-";
+        let boundary = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/units_loop_leaf_budget_counts_returns_inside_branches.prpl"
+        ));
         assert_local_weight(&score_units(boundary, "fill(n, 1)"));
         let larger = boundary.replace("return 21", "let bonus = y + 16\n        return bonus");
         assert_separate_weight(&score_units(&larger, "fill(n, 1)"));
@@ -238,13 +231,10 @@ fn weight(x: int): int {
 
     #[test]
     fn nested_writes_and_imports_keep_loop_helpers_independent() {
-        let write = r"
-fn weight(x: int): int {
-    let mut y = x
-    if x < 2 { y += 1 }
-    return y
-}
-";
+        let write = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/units_nested_writes_and_imports_keep_loop_helpers_inde.prpl"
+        ));
         assert_separate_weight(&score_units(write, "fill(n, 1)"));
         let imports = r"
 fn adjust(x: int): int { return x + 1 }
@@ -268,19 +258,10 @@ fn weight(x: int): int { return adjust(x) }
 
     #[test]
     fn loop_leaf_is_local_unless_an_independent_unit_imports_it() {
-        let source = r"
-fn eligible(x: int): bool { return x >= 2 }
-fn cold(x: int): int { return x + 1 }
-fn total(n: int): int {
-    let xs = fill(n, 5)
-    let mut value = 0
-    for i in 0..n {
-        if eligible(i) { value += xs[i] }
-    }
-    return cold(value)
-}
-print(total(4))
-";
+        let source = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/units_loop_leaf_is_local_unless_an_independent_unit_im.prpl"
+        ));
         let emit = |src: &str| {
             let parsed = prpl_syntax::parse(src, "loop.prpl");
             assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
@@ -329,38 +310,10 @@ print(total(4))
 
     #[test]
     fn separate_units_excludes_text_mut_and_allocating_fns() {
-        let src = r"
-fn pure_add(a: int, b: int): int {
-    return a + b
-}
-
-fn greet(name: text): text {
-    return `hi {name}`
-}
-
-fn take_text(s: text): int {
-    return s.len
-}
-
-fn mut_bump(mut x: int): int {
-    x += 1
-    return x
-}
-
-fn alloc_list(n: int): int {
-    let xs = fill(8, n)
-    return xs[0]
-}
-
-fn main() {
-    let _ = pure_add(1, 2)
-    let _ = greet(`a`)
-    let _ = take_text(`b`)
-    let mut v = 1
-    let _ = mut_bump(v)
-    let _ = alloc_list(3)
-}
-";
+        let src = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-backend-c11/units_separate_units_excludes_text_mut_and_allocating_.prpl"
+        ));
         let parsed = prpl_syntax::parse(src, "units_test.prpl");
         assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
         let checked = prpl_check::check_program(&parsed.program, "units_test.prpl");

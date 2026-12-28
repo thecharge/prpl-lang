@@ -1,0 +1,3 @@
+use `std/json`
+let parsed = json.parse(`{payload}`) or `rejected`
+print(parsed)

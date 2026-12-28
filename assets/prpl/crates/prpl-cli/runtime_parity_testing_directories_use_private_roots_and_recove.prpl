@@ -1,0 +1,4 @@
+use `std/testing`
+let first_path = testing.tempdir() or exit `cannot create directory`
+print(first_path)
+print(testing.tempdir() or exit `cannot create directory`)

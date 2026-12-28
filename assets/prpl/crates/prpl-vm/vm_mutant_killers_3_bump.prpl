@@ -1,0 +1,14 @@
+
+type Box = {
+    n: int(1, 50)
+}
+type Tiny = {
+    n: int(1, 10)
+}
+let raw_t = read(`raw.txt`) as text or ``
+let ok_b = raw_t as Box or { n: 0 }
+let as_t = raw_t as text or ``
+assert(ok_b.n == 42 && len(as_t) > 0, `val_txt_json`)
+let err_r = raw_t as Tiny
+assert(!is_ok(err_r), `tiny_err`)
+print(`extra_ok`)

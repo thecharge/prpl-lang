@@ -5,6 +5,7 @@ import subprocess
 import sys
 import unittest
 
+from prpl_assets import asset_text
 import test_engine_contracts as engines
 
 if __name__ == "__main__":
@@ -22,8 +23,7 @@ shared = { path = "../shared" }
 external = { path = "../../external" }
 """)
         (self.root / "pkg.toml").write_text('[workspace]\nmembers = ["shared", "app"]\n')
-        (self.app / "main.prpl").write_text(
-            "use `shared`\nuse `external`\nprint(shared.value(), external.value())\n")
+        (self.app / "main.prpl").write_text(asset_text("hooks/test_project_rules/app_main.prpl"))
         (self.app / "main_test.prpl").write_text("test `member` { assert(true) }\n")
         self.command(self.root, "lock")
         self.lock = (self.root / "prpl.lock").read_bytes()

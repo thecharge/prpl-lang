@@ -1,0 +1,4 @@
+use `api`
+enum Mode { Idle }
+print(Mode.Idle is Mode.Idle)
+print(api.ready() is Mode.Idle)

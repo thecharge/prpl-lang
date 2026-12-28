@@ -1,0 +1,3 @@
+use `std/math`
+@gpu
+fn sample(x: f32): f32 { return math.__METHOD__(x) }

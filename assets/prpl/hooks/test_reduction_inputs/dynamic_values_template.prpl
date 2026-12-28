@@ -1,0 +1,3 @@
+fn item(x: any): any { return x }
+let xs = [__ITEMS__]
+print(__OP__)

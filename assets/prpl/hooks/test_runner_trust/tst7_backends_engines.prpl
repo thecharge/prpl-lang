@@ -1,0 +1,4 @@
+test `engines` {
+    let engine = env(`PRPL_MEMORY_BACKEND`) or `missing`
+    assert(engine == `tree`, `unexpected {engine}`)
+}

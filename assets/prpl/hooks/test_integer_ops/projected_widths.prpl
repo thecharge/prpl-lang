@@ -1,0 +1,10 @@
+type Octet = u8
+type Packet = { flags: Octet, delta: i16 }
+fn byte(): u8 { return 255 }
+fn mask(p: Packet): int { return p.flags << 1 }
+let packet: Packet = { flags: 255, delta: -1 }
+let bytes: u8[] = [255, 7] as u8[] or exit 1
+let row: i16[2] = [-1, 3]
+print(byte() << 1, packet.flags << 1, packet.delta >>> 15, bytes[0] << 1, row[0] >>> 15)
+let copy = byte()
+print(copy << 1, mask(packet))

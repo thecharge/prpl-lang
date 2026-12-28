@@ -1,0 +1,9 @@
+type State = { name: text, count: int }
+type View<T> = { readonly [k in keyof T]?: T[k] }
+type Mutable<T> = { -readonly [k in keyof T]-?: T[k] }
+type Frozen = View<State>
+let mut view: Frozen = { count: 3 }
+let mut copy: Mutable<Frozen> = { count: 3, name: `W` }
+copy.count = 4
+print(view.count or 0)
+print(copy.count)

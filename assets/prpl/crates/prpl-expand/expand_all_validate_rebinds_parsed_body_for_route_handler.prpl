@@ -1,0 +1,5 @@
+
+type NewUser = { name: text }
+@post(`/users`)
+@validate(NewUser)
+fn create_user(req: record): record { return req }

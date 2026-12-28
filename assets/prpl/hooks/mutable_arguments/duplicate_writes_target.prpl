@@ -1,0 +1,4 @@
+fn change(mut x: int, mut y: int) {
+    x += 2
+    y += 3
+}

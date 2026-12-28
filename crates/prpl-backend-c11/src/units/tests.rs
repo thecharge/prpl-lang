@@ -90,12 +90,10 @@ fn broken_object_and_link_preserve_previous_program_until_recovery() {
 
 #[test]
 fn separate_functions_import_dependencies_and_execute_in_source_order() {
-    let source = r"
-fn half(n: int): int { return div(n, 2) }
-fn fee(n: int): int { return half(n) + 1 }
-let amounts = [82, 16]
-print(fee(amounts[0]))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/units_tests_separate_functions_import_dependencies_and_execu.prpl"
+    ));
     let parsed = prpl_syntax::parse(source, "fees.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = prpl_check::check_program(&parsed.program, "fees.prpl");

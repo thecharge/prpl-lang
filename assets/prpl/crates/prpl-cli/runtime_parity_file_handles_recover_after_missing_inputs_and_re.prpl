@@ -1,0 +1,7 @@
+print(is_err(open(`missing.txt`)))
+let original = create(`fresh.txt`) or exit `create failed`
+close(original)
+let current = open(`fresh.txt`) or exit `open failed`
+close(original)
+close(current)
+print(is_ok(open(`fresh.txt`)))

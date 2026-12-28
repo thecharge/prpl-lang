@@ -1,0 +1,20 @@
+enum Tag { A }
+fn callee_ok(): int {
+let mut loc = `a`
+loc = `b`
+let [p, q] = [`x`, `y`]
+p = `z`
+return 1
+}
+fn run(): int {
+let mut acc = 0
+for i in 0..3 {
+let mut inner = [1]
+inner = [2]
+let [a, b] = [`u`, `v`]
+a = `w`
+acc = acc + callee_ok()
+}
+return acc
+}
+print(run())

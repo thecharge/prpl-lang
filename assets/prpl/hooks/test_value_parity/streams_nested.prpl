@@ -1,0 +1,13 @@
+fn inner(n: int): yield int {
+    defer print(`inner`)
+    for i in 0..3 { yield n + i }
+}
+fn outer(n: int): yield int {
+    defer print(`outer`)
+    let s = inner(n)
+    for i in s { yield i }
+    for j in s { yield j }
+}
+let items = outer(10)
+print(collect(take(items, 1)))
+print(collect(items))

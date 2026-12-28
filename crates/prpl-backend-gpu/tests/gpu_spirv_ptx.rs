@@ -50,15 +50,10 @@ fn assert_affine_ptx(ptx: &str) {
 }
 
 fn build_and_verify_affine_kernel() -> (GpuKernelSpec, String) {
-    let affine_src = r"
-@gpu
-fn affine_step(x: int): int {
-    return x * 3 + 5
-}
-for i in 1..17 {
-    print(affine_step(i))
-}
-";
+    let affine_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-gpu/gpu_spirv_ptx_build_and_verify_affine_kernel.prpl"
+    ));
     let parsed = parse(affine_src, "gpu_parity.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "gpu_parity.prpl");
@@ -97,21 +92,10 @@ for i in 1..17 {
 }
 
 fn build_and_verify_saxpy_kernel() -> (GpuKernelSpec, String) {
-    let saxpy_src = r"
-use `std/gpu`
-@gpu
-@allow_mutation(`the kernel writes its output buffer`)
-export fn saxpy(i: u32, a: f32, x: f32[], mut y: f32[]) {
-    y[i] = a * x[i] + y[i]
-}
-@allow_mutation(`the output buffer`)
-let mut y = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-let x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0]
-gpu.run(saxpy, 16, 2.0, x, y)
-for v in y {
-    print(v)
-}
-";
+    let saxpy_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-gpu/gpu_spirv_ptx_build_and_verify_saxpy_kernel.prpl"
+    ));
     let saxpy_parsed = parse(saxpy_src, "saxpy.prpl");
     assert!(saxpy_parsed.diags.is_empty(), "{:?}", saxpy_parsed.diags);
     let (_, saxpy_comp_diags) = check_compliance_and_security_at_level(
@@ -245,16 +229,10 @@ fn gpu_frontend_purity_mutual_recursion_wait_and_capabilities() {
 }
 
 fn verify_gpu_wait_soundness_and_capabilities() {
-    let wait_src = r"
-use `std/gpu`
-@gpu
-fn k(i: int) {
-    let a = i + 1
-}
-fn driver() {
-    gpu.run(k, 4)
-}
-";
+    let wait_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-gpu/gpu_spirv_ptx_verify_gpu_wait_soundness_and_capabilities.prpl"
+    ));
     let wp = parse(wait_src, "wait.prpl");
     let mem = check_memory_boundaries(
         &wp.program,

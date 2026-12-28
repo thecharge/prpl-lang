@@ -1,0 +1,32 @@
+
+type Point = {
+    x: int
+    y: int
+}
+
+enum Status {
+    Ok(int)
+    Err(text)
+}
+
+fn manhattan(p: Point): int {
+    return p.x.abs + p.y.abs
+}
+
+fn unused_fn(): int {
+    return 999
+}
+
+/// ## Standalone Recipes
+/// Every rendered doc snippet includes referenced declarations automatically.
+@doc(`language/01-standalone`)
+test `point distance` {
+    let p = { x: -3, y: 4 }
+    let s = Status.Ok(manhattan(p))
+    if s is Status.Ok(d) {
+        assert(d == 7, `distance is 7`)
+    } else {
+        assert(false, `expected Ok`)
+    }
+    print(`dist={manhattan(p)}`)
+}

@@ -1,0 +1,31 @@
+
+fn pure_add(a: int, b: int): int {
+    return a + b
+}
+
+fn greet(name: text): text {
+    return `hi {name}`
+}
+
+fn take_text(s: text): int {
+    return s.len
+}
+
+fn mut_bump(mut x: int): int {
+    x += 1
+    return x
+}
+
+fn alloc_list(n: int): int {
+    let xs = fill(8, n)
+    return xs[0]
+}
+
+fn main() {
+    let _ = pure_add(1, 2)
+    let _ = greet(`a`)
+    let _ = take_text(`b`)
+    let mut v = 1
+    let _ = mut_bump(v)
+    let _ = alloc_list(3)
+}

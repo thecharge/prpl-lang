@@ -1,0 +1,8 @@
+fn numbers(): yield int {
+    for n in 1..8 { yield n }
+}
+let limited = numbers() |> take(2) |> filter(x => x > 2) |> collect()
+let filtered = numbers() |> filter(x => x > 2) |> take(2) |> collect()
+print(limited)
+print(filtered)
+for x in numbers() |> take(2) { print(x) }

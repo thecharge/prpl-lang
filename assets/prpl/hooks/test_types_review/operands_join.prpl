@@ -1,0 +1,6 @@
+fn join(a: text, b: text): text { return a + b }
+print(`a` + `b`)
+print(join(``, `é`))
+print(join(`🪴`, ``))
+print(join(`🪴`, `é`))
+print(join(``, ``).len)

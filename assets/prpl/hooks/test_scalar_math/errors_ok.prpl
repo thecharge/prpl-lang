@@ -1,0 +1,3 @@
+use `std/math`
+print(math.sin(0.0<rad>))
+print(math.sqrt(float(decimal(9))))

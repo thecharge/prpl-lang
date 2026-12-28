@@ -1,0 +1,49 @@
+
+@pack
+type Row = { name: text = `x`, qty: int = 1, ok: bool }
+@align(16)
+type Aligned = { v: int }
+fn id_row(r: Row): int { return r.qty }
+fn math_ops(a: int, b: int): int {
+    let mut r = a + b
+    let prod = a * b
+    r = r - 1
+    r -= 1
+    r *= 2
+    r /= 2
+    let rem = r % 3
+    if a == b {
+        return a - b
+    } else if a < b && b >= a && a <= b && b > a && a != b || false {
+        return r + rem + prod
+    }
+    return -r
+}
+fn stream_sm(flag: bool): yield int {
+    defer print(`sm-d1`)
+    defer print(`sm-d2`)
+    if flag { yield 10 }
+    for i in 0..2 { yield 1 }
+}
+let rows = read(`items.csv`) as Row[] or exit `bad csv`
+let mut total = 0
+for row in rows {
+    total += id_row(row)
+    print(`{row.name}:{row.qty}`)
+}
+let mut i = 0
+for i < 4 {
+    i += 1
+    if i == 2 { skip }
+    if i == 4 { stop }
+    print(i)
+}
+for {
+    print(`once`)
+    stop
+}
+print(total)
+print(math_ops(4, 6))
+print(true)
+stream_sm(true)
+defer print(`main-defer`)

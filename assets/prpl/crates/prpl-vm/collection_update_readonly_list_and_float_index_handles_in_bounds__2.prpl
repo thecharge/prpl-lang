@@ -1,0 +1,13 @@
+
+use `std/mem`
+let xs = fill(1000, 7)
+let fs = fill(1000, 2.5)
+let rec = { a: 11 }
+let total = mem.limit(32<KB>) {
+    let mut s = 0
+    for i in 0..400 {
+        s = s + xs[0] + (xs.get(1) or 0) + len(xs) + rec.a + int(fs[0])
+    }
+    return s
+} or -1
+print(total)

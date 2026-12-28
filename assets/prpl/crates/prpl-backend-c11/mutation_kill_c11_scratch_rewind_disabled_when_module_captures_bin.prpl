@@ -1,0 +1,4 @@
+let g = 10
+fn read_g(): int { return g }
+fn pure_f(x: int): int { return x + 1 }
+print(read_g() + pure_f(2))

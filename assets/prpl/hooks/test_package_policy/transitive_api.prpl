@@ -1,0 +1,4 @@
+use `other` as dep
+export fn value(): int {
+    return dep.number()
+}

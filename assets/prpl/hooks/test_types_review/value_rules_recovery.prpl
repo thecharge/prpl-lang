@@ -1,0 +1,3 @@
+fn number(word: text): int { return word as int or -1 }
+print(number(`42`))
+print(number(`bad`))

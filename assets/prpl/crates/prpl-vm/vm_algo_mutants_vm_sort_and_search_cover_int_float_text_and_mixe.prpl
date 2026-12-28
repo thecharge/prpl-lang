@@ -1,0 +1,66 @@
+
+use `std/sort`
+use `std/search`
+
+let xi = [50, 10, 40, 20, 30]
+assert(sort.radix(xi) == [10, 20, 30, 40, 50], `radix int`)
+assert(sort.radix_parallel(xi) == [10, 20, 30, 40, 50], `radix_parallel int`)
+assert(sort.unstable(xi) == [10, 20, 30, 40, 50], `unstable int`)
+assert(sort.stable(xi) == [10, 20, 30, 40, 50], `stable int`)
+assert(sort.argsort(xi) == [1, 3, 4, 2, 0], `argsort int`)
+assert(sort.nth(xi, 2) == 30, `nth int`)
+assert(sort.topk(xi, 2) == [50, 40], `topk int`)
+assert(sort.is_sorted([1, 2, 3]), `sorted int`)
+assert(!sort.is_sorted(xi), `unsorted int`)
+
+let xf = [3.5, 1.5, 2.5]
+let xf_sorted = sort.radix(xf)
+assert(xf_sorted == [1.5, 2.5, 3.5], `radix float`)
+assert(sort.is_sorted(xf_sorted), `compact float list`)
+assert(sort.radix_parallel(xf) == [1.5, 2.5, 3.5], `radix_parallel float`)
+assert(sort.unstable(xf) == [1.5, 2.5, 3.5], `unstable float`)
+assert(sort.stable(xf) == [1.5, 2.5, 3.5], `stable float`)
+assert(sort.argsort(xf) == [1, 2, 0], `argsort float`)
+assert(sort.nth(xf, 1) == 2.5, `nth float`)
+assert(sort.topk(xf, 2) == [3.5, 2.5], `topk float`)
+assert(sort.is_sorted([1.0, 2.0]), `sorted float`)
+
+let xm = [3, 1.5, 2]
+assert(sort.radix(xm) == [1.5, 2.0, 3.0], `mixed int+float`)
+
+let xt = [`c`, `a`, `b`]
+assert(sort.unstable(xt) == [`a`, `b`, `c`], `unstable text`)
+assert(sort.stable(xt) == [`a`, `b`, `c`], `stable text`)
+assert(sort.argsort(xt) == [1, 2, 0], `argsort text`)
+assert(sort.is_sorted([`a`, `b`, `c`]), `sorted text`)
+assert(!sort.is_sorted(xt), `unsorted text`)
+
+let si = [10, 20, 20, 30, 40]
+assert(search.binary(si, 20) == 1, `binary int`)
+assert(search.binary(si, 25) == -1, `binary int miss`)
+assert(search.lower_bound(si, 20) == 1, `lb int`)
+assert(search.lower_bound(si, 25) == 3, `lb int miss`)
+assert(search.upper_bound(si, 20) == 3, `ub int`)
+assert(search.interp(si, 30) == 3, `interp int`)
+let eyt = search.eytzinger_build(si)
+assert(search.eytzinger(eyt, 30) >= 0, `eyt`)
+let bt = search.btree_build(si)
+assert(search.btree(bt, 30) >= 0, `btree`)
+
+let sf = [1.0, 2.0, 2.0, 4.0]
+assert(search.binary(sf, 2.0) == 1, `binary float`)
+assert(search.binary(sf, 2) == 1, `binary float with int target`)
+assert(search.binary(sf, 2.5) == -1, `binary float miss`)
+assert(search.lower_bound(sf, 2.0) == 1, `lb float`)
+assert(search.lower_bound(sf, 2.5) == 3, `lb float miss`)
+assert(search.upper_bound(sf, 2.0) == 3, `ub float`)
+assert(search.interp(sf, 4.0) == 3, `interp float`)
+
+let st = [`a`, `b`, `b`, `d`]
+assert(search.binary(st, `b`) == 1, `binary text`)
+assert(search.lower_bound(st, `b`) == 1, `lb text`)
+assert(search.upper_bound(st, `b`) == 3, `ub text`)
+
+assert(sort.radix([]) == [], `empty`)
+assert(search.binary([], 1) == -1, `empty search`)
+print(`algo_ok`)

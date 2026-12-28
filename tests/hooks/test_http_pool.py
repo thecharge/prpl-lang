@@ -9,44 +9,10 @@ import threading
 import time
 import unittest
 
+from prpl_assets import asset_text
 
-PROGRAM = """use `std/http`
 
-fn main(args: text[]) {
-    let base = args.get(0) or exit `URL required`
-    let a = http.get(`{base}/a`) or exit `GET`
-    let b = http.post(`{base}/b`, `one`) or exit `POST`
-    let c = http.put(`{base}/c`, `two`) or exit `PUT`
-    let d = http.delete(`{base}/d`) or exit `DELETE`
-    let e = http.request({ method: `PATCH`, url: `{base}/e`, body: `three` }) or exit `PATCH`
-    print(a.body, b.body, c.body, d.body, e.body)
-    print(is_err(http.post(`{base}/commit`, `posted`)))
-    let f = http.fetch(`{base}/fresh`) or exit `recovery`
-    print(f.body)
-    print(is_err(http.fetch(`{base}/commit`, { method: `PATCH`, body: `patched` })))
-    let g = http.get(`{base}/close`) or exit `close`
-    print(g.body)
-    print(is_err(http.get(`{base}/partial`)))
-    let last = http.get(`{base}/again`) or exit `again`
-    print(last.body)
-    check_frames(base)
-}
-
-fn check_frames(base: text) {
-    let split = http.get(`{base}/split`) or exit `chunked`
-    print(split.body)
-    let empty = http.get(`{base}/empty`) or exit `no content`
-    print(empty.status)
-    let final_reply = http.get(`{base}/end?q=a%2Bb&n=2`) or exit `after chunks`
-    print(final_reply.body)
-    let expiry = http.get(`{base}/expiry`) or exit `expired`
-    let resumed = http.get(`{base}/resumed`) or exit `resumed`
-    print(expiry.body, resumed.body)
-    print(is_err(http.fetch(`{base}/stall`, { timeout_ms: 150 })))
-    let recovered = http.get(`{base}/recovered`) or exit `recovered`
-    print(recovered.body)
-}
-"""
+PROGRAM = asset_text("hooks/test_http_pool/pool_client.prpl")
 
 
 class Probe(BaseHTTPRequestHandler):
@@ -166,13 +132,9 @@ class Connections(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work, ThreadingHTTPServer(("127.0.0.1", 0), Boundary) as server:
             base = f"http://127.0.0.1:{server.server_port}"
             program = "use `std/http`\nuse `std/text`\n"
+            case_template = asset_text("hooks/test_http_pool/body_limit_case.prpl")
             for mode in ("fixed", "chunked", "close"):
-                program += f"""let {mode}_full = http.get(`{base}/{mode}/1048576`) or exit `full`
-print(text.byte_len({mode}_full.body))
-print(is_err(http.get(`{base}/{mode}/1048577`)))
-let {mode}_next = http.get(`{base}/{mode}/64`) or exit `recovery`
-print(text.byte_len({mode}_next.body))
-"""
+                program += case_template.replace("__MODE__", mode).replace("__BASE__", base)
             root = Path(work)
             (root / "main.prpl").write_text(program)
             (root / "pkg.toml").write_text('[package]\nname="bounds"\nversion="1.0.0"\nlevel=2\n'

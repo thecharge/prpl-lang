@@ -1,0 +1,24 @@
+
+use `std/mem`
+
+fn stream_forever(): yield int {
+    let mut i = 0
+    for {
+        let tmp = `frame-{i}-abcdefghijklmnopqrstuvwxyz`
+        if len(tmp) > 0 {
+            yield i
+        }
+        i = i + 1
+        if i >= 20000 {
+            stop
+        }
+    }
+}
+
+mem.limit(2<MB>) {
+    let mut total = 0
+    for x in stream_forever() {
+        total = total + x
+    }
+    print(`{total}`)
+}

@@ -1,0 +1,25 @@
+type TExt = int
+type TSub = int
+type TEnumSub = int
+type TAs = int
+extern fn ext_f(x: TExt): int
+export type PubT = TSub
+export enum PubE { V(TEnumSub) }
+export let pub_c = ext_f(1)
+fn f_top(): int { return 1 }
+fn f_if(): int { return 1 }
+fn f_str(): int { return 1 }
+fn f_or(): int { return 1 }
+fn f_for(): int { return 1 }
+fn f_lam(): int { return 1 }
+fn f_list(): int { return 1 }
+fn main() {
+    if true { let _ = f_if() }
+    print(`{f_str()}`)
+    let _ = (f_or() or 0) as TAs
+    for i in 0..1 { let _ = f_for() }
+    let g = () => f_lam()
+    let xs = [f_list()]
+    print(`{g} {xs}`)
+}
+let _ = f_top()

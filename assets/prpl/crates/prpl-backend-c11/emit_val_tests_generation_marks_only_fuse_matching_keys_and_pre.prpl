@@ -1,0 +1,10 @@
+
+fn main() {
+    let mut seen = for i in 0..5 { yield false }
+    let edges = [0, 0, -1, 4, 1, 1]
+    for row in edges {
+        if seen[row] { skip }
+        seen[row] = true
+        print(row)
+    }
+}

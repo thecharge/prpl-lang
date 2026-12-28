@@ -1,0 +1,15 @@
+use `std/iso` as codes
+let af = codes.country(` af `) or exit
+print(af.numeric)
+print(codes.CountryCode.BG, codes.CurrencyCode.EUR)
+print(codes.country_code(`zz`) or `failed`, codes.currency(`zzz`) or `failed`)
+print(codes.country(`zz`) is ValidationError, codes.currency_info(`zzz`) is ValidationError)
+print(codes.country_currencies(`ZZ`) is ValidationError)
+print(codes.country(`XK`) is ValidationError, codes.currency_info(`BGN`) is ValidationError)
+print(codes.country(`7`) is ValidationError, codes.currency_info(`€`) is ValidationError)
+let pa = codes.country_currencies(`PA`) or exit
+for item in pa {
+    print(item.currency, item.to, item.tender)
+}
+let ok = codes.country(codes.CountryCode.BG) or exit
+print(ok.name)

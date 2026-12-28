@@ -1,0 +1,14 @@
+fn seq(): yield int {
+    defer print(`close`)
+    for i in 1..5 {
+        print(`emit{i}`)
+        yield i
+    }
+}
+let s = seq()
+print(`start`)
+print(collect(take(s, 0)))
+print(collect(take(s, 2)))
+print(collect(s))
+print(collect(s))
+print(`end`)

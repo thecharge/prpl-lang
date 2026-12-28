@@ -1,0 +1,6 @@
+fn twice(x: int): int { return 2 * x }
+let bump: fn(int): int = x => x + 1
+print(ap(x => x - 1))
+print(ap(x => { return x * 3 }))
+print(ap(twice))
+print(ap(bump))

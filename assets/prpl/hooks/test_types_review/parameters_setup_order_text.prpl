@@ -1,0 +1,7 @@
+fn make(): int {
+    print(`default`)
+    return 1
+}
+fn f(a: text(1,2), b: int = make()): int { return b }
+fn run(t: text): int { return f(t) }
+print(run(`toolong`))

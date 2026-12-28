@@ -1,0 +1,15 @@
+
+use `std/mem`
+use `std/board`
+let rows: Board<int[]> = board.open({ storage: `exclusive` })
+let bytes = for i in 0..1537 { yield i % 256 - 128 }
+board.put(rows, 0, bytes)
+let packed = board.get(rows, 0) or []
+print(dot_i8(packed, packed))
+print(norm2_i8(packed))
+let mut seen = for i in 0..10 { yield false }
+for i in [3, 5, 3, -1, 9, 0] {
+    if seen[i] { skip }
+    seen[i] = true
+    print(i)
+}

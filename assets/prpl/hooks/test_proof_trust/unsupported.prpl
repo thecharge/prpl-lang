@@ -1,0 +1,22 @@
+enum Color { Red, Blue }
+fn count(n: int): int { return count(n) }
+prove `text` {
+    let t: text = any()
+    assert(t.upper() == t)
+}
+prove `list` {
+    let xs: int[] = any()
+    assert(xs.sum() > 0)
+}
+prove `enum` {
+    let c: Color = any()
+    assert(c == Color.Red)
+}
+prove `recursive` {
+    let n: int = any()
+    assert(count(n) == n)
+}
+prove `variable` {
+    let n: int = any()
+    assert(div(6, n) == 1)
+}

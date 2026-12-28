@@ -1,0 +1,6 @@
+
+export fn rows(): yield int[] {
+    for i in 1..4 {
+        yield squares(i)
+    }
+}

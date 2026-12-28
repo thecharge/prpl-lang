@@ -1,0 +1,45 @@
+export type Point = { x: int = 0, label: text = `origin` }
+export fn dup(a: int): int { return a }
+fn dup(a: int): int { return a }
+fn missing_ret(x: int): int {
+    if x > 0 {
+        return x
+    }
+}
+fn bad_ret(): int {
+    return `wrong`
+}
+fn branch_ok(x: int): int {
+    if x > 0 {
+        return x
+    } else {
+        return -x
+    }
+}
+fn flow_and_errors(p: Point) {
+    if 123 {
+        print(`bad cond`)
+    } else if !false {
+        let _ = p.missing_field
+    } else {
+        let _ = ghost_var
+    }
+    let mut i = 0
+    for i < 2 {
+        i += 1
+        skip
+    }
+    for {
+        stop
+    }
+    defer print(`cleanup`)
+    let v = (read(`a`) as int) or 0
+    print(`{v}`)
+    exit `done`
+}
+test `smoke` {
+    let n = div(10, 2)
+    let f = float(n)
+    assert(len(`hi`) == 2, `ok`)
+    print(`{f}`)
+}

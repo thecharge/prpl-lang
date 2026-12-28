@@ -1,0 +1,20 @@
+fn bump(mut x: int) {
+    x += 1
+}
+fn unit_and_shape(a: float[2, 3], b: float[4, 5], x: int) {
+    let d: float<m> = 10.0<m>
+    let t: float<s> = 2.0<s>
+    let vel: float<m/s> = d / t
+    let area: float<m*s> = d * t
+    let same = d == d
+    let bad_arr = a + b
+    let bad_let: int = `str`
+    let mut n = 1
+    bump(`not_int`)
+    for i in 0..2 cap 2 {
+        bump(n)
+    }
+    if x is int {
+        print(`{vel} {area} {same} {bad_arr} {bad_let}`)
+    }
+}

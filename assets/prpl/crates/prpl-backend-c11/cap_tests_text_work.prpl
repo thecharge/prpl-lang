@@ -1,0 +1,4 @@
+
+fn work(x: int): int { return x + 1 }
+let par_auto = for i in 0..4 cap 0 { yield work(i) }
+print(len(par_auto))

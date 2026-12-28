@@ -1,0 +1,4 @@
+fn both(mut n: int, mut m: int) { n += 1
+    m += 2 }
+let mut n = 1
+n |> both(mut n)

@@ -1,0 +1,6 @@
+
+fn sample(n: int): text { print(n)
+    return `word` }
+fn compare(enabled: bool): bool { return enabled && sample(1) == sample(2) }
+print(compare(false))
+print(compare(true))

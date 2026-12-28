@@ -1,0 +1,9 @@
+type Counters = { [k: text]: int | `value`, key_name: `value` }
+type Batch = { data: Counters }
+let bad = `\{"data":\{"key_name":"other","extra":3}}` as Batch
+if bad is ValidationError { print(bad.path) }
+let wrong = `\{"data":\{"key_name":"value","extra":true}}` as Batch
+if wrong is ValidationError { print(wrong.path) }
+let good = `\{"data":\{"key_name":"value","extra":3}}` as Batch or exit `invalid batch`
+print(good.data[`key_name`])
+print(good.data[`extra`])

@@ -1,0 +1,11 @@
+type Even = int(5, 9) check(n => n % 2 == 0, `even`)
+type Box = { n: Even, tag: text(2, 3) }
+type Parcel = { box: Box, ids: int(42, 42)[], label: text(1, 4) = `old` }
+test `parcel` {
+    let v: Parcel = { ...any(), label: `new` }
+    assert(v.label == `new`)
+    assert(v.box.n == 6 || v.box.n == 8)
+    assert(v.box.tag.len >= 2 && v.box.tag.len <= 3)
+    for i in v.ids { assert(i == 42) }
+    print(v.box.n)
+}

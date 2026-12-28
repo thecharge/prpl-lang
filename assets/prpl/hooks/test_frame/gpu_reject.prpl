@@ -1,0 +1,3 @@
+use `std/frame` as df
+@gpu
+fn bad(x: int): int { return len(df.Index([x])) }

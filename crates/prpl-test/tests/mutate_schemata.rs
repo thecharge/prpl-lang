@@ -5,21 +5,10 @@ use prpl_test::{MutationReport, TestRunConfig, run_mutation_suite};
 
 #[test]
 fn prpl_mutate_uses_single_build_schemata_and_hypergraph_tracking() {
-    let src = r"
-fn add_positive(a: int, b: int): int {
-    if a > 10 {
-        return a + b
-    }
-    return b
-}
-
-test `add_positive handles above, at, and below threshold` {
-    assert(add_positive(12, 3) == 15, `above`)
-    assert(add_positive(11, 3) == 14, `just_above`)
-    assert(add_positive(10, 4) == 4, `at_threshold`)
-    assert(add_positive(5, 4) == 4, `below`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutate_schemata_prpl_mutate_uses_single_build_schemata_and_hyper.prpl"
+    ));
     let cfg = TestRunConfig::default();
     let report = run_mutation_suite("demo.prpl", src, &cfg);
     assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);

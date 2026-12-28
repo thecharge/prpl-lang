@@ -56,26 +56,10 @@ fn exit_and_print_use_the_correct_representation() {
 
 #[test]
 fn hosted_dispatch_checks_tags_and_required_fields_before_calling_an_overload() {
-    let source = r"
-type Sale = { amount: int, code: int = 0, name: text = `sale`, note?: text }
-type Item = { price: int }
-fn kind(value: int): int { return 1 }
-fn kind(value: bool): int { return 2 }
-fn kind(value: float): int { return 3 }
-fn kind(value: text): int { return 4 }
-fn kind(value: int[]): int { return 5 }
-fn kind(value: Sale): int { return 6 }
-fn kind(value: Item): int { return 7 }
-print(kind(42))
-print(kind(true))
-print(kind(3.5))
-print(kind(`abc`))
-print(kind([1, 2]))
-let sale: Sale = { amount: 10 }
-let item: Item = { price: 4 }
-print(kind(sale))
-print(kind(item))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_hosted_dispatch_checks_tags_and_required_fields_.prpl"
+    ));
     let c = emit_sync_val_module(&lower(source), None).unwrap();
     for tag in ["PV_INT", "PV_BOOL", "PV_FLOAT", "PV_TEXT", "PV_LIST"] {
         assert!(
@@ -102,20 +86,10 @@ print(kind(item))
 
 #[test]
 fn external_arguments_run_once_in_source_order() {
-    let source = r"
-extern fn sample(): float
-extern fn combine(a: float, b: float): float
-extern fn invert(flag: bool): bool
-extern fn label(value: text): text
-extern fn remember(n: int)
-extern fn count(): int
-print(combine(sample(), sample()))
-print(count())
-print(invert(false))
-print(label(`ready`))
-remember(9)
-print(count())
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_external_arguments_run_once_in_source_order.prpl"
+    ));
     let mut c = emit_sync_val_module(&lower(source), None).unwrap();
     // Both union fields may read as zero for false. Require the boolean conversion itself.
     assert!(c.contains("invert(pv_truthy("));
@@ -258,16 +232,10 @@ fn nested_yields_keep_only_effects_escaping_the_collection() {
 
 #[test]
 fn stage_failure_recovers_and_csv_columns_use_their_declared_types() {
-    let source = r"
-type Row = { n: int = 17, label: text = `empty`, score: float, valid: bool }
-@stage(`train`)
-fn train(): int or NodeError { return 7 }
-let rows = read(`input.csv`) as Row[] or exit `missing rows`
-print(rows[0].n, rows[0].label, rows[0].score, rows[0].valid)
-print(rows[1].n, rows[1].label, rows[1].score, rows[1].valid)
-print(rows[0].score is float, rows[1].valid is bool)
-print(train() or -1)
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_stage_failure_recovers_and_csv_columns_use_their.prpl"
+    ));
     let c = emit_sync_val_module(&lower(source), None).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join("stage");
@@ -356,12 +324,10 @@ fn empty_range_node_has_no_field_array() {
 
 #[test]
 fn shadowed_intrinsics_use_value_dispatch_only_where_needed() {
-    let source = r"
-fn len(a: text): int { return 7 }
-fn call(): int { return 1 + len(`abc`) }
-fn show(n: int) { print(n) }
-show(call())
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_shadowed_intrinsics_use_value_dispatch_only_wher.prpl"
+    ));
     let module = lower(source);
     let emitter = super::ValEmitter::new(&module);
     assert!(!emitter.unboxed_sigs.contains_key("call"));
@@ -375,14 +341,10 @@ show(call())
 
 #[test]
 fn text_comparisons_evaluate_each_operand_once_in_order() {
-    let source = r"
-fn sample(n: int): text { print(n)
-    return `word` }
-fn compare(): bool { return sample(1) == sample(2) }
-fn different(s: text): bool { return s != `word` }
-print(compare())
-print(different(`ward`), different(`word`), different(`words`))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_text_comparisons_evaluate_each_operand_once_in_o.prpl"
+    ));
     let output = run_value_program(source);
     assert!(output.status.success());
     assert_eq!(
@@ -393,12 +355,10 @@ print(different(`ward`), different(`word`), different(`words`))
 
 #[test]
 fn specialized_length_distinguishes_unicode_and_list_views() {
-    let source = r"
-fn chars(s: text): int { return len(s) }
-fn count(xs: int[]): int { return len(xs) }
-fn filled(n: int): int { return len(fill(n, 1)) }
-print(chars(`éλ`), count([3, 5, 7]), filled(4))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_specialized_length_distinguishes_unicode_and_lis.prpl"
+    ));
     let module = lower(source);
     let emitter = super::ValEmitter::new(&module);
     for name in ["chars", "count", "filled"] {
@@ -415,12 +375,10 @@ print(chars(`éλ`), count([3, 5, 7]), filled(4))
 
 #[test]
 fn scalar_negation_preserves_fractional_values_and_boolean_types() {
-    let source = r"
-fn negative(x: float): float { return -x }
-fn negate(x: int): int { return -x }
-fn inverse(x: bool): bool { return !x }
-print(negative(1.25), negate(7), inverse(false))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_scalar_negation_preserves_fractional_values_and_.prpl"
+    ));
     let output = run_value_program(source);
     assert!(output.status.success());
     assert_eq!(output.stdout, b"-1.25 -7 true\n");
@@ -539,11 +497,10 @@ fn assert_control_flow_scope(stmt: super::PirStmt, depth: usize, copies: usize, 
 
 #[test]
 fn scalar_number_operations_distinguish_integer_and_fractional_addition() {
-    let source = r"
-fn add(n: int): int { return n + 1 }
-fn increase(n: float): float { return n + 0.25 }
-print(add(41), increase(1.25))
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_scalar_number_operations_distinguish_integer_and.prpl"
+    ));
     let success = run_value_program(source);
     assert!(success.status.success());
     assert_eq!(success.stdout, b"42 1.5\n");
@@ -555,14 +512,10 @@ print(add(41), increase(1.25))
 
 #[test]
 fn only_module_reads_need_shared_storage() {
-    let source = r"type Person = { name: text }
-let p: Person = { name: `Ada` }
-let age = 42
-let local = 1
-fn read(): text { return p.name }
-fn value(): int { return age }
-fn shadow(local: int): int { return local }
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_only_module_reads_need_shared_storage.prpl"
+    ));
     let module = lower(source);
     let captures = super::module_bindings::captured(&module);
     assert_eq!(captures, ["age".to_owned(), "p".to_owned()].into());
@@ -573,13 +526,10 @@ fn shadow(local: int): int { return local }
 
 #[test]
 fn destructured_module_fields_survive_function_capture() {
-    let source = r"type Reading = { value: int, spare: int }
-let row: Reading = { value: 42, spare: 7 }
-let { value: measured, spare } = row
-fn read(): int { return measured }
-fn shadow(spare: int): int { return spare }
-print(read(), shadow(3), spare)
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_destructured_module_fields_survive_function_capt.prpl"
+    ));
     let module = lower(source);
     let captures = super::module_bindings::captured(&module);
     assert_eq!(captures, ["measured".to_owned()].into());
@@ -594,14 +544,10 @@ print(read(), shadow(3), spare)
 
 #[test]
 fn csv_handles_wide_quoted_records_and_rejects_malformed_input() {
-    let source = r"
-type Row = { label: text, n: int }
-let name = `wide.csv`
-let dynamic = read(name) as Row[] or []
-let rows = read(`wide.csv`) as Row[] or exit `invalid input`
-assert(dynamic == rows)
-print(rows[0].label, rows[0].n)
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_csv_handles_wide_quoted_records_and_rejects_malf.prpl"
+    ));
     let c = emit_sync_val_module(&lower(source), None).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join("wide");
@@ -643,13 +589,10 @@ print(rows[0].label, rows[0].n)
 #[test]
 fn loop_reclamation_follows_helpers_that_mutate_shared_handles() {
     use super::{PirExpr, Ty, helpers::can_rewind_loop};
-    let module = lower(
-        r"use `std/board`
-fn store(b: Board<int>, i: int) { board.put(b, text(i), i) }
-fn relay(b: Board<int>, i: int) { store(b, i) }
-fn pure(i: int): int { return i }
-",
-    );
+    let module = lower(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_loop_reclamation_follows_helpers_that_mutate_sha.prpl"
+    )));
     for (name, safe) in [("store", false), ("relay", false), ("pure", true)] {
         let call = PirExpr::Call {
             callee: name.into(),
@@ -665,16 +608,10 @@ mod packed;
 
 #[test]
 fn parallel_quantization_preserves_order_for_effectful_wrappers() {
-    let source = r"
-use `std/array`
-fn pack(xs: float[], low: float, high: float): int[] {
-    return array.quantize_sq8(xs, low, high)
-}
-fn main() {
-    let rows = [[0.0], [1.0]]
-    let codes = for row in rows cap 2 { yield pack(row, 0.0, 1.0) }
-    print(codes)
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_parallel_quantization_preserves_order_for_effect.prpl"
+    ));
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(code.contains("prpl_cap_collect(_capw"));
     let ordered = source.replace("return array.", "print(xs)\n    return array.");
@@ -685,17 +622,10 @@ fn main() {
 
 #[test]
 fn parallel_list_results_require_independent_lanes() {
-    let source = r"
-fn row(x: int): int[] {
-    let mut flags = for i in 0..32 { yield false }
-    flags[x] = true
-    if flags[x] { return [x, x+1] }
-    return []
-}
-fn main() {
-    let rows = for i in 0..8 cap 4 { yield row(i) }
-    print(rows)
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_parallel_list_results_require_independent_lanes.prpl"
+    ));
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(code.contains("= pv_false_range("));
     assert!(code.contains("= prpl_cap_copy(&_ctx->outputs[_slot]"));
@@ -707,18 +637,10 @@ fn main() {
 
 #[test]
 fn paired_reductions_require_independent_totals_and_a_shared_operand() {
-    let source = r"
-fn sum(q: int[], a: int[], b: int[]): int {
-    let mut x = 0
-    let mut y = 0
-    for i in 0..q.len {
-        x += q[i] * a[i]
-        y += q[i] * b[i]
-    }
-    return x + y
-}
-fn main() { print(sum([1], [2], [3])) }
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_paired_reductions_require_independent_totals_and.prpl"
+    ));
     let paired = |src: &str| {
         emit_sync_val_module(&lower(src), None)
             .unwrap()
@@ -732,15 +654,10 @@ fn main() { print(sum([1], [2], [3])) }
 
 #[test]
 fn parallel_list_results_follow_nested_pattern_effects() {
-    let source = r"
-fn row(x: int): int[] {
-    let [{ score: value }] = [{ score: x }]
-    return [value]
-}
-fn main() {
-    let rows = for i in 0..8 cap 4 { yield row(i) }
-    print(rows)
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_parallel_list_results_follow_nested_pattern_effe.prpl"
+    ));
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(code.contains("= prpl_cap_copy(&_ctx->outputs[_slot]"));
     let ordered = source.replace("score: value", "score: value = effect(x)");
@@ -753,17 +670,10 @@ fn main() {
 
 #[test]
 fn destructured_shared_ring_cannot_run_in_parallel() {
-    let source = r"use `std/queue`
-fn row(shared: Ring<int>, x: int): int[] {
-    let [{ handle }] = [{ handle: shared }]
-    queue.push(handle, x)
-    return [x]
-}
-fn main() {
-    let shared: Ring<int> = queue.ring(8)
-    let rows = for i in 0..8 cap 4 { yield row(shared, i) }
-    print(rows)
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_destructured_shared_ring_cannot_run_in_parallel.prpl"
+    ));
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(code.contains("#pragma message(PRPL_MSG_CAP_ORDERED)"));
     assert!(!code.contains("= prpl_cap_copy(&_ctx->outputs[_slot]"));
@@ -771,14 +681,10 @@ fn main() {
 
 #[test]
 fn mutable_views_respect_shadowed_builtins() {
-    let source = r"
-fn abs(i: int): int { return 7 }
-fn update(mut ids: int[], k: int) { ids[0] = abs(k) }
-fn main() {
-    let mut ids = [42]
-    update(ids, -1)
-    print(ids[0])
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_mutable_views_respect_shadowed_builtins.prpl"
+    ));
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(!code.contains("prpl_ufn_update("));
     let output = run_value_program(source);
@@ -788,19 +694,10 @@ fn main() {
 
 #[test]
 fn fixed_numeric_updates_use_native_views_until_an_alias_escapes() {
-    let source = r"
-fn update(mut ids: int[], mut scores: float[], k: int) {
-    if scores[k] > scores[0] {
-        ids[0] = ids[k]
-        scores[0] = scores[k]
-    }
-}
-fn main() {
-    let mut ids = [42, 17]
-    let mut scores = [0.125, 0.5]
-    update(ids, scores, 1)
-    print(ids)
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_fixed_numeric_updates_use_native_views_until_an_.prpl"
+    ));
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     let body = code
         .split_once("static inline void prpl_ufn_update(")
@@ -820,16 +717,10 @@ fn main() {
 
 #[test]
 fn float_row_workers_copy_results_and_reject_effects() {
-    let source = r"
-fn scale(xs: float[], k: float): float[] {
-    let values = for x in xs { yield x / k }
-    return values
-}
-fn main() {
-    let rows = [[1.0, 3.0], [4.0, 5.0]]
-    let out = for row in rows cap 2 { yield scale(row, 2.0) }
-    print(out)
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_float_row_workers_copy_results_and_reject_effect.prpl"
+    ));
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(code.contains("= prpl_cap_copy(&_ctx->outputs[_slot]"));
     let effect = source.replace("return values", "print(k)\n    return values");
@@ -854,18 +745,10 @@ fn adjacent_byte_products_require_shared_local_inputs() {
 
 #[test]
 fn paired_products_preserve_length_faults() {
-    let source = r"
-fn sum_pair(q: int[], a: int[], b: int[]): int {
-    let x = dot_i8(q, a)
-    let y = dot_i8(q, b)
-    return x + y
-}
-fn main() {
-    let q = for i in 0..65 { yield i }
-    let b = for i in 0..66 { yield i }
-    print(sum_pair(q, q, b))
-}
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_paired_products_preserve_length_faults.prpl"
+    ));
     let result = run_value_program(source);
     assert!(!result.status.success());
     assert!(
@@ -876,22 +759,10 @@ fn main() {
 
 #[test]
 fn suspended_generators_retain_nested_record_and_stream_cursors() {
-    let source = r"
-type Reading = { label: text }
-fn select(rows: Reading[]): yield text {
-    for row in rows {
-        if row.label != `` { yield row.label }
-    }
-}
-fn flatten(rows: Reading[]): yield text {
-    for label in select(rows) {
-        for letter in label { yield letter }
-    }
-}
-fn main() {
-    let rows: Reading[] = [{ label: `a` }, { label: `` }, { label: `βc` }]
-    for letter in flatten(rows) { print(letter) }
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_suspended_generators_retain_nested_record_and_st.prpl"
+    ));
     let result = run_value_program(source);
     assert!(result.status.success(), "{result:?}");
     assert_eq!(result.stdout, "a\nβ\nc\n".as_bytes());
@@ -899,17 +770,10 @@ fn main() {
 
 #[test]
 fn parallel_record_results_keep_text_after_workers_rewind() {
-    let source = r"
-type Reading = { station: text, value: int }
-fn parse_row(line: text): Reading {
-    let [station, value] = line.split(`;`)
-    return {station: station, value: int(value)}
-}
-fn main() {
-    let lines = [`east;2`, `west;3`, `south;4`]
-    let rows = for line in lines cap 2 { yield parse_row(line) }
-    for row in rows { print(row.station, row.value) }
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_parallel_record_results_keep_text_after_workers_.prpl"
+    ));
     let emitted = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(emitted.contains("= prpl_cap_copy(&_ctx->outputs[_slot]"));
     let result = run_value_program(source);
@@ -921,16 +785,10 @@ fn main() {
 
 #[test]
 fn generation_marks_only_fuse_matching_keys_and_preserve_negative_indices() {
-    let source = r"
-fn main() {
-    let mut seen = for i in 0..5 { yield false }
-    let edges = [0, 0, -1, 4, 1, 1]
-    for row in edges {
-        if seen[row] { skip }
-        seen[row] = true
-        print(row)
-    }
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_generation_marks_only_fuse_matching_keys_and_pre.prpl"
+    ));
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(code.contains("if (pv_test_and_mark("));
     let out = run_value_program(source);
@@ -947,26 +805,10 @@ mod windows;
 
 #[test]
 fn or_return_unwinds_defers_and_float_list_unboxes_zero_copy() {
-    let source = r"
-use `std/board`
-fn dot(a: float[], b: float[]): float {
-    let mut sum = 0.0
-    for i in 0..a.len {
-        sum += a[i] * b[i]
-    }
-    return sum
-}
-fn probe(store: Board<int>): int {
-    defer print(`first`)
-    defer print(`second`)
-    let v = board.get(store, `missing`) or return -1
-    return v
-}
-fn main() {
-    let store: Board<int> = board.open()
-    print(probe(store))
-    print(dot([1.5, 2.0], [2.0, 3.0]))
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/emit_val_tests_or_return_unwinds_defers_and_float_list_unboxes_.prpl"
+    ));
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(code.contains("prpl_uvec_f64_from_pv("));
     let out = run_value_program(source);

@@ -1,0 +1,8 @@
+use `std/fs`
+print(fs.exists(`host.txt`), fs.is_file(`host.txt`), fs.file_size(`host.txt`))
+print(is_err(read(`host.txt`)), is_err(open(`host.txt`)), is_err(read_lines(`host.txt`)))
+write(`local.txt`, `here`) or exit `cannot write`
+let handle = create(`empty.txt`) or exit `cannot create`
+close(handle)
+print(fs.exists(`local.txt`), fs.is_file(`empty.txt`), fs.file_size(`local.txt`))
+print(len(fs.walk(`.`, `*.txt`)))

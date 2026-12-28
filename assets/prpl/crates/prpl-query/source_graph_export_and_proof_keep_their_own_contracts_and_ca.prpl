@@ -1,0 +1,8 @@
+@hot
+@ensures(result > 0)
+export fn api(): int { return 1 }
+fn mask(x: int): int { return x & 3 }
+fn unused(): int { return 0 }
+prove `mask preserves two bits` {
+    assert(mask(3) == 3)
+}

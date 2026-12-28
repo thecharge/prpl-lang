@@ -1,0 +1,5 @@
+use `mathlib`
+fn big(): int {
+__BODY__  return mathlib.add1(x0)
+}
+print(big())

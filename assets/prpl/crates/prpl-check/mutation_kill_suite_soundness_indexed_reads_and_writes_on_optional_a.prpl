@@ -1,0 +1,4 @@
+type Rec = { a: int }
+fn f(r: Rec?): text {
+    return r[`a`]
+}

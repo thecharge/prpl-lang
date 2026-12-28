@@ -1,0 +1,5 @@
+let xs = [1, 2, 3, 4]
+let alias = xs
+let ys = xs.map(x => x * 10)
+let zs = [10, 20, 30].map(x => x + 1)
+print(alias[0], ys[0], ys[3], zs[2])

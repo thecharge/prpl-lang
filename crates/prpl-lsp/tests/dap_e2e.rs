@@ -48,13 +48,10 @@ fn find_response<'a>(msgs: &'a [Value], request_seq: u64, command: &str) -> &'a 
 
 #[test]
 fn dap_full_handshake_breakpoints_inspection_step_output_and_disconnect() {
-    let script = "\
-let alpha = 10
-let beta = 32
-let total = alpha + beta
-let cfg = { mode: `debug`, retries: 3 }
-print(`sum={total}`)
-";
+    let script = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-lsp/dap_e2e_dap_full_handshake_breakpoints_inspection_step_o.prpl"
+    ));
     let file = TempPrplFile::new("full", script);
     let prog = file.path_str();
 
@@ -211,13 +208,10 @@ fn assert_stepping_and_output(msgs: &[Value]) {
 
 #[test]
 fn dap_entry_stop_with_fn_main_cli_args_and_terminate() {
-    let script = "\
-fn main(args: text[]): int {
-    let greeting = `hello`
-    print(`{greeting} {args[0]}`)
-    return 0
-}
-";
+    let script = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-lsp/dap_e2e_dap_entry_stop_with_fn_main_cli_args_and_termina.prpl"
+    ));
     let file = TempPrplFile::new("main_args", script);
     let prog = file.path_str();
 

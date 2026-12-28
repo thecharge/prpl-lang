@@ -1,0 +1,36 @@
+use `std/http`
+
+fn main(args: text[]) {
+    let base = args.get(0) or exit `URL required`
+    let a = http.get(`{base}/a`) or exit `GET`
+    let b = http.post(`{base}/b`, `one`) or exit `POST`
+    let c = http.put(`{base}/c`, `two`) or exit `PUT`
+    let d = http.delete(`{base}/d`) or exit `DELETE`
+    let e = http.request({ method: `PATCH`, url: `{base}/e`, body: `three` }) or exit `PATCH`
+    print(a.body, b.body, c.body, d.body, e.body)
+    print(is_err(http.post(`{base}/commit`, `posted`)))
+    let f = http.fetch(`{base}/fresh`) or exit `recovery`
+    print(f.body)
+    print(is_err(http.fetch(`{base}/commit`, { method: `PATCH`, body: `patched` })))
+    let g = http.get(`{base}/close`) or exit `close`
+    print(g.body)
+    print(is_err(http.get(`{base}/partial`)))
+    let last = http.get(`{base}/again`) or exit `again`
+    print(last.body)
+    check_frames(base)
+}
+
+fn check_frames(base: text) {
+    let split = http.get(`{base}/split`) or exit `chunked`
+    print(split.body)
+    let empty = http.get(`{base}/empty`) or exit `no content`
+    print(empty.status)
+    let final_reply = http.get(`{base}/end?q=a%2Bb&n=2`) or exit `after chunks`
+    print(final_reply.body)
+    let expiry = http.get(`{base}/expiry`) or exit `expired`
+    let resumed = http.get(`{base}/resumed`) or exit `resumed`
+    print(expiry.body, resumed.body)
+    print(is_err(http.fetch(`{base}/stall`, { timeout_ms: 150 })))
+    let recovered = http.get(`{base}/recovered`) or exit `recovered`
+    print(recovered.body)
+}

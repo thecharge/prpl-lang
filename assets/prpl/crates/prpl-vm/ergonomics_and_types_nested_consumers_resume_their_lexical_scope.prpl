@@ -1,0 +1,15 @@
+fn rows(): yield int {
+    let total = 99
+    yield 2
+    yield total
+}
+fn sum(): int {
+    let mut total = 1
+    for x in rows() {
+        for y in rows() {
+            total = total + x + y
+        }
+    }
+    return total
+}
+print(sum())

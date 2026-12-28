@@ -1,0 +1,15 @@
+let x = 1
+if true {
+  let x = x + 1
+  print(x)
+}
+print(x)
+fn f(a: int): int {
+    let b = a + 1
+    if a > 0 {
+        let b = b + 1
+        print(b)
+    }
+    return b
+}
+print(f(1))

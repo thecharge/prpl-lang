@@ -1,0 +1,3 @@
+fn save(name: text) {
+    write(name.upper(), ``) or exit `failed`
+}

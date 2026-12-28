@@ -1,0 +1,11 @@
+use `std/map`
+let mut m = map.new()
+for i in 0..2200 { m = map.set(m, `k{i}`, i) }
+let mut saved = map.new()
+for i in 2200..4600 {
+    if i == 3800 { saved = m }
+    m = map.set(m, `k{i}`, i)
+}
+let mut sum = 0
+for i in 0..4600 { sum += map.get(m, `k{i}`) or -1 }
+print(sum, map.len(saved), map.has(saved, `k3800`), map.get(saved, `k3799`))

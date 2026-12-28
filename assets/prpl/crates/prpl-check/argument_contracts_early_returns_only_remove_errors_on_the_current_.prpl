@@ -1,0 +1,10 @@
+enum Fault {
+    A(text)
+    B(text)
+}
+enum Other {
+    A(text)
+}
+fn load(): int or Fault { return Fault.A(`a`) }
+fn run(cond: bool): int {
+    let mut x = load()

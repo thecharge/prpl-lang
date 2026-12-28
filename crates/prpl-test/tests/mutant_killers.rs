@@ -83,23 +83,10 @@ fn seeded_rng_any_for_type_covers_primitives_limits_and_records() {
 fn all_three_tiers_coverage_boundary_and_base_dir_in_runner() {
     let dir = tempdir().unwrap();
     fs::write(dir.path().join("f.txt"), "ok").unwrap();
-    let src = r"
-@unit
-test `u` {
-    assert(true, `u`)
-}
-
-@integration
-test `i` {
-    let d = read(`f.txt`)
-    assert(is_ok(d), `read from base_dir`)
-}
-
-@e2e
-test `e` {
-    assert(1 + 1 == 2, `e`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutant_killers_all_three_tiers_coverage_boundary_and_base_dir_i.prpl"
+    ));
     let cfg = TestRunConfig {
         base_dir: dir.path().to_path_buf(),
         require_all_tiers: true,
@@ -158,12 +145,10 @@ fn mutation_score_and_type_fuzzer_all_types_and_limits() {
     assert_eq!(rep3.kill_score_pct(), 66);
 
     // Exercise int (0, -1, 1, MAX, rand), float (0.0, -1.0, rand), bool, text ("", "hello", rand), Limits
-    let multi_src = r"
-fn check_all(a: int, b: float, c: bool, d: text, e: int(0, 10)): int {
-    assert(!(a != 0 && a != -1 && a != 1 && a != 9223372036854775807 && b > 0.0 && c == true && len(d) > 1 && e != 0), `reached iter>=4`)
-    return 0
-}
-";
+    let multi_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutant_killers_mutation_score_and_type_fuzzer_all_types_and_lim.prpl"
+    ));
     let crashes = run_type_fuzzer("multi.prpl", multi_src, 3, 12);
     assert_eq!(crashes.len(), 1);
     assert_eq!(crashes[0].fault_code, "F001");
@@ -199,27 +184,10 @@ fn docgen_contents_exact_20_word_ste_and_all_e037_e039_paths() {
     assert!(e39_empty.iter().any(|d| d.code == "E039"));
 
     // Exactly 20 words passes. Both chapters must have working links in lesson order.
-    let good = r"
-/// One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.
-@doc(`README.md`)
-test `readme intro` {
-    print(`intro`)
-}
-
-/// ## Chapter One
-/// First verified chapter.
-@doc(`language/01-one`)
-test `chapter one` {
-    print(`one`)
-}
-
-/// ## Chapter Two
-/// Second verified chapter.
-@doc(`language/02-two`)
-test `chapter two` {
-    print(`two`)
-}
-";
+    let good = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutant_killers_docgen_contents_exact_20_word_ste_and_all_e037_e.prpl"
+    ));
     let bundle = generate_docs_from_source("book.prpl", good, dir.path(), false).unwrap();
     write_doc_bundle(&bundle, dir.path()).unwrap();
 
@@ -318,64 +286,10 @@ fn kb_doc_negative_diagnostics_cover_e037_e038_e039() {
     assert!(!dir.path().join("docs/README.md").exists());
 }
 
-const KB_BOOK_SRC: &str = r"/// # First Page
-/// Short `inline code` sentence one. Second sentence with twenty words one two three four five six seven eight nine ten eleven twelve thirteen.
-/// ```
-/// inside fence has many many many many many many many many many many many many many many many many many many many many words
-/// ```
-@doc(`01-start/01-first`)
-test `first` {
-    let p = ({ v: 3 } as Item) or { v: 0 }
-    let mut y = bump(p.v)
-    if y > 0 {
-        y = y + 1
-    } else {
-        y = -y
-    }
-    let xs = [y, 2]
-    let mut s = 0
-    for n in xs {
-        s = s + n
-    }
-    let d = read(`note.txt`) or `fallback`
-    print(`{s} {d}`)
-}
-
-use `std/text`
-
-type Item = {
-    v: int
-}
-
-enum Kind {
-    Fast
-    Safe
-}
-
-fn bump(x: int): int {
-    return x + 1
-}
-
-/// # Sub Page
-/// Explains nested sub section.
-@doc(`01-start/01-sub/01-child`)
-test `child` {
-    let k = Kind.Fast
-    print(text.trim(`  hi  `))
-    assert(k == Kind.Fast, `enum`)
-}
-
-/// # Second Section
-/// Final chapter page.
-@doc(`02-more/01-end`)
-test `end` {
-    print(`done`)
-}
-
-test `non_doc_helper_test` {
-    assert(true, `ignored by doc`)
-}
-";
+const KB_BOOK_SRC: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/prpl/crates/prpl-test/mutant_killers_kb_book_src.prpl"
+));
 
 fn assert_contains_all(haystack: &str, needles: &[&str]) {
     for needle in needles {
@@ -479,43 +393,16 @@ fn mutation_suite_covers_all_operators_exclusions_toml_and_sibling_files() {
     let dir = tempdir().unwrap();
 
     // Sibling implementation file with every binary op, bool, int, unit int, assign, if, for, call, index, unary, pipe, list, and exclusions
-    let lib_src = r#"fn compute(a: int, b: int, flag: bool): int {
-    let mut r = 0
-    if a < b && a <= b && b > a && b >= a {
-        r = a + b
-    }
-    if a == b || a != b {
-        r = r - 1
-    }
-    let prod = a * 2
-    let xs = [prod, r]
-    let first = xs[0]
-    let neg = -first
-    let keep = flag && true && 1.0 / 1.0 == 1.0
-    for i in 0..2 {
-        r = r + i
-    }
-    // mutate: skip "intentional boundary constant"
-    let offset = 7
-    if keep {
-        return r + offset + neg
-    }
-    return 0
-}
-
-@mutate_skip(`helper is logging only`)
-fn ignored_fn(x: int): int {
-    return x + 1
-}
-"#;
+    let lib_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutant_killers_mutation_suite_covers_all_operators_exclusions_t.prpl"
+    ));
     fs::write(dir.path().join("calc.prpl"), lib_src).unwrap();
 
-    let test_src = r"test `compute kills mutants` {
-    assert(compute(2, 4, true) == 9, `base`)
-    assert(compute(4, 2, false) == 0, `false branch`)
-    assert(ignored_fn(5) == 6, `ignored`)
-}
-";
+    let test_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutant_killers_ignored_fn.prpl"
+    ));
     fs::write(dir.path().join("calc_test.prpl"), test_src).unwrap();
 
     // Valid pkg.toml exclusion
@@ -569,31 +456,10 @@ fn runner_any_expressions_snapshots_and_coverage_threshold_killers() {
     let dir = tempdir().unwrap();
 
     // Test `any()` detection across Let, Assign, If, Call, Record, List, Binary, Or, For
-    let any_src = r"
-fn helper(x: int): int {
-    if x > 0 {
-        return x
-    } else {
-        return 0
-    }
-}
-
-test `uses any across forms` {
-    let a = any()
-    let mut b = 1
-    b = any()
-    let rec = { x: any() }
-    let xs = [any()]
-    let sum = (1 + any()) or 0
-    if any() {
-        let _ = helper(1)
-    }
-    for _ in 0..1 {
-        let _ = helper(any())
-    }
-    assert(a == a && b == b && rec.x == rec.x && len(xs) == 1 && sum == sum, `ok`)
-}
-";
+    let any_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutant_killers_runner_any_expressions_snapshots_and_coverage_th.prpl"
+    ));
     let cfg = TestRunConfig {
         base_dir: dir.path().to_path_buf(),
         seed: 123,
@@ -608,23 +474,10 @@ test `uses any across forms` {
     );
 
     // Coverage below threshold -> E040
-    let cov_src = r"
-fn branches(x: int): int {
-    if x > 10 {
-        let a = x + 1
-        let b = a + 2
-        return b
-    }
-    for i in 0..2 {
-        let _ = i
-    }
-    return x
-}
-
-test `partial cov` {
-    assert(branches(1) == 1, `low`)
-}
-";
+    let cov_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutant_killers_helper.prpl"
+    ));
     let cov_cfg = TestRunConfig {
         base_dir: dir.path().to_path_buf(),
         min_coverage_pct: Some(95),
@@ -641,12 +494,10 @@ fn runner_snapshots_update_and_ci() {
     // Snapshot Update -> Check -> Ci mismatch
     let snap_file = dir.path().join("snap.prpl");
     let snap_path = snap_file.to_str().unwrap();
-    let snap_src = r"use `std/testing`
-
-test `snap` {
-    testing.snapshot(`line1\n\nline2`, `greeting`)
-}
-";
+    let snap_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutant_killers_runner_snapshots_update_and_ci.prpl"
+    ));
     let upd_cfg = TestRunConfig {
         base_dir: dir.path().to_path_buf(),
         source_file: Some(snap_file.clone()),
@@ -675,49 +526,10 @@ test `snap` {
 #[test]
 fn runner_any_detection_exact_runs_100_across_every_ast_form() {
     let dir = tempdir().unwrap();
-    let src = r"
-test `plain` {
-    assert(1 == 1, `no any`)
-}
-test `in_let` {
-    let x = any()
-    assert(x == x, `ok`)
-}
-test `in_assign` {
-    let mut x = 1
-    x = any()
-    assert(x == x, `ok`)
-}
-test `in_if` {
-    if any() {
-        assert(true, `t`)
-    }
-}
-test `in_call` {
-    assert(abs(any()) >= 0, `ok`)
-}
-test `in_record` {
-    let r = { a: any() }
-    assert(r.a == r.a, `ok`)
-}
-test `in_list` {
-    let xs = [any()]
-    assert(len(xs) == 1, `ok`)
-}
-test `in_bin` {
-    let v = 1 + any()
-    assert(v == v, `ok`)
-}
-test `in_or` {
-    let v = (any()) or 0
-    assert(v == v, `ok`)
-}
-test `in_for` {
-    for _ in 0..1 {
-        let _ = any()
-    }
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutant_killers_runner_any_detection_exact_runs_100_across_every.prpl"
+    ));
     let cfg = TestRunConfig {
         base_dir: dir.path().to_path_buf(),
         seed: 77,
@@ -837,17 +649,10 @@ fn runner_e2e_tier_table_names_pkg_coverage_and_kb_single_page() {
         "fn work(n: int): int {\n    let mut s = 0\n    for i in 0..n {\n        s = s + i\n    }\n    return s\n}\n",
     )
     .unwrap();
-    let e2e_src = r"use `std/testing`
-let cases = [{ name: `alpha`, n: 3 }, { name: `beta`, n: 4 }]
-test `row {c.name}` for c in cases {
-    assert(work(c.n) >= 3, `ok`)
-}
-@e2e
-test `runs_child` {
-    let r = testing.run(`sub/child.prpl`, {})
-    assert(r.exit == 0, `ok`)
-}
-";
+    let e2e_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutant_killers_runner_e2e_tier_table_names_pkg_coverage_and_kb_.prpl"
+    ));
     let measure = || {
         run_test_source(
             dir.path().join("lib_test.prpl").to_str().unwrap(),
@@ -891,37 +696,10 @@ fn kb_doc_single_page_exact_20_word_and_helper_forms() {
         "[book]\ntitle = \"Solo\"\n\n[sections]\n\"01-one\" = \"One\"\n",
     )
     .unwrap();
-    let solo_src = r"fn h_assign(): int {
-    return 1
-}
-fn h_if(): bool {
-    return true
-}
-fn h_bin(): int {
-    return 2
-}
-fn h_list(): int {
-    return 3
-}
-fn h_for(): int {
-    return 4
-}
-/// # Solo Page
-/// One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.
-@doc(`01-one/01-solo`)
-test `solo` {
-    let mut a = 0
-    a = h_assign()
-    if h_if() {
-        let xs = [h_list()]
-        let b = a + h_bin() + xs[0]
-        for i in 0..1 {
-            let _ = h_for() + i + b
-        }
-    }
-    print(`solo`)
-}
-";
+    let solo_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/mutant_killers_kb_doc_single_page_exact_20_word_and_helper_form.prpl"
+    ));
     let solo = run_kb_doc("solo.prpl", solo_src, kb_dir.path(), false);
     assert_eq!(solo.exit_code, 0, "diags={:?}", solo.diagnostics);
     let idx = fs::read_to_string(kb_dir.path().join("docs/index.md")).unwrap();

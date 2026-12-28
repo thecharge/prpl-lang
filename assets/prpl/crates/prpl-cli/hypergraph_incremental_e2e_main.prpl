@@ -1,0 +1,13 @@
+// comment added for trivia cutoff test
+
+fn helper(x: int): int {
+  return x * 2  // inline
+}
+
+fn add(a: int, b: int): int {
+  return a + b
+}
+
+fn main() {
+  print(add(helper(10), 22))
+}

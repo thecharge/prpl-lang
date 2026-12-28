@@ -1,0 +1,12 @@
+use `std/mem`
+let r = mem.limit(1<KB>) {
+    let xs = for i in 0..500 {
+        yield i
+    }
+    return len(xs)
+}
+if r is MemoryError.Full(needed, limit) {
+    print(`mem_limit_trapped={needed}/{limit}`)
+} else {
+    exit `expected MemoryError.Full`
+}

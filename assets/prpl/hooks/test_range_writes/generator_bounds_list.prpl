@@ -1,0 +1,8 @@
+fn f(a:any):yield u8[] {
+    defer print(`cleanup`)
+    yield [1]
+    yield a
+}
+let xs = f([256])
+print(collect(take(xs,1)))
+print(collect(xs))

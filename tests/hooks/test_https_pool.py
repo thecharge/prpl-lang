@@ -10,29 +10,10 @@ import tempfile
 import threading
 import unittest
 
+from prpl_assets import asset_text
 
-PROGRAM = """use `std/http`
 
-fn main(args: text[]) {
-    let port = args.get(0) or exit `port`
-    let control = args.get(1) or exit `control`
-    let host = `https://localhost:{port}`
-    print(is_err(http.get(`https://127.0.0.1:{port}/wrong-name`)))
-    let a = http.get(`{host}/first`) or exit `trusted`
-    let b = http.get(`{host}/rotate`) or exit `rotation`
-    print(a.status, a.body, b.status, b.body)
-    print(is_err(http.get(`{host}/wrong-authority`)))
-    let restored = http.get(`http://127.0.0.1:{control}/restore`) or exit `restore`
-    print(restored.status)
-    let c = http.get(`{host}/new`) or exit `fresh`
-    let d = http.get(`{host}/close`) or exit `close`
-    let e = http.get(`{host}/after`) or exit `reopen`
-    print(c.body, d.body, e.body)
-    print(is_err(http.fetch(`{host}/stall`, { method: `POST`, body: `once`, timeout_ms: 150 })))
-    let f = http.get(`{host}/recovered`) or exit `recovery`
-    print(f.body)
-}
-"""
+PROGRAM = asset_text("hooks/test_https_pool/rotation_client.prpl")
 
 
 def certificates(root):

@@ -1,0 +1,20 @@
+
+use `std/text`
+
+let prefix = `PRPL`
+
+export fn add_i64(a: int, b: int): int {
+    return a + b
+}
+
+export fn scale_f64(x: float, factor: float): float {
+    return x * factor
+}
+
+export fn is_positive(n: int): bool {
+    return n > 0
+}
+
+export fn shout(name: text): text {
+    return `{prefix}:{text.upper(name)}`
+}

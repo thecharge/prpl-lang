@@ -3,24 +3,10 @@ use prpl_syntax::parse;
 
 #[test]
 fn expands_post_delete_and_openapi_status_codes() {
-    let src = r"use `std/http`
-type Item = { name: text }
-@post(`/items`)
-fn create(body: Item): record {
-    if body.name == `` { return http.json(400, { err: `empty` }) }
-    return http.json(201, { ok: true })
-}
-@delete(`/items/{id}`)
-fn remove(id: int): record { return http.text(204, ``) }
-@get(`/page`)
-fn page(flag: bool): record { if flag { return http.html(202, `<h1>ok</h1>`) } else { return http.response(203, `ok`) } }
-fn else_only(flag: bool): record { if flag { return http.json(400, {}) } else { return http.response(203, `ok`) } }
-fn elseif_only(flag: bool): record { if flag { return http.json(400, {}) } else if !flag { return http.html(202, `x`) } }
-export fn exported_ok(): record { return http.json(201, {}) }
-@get(`/fail`)
-fn fail_route(): record { return http.json(500, { err: `boom` }) }
-@openapi(`/openapi.json`, `Items`, `1.0`)
-fn spec(): record { return {} }";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-expand/tests_expands_post_delete_and_openapi_status_codes.prpl"
+    ));
     let parsed = parse(src, "routes.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     for &(name, want) in &[

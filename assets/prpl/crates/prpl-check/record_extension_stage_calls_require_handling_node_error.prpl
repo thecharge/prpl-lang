@@ -1,0 +1,5 @@
+
+@stage(`work`)
+fn remote(x: int): int { return x * 2 }
+let v = remote(21)
+print(v + 1)

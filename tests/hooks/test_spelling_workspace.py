@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -18,7 +20,7 @@ class SpellingWorkspace(unittest.TestCase):
         self.root = shutil.copytree(ROOT / "examples/21_payments_workspace", Path(temp.name) / "payments")
         self.lib = self.root / "money/lib.prpl"
         self.main = self.root / "app/main.prpl"
-        self.lib.write_text(self.lib.read_text() + "\n// 🌍\nexport fn inpt(): int { return 3 }\n")
+        self.lib.write_text(self.lib.read_text() + asset_text("hooks/test_spelling_workspace/typo_export.prpl"))
         self.main.write_text("use `money`\nprint(money.inpt())\n")
 
     def check_output(self):

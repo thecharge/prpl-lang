@@ -1,0 +1,5 @@
+type Item = { name: text(1, 4), count: int(5, 9) }
+test `tea` {
+    let tea: Item = { ...any(), name: `Tea` }
+    assert(tea.name == `Tea` && tea.count >= 5 && tea.count <= 9)
+}

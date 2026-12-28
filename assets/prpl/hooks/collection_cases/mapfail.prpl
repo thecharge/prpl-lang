@@ -1,0 +1,9 @@
+use `std/map`
+use `std/mem`
+fn work(): int {
+    let mut m = map.new()
+    for i in 0..6000 { m = map.set(m, `k{i}`, i) }
+    return map.len(m)
+}
+let failed = mem.limit(64<KB>, () => work()) or -1
+print(failed, work())

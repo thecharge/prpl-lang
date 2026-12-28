@@ -1,0 +1,8 @@
+type Port = int(1, 65535, `choose a port`)
+type Config = { port: Port }
+fn checked(value: int): int {
+    let port: Port = value
+    let base = { port: value }
+    let cfg: Config = { ...base }
+    return port + cfg.port
+}

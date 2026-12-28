@@ -5,6 +5,7 @@ import subprocess
 import sys
 import unittest
 
+from prpl_assets import asset_text
 import test_engine_contracts as engines
 
 if __name__ == "__main__":
@@ -40,7 +41,7 @@ class TypeChecks(engines.Engines):
         for src, code in [
             ("fn f(): float { return `hi` }\n", "E005"),
             ("fn f(): int[] { return [`hi`] }\n", "E005"),
-            ("enum A { X }\nenum B { Y }\nfn f(): A { return B.Y }\n", "E005"),
+            (asset_text("hooks/test_stage5_contracts/enum_mismatch.prpl"), "E005"),
             ("fn f(): int? { return `hi` }\n", "E005"),
             ("fn f(): int { return }\n", "E005"),
             ("fn f() { return 1 }\n", "E005"),
@@ -69,7 +70,7 @@ class TypeChecks(engines.Engines):
 
     def test_check_types_report(self):
         path = self.work / "typed.prpl"
-        path.write_text("let xs: any[] = [1, true]\nlet n = 40 + 2\nprint(n)\n")
+        path.write_text(asset_text("hooks/test_stage5_contracts/typed_report.prpl"))
         out = self.invoke(engines.CLI, "check", "--types", "--json", path).stdout
         data = json.loads(out)
         self.assertGreater(data["checked"], 0)
@@ -80,7 +81,7 @@ class TypeChecks(engines.Engines):
 class CycleChecks(engines.Engines):
     def test_type_and_validator_cycles(self):
         for src, code in [
-            ("type A = B\ntype B = A\nlet x = 1 as A\n", "E013"),
+            (asset_text("hooks/test_stage5_contracts/alias_cycle.prpl"), "E013"),
             ("type Node = { next: Node }\n", "E005"),
             ("type Node = { x: int?, next: Node }\n", "E005"),
             ("type Bad = int check(x => (x as Bad) != null, `bad`)\n", "E013"),
@@ -88,14 +89,14 @@ class CycleChecks(engines.Engines):
         ]:
             with self.subTest(src=src):
                 self.reject(src, code)
-        self.verify("type Node = { x: int, next: Node? }\nlet n: Node = { x: 1, next: null }\nprint(n.x)\n", "1\n")
+        self.verify(asset_text("hooks/test_stage5_contracts/nullable_node.prpl"), "1\n")
 
     def test_native_recursion_depth_guard(self):
         for name, src in [
             ("self", "fn f(n: int): int { return 1 + f(n + 1) }\nprint(f(0))\n"),
-            ("mutual", "fn a(n: int): int { return 1 + b(n + 1) }\nfn b(n: int): int { return 1 + a(n + 1) }\nprint(a(0))\n"),
+            ("mutual", asset_text("hooks/test_stage5_contracts/mutual_recursion.prpl")),
             ("boxed", "fn f(s: text): text { return `a` + f(s) }\nprint(f(``))\n"),
-            ("defer", "fn f(n: int): int { defer print(``)\n return f(n + 1) }\nprint(f(0))\n"),
+            ("defer", asset_text("hooks/test_stage5_contracts/defer_recursion.prpl")),
         ]:
             with self.subTest(name=name):
                 p = self.work / f"{name}.prpl"
@@ -125,15 +126,7 @@ class CycleChecks(engines.Engines):
         self.assertIn("E013", err)
 
     def test_result_text_bounds_narrowing_and_snapshots(self):
-        t32 = """type Code = text(2, 4)
-fn make(x: int): Code {
-    defer print(`clean`)
-    if x == 1 { return `ab` }
-    return `toolong`
-}
-print(make(1))
-print(make(2))
-"""
+        t32 = asset_text("hooks/test_stage5_contracts/text_bounds_defer.prpl")
         p = self.work / "t32.prpl"
         p.write_text(t32)
         for flags in [("--vm",), (), ("--optimize",)]:
@@ -146,12 +139,12 @@ print(make(2))
             "let mut xs: int[] = [1]\nxs = xs.push(`bad`)\n",
             "let xs: int[] = [1]\nlet ys = xs.concat([`bad`])\n",
             "let mut xs: int[] = [1]\nxs[0] = `bad`\n",
-            "fn f(mut x: int?): int {\n    if x != null { x = null\n return x + 1 }\n    return 0\n}\n",
+            asset_text("hooks/test_stage5_contracts/narrowing_invalidated.prpl"),
         ]:
             self.reject(src, "E005")
         self.reject("let a = b + 1\nlet b = 2\n", "E002")
-        self.verify("fn f(x: int?): int { if null != x { return x + 1 }\n return 0 }\nprint(f(null), f(5))\n", "0 6\n")
-        self.verify("let mut xs: any[] = [1]\nxs = xs.push(xs)\nprint(len(xs))\n", "2\n")
+        self.verify(asset_text("hooks/test_stage5_contracts/null_left_narrowing.prpl"), "0 6\n")
+        self.verify(asset_text("hooks/test_stage5_contracts/self_push_snapshot.prpl"), "2\n")
 
     def test_c7_cycle_edges_and_ranked_repairs(self):
         root = self.work / "c7"
@@ -185,16 +178,7 @@ print(make(2))
             self.assertEqual(out.strip(), "7")
 
     def test_c10_mutual_tail_calls_three_million(self):
-        base = (
-            "fn is_even(n: int): bool {\n"
-            "  if n == 0 { return true }\n"
-            "  return is_odd(n - 1)\n"
-            "}\n"
-            "fn is_odd(n: int): bool {\n"
-            "  if n == 0 { return false }\n"
-            "  return is_even(n - 1)\n"
-            "}\n"
-        )
+        base = asset_text("hooks/test_stage5_contracts/mutual_tail_base.prpl")
         for flags, n in [(("--vm",), 100000), ((), 3000000), (("--optimize",), 3000000)]:
             with self.subTest(flags=flags, n=n):
                 p = self.work / f"c10_{n}.prpl"

@@ -1,0 +1,6 @@
+let name = `Ada`
+let raw = `C:\\Users\\\{name}\\n"raw" & 'PRPL'`
+let msg = `Hello "{name}" & 'PRPL'
+Line 2 with \{literal\}`
+print(raw)
+print(msg)

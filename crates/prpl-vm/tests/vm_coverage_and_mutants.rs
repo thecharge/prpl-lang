@@ -17,40 +17,10 @@ fn run(src: &str) -> prpl_vm::VmOutcome {
 
 #[test]
 fn all_std_and_core_builtins_behave_accurately() {
-    let src = r"
-print(bits.and(12, 10))
-print(bits.or(12, 10))
-print(bits.xor(12, 10))
-print(bits.wrap_add(10, 5))
-print(html.escape(`<b>a&b</b>`))
-print(text.trim(`  hi  `))
-print(text.split(`a,b,c`, `,`))
-print(stats.median([3.0, 1.0, 2.0]))
-print(byte_len(`é`))
-print(len(`é`))
-print(abs(-7))
-print(abs(-2.5))
-print(sqrt(9.0))
-print(round(2.6))
-print(floor(2.9))
-print(int(3.9))
-print(int(true))
-print(int(`42`))
-print(float(4))
-print(sum([1, 2, 3]))
-print(sum([1.5, 2.5]))
-print(mean([2.0, 4.0]))
-print(sort([3.0, 1.0, 2.0]))
-print(sort([3, 1, 2]))
-print(upper(`ab`))
-print(lower(`AB`))
-print(first([9, 8]))
-print(take([1, 2, 3, 4], 2))
-print(collect([5, 6]))
-print(map([1, 2], x => x + 10))
-print(filter([1, 2, 3, 4], x => x > 2))
-print(alloc_bytes() >= 0)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_coverage_and_mutants_all_std_and_core_builtins_behave_accurately.prpl"
+    ));
     let out = run(src);
     assert_eq!(out.exit_code, 0, "fault: {:?}", out.fault);
     let lines: Vec<&str> = out.stdout.lines().collect();
@@ -123,48 +93,10 @@ fn env_override_and_math_fault_edges() {
 
 #[test]
 fn operators_control_flow_patterns_slices_and_spreads() {
-    let src = r"
-let mut x = 10
-x -= 3
-x *= 4
-print(x)
-print(!false && true)
-print(false || true)
-print(false && true)
-print(true || false)
-print(3 != 4)
-print(2 <= 2)
-print(5 > 3)
-print(5 >= 5)
-print(2 ^ 3)
-print(1.5 + 2.5 - 1.0)
-print(2.0 * 3.0 / 2.0)
-print(2.0 ^ 3.0)
-print(1.0 < 2.0)
-print(1.0 <= 1.0)
-print(2.0 > 1.0)
-print(2.0 >= 2.0)
-print(`a` + `b`)
-print([1, 2] + [3])
-print([...[1, 2], ...[3]])
-let base = [10, 20, 30, 40]
-print(base[1:3])
-print(`héllo`[1:4])
-let [head, ...tail] = base
-print(head)
-print(tail)
-let r1 = { a: 1, b: 2 }
-let r2 = { ...r1, c: 3 }
-let { a, ...rest } = r2
-print(a)
-print(len(rest))
-let spread_list = [0, ...[1, 2]]
-print(spread_list)
-let q1 = 10.0<m> + 5.0<m> - 3.0<m>
-let q2 = q1 / 2.0<s>
-let q3 = q2 * 2.0
-print(-q3)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_coverage_and_mutants_operators_control_flow_patterns_slices_and_sprea.prpl"
+    ));
     let out = run(src);
     assert_eq!(out.exit_code, 0, "fault: {:?}", out.fault);
     let lines: Vec<&str> = out.stdout.lines().collect();
@@ -203,45 +135,10 @@ print(-q3)
 
 #[test]
 fn or_skip_stop_exit_and_is_type_narrowing_and_as_validation_branches() {
-    let src = r"
-let mut hits = 0
-for item in [null, 1, null, 2] {
-    let v = item or skip
-    hits += v
-}
-print(hits)
-
-let mut stops = 0
-for item in [1, null, 2] {
-    let v = item or stop
-    stops += v
-}
-print(stops)
-
-if 5 is int { print(`is_int`) }
-if 1.5 is float { print(`is_float`) }
-if `hi` is text { print(`is_text`) }
-if true is bool { print(`is_bool`) }
-if null is null { print(`is_null`) }
-
-type Rec = {
-    flag: bool
-    ratio: float
-    note?: text
-    code: text(2, 4)
-}
-let ok = { flag: `true`, ratio: `2.5`, code: `ab` } as Rec or exit `bad`
-print(`{ok.flag}:{ok.ratio}:{ok.note}:{ok.code}`)
-let bad_bool = { flag: `maybe`, ratio: 1.0, code: `ab` } as Rec
-let bad_short = { flag: `false`, ratio: 1, code: `x` } as Rec
-let bad_long = { flag: false, ratio: 1.0, code: `abcdef` } as Rec
-let bad_int = `nope` as int
-let bad_float = `nope` as float
-let bad_json = json.parse(`broken`)
-print(`{is_ok(bad_bool)}:{is_ok(bad_short)}:{is_ok(bad_long)}:{is_ok(bad_int)}:{is_ok(bad_float)}:{is_ok(bad_json)}`)
-let nums = [`1`, `2`] as int[] or exit `nums`
-print(nums)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_coverage_and_mutants_or_skip_stop_exit_and_is_type_narrowing_and_as_v.prpl"
+    ));
     let out = run(src);
     assert_eq!(out.exit_code, 0, "fault: {:?}", out.fault);
     assert_eq!(
@@ -374,37 +271,10 @@ fn value_partial_eq_variants() {
 
 #[test]
 fn vm_eval_edge_killers() {
-    let src = r"
-print(1 < 2)
-print(2 < 2)
-print(3 < 2)
-print(1.0 < 1.0)
-print(1.0 > 1.0)
-print(-2.5)
-print(2.0<m> * 3.0<m>)
-print(int(7))
-print(float(2.5))
-print(sqrt(9))
-let xs = [1, 2, 3]
-print(probe.bytes())
-let r = { a: 1, b: 2 }
-print(probe.bytes())
-let ok_int_lim = mem.limit(64, () => 99)
-print(ok_int_lim)
-let ok_kb_lim = mem.limit(`1KB`, () => `hi`)
-print(ok_kb_lim)
-let ok_mb_lim = mem.limit(`1MB`, () => `ok`)
-print(ok_mb_lim)
-fn gen(): yield int {
-    yield 10
-    yield 20
-}
-let mut s = 0
-for v in gen() {
-    s += v
-}
-print(s)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_coverage_and_mutants_vm_eval_edge_killers.prpl"
+    ));
     let out = run(src);
     assert_eq!(out.exit_code, 0, "fault: {:?}", out.fault);
     let lines: Vec<&str> = out.stdout.lines().collect();
@@ -470,12 +340,10 @@ fn injected_host_inputs_preserve_units_order_and_unicode() {
         ..VmConfig::default()
     };
     let result = run_with_cfg(
-        r"
-print(now(), now_ms(), now_ns())
-print(read_line(), read_line())
-print(first(`🌍ab`), len(take(`🌍ab`, 2)), text(17))
-print(first(collect(read_chunks(`data.txt`, 1024))))
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-vm/vm_coverage_and_mutants_injected_host_inputs_preserve_units_order_and_un.prpl"
+        )),
         &cfg,
     );
     assert_eq!(

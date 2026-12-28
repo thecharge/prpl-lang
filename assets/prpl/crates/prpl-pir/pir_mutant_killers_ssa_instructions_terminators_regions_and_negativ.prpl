@@ -1,0 +1,16 @@
+
+type Mix = {
+    a: bool
+    b: int
+    c: bool
+}
+fn work(n: int): int {
+    let mut i = 0
+    for i < n {
+        if i == 1 { print(i) }
+        i += 1
+    }
+    for j in 0..2 cap 2 { yield j }
+    mem.limit(64, () => { let _ = 5 })
+    return i
+}

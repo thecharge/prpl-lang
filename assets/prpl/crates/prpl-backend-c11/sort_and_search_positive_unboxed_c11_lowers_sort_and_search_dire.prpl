@@ -1,0 +1,20 @@
+
+use `std/sort`
+use `std/search`
+fn pipeline(n: int): int {
+    let mut xs = fill(n, 0)
+    for i in 0..n {
+        xs[i] = (n - i) * 3
+    }
+    let s = sort.radix(xs)
+    let p = sort.radix_parallel(xs)
+    let ey = search.eytzinger_build(s)
+    let bt = search.btree_build(p)
+    let a = search.eytzinger(ey, 30)
+    let b = search.btree(bt, 30)
+    if a > 0 && b > 0 && ey[a] == 30 && bt[b] == 30 {
+        return search.binary(s, 30)
+    }
+    return -1
+}
+print(pipeline(128))

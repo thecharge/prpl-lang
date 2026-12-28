@@ -1,0 +1,14 @@
+
+/// ## Basics
+/// PRPL prints values clearly.
+@doc(`language/01-basics`)
+test `basics recipe` {
+    print(`hi`)
+}
+
+/// ## PIR Core
+/// PIR lowers typed functions cleanly.
+@doc(`internals/01-pir`)
+test `pir recipe` {
+    print(`pir`)
+}

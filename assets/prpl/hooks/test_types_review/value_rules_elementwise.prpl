@@ -1,0 +1,6 @@
+let left: __SHAPE__ = [1, 2]
+let right: __SHAPE__ = [3, 4]
+print(left + right)
+print(right - left)
+print(left * right)
+print([...left, ...right])

@@ -1,0 +1,15 @@
+
+fn pure_loop(items: int[]): int {
+    let mut acc = 0
+    let mut flag = false
+    for x in items {
+        let local_arr = [x, x + 1]
+        let _ = local_arr
+        acc = acc + x
+        flag = !flag
+        if x < 0 {
+            return acc
+        }
+    }
+    return acc
+}

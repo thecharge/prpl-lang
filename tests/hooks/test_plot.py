@@ -11,6 +11,8 @@ from xml.etree import ElementTree
 
 from PIL import Image
 
+from prpl_assets import asset_text
+
 CLI = Path(sys.argv.pop(1)).resolve()
 FIXTURES = Path("tests/language").resolve()
 CHART = FIXTURES / "plot.prpl"
@@ -201,8 +203,7 @@ class Plot(unittest.TestCase):
         self.assertIn("E015", result.stderr)
         self.assertIn("std/plot", result.stderr)
         self.assertFalse(obj.exists())
-        self.case.write_text("use `std/plot` as p\n@gpu\nfn bad(x: float): float {\n"
-                             "return p.linear_scale(x,0.0,2.0,0.0,1.0,false)\n}\n")
+        self.case.write_text(asset_text("hooks/test_plot/gpu_reject.prpl"))
         result = self.invoke(CLI, "check", "--level", "3", self.case)
         self.assertIn("E022", result.stderr)
         self.case.write_text("@gpu\nfn good(x: float): float { return x * x }\n")

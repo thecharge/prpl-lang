@@ -1,0 +1,8 @@
+
+type Row = { s: text }
+fn main(args: text[]) {
+    for line in read_lines(args[0]) or exit `cannot read` {
+        let row = line as Row or { s: `invalid` }
+        print(row.s)
+    }
+}

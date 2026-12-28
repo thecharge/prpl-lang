@@ -1,0 +1,8 @@
+type Index = { [key: text]: int | `value` }
+type Name = { key_name: `value` }
+type Row = Index & Name
+let first: Row = { key_name: `value`, retries: 3 }
+let second: Row = { ...first, retries: 8 }
+print(second[`key_name`])
+print(second[`retries`])
+print(first[`retries`])

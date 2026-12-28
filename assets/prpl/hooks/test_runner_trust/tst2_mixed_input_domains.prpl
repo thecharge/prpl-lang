@@ -1,0 +1,14 @@
+type Amount = int(-8, -5)
+test `signed, unsigned and fractional inputs` {
+    let v: Amount = any()
+    let x: i8 = any()
+    let b: u8 = any()
+    let f: float(0.25, 0.75) = any()
+    let s: text(2, 4) = any()
+    assert(v >= -8 && v <= -5)
+    assert(x >= -128 && x <= 127)
+    assert(b >= 0 && b <= 255)
+    assert(f >= 0.25 && f <= 0.75)
+    assert(s.len >= 2 && s.len <= 4)
+    print(`{v} {x} {b} {f} {s}`)
+}

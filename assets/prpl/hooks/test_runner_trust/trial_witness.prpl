@@ -1,0 +1,6 @@
+use `std/log`
+print(`top level script`)
+test `one {c}` for c in [1, ...[2, 3]] {
+    log.info(`deterministic`, { c: c })
+    print(c)
+}

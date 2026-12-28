@@ -1,0 +1,5 @@
+if true {
+    let f = (x: int) => x * 2
+    print(f(5))
+}
+print(f(`x`))

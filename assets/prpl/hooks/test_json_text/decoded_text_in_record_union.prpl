@@ -1,0 +1,9 @@
+use `std/json`
+type A = { city: text }
+type B = { email: text }
+type Contact = A | B
+let doc = json.parse(`[\{"city":"Lima"},\{"email":"abc"}]`) or exit `bad json`
+let contacts = doc as Contact[] or exit `bad`
+for item in contacts {
+    print(item is A, item is B)
+}

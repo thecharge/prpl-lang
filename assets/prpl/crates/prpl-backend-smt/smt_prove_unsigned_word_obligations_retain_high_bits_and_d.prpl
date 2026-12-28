@@ -1,0 +1,16 @@
+prove `unsigned masks and comparisons` {
+    let x: u64 = any()
+    let high: u64 = 0x8000000000000000
+    assert((high >> 63) == 1)
+    assert(high > -1 && -1 < high)
+    assert(x != -1)
+    assert(~~x == x)
+}
+prove `unsigned increment can fail` {
+    let x: u64 = any()
+    assert(x + 1 > x)
+}
+prove `no truncating a wide result` {
+    let x: u128 = 1
+    assert((x << 96) == 0)
+}

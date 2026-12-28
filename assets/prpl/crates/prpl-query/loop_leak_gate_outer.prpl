@@ -1,0 +1,17 @@
+
+fn g(n: int): { v: int } {
+    if n <= 0 { return { v: 1 } }
+    return f(n - 1)
+}
+fn f(n: int): { v: int } {
+    return g(n)
+}
+fn run(mut acc: int[], i: int): int {
+    let r = f(i)
+    acc[0] = r.v
+    return r.v
+}
+let mut buf = [0]
+for i in 0..10 {
+    let _ = run(mut buf, i)
+}

@@ -1,0 +1,14 @@
+export fn via_http() { let _ = http.get(`u`) }
+fn via_db() { db.query(`q`) }
+fn via_board() { let b: Board<int> = board.open(`k`) }
+@stage(`worker`)
+fn via_stage() { print(`s`) }
+fn via_yield(): yield int { yield 1 }
+fn via_cap() { for i in 0..2 cap 2 { print(`{i}`) } }
+fn via_if(b: bool) { if b { sleep(1) } }
+fn via_for() { for i in 0..1 { let _ = (1 + sleep(1)) } }
+fn via_lambda() { let f = () => sleep(1) }
+fn pure_fn(x: int): int { return x + 1 }
+fn rec(n: int): int { if n <= 0 { return 0 } return rec(n - 1) }
+fn calls_rec() { let _ = rec(5) }
+fn calls_pure() { let _ = pure_fn(5) }

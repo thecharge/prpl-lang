@@ -30,17 +30,7 @@ fn task_14_4_build_enforces_taint_laundering_secrets_and_no_sk_false_positives()
     let taint_file = dir.path().join("taint.prpl");
     fs::write(
         &taint_file,
-        r"use `std/http`
-use `std/db`
-use `std/html`
-fn helper(v: text): text {
-    let wrapped = [v]
-    return html.escape(wrapped[0])
-}
-let raw = http.get(`https://example.test`) or ``
-let q = helper(raw)
-db.query(q)
-",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-cli/wave_a_security_regressions_task_14_4_build_enforces_taint_laundering_secret.prpl")),
     )
     .expect("write taint.prpl");
     let out = Command::new(prpl_bin())
@@ -94,16 +84,10 @@ db.query(q)
 
 #[test]
 fn task_14_5_opt_inlining_preserves_side_effects_and_fuses_takes() {
-    let src = r"
-fn tick(): int {
-    print(1)
-    return 5
-}
-fn sq(x: int): int {
-    return x * x
-}
-print(sq(tick()))
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/wave_a_security_regressions_task_14_5_opt_inlining_preserves_side_effects_an.prpl"
+    ));
     let parsed = parse(src, "opt.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "opt.prpl");
@@ -387,21 +371,7 @@ fn task_14_10_vm_sandbox_confines_fs_and_blocks_host_env() {
     let prog = dir.path().join("sandbox_test.prpl");
     fs::write(
         &prog,
-        r"
-let ok = read(`local.txt`) or exit `ERR_LOCAL`
-let ok_txt = ok as text or `ERR_CAST`
-let esc = read(`/etc/passwd`)
-if esc is IoError {
-    print(`BLOCKED_ABS`)
-}
-let trav = read(`../outside.txt`)
-if trav is IoError {
-    print(`BLOCKED_TRAV`)
-}
-let secret = env(`PRPL_TEST_SANDBOX_SECRET`) or `BLOCKED_ENV`
-print(ok_txt)
-print(secret)
-",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-cli/wave_a_security_regressions_task_14_10_vm_sandbox_confines_fs_and_blocks_hos.prpl")),
     )
     .expect("write sandbox_test.prpl");
     let out = Command::new(prpl_bin())

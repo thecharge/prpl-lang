@@ -1,0 +1,13 @@
+
+fn twice(x: int): int {
+    return x * 2 + 1
+}
+fn target(n: int): int {
+    let base = twice(n) + 0
+    if 10 > 5 {
+        return base * 1 + (20 + 22)
+    } else {
+        return 999
+    }
+}
+print(target(3))

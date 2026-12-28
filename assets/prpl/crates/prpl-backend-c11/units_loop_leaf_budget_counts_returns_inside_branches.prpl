@@ -1,0 +1,10 @@
+
+fn weight(x: int): int {
+    let y = x + 1
+    if y == 1 { return 3 }
+    if y == 2 { return 5 }
+    if y == 3 { return 8 }
+    if y == 4 { return 13 }
+    if y == 5 { return 21 }
+    return y
+}

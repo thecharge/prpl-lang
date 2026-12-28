@@ -1,0 +1,5 @@
+let xs = [1]
+defer print(`one`)
+defer print(`two`)
+print(xs[2])
+defer print(`unreachable`)

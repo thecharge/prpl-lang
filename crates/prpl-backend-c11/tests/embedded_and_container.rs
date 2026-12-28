@@ -12,18 +12,10 @@ use tempfile::tempdir;
 
 #[test]
 fn embedded_arm_cortex_m_and_riscv32_have_zero_os_syscalls() {
-    let src = r"
-fn step(x: int): int {
-    return x + 1
-}
-let items = [10, 20, 30]
-let mut total = 0
-for x in items {
-    total += step(x)
-}
-assert(total == 63, `embedded sum`)
-print(`v={total}`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/embedded_and_container_embedded_arm_cortex_m_and_riscv32_have_zero_os_s.prpl"
+    ));
     let parsed = parse(src, "mcu.prpl");
     let checked = check_program(&parsed.program, "mcu.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -266,13 +258,10 @@ fn task_15_1_embedded_realloc_repeat_run_and_fault_trap() {
 
 #[test]
 fn rootless_container_bundle_enforces_uid_10001_readonly_and_runs_static_binary() {
-    let src = r"
-let mut s = 0
-for i in 1..11 {
-    s += i
-}
-print(`container_sum={s}`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/embedded_and_container_rootless_container_bundle_enforces_uid_10001_rea.prpl"
+    ));
     let parsed = parse(src, "svc.prpl");
     let checked = check_program(&parsed.program, "svc.prpl");
     let pir = lower_program(&parsed.program, &checked);

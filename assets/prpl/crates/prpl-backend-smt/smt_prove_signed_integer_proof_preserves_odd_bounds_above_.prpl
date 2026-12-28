@@ -1,0 +1,8 @@
+prove `odd endpoint is reachable` {
+    let x: int(9007199254740993, 9007199254740993) = any()
+    assert(x == 9007199254740993)
+}
+prove `rounded endpoint differs` {
+    let x: int(-9007199254740993, -9007199254740993) = any()
+    assert(x == -9007199254740992)
+}

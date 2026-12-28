@@ -1,0 +1,3 @@
+@allow_unsafe(`local adapter`)
+extern fn sample(n: int): int
+export fn value(): int { return 7 }

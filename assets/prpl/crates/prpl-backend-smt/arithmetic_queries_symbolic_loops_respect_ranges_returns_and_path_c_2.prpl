@@ -1,0 +1,6 @@
+prove `near end` {
+    let n: int(9223372036854775806, 9223372036854775807) = any()
+    let mut x = 0
+    for i in n..9223372036854775807 { x += 1 }
+    assert(x <= 1)
+}

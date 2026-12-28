@@ -1,0 +1,18 @@
+
+use `std/http`
+@decorator
+fn wrap(f: fn(): int): fn(): int { return f }
+@isolate
+@stage(`train`)
+@wrap
+@idempotent
+fn staged(): int { return 1 }
+fn waits_sleep(): int { sleep(1); return 1 }
+fn waits_http(): int { let _ = http.get(`u`); return 1 }
+fn waits_or(): int { return (sleep(1) or 0) + 1 }
+fn waits_unary(): bool { return !(sleep(1) is null) }
+fn waits_as(): int { return (sleep(1) as int) or 0 }
+fn pure_sync(): int { return 1 + 2 }
+let [a, _, ..._] = [1, 2, 3]
+let { k, ..._ } = { k: 1, m: 2 }
+print(a, k)

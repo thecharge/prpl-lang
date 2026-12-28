@@ -1,0 +1,20 @@
+
+/// One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.
+@doc(`README.md`)
+test `readme intro` {
+    print(`intro`)
+}
+
+/// ## Chapter One
+/// First verified chapter.
+@doc(`language/01-one`)
+test `chapter one` {
+    print(`one`)
+}
+
+/// ## Chapter Two
+/// Second verified chapter.
+@doc(`language/02-two`)
+test `chapter two` {
+    print(`two`)
+}

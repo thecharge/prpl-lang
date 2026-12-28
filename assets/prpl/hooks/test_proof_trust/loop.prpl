@@ -1,0 +1,9 @@
+fn s(n: int): int {
+    let mut count = 0
+    for i in 0..n { count += 1 }
+    return count
+}
+prove `count stays below 20` {
+    let n: int(0, 100) = any()
+    assert(s(n) < 20)
+}

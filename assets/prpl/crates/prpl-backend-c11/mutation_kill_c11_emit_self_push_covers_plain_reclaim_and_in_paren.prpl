@@ -1,0 +1,12 @@
+fn run(): list<data> {
+let mut top: list<data> = []
+top = top.push(1)
+top = top.push({ a: 1 })
+for i in 0..3 { top = top.push(i) }
+for i in 0..3 {
+let mut inner: list<data> = []
+inner = inner.push({ a: i })
+}
+return top
+}
+print(run())

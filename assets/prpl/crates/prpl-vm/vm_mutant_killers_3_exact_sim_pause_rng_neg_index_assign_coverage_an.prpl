@@ -1,0 +1,10 @@
+
+use `std/testing`
+fn bump(x: int): int {
+    return x + 1
+}
+let mut arr = [10, 20, 30]
+arr[-1] = 99
+assert(arr[2] == 99 && bump(4) == 5, `neg_idx_and_fn`)
+let td = testing.tempdir()
+print(td)

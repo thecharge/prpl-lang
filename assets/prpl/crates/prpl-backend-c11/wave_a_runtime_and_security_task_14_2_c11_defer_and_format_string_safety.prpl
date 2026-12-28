@@ -1,0 +1,10 @@
+
+fn calc(x: int): float {
+    defer print(`cleanup`)
+    if x < 0 {
+        return 1.5
+    }
+    return 2.5
+}
+print(calc(-3))
+print(calc(4))

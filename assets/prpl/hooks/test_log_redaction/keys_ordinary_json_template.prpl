@@ -1,0 +1,6 @@
+use `std/log`
+use `std/json`
+let marker = `private-fixture`
+let item = { __FIELDS__ }
+let _ = log.warn(`nested`, { outer: [[item], [item]], password: item })
+print(json.format(item))

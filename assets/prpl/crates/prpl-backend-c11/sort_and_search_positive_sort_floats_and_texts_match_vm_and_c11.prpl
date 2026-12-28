@@ -1,0 +1,15 @@
+
+use `std/sort`
+let fs = [3.5, -2.25, 0.0, 100.5, -2.25, 1.0]
+print(sort.radix(fs))
+print(sort.argsort(fs))
+print(sort.nth(fs, 2))
+print(sort.topk(fs, 2))
+print(sort.is_sorted(fs))
+print(sort.is_sorted(sort.radix(fs)))
+let ts = [`pear`, `apple`, `banana`, `apple`]
+print(sort.stable(ts))
+print(sort.unstable(ts))
+print(sort.argsort(ts))
+print(sort.is_sorted(ts))
+print(sort.is_sorted(sort.stable(ts)))

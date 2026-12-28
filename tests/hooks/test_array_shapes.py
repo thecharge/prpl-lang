@@ -15,6 +15,8 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
+
 
 CLI = Path(sys.argv.pop(1)).resolve()
 FIXTURE = Path("tests/language/array_shapes.prpl").read_text()
@@ -554,7 +556,7 @@ class Arrays(unittest.TestCase):
                         self.assertLessEqual(abs(Fraction(value) - exact), Fraction(budget))
 
     def test_bad_constructor_then_recover(self):
-        start = "use `std/array` as num\nuse `std/math`\nlet a = num.array([1,2])\n"
+        start = asset_text("hooks/test_array_shapes/bad_constructor_header.prpl")
         for expression in [
             "num.arange(1,2,0)",
             "num.arange(-9223372036854775807,9223372036854775807,1)",
@@ -578,7 +580,7 @@ class Arrays(unittest.TestCase):
 
     def test_numeric_views(self):
         self.verify(VIEWS, view_results())
-        self.verify("use `std/array` as num\nlet a = num.array([[],[]])\nprint(a.shape, num.values(a))\n",
+        self.verify(asset_text("hooks/test_array_shapes/empty_2d_view.prpl"),
                     "[2, 0] []\n")
 
     def test_view_checks_precede_writes(self):
@@ -622,6 +624,7 @@ class Arrays(unittest.TestCase):
             self.assertIn("E015", result.stderr)
             self.assertIn("std/array", result.stderr)
             self.assertFalse(obj.exists())
+        gpu_template = asset_text("hooks/test_array_shapes/gpu_reject_template.prpl")
         for expr in ["num.array([x]).offset", "num.default_rng(x).seed",
                      "num.add(num.array([x]),1).offset",
                      "num.subtract(num.array([x]),1).offset",
@@ -668,7 +671,7 @@ class Arrays(unittest.TestCase):
                      "num.words({seed: x}, 0, 1)[0]", "int(num.uniform({seed: x}, 0, 1)[0])",
                      "int(num.normal({seed: x}, 0, 1)[0])"]:
             with self.subTest(expr=expr):
-                self.source.write_text("use `std/array` as num\n@gpu\nfn bad(x: int): int { return " + expr + " }\n")
+                self.source.write_text(gpu_template.replace("__EXPR__", expr))
                 result = self.invoke(CLI, "check", "--level", "3", self.source)
                 self.assertIn("E022", result.stderr)
 
@@ -680,9 +683,9 @@ class Arrays(unittest.TestCase):
             ("let x: int[18446744073709551616] = []", "E001", "too large"),
             ("fn f(x: int[N]): int[N] { return [1,2] }", "E005", "requires N"),
             ("let mut x: int[2] = [1,2]\nx = [1]", "E005", "Axis 0"),
-            ("let x: int[2] = [1,2]\nlet y: float[2] = [1.0,2.0]\nprint(x+y)",
+            (asset_text("hooks/test_array_shapes/mixed_numeric_type.prpl"),
              "E005", "common numeric type"),
-            ("let x: float<m>[1] = [1.0<m>]\nlet y: float<s>[1] = [1.0<s>]\nprint(x+y)",
+            (asset_text("hooks/test_array_shapes/mixed_units.prpl"),
              "E012", "physical units"),
         ]:
             with self.subTest(source=source):
@@ -691,12 +694,10 @@ class Arrays(unittest.TestCase):
                 self.assertEqual(result.returncode, 3, result.stderr)
                 self.assertIn(code, result.stderr)
                 self.assertIn(reason, result.stderr)
-        self.verify("let a: int[N] = [1,2]\nlet b: int[0x2] = a\nprint(b+a)\n", "[2, 4]\n")
+        self.verify(asset_text("hooks/test_array_shapes/hex_bound_recover.prpl"), "[2, 4]\n")
 
     def test_dynamic_faults(self):
-        dynamic = ("fn pair(x: int[N], y: int[N]): int { return 7 }\n"
-                   "let xs: int[] = [1,2]\nlet ys: int[] = [3]\n"
-                   "let x: int[N] = xs\nlet y: int[N] = ys\nprint(pair(x,y))\n")
+        dynamic = asset_text("hooks/test_array_shapes/dynamic_shape_pair.prpl")
         for source, code, line in [
             ("let xs: int[] = [1,2]\nlet x: int[3] = xs\n", "F009", 2),
             (dynamic, "F009", 1),

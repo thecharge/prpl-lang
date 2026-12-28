@@ -1,0 +1,6 @@
+use `std/testing`
+test `invoice` {
+    testing.snapshot(`first\nsecond`, `lines`)
+    testing.snapshot({ price: 42, items: [`α`, `β`] }, `values`)
+}
+test `commit` { assert(false) }

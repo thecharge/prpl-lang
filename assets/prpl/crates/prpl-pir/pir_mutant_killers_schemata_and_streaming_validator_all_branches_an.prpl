@@ -1,0 +1,12 @@
+
+fn f(x: int): int { return x }
+fn m(xs: int[]): int {
+    mem.limit(64, () => {
+        let a = -(1 + 2)
+        let b = f(3 + 4)
+        let c = xs[5 - 1]
+        let d = (6 + 7) or (8 - 9)
+        let _ = a + b + c + d
+    })
+    return 0
+}

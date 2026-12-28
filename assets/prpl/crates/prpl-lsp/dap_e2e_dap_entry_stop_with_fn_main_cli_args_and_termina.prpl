@@ -1,0 +1,5 @@
+fn main(args: text[]): int {
+    let greeting = `hello`
+    print(`{greeting} {args[0]}`)
+    return 0
+}

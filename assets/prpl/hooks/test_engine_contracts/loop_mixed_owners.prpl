@@ -1,0 +1,20 @@
+use `std/map`
+let mut s = `v`
+let mut xs: int[] = []
+let mut m = map.new()
+let mut total = 2d
+let mut n = 0
+for n < 3 {
+    s += `x`
+    xs = xs.push(n)
+    m = map.set(m, `k{n}`, n)
+    total += 4
+    n += 1
+}
+for i in [3, 4] {
+    s += `z`
+    xs = xs.push(i)
+    m = map.set(m, `k{i}`, i)
+    total -= 1
+}
+print(s, xs, map.len(m), map.get(m, `k4`), total)

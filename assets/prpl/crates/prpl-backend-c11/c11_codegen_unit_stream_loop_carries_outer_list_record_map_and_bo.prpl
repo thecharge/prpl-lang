@@ -1,0 +1,12 @@
+
+use `std/board`
+let mut xs = [0]
+let mut rec = { a: `` }
+let mut b: Board<text> = board.open()
+for line in read_lines(`items.txt`) {
+    xs = [1, 2]
+    rec = { a: line }
+    b = board.open()
+}
+print(len(xs))
+print(rec.a)

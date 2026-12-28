@@ -1,0 +1,6 @@
+use `west` as a
+use `west` as again
+use `east` as b
+let first: a.Row = { amount: 2 }
+let second: b.Row = { amount: 4 }
+print(a.count(first), again.base, b.count(second))

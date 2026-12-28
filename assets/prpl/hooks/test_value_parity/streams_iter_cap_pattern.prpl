@@ -1,0 +1,6 @@
+let mut total = 0
+for [a, b] in [[1,2], [3,4]] {
+    total += a + b
+}
+print(total)
+print(for {x,y} in [{x:2,y:3}, {x:4,y:5}] cap 2 { yield x + y })

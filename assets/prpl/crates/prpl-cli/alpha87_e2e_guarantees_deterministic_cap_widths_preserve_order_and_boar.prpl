@@ -1,0 +1,24 @@
+
+use `std/board`
+
+let xs = for i in 0..32 { yield i }
+let r1 = for x in xs cap 1 { yield x * x }
+let r2 = for x in xs cap 2 { yield x * x }
+let r4 = for x in xs cap 4 { yield x * x }
+let r8 = for x in xs cap 8 { yield x * x }
+assert(r1 == r2, `cap 1 == cap 2`)
+assert(r2 == r4, `cap 2 == cap 4`)
+assert(r4 == r8, `cap 4 == cap 8`)
+assert(len(r8) == 32, `no lost or duplicated items`)
+
+let mut b: Board<int> = board.open()
+let done = for i in 0..16 cap 4 {
+    board.put(b, `k{i}`, i * 10)
+    yield i
+}
+assert(len(done) == 16, `all board writes completed`)
+let mut sum = 0
+for i in 0..16 {
+    sum = sum + (board.get(b, `k{i}`) or 0)
+}
+print(`{sum}`)

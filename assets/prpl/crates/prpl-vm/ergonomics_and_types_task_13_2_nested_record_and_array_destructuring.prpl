@@ -1,0 +1,13 @@
+
+let some_obj = {
+    key: `val`,
+    another_key: { some_sub_key: 42 },
+    some_key: [1, 2, 3, 4, 5],
+}
+let { key, another_key: { some_sub_key: some_other_name } } = some_obj
+let { some_key: [_, ...tail] } = some_obj
+let [head, ...mid, last] = [10, 20, 30, 40, 50]
+let [a, b = 99] = [7]
+print(`{key}:{some_other_name}`)
+print(tail)
+print(`{head}:{mid}:{last}:{a}:{b}`)

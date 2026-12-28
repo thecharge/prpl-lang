@@ -1,0 +1,20 @@
+fn selected(n: int): int? {
+    if n == 2 { return null }
+    return n
+}
+fn choose(n: int): int {
+    defer print(`return {n}`)
+    let v = selected(n) or return 9
+    return v
+}
+print(choose(2))
+for n in [1, 2, 3] {
+    defer print(`skip {n}`)
+    let v = selected(n) or skip
+    print(v)
+}
+for n in [1, 2, 3] {
+    defer print(`stop {n}`)
+    let v = selected(n) or stop
+    print(v)
+}

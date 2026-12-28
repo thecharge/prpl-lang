@@ -1,0 +1,28 @@
+
+use `std/http`
+
+type CreateUser = { name: text(1, 32), age: int(18, 120) }
+
+@group(`/api/v1`)
+@middleware
+fn v1_guard(req: record): record? {
+    if req.token != `ok` { return http.json(401, { error: `unauthorized` }) }
+    return null
+}
+
+@group(`/api/v1`)
+@validate(CreateUser)
+@post(`/users`)
+fn create_user(req: record): record {
+    return http.json(201, { created: req.body.name })
+}
+
+fn main() {
+    let app = http.app()
+    let bad = app({ method: `POST`, path: `/api/v1/users`, token: `ok`, body: { name: ``, age: 12 } })
+    let good = app({ method: `POST`, path: `/api/v1/users`, token: `ok`, body: { name: `Ada`, age: 36 } })
+    let denied = app({ method: `POST`, path: `/api/v1/users`, token: `no`, body: { name: `Ada`, age: 36 } })
+    print(bad.status, bad.body)
+    print(good.status, good.body)
+    print(denied.status, denied.body)
+}

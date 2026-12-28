@@ -1,0 +1,22 @@
+fn gemm(): int {
+    let n = 8
+    let mut a: int[] = []
+    let mut b: int[] = []
+    let mut c: int[] = []
+    for idx in 0..(n * n) {
+        a = a.push((idx % 5) + 1)
+        b = b.push((idx % 7) + 1)
+        c = c.push(0)
+    }
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                c[i * n + j] = c[i * n + j] + a[i * n + k] * b[k * n + j]
+            }
+        }
+    }
+    let mut total = 0
+    for v in c { total = total + v }
+    return total
+}
+print(gemm())

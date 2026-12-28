@@ -1,0 +1,9 @@
+fn count(n: int): int {
+    let mut x = 0
+    for i in 0..n { x += 1 }
+    return x
+}
+prove `bounded` {
+    let n: int(0, 10) = any()
+    assert(count(n) < 20)
+}

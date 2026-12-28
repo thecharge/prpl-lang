@@ -1,0 +1,10 @@
+fn values(): yield text {
+    for i in 0..3 {
+        let local = `item{i}`
+        defer print(`closed {local}`)
+        yield local
+    }
+}
+let src = values()
+print(collect(take(src,1)))
+print(collect(src))

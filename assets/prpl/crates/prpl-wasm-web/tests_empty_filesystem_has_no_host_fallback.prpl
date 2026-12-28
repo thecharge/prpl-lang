@@ -1,0 +1,5 @@
+use `std/fs`
+print(is_err(read(`Cargo.toml`)), fs.exists(`Cargo.toml`), fs.is_dir(`src`))
+write(`out/sample.txt`, `hello`) or exit `write`
+print(fs.exists(`out`), fs.is_file(`out/sample.txt`), fs.file_size(`out/sample.txt`))
+print(fs.file_size(`missing.txt`), len(fs.walk(`out`, `*.txt`)))

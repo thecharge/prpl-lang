@@ -1,0 +1,14 @@
+
+fn add_positive(a: int, b: int): int {
+    if a > 10 {
+        return a + b
+    }
+    return b
+}
+
+test `add_positive handles above, at, and below threshold` {
+    assert(add_positive(12, 3) == 15, `above`)
+    assert(add_positive(11, 3) == 14, `just_above`)
+    assert(add_positive(10, 4) == 4, `at_threshold`)
+    assert(add_positive(5, 4) == 4, `below`)
+}

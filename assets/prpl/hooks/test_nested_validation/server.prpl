@@ -1,0 +1,18 @@
+use `std/http`
+
+type Small = int(0,9)
+type U = SCHEMA
+
+@validate(U)
+@post(`/tags`)
+fn submit(req: record): record {
+    print(`accepted`)
+    return http.json(201, { saved: true })
+}
+
+fn main(args: text[]) {
+    let port = args.get(0) or exit `missing port`
+    let count = int(args.get(1) or `0`)
+    let served = http.serve(`127.0.0.1:{port}`, http.app(), count, { stream_json: true }) or exit `failed`
+    print(served)
+}

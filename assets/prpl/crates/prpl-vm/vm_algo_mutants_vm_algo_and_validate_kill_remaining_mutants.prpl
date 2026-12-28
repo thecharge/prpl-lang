@@ -1,0 +1,14 @@
+
+use `std/sort`
+use `std/search`
+
+let fl = read(`floats.json`) as float[] or []
+assert(sort.radix(fl) == [1.5, 2.5, 3.5], `FloatList radix`)
+
+let js_s = read(`str.json`) as text or ``
+assert(js_s == `hello`, `json string decodes to text`)
+let js_o = read(`obj.json`) as text or ``
+assert(js_o == `\{"a":1}`, `json object stays raw text`)
+let ym_s = read(`str.yaml`) as text or ``
+assert(ym_s == `"hello"`, `yaml string stays raw text`)
+print(`mut_ok`)

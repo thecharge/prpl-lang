@@ -1,0 +1,7 @@
+fn none(): yield int {
+    print(`empty`)
+    for i in 2..2 { yield i }
+}
+let s = none()
+print(collect(s))
+print(collect(s))

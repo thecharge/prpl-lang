@@ -1,0 +1,9 @@
+
+let mut total: decimal = 0.00d
+let mut last = ``
+for line in read_lines(`items.txt`) {
+    total = total + 1.25d
+    last = line
+}
+print(total)
+print(last)

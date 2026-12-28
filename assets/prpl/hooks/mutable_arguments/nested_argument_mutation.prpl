@@ -1,0 +1,20 @@
+fn bump(mut n: int): int {
+    n += 1
+    return n
+}
+fn add(mut n: int, b: int) { n += b }
+fn late(b: int, mut n: int) { n += b }
+fn display(a: int, b: int) { print(a, b) }
+let mut n = 1
+add(n, bump(n))
+print(n)
+n = 1
+add(mut n, bump(mut n))
+print(n)
+n = 1
+late(bump(n), n)
+print(n)
+n = 1
+display(n, bump(n))
+print(n)
+print(bump(n), bump(n), n)

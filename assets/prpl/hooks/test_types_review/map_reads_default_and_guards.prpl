@@ -1,0 +1,5 @@
+print((map.get(m, `ok`) or 0) + 1)
+print((map.get(m, `missing`) or 2) + 1)
+let n = map.get(m, `ok`)
+if n != null { print(n + 1) }
+print(map.get(m, `missing`) == null)

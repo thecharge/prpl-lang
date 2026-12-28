@@ -1,0 +1,6 @@
+print(regex.replace(`é+|🤖`, `🫐éé🍉🤖ß`, `X`))
+print(regex.split(`[é🤖]+`, `🫐éé🍉🤖ß`))
+print(regex.replace(``, `é🤖`, `!`))
+print(regex.split(``, `é🤖`))
+print(regex.find_all(`a*`, `é🤖`))
+print(regex.find_all(`b|abc`, `abcb`))

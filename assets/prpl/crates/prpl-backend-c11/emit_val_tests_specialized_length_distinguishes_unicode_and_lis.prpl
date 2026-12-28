@@ -1,0 +1,5 @@
+
+fn chars(s: text): int { return len(s) }
+fn count(xs: int[]): int { return len(xs) }
+fn filled(n: int): int { return len(fill(n, 1)) }
+print(chars(`éλ`), count([3, 5, 7]), filled(4))

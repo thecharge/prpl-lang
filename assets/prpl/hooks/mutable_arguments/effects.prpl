@@ -1,0 +1,14 @@
+fn mark(n: int): int {
+    print(n)
+    return n + 1
+}
+fn add(mut n: int, step: int = mark(n), extra: int? = mark(step)) {
+    n += step + (extra or 0)
+}
+let mut n = 1
+add(n)
+print(n)
+add(mut n, 4, null)
+print(n)
+add(n, mark(2), mark(3))
+print(n)

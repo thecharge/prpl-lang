@@ -40,46 +40,10 @@ fn run_vm_and_native(source: &str) -> (String, String) {
 
 #[test]
 fn http_decorators_middleware_params_sse_stream_vm_c11_parity() {
-    let source = r"
-use `std/http`
-
-@middleware(`/api/**`)
-fn require_token(req: record): record? {
-    if req.token != `ok` {
-        return http.json(401, { error: `unauthorized` })
-    }
-    return null
-}
-
-@get(`/api/users/:id`)
-fn get_user(req: record): record {
-    return http.json(200, { id: req.params.id })
-}
-
-@sse(`/events`)
-fn events(req: record): record {
-    return http.sse([{ event: `tick`, data: `1` }])
-}
-
-@stream(`/chunks`)
-fn chunks(req: record): record {
-    return http.stream([`a`, `b`], `text/plain`)
-}
-
-fn main() {
-    let app = http.app()
-    let denied = app({ method: `GET`, path: `/api/users/42`, token: `no` })
-    let ok = app({ method: `GET`, path: `/api/users/42`, token: `ok` })
-    let ev = app({ method: `GET`, path: `/events`, token: `` })
-    let st = app({ method: `GET`, path: `/chunks`, token: `` })
-    let miss = app({ method: `GET`, path: `/missing`, token: `` })
-    print(denied.status, denied.body)
-    print(ok.status, ok.body)
-    print(ev.status, ev.content_type)
-    print(st.status, st.content_type)
-    print(miss.status, miss.body)
-}
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/http_ergonomics_e2e_http_decorators_middleware_params_sse_stream_vm_.prpl"
+    ));
     let (vm_out, native_out) = run_vm_and_native(source);
     let expected = concat!(
         "401 {\"error\":\"unauthorized\"}\n",
@@ -94,35 +58,10 @@ fn main() {
 
 #[test]
 fn http_group_validate_and_auto_otel_span_vm_c11_parity() {
-    let source = r"
-use `std/http`
-
-type CreateUser = { name: text(1, 32), age: int(18, 120) }
-
-@group(`/api/v1`)
-@middleware
-fn v1_guard(req: record): record? {
-    if req.token != `ok` { return http.json(401, { error: `unauthorized` }) }
-    return null
-}
-
-@group(`/api/v1`)
-@validate(CreateUser)
-@post(`/users`)
-fn create_user(req: record): record {
-    return http.json(201, { created: req.body.name })
-}
-
-fn main() {
-    let app = http.app()
-    let bad = app({ method: `POST`, path: `/api/v1/users`, token: `ok`, body: { name: ``, age: 12 } })
-    let good = app({ method: `POST`, path: `/api/v1/users`, token: `ok`, body: { name: `Ada`, age: 36 } })
-    let denied = app({ method: `POST`, path: `/api/v1/users`, token: `no`, body: { name: `Ada`, age: 36 } })
-    print(bad.status, bad.body)
-    print(good.status, good.body)
-    print(denied.status, denied.body)
-}
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/http_ergonomics_e2e_http_group_validate_and_auto_otel_span_vm_c11_pa.prpl"
+    ));
     let (vm_out, native_out) = run_vm_and_native(source);
     let expected = concat!(
         "400 {\"error\":\"invalid request body\"}\n",
@@ -135,51 +74,10 @@ fn main() {
 
 #[test]
 fn middleware_order_and_method_mismatch() {
-    let source = r"
-use `std/http`
-
-@middleware
-fn first(req: record): record? {
-    print(`first`)
-    return null
-}
-
-@group(`/v1`)
-@middleware
-fn second(req: record): record? {
-    print(`second`)
-    if req.block { return http.json(403, {}) }
-    return null
-}
-
-@middleware
-fn third(req: record): record? {
-    print(`third`)
-    return null
-}
-
-@post(`/v1/items/:int`)
-fn add(req: record): record { return http.json(201, {}) }
-
-@get(`/v1/items/:int`)
-fn read(req: record): record {
-    print(`handler`)
-    return http.json(200, {})
-}
-
-@get(`/v10`)
-fn sibling(req: record): record { return http.json(202, {}) }
-
-fn main() {
-    let app = http.app()
-    print(app({ method: `GET`, path: `/v1/items/3`, block: false }).status)
-    print(app({ method: `GET`, path: `/v1/items/3`, block: true }).status)
-    print(app({ method: `GET`, path: `/v10`, block: true }).status)
-    print(app({ method: `GET`, path: `/v1/items/x`, block: false }).status)
-    let wrong = app({ method: `PUT`, path: `/v1/items/3`, block: false })
-    print(wrong.status, wrong.headers.allow)
-}
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-c11/http_ergonomics_e2e_middleware_order_and_method_mismatch.prpl"
+    ));
     let (vm, native) = run_vm_and_native(source);
     let expected = concat!(
         "first\nsecond\nthird\nhandler\n200\n",

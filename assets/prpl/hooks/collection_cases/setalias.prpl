@@ -1,0 +1,13 @@
+use `std/set`
+let mut s = set.new()
+for i in 0..18 { s = set.add(s, i % 9) }
+let before = s
+let nested = { state: s }
+let saved = [s]
+let old = (k: int) => set.has(s, k)
+s = set.add(s, 9)
+s = set.add(s, 0)
+print(s, before, nested.state, saved[0], old(9))
+let others = set.from_list([3,3,7,10])
+print(set.union(s, others), set.intersection(s, others), set.difference(s, others))
+print(set.remove(s, 8), set.has(s, 8), set.len(before))

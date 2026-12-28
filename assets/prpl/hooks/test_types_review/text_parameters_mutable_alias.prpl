@@ -1,0 +1,4 @@
+type Label = text(1, 2)
+fn change(mut t: text) { t = `long` }
+let mut x: Label = `x`
+change(mut x)

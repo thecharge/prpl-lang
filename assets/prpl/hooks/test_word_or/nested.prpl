@@ -1,0 +1,13 @@
+fn nested() {
+    defer print(`outer`)
+    for i in 0..2 {
+        defer print(`outer {i}`)
+        for j in 0..2 {
+            defer print(`inner {j}`)
+            if j == 0 { skip }
+            stop
+        }
+        print(i)
+    }
+}
+nested()

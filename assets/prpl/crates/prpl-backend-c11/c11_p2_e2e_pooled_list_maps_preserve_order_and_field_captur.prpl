@@ -1,0 +1,9 @@
+
+type Inputs = { rows: int[], scale: int }
+fn scale(x: int, n: int): int { return x * n }
+let data: Inputs = { rows: [3, 5, 2, 1, 8, 7], scale: 4 }
+for iteration in 0..24 {
+    let mapped = for row in data.rows cap 4 { yield scale(row, data.scale) }
+    let incremented = for row in mapped cap 3 { yield row + iteration }
+    print(incremented)
+}

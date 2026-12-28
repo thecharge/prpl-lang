@@ -1,0 +1,4 @@
+type Node = { port: int(1, 65535, `choose a port`), next?: Node }
+let base = { port: 1, next: { port: PORT_VAL } }
+let root: Node = { ...base }
+print(root.next.port)

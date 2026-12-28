@@ -15,14 +15,10 @@ fn accepts(src: &str) -> bool {
 
 #[test]
 fn generic_callers_report_each_return_error_once_in_source_order() {
-    let input = r"fn bad<T, B>(a: T, _: B): T {
-    if true { return null }
-    return false
-}
-fn caller<T>(n: T): T {
-    let a = bad(n, 1)
-    return bad(n, 1)
-}";
+    let input = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/record_params_generic_callers_report_each_return_error_once_in.prpl"
+    ));
     let parsed = parse(input, "types.prpl");
     assert!(parsed.diags.is_empty());
     let errors = check_soundness_passes(&parsed.program, "types.prpl");
@@ -65,12 +61,10 @@ let r: Route<text,int> = { path: `/ping`, payload: 200 }
 
 #[test]
 fn nested_fields_and_parameter_identity() {
-    let prefix = r"type Box<T> = { data: T }
-type Bag<U> = { items: Box<U>[] }
-type Tag<T> = { code: int }
-let box: Box<text> = { data: `ok` }
-let t: Tag<int> = { code: 10 }
-";
+    let prefix = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/record_params_nested_fields_and_parameter_identity.prpl"
+    ));
     assert!(accepts(&format!(
         "{prefix}let bag: Bag<text> = {{items: [box]}}"
     )));

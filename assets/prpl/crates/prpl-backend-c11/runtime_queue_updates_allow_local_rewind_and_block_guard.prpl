@@ -1,0 +1,5 @@
+use `std/queue`
+fn work(r: Ring<int>) {
+    queue.push(r, 4)
+    queue.pop(r)
+}

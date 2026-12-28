@@ -1,0 +1,19 @@
+
+@bound(2)
+prove `closed literal endpoint` {
+    let mut count = 0
+    for i in 9223372036854775806..=9223372036854775807 { count += 1 }
+    assert(count == 2)
+}
+@bound(3)
+prove `closed symbolic endpoint` {
+    let lo: int(9223372036854775805, 9223372036854775807) = any()
+    let mut count = 0
+    for i in lo..=9223372036854775807 { count += 1 }
+    assert(count == 9223372036854775807 - lo + 1)
+}
+@bound(2)
+prove `false on final iteration` {
+    let hi: int(9223372036854775806, 9223372036854775807) = any()
+    for i in 9223372036854775806..=hi { assert(i != 9223372036854775807) }
+}

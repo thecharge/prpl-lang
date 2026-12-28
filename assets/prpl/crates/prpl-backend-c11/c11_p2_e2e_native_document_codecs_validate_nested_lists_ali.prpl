@@ -1,0 +1,21 @@
+use `std/data`
+type Reading = { count: int, label: text = `untitled` }
+type Batch = { rows: Reading[] }
+type Message = { text: text }
+type Payload = Reading | Message
+let input = read(`good.json`) or exit `read`
+let doc = data.parse(input, `json`) or exit `decode`
+let batches = doc as Batch[] or exit `validate`
+print(`{batches[0].rows[0].label}={batches[0].rows[0].count}`)
+let encoded = data.format(batches[0].rows[0].count, `json`) or exit `encode`
+print(encoded)
+let bad = read(`bad.json`) or exit `read`
+let quoted = read(`quoted.json`) or exit `read`
+let quoted_doc = data.parse(quoted, `json`) or exit `decode`
+let quoted_result = quoted_doc as Batch[]
+if quoted_result is ValidationError { print(`quoted {quoted_result.path}`) }
+let invalid = data.parse(bad, `json`) or exit `decode`
+let result = invalid as Batch[]
+if result is ValidationError { print(result.path) }
+let miss = [{ unknown: true }] as Payload[]
+if miss is ValidationError { print(`{miss.path}: {miss.message}`) }

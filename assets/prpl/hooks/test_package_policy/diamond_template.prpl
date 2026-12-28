@@ -1,0 +1,4 @@
+use `__ONE__` as a
+use `__TWO__` as b
+print(a.value())
+print(b.value())

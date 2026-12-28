@@ -1,0 +1,11 @@
+
+let limit = 9223372036854775807
+let mut visits = 0
+for i in limit - 1..=limit {
+    visits += 1
+    if visits > 2 { stop }
+    if i == limit { skip }
+    print(i)
+}
+for i in limit..=limit - 1 { print(i) }
+print(visits)

@@ -304,35 +304,19 @@ fn bit_patterns_refine_integer_constants_and_faults() {
 fn z3_translation_validation_proves_prpl_opt_passes_refine_pir_across_all_i64() {
     // 1. Leaf inlining + constant folding + algebraic identities (+ 0, * 1) + dead branch pruning
     assert_pir_opt_refines_z3(
-        r"
-fn twice(x: int): int {
-    return x * 2 + 1
-}
-fn target(n: int): int {
-    let base = twice(n) + 0
-    if 10 > 5 {
-        return base * 1 + (20 + 22)
-    } else {
-        return 999
-    }
-}
-print(target(3))
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-opt/translation_validation_z3_z3_translation_validation_proves_prpl_opt_passes.prpl"
+        )),
         "target",
     );
 
     // 2. Overflowing constant expression MUST NOT fold away F002; optimizer preserves exact trap
     assert_pir_opt_refines_z3(
-        r"
-fn overflow_guard(x: int): int {
-    if false {
-        return 0
-    } else {
-        return x + (9223372036854775807 + 1)
-    }
-}
-print(1)
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-opt/translation_validation_z3_target.prpl"
+        )),
         "overflow_guard",
     );
 

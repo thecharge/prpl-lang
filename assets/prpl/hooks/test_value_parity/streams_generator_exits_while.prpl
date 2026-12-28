@@ -1,0 +1,9 @@
+fn values(): yield int {
+    let mut i = 0
+    for i < 3 {
+        defer print(`end {i}`)
+        i += 1
+        yield i
+    }
+}
+print(collect(values()))

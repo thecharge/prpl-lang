@@ -1,0 +1,9 @@
+fn grade(s: int): text {
+    if s >= 50 {
+        return `pass`
+    }
+    return `fail`
+}
+test `ok` {
+    assert(grade(80) == `pass`)
+}

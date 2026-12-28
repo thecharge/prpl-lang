@@ -17,31 +17,10 @@ use std::path::PathBuf;
 
 #[test]
 fn ssa_lowering_verifier_layouts_and_inline_snapshot() {
-    let src = r"
-@pack
-type Header = {
-    flag: bool
-    id: int
-}
-
-type Padded = {
-    flag: bool
-    id: int
-}
-
-fn compute(x: int): int {
-    defer print(`done`)
-    let mut acc = 0
-    for i in 0..x {
-        if i > 2 {
-            acc += i
-        }
-    }
-    return acc
-}
-
-print(compute(5))
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_all_ssa_lowering_verifier_layouts_and_inline_snapsho.prpl"
+    ));
     let parsed = parse(src, "snap.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "snap.prpl");
@@ -193,13 +172,10 @@ fn parallel_work(): void {
 
 #[test]
 fn streaming_validator_zero_extra_allocations_and_field_paths() {
-    let src = r"
-type Person = {
-    name: text(1, 20)
-    age: int(0, 150)
-    city: text = `unknown`
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_all_streaming_validator_zero_extra_allocations_and_f.prpl"
+    ));
     let parsed = parse(src, "p.prpl");
     let checked = check_program(&parsed.program, "p.prpl");
     let schema = &checked.records["Person"];
@@ -224,14 +200,10 @@ type Person = {
 
 #[test]
 fn mutant_schemata_and_otel_pass_tracer() {
-    let src = "
-fn calc(a: int, b: int): int {
-    if a == b {
-        return a + b
-    }
-    return a - b
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_all_mutant_schemata_and_otel_pass_tracer.prpl"
+    ));
     let mut tracer = PassTracer::default();
     let parsed = tracer.trace("prpl.parse", || parse(src, "m.prpl"));
     let checked = tracer.trace("prpl.check", || check_program(&parsed.program, "m.prpl"));
@@ -255,21 +227,10 @@ fn calc(a: int, b: int): int {
 
 #[test]
 fn mutant_schemata_rich_traversal_and_operator_pairs() {
-    let rich = "
-fn rich(n: int): int {
-    let mut s = 0
-    for i in 0..n {
-        if i != 1 && i <= 5 {
-            s += i * 2
-        }
-    }
-    let mut k = 0
-    for k < 2 {
-        k += 1
-    }
-    return -s
-}
-";
+    let rich = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_all_mutant_schemata_rich_traversal_and_operator_pair.prpl"
+    ));
     let rp = parse(rich, "r.prpl");
     let rc = check_program(&rp.program, "r.prpl");
     let rpir = lower_program(&rp.program, &rc);
@@ -292,60 +253,10 @@ fn rich(n: int): int {
 
 #[test]
 fn task_6_2_exhaustive_level1_to_3_pir_and_ssa_lowering() {
-    let src = r"
-use `std/math`
-use `std/json`
-use `std/http`
-
-enum Choice {
-    None
-    Some(int)
-}
-
-type Boxed = {
-    x: int
-}
-
-fn add(a: int, b: int): int {
-    return a + b
-}
-
-fn overload_fn(x: int): int { return x }
-fn overload_fn(x: text): text { return x }
-
-fn handle_all(c: Choice, xs: int[]): int {
-    if c is Choice.Some(v) {
-        let msg = `got {v}`
-        let _ = msg
-    } else if c is null {
-        return 0
-    }
-    let dbl = (n: int) => n * 2
-    let piped = 3 |> add(4)
-    let [first, ...rest] = xs
-    let mut ys = [1, 2, 3]
-    ys[0] = first
-    let sl = ys[0:2]
-    let rec = { x: piped }
-    let root = math.sqrt(9.0)
-    let raw = http.get(`https://example.invalid`) or return 0
-    let parsed = json.parse(raw) as Boxed or exit `bad json`
-    for item in ys cap auto {
-        yield item
-    }
-    let _ = dbl
-    let _ = rest
-    let _ = sl
-    let _ = rec
-    let _ = root
-    let _ = parsed
-    return 1
-}
-
-prove `nonneg` {
-    assert(1 + 1 == 2)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_all_task_6_2_exhaustive_level1_to_3_pir_and_ssa_lowe.prpl"
+    ));
     let parsed = parse(src, "task62.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = check_program(&parsed.program, "task62.prpl");

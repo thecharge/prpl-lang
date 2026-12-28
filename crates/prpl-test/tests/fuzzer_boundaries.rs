@@ -3,12 +3,10 @@ use prpl_test::run_type_fuzzer;
 
 #[test]
 fn type_fuzzer_builds_arrays_with_shared_symbolic_lengths_and_fixed_rows() {
-    let source = "fn verify(x: int[2,N], y: int[N]): int {
-        assert(len(x) == 2, `rows`)
-        assert(len(x[0]) == len(y), `shared`)
-        assert(len(y) != 2, `hit`)
-        return 0
-    }";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-test/fuzzer_boundaries_type_fuzzer_builds_arrays_with_shared_symbolic_l.prpl"
+    ));
     let failures = run_type_fuzzer("axes.prpl", source, 9, 3);
     assert_eq!(failures.len(), 1);
     assert_eq!(failures[0].iteration, 2);

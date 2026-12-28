@@ -1,0 +1,13 @@
+use `std/set`
+let mut s = [2, 1, 2, 5]
+s = set.add(s, 1)
+print(s)
+s[0] = 5
+s = set.add(s, 2)
+print(s)
+s = s.push(2)
+s = set.add(s, 1)
+print(s)
+s = set.add(s, 3)
+let t = set.add(s, 4)
+print(s, t)

@@ -1,0 +1,6 @@
+type Small = int(0,9)
+type Check = __TARGET__
+let invalid = __BAD__ as Check
+if invalid is ValidationError { print(invalid.path) } else { print(`accepted`) }
+let repaired = __GOOD__ as Check
+if repaired is ValidationError { print(`failed`) } else { print(`ok`) }

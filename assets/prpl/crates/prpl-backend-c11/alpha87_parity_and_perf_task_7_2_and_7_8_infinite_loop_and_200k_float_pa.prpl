@@ -1,0 +1,9 @@
+let mut i = 0
+let mut acc = 0
+for {
+    let tmp = `row-{i % 8}`
+    acc += tmp.len
+    i += 1
+    if i >= 100005 { stop }
+}
+print(i, acc)

@@ -1,0 +1,6 @@
+let result = for i in 0..12 cap CAP {
+    if i == END { stop }
+    if i == 2 { skip }
+    yield i
+}
+print(result)

@@ -1,0 +1,5 @@
+type Entry = { x: int, plus: int, y: { z: int }, items: int[] }
+fn index(): int {
+    print(`index`)
+    return 0
+}

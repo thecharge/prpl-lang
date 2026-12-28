@@ -1,0 +1,9 @@
+
+let cases = [
+    { a: 2, b: 3, want: 5 },
+    { a: 10, b: 20, want: 30 }
+]
+
+test `adds {c.a} + {c.b}` for c in cases {
+    assert(c.a + c.b == c.want, `sum`)
+}

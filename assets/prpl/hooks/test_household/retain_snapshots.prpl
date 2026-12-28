@@ -1,0 +1,18 @@
+@allow_mutation(`retain snapshots and count file windows`)
+fn main() {
+    let mut nums = fill(2, 0)
+    let before = nums
+    let mut names = [``, ``]
+    for chunk in read_chunks(`input.txt`, 1024) or exit `read` {
+        nums[0] += 1
+        if nums[0] == 1 {
+            names[0] = chunk.trim()
+            skip
+        }
+        if chunk.trim() == `end` {
+            names[1] = chunk
+            stop
+        }
+    }
+    print(before, nums, names[0], names[1].trim())
+}

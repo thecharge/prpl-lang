@@ -1,0 +1,6 @@
+use `api` as data
+fn is_idle(p: Phase): bool { return p is Phase.Idle }
+print(data.phase() is Phase.Idle)
+print(is_idle(data.phase()))
+print(data.matches(Phase.Idle))
+print(data.matches(data.Phase.Full))

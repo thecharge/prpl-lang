@@ -1,0 +1,67 @@
+
+// Float broadcasting (+ - * / scalar & list)
+let a = [2.0, 4.0]
+let b = [1.0, 2.0]
+assert(a + b == [3.0, 6.0] && a - b == [1.0, 2.0] && a * b == [2.0, 8.0] && a / b == [2.0, 2.0], `vec_vec`)
+assert(a + 1.0 == [3.0, 5.0] && 10.0 - a == [8.0, 6.0] && a * 2.0 == [4.0, 8.0] && 8.0 / a == [4.0, 2.0], `vec_scalar`)
+
+// Type `is` narrowing checks across every primitive/composite type
+let iv: int = 5
+let fv: float = 1.5
+let tv: text = `hi`
+let bv: bool = true
+let nv: int? = null
+assert(iv is int && !(iv is text) && fv is float && tv is text && bv is bool && nv is null, `is_prims`)
+
+// Compound assignment operators (+=, -=, *=, /=) and index/field mutation
+let mut acc = 10
+acc += 5
+acc -= 3
+acc *= 2
+assert(acc == 24, `compound_assign`)
+let mut flt_acc = 24.0
+flt_acc /= 4.0
+assert(flt_acc == 6.0, `compound_div`)
+let mut arr = [1, 2, 3]
+arr[1] = 20
+let mut rec = { x: 1 }
+rec.x = 9
+assert(arr[1] == 20 && rec.x == 9, `idx_field_assign`)
+
+// Layout `@align` / `@pack` `sizeof` / `offsetof`
+@align(16)
+type Aligned = {
+    a: bool
+    b: int
+}
+@pack
+type Packed = {
+    a: bool
+    b: int
+}
+assert(sizeof(Aligned) == 16 && offsetof(Aligned, `b`) == 8, `aligned_layout`)
+assert(sizeof(Packed) == 9 && offsetof(Packed, `b`) == 1, `packed_layout`)
+
+// Factory `{ ...any() }` with limits & primitive fields
+type Sample = {
+    x: int(10, 20)
+    f: float
+    b: bool
+    t: text(2, 6)
+}
+let s1: Sample = { ...any() }
+let s2: Sample = { ...any(), x: 15 }
+assert(s1.x >= 10 && s1.x <= 20 && s2.x == 15 && len(s1.t) >= 2 && len(s1.t) <= 6, `any_factory`)
+
+// Loop forms: while, range, skip, stop, value loop
+let mut w = 0
+for w < 4 {
+    w += 1
+}
+let vals = for i in 0..5 {
+    if i == 1 { skip }
+    if i == 4 { stop }
+    yield i * 10
+}
+assert(w == 4 && vals == [0, 20, 30], `loops`)
+print(`eval_ok`)

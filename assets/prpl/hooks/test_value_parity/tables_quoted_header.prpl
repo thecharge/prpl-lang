@@ -1,0 +1,4 @@
+type Row = { name: text, id: int }
+let data = read(`input.csv`)
+let rows = data as Row[] or exit `missing data`
+print(rows[0].name, rows[1].name, rows[1].id)

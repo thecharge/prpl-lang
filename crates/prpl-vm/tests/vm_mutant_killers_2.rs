@@ -26,59 +26,10 @@ fn run_ok(src: &str) -> String {
 
 #[test]
 fn methods_all_list_text_int_float_bool_record_attrs_and_methods() {
-    let out = run_ok(
-        r"
-let xs = [3, 1, 2, 1]
-assert(xs.len == 4 && !xs.is_empty && xs.first == 3 && xs.last == 1, `basic`)
-assert(xs.get(0) == 3 && xs.get(-1) == 1 && xs.get(4) == null && xs.get(`x`) == null, `get`)
-assert(xs.slice(1, 3) == [1, 2] && xs.slice(2) == [2, 1] && xs.slice() == xs, `slice`)
-assert(xs.take(2) == [3, 1] && xs.take(0) == [] && xs.take(-1) == [], `take`)
-assert(xs.drop(2) == [2, 1] && xs.drop(0) == xs && xs.drop(-1) == xs, `drop`)
-assert(xs.chunk(2) == [[3, 1], [2, 1]] && xs.chunk(0) == [[3], [1], [2], [1]], `chunk`)
-assert(xs.reverse() == [1, 2, 1, 3] && xs.sort() == [1, 1, 2, 3], `rev_sort`)
-assert(xs.unique() == [3, 1, 2] && [[1, 2], 3].flatten() == [1, 2, 3], `uniq_flat`)
-assert(xs.contains(2) && !xs.contains(9) && xs.index_of(2) == 2 && xs.index_of(9) == -1, `find_idx`)
-assert([1, 2].push(3) == [1, 2, 3] && [1].concat([2, 3]) == [1, 2, 3], `push_concat`)
-assert([1, 2].join(`-`) == `1-2` && [1, 2].sum() == 3 && [1.5, 2].sum() == 3.5, `join_sum`)
-assert([3, 1, 2].min() == 1 && [3, 1, 2].max() == 3 && [].min() == null, `minmax`)
-assert([1.5, 0.5].sort() == [0.5, 1.5] && [`b`, `a`].sort() == [`a`, `b`] && [true, false].sort() == [false, true], `sort_types`)
-let en = [`a`, `b`].enumerate()
-assert(en[0].index == 0 && en[1].value == `b`, `enum`)
-assert([1, 2].zip([`x`, `y`]) == [[1, `x`], [2, `y`]] && [1].zip(9) == [], `zip`)
-assert(xs.find((v) => v == 2) == 2 && xs.find((v) => v == 99) == null, `find`)
-assert([0, 1].some((v) => v) && ![0, null].some((v) => v), `some_truthy`)
-assert([1, 2].every((v) => v > 0) && ![1, 0].every((v) => v > 0), `every`)
-
-let s = `hé\nlo`
-assert(s.len == 5 && s.byte_len == 6 && !s.is_empty && ``.is_empty, `text_attrs`)
-assert(len(s.chars) == 5 && len(s.lines) == 2, `chars_lines`)
-assert(`ab`.upper() == `AB` && `AB`.lower() == `ab` && ` a `.trim() == `a`, `text_m2`)
-assert(`a,b`.split(`,`) == [`a`, `b`] && `aba`.replace(`a`, `x`) == `xbx`, `text_m3`)
-assert(`hello`.contains(`ell`) && `hello`.starts_with(`he`) && `hello`.ends_with(`lo`), `text_m4`)
-assert(`abcdef`.slice(1, 4) == `bcd` && `abcdef`.slice(2) == `cdef` && `ab`.repeat(3) == `ababab` && `ab`.repeat(0) == ``, `text_m5`)
-assert(`abc`.reverse() == `cba` && len(`ab`.chars()) == 2 && len(`a\nb`.lines()) == 2, `text_m6`)
-
-let n = -4
-assert(n.abs == 4 && n.is_even && !n.is_odd && (3).is_odd && n.sign == -1, `int_attrs`)
-assert((5).min(2) == 2 && (5).min() == 5 && (5).max(9) == 9 && (5).max() == 5, `int_m1`)
-assert((15).clamp(0, 10) == 10 && (5).clamp() == 5 && (3).to_float() == 3.0 && (3).to_text() == `3`, `int_m2`)
-
-let f = -2.75
-assert(f.abs == 2.75 && f.floor == -3 && f.ceil == -2 && f.round == -3 && f.is_finite && !f.is_nan, `flt_attrs`)
-assert((9.0).sqrt() == 3.0, `flt_m1`)
-assert((1.5).min(0.5) == 0.5 && (1.5).min() == 1.5 && (1.5).max(2.5) == 2.5 && (1.5).max() == 1.5, `flt_m2`)
-assert((5.5).clamp(0.0, 3.0) == 3.0 && (5.5).clamp() == 5.5 && (3.9).to_int() == 3 && (1.5).to_text() == `1.5`, `flt_m3`)
-
-assert(true.to_int() == 1 && false.to_int() == 0 && true.to_text() == `true` && false.to_text() == `false`, `bool_m`)
-
-let r = { a: 1, b: 2 }
-assert(r.keys == [`a`, `b`] && r.values == [1, 2] && r.len == 2, `rec_attrs`)
-assert(len(r.entries()) == 2, `rec_m1`)
-assert(r.has(`a`) && !r.has(`z`) && r.get(`a`, 0) == 1 && r.get(`z`, 9) == 9 && r.get(`z`) == null, `rec_m2`)
-assert(r.merge({ b: 20, c: 30 }).c == 30 && r.merge(1).a == 1, `rec_m3`)
-print(`ok`)
-",
-    );
+    let out = run_ok(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_mutant_killers_2_methods_all_list_text_int_float_bool_record_attr.prpl"
+    )));
     assert_eq!(out, "ok\n");
 }
 
@@ -346,26 +297,10 @@ fn validate_as_boundaries_and_defaults_killers() {
     )
     .unwrap();
     let val_parsed = parse(
-        r"
-type Profile = {
-    name: text(2, 4)
-    age: int(0, 10)
-    score: float
-    active: bool
-    note: text = `def`
-}
-let ok1 = (read(`ok1.json`) or ``) as Profile or { name: `x`, age: 1, score: 0.0, active: true, note: `bad` }
-assert(ok1.age == 0 && !ok1.active && ok1.note == `def`, `exact_min_and_default`)
-let ok2 = (read(`ok2.json`) or ``) as Profile or { name: `x`, age: 1, score: 0.0, active: false, note: `bad` }
-assert(ok2.age == 10 && ok2.active, `exact_max`)
-let bad_hi = (read(`bad_hi.json`) or ``) as Profile
-assert(!is_ok(bad_hi), `over_max`)
-let bad_lo = (read(`bad_lo.json`) or ``) as Profile
-assert(!is_ok(bad_lo), `under_min_len`)
-let bad_long = (read(`bad_long.json`) or ``) as Profile
-assert(!is_ok(bad_long), `over_max_len`)
-print(`val_ok`)
-",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-vm/vm_mutant_killers_2_validate_as_boundaries_and_defaults_killers.prpl"
+        )),
         "val.prpl",
     );
     assert!(val_parsed.diags.is_empty(), "{:?}", val_parsed.diags);
@@ -382,76 +317,10 @@ print(`val_ok`)
 
 #[test]
 fn eval_broadcast_any_factories_is_matching_assign_and_layout_killers() {
-    let out = run_ok(
-        r"
-// Float broadcasting (+ - * / scalar & list)
-let a = [2.0, 4.0]
-let b = [1.0, 2.0]
-assert(a + b == [3.0, 6.0] && a - b == [1.0, 2.0] && a * b == [2.0, 8.0] && a / b == [2.0, 2.0], `vec_vec`)
-assert(a + 1.0 == [3.0, 5.0] && 10.0 - a == [8.0, 6.0] && a * 2.0 == [4.0, 8.0] && 8.0 / a == [4.0, 2.0], `vec_scalar`)
-
-// Type `is` narrowing checks across every primitive/composite type
-let iv: int = 5
-let fv: float = 1.5
-let tv: text = `hi`
-let bv: bool = true
-let nv: int? = null
-assert(iv is int && !(iv is text) && fv is float && tv is text && bv is bool && nv is null, `is_prims`)
-
-// Compound assignment operators (+=, -=, *=, /=) and index/field mutation
-let mut acc = 10
-acc += 5
-acc -= 3
-acc *= 2
-assert(acc == 24, `compound_assign`)
-let mut flt_acc = 24.0
-flt_acc /= 4.0
-assert(flt_acc == 6.0, `compound_div`)
-let mut arr = [1, 2, 3]
-arr[1] = 20
-let mut rec = { x: 1 }
-rec.x = 9
-assert(arr[1] == 20 && rec.x == 9, `idx_field_assign`)
-
-// Layout `@align` / `@pack` `sizeof` / `offsetof`
-@align(16)
-type Aligned = {
-    a: bool
-    b: int
-}
-@pack
-type Packed = {
-    a: bool
-    b: int
-}
-assert(sizeof(Aligned) == 16 && offsetof(Aligned, `b`) == 8, `aligned_layout`)
-assert(sizeof(Packed) == 9 && offsetof(Packed, `b`) == 1, `packed_layout`)
-
-// Factory `{ ...any() }` with limits & primitive fields
-type Sample = {
-    x: int(10, 20)
-    f: float
-    b: bool
-    t: text(2, 6)
-}
-let s1: Sample = { ...any() }
-let s2: Sample = { ...any(), x: 15 }
-assert(s1.x >= 10 && s1.x <= 20 && s2.x == 15 && len(s1.t) >= 2 && len(s1.t) <= 6, `any_factory`)
-
-// Loop forms: while, range, skip, stop, value loop
-let mut w = 0
-for w < 4 {
-    w += 1
-}
-let vals = for i in 0..5 {
-    if i == 1 { skip }
-    if i == 4 { stop }
-    yield i * 10
-}
-assert(w == 4 && vals == [0, 20, 30], `loops`)
-print(`eval_ok`)
-",
-    );
+    let out = run_ok(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-vm/vm_mutant_killers_2_eval_broadcast_any_factories_is_matching_assign_.prpl"
+    )));
     assert_eq!(out, "eval_ok\n");
     let _unused: BTreeMap<String, String> = BTreeMap::new();
 }

@@ -1,0 +1,7 @@
+fn greet(name: text = `anon`, mark?: text, ...tail: int[]): text {
+    let end = mark or `!`
+    return `{name}{end}{tail.len}`
+}
+print(greet())
+print(greet(`Ada`))
+print(greet(`B`, `?`, 1, 2, 3))

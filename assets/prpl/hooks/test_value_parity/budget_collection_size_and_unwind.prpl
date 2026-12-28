@@ -1,0 +1,23 @@
+use `std/mem`
+let size = mem.limit(1<MB>) {
+    let mut xs: int[] = []
+    for i in 0..20000 { xs = xs.push(i) }
+    return xs.len
+} or -1
+print(size)
+let second = mem.limit(1<MB>) {
+    let xs = for i in 0..20000 { yield i * 3 }
+    return xs.len
+} or -1
+print(second)
+let fail = mem.limit(1<KB>) {
+    let mut xs: int[] = []
+    for i in 0..20000 { xs = xs.push(i) }
+    return xs.len
+} or -1
+print(fail)
+let again = mem.limit(1<MB>) {
+    let xs = for i in 0..20000 { yield i }
+    return xs.len
+} or -1
+print(again)

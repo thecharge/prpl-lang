@@ -1,0 +1,10 @@
+use `std/set`
+let mut s = set.new()
+let mut t = set.new()
+for i in 0..300 {
+    s = set.add(s, i)
+    t = set.add(t, i % 2)
+}
+s = [1, 1, 9]
+s = set.add(s, 0)
+print(s, t, set.has(s, 2), set.has(s, 9))

@@ -1,0 +1,7 @@
+type Row = { v: int }
+enum Tag { A }
+fn run(xs: list<data>): int {
+let mut n = 0
+return n
+}
+print(run([]))

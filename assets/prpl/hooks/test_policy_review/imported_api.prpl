@@ -1,0 +1,4 @@
+use `store`
+export fn public_value(): int {
+    return store.value()
+}

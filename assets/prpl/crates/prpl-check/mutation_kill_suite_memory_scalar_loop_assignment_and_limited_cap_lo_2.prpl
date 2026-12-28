@@ -1,0 +1,7 @@
+fn bounded() {
+    mem.limit(`64MB`, () => {
+        for i in 0..3 cap 2 {
+            print(`{i}`)
+        }
+    })
+}

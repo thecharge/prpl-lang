@@ -1,0 +1,28 @@
+enum Color {
+    Red
+    Green
+    Blue
+}
+fn bad_things(c: Color, opt: int?) {
+    let raw = read(`in.csv`)
+    let bad_sum = raw + 1
+    let bad_opt = opt + 1
+    let unchk: int = raw as int
+    let x = any()
+    let d: float<m> = 10.0<m>
+    let t: float<s> = 2.0<s>
+    let bad_u = d + t
+    let mut outer = 0
+    for i in 0..3 cap 2 {
+        outer += i
+    }
+    if c is Color.Red {
+        print(`r`)
+    } else if c is Color.Green {
+        print(`g`)
+    }
+}
+test `any allowed here` {
+    let x = any()
+    print(`{x}`)
+}

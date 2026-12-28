@@ -1,0 +1,7 @@
+fn source(x: int): yield int { yield x + 2 }
+let mut n = 0
+let s = source(n)
+n = 8
+print(collect(s))
+print(collect(s))
+print(n)

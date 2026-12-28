@@ -1,0 +1,42 @@
+
+test `plain` {
+    assert(1 == 1, `no any`)
+}
+test `in_let` {
+    let x = any()
+    assert(x == x, `ok`)
+}
+test `in_assign` {
+    let mut x = 1
+    x = any()
+    assert(x == x, `ok`)
+}
+test `in_if` {
+    if any() {
+        assert(true, `t`)
+    }
+}
+test `in_call` {
+    assert(abs(any()) >= 0, `ok`)
+}
+test `in_record` {
+    let r = { a: any() }
+    assert(r.a == r.a, `ok`)
+}
+test `in_list` {
+    let xs = [any()]
+    assert(len(xs) == 1, `ok`)
+}
+test `in_bin` {
+    let v = 1 + any()
+    assert(v == v, `ok`)
+}
+test `in_or` {
+    let v = (any()) or 0
+    assert(v == v, `ok`)
+}
+test `in_for` {
+    for _ in 0..1 {
+        let _ = any()
+    }
+}

@@ -1,0 +1,10 @@
+
+fn product(): int { return 7 }
+fn example(): int {
+    if true {
+        let mut product = 1
+        for i in 0..4 { product += i }
+        assert(product == 7)
+    }
+    return product()
+}

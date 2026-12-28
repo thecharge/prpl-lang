@@ -1,0 +1,36 @@
+
+@bound(4)
+prove `sum of 4 ones equals 4` {
+    let start: int(0, 100) = any()
+    let mut acc: int = start
+    for i in 0..4 {
+        acc += 1
+    }
+    assert(acc == start + 4)
+}
+
+@bound(4)
+prove `wrong loop invariant fails with real counterexample` {
+    let start: int(0, 100) = any()
+    let mut acc: int = start
+    for i in 0..4 {
+        acc += 1
+    }
+    assert(acc == start + 3)
+}
+
+@bound(3)
+prove `symbolic range and while unrolling` {
+    let n: int(0, 3) = any()
+    let mut count: int = 0
+    for i in 0..n {
+        count += 1
+    }
+    assert(count == n)
+
+    let mut down: int = n
+    for down > 0 {
+        down -= 1
+    }
+    assert(down == 0)
+}

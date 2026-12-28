@@ -1,0 +1,9 @@
+
+use `std/gpu`
+@gpu
+fn k(i: int) {
+    let a = i + 1
+}
+fn driver() {
+    gpu.run(k, 4)
+}

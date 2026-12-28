@@ -8,41 +8,11 @@ import sys
 import tempfile
 import unittest
 
-ALL_ROWS = """use `std/iso` as codes
-for item in codes.countries() {
-    let found = codes.country(item.code) or exit
-    assert(found.code == item.code)
-    assert(found.alpha3 == item.alpha3)
-    assert(found.numeric == item.numeric)
-    assert(found.name == item.name)
-    print(item.code, item.name)
-}
-for unit in codes.currencies() {
-    let found = codes.currency_info(unit.code) or exit
-    assert(found.code == unit.code)
-    assert(found.numeric == unit.numeric)
-    assert(found.name == unit.name)
-    assert((found.minor_units or -1) == (unit.minor_units or -1))
-    print(unit.code, unit.name)
-}
-"""
+from prpl_assets import asset_text
 
-BOUNDARIES = """use `std/iso` as codes
-let af = codes.country(` af `) or exit
-print(af.numeric)
-print(codes.CountryCode.BG, codes.CurrencyCode.EUR)
-print(codes.country_code(`zz`) or `failed`, codes.currency(`zzz`) or `failed`)
-print(codes.country(`zz`) is ValidationError, codes.currency_info(`zzz`) is ValidationError)
-print(codes.country_currencies(`ZZ`) is ValidationError)
-print(codes.country(`XK`) is ValidationError, codes.currency_info(`BGN`) is ValidationError)
-print(codes.country(`7`) is ValidationError, codes.currency_info(`€`) is ValidationError)
-let pa = codes.country_currencies(`PA`) or exit
-for item in pa {
-    print(item.currency, item.to, item.tender)
-}
-let ok = codes.country(codes.CountryCode.BG) or exit
-print(ok.name)
-"""
+ALL_ROWS = asset_text("hooks/test_iso_registry/all_rows.prpl")
+
+BOUNDARIES = asset_text("hooks/test_iso_registry/boundaries.prpl")
 
 
 class Registry(unittest.TestCase):

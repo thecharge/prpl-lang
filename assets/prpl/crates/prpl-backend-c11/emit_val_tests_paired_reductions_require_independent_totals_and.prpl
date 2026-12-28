@@ -1,0 +1,11 @@
+
+fn sum(q: int[], a: int[], b: int[]): int {
+    let mut x = 0
+    let mut y = 0
+    for i in 0..q.len {
+        x += q[i] * a[i]
+        y += q[i] * b[i]
+    }
+    return x + y
+}
+fn main() { print(sum([1], [2], [3])) }

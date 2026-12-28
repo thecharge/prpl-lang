@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 
+from prpl_assets import asset_text
+
 CLI = Path(sys.argv.pop(1)).resolve()
 FIXTURES = Path("tests/language/math/scalar.txt")
 ROWS = [line.split() for line in FIXTURES.read_text().splitlines()]
@@ -95,7 +97,7 @@ class Scalar(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(code, result.stderr)
         path = self.root / "ok.prpl"
-        path.write_text("use `std/math`\nprint(math.sin(0.0<rad>))\nprint(math.sqrt(float(decimal(9))))\n")
+        path.write_text(asset_text("hooks/test_scalar_math/errors_ok.prpl"))
         for flags in (["--vm"], [], ["--optimize"], ["--backend", "llvm"]):
             result = subprocess.check_output([CLI, "run", *flags, path], text=True, timeout=60)
             self.assertEqual(result, "0.0\n3.0\n")
@@ -111,9 +113,10 @@ class Scalar(unittest.TestCase):
             self.assertIn("E015", result.stderr)
             self.assertIn("std/math", result.stderr)
             self.assertFalse(output.exists())
+        gpu_template = asset_text("hooks/test_scalar_math/gpu_template.prpl")
         for method in ["not_real", "sqrt", "sqrt_f32"]:
             path = self.root / "gpu.prpl"
-            path.write_text(f"use `std/math`\n@gpu\nfn sample(x: f32): f32 {{ return math.{method}(x) }}\n")
+            path.write_text(gpu_template.replace("__METHOD__", method))
             result = subprocess.run([CLI, "check", "--level", "3", path], text=True,
                                     capture_output=True, timeout=15)
             self.assertNotEqual(result.returncode, 0)
@@ -130,10 +133,7 @@ class Scalar(unittest.TestCase):
                 result = subprocess.run([CLI, "check", source], capture_output=True, text=True, timeout=15)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertRegex(result.stderr, "E00[59]")
-        source.write_text("""use `std/decimal`
-let exact = decimal.add(`9007199254740992`, `1`) or exit
-print(exact, decimal.to_float(exact) or exit)
-""")
+        source.write_text(asset_text("hooks/test_scalar_math/exact_decimal.prpl"))
         for flags in (["--vm"], [], ["--optimize"]):
             output = subprocess.check_output([CLI, "run", *flags, source], text=True, timeout=60)
             self.assertEqual(output, "9007199254740993 9007199254740992.0\n")

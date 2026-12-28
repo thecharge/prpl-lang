@@ -1,0 +1,12 @@
+
+fn inner(x: int): { v: int } {
+    return { v: x + 1 }
+}
+fn outer(i: int): int {
+    let r = inner(i)
+    return r.v
+}
+let mut total = 0
+for i in 0..1000 {
+    total = total + outer(i)
+}

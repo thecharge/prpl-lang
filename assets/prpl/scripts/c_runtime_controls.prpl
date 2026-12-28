@@ -1,0 +1,6 @@
+use `std/sort`
+use `std/search`
+use `std/regex`
+print(sort.argsort([3.0, 1.0, 1.0]))
+print(search.binary([1, 2, 3], 2))
+print(regex.is_match(`item-[0-9]+`, `item-42`))

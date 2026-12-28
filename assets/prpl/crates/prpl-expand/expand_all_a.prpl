@@ -1,0 +1,5 @@
+
+@decorator
+export fn retry(f: fn(int): int): fn(int): int { return f }
+@retry
+fn b(x: int): int { return x }

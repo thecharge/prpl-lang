@@ -1,0 +1,13 @@
+fn index(): int { print(42)
+return -1 }
+fn value(): int { print(41)
+return 2 }
+let mut a = [1]
+a[index()] += value()
+print(a[0])
+a[0] *= 4
+a[-1] -= 2
+print(a[0])
+let mut b = [8.0]
+b[0] /= 2.0
+print(b[0])

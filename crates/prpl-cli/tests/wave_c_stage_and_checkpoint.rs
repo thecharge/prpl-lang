@@ -177,12 +177,10 @@ fn verify_unified_stage_spans(coord_spans: &Path, worker_spans: &Path) {
 fn task_16_5_checkpoint_state_serialization_and_verified_resume() {
     let dir = tempfile::tempdir().expect("tmp");
     let prog = dir.path().join("ckpt_prog.prpl");
-    let src = r"
-@checkpoint
-fn step(x: int): int {
-    return x + 10
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-cli/wave_c_stage_and_checkpoint_task_16_5_checkpoint_state_serialization_and_ver.prpl"
+    ));
     fs::write(&prog, src).expect("write ckpt_prog");
     let mut hasher = Sha256::new();
     hasher.update(src.as_bytes());

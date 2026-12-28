@@ -1,0 +1,9 @@
+fn f(a: int, b: int): int {
+let x = a + b
+let y = x + 1
+let z = y + 2
+if a == b {
+return z
+}
+return y
+}

@@ -5,6 +5,7 @@ import sys
 import time
 import unittest
 
+from prpl_assets import asset_text
 import test_engine_contracts as engines
 
 if __name__ == "__main__":
@@ -35,7 +36,7 @@ class LogObservability(engines.Engines):
         return res.stdout, res.stderr
 
     def test_obs1_unix_epoch_ms(self):
-        source = "use `std/log`\nlet line = log.info(`tick`)\nprint(line)\n"
+        source = asset_text("hooks/test_stage6_observability/obs1_unix_epoch.prpl")
         for mode in MODES:
             with self.subTest(mode=mode):
                 before_ms = int(time.time() * 1000) - 5000
@@ -48,11 +49,7 @@ class LogObservability(engines.Engines):
                 self.assertLessEqual(data["time"], after_ms)
 
     def test_obs3_reserved_key_collisions(self):
-        source = (
-            "use `std/log`\n"
-            "let line = log.warn(`hi`, { level: `user`, time: 42, msg: `override`, ok: 1 })\n"
-            "print(line)\n"
-        )
+        source = asset_text("hooks/test_stage6_observability/obs3_reserved_keys.prpl")
         for mode in MODES:
             with self.subTest(mode=mode):
                 out, _ = self.run_source(mode, source, {"PRPL_LOG_LEVEL": "info"})
@@ -66,16 +63,7 @@ class LogObservability(engines.Engines):
                 self.assertEqual(data["ok"], 1)
 
     def test_obs4_invalid_level_and_env_warning(self):
-        source = (
-            "use `std/log`\n"
-            "let _ = log.set_level(`warn`) or exit `unexpected`\n"
-            "let bad = log.set_level(`bogus`) or `caught`\n"
-            "let suppressed = log.info(`hidden`)\n"
-            "let shown = log.warn(`visible`)\n"
-            "print(bad)\n"
-            "print(suppressed)\n"
-            "print(shown)\n"
-        )
+        source = asset_text("hooks/test_stage6_observability/obs4_levels.prpl")
         for mode in MODES:
             with self.subTest(mode=mode):
                 out, err = self.run_source(mode, source, {"PRPL_LOG_LEVEL": "nonsense"})
@@ -88,17 +76,7 @@ class LogObservability(engines.Engines):
                 self.assertEqual(data["msg"], "visible")
 
     def test_obs7_span_completion_on_unwind(self):
-        source = (
-            "@isolate\n"
-            "@span(`risky`)\n"
-            "fn risky(x: int): int {\n"
-            "  return div(100, x)\n"
-            "}\n"
-            "let r = risky(0) or -1\n"
-            "let ok = risky(5) or -1\n"
-            "print(r)\n"
-            "print(ok)\n"
-        )
+        source = asset_text("hooks/test_stage6_observability/obs7_span_unwind.prpl")
         for mode in [("--vm",), ()]:
             with self.subTest(mode=mode):
                 out, err = self.run_source(mode, source, {"PRPL_OTEL_MODE": "stream"})
@@ -115,9 +93,7 @@ class LogObservability(engines.Engines):
         pkg.mkdir()
         (pkg / "pkg.toml").write_text('[package]\nname = "otel_pkg"\nversion = "0.1.0"\n')
         (pkg / "cluster.toml").write_text('[otel]\nmode = "stream"\n')
-        (pkg / "main.prpl").write_text(
-            "@span(`work`)\nfn work(): int { return 7 }\nprint(work())\n"
-        )
+        (pkg / "main.prpl").write_text(asset_text("hooks/test_stage6_observability/obs8_tracing_work.prpl"))
         bin_path = pkg / "app"
         res = subprocess.run(
             [str(engines.CLI), "build", str(pkg / "main.prpl"), "-o", str(bin_path)],
@@ -179,13 +155,7 @@ class LogObservability(engines.Engines):
         pkg.mkdir()
         (pkg / "pkg.toml").write_text('[package]\nname = "http_obs6"\nversion = "0.1.0"\n[capabilities]\nnet = true\n')
         (pkg / "main.prpl").write_text(
-            "use `std/http`\n"
-            "use `std/log`\n"
-            "fn handle(req: any): any {\n"
-            "  let line = log.info(`req`, { path: req.path })\n"
-            "  return { status: 200, content_type: `application/json`, body: line }\n"
-            "}\n"
-            f"let _ = http.serve(`127.0.0.1:{port}`, handle, 7)\n"
+            asset_text("hooks/test_stage6_observability/obs6_http_trace_template.prpl").replace("__PORT__", str(port))
         )
         bin_path = pkg / "srv"
         b = subprocess.run([str(engines.CLI), "build", str(pkg / "main.prpl"), "-o", str(bin_path)],

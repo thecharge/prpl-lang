@@ -1,0 +1,11 @@
+
+type Reading = { station: text, value: int }
+fn parse_row(line: text): Reading {
+    let [station, value] = line.split(`;`)
+    return {station: station, value: int(value)}
+}
+fn main() {
+    let lines = [`east;2`, `west;3`, `south;4`]
+    let rows = for line in lines cap 2 { yield parse_row(line) }
+    for row in rows { print(row.station, row.value) }
+}

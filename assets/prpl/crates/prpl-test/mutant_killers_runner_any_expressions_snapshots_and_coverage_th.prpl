@@ -1,0 +1,24 @@
+
+fn helper(x: int): int {
+    if x > 0 {
+        return x
+    } else {
+        return 0
+    }
+}
+
+test `uses any across forms` {
+    let a = any()
+    let mut b = 1
+    b = any()
+    let rec = { x: any() }
+    let xs = [any()]
+    let sum = (1 + any()) or 0
+    if any() {
+        let _ = helper(1)
+    }
+    for _ in 0..1 {
+        let _ = helper(any())
+    }
+    assert(a == a && b == b && rec.x == rec.x && len(xs) == 1 && sum == sum, `ok`)
+}

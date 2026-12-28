@@ -1,0 +1,10 @@
+
+use `std/bits`
+use `std/text`
+use `std/math`
+fn inspect(xs: list<int>, s: text): int {
+    let a = bits.and(3, 1)
+    let b = text.byte_len(s)
+    let c = math.sqrt(4.0)
+    return a + b
+}

@@ -1,0 +1,8 @@
+fn keep(_: int, value: int, _: int): int {
+    if true {
+        let value = 10
+        print(value)
+    }
+    return value
+}
+print(keep(1, 2, 3))

@@ -46,7 +46,8 @@ fn inventory_matches_parsed_declarations() {
         .split_terminator('\0')
     {
         let path = root.join(file);
-        if !path.is_file() || file.starts_with("site/examples/") {
+        if !path.is_file() || file.starts_with("site/examples/") || file.starts_with("assets/prpl/")
+        {
             continue;
         }
         let source = std::fs::read_to_string(path).unwrap();

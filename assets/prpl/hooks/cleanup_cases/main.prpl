@@ -1,0 +1,3 @@
+defer print(`end`)
+print(`running`)
+fn main() { print(`main`) }

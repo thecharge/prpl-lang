@@ -2,6 +2,7 @@
 import sys
 import unittest
 from pathlib import Path
+from prpl_assets import asset_text
 import test_engine_contracts as engines
 
 if __name__ == "__main__":
@@ -26,34 +27,17 @@ class Arithmetic(engines.Engines):
                 with self.subTest(kind=kind, size=size):
                     code = pair(kind, size, a, b)
                     code += "".join(f"print(left {op} right)\n" for op in "+-*/%^")
-                    code += "print([...left, ...right])\nprint(left)\nprint(right)\n"
+                    code += asset_text("hooks/test_list_operators/pairs_tail.prpl")
                     self.verify(code, "".join(f"{row}\n" for row in outputs))
 
     def test_sanitized_storage(self):
-        program = """let base: int[] = [1, 2, 3]
-let rows = [[1], [2], [3]]
-print((base ^ rows) % [2, 4, 5])
-print([...base, ...(base + 1)])
-print([`red`, `blue`] + [`!`])
-print(base)
-"""
+        program = asset_text("hooks/test_list_operators/sanitized_storage.prpl")
         expected = "[[1, 2, 3], [1, 0, 4], [1, 0, 2]]\n[1, 2, 3, 2, 3, 4]\n[\"red!\", \"blue!\"]\n[1, 2, 3]\n"
         self.verify(program, expected)
         self.sanitize(program, expected)
 
     def test_axes(self):
-        self.verify("""let x: int[] = [1, 2, 3]
-print(x + [4])
-print(10 - x)
-print(x * 3)
-print(24 / x)
-print(17 % x)
-print(2 ^ x)
-print([1.5, 2.0] ^ [2, 3])
-print([[2], [4]] ^ [1, 2, 3])
-print([8, 11] % [[3], [4]])
-print(`one` + `two`)
-""", """[5, 6, 7]
+        self.verify(asset_text("hooks/test_list_operators/axes.prpl"), """[5, 6, 7]
 [9, 8, 7]
 [3, 6, 9]
 [24, 12, 8]
@@ -66,16 +50,7 @@ onetwo
 """)
 
     def test_zero_axes(self):
-        self.verify("""let empty: int[] = []
-let width: int[0, 2] = []
-let rows: int[2, 0] = [[], []]
-print(empty + [1])
-print(empty / 0)
-print(1 % empty)
-print(width ^ [2, 2])
-print([2] ^ rows)
-print([...empty, ...[1]])
-""", "[]\n[]\n[]\n[]\n[[], []]\n[1]\n")
+        self.verify(asset_text("hooks/test_list_operators/zero_axes.prpl"), "[]\n[]\n[]\n[]\n[[], []]\n[1]\n")
 
     def test_checked_arithmetic(self):
         for op, a, b, fault in [
@@ -96,25 +71,14 @@ print([...empty, ...[1]])
                             "before\n", fault + ":", 4)
 
     def test_first_fault(self):
+        template = asset_text("hooks/test_list_operators/first_fault_template.prpl")
         for divisors, code in [("[0, -1]", "F004"), ("[-1, 0]", "F002")]:
             with self.subTest(divisors=divisors):
-                self.verify(f"""let low = -9223372036854775807 - 1
-let xs: int[] = [low, low]
-let ys: int[] = {divisors}
-print(xs / ys)
-""", "", code + ":", 4)
+                self.verify(template.replace("__DIVISORS__", divisors), "", code + ":", 4)
 
     def test_expressions(self):
-        self.verify("""let mut xs: int[] = []
-for i in 1..4 { xs = xs.push(i) }
-let before = xs
-xs += [1]
-xs *= 2
-print(xs)
-print(before)
-print((for i in 1..4 { yield i * 2 }) + before)
-print((for i in 1..4 { yield float(i) }) + [1.0])
-""", "[4, 6, 8]\n[1, 2, 3]\n[3, 6, 9]\n[2.0, 3.0, 4.0]\n")
+        self.verify(asset_text("hooks/test_list_operators/expressions.prpl"),
+                    "[4, 6, 8]\n[1, 2, 3]\n[3, 6, 9]\n[2.0, 3.0, 4.0]\n")
 
     def test_lengths(self):
         for op in "+-*/%^":

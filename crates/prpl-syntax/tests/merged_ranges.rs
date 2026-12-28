@@ -4,13 +4,10 @@ use prpl_syntax::record_ranges::{MergedRange, merged_ranges};
 
 #[test]
 fn shared_and_recursive_records_keep_one_rule_per_declaration() {
-    let source = "
-type Leaf = { port: int(1, 65535) }
-type Plain = { tag: text, parent?: Plain }
-type Branch = { a: Leaf, b: Leaf }
-type Root = { left: Branch, right: Branch, parent?: Root, other?: Plain }
-let tree: Root = { ...base }
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-syntax/merged_ranges_shared_and_recursive_records_keep_one_rule_per_d.prpl"
+    ));
     let parsed = prpl_syntax::parse(source, "shared.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let declarations = prpl_syntax::aliases::declarations(&parsed.program);
@@ -127,11 +124,13 @@ fn explicit_guards_preserve_nested_paths_and_last_writes() {
         ast::TypeExpr,
         record_ranges::{FieldCheck, field_guards},
     };
-    let parsed=prpl_syntax::parse("
-type Leaf = { label: text, port: int(1, 65535) }
-type Root = { left: Leaf, right: Leaf, extra: Leaf }
-let tree: Root = { left: { port: first }, left: { port: second }, right: { port: -1 }, extra: { port: 42 } }
-","fields.prpl");
+    let parsed = prpl_syntax::parse(
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-syntax/merged_ranges_explicit_guards_preserve_nested_paths_and_last_w.prpl"
+        )),
+        "fields.prpl",
+    );
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let declarations = prpl_syntax::aliases::declarations(&parsed.program);
     let Some(Item::Stmt(Stmt::Let { value, ty, .. })) = parsed.program.items.last() else {

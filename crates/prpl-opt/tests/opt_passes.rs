@@ -12,23 +12,10 @@ use tempfile::tempdir;
 
 #[test]
 fn optimizer_inlines_folds_prunes_and_matches_vm_natively() {
-    let src = r"
-fn double_plus(x: int): int {
-    return x * 2 + 1
-}
-
-let a = double_plus(5 + 3)
-let mut total = a
-if true {
-    total += double_plus(10)
-} else {
-    total += 9999
-}
-let zero_id = total + 0
-let one_id = zero_id * 1
-assert(one_id == 38, `optimized math matches unoptimized`)
-print(`opt={one_id}`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-opt/opt_passes_optimizer_inlines_folds_prunes_and_matches_vm_na.prpl"
+    ));
     let parsed = parse(src, "opt.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "opt.prpl");
@@ -173,38 +160,10 @@ fn assert_folded_bools(map: &std::collections::BTreeMap<&str, PirExpr>, expected
 
 #[test]
 fn all_fold_operators_recursion_guard_and_escape_analysis_are_exact() {
-    let src = r"
-fn rec(n: int): int {
-    return rec(n)
-}
-fn ret_local(x: int): int {
-    let kept = x
-    return kept
-}
-let s1 = 10 - 3
-let s2 = 6 * 7
-let s3 = 20 / 4
-let s4 = 23 % 5
-let s5 = -9
-let b1 = !false
-let b2 = true && false
-let b3 = false || true
-let c1 = 1 == 1
-let c2 = 1 != 2
-let c3 = 1 < 2
-let c4 = 2 <= 2
-let c5 = 3 > 2
-let c6 = 3 >= 3
-let b_eq = true == true
-let b_ne = true != false
-if false {
-    let dead = 1
-} else {
-    let alive = 2 - 0
-}
-assert(s1 == 7 && s2 == 42 && s3 == 5 && s4 == 3 && s5 == -9, `arith`)
-assert(b1 && !b2 && b3 && c1 && c2 && c3 && c4 && c5 && c6 && b_eq && b_ne, `bool`)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-opt/opt_passes_all_fold_operators_recursion_guard_and_escape_an.prpl"
+    ));
     let parsed = parse(src, "all_ops.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "all_ops.prpl");
@@ -252,35 +211,10 @@ assert(b1 && !b2 && b3 && c1 && c2 && c3 && c4 && c5 && c6 && b_eq && b_ne, `boo
 
 #[test]
 fn killer_edge_cases_inlining_and_bounds() {
-    let src = r"
-fn id(x: int): int {
-    return -x
-}
-fn nested(x: int): int {
-    return id(x) + 1
-}
-fn rec_bin(n: int): int {
-    return 1 + rec_bin(n - 1)
-}
-fn rec_un(n: int): int {
-    return -rec_un(n)
-}
-fn escape_if(flag: bool, x: int): int {
-    let a = x
-    let b = x + 1
-    if flag {
-        return a
-    }
-    return 0
-}
-let mut k = 0
-for k < 2 {
-    k += id(0 + 1)
-}
-for j in 0..(1 + 2) {
-    print(`v={nested(j + 0)}`)
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-opt/opt_passes_killer_edge_cases_inlining_and_bounds.prpl"
+    ));
     let parsed = parse(src, "killers.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = check_program(&parsed.program, "killers.prpl");
@@ -324,25 +258,10 @@ for j in 0..(1 + 2) {
 
 #[test]
 fn killer_edge_cases_identities_and_false_comparisons() {
-    let src = r"
-let k = 5
-let eq_f = 1 == 2
-let ne_f = 1 != 1
-let lt_f = 2 < 2
-let lt_f2 = 3 < 2
-let le_f = 3 <= 2
-let gt_f = 2 > 2
-let gt_f2 = 1 > 2
-let ge_f = 1 >= 2
-let ba_t = true && true
-let bo_f = false || false
-let beq_f = true == false
-let bne_f = false != false
-let keep_mul0 = k * 0
-let keep_add1 = k + 1
-let drop_sub0 = k - 0
-let drop_mul1 = k * 1
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-opt/opt_passes_killer_edge_cases_identities_and_false_compariso.prpl"
+    ));
     let parsed = parse(src, "ids.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = check_program(&parsed.program, "ids.prpl");
@@ -431,26 +350,10 @@ fn leaf_inlining_preserves_free_variables_in_either_operand() {
 
 #[test]
 fn fold_recurses_into_method_calls_indices_cap_for_and_mem_limit() {
-    let src = r"
-use `std/bits`
-use `std/mem`
-
-fn mix(x: int): int {
-    return bits.wrap_mul(x, -4658895280553007687)
-}
-
-fn main() {
-    mem.limit(14<MB>) {
-        let mut xs = [0 + 1, 1 * 2]
-        xs[1 - 1] = 2 + 3
-        let r = for i in 0..2 cap 2 {
-            yield mix(xs[0])
-        }
-        print(len(r))
-        return true
-    } or exit `oom`
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-opt/opt_passes_fold_recurses_into_method_calls_indices_cap_for_.prpl"
+    ));
     let parsed = prpl_syntax::parse(src, "fold_deep.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = prpl_check::check_program(&parsed.program, "fold_deep.prpl");
@@ -487,12 +390,10 @@ fn folded_body(body: &str) -> (Vec<PirStmt>, prpl_opt::OptReport) {
 
 #[test]
 fn folding_updates_both_sides_of_indexed_writes_and_both_parts_of_iteration() {
-    let (body, report) = folded_body(
-        "let mut values = [0]
-         values[1 - 1] = 4 + 5
-         for n in [2 + 3] { values[0] += 6 + 7 }
-         return values[0]",
-    );
+    let (body, report) = folded_body(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-opt/opt_passes_folding_updates_both_sides_of_indexed_writes_and.prpl"
+    )));
     let [
         _,
         PirStmt::AssignTarget {

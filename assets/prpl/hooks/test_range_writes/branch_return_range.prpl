@@ -1,0 +1,6 @@
+fn f(a:any):u8[] {
+    if a == null {return [1]} else {
+        return a
+    }
+}
+print(f([256]))

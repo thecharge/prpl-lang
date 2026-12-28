@@ -1,0 +1,3 @@
+fn f(n: int): int { defer print(``)
+ return f(n + 1) }
+print(f(0))

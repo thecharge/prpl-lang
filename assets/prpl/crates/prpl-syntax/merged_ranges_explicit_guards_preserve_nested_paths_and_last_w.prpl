@@ -1,0 +1,4 @@
+
+type Leaf = { label: text, port: int(1, 65535) }
+type Root = { left: Leaf, right: Leaf, extra: Leaf }
+let tree: Root = { left: { port: first }, left: { port: second }, right: { port: -1 }, extra: { port: 42 } }

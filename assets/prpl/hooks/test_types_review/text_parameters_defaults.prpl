@@ -1,0 +1,4 @@
+fn bad(): text { return `bad` }
+fn emit(t: text(1, 2) = bad()) { print(t) }
+emit(`ok`)
+emit()

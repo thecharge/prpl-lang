@@ -1,0 +1,6 @@
+fn set(mut n: int) { n += 1 }
+let mut x = 1
+if true {
+    let x = 2
+    set(mut x)
+}

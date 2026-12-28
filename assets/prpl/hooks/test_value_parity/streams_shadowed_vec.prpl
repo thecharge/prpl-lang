@@ -1,0 +1,10 @@
+fn values(a: int): yield int {
+    let b = a + 1
+    if a > 0 {
+        let b = b + 1
+        let vec = for b in 0..3 { yield b }
+        yield b + vec.sum()
+    }
+    yield b
+}
+print(collect(values(1)))

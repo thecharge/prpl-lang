@@ -1,0 +1,5 @@
+
+test `helper` {
+    assert(handle(1) == 2)
+    assert(handle(x => x * 2, 4) == 8)
+}

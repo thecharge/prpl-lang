@@ -211,16 +211,10 @@ fn early_returns_only_remove_errors_on_the_current_path() {
         &[],
     );
     expect("fn add(x: int?): int { return x + 1 }", &["E005"]);
-    let setup = r"enum Fault {
-    A(text)
-    B(text)
-}
-enum Other {
-    A(text)
-}
-fn load(): int or Fault { return Fault.A(`a`) }
-fn run(cond: bool): int {
-    let mut x = load()";
+    let setup = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/argument_contracts_early_returns_only_remove_errors_on_the_current_.prpl"
+    ));
     let a = "if x is Fault.A(msg) { return 0 }";
     let b = "if x is Fault.B(msg) { return 0 }";
     for (guards, expected) in [
@@ -414,16 +408,10 @@ fn check_methods_callbacks_and_external_signatures() {
 
 #[test]
 fn specializing_mapped_overloads_keeps_fallible_outputs() {
-    let source = r"type Count = { n: int }
-type Raw = { s: text }
-fn value(item: Count): int { return item.n }
-fn value(item: Raw): int or ValidationError { return item.s as int }
-fn total<T>(items: T[]): int {
-    return items |> map(x => value(x)) |> sum()
-}
-let valid: Count = { n: 1 }
-let raw: Raw = { s: `bad` }
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-check/argument_contracts_specializing_mapped_overloads_keeps_fallible_out.prpl"
+    ));
     expect(&format!("{source}print(total([valid]))"), &[]);
     expect(
         &format!("{source}print(total([valid]))\nprint(total([raw]))"),

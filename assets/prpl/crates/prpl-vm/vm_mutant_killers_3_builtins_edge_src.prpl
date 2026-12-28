@@ -1,0 +1,31 @@
+
+use `std/bits`
+use `std/testing`
+
+let ac = bits.add_carry(9223372036854775807, 9223372036854775807, 3)
+assert(ac.sum == 1 && ac.carry == 1, `add_carry_overflow`)
+let ac2 = bits.add_carry(10, 20, 1)
+assert(ac2.sum == 31 && ac2.carry == 0, `add_carry_no_overflow`)
+
+let _ = write(`out.txt`, `disk-bytes`)
+let _ = write_csv([{ name: `Ada`, age: 36 }], `people.csv`)
+type P = {
+    name: text
+    age: int
+}
+let rows = read(`people.csv`) as P[] or []
+assert(len(rows) == 1 && rows[0].name == `Ada` && rows[0].age == 36, `csv_roundtrip`)
+
+let run_res = testing.run(`arg_echo.prpl`, { args: [`hello-arg`] })
+assert(run_res.exit == 0 && run_res.stdout == `1 hello-arg\n`, `cli_args_fwd`)
+
+testing.snapshot(`line1\n\nline2`, `k1`)
+
+// Exact methods edge killers: numeric sort (10 vs 2), negative take/drop/repeat, false attrs
+assert([10, 2, 1].sort() == [1, 2, 10], `int_sort_numeric`)
+assert([10.0, 2.0, 1.0].sort() == [1.0, 2.0, 10.0], `flt_sort_numeric`)
+assert([1, 2].take(-3) == [] && [1, 2].drop(-3) == [1, 2], `neg_take_drop`)
+assert(`ab`.repeat(-3) == `` && [].is_empty, `neg_repeat_empty`)
+assert(!`hello`.contains(`zzz`) && !`hello`.starts_with(`zzz`), `false_text_pred`)
+assert(!(3).is_even && [1, 2].get(2) == null, `odd_and_oob`)
+print(`b_ok`)

@@ -1,0 +1,5 @@
+fn forever(): int[] {
+    for { }
+    return []
+}
+test `case {n}` for n in forever() { print(n) }

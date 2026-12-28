@@ -1,0 +1,4 @@
+fn f(): int {
+    let n = null
+    return n[`a`]
+}

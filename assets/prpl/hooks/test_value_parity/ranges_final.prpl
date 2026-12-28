@@ -1,0 +1,9 @@
+for i in __LAST_MINUS_2__..=__LAST__ { print(i) }
+for i in __LAST__..=__LAST__ { print(i) }
+for i in __LAST__..=__LAST_MINUS_1__ { print(`empty`) }
+for i in __LAST__..__LAST__ { print(`empty`) }
+for i in __LAST__..=__LAST__ { skip }
+for i in __LAST_MINUS_1__..=__LAST__ { print(i)
+    stop
+}
+print(`done`)

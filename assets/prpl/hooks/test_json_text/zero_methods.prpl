@@ -1,0 +1,17 @@
+use `std/json`
+use `std/text`
+let data = json.decode(`"a\\u0000B"`) or exit `bad json`
+let s = data as text or exit `bad text`
+print(byte_len(s))
+print(json.format(text(s)))
+print(json.format(s.chars))
+print(json.format(s.reverse()))
+print(json.format(s.chunks(2)))
+print(json.format(s.lines))
+print(json.format(text.split(s, ``)))
+print(json.format(text.replace(s, ``, `-`)))
+print(text.url_encode(s))
+print(json.format(text.regex_escape(s)))
+print(json.format(text.shell_escape(s)))
+print(json.format(text.fmt(s, `>5`)))
+print(text.sha256(s))

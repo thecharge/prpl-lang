@@ -1,0 +1,16 @@
+@pure @hot
+fn helper(x: int, y: int): int {
+    let t = __E1__
+    if t < 0 { return -t }
+    return t
+}
+fn main() {
+    let mut acc = helper(__A__, __B__)
+    let xs = [1, 2, 3, 4, 5]
+    for i in 0..__LIMIT__ {
+        let inv = helper(__A__, __B__)
+        acc = acc + inv + xs[i % 5] + (__E2__) % 17
+    }
+    print(acc)
+}
+main()

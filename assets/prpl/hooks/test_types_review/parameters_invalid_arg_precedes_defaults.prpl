@@ -1,0 +1,10 @@
+fn make(): int {
+    print(`default`)
+    return 1
+}
+fn f(a: text(1,2), b: int = make()): __RESULT__ { __BODY__ }
+fn run(t: text): int {
+    defer print(`done`)
+    return __USE__
+}
+print(run(`toolong`))

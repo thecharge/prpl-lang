@@ -1,0 +1,5 @@
+type Source = { __FIELDS__ }
+type View<T> = { [k in keyof T]: T[k] }
+type Full = View<Source>
+let row = `__RAW__` as Full or exit `invalid`
+print(row.field0000, row.field0063, row.field0127)

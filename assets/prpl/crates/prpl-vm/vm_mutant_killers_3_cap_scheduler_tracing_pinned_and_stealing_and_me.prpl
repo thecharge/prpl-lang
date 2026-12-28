@@ -1,0 +1,7 @@
+
+let res = for i in 0..4 cap 2 {
+    sleep(10)
+    yield i * 2
+}
+assert(res == [0, 2, 4, 6], `cap_vals`)
+print(`cap_ok`)

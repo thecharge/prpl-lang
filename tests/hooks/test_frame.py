@@ -13,6 +13,8 @@ import unittest
 
 import pandas as pd
 
+from prpl_assets import asset_text
+
 CLI = Path(sys.argv.pop(1)).resolve()
 FIXTURES = Path("tests/language").resolve()
 CASES = json.loads((FIXTURES / "frame.json").read_text())
@@ -68,7 +70,7 @@ class Frames(unittest.TestCase):
     def test_copy_and_nested_stores(self):
         for engine in ENGINES:
             with self.subTest(engine=engine):
-                self.case.write_text("let mut x = {rows: [[1,2]]}\nx.rows[0][-3] = 4\nprint(x)\n")
+                self.case.write_text(asset_text("hooks/test_frame/nested_oob_store.prpl"))
                 result = self.invoke(CLI, "run", *engine, self.case)
                 self.assertEqual((result.returncode, result.stdout), (2, ""))
                 self.assertRegex(result.stderr, "F003.*line 2")
@@ -100,7 +102,7 @@ class Frames(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(), answer)
 
     def test_named_callback(self):
-        for body in ["print(x)\nreturn x", "let mut n = x\nn = n + 1\nreturn n", "return x > 0"]:
+        for body in ["print(x)\nreturn x", asset_text("hooks/test_frame/mut_callback_body.prpl"), "return x > 0"]:
             signature = "bool" if ">" in body else "int"
             program = f"fn bad(x: int): {signature} {{\n{body}\n}}\n"
             self.case.write_text(CASES["prefix"] + program + "print(df.apply(t,`n`,`i64`,`i64`,bad))\n")
@@ -381,7 +383,7 @@ class Frames(unittest.TestCase):
         self.assertIn("E015", result.stderr)
         self.assertIn("std/frame", result.stderr)
         self.assertFalse((self.root / "bad.o").exists())
-        self.case.write_text("use `std/frame` as df\n@gpu\nfn bad(x: int): int { return len(df.Index([x])) }\n")
+        self.case.write_text(asset_text("hooks/test_frame/gpu_reject.prpl"))
         result = self.invoke(CLI, "check", "--level", "3", self.case)
         self.assertIn("E022", result.stderr)
 

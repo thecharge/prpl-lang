@@ -1,0 +1,8 @@
+use `std/log`
+use `std/json`
+let item = json.decode(`\{"a\\u0000ToKen":"fixture","a\\u0000ok":"z\\u0000b"}`) or exit `bad`
+let msg = json.decode(`"a\\u0000b"`) or exit `bad`
+let first = log.warn(msg, item)
+let second = log.warn(msg, {nested: item})
+print(first)
+print(second)

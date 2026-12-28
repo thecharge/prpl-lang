@@ -167,10 +167,7 @@ fn quantity_calls_preserve_units_across_native_specialization() {
     let path = dir.path().join("main.prpl");
     fs::write(
         &path,
-        "fn distance(x: float<m>): float<m> { return x }\n\
-         fn twice(x: float<m>): float<m> { return distance(x) + x }\n\
-         fn scalar(x: float): float { return x }\n\
-         print(distance(1.0<m>))\nprint(twice(1.25<m>))\nprint(scalar(1.25))\n",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-cli/delivery_e2e_quantity_calls_preserve_units_across_native_spec.prpl")),
     )
     .unwrap();
     for flags in [
@@ -323,11 +320,10 @@ fn indexed_updates_read_once_and_preserve_faults() {
         ),
         ("let mut a = [1]\na[-2] -= 1\n", Err("F003")),
         (
-            "fn index(): int { print(42)\nreturn -1 }\n\
-          fn value(): int { print(41)\nreturn 2 }\n\
-          let mut a = [1]\na[index()] += value()\nprint(a[0])\n\
-          a[0] *= 4\na[-1] -= 2\nprint(a[0])\n\
-          let mut b = [8.0]\nb[0] /= 2.0\nprint(b[0])\n",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../assets/prpl/crates/prpl-cli/delivery_e2e_indexed_updates_read_once_and_preserve_faults.prpl"
+            )),
             Ok("41\n42\n3\n10\n4.0\n"),
         ),
     ]);
@@ -338,9 +334,10 @@ fn radian_sweep_preserves_units_until_conversion() {
     check_engines(&[
         ("print(1.0<rad> / 0.0)\n", Err("F004")),
         (
-            "for i in 0..3 {\n\
-          let a = 1.0<rad> * float(i) / 2.0\n\
-          print(a)\nprint(float(a))\nprint(a / 1.0<rad>)\n}\n",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../assets/prpl/crates/prpl-cli/delivery_e2e_radian_sweep_preserves_units_until_conversion.prpl"
+            )),
             Ok("0.0 rad\n0.0\n0.0\n0.5 rad\n0.5\n0.5\n1.0 rad\n1.0\n1.0\n"),
         ),
     ]);

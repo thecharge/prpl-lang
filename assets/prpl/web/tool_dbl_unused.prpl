@@ -1,0 +1,7 @@
+fn dbl(x: int): int {
+    return x * 2
+}
+fn unused(): int {
+    return 1
+}
+print(dbl(4))

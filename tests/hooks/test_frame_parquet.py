@@ -7,6 +7,7 @@ import unittest
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from prpl_assets import asset_text
 import test_frame as runner
 
 
@@ -17,9 +18,11 @@ def encode(table, **options):
 
 
 def source(raw, columns="[]"):
-    return ("use `std/frame` as df\nuse `std/bytes` as bytes\n"
-            f"let raw = bytes.from_hex(`{raw.hex()}`) or []\n"
-            f"let decoded = df.read_parquet(raw,{columns})\n")
+    return (
+        asset_text("hooks/test_frame_parquet/decode_template.prpl")
+        .replace("__HEX__", raw.hex())
+        .replace("__COLUMNS__", columns)
+    )
 
 
 class Exchange(unittest.TestCase):
@@ -36,10 +39,7 @@ class Exchange(unittest.TestCase):
     def test_nullable_projection_and_export(self):
         table = pa.table({"a": pa.array([0, None], pa.int32()), "b": pa.array([3, None], pa.int32())})
         raw = encode(table, use_dictionary=False, compression=None, row_group_size=1)
-        program = source(raw, "[`b`]") + """print(decoded.names, df.values(decoded,`b`), df.isna(decoded,`b`))
-let t = df.read_csv([`a,b\\n0,3\\nNA,NA`],[`i32`,`i32`],`NA`)
-print(bytes.to_hex(df.to_parquet(t)))
-"""
+        program = source(raw, "[`b`]") + asset_text("hooks/test_frame_parquet/nullable_projection_tail.prpl")
         files = []
         for engine in runner.ENGINES:
             projection, hex_file = self.execute(engine, program)

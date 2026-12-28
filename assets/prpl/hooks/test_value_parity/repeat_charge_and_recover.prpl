@@ -1,0 +1,9 @@
+use `std/mem`
+let small = mem.limit(8<KB>) { return `ab`.repeat(1_000_000).len } or -1
+let large = mem.limit(3<MB>) { return `ab`.repeat(1_000_000).len } or -1
+let bytes = mem.limit(8<KB>) { return `🪴`.repeat(3000).len } or -1
+let again = mem.limit(8<KB>) { return `é`.repeat(100).len } or -1
+print(small)
+print(large)
+print(bytes)
+print(again)

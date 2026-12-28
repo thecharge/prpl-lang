@@ -1,0 +1,5 @@
+type M = int | text
+let a = 1.5 as M
+let b = 5.0 as float(0.0, 1.0)
+let c = [5.0] as float(0.0,1.0)[]
+print(a is ValidationError, b is ValidationError, c is ValidationError)

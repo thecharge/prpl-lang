@@ -1,0 +1,10 @@
+
+@unit
+test `unit blocks io` {
+    let _ = read(`nope.csv`)
+}
+
+@integration
+test `integration math` {
+    assert(2 + 2 == 4, `math`)
+}

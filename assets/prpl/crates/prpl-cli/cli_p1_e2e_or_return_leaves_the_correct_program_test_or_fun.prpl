@@ -1,0 +1,15 @@
+
+fn get(ok: bool): int? {
+    if ok { return 7 }
+    return null
+}
+fn helper(): int {
+    let x = get(false) or return 31
+    return x
+}
+fn main() { print(999) }
+let good = get(true) or return
+print(good)
+print(helper())
+let absent = get(false) or return
+print(888)

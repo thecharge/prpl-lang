@@ -1,0 +1,3 @@
+use `std/frame` as df
+let frame = {width: 800}
+print(df.width)

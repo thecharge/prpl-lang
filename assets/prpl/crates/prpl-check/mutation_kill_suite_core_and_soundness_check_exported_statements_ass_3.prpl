@@ -1,0 +1,8 @@
+fn f(cond: bool) {
+    for true {
+        stop
+    }
+    for cond {
+        stop
+    }
+}

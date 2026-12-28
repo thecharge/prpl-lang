@@ -1,0 +1,28 @@
+fn compute(a: int, b: int, flag: bool): int {
+    let mut r = 0
+    if a < b && a <= b && b > a && b >= a {
+        r = a + b
+    }
+    if a == b || a != b {
+        r = r - 1
+    }
+    let prod = a * 2
+    let xs = [prod, r]
+    let first = xs[0]
+    let neg = -first
+    let keep = flag && true && 1.0 / 1.0 == 1.0
+    for i in 0..2 {
+        r = r + i
+    }
+    // mutate: skip "intentional boundary constant"
+    let offset = 7
+    if keep {
+        return r + offset + neg
+    }
+    return 0
+}
+
+@mutate_skip(`helper is logging only`)
+fn ignored_fn(x: int): int {
+    return x + 1
+}

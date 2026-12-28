@@ -1,0 +1,4 @@
+type Row = { items: list<int>, other: list<int> }
+fn bump(mut a: data): int { return 1 }
+fn run(mut r: data): data { return r }
+print(run({ items: [] }))

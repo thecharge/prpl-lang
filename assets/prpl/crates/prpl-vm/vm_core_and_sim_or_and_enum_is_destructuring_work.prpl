@@ -1,0 +1,14 @@
+
+enum Err {
+    Bad(text)
+}
+fn parse_num(raw: text): int or Err {
+    let n = raw as int or return Err.Bad(raw)
+    return n
+}
+let a = parse_num(`12`) or 0
+let b = parse_num(`nope`)
+print(a)
+if b is Err.Bad(val) {
+    print(`bad:{val}`)
+}

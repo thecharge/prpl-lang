@@ -1,0 +1,10 @@
+
+use `std/mem`
+let r = mem.limit(`200B`, () => {
+    let mut s = `abcdefghij`
+    s = `012345678901234567890123456789`
+    s = `xy`
+    return s
+}) or `full`
+assert(r == `xy`, `mem_ok`)
+print(`mem_done`)

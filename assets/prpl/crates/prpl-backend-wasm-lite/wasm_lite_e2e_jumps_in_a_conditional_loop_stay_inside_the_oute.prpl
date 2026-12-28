@@ -1,0 +1,10 @@
+
+if true {
+    for i in 1..6 {
+        if i == 2 { skip }
+        if i == 4 { stop }
+        print(i)
+    }
+    print(7)
+}
+print(9)

@@ -1,0 +1,8 @@
+fn bad<T, B>(a: T, _: B): T {
+    if true { return null }
+    return false
+}
+fn caller<T>(n: T): T {
+    let a = bad(n, 1)
+    return bad(n, 1)
+}

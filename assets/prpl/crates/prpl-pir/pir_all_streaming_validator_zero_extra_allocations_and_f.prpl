@@ -1,0 +1,6 @@
+
+type Person = {
+    name: text(1, 20)
+    age: int(0, 150)
+    city: text = `unknown`
+}

@@ -1,0 +1,5 @@
+let mut xs: any[] = []
+xs = xs.push({ a: 1, b: 2 })
+let snap = xs
+xs = xs.push({ a: 3, extra: `ok` })
+print(len(snap), snap[0].b, len(xs), xs[1].extra)

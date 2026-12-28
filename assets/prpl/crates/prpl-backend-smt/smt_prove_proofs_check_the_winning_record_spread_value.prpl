@@ -1,0 +1,20 @@
+
+type Config = { port: int(1, 65535) }
+type Node = { port: int(1, 65535), next?: Node }
+prove `invalid nested spread` {
+    let root: Node = { ...{ port: 1, next: { port: 0 } } }
+    assert(root.port == 1)
+}
+prove `valid nested spread` {
+    let root: Node = { ...{ port: 1, next: { port: 65535 } } }
+    assert(root.next.port == 65535)
+}
+prove `invalid spread` {
+    let n: int = any()
+    let config: Config = { ...{ port: n } }
+    assert(config.port == n)
+}
+prove `valid override` {
+    let config: Config = { port: 0, ...{ port: 42 } }
+    assert(config.port == 42)
+}

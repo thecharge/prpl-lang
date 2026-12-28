@@ -1,0 +1,28 @@
+
+type AllWidths = {
+    a: u8
+    b: i8
+    c: u16
+    d: i16
+    e: u32
+    f: i32
+    g: u64
+    h: i64
+    i: usize
+    j: isize
+    k: f32
+    l: f64
+    m: bool
+    n: text
+    o: int(0, 10)
+}
+type Even = int check(n => n % 2 == 0, `even`)
+type Pct = float(0.0, 100.0, `pct range`)
+type Money<currency: text> = {
+    cents: int(0, _)
+    currency: text
+} check(m => m.currency == currency, `bad cur`)
+let x = `4` as Even or 0
+let y = `{}` as Money<`EUR`> or 0
+let z = `5` as int(1, 9) or 0
+let p: float(0.5, 9.5) = 2.0

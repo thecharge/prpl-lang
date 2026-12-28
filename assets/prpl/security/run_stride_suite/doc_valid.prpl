@@ -1,0 +1,5 @@
+/// Check the restored lesson.
+@doc(`language/recovered`)
+test `valid path` {
+    assert(true)
+}

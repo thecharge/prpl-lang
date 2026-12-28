@@ -1,0 +1,4 @@
+fn next(x: Count): UserId { return x + 1 }
+fn twice(x: Price): Price { return x * 2.0 }
+fn hi(s: Label): Label { return `hi ` + s }
+fn choose(x: Choice): Choice { return !x }

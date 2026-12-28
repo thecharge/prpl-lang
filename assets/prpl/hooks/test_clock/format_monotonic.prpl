@@ -1,0 +1,4 @@
+use `std/time`
+let start = time.monotonic_ns()
+print(time.format(0, `UTC`, `%Y`) or exit)
+assert(time.monotonic_ns() >= start)

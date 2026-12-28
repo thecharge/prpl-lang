@@ -1,0 +1,4 @@
+@gpu
+fn check(i: int) {
+    print(i)
+}

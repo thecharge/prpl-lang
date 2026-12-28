@@ -1,0 +1,11 @@
+use `std/queue`
+fn row(shared: Ring<int>, x: int): int[] {
+    let [{ handle }] = [{ handle: shared }]
+    queue.push(handle, x)
+    return [x]
+}
+fn main() {
+    let shared: Ring<int> = queue.ring(8)
+    let rows = for i in 0..8 cap 4 { yield row(shared, i) }
+    print(rows)
+}

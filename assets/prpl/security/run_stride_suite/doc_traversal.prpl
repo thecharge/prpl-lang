@@ -1,0 +1,5 @@
+/// Traversal test.
+@doc(`../../etc/pwned`)
+test `bad path` {
+    assert(true)
+}

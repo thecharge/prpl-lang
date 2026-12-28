@@ -7,24 +7,14 @@ import tempfile
 import unittest
 
 import integer_words_oracle
+from prpl_assets import asset_text
 import test_engine_contracts as engines
 
 POINTER = struct.calcsize("P") * 8
 SIZES = [(str(n), n) for n in (8, 16, 32, 64, 128, 256)] + [("size", POINTER)]
 
 MASK = (1 << 64) - 1
-BITS = """use `std/bits`
-print(bits.and(5, 3), bits.or(5, 3), bits.xor(5, 3), bits.not(5))
-print(bits.shl(1, 65), bits.shr(-1, 63), bits.rotl(1, 63), bits.rotr(1, 1))
-print(bits.popcount(-1), bits.clz(1), bits.ctz(8))
-let sum = bits.add_carry(-1, 1)
-let diff = bits.sub_borrow(0, 1)
-print(sum.value, sum.carry, diff.value, diff.borrow)
-print(bits.wrap_add(9223372036854775807, 1), bits.wrap_sub(-9223372036854775808, 1), bits.wrap_mul(-1, -1))
-print(bits.clz(0), bits.ctz(0), bits.rotl(-8, 0), bits.rotr(17, 64))
-let limb = bits.add_carry(-1, -1, 3)
-print(limb.sum, limb.carry)
-"""
+BITS = asset_text("hooks/test_integer_ops/bits_catalog.prpl")
 CATALOG = """1 7 6 -6
 2 1 -9223372036854775808 -9223372036854775808
 64 63 3
@@ -92,37 +82,10 @@ class IntegerOperations(unittest.TestCase):
         self.compare("\n".join(source), "\n".join(expected) + "\n")
 
     def test_lexical_width(self):
-        self.compare("""type Octet = u8
-let a: i8 = -1
-let b: u8 = 255
-let c: Octet = 255
-let copy = b << 1
-print(a << 7, a >> 3, a >>> 1, a >>> 0, ~a, b << 1, b >> 3, b >>> 1, ~b, c << 1, copy << 1)
-fn typed(v: i16, n: int): int { return v >>> n }
-print(typed(-1, 15))
-fn signed(v: i32, n: int): int { return v << n }
-print(signed(1, 31))
-fn via(v: Octet): int { return v << 1 }
-print(via(255))
-if true {
-    let b: int = 255
-    print(b << 8)
-}
-print((b << 1) << 1)
-""", "-128 -1 127 -1 0 254 31 127 0 254 252\n1\n-2147483648\n254\n65280\n252\n")
+        self.compare(asset_text("hooks/test_integer_ops/lexical_width.prpl"), "-128 -1 127 -1 0 254 31 127 0 254 252\n1\n-2147483648\n254\n65280\n252\n")
 
     def test_projected_widths(self):
-        source = """type Octet = u8
-type Packet = { flags: Octet, delta: i16 }
-fn byte(): u8 { return 255 }
-fn mask(p: Packet): int { return p.flags << 1 }
-let packet: Packet = { flags: 255, delta: -1 }
-let bytes: u8[] = [255, 7] as u8[] or exit 1
-let row: i16[2] = [-1, 3]
-print(byte() << 1, packet.flags << 1, packet.delta >>> 15, bytes[0] << 1, row[0] >>> 15)
-let copy = byte()
-print(copy << 1, mask(packet))
-"""
+        source = asset_text("hooks/test_integer_ops/projected_widths.prpl")
         self.compare(source, "254 254 1 254 1\n254 254\n")
         for index, (expr, width) in enumerate([("byte()", 8), ("packet.flags", 8),
                                                ("bytes[0]", 8), ("row[0]", 16)]):
@@ -178,26 +141,10 @@ print(copy << 1, mask(packet))
                     self.compare("\n".join(source), "\n".join(expected) + "\n")
 
     def test_wide_origins(self):
+        template = asset_text("hooks/test_integer_ops/wide_origins.prpl")
         for width in (64, 128, 256):
             with self.subTest(width=width):
-                source = f"""type Word = u{width}
-type Packet = {{ word: Word }}
-fn bit(i: int): Word {{
-    let seed: Word = 1
-    return seed << i
-}}
-fn twice(x: Word): Word {{ return x << 1 }}
-let mark = bit({width - 1})
-let row: Packet = {{ word: mark }}
-let flags: Word[] = [mark, 1]
-let mut mask: Word = 0
-mask = bit({width - 1})
-print(mark, ~mark)
-print(row.word, row.word >> {width - 1})
-print(flags[0], flags[1] << {width - 1})
-print(mask, twice(mark))
-print(bit(1) >>> 1, mask == mark)
-"""
+                source = template.replace("__WIDTH__", str(width)).replace("__SHIFT__", str(width - 1))
                 top = 1 << (width - 1)
                 self.compare(source, f"{top} {top-1}\n{top} 1\n{top} {top}\n{top} 0\n1 true\n")
 
@@ -207,27 +154,10 @@ print(bit(1) >>> 1, mask == mark)
                      "".join(f"{n}\n" for _, n in cases))
 
     def test_precedence(self):
-        self.compare("""let xor = 5
-print(xor & 3)
-print(5 | 3)
-print(xor xor 3)
-print(~0)
-print(1 << 3)
-print(-8 >> 2)
-print(-1 >>> 63)
-print(2 ^ 3)
-print(2 ^ 3 ^ 2)
-print(1 << 1 + 2)
-print(1 | 2 xor 3 & 4)
-print(-1 << 63)
-print(-1 >>> 0)
-print(-1 >> 63)
-print(1 << 1 < 3)
-print((5 & 3) == 1 && (0 | 1) == 1)
-print(~2 ^ 3)
-print(1<<2)
-print(1 xor 1 | 1)
-""", "1\n7\n6\n-1\n8\n-2\n1\n8\n512\n8\n3\n-9223372036854775808\n-1\n-1\ntrue\ntrue\n-9\n4\n1\n")
+        self.compare(
+            asset_text("hooks/test_integer_ops/precedence.prpl"),
+            "1\n7\n6\n-1\n8\n-2\n1\n8\n512\n8\n3\n-9223372036854775808\n-1\n-1\ntrue\ntrue\n-9\n4\n1\n",
+        )
 
     def test_catalog(self):
         self.compare(BITS, CATALOG)
@@ -252,15 +182,7 @@ print(1 xor 1 | 1)
 
 class TargetWidths(engines.Engines):
     def test_integer_conversions(self):
-        src = """type Word = u64
-let high: Word = 0x8000000000000000
-let one: u128 = 1
-let huge = one << 96
-let n = -1
-print(high >> 63, (0xffffffffffffffff as Word) or 2)
-print(256 as u8 or 5, n as Word or 6, huge as u64 or 7)
-print((`255` as u8) or 0, (255 as i8) or 3)
-"""
+        src = asset_text("hooks/test_integer_ops/integer_conversions.prpl")
         output = "1 18446744073709551615\n5 6 7\n255 3\n"
         self.verify(src, output)
         self.providers(src, output)
@@ -281,19 +203,11 @@ print((`255` as u8) or 0, (255 as i8) or 3)
                 self.sanitize(src, "", error=fault)
 
     def test_wide_json(self):
-        src = """use `std/json`
-let one: u256 = 1
-let high = one << 255
-print(json.format({ xs: [high, 0], label: `test` }))
-"""
+        src = asset_text("hooks/test_integer_ops/wide_json.prpl")
         self.verify(src, '{"xs":[' + str(1 << 255) + ',0],"label":"test"}\n')
 
     def test_pointer_size(self):
-        src = """let x: usize = 1
-let y: isize = -1
-print(~x, y >>> 1, x << 31)
-print(x << 32)
-"""
+        src = asset_text("hooks/test_integer_ops/pointer_size.prpl")
 
         def row(n):
             return f"{(1 << n) - 2} {(1 << (n - 1)) - 1} 2147483648\n"
@@ -305,17 +219,7 @@ print(x << 32)
         self.sanitize(src, native[0], error=native[1])
 
     def test_word_shift(self):
-        src = """fn mix(x: u256, y: i128): u256 {
-    let high = x << 255
-    let low = y >>> 127
-    return high | low
-}
-let unit: u64 = 1
-print(unit << 63, mix(1, -1))
-let big: i256 = 1
-let negative = big << 255
-print(negative, negative >> 255, negative >>> 255)
-"""
+        src = asset_text("hooks/test_integer_ops/word_shift.prpl")
         result = f"{1 << 63} {(1 << 255) + 1}\n{-(1 << 255)} -1 1\n"
         self.verify(src, result)
         self.providers(src, result)

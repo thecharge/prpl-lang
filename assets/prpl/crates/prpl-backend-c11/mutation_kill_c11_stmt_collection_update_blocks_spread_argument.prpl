@@ -1,0 +1,6 @@
+use `std/map`
+fn run(mut m: data, extra: list<data>): int {
+m = map.set(m, `k`, 1)
+return 0
+}
+print(run(map.new(), []))

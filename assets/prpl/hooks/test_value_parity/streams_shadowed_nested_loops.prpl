@@ -1,0 +1,10 @@
+fn points(): yield int {
+    for i in 0..2 {
+        defer print(`out {i}`)
+        for i in 2..4 {
+            yield i
+        }
+        yield i
+    }
+}
+print(collect(points()))

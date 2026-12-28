@@ -1,0 +1,10 @@
+type T1 = float<m/s>
+type T2 = Box<int, 4, 1.5, `USD`>
+type T3 = int[]
+type T4 = float[3, N]
+type T5 = text?
+type T6 = int | text
+type T7 = A & B
+type T8 = { z: int, a: text }
+type T9 = fn(int, text): bool
+type T10 = int(0, 10)

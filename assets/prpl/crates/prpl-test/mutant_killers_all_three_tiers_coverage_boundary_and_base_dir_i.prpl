@@ -1,0 +1,16 @@
+
+@unit
+test `u` {
+    assert(true, `u`)
+}
+
+@integration
+test `i` {
+    let d = read(`f.txt`)
+    assert(is_ok(d), `read from base_dir`)
+}
+
+@e2e
+test `e` {
+    assert(1 + 1 == 2, `e`)
+}

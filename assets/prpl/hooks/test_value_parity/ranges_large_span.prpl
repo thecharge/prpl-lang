@@ -1,0 +1,4 @@
+for i in -__LAST__..=__LAST__ {
+    print(i)
+    stop
+}

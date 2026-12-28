@@ -10,6 +10,8 @@ import unittest
 import numpy as np
 from scipy import special, stats
 
+from prpl_assets import asset_text
+
 
 CLI = Path(sys.argv.pop(1)).resolve()
 FIXTURES = Path("tests/language").resolve()
@@ -88,7 +90,7 @@ class Statistics(unittest.TestCase):
         self.case.write_text("use `std/stats`\nprint(stats.median([1.0, 3.0]))\n")
         self.good(CLI, "build", "--mcu", "esp32c61", self.case, "-o", obj)
         self.assertTrue(obj.is_file())
-        self.case.write_text("use `std/stats`\n@gpu\nfn bad(x: float): float { return stats.normal_cdf(x) }\n")
+        self.case.write_text(asset_text("hooks/test_inference/gpu_reject.prpl"))
         result = self.invoke(CLI, "check", "--level", "3", self.case)
         self.assertIn("E022", result.stderr)
         self.case.write_text("@gpu\nfn good(x: float): float { return x * x }\n")
@@ -109,11 +111,12 @@ class Statistics(unittest.TestCase):
         self.compare(self.good("./main"))
 
     def test_repair(self):
+        probe_template = asset_text("hooks/test_inference/expr_probe_template.prpl")
         for engine in ENGINES:
             for code, expressions in ERRORS.items():
                 for expr in expressions:
                     with self.subTest(engine=engine, expr=expr):
-                        self.case.write_text("use `std/stats`\nuse `std/math`\nprint(" + expr + ")\n")
+                        self.case.write_text(probe_template.replace("__EXPR__", expr))
                         result = self.invoke(CLI, "run", "--level", "2", *engine, self.case)
                         self.assertRegex(result.stderr, code + ".*line 3")
                         self.assertEqual((result.returncode, result.stdout), (3 if code == "E005" else 2, ""))

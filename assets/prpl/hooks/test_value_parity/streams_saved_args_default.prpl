@@ -1,0 +1,13 @@
+fn mark(): int {
+    print(`default`)
+    return 3
+}
+fn values(a: text(1,2), n: int = mark()): yield int {
+    yield n
+}
+fn run(t: text) {
+    let src = values(t)
+    print(`saved`)
+    print(collect(src))
+}
+run(`long`)

@@ -1,0 +1,7 @@
+use `std/data`
+type Count = int
+type Home = { city: text }
+type Mail = { email: text }
+type Contact = Home | Mail
+let doc = data.parse(`[]`, `json`)
+let output = data.format(12, `json`)

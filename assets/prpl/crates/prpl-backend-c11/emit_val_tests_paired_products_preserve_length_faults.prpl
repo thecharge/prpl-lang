@@ -1,0 +1,11 @@
+
+fn sum_pair(q: int[], a: int[], b: int[]): int {
+    let x = dot_i8(q, a)
+    let y = dot_i8(q, b)
+    return x + y
+}
+fn main() {
+    let q = for i in 0..65 { yield i }
+    let b = for i in 0..66 { yield i }
+    print(sum_pair(q, q, b))
+}

@@ -1,0 +1,33 @@
+
+fn total_invoice(price: decimal, qty: int, tax: decimal): decimal {
+    return (price * qty) * (1 + tax)
+}
+
+fn quad(a: decimal, b: decimal): decimal {
+    return a + b^2
+}
+
+fn main() {
+    let exact = 0.10d + 0.20d
+    let eq_ok = exact == 0.3d
+    let inv = total_invoice(19.99d, 3, 0.08d)
+    let q = quad(1.5d, 2.5d)
+    let neg_val = -inv
+    let half = 10d / 4
+    let cast_ok = decimal(`123.45`) + 10
+    let validated = `99.95` as decimal or 0d
+    let bad_recovered = `not-a-dec` as decimal or -1d
+    let cmp_ok = 10d > 9 && 10d >= 10 && 10d < 10.5d
+    let is_dec = exact is decimal
+    print(`{exact},{eq_ok},{inv},{q},{neg_val},{half},{cast_ok},{validated},{bad_recovered},{cmp_ok},{is_dec}`)
+    let small = 0d + 0.000001
+    let precise = 1.2345678901234567 + 0d
+    let big = decimal(1000000000000000.0)
+    let neg = decimal(-0.000012345)
+    let different = 0.000001 != 0.000002d
+    let ordered = -0.000001d < 0.000001
+    print(`{small},{precise},{big},{neg},{different},{ordered}`)
+    let reciprocal = 2d ^ -2
+    let ordinary = 1d / 4
+    print(`{reciprocal},{ordinary}`)
+}

@@ -1,0 +1,3 @@
+let found = regex.search_file(`.`, `data`, {only_matching: true})
+print(found.matches, found.match_spans, found.lines.len)
+print(found.lines[found.lines.len - 1])

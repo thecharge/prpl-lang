@@ -1,0 +1,38 @@
+
+use `std/math`
+export type Alias = int | text
+export enum Color {
+    Red
+    Rgb(int, int, int)
+}
+extern fn c_abs(x: int): int
+prove `nonneg` {
+    let x: int = any()
+    assert(x * x >= 0)
+}
+fn demo(xs: int[]): int {
+    defer print(`done`)
+    let f = (a: int) => a + 1
+    let mut sum = 0
+    let [p, q] = [1, 2]
+    let m = { k: p + q }
+    let v = xs[0] or 0
+    if v is int {
+        sum += f(v)
+    } else if v == 0 {
+        skip
+    } else {
+        stop
+    }
+    for i in 0..3 cap 2 {
+        yield i
+    }
+    for sum < 10 {
+        sum += 1
+    }
+    for {
+        stop
+    }
+    let piped = xs |> len()
+    return sum + piped + m.k
+}

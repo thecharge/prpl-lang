@@ -1,0 +1,8 @@
+let xs = map([`2`, `x`], s => (s as int) or 0)
+print(xs.sum())
+print(sum(xs))
+print(mean(xs))
+let ys = for s in [`1`, `4`] { yield (s as int) or 0 }
+print(ys.sum())
+print(sum([2, 4]))
+print(mean([2.0, 4.0]))

@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import unittest
 
+from prpl_assets import asset_text
 import test_engine_contracts as engines
 from test_compiler_cycles import Packages
 
@@ -71,7 +72,7 @@ class Limits(Policy):
 
     def test_intersection(self):
         program = "use `data` as files\nprint(files.value())\n"
-        self.write("../store/lib.prpl", "export fn value(): bool {\n    return is_ok(read(`fixture`))\n}\n")
+        self.write("../store/lib.prpl", asset_text("hooks/test_package_policy/read_fixture.prpl"))
         for requested, allowed in [("read", "none"), ("none", "write")]:
             with self.subTest(requested=requested, allowed=allowed):
                 self.package("store", requested)
@@ -88,17 +89,19 @@ class Limits(Policy):
         for name in ("left", "right"):
             self.package(name, "read", [("leaf", "leaf", None)])
             self.write(f"../{name}/lib.prpl", "use `leaf/src` as data\nexport fn value(): bool { return data.value() }\n")
+        diamond = asset_text("hooks/test_package_policy/diamond_template.prpl")
         for one, two in (("left", "right"), ("right", "left")):
-            program = f"use `{one}` as a\nuse `{two}` as b\nprint(a.value())\nprint(b.value())\n"
+            program = diamond.replace("__ONE__", one).replace("__TWO__", two)
             self.package("app", "read", [("left", "left", "none"), ("right", "right", "read")])
             self.check_error(program, "E015", ("leaf/src/lib.prpl", 1))
             self.package("app", "read", [("left", "left", "read"), ("right", "right", "read")])
             self.verify(program, "true\ntrue\n")
 
     def test_stages(self):
+        template = asset_text("hooks/test_package_policy/stages_template.prpl")
         for expr in ("read(`fixture`)", "`fixture` |> read", "`fixture` |> read()"):
             with self.subTest(expression=expr):
-                program = f"fn ok(): bool {{\n    return is_ok({expr})\n}}\nprint(ok())\n"
+                program = template.replace("__EXPR__", expr)
                 self.package("app")
                 self.rejected(program, "E015", ("main.prpl", 2))
                 self.package("app", "read")
@@ -155,7 +158,7 @@ class Visibility(Policy):
         self.package("app", deps=[("api", "api", None)])
         self.package("api", deps=[("other", "store", None)])
         self.package("store")
-        self.write("../api/lib.prpl", "use `other` as dep\nexport fn value(): int {\n    return dep.number()\n}\n")
+        self.write("../api/lib.prpl", asset_text("hooks/test_package_policy/transitive_api.prpl"))
         private = "fn number(): int { return 42 }\n"
         self.write("../store/lib.prpl", private)
         program = "use `api`\nprint(api.value())\n"
@@ -180,10 +183,7 @@ class MoreInterfaces(Policy):
         self.package("app", deps=[("api", "store", None)])
         self.package("store")
         self.write("../store/lib.prpl", "let value = 2\nexport fn get(): int { return value }\n")
-        program = """use `api` as data
-fn total(data: { value: int }): int { return data.value }
-print(total({ value: 40 }) + data.get())
-"""
+        program = asset_text("hooks/test_package_policy/shadow_main.prpl")
         self.verify(program, "42\n")
 
     def test_public_wrapper(self):
@@ -207,10 +207,10 @@ class PublishedPolicy(Policy):
         program = "use `data`\nprint(data.value())\n"
         self.versioned("store", "write")
         self.versioned("app", "read", [("data", "store", None)])
-        self.write("../store/lib.prpl", "export fn value(): bool {\n    return is_ok(write(`out`, `ok`))\n}\n")
+        self.write("../store/lib.prpl", asset_text("hooks/test_package_policy/write_out.prpl"))
         self.rejected(program, "E015", ("store/lib.prpl", 2))
         self.assertFalse((self.work / "out").exists())
-        self.write("../store/lib.prpl", "export fn value(): bool {\n    return is_ok(read(`fixture`))\n}\n")
+        self.write("../store/lib.prpl", asset_text("hooks/test_package_policy/read_fixture.prpl"))
         self.verify(program, "true\n")
 
     def test_guide(self):
@@ -234,8 +234,7 @@ class OperationLimits(Policy):
         self.write("pkg.toml", '[package]\nname = "app"\nlevel = 3\n[capabilities]\nffi = true\n'
                    '[dependencies]\nstore = { path = "../store", capabilities = { ffi = false } }\n')
         self.write("../store/pkg.toml", '[package]\nname = "store"\nlevel = 3\n[capabilities]\nffi = true\n')
-        self.write("../store/lib.prpl", "@allow_unsafe(`local adapter`)\nextern fn sample(n: int): int\n"
-                   "export fn value(): int { return 7 }\n")
+        self.write("../store/lib.prpl", asset_text("hooks/test_package_policy/foreign_adapter.prpl"))
         self.source.write_text("use `store`\nprint(store.value())\n")
         args = ("check", "--level", "3", self.source)
         refused = self.invoke(engines.CLI, *args, status=3)
@@ -288,17 +287,8 @@ class EnumInterfaces(Policy):
     def test_choice(self):
         self.package("app", deps=[("api", "store", None)])
         self.package("store")
-        body = """enum Phase { Idle, Full }
-export fn phase(): Phase { return Phase.Idle }
-export fn matches(p: Phase): bool { return p is Phase.Idle }
-"""
-        program = """use `api` as data
-fn is_idle(p: Phase): bool { return p is Phase.Idle }
-print(data.phase() is Phase.Idle)
-print(is_idle(data.phase()))
-print(data.matches(Phase.Idle))
-print(data.matches(data.Phase.Full))
-"""
+        body = asset_text("hooks/test_package_policy/choice_lib.prpl")
+        program = asset_text("hooks/test_package_policy/choice_main.prpl")
         self.write("../store/lib.prpl", body)
         self.rejected("use `api`\nprint(api.Phase.Idle)\n", "E002", ("main.prpl", 2))
         self.write("../store/lib.prpl", "export " + body)
@@ -308,22 +298,20 @@ print(data.matches(data.Phase.Full))
         self.package("app", deps=[("api", "store", None)])
         self.package("store")
         self.write("../store/lib.prpl", "export enum Mode { Idle }\nexport fn ready(): Mode { return Mode.Idle }\n")
-        self.verify("use `api`\nenum Mode { Idle }\nprint(Mode.Idle is Mode.Idle)\n"
-                    "print(api.ready() is Mode.Idle)\n", "true\nfalse\n")
+        self.verify(asset_text("hooks/test_package_policy/local_choice_main.prpl"), "true\nfalse\n")
 
 
 class PolicySources(Policy):
     def test_return_and_sink_in_different_siblings(self):
         self.package("app", "write")
-        self.write("value.prpl", "fn value(): text {\n    return env(`SAMPLE`) or `x`\n}\n")
-        self.write("save.prpl", "fn save(name: text) {\n    write(name.upper(), ``) or exit `failed`\n}\n")
+        self.write("value.prpl", asset_text("hooks/test_package_policy/sibling_value.prpl"))
+        self.write("save.prpl", asset_text("hooks/test_package_policy/sibling_save.prpl"))
         self.rejected("if false { save(value()) }\nprint(7)\n", "E016", ("save.prpl", 2))
 
     def test_dependency_static_policy_file(self):
         self.package("app", "none", [("store", "store", None)])
         self.package("store")
-        self.write("../store/lib.prpl", "export fn value(): bool {\n"
-                   "    for false { let password = `placeholder-value` }\n    return true\n}\n")
+        self.write("../store/lib.prpl", asset_text("hooks/test_package_policy/dep_secret.prpl"))
         self.rejected("use `store`\nprint(store.value())\n", "E035", ("store/lib.prpl", 2))
 
 

@@ -1,0 +1,17 @@
+
+type Row = { id: int, name: text, amount: decimal }
+
+fn gen_rows(): yield Row {
+    yield { id: 1, name: `alpha`, amount: 12.50d }
+    yield { id: 2, name: `beta`, amount: 3.75d }
+}
+
+fn main() {
+    write_csv(gen_rows(), `out.csv`) or exit `csv fail`
+    write_psv(gen_rows(), `out.psv`) or exit `psv fail`
+    write_tsv(gen_rows(), `out.tsv`) or exit `tsv fail`
+    write_json(gen_rows(), `out.json`) or exit `json fail`
+    write_jsonl(gen_rows(), `out.jsonl`) or exit `jsonl fail`
+    let bad = write_csv([{ id: 1 }, { id: 2, extra: 3 }], `bad.csv`)
+    print(`{is_err(bad)}`)
+}

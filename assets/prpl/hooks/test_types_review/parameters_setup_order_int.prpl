@@ -1,0 +1,7 @@
+fn make(): int {
+    print(`default`)
+    return 1
+}
+fn f(a: int(1,2), b: int = make()): int { return b }
+fn run(t: int): int { return f(t) }
+print(run(42))

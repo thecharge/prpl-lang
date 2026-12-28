@@ -1,0 +1,31 @@
+fn bump(mut a: int): int {
+let _ = { k: a }
+a = a + 1
+return a
+}
+fn read_first(a: int, mut b: int): int {
+let _ = { k: a }
+b = b + 1
+return a + b
+}
+fn f_mut_same(mut x: int): int {
+let _ = { k: 1 }
+return x + bump(x)
+}
+fn f_mut_other(mut x: int, mut y: int): int {
+let _ = { k: 1 }
+return x + bump(y)
+}
+fn f_mut_readonly_first(x: int, mut y: int): int {
+let _ = { k: 1 }
+return x + read_first(x, y)
+}
+fn f_nested_mut(mut x: int): int {
+let _ = { k: 1 }
+return x + (1 + bump(x))
+}
+fn f_indirect(x: int, cbs: list<fn(): int>): int {
+let _ = { k: 1 }
+return x + cbs[0]()
+}
+print(f_mut_same(1))

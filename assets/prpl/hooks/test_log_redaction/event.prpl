@@ -1,0 +1,6 @@
+use `std/log`
+let marker = `fixture`
+let child = { ToKen: marker, label: `safe\n\"q\"` }
+let line = log.info(`event`, { nested: child, rows: [child, child], safe: 17 })
+print(line)
+print(child.ToKen == marker)

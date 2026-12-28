@@ -167,17 +167,10 @@ fn the_loop_bound_is_a_reachability_query() {
 #[test]
 fn symbolic_input_width_survives_aliases_and_nested_fields() {
     use prpl_backend_smt::ProofStatus::{Counterexample, Proved, Unreachable};
-    let source = r"type Byte = u8
-type Row = { count: int(2, 4), deltas: i16[2], code: Byte }
-prove `row` {
-    let r: Row = any()
-    let x: u32 = any()
-    let r__count: int = any()
-    assume(r__count == 6)
-    assert(r.count >= 2 && r.count <= 4 && r.code <= 255)
-    assert(r.deltas[0] >= -32768 && r.deltas[1] <= 32767)
-    assert(x <= 4294967295 && x >= 0)
-}";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-smt/arithmetic_queries_symbolic_input_width_survives_aliases_and_nested.prpl"
+    ));
     check_status(source, Proved);
     check_status(&source.replace("<= 255", "< 255"), Counterexample);
     check_status(&source.replace(">= -32768", "> -32768"), Counterexample);
@@ -222,15 +215,10 @@ prove `unsupported` {{
 #[test]
 fn symbolic_loops_respect_ranges_returns_and_path_conditions() {
     use prpl_backend_smt::ProofStatus::{Bounded, Proved};
-    let src = r"fn choose(n: int): int {
-    for i in 0..n { if i == 1 { return i } }
-    return 0
-}
-@bound(2)
-prove `early return` {
-    let n: int(2, 100) = any()
-    assert(choose(n) == 1)
-}";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-smt/arithmetic_queries_symbolic_loops_respect_ranges_returns_and_path_c.prpl"
+    ));
     check_status(src, Proved);
     check_status(
         &src.replace("i == 1", "i == 2"),
@@ -240,21 +228,15 @@ prove `early return` {
         &src.replace("i == 1", "i == 2").replace("2, 100", "3, 100"),
         Bounded,
     );
-    let edge = r"prove `near end` {
-    let n: int(9223372036854775806, 9223372036854775807) = any()
-    let mut x = 0
-    for i in n..9223372036854775807 { x += 1 }
-    assert(x <= 1)
-}";
+    let edge = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-smt/arithmetic_queries_symbolic_loops_respect_ranges_returns_and_path_c_2.prpl"
+    ));
     check_status(edge, Proved);
-    let nested = r"@bound(2)
-prove `assumptions restrict trip counts` {
-    let n: int(0, 100) = any()
-    assume(n <= 2)
-    let mut x = 0
-    for i in 0..n { for x < n { x += 1 } }
-    assert(x == n)
-}";
+    let nested = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-smt/arithmetic_queries_symbolic_loops_respect_ranges_returns_and_path_c_3.prpl"
+    ));
     check_status(nested, Proved);
     check_status(&nested.replace("<= 2", "<= 3"), Bounded);
 }

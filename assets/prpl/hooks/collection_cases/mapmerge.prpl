@@ -1,0 +1,8 @@
+use `std/map`
+let mut m = map.new()
+for i in 0..80 { m = map.set(m, `k{i}`, i) }
+let patch = map.set(map.set(map.new(), `k2`, 88), `k100`, 100)
+let both = map.merge(m, patch)
+print(map.len(both), map.get(m, `k2`), map.get(both, `k2`), map.keys(both)[80])
+let next = map.remove(both, `k100`)
+print(map.len(next), map.get(next, `k79`), map.has(both, `k100`))

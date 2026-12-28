@@ -1,0 +1,3 @@
+fn pick<T>(v: T?, other: T): T { return v or other }
+let x: bool? = false
+print(pick(x, true))

@@ -1,0 +1,12 @@
+
+enum Fault { Missing }
+enum Other { Missing }
+type A = { id: int }
+type B = { name: text }
+fn read_a(): A or Fault { return { id: 1 } }
+fn forward(): A or Fault {
+    let result = read_a()
+    if result is Fault { return result }
+    return result
+}
+fn passthrough(): A or Fault { return read_a() }

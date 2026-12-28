@@ -4,22 +4,12 @@ from pathlib import Path
 import unittest
 
 from instrumented import MEMORY_ENGINES, instrumented
+from prpl_assets import asset_text
 from trust import Paired
 
 
-EVENT = r"""use `std/log`
-let marker = `fixture`
-let child = { ToKen: marker, label: `safe\n\"q\"` }
-let line = log.info(`event`, { nested: child, rows: [child, child], safe: 17 })
-print(line)
-print(child.ToKen == marker)
-"""
-BATCH = r"""use `std/log`
-for i in 0..400 cap 8 {
-   let item = { token: `value{i}`, label: `ok\t{i}` }
-   let _ = log.info(`item`, { row: i, nested: [item, item], extra: `é`.repeat(1500) })
-}
-"""
+EVENT = asset_text("hooks/test_log_redaction/event.prpl")
+BATCH = asset_text("hooks/test_log_redaction/batch.prpl")
 MODES = [("--vm",), (), ("--optimize",)]
 
 
@@ -56,13 +46,7 @@ class LogFields(Paired):
         keys = ["password", "passwd", "secret", "token", "api_key", "apikey", "authorization",
                 "private_key", "access_key", "client_secret", "x" * 70 + "ToKeN"]
         fields = ", ".join(f"{key}: marker" for key in keys)
-        source = """use `std/log`
-use `std/json`
-let marker = `private-fixture`
-let item = { """ + fields + """ }
-let _ = log.warn(`nested`, { outer: [[item], [item]], password: item })
-print(json.format(item))
-"""
+        source = asset_text("hooks/test_log_redaction/keys_ordinary_json_template.prpl").replace("__FIELDS__", fields)
         for mode in MODES:
             with self.subTest(mode=mode):
                 out, err = self.execute(self.cli, mode, source)
@@ -76,15 +60,7 @@ print(json.format(item))
                 self.assertEqual(record["outer"], [[child], [child]])
 
     def test_escaped_zero_fields(self):
-        source = r"""use `std/log`
-use `std/json`
-let item = json.decode(`\{"a\\u0000ToKen":"fixture","a\\u0000ok":"z\\u0000b"}`) or exit `bad`
-let msg = json.decode(`"a\\u0000b"`) or exit `bad`
-let first = log.warn(msg, item)
-let second = log.warn(msg, {nested: item})
-print(first)
-print(second)
-"""
+        source = asset_text("hooks/test_log_redaction/escaped_zero_fields.prpl")
         safe = {"a\0ToKen": "[REDACTED]", "a\0ok": "z\0b"}
         for mode in MODES:
             with self.subTest(mode=mode):

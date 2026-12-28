@@ -1,0 +1,3 @@
+let mut xs: any[] = [1]
+xs = xs.push(xs)
+print(len(xs))

@@ -184,23 +184,10 @@ fn assert_nested_verify_rejects(pir: &PirModule) {
 
 #[test]
 fn ssa_instructions_terminators_regions_and_negative_verifier_cases() {
-    let src = "
-type Mix = {
-    a: bool
-    b: int
-    c: bool
-}
-fn work(n: int): int {
-    let mut i = 0
-    for i < n {
-        if i == 1 { print(i) }
-        i += 1
-    }
-    for j in 0..2 cap 2 { yield j }
-    mem.limit(64, () => { let _ = 5 })
-    return i
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_mutant_killers_ssa_instructions_terminators_regions_and_negativ.prpl"
+    ));
     let parsed = parse(src, "s.prpl");
     let checked = check_program(&parsed.program, "s.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -286,19 +273,10 @@ fn assert_ssa_negative_checks(ssa: &SsaModule) {
 
 #[test]
 fn schemata_and_streaming_validator_all_branches_and_boundaries() {
-    let src = "
-fn f(x: int): int { return x }
-fn m(xs: int[]): int {
-    mem.limit(64, () => {
-        let a = -(1 + 2)
-        let b = f(3 + 4)
-        let c = xs[5 - 1]
-        let d = (6 + 7) or (8 - 9)
-        let _ = a + b + c + d
-    })
-    return 0
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_mutant_killers_schemata_and_streaming_validator_all_branches_an.prpl"
+    ));
     let parsed = parse(src, "sch.prpl");
     let checked = check_program(&parsed.program, "sch.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -391,35 +369,10 @@ fn assert_streaming_validator_branches() {
 
 #[test]
 fn scalar_c_types_type_checks_limits_and_type_args() {
-    let src = r"
-type AllWidths = {
-    a: u8
-    b: i8
-    c: u16
-    d: i16
-    e: u32
-    f: i32
-    g: u64
-    h: i64
-    i: usize
-    j: isize
-    k: f32
-    l: f64
-    m: bool
-    n: text
-    o: int(0, 10)
-}
-type Even = int check(n => n % 2 == 0, `even`)
-type Pct = float(0.0, 100.0, `pct range`)
-type Money<currency: text> = {
-    cents: int(0, _)
-    currency: text
-} check(m => m.currency == currency, `bad cur`)
-let x = `4` as Even or 0
-let y = `{}` as Money<`EUR`> or 0
-let z = `5` as int(1, 9) or 0
-let p: float(0.5, 9.5) = 2.0
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_mutant_killers_scalar_c_types_type_checks_limits_and_type_args.prpl"
+    ));
     let parsed = parse(src, "w.prpl");
     let checked = check_program(&parsed.program, "w.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -517,25 +470,10 @@ fn assert_type_check_main_stmts(stmts: &[PirStmt]) {
 #[test]
 fn decorators_wait_kind_patterns_and_verify_negative_edges() {
     use prpl_check::WaitKind;
-    let src = r"
-use `std/http`
-@decorator
-fn wrap(f: fn(): int): fn(): int { return f }
-@isolate
-@stage(`train`)
-@wrap
-@idempotent
-fn staged(): int { return 1 }
-fn waits_sleep(): int { sleep(1); return 1 }
-fn waits_http(): int { let _ = http.get(`u`); return 1 }
-fn waits_or(): int { return (sleep(1) or 0) + 1 }
-fn waits_unary(): bool { return !(sleep(1) is null) }
-fn waits_as(): int { return (sleep(1) as int) or 0 }
-fn pure_sync(): int { return 1 + 2 }
-let [a, _, ..._] = [1, 2, 3]
-let { k, ..._ } = { k: 1, m: 2 }
-print(a, k)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_mutant_killers_decorators_wait_kind_patterns_and_verify_negativ.prpl"
+    ));
     let parsed = parse(src, "d.prpl");
     let checked = check_program(&parsed.program, "d.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -613,26 +551,10 @@ fn assert_pattern_and_negative_verify_edges(pir: &PirModule) {
 
 #[test]
 fn ssa_packed_and_unpacked_layouts_and_effect_statements() {
-    let src = r"
-@pack
-type Packed = {
-    a: bool
-    b: int
-}
-type Padded = {
-    a: bool
-    b: int
-    c: bool
-    d: bool
-}
-let [x, y] = [1, 2]
-for item in [1, 2] {
-    print(item)
-}
-let mut total = x + y
-total += 1
-print(total)
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_mutant_killers_ssa_packed_and_unpacked_layouts_and_effect_state.prpl"
+    ));
     let parsed = parse(src, "l.prpl");
     let checked = check_program(&parsed.program, "l.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -674,17 +596,10 @@ print(total)
 
 #[test]
 fn pir_list_generic_and_std_method_ret_ty_killers() {
-    let src = r"
-use `std/bits`
-use `std/text`
-use `std/math`
-fn inspect(xs: list<int>, s: text): int {
-    let a = bits.and(3, 1)
-    let b = text.byte_len(s)
-    let c = math.sqrt(4.0)
-    return a + b
-}
-";
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_mutant_killers_pir_list_generic_and_std_method_ret_ty_killers.prpl"
+    ));
     let parsed = parse(src, "pir_ty.prpl");
     let checked = check_program(&parsed.program, "pir_ty.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -721,14 +636,10 @@ fn lower_fill_and_preserve_user_defined_accessor_return_type() {
 
 #[test]
 fn document_lowering_preserves_schema_and_codec_result_types() {
-    let source = r"use `std/data`
-type Count = int
-type Home = { city: text }
-type Mail = { email: text }
-type Contact = Home | Mail
-let doc = data.parse(`[]`, `json`)
-let output = data.format(12, `json`)
-";
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-pir/pir_mutant_killers_document_lowering_preserves_schema_and_codec_res.prpl"
+    ));
     let parsed = parse(source, "documents.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let pir = lower_program(

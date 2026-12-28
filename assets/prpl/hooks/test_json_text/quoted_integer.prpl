@@ -1,0 +1,6 @@
+use `std/json`
+let quoted = json.parse(`"1"`) or exit `bad json`
+let number = json.parse(`1`) or exit `bad json`
+print(quoted as int or -1)
+print(number as int or -1)
+print(`1` as int or -1)

@@ -1,0 +1,12 @@
+use `std/mem`
+let ok = mem.limit(1048576) {
+    let mut xs = []
+    for i in 0..20000 { xs = xs.push(i) }
+    return len(xs)
+} or -1
+let over = mem.limit(128) {
+    let mut ys = []
+    for i in 0..5000 { ys = ys.push(i) }
+    return len(ys)
+} or -2
+print(ok, over)

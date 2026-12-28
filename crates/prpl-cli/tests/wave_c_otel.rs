@@ -11,18 +11,10 @@ fn prpl_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_prpl"))
 }
 
-const TRACED_SRC: &str = r"
-@span(`compute_work`)
-fn work(n: int): int {
-    let mut acc = 0
-    for i in 0..n {
-        acc += i
-    }
-    return acc
-}
-
-print(work(200))
-";
+const TRACED_SRC: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/prpl/crates/prpl-cli/wave_c_otel_traced_src.prpl"
+));
 
 #[test]
 fn task_16_3_otel_native_traceparent_and_off_mode() {

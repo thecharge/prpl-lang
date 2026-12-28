@@ -1,0 +1,16 @@
+
+fn double_plus(x: int): int {
+    return x * 2 + 1
+}
+
+let a = double_plus(5 + 3)
+let mut total = a
+if true {
+    total += double_plus(10)
+} else {
+    total += 9999
+}
+let zero_id = total + 0
+let one_id = zero_id * 1
+assert(one_id == 38, `optimized math matches unoptimized`)
+print(`opt={one_id}`)

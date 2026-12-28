@@ -1,0 +1,9 @@
+use `std/set`
+let mut s = set.new()
+s = set.add(s, `liquid`)
+s = set.add(s, `costarring`)
+s = set.add(s, `liquid`)
+for i in 0..200 { s = set.add(s, `n{i}`) }
+print(set.len(s), s[0], s[1], set.has(s, `costarring`), set.has(s, `liquid`))
+let t = set.remove(s, `costarring`)
+print(set.len(t), set.has(t, `costarring`), set.has(t, `liquid`), t[0])
