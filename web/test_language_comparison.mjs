@@ -15,7 +15,7 @@ async function checkGraph(width) {
   await nav.getByText("Explore the hypergraph").click();
   const graph = page.locator("#hypergraph");
   await graph.locator("li").first().waitFor();
-  assert.match(await graph.locator("output").innerText(), /23 nodes · 17 of 17 hyperedges/);
+  assert.match(await graph.locator("output").innerText(), /36 nodes · 17 of 17 hyperedges/);
   assert.equal(await graph.locator("li").count(), 17);
   await graph.locator("select").selectOption("idx:branch");
   const branches = graph.locator("li");
