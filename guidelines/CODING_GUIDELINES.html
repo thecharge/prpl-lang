@@ -60,6 +60,7 @@
 <summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
 <li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
 <li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
 <li><a href="../guides/stdlib-reference.html">Standard library</a></li>
 <li><a href="../guides/diagnostics.html">Diagnostics</a></li>
@@ -255,10 +256,18 @@
 <p>Generate each reference example from a passing test and replay the published source.</p>
 <p>Missing tests, skipped cases, or stale documentation block delivery.</p>
 <p>Keep this rule active after archiving the change.</p>
+<h2 id="11-standalone-prpl-assets-and-single-version-source">11. Standalone PRPL assets and single version source</h2>
+<p>Keep multi-line PRPL snippets out of Rust, Python, and JavaScript source files.</p>
+<p>Store reusable PRPL fixtures and examples as standalone <code>.prpl</code> files under <code>assets/prpl/</code>.</p>
+<p>Load them from disk using <code>include_str!</code>, <code>asset_text</code>, or standard file reads.</p>
+<p>Commit and release checks reject inline multi-line PRPL code blocks.</p>
+<p>Keep the canonical release version in the root <code>VERSION</code> file only.</p>
+<p>Run <code>python3 -B scripts/sync_version.py --apply</code> after changing <code>VERSION</code>.</p>
+<p>The hypergraph and standards gates reject any version drift across manifests and scripts.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../dev/formal-checks.html"><span class="dir">← Previous</span><span class="title">What the formal checks cover</span></a><a class="next" href="../guidelines/THREAT_MODEL.html"><span class="dir">Next →</span><span class="title">PRPL STRIDE Threat Model</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-self-compliance-s-cnf-4">1. Self-Compliance (S-CNF-4)</a></li><li class="lvl2"><a href="#2-rust-compiler-and-tool-crates">2. Rust Compiler and Tool Crates</a></li><li class="lvl2"><a href="#3-pure-c11-runtime-runtime-c11">3. Pure C11 Runtime (runtime/c11/)</a></li><li class="lvl2"><a href="#4-typescript-and-web-ide-editors-ide">4. TypeScript and Web IDE (editors/, ide/)</a></li><li class="lvl2"><a href="#5-testing-and-mutation-standards">5. Testing and Mutation Standards</a></li><li class="lvl2"><a href="#6-documentation-and-plain-english">6. Documentation and Plain English</a></li><li class="lvl2"><a href="#7-workspace-hygiene">7. Workspace Hygiene</a></li><li class="lvl2"><a href="#8-shared-messages-and-configuration">8. Shared messages and configuration</a></li><li class="lvl2"><a href="#9-cyclomatic-complexity">9. Cyclomatic complexity</a></li><li class="lvl2"><a href="#10-builtin-coverage-and-documentation">10. Builtin coverage and documentation</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-self-compliance-s-cnf-4">1. Self-Compliance (S-CNF-4)</a></li><li class="lvl2"><a href="#2-rust-compiler-and-tool-crates">2. Rust Compiler and Tool Crates</a></li><li class="lvl2"><a href="#3-pure-c11-runtime-runtime-c11">3. Pure C11 Runtime (runtime/c11/)</a></li><li class="lvl2"><a href="#4-typescript-and-web-ide-editors-ide">4. TypeScript and Web IDE (editors/, ide/)</a></li><li class="lvl2"><a href="#5-testing-and-mutation-standards">5. Testing and Mutation Standards</a></li><li class="lvl2"><a href="#6-documentation-and-plain-english">6. Documentation and Plain English</a></li><li class="lvl2"><a href="#7-workspace-hygiene">7. Workspace Hygiene</a></li><li class="lvl2"><a href="#8-shared-messages-and-configuration">8. Shared messages and configuration</a></li><li class="lvl2"><a href="#9-cyclomatic-complexity">9. Cyclomatic complexity</a></li><li class="lvl2"><a href="#10-builtin-coverage-and-documentation">10. Builtin coverage and documentation</a></li><li class="lvl2"><a href="#11-standalone-prpl-assets-and-single-version-source">11. Standalone PRPL assets and single version source</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

@@ -1,6 +1,15 @@
 # PRPL 1.0.0-alpha.8.7 quick reference
 
-PRPL is a typed systems language by Radoslav Sandov. It uses the MIT license.
+PRPL is a typed systems language co-designed for humans and AI coding agents by Radoslav Sandov (MIT license).
+Design spec: `docs/DESIGN.md`. Canonical GBNF grammar: `tests/grammar/prpl.gbnf` (`https://prpl.sndv.xyz/prpl.gbnf`).
+Agent authoring skill: `docs/skills/prpl-agent-authoring/SKILL.md`. Embedded hover KB: `docs/kb.json`.
+
+## Agent authoring protocol
+
+1. Inspect package contracts in under 2,000 tokens with `prpl sig .` and `pkg.toml`.
+2. Generate canonical PRPL using `prpl.gbnf` (compatible with `llama.cpp` and `llguidance`).
+3. Verify and self-heal with `prpl check --json`, `prpl fix`, `prpl fmt`, and `prpl test --json`.
+4. Discharge formal and security gates with `prpl prove`, `prpl sec --json`, and `prpl graph gates`.
 
 ## Core syntax
 
@@ -106,7 +115,7 @@ Square brackets mark optional arguments. Angle brackets mark values you supply.
 - `prpl config [--json|--markdown] [--board <file.toml>]` — Show compiler defaults or inspect a board's peripheral declarations.
 - `prpl diag [code|--json|--markdown]` — Look up a diagnostic or show the catalog.
 - `prpl prove <file.prpl> [--accept-bounded]` — Check proof blocks with Z3.
-- `prpl graph <index|gates|mutate|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]` — Query, index, gate, mutate, and cache via the embedded SQLite hypergraph.
+- `prpl graph <index|gates|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]` — Query, index, gate, mutate, and cache via the embedded SQLite hypergraph.
 - `prpl mutate <file.prpl>` — Run mutation testing with E044 exclusion audit.
 - `prpl sec <file.prpl>` — Run AppSec taint, secret, crypto, freeze, and license audit.
 - `prpl otlp <port>` — Send JSON lines from stdin to a local OTLP HTTP trace receiver.

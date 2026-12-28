@@ -60,6 +60,7 @@
 <summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
 <li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
 <li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
 <li><a href="../guides/stdlib-reference.html">Standard library</a></li>
 <li><a href="../guides/diagnostics.html">Diagnostics</a></li>
@@ -149,7 +150,7 @@
   Build[&quot;prpl build&quot;] --&gt;|--target| CPU[&quot;Executable for the selected system&quot;]
   Build --&gt;|--backend gpu| GPU[&quot;Kernel for a host program&quot;]
   Build --&gt;|--mcu| MCU[&quot;Object for a firmware linker&quot;]</div></div><details><summary>Check the source</summary>
-      <ul><li><code>crates/prpl-cli/tests/cli_options.rs</code></li></ul><p>Input revision SHA-256 <code>e01e2276bf9070cfef92e475cd1713b850e510cea10e04e1d84e5468591bd372</code></p></details></figure>
+      <ul><li><code>crates/prpl-cli/tests/cli_options.rs</code></li></ul><p>Input revision SHA-256 <code>fa25b65dc526c49e6cf5050158fc1758a230ae34a6b3a263519869680fe7effa</code></p></details></figure>
 <h2 id="cross-os-interop-native-sandboxes">Cross-OS Interop &amp; Native Sandboxes</h2>
 <p><code>runtime/c11/prpl_os.h</code> and <code>runtime/c11/prpl_sandbox.c</code> provide unified threading, clocks, RSS, sockets, and sandboxes.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Target OS</th><th><code>--target</code> Flag</th><th>Native Kernel Sandbox</th></tr></thead><tbody><tr><td>Linux x86_64 / ARM64</td><td><code>linux-x86_64</code>, <code>linux-aarch64</code></td><td>Landlock LSM + seccomp-bpf</td></tr><tr><td>macOS ARM64 / x86_64</td><td><code>macos-aarch64</code>, <code>macos-x86_64</code></td><td>Apple Seatbelt (<code>sandbox_init</code>)</td></tr><tr><td>Windows x86_64</td><td><code>windows-x86_64</code></td><td>Win32 Job Object + memory cap</td></tr><tr><td>FreeBSD x86_64</td><td><code>freebsd-x86_64</code></td><td>Capsicum (<code>cap_enter</code>)</td></tr><tr><td>OpenBSD x86_64</td><td><code>openbsd-x86_64</code></td><td><code>pledge</code> + <code>unveil</code></td></tr></tbody></table></div>
