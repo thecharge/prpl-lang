@@ -14,13 +14,27 @@ use std::process::Command;
 
 pub(super) fn collect_repo_files(root: &Path) -> io::Result<BTreeSet<PathBuf>> {
     let mut disk_files = BTreeSet::new();
-    for dir_name in INDEX_ROOTS {
+    for dir_name in INDEX_ROOTS.iter().copied().chain(std::iter::once("src")) {
         let dir = root.join(dir_name);
         if dir.is_dir() {
             walk_source_files(&dir, &mut disk_files)?;
         }
     }
+    collect_root_source_files(root, &mut disk_files);
     Ok(disk_files)
+}
+
+fn collect_root_source_files(root: &Path, out: &mut BTreeSet<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let ext = path.extension().and_then(|e| e.to_str());
+        if path.is_file() && matches!(ext, Some("prpl" | "py" | "c" | "rs")) {
+            out.insert(path);
+        }
+    }
 }
 
 pub(super) fn walk_source_files(dir: &Path, out: &mut BTreeSet<PathBuf>) -> io::Result<()> {

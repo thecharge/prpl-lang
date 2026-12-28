@@ -136,6 +136,9 @@ impl SsaBuilder {
         let taint = |builder: &Self, id: ValueId| builder.arena.values[id.0 as usize].taint;
         match operation {
             PirWord::Magnitude(n) => (PirWord::Magnitude(*n), TaintTag::Clean, Ty::Unknown),
+            PirWord::Wide(limbs, neg) => {
+                (PirWord::Wide(*limbs, *neg), TaintTag::Clean, Ty::Unknown)
+            }
             PirWord::Bind(expr) => {
                 let value = self.lower_expr(expr);
                 (PirWord::Bind(value), taint(self, value), Ty::Unknown)

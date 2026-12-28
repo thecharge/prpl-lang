@@ -26,6 +26,17 @@ static prpl_word word_from_u64(uint64_t x, bool sign) {
     return a;
 }
 
+static prpl_word word_from_u64x8(uint64_t l0, uint64_t l1, uint64_t l2, uint64_t l3, uint64_t l4,
+                                 uint64_t l5, uint64_t l6, uint64_t l7, bool sign) {
+    prpl_word a = word_zero(512, sign);
+    uint64_t src[8] = {l0, l1, l2, l3, l4, l5, l6, l7};
+    for (unsigned i = 0; i < 8; ++i) {
+        a.limb[2 * i] = (uint32_t)src[i];
+        a.limb[2 * i + 1] = (uint32_t)(src[i] >> 32);
+    }
+    return a;
+}
+
 static uint64_t word_low(prpl_word a) { return ((uint64_t)word_part(a, 1) << 32) | a.limb[0]; }
 
 // Compare the mathematical values, including differently sized operands.

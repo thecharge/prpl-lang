@@ -76,6 +76,7 @@ impl LowerCtx<'_> {
                 )
             }
             Expr::Int { .. }
+            | Expr::WideInt { .. }
             | Expr::Float { .. }
             | Expr::Decimal { .. }
             | Expr::Bool { .. }
@@ -91,6 +92,23 @@ impl LowerCtx<'_> {
     }
 
     fn lower_unary(&mut self, op: UnaryOp, expr: &Expr, line: usize) -> (PirExpr, Ty) {
+        if op == UnaryOp::Neg
+            && let Expr::WideInt {
+                limbs, unit: None, ..
+            } = expr
+        {
+            return (
+                PirExpr::Word {
+                    format: prpl_syntax::bitwise::IntFormat {
+                        width: prpl_syntax::bitwise::Width::Hex,
+                        signed: true,
+                    },
+                    operation: crate::PirWord::Wide(*limbs, true),
+                    line,
+                },
+                Ty::Unknown,
+            );
+        }
         let (inner, ty) = self.lower_expr(expr);
         if matches!(op, UnaryOp::Neg | UnaryOp::Complement)
             && let Some(format) = self.word_format(expr)
@@ -149,6 +167,17 @@ impl LowerCtx<'_> {
     fn lower_primary(&mut self, value: Primary<'_>) -> (PirExpr, Ty) {
         match value {
             Primary::Int(value, unit) => (PirExpr::Int(scale_int_unit(value, unit)), Ty::Int),
+            Primary::WideInt(limbs, _, line) => (
+                PirExpr::Word {
+                    format: prpl_syntax::bitwise::IntFormat {
+                        width: prpl_syntax::bitwise::Width::Hex,
+                        signed: false,
+                    },
+                    operation: crate::PirWord::Wide(limbs, false),
+                    line,
+                },
+                Ty::Unknown,
+            ),
             Primary::Float(value, unit) => {
                 if let Some(u) = unit {
                     (
@@ -176,19 +205,29 @@ impl LowerCtx<'_> {
     }
 
     fn lower_as_expr(&mut self, expr: &Expr, ty: &TypeExpr, line: usize) -> (PirExpr, Ty) {
-        let inner = match self
+        let inner = if let Some(format) = self.declared_bits(ty)
+            && let Some((limbs, negative, lit_line)) =
+                prpl_syntax::bitwise::IntFormat::wide_literal(expr)
+        {
+            PirExpr::Word {
+                format,
+                operation: crate::PirWord::Wide(limbs, negative),
+                line: lit_line,
+            }
+        } else if let Some(n) = self
             .declared_bits(ty)
             .and_then(|format| format.magnitude(expr))
         {
-            Some(n) => PirExpr::Word {
+            PirExpr::Word {
                 format: prpl_syntax::bitwise::IntFormat {
                     width: prpl_syntax::bitwise::Width::Double,
                     signed: false,
                 },
                 operation: crate::PirWord::Magnitude(n),
                 line,
-            },
-            None => self.lower_expr(expr).0,
+            }
+        } else {
+            self.lower_expr(expr).0
         };
         let target_ty = type_expr_to_ty(ty);
         (

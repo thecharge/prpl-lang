@@ -4,6 +4,8 @@
 
 **Date:** December 28, 2026
 
+**Version:** 1.0.2
+
 **Status:** Research Technical Report & Formal Verification Study
 
 **GitHub Repository:** https://github.com/thecharge/prpl-lang
@@ -16,7 +18,7 @@
 
 Modern codebases mix many languages, runtime profiles, and native libraries. Exact graph queries catch hard bugs but miss near-duplicate patterns and cold branches. Vector search finds similar code fast but cannot prove safety. This paper presents **HyperVec**, a hybrid architecture implemented and verified in `prpl-lang`.
 
-HyperVec pairs a **hypergraph** (one edge linking many nodes) with **SQ8 quantization** (packing decimals into 8-bit integers). It adds five pillars: **HGNN diffusion** (spreading branch risk), guided fuzzing, temporal **edit distance**, causal cuts, and $O(1)$ memory. All indexing runs offline in SQLite with zero cloud calls. We evaluate `3,191` files (`16,219` functions, `61,170` nodes) and verify eight **SMT-LIB2** proofs in Z3 5.4.1 (`0.08 s`). Incremental updates take `350 ms`, and **fail-closed** (block on any exact fault) rules ensure vectors never hide safety failures.
+HyperVec pairs a **hypergraph** (one edge linking many nodes) with **SQ8 quantization** (packing decimals into 8-bit integers). It adds five pillars: unit-weight Laplacian diffusion, guided fuzzing, **labeled-edge symmetric-difference** drift, **structural graph-intervention** impact, and $O(1)$ memory. All indexing runs offline in SQLite with zero cloud calls. We evaluate `3,191` files (`16,219` functions, `61,170` nodes) and verify eight **SMT-LIB2** proofs in Z3 5.4.1 (`0.08 s`). Incremental updates take `350 ms`, and **fail-closed** (block on any exact fault) rules ensure vectors never hide safety failures.
 
 > [!IMPORTANT]
 > **Core Architectural Law:** Vectors, diffusion, and fuzzers rank and triage candidates. Exact hypergraph queries, SHA-256 hashes, type checks, CBMC, and Z3 prove, cache, and block.
@@ -42,10 +44,10 @@ HyperVec combines a 3-table **UUIDv7** (time-ordered unique ID) SQLite hypergrap
 
 | # | Extended Pillar | Verdict | Core Mechanism | Formal Proof / Measured Guarantee |
 | :-: | :--- | :--- | :--- | :--- |
-| **P1** | **Static Fusion & HGNN Diffusion** | **Proved True** | Keeps cold branches as zero-weight `obs:unobserved` edges and diffuses hot-path risk via damped Laplacian propagation. | Proof 05 (`unsat`): preserves `[0, 1]` risk bounds and strictly contracts error for $\alpha \in (0, 1)$. |
-| **P2** | **Closed-Loop Guided Fuzzer** | **Proved True** | Ranks unobserved high-risk edges, generates fuzz targets, and ingests `run:fuzz_trace` back into edge weights. | Proof 06 (`unsat`): strictly reduces unobserved high-risk mass; crashes strictly dominate heuristics (`[2.5, 3.5]`). |
-| **P3** | **Temporal Hypergraph & Drift** | **Proved True** | Tracks commit snapshots $H_{t-1} \to H_t$ with exact **HED** (Hypergraph Edit Distance) and per-function SQ8 drift $\Delta_v(t)$. | Proof 07 (`unsat`): proves all four HED metric axioms and exact bounded drift $\Delta_v \in [0, 2]$. |
-| **P4** | **Causal Edge-Cut Sensitivity** | **Proved True** | Models refactoring or containment as counterfactual cut $\operatorname{do}(\operatorname{cut}(e))$ and computes blast-radius ratio $\mathcal{S}(e)$. | Proof 08 (`unsat`): proves $\mathcal{S}(e) \in [0, 1]$, subgraph monotonicity, and strict positivity iff $e$ is critical. |
+| **P1** | **Static Fusion & Laplacian Diffusion** | **Proved (Model)** | Keeps cold branches as `obs:unobserved` edges and diffuses risk via unit-weight incidence normalization with `[0, 1]` clamp. | Proof 05 (`unsat`): proves `[0, 1]` bounds and contraction under non-expansive convex aggregation ($\alpha \in (0, 1)$). |
+| **P2** | **Closed-Loop Guided Fuzzer** | **Proved (Model)** | Ranks unobserved high-risk edges, generates fuzz targets, and ingests `run:fuzz_trace` back into edge weights. | Proof 06 (`unsat`): strictly reduces unobserved high-risk mass; crashes strictly dominate heuristics (`[2.5, 3.5]`). |
+| **P3** | **Temporal Graph & Vector Drift** | **Proved (Model)** | Tracks commit snapshots $H_{t-1} \to H_t$ with a labeled-edge symmetric-difference metric and per-function SQ8 drift $\Delta_v(t)$. | Proof 07 (`unsat`): proves all four metric axioms and exact bounded drift $\Delta_v \in [0, 2]$. |
+| **P4** | **Structural Graph-Intervention Impact** | **Proved (Model)** | Removes a target edge or node via `impact` and computes structural reachability blast-radius ratio $\mathcal{S}(e)$. | Proof 08 (`unsat`): proves $\mathcal{S}(e) \in [0, 1]$, subgraph monotonicity, and strict positivity iff $e$ is critical. |
 | **P5** | **$O(1)$ Memory & Performance** | **Verified Live** | Unifies $O(\Delta)$ indexing, $O(1)$ loop scratch-arena rewind (`mem.limit`), zero-copy search, and flat-memory maps. | `350 ms` incremental (`3,191` files); `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `2.4x` 1T feed ranker. |
 
 ---
@@ -60,10 +62,10 @@ HyperVec builds on ten peer-reviewed research areas. Each area defines one stric
 4. **Mutation Testing (H5):** Jia and Harman [7] survey mutation testing and the undecidable Equivalent Mutant Problem. Papadakis et al. [8] separate fast heuristic ranking from exact equivalence proofs.
 5. **SMT & Translation Validation (H2, H3, H6):** de Moura and Bjørner [9] build the Z3 SMT solver. Lopes et al. [10] (Alive2) validate LLVM passes with bounded SMT proofs.
 6. **Supply-Chain Security (H3):** Ohm et al. [11] show real attacks hide in transitive crates and native hooks. HyperVec indexes `247` external crates and `103` C11 sink files.
-7. **Hypergraph Diffusion (P1):** Zhou et al. [13] define the normalized hypergraph Laplacian for label propagation. Feng et al. [12] introduce **HGNN** (Hypergraph Neural Networks) with degree normalization $\mathbf{D}_v^{-1/2}\mathbf{H}\mathbf{W}\mathbf{D}_e^{-1}\mathbf{H}^\top\mathbf{D}_v^{-1/2}$. HyperVec runs this operator deterministically without training weights.
+7. **Hypergraph Diffusion (P1):** Zhou et al. [13] define the general weighted hypergraph Laplacian with arbitrary edge weights $\mathbf{W}$. Feng et al. [12] build **HGNN** layers with $\mathbf{D}_v^{-1/2}\mathbf{H}\mathbf{W}\mathbf{D}_e^{-1}\mathbf{H}^\top\mathbf{D}_v^{-1/2}$. PRPL runs unit-weight incidence normalization ($\mathbf{W} = \mathbf{I}$) with an element-wise `[0, 1]` clamp and no learned weights.
 8. **Directed Greybox Fuzzing (P2):** Böhme et al. [14] (AFLGo) steer fuzzing energy toward high-risk target sites using call-graph distances. HyperVec closes this loop by writing `run:fuzz_trace` back into SQLite.
-9. **Graph Edit Distance & Program Slicing (P3, P4):** Bunke [15] relates exact graph edit distance to maximum common subgraphs. Horwitz et al. [16] introduce **System Dependence Graphs** (interprocedural slicing) to compute exact downstream reachability.
-10. **Causal Intervention & Do-Calculus (P4):** Pearl [17] formalizes structural interventions via the $\operatorname{do}(\cdot)$ operator. HyperVec applies $\operatorname{do}(\operatorname{cut}(e))$ to quantify exact containment impact before editing code.
+9. **Graph Edit Distance & Program Slicing (P3, P4):** Bunke [15] relates graph edit distance to maximum common subgraphs. Horwitz et al. [16] introduce **System Dependence Graphs** (interprocedural slicing) to compute exact downstream reachability.
+10. **Structural Graph Intervention (P4):** Pearl [17] formalizes structural graph surgery via the $\operatorname{do}(\cdot)$ operator. HyperVec borrows this structural-cut analogy to compute deterministic reachability impact, not statistical causal inference.
 
 ---
 
@@ -132,29 +134,32 @@ $$\left|\hat{u}\cdot\hat{v} - u\cdot v\right| = \left|u\cdot e_v + e_u\cdot v + 
 
 ### 4.4 Hybrid Retrieval and Complexity Bounds
 
-**Cosine similarity** (how closely two vectors align) runs as one integer dot product:
+The implemented `cosine_sq8` estimator computes **cosine similarity** from integer dot products and quantized L2 norms:
 
-$$\widehat{\cos}(q, v) = \frac{\sum_{i=0}^{d-1} \hat{q}_i \hat{v}_i}{127^2}$$
+$$\widehat{\cos}_{\text{SQ8}}(q, v) = \frac{\sum_{i=0}^{d-1} q_i v_i}{\sqrt{\sum_{i=0}^{d-1} q_i^2}\,\sqrt{\sum_{i=0}^{d-1} v_i^2}}$$
 
-**Plain-language walkthrough:** Multiply matching 8-bit integers, sum all 64 products, and divide by `16,129` ($127^2$). Scanning all `16,219` functions takes `1.11 MiB` RAM and finishes in `< 0.15 ms`.
+It returns `0` when either quantized norm is zero. Rounding unit vectors to `[-127, 127]` causes unit-norm quantization drift (`0.991`–`1.013` squared length ratio). Dividing by the product of quantized L2 norms—not fixed $127^2$—corrects that drift and keeps scores in `[-1, 1]`.
+
+**Plain-language walkthrough:** Multiply matching 8-bit integers, sum all 64 products, and divide by both quantized L2 norms. One single-query scan across `16,219` functions takes `1.11 MiB` RAM and finishes in `< 0.15 ms`. Exhaustive all-pairs clone search evaluates $O(N^2)$ pairs and differs from single-query top-$k$ retrieval.
 
 | Operation | Mechanism | Time Complexity | Measured `prpl-lang` Cost |
 | :--- | :--- | :--- | :--- |
 | Exact dependency closure | SQLite **recursive CTE** over `idx:dep` | $O(|V_{\text{crate}}| + |E_{\text{dep}}|)$ | `168` dep edges (`< 1 ms`) |
 | Exact Type-1 / Type-2 clone lookup | SQLite B-tree on `nodes(key)` | $O(\log |V|)$ | `0` extra tables (`< 1 ms`) |
-| SQ8 top-$k$ scan ($N \le 20\text{K}$) | Packed `int8` slice + integer dot | $O(N \cdot d / 32)$ | `1.11 MiB` RAM (`< 0.15 ms`) |
+| Single-query SQ8 top-$k$ scan ($N \le 20\text{K}$) | Packed `int8` slice + `cosine_sq8` | $O(N \cdot d / 32)$ | `1.11 MiB` RAM (`< 0.15 ms`) |
+| Exhaustive all-pairs clone search | Bounded-heap scan over all indexed functions | $O(N^2 \cdot d)$ | Exact full-corpus pair comparison |
 | HNSW top-$k$ search ($N > 20\text{K}$) | Multi-layer neighbor graph | $O(\text{ef} \cdot M \cdot \log N)$ | `4.20 MiB` vectors + `3.8 MiB` links |
 | Incremental file update | Re-embed changed files only | $O(\Delta)$ | `350 ms` (`3,191` files, `3,151` skipped) |
 
-### 4.5 Pillar 1: Static Property Graph Fusion & HGNN Laplacian Diffusion
+### 4.5 Pillar 1: Static Property Graph Fusion & Unit-Weight Laplacian Diffusion
 
-Unexecuted branches stay in the hypergraph as zero-weight `idx:branch` edges tagged `obs:unobserved`. A deterministic **HGNN diffusion** (message-passing) layer propagates hot-path risk to cold neighbors [12, 13]:
+Unexecuted branches stay in the hypergraph as `idx:branch` edges tagged `obs:unobserved`. Zhou et al. [13] and Feng et al. [12] define a general weighted hypergraph Laplacian with arbitrary edge weights $\mathbf{W}$. PRPL instead implements unit-weight incidence normalization ($\mathbf{W} = \mathbf{I}$) with an element-wise `[0, 1]` clamp (`propagate_risk`):
 
-$$\mathbf{X}^{(k+1)} = (1 - \alpha)\mathbf{X}^{(0)} + \alpha \mathbf{D}_v^{-1/2}\mathbf{H}\mathbf{W}\mathbf{D}_e^{-1}\mathbf{H}^\top \mathbf{D}_v^{-1/2}\mathbf{X}^{(k)}$$
+$$\mathbf{X}^{(k+1)} = \operatorname{clamp}_{[0,1]}\!\left((1 - \alpha)\mathbf{X}^{(0)} + \alpha \mathbf{D}_v^{-1/2}\mathbf{H}\mathbf{D}_e^{-1}\mathbf{H}^\top \mathbf{D}_v^{-1/2}\mathbf{X}^{(k)}\right)$$
 
-Here $\mathbf{H}$ is the node-edge **incidence matrix** (table marking which nodes belong to each edge). $\mathbf{W}$ holds edge weights, $\mathbf{D}_v$ holds node degrees, and $\mathbf{D}_e$ holds edge sizes. Parameter $\alpha \in (0, 1)$ is the **damping factor** (how much neighbor risk blends locally).
+Here $\mathbf{H}$ is the node-edge **incidence matrix** (table marking which nodes belong to each edge). $\mathbf{D}_v$ holds node degrees, $\mathbf{D}_e$ holds edge sizes, and $\alpha \in (0, 1)$ is the **damping factor**. Symmetric normalization can produce row sums above `1` on irregular star graphs, so the clamp enforces `[0, 1]` outputs.
 
-**Concrete walkthrough:** A cold error branch starts at risk $x_0 = 0.0$. Its hot C11 neighbor has score $p = 0.80$. With $\alpha = 0.50$, one step gives $x_1 = 0.50(0.0) + 0.50(0.80) = 0.40$. Proof 05 verifies that every iterate stays in `[0, 1]` and error shrinks by factor $\alpha < 1$ each step.
+**Concrete walkthrough:** A cold error branch starts at risk $x_0 = 0.0$. Its hot C11 neighbor gives $p = 0.80$. With $\alpha = 0.50$, one step gives $x_1 = 0.50(0.0) + 0.50(0.80) = 0.40$. Proof 05 proves bounded contraction under that non-expansive convex-aggregation model, not arbitrary unnormalized star-graph row sums.
 
 ### 4.6 Pillar 2: Closed-Loop Guided Fuzzer for Segfaults & Security
 
@@ -166,25 +171,25 @@ The runner generates fuzz targets for top-ranked cold edges and executes them [1
 
 **Concrete walkthrough:** Suppose three cold edges hold total unobserved risk mass $M_0 = 2.10$, and the top target carries $r^* = 0.85$. After fuzzing covers that edge, its weight flips from `0` to `14`. Remaining unobserved risk mass drops strictly to $M_1 = 1.25 < 2.10$. If a crash fires, Proof 06 forces its priority into `[2.5, 3.5]`, blocking CI fail-closed.
 
-### 4.7 Pillar 3: Temporal Hypergraph Sequence, HED & Vector Drift
+### 4.7 Pillar 3: Temporal Graph Snapshots, Labeled-Edge Metric & Vector Drift
 
-Across commits, a codebase forms a temporal hypergraph sequence $H_{t-1} \to H_t$. HyperVec tracks exact **Hypergraph Edit Distance (HED)** (added or removed nodes and edges) [15]. It also computes per-function **SQ8 Vector Drift** (angle shift between versions):
+Across commits, a codebase forms a temporal hypergraph sequence $H_{t-1} \to H_t$. HyperVec computes a **labeled-edge symmetric-difference metric** over snapshot signature sets [15]. It pairs that structural delta with separate per-function **SQ8 Vector Drift** (angle shift between versions):
 
-$$\operatorname{HED}(H_{t-1}, H_t) = |V_{t-1} \triangle V_t| + |E_{t-1} \triangle E_t|, \qquad \Delta_v(t) = 1 - \cos_{\text{SQ8}}(\mathbf{q}_v^{(t-1)}, \mathbf{q}_v^{(t)}) \in [0, 2]$$
+$$d_{\triangle}(H_{t-1}, H_t) = |V_{t-1} \triangle V_t| + |E_{t-1} \triangle E_t|, \qquad \Delta_v(t) = 1 - \widehat{\cos}_{\text{SQ8}}(\mathbf{q}_v^{(t-1)}, \mathbf{q}_v^{(t)}) \in [0, 2]$$
 
-Here $\triangle$ denotes **symmetric difference** (items present in only one snapshot).
+Here $\triangle$ denotes **symmetric difference** (items present in only one snapshot). This set metric ignores edge weights and multiplicities, and treats symbol renames as delete plus add. Per-function `cosine_sq8` drift tracks body changes separately across shared keys.
 
-**Concrete walkthrough:** A commit edits `std_db.c`, adding `2` nodes and `3` `idx:c11_sink` edges while removing `1` edge. Exact $\operatorname{HED} = 2 + 4 = 6$. If function `db_exec` shifts from cosine `1.00` to `0.82`, its drift is $\Delta_v(t) = 1 - 0.82 = 0.18$. Large $\Delta_v$ with new sink edges flags silent semantic drift. Proof 07 proves all four HED metric axioms and $\Delta_v \in [0, 2]$.
+**Concrete walkthrough:** A commit edits `std_db.c`, adding `2` nodes and `3` `idx:c11_sink` edges while removing `1` edge. The symmetric-difference distance is `2 + 4 = 6`. If function `db_exec` shifts from cosine `1.00` to `0.82`, its drift is $\Delta_v(t) = 1 - 0.82 = 0.18$. Large $\Delta_v$ with new sink edges flags silent semantic drift. Proof 07 proves all four metric axioms and $\Delta_v \in [0, 2]$.
 
-### 4.8 Pillar 4: Counterfactual Causal Edge-Cut Sensitivity
+### 4.8 Pillar 4: Structural Graph-Intervention Reachability Impact
 
-Refactoring or security containment removes or splits one hyperedge $e$. Using Pearl's **do-operator** (structural intervention) [17] over the dependence hypergraph [16], HyperVec computes exact downstream blast-radius reduction:
+Refactoring or security containment removes or splits a target edge or node $e$. HyperVec's `impact` command computes **structural graph-intervention reachability impact** over the dependence graph [16], borrowing Pearl's graph-cut notation [17]. This measures deterministic graph reachability reduction, not statistical or probabilistic causal inference:
 
 $$\mathcal{S}(e) = \frac{|\operatorname{Reach}(H)| - |\operatorname{Reach}(H \setminus \{e\})|}{|\operatorname{Reach}(H)|} \in [0, 1]$$
 
-Here $\operatorname{Reach}(H)$ is the exact set of nodes reaching a target sink or crate boundary under $\operatorname{do}(\operatorname{cut}(e))$.
+Here $\operatorname{Reach}(H)$ counts reachable dependency pairs before and after removing target $e$ from the graph.
 
-**Concrete walkthrough:** Suppose `40` functions reach `file_window.c` C11 sinks ($|\operatorname{Reach}(H)| = 40$). Splitting one shared wrapper edge $e$ isolates `14` callers, leaving `26` reachable nodes. Sensitivity is $\mathcal{S}(e) = (40 - 26) / 40 = 0.35$. Higher $\mathcal{S}(e)$ ranks the highest-leverage modularization and security containment cuts. Proof 08 proves $\mathcal{S}(e) \in [0, 1]$, subgraph monotonicity, and $\mathcal{S}(e) > 0 \iff e$ is a critical cut edge.
+**Concrete walkthrough:** Suppose `40` functions reach `file_window.c` C11 sinks ($|\operatorname{Reach}(H)| = 40$). Splitting one shared wrapper edge $e$ isolates `14` callers, leaving `26` reachable nodes. Reachability impact is $\mathcal{S}(e) = (40 - 26) / 40 = 0.35$. Higher $\mathcal{S}(e)$ ranks high-leverage modularization and security containment cuts. Proof 08 proves $\mathcal{S}(e) \in [0, 1]$, subgraph monotonicity, and $\mathcal{S}(e) > 0 \iff e$ is critical.
 
 ### 4.9 Pillar 5: $O(1)$ Predictable Memory, Complexity & Performance
 
@@ -232,7 +237,7 @@ Each pair compares 32-bit floats (`f32`) against 8-bit `SQ8` vectors. `SQ8` redu
 
 <!-- CHART:hgnn_fuzz_loop -->
 
-### 5.6 Temporal Hypergraph Drift & Counterfactual Edge-Cut Sensitivity (Pillars 3 & 4)
+### 5.6 Temporal Graph Drift & Structural Reachability Impact (Pillars 3 & 4)
 
 <!-- CHART:temporal_causal -->
 
@@ -298,10 +303,10 @@ We encode eight core theorems in **SMT-LIB2** (a standard logic format for autom
 | `02_hypergraph_closure_monotonicity.smt2` | `UFLIA` | Adding vector links never changes **transitive closure** (all reachable nodes) over `idx:dep`. | **`unsat`** | `0.01 s` |
 | `03_security_triage_fail_closed.smt2` | `QF_LRA` | **Fail-closed** triage always blocks exact faults and ranks them strictly above vector alerts. | **`unsat`** | `0.01 s` |
 | `04_similarity_non_soundness_counterexample.smt2` | `QF_NRA` | Counterexample proves $\cos(u, v) = 0.9980 > 0.99$ can still have opposite safety verdicts. | **`sat`** | `0.01 s` |
-| `05_hgnn_diffusion_contraction.smt2` | `QF_NRA` | Damped HGNN diffusion ($\alpha \in (0, 1)$) preserves `[0, 1]` bounds, contracts error, and scores cold paths. | **`unsat`** | `0.01 s` |
+| `05_hgnn_diffusion_contraction.smt2` | `QF_NRA` | Damped diffusion ($\alpha \in (0, 1)$) preserves `[0, 1]` bounds and contracts error under convex aggregation. | **`unsat`** | `0.01 s` |
 | `06_fuzz_loop_coverage_monotonicity.smt2` | `QF_LIRA` | Fuzz trace ingestion strictly lowers unobserved high-risk mass; crashes strictly dominate heuristics. | **`unsat`** | `0.01 s` |
-| `07_temporal_hed_vector_drift_metric.smt2` | `QF_LRA` | Exact HED satisfies all four metric axioms; SQ8 drift stays strictly in `[0, 2]`. | **`unsat`** | `0.01 s` |
-| `08_causal_cut_sensitivity_bounds.smt2` | `QF_NRA` | Counterfactual sensitivity $\mathcal{S}(e) \in [0, 1]$, is monotonic under subgraphs, and $> 0$ iff $e$ is critical. | **`unsat`** | `0.01 s` |
+| `07_temporal_hed_vector_drift_metric.smt2` | `QF_LRA` | Labeled-edge symmetric-difference metric satisfies all four metric axioms; SQ8 drift stays in `[0, 2]`. | **`unsat`** | `0.01 s` |
+| `08_causal_cut_sensitivity_bounds.smt2` | `QF_NRA` | Structural reachability impact $\mathcal{S}(e) \in [0, 1]$ is subgraph-monotonic and $> 0$ iff $e$ is critical. | **`unsat`** | `0.01 s` |
 
 ### 7.1 Fail-Closed Triage Priority Separation (Proofs 03 & 06)
 
@@ -320,6 +325,17 @@ f_safe_is_memory_safe = true, f_segfault_is_memory_safe = false
 ```
 
 Cosine similarity `0.9980` looks nearly identical, yet one function crashes. Exact checks must always remain final authority.
+
+### 7.3 Four-Tier Evidence & Claim Classification
+
+To prevent overclaiming, every formal proof and empirical result maps to one of four strict evidence tiers.
+
+| Evidence Tier | Scope & Assumptions | Proofs (`01..08`) & Claims Mapped |
+| :--- | :--- | :--- |
+| **Tier 1: Proved Model Properties** | Machine-checked Z3 5.4.1 theorems under stated abstract assumptions (not full source-to-SMT refinement). | Proofs `01`–`04`: unit-norm SQ8 bound, `idx:dep` closure invariance, fail-closed priority, and cosine `0.9980` counterexample. Proofs `05`–`06`: convex-aggregation contraction and fuzz mass reduction with crash dominance. Proofs `07`–`08`: labeled-edge symmetric-difference metric axioms, drift in `[0, 2]`, and reachability impact bounds. |
+| **Tier 2: Implementation Refinement & Tests** | Concrete Rust/C11 algorithms verified by unit tests, property tests, and CLI regression checks. | `cosine_sq8` quantized-norm estimator (`vector_embed.rs`) and unit-weight Laplacian with `[0, 1]` clamp (`hypervec_analysis.rs`). Exhaustive bounded-heap clone scan, alpha-preserving Type-2 hashing, immutable snapshots, and NaN/unknown-subject fail-closed checks. |
+| **Tier 3: Measured Corpus Behavior** | Offline measurements on `prpl-lang` (`2026-12-28`); results depend on corpus size and indexer scope. | `3,191` files, `16,219` functions, `350 ms` incremental update, `0.0171` max SQ8 error (`94,830` pairs), and `430` C11 sinks. Single-query top-$k$ scan (`< 0.15 ms`) is distinct from exhaustive all-pairs clone search ($O(N^2)$). Indexer uses lightweight regex/token extraction across 10 languages rather than full compiler ASTs for non-PRPL code. |
+| **Tier 4: Future-Work Hypotheses** | Unproved architectural projections requiring larger corpora or live CI experiments. | HNSW scaling above `20,000` functions, automated live AFLGo/libFuzzer CI loops, cross-repo supply-chain risk transfer, and mechanized Rust-to-SMT refinement proofs. |
 
 ---
 

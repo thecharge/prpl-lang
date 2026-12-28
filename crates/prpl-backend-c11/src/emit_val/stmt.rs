@@ -8,6 +8,7 @@ mod read_kernel;
 mod record_sink;
 mod reduction;
 mod rewind;
+pub(super) use rewind::{collect_lambda_refs, record_guard};
 mod window;
 
 use super::helpers::body_retains_loop_alloc;
@@ -475,7 +476,18 @@ impl ValEmitter<'_> {
     fn emit_yield(&mut self, out: &mut String, pad: &str, e: &PirExpr) {
         if let Some(target) = self.yield_target.clone() {
             let yv = self.emit_expr(out, e, pad);
-            let _ = writeln!(out, "{pad}pv_list_push_mut({target}.as.list, {yv});");
+            let scope_depth = self
+                .active_loop_scopes
+                .len()
+                .saturating_sub(self.yield_scope_base);
+            if scope_depth > 0 {
+                let _ = writeln!(
+                    out,
+                    "{pad}pv_self_push_in_parent(&({target}), {yv}, {scope_depth});"
+                );
+            } else {
+                let _ = writeln!(out, "{pad}pv_list_push_mut({target}.as.list, {yv});");
+            }
         }
     }
 

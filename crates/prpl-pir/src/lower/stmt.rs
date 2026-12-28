@@ -676,10 +676,14 @@ fn word_binding(
     expr: PirExpr,
     line: usize,
 ) -> PirExpr {
-    let operation = match format.magnitude(value) {
-        Some(n) => crate::PirWord::Magnitude(n),
-        None => crate::PirWord::Bind(Box::new(expr)),
-    };
+    let operation =
+        if let Some((limbs, negative, _)) = prpl_syntax::bitwise::IntFormat::wide_literal(value) {
+            crate::PirWord::Wide(limbs, negative)
+        } else if let Some(n) = format.magnitude(value) {
+            crate::PirWord::Magnitude(n)
+        } else {
+            crate::PirWord::Bind(Box::new(expr))
+        };
     PirExpr::Word {
         format,
         operation,

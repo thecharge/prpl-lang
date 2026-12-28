@@ -61,9 +61,12 @@ impl ValEmitter<'_> {
         let res = self.fresh("fres");
         let _ = writeln!(out, "{pad}prpl_val_t {res} = pv_list_new();");
         let prev = self.yield_target.replace(res.clone());
+        let prev_base =
+            std::mem::replace(&mut self.yield_scope_base, self.active_loop_scopes.len());
         let indent = pad.len() / 4;
         self.emit_stmt(out, stmt, indent, true);
         self.yield_target = prev;
+        self.yield_scope_base = prev_base;
         let _ = writeln!(out, "{pad}pv_finish_comprehension({res});");
         res
     }

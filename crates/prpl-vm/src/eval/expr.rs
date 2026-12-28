@@ -68,6 +68,7 @@ impl Vm<'_> {
             Expr::Lambda { params, body, line } => Ok(self.make_closure(params, body, *line)),
             Expr::For { kind, body, line } => self.eval_for(kind, body, *line),
             Expr::Int { .. }
+            | Expr::WideInt { .. }
             | Expr::Float { .. }
             | Expr::Decimal { .. }
             | Expr::Bool { .. }
@@ -124,6 +125,7 @@ impl Vm<'_> {
                 line,
             ),
             Primary::Int(value, unit) => Ok(make_int_value(value, unit)),
+            Primary::WideInt(limbs, _, line) => super::words::wide_literal(limbs, false, line),
             Primary::Float(value, unit) => Ok(make_float_value(value, unit)),
             Primary::Decimal(raw) => Ok(Value::Decimal(raw.to_owned())),
             Primary::Bool(value) => Ok(Value::Bool(value)),
@@ -242,6 +244,13 @@ impl Vm<'_> {
     }
 
     fn eval_unary(&mut self, op: UnaryOp, expr: &Expr, line: usize) -> Result<Value, Control> {
+        if op == UnaryOp::Neg
+            && let Expr::WideInt {
+                limbs, unit: None, ..
+            } = expr
+        {
+            return super::words::wide_literal(*limbs, true, line);
+        }
         let v = self.eval_expr(expr)?;
         if matches!(op, UnaryOp::Neg | UnaryOp::Complement)
             && let Some(format) = self.operand_bits(expr).filter(|f| f.needs_word())

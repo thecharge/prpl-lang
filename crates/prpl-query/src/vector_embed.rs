@@ -5,6 +5,8 @@
 
 use prpl_constants::graph::{HYPERVEC_DIM, SQ8_SCALE};
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
+use std::collections::HashMap;
 
 /// Pending vector record produced during incremental file indexing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,30 +154,35 @@ pub fn embed_mut_site(
 }
 
 fn accumulate_structural_bucket(tok: &str, raw: &mut [f32; HYPERVEC_DIM]) {
-    let idx = match tok {
-        "if" | "else" | "match" | "switch" => 48,
-        "for" | "while" | "loop" | "forever" => 49,
-        "return" | "yield" | "break" | "continue" => 50,
-        "let" | "mut" | "const" | "static" => 51,
-        "fn" | "def" | "function" | "struct" | "enum" => 52,
-        "==" | "!=" | "<=" | ">=" | "<" | ">" => 53,
-        "&&" | "||" | "!" => 54,
-        "+" | "-" | "*" | "/" | "%" => 55,
-        "NUM" => 56,
-        "STR" => 57,
-        "ID" => 58,
-        _ => 59,
+    let idx = if tok.starts_with('$') {
+        58
+    } else {
+        match tok {
+            "if" | "else" | "match" | "switch" => 48,
+            "for" | "while" | "loop" | "forever" => 49,
+            "return" | "yield" | "break" | "continue" => 50,
+            "let" | "mut" | "const" | "static" => 51,
+            "fn" | "def" | "function" | "struct" | "enum" => 52,
+            "==" | "!=" | "<=" | ">=" | "<" | ">" => 53,
+            "&&" | "||" | "!" => 54,
+            "+" | "-" | "*" | "/" | "%" => 55,
+            "NUM" => 56,
+            "STR" => 57,
+            _ => 59,
+        }
     };
     raw[idx] += 1.0;
 }
 
-/// Alpha-normalize identifiers and literals for Type-2 clone hashing.
-fn normalize_tokens(src: &str) -> Vec<&'static str> {
+/// Alpha-normalize identifiers (preserving first-occurrence binding IDs `$0`, `$1`, ...)
+/// and literals for Type-2 clone hashing.
+fn normalize_tokens(src: &str) -> Vec<Cow<'static, str>> {
     let mut out = Vec::new();
+    let mut bindings: HashMap<&str, usize> = HashMap::new();
     let bytes = src.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        let (tok, next_i) = next_norm_token(src, bytes, i);
+        let (tok, next_i) = next_norm_token(src, bytes, i, &mut bindings);
         if let Some(t) = tok {
             out.push(t);
         }
@@ -184,23 +191,34 @@ fn normalize_tokens(src: &str) -> Vec<&'static str> {
     out
 }
 
-fn next_norm_token(src: &str, bytes: &[u8], i: usize) -> (Option<&'static str>, usize) {
+fn next_norm_token<'a>(
+    src: &'a str,
+    bytes: &[u8],
+    i: usize,
+    bindings: &mut HashMap<&'a str, usize>,
+) -> (Option<Cow<'static, str>>, usize) {
     let b = bytes[i];
     if b.is_ascii_whitespace() {
         return (None, i + 1);
     }
     if matches!(b, b'"' | b'\'' | b'`') {
-        return (Some("STR"), skip_quoted(bytes, i, b));
+        return (Some(Cow::Borrowed("STR")), skip_quoted(bytes, i, b));
     }
     if b.is_ascii_digit() {
-        return (Some("NUM"), skip_ident_tail(bytes, i));
+        return (Some(Cow::Borrowed("NUM")), skip_ident_tail(bytes, i));
     }
     if b.is_ascii_alphabetic() || b == b'_' {
         let end = skip_ident_tail(bytes, i);
-        return (Some(keyword_or_id(&src[i..end])), end);
+        let word = &src[i..end];
+        if let Some(kw) = keyword_token(word) {
+            return (Some(Cow::Borrowed(kw)), end);
+        }
+        let next_id = bindings.len();
+        let id = *bindings.entry(word).or_insert(next_id);
+        return (Some(Cow::Owned(format!("${id}"))), end);
     }
     let (sym, step) = read_symbol(bytes, i);
-    (sym, i + step)
+    (sym.map(Cow::Borrowed), i + step)
 }
 
 fn skip_ident_tail(bytes: &[u8], mut i: usize) -> usize {
@@ -254,11 +272,8 @@ const KEYWORDS: &[(&str, &str)] = &[
     ("NULL", "NULL"),
 ];
 
-fn keyword_or_id(word: &str) -> &'static str {
-    KEYWORDS
-        .iter()
-        .find(|&&(k, _)| k == word)
-        .map_or("ID", |&(_, v)| v)
+fn keyword_token(word: &str) -> Option<&'static str> {
+    KEYWORDS.iter().find(|&&(k, _)| k == word).map(|&(_, v)| v)
 }
 
 const TWO_CHAR_SYMS: &[([u8; 2], &str)] = &[
@@ -352,5 +367,12 @@ mod tests {
         assert_ne!(h1, h3);
         assert!(cosine_sq8(&v1, &v2) > 0.99);
         assert!(cosine_sq8(&v1, &v3) < 0.90);
+
+        // Alpha-preserving binding IDs distinguish `a + a` from `a + b`.
+        let (_, haa) = embed_function_struct("fn alias_a(a, b) { return a + a; }", 1, 1, 0);
+        let (_, hab) = embed_function_struct("fn alias_b(a, b) { return a + b; }", 1, 1, 0);
+        let (_, hxx) = embed_function_struct("fn renamed(x, y) { return x + x; }", 1, 1, 0);
+        assert_ne!(haa, hab);
+        assert_eq!(haa, hxx);
     }
 }

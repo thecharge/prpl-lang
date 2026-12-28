@@ -151,6 +151,25 @@ pub(crate) fn fits(value: &Value, format: IntFormat) -> bool {
     Word::integer(value).is_some_and(|x| x == Word::new(x.bits, format))
 }
 
+/// Construct a fixed-width integer value from unsigned 512-bit limbs and sign.
+pub(crate) fn from_wide(limbs: [u64; 8], negative: bool, format: IntFormat) -> Option<Value> {
+    if !format.fits_wide(limbs, negative) {
+        return None;
+    }
+    let raw = U512(limbs);
+    let bits = if negative { raw.wrapping_neg() } else { raw };
+    Some(Word::new(bits, format).value())
+}
+
+/// Evaluate a standalone wide integer literal (unsigned 512-bit or negated signed 512-bit).
+pub(crate) fn wide_literal(limbs: [u64; 8], negative: bool, line: usize) -> Result<Value, Control> {
+    let format = IntFormat {
+        width: Width::Hex,
+        signed: negative,
+    };
+    from_wide(limbs, negative, format).ok_or_else(|| overflow(line))
+}
+
 pub(super) fn unary(
     op: UnaryOp,
     format: IntFormat,

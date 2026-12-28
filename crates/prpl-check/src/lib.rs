@@ -17,6 +17,7 @@ mod stmt_check;
 pub mod test_tiers;
 mod text_refinement;
 pub mod units;
+mod wide_int;
 
 pub use cluster::{
     ClusterConfig, ClusterMemory, ClusterOtel, ClusterScheduler, StageConfig, parse_budget_bytes,
@@ -165,6 +166,10 @@ pub fn check_linked_program(
     merge_diagnostics(
         &mut result.diags,
         lint::check_markers_and_lint(&resolved, sources.entry),
+    );
+    merge_diagnostics(
+        &mut result.diags,
+        wide_int::check_program(&resolved, sources),
     );
     result
 }

@@ -110,6 +110,59 @@ impl IntFormat {
         self.needs_word().then(|| value.cast_unsigned())
     }
 
+    /// Canonical PRPL scalar type name for diagnostics.
+    pub const fn type_name(self) -> &'static str {
+        use prpl_constants::types;
+        let (signed, unsigned) = match self.width {
+            Width::Byte => (types::I8, types::U8),
+            Width::Half => (types::I16, types::U16),
+            Width::Word => (types::I32, types::U32),
+            Width::Double => (types::I64, types::U64),
+            Width::Quad => (types::I128, types::U128),
+            Width::Oct => (types::I256, types::U256),
+            Width::Hex => (types::I512, types::U512),
+            Width::Pointer => (types::ISIZE, types::USIZE),
+        };
+        if self.signed { signed } else { unsigned }
+    }
+
+    /// Extract `(limbs, negative, line)` from a wide integer literal or unary negation of one.
+    pub fn wide_literal(expr: &Expr) -> Option<([u64; 8], bool, usize)> {
+        match expr {
+            Expr::WideInt {
+                limbs,
+                unit: None,
+                line,
+            } => Some((*limbs, false, *line)),
+            Expr::Unary {
+                op: UnaryOp::Neg,
+                expr,
+                line,
+            } => match expr.as_ref() {
+                Expr::WideInt {
+                    limbs, unit: None, ..
+                } => Some((*limbs, true, *line)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// True if `(limbs, negative)` fits within this fixed-width integer format.
+    #[must_use]
+    pub fn fits_wide(self, limbs: [u64; 8], negative: bool) -> bool {
+        if limbs == [0; 8] {
+            return true;
+        }
+        if !self.signed && negative {
+            return false;
+        }
+        let bits = u32::try_from(self.width.limit() + 1).unwrap_or(64);
+        let max_bits = if self.signed { bits - 1 } else { bits };
+        let high_zero = bits_clear_above(limbs, max_bits);
+        high_zero || (self.signed && negative && is_exact_power_of_two(limbs, max_bits))
+    }
+
     /// Resolve simple declared aliases without treating arbitrary ranges as bit widths.
     pub fn declared<'a>(
         mut ty: &'a TypeExpr,
@@ -358,4 +411,24 @@ fn binary(op: BitOp, line: usize, left: Expr, right: Expr) -> Expr {
         right: Box::new(right),
         line,
     }
+}
+
+fn bits_clear_above(limbs: [u64; 8], bit_index: u32) -> bool {
+    if bit_index >= 512 {
+        return true;
+    }
+    let word = (bit_index / 64) as usize;
+    let rem = bit_index % 64;
+    (limbs[word] >> rem) == 0 && limbs[word + 1..].iter().all(|&w| w == 0)
+}
+
+fn is_exact_power_of_two(limbs: [u64; 8], bit_index: u32) -> bool {
+    if bit_index >= 512 {
+        return false;
+    }
+    let word = (bit_index / 64) as usize;
+    let mask = 1u64 << (bit_index % 64);
+    limbs[word] == mask
+        && limbs[..word].iter().all(|&w| w == 0)
+        && limbs[word + 1..].iter().all(|&w| w == 0)
 }

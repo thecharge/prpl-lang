@@ -167,5 +167,8 @@ define_templates! {
     graph_drift_row => "  drift={:.4} {}",
     graph_impact_summary => "impact {}: baseline={} post_cut={} delta={} sensitivity={:.4} affected={}",
     graph_release_plan_summary => "hypergraph release-plan {}: gates_passed={} dirty={} cached={} package_rebuild={} site_rebuild={} zenodo={} ready={}",
+    graph_option_missing => "missing value for {} (expected [{}, {}])",
+    graph_option_invalid => "invalid value '{}' for {} (expected finite in [{}, {}])",
+    graph_option_range => "out-of-range or non-finite value '{}' for {} (expected finite in [{}, {}])",
     cap_ordered_warning => "W005: cap {} loop runs in order because parallel safety could not be proven ({})",
 }

@@ -308,27 +308,40 @@ static prpl_val_t prpl_protected_call(prpl_val_t action) {
     return result;
 }
 
-static prpl_val_t prpl_limit_call(prpl_val_t limit, prpl_val_t action) {
-    prpl_mem_budget_t budget = {.limit = pv_parse_mem_bytes(limit), .prev = g_prpl_mem};
+static int64_t prpl_limit_enter(prpl_scope *scope, prpl_mem_budget_t *budget, prpl_val_t limit) {
+    memset(budget, 0, sizeof(*budget));
+    budget->limit = pv_parse_mem_bytes(limit);
+    budget->prev = g_prpl_mem;
     // MemoryError reports the configured ceiling. Admission also includes live parent storage.
-    int64_t ceiling = budget.limit;
+    int64_t ceiling = budget->limit;
     if (g_prpl_global_budget >= 0 && ceiling > g_prpl_global_budget)
         ceiling = g_prpl_global_budget;
-    if (g_prpl_global_budget >= 0 && budget.limit > g_prpl_global_budget - g_prpl_live_bytes)
-        budget.limit = g_prpl_global_budget - g_prpl_live_bytes;
-    prpl_scope scope;
-    prpl_scope_begin(&scope);
-    g_prpl_mem = &budget;
+    if (g_prpl_global_budget >= 0 && budget->limit > g_prpl_global_budget - g_prpl_live_bytes)
+        budget->limit = g_prpl_global_budget - g_prpl_live_bytes;
+    prpl_scope_begin(scope);
+    return ceiling;
+}
+
+static prpl_val_t prpl_limit_finish(prpl_scope *scope, prpl_mem_budget_t *budget, int64_t ceiling,
+                                    prpl_val_t action) {
+    g_prpl_mem = budget;
     prpl_val_t result = prpl_protected_call(action);
-    g_prpl_mem = budget.prev;
-    result = prpl_scope_end(&scope, result, !g_prpl_in_fault);
-    if (budget.tripped) {
+    g_prpl_mem = budget->prev;
+    result = prpl_scope_end(scope, result, !g_prpl_in_fault);
+    if (budget->tripped) {
         g_prpl_in_fault = false;
-        return pv_make_mem_full(budget.needed, ceiling);
+        return pv_make_mem_full(budget->needed, ceiling);
     }
     if (g_prpl_in_fault)
         prpl_rethrow_fault();
     return result;
+}
+
+static prpl_val_t prpl_limit_call(prpl_val_t limit, prpl_val_t action) {
+    prpl_scope scope;
+    prpl_mem_budget_t budget;
+    int64_t ceiling = prpl_limit_enter(&scope, &budget, limit);
+    return prpl_limit_finish(&scope, &budget, ceiling, action);
 }
 
 static bool pv_stream_next_scoped(prpl_vstream_t *st, prpl_val_t *item, prpl_arena_mark_t *mark) {

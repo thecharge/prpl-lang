@@ -5,8 +5,8 @@
 #include <cpuid.h>
 #include <immintrin.h>
 #define PRPL_WIDE_PRODUCTS 1
-// Match the width required by Clang 19's 512-bit intrinsic headers, only inside gated kernels.
-#if defined(__clang__) && __clang_major__ >= 19
+// Match the width required by Clang 18–21's 512-bit intrinsic headers, only inside gated kernels.
+#if defined(__clang__) && __clang_major__ >= 18 && __clang_major__ < 22
 #define PRPL_EVEX512 ",evex512"
 #else
 #define PRPL_EVEX512 ""
@@ -269,9 +269,6 @@ pv_float_signed_pair(const prpl_vlist_t *q, const int8_t *a, const int8_t *b, in
  * The signed 64-bit result is returned by value. No workspace or retained pointers. */
 typedef int64_t pv_dot_i8_v1(const int8_t *, const int8_t *, int64_t);
 static pv_dot_i8_v1 pv_signed_product;
-#ifdef PRPL_WIDE_PRODUCTS
-static pv_dot_i8_v1 pv_signed_avx2, pv_signed_wide, pv_signed_vnni;
-#endif
 #ifdef PRPL_PRODUCT_KERNEL
 static pv_dot_i8_v1 PRPL_PRODUCT_KERNEL;
 #endif

@@ -109,6 +109,36 @@ fn merge_vars(base: any, extra: any): Board<text> {
     return merged
 }
 
+fn overlay_vars(base: any, overrides: any): Board<text> {
+    let merged: Board<text> = board.open()
+    for k in any_keys(base) {
+        board.put(merged, k, str_or(any_get(base, k), ``))
+    }
+    if overrides != null {
+        for k in any_keys(overrides) {
+            board.put(merged, k, str_or(any_get(overrides, k), ``))
+        }
+    }
+    return merged
+}
+
+fn resolve_task_vars(doc: record, task: record, cli_vars: any): Board<text> {
+    let with_doc = overlay_vars(merge_vars(cli_vars, rec_get(doc, `vars`)), cli_vars)
+    let with_task = merge_vars(with_doc, rec_get(task, `vars`))
+    return overlay_vars(with_task, cli_vars)
+}
+
+fn split_first_eq(entry: text): text[] {
+    let parts = text.split(entry, `=`)
+    if parts.len < 2 {
+        return []
+    }
+    let tail = for i in 1..parts.len {
+        yield parts[i]
+    }
+    return [parts[0], text.join(tail, `=`)]
+}
+
 fn load_dotenv_file(path: text, env_map: Board<text>) {
     if !fs.is_file(path) {
         return
@@ -117,9 +147,9 @@ fn load_dotenv_file(path: text, env_map: Board<text>) {
     for line in raw.lines {
         let trimmed = text.trim(line)
         if trimmed.len > 0 && !text.starts_with(trimmed, `#`) && text.contains(trimmed, `=`) {
-            let parts = text.split(trimmed, `=`)
-            if parts.len >= 2 {
-                board.put(env_map, text.trim(parts[0]), text.trim(parts[1]))
+            let kv = split_first_eq(trimmed)
+            if kv.len == 2 && text.trim(kv[0]).len > 0 {
+                board.put(env_map, text.trim(kv[0]), text.trim(kv[1]))
             }
         }
     }
@@ -363,8 +393,25 @@ fn command_scope(parent: record, env_map: Board<text>): Board<text> {
     return scope
 }
 
+fn validate_cmd_item(c: any): text {
+    if !is_rec(c) {
+        return ``
+    }
+    let has_task = rec_get(c, `task`) != null
+    let has_cmd = rec_get(c, `cmd`) != null
+    if !has_task && !has_cmd {
+        let keys = text.join(sort(any_keys(c)), `, `)
+        return msg_unsupported_cmd_entry(keys)
+    }
+    return ``
+}
+
 @span(`task.command`)
 fn run_one_cmd_item(doc: record, c: any, vars: record, context: record, env_map: Board<text>, opts: record, parent: record): record {
+    let cmd_err = validate_cmd_item(c)
+    if cmd_err.len > 0 {
+        return { exit: 2, out: cmd_err }
+    }
     if !condition_passes(c, vars, context.dir, env_map, parent) {
         return { exit: 0, out: ``, result: `SKIP` }
     }
@@ -418,7 +465,7 @@ fn run_task(doc: record, name: text, cli_vars: record, opts: record, parent: rec
         return { name: name, status: `FAIL`, exit: 2, ms: 0, out: msg_task_not_found(name) }
     }
     let task = doc.tasks[resolved]
-    let vars = merge_vars(merge_vars(cli_vars, rec_get(doc, `vars`)), rec_get(task, `vars`))
+    let vars = resolve_task_vars(doc, task, cli_vars)
     let method = str_or(rec_get(task, `method`), str_or(rec_get(doc, `method`), `checksum`))
     let silent = opts.silent || bool_or(rec_get(task, `silent`), bool_or(rec_get(doc, `silent`), false))
     let dir = render_template(str_or(rec_get(task, `dir`), opts.dir), vars)
@@ -501,13 +548,97 @@ fn parse_cli_targets(args: text[]): text[] {
     }
 }
 
+fn collect_dep_edges(deps: any): text[] {
+    if !is_list(deps) {
+        return []
+    }
+    return for d in deps {
+        let dep_name = is_rec(d)? str_or(rec_get(d, `task`), ``): `{d}`
+        if dep_name.len > 0 {
+            yield dep_name
+        }
+    }
+}
+
+fn collect_cmd_task_edges(cmds: any): text[] {
+    if !is_list(cmds) {
+        return []
+    }
+    return for c in cmds {
+        if is_rec(c) && rec_get(c, `task`) != null {
+            let sub = str_or(rec_get(c, `task`), ``)
+            if sub.len > 0 {
+                yield sub
+            }
+        }
+    }
+}
+
+fn find_in_path(path: text[], target: text): int {
+    for i in 0..path.len {
+        if path[i] == target {
+            return i
+        }
+    }
+    return -1
+}
+
+fn format_cycle_path(path: text[], start: int, repeated: text): text {
+    let segment = for i in start..path.len {
+        yield path[i]
+    }
+    return text.join([...segment, repeated], ` -> `)
+}
+
+fn detect_cycle_from(tasks: record, name: text, path: text[], done: Board<text>): text {
+    let resolved = resolve_task_name(tasks, name)
+    if resolved == null {
+        return ``
+    }
+    let idx = find_in_path(path, resolved)
+    if idx >= 0 {
+        return format_cycle_path(path, idx, resolved)
+    }
+    if (board.get(done, resolved) or ``) == `1` {
+        return ``
+    }
+    let task = tasks[resolved]
+    let next_path = [...path, resolved]
+    let edges = [...collect_dep_edges(rec_get(task, `deps`)), ...collect_cmd_task_edges(rec_get(task, `cmds`))]
+    for edge in edges {
+        let cycle = detect_cycle_from(tasks, edge, next_path, done)
+        if cycle.len > 0 {
+            return cycle
+        }
+    }
+    board.put(done, resolved, `1`)
+    return ``
+}
+
+fn validate_task_dag(doc: record, targets: text[]): text {
+    let tasks = rec_get(doc, `tasks`)
+    if !is_rec(tasks) {
+        return ``
+    }
+    let done: Board<text> = board.open()
+    for t in targets {
+        let cycle = detect_cycle_from(tasks, t, [], done)
+        if cycle.len > 0 {
+            return msg_task_cycle(cycle)
+        }
+    }
+    return ``
+}
+
 fn parse_cli_vars(args: text[]): Board<text> {
     let vars: Board<text> = board.open()
-    for a in args {
-        if !text.starts_with(a, `-`) && text.contains(a, `=`) {
-            let parts = text.split(a, `=`)
-            if parts.len >= 2 {
-                board.put(vars, parts[0], parts[1])
+    for i in 0..args.len {
+        let a = args[i]
+        let prev_val = i > 0 && is_value_flag(args[i - 1])
+        if !prev_val && !text.starts_with(a, `-`) && text.contains(a, `=`) {
+            let kv = split_first_eq(a)
+            if kv.len == 2 && kv[0].len > 0 {
+                board.put(vars, kv[0], kv[1])
             }
         }
     }
@@ -552,21 +683,50 @@ test `hard SLA check enforces 120 second ceiling` {
     assert(!check_time_limit(120001, 120), `over 120s fails`)
 }
 
-export fn main(args: text[]) {
-    let opts = parse_cli(args)
-    if opts.show_ver {
-        print(`prpl-task {task_version()}`)
-        return
-    }
-    let raw = read(opts.taskfile) as text or exit msg_cannot_read_file(opts.taskfile)
-    let doc = data.parse(raw, `yaml`) or exit msg_invalid_yaml(opts.taskfile)
-    if opts.list {
-        list_tasks(doc, opts.list_all)
-        return
-    }
-    let targets: text[] = opts.targets.len > 0? opts.targets: [`default`]
-    let report_path = select_report(args, targets)
-    let root = begin_step(start_report(report_path, args), `prpl-task`)
+test `CLI KEY=val overrides YAML defaults and splits only on first equals` {
+    let sample = `version: '3'\nvars:\n  V: root_default\n  MSG: "val=\{\{.V}}"\ntasks:\n  show:\n    vars:\n      V: task_default\n    cmds:\n      - echo "\{\{.V}}"\n`
+    let doc = data.parse(sample, `yaml`) or exit `yaml parse failed`
+    let cli = parse_cli_vars([`show`, `V=a=b=c`])
+    assert((board.get(cli, `V`) or ``) == `a=b=c`, `splits only on first =`)
+    let resolved = resolve_task_vars(doc, doc.tasks.show, cli)
+    assert((board.get(resolved, `V`) or ``) == `a=b=c`, `CLI overrides root and task vars`)
+    assert((board.get(resolved, `MSG`) or ``) == `val=a=b=c`, `interpolated vars see CLI override`)
+}
+
+test `DAG cycle prevalidation catches cycles and allows diamond DAGs` {
+    let cyclic = `version: '3'\ntasks:\n  a:\n    deps: [b]\n    cmds: [echo a]\n  b:\n    deps: [a]\n    cmds: [echo b]\n`
+    let cdoc = data.parse(cyclic, `yaml`) or exit `yaml parse failed`
+    let cerr = validate_task_dag(cdoc, [`a`])
+    assert(text.contains(cerr, `a -> b -> a`), `reports exact cycle path`)
+    let diamond = `version: '3'\ntasks:\n  root:\n    deps: [left, right]\n  left:\n    deps: [leaf]\n  right:\n    deps: [leaf]\n  leaf:\n    cmds: [echo leaf]\n`
+    let ddoc = data.parse(diamond, `yaml`) or exit `yaml parse failed`
+    assert(validate_task_dag(ddoc, [`root`]) == ``, `diamond DAG is valid`)
+}
+
+test `unsupported cmds map entries are rejected with diagnostic` {
+    let bad = validate_cmd_item({ defer: `echo cleanup` })
+    assert(text.contains(bad, `defer`), `names unsupported key`)
+    assert(text.contains(bad, `unsupported cmds entry`), `reports schema error`)
+    assert(validate_cmd_item({ cmd: `echo ok` }) == ``, `cmd map allowed`)
+    assert(validate_cmd_item({ task: `lint` }) == ``, `task map allowed`)
+    assert(validate_cmd_item(`echo ok`) == ``, `plain string cmd allowed`)
+}
+
+test `serialized_env sorts keys and detects env value changes` {
+    let e1: Board<text> = board.open()
+    board.put(e1, `Z_KEY`, `1`)
+    board.put(e1, `A_KEY`, `alpha`)
+    let e2: Board<text> = board.open()
+    board.put(e2, `A_KEY`, `alpha`)
+    board.put(e2, `Z_KEY`, `1`)
+    assert(serialized_env(e1) == serialized_env(e2), `env serialization is order-independent`)
+    let e3: Board<text> = board.open()
+    board.put(e3, `A_KEY`, `beta`)
+    board.put(e3, `Z_KEY`, `1`)
+    assert(serialized_env(e1) != serialized_env(e3), `changing env value changes serialized env`)
+}
+
+fn run_targets(doc: record, targets: text[], opts: record, report_path: text, root: record) {
     let t_start = time.monotonic_ns()
     for t in targets {
         let res = execute_task(doc, t, opts.cli_vars, opts, root)
@@ -589,4 +749,26 @@ export fn main(args: text[]) {
     if opts.time_limit > 0 {
         print(`=== SLA OK: {total_ms} ms <= {opts.time_limit * 1000} ms ===`)
     }
+}
+
+export fn main(args: text[]) {
+    let opts = parse_cli(args)
+    if opts.show_ver {
+        print(`prpl-task {task_version()}`)
+        return
+    }
+    let raw = read(opts.taskfile) as text or exit msg_cannot_read_file(opts.taskfile)
+    let doc = data.parse(raw, `yaml`) or exit msg_invalid_yaml(opts.taskfile)
+    if opts.list {
+        list_tasks(doc, opts.list_all)
+        return
+    }
+    let targets: text[] = opts.targets.len > 0? opts.targets: [`default`]
+    let dag_err = validate_task_dag(doc, targets)
+    if dag_err.len > 0 {
+        exit dag_err
+    }
+    let report_path = select_report(args, targets)
+    let root = begin_step(start_report(report_path, args), `prpl-task`)
+    run_targets(doc, targets, opts, report_path, root)
 }

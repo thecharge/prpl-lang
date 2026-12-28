@@ -50,6 +50,7 @@ impl Checker<'_> {
             } => self.check_field(value, field, *line, *span),
             Expr::For { kind, body, .. } => self.check_for(kind, body, true),
             Expr::Int { .. }
+            | Expr::WideInt { .. }
             | Expr::Float { .. }
             | Expr::Decimal { .. }
             | Expr::Bool { .. }
@@ -66,7 +67,7 @@ impl Checker<'_> {
 
     fn check_primary(&mut self, value: Primary<'_>, span: Option<prpl_diag::Span>) -> Ty {
         match value {
-            Primary::Int(_, _) => Ty::Int,
+            Primary::Int(_, _) | Primary::WideInt(_, _, _) => Ty::Int,
             Primary::Float(_, _) => Ty::Float,
             Primary::Decimal(_) => Ty::Decimal,
             Primary::Bool(_) => Ty::Bool,

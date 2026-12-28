@@ -192,10 +192,11 @@ impl Workspace {
         let mut items = Vec::new();
         for (path, text) in sources {
             let active = docs.get(uri).map_or("", String::as_str);
-            let mut parsed =
-                prpl_syntax::parser::parse_after(&text, &path.display().to_string(), active);
+            let label = path.display().to_string();
+            let mut parsed = prpl_syntax::parser::parse_after(&text, &label, active);
             if parsed.diags.is_empty() {
                 prpl_syntax::link::scope_imports(&mut parsed.program.items);
+                prpl_syntax::link::scope_file_locals(&label, &mut parsed.program.items);
                 items.extend(parsed.program.items);
             }
         }

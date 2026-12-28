@@ -66,15 +66,24 @@ fn hypergraph_sources_digest(sources: any, vars: record, dir: text): text {
     return res.exit == 0? text.trim(res.stdout): ``
 }
 
+fn serialized_env(env_map: Board<text>): text {
+    let env_values = for key in sort(board.keys(env_map)) {
+        yield [key, board.get(env_map, key) or ``]
+    }
+    return json.format(env_values)
+}
+
 fn task_checksum(task: record, vars: record, path: text, method: text, dir: text, env_map: Board<text>): text {
     if method == `hypergraph` {
         let closure = hypergraph_sources_digest(rec_get(task, `sources`), vars, dir)
         if closure.len == 0 {
             return ``
         }
+        let file = hash_source_path(path)
         let cmds = json.format(rec_get(task, `cmds`))
         let values = json.format(vars)
-        return crypto.sha256(json.format([cmds, values, closure, dir]))
+        let env_json = serialized_env(env_map)
+        return crypto.sha256(json.format([file, cmds, values, closure, dir, env_json]))
     }
     if method != `checksum` {
         return ``
@@ -85,10 +94,8 @@ fn task_checksum(task: record, vars: record, path: text, method: text, dir: text
     }
     let file = hash_source_path(path)
     let values = json.format(vars)
-    let env_values = for key in board.keys(env_map) {
-        yield [key, board.get(env_map, key) or ``]
-    }
-    return crypto.sha256(json.format([file, values, sources, dir, json.format(env_values)]))
+    let env_json = serialized_env(env_map)
+    return crypto.sha256(json.format([file, values, sources, dir, env_json]))
 }
 
 fn with_products(sum: text, task: record, vars: record, dir: text): text {

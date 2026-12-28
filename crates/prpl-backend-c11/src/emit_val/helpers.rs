@@ -68,10 +68,17 @@ pub(super) struct RewindPlan {
     pub(super) scoped: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum YieldMode {
+    Reject,
+    Local,
+    Parent,
+}
+
 struct OuterMutation<'a> {
     module: &'a PirModule,
     guard_stores: bool,
-    local_yield: bool,
+    yield_mode: YieldMode,
     in_callee: bool,
     return_count: usize,
     mode: RewindMode,
@@ -188,6 +195,30 @@ impl OuterMutation<'_> {
             _ => {}
         }
     }
+    fn check_guarded_store(&mut self, stmt: &PirStmt) -> Option<Result<(), ()>> {
+        if !self.guard_stores || self.in_callee {
+            return None;
+        }
+        match stmt {
+            PirStmt::AssignTarget {
+                target: PirExpr::Index { base, .. },
+                ..
+            } if matches!(base.as_ref(), PirExpr::Var(..)) => Some(visit::walk_stmt(self, stmt)),
+            PirStmt::ForEach { cap: Some(_), .. } | PirStmt::CapFor { .. } => Some(Err(())),
+            _ => None,
+        }
+    }
+
+    fn check_yield_stmt(&mut self) -> Result<(), ()> {
+        match self.yield_mode {
+            YieldMode::Local => Ok(()),
+            YieldMode::Parent if !self.in_callee => {
+                self.mode = RewindMode::Scope;
+                Ok(())
+            }
+            _ => Err(()),
+        }
+    }
 }
 
 impl Visitor for OuterMutation<'_> {
@@ -228,9 +259,9 @@ impl Visitor for OuterMutation<'_> {
                     return Err(());
                 }
                 // This expression collects its own yields. Their operands can still mutate outer state.
-                let previous = std::mem::replace(&mut self.local_yield, true);
+                let previous = std::mem::replace(&mut self.yield_mode, YieldMode::Local);
                 let result = self.stmt(stmt);
-                self.local_yield = previous;
+                self.yield_mode = previous;
                 return result;
             }
             _ => false,
@@ -242,17 +273,8 @@ impl Visitor for OuterMutation<'_> {
     }
 
     fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
-        if self.guard_stores && !self.in_callee {
-            match stmt {
-                PirStmt::AssignTarget {
-                    target: PirExpr::Index { base, .. },
-                    ..
-                } if matches!(base.as_ref(), PirExpr::Var(..)) => {
-                    return visit::walk_stmt(self, stmt);
-                }
-                PirStmt::ForEach { cap: Some(_), .. } | PirStmt::CapFor { .. } => return Err(()),
-                _ => {}
-            }
+        if let Some(res) = self.check_guarded_store(stmt) {
+            return res;
         }
         self.record_loop_local(stmt);
         match stmt {
@@ -261,7 +283,7 @@ impl Visitor for OuterMutation<'_> {
                     return Ok(());
                 }
             }
-            PirStmt::Yield(_) if !self.local_yield => return Err(()),
+            PirStmt::Yield(_) => self.check_yield_stmt()?,
             PirStmt::Return(opt) if !self.in_callee => {
                 self.return_count += 1;
                 self.mode = RewindMode::Scope;
@@ -315,10 +337,24 @@ pub(super) fn check_rewind(
     body: &[PirStmt],
     guard_stores: bool,
 ) -> Option<RewindPlan> {
+    check_rewind_inner(module, condition, body, guard_stores, false)
+}
+
+pub(super) fn check_rewind_inner(
+    module: &PirModule,
+    condition: Option<&PirExpr>,
+    body: &[PirStmt],
+    guard_stores: bool,
+    yield_to_parent: bool,
+) -> Option<RewindPlan> {
     let mut effects = OuterMutation {
         module,
         guard_stores,
-        local_yield: false,
+        yield_mode: if yield_to_parent {
+            YieldMode::Parent
+        } else {
+            YieldMode::Reject
+        },
         in_callee: false,
         return_count: 0,
         mode: RewindMode::Arena,
@@ -384,7 +420,7 @@ pub(super) fn fn_can_rewind_scratch(module: &PirModule, f: &PirFn) -> bool {
     let mut effects = OuterMutation {
         module,
         guard_stores: false,
-        local_yield: false,
+        yield_mode: YieldMode::Reject,
         in_callee: true,
         return_count: 0,
         mode: RewindMode::Arena,

@@ -8,7 +8,7 @@ mod queries;
 mod vectors;
 
 pub use cache::MutantRunRecord;
-pub use vectors::{CloneCluster, SupplyChainReport, TriageEntry};
+pub use vectors::{CloneCluster, SupplyChainReport, TriageEntry, Type3CloneReport};
 
 use crate::graph::HyperGraph;
 use prpl_constants::graph::SQLITE_BUSY_TIMEOUT_MS;

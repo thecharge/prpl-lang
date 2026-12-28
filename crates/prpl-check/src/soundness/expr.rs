@@ -88,6 +88,7 @@ impl SoundnessCtx<'_> {
                 SoundTy::Unknown
             }
             Expr::Int { .. }
+            | Expr::WideInt { .. }
             | Expr::Float { .. }
             | Expr::Decimal { .. }
             | Expr::Bool { .. }
@@ -149,20 +150,8 @@ impl SoundnessCtx<'_> {
     ) -> SoundTy {
         match value {
             Primary::Int(value, _) => SoundTy::Int(Some(value), Some(value)),
-            Primary::Float(_, unit) => {
-                let dim = if let Some(u) = unit {
-                    if let Ok(d) = UnitDim::parse(u) {
-                        d
-                    } else {
-                        self.diags
-                            .push(prpl_diag::soundness::unknown_unit(self.file, 1, u));
-                        UnitDim::default()
-                    }
-                } else {
-                    UnitDim::default()
-                };
-                SoundTy::Float(dim)
-            }
+            Primary::WideInt(_, _, _) => SoundTy::Int(None, None),
+            Primary::Float(_, unit) => SoundTy::Float(self.parse_float_unit(unit)),
             Primary::Decimal(_) => SoundTy::Decimal,
             Primary::Bool(_) => SoundTy::Bool,
             Primary::Null => SoundTy::Null,
@@ -179,6 +168,17 @@ impl SoundnessCtx<'_> {
             Primary::List(items, line) => self.infer_list(items, line, env, scope),
             Primary::Record(fields, line) => self.infer_record(fields, line, env, scope),
         }
+    }
+
+    fn parse_float_unit(&mut self, unit: Option<&str>) -> UnitDim {
+        let Some(u) = unit else {
+            return UnitDim::default();
+        };
+        UnitDim::parse(u).unwrap_or_else(|_| {
+            self.diags
+                .push(prpl_diag::soundness::unknown_unit(self.file, 1, u));
+            UnitDim::default()
+        })
     }
 
     fn infer_unary(

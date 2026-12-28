@@ -273,10 +273,13 @@ impl AstIndexer<'_> {
         } else {
             "cc_bucket:ok"
         };
-        let bnode = format!("fn_body:{body_hash}");
-        self.graph
-            .add_edge(&["idx:decl_raw", self.fkey, &dkey, bucket, &bnode], cc, 0);
         let fn_lines = fd.end_line.saturating_sub(fd.line).saturating_add(1);
+        let bnode = format!("fn_body:{body_hash}");
+        self.graph.add_edge(
+            &["idx:decl_raw", self.fkey, &dkey, bucket, &bnode],
+            cc,
+            fn_lines as u64,
+        );
         let (qvec, body_t2_hash) = embed_function_struct(&body_src, cc, fn_lines, 1);
         self.vectors.push(NodeVectorRecord {
             node_key: format!("fn:{}::{}", self.rel_file, fd.name),

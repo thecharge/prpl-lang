@@ -239,3 +239,242 @@ fn hypervec_diffusion_closed_loop_fuzz_temporal_drift_and_causal_cut_work_end_to
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn type3_clones_exhaustive_past_2000_reports_metadata() {
+    use prpl_constants::graph::{HYPERVEC_DIM, VEC_KIND_FN_STRUCT};
+    use prpl_query::vector_embed::NodeVectorRecord;
+
+    let root = std::env::temp_dir().join(format!("prpl-h1-{}", prpl_stdlib::iso::uuid_v7()));
+    fs::create_dir_all(&root).unwrap();
+    let mut store = SqliteHyperGraph::open(&root.join("graph.sqlite")).unwrap();
+
+    // 2,002 orthogonal-ish filler functions sorted lexically before "zzz_target_*".
+    let mut recs = Vec::with_capacity(2004);
+    for i in 0..2002usize {
+        let mut q = [0i8; HYPERVEC_DIM];
+        q[i % 60] = 120;
+        q[(i / 60) % 60] = q[(i / 60) % 60].saturating_add(7);
+        recs.push(NodeVectorRecord {
+            node_key: format!("fn:crates/a/src/f{i:04}.rs::filler_{i:04}"),
+            vec_kind: VEC_KIND_FN_STRUCT.to_string(),
+            qvec: q,
+            body_t2_hash: format!("filler_hash_{i:04}"),
+        });
+    }
+    // Target Type-3 clone pair sorted strictly past lexical index 2,000.
+    let mut qa = [0i8; HYPERVEC_DIM];
+    qa[61] = 125;
+    qa[62] = 20;
+    let mut qb = [0i8; HYPERVEC_DIM];
+    qb[61] = 125;
+    qb[62] = 18;
+    qb[63] = 2;
+    recs.push(NodeVectorRecord {
+        node_key: "fn:crates/z/src/target.rs::zzz_clone_a".to_string(),
+        vec_kind: VEC_KIND_FN_STRUCT.to_string(),
+        qvec: qa,
+        body_t2_hash: "target_hash_a".to_string(),
+    });
+    recs.push(NodeVectorRecord {
+        node_key: "fn:crates/z/src/target.rs::zzz_clone_b".to_string(),
+        vec_kind: VEC_KIND_FN_STRUCT.to_string(),
+        qvec: qb,
+        body_t2_hash: "target_hash_b".to_string(),
+    });
+    store.flush_vectors(&recs).unwrap();
+
+    let report = store.query_type3_clones_report(0.99, 5).unwrap();
+    assert_eq!(report.total_functions, 2004);
+    assert_eq!(report.scanned_functions, 2004);
+    assert!(!report.truncated);
+    assert!(
+        report.clusters.iter().any(|c| {
+            c.members.iter().any(|m| m.contains("zzz_clone_a"))
+                && c.members.iter().any(|m| m.contains("zzz_clone_b"))
+                && !c.truncated
+                && c.scanned_functions == 2004
+                && c.total_functions == 2004
+        }),
+        "expected target clone pair past index 2000, got {:?}",
+        report.clusters
+    );
+    assert!(store.query_type3_clones_report(f32::NAN, 5).is_err());
+    assert!(store.query_type3_clones_report(1.5, 5).is_err());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn closures_snapshots_cut_impact_and_fuzz_ranking_fail_closed() {
+    use prpl_constants::graph::{EDGE_IDX_DEP, EDGE_IDX_FN, EDGE_IDX_SECURITY, HYPERVEC_DIM};
+    use prpl_query::hypervec_analysis::{
+        compute_cut_impact, compute_temporal_drift, propagate_risk, rank_fuzz_targets,
+        record_snapshot, record_snapshot_with_options,
+    };
+    use prpl_query::vector_embed::NodeVectorRecord;
+
+    let root = std::env::temp_dir().join(format!("prpl-fc-{}", prpl_stdlib::iso::uuid_v7()));
+    fs::create_dir_all(&root).unwrap();
+    let mut store = SqliteHyperGraph::open(&root.join("graph.sqlite")).unwrap();
+
+    // Task 1.3: nonexistent paths and unknown crates fail closed with NotFound.
+    let err_path =
+        SqliteHyperGraph::paths_closure_digest(&root, &["nonexistent_path.rs".to_string()])
+            .unwrap_err();
+    assert_eq!(err_path.kind(), std::io::ErrorKind::NotFound);
+    let err_crate = store.crate_closure_digest("typo_missing").unwrap_err();
+    assert_eq!(err_crate.kind(), std::io::ErrorKind::NotFound);
+
+    // Task 4.1: immutable snapshots reject duplicates unless force=true.
+    store
+        .record_edge(&[EDGE_IDX_DEP, "crate:demo", "crate:core"], 1, 0)
+        .unwrap();
+    record_snapshot(&store, "snap_a").unwrap();
+    let dup = record_snapshot(&store, "snap_a").unwrap_err();
+    assert_eq!(dup.kind(), std::io::ErrorKind::AlreadyExists);
+    store
+        .record_edge(&[EDGE_IDX_DEP, "crate:demo", "crate:extra"], 1, 0)
+        .unwrap();
+    record_snapshot(&store, "snap_b").unwrap();
+    assert_eq!(
+        compute_temporal_drift(&store, "snap_a", "snap_b", 5)
+            .unwrap()
+            .added_edges,
+        1
+    );
+    record_snapshot_with_options(&store, "snap_a", true).unwrap();
+
+    // Task 4.2: non-finite/out-of-range alpha rejected; unknown impact target suggests crate:<name>.
+    assert!(propagate_risk(&store, f32::NAN, 1, 5).is_err());
+    assert!(propagate_risk(&store, 1.5, 1, 5).is_err());
+    let imp_err = compute_cut_impact(&store, "demo").unwrap_err();
+    assert_eq!(imp_err.kind(), std::io::ErrorKind::NotFound);
+    assert!(
+        imp_err.to_string().contains("crate:demo"),
+        "expected crate:demo hint, got: {imp_err}"
+    );
+
+    // Task 4.3: risk > 0 always outranks risk == 0 in rank_fuzz_targets.
+    store
+        .record_edge(&[EDGE_IDX_SECURITY, "fn:risky", "file:r.rs"], 1, 0)
+        .unwrap();
+    store
+        .record_edge(&[EDGE_IDX_FN, "file:r.rs", "fn:risky"], 1, 0)
+        .unwrap();
+    for i in 0..5 {
+        store
+            .record_edge(
+                &[EDGE_IDX_FN, &format!("file:z{i}.rs"), "fn:zero_risk"],
+                1,
+                0,
+            )
+            .unwrap();
+    }
+    let mut v_pos = [0i8; HYPERVEC_DIM];
+    v_pos[0] = 127;
+    let mut v_neg = [0i8; HYPERVEC_DIM];
+    v_neg[0] = -127;
+    store
+        .flush_vectors(&[
+            NodeVectorRecord {
+                node_key: "fn:risky".to_string(),
+                vec_kind: prpl_constants::graph::VEC_KIND_FN_STRUCT.to_string(),
+                qvec: v_pos,
+                body_t2_hash: "hr".to_string(),
+            },
+            NodeVectorRecord {
+                node_key: "fn:zero_risk".to_string(),
+                vec_kind: prpl_constants::graph::VEC_KIND_FN_STRUCT.to_string(),
+                qvec: v_neg,
+                body_t2_hash: "hz".to_string(),
+            },
+        ])
+        .unwrap();
+    let ranked = rank_fuzz_targets(&store, 0.5, 2, 10).unwrap();
+    assert_eq!(ranked[0].node_key, "fn:risky");
+    assert!(ranked[0].diffused_risk > 0.0);
+    assert!(ranked[0].score > ranked[1].score);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn polyglot_indexer_covers_src_root_single_line_c_alpha_t2_and_triage_short_filter() {
+    let root = std::env::temp_dir().join(format!("prpl-h2-{}", prpl_stdlib::iso::uuid_v7()));
+    fs::create_dir_all(&root).unwrap();
+    write(
+        &root,
+        "Cargo.toml",
+        &prpl_test_support::minimal_workspace_manifest(&[]),
+    );
+
+    write(&root, "root_mod.py", "def py_fn(x):\n    return x + 1\n");
+    write(
+        &root,
+        "root_c.c",
+        "static int c_fn(int x) { return x + 3; }\n",
+    );
+    write(
+        &root,
+        "root_prpl.prpl",
+        "fn p_fn(x: int): int { return x + 2 }\n",
+    );
+    write(
+        &root,
+        "src/alias.rs",
+        "pub fn alias_a(a: i64, b: i64) -> i64 { return a + a; }\npub fn alias_b(a: i64, b: i64) -> i64 { return a + b; }\n",
+    );
+    // Two short (<8 line) near-identical helpers that must be skipped by triage clone filtering.
+    write(
+        &root,
+        "src/short_a.rs",
+        "pub fn short_a(x: i64) -> i64 {\n    let y = x + 1;\n    return y;\n}\n",
+    );
+    write(
+        &root,
+        "src/short_b.rs",
+        "pub fn short_b(x: i64) -> i64 {\n    let y = x + 2;\n    let z = y;\n    return z;\n}\n",
+    );
+
+    let mut store = SqliteHyperGraph::open(&root.join("graph.sqlite")).unwrap();
+    let summary = index_repo(&mut store, &root).unwrap();
+    assert!(summary.updated >= 6, "summary={summary:?}");
+
+    // Verify vectors exist for root .py, single-line .c, root .prpl, and src/*.rs.
+    let keys: Vec<String> = store
+        .conn()
+        .prepare("SELECT CAST(n.key AS TEXT) FROM node_vectors v JOIN nodes n ON n.id = v.node_id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    for expected in ["py_fn", "c_fn", "p_fn", "alias_a", "alias_b"] {
+        assert!(
+            keys.iter().any(|k| k.contains(expected)),
+            "missing vector for {expected} in {keys:?}"
+        );
+    }
+
+    // Alpha-preserving Type-2 hash must NOT collide alias_a (a + a) with alias_b (a + b).
+    let t2 = store.query_type2_clones(20).unwrap();
+    assert!(
+        !t2.iter().any(|c| {
+            c.members.iter().any(|m| m.contains("alias_a"))
+                && c.members.iter().any(|m| m.contains("alias_b"))
+        }),
+        "alias_a and alias_b must not collide as Type-2 clones: {t2:?}"
+    );
+
+    // Triage must skip short (<8 line) clone candidates.
+    let triage = store
+        .query_fail_closed_triage(&root, "test-compiler", 25)
+        .unwrap();
+    assert!(
+        !triage
+            .iter()
+            .any(|e| e.rule == "clone_candidate" && e.subject.contains("short_a")),
+        "short helper must be filtered from triage clones: {triage:?}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}

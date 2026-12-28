@@ -185,6 +185,12 @@ impl AstArena {
             Expr::Int { value, .. } => {
                 self.push(SoaNodeKind::IntLit, *value as u32, (*value >> 32) as u32, 0)
             }
+            Expr::WideInt { limbs, .. } => self.push(
+                SoaNodeKind::IntLit,
+                limbs[0] as u32,
+                (limbs[0] >> 32) as u32,
+                0,
+            ),
             Expr::Float { value, .. } => {
                 let bits = value.to_bits();
                 self.push(SoaNodeKind::FloatLit, bits as u32, (bits >> 32) as u32, 0)

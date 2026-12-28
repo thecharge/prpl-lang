@@ -131,6 +131,20 @@ impl ValEmitter<'_> {
                 escape_c_str(field)
             );
         }
+        if let PirExpr::Index {
+            base: idx_base,
+            index,
+            line: idx_line,
+            ..
+        } = base
+        {
+            let lv = self.emit_expr(out, idx_base, pad);
+            let iv = self.emit_expr(out, index, pad);
+            return format!(
+                "pv_index_field({lv}, {iv}, \"{}\", {idx_line}, {line})",
+                escape_c_str(field)
+            );
+        }
         let bv = self.emit_expr(out, base, pad);
         format!("pv_attr_at({bv}, \"{}\", {line})", escape_c_str(field))
     }
@@ -444,6 +458,9 @@ impl ValEmitter<'_> {
         line: usize,
     ) -> String {
         if let Some(result) = self.scalar_comparison(op, left, right) {
+            return result;
+        }
+        if let Some(result) = self.emit_word_mask_check(out, pad, op, left, right) {
             return result;
         }
         if matches!(op, BinOp::And | BinOp::Or) {
@@ -765,9 +782,21 @@ impl ValEmitter<'_> {
         body_fn_expr: &PirExpr,
     ) -> String {
         let lv = self.emit_expr(out, limit_expr, pad);
-        let fv = self.emit_expr(out, body_fn_expr, pad);
+        let scope = self.fresh("lsc");
+        let budget = self.fresh("lbd");
+        let ceiling = self.fresh("lcl");
         let mres = self.fresh("mres");
-        let _ = writeln!(out, "{pad}prpl_val_t {mres} = prpl_limit_call({lv}, {fv});");
+        let _ = writeln!(out, "{pad}prpl_scope {scope};");
+        let _ = writeln!(out, "{pad}prpl_mem_budget_t {budget};");
+        let _ = writeln!(
+            out,
+            "{pad}int64_t {ceiling} = prpl_limit_enter(&{scope}, &{budget}, {lv});"
+        );
+        let fv = self.emit_expr(out, body_fn_expr, pad);
+        let _ = writeln!(
+            out,
+            "{pad}prpl_val_t {mres} = prpl_limit_finish(&{scope}, &{budget}, {ceiling}, {fv});"
+        );
         mres
     }
 
@@ -843,7 +872,7 @@ impl ValEmitter<'_> {
                     "bool" => format!("pv_bool({tmp}.tag == PV_BOOL)"),
                     "text" => format!("pv_bool({tmp}.tag == PV_TEXT)"),
                     other if self.module.records.contains_key(other) => {
-                        record_guard(&self.module.records[other], &tmp)
+                        super::stmt::record_guard(&self.module.records[other], &tmp)
                     }
                     other => format!(
                         "pv_bool(({tmp}.tag == PV_ERR && strcmp({tmp}.as.err->kind, \"{}\") == 0) || ({tmp}.tag == PV_ENUM && strcmp({tmp}.as.en->enum_name, \"{}\") == 0))",
@@ -872,22 +901,37 @@ impl ValEmitter<'_> {
         self.lambda_counter += 1;
         let lname = format!("prpl_lam_{id}");
 
-        // Capture all currently visible local variables into a closure env record.
+        // Capture only visible local variables actually referenced by the lambda body.
+        let referenced = super::stmt::collect_lambda_refs(body);
+        let param_set: BTreeSet<String> = params.iter().map(|(n, _)| n.clone()).collect();
         let captured: Vec<String> = self
             .local_vars
             .iter()
-            .flat_map(|s| s.iter().cloned())
+            .flat_map(|s| s.iter())
+            .filter(|name| !param_set.contains(*name) && referenced.contains(*name))
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .collect();
-        let env_var = self.fresh("env");
-        let _ = writeln!(out, "{pad}prpl_vrec_t *{env_var} = pv_rec_alloc(4);");
-        for cap in &captured {
-            let vr = self.var_ref(cap);
+        let env_expr = if captured.is_empty() {
+            "NULL".to_owned()
+        } else {
+            let env_var = self.fresh("env");
             let _ = writeln!(
                 out,
-                "{pad}pv_rec_set_mut({env_var}, \"{}\", {vr});",
-                escape_c_str(cap)
+                "{pad}prpl_vrec_t *{env_var} = pv_rec_alloc({});",
+                captured.len().max(4)
             );
-        }
+            for cap in &captured {
+                let vr = self.var_ref(cap);
+                let _ = writeln!(
+                    out,
+                    "{pad}pv_rec_set_mut({env_var}, \"{}\", {vr});",
+                    escape_c_str(cap)
+                );
+            }
+            env_var
+        };
 
         let mut lam_buf = String::new();
         let _ = writeln!(
@@ -902,17 +946,14 @@ impl ValEmitter<'_> {
         let saved_defers = std::mem::take(&mut self.active_defers);
         self.local_vars = vec![BTreeSet::new()];
 
-        let param_set: BTreeSet<String> = params.iter().map(|(n, _)| n.clone()).collect();
         for cap in &captured {
-            if !param_set.contains(cap) {
-                self.local_vars[0].insert(cap.clone());
-                let _ = writeln!(
-                    lam_buf,
-                    "    prpl_val_t prpl_v_{cap} = _env ? pv_rec_get_field((prpl_val_t){{ .tag = PV_REC, .as.rec = _env }}, \"{}\") : pv_null();",
-                    escape_c_str(cap)
-                );
-                let _ = writeln!(lam_buf, "    (void)prpl_v_{cap};");
-            }
+            self.local_vars[0].insert(cap.clone());
+            let _ = writeln!(
+                lam_buf,
+                "    prpl_val_t prpl_v_{cap} = _env ? pv_rec_get_field((prpl_val_t){{ .tag = PV_REC, .as.rec = _env }}, \"{}\") : pv_null();",
+                escape_c_str(cap)
+            );
+            let _ = writeln!(lam_buf, "    (void)prpl_v_{cap};");
         }
         for (idx, (pname, _)) in params.iter().enumerate() {
             self.local_vars[0].insert(pname.clone());
@@ -932,32 +973,8 @@ impl ValEmitter<'_> {
         self.active_defers = saved_defers;
         self.hoisted_lambdas.push_str(&lam_buf);
 
-        format!("pv_fn({lname}, {env_var})")
+        format!("pv_fn({lname}, {env_expr})")
     }
-}
-
-fn record_guard(schema: &prpl_check::RecordSchema, tmp: &str) -> String {
-    let mut tests = vec![format!("{tmp}.tag == PV_REC")];
-    for field in &schema.fields {
-        use prpl_syntax::ast::GuardScalar;
-        let tag = match field.guard_scalar {
-            Some(GuardScalar::Text) => "PV_TEXT",
-            Some(GuardScalar::Bool) => "PV_BOOL",
-            Some(GuardScalar::Int) => "PV_INT",
-            Some(GuardScalar::Float) => "PV_FLOAT",
-            None => return "pv_bool(false)".into(),
-        };
-        let value = format!(
-            "pv_rec_get_field({tmp}, \"{}\").tag",
-            escape_c_str(&field.name)
-        );
-        tests.push(if field.optional {
-            format!("({value} == PV_NULL || {value} == {tag})")
-        } else {
-            format!("{value} == {tag}")
-        });
-    }
-    format!("pv_bool({})", tests.join(" && "))
 }
 
 const fn scalar_tag(scalar: prpl_syntax::range_guard::Scalar) -> &'static str {

@@ -371,6 +371,24 @@ pv_str_pool_push(prpl_vlist_t *l, prpl_val_t item) {
 
 // --- Columnar declared record lists (R22) ---
 
+static bool pv_col_list_field_at(const prpl_vlist_t *l, int64_t i, const char *field,
+                                 prpl_val_t *out) {
+    const prpl_col_list_t *c = l->cols;
+    for (int f = 0; f < c->nfields; ++f) {
+        if (c->names[f] == field || strcmp(c->names[f], field) == 0) {
+            uint8_t pk = c->packings[f];
+            if (pk == PRPL_PACK_F64)
+                *out = pv_float(((const double *)c->data[f])[i]);
+            else if (pk == PRPL_PACK_BOOL)
+                *out = pv_bool(((const uint8_t *)c->data[f])[i] != 0);
+            else
+                *out = pv_int(pv_pack_read_int(c->data[f], pk, i));
+            return true;
+        }
+    }
+    return false;
+}
+
 static prpl_val_t pv_col_list_at(const prpl_vlist_t *l, int64_t i) {
     const prpl_col_list_t *c = l->cols;
     prpl_vrec_t *r = pv_rec_alloc(c->nfields);

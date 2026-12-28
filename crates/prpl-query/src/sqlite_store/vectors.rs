@@ -4,12 +4,16 @@
 use super::{SqliteHyperGraph, sqlite_to_io};
 use crate::vector_embed::{NodeVectorRecord, bytes_to_sq8, cosine_sq8, sq8_to_bytes};
 use prpl_constants::graph::{
-    EDGE_IDX_C11_SINK, EDGE_IDX_EXT_DEP, HYPERVEC_DIM, VEC_KIND_FN_STRUCT,
+    EDGE_IDX_C11_SINK, EDGE_IDX_DECL_RAW, EDGE_IDX_EXT_DEP, EDGE_IDX_FN, HYPERVEC_DIM,
+    VEC_KIND_FN_STRUCT,
 };
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::io;
+
+/// Minimum function size (in lines) required before emitting heuristic clone triage entries.
+const MIN_TRIAGE_CLONE_LINES: usize = 8;
 
 /// Clone cluster returned by `prpl graph clones`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -22,6 +26,25 @@ pub struct CloneCluster {
     pub signature: String,
     /// Member function/declaration keys in the cluster.
     pub members: Vec<String>,
+    /// Number of function vectors scanned to produce this result.
+    pub scanned_functions: usize,
+    /// Total indexed function vectors available in the store.
+    pub total_functions: usize,
+    /// Whether the scan was truncated before inspecting all function vectors.
+    pub truncated: bool,
+}
+
+/// Exhaustive Type-3 clone search output with scan coverage metadata.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Type3CloneReport {
+    /// Number of function vectors scanned during pairwise comparison.
+    pub scanned_functions: usize,
+    /// Total indexed function vectors in the store.
+    pub total_functions: usize,
+    /// Whether the scan was truncated before inspecting all function vectors.
+    pub truncated: bool,
+    /// Top-k Type-3 near-duplicate clone clusters ordered by similarity descending.
+    pub clusters: Vec<CloneCluster>,
 }
 
 /// Supply-chain summary returned by `prpl graph supply-chain`.
@@ -123,6 +146,7 @@ impl SqliteHyperGraph {
             )
             .map_err(sqlite_to_io)?;
         let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut total_functions = 0usize;
         let rows = stmt
             .query_map(params![VEC_KIND_FN_STRUCT], |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
@@ -130,6 +154,7 @@ impl SqliteHyperGraph {
             .map_err(sqlite_to_io)?;
         for row in rows {
             let (hash, key) = row.map_err(sqlite_to_io)?;
+            total_functions += 1;
             groups.entry(hash).or_default().push(key);
         }
         let mut out: Vec<CloneCluster> = groups
@@ -140,6 +165,9 @@ impl SqliteHyperGraph {
                 similarity: 1.0,
                 signature: sig[..sig.len().min(16)].to_string(),
                 members,
+                scanned_functions: total_functions,
+                total_functions,
+                truncated: false,
             })
             .collect();
         out.sort_by(|a, b| {
@@ -152,8 +180,34 @@ impl SqliteHyperGraph {
         Ok(out)
     }
 
-    /// Find Type-3 near-duplicate pairs using 64-dim SQ8 cosine similarity.
+    /// Find Type-3 near-duplicate pairs exhaustively across all indexed function vectors,
+    /// returning top-`limit` pairs alongside scan coverage metadata.
+    pub fn query_type3_clones_report(
+        &self,
+        min_sim: f32,
+        limit: usize,
+    ) -> io::Result<Type3CloneReport> {
+        if !min_sim.is_finite() || !(-1.0..=1.0).contains(&min_sim) {
+            let msg = format!("min_sim must be finite and within [-1.0, 1.0], got {min_sim}");
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, msg));
+        }
+        let items = self.load_fn_vector_items()?;
+        let total_functions = items.len();
+        let clusters = select_top_type3_pairs(&items, min_sim, limit, total_functions);
+        Ok(Type3CloneReport {
+            scanned_functions: total_functions,
+            total_functions,
+            truncated: false,
+            clusters,
+        })
+    }
+
+    /// Find Type-3 near-duplicate pairs using exhaustive 64-dim SQ8 cosine similarity.
     pub fn query_type3_clones(&self, min_sim: f32, limit: usize) -> io::Result<Vec<CloneCluster>> {
+        Ok(self.query_type3_clones_report(min_sim, limit)?.clusters)
+    }
+
+    fn load_fn_vector_items(&self) -> io::Result<Vec<(String, [i8; HYPERVEC_DIM], String)>> {
         let mut stmt = self
             .conn
             .prepare(
@@ -180,37 +234,7 @@ impl SqliteHyperGraph {
                 items.push((key, q, hash));
             }
         }
-        let mut clusters = Vec::new();
-        let cap = items.len().min(2000);
-        for i in 0..cap {
-            for j in (i + 1)..cap {
-                if items[i].2 == items[j].2 {
-                    continue;
-                }
-                let sim = cosine_sq8(&items[i].1, &items[j].1);
-                if sim >= min_sim {
-                    clusters.push(CloneCluster {
-                        kind: "type3".to_string(),
-                        similarity: (sim * 10_000.0).round() / 10_000.0,
-                        signature: format!("cos:{sim:.4}"),
-                        members: vec![items[i].0.clone(), items[j].0.clone()],
-                    });
-                    if clusters.len() >= limit * 4 {
-                        break;
-                    }
-                }
-            }
-            if clusters.len() >= limit * 4 {
-                break;
-            }
-        }
-        clusters.sort_by(|a, b| {
-            b.similarity
-                .total_cmp(&a.similarity)
-                .then_with(|| a.members.cmp(&b.members))
-        });
-        clusters.truncate(limit);
-        Ok(clusters)
+        Ok(items)
     }
 
     /// Summarize external `Cargo.lock` dependencies and C11 boundary sinks (`18.3`).
@@ -300,8 +324,13 @@ impl SqliteHyperGraph {
                 detail: adv.detail,
             });
         }
-        let clones =
-            self.query_type3_clones(prpl_constants::graph::DEFAULT_CLONE_MIN_SIM, limit.min(15))?;
+        let fn_lines = self.load_function_line_counts()?;
+        let clone_pool = limit.saturating_mul(4).max(60);
+        let clones = self
+            .query_type3_clones(prpl_constants::graph::DEFAULT_CLONE_MIN_SIM, clone_pool)?
+            .into_iter()
+            .filter(|cl| !is_trivial_clone_cluster(cl, &fn_lines))
+            .take(limit.min(15));
         for cl in clones {
             let p = 1.0 + cl.similarity.clamp(0.0, 1.0);
             entries.push(TriageEntry {
@@ -362,4 +391,133 @@ impl SqliteHyperGraph {
         rows.collect::<rusqlite::Result<Vec<_>>>()
             .map_err(sqlite_to_io)
     }
+
+    fn load_function_line_counts(&self) -> io::Result<BTreeMap<String, usize>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT CAST(n0.key AS TEXT), CAST(n2.key AS TEXT), e.total_ns \
+                 FROM edges e \
+                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
+                 JOIN nodes n0 ON n0.id = i0.node_id \
+                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2 \
+                 JOIN nodes n2 ON n2.id = i2.node_id \
+                 WHERE n0.key IN (?1, ?2) AND e.total_ns > 0",
+            )
+            .map_err(sqlite_to_io)?;
+        let rows = stmt
+            .query_map(
+                params![EDGE_IDX_FN.as_bytes(), EDGE_IDX_DECL_RAW.as_bytes()],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                },
+            )
+            .map_err(sqlite_to_io)?;
+        let mut map = BTreeMap::new();
+        for row in rows {
+            let (kind, raw_key, lines) = row.map_err(sqlite_to_io)?;
+            let key = if kind == EDGE_IDX_DECL_RAW
+                && let Some(rest) = raw_key.strip_prefix("decl_raw:file_ast:")
+            {
+                format!("fn:{rest}")
+            } else {
+                raw_key
+            };
+            map.insert(key, usize::try_from(lines).unwrap_or(0));
+        }
+        Ok(map)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct TopKPair {
+    sim_q: i32,
+    i: usize,
+    j: usize,
+}
+
+impl Ord for TopKPair {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        // Worst candidate is Greatest so BinaryHeap::pop evicts the lowest-ranked pair.
+        other
+            .sim_q
+            .cmp(&self.sim_q)
+            .then_with(|| self.i.cmp(&other.i))
+            .then_with(|| self.j.cmp(&other.j))
+    }
+}
+
+impl PartialOrd for TopKPair {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+fn select_top_type3_pairs(
+    items: &[(String, [i8; HYPERVEC_DIM], String)],
+    min_sim: f32,
+    limit: usize,
+    total_functions: usize,
+) -> Vec<CloneCluster> {
+    if limit == 0 {
+        return Vec::new();
+    }
+    let mut heap: BinaryHeap<TopKPair> = BinaryHeap::with_capacity(limit.saturating_add(1));
+    for i in 0..items.len() {
+        for j in (i + 1)..items.len() {
+            if items[i].2 == items[j].2 {
+                continue;
+            }
+            let sim = cosine_sq8(&items[i].1, &items[j].1);
+            if sim < min_sim {
+                continue;
+            }
+            #[allow(clippy::cast_possible_truncation)]
+            let cand = TopKPair {
+                sim_q: (sim * 10_000.0).round() as i32,
+                i,
+                j,
+            };
+            if heap.len() < limit {
+                heap.push(cand);
+            } else if let Some(&worst) = heap.peek()
+                && cand < worst
+            {
+                heap.pop();
+                heap.push(cand);
+            }
+        }
+    }
+    let mut clusters: Vec<CloneCluster> = heap
+        .into_iter()
+        .map(|p| {
+            #[allow(clippy::cast_precision_loss)]
+            let similarity = (p.sim_q as f32) / 10_000.0;
+            CloneCluster {
+                kind: "type3".to_string(),
+                similarity,
+                signature: format!("cos:{similarity:.4}"),
+                members: vec![items[p.i].0.clone(), items[p.j].0.clone()],
+                scanned_functions: total_functions,
+                total_functions,
+                truncated: false,
+            }
+        })
+        .collect();
+    clusters.sort_by(|a, b| {
+        b.similarity
+            .total_cmp(&a.similarity)
+            .then_with(|| a.members.cmp(&b.members))
+    });
+    clusters
+}
+
+fn is_trivial_clone_cluster(cl: &CloneCluster, fn_lines: &BTreeMap<String, usize>) -> bool {
+    cl.members
+        .iter()
+        .any(|m| fn_lines.get(m).is_some_and(|&n| n < MIN_TRIAGE_CLONE_LINES))
 }

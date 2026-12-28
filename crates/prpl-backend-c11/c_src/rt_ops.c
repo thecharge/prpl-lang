@@ -642,6 +642,19 @@ PRPL_INLINE prpl_val_t pv_attr_at(prpl_val_t v, const char *field, int line) {
 
 PRPL_INLINE prpl_val_t pv_attr(prpl_val_t v, const char *field) { return pv_attr_at(v, field, 0); }
 
+PRPL_INLINE prpl_val_t pv_index_field(prpl_val_t base, prpl_val_t idx, const char *field,
+                                      int idx_line, int field_line) {
+#if !defined(PRPL_EMBEDDED_NO_STD)
+    if (base.tag == PV_LIST && base.as.list && base.as.list->cols && idx.tag == PV_INT &&
+        (uint64_t)idx.as.i < (uint64_t)base.as.list->len) {
+        prpl_val_t out;
+        if (pv_col_list_field_at(base.as.list, idx.as.i, field, &out))
+            return out;
+    }
+#endif
+    return pv_attr_at(pv_index(base, idx, idx_line), field, field_line);
+}
+
 static prpl_val_t pv_call_val(prpl_val_t callee, int argc, const prpl_val_t *argv) {
     if (callee.tag == PV_FN && callee.as.cl.fn) {
 #ifdef PRPL_PACKAGE_COUNT
@@ -739,14 +752,48 @@ static prpl_val_t pv_as_int(prpl_val_t v) {
     return pv_err("ValidationError", PRPL_MSG_EXPECTED_INT);
 }
 
+static prpl_val_t pv_parse_decimal_word(const char *text, unsigned width, bool sign) {
+    text = pv_skip_ascii_space(text);
+    bool negative = false;
+    if (*text == '-') {
+        negative = true;
+        ++text;
+    } else if (*text == '+') {
+        ++text;
+    }
+    if (*text < '0' || *text > '9')
+        return pv_err("ValidationError", PRPL_MSG_EXPECTED_INT);
+    prpl_word mag = word_zero(512, false);
+    bool overflow = false;
+    while (*text >= '0' && *text <= '9') {
+        uint64_t carry = (uint64_t)(*text++ - '0');
+        if (!overflow) {
+            for (unsigned i = 0; i < 16u; ++i) {
+                uint64_t acc = (uint64_t)mag.limb[i] * 10u + carry;
+                mag.limb[i] = (uint32_t)acc;
+                carry = acc >> 32;
+            }
+            if (carry != 0)
+                overflow = true;
+        }
+    }
+    text = pv_skip_ascii_space(text);
+    if (*text)
+        return pv_err("ValidationError", PRPL_MSG_EXPECTED_INT);
+    prpl_word resized;
+    if (overflow || !word_fit_magnitude(mag, negative, width, sign, &resized))
+        return pv_err("ValidationError", PRPL_MSG_INT_OUT_OF_RANGE);
+    return pv_word_value(resized);
+}
+
 static prpl_val_t pv_as_word(prpl_val_t value, unsigned width, bool sign, bool member) {
     if (!pv_integer_tag(value.tag)) {
         if (member)
             return pv_err("ValidationError", PRPL_MSG_NO_MATCHING_UNION_MEMBER);
-        value = (!sign && width == 64 && value.tag == PV_TEXT && value.origin == PRPL_PLAIN_TEXT &&
-                 !pv_contains_zero(value))
-                    ? pv_decimal_value(value.as.s, true)
-                    : pv_as_int(value);
+        if (width >= 64u && value.tag == PV_TEXT && value.origin == PRPL_PLAIN_TEXT &&
+            !pv_contains_zero(value))
+            return pv_parse_decimal_word(value.as.s, width, sign);
+        value = pv_as_int(value);
         if (value.tag == PV_ERR)
             return value;
     }

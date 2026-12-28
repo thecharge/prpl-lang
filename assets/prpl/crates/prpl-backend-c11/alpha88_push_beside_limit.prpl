@@ -1,0 +1,14 @@
+use `std/mem`
+
+fn work(k: int): int {
+    return k * 2
+}
+
+fn main() {
+    let mut sums: int[] = []
+    for k in 0..4000 {
+        let one = mem.limit(1<MB>) { return work(k) } or exit `no`
+        sums = sums.push(one)
+    }
+    print(len(sums), sums[3999])
+}

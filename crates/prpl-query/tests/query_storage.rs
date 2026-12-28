@@ -597,7 +597,8 @@ fn queries_closure_and_cached_mutation_campaign() {
     git(&["add", "."]);
     git(&["commit", "-q", "-m", "edit"]);
 
-    let store = SqliteHyperGraph::open(&dir.join("graph.sqlite")).unwrap();
+    let mut store = SqliteHyperGraph::open(&dir.join("graph.sqlite")).unwrap();
+    prpl_query::repo_index::index_repo(&mut store, &dir).unwrap();
     let d1 = SqliteHyperGraph::paths_closure_digest(
         &dir,
         &[

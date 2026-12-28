@@ -47,8 +47,10 @@ pub fn disk_sources(entry: &Path) -> std::io::Result<BTreeMap<PathBuf, String>> 
 pub fn prepend<'a>(parsed: &mut ParseOutput, sources: impl Iterator<Item = (&'a Path, &'a str)>) {
     let mut items = Vec::new();
     for (path, text) in sources {
-        let mut other = prpl_syntax::parse(text, &path.display().to_string());
+        let label = path.display().to_string();
+        let mut other = prpl_syntax::parse(text, &label);
         prpl_syntax::link::scope_imports(&mut other.program.items);
+        prpl_syntax::link::scope_file_locals(&label, &mut other.program.items);
         parsed.diags.extend(other.diags);
         items.extend(other.program.items);
     }

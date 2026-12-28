@@ -7,6 +7,8 @@ use crate::ast::{Expr, RecordFieldInit, StrPart};
 pub enum Primary<'a> {
     /// Signed integer and optional unit.
     Int(i64, Option<&'a str>),
+    /// Wide integer literal (> 64-bit signed, up to 512-bit unsigned magnitude).
+    WideInt([u64; 8], Option<&'a str>, usize),
     /// Floating-point number and optional unit.
     Float(f64, Option<&'a str>),
     /// Exact base-10 decimal literal.
@@ -38,6 +40,7 @@ impl Expr {
     pub fn primary(&self) -> Option<Primary<'_>> {
         Some(match self {
             Self::Int { value, unit, .. } => Primary::Int(*value, unit.as_deref()),
+            Self::WideInt { limbs, unit, line } => Primary::WideInt(*limbs, unit.as_deref(), *line),
             Self::Float { value, unit, .. } => Primary::Float(*value, unit.as_deref()),
             Self::Decimal { raw, .. } => Primary::Decimal(raw),
             Self::Bool { value, .. } => Primary::Bool(*value),

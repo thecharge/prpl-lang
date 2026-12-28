@@ -80,7 +80,7 @@ fn vector_embed_tokenizer_exact_digest_escapes_symbols_and_buckets() {
     let (qvec, digest) = embed_function_struct(body, 3, 5, 2);
 
     let expected_tokens = [
-        "if", "ID", "==", "NUM", "&&", "STR", "!=", "STR", "||", "STR", "<=", "NUM", ">=", "NUM",
+        "if", "$0", "==", "NUM", "&&", "STR", "!=", "STR", "||", "STR", "<=", "NUM", ">=", "NUM",
         "<", "NUM", ">", "NUM", "!", "+", "-", "*", "/", "%",
     ];
     let mut h = Sha256::new();
@@ -257,7 +257,7 @@ fn hypervec_rank_fuzz_targets_exact_formula_ordering_and_truncation() {
     for c in &ranked {
         let boost = if c.observed { 0.5 } else { 1.0 };
         let expected = round4(
-            ((0.45 * c.diffused_risk + 0.30 * c.centrality + 0.25 * c.anomaly) * boost)
+            (c.diffused_risk * (0.65 + 0.20 * c.centrality + 0.15 * c.anomaly) * boost)
                 .clamp(0.0, 1.0),
         );
         assert!(approx_eq(c.score, expected, 1e-3));
@@ -389,9 +389,8 @@ fn hypervec_temporal_drift_and_cut_impact_exact_metrics() {
 fn hypervec_cut_impact_empty_and_cyclic_chain() {
     let ws2 = TempWorkspace::new("hv_cut_only");
     let cut_store = open_store(&ws2);
-    let empty_cut = compute_cut_impact(&cut_store, "crate:a").expect("empty cut");
-    assert_eq!(empty_cut.baseline_reach, 0);
-    assert!(approx_eq(empty_cut.sensitivity, 0.0, 1e-6));
+    let missing_err = compute_cut_impact(&cut_store, "crate:a").expect_err("unknown target");
+    assert_eq!(missing_err.kind(), std::io::ErrorKind::NotFound);
 
     cut_store
         .record_edge(&[EDGE_IDX_DEP, "A", "B"], 1, 0)

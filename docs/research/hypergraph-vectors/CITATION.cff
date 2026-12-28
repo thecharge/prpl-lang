@@ -2,7 +2,7 @@ cff-version: 1.2.0
 title: "HyperVec: Hybrid Exact Hypergraphs and Quantized Structural Vectors for Language-Agnostic Code Analysis and Fail-Closed Verification"
 message: "If you use the HyperVec architecture, evaluation data, or SMT-LIB2 proofs, please cite this report as below."
 type: report
-version: "1.0.1"
+version: "1.0.2"
 date-released: "2026-12-28"
 license: CC-BY-4.0
 repository-code: "https://github.com/thecharge/prpl-lang"
@@ -32,7 +32,8 @@ abstract: >-
   offline 8-bit scalar quantized (SQ8) structural vector embeddings for
   polyglot codebases and compilers. Evaluated empirically on prpl-lang
   (3,191 files, 16,219 functions) across six foundational hypotheses and five
-  extended pillars—HGNN Laplacian diffusion, closed-loop guided fuzzing,
-  temporal hypergraph edit distance and vector drift, counterfactual edge-cut
-  sensitivity, and O(1) predictable-memory guarantees—with eight Z3 5.4.1
-  SMT-LIB2 proofs (7 unsat, 1 sat counterexample).
+  extended pillars—unit-weight Laplacian diffusion with [0, 1] clamp,
+  closed-loop guided fuzzing, a labeled-edge symmetric-difference temporal
+  metric with SQ8 vector drift, structural graph-intervention reachability
+  impact, and O(1) predictable-memory guarantees—classified into four evidence
+  tiers with eight Z3 5.4.1 SMT-LIB2 model proofs (7 unsat, 1 sat counterexample).

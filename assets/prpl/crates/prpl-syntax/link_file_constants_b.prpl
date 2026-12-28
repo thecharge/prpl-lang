@@ -1,0 +1,5 @@
+let SIZE: int = 4
+
+export fn twice(): int {
+    return SIZE * 2
+}

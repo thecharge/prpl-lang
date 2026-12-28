@@ -127,6 +127,10 @@ pub fn fp64_lit(v: f64) -> String {
 pub fn expr_to_smt2(expr: &Expr) -> String {
     match expr {
         Expr::Int { value, .. } => bv64_lit(*value),
+        Expr::WideInt { limbs, .. } => format!(
+            "#x{:016x}{:016x}{:016x}{:016x}{:016x}{:016x}{:016x}{:016x}",
+            limbs[7], limbs[6], limbs[5], limbs[4], limbs[3], limbs[2], limbs[1], limbs[0]
+        ),
         Expr::Float { value, .. } => fp64_lit(*value),
         Expr::Bool { value, .. } => value.to_string(),
         Expr::Ident { name, .. } => name.clone(),

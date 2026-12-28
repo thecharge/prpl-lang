@@ -11,7 +11,7 @@ use prpl_constants::graph::{
 use prpl_diag::cli_message;
 use prpl_query::hypervec_analysis::{
     FuzzTraceRecord, compute_cut_impact, compute_temporal_drift, ingest_fuzz_trace, propagate_risk,
-    rank_fuzz_targets, record_snapshot,
+    rank_fuzz_targets, record_snapshot_with_options,
 };
 use prpl_query::mutate_engine::{resolve_base_rev, run_bundled_mutations_with_options};
 use prpl_query::release_plan::compute_release_plan;
@@ -30,6 +30,7 @@ struct GraphOpts {
     clone_kind: String,
     limit: usize,
     prioritize: bool,
+    force: bool,
     json: bool,
     positional: Vec<String>,
 }
@@ -41,7 +42,13 @@ pub fn cmd_graph(args: &[String]) -> u8 {
         return EXIT_COMPILE;
     };
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let opts = parse_opts(&root, rest);
+    let opts = match parse_opts(&root, rest) {
+        Ok(opts) => opts,
+        Err(msg) => {
+            eprintln!(cli_message!(graph_failed), sub, msg);
+            return EXIT_COMPILE;
+        }
+    };
     dispatch_graph_sub(sub.as_str(), &root, &opts)
 }
 
@@ -82,7 +89,7 @@ fn dispatch_analysis_sub(sub: &str, root: &Path, opts: &GraphOpts) -> Option<u8>
     })
 }
 
-fn parse_opts(root: &Path, args: &[String]) -> GraphOpts {
+fn parse_opts(root: &Path, args: &[String]) -> Result<GraphOpts, String> {
     let mut opts = GraphOpts {
         db_path: default_repo_hypergraph_path(root),
         base_rev: None,
@@ -96,19 +103,33 @@ fn parse_opts(root: &Path, args: &[String]) -> GraphOpts {
         clone_kind: "all".to_string(),
         limit: 25,
         prioritize: false,
+        force: false,
         json: false,
         positional: Vec::new(),
     };
     let mut i = 0;
     while i < args.len() {
-        i += apply_opt(&mut opts, args, i);
+        i += apply_opt(&mut opts, args, i)?;
     }
-    opts
+    Ok(opts)
 }
 
-fn apply_opt(opts: &mut GraphOpts, args: &[String], i: usize) -> usize {
+fn parse_bounded_f32(flag: &str, raw: Option<&String>, lo: f32, hi: f32) -> Result<f32, String> {
+    let Some(v) = raw else {
+        return Err(format!(cli_message!(graph_option_missing), flag, lo, hi));
+    };
+    let parsed: f32 = v
+        .parse()
+        .map_err(|_| format!(cli_message!(graph_option_invalid), v, flag, lo, hi))?;
+    if !parsed.is_finite() || !(lo..=hi).contains(&parsed) {
+        return Err(format!(cli_message!(graph_option_range), v, flag, lo, hi));
+    }
+    Ok(parsed)
+}
+
+fn apply_opt(opts: &mut GraphOpts, args: &[String], i: usize) -> Result<usize, String> {
     let next = args.get(i + 1);
-    match (args[i].as_str(), next) {
+    let step = match (args[i].as_str(), next) {
         ("--db", Some(v)) => {
             opts.db_path = PathBuf::from(v);
             2
@@ -125,12 +146,12 @@ fn apply_opt(opts: &mut GraphOpts, args: &[String], i: usize) -> usize {
             opts.min_score = v.parse().unwrap_or(opts.min_score);
             2
         }
-        ("--min-sim", Some(v)) => {
-            opts.min_sim = v.parse().unwrap_or(opts.min_sim);
+        ("--min-sim", raw) => {
+            opts.min_sim = parse_bounded_f32("--min-sim", raw, -1.0, 1.0)?;
             2
         }
-        ("--alpha", Some(v)) => {
-            opts.alpha = v.parse().unwrap_or(opts.alpha);
+        ("--alpha", raw) => {
+            opts.alpha = parse_bounded_f32("--alpha", raw, 0.0, 1.0)?;
             2
         }
         ("--steps", Some(v)) => {
@@ -149,6 +170,10 @@ fn apply_opt(opts: &mut GraphOpts, args: &[String], i: usize) -> usize {
             opts.prioritize = true;
             1
         }
+        ("--force", _) => {
+            opts.force = true;
+            1
+        }
         ("--json", _) => {
             opts.json = true;
             1
@@ -157,7 +182,8 @@ fn apply_opt(opts: &mut GraphOpts, args: &[String], i: usize) -> usize {
             opts.positional.push(other.to_string());
             1
         }
-    }
+    };
+    Ok(step)
 }
 
 fn open_store(db_path: &Path) -> Option<SqliteHyperGraph> {
@@ -468,8 +494,8 @@ fn run_clones(opts: &GraphOpts) -> u8 {
         }
     }
     if want_t3 {
-        match store.query_type3_clones(opts.min_sim, opts.limit) {
-            Ok(mut c) => clusters.append(&mut c),
+        match store.query_type3_clones_report(opts.min_sim, opts.limit) {
+            Ok(mut rep) => clusters.append(&mut rep.clusters),
             Err(err) => {
                 eprintln!(cli_message!(graph_failed), "clones", err);
                 return EXIT_FAIL;
@@ -651,7 +677,7 @@ fn run_snapshot(opts: &GraphOpts) -> u8 {
     let Some(store) = open_store(&opts.db_path) else {
         return EXIT_INTERNAL;
     };
-    match record_snapshot(&store, snap_id) {
+    match record_snapshot_with_options(&store, snap_id, opts.force) {
         Ok((edges, vecs)) => {
             println!(cli_message!(graph_snapshot_summary), snap_id, edges, vecs);
             EXIT_OK

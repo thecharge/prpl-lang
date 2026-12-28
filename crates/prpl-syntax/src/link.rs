@@ -302,6 +302,19 @@ impl<'a> Rewriter<'a> {
             }
         }
     }
+    fn qualify_top_stmt(&self, s: &mut Stmt) {
+        if !self.local.prefix.is_empty()
+            && let Stmt::Let {
+                pat: Pattern::Ident(n),
+                ..
+            } = s
+            && self.local.globals.contains(n)
+        {
+            *n = self.local.qualified(n);
+        }
+        self.stmt(s);
+    }
+
     /// Resolve references in one declaration or top-level statement.
     pub fn item(&self, item: &mut Item) {
         match item {
@@ -318,7 +331,7 @@ impl<'a> Rewriter<'a> {
             Item::ProveDecl(proof) => self.block(&mut proof.body),
             Item::ExternDecl(fd) => self.signature(&mut fd.params, fd.ret.as_mut(), fd.line),
             Item::FnDecl(fd) => {
-                if !self.local.prefix.is_empty() {
+                if !self.local.prefix.is_empty() && self.local.functions.contains(&fd.name) {
                     fd.name = self.local.qualified(&fd.name);
                 }
                 let mut scope = self.with_params(&fd.tparams);
@@ -334,17 +347,7 @@ impl<'a> Rewriter<'a> {
                 }
                 self.block(&mut td.body);
             }
-            Item::Stmt(s) => {
-                if !self.local.prefix.is_empty()
-                    && let Stmt::Let {
-                        pat: Pattern::Ident(n),
-                        ..
-                    } = s
-                {
-                    *n = self.local.qualified(n);
-                }
-                self.stmt(s);
-            }
+            Item::Stmt(s) => self.qualify_top_stmt(s),
             Item::Use { .. } => {}
         }
     }
@@ -496,6 +499,7 @@ impl<'a> Rewriter<'a> {
             | Expr::Lambda { .. }
             | Expr::For { .. } => self.compound_expr(expr),
             Expr::Int { .. }
+            | Expr::WideInt { .. }
             | Expr::Float { .. }
             | Expr::Decimal { .. }
             | Expr::Bool { .. }
@@ -721,6 +725,44 @@ pub fn scope_imports(items: &mut [Item]) {
     }
 }
 
+/// Scope non-exported top-level `let` bindings to their defining file so sibling
+/// files in one package can each declare private constants with the same name.
+pub fn scope_file_locals(file_label: &str, items: &mut [Item]) {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for item in &*items {
+        if let Item::Stmt(Stmt::Let {
+            pat: Pattern::Ident(name),
+            ..
+        }) = item
+            && name != "_"
+        {
+            *counts.entry(name.clone()).or_insert(0) += 1;
+        }
+    }
+    let globals: BTreeSet<String> = counts
+        .into_iter()
+        .filter_map(|(name, count)| (count == 1).then_some(name))
+        .collect();
+    if globals.is_empty() {
+        return;
+    }
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in file_label.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    let local = ModuleSymbols {
+        prefix: format!("__prpl_f{hash:016x}__"),
+        globals,
+        ..ModuleSymbols::default()
+    };
+    let imports = AliasMap::new();
+    let resolver = Rewriter::new(&local, &imports);
+    for item in items {
+        resolver.item(item);
+    }
+}
+
 /// Apply the browser policy for unavailable environment lookups.
 pub fn environment_defaults(items: &mut [Item]) {
     let symbols = ModuleSymbols::collect(String::new(), items);
@@ -772,5 +814,43 @@ mod tests {
             panic!()
         };
         assert!(matches!(callee.as_ref(),Expr::Ident{name,..} if name=="__pkg__product"));
+    }
+
+    #[test]
+    fn scope_file_locals_isolates_private_top_level_lets_across_siblings() {
+        let src_a = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-syntax/link_file_constants_a.prpl"
+        ));
+        let src_b = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-syntax/link_file_constants_b.prpl"
+        ));
+        let mut a = crate::parse(src_a, "other.prpl");
+        let mut b = crate::parse(src_b, "sizes.prpl");
+        assert!(a.diags.is_empty() && b.diags.is_empty());
+        scope_file_locals("other.prpl", &mut a.program.items);
+        scope_file_locals("sizes.prpl", &mut b.program.items);
+        let Item::Stmt(Stmt::Let {
+            pat: Pattern::Ident(name_a),
+            ..
+        }) = &a.program.items[0]
+        else {
+            panic!("expected let in a");
+        };
+        let Item::Stmt(Stmt::Let {
+            pat: Pattern::Ident(name_b),
+            ..
+        }) = &b.program.items[0]
+        else {
+            panic!("expected let in b");
+        };
+        assert_ne!(name_a, name_b);
+        assert!(name_a.ends_with("__SIZE"));
+        assert!(name_b.ends_with("__SIZE"));
+        assert!(matches!(
+            &a.program.items[1],
+            Item::Export { item, .. } if matches!(item.as_ref(), Item::FnDecl(f) if f.name == "both")
+        ));
     }
 }

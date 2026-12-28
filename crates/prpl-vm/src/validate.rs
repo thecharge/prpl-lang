@@ -475,13 +475,8 @@ fn validate_word(val: Value, format: prpl_syntax::bitwise::IntFormat, input: Inp
         _ if input.member => {
             return validation_err(input.path, prpl_diag::native::NO_MATCHING_UNION_MEMBER);
         }
-        Value::Text(s) | Value::Data { raw: s, .. }
-            if !format.signed && format.width == prpl_syntax::bitwise::Width::Double =>
-        {
-            s.trim().parse::<u64>().map_or_else(
-                |_| validation_err(input.path, prpl_diag::native::EXPECTED_INT),
-                Value::Unsigned,
-            )
+        Value::Text(s) | Value::Data { raw: s, .. } => {
+            return parse_word_text(&s, format, input.path);
         }
         _ => validate_int(val, input.path),
     };
@@ -490,6 +485,25 @@ fn validate_word(val: Value, format: prpl_syntax::bitwise::IntFormat, input: Inp
     } else {
         validation_err(input.path, prpl_diag::native::INT_OUT_OF_RANGE)
     }
+}
+
+fn parse_word_text(text: &str, format: prpl_syntax::bitwise::IntFormat, field_path: &str) -> Value {
+    let trimmed = text.trim();
+    let (negative, digits) = if let Some(rest) = trimmed.strip_prefix('-') {
+        (true, rest)
+    } else if let Some(rest) = trimmed.strip_prefix('+') {
+        (false, rest)
+    } else {
+        (false, trimmed)
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return validation_err(field_path, prpl_diag::native::EXPECTED_INT);
+    }
+    let Some(limbs) = prpl_constants::integer::wide_literal(digits) else {
+        return validation_err(field_path, prpl_diag::native::INT_OUT_OF_RANGE);
+    };
+    crate::eval::words::from_wide(limbs, negative, format)
+        .unwrap_or_else(|| validation_err(field_path, prpl_diag::native::INT_OUT_OF_RANGE))
 }
 
 fn validate_int(v: Value, field_path: &str) -> Value {

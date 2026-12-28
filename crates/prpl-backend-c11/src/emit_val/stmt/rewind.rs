@@ -1,7 +1,98 @@
 //! Keep loop-carried decimal and text results live across iteration and final rewinds.
 use super::super::helpers::CarryKind;
 use super::{PirExpr, PirStmt, ValEmitter};
+use crate::escape_c_str;
+use prpl_pir::PirModule;
+use prpl_pir::visit::{self, Visitor};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
+
+pub(in super::super) fn record_guard(schema: &prpl_check::RecordSchema, tmp: &str) -> String {
+    let mut tests = vec![format!("{tmp}.tag == PV_REC")];
+    for field in &schema.fields {
+        use prpl_syntax::ast::GuardScalar;
+        let tag = match field.guard_scalar {
+            Some(GuardScalar::Text) => "PV_TEXT",
+            Some(GuardScalar::Bool) => "PV_BOOL",
+            Some(GuardScalar::Int) => "PV_INT",
+            Some(GuardScalar::Float) => "PV_FLOAT",
+            None => return "pv_bool(false)".into(),
+        };
+        let value = format!(
+            "pv_rec_get_field({tmp}, \"{}\").tag",
+            escape_c_str(&field.name)
+        );
+        tests.push(if field.optional {
+            format!("({value} == PV_NULL || {value} == {tag})")
+        } else {
+            format!("{value} == {tag}")
+        });
+    }
+    format!("pv_bool({})", tests.join(" && "))
+}
+
+pub(in super::super) fn collect_lambda_refs(body: &[PirStmt]) -> BTreeSet<String> {
+    struct RefFinder(BTreeSet<String>);
+    impl Visitor for RefFinder {
+        type Break = ();
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            match expr {
+                PirExpr::Var(n, _)
+                | PirExpr::Field { base: n, .. }
+                | PirExpr::ListLen(n)
+                | PirExpr::Call { callee: n, .. } => {
+                    self.0.insert(n.clone());
+                }
+                _ => {}
+            }
+            visit::walk_expr(self, expr)
+        }
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            match stmt {
+                PirStmt::Assign { name, .. } => {
+                    self.0.insert(name.clone());
+                }
+                PirStmt::ForRecordList { list_var, .. } => {
+                    self.0.insert(list_var.clone());
+                }
+                _ => {}
+            }
+            visit::walk_stmt(self, stmt)
+        }
+    }
+    let mut finder = RefFinder(BTreeSet::new());
+    let _ = finder.block(body);
+    finder.0
+}
+
+fn yield_body_has_scratch(module: &PirModule, body: &[PirStmt]) -> bool {
+    struct ScratchFinder<'a>(&'a PirModule);
+    impl Visitor for ScratchFinder<'_> {
+        type Break = ();
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            match expr {
+                PirExpr::Call { callee, .. }
+                    if self.0.functions.iter().any(|f| f.name == *callee) =>
+                {
+                    Err(())
+                }
+                PirExpr::ForExpr(..) => Err(()),
+                _ => visit::walk_expr(self, expr),
+            }
+        }
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            match stmt {
+                PirStmt::ForRange { .. }
+                | PirStmt::ForEach { .. }
+                | PirStmt::ForRecordList { .. }
+                | PirStmt::While { .. }
+                | PirStmt::Forever { .. } => Err(()),
+                _ => visit::walk_stmt(self, stmt),
+            }
+        }
+    }
+    ScratchFinder(module).block(body).is_err()
+}
 
 pub(super) struct Rewind {
     mark: String,
@@ -17,7 +108,14 @@ impl ValEmitter<'_> {
         cond: Option<&PirExpr>,
         body: &[PirStmt],
     ) -> Option<Rewind> {
-        let plan = super::super::helpers::check_rewind(self.module, cond, body, false)?;
+        let plan = if self.yield_target.is_some() {
+            if !yield_body_has_scratch(self.module, body) {
+                return None;
+            }
+            super::super::helpers::check_rewind_inner(self.module, cond, body, false, true)?
+        } else {
+            super::super::helpers::check_rewind(self.module, cond, body, false)?
+        };
         let names = plan.carried;
         // A generator can suspend mid-iteration. An inaccessible or shadowed
         // destination also requires the ordinary owner lifetime.

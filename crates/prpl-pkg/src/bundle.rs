@@ -297,6 +297,10 @@ fn sibling_items(
             });
             if parsed.diags.is_empty() {
                 rewrite::scope_imports(&mut parsed.program.items);
+                rewrite::scope_file_locals(
+                    &sibling.display().to_string(),
+                    &mut parsed.program.items,
+                );
                 items.extend(
                     parsed
                         .program
@@ -393,6 +397,7 @@ impl BundleCtx<'_> {
                 });
                 if parsed.diags.is_empty() {
                     rewrite::scope_imports(&mut parsed.program.items);
+                    rewrite::scope_file_locals(&f.display().to_string(), &mut parsed.program.items);
                     for item in parsed.program.items {
                         if let Some(request) = Import::new(&item, &f) {
                             uses.push(request);

@@ -625,18 +625,22 @@ impl Parser<'_> {
     fn parse_int_lit(&mut self) -> Expr {
         let tok = self.bump();
         let line = tok.line;
-        let Some(value) = prpl_constants::integer::expression(&tok.text) else {
-            self.diags
-                .push(prpl_diag::range::integer_literal_overflow(self.file, line));
-            return Expr::Null { line };
-        };
-        let unit = self.parse_opt_unit_suffix(tok.span.end);
-        Expr::Int {
-            unsigned_pattern: value < 0,
-            value,
-            unit,
-            line,
+        if let Some(value) = prpl_constants::integer::expression(&tok.text) {
+            let unit = self.parse_opt_unit_suffix(tok.span.end);
+            return Expr::Int {
+                unsigned_pattern: value < 0,
+                value,
+                unit,
+                line,
+            };
         }
+        if let Some(limbs) = prpl_constants::integer::wide_literal(&tok.text) {
+            let unit = self.parse_opt_unit_suffix(tok.span.end);
+            return Expr::WideInt { limbs, unit, line };
+        }
+        self.diags
+            .push(prpl_diag::range::integer_literal_overflow(self.file, line));
+        Expr::Null { line }
     }
 
     fn parse_float_lit(&mut self) -> Expr {

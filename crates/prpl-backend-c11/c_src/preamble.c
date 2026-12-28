@@ -175,6 +175,8 @@ static const char *prpl_shift_message(int limit) {
         return PRPL_MSG_SHIFT_COUNT_128;
     case 255:
         return PRPL_MSG_SHIFT_COUNT_256;
+    case 511:
+        return PRPL_MSG_SHIFT_COUNT_512;
     default:
         return PRPL_MSG_SHIFT_COUNT;
     }

@@ -57,6 +57,7 @@ tasks:
       - crates
       - examples/prpl_task
       - web/pkg
+      - scripts/package_release.sh
     cmds:
       - rm -rf "dist/{{.TAG}}"
       - PRPL_INSTALL_LOCAL=1 bash scripts/package_release.sh --verify "dist/{{.TAG}}"
@@ -70,6 +71,9 @@ tasks:
       - tooling/standards
       - examples/prpl_task
       - openspec
+      - scripts/sync_version.py
+      - scripts/verify_source_secrets.py
+      - scripts/verify_baseline.sh
     cmds:
       - python3 -B scripts/sync_version.py --check
       - target/release/prpl graph gates
@@ -110,6 +114,7 @@ tasks:
       - crates/prpl-query
       - crates/prpl-expand
       - tooling/standards/coverage.toml
+      - scripts/verify_core_coverage.sh
     cmds:
       - TMPDIR=/dev/shm bash scripts/verify_core_coverage.sh
 
@@ -121,6 +126,7 @@ tasks:
       - crates/prpl-opt
       - crates/prpl-pir
       - formal
+      - scripts/verify_formal.sh
     cmds:
       - bash scripts/verify_formal.sh
 
@@ -130,6 +136,9 @@ tasks:
       - runtime/c11
       - crates/prpl-backend-c11/c_src
       - formal/cbmc
+      - scripts/verify_runtime_c11.sh
+      - scripts/verify_alpha4.py
+      - scripts/c_runtime_mutations.py
     cmds:
       - bash scripts/verify_runtime_c11.sh
       - python3 -B scripts/verify_alpha4.py "$PWD/target/release/prpl"
@@ -146,6 +155,7 @@ tasks:
       - crates/prpl-check
       - crates/prpl-pkg
       - web
+      - scripts/verify_container_oci.sh
     cmds:
       - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/run_stride_suite.py
       - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/test_controls.py
@@ -173,6 +183,12 @@ tasks:
       - site
       - web
       - README.md
+      - scripts/verify_language_book.py
+      - scripts/build_pages.py
+      - scripts/verify_guarantee_ledger.py
+      - scripts/check_prose.py
+      - tests/hooks/test_published_prose.py
+      - tests/hooks/test_operator_tables.py
     cmds:
       - target/release/prpl doc --readme --check docs/readme_doc_test.prpl
       - target/release/prpl doc --check docs/books_doc_test.prpl
@@ -191,6 +207,7 @@ tasks:
       - crates/prpl-wasm-web
       - crates/prpl-backend-wasm-lite
       - crates/prpl-backend-llvm
+      - scripts/verify_wasm_targets.sh
     cmds:
       - bash scripts/verify_wasm_targets.sh
       - |
@@ -250,6 +267,13 @@ tasks:
       - crates/prpl-backend-llvm
       - crates/prpl-interop
       - fuzz
+      - scripts/run_conformance.py
+      - scripts/verify_differential_and_scaling.py
+      - scripts/verify_alpha87_perf.py
+      - scripts/verify_examples.sh
+      - scripts/verify_tier2_simd.sh
+      - scripts/verify_python_interop.sh
+      - scripts/verify_fuzz_smoke.sh
     cmds:
       - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/run_conformance.py --differential
       - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_differential_and_scaling.py
@@ -290,6 +314,8 @@ tasks:
       - runtime/c11/test_cluster.c
       - cluster
       - benchmarks/constrained_decoding
+      - scripts/verify_embedded_qemu.sh
+      - scripts/run_c11_sanitizer.sh
     cmds:
       - bash scripts/verify_embedded_qemu.sh
       - target/release/prpl fmt --check runtime/embedded

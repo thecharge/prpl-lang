@@ -28,6 +28,9 @@ impl Vm<'_> {
 
     pub(super) fn integer_literal(&self, expr: &Expr, ty: &TypeExpr) -> Option<Value> {
         let format = IntFormat::declared(ty, |name| self.records.get(name))?;
+        if let Some((limbs, negative, _)) = IntFormat::wide_literal(expr) {
+            return super::words::from_wide(limbs, negative, format);
+        }
         format.magnitude(expr).map(Value::Unsigned)
     }
 
@@ -40,6 +43,15 @@ impl Vm<'_> {
         let Some(format) = IntFormat::declared(ty, |name| self.records.get(name)) else {
             return self.eval_expr(expr);
         };
+        if let Some((limbs, negative, _)) = IntFormat::wide_literal(expr) {
+            return super::words::from_wide(limbs, negative, format).ok_or_else(|| {
+                Control::Fault(VmFault::new(
+                    prpl_diag::code::F005,
+                    line,
+                    prpl_diag::native::INT_OUT_OF_RANGE,
+                ))
+            });
+        }
         let value = match format.magnitude(expr) {
             Some(n) => Value::Unsigned(n),
             None => self.eval_expr(expr)?,

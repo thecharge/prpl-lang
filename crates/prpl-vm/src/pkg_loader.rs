@@ -62,6 +62,7 @@ impl Vm<'_> {
                 );
             }
             prpl_syntax::link::scope_imports(&mut parsed.program.items);
+            prpl_syntax::link::scope_file_locals(label, &mut parsed.program.items);
             let lowered = prpl_expand::decorators::lower_http_routes(&parsed.program);
             imports.extend(external_imports(lowered.as_ref()));
             self.register_decls(lowered.as_ref());
@@ -307,11 +308,13 @@ fn collect_loaded_file_items(
     let Ok(src) = fs::read_to_string(f) else {
         return;
     };
-    let mut parsed = parse(&src, &f.display().to_string());
+    let label = f.display().to_string();
+    let mut parsed = parse(&src, &label);
     if !parsed.diags.is_empty() {
         return;
     }
     prpl_syntax::link::scope_imports(&mut parsed.program.items);
+    prpl_syntax::link::scope_file_locals(&label, &mut parsed.program.items);
     for item in parsed.program.items {
         if let Item::Use { path, alias, .. } = &item {
             if !path.starts_with("std/") {

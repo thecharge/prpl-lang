@@ -135,6 +135,7 @@ impl GpuWalker<'_, '_> {
     fn check_expr(&mut self, expr: &Expr) {
         match expr {
             Expr::Int { .. }
+            | Expr::WideInt { .. }
             | Expr::Float { .. }
             | Expr::Decimal { .. }
             | Expr::Bool { .. }

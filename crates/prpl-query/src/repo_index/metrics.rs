@@ -229,7 +229,7 @@ fn emit_fn_edge(
             nest_bucket,
         ],
         active.cc,
-        0,
+        fn_lines as u64,
     );
     if !active.body_lines.is_empty() {
         let body = active.body_lines.join("\n");
@@ -453,14 +453,21 @@ fn extract_js_fn(trimmed: &str) -> Option<String> {
 }
 
 fn extract_c_fn(trimmed: &str) -> Option<String> {
-    let skip = ["if ", "for ", "while ", "switch ", "else", "#"];
+    let skip = [
+        "if ", "if(", "for ", "for(", "while ", "while(", "switch ", "switch(", "else", "#",
+        "return ", "return(",
+    ];
     if !trimmed.contains('(')
-        || !trimmed.ends_with('{')
+        || !trimmed.contains('{')
         || skip.iter().any(|p| trimmed.starts_with(p))
     {
         return None;
     }
-    let before = trimmed.split('(').next()?.trim();
+    let before_brace = trimmed.split('{').next()?.trim();
+    if !before_brace.ends_with(')') {
+        return None;
+    }
+    let before = before_brace.split('(').next()?.trim();
     let name = before.split_whitespace().last()?.trim_start_matches('*');
     (!name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
         .then(|| name.to_string())

@@ -299,17 +299,34 @@ fn graph_affected_closure_and_gc() {
     let crate_digest = run_graph_ok(ws.path(), &["closure", "--db", db_str, "crate:demo"]);
     assert!(is_sha256_hex(crate_digest.trim()), "got: {crate_digest}");
 
+    let missing_out = Command::new(prpl_bin())
+        .current_dir(ws.path())
+        .args([
+            "graph",
+            "closure",
+            "--db",
+            db_str,
+            "nonexistent_path_fail_closed",
+        ])
+        .output()
+        .expect("run closure missing");
+    assert!(
+        !missing_out.status.success(),
+        "closure must fail closed on nonexistent path"
+    );
+
     let multi_digest = run_graph_ok(
         ws.path(),
         &[
             "closure",
             "--db",
             db_str,
-            "crate:demo",
+            "Cargo.toml",
             "crates/demo/src/lib.rs",
         ],
     );
-    assert_eq!(multi_digest.trim(), path_digest.trim());
+    assert!(is_sha256_hex(multi_digest.trim()), "got: {multi_digest}");
+    assert_ne!(multi_digest.trim(), path_digest.trim());
     assert_ne!(multi_digest.trim(), crate_digest.trim());
 
     let gc_out = run_graph_ok(ws.path(), &["gc", "--db", db_str]);

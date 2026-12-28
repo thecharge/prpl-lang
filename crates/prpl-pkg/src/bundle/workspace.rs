@@ -250,6 +250,7 @@ impl Package {
                 policies.collect(owner, &parsed.program, &file);
             }
             prpl_syntax::link::scope_imports(&mut parsed.program.items);
+            prpl_syntax::link::scope_file_locals(&file, &mut parsed.program.items);
             items.extend(parsed.program.items);
         }
         items

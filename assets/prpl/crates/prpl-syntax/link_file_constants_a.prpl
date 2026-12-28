@@ -1,0 +1,5 @@
+let SIZE: int = 4
+
+export fn both(): int {
+    return SIZE + 1
+}

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-import resource
 import subprocess
 import sys
 import tempfile
@@ -53,46 +52,71 @@ def check_integer_oracle(work: Path) -> None:
     src, expected = oracle_program()
     path = work / "oracle.prpl"
     path.write_text(src, encoding="utf-8")
-    for label, flags in (("vm", ["--vm"]), ("c11", [])):
+    for label, flags in (
+        ("vm", ["--vm"]),
+        ("c11", ["--backend", "c11"]),
+        ("llvm", ["--backend", "llvm"]),
+    ):
         out, _ = run_prpl(path, flags)
         got = out.rstrip("\n").splitlines()
         if got != expected:
             raise AssertionError(f"Oracle mismatch on {label}: got {len(got)} lines, want {len(expected)}")
-    print(f"PASS [9.1] Differential integer oracle: {len(expected)} expressions exact-matched on VM & C11")
+    print(f"PASS [9.1] Differential integer oracle: {len(expected)} expressions exact-matched on VM, C11 & LLVM")
 
 
 def measure_child_rss_kb(cmd: list[str]) -> tuple[str, int]:
-    before = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-    if proc.returncode != 0:
-        raise RuntimeError(f"scaling run failed: {proc.stderr}")
-    after = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    return proc.stdout.strip(), max(0, after - before)
+    with (
+        tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as out_f,
+        tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as err_f,
+    ):
+        proc = subprocess.Popen(cmd, stdout=out_f, stderr=err_f)
+        _, status, rusage = os.wait4(proc.pid, 0)
+        exit_code = os.waitstatus_to_exitcode(status)
+        proc.returncode = exit_code
+        out_f.seek(0)
+        err_f.seek(0)
+        stdout = out_f.read()
+        stderr = err_f.read()
+    if exit_code != 0:
+        raise RuntimeError(f"scaling run failed ({exit_code}): {stderr}")
+    rss_kb = int(rusage.ru_maxrss)
+    if sys.platform == "darwin":
+        rss_kb //= 1024
+    if rss_kb <= 0:
+        raise AssertionError(f"expected positive per-process peak RSS for {cmd}, got {rss_kb} KiB")
+    return stdout.strip(), rss_kb
 
 
 def check_rss_scaling(work: Path) -> None:
     prog = (ASSETS / "rss_scaling.prpl").read_text(encoding="utf-8")
+    last_rss: dict[str, int] = {}
     for n in (1_000, 50_000):
         expected = str(n * (n - 1) // 2)
         src_path = work / f"scale_{n}.prpl"
         src_path.write_text(prog.replace("N_VAL", str(n)), encoding="utf-8")
-        out_vm, _ = measure_child_rss_kb([str(PRPL_BIN), "run", "--vm", "--level", "3", str(src_path)])
+        out_vm, vm_rss_kb = measure_child_rss_kb([str(PRPL_BIN), "run", "--vm", "--level", "3", str(src_path)])
         if out_vm != expected:
             raise AssertionError(f"VM scaling mismatch n={n}: got {out_vm}, want {expected}")
-        bin_path = work / f"scale_{n}"
-        subprocess.run(
-            [str(PRPL_BIN), "build", "--level", "3", str(src_path), "-o", str(bin_path)],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=90,
-        )
-        out_c11, delta_kb = measure_child_rss_kb([str(bin_path)])
-        if out_c11 != expected:
-            raise AssertionError(f"C11 scaling mismatch n={n}: got {out_c11}, want {expected}")
-        if delta_kb > 65_536:
-            raise AssertionError(f"C11 RSS growth exceeded 64 MiB at n={n}: {delta_kb} KiB")
-    print("PASS [9.3] Isolated-RSS & 64KB managed-memory scaling gate passed on VM & C11")
+        last_rss["vm"] = vm_rss_kb
+        for backend in ("c11", "llvm"):
+            bin_path = work / f"scale_{backend}_{n}"
+            subprocess.run(
+                [str(PRPL_BIN), "build", "--level", "3", "--backend", backend, str(src_path), "-o", str(bin_path)],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=90,
+            )
+            out_native, rss_kb = measure_child_rss_kb([str(bin_path)])
+            if out_native != expected:
+                raise AssertionError(f"{backend.upper()} scaling mismatch n={n}: got {out_native}, want {expected}")
+            if rss_kb > 65_536:
+                raise AssertionError(f"{backend.upper()} peak RSS exceeded 64 MiB at n={n}: {rss_kb} KiB")
+            last_rss[backend] = rss_kb
+    print(
+        "PASS [9.3] Isolated-RSS & 64KB managed-memory scaling gate passed on VM, C11 & LLVM "
+        f"(peak RSS @ n=50000: vm={last_rss['vm']} KiB, c11={last_rss['c11']} KiB, llvm={last_rss['llvm']} KiB)"
+    )
 
 
 def main() -> int:

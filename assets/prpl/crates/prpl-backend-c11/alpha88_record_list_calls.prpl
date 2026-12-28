@@ -1,0 +1,20 @@
+type Cell = { x: float, on: bool }
+
+fn wake(who: int, cells: Cell[], mut due: float[]): int {
+    if cells[who].x < 0.0 { due[who] = 1.0 }
+    return 1
+}
+
+fn tick(ms: int, cells: Cell[], mut due: float[]): int {
+    let mut near = 0
+    for i in 0..len(cells) { near += wake(i, cells, due) }
+    return near
+}
+
+fn main() {
+    let cells: Cell[] = for i in 0..200 { yield { x: float(i), on: true } }
+    let mut due = fill(200, 1000.0)
+    let mut near = 0
+    for ms in 0..20 { near += tick(ms, cells, due) }
+    print(near)
+}

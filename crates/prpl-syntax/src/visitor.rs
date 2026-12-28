@@ -173,6 +173,7 @@ macro_rules! visitor {
                 Expr::Lambda { body, .. } => walk_lambda_body(v, body),
                 Expr::For { kind, body, .. } => walk_for(v, kind, body),
                 Expr::Int { .. }
+                | Expr::WideInt { .. }
                 | Expr::Float { .. }
                 | Expr::Decimal { .. }
                 | Expr::Bool { .. }

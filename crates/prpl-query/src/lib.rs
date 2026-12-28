@@ -25,7 +25,7 @@ pub use prpl_stdlib::iso::uuid_v7;
 pub use red_green::{QueryDb, QueryStatus};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sqlite_store::{
-    CloneCluster, GraphStats, SqliteHyperGraph, SupplyChainReport, TriageEntry,
+    CloneCluster, GraphStats, SqliteHyperGraph, SupplyChainReport, TriageEntry, Type3CloneReport,
 };
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -107,14 +107,31 @@ impl SqliteHyperGraph {
     }
 
     /// Compute deterministic SHA-256 closure digest of `crate_name` and all transitive workspace deps.
-    pub fn crate_closure_digest(&self, crate_name: &str) -> rusqlite::Result<String> {
+    ///
+    /// Fails closed with `io::ErrorKind::NotFound` if `crate:<crate_name>` is not indexed.
+    pub fn crate_closure_digest(&self, crate_name: &str) -> io::Result<String> {
         let seed = if crate_name.starts_with("crate:") {
             crate_name.to_string()
         } else {
             format!("crate:{crate_name}")
         };
-        let mut stmt = self.conn.prepare(
-            "WITH RECURSIVE deps(k) AS (
+        let exists: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM nodes WHERE key = ?1 LIMIT 1",
+                params![seed.as_bytes()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(super::sqlite_to_io)?;
+        if exists.is_none() {
+            let msg = format!("crate '{seed}' is not indexed in the hypergraph");
+            return Err(io::Error::new(io::ErrorKind::NotFound, msg));
+        }
+        let mut stmt = self
+            .conn
+            .prepare(
+                "WITH RECURSIVE deps(k) AS (
                 SELECT ?1
                 UNION
                 SELECT CAST(n_dst.key AS TEXT)
@@ -138,13 +155,17 @@ impl SqliteHyperGraph {
             JOIN nodes n_sha ON n_sha.id = i_sha.node_id
             WHERE CAST(n_sha.key AS TEXT) LIKE 'file_sha:%'
             ORDER BY 1, 2",
-        )?;
+            )
+            .map_err(super::sqlite_to_io)?;
         let mut hasher = Sha256::new();
         hasher.update(seed.as_bytes());
-        for row in stmt.query_map(params![seed], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })? {
-            let (file, sha) = row?;
+        let rows = stmt
+            .query_map(params![seed], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(super::sqlite_to_io)?;
+        for row in rows {
+            let (file, sha) = row.map_err(super::sqlite_to_io)?;
             hasher.update(b"\n");
             hasher.update(file.as_bytes());
             hasher.update(b"=");
@@ -154,6 +175,8 @@ impl SqliteHyperGraph {
     }
 
     /// Compute deterministic SHA-256 digest over a list of repo-relative files or directories.
+    ///
+    /// Fails closed with `io::ErrorKind::NotFound` if any declared path does not exist on disk.
     pub fn paths_closure_digest(root: &Path, paths: &[String]) -> io::Result<String> {
         let mut files = BTreeSet::new();
         for rel in paths {
@@ -162,6 +185,9 @@ impl SqliteHyperGraph {
                 files.insert(full);
             } else if full.is_dir() {
                 collect_files_sorted(&full, &mut files)?;
+            } else {
+                let msg = format!("closure path does not exist: {rel}");
+                return Err(io::Error::new(io::ErrorKind::NotFound, msg));
             }
         }
         let mut hasher = Sha256::new();

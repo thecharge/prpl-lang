@@ -10,7 +10,7 @@ use prpl_constants::graph::{
     EDGE_IDX_C11_SINK, EDGE_IDX_DEP, EDGE_IDX_FN, EDGE_IDX_SECURITY, EDGE_RUN_FUZZ_TRACE,
     HYPERVEC_DIM, VEC_KIND_FN_STRUCT,
 };
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
@@ -113,6 +113,10 @@ pub fn propagate_risk(
     steps: usize,
     limit: usize,
 ) -> io::Result<Vec<PropagatedRisk>> {
+    if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
+        let msg = format!("alpha must be finite and within [0.0, 1.0], got {alpha}");
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, msg));
+    }
     let alpha = alpha.clamp(0.05, 0.95);
     let (nodes, hyperedges, seeds, observed) = load_property_hypergraph(store)?;
     if nodes.is_empty() {
@@ -194,7 +198,7 @@ pub fn rank_fuzz_targets(
         let anomaly = ((1.0 - cosine_sq8(qvec, &centroid)) * 0.5).clamp(0.0, 1.0);
         let unobs_boost = if obs { 0.5 } else { 1.0 };
         let priority_val =
-            ((0.45 * risk + 0.30 * centrality + 0.25 * anomaly) * unobs_boost).clamp(0.0, 1.0);
+            (risk * (0.65 + 0.20 * centrality + 0.15 * anomaly) * unobs_boost).clamp(0.0, 1.0);
         out.push(FuzzTargetCandidate {
             node_key: key.clone(),
             score: round4(priority_val),
@@ -207,7 +211,10 @@ pub fn rank_fuzz_targets(
     out.sort_by(|a, b| {
         a.observed
             .cmp(&b.observed)
+            .then_with(|| (b.diffused_risk > 0.0).cmp(&(a.diffused_risk > 0.0)))
             .then_with(|| b.score.total_cmp(&a.score))
+            .then_with(|| b.centrality.total_cmp(&a.centrality))
+            .then_with(|| b.anomaly.total_cmp(&a.anomaly))
             .then_with(|| a.node_key.cmp(&b.node_key))
     });
     out.truncate(limit.max(1));
@@ -235,8 +242,20 @@ pub fn ingest_fuzz_trace(
     Ok(count)
 }
 
-/// Capture a named temporal snapshot (`H_t`) of static hyperedges and SQ8 function vectors (`18.8`).
+/// Capture an immutable named temporal snapshot (`H_t`) of static hyperedges and SQ8 function vectors (`18.8`).
+///
+/// Fails closed if `snap_id` already exists; use [`record_snapshot_with_options`] with `force = true`
+/// to explicitly overwrite an existing snapshot.
 pub fn record_snapshot(store: &SqliteHyperGraph, snap_id: &str) -> io::Result<(usize, usize)> {
+    record_snapshot_with_options(store, snap_id, false)
+}
+
+/// Capture a named temporal snapshot (`H_t`), failing closed on duplicate `snap_id` unless `force` is true.
+pub fn record_snapshot_with_options(
+    store: &SqliteHyperGraph,
+    snap_id: &str,
+    force: bool,
+) -> io::Result<(usize, usize)> {
     let edge_sigs = load_static_edge_signatures(store)?;
     let fn_vecs = load_fn_vectors(store)?;
     let vec_hex: BTreeMap<String, Vec<i8>> =
@@ -244,14 +263,29 @@ pub fn record_snapshot(store: &SqliteHyperGraph, snap_id: &str) -> io::Result<(u
     let edges_json = serde_json::to_string(&edge_sigs).map_err(io::Error::other)?;
     let vectors_json = serde_json::to_string(&vec_hex).map_err(io::Error::other)?;
     let created_at = prpl_stdlib::iso::uuid_v7();
+    let sql = if force {
+        "INSERT OR REPLACE INTO graph_snapshots(snap_id, created_at, edges_json, vectors_json) \
+         VALUES(?1, ?2, ?3, ?4)"
+    } else {
+        "INSERT INTO graph_snapshots(snap_id, created_at, edges_json, vectors_json) \
+         VALUES(?1, ?2, ?3, ?4)"
+    };
     store
         .conn()
-        .execute(
-            "INSERT OR REPLACE INTO graph_snapshots(snap_id, created_at, edges_json, vectors_json) \
-             VALUES(?1, ?2, ?3, ?4)",
-            params![snap_id, created_at, edges_json, vectors_json],
-        )
-        .map_err(sqlite_to_io)?;
+        .execute(sql, params![snap_id, created_at, edges_json, vectors_json])
+        .map_err(|err| {
+            if !force
+                && matches!(
+                    err.sqlite_error_code(),
+                    Some(rusqlite::ErrorCode::ConstraintViolation)
+                )
+            {
+                let msg = format!("snapshot '{snap_id}' already exists; pass --force to overwrite");
+                io::Error::new(io::ErrorKind::AlreadyExists, msg)
+            } else {
+                sqlite_to_io(err)
+            }
+        })?;
     Ok((edge_sigs.len(), vec_hex.len()))
 }
 
@@ -301,7 +335,18 @@ pub fn compute_temporal_drift(
 }
 
 /// Compute counterfactual edge-cut / split impact `do(cut(target))` (`18.9`, Proof 08).
+///
+/// Fails closed with `io::ErrorKind::NotFound` if `target` is not present as a node in the graph.
 pub fn compute_cut_impact(store: &SqliteHyperGraph, target: &str) -> io::Result<CutImpactReport> {
+    if !node_exists(store, target)? {
+        let crate_candidate = format!("crate:{target}");
+        let msg = if !target.starts_with("crate:") && node_exists(store, &crate_candidate)? {
+            format!("unknown target node '{target}'; did you mean '{crate_candidate}'?")
+        } else {
+            format!("unknown target node '{target}' in hypergraph")
+        };
+        return Err(io::Error::new(io::ErrorKind::NotFound, msg));
+    }
     let adj = load_dependency_graph(store)?;
     let all_nodes: BTreeSet<String> = adj
         .keys()
@@ -589,6 +634,19 @@ fn reachable_from(
         }
     }
     visited.into_iter().collect()
+}
+
+fn node_exists(store: &SqliteHyperGraph, key: &str) -> io::Result<bool> {
+    let found: Option<i64> = store
+        .conn()
+        .query_row(
+            "SELECT 1 FROM nodes WHERE key = ?1 LIMIT 1",
+            params![key.as_bytes()],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(sqlite_to_io)?;
+    Ok(found.is_some())
 }
 
 fn round4(v: f32) -> f32 {

@@ -506,6 +506,15 @@ pub enum Expr {
         /// 1-based line.
         line: usize,
     },
+    /// Wide integer literal (> 64-bit signed, up to 512 bits unsigned magnitude).
+    WideInt {
+        /// Little-endian 64-bit limbs of the unsigned magnitude (`0..2^512`).
+        limbs: [u64; 8],
+        /// Optional physical unit text.
+        unit: Option<String>,
+        /// 1-based line.
+        line: usize,
+    },
     /// Float literal with optional unit string.
     Float {
         /// Numeric value.

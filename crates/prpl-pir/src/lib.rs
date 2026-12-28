@@ -563,6 +563,8 @@ pub enum PirPrintPart {
 pub enum PirWord<T = Box<PirExpr>> {
     /// A prefixed literal whose positive magnitude exceeds the signed integer domain.
     Magnitude(u64),
+    /// A wide integer literal (up to 512-bit unsigned magnitude) with optional unary negation.
+    Wide([u64; 8], bool),
     /// Check the integer domain of a typed binding before publishing it.
     Bind(T),
     /// Fixed-width complement or checked negation.
@@ -575,7 +577,7 @@ impl<T> PirWord<T> {
     /// Visit each operand in evaluation order. A failure prevents later reads.
     pub fn try_for_each<E>(&self, mut visit: impl FnMut(&T) -> Result<(), E>) -> Result<(), E> {
         match self {
-            Self::Magnitude(_) => Ok(()),
+            Self::Magnitude(_) | Self::Wide(_, _) => Ok(()),
             Self::Bind(v) | Self::Unary(_, v) => visit(v),
             Self::Binary(_, left, right) => {
                 visit(left)?;

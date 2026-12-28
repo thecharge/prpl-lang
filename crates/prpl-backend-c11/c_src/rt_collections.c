@@ -345,6 +345,7 @@ static void pv_write_values(int n, const prpl_val_t *parts, bool spaces) {
     if (g_prpl_in_fault)
         return;
 #endif
+    prpl_arena_mark_t mark = prpl_arena_save();
     prpl_sbuf_t sb = {NULL, 0, 0};
     for (int i = 0; i < n; ++i) {
         if (spaces && i > 0)
@@ -359,6 +360,7 @@ static void pv_write_values(int n, const prpl_val_t *parts, bool spaces) {
 #else
     fwrite(sb.data, 1, sb.len, stdout);
 #endif
+    prpl_arena_rewind(mark);
 }
 
 static void pv_print_parts(int n, const prpl_val_t *parts) { pv_write_values(n, parts, false); }

@@ -33,6 +33,18 @@ pub fn integer_literal_overflow(file: &str, line: usize) -> Diagnostic {
     )
 }
 
+/// Report a wide integer literal that overflows its declared fixed-width integer type.
+pub fn wide_literal_out_of_range(file: &str, line: usize, target_type: &str) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        file,
+        line,
+        format!("integer literal is out of range for `{target_type}`"),
+        "The literal exceeds the representable bounds of the declared fixed-width integer type.",
+        format!("Use a value within the `{target_type}` range or widen the declared type."),
+    )
+}
+
 /// Report a bound outside the signed integer domain.
 pub fn integer_bound_overflow(file: &str, line: usize) -> Diagnostic {
     Diagnostic::error(

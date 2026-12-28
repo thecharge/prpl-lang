@@ -28,6 +28,11 @@ pub(super) fn evaluate(
             signed: false,
             const_val: Some(n.cast_signed()),
         },
+        PirWord::Wide(limbs, false) if limbs[1..].iter().all(|&w| w == 0) => SymVal::Bv64 {
+            term: bv64_lit(limbs[0].cast_signed()),
+            signed: false,
+            const_val: Some(limbs[0].cast_signed()),
+        },
         PirWord::Unary(UnaryOp::Complement, arg) => {
             let result = eval_unary(ctx, UnaryOp::Complement, arg, env, pc);
             let SymVal::Bv64 {
@@ -42,7 +47,7 @@ pub(super) fn evaluate(
                 const_val,
             }
         }
-        PirWord::Unary(_, _) => unsupported(ctx),
+        PirWord::Wide(_, _) | PirWord::Unary(_, _) => unsupported(ctx),
         PirWord::Binary(op, a, b) => {
             let left = eval_expr(ctx, a, env, pc);
             let right = eval_expr(ctx, b, env, pc);
