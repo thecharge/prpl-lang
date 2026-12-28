@@ -1,0 +1,2 @@
+fn dynamic(x: any): any { return x }
+print(dynamic(map.get(m, `missing`)) + 1)

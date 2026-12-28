@@ -1,0 +1,2 @@
+fn values(): yield int { yield 1 }
+for n in values() { print(1 / n) }

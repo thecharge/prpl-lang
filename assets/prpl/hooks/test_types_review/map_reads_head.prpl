@@ -1,0 +1,2 @@
+use `std/map`
+let m = map.set(map.new(), `ok`, 12)

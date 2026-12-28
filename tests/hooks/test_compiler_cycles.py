@@ -75,9 +75,7 @@ class Imports(Packages):
 
     def test_nested_import(self):
         self.write("pkg.toml", self.manifest("shop"))
-        self.write("orders/lib.prpl", """use `shop/customers` as people
-export fn run(): int { return people.number() + 1 }
-""")
+        self.write("orders/lib.prpl", asset_text("hooks/test_compiler_cycles/orders_lib.prpl"))
         program = "use `shop/orders` as order\nprint(order.run())\n"
         self.check_error(program, "E002", ("orders/lib.prpl", 1))
         self.write("customers/lib.prpl", "export fn number(): int { return 41 }\n")
@@ -110,9 +108,7 @@ class Locations(Packages):
     def test_dependency(self):
         self.write("pkg.toml", self.manifest("app", {"one": "libs/a"}))
         self.write("libs/a/pkg.toml", self.manifest("orders", {"two": "../b"}))
-        self.write("libs/a/lib.prpl", """use `two` as helper
-export fn answer(): int { return helper.price() }
-""")
+        self.write("libs/a/lib.prpl", asset_text("hooks/test_compiler_cycles/dep_orders_lib.prpl"))
         self.write("libs/b/pkg.toml", self.manifest("prices"))
         source = asset_text("hooks/test_compiler_cycles/dep_price.prpl")
         b = self.write("libs/b/b.prpl", source)

@@ -16,53 +16,36 @@ print(start, used, peak, rss)
 """
 
 
+from pathlib import Path
+
+ASSETS = Path(__file__).resolve().parents[2] / "assets/prpl/benchmarks/collection_growth"
+
+
 def program(case, n):
     if case == "set":
-        return f"""use `std/mem`
-use `std/set`
-let mut seen = set.new()
-let start = mem.used()
-for i in 0..{n} {{
-    seen = set.add(seen, i)
-}}
-{METRICS}let mut count = 0
-for v in seen {{
-    assert(v == count, `wrong set order`)
-    count += 1
-}}
-print(set.len(seen), count)
-"""
+        return (ASSETS / "set.prpl").read_text().replace("__N__", str(n)).replace("__METRICS__", METRICS)
     if case in ("map", "board"):
         is_map = case == "map"
         decl = "let mut m = map.new()" if is_map else "let mut m: Board<int> = board.open()"
         write = "m = map.set(m, `k{i}`, i)" if is_map else "board.put(m, `k{i}`, i)"
-        return f"""use `std/mem`
-use `std/{case}`
-{decl}
-let start = mem.used()
-for i in 0..{n} {{
-    {write}
-}}
-{METRICS}let mut count = 0
-for j in 0..{n} {{
-    let v = {case}.get(m, `k{{j}}`) or -1
-    assert(v == j, `wrong key`)
-    count += 1
-}}
-print({case}.len(m), count)
-"""
+        return (
+            (ASSETS / "map_board.prpl")
+            .read_text()
+            .replace("__CASE__", case)
+            .replace("__DECL__", decl)
+            .replace("__N__", str(n))
+            .replace("__WRITE__", write)
+            .replace("__METRICS__", METRICS)
+        )
     ty, value, check = LISTS[case]
     definition = "type Row = { id: int, left: int, right: int }\n" if case == "record" else ""
-    return f"""use `std/mem`
-{definition}let mut xs: {ty}[] = []
-let start = mem.used()
-for i in 0..{n} {{
-    xs = xs.push({value})
-}}
-{METRICS}let mut j = 0
-for v in xs {{
-    assert({check}, `wrong element`)
-    j += 1
-}}
-print(len(xs), j)
-"""
+    return (
+        (ASSETS / "list.prpl")
+        .read_text()
+        .replace("__DEF__", definition)
+        .replace("__TY__", ty)
+        .replace("__N__", str(n))
+        .replace("__VAL__", value)
+        .replace("__METRICS__", METRICS)
+        .replace("__CHECK__", check)
+    )

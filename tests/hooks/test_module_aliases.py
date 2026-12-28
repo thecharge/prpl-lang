@@ -87,9 +87,7 @@ class Imports(unittest.TestCase):
         dep = self.root / "source"
         dep.mkdir()
         (dep / "pkg.toml").write_text(manifest("source") + '[capabilities]\nnet = true\n')
-        (dep / "lib.prpl").write_text("""use `std/http` as client
-export fn read_input(): text { return client.get(`https://example.test`) or `` }
-""")
+        (dep / "lib.prpl").write_text(asset_text("hooks/test_module_aliases/taint_dep.prpl"))
         self.package.write_text(manifest("app") + '[dependencies]\nsource = { path = "../source" }\n'
                                 '[capabilities]\nnet = true\nfs = "write"\n')
         self.main.write_text(asset_text("hooks/test_module_aliases/taint_main.prpl"))

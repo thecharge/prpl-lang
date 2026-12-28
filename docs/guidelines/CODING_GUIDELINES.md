@@ -124,3 +124,13 @@ Check editor signatures, completion, and hover against the same catalog.
 Generate each reference example from a passing test and replay the published source.
 Missing tests, skipped cases, or stale documentation block delivery.
 Keep this rule active after archiving the change.
+
+## 11. Standalone PRPL assets and single version source
+
+Keep multi-line PRPL snippets out of Rust, Python, and JavaScript source files.
+Store reusable PRPL fixtures and examples as standalone `.prpl` files under `assets/prpl/`.
+Load them from disk using `include_str!`, `asset_text`, or standard file reads.
+Commit and release checks reject inline multi-line PRPL code blocks.
+Keep the canonical release version in the root `VERSION` file only.
+Run `python3 -B scripts/sync_version.py --apply` after changing `VERSION`.
+The hypergraph and standards gates reject any version drift across manifests and scripts.

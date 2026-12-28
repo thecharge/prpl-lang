@@ -1,0 +1,14 @@
+use `std/mem`
+use `std/__CASE__`
+__DECL__
+let start = mem.used()
+for i in 0..__N__ {
+    __WRITE__
+}
+__METRICS__let mut count = 0
+for j in 0..__N__ {
+    let v = __CASE__.get(m, `k{j}`) or -1
+    assert(v == j, `wrong key`)
+    count += 1
+}
+print(__CASE__.len(m), count)

@@ -21,6 +21,35 @@ class Finding:
 
 
 POLICY = Path("tooling/standards/ownership.toml")
+PRPL_BODY_RE = re.compile(
+    r"(?:^|\n)\s*(?:use `[a-z0-9_/]+`|fn [a-zA-Z_][a-zA-Z0-9_]*\(|type [A-Z][a-zA-Z0-9_]*\s*=|@unit\s*\n\s*test `|let mut [a-zA-Z_])"
+)
+PY_TRIPLE_RE = re.compile(r'"""(.*?)"""|\'\'\'(.*?)\'\'\'', re.S)
+RS_RAW_RE = re.compile(r'r(#+)"(.*?)"\1', re.S)
+JS_TMPL_RE = re.compile(r"`([^`]{40,})`", re.S)
+INLINE_PRPL_SKIP = ("site/", "web/pkg/", "web/vendor/", "assets/prpl/", "tooling/standards/")
+RUST_ONLY_RE = re.compile(r"\bpub\s+fn\b|#\[test\]|\)\s*->\s*|\bstd::")
+
+
+def scan_inline_prpl(path, source):
+    if any(path.startswith(prefix) for prefix in INLINE_PRPL_SKIP):
+        return []
+    suffix = Path(path).suffix
+    if suffix == ".py":
+        pat, min_nl, group = PY_TRIPLE_RE, 2, None
+    elif suffix == ".rs":
+        pat, min_nl, group = RS_RAW_RE, 3, 2
+    elif suffix in {".mjs", ".js"}:
+        pat, min_nl, group = JS_TMPL_RE, 2, 1
+    else:
+        return []
+    findings = []
+    for match in pat.finditer(source):
+        body = (match.group(1) or match.group(2)) if group is None else match.group(group)
+        if body and body.count("\n") >= min_nl and PRPL_BODY_RE.search(body) and not RUST_ONLY_RE.search(body):
+            line = source.count("\n", 0, match.start()) + 1
+            findings.append(Finding(path, line, "inline-prpl-snippet"))
+    return findings
 
 
 def read_source(path, staged):
@@ -280,12 +309,18 @@ def main():
         print(error)
         return 1
     for path in paths:
-        if path in vendor or not any(applicable(path, r) for r in rules):
+        if path in vendor:
+            continue
+        has_ast_rule = any(applicable(path, r) for r in rules)
+        has_prpl_rule = Path(path).suffix in {".py", ".rs", ".mjs", ".js"}
+        if not has_ast_rule and not has_prpl_rule:
             continue
         if not args.staged and not Path(path).exists():
             continue
         source = read_source(path, args.staged)
-        for issue in scan(path, source, rules):
+        issues = scan(path, source, rules) if has_ast_rule else []
+        issues.extend(scan_inline_prpl(path, source))
+        for issue in sorted(set(issues)):
             print(f"{issue.path}:{issue.line}: {issue.rule}")
             count += 1
     print(f"Ownership violations: {count}")

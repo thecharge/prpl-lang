@@ -1,0 +1,2 @@
+use `std/http` as client
+export fn read_input(): text { return client.get(`https://example.test`) or `` }

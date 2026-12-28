@@ -10,15 +10,7 @@ from pathlib import Path
 
 import prpl_native  # Built by `cargo build -p prpl-interop --features python`
 
-PERSON_SCHEMA = """
-type Person = {
-    name: text(1, 50)
-    age: int(0, 150)
-    score: float
-    city: text = `unknown`
-}
-let _marker = 1
-"""
+PERSON_SCHEMA = (Path(__file__).resolve().parents[1] / "assets/prpl/python/person_schema.prpl").read_text(encoding="utf-8")
 
 
 class TestPrplPyO3AndParquet(unittest.TestCase):

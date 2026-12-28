@@ -1,0 +1,8 @@
+
+type Person = {
+    name: text(1, 50)
+    age: int(0, 150)
+    score: float
+    city: text = `unknown`
+}
+let _marker = 1

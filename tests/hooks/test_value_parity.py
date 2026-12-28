@@ -169,9 +169,7 @@ class Streams(engines.Engines):
         self.verify(asset_text("hooks/test_value_parity/streams_unused.prpl"), "end\n")
 
     def test_item_type(self):
-        self.reject("""fn values(): yield int { yield 1 }
-for n in values() { print(1 / n) }
-""", "E009")
+        self.reject(asset_text("hooks/test_value_parity/streams_item_type.prpl"), "E009")
 
     def test_fault_cleanup(self):
         source = asset_text("hooks/test_value_parity/streams_fault_cleanup.prpl")

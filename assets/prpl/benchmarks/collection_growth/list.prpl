@@ -1,0 +1,12 @@
+use `std/mem`
+__DEF__let mut xs: __TY__[] = []
+let start = mem.used()
+for i in 0..__N__ {
+    xs = xs.push(__VAL__)
+}
+__METRICS__let mut j = 0
+for v in xs {
+    assert(__CHECK__, `wrong element`)
+    j += 1
+}
+print(len(xs), j)

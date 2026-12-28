@@ -1,0 +1,2 @@
+use `shop/customers` as people
+export fn run(): int { return people.number() + 1 }

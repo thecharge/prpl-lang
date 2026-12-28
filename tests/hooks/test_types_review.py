@@ -145,9 +145,7 @@ class Operands(engines.Engines):
 
 
 class MapReads(engines.Engines):
-    head = """use `std/map`
-let m = map.set(map.new(), `ok`, 12)
-"""
+    head = asset_text("hooks/test_types_review/map_reads_head.prpl")
 
     def test_unchecked(self):
         for expr in ("map.get(m, `missing`) + 1", "1 + map.get(m, `ok`)",
@@ -161,9 +159,7 @@ let m = map.set(map.new(), `ok`, 12)
         self.verify(source, "13\n3\n13\ntrue\n")
 
     def test_runtime_null(self):
-        source = self.head + """fn dynamic(x: any): any { return x }
-print(dynamic(map.get(m, `missing`)) + 1)
-"""
+        source = self.head + asset_text("hooks/test_types_review/map_reads_runtime_null.prpl")
         self.verify(source, "", "F003", 4)
 
 
@@ -314,9 +310,7 @@ class Parameters(engines.Engines):
     def test_parameter_setup_order(self):
         self.verify(asset_text("hooks/test_types_review/parameters_setup_order_text.prpl"), "", error="F005", line=5)
         self.verify(asset_text("hooks/test_types_review/parameters_setup_order_int.prpl"), "", error="F005", line=5)
-        self.verify("""fn f(a: int, b: int = 2*a): int { return b }
-print(f(11))
-""", "22\n")
+        self.verify(asset_text("hooks/test_types_review/parameters_default_expr.prpl"), "22\n")
         self.verify(asset_text("hooks/test_types_review/parameters_setup_order_point.prpl"), "3\n")
 
     def test_invalid_argument_precedes_later_defaults(self):
@@ -388,9 +382,7 @@ print(f(11))
                 self.verify(source, "6\n")
 
     def test_optional_inputs(self):
-        source = """fn f(a?: int): int { return a or 7 }
-print(f(), f(1), f(null))
-"""
+        source = asset_text("hooks/test_types_review/parameters_optional_inputs.prpl")
         self.verify(source, "7 1 7\n")
         self.reject("fn f(a?: int): int { return a + 1 }\n", "E005")
         self.reject("fn f(a?: int) {}\nf(`bad`)\n", "E005")
@@ -418,9 +410,7 @@ class TextParameters(Packages):
 
     def test_omitted_and_discarded(self):
         self.verify(asset_text("hooks/test_types_review/text_parameters_omitted.prpl"), "missing\nmissing\né\n", "F005:", 2)
-        self.verify("""fn emit(_: text(1, 2)) { print(`entered`) }
-emit(`bad`)
-""", "", "F005:", 1)
+        self.verify(asset_text("hooks/test_types_review/text_parameters_emit.prpl"), "", "F005:", 1)
 
     def test_optional_annotation(self):
         self.verify(asset_text("hooks/test_types_review/text_parameters_optional_annotation.prpl"), "missing\né\n", "F005:", 2)

@@ -1,0 +1,2 @@
+fn f(a: int, b: int = 2*a): int { return b }
+print(f(11))

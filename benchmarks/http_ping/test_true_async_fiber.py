@@ -67,24 +67,12 @@ def main():
     up_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
     up_thread.start()
 
-    src = f'''use `std/http`
-
-fn handle(req: record): record {{
-    if req.path == `/sleep` {{
-        sleep(150)
-        return {{ status: 200, content_type: `text/plain`, body: `slept` }}
-    }}
-    if req.path == `/proxy` {{
-        let r = http.get(`http://127.0.0.1:{up_port}/slow`) or {{ status: 502, body: `err` }}
-        return {{ status: r.status, content_type: `text/plain`, body: r.body }}
-    }}
-    return {{ status: 404, content_type: `text/plain`, body: `missing` }}
-}}
-
-export fn main() {{
-    let _ = http.serve(`127.0.0.1:{srv_port}`, handle, 0, {{ read_routes: [`GET /sleep`, `GET /proxy`] }}) or exit `serve failed`
-}}
-'''
+    src = (
+        (ROOT / "assets/prpl/benchmarks/http_ping/true_async_fiber.prpl")
+        .read_text(encoding="utf-8")
+        .replace("__UP_PORT__", str(up_port))
+        .replace("__SRV_PORT__", str(srv_port))
+    )
     with tempfile.TemporaryDirectory(dir=ROOT / "target") as tmp:
         prog = Path(tmp) / "async_srv.prpl"
         exe = Path(tmp) / "async_srv"

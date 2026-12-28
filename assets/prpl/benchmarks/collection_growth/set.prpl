@@ -1,0 +1,13 @@
+use `std/mem`
+use `std/set`
+let mut seen = set.new()
+let start = mem.used()
+for i in 0..__N__ {
+    seen = set.add(seen, i)
+}
+__METRICS__let mut count = 0
+for v in seen {
+    assert(v == count, `wrong set order`)
+    count += 1
+}
+print(set.len(seen), count)

@@ -1,0 +1,2 @@
+use `two` as helper
+export fn answer(): int { return helper.price() }
