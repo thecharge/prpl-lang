@@ -40,7 +40,7 @@ async function inspectIndex(page) {
       assert.equal(dest.crumbs.length,row.crumbs.length,next);
     }
   }
-  assert.equal(rows.filter(row => row.crumbs.length === 3).length,8);
+  assert.equal(rows.filter(row => row.crumbs.length === 3).length,9);
   console.log("Search, section, active link, breadcrumbs and scoped paging",rows.length,"pages");
 }
 
