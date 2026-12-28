@@ -1,0 +1,296 @@
+// A harbour made of text. Every colour on screen has a name, and a theme says what each name looks like.
+use `std/math`
+
+/// The names. Everything below asks for a name, never for a colour.
+enum Role { Sky, Haze, Sea, Land, Cloud, Accent, Bright, Ink, Panel }
+
+type Theme = { sky: int, haze: int, sea: int, land: int, cloud: int, accent: int, bright: int, ink: int, panel: int, stars: float }
+
+/// What the program remembers between key presses, plus how to draw it.
+type State = { t: float, hour: float, wind: float, lamp: bool, focus: int, panel: float, theme: text, next: text, spread: float, look: text }
+
+/// One pixel: a name, another name to blend toward, how far, and extra light.
+type Paint = { a: Role, b: Role, mix: float, light: float }
+
+type Rgb = { r: float, g: float, b: float }
+
+fn theme(name: text): Theme {
+    if name == `dawn` { return { sky: 0x5b6fb5, haze: 0xffb38a, sea: 0x3a5a8c, land: 0x4a3b63, cloud: 0xffd9c7, accent: 0xff7a59, bright: 0xfff6ec, ink: 0xfff6ec, panel: 0x2a2547, stars: 0.0 } }
+    if name == `noon` { return { sky: 0x2f8fe0, haze: 0xc9ecff, sea: 0x0f7fae, land: 0x3c7a4e, cloud: 0xffffff, accent: 0xffc928, bright: 0xffffff, ink: 0x0d2233, panel: 0xf4fbff, stars: 0.0 } }
+    if name == `dusk` { return { sky: 0x3a1f6b, haze: 0xff6f61, sea: 0x2c2a6b, land: 0x1e1438, cloud: 0xff9fa0, accent: 0xffd166, bright: 0xffeef0, ink: 0xffeef0, panel: 0x221343, stars: 0.35 } }
+    if name == `rose` { return { sky: 0x0b1433, haze: 0x2f5d8a, sea: 0x0b2a4a, land: 0x07101f, cloud: 0x2a3f66, accent: 0xff5fa2, bright: 0xf3f5f6, ink: 0xf3f5f6, panel: 0x111a33, stars: 1.0 } }
+    if name == `clash` { return { sky: 0x7dff2a, haze: 0xff2ad4, sea: 0xff7a00, land: 0x8a00ff, cloud: 0x7a5a1a, accent: 0x00ffd5, bright: 0xff3030, ink: 0xffff00, panel: 0x0000ff, stars: 1.0 } }
+    if name == `clear` { return { sky: 0x000000, haze: 0x3a3a3a, sea: 0x101010, land: 0x000000, cloud: 0x5a5a5a, accent: 0xffff00, bright: 0xffffff, ink: 0xffffff, panel: 0x000000, stars: 1.0 } }
+    return { sky: 0x0b1433, haze: 0x2f5d8a, sea: 0x0b2a4a, land: 0x07101f, cloud: 0x2a3f66, accent: 0xf8bb5c, bright: 0xf3f5f6, ink: 0xf3f5f6, panel: 0x111a33, stars: 1.0 }
+}
+
+fn value(t: Theme, r: Role): int {
+    if r is Role.Sky { return t.sky }
+    if r is Role.Haze { return t.haze }
+    if r is Role.Sea { return t.sea }
+    if r is Role.Land { return t.land }
+    if r is Role.Cloud { return t.cloud }
+    if r is Role.Accent { return t.accent }
+    if r is Role.Bright { return t.bright }
+    if r is Role.Ink { return t.ink }
+    return t.panel
+}
+
+fn word(r: Role): text {
+    if r is Role.Sky { return `sky ` }
+    if r is Role.Haze { return `haze ` }
+    if r is Role.Sea { return `sea ` }
+    if r is Role.Land { return `land ` }
+    if r is Role.Cloud { return `cloud ` }
+    if r is Role.Accent { return `accent ` }
+    if r is Role.Bright { return `bright ` }
+    if r is Role.Ink { return `ink ` }
+    return `panel `
+}
+
+fn unpack(c: int): Rgb {
+    return { r: float(c >> 16), g: float((c >> 8) & 255), b: float(c & 255) }
+}
+
+fn low(a: float, b: float): float { return a < b? a: b }
+
+fn high(a: float, b: float): float { return a > b? a: b }
+
+fn ease(v: float, a: float, b: float): float {
+    let u = high(0.0, low(1.0, (v - a) / (b - a)))
+    return u * u * (3.0 - 2.0 * u)
+}
+
+fn blend(x: float, y: float, u: float): float { return x + (y - x) * u }
+
+/// A repeatable scatter from two whole numbers.
+fn hash(x: int, y: int): float {
+    let v = math.sin(float(x) * 127.1 + float(y) * 311.7) * 43758.5453
+    return v - math.floor(v)
+}
+
+/// Soft bumps, the raw material for clouds and hills.
+fn bumps(x: float, y: float): float {
+    let ix = math.floor(x)
+    let iy = math.floor(y)
+    let u = ease(x - ix, 0.0, 1.0)
+    let v = ease(y - iy, 0.0, 1.0)
+    let a = blend(hash(int(ix), int(iy)), hash(int(ix) + 1, int(iy)), u)
+    let b = blend(hash(int(ix), int(iy) + 1), hash(int(ix) + 1, int(iy) + 1), u)
+    return blend(a, b, v)
+}
+
+fn cloudy(x: float, y: float): float {
+    return 0.55 * bumps(x, y) + 0.30 * bumps(x * 2.1, y * 2.1) + 0.15 * bumps(x * 4.3, y * 4.3)
+}
+
+fn wave(x: float, s: State): float {
+    let h = 0.7 + 2.6 * s.wind
+    return h * (math.sin(x * 0.09 + s.t * 1.3) + 0.5 * math.sin(x * 0.21 - s.t * 1.9))
+}
+
+fn sun_x(s: State): float { return 40.0 + 160.0 * (s.hour - 5.0) / 16.0 }
+
+fn sun_y(s: State): float { return 76.0 - 62.0 * math.sin(3.14159 * low(1.0, high(0.0, (s.hour - 5.0) / 16.0))) }
+
+fn sky(x: float, y: float, s: State): Paint {
+    let gap = math.hypot(x - sun_x(s), y - sun_y(s))
+    let glow = 0.75 * math.exp(-high(0.0, gap - 11.0) / 13.0)
+    if gap < 11.0 { return { a: Role.Accent, b: Role.Bright, mix: 0.25, light: 0.0 } }
+    let c = ease(cloudy(x * 0.028 - s.t * (0.05 + 0.25 * s.wind), y * 0.085), 0.52, 0.80) * ease(y, 6.0, 26.0)
+    if c > 0.12 { return { a: Role.Haze, b: Role.Cloud, mix: 0.35 + 0.65 * c, light: glow * 0.6 } }
+    if hash(int(x), int(y) + 900) > 0.992 { return { a: Role.Sky, b: Role.Haze, mix: -1.0 - math.pow(high(0.0, y / 80.0), 1.8), light: glow } }
+    return { a: Role.Sky, b: Role.Haze, mix: math.pow(high(0.0, y / 80.0), 1.8), light: glow }
+}
+
+fn sea(x: float, y: float, s: State): Paint {
+    let d = (y - 78.0) / 56.0
+    let far = 1.0 / (d + 0.06)
+    let roll = math.sin(x * 0.035 * far + s.t * (1.0 + s.wind)) + math.sin(y * 1.9 + x * 0.05 - s.t * 2.0) + (0.6 + 1.6 * s.wind) * (bumps(x * 0.06 * far, y * 0.7 - s.t * 1.4) - 0.5)
+    let path = math.exp(-math.pow((x - sun_x(s)) / (5.0 + 26.0 * d), 2.0))
+    if path * (0.55 + 0.45 * roll) > 0.42 { return { a: Role.Sea, b: Role.Accent, mix: 0.45 + 0.5 * path, light: 0.0 } }
+    if roll > 1.55 - 0.7 * s.wind { return { a: Role.Sea, b: Role.Cloud, mix: 0.18 + 0.45 * s.wind, light: 0.0 } }
+    return { a: Role.Sea, b: Role.Haze, mix: high(0.0, 0.55 * math.exp(-d * 7.0) + 0.05 * roll), light: 0.10 * path }
+}
+
+fn within(v: float, a: float, b: float): bool { return v > a && v < b }
+
+fn sails(dx: float, dy: float): Paint? {
+    if within(dy, -24.0, 0.0) && within(dx, 0.8, 11.0 * (1.0 + dy / 25.0)) { return { a: Role.Bright, b: Role.Cloud, mix: 0.15, light: 0.0 } }
+    if within(dy, -21.0, -3.0) && within(-dx, 0.8, 8.0 * (1.0 + dy / 22.0)) { return { a: Role.Accent, b: Role.Bright, mix: 0.1, light: 0.0 } }
+    if within(dy, -26.0, 0.1) && within(dx, -0.8, 0.8) { return { a: Role.Land, b: Role.Bright, mix: 0.4, light: 0.0 } }
+    return null
+}
+
+fn boat(x: float, y: float, s: State): Paint? {
+    let bx = 92.0 + 3.0 * math.sin(s.t * 0.3)
+    let dy = y - 101.0 - wave(bx, s)
+    let dx = x - bx - dy * 0.12 * math.sin(s.t * 1.1) * (0.4 + s.wind)
+    if within(dy, 0.0, 5.0) && math.abs(dx) < 13.0 - dy * 1.1 { return { a: Role.Land, b: Role.Accent, mix: dy < 1.2? 1.0: 0.15, light: 0.0 } }
+    return sails(dx, dy)
+}
+
+fn tower(x: float, y: float): Paint? {
+    let dx = math.abs(x - 206.0)
+    if within(y, 38.0, 72.0) && dx < 3.2 + (y - 38.0) * 0.07 {
+        let stripe = int(math.floor((y - 38.0) / 7.0)) % 2 == 0
+        return { a: stripe? Role.Bright: Role.Accent, b: Role.Land, mix: x > 206.0? 0.38: 0.05, light: 0.0 }
+    }
+    if within(y, 30.0, 38.1) && dx < 3.6 { return { a: Role.Accent, b: Role.Bright, mix: 0.6, light: 0.3 } }
+    if within(y, 26.0, 30.1) && dx < (y - 26.0) * 1.1 + 0.6 { return { a: Role.Land, b: Role.Accent, mix: 0.4, light: 0.0 } }
+    return null
+}
+
+fn rock(x: float, y: float): Paint? {
+    let top = 84.0 - 13.0 * math.exp(-math.pow((x - 206.0) / 20.0, 2.0)) - 3.0 * bumps(x * 0.2, 3.0)
+    if x > 160.0 && y > top && y < 88.0 + 2.0 * bumps(x * 0.3, 9.0) { return { a: Role.Land, b: Role.Haze, mix: 0.10 + 0.25 * bumps(x * 0.5, y * 0.5), light: 0.0 } }
+    return null
+}
+
+/// The lamp turns, so its beam is wide when it faces us and thin when it looks away.
+fn beam(x: float, y: float, s: State): float {
+    if !s.lamp { return 0.0 }
+    let dx = x - 206.0
+    let turn = math.cos(s.t * 0.9)
+    if dx * turn <= 0.0 { return 0.0 }
+    let reach = math.abs(dx)
+    let half = 1.0 + reach * 0.13
+    let off = math.abs(y - 34.0 - reach * 0.05) / half
+    return off < 1.0? (1.0 - off) * math.abs(turn) * 0.55 * math.exp(-reach / 170.0): 0.0
+}
+
+fn hills(x: float, y: float): Paint? {
+    let back = 78.0 - 25.0 * math.pow(bumps(x * 0.022 + 4.0, 1.0), 1.4) - 5.0 * bumps(x * 0.09, 2.0)
+    let front = 78.0 - 13.0 * bumps(x * 0.035 + 9.0, 5.0) - 3.0 * bumps(x * 0.16, 6.0)
+    if y > front { return { a: Role.Land, b: Role.Haze, mix: 0.12, light: 0.0 } }
+    if y > back { return { a: Role.Land, b: Role.Haze, mix: 0.46, light: 0.0 } }
+    return null
+}
+
+fn scene(px: int, py: int, s: State): Paint {
+    let x = float(px) + 0.5
+    let y = float(py) + 0.5
+    let ship = boat(x, y, s)
+    if ship != null { return ship or sky(x, y, s) }
+    let house = tower(x, y)
+    if house != null { return house or sky(x, y, s) }
+    let stone = rock(x, y)
+    if stone != null { return stone or sky(x, y, s) }
+    if y >= 78.0 { return sea(x, y, s) }
+    return hills(x, y) or sky(x, y, s)
+}
+
+fn hexes(r: float, g: float, b: float): int {
+    let a = round(high(0.0, low(255.0, r)))
+    let c = round(high(0.0, low(255.0, g)))
+    let d = round(high(0.0, low(255.0, b)))
+    return (a << 16) | (c << 8) | d
+}
+
+fn toward(x: Rgb, y: Rgb, u: float): Rgb {
+    return { r: blend(x.r, y.r, u), g: blend(x.g, y.g, u), b: blend(x.b, y.b, u) }
+}
+
+/// Only here does a name become a colour. A mix below zero marks a star.
+fn colour(p: Paint, t: Theme, extra: float): int {
+    let u = p.mix < 0.0? -1.0 - p.mix: low(1.0, p.mix)
+    let base = toward(unpack(value(t, p.a)), unpack(value(t, p.b)), u)
+    let lit = toward(base, unpack(t.accent), low(1.0, p.light + extra))
+    let c = p.mix < 0.0? toward(lit, unpack(t.bright), t.stars * 0.8): lit
+    return hexes(c.r, c.g, c.b)
+}
+
+/// A new theme arrives as a ring from the middle of the screen.
+fn pick(px: int, py: int, s: State, old: Theme, new: Theme): Theme {
+    return math.hypot(float(px) - 120.0, float(py) - 67.0) < s.spread * 145.0? new: old
+}
+
+fn fg(c: int): text { return `38;2;{c >> 16};{(c >> 8) & 255};{c & 255}` }
+
+fn bg(c: int): text { return `48;2;{c >> 16};{(c >> 8) & 255};{c & 255}` }
+
+fn cell(c: int, back: int, ch: text): text { return `[{fg(c)};{bg(back)}m{ch}` }
+
+fn grey(c: int): float {
+    let v = unpack(c)
+    return (0.30 * v.r + 0.59 * v.g + 0.11 * v.b) / 255.0
+}
+
+/// Three ways to fill a box: a letter as dark as the picture, two half boxes, or the colour's own name.
+fn fill_box(col: int, row: int, s: State, t: Theme): text {
+    let up = scene(col, row * 2, s)
+    let top = colour(up, t, beam(float(col), float(row * 2), s))
+    if s.look == `letters` {
+        let k = int(math.floor(low(0.999, math.pow(grey(top), 0.62) * 1.15) * 12.0))
+        return cell(0xd7dbe6, 0x05070d, ` .,:;+*oO#%@`.slice(k, k + 1))
+    }
+    if s.look == `names` {
+        let lead = up.mix > 0.5? up.b: up.a
+        let name = word(lead)
+        let at = (col + row * 2) % name.len
+        // Dark colours get lifted here, so their names stay readable.
+        let v = unpack(top)
+        let lift = high(1.0, 175.0 / high(1.0, high(v.r, high(v.g, v.b))))
+        return cell(hexes(v.r * lift, v.g * lift, v.b * lift), 0x05070d, name.slice(at, at + 1))
+    }
+    let under = scene(col, row * 2 + 1, s)
+    return cell(top, colour(under, t, beam(float(col), float(row * 2 + 1), s)), `▀`)
+}
+
+fn bar(u: float, n: int): text {
+    let full = round(u * float(n))
+    let mut out = ``
+    for i in 0..n { out = out + (i < full? `█`: `░`) }
+    return out
+}
+
+fn clock(hour: float): text {
+    let m = round(hour * 60.0)
+    let h = div(m, 60)
+    let r = m % 60
+    return `{h < 10 ? `0` : ``}{h}:{r < 10 ? `0` : ``}{r}`
+}
+
+/// The panel is text too, 44 boxes wide.
+fn panel(s: State): text[] {
+    let mark = for i in 0..3 { yield s.focus == i? `▸`: ` ` }
+    return [
+        `╭──────────────────────────────────────────╮`,
+        `│  Harbour                                 │`,
+        `│                                          │`,
+        `│ {mark[0]} Hour  {bar((s.hour - 5.0) / 16.0, 24)}  {clock(s.hour)}  │`,
+        `│                                          │`,
+        `│ {mark[1]} Wind  {bar(s.wind, 24)}  {s.wind < 0.35 ? `calm ` : s.wind < 0.7 ? `fresh` : `storm`}  │`,
+        `│                                          │`,
+        `│ {mark[2]} Lamp  {s.lamp ? `● on ` : `○ off`}                            │`,
+        `│                                          │`,
+        `│  ← → change    ↑ ↓ choose                │`,
+        `╰──────────────────────────────────────────╯`,
+    ]
+}
+
+fn panel_box(ch: text, t: Theme): text {
+    let bright = ch == `█` || ch == `●` || ch == `▸`
+    let quiet = ch == `░` || ch == `│` || ch == `─` || ch == `╭` || ch == `╮` || ch == `╰` || ch == `╯`
+    return cell(bright? t.accent: quiet? t.haze: t.ink, t.panel, ch)
+}
+
+fn frame(s: State) {
+    let old = theme(s.theme)
+    let new = theme(s.next)
+    let rows = s.panel > 0.0? panel(s): []
+    for row in 0..67 {
+        let inside = row >= 6 && row < 17 && s.panel > 0.0
+        let letters = inside? rows[row - 6].chars(): []
+        let line = for col in 0..240 {
+            let t = pick(col, row * 2, s, old, new)
+            yield inside && col >= 8 && col < 52? panel_box(letters[col - 8], t): fill_box(col, row, s, t)
+        }
+        print(line.join(``))
+    }
+}
+
+fn main() {
+    let shots = read_lines(`shots.ndjson`) or exit `cannot read the shots`
+    for line in shots { frame(line as State or exit `bad shot`) }
+}

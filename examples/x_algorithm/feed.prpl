@@ -1,0 +1,102 @@
+// One viewer's feed: what the people they follow posted, newest first.
+use `std/sort`
+
+/// A small table for quick "is it in here?" checks. A key sits at its low bits or just after.
+/// Empty slots hold 2^40, which also keeps every slot a full-width number.
+export fn table_of(keys: int[], slots: int): int[] {
+    let mut t = for _ in 0..slots { yield 1 << 40 }
+    for k in keys {
+        let mut at = k & (slots - 1)
+        for _ in 0..slots {
+            if t[at] == k || t[at] == 1 << 40 { stop }
+            at = (at + 1) & (slots - 1)
+        }
+        t[at] = k
+    }
+    return t
+}
+
+export fn has(t: int[], key: int): bool {
+    let mask = len(t) - 1
+    let mut at = key & mask
+    for _ in 0..mask {
+        if t[at] == key { return true }
+        if t[at] == 1 << 40 { return false }
+        at = (at + 1) & mask
+    }
+    return false
+}
+
+/// Does this post belong in the feed? Not when it is gone, or a repost of the viewer's own post.
+/// A reply only when it answers an original, or is a followed author's direct answer to one.
+export fn fits(by: int[], about: int[], marks: int[], own: int, viewer: int): bool {
+    let to = own >> 32
+    let parent = about[to]
+    let source = by[to] & 0xFFFFFFFF
+    if (own & 8) != 0 { return false }
+    if (own & 2) != 0 { return source != viewer }
+    if (own & 1) == 0 { return true }
+    if to == 0 || (parent & 10) != 0 { return false }
+    return (parent & 1) == 0 || ((about[parent >> 32] & 1) == 0 && has(marks, source))
+}
+
+/// Walk each author's line back in time, 500 posts at most, and write the rows that fit into `out`. Returns how many.
+/// `limits` holds the viewer, the most posts per author and the oldest id to accept.
+export fn gather(id: int[], by: int[], about: int[], marks: int[], starts: int[], limits: int[], mut out: int[]): int {
+    let mut count = 0
+    for start in starts {
+        let mut row = start
+        let mut left = limits[1]
+        for _ in 0..500 {
+            if row == 0 || left == 0 { stop }
+            if id[row] < limits[2] { stop }
+            if fits(by, about, marks, about[row], limits[0]) && !has(marks, row + (1 << 33)) {
+                out[count] = row
+                count += 1
+                left -= 1
+            }
+            row = by[row] >> 32
+        }
+    }
+    return count
+}
+
+/// Everything the viewer could see from the people they follow, newest first: at most 50 originals
+/// and 30 replies or reposts from each, 1200 in all. `blank` holds 20,000 zeros, copied when first written.
+export fn in_network(s: Store, viewer: int, people: int[], hide: int[], oldest: int, blank: int[]): int[] {
+    let marks = table_of([...people, ...for row in hide { yield row + (1 << 33) }], 1024)
+    let firsts = for a in people { yield s.heads[a * 3] }
+    let others = for a in people { yield s.heads[a * 3 + 1] }
+    let mut found = fill(20000, 0)
+    let mut back = fill(20000, 0)
+    let n = gather(s.id, s.by, s.about, marks, firsts, [viewer, 50, oldest], found)
+    let m = gather(s.id, s.by, s.about, marks, others, [viewer, 30, oldest], back)
+    let mut rows: int[] = for i in 0..n + m { yield i < n? found[i]: back[i - n] }
+    let sorted = sort.radix(rows)
+    return for i in 0..(n + m < 1200? n + m: 1200) { yield sorted[n + m - 1 - i] }
+}
+
+/// The numbers of the authors we have posts from, each once, in the order given.
+export fn known(s: Store, ids: int[], blank: int[]): int[] {
+    let found = for id in ids { yield lookup(s.table, s.who, id) }
+    let mut seen = fill(1024, 0)
+    let mut keep = fill(len(ids), 0)
+    once(found, seen, keep)
+    return for i in 0..len(ids) { if keep[i] == 1 { yield found[i] } }
+}
+
+/// Mark the first time each author appears.
+export fn once(found: int[], mut seen: int[], mut keep: int[]) {
+    for i in 0..len(found) {
+        let mut at = found[i] & 1023
+        for _ in 0..1024 {
+            if seen[at] == found[i] { stop }
+            if seen[at] == 0 {
+                seen[at] = found[i]
+                keep[i] = 1
+                stop
+            }
+            at = (at + 1) & 1023
+        }
+    }
+}

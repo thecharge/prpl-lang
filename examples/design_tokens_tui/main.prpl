@@ -188,6 +188,12 @@ fn resolve_tokens(theme: Theme, contrast: Contrast, motion: MotionPref): record 
 
 // --- Smart Climate Controller State Machine, Locales (EN/BG) & Semantics ---
 
+fn next_climate_mode(m: ClimateMode): ClimateMode {
+    if m is ClimateMode.Heat { return ClimateMode.Cool }
+    if m is ClimateMode.Cool { return ClimateMode.Auto }
+    return ClimateMode.Heat
+}
+
 fn climate_step(st: record, intent: Intent): record {
     if st.screen is ClimateScreen.Reset {
         if intent is Intent.ConfirmReset {
@@ -206,7 +212,7 @@ fn climate_step(st: record, intent: Intent): record {
     let notice = next is ClimateScreen.Reset && st.screen is ClimateScreen.Settings? `settings`: ``
     let temp = intent is Intent.Increment? clamp_temp_c(st.temp_c + 1): (intent is Intent.Decrement? clamp_temp_c(st.temp_c - 1): st.temp_c)
     let eco = intent is Intent.ToggleEco? !st.eco: st.eco
-    let mode = intent is Intent.CycleMode? (st.mode is ClimateMode.Heat? ClimateMode.Cool: (st.mode is ClimateMode.Cool? ClimateMode.Auto: ClimateMode.Heat)): st.mode
+    let mode = intent is Intent.CycleMode? next_climate_mode(st.mode): st.mode
     return { screen: next, temp_c: temp, eco: eco, mode: mode, notice: notice }
 }
 

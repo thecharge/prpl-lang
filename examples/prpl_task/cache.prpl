@@ -1,0 +1,199 @@
+// Source hashing, checksum, timestamp, and SQLite hypergraph caching for prpl-task (4.3b).
+use `std/board`
+use `std/crypto`
+use `std/fs`
+use `std/json`
+use `std/os`
+use `std/text`
+
+fn hash_source_path(path: text): text {
+    if fs.is_file(path) {
+        let h = fs.sha256(path) or `missing`
+        return `{path}:{h}`
+    }
+    if fs.is_dir(path) {
+        let files = fs.walk(path)
+        let items = for f in files {
+            let fh = fs.sha256(f) or `missing`
+            yield `{f}:{fh}`
+        }
+        return `{path}:{crypto.sha256(json.format(items))}`
+    }
+    return `{path}:absent`
+}
+
+fn compute_sources_checksum(sources: any, vars: record, dir: text): text {
+    if !is_list(sources) || sources.len == 0 {
+        return ``
+    }
+    let hashes = for s in sources {
+        let input = render_template(`{s}`, vars)
+        let path = dir.len > 0 && !text.starts_with(input, `/`)? `{dir}/{input}`: input
+        yield hash_source_path(path)
+    }
+    for item in hashes {
+        if text.ends_with(item, `:absent`) || text.ends_with(item, `:missing`) {
+            return ``
+        }
+    }
+    return crypto.sha256(json.format(hashes))
+}
+
+fn resolve_prpl_bin(): text {
+    let custom = env(`PRPL_BIN`) or ``
+    if custom.len > 0 && fs.is_file(custom) {
+        return custom
+    }
+    if fs.is_file(`target/release/prpl`) {
+        return `target/release/prpl`
+    }
+    if fs.is_file(`target/debug/prpl`) {
+        return `target/debug/prpl`
+    }
+    return `prpl`
+}
+
+fn hypergraph_sources_digest(sources: any, vars: record, dir: text): text {
+    if !is_list(sources) || sources.len == 0 {
+        return ``
+    }
+    let prpl_bin = resolve_prpl_bin()
+    let paths = for s in sources {
+        let input = render_template(`{s}`, vars)
+        yield dir.len > 0 && !text.starts_with(input, `/`)? `{dir}/{input}`: input
+    }
+    let res = os.run(prpl_bin, [`graph`, `closure`, ...paths])
+    return res.exit == 0? text.trim(res.stdout): ``
+}
+
+fn task_checksum(task: record, vars: record, path: text, method: text, dir: text, env_map: Board<text>): text {
+    if method == `hypergraph` {
+        let closure = hypergraph_sources_digest(rec_get(task, `sources`), vars, dir)
+        if closure.len == 0 {
+            return ``
+        }
+        let cmds = json.format(rec_get(task, `cmds`))
+        let values = json.format(vars)
+        return crypto.sha256(json.format([cmds, values, closure, dir]))
+    }
+    if method != `checksum` {
+        return ``
+    }
+    let sources = compute_sources_checksum(rec_get(task, `sources`), vars, dir)
+    if sources.len == 0 {
+        return ``
+    }
+    let file = hash_source_path(path)
+    let values = json.format(vars)
+    let env_values = for key in board.keys(env_map) {
+        yield [key, board.get(env_map, key) or ``]
+    }
+    return crypto.sha256(json.format([file, values, sources, dir, json.format(env_values)]))
+}
+
+fn with_products(sum: text, task: record, vars: record, dir: text): text {
+    let outputs = rec_get(task, `generates`)
+    if sum.len == 0 || !is_list(outputs) || outputs.len == 0 {
+        return sum
+    }
+    let products = compute_sources_checksum(outputs, vars, dir)
+    return products.len > 0? crypto.sha256(`{sum}:{products}`): ``
+}
+
+fn checksum_file_name(task_name: text): text {
+    return crypto.sha256(task_name)
+}
+
+@span(`task.checksum`)
+fn check_checksum_up_to_date(task_name: text, sum: text): bool {
+    if sum.len == 0 {
+        return false
+    }
+    let p = fs.safe_path(`.task/checksum`, checksum_file_name(task_name)) or return false
+    if !fs.is_file(p) {
+        return false
+    }
+    let prev = read(p) as text or return false
+    return text.trim(prev) == sum
+}
+
+fn save_checksum(task_name: text, sum: text) {
+    if sum.len == 0 {
+        return
+    }
+    let _ = os.run(`mkdir`, [`-p`, `.task/checksum`])
+    let p = fs.safe_path(`.task/checksum`, checksum_file_name(task_name)) or return
+    let _ = write(p, sum, `atomic`)
+}
+
+fn max_file_time(paths: any, vars: record): int {
+    if !is_list(paths) {
+        return 0
+    }
+    let times = for p in paths {
+        yield fs.modified_seconds(render_template(`{p}`, vars))
+    }
+    return times.len > 0? max(times): 0
+}
+
+fn min_file_time(paths: any, vars: record): int {
+    if !is_list(paths) {
+        return -1
+    }
+    let times = for p in paths {
+        yield fs.modified_seconds(render_template(`{p}`, vars))
+    }
+    return times.len > 0? min(times): -1
+}
+
+fn check_hypergraph_up_to_date(task_name: text, sum: text): bool {
+    if sum.len == 0 {
+        return false
+    }
+    let prpl_bin = resolve_prpl_bin()
+    let res = os.run(prpl_bin, [`graph`, `cache-check`, task_name, sum])
+    return res.exit == 0
+}
+
+fn save_hypergraph_result(task_name: text, sum: text, elapsed_ns: int) {
+    if sum.len == 0 {
+        return
+    }
+    let prpl_bin = resolve_prpl_bin()
+    let _ = os.run(prpl_bin, [`graph`, `cache-record`, task_name, sum, `ok`, `1`, `{elapsed_ns}`])
+}
+
+fn is_task_up_to_date(task_name: text, task: record, method: text, vars: record, sum: text, parent: record): bool {
+    let status = rec_get(task, `status`)
+    if is_list(status) && status.len > 0 {
+        return check_status_cmds(status, vars, parent)
+    }
+    let sources = rec_get(task, `sources`)
+    if !is_list(sources) || method == `none` {
+        return false
+    }
+    if method == `hypergraph` {
+        return check_hypergraph_up_to_date(task_name, sum)
+    }
+    if method == `timestamp` {
+        let src_m = max_file_time(sources, vars)
+        let gen_m = min_file_time(rec_get(task, `generates`), vars)
+        return gen_m >= src_m && gen_m > 0
+    }
+    return check_checksum_up_to_date(task_name, sum)
+}
+
+fn persist_task_result(opts: record, task: record, vars: record, env_map: Board<text>, state: record) {
+    if opts.dry || state.before.len == 0 {
+        return
+    }
+    let current = task_checksum(task, vars, opts.taskfile, state.method, state.dir, env_map)
+    if state.before == current {
+        let final_sum = with_products(current, task, vars, state.dir)
+        if state.method == `hypergraph` {
+            save_hypergraph_result(state.name, final_sum, state.elapsed_ns)
+        } else {
+            save_checksum(state.name, final_sum)
+        }
+    }
+}

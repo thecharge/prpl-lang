@@ -12,7 +12,7 @@
 <body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.6</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.7</span></a>
     <nav aria-label="Sections">
       <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
@@ -121,6 +121,7 @@
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
 <li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../demos.html">Interactive Demos</a></li>
 <li><a href="../design-system.html">Thermostat and terminal</a></li>
 <li><a href="../pulse.html">PRPL Pulse</a></li>
 <li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
@@ -152,6 +153,7 @@ PRPL_BIN=target/debug/prpl python3 <span class="tok-op">-B</span> tests/security
 <li>Workspace settings and project executables cannot select the editor compiler automatically. Test <code>test_s4_editor_compiler_selection</code>.</li>
 <li>Release entry points reject compiler overrides before building. Test <code>test_s5_release_compiler_selection</code>.</li>
 <li>Native builds reject project-local compiler paths and recover with an installed driver. Test <code>test_s6_native_compiler_selection</code>.</li>
+<li>Stage TCP RPC authenticates requests with HMAC-SHA256 and rejects malformed framing flags. Test <code>test_s7_stage_tcp_hmac_and_frame_validation</code>.</li>
 </ul>
 <h2 id="tampering">Tampering</h2>
 <ul>
@@ -159,6 +161,7 @@ PRPL_BIN=target/debug/prpl python3 <span class="tok-op">-B</span> tests/security
 <li>The C compiler preserves PRPL string data. Test <code>test_t2_c11_codegen_string_escape_injection_blocked</code>.</li>
 <li>Package checks enforce the license policy. Test <code>test_t3_copyleft_license_rejected</code>.</li>
 <li>The packaged compiler must match the independent build digest. Test <code>test_t4_packaged_compiler_identity</code>.</li>
+<li>OpenAPI generation scopes auth security requirements strictly to @group-protected routes. Test <code>test_t5_openapi_auth_scoped_per_route</code>.</li>
 </ul>
 <h2 id="repudiation">Repudiation</h2>
 <ul>
@@ -170,12 +173,15 @@ PRPL_BIN=target/debug/prpl python3 <span class="tok-op">-B</span> tests/security
 <li>The checker follows untrusted data into a restricted operation. Test <code>test_i1_taint_laundering_blocked_e016</code>.</li>
 <li>Documentation output stays inside its target directory. Test <code>test_i2_doc_target_path_traversal_rejected_e039</code>.</li>
 <li>Registry downloads block credentials on HTTP hosts that only resemble loopback addresses. Test <code>test_i3_registry_token_transport</code>.</li>
+<li>Stage TCP server zeroizes and shrinks receive buffers on client disconnect. Test <code>test_i4_stage_disconnect_zeroizes_scratch</code>.</li>
 </ul>
 <h2 id="denial-of-service">Denial of service</h2>
 <ul>
 <li>The compiler handles the tested expression depth without a panic. Test <code>test_d1_deeply_nested_expressions_bounded_no_crash</code>.</li>
 <li>The VM handles the tested JSON depth without a panic. Test <code>test_d2_deeply_nested_json_bounded_no_crash</code>.</li>
 <li>The VM and native runtime report memory exhaustion at a declared limit. Test <code>test_d3_mem_limit_enforced_with_memory_error_vm_and_native</code>.</li>
+<li>Both VM and C11 runtimes bound deeply nested JSON without crashing. Test <code>test_d4_deeply_nested_json_bounded_on_c11</code>.</li>
+<li>Accepted stage TCP sockets enforce SO_RCVTIMEO and SO_SNDTIMEO against Slowloris stalls. Test <code>test_d5_stage_and_http_socket_timeouts_enforced</code>.</li>
 </ul>
 <h2 id="elevation-of-privilege">Elevation of privilege</h2>
 <ul>
@@ -184,7 +190,7 @@ PRPL_BIN=target/debug/prpl python3 <span class="tok-op">-B</span> tests/security
 <li>Dependency checks cover all configured features and enforce the advisory policy. Test <code>test_e3_deny_toml_enforces_all_features_and_zero_advisories</code>.</li>
 </ul>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/production-readiness.html"><span class="dir">← Previous</span><span class="title">Production Readiness: Resilient, Idempotent, and Continuous Services</span></a><a class="next" href="../guides/targets-and-os.html"><span class="dir">Next →</span><span class="title">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.8.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#spoofing">Spoofing</a></li><li class="lvl2"><a href="#tampering">Tampering</a></li><li class="lvl2"><a href="#repudiation">Repudiation</a></li><li class="lvl2"><a href="#information-disclosure">Information disclosure</a></li><li class="lvl2"><a href="#denial-of-service">Denial of service</a></li><li class="lvl2"><a href="#elevation-of-privilege">Elevation of privilege</a></li></ul></aside>
   </div>

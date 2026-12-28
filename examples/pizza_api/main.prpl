@@ -1,0 +1,42 @@
+use `std/board`
+use `std/http`
+
+/// What an order must look like.
+type Order = { size: int(20, 50), topping: text(1, 24) }
+
+let orders: Board<int> = board.open()
+
+/// Nobody reaches the kitchen without a ticket.
+@group(`/pizza`)
+@middleware
+fn ticket(req: record): record? {
+    if req.headers.get(`authorization`, ``) != `Bearer hungry` {
+        return http.json(401, { error: `no ticket` })
+    }
+    return null
+}
+
+@validate(Order)
+@post(`/pizza`)
+fn bake(req: record): record {
+    let order = req.body as Order or return http.json(400, {})
+    let id = (board.get(orders, `next`) or 0) + 1
+    board.put(orders, `next`, id)
+    return http.json(201, { id: id, size: order.size, topping: order.topping })
+}
+
+@get(`/menu`)
+fn menu(req: record): record {
+    return http.json(200, { toppings: [`basil`, `mushroom`, `pineapple`], sizes: [20, 50] })
+}
+
+@get(`/map`)
+fn map(req: record): record {
+    return http.json(200, http.openapi(`Pizza`, `1.0.0`))
+}
+
+fn main(args: text[]) {
+    let port = args.get(0) or `8088`
+    let served = http.serve(`127.0.0.1:{port}`, http.app(), int(args.get(1) or `0`), { stream_json: true }) or exit `cannot listen on {port}`
+    print(served)
+}
