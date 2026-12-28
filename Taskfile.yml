@@ -235,7 +235,7 @@ tasks:
           "node web/test_stage_reports.mjs" \
           "node web/test_guide_figures.mjs" \
           "node web/test_csv_editor.mjs" \
-          | xargs -P 6 -I{} bash -ec 'eval "{}" >/dev/null'
+          | xargs -P 4 -I{} bash -ec 'eval "{}" >/dev/null'
       - node web/e2e_playwright.mjs
 
   gate-conformance-examples:
