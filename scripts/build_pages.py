@@ -705,6 +705,7 @@ def write_docs(out_dir: Path, groups, sections) -> None:
     for src_md, out_rel, page_title, crumb in (
         (ROOT / "README.md", "README.html", "Quick Start & Install", "Getting Started"),
         (ROOT / "docs" / "PRPL-Syntax.md", "PRPL-Syntax.html", "Syntax Reference", "Reference"),
+        (ROOT / "docs" / "DESIGN.md", "DESIGN.html", "Human–Agent Co-Design", "Reference"),
     ):
         if src_md.is_file():
             scripts = []
@@ -712,8 +713,10 @@ def write_docs(out_dir: Path, groups, sections) -> None:
                 body, toc = md_to_html(src_md.read_text(encoding="utf-8"), "ide/index.html", source=str(src_md))
                 body += lesson("starter", "Run the starter") + lesson("csv", "Try typed CSV")
                 scripts.append("assets/lessons.js")
-            else:
+            elif out_rel == "PRPL-Syntax.html":
                 body, toc = syntax_page(src_md)
+            else:
+                body, toc = md_to_html(src_md.read_text(encoding="utf-8"), "ide/index.html", source=str(src_md))
             (out_dir / out_rel).write_text(
                 page_shell(page_title, body, "", out_rel, crumb, groups, sections, toc, scripts),
                 encoding="utf-8",
@@ -784,8 +787,12 @@ def write_search_index(out_dir: Path, sections: dict[str, str]) -> None:
     shutil.copy2(ROOT / "crates/prpl-stdlib/src/iso/UNICODE-LICENSE", out_dir / "UNICODE-LICENSE")
     if (ROOT / "docs" / "llms.txt").is_file():
         shutil.copy2(ROOT / "docs" / "llms.txt", out_dir / "llms.txt")
+    if (ROOT / "tests" / "grammar" / "prpl.gbnf").is_file():
+        shutil.copy2(ROOT / "tests" / "grammar" / "prpl.gbnf", out_dir / "prpl.gbnf")
     (out_dir / "docs").mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "docs" / "kb.json", out_dir / "docs" / "kb.json")
+    if (ROOT / "docs" / "DESIGN.md").is_file():
+        shutil.copy2(ROOT / "docs" / "DESIGN.md", out_dir / "docs" / "DESIGN.md")
     search_index = []
     tag_re = re.compile(r"<[^>]+>")
     for html_page in sorted(out_dir.rglob("*.html")):

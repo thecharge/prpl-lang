@@ -1,6 +1,15 @@
 # PRPL {version} quick reference
 
-PRPL is a typed systems language by {author}. It uses the {license} license.
+PRPL is a typed systems language co-designed for humans and AI coding agents by {author} ({license} license).
+Design spec: `docs/DESIGN.md`. Canonical GBNF grammar: `tests/grammar/prpl.gbnf` (`https://prpl.sndv.xyz/prpl.gbnf`).
+Agent authoring skill: `docs/skills/prpl-agent-authoring/SKILL.md`. Embedded hover KB: `docs/kb.json`.
+
+## Agent authoring protocol
+
+1. Inspect package contracts in under 2,000 tokens with `prpl sig .` and `pkg.toml`.
+2. Generate canonical PRPL using `prpl.gbnf` (compatible with `llama.cpp` and `llguidance`).
+3. Verify and self-heal with `prpl check --json`, `prpl fix`, `prpl fmt`, and `prpl test --json`.
+4. Discharge formal and security gates with `prpl prove`, `prpl sec --json`, and `prpl graph gates`.
 
 ## Core syntax
 

@@ -132,6 +132,32 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def refresh_derived_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict) -> None:
+    changed = set(plan.get("changed_files") or [])
+    docs_dirty = bool(args.bump) or any(
+        p.startswith(("crates/prpl-config/templates/readme", "docs/readme_doc_test.prpl", "crates/prpl-config/src/cli.rs"))
+        for p in changed
+    )
+    if docs_dirty:
+        run([prpl_bin, "doc", "--readme", "docs/readme_doc_test.prpl"])
+    wasm_dirty = bool(args.bump) or any(
+        p.startswith(("crates/prpl-wasm-web/", "crates/prpl-lsp/", "docs/kb.json")) for p in changed
+    )
+    if wasm_dirty and (ROOT / "scripts/build_web_wasm.sh").is_file():
+        env = dict(os.environ, RUSTFLAGS=f"--remap-path-prefix={Path.home()}=/home --remap-path-prefix={ROOT}=/src")
+        run(["bash", "scripts/build_web_wasm.sh"], env=env)
+    if args.force_site or plan["requires_site_rebuild"] or docs_dirty:
+        run([
+            "python3",
+            "-B",
+            "-c",
+            "import json, sys; sys.path.insert(0, 'scripts'); import guide_figures; "
+            "guide_figures.INDEX.write_text(json.dumps(guide_figures.inventory(), indent=2, sort_keys=True) + '\\n')",
+        ])
+        run(["python3", "-B", "scripts/generate_web_bundle_data.py"])
+        run(["python3", "-B", "scripts/build_pages.py"])
+
+
 def prepare_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: str) -> None:
     if not args.direct:
         if not plan["gates_passed"]:
@@ -144,9 +170,7 @@ def prepare_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: 
         env = dict(os.environ, PRPL_INSTALL_LOCAL="1")
         run(["bash", "scripts/package_release.sh", "--verify", f"dist/{tag}"], env=env)
 
-    if args.force_site or plan["requires_site_rebuild"]:
-        run(["python3", "-B", "scripts/generate_web_bundle_data.py"])
-        run(["python3", "-B", "scripts/build_pages.py"])
+    refresh_derived_artifacts(args, prpl_bin, plan)
 
 
 def publish_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: str) -> None:

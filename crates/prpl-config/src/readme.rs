@@ -8,12 +8,21 @@ pub const FIRST_PROJECT_PATH: &str = "docs/generated/first-project.md";
 /// Distribute the editor skill alongside the tested developer reference.
 pub const PROGRAMMING_SKILL: &str = "docs/skills/prpl-programming/SKILL.md";
 
+/// Distribute the closed-loop human-agent authoring skill alongside the starter skill.
+pub const AGENT_AUTHORING_SKILL: &str = "docs/skills/prpl-agent-authoring/SKILL.md";
+
 /// Keep the commands and captured results identical across starter guides.
 pub fn programming_skill(quickstart: &str) -> String {
     format!(
         include_str!("../templates/readme/programming-skill.md.in"),
         quickstart = quickstart,
     )
+}
+
+/// Render the canonical AI-agent authoring skill for PRPL packages.
+#[must_use]
+pub fn agent_authoring_skill() -> String {
+    include_str!("../templates/readme/agent-authoring-skill.md.in").to_owned()
 }
 
 /// Render checked output beside the source files used to produce it.

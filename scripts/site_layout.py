@@ -36,6 +36,7 @@ def pages(folder, exclude=()):
 def build_nav_model():
     reference = [
         ("Syntax and operators", "PRPL-Syntax.html"),
+        ("Human–Agent Co-Design", "DESIGN.html"),
         ("Types, units and conversions", "guides/types-and-conversions.html"),
         ("Standard library", "guides/stdlib-reference.html"),
         ("Diagnostics", "guides/diagnostics.html"),

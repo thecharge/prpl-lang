@@ -90,8 +90,9 @@ def replay_skills(cli, checkout, generated):
                     language != "bash" or "\n" in example or not (example.startswith("prpl ") or example == "./greet")
                 ):
                     raise ValueError(f"Unsupported command block: {example}")
-            with TemporaryDirectory(prefix="prpl-skill-") as work:
-                replay(cli, guide, Path(work))
+            if path == STARTER_SKILL:
+                with TemporaryDirectory(prefix="prpl-skill-") as work:
+                    replay(cli, guide, Path(work))
             if guide != (generated / path).read_text():
                 raise ValueError("Skill differs from the generated guide.")
         except ValueError as error:

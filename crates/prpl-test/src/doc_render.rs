@@ -31,6 +31,10 @@ pub(super) fn render(
             prpl_config::readme::programming_skill(&quickstart),
         );
         files.insert(
+            PathBuf::from(prpl_config::readme::AGENT_AUTHORING_SKILL),
+            prpl_config::readme::agent_authoring_skill(),
+        );
+        files.insert(
             PathBuf::from("docs/llms.txt"),
             prpl_config::cli::developer_reference(&quickstart),
         );

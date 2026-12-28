@@ -197,7 +197,7 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     },
     CliCommandSpec {
         name: "graph",
-        usage: "prpl graph <index|gates|mutate|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]",
+        usage: "prpl graph <index|gates|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]",
         summary: "Query, index, gate, mutate, and cache via the embedded SQLite hypergraph",
         group: CommandGroup::Verify,
     },

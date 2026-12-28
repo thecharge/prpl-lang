@@ -63,7 +63,7 @@
     "diagram": "1769fd7905f4470600a711057fb0caec6052d0c8dfb675ef4470625b4a73a5e3",
     "question": "Which output needs a firmware linker?",
     "sources": {
-      "crates/prpl-cli/tests/cli_options.rs": "958e96b62bc1db498e0165777c11cd7ef5350d719d103ba10a93a1d2b61d4c20"
+      "crates/prpl-cli/tests/cli_options.rs": "bd5432bbdf424232e014d55a87db1603024ff85f3dc9d307b92f5f88c003fc21"
     }
   }
 }
