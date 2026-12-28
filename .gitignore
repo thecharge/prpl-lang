@@ -1,5 +1,6 @@
 # Rust build outputs and caches
-/target/
+/.prpl/
+target/
 **/*.rs.bk
 *.profraw
 *.profdata
@@ -50,7 +51,8 @@ coverage.xml
 lcov.info
 /fuzz/artifacts/
 /fuzz/corpus/
-/fuzz/target/
+/fuzz/.prpl/
+target/
 
 # Benchmark raw data & temporary scratch
 /benchmarks/**/data/

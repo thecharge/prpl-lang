@@ -592,7 +592,7 @@ fn run_task_body(doc: record, resolved: text, task: record, vars: any, env_map: 
     let previous = with_products(sum, task, vars, ctx.dir)
     let inventory = collect_closure_inventory(rec_get(task, `sources`), vars, ctx.dir)
     let dotenv_digest = compute_dotenv_digest(doc, task, vars, ctx.dir)
-    let verifier_digest = compute_verifier_digest(opts.taskfile, task)
+    let verifier_digest = compute_verifier_digest(opts.taskfile, task, vars, ctx.dir)
     let env_digest = compute_env_digest(env_map, dotenv_digest)
     let toolchain_digest = compute_toolchain_digest()
     let expected_meta = build_task_meta(`tested`, previous, verifier_digest, env_digest, toolchain_digest, ``, inventory)
