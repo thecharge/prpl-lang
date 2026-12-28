@@ -242,12 +242,26 @@ pub fn ingest_fuzz_trace(
     Ok(count)
 }
 
+/// Immutable temporal snapshot summary with deterministic Merkle root (`18.8`, Task 6.2).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SnapshotReport {
+    /// Snapshot identifier (`H_t`).
+    pub snap_id: String,
+    /// Number of static hyperedges captured in this snapshot.
+    pub edges: usize,
+    /// Number of SQ8 function vectors captured in this snapshot.
+    pub vectors: usize,
+    /// Deterministic SHA-256 binary Merkle root over all captured edges and vectors.
+    pub merkle_root: String,
+}
+
 /// Capture an immutable named temporal snapshot (`H_t`) of static hyperedges and SQ8 function vectors (`18.8`).
 ///
 /// Fails closed if `snap_id` already exists; use [`record_snapshot_with_options`] with `force = true`
 /// to explicitly overwrite an existing snapshot.
 pub fn record_snapshot(store: &SqliteHyperGraph, snap_id: &str) -> io::Result<(usize, usize)> {
-    record_snapshot_with_options(store, snap_id, false)
+    let report = record_snapshot_with_options(store, snap_id, false)?;
+    Ok((report.edges, report.vectors))
 }
 
 /// Capture a named temporal snapshot (`H_t`), failing closed on duplicate `snap_id` unless `force` is true.
@@ -255,11 +269,19 @@ pub fn record_snapshot_with_options(
     store: &SqliteHyperGraph,
     snap_id: &str,
     force: bool,
-) -> io::Result<(usize, usize)> {
+) -> io::Result<SnapshotReport> {
     let edge_sigs = load_static_edge_signatures(store)?;
     let fn_vecs = load_fn_vectors(store)?;
     let vec_hex: BTreeMap<String, Vec<i8>> =
         fn_vecs.into_iter().map(|(k, q)| (k, q.to_vec())).collect();
+    let mut leaves = Vec::with_capacity(edge_sigs.len() + vec_hex.len());
+    for sig in &edge_sigs {
+        leaves.push(format!("edge:{sig}"));
+    }
+    for (k, q) in &vec_hex {
+        leaves.push(format!("vec:{k}:{q:?}"));
+    }
+    let merkle_root = crate::evidence::merkle_root(&leaves);
     let edges_json = serde_json::to_string(&edge_sigs).map_err(io::Error::other)?;
     let vectors_json = serde_json::to_string(&vec_hex).map_err(io::Error::other)?;
     let created_at = prpl_stdlib::iso::uuid_v7();
@@ -286,7 +308,12 @@ pub fn record_snapshot_with_options(
                 sqlite_to_io(err)
             }
         })?;
-    Ok((edge_sigs.len(), vec_hex.len()))
+    Ok(SnapshotReport {
+        snap_id: snap_id.to_string(),
+        edges: edge_sigs.len(),
+        vectors: vec_hex.len(),
+        merkle_root,
+    })
 }
 
 /// Compute exact Hypergraph Edit Distance (HED) and SQ8 vector drift between two snapshots (`18.8`).

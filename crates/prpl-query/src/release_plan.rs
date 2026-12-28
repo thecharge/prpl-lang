@@ -1,5 +1,6 @@
 //! End-to-end hypergraph release planner backed by `SQLite` closures and gate caches.
 
+use crate::evidence::EvidenceLevel;
 use crate::repo_index::{index_repo, run_quality_gates};
 use crate::sqlite_store::SqliteHyperGraph;
 use serde::Serialize;
@@ -51,6 +52,8 @@ pub struct HypergraphReleasePlan {
     pub requires_zenodo_publish: bool,
     /// True when hypergraph gates pass and zero release gates are dirty.
     pub ready_to_release: bool,
+    /// Typed 5-state evidence level for this release plan (`Proved`, `Tested`, or `Failed`).
+    pub evidence: EvidenceLevel,
 }
 
 const RELEASE_GATES: &[&str] = &[
@@ -134,6 +137,13 @@ pub fn compute_release_plan(
     let requires_zenodo_publish =
         touches_prefix(&changed_files, &[], &["docs/research/hypergraph-vectors/"]);
     let ready_to_release = gates.passed && dirty_tasks.is_empty() && !requires_package_rebuild;
+    let evidence = if !gates.passed {
+        EvidenceLevel::Failed
+    } else if ready_to_release {
+        EvidenceLevel::Proved
+    } else {
+        EvidenceLevel::Tested
+    };
 
     Ok(HypergraphReleasePlan {
         version,
@@ -150,6 +160,7 @@ pub fn compute_release_plan(
         requires_site_rebuild,
         requires_zenodo_publish,
         ready_to_release,
+        evidence,
     })
 }
 

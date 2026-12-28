@@ -35,5 +35,8 @@ abstract: >-
   extended pillars—unit-weight Laplacian diffusion with [0, 1] clamp,
   closed-loop guided fuzzing, a labeled-edge symmetric-difference temporal
   metric with SQ8 vector drift, structural graph-intervention reachability
-  impact, and O(1) predictable-memory guarantees—classified into four evidence
-  tiers with eight Z3 5.4.1 SMT-LIB2 model proofs (7 unsat, 1 sat counterexample).
+  impact, and O(1) predictable-memory guarantees—plus Proof-Carrying
+  Incremental Computation (packed CSR projection, 5-state evidence lattice,
+  SQ8 vector dictionary interning, and proof-carrying optimization),
+  classified into four evidence tiers with twelve Z3 5.4.1 SMT-LIB2 model
+  proofs (11 unsat, 1 sat counterexample).

@@ -18,7 +18,7 @@
 
 Modern codebases mix many languages, runtime profiles, and native libraries. Exact graph queries catch hard bugs but miss near-duplicate patterns and cold branches. Vector search finds similar code fast but cannot prove safety. This paper presents **HyperVec**, a hybrid architecture implemented and verified in `prpl-lang`.
 
-HyperVec pairs a **hypergraph** (one edge linking many nodes) with **SQ8 quantization** (packing decimals into 8-bit integers). It adds five pillars: unit-weight Laplacian diffusion, guided fuzzing, **labeled-edge symmetric-difference** drift, **structural graph-intervention** impact, and $O(1)$ memory. All indexing runs offline in SQLite with zero cloud calls. We evaluate `3,191` files (`16,219` functions, `61,170` nodes) and verify eight **SMT-LIB2** proofs in Z3 5.4.1 (`0.08 s`). Incremental updates take `350 ms`, and **fail-closed** (block on any exact fault) rules ensure vectors never hide safety failures.
+HyperVec pairs a **hypergraph** (one edge linking many nodes) with **SQ8 quantization** (packing decimals into 8-bit integers). It adds five pillars plus **Proof-Carrying Incremental Computation**: packed CSR projections, typed evidence lattices, vector interning, and certified optimization. All indexing runs offline in SQLite with zero cloud calls. We evaluate `3,191` files (`16,219` functions, `61,170` nodes) and verify twelve **SMT-LIB2** proofs in Z3 5.4.1 (`0.12 s`). Incremental updates take `350 ms`, and **fail-closed** (block on any exact fault) rules ensure vectors never hide safety failures.
 
 > [!IMPORTANT]
 > **Core Architectural Law:** Vectors, diffusion, and fuzzers rank and triage candidates. Exact hypergraph queries, SHA-256 hashes, type checks, CBMC, and Z3 prove, cache, and block.
@@ -201,30 +201,68 @@ HyperVec pairs static analysis with `prpl-lang`'s bounded-memory runtime guarant
 
 ---
 
-## 5. Architecture & Schema Diagrams
+## 5. Proof-Carrying Incremental Computation
 
-### 5.1 Unified AST + Vector Hypergraph Architecture
+SQLite gives durable storage, while compiler and graph sweeps need low-latency execution and machine-checked trust. **Proof-Carrying Incremental Computation** extends HyperVec with four formally proved mechanisms. Each mechanism follows the same core law: fast projections accelerate work, while exact digests and certificates govern soundness.
+
+### 5.1 Packed CSR Dual-Orientation Projection (Proof 09)
+
+Incremental compiler queries [18], Adapton [19], and Differential Dataflow [20] show that demand-driven dirtying and early cutoff avoid redundant recomputation. HyperVec builds a disposable, revision-bound **Packed CSR** (`PackedCsrGraph`) projection in RAM from SQLite. It stores both `edge_to_node` and `node_to_edge` orientations over dense `u32` ordinals while preserving exact tuple positions.
+
+$$G_{\text{CSR}}(r) \text{ accepted} \iff r_{\text{packed}} = r_{\text{db}}$$
+
+Every read checks `db_revision` fail-closed. Any stale revision is rejected immediately, forcing a clean rebuild from SQLite. On `prpl-lang` (`647,743` incidence rows), packed CSR runs `9.63x` faster warm sweeps and uses `11.25x` smaller incidence payloads. Proof 09 (`unsat`) proves ordinal bijectivity, dual-orientation transpose equivalence, and fail-closed staleness rejection.
+
+### 5.2 Typed 5-State Evidence Lattice & Merkle Snapshot Roots (Proof 10)
+
+Build Systems à la Carte [21] formalizes verifying traces (`VT`) so cached builds remain sound across dependency changes. HyperVec generalizes verifying traces into a 5-state typed **Evidence Lattice** paired with `EvidenceReceipt`:
+
+$$\text{PROVED}\,(4) > \text{BOUNDED}\,(3) > \text{TESTED}\,(2) > \text{UNKNOWN}\,(1) > \text{FAILED}\,(0)$$
+
+Each `EvidenceReceipt` hashes the verifier, policy, environment, and toolchain digests alongside the observed evidence level. Any digest mismatch invalidates the cached receipt fail-closed and downgrades effective evidence to `UNKNOWN`. A gate requiring `PROVED` can never be authorized by `BOUNDED`, `TESTED`, `UNKNOWN`, or `FAILED`. Immutable graph snapshots also bind deterministic SHA-256 **Merkle roots** over sorted edges and vectors. Proof 10 (`unsat`) proves strict gate dominance, meet non-inflation, and digest-mismatch invalidation.
+
+### 5.3 SQ8 Vector Dictionary Interning (Proof 11)
+
+Large polyglot repositories contain many structurally identical 64-byte SQ8 vectors across wrappers and generated boilerplate. HyperVec deduplicates identical SQ8 vectors into a content-addressed representation dictionary with `(node_id, key, body_t2_hash)` postings.
+
+$$\operatorname{dict}(\operatorname{intern}(q)) = q, \qquad \widehat{\cos}_{\text{SQ8}}(\operatorname{dict}(r_a), \operatorname{dict}(r_c)) = \widehat{\cos}_{\text{SQ8}}(q_a, q_c)$$
+
+All-pairs Type-3 clone search scores each unique dictionary pair once, then expands matching postings into distinct node pairs. Two distinct nodes (`node_id_a != node_id_b`) sharing one quantized vector stay distinct in expanded output. Proof 11 (`unsat`) proves exact score preservation and distinct identity preservation.
+
+### 5.4 Proof-Carrying Optimization (Proof 12)
+
+Compiler optimizations draw on Proof-Carrying Code [22], verified translation validators [23], Alive2 [10], and equality saturation (`egg` [24], `egglog` [25]). Memory reuse and resource bounds draw on Perceus [26] and amortized polynomial potential analysis [27]. Unifying relational hypergraph queries with proof-carrying rewrites lets `prpl-opt` validate every pass locally.
+
+$$\operatorname{select}(I_{\text{orig}}, I_{\text{cand}}, L) = I_{\text{cand}} \text{ if } L = \text{PROVED}, \quad \text{else } I_{\text{orig}}$$
+
+In `crates/prpl-opt/src/pco.rs`, each loop arena-rewind, bounds-check elision, or stream-fusion rewrite carries a typed `EvidenceLevel` certificate. The pass emits the candidate rewrite only when certified `PROVED`. Any `BOUNDED`, `TESTED`, `UNKNOWN`, or `FAILED` certificate forces a fail-closed fallback to validated IR. Proof 12 (`unsat`) proves that no unproved rewrite is ever selected.
+
+---
+
+## 6. Architecture & Schema Diagrams
+
+### 6.1 Unified AST + Vector Hypergraph Architecture
 
 ```mermaid
 flowchart TD
     SRC["Source Tree"] --> WALK["Incremental Delta Walker"]
 ```
 
-### 5.2 3-Table Hypergraph + Optional SQ8 Vector Sidecar Schema
+### 6.2 3-Table Hypergraph + Optional SQ8 Vector Sidecar Schema
 
 ```mermaid
 erDiagram
     NODES ||--o{ INCIDENCE : "node_id"
 ```
 
-### 5.3 Six-Pillar Traversal & Fail-Closed Falsification Pipeline
+### 6.3 Six-Pillar Traversal & Fail-Closed Falsification Pipeline
 
 ```mermaid
 flowchart LR
     CHG["Changed File"] --> DEP["Exact idx:dep Closure"]
 ```
 
-### 5.4 RAM Footprint: `f32` vs `SQ8` Across Repository Scales
+### 6.4 RAM Footprint: `f32` vs `SQ8` Across Repository Scales
 
 ```mermaid
 xychart-beta
@@ -233,21 +271,21 @@ xychart-beta
 
 Each pair compares 32-bit floats (`f32`) against 8-bit `SQ8` vectors. `SQ8` reduces vector memory by `3.79x` to `3.88x` across every repository scale.
 
-### 5.5 Closed-Loop HGNN Diffusion & Guided Fuzzer Pipeline (Pillars 1 & 2)
+### 6.5 Closed-Loop HGNN Diffusion & Guided Fuzzer Pipeline (Pillars 1 & 2)
 
 <!-- CHART:hgnn_fuzz_loop -->
 
-### 5.6 Temporal Graph Drift & Structural Reachability Impact (Pillars 3 & 4)
+### 6.6 Temporal Graph Drift & Structural Reachability Impact (Pillars 3 & 4)
 
 <!-- CHART:temporal_causal -->
 
 ---
 
-## 6. Empirical Evaluation on a Polyglot Compiler Repository (`prpl-lang`)
+## 7. Empirical Evaluation on a Polyglot Compiler Repository (`prpl-lang`)
 
 We measured the live `prpl-lang` repository on `2026-12-28`. All SQLite queries ran read-only against `target/qualification/prpl-hypergraph.sqlite`.
 
-### 6.1 Live Hypergraph Inventory
+### 7.1 Live Hypergraph Inventory
 
 | Metric | Live Measured Value | Concrete Context |
 | :--- | ---: | :--- |
@@ -262,7 +300,7 @@ We measured the live `prpl-lang` repository on `2026-12-28`. All SQLite queries 
 | Recorded mutation runs | `11,333` runs | `8,715` killed (`76.9%`), `2,456` survived (`21.7%`), `162` timeout. |
 | STRIDE & formal proofs | `26` STRIDE / `49` formal | `14` `idx:env_read`, `1` `idx:security`, `33` `idx:contract`. |
 
-### 6.2 Clone Detection & SQ8 Quantization Accuracy (H1 & H4)
+### 7.2 Clone Detection & SQ8 Quantization Accuracy (H1 & H4)
 
 1. **Exact Type-1 PRPL Clones:** Querying `idx:decl_raw` by `fn_body:*` found `94` duplicate clusters (`215` declarations). Examples include `saxpy` in 5 files and `double` in 8 files.
 2. **Exact Type-2 Rust Clones:** We extracted `4,354` non-test Rust functions (`>= 12` lines). **Alpha-normalized** (variable-renamed) hashing found `16` exact clusters (`43` functions):
@@ -273,13 +311,13 @@ We measured the live `prpl-lang` repository on `2026-12-28`. All SQLite queries 
 
 <!-- CHART:sq8_error -->
 
-### 6.3 Live Supply-Chain C11 Boundary Sink Distribution (H3)
+### 7.3 Live Supply-Chain C11 Boundary Sink Distribution (H3)
 
 Rust crates enforce `unsafe_code = "forbid"`, so memory-safety risk concentrates at C11 runtime boundaries. HyperVec indexes `247` external crates and `103` C11 sink files holding `430` sink edges. Eight core C11 files hold `97` of those `430` boundary sinks (`22.6%`).
 
 <!-- CHART:c11_sinks -->
 
-### 6.4 $O(1)$ Predictable Memory & Performance Benchmarks (Pillar 5)
+### 7.4 $O(1)$ Predictable Memory & Performance Benchmarks (Pillar 5)
 
 | Benchmark Workload | Complexity / Memory Law | Measured `prpl-lang` Result | Verification Gate |
 | :--- | :--- | :--- | :--- |
@@ -288,14 +326,15 @@ Rust crates enforce `unsafe_code = "forbid"`, so memory-safety risk concentrates
 | Zero-copy packed-list search (8k items) | $O(\log n)$ vs $O(n)$ copy bug | `1.475 ms` (zero buffer copies) | Native benchmark suite |
 | Flat-memory `map.set` (100k updates) | $O(1)$ amortized, flat RSS | `5.425 ms` (zero leak growth) | Native benchmark suite |
 | X Algorithm feed ranker | Zero-GC arena throughput | `2.4x` 1T-vs-1T (`508` vs `210 feeds/s`; `2,976` at 8T, `40.1 MiB` RSS) | Live polyglot benchmark |
+| Packed CSR warm sweep & payload | Dual-orientation `u32` CSR vs SQLite | `9.63x` warm sweep; `11.25x` smaller incidence payload | Proof 09 + parity test |
 
 <!-- CHART:perf_o1_memory -->
 
 ---
 
-## 7. Formal Verification (Machine-Checked Z3 Proofs)
+## 8. Formal Verification (Machine-Checked Z3 Proofs)
 
-We encode eight core theorems in **SMT-LIB2** (a standard logic format for automated provers). Z3 (`5.4.1`, 64-bit) checks all eight proofs in `0.08 s` total. Exact solver logs live in `proofs/VERIFICATION_LOG.txt`.
+We encode twelve core theorems in **SMT-LIB2** (a standard logic format for automated provers). Z3 (`5.4.1`, 64-bit) checks all twelve proofs in `0.12 s` total. Exact solver logs live in `proofs/VERIFICATION_LOG.txt`.
 
 | Proof File | Logic | Plain-Language Property Verified | Z3 Result | Time |
 | :--- | :--- | :--- | :---: | :---: |
@@ -307,14 +346,18 @@ We encode eight core theorems in **SMT-LIB2** (a standard logic format for autom
 | `06_fuzz_loop_coverage_monotonicity.smt2` | `QF_LIRA` | Fuzz trace ingestion strictly lowers unobserved high-risk mass; crashes strictly dominate heuristics. | **`unsat`** | `0.01 s` |
 | `07_temporal_hed_vector_drift_metric.smt2` | `QF_LRA` | Labeled-edge symmetric-difference metric satisfies all four metric axioms; SQ8 drift stays in `[0, 2]`. | **`unsat`** | `0.01 s` |
 | `08_causal_cut_sensitivity_bounds.smt2` | `QF_NRA` | Structural reachability impact $\mathcal{S}(e) \in [0, 1]$ is subgraph-monotonic and $> 0$ iff $e$ is critical. | **`unsat`** | `0.01 s` |
+| `09_packed_csr_bijection_soundness.smt2` | `UFLIA` | Revision-matched dual CSR preserves `(edge, pos, node)` bijectively; stale revisions fail closed. | **`unsat`** | `0.01 s` |
+| `10_evidence_lattice_fail_closed.smt2` | `QF_LIA` | 5-state evidence lattice enforces `PROVED` gate dominance; changed digests invalidate cached receipts. | **`unsat`** | `0.01 s` |
+| `11_vector_interning_exact_equivalence.smt2` | `UFLRA` | SQ8 dictionary interning preserves exact cosine scores and distinct node pair identities. | **`unsat`** | `0.01 s` |
+| `12_proof_carrying_opt_soundness.smt2` | `QF_LIA` | Proof-carrying optimization selects rewrites only on `PROVED`; lower levels fall back to original IR. | **`unsat`** | `0.01 s` |
 
-### 7.1 Fail-Closed Triage Priority Separation (Proofs 03 & 06)
+### 8.1 Fail-Closed Triage Priority Separation (Proofs 03 & 06)
 
 Proofs 03 and 06 enforce a strict gap between confirmed faults and heuristic alerts. Exact gate and fuzzer-crash scores lie in `[2.5, 3.5]`. Vector and unobserved fuzz alerts lie in `[1.0, 2.0]`. Heuristics can never suppress or outrank an exact fault.
 
 <!-- CHART:triage_separation -->
 
-### 7.2 Why Similarity Alone Cannot Prove Safety (Proof 04)
+### 8.2 Why Similarity Alone Cannot Prove Safety (Proof 04)
 
 Proof 04 models `f_safe` with $u = [10, 8, 6, 5, 4, 3, 2, 1]$ and `f_segfault` with $v = [10, 8, 6, 5, 4, 3, 2, 0]$. They differ by one null-check guard. Z3 returns a concrete counterexample:
 
@@ -326,20 +369,20 @@ f_safe_is_memory_safe = true, f_segfault_is_memory_safe = false
 
 Cosine similarity `0.9980` looks nearly identical, yet one function crashes. Exact checks must always remain final authority.
 
-### 7.3 Four-Tier Evidence & Claim Classification
+### 8.3 Four-Tier Evidence & Claim Classification
 
 To prevent overclaiming, every formal proof and empirical result maps to one of four strict evidence tiers.
 
-| Evidence Tier | Scope & Assumptions | Proofs (`01..08`) & Claims Mapped |
+| Evidence Tier | Scope & Assumptions | Proofs (`01..12`) & Claims Mapped |
 | :--- | :--- | :--- |
-| **Tier 1: Proved Model Properties** | Machine-checked Z3 5.4.1 theorems under stated abstract assumptions (not full source-to-SMT refinement). | Proofs `01`–`04`: unit-norm SQ8 bound, `idx:dep` closure invariance, fail-closed priority, and cosine `0.9980` counterexample. Proofs `05`–`06`: convex-aggregation contraction and fuzz mass reduction with crash dominance. Proofs `07`–`08`: labeled-edge symmetric-difference metric axioms, drift in `[0, 2]`, and reachability impact bounds. |
-| **Tier 2: Implementation Refinement & Tests** | Concrete Rust/C11 algorithms verified by unit tests, property tests, and CLI regression checks. | `cosine_sq8` quantized-norm estimator (`vector_embed.rs`) and unit-weight Laplacian with `[0, 1]` clamp (`hypervec_analysis.rs`). Exhaustive bounded-heap clone scan, alpha-preserving Type-2 hashing, immutable snapshots, and NaN/unknown-subject fail-closed checks. |
-| **Tier 3: Measured Corpus Behavior** | Offline measurements on `prpl-lang` (`2026-12-28`); results depend on corpus size and indexer scope. | `3,191` files, `16,219` functions, `350 ms` incremental update, `0.0171` max SQ8 error (`94,830` pairs), and `430` C11 sinks. Single-query top-$k$ scan (`< 0.15 ms`) is distinct from exhaustive all-pairs clone search ($O(N^2)$). Indexer uses lightweight regex/token extraction across 10 languages rather than full compiler ASTs for non-PRPL code. |
-| **Tier 4: Future-Work Hypotheses** | Unproved architectural projections requiring larger corpora or live CI experiments. | HNSW scaling above `20,000` functions, automated live AFLGo/libFuzzer CI loops, cross-repo supply-chain risk transfer, and mechanized Rust-to-SMT refinement proofs. |
+| **Tier 1: Proved Model Properties** | Machine-checked Z3 5.4.1 theorems under stated abstract assumptions (not full source-to-SMT refinement). | Proofs `01`–`04`: unit-norm SQ8 bound, `idx:dep` closure invariance, fail-closed priority, and cosine `0.9980` counterexample. Proofs `05`–`08`: convex-aggregation contraction, fuzz mass reduction, symmetric-difference metric axioms, drift in `[0, 2]`, and reachability impact bounds. Proofs `09`–`12`: packed CSR bijection and staleness rejection, 5-state evidence lattice dominance, SQ8 interning equivalence, and proof-carrying optimization fallback. |
+| **Tier 2: Implementation Refinement & Tests** | Concrete Rust/C11 algorithms verified by unit tests, property tests, and CLI regression checks. | `cosine_sq8` quantized-norm estimator (`vector_embed.rs`), unit-weight Laplacian clamp (`hypervec_analysis.rs`), and exhaustive interned clone scan (`vectors.rs`). `PackedCsrGraph` (`packed_csr.rs`), `EvidenceLevel` with Merkle snapshot roots (`evidence.rs`), and `prpl-opt` PCO ledger (`pco.rs`). Alpha-preserving Type-2 hashing, immutable snapshots, and NaN/unknown-subject fail-closed checks. |
+| **Tier 3: Measured Corpus Behavior** | Offline measurements on `prpl-lang` (`2026-12-28`); results depend on corpus size and indexer scope. | `3,191` files, `16,219` functions, `350 ms` incremental update, `0.0171` max SQ8 error (`94,830` pairs), and `430` C11 sinks. Packed CSR delivers `9.63x` faster warm sweeps and `11.25x` smaller incidence payloads on live data. Single-query top-$k$ scan (`< 0.15 ms`) differs from exhaustive all-pairs clone search ($O(N^2)$). |
+| **Tier 4: Future-Work Hypotheses** | Unproved architectural projections requiring larger corpora or live CI experiments. | HNSW scaling above `20,000` functions, live AFLGo/libFuzzer CI loops, cross-repo supply-chain transfer, and full Rust-to-SMT refinement proofs. |
 
 ---
 
-## 8. Research Methodology & Proof Reproduction
+## 9. Research Methodology & Proof Reproduction
 
 Every metric, chart, and Z3 proof reproduces offline from `prpl-lang`. No external service or API key is required.
 
@@ -358,37 +401,40 @@ Every metric, chart, and Z3 proof reproduces offline from `prpl-lang`. No extern
    Extract `4,354` non-test Rust functions (`>= 12` lines) from `crates/`. Normalize identifiers to `ID` and numbers to `NUM`. Compute Type-2 hashes (`16` clusters, `43` functions) and 64-dim SQ8 vectors (`scale = 127.0`). Compare exact and SQ8 dot products across `94,830` pairs (`mean = 0.0026`, `max = 0.0171`).
 3. **Step 3 — Supply-Chain & C11 Audit (H3, P4):**
    Run `prpl graph supply-chain` to verify `247` external crates and `103` C11 sink files (`430` edges). Confirm `unsafe_code = "forbid"` in `Cargo.toml` (`0` Rust `unsafe` hits).
-4. **Step 4 — Machine-Checked SMT Proofs (Proofs 01–08):**
-   Run `scripts/verify_formal.sh` or invoke Z3 (`5.4.1`, 64-bit) directly on all eight files:
+4. **Step 4 — Machine-Checked SMT Proofs (Proofs 01–12):**
+   Run `scripts/verify_formal.sh` or invoke Z3 (`5.4.1`, 64-bit) directly on all twelve files:
    ```bash
-   for f in formal/smt/0[1-8]_*.smt2; do
+   for f in formal/smt/0[1-9]_*.smt2 formal/smt/1[0-2]_*.smt2; do
      echo "=== $(basename "$f") ==="
      z3 "$f"
    done
    ```
-   Proofs `01–03` and `05–08` return `unsat`. Proof `04` returns `sat` with `dot_uv = 254.0`.
+   Proofs `01–03` and `05–12` return `unsat`. Proof `04` returns `sat` with `dot_uv = 254.0`.
 5. **Step 5 — Publication Bundle & Integrity Check:**
    Run `python3 -B docs/research/hypergraph-vectors/publish_zenodo.py --build --dry-run`. This builds `PAPER.html`, `PAPER.pdf`, `SHA256SUMS.txt`, and `dist/hypervec-zenodo.zip` offline.
 
 ---
 
-## 9. Reference Implementation (Implemented & Verified)
+## 10. Reference Implementation (Implemented & Verified)
 
 HyperVec is not a future proposal. It is implemented, integrated, and verified in `prpl-lang` today. Every module runs offline with zero external ML dependencies.
 
-### 9.1 Live Verified Modules
+### 10.1 Live Verified Modules
 
 | Module / Path | Implemented Responsibility | Live Verified Result |
 | :--- | :--- | :--- |
 | `crates/prpl-query/src/vector_embed.rs` | Deterministic 64-dim SQ8 quantizer (`scale = 127.0`) and alpha-normalized Type-2 SHA-256 hasher. | `0.0171` max SQ8 error vs `0.064` bound. |
-| `crates/prpl-query/src/sqlite_store/vectors.rs` | `node_vectors` SQLite sidecar, cascade deletes, SQ8 top-$k$ scan, and temporal drift queries. | `1.11 MiB` RAM (`16,219` fns); `< 0.15 ms` query. |
+| `crates/prpl-query/src/sqlite_store/vectors.rs` | `node_vectors` SQLite sidecar, SQ8 dictionary interning, top-$k$ scan, and temporal drift queries. | `1.11 MiB` RAM (`16,219` fns); `< 0.15 ms` query. |
+| `crates/prpl-query/src/packed_csr.rs` | Revision-bound dual-orientation `PackedCsrGraph` projection with fail-closed staleness guard. | `9.63x` warm sweep; `11.25x` smaller payload. |
+| `crates/prpl-query/src/evidence.rs` | 5-state `EvidenceLevel` lattice, `EvidenceReceipt` digests, and immutable Merkle snapshot roots. | `PROVED` gates reject all lower levels. |
+| `crates/prpl-opt/src/pco.rs` | Proof-carrying optimization ledger for loop rewind, bounds elision, and stream fusion. | Fail-closed fallback on `BOUNDED`/`UNKNOWN`/`FAILED`. |
 | `crates/prpl-query/src/repo_index/metrics.rs` | Multi-language metrics, `idx:mut_site`, `idx:branch` cold edges, and `fn_struct_v1` vectors. | `16,263` functions and `42,227` mutation sites. |
 | `crates/prpl-query/src/repo_index/walker.rs` | $O(\Delta)$ file walker, `Cargo.lock` `idx:ext_dep`, and C11 `idx:c11_sink` extraction. | `350 ms` (`3,191` files, `3,151` skipped); `430` C11 sinks. |
 | `crates/prpl-cli/src/commands_graph.rs` | Live CLI: `prpl graph clones`, `supply-chain`, `triage`, diffusion ranking, and edge-cut queries. | Fail-closed `[2.5, 3.5]` faults dominate `[1.0, 2.0]` alerts. |
 | `crates/prpl-backend-c11/c_src/` | $O(1)$ scratch-arena rewind, `mem.limit`, zero-copy packed search, and flat-memory `map.set`. | `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `2.4x` 1T ranker. |
-| `formal/smt/01..08*.smt2` + `scripts/verify_formal.sh` | Automated Z3 5.4.1 verification gate for all eight HyperVec theorems and counterexample. | `8/8` proofs pass (`7 unsat`, `1 sat`) in `0.08 s`. |
+| `formal/smt/01..12*.smt2` + `scripts/verify_formal.sh` | Automated Z3 verification gate for all twelve HyperVec theorems and counterexample. | `12/12` proofs pass (`11 unsat`, `1 sat`) in `0.12 s`. |
 
-### 9.2 Explicit Non-Goals (Rejected by Formal Proof)
+### 10.2 Explicit Non-Goals (Rejected by Formal Proof)
 
 1. **Never use vectors as build cache keys.** Cache reuse requires exact SHA-256 `CacheMatrixKey` digests (H2).
 2. **Never use vectors or diffusion to certify safety.** Proof 04 shows $\cos = 0.9980$ can hide a segfault (H3, H6).
@@ -397,7 +443,7 @@ HyperVec is not a future proposal. It is implemented, integrated, and verified i
 
 ---
 
-## 10. References
+## 11. References
 
 1. N. Shervashidze, P. Schweitzer, E. J. van Leeuwen, K. Mehlhorn, and K. M. Borgwardt, "Weisfeiler-Lehman Graph Kernels," *JMLR*, vol. 12, pp. 2539–2561, 2011. DOI: [10.5555/1953048.2078187](https://dl.acm.org/doi/10.5555/1953048.2078187).
 2. I. D. Baxter, A. Yahin, L. Moura, M. Sant'Anna, and L. Bier, "Clone Detection Using Abstract Syntax Trees," *ICSM*, pp. 368–377, 1998. DOI: [10.1109/ICSM.1998.738528](https://doi.org/10.1109/ICSM.1998.738528).
@@ -416,3 +462,13 @@ HyperVec is not a future proposal. It is implemented, integrated, and verified i
 15. H. Bunke, "On a Relation Between Graph Edit Distance and Maximum Common Subgraph," *Pattern Recognition Letters*, vol. 18, no. 8, pp. 689–694, 1997. DOI: [10.1016/S0167-8655(97)00179-7](https://doi.org/10.1016/S0167-8655(97)00179-7).
 16. S. Horwitz, T. Reps, and D. Binkley, "Interprocedural Slicing Using Dependence Graphs," *ACM TOPLAS*, vol. 12, no. 1, pp. 26–60, 1990. DOI: [10.1145/77606.77608](https://doi.org/10.1145/77606.77608).
 17. J. Pearl, *Causality: Models, Reasoning, and Inference*, 2nd ed. Cambridge University Press, 2009. DOI: [10.1017/CBO9780511803161](https://doi.org/10.1017/CBO9780511803161).
+18. M. Woerister, N. Matsakis, et al., "Rustc Incremental Compilation Query System," *Rust Compiler Development Guide*, 2018. URL: https://rustc-dev-guide.rust-lang.org/query.html
+19. M. A. Hammer, Y. P. Khoo, M. Hicks, and J. S. Foster, "Adapton: Composable, Demand-Driven Incremental Computation," *PLDI*, pp. 156–166, 2014. DOI: [10.1145/2594291.2594324](https://doi.org/10.1145/2594291.2594324).
+20. F. McSherry, D. G. Murray, R. Isaacs, and M. Isard, "Differential Dataflow," *CIDR*, 2013.
+21. A. Mokhov, N. Mitchell, and S. Peyton Jones, "Build Systems à la Carte," *Proc. ACM Program. Lang.* (ICFP), vol. 2, art. 79, 2018. DOI: [10.1145/3236774](https://doi.org/10.1145/3236774).
+22. G. C. Necula, "Proof-Carrying Code," *POPL*, pp. 106–119, 1997. DOI: [10.1145/263699.263712](https://doi.org/10.1145/263699.263712).
+23. J.-B. Tristan and X. Leroy, "Formal Verification of Translation Validators," *POPL*, pp. 17–27, 2008. DOI: [10.1145/1328897.1328444](https://doi.org/10.1145/1328897.1328444).
+24. M. Willsey, C. Nandi, Y. R. Wang, O. Flatt, Z. Tatlock, and P. Panchekha, "egg: Fast and Extensible Equality Saturation," *Proc. ACM Program. Lang.* (POPL), vol. 5, art. 23, 2021. DOI: [10.1145/3434304](https://doi.org/10.1145/3434304).
+25. Y. Zhang, Y. R. Wang, O. Flatt, D. Cao, P. Zucker, E. Rosenthal, Z. Tatlock, and M. Willsey, "Better Together: Unifying Datalog and Equality Saturation (egglog)," *Proc. ACM Program. Lang.* (PLDI), vol. 7, art. 125, 2023. DOI: [10.1145/3591239](https://doi.org/10.1145/3591239).
+26. A. Reinking, N. Xie, L. de Moura, and D. Leijen, "Perceus: Garbage Free Reference Counting with Reuse," *PLDI*, pp. 96–111, 2021. DOI: [10.1145/3453483.3454032](https://doi.org/10.1145/3453483.3454032).
+27. J. Hoffmann and M. Hofmann, "Amortized Resource Analysis with Polynomial Potential," *ESOP*, LNCS vol. 6012, pp. 287–306, 2010. DOI: [10.1007/978-3-642-11957-6_16](https://doi.org/10.1007/978-3-642-11957-6_16).

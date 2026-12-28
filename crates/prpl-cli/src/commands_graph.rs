@@ -678,8 +678,15 @@ fn run_snapshot(opts: &GraphOpts) -> u8 {
         return EXIT_INTERNAL;
     };
     match record_snapshot_with_options(&store, snap_id, opts.force) {
-        Ok((edges, vecs)) => {
-            println!(cli_message!(graph_snapshot_summary), snap_id, edges, vecs);
+        Ok(rep) => {
+            if opts.json {
+                println!("{}", serde_json::to_string_pretty(&rep).unwrap_or_default());
+            } else {
+                println!(
+                    cli_message!(graph_snapshot_summary),
+                    rep.snap_id, rep.edges, rep.vectors
+                );
+            }
             EXIT_OK
         }
         Err(err) => {

@@ -10,12 +10,14 @@
 pub mod egraph;
 pub mod facts;
 pub mod passes;
+pub mod pco;
 pub mod polyhedral;
 pub mod regions;
 
 pub use egraph::{EClassId, EGraph, ENode, saturate_int_expr};
 pub use facts::{EffectClass, FnFacts, ModuleFacts, classify_builtin};
 pub use passes::{PassReport, run_egraph_pass, run_licm, run_pure_cse};
+pub use pco::{OptCertificate, OptEvidence, OptKind, PcoLedger, certify_module};
 pub use polyhedral::{L1_TILE_SIZE, PolyhedralReport, optimize_polyhedral_fn};
 pub use regions::{LoopRegionPlan, RewindKind, analyze_loop_region};
 

@@ -40,6 +40,10 @@ REQUIRED_PROOFS = (
     "06_fuzz_loop_coverage_monotonicity.smt2",
     "07_temporal_hed_vector_drift_metric.smt2",
     "08_causal_cut_sensitivity_bounds.smt2",
+    "09_packed_csr_bijection_soundness.smt2",
+    "10_evidence_lattice_fail_closed.smt2",
+    "11_vector_interning_exact_equivalence.smt2",
+    "12_proof_carrying_opt_soundness.smt2",
 )
 ZENODO_URLS = {
     "sandbox": "https://sandbox.zenodo.org/api/deposit/depositions",
@@ -665,8 +669,8 @@ def validate_artifacts() -> dict:
     if "cff-version: 1.2.0" not in cff_text or md["title"] not in cff_text:
         raise SystemExit("CITATION.cff must declare cff-version: 1.2.0 and match zenodo.json title")
     log_text = log_path.read_text(encoding="utf-8")
-    if log_text.count("\nunsat") < 7 or "\nsat" not in log_text:
-        raise SystemExit("VERIFICATION_LOG.txt missing expected 7 unsat + 1 sat Z3 results")
+    if log_text.count("\nunsat") < 11 or "\nsat" not in log_text:
+        raise SystemExit("VERIFICATION_LOG.txt missing expected 11 unsat + 1 sat Z3 results")
     return meta
 
 
@@ -875,7 +879,7 @@ def main() -> int:
         print(f"Built PDF:    {pdf_path if pdf_path else 'skipped (no headless browser)'}")
 
     if args.dry_run:
-        print("Validation:   OK (zenodo.json, CITATION.cff, 8 SMT proofs, VERIFICATION_LOG.txt)")
+        print(f"Validation:   OK (zenodo.json, CITATION.cff, {len(REQUIRED_PROOFS)} SMT proofs, VERIFICATION_LOG.txt)")
         print("Zenodo API payload:")
         print(json.dumps(meta, indent=2))
         return 0

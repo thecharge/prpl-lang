@@ -41,6 +41,8 @@ pub struct Type3CloneReport {
     pub scanned_functions: usize,
     /// Total indexed function vectors in the store.
     pub total_functions: usize,
+    /// Number of distinct 64-byte SQ8 vectors after dictionary interning.
+    pub unique_vectors: usize,
     /// Whether the scan was truncated before inspecting all function vectors.
     pub truncated: bool,
     /// Top-k Type-3 near-duplicate clone clusters ordered by similarity descending.
@@ -193,10 +195,12 @@ impl SqliteHyperGraph {
         }
         let items = self.load_fn_vector_items()?;
         let total_functions = items.len();
-        let clusters = select_top_type3_pairs(&items, min_sim, limit, total_functions);
+        let (unique_vectors, clusters) =
+            select_top_type3_pairs(&items, min_sim, limit, total_functions);
         Ok(Type3CloneReport {
             scanned_functions: total_functions,
             total_functions,
+            unique_vectors,
             truncated: false,
             clusters,
         })
@@ -457,41 +461,80 @@ impl PartialOrd for TopKPair {
     }
 }
 
+fn push_top_k(heap: &mut BinaryHeap<TopKPair>, limit: usize, cand: TopKPair) {
+    if heap.len() < limit {
+        heap.push(cand);
+    } else if let Some(&worst) = heap.peek()
+        && cand < worst
+    {
+        heap.pop();
+        heap.push(cand);
+    }
+}
+
+fn expand_bucket_pair(
+    items: &[(String, [i8; HYPERVEC_DIM], String)],
+    postings_a: &[usize],
+    postings_b: &[usize],
+    sim_q: i32,
+    same_bucket: bool,
+    limit: usize,
+    heap: &mut BinaryHeap<TopKPair>,
+) {
+    for (pos_a, &idx_a) in postings_a.iter().enumerate() {
+        let start_b = if same_bucket { pos_a + 1 } else { 0 };
+        for &idx_b in &postings_b[start_b..] {
+            if idx_a == idx_b || items[idx_a].2 == items[idx_b].2 {
+                continue;
+            }
+            let (i, j) = if idx_a < idx_b {
+                (idx_a, idx_b)
+            } else {
+                (idx_b, idx_a)
+            };
+            push_top_k(heap, limit, TopKPair { sim_q, i, j });
+        }
+    }
+}
+
 fn select_top_type3_pairs(
     items: &[(String, [i8; HYPERVEC_DIM], String)],
     min_sim: f32,
     limit: usize,
     total_functions: usize,
-) -> Vec<CloneCluster> {
-    if limit == 0 {
-        return Vec::new();
+) -> (usize, Vec<CloneCluster>) {
+    let mut dict: BTreeMap<[i8; HYPERVEC_DIM], Vec<usize>> = BTreeMap::new();
+    for (idx, (_, qvec, _)) in items.iter().enumerate() {
+        dict.entry(*qvec).or_default().push(idx);
     }
+    let unique_vectors = dict.len();
+    if limit == 0 {
+        return (unique_vectors, Vec::new());
+    }
+    let buckets: Vec<([i8; HYPERVEC_DIM], Vec<usize>)> = dict.into_iter().collect();
     let mut heap: BinaryHeap<TopKPair> = BinaryHeap::with_capacity(limit.saturating_add(1));
-    for i in 0..items.len() {
-        for j in (i + 1)..items.len() {
-            if items[i].2 == items[j].2 {
-                continue;
+
+    for u in 0..buckets.len() {
+        let (vec_u, posts_u) = &buckets[u];
+        if posts_u.len() >= 2 {
+            let self_sim = cosine_sq8(vec_u, vec_u);
+            if self_sim >= min_sim {
+                #[allow(clippy::cast_possible_truncation)]
+                let sim_q = (self_sim * 10_000.0).round() as i32;
+                expand_bucket_pair(items, posts_u, posts_u, sim_q, true, limit, &mut heap);
             }
-            let sim = cosine_sq8(&items[i].1, &items[j].1);
+        }
+        for (vec_v, posts_v) in &buckets[(u + 1)..] {
+            let sim = cosine_sq8(vec_u, vec_v);
             if sim < min_sim {
                 continue;
             }
             #[allow(clippy::cast_possible_truncation)]
-            let cand = TopKPair {
-                sim_q: (sim * 10_000.0).round() as i32,
-                i,
-                j,
-            };
-            if heap.len() < limit {
-                heap.push(cand);
-            } else if let Some(&worst) = heap.peek()
-                && cand < worst
-            {
-                heap.pop();
-                heap.push(cand);
-            }
+            let sim_q = (sim * 10_000.0).round() as i32;
+            expand_bucket_pair(items, posts_u, posts_v, sim_q, false, limit, &mut heap);
         }
     }
+
     let mut clusters: Vec<CloneCluster> = heap
         .into_iter()
         .map(|p| {
@@ -513,11 +556,113 @@ fn select_top_type3_pairs(
             .total_cmp(&a.similarity)
             .then_with(|| a.members.cmp(&b.members))
     });
-    clusters
+    (unique_vectors, clusters)
 }
 
 fn is_trivial_clone_cluster(cl: &CloneCluster, fn_lines: &BTreeMap<String, usize>) -> bool {
     cl.members
         .iter()
         .any(|m| fn_lines.get(m).is_some_and(|&n| n < MIN_TRIAGE_CLONE_LINES))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference_all_pairs(
+        items: &[(String, [i8; HYPERVEC_DIM], String)],
+        min_sim: f32,
+        limit: usize,
+    ) -> Vec<CloneCluster> {
+        let mut heap: BinaryHeap<TopKPair> = BinaryHeap::with_capacity(limit.saturating_add(1));
+        for i in 0..items.len() {
+            for j in (i + 1)..items.len() {
+                if items[i].2 == items[j].2 {
+                    continue;
+                }
+                let sim = cosine_sq8(&items[i].1, &items[j].1);
+                if sim < min_sim {
+                    continue;
+                }
+                #[allow(clippy::cast_possible_truncation)]
+                let sim_q = (sim * 10_000.0).round() as i32;
+                push_top_k(&mut heap, limit, TopKPair { sim_q, i, j });
+            }
+        }
+        let mut clusters: Vec<CloneCluster> = heap
+            .into_iter()
+            .map(|p| {
+                #[allow(clippy::cast_precision_loss)]
+                let similarity = (p.sim_q as f32) / 10_000.0;
+                CloneCluster {
+                    kind: "type3".to_string(),
+                    similarity,
+                    signature: format!("cos:{similarity:.4}"),
+                    members: vec![items[p.i].0.clone(), items[p.j].0.clone()],
+                    scanned_functions: items.len(),
+                    total_functions: items.len(),
+                    truncated: false,
+                }
+            })
+            .collect();
+        clusters.sort_by(|a, b| {
+            b.similarity
+                .total_cmp(&a.similarity)
+                .then_with(|| a.members.cmp(&b.members))
+        });
+        clusters
+    }
+
+    fn make_vec(seed: i8, bump_idx: usize, bump_val: i8) -> [i8; HYPERVEC_DIM] {
+        let mut v = [seed; HYPERVEC_DIM];
+        v[bump_idx % HYPERVEC_DIM] = bump_val;
+        v
+    }
+
+    #[test]
+    fn duplicate_vector_corpus_matches_exhaustive_reference_and_preserves_identities() {
+        let v_dup_a = make_vec(40, 0, 120);
+        let v_dup_b = make_vec(40, 1, 110);
+        let items = vec![
+            ("fn:a.prpl::f1".to_string(), v_dup_a, "t2_1".to_string()),
+            ("fn:a.prpl::f2".to_string(), v_dup_a, "t2_2".to_string()),
+            ("fn:a.prpl::f3".to_string(), v_dup_a, "t2_2".to_string()),
+            ("fn:b.prpl::g1".to_string(), v_dup_b, "t2_3".to_string()),
+            ("fn:b.prpl::g2".to_string(), v_dup_b, "t2_4".to_string()),
+        ];
+        let (unique, got) = select_top_type3_pairs(&items, 0.5, 20, items.len());
+        let expected = reference_all_pairs(&items, 0.5, 20);
+        assert_eq!(unique, 2);
+        assert_eq!(got, expected);
+        // Verify distinct identities sharing v_dup_a (f1 vs f2, f1 vs f3) were both preserved.
+        assert!(
+            got.iter()
+                .any(|c| c.members == vec!["fn:a.prpl::f1", "fn:a.prpl::f2"])
+        );
+        assert!(
+            got.iter()
+                .any(|c| c.members == vec!["fn:a.prpl::f1", "fn:a.prpl::f3"])
+        );
+        // Same body_t2_hash (f2 vs f3) must still be filtered out.
+        assert!(
+            !got.iter()
+                .any(|c| c.members == vec!["fn:a.prpl::f2", "fn:a.prpl::f3"])
+        );
+    }
+
+    #[test]
+    fn unique_vector_corpus_matches_exhaustive_reference() {
+        let items: Vec<(String, [i8; HYPERVEC_DIM], String)> = (0..10)
+            .map(|k| {
+                let mut v = [20i8; HYPERVEC_DIM];
+                v[k] = 120;
+                v[(k + 1) % HYPERVEC_DIM] = 90;
+                (format!("fn:u.prpl::f{k:02}"), v, format!("t2_{k}"))
+            })
+            .collect();
+        let (unique, got) = select_top_type3_pairs(&items, 0.4, 12, items.len());
+        let expected = reference_all_pairs(&items, 0.4, 12);
+        assert_eq!(unique, 10);
+        assert_eq!(got, expected);
+    }
 }

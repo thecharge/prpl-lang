@@ -2,6 +2,7 @@
 //!
 //! Reuses `prpl_stdlib::iso::uuid_v7` and works identically on native targets and `wasm32-unknown-unknown`.
 
+pub mod evidence;
 pub mod graph;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod hypervec_analysis;
@@ -9,6 +10,8 @@ pub mod hypervec_analysis;
 pub mod loop_leak;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mutate_engine;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod packed_csr;
 pub mod pipeline;
 pub mod red_green;
 #[cfg(not(target_arch = "wasm32"))]
