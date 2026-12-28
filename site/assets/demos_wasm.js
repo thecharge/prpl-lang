@@ -37,7 +37,7 @@ const META = {
     args: ["8", "12", "2"],
   },
   x_algorithm: {
-    desc: "22-head candidate scoring waterfall & top-50 diversity ranking (14.2x vs Rust).",
+    desc: "22-head candidate scoring waterfall & top-50 diversity ranking (2.4x 1T vs Rust; 2,976 feeds/s at 8T).",
     param: "Diversity",
     src: "examples/x_algorithm/main.prpl",
     args: ["40", "2", "1798440000", "0", "1"],

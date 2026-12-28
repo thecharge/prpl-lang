@@ -46,7 +46,7 @@ HyperVec combines a 3-table **UUIDv7** (time-ordered unique ID) SQLite hypergrap
 | **P2** | **Closed-Loop Guided Fuzzer** | **Proved True** | Ranks unobserved high-risk edges, generates fuzz targets, and ingests `run:fuzz_trace` back into edge weights. | Proof 06 (`unsat`): strictly reduces unobserved high-risk mass; crashes strictly dominate heuristics (`[2.5, 3.5]`). |
 | **P3** | **Temporal Hypergraph & Drift** | **Proved True** | Tracks commit snapshots $H_{t-1} \to H_t$ with exact **HED** (Hypergraph Edit Distance) and per-function SQ8 drift $\Delta_v(t)$. | Proof 07 (`unsat`): proves all four HED metric axioms and exact bounded drift $\Delta_v \in [0, 2]$. |
 | **P4** | **Causal Edge-Cut Sensitivity** | **Proved True** | Models refactoring or containment as counterfactual cut $\operatorname{do}(\operatorname{cut}(e))$ and computes blast-radius ratio $\mathcal{S}(e)$. | Proof 08 (`unsat`): proves $\mathcal{S}(e) \in [0, 1]$, subgraph monotonicity, and strict positivity iff $e$ is critical. |
-| **P5** | **$O(1)$ Memory & Performance** | **Verified Live** | Unifies $O(\Delta)$ indexing, $O(1)$ loop scratch-arena rewind (`mem.limit`), zero-copy search, and flat-memory maps. | `350 ms` incremental (`3,191` files); `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `14.2x` feed ranker. |
+| **P5** | **$O(1)$ Memory & Performance** | **Verified Live** | Unifies $O(\Delta)$ indexing, $O(1)$ loop scratch-arena rewind (`mem.limit`), zero-copy search, and flat-memory maps. | `350 ms` incremental (`3,191` files); `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `2.4x` 1T feed ranker. |
 
 ---
 
@@ -282,7 +282,7 @@ Rust crates enforce `unsafe_code = "forbid"`, so memory-safety risk concentrates
 | Loop scratch-arena rewind | $O(1)$ per iteration + `mem.limit` | `290` rewindable, `15` bounded loops | `idx:loop_leak` recursive CTE |
 | Zero-copy packed-list search (8k items) | $O(\log n)$ vs $O(n)$ copy bug | `1.475 ms` (zero buffer copies) | Native benchmark suite |
 | Flat-memory `map.set` (100k updates) | $O(1)$ amortized, flat RSS | `5.425 ms` (zero leak growth) | Native benchmark suite |
-| X Algorithm feed ranker | Zero-GC arena throughput | `14.2x` speedup (`2,976 feeds/s`, `40.1 MiB` RSS) | Live polyglot benchmark |
+| X Algorithm feed ranker | Zero-GC arena throughput | `2.4x` 1T-vs-1T (`508` vs `210 feeds/s`; `2,976` at 8T, `40.1 MiB` RSS) | Live polyglot benchmark |
 
 <!-- CHART:perf_o1_memory -->
 
@@ -369,7 +369,7 @@ HyperVec is not a future proposal. It is implemented, integrated, and verified i
 | `crates/prpl-query/src/repo_index/metrics.rs` | Multi-language metrics, `idx:mut_site`, `idx:branch` cold edges, and `fn_struct_v1` vectors. | `16,263` functions and `42,227` mutation sites. |
 | `crates/prpl-query/src/repo_index/walker.rs` | $O(\Delta)$ file walker, `Cargo.lock` `idx:ext_dep`, and C11 `idx:c11_sink` extraction. | `350 ms` (`3,191` files, `3,151` skipped); `430` C11 sinks. |
 | `crates/prpl-cli/src/commands_graph.rs` | Live CLI: `prpl graph clones`, `supply-chain`, `triage`, diffusion ranking, and edge-cut queries. | Fail-closed `[2.5, 3.5]` faults dominate `[1.0, 2.0]` alerts. |
-| `crates/prpl-backend-c11/c_src/` | $O(1)$ scratch-arena rewind, `mem.limit`, zero-copy packed search, and flat-memory `map.set`. | `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `14.2x` ranker. |
+| `crates/prpl-backend-c11/c_src/` | $O(1)$ scratch-arena rewind, `mem.limit`, zero-copy packed search, and flat-memory `map.set`. | `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `2.4x` 1T ranker. |
 | `formal/smt/01..08*.smt2` + `scripts/verify_formal.sh` | Automated Z3 5.4.1 verification gate for all eight HyperVec theorems and counterexample. | `8/8` proofs pass (`7 unsat`, `1 sat`) in `0.08 s`. |
 
 ### 9.2 Explicit Non-Goals (Rejected by Formal Proof)

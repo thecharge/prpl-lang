@@ -317,7 +317,7 @@ def alpha6_story_suites(root: Path) -> list[dict]:
             "id": "x_algorithm",
             "kicker": "Suite 16 · X Algorithm Feed Ranker (1M Posts vs xai-org/x-algorithm Rust)",
             "title": "PRPL 22-Head Feed Ranker (1T & cap 8) vs xai-org/x-algorithm Rust",
-            "summary": "Clean-room port of xai-org/x-algorithm (303c941, Apache-2.0): bit-exact golden checksum, 14.2× throughput (8T) / 2.4× (1T), and 6.3× less RAM.",
+            "summary": "Clean-room port of xai-org/x-algorithm (303c941, Apache-2.0): bit-exact golden checksum, 2.4× faster 1T-vs-1T (508 vs 210 feeds/s), 2,976 feeds/s on 8T PRPL, and 6.3× less RAM.",
             "winLabel": "Clear advantage",
             "winValue": f"{xa['speedup_8t_vs_rust']}× throughput",
             "winSub": f"{pr['feeds_per_sec_8t']:,} feeds/s (8T) · {pr['feeds_per_sec_1t']:,} (1T) vs {rs['feeds_per_sec']} (Rust) · {pr_mib} vs {rs_mib} MiB · checksum {xa['workload']['golden_checksum']}",

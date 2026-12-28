@@ -43,7 +43,7 @@ DEMOS = [
     (
         "x_algorithm",
         "6 · X Algorithm Ranker",
-        "22-head candidate scoring waterfall & top-50 diversity ranking (14.2x vs Rust).",
+        "22-head candidate scoring waterfall & top-50 diversity ranking (2.4x 1T vs Rust; 2,976 feeds/s at 8T).",
         "Diversity",
         "examples/x_algorithm/main.prpl",
     ),

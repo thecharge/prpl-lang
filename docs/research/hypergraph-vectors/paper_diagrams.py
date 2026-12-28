@@ -408,7 +408,7 @@ def svg_perf_o1_memory_chart() -> str:
         parts.append(f'<rect x="{x0}" y="{by}" width="{bw:.1f}" height="21" rx="4" fill="{color}"/>')
         parts.append(f'<text x="{x0+bw+8:.1f}" y="{by+14.5}" font-size="9.5" font-weight="700" fill="{color}">{html.escape(tag)}</text>')
     parts.append(f'<line x1="{x0}" y1="50" x2="{x0}" y2="188" stroke="#475569" stroke-width="1.2"/>')
-    parts.append(_box(24, 198, 336, 52, "X Algorithm Feed Ranker (Native PRPL)", "14.2x speedup | 2,976 feeds/s | 40.1 MiB RSS", "#f0fdfa", "#0f766e", "#115e59"))
+    parts.append(_box(24, 198, 336, 52, "X Algorithm Feed Ranker (Native PRPL)", "2.4x 1T-vs-1T (508/s) | 2,976/s @ 8T | 40.1 MiB", "#f0fdfa", "#0f766e", "#115e59"))
     parts.append(_box(380, 198, 336, 52, "O(1) Loop Scratch-Arena & mem.limit", "290 rewindable loops verified by idx:loop_leak CTE", "#eff6ff", "#1d4ed8", "#1e3a8a"))
     parts.append("</svg>")
     return _wrap_figure("\n".join(parts), "Chart 4: Measured prpl-lang latency, throughput, and O(1) predictable-memory guarantees.", "chart-card")
