@@ -13,9 +13,7 @@ use crate::commands_core::{
     resolve_effective_level,
 };
 use prpl_backend::BackendAdapter;
-use prpl_backend_c11::{
-    BuildOptions, C11Backend, build_rootless_container_bundle_with_caps, compile_c11_to_binary,
-};
+use prpl_backend_c11::{BuildOptions, C11Backend, compile_c11_to_binary};
 use prpl_backend_llvm::{LlvmOptConfig, WasiCapabilities, WasmTarget, compile_wasm_via_llvm};
 use prpl_check::{check_program, parse_budget_bytes};
 use prpl_diag::cli_message;
@@ -24,40 +22,6 @@ use prpl_pkg::load_manifest;
 use prpl_vm::{VmConfig, run_bundle_to};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-fn build_container_target(
-    pir: &PirModule,
-    path: &Path,
-    work_dir: &Path,
-    args: &[String],
-    out_path: Option<PathBuf>,
-) -> u8 {
-    let dir = out_path.unwrap_or_else(|| path.with_extension("oci"));
-    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("app");
-    let manifest_opt = load_manifest(work_dir).ok();
-    let allow_net = args.iter().any(|a| a == "--allow-net")
-        || manifest_opt
-            .as_ref()
-            .is_some_and(|m| m.capabilities.net || m.capabilities.stage);
-    let allow_fs_write = args.iter().any(|a| a == "--allow-fs-write")
-        || manifest_opt
-            .as_ref()
-            .is_some_and(|m| m.capabilities.fs == "write");
-    match build_rootless_container_bundle_with_caps(pir, name, &dir, allow_net, allow_fs_write) {
-        Ok(rep) => {
-            println!(
-                "Built rootless MIT OCI bundle in {} (sha256={})",
-                rep.bundle_dir.display(),
-                &rep.binary_sha256[..12]
-            );
-            0
-        }
-        Err(e) => {
-            eprintln!("{e}");
-            3
-        }
-    }
-}
 
 fn build_dependency_cache(args: &[String], work_dir: &Path) -> Result<Option<PathBuf>, u8> {
     check_engine_flag(args, work_dir, compiler_flag(args, "--vm"))?;
@@ -125,6 +89,7 @@ fn prepare_native_build(
     cache: Option<&Path>,
     args: &[String],
     file: &str,
+    pco_path: Option<&Path>,
 ) -> Result<(prpl_syntax::Program, PirModule), u8> {
     let (prog, memory) = crate::package_check::check_package_with_cache(path, level, true, cache)
         .and_then(crate::package_check::CheckedPackage::into_vm)
@@ -141,10 +106,15 @@ fn prepare_native_build(
     };
     let mut pir = lower_native(input, file, !compiler_flag(args, "--no-optimize"))?;
     policy::bind_memory(&mut pir, memory, path, args);
+    if let Some(pco_path) = pco_path {
+        crate::commands_build_shared::write_pco_receipt(&pir, pco_path)?;
+    }
     Ok((prog, pir))
 }
 
-pub(crate) fn cmd_build(args: &[String]) -> u8 {
+pub(crate) fn cmd_build(raw_args: &[String]) -> u8 {
+    let (emit_pco, filtered_args) = crate::commands_build_shared::extract_emit_pco(raw_args);
+    let args = filtered_args.as_slice();
     let emit_c = args.iter().any(|a| a == "--emit-c");
     let profile = find_flag_value(args, "--profile");
     let target = find_flag_value(args, "--target");
@@ -154,44 +124,35 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         return 3;
     };
     let path = Path::new(file);
-    let work_dir = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let cache = match build_dependency_cache(args, work_dir) {
-        Ok(cache) => cache,
-        Err(code) => return code,
+    let work_dir = crate::commands_build_shared::work_dir_for(path);
+    let Ok(cache) = build_dependency_cache(args, work_dir) else {
+        return 3;
     };
     let level = resolve_effective_level(args, work_dir);
     let mut dummy = Vec::new();
     let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
     let (otel_mode, otel_out) = resolve_otel_settings(args, &cluster, work_dir);
     let mut tracer = prpl_pir::PassTracer::default();
+    let pco_ref = emit_pco.as_deref();
     let (prog, pir) = match tracer.trace("parse_check_lower", || {
-        prepare_native_build(path, level, cache.as_deref(), args, file)
+        prepare_native_build(path, level, cache.as_deref(), args, file, pco_ref)
     }) {
         Ok(pair) => pair,
         Err(code) => return code,
     };
     if let Some(triple) = target {
-        if let Some(native_target) = prpl_backend_c11::CrossTarget::parse_native_target(triple) {
-            let status = build_native_cross_target(
-                &pir,
-                path,
-                work_dir,
-                args,
-                native_target,
-                out_path,
-                &mut tracer,
-            );
-            flush_build_otel_spans(&tracer, &otel_mode, otel_out.as_deref());
-            crate::commands_build_shared::flush_build_hypergraph(&tracer, file, args);
-            return status;
-        }
-        if let Err(code) = check_wasm_cli_gate(&prog, path, triple) {
-            return code;
-        }
-        return build_wasm_target(&pir, path, triple, args, out_path);
+        return dispatch_target_triple(
+            &prog,
+            &pir,
+            path,
+            work_dir,
+            triple,
+            args,
+            file,
+            out_path,
+            &mut tracer,
+            (&otel_mode, otel_out.as_deref()),
+        );
     }
     let start = std::time::Instant::now();
     if let Some(code) =
@@ -209,7 +170,9 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         return build_embedded_profile(&pir, path, args, emit_c, out_path);
     }
     if args.iter().any(|a| a == "--container") {
-        return build_container_target(&pir, path, work_dir, args, out_path);
+        return crate::commands_build_shared::build_container_target(
+            &pir, path, work_dir, args, out_path,
+        );
     }
     let status = finish_c11_build(
         &pir,
@@ -224,6 +187,35 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     );
     crate::commands_build_shared::flush_build_hypergraph(&tracer, file, args);
     status
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dispatch_target_triple(
+    prog: &prpl_syntax::Program,
+    pir: &PirModule,
+    path: &Path,
+    work_dir: &Path,
+    triple: &str,
+    args: &[String],
+    file: &str,
+    out_path: Option<PathBuf>,
+    tracer: &mut prpl_pir::PassTracer,
+    (otel_mode, otel_out): (&str, Option<&Path>),
+) -> u8 {
+    if let Some(native_target) = prpl_backend_c11::CrossTarget::parse_native_target(triple) {
+        let status =
+            build_native_cross_target(pir, path, work_dir, args, native_target, out_path, tracer);
+        flush_build_otel_spans(tracer, otel_mode, otel_out);
+        crate::commands_build_shared::flush_build_hypergraph(tracer, file, args);
+        return status;
+    }
+    if let Err(code) = check_wasm_cli_gate(prog, path, triple) {
+        return code;
+    }
+    if llvm::selection(args, work_dir).resolve() == "wasm-lite" {
+        return build_wasm_lite_target(pir, path, out_path);
+    }
+    build_wasm_target(pir, path, triple, args, out_path)
 }
 
 fn dispatch_non_c11_backend(
@@ -262,13 +254,7 @@ fn dispatch_non_c11_backend(
             if let Err(code) = check_wasm_cli_gate(prog, path, "wasm32-wasip1") {
                 return Some(code);
             }
-            Some(build_wasm_target(
-                pir,
-                path,
-                "wasm32-wasip1",
-                args,
-                out_path,
-            ))
+            Some(build_wasm_lite_target(pir, path, out_path))
         }
         other => {
             eprintln!(cli_message!(unsupported_backend), other);
@@ -556,6 +542,29 @@ fn check_wasm_cli_gate(
         return Err(3);
     }
     Ok(())
+}
+
+fn build_wasm_lite_target(pir: &PirModule, path: &Path, out_path: Option<PathBuf>) -> u8 {
+    let out_wasm = out_path.unwrap_or_else(|| path.with_extension("wasm"));
+    let bytes = match prpl_backend_wasm_lite::emit_wasm_bytes(pir) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!(cli_message!(backend_error), e);
+            return 3;
+        }
+    };
+    if let Err(e) = std::fs::write(&out_wasm, &bytes) {
+        eprintln!(cli_message!(cannot_write), out_wasm.display(), e);
+        return 3;
+    }
+    let sha = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&bytes));
+    println!(
+        "Built {} ({} bytes, backend=wasm-lite, sha256={})",
+        out_wasm.display(),
+        bytes.len(),
+        &sha[..12]
+    );
+    0
 }
 
 fn build_wasm_target(

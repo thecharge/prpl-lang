@@ -10,12 +10,13 @@ use prpl_constants::graph::{
 };
 use prpl_diag::cli_message;
 use prpl_query::hypervec_analysis::{
-    FuzzTraceRecord, compute_cut_impact, compute_temporal_drift, ingest_fuzz_trace, propagate_risk,
-    rank_fuzz_targets, record_snapshot_with_options,
+    FuzzTraceRecord, compute_cut_impact, compute_temporal_drift, diff_symbol_facets,
+    ingest_fuzz_trace, propagate_risk, rank_fuzz_targets, record_snapshot_with_options,
 };
 use prpl_query::mutate_engine::{resolve_base_rev, run_bundled_mutations_with_options};
+use prpl_query::packed_csr::verify_csr_parity;
 use prpl_query::release_plan::compute_release_plan;
-use prpl_query::repo_index::{index_repo, run_quality_gates};
+use prpl_query::repo_index::{IndexOptions, index_repo_with_options, run_quality_gates};
 use prpl_query::{SqliteHyperGraph, current_exe_sha256, default_repo_hypergraph_path};
 use std::path::{Path, PathBuf};
 
@@ -32,6 +33,8 @@ struct GraphOpts {
     prioritize: bool,
     force: bool,
     json: bool,
+    include_dirs: Vec<String>,
+    exclude_dirs: Vec<String>,
     positional: Vec<String>,
 }
 
@@ -67,6 +70,8 @@ fn dispatch_graph_sub(sub: &str, root: &Path, opts: &GraphOpts) -> u8 {
         "cache-record" => run_cache_record(opts),
         "gc" => run_gc(opts),
         "status" => run_status(opts),
+        "verify-csr" => run_verify_csr(opts),
+        "diff-facets" => run_diff_facets(root, opts),
         other => {
             eprintln!(cli_message!(graph_unknown), other);
             EXIT_COMPILE
@@ -105,6 +110,8 @@ fn parse_opts(root: &Path, args: &[String]) -> Result<GraphOpts, String> {
         prioritize: false,
         force: false,
         json: false,
+        include_dirs: Vec::new(),
+        exclude_dirs: Vec::new(),
         positional: Vec::new(),
     };
     let mut i = 0;
@@ -127,63 +134,97 @@ fn parse_bounded_f32(flag: &str, raw: Option<&String>, lo: f32, hi: f32) -> Resu
     Ok(parsed)
 }
 
+fn require_flag_value<'a>(flag: &str, raw: Option<&'a String>) -> Result<&'a String, String> {
+    match raw {
+        Some(v) if !v.starts_with("--") => Ok(v),
+        _ => Err(format!(cli_message!(graph_flag_value_missing), flag)),
+    }
+}
+
 fn apply_opt(opts: &mut GraphOpts, args: &[String], i: usize) -> Result<usize, String> {
+    let flag = args[i].as_str();
     let next = args.get(i + 1);
-    let step = match (args[i].as_str(), next) {
-        ("--db", Some(v)) => {
-            opts.db_path = PathBuf::from(v);
+    if let Some(step) = apply_scalar_opt(opts, flag, next)? {
+        return Ok(step);
+    }
+    if let Some(step) = apply_list_or_toggle_opt(opts, flag, next)? {
+        return Ok(step);
+    }
+    if flag.starts_with("--") {
+        return Err(format!(cli_message!(graph_unknown_flag), flag));
+    }
+    opts.positional.push(flag.to_string());
+    Ok(1)
+}
+
+fn apply_scalar_opt(
+    opts: &mut GraphOpts,
+    flag: &str,
+    next: Option<&String>,
+) -> Result<Option<usize>, String> {
+    match flag {
+        "--min-sim" => {
+            opts.min_sim = parse_bounded_f32(flag, next, -1.0, 1.0)?;
+            return Ok(Some(2));
+        }
+        "--alpha" => {
+            opts.alpha = parse_bounded_f32(flag, next, 0.0, 1.0)?;
+            return Ok(Some(2));
+        }
+        "--db" | "--base" | "--jobs" | "--min-score" | "--steps" | "--kind" | "--limit" => {
+            let v = require_flag_value(flag, next)?;
+            apply_str_or_num_opt(opts, flag, v);
+            return Ok(Some(2));
+        }
+        _ => {}
+    }
+    Ok(None)
+}
+
+fn apply_str_or_num_opt(opts: &mut GraphOpts, flag: &str, v: &str) {
+    match flag {
+        "--db" => opts.db_path = PathBuf::from(v),
+        "--base" => opts.base_rev = Some(v.to_string()),
+        "--jobs" => opts.jobs = v.parse().unwrap_or(opts.jobs),
+        "--min-score" => opts.min_score = v.parse().unwrap_or(opts.min_score),
+        "--steps" => opts.steps = v.parse().unwrap_or(opts.steps),
+        "--kind" => opts.clone_kind = v.to_string(),
+        "--limit" => opts.limit = v.parse().unwrap_or(opts.limit),
+        _ => {}
+    }
+}
+
+fn apply_list_or_toggle_opt(
+    opts: &mut GraphOpts,
+    flag: &str,
+    next: Option<&String>,
+) -> Result<Option<usize>, String> {
+    let step = match flag {
+        "--include" => {
+            opts.include_dirs
+                .push(require_flag_value(flag, next)?.clone());
             2
         }
-        ("--base", Some(v)) => {
-            opts.base_rev = Some(v.clone());
+        "--exclude" => {
+            opts.exclude_dirs
+                .push(require_flag_value(flag, next)?.clone());
             2
         }
-        ("--jobs", Some(v)) => {
-            opts.jobs = v.parse().unwrap_or(opts.jobs);
-            2
-        }
-        ("--min-score", Some(v)) => {
-            opts.min_score = v.parse().unwrap_or(opts.min_score);
-            2
-        }
-        ("--min-sim", raw) => {
-            opts.min_sim = parse_bounded_f32("--min-sim", raw, -1.0, 1.0)?;
-            2
-        }
-        ("--alpha", raw) => {
-            opts.alpha = parse_bounded_f32("--alpha", raw, 0.0, 1.0)?;
-            2
-        }
-        ("--steps", Some(v)) => {
-            opts.steps = v.parse().unwrap_or(opts.steps);
-            2
-        }
-        ("--kind", Some(v)) => {
-            opts.clone_kind.clone_from(v);
-            2
-        }
-        ("--limit", Some(v)) => {
-            opts.limit = v.parse().unwrap_or(opts.limit);
-            2
-        }
-        ("--prioritize", _) => {
+        "--prioritize" => {
             opts.prioritize = true;
             1
         }
-        ("--force", _) => {
+        "--force" => {
             opts.force = true;
             1
         }
-        ("--json", _) => {
+        "--json" => {
             opts.json = true;
             1
         }
-        (other, _) => {
-            opts.positional.push(other.to_string());
-            1
-        }
+        _ => return Ok(None),
     };
-    Ok(step)
+    Ok(Some(step))
 }
 
 fn open_store(db_path: &Path) -> Option<SqliteHyperGraph> {
@@ -200,7 +241,11 @@ fn run_index(root: &Path, opts: &GraphOpts) -> u8 {
     let Some(mut store) = open_store(&opts.db_path) else {
         return EXIT_INTERNAL;
     };
-    match index_repo(&mut store, root) {
+    let idx_opts = IndexOptions {
+        include_dirs: opts.include_dirs.clone(),
+        exclude_dirs: opts.exclude_dirs.clone(),
+    };
+    match index_repo_with_options(&mut store, root, &idx_opts) {
         Ok(summary) => {
             if opts.json {
                 println!(
@@ -234,10 +279,16 @@ fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
     match run_quality_gates(&store, root, compiler) {
         Ok(report) => {
             if opts.json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&report).unwrap_or_default()
-                );
+                let mut val = serde_json::to_value(&report).unwrap_or_default();
+                if let Some(obj) = val.as_object_mut() {
+                    obj.insert(
+                        "evidence".to_string(),
+                        serde_json::Value::String(
+                            if report.passed { "PROVED" } else { "FAILED" }.to_string(),
+                        ),
+                    );
+                }
+                println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
             } else {
                 println!(
                     cli_message!(graph_gates_summary),
@@ -801,6 +852,65 @@ fn run_release_plan(root: &Path, opts: &GraphOpts) -> u8 {
         }
         Err(err) => {
             eprintln!(cli_message!(graph_failed), "release-plan", err);
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_verify_csr(opts: &GraphOpts) -> u8 {
+    let Some(store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    match verify_csr_parity(&store) {
+        Ok(rep) => {
+            if opts.json {
+                println!("{}", serde_json::to_string_pretty(&rep).unwrap_or_default());
+            } else {
+                println!(
+                    cli_message!(graph_verify_csr_summary),
+                    rep.passed,
+                    rep.nodes,
+                    rep.edges,
+                    rep.incidence,
+                    rep.payload_bytes,
+                    rep.total_bytes,
+                    rep.topology_checksum
+                );
+            }
+            if rep.passed { EXIT_OK } else { EXIT_FAIL }
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "verify-csr", err);
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_diff_facets(root: &Path, opts: &GraphOpts) -> u8 {
+    let Some(symbol) = opts.positional.first() else {
+        eprintln!(cli_message!(graph_usage));
+        return EXIT_COMPILE;
+    };
+    let Some(store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    match diff_symbol_facets(&store, root, symbol) {
+        Ok(rep) => {
+            if opts.json {
+                println!("{}", serde_json::to_string_pretty(&rep).unwrap_or_default());
+            } else {
+                let names: Vec<&str> = rep.changed_facets.iter().map(|f| f.as_str()).collect();
+                println!(
+                    cli_message!(graph_diff_facets_summary),
+                    rep.symbol,
+                    rep.has_baseline,
+                    names.join(",")
+                );
+            }
+            EXIT_OK
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "diff-facets", err);
             EXIT_FAIL
         }
     }

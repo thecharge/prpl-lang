@@ -11,13 +11,22 @@ pub use gates::{collect_heuristic_fn_advisories, run_quality_gates};
 
 use crate::graph::HyperGraph;
 use crate::red_green::QueryDb;
-use crate::sqlite_store::SqliteHyperGraph;
+use crate::sqlite_store::{LangParserCoverage, SqliteHyperGraph};
 use crate::vector_embed::NodeVectorRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 use std::time::Instant;
+
+/// Custom directory include/exclude options for `prpl graph index` (`Task 4.6`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IndexOptions {
+    /// Optional explicit repo-relative roots to index (replaces default allowlist when non-empty).
+    pub include_dirs: Vec<String>,
+    /// Optional repo-relative directories or directory names to exclude from indexing.
+    pub exclude_dirs: Vec<String>,
+}
 
 /// Summary of an incremental repository index pass.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -32,6 +41,8 @@ pub struct IndexSummary {
     pub unloaded: usize,
     /// Elapsed wall time in milliseconds.
     pub elapsed_ms: u64,
+    /// Per-language parser coverage and failure counts (`Task 4.7`).
+    pub parser_coverage: BTreeMap<String, LangParserCoverage>,
 }
 
 /// One quality gate finding reported by `run_quality_gates`.
@@ -76,9 +87,18 @@ struct IndexPass<'a> {
 
 /// Incrementally index the repository into `store`, unloading deleted/changed files.
 pub fn index_repo(store: &mut SqliteHyperGraph, root: &Path) -> io::Result<IndexSummary> {
+    index_repo_with_options(store, root, &IndexOptions::default())
+}
+
+/// Incrementally index the repository into `store` with custom `--include`/`--exclude` roots (`Task 4.6`).
+pub fn index_repo_with_options(
+    store: &mut SqliteHyperGraph,
+    root: &Path,
+    opts: &IndexOptions,
+) -> io::Result<IndexSummary> {
     let start = Instant::now();
     let existing = store.indexed_file_shas().map_err(err_io)?;
-    let disk_files = walker::collect_repo_files(root)?;
+    let disk_files = walker::collect_repo_files(root, opts)?;
     let mut pass = IndexPass {
         store,
         root,
@@ -107,6 +127,7 @@ pub fn index_repo(store: &mut SqliteHyperGraph, root: &Path) -> io::Result<Index
         pass.store.flush_vectors(&pass.vectors)?;
     }
 
+    pass.summary.parser_coverage = pass.store.parser_coverage().map_err(err_io)?;
     pass.summary.elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     Ok(pass.summary)
 }

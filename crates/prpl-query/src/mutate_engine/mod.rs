@@ -5,9 +5,15 @@
 //! changed crates and tracks every mutant and crate closure directly in `SQLite`.
 
 mod discover;
+pub mod incremental;
 mod report;
 mod runner;
 
 pub use discover::resolve_base_rev;
+pub use incremental::{
+    CoverageSelection, FunctionMutantCacheKey, MutantExecOutcome, MutantVerdict,
+    SchemataCampaignReport, SchemataMutant, order_mutants_fail_fast, run_schemata_campaign,
+    select_covering_tests,
+};
 pub use report::{CrateMutationResult, MutationCampaignReport, parse_mutastic_report};
 pub use runner::{run_bundled_mutations, run_bundled_mutations_with_options};

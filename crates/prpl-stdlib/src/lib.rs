@@ -46,6 +46,7 @@ pub use catalog::{
     CANONICAL_DECORATORS, DecoratorSpec, StdMemberSpec, TypeMemberSpec, core_type_members,
     std_module_has_member, std_module_members,
 };
+pub use catalog_types::GRAPH_NAMES;
 pub use effect_modules::{
     MemBoundary, MvccBoard, ProbeCounter, STD_MODULES, StdModuleSpec, check_module_target_support,
     lookup_std_module, parse_mem_size_str, parse_mem_unit_multiplier, safe_path,

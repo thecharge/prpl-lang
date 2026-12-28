@@ -1,0 +1,10 @@
+fn check_dot(a: float[], b: float[]): float {
+    assert(a.len == b.len, `E_DIM_MISMATCH`)
+    let mut s = 0.0
+    for i in 0..a.len {
+        s += a[i] * b[i]
+    }
+    return s
+}
+
+print(check_dot([1.0, 2.0, 3.0], [1.0, 2.0]))

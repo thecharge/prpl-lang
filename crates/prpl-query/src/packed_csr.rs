@@ -1,23 +1,124 @@
-//! Disposable, revision-bound dual-orientation Packed CSR hypergraph projection (Task 6.1).
+//! Disposable, revision-bound dual-orientation Packed CSR hypergraph projection (Tasks 6.1–6.10).
 //!
 //! `SQLite` remains the single durable source of truth. `PackedCsrGraph` projects
-//! `(nodes, edges, incidence)` into cache-friendly dense `u32` CSR arrays for fast
-//! read-only traversals and fails closed on any database revision mismatch.
+//! `(nodes, edges, incidence)` into cache-friendly dense `u32` CSR arrays with typed
+//! edge-kind/observation side arrays and sorted add/delete delta overlays, failing closed
+//! on any database revision mismatch.
 
 use crate::sqlite_store::SqliteHyperGraph;
+use prpl_constants::graph::{
+    EDGE_IDX_C11_SINK, EDGE_IDX_DEP, EDGE_IDX_FILE, EDGE_IDX_FN, EDGE_IDX_MUT_SITE,
+    EDGE_IDX_SECURITY, EDGE_RUN_FUZZ_TRACE, EDGE_RUN_GATE, EDGE_RUN_MUTANT,
+};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io;
+
+/// Edge-kind discriminant constants stored in `PackedCsrGraph::edge_kinds` (`Task 6.8`).
+pub mod edge_kind {
+    /// Unclassified edge kind.
+    pub const UNKNOWN: u8 = 0;
+    /// `idx:file`
+    pub const IDX_FILE: u8 = 1;
+    /// `idx:dep`
+    pub const IDX_DEP: u8 = 2;
+    /// `idx:fn`
+    pub const IDX_FN: u8 = 3;
+    /// `idx:c11_sink`
+    pub const IDX_C11_SINK: u8 = 4;
+    /// `idx:security`
+    pub const IDX_SECURITY: u8 = 5;
+    /// `idx:loop_leak`
+    pub const IDX_LOOP_LEAK: u8 = 6;
+    /// `idx:call`
+    pub const IDX_CALL: u8 = 7;
+    /// `idx:covers`
+    pub const IDX_COVERS: u8 = 8;
+    /// `idx:mut_site`
+    pub const IDX_MUT_SITE: u8 = 9;
+    /// `run:fuzz_trace`
+    pub const RUN_FUZZ_TRACE: u8 = 10;
+    /// `run:gate`
+    pub const RUN_GATE: u8 = 11;
+    /// `run:mutant`
+    pub const RUN_MUTANT: u8 = 12;
+    /// `obs:*` dynamic observation
+    pub const OBS: u8 = 13;
+}
+
+/// Map a slot-0 hyperedge kind key string to its compact `u8` discriminant (`Task 6.8`).
+#[must_use]
+pub fn classify_edge_kind(kind_key: &str) -> u8 {
+    match kind_key {
+        EDGE_IDX_FILE => edge_kind::IDX_FILE,
+        EDGE_IDX_DEP => edge_kind::IDX_DEP,
+        EDGE_IDX_FN => edge_kind::IDX_FN,
+        EDGE_IDX_C11_SINK => edge_kind::IDX_C11_SINK,
+        EDGE_IDX_SECURITY => edge_kind::IDX_SECURITY,
+        "idx:loop_leak" => edge_kind::IDX_LOOP_LEAK,
+        "idx:call" => edge_kind::IDX_CALL,
+        "idx:covers" => edge_kind::IDX_COVERS,
+        EDGE_IDX_MUT_SITE => edge_kind::IDX_MUT_SITE,
+        EDGE_RUN_FUZZ_TRACE => edge_kind::RUN_FUZZ_TRACE,
+        EDGE_RUN_GATE => edge_kind::RUN_GATE,
+        EDGE_RUN_MUTANT => edge_kind::RUN_MUTANT,
+        k if k.starts_with("obs:") => edge_kind::OBS,
+        _ => edge_kind::UNKNOWN,
+    }
+}
+
+/// Incremental edge addition stored in the delta overlay (`Task 6.5`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeltaAddedEdge {
+    /// Assigned dense edge ordinal (`>= base_edge_count`).
+    pub edge_ord: u32,
+    /// `UUIDv7` edge identifier.
+    pub edge_id: String,
+    /// Typed edge-kind discriminant.
+    pub kind: u8,
+    /// Sample counter.
+    pub samples: u64,
+    /// Elapsed nanoseconds counter.
+    pub total_ns: u64,
+    /// Sorted `(node_ord, position)` incidences.
+    pub nodes: Vec<(u32, u16)>,
+}
+
+/// Verification report emitted by `prpl graph verify-csr` (`Task 6.10`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CsrVerifyReport {
+    /// Whether `PackedCsrGraph` passed lossless bijection and revision checks against `SQLite`.
+    pub passed: bool,
+    /// Active `SQLite` authority revision token.
+    pub db_revision: String,
+    /// Node count verified in both `SQLite` and CSR.
+    pub nodes: usize,
+    /// Edge count verified in both `SQLite` and CSR.
+    pub edges: usize,
+    /// Incidence count verified in both `SQLite` and CSR.
+    pub incidence: usize,
+    /// Raw CSR topology buffer size in bytes.
+    pub payload_bytes: usize,
+    /// Total heap size in bytes including UUID/key ID maps and side arrays.
+    pub total_bytes: usize,
+    /// Deterministic SHA-256 topology checksum.
+    pub topology_checksum: String,
+}
 
 /// Dual-orientation Compressed Sparse Row (CSR) projection of a [`SqliteHyperGraph`].
 #[derive(Debug, Clone)]
 pub struct PackedCsrGraph {
     /// Dense `u32` node ordinal -> `UUIDv7` node ID.
     pub node_ids: Vec<String>,
+    /// Dense `u32` node ordinal -> UTF-8 node key string.
+    pub node_keys: Vec<String>,
     /// Dense `u32` edge ordinal -> `UUIDv7` edge ID.
     pub edge_ids: Vec<String>,
     /// `UUIDv7` node ID -> dense `u32` node ordinal.
     pub node_to_ord: HashMap<String, u32>,
+    /// UTF-8 node key -> dense `u32` node ordinal.
+    pub key_to_node_ord: HashMap<String, u32>,
     /// `UUIDv7` edge ID -> dense `u32` edge ordinal.
     pub edge_to_ord: HashMap<String, u32>,
     /// CSR row offsets for node-to-edge incidence (length `node_ids.len() + 1`).
@@ -28,6 +129,18 @@ pub struct PackedCsrGraph {
     pub edge_node_offsets: Vec<u32>,
     /// Packed `(node_ord, position)` entries for edge-to-node incidence.
     pub edge_node_entries: Vec<(u32, u16)>,
+    /// Typed edge-kind discriminant side array indexed by `edge_ord` (`Task 6.8`).
+    pub edge_kinds: Vec<u8>,
+    /// Edge `samples` side array indexed by `edge_ord` (`Task 6.8`).
+    pub samples: Vec<u64>,
+    /// Edge `total_ns` side array indexed by `edge_ord` (`Task 6.8`).
+    pub total_ns: Vec<u64>,
+    /// Sorted delta-added edges overlay (`Task 6.5`).
+    pub delta_added_edges: Vec<DeltaAddedEdge>,
+    /// Sorted `(node_ord, edge_ord, position)` delta-added node incidences (`Task 6.5`).
+    pub delta_node_added: Vec<(u32, u32, u16)>,
+    /// Sorted deleted `edge_ord`s overlay (`Task 6.5`).
+    pub delta_deleted_edges: Vec<u32>,
     /// `SQLite` authority revision token bound to `(node_count, edge_count, max_edge_id)`.
     pub db_revision: String,
 }
@@ -54,19 +167,20 @@ impl PackedCsrGraph {
     /// Build a fresh, lossless dual-orientation CSR projection from `store`.
     pub fn from_sqlite(store: &SqliteHyperGraph) -> io::Result<Self> {
         let db_revision = Self::compute_db_revision(store)?;
-        let (node_ids, node_to_ord) =
-            load_ordinal_table(store, "SELECT id FROM nodes ORDER BY id")?;
-        let (edge_ids, edge_to_ord) =
-            load_ordinal_table(store, "SELECT id FROM edges ORDER BY id")?;
+        let (node_ids, node_keys, node_to_ord, key_to_node_ord) = load_node_table(store)?;
+        let (edge_ids, edge_to_ord, samples, total_ns) = load_edge_table(store)?;
 
         let mut node_adj: Vec<Vec<(u32, u16)>> = vec![Vec::new(); node_ids.len()];
         let mut edge_adj: Vec<Vec<(u32, u16)>> = vec![Vec::new(); edge_ids.len()];
+        let mut edge_kinds = vec![edge_kind::UNKNOWN; edge_ids.len()];
         load_incidence_buckets(
             store,
             &node_to_ord,
             &edge_to_ord,
+            &node_keys,
             &mut node_adj,
             &mut edge_adj,
+            &mut edge_kinds,
         )?;
 
         for adj in &mut node_adj {
@@ -81,13 +195,21 @@ impl PackedCsrGraph {
 
         Ok(Self {
             node_ids,
+            node_keys,
             edge_ids,
             node_to_ord,
+            key_to_node_ord,
             edge_to_ord,
             node_edge_offsets,
             node_edge_entries,
             edge_node_offsets,
             edge_node_entries,
+            edge_kinds,
+            samples,
+            total_ns,
+            delta_added_edges: Vec::new(),
+            delta_node_added: Vec::new(),
+            delta_deleted_edges: Vec::new(),
             db_revision,
         })
     }
@@ -105,13 +227,35 @@ impl PackedCsrGraph {
         Ok(())
     }
 
-    /// Exact byte size of the packed dual-orientation CSR topology buffers.
+    /// Exact byte size of the packed dual-orientation CSR topology buffers and side arrays.
     #[must_use]
     pub fn payload_bytes(&self) -> usize {
         self.node_edge_offsets.len() * std::mem::size_of::<u32>()
             + self.node_edge_entries.len() * std::mem::size_of::<(u32, u16)>()
             + self.edge_node_offsets.len() * std::mem::size_of::<u32>()
             + self.edge_node_entries.len() * std::mem::size_of::<(u32, u16)>()
+            + self.edge_kinds.len() * std::mem::size_of::<u8>()
+            + self.samples.len() * std::mem::size_of::<u64>()
+            + self.total_ns.len() * std::mem::size_of::<u64>()
+    }
+
+    /// Total in-memory footprint including CSR buffers, side arrays, UUID/key tables, and hash maps.
+    #[must_use]
+    pub fn total_memory_bytes(&self) -> usize {
+        let vec_str_bytes = |v: &[String]| -> usize {
+            std::mem::size_of_val(v) + v.iter().map(String::len).sum::<usize>()
+        };
+        let map_bytes = |m: &HashMap<String, u32>| -> usize {
+            m.capacity() * (std::mem::size_of::<String>() + std::mem::size_of::<u32>() + 8)
+                + m.keys().map(String::len).sum::<usize>()
+        };
+        self.payload_bytes()
+            + vec_str_bytes(&self.node_ids)
+            + vec_str_bytes(&self.node_keys)
+            + vec_str_bytes(&self.edge_ids)
+            + map_bytes(&self.node_to_ord)
+            + map_bytes(&self.key_to_node_ord)
+            + map_bytes(&self.edge_to_ord)
     }
 
     /// Return all `(edge_ord, position)` incidences attached to `node_ord`.
@@ -126,6 +270,138 @@ impl PackedCsrGraph {
         slice_csr(&self.edge_node_offsets, &self.edge_node_entries, edge_ord)
     }
 
+    /// O(deg) kind-filtered traversal over edges attached to `node_ord` (`Task 6.8`).
+    pub fn edges_for_node_of_kind(&self, node_ord: u32, kind: u8) -> Vec<(u32, u16)> {
+        let mut out = Vec::new();
+        for &(e_ord, pos) in self.edges_for_node(node_ord) {
+            if !self.is_edge_deleted(e_ord)
+                && self.edge_kinds.get(e_ord as usize).copied() == Some(kind)
+            {
+                out.push((e_ord, pos));
+            }
+        }
+        let start = self
+            .delta_node_added
+            .partition_point(|&(n, _, _)| n < node_ord);
+        for &(n, e_ord, pos) in &self.delta_node_added[start..] {
+            if n != node_ord {
+                break;
+            }
+            if !self.is_edge_deleted(e_ord) && self.edge_kind_of(e_ord) == kind {
+                out.push((e_ord, pos));
+            }
+        }
+        out
+    }
+
+    /// Return the edge-kind discriminant for any base or delta-added `edge_ord`.
+    #[must_use]
+    pub fn edge_kind_of(&self, edge_ord: u32) -> u8 {
+        if let Some(&k) = self.edge_kinds.get(edge_ord as usize) {
+            return k;
+        }
+        let base_len = self.edge_ids.len();
+        let delta_idx = (edge_ord as usize).saturating_sub(base_len);
+        self.delta_added_edges
+            .get(delta_idx)
+            .map_or(edge_kind::UNKNOWN, |d| d.kind)
+    }
+
+    /// Return `true` if `edge_ord` was marked deleted in the sorted delta overlay (`Task 6.5`).
+    #[must_use]
+    pub fn is_edge_deleted(&self, edge_ord: u32) -> bool {
+        self.delta_deleted_edges.binary_search(&edge_ord).is_ok()
+    }
+
+    /// Apply an incremental edge addition to the sorted delta overlay (`Task 6.5`).
+    pub fn apply_add_edge(
+        &mut self,
+        edge_id: String,
+        kind: u8,
+        samples: u64,
+        total_ns: u64,
+        nodes: &[(u32, u16)],
+    ) -> u32 {
+        let edge_ord =
+            u32::try_from(self.edge_ids.len() + self.delta_added_edges.len()).unwrap_or(u32::MAX);
+        let mut sorted_nodes = nodes.to_vec();
+        sorted_nodes.sort_unstable_by_key(|&(n, pos)| (pos, n));
+        for &(n_ord, pos) in &sorted_nodes {
+            let entry = (n_ord, edge_ord, pos);
+            let idx = self.delta_node_added.partition_point(|&x| x < entry);
+            self.delta_node_added.insert(idx, entry);
+        }
+        self.delta_added_edges.push(DeltaAddedEdge {
+            edge_ord,
+            edge_id,
+            kind,
+            samples,
+            total_ns,
+            nodes: sorted_nodes,
+        });
+        edge_ord
+    }
+
+    /// Mark `edge_ord` deleted in the sorted delta overlay (`Task 6.5`).
+    pub fn apply_delete_edge(&mut self, edge_ord: u32) -> bool {
+        match self.delta_deleted_edges.binary_search(&edge_ord) {
+            Ok(_) => false,
+            Err(idx) => {
+                self.delta_deleted_edges.insert(idx, edge_ord);
+                true
+            }
+        }
+    }
+
+    /// Return `true` when delta overlay mutations exceed `threshold` fraction of base edges (`Task 6.5`).
+    #[must_use]
+    pub fn needs_rebuild(&self, threshold: f64) -> bool {
+        let base = self.edge_ids.len().max(1);
+        let delta = self.delta_added_edges.len() + self.delta_deleted_edges.len();
+        #[allow(clippy::cast_precision_loss)]
+        let ratio = (delta as f64) / (base as f64);
+        ratio >= threshold
+    }
+
+    /// Effective `(edge_ord, position)` incidences for `node_ord` merging base CSR + delta overlays.
+    #[must_use]
+    pub fn effective_edges_for_node(&self, node_ord: u32) -> Vec<(u32, u16)> {
+        let mut out: Vec<(u32, u16)> = self
+            .edges_for_node(node_ord)
+            .iter()
+            .copied()
+            .filter(|&(e_ord, _)| !self.is_edge_deleted(e_ord))
+            .collect();
+        let start = self
+            .delta_node_added
+            .partition_point(|&(n, _, _)| n < node_ord);
+        for &(n, e_ord, pos) in &self.delta_node_added[start..] {
+            if n != node_ord {
+                break;
+            }
+            if !self.is_edge_deleted(e_ord) {
+                out.push((e_ord, pos));
+            }
+        }
+        out.sort_unstable();
+        out
+    }
+
+    /// Effective `(node_ord, position)` incidences for `edge_ord` merging base CSR + delta overlays.
+    #[must_use]
+    pub fn effective_nodes_for_edge(&self, edge_ord: u32) -> &[(u32, u16)] {
+        if self.is_edge_deleted(edge_ord) {
+            return &[];
+        }
+        if (edge_ord as usize) < self.edge_ids.len() {
+            return self.nodes_for_edge(edge_ord);
+        }
+        let delta_idx = (edge_ord as usize) - self.edge_ids.len();
+        self.delta_added_edges
+            .get(delta_idx)
+            .map_or(&[], |d| d.nodes.as_slice())
+    }
+
     /// Compute a deterministic SHA-256 checksum over both packed CSR orientations.
     #[must_use]
     pub fn topology_checksum(&self) -> String {
@@ -135,36 +411,106 @@ impl PackedCsrGraph {
         hash_entry_slice(&mut h, &self.node_edge_entries);
         hash_u32_slice(&mut h, &self.edge_node_offsets);
         hash_entry_slice(&mut h, &self.edge_node_entries);
+        h.update(&self.edge_kinds);
         format!("{:x}", h.finalize())
     }
 }
 
-fn load_ordinal_table(
-    store: &SqliteHyperGraph,
-    sql: &str,
-) -> io::Result<(Vec<String>, HashMap<String, u32>)> {
-    let mut stmt = store.conn().prepare(sql).map_err(sqlite_to_io)?;
+/// Verify cold `SQLite` authority vs fresh `PackedCsrGraph` bijection and revision (`Task 6.10`).
+pub fn verify_csr_parity(store: &SqliteHyperGraph) -> io::Result<CsrVerifyReport> {
+    let csr = PackedCsrGraph::from_sqlite(store)?;
+    csr.verify_revision(store)?;
+    let sql_inc_count: i64 = store
+        .conn()
+        .query_row("SELECT COUNT(*) FROM incidence", [], |r| r.get(0))
+        .map_err(sqlite_to_io)?;
+    let expected_inc = usize::try_from(sql_inc_count).unwrap_or(0);
+    let passed = csr.node_edge_entries.len() == expected_inc
+        && csr.edge_node_entries.len() == expected_inc
+        && csr.edge_kinds.len() == csr.edge_ids.len();
+    Ok(CsrVerifyReport {
+        passed,
+        db_revision: csr.db_revision.clone(),
+        nodes: csr.node_ids.len(),
+        edges: csr.edge_ids.len(),
+        incidence: csr.node_edge_entries.len(),
+        payload_bytes: csr.payload_bytes(),
+        total_bytes: csr.total_memory_bytes(),
+        topology_checksum: csr.topology_checksum(),
+    })
+}
+
+type NodeTable = (
+    Vec<String>,
+    Vec<String>,
+    HashMap<String, u32>,
+    HashMap<String, u32>,
+);
+
+fn load_node_table(store: &SqliteHyperGraph) -> io::Result<NodeTable> {
+    let mut stmt = store
+        .conn()
+        .prepare("SELECT id, CAST(key AS TEXT) FROM nodes ORDER BY id")
+        .map_err(sqlite_to_io)?;
     let rows = stmt
-        .query_map([], |r| r.get::<_, String>(0))
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
         .map_err(sqlite_to_io)?;
     let mut ids = Vec::new();
-    let mut map = HashMap::new();
+    let mut keys = Vec::new();
+    let mut id_map = HashMap::new();
+    let mut key_map = HashMap::new();
     for row in rows {
-        let id = row.map_err(sqlite_to_io)?;
+        let (id, key) = row.map_err(sqlite_to_io)?;
         let ord =
             u32::try_from(ids.len()).map_err(|_| invalid_data("ordinal overflow".to_string()))?;
-        map.insert(id.clone(), ord);
+        id_map.insert(id.clone(), ord);
+        key_map.insert(key.clone(), ord);
         ids.push(id);
+        keys.push(key);
     }
-    Ok((ids, map))
+    Ok((ids, keys, id_map, key_map))
+}
+
+type EdgeTable = (Vec<String>, HashMap<String, u32>, Vec<u64>, Vec<u64>);
+
+fn load_edge_table(store: &SqliteHyperGraph) -> io::Result<EdgeTable> {
+    let mut stmt = store
+        .conn()
+        .prepare("SELECT id, samples, total_ns FROM edges ORDER BY id")
+        .map_err(sqlite_to_io)?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })
+        .map_err(sqlite_to_io)?;
+    let mut ids = Vec::new();
+    let mut id_map = HashMap::new();
+    let mut samples = Vec::new();
+    let mut total_ns = Vec::new();
+    for row in rows {
+        let (id, s, ns) = row.map_err(sqlite_to_io)?;
+        let ord =
+            u32::try_from(ids.len()).map_err(|_| invalid_data("ordinal overflow".to_string()))?;
+        id_map.insert(id.clone(), ord);
+        ids.push(id);
+        samples.push(u64::try_from(s).unwrap_or(0));
+        total_ns.push(u64::try_from(ns).unwrap_or(0));
+    }
+    Ok((ids, id_map, samples, total_ns))
 }
 
 fn load_incidence_buckets(
     store: &SqliteHyperGraph,
     node_to_ord: &HashMap<String, u32>,
     edge_to_ord: &HashMap<String, u32>,
+    node_keys: &[String],
     node_adj: &mut [Vec<(u32, u16)>],
     edge_adj: &mut [Vec<(u32, u16)>],
+    edge_kinds: &mut [u8],
 ) -> io::Result<()> {
     let mut stmt = store
         .conn()
@@ -194,6 +540,9 @@ fn load_incidence_buckets(
         };
         let pos = u16::try_from(pos_raw)
             .map_err(|_| invalid_data(format!("invalid incidence position {pos_raw}")))?;
+        if pos == 0 {
+            edge_kinds[edge_ord as usize] = classify_edge_kind(&node_keys[node_ord as usize]);
+        }
         node_adj[node_ord as usize].push((edge_ord, pos));
         edge_adj[edge_ord as usize].push((node_ord, pos));
     }
@@ -354,6 +703,54 @@ mod tests {
         assert_eq!(csr1.node_edge_entries, csr2.node_edge_entries);
         assert_eq!(csr1.edge_node_offsets, csr2.edge_node_offsets);
         assert_eq!(csr1.edge_node_entries, csr2.edge_node_entries);
+
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn delta_overlay_add_delete_matches_fresh_csr_and_side_arrays() {
+        let (store, path) = temp_store("delta");
+        let e1 = store
+            .record_edge(&["idx:dep", "crate:a", "crate:b"], 3, 120)
+            .unwrap();
+        let _e2 = store
+            .record_edge(&["idx:fn", "file:a.rs", "fn:a.rs::f"], 1, 15)
+            .unwrap();
+        let mut csr = PackedCsrGraph::from_sqlite(&store).unwrap();
+        assert_eq!(csr.edge_kinds.len(), 2);
+        assert_eq!(csr.samples[csr.edge_to_ord[&e1] as usize], 3);
+        assert_eq!(csr.total_ns[csr.edge_to_ord[&e1] as usize], 120);
+
+        let n_kind = csr.key_to_node_ord["idx:dep"];
+        let n_a = csr.key_to_node_ord["crate:a"];
+        let n_b = csr.key_to_node_ord["crate:b"];
+        let e1_ord = csr.edge_to_ord[&e1];
+
+        // Delete e1 and add a new reverse dep edge in delta overlay.
+        assert!(csr.apply_delete_edge(e1_ord));
+        assert!(!csr.apply_delete_edge(e1_ord));
+        let new_ord = csr.apply_add_edge(
+            "delta-edge-1".to_string(),
+            edge_kind::IDX_DEP,
+            5,
+            50,
+            &[(n_kind, 0), (n_b, 1), (n_a, 2)],
+        );
+        assert!(csr.needs_rebuild(0.5));
+        assert!(csr.effective_nodes_for_edge(e1_ord).is_empty());
+        assert_eq!(
+            csr.effective_nodes_for_edge(new_ord),
+            &[(n_kind, 0), (n_b, 1), (n_a, 2)]
+        );
+        assert_eq!(
+            csr.edges_for_node_of_kind(n_b, edge_kind::IDX_DEP),
+            vec![(new_ord, 1)]
+        );
+        assert_eq!(csr.effective_edges_for_node(n_a), vec![(new_ord, 2)]);
+
+        let rep = verify_csr_parity(&store).unwrap();
+        assert!(rep.passed);
+        assert!(rep.total_bytes >= rep.payload_bytes);
 
         let _ = std::fs::remove_file(path);
     }

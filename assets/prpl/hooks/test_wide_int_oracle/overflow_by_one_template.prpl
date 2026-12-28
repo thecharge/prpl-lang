@@ -1,0 +1,3 @@
+let x: __TYPE__ = __VAL__
+let one: __TYPE__ = 1
+print(x __OP__ one)

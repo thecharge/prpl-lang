@@ -511,6 +511,7 @@ pub(super) fn emit_native_body(
         const_lens: BTreeMap::new(),
         sym_lens: BTreeMap::new(),
         sym_loop_vars: BTreeMap::new(),
+        pco_bounds: BTreeMap::new(),
         restrict_vecs: BTreeSet::new(),
         var_bounds: BTreeMap::new(),
     };
@@ -555,6 +556,7 @@ pub(super) struct UEmitCtx<'a> {
     pub(super) const_lens: BTreeMap<String, i64>,
     pub(super) sym_lens: BTreeMap<String, String>,
     pub(super) sym_loop_vars: BTreeMap<String, String>,
+    pub(super) pco_bounds: BTreeMap<String, String>,
     pub(super) restrict_vecs: BTreeSet<String>,
     pub(super) var_bounds: BTreeMap<String, (i64, i64)>,
 }
@@ -564,13 +566,14 @@ impl UEmitCtx<'_> {
         if bounds::index_in_bounds(base, index, &self.const_lens, &self.var_bounds) {
             return true;
         }
-        if let (PirExpr::Var(bname, _), PirExpr::Var(iname, _)) = (base, index)
-            && let Some(blen) = self.sym_lens.get(bname)
-            && let Some(ilen) = self.sym_loop_vars.get(iname)
-        {
-            return blen == ilen;
-        }
-        false
+        let (PirExpr::Var(bname, _), PirExpr::Var(iname, _)) = (base, index) else {
+            return false;
+        };
+        self.pco_bounds.get(iname).is_some_and(|arr| arr == bname)
+            || self
+                .sym_lens
+                .get(bname)
+                .is_some_and(|blen| self.sym_loop_vars.get(iname) == Some(blen))
     }
 
     pub(super) fn vec_data_ptr(&self, bname: &str) -> String {
@@ -680,6 +683,8 @@ impl UEmitCtx<'_> {
             return;
         }
         let pad = "    ".repeat(indent);
+        let (prev_pco, hoisted_ptr) =
+            bounds::enter_pco_range(self, out, &pad, var, (start, end, inclusive), body, env);
         let (sc, _) = self.emit_expr(start, env);
         let (ec, _) = self.emit_expr(end, env);
         let head = crate::range::header(&format!("prpl_uv_{var}"), &sc, &ec, inclusive, "");
@@ -689,8 +694,8 @@ impl UEmitCtx<'_> {
             && *lo >= 0
             && (if inclusive { *hi >= *lo } else { *hi > *lo })
         {
-            let hi_val = if inclusive { *hi } else { *hi - 1 };
-            self.var_bounds.insert(var.to_owned(), (*lo, hi_val))
+            self.var_bounds
+                .insert(var.to_owned(), (*lo, if inclusive { *hi } else { *hi - 1 }))
         } else {
             self.var_bounds.remove(var)
         };
@@ -709,16 +714,14 @@ impl UEmitCtx<'_> {
         } else {
             env.remove(var);
         }
-        if let Some(pb) = prev_b {
-            self.var_bounds.insert(var.to_owned(), pb);
-        } else {
-            self.var_bounds.remove(var);
-        }
-        if let Some(ps) = prev_sym {
-            self.sym_loop_vars.insert(var.to_owned(), ps);
-        } else {
-            self.sym_loop_vars.remove(var);
-        }
+        bounds::leave_pco_range(
+            self,
+            out,
+            &pad,
+            var,
+            (prev_b, prev_sym, prev_pco),
+            hoisted_ptr,
+        );
         let _ = writeln!(out, "{pad}}}");
     }
 

@@ -41,6 +41,16 @@ struct RegionAnalyzer<'a> {
     escapes: bool,
 }
 
+impl RegionAnalyzer<'_> {
+    fn is_local_index_write(&self, target: &PirExpr) -> bool {
+        matches!(
+            target,
+            PirExpr::Index { base, .. }
+                if matches!(base.as_ref(), PirExpr::Var(name, _) if self.locals.contains(name))
+        )
+    }
+}
+
 impl Visitor for RegionAnalyzer<'_> {
     type Break = ();
 
@@ -88,7 +98,7 @@ impl Visitor for RegionAnalyzer<'_> {
             PirStmt::Defer(_) | PirStmt::Return(_) => {
                 self.needs_scope = true;
             }
-            PirStmt::AssignTarget { .. } => {
+            PirStmt::AssignTarget { target, .. } if !self.is_local_index_write(target) => {
                 self.escapes = true;
                 return Err(());
             }

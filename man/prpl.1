@@ -1,4 +1,4 @@
-.TH PRPL 1 "2026-12-12" "prpl 1.0.0-alpha.8.7" "PRPL Manual"
+.TH PRPL 1 "2026-12-12" "prpl 1.0.0-alpha.8.8" "PRPL Manual"
 .SH NAME
 prpl \- compiled zero-GC systems language toolchain
 .SH SYNOPSIS
@@ -53,7 +53,7 @@ Look up a diagnostic or show the catalog
 .B prpl prove <file.prpl> [--accept-bounded]
 Check proof blocks with Z3
 .TP
-.B prpl graph <index|gates|mutate|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]
+.B prpl graph <index|gates|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]
 Query, index, gate, mutate, and cache via the embedded SQLite hypergraph
 .TP
 .B prpl mutate <file.prpl>

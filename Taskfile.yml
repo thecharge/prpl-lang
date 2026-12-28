@@ -425,6 +425,13 @@ tasks:
       - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
       - python3 -B scripts/release_pipeline.py --allow-pages-worktree
 
+  release-cold:
+    desc: Cold no-cache final authorization release (PRPL_NO_CACHE=1, forces every gate cold and verifies evidence receipts)
+    method: none
+    cmds:
+      - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
+      - PRPL_NO_CACHE=1 python3 -B scripts/release_pipeline.py --cold --allow-pages-worktree
+
   release-direct:
     desc: Explicit override direct release (version-check, hypergraph snapshot, direct --no-verify push, GitHub Release, gh-pages, live check)
     method: none

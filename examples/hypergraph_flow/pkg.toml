@@ -1,0 +1,4 @@
+[package]
+name = "hypergraph_flow"
+version = "1.0.0-alpha.8.8"
+level = 2

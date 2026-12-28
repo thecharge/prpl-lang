@@ -1,0 +1,41 @@
+use `std/bits`
+
+fn saturating_add_u64(a: u64, b: u64): u64 {
+    let max_u64: u64 = 0xffff_ffff_ffff_ffff
+    if a > max_u64 - b {
+        return max_u64
+    }
+    return a + b
+}
+
+fn checked_add_u64(a: u64, b: u64): u64? {
+    let max_u64: u64 = 0xffff_ffff_ffff_ffff
+    if a > max_u64 - b {
+        return null
+    }
+    return a + b
+}
+
+let w_add = bits.wrap_add(9223372036854775807, 1)
+let w_sub = bits.wrap_sub(-9223372036854775808, 1)
+let w_mul = bits.wrap_mul(9223372036854775807, 2)
+print(w_add, w_sub, w_mul)
+
+let max64: u64 = 0xffff_ffff_ffff_ffff
+let sat_ovf = saturating_add_u64(max64, 1)
+let sat_ok = saturating_add_u64(10, 20)
+let chk_ovf = checked_add_u64(max64, 1) or 0
+let chk_ok = checked_add_u64(10, 20) or 0
+print(sat_ovf, sat_ok, chk_ovf, chk_ok)
+
+let lead: u128 = 0x0000_0000_0000_0001_0000_0000_0000_002a
+let w64: u64 = 0x1234_5678_9abc_def0
+let w128: u128 = (w64 as u128) or 0
+let w256: u256 = (w128 as u256) or 0
+let w512: u512 = (w256 as u512) or 0
+let back256: u256 = (w512 as u256) or 0
+let back128: u128 = (back256 as u128) or 0
+let back64: u64 = (back128 as u64) or 0
+let s512: i512 = (w512 as i512) or 0
+let u512_back: u512 = (s512 as u512) or 0
+print(lead, w128, w256, w512, back64, u512_back)

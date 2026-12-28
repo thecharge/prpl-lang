@@ -189,6 +189,13 @@ pub const STD_MODULES: &[StdModuleSpec] = &[
         taint: TaintRole::Neutral,
     },
     StdModuleSpec {
+        path: "std/graph",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
         path: "std/set",
         effectful: false,
         capability: None,

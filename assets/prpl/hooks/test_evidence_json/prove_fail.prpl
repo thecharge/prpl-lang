@@ -1,0 +1,4 @@
+prove `bad_bound` {
+    let x: int(0, 100) = any()
+    assert(x < 10)
+}

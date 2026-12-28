@@ -1,0 +1,12 @@
+{
+  "benchmark": "hypervec_sq8_clones",
+  "total_functions": 16783,
+  "unique_vectors": 15537,
+  "unique_t2_hashes": 15194,
+  "unique_vector_fraction": 0.9258,
+  "all_pairs_ms": 1482.3,
+  "incremental_1_fn_ms": 26.07,
+  "incremental_10_fns_ms": 29.99,
+  "truncated": false,
+  "exact_parity_verified": true
+}

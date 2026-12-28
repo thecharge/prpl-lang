@@ -263,7 +263,14 @@ impl ValEmitter<'_> {
             } => {
                 let bv = self.emit_first(out, pad, base, std::slice::from_ref(index.as_ref()));
                 let iv = self.emit_expr(out, index, pad);
-                format!("pv_index({bv}, {iv}, {line})")
+                if let (PirExpr::Var(arr, _), PirExpr::Var(idx, _)) =
+                    (base.as_ref(), index.as_ref())
+                    && self.proven_bounds.get(idx).is_some_and(|b| b == arr)
+                {
+                    format!("pv_index_unchecked({bv}, {iv}, {line})")
+                } else {
+                    format!("pv_index({bv}, {iv}, {line})")
+                }
             }
             PirExpr::Slice {
                 base, items, line, ..

@@ -80,6 +80,8 @@ pub struct PrplFileReport {
     pub duplicate_bodies: Vec<(String, Vec<String>)>,
     /// Unreferenced non-exported, non-`main` functions (dead-code candidates).
     pub dead_functions: Vec<String>,
+    /// Number of syntax diagnostics encountered while parsing this file (`Task 4.7`).
+    pub parse_errors: usize,
     /// Canonical lexer-stripped SHA-256 digest (comments/layout ignored, strings preserved).
     pub trivia_digest: String,
 }
@@ -149,6 +151,7 @@ pub fn index_prpl_source_with_vectors(
         body_groups: std::collections::BTreeMap::new(),
         report: PrplFileReport {
             lines,
+            parse_errors: parsed.diags.len(),
             trivia_digest,
             ..Default::default()
         },

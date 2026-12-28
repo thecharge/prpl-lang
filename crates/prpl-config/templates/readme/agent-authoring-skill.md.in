@@ -10,10 +10,20 @@ Follow this loop to produce code that passes static, formal, security, and runti
 
 ## 1. Inspect Context Under 2,000 Tokens
 
+Create a package with `prpl init hello`, set `level = 2` in `hello/pkg.toml`, and add `hello/verify.prpl`.
+
+```prpl
+{source}
+```
+
 Read the package API and manifest before editing any file.
 
 ```bash
-prpl sig .
+prpl sig hello
+```
+
+```text
+{sig}
 ```
 
 Check `[capabilities]` and `[compliance]` in `pkg.toml`.
@@ -21,44 +31,61 @@ Do not add capabilities or weaken schemas without human approval.
 
 ## 2. Core Syntax Rules
 
-- Use backticks for all text literals: `` `hello {name}` ``. Double quotes cause `E001`.
+- Use backticks for all text literals: `` `hello {{name}}` ``. Double quotes cause `E001`.
 - Use `let x = 1` for immutable bindings and `let mut x = 1` for mutable bindings.
 - Use `div(a, b)` for integer division. The `/` operator always returns `float`.
 - Use `for` for every loop (`for x in xs`, `for cond`, `for`, or `for x in xs cap 8`).
 - Handle fallible operations explicitly with `or` (`or return`, `or exit`, or a fallback value).
 - Validate external data at the boundary with `as Type or ...`.
-- Bound memory on untrusted or large workloads with `mem.limit(bytes, () => { ... })`.
+- Bound memory on untrusted or large workloads with `mem.limit(bytes, () => {{ ... }})`.
 - Follow canonical `tests/grammar/prpl.gbnf` formatting.
 
 ## 3. Closed-Loop Verification Protocol
 
-Run these commands after every edit:
+Run these commands after every edit. Each output below is captured live from `prpl`.
 
 ```bash
-prpl fmt main.prpl
+prpl fmt --check hello/verify.prpl
+```
+
+```text
+{fmt}
 ```
 
 ```bash
-prpl check --json main.prpl
+prpl check --json hello/verify.prpl
+```
+
+```text
+{check}
 ```
 
 ```bash
-prpl fix main.prpl
+prpl test --vm --json hello/verify.prpl
+```
+
+```text
+{test}
 ```
 
 ```bash
-prpl test --json main.prpl
+prpl prove hello/verify.prpl
+```
+
+```text
+{prove}
 ```
 
 ```bash
-prpl prove main.prpl
+prpl sec --json hello/verify.prpl
 ```
 
-```bash
-prpl sec --json main.prpl
+```text
+{sec}
 ```
 
 When `prpl check --json` reports a diagnostic code, inspect its exact rule with `prpl diag <code>`.
+Apply automated diagnostic repairs with `prpl fix hello/verify.prpl`.
 Never silence errors by broadening types to `any` or removing `prove` assertions.
 
 ## 4. Repository-Scale Verification

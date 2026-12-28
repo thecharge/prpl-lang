@@ -1,0 +1,5 @@
+@gpu
+@allow_mutation(`test non-affine rejection`)
+fn bad_non_affine(i: int, x: float[], mut y: float[]) {
+    y[i * i] = x[i]
+}

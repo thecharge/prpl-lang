@@ -1,10 +1,26 @@
-// OpenTelemetry span JSONL reporting for prpl-task (4.3b).
+// OpenTelemetry span JSONL reporting for prpl-task (4.3b, 1.7, 5.8, 13.2).
 use `std/crypto`
 use `std/fs`
 use `std/json`
 use `std/os`
 use `std/text`
 use `std/time`
+
+fn outcome_to_status(outcome: text, code: int): text {
+    if outcome == `CANCELLED` {
+        return `cancelled`
+    }
+    if code != 0 || outcome == `FAIL` || outcome == `FAILED` {
+        return `failed`
+    }
+    if outcome == `UP-TO-DATE` {
+        return `up-to-date`
+    }
+    if outcome == `SKIP` {
+        return `skipped`
+    }
+    return `passed`
+}
 
 // The report is PRPL span JSONL. Keep commands, bindings and captured output private.
 fn start_report(path: text, args: text[]): record {
@@ -69,14 +85,49 @@ fn end_step(step: record, outcome: text, code: int) {
         end_time_unix_nano: step.start + elapsed,
         duration_ns: elapsed,
         status: code == 0? `OK`: `ERROR`,
-        attributes: { outcome: outcome, exit_code: code },
+        attributes: {
+            outcome: outcome,
+            exit_code: code,
+            task_status: outcome_to_status(outcome, code),
+        },
     }
     let target = fs.safe_path(step.folder, `{step.span}.json`) or exit msg_invalid_span_path()
     write(target, json.format(row), `atomic`) or exit msg_write_span_failed()
 }
 
-fn finish_report(path: text, root: record, code: int) {
-    end_step(root, code == 0? `PASS`: `FAIL`, code)
+fn end_task_step(step: record, outcome: text, code: int, meta: record) {
+    if step.folder.len == 0 {
+        return
+    }
+    let elapsed = time.monotonic_ns() - step.tick
+    let row = {
+        trace_id: step.id,
+        span_id: step.span,
+        parent_span_id: step.parent,
+        name: step.label,
+        start_time_unix_nano: step.start,
+        end_time_unix_nano: step.start + elapsed,
+        duration_ns: elapsed,
+        status: code == 0? `OK`: `ERROR`,
+        attributes: {
+            outcome: outcome,
+            exit_code: code,
+            task_status: outcome_to_status(outcome, code),
+            evidence: meta.evidence,
+            closure_digest: meta.closure_digest,
+            verifier_digest: meta.verifier_digest,
+            env_digest: meta.env_digest,
+            toolchain_digest: meta.toolchain_digest,
+            cache_reason: meta.cache_reason,
+            closure_inventory: meta.closure_inventory,
+        },
+    }
+    let target = fs.safe_path(step.folder, `{step.span}.json`) or exit msg_invalid_span_path()
+    write(target, json.format(row), `atomic`) or exit msg_write_span_failed()
+}
+
+fn finish_report_status(path: text, root: record, code: int, outcome: text) {
+    end_step(root, outcome, code)
     if path.len == 0 {
         return
     }
@@ -91,6 +142,10 @@ fn finish_report(path: text, root: record, code: int) {
         exit msg_incomplete_report()
     }
     write(path, text.join(rows, `\n`) + `\n`, `atomic`) or exit msg_write_report_failed()
+}
+
+fn finish_report(path: text, root: record, code: int) {
+    finish_report_status(path, root, code, code == 0? `PASS`: `FAIL`)
 }
 
 fn child_trace(parent: record): text {

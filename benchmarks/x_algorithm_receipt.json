@@ -14,13 +14,13 @@
     "checksum_match_8t": true
   },
   "prpl": {
-    "feeds_per_sec_1t": 508,
-    "feeds_per_sec_8t": 2976,
-    "load_ms": 307,
-    "store_kib": 28236,
-    "peak_rss_kib": 41100,
+    "feeds_per_sec_1t": 654,
+    "feeds_per_sec_8t": 3574,
+    "load_ms": 304,
+    "store_kib": 28000,
+    "peak_rss_kib": 40684,
     "binary_bytes": 376600,
-    "loc": 467,
+    "loc": 519,
     "z3_obligations_proved": 1,
     "unit_tests_passed": 6
   },
@@ -30,7 +30,7 @@
       "peak_rss_kib": 260096
     }
   },
-  "speedup_1t_vs_rust": 2.4,
-  "speedup_8t_vs_rust": 14.2,
-  "ram_ratio_vs_rust": 6.3
+  "speedup_1t_vs_rust": 3.1,
+  "speedup_8t_vs_rust": 17.0,
+  "ram_ratio_vs_rust": 6.4
 }

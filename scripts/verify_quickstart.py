@@ -13,7 +13,8 @@ GUIDE = Path("docs/generated/first-project.md")
 README_TEST = Path("docs/readme_doc_test.prpl")
 SKILLS = Path("docs/skills")
 STARTER_SKILL = SKILLS / "prpl-programming/SKILL.md"
-OUTPUTS = ("README.md", GUIDE, "docs/llms.txt", STARTER_SKILL)
+AGENT_SKILL = SKILLS / "prpl-agent-authoring/SKILL.md"
+OUTPUTS = ("README.md", GUIDE, "docs/llms.txt", STARTER_SKILL, AGENT_SKILL)
 
 
 def check_output(command, documented, result):
@@ -72,13 +73,53 @@ def replay_edit(cli, workspace):
     check_output("run --vm hello/main.prpl", "Hello, Ada!", good)
 
 
+def replay_agent_skill(cli, guide, workspace):
+    sources = re.findall(r"^```prpl\n(.*?)\n```$", guide, re.MULTILINE | re.DOTALL)
+    if len(sources) != 1:
+        raise ValueError(f"Expected 1 PRPL source block in agent skill, found {len(sources)}.")
+    subprocess.run([cli, "init", "hello"], cwd=workspace, capture_output=True,
+                   text=True, timeout=30, check=True)
+    manifest = workspace / "hello/pkg.toml"
+    manifest.write_text(manifest.read_text().replace("level = 1", "level = 2"))
+    (workspace / "hello/verify.prpl").write_text(sources[0] + "\n")
+
+    pairs = re.findall(
+        r"^```bash\n([^\n]+)\n```\n\n```text\n(.*?)\n```$",
+        guide,
+        re.MULTILINE | re.DOTALL,
+    )
+    expected = [
+        "prpl sig hello",
+        "prpl fmt --check hello/verify.prpl",
+        "prpl check --json hello/verify.prpl",
+        "prpl test --vm --json hello/verify.prpl",
+        "prpl prove hello/verify.prpl",
+        "prpl sec --json hello/verify.prpl",
+    ]
+    commands = [cmd for cmd, _ in pairs]
+    if commands != expected:
+        raise ValueError(f"Expected agent loop commands {expected}, found {commands}.")
+    for step, documented in pairs:
+        command = step.removeprefix("prpl ")
+        try:
+            result = subprocess.run([cli, *command.split()], cwd=workspace, capture_output=True,
+                                    text=True, timeout=30, check=True)
+        except subprocess.SubprocessError as error:
+            raise ValueError(f"Failed command {step}: {error}") from error
+        if result.stderr:
+            raise ValueError(f"Unexpected diagnostic for {step}: {result.stderr}")
+        if result.stdout.splitlines() != documented.splitlines():
+            raise ValueError(f"Documented output differs for {step}.")
+
+
 def replay_skills(cli, checkout, generated):
     def inventory(root):
         return {file.relative_to(root) for file in (root / SKILLS).rglob("SKILL.md")}
 
     required = inventory(generated)
-    if STARTER_SKILL not in required:
-        raise ValueError(f"Missing generated skill: {STARTER_SKILL}")
+    for skill in (STARTER_SKILL, AGENT_SKILL):
+        if skill not in required:
+            raise ValueError(f"Missing generated skill: {skill}")
     if required != inventory(checkout):
         raise ValueError(f"Programming skill inventory differs: {required ^ inventory(checkout)}")
     for path in sorted(required):
@@ -93,6 +134,9 @@ def replay_skills(cli, checkout, generated):
             if path == STARTER_SKILL:
                 with TemporaryDirectory(prefix="prpl-skill-") as work:
                     replay(cli, guide, Path(work))
+            elif path == AGENT_SKILL:
+                with TemporaryDirectory(prefix="prpl-agent-skill-") as work:
+                    replay_agent_skill(cli, guide, Path(work))
             if guide != (generated / path).read_text():
                 raise ValueError("Skill differs from the generated guide.")
         except ValueError as error:

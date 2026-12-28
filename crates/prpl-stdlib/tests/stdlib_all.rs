@@ -37,7 +37,7 @@ fn sort_and_search_support_all_targets() {
 
 #[test]
 fn all_std_modules_are_registered_with_target_support() {
-    assert_eq!(STD_MODULES.len(), 47);
+    assert_eq!(STD_MODULES.len(), 48);
     for hosted in [
         "std/signal",
         "std/fft",

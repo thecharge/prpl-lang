@@ -1,0 +1,16 @@
+fn clamp_nonneg(x: int): int {
+    if x < 0 {
+        return 0
+    }
+    return x
+}
+
+test `clamp keeps negative inputs at zero` {
+    assert(clamp_nonneg(-5) == 0, `negative clamps to zero`)
+    assert(clamp_nonneg(7) == 7, `positive passes through`)
+}
+
+prove `clamp_nonneg is never negative` {
+    let x: int = any()
+    assert(clamp_nonneg(x) >= 0, `result is non-negative`)
+}

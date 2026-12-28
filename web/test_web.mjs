@@ -581,3 +581,32 @@ test("guaranteeBadge distinguishes every guarantee ledger category and falls bac
   assert.equal(messages.closeFile("a.prpl"), "Close a.prpl");
   assert.equal(messages.loadedProject("demo"), "$ loaded project: demo");
 });
+
+test("WASM browser enforces fuel limits, infinite-loop truncation, memory bounds, and wasm-lite feature rejection", async () => {
+  const infSource = loadPrpl("infinite_loop_fuel.prpl");
+  const jitInf = await runPrplWasmJit(infSource);
+  assert.equal(jitInf.exit_code, 2);
+  assert.equal(jitInf.stdout, "");
+  assert.equal(jitInf.stderr, messages.fuelExhausted);
+
+  const vmInf = runPrplVm(infSource);
+  assert.equal(vmInf.exit_code, 2);
+  assert.equal(vmInf.stdout, "");
+  assert.match(vmInf.stderr, /F006: step limit exceeded/);
+
+  const memResult = runPrplVm(loadPrpl("memory_bounds.prpl"), { level: 2 });
+  assert.equal(memResult.exit_code, 0, memResult.stderr);
+  assert.equal(memResult.stdout, "10\nfull 4016/1000\n");
+
+  const u512Src = fs.readFileSync(
+    path.join(HERE, "..", "assets", "prpl", "crates", "prpl-cli", "alpha88_u512_literal.prpl"),
+    "utf8",
+  );
+  const jitU512 = await runPrplWasmJit(u512Src);
+  assert.equal(jitU512.exit_code, 3);
+  assert.match(jitU512.stderr, /wasm-lite: unsupported/);
+
+  const jitGen = await runPrplWasmJit(loadPrpl("gen_yield.prpl"));
+  assert.equal(jitGen.exit_code, 3);
+  assert.match(jitGen.stderr, /wasm-lite:.*unsupported feature/);
+});

@@ -13,6 +13,7 @@ prpl-backend.workspace = true
 prpl-backend-gpu.workspace = true
 prpl-check.workspace = true
 prpl-diag.workspace = true
+prpl-opt.workspace = true
 prpl-pir.workspace = true
 prpl-syntax.workspace = true
 prpl-stdlib.workspace = true

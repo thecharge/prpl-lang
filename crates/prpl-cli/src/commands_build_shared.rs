@@ -247,6 +247,90 @@ pub(crate) fn flush_cli_hypergraph(
     let _ = prpl_query::flush_to_sqlite(&graph, &dest);
 }
 
+/// Extract `--emit-pco <path>` / `--emit-pco=<path>` from `prpl build` arguments (`Task 9.6`).
+pub(crate) fn extract_emit_pco(args: &[String]) -> (Option<PathBuf>, Vec<String>) {
+    let mut pco_path = None;
+    let mut rest = Vec::with_capacity(args.len());
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        if let Some(val) = arg.strip_prefix("--emit-pco=") {
+            pco_path = Some(PathBuf::from(val));
+        } else if arg == "--emit-pco" {
+            if let Some(val) = iter.next() {
+                pco_path = Some(PathBuf::from(val));
+            }
+        } else {
+            rest.push(arg.clone());
+        }
+    }
+    (pco_path, rest)
+}
+
+/// Write `PcoLedger` JSON receipt to `path` (`Task 9.6`).
+pub(crate) fn write_pco_receipt(pir: &PirModule, path: &Path) -> Result<(), u8> {
+    let ledger = prpl_opt::certify_module(pir);
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(e) = std::fs::create_dir_all(parent)
+    {
+        eprintln!(prpl_diag::cli_message!(cannot_write), path.display(), e);
+        return Err(3);
+    }
+    if let Err(e) = std::fs::write(path, ledger.to_json()) {
+        eprintln!(prpl_diag::cli_message!(cannot_write), path.display(), e);
+        return Err(3);
+    }
+    Ok(())
+}
+
+/// Resolve the parent working directory for a source file path.
+pub(crate) fn work_dir_for(path: &Path) -> &Path {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+
+/// Build a rootless OCI container bundle (`prpl build --container`).
+pub(crate) fn build_container_target(
+    pir: &PirModule,
+    path: &Path,
+    work_dir: &Path,
+    args: &[String],
+    out_path: Option<PathBuf>,
+) -> u8 {
+    let dir = out_path.unwrap_or_else(|| path.with_extension("oci"));
+    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("app");
+    let manifest_opt = prpl_pkg::load_manifest(work_dir).ok();
+    let allow_net = args.iter().any(|a| a == "--allow-net")
+        || manifest_opt
+            .as_ref()
+            .is_some_and(|m| m.capabilities.net || m.capabilities.stage);
+    let allow_fs_write = args.iter().any(|a| a == "--allow-fs-write")
+        || manifest_opt
+            .as_ref()
+            .is_some_and(|m| m.capabilities.fs == "write");
+    match prpl_backend_c11::build_rootless_container_bundle_with_caps(
+        pir,
+        name,
+        &dir,
+        allow_net,
+        allow_fs_write,
+    ) {
+        Ok(rep) => {
+            println!(
+                "Built rootless MIT OCI bundle in {} (sha256={})",
+                rep.bundle_dir.display(),
+                &rep.binary_sha256[..12]
+            );
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            3
+        }
+    }
+}
+
 #[test]
 fn empty_build_trace_never_creates_a_profile() {
     let dir = tempfile::tempdir().unwrap();

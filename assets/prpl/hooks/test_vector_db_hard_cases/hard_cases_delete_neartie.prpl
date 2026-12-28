@@ -1,0 +1,54 @@
+fn dot_f(a: float[], b: float[]): float {
+    let mut s = 0.0
+    for i in 0..a.len {
+        s += a[i] * b[i]
+    }
+    return s
+}
+
+fn topk_active(vecs: float[][], active: bool[], q: float[], k: int): int[] {
+    let mut best: int[] = []
+    let mut scores: float[] = []
+    for i in 0..vecs.len {
+        scores = scores.push(dot_f(vecs[i], q))
+    }
+    for row in 0..vecs.len {
+        if !active[row] { skip }
+        let mut next: int[] = []
+        let mut placed = false
+        for other in best {
+            let better = scores[row] > scores[other] || (scores[row] == scores[other] && row < other)
+            if !placed && better {
+                next = next.push(row)
+                placed = true
+            }
+            if next.len < k { next = next.push(other) }
+        }
+        if !placed && next.len < k { next = next.push(row) }
+        best = next
+    }
+    return best
+}
+
+let mut vecs: float[][] = [
+    [1.0, 0.0000000],
+    [1.0, 0.0000010],
+    [1.0, 0.0000020],
+    [1.0, 0.0000020],
+    [1.0, 0.0000030]
+]
+let mut active = [true, true, true, true, true]
+let q = [1.0, 1.0]
+
+let before = topk_active(vecs, active, q, 3)
+print(before[0], before[1], before[2])
+
+// Delete top-ranked row 4, then reinsert with higher score at index 5
+active[4] = false
+let after_del = topk_active(vecs, active, q, 3)
+print(after_del[0], after_del[1], after_del[2])
+
+vecs = vecs.push([1.0, 0.0000050])
+active = active.push(true)
+let after_reinsert = topk_active(vecs, active, q, 3)
+print(after_reinsert[0], after_reinsert[1], after_reinsert[2])

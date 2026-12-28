@@ -1,10 +1,18 @@
-// Source hashing, checksum, timestamp, and SQLite hypergraph caching for prpl-task (4.3b).
+// Source hashing, checksum, timestamp, receipt, and SQLite hypergraph caching for prpl-task.
 use `std/board`
 use `std/crypto`
 use `std/fs`
 use `std/json`
 use `std/os`
 use `std/text`
+use `std/time`
+
+fn resolve_source_path(input: text, dir: text): text {
+    if dir.len > 0 && !text.starts_with(input, `/`) {
+        return `{dir}/{input}`
+    }
+    return input
+}
 
 fn hash_source_path(path: text): text {
     if fs.is_file(path) {
@@ -12,7 +20,7 @@ fn hash_source_path(path: text): text {
         return `{path}:{h}`
     }
     if fs.is_dir(path) {
-        let files = fs.walk(path)
+        let files = sort(fs.walk(path))
         let items = for f in files {
             let fh = fs.sha256(f) or `missing`
             yield `{f}:{fh}`
@@ -22,19 +30,65 @@ fn hash_source_path(path: text): text {
     return `{path}:absent`
 }
 
-fn compute_sources_checksum(sources: any, vars: record, dir: text): text {
+fn add_path_inventory(path: text, seen: Board<text>) {
+    if fs.is_file(path) {
+        let h = fs.sha256(path) or `missing`
+        board.put(seen, `{path}:{h}`, `1`)
+        return
+    }
+    if fs.is_dir(path) {
+        for f in sort(fs.walk(path)) {
+            let fh = fs.sha256(f) or `missing`
+            board.put(seen, `{f}:{fh}`, `1`)
+        }
+        return
+    }
+    board.put(seen, `{path}:absent`, `1`)
+}
+
+fn collect_closure_inventory(sources: any, vars: any, dir: text): text[] {
+    if !is_list(sources) || sources.len == 0 {
+        return []
+    }
+    let seen: Board<text> = board.open()
+    for s in sources {
+        let path = resolve_source_path(render_template(`{s}`, vars), dir)
+        add_path_inventory(path, seen)
+    }
+    return sort(board.keys(seen))
+}
+
+fn compute_sources_checksum(sources: any, vars: any, dir: text): text {
     if !is_list(sources) || sources.len == 0 {
         return ``
     }
     let hashes = for s in sources {
-        let input = render_template(`{s}`, vars)
-        let path = dir.len > 0 && !text.starts_with(input, `/`)? `{dir}/{input}`: input
+        let path = resolve_source_path(render_template(`{s}`, vars), dir)
         yield hash_source_path(path)
     }
     for item in hashes {
         if text.ends_with(item, `:absent`) || text.ends_with(item, `:missing`) {
             return ``
         }
+    }
+    return crypto.sha256(json.format(hashes))
+}
+
+fn collect_dotenv_paths(doc: record, task: record, vars: any, dir: text): text[] {
+    let doc_files = rec_get(doc, `dotenv`)
+    let task_files = rec_get(task, `dotenv`)
+    let a = is_list(doc_files)? for f in doc_files { yield resolve_source_path(render_template(`{f}`, vars), dir) }: []
+    let b = is_list(task_files)? for f in task_files { yield resolve_source_path(render_template(`{f}`, vars), dir) }: []
+    return [...a, ...b]
+}
+
+fn compute_dotenv_digest(doc: record, task: record, vars: any, dir: text): text {
+    let paths = collect_dotenv_paths(doc, task, vars, dir)
+    if paths.len == 0 {
+        return ``
+    }
+    let hashes = for p in paths {
+        yield hash_source_path(p)
     }
     return crypto.sha256(json.format(hashes))
 }
@@ -53,14 +107,13 @@ fn resolve_prpl_bin(): text {
     return `prpl`
 }
 
-fn hypergraph_sources_digest(sources: any, vars: record, dir: text): text {
+fn hypergraph_sources_digest(sources: any, vars: any, dir: text): text {
     if !is_list(sources) || sources.len == 0 {
         return ``
     }
     let prpl_bin = resolve_prpl_bin()
     let paths = for s in sources {
-        let input = render_template(`{s}`, vars)
-        yield dir.len > 0 && !text.starts_with(input, `/`)? `{dir}/{input}`: input
+        yield resolve_source_path(render_template(`{s}`, vars), dir)
     }
     let res = os.run(prpl_bin, [`graph`, `closure`, ...paths])
     return res.exit == 0? text.trim(res.stdout): ``
@@ -73,7 +126,34 @@ fn serialized_env(env_map: Board<text>): text {
     return json.format(env_values)
 }
 
-fn task_checksum(task: record, vars: record, path: text, method: text, dir: text, env_map: Board<text>): text {
+fn serialized_vars(vars: any): text {
+    let items = for key in sort(any_keys(vars)) {
+        yield [key, str_or(any_get(vars, key), ``)]
+    }
+    return json.format(items)
+}
+
+fn compute_verifier_digest(path: text, task: record): text {
+    let file = hash_source_path(path)
+    let cmds = json.format(rec_get(task, `cmds`))
+    let status = json.format(rec_get(task, `status`))
+    return crypto.sha256(json.format([file, cmds, status]))
+}
+
+fn compute_env_digest(env_map: Board<text>, dotenv_digest: text): text {
+    return crypto.sha256(json.format([serialized_env(env_map), dotenv_digest]))
+}
+
+fn compute_toolchain_digest(): text {
+    let bin = resolve_prpl_bin()
+    if fs.is_file(bin) {
+        return fs.sha256(bin) or crypto.sha256(task_version())
+    }
+    return crypto.sha256(task_version())
+}
+
+fn task_checksum(doc: record, task: record, vars: any, path: text, method: text, dir: text, env_map: Board<text>): text {
+    let dotenv_digest = compute_dotenv_digest(doc, task, vars, dir)
     if method == `hypergraph` {
         let closure = hypergraph_sources_digest(rec_get(task, `sources`), vars, dir)
         if closure.len == 0 {
@@ -81,9 +161,9 @@ fn task_checksum(task: record, vars: record, path: text, method: text, dir: text
         }
         let file = hash_source_path(path)
         let cmds = json.format(rec_get(task, `cmds`))
-        let values = json.format(vars)
+        let values = serialized_vars(vars)
         let env_json = serialized_env(env_map)
-        return crypto.sha256(json.format([file, cmds, values, closure, dir, env_json]))
+        return crypto.sha256(json.format([file, cmds, values, closure, dir, env_json, dotenv_digest]))
     }
     if method != `checksum` {
         return ``
@@ -93,12 +173,12 @@ fn task_checksum(task: record, vars: record, path: text, method: text, dir: text
         return ``
     }
     let file = hash_source_path(path)
-    let values = json.format(vars)
+    let values = serialized_vars(vars)
     let env_json = serialized_env(env_map)
-    return crypto.sha256(json.format([file, values, sources, dir, env_json]))
+    return crypto.sha256(json.format([file, values, sources, dir, env_json, dotenv_digest]))
 }
 
-fn with_products(sum: text, task: record, vars: record, dir: text): text {
+fn with_products(sum: text, task: record, vars: any, dir: text): text {
     let outputs = rec_get(task, `generates`)
     if sum.len == 0 || !is_list(outputs) || outputs.len == 0 {
         return sum
@@ -107,8 +187,31 @@ fn with_products(sum: text, task: record, vars: record, dir: text): text {
     return products.len > 0? crypto.sha256(`{sum}:{products}`): ``
 }
 
+fn generates_exist(task: record, vars: any, dir: text): bool {
+    let outputs = rec_get(task, `generates`)
+    if !is_list(outputs) || outputs.len == 0 {
+        return true
+    }
+    for g in outputs {
+        let path = resolve_source_path(render_template(`{g}`, vars), dir)
+        if !fs.is_file(path) && !fs.is_dir(path) {
+            return false
+        }
+    }
+    return true
+}
+
 fn checksum_file_name(task_name: text): text {
     return crypto.sha256(task_name)
+}
+
+fn write_atomic_file(dir_path: text, filename: text, content: text) {
+    let _ = os.run(`mkdir`, [`-p`, dir_path])
+    let dst = fs.safe_path(dir_path, filename) or return
+    let nonce = `{time.utc_now_ns()}.{time.monotonic_ns()}`
+    let tmp = fs.safe_path(dir_path, `.{filename}.{nonce}.tmp`) or return
+    let _ = write(tmp, content)
+    let _ = os.run(`mv`, [`-f`, tmp, dst])
 }
 
 @span(`task.checksum`)
@@ -128,12 +231,91 @@ fn save_checksum(task_name: text, sum: text) {
     if sum.len == 0 {
         return
     }
-    let _ = os.run(`mkdir`, [`-p`, `.task/checksum`])
-    let p = fs.safe_path(`.task/checksum`, checksum_file_name(task_name)) or return
-    let _ = write(p, sum, `atomic`)
+    write_atomic_file(`.task/checksum`, checksum_file_name(task_name), sum)
 }
 
-fn max_file_time(paths: any, vars: record): int {
+fn receipt_canonical_digest(r: record): text {
+    let inv = json.format(rec_get(r, `closure_inventory`))
+    return crypto.sha256(json.format([
+                str_or(rec_get(r, `task`), ``),
+                str_or(rec_get(r, `method`), ``),
+                str_or(rec_get(r, `evidence`), ``),
+                str_or(rec_get(r, `closure_digest`), ``),
+                str_or(rec_get(r, `verifier_digest`), ``),
+                str_or(rec_get(r, `env_digest`), ``),
+                str_or(rec_get(r, `toolchain_digest`), ``),
+                inv,
+            ]))
+}
+
+fn receipt_matches_meta(r: record, task_name: text, meta: record): bool {
+    let ev = str_or(rec_get(r, `evidence`), ``)
+    if ev != `tested` && ev != `proved` {
+        return false
+    }
+    if str_or(rec_get(r, `task`), ``) != task_name {
+        return false
+    }
+    if str_or(rec_get(r, `closure_digest`), ``) != meta.closure_digest {
+        return false
+    }
+    if str_or(rec_get(r, `verifier_digest`), ``) != meta.verifier_digest {
+        return false
+    }
+    if str_or(rec_get(r, `env_digest`), ``) != meta.env_digest {
+        return false
+    }
+    if str_or(rec_get(r, `toolchain_digest`), ``) != meta.toolchain_digest {
+        return false
+    }
+    return receipt_canonical_digest(r) == str_or(rec_get(r, `receipt_digest`), ``)
+}
+
+fn verify_stored_receipt(task_name: text, meta: record): text {
+    let p = fs.safe_path(`.task/receipts`, `{checksum_file_name(task_name)}.json`) or return `absent`
+    if !fs.is_file(p) {
+        return `absent`
+    }
+    let raw = read(p) as text or return `tampered`
+    let r = json.decode(raw) or return `tampered`
+    if !is_rec(r) {
+        return `tampered`
+    }
+    return receipt_matches_meta(r, task_name, meta)? `valid`: `tampered`
+}
+
+fn save_task_receipt(state: record, final_sum: text) {
+    if final_sum.len == 0 {
+        return
+    }
+    let base = {
+        task: state.name,
+        method: state.method,
+        evidence: `tested`,
+        closure_digest: final_sum,
+        verifier_digest: state.verifier_digest,
+        env_digest: state.env_digest,
+        toolchain_digest: state.toolchain_digest,
+        cache_reason: `recorded`,
+        closure_inventory: state.inventory,
+    }
+    let digest = receipt_canonical_digest(base)
+    let full = {
+        task: base.task,
+        method: base.method,
+        evidence: base.evidence,
+        closure_digest: base.closure_digest,
+        verifier_digest: base.verifier_digest,
+        env_digest: base.env_digest,
+        toolchain_digest: base.toolchain_digest,
+        cache_reason: base.cache_reason,
+        closure_inventory: base.closure_inventory,
+        receipt_digest: digest,
+    }
+    write_atomic_file(`.task/receipts`, `{checksum_file_name(state.name)}.json`, json.format(full))
+}
+
+fn max_file_time(paths: any, vars: any): int {
     if !is_list(paths) {
         return 0
     }
@@ -143,7 +325,7 @@ fn max_file_time(paths: any, vars: record): int {
     return times.len > 0? max(times): 0
 }
 
-fn min_file_time(paths: any, vars: record): int {
+fn min_file_time(paths: any, vars: any): int {
     if !is_list(paths) {
         return -1
     }
@@ -167,36 +349,62 @@ fn save_hypergraph_result(task_name: text, sum: text, elapsed_ns: int) {
         return
     }
     let prpl_bin = resolve_prpl_bin()
-    let _ = os.run(prpl_bin, [`graph`, `cache-record`, task_name, sum, `ok`, `1`, `{elapsed_ns}`])
+    for _ in 0..3 {
+        let res = os.run(prpl_bin, [`graph`, `cache-record`, task_name, sum, `ok`, `1`, `{elapsed_ns}`])
+        if res.exit == 0 {
+            return
+        }
+    }
 }
 
-fn is_task_up_to_date(task_name: text, task: record, method: text, vars: record, sum: text, parent: record): bool {
-    let status = rec_get(task, `status`)
+fn evaluate_sources_cache(ctx: record): record {
+    let sources = rec_get(ctx.task, `sources`)
+    if !is_list(sources) || ctx.method == `none` {
+        return { up_to_date: false, reason: ctx.method == `none`? `method_none`: `no_sources` }
+    }
+    if ctx.method == `timestamp` {
+        let src_m = max_file_time(sources, ctx.vars)
+        let gen_m = min_file_time(rec_get(ctx.task, `generates`), ctx.vars)
+        let ok = gen_m >= src_m && gen_m > 0
+        return { up_to_date: ok, reason: ok? `timestamp_hit`: `timestamp_miss` }
+    }
+    if verify_stored_receipt(ctx.name, ctx.meta) == `tampered` {
+        return { up_to_date: false, reason: `receipt_tampered` }
+    }
+    if ctx.method == `hypergraph` {
+        let ok = check_hypergraph_up_to_date(ctx.name, ctx.sum)
+        return { up_to_date: ok, reason: ok? `hypergraph_hit`: `hypergraph_miss` }
+    }
+    let ok = check_checksum_up_to_date(ctx.name, ctx.sum)
+    return { up_to_date: ok, reason: ok? `checksum_hit`: `checksum_miss` }
+}
+
+fn evaluate_task_cache(ctx: record, parent: record): record {
+    if ctx.no_cache {
+        return { up_to_date: false, reason: `no_cache` }
+    }
+    if ctx.force {
+        return { up_to_date: false, reason: `forced` }
+    }
+    if !generates_exist(ctx.task, ctx.vars, ctx.dir) {
+        return { up_to_date: false, reason: `missing_generates` }
+    }
+    let status = rec_get(ctx.task, `status`)
     if is_list(status) && status.len > 0 {
-        return check_status_cmds(status, vars, parent)
+        let ok = check_status_cmds(status, ctx.vars, parent)
+        return { up_to_date: ok, reason: ok? `status_hit`: `status_miss` }
     }
-    let sources = rec_get(task, `sources`)
-    if !is_list(sources) || method == `none` {
-        return false
-    }
-    if method == `hypergraph` {
-        return check_hypergraph_up_to_date(task_name, sum)
-    }
-    if method == `timestamp` {
-        let src_m = max_file_time(sources, vars)
-        let gen_m = min_file_time(rec_get(task, `generates`), vars)
-        return gen_m >= src_m && gen_m > 0
-    }
-    return check_checksum_up_to_date(task_name, sum)
+    return evaluate_sources_cache(ctx)
 }
 
-fn persist_task_result(opts: record, task: record, vars: record, env_map: Board<text>, state: record) {
+fn persist_task_result(doc: record, opts: record, task: record, vars: any, env_map: Board<text>, state: record) {
     if opts.dry || state.before.len == 0 {
         return
     }
-    let current = task_checksum(task, vars, opts.taskfile, state.method, state.dir, env_map)
+    let current = task_checksum(doc, task, vars, opts.taskfile, state.method, state.dir, env_map)
     if state.before == current {
         let final_sum = with_products(current, task, vars, state.dir)
+        save_task_receipt(state, final_sum)
         if state.method == `hypergraph` {
             save_hypergraph_result(state.name, final_sum, state.elapsed_ns)
         } else {

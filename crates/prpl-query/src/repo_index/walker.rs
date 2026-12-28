@@ -1,6 +1,6 @@
 //! Repository file walking, Cargo dependency graph, STRIDE, formal, and supply-chain indexing.
 
-use super::err_io;
+use super::{IndexOptions, err_io};
 use crate::graph::HyperGraph;
 use crate::sqlite_store::SqliteHyperGraph;
 use prpl_constants::graph::{
@@ -12,24 +12,61 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub(super) fn collect_repo_files(root: &Path) -> io::Result<BTreeSet<PathBuf>> {
+pub(super) fn collect_repo_files(
+    root: &Path,
+    opts: &IndexOptions,
+) -> io::Result<BTreeSet<PathBuf>> {
     let mut disk_files = BTreeSet::new();
-    for dir_name in INDEX_ROOTS.iter().copied().chain(std::iter::once("src")) {
-        let dir = root.join(dir_name);
-        if dir.is_dir() {
-            walk_source_files(&dir, &mut disk_files)?;
+    if opts.include_dirs.is_empty() {
+        for dir_name in INDEX_ROOTS.iter().copied().chain(std::iter::once("src")) {
+            let dir = root.join(dir_name);
+            if dir.is_dir() && !is_excluded_path(root, &dir, &opts.exclude_dirs) {
+                walk_source_files_filtered(root, &dir, &opts.exclude_dirs, &mut disk_files)?;
+            }
+        }
+        collect_root_source_files(root, &opts.exclude_dirs, &mut disk_files);
+    } else {
+        for inc in &opts.include_dirs {
+            let target = root.join(inc);
+            if target.is_dir() && !is_excluded_path(root, &target, &opts.exclude_dirs) {
+                walk_source_files_filtered(root, &target, &opts.exclude_dirs, &mut disk_files)?;
+            } else if target.is_file() && !is_excluded_path(root, &target, &opts.exclude_dirs) {
+                disk_files.insert(target);
+            }
         }
     }
-    collect_root_source_files(root, &mut disk_files);
     Ok(disk_files)
 }
 
-fn collect_root_source_files(root: &Path, out: &mut BTreeSet<PathBuf>) {
+fn is_excluded_path(root: &Path, path: &Path, excludes: &[String]) -> bool {
+    if excludes.is_empty() {
+        return false;
+    }
+    let rel = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/");
+    let fname = path
+        .file_name()
+        .map(|s| s.to_string_lossy())
+        .unwrap_or_default();
+    excludes.iter().any(|ex| {
+        let norm = ex.trim_matches('/');
+        !norm.is_empty()
+            && (rel == norm || rel.starts_with(&format!("{norm}/")) || fname.as_ref() == norm)
+    })
+}
+
+fn collect_root_source_files(root: &Path, excludes: &[String], out: &mut BTreeSet<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(root) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
+        if is_excluded_path(root, &path, excludes) {
+            continue;
+        }
         let ext = path.extension().and_then(|e| e.to_str());
         if path.is_file() && matches!(ext, Some("prpl" | "py" | "c" | "rs")) {
             out.insert(path);
@@ -38,6 +75,15 @@ fn collect_root_source_files(root: &Path, out: &mut BTreeSet<PathBuf>) {
 }
 
 pub(super) fn walk_source_files(dir: &Path, out: &mut BTreeSet<PathBuf>) -> io::Result<()> {
+    walk_source_files_filtered(dir, dir, &[], out)
+}
+
+fn walk_source_files_filtered(
+    root: &Path,
+    dir: &Path,
+    excludes: &[String],
+    out: &mut BTreeSet<PathBuf>,
+) -> io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
@@ -46,11 +92,12 @@ pub(super) fn walk_source_files(dir: &Path, out: &mut BTreeSet<PathBuf>) -> io::
         if matches!(
             s.as_ref(),
             ".git" | "target" | "node_modules" | "__pycache__" | "pkg" | "vendor"
-        ) {
+        ) || is_excluded_path(root, &path, excludes)
+        {
             continue;
         }
         if path.is_dir() {
-            walk_source_files(&path, out)?;
+            walk_source_files_filtered(root, &path, excludes, out)?;
         } else if path.is_file() {
             out.insert(path);
         }

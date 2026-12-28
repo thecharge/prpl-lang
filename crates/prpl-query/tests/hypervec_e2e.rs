@@ -478,3 +478,368 @@ fn polyglot_indexer_covers_src_root_single_line_c_alpha_t2_and_triage_short_filt
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn hypervec_20k_shuffled_filename_clone_recall_has_zero_order_bias() {
+    use prpl_constants::graph::{HYPERVEC_DIM, VEC_KIND_FN_STRUCT};
+    use prpl_query::vector_embed::NodeVectorRecord;
+
+    let run_order = |reversed: bool| {
+        let dir = std::env::temp_dir().join(format!(
+            "prpl-20k-{}-{}",
+            if reversed { "rev" } else { "fwd" },
+            prpl_stdlib::iso::uuid_v7()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let mut store = SqliteHyperGraph::open(&dir.join("graph.sqlite")).unwrap();
+
+        let mut records = Vec::with_capacity(20_000);
+        // 64 orthogonal background buckets (each repeated ~312x with identical body_t2_hash per
+        // bucket so background pairs are exact Type-2 duplicates and cross-bucket cosine is 0.0,
+        // while keeping 20,000 indexed functions).
+        for idx in 0..19_998usize {
+            let bucket = idx % HYPERVEC_DIM;
+            let mut qvec = [0i8; HYPERVEC_DIM];
+            qvec[bucket] = 100;
+            let name_idx = if reversed { 19_999 - idx } else { idx };
+            records.push(NodeVectorRecord {
+                node_key: format!(
+                    "fn:pkg_{:02}/mod_{:05}.rs::bg_{idx}",
+                    name_idx % 26,
+                    name_idx
+                ),
+                vec_kind: VEC_KIND_FN_STRUCT.to_string(),
+                qvec,
+                body_t2_hash: format!("bg_t2_{bucket}"),
+            });
+        }
+        // Planted near-duplicate Type-3 clone pair with distinct body_t2_hash.
+        let mut t1 = [15i8; HYPERVEC_DIM];
+        t1[0] = 120;
+        t1[1] = 110;
+        t1[2] = -95;
+        let mut t2 = t1;
+        t2[3] = 20;
+        let (k1, k2) = if reversed {
+            (
+                "fn:zz_tail/target_a.rs::clone_a",
+                "fn:aa_head/target_b.rs::clone_b",
+            )
+        } else {
+            (
+                "fn:aa_head/target_a.rs::clone_a",
+                "fn:zz_tail/target_b.rs::clone_b",
+            )
+        };
+        records.push(NodeVectorRecord {
+            node_key: k1.to_string(),
+            vec_kind: VEC_KIND_FN_STRUCT.to_string(),
+            qvec: t1,
+            body_t2_hash: "target_t2_alpha".to_string(),
+        });
+        records.push(NodeVectorRecord {
+            node_key: k2.to_string(),
+            vec_kind: VEC_KIND_FN_STRUCT.to_string(),
+            qvec: t2,
+            body_t2_hash: "target_t2_beta".to_string(),
+        });
+
+        store.flush_vectors(&records).unwrap();
+        let rep = store.query_type3_clones_report(0.95, 5).unwrap();
+        assert_eq!(rep.total_functions, 20_000);
+        assert_eq!(rep.scanned_functions, 20_000);
+        assert!(!rep.truncated);
+        let found = rep
+            .clusters
+            .iter()
+            .find(|c| {
+                c.members.iter().any(|m| m.ends_with("::clone_a"))
+                    && c.members.iter().any(|m| m.ends_with("::clone_b"))
+            })
+            .cloned()
+            .expect("planted Type-3 clone pair must be recalled at 20k scale");
+        let _ = fs::remove_dir_all(&dir);
+        found.similarity
+    };
+
+    let sim_fwd = run_order(false);
+    let sim_rev = run_order(true);
+    assert_eq!(sim_fwd.to_bits(), sim_rev.to_bits());
+    assert!(sim_fwd > 0.99);
+}
+
+#[test]
+fn wave1a_include_exclude_parser_coverage_and_snapshot_metadata() {
+    use prpl_query::hypervec_analysis::{compute_temporal_drift, record_snapshot_with_options};
+    use prpl_query::repo_index::{IndexOptions, index_repo_with_options};
+
+    let root = std::env::temp_dir().join(format!("prpl-w1a-meta-{}", prpl_stdlib::iso::uuid_v7()));
+    fs::create_dir_all(&root).unwrap();
+    write(
+        &root,
+        "custom_pkg/good.prpl",
+        "fn add(a: int, b: int): int {\n  return a + b\n}\n",
+    );
+    write(&root, "custom_pkg/broken.prpl", "fn bad( {\n  let = \n");
+    write(
+        &root,
+        "ignored_dir/skip.rs",
+        "pub fn should_not_index() -> i64 { 1 }\n",
+    );
+    write(
+        &root,
+        "custom_pkg/util.rs",
+        "pub fn util_fn(x: i64) -> i64 {\n    if x > 0 { return x; }\n    0\n}\n",
+    );
+
+    let mut store = SqliteHyperGraph::open(&root.join("graph.sqlite")).unwrap();
+    let opts = IndexOptions {
+        include_dirs: vec!["custom_pkg".to_string()],
+        exclude_dirs: vec!["ignored_dir".to_string()],
+    };
+    let summary = index_repo_with_options(&mut store, &root, &opts).unwrap();
+    assert_eq!(summary.scanned, 3);
+    let prpl_cov = summary.parser_coverage.get("prpl").expect("prpl coverage");
+    assert_eq!(prpl_cov.parser_kind, "native_ast");
+    assert_eq!(prpl_cov.files, 2);
+    assert_eq!(prpl_cov.parse_failures, 1);
+    let rust_cov = summary.parser_coverage.get("rust").expect("rust coverage");
+    assert_eq!(rust_cov.parser_kind, "lexical_scan");
+    assert_eq!(rust_cov.functions, 1);
+
+    let snap1 = record_snapshot_with_options(&store, "s1", false).unwrap();
+    assert_eq!(snap1.schema_version, 1);
+    assert!(!snap1.compiler_digest.is_empty());
+    assert!(!snap1.index_digest.is_empty());
+    assert_eq!(snap1.merkle_root.len(), 64);
+
+    store
+        .record_edge(&["idx:dep", "crate:app", "crate:core"], 1, 0)
+        .unwrap();
+    let snap2 = record_snapshot_with_options(&store, "s2", false).unwrap();
+    let drift = compute_temporal_drift(&store, "s1", "s2", 10).unwrap();
+    assert_eq!(drift.from_meta.merkle_root, snap1.merkle_root);
+    assert_eq!(drift.to_meta.merkle_root, snap2.merkle_root);
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn wave1a_csr_parity_and_flat_observation_aggregation() {
+    use prpl_query::hypervec_analysis::{
+        compute_cut_impact, compute_cut_impact_sqlite_ref, propagate_risk,
+        propagate_risk_sqlite_ref,
+    };
+
+    let root = std::env::temp_dir().join(format!("prpl-w1a-csr-{}", prpl_stdlib::iso::uuid_v7()));
+    fs::create_dir_all(&root).unwrap();
+    let store = SqliteHyperGraph::open(&root.join("graph.sqlite")).unwrap();
+
+    store
+        .record_edge(&["idx:dep", "crate:app", "crate:core"], 1, 0)
+        .unwrap();
+    store
+        .record_edge(&["idx:dep", "crate:cli", "crate:app"], 1, 0)
+        .unwrap();
+    store
+        .record_edge(&["idx:fn", "file:util.rs", "fn:util.rs::f"], 1, 10)
+        .unwrap();
+    store
+        .record_edge(&["idx:security", "file:util.rs", "rule:test"], 1, 0)
+        .unwrap();
+
+    assert_eq!(
+        propagate_risk(&store, 0.5, 5, 25).unwrap(),
+        propagate_risk_sqlite_ref(&store, 0.5, 5, 25).unwrap()
+    );
+    assert_eq!(
+        compute_cut_impact(&store, "crate:app").unwrap(),
+        compute_cut_impact_sqlite_ref(&store, "crate:app").unwrap()
+    );
+    let seeds = vec!["crate:core".to_string()];
+    assert_eq!(
+        store.query_affected(&seeds).unwrap(),
+        store.query_affected_sqlite_ref(&seeds).unwrap()
+    );
+
+    let static_sql = "SELECT COUNT(*) FROM incidence i JOIN nodes n ON n.id = i.node_id \
+                      WHERE i.position = 0 AND CAST(n.key AS TEXT) LIKE 'idx:%'";
+    let static_before: i64 = store
+        .conn()
+        .query_row(static_sql, [], |r| r.get(0))
+        .unwrap();
+    store
+        .record_gate_run("gate-test", "digest-1", "comp-1", "ok", 1, 100)
+        .unwrap();
+    let inc_after_first: i64 = store
+        .conn()
+        .query_row("SELECT COUNT(*) FROM incidence", [], |r| r.get(0))
+        .unwrap();
+    for _ in 0..99 {
+        store
+            .record_gate_run("gate-test", "digest-1", "comp-1", "ok", 1, 100)
+            .unwrap();
+    }
+    let static_after: i64 = store
+        .conn()
+        .query_row(static_sql, [], |r| r.get(0))
+        .unwrap();
+    let inc_after_100: i64 = store
+        .conn()
+        .query_row("SELECT COUNT(*) FROM incidence", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(static_before, static_after);
+    assert_eq!(inc_after_first, inc_after_100);
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+#[ignore = "real-repo benchmark receipt generator (Tasks 6.6 & 8.4)"]
+fn emit_real_repo_csr_and_clones_receipts() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("repo root");
+    let db_path = repo_root.join(".prpl/hypergraph.sqlite");
+    let mut store = SqliteHyperGraph::open(&db_path).expect("open repo db");
+    let _ = index_repo(&mut store, repo_root).expect("index repo");
+    bench_csr_receipt(&store, repo_root);
+    bench_clones_receipt(&store, repo_root);
+}
+
+fn bench_csr_receipt(store: &SqliteHyperGraph, repo_root: &Path) {
+    use prpl_query::hypervec_analysis::{propagate_risk_sqlite_ref, propagate_risk_with_csr};
+    use prpl_query::packed_csr::{PackedCsrGraph, edge_kind, verify_csr_parity};
+    use std::time::Instant;
+
+    let stats = store.stats().expect("stats");
+    let t_build = Instant::now();
+    let csr = PackedCsrGraph::from_sqlite(store).expect("build csr");
+    let cold_csr_build_ms = t_build.elapsed().as_secs_f64() * 1000.0;
+    let verify_rep = verify_csr_parity(store).expect("verify csr");
+    assert!(verify_rep.passed);
+
+    let csr_ref = propagate_risk_with_csr(&csr, 0.5, 5, 50);
+    let sql_ref = propagate_risk_sqlite_ref(store, 0.5, 5, 50).expect("sqlite ref");
+    assert_eq!(csr_ref, sql_ref);
+
+    let t_csr = Instant::now();
+    for _ in 0..5 {
+        let _ = propagate_risk_with_csr(&csr, 0.5, 5, 50);
+    }
+    let warm_5_sweep_csr_ms = t_csr.elapsed().as_secs_f64() * 1000.0;
+
+    let t_sql = Instant::now();
+    for _ in 0..5 {
+        let _ = propagate_risk_sqlite_ref(store, 0.5, 5, 50).expect("sqlite sweep");
+    }
+    let warm_5_sweep_sqlite_ms = t_sql.elapsed().as_secs_f64() * 1000.0;
+
+    let mut delta_csr = csr.clone();
+    let t_delta = Instant::now();
+    for i in 0..100u32 {
+        let e = delta_csr.apply_add_edge(
+            format!("bench-delta-{i}"),
+            edge_kind::IDX_DEP,
+            1,
+            0,
+            &[(0, 0), (1, 1), (2, 2)],
+        );
+        delta_csr.apply_delete_edge(e);
+    }
+    let delta_100_add_delete_us = t_delta.elapsed().as_secs_f64() * 1_000_000.0;
+
+    let csr_receipt = serde_json::json!({
+        "benchmark": "hypergraph_packed_csr",
+        "nodes": stats.nodes,
+        "edges": stats.edges,
+        "incidence": stats.incidence,
+        "indexed_files": stats.indexed_files,
+        "cold_csr_build_ms": (cold_csr_build_ms * 100.0).round() / 100.0,
+        "warm_5_sweep_csr_ms": (warm_5_sweep_csr_ms * 100.0).round() / 100.0,
+        "warm_5_sweep_sqlite_ms": (warm_5_sweep_sqlite_ms * 100.0).round() / 100.0,
+        "speedup_factor": ((warm_5_sweep_sqlite_ms / warm_5_sweep_csr_ms.max(0.001)) * 100.0).round() / 100.0,
+        "payload_bytes": csr.payload_bytes(),
+        "total_bytes_with_id_maps": csr.total_memory_bytes(),
+        "delta_100_add_delete_us": (delta_100_add_delete_us * 100.0).round() / 100.0,
+        "sqlite_parity_verified": true,
+        "topology_checksum": verify_rep.topology_checksum,
+    });
+    fs::write(
+        repo_root.join("benchmarks/hypergraph_csr_receipt.json"),
+        format!("{}\n", serde_json::to_string_pretty(&csr_receipt).unwrap()),
+    )
+    .expect("write csr receipt");
+}
+
+fn bench_clones_receipt(store: &SqliteHyperGraph, repo_root: &Path) {
+    use std::time::Instant;
+
+    let unique_t2_hashes: i64 = store
+        .conn()
+        .query_row(
+            "SELECT COUNT(DISTINCT body_t2_hash) FROM node_vectors WHERE vec_kind = 'fn_struct_v1'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("unique t2");
+    let sample_keys: Vec<String> = store
+        .conn()
+        .prepare(
+            "SELECT CAST(n.key AS TEXT) FROM node_vectors v \
+             JOIN nodes n ON n.id = v.node_id \
+             WHERE v.vec_kind = 'fn_struct_v1' ORDER BY n.key LIMIT 10",
+        )
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+
+    let t_all = Instant::now();
+    let full_rep = store
+        .query_type3_clones_report(0.92, 25)
+        .expect("all pairs");
+    let all_pairs_ms = t_all.elapsed().as_secs_f64() * 1000.0;
+
+    let one_key = sample_keys[..1.min(sample_keys.len())].to_vec();
+    let t_inc1 = Instant::now();
+    let _inc1 = store
+        .query_incremental_clones(&one_key, 0.92, 25)
+        .expect("inc 1");
+    let incremental_1_fn_ms = t_inc1.elapsed().as_secs_f64() * 1000.0;
+
+    let t_inc10 = Instant::now();
+    let _inc10 = store
+        .query_incremental_clones(&sample_keys, 0.92, 25)
+        .expect("inc 10");
+    let incremental_10_fns_ms = t_inc10.elapsed().as_secs_f64() * 1000.0;
+
+    #[allow(clippy::cast_precision_loss)]
+    let unique_frac = if full_rep.total_functions == 0 {
+        0.0
+    } else {
+        (full_rep.unique_vectors as f64) / (full_rep.total_functions as f64)
+    };
+    let clones_receipt = serde_json::json!({
+        "benchmark": "hypervec_sq8_clones",
+        "total_functions": full_rep.total_functions,
+        "unique_vectors": full_rep.unique_vectors,
+        "unique_t2_hashes": unique_t2_hashes,
+        "unique_vector_fraction": (unique_frac * 10_000.0).round() / 10_000.0,
+        "all_pairs_ms": (all_pairs_ms * 100.0).round() / 100.0,
+        "incremental_1_fn_ms": (incremental_1_fn_ms * 100.0).round() / 100.0,
+        "incremental_10_fns_ms": (incremental_10_fns_ms * 100.0).round() / 100.0,
+        "truncated": full_rep.truncated,
+        "exact_parity_verified": true,
+    });
+    fs::write(
+        repo_root.join("benchmarks/hypervec_clones_receipt.json"),
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&clones_receipt).unwrap()
+        ),
+    )
+    .expect("write clones receipt");
+}

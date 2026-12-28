@@ -2,14 +2,14 @@
 //! and fail-closed triage queries (`HyperVec`, Alpha 8.7 Section 18).
 
 use super::{SqliteHyperGraph, sqlite_to_io};
-use crate::vector_embed::{NodeVectorRecord, bytes_to_sq8, cosine_sq8, sq8_to_bytes};
+use crate::vector_embed::{NodeVectorRecord, bytes_to_sq8, sq8_to_bytes};
 use prpl_constants::graph::{
     EDGE_IDX_C11_SINK, EDGE_IDX_DECL_RAW, EDGE_IDX_EXT_DEP, EDGE_IDX_FN, HYPERVEC_DIM,
     VEC_KIND_FN_STRUCT,
 };
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::io;
 
 /// Minimum function size (in lines) required before emitting heuristic clone triage entries.
@@ -209,6 +209,34 @@ impl SqliteHyperGraph {
     /// Find Type-3 near-duplicate pairs using exhaustive 64-dim SQ8 cosine similarity.
     pub fn query_type3_clones(&self, min_sim: f32, limit: usize) -> io::Result<Vec<CloneCluster>> {
         Ok(self.query_type3_clones_report(min_sim, limit)?.clusters)
+    }
+
+    /// Incrementally score `changed_node_ids` against all existing unique SQ8 vectors (`Task 8.3`).
+    ///
+    /// Avoids full O(N^2) rescan by evaluating only pairs incident to changed buckets in the
+    /// contiguous 64-byte SQ8 slab, matching full exhaustive scan for every changed function.
+    pub fn query_incremental_clones(
+        &self,
+        changed_node_ids: &[String],
+        min_sim: f32,
+        limit: usize,
+    ) -> io::Result<Type3CloneReport> {
+        if !min_sim.is_finite() || !(-1.0..=1.0).contains(&min_sim) {
+            let msg = format!("min_sim must be finite and within [-1.0, 1.0], got {min_sim}");
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, msg));
+        }
+        let items = self.load_fn_vector_items()?;
+        let total_functions = items.len();
+        let changed_set: BTreeSet<&str> = changed_node_ids.iter().map(String::as_str).collect();
+        let (unique_vectors, clusters) =
+            select_incremental_type3_pairs(&items, &changed_set, min_sim, limit, total_functions);
+        Ok(Type3CloneReport {
+            scanned_functions: changed_set.len().min(total_functions),
+            total_functions,
+            unique_vectors,
+            truncated: false,
+            clusters,
+        })
     }
 
     fn load_fn_vector_items(&self) -> io::Result<Vec<(String, [i8; HYPERVEC_DIM], String)>> {
@@ -497,44 +525,210 @@ fn expand_bucket_pair(
     }
 }
 
+/// Contiguous 64-byte-strided SQ8 vector slab for cache-resident SIMD dot scans (`Task 8.2`).
+struct Sq8Slab {
+    data: Vec<i8>,
+    inv_norms: Vec<f32>,
+    postings: Vec<Vec<usize>>,
+}
+
+impl Sq8Slab {
+    fn from_items(items: &[(String, [i8; HYPERVEC_DIM], String)]) -> Self {
+        let mut dict: BTreeMap<[i8; HYPERVEC_DIM], Vec<usize>> = BTreeMap::new();
+        for (idx, (_, qvec, _)) in items.iter().enumerate() {
+            dict.entry(*qvec).or_default().push(idx);
+        }
+        let count = dict.len();
+        let mut data = Vec::with_capacity(count * HYPERVEC_DIM);
+        let mut inv_norms = Vec::with_capacity(count);
+        let mut postings = Vec::with_capacity(count);
+        for (qvec, posts) in dict {
+            data.extend_from_slice(&qvec);
+            let norm_sq = dot_sq8_64(&qvec, &qvec);
+            #[allow(clippy::cast_precision_loss)]
+            let inv = if norm_sq > 0 {
+                1.0 / (norm_sq as f32).sqrt()
+            } else {
+                0.0
+            };
+            inv_norms.push(inv);
+            postings.push(posts);
+        }
+        Self {
+            data,
+            inv_norms,
+            postings,
+        }
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        self.postings.len()
+    }
+
+    #[inline]
+    fn row(&self, u: usize) -> &[i8] {
+        let off = u * HYPERVEC_DIM;
+        &self.data[off..off + HYPERVEC_DIM]
+    }
+
+    #[inline]
+    fn cosine(&self, u: usize, v: usize) -> f32 {
+        let na = self.inv_norms[u];
+        let nb = self.inv_norms[v];
+        if na == 0.0 || nb == 0.0 {
+            return 0.0;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        {
+            (dot_sq8_64(self.row(u), self.row(v)) as f32) * na * nb
+        }
+    }
+}
+
+/// Auto-vectorizable 8-way unrolled 64-byte SQ8 integer dot product (`Task 8.2`).
+#[inline]
+fn dot_sq8_64(a: &[i8], b: &[i8]) -> i32 {
+    let mut acc = [0i32; 8];
+    for (ca, cb) in a.chunks_exact(8).zip(b.chunks_exact(8)) {
+        for lane in 0..8 {
+            acc[lane] += i32::from(ca[lane]) * i32::from(cb[lane]);
+        }
+    }
+    acc.into_iter().sum()
+}
+
 fn select_top_type3_pairs(
     items: &[(String, [i8; HYPERVEC_DIM], String)],
     min_sim: f32,
     limit: usize,
     total_functions: usize,
 ) -> (usize, Vec<CloneCluster>) {
-    let mut dict: BTreeMap<[i8; HYPERVEC_DIM], Vec<usize>> = BTreeMap::new();
-    for (idx, (_, qvec, _)) in items.iter().enumerate() {
-        dict.entry(*qvec).or_default().push(idx);
-    }
-    let unique_vectors = dict.len();
+    let slab = Sq8Slab::from_items(items);
+    let unique_vectors = slab.len();
     if limit == 0 {
         return (unique_vectors, Vec::new());
     }
-    let buckets: Vec<([i8; HYPERVEC_DIM], Vec<usize>)> = dict.into_iter().collect();
     let mut heap: BinaryHeap<TopKPair> = BinaryHeap::with_capacity(limit.saturating_add(1));
 
-    for u in 0..buckets.len() {
-        let (vec_u, posts_u) = &buckets[u];
-        if posts_u.len() >= 2 {
-            let self_sim = cosine_sq8(vec_u, vec_u);
+    for u in 0..unique_vectors {
+        if slab.postings[u].len() >= 2 {
+            let self_sim = slab.cosine(u, u);
             if self_sim >= min_sim {
                 #[allow(clippy::cast_possible_truncation)]
                 let sim_q = (self_sim * 10_000.0).round() as i32;
-                expand_bucket_pair(items, posts_u, posts_u, sim_q, true, limit, &mut heap);
+                expand_bucket_pair(
+                    items,
+                    &slab.postings[u],
+                    &slab.postings[u],
+                    sim_q,
+                    true,
+                    limit,
+                    &mut heap,
+                );
             }
         }
-        for (vec_v, posts_v) in &buckets[(u + 1)..] {
-            let sim = cosine_sq8(vec_u, vec_v);
+        for v in (u + 1)..unique_vectors {
+            let sim = slab.cosine(u, v);
             if sim < min_sim {
                 continue;
             }
             #[allow(clippy::cast_possible_truncation)]
             let sim_q = (sim * 10_000.0).round() as i32;
-            expand_bucket_pair(items, posts_u, posts_v, sim_q, false, limit, &mut heap);
+            expand_bucket_pair(
+                items,
+                &slab.postings[u],
+                &slab.postings[v],
+                sim_q,
+                false,
+                limit,
+                &mut heap,
+            );
         }
     }
 
+    (
+        unique_vectors,
+        finalize_type3_clusters(heap, items, total_functions, total_functions),
+    )
+}
+
+fn select_incremental_type3_pairs(
+    items: &[(String, [i8; HYPERVEC_DIM], String)],
+    changed_keys: &BTreeSet<&str>,
+    min_sim: f32,
+    limit: usize,
+    total_functions: usize,
+) -> (usize, Vec<CloneCluster>) {
+    let slab = Sq8Slab::from_items(items);
+    let unique_vectors = slab.len();
+    if limit == 0 || changed_keys.is_empty() {
+        return (unique_vectors, Vec::new());
+    }
+    let mut changed_buckets: Vec<(usize, Vec<usize>)> = Vec::new();
+    for u in 0..unique_vectors {
+        let changed_in_u: Vec<usize> = slab.postings[u]
+            .iter()
+            .copied()
+            .filter(|&idx| changed_keys.contains(items[idx].0.as_str()))
+            .collect();
+        if !changed_in_u.is_empty() {
+            changed_buckets.push((u, changed_in_u));
+        }
+    }
+    let mut heap: BinaryHeap<TopKPair> = BinaryHeap::with_capacity(limit.saturating_add(1));
+    let mut seen_pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
+
+    for (u, changed_u) in &changed_buckets {
+        for v in 0..unique_vectors {
+            let sim = slab.cosine(*u, v);
+            if sim < min_sim {
+                continue;
+            }
+            #[allow(clippy::cast_possible_truncation)]
+            let sim_q = (sim * 10_000.0).round() as i32;
+            for &idx_a in changed_u {
+                for &idx_b in &slab.postings[v] {
+                    if idx_a == idx_b || items[idx_a].2 == items[idx_b].2 {
+                        continue;
+                    }
+                    let pair = if idx_a < idx_b {
+                        (idx_a, idx_b)
+                    } else {
+                        (idx_b, idx_a)
+                    };
+                    if seen_pairs.insert(pair) {
+                        push_top_k(
+                            &mut heap,
+                            limit,
+                            TopKPair {
+                                sim_q,
+                                i: pair.0,
+                                j: pair.1,
+                            },
+                        );
+                    }
+                }
+            }
+        }
+    }
+    (
+        unique_vectors,
+        finalize_type3_clusters(
+            heap,
+            items,
+            changed_keys.len().min(total_functions),
+            total_functions,
+        ),
+    )
+}
+
+fn finalize_type3_clusters(
+    heap: BinaryHeap<TopKPair>,
+    items: &[(String, [i8; HYPERVEC_DIM], String)],
+    scanned_functions: usize,
+    total_functions: usize,
+) -> Vec<CloneCluster> {
     let mut clusters: Vec<CloneCluster> = heap
         .into_iter()
         .map(|p| {
@@ -545,7 +739,7 @@ fn select_top_type3_pairs(
                 similarity,
                 signature: format!("cos:{similarity:.4}"),
                 members: vec![items[p.i].0.clone(), items[p.j].0.clone()],
-                scanned_functions: total_functions,
+                scanned_functions,
                 total_functions,
                 truncated: false,
             }
@@ -556,7 +750,7 @@ fn select_top_type3_pairs(
             .total_cmp(&a.similarity)
             .then_with(|| a.members.cmp(&b.members))
     });
-    (unique_vectors, clusters)
+    clusters
 }
 
 fn is_trivial_clone_cluster(cl: &CloneCluster, fn_lines: &BTreeMap<String, usize>) -> bool {
@@ -568,6 +762,7 @@ fn is_trivial_clone_cluster(cl: &CloneCluster, fn_lines: &BTreeMap<String, usize
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vector_embed::cosine_sq8;
 
     fn reference_all_pairs(
         items: &[(String, [i8; HYPERVEC_DIM], String)],
@@ -664,5 +859,27 @@ mod tests {
         let expected = reference_all_pairs(&items, 0.4, 12);
         assert_eq!(unique, 10);
         assert_eq!(got, expected);
+    }
+
+    #[test]
+    fn incremental_clones_match_exhaustive_scan_for_changed_nodes() {
+        let items: Vec<(String, [i8; HYPERVEC_DIM], String)> = (0..12)
+            .map(|k| {
+                let mut v = [20i8; HYPERVEC_DIM];
+                v[k % 4] = 120;
+                v[(k + 1) % 8] = 95;
+                (format!("fn:inc.rs::f{k:02}"), v, format!("t2_{k}"))
+            })
+            .collect();
+        let changed: BTreeSet<&str> = ["fn:inc.rs::f00", "fn:inc.rs::f07"].into_iter().collect();
+        let (_, inc) = select_incremental_type3_pairs(&items, &changed, 0.5, 50, items.len());
+        let full = reference_all_pairs(&items, 0.5, 200);
+        let expected_filtered: Vec<Vec<String>> = full
+            .into_iter()
+            .filter(|c| c.members.iter().any(|m| changed.contains(m.as_str())))
+            .map(|c| c.members)
+            .collect();
+        let got_members: Vec<Vec<String>> = inc.into_iter().map(|c| c.members).collect();
+        assert_eq!(got_members, expected_filtered);
     }
 }

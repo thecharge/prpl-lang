@@ -1,0 +1,15 @@
+use `std/mem`
+
+fn numbers(n: int): int[] {
+    let xs = for i in 0..n {
+        yield i
+    }
+    return xs
+}
+
+let fits = mem.limit(10_000, () => len(numbers(10))) or -1
+print(fits)
+let big = mem.limit(1_000, () => len(numbers(500)))
+if big is MemoryError.Full(needed, limit) {
+    print(`full {needed}/{limit}`)
+}

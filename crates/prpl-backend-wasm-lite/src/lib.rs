@@ -75,6 +75,7 @@ pub fn emit_wasm_and_wat(module: &PirModule) -> Result<(Vec<u8>, String), String
     encode_export_section(&mut wasm, &module.functions, main_fn_idx);
     encode_code_section(&mut wasm, &compiled_bodies);
     encode_data_section(&mut wasm, &data_pool.bytes);
+    encode_provenance_section(&mut wasm);
 
     let wat = render_wat(module, wasm.len(), pages, &fn_wats);
     Ok((wasm, wat))
@@ -934,4 +935,11 @@ fn encode_data_section(wasm: &mut Vec<u8>, data: &[u8]) {
     push_uleb128(&mut payload, u32::try_from(data.len()).unwrap_or(0));
     payload.extend_from_slice(data);
     push_section(wasm, 11, &payload);
+}
+
+fn encode_provenance_section(wasm: &mut Vec<u8>) {
+    let mut payload = Vec::new();
+    push_name(&mut payload, "prpl.backend");
+    payload.extend_from_slice(b"wasm-lite");
+    push_section(wasm, 0, &payload);
 }

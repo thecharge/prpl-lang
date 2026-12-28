@@ -66,6 +66,9 @@ fn emit_params(f: &PirFn) -> Option<String> {
             }
             if let Some(align) = f.markers.align_bytes {
                 let _ = write!(attrs, " align {align}");
+            } else if f.markers.readonly_params.get(idx).copied().unwrap_or(false) {
+                // Task 16.2: Contiguous SoA numeric columns are 32B-aligned for AVX2/AVX-512.
+                attrs.push_str(" align 32");
             }
         }
         params_str.push(format!("{lty}{attrs} %arg.{idx}"));

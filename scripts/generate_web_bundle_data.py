@@ -236,6 +236,13 @@ def build_projects() -> list[dict]:
                       for name in ("feed_test.prpl", "main.prpl", "store.prpl", "feed.prpl", "score.prpl", "events.prpl", "pkg.toml")},
         },
         {
+            "id": "hypergraph_flow",
+            "name": "Hypergraph Flow (std/graph CSR & impact)",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "files": collect_dir_files(ex_dir / "hypergraph_flow"),
+        },
+        {
             "id": "fireflies_sync",
             "default_args": "16 10",
             "name": "Fireflies Sync (Kuramoto oscillators)",

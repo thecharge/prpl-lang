@@ -9,8 +9,8 @@ import stage_capture
 from release_receipts import fingerprint
 from site_sources import ROOT
 
-RECEIPT = "1fdf899d8a6781d6260f93dec15cf4c7fa3e09e6849d70e1322a8bf351a16aa0"
-REQUEST_RECEIPT = "4a0e1cf6b5df3d37882f57f3d1479ff277ba074d8cdf68b37d8147cd4d7077b4"
+RECEIPT = "645b579db222c88264689ddec4d7f50102f0b18a909afe5afcf4e49549af179a"
+REQUEST_RECEIPT = "12403cbff61231ce97c1921c44f7efeb9436fa76afc64b0dc7ebb2c9b1e144fc"
 STAGE_RECEIPT = "8f00c1c7956fb4b2e8c269837dc58226379b7176490fb02f081aed2d81c099c9"
 SCENARIOS = {**execution_capture.SCENARIOS, **request_capture.SCENARIOS, **stage_capture.SCENARIOS}
 PAGES = {"language/04a-repair-readings.html": "slice", "guides/distributed-stages.html": "cap",

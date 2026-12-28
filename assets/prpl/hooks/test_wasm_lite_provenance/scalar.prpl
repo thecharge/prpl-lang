@@ -1,0 +1,5 @@
+fn add_mul(a: int, b: int): int {
+  return (a + b) * 2
+}
+
+print(add_mul(10, 11))

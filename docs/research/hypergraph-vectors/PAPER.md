@@ -48,7 +48,7 @@ HyperVec combines a 3-table **UUIDv7** (time-ordered unique ID) SQLite hypergrap
 | **P2** | **Closed-Loop Guided Fuzzer** | **Proved (Model)** | Ranks unobserved high-risk edges, generates fuzz targets, and ingests `run:fuzz_trace` back into edge weights. | Proof 06 (`unsat`): strictly reduces unobserved high-risk mass; crashes strictly dominate heuristics (`[2.5, 3.5]`). |
 | **P3** | **Temporal Graph & Vector Drift** | **Proved (Model)** | Tracks commit snapshots $H_{t-1} \to H_t$ with a labeled-edge symmetric-difference metric and per-function SQ8 drift $\Delta_v(t)$. | Proof 07 (`unsat`): proves all four metric axioms and exact bounded drift $\Delta_v \in [0, 2]$. |
 | **P4** | **Structural Graph-Intervention Impact** | **Proved (Model)** | Removes a target edge or node via `impact` and computes structural reachability blast-radius ratio $\mathcal{S}(e)$. | Proof 08 (`unsat`): proves $\mathcal{S}(e) \in [0, 1]$, subgraph monotonicity, and strict positivity iff $e$ is critical. |
-| **P5** | **$O(1)$ Memory & Performance** | **Verified Live** | Unifies $O(\Delta)$ indexing, $O(1)$ loop scratch-arena rewind (`mem.limit`), zero-copy search, and flat-memory maps. | `350 ms` incremental (`3,191` files); `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `2.4x` 1T feed ranker. |
+| **P5** | **$O(1)$ Memory & Performance** | **Verified Live** | Unifies $O(\Delta)$ indexing, $O(1)$ loop scratch-arena rewind (`mem.limit`), zero-copy search, and flat-memory maps. | `350 ms` incremental (`3,191` files); `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `3.1x` 1T feed ranker (`654` vs `210 feeds/s`). |
 
 ---
 
@@ -211,7 +211,7 @@ Incremental compiler queries [18], Adapton [19], and Differential Dataflow [20] 
 
 $$G_{\text{CSR}}(r) \text{ accepted} \iff r_{\text{packed}} = r_{\text{db}}$$
 
-Every read checks `db_revision` fail-closed. Any stale revision is rejected immediately, forcing a clean rebuild from SQLite. On `prpl-lang` (`647,743` incidence rows), packed CSR runs `9.63x` faster warm sweeps and uses `11.25x` smaller incidence payloads. Proof 09 (`unsat`) proves ordinal bijectivity, dual-orientation transpose equivalence, and fail-closed staleness rejection.
+Every read checks `db_revision` fail-closed. Any stale revision fails immediately, forcing a clean rebuild from SQLite. On `prpl-lang` (`benchmarks/hypergraph_csr_receipt.json`: `3,246` files, `107,278` nodes, `108,577` edges, `612,063` incidences), cold CSR builds take `308.03 ms`. Warm 5-sweep traversals run `5.71x` faster (`47.23 ms` vs `269.44 ms` SQLite) with exact topology parity. Packed CSR uses `11.92 MiB` payload RAM (`55.27 MiB` with ID maps) and applies 100 delta updates in `23.69 µs`. Proof 09 (`unsat`) proves ordinal bijectivity, dual-orientation transpose equivalence, and fail-closed staleness rejection.
 
 ### 5.2 Typed 5-State Evidence Lattice & Merkle Snapshot Roots (Proof 10)
 
@@ -227,7 +227,7 @@ Large polyglot repositories contain many structurally identical 64-byte SQ8 vect
 
 $$\operatorname{dict}(\operatorname{intern}(q)) = q, \qquad \widehat{\cos}_{\text{SQ8}}(\operatorname{dict}(r_a), \operatorname{dict}(r_c)) = \widehat{\cos}_{\text{SQ8}}(q_a, q_c)$$
 
-All-pairs Type-3 clone search scores each unique dictionary pair once, then expands matching postings into distinct node pairs. Two distinct nodes (`node_id_a != node_id_b`) sharing one quantized vector stay distinct in expanded output. Proof 11 (`unsat`) proves exact score preservation and distinct identity preservation.
+All-pairs Type-3 clone search scores each unique dictionary pair once, then expands matching postings into distinct node pairs. Two distinct nodes (`node_id_a != node_id_b`) sharing one quantized vector stay distinct in expanded output. In `benchmarks/hypervec_clones_receipt.json`, `16,783` functions collapse to `15,537` unique vectors (`92.58%`) and `15,194` unique T2 hashes. Exhaustive all-pairs search takes `1,482.3 ms` (`truncated: false`); incremental scans take `26.07 ms` (1 fn, `56.9x`) or `29.99 ms` (10 fns, `49.4x`). In `benchmarks/vector_db/scale_recall_receipt.json`, C11-native SQ8 search reaches `recall@10 = 1.0` at `N = 1k / 10k / 100k` (`p50 = 0.357 / 2.586 / 23.376 ms`, RSS `15.1 / 25.3 / 123.9 MB`). Proof 11 (`unsat`) proves exact score preservation and distinct identity preservation.
 
 ### 5.4 Proof-Carrying Optimization (Proof 12)
 
@@ -325,8 +325,10 @@ Rust crates enforce `unsafe_code = "forbid"`, so memory-safety risk concentrates
 | Loop scratch-arena rewind | $O(1)$ per iteration + `mem.limit` | `290` rewindable, `15` bounded loops | `idx:loop_leak` recursive CTE |
 | Zero-copy packed-list search (8k items) | $O(\log n)$ vs $O(n)$ copy bug | `1.475 ms` (zero buffer copies) | Native benchmark suite |
 | Flat-memory `map.set` (100k updates) | $O(1)$ amortized, flat RSS | `5.425 ms` (zero leak growth) | Native benchmark suite |
-| X Algorithm feed ranker | Zero-GC arena throughput | `2.4x` 1T-vs-1T (`508` vs `210 feeds/s`; `2,976` at 8T, `40.1 MiB` RSS) | Live polyglot benchmark |
-| Packed CSR warm sweep & payload | Dual-orientation `u32` CSR vs SQLite | `9.63x` warm sweep; `11.25x` smaller incidence payload | Proof 09 + parity test |
+| X Algorithm feed ranker | Zero-GC arena throughput | `3.1x` 1T (`654` vs `210 feeds/s`); `3,574 feeds/s` 8T; `39.7 MiB` vs `254 MiB` Rust RSS | `benchmarks/x_algorithm_receipt.json` |
+| Packed CSR warm sweep & delta | Dual-orientation `u32` CSR vs SQLite | `5.71x` warm sweep (`47.23 ms` vs `269.44 ms`); `308.03 ms` cold; `23.69 µs` delta; `11.92 MiB` payload (`55.27 MiB` total) | `benchmarks/hypergraph_csr_receipt.json` |
+| SQ8 interned & incremental clones | Content-addressed SQ8 dictionary | `16,783` fns (`15,537` unique = `92.58%`); `1,482.3 ms` all-pairs; `26.07 ms` 1-fn (`56.9x`); `29.99 ms` 10-fn (`49.4x`) | `benchmarks/hypervec_clones_receipt.json` |
+| C11 Vector DB scale recall (`dim = 32`) | Isolated `wait4` peak RSS | `recall@10 = 1.0` at `1k / 10k / 100k`; `p50 = 0.357 / 2.586 / 23.376 ms`; RSS `15.1 / 25.3 / 123.9 MB` | `benchmarks/vector_db/scale_recall_receipt.json` |
 
 <!-- CHART:perf_o1_memory -->
 
@@ -377,7 +379,7 @@ To prevent overclaiming, every formal proof and empirical result maps to one of 
 | :--- | :--- | :--- |
 | **Tier 1: Proved Model Properties** | Machine-checked Z3 5.4.1 theorems under stated abstract assumptions (not full source-to-SMT refinement). | Proofs `01`–`04`: unit-norm SQ8 bound, `idx:dep` closure invariance, fail-closed priority, and cosine `0.9980` counterexample. Proofs `05`–`08`: convex-aggregation contraction, fuzz mass reduction, symmetric-difference metric axioms, drift in `[0, 2]`, and reachability impact bounds. Proofs `09`–`12`: packed CSR bijection and staleness rejection, 5-state evidence lattice dominance, SQ8 interning equivalence, and proof-carrying optimization fallback. |
 | **Tier 2: Implementation Refinement & Tests** | Concrete Rust/C11 algorithms verified by unit tests, property tests, and CLI regression checks. | `cosine_sq8` quantized-norm estimator (`vector_embed.rs`), unit-weight Laplacian clamp (`hypervec_analysis.rs`), and exhaustive interned clone scan (`vectors.rs`). `PackedCsrGraph` (`packed_csr.rs`), `EvidenceLevel` with Merkle snapshot roots (`evidence.rs`), and `prpl-opt` PCO ledger (`pco.rs`). Alpha-preserving Type-2 hashing, immutable snapshots, and NaN/unknown-subject fail-closed checks. |
-| **Tier 3: Measured Corpus Behavior** | Offline measurements on `prpl-lang` (`2026-12-28`); results depend on corpus size and indexer scope. | `3,191` files, `16,219` functions, `350 ms` incremental update, `0.0171` max SQ8 error (`94,830` pairs), and `430` C11 sinks. Packed CSR delivers `9.63x` faster warm sweeps and `11.25x` smaller incidence payloads on live data. Single-query top-$k$ scan (`< 0.15 ms`) differs from exhaustive all-pairs clone search ($O(N^2)$). |
+| **Tier 3: Measured Corpus Behavior** | Offline JSON receipts on `prpl-lang` (`2026-12-28`); results depend on corpus size and indexer scope. | CSR (`hypergraph_csr_receipt.json`): `3,246` files, `107,278` nodes, `108,577` edges, `612,063` incidences, `308.03 ms` cold build, `23.69 µs` delta. Warm CSR sweeps run `5.71x` faster (`47.23 ms` vs `269.44 ms`), using `11.92 MiB` payload (`55.27 MiB` total). Clones (`hypervec_clones_receipt.json`): `16,783` fns (`15,537` unique, `92.58%`; `15,194` T2), `1,482.3 ms` all-pairs, `26.07 ms` (`56.9x`) or `29.99 ms` (`49.4x`) incremental. Vector DB (`scale_recall_receipt.json`): `N = 1k / 10k / 100k` achieves `recall@10 = 1.0`, `p50 = 0.357 / 2.586 / 23.376 ms`, RSS `15.1 / 25.3 / 123.9 MB`. X Algorithm (`x_algorithm_receipt.json`): `654 feeds/s` 1T (`3.1x` vs `210` Rust), `3,574 feeds/s` 8T, `39.7 MiB` vs `254 MiB` RSS. |
 | **Tier 4: Future-Work Hypotheses** | Unproved architectural projections requiring larger corpora or live CI experiments. | HNSW scaling above `20,000` functions, live AFLGo/libFuzzer CI loops, cross-repo supply-chain transfer, and full Rust-to-SMT refinement proofs. |
 
 ---
@@ -424,14 +426,14 @@ HyperVec is not a future proposal. It is implemented, integrated, and verified i
 | Module / Path | Implemented Responsibility | Live Verified Result |
 | :--- | :--- | :--- |
 | `crates/prpl-query/src/vector_embed.rs` | Deterministic 64-dim SQ8 quantizer (`scale = 127.0`) and alpha-normalized Type-2 SHA-256 hasher. | `0.0171` max SQ8 error vs `0.064` bound. |
-| `crates/prpl-query/src/sqlite_store/vectors.rs` | `node_vectors` SQLite sidecar, SQ8 dictionary interning, top-$k$ scan, and temporal drift queries. | `1.11 MiB` RAM (`16,219` fns); `< 0.15 ms` query. |
-| `crates/prpl-query/src/packed_csr.rs` | Revision-bound dual-orientation `PackedCsrGraph` projection with fail-closed staleness guard. | `9.63x` warm sweep; `11.25x` smaller payload. |
+| `crates/prpl-query/src/sqlite_store/vectors.rs` | `node_vectors` SQLite sidecar, SQ8 dictionary interning, top-$k$ scan, and temporal drift queries. | `16,783` fns (`15,537` unique, `92.58%`); `26.07 ms` 1-fn incremental (`56.9x`). |
+| `crates/prpl-query/src/packed_csr.rs` | Revision-bound dual-orientation `PackedCsrGraph` projection with fail-closed staleness guard. | `5.71x` warm sweep (`47.23 ms` vs `269.44 ms`); `11.92 MiB` payload (`55.27 MiB` total); `23.69 µs` delta. |
 | `crates/prpl-query/src/evidence.rs` | 5-state `EvidenceLevel` lattice, `EvidenceReceipt` digests, and immutable Merkle snapshot roots. | `PROVED` gates reject all lower levels. |
 | `crates/prpl-opt/src/pco.rs` | Proof-carrying optimization ledger for loop rewind, bounds elision, and stream fusion. | Fail-closed fallback on `BOUNDED`/`UNKNOWN`/`FAILED`. |
 | `crates/prpl-query/src/repo_index/metrics.rs` | Multi-language metrics, `idx:mut_site`, `idx:branch` cold edges, and `fn_struct_v1` vectors. | `16,263` functions and `42,227` mutation sites. |
 | `crates/prpl-query/src/repo_index/walker.rs` | $O(\Delta)$ file walker, `Cargo.lock` `idx:ext_dep`, and C11 `idx:c11_sink` extraction. | `350 ms` (`3,191` files, `3,151` skipped); `430` C11 sinks. |
 | `crates/prpl-cli/src/commands_graph.rs` | Live CLI: `prpl graph clones`, `supply-chain`, `triage`, diffusion ranking, and edge-cut queries. | Fail-closed `[2.5, 3.5]` faults dominate `[1.0, 2.0]` alerts. |
-| `crates/prpl-backend-c11/c_src/` | $O(1)$ scratch-arena rewind, `mem.limit`, zero-copy packed search, and flat-memory `map.set`. | `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `2.4x` 1T ranker. |
+| `crates/prpl-backend-c11/c_src/` | $O(1)$ scratch-arena rewind, `mem.limit`, zero-copy packed search, and flat-memory `map.set`. | `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `3.1x` 1T ranker (`654 feeds/s`); `100k` vector `recall@10 = 1.0`. |
 | `formal/smt/01..12*.smt2` + `scripts/verify_formal.sh` | Automated Z3 verification gate for all twelve HyperVec theorems and counterexample. | `12/12` proofs pass (`11 unsat`, `1 sat`) in `0.12 s`. |
 
 ### 10.2 Explicit Non-Goals (Rejected by Formal Proof)

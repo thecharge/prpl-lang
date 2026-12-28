@@ -1,6 +1,5 @@
 //! Emit serial and parallel loops for the C value runtime.
 use super::*;
-use prpl_pir::visit::{Visitor, walk_stmt};
 
 #[derive(Clone, Copy)]
 enum StreamMode {
@@ -9,23 +8,7 @@ enum StreamMode {
     Guarded,
 }
 
-fn iterator_qualifier(body: &[PirStmt]) -> &'static str {
-    struct Guard;
-    impl Visitor for Guard {
-        type Break = ();
-        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
-            match stmt {
-                PirStmt::Defer(_) | PirStmt::CapFor { .. } => Err(()),
-                _ => walk_stmt(self, stmt),
-            }
-        }
-    }
-    if Guard.block(body).is_err() {
-        "volatile "
-    } else {
-        ""
-    }
-}
+use rewind::iterator_qualifier;
 
 impl ValEmitter<'_> {
     pub(super) fn emit_self_push(
@@ -333,9 +316,12 @@ impl ValEmitter<'_> {
         }
         let _ = writeln!(out, "{pad}    prpl_val_t prpl_v_{var} = pv_int({iv});");
         let _ = writeln!(out, "{pad}    (void)prpl_v_{var};");
+        let saved_bounds =
+            self.enter_range_bounds(guard.is_none(), var, start, end, inclusive, body);
         self.push_scope_var(var);
         self.emit_iteration_with_rewind(out, rewind.as_ref(), body, indent + 1, in_fn);
         self.local_vars.pop();
+        self.proven_bounds = saved_bounds;
         let _ = writeln!(out, "{pad}}}");
         if let Some(mark) = rewind {
             mark.emit_final(out, pad);

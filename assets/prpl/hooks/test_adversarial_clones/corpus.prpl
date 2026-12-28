@@ -1,0 +1,91 @@
+fn base_score(a: int, b: int, c: int): int {
+    let mut acc = 0
+    let first = a + b
+    let second = first * c
+    if second > 10 {
+        acc = acc + second
+    } else {
+        acc = acc + first
+    }
+    let adjusted = acc + a
+    return adjusted
+}
+
+fn clone_type1_exact(a: int, b: int, c: int): int {
+    let mut acc = 0
+    let first = a + b
+    let second = first * c
+    if second > 10 {
+        acc = acc + second
+    } else {
+        acc = acc + first
+    }
+    let adjusted = acc + a
+    return adjusted
+}
+
+fn clone_type2_alpha(x: int, y: int, z: int): int {
+    let mut total = 0
+    let left = x + y
+    let right = left * z
+    if right > 10 {
+        total = total + right
+    } else {
+        total = total + left
+    }
+    let final_val = total + x
+    return final_val
+}
+
+fn adv_changed_op(a: int, b: int, c: int): int {
+    let mut acc = 0
+    let first = a - b
+    let second = first * c
+    if second < 10 {
+        acc = acc - second
+    } else {
+        acc = acc - first
+    }
+    let adjusted = acc - a
+    return adjusted
+}
+
+fn adv_reused_id(a: int, b: int, c: int): int {
+    let mut acc = 0
+    let first = a + b
+    let second = first * a
+    if second > 10 {
+        acc = acc + first
+    } else {
+        acc = acc + c
+    }
+    let adjusted = acc + b
+    return adjusted
+}
+
+fn adv_alias_side_effect(mut buf: int[], a: int, b: int): int {
+    let mut acc = 0
+    let first = a + b
+    buf[0] = first
+    if first > 10 {
+        buf[1] = first * 2
+        acc = buf[1]
+    } else {
+        buf[1] = first + 1
+        acc = buf[0]
+    }
+    return acc
+}
+
+fn adv_reordered_stmts(a: int, b: int, c: int): int {
+    let mut acc = a + b
+    if acc > 10 {
+        acc = acc * c
+    } else {
+        acc = acc + c
+    }
+    let first = acc - b
+    let second = first + a
+    let adjusted = second * 2
+    return adjusted
+}

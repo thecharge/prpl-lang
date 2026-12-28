@@ -1,0 +1,23 @@
+fn pure_chains(xs: int[]): int {
+    let a = xs.map((x) => x + 1).map((y) => y * 2)
+    let b = xs.filter((x) => x % 2 == 0).map((y) => y * 10)
+    let c = xs.map((x) => x + 3).reduce(0, (acc, y) => acc + y)
+    let mut total = c
+    for v in a { total += v }
+    for v in b { total += v }
+    return total
+}
+
+fn impure_chain(xs: int[]): int[] {
+    return xs.map((x) => {
+        print(`tap:{x}`)
+        return x + 1
+    }).map((y) => y * 2)
+}
+
+fn main() {
+    let xs = [1, 2, 3, 4]
+    print(pure_chains(xs))
+    let ys = impure_chain([10, 20])
+    print(ys[0] + ys[1])
+}

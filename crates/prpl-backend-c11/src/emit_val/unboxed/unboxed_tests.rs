@@ -629,6 +629,7 @@ fn test_context(sigs: &BTreeMap<String, UnboxedSig>) -> UEmitCtx<'_> {
         const_lens: BTreeMap::new(),
         sym_lens: BTreeMap::new(),
         sym_loop_vars: BTreeMap::new(),
+        pco_bounds: BTreeMap::new(),
         restrict_vecs: BTreeSet::new(),
         var_bounds: BTreeMap::new(),
     }

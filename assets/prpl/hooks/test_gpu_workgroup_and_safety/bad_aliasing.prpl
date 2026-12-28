@@ -1,0 +1,5 @@
+@gpu
+@allow_mutation(`test aliasing rejection`)
+fn bad_aliasing(i: int, x: float[], z: float[], mut y: float[]) {
+    y[i] = x[i] + z[i]
+}

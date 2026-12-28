@@ -250,6 +250,17 @@ prpl test --coverage examples/account_types/main.prpl
 prpl prove examples/account_types/main.prpl
 ```
 
+## Hypergraph flow
+
+Build a typed hypergraph with `std/graph`, pack CSR offsets and run impact queries.
+
+```sh
+prpl test examples/hypergraph_flow/main_test.prpl
+prpl run --vm examples/hypergraph_flow/main.prpl
+prpl run --backend c11 examples/hypergraph_flow/main.prpl
+prpl run --backend llvm examples/hypergraph_flow/main.prpl
+```
+
 ## HTTP ping → pong
 
 The example uses a custom `Route<T>` record.

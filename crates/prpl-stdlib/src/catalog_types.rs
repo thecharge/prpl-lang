@@ -226,6 +226,55 @@ pub(crate) const ISO_MEMBERS: &[StdMemberSpec] = &[
     ),
 ];
 
+/// Canonical method names for `std/graph`.
+pub const GRAPH_NAMES: &[&str] = &[
+    "new",
+    "add_node",
+    "add_edge",
+    "neighbors",
+    "affected",
+    "pack",
+    "len",
+];
+
+pub(crate) const GRAPH_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "new",
+        "graph.new(): record",
+        "Create an empty hypergraph `{ nodes: [], edges: [] }`.",
+    ),
+    std_m(
+        "add_node",
+        "graph.add_node(g: record, key: text): record",
+        "Return an updated hypergraph with deduplicated node `key`.",
+    ),
+    std_m(
+        "add_edge",
+        "graph.add_edge(g: record, nodes: text[], weight: int): record",
+        "Add an ordered hyperedge over node keys, interning any new nodes.",
+    ),
+    std_m(
+        "neighbors",
+        "graph.neighbors(g: record, node: text): text[]",
+        "Return sorted unique neighbor node keys incident via any hyperedge.",
+    ),
+    std_m(
+        "affected",
+        "graph.affected(g: record, seeds: text[]): text[]",
+        "Return sorted transitive reachability closure from `seeds`.",
+    ),
+    std_m(
+        "pack",
+        "graph.pack(g: record): record",
+        "Return dual-orientation CSR view `{ node_count, edge_count, incidence_count, node_offsets, edge_offsets }`.",
+    ),
+    std_m(
+        "len",
+        "graph.len(g: record): int",
+        "Return the number of nodes in `g`.",
+    ),
+];
+
 pub(crate) const MAP_MEMBERS: &[StdMemberSpec] = &[
     std_m("new", "map.new(): record", "Create an empty ordered map."),
     std_m(

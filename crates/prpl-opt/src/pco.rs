@@ -27,6 +27,20 @@ pub enum OptEvidence {
     Failed,
 }
 
+impl OptEvidence {
+    /// Canonical string representation for JSON PCO receipts.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Proved => "Proved",
+            Self::Bounded => "Bounded",
+            Self::Tested => "Tested",
+            Self::Unknown => "Unknown",
+            Self::Failed => "Failed",
+        }
+    }
+}
+
 /// Optimization class tracked by the proof-carrying ledger.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OptKind {
@@ -38,6 +52,19 @@ pub enum OptKind {
     PureStreamFusion,
     /// In-place storage reuse for uniquely owned buffers.
     StorageReuse,
+}
+
+impl OptKind {
+    /// Canonical string representation for JSON PCO receipts.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::RegionRewind => "RegionRewind",
+            Self::BoundsCheckElision => "BoundsCheckElision",
+            Self::PureStreamFusion => "PureStreamFusion",
+            Self::StorageReuse => "StorageReuse",
+        }
+    }
 }
 
 /// Verifiable optimization certificate recorded for one IR site.
@@ -108,6 +135,131 @@ impl PcoLedger {
     pub fn fallback_count(&self) -> usize {
         self.certificates.iter().filter(|c| !c.selected).count()
     }
+
+    /// Serialize this ledger to deterministic JSON for `--emit-pco <path>` verification (`Task 9.6`).
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        use std::fmt::Write as _;
+        let mut out = String::from("{\n");
+        let _ = writeln!(out, "  \"schema_version\": 1,");
+        let _ = writeln!(out, "  \"selected_count\": {},", self.selected_count());
+        let _ = writeln!(out, "  \"fallback_count\": {},", self.fallback_count());
+        out.push_str("  \"certificates\": [");
+        for (idx, cert) in self.certificates.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push_str("\n    {\n");
+            let _ = writeln!(out, "      \"kind\": \"{}\",", cert.kind.as_str());
+            let _ = writeln!(
+                out,
+                "      \"function\": \"{}\",",
+                json_escape(&cert.function)
+            );
+            let _ = writeln!(out, "      \"site\": \"{}\",", json_escape(&cert.site));
+            let _ = writeln!(out, "      \"evidence\": \"{}\",", cert.evidence.as_str());
+            let _ = writeln!(out, "      \"selected\": {},", cert.selected);
+            let _ = writeln!(out, "      \"reason\": \"{}\"", json_escape(&cert.reason));
+            out.push_str("    }");
+        }
+        if !self.certificates.is_empty() {
+            out.push('\n');
+            out.push_str("  ");
+        }
+        out.push_str("]\n}\n");
+        out
+    }
+}
+
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => {
+                use std::fmt::Write as _;
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Certify whether a single loop body is proved rewindable by [`PcoLedger::select_if_proved`].
+///
+/// Used by C11/LLVM loop lowering (`Task 9.2`) so arena/scope rewind activates ONLY
+/// when the PCO ledger issues [`OptEvidence::Proved`].
+#[must_use]
+pub fn certify_loop_rewind(module: &PirModule, function: &str, body: &[PirStmt]) -> OptCertificate {
+    let plan = analyze_loop_region(module, body);
+    let mut ledger = PcoLedger::new();
+    let (evidence, reason) = match plan.rewind_kind {
+        RewindKind::Arena if !plan.escapes => (
+            OptEvidence::Proved,
+            "loop region proved arena-rewindable with zero escaping aliases",
+        ),
+        RewindKind::Scope if !plan.escapes => (
+            OptEvidence::Proved,
+            "loop region proved scope-rewindable with zero escaping aliases",
+        ),
+        _ => (
+            OptEvidence::Unknown,
+            "loop region has escaping or unhandled alias; keep safe allocation",
+        ),
+    };
+    let _ = ledger.select_if_proved(OptKind::RegionRewind, function, "loop", evidence, reason);
+    ledger
+        .certificates
+        .pop()
+        .expect("select_if_proved always records one certificate")
+}
+
+/// Certify whether `for var in start..end` proves `BoundsCheckElision` for `arr[var]` (`Task 9.3`).
+///
+/// Returns `Some(arr_name)` ONLY when [`PcoLedger::select_if_proved`] issues
+/// [`OptEvidence::Proved`] (`start == 0`, `!inclusive`, `end == len(arr)`, and neither
+/// `arr` nor `var` is mutated in `body`).
+#[must_use]
+pub fn certify_range_bounds_target(
+    module: &PirModule,
+    function: &str,
+    var: &str,
+    start: &PirExpr,
+    end: &PirExpr,
+    inclusive: bool,
+    body: &[PirStmt],
+) -> Option<String> {
+    let mut ledger = PcoLedger::new();
+    if matches!(start, PirExpr::Int(0))
+        && !inclusive
+        && let Some(arr) = extract_len_target(end)
+        && !var_mutated_in_stmts(module, body, arr)
+        && !var_mutated_in_stmts(module, body, var)
+    {
+        if ledger.select_if_proved(
+            OptKind::BoundsCheckElision,
+            function,
+            format!("range:{var}:0..len({arr})"),
+            OptEvidence::Proved,
+            format!("induction `{var}` in `0..len({arr})` with immutable `{arr}`"),
+        ) {
+            return Some(arr.to_owned());
+        }
+    } else {
+        let _ = ledger.select_if_proved(
+            OptKind::BoundsCheckElision,
+            function,
+            format!("range:{var}"),
+            OptEvidence::Unknown,
+            "range bounds proof unavailable or array mutated; keep checked indexing",
+        );
+    }
+    None
 }
 
 /// Analyze `module` and emit verifiable optimization certificates for region rewinds,
@@ -128,6 +280,12 @@ pub fn certify_module(module: &PirModule) -> PcoLedger {
             ledger: &mut ledger,
         };
         ctx.certify_stmts(&func.body, &empty_bounds);
+        let _ = crate::storage_reuse::certify_storage_reuse_stmts(
+            &func.body,
+            &func.name,
+            &mut site_counter,
+            &mut ledger,
+        );
     }
 
     if !module.main_stmts.is_empty() {
@@ -140,6 +298,12 @@ pub fn certify_module(module: &PirModule) -> PcoLedger {
             ledger: &mut ledger,
         };
         ctx.certify_stmts(&module.main_stmts, &empty_bounds);
+        let _ = crate::storage_reuse::certify_storage_reuse_stmts(
+            &module.main_stmts,
+            "<main>",
+            &mut site_counter,
+            &mut ledger,
+        );
     }
 
     ledger
@@ -549,12 +713,12 @@ impl Visitor for PurityChecker<'_> {
     }
 }
 
-fn expr_is_pure(expr: &PirExpr, facts: &ModuleFacts) -> bool {
+pub(crate) fn expr_is_pure(expr: &PirExpr, facts: &ModuleFacts) -> bool {
     let mut checker = PurityChecker { facts };
     checker.expr(expr).is_ok()
 }
 
-fn stmt_is_pure(stmt: &PirStmt, facts: &ModuleFacts) -> bool {
+pub(crate) fn stmt_is_pure(stmt: &PirStmt, facts: &ModuleFacts) -> bool {
     let mut checker = PurityChecker { facts };
     checker.stmt(stmt).is_ok()
 }

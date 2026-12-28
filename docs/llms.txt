@@ -1,4 +1,4 @@
-# PRPL 1.0.0-alpha.8.7 quick reference
+# PRPL 1.0.0-alpha.8.8 quick reference
 
 PRPL is a typed systems language co-designed for humans and AI coding agents by Radoslav Sandov (MIT license).
 Design spec: `docs/DESIGN.md`. Canonical GBNF grammar: `tests/grammar/prpl.gbnf` (`https://prpl.sndv.xyz/prpl.gbnf`).

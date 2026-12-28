@@ -143,7 +143,7 @@ define_templates! {
     unsupported_wasm => "Unsupported --target `{}`. Use wasm32-wasip1, wasm32-wasip2, or wasm32-unknown-unknown.",
     wgsl_error => "GPU WGSL error: {}",
     write_path => "Failed to write {}: {}",
-    graph_usage => "Usage: prpl graph <index|gates|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status>",
+    graph_usage => "Usage: prpl graph <index|gates|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status|verify-csr|diff-facets>",
     graph_unknown => "Unknown graph subcommand: {}",
     graph_open => "Cannot open hypergraph database {}: {}",
     graph_failed => "Graph operation {} failed: {}",
@@ -170,5 +170,9 @@ define_templates! {
     graph_option_missing => "missing value for {} (expected [{}, {}])",
     graph_option_invalid => "invalid value '{}' for {} (expected finite in [{}, {}])",
     graph_option_range => "out-of-range or non-finite value '{}' for {} (expected finite in [{}, {}])",
+    graph_unknown_flag => "unknown flag '{}'",
+    graph_flag_value_missing => "missing value for flag '{}'",
+    graph_verify_csr_summary => "verify-csr: passed={} nodes={} edges={} incidence={} payload_bytes={} total_bytes={} checksum={}",
+    graph_diff_facets_summary => "diff-facets {}: baseline={} changed=[{}]",
     cap_ordered_warning => "W005: cap {} loop runs in order because parallel safety could not be proven ({})",
 }

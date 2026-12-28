@@ -102,7 +102,10 @@ impl SqliteHyperGraph {
             .optional()
     }
 
-    /// Record a gate execution receipt edge (`run:gate`) directly in the hypergraph.
+    /// Record a gate execution receipt edge (`run:gate`) in the hypergraph (`Task 6.9`).
+    ///
+    /// Aggregates `(samples, total_ns)` on an existing matching `(gate, input, compiler, status)`
+    /// edge so repeated gate runs never bloat static or dynamic incidence rows.
     pub fn record_gate_run(
         &self,
         gate: &str,
@@ -116,7 +119,95 @@ impl SqliteHyperGraph {
         let d = format!("input:{input_digest}");
         let c = format!("compiler:{compiler_digest}");
         let s = format!("status:{status}");
+        if let Some(existing_id) = self
+            .conn
+            .query_row(
+                "SELECT e.id
+                 FROM edges e
+                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
+                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'72756e3a67617465'
+                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
+                 JOIN nodes n1 ON n1.id = i1.node_id AND n1.key = ?1
+                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
+                 JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?2
+                 JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3
+                 JOIN nodes n3 ON n3.id = i3.node_id AND n3.key = ?3
+                 JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4
+                 JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = ?4
+                 ORDER BY e.id DESC
+                 LIMIT 1",
+                params![g.as_bytes(), d.as_bytes(), c.as_bytes(), s.as_bytes()],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+        {
+            self.conn.execute(
+                "UPDATE edges SET samples = samples + ?1, total_ns = total_ns + ?2 WHERE id = ?3",
+                params![
+                    i64::try_from(samples).unwrap_or(i64::MAX),
+                    i64::try_from(total_ns).unwrap_or(i64::MAX),
+                    existing_id
+                ],
+            )?;
+            return Ok(existing_id);
+        }
         self.record_edge(&[EDGE_RUN_GATE, &g, &d, &c, &s], samples, total_ns)
+    }
+
+    /// Record or aggregate a dynamic observation edge (`obs:*`) without bloating static edges (`Task 6.9`).
+    pub fn record_observation(
+        &self,
+        obs_kind: &str,
+        subject: &str,
+        provenance: &str,
+        samples: u64,
+        total_ns: u64,
+    ) -> rusqlite::Result<String> {
+        let kind_key = if obs_kind.starts_with("obs:") {
+            obs_kind.to_string()
+        } else {
+            format!("obs:{obs_kind}")
+        };
+        let prov_key = format!("prov:{provenance}");
+        if let Some(existing_id) = self
+            .conn
+            .query_row(
+                "SELECT e.id
+                 FROM edges e
+                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
+                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = ?1
+                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
+                 JOIN nodes n1 ON n1.id = i1.node_id AND n1.key = ?2
+                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
+                 JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?3
+                 ORDER BY e.id DESC
+                 LIMIT 1",
+                params![kind_key.as_bytes(), subject.as_bytes(), prov_key.as_bytes()],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+        {
+            self.conn.execute(
+                "UPDATE edges SET samples = samples + ?1, total_ns = total_ns + ?2 WHERE id = ?3",
+                params![
+                    i64::try_from(samples).unwrap_or(i64::MAX),
+                    i64::try_from(total_ns).unwrap_or(i64::MAX),
+                    existing_id
+                ],
+            )?;
+            return Ok(existing_id);
+        }
+        self.record_edge(&[&kind_key, subject, &prov_key], samples, total_ns)
+    }
+
+    /// Record a test-to-function coverage edge (`idx:covers`) for targeted mutation testing (`Task 12.2`).
+    pub fn record_coverage_edge(&self, test_key: &str, fn_key: &str) -> rusqlite::Result<String> {
+        let t_key = if test_key.starts_with("test:") {
+            test_key.to_string()
+        } else {
+            format!("test:{test_key}")
+        };
+        self.record_edge(&["idx:covers", &t_key, fn_key], 1, 0)
     }
 
     /// Check if `mut_id` was already killed for `(closure_digest, compiler_digest)`.
@@ -153,7 +244,7 @@ impl SqliteHyperGraph {
             .optional()
     }
 
-    /// Record a mutant execution result edge (`run:mutant`) directly in the hypergraph.
+    /// Record or aggregate a mutant execution result edge (`run:mutant`) in the hypergraph (`Task 6.9`).
     pub fn record_mutant_run(&self, rec: &MutantRunRecord<'_>) -> rusqlite::Result<String> {
         let mut_key = format!("mut_id:{}", rec.mut_id);
         let closure_key = format!("closure:{}", rec.closure_digest);
@@ -161,6 +252,39 @@ impl SqliteHyperGraph {
         let status_key = format!("status:{}", rec.status);
         let killer_key = format!("killer:{}", rec.killer);
         let unit_key = format!("unit:{}", rec.unit);
+        if let Some(existing_id) = self
+            .conn
+            .query_row(
+                "SELECT e.id
+                 FROM edges e
+                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
+                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'72756e3a6d7574616e74'
+                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
+                 JOIN nodes n1 ON n1.id = i1.node_id AND n1.key = ?1
+                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
+                 JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?2
+                 JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3
+                 JOIN nodes n3 ON n3.id = i3.node_id AND n3.key = ?3
+                 JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4
+                 JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = ?4
+                 ORDER BY e.id DESC
+                 LIMIT 1",
+                params![
+                    mut_key.as_bytes(),
+                    closure_key.as_bytes(),
+                    comp_key.as_bytes(),
+                    status_key.as_bytes()
+                ],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+        {
+            self.conn.execute(
+                "UPDATE edges SET samples = samples + 1, total_ns = total_ns + ?1 WHERE id = ?2",
+                params![i64::try_from(rec.total_ns).unwrap_or(i64::MAX), existing_id],
+            )?;
+            return Ok(existing_id);
+        }
         self.record_edge(
             &[
                 EDGE_RUN_MUTANT,

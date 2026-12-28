@@ -105,6 +105,9 @@ verify_scene() {
 verify_scene examples/bloody_good/main.prpl
 verify_scene examples/event_horizon/main.prpl
 verify_scene examples/echo_vault/main.prpl
+verify_parity 2 examples/hypergraph_flow/main.prpl
+"$PRPL" test --vm examples/hypergraph_flow/main_test.prpl
+"$PRPL" test examples/hypergraph_flow/main_test.prpl
 
 # 12: Formal SMT proof (vendored Z3)
 "$PRPL" check --level 2 examples/12_prove_smt.prpl

@@ -1,0 +1,6 @@
+@gpu
+@allow_mutation(`test race rejection`)
+fn bad_race(i: int, x: float[], mut y: float[]) {
+    print(i)
+    y[i] = x[i]
+}

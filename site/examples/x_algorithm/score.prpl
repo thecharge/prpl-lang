@@ -47,23 +47,38 @@ export fn keys(score: float[], mut out: int[]) {
     for i in 0..len(score) { out[i] = (int(score[i] * 17592186044416.0) << 11) + i }
 }
 
-/// A full-width list to write sort keys into.
-fn ids_like(row: int[]): int[] { return for r in row { yield (1 << 40) + r } }
+/// Negated sort keys so `sort.topk` selects the smallest `most` keys in exact ascending order.
+fn neg_keys(score: float[], mut out: int[]) {
+    for i in 0..len(score) { out[i] = -((int(score[i] * 17592186044416.0) << 11) + i) }
+}
+
+/// Extract low-11-bit candidate indices in a tight unboxed sequential loop.
+fn extract_order(sorted: int[], mut out: int[]) {
+    for i in 0..len(sorted) { out[i] = sorted[i] & 2047 }
+}
+
+/// Extract low-11-bit candidate indices from negated top-k keys.
+fn extract_topk_order(top: int[], mut out: int[]) {
+    for i in 0..len(top) { out[i] = (-top[i]) & 2047 }
+}
 
 /// The positions of the best candidates, best first, using precomputed weight lists `w`.
 export fn rank_with(p: float[], w: float[], row: int[], class: int[], author: int[], most: int): int[] {
     let n = len(class)
     let mut score = fill(n, 0.0)
     let mut key = fill(n, 1 << 40)
+    let mut order = fill(n, 0)
     let mut seen = fill(4096, 0)
     weigh(p, w, row, class, score)
     keys(score, key)
     let first = sort.radix(key)
-    let order = for k in first { yield k & 2047 }
+    extract_order(first, order)
     spread(order, author, class, seen, score)
-    keys(score, key)
-    let final = sort.radix(key)
-    return for i in 0..most { yield final[i] & 2047 }
+    neg_keys(score, key)
+    let top = sort.topk(key, most)
+    let mut result = fill(len(top), 0)
+    extract_topk_order(top, result)
+    return result
 }
 
 /// The positions of the best candidates, best first. `blank` is kept for API compatibility.

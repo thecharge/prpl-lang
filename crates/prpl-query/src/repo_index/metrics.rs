@@ -65,7 +65,14 @@ pub(super) fn index_single_file(
         unit: &unit,
     };
     if lang == "prpl" {
-        let _ = index_prpl_source_with_vectors(graph, vectors, rel, &text);
+        let rep = index_prpl_source_with_vectors(graph, vectors, rel, &text);
+        if rep.parse_errors > 0 {
+            graph.add_edge(
+                &["idx:parse_fail", file_key, "lang:prpl"],
+                rep.parse_errors as u64,
+                0,
+            );
+        }
     } else if lang == "python" {
         index_python_metrics(graph, vectors, &ctx, &text);
     } else if is_brace_lang(lang) {

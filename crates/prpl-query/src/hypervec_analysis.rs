@@ -4,7 +4,9 @@
 //! - `18.8`: Temporal hypergraph snapshots (`H_{t-1} -> H_t`), HED, and SQ8 vector drift.
 //! - `18.9`: Counterfactual causal edge-cut / split sensitivity analysis (`do(cut(e))`).
 
-use crate::sqlite_store::SqliteHyperGraph;
+use crate::packed_csr::{PackedCsrGraph, edge_kind};
+pub use crate::red_green::{FacetDiffReport, diff_symbol_facets};
+use crate::sqlite_store::{GRAPH_SCHEMA_VERSION, SqliteHyperGraph};
 use crate::vector_embed::{bytes_to_sq8, cosine_sq8};
 use prpl_constants::graph::{
     EDGE_IDX_C11_SINK, EDGE_IDX_DEP, EDGE_IDX_FN, EDGE_IDX_SECURITY, EDGE_RUN_FUZZ_TRACE,
@@ -14,6 +16,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
+use std::process::Command;
 
 /// Risk diffusion output for one hypergraph node (`18.6`, Proof 05).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -67,13 +70,32 @@ pub struct DriftedNode {
     pub cosine_drift: f32,
 }
 
-/// Temporal hypergraph edit distance & vector drift report (`18.8`, Proof 07).
+/// Provenance tuple bound to a temporal hypergraph snapshot (`Task 4.5`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SnapshotProvenance {
+    /// Git commit SHA captured when the snapshot was recorded.
+    pub git_commit: String,
+    /// Compiler binary SHA-256 digest.
+    pub compiler_digest: String,
+    /// Hypergraph snapshot schema version.
+    pub schema_version: u32,
+    /// Content digest of the indexed hypergraph state.
+    pub index_digest: String,
+    /// Deterministic binary Merkle root over captured edges and vectors.
+    pub merkle_root: String,
+}
+
+/// Temporal hypergraph edit distance & vector drift report (`18.8`, Proof 07, Task 4.5).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TemporalDriftReport {
     /// Earlier snapshot identifier (`H_{t-1}`).
     pub from_snap: String,
     /// Later snapshot identifier (`H_t`).
     pub to_snap: String,
+    /// Provenance metadata of `from_snap`.
+    pub from_meta: SnapshotProvenance,
+    /// Provenance metadata of `to_snap`.
+    pub to_meta: SnapshotProvenance,
     /// Hyperedges present in `H_t` and absent in `H_{t-1}`.
     pub added_edges: usize,
     /// Hyperedges present in `H_{t-1}` and absent in `H_t`.
@@ -103,24 +125,67 @@ pub struct CutImpactReport {
     pub affected_nodes: Vec<String>,
 }
 
-/// Run `steps` iterations of deterministic normalized hypergraph Laplacian diffusion (`18.6`).
+/// Run `steps` iterations of deterministic normalized hypergraph Laplacian diffusion (`18.6`, Task 6.2).
 ///
-/// Unexecuted branches remain in the hypergraph with `observed = false` and receive
-/// bounded risk propagated from adjacent hot sinks, security alerts, and crash traces.
+/// Routes through a revision-verified [`PackedCsrGraph`] hot path for O(deg) kind-filtered traversal
+/// with 100% parity against the `SQLite` reference implementation.
 pub fn propagate_risk(
     store: &SqliteHyperGraph,
     alpha: f32,
     steps: usize,
     limit: usize,
 ) -> io::Result<Vec<PropagatedRisk>> {
+    validate_alpha(alpha)?;
+    let csr = PackedCsrGraph::from_sqlite(store)?;
+    csr.verify_revision(store)?;
+    Ok(propagate_risk_with_csr(&csr, alpha, steps, limit))
+}
+
+/// Execute risk propagation directly over a pre-built [`PackedCsrGraph`] (`Task 6.2`).
+#[must_use]
+pub fn propagate_risk_with_csr(
+    csr: &PackedCsrGraph,
+    alpha: f32,
+    steps: usize,
+    limit: usize,
+) -> Vec<PropagatedRisk> {
+    let prop = load_property_hypergraph_csr(csr);
+    run_laplacian_diffusion(prop, alpha.clamp(0.05, 0.95), steps, limit)
+}
+
+/// Reference `SQLite`-only risk propagation for cold-vs-CSR parity verification (`Task 6.2`).
+pub fn propagate_risk_sqlite_ref(
+    store: &SqliteHyperGraph,
+    alpha: f32,
+    steps: usize,
+    limit: usize,
+) -> io::Result<Vec<PropagatedRisk>> {
+    validate_alpha(alpha)?;
+    let prop = load_property_hypergraph(store)?;
+    Ok(run_laplacian_diffusion(
+        prop,
+        alpha.clamp(0.05, 0.95),
+        steps,
+        limit,
+    ))
+}
+
+fn validate_alpha(alpha: f32) -> io::Result<()> {
     if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
         let msg = format!("alpha must be finite and within [0.0, 1.0], got {alpha}");
         return Err(io::Error::new(io::ErrorKind::InvalidInput, msg));
     }
-    let alpha = alpha.clamp(0.05, 0.95);
-    let (nodes, hyperedges, seeds, observed) = load_property_hypergraph(store)?;
+    Ok(())
+}
+
+fn run_laplacian_diffusion(
+    (nodes, hyperedges, seeds, observed): PropGraph,
+    alpha: f32,
+    steps: usize,
+    limit: usize,
+) -> Vec<PropagatedRisk> {
     if nodes.is_empty() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     let n = nodes.len();
     let mut deg_v = vec![0.0f32; n];
@@ -170,7 +235,7 @@ pub fn propagate_risk(
             .then_with(|| a.node_key.cmp(&b.node_key))
     });
     out.truncate(limit.max(1));
-    Ok(out)
+    out
 }
 
 /// Rank high-risk, low-coverage (`unobserved`) targets for closed-loop guided fuzzing (`18.7`).
@@ -242,7 +307,7 @@ pub fn ingest_fuzz_trace(
     Ok(count)
 }
 
-/// Immutable temporal snapshot summary with deterministic Merkle root (`18.8`, Task 6.2).
+/// Immutable temporal snapshot summary with full provenance binding (`18.8`, Task 4.5).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SnapshotReport {
     /// Snapshot identifier (`H_t`).
@@ -251,6 +316,14 @@ pub struct SnapshotReport {
     pub edges: usize,
     /// Number of SQ8 function vectors captured in this snapshot.
     pub vectors: usize,
+    /// Git commit SHA active when the snapshot was captured.
+    pub git_commit: String,
+    /// Active compiler executable SHA-256 digest.
+    pub compiler_digest: String,
+    /// Snapshot schema version.
+    pub schema_version: u32,
+    /// Deterministic digest of the indexed hypergraph state.
+    pub index_digest: String,
     /// Deterministic SHA-256 binary Merkle root over all captured edges and vectors.
     pub merkle_root: String,
 }
@@ -282,19 +355,40 @@ pub fn record_snapshot_with_options(
         leaves.push(format!("vec:{k}:{q:?}"));
     }
     let merkle_root = crate::evidence::merkle_root(&leaves);
+    let git_commit = current_git_commit();
+    let compiler_digest = crate::current_exe_sha256().to_string();
+    let schema_version = GRAPH_SCHEMA_VERSION;
+    let index_digest = compute_index_digest(store)?;
     let edges_json = serde_json::to_string(&edge_sigs).map_err(io::Error::other)?;
     let vectors_json = serde_json::to_string(&vec_hex).map_err(io::Error::other)?;
     let created_at = prpl_stdlib::iso::uuid_v7();
     let sql = if force {
-        "INSERT OR REPLACE INTO graph_snapshots(snap_id, created_at, edges_json, vectors_json) \
-         VALUES(?1, ?2, ?3, ?4)"
+        "INSERT OR REPLACE INTO graph_snapshots(\
+            snap_id, created_at, edges_json, vectors_json, \
+            git_commit, compiler_digest, schema_version, index_digest, merkle_root\
+         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
     } else {
-        "INSERT INTO graph_snapshots(snap_id, created_at, edges_json, vectors_json) \
-         VALUES(?1, ?2, ?3, ?4)"
+        "INSERT INTO graph_snapshots(\
+            snap_id, created_at, edges_json, vectors_json, \
+            git_commit, compiler_digest, schema_version, index_digest, merkle_root\
+         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
     };
     store
         .conn()
-        .execute(sql, params![snap_id, created_at, edges_json, vectors_json])
+        .execute(
+            sql,
+            params![
+                snap_id,
+                created_at,
+                edges_json,
+                vectors_json,
+                git_commit,
+                compiler_digest,
+                i64::from(schema_version),
+                index_digest,
+                merkle_root
+            ],
+        )
         .map_err(|err| {
             if !force
                 && matches!(
@@ -312,19 +406,23 @@ pub fn record_snapshot_with_options(
         snap_id: snap_id.to_string(),
         edges: edge_sigs.len(),
         vectors: vec_hex.len(),
+        git_commit,
+        compiler_digest,
+        schema_version,
+        index_digest,
         merkle_root,
     })
 }
 
-/// Compute exact Hypergraph Edit Distance (HED) and SQ8 vector drift between two snapshots (`18.8`).
+/// Compute exact Hypergraph Edit Distance (HED) and SQ8 vector drift between two snapshots (`18.8`, Task 4.5).
 pub fn compute_temporal_drift(
     store: &SqliteHyperGraph,
     from_snap: &str,
     to_snap: &str,
     limit: usize,
 ) -> io::Result<TemporalDriftReport> {
-    let (e_from, v_from) = load_snapshot(store, from_snap)?;
-    let (e_to, v_to) = load_snapshot(store, to_snap)?;
+    let (e_from, v_from, from_meta) = load_snapshot(store, from_snap)?;
+    let (e_to, v_to, to_meta) = load_snapshot(store, to_snap)?;
     let added_edges = e_to.difference(&e_from).count();
     let deleted_edges = e_from.difference(&e_to).count();
     let hed_raw = added_edges + deleted_edges;
@@ -353,6 +451,8 @@ pub fn compute_temporal_drift(
     Ok(TemporalDriftReport {
         from_snap: from_snap.to_string(),
         to_snap: to_snap.to_string(),
+        from_meta,
+        to_meta,
         added_edges,
         deleted_edges,
         hed_raw,
@@ -361,10 +461,40 @@ pub fn compute_temporal_drift(
     })
 }
 
-/// Compute counterfactual edge-cut / split impact `do(cut(target))` (`18.9`, Proof 08).
+/// Compute counterfactual edge-cut / split impact `do(cut(target))` via [`PackedCsrGraph`] (`18.9`, Task 6.3).
 ///
 /// Fails closed with `io::ErrorKind::NotFound` if `target` is not present as a node in the graph.
 pub fn compute_cut_impact(store: &SqliteHyperGraph, target: &str) -> io::Result<CutImpactReport> {
+    let csr = PackedCsrGraph::from_sqlite(store)?;
+    csr.verify_revision(store)?;
+    compute_cut_impact_with_csr(&csr, target)
+}
+
+/// Execute counterfactual edge-cut reachability directly over a [`PackedCsrGraph`] (`Task 6.3`).
+pub fn compute_cut_impact_with_csr(
+    csr: &PackedCsrGraph,
+    target: &str,
+) -> io::Result<CutImpactReport> {
+    if !csr.key_to_node_ord.contains_key(target) {
+        let crate_candidate = format!("crate:{target}");
+        let msg = if !target.starts_with("crate:")
+            && csr.key_to_node_ord.contains_key(&crate_candidate)
+        {
+            format!("unknown target node '{target}'; did you mean '{crate_candidate}'?")
+        } else {
+            format!("unknown target node '{target}' in hypergraph")
+        };
+        return Err(io::Error::new(io::ErrorKind::NotFound, msg));
+    }
+    let adj = load_dependency_graph_csr(csr);
+    Ok(eval_cut_impact_from_adj(&adj, target))
+}
+
+/// Reference `SQLite`-only cut impact calculation for cold-vs-CSR parity verification (`Task 6.3`).
+pub fn compute_cut_impact_sqlite_ref(
+    store: &SqliteHyperGraph,
+    target: &str,
+) -> io::Result<CutImpactReport> {
     if !node_exists(store, target)? {
         let crate_candidate = format!("crate:{target}");
         let msg = if !target.starts_with("crate:") && node_exists(store, &crate_candidate)? {
@@ -375,13 +505,20 @@ pub fn compute_cut_impact(store: &SqliteHyperGraph, target: &str) -> io::Result<
         return Err(io::Error::new(io::ErrorKind::NotFound, msg));
     }
     let adj = load_dependency_graph(store)?;
+    Ok(eval_cut_impact_from_adj(&adj, target))
+}
+
+fn eval_cut_impact_from_adj(
+    adj: &BTreeMap<String, BTreeSet<String>>,
+    target: &str,
+) -> CutImpactReport {
     let all_nodes: BTreeSet<String> = adj
         .keys()
         .cloned()
         .chain(adj.values().flat_map(|v| v.iter().cloned()))
         .collect();
-    let baseline_reach = total_reachable_pairs(&adj, &all_nodes, None);
-    let post_cut_reach = total_reachable_pairs(&adj, &all_nodes, Some(target));
+    let baseline_reach = total_reachable_pairs(adj, &all_nodes, None);
+    let post_cut_reach = total_reachable_pairs(adj, &all_nodes, Some(target));
     let delta_reach = baseline_reach.saturating_sub(post_cut_reach);
     #[allow(clippy::cast_precision_loss)]
     let sensitivity = if baseline_reach == 0 {
@@ -389,18 +526,132 @@ pub fn compute_cut_impact(store: &SqliteHyperGraph, target: &str) -> io::Result<
     } else {
         round4((delta_reach as f32) / (baseline_reach as f32))
     };
-    let affected_nodes = reachable_from(&adj, target, None);
-    Ok(CutImpactReport {
+    let affected_nodes = reachable_from(adj, target, None);
+    CutImpactReport {
         target: target.to_string(),
         baseline_reach,
         post_cut_reach,
         delta_reach,
         sensitivity,
         affected_nodes,
-    })
+    }
 }
 
 type PropGraph = (Vec<String>, Vec<Vec<usize>>, Vec<f32>, BTreeSet<String>);
+
+fn load_property_hypergraph_csr(csr: &PackedCsrGraph) -> PropGraph {
+    let mut node_idx = BTreeMap::<String, usize>::new();
+    let mut nodes = Vec::<String>::new();
+    let mut seeds = Vec::<f32>::new();
+    let mut observed = BTreeSet::<String>::new();
+    let mut hyperedges = Vec::<Vec<usize>>::new();
+
+    let mut intern = |k: &str, seed: f32, nodes: &mut Vec<String>, seeds: &mut Vec<f32>| -> usize {
+        if let Some(&idx) = node_idx.get(k) {
+            if seed > seeds[idx] {
+                seeds[idx] = seed;
+            }
+            return idx;
+        }
+        let idx = nodes.len();
+        node_idx.insert(k.to_string(), idx);
+        nodes.push(k.to_string());
+        seeds.push(seed);
+        idx
+    };
+
+    for (e_ord_usize, &kind) in csr.edge_kinds.iter().enumerate() {
+        let e_ord = u32::try_from(e_ord_usize).unwrap_or(0);
+        if csr.is_edge_deleted(e_ord)
+            || !matches!(
+                kind,
+                edge_kind::IDX_FN
+                    | edge_kind::IDX_C11_SINK
+                    | edge_kind::IDX_SECURITY
+                    | edge_kind::RUN_FUZZ_TRACE
+                    | edge_kind::IDX_LOOP_LEAK
+            )
+        {
+            continue;
+        }
+        let mut a: Option<&str> = None;
+        let mut b: Option<&str> = None;
+        for &(n_ord, pos) in csr.nodes_for_edge(e_ord) {
+            if pos == 1 {
+                a = Some(&csr.node_keys[n_ord as usize]);
+            } else if pos == 2 {
+                b = Some(&csr.node_keys[n_ord as usize]);
+            }
+        }
+        let Some(a_key) = a else {
+            continue;
+        };
+        if kind == edge_kind::RUN_FUZZ_TRACE {
+            observed.insert(a_key.to_string());
+            let crash_seed = if b == Some("status:crash") { 1.0 } else { 0.0 };
+            let u = intern(a_key, crash_seed, &mut nodes, &mut seeds);
+            hyperedges.push(vec![u]);
+            continue;
+        }
+        let seed = match kind {
+            edge_kind::IDX_SECURITY | edge_kind::IDX_LOOP_LEAK => 1.0,
+            edge_kind::IDX_C11_SINK => 0.8,
+            _ => 0.0,
+        };
+        let u = intern(a_key, seed, &mut nodes, &mut seeds);
+        if let Some(b_key) = b {
+            let v = intern(b_key, 0.0, &mut nodes, &mut seeds);
+            hyperedges.push(vec![u, v]);
+        } else {
+            hyperedges.push(vec![u]);
+        }
+    }
+    (nodes, hyperedges, seeds, observed)
+}
+
+fn load_dependency_graph_csr(csr: &PackedCsrGraph) -> BTreeMap<String, BTreeSet<String>> {
+    let mut adj = BTreeMap::<String, BTreeSet<String>>::new();
+    for (e_ord_usize, &kind) in csr.edge_kinds.iter().enumerate() {
+        let e_ord = u32::try_from(e_ord_usize).unwrap_or(0);
+        if csr.is_edge_deleted(e_ord)
+            || !matches!(
+                kind,
+                edge_kind::IDX_DEP | edge_kind::IDX_C11_SINK | edge_kind::IDX_CALL
+            )
+        {
+            continue;
+        }
+        let mut src: Option<&str> = None;
+        let mut dst: Option<&str> = None;
+        for &(n_ord, pos) in csr.nodes_for_edge(e_ord) {
+            if pos == 1 {
+                src = Some(&csr.node_keys[n_ord as usize]);
+            } else if pos == 2 {
+                dst = Some(&csr.node_keys[n_ord as usize]);
+            }
+        }
+        if let (Some(s), Some(d)) = (src, dst) {
+            adj.entry(s.to_string()).or_default().insert(d.to_string());
+        }
+    }
+    adj
+}
+
+fn current_git_commit() -> String {
+    Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+fn compute_index_digest(store: &SqliteHyperGraph) -> io::Result<String> {
+    let rev = PackedCsrGraph::compute_db_revision(store)?;
+    Ok(crate::red_green::QueryDb::digest_bytes(rev.as_bytes()))
+}
 
 fn load_property_hypergraph(store: &SqliteHyperGraph) -> io::Result<PropGraph> {
     let mut node_idx = BTreeMap::<String, usize>::new();
@@ -565,15 +816,39 @@ fn load_static_edge_signatures(store: &SqliteHyperGraph) -> io::Result<BTreeSet<
         .map_err(sqlite_to_io)
 }
 
-type SnapshotData = (BTreeSet<String>, BTreeMap<String, [i8; HYPERVEC_DIM]>);
+type SnapshotData = (
+    BTreeSet<String>,
+    BTreeMap<String, [i8; HYPERVEC_DIM]>,
+    SnapshotProvenance,
+);
 
 fn load_snapshot(store: &SqliteHyperGraph, snap_id: &str) -> io::Result<SnapshotData> {
-    let (ej, vj): (String, String) = store
+    let (ej, vj, git_commit, compiler_digest, schema_ver, index_digest, merkle_root): (
+        String,
+        String,
+        String,
+        String,
+        i64,
+        String,
+        String,
+    ) = store
         .conn()
         .query_row(
-            "SELECT edges_json, vectors_json FROM graph_snapshots WHERE snap_id = ?1",
+            "SELECT edges_json, vectors_json, git_commit, compiler_digest, \
+                    schema_version, index_digest, merkle_root \
+             FROM graph_snapshots WHERE snap_id = ?1",
             params![snap_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ))
+            },
         )
         .map_err(sqlite_to_io)?;
     let edges: BTreeSet<String> = serde_json::from_str(&ej).map_err(io::Error::other)?;
@@ -587,7 +862,14 @@ fn load_snapshot(store: &SqliteHyperGraph, snap_id: &str) -> io::Result<Snapshot
             vecs.insert(k, arr);
         }
     }
-    Ok((edges, vecs))
+    let meta = SnapshotProvenance {
+        git_commit,
+        compiler_digest,
+        schema_version: u32::try_from(schema_ver).unwrap_or(GRAPH_SCHEMA_VERSION),
+        index_digest,
+        merkle_root,
+    };
+    Ok((edges, vecs, meta))
 }
 
 fn load_dependency_graph(

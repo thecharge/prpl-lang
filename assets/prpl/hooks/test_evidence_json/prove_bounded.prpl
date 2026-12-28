@@ -1,0 +1,12 @@
+fn count_up(n: int): int {
+    let mut s = 0
+    for i in 0..n {
+        s += 1
+    }
+    return s
+}
+
+prove `bounded_loop` {
+    let n: int(0, 100) = any()
+    assert(count_up(n) >= 0)
+}

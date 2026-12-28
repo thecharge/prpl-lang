@@ -1,0 +1,67 @@
+fn roundtrip_u64(v: u64): u64 {
+    let mut be: int[] = []
+    for i in 0..8 {
+        let shift = (7 - i) * 8
+        let b: int = (((v >> shift) & 255) as int) or 0
+        be = [...be, b]
+    }
+    let mut acc: u64 = 0
+    for i in 0..8 {
+        let bv: u64 = (be[i] as u64) or 0
+        acc = (acc << 8) | bv
+    }
+    return acc
+}
+
+fn roundtrip_le_u128(v: u128): u128 {
+    let mut le: int[] = []
+    for i in 0..16 {
+        let b: int = (((v >> (i * 8)) & 255) as int) or 0
+        le = [...le, b]
+    }
+    let mut acc: u128 = 0
+    for i in 0..16 {
+        let bv: u128 = (le[i] as u128) or 0
+        acc = acc | (bv << (i * 8))
+    }
+    return acc
+}
+
+fn roundtrip_be_u256(v: u256): u256 {
+    let mut be: int[] = []
+    for i in 0..32 {
+        let shift = (31 - i) * 8
+        let b: int = (((v >> shift) & 255) as int) or 0
+        be = [...be, b]
+    }
+    let mut acc: u256 = 0
+    for i in 0..32 {
+        let bv: u256 = (be[i] as u256) or 0
+        acc = (acc << 8) | bv
+    }
+    return acc
+}
+
+fn roundtrip_le_u512(v: u512): u512 {
+    let mut le: int[] = []
+    for i in 0..64 {
+        let b: int = (((v >> (i * 8)) & 255) as int) or 0
+        le = [...le, b]
+    }
+    let mut acc: u512 = 0
+    for i in 0..64 {
+        let bv: u512 = (le[i] as u512) or 0
+        acc = acc | (bv << (i * 8))
+    }
+    return acc
+}
+
+let v64: u64 = 0x0123_4567_89ab_cdef
+let v128: u128 = 0x0123_4567_89ab_cdef_fedc_ba98_7654_3210
+let v256: u256 = 0x1122_3344_5566_7788_99aa_bbcc_ddee_ff00_00ff_eedd_ccbb_aa99_8877_6655_4433_2211
+let v512: u512 = 0x0102_0304_0506_0708_090a_0b0c_0d0e_0f10_1112_1314_1516_1718_191a_1b1c_1d1e_1f20_2122_2324_2526_2728_292a_2b2c_2d2e_2f30_3132_3334_3536_3738_393a_3b3c_3d3e_3f40
+print(roundtrip_u64(v64) == v64)
+print(roundtrip_le_u128(v128) == v128)
+print(roundtrip_be_u256(v256) == v256)
+print(roundtrip_le_u512(v512) == v512)
+print(roundtrip_le_u512(v512))

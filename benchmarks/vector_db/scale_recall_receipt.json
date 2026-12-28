@@ -1,0 +1,42 @@
+{
+  "seed": 42,
+  "backend": "c11-native",
+  "scales": [
+    {
+      "n_vectors": 1000,
+      "dim": 32,
+      "queries": 10,
+      "k": 10,
+      "recall_at_10": 1.0,
+      "p50_query_ms": 0.357,
+      "p95_query_ms": 0.482,
+      "index_sq8_bytes": 32000,
+      "peak_rss_bytes": 15106048,
+      "runtime_overhead_rss_bytes": 15074048
+    },
+    {
+      "n_vectors": 10000,
+      "dim": 32,
+      "queries": 10,
+      "k": 10,
+      "recall_at_10": 1.0,
+      "p50_query_ms": 2.586,
+      "p95_query_ms": 2.797,
+      "index_sq8_bytes": 320000,
+      "peak_rss_bytes": 25329664,
+      "runtime_overhead_rss_bytes": 25009664
+    },
+    {
+      "n_vectors": 100000,
+      "dim": 32,
+      "queries": 10,
+      "k": 10,
+      "recall_at_10": 1.0,
+      "p50_query_ms": 23.376,
+      "p95_query_ms": 23.395,
+      "index_sq8_bytes": 3200000,
+      "peak_rss_bytes": 123850752,
+      "runtime_overhead_rss_bytes": 120650752
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+use `std/gpu`
+
+@gpu
+@allow_mutation(`update one output element`)
+fn saxpy(i: int, a: float, x: float[], mut y: float[]) {
+    y[i] = a * x[i] + y[i]
+}
+
+let x = [1.0, 2.0, 3.0]
+@allow_mutation(`store the output`)
+let mut y = [4.0, 5.0, 6.0]
+gpu.run(saxpy, 10, 2.0, x, y)
+print(y)

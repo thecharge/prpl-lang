@@ -1,0 +1,13 @@
+let a: __TYPE__ = __A__
+let b: __TYPE__ = __B__
+let sh: int = __SHIFT__
+print(a + b)
+print(a - b)
+print(a * b)
+print(div(a, b))
+print(a % b)
+print(a xor b)
+print(a & b)
+print(a | b)
+print(a << sh)
+print(a >> sh)

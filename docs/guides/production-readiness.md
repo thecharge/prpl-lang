@@ -1,6 +1,6 @@
 # Production Readiness: Resilient, Idempotent, and Continuous Services
 
-PRPL `v1.0.0-alpha.8.7` ships with verified production boundaries for streaming tools, HTTP services, and WebAssembly workers.
+PRPL `v1.0.0-alpha.8.8` ships with verified production boundaries for streaming tools, HTTP services, and WebAssembly workers.
 
 Every guarantee on this page maps directly to automated tests in the release pipeline.
 
@@ -55,7 +55,7 @@ Native builds strip unreachable user code and unused runtime helpers by default.
 
 ## 5. Production Boundaries
 
-Use PRPL `v1.0.0-alpha.8.7` with confidence for:
+Use PRPL `v1.0.0-alpha.8.8` with confidence for:
 
 - Memory-bounded CLI and ETL pipelines (`prpl-jq`, `prpl-grep`, `etl_1brc`).
 - Internal HTTP microservices, CRUD APIs (`tasks_api`), and failover proxies (`gateway`) behind a TLS edge proxy.

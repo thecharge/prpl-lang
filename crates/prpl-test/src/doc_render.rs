@@ -24,6 +24,7 @@ pub(super) fn render(
     }
     if !readme_entries.is_empty() {
         let quickstart = crate::starter_doc::verified_quickstart()?;
+        let agent_skill = crate::starter_doc::verified_agent_loop()?;
         let readme = prpl_config::readme::page(&quickstart, &readme_recipes(&readme_entries));
         files.insert(PathBuf::from("README.md"), readme);
         files.insert(
@@ -32,7 +33,7 @@ pub(super) fn render(
         );
         files.insert(
             PathBuf::from(prpl_config::readme::AGENT_AUTHORING_SKILL),
-            prpl_config::readme::agent_authoring_skill(),
+            agent_skill,
         );
         files.insert(
             PathBuf::from("docs/llms.txt"),

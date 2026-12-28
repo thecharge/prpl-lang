@@ -15,8 +15,12 @@ use prpl_constants::graph::SQLITE_BUSY_TIMEOUT_MS;
 use prpl_stdlib::iso::uuid_v7;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
+
+/// Current `graph_snapshots` schema version (`Task 4.5`).
+pub const GRAPH_SCHEMA_VERSION: u32 = 1;
 
 const SCHEMA_SQL: &str = "
 PRAGMA journal_mode = WAL;
@@ -50,12 +54,30 @@ CREATE TABLE IF NOT EXISTS node_vectors (
 CREATE INDEX IF NOT EXISTS idx_node_vectors_t2
     ON node_vectors(body_t2_hash);
 CREATE TABLE IF NOT EXISTS graph_snapshots (
-    snap_id      TEXT PRIMARY KEY,
-    created_at   TEXT NOT NULL,
-    edges_json   TEXT NOT NULL,
-    vectors_json TEXT NOT NULL
+    snap_id         TEXT PRIMARY KEY,
+    created_at      TEXT NOT NULL,
+    edges_json      TEXT NOT NULL,
+    vectors_json    TEXT NOT NULL,
+    git_commit      TEXT NOT NULL DEFAULT '',
+    compiler_digest TEXT NOT NULL DEFAULT '',
+    schema_version  INTEGER NOT NULL DEFAULT 1,
+    index_digest    TEXT NOT NULL DEFAULT '',
+    merkle_root     TEXT NOT NULL DEFAULT ''
 );
 ";
+
+/// Per-language parser coverage and failure receipt (`Task 4.7`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LangParserCoverage {
+    /// Indexed files for this language.
+    pub files: u64,
+    /// Extracted functions for this language.
+    pub functions: u64,
+    /// Files with syntax/parse failures for this language.
+    pub parse_failures: u64,
+    /// Parser strategy (`native_ast`, `lexical_scan`, or `text_metrics`).
+    pub parser_kind: String,
+}
 
 /// Summary of one recorded gate execution (`run:gate`) for quality readouts.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -97,6 +119,8 @@ pub struct GraphStats {
     pub gate_runs: u64,
     /// Latest gate execution rows for quality readout.
     pub gates: Vec<GateReadoutRow>,
+    /// Per-language parser coverage and failure summary (`Task 4.7`).
+    pub parser_coverage: BTreeMap<String, LangParserCoverage>,
 }
 
 /// Native `SQLite`-backed 3-table `UUIDv7` hypergraph store.
@@ -125,6 +149,7 @@ impl SqliteHyperGraph {
         let conn = Connection::open(db_path)?;
         conn.busy_timeout(std::time::Duration::from_millis(SQLITE_BUSY_TIMEOUT_MS))?;
         conn.execute_batch(SCHEMA_SQL)?;
+        migrate_snapshot_columns(&conn)?;
         Ok(Self { conn })
     }
 
@@ -230,6 +255,43 @@ impl SqliteHyperGraph {
         }
         Ok(eid)
     }
+}
+
+fn migrate_snapshot_columns(conn: &Connection) -> rusqlite::Result<()> {
+    const MIGRATIONS: &[(&str, &str)] = &[
+        (
+            "git_commit",
+            "ALTER TABLE graph_snapshots ADD COLUMN git_commit TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "compiler_digest",
+            "ALTER TABLE graph_snapshots ADD COLUMN compiler_digest TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "schema_version",
+            "ALTER TABLE graph_snapshots ADD COLUMN schema_version INTEGER NOT NULL DEFAULT 1",
+        ),
+        (
+            "index_digest",
+            "ALTER TABLE graph_snapshots ADD COLUMN index_digest TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "merkle_root",
+            "ALTER TABLE graph_snapshots ADD COLUMN merkle_root TEXT NOT NULL DEFAULT ''",
+        ),
+    ];
+    let mut existing = std::collections::BTreeSet::new();
+    let mut stmt = conn.prepare("PRAGMA table_info(graph_snapshots)")?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+    for col in rows {
+        existing.insert(col?);
+    }
+    for &(col, sql) in MIGRATIONS {
+        if !existing.contains(col) {
+            conn.execute(sql, [])?;
+        }
+    }
+    Ok(())
 }
 
 fn is_corrupt_err(err: &rusqlite::Error) -> bool {

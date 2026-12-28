@@ -15,6 +15,7 @@ mod fft;
 mod frame;
 mod frame_apply;
 mod gpu;
+mod graph;
 mod indexed;
 mod inference;
 mod integrate;

@@ -1,0 +1,19 @@
+use `std/gpu`
+
+@gpu
+@allow_mutation(`update one output element`)
+fn saxpy(i: int, a: float, x: float[], mut y: float[]) {
+    y[i] = a * x[i] + y[i]
+}
+
+let n = __N__
+let x = for i in 0..n { yield float(i + 1) }
+@allow_mutation(`store the output`)
+let mut y = for i in 0..n { yield float(i * 2) }
+let info = gpu.dispatch(`cpu`, saxpy, n, 2.0, x, y)
+@allow_mutation(`accumulate checksum`)
+let mut total = 0.0
+for i in 0..n {
+    total += y[i]
+}
+print(info.provider, info.count, total)

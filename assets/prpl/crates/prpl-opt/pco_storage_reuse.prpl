@@ -1,0 +1,21 @@
+fn unique_reuse(n: int): int {
+    let mut buf = fill(8, 1)
+    let mut acc = 0
+    for i in 0..n {
+        buf = fill(8, i)
+        acc += buf[0]
+    }
+    return acc
+}
+
+fn aliased_keep_copy(): int {
+    let mut buf = [10, 20, 30]
+    let alias = buf
+    buf = [99, 98, 97]
+    return alias[0] + buf[0]
+}
+
+fn main() {
+    print(unique_reuse(5))
+    print(aliased_keep_copy())
+}

@@ -241,6 +241,13 @@ fs.walk_opts	true	true	false	false	fs.walk_opts(root: text, opts: record): text[
 fs.write	true	true	false	false	fs.write(path: text, content: text): void or IoError
 gpu.dispatch	true	false	false	false	gpu.dispatch(provider: text, kernel, count: int, ...args): record
 gpu.run	true	false	false	false	gpu.run(kernel, count: int, ...args): void
+graph.add_edge	true	true	true	false	graph.add_edge(g: record, nodes: text[], weight: int): record
+graph.add_node	true	true	true	false	graph.add_node(g: record, key: text): record
+graph.affected	true	true	true	false	graph.affected(g: record, seeds: text[]): text[]
+graph.len	true	true	true	false	graph.len(g: record): int
+graph.neighbors	true	true	true	false	graph.neighbors(g: record, node: text): text[]
+graph.new	true	true	true	false	graph.new(): record
+graph.pack	true	true	true	false	graph.pack(g: record): record
 html.escape	true	true	true	false	html.escape(s: text): text
 http.HttpError	true	true	false	false	HttpError
 http.Response	true	true	false	false	Response

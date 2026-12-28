@@ -1,0 +1,64 @@
+fn lcg_next(state: int): int {
+    return (state * 1103515245 + 12345) & 2147483647
+}
+
+fn build_code(seed: int, dim: int): int[] {
+    let mut s = seed
+    let xs = for _i in 0..dim {
+        s = lcg_next(s)
+        yield (s % 255) - 127
+    }
+    return xs
+}
+
+fn topk_dot(codes: int[][], query: int[], k: int): int[] {
+    let mut best_idx: int[] = []
+    let mut best_val: int[] = []
+    for row in 0..codes.len {
+        let sc = dot_i8(codes[row], query)
+        if best_idx.len == k && sc <= best_val[k - 1] {
+            skip
+        }
+        let mut ni: int[] = []
+        let mut nv: int[] = []
+        let mut placed = false
+        for pos in 0..best_idx.len {
+            if !placed && sc > best_val[pos] {
+                ni = ni.push(row)
+                nv = nv.push(sc)
+                placed = true
+            }
+            if ni.len < k {
+                ni = ni.push(best_idx[pos])
+                nv = nv.push(best_val[pos])
+            }
+        }
+        if !placed && ni.len < k {
+            ni = ni.push(row)
+            nv = nv.push(sc)
+        }
+        best_idx = ni
+        best_val = nv
+    }
+    return best_idx
+}
+
+let n = __N__
+let dim = __DIM__
+let queries = __Q__
+let k = __K__
+
+let codes = for i in 0..n {
+    yield build_code(42 + i * 7919, dim)
+}
+
+for q in 0..queries {
+    let qv = build_code(99991 + q * 104729, dim)
+    let top = topk_dot(codes, qv, k)
+    let mut line = ``
+    for pos in 0..top.len {
+        if pos > 0 { line = `{line},` }
+        line = `{line}{top[pos]}`
+    }
+    print(line)
+}

@@ -144,6 +144,7 @@ impl SoundnessCtx<'_> {
         if self.used_std.contains(mod_name) {
             match mod_name {
                 "gpu" if field == "dispatch" => return self.infer_dispatch(args, arg_tys, line),
+                "graph" => return self.infer_graph(field, arg_tys, line),
                 "optimize" => return self.infer_optimize(field, args, arg_tys, line),
                 "sort" => return Self::infer_sort(field, arg_tys),
                 "search" => return Self::infer_search(field),

@@ -1,0 +1,13 @@
+fn step_sum(round: int): int {
+    let mut s = 0
+    for i in 0..8 {
+        s += (round + i) * 3
+    }
+    return s
+}
+
+let mut total = 0
+for r in 0..20 {
+    total += step_sum(r)
+}
+print(total)

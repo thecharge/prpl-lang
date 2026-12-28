@@ -94,6 +94,24 @@ fn yield_body_has_scratch(module: &PirModule, body: &[PirStmt]) -> bool {
     ScratchFinder(module).block(body).is_err()
 }
 
+pub(super) fn iterator_qualifier(body: &[PirStmt]) -> &'static str {
+    struct Guard;
+    impl Visitor for Guard {
+        type Break = ();
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            match stmt {
+                PirStmt::Defer(_) | PirStmt::CapFor { .. } => Err(()),
+                _ => visit::walk_stmt(self, stmt),
+            }
+        }
+    }
+    if Guard.block(body).is_err() {
+        "volatile "
+    } else {
+        ""
+    }
+}
+
 pub(super) struct Rewind {
     mark: String,
     scope: Option<(String, String)>,
@@ -101,6 +119,34 @@ pub(super) struct Rewind {
 }
 
 impl ValEmitter<'_> {
+    pub(super) fn enter_range_bounds(
+        &mut self,
+        allow: bool,
+        var: &str,
+        start: &PirExpr,
+        end: &PirExpr,
+        inclusive: bool,
+        body: &[PirStmt],
+    ) -> std::collections::BTreeMap<String, String> {
+        let saved = self.proven_bounds.clone();
+        if allow
+            && let Some(arr) = prpl_opt::certify_range_bounds_target(
+                self.module,
+                "<loop>",
+                var,
+                start,
+                end,
+                inclusive,
+                body,
+            )
+        {
+            self.proven_bounds.insert(var.to_owned(), arr);
+        } else {
+            self.proven_bounds.remove(var);
+        }
+        saved
+    }
+
     pub(super) fn loop_mark(
         &mut self,
         out: &mut String,
@@ -108,6 +154,11 @@ impl ValEmitter<'_> {
         cond: Option<&PirExpr>,
         body: &[PirStmt],
     ) -> Option<Rewind> {
+        // Task 9.2: Strictly gate loop arena/scope rewind on a Proved PCO certificate.
+        let pco_cert = prpl_opt::certify_loop_rewind(self.module, "<loop>", body);
+        if !pco_cert.selected || pco_cert.evidence != prpl_opt::OptEvidence::Proved {
+            return None;
+        }
         let plan = if self.yield_target.is_some() {
             if !yield_body_has_scratch(self.module, body) {
                 return None;

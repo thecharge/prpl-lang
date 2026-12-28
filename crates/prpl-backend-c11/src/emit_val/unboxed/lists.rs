@@ -737,6 +737,51 @@ pub(super) fn emit_index_expr(
     }
 }
 
+/// True when `body` writes to an element of `arr` via `arr[i] = ...`.
+pub(super) fn body_writes_index(stmts: &[PirStmt], arr: &str) -> bool {
+    struct WriteFinder<'a>(&'a str);
+    impl Visitor for WriteFinder<'_> {
+        type Break = ();
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            if let PirStmt::AssignTarget {
+                target: PirExpr::Index { base, .. },
+                ..
+            } = stmt
+                && matches!(base.as_ref(), PirExpr::Var(name, _) if name == self.0)
+            {
+                return Err(());
+            }
+            prpl_pir::visit::walk_stmt(self, stmt)
+        }
+    }
+    WriteFinder(arr).block(stmts).is_err()
+}
+
+/// True when `body` passes `arr` to any `mut` parameter of an unboxed callee.
+pub(super) fn body_passes_mut(
+    stmts: &[PirStmt],
+    arr: &str,
+    sigs: &BTreeMap<String, UnboxedSig>,
+) -> bool {
+    struct MutCallFinder<'a>(&'a str, &'a BTreeMap<String, UnboxedSig>);
+    impl Visitor for MutCallFinder<'_> {
+        type Break = ();
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            if let PirExpr::Call { callee, args, .. } = expr
+                && let Some(sig) = self.1.get(callee)
+                && args.iter().enumerate().any(|(idx, arg)| {
+                    sig.mut_params.get(idx).copied().unwrap_or(false)
+                        && matches!(arg, PirExpr::Var(name, _) if name == self.0)
+                })
+            {
+                return Err(());
+            }
+            walk_expr(self, expr)
+        }
+    }
+    MutCallFinder(arr, sigs).block(stmts).is_err()
+}
+
 /// True when `body` contains a `for i in 0..a.len { total += a[i] * b[i] }` integer dot loop
 /// that benefits from the AVX-512 `signed_bytes` packed reduction in the value emitter.
 pub(super) fn has_packed_int_dot(stmts: &[PirStmt]) -> bool {

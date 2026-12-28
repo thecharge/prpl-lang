@@ -7,19 +7,30 @@
 //!
 //! Every optimized [`PirModule`] is validated by [`pir_verify`] before return.
 
+pub mod cost_model;
 pub mod egraph;
 pub mod facts;
 pub mod passes;
 pub mod pco;
 pub mod polyhedral;
 pub mod regions;
+pub mod storage_reuse;
+pub mod stream_fusion;
 
+pub use cost_model::{
+    SpecializationPlan, TargetCostModel, TargetKind, WorkloadShape, select_specialization,
+};
 pub use egraph::{EClassId, EGraph, ENode, saturate_int_expr};
 pub use facts::{EffectClass, FnFacts, ModuleFacts, classify_builtin};
 pub use passes::{PassReport, run_egraph_pass, run_licm, run_pure_cse};
-pub use pco::{OptCertificate, OptEvidence, OptKind, PcoLedger, certify_module};
+pub use pco::{
+    OptCertificate, OptEvidence, OptKind, PcoLedger, certify_loop_rewind, certify_module,
+    certify_range_bounds_target,
+};
 pub use polyhedral::{L1_TILE_SIZE, PolyhedralReport, optimize_polyhedral_fn};
 pub use regions::{LoopRegionPlan, RewindKind, analyze_loop_region};
+pub use storage_reuse::{lower_storage_reuse, proved_unique_buffers};
+pub use stream_fusion::lower_pure_stream_fusion;
 
 use prpl_check::WaitKind;
 use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt, pir_verify};
@@ -49,6 +60,8 @@ pub struct OptReport {
     pub egraph_rewrites: usize,
     /// Affine loop nests tiled and interchanged by the polyhedral optimizer (`46.7`).
     pub polyhedral_nests_tiled: usize,
+    /// Uniquely owned buffers certified for in-place storage reuse (`9.5`).
+    pub storage_reuses: usize,
 }
 
 /// One pull-based stream pipeline stage for fusion (`map`/`filter`/`take`).
@@ -118,12 +131,9 @@ pub fn optimize_pir_with_seed(
         run_opt_stage(pass, &mut out, &facts, &mut report);
     }
 
-    if !out.functions.iter().any(|f| f.name == "take") {
-        fuse_stmts_streams(&mut out.main_stmts, &mut report);
-        for f in &mut out.functions {
-            fuse_stmts_streams(&mut f.body, &mut report);
-        }
-    }
+    let mut pco_ledger = PcoLedger::new();
+    stream_fusion::lower_pure_stream_fusion(&mut out, &mut pco_ledger, &mut report);
+    storage_reuse::lower_storage_reuse(&mut out, &mut pco_ledger, &mut report);
 
     // Re-analyze after passes and annotate PirFn::markers for all downstream backends.
     let final_facts = ModuleFacts::analyze(&out);
@@ -307,65 +317,6 @@ fn inline_expr(
             }
         }
         _ => {}
-    }
-}
-
-fn fuse_stmts_streams(stmts: &mut [PirStmt], report: &mut OptReport) {
-    for stmt in stmts {
-        match stmt {
-            PirStmt::Let { value, .. }
-            | PirStmt::Assign { value, .. }
-            | PirStmt::Expr(value)
-            | PirStmt::Return(Some(value)) => fuse_expr_streams(value, report),
-            PirStmt::If {
-                then_body,
-                else_body,
-                ..
-            } => {
-                fuse_stmts_streams(then_body, report);
-                fuse_stmts_streams(else_body, report);
-            }
-            PirStmt::ForRange { body, .. }
-            | PirStmt::ForEach { body, .. }
-            | PirStmt::While { body, .. }
-            | PirStmt::CapFor { body, .. }
-            | PirStmt::MemLimit { body, .. } => fuse_stmts_streams(body, report),
-            _ => {}
-        }
-    }
-}
-
-fn fuse_expr_streams(expr: &mut PirExpr, report: &mut OptReport) {
-    if let PirExpr::Call { callee, args, .. } = expr {
-        for a in args.iter_mut() {
-            fuse_expr_streams(a, report);
-        }
-        // Fuse adjacent `take(take(stream, n1), n2)` into `take(stream, min(n1, n2))` via `fuse_stream_pipeline`.
-        if callee == "take"
-            && args.len() == 2
-            && let PirExpr::Int(n2) = args[1]
-            && let PirExpr::Call {
-                callee: inner_c,
-                args: inner_args,
-                ..
-            } = &mut args[0]
-            && inner_c == "take"
-            && inner_args.len() == 2
-            && let PirExpr::Int(n1) = inner_args[1]
-            && n1 >= 0
-            && n2 >= 0
-        {
-            let fused = fuse_stream_pipeline(&[
-                StreamStage::Take(usize::try_from(n1).unwrap_or(0)),
-                StreamStage::Take(usize::try_from(n2).unwrap_or(0)),
-            ]);
-            if let Some(StreamStage::Take(min_n)) = fused.stages.first() {
-                let src_stream = inner_args[0].clone();
-                args[0] = src_stream;
-                args[1] = PirExpr::Int(i64::try_from(*min_n).unwrap_or(i64::MAX));
-                report.streams_fused += fused.allocations_eliminated.max(1);
-            }
-        }
     }
 }
 

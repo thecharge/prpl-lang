@@ -8,7 +8,7 @@
     "crates/prpl-backend-c11/c_src/cpu_budget.c": "a78a3081cbf74fd8bffe2e7bdf383c01f6bc6728e8deabd7b5f0829bb9b130f2",
     "crates/prpl-backend-c11/c_src/cap_pool.c": "985e107a35e8ca48fe5064d429c45007427ad38a58405f66dd89305b2fb7509f",
     "crates/prpl-backend-c11/c_src/shared_chunks.c": "b06c535b644d63a769be28624460e3b7042a7eb4e43244600cca9cfe05fd46d3",
-    "crates/prpl-backend-c11/src/emit_val/stmt/loops.rs": "6cb1eca1893d9719638ad3724b2c3c3671e675d289b6ab9568e1a70c1549f867",
+    "crates/prpl-backend-c11/src/emit_val/stmt/loops.rs": "06de70a7c4edc4d24593f814315674ef4876ebd8e4ac4de2f823de1dd5f761a8",
     "benchmarks/workers/recent.prpl": "166049ae4d62fe631b27263f5a0f90a9a133d915f175b4a2d5134ad62724000c",
     "benchmarks/workers/storage.c": "7da72248fc3b1428c150e4ea107e7735b191028109355067ae86e568be62ef98",
     "scripts/storage_capture.py": "6bc55cce35181c0d606dc857db972f088e72e8289c77705cbedae3e4e7ca3673",
@@ -214,5 +214,6 @@
   },
   "threads": 3,
   "backend": "Linux C11",
-  "gcc": "13.3.0"
+  "gcc": "13.3.0",
+  "revision": "a63ac1d9ee4ddcbb1d9a95fc1535719e6b566b9dedc7abf4f6369c09e6865701"
 }

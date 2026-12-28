@@ -2147,3 +2147,6 @@ Keep every earlier time, memory, durability, search and VM budget. This supersed
 - [ ] A5-485 **Migrate `parser.rs` AST storage onto `AstArena` (SoA) and `ArtInterner` (`SymId`) end-to-end.**
   - Owner: `crates/prpl-syntax/src/arena.rs`, `art.rs`, `parser.rs`.
   - Verify: Byte-for-byte AST parity across all 127 language suites with zero `unsafe` violations (`simd_lex` is already wired into live `lexer.rs` in `1.0.0-alpha.8`).
+- [ ] A5-486 **Make the durable hypergraph storage backend configurable behind a `HyperGraphBackend` trait (keeping SQLite as the default backend).**
+  - Owner: `crates/prpl-query/src/sqlite_store/`, `crates/prpl-config/src/manifest.rs`, `crates/prpl-cli/src/commands_graph.rs`.
+  - Verify: `[graph] backend = "sqlite"` remains the zero-config default; alternate pluggable backends (e.g., RocksDB, DuckDB, PostgreSQL, or remote content-addressed store) pass the identical `PackedCsrGraph` bijection, `EvidenceReceipt`, and Merkle snapshot conformance suite.

@@ -709,9 +709,17 @@ fn is_main_decl(item: &prpl_syntax::ast::Item) -> bool {
 }
 
 fn prove_response(exit_code: i32, output: &str, sampled_pass: usize, failed: usize) -> String {
+    let evidence = if exit_code != 0 || failed > 0 {
+        "FAILED"
+    } else if sampled_pass > 0 {
+        "BOUNDED"
+    } else {
+        "UNKNOWN"
+    };
     json!({
         "exit_code": exit_code,
         "output": output,
+        "evidence": evidence,
         "proof_kind": "bounded_sampling",
         "sampled_pass": sampled_pass,
         "proved": 0,

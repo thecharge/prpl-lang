@@ -60,6 +60,9 @@ impl StdRuntimeFeatures {
     /// Include structural frames, grouping, file formats and frame profiling.
     pub const FRAME: u16 = 1 << 13;
 
+    /// Include `std/graph` hypergraph and dual-orientation CSR runtime.
+    pub const GRAPH: u16 = 1 << 14;
+
     /// Construct a feature mask from raw flags.
     #[must_use]
     pub const fn from_bits(bits: u16) -> Self {
@@ -80,7 +83,9 @@ pub fn push_c_runtime_std(out: &mut String) {
     plot::emit(out);
     out.push_str(include_str!("../../c_src/std_optimize.c"));
     out.push_str(include_str!("../../c_src/std_sort.c"));
+    out.push_str(include_str!("../../c_src/std_sort_dispatch.c"));
     out.push_str(include_str!("../../c_src/std_search.c"));
+    out.push_str(include_str!("../../c_src/std_graph.c"));
     integrate::emit(out);
     bpe::emit(out);
     out.push_str(PRPL_VAL_RUNTIME_PART4B);
@@ -106,7 +111,11 @@ pub fn push_c_runtime_std_for(out: &mut String, features: StdRuntimeFeatures) {
     }
     if features.has(StdRuntimeFeatures::SORT_SEARCH) {
         out.push_str(include_str!("../../c_src/std_sort.c"));
+        out.push_str(include_str!("../../c_src/std_sort_dispatch.c"));
         out.push_str(include_str!("../../c_src/std_search.c"));
+    }
+    if features.has(StdRuntimeFeatures::GRAPH) {
+        out.push_str(include_str!("../../c_src/std_graph.c"));
     }
     if features.has(StdRuntimeFeatures::INTEGRATE) {
         integrate::emit(out);
@@ -176,6 +185,11 @@ mod tests {
             push_c_runtime_std_for(&mut selected, StdRuntimeFeatures::from_bits(flags));
             assert_eq!(selected.contains(search), enabled);
             assert_eq!(selected.contains("prpl_sort_radix"), enabled);
+        }
+        for (flags, enabled) in [(0, false), (StdRuntimeFeatures::GRAPH, true)] {
+            let mut selected = String::new();
+            push_c_runtime_std_for(&mut selected, StdRuntimeFeatures::from_bits(flags));
+            assert_eq!(selected.contains("pv_std_graph("), enabled);
         }
         assert!(full.contains("prpl_board_"));
     }

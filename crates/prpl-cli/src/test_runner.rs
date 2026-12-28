@@ -100,7 +100,19 @@ fn report_text(file: &str, rep: &TestSuiteReport, vm: bool, cfg: &TestRunConfig)
 }
 
 fn report_json(rep: &TestSuiteReport, filter: Option<&str>) -> u8 {
+    let failed = !rep.drift.is_empty()
+        || !rep.diagnostics.is_empty()
+        || rep.failed_count() > 0
+        || (filter.is_some() && rep.cases.is_empty());
+    let evidence = if failed {
+        "FAILED"
+    } else if rep.cases.is_empty() {
+        "UNKNOWN"
+    } else {
+        "TESTED"
+    };
     let report = serde_json::json!({
+        "evidence": evidence,
         "executions": rep.executions,
         "cases": rep.cases,
         "coverage": rep.coverage,

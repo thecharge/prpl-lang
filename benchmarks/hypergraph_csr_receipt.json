@@ -1,0 +1,16 @@
+{
+  "benchmark": "hypergraph_packed_csr",
+  "nodes": 107278,
+  "edges": 108577,
+  "incidence": 612063,
+  "indexed_files": 3246,
+  "cold_csr_build_ms": 308.03,
+  "warm_5_sweep_csr_ms": 47.23,
+  "warm_5_sweep_sqlite_ms": 269.44,
+  "speedup_factor": 5.71,
+  "payload_bytes": 12502245,
+  "total_bytes_with_id_maps": 57960067,
+  "delta_100_add_delete_us": 23.69,
+  "sqlite_parity_verified": true,
+  "topology_checksum": "c151eeae61935591415c8abca4e42492e1dbb55564eef4da292f9eb48658fff3"
+}

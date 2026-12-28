@@ -1,0 +1,25 @@
+fn sum_immutable(arr: int[]): int {
+    let mut total = 0
+    for i in 0..len(arr) {
+        total += arr[i]
+    }
+    return total
+}
+
+fn sum_mutated(mut arr: int[]): int {
+    let mut total = 0
+    for i in 0..len(arr) {
+        if i == 1 {
+            arr = [10, 20, 30, 40]
+        }
+        total += arr[i]
+    }
+    return total
+}
+
+fn main() {
+    let a = [1, 2, 3, 4]
+    print(sum_immutable(a))
+    let mut b = [1, 2, 3, 4]
+    print(sum_mutated(b))
+}

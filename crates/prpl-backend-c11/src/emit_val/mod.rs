@@ -299,6 +299,7 @@ pub(crate) struct ValEmitter<'a> {
     tmp_counter: usize,
     lambda_counter: usize,
     pub(crate) local_vars: Vec<BTreeSet<String>>,
+    pub(crate) proven_bounds: BTreeMap<String, String>,
     mut_ref_vars: BTreeSet<String>,
     cleanup_vars: BTreeSet<String>,
     pub(crate) frame_prefix: Option<String>,
@@ -356,6 +357,7 @@ impl<'a> ValEmitter<'a> {
             tmp_counter: 0,
             lambda_counter: 0,
             local_vars: vec![BTreeSet::new()],
+            proven_bounds: BTreeMap::new(),
             mut_ref_vars: BTreeSet::new(),
             cleanup_vars: BTreeSet::new(),
             frame_prefix: None,
@@ -682,6 +684,7 @@ impl<'a> ValEmitter<'a> {
             (imported("std/iso"), StdRuntimeFeatures::REGISTRY),
             (imported("std/sort"), StdRuntimeFeatures::SORT_SEARCH),
             (imported("std/search"), StdRuntimeFeatures::SORT_SEARCH),
+            (imported("std/graph"), StdRuntimeFeatures::GRAPH),
         ];
         let bits = features
             .into_iter()

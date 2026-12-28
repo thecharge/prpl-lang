@@ -771,6 +771,7 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "semver",
         ],
     ),
+    ("graph", prpl_stdlib::GRAPH_NAMES),
     (
         "map",
         &[

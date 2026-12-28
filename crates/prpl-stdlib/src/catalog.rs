@@ -758,6 +758,7 @@ const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("frame", crate::frame::MEMBERS),
     ("fs", FS_MEMBERS),
     ("gpu", crate::catalog_types::GPU_MEMBERS),
+    ("graph", crate::catalog_types::GRAPH_MEMBERS),
     ("html", HTML_MEMBERS),
     ("http", HTTP_MEMBERS),
     ("integrate", crate::integrate::MEMBERS),

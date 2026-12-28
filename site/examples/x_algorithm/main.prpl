@@ -39,12 +39,36 @@ fn fetch(s: Store, v: int, n: int, now: int): int[] {
     return in_network(s, lookup(s.table, s.who, account(v)), people, hide, ((now - 172800) * 1000 - 1288834974657) << 22, s.blank)
 }
 
-/// What each candidate is to the viewer. The first `inside` rows come from people they follow.
-fn classes(s: Store, rows: int[], inside: int): int[] {
-    return for i in 0..len(rows) {
-        let r = rows[i]
-        yield i >= inside? 3: !is_original(s.about[r])? 0: s.who[low(s.by[r])] % 3 == 0? 2: 1
+/// Tight native column fetch for post ids and model answer rows.
+fn gather_ids_answers(id_col: int[], rows: int[], v: int, mut ids: int[], mut answer: int[]) {
+    for i in 0..len(rows) {
+        let pid = id_col[rows[i]]
+        ids[i] = pid
+        answer[i] = answer_row(v, pid)
     }
+}
+
+/// Tight native column fetch for author ids and candidate classes.
+fn gather_author_class(
+    by_col: int[],
+    about_col: int[],
+    who_col: int[],
+    rows: int[],
+    inside: int,
+    mut author: int[],
+    mut cls: int[]
+) {
+    for i in 0..len(rows) {
+        let r = rows[i]
+        let auth = by_col[r] & 0xFFFFFFFF
+        author[i] = auth
+        cls[i] = i >= inside? 3: (about_col[r] & 3) != 0? 0: who_col[auth] % 3 == 0? 2: 1
+    }
+}
+
+/// Gather the top-k post ids by index in a tight unboxed pass.
+fn gather_top_ids(ids: int[], top: int[], mut out: int[]) {
+    for i in 0..len(top) { out[i] = ids[top[i]] }
 }
 
 /// One feed for one viewer: the ids of the 50 best posts. Pure, so many can run at once.
@@ -52,10 +76,17 @@ fn feed(s: Store, p: float[], w: float[], v: int, n: int, now: int): int[] {
     let near = fetch(s, v, n, now)
     let inside = len(near)
     let rows = [...near, ...for k in 0..400 { yield draw(v * 1000 + k, 8, n) + 1 }]
-    let ids = for r in rows { yield s.id[r] }
-    let answer = for id in ids { yield answer_row(v, id) }
-    let author = for r in rows { yield low(s.by[r]) }
-    return for i in rank_with(p, w, answer, classes(s, rows, inside), author, 50) { yield ids[i] }
+    let total = len(rows)
+    let mut ids = fill(total, 0)
+    let mut answer = fill(total, 0)
+    let mut author = fill(total, 0)
+    let mut cls = fill(total, 0)
+    gather_ids_answers(s.id, rows, v, ids, answer)
+    gather_author_class(s.by, s.about, s.who, rows, inside, author, cls)
+    let top = rank_with(p, w, answer, cls, author, 50)
+    let mut out = fill(len(top), 0)
+    gather_top_ids(ids, top, out)
+    return out
 }
 
 /// Loading runs in an arena of its own. Only the finished columns stay.

@@ -210,6 +210,121 @@ pub(super) fn index_in_bounds(
     lo >= 0 && hi < len
 }
 
+fn range_len_target(end: &PirExpr) -> Option<&str> {
+    match end {
+        PirExpr::ListLen(name) => Some(name.as_str()),
+        PirExpr::Call { callee, args, .. } if callee == "len" => match args.as_slice() {
+            [PirExpr::Var(name, _)] => Some(name.as_str()),
+            _ => None,
+        },
+        PirExpr::MethodCall {
+            receiver,
+            method,
+            args,
+            ..
+        } if method == "len" && args.is_empty() => match receiver.as_ref() {
+            PirExpr::Var(name, _) => Some(name.as_str()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Certify PCO `BoundsCheckElision` for `0..len(arr)` and hoist a wide `restrict` column pointer.
+pub(super) fn enter_pco_range(
+    ctx: &mut super::UEmitCtx<'_>,
+    out: &mut String,
+    pad: &str,
+    var: &str,
+    (start, end, inclusive): (&PirExpr, &PirExpr, bool),
+    body: &[PirStmt],
+    env: &BTreeMap<String, super::UTy>,
+) -> (Option<String>, Option<String>) {
+    use std::fmt::Write as _;
+    if inclusive || !matches!(start, PirExpr::Int(0)) || ctx.mutated.contains(var) {
+        return (ctx.pco_bounds.remove(var), None);
+    }
+    let Some(arr) = range_len_target(end) else {
+        return (ctx.pco_bounds.remove(var), None);
+    };
+    if ctx.mutated.contains(arr) || super::lists::body_passes_mut(body, arr, ctx.sigs) {
+        return (ctx.pco_bounds.remove(var), None);
+    }
+    let mut ledger = prpl_opt::PcoLedger::new();
+    if !ledger.select_if_proved(
+        prpl_opt::OptKind::BoundsCheckElision,
+        "<unboxed>",
+        format!("range:{var}:0..len({arr})"),
+        prpl_opt::OptEvidence::Proved,
+        format!("unboxed induction `{var}` in `0..len({arr})` with immutable `{arr}`"),
+    ) {
+        return (ctx.pco_bounds.remove(var), None);
+    }
+    let prev_pco = ctx.pco_bounds.insert(var.to_owned(), arr.to_owned());
+    let hoisted = if !ctx.restrict_vecs.contains(arr) && !super::lists::body_writes_index(body, arr)
+    {
+        match env.get(arr) {
+            Some(super::UTy::IntList) => {
+                let _ = writeln!(out, "{pad}{{");
+                let _ = writeln!(
+                    out,
+                    "{pad}    prpl_uv_{arr} = prpl_uvec_i64_ensure_wide(prpl_uv_{arr});"
+                );
+                let _ = writeln!(
+                    out,
+                    "{pad}    const int64_t * restrict prpl_ud_{arr} = prpl_uv_{arr}.data;"
+                );
+                ctx.restrict_vecs.insert(arr.to_owned());
+                Some(arr.to_owned())
+            }
+            Some(super::UTy::FloatList) => {
+                let _ = writeln!(out, "{pad}{{");
+                let _ = writeln!(
+                    out,
+                    "{pad}    const double * restrict prpl_ud_{arr} = prpl_uv_{arr}.data;"
+                );
+                ctx.restrict_vecs.insert(arr.to_owned());
+                Some(arr.to_owned())
+            }
+            _ => None,
+        }
+    } else {
+        None
+    };
+    (prev_pco, hoisted)
+}
+
+/// Restore range bounds, PCO bounds, and hoisted pointer scope after a `ForRange` loop.
+pub(super) fn leave_pco_range(
+    ctx: &mut super::UEmitCtx<'_>,
+    out: &mut String,
+    pad: &str,
+    var: &str,
+    (prev_b, prev_sym, prev_pco): (Option<(i64, i64)>, Option<String>, Option<String>),
+    hoisted_ptr: Option<String>,
+) {
+    use std::fmt::Write as _;
+    if let Some(pb) = prev_b {
+        ctx.var_bounds.insert(var.to_owned(), pb);
+    } else {
+        ctx.var_bounds.remove(var);
+    }
+    if let Some(ps) = prev_sym {
+        ctx.sym_loop_vars.insert(var.to_owned(), ps);
+    } else {
+        ctx.sym_loop_vars.remove(var);
+    }
+    if let Some(pp) = prev_pco {
+        ctx.pco_bounds.insert(var.to_owned(), pp);
+    } else {
+        ctx.pco_bounds.remove(var);
+    }
+    if let Some(arr) = hoisted_ptr {
+        ctx.restrict_vecs.remove(&arr);
+        let _ = writeln!(out, "{pad}}}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

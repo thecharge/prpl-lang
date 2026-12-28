@@ -1,0 +1,25 @@
+use `std/graph`
+use `std/mem`
+
+fn build_workspace_graph(): { nodes: text[], edges: { nodes: text[], weight: int } [] } {
+    let mut g = graph.new()
+    g = graph.add_node(g, `core`)
+    g = graph.add_node(g, `core`)
+    g = graph.add_edge(g, [`core`, `parser`, `checker`], 3)
+    g = graph.add_edge(g, [`checker`, `vm`, `c11`], 2)
+    g = graph.add_edge(g, [`docs`, `site`], 1)
+    return g
+}
+
+fn summarize_impact(): text {
+    let g = build_workspace_graph()
+    let csr = graph.pack(g)
+    let nbrs = graph.neighbors(g, `checker`)
+    let impact = graph.affected(g, [`core`])
+    return `nodes={graph.len(g)} edges={csr.edge_count} inc={csr.incidence_count} nbrs={nbrs.len} impact={impact.len}`
+}
+
+let report = mem.limit(32<MB>) {
+    return summarize_impact()
+} or `oom`
+print(report)

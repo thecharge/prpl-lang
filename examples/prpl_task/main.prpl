@@ -155,14 +155,21 @@ fn load_dotenv_file(path: text, env_map: Board<text>) {
     }
 }
 
-fn build_task_env(doc: record, task: record, vars: record): Board<text> {
-    let env_map: Board<text> = board.open()
-    let files = rec_get(doc, `dotenv`)
-    if is_list(files) {
-        for f in files {
-            load_dotenv_file(render_template(`{f}`, vars), env_map)
-        }
+fn load_dotenv_list(files: any, vars: any, dir: text, env_map: Board<text>) {
+    if !is_list(files) {
+        return
     }
+    for f in files {
+        let rendered = render_template(`{f}`, vars)
+        let path = resolve_source_path(rendered, dir)
+        load_dotenv_file(path, env_map)
+    }
+}
+
+fn build_task_env(doc: record, task: record, vars: any, dir: text): Board<text> {
+    let env_map: Board<text> = board.open()
+    load_dotenv_list(rec_get(doc, `dotenv`), vars, dir, env_map)
+    load_dotenv_list(rec_get(task, `dotenv`), vars, dir, env_map)
     let env_root = rec_get(doc, `env`)
     if is_rec(env_root) {
         for k in any_keys(env_root) {
@@ -330,16 +337,48 @@ fn run_task_deps_parallel(deps: any, opts: record, parent: record): record {
     return { exit: pr.exit, out: `` }
 }
 
-fn can_parallel_deps(deps: any, opts: record): bool {
-    return deps.len > 1 && !opts.dry && opts.self_bin.len > 0 && deps_all_plain(deps)
+fn collect_reachable_deps(tasks: record, name: text, seen: Board<text>) {
+    let resolved = resolve_task_name(tasks, name)
+    if resolved == null || (board.get(seen, resolved) or ``) == `1` {
+        return
+    }
+    board.put(seen, resolved, `1`)
+    let task = tasks[resolved]
+    for edge in collect_dep_edges(rec_get(task, `deps`)) {
+        collect_reachable_deps(tasks, edge, seen)
+    }
+}
+
+fn has_shared_dep(doc: record, deps: any): bool {
+    let tasks = rec_get(doc, `tasks`)
+    if !is_rec(tasks) || !is_list(deps) || deps.len < 2 {
+        return false
+    }
+    let all_seen: Board<text> = board.open()
+    for d in deps {
+        let dep_name = is_rec(d)? str_or(rec_get(d, `task`), ``): `{d}`
+        let branch: Board<text> = board.open()
+        collect_reachable_deps(tasks, dep_name, branch)
+        for k in board.keys(branch) {
+            if (board.get(all_seen, k) or ``) == `1` {
+                return true
+            }
+            board.put(all_seen, k, `1`)
+        }
+    }
+    return false
+}
+
+fn can_parallel_deps(doc: record, deps: any, opts: record): bool {
+    return deps.len > 1 && !opts.dry && opts.self_bin.len > 0 && deps_all_plain(deps) && !has_shared_dep(doc, deps)
 }
 
 @span(`task.dependencies`)
-fn run_task_deps(doc: record, deps: any, vars: record, opts: record, parent: record): record {
+fn run_task_deps(doc: record, deps: any, vars: any, opts: record, parent: record): record {
     if !is_list(deps) || deps.len == 0 {
         return { exit: 0, out: `` }
     }
-    if can_parallel_deps(deps, opts) {
+    if can_parallel_deps(doc, deps, opts) {
         return run_task_deps_parallel(deps, opts, parent)
     }
     let dep_results = for d in deps cap 16 {
@@ -450,54 +489,145 @@ fn run_task_cmds(doc: record, cmds: any, vars: record, context: record, env_map:
     return { exit: exit_code, out: err_out }
 }
 
+fn empty_task_meta(evidence: text, reason: text): record {
+    return {
+        evidence: evidence,
+        closure_digest: ``,
+        verifier_digest: ``,
+        env_digest: ``,
+        toolchain_digest: ``,
+        cache_reason: reason,
+        closure_inventory: [],
+    }
+}
+
+fn build_task_meta(evidence: text, sum: text, verifier_digest: text, env_digest: text, toolchain_digest: text, reason: text, inventory: text[]): record {
+    return {
+        evidence: evidence,
+        closure_digest: sum,
+        verifier_digest: verifier_digest,
+        env_digest: env_digest,
+        toolchain_digest: toolchain_digest,
+        cache_reason: reason,
+        closure_inventory: inventory,
+    }
+}
+
 @span(`task.execute`)
-fn execute_task(doc: record, name: text, cli_vars: record, opts: record, parent: record): record {
+fn execute_task(doc: record, name: text, cli_vars: any, opts: record, parent: record): record {
     let step = begin_step(parent, `task.{name}`)
     let result = run_task(doc, name, cli_vars, opts, step)
-    end_step(step, result.status, result.exit)
+    end_task_step(step, result.status, result.exit, result.meta)
     return result
 }
 
-fn run_task(doc: record, name: text, cli_vars: record, opts: record, parent: record): record {
+fn task_dedup_key(resolved: text, vars: any): text {
+    return `{resolved}:{serialized_vars(vars)}`
+}
+
+fn run_task(doc: record, name: text, cli_vars: any, opts: record, parent: record): record {
     let t0 = time.monotonic_ns()
     let resolved = resolve_task_name(doc.tasks, name)
     if resolved == null {
-        return { name: name, status: `FAIL`, exit: 2, ms: 0, out: msg_task_not_found(name) }
+        return { name: name, status: `FAIL`, exit: 2, ms: 0, out: msg_task_not_found(name), meta: empty_task_meta(`failed`, `not_found`) }
     }
     let task = doc.tasks[resolved]
     let vars = resolve_task_vars(doc, task, cli_vars)
+    let dedup_key = task_dedup_key(resolved, vars)
+    if (board.get(opts.completed, dedup_key) or ``) == `1` {
+        return { name: resolved, status: `UP-TO-DATE`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: ``, meta: empty_task_meta(`tested`, `run_dedup_hit`) }
+    }
     let method = str_or(rec_get(task, `method`), str_or(rec_get(doc, `method`), `checksum`))
     let silent = opts.silent || bool_or(rec_get(task, `silent`), bool_or(rec_get(doc, `silent`), false))
     let dir = render_template(str_or(rec_get(task, `dir`), opts.dir), vars)
-    let env_map = build_task_env(doc, task, vars)
+    let env_map = build_task_env(doc, task, vars, dir)
     if !condition_passes(task, vars, dir, env_map, parent) {
-        return { name: resolved, status: `SKIP`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: `` }
+        return { name: resolved, status: `SKIP`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: ``, meta: empty_task_meta(`unknown`, `condition_false`) }
     }
     let pre_err = check_preconditions(rec_get(task, `preconditions`), vars, parent)
     if pre_err.len > 0 {
-        return { name: resolved, status: `FAIL`, exit: 1, ms: div(time.monotonic_ns() - t0, 1000000), out: pre_err }
+        return { name: resolved, status: `FAIL`, exit: 1, ms: div(time.monotonic_ns() - t0, 1000000), out: pre_err, meta: empty_task_meta(`failed`, `precondition_failed`) }
     }
     let dep_r = run_task_deps(doc, rec_get(task, `deps`), vars, opts, parent)
     if dep_r.exit != 0 {
-        return { name: resolved, status: `FAIL`, exit: dep_r.exit, ms: div(time.monotonic_ns() - t0, 1000000), out: dep_r.out }
+        return { name: resolved, status: `FAIL`, exit: dep_r.exit, ms: div(time.monotonic_ns() - t0, 1000000), out: dep_r.out, meta: empty_task_meta(`failed`, `dep_failed`) }
     }
-    let sum = task_checksum(task, vars, opts.taskfile, method, dir, env_map)
-    let previous = with_products(sum, task, vars, dir)
-    if !opts.force && is_task_up_to_date(resolved, task, method, vars, previous, parent) {
-        return { name: resolved, status: `UP-TO-DATE`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: `` }
-    }
+    return run_task_body(doc, resolved, task, vars, env_map, { method: method, silent: silent, dir: dir, t0: t0, dedup_key: dedup_key, parent: parent }, opts)
+}
+
+fn finish_task_execution(doc: record, resolved: text, task: record, vars: any, env_map: Board<text>, ctx: record, opts: record): record {
     let defers = collect_task_defers(task, vars)
-    let cmd_r = run_task_cmds(doc, rec_get(task, `cmds`), vars, { dir: dir, silent: silent }, env_map, opts, parent)
-    let cleanup = run_defers(defers, dir, env_map, opts.dry, silent, parent)
-    let dt = div(time.monotonic_ns() - t0, 1000000)
+    let cmd_r = run_task_cmds(doc, rec_get(task, `cmds`), vars, { dir: ctx.dir, silent: ctx.silent }, env_map, opts, ctx.parent)
+    let cleanup = run_defers(defers, ctx.dir, env_map, opts.dry, ctx.silent, ctx.parent)
+    let dt = div(time.monotonic_ns() - ctx.t0, 1000000)
     if cmd_r.exit != 0 {
-        return { name: resolved, status: `FAIL`, exit: cmd_r.exit, ms: dt, out: cmd_r.out }
+        let fail_status = cmd_r.exit == 124 || cmd_r.exit == 137 || cmd_r.exit == 143? `CANCELLED`: `FAIL`
+        let fail_meta = build_task_meta(`failed`, ctx.previous, ctx.verifier_digest, ctx.env_digest, ctx.toolchain_digest, ctx.cache_reason, ctx.inventory)
+        return { name: resolved, status: fail_status, exit: cmd_r.exit, ms: dt, out: cmd_r.out, meta: fail_meta }
     }
     if cleanup != 0 {
-        return { name: resolved, status: `FAIL`, exit: cleanup, ms: dt, out: msg_cleanup_failed() }
+        let clean_meta = build_task_meta(`failed`, ctx.previous, ctx.verifier_digest, ctx.env_digest, ctx.toolchain_digest, ctx.cache_reason, ctx.inventory)
+        return { name: resolved, status: `FAIL`, exit: cleanup, ms: dt, out: msg_cleanup_failed(), meta: clean_meta }
     }
-    persist_task_result(opts, task, vars, env_map, { name: resolved, method: method, dir: dir, before: sum, elapsed_ns: time.monotonic_ns() - t0 })
-    return { name: resolved, status: `PASS`, exit: 0, ms: dt, out: `` }
+    let state = {
+        name: resolved,
+        method: ctx.method,
+        dir: ctx.dir,
+        before: ctx.sum,
+        elapsed_ns: time.monotonic_ns() - ctx.t0,
+        verifier_digest: ctx.verifier_digest,
+        env_digest: ctx.env_digest,
+        toolchain_digest: ctx.toolchain_digest,
+        inventory: ctx.inventory,
+    }
+    persist_task_result(doc, opts, task, vars, env_map, state)
+    board.put(opts.completed, ctx.dedup_key, `1`)
+    let final_sum = with_products(ctx.sum, task, vars, ctx.dir)
+    let pass_meta = build_task_meta(opts.dry? `unknown`: `tested`, final_sum, ctx.verifier_digest, ctx.env_digest, ctx.toolchain_digest, ctx.cache_reason, ctx.inventory)
+    return { name: resolved, status: `PASS`, exit: 0, ms: dt, out: ``, meta: pass_meta }
+}
+
+fn run_task_body(doc: record, resolved: text, task: record, vars: any, env_map: Board<text>, ctx: record, opts: record): record {
+    let sum = task_checksum(doc, task, vars, opts.taskfile, ctx.method, ctx.dir, env_map)
+    let previous = with_products(sum, task, vars, ctx.dir)
+    let inventory = collect_closure_inventory(rec_get(task, `sources`), vars, ctx.dir)
+    let dotenv_digest = compute_dotenv_digest(doc, task, vars, ctx.dir)
+    let verifier_digest = compute_verifier_digest(opts.taskfile, task)
+    let env_digest = compute_env_digest(env_map, dotenv_digest)
+    let toolchain_digest = compute_toolchain_digest()
+    let expected_meta = build_task_meta(`tested`, previous, verifier_digest, env_digest, toolchain_digest, ``, inventory)
+    let cache_res = evaluate_task_cache({
+            name: resolved,
+            task: task,
+            method: ctx.method,
+            vars: vars,
+            dir: ctx.dir,
+            sum: previous,
+            meta: expected_meta,
+            force: opts.force,
+            no_cache: opts.no_cache,
+        }, ctx.parent)
+    if cache_res.up_to_date {
+        board.put(opts.completed, ctx.dedup_key, `1`)
+        let hit_meta = build_task_meta(`tested`, previous, verifier_digest, env_digest, toolchain_digest, cache_res.reason, inventory)
+        return { name: resolved, status: `UP-TO-DATE`, exit: 0, ms: div(time.monotonic_ns() - ctx.t0, 1000000), out: ``, meta: hit_meta }
+    }
+    let exec_ctx = {
+        method: ctx.method,
+        silent: ctx.silent,
+        dir: ctx.dir,
+        t0: ctx.t0,
+        dedup_key: ctx.dedup_key,
+        parent: ctx.parent,
+        sum: sum,
+        previous: previous,
+        verifier_digest: verifier_digest,
+        env_digest: env_digest,
+        toolchain_digest: toolchain_digest,
+        cache_reason: cache_res.reason,
+        inventory: inventory,
+    }
+    return finish_task_execution(doc, resolved, task, vars, env_map, exec_ctx, opts)
 }
 
 fn list_tasks(doc: record, show_all: bool) {
@@ -652,6 +782,8 @@ fn resolve_self_bin(): text {
 
 fn parse_cli(args: text[]): record {
     let limit_text = flag_value(args, `--sla`, `--sla`, `0`)
+    let no_cache = (env(`PRPL_NO_CACHE`) or ``) == `1`
+    let completed: Board<text> = board.open()
     return {
         self_bin: resolve_self_bin(),
         taskfile: flag_value(args, `-t`, `--taskfile`, `Taskfile.yml`),
@@ -659,12 +791,14 @@ fn parse_cli(args: text[]): record {
         list: has_flag(args, `-l`, `--list`) || has_flag(args, `-a`, `--list-all`),
         list_all: has_flag(args, `-a`, `--list-all`),
         force: has_flag(args, `-f`, `--force`),
+        no_cache: no_cache,
         dry: has_flag(args, `-n`, `--dry`) || has_flag(args, `--dry-run`, `--dry-run`),
         silent: has_flag(args, `-y`, `--silent`),
         show_ver: has_flag(args, `-V`, `--version`),
         time_limit: limit_text as int or 0,
         targets: parse_cli_targets(args),
         cli_vars: parse_cli_vars(args),
+        completed: completed,
     }
 }
 
@@ -735,14 +869,14 @@ fn run_targets(doc: record, targets: text[], opts: record, report_path: text, ro
             if res.out.len > 0 {
                 print(res.out)
             }
-            finish_report(report_path, root, res.exit)
+            finish_report_status(report_path, root, res.exit, res.status == `CANCELLED`? `CANCELLED`: `FAIL`)
             exit msg_task_failed(res.name)
         }
     }
     let total_ms = div(time.monotonic_ns() - t_start, 1000000)
     if !check_time_limit(total_ms, opts.time_limit) {
         print(`SLA BREACH: {total_ms} ms > {opts.time_limit * 1000} ms`)
-        finish_report(report_path, root, 1)
+        finish_report_status(report_path, root, 1, `CANCELLED`)
         exit msg_sla_breached()
     }
     finish_report(report_path, root, 0)
@@ -758,6 +892,10 @@ export fn main(args: text[]) {
         return
     }
     let raw = read(opts.taskfile) as text or exit msg_cannot_read_file(opts.taskfile)
+    let dup_err = find_duplicate_task(raw)
+    if dup_err.len > 0 {
+        exit dup_err
+    }
     let doc = data.parse(raw, `yaml`) or exit msg_invalid_yaml(opts.taskfile)
     if opts.list {
         list_tasks(doc, opts.list_all)

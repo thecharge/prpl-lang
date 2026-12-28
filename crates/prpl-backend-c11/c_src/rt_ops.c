@@ -66,6 +66,13 @@ PRPL_INLINE prpl_val_t pv_index(prpl_val_t base, prpl_val_t idx, int line) {
     return pv_index_slow(base, idx, line);
 }
 
+/* Task 9.3: PCO-proved bounds-check-elided indexing (`0..len(arr)` with immutable `arr`). */
+PRPL_INLINE prpl_val_t pv_index_unchecked(prpl_val_t base, prpl_val_t idx, int line) {
+    if (base.tag == PV_LIST && idx.tag == PV_INT)
+        return pv_at(base.as.list, idx.as.i);
+    return pv_index_slow(base, idx, line);
+}
+
 PRPL_INLINE int64_t pv_unbox_i64(prpl_val_t v) {
     if (v.tag != PV_INT) {
         prpl_fault(PRPL_CODE_F003, PRPL_MSG_UNSUPPORTED_OPERANDS, g_prpl_allocation_line);

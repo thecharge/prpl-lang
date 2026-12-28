@@ -1,0 +1,4 @@
+prove `non_negative_double` {
+    let x: int(0, 1000) = any()
+    assert(x + x >= 0)
+}

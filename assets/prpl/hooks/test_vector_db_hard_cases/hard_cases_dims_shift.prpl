@@ -1,0 +1,35 @@
+fn make_vec(dim: int, shift: int): int[] {
+    let xs = for i in 0..dim {
+        yield ((i * 7 + shift) % 19) - 9
+    }
+    return xs
+}
+
+fn quant_sq8(xs: float[], lo: float, hi: float): int[] {
+    let scale = 254.0 / (hi - lo)
+    let out = for v in xs {
+        let mut c = -127
+        if v >= hi {
+            c = 127
+        } else if v > lo {
+            let q = int((v - lo) * scale + 0.5) - 127
+            if q < -127 { c = -127 } else if q > 127 { c = 127 } else { c = q }
+        }
+        yield c
+    }
+    return out
+}
+
+for dim in [7, 13, 65, 129] {
+    let a = make_vec(dim, 1)
+    let b = make_vec(dim, 3)
+    print(dim, dot_i8(a, b))
+}
+
+let sparse = [0, 0, 0, 0, 0, 120, 0, 0, 0, 0, 0, -50, 0]
+let dense = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+print(dot_i8(sparse, dense))
+
+let shifted_hi = quant_sq8([-0.5, 0.0, 0.5, 10.0, 50.0], -1.0, 1.0)
+let rescaled = quant_sq8([-0.5, 0.0, 0.5, 10.0, 50.0], -50.0, 50.0)
+print(shifted_hi[3], shifted_hi[4], rescaled[3], rescaled[4])

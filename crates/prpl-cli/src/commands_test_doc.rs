@@ -75,25 +75,139 @@ pub(crate) fn cmd_prove(args: &[String]) -> u8 {
         print_diags(&checked.diags, false);
         return 3;
     }
+    let json_mode = args.iter().any(|arg| arg == "--json");
+    let allow_bounded = args.iter().any(|arg| arg == "--accept-bounded");
     let outcomes = prove_program(&prog);
+    report_prove_outcomes(&outcomes, file, &src, json_mode, allow_bounded)
+}
+
+fn report_prove_outcomes(
+    outcomes: &[ProveOutcome],
+    file: &str,
+    src: &str,
+    json_mode: bool,
+    allow_bounded: bool,
+) -> u8 {
     if outcomes.is_empty() {
-        eprintln!(cli_message!(prove_missing));
+        if json_mode {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "evidence": "UNKNOWN",
+                    "proved": 0,
+                    "bounded": 0,
+                    "failed": 0,
+                    "total": 0,
+                    "accept_bounded": allow_bounded,
+                    "outcomes": [],
+                })
+            );
+        } else {
+            eprintln!(cli_message!(prove_missing));
+        }
         return 1;
     }
-    let allow_bounded = args.iter().any(|arg| arg == "--accept-bounded");
     let mut proved = 0usize;
+    let mut bounded = 0usize;
     let mut failed = false;
-    for o in &outcomes {
+    for o in outcomes {
         if o.proved {
-            println!("PROVED {}: {} obligation(s)", o.name, o.obligations);
+            if !json_mode {
+                println!("PROVED {}: {} obligation(s)", o.name, o.obligations);
+            }
             proved += 1;
         } else {
-            print_unproved(o, file, &src);
+            if o.status == ProofStatus::Bounded {
+                bounded += 1;
+            }
+            if !json_mode {
+                print_unproved(o, file, src);
+            }
             failed |= !allow_bounded || o.status != ProofStatus::Bounded;
         }
     }
-    println!("{proved} proved, {} not proved", outcomes.len() - proved);
+    if json_mode {
+        emit_prove_json(outcomes, proved, bounded, allow_bounded, failed);
+    } else {
+        println!("{proved} proved, {} not proved", outcomes.len() - proved);
+    }
     u8::from(failed)
+}
+
+fn emit_prove_json(
+    outcomes: &[ProveOutcome],
+    proved: usize,
+    bounded: usize,
+    allow_bounded: bool,
+    failed: bool,
+) {
+    let evidence = prove_evidence_level(outcomes, allow_bounded, failed);
+    let items: Vec<_> = outcomes
+        .iter()
+        .map(|o| {
+            serde_json::json!({
+                "name": o.name,
+                "proved": o.proved,
+                "status": proof_status_label(o.status),
+                "obligations": o.obligations,
+                "line": o.line,
+                "counterexample": o.counterexample,
+            })
+        })
+        .collect();
+    println!(
+        "{}",
+        serde_json::json!({
+            "evidence": evidence,
+            "proved": proved,
+            "bounded": bounded,
+            "failed": outcomes.len() - proved,
+            "total": outcomes.len(),
+            "accept_bounded": allow_bounded,
+            "outcomes": items,
+        })
+    );
+}
+
+const fn proof_status_label(status: ProofStatus) -> &'static str {
+    match status {
+        ProofStatus::Proved => "PROVED",
+        ProofStatus::Bounded => "BOUNDED",
+        ProofStatus::Unknown => "UNKNOWN",
+        ProofStatus::Counterexample => "FAILED",
+        ProofStatus::Unreachable => "UNREACHABLE",
+        ProofStatus::Empty => "EMPTY",
+    }
+}
+
+fn prove_evidence_level(
+    outcomes: &[ProveOutcome],
+    allow_bounded: bool,
+    failed: bool,
+) -> &'static str {
+    if outcomes
+        .iter()
+        .any(|o| o.status == ProofStatus::Counterexample)
+    {
+        return "FAILED";
+    }
+    if outcomes
+        .iter()
+        .any(|o| matches!(o.status, ProofStatus::Empty | ProofStatus::Unreachable))
+    {
+        return "FAILED";
+    }
+    if outcomes.iter().any(|o| o.status == ProofStatus::Unknown) {
+        return "UNKNOWN";
+    }
+    if outcomes.iter().any(|o| o.status == ProofStatus::Bounded) {
+        return if allow_bounded { "BOUNDED" } else { "FAILED" };
+    }
+    if !failed && !outcomes.is_empty() {
+        "PROVED"
+    } else {
+        "FAILED"
+    }
 }
 
 fn print_unproved(result: &ProveOutcome, file: &str, source: &str) {

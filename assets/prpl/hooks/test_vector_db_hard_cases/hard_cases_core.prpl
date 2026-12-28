@@ -1,0 +1,58 @@
+fn dot_f(a: float[], b: float[]): float {
+    let mut s = 0.0
+    for i in 0..a.len {
+        s += a[i] * b[i]
+    }
+    return s
+}
+
+fn cosine_safe(a: float[], b: float[]): float {
+    assert(a.len == b.len && a.len > 0, `dim mismatch`)
+    for i in 0..a.len {
+        if !a[i].is_finite || !b[i].is_finite {
+            return -2.0
+        }
+    }
+    let na = dot_f(a, a)
+    let nb = dot_f(b, b)
+    if na == 0.0 || nb == 0.0 {
+        return 0.0
+    }
+    return dot_f(a, b) / sqrt(na * nb)
+}
+
+fn rank_ties(scores: float[], limit: int): int[] {
+    let mut order: int[] = []
+    for row in 0..scores.len {
+        let mut placed = false
+        let mut next: int[] = []
+        for other in order {
+            let better = scores[row] > scores[other] || (scores[row] == scores[other] && row < other)
+            if !placed && better {
+                next = next.push(row)
+                placed = true
+            }
+            if next.len < limit {
+                next = next.push(other)
+            }
+        }
+        if !placed && next.len < limit {
+            next = next.push(row)
+        }
+        order = next
+    }
+    return order
+}
+
+let z = [0.0, 0.0, 0.0, 0.0]
+let u = [1.0, 0.0, 0.0, 0.0]
+let pinf = 1.0e308 * 10.0
+let nanv = pinf - pinf
+print(cosine_safe(z, z), cosine_safe(z, u), cosine_safe([pinf, 0.0, 0.0, 0.0], u), cosine_safe([nanv, 0.0, 0.0, 0.0], u))
+
+let tied = rank_ties([0.5, 0.5, 0.5, 0.25], 2)
+print(tied[0], tied[1])
+
+let ext_min = [-128, -128, -128, -128]
+let ext_max = [127, 127, 127, 127]
+print(dot_i8(ext_min, ext_min), dot_i8(ext_max, ext_max), dot_i8(ext_min, ext_max))

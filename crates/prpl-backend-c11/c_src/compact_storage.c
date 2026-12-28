@@ -418,6 +418,15 @@ static bool pv_col_rec_eligible(const prpl_vrec_t *r) {
     return true;
 }
 
+static void *pv_col_alloc_aligned32(size_t bytes) {
+    /* Task 16.2: 32-byte aligned contiguous SoA columns for AVX2/AVX-512 auto-vectorization. */
+    size_t padded = (bytes + 31u) & ~(size_t)31u;
+    uintptr_t raw = (uintptr_t)prpl_rt_alloc_raw(padded + 32u);
+    if (!raw)
+        return NULL;
+    return (void *)((raw + 31u) & ~(uintptr_t)31u);
+}
+
 static bool pv_col_init(prpl_vlist_t *l, const prpl_vrec_t *r) {
     if (!pv_col_rec_eligible(r))
         return false;
@@ -441,7 +450,7 @@ static bool pv_col_init(prpl_vlist_t *l, const prpl_vrec_t *r) {
                          : (v.tag == PV_BOOL ? PRPL_PACK_BOOL : pv_pack_kind_for_int(v.as.i));
         c->packings[f] = pk;
         size_t w = (size_t)pv_packed_width(pk);
-        c->data[f] = prpl_rt_alloc_raw((size_t)l->cap * w);
+        c->data[f] = pv_col_alloc_aligned32((size_t)l->cap * w);
     }
     l->cols = c;
     return true;
@@ -466,7 +475,7 @@ static bool pv_col_matches(const prpl_col_list_t *c, const prpl_vrec_t *r) {
 static void pv_col_widen_field(prpl_col_list_t *c, int f, int64_t len, int64_t cap,
                                uint8_t target) {
     size_t w = (size_t)pv_packed_width(target);
-    void *next = prpl_rt_alloc_raw(((size_t)cap * w + 15u) & ~(size_t)15u);
+    void *next = pv_col_alloc_aligned32((size_t)cap * w);
     for (int64_t i = 0; i < len; ++i)
         pv_pack_write_slot(next, target, i, pv_pack_read_int(c->data[f], c->packings[f], i));
     c->packings[f] = target;

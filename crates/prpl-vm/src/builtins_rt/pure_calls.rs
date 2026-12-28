@@ -35,6 +35,7 @@ fn eval_std_json_call(func: &str, args: &[Value]) -> Option<Value> {
 
 fn eval_std_collections_call(module: &str, func: &str, args: &[Value]) -> Option<Value> {
     match module {
+        "graph" => super::graph_calls::eval_std_graph_call(func, args),
         "map" => eval_std_map_call(func, args),
         "set" => eval_std_set_call(func, args),
         "buf" => super::collections_calls::eval_std_buf_call(func, args),

@@ -303,3 +303,36 @@ fn conditional_skips_faulting_branches_in_wasm() {
         "17\n32\n",
     );
 }
+
+#[test]
+fn wasm_lite_emits_distinct_provenance_custom_section_verified_in_node() {
+    let (_, pir) = lower("print(42)");
+    let bytes = emit_wasm_bytes(&pir).expect("emit wasm-lite");
+    assert!(
+        bytes.len() < 1024,
+        "wasm-lite binary must stay tiny: {} B",
+        bytes.len()
+    );
+    let script = r"
+const fs = require('fs');
+const bytes = fs.readFileSync(process.argv[1]);
+const mod = new WebAssembly.Module(bytes);
+const sections = WebAssembly.Module.customSections(mod, 'prpl.backend');
+if (sections.length !== 1) process.exit(2);
+const tag = Buffer.from(sections[0]).toString('utf8');
+process.stdout.write(tag);
+";
+    let tmp = std::env::temp_dir().join(format!("prpl_wasm_lite_prov_{}.wasm", std::process::id()));
+    std::fs::write(&tmp, &bytes).expect("write temp wasm");
+    let out = std::process::Command::new("node")
+        .args(["-e", script, tmp.to_str().unwrap()])
+        .output()
+        .expect("run node");
+    let _ = std::fs::remove_file(&tmp);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "wasm-lite");
+}

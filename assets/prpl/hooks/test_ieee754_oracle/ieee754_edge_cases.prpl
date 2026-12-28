@@ -1,0 +1,18 @@
+use `std/math`
+
+let pz = 0.0
+let nz = -0.0
+let pinf = 1.0e308 * 10.0
+let ninf = -1.0e308 * 10.0
+let nanv = pinf - pinf
+let sub_min = 5.0e-324
+let sub_max = 2.225073858507201e-308
+let min_norm = 2.2250738585072014e-308
+
+print(pz, nz, pz == nz)
+print(math.atan2(pz, -1.0), math.atan2(nz, -1.0))
+print(pinf, ninf, nanv, nanv.is_nan, pinf.is_finite, ninf.is_finite)
+print(sub_min, sub_max, min_norm)
+print(sub_min.is_finite, (sub_min * 2.0) > sub_min, (sub_min / 2.0) == 0.0)
+print((0.5).round, (1.5).round, (2.5).round, (-0.5).round, (-1.5).round, (-2.5).round)
+print((0.5).floor, (0.5).ceil, (-0.5).floor, (-0.5).ceil)

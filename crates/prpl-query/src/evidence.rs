@@ -44,7 +44,7 @@ impl EvidenceLevel {
     }
 }
 
-/// Content-addressed verification receipt binding an [`EvidenceLevel`] to its inputs and verifier.
+/// Content-addressed verification receipt binding an [`EvidenceLevel`] to all 7 provenance fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(
     not(target_arch = "wasm32"),
@@ -55,29 +55,38 @@ pub struct EvidenceReceipt {
     pub kind: String,
     /// Achieved evidence level.
     pub evidence: EvidenceLevel,
-    /// Digest of the verified input artifact or closure.
+    /// Digest of the verified input artifact or transitive closure (field 1/7).
     pub input_digest: String,
-    /// Digest of the verifier binary or script.
+    /// Digest of the verifier implementation binary or script (field 2/7).
     pub verifier_digest: String,
-    /// Digest of the resolved environment variables.
-    pub env_digest: String,
-    /// Digest of the compiler / toolchain.
+    /// Digest of the verification policy or rule configuration (field 3/7).
+    pub policy_digest: String,
+    /// Digest of the compiler binary (field 4/7).
+    pub compiler_digest: String,
+    /// Target triple (e.g. `x86_64-unknown-linux-gnu`) (field 5/7).
+    pub target_triple: String,
+    /// Digest of the toolchain version/environment (field 6/7).
     pub toolchain_digest: String,
+    /// Digest of the resolved environment variables (field 7/7).
+    pub env_digest: String,
 }
 
 impl EvidenceReceipt {
-    /// Compute a canonical SHA-256 digest of this receipt.
+    /// Compute a canonical SHA-256 digest over `kind`, `evidence`, and all 7 provenance fields.
     #[must_use]
     pub fn canonical_digest(&self) -> String {
         let mut h = Sha256::new();
-        h.update(b"receipt:v1:");
+        h.update(b"receipt:v2:");
         for part in [
             self.kind.as_str(),
             evidence_tag(self.evidence),
             self.input_digest.as_str(),
             self.verifier_digest.as_str(),
-            self.env_digest.as_str(),
+            self.policy_digest.as_str(),
+            self.compiler_digest.as_str(),
+            self.target_triple.as_str(),
             self.toolchain_digest.as_str(),
+            self.env_digest.as_str(),
         ] {
             h.update((part.len() as u64).to_le_bytes());
             h.update(part.as_bytes());
@@ -203,18 +212,65 @@ mod tests {
     }
 
     #[test]
-    fn receipt_canonical_digest_changes_on_field_edit() {
-        let r1 = EvidenceReceipt {
+    fn receipt_canonical_digest_changes_on_any_of_7_provenance_fields() {
+        let base = EvidenceReceipt {
             kind: "gate".to_string(),
             evidence: EvidenceLevel::Proved,
-            input_digest: "aaa".to_string(),
-            verifier_digest: "bbb".to_string(),
-            env_digest: "ccc".to_string(),
-            toolchain_digest: "ddd".to_string(),
+            input_digest: "in_1".to_string(),
+            verifier_digest: "ver_1".to_string(),
+            policy_digest: "pol_1".to_string(),
+            compiler_digest: "comp_1".to_string(),
+            target_triple: "x86_64-unknown-linux-gnu".to_string(),
+            toolchain_digest: "tool_1".to_string(),
+            env_digest: "env_1".to_string(),
         };
-        let mut r2 = r1.clone();
-        r2.evidence = EvidenceLevel::Bounded;
-        assert_eq!(r1.canonical_digest().len(), 64);
-        assert_ne!(r1.canonical_digest(), r2.canonical_digest());
+        let d0 = base.canonical_digest();
+        assert_eq!(d0.len(), 64);
+
+        let mutations: Vec<EvidenceReceipt> = vec![
+            {
+                let mut r = base.clone();
+                r.evidence = EvidenceLevel::Bounded;
+                r
+            },
+            {
+                let mut r = base.clone();
+                r.input_digest = "in_2".to_string();
+                r
+            },
+            {
+                let mut r = base.clone();
+                r.verifier_digest = "ver_2".to_string();
+                r
+            },
+            {
+                let mut r = base.clone();
+                r.policy_digest = "pol_2".to_string();
+                r
+            },
+            {
+                let mut r = base.clone();
+                r.compiler_digest = "comp_2".to_string();
+                r
+            },
+            {
+                let mut r = base.clone();
+                r.target_triple = "aarch64-unknown-linux-musl".to_string();
+                r
+            },
+            {
+                let mut r = base.clone();
+                r.toolchain_digest = "tool_2".to_string();
+                r
+            },
+            {
+                let mut r = base.clone();
+                r.env_digest = "env_2".to_string();
+                r
+            },
+        ];
+        for mutated in mutations {
+            assert_ne!(d0, mutated.canonical_digest());
+        }
     }
 }

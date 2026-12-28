@@ -1,0 +1,53 @@
+use `std/sort`
+use `std/time`
+
+type Row = { id: int, score: float, ok: bool }
+
+fn sum_col(col: int[]): int {
+    let mut total = 0
+    for i in 0..len(col) {
+        total += col[i]
+    }
+    return total
+}
+
+fn bench_col_ns(col: int[], rounds: int): int {
+    let t0 = time.monotonic_ns()
+    let mut acc = 0
+    for _ in 0..rounds {
+        acc += sum_col(col)
+    }
+    let dt = time.monotonic_ns() - t0
+    if acc == -1 { print(acc) }
+    return div(dt, rounds * len(col))
+}
+
+fn bench_topk_us(xs: int[], rounds: int): int {
+    let t0 = time.monotonic_ns()
+    let mut acc = 0
+    for _ in 0..rounds {
+        let top = sort.topk(xs, 200)
+        acc += top[0] + top[199]
+    }
+    let dt = time.monotonic_ns() - t0
+    if acc == -1 { print(acc) }
+    return div(dt, rounds * 1000)
+}
+
+fn main() {
+    let mut col = fill(10000, 0)
+    for i in 0..10000 { col[i] = i + 1 }
+    let mut xs = fill(2800, 0)
+    for i in 0..2800 { xs[i] = ((i * 7919) % 100000) - 50000 }
+    let top = sort.topk(xs, 200)
+    let mut rows: Row[] = []
+    for i in 0..16 {
+        rows = rows.push({ id: i, score: float(i) * 0.5, ok: i % 2 == 0 })
+    }
+    let mut row_sum = 0.0
+    for r in rows { row_sum += r.score }
+    let col_ns = bench_col_ns(col, 200)
+    let topk_us = bench_topk_us(xs, 200)
+    print(`sum={sum_col(col)} top0={top[0]} top199={top[199]} rows={int(row_sum)}`)
+    print(`col_ns={col_ns} topk_us={topk_us}`)
+}

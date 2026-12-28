@@ -10,6 +10,7 @@ mod durable;
 mod fft;
 mod frame;
 mod fs_regex;
+mod graph_calls;
 mod grid;
 #[cfg(not(target_arch = "wasm32"))]
 mod http_authority;

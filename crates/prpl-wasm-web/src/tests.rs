@@ -131,7 +131,9 @@ fn equal_execution_counts_do_not_hide_output_drift() {
 #[test]
 fn browser_proof_distinguishes_invalid_excluded_false_and_accepted() {
     for source in ["let =", "assume(1)"] {
-        assert_eq!(response(&prpl_prove(source, FILE, "{}"))["exit_code"], 3);
+        let prove_err = response(&prpl_prove(source, FILE, "{}"));
+        assert_eq!(prove_err["exit_code"], 3);
+        assert_eq!(prove_err["evidence"], "FAILED");
         let rejected = run(source, "{}", "[]", 0);
         assert_eq!(rejected["exit_code"], 3, "{rejected}");
         assert_eq!(rejected["steps"], 0);
@@ -145,6 +147,11 @@ fn browser_proof_distinguishes_invalid_excluded_false_and_accepted() {
     assert_eq!(reply["proved"], 0);
     assert_eq!(reply["sampled_pass"], 1);
     assert_eq!(reply["proof_kind"], "bounded_sampling");
+    assert_eq!(reply["evidence"], "FAILED");
+    assert_eq!(
+        response(&prpl_prove("print(1)", FILE, "{}"))["evidence"],
+        "UNKNOWN"
+    );
     for status in ["INCONCLUSIVE", "FAILED wrong", "BOUNDED_PASS right"] {
         assert!(reply["output"].as_str().unwrap().contains(status));
     }
@@ -263,6 +270,8 @@ fn browser_wasm_multi_session_and_cross_program_isolation() {
     assert_eq!(proved["proved"], 0, "{proved}");
     assert_eq!(proved["sampled_pass"], 3, "{proved}");
     assert_eq!(proved["proof_kind"], "bounded_sampling", "{proved}");
+    assert_eq!(proved["evidence"], "BOUNDED", "{proved}");
+    assert_ne!(proved["evidence"], "PROVED", "{proved}");
 }
 
 #[test]

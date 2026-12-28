@@ -1,0 +1,8 @@
+fn overflow_chain(xs: int[]): int[] {
+    return xs.map((x) => x + 1).map((y) => y - 1)
+}
+
+fn main() {
+    let ys = overflow_chain([9223372036854775807])
+    print(ys[0])
+}

@@ -1,6 +1,7 @@
-//! Recursive CTE dependency queries, closure digests, and graph statistics.
+//! Recursive CTE dependency queries, Packed CSR affected traversal, closure digests, and stats.
 
-use super::{GateReadoutRow, GraphStats, SqliteHyperGraph};
+use super::{GateReadoutRow, GraphStats, LangParserCoverage, SqliteHyperGraph};
+use crate::packed_csr::{PackedCsrGraph, edge_kind};
 use crate::red_green::QueryDb;
 use prpl_constants::graph::{
     EDGE_IDX_FILE, EDGE_IDX_FORMAL, EDGE_IDX_MUT_SITE, EDGE_IDX_STRIDE, EDGE_RUN_GATE,
@@ -8,7 +9,7 @@ use prpl_constants::graph::{
 };
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::Path;
 
@@ -52,8 +53,40 @@ impl SqliteHyperGraph {
         Ok(out)
     }
 
-    /// Compute transitive dirty set of crates/units affected by `changed_keys` via recursive CTE.
+    /// Compute transitive dirty set of crates/units affected by `changed_keys` via `PackedCsrGraph` (`Task 6.4`).
     pub fn query_affected(&self, changed_keys: &[String]) -> rusqlite::Result<Vec<String>> {
+        let csr = PackedCsrGraph::from_sqlite(self)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+        csr.verify_revision(self)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+        Ok(Self::query_affected_with_csr(&csr, changed_keys))
+    }
+
+    /// Execute transitive reverse `idx:dep` affected-unit traversal directly on a [`PackedCsrGraph`] (`Task 6.4`).
+    #[must_use]
+    pub fn query_affected_with_csr(csr: &PackedCsrGraph, changed_keys: &[String]) -> Vec<String> {
+        let seed_units = collect_seed_units_csr(csr, changed_keys);
+        let mut affected = BTreeSet::new();
+        let mut queue = VecDeque::new();
+        for seed in seed_units {
+            if affected.insert(seed.clone()) {
+                queue.push_back(seed);
+            }
+        }
+        while let Some(cur) = queue.pop_front() {
+            let Some(&dst_ord) = csr.key_to_node_ord.get(&cur) else {
+                continue;
+            };
+            enqueue_reverse_dep_sources(csr, dst_ord, &mut affected, &mut queue);
+        }
+        affected.into_iter().collect()
+    }
+
+    /// Reference recursive-CTE implementation of `query_affected` for cold-vs-CSR parity checks.
+    pub fn query_affected_sqlite_ref(
+        &self,
+        changed_keys: &[String],
+    ) -> rusqlite::Result<Vec<String>> {
         let seed_units = self.collect_seed_units(changed_keys)?;
         let mut affected = BTreeSet::new();
         for seed in seed_units {
@@ -234,6 +267,7 @@ impl SqliteHyperGraph {
                 .map(|v| u64::try_from(v).unwrap_or(0))
         };
         let gates = self.latest_gate_readout()?;
+        let parser_coverage = self.parser_coverage()?;
         Ok(GraphStats {
             nodes: count_tbl("SELECT COUNT(*) FROM nodes")?,
             edges: count_tbl("SELECT COUNT(*) FROM edges")?,
@@ -247,7 +281,88 @@ impl SqliteHyperGraph {
             mutants_survived: count_mutant_status("status:survived")?,
             gate_runs: count_kind(EDGE_RUN_GATE)?,
             gates,
+            parser_coverage,
         })
+    }
+
+    /// Compute per-language parser coverage (`files`, `functions`, `parse_failures`, `parser_kind`) (`Task 4.7`).
+    pub fn parser_coverage(&self) -> rusqlite::Result<BTreeMap<String, LangParserCoverage>> {
+        let mut cov = BTreeMap::<String, LangParserCoverage>::new();
+        self.accumulate_lang_counts(
+            "SELECT CAST(n2.key AS TEXT), COUNT(*)
+             FROM incidence i0
+             JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0 AND n0.key = X'6964783a66696c65'
+             JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+             JOIN nodes n2 ON n2.id = i2.node_id
+             GROUP BY n2.key",
+            &mut cov,
+            |entry, cnt| entry.files += cnt,
+        )?;
+        self.accumulate_lang_counts(
+            "SELECT CAST(n_lang.key AS TEXT), COUNT(*)
+             FROM incidence i0
+             JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0 AND n0.key = X'6964783a666e'
+             JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+             JOIN incidence if0 ON if0.node_id = i1.node_id AND if0.position = 1
+             JOIN incidence ifk ON ifk.edge_id = if0.edge_id AND ifk.position = 0
+             JOIN nodes nfk ON nfk.id = ifk.node_id AND nfk.key = X'6964783a66696c65'
+             JOIN incidence ifl ON ifl.edge_id = if0.edge_id AND ifl.position = 2
+             JOIN nodes n_lang ON n_lang.id = ifl.node_id
+             GROUP BY n_lang.key",
+            &mut cov,
+            |entry, cnt| entry.functions += cnt,
+        )?;
+        self.accumulate_lang_counts(
+            "SELECT 'lang:prpl', COUNT(*)
+             FROM incidence i0
+             JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0
+               AND n0.key = X'6964783a6465636c5f726177'",
+            &mut cov,
+            |entry, cnt| entry.functions += cnt,
+        )?;
+        self.accumulate_lang_counts(
+            "SELECT CAST(n2.key AS TEXT), COUNT(*)
+             FROM incidence i0
+             JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0
+               AND n0.key = X'6964783a70617273655f6661696c'
+             JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+             JOIN nodes n2 ON n2.id = i2.node_id
+             GROUP BY n2.key",
+            &mut cov,
+            |entry, cnt| entry.parse_failures += cnt,
+        )?;
+        Ok(cov)
+    }
+
+    fn accumulate_lang_counts<F>(
+        &self,
+        sql: &str,
+        cov: &mut BTreeMap<String, LangParserCoverage>,
+        mut apply: F,
+    ) -> rusqlite::Result<()>
+    where
+        F: FnMut(&mut LangParserCoverage, u64),
+    {
+        let mut stmt = self.conn.prepare(sql)?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        for row in rows {
+            let (raw_lang, cnt) = row?;
+            let count = u64::try_from(cnt).unwrap_or(0);
+            if count == 0 {
+                continue;
+            }
+            let lang = raw_lang.strip_prefix("lang:").unwrap_or(&raw_lang);
+            let entry = cov
+                .entry(lang.to_string())
+                .or_insert_with(|| LangParserCoverage {
+                    files: 0,
+                    functions: 0,
+                    parse_failures: 0,
+                    parser_kind: parser_kind_for_lang(lang).to_string(),
+                });
+            apply(entry, count);
+        }
+        Ok(())
     }
 
     fn latest_gate_readout(&self) -> rusqlite::Result<Vec<GateReadoutRow>> {
@@ -285,6 +400,65 @@ impl SqliteHyperGraph {
             );
         }
         Ok(latest.into_values().collect())
+    }
+}
+
+fn collect_seed_units_csr(csr: &PackedCsrGraph, changed_keys: &[String]) -> BTreeSet<String> {
+    let mut seed_units = BTreeSet::new();
+    for key in changed_keys {
+        if key.starts_with("crate:") {
+            seed_units.insert(key.clone());
+            continue;
+        }
+        let file_key = if key.starts_with("file:") {
+            key.clone()
+        } else {
+            format!("file:{key}")
+        };
+        let Some(&f_ord) = csr.key_to_node_ord.get(&file_key) else {
+            continue;
+        };
+        for &(e_ord, _) in csr.edges_for_node(f_ord) {
+            if csr.is_edge_deleted(e_ord) {
+                continue;
+            }
+            for &(n_ord, _) in csr.nodes_for_edge(e_ord) {
+                let k = &csr.node_keys[n_ord as usize];
+                if k.starts_with("crate:") {
+                    seed_units.insert(k.clone());
+                }
+            }
+        }
+    }
+    seed_units
+}
+
+fn enqueue_reverse_dep_sources(
+    csr: &PackedCsrGraph,
+    dst_ord: u32,
+    affected: &mut BTreeSet<String>,
+    queue: &mut VecDeque<String>,
+) {
+    for (e_ord, pos) in csr.edges_for_node_of_kind(dst_ord, edge_kind::IDX_DEP) {
+        if pos != 2 {
+            continue;
+        }
+        for &(n_ord, n_pos) in csr.effective_nodes_for_edge(e_ord) {
+            if n_pos == 1 {
+                let src_key = &csr.node_keys[n_ord as usize];
+                if affected.insert(src_key.clone()) {
+                    queue.push_back(src_key.clone());
+                }
+            }
+        }
+    }
+}
+
+fn parser_kind_for_lang(lang: &str) -> &'static str {
+    match lang {
+        "prpl" => "native_ast",
+        "rust" | "c11" | "js" | "ts" | "python" => "lexical_scan",
+        _ => "text_metrics",
     }
 }
 

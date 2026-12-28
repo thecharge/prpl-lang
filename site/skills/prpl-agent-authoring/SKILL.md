@@ -10,10 +10,37 @@ Follow this loop to produce code that passes static, formal, security, and runti
 
 ## 1. Inspect Context Under 2,000 Tokens
 
+Create a package with `prpl init hello`, set `level = 2` in `hello/pkg.toml`, and add `hello/verify.prpl`.
+
+```prpl
+fn clamp_nonneg(x: int): int {
+    if x < 0 {
+        return 0
+    }
+    return x
+}
+
+test `clamp keeps negative inputs at zero` {
+    assert(clamp_nonneg(-5) == 0, `negative clamps to zero`)
+    assert(clamp_nonneg(7) == 7, `positive passes through`)
+}
+
+prove `clamp_nonneg is never negative` {
+    let x: int = any()
+    assert(clamp_nonneg(x) >= 0, `result is non-negative`)
+}
+```
+
 Read the package API and manifest before editing any file.
 
 ```bash
-prpl sig .
+prpl sig hello
+```
+
+```text
+# package hello@0.1.0
+[memory: preferred=auto supported=[tree,slab,auto] spill=allow isolation=shared_owner_table]
+[capabilities: fs=none net=false exec=false env=false ffi=false gpu=false]
 ```
 
 Check `[capabilities]` and `[compliance]` in `pkg.toml`.
@@ -32,33 +59,58 @@ Do not add capabilities or weaken schemas without human approval.
 
 ## 3. Closed-Loop Verification Protocol
 
-Run these commands after every edit:
+Run these commands after every edit. Each output below is captured live from `prpl`.
 
 ```bash
-prpl fmt main.prpl
+prpl fmt --check hello/verify.prpl
+```
+
+```text
+canonical
 ```
 
 ```bash
-prpl check --json main.prpl
+prpl check --json hello/verify.prpl
+```
+
+```text
+[]
 ```
 
 ```bash
-prpl fix main.prpl
+prpl test --vm --json hello/verify.prpl
+```
+
+```text
+{"evidence":"TESTED","executions":{"vm":{"slab":1,"tree":1}},"cases":[{"name":"clamp keeps negative inputs at zero","tier":"Unit","passed":true,"runs":1,"stdout":"","stderr":"","error":null,"fault_code":null,"fault_line":null}],"coverage":{"covered_lines":0,"total_lines":0,"percent":100,"missed_by_file":{}},"drift":[],"diagnostics":[],"filter":null}
 ```
 
 ```bash
-prpl test --json main.prpl
+prpl prove hello/verify.prpl
+```
+
+```text
+PROVED clamp_nonneg is never negative: 1 obligation(s)
+1 proved, 0 not proved
 ```
 
 ```bash
-prpl prove main.prpl
+prpl sec --json hello/verify.prpl
 ```
 
-```bash
-prpl sec --json main.prpl
+```text
+{
+  "findings": [],
+  "hatches": [],
+  "freezes": [],
+  "license_exceptions": [],
+  "capabilities": "fs=none net=false exec=false env=false ffi=false gpu=false stage=false",
+  "spill_policy": "allow"
+}
 ```
 
 When `prpl check --json` reports a diagnostic code, inspect its exact rule with `prpl diag <code>`.
+Apply automated diagnostic repairs with `prpl fix hello/verify.prpl`.
 Never silence errors by broadening types to `any` or removing `prove` assertions.
 
 ## 4. Repository-Scale Verification
