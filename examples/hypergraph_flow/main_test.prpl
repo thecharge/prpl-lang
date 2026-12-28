@@ -1,0 +1,65 @@
+use `std/graph`
+use `std/mem`
+
+fn sample_graph(): { nodes: text[], edges: { nodes: text[], weight: int } [] } {
+    let mut g = graph.new()
+    g = graph.add_node(g, `core`)
+    g = graph.add_node(g, `core`)
+    g = graph.add_edge(g, [`core`, `parser`, `checker`], 3)
+    g = graph.add_edge(g, [`checker`, `vm`, `c11`], 2)
+    g = graph.add_edge(g, [`docs`, `site`], 1)
+    return g
+}
+
+test `hypergraph construction and csr packing` {
+    let g = sample_graph()
+    assert(graph.len(g) == 7)
+    let csr = graph.pack(g)
+    assert(csr.node_count == 7)
+    assert(csr.edge_count == 3)
+    assert(csr.incidence_count == 8)
+    assert(csr.node_offsets.len == 8)
+    assert(csr.edge_offsets.len == 4)
+    assert(csr.node_offsets[7] == 8)
+    assert(csr.edge_offsets[3] == 8)
+}
+
+test `hypergraph neighbors and transitive impact` {
+    let g = sample_graph()
+    let nbrs = graph.neighbors(g, `checker`)
+    assert(nbrs.len == 4)
+    assert(nbrs[0] == `c11`)
+    assert(nbrs[1] == `core`)
+    assert(nbrs[2] == `parser`)
+    assert(nbrs[3] == `vm`)
+
+    let impact = graph.affected(g, [`core`])
+    assert(impact.len == 5)
+    assert(impact[0] == `c11`)
+    assert(impact[1] == `checker`)
+    assert(impact[2] == `core`)
+    assert(impact[3] == `parser`)
+    assert(impact[4] == `vm`)
+
+    let isolated = graph.affected(g, [`docs`])
+    assert(isolated.len == 2)
+    assert(isolated[0] == `docs`)
+    assert(isolated[1] == `site`)
+
+    let missing = graph.affected(g, [`unknown`])
+    assert(missing.len == 0)
+}
+
+test `hypergraph mem limit loop stability` {
+    let total = mem.limit(32<MB>) {
+        let mut acc = 0
+        for i in 0..50 {
+            let g = sample_graph()
+            let csr = graph.pack(g)
+            let hit = graph.affected(g, [`core`])
+            acc = acc + csr.incidence_count + hit.len
+        }
+        return acc
+    } or -1
+    assert(total == 650)
+}

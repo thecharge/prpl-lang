@@ -40,40 +40,85 @@ export fn fits(by: int[], about: int[], marks: int[], own: int, viewer: int): bo
     return (parent & 1) == 0 || ((about[parent >> 32] & 1) == 0 && has(marks, source))
 }
 
-/// Walk each author's line back in time, 500 posts at most, and write the rows that fit into `out`. Returns how many.
-/// `limits` holds the viewer, the most posts per author and the oldest id to accept.
-export fn gather(id: int[], by: int[], about: int[], marks: int[], starts: int[], limits: int[], mut out: int[]): int {
-    let mut count = 0
-    for start in starts {
-        let mut row = start
-        let mut left = limits[1]
-        for _ in 0..500 {
-            if row == 0 || left == 0 { stop }
-            if id[row] < limits[2] { stop }
-            if fits(by, about, marks, about[row], limits[0]) && !has(marks, row + (1 << 33)) {
-                out[count] = row
-                count += 1
-                left -= 1
-            }
-            row = by[row] >> 32
-        }
+/// Advance one author slot by one post step; returns `1` if the author still has work.
+fn step_author(id: int[], by: int[], about: int[], marks: int[], limits: int[], mut state: int[], mut out: int[]): int {
+    let row = state[0]
+    let rem = state[1]
+    if row == 0 || rem == 0 { return 0 }
+    if id[row] < limits[2] {
+        state[0] = 0
+        return 0
     }
-    return count
+    if fits(by, about, marks, about[row], limits[0]) && !has(marks, row + (1 << 33)) {
+        out[state[2]] = row
+        state[2] += 1
+        state[1] = rem - 1
+    }
+    let next = by[row] >> 32
+    state[0] = next
+    return next != 0 && state[1] != 0? 1: 0
+}
+
+/// Walk authors side-by-side in batches of 16 (strided prefetch walk) to expose memory-level
+/// parallelism across the 1M-row post columns, writing matching rows into `out` starting at `limits[3]`.
+/// `limits` holds `[viewer, max_per_author, oldest_id, out_offset]`.
+export fn gather(id: int[], by: int[], about: int[], marks: int[], starts: int[], limits: int[], mut out: int[]): int {
+    let offset = len(limits) > 3? limits[3]: 0
+    let n = len(starts)
+    let mut cur = fill(n, 0)
+    let mut left = fill(n, limits[1])
+    let mut state = [0, 0, offset]
+    for i in 0..n { cur[i] = starts[i] }
+    let mut batch = 0
+    for batch < n {
+        let stop_at = batch + 16 < n? batch + 16: n
+        for _ in 0..500 {
+            let mut active = 0
+            for i in batch..stop_at {
+                if cur[i] == 0 || left[i] == 0 { skip }
+                state[0] = cur[i]
+                state[1] = left[i]
+                active += step_author(id, by, about, marks, limits, state, out)
+                cur[i] = state[0]
+                left[i] = state[1]
+            }
+            if active == 0 { stop }
+        }
+        batch = stop_at
+    }
+    return state[2] - offset
+}
+
+/// Tight native column fetch for author head pointers (reads both heads from the same cache line).
+fn fetch_heads(heads: int[], people: int[], mut firsts: int[], mut others: int[]) {
+    for i in 0..len(people) {
+        let base = people[i] * 3
+        firsts[i] = heads[base]
+        others[i] = heads[base + 1]
+    }
+}
+
+/// Copy prefix `0..total` of `src` into `dst` in a tight unboxed sequential loop.
+fn copy_prefix(src: int[], total: int, mut dst: int[]) {
+    for i in 0..total { dst[i] = src[i] }
 }
 
 /// Everything the viewer could see from the people they follow, newest first: at most 50 originals
 /// and 30 replies or reposts from each, 1200 in all. `blank` holds 20,000 zeros, copied when first written.
 export fn in_network(s: Store, viewer: int, people: int[], hide: int[], oldest: int, blank: int[]): int[] {
     let marks = table_of([...people, ...for row in hide { yield row + (1 << 33) }], 1024)
-    let firsts = for a in people { yield s.heads[a * 3] }
-    let others = for a in people { yield s.heads[a * 3 + 1] }
-    let mut found = fill(20000, 0)
-    let mut back = fill(20000, 0)
-    let n = gather(s.id, s.by, s.about, marks, firsts, [viewer, 50, oldest], found)
-    let m = gather(s.id, s.by, s.about, marks, others, [viewer, 30, oldest], back)
-    let mut rows: int[] = for i in 0..n + m { yield i < n? found[i]: back[i - n] }
-    let sorted = sort.radix(rows)
-    return for i in 0..(n + m < 1200? n + m: 1200) { yield sorted[n + m - 1 - i] }
+    let np = len(people)
+    let mut firsts = fill(np, 0)
+    let mut others = fill(np, 0)
+    fetch_heads(s.heads, people, firsts, others)
+    let mut buf = fill(40000, 0)
+    let n = gather(s.id, s.by, s.about, marks, firsts, [viewer, 50, oldest, 0], buf)
+    let m = gather(s.id, s.by, s.about, marks, others, [viewer, 30, oldest, n], buf)
+    let total = n + m
+    if total == 0 { return [] }
+    let mut rows = fill(total, 0)
+    copy_prefix(buf, total, rows)
+    return sort.topk(rows, 1200)
 }
 
 /// The numbers of the authors we have posts from, each once, in the order given.

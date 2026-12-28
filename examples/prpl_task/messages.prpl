@@ -67,3 +67,15 @@ fn msg_cleanup_failed(): text {
 fn msg_precondition_failed(): text {
     return `precondition failed`
 }
+
+fn msg_task_cycle(cycle: text): text {
+    return `task dependency cycle detected: {cycle}`
+}
+
+fn msg_unsupported_cmd_entry(keys: text): text {
+    return `unsupported cmds entry with keys [{keys}]; expected 'cmd' or 'task' (use task-level 'defer:' for cleanup)`
+}
+
+fn msg_duplicate_task(name: text): text {
+    return `duplicate task name in Taskfile: '{name}'`
+}
