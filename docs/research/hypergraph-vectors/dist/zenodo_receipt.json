@@ -1,0 +1,44 @@
+{
+  "environment": "prod",
+  "deposition_id": 25724679,
+  "conceptrecid": "25724678",
+  "prereserved_doi": "10.5281/zenodo.25724679",
+  "doi": "10.5281/zenodo.25724679",
+  "conceptdoi": "10.5281/zenodo.25724678",
+  "html_url": "https://zenodo.org/record/25724679",
+  "doi_url": "https://doi.org/10.5281/zenodo.25724679",
+  "state": "done",
+  "submitted": true,
+  "files": [
+    {
+      "filename": "PAPER.pdf",
+      "size": 836039,
+      "sha256": "cc9c0b994965fe40ddc690f9600dfed043e46ad25e6ce7206881289e4d3eff2f",
+      "checksum": "md5:150d571f52d1e820de6fa3e7cc570fbb"
+    },
+    {
+      "filename": "PAPER.md",
+      "size": 34135,
+      "sha256": "a8a3230f014daf1ff8cafc53ae7236be159e442f427a1b73492f59544fa3667d",
+      "checksum": "md5:d2f5b88676de925f6f05391f95a5bc6f"
+    },
+    {
+      "filename": "PAPER.html",
+      "size": 97644,
+      "sha256": "c43c2d36277df198ad18f77c0fe885a5752838bba460200a34c0896cad1a9287",
+      "checksum": "md5:188d46d783b6a302dba72bfc284c6b2c"
+    },
+    {
+      "filename": "hypervec-zenodo.zip",
+      "size": 530674,
+      "sha256": "af674d1ed7388442a9b201763eb8ef85b04d027af1a7548eaa6ecdd6cf731646",
+      "checksum": "md5:61cd7d8b7931b33201b021d9ccc93325"
+    },
+    {
+      "filename": "SHA256SUMS.txt",
+      "size": 1378,
+      "sha256": "8589fdf30ed6ce069bf795247b133c174050f9f414b5d23ffd29f0bc8be93519",
+      "checksum": "md5:06f21c2780b10ede1c1e70626a0af09a"
+    }
+  ]
+}
