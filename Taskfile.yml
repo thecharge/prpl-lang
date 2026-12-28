@@ -55,7 +55,7 @@ tasks:
       - Cargo.lock
       - crates
       - examples/prpl_task
-      - web
+      - web/pkg
     cmds:
       - rm -rf "dist/{{.TAG}}"
       - PRPL_INSTALL_LOCAL=1 bash scripts/package_release.sh --verify "dist/{{.TAG}}"
