@@ -1,6 +1,6 @@
 [package]
 name = "prpl_jq"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.8.7"
 level = 3
 owner = "Radoslav Sandov"
 license = "MIT"

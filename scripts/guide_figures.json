@@ -7,7 +7,7 @@
       "examples/prpl_jq/main.prpl": "e250e38967e4286a3784b29b66ec6cd417530efec83e8845ecd05701e0d3cab1",
       "examples/prpl_task/main.prpl": "1d7fe02e6b3b5ee8f66068aba2fbc7646ac07d9367b203aa54138a1fbb6af99c",
       "scripts/pack_cli_archive.sh": "f1e04865346cb3aa0ed7a0b4b33fbc98de34d0c30228964312883ae81ee91814",
-      "scripts/package_release.sh": "1a65fdfb870efeb53bba4a7feb41216d2a4d666a7559367bb8d00437eabe5a89"
+      "scripts/package_release.sh": "8c6ed18859c5705a9cdad226d39c10eb0f8a423e663bf6c28529d07929fd309e"
     }
   },
   "cli-reference": {
@@ -47,8 +47,8 @@
     "diagram": "ff261d8d4f5759a357f487a91177e672c2a7a8f49b647a93fde2332e8e4ca3f2",
     "question": "What does the installer check before running the compiler?",
     "sources": {
-      "scripts/install.sh": "e2b514628754045a1294da9dc86b57e89f382fad6d659789790163d1b86a6c46",
-      "scripts/verify_linux_archive.sh": "221cb3cc715c134d5d6dba6d27dbb0f7f7f314a07ee1191817d2d6cf47e30f30"
+      "scripts/install.sh": "d5eb20275775b058c4291532eb6aea74221b3d5a0a01f10355c9a2b2efef28a5",
+      "scripts/verify_linux_archive.sh": "7b050c135bd6ced46c6aebc2a0cbc6db8d58935c5002124f856f6c78d8a32e04"
     }
   },
   "stdlib-reference": {

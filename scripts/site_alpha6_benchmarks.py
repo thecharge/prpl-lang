@@ -318,9 +318,9 @@ def alpha6_story_suites(root: Path) -> list[dict]:
             "kicker": "Suite 16 · X Algorithm Feed Ranker (1M Posts vs xai-org/x-algorithm Rust)",
             "title": "PRPL 22-Head Feed Ranker (1T & cap 8) vs xai-org/x-algorithm Rust",
             "summary": "Clean-room port of xai-org/x-algorithm (303c941, Apache-2.0): bit-exact golden checksum, 2.4× faster 1T-vs-1T (508 vs 210 feeds/s), 2,976 feeds/s on 8T PRPL, and 6.3× less RAM.",
-            "winLabel": "Clear advantage",
-            "winValue": f"{xa['speedup_8t_vs_rust']}× throughput",
-            "winSub": f"{pr['feeds_per_sec_8t']:,} feeds/s (8T) · {pr['feeds_per_sec_1t']:,} (1T) vs {rs['feeds_per_sec']} (Rust) · {pr_mib} vs {rs_mib} MiB · checksum {xa['workload']['golden_checksum']}",
+            "winLabel": "Clear advantage (1T vs 1T)",
+            "winValue": f"{xa['speedup_1t_vs_rust']}× faster (1T)",
+            "winSub": f"{pr['feeds_per_sec_1t']:,} (PRPL 1T) vs {rs['feeds_per_sec']} (Rust 1T) · {pr['feeds_per_sec_8t']:,} feeds/s on 8T PRPL · {pr_mib} vs {rs_mib} MiB · checksum {xa['workload']['golden_checksum']}",
             "axis": "Feed Ranking Throughput (feeds/s · higher is better) & Peak RSS",
             "how": "Loads 1,000,000 posts with deletions and serves 1,000 viewers (400 followed accounts, 100 hidden posts, 22-head weighted scoring, author diversity, top-50) comparing PRPL C11 1T & cap 8 against xai-org/x-algorithm Rust (commit 303c941). Not affiliated with or endorsed by X Corp. or xAI.",
             "why": "Zero-copy packed integer views, compact memset(0) fill(), hoisted weight lists, and thread-safe cap 8 parallel workers with per-iteration arena rewind eliminate per-viewer COW copies and heap churn.",
@@ -440,8 +440,7 @@ def alpha6_summary_rows(root: Path) -> str:
         rows.append(
             f'<tr data-suite-row="x_algorithm"><td><a href="ide/index.html#project=x_algorithm">X Algorithm Feed Ranker</a></td>'
             f'<td>1M posts, 1K viewers, 22-head ranker</td>'
-            f'<td><a href="benchmarks/x_algorithm_receipt.json">{pr["feeds_per_sec_8t"]:,.0f} feeds/s (8T) / '
-            f'{pr["feeds_per_sec_1t"]:,.0f} (1T)</a> vs {rs["feeds_per_sec"]} (Rust) · '
-            f'{xa["speedup_8t_vs_rust"]}× throughput · {xa["ram_ratio_vs_rust"]}× less RAM · bit-exact checksum</td></tr>'
+            f'<td><a href="benchmarks/x_algorithm_receipt.json">{pr["feeds_per_sec_1t"]:,.0f} feeds/s (1T)</a> vs {rs["feeds_per_sec"]} (Rust 1T) · '
+            f'{xa["speedup_1t_vs_rust"]}× faster (1T vs 1T) · {pr["feeds_per_sec_8t"]:,.0f} feeds/s (8T PRPL) · {xa["ram_ratio_vs_rust"]}× less RAM · bit-exact checksum</td></tr>'
         )
     return "\n        ".join(rows)
