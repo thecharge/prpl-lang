@@ -16,49 +16,26 @@ ROOT = Path(__file__).resolve().parents[1]
 PRPL = Path(os.environ.get("PRPL_BIN", ROOT / "target/release/prpl")).resolve()
 OUT = ROOT / "target/delivery/alpha87-perf-protocol.json"
 
+ASSETS = ROOT / "assets/prpl/perf"
+
 WORKLOADS = {
     "vm_list_lookup_100k": {
         "mode": "vm",
         "max_median_ms": 250.0,
         "expected": "49950000",
-        "code": """
-let xs = for i in 0..1000 { yield i }
-let mut total = 0
-for i in 0..100000 {
-    total = total + xs[i % 1000]
-}
-print(`{total}`)
-""",
+        "source": ASSETS / "vm_list_lookup_100k.prpl",
     },
     "c11_packed_search_8k": {
         "mode": "c11",
         "max_median_ms": 120.0,
         "expected": "20000",
-        "code": """
-use `std/search`
-let xs = for i in 0..8000 { yield i * 2 }
-let mut found = 0
-for i in 0..20000 {
-    let idx = search.binary(xs, (i % 8000) * 2) or -1
-    if idx >= 0 {
-        found = found + 1
-    }
-}
-print(`{found}`)
-""",
+        "source": ASSETS / "c11_packed_search_8k.prpl",
     },
     "c11_map_set_100k_flat_mem": {
         "mode": "c11",
         "max_median_ms": 300.0,
         "expected": "64",
-        "code": """
-use `std/map`
-let mut m = map.new()
-for i in 0..100000 {
-    m = map.set(m, `k{i % 64}`, i)
-}
-print(`{map.len(m)}`)
-""",
+        "source": ASSETS / "c11_map_set_100k_flat_mem.prpl",
     },
 }
 
@@ -103,8 +80,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="prpl-perf-") as tmp:
         td = Path(tmp)
         for name, spec in WORKLOADS.items():
-            src = td / f"{name}.prpl"
-            src.write_text(spec["code"], encoding="utf-8")
+            src = spec["source"]
+            assert src.is_file(), f"Missing PRPL asset: {src}"
             if spec["mode"] == "vm":
                 cmd = [str(PRPL), "run", "--vm", "--level", "2", str(src)]
                 bin_size = None

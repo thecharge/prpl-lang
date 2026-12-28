@@ -1,0 +1,5 @@
+use `std/data`
+
+let unsupported = [{ nested: [1, 2] }]
+let encoded = data.format(unsupported, `tsv`) or exit `cannot encode nested columns`
+write(`existing.tsv`, encoded) or exit `write failed`

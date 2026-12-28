@@ -1,0 +1,3 @@
+let chunk = `x`.repeat(1024)
+let value = chunk.repeat(100000)
+print(`{byte_len(value)}`)

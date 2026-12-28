@@ -12,6 +12,8 @@ pub mod mutate_engine;
 pub mod pipeline;
 pub mod red_green;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod release_plan;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod repo_index;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sqlite_store;

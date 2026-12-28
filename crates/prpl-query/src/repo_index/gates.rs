@@ -30,6 +30,7 @@ pub fn run_quality_gates(
     check_unreviewed_env_reads(store, &vendor_paths, &mut violations)?;
     check_forbid_unsafe(root, &mut violations)?;
     check_production_loop_leaks(store, &vendor_paths, &mut violations)?;
+    check_version_consistency(root, &mut violations);
 
     let stats = store.stats().map_err(err_io)?;
     let stride_controls = count_edge_kind(store, EDGE_IDX_STRIDE)?;
@@ -505,4 +506,56 @@ fn is_test_or_example_path(rel: &str) -> bool {
         || rel.starts_with("benchmarks/")
         || rel.starts_with("scripts/")
         || rel.starts_with("tooling/")
+}
+
+/// Fail-closed check ensuring every canonical manifest matches root `VERSION`.
+fn check_version_consistency(root: &Path, violations: &mut Vec<GateViolation>) {
+    let Ok(raw_ver) = std::fs::read_to_string(root.join("VERSION")) else {
+        return;
+    };
+    let ver = raw_ver.trim();
+    if ver.is_empty() {
+        violations.push(GateViolation {
+            rule: "version_drift".to_string(),
+            subject: "VERSION".to_string(),
+            detail: "VERSION file is empty".to_string(),
+        });
+        return;
+    }
+    let tag = format!("v{ver}");
+    let checks: [(&str, String); 11] = [
+        ("Cargo.toml", format!("version = \"{ver}\"")),
+        ("web/index.html", tag.clone()),
+        ("editors/vscode-prpl/package.json", format!("\"{ver}\"")),
+        ("packaging/apt/control", format!("Version: {ver}")),
+        ("packaging/homebrew/prpl.rb", format!("version \"{ver}\"")),
+        (
+            "packaging/winget/prpl.yaml",
+            format!("PackageVersion: {ver}"),
+        ),
+        ("scripts/install.sh", format!("PRPL_VERSION:-{tag}")),
+        ("docs/guarantee_ledger.json", format!("\"{tag}\"")),
+        (
+            "examples/prpl_task/pkg.toml",
+            format!("version = \"{ver}\""),
+        ),
+        ("examples/prpl_jq/pkg.toml", format!("version = \"{ver}\"")),
+        (
+            "examples/prpl_grep/pkg.toml",
+            format!("version = \"{ver}\""),
+        ),
+    ];
+    for (rel, expected) in checks {
+        let path = root.join(rel);
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        if !content.contains(&expected) {
+            violations.push(GateViolation {
+                rule: "version_drift".to_string(),
+                subject: rel.to_string(),
+                detail: format!("missing `{expected}` from root VERSION={ver}"),
+            });
+        }
+    }
 }

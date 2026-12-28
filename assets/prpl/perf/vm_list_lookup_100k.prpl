@@ -1,0 +1,6 @@
+let xs = for i in 0..1000 { yield i }
+let mut total = 0
+for i in 0..100000 {
+    total = total + xs[i % 1000]
+}
+print(`{total}`)

@@ -1,44 +1,44 @@
 {
   "environment": "prod",
-  "deposition_id": 25724679,
+  "deposition_id": 25726236,
   "conceptrecid": "25724678",
-  "prereserved_doi": "10.5281/zenodo.25724679",
-  "doi": "10.5281/zenodo.25724679",
+  "prereserved_doi": "10.5281/zenodo.25726236",
+  "doi": "10.5281/zenodo.25726236",
   "conceptdoi": "10.5281/zenodo.25724678",
-  "html_url": "https://zenodo.org/record/25724679",
-  "doi_url": "https://doi.org/10.5281/zenodo.25724679",
+  "html_url": "https://zenodo.org/record/25726236",
+  "doi_url": "https://doi.org/10.5281/zenodo.25726236",
   "state": "done",
   "submitted": true,
   "files": [
     {
       "filename": "PAPER.pdf",
-      "size": 836039,
-      "sha256": "cc9c0b994965fe40ddc690f9600dfed043e46ad25e6ce7206881289e4d3eff2f",
-      "checksum": "md5:150d571f52d1e820de6fa3e7cc570fbb"
+      "size": 837840,
+      "sha256": "015bb9d1b3b33d1db06252500ce3f0ceb579a8dab08267ef079e94ab40b73894",
+      "checksum": "md5:dfac75c83ed6dc2fa703d2a61b6e217f"
     },
     {
       "filename": "PAPER.md",
-      "size": 34135,
-      "sha256": "a8a3230f014daf1ff8cafc53ae7236be159e442f427a1b73492f59544fa3667d",
-      "checksum": "md5:d2f5b88676de925f6f05391f95a5bc6f"
+      "size": 34161,
+      "sha256": "d99f6be5400cf0cac59e220cb6e9cb72f554a4e93ead4fbff6043787cbbc49d7",
+      "checksum": "md5:ff35e98e0e539569f09844bdf040015a"
     },
     {
       "filename": "PAPER.html",
-      "size": 97644,
-      "sha256": "c43c2d36277df198ad18f77c0fe885a5752838bba460200a34c0896cad1a9287",
-      "checksum": "md5:188d46d783b6a302dba72bfc284c6b2c"
+      "size": 97695,
+      "sha256": "01fc26095d47d726d6b54b9df36774c66c15086f50f0e0c16f2046bdc01ab5ce",
+      "checksum": "md5:17dd7e7ba0fca1bc75de861e73e578fc"
     },
     {
       "filename": "hypervec-zenodo.zip",
-      "size": 530674,
-      "sha256": "af674d1ed7388442a9b201763eb8ef85b04d027af1a7548eaa6ecdd6cf731646",
-      "checksum": "md5:61cd7d8b7931b33201b021d9ccc93325"
+      "size": 531649,
+      "sha256": "cb588695840d7631529e8c66200fb8fa3c0b6c2b9a637edd5802e608477f30d6",
+      "checksum": "md5:0debe800fc93b7aba31913a49795a7cf"
     },
     {
       "filename": "SHA256SUMS.txt",
       "size": 1378,
-      "sha256": "8589fdf30ed6ce069bf795247b133c174050f9f414b5d23ffd29f0bc8be93519",
-      "checksum": "md5:06f21c2780b10ede1c1e70626a0af09a"
+      "sha256": "9692be90c689ced82ec5daaba84fa36f464a15c1eb95b2c87f773ad6309b7d61",
+      "checksum": "md5:40f86ee90633b1d03dba28ed46bf565c"
     }
   ]
 }

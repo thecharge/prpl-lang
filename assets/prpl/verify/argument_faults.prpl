@@ -1,0 +1,6 @@
+fn ignore(value: int): int { return 7 }
+
+fn main(args: text[]): int {
+    print(`{ignore(div(1, len(args)))}`)
+    return 0
+}

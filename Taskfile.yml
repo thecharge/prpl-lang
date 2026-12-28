@@ -7,7 +7,7 @@ env:
 
 vars:
   VERSION:
-    sh: awk -F'"' '/^version = / { print $2; exit }' Cargo.toml
+    sh: tr -d ' \t\r\n' < VERSION
   TAG: "v{{.VERSION}}"
   REV:
     sh: git rev-parse HEAD
@@ -51,6 +51,7 @@ tasks:
   package:
     desc: Unified reproducible dual /dev/shm build installing BIN1 to target/release/prpl + target/bin/prpl-task and writing dist/vTAG
     sources:
+      - VERSION
       - Cargo.toml
       - Cargo.lock
       - crates
@@ -63,12 +64,14 @@ tasks:
   gate-standards:
     desc: Full ownership rules, complexity <= 15, file length <= 1000, backend parity, clang-format, secrets, OpenSpec
     sources:
+      - VERSION
       - crates
       - runtime
       - tooling/standards
       - examples/prpl_task
       - openspec
     cmds:
+      - python3 -B scripts/sync_version.py --check
       - target/release/prpl graph gates
       - target/release/prpl graph supply-chain --json >/dev/null
       - target/release/prpl graph triage --limit 5 --json >/dev/null
@@ -382,17 +385,26 @@ tasks:
     cmds:
       - task: package
 
+  release-plan:
+    desc: Compute and print the end-to-end SQLite hypergraph release plan (cached vs dirty gates, version sync, package/site/Zenodo scope)
+    method: none
+    cmds:
+      - python3 -B scripts/sync_version.py --check
+      - target/release/prpl graph release-plan --json
+
   release-publish:
-    desc: End-to-end publish of verified compiler tarballs (GitHub Release), language gates, and static site (gh-pages) within 20 minutes
+    desc: End-to-end hypergraph-driven publish (runs only dirty gates, packages if needed, pushes main+tag, GitHub Release, gh-pages, Zenodo, live check)
     method: none
     cmds:
       - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
-      - task: verify-all
-      - git push origin main
-      - git push origin "{{.TAG}}"
-      - python3 -B scripts/release_publication.py publish "dist/{{.TAG}}" "{{.TAG}}" "dist/{{.TAG}}/RELEASE_NOTES_{{.TAG}}.md"
-      - bash scripts/publish_pages.sh --allow-pages-worktree
-      - python3 -B scripts/verify_live_pages.py
+      - python3 -B scripts/release_pipeline.py --allow-pages-worktree
+
+  release-direct:
+    desc: Explicit override direct release (version-check, hypergraph snapshot, direct --no-verify push, GitHub Release, gh-pages, live check)
+    method: none
+    cmds:
+      - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
+      - python3 -B scripts/release_pipeline.py --direct --allow-pages-worktree
 
   release-site:
     desc: Fast docs/site-only release (<= 120s) verified via SQLite hypergraph closure with zero hook bypass

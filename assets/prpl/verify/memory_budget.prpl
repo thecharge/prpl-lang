@@ -1,0 +1,16 @@
+use `std/mem`
+
+let failure = mem.limit(128, () => {
+    let xs = for i in 0..128 { yield i }
+    return len(xs)
+})
+if failure is MemoryError.Full(needed, limit) {
+    assert(needed > 0 && limit == 128, `wrong budget failure`)
+    print(`full`)
+}
+let recovered = mem.limit(65536, () => {
+    let xs = for i in 0..8 { yield i }
+    return len(xs)
+}) or exit `failed to recover`
+assert(recovered == 8, `wrong value after recovery`)
+print(`recovered`)

@@ -143,7 +143,7 @@ define_templates! {
     unsupported_wasm => "Unsupported --target `{}`. Use wasm32-wasip1, wasm32-wasip2, or wasm32-unknown-unknown.",
     wgsl_error => "GPU WGSL error: {}",
     write_path => "Failed to write {}: {}",
-    graph_usage => "Usage: prpl graph <index|gates|mutate|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status>",
+    graph_usage => "Usage: prpl graph <index|gates|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status>",
     graph_unknown => "Unknown graph subcommand: {}",
     graph_open => "Cannot open hypergraph database {}: {}",
     graph_failed => "Graph operation {} failed: {}",
@@ -166,5 +166,6 @@ define_templates! {
     graph_drift_summary => "drift {} -> {}: added={} deleted={} hed={} ({:.4}) drifted_fns={}",
     graph_drift_row => "  drift={:.4} {}",
     graph_impact_summary => "impact {}: baseline={} post_cut={} delta={} sensitivity={:.4} affected={}",
+    graph_release_plan_summary => "hypergraph release-plan {}: gates_passed={} dirty={} cached={} package_rebuild={} site_rebuild={} zenodo={} ready={}",
     cap_ordered_warning => "W005: cap {} loop runs in order because parallel safety could not be proven ({})",
 }

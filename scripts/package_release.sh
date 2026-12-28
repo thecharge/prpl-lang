@@ -15,7 +15,7 @@ source "$ROOT/scripts/release_toolchain.sh"
 check_release_compiler_environment
 export PATH="$(release_tool_path)"
 
-VERSION="$(awk -F'"' '/^version = / { print $2; exit }' "$ROOT/Cargo.toml")"
+VERSION="$(tr -d ' \t\r\n' < "$ROOT/VERSION")"
 GIT_REV="$(git rev-parse HEAD)"
 
 VERIFY_ONLY=0

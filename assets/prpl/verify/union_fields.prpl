@@ -1,0 +1,13 @@
+use `std/data`
+
+type Address = { city: text }
+type EmailAddress = { email: text }
+type Contact = Address | EmailAddress
+type Account = { addresses: Contact[] }
+
+fn main(args: text[]): int {
+    let doc = data.parse(args[0], `json`) or exit `parse failed`
+    let account = doc as Account or exit `invalid address`
+    print(`{len(account.addresses)}`)
+    return 0
+}

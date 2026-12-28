@@ -1,0 +1,11 @@
+use `std/search`
+
+let xs = for i in 0..8000 { yield i * 2 }
+let mut found = 0
+for i in 0..20000 {
+    let idx = search.binary(xs, (i % 8000) * 2) or -1
+    if idx >= 0 {
+        found = found + 1
+    }
+}
+print(`{found}`)

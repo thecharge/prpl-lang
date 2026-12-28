@@ -14,6 +14,7 @@ use prpl_query::hypervec_analysis::{
     rank_fuzz_targets, record_snapshot,
 };
 use prpl_query::mutate_engine::{resolve_base_rev, run_bundled_mutations_with_options};
+use prpl_query::release_plan::compute_release_plan;
 use prpl_query::repo_index::{index_repo, run_quality_gates};
 use prpl_query::{SqliteHyperGraph, current_exe_sha256, default_repo_hypergraph_path};
 use std::path::{Path, PathBuf};
@@ -52,6 +53,7 @@ fn dispatch_graph_sub(sub: &str, root: &Path, opts: &GraphOpts) -> u8 {
         "index" => run_index(root, opts),
         "gates" => run_gates(root, opts),
         "mutate" => run_mutate(root, opts),
+        "release-plan" => run_release_plan(root, opts),
         "affected" => run_affected(opts),
         "closure" => run_closure(root, opts),
         "cache-check" => run_cache_check(opts),
@@ -724,6 +726,48 @@ fn run_impact(opts: &GraphOpts) -> u8 {
         }
         Err(err) => {
             eprintln!(cli_message!(graph_failed), "impact", err);
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_release_plan(root: &Path, opts: &GraphOpts) -> u8 {
+    let Some(mut store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    let base = opts
+        .base_rev
+        .clone()
+        .unwrap_or_else(|| resolve_base_rev(root));
+    let compiler = current_exe_sha256();
+    match compute_release_plan(&mut store, root, &base, compiler) {
+        Ok(plan) => {
+            if opts.json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&plan).unwrap_or_default()
+                );
+            } else {
+                println!(
+                    cli_message!(graph_release_plan_summary),
+                    plan.tag,
+                    plan.gates_passed,
+                    plan.dirty_tasks.len(),
+                    plan.cached_tasks.len(),
+                    plan.requires_package_rebuild,
+                    plan.requires_site_rebuild,
+                    plan.requires_zenodo_publish,
+                    plan.ready_to_release
+                );
+            }
+            if plan.gates_passed {
+                EXIT_OK
+            } else {
+                EXIT_FAIL
+            }
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "release-plan", err);
             EXIT_FAIL
         }
     }

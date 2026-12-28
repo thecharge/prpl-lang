@@ -1,0 +1,7 @@
+use `std/map`
+
+let mut m = map.new()
+for i in 0..100000 {
+    m = map.set(m, `k{i % 64}`, i)
+}
+print(`{map.len(m)}`)

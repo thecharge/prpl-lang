@@ -2,7 +2,7 @@ cff-version: 1.2.0
 title: "HyperVec: Hybrid Exact Hypergraphs and Quantized Structural Vectors for Language-Agnostic Code Analysis and Fail-Closed Verification"
 message: "If you use the HyperVec architecture, evaluation data, or SMT-LIB2 proofs, please cite this report as below."
 type: report
-version: "1.0.0"
+version: "1.0.1"
 date-released: "2026-12-28"
 license: CC-BY-4.0
 repository-code: "https://github.com/thecharge/prpl-lang"

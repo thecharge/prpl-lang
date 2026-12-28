@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "assets/prpl/verify"
 FORMATS = ("csv", "psv", "tsv", "jsonl", "json", "yaml")
 CLI = Path(sys.argv[1]).resolve()
 
@@ -71,16 +72,7 @@ def typed_files(root):
             row = value[0] if fmt == "json" else value
             assert row == {"station": "north, west|east", "count": 42, "online": True}
     # Independent documents exercise parsing without using the PRPL writer.
-    main.write_text('''use `std/data`
-type Reading = { station: text, count: int }
-fn main(args: text[]): int {
-    let source = read(args[0]) or exit `read failed`
-    let doc = data.parse(source, args[1]) or exit `parse failed`
-    let rows = doc as Reading[] or exit `schema failed`
-    print(`{rows[0].station}={rows[0].count}`)
-    return 0
-}
-''')
+    main.write_text((ASSETS / "typed_files_reader.prpl").read_text())
     run(root, CLI, "build", main, "-o", binary)
     for fmt in FORMATS:
         separator = {"csv": ",", "psv": "|", "tsv": "\t"}.get(fmt)
@@ -128,19 +120,7 @@ def verify_yaml_tokens(root, binary, main):
 
 def verify_nested_records(root, binary):
     nested = root / "nested.prpl"
-    nested.write_text('''use `std/data`
-type Reading = { count: int }
-type Station = { readings: Reading[] }
-fn main(args: text[]): int {
-    let source = read(args[0]) or exit `read failed`
-    let doc = data.parse(source, args[1]) or exit `parse failed`
-    let result = doc as Station[]
-    if result is ValidationError { print(result.path) }
-    let stations = result or exit `schema failed`
-    print(`{stations[0].readings[0].count}`)
-    return 0
-}
-''')
+    nested.write_text((ASSETS / "nested_records.prpl").read_text())
     run(root, CLI, "build", nested, "-o", binary)
     body = root / "nested.json"
     for text, expected, ok in (
@@ -197,18 +177,7 @@ def packages(root):
 
 def union_fields(root):
     main = root / "contact.prpl"
-    main.write_text('''use `std/data`
-type Address = { city: text }
-type EmailAddress = { email: text }
-type Contact = Address | EmailAddress
-type Account = { addresses: Contact[] }
-fn main(args: text[]): int {
-    let doc = data.parse(args[0], `json`) or exit `parse failed`
-    let account = doc as Account or exit `invalid address`
-    print(`{len(account.addresses)}`)
-    return 0
-}
-''')
+    main.write_text((ASSETS / "union_fields.prpl").read_text())
     binary = root / "contact"
     run(root, CLI, "build", main, "--tree-shake", "--optimize", "-o", binary)
     for rows, ok in (([{"city": "Sofia"}, {"email": "a@example.org"}], True), ([{"other": "x"}], False)):
@@ -219,12 +188,7 @@ fn main(args: text[]): int {
 
 def argument_faults(root):
     main = root / "arguments.prpl"
-    main.write_text('''fn ignore(value: int): int { return 7 }
-fn main(args: text[]): int {
-    print(`{ignore(div(1, len(args)))}`)
-    return 0
-}
-''')
+    main.write_text((ASSETS / "argument_faults.prpl").read_text())
     binary = root / "arguments"
     for flags in ([], ["--optimize"], ["--tree-shake"], ["--tree-shake", "--optimize"]):
         run(root, CLI, "build", main, *flags, "-o", binary)
@@ -234,11 +198,7 @@ fn main(args: text[]): int {
 
 def preserve_output_on_error(root):
     main = root / "write_error.prpl"
-    main.write_text('''use `std/data`
-let unsupported = [{ nested: [1, 2] }]
-let encoded = data.format(unsupported, `tsv`) or exit `cannot encode nested columns`
-write(`existing.tsv`, encoded) or exit `write failed`
-''')
+    main.write_text((ASSETS / "preserve_output_on_error.prpl").read_text())
     binary = root / "write_error"
     run(root, CLI, "build", main, "-o", binary)
     original = root / "existing.tsv"
@@ -250,27 +210,12 @@ write(`existing.tsv`, encoded) or exit `write failed`
 
 def memory(root):
     main = root / "memory.prpl"
-    main.write_text('''use `std/mem`
-let failure = mem.limit(128, () => {
-    let xs = for i in 0..128 { yield i }
-    return len(xs)
-})
-if failure is MemoryError.Full(needed, limit) {
-    assert(needed > 0 && limit == 128, `wrong budget failure`)
-    print(`full`)
-}
-let recovered = mem.limit(65536, () => {
-    let xs = for i in 0..8 { yield i }
-    return len(xs)
-}) or exit `failed to recover`
-assert(recovered == 8, `wrong value after recovery`)
-print(`recovered`)
-''')
+    main.write_text((ASSETS / "memory_budget.prpl").read_text())
     for engine in ("tree", "slab", "heap"):
         binary = root / engine
         run(root, CLI, "build", main, "--level", "2", "--mem-engine", engine, "-o", binary)
         assert run(root, binary).splitlines() == ["full", "recovered"]
-    main.write_text('let chunk = `x`.repeat(1024)\nlet value = chunk.repeat(100000)\nprint(`{byte_len(value)}`)\n')
+    main.write_text((ASSETS / "memory_oom.prpl").read_text())
     for engine in ("tree", "slab", "heap"):
         binary = root / engine
         run(root, CLI, "build", main, "--mem-engine", engine, "-o", binary)

@@ -10,7 +10,7 @@ check_release_compiler_environment
 # Resolve the browser test runner before restricting the build toolchain.
 node_runner="$(command -v node)"
 export PATH="$(release_tool_path)"
-VERSION="$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)"
+VERSION="$(tr -d ' \t\r\n' < VERSION)"
 compare_release_pair "$1" "$2"
 OUT_DIR="$(mktemp -d -t prpl-linux-install.XXXXXXXX)"
 trap 'rm -rf -- "$OUT_DIR"' EXIT

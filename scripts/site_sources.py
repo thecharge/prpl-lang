@@ -14,7 +14,7 @@ TRACKED = {
 
 
 def workspace_version() -> str:
-    return tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    return (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 
 
 def public_file(path: Path) -> bool:

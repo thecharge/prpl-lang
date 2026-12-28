@@ -37,7 +37,7 @@ def previous_commit():
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=ROOT, text=True).splitlines()
 
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     return check(git, "v" + version, read_pin())
 
 
