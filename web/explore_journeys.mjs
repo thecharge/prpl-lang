@@ -64,7 +64,7 @@ export async function verifyExplore(browser, baseUrl) {
       }
     }
     const suites = JSON.parse(await page.locator("#gauntlet-story-data").textContent());
-    assert.equal(suites.length, 16);
+    assert.equal(suites.length, 17);
     const selected = page.getByRole("tab", {selected:true});
     for (const suite of suites) {
       assert.equal(await selected.getAttribute("data-suite"), suite.id);

@@ -172,7 +172,7 @@ Auto-computed by `prpl doc --readme` from live repository sources:
 
 | Component | Files / Count | Lines of Code |
 | --- | ---: | ---: |
-| Rust compiler & tooling (`crates/**/*.rs`) | 824 | 232,075 |
+| Rust compiler & tooling (`crates/**/*.rs`) | 824 | 232,089 |
 | Pure-MIT ISO C11 runtime (`c_src/`, `runtime/c11/`) | 224 | 60,789 |
 | Shipped PRPL examples (`examples/**/*.prpl`) | 227 | 28,309 |
 | Conformance & E2E PRPL assets (`assets/prpl/**/*.prpl`) | 902 | 10,860 |

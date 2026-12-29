@@ -58,9 +58,10 @@
 
   document.querySelectorAll("pre").forEach(pre => {
     if (pre.dataset.copyWired || pre.closest(".mermaid-wrap") || pre.classList.contains("no-copy")) return;
+    const block = pre.closest(".code-block");
+    if (block && (block.querySelector("button") || document.querySelector('script[src*="explore.js"]'))) return;
     pre.dataset.copyWired = "1";
     const btn = makeCopyButton(pre);
-    const block = pre.closest(".code-block");
     const bar = block ? block.querySelector(".code-bar") : null;
     if (bar) {
       bar.appendChild(btn);

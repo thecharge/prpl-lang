@@ -5,6 +5,7 @@
 
 use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Parsed ISO 8601 duration (`[-]P[nY][nM][nW][nD][T[nH][nM][nS]]`).
@@ -441,12 +442,25 @@ pub fn ulid_from_parts(timestamp_ms: u64, entropy: [u8; 10]) -> String {
 
 /// Generate a fresh ULID using the current system time and OS CSPRNG entropy.
 pub fn ulid_new() -> Result<String, &'static str> {
-    let dur = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| prpl_diag::stdlib::SYSTEM_CLOCK_BEFORE_EPOCH)?;
-    #[allow(clippy::cast_possible_truncation)]
-    let ms = dur.as_millis() as u64;
-    let rand_hex = crate::crypto::random_hex(10)?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let (ms, rand_hex) = {
+        let dur = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| prpl_diag::stdlib::SYSTEM_CLOCK_BEFORE_EPOCH)?;
+        #[allow(clippy::cast_possible_truncation)]
+        let ms = dur.as_millis() as u64;
+        (ms, crate::crypto::random_hex(10)?)
+    };
+    #[cfg(target_arch = "wasm32")]
+    let (ms, rand_hex) = {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static WASM_ULID_MS: AtomicU64 = AtomicU64::new(1_700_000_000_000);
+        let ms = WASM_ULID_MS.fetch_add(1, Ordering::Relaxed);
+        (
+            ms,
+            crate::crypto::sha256_hex(format!("prpl-ulid:{ms}").as_bytes()),
+        )
+    };
     let bytes = crate::crypto::from_hex(&rand_hex).ok_or(prpl_diag::stdlib::ISO_ENTROPY_DECODE)?;
     let mut entropy = [0u8; 10];
     entropy.copy_from_slice(&bytes[..10]);

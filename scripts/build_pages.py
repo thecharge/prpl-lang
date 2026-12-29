@@ -829,6 +829,7 @@ def copy_ide(out_dir: Path) -> None:
     for fname in (
         "index.html",
         "app.js",
+        "share.js",
         "commands.js",
         "docs-view.js",
         "layout.js",
