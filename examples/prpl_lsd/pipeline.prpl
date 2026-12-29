@@ -19,9 +19,11 @@ fn append_entries_fast(base: FileEntry[], extra: FileEntry[]): FileEntry[] {
 }
 
 fn execute_tree_ops(all_ops: FileEntry[], cfg: CliConfig, theme: ThemeStyle, now_sec: int): text {
-    let widths = measure_column_widths(all_ops, cfg, theme, now_sec)
-    let chunks = for e in all_ops {
-        let row = format_row(e, cfg, theme, now_sec, widths, false, ``)
+    let matrix = render_cells_matrix(all_ops, cfg, theme, now_sec)
+    let widths = measure_matrix_widths(matrix, cfg)
+    let chunks = for idx in 0..all_ops.len {
+        let e = all_ops[idx]
+        let row = format_row_cells(matrix[idx], cfg, widths, false, ``)
         let sub_out = ((e.kind is EntryKind.Dir) && cfg.depth > 0)? render_tree_dir(e.path, cfg, theme, now_sec, 0, []).output: ``
         yield sub_out != ``? `{row}\n{sub_out}`: row
     }
@@ -67,27 +69,35 @@ fn fast_oneline_literal_ok(names: text[], joined: text, cfg: CliConfig): bool {
 }
 
 fn render_fast_single_oneline_or_grid(p: text, cfg: CliConfig): text {
-    if (cfg.layout is LayoutMode.Oneline) && cfg.literal && !cfg.show_all && !cfg.reverse && cfg.ignores.len == 0 {
+    if cfg.literal && !cfg.show_all && !cfg.reverse && cfg.ignores.len == 0 {
         let raw = fs.list_names(p, cfg.almost_all)
         if raw.len == 0 { return `` }
         let joined = text.join(raw, `\n`)
-        if fast_oneline_literal_ok(raw, joined, cfg) { return joined }
+        if fast_oneline_literal_ok(raw, joined, cfg) {
+            if cfg.layout is LayoutMode.Grid {
+                return render_names_grid_fast(raw, cfg, joined.len == text.byte_len(joined))
+            }
+            return joined
+        }
         return raw |> sort_names_fast(cfg) |> render_names_fast(cfg)
     }
     return scan_names_fast_unchecked(p, cfg) |> render_names_fast(cfg)
 }
 
 fn try_fast_single_dir(cfg: CliConfig): { handled: bool, exit_code: int, output: text, err_msg: text } {
-    if cfg.paths.len != 1 || cfg.recursive || !can_use_fast_names_core(cfg) {
+    if cfg.paths.len != 1 || cfg.recursive {
         return { handled: false, exit_code: 0, output: ``, err_msg: `` }
     }
     let p = cfg.paths[0]
-    if !fs.is_dir(p) {
+    if can_use_fast_long(cfg) && fs.is_dir(p) {
+        return { handled: true, exit_code: 0, output: render_fast_long_dir(p, cfg), err_msg: `` }
+    }
+    if !can_use_fast_names_core(cfg) || !fs.is_dir(p) {
         return { handled: false, exit_code: 0, output: ``, err_msg: `` }
     }
     if cfg.layout is LayoutMode.Tree {
         let root_row = escape_name(p, cfg.literal)
-        let sub = cfg.depth > 0? render_tree_dir_fast(p, cfg, 0, []).output: ``
+        let sub = cfg.depth > 0? render_tree_dir_fast(p, cfg, 0, ``).output: ``
         let out = sub != ``? `{root_row}\n{sub}`: root_row
         return { handled: true, exit_code: 0, output: out, err_msg: `` }
     }

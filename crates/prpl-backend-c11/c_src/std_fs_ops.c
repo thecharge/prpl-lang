@@ -16,18 +16,29 @@ static int prpl_fs_name_cmp(const void *a, const void *b) {
     return strcmp(sa, sb);
 }
 
+static const char **prpl_fs_names_grow(const char **names, const char **stack_names, size_t len,
+                                       size_t *cap) {
+    size_t next_cap = (*cap) * 2u;
+    const char **next = (names == stack_names)
+                            ? (const char **)malloc(next_cap * sizeof(const char *))
+                            : (const char **)realloc(names, next_cap * sizeof(const char *));
+    if (!next)
+        return NULL;
+    if (names == stack_names)
+        memcpy(next, stack_names, len * sizeof(const char *));
+    *cap = next_cap;
+    return next;
+}
+
 /* Fast directory entry name listing: pure opendir/readdir with ZERO lstat/getpwuid syscalls. */
 static prpl_val_t pv_fs_list_names(const char *dir, bool include_hidden) {
     prpl_val_t out = pv_list_new();
     DIR *d = opendir(dir);
     if (!d)
         return out;
-    size_t len = 0u, cap = 64u;
-    char **names = (char **)malloc(cap * sizeof(char *));
-    if (!names) {
-        closedir(d);
-        return out;
-    }
+    const char *stack_names[256];
+    const char **names = stack_names;
+    size_t len = 0u, cap = 256u;
     struct dirent *ent;
     while ((ent = readdir(d)) != NULL) {
         const char *nm = ent->d_name;
@@ -36,24 +47,20 @@ static prpl_val_t pv_fs_list_names(const char *dir, bool include_hidden) {
         if (!include_hidden && nm[0] == '.')
             continue;
         if (len == cap) {
-            cap *= 2u;
-            char **next = (char **)realloc(names, cap * sizeof(char *));
+            const char **next = prpl_fs_names_grow(names, stack_names, len, &cap);
             if (!next)
                 break;
             names = next;
         }
-        names[len++] = strdup(nm);
+        names[len++] = prpl_rt_strdup(nm);
     }
     closedir(d);
     if (len > 1u)
-        qsort(names, len, sizeof(char *), prpl_fs_name_cmp);
-    for (size_t i = 0u; i < len; ++i) {
-        if (names[i]) {
-            pv_list_push_mut(out.as.list, pv_text(prpl_rt_strdup(names[i])));
-            free(names[i]);
-        }
-    }
-    free(names);
+        qsort(names, len, sizeof(const char *), prpl_fs_name_cmp);
+    for (size_t i = 0u; i < len; ++i)
+        pv_list_push_mut(out.as.list, pv_text(names[i]));
+    if (names != stack_names)
+        free(names);
     return out;
 }
 

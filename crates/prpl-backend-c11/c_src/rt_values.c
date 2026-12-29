@@ -2,8 +2,14 @@
 #if defined(__OPTIMIZE__) && (defined(__GNUC__) || defined(__clang__)) &&                          \
     !defined(PRPL_ADDRESS_SANITIZED) && !defined(__SANITIZE_ADDRESS__)
 #define PRPL_INLINE static inline __attribute__((always_inline))
+#ifdef __clang__
+#define PRPL_MINSIZE __attribute__((minsize))
+#else
+#define PRPL_MINSIZE
+#endif
 #else
 #define PRPL_INLINE static inline
+#define PRPL_MINSIZE
 #endif
 PRPL_INLINE prpl_val_t pv_null(void) { return (prpl_val_t){.tag = PV_NULL}; }
 PRPL_INLINE prpl_val_t pv_int(int64_t x) { return (prpl_val_t){.tag = PV_INT, .as.i = x}; }
@@ -20,29 +26,24 @@ static inline prpl_val_t pv_text_n(const char *s, size_t n) {
         prpl_fault(PRPL_CODE_F008, PRPL_MSG_STRING_BUFFER_OVERFLOW, g_prpl_allocation_line);
     return (prpl_val_t){.tag = PV_TEXT, .text_bytes = (uint32_t)n, .as.s = s ? s : ""};
 }
-
 static inline size_t pv_text_bytes(prpl_val_t value) {
     return value.text_bytes ? (size_t)value.text_bytes : strlen(value.as.s);
 }
-
 static prpl_val_t pv_text_segment(const char *p, size_t n) {
     char *seg = (char *)prpl_rt_alloc(n + 1);
     memcpy(seg, p, n);
     seg[n] = '\0';
     return pv_text_n(seg, n);
 }
-
 static inline bool pv_contains_zero(prpl_val_t v) {
     return v.tag == PV_TEXT && v.text_bytes &&
            prpl_memchr_simd((const uint8_t *)v.as.s, v.text_bytes, 0) != NULL;
 }
-
 static inline prpl_utext_t pv_text_view(prpl_val_t value) {
     if (value.tag != PV_TEXT)
         return (prpl_utext_t){"", 0};
     return (prpl_utext_t){value.as.s, (int64_t)pv_text_bytes(value)};
 }
-
 static size_t pv_text_scalars(prpl_val_t value) {
     if (!value.text_bytes)
         return prpl_utf8_len(value.as.s);
@@ -51,7 +52,6 @@ static size_t pv_text_scalars(prpl_val_t value) {
         count += ((unsigned char)value.as.s[i] & 0xC0u) != 0x80u;
     return count;
 }
-
 static inline int pv_text_compare(prpl_val_t a, prpl_val_t b) {
     if (!a.text_bytes && !b.text_bytes)
         return strcmp(a.as.s, b.as.s);
@@ -733,12 +733,21 @@ static void pv_rec_set_mut_n(prpl_vrec_t *r, const char *key, size_t n, prpl_val
 }
 
 static void pv_rec_spread_mut(prpl_vrec_t *r, prpl_val_t src) {
-    if (src.tag == PV_REC && src.as.rec) {
-        for (int64_t i = 0; i < src.as.rec->len; ++i) {
-            pv_rec_set_mut_n(r, src.as.rec->entries[i].key, pv_map_key_size(src.as.rec, (size_t)i),
-                             src.as.rec->entries[i].val);
-        }
+    if (src.tag != PV_REC || !src.as.rec || !src.as.rec->len)
+        return;
+    const prpl_vrec_t *s = src.as.rec;
+    if (r->len == 0 && !r->map && !s->map) {
+        prpl_vrec_t *copy = pv_rec_alloc(s->len + 4);
+        r->entries = copy->entries;
+        r->cap = copy->cap;
+        r->len = s->len;
+        pv_rec_copy_entries(r, s);
+        for (int64_t i = 0; i < r->len; ++i)
+            pv_share(r->entries[i].val);
+        return;
     }
+    for (int64_t i = 0; i < s->len; ++i)
+        pv_rec_set_mut_n(r, s->entries[i].key, pv_map_key_size(s, (size_t)i), s->entries[i].val);
 }
 
 // Receiving defaults must never change the source record.

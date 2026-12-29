@@ -492,6 +492,36 @@ pub(super) fn emit_stage_server_dispatch(out: &mut String, module: &PirModule) {
     );
 }
 
+fn fn_has_loop(f: &PirFn) -> bool {
+    use prpl_pir::visit::Visitor;
+    struct LoopFinder;
+    impl Visitor for LoopFinder {
+        type Break = ();
+
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            if matches!(
+                stmt,
+                PirStmt::ForRange { .. }
+                    | PirStmt::ForEach { .. }
+                    | PirStmt::While { .. }
+                    | PirStmt::Forever { .. }
+            ) {
+                return Err(());
+            }
+            prpl_pir::visit::walk_stmt(self, stmt)
+        }
+    }
+    LoopFinder.block(&f.body).is_err()
+}
+
+fn boxed_size_prefix(f: &PirFn) -> &'static str {
+    if !f.markers.is_hot && !f.markers.inferred_hot && !fn_has_loop(f) {
+        "PRPL_MINSIZE "
+    } else {
+        ""
+    }
+}
+
 fn marker_c_attr(f: &PirFn) -> &'static str {
     if f.markers.is_cold || f.markers.inferred_cold {
         "__attribute__((cold)) "
@@ -503,13 +533,14 @@ fn marker_c_attr(f: &PirFn) -> &'static str {
 }
 
 pub(super) fn fn_raw_c_signature(f: &PirFn, cid: &str) -> String {
+    let size = boxed_size_prefix(f);
     let attr = marker_c_attr(f);
     if f.mut_params.iter().any(|m| *m) {
         let params = super::arguments::mutable_parameters(f);
-        format!("static {attr}prpl_val_t prpl_fn_raw_{cid}({params})")
+        format!("{size}static {attr}prpl_val_t prpl_fn_raw_{cid}({params})")
     } else {
         format!(
-            "static {attr}prpl_val_t prpl_fn_raw_{cid}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv)"
+            "{size}static {attr}prpl_val_t prpl_fn_raw_{cid}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv)"
         )
     }
 }
@@ -622,14 +653,15 @@ fn emit_wrapper_epilogue(out: &mut String, f: &PirFn, has_span: bool) {
 }
 
 pub(super) fn fn_c_signature(f: &PirFn, is_overload: bool) -> String {
+    let size = boxed_size_prefix(f);
     let cid = c_fn_ident(&f.name);
     let suffix = if is_overload { "__impl" } else { "" };
     if f.mut_params.iter().any(|m| *m) {
         let params = super::arguments::mutable_parameters(f);
-        format!("static prpl_val_t prpl_fn_{cid}{suffix}({params})")
+        format!("{size}static prpl_val_t prpl_fn_{cid}{suffix}({params})")
     } else {
         format!(
-            "static prpl_val_t prpl_fn_{cid}{suffix}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv)"
+            "{size}static prpl_val_t prpl_fn_{cid}{suffix}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv)"
         )
     }
 }

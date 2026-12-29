@@ -304,6 +304,9 @@ fn push_opt_and_small_flags(
     ]);
     let stripped_musl = program == "zig" && opts.target.is_linux_musl();
     let release = stripped_musl && opts.opt_level >= 3;
+    if program == "zig" && opts.opt_level >= 3 && !any_san && !opts.small {
+        args.extend(["-mllvm".into(), "-inline-threshold=15".into()]);
+    }
     if any_san || !(opts.small || release) {
         return;
     }

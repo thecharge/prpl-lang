@@ -73,31 +73,39 @@ static const char *pv_fs_mode_kind(mode_t m) {
     return "other";
 }
 
+static void pv_fs_rec_put(prpl_vrec_t *r, const char *key, prpl_val_t val) {
+    r->entries[r->len].key = key;
+    r->entries[r->len].val = val;
+    pv_rec_index_append(r, (size_t)r->len);
+    r->len++;
+}
+
 static prpl_val_t pv_fs_build_entry(const char *name, const struct stat *st,
                                     const char *link_target, bool is_broken, bool links_dir) {
-    prpl_val_t rec = pv_rec_new();
-    pv_rec_set_mut(rec.as.rec, "name", pv_text(prpl_rt_strdup(name)));
-    pv_rec_set_mut(rec.as.rec, "kind", pv_text(pv_fs_mode_kind(st->st_mode)));
-    pv_rec_set_mut(rec.as.rec, "size", pv_int((int64_t)st->st_size));
-    pv_rec_set_mut(rec.as.rec, "mode", pv_int((int64_t)st->st_mode));
-    pv_rec_set_mut(rec.as.rec, "nlink", pv_int((int64_t)st->st_nlink));
-    pv_rec_set_mut(rec.as.rec, "uid", pv_int((int64_t)st->st_uid));
-    pv_rec_set_mut(rec.as.rec, "gid", pv_int((int64_t)st->st_gid));
-    pv_rec_set_mut(rec.as.rec, "user",
-                   pv_text(prpl_rt_strdup(pv_fs_lookup_uid((uint32_t)st->st_uid))));
-    pv_rec_set_mut(rec.as.rec, "group",
-                   pv_text(prpl_rt_strdup(pv_fs_lookup_gid((uint32_t)st->st_gid))));
-    pv_rec_set_mut(rec.as.rec, "mtime", pv_int((int64_t)st->st_mtime));
-    pv_rec_set_mut(rec.as.rec, "atime", pv_int((int64_t)st->st_atime));
-    pv_rec_set_mut(rec.as.rec, "ctime", pv_int((int64_t)st->st_ctime));
-    pv_rec_set_mut(rec.as.rec, "inode", pv_int((int64_t)st->st_ino));
-    pv_rec_set_mut(rec.as.rec, "blocks", pv_int((int64_t)st->st_blocks));
-    pv_rec_set_mut(rec.as.rec, "link_target",
-                   link_target[0] ? pv_text(prpl_rt_strdup(link_target)) : pv_text(""));
-    pv_rec_set_mut(rec.as.rec, "is_broken", pv_bool(is_broken));
-    pv_rec_set_mut(rec.as.rec, "links_dir", pv_bool(links_dir));
-    pv_rec_set_mut(rec.as.rec, "is_exec",
-                   pv_bool(S_ISREG(st->st_mode) && ((st->st_mode & 0111) != 0)));
+    prpl_val_t rec;
+    memset(&rec, 0, sizeof(rec));
+    rec.tag = PV_REC;
+    prpl_vrec_t *r = pv_rec_alloc(18);
+    rec.as.rec = r;
+    pv_fs_rec_put(r, "name", pv_text(prpl_rt_strdup(name)));
+    pv_fs_rec_put(r, "kind", pv_text(pv_fs_mode_kind(st->st_mode)));
+    pv_fs_rec_put(r, "size", pv_int((int64_t)st->st_size));
+    pv_fs_rec_put(r, "mode", pv_int((int64_t)st->st_mode));
+    pv_fs_rec_put(r, "nlink", pv_int((int64_t)st->st_nlink));
+    pv_fs_rec_put(r, "uid", pv_int((int64_t)st->st_uid));
+    pv_fs_rec_put(r, "gid", pv_int((int64_t)st->st_gid));
+    pv_fs_rec_put(r, "user", pv_text(prpl_rt_strdup(pv_fs_lookup_uid((uint32_t)st->st_uid))));
+    pv_fs_rec_put(r, "group", pv_text(prpl_rt_strdup(pv_fs_lookup_gid((uint32_t)st->st_gid))));
+    pv_fs_rec_put(r, "mtime", pv_int((int64_t)st->st_mtime));
+    pv_fs_rec_put(r, "atime", pv_int((int64_t)st->st_atime));
+    pv_fs_rec_put(r, "ctime", pv_int((int64_t)st->st_ctime));
+    pv_fs_rec_put(r, "inode", pv_int((int64_t)st->st_ino));
+    pv_fs_rec_put(r, "blocks", pv_int((int64_t)st->st_blocks));
+    pv_fs_rec_put(r, "link_target",
+                  link_target[0] ? pv_text(prpl_rt_strdup(link_target)) : pv_text(""));
+    pv_fs_rec_put(r, "is_broken", pv_bool(is_broken));
+    pv_fs_rec_put(r, "links_dir", pv_bool(links_dir));
+    pv_fs_rec_put(r, "is_exec", pv_bool(S_ISREG(st->st_mode) && ((st->st_mode & 0111) != 0)));
     return rec;
 }
 
@@ -113,6 +121,18 @@ static void pv_fs_read_symlink_at(int dfd, const char *name, char *buf, size_t c
         *is_broken = true;
         *links_dir = false;
     }
+}
+
+static int pv_fs_entry_cmp(const void *a, const void *b) {
+    const prpl_val_t *va = (const prpl_val_t *)a;
+    const prpl_val_t *vb = (const prpl_val_t *)b;
+    const char *na = (va->tag == PV_REC && va->as.rec && va->as.rec->len > 0)
+                         ? va->as.rec->entries[0].val.as.s
+                         : "";
+    const char *nb = (vb->tag == PV_REC && vb->as.rec && vb->as.rec->len > 0)
+                         ? vb->as.rec->entries[0].val.as.s
+                         : "";
+    return strcmp(na ? na : "", nb ? nb : "");
 }
 
 static prpl_val_t pv_fs_list_entries(const char *dir_path, bool follow) {
@@ -139,6 +159,8 @@ static prpl_val_t pv_fs_list_entries(const char *dir_path, bool follow) {
         pv_list_push_mut(out.as.list, pv_fs_build_entry(name, &st, target, is_broken, links_dir));
     }
     closedir(dp);
+    if (out.as.list && out.as.list->items && out.as.list->len > 1)
+        qsort(out.as.list->items, (size_t)out.as.list->len, sizeof(prpl_val_t), pv_fs_entry_cmp);
     return out;
 }
 

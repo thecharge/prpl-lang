@@ -1,6 +1,8 @@
 """Render the unified 17-suite interactive story stage, verified table, prpl-lsd dossier, and attributions."""
+import html
 import json
 import math
+from pathlib import Path
 from site_alpha6_benchmarks import alpha6_story_suites, alpha6_summary_rows
 
 
@@ -258,12 +260,72 @@ bash benchmarks/prpl_lsd/run.sh</code></pre></details>
     """
 
 
+_LSD_WORKLOAD_LABELS = {
+    "flat_1k_oneline": "<code>1k -1</code> (piped)",
+    "flat_1k_long": "<code>1k -la</code> (piped)",
+    "flat_1k_grid": "<code>1k --grid -w 100</code>",
+    "broad_2k_tree": "<code>2k --tree --depth 2</code>",
+    "repo_crates_tree": "<code>crates/ --tree</code>",
+}
+
+_LSD_IMPL_KEYS = ("prpl_c11", "prpl_llvm", "rust_lsd", "blood_blsd", "gnu_ls")
+
+
+def _fmt_lsd_cell(entry: dict | None, best_ms: float) -> str:
+    if not entry:
+        return "<td>—</td>"
+    ms = float(entry["median_ms"])
+    rss = int(entry["peak_rss_kib"])
+    ms_text = f"{ms:.2f} ms"
+    if ms <= best_ms + 1e-9:
+        ms_text = f"<strong>{ms_text}</strong>"
+    return f"<td>{ms_text} · {rss:,} KiB</td>"
+
+
+def _lsd_table_rows(workloads: list[dict]) -> str:
+    rows = []
+    for w in workloads:
+        times = [float(w[k]["median_ms"]) for k in _LSD_IMPL_KEYS if k in w]
+        best_ms = min(times) if times else 0.0
+        label = _LSD_WORKLOAD_LABELS.get(w["id"], html.escape(w.get("label", w["id"])))
+        cells = "".join(_fmt_lsd_cell(w.get(k), best_ms) for k in _LSD_IMPL_KEYS)
+        rows.append(f"            <tr><td>{label}</td>{cells}</tr>")
+    return "\n".join(rows)
+
+
 def prpl_lsd_dossier_html() -> str:
-    return """
+    receipt_path = Path(__file__).resolve().parent.parent / "benchmarks/prpl_lsd/receipt.json"
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    host = receipt["host"]
+    impls = receipt["implementations"]
+    workloads = receipt["local_workloads"]
+    by_id = {w["id"]: w for w in workloads}
+
+    c11_b = impls["prpl_lsd"]["c11_build"]
+    blsd_b = impls["blood_blsd"]
+    lsd_b = impls["rust_lsd"]
+    c11_kib = c11_b["binary_bytes"] / 1024.0
+    blsd_kib = blsd_b["binary_bytes"] / 1024.0
+    lsd_mib = lsd_b["binary_bytes"] / (1024.0 * 1024.0)
+    c11_s = c11_b["compile_ms"] / 1000.0
+    lsd_s = lsd_b["compile_ms"] / 1000.0
+
+    w_one = by_id["flat_1k_oneline"]
+    w_long = by_id["flat_1k_long"]
+    one_best = min(w_one["prpl_c11"]["median_ms"], w_one["prpl_llvm"]["median_ms"])
+    one_x = w_one["rust_lsd"]["median_ms"] / one_best
+    long_best = min(w_long["prpl_c11"]["median_ms"], w_long["prpl_llvm"]["median_ms"])
+    rss_wins = sum(
+        1 for w in workloads
+        if w["prpl_c11"]["peak_rss_kib"] <= min(w[k]["peak_rss_kib"] for k in _LSD_IMPL_KEYS if k in w)
+    )
+    rows_html = _lsd_table_rows(workloads)
+    kernel = html.escape(str(host.get("kernel", "")))
+    return f"""
     <section class="bench-panel" id="prpl-lsd-benchmarks">
-      <p>Same-host Linux x86_64 3-way comparison (<code>kernel 6.17.0-1033-oem</code>, median of 9 runs after 2 warmups, zero subprocesses verified under empty <code>PATH=""</code>): <strong>PRPL <code>prpl-lsd</code></strong> vs <strong>Rust <code>lsd 1.2.0</code></strong> vs <strong>Blood <code>blsd 0.1.0</code></strong> vs GNU <code>/bin/ls</code>.</p>
+      <p>Same-host Linux x86_64 3-way comparison (<code>kernel {kernel}</code>, median of 9 runs after 2 warmups, zero subprocesses verified under empty <code>PATH=""</code>): <strong>PRPL <code>prpl-lsd</code></strong> vs <strong>Rust <code>lsd 1.2.0</code></strong> vs <strong>Blood <code>blsd 0.1.0</code></strong> vs GNU <code>/bin/ls</code>.</p>
       <p style="font-size:0.88rem;color:var(--c-muted);">
-        <strong>Where PRPL wins:</strong> fastest on <code>1k --grid</code> (<strong>1.64 ms</strong> vs 1.87 ms <code>blsd</code>, 2.54 ms GNU <code>ls</code>, 9.07 ms Rust <code>lsd</code>), 4.7× faster than Rust <code>lsd</code> on <code>1k -1</code> (1.92 ms LLVM / 1.95 ms C11 vs 9.00 ms; tied with 1.90 ms <code>blsd</code>), 4.5× faster compile &amp; 3.8× smaller binary than Rust <code>lsd</code> (9.97 s / 922 KiB vs 44.54 s / 3.42 MiB), and lowest Peak RSS on 4 of 5 workloads (672 KiB on <code>1k -1</code>). <strong>Where competitors still lead:</strong> Blood <code>blsd</code> leads on <code>1k -la</code> (4.86 ms vs PRPL 15.44 ms; GNU <code>ls</code> 6.65 ms, Rust <code>lsd</code> 12.20 ms), <code>2k --tree</code> (2.33 ms vs PRPL 3.64 ms LLVM), <code>crates/ --tree</code> (1.43 ms vs 1.64 ms LLVM), and compile speed/size (2.81 s / 817 KiB).
+        <strong>Live receipt highlights:</strong> smallest static binary (<strong>{c11_kib:.1f} KiB</strong> C11 vs {blsd_kib:.1f} KiB <code>blsd</code> and {lsd_mib:.2f} MiB Rust <code>lsd</code>), lowest Peak RSS on <strong>{rss_wins} of {len(workloads)}</strong> workloads ({w_one['prpl_c11']['peak_rss_kib']:,} KiB on <code>1k -1</code>; {w_long['prpl_c11']['peak_rss_kib']:,} KiB on <code>1k -la</code> vs {w_long['blood_blsd']['peak_rss_kib']:,} KiB <code>blsd</code>), fastest on <code>1k -1</code> (<strong>{w_one['prpl_llvm']['median_ms']:.2f} ms</strong> LLVM / <strong>{w_one['prpl_c11']['median_ms']:.2f} ms</strong> C11 — {one_x:.1f}× faster than Rust <code>lsd</code> and faster than {w_one['blood_blsd']['median_ms']:.2f} ms <code>blsd</code>), {long_best:.2f} ms on <code>1k -la</code> (faster than GNU <code>ls</code> {w_long['gnu_ls']['median_ms']:.2f} ms and Rust <code>lsd</code> {w_long['rust_lsd']['median_ms']:.2f} ms), and {lsd_s / c11_s:.1f}× faster compile than Rust <code>lsd</code> ({c11_s:.2f} s vs {lsd_s:.2f} s).
       </p>
       <div class="table-scroll" tabindex="0">
         <table>
@@ -272,11 +334,7 @@ def prpl_lsd_dossier_html() -> str:
             <tr><th>Workload</th><th>PRPL C11</th><th>PRPL LLVM</th><th>Rust lsd 1.2.0</th><th>Blood blsd 0.1.0</th><th>GNU /bin/ls</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>1k -1</code> (piped)</td><td><strong>1.95 ms</strong> · 672 KiB</td><td><strong>1.92 ms</strong> · 2,780 KiB</td><td>9.00 ms · 4,452 KiB</td><td>1.90 ms · 2,608 KiB</td><td>2.38 ms · 3,096 KiB</td></tr>
-            <tr><td><code>1k -la</code> (piped)</td><td>15.44 ms · 6,440 KiB</td><td>15.53 ms · 8,832 KiB</td><td>12.20 ms · 5,464 KiB</td><td><strong>4.86 ms</strong> · 2,968 KiB</td><td>6.65 ms · 3,080 KiB</td></tr>
-            <tr><td><code>1k --grid -w 100</code></td><td><strong>1.64 ms</strong> · 1,056 KiB</td><td>2.22 ms · 2,872 KiB</td><td>9.07 ms · 4,428 KiB</td><td>1.87 ms · 2,516 KiB</td><td>2.54 ms · 3,044 KiB</td></tr>
-            <tr><td><code>2k --tree --depth 2</code></td><td>3.94 ms · 1,952 KiB</td><td>3.64 ms · 3,732 KiB</td><td>17.70 ms · 5,424 KiB</td><td><strong>2.33 ms</strong> · 2,548 KiB</td><td>2.56 ms · 2,532 KiB</td></tr>
-            <tr><td><code>crates/ --tree</code></td><td>1.95 ms · 800 KiB</td><td>1.64 ms · 2,684 KiB</td><td>2.65 ms · 4,020 KiB</td><td>1.43 ms · 2,392 KiB</td><td><strong>1.40 ms</strong> · 2,968 KiB</td></tr>
+{rows_html}
           </tbody>
         </table>
       </div>

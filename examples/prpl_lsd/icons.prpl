@@ -36,74 +36,27 @@ fn fancy_kind_icon(e: FileEntry): text {
     return ``
 }
 
-fn lookup_pair(pairs: text[][], key: text): text {
-    for pair in pairs {
-        if pair[0] == key { return pair[1] }
-    }
-    return ``
+fn lookup_kv_table(table: text, key: text): text {
+    let needle = `|{key}=`
+    if !text.contains(table, needle) { return `` }
+    let after = text.split(table, needle)[1]
+    return text.split(after, `|`)[0]
 }
 
 fn fancy_dir_icon(low: text): text {
-    let table = [
-        [`.git`, ``], [`.github`, ``], [`.config`, ``], [`config`, ``],
-        [`node_modules`, ``], [`desktop`, ``], [`documents`, ``],
-        [`downloads`, ``], [`pictures`, ``], [`music`, ``], [`videos`, ``],
-    ]
-    return lookup_pair(table, low)
+    return lookup_kv_table(`|.git=|.github=|.config=|config=|node_modules=|desktop=|documents=|downloads=|pictures=|music=|videos=|`, low)
 }
 
 fn fancy_filename_icon(low: text): text {
-    let table = [
-        [`cargo.toml`, ``], [`cargo.lock`, ``], [`pkg.toml`, ``], [`prpl.lock`, ``],
-        [`makefile`, ``], [`taskfile.yml`, ``], [`taskfile.yaml`, ``],
-        [`dockerfile`, ``], [`docker-compose.yml`, ``], [`readme.md`, `󰂺`],
-        [`readme`, `󰂺`], [`license`, ``], [`license.md`, ``],
-        [`.gitignore`, ``], [`.gitmodules`, ``], [`package.json`, ``],
-        [`tsconfig.json`, ``], [`.env`, ``],
-    ]
-    return lookup_pair(table, low)
-}
-
-fn fancy_ext_icon_code(ext: text): text {
-    let table = [
-        [`prpl`, ``], [`rs`, ``], [`blood`, `󱚣`], [`c`, ``], [`h`, ``],
-        [`cpp`, ``], [`cc`, ``], [`hpp`, ``], [`py`, ``], [`pyi`, ``],
-        [`js`, ``], [`mjs`, ``], [`cjs`, ``], [`jsx`, ``], [`tsx`, ``],
-        [`ts`, ``], [`mts`, ``], [`go`, ``], [`java`, ``], [`rb`, ``],
-        [`lua`, ``], [`zig`, ``],
-    ]
-    return lookup_pair(table, ext)
-}
-
-fn fancy_ext_icon_data(ext: text): text {
-    let table = [
-        [`json`, ``], [`jsonl`, ``], [`toml`, ``], [`ini`, ``], [`cfg`, ``],
-        [`yaml`, ``], [`yml`, ``], [`md`, ``], [`markdown`, ``], [`txt`, ``],
-        [`csv`, ``], [`tsv`, ``], [`sql`, ``], [`db`, ``], [`html`, ``],
-        [`htm`, ``], [`css`, ``], [`scss`, ``], [`xml`, `󰗀`], [`svg`, `󰗀`],
-        [`sh`, ``], [`bash`, ``], [`zsh`, ``], [`fish`, ``],
-        [`wasm`, ``], [`lock`, ``], [`log`, ``],
-    ]
-    return lookup_pair(table, ext)
-}
-
-fn fancy_ext_icon_media(ext: text): text {
-    let table = [
-        [`png`, ``], [`jpg`, ``], [`jpeg`, ``], [`gif`, ``], [`webp`, ``],
-        [`mp3`, ``], [`wav`, ``], [`flac`, ``], [`ogg`, ``],
-        [`mp4`, ``], [`mkv`, ``], [`webm`, ``], [`mov`, ``],
-        [`zip`, ``], [`tar`, ``], [`gz`, ``], [`xz`, ``], [`zst`, ``],
-        [`pdf`, ``],
-    ]
-    return lookup_pair(table, ext)
+    return lookup_kv_table(`|cargo.toml=|cargo.lock=|pkg.toml=|prpl.lock=|makefile=|taskfile.yml=|taskfile.yaml=|dockerfile=|docker-compose.yml=|readme.md=󰂺|readme=󰂺|license=|license.md=|.gitignore=|.gitmodules=|package.json=|tsconfig.json=|.env=|`, low)
 }
 
 fn lookup_ext_icon(ext: text): text {
-    let c = fancy_ext_icon_code(ext)
-    if c != `` { return c }
-    let d = fancy_ext_icon_data(ext)
-    if d != `` { return d }
-    return fancy_ext_icon_media(ext)
+    let code = lookup_kv_table(`|prpl=|rs=|blood=󱚣|c=|h=|cpp=|cc=|hpp=|py=|pyi=|js=|mjs=|cjs=|jsx=|tsx=|ts=|mts=|go=|java=|rb=|lua=|zig=|`, ext)
+    if code != `` { return code }
+    let data = lookup_kv_table(`|json=|jsonl=|toml=|ini=|cfg=|yaml=|yml=|md=|markdown=|txt=|csv=|tsv=|sql=|db=|html=|htm=|css=|scss=|xml=󰗀|svg=󰗀|sh=|bash=|zsh=|fish=|wasm=|lock=|log=|`, ext)
+    if data != `` { return data }
+    return lookup_kv_table(`|png=|jpg=|jpeg=|gif=|webp=|mp3=|wav=|flac=|ogg=|mp4=|mkv=|webm=|mov=|zip=|tar=|gz=|xz=|zst=|pdf=|`, ext)
 }
 
 fn prefix_matches_log(low: text): bool {
