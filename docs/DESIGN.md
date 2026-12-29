@@ -48,7 +48,7 @@ Every compiler command supports machine-readable feedback so agents can repair e
 
 ### Deterministic Execution and Bounded Resources
 
-PRPL avoids hidden allocator churn, implicit numeric casts, and function-colour async splits.
+PRPL avoids hidden allocator churn, implicit numeric casts, and function-color async splits.
 Errors propagate explicitly through `or` and typed `Fault` values.
 Bounded `for ... cap N` loops and M:N async reactors keep concurrency safe by construction.
 The same source runs on the Tier-0 VM, native C11, LLVM, WebAssembly, GPU, and embedded MCUs.

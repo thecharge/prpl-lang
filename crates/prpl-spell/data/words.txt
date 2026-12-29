@@ -13592,6 +13592,8 @@ dastardly
 data
 database
 databases
+dataflow
+datalog
 datatype
 date
 dated
@@ -15132,6 +15134,7 @@ docs
 document
 does
 domain
+dominance
 dominate
 dominates
 done
@@ -15182,6 +15185,7 @@ effect
 effective
 efficient
 effort
+egg
 eight
 either
 elapsed
@@ -15235,6 +15239,7 @@ esc
 escape
 essential
 estimate
+estimator
 euro
 eval
 evaluate
@@ -15265,6 +15270,7 @@ existence
 exit
 exp
 expand
+expansive
 expect
 expense
 expensive
@@ -15426,6 +15432,7 @@ gauge
 gcc
 gen
 general
+generalizes
 generate
 generator
 generic
@@ -15504,6 +15511,7 @@ hatch
 have
 head
 header
+healing
 health
 heap
 hear
@@ -15620,6 +15628,7 @@ infer
 inference
 infinite
 infinity
+inflation
 info
 inform
 information
@@ -15673,6 +15682,9 @@ into
 intrinsic
 introduce
 invalid
+invalidate
+invalidation
+invariance
 invariant
 inventory
 inverse
@@ -15684,6 +15696,7 @@ invoke
 involve
 ipc
 ir
+irregular
 isa
 iso
 isolate
@@ -15744,6 +15757,8 @@ late
 latency
 later
 latest
+lattice
+lattices
 launch
 law
 layer
@@ -15988,6 +16003,7 @@ mvcc
 mvs
 name
 namespace
+nan
 nano
 narrow
 nasty
@@ -16101,6 +16117,9 @@ orange
 orbit
 orbits
 order
+ordinal
+ordinals
+ordinary
 org
 origin
 original
@@ -16265,6 +16284,7 @@ posix
 possible
 post
 poster
+postings
 potential
 power
 practice
@@ -16285,6 +16305,7 @@ prefix
 prepare
 prerelease
 present
+preservation
 preserve
 preset
 press
@@ -16726,6 +16747,7 @@ sign
 signal
 signature
 signed
+silence
 silent
 simd
 similar
@@ -17056,6 +17078,7 @@ toolbar
 toolchain
 top
 topic
+topology
 total
 touch
 tour
@@ -17084,6 +17107,7 @@ translate
 transmit
 transmits
 transport
+transpose
 traon
 trap
 traversal
