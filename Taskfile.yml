@@ -296,7 +296,6 @@ tasks:
       - scripts/verify_differential_and_scaling.py
       - scripts/verify_turing_gate.py
       - assets/prpl/turing
-      - scripts/verify_alpha87_perf.py
       - scripts/verify_examples.sh
       - scripts/verify_tier2_simd.sh
       - scripts/verify_python_interop.sh
@@ -305,7 +304,6 @@ tasks:
       - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/run_conformance.py --differential
       - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_differential_and_scaling.py
       - python3 -B scripts/verify_turing_gate.py "$PWD/target/release/prpl"
-      - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_alpha87_perf.py
       - |
         set -eu
         candidate="$PWD/target/release/prpl"
@@ -415,12 +413,23 @@ tasks:
       - gate-coverage
       - gate-mutations
 
+  gate-perf:
+    desc: Exclusive benchmark window — candidate-bound perf regression gate (zero parallel CPU contention)
+    sources:
+      - crates/prpl-vm
+      - crates/prpl-backend-c11
+      - runtime/c11
+      - scripts/verify_alpha87_perf.py
+    cmds:
+      - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_alpha87_perf.py
+
   verify-gates:
-    desc: Run ALL 11 quality gates in 2 CPU-balanced parallel waves backed by the SQLite hypergraph (<= 20 min cold)
+    desc: Run ALL quality gates in CPU-balanced parallel waves plus exclusive benchmark window backed by the SQLite hypergraph (<= 20 min cold)
     method: none
     cmds:
       - task: verify-wave-1
       - task: verify-wave-2
+      - task: gate-perf
 
   site-verify:
     desc: Verify the static site bundle for https://prpl.sndv.xyz in dry-run mode
