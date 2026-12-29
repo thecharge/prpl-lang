@@ -162,10 +162,16 @@
           <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.8/install.sh | bash</code></pre>
         </div>
         <div class="hero-cross">
-          <span class="install-label">Cross-compiled binaries: Linux <code>x86_64/arm64/armv7/riscv64</code> · macOS <code>arm64/x64</code> · Windows <code>x64/arm64</code> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">All release binaries ↗</a></span>
-          <pre><code>brew tap thecharge/prpl-lang https://github.com/thecharge/prpl-lang.git &amp;&amp; brew install thecharge/prpl-lang/prpl
-scoop bucket add prpl https://github.com/thecharge/prpl-lang &amp;&amp; scoop install prpl/prpl
-irm https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.8/install.ps1 | iex   # Windows (or Winget)</code></pre>
+          <span class="install-label">macOS &amp; Linux (Homebrew · <code>arm64/x64</code>) · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">All release binaries ↗</a></span>
+          <pre><code>brew tap thecharge/prpl-lang https://github.com/thecharge/prpl-lang.git &amp;&amp; brew install thecharge/prpl-lang/prpl</code></pre>
+        </div>
+        <div class="hero-cross">
+          <span class="install-label">Windows (Scoop · <code>x64/arm64</code>)</span>
+          <pre><code>scoop bucket add prpl https://github.com/thecharge/prpl-lang &amp;&amp; scoop install prpl/prpl</code></pre>
+        </div>
+        <div class="hero-cross">
+          <span class="install-label">Windows (PowerShell SHA-256 installer · or Winget)</span>
+          <pre><code>irm https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.8/install.ps1 | iex</code></pre>
         </div>
         <div class="hero-agent">
           <span class="install-label">Or tell your AI model to set up &amp; learn PRPL · <a href="setup.txt">setup.txt</a> · <a href="llms.txt">llms.txt</a> · <a href="skills/prpl-programming/SKILL.md">Agent Skills</a></span>

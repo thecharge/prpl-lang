@@ -454,7 +454,7 @@ fn load_ui_asset_text(assets_dir: text, filename: text): text {
 }
 
 fn render_ui_page(page: UiPage): text {
-    let refresh = page.refresh_sec > 0? `<meta http-equiv="refresh" content="{page.refresh_sec}">`: ``
+    let refresh = page.refresh_sec > 0? `{page.refresh_sec}`: `0`
     let body_parts = for n in page.body { yield render_ui_node(n) }
     let body_html = text.join(body_parts, `\n`)
     let tokens_css = ui_root_vars_css(page.tokens)
