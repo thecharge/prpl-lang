@@ -369,111 +369,6 @@ const BITS_MEMBERS: &[StdMemberSpec] = &[
     ),
 ];
 
-const HTTP_MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "Router",
-        "http.Router(routes: text[]): Router",
-        "Compile literal method and path rules. Use :name, :int, *, or ** segments.",
-    ),
-    std_m(
-        "route",
-        "http.route(router: Router, method: text, path: text): int",
-        "Return the matching rule index or -1. Supply a canonical path without a query string.",
-    ),
-    std_m(
-        "app",
-        "http.app(): fn(req: record): record",
-        "Build the compiled HTTP handler from @get/@post/@sse/@stream/@middleware decorators.",
-    ),
-    std_m(
-        "openapi",
-        "http.openapi(title?: text, version?: text): text",
-        "Generate a compile-time OpenAPI 3.1.0 JSON specification from all decorated HTTP routes.",
-    ),
-    std_m(
-        "json",
-        "http.json(status: int, payload: any): record",
-        "Build an application/json HTTP response record.",
-    ),
-    std_m(
-        "text",
-        "http.text(status: int, body: text): record",
-        "Build a text/plain HTTP response record.",
-    ),
-    std_m(
-        "sse",
-        "http.sse(events: any): record",
-        "Build a Server-Sent Events (text/event-stream) HTTP response record.",
-    ),
-    std_m(
-        "stream",
-        "http.stream(chunks: any, content_type?: text): record",
-        "Build a chunked streaming HTTP response record.",
-    ),
-    std_m(
-        "params",
-        "http.params(pattern: text, path: text): record",
-        "Extract named :param and ** wildcard segments from a matched path.",
-    ),
-    std_m(
-        "with_params",
-        "http.with_params(req: record, pattern: text): record",
-        "Attach extracted :param values to a request record.",
-    ),
-    std_m(
-        "get",
-        "http.get(url: text): Response or HttpError",
-        "Return a registered test response. Other requests return UnimplementedError.",
-    ),
-    std_m(
-        "post",
-        "http.post(url: text, body: text): Response or HttpError",
-        "Send an HTTP POST request.",
-    ),
-    std_m(
-        "put",
-        "http.put(url: text, body: text): Response or HttpError",
-        "Send an HTTP PUT request.",
-    ),
-    std_m(
-        "delete",
-        "http.delete(url: text): Response or HttpError",
-        "Send an HTTP DELETE request.",
-    ),
-    std_m(
-        "request",
-        "http.request(opts: record): Response or HttpError",
-        "Send a custom HTTP request.",
-    ),
-    std_m(
-        "fetch",
-        "http.fetch(url: text, init?: record): Response or HttpError",
-        "WHATWG Fetch / Undici-compatible HTTP/HTTPS client with `{ method, headers, body, timeout_ms, redirect, max_redirects }`.",
-    ),
-    std_m(
-        "fetch_stream",
-        "http.fetch_stream(url: text, init?: record): text[] or HttpError",
-        "Fetch an HTTP/HTTPS resource and return streamed response lines for pipeline processing.",
-    ),
-    std_m(
-        "serve",
-        "http.serve(addr: text, handler: fn(req: record): record, max_requests?: int, options?: { max_body_bytes?: int, stream_chunk_bytes?: int, stream_json?: bool, read_routes?: text[], api_key?: text }): int or HttpError",
-        "Serve HTTP/1.1 requests with optional API key checks. Native workers can share read-only routes.",
-    ),
-    std_m(
-        "serve_tls",
-        "http.serve_tls(addr: text, tls: { cert_path?: text, key_path?: text, cert_pem?: text, key_pem?: text, max_body_bytes?: int, timeout_ms?: int }, handler: fn(req: record): record, max_requests?: int): int or HttpError",
-        "Serve HTTPS/1.1 requests over TLS 1.2/1.3 with certificate files or inline PEM.",
-    ),
-    std_m(
-        "serve_fixed",
-        "http.serve_fixed(port: int, path: text, body: text): int or HttpError",
-        "Serve one fixed GET route on Linux loopback with two native workers until stopped.",
-    ),
-    std_m("HttpError", "HttpError", "HTTP request error type."),
-    std_m("Response", "Response", "HTTP response record type."),
-];
-
 const DB_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "query",
@@ -513,79 +408,6 @@ const DB_MEMBERS: &[StdMemberSpec] = &[
     std_m("DbError", "DbError", "Database error type."),
 ];
 
-const FS_MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "read",
-        "fs.read(path: text): Data or IoError",
-        "Read a file as opaque Data.",
-    ),
-    std_m(
-        "write",
-        "fs.write(path: text, content: text): void or IoError",
-        "Write text to a file.",
-    ),
-    std_m(
-        "exists",
-        "fs.exists(path: text): bool",
-        "Return true when path exists.",
-    ),
-    std_m(
-        "is_dir",
-        "fs.is_dir(path: text): bool",
-        "Return true when path is a directory.",
-    ),
-    std_m(
-        "is_file",
-        "fs.is_file(path: text): bool",
-        "Return true when path is a regular file.",
-    ),
-    std_m(
-        "file_size",
-        "fs.file_size(path: text): int",
-        "Return file size in bytes or -1 if unreadable.",
-    ),
-    std_m(
-        "walk",
-        "fs.walk(root: text, glob?: text, include_hidden?: bool, no_ignore?: bool): text[]",
-        "Recursively list non-binary files honoring .gitignore and globs.",
-    ),
-    std_m(
-        "walk_opts",
-        "fs.walk_opts(root: text, opts: record): text[]",
-        "Recursively walk files with globs, file types, nested .gitignore/.ignore, follow-symlinks, max_depth, and text mode.",
-    ),
-    std_m(
-        "is_stdin_pipe",
-        "fs.is_stdin_pipe(): bool",
-        "Return true when standard input is a pipe or redirected file.",
-    ),
-    std_m(
-        "is_stdout_tty",
-        "fs.is_stdout_tty(): bool",
-        "Return true when standard output is an interactive terminal.",
-    ),
-    std_m(
-        "lock_directory",
-        "fs.lock_directory(path: text): bool",
-        "Hold one exclusive directory lock until exit. Return false on contention, symlinks or unsupported hosts.",
-    ),
-    std_m(
-        "modified_seconds",
-        "fs.modified_seconds(path: text): int",
-        "Return a regular file’s modification time in Unix seconds. Return -1 for missing, virtual or unsupported files.",
-    ),
-    std_m(
-        "sha256",
-        "fs.sha256(path: text): text or IoError",
-        "Read a regular file in blocks. Return its SHA-256 checksum as lowercase hexadecimal text.",
-    ),
-    std_m(
-        "safe_path",
-        "fs.safe_path(base: text, rel: text): text or IoError",
-        "Join a relative path to a trusted base. Reject absolute paths and parent components. Symlinks remain unresolved.",
-    ),
-];
-
 const REGEX_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "is_match",
@@ -621,20 +443,6 @@ const REGEX_MEMBERS: &[StdMemberSpec] = &[
         "search_files",
         "regex.search_files(pattern: text, paths: text[], opts: record): record",
         "Parallel multi-threaded SIMD/NFA search across multiple files in deterministic order.",
-    ),
-];
-
-const OS_MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "env",
-        "os.env(key: text): text?",
-        "Read an environment variable.",
-    ),
-    std_m("args", "os.args(): text[]", "Read CLI arguments."),
-    std_m(
-        "run",
-        "os.run(cmd: text, args?: text[]): { exit: int, stdout: text }",
-        "Execute a command directly without a shell (requires exec capability).",
     ),
 ];
 
@@ -744,10 +552,14 @@ const LOG_MEMBERS: &[StdMemberSpec] = &[
 const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("array", crate::array::MEMBERS),
     ("bits", BITS_MEMBERS),
+    ("ble", crate::catalog_wave_c3::BLE_MEMBERS),
     ("board", BOARD_MEMBERS),
     ("bpe", crate::catalog_types::BPE_MEMBERS),
     ("buf", crate::catalog_types::BUF_MEMBERS),
     ("bytes", crate::catalog_types::BYTES_MEMBERS),
+    ("cert", crate::catalog_wave_b2::CERT_MEMBERS),
+    ("coap", crate::catalog_wave_c3::COAP_MEMBERS),
+    ("compress", crate::catalog_wave_b2::COMPRESS_MEMBERS),
     ("crypto", crate::catalog_types::CRYPTO_MEMBERS),
     ("csv", CSV_MEMBERS),
     ("data", DATA_MEMBERS),
@@ -756,11 +568,13 @@ const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("encoding", crate::catalog_types::ENCODING_MEMBERS),
     ("fft", crate::fft::MEMBERS),
     ("frame", crate::frame::MEMBERS),
-    ("fs", FS_MEMBERS),
+    ("fs", crate::catalog_sys::FS_MEMBERS),
     ("gpu", crate::catalog_types::GPU_MEMBERS),
     ("graph", crate::catalog_types::GRAPH_MEMBERS),
+    ("grpc", crate::catalog_wave_c3::GRPC_MEMBERS),
+    ("hid", crate::catalog_wave_c3::HID_MEMBERS),
     ("html", HTML_MEMBERS),
-    ("http", HTTP_MEMBERS),
+    ("http", crate::catalog_sys::HTTP_MEMBERS),
     ("integrate", crate::integrate::MEMBERS),
     ("interpolate", crate::interpolate::MEMBERS),
     ("iso", crate::catalog_types::ISO_MEMBERS),
@@ -771,15 +585,23 @@ const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("math", crate::math::MEMBERS),
     ("mem", MEM_MEMBERS),
     ("meta", META_MEMBERS),
+    ("mqtt", crate::catalog_wave_c3::MQTT_MEMBERS),
     ("ndimage", crate::ndimage::MEMBERS),
+    ("net", crate::catalog_sys::NET_MEMBERS),
     ("once", crate::catalog_types::ONCE_MEMBERS),
     ("optimize", crate::optimize::MEMBERS),
-    ("os", OS_MEMBERS),
+    ("os", crate::catalog_sys::OS_MEMBERS),
+    ("path", crate::path::MEMBERS),
     ("plot", crate::plot::MEMBERS),
     ("pool", crate::catalog_types::POOL_MEMBERS),
+    ("pqc", crate::catalog_wave_c3::PQC_MEMBERS),
     ("probe", PROBE_MEMBERS),
     ("queue", QUEUE_MEMBERS),
+    ("quic", crate::catalog_wave_c3::QUIC_MEMBERS),
+    ("ram", crate::catalog_wave_c3::RAM_MEMBERS),
     ("regex", REGEX_MEMBERS),
+    ("rpc", crate::catalog_wave_c3::RPC_MEMBERS),
+    ("sdio", crate::catalog_wave_c3::SDIO_MEMBERS),
     ("search", crate::search::MEMBERS),
     ("set", crate::catalog_types::SET_MEMBERS),
     ("signal", crate::signal::MEMBERS),
@@ -790,11 +612,18 @@ const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("testing", TESTING_MEMBERS),
     ("text", TEXT_MOD_MEMBERS),
     ("time", crate::catalog_time::TIME_MEMBERS),
+    ("ui", crate::catalog_wave_b2::UI_MEMBERS),
+    ("usb", crate::catalog_wave_c3::USB_MEMBERS),
+    ("wifi", crate::catalog_wave_c3::WIFI_MEMBERS),
 ];
 
 #[cfg(test)]
 mod tests;
 
+/// Return every documented `std/*` module short name in canonical sorted order.
+pub fn std_module_names() -> impl Iterator<Item = &'static str> {
+    MODULE_MEMBERS.iter().map(|(n, _)| *n)
+}
 /// Return the canonical members of a `std/*` module by short name (e.g. `"mem"`, `"board"`, `"queue"`).
 pub fn std_module_members(short_name: &str) -> &'static [StdMemberSpec] {
     MODULE_MEMBERS

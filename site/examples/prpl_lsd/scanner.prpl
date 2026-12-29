@@ -1,0 +1,207 @@
+// Native std/fs directory scanner, stat/metadata extractor, .gitignore loader, and lazy git status for prpl-lsd.
+use `std/bits`
+use `std/fs`
+use `std/os`
+use `std/text`
+
+fn join_path(base: text, name: text): text {
+    if base == `` || base == `.` { return name }
+    if text.ends_with(base, `/`) { return `{base}{name}` }
+    return `{base}/{name}`
+}
+
+fn parse_entry_kind(kind: text): EntryKind {
+    if kind == `dir` { return EntryKind.Dir }
+    if kind == `file` { return EntryKind.File }
+    if kind == `symlink` { return EntryKind.Symlink }
+    if kind == `fifo` { return EntryKind.Pipe }
+    if kind == `socket` { return EntryKind.Socket }
+    if kind == `char` { return EntryKind.CharDev }
+    if kind == `block` { return EntryKind.BlockDev }
+    return EntryKind.Special
+}
+
+fn pick_entry_time(r: record, ftime: text): int {
+    if ftime == `atime` { return r.atime }
+    if ftime == `ctime` { return r.ctime }
+    return r.mtime
+}
+
+fn entry_from_native(r: record, dir: text, override_name: text, ftime: text): FileEntry {
+    let raw_name: text = override_name != ``? override_name: r.name
+    let full_path: text = override_name != ``? dir: join_path(dir, raw_name)
+    return {
+        name: raw_name, path: full_path,
+        kind: parse_entry_kind(r.kind),
+        mode: bits.and(r.mode, 4095),
+        size: r.size, links: r.nlink,
+        user: r.user, group: r.group,
+        uid: r.uid, gid: r.gid,
+        mtime_sec: pick_entry_time(r, ftime),
+        inode: r.inode, allocated: r.blocks * 512,
+        target: r.link_target, broken: r.is_broken, links_dir: r.links_dir,
+        git_index: 0, git_worktree: 0, failed: false,
+    }
+}
+
+fn stat_single_path(path: text, cfg: CliConfig, display_name: text): FileEntry? {
+    let deref = cfg.deref_all || cfg.deref_args
+    let raw = fs.stat_entry(path, deref)
+    if raw == null { return null }
+    return entry_from_native(raw, path, display_name != ``? display_name: path, cfg.ftime)
+}
+
+fn parse_gitignore_line(dir: text, line: text): GitRule? {
+    let raw = text.trim(line)
+    if raw == `` || text.starts_with(raw, `#`) { return null }
+    let neg = text.starts_with(raw, `!`)
+    let p1 = neg? text.slice(raw, 1, text.byte_len(raw)): raw
+    let only_dir = text.ends_with(p1, `/`)
+    let p2 = only_dir? text.slice(p1, 0, text.byte_len(p1) - 1): p1
+    let anchored = text.contains(p2, `/`)
+    let p3 = text.starts_with(p2, `/`)? text.slice(p2, 1, text.byte_len(p2)): p2
+    if p3 == `` { return null }
+    return { base: dir, pattern: p3, negate: neg, directory: only_dir, anchored: anchored }
+}
+
+fn load_gitignore_rules(dir: text): GitRule[] {
+    let gi_path = join_path(dir, `.gitignore`)
+    if !fs.exists(gi_path) || !fs.is_file(gi_path) { return [] }
+    let content = read(gi_path) as text or return []
+    return for line in text.split(content, `\n`) {
+        let r = parse_gitignore_line(dir, line)
+        if r != null { yield r }
+    }
+}
+
+fn gitignore_rec(rules: GitRule[], idx: int, name: text, is_dir: bool, hidden: bool): bool {
+    if idx >= rules.len { return hidden }
+    let r = rules[idx]
+    let next = ((!r.directory || is_dir) && glob_match(r.pattern, name))? !r.negate: hidden
+    return gitignore_rec(rules, idx + 1, name, is_dir, next)
+}
+
+fn is_gitignored(rules: GitRule[], name: text, is_dir: bool): bool {
+    return gitignore_rec(rules, 0, name, is_dir, false)
+}
+
+fn passes_visibility(name: text, cfg: CliConfig): bool {
+    if (name == `.` || name == `..`) && !cfg.show_all { return false }
+    if text.starts_with(name, `.`) && !cfg.show_all && !cfg.almost_all { return false }
+    return true
+}
+
+fn should_keep_entry(e: FileEntry, cfg: CliConfig, gi_rules: GitRule[]): bool {
+    if !passes_visibility(e.name, cfg) { return false }
+    if cfg.ignores.len > 0 && matches_any_glob(cfg.ignores, e.name) { return false }
+    if cfg.gitignore && is_gitignored(gi_rules, e.name, is_dir_entry(e)) { return false }
+    if cfg.tree_filters.len > 0 && !(e.kind is EntryKind.Dir) && !matches_any_glob(cfg.tree_filters, e.name) {
+        return false
+    }
+    return true
+}
+
+fn git_char_rank(ch: text): int {
+    if ch == `!` { return 2 }
+    if ch == `?` { return 4 }
+    if ch == `A` { return 3 }
+    if ch == `T` { return 5 }
+    if ch == `D` { return 6 }
+    if ch == `R` || ch == `C` { return 7 }
+    if ch == `M` { return 8 }
+    if ch == `U` { return 9 }
+    return 1
+}
+
+fn load_git_status_lines(dir: text): text[] {
+    let res = os.run(`git`, [`-C`, dir, `--no-optional-locks`, `-c`, `core.quotepath=false`, `status`, `--porcelain=v1`, `--untracked-files=all`, `--ignored=matching`, `--`, `.`])
+    if res.exit != 0 || text.trim(res.stdout) == `` { return [] }
+    return text.split(res.stdout, `\n`)
+}
+
+fn line_matches_entry(rel: text, e: FileEntry): bool {
+    if rel == e.name || text.ends_with(rel, `/{e.name}`) { return true }
+    if !(e.kind is EntryKind.Dir) { return false }
+    return text.starts_with(rel, `{e.name}/`) || text.contains(rel, `/{e.name}/`)
+}
+
+fn git_rank_step(line: text, e: FileEntry, cur: { idx: int, wt: int }): { idx: int, wt: int } {
+    if text.byte_len(line) < 4 { return cur }
+    let rel = text.slice(line, 3, text.byte_len(line))
+    if !line_matches_entry(rel, e) { return cur }
+    let rx = git_char_rank(text.slice(line, 0, 1))
+    let ry = git_char_rank(text.slice(line, 1, 2))
+    return { idx: rx > cur.idx? rx: cur.idx, wt: ry > cur.wt? ry: cur.wt }
+}
+
+fn git_status_rec(e: FileEntry, lines: text[], i: int, cur: { idx: int, wt: int }): FileEntry {
+    if i >= lines.len { return { ...e, git_index: cur.idx, git_worktree: cur.wt } }
+    return git_status_rec(e, lines, i + 1, git_rank_step(lines[i], e, cur))
+}
+
+fn apply_git_status(entries: FileEntry[], status_lines: text[]): FileEntry[] {
+    if status_lines.len == 0 { return entries }
+    return for e in entries {
+        yield git_status_rec(e, status_lines, 0, { idx: 1, wt: 1 })
+    }
+}
+
+fn collect_dot_entries(dir: text, cfg: CliConfig, gi_rules: GitRule[]): FileEntry[] {
+    if !cfg.show_all { return [] }
+    let dot = stat_single_path(dir, cfg, `.`)
+    let d1: FileEntry[] = (dot != null && should_keep_entry(dot, cfg, gi_rules))?[dot]: []
+    let dotdot = stat_single_path(join_path(dir, `..`), cfg, `..`)
+    return (dotdot != null && should_keep_entry(dotdot, cfg, gi_rules))? d1.push(dotdot): d1
+}
+
+fn maybe_apply_git(entries: FileEntry[], dir: text, cfg: CliConfig): FileEntry[] {
+    let want_git = cfg.git || (cfg.sort_by is SortBy.Git) || has_block(cfg.blocks, BlockKind.Git)
+    if !want_git { return entries }
+    return apply_git_status(entries, load_git_status_lines(dir))
+}
+
+fn can_use_fast_names_style(cfg: CliConfig): bool {
+    if !(cfg.color is ColorMode.Never) || !(cfg.icon is IconMode.Never) { return false }
+    if !(cfg.indicator is IndicatorStyle.None) || !(cfg.group_dirs is GroupDirs.None) { return false }
+    return cfg.blocks.len == 1 && (cfg.blocks[0] is BlockKind.Name)
+}
+
+fn can_use_fast_names_core(cfg: CliConfig): bool {
+    if cfg.long_fmt || cfg.dirs_only || cfg.git || cfg.gitignore { return false }
+    if cfg.header || cfg.tree_filters.len > 0 { return false }
+    return can_use_fast_names_style(cfg) && is_name_only_sort(cfg.sort_by)
+}
+
+fn filter_ignored_names(names: text[], ignores: text[]): text[] {
+    if ignores.len == 0 { return names }
+    return for name in names {
+        if !matches_any_glob(ignores, name) { yield name }
+    }
+}
+
+@span(`lsd_scan`)
+fn scan_names_fast_unchecked(dir: text, cfg: CliConfig): text[] {
+    let raw = fs.list_names(dir, cfg.show_all || cfg.almost_all)
+    let with_dots = cfg.show_all? append_lines([`.`, `..`], raw): raw
+    return with_dots |> filter_ignored_names(cfg.ignores) |> sort_names_fast(cfg)
+}
+
+fn scan_names_fast(dir: text, cfg: CliConfig): { ok: bool, names: text[] } {
+    if !fs.is_dir(dir) { return { ok: false, names: [] } }
+    return { ok: true, names: scan_names_fast_unchecked(dir, cfg) }
+}
+
+@span(`lsd_scan`)
+fn scan_directory(dir: text, cfg: CliConfig): { ok: bool, entries: FileEntry[] } {
+    if !fs.is_dir(dir) { return { ok: false, entries: [] } }
+    let native_rows = fs.list_entries(dir, cfg.deref_all)
+    let gi_rules = cfg.gitignore? load_gitignore_rules(dir): []
+    let dots = collect_dot_entries(dir, cfg, gi_rules)
+    let raw: FileEntry[] = for r in native_rows {
+        let entry = entry_from_native(r, dir, ``, cfg.ftime)
+        if should_keep_entry(entry, cfg, gi_rules) { yield entry }
+    }
+    let combined = dots.len > 0? append_entries_fast(dots, raw): raw
+    let final_entries = combined |> maybe_apply_git(dir, cfg) |> sort_entries(cfg)
+    return { ok: true, entries: final_entries }
+}

@@ -1,4 +1,4 @@
-// Generated from prpl.gbnf (104 GBNF productions, Task 9.2, B-TOOL-2).
+// Generated from prpl.gbnf (113 GBNF productions, Task 9.2, B-TOOL-2).
 module.exports = grammar({
   name: "prpl",
   extras: $ => [/[ \t\r]+/, $.comment],

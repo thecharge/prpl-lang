@@ -14,6 +14,8 @@ pub enum CrossTarget {
     LinuxX86_64,
     /// `aarch64-linux-musl` static ELF binary.
     LinuxAarch64,
+    /// `arm-linux-musleabihf` (ARMv7-A hard-float) static ELF binary.
+    LinuxArmv7,
     /// `riscv64-linux-musl` static ELF binary.
     LinuxRiscv64,
     /// `x86_64-macos` Mach-O binary.
@@ -28,38 +30,66 @@ pub enum CrossTarget {
     FreebsdX86_64,
     /// `aarch64-freebsd` ELF binary.
     FreebsdAarch64,
+    /// `x86_64-netbsd` ELF binary.
+    NetbsdX86_64,
     /// `x86_64-openbsd` ELF binary.
     OpenbsdX86_64,
 }
 
+const TARGET_ALIASES: &[(&str, CrossTarget)] = &[
+    ("linux", CrossTarget::LinuxX86_64),
+    ("linux-x86_64", CrossTarget::LinuxX86_64),
+    ("x86_64-linux-musl", CrossTarget::LinuxX86_64),
+    ("x86_64-unknown-linux-musl", CrossTarget::LinuxX86_64),
+    ("linux-aarch64", CrossTarget::LinuxAarch64),
+    ("linux-arm64", CrossTarget::LinuxAarch64),
+    ("aarch64-linux-musl", CrossTarget::LinuxAarch64),
+    ("aarch64-unknown-linux-musl", CrossTarget::LinuxAarch64),
+    ("linux-armv7", CrossTarget::LinuxArmv7),
+    ("armv7-linux-musleabihf", CrossTarget::LinuxArmv7),
+    ("arm-linux-musleabihf", CrossTarget::LinuxArmv7),
+    ("armv7-unknown-linux-musleabihf", CrossTarget::LinuxArmv7),
+    ("linux-riscv64", CrossTarget::LinuxRiscv64),
+    ("riscv64-linux-musl", CrossTarget::LinuxRiscv64),
+    ("riscv64-unknown-linux-musl", CrossTarget::LinuxRiscv64),
+    ("riscv64gc-unknown-linux-musl", CrossTarget::LinuxRiscv64),
+    ("macos-x86_64", CrossTarget::MacosX86_64),
+    ("x86_64-macos", CrossTarget::MacosX86_64),
+    ("x86_64-apple-darwin", CrossTarget::MacosX86_64),
+    ("macos", CrossTarget::MacosAarch64),
+    ("macos-aarch64", CrossTarget::MacosAarch64),
+    ("macos-arm64", CrossTarget::MacosAarch64),
+    ("aarch64-macos", CrossTarget::MacosAarch64),
+    ("arm64-macos", CrossTarget::MacosAarch64),
+    ("aarch64-apple-darwin", CrossTarget::MacosAarch64),
+    ("arm64-apple-darwin", CrossTarget::MacosAarch64),
+    ("windows", CrossTarget::WindowsX86_64),
+    ("windows-x86_64", CrossTarget::WindowsX86_64),
+    ("x86_64-windows-gnu", CrossTarget::WindowsX86_64),
+    ("x86_64-pc-windows-gnu", CrossTarget::WindowsX86_64),
+    ("windows-aarch64", CrossTarget::WindowsAarch64),
+    ("aarch64-windows-gnu", CrossTarget::WindowsAarch64),
+    ("aarch64-pc-windows-gnu", CrossTarget::WindowsAarch64),
+    ("freebsd", CrossTarget::FreebsdX86_64),
+    ("freebsd-x86_64", CrossTarget::FreebsdX86_64),
+    ("x86_64-freebsd", CrossTarget::FreebsdX86_64),
+    ("freebsd-aarch64", CrossTarget::FreebsdAarch64),
+    ("aarch64-freebsd", CrossTarget::FreebsdAarch64),
+    ("netbsd", CrossTarget::NetbsdX86_64),
+    ("netbsd-x86_64", CrossTarget::NetbsdX86_64),
+    ("x86_64-netbsd", CrossTarget::NetbsdX86_64),
+    ("openbsd", CrossTarget::OpenbsdX86_64),
+    ("openbsd-x86_64", CrossTarget::OpenbsdX86_64),
+    ("x86_64-openbsd", CrossTarget::OpenbsdX86_64),
+];
+
 impl CrossTarget {
     /// Parse a user-facing `--target` name or triple into a [`CrossTarget`].
     pub fn parse_native_target(s: &str) -> Option<Self> {
-        match s {
-            "linux" | "linux-x86_64" | "x86_64-linux-musl" | "x86_64-unknown-linux-musl" => {
-                Some(Self::LinuxX86_64)
-            }
-            "linux-aarch64" | "aarch64-linux-musl" | "aarch64-unknown-linux-musl" => {
-                Some(Self::LinuxAarch64)
-            }
-            "linux-riscv64" | "riscv64-linux-musl" => Some(Self::LinuxRiscv64),
-            "macos-x86_64" | "x86_64-macos" | "x86_64-apple-darwin" => Some(Self::MacosX86_64),
-            "macos"
-            | "macos-aarch64"
-            | "macos-arm64"
-            | "aarch64-macos"
-            | "arm64-macos"
-            | "aarch64-apple-darwin"
-            | "arm64-apple-darwin" => Some(Self::MacosAarch64),
-            "windows" | "windows-x86_64" | "x86_64-windows-gnu" | "x86_64-pc-windows-gnu" => {
-                Some(Self::WindowsX86_64)
-            }
-            "windows-aarch64" | "aarch64-windows-gnu" => Some(Self::WindowsAarch64),
-            "freebsd" | "freebsd-x86_64" | "x86_64-freebsd" => Some(Self::FreebsdX86_64),
-            "freebsd-aarch64" | "aarch64-freebsd" => Some(Self::FreebsdAarch64),
-            "openbsd" | "openbsd-x86_64" | "x86_64-openbsd" => Some(Self::OpenbsdX86_64),
-            _ => None,
-        }
+        TARGET_ALIASES
+            .iter()
+            .find(|(alias, _)| *alias == s)
+            .map(|(_, target)| *target)
     }
 
     /// Return the exact `zig cc -target <triple>` argument string.
@@ -74,6 +104,7 @@ impl CrossTarget {
             }
             Self::LinuxX86_64 => "x86_64-linux-musl",
             Self::LinuxAarch64 => "aarch64-linux-musl",
+            Self::LinuxArmv7 => "arm-linux-musleabihf",
             Self::LinuxRiscv64 => "riscv64-linux-musl",
             Self::MacosX86_64 => "x86_64-macos",
             Self::MacosAarch64 => "aarch64-macos",
@@ -81,6 +112,7 @@ impl CrossTarget {
             Self::WindowsAarch64 => "aarch64-windows-gnu",
             Self::FreebsdX86_64 => "x86_64-freebsd",
             Self::FreebsdAarch64 => "aarch64-freebsd",
+            Self::NetbsdX86_64 => "x86_64-netbsd",
             Self::OpenbsdX86_64 => "x86_64-openbsd",
         }
     }
@@ -89,7 +121,7 @@ impl CrossTarget {
     pub const fn is_linux_musl(self) -> bool {
         matches!(
             self,
-            Self::LinuxX86_64 | Self::LinuxAarch64 | Self::LinuxRiscv64
+            Self::LinuxX86_64 | Self::LinuxAarch64 | Self::LinuxArmv7 | Self::LinuxRiscv64
         ) || (matches!(self, Self::HostNative) && cfg!(target_os = "linux"))
     }
 }
@@ -245,11 +277,7 @@ pub fn build_compiler_args(
         safe_compiler_path(out_bin),
         "-lm".into(),
     ]);
-    if matches!(
-        opts.target,
-        CrossTarget::LinuxX86_64 | CrossTarget::LinuxAarch64 | CrossTarget::LinuxRiscv64
-    ) || (matches!(opts.target, CrossTarget::HostNative) && cfg!(target_os = "linux"))
-    {
+    if opts.target.is_linux_musl() {
         args.push("-ldl".into());
     }
     Ok((program, args))
@@ -375,6 +403,9 @@ fn compiler_for(opts: &BuildOptions) -> Result<(&'static str, Vec<String>), Stri
             "-target".into(),
             opts.target.zig_triple().into(),
         ];
+        if opts.target == CrossTarget::LinuxArmv7 {
+            args.push("-mcpu=generic+v7a".into());
+        }
         if opts.target.is_linux_musl() {
             args.extend([
                 "-static".into(),
@@ -591,5 +622,112 @@ mod cross_pthread_tests {
         let (_, args_win) = build_compiler_args(c_path, out_bin, &opts_win).expect("windows args");
         assert!(!args_win.iter().any(|a| a == "-pthread"));
         assert!(!args_win.iter().any(|a| a == "-ldl"));
+    }
+
+    const NATIVE_TARGET_CASES: &[(&str, CrossTarget, &str, bool)] = &[
+        (
+            "x86_64-linux-musl",
+            CrossTarget::LinuxX86_64,
+            "x86_64-linux-musl",
+            true,
+        ),
+        (
+            "aarch64-linux-musl",
+            CrossTarget::LinuxAarch64,
+            "aarch64-linux-musl",
+            true,
+        ),
+        (
+            "armv7-linux-musleabihf",
+            CrossTarget::LinuxArmv7,
+            "arm-linux-musleabihf",
+            true,
+        ),
+        (
+            "arm-linux-musleabihf",
+            CrossTarget::LinuxArmv7,
+            "arm-linux-musleabihf",
+            true,
+        ),
+        (
+            "riscv64-linux-musl",
+            CrossTarget::LinuxRiscv64,
+            "riscv64-linux-musl",
+            true,
+        ),
+        (
+            "x86_64-freebsd",
+            CrossTarget::FreebsdX86_64,
+            "x86_64-freebsd",
+            false,
+        ),
+        (
+            "aarch64-freebsd",
+            CrossTarget::FreebsdAarch64,
+            "aarch64-freebsd",
+            false,
+        ),
+        (
+            "x86_64-netbsd",
+            CrossTarget::NetbsdX86_64,
+            "x86_64-netbsd",
+            false,
+        ),
+        (
+            "x86_64-openbsd",
+            CrossTarget::OpenbsdX86_64,
+            "x86_64-openbsd",
+            false,
+        ),
+        (
+            "x86_64-windows-gnu",
+            CrossTarget::WindowsX86_64,
+            "x86_64-windows-gnu",
+            false,
+        ),
+        (
+            "aarch64-windows-gnu",
+            CrossTarget::WindowsAarch64,
+            "aarch64-windows-gnu",
+            false,
+        ),
+        (
+            "aarch64-macos",
+            CrossTarget::MacosAarch64,
+            "aarch64-macos",
+            false,
+        ),
+        (
+            "x86_64-macos",
+            CrossTarget::MacosX86_64,
+            "x86_64-macos",
+            false,
+        ),
+    ];
+
+    #[test]
+    fn parse_native_target_covers_linux_bsd_windows_and_apple_triples() {
+        for &(input, expected, triple, musl) in NATIVE_TARGET_CASES {
+            let parsed = CrossTarget::parse_native_target(input);
+            assert_eq!(parsed, Some(expected), "failed for {input}");
+            assert_eq!(expected.zig_triple(), triple);
+            assert_eq!(expected.is_linux_musl(), musl);
+        }
+        assert_eq!(CrossTarget::parse_native_target("invalid-unknown-os"), None);
+    }
+
+    #[test]
+    fn armv7_musl_target_sets_v7a_cpu_and_static_dl_flags() {
+        let opts = BuildOptions {
+            target: CrossTarget::LinuxArmv7,
+            ..BuildOptions::default()
+        };
+        let (program, args) =
+            build_compiler_args(Path::new("unit.c"), Path::new("unit"), &opts).expect("armv7 args");
+        assert_eq!(program, "zig");
+        assert!(args.iter().any(|a| a == "arm-linux-musleabihf"));
+        assert!(args.iter().any(|a| a == "-mcpu=generic+v7a"));
+        assert!(args.iter().any(|a| a == "-static"));
+        assert!(args.iter().any(|a| a == "-ldl"));
     }
 }

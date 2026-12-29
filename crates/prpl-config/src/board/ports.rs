@@ -52,7 +52,10 @@ fn silicon(mcu: &str, kind: &str) -> Option<bool> {
         ),
         "can_fd" => mcu == "stm32h7",
         "usb_serial_jtag" => serial_usb_pins(mcu).is_some(),
-        "usb_host" | "usb_device" => matches!(mcu, "rp2040" | "stm32f4" | "stm32h7" | "ch32v307"),
+        "usb_host" | "usb_device" => matches!(
+            mcu,
+            "rp2040" | "rp2350" | "nrf52840" | "stm32f4" | "stm32h7" | "ch32v307"
+        ),
         "dac" => matches!(mcu, "stm32f4" | "stm32h7" | "ch32v307"),
         _ => return None,
     })
@@ -173,7 +176,7 @@ impl BoardDefinition {
     ) {
         let mcu = self.board.mcu.as_str();
         let arch = match mcu {
-            "rp2040" | "stm32f4" | "stm32h7" => "arm-cortex-m",
+            "rp2040" | "rp2350" | "nrf52840" | "stm32f4" | "stm32h7" => "arm-cortex-m",
             _ => "riscv32",
         };
         if self.board.arch != arch {

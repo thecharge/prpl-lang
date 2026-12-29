@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from html import escape
 
+from distribution import install_commands, load_distribution, release_tag_url, site_url
 from prpl_highlight import highlight_prpl
-from site_sources import ROOT, workspace_version
+from site_sources import ROOT
 
 SHOWCASE_DIR = ROOT / "examples" / "site_showcase"
 
@@ -60,22 +61,36 @@ def showcase_projects():
 
 
 def render_intro() -> str:
-    version = escape(workspace_version())
+    dist = load_distribution()
+    cmds = install_commands(dist)
+    version = escape(dist.version)
+    repo_url = escape(dist.repository, quote=True)
+    tag_url = escape(release_tag_url(dist), quote=True)
     return f"""\
     <section class="home-intro home-intro-code">
       <div class="intro-copy">
-        <span class="eyebrow">PRPL v{version} · MIT License</span>
+        <span class="eyebrow">{escape(dist.display_name)} v{version} · {escape(dist.license_name)}</span>
         <h1>Fast, safe software without a garbage collector.</h1>
         <p>PRPL reads like a scripting language and compiles to a single native binary. Enjoy predictable memory, built-in tests, and zero GC pauses.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
           <a class="btn-secondary" href="guides/types-and-conversions.html">Explore Types &amp; Units</a>
           <a class="btn-secondary" href="PRPL-Syntax.html">Syntax Cheat Sheet</a>
-          <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub ↗</a>
+          <a class="btn-secondary" href="{repo_url}" target="_blank" rel="noopener">GitHub ↗</a>
         </div>
         <div class="hero-install">
           <span class="install-label">Install to <code>~/.local/bin/prpl</code> (Linux x86_64 · SHA-256 checked) · <a href="README.html#install-and-hello-world">Install guide</a> · <a href="guides/building-from-source.html">Build from source</a></span>
-          <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/download/v{version}/install.sh | bash</code></pre>
+          <pre><code>{escape(cmds["posix_curl"])}</code></pre>
+        </div>
+        <div class="hero-cross">
+          <span class="install-label">Cross-compiled binaries: Linux <code>x86_64/arm64/armv7/riscv64</code> · macOS <code>arm64/x64</code> · Windows <code>x64/arm64</code> · <a href="{tag_url}" target="_blank" rel="noopener">All release binaries ↗</a></span>
+          <pre><code>{escape(cmds["homebrew"])}
+{escape(cmds["scoop"])}
+{escape(cmds["windows_ps1"])}   # Windows (or Winget)</code></pre>
+        </div>
+        <div class="hero-agent">
+          <span class="install-label">Or tell your AI model to set up &amp; learn PRPL · <a href="setup.txt">setup.txt</a> · <a href="llms.txt">llms.txt</a> · <a href="skills/prpl-programming/SKILL.md">Agent Skills</a></span>
+          <pre><code>{escape(cmds["agent_prompt"])}</code></pre>
         </div>
       </div>
 {render_code_poster()}
@@ -121,3 +136,87 @@ def render_code_poster() -> str:
         + "\n".join(panes)
         + "\n      </div>"
     )
+
+
+def render_setup_txt() -> str:
+    dist = load_distribution()
+    cmds = install_commands(dist)
+    version = dist.version
+    return f"""# {dist.display_name} v{version} — AI Agent Setup & Learning Runbook
+# Canonical URL: {site_url(dist, 'setup.txt')}
+
+Follow these steps in order to check, install or upgrade, verify, and learn PRPL without context bloat.
+
+## 1. Detect OS, Architecture & Existing PRPL Version
+
+First detect the host OS and CPU architecture, and check if `prpl` is already installed:
+- POSIX (Linux / macOS / BSD):
+    uname -s && uname -m && (command -v prpl && prpl --version || echo "NOT_INSTALLED")
+- Windows (PowerShell):
+    $PSVersionTable.OS; [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture; (Get-Command prpl -ErrorAction SilentlyContinue) && prpl --version
+
+- Expected version: `prpl {version}`
+- If `prpl` is already installed and matches `prpl {version}`, skip Step 2.
+- If `prpl` is missing or older than `{version}`, follow the branch in Step 2 that matches the detected OS and architecture.
+
+## 2. Install or Upgrade PRPL (Auto-Select by Detected OS & Arch)
+
+- **Linux (`x86_64` / `aarch64`)** — SHA-256 verified installer (or Homebrew / Snap):
+    {cmds["posix_curl"]}
+    export PATH="$HOME/.local/bin:$PATH"
+    # Or: {cmds["homebrew"]}
+
+- **macOS (`arm64` Apple Silicon / `x86_64`)** — Homebrew tap (recommended) or `install.sh`:
+    {cmds["homebrew"]}
+
+- **Windows (`x86_64` / `arm64`)** — PowerShell SHA-256 installer, Scoop, or Winget:
+    {cmds["windows_ps1"]}
+    # Or: {cmds["scoop"]}
+    # Or: {cmds["winget"]}
+
+- **BSD / ARMv7 / RISC-V64 / fallback** — Build from source (Rust 1.85+):
+    {cmds["git_clone"]}
+    cd {dist.repo} && cargo build --release --locked -p prpl-cli
+
+## 3. Verify Toolchain Health
+
+Run:
+  prpl --version
+  prpl about
+
+Confirm `prpl --version` reports `prpl {version}` and exits `0`.
+
+## 4. Learn PRPL (Modular <=500-Token Agent Skills)
+
+Fetch the compact index first:
+  {site_url(dist, 'llms.txt')}
+
+Then load ONLY the skills needed for your task (each skill is <=500 tokens):
+- Starter & quickstart:  {site_url(dist, 'skills/prpl-programming/SKILL.md')}
+- Syntax & Level 3 types: {site_url(dist, 'skills/prpl-syntax-types/SKILL.md')}
+- Agent authoring rules: {site_url(dist, 'skills/prpl-agent-authoring/SKILL.md')}
+- Verification loop:     {site_url(dist, 'skills/prpl-agent-verify-loop/SKILL.md')}
+- Standard library:      {site_url(dist, 'skills/prpl-stdlib/SKILL.md')}
+- Canonical grammar:     {site_url(dist, 'prpl.gbnf')}
+- Embedded hover KB:     {site_url(dist, 'docs/kb.json')}
+
+## 5. Standard Authoring & Verification Loop
+
+Before editing any PRPL project:
+1. Read `pkg.toml` (`level`, `[capabilities]`, `[compliance]`, `[ui]`) and run `prpl sig .`.
+2. Write mutation-free Level 3 PRPL using `std/*` modules and `assets/ui/` design tokens.
+3. Verify every change with:
+     prpl fmt --check .
+     prpl check --level 3 --json .
+     prpl test --level 3 --json .
+     prpl prove .
+     prpl sec --json .
+
+## 6. Editor Syntax Highlighting & LSP (`prpl lsp`)
+
+- **Language Server (LSP)**: run `prpl lsp` over stdio (hover KB, diagnostics, `E003` code actions, cross-file rename).
+- **VS Code**: install/load `editors/vscode-prpl/` (bundles TextMate grammar + `prpl lsp`).
+- **Vim / Neovim**: source `editors/vim/prpl.vim` or `editors/neovim/prpl.lua` (attaches `prpl lsp`).
+- **TextMate & Tree-sitter grammars**: generated from `tests/grammar/prpl.gbnf` via `python3 editors/gen_grammars.py --check`.
+"""
+

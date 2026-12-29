@@ -128,15 +128,28 @@ static prpl_val_t prpl_http_fetch_dispatch(int argc, const prpl_val_t *argv, boo
 #endif
 }
 
+static const char *prpl_http_verb_for(const char *method) {
+    if (!strcmp(method, "post"))
+        return "POST";
+    if (!strcmp(method, "put"))
+        return "PUT";
+    if (!strcmp(method, "patch"))
+        return "PATCH";
+    if (!strcmp(method, "head"))
+        return "HEAD";
+    if (!strcmp(method, "options"))
+        return "OPTIONS";
+    if (!strcmp(method, "delete"))
+        return "DELETE";
+    return NULL;
+}
+
 static prpl_val_t pv_std_http_client(const char *method, int argc, const prpl_val_t *argv,
                                      bool *handled) {
     *handled = true;
-    if (strcmp(method, "post") == 0 && argc >= 1)
-        return prpl_http_send_method("POST", argc, argv);
-    if (strcmp(method, "put") == 0 && argc >= 1)
-        return prpl_http_send_method("PUT", argc, argv);
-    if (strcmp(method, "delete") == 0 && argc >= 1)
-        return prpl_http_send_method("DELETE", argc, argv);
+    const char *verb = prpl_http_verb_for(method);
+    if (verb && argc >= 1)
+        return prpl_http_send_method(verb, argc, argv);
     if (strcmp(method, "request") == 0 && argc >= 1)
         return prpl_http_custom_request(argv[0]);
     if (strcmp(method, "fetch") == 0 && argc >= 1)
@@ -182,6 +195,9 @@ static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *ar
     prpl_val_t built = pv_std_http_builder(method, argc, argv, &handled);
     if (handled)
         return built;
+    prpl_val_t url_ws = pv_std_http_url_ws(method, argc, argv, &handled);
+    if (handled)
+        return url_ws;
     prpl_val_t client = pv_std_http_client(method, argc, argv, &handled);
     if (handled)
         return client;
@@ -316,17 +332,7 @@ static int prpl_test_capture(char **exec_argv, prpl_sbuf_t *out_sb) {
             _exit(127);
         } else if (pid > 0) {
             close(pfd[1]);
-            char rbuf[4096];
-            for (;;) {
-                ssize_t nr = read(pfd[0], rbuf, sizeof(rbuf));
-                if (nr > 0) {
-                    sb_append_n(out_sb, rbuf, (size_t)nr);
-                } else if (nr < 0 && errno == EINTR) {
-                    continue;
-                } else {
-                    break;
-                }
-            }
+            prpl_os_drain_fd(pfd[0], out_sb, 0);
             close(pfd[0]);
             int wstatus = 0;
             pid_t wr;
@@ -492,7 +498,12 @@ static prpl_val_t pv_std_os(const char *method, int argc, const prpl_val_t *argv
         return rec;
 #endif
     }
-    return pv_null();
+#if !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(_WIN32) &&             \
+    !defined(__wasm__)
+    return pv_std_os_ext_host(method, argc, argv);
+#else
+    return pv_err("IoError", PRPL_MSG_CANNOT_READ_FILE);
+#endif
 }
 
 static int64_t pv_process_rss_bytes(void) {

@@ -60,8 +60,11 @@ The toolchain container runs as non-root user `10001:10001`. It includes `gcc` f
 | Browser WASM Bundle | `dist/prpl-v1.0.0-alpha.8.8-wasm-bundle.tar.gz` | Built by the packager |
 | OCI Toolchain Container | `packaging/Dockerfile.toolchain` | Local build recipe |
 | Debian / Ubuntu APT | `packaging/apt/control` | Package spec |
-| Homebrew (macOS & Linux) | `packaging/homebrew/prpl.rb` | Template |
-| Windows WinGet | `packaging/winget/prpl.yaml` | Template |
+| Homebrew (macOS & Linux) | `Formula/prpl.rb` | Generated from `packaging/distribution.toml` |
+| Windows Scoop | `bucket/prpl.json` | Generated from `packaging/distribution.toml` |
+| Windows WinGet | `packaging/winget/thecharge.prpl.yaml` | Generated from `packaging/distribution.toml` |
+| Windows PowerShell Installer | `packaging/windows/install.ps1` | Generated from `packaging/distribution.toml` |
+| Linux Snapcraft | `packaging/snap/snapcraft.yaml` | Generated from `packaging/distribution.toml` |
 
 The Linux installer also installs `prpl-task`, `prpl-grep` and `prpl-jq` under the selected prefix.
 

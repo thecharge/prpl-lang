@@ -106,3 +106,226 @@ The verification pipeline SHALL enforce every coding guideline, security control
 #### Scenario: Security regressions and 14 MB memory-cap breach fail verification automatically
 - **WHEN** `scripts/verify_release.sh` runs the security regression suite and 1 GB benchmark suite
 - **THEN** any injection bypass, taint laundering, >14 MB OOM kill, output mismatch vs `jq`, or broken OTel trace fails the gate with non-zero exit code
+
+---
+
+### Requirement: Unified sealed incremental release manifest and credential redaction
+The release pipeline SHALL seal carried-forward and newly executed incremental receipts into a single signed release manifest proving 100% coverage of `HEAD`, and SHALL enforce automatic redaction of credentials and `env.schema` secrets in `vector_db` logs, telemetry, and diagnostics.
+
+#### Scenario: Secret values are redacted in logs and telemetry
+- **WHEN** a service loads a secret via `env.schema` or authenticates a `vector_db` request
+- **THEN** structured logs, OpenTelemetry span attributes, and error diagnostics never emit the raw secret value
+
+---
+
+### Requirement: Single-Hook Sub-20-Minute Push and Release Pipeline
+The repository MUST execute all mandatory verification, packaging, release publication, and static site verification/publication gates through one unified `prpl-task` (`Taskfile.yml`) and `.githooks/pre-push` pipeline with zero `--no-verify` bypasses and zero release waivers.
+
+#### Scenario: Cold end-to-end release under 20 minutes
+- **WHEN** `prpl-task verify-all --sla 1200` runs from a cold cache with all quality, formal, security, C11, coverage, bundled mutation, conformance, example, WASM/browser, embedded/GPU/cluster, reproducible archive, and site gates enabled
+- **THEN** the 12-slot LPT scheduler finishes every gate with exit code `0` in `<= 1200` seconds and commits every `run:gate` and `run:mutant` receipt to `target/qualification/prpl-hypergraph.sqlite`
+
+#### Scenario: Idempotent push hook after verified run
+- **WHEN** `git push origin main` executes `.githooks/pre-push` immediately after a passing `prpl-task verify-all` on the same clean commit
+- **THEN** `.githooks/pre-push` verifies every gate against the SQLite hypergraph as `[UP-TO-DATE]` without re-running unchanged suites and completes without `--no-verify`
+
+### Requirement: Zero-Waiver Bundled Mutation Qualification
+`gate-mutations` MUST execute real bundled mutations across every changed Rust crate since `scripts/release_base.toml` plus Web StrykerJS and C11/ARM64 runtime bundles, recording every mutant outcome in the SQLite hypergraph and failing if any dirty crate scores below 80% or if zero mutants are recorded when source changed.
+
+#### Scenario: No-op grep cannot satisfy mutation gate
+- **WHEN** `target/qualification/prpl-hypergraph.sqlite` contains `0` `run:mutant` edges for a changed crate
+- **THEN** `gate-mutations` runs `cargo-mutastic` on that crate's changed lines, records every `run:mutant` edge in SQLite, and fails delivery if the score is below 80%
+
+### Requirement: Complete Hypergraph Quality and Ownership Enforcement
+`prpl graph gates` MUST enforce physical file length (`<= 1000`), function cyclomatic complexity (`<= 15`), function line length (`<= 80`), nesting depth (`<= 4`), workspace-wide `unsafe_code = "forbid"`, vendor SHA-256 verification, env-reader ownership, and `prpl-diag`/`prpl-constants`/`prpl-config` ownership across Rust, C11, PRPL, JS/TS, Python, and Shell sources.
+
+#### Scenario: Oversized or deeply nested Rust/JS function fails hypergraph gate
+- **WHEN** a first-party Rust, C11, PRPL, or JS function exceeds 80 lines, CC 15, or nesting depth 4
+- **THEN** `prpl graph gates` exits non-zero and prints a structured `prpl-diag` violation naming the file, symbol, rule, and measured value
+
+### Requirement: Site Drift, Broken-Script, and Live-Pages Integrity
+The static site generator (`scripts/build_pages.py`), staged pre-commit site check, `publish_pages.sh`, and `verify_live_pages.py` MUST operate cleanly with zero broken imports, keep `site/` byte-synchronized with E2E-generated docs (`docs/guides/cli-reference.md`, `docs/llms.txt`, `man/prpl.1`), and verify live `https://prpl.sndv.xyz/` digests after publication.
+
+#### Scenario: Docs update without site rebuild blocks delivery
+- **WHEN** a CLI command is added to `docs/guides/cli-reference.md` without rebuilding `site/`
+- **THEN** `gate-docs-site` and `.githooks/pre-commit` fail with a drift diagnostic until `site/` is rebuilt
+
+### Requirement: Fast Site and Hypergraph-Scoped Hotfix Release
+`Taskfile.yml` MUST provide `release-site --sla 120` (for docs/site-only updates) and `release-hotfix --sla 300` (for targeted hotfixes) driven strictly by `prpl graph affected` over the SQLite hypergraph, reusing unaffected gate receipts without bypassing `.githooks/pre-push` and automatically expanding to full affected gates whenever core compiler or runtime crates change.
+
+#### Scenario: Site-only update ships in under 120 seconds without bypassing hooks
+- **WHEN** only `docs/` or `site/` files change and `PRPL_ALLOW_PAGES_WORKTREE=1 prpl-task release-site --sla 120` runs
+- **THEN** `prpl graph affected` confirms compiler/runtime closures are untouched, `site/` rebuilds and passes `gate-docs-site` + `gate-standards`, `git push origin main` passes `.githooks/pre-push` via SQLite `[UP-TO-DATE]` hits, and `gh-pages` + `verify_live_pages.py` succeed within 120 seconds
+
+#### Scenario: Leaf-crate hotfix runs only its affected transitive closure
+- **WHEN** a single leaf crate changes and `PRPL_ALLOW_PAGES_WORKTREE=1 prpl-task release-hotfix --sla 300` runs
+- **THEN** only the affected crate's tests, bundled mutations, security checks, packaging, push, GitHub Release, and site verification run, while untouched crates and gates reuse their verified SQLite receipts
+
+### Requirement: Differential Oracle, Guarantee Ledger, Isolated-RSS Scaling, Concurrency, and Zero-Performance-Regression Gates
+The verification pipeline MUST enforce: (1) a deterministic differential conformance & Python integer-oracle gate across supported backends (VM, C11, LLVM, Cranelift, WASM) with minimized reproducers; (2) a machine-readable Guarantee Ledger separating compile-time, validated-input, runtime, sampled, and SMT-proved claims across docs and Browser IDE; (3) an isolated-RSS and managed-bytes scaling slope gate across `1k`–`1M` inputs; (4) deterministic concurrency, Board atomic RMW, cancellation, and checkpoint recovery tests; and (5) a candidate-bound benchmark protocol enforcing that runtime, compile, and pipeline performance stays the same or improves with zero regressions.
+
+#### Scenario: Performance regression or unbounded RSS slope fails delivery
+- **WHEN** a candidate change introduces a throughput/latency regression beyond calibrated noise thresholds or a linear RSS/page growth slope across streaming/loop scaling workloads
+- **THEN** the verification gate fails non-zero and blocks release publication until the regression is fixed
+
+---
+
+### Requirement: Cross-engine correctness before release
+Alpha.8 SHALL verify the December 23 resolution register on the same candidate as the distribution checks.
+
+#### Scenario: Detect disagreement during review
+- **WHEN** a generated program combines text, decimals, records, lists, cleanup or casts
+- **THEN** the VM and native executables with PIR optimization enabled and disabled agree with an independent result
+- **AND** an unexpected exit, missing effect, compilation failure or invalid diagnostic blocks review and delivery
+
+#### Scenario: Compare a specialized query
+- **WHEN** a result is compared with a scalar or vector prototype
+- **THEN** both queries operate on identical inputs with independent expected counts and totals
+- **AND** each timed sample separates construction, verification and execution and identifies its target and active optimizations
+
+#### Scenario: Reject an unsafe optimization
+- **WHEN** a proof, effect, ownership, range or last-use fact is absent or invalidated
+- **THEN** the affected transformation is disabled until the fact is established again
+- **AND** checked block execution preserves the earliest fault and produces each observable effect exactly once
+
+#### Scenario: Retain data and recover
+- **WHEN** a nested validator, assignment, cleanup, request, resource check or call encounters an error
+- **THEN** the program reports the documented outcome and preserves unaffected data
+- **AND** the repaired case succeeds without a memory error
+
+#### Scenario: Qualify measured fixes
+- **WHEN** a search, append or memory result is submitted for acceptance
+- **THEN** the measurement includes correct output, workload, compiler, host, limits and all repeated observations
+- **AND** stale package versions or unverified runtime paths block release
+
+### Requirement: Alpha.8 compatibility evidence
+The release SHALL compare the exact candidate against the pinned alpha.7 distribution.
+The verifier SHALL account for changed Boolean behavior, syntax, standard data and observable effects.
+
+#### Scenario: Detect a semantic change
+- **WHEN** a previously accepted expression changes truth value, grouping or evaluated side effects
+- **THEN** the report identifies the source span, old behavior, new behavior and verified migration
+- **AND** an unexplained difference blocks qualification even when both programs compile
+
+#### Scenario: Check type compatibility
+- **WHEN** the strict TypeScript fixtures and corresponding PRPL programs run
+- **THEN** the common cases agree on acceptance, rejection and projected field types
+- **AND** the report describes differences in primitive representations, absence and PRPL runtime checks
+
+#### Scenario: Exercise each consumer
+- **WHEN** a feature changes or a documented target lacks support
+- **THEN** the suite checks compiler diagnostics, formatter, execution, editor feedback and recovery on every advertised target
+- **AND** missing tests, stale generated files or silent backend substitutions block delivery
+
+### Requirement: Alpha.8 documentation and distribution evidence
+The release SHALL bind passing lessons, visual inputs, portal tests and distribution results to the same clean revision.
+
+#### Scenario: Break and repair published evidence
+- **WHEN** a lesson, example dependency, table cell, navigation link or recorded event is damaged in a temporary copy
+- **THEN** the responsible gate fails and identifies the broken source
+- **AND** restoring the source reproduces the original verified output
+
+#### Scenario: Prove orientation with readers
+- **WHEN** a first-time reader uses only the published instructions
+- **THEN** the study records how they start, find Web, correct a type, run a slice and inspect a compiled trace
+- **AND** unresolved navigation failures have reproducible records and need correction before acceptance
+
+#### Scenario: Qualify the candidate
+- **WHEN** the local alpha.8 rehearsal completes
+- **THEN** the report includes applicable formal checks, mutation, per-core coverage, compatibility, benchmarks, reproducible assets and all distribution gates
+- **AND** verification rejects mismatched reports and preserves previous failure evidence
+- **AND** publication remains a separate authorized operation
+
+### Requirement: Comparable performance and coverage
+Every named port and performance claim SHALL link to the tested operation, candidate, workload and actual provider.
+
+#### Scenario: Reject unmeasured comparisons
+- **WHEN** a runner omits failover throughput, silently substitutes a backend or changes the tokenizer model
+- **THEN** the comparison fails or displays unavailable evidence and excludes any relative claim
+- **AND** restoring matched receipts restores the chart
+
+#### Scenario: Audit the work register
+- **WHEN** a published operation lacks a fixture, target outcome, failure repair or source reference
+- **THEN** qualification identifies the operation and leaves its task open
+- **AND** a complete replay records evidence against the candidate
+
+### Requirement: Observable optimization behavior
+The compiler SHALL classify library and user calls conservatively, preserve first execution and validate all enabled optimization paths against independent expectations.
+
+#### Scenario: Reuse safely
+- **WHEN** a program repeats pure work, conditionally enters a loop or consumes the last reference to a list
+- **THEN** reuse requires unchanged inputs and an executed first evaluation, and destructive reuse additionally requires exclusive ownership
+- **AND** observable effects, diagnostics, line numbers and previously sufficient budgets survive every enabled pass
+
+#### Scenario: Compare generated sizes
+- **WHEN** a compiler compresses case data or builds in size mode
+- **THEN** all Unicode scalar mappings and context-sensitive strings retain their semantics
+- **AND** the release records linked sizes and paired search measurements with the default and optional settings for each compiler
+
+### Requirement: Equivalent test plans across engines
+PRPL SHALL apply the same discovery, tier, generation, snapshot, timeout and memory-backend rules in VM and native tests and identify the executor of every body.
+
+#### Scenario: Exercise properties and tables
+- **WHEN** a suite uses bounded values, record factories and table cases
+- **THEN** each runner checks 100 samples for each generated property, preserves overrides and names every expanded table case
+- **AND** a failing seed and row can be replayed and an empty or ambiguous plan is diagnosed
+
+#### Scenario: Detect misleading results
+- **WHEN** a unit test attempts a forbidden operation, lacks a snapshot or fails to terminate
+- **THEN** the tier diagnostic, snapshot policy and timeout apply to both runners
+- **AND** review fails if expected cases or required memory backends are missing
+
+#### Scenario: Verify a package threshold
+- **WHEN** a package suite invokes functions in a different source file
+- **THEN** coverage attributes hits to that file and the configured coverage and mutation floors are enforced using actual measurements
+
+### Requirement: Accurate proof outcomes
+PRPL SHALL reserve complete proof verdicts for reachable obligations with sufficient bounds and supported expressions.
+
+#### Scenario: Distinguish incomplete and unreachable proofs
+- **WHEN** a loop can continue beyond its bound or the assumptions exclude all input
+- **THEN** the verifier reports the bound or unreachable inputs and returns failure by default
+- **AND** explicit acceptance of a bounded result retains that bound in output
+
+#### Scenario: Separate missing obligations from unknowns
+- **WHEN** a proof is empty or an expression cannot be encoded
+- **THEN** the verifier reports nothing to prove or identifies the unsupported expression and source as unknown
+- **AND** neither result counts as a verified assertion or a counterexample
+
+### Requirement: Preserve taint across value transformations
+The checker SHALL retain taint through method calls, receiver transformations and loop-carried assignments.
+
+#### Scenario: Check data flowing into a query
+- **WHEN** external data reaches a checked sink through a method or an accumulator
+- **THEN** E016 identifies the unsafe use and a correct parameterized query is accepted
+
+### Requirement: Ordered alpha.8 qualification
+Local review SHALL preserve all nine gates in the combined report. Evidence SHALL identify the input, engine, compiler and expected result, including a failing released run and a passing candidate for every testing and proof defect.
+
+#### Scenario: Reject incomplete Trust evidence
+- **WHEN** a testing or proof finding lacks a matching before and after case, or a required engine or growth comparison is skipped
+- **THEN** the Trust gate remains open and later stages cannot be accepted
+
+#### Scenario: Isolate performance changes
+- **WHEN** a memory or speed change is reviewed
+- **THEN** local checks compare the change individually with its control and reject semantic or required growth differences
+- **AND** a missing or slower benchmark prevents passage of the speed gate
+
+### Requirement: Consistent release references
+Local release verification SHALL check each current package, installer and documentation reference against one version owner while preserving historical evidence.
+
+#### Scenario: Detect version drift
+- **WHEN** any current version reference is changed to an older release
+- **THEN** release verification identifies the stale output and fails until it is regenerated and checked against the candidate
+
+### Requirement: Unified SQLite hypergraph verification and profiling
+PRPL SHALL index the entire multi-language codebase (Rust, C11, PRPL, JS/TS, Python, Shell, documentation and manifests) into one exact 3-table UUID SQLite hypergraph (`nodes(id TEXT, key BLOB)`, `edges(id TEXT, samples, total_ns)`, `incidence(edge_id, node_id, position)` indexed by `incidence_by_node(node_id, edge_id)`). Linting, cyclomatic complexity, coding guidelines, security checks (secrets, weak crypto, env-reader ownership, copyleft licenses, STRIDE completeness, taint flow), mutation-site batch selection and release gate verdicts SHALL execute as deterministic SQL queries over that indexed hypergraph.
+
+#### Scenario: Drive linting, complexity, security and mutation batching from SQL queries
+- **WHEN** the repository is indexed into the 3-table UUID hypergraph
+- **THEN** deterministic SQL queries over `incidence_by_node` report all lint, complexity, file-length, coding-guide, security and STRIDE findings across all languages in one unified report
+- **AND** the mutation query selects the exact affected mutable sites and covering tests for batched execution, recording measured `(samples, total_ns)` back into `edges`
+
+#### Scenario: Detect violations across any indexed language
+- **WHEN** a Rust, C11, PRPL, JS/TS, Python or Shell function exceeds complexity 15, a file exceeds 1,000 lines, a copyleft dependency or secret pattern is introduced, or a STRIDE control is missing
+- **THEN** the corresponding SQL gate query identifies the exact violating UUID node and fails verification until repaired

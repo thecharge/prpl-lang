@@ -111,6 +111,35 @@ static void prpl_client_pool_put(const prpl_http_target *t, prpl_client_slot *sl
     *idle = *slot;
 }
 
+static bool prpl_http_parse_host(const char *p, const char *end, prpl_http_target *out,
+                                 const char **colon_out) {
+    *colon_out = NULL;
+    if (*p == '[') {
+        const char *close_b = memchr(p + 1, ']', (size_t)(end - (p + 1)));
+        if (!close_b)
+            return false;
+        size_t hlen = (size_t)(close_b - (p + 1));
+        if (!hlen || hlen >= sizeof(out->host))
+            return false;
+        memcpy(out->host, p + 1, hlen);
+        out->host[hlen] = '\0';
+        if (close_b + 1 < end) {
+            if (close_b[1] != ':')
+                return false;
+            *colon_out = close_b + 1;
+        }
+        return true;
+    }
+    const char *colon = memchr(p, ':', (size_t)(end - p));
+    size_t hlen = colon ? (size_t)(colon - p) : (size_t)(end - p);
+    if (!hlen || hlen >= sizeof(out->host))
+        return false;
+    memcpy(out->host, p, hlen);
+    out->host[hlen] = '\0';
+    *colon_out = colon;
+    return true;
+}
+
 static bool prpl_http_parse_url(const char *url, prpl_http_target *out) {
     const char *p = NULL;
     if (strncmp(url, "http://", 7) == 0) {
@@ -124,12 +153,9 @@ static bool prpl_http_parse_url(const char *url, prpl_http_target *out) {
     }
     const char *slash = strchr(p, '/');
     const char *end = slash ? slash : p + strlen(p);
-    const char *colon = memchr(p, ':', (size_t)(end - p));
-    size_t hlen = colon ? (size_t)(colon - p) : (size_t)(end - p);
-    if (!hlen || hlen >= sizeof(out->host))
+    const char *colon = NULL;
+    if (!prpl_http_parse_host(p, end, out, &colon))
         return false;
-    memcpy(out->host, p, hlen);
-    out->host[hlen] = '\0';
     if (colon) {
         size_t plen = (size_t)(end - (colon + 1));
         if (!plen || plen >= sizeof(out->port))
@@ -179,7 +205,7 @@ static bool prpl_client_timeout(int fd, int64_t ms) {
 static int prpl_http_connect(const prpl_http_target *target, int64_t timeout_ms) {
     struct addrinfo hints;
     memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
+    hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     struct addrinfo *res = NULL;
     if (getaddrinfo(target->host, target->port, &hints, &res) != 0 || !res)
@@ -203,11 +229,32 @@ static int prpl_http_connect(const prpl_http_target *target, int64_t timeout_ms)
     return fd;
 }
 
+#if defined(__linux__)
+static ssize_t prpl_client_recv_ssl(prpl_client_slot *slot, char *buf, size_t cap) {
+    int chunk = (int)(cap > 16384u ? 16384u : cap);
+    for (;;) {
+        int n = g_prpl_tls.ssl_read(slot->ssl, buf, chunk);
+        if (n > 0)
+            return (ssize_t)n;
+        int err = g_prpl_tls.ssl_get_error ? g_prpl_tls.ssl_get_error(slot->ssl, n) : 0;
+#if PRPL_ASYNC_FIBERS
+        if (err == 2 && prpl_async_wait_fd(slot->fd, EPOLLIN, slot->timeout_ms))
+            continue;
+        if (err == 3 && prpl_async_wait_fd(slot->fd, EPOLLOUT, slot->timeout_ms))
+            continue;
+#else
+        (void)err;
+#endif
+        return (ssize_t)n;
+    }
+}
+#endif
+
 static ssize_t prpl_client_recv(prpl_client_slot *slot, char *buf, size_t cap) {
     int fd = slot->fd;
 #if defined(__linux__)
     if (slot->ssl)
-        return (ssize_t)g_prpl_tls.ssl_read(slot->ssl, buf, (int)(cap > 16384u ? 16384u : cap));
+        return prpl_client_recv_ssl(slot, buf, cap);
 #endif
 #if PRPL_ASYNC_FIBERS
     if (g_prpl_reactor && g_prpl_reactor->current) {

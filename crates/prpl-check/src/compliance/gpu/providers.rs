@@ -12,8 +12,8 @@ fn listed(call: &str) -> bool {
         return false;
     }
     if let Some(method) = call.strip_prefix("math.") {
-        let (op, single) = prpl_stdlib::math::lookup(method).expect("registered operation");
-        return op.gpu_supported(single);
+        return prpl_stdlib::math::lookup(method)
+            .is_some_and(|(op, single)| op.gpu_supported(single));
     }
     is_gpu_allowed_builtin(call)
 }

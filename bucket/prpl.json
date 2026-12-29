@@ -1,0 +1,36 @@
+{
+  "version": "1.0.0-alpha.8.8",
+  "description": "PRPL by Radoslav Sandov - compiled zero-GC systems language toolchain",
+  "homepage": "https://sndv.xyz",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.8/prpl-v1.0.0-alpha.8.8-windows-x86_64.zip",
+      "hash": "REPLACE_WITH_WINDOWS_X86_64_SHA256",
+      "extract_dir": "prpl-v1.0.0-alpha.8.8-windows-x86_64"
+    }
+  },
+  "bin": [
+    "prpl.exe",
+    "prpl-task.exe"
+  ],
+  "suggest": {
+    "zig": [
+      "main/zig"
+    ]
+  },
+  "checkver": {
+    "github": "https://github.com/thecharge/prpl-lang"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/thecharge/prpl-lang/releases/download/v$version/prpl-v$version-windows-x86_64.zip",
+        "extract_dir": "prpl-v$version-windows-x86_64"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/SHA256SUMS.txt"
+    }
+  }
+}

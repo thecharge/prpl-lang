@@ -1,0 +1,592 @@
+// Formatting and rendering engine (grid, long table, oneline, tree, recursive, JSON) for prpl-lsd.
+use `std/bits`
+use `std/fs`
+use `std/json`
+use `std/sort`
+use `std/text`
+use `std/time`
+
+fn repeat_spaces(count: int): text {
+    if count <= 0 { return `` }
+    let sp64 = `                                                                `
+    if count <= 64 { return text.slice(sp64, 0, count) }
+    let parts = for _ in 0..count {
+        yield ` `
+    }
+    return text.join(parts, ``)
+}
+
+fn format_grouped_int(n: int, sep_en: bool): text {
+    let s = `{n}`
+    if !sep_en || n < 1000 { return s }
+    let len = text.byte_len(s)
+    let parts = for i in 0..len {
+        let pre = (i > 0 && ((len - i) % 3 == 0))? `,`: ``
+        yield `{pre}{text.slice(s, i, i + 1)}`
+    }
+    return text.join(parts, ``)
+}
+
+fn unit_suffix(power: int, mode: SizeMode): text {
+    let letter = power == 0? `K`: (power == 1? `M`: (power == 2? `G`: `T`))
+    if mode is SizeMode.Short { return letter }
+    if mode is SizeMode.Iec { return ` {letter}iB` }
+    return ` {letter}B`
+}
+
+fn scale_unit(n: int, base: int, unit: int, power: int): { unit: int, power: int } {
+    if power < 3 && n > unit * (base - 1) {
+        return scale_unit(n, base, unit * base, power + 1)
+    }
+    return { unit: unit, power: power }
+}
+
+fn format_size(n: int, mode: SizeMode, sep_en: bool, value_only: bool): text {
+    let base = (mode is SizeMode.Si)? 1000: 1024
+    if (mode is SizeMode.Bytes) || n < base {
+        let num = format_grouped_int(n, sep_en)
+        if (mode is SizeMode.Bytes) || value_only { return num }
+        return (mode is SizeMode.Short)? `{num}B`: `{num} B`
+    }
+    let sc = scale_unit(n, base, base, 0)
+    let tenths = div(n, sc.unit) * 10 + div((n % sc.unit) * 10 + div(sc.unit, 2), sc.unit)
+    let body = tenths < 100? `{div(tenths, 10)}.{tenths % 10}`: `{div(tenths + 5, 10)}`
+    if value_only { return body }
+    return `{body}{unit_suffix(sc.power, mode)}`
+}
+
+fn rwx_char(mode: int, idx: int): text {
+    let bit = bits.and(bits.shr(mode, 8 - idx), 1) != 0
+    let base = (idx % 3 == 0)? `r`: ((idx % 3 == 1)? `w`: `x`)
+    let ch = bit? base: `-`
+    if idx % 3 == 2 {
+        let spec_bit = bits.and(bits.shr(mode, 11 - div(idx, 3)), 1) != 0
+        if spec_bit {
+            if idx == 8 { return bit? `t`: `T` }
+            return bit? `s`: `S`
+        }
+    }
+    return ch
+}
+
+fn format_octal_mode(mode: int): text {
+    let d0 = bits.and(bits.shr(mode, 9), 7)
+    let d1 = bits.and(bits.shr(mode, 6), 7)
+    let d2 = bits.and(bits.shr(mode, 3), 7)
+    let d3 = bits.and(mode, 7)
+    return `{d0}{d1}{d2}{d3}`
+}
+
+fn rwx_triplet(bits3: int): text {
+    let lut = [`---`, `--x`, `-w-`, `-wx`, `r--`, `r-x`, `rw-`, `rwx`]
+    return lut[bits.and(bits3, 7)]
+}
+
+fn format_permission(e: FileEntry, cfg: CliConfig, theme: ThemeStyle): text {
+    let styled = cfg.color is ColorMode.Always
+    let kch = entry_kind_char(e.kind)
+    let kc = styled? wrap_color(true, name_color_prefix(theme, e), kch): kch
+    if e.failed { return `{kc}?????????` }
+    if cfg.perm_mode is PermMode.Attributes { return `{kc}-` }
+    if cfg.perm_mode is PermMode.Octal {
+        let oct_raw = format_octal_mode(e.mode)
+        let oct = styled? wrap_color(true, ansi_fg256(6), oct_raw): oct_raw
+        return `{kc}{oct}`
+    }
+    if !styled && bits.shr(e.mode, 9) == 0 {
+        return `{kc}{rwx_triplet(bits.shr(e.mode, 6))}{rwx_triplet(bits.shr(e.mode, 3))}{rwx_triplet(e.mode)}`
+    }
+    let chars = for i in 0..9 {
+        let ch = rwx_char(e.mode, i)
+        yield styled? wrap_color(true, perm_char_color(ch, theme.light), ch): ch
+    }
+    return `{kc}{text.join(chars, ``)}`
+}
+
+fn pad2(v: int): text {
+    return v < 10? `0{v}`: `{v}`
+}
+
+fn month_abbrev(m: int): text {
+    let names = [`Jan`, `Feb`, `Mar`, `Apr`, `May`, `Jun`, `Jul`, `Aug`, `Sep`, `Oct`, `Nov`, `Dec`]
+    if m >= 1 && m <= 12 { return names[m - 1] }
+    return `Dec`
+}
+
+fn relative_unit(n: int): { amount: int, unit: text } {
+    if n >= 31536000 { return { amount: div(n, 31536000), unit: `year` } }
+    if n >= 2592000 { return { amount: div(n, 2592000), unit: `month` } }
+    if n >= 604800 { return { amount: div(n, 604800), unit: `week` } }
+    if n >= 86400 { return { amount: div(n, 86400), unit: `day` } }
+    if n >= 3600 { return { amount: div(n, 3600), unit: `hour` } }
+    if n >= 60 { return { amount: div(n, 60), unit: `minute` } }
+    return { amount: n, unit: `second` }
+}
+
+fn format_relative_date(delta: int): text {
+    let n = delta < 0? (0 - delta): delta
+    if n < 11 { return `now` }
+    let r = relative_unit(n)
+    let pre = delta > 0? `in `: ``
+    let qty = r.amount == 1? (r.unit == `hour`? `an`: `a`): `{r.amount}`
+    let plur = r.amount > 1? `s`: ``
+    let suf = delta < 0? ` ago`: ``
+    return `{pre}{qty} {r.unit}{plur}{suf}`
+}
+
+fn format_custom_date(mode: text, yr: int, mo: int, dy: int, hr: int, mn: int, sc: int): text {
+    let pat = text.slice(mode, 1, text.byte_len(mode))
+    let r1 = text.replace(pat, `%Y`, `{yr}`)
+    let r2 = text.replace(r1, `%m`, pad2(mo))
+    let r3 = text.replace(r2, `%d`, pad2(dy))
+    let r4 = text.replace(r3, `%H`, pad2(hr))
+    let r5 = text.replace(r4, `%M`, pad2(mn))
+    let r6 = text.replace(r5, `%S`, pad2(sc))
+    return text.replace(r6, `%F`, `{yr}-{pad2(mo)}-{pad2(dy)}`)
+}
+
+fn format_date_str(sec: int, now_sec: int, mode: text): text {
+    if sec <= 0 { return `-` }
+    if mode == `relative` { return format_relative_date(sec - now_sec) }
+    let ms = time.from_unix_secs(sec)
+    let yr = time.year(ms)
+    let mo = time.month(ms)
+    let dy = time.day(ms)
+    let hr = time.hour(ms)
+    let mn = time.minute(ms)
+    let sc = time.second(ms)
+    let is_recent = sec <= now_sec && sec > now_sec - 15778476
+    if mode == `iso` {
+        return is_recent? `{pad2(mo)}-{pad2(dy)} {pad2(hr)}:{pad2(mn)}`: `{yr}-{pad2(mo)}-{pad2(dy)}`
+    }
+    if text.starts_with(mode, `+`) { return format_custom_date(mode, yr, mo, dy, hr, mn, sc) }
+    let dy_pad = dy < 10? ` {dy}`: `{dy}`
+    return `{month_abbrev(mo)} {dy_pad} {pad2(hr)}:{pad2(mn)}:{pad2(sc)} {yr}`
+}
+
+fn indicator_suffix(e: FileEntry, style: IndicatorStyle): text {
+    if style is IndicatorStyle.None { return `` }
+    if e.kind is EntryKind.Dir { return `/` }
+    if style is IndicatorStyle.Slash { return `` }
+    if e.kind is EntryKind.Pipe { return `|` }
+    if e.kind is EntryKind.Symlink { return `@` }
+    if e.kind is EntryKind.Socket { return `=` }
+    if (e.kind is EntryKind.File) && (style is IndicatorStyle.Classify) && is_exec_file(e) { return `*` }
+    return ``
+}
+
+fn git_symbol_char(code: int): text {
+    let syms = [`-`, `.`, `I`, `N`, `?`, `T`, `D`, `R`, `M`, `C`]
+    if code >= 0 && code < syms.len { return syms[code] }
+    return `-`
+}
+
+fn truncate_owner_str(s: text, cfg: CliConfig): text {
+    let n = text.byte_len(s)
+    if n <= cfg.truncate_owner { return s }
+    return `{text.slice(s, 0, cfg.truncate_owner)}{cfg.truncate_marker}`
+}
+
+fn render_name_field(e: FileEntry, cfg: CliConfig, theme: ThemeStyle): text {
+    let styled = cfg.color is ColorMode.Always
+    let icon_on = cfg.icon is IconMode.Always
+    let prefix = icon_on? `{resolve_icon(e, cfg.icon_theme)}{cfg.icon_sep}`: ``
+    let disp = escape_name(e.name, cfg.literal)
+    let raw_core = prefix != ``? `{prefix}{disp}`: disp
+    let core = styled? wrap_color(true, name_color_prefix(theme, e), raw_core): raw_core
+    let suf = indicator_suffix(e, cfg.indicator)
+    let base = suf != ``? `{core}{suf}`: core
+    if (e.kind is EntryKind.Symlink) && !cfg.no_symlink && e.target != `` {
+        let raw_tgt = escape_name(e.target, true)
+        let tgt = styled? wrap_color(true, name_color_prefix(theme, e), raw_tgt): raw_tgt
+        return `{base} {cfg.arrow} {tgt}`
+    }
+    return base
+}
+
+fn maybe_fg256(styled: bool, color: int, body: text): text {
+    return styled? wrap_color(true, ansi_fg256(color), body): body
+}
+
+fn render_block_meta(e: FileEntry, b: BlockKind, cfg: CliConfig, theme: ThemeStyle, styled: bool): text {
+    if b is BlockKind.User {
+        let raw = cfg.numeric_ids? `{e.uid}`: truncate_owner_str(e.user, cfg)
+        return maybe_fg256(styled, theme.light? 26: 230, raw)
+    }
+    if b is BlockKind.Group {
+        let raw = cfg.numeric_ids? `{e.gid}`: truncate_owner_str(e.group, cfg)
+        return maybe_fg256(styled, theme.light? 28: 187, raw)
+    }
+    if b is BlockKind.Context { return `?` }
+    let meta_col = theme.light? 90: 13
+    if b is BlockKind.Inode { return maybe_fg256(styled, meta_col, `{e.inode}`) }
+    if b is BlockKind.Links { return maybe_fg256(styled, meta_col, `{e.links}`) }
+    let s = cfg.human? format_size(e.allocated, cfg.size_mode, false, false): `{div(e.allocated + 1023, 1024)}`
+    return maybe_fg256(styled, meta_col, s)
+}
+
+fn render_block(e: FileEntry, b: BlockKind, cfg: CliConfig, theme: ThemeStyle, now_sec: int): text {
+    let styled = cfg.color is ColorMode.Always
+    if b is BlockKind.Name { return render_name_field(e, cfg, theme) }
+    if b is BlockKind.Permission { return format_permission(e, cfg, theme) }
+    if b is BlockKind.Size {
+        let s = format_size(e.size, cfg.size_mode, cfg.size_sep_en, false)
+        return styled? wrap_color(true, size_color_prefix(e.size, theme.light), s): s
+    }
+    if b is BlockKind.SizeValue {
+        let s = format_size(e.size, cfg.size_mode, cfg.size_sep_en, true)
+        return styled? wrap_color(true, size_color_prefix(e.size, theme.light), s): s
+    }
+    if b is BlockKind.Date {
+        let s = format_date_str(e.mtime_sec, now_sec, cfg.date_mode)
+        return styled? wrap_color(true, date_color_prefix(e.mtime_sec, now_sec, theme.light), s): s
+    }
+    if b is BlockKind.Git {
+        let s1 = git_symbol_char(e.git_index)
+        let s2 = git_symbol_char(e.git_worktree)
+        if !styled { return `{s1}{s2}` }
+        let g1 = wrap_color(true, git_code_color(e.git_index, theme.light), s1)
+        let g2 = wrap_color(true, git_code_color(e.git_worktree, theme.light), s2)
+        return `{g1}{g2}`
+    }
+    return render_block_meta(e, b, cfg, theme, styled)
+}
+
+fn cell_width(s: text, styled: bool): int {
+    if !styled && s.len == text.byte_len(s) {
+        return text.byte_len(s)
+    }
+    return display_width(s)
+}
+
+fn max_int_val(xs: int[]): int {
+    if xs.len == 0 { return 0 }
+    let top = sort.topk(xs, 1)
+    return top[0]
+}
+
+fn measure_one_col(entries: FileEntry[], b: BlockKind, cfg: CliConfig, theme: ThemeStyle, now_sec: int): int {
+    let hdr = (cfg.header && !(cfg.layout is LayoutMode.Grid))? text.byte_len(block_label(b)): 0
+    let styled = cfg.color is ColorMode.Always
+    let ws = for e in entries {
+        yield cell_width(render_block(e, b, cfg, theme, now_sec), styled)
+    }
+    let best = max_int_val(ws)
+    return best > hdr? best: hdr
+}
+
+fn measure_column_widths(entries: FileEntry[], cfg: CliConfig, theme: ThemeStyle, now_sec: int): int[] {
+    return for b in cfg.blocks {
+        yield measure_one_col(entries, b, cfg, theme, now_sec)
+    }
+}
+
+fn format_header_line(cfg: CliConfig, widths: int[], indent: int): text {
+    let styled = cfg.color is ColorMode.Always
+    let parts = for j in 0..cfg.blocks.len {
+        let title = block_label(cfg.blocks[j])
+        let gap = widths[j] - text.byte_len(title)
+        let left_pad = gap > 0? div(gap, 2): 0
+        let right_pad = gap > 0? (gap - left_pad): 0
+        let cell = `{repeat_spaces(left_pad)}{title}{repeat_spaces(right_pad)}`
+        yield styled? `[4m{cell}[0m`: cell
+    }
+    return `{repeat_spaces(indent)}{text.join(parts, ` `)}`
+}
+
+fn format_tree_edge(levels: bool[], is_last: bool, cfg: CliConfig, theme: ThemeStyle): text {
+    let segs = for more in levels {
+        yield more? `│   `: `    `
+    }
+    let tail = is_last? `└── `: `├── `
+    let raw = `{text.join(segs, ``)}{tail}`
+    return (cfg.color is ColorMode.Always)? wrap_color(true, ansi_fg256(theme.light? 240: 245), raw): raw
+}
+
+fn format_row(e: FileEntry, cfg: CliConfig, theme: ThemeStyle, now_sec: int, widths: int[], pad_last: bool, edge: text): text {
+    let styled = cfg.color is ColorMode.Always
+    let parts = for j in 0..cfg.blocks.len {
+        let b = cfg.blocks[j]
+        let pre = (edge != `` && (b is BlockKind.Name))? edge: ``
+        let cell = render_block(e, b, cfg, theme, now_sec)
+        let right = is_right_aligned_block(b)
+        let align = right || pad_last || (j + 1 < cfg.blocks.len)
+        let gap = align? (widths[j] - cell_width(cell, styled)): 0
+        yield right? `{pre}{repeat_spaces(gap)}{cell}`: `{pre}{cell}{repeat_spaces(gap)}`
+    }
+    return text.join(parts, ` `)
+}
+
+fn format_entry_json(e: FileEntry): text {
+    let dt = e.mtime_sec > 0? time.format_rfc3339(time.from_unix_secs(e.mtime_sec)): ``
+    if (e.kind is EntryKind.Symlink) && e.target != `` {
+        return json.format({
+                name: e.name, path: e.path, type: entry_kind_label(e.kind), size: e.size,
+                uid: e.uid, gid: e.gid, mode: e.mode, inode: e.inode, links: e.links,
+                date: dt, target: e.target,
+            })
+    }
+    return json.format({
+            name: e.name, path: e.path, type: entry_kind_label(e.kind), size: e.size,
+            uid: e.uid, gid: e.gid, mode: e.mode, inode: e.inode, links: e.links,
+            date: dt,
+        })
+}
+
+fn sum_ints(xs: int[], idx: int, acc: int): int {
+    if idx >= xs.len { return acc }
+    return sum_ints(xs, idx + 1, acc + xs[idx])
+}
+
+fn measure_col_from_rows(rows: text[][], col: int, cfg: CliConfig): int {
+    let hdr = (cfg.header && !(cfg.layout is LayoutMode.Grid))? text.byte_len(block_label(cfg.blocks[col])): 0
+    let styled = cfg.color is ColorMode.Always
+    let ws = for row in rows {
+        yield cell_width(row[col], styled)
+    }
+    let best = max_int_val(ws)
+    return best > hdr? best: hdr
+}
+
+fn measure_matrix_widths(rows: text[][], cfg: CliConfig): int[] {
+    return for j in 0..cfg.blocks.len {
+        yield measure_col_from_rows(rows, j, cfg)
+    }
+}
+
+fn render_cells_matrix(entries: FileEntry[], cfg: CliConfig, theme: ThemeStyle, now_sec: int): text[][] {
+    return for e in entries {
+        yield for b in cfg.blocks {
+            yield render_block(e, b, cfg, theme, now_sec)
+        }
+    }
+}
+
+fn format_row_cells(cells: text[], cfg: CliConfig, widths: int[], pad_last: bool, edge: text): text {
+    let styled = cfg.color is ColorMode.Always
+    let parts = for j in 0..cfg.blocks.len {
+        let b = cfg.blocks[j]
+        let pre = (edge != `` && (b is BlockKind.Name))? edge: ``
+        let cell = cells[j]
+        let right = is_right_aligned_block(b)
+        let align = right || pad_last || (j + 1 < cfg.blocks.len)
+        let gap = align? (widths[j] - cell_width(cell, styled)): 0
+        yield right? `{pre}{repeat_spaces(gap)}{cell}`: `{pre}{cell}{repeat_spaces(gap)}`
+    }
+    return text.join(parts, ` `)
+}
+
+fn render_grid_row(matrix: text[][], r: int, grid: { rows: int, cols: int, widths: int[] }, cfg: CliConfig): text {
+    let cells = for c in 0..grid.cols {
+        let p = r + c * grid.rows
+        if p < matrix.len {
+            yield format_row_cells(matrix[p], cfg, grid.widths, p + grid.rows < matrix.len, ``)
+        }
+    }
+    return text.join(cells, `  `)
+}
+
+fn render_entries_grid(matrix: text[][], cfg: CliConfig, widths: int[], indent: int): text[] {
+    let gap_w = cfg.blocks.len > 1? cfg.blocks.len - 1: 0
+    let total_w = sum_ints(widths, 0, gap_w)
+    let avail = cfg.width - indent
+    let raw_cols = div(avail + 2, total_w + 2)
+    let cols = raw_cols < 1? 1: (raw_cols > matrix.len? matrix.len: raw_cols)
+    let rows = div(matrix.len + cols - 1, cols)
+    let pad = repeat_spaces(indent)
+    let grid = { rows: rows, cols: cols, widths: widths }
+    return for r in 0..rows {
+        yield `{pad}{render_grid_row(matrix, r, grid, cfg)}`
+    }
+}
+
+@span(`lsd_render`)
+fn render_listing_lines(entries: FileEntry[], cfg: CliConfig, theme: ThemeStyle, now_sec: int, indent: int): text[] {
+    if entries.len == 0 { return [] }
+    if cfg.layout is LayoutMode.Json {
+        return for e in entries { yield format_entry_json(e) }
+    }
+    if (cfg.layout is LayoutMode.Oneline) && cfg.blocks.len == 1 && !cfg.header {
+        let pad = repeat_spaces(indent)
+        let b0 = cfg.blocks[0]
+        return for e in entries {
+            let cell = render_block(e, b0, cfg, theme, now_sec)
+            yield indent > 0? `{pad}{cell}`: cell
+        }
+    }
+    let matrix = render_cells_matrix(entries, cfg, theme, now_sec)
+    let widths = measure_matrix_widths(matrix, cfg)
+    if cfg.layout is LayoutMode.Grid {
+        return render_entries_grid(matrix, cfg, widths, indent)
+    }
+    let pad = repeat_spaces(indent)
+    let rows = for cells in matrix {
+        yield `{pad}{format_row_cells(cells, cfg, widths, false, ``)}`
+    }
+    return cfg.header? append_lines([format_header_line(cfg, widths, indent)], rows): rows
+}
+
+fn can_descend_dir(e: FileEntry, depth: int, max_depth: int): bool {
+    return (e.kind is EntryKind.Dir) && e.name != `.` && e.name != `..` && (depth + 1 < max_depth)
+}
+
+fn render_names_grid_row(names: text[], widths: int[], r: int, rows: int, cols: int, col_w: int): text {
+    let cells = for c in 0..cols {
+        let p = r + c * rows
+        if p < names.len {
+            let nm = names[p]
+            yield (p + rows < names.len)? `{nm}{repeat_spaces(col_w - widths[p])}`: nm
+        }
+    }
+    return text.join(cells, `  `)
+}
+
+fn any_has_newline(names: text[]): bool {
+    for nm in names {
+        if text.contains(nm, `\n`) { return true }
+    }
+    return false
+}
+
+fn joined_has_no_ctrl(names: text[], joined: text): bool {
+    if text.contains(joined, `\r`) || text.contains(joined, `\t`) { return false }
+    return !any_has_newline(names)
+}
+
+fn render_names_grid_fast(names: text[], cfg: CliConfig, all_ascii: bool): text {
+    let ws = all_ascii? (for nm in names { yield text.byte_len(nm) }): (for nm in names { yield cell_width(nm, false) })
+    let col_w = max_int_val(ws)
+    let raw_cols = div(cfg.width + 2, col_w + 2)
+    let cols = raw_cols < 1? 1: (raw_cols > names.len? names.len: raw_cols)
+    let rows = div(names.len + cols - 1, cols)
+    let lines = for r in 0..rows {
+        yield render_names_grid_row(names, ws, r, rows, cols, col_w)
+    }
+    return text.join(lines, `\n`)
+}
+
+@span(`lsd_render`)
+fn render_names_fast(names: text[], cfg: CliConfig): text {
+    if names.len == 0 { return `` }
+    if cfg.literal {
+        let joined = text.join(names, `\n`)
+        if joined_has_no_ctrl(names, joined) {
+            if cfg.layout is LayoutMode.Grid {
+                return render_names_grid_fast(names, cfg, joined.len == text.byte_len(joined))
+            }
+            return joined
+        }
+    }
+    let escaped = for nm in names { yield escape_name(nm, cfg.literal) }
+    if cfg.layout is LayoutMode.Grid {
+        return render_names_grid_fast(escaped, cfg, false)
+    }
+    return text.join(escaped, `\n`)
+}
+
+fn format_tree_edge_plain(levels: bool[], is_last: bool): text {
+    let segs = for more in levels {
+        yield more? `│   `: `    `
+    }
+    let tail = is_last? `└── `: `├── `
+    return `{text.join(segs, ``)}{tail}`
+}
+
+fn format_tree_leaf_rows(names: text[], limit: int, edge_mid: text, edge_last: text, literal: bool): text {
+    let clean = literal && joined_has_no_ctrl(names, text.join(names, `\n`))
+    let chunks = for idx in 0..limit {
+        let nm = clean? names[idx]: escape_name(names[idx], literal)
+        let edge = (idx + 1 == names.len)? edge_last: edge_mid
+        yield `{edge}{nm}`
+    }
+    return text.join(chunks, `\n`)
+}
+
+fn render_tree_branch_rows(dir: text, names: text[], limit: int, edges: { mid: text, last: text }, cfg: CliConfig, depth: int, levels: bool[]): text {
+    let chunks = for idx in 0..limit {
+        let nm = names[idx]
+        let is_last = (idx + 1 == names.len)
+        let edge = is_last? edges.last: edges.mid
+        let row = `{edge}{escape_name(nm, cfg.literal)}`
+        if nm != `.` && nm != `..` {
+            let child = join_path(dir, nm)
+            let sub_out = fs.is_dir(child)? render_tree_dir_fast(child, cfg, depth + 1, levels.push(!is_last)).output: ``
+            yield sub_out != ``? `{row}\n{sub_out}`: row
+        } else {
+            yield row
+        }
+    }
+    return text.join(chunks, `\n`)
+}
+
+fn render_tree_dir_fast(dir: text, cfg: CliConfig, depth: int, levels: bool[]): { ok: bool, output: text } {
+    if depth >= cfg.depth { return { ok: true, output: `` } }
+    let scanned = scan_names_fast(dir, cfg)
+    if !scanned.ok { return { ok: false, output: `` } }
+    let names = scanned.names
+    if names.len == 0 { return { ok: true, output: `` } }
+    let limit = names.len < cfg.max_shown? names.len: cfg.max_shown
+    let edges = { mid: format_tree_edge_plain(levels, false), last: format_tree_edge_plain(levels, true) }
+    let body = (depth + 1 >= cfg.depth)? format_tree_leaf_rows(names, limit, edges.mid, edges.last, cfg.literal): render_tree_branch_rows(dir, names, limit, edges, cfg, depth, levels)
+    if names.len > limit {
+        let more = `{edges.last}... and {names.len - limit} more`
+        return { ok: true, output: body != ``? `{body}\n{more}`: more }
+    }
+    return { ok: true, output: body }
+}
+
+fn render_tree_dir(dir: text, cfg: CliConfig, theme: ThemeStyle, now_sec: int, depth: int, levels: bool[]): { ok: bool, output: text } {
+    if depth >= cfg.depth { return { ok: true, output: `` } }
+    let scanned = scan_directory(dir, cfg)
+    if !scanned.ok { return { ok: false, output: `` } }
+    let entries = scanned.entries
+    if entries.len == 0 { return { ok: true, output: `` } }
+    let widths = (cfg.blocks.len == 1 && !cfg.header)?[0]: measure_column_widths(entries, cfg, theme, now_sec)
+    let limit = entries.len < cfg.max_shown? entries.len: cfg.max_shown
+    let chunks = for idx in 0..limit {
+        let e = entries[idx]
+        let is_last = (idx + 1 == entries.len)
+        let row = format_row(e, cfg, theme, now_sec, widths, false, format_tree_edge(levels, is_last, cfg, theme))
+        let sub_out = can_descend_dir(e, depth, cfg.depth)? render_tree_dir(e.path, cfg, theme, now_sec, depth + 1, levels.push(!is_last)).output: ``
+        yield sub_out != ``? `{row}\n{sub_out}`: row
+    }
+    let body = text.join(chunks, `\n`)
+    if entries.len > limit {
+        let more = `{format_tree_edge(levels, true, cfg, theme)}... and {entries.len - limit} more`
+        return { ok: true, output: body != ``? `{body}\n{more}`: more }
+    }
+    return { ok: true, output: body }
+}
+
+fn join_nonempty(a: text, b: text, sep: text): text {
+    if a == `` { return b }
+    if b == `` { return a }
+    return `{a}{sep}{b}`
+}
+
+fn render_recursive_subdirs(entries: FileEntry[], cfg: CliConfig, theme: ThemeStyle, now_sec: int, depth: int): text {
+    let subdirs = for e in entries {
+        if can_descend_dir(e, depth, cfg.depth) { yield e }
+    }
+    let sub_blocks = for e in subdirs {
+        let sub = render_recursive_dir(e.path, cfg, theme, now_sec, depth + 1, true)
+        if sub.output != `` { yield sub.output }
+    }
+    let sub_sep = (cfg.layout is LayoutMode.Json)? `,\n`: `\n\n`
+    return text.join(sub_blocks, sub_sep)
+}
+
+fn render_recursive_dir(dir: text, cfg: CliConfig, theme: ThemeStyle, now_sec: int, depth: int, show_header: bool): { ok: bool, output: text } {
+    let scanned = scan_directory(dir, cfg)
+    if !scanned.ok { return { ok: false, output: `` } }
+    let is_json = cfg.layout is LayoutMode.Json
+    let sep = is_json? `,\n`: `\n`
+    let indent = cfg.recursive? (depth + 1) * 2: 0
+    let body = text.join(render_listing_lines(scanned.entries, cfg, theme, now_sec, indent), sep)
+    let head = (show_header && !is_json)? `{repeat_spaces(depth * 2)}{escape_name(dir, true)}:`: ``
+    let top = join_nonempty(head, body, `\n`)
+    if !cfg.recursive || depth + 1 >= cfg.depth { return { ok: true, output: top } }
+    let sub_sep = is_json? `,\n`: `\n\n`
+    let sub_out = render_recursive_subdirs(scanned.entries, cfg, theme, now_sec, depth)
+    return { ok: true, output: join_nonempty(top, sub_out, sub_sep) }
+}

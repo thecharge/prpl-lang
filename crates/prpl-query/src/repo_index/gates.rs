@@ -528,9 +528,9 @@ fn check_version_consistency(root: &Path, violations: &mut Vec<GateViolation>) {
         ("web/index.html", tag.clone()),
         ("editors/vscode-prpl/package.json", format!("\"{ver}\"")),
         ("packaging/apt/control", format!("Version: {ver}")),
-        ("packaging/homebrew/prpl.rb", format!("version \"{ver}\"")),
+        ("Formula/prpl.rb", format!("version \"{ver}\"")),
         (
-            "packaging/winget/prpl.yaml",
+            "packaging/winget/thecharge.prpl.yaml",
             format!("PackageVersion: {ver}"),
         ),
         ("scripts/install.sh", format!("PRPL_VERSION:-{tag}")),

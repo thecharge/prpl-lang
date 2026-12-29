@@ -8,7 +8,7 @@ import unittest
 
 from prpl_assets import asset_text
 
-CLI = Path(sys.argv.pop(1)).resolve()
+CLI = Path(sys.argv.pop(1) if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else "target/debug/prpl").resolve()
 SOURCE = Path("examples/27_gpu_multi_kernel.prpl")
 FLAGS = ["clang++", "-x", "hip", "--offload-device-only", "--no-gpu-bundle-output",
          "-nogpuinc", "-nogpulib", "-O2", "-Werror"]
@@ -59,7 +59,7 @@ class Hip(unittest.TestCase):
         for name in ("saxpy", "vec_mul"):
             self.assertIn(f"entry=prpl_{name}", report)
             (self.work / f"pair_{name}.hip").rename(self.work / f"{name}.hip")
-        for arch in ("gfx90a", "gfx1100"):
+        for arch in ("gfx90a", "gfx942", "gfx1100"):
             with self.subTest(target=arch):
                 saxpy = self.verify("saxpy", arch, [0, 4, 8, 16], [4, 4, 8, 8])
                 self.assertIn("v_mul_f32", saxpy)

@@ -1210,7 +1210,8 @@ This table lists registered members and backend target compatibility for every s
 | `std/math` | | | | | | | | `sin`, `sin_f32`, `cos`, `cos_f32`, `tan`, `tan_f32`, `asin`, `asin_f32`, `acos`, `acos_f32`, `atan`, `atan_f32` |
 | `std/math` | | | | | | | | `atan2`, `atan2_f32`, `sinh`, `sinh_f32`, `cosh`, `cosh_f32`, `tanh`, `tanh_f32`, `asinh`, `asinh_f32`, `acosh`, `acosh_f32` |
 | `std/math` | | | | | | | | `atanh`, `atanh_f32`, `erf`, `erf_f32`, `erfc`, `erfc_f32`, `gamma`, `gamma_f32`, `lgamma`, `lgamma_f32`, `nextafter`, `nextafter_f32` |
-| `std/math` | | | | | | | | `ldexp`, `ldexp_f32`, `frexp`, `frexp_f32` |
+| `std/math` | | | | | | | | `ldexp`, `ldexp_f32`, `frexp`, `frexp_f32`, `pi`, `tau`, `e`, `round`, `fract`, `sign`, `clamp`, `lerp` |
+| `std/math` | | | | | | | | `fmod`, `gcd`, `lcm`, `to_radians`, `to_degrees`, `is_nan`, `is_inf`, `is_finite` |
 | `std/sort` | None | Yes | Yes | Yes | Yes | - | Yes | `radix`, `radix_parallel`, `unstable`, `stable`, `argsort`, `nth`, `topk`, `is_sorted` |
 | `std/search` | None | Yes | Yes | Yes | Yes | - | Yes | `binary`, `lower_bound`, `upper_bound`, `interp`, `eytzinger_build`, `eytzinger`, `btree_build`, `btree` |
 | `std/bits` | None | Yes | Yes | Yes | Yes | Yes | Yes | `and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `add_carry` |
@@ -1223,13 +1224,17 @@ This table lists registered members and backend target compatibility for every s
 | `std/decimal` | None | Yes | Yes | Yes | Yes | - | Yes | `parse`, `add`, `sub`, `mul`, `div`, `round`, `cmp`, `from_int`, `to_float` |
 | `std/iso` | None | Yes | Yes | Yes | Yes | - | - | `language_tag`, `ulid`, `cidr`, `mac_addr`, `hostname`, `mime_type`, `phone`, `iban_info`, `bic`, `bic_info`, `email_info`, `uuid_info` |
 | `std/iso` | | | | | | | | `url_info`, `ip_info`, `semver_info`, `semver_compare`, `email`, `e164`, `country_code`, `currency`, `countries`, `country`, `currencies`, `currency_info` |
-| `std/iso` | | | | | | | | `country_currencies`, `iban`, `uuid`, `uuid_v7`, `uuid_v4`, `url`, `ip_addr`, `semver` |
+| `std/iso` | | | | | | | | `country_currencies`, `iban`, `uuid`, `uuid_v7`, `uuid_v4`, `url`, `ip_addr`, `semver`, `iso8601_duration_parse`, `iso8601_duration_format`, `iso8601_week_date`, `iso8601_ordinal_date` |
+| `std/iso` | | | | | | | | `subdivision`, `language`, `mod97_compute`, `mod97_check`, `uuid_v5`, `ulid_new`, `ip_canonical`, `cidr_contains`, `semver_satisfies` |
 | `std/map` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `set`, `get`, `has`, `remove`, `keys`, `values`, `len`, `merge` |
 | `std/graph` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `add_node`, `add_edge`, `neighbors`, `affected`, `pack`, `len` |
+| `std/path` | None | Yes | Yes | Yes | Yes | - | Yes | `join`, `dirname`, `basename`, `ext`, `stem`, `normalize`, `is_abs`, `relative`, `split`, `with_ext`, `sep` |
 | `std/set` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `from_list`, `add`, `remove`, `has`, `len`, `union`, `intersection`, `difference` |
 | `std/buf` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `push`, `extend`, `len`, `is_empty`, `freeze`, `text_new`, `text_push`, `text_finish` |
 | `std/bytes` | None | Yes | Yes | Yes | Yes | - | Yes | `from_text`, `to_text`, `to_hex`, `from_hex`, `len`, `slice`, `concat`, `eq`, `crc32`, `char_code`, `from_char_code` |
-| `std/crypto` | None | Yes | Yes | Yes | Yes | - | Yes | `sha256`, `hmac_sha256`, `hkdf_sha256`, `encrypt`, `decrypt`, `constant_time_eq`, `random_hex` |
+| `std/crypto` | None | Yes | Yes | Yes | Yes | - | Yes | `sha256`, `hmac_sha256`, `hkdf_sha256`, `encrypt`, `decrypt`, `constant_time_eq`, `random_hex`, `sha512`, `blake3`, `hmac_sha512`, `pbkdf2_sha256`, `aes256_gcm_encrypt` |
+| `std/crypto` | | | | | | | | `aes256_gcm_decrypt`, `ed25519_keygen`, `ed25519_sign`, `ed25519_verify`, `x25519_keygen`, `x25519_shared_secret`, `random_bytes`, `jwt_sign_hs256`, `jwt_verify_hs256`, `jwt_eddsa_sign`, `jwt_eddsa_verify`, `jwks_export_ed25519` |
+| `std/crypto` | | | | | | | | `jwks_verify_jwt`, `paseto_v4_public_sign`, `paseto_v4_public_verify`, `paseto_v4_local_encrypt`, `paseto_v4_local_decrypt` |
 | `std/bpe` | None | Yes | Yes | Yes | Yes | - | - | `encode_pair`, `encode_literal`, `offsets`, `close`, `last_error`, `load`, `load_handle`, `vocab_size`, `encode`, `encode_with`, `encode_flat`, `decode` |
 | `std/bpe` | | | | | | | | `decode_with` |
 | `std/encoding` | None | Yes | Yes | Yes | Yes | - | Yes | `base64_encode`, `base64_decode`, `base64url_encode`, `base64url_decode`, `base32_encode`, `base32_decode`, `hex_encode`, `hex_decode`, `basic_auth` |
@@ -1241,13 +1246,34 @@ This table lists registered members and backend target compatibility for every s
 | `std/queue` | None | Yes | Yes | Yes | Yes | - | Yes | `ring`, `push`, `pop`, `items`, `len`, `Ring` |
 | `std/meta` | None | Yes | Yes | Yes | Yes | - | Yes | `version`, `author`, `about`, `license`, `git_rev`, `lock_sha256` |
 | `std/once` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `is_set`, `set`, `get`, `get_or` |
+| `std/cert` | None | Yes | Yes | Yes | Yes | - | - | `parse_pem`, `inspect_pem`, `fingerprint_sha256`, `is_valid_at`, `verify_hostname`, `verify_chain`, `generate_self_signed`, `create_csr`, `sign_csr` |
+| `std/compress` | None | Yes | Yes | Yes | Yes | - | Yes | `deflate`, `inflate`, `gzip`, `gunzip` |
+| `std/ui` | None | Yes | Yes | Yes | Yes | - | Yes | `tokens_load`, `tokens_resolve`, `tokens_css_vars`, `ansi_style`, `strip_ansi` |
+| `std/hid` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_report`, `decode_report`, `parse_descriptor`, `checksum` |
+| `std/usb` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_setup`, `decode_setup`, `crc5`, `crc16` |
+| `std/sdio` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_cmd`, `decode_cmd`, `crc7`, `block_crc16` |
+| `std/ram` | None | Yes | Yes | Yes | Yes | - | Yes | `align_up`, `pool_layout`, `dma_checksum` |
+| `std/ble` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_adv`, `decode_adv` |
+| `std/wifi` | None | Yes | Yes | Yes | Yes | - | Yes | `wpa2_pmk_hex`, `validate_ssid` |
+| `std/mqtt` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_publish`, `decode_publish`, `encode_connect` |
+| `std/coap` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_packet`, `decode_packet` |
+| `std/quic` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_varint`, `decode_varint`, `encode_initial_header` |
+| `std/grpc` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_frame`, `decode_frame` |
+| `std/rpc` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_frame`, `decode_frame`, `new_traceparent`, `validate_traceparent` |
+| `std/pqc` | None | Yes | Yes | Yes | Yes | - | Yes | `sha3_256`, `sha3_512`, `shake128`, `shake256`, `mlkem768_keygen`, `mlkem768_encaps`, `mlkem768_decaps`, `mldsa65_keygen`, `mldsa65_sign`, `mldsa65_verify`, `slh_dsa_keygen`, `slh_dsa_sign` |
+| `std/pqc` | | | | | | | | `slh_dsa_verify` |
 | `std/regex` | fs:read | Yes | Yes | Yes | Yes | - | - | `is_match`, `is_match_i`, `find_all`, `replace`, `split`, `search_file`, `search_files` |
 | `std/http` | net | Yes | Yes | Yes | Yes | - | - | `Router`, `route`, `app`, `openapi`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post` |
-| `std/http` | | | | | | | | `put`, `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls`, `serve_fixed`, `HttpError`, `Response` |
+| `std/http` | | | | | | | | `put`, `patch`, `head`, `options`, `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls`, `serve_fixed`, `url_parse` |
+| `std/http` | | | | | | | | `url_format`, `url_resolve`, `query_parse`, `query_stringify`, `parse_cookies`, `set_cookie`, `cors_headers`, `ws_accept_key`, `ws_frame_encode`, `ws_frame_decode`, `HttpError`, `Response` |
+| `std/net` | net | Yes | Yes | Yes | - | - | - | `tcp_listen`, `tcp_accept`, `tcp_connect`, `tcp_read`, `tcp_write`, `tcp_close`, `udp_bind`, `udp_send_to`, `udp_recv_from`, `udp_close`, `dns_lookup`, `local_addr` |
+| `std/net` | | | | | | | | `NetError` |
 | `std/db` | fs:write | Yes | Yes | Yes | - | - | - | `query`, `query_with`, `exec`, `copy_in`, `listen`, `notify`, `redis`, `DbError` |
 | `std/fs` | fs:read | Yes | Yes | Yes | Yes | - | - | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds` |
-| `std/fs` | | | | | | | | `sha256`, `safe_path` |
-| `std/os` | exec | Yes | Yes | Yes | - | - | - | `env`, `args`, `run` |
+| `std/fs` | | | | | | | | `sha256`, `safe_path`, `list_entries`, `list_names`, `stat_entry`, `mkdir`, `mkdir_all`, `remove`, `remove_all`, `rename`, `copy`, `append` |
+| `std/fs` | | | | | | | | `read_bytes`, `write_bytes`, `readlink`, `symlink`, `canonicalize`, `chmod`, `temp_dir`, `temp_file` |
+| `std/os` | exec | Yes | Yes | Yes | - | - | - | `env`, `args`, `run`, `run_opts`, `env_all`, `set_env`, `unset_env`, `cwd`, `chdir`, `pid`, `ppid`, `uid` |
+| `std/os` | | | | | | | | `gid`, `hostname`, `platform`, `arch`, `cpu_count`, `exit`, `stdout_write`, `stderr_write`, `stdin_read_all` |
 | `std/board` | None | Yes | Yes | Yes | Yes | - | - | `open`, `get`, `put`, `get_or_make`, `delete`, `keys`, `len`, `Board` |
 | `std/mem` | None | Yes | Yes | Yes | Yes | - | Yes | `limit`, `used`, `peak`, `rss_bytes`, `MemoryError` |
 | `std/pool` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `release`, `acquire`, `len`, `capacity` |
@@ -2305,6 +2331,19 @@ A valid format alone cannot confirm account ownership, mailbox access or phone s
 | `iso.url(raw: text): text or ValidationError` | Check a basic HTTP or HTTPS address and reject spaces and control characters. |
 | `iso.ip_addr(raw: text): text or ValidationError` | Validate an IPv4 or IPv6 network address. |
 | `iso.semver(raw: text): text or ValidationError` | Check three numeric version components before the first hyphen or plus sign. |
+| `iso.iso8601_duration_parse(raw: text): record or ValidationError` | Parse an ISO 8601 duration string (e.g. P1Y2M3DT4H5M6S) into structured fields. |
+| `iso.iso8601_duration_format(dur: record): text` | Format a structured duration record into canonical ISO 8601 duration text. |
+| `iso.iso8601_week_date(year: int, month: int, day: int): text or ValidationError` | Convert a calendar date to ISO 8601 week date format (YYYY-Www-D). |
+| `iso.iso8601_ordinal_date(year: int, month: int, day: int): text or ValidationError` | Convert a calendar date to ISO 8601 ordinal date format (YYYY-DDD). |
+| `iso.subdivision(raw: text): text or ValidationError` | Validate and canonicalize an ISO 3166-2 country subdivision code. |
+| `iso.language(raw: text): record or ValidationError` | Look up an ISO 639 language code and return its alpha-2, alpha-3, and English name. |
+| `iso.mod97_compute(input: text): int or ValidationError` | Compute the ISO 7064 Mod 97-10 check digits (01..98) for an alphanumeric payload. |
+| `iso.mod97_check(input: text): bool` | Verify an ISO 7064 Mod 97-10 payload including its trailing two check digits. |
+| `iso.uuid_v5(namespace_uuid: text, name: text): text or ValidationError` | Compute a deterministic RFC 9562 SHA-1 UUIDv5 from namespace UUID and name. |
+| `iso.ulid_new(): text or ValidationError` | Generate a fresh 26-character Crockford Base32 ULID. |
+| `iso.ip_canonical(raw: text): text or ValidationError` | Parse and format an IPv4 or RFC 5952 compressed IPv6 address. |
+| `iso.cidr_contains(cidr: text, ip: text): bool or ValidationError` | Return true when ip falls inside the IPv4 or IPv6 CIDR block. |
+| `iso.semver_satisfies(version: text, range: text): bool or ValidationError` | Check whether a semantic version satisfies a range (^, ~, >=, <=, >, <, =, \|\|, space-AND). |
 
 Check `is ValidationError` on a fallible result or choose a recovery action with `or`.
 An invalid constant or a field read before recovery stops compilation.

@@ -1,15 +1,61 @@
 # PRPL {version} quick reference
 
 PRPL is a typed systems language co-designed for humans and AI coding agents by {author} ({license} license).
-Design spec: `docs/DESIGN.md`. Canonical GBNF grammar: `tests/grammar/prpl.gbnf` (`https://prpl.sndv.xyz/prpl.gbnf`).
-Agent authoring skill: `docs/skills/prpl-agent-authoring/SKILL.md`. Embedded hover KB: `docs/kb.json`.
+Design spec: `docs/DESIGN.md` (`https://prpl.sndv.xyz/docs/DESIGN.md`).
+Canonical GBNF grammar: `tests/grammar/prpl.gbnf` (`https://prpl.sndv.xyz/prpl.gbnf`).
+Embedded hover KB: `docs/kb.json` (`https://prpl.sndv.xyz/docs/kb.json`).
+
+## Modular Agent Skills (Load Only What You Need)
+
+Every skill follows the Agent Skills `SKILL.md` standard and stays strictly `<= 500` tokens for 1B+ models:
+
+- `skills/prpl-programming/SKILL.md` — Starter package, `pkg.toml`, and VM/native quickstart loop.
+- `skills/prpl-syntax-types/SKILL.md` — Core syntax, refined types, `enum` + `if ... is`, spread `...`, `or`, `mem.limit`, comprehensions.
+- `skills/prpl-testing/SKILL.md` — `@unit`, `@integration`, `@e2e`, `@property`, and table-driven `for ... in [...]` tests.
+- `skills/prpl-pipes-and-data/SKILL.md` — Pipe `|>` pipelines, `yield` generators, `std/data` codecs (`json`/`yaml`/`csv`/`psv`/`tsv`).
+- `skills/prpl-concurrency-async/SKILL.md` — `for ... cap N`, `W005` safety, `Board<T>`, `Ring<T>`, and zero-color async I/O.
+- `skills/prpl-distributed-cluster/SKILL.md` — `@stage`, `@checkpoint`, `prpl resume`, `--fail-stage`, and rootless `--container` OCI + Landlock.
+- `skills/prpl-verification-security/SKILL.md` — Z3 `prove` blocks, `@verify` contracts, `EvidenceLevel`, `prpl sec`, `prpl mutate`, `prpl spell`.
+- `skills/prpl-decorators/SKILL.md` — Complete catalog of all PRPL built-in decorators and sandbox rules.
+- `skills/prpl-http-apis/SKILL.md` — `http.serve`, route decorators, typed JSON decoding, server options, and OTel `@span`.
+- `skills/prpl-ffi-interop/SKILL.md` — `extern fn`, `--shared` C11/C++/Python `ctypes`, and Arrow/Parquet/NPY interop.
+- `skills/prpl-packages-config/SKILL.md` — `pkg.toml`, `prpl.lock`, workspaces, `export` visibility, `lock`/`publish`/`version`/`audit`.
+- `skills/prpl-agent-authoring/SKILL.md` — Context inspection (`prpl sig`), guardrails, `prpl fix`/`diag`, and skill routing.
+- `skills/prpl-agent-verify-loop/SKILL.md` — Live-captured `fmt`, `check`, `test`, `prove`, `sec` verification loop.
+- `skills/prpl-cli-tooling/SKILL.md` — `repl`, `lsp`, `dap`, `learn`, `otlp`, `ast`, `shake`, `doc`, `about`, `completions`, `help`.
+- `skills/prpl-stdlib/SKILL.md` — Complete live `std/*` module catalog and key signatures.
+- `skills/prpl-design-ui/SKILL.md` — `assets/ui/` DTCG tokens and typed `UiNode` primitives.
+- `skills/prpl-graph/SKILL.md` — `std/graph`, `prpl graph` subcommands, impact analysis, and `EvidenceLevel` receipts.
+- `skills/prpl-cpu-native/SKILL.md` — Native C11 & LLVM SIMD backends, `SoA`, `sort.topk`, `PcoLedger` (`--emit-pco`), `prpl profile`.
+- `skills/prpl-gpu/SKILL.md` — Portable `@gpu` kernels for WGSL, SPIR-V, CUDA PTX, and ROCm HIP.
+- `skills/prpl-wasm/SKILL.md` — `wasm-lite` 309-byte emitter, `wasm32-wasip1`, and browser WASM bounds.
+- `skills/prpl-embedded-mcu/SKILL.md` — ARM Thumb and RISC-V (CH32V003) freestanding firmware with slab bounds.
 
 ## Agent authoring protocol
 
-1. Inspect package contracts in under 2,000 tokens with `prpl sig .` and `pkg.toml`.
-2. Generate canonical PRPL using `prpl.gbnf` (compatible with `llama.cpp` and `llguidance`).
-3. Verify and self-heal with `prpl check --json`, `prpl fix`, `prpl fmt`, and `prpl test --json`.
-4. Discharge formal and security gates with `prpl prove`, `prpl sec --json`, and `prpl graph gates`.
+1. Inspect `pkg.toml` (`level`, `[capabilities]`, `[compliance]`, `[ui]`) and run `prpl sig .`.
+2. Generate canonical PRPL using `prpl.gbnf` and strict `type`/`enum` schemas.
+3. Load UI templates and DTCG tokens from `assets/ui/`; never hardcode HTML, `<style>`, or `#hex`.
+4. Verify and self-heal with `prpl check --json`, `prpl fix`, `prpl fmt`, and `prpl test --json`.
+5. Discharge formal and security gates with `prpl prove`, `prpl sec --json`, and `prpl graph gates`.
+
+## Standard Library Modules (`std/*`)
+
+{stdlib_modules}
+
+## Standalone Tools and Examples
+
+- `examples/prpl_task/SKILL.md` — Standalone `prpl-task` Taskfile v3 runner with hypergraph caching and live OTel dashboards.
+
+## Raw Markdown Guides
+
+- `guides/stdlib-reference.md` — Standard library reference.
+- `guides/cli-reference.md` — Complete CLI command reference.
+- `guides/typed-csv.md` — Typed CSV and data validation guide.
+- `guides/decorators-and-quality.md` — Quality levels, proofs, and mutation gates.
+- `guides/packages-and-deps.md` — `pkg.toml` manifest, capabilities, and dependencies.
+- `guides/targets-and-os.md` — Native, WASM, GPU, MCU, and OCI targets.
+- `guides/observability-otel.md` — OpenTelemetry spans and live dashboards.
 
 ## Core syntax
 

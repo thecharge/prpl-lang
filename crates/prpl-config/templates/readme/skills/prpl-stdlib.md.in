@@ -1,0 +1,24 @@
+---
+name: prpl-stdlib
+description: Standard library catalog of all PRPL std/* modules, capability gates, and common call signatures.
+---
+
+# PRPL Standard Library ({count} Modules)
+
+Import modules with backticks: ``use `std/data` ``. Check `pkg.toml` `[capabilities]` before adding `std/fs`, `std/http`, `std/os`, or `std/db`.
+
+## Live Catalog
+
+{modules}
+
+## Key Signatures
+
+- `std/data`: `data.parse(raw, fmt)` / `data.format(val, fmt)` (`json`, `jsonl`, `yaml`, `csv`, `psv`, `tsv`).
+- `std/json`, `std/text`, `std/regex`, `std/sort` (`sort.topk`), `std/graph` (`graph.new`), `std/mem` (`mem.limit`).
+
+```prpl
+use `std/json`
+
+let obj = json.decode(`\{{"tag":"core"}}`) or {{ tag: `` }}
+assert(obj.tag == `core`, `stdlib json decode`)
+```

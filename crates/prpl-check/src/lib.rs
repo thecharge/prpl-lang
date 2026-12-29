@@ -218,6 +218,21 @@ fn missing_record_field(
     prpl_diag::checking::unknown_field(file, line, record, field).with_span(span)
 }
 
+/// Return every canonical builtin and `module.member` name from `prpl-stdlib` (`20.2`).
+#[must_use]
+pub fn all_stdlib_builtin_names() -> Vec<String> {
+    let mut names: Vec<String> = prpl_stdlib::BUILTINS
+        .iter()
+        .map(|spec| spec.name.to_owned())
+        .collect();
+    for module in prpl_stdlib::catalog::std_module_names() {
+        for member in prpl_stdlib::catalog::std_module_members(module) {
+            names.push(format!("{module}.{}", member.name));
+        }
+    }
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

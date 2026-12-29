@@ -594,10 +594,10 @@ fn emit_gpu_loop(
             out,
             "{pad}prpl_val_t {receipt} = pv_gpu_receipt({selected}, {nv});"
         );
-        let (cuda, vulkan) = gpu_launch(em.module, kname, &rendered, &gn, &receipt, line);
+        let (cuda, hip, vulkan) = gpu_launch(em.module, kname, &rendered, &gn, &receipt, line);
         let _ = writeln!(
             out,
-            "#ifdef PRPL_HAS_CUDA_LOADER\n{pad}if ({selected} == PV_GPU_CUDA) {{\n{pad}    {cuda}\n{pad}}} else\n#endif\n#ifdef PRPL_ENABLE_VULKAN\n{pad}if ({selected} == PV_GPU_VULKAN) {{\n{pad}    {vulkan}\n{pad}}} else\n#endif"
+            "#ifdef PRPL_HAS_CUDA_LOADER\n{pad}if ({selected} == PV_GPU_CUDA) {{\n{pad}    {cuda}\n{pad}}} else\n#endif\n#ifdef PRPL_HAS_HIP_LOADER\n{pad}if ({selected} == PV_GPU_HIP) {{\n{pad}    {hip}\n{pad}}} else\n#endif\n#ifdef PRPL_ENABLE_VULKAN\n{pad}if ({selected} == PV_GPU_VULKAN) {{\n{pad}    {vulkan}\n{pad}}} else\n#endif"
         );
         receipt
     } else {
@@ -652,16 +652,17 @@ fn gpu_launch(
     count: &str,
     receipt: &str,
     line: usize,
-) -> (String, String) {
+) -> (String, String, String) {
     use prpl_backend_gpu::{
-        GpuKernelKind, Parameter, emit_ptx, emit_spirv_words, extract_gpu_kernels,
+        GpuKernelKind, Parameter, emit_hip, emit_ptx, emit_spirv_words, extract_gpu_kernels,
+        hip_entry,
     };
     let reject = || format!("prpl_fault(PRPL_CODE_F002, PRPL_MSG_GPU_KERNEL_EXPECTED, {line});");
     let Some(kernel) = extract_gpu_kernels(module)
         .ok()
         .and_then(|kernels| kernels.into_iter().find(|k| k.name == name))
     else {
-        return (reject(), reject());
+        return (reject(), reject(), reject());
     };
     let (a, x, y, kind) = match (&kernel.kind, args) {
         (GpuKernelKind::SaxpyF32, [a, x, y]) => (
@@ -673,7 +674,7 @@ fn gpu_launch(
         (GpuKernelKind::BinaryArrayF32 { .. }, [x, y]) => {
             ("0.0f".to_owned(), x, y, "PRPL_VK_F32_BINARY")
         }
-        _ => return (reject(), reject()),
+        _ => return (reject(), reject(), reject()),
     };
     let fields = kernel
         .kind
@@ -694,11 +695,16 @@ fn gpu_launch(
         let text=escape_c_str(&ptx);
         format!("pv_cuda_run((pv_cuda_inputs){{.ptx=\"{text}\", .entry=\"{entry}\", .width={width}, .fields={{{fields}}}, .a={a}}}, {tail}")
     });
+    let hip = emit_hip(&kernel).map_or_else(|_| reject(), |src| {
+        let text = escape_c_str(&src);
+        let h_entry = hip_entry(&kernel);
+        format!("pv_hip_run((pv_hip_inputs){{.image=\"{text}\", .entry=\"{h_entry}\", .width={width}, .fields={{{fields}}}, .a={a}}}, {tail}")
+    });
     let Ok(words) = emit_spirv_words(&kernel) else {
-        return (cuda, reject());
+        return (cuda, hip, reject());
     };
     if width != 64 {
-        return (cuda, reject());
+        return (cuda, hip, reject());
     }
     let bytes = words.len() * 4;
     let data = words
@@ -711,5 +717,5 @@ fn gpu_launch(
     let vulkan = format!(
         "static const uint32_t shader[]={{ {data} }};\npv_vk_run((prpl_vk_kernel){{.words=shader,.bytes={bytes},.entry=\"{entry}\",.kind={kind},.target.compiler=\"{version}\"}}, {a}, {tail}"
     );
-    (cuda, vulkan)
+    (cuda, hip, vulkan)
 }

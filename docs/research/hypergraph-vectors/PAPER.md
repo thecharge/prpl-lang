@@ -332,6 +332,17 @@ Rust crates enforce `unsafe_code = "forbid"`, so memory-safety risk concentrates
 
 <!-- CHART:perf_o1_memory -->
 
+### 7.5 Multi-Target Parity, Embedded WCET & Post-Quantum Cryptography
+
+`prpl-lang` enforces the same proof-carrying, zero-GC discipline across GPU, embedded MCU, WebAssembly, and post-quantum targets:
+
+| Subsystem / Standard | Compiler & Runtime Mechanism | Measured / Verified Result |
+| :--- | :--- | :--- |
+| **GPU Codegen** (`PTX 8.x`, `HIP`, `SPIR-V`, `WGSL`) | Pure `@gpu` kernel lowering with shared-memory / warp-shuffle intrinsics and static bounds verification | Cross-provider dispatch (`auto`, `cuda`, `hip`, `vulkan`, `cpu`) with bit-exact host fallback |
+| **Embedded MCU** (`ARM Cortex-M`, `RISC-V32`) | Freestanding `no_std` C11 with `-fstack-usage` call-graph WCET proof, `chip-assurance.json` receipt, and PCO ledger | `17,844 B` (`thumb-freestanding-eabi`), `14,296 B` (`riscv32-freestanding-none`), `0` OS syscalls, unbounded recursion rejected statically |
+| **Turing-Completeness Gate** (`6/6` Backends) | Universal Turing Machine + Rule 110 witnesses across VM, C11, LLVM, Browser WASM, `wasm-lite`, and MCU | `6/6` PASS with identical SHA-256 stdout digests (`991b45b62502`, `0b851ce734eb`, `9dbfe8855039`); `wasm-lite` binary `657 B` |
+| **Post-Quantum Crypto** (`FIPS 202/203/204/205`) | Pure-MIT Rust + ISO C11 (`std/pqc`, `std/crypto`): SHA3/SHAKE, ML-KEM-768, ML-DSA-65, SLH-DSA-SHAKE-128f, RFC 8037 EdDSA JWT, RFC 7517 JWKS, PASETO v4 | Exact byte-for-byte `VM == C11 == LLVM` parity; `0` UBSan findings; ML-KEM-768 (`ek=1184 B`, `ct=1088 B`), ML-DSA-65 (`sig=3309 B`), SLH-DSA (`sig=13392 B`) |
+
 ---
 
 ## 8. Formal Verification (Machine-Checked Z3 Proofs)

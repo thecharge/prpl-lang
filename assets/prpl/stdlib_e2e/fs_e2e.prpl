@@ -1,0 +1,59 @@
+use `std/fs`
+use `std/path`
+
+fn main() {
+    let tdir = fs.temp_dir()
+    assert(len(tdir) > 0, `temp_dir non-empty`)
+    let tf = fs.temp_file(`prpl_e2e_`) or exit `temp_file failed`
+    assert(fs.exists(tf), `temp_file exists`)
+    fs.remove(tf) or exit `remove temp_file failed`
+    assert(!fs.exists(tf), `temp_file removed`)
+
+    let root = path.join(tdir, `prpl_fs_e2e_dir`)
+    if fs.exists(root) {
+        fs.remove_all(root) or exit `cleanup failed`
+    }
+    fs.mkdir(root) or exit `mkdir failed`
+    assert(fs.is_dir(root), `root is_dir`)
+
+    let nested = path.join(root, `a/b/c`)
+    fs.mkdir_all(nested) or exit `mkdir_all failed`
+    assert(fs.is_dir(nested), `nested is_dir`)
+
+    let f1 = path.join(root, `hello.txt`)
+    fs.write(f1, `hello`) or exit `write failed`
+    fs.append(f1, ` world`) or exit `append failed`
+    let f2 = path.join(root, `copy.txt`)
+    let copied = fs.copy(f1, f2) or exit `copy failed`
+    print(`copied`, copied)
+
+    let f3 = path.join(root, `renamed.txt`)
+    fs.rename(f2, f3) or exit `rename failed`
+    assert(fs.is_file(f3), `renamed exists`)
+
+    let bin = path.join(root, `bytes.bin`)
+    fs.write_bytes(bin, [65, 66, 67, 0, 255]) or exit `write_bytes failed`
+    let got_bytes = fs.read_bytes(bin) or exit `read_bytes failed`
+    print(`bytes_len`, len(got_bytes))
+    print(`bytes_vals`, got_bytes[0], got_bytes[3], got_bytes[4])
+
+    let hidden = path.join(root, `.secret`)
+    fs.write(hidden, `shh`) or exit `write hidden failed`
+    let vis = fs.list_names(root, false)
+    let all = fs.list_names(root, true)
+    print(`list_names_counts`, len(vis), len(all))
+    print(`first_vis`, vis[0])
+
+    let lnk = path.join(root, `link.txt`)
+    fs.symlink(f1, lnk) or exit `symlink failed`
+    let target = fs.readlink(lnk) or exit `readlink failed`
+    assert(target == f1, `readlink matches`)
+
+    let canon = fs.canonicalize(lnk) or exit `canonicalize failed`
+    assert(path.basename(canon) == `hello.txt`, `canonicalize resolves symlink`)
+
+    fs.chmod(f1, 420) or exit `chmod failed`
+    fs.remove_all(root) or exit `remove_all failed`
+    assert(!fs.exists(root), `root cleaned`)
+    print(`fs_e2e_ok`)
+}

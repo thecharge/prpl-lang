@@ -69,7 +69,9 @@ impl GpuKernelKind {
             Self::WebMath(_) => &[Input, Output],
             Self::AffineI64 { .. } => &[Input, Output, Count],
             Self::SaxpyF32 => &[Count, Factor, Input, Output],
-            Self::BinaryArrayF32 { .. } => &[Count, Input, Output],
+            Self::BinaryArrayF32 { .. } | Self::ReduceSumF32 | Self::WarpReduceSumF32 => {
+                &[Count, Input, Output]
+            }
         }
     }
 

@@ -1,0 +1,76 @@
+# PRPL v1.0.0-alpha.8.8 — AI Agent Setup & Learning Runbook
+# Canonical URL: https://prpl.sndv.xyz/setup.txt
+
+Follow these steps in order to check, install or upgrade, verify, and learn PRPL without context bloat.
+
+## 1. Detect OS, Architecture & Existing PRPL Version
+
+First detect the host OS and CPU architecture, and check if `prpl` is already installed:
+- POSIX (Linux / macOS / BSD):
+    uname -s && uname -m && (command -v prpl && prpl --version || echo "NOT_INSTALLED")
+- Windows (PowerShell):
+    $PSVersionTable.OS; [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture; (Get-Command prpl -ErrorAction SilentlyContinue) && prpl --version
+
+- Expected version: `prpl 1.0.0-alpha.8.8`
+- If `prpl` is already installed and matches `prpl 1.0.0-alpha.8.8`, skip Step 2.
+- If `prpl` is missing or older than `1.0.0-alpha.8.8`, follow the branch in Step 2 that matches the detected OS and architecture.
+
+## 2. Install or Upgrade PRPL (Auto-Select by Detected OS & Arch)
+
+- **Linux (`x86_64` / `aarch64`)** — SHA-256 verified installer (or Homebrew / Snap):
+    curl -fsSL https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.8/install.sh | bash
+    export PATH="$HOME/.local/bin:$PATH"
+    # Or: brew tap thecharge/prpl-lang https://github.com/thecharge/prpl-lang.git && brew install thecharge/prpl-lang/prpl
+
+- **macOS (`arm64` Apple Silicon / `x86_64`)** — Homebrew tap (recommended) or `install.sh`:
+    brew tap thecharge/prpl-lang https://github.com/thecharge/prpl-lang.git && brew install thecharge/prpl-lang/prpl
+
+- **Windows (`x86_64` / `arm64`)** — PowerShell SHA-256 installer, Scoop, or Winget:
+    irm https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.8/install.ps1 | iex
+    # Or: scoop bucket add prpl https://github.com/thecharge/prpl-lang && scoop install prpl/prpl
+    # Or: winget install thecharge.prpl
+
+- **BSD / ARMv7 / RISC-V64 / fallback** — Build from source (Rust 1.85+):
+    git clone --depth 1 --branch v1.0.0-alpha.8.8 https://github.com/thecharge/prpl-lang.git
+    cd prpl-lang && cargo build --release --locked -p prpl-cli
+
+## 3. Verify Toolchain Health
+
+Run:
+  prpl --version
+  prpl about
+
+Confirm `prpl --version` reports `prpl 1.0.0-alpha.8.8` and exits `0`.
+
+## 4. Learn PRPL (Modular <=500-Token Agent Skills)
+
+Fetch the compact index first:
+  https://prpl.sndv.xyz/llms.txt
+
+Then load ONLY the skills needed for your task (each skill is <=500 tokens):
+- Starter & quickstart:  https://prpl.sndv.xyz/skills/prpl-programming/SKILL.md
+- Syntax & Level 3 types: https://prpl.sndv.xyz/skills/prpl-syntax-types/SKILL.md
+- Agent authoring rules: https://prpl.sndv.xyz/skills/prpl-agent-authoring/SKILL.md
+- Verification loop:     https://prpl.sndv.xyz/skills/prpl-agent-verify-loop/SKILL.md
+- Standard library:      https://prpl.sndv.xyz/skills/prpl-stdlib/SKILL.md
+- Canonical grammar:     https://prpl.sndv.xyz/prpl.gbnf
+- Embedded hover KB:     https://prpl.sndv.xyz/docs/kb.json
+
+## 5. Standard Authoring & Verification Loop
+
+Before editing any PRPL project:
+1. Read `pkg.toml` (`level`, `[capabilities]`, `[compliance]`, `[ui]`) and run `prpl sig .`.
+2. Write mutation-free Level 3 PRPL using `std/*` modules and `assets/ui/` design tokens.
+3. Verify every change with:
+     prpl fmt --check .
+     prpl check --level 3 --json .
+     prpl test --level 3 --json .
+     prpl prove .
+     prpl sec --json .
+
+## 6. Editor Syntax Highlighting & LSP (`prpl lsp`)
+
+- **Language Server (LSP)**: run `prpl lsp` over stdio (hover KB, diagnostics, `E003` code actions, cross-file rename).
+- **VS Code**: install/load `editors/vscode-prpl/` (bundles TextMate grammar + `prpl lsp`).
+- **Vim / Neovim**: source `editors/vim/prpl.vim` or `editors/neovim/prpl.lua` (attaches `prpl lsp`).
+- **TextMate & Tree-sitter grammars**: generated from `tests/grammar/prpl.gbnf` via `python3 editors/gen_grammars.py --check`.

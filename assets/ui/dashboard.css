@@ -1,0 +1,228 @@
+/* PRPL Design System Dashboard Stylesheet — token-driven via :root CSS custom properties. */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ds-shell {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-lg);
+}
+
+.ds-header {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+
+.ds-h1 {
+  margin: 0 0 var(--space-sm);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.ds-h2 {
+  margin: 0 0 var(--space-md);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.ds-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--panel);
+  padding: 2px 6px;
+  border-radius: var(--radius);
+}
+
+.ds-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+
+.ds-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-md);
+}
+
+.ds-card-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.ds-card-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  margin-top: 4px;
+}
+
+.ds-table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: var(--space-lg);
+}
+
+.ds-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ds-table th,
+.ds-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--panel);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ds-table th {
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ds-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid currentColor;
+}
+
+.ds-tone-ok { color: var(--ok); }
+.ds-tone-cached { color: var(--violet); }
+.ds-tone-err { color: var(--err); }
+.ds-tone-warn { color: var(--warn); }
+.ds-tone-muted { color: var(--muted); }
+.ds-muted { color: var(--muted); }
+
+.ds-section {
+  margin-top: var(--space-lg);
+}
+
+.ds-timeline {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-md);
+}
+
+.ds-span-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin: 6px 0;
+}
+
+.ds-span-name {
+  width: 220px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-span-track {
+  flex: 1;
+  background: var(--panel);
+  border-radius: var(--radius);
+  height: 24px;
+  overflow: hidden;
+}
+
+.ds-span-bar {
+  height: 24px;
+  line-height: 24px;
+  padding: 0 8px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--accent);
+  color: var(--accent-fg);
+  white-space: nowrap;
+}
+
+.ds-span-bar.ds-tone-ok { background: var(--ok); }
+.ds-span-bar.ds-tone-cached { background: var(--violet); }
+.ds-span-bar.ds-tone-err { background: var(--err); }
+.ds-span-bar.ds-tone-muted { background: var(--muted); }
+
+.ds-details summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.8125rem;
+}
+
+.ds-pre {
+  background: var(--panel);
+  color: var(--text);
+  padding: var(--space-sm);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+
+.ds-err-summary {
+  margin-bottom: var(--space-lg);
+}
+
+.ds-err-card {
+  background: var(--surface);
+  border: 1px solid var(--err);
+  border-left: 4px solid var(--err);
+  border-radius: var(--radius);
+  padding: var(--space-md);
+  margin-bottom: var(--space-sm);
+}
+
+.ds-err-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-sm);
+}
+
+.ds-err-tail {
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+}

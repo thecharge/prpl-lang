@@ -24,8 +24,11 @@ pub(super) fn render(
     }
     if !readme_entries.is_empty() {
         let quickstart = crate::starter_doc::verified_quickstart()?;
-        let agent_skill = crate::starter_doc::verified_agent_loop()?;
-        let readme = prpl_config::readme::page(&quickstart, &readme_recipes(&readme_entries));
+        let (agent_skill, agent_verify_skill) = crate::starter_doc::verified_agent_loop()?;
+        let (mod_count, stdlib_md) = render_stdlib_catalog_summary();
+        let footprint = crate::starter_doc::compute_repo_footprint_markdown(mod_count);
+        let readme =
+            prpl_config::readme::page(&quickstart, &readme_recipes(&readme_entries), &footprint);
         files.insert(PathBuf::from("README.md"), readme);
         files.insert(
             PathBuf::from(prpl_config::readme::PROGRAMMING_SKILL),
@@ -36,8 +39,22 @@ pub(super) fn render(
             agent_skill,
         );
         files.insert(
+            PathBuf::from(prpl_config::readme::AGENT_VERIFY_LOOP_SKILL),
+            agent_verify_skill,
+        );
+        files.insert(
+            PathBuf::from(prpl_config::readme::STDLIB_SKILL),
+            prpl_config::readme::stdlib_skill(mod_count, &stdlib_md),
+        );
+        for (path, template) in prpl_config::readme::DOMAIN_SKILLS {
+            files.insert(
+                PathBuf::from(path),
+                prpl_config::readme::render_domain_skill(template),
+            );
+        }
+        files.insert(
             PathBuf::from("docs/llms.txt"),
-            prpl_config::cli::developer_reference(&quickstart),
+            prpl_config::cli::developer_reference_with_stdlib(&quickstart, &stdlib_md),
         );
         files.insert(
             PathBuf::from(prpl_config::readme::FIRST_PROJECT_PATH),
@@ -175,6 +192,75 @@ fn syntax_example(entry: &DocEntry) -> Option<String> {
         &entry.test_name,
         &entry.fingerprint,
     ))
+}
+
+fn render_stdlib_catalog_summary() -> (usize, String) {
+    let names: Vec<&str> = prpl_vm::std_module_names().collect();
+    let mut out = String::new();
+    let groups: &[(&str, &[&str])] = &[
+        (
+            "Data & codecs",
+            &[
+                "csv", "data", "encoding", "frame", "html", "json", "regex", "search", "text",
+            ],
+        ),
+        (
+            "Collections & sync",
+            &[
+                "array", "board", "bpe", "bytes", "map", "once", "pool", "queue", "set", "sort",
+            ],
+        ),
+        (
+            "System & I/O",
+            &[
+                "crypto", "db", "fs", "graph", "http", "log", "mem", "meta", "os", "probe",
+                "testing", "time",
+            ],
+        ),
+        (
+            "Math & scientific",
+            &[
+                "decimal",
+                "fft",
+                "gpu",
+                "integrate",
+                "interpolate",
+                "iso",
+                "linalg",
+                "math",
+                "ndimage",
+                "optimize",
+                "plot",
+                "signal",
+                "sparse",
+                "spatial",
+                "stats",
+            ],
+        ),
+    ];
+    let mut covered = Vec::new();
+    for (label, members) in groups {
+        let present: Vec<String> = members
+            .iter()
+            .filter(|m| names.contains(m))
+            .map(|m| {
+                covered.push(*m);
+                format!("`std/{m}`")
+            })
+            .collect();
+        if !present.is_empty() {
+            let _ = writeln!(out, "- **{label}**: {}.", present.join(", "));
+        }
+    }
+    let extra: Vec<String> = names
+        .iter()
+        .filter(|m| !covered.contains(m))
+        .map(|m| format!("`std/{m}`"))
+        .collect();
+    if !extra.is_empty() {
+        let _ = writeln!(out, "- **More**: {}.", extra.join(", "));
+    }
+    (names.len(), out)
 }
 
 fn render_book_index(heading: &str, pages: &[(String, String)]) -> String {

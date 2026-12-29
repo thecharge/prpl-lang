@@ -1,0 +1,177 @@
+// ANSI 256-color styling, LS_COLORS matching, shell escaping, and display width for prpl-lsd.
+use `std/text`
+
+fn ansi_sgr(code: text): text {
+    return `[{code}m`
+}
+
+fn ansi_fg256(color_num: int): text {
+    return `[38;5;{color_num}m`
+}
+
+fn wrap_color(enabled: bool, code: text, body: text): text {
+    if !enabled || code == `` { return body }
+    return `{code}{body}[0m`
+}
+
+fn kind_fg_code(e: FileEntry, light: bool): int {
+    if e.broken { return 124 }
+    if e.kind is EntryKind.Dir { return light? 20: 33 }
+    if e.kind is EntryKind.File {
+        return is_exec_file(e)? (light? 28: 40): (light? 100: 184)
+    }
+    if e.kind is EntryKind.CharDev { return light? 130: 172 }
+    return light? 30: 44
+}
+
+fn ls_color_key(e: FileEntry): text {
+    if e.broken { return `or` }
+    if e.kind is EntryKind.Dir { return `di` }
+    if e.kind is EntryKind.File { return is_exec_file(e)? `ex`: `fi` }
+    if e.kind is EntryKind.Pipe { return `pi` }
+    if e.kind is EntryKind.Socket { return `so` }
+    if e.kind is EntryKind.Symlink { return `ln` }
+    if e.kind is EntryKind.CharDev { return `cd` }
+    if e.kind is EntryKind.BlockDev { return `bd` }
+    return `no`
+}
+
+fn is_valid_sgr(v: text): bool {
+    let n = text.byte_len(v)
+    if n == 0 { return false }
+    for i in 0..n {
+        let b = text.byte_at(v, i)
+        if !((b >= 48 && b <= 57) || b == 59) { return false }
+    }
+    return true
+}
+
+fn matches_ext_pair(k: text, name: text, is_reg: bool): bool {
+    if !is_reg || !text.starts_with(k, `*`) { return false }
+    return text.ends_with(name, text.slice(k, 1, text.byte_len(k)))
+}
+
+fn scan_ls_pairs(pairs: text[], idx: int, key: text, name: text, is_reg: bool, m_key: text, m_ext: text): text {
+    if idx >= pairs.len {
+        if m_ext != `` { return ansi_sgr(m_ext) }
+        if m_key != `` { return ansi_sgr(m_key) }
+        return ``
+    }
+    let parts = text.split(pairs[idx], `=`)
+    if parts.len != 2 || !is_valid_sgr(parts[1]) {
+        return scan_ls_pairs(pairs, idx + 1, key, name, is_reg, m_key, m_ext)
+    }
+    let nk = parts[0] == key? parts[1]: m_key
+    let ne = matches_ext_pair(parts[0], name, is_reg)? parts[1]: m_ext
+    return scan_ls_pairs(pairs, idx + 1, key, name, is_reg, nk, ne)
+}
+
+fn lookup_ls_color(ls_colors: text, e: FileEntry): text {
+    if ls_colors == `` { return `` }
+    let key = ls_color_key(e)
+    let is_reg = (e.kind is EntryKind.File) && !is_exec_file(e)
+    return scan_ls_pairs(text.split(ls_colors, `:`), 0, key, e.name, is_reg, ``, ``)
+}
+
+fn name_color_prefix(theme: ThemeStyle, e: FileEntry): text {
+    let ls = lookup_ls_color(theme.ls_colors, e)
+    if ls != `` { return ls }
+    let fg = ansi_fg256(kind_fg_code(e, theme.light))
+    let high_bits = div(e.mode, 512)
+    if high_bits == 4 || high_bits == 2 || high_bits == 6 {
+        return `{fg}[48;5;124m`
+    }
+    return fg
+}
+
+fn perm_char_color(ch: text, light: bool): text {
+    if ch == `r` { return ansi_fg256(2) }
+    if ch == `w` { return ansi_fg256(3) }
+    if ch == `x` { return ansi_fg256(1) }
+    if ch == `-` { return ansi_fg256(light? 240: 245) }
+    return ansi_fg256(5)
+}
+
+fn size_color_prefix(size: int, light: bool): text {
+    if size < 1048576 { return ansi_fg256(light? 130: 229) }
+    if size < 1073741824 { return ansi_fg256(light? 166: 216) }
+    return ansi_fg256(light? 124: 172)
+}
+
+fn date_color_prefix(sec: int, now_sec: int, light: bool): text {
+    if sec > now_sec - 3600 { return ansi_fg256(light? 28: 40) }
+    if sec > now_sec - 86400 { return ansi_fg256(light? 34: 42) }
+    return ansi_fg256(light? 30: 36)
+}
+
+fn git_code_color(code: int, light: bool): text {
+    if code <= 2 { return ansi_fg256(light? 240: 245) }
+    if code == 3 || code == 4 || code == 7 { return ansi_fg256(2) }
+    if code == 5 || code == 8 { return ansi_fg256(3) }
+    return ansi_fg256(1)
+}
+
+// O(1) 128-byte ASCII lookup table: '1' for control (<32), DEL (127), and shell metacharacters.
+// Indices: 0..31='1', 32..34='1', 36='1', 38..42='1', 59..63='1', 91..92='1', 94='1', 96='1', 124='1', 127='1'.
+fn is_shell_special(b: int): bool {
+    if b < 0 || b >= 128 { return false }
+    let lut = `11111111111111111111111111111111111010111110000000000000000111110000000000000000000000000001101010000000000000000000000000001001`
+    return text.byte_at(lut, b) == 49
+}
+
+fn needs_quoting(name: text): bool {
+    if text.starts_with(name, `#`) || text.starts_with(name, `~`) || name == `{` || name == `}` {
+        return true
+    }
+    let n = text.byte_len(name)
+    for i in 0..n {
+        if is_shell_special(text.byte_at(name, i)) {
+            return true
+        }
+    }
+    return false
+}
+
+fn sanitize_controls(name: text): text {
+    if !text.contains(name, `\n`) && !text.contains(name, `\t`) && !text.contains(name, `\r`) {
+        return name
+    }
+    let s1 = text.replace(name, `\n`, `\\n`)
+    let s2 = text.replace(s1, `\t`, `\\t`)
+    return text.replace(s2, `\r`, `\\r`)
+}
+
+fn escape_name(name: text, literal: bool): text {
+    if literal { return sanitize_controls(name) }
+    if !needs_quoting(name) { return name }
+    let clean = sanitize_controls(name)
+    if text.contains(clean, `'`) && !text.contains(clean, `"`) && !text.contains(clean, `$`) {
+        return `"{clean}"`
+    }
+    let escaped = text.replace(clean, `'`, `'\\''`)
+    return `'{escaped}'`
+}
+
+fn cell_width_delta(b: int): int {
+    if b < 128 { return b >= 32? 1: 0 }
+    if b >= 240 { return 2 }
+    return b >= 192? 1: 0
+}
+
+@allow_mutation(`iterative ANSI-aware display width scan`)
+fn display_width(s: text): int {
+    let n = text.byte_len(s)
+    let mut w = 0
+    let mut in_esc = false
+    for i in 0..n {
+        let b = text.byte_at(s, i)
+        if in_esc {
+            if (b >= 64 && b <= 126) || b == 7 { in_esc = false }
+        } else if b == 27 {
+            in_esc = true
+        } else {
+            w = w + cell_width_delta(b)
+        }
+    }
+    return w
+}

@@ -82,6 +82,8 @@ bits.wrap_add	true	true	true	true	bits.wrap_add(a: int, b: int): int
 bits.wrap_mul	true	true	true	true	bits.wrap_mul(a: int, b: int): int
 bits.wrap_sub	true	true	true	true	bits.wrap_sub(a: int, b: int): int
 bits.xor	true	true	true	true	bits.xor(a: int, b: int): int
+ble.decode_adv	true	true	true	false	ble.decode_adv(frame_hex: text): record or ValidationError
+ble.encode_adv	true	true	true	false	ble.encode_adv(name: text, service_uuid_hex: text, flags: int): text or ValidationError
 board.Board	true	true	false	false	Board<T>
 board.delete	true	true	false	false	board.delete(mut b: Board<T>, key: text): bool
 board.get	true	true	false	false	board.get(b: Board<T>, key: text): T?
@@ -124,17 +126,54 @@ bytes.len	true	true	true	false	bytes.len(bs: int[]): int
 bytes.slice	true	true	true	false	bytes.slice(bs: int[], start: int, end: int): int[]
 bytes.to_hex	true	true	true	false	bytes.to_hex(bs: int[]): text
 bytes.to_text	true	true	true	false	bytes.to_text(bs: int[]): text
+cert.create_csr	true	true	false	false	cert.create_csr(cn: text, sans: text[]): record or ValidationError
+cert.fingerprint_sha256	true	true	false	false	cert.fingerprint_sha256(pem: text): text or ValidationError
+cert.generate_self_signed	true	true	false	false	cert.generate_self_signed(cn: text, sans: text[], days: int): record or ValidationError
+cert.inspect_pem	true	true	false	false	cert.inspect_pem(pem: text): record or ValidationError
+cert.is_valid_at	true	true	false	false	cert.is_valid_at(pem: text, unix_secs: int): bool or ValidationError
+cert.parse_pem	true	true	false	false	cert.parse_pem(pem: text): record or ValidationError
+cert.sign_csr	true	true	false	false	cert.sign_csr(csr_pem: text, ca_cert_pem: text, ca_key_pem: text, days: int): text or ValidationError
+cert.verify_chain	true	true	false	false	cert.verify_chain(leaf_pem: text, ca_pem: text, now_secs: int): bool or ValidationError
+cert.verify_hostname	true	true	false	false	cert.verify_hostname(pem: text, host: text): bool or ValidationError
 close	true	true	false	false	fn(file: File): void
+coap.decode_packet	true	true	true	false	coap.decode_packet(frame_hex: text): record or ValidationError
+coap.encode_packet	true	true	true	false	coap.encode_packet(msg_type: int, code: int, msg_id: int, path: text, payload: text): text or ValidationError
 collect	true	true	true	false	fn(xs: yield T): T[]
+compress.deflate	true	true	true	false	compress.deflate(data: text): text
+compress.gunzip	true	true	true	false	compress.gunzip(data_hex: text): text or ValidationError
+compress.gzip	true	true	true	false	compress.gzip(data: text): text
+compress.inflate	true	true	true	false	compress.inflate(data_hex: text): text or ValidationError
 crc32	true	true	true	false	fn(seed: int, bytes: int[], size: int): int
 create	true	true	false	false	fn(path: text): File or IoError
+crypto.aes256_gcm_decrypt	true	true	true	false	crypto.aes256_gcm_decrypt(key_hex: text, nonce_hex: text, sealed_hex: text, aad?: text): text or ValidationError
+crypto.aes256_gcm_encrypt	true	true	true	false	crypto.aes256_gcm_encrypt(key_hex: text, nonce_hex: text, plaintext: text, aad?: text): text or ValidationError
+crypto.blake3	true	true	true	false	crypto.blake3(data: text): text
 crypto.constant_time_eq	true	true	true	false	crypto.constant_time_eq(a: text, b: text): bool
 crypto.decrypt	true	true	true	false	crypto.decrypt(key_hex: text, nonce_hex: text, sealed_hex: text, aad?: text): text or ValidationError
+crypto.ed25519_keygen	true	true	true	false	crypto.ed25519_keygen(): record or ValidationError
+crypto.ed25519_sign	true	true	true	false	crypto.ed25519_sign(private_hex: text, message: text): text or ValidationError
+crypto.ed25519_verify	true	true	true	false	crypto.ed25519_verify(public_hex: text, message: text, sig_hex: text): bool or ValidationError
 crypto.encrypt	true	true	true	false	crypto.encrypt(key_hex: text, nonce_hex: text, plaintext: text, aad?: text): text or ValidationError
 crypto.hkdf_sha256	true	true	true	false	crypto.hkdf_sha256(ikm: text, salt: text, info: text, len: int): text or ValidationError
 crypto.hmac_sha256	true	true	true	false	crypto.hmac_sha256(key: text, data: text): text
+crypto.hmac_sha512	true	true	true	false	crypto.hmac_sha512(key: text, data: text): text
+crypto.jwks_export_ed25519	true	true	true	false	crypto.jwks_export_ed25519(kid: text, public_hex: text): text or ValidationError
+crypto.jwks_verify_jwt	true	true	true	false	crypto.jwks_verify_jwt(jwks_json: text, kid: text, token: text, now_unix?: int): text or ValidationError
+crypto.jwt_eddsa_sign	true	true	true	false	crypto.jwt_eddsa_sign(payload_json: text, private_hex: text): text or ValidationError
+crypto.jwt_eddsa_verify	true	true	true	false	crypto.jwt_eddsa_verify(token: text, public_hex: text, now_unix?: int): text or ValidationError
+crypto.jwt_sign_hs256	true	true	true	false	crypto.jwt_sign_hs256(payload_json: text, secret: text): text or ValidationError
+crypto.jwt_verify_hs256	true	true	true	false	crypto.jwt_verify_hs256(token: text, secret: text): text or ValidationError
+crypto.paseto_v4_local_decrypt	true	true	true	false	crypto.paseto_v4_local_decrypt(key_hex: text, token: text, implicit?: text): record or ValidationError
+crypto.paseto_v4_local_encrypt	true	true	true	false	crypto.paseto_v4_local_encrypt(key_hex: text, nonce_hex: text, message: text, footer?: text, implicit?: text): text or ValidationError
+crypto.paseto_v4_public_sign	true	true	true	false	crypto.paseto_v4_public_sign(private_hex: text, message: text, footer?: text, implicit?: text): text or ValidationError
+crypto.paseto_v4_public_verify	true	true	true	false	crypto.paseto_v4_public_verify(public_hex: text, token: text, implicit?: text): record or ValidationError
+crypto.pbkdf2_sha256	true	true	true	false	crypto.pbkdf2_sha256(password: text, salt: text, iterations: int, dk_len: int): text or ValidationError
+crypto.random_bytes	true	true	true	false	crypto.random_bytes(byte_len: int): text or ValidationError
 crypto.random_hex	true	true	true	false	crypto.random_hex(byte_len: int): text or ValidationError
 crypto.sha256	true	true	true	false	crypto.sha256(data: text): text
+crypto.sha512	true	true	true	false	crypto.sha512(data: text): text
+crypto.x25519_keygen	true	true	true	false	crypto.x25519_keygen(): record or ValidationError
+crypto.x25519_shared_secret	true	true	true	false	crypto.x25519_shared_secret(private_hex: text, peer_public_hex: text): text or ValidationError
 csv.parse	true	true	true	false	csv.parse(s: text): record[]
 csv.write	true	true	true	false	csv.write(rows: record[]): text
 data.format	true	true	false	false	data.format(value: T, format: text): text or ValidationError
@@ -225,20 +264,38 @@ frame.to_parquet	true	true	false	false	frame.to_parquet(table: record): int[]
 frame.unique	true	true	false	false	frame.unique(table: record, name: text): record
 frame.value_counts	true	true	false	false	frame.value_counts(table: record, name: text, include_null: bool): record
 frame.values	true	true	false	false	frame.values(table: record, name: text): T[]
+fs.append	true	true	false	false	fs.append(path: text, content: text): void or IoError
+fs.canonicalize	true	true	false	false	fs.canonicalize(path: text): text or IoError
+fs.chmod	true	true	false	false	fs.chmod(path: text, mode: int): void or IoError
+fs.copy	true	true	false	false	fs.copy(from: text, to: text): int or IoError
 fs.exists	true	true	false	false	fs.exists(path: text): bool
 fs.file_size	true	true	false	false	fs.file_size(path: text): int
 fs.is_dir	true	true	false	false	fs.is_dir(path: text): bool
 fs.is_file	true	true	false	false	fs.is_file(path: text): bool
 fs.is_stdin_pipe	true	true	false	false	fs.is_stdin_pipe(): bool
 fs.is_stdout_tty	true	true	false	false	fs.is_stdout_tty(): bool
+fs.list_entries	true	true	false	false	fs.list_entries(dir: text, follow?: bool): record[]
+fs.list_names	true	true	false	false	fs.list_names(dir: text, include_hidden?: bool): text[]
 fs.lock_directory	true	true	false	false	fs.lock_directory(path: text): bool
+fs.mkdir	true	true	false	false	fs.mkdir(path: text): void or IoError
+fs.mkdir_all	true	true	false	false	fs.mkdir_all(path: text): void or IoError
 fs.modified_seconds	true	true	false	false	fs.modified_seconds(path: text): int
 fs.read	true	true	false	false	fs.read(path: text): Data or IoError
+fs.read_bytes	true	true	false	false	fs.read_bytes(path: text): int[] or IoError
+fs.readlink	true	true	false	false	fs.readlink(path: text): text or IoError
+fs.remove	true	true	false	false	fs.remove(path: text): void or IoError
+fs.remove_all	true	true	false	false	fs.remove_all(path: text): void or IoError
+fs.rename	true	true	false	false	fs.rename(from: text, to: text): void or IoError
 fs.safe_path	true	true	false	false	fs.safe_path(base: text, rel: text): text or IoError
 fs.sha256	true	true	false	false	fs.sha256(path: text): text or IoError
+fs.stat_entry	true	true	false	false	fs.stat_entry(path: text, follow?: bool): record?
+fs.symlink	true	true	false	false	fs.symlink(target: text, link: text): void or IoError
+fs.temp_dir	true	true	false	false	fs.temp_dir(): text
+fs.temp_file	true	true	false	false	fs.temp_file(prefix?: text): text or IoError
 fs.walk	true	true	false	false	fs.walk(root: text, glob?: text, include_hidden?: bool, no_ignore?: bool): text[]
 fs.walk_opts	true	true	false	false	fs.walk_opts(root: text, opts: record): text[]
 fs.write	true	true	false	false	fs.write(path: text, content: text): void or IoError
+fs.write_bytes	true	true	false	false	fs.write_bytes(path: text, data: int[]): void or IoError
 gpu.dispatch	true	false	false	false	gpu.dispatch(provider: text, kernel, count: int, ...args): record
 gpu.run	true	false	false	false	gpu.run(kernel, count: int, ...args): void
 graph.add_edge	true	true	true	false	graph.add_edge(g: record, nodes: text[], weight: int): record
@@ -248,29 +305,49 @@ graph.len	true	true	true	false	graph.len(g: record): int
 graph.neighbors	true	true	true	false	graph.neighbors(g: record, node: text): text[]
 graph.new	true	true	true	false	graph.new(): record
 graph.pack	true	true	true	false	graph.pack(g: record): record
+grpc.decode_frame	true	true	true	false	grpc.decode_frame(frame_hex: text): record or ValidationError
+grpc.encode_frame	true	true	true	false	grpc.encode_frame(payload_hex: text, compressed: bool): text or ValidationError
+hid.checksum	true	true	true	false	hid.checksum(frame_hex: text): int or ValidationError
+hid.decode_report	true	true	true	false	hid.decode_report(frame_hex: text): record or ValidationError
+hid.encode_report	true	true	true	false	hid.encode_report(report_id: int, payload_hex: text): text or ValidationError
+hid.parse_descriptor	true	true	true	false	hid.parse_descriptor(desc_hex: text): record or ValidationError
 html.escape	true	true	true	false	html.escape(s: text): text
 http.HttpError	true	true	false	false	HttpError
 http.Response	true	true	false	false	Response
 http.Router	true	true	false	false	http.Router(routes: text[]): Router
 http.app	true	true	false	false	http.app(): fn(req: record): record
+http.cors_headers	true	true	false	false	http.cors_headers(opts?: record): record
 http.delete	true	true	false	false	http.delete(url: text): Response or HttpError
 http.fetch	true	true	false	false	http.fetch(url: text, init?: record): Response or HttpError
 http.fetch_stream	true	true	false	false	http.fetch_stream(url: text, init?: record): text[] or HttpError
 http.get	true	true	false	false	http.get(url: text): Response or HttpError
+http.head	true	true	false	false	http.head(url: text): Response or HttpError
 http.json	true	true	false	false	http.json(status: int, payload: any): record
 http.openapi	true	true	false	false	http.openapi(title?: text, version?: text): text
+http.options	true	true	false	false	http.options(url: text): Response or HttpError
 http.params	true	true	false	false	http.params(pattern: text, path: text): record
+http.parse_cookies	true	true	false	false	http.parse_cookies(header: text): record
+http.patch	true	true	false	false	http.patch(url: text, body?: text): Response or HttpError
 http.post	true	true	false	false	http.post(url: text, body: text): Response or HttpError
 http.put	true	true	false	false	http.put(url: text, body: text): Response or HttpError
+http.query_parse	true	true	false	false	http.query_parse(qs: text): record
+http.query_stringify	true	true	false	false	http.query_stringify(params: record): text
 http.request	true	true	false	false	http.request(opts: record): Response or HttpError
 http.route	true	true	false	false	http.route(router: Router, method: text, path: text): int
-http.serve	true	true	false	false	http.serve(addr: text, handler: fn(req: record): record, max_requests?: int, options?: { max_body_bytes?: int, stream_chunk_bytes?: int, stream_json?: bool, read_routes?: text[], api_key?: text }): int or HttpError
+http.serve	true	true	false	false	http.serve(addr: text, handler: fn(req: record): record, max_requests?: int, options?: record): int or HttpError
 http.serve_fixed	true	true	false	false	http.serve_fixed(port: int, path: text, body: text): int or HttpError
-http.serve_tls	true	true	false	false	http.serve_tls(addr: text, tls: { cert_path?: text, key_path?: text, cert_pem?: text, key_pem?: text, max_body_bytes?: int, timeout_ms?: int }, handler: fn(req: record): record, max_requests?: int): int or HttpError
+http.serve_tls	true	true	false	false	http.serve_tls(addr: text, tls: record, handler: fn(req: record): record, max_requests?: int): int or HttpError
+http.set_cookie	true	true	false	false	http.set_cookie(name: text, value: text, opts?: record): text
 http.sse	true	true	false	false	http.sse(events: any): record
 http.stream	true	true	false	false	http.stream(chunks: any, content_type?: text): record
 http.text	true	true	false	false	http.text(status: int, body: text): record
+http.url_format	true	true	false	false	http.url_format(parts: record): text
+http.url_parse	true	true	false	false	http.url_parse(raw: text): record or HttpError
+http.url_resolve	true	true	false	false	http.url_resolve(base: text, rel: text): text or HttpError
 http.with_params	true	true	false	false	http.with_params(req: record, pattern: text): record
+http.ws_accept_key	true	true	false	false	http.ws_accept_key(key: text): text
+http.ws_frame_decode	true	true	false	false	http.ws_frame_decode(frame: int[]): record or HttpError
+http.ws_frame_encode	true	true	false	false	http.ws_frame_encode(opcode: int, payload: text, masked?: bool): int[]
 int	true	true	true	true	fn(x: float | text | bool): int
 integrate.quad	true	true	false	false	integrate.quad(f: fn(float): float, a: float, b: float, tolerance: float, limit: int): record
 integrate.solve_ivp	true	true	false	false	integrate.solve_ivp(f: fn(float, float): float, start: float, end: float, initial: float, tolerance: float, limit: int): record
@@ -281,6 +358,7 @@ is_ok	true	true	true	false	fn(r: T or E): bool
 iso.bic	true	true	true	false	iso.bic(raw: text): text or ValidationError
 iso.bic_info	true	true	true	false	iso.bic_info(raw: text): Bic or ValidationError
 iso.cidr	true	true	true	false	iso.cidr(raw: text): text or ValidationError
+iso.cidr_contains	true	true	true	false	iso.cidr_contains(cidr: text, ip: text): bool or ValidationError
 iso.countries	true	true	true	false	iso.countries(): list<Country>
 iso.country	true	true	true	false	iso.country(raw: text): Country or ValidationError
 iso.country_code	true	true	true	false	iso.country_code(raw: text): text or ValidationError
@@ -295,20 +373,32 @@ iso.hostname	true	true	true	false	iso.hostname(raw: text): text or ValidationErr
 iso.iban	true	true	true	false	iso.iban(raw: text): text or ValidationError
 iso.iban_info	true	true	true	false	iso.iban_info(raw: text): Iban or ValidationError
 iso.ip_addr	true	true	true	false	iso.ip_addr(raw: text): text or ValidationError
+iso.ip_canonical	true	true	true	false	iso.ip_canonical(raw: text): text or ValidationError
 iso.ip_info	true	true	true	false	iso.ip_info(raw: text): IpAddress or ValidationError
+iso.iso8601_duration_format	true	true	true	false	iso.iso8601_duration_format(dur: record): text
+iso.iso8601_duration_parse	true	true	true	false	iso.iso8601_duration_parse(raw: text): record or ValidationError
+iso.iso8601_ordinal_date	true	true	true	false	iso.iso8601_ordinal_date(year: int, month: int, day: int): text or ValidationError
+iso.iso8601_week_date	true	true	true	false	iso.iso8601_week_date(year: int, month: int, day: int): text or ValidationError
+iso.language	true	true	true	false	iso.language(raw: text): record or ValidationError
 iso.language_tag	true	true	true	false	iso.language_tag(raw: text): text or ValidationError
 iso.mac_addr	true	true	true	false	iso.mac_addr(raw: text): text or ValidationError
 iso.mime_type	true	true	true	false	iso.mime_type(raw: text): text or ValidationError
+iso.mod97_check	true	true	true	false	iso.mod97_check(input: text): bool
+iso.mod97_compute	true	true	true	false	iso.mod97_compute(input: text): int or ValidationError
 iso.phone	true	true	true	false	iso.phone(raw: text): Phone or ValidationError
 iso.semver	true	true	true	false	iso.semver(raw: text): text or ValidationError
 iso.semver_compare	true	true	true	false	iso.semver_compare(left: text, right: text): int or ValidationError
 iso.semver_info	true	true	true	false	iso.semver_info(raw: text): Version or ValidationError
+iso.semver_satisfies	true	true	true	false	iso.semver_satisfies(version: text, range: text): bool or ValidationError
+iso.subdivision	true	true	true	false	iso.subdivision(raw: text): text or ValidationError
 iso.ulid	true	true	true	false	iso.ulid(raw: text): text or ValidationError
+iso.ulid_new	true	true	true	false	iso.ulid_new(): text or ValidationError
 iso.url	true	true	true	false	iso.url(raw: text): text or ValidationError
 iso.url_info	true	true	true	false	iso.url_info(raw: text): Url or ValidationError
 iso.uuid	true	true	true	false	iso.uuid(raw: text): text or ValidationError
 iso.uuid_info	true	true	true	false	iso.uuid_info(raw: text): Uuid or ValidationError
 iso.uuid_v4	true	true	true	false	iso.uuid_v4(): text
+iso.uuid_v5	true	true	true	false	iso.uuid_v5(namespace_uuid: text, name: text): text or ValidationError
 iso.uuid_v7	true	true	true	false	iso.uuid_v7(): text
 json.decode	true	true	true	false	json.decode(s: text): any or ValidationError
 json.format	true	true	true	false	json.format(val: T): text
@@ -359,12 +449,14 @@ math.cbrt	true	true	false	false	math.cbrt(x: float): float
 math.cbrt_f32	true	true	false	false	math.cbrt_f32(x: float): float
 math.ceil	true	true	false	false	math.ceil(x: float): float
 math.ceil_f32	true	true	false	true	math.ceil_f32(x: float): float
+math.clamp	true	true	false	false	math.clamp(x: float, lo: float, hi: float): float
 math.copysign	true	true	false	false	math.copysign(x: float, y: float): float
 math.copysign_f32	true	true	false	true	math.copysign_f32(x: float, y: float): float
 math.cos	true	true	false	false	math.cos(x: float): float
 math.cos_f32	true	true	false	false	math.cos_f32(x: float): float
 math.cosh	true	true	false	false	math.cosh(x: float): float
 math.cosh_f32	true	true	false	false	math.cosh_f32(x: float): float
+math.e	true	true	false	false	math.e(): float
 math.erf	true	true	false	false	math.erf(x: float): float
 math.erf_f32	true	true	false	false	math.erf_f32(x: float): float
 math.erfc	true	true	false	false	math.erfc(x: float): float
@@ -379,14 +471,22 @@ math.floor	true	true	false	false	math.floor(x: float): float
 math.floor_f32	true	true	false	true	math.floor_f32(x: float): float
 math.fma	true	true	false	false	math.fma(x: float, y: float, z: float): float
 math.fma_f32	true	true	false	false	math.fma_f32(x: float, y: float, z: float): float
+math.fmod	true	true	false	false	math.fmod(x: float, y: float): float
+math.fract	true	true	false	false	math.fract(x: float): float
 math.frexp	true	true	false	false	math.frexp(x: float): record
 math.frexp_f32	true	true	false	false	math.frexp_f32(x: float): record
 math.gamma	true	true	false	false	math.gamma(x: float): float
 math.gamma_f32	true	true	false	false	math.gamma_f32(x: float): float
+math.gcd	true	true	false	false	math.gcd(a: int, b: int): int
 math.hypot	true	true	false	false	math.hypot(x: float, y: float): float
 math.hypot_f32	true	true	false	false	math.hypot_f32(x: float, y: float): float
+math.is_finite	true	true	false	false	math.is_finite(x: float): bool
+math.is_inf	true	true	false	false	math.is_inf(x: float): bool
+math.is_nan	true	true	false	false	math.is_nan(x: float): bool
+math.lcm	true	true	false	false	math.lcm(a: int, b: int): int
 math.ldexp	true	true	false	false	math.ldexp(x: float, exponent: int): float
 math.ldexp_f32	true	true	false	false	math.ldexp_f32(x: float, exponent: int): float
+math.lerp	true	true	false	false	math.lerp(a: float, b: float, t: float): float
 math.lgamma	true	true	false	false	math.lgamma(x: float): float
 math.lgamma_f32	true	true	false	false	math.lgamma_f32(x: float): float
 math.log	true	true	false	false	math.log(x: float): float
@@ -399,10 +499,13 @@ math.log2_f32	true	true	false	false	math.log2_f32(x: float): float
 math.log_f32	true	true	false	false	math.log_f32(x: float): float
 math.nextafter	true	true	false	false	math.nextafter(x: float, y: float): float
 math.nextafter_f32	true	true	false	true	math.nextafter_f32(x: float, y: float): float
+math.pi	true	true	false	false	math.pi(): float
 math.pow	true	true	false	false	math.pow(x: float, y: float): float
 math.pow_f32	true	true	false	false	math.pow_f32(x: float, y: float): float
+math.round	true	true	false	false	math.round(x: float): float
 math.round_even	true	true	false	false	math.round_even(x: float): float
 math.round_even_f32	true	true	false	true	math.round_even_f32(x: float): float
+math.sign	true	true	false	false	math.sign(x: float): float
 math.sin	true	true	false	false	math.sin(x: float): float
 math.sin_f32	true	true	false	false	math.sin_f32(x: float): float
 math.sinh	true	true	false	false	math.sinh(x: float): float
@@ -413,6 +516,9 @@ math.tan	true	true	false	false	math.tan(x: float): float
 math.tan_f32	true	true	false	false	math.tan_f32(x: float): float
 math.tanh	true	true	false	false	math.tanh(x: float): float
 math.tanh_f32	true	true	false	false	math.tanh_f32(x: float): float
+math.tau	true	true	false	false	math.tau(): float
+math.to_degrees	true	true	false	false	math.to_degrees(rad: float): float
+math.to_radians	true	true	false	false	math.to_radians(deg: float): float
 math.trunc	true	true	false	false	math.trunc(x: float): float
 math.trunc_f32	true	true	false	true	math.trunc_f32(x: float): float
 matmul	true	true	true	false	fn(a: float[M, K], b: float[K, N]): float[M, N]
@@ -430,8 +536,24 @@ meta.license	true	true	true	false	meta.license(): text
 meta.lock_sha256	true	true	true	false	meta.lock_sha256(): text
 meta.version	true	true	true	false	meta.version(): text
 min	true	true	true	true	fn(xs: T[]): T?
+mqtt.decode_publish	true	true	true	false	mqtt.decode_publish(frame_hex: text): record or ValidationError
+mqtt.encode_connect	true	true	true	false	mqtt.encode_connect(client_id: text, keep_alive: int): text or ValidationError
+mqtt.encode_publish	true	true	true	false	mqtt.encode_publish(topic: text, payload: text, qos: int): text or ValidationError
 ndimage.gaussian_filter	true	true	false	false	ndimage.gaussian_filter(image: float[][], sigma: float, mode: text): float[][]
 ndimage.label	true	true	false	false	ndimage.label(image: float[][], connectivity: int): record
+net.NetError	true	false	false	false	NetError
+net.dns_lookup	true	false	false	false	net.dns_lookup(host: text): text[] or NetError
+net.local_addr	true	false	false	false	net.local_addr(handle: int): text or NetError
+net.tcp_accept	true	false	false	false	net.tcp_accept(listener: int): int or NetError
+net.tcp_close	true	false	false	false	net.tcp_close(conn: int): void
+net.tcp_connect	true	false	false	false	net.tcp_connect(addr: text, timeout_ms?: int): int or NetError
+net.tcp_listen	true	false	false	false	net.tcp_listen(addr: text): int or NetError
+net.tcp_read	true	false	false	false	net.tcp_read(conn: int, max_bytes?: int): text or NetError
+net.tcp_write	true	false	false	false	net.tcp_write(conn: int, data: text): int or NetError
+net.udp_bind	true	false	false	false	net.udp_bind(addr: text): int or NetError
+net.udp_close	true	false	false	false	net.udp_close(sock: int): void
+net.udp_recv_from	true	false	false	false	net.udp_recv_from(sock: int, max_bytes?: int): { data: text, addr: text } or NetError
+net.udp_send_to	true	false	false	false	net.udp_send_to(sock: int, addr: text, data: text): int or NetError
 norm2_i8	true	true	true	false	fn(a: int[]): int
 now	true	true	false	false	fn(): int
 now_ms	true	true	false	false	fn(): int
@@ -448,9 +570,38 @@ optimize.curve_fit	true	true	false	false	optimize.curve_fit(model: fn(float, flo
 optimize.least_squares	true	true	false	false	optimize.least_squares(f: fn(float[]): float[], start: float[], tolerance: float, limit: int): record
 optimize.minimize	true	true	false	false	optimize.minimize(f: fn(float[]): float, gradient: fn(float[]): float[], start: float[], lower: float[], upper: float[], tolerance: float, limit: int): record
 optimize.root	true	true	false	false	optimize.root(f: fn(float[]): float[], start: float[], tolerance: float, limit: int): record
+os.arch	true	false	false	false	os.arch(): text
 os.args	true	false	false	false	os.args(): text[]
+os.chdir	true	false	false	false	os.chdir(dir: text): void or IoError
+os.cpu_count	true	false	false	false	os.cpu_count(): int
+os.cwd	true	false	false	false	os.cwd(): text or IoError
 os.env	true	false	false	false	os.env(key: text): text?
+os.env_all	true	false	false	false	os.env_all(): record
+os.exit	true	false	false	false	os.exit(code: int): void
+os.gid	true	false	false	false	os.gid(): int
+os.hostname	true	false	false	false	os.hostname(): text
+os.pid	true	false	false	false	os.pid(): int
+os.platform	true	false	false	false	os.platform(): text
+os.ppid	true	false	false	false	os.ppid(): int
 os.run	true	false	false	false	os.run(cmd: text, args?: text[]): { exit: int, stdout: text }
+os.run_opts	true	false	false	false	os.run_opts(cmd: text, args: text[], opts: record): { exit: int, stdout: text, stderr: text }
+os.set_env	true	false	false	false	os.set_env(key: text, val: text): void
+os.stderr_write	true	false	false	false	os.stderr_write(s: text): void
+os.stdin_read_all	true	false	false	false	os.stdin_read_all(): text
+os.stdout_write	true	false	false	false	os.stdout_write(s: text): void
+os.uid	true	false	false	false	os.uid(): int
+os.unset_env	true	false	false	false	os.unset_env(key: text): void
+path.basename	true	true	true	false	path.basename(p: text): text
+path.dirname	true	true	true	false	path.dirname(p: text): text
+path.ext	true	true	true	false	path.ext(p: text): text
+path.is_abs	true	true	true	false	path.is_abs(p: text): bool
+path.join	true	true	true	false	path.join(a: text, b: text): text
+path.normalize	true	true	true	false	path.normalize(p: text): text
+path.relative	true	true	true	false	path.relative(base: text, target: text): text
+path.sep	true	true	true	false	path.sep(): text
+path.split	true	true	true	false	path.split(p: text): text[]
+path.stem	true	true	true	false	path.stem(p: text): text
+path.with_ext	true	true	true	false	path.with_ext(p: text, ext: text): text
 plot.axes	true	true	false	false	plot.axes(scene: record, index: int): record
 plot.axis	true	true	false	false	plot.axis(scene: record, mode: text): record
 plot.bar	true	true	false	false	plot.bar(scene: record, x: float[], y: float[], name: text, color: text): record
@@ -486,6 +637,19 @@ pool.capacity	true	true	true	false	pool.capacity(p: record): int
 pool.len	true	true	true	false	pool.len(p: record): int
 pool.new	true	true	true	false	pool.new(capacity: int): record
 pool.release	true	true	true	false	pool.release(p: record, item: any): record
+pqc.mldsa65_keygen	true	true	true	false	pqc.mldsa65_keygen(seed_hex: text): record or ValidationError
+pqc.mldsa65_sign	true	true	true	false	pqc.mldsa65_sign(sk_hex: text, msg: text): text or ValidationError
+pqc.mldsa65_verify	true	true	true	false	pqc.mldsa65_verify(pk_hex: text, msg: text, sig_hex: text): bool or ValidationError
+pqc.mlkem768_decaps	true	true	true	false	pqc.mlkem768_decaps(dk_hex: text, ct_hex: text): text or ValidationError
+pqc.mlkem768_encaps	true	true	true	false	pqc.mlkem768_encaps(ek_hex: text, m_hex: text): record or ValidationError
+pqc.mlkem768_keygen	true	true	true	false	pqc.mlkem768_keygen(d_hex: text, z_hex: text): record or ValidationError
+pqc.sha3_256	true	true	true	false	pqc.sha3_256(hex: text): text or ValidationError
+pqc.sha3_512	true	true	true	false	pqc.sha3_512(hex: text): text or ValidationError
+pqc.shake128	true	true	true	false	pqc.shake128(hex: text, out_len: int): text or ValidationError
+pqc.shake256	true	true	true	false	pqc.shake256(hex: text, out_len: int): text or ValidationError
+pqc.slh_dsa_keygen	true	true	true	false	pqc.slh_dsa_keygen(sk_seed_hex: text, sk_prf_hex: text, pk_seed_hex: text): record or ValidationError
+pqc.slh_dsa_sign	true	true	true	false	pqc.slh_dsa_sign(sk_hex: text, msg: text): text or ValidationError
+pqc.slh_dsa_verify	true	true	true	false	pqc.slh_dsa_verify(pk_hex: text, msg: text, sig_hex: text): bool or ValidationError
 print	true	true	true	false	fn(...args: any): void
 probe.bytes	true	true	true	false	probe.bytes(): int
 probe.steps	true	true	true	false	probe.steps(): int
@@ -495,6 +659,12 @@ queue.len	true	true	true	false	queue.len(r: Ring<T>): int
 queue.pop	true	true	true	false	queue.pop(mut r: Ring<T>): T?
 queue.push	true	true	true	false	queue.push(mut r: Ring<T>, val: T): void
 queue.ring	true	true	true	false	queue.ring(cap: int): Ring<T>
+quic.decode_varint	true	true	true	false	quic.decode_varint(hex: text): record or ValidationError
+quic.encode_initial_header	true	true	true	false	quic.encode_initial_header(version: int, dcid_hex: text, scid_hex: text): text or ValidationError
+quic.encode_varint	true	true	true	false	quic.encode_varint(n: int): text or ValidationError
+ram.align_up	true	true	true	false	ram.align_up(size: int, align: int): int or ValidationError
+ram.dma_checksum	true	true	true	false	ram.dma_checksum(payload_hex: text): int or ValidationError
+ram.pool_layout	true	true	true	false	ram.pool_layout(block_size: int, count: int, align: int): record or ValidationError
 range	true	true	true	false	fn(start: int, end: int): int[]
 read	true	true	false	false	fn(path: text): Data or IoError
 read_chunks	true	true	false	false	fn(path: text, chunk_bytes: int): stream<text> or IoError
@@ -508,6 +678,14 @@ regex.search_file	true	true	false	false	regex.search_file(pattern: text, path: t
 regex.search_files	true	true	false	false	regex.search_files(pattern: text, paths: text[], opts: record): record
 regex.split	true	true	false	false	regex.split(pattern: text, text: text): text[]
 round	true	true	true	true	fn(x: float): int
+rpc.decode_frame	true	true	true	false	rpc.decode_frame(frame_hex: text): record or ValidationError
+rpc.encode_frame	true	true	true	false	rpc.encode_frame(req_id: int, method: text, traceparent: text, payload_hex: text): text or ValidationError
+rpc.new_traceparent	true	true	true	false	rpc.new_traceparent(trace_id_hex: text, span_id_hex: text): text or ValidationError
+rpc.validate_traceparent	true	true	true	false	rpc.validate_traceparent(tp: text): bool
+sdio.block_crc16	true	true	true	false	sdio.block_crc16(block_hex: text): int or ValidationError
+sdio.crc7	true	true	true	false	sdio.crc7(frame_hex: text): int or ValidationError
+sdio.decode_cmd	true	true	true	false	sdio.decode_cmd(frame_hex: text): record or ValidationError
+sdio.encode_cmd	true	true	true	false	sdio.encode_cmd(cmd_index: int, arg: int): text or ValidationError
 search.binary	true	true	true	false	search.binary(xs: int[] | float[] | text[], target: int | float | text): int
 search.btree	true	true	true	false	search.btree(tree: int[], target: int): int
 search.btree_build	true	true	true	false	search.btree_build(xs: int[]): int[]
@@ -615,7 +793,18 @@ time.utc_now_ms	true	true	true	false	time.utc_now_ms(): int
 time.utc_now_ns	true	true	true	false	time.utc_now_ns(): int
 time.year	true	true	true	false	time.year(ms: int): int
 time.zoned	true	true	true	false	time.zoned(ms: int, zone: text): ZonedDateTime or ValidationError
+ui.ansi_style	true	true	true	false	ui.ansi_style(text: text, style: text): text
+ui.strip_ansi	true	true	true	false	ui.strip_ansi(text: text): text
+ui.tokens_css_vars	true	true	true	false	ui.tokens_css_vars(tokens: record): text
+ui.tokens_load	true	true	true	false	ui.tokens_load(raw_json: text): record or ValidationError
+ui.tokens_resolve	true	true	true	false	ui.tokens_resolve(tokens: record, path: text): any
 upper	true	true	true	false	fn(s: text): text
+usb.crc16	true	true	true	false	usb.crc16(payload_hex: text): int or ValidationError
+usb.crc5	true	true	true	false	usb.crc5(value: int): int or ValidationError
+usb.decode_setup	true	true	true	false	usb.decode_setup(frame_hex: text): record or ValidationError
+usb.encode_setup	true	true	true	false	usb.encode_setup(bm_request_type: int, b_request: int, w_value: int, w_index: int, w_length: int): text or ValidationError
+wifi.validate_ssid	true	true	true	false	wifi.validate_ssid(ssid: text): bool
+wifi.wpa2_pmk_hex	true	true	true	false	wifi.wpa2_pmk_hex(passphrase: text, ssid: text): text or ValidationError
 write	true	true	false	false	fn(path: text, content: text | text[], mode?: text): void or IoError
 write_csv	true	true	false	false	fn(rows: T[] | stream<T>, path: text): void or IoError
 write_json	true	true	false	false	fn(value: T | T[] | stream<T>, path: text): void or IoError

@@ -1,4 +1,8 @@
+#if defined(__GNUC__) || defined(__clang__)
+static PRPL_TLS uint64_t prpl_socket_read_ns __attribute__((unused));
+#else
 static PRPL_TLS uint64_t prpl_socket_read_ns;
+#endif
 
 #if defined(__has_feature)
 #if __has_feature(thread_sanitizer) || __has_feature(memory_sanitizer)
@@ -10,6 +14,7 @@ static PRPL_TLS uint64_t prpl_socket_read_ns;
     !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__SANITIZE_THREAD__) &&       \
     !defined(__SANITIZE_MEMORY__) && !defined(PRPL_SANITIZED_CONTEXT)
 #define PRPL_ASYNC_FIBERS 1
+#include <poll.h>
 #ifdef __linux__
 #define PRPL_REACTOR_EPOLL 1
 #define PRPL_REACTOR_KQUEUE 0
@@ -82,17 +87,19 @@ typedef struct prpl_reactor prpl_reactor;
 
 // Request arenas may finish in a different order than they were created.
 typedef struct {
+#ifdef PRPL_HAS_ARENA_SCOPE
     prpl_storage storage;
+    prpl_scope *scope;
+    unsigned depth, read_depth;
+    bool conflict;
+#endif
 #ifdef PRPL_PACKAGE_COUNT
     size_t package;
 #endif
     prpl_unwind_frame_t *unwind;
-    prpl_scope *scope;
     prpl_mem_budget_t *mem;
     size_t call_depth;
-    unsigned depth, read_depth;
     atomic_uint *readers;
-    bool conflict;
     int span_depth;
     prpl_trace_context trace;
     uint64_t socket_read_ns;
@@ -103,18 +110,20 @@ typedef struct {
 } prpl_fiber_locals;
 
 static void prpl_fiber_save(prpl_fiber_locals *state) {
+#ifdef PRPL_HAS_ARENA_SCOPE
     state->storage = prpl_storage_take();
+    state->depth = prpl_depth;
+    state->scope = prpl_current_scope;
+    state->read_depth = prpl_read_depth;
+    state->conflict = prpl_read_conflict;
+#endif
 #ifdef PRPL_PACKAGE_COUNT
     state->package = prpl_package_id;
 #endif
-    state->depth = prpl_depth;
     state->call_depth = g_prpl_call_depth;
     state->unwind = g_prpl_unwind;
-    state->scope = prpl_current_scope;
     state->mem = g_prpl_mem;
-    state->read_depth = prpl_read_depth;
     state->readers = prpl_request_readers;
-    state->conflict = prpl_read_conflict;
     state->span_depth = g_prpl_otel_depth;
     state->trace = prpl_request_trace;
     state->socket_read_ns = prpl_socket_read_ns;
@@ -126,20 +135,22 @@ static void prpl_fiber_save(prpl_fiber_locals *state) {
 }
 
 static void prpl_fiber_restore(const prpl_fiber_locals *state) {
+#ifdef PRPL_HAS_ARENA_SCOPE
     prpl_storage_restore(state->storage);
-#ifdef PRPL_PACKAGE_COUNT
-    prpl_package_id = state->package;
-#endif
     g_prpl_live_bytes = state->storage.mark.live;
     prpl_owned_bytes = state->storage.mark.owned;
     prpl_depth = state->depth;
+    prpl_current_scope = state->scope;
+    prpl_read_depth = state->read_depth;
+    prpl_read_conflict = state->conflict;
+#endif
+#ifdef PRPL_PACKAGE_COUNT
+    prpl_package_id = state->package;
+#endif
     g_prpl_call_depth = state->call_depth;
     g_prpl_unwind = state->unwind;
-    prpl_current_scope = state->scope;
     g_prpl_mem = state->mem;
-    prpl_read_depth = state->read_depth;
     prpl_request_readers = state->readers;
-    prpl_read_conflict = state->conflict;
     g_prpl_otel_depth = state->span_depth;
     prpl_request_trace = state->trace;
     prpl_socket_read_ns = state->socket_read_ns;
@@ -319,7 +330,11 @@ static bool prpl_reactor_spawn(prpl_reactor *r, void (*entry)(void *), void *arg
         f->fd_ready = 0;
         f->wake_ns = 0;
         f->asan_fake = NULL;
+#ifdef PRPL_HAS_ARENA_SCOPE
         f->locals = (prpl_fiber_locals){.mem = g_prpl_mem, .depth = prpl_depth};
+#else
+        f->locals = (prpl_fiber_locals){.mem = g_prpl_mem};
+#endif
         f->held_rdlock = NULL;
         f->holding_wrlock = false;
         prpl_fiber_init_ctx(f);
@@ -471,6 +486,75 @@ static void prpl_reactor_destroy(prpl_reactor *r) {
             r->slots[i].stack = NULL;
         }
     }
+}
+
+static _Thread_local prpl_reactor g_prpl_top_reactor;
+static _Thread_local bool g_prpl_top_reactor_init = false;
+
+static void prpl_top_reactor_cleanup(void) {
+    if (!g_prpl_top_reactor_init)
+        return;
+    prpl_reactor_destroy(&g_prpl_top_reactor);
+    if (g_prpl_top_reactor.epfd >= 0) {
+        close(g_prpl_top_reactor.epfd);
+        g_prpl_top_reactor.epfd = -1;
+    }
+    if (g_prpl_reactor == &g_prpl_top_reactor)
+        g_prpl_reactor = NULL;
+    g_prpl_top_reactor_init = false;
+}
+
+/* Ensure a thread-local async reactor exists for any PRPL program (not only http.serve). */
+static prpl_reactor *prpl_reactor_ensure(void) {
+    if (g_prpl_reactor)
+        return g_prpl_reactor;
+    if (!g_prpl_top_reactor_init) {
+        memset(&g_prpl_top_reactor, 0, sizeof(g_prpl_top_reactor));
+#if PRPL_REACTOR_EPOLL
+        g_prpl_top_reactor.epfd = epoll_create1(EPOLL_CLOEXEC);
+#elif PRPL_REACTOR_KQUEUE
+        g_prpl_top_reactor.epfd = kqueue();
+#else
+        g_prpl_top_reactor.epfd = -1;
+#endif
+        g_prpl_top_reactor_init = true;
+        g_prpl_async_sleep_hook = prpl_async_yield_timer;
+        (void)atexit(prpl_top_reactor_cleanup);
+    }
+    g_prpl_reactor = &g_prpl_top_reactor;
+    return g_prpl_reactor;
+}
+
+/* Pump timers and armed fds until all spawned fibers in the top-level reactor complete. */
+static void prpl_reactor_run_until_idle(prpl_reactor *r) {
+    if (!r)
+        return;
+    while (r->active > 0) {
+        int wait_ms = prpl_reactor_tick(r);
+        if (r->active == 0)
+            break;
+#if PRPL_REACTOR_EPOLL
+        struct epoll_event evs[32];
+        int n = epoll_wait(r->epfd, evs, 32, wait_ms);
+        for (int i = 0; i < n; ++i) {
+            if (evs[i].data.u64 & PRPL_FIBER_TAG)
+                prpl_reactor_wake_fd(r, (size_t)(evs[i].data.u64 & ~PRPL_FIBER_TAG));
+        }
+#elif PRPL_REACTOR_KQUEUE
+        struct kevent evs[32];
+        struct timespec ts = {.tv_sec = wait_ms / 1000, .tv_nsec = (wait_ms % 1000) * 1000000L};
+        int n = kevent(r->epfd, NULL, 0, evs, 32, &ts);
+        for (int i = 0; i < n; ++i) {
+            uintptr_t tag = (uintptr_t)evs[i].udata;
+            if (tag & PRPL_FIBER_TAG)
+                prpl_reactor_wake_fd(r, (size_t)(tag & ~PRPL_FIBER_TAG));
+        }
+#else
+        struct timespec ts = {.tv_sec = wait_ms / 1000, .tv_nsec = (wait_ms % 1000) * 1000000L};
+        (void)nanosleep(&ts, NULL);
+#endif
+    }
+    prpl_reactor_release_idle(r);
 }
 #else
 #define PRPL_ASYNC_FIBERS 0

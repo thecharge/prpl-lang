@@ -16,12 +16,15 @@ pub mod polyhedral;
 pub mod regions;
 pub mod storage_reuse;
 pub mod stream_fusion;
+pub mod value_facts;
 
 pub use cost_model::{
-    SpecializationPlan, TargetCostModel, TargetKind, WorkloadShape, select_specialization,
+    BudgetDiagnostic, DictColumnPlan, RestartableBlockPlan, SpecializationPlan, TargetCostModel,
+    TargetKind, WorkloadShape, analyze_restartable_block, check_static_budget,
+    plan_dictionary_column, select_specialization,
 };
 pub use egraph::{EClassId, EGraph, ENode, saturate_int_expr};
-pub use facts::{EffectClass, FnFacts, ModuleFacts, classify_builtin};
+pub use facts::{EffectClass, FnFacts, ModuleFacts, classify_builtin, classify_builtin_explicit};
 pub use passes::{PassReport, run_egraph_pass, run_licm, run_pure_cse};
 pub use pco::{
     OptCertificate, OptEvidence, OptKind, PcoLedger, certify_loop_rewind, certify_module,
@@ -31,6 +34,10 @@ pub use polyhedral::{L1_TILE_SIZE, PolyhedralReport, optimize_polyhedral_fn};
 pub use regions::{LoopRegionPlan, RewindKind, analyze_loop_region};
 pub use storage_reuse::{lower_storage_reuse, proved_unique_buffers};
 pub use stream_fusion::lower_pure_stream_fusion;
+pub use value_facts::{
+    FunctionValueFacts, IntRange, OwnershipKind, RANGE_WIDENING_THRESHOLD, ValueFacts,
+    compute_value_facts,
+};
 
 use prpl_check::WaitKind;
 use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt, pir_verify};

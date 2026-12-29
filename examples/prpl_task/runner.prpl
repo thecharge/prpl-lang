@@ -367,7 +367,9 @@ fn run_task_deps(rt: record, task: TaskSpec, vars: any, dir: text): record {
     }
     if can_parallel_deps(rt.doc, task.deps, rt.opts) {
         let names = for d in task.deps { yield d.task }
-        return run_parallel_wave(names, rt.opts, rt.parent)
+        let pr = run_parallel_wave(names, rt.opts, rt.parent)
+        flush_ui_dashboard(rt.state, rt.opts, rt.parent.id, rt.parent.folder)
+        return pr
     }
     for d in task.deps {
         let dr = run_expanded_dep(rt, task, d, vars, dir)
@@ -545,7 +547,7 @@ fn execute_task(doc: Taskfile, name: text, cli_vars: any, opts: CliOptions, stat
     end_task_step(step, result.status, result.exit, result.meta)
     let resolved = resolve_task_name(doc.tasks, name)
     let method: text = resolved != null? doc.tasks[resolved].method: `none`
-    ui_mark_outcome(state, opts, parent.id, result, method)
+    ui_mark_outcome(state, opts, parent, result, method)
     return result
 }
 
@@ -581,7 +583,7 @@ fn run_task_guarded(rt: record, resolved: text, task: TaskSpec, vars: any, info:
     if pre_err.len > 0 {
         return make_outcome(resolved, `FAIL`, 1, div(time.monotonic_ns() - info.t0, 1000000), pre_err, empty_logs(), empty_task_meta(`failed`, `precondition_failed`))
     }
-    ui_mark_running(rt.state, rt.opts, rt.parent.id, resolved, task.method)
+    ui_mark_running(rt.state, rt.opts, rt.parent, resolved, task.method)
     let dep_r = run_task_deps(rt, task, vars, dir)
     if dep_r.exit != 0 {
         return make_outcome(resolved, `FAIL`, dep_r.exit, div(time.monotonic_ns() - info.t0, 1000000), dep_r.out, empty_logs(), empty_task_meta(`failed`, `dep_failed`))

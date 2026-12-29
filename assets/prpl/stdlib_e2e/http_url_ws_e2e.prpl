@@ -1,0 +1,40 @@
+use `std/http`
+
+fn main() {
+    let u = http.url_parse(`https://alice:pw@[::1]:8443/api/v1?q=hello+world&n=42#sec`) or exit `url_parse failed`
+    print(`scheme`, u.scheme)
+    print(`user`, u.username, u.password)
+    print(`host`, u.host, u.port)
+    print(`path`, u.path)
+    print(`query`, u.query)
+    print(`frag`, u.fragment)
+    print(`fmt`, http.url_format(u))
+
+    let res = http.url_resolve(`https://example.com/a/b/c`, `../d/e?k=v#top`) or exit `url_resolve failed`
+    print(`resolved`, res)
+
+    let qp = http.query_parse(`?a=1&b=hello+world&c=x%2Fy`)
+    print(`qp`, qp.a, qp.b, qp.c)
+    let qs = http.query_stringify({ k: `hello world` })
+    print(`qs`, qs)
+
+    let ck = http.parse_cookies(`session=abc123; theme=dark`)
+    print(`cookies`, ck.session, ck.theme)
+    let sc = http.set_cookie(`sid`, `xyz`, { path: `/`, max_age: 3600, http_only: true, secure: true, same_site: `Strict` })
+    print(`set_cookie`, sc)
+
+    let cors = http.cors_headers({ origin: `https://prpl.sndv.xyz`, credentials: true })
+    print(`cors_origin`, cors.get(`Access-Control-Allow-Origin`))
+    print(`cors_creds`, cors.get(`Access-Control-Allow-Credentials`))
+
+    let acc = http.ws_accept_key(`dGhlIHNhbXBsZSBub25jZQ==`)
+    print(`ws_accept`, acc)
+
+    let f_plain = http.ws_frame_encode(1, `hello ws`, false)
+    let d_plain = http.ws_frame_decode(f_plain) or exit `ws decode plain failed`
+    print(`ws_plain`, d_plain.fin, d_plain.opcode, d_plain.masked, d_plain.payload, d_plain.consumed)
+
+    let f_mask = http.ws_frame_encode(1, `masked payload`, true)
+    let d_mask = http.ws_frame_decode(f_mask) or exit `ws decode mask failed`
+    print(`ws_mask`, d_mask.fin, d_mask.opcode, d_mask.masked, d_mask.payload, d_mask.consumed)
+}

@@ -1,0 +1,29 @@
+// Pure integer Rule 110 kernel (64-cell bit-parallel, 32 generations) for wasm-lite & MCU.
+
+fn rule110_step(tape: int): int {
+    let left = tape >>> 1
+    let right = tape << 1
+    return (tape | right) & ~(left & tape & right)
+}
+
+@allow_mutation(`bounded WCET loop`)
+fn run_rule110(tape: int, steps: int): int {
+    let mut cur = tape
+    for i in 0..steps {
+        cur = rule110_step(cur)
+    }
+    return cur
+}
+
+@allow_mutation(`bounded WCET popcount`)
+fn popcount(x: int): int {
+    let mut acc = 0
+    for b in 0..64 {
+        acc = acc + ((x >>> b) & 1)
+    }
+    return acc
+}
+
+let final_mask = run_rule110(1, 32)
+let ones = popcount(final_mask)
+print(`rule110_lite_mask={final_mask} popcount={ones}`)

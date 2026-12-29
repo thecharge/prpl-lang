@@ -969,6 +969,13 @@ pre code {
   font-size: 0.76rem;
 }
 .site-footer a { color: var(--c-accent); }
+.site-disclaimer {
+  margin: 0.65rem 0 0;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--c-dim);
+}
 
 @media (max-width: 1120px) {
   .docs-shell { grid-template-columns: 248px minmax(0, 1fr); }
@@ -1311,6 +1318,47 @@ main img, main canvas, main svg { max-width: 100%; }
 .ds-proof-card { padding: 0.85rem 1rem; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius-sm); min-width: 0; }
 .ds-proof-card p { margin: 0.35rem 0 0; font-size: 0.86rem; color: var(--c-muted); }
 .ds-proof-badge { display: inline-block; padding: 0.12rem 0.45rem; margin-right: 0.45rem; background: var(--c-accent-tint); color: var(--c-accent); border: 1px solid var(--c-accent); border-radius: var(--radius-xs); font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; }
+
+/* Copy-to-clipboard controls for all code blocks */
+.hero-cross, .hero-agent { margin-top: 0.85rem; }
+.hero-cross pre, .hero-agent pre {
+  margin: 0.35rem 0 0;
+  padding: 0.65rem 0.9rem;
+  background: var(--c-paper);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  color: var(--c-ink);
+  overflow-x: auto;
+}
+.hero-cross pre code, .hero-agent pre code { color: inherit; }
+.pre-copy-wrap { position: relative; }
+.pre-copy-wrap > pre { padding-right: 4.5rem; }
+.copy-code-btn {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0.3rem 0.55rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--c-line);
+  background: var(--c-surface);
+  color: var(--c-muted);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out-soft), color var(--duration-fast) var(--ease-out-soft), background var(--duration-fast) var(--ease-out-soft);
+}
+.pre-copy-wrap > .copy-code-btn { position: absolute; top: 0.45rem; right: 0.5rem; z-index: 2; }
+.code-bar > .copy-code-btn { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.copy-code-btn:hover, .copy-code-btn:focus-visible {
+  border-color: var(--c-accent);
+  color: var(--c-ink);
+  background: var(--c-raised);
+  outline: none;
+}
+.copy-code-btn.copied {
+  border-color: var(--c-sage);
+  color: var(--c-sage);
+}
 .prpl-lesson {
   background: var(--c-panel);
   border: 1px solid var(--c-line);

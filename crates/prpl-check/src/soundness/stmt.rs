@@ -419,7 +419,20 @@ impl<'a> SoundnessCtx<'a> {
                 let item = self.infer_expr(value, env, scope);
                 scope.record_yield(item);
             }
-            Stmt::Expr { expr, .. } | Stmt::Defer { expr, .. } => {
+            Stmt::Expr { expr, line } => {
+                let before = self.diags.len();
+                let value = self.infer_expr(expr, env, scope);
+                if self.diags.len() == before
+                    && matches!(&value, SoundTy::Result(_, err) if err != "MemoryError")
+                {
+                    self.diags
+                        .push(prpl_diag::soundness::unhandled_fallible_value(
+                            self.file, *line,
+                        ));
+                }
+                scope.forward_yields(expr, value);
+            }
+            Stmt::Defer { expr, .. } => {
                 let value = self.infer_expr(expr, env, scope);
                 scope.forward_yields(expr, value);
             }
@@ -427,23 +440,22 @@ impl<'a> SoundnessCtx<'a> {
                 value: Some(v),
                 line,
             } => self.check_return_stmt(v, *line, env, scope),
-            Stmt::Return { value: None, .. } if scope.returns.is_some() => {
-                if let Some(output) = scope.returns {
-                    output.observe(SoundTy::Void);
-                }
-            }
-            Stmt::Return { value: None, line }
-                if matches!(self.current_ret, Some((SoundTy::Bool, _))) =>
-            {
-                self.diags
-                    .push(prpl_diag::statements::return_type(self.file, *line));
-            }
+            Stmt::Return { value: None, line } => self.check_void_return(*line, scope),
             Stmt::Exit {
                 message: Some(v), ..
             } => {
                 let _ = self.infer_expr(v, env, scope);
             }
             _ => {}
+        }
+    }
+
+    fn check_void_return(&mut self, line: usize, scope: EvalScope<'_>) {
+        if let Some(output) = scope.returns {
+            output.observe(SoundTy::Void);
+        } else if matches!(self.current_ret, Some((SoundTy::Bool, _))) {
+            self.diags
+                .push(prpl_diag::statements::return_type(self.file, line));
         }
     }
 
@@ -957,38 +969,4 @@ fn refine_merged(
     }
 }
 
-fn explicit_field<'a>(expr: &'a Expr, key: &str) -> Option<&'a Expr> {
-    use prpl_syntax::ast::RecordFieldInit;
-    let Expr::Record { fields, .. } = expr else {
-        return None;
-    };
-    for field in fields.iter().rev() {
-        match field {
-            RecordFieldInit::Field { name, value } if name == key => return Some(value),
-            RecordFieldInit::Spread(_) => break,
-            RecordFieldInit::Field { .. } => {}
-        }
-    }
-    None
-}
-
-fn refine_guarded_fields(actual: &mut SoundTy, guards: &prpl_syntax::record_ranges::FieldGuards) {
-    use prpl_syntax::record_ranges::FieldCheck;
-    let SoundTy::Record { fields, .. } = actual else {
-        return;
-    };
-    for guard in guards.values() {
-        let Some(field) = fields.get_mut(&guard.name) else {
-            continue;
-        };
-        match &guard.check {
-            FieldCheck::Record(children) => refine_guarded_fields(field, children),
-            FieldCheck::Integer(limits) if matches!(field, SoundTy::Int(..)) => {
-                if let Some((lo, hi)) = prpl_syntax::aliases::integer_endpoints(limits) {
-                    *field = SoundTy::Int(Some(lo), Some(hi));
-                }
-            }
-            FieldCheck::Integer(_) => {}
-        }
-    }
-}
+use super::record_params::{explicit_field, refine_guarded_fields};

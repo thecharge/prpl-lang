@@ -1,0 +1,197 @@
+// Comprehensive @unit, @integration, and @e2e test suite for prpl-lsd (VM & C11 parity).
+use `std/mem`
+use `std/os`
+use `std/text`
+
+fn mk_entry(name: text, kind: EntryKind, mode: int, size: int, mtime: int): FileEntry {
+    return {
+        name: name, path: name, kind: kind, mode: mode, size: size, links: 1,
+        user: `alice`, group: `staff`, uid: 1000, gid: 1000, mtime_sec: mtime,
+        inode: 42, allocated: 4096, target: ``, broken: false, links_dir: false,
+        git_index: 1, git_worktree: 1, failed: false,
+    }
+}
+
+@unit
+test `CLI parser handles combined short flags, long options, and conflicts` {
+    let ok = mem.limit(32<MB>) {
+        let r = parse_cli([`-laSr`, `--depth`, `3`, `--size=si`, `--size-separator`, `en`, `--group-dirs=first`, `--icon-theme`, `unicode`, `--blocks`, `permission,size,name`, `src`])
+        assert(r.ok, `valid flags parse cleanly`)
+        let c = r.config
+        assert(c.long_fmt && c.show_all && c.reverse, `combined -laSr decoded`)
+        assert(c.sort_by is SortBy.Size, `-S sets Size sort`)
+        assert(c.depth == 3, `--depth 3 decoded`)
+        assert(c.size_mode is SizeMode.Si && c.size_sep_en, `--size=si and --size-separator en`)
+        assert(c.group_dirs is GroupDirs.First, `--group-dirs=first`)
+        assert(c.icon_theme is IconTheme.Unicode, `--icon-theme unicode`)
+        assert(c.blocks.len == 3 && c.paths.len == 1 && c.paths[0] == `src`, `blocks and paths decoded`)
+
+        let bad = parse_cli([`-R`, `--tree`])
+        assert(bad.ok, `syntax parses before conflict check`)
+        let res = resolve_config(bad.config, false, 80, false)
+        assert(!res.ok, `-R conflicts with --tree`)
+
+        let inv = parse_cli([`--sort`, `bogus`])
+        assert(!inv.ok, `invalid sort value rejected`)
+        return true
+    } or exit `mem`
+    assert(ok, `unit CLI parser`)
+}
+
+@unit
+test `CLI classic preset, NO_COLOR, JSON, and action flags resolve accurately` {
+    let ok = mem.limit(32<MB>) {
+        let r1 = parse_cli([`--classic`, `-l`])
+        let c1 = resolve_config(r1.config, true, 120, false).config
+        assert(c1.color is ColorMode.Never && c1.icon is IconMode.Never, `classic disables color and icon`)
+        assert(c1.size_mode is SizeMode.Bytes && c1.arrow == `->`, `classic uses bytes and -> arrow`)
+
+        let r2 = parse_cli([`--color`, `always`, `--json`])
+        let c2 = resolve_config(r2.config, true, 120, false).config
+        assert((c2.layout is LayoutMode.Json) && (c2.color is ColorMode.Never), `json disables ANSI color`)
+
+        let r3 = parse_cli([`--color`, `always`])
+        let c3 = resolve_config(r3.config, true, 120, true).config
+        assert(c3.color is ColorMode.Never, `NO_COLOR suppresses ANSI color`)
+
+        let h = parse_cli([`--help`])
+        assert(h.config.action is CliAction.Help, `--help sets Help action`)
+        let v = parse_cli([`-V`])
+        assert(v.config.action is CliAction.Version, `-V sets Version action`)
+        let g = parse_cli([`--generate-config`])
+        assert(g.config.action is CliAction.GenerateConfig, `--generate-config sets GenerateConfig`)
+        return true
+    } or exit `mem`
+    assert(ok, `unit CLI presets`)
+}
+
+@unit
+test `sorting handles name, size, time, extension, version, reverse, and group-dirs` {
+    let ok = mem.limit(32<MB>) {
+        let items = [
+            mk_entry(`file10.rs`, EntryKind.File, 420, 500, 100),
+            mk_entry(`file2.md`, EntryKind.File, 420, 2000, 300),
+            mk_entry(`Alpha.txt`, EntryKind.File, 420, 100, 200),
+            mk_entry(`subdir`, EntryKind.Dir, 493, 4096, 50),
+        ]
+        let by_name = sort_entries(items, default_config())
+        assert(by_name[0].name == `Alpha.txt` && by_name[3].name == `subdir`, `case-folded name sort`)
+
+        let by_size = sort_entries(items, { ...default_config(), sort_by: SortBy.Size })
+        assert(by_size[0].name == `subdir` && by_size[1].name == `file2.md`, `size sort descending`)
+
+        let by_time = sort_entries(items, { ...default_config(), sort_by: SortBy.Time })
+        assert(by_time[0].name == `file2.md` && by_time[3].name == `subdir`, `time sort descending`)
+
+        let by_ver = sort_entries([items[0], items[1]], { ...default_config(), sort_by: SortBy.Version })
+        assert(by_ver[0].name == `file2.md` && by_ver[1].name == `file10.rs`, `natural version sort 2 < 10`)
+
+        let by_ext = sort_entries(items, { ...default_config(), sort_by: SortBy.Extension })
+        assert(by_ext[0].name == `subdir` && by_ext[1].name == `file2.md`, `extension sort`)
+
+        let dirs_first = sort_entries(items, { ...default_config(), group_dirs: GroupDirs.First })
+        assert(dirs_first[0].name == `subdir`, `group-dirs first puts directory at index 0`)
+
+        let rev = sort_entries(items, { ...default_config(), reverse: true })
+        assert(rev[0].name == `subdir` && rev[3].name == `Alpha.txt`, `reverse sort`)
+        return true
+    } or exit `mem`
+    assert(ok, `unit sorting`)
+}
+
+@unit
+test `size, permission, date, icon, escaping, and glob formatting match blsd` {
+    let ok = mem.limit(32<MB>) {
+        assert(format_size(512, SizeMode.Default, false, false) == `512 B`, `bytes default`)
+        assert(format_size(1536, SizeMode.Default, false, false) == `1.5 KB`, `KiB default`)
+        assert(format_size(1000000, SizeMode.Si, false, false) == `1.0 MB`, `SI 1000-base`)
+        assert(format_size(1048576, SizeMode.Iec, false, false) == `1.0 MiB`, `IEC MiB`)
+        assert(format_size(1234567, SizeMode.Bytes, true, false) == `1,234,567`, `comma thousands separator`)
+
+        let cfg = { ...default_config(), color: ColorMode.Never }
+        let theme = default_theme(``)
+        let f = mk_entry(`main.prpl`, EntryKind.File, 493, 100, 1700000000)
+        assert(format_permission(f, cfg, theme) == `.rwxr-xr-x`, `rwx permission formatting`)
+        assert(format_permission(f, { ...cfg, perm_mode: PermMode.Octal }, theme) == `.0755`, `octal permission formatting`)
+
+        assert(format_date_str(1700000000, 1700000005, `relative`) == `now`, `relative date now`)
+        assert(format_date_str(1700000000, 1700007200, `relative`) == `2 hours ago`, `relative date hours ago`)
+        assert(format_date_str(1700000000, 1750000000, `iso`) == `2023-11-14`, `ISO old date`)
+        assert(format_date_str(1700000000, 1700000100, `+%Y/%m/%d`) == `2023/11/14`, `custom +FORMAT date`)
+
+        assert(resolve_icon(f, IconTheme.Unicode) == `🏗️`, `unicode executable icon`)
+        assert(resolve_icon(mk_entry(`Cargo.toml`, EntryKind.File, 420, 10, 1), IconTheme.Fancy) == ``, `Cargo.toml Nerd Font icon`)
+        assert(escape_name(`hello world.txt`, false) == `'hello world.txt'`, `shell quoting for spaces`)
+        assert(escape_name(`a\nb`, true) == `a\\nb`, `control chars escaped even in literal mode`)
+
+        assert(glob_match(`*.prpl`, `main.prpl`), `wildcard glob match`)
+        assert(glob_match(`file[0-9].txt`, `file5.txt`), `char class glob match`)
+        assert(!glob_match(`*.rs`, `main.prpl`), `non-matching glob rejected`)
+        return true
+    } or exit `mem`
+    assert(ok, `unit formatting`)
+}
+
+@integration
+test `grid, long table, header, tree, and JSON renderers produce valid structured output` {
+    let ok = mem.limit(32<MB>) {
+        let items = [
+            mk_entry(`alpha.prpl`, EntryKind.File, 420, 1200, 1700000000),
+            mk_entry(`beta.rs`, EntryKind.File, 493, 2400, 1700003600),
+        ]
+        let theme = default_theme(``)
+        let long_cfg = resolve_config(parse_cli([`-l`, `--header`, `--color`, `never`, `--icon`, `never`]).config, false, 100, false).config
+        let long_lines = render_listing_lines(items, long_cfg, theme, 1700004000, 0)
+        assert(long_lines.len == 3, `header + 2 entry rows`)
+        assert(text.contains(long_lines[0], `Permissions`) && text.contains(long_lines[0], `Size`), `header labels present`)
+        assert(text.contains(long_lines[1], `.rw-r--r--`) && text.contains(long_lines[1], `alpha.prpl`), `long row 1 formatted`)
+        assert(text.contains(long_lines[2], `.rwxr-xr-x`) && text.contains(long_lines[2], `beta.rs`), `long row 2 formatted`)
+
+        let grid_cfg = resolve_config(parse_cli([`--grid`, `-w`, `80`, `--color`, `never`, `--icon`, `never`]).config, false, 80, false).config
+        let grid_lines = render_listing_lines(items, grid_cfg, theme, 1700004000, 0)
+        assert(grid_lines.len == 1 && text.contains(grid_lines[0], `alpha.prpl`) && text.contains(grid_lines[0], `beta.rs`), `grid packs 2 entries on 1 row`)
+
+        let json_cfg = resolve_config(parse_cli([`--json`]).config, false, 80, false).config
+        let jlines = render_listing_lines(items, json_cfg, theme, 1700004000, 0)
+        assert(jlines.len == 2 && text.contains(jlines[0], `"name":"alpha.prpl"`) && text.contains(jlines[0], `"type":"file"`), `JSON entries formatted cleanly`)
+        return true
+    } or exit `mem`
+    assert(ok, `integration renderers`)
+}
+
+@e2e
+test `end-to-end pipeline handles real directories, hidden files, symlinks, empty dirs, tree depth, and nonexistent paths` {
+    let ok = mem.limit(32<MB>) {
+        let tmp = os.run(`mktemp`, [`-d`])
+        assert(tmp.exit == 0, `mktemp succeeded`)
+        let root = text.trim(tmp.stdout)
+        let _ = os.run(`mkdir`, [`-p`, `{root}/empty_dir`, `{root}/sub/deep`])
+        let _ = os.run(`sh`, [`-c`, `printf 'hello' > '{root}/visible.prpl' && printf 'sec' > '{root}/.hidden' && printf 'deep' > '{root}/sub/deep/leaf.rs' && ln -s visible.prpl '{root}/link.prpl'`])
+
+        let r_def = run_lsd_pipeline([`-1`, `--color`, `never`, `--icon`, `never`, root], false, 80, false, ``)
+        assert(r_def.exit_code == 0, `default listing exits 0`)
+        assert(text.contains(r_def.output, `visible.prpl`) && !text.contains(r_def.output, `.hidden`), `default hides dotfiles`)
+
+        let r_all = run_lsd_pipeline([`-A`, `-1`, `--color`, `never`, `--icon`, `never`, root], false, 80, false, ``)
+        assert(text.contains(r_all.output, `.hidden`) && !text.contains(r_all.output, `\n..\n`), `-A shows dotfiles without ..`)
+
+        let r_long = run_lsd_pipeline([`-l`, `--color`, `never`, `--icon`, `never`, root], false, 80, false, ``)
+        assert(text.contains(r_long.output, `link.prpl ⇒ visible.prpl`), `-l renders symlink target with arrow`)
+
+        let r_tree1 = run_lsd_pipeline([`--tree`, `--depth`, `1`, `--color`, `never`, `--icon`, `never`, root], false, 80, false, ``)
+        assert(text.contains(r_tree1.output, `├──`) && !text.contains(r_tree1.output, `leaf.rs`), `--tree --depth 1 stops at level 1`)
+
+        let r_tree3 = run_lsd_pipeline([`--tree`, `--depth`, `3`, `--color`, `never`, `--icon`, `never`, root], false, 80, false, ``)
+        assert(text.contains(r_tree3.output, `leaf.rs`), `--tree --depth 3 descends to leaf`)
+
+        let r_empty = run_lsd_pipeline([`--color`, `never`, `--icon`, `never`, `{root}/empty_dir`], false, 80, false, ``)
+        assert(r_empty.exit_code == 0 && r_empty.output == ``, `empty dir exits 0 with empty output`)
+
+        let r_missing = run_lsd_pipeline([`{root}/does_not_exist_xyz`], false, 80, false, ``)
+        assert(r_missing.exit_code == 2 && text.contains(r_missing.err_msg, `No such file or directory`), `nonexistent path returns exit code 2`)
+
+        let _ = os.run(`rm`, [`-rf`, root])
+        return true
+    } or exit `mem`
+    assert(ok, `e2e pipeline`)
+}

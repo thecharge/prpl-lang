@@ -1,0 +1,25 @@
+[package]
+name = "prpl-lsd"
+version = "1.0.0-alpha.8.8"
+level = 3
+owner = "Radoslav Sandov"
+license = "MIT"
+description = "Full 1:1 parity port of blsd (Blood lsd) written in strict PRPL Level 3."
+
+[capabilities]
+env = true
+fs = "read"
+exec = true
+
+[memory]
+supported = ["tree", "slab"]
+preferred = "tree"
+zero_storage_safe = true
+spill_policy = "forbid"
+
+[spell]
+extra_words = [
+    "ansi", "argsort", "blsd", "cfg", "disp", "drun", "ext", "extractor", "ftime", "gid",
+    "iec", "indicator", "inode", "jlines", "lim", "lsd", "mtime", "nerd",
+    "oct", "oneline", "plur", "printf", "sgr", "shown", "sym", "tgt", "xattr",
+]

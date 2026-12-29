@@ -11,7 +11,7 @@ import { verifyBookJourneys } from "./book_journeys.mjs";
 const { server, baseUrl, browser } = await preview();
 
 async function checkWorkerRecovery(page) {
-  const [failure, recovery] = await page.evaluate(async () => {
+  const [failure, recovery, emptyMut] = await page.evaluate(async () => {
     const worker = new Worker("./prpl-worker.js", { type: "module" });
     const request = (data) => new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Worker response timed out")), 15000);
@@ -23,6 +23,7 @@ async function checkWorkerRecovery(page) {
       return [
         await request({ id: 1, kind: "lint" }),
         await request({ id: 2, kind: "vm", payload: { source: "print(42)" } }),
+        await request({ id: 3, kind: "tool", payload: { cmd: "mutate", source: "test `t` {\n    assert(true)\n}\n", options: { fileName: "empty.prpl" } } }),
       ];
     } finally {
       worker.terminate();
@@ -32,6 +33,9 @@ async function checkWorkerRecovery(page) {
   assert.equal(recovery.id, 2);
   assert.equal(recovery.ok, true);
   assert.equal(recovery.result.stdout, "42\n");
+  assert.equal(emptyMut.ok, true);
+  assert.equal(emptyMut.result.total, 0);
+  assert.ok(!emptyMut.result.output.includes("100%"), `Empty mutation must never report 100%: ${emptyMut.result.output}`);
 }
 
 try {

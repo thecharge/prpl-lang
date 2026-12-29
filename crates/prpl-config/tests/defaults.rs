@@ -205,7 +205,7 @@ fn generated_starter_guides_retain_both_source_and_execution() {
         "test `greeting` {}",
     );
     let skill = programming_skill(&first);
-    let readme = page(&first, "Run the sample.");
+    let readme = page(&first, "Run the sample.", "Footprint summary.");
     for text in [
         "Hello from PRPL",
         "1 test passed",

@@ -32,6 +32,7 @@ pub mod security;
 pub mod soundness;
 pub mod spelling;
 pub mod statements;
+pub mod stdlib;
 pub mod symbols;
 pub mod syntax;
 pub mod testing;

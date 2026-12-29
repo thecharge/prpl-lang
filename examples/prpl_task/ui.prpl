@@ -1,0 +1,479 @@
+// First-class PRPL Design System & Typed HTML/View Primitives driven by assets/ui/ and pkg.toml.
+use `std/board`
+use `std/fs`
+use `std/json`
+use `std/text`
+
+enum Theme {
+    Dark,
+    Light,
+}
+
+enum Contrast {
+    Standard,
+    More,
+}
+
+// Project UI configuration loaded from pkg.toml [ui] and [package].
+type UiConfig = {
+    level: int,
+    assets_dir: text,
+    tokens_path: text,
+    theme: Theme,
+    contrast: Contrast,
+    refresh_sec: int,
+}
+
+// Semantic design tokens resolved from DTCG 2025.10 JSON (assets/ui/tokens.json).
+type DesignTokens = {
+    theme: text,
+    contrast: text,
+    bg: text,
+    surface: text,
+    panel: text,
+    border: text,
+    text: text,
+    muted: text,
+    accent: text,
+    accent_fg: text,
+    ok: text,
+    warn: text,
+    err: text,
+    violet: text,
+    font_sans: text,
+    font_mono: text,
+    radius: text,
+    space_sm: text,
+    space_md: text,
+    space_lg: text,
+}
+
+type UiAttr = {
+    key: text,
+    value: text,
+}
+
+type UiElem = {
+    tag: text,
+    attrs: UiAttr[],
+    children: UiNode[],
+}
+
+enum UiNode {
+    Text(text)
+    Elem(UiElem)
+    Fragment(UiNode[])
+}
+
+type UiBadge = {
+    label: text,
+    tone: text,
+}
+
+type UiCard = {
+    label: text,
+    value: text,
+    tone: text,
+}
+
+type UiTable = {
+    headers: text[],
+    rows: UiNode[][],
+}
+
+type UiTimelineBar = {
+    name: text,
+    label: text,
+    tone: text,
+    pct: int,
+    ms: int,
+}
+
+type UiPage = {
+    title: text,
+    refresh_sec: int,
+    tokens: DesignTokens,
+    assets_dir: text,
+    body: UiNode[],
+}
+
+// --- pkg.toml Configuration & Asset Resolution ---
+
+fn parse_theme_name(raw: text): Theme {
+    return raw == `light`? Theme.Light: Theme.Dark
+}
+
+fn parse_contrast_name(raw: text): Contrast {
+    return raw == `more`? Contrast.More: Contrast.Standard
+}
+
+fn repo_root_from_bin(self_bin: text): text {
+    if self_bin.len == 0 {
+        return ``
+    }
+    let bin_dir = path_dirname(self_bin)
+    let target_dir = path_dirname(bin_dir)
+    return path_dirname(target_dir)
+}
+
+fn resolve_pkg_toml_path(self_bin: text): text {
+    if fs.is_file(`pkg.toml`) {
+        return `pkg.toml`
+    }
+    if fs.is_file(`examples/prpl_task/pkg.toml`) {
+        return `examples/prpl_task/pkg.toml`
+    }
+    let root = repo_root_from_bin(self_bin)
+    if root.len > 0 && fs.is_file(`{root}/examples/prpl_task/pkg.toml`) {
+        return `{root}/examples/prpl_task/pkg.toml`
+    }
+    return ``
+}
+
+fn resolve_ui_assets_dir(configured: text, self_bin: text): text {
+    if configured.len > 0 && fs.is_file(`{configured}/tokens.json`) {
+        return configured
+    }
+    if fs.is_file(`assets/ui/tokens.json`) {
+        return `assets/ui`
+    }
+    if fs.is_file(`../../assets/ui/tokens.json`) {
+        return `../../assets/ui`
+    }
+    let root = repo_root_from_bin(self_bin)
+    if root.len > 0 && fs.is_file(`{root}/assets/ui/tokens.json`) {
+        return `{root}/assets/ui`
+    }
+    return configured.len > 0? configured: `assets/ui`
+}
+
+fn strip_toml_quotes(raw: text): text {
+    let trimmed = text.trim(raw)
+    if trimmed.len >= 2 && text.starts_with(trimmed, `"`) && text.ends_with(trimmed, `"`) {
+        return text.slice(trimmed, 1, trimmed.len - 1)
+    }
+    return trimmed
+}
+
+fn parse_pkg_toml_lines(lines: text[], idx: int, section: text, kv: Board<text>) {
+    if idx >= lines.len {
+        return
+    }
+    let trimmed = text.trim(lines[idx])
+    if trimmed.len == 0 || text.starts_with(trimmed, `#`) {
+        parse_pkg_toml_lines(lines, idx + 1, section, kv)
+        return
+    }
+    if text.starts_with(trimmed, `[`) && text.ends_with(trimmed, `]`) && trimmed.len > 2 {
+        let next_sec = text.trim(text.slice(trimmed, 1, trimmed.len - 1))
+        parse_pkg_toml_lines(lines, idx + 1, next_sec, kv)
+        return
+    }
+    let parts = split_first_eq(trimmed)
+    if parts.len == 2 {
+        let k = text.trim(parts[0])
+        let full_key = section.len > 0? `{section}.{k}`: k
+        board.put(kv, full_key, strip_toml_quotes(parts[1]))
+    }
+    parse_pkg_toml_lines(lines, idx + 1, section, kv)
+}
+
+fn parse_pkg_toml_kv(raw: text): Board<text> {
+    let kv: Board<text> = board.open()
+    parse_pkg_toml_lines(raw.lines, 0, ``, kv)
+    return kv
+}
+
+fn ui_kv_get(pkg_kv: Board<text>, ui_kv: Board<text>, key: text, fallback: text): text {
+    let from_pkg = board.get(pkg_kv, key) or ``
+    if from_pkg.len > 0 {
+        return from_pkg
+    }
+    let from_ui = board.get(ui_kv, key) or ``
+    return from_ui.len > 0? from_ui: fallback
+}
+
+fn read_optional_file(path: text): text {
+    if path.len == 0 || !fs.is_file(path) {
+        return ``
+    }
+    return read(path) as text or ``
+}
+
+fn load_pkg_ui_config(pkg_path: text, self_bin: text): UiConfig {
+    let resolved_pkg = pkg_path.len > 0 && fs.is_file(pkg_path)? pkg_path: resolve_pkg_toml_path(self_bin)
+    let pkg_kv = parse_pkg_toml_kv(read_optional_file(resolved_pkg))
+    let assets_dir = resolve_ui_assets_dir(board.get(pkg_kv, `ui.assets_dir`) or `assets/ui`, self_bin)
+    let ui_kv = parse_pkg_toml_kv(read_optional_file(`{assets_dir}/ui.toml`))
+    let cfg_tok = ui_kv_get(pkg_kv, ui_kv, `ui.tokens`, ``)
+    let tokens_path = cfg_tok.len > 0 && fs.is_file(cfg_tok)? cfg_tok: `{assets_dir}/tokens.json`
+    let lvl = (board.get(pkg_kv, `package.level`) or `3`) as int or 3
+    let ref_s = ui_kv_get(pkg_kv, ui_kv, `ui.refresh_sec`, `1`) as int or 1
+    let cfg: UiConfig = {
+        level: lvl,
+        assets_dir: assets_dir,
+        tokens_path: tokens_path,
+        theme: parse_theme_name(ui_kv_get(pkg_kv, ui_kv, `ui.theme`, `dark`)),
+        contrast: parse_contrast_name(ui_kv_get(pkg_kv, ui_kv, `ui.contrast`, `standard`)),
+        refresh_sec: ref_s,
+    }
+    return cfg
+}
+
+// --- DTCG 2025.10 Token Loader ---
+
+fn dtcg_walk_parts(node: any, parts: text[], idx: int): any {
+    if node == null || idx >= parts.len || !is_rec(node) {
+        return node
+    }
+    return dtcg_walk_parts(rec_get(node, parts[idx]), parts, idx + 1)
+}
+
+fn dtcg_resolve(root: any, path: text, depth: int): any {
+    if depth <= 0 || root == null {
+        return null
+    }
+    let node = dtcg_walk_parts(root, text.split(path, `.`), 0)
+    let val = rec_get(node, `$value`)
+    if val == null {
+        return null
+    }
+    if val is text {
+        let s: text = val
+        if text.starts_with(s, `\{`) && text.ends_with(s, `}`) && s.len > 2 {
+            return dtcg_resolve(root, text.slice(s, 1, s.len - 1), depth - 1)
+        }
+    }
+    return val
+}
+
+fn dtcg_hex(root: any, path: text, fallback: text): text {
+    let val = dtcg_resolve(root, path, 8)
+    let hex = str_or(rec_get(val, `hex`), ``)
+    return hex.len > 0? hex: fallback
+}
+
+fn dtcg_str(root: any, path: text, fallback: text): text {
+    let val = dtcg_resolve(root, path, 8)
+    if val != null && val is text {
+        let s: text = val
+        return s.len > 0? s: fallback
+    }
+    return fallback
+}
+
+fn dtcg_dim(root: any, path: text, fallback: text): text {
+    let val = dtcg_resolve(root, path, 8)
+    let num = str_or(rec_get(val, `value`), ``)
+    let unit = str_or(rec_get(val, `unit`), ``)
+    return num.len > 0 && unit.len > 0? `{num}{unit}`: fallback
+}
+
+fn load_dtcg_doc(tokens_path: text): any {
+    if tokens_path.len > 0 && fs.is_file(tokens_path) {
+        let raw = read(tokens_path) as text or ``
+        let parsed = json.decode(raw) or null
+        if parsed != null {
+            return parsed
+        }
+    }
+    return {}
+}
+
+fn load_design_tokens(tokens_path: text, theme: Theme, contrast: Contrast): DesignTokens {
+    let doc = load_dtcg_doc(tokens_path)
+    let is_dark = theme is Theme.Dark
+    let is_more = contrast is Contrast.More
+    let tk = is_dark? `dark`: `light`
+    let text_role = is_more? `role.highlight.{tk}`: `role.text.{tk}`
+    let surf_c = dtcg_hex(doc, `role.surface.{tk}`, `Canvas`)
+    let tokens: DesignTokens = {
+        theme: tk,
+        contrast: is_more? `more`: `standard`,
+        bg: dtcg_hex(doc, `role.bg.{tk}`, `Canvas`),
+        surface: surf_c,
+        panel: dtcg_hex(doc, `role.panel.{tk}`, surf_c),
+        border: dtcg_hex(doc, `role.border.{tk}`, `GrayText`),
+        text: dtcg_hex(doc, text_role, `CanvasText`),
+        muted: dtcg_hex(doc, `role.muted.{tk}`, `GrayText`),
+        accent: dtcg_hex(doc, `role.accent.{tk}`, `Highlight`),
+        accent_fg: surf_c,
+        ok: dtcg_hex(doc, `role.ok.{tk}`, `LinkText`),
+        warn: dtcg_hex(doc, `role.warn.{tk}`, `Highlight`),
+        err: dtcg_hex(doc, `role.err.{tk}`, `Mark`),
+        violet: dtcg_hex(doc, `role.violet.{tk}`, `VisitedText`),
+        font_sans: dtcg_str(doc, `font.sans`, `system-ui, sans-serif`),
+        font_mono: dtcg_str(doc, `font.mono`, `ui-monospace, monospace`),
+        radius: dtcg_dim(doc, `radius.md`, `6px`),
+        space_sm: dtcg_dim(doc, `space.small`, `0.5rem`),
+        space_md: dtcg_dim(doc, `space.medium`, `1rem`),
+        space_lg: dtcg_dim(doc, `space.large`, `1.5rem`),
+    }
+    return tokens
+}
+
+// --- Safe HTML Escaping & Typed UiNode Constructors ---
+
+fn ui_escape(raw: text): text {
+    let s1 = text.replace(raw, `&`, `&amp;`)
+    let s2 = text.replace(s1, `<`, `&lt;`)
+    let s3 = text.replace(s2, `>`, `&gt;`)
+    let s4 = text.replace(s3, `"`, `&quot;`)
+    return text.replace(s4, `'`, `&#39;`)
+}
+
+fn ui_attr(key: text, value: text): UiAttr {
+    let a: UiAttr = { key: key, value: value }
+    return a
+}
+
+fn ui_text(content: text): UiNode {
+    return UiNode.Text(content)
+}
+
+fn ui_el(tag: text, attrs: UiAttr[], children: UiNode[]): UiNode {
+    let elem: UiElem = { tag: tag, attrs: attrs, children: children }
+    return UiNode.Elem(elem)
+}
+
+fn ui_fragment(children: UiNode[]): UiNode {
+    return UiNode.Fragment(children)
+}
+
+fn ui_code(content: text): UiNode {
+    return ui_el(`code`, [], [ui_text(content)])
+}
+
+fn ui_badge(badge: UiBadge): UiNode {
+    return ui_el(`span`, [ui_attr(`class`, `ds-badge ds-tone-{badge.tone}`)], [ui_text(badge.label)])
+}
+
+fn ui_card(card: UiCard): UiNode {
+    return ui_el(`article`, [ui_attr(`class`, `ds-card ds-tone-{card.tone}`)], [
+            ui_el(`div`, [ui_attr(`class`, `ds-card-label`)], [ui_text(card.label)]),
+            ui_el(`div`, [ui_attr(`class`, `ds-card-value`)], [ui_text(card.value)]),
+        ])
+}
+
+fn ui_kpi_grid(cards: UiCard[]): UiNode {
+    let items: UiNode[] = for c in cards { yield ui_card(c) }
+    return ui_el(`section`, [ui_attr(`class`, `ds-kpi-grid`)], items)
+}
+
+fn ui_table_row(cells: UiNode[]): UiNode {
+    let tds: UiNode[] = for cell in cells {
+        yield ui_el(`td`, [], [cell])
+    }
+    return ui_el(`tr`, [], tds)
+}
+
+fn ui_table(tbl: UiTable): UiNode {
+    let ths: UiNode[] = for h in tbl.headers {
+        yield ui_el(`th`, [], [ui_text(h)])
+    }
+    let trs: UiNode[] = for row in tbl.rows {
+        yield ui_table_row(row)
+    }
+    return ui_el(`div`, [ui_attr(`class`, `ds-table-wrap`)], [
+            ui_el(`table`, [ui_attr(`class`, `ds-table`)], [
+                    ui_el(`thead`, [], [ui_el(`tr`, [], ths)]),
+                    ui_el(`tbody`, [], trs),
+                ]),
+        ])
+}
+
+fn ui_timeline_bar(bar: UiTimelineBar): UiNode {
+    let clamped = bar.pct < 2? 2: bar.pct > 100? 100: bar.pct
+    return ui_el(`div`, [ui_attr(`class`, `ds-span-row`)], [
+            ui_el(`span`, [ui_attr(`class`, `ds-span-name`)], [ui_text(bar.name)]),
+            ui_el(`div`, [ui_attr(`class`, `ds-span-track`)], [
+                    ui_el(`div`, [
+                            ui_attr(`class`, `ds-span-bar ds-tone-{bar.tone}`),
+                            ui_attr(`style`, `width:{clamped}%`),
+                        ], [ui_text(`{bar.label} ({bar.ms} ms)`)]),
+                ]),
+        ])
+}
+
+fn ui_timeline(heading: text, bars: UiTimelineBar[]): UiNode {
+    let rows: UiNode[] = for b in bars { yield ui_timeline_bar(b) }
+    return ui_el(`section`, [ui_attr(`class`, `ds-section`)], [
+            ui_el(`h2`, [ui_attr(`class`, `ds-h2`)], [ui_text(heading)]),
+            ui_el(`div`, [ui_attr(`class`, `ds-timeline`)], rows),
+        ])
+}
+
+fn ui_details(summary: text, content: text): UiNode {
+    if content.len == 0 {
+        return ui_el(`span`, [ui_attr(`class`, `ds-muted`)], [ui_text(`-`)])
+    }
+    return ui_el(`details`, [ui_attr(`class`, `ds-details`)], [
+            ui_el(`summary`, [], [ui_text(summary)]),
+            ui_el(`pre`, [ui_attr(`class`, `ds-pre`)], [ui_text(content)]),
+        ])
+}
+
+// --- CSS Custom Property Emission & External Template Rendering ---
+
+fn ui_root_vars_css(t: DesignTokens): text {
+    return `:root\{--bg:{t.bg};--surface:{t.surface};--panel:{t.panel};--border:{t.border};--text:{t.text};--muted:{t.muted};--accent:{t.accent};--accent-fg:{t.accent_fg};--ok:{t.ok};--warn:{t.warn};--err:{t.err};--violet:{t.violet};--font-sans:{t.font_sans};--font-mono:{t.font_mono};--radius:{t.radius};--space-sm:{t.space_sm};--space-md:{t.space_md};--space-lg:{t.space_lg};color-scheme:{t.theme};}`
+}
+
+fn render_ui_attrs(attrs: UiAttr[]): text {
+    if attrs.len == 0 {
+        return ``
+    }
+    let parts = for a in attrs {
+        yield ` {ui_escape(a.key)}="{ui_escape(a.value)}"`
+    }
+    return text.join(parts, ``)
+}
+
+fn render_ui_node(node: UiNode): text {
+    if node is UiNode.Text(content) {
+        return ui_escape(content)
+    }
+    if node is UiNode.Fragment(items) {
+        let rendered = for child in items { yield render_ui_node(child) }
+        return text.join(rendered, ``)
+    }
+    if node is UiNode.Elem(el) {
+        let attr_s = render_ui_attrs(el.attrs)
+        let inner = for child in el.children { yield render_ui_node(child) }
+        return `<{el.tag}{attr_s}>{text.join(inner, ``)}</{el.tag}>`
+    }
+    return ``
+}
+
+fn load_ui_asset_text(assets_dir: text, filename: text): text {
+    let path = `{assets_dir}/{filename}`
+    if fs.is_file(path) {
+        return read(path) as text or ``
+    }
+    return ``
+}
+
+fn render_ui_page(page: UiPage): text {
+    let refresh = page.refresh_sec > 0? `<meta http-equiv="refresh" content="{page.refresh_sec}">`: ``
+    let body_parts = for n in page.body { yield render_ui_node(n) }
+    let body_html = text.join(body_parts, `\n`)
+    let tokens_css = ui_root_vars_css(page.tokens)
+    let stylesheet = load_ui_asset_text(page.assets_dir, `dashboard.css`)
+    let shell_tmpl = load_ui_asset_text(page.assets_dir, `shell.html`)
+    let vars = {
+        THEME: ui_escape(page.tokens.theme),
+        CONTRAST: ui_escape(page.tokens.contrast),
+        REFRESH: refresh,
+        TITLE: ui_escape(page.title),
+        TOKENS_CSS: tokens_css,
+        STYLESHEET: stylesheet,
+        BODY: body_html,
+    }
+    let s1 = text.replace(shell_tmpl, `\{\{THEME}}`, vars.THEME)
+    let s2 = text.replace(s1, `\{\{CONTRAST}}`, vars.CONTRAST)
+    let s3 = text.replace(s2, `\{\{REFRESH}}`, vars.REFRESH)
+    let s4 = text.replace(s3, `\{\{TITLE}}`, vars.TITLE)
+    let s5 = text.replace(s4, `\{\{TOKENS_CSS}}`, vars.TOKENS_CSS)
+    let s6 = text.replace(s5, `\{\{STYLESHEET}}`, vars.STYLESHEET)
+    return text.replace(s6, `\{\{BODY}}`, vars.BODY)
+}

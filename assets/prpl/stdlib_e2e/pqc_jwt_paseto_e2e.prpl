@@ -1,0 +1,78 @@
+use `std/crypto`
+use `std/json`
+use `std/pqc`
+
+fn main() {
+    // 1. FIPS 202: SHA3-256, SHA3-512, SHAKE128, SHAKE256
+    let h256 = pqc.sha3_256(`616263`) or exit `sha3_256 failed`
+    let h512 = pqc.sha3_512(`616263`) or exit `sha3_512 failed`
+    let x128 = pqc.shake128(``, 32) or exit `shake128 failed`
+    let x256 = pqc.shake256(`616263`, 32) or exit `shake256 failed`
+    print(`sha3_256`, h256)
+    print(`sha3_512`, h512)
+    print(`shake128`, x128)
+    print(`shake256`, x256)
+
+    // 2. FIPS 203: ML-KEM-768
+    let d_seed = `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`
+    let z_seed = `202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f`
+    let m_seed = `404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f`
+    let kem = pqc.mlkem768_keygen(d_seed, z_seed) or exit `mlkem keygen failed`
+    let enc = pqc.mlkem768_encaps(kem.ek, m_seed) or exit `mlkem encaps failed`
+    let ss_dec = pqc.mlkem768_decaps(kem.dk, enc.ct) or exit `mlkem decaps failed`
+    print(`mlkem_ek_len`, len(kem.ek))
+    print(`mlkem_dk_len`, len(kem.dk))
+    print(`mlkem_ct_len`, len(enc.ct))
+    print(`mlkem_ss`, enc.ss)
+    print(`mlkem_match`, enc.ss == ss_dec)
+
+    // 3. FIPS 204: ML-DSA-65
+    let dsa = pqc.mldsa65_keygen(d_seed) or exit `mldsa keygen failed`
+    let dsa_sig = pqc.mldsa65_sign(dsa.sk, `prpl-post-quantum`) or exit `mldsa sign failed`
+    let dsa_ok = pqc.mldsa65_verify(dsa.pk, `prpl-post-quantum`, dsa_sig) or exit `mldsa verify failed`
+    let dsa_bad = pqc.mldsa65_verify(dsa.pk, `tampered`, dsa_sig) or exit `mldsa verify bad failed`
+    print(`mldsa_pk_len`, len(dsa.pk))
+    print(`mldsa_sk_len`, len(dsa.sk))
+    print(`mldsa_sig_len`, len(dsa_sig))
+    print(`mldsa_ok`, dsa_ok)
+    print(`mldsa_bad`, dsa_bad)
+
+    // 4. FIPS 205: SLH-DSA-SHAKE-128f
+    let s1 = `000102030405060708090a0b0c0d0e0f`
+    let s2 = `101112131415161718191a1b1c1d1e1f`
+    let s3 = `202122232425262728292a2b2c2d2e2f`
+    let slh = pqc.slh_dsa_keygen(s1, s2, s3) or exit `slh keygen failed`
+    let slh_sig = pqc.slh_dsa_sign(slh.sk, `stateless-hash-sig`) or exit `slh sign failed`
+    let slh_ok = pqc.slh_dsa_verify(slh.pk, `stateless-hash-sig`, slh_sig) or exit `slh verify failed`
+    let slh_bad = pqc.slh_dsa_verify(slh.pk, `tampered`, slh_sig) or exit `slh verify bad failed`
+    print(`slh_pk`, slh.pk)
+    print(`slh_sig_len`, len(slh_sig))
+    print(`slh_ok`, slh_ok)
+    print(`slh_bad`, slh_bad)
+
+    // 5. RFC 8037 EdDSA JWT + RFC 7517 JWKS
+    let ed_sk = `9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60`
+    let ed_pk = `d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a`
+    let payload = json.format({ sub: `prpl-pqc`, exp: 2000000000 })
+    let jwt = crypto.jwt_eddsa_sign(payload, ed_sk) or exit `jwt_eddsa_sign failed`
+    let verified = crypto.jwt_eddsa_verify(jwt, ed_pk, 1700000000) or exit `jwt_eddsa_verify failed`
+    let jwks = crypto.jwks_export_ed25519(`k1`, ed_pk) or exit `jwks_export failed`
+    let jwks_ok = crypto.jwks_verify_jwt(jwks, `k1`, jwt, 1700000000) or exit `jwks_verify failed`
+    print(`jwt_eddsa`, jwt)
+    print(`jwt_verified`, verified)
+    print(`jwks`, jwks)
+    print(`jwks_match`, verified == jwks_ok)
+
+    // 6. PASETO v4.public & v4.local
+    let p_pub = crypto.paseto_v4_public_sign(ed_sk, `hello-paseto`, `kid:k1`, `aud:prpl`) or exit `paseto pub sign failed`
+    let p_pub_v = crypto.paseto_v4_public_verify(ed_pk, p_pub, `aud:prpl`) or exit `paseto pub verify failed`
+    print(`paseto_pub`, p_pub)
+    print(`paseto_pub_msg`, p_pub_v.message)
+    print(`paseto_pub_ftr`, p_pub_v.footer)
+
+    let p_loc = crypto.paseto_v4_local_encrypt(d_seed, z_seed, `secret-paseto`, `f1`, `imp1`) or exit `paseto loc enc failed`
+    let p_loc_d = crypto.paseto_v4_local_decrypt(d_seed, p_loc, `imp1`) or exit `paseto loc dec failed`
+    print(`paseto_loc`, p_loc)
+    print(`paseto_loc_msg`, p_loc_d.message)
+    print(`paseto_loc_ftr`, p_loc_d.footer)
+}

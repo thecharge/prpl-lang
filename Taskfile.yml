@@ -72,10 +72,18 @@ tasks:
       - examples/prpl_task
       - openspec
       - scripts/sync_version.py
+      - scripts/render_package_manifests.py
+      - scripts/cross_release.sh
+      - Formula/prpl.rb
+      - bucket/prpl.json
+      - packaging
+      - .github/workflows/cross-release.yml
       - scripts/verify_source_secrets.py
       - scripts/verify_baseline.sh
     cmds:
       - python3 -B scripts/sync_version.py --check
+      - python3 -B scripts/render_package_manifests.py --check
+      - python3 -B editors/gen_grammars.py --check
       - target/release/prpl graph gates
       - target/release/prpl graph supply-chain --json >/dev/null
       - target/release/prpl graph triage --limit 5 --json >/dev/null
@@ -139,9 +147,11 @@ tasks:
       - scripts/verify_runtime_c11.sh
       - scripts/verify_alpha4.py
       - scripts/c_runtime_mutations.py
+      - tests/hooks/test_cross_targets.py
     cmds:
       - bash scripts/verify_runtime_c11.sh
       - python3 -B scripts/verify_alpha4.py "$PWD/target/release/prpl"
+      - PRPL_BIN="$PWD/target/release/prpl" python3 -B tests/hooks/test_cross_targets.py
       - python3 -B scripts/c_runtime_mutations.py "$PWD/target/release/prpl" target/delivery/runtime-mutations.json
       - |
         set -eu
@@ -184,6 +194,7 @@ tasks:
       - web
       - README.md
       - scripts/verify_language_book.py
+      - scripts/verify_quickstart.py
       - scripts/build_pages.py
       - scripts/verify_guarantee_ledger.py
       - scripts/check_prose.py
@@ -193,6 +204,7 @@ tasks:
       - target/release/prpl doc --readme --check docs/readme_doc_test.prpl
       - target/release/prpl doc --check docs/books_doc_test.prpl
       - python3 -B scripts/verify_language_book.py target/release/prpl
+      - python3 -B scripts/verify_quickstart.py target/release/prpl
       - python3 -B scripts/build_pages.py --check-drift
       - python3 -B scripts/verify_guarantee_ledger.py
       - python3 -B scripts/check_prose.py README.md AGENTS.md CONTRIBUTING.md SECURITY.md docs/guidelines/CODING_GUIDELINES.md docs/dev/WORKFLOW.md
@@ -269,6 +281,8 @@ tasks:
       - fuzz
       - scripts/run_conformance.py
       - scripts/verify_differential_and_scaling.py
+      - scripts/verify_turing_gate.py
+      - assets/prpl/turing
       - scripts/verify_alpha87_perf.py
       - scripts/verify_examples.sh
       - scripts/verify_tier2_simd.sh
@@ -277,6 +291,7 @@ tasks:
     cmds:
       - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/run_conformance.py --differential
       - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_differential_and_scaling.py
+      - python3 -B scripts/verify_turing_gate.py "$PWD/target/release/prpl"
       - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_alpha87_perf.py
       - |
         set -eu

@@ -24,6 +24,8 @@ typedef int (*prpl_ssl_set1_host_fn)(void *, const char *);
 typedef long (*prpl_ssl_ctrl_fn)(void *, int, long, void *);
 typedef int (*prpl_ssl_read_fn)(void *, void *, int);
 typedef int (*prpl_ssl_write_fn)(void *, const void *, int);
+typedef int (*prpl_ssl_err_fn)(const void *, int);
+typedef int (*prpl_ssl_get_fd_fn)(const void *);
 
 typedef struct {
     bool tried;
@@ -50,6 +52,8 @@ typedef struct {
     prpl_ssl_ctrl_fn ssl_ctrl;
     prpl_ssl_read_fn ssl_read;
     prpl_ssl_write_fn ssl_write;
+    prpl_ssl_err_fn ssl_get_error;
+    prpl_ssl_get_fd_fn ssl_get_fd;
 } prpl_tls_api;
 
 static prpl_tls_api g_prpl_tls = {0};
@@ -81,6 +85,8 @@ static bool prpl_tls_load_syms(void *h) {
     *(void **)&g_prpl_tls.ssl_ctrl = prpl_tls_sym(h, "SSL_ctrl");
     *(void **)&g_prpl_tls.ssl_read = prpl_tls_sym(h, "SSL_read");
     *(void **)&g_prpl_tls.ssl_write = prpl_tls_sym(h, "SSL_write");
+    *(void **)&g_prpl_tls.ssl_get_error = prpl_tls_sym(h, "SSL_get_error");
+    *(void **)&g_prpl_tls.ssl_get_fd = prpl_tls_sym(h, "SSL_get_fd");
     return g_prpl_tls.client_method && g_prpl_tls.server_method && g_prpl_tls.ctx_new &&
            g_prpl_tls.ctx_free && g_prpl_tls.ctx_default_paths && g_prpl_tls.ctx_set_verify &&
            g_prpl_tls.ssl_new && g_prpl_tls.ssl_free && g_prpl_tls.ssl_set_fd &&
@@ -112,8 +118,9 @@ static bool prpl_tls_init(void) {
 }
 
 static bool prpl_tls_peer(void *ssl, const char *host) {
-    struct in_addr ip;
-    if (inet_pton(AF_INET, host, &ip) == 1) {
+    struct in_addr ip4;
+    struct in6_addr ip6;
+    if (inet_pton(AF_INET, host, &ip4) == 1 || inet_pton(AF_INET6, host, &ip6) == 1) {
         void *param = g_prpl_tls.ssl_param ? g_prpl_tls.ssl_param(ssl) : NULL;
         return param && g_prpl_tls.set_ip && g_prpl_tls.set_ip(param, host) == 1;
     }
@@ -159,8 +166,17 @@ static bool prpl_tls_write_all(void *ssl, const char *buf, size_t len) {
         size_t rem = len - sent;
         int chunk = rem > 16384u ? 16384 : (int)rem;
         int n = g_prpl_tls.ssl_write(ssl, buf + sent, chunk);
-        if (n <= 0)
+        if (n <= 0) {
+#if PRPL_ASYNC_FIBERS
+            int err = g_prpl_tls.ssl_get_error ? g_prpl_tls.ssl_get_error(ssl, n) : 0;
+            int fd = g_prpl_tls.ssl_get_fd ? g_prpl_tls.ssl_get_fd(ssl) : -1;
+            if (fd >= 0 && err == 2 && prpl_async_wait_fd(fd, EPOLLIN, 5000))
+                continue;
+            if (fd >= 0 && err == 3 && prpl_async_wait_fd(fd, EPOLLOUT, 5000))
+                continue;
+#endif
             return false;
+        }
         sent += (size_t)n;
     }
     return true;

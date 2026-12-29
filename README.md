@@ -166,6 +166,19 @@ Chen from Taipei is an adult
 
 Verified test: `native csv validation matches oracle` (fingerprint `0e29f39ea472`).
 
+## Repository LoC & Footprint
+
+Auto-computed by `prpl doc --readme` from live repository sources:
+
+| Component | Files / Count | Lines of Code |
+| --- | ---: | ---: |
+| Rust compiler & tooling (`crates/**/*.rs`) | 824 | 232,075 |
+| Pure-MIT ISO C11 runtime (`c_src/`, `runtime/c11/`) | 224 | 60,789 |
+| Shipped PRPL examples (`examples/**/*.prpl`) | 227 | 28,303 |
+| Conformance & E2E PRPL assets (`assets/prpl/**/*.prpl`) | 902 | 10,860 |
+| Standard library modules (`std/*`) | 65 modules | — |
+| Formal Z3 SMT-LIB proofs (`formal/smt/*.smt2`) | 18 | 1,701 |
+
 ## Documentation and Capability Guides
 
 - Human–Agent Co-Design Specification: [docs/DESIGN.md](docs/DESIGN.md).

@@ -324,7 +324,9 @@ pub(crate) fn cmd_fmt(args: &[String]) -> u8 {
     };
     let target = Path::new(find_positional(args).unwrap_or("."));
     let mut files = Vec::new();
-    collect_prpl_files_depth(target, 0, max_depth, &mut files);
+    if let Err(code) = collect_prpl_files_depth(target, 0, max_depth, &mut files) {
+        return code;
+    }
     files.sort();
     if files.is_empty() {
         eprintln!(cli_message!(no_source_files), target.display());
@@ -400,29 +402,35 @@ fn collect_prpl_files_depth(
     depth: usize,
     max_depth: usize,
     out: &mut Vec<std::path::PathBuf>,
-) {
+) -> Result<(), u8> {
     if target.is_file() {
         out.push(target.to_path_buf());
-        return;
+        return Ok(());
     }
     if !target.is_dir() || (max_depth > 0 && depth >= max_depth) {
-        return;
+        return Ok(());
     }
-    let Ok(entries) = std::fs::read_dir(target) else {
-        return;
-    };
-    for entry in entries.flatten() {
+    let entries = std::fs::read_dir(target).map_err(|error| {
+        eprintln!(cli_message!(file_read_error), target.display(), error);
+        3
+    })?;
+    for entry in entries {
+        let entry = entry.map_err(|error| {
+            eprintln!(cli_message!(file_read_error), target.display(), error);
+            3
+        })?;
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         if prpl_constants::is_skipped_dir(&name) {
             continue;
         }
         if path.is_dir() {
-            collect_prpl_files_depth(&path, depth + 1, max_depth, out);
+            collect_prpl_files_depth(&path, depth + 1, max_depth, out)?;
         } else if path.extension().and_then(|e| e.to_str()) == Some(prpl_constants::PRPL_FILE_EXT) {
             out.push(path);
         }
     }
+    Ok(())
 }
 
 fn inspect_entry(

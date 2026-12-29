@@ -3,6 +3,8 @@
 use crate::eval::{Control, Vm};
 use crate::value::{Value, show_value};
 use prpl_stdlib::Regex;
+mod entries;
+mod ops;
 mod search;
 use std::path::{Path, PathBuf};
 
@@ -67,46 +69,52 @@ impl Vm<'_> {
                     self.walk_files(&path_str, &glob, hidden, no_ignore),
                 ))
             }
-            "walk_opts" => {
-                let mut glob = String::new();
-                let mut hidden = false;
-                let mut no_ignore = false;
-                if let Some(Value::Record(m)) = args.get(1) {
-                    if let Some(Value::List(gs)) = m.get("globs")
-                        && let Some(first) = gs.first()
-                    {
-                        glob = show_value(first);
-                    }
-                    hidden = matches!(m.get("hidden"), Some(Value::Bool(true)));
-                    no_ignore = matches!(m.get("no_ignore"), Some(Value::Bool(true)));
-                }
-                Some(Value::List(
-                    self.walk_files(&path_str, &glob, hidden, no_ignore),
-                ))
+            "walk_opts" => Some(self.eval_walk_opts(&path_str, args)),
+            "is_stdin_pipe" | "is_stdout_tty" => Some(Self::eval_tty_flag(func)),
+            "list_entries" | "stat_entry" => {
+                let p = self.resolve_fs_path(&path_str);
+                let follow = matches!(args.get(1), Some(Value::Bool(true)));
+                Some(if func == "list_entries" {
+                    entries::list_entries(&p, follow)
+                } else {
+                    entries::stat_entry(&p, follow)
+                })
             }
-            "is_stdin_pipe" => {
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    use std::io::IsTerminal;
-                    Some(Value::Bool(!std::io::stdin().is_terminal()))
-                }
-                #[cfg(target_arch = "wasm32")]
-                {
-                    Some(Value::Bool(false))
-                }
+            _ => ops::eval_std_fs_ops(self, func, args),
+        }
+    }
+
+    fn eval_walk_opts(&self, path_str: &str, args: &[Value]) -> Value {
+        let mut glob = String::new();
+        let mut hidden = false;
+        let mut no_ignore = false;
+        if let Some(Value::Record(m)) = args.get(1) {
+            if let Some(Value::List(gs)) = m.get("globs")
+                && let Some(first) = gs.first()
+            {
+                glob = show_value(first);
             }
-            "is_stdout_tty" => {
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    use std::io::IsTerminal;
-                    Some(Value::Bool(std::io::stdout().is_terminal()))
-                }
-                #[cfg(target_arch = "wasm32")]
-                {
-                    Some(Value::Bool(false))
-                }
-            }
-            _ => None,
+            hidden = matches!(m.get("hidden"), Some(Value::Bool(true)));
+            no_ignore = matches!(m.get("no_ignore"), Some(Value::Bool(true)));
+        }
+        Value::List(self.walk_files(path_str, &glob, hidden, no_ignore))
+    }
+
+    fn eval_tty_flag(func: &str) -> Value {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use std::io::IsTerminal;
+            let val = if func == "is_stdin_pipe" {
+                !std::io::stdin().is_terminal()
+            } else {
+                std::io::stdout().is_terminal()
+            };
+            Value::Bool(val)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = func;
+            Value::Bool(false)
         }
     }
 

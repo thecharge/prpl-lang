@@ -26,9 +26,23 @@ pub(super) fn parse_http_url(url: &str) -> Option<(String, u16, String)> {
         Some(i) => (&rest[..i], rest[i..].to_owned()),
         None => (rest, "/".to_owned()),
     };
-    let (host, port) = match host_port.rsplit_once(':') {
-        Some((h, p)) => (h.to_owned(), p.parse::<u16>().ok()?),
-        None => (host_port.to_owned(), default_port),
+    let (host, port) = if let Some(inner) = host_port.strip_prefix('[') {
+        let close = inner.find(']')?;
+        let h = inner[..close].to_owned();
+        let rest_p = &inner[close + 1..];
+        let p = if let Some(p_str) = rest_p.strip_prefix(':') {
+            p_str.parse::<u16>().ok()?
+        } else if rest_p.is_empty() {
+            default_port
+        } else {
+            return None;
+        };
+        (h, p)
+    } else {
+        match host_port.rsplit_once(':') {
+            Some((h, p)) => (h.to_owned(), p.parse::<u16>().ok()?),
+            None => (host_port.to_owned(), default_port),
+        }
     };
     if host.is_empty() {
         return None;

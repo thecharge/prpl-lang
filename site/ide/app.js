@@ -12,6 +12,7 @@ import {
 import { appendOutput, clearNode } from "./telemetry.js";
 import { loadMonaco, registerMonacoLspProviders } from "./monaco-lsp.js";
 import { messages } from "./messages.js";
+import { decodeShareHash, encodeShareProject, encodeShareSnippet } from "./share.js";
 import { EDITOR_OPTIONS, defineSndvTheme, initMermaid } from "./theme.js";
 import {
   WasmLspClient,
@@ -43,7 +44,19 @@ const state = {
   diagnostics: new Map(),
   pendingChanges: new Map(),
   nativeApi: false,
+  confirmUnsavedEdits: true,
+  confirmProjectSwitch: false,
+  confirmDiscard: null,
 };
+
+function hasUnsavedEdits() {
+  const base = state.currentProject?.files;
+  if (!base) return false;
+  const userFiles = Object.keys(state.files).filter((k) => !state.generatedFiles.has(k));
+  const baseKeys = Object.keys(base);
+  if (userFiles.length !== baseKeys.length) return true;
+  return userFiles.some((k) => state.files[k] !== base[k]);
+}
 
 async function postNativeApi(endpoint, payload) {
   const resp = await fetch(endpoint, {
@@ -94,7 +107,13 @@ async function refreshAst() {
       const result = await postNativeApi("/api/tool", { tool: "ast", source, file_name: file, level, files: state.files });
       output = [result.stdout, result.stderr].filter(Boolean).join("\n");
     } else {
-      const result = await runInWorker("tool", { cmd: "ast", source, options: { fileName: file, level, files: state.files } });
+      const result = await runInWorker(
+        "tool",
+        { cmd: "ast", source, options: { fileName: file, level, files: state.files } },
+        15000,
+        "ast",
+      );
+      if (result.cancelled) return;
       output = result.output;
     }
   } catch (error) {
@@ -336,9 +355,30 @@ function indexProjectFiles(files) {
   setTimeout(step, 50);
 }
 
-function loadProject(projId) {
+function confirmProjectDiscard(nextId, confirm) {
+  if (!confirm || !state.currentProject || state.currentProject.id === nextId || !hasUnsavedEdits()) {
+    return true;
+  }
+  const ok = typeof state.confirmDiscard === "function"
+    ? state.confirmDiscard(state.currentProject.name)
+    : window.confirm(messages.unsavedEditsConfirm(state.currentProject.name));
+  if (!ok) {
+    const sel = $("#project");
+    if (sel) sel.value = state.currentProject.id;
+  }
+  return Boolean(ok);
+}
+
+function applyProjectEngine(proj) {
+  if (state.nativeApi) return;
+  const jit = proj.default_engine === "wasm_jit";
+  $("#engine").value = jit ? "jit" : "vm";
+  setPill("#wasm-status", jit ? messages.jitActive : messages.wasmReady, jit ? "jit" : "on");
+}
+
+function loadProject(projId, { confirm = state.confirmProjectSwitch } = {}) {
   const proj = state.projects.find((p) => p.id === projId) || state.projects[0];
-  if (!proj) return;
+  if (!proj || !confirmProjectDiscard(proj.id, confirm)) return false;
   if (state.currentProject) {
     state.drafts.set(state.currentProject.id, { files: state.files, generated: state.generatedFiles });
   }
@@ -359,13 +399,7 @@ function loadProject(projId) {
   $("#level").value = String(proj.default_level || 2);
   if (state.lsp) state.lsp.setLevel(proj.default_level || 2);
   configureProjectSpelling();
-  if (!state.nativeApi && proj.default_engine === "wasm_jit") {
-    $("#engine").value = "jit";
-    setPill("#wasm-status", messages.jitActive, "jit");
-  } else if (!state.nativeApi) {
-    $("#engine").value = "vm";
-    setPill("#wasm-status", messages.wasmReady, "on");
-  }
+  applyProjectEngine(proj);
   updateCompilerOptions();
   openFile(proj.default_file || Object.keys(state.files)[0]);
   indexProjectFiles(state.files);
@@ -374,6 +408,7 @@ function loadProject(projId) {
     messages.projectOpened(state.activeFile),
     "dim",
   );
+  return true;
 }
 
 const runCommand = createCommandRunner({state, fileUri, postNativeApi, renderFileTree, showPanel});
@@ -389,30 +424,39 @@ async function renderDocTab(tab) {
   });
 }
 
+function openSharedProject(files, activeFile, explicitLevel) {
+  if (!state.currentProject) loadProject("examples");
+  state.files = { ...files };
+  state.generatedFiles = new Set();
+  state.revision++;
+  state.openTabs = [];
+  closeProjectModels();
+  configureProjectSpelling();
+  const target = activeFile && activeFile in state.files ? activeFile : Object.keys(state.files)[0];
+  if (target) openFile(target);
+  if (explicitLevel) {
+    $("#level").value = String(explicitLevel);
+    $("#level").dispatchEvent(new Event("change"));
+  }
+  if (target) runCommand(isTestSnippet(state.files[target] || "") ? "test" : "run");
+}
+
 function applyUrlHash() {
-  const hash = (window.location.hash || "").replace(/^#/, "");
-  if (!hash) return false;
-  const params = new URLSearchParams(hash);
-  const exampleId = params.get("example") || params.get("project");
-  if (exampleId && state.projects.some((p) => p.id === exampleId)) {
-    $("#project").value = exampleId;
-    loadProject(exampleId);
+  const decoded = decodeShareHash(window.location.hash || "");
+  if (!decoded) return false;
+  if (decoded.kind === "example" && state.projects.some((p) => p.id === decoded.exampleId)) {
+    $("#project").value = decoded.exampleId;
+    loadProject(decoded.exampleId);
     runCommand("run");
     return true;
   }
-  const encoded = params.get("code");
-  if (encoded) {
-    try {
-      const normalized = encoded.replaceAll("-", "+").replaceAll("_", "/");
-      const bin = atob(normalized);
-      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-      const snippet = new TextDecoder().decode(bytes);
-      const level = Number(params.get("level"));
-      openSnippet(snippet, [1, 2, 3].includes(level) ? level : null);
-      return true;
-    } catch (_) {
-      // ignore malformed code hash
-    }
+  if (decoded.kind === "project") {
+    openSharedProject(decoded.files, decoded.activeFile, decoded.level);
+    return true;
+  }
+  if (decoded.kind === "snippet") {
+    openSnippet(decoded.code, decoded.level);
+    return true;
   }
   return false;
 }
@@ -444,13 +488,7 @@ function initEditorAndLsp(monaco, kbJson) {
   state.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runCommand("run"));
 }
 
-async function shareCurrentFile() {
-  const src = state.files[state.activeFile] || "";
-  const bytes = new TextEncoder().encode(src);
-  let bin = "";
-  bytes.forEach((b) => { bin += String.fromCharCode(b); });
-  const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  const hash = `#code=${b64}&level=${$("#level").value}`;
+async function copyShareHash(hash) {
   const url = `${window.location.origin}${window.location.pathname}${hash}`;
   window.history.replaceState(null, "", hash);
   try {
@@ -459,6 +497,18 @@ async function shareCurrentFile() {
   } catch (_) {
     appendOutput("$ share", messages.shareUpdated(url), "ok");
   }
+}
+
+async function shareCurrentFile() {
+  const src = state.files[state.activeFile] || "";
+  await copyShareHash(encodeShareSnippet(src, Number($("#level").value || 2)));
+}
+
+async function shareCurrentProject() {
+  const files = Object.fromEntries(
+    Object.entries(state.files).filter(([k]) => !state.generatedFiles.has(k)),
+  );
+  await copyShareHash(encodeShareProject(files, state.activeFile, Number($("#level").value || 2)));
 }
 
 function bindGlobalUiEvents() {
@@ -472,6 +522,11 @@ function bindGlobalUiEvents() {
   }
   const shareBtn = $("#share-btn");
   if (shareBtn) shareBtn.onclick = shareCurrentFile;
+  window.addEventListener("beforeunload", (ev) => {
+    if (!state.confirmUnsavedEdits || !hasUnsavedEdits()) return;
+    ev.preventDefault();
+    ev.returnValue = messages.unsavedEditsWarning;
+  });
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape") return;
     if (document.body.classList.contains("side-open")) {
@@ -546,6 +601,8 @@ function exposeTestHook() {
       openFile,
       postNativeApi,
       sanitizeDomTree,
+      hasUnsavedEdits,
+      shareCurrentProject,
     };
   }
 }

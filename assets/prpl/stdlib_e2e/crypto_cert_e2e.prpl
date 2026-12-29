@@ -1,0 +1,65 @@
+use `std/cert`
+use `std/crypto`
+use `std/json`
+
+fn main() {
+    print(`sha512`, crypto.sha512(`hello`))
+    print(`blake3`, crypto.blake3(`hello`))
+    print(`hmac512`, crypto.hmac_sha512(`key`, `message`))
+
+    let dk = crypto.pbkdf2_sha256(`password`, `salt`, 1000, 32) or exit `pbkdf2 failed`
+    print(`pbkdf2`, dk)
+
+    let key = `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`
+    let nonce = `000102030405060708090a0b`
+    let sealed = crypto.aes256_gcm_encrypt(key, nonce, `secret payload`, `aad-v1`) or exit `aes enc failed`
+    print(`aes_sealed`, sealed)
+    let plain = crypto.aes256_gcm_decrypt(key, nonce, sealed, `aad-v1`) or exit `aes dec failed`
+    print(`aes_plain`, plain)
+
+    let ed_sk = `9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60`
+    let ed_pk = `d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a`
+    let sig = crypto.ed25519_sign(ed_sk, ``) or exit `ed sign failed`
+    print(`ed_sig`, sig)
+    let ok_sig = crypto.ed25519_verify(ed_pk, ``, sig) or exit `ed verify failed`
+    print(`ed_ok`, ok_sig)
+
+    let kp = crypto.ed25519_keygen() or exit `ed keygen failed`
+    let dyn_sig = crypto.ed25519_sign(kp.private_hex, `prpl-wave-b2`) or exit `dyn sign failed`
+    let dyn_ok = crypto.ed25519_verify(kp.public_hex, `prpl-wave-b2`, dyn_sig) or exit `dyn verify failed`
+    print(`ed_dyn_ok`, dyn_ok)
+
+    let x_a = crypto.x25519_keygen() or exit `x25519 a failed`
+    let x_b = crypto.x25519_keygen() or exit `x25519 b failed`
+    let ss_ab = crypto.x25519_shared_secret(x_a.private_hex, x_b.public_hex) or exit `ss ab failed`
+    let ss_ba = crypto.x25519_shared_secret(x_b.private_hex, x_a.public_hex) or exit `ss ba failed`
+    print(`x25519_match`, ss_ab == ss_ba)
+
+    let rnd = crypto.random_bytes(16) or exit `random_bytes failed`
+    print(`rnd_len`, len(rnd))
+
+    let tok = crypto.jwt_sign_hs256(json.format({ sub: `prpl` }), `s3cr3t`) or exit `jwt sign failed`
+    print(`jwt`, tok)
+    let claims = crypto.jwt_verify_hs256(tok, `s3cr3t`) or exit `jwt verify failed`
+    print(`jwt_claims`, claims)
+
+    let ca = cert.generate_self_signed(`prpl-root.local`, [`prpl-root.local`], 30) or exit `ca gen failed`
+    let ca_info = cert.inspect_pem(ca.cert_pem) or exit `ca inspect failed`
+    print(`ca_subject`, ca_info.subject)
+    print(`ca_is_ca`, ca_info.is_ca)
+    let ca_fp = cert.fingerprint_sha256(ca.cert_pem) or exit `ca fp failed`
+    print(`ca_fp_len`, len(ca_fp))
+    let host_ok = cert.verify_hostname(ca.cert_pem, `prpl-root.local`) or exit `host verify failed`
+    print(`ca_host_ok`, host_ok)
+    let valid_now = cert.is_valid_at(ca.cert_pem, ca_info.not_before + 120) or exit `valid_at failed`
+    print(`ca_valid`, valid_now)
+
+    let csr = cert.create_csr(`api.prpl.local`, [`api.prpl.local`]) or exit `csr failed`
+    let leaf = cert.sign_csr(csr.csr_pem, ca.cert_pem, ca.key_pem, 7) or exit `sign_csr failed`
+    let leaf_info = cert.parse_pem(leaf) or exit `leaf parse failed`
+    print(`leaf_subject`, leaf_info.subject)
+    print(`leaf_issuer`, leaf_info.issuer)
+    print(`leaf_is_ca`, leaf_info.is_ca)
+    let chain_ok = cert.verify_chain(leaf, ca.cert_pem, leaf_info.not_before + 120) or exit `chain failed`
+    print(`chain_ok`, chain_ok)
+}

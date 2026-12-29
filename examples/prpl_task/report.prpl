@@ -1,4 +1,4 @@
-// OpenTelemetry span JSONL reporting and live local HTML/OTel dashboard for prpl-task.
+// OpenTelemetry span JSONL reporting and live design-system HTML/OTel dashboard for prpl-task.
 use `std/board`
 use `std/crypto`
 use `std/fs`
@@ -6,6 +6,16 @@ use `std/json`
 use `std/os`
 use `std/text`
 use `std/time`
+
+type DashboardEntry = {
+    name: text,
+    status: text,
+    ms: int,
+    method: text,
+    reason: text,
+    evidence: text,
+    logs: text,
+}
 
 fn outcome_to_status(outcome: text, code: int): text {
     if outcome == `CANCELLED` {
@@ -179,68 +189,167 @@ fn select_report(args: text[], targets: text[]): text {
     return ``
 }
 
-// --- Live Local HTML + OTel Visualization Dashboard ---
+// --- Live Local HTML + OTel Visualization Dashboard (Typed Design System) ---
 
-fn html_escape(raw: text): text {
-    let s1 = text.replace(raw, `&`, `&amp;`)
-    let s2 = text.replace(s1, `<`, `&lt;`)
-    let s3 = text.replace(s2, `>`, `&gt;`)
-    return text.replace(s3, `"`, `&quot;`)
-}
-
-fn status_badge_class(status: text): text {
+fn status_tone(status: text): text {
     if status == `PASS` {
-        return `pass`
+        return `ok`
     }
     if status == `UP-TO-DATE` {
         return `cached`
     }
-    if status == `FAIL` {
-        return `fail`
+    if status == `FAIL` || status == `CANCELLED` {
+        return `err`
     }
     if status == `RUNNING` {
-        return `running`
+        return `warn`
     }
-    if status == `CANCELLED` {
-        return `cancelled`
-    }
-    return `skipped`
+    return `muted`
 }
 
-fn render_task_row_html(entry: record): text {
-    let st = str_or(rec_get(entry, `status`), `UNKNOWN`)
-    let cls = status_badge_class(st)
-    let name = html_escape(str_or(rec_get(entry, `name`), ``))
-    let ms = str_or(rec_get(entry, `ms`), `0`)
-    let method = html_escape(str_or(rec_get(entry, `method`), ``))
-    let reason = html_escape(str_or(rec_get(entry, `reason`), ``))
-    let evidence = html_escape(str_or(rec_get(entry, `evidence`), `unknown`))
-    let logs = html_escape(str_or(rec_get(entry, `logs`), ``))
-    let detail = logs.len > 0? `<details><summary>Logs</summary><pre>{logs}</pre></details>`: `<span class="muted">-</span>`
-    return `<tr><td><code>{name}</code></td><td><span class="badge {cls}">{st}</span></td><td>{ms} ms</td><td>{method} ({reason})</td><td>{evidence}</td><td>{detail}</td></tr>`
+fn entry_from_record(raw: record): DashboardEntry {
+    let ms_val = (str_or(rec_get(raw, `ms`), `0`)) as int or 0
+    let entry: DashboardEntry = {
+        name: str_or(rec_get(raw, `name`), ``),
+        status: str_or(rec_get(raw, `status`), `UNKNOWN`),
+        ms: ms_val,
+        method: str_or(rec_get(raw, `method`), `none`),
+        reason: str_or(rec_get(raw, `reason`), ``),
+        evidence: str_or(rec_get(raw, `evidence`), `unknown`),
+        logs: str_or(rec_get(raw, `logs`), ``),
+    }
+    return entry
 }
 
-fn render_timeline_bar_html(entry: record, total_ms: int): text {
-    let name = html_escape(str_or(rec_get(entry, `name`), ``))
-    let st = str_or(rec_get(entry, `status`), `UNKNOWN`)
-    let cls = status_badge_class(st)
-    let ms = (str_or(rec_get(entry, `ms`), `1`)) as int or 1
+fn count_status(entries: DashboardEntry[], target: text): int {
+    let hits = for e in entries {
+        if e.status == target {
+            yield 1
+        }
+    }
+    return hits.len
+}
+
+fn build_kpi_cards(entries: DashboardEntry[], total_ms: int): UiCard[] {
+    let c_total: UiCard = { label: `Tasks`, value: `{entries.len}`, tone: `ok` }
+    let c_pass: UiCard = { label: `Passed`, value: `{count_status(entries, `PASS`)}`, tone: `ok` }
+    let c_cached: UiCard = { label: `Up-to-date`, value: `{count_status(entries, `UP-TO-DATE`)}`, tone: `cached` }
+    let c_fail: UiCard = { label: `Failed`, value: `{count_status(entries, `FAIL`)}`, tone: `err` }
+    let c_ms: UiCard = { label: `Elapsed`, value: `{total_ms} ms`, tone: `warn` }
+    return [c_total, c_pass, c_cached, c_fail, c_ms]
+}
+
+fn build_task_table_row(entry: DashboardEntry): UiNode[] {
+    let badge: UiBadge = { label: entry.status, tone: status_tone(entry.status) }
+    let cache_text = entry.reason.len > 0? `{entry.method} ({entry.reason})`: entry.method
+    return [
+        ui_code(entry.name),
+        ui_badge(badge),
+        ui_text(`{entry.ms} ms`),
+        ui_text(cache_text),
+        ui_text(entry.evidence),
+        ui_details(`Logs`, entry.logs),
+    ]
+}
+
+fn build_timeline_bars(entries: DashboardEntry[], total_ms: int): UiTimelineBar[] {
     let denom = total_ms > 0? total_ms: 1
-    let raw_pct = div(ms * 100, denom)
-    let pct = raw_pct < 2? 2: raw_pct > 100? 100: raw_pct
-    return `<div class="span-row"><span class="span-name">{name}</span><div class="span-track"><div class="span-bar {cls}" style="width:{pct}%">{ms}ms</div></div></div>`
+    return for e in entries {
+        let raw_pct = div(e.ms * 100, denom)
+        let pct = raw_pct < 2? 2: raw_pct > 100? 100: raw_pct
+        let bar: UiTimelineBar = {
+            name: e.name,
+            label: e.status,
+            tone: status_tone(e.status),
+            pct: pct,
+            ms: e.ms,
+        }
+        yield bar
+    }
 }
 
-fn dashboard_css(): text {
-    return `body\{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;margin:24px;}h1,h2\{margin:0 0 12px;}table\{width:100%;border-collapse:collapse;background:#1e293b;border-radius:8px;overflow:hidden;margin-bottom:24px;}th,td\{padding:10px 12px;border-bottom:1px solid #334155;text-align:left;font-size:14px;}th\{background:#0b1220;color:#94a3b8;text-transform:uppercase;font-size:12px;}.badge\{padding:3px 8px;border-radius:999px;font-weight:700;font-size:12px;}.pass\{background:#166534;color:#bbf7d0;}.cached\{background:#1d4ed8;color:#bfdbfe;}.fail\{background:#991b1b;color:#fecaca;}.running\{background:#854d0e;color:#fef08a;}.skipped\{background:#475569;color:#e2e8f0;}.cancelled\{background:#7c2d12;color:#fed7aa;}.muted\{color:#64748b;}pre\{background:#0b1220;padding:8px;border-radius:4px;overflow-x:auto;font-size:12px;margin:6px 0 0;}.span-row\{display:flex;align-items:center;margin:6px 0;gap:12px;}.span-name\{width:200px;font-family:monospace;font-size:13px;}.span-track\{flex:1;background:#1e293b;border-radius:4px;height:22px;overflow:hidden;}.span-bar\{height:22px;line-height:22px;padding:0 6px;font-size:11px;font-weight:700;}`
+fn build_dashboard_header(taskfile: text, trace_id: text, total_ms: int): UiNode {
+    let trace_label = trace_id.len > 0? trace_id: `local`
+    return ui_el(`header`, [ui_attr(`class`, `ds-header`)], [
+            ui_el(`h1`, [ui_attr(`class`, `ds-h1`)], [ui_text(`prpl-task Live Dashboard`)]),
+            ui_el(`p`, [ui_attr(`class`, `ds-meta`)], [
+                    ui_el(`span`, [], [ui_text(`Taskfile: `), ui_code(taskfile)]),
+                    ui_el(`span`, [], [ui_text(`Trace: `), ui_code(trace_label)]),
+                    ui_el(`span`, [], [ui_text(`Elapsed: {total_ms} ms`)]),
+                ]),
+        ])
 }
 
-fn render_dashboard_html(taskfile: text, trace_id: text, entries: record[], total_ms: int): text {
-    let rows_html = text.join(for e in entries { yield render_task_row_html(e) }, `\n`)
-    let bars_html = text.join(for e in entries { yield render_timeline_bar_html(e, total_ms) }, `\n`)
-    let tf_esc = html_escape(taskfile)
-    let tr_esc = html_escape(trace_id.len > 0? trace_id: `local`)
-    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="1"><title>prpl-task Dashboard</title><style>{dashboard_css()}</style></head><body><h1>prpl-task Live Dashboard</h1><p>Taskfile: <code>{tf_esc}</code> &middot; Trace: <code>{tr_esc}</code> &middot; Elapsed: {total_ms} ms</p><table><thead><tr><th>Task</th><th>Status</th><th>Elapsed</th><th>Cache</th><th>Evidence</th><th>Output</th></tr></thead><tbody>\n{rows_html}\n</tbody></table><h2>OTel Span Timeline</h2><div>\n{bars_html}\n</div></body></html>\n`
+fn tail_lines(raw: text, max_lines: int): text {
+    let trimmed = text.trim(raw)
+    if trimmed.len == 0 {
+        return `(no output captured)`
+    }
+    let lines = text.split(trimmed, `\n`)
+    if lines.len <= max_lines {
+        return trimmed
+    }
+    let start = lines.len - max_lines
+    let kept = for i in start..lines.len {
+        yield lines[i]
+    }
+    return `... ({start} earlier lines omitted)\n` + text.join(kept, `\n`)
+}
+
+fn build_failure_summary(entries: DashboardEntry[]): UiNode {
+    let failed = for e in entries {
+        if e.status == `FAIL` || e.status == `CANCELLED` {
+            yield e
+        }
+    }
+    if failed.len == 0 {
+        return ui_fragment([])
+    }
+    let cards: UiNode[] = for e in failed {
+        let meta_txt = e.reason.len > 0? `{e.status} · {e.ms} ms · {e.reason}`: `{e.status} · {e.ms} ms`
+        yield ui_el(`article`, [ui_attr(`class`, `ds-err-card`)], [
+                ui_el(`div`, [ui_attr(`class`, `ds-err-head`)], [
+                        ui_code(e.name),
+                        ui_el(`span`, [ui_attr(`class`, `ds-muted`)], [ui_text(meta_txt)]),
+                    ]),
+                ui_el(`pre`, [ui_attr(`class`, `ds-pre ds-err-tail`)], [ui_text(tail_lines(e.logs, 40))]),
+            ])
+    }
+    return ui_el(`section`, [ui_attr(`class`, `ds-section ds-err-summary`)], [
+            ui_el(`h2`, [ui_attr(`class`, `ds-h2 ds-tone-err`)], [ui_text(`Failure Summary & Error Tail ({failed.len})`)]),
+            ui_fragment(cards),
+        ])
+}
+
+fn render_dashboard_with_config(taskfile: text, trace_id: text, entries: DashboardEntry[], total_ms: int, cfg: UiConfig): text {
+    let tokens = load_design_tokens(cfg.tokens_path, cfg.theme, cfg.contrast)
+    let rows: UiNode[][] = for e in entries { yield build_task_table_row(e) }
+    let tbl: UiTable = {
+        headers: [`Task`, `Status`, `Elapsed`, `Cache`, `Evidence`, `Output`],
+        rows: rows,
+    }
+    let bars = build_timeline_bars(entries, total_ms)
+    let has_running = count_status(entries, `RUNNING`) > 0
+    let page: UiPage = {
+        title: `prpl-task Dashboard`,
+        refresh_sec: has_running? cfg.refresh_sec: 0,
+        tokens: tokens,
+        assets_dir: cfg.assets_dir,
+        body: [
+            build_dashboard_header(taskfile, trace_id, total_ms),
+            ui_kpi_grid(build_kpi_cards(entries, total_ms)),
+            build_failure_summary(entries),
+            ui_table(tbl),
+            ui_timeline(`OTel Span Timeline`, bars),
+        ],
+    }
+    return render_ui_page(page)
+}
+
+fn render_dashboard_html(taskfile: text, trace_id: text, raw_entries: record[], total_ms: int): text {
+    let cfg = load_pkg_ui_config(``, ``)
+    let entries: DashboardEntry[] = for r in raw_entries { yield entry_from_record(r) }
+    return render_dashboard_with_config(taskfile, trace_id, entries, total_ms, cfg)
 }
 
 fn path_basename(p: text): text {
@@ -270,30 +379,85 @@ fn write_ui_html_path(path: text, html: text) {
     let _ = write(safe_dst, html, `atomic`)
 }
 
-fn collect_ui_entries(ui_board: Board<text>): record[] {
-    let entries = for k in sort(board.keys(ui_board)) {
-        let raw = board.get(ui_board, k) or `\{}`
-        let parsed = json.decode(raw) or {}
-        yield is_rec(parsed)? parsed: {}
+fn span_record_to_entry(span: record): DashboardEntry? {
+    let span_name = str_or(rec_get(span, `name`), ``)
+    if !text.starts_with(span_name, `task.`) || span_name.len <= 5 {
+        return null
     }
-    return entries
+    let task_name = text.slice(span_name, 5, span_name.len)
+    let span_status = str_or(rec_get(span, `status`), `OPEN`)
+    let attrs = rec_get(span, `attributes`)
+    let outcome = span_status == `OPEN`? `RUNNING`: str_or(rec_get(attrs, `outcome`), span_status == `OK`? `PASS`: `FAIL`)
+    let dur_ns = (str_or(rec_get(span, `duration_ns`), `0`)) as int or 0
+    let entry: DashboardEntry = {
+        name: task_name,
+        status: outcome,
+        ms: div(dur_ns, 1000000),
+        method: `span`,
+        reason: str_or(rec_get(attrs, `cache_reason`), span_status == `OPEN`? `in_progress`: `otel_span`),
+        evidence: str_or(rec_get(attrs, `evidence`), `unknown`),
+        logs: ``,
+    }
+    return entry
 }
 
-fn flush_ui_dashboard(state: record, opts: CliOptions, trace_id: text) {
+fn merge_one_span_file(path: text, merged: Board<text>) {
+    let raw = read(path) as text or ``
+    let span = json.decode(raw) or null
+    if !is_rec(span) {
+        return
+    }
+    let maybe_entry = span_record_to_entry(span)
+    if maybe_entry == null {
+        return
+    }
+    let entry: DashboardEntry = maybe_entry
+    if board.get(merged, entry.name) == null {
+        board.put(merged, entry.name, json.format(entry))
+    }
+}
+
+fn merge_span_dir_entries(span_dir: text, merged: Board<text>) {
+    if span_dir.len == 0 || !fs.is_dir(span_dir) {
+        return
+    }
+    for f in fs.walk(span_dir, `*.json`, true, true) {
+        merge_one_span_file(f, merged)
+    }
+}
+
+fn collect_dashboard_entries(ui_board: Board<text>, span_dir: text): DashboardEntry[] {
+    let merged: Board<text> = board.open()
+    for k in board.keys(ui_board) {
+        let raw = board.get(ui_board, k) or ``
+        if raw.len > 0 {
+            board.put(merged, k, raw)
+        }
+    }
+    merge_span_dir_entries(span_dir, merged)
+    return for k in sort(board.keys(merged)) {
+        let raw = board.get(merged, k) or `\{}`
+        let parsed = json.decode(raw) or {}
+        yield entry_from_record(is_rec(parsed)? parsed: {})
+    }
+}
+
+fn flush_ui_dashboard(state: record, opts: CliOptions, trace_id: text, span_dir: text) {
     if opts.dry {
         return
     }
-    let entries = collect_ui_entries(state.ui_board)
+    let entries = collect_dashboard_entries(state.ui_board, span_dir)
     let total_ms = div(time.monotonic_ns() - state.started_ns, 1000000)
-    let html = render_dashboard_html(opts.taskfile, trace_id, entries, total_ms)
+    let cfg = load_pkg_ui_config(``, opts.self_bin)
+    let html = render_dashboard_with_config(opts.taskfile, trace_id, entries, total_ms, cfg)
     write_ui_html_path(`.task/dashboard.html`, html)
     if opts.ui_path.len > 0 && opts.ui_path != `.task/dashboard.html` {
         write_ui_html_path(opts.ui_path, html)
     }
 }
 
-fn ui_mark_running(state: record, opts: CliOptions, trace_id: text, task_name: text, method: text) {
-    let entry = {
+fn ui_mark_running(state: record, opts: CliOptions, step: record, task_name: text, method: text) {
+    let entry: DashboardEntry = {
         name: task_name,
         status: `RUNNING`,
         ms: 0,
@@ -303,12 +467,13 @@ fn ui_mark_running(state: record, opts: CliOptions, trace_id: text, task_name: t
         logs: ``,
     }
     board.put(state.ui_board, task_name, json.format(entry))
-    flush_ui_dashboard(state, opts, trace_id)
+    flush_ui_dashboard(state, opts, step.id, step.folder)
 }
 
-fn ui_mark_outcome(state: record, opts: CliOptions, trace_id: text, outcome: TaskOutcome, method: text) {
-    let logs = outcome.stderr.len > 0? `{outcome.stdout}\n{outcome.stderr}`: outcome.stdout
-    let entry = {
+fn ui_mark_outcome(state: record, opts: CliOptions, step: record, outcome: TaskOutcome, method: text) {
+    let std_logs = outcome.stderr.len > 0 && outcome.stdout.len > 0? `{outcome.stdout}\n{outcome.stderr}`: outcome.stderr.len > 0? outcome.stderr: outcome.stdout
+    let logs = outcome.out.len > 0 && std_logs.len > 0? `{outcome.out}\n{std_logs}`: outcome.out.len > 0? outcome.out: std_logs
+    let entry: DashboardEntry = {
         name: outcome.name,
         status: outcome.status,
         ms: outcome.ms,
@@ -318,5 +483,5 @@ fn ui_mark_outcome(state: record, opts: CliOptions, trace_id: text, outcome: Tas
         logs: text.trim(logs),
     }
     board.put(state.ui_board, outcome.name, json.format(entry))
-    flush_ui_dashboard(state, opts, trace_id)
+    flush_ui_dashboard(state, opts, step.id, step.folder)
 }

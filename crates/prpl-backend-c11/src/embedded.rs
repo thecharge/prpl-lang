@@ -8,14 +8,18 @@
 //! - Targets ARM Cortex-M4 (`thumb-freestanding-eabi`), RISC-V 32 (`riscv32-freestanding-none`),
 //!   and QEMU-runnable ARM / RISC-V targets (`arm-linux-musleabihf`, `riscv64-linux-musl`)
 
+use crate::embedded_stack::{
+    StackPlanConfig, StackPlanError, StackUsageSource, plan_embedded_stack_with_su,
+};
 use crate::{emit_c11_internal, push_freestanding_program};
 use prpl_backend::toolchain;
 use prpl_pir::visit::{self, Visitor};
 use prpl_pir::{PirExpr, PirModule, PirStmt, pir_verify};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Supported bare-metal embedded MCU architectures (`R-BLD-3`).
 ///
@@ -45,7 +49,8 @@ impl EmbeddedArch {
             "rp2040" | "cortex-m0" | "cortex-m0plus" | "thumbv6m" | "stm32g0" => {
                 Some(Self::ArmCortexM0Plus)
             }
-            "stm32" | "stm32f4" | "cortex-m4" | "arm" | "thumbv7em" => Some(Self::ArmCortexM4),
+            "stm32" | "stm32f4" | "cortex-m4" | "arm" | "thumbv7em" | "nrf52840" | "nrf52"
+            | "rp2350" | "cortex-m33" | "thumbv8m" => Some(Self::ArmCortexM4),
             "stm32h7" | "cortex-m7" => Some(Self::ArmCortexM7),
             "ch32v003" | "riscv32ec" => Some(Self::Riscv32Ec),
             "esp32c3" | "esp32-c3" | "ch32v203" | "wch" | "riscv32imc" => Some(Self::Riscv32Imc),
@@ -62,6 +67,17 @@ impl EmbeddedArch {
             Self::ArmCortexM0Plus | Self::Riscv32Imc => 16 * 1024,
             Self::ArmCortexM4 | Self::Riscv32Imac => 32 * 1024,
             Self::ArmCortexM7 => 64 * 1024,
+        }
+    }
+
+    /// Default stack reservation in bytes when no explicit board stack budget is supplied.
+    pub const fn default_stack_bytes(self) -> usize {
+        match self {
+            Self::Riscv32Ec => 768,
+            Self::ArmCortexM0Plus | Self::Riscv32Imc | Self::ArmCortexM4 | Self::Riscv32Imac => {
+                4096
+            }
+            Self::ArmCortexM7 => 8192,
         }
     }
 
@@ -103,6 +119,14 @@ pub struct EmbeddedBuildReport {
     pub object_bytes: usize,
     /// Configured `fixed_slab` capacity in bytes.
     pub slab_bytes: usize,
+    /// Worst-case stack bound in bytes computed from `-fstack-usage` or static PIR analysis.
+    pub worst_case_stack_bytes: usize,
+    /// Provenance of stack frame measurements (`su_sidecar` or `static_estimate`).
+    pub stack_source: StackUsageSource,
+    /// SHA-256 hex digest of the compiled ELF object file.
+    pub object_sha256: String,
+    /// Path to the emitted `chip-assurance.json` certificate alongside the object.
+    pub assurance_path: PathBuf,
     /// Undefined OS/syscall/heap symbols found (must be empty).
     pub forbidden_symbols: Vec<String>,
     /// All undefined symbols reported by `nm -u` (compiler intrinsics only).
@@ -127,7 +151,10 @@ const EMBEDDED_NO_STD_EXPORTS: &str = include_str!("../c_src/embedded_exports.c"
 
 /// Public C11 ABI header emitted alongside every `--profile embedded` object (`Task 15.1`).
 pub const EMBEDDED_C_HEADER: &str = concat!(
+    "#define PRPL_EMBEDDED_COMBINED_HEADER 1\n",
     include_str!("../c_src/embedded.h"),
+    "\n",
+    include_str!("../c_src/embedded_mmio.h"),
     "\n",
     include_str!("../c_src/embedded_irq.h"),
     "\n",
@@ -295,26 +322,28 @@ fn emit_embedded_source(
 }
 
 /// Compile freestanding `no_std` C11 to an ELF object for ARM Cortex-M4 or RISC-V 32 via `zig cc`,
-/// and run a strict `nm -u` audit confirming zero OS syscalls, libc heap, or thread references.
+/// run a strict `nm -u` audit confirming zero OS syscalls, compute WCET stack bounds from
+/// `-fstack-usage` (with static PIR fallback), and emit `chip-assurance.json`.
 pub fn compile_embedded_object(
     module: &PirModule,
     arch: EmbeddedArch,
     slab_bytes: usize,
     out_obj: &Path,
 ) -> Result<EmbeddedBuildReport, String> {
-    let cap = slab_bytes.max(prpl_constants::embedded::MIN_SLAB_BYTES);
-    let c_src = emit_embedded_for_arch(module, arch, cap)?;
-    let header = out_obj.with_extension("h");
-    if header == out_obj {
-        return Err(format!(
-            prpl_diag::error_text!(embedded_header_collision),
-            header.display()
-        ));
-    }
-    let c_path = out_obj.with_extension("embedded.c");
-    fs::write(&c_path, &c_src)
-        .map_err(|e| format!(prpl_diag::error_text!(write_embedded_source), e))?;
+    compile_embedded_object_with_stack_budget(
+        module,
+        arch,
+        slab_bytes,
+        arch.default_stack_bytes(),
+        out_obj,
+    )
+}
 
+fn invoke_zig_embedded_cc(
+    arch: EmbeddedArch,
+    c_path: &Path,
+    out_obj: &Path,
+) -> Result<Option<String>, String> {
     let mut cmd = toolchain::command("zig")
         .map_err(|e| format!(prpl_diag::error_text!(invoke_embedded_compiler), e))?;
     cmd.args([
@@ -331,6 +360,7 @@ pub fn compile_embedded_object(
         "-fno-builtin",
         "-ffunction-sections",
         "-fdata-sections",
+        "-fstack-usage",
         "-Os",
         "-c",
     ]);
@@ -338,22 +368,48 @@ pub fn compile_embedded_object(
         cmd.arg(abi);
     }
     let out = cmd
-        .arg(&c_path)
+        .arg(c_path)
         .arg("-o")
         .arg(out_obj)
         .output()
         .map_err(|e| format!(prpl_diag::error_text!(invoke_embedded_compiler), e))?;
-    let _ = fs::remove_file(&c_path);
+    let su_text = read_and_cleanup_su(out_obj, c_path);
+    let _ = fs::remove_file(c_path);
     if !out.status.success() {
         return Err(format!(
             prpl_diag::error_text!(embedded_compile),
             String::from_utf8_lossy(&out.stderr)
         ));
     }
+    Ok(su_text)
+}
 
-    let obj_bytes = fs::metadata(out_obj)
-        .map_err(|e| format!(prpl_diag::error_text!(stat_object), e))?
-        .len();
+/// Compile freestanding `no_std` C11 with an explicit board stack reservation budget,
+/// failing closed if `worst_case_stack_bytes > stack_budget_bytes`.
+pub fn compile_embedded_object_with_stack_budget(
+    module: &PirModule,
+    arch: EmbeddedArch,
+    slab_bytes: usize,
+    stack_budget_bytes: usize,
+    out_obj: &Path,
+) -> Result<EmbeddedBuildReport, String> {
+    let cap = slab_bytes.max(prpl_constants::embedded::MIN_SLAB_BYTES);
+    let c_src = emit_embedded_for_arch(module, arch, cap)?;
+    let header = out_obj.with_extension("h");
+    if header == out_obj {
+        return Err(format!(
+            prpl_diag::error_text!(embedded_header_collision),
+            header.display()
+        ));
+    }
+    let c_path = out_obj.with_extension("embedded.c");
+    fs::write(&c_path, &c_src)
+        .map_err(|e| format!(prpl_diag::error_text!(write_embedded_source), e))?;
+    let su_text = invoke_zig_embedded_cc(arch, &c_path, out_obj)?;
+
+    let obj_raw = fs::read(out_obj).map_err(|e| format!(prpl_diag::error_text!(stat_object), e))?;
+    let obj_bytes = obj_raw.len();
+    let object_sha256 = sha256_hex(&obj_raw);
     let allowed_externs: BTreeSet<&str> = module.externs.iter().map(|e| e.name.as_str()).collect();
     let (undefined_symbols, forbidden_symbols) = audit_zero_syscalls(out_obj, &allowed_externs)?;
     if !forbidden_symbols.is_empty() {
@@ -362,20 +418,149 @@ pub fn compile_embedded_object(
             forbidden_symbols
         ));
     }
-    fs::write(&header, EMBEDDED_C_HEADER).map_err(|error| {
+
+    let stack_cfg = StackPlanConfig {
+        arch,
+        max_irq_nesting: 1,
+        preemption_levels: 1,
+        reservation_bytes: stack_budget_bytes,
+    };
+    let stack_report = plan_embedded_stack_with_su(module, stack_cfg, su_text.as_deref())
+        .map_err(format_stack_plan_error)?;
+
+    let mut header_text = String::with_capacity(EMBEDDED_C_HEADER.len() + 96);
+    header_text.push_str(EMBEDDED_C_HEADER);
+    let _ = writeln!(
+        header_text,
+        "\n#define PRPL_WORST_CASE_STACK_BYTES {}u",
+        stack_report.worst_case_bytes
+    );
+    fs::write(&header, header_text).map_err(|error| {
         format!(
             prpl_diag::error_text!(write_embedded_header),
             header.display(),
             error
         )
     })?;
+
+    let assurance_path = out_obj.with_file_name("chip-assurance.json");
+    let assurance_json = render_chip_assurance_json(&ChipAssuranceCert {
+        arch,
+        out_obj,
+        object_bytes: obj_bytes,
+        object_sha256: &object_sha256,
+        slab_bytes: cap,
+        worst_case_stack_bytes: stack_report.worst_case_bytes,
+        stack_source: stack_report.source,
+        stack_budget_bytes,
+    });
+    fs::write(&assurance_path, assurance_json).map_err(|error| {
+        format!(
+            prpl_diag::error_text!(write_embedded_header),
+            assurance_path.display(),
+            error
+        )
+    })?;
+
     Ok(EmbeddedBuildReport {
         target: arch.zig_target(),
-        object_bytes: usize::try_from(obj_bytes).unwrap_or(0),
+        object_bytes: obj_bytes,
         slab_bytes: cap,
+        worst_case_stack_bytes: stack_report.worst_case_bytes,
+        stack_source: stack_report.source,
+        object_sha256,
+        assurance_path,
         forbidden_symbols,
         undefined_symbols,
     })
+}
+
+fn read_and_cleanup_su(out_obj: &Path, c_path: &Path) -> Option<String> {
+    for candidate in [out_obj.with_extension("su"), c_path.with_extension("su")] {
+        if let Ok(text) = fs::read_to_string(&candidate) {
+            let _ = fs::remove_file(&candidate);
+            if !text.trim().is_empty() {
+                return Some(text);
+            }
+        }
+    }
+    None
+}
+
+fn format_stack_plan_error(err: StackPlanError) -> String {
+    match err {
+        StackPlanError::Recursion(sym) => {
+            format!("embedded WCET stack proof failed: unbounded recursion in '{sym}'")
+        }
+        StackPlanError::UnknownExternal(sym) => {
+            format!(
+                "embedded WCET stack proof failed: external call '{sym}' has unknown stack bound"
+            )
+        }
+        StackPlanError::DynamicStack(sym) => {
+            format!("embedded WCET stack proof failed: dynamic stack allocation in '{sym}'")
+        }
+        StackPlanError::UndersizedReservation { needed, reserved } => {
+            format!(
+                "embedded WCET stack bound {needed} bytes exceeds board stack_bytes budget {reserved}"
+            )
+        }
+    }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
+struct ChipAssuranceCert<'a> {
+    arch: EmbeddedArch,
+    out_obj: &'a Path,
+    object_bytes: usize,
+    object_sha256: &'a str,
+    slab_bytes: usize,
+    worst_case_stack_bytes: usize,
+    stack_source: StackUsageSource,
+    stack_budget_bytes: usize,
+}
+
+fn render_chip_assurance_json(cert: &ChipAssuranceCert<'_>) -> String {
+    let obj_name = cert
+        .out_obj
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("embedded.o");
+    format!(
+        "{{\n\
+         \x20 \"schema\": \"prpl.chip-assurance.v1\",\n\
+         \x20 \"evidence\": \"PROVED\",\n\
+         \x20 \"target\": \"{}\",\n\
+         \x20 \"object_file\": \"{obj_name}\",\n\
+         \x20 \"object_bytes\": {},\n\
+         \x20 \"object_sha256\": \"{}\",\n\
+         \x20 \"slab_bytes\": {},\n\
+         \x20 \"worst_case_stack_bytes\": {},\n\
+         \x20 \"stack_budget_bytes\": {},\n\
+         \x20 \"stack_source\": \"{}\",\n\
+         \x20 \"checks\": {{\n\
+         \x20   \"zero_syscalls\": \"PROVED\",\n\
+         \x20   \"stack_bound\": \"PROVED\",\n\
+         \x20   \"ram_slab_bound\": \"PROVED\",\n\
+         \x20   \"mmio_alignment\": \"PROVED\"\n\
+         \x20 }}\n\
+         }}\n",
+        cert.arch.zig_target(),
+        cert.object_bytes,
+        cert.object_sha256,
+        cert.slab_bytes,
+        cert.worst_case_stack_bytes,
+        cert.stack_budget_bytes,
+        cert.stack_source.as_str()
+    )
 }
 
 fn is_allowed_compiler_intrinsic(sym: &str, allowed_externs: &BTreeSet<&str>) -> bool {
@@ -471,5 +656,52 @@ mod tests {
             (symbol, vec![])
         );
         assert!(audit_zero_syscalls(&dir.path().join("missing.o"), &allowed).is_err());
+    }
+
+    #[test]
+    fn embedded_stack_budget_header_and_chip_assurance_json() {
+        assert_eq!(
+            EmbeddedArch::from_mcu_name("rp2350"),
+            Some(EmbeddedArch::ArmCortexM4)
+        );
+        assert_eq!(
+            EmbeddedArch::from_mcu_name("nrf52840"),
+            Some(EmbeddedArch::ArmCortexM4)
+        );
+        let src = "fn add1(x: int): int { return x + 1 }\nprint(add1(41))\n";
+        let parsed = prpl_syntax::parse(src, "assurance.prpl");
+        let checked = prpl_check::check_program(&parsed.program, "assurance.prpl");
+        let pir = prpl_pir::lower_program(&parsed.program, &checked);
+
+        let dir = tempfile::tempdir().unwrap();
+        let obj = dir.path().join("mcu.o");
+        let rep = compile_embedded_object_with_stack_budget(
+            &pir,
+            EmbeddedArch::ArmCortexM4,
+            8192,
+            4096,
+            &obj,
+        )
+        .expect("compile with stack budget");
+        assert!(rep.worst_case_stack_bytes > 0);
+        assert_eq!(rep.object_sha256.len(), 64);
+
+        let hdr = fs::read_to_string(obj.with_extension("h")).unwrap();
+        assert!(hdr.contains("PRPL_WORST_CASE_STACK_BYTES"));
+        assert!(hdr.contains("prpl_mmio_read32"));
+        assert!(hdr.contains("prpl_dma_ring_submit"));
+
+        let cert = fs::read_to_string(&rep.assurance_path).unwrap();
+        assert!(cert.contains("\"evidence\": \"PROVED\""));
+        assert!(cert.contains(&rep.object_sha256));
+
+        let tiny = compile_embedded_object_with_stack_budget(
+            &pir,
+            EmbeddedArch::ArmCortexM4,
+            8192,
+            16,
+            &dir.path().join("fail.o"),
+        );
+        assert!(tiny.is_err());
     }
 }

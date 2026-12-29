@@ -217,7 +217,90 @@ impl SoundnessCtx<'_> {
         })
     }
 
+    fn infer_sys_std_call(mod_name: &str, field: &str) -> Option<SoundTy> {
+        let int = SoundTy::Int(None, None);
+        let io_err = |ok| SoundTy::Result(Box::new(ok), "IoError".to_owned());
+        let net_err = |ok| SoundTy::Result(Box::new(ok), "NetError".to_owned());
+        match (mod_name, field) {
+            ("path", "is_abs") => Some(SoundTy::Bool),
+            ("path", "split") | ("fs", "list_names") => {
+                Some(SoundTy::List(Box::new(SoundTy::Text)))
+            }
+            ("path", _) | ("fs", "temp_dir") => Some(SoundTy::Text),
+            ("net", "tcp_close" | "udp_close") => Some(SoundTy::Void),
+            (
+                "net",
+                "tcp_listen" | "tcp_accept" | "tcp_connect" | "tcp_write" | "udp_bind"
+                | "udp_send_to",
+            ) => Some(net_err(int)),
+            ("net", "tcp_read" | "local_addr") => Some(net_err(SoundTy::Text)),
+            ("net", "dns_lookup") => Some(net_err(SoundTy::List(Box::new(SoundTy::Text)))),
+            ("net", "udp_recv_from") => Some(net_err(SoundTy::Unknown)),
+            (
+                "fs",
+                "mkdir" | "mkdir_all" | "remove" | "remove_all" | "rename" | "append"
+                | "write_bytes" | "symlink" | "chmod",
+            ) => Some(io_err(SoundTy::Void)),
+            ("fs", "copy") => Some(io_err(int)),
+            ("fs", "read_bytes") => Some(io_err(SoundTy::List(Box::new(int)))),
+            ("fs", "readlink" | "canonicalize" | "temp_file") => Some(io_err(SoundTy::Text)),
+            _ => None,
+        }
+    }
+
+    fn infer_os_http_call(mod_name: &str, field: &str) -> Option<SoundTy> {
+        let int = SoundTy::Int(None, None);
+        match (mod_name, field) {
+            (
+                "http",
+                "get" | "post" | "put" | "patch" | "head" | "options" | "delete" | "request"
+                | "serve_tls" | "url_parse" | "url_resolve" | "ws_frame_decode",
+            ) => Some(SoundTy::Result(
+                Box::new(SoundTy::Unknown),
+                "HttpError".to_owned(),
+            )),
+            ("http", "url_format" | "query_stringify" | "set_cookie" | "ws_accept_key") => {
+                Some(SoundTy::Text)
+            }
+            ("http", "ws_frame_encode") => Some(SoundTy::List(Box::new(int))),
+            ("os", "pid" | "ppid" | "uid" | "gid" | "cpu_count") => Some(int),
+            ("os", "hostname" | "platform" | "arch" | "stdin_read_all") => Some(SoundTy::Text),
+            ("os", "cwd") => Some(SoundTy::Result(
+                Box::new(SoundTy::Text),
+                "IoError".to_owned(),
+            )),
+            ("os", "chdir") => Some(SoundTy::Result(
+                Box::new(SoundTy::Void),
+                "IoError".to_owned(),
+            )),
+            ("os", "set_env" | "unset_env" | "exit" | "stdout_write" | "stderr_write") => {
+                Some(SoundTy::Void)
+            }
+            _ => None,
+        }
+    }
+
     fn infer_stdlib_field_call(
+        &mut self,
+        mod_name: &str,
+        field: &str,
+        args: &[(bool, Expr)],
+        arg_tys: &[SoundTy],
+        line: usize,
+    ) -> SoundTy {
+        if let Some(ty) = self
+            .used_std
+            .contains(mod_name)
+            .then(|| Self::infer_sys_std_call(mod_name, field))
+            .flatten()
+            .or_else(|| Self::infer_os_http_call(mod_name, field))
+        {
+            return ty;
+        }
+        self.infer_stdlib_remaining(mod_name, field, args, arg_tys, line)
+    }
+
+    fn infer_stdlib_remaining(
         &mut self,
         mod_name: &str,
         field: &str,
@@ -237,9 +320,6 @@ impl SoundnessCtx<'_> {
             }
             ("http", "serve_fixed") if self.used_std.contains(mod_name) => {
                 self.infer_fixed_http(arg_tys, line)
-            }
-            ("http", "get" | "post" | "put" | "delete" | "request" | "serve_tls") => {
-                SoundTy::Result(Box::new(SoundTy::Unknown), "HttpError".to_owned())
             }
             ("db", "query" | "query_with" | "listen") => SoundTy::Result(
                 Box::new(SoundTy::List(Box::new(SoundTy::Unknown))),

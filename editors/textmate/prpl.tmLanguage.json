@@ -5,7 +5,7 @@
   "fileTypes": [
     "prpl"
   ],
-  "comment": "Generated from prpl.gbnf (104 grammar rules).",
+  "comment": "Generated from prpl.gbnf (113 grammar rules).",
   "patterns": [
     {
       "include": "#comments"

@@ -136,4 +136,104 @@ static inline const uint8_t *prpl_camera_row(const prpl_camera_t *camera, uint32
         return NULL;
     return camera->buffer.data + y * camera->stride;
 }
+
+/* Power-of-two zero-copy circular DMA descriptor ring with generation tokens
+ * and a saturating overrun counter. Single producer / single consumer. */
+typedef struct {
+    uint8_t *data;
+    size_t capacity;
+    size_t length;
+    uint32_t generation;
+    prpl_dma_direction_t direction;
+    prpl_dma_owner_t owner;
+} prpl_dma_desc_t;
+
+typedef struct {
+    prpl_dma_desc_t *slots;
+    uint32_t capacity;
+    uint32_t mask;
+    uint32_t head;
+    uint32_t tail;
+    uint32_t count;
+    uint32_t next_generation;
+    uint32_t overruns;
+} prpl_dma_ring_t;
+
+static inline bool prpl_dma_ring_init(prpl_dma_ring_t *ring, prpl_dma_desc_t *slots,
+                                      uint32_t capacity) {
+    if (!ring || !slots || capacity == 0u || (capacity & (capacity - 1u)) != 0u)
+        return false;
+    for (uint32_t i = 0u; i < capacity; ++i) {
+        slots[i] = (prpl_dma_desc_t){.owner = PRPL_DMA_CPU};
+    }
+    *ring = (prpl_dma_ring_t){
+        .slots = slots,
+        .capacity = capacity,
+        .mask = capacity - 1u,
+    };
+    return true;
+}
+
+/* Submit a CPU-owned buffer to the device ring. Returns a nonzero generation
+ * token on success, or 0 on invalid arguments, generation exhaustion, or full
+ * ring (incrementing overruns). */
+static inline uint32_t prpl_dma_ring_submit(prpl_dma_ring_t *ring, uint8_t *data, size_t capacity,
+                                            size_t length, prpl_dma_direction_t direction) {
+    if (!ring || !ring->slots || !data || length == 0u || length > capacity)
+        return 0u;
+    if (direction != PRPL_DMA_TO_DEVICE && direction != PRPL_DMA_FROM_DEVICE)
+        return 0u;
+    if (ring->next_generation == UINT32_MAX)
+        return 0u;
+    if (ring->count == ring->capacity) {
+        if (ring->overruns != UINT32_MAX)
+            ++ring->overruns;
+        return 0u;
+    }
+    uint32_t idx = ring->tail & ring->mask;
+    uint32_t token = ++ring->next_generation;
+    ring->slots[idx] = (prpl_dma_desc_t){
+        .data = data,
+        .capacity = capacity,
+        .length = length,
+        .generation = token,
+        .direction = direction,
+        .owner = PRPL_DMA_DEVICE,
+    };
+    ++ring->tail;
+    ++ring->count;
+    return token;
+}
+
+/* Complete the oldest in-flight descriptor matching token, returning ownership
+ * to the CPU. Rejects stale or out-of-order tokens without mutating ring state. */
+static inline bool prpl_dma_ring_complete(prpl_dma_ring_t *ring, uint32_t token,
+                                          prpl_dma_desc_t *out) {
+    if (!ring || !ring->slots || token == 0u || ring->count == 0u)
+        return false;
+    uint32_t idx = ring->head & ring->mask;
+    prpl_dma_desc_t *slot = &ring->slots[idx];
+    if (slot->owner != PRPL_DMA_DEVICE || slot->generation != token)
+        return false;
+    slot->owner = PRPL_DMA_CPU;
+    if (out)
+        *out = *slot;
+    ++ring->head;
+    --ring->count;
+    return true;
+}
+
+static inline const prpl_dma_desc_t *prpl_dma_ring_peek(const prpl_dma_ring_t *ring) {
+    if (!ring || !ring->slots || ring->count == 0u)
+        return NULL;
+    return &ring->slots[ring->head & ring->mask];
+}
+
+static inline uint32_t prpl_dma_ring_pending(const prpl_dma_ring_t *ring) {
+    return ring ? ring->count : 0u;
+}
+
+static inline uint32_t prpl_dma_ring_overruns(const prpl_dma_ring_t *ring) {
+    return ring ? ring->overruns : 0u;
+}
 #endif

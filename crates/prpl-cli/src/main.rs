@@ -7,6 +7,7 @@
 //! - `3`: compile / static / CLI usage error
 //! - `4`: internal toolchain error
 
+mod build_guard;
 mod checkpoint;
 mod package_check;
 mod source_directory;
@@ -60,7 +61,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("about", |_| commands_audit::cmd_about()),
     ("ast", commands_core::cmd_ast),
     ("audit", commands_audit::cmd_audit),
-    ("build", commands_core::cmd_build),
+    ("build", build_guard::cmd_build_guarded),
     ("check", commands_core::cmd_check),
     ("completions", commands_pkg_ops::cmd_completions),
     ("config", commands_audit::cmd_config),

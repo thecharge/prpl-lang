@@ -1,6 +1,26 @@
-//! Pure and data `std/*` modules (`Task 5.2`):
+//! Pure and data `std/*` modules (`Task 5.2`, `Tasks 18.7–18.12`):
 //! `std/bits`, `std/text`, `std/map`, `std/set`, `std/buf`, `std/csv`,
-//! `std/json`, `std/stats`, `std/html`, `std/queue`, `std/meta`, `std/once`.
+//! `std/json`, `std/stats`, `std/html`, `std/queue`, `std/meta`, `std/once`,
+//! plus extended `math_ext`, `compress`, `ui_tokens`, `iso_ext`, `crypto_ext`, and `cert`.
+
+mod aes_gcm;
+mod asn1_der;
+pub mod cert;
+pub mod compress;
+pub mod crypto_ext;
+mod curve25519;
+pub mod iso_ext;
+#[allow(missing_docs)]
+pub mod jwt_paseto;
+pub mod math_ext;
+#[allow(missing_docs)]
+pub mod pqc_lattice;
+#[allow(missing_docs)]
+mod pqc_slhdsa;
+pub mod protocols_device;
+pub mod protocols_net;
+pub mod rpc_frame;
+pub mod ui_tokens;
 
 use crate::builtins::{sort_f64, tree_sum_f64};
 use serde::{Deserialize, Serialize};

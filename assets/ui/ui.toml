@@ -1,0 +1,6 @@
+[ui]
+assets_dir = "assets/ui"
+tokens = "assets/ui/tokens.json"
+theme = "dark"
+contrast = "standard"
+refresh_sec = 1

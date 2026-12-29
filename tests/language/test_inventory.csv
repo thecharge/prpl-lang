@@ -29,6 +29,12 @@ docs/books_doc_test.prpl,Native Parallel Radix Sort and Eytzinger Search,Native 
 examples/hypergraph_flow/main_test.prpl,hypergraph construction and csr packing,hypergraph construction and csr packing,Unit,1,pass
 examples/hypergraph_flow/main_test.prpl,hypergraph neighbors and transitive impact,hypergraph neighbors and transitive impact,Unit,1,pass
 examples/hypergraph_flow/main_test.prpl,hypergraph mem limit loop stability,hypergraph mem limit loop stability,Unit,1,pass
+examples/prpl_lsd/lsd_test.prpl,"CLI parser handles combined short flags, long options, and conflicts","CLI parser handles combined short flags, long options, and conflicts",Unit,1,pass
+examples/prpl_lsd/lsd_test.prpl,"CLI classic preset, NO_COLOR, JSON, and action flags resolve accurately","CLI classic preset, NO_COLOR, JSON, and action flags resolve accurately",Unit,1,pass
+examples/prpl_lsd/lsd_test.prpl,"sorting handles name, size, time, extension, version, reverse, and group-dirs","sorting handles name, size, time, extension, version, reverse, and group-dirs",Unit,1,pass
+examples/prpl_lsd/lsd_test.prpl,"size, permission, date, icon, escaping, and glob formatting match blsd","size, permission, date, icon, escaping, and glob formatting match blsd",Unit,1,pass
+examples/prpl_lsd/lsd_test.prpl,"grid, long table, header, tree, and JSON renderers produce valid structured output","grid, long table, header, tree, and JSON renderers produce valid structured output",Integration,1,pass
+examples/prpl_lsd/lsd_test.prpl,"end-to-end pipeline handles real directories, hidden files, symlinks, empty dirs, tree depth, and nonexistent paths","end-to-end pipeline handles real directories, hidden files, symlinks, empty dirs, tree depth, and nonexistent paths",E2e,1,pass
 examples/prpl_task/main.prpl,"Taskfile v3 YAML parsing, templating, and alias resolution","Taskfile v3 YAML parsing, templating, and alias resolution",Unit,1,pass
 examples/prpl_task/main.prpl,hard SLA check enforces 120 second ceiling,hard SLA check enforces 120 second ceiling,Unit,1,pass
 examples/prpl_task/main.prpl,CLI KEY=val overrides YAML defaults and splits only on first equals,CLI KEY=val overrides YAML defaults and splits only on first equals,Unit,1,pass
@@ -40,7 +46,8 @@ examples/prpl_task/parity_test.prpl,"Taskfile v3 decoder parses includes, precon
 examples/prpl_task/parity_test.prpl,"platform filter matches OS, arch, and OS/arch combinations","platform filter matches OS, arch, and OS/arch combinations",Unit,1,pass
 examples/prpl_task/parity_test.prpl,"for-loop expansion handles lists, delimited vars, and sources","for-loop expansion handles lists, delimited vars, and sources",Unit,1,pass
 examples/prpl_task/parity_test.prpl,CLI flag parser decodes Go Task v3 flags into typed CliOptions,CLI flag parser decodes Go Task v3 flags into typed CliOptions,Unit,1,pass
-examples/prpl_task/parity_test.prpl,"live HTML dashboard renders status badges, logs, and OTel timeline with escaping","live HTML dashboard renders status badges, logs, and OTel timeline with escaping",Unit,1,pass
+examples/prpl_task/parity_test.prpl,typed UiNode serializer escapes HTML and resolves DTCG token aliases,typed UiNode serializer escapes HTML and resolves DTCG token aliases,Unit,1,pass
+examples/prpl_task/parity_test.prpl,"live HTML dashboard loads assets/ui templates, DTCG tokens, and pkg.toml","live HTML dashboard loads assets/ui templates, DTCG tokens, and pkg.toml",Integration,1,pass
 docs/readme_doc_test.prpl,compiled native functions,compiled native functions,Unit,1,pass
 docs/readme_doc_test.prpl,native csv validation matches oracle,native csv validation matches oracle,Integration,1,pass
 examples/account_types/main.prpl,import applies defaults and validates both contact variants,import applies defaults and validates both contact variants,Unit,1,pass

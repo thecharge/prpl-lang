@@ -729,6 +729,48 @@ class TaskHardeningTests(unittest.TestCase):
         st_after = self.run_task("--status", "build")
         self.assertEqual(st_after.returncode, 0, st_after.stderr + st_after.stdout)
 
+    def test_v3_parallel_wave_spans_and_dtcg_tokens_in_dashboard(self):
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  gate_a:\n"
+            "    cmds: ['echo a_ok']\n"
+            "  gate_b:\n"
+            "    cmds: ['echo b_ok']\n"
+            "  wave:\n"
+            "    deps: [gate_a, gate_b]\n"
+            "    cmds: ['echo wave_done']\n",
+            encoding="utf-8",
+        )
+        ui_path = self.work / "out/wave.html"
+        rep_path = self.work / "out/wave.jsonl"
+        res = self.run_task("--ui", str(ui_path), "--report", str(rep_path), "wave")
+        self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+        html = ui_path.read_text(encoding="utf-8")
+        self.assertIn("--bg:#242424;", html)
+        self.assertIn("--accent:#f8bb5c;", html)
+        self.assertIn("gate_a", html)
+        self.assertIn("gate_b", html)
+        self.assertIn("wave", html)
+        validate_trace_spans(rep_path)
+
+    def test_standards_ui_guardrail_rejects_raw_html_and_hex(self):
+        probe = (
+            "import sys; sys.path.insert(0, 'tooling/standards'); import check; "
+            "bad = check.scan_prpl_raw_ui('examples/app/view.prpl', 'let x = `<style>body{background:#0f172a}</style>`\\n'); "
+            "assert len(bad) == 2, bad; "
+            "clean = check.scan_prpl_raw_ui('examples/prpl_task/report.prpl', open('examples/prpl_task/report.prpl').read()); "
+            "assert clean == [], clean"
+        )
+        res = subprocess.run(
+            ["tooling/standards/run.sh", "-c", probe],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+
 
 if __name__ == "__main__":
     TaskHardeningTests.runner, TaskHardeningTests.cli = resolve_bins()

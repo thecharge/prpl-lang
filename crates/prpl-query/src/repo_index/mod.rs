@@ -113,7 +113,7 @@ pub fn index_repo_with_options(
         process_disk_file(&mut pass, path)?;
     }
     for stale in existing.keys().filter(|k| !pass.seen_keys.contains(*k)) {
-        pass.store.delete_static_file_edges(stale).map_err(err_io)?;
+        unload_stale_file(pass.store, stale)?;
         pass.summary.unloaded += 1;
     }
 
@@ -130,6 +130,16 @@ pub fn index_repo_with_options(
     pass.summary.parser_coverage = pass.store.parser_coverage().map_err(err_io)?;
     pass.summary.elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     Ok(pass.summary)
+}
+
+fn unload_stale_file(store: &mut SqliteHyperGraph, stale: &str) -> io::Result<()> {
+    store.delete_static_file_edges(stale).map_err(err_io)?;
+    if let Some(rel) = stale.strip_prefix("file:") {
+        store
+            .delete_static_file_edges(&format!("file_ast:{rel}"))
+            .map_err(err_io)?;
+    }
+    Ok(())
 }
 
 fn process_disk_file(pass: &mut IndexPass<'_>, path: &Path) -> io::Result<()> {
@@ -152,6 +162,9 @@ fn process_disk_file(pass: &mut IndexPass<'_>, path: &Path) -> io::Result<()> {
     if pass.existing.contains_key(&file_key) {
         pass.store
             .delete_static_file_edges(&file_key)
+            .map_err(err_io)?;
+        pass.store
+            .delete_static_file_edges(&format!("file_ast:{rel}"))
             .map_err(err_io)?;
     }
     metrics::index_single_file(

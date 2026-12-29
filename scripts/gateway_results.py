@@ -14,13 +14,13 @@ import evidence
 sys.path.pop(0)
 
 REVIEWED = {
-    "samples.zip": "fe4736a72811b4a4aafc4e632478dedcab8bbaa7f5342f0565b9028cf3bf3faa",
-    "comparison.json": "20a865aba2898c7e2207816aae534ed9fcd8dc18d91128625b105fc0d3d8881f",
+    "samples.zip": "58c9c18c3baca1da545e0038f91cb4968d83de11ddbb8ababbf8f3d86132142d",
+    "comparison.json": "6a8c8970813ac3bfeb0868823d46a4940786c5cd0505a3680c5ca46e09d8b17e",
 }
 PRESSURE = {
-    "soak.json": "97f738bee322034a940b5b81df05d6c25bb0870ef60969a83d5a0c1569203b0d",
-    "pressure.json": "5a787007263bd26eade69c11f42e99008ba10777453c78d10905f198f2ca5afd",
-    "pressure.tar.xz": "fd1a1c2b50a5fe0fb8aee05c7e044fc4c2b05aa29ef8806449f002731e0fa3db",
+    "soak.json": "433144996d73cd20772b42c3f95dd1c0e0b008b1a3d2c17def0927f55a737bb5",
+    "pressure.json": "6603fbf3657a3a6f0bf087a883ec2160e98d655272d83d04bf906be832d8ece8",
+    "pressure.tar.xz": "158a6b6a0de50a7ff65e5d824e22a59051b6816968f5aaa0e1a6c8f35ef46c16",
 }
 
 

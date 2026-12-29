@@ -78,6 +78,24 @@ static bool prpl_pg_parse_dsn(const char *raw, prpl_pg_dsn *out) {
     return true;
 }
 
+static bool prpl_db_connect_one(int s, const struct sockaddr *addr, socklen_t len) {
+#if PRPL_ASYNC_FIBERS
+    int fl = fcntl(s, F_GETFL, 0);
+    if (fl < 0 || fcntl(s, F_SETFL, fl | O_NONBLOCK) != 0)
+        return false;
+    int rc = connect(s, addr, len);
+    bool ok = (rc == 0);
+    if (rc < 0 && errno == EINPROGRESS && prpl_async_wait_fd(s, EPOLLOUT, 5000)) {
+        int err = 0;
+        socklen_t elen = sizeof(err);
+        ok = getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &elen) == 0 && err == 0;
+    }
+    return ok && fcntl(s, F_SETFL, fl) == 0;
+#else
+    return connect(s, addr, len) == 0;
+#endif
+}
+
 static int prpl_db_connect_tcp(const char *host, const char *port) {
     struct addrinfo hints;
     memset(&hints, 0, sizeof(hints));
@@ -91,7 +109,7 @@ static int prpl_db_connect_tcp(const char *host, const char *port) {
         int s = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
         if (s < 0)
             continue;
-        if (connect(s, it->ai_addr, it->ai_addrlen) == 0) {
+        if (prpl_db_connect_one(s, it->ai_addr, it->ai_addrlen)) {
             fd = s;
             break;
         }
@@ -111,7 +129,15 @@ static int prpl_db_connect_tcp(const char *host, const char *port) {
 static bool prpl_db_recv_exact(int fd, uint8_t *buf, size_t n) {
     size_t got = 0;
     while (got < n) {
+#if PRPL_ASYNC_FIBERS
+        int rflags = (g_prpl_reactor && g_prpl_reactor->current) ? MSG_DONTWAIT : 0;
+        ssize_t r = recv(fd, buf + got, n - got, rflags);
+        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) &&
+            prpl_async_wait_fd(fd, EPOLLIN, 5000))
+            continue;
+#else
         ssize_t r = recv(fd, buf + got, n - got, 0);
+#endif
         if (r < 0 && errno == EINTR)
             continue;
         if (r <= 0)
@@ -124,12 +150,20 @@ static bool prpl_db_recv_exact(int fd, uint8_t *buf, size_t n) {
 static bool prpl_db_send_all(int fd, const uint8_t *buf, size_t n) {
     size_t sent = 0;
 #ifdef MSG_NOSIGNAL
-    const int flags = MSG_NOSIGNAL;
+    int flags = MSG_NOSIGNAL;
 #else
-    const int flags = 0;
+    int flags = 0;
 #endif
     while (sent < n) {
+#if PRPL_ASYNC_FIBERS
+        int wflags = flags | ((g_prpl_reactor && g_prpl_reactor->current) ? MSG_DONTWAIT : 0);
+        ssize_t w = send(fd, buf + sent, n - sent, wflags);
+        if (w < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) &&
+            prpl_async_wait_fd(fd, EPOLLOUT, 5000))
+            continue;
+#else
         ssize_t w = send(fd, buf + sent, n - sent, flags);
+#endif
         if (w < 0 && errno == EINTR)
             continue;
         if (w <= 0)

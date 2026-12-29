@@ -12,6 +12,8 @@ pub enum StackPlanError {
     Recursion(String),
     /// Call to an external function with unknown stack frame size.
     UnknownExternal(String),
+    /// Compiler `-fstack-usage` reported unbounded dynamic stack allocation (`alloca`/VLA).
+    DynamicStack(String),
     /// Computed worst-case stack exceeds the configured reservation.
     UndersizedReservation {
         /// Computed worst-case stack requirement in bytes.
@@ -19,6 +21,25 @@ pub enum StackPlanError {
         /// Configured static stack reservation in bytes.
         reserved: usize,
     },
+}
+
+/// Provenance of per-function stack frame measurements.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StackUsageSource {
+    /// Measured from compiler `-fstack-usage` `.su` sidecar output.
+    SuSidecar,
+    /// Conservative static estimate derived from PIR locals and ABI alignment.
+    StaticEstimate,
+}
+
+impl StackUsageSource {
+    /// Machine-readable label for `chip-assurance.json`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SuSidecar => "su_sidecar",
+            Self::StaticEstimate => "static_estimate",
+        }
+    }
 }
 
 /// Configuration for an embedded shared-stack plan.
@@ -45,6 +66,8 @@ pub struct StackPlanReport {
     pub unshared_sum_bytes: usize,
     /// Total worst-case stack bytes including preemption and interrupt nesting.
     pub worst_case_bytes: usize,
+    /// Source of per-function stack frame measurements.
+    pub source: StackUsageSource,
 }
 
 const fn stack_align(arch: EmbeddedArch) -> usize {
@@ -138,17 +161,80 @@ fn chain_bytes(
     Ok(total)
 }
 
-/// Analyze a PIR module for fixed-stack embedded execution (`R36`).
+/// Parse GCC/Clang `-fstack-usage` `.su` sidecar lines into per-symbol byte counts.
+///
+/// Format: `<file>:<line>:<col>:<func>\t<bytes>\t<static|dynamic|bounded[,...]>`
+/// Fails closed with [`StackPlanError::DynamicStack`] if any function has unbounded dynamic stack.
+pub fn parse_stack_usage_su(su_text: &str) -> Result<BTreeMap<String, usize>, StackPlanError> {
+    let mut frames = BTreeMap::new();
+    for raw_line in su_text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let mut parts = line.split('\t');
+        let Some(location) = parts.next() else {
+            continue;
+        };
+        let Some(bytes_str) = parts.next() else {
+            continue;
+        };
+        let qualifier = parts.next().unwrap_or("").trim();
+        let symbol = location.rsplit(':').next().unwrap_or(location).trim();
+        if symbol.is_empty() {
+            continue;
+        }
+        if qualifier.contains("dynamic") && !qualifier.contains("bounded") {
+            return Err(StackPlanError::DynamicStack(symbol.to_owned()));
+        }
+        let Ok(bytes) = bytes_str.trim().parse::<usize>() else {
+            continue;
+        };
+        let entry = frames.entry(symbol.to_owned()).or_insert(0);
+        *entry = (*entry).max(bytes);
+    }
+    Ok(frames)
+}
+
+/// Analyze a PIR module for fixed-stack embedded execution (`R36`), using static estimates.
 pub fn plan_embedded_stack(
     module: &PirModule,
     config: StackPlanConfig,
 ) -> Result<StackPlanReport, StackPlanError> {
+    plan_embedded_stack_with_su(module, config, None)
+}
+
+fn lookup_su_frame(su_frames: &BTreeMap<String, usize>, name: &str) -> Option<usize> {
+    su_frames
+        .get(name)
+        .or_else(|| su_frames.get(&format!("prpl_fn_{name}")))
+        .copied()
+}
+
+/// Analyze a PIR module for fixed-stack embedded execution, incorporating real `-fstack-usage`
+/// `.su` measurements when available and falling back to conservative static estimates otherwise.
+pub fn plan_embedded_stack_with_su(
+    module: &PirModule,
+    config: StackPlanConfig,
+    su_text: Option<&str>,
+) -> Result<StackPlanReport, StackPlanError> {
+    let su_frames = match su_text {
+        Some(text) => parse_stack_usage_su(text)?,
+        None => BTreeMap::new(),
+    };
+    let source = if su_frames.is_empty() {
+        StackUsageSource::StaticEstimate
+    } else {
+        StackUsageSource::SuSidecar
+    };
     let externs: BTreeSet<String> = module.externs.iter().map(|e| e.name.clone()).collect();
     let mut fn_frames = BTreeMap::new();
     let mut edges = BTreeMap::new();
+    let align = stack_align(config.arch);
     for f in &module.functions {
-        let (frame, callees) = scan_function(f, config.arch);
-        fn_frames.insert(f.name.clone(), frame);
+        let (static_frame, callees) = scan_function(f, config.arch);
+        let measured = lookup_su_frame(&su_frames, &f.name).map_or(0, |b| align_up(b, align));
+        fn_frames.insert(f.name.clone(), static_frame.max(measured));
         edges.insert(f.name.clone(), callees);
     }
     let mut memo = BTreeMap::new();
@@ -165,13 +251,23 @@ pub fn plan_embedded_stack(
         )?;
         task_costs.push(cost);
     }
-    let shared_task_bytes = task_costs.iter().copied().max().unwrap_or(0);
+    let su_entry_max = su_frames
+        .values()
+        .copied()
+        .max()
+        .map_or(0, |b| align_up(b, align));
+    let shared_task_bytes = task_costs
+        .iter()
+        .copied()
+        .max()
+        .unwrap_or(0)
+        .max(su_entry_max);
     let unshared_sum_bytes: usize = task_costs.iter().sum();
     let ctx = saved_context_bytes(config.arch);
     let levels = config.preemption_levels.max(1);
     let worst_case_bytes = align_up(
         shared_task_bytes * levels + config.max_irq_nesting * ctx + (levels - 1) * ctx,
-        stack_align(config.arch),
+        align,
     );
     if worst_case_bytes > config.reservation_bytes {
         return Err(StackPlanError::UndersizedReservation {
@@ -184,6 +280,7 @@ pub fn plan_embedded_stack(
         shared_task_bytes,
         unshared_sum_bytes,
         worst_case_bytes,
+        source,
     })
 }
 
@@ -270,6 +367,40 @@ mod tests {
                 }
             ),
             Err(StackPlanError::UndersizedReservation { .. })
+        ));
+    }
+
+    #[test]
+    fn su_sidecar_parsing_overrides_frames_and_rejects_dynamic_stack() {
+        let m = lower("fn step(x: int): int { return x + 1 }\nfn main(): int { return step(1) }");
+        let su = "mcu.embedded.c:10:5:prpl_fn_step\t256\tstatic\nmcu.embedded.c:20:5:prpl_fn_main\t128\tstatic\n";
+        let rep = plan_embedded_stack_with_su(
+            &m,
+            StackPlanConfig {
+                arch: EmbeddedArch::ArmCortexM4,
+                max_irq_nesting: 1,
+                preemption_levels: 1,
+                reservation_bytes: 1024,
+            },
+            Some(su),
+        )
+        .expect("su plan");
+        assert_eq!(rep.source, StackUsageSource::SuSidecar);
+        assert!(rep.worst_case_bytes >= 256 + 128 + 64);
+
+        let dyn_su = "mcu.embedded.c:10:5:prpl_fn_step\t64\tdynamic\n";
+        assert!(matches!(
+            plan_embedded_stack_with_su(
+                &m,
+                StackPlanConfig {
+                    arch: EmbeddedArch::ArmCortexM4,
+                    max_irq_nesting: 1,
+                    preemption_levels: 1,
+                    reservation_bytes: 1024,
+                },
+                Some(dyn_su),
+            ),
+            Err(StackPlanError::DynamicStack(sym)) if sym == "prpl_fn_step"
         ));
     }
 }

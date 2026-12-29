@@ -1,0 +1,144 @@
+use `std/hid`
+use `std/usb`
+use `std/sdio`
+use `std/ram`
+use `std/ble`
+use `std/wifi`
+use `std/mqtt`
+use `std/coap`
+use `std/quic`
+use `std/grpc`
+use `std/rpc`
+use `std/net`
+
+fn test_device_protocols() {
+    let hid_frame = hid.encode_report(1, `deadbeef`) or exit `hid encode failed`
+    let hid_dec = hid.decode_report(hid_frame) or exit `hid decode failed`
+    let hid_cs = hid.checksum(`01deadbeef`) or exit `hid checksum failed`
+    assert(hid_dec.report_id == 1, `hid report_id`)
+    assert(hid_dec.payload_hex == `deadbeef`, `hid payload`)
+    assert(hid_dec.checksum == hid_cs, `hid checksum match`)
+    let desc = hid.parse_descriptor(`05010906a10175089506`) or exit `hid desc failed`
+    print(`hid`, hid_frame, desc.usage_page, desc.usage, desc.report_size, desc.report_count, desc.item_count)
+
+    let setup = usb.encode_setup(128, 6, 256, 0, 18) or exit `usb encode failed`
+    let setup_dec = usb.decode_setup(setup) or exit `usb decode failed`
+    let c5 = usb.crc5(135) or exit `usb crc5 failed`
+    let c16 = usb.crc16(`01020304`) or exit `usb crc16 failed`
+    assert(setup_dec.bm_request_type == 128, `usb rt`)
+    assert(setup_dec.w_length == 18, `usb len`)
+    print(`usb`, setup, setup_dec.w_value, c5, c16)
+
+    let cmd0 = sdio.encode_cmd(0, 0) or exit `sdio encode failed`
+    let cmd0_dec = sdio.decode_cmd(cmd0) or exit `sdio decode failed`
+    let crc7 = sdio.crc7(`4000000000`) or exit `sdio crc7 failed`
+    let bcrc = sdio.block_crc16(`ffffffff`) or exit `sdio block_crc16 failed`
+    assert(cmd0 == `400000000095`, `sdio cmd0 exact`)
+    assert(cmd0_dec.cmd_index == 0, `sdio cmd_index`)
+    assert(cmd0_dec.crc7 == crc7, `sdio crc7 match`)
+    print(`sdio`, cmd0, cmd0_dec.crc7, bcrc)
+
+    let aligned = ram.align_up(100, 64) or exit `ram align failed`
+    let layout = ram.pool_layout(100, 8, 64) or exit `ram layout failed`
+    let dma_crc = ram.dma_checksum(`313233343536373839`) or exit `ram dma_checksum failed`
+    assert(aligned == 128, `ram align 128`)
+    assert(layout.total_bytes == 1024, `ram total 1024`)
+    assert(layout.waste_per_block == 28, `ram waste 28`)
+    print(`ram`, aligned, layout.stride, layout.total_bytes, dma_crc)
+}
+
+fn test_net_protocols() {
+    let adv = ble.encode_adv(`PRPL-Node`, `180d`, 6) or exit `ble encode failed`
+    let adv_dec = ble.decode_adv(adv) or exit `ble decode failed`
+    assert(adv_dec.name == `PRPL-Node`, `ble name`)
+    assert(adv_dec.service_uuid_hex == `180d`, `ble uuid`)
+    assert(adv_dec.flags == 6, `ble flags`)
+    print(`ble`, adv, adv_dec.ad_count)
+
+    assert(wifi.validate_ssid(`PRPL-Mesh`), `wifi valid ssid`)
+    assert(!wifi.validate_ssid(``), `wifi empty ssid`)
+    let pmk = wifi.wpa2_pmk_hex(`password`, `IEEE`) or exit `wifi pmk failed`
+    assert(pmk == `f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e`, `wifi ieee vector`)
+    print(`wifi`, pmk)
+
+    let mconn = mqtt.encode_connect(`prpl-cli`, 60) or exit `mqtt connect failed`
+    let mpub = mqtt.encode_publish(`sensors/temp`, `22.5`, 1) or exit `mqtt publish failed`
+    let mdec = mqtt.decode_publish(mpub) or exit `mqtt decode failed`
+    assert(mdec.topic == `sensors/temp`, `mqtt topic`)
+    assert(mdec.payload == `22.5`, `mqtt payload`)
+    assert(mdec.qos == 1, `mqtt qos`)
+    print(`mqtt`, mconn, mdec.topic, mdec.payload, mdec.packet_id)
+
+    let cpkt = coap.encode_packet(0, 1, 4660, `sensors/temp`, `ok`) or exit `coap encode failed`
+    let cdec = coap.decode_packet(cpkt) or exit `coap decode failed`
+    assert(cdec.path == `sensors/temp`, `coap path`)
+    assert(cdec.payload == `ok`, `coap payload`)
+    assert(cdec.msg_id == 4660, `coap msg_id`)
+    print(`coap`, cpkt, cdec.path, cdec.payload)
+
+    let qv1 = quic.encode_varint(37) or exit `quic v1 failed`
+    let qv2 = quic.encode_varint(15293) or exit `quic v2 failed`
+    let qv4 = quic.encode_varint(494878333) or exit `quic v4 failed`
+    let qd2 = quic.decode_varint(qv2) or exit `quic d2 failed`
+    let qhdr = quic.encode_initial_header(1, `8394c8f03e515708`, `01020304`) or exit `quic hdr failed`
+    assert(qd2.value == 15293, `quic varint val`)
+    assert(qd2.bytes_read == 2, `quic varint len`)
+    print(`quic`, qv1, qv2, qv4, qhdr)
+
+    let gframe = grpc.encode_frame(`0a0568656c6c6f`, false) or exit `grpc encode failed`
+    let gdec = grpc.decode_frame(gframe) or exit `grpc decode failed`
+    assert(!gdec.compressed, `grpc uncompressed`)
+    assert(gdec.length == 7, `grpc len`)
+    assert(gdec.payload_hex == `0a0568656c6c6f`, `grpc payload`)
+    print(`grpc`, gframe, gdec.length)
+}
+
+fn test_rpc_loopback_failover() {
+    let tp = rpc.new_traceparent(`4bf92f3577b34da6a3ce929d0e0e4736`, `00f067aa0ba902b7`) or exit `tp failed`
+    assert(rpc.validate_traceparent(tp), `tp valid`)
+    assert(!rpc.validate_traceparent(`invalid-tp`), `tp invalid`)
+
+    let req_frame = rpc.encode_frame(42, `stage.compute`, tp, `cafebabe`) or exit `rpc encode failed`
+
+    // Reserve and immediately close a dead primary endpoint to exercise failover.
+    let dead_srv = net.tcp_listen(`127.0.0.1:0`) or exit `dead listen failed`
+    let dead_addr = net.local_addr(dead_srv) or exit `dead addr failed`
+    net.tcp_close(dead_srv)
+
+    // Live secondary endpoint on loopback TCP.
+    let live_srv = net.tcp_listen(`127.0.0.1:0`) or exit `live listen failed`
+    let live_addr = net.local_addr(live_srv) or exit `live addr failed`
+
+    // Multi-endpoint failover: primary fails -> transparently dial secondary.
+    let cli = net.tcp_connect(dead_addr, 200) or (net.tcp_connect(live_addr, 2000) or exit `failover connect failed`)
+    let acc = net.tcp_accept(live_srv) or exit `rpc accept failed`
+
+    let _w1 = net.tcp_write(cli, req_frame) or exit `rpc client write failed`
+    let wire_req = net.tcp_read(acc, 4096) or exit `rpc server read failed`
+    let dec_req = rpc.decode_frame(wire_req) or exit `rpc server decode failed`
+    assert(dec_req.req_id == 42, `rpc req_id`)
+    assert(dec_req.method == `stage.compute`, `rpc method`)
+    assert(dec_req.traceparent == tp, `rpc traceparent propagated`)
+    assert(dec_req.payload_hex == `cafebabe`, `rpc payload`)
+
+    // Server replies propagating the same W3C traceparent.
+    let resp_frame = rpc.encode_frame(dec_req.req_id, `stage.compute.ok`, dec_req.traceparent, `00ff11ee`) or exit `rpc resp encode failed`
+    let _w2 = net.tcp_write(acc, resp_frame) or exit `rpc server write failed`
+    let wire_resp = net.tcp_read(cli, 4096) or exit `rpc client read failed`
+    let dec_resp = rpc.decode_frame(wire_resp) or exit `rpc client decode failed`
+    assert(dec_resp.req_id == 42, `rpc resp req_id`)
+    assert(dec_resp.traceparent == tp, `rpc resp traceparent`)
+    assert(dec_resp.payload_hex == `00ff11ee`, `rpc resp payload`)
+
+    net.tcp_close(cli)
+    net.tcp_close(acc)
+    net.tcp_close(live_srv)
+    print(`rpc`, dec_req.req_id, dec_req.method, dec_resp.traceparent, dec_resp.payload_hex, dec_resp.crc32)
+}
+
+fn main() {
+    test_device_protocols()
+    test_net_protocols()
+    test_rpc_loopback_failover()
+    print(`rpc_protocols_e2e_ok`)
+}

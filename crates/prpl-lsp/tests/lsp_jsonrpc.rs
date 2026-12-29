@@ -4,9 +4,15 @@ use prpl_lsp::{LspServer, read_lsp_frame, write_lsp_frame};
 use serde_json::json;
 use std::io::Cursor;
 
+fn initialized_server(kb: Option<&str>) -> LspServer {
+    let mut server = LspServer::with_kb_json(kb);
+    server.handle_message(&json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}));
+    server
+}
+
 #[test]
 fn language_level_changes_recheck_the_open_version() {
-    let mut server = LspServer::default();
+    let mut server = initialized_server(None);
     let uri = "untitled:library.prpl";
     let source = "\nexport fn one(): int { return 1 }\n";
     let opened = server.handle_message(&json!({
@@ -45,7 +51,7 @@ fn language_level_changes_recheck_the_open_version() {
 
 #[test]
 fn versioned_full_sync_recovers_after_stale_or_partial_edits_and_reopen() {
-    let mut server = LspServer::default();
+    let mut server = initialized_server(None);
     let uri = "untitled:version";
     let open = json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":"let x=1\nx += 1\n"}}});
     let change = |v, edit: serde_json::Value| json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":v},"contentChanges":[edit]}});
@@ -78,7 +84,7 @@ fn versioned_full_sync_recovers_after_stale_or_partial_edits_and_reopen() {
 
 #[test]
 fn rename_separates_function_parameters_and_rejects_capture() {
-    let mut server = LspServer::default();
+    let mut server = initialized_server(None);
     let uri = "file:///one.prpl";
     let source = "fn first(x: int): int { return x }\nfn second(x: int): int { return x }\n// x";
     for file in [uri, "file:///two.prpl"] {
@@ -223,7 +229,7 @@ fn assert_workspace_lsp_features(srv: &mut LspServer, a_uri: &str, b_uri: &str) 
 #[test]
 fn knowledge_base_hover_has_an_independent_non_builtin_witness() {
     let hover = |kb: Option<&str>, word: &str| {
-        let mut server = LspServer::with_kb_json(kb);
+        let mut server = initialized_server(kb);
         server.handle_message(&json!({"method":"textDocument/didOpen","params":{
             "textDocument":{"uri":"untitled:kb","text":format!("// {word}")}
         }}));
@@ -248,7 +254,7 @@ fn knowledge_base_hover_has_an_independent_non_builtin_witness() {
 #[test]
 fn task_17_3_cross_crate_stdlib_catalog_and_embedded_kb_consistency() {
     // 1. Default LspServer embeds docs/kb.json regardless of CWD
-    let mut srv = LspServer::default();
+    let mut srv = initialized_server(None);
     let uri = "file:///catalog.prpl";
     srv.handle_message(&json!({
         "jsonrpc": "2.0", "method": "textDocument/didOpen",
@@ -318,7 +324,7 @@ fn task_17_3_cross_crate_stdlib_catalog_and_embedded_kb_consistency() {
 fn live_type_diagnostics_follow_edits_to_account_schemas() {
     let source = "type Seats = int(1, 100)\ntype Quantity = Seats\ntype Slot = { start: int, finish: int } check(w => w.start < w.finish, `order`)\ntype Request = { seats: Quantity, slot: Slot }\nlet count: Quantity = 100\nlet request: Request = { seats: 1, slot: { start: 9, finish: 12 } }";
     let uri = "file:///accounts.prpl";
-    let mut server = LspServer::with_kb_json(None);
+    let mut server = initialized_server(None);
     let response = server.handle_message(&json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":source}}}));
     let errors = |msg: &serde_json::Value| {
         msg["params"]["diagnostics"]
@@ -436,7 +442,7 @@ fn email_field_diagnostics_preserve_the_schema_message_and_editor_range() {
 fn spelling_quick_fix_covers_only_the_typo_after_unicode() {
     let uri = "file:///guide.prpl";
     let source = "// 🌍 performace\n";
-    let mut server = LspServer::default();
+    let mut server = initialized_server(None);
     let opened = server.handle_message(&json!({
         "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "text": source}}
     }));
@@ -456,7 +462,7 @@ fn spelling_quick_fix_covers_only_the_typo_after_unicode() {
 fn workspace_declarations_report_completion_and_outline_kinds() {
     let source = "fn greet(): int { return 1 }\ntype Contact = { age: int }\nenum Status { Ready, Waiting }\n";
     let uri = "file:///greeting.prpl";
-    let mut server = LspServer::with_kb_json(None);
+    let mut server = initialized_server(None);
     server.handle_message(&json!({"jsonrpc":"2.0","method":"textDocument/didOpen",
         "params":{"textDocument":{"uri":uri,"text":source}}}));
     let request = |server: &mut LspServer, method: &str| {
@@ -484,7 +490,7 @@ fn workspace_declarations_report_completion_and_outline_kinds() {
 
 #[test]
 fn server_ignores_control_messages_and_preserves_request_ids() {
-    let mut server = LspServer::default();
+    let mut server = initialized_server(None);
     for method in ["$/cancelRequest", "$/setTrace", "textDocument/didSave"] {
         assert!(
             server
@@ -546,6 +552,11 @@ fn stdio_exit_requires_prior_shutdown() {
         if mode == "shutdown" {
             write_lsp_frame(
                 &mut input,
+                &json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            )
+            .unwrap();
+            write_lsp_frame(
+                &mut input,
                 &json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
             )
             .unwrap();
@@ -559,4 +570,114 @@ fn stdio_exit_requires_prior_shutdown() {
             mode == "shutdown"
         );
     }
+}
+
+#[test]
+fn strict_jsonrpc_lifecycle_errors() {
+    let mut server = LspServer::default();
+    // 1. ParseError (-32700) on malformed JSON
+    let parse_err = server.handle_raw_json("{not valid json");
+    assert_eq!(parse_err.len(), 1);
+    assert_eq!(parse_err[0]["error"]["code"], -32700);
+    assert!(parse_err[0]["id"].is_null());
+
+    // 2. InvalidRequest (-32600) on non-object or missing/empty method
+    assert_eq!(
+        server.handle_message(&json!(42))[0]["error"]["code"],
+        -32600
+    );
+    assert_eq!(
+        server.handle_message(&json!({"jsonrpc": "2.0", "id": 1}))[0]["error"]["code"],
+        -32600
+    );
+    assert_eq!(
+        server.handle_message(&json!({"jsonrpc": "2.0", "id": 2, "method": ""}))[0]["error"]["code"],
+        -32600
+    );
+
+    // 3. ServerNotInitialized (-32002) for non-initialize/exit requests before initialize
+    let pre_init = server.handle_message(&json!({
+        "jsonrpc": "2.0", "id": 3, "method": "textDocument/hover",
+        "params": {"textDocument": {"uri": "file:///a.prpl"}, "position": {"line": 0, "character": 0}}
+    }));
+    assert_eq!(pre_init[0]["id"], 3);
+    assert_eq!(pre_init[0]["error"]["code"], -32002);
+    // Notifications before initialize are silently dropped
+    assert!(
+        server
+            .handle_message(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": {"textDocument": {"uri": "file:///a.prpl", "text": "print(1)"}}
+            }))
+            .is_empty()
+    );
+
+    // 4. Initialize succeeds once; second initialize returns -32600
+    let init = server.handle_message(&json!({
+        "jsonrpc": "2.0", "id": 4, "method": "initialize", "params": {}
+    }));
+    assert_eq!(init[0]["id"], 4);
+    assert!(init[0]["result"]["capabilities"].is_object());
+    assert!(
+        server
+            .handle_message(&json!({"jsonrpc": "2.0", "method": "initialized", "params": {}}))
+            .is_empty()
+    );
+    let dup_init = server.handle_message(&json!({
+        "jsonrpc": "2.0", "id": 5, "method": "initialize", "params": {}
+    }));
+    assert_eq!(dup_init[0]["error"]["code"], -32600);
+}
+
+#[test]
+fn sibling_save_refreshes_dependents_and_shutdown_rejects_requests() {
+    let mut server = LspServer::default();
+    let _ = server.handle_message(&json!({
+        "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}
+    }));
+
+    // 1. Sibling didSave refreshes dependent open buffers
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    std::fs::write(dir.join(prpl_constants::MANIFEST_FILE), "").unwrap();
+    std::fs::write(dir.join("types.prpl"), "type Item = { id: int }\n").unwrap();
+    let main_uri = format!("file://{}/main.prpl", dir.display());
+    let types_uri = format!("file://{}/types.prpl", dir.display());
+    let opened = server.handle_message(&json!({
+        "jsonrpc": "2.0", "method": "textDocument/didOpen",
+        "params": {"textDocument": {"uri": main_uri, "version": 1, "text": "let it: Item = { id: 1 }\nprint(it.id)\n"}}
+    }));
+    assert!(
+        opened[0]["params"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    // Update types.prpl on disk and notify didSave
+    std::fs::write(dir.join("types.prpl"), "type Item = { code: int }\n").unwrap();
+    let saved = server.handle_message(&json!({
+        "jsonrpc": "2.0", "method": "textDocument/didSave",
+        "params": {"textDocument": {"uri": types_uri}}
+    }));
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0]["params"]["uri"], main_uri);
+    assert!(
+        !saved[0]["params"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
+    // 2. Post-shutdown requests return -32600
+    let shut = server.handle_message(&json!({
+        "jsonrpc": "2.0", "id": 6, "method": "shutdown"
+    }));
+    assert!(shut[0]["result"].is_null());
+    assert!(server.is_shutdown());
+    let post_shut = server.handle_message(&json!({
+        "jsonrpc": "2.0", "id": 7, "method": "textDocument/formatting",
+        "params": {"textDocument": {"uri": main_uri}}
+    }));
+    assert_eq!(post_shut[0]["id"], 7);
+    assert_eq!(post_shut[0]["error"]["code"], -32600);
 }

@@ -30,7 +30,10 @@ pub(crate) fn cmd_spell(args: &[String]) -> u8 {
         .canonicalize()
         .unwrap_or_else(|_| base_dir.to_owned());
     let owner = SpellConfig::package_root(&base_dir).unwrap_or_else(|| base_dir.clone());
-    let cfg = spell_config(args, &owner, &base_dir);
+    let cfg = match spell_config(args, &owner, &base_dir, json_mode) {
+        Ok(cfg) => cfg,
+        Err(code) => return code,
+    };
     let max_depth = cfg.max_depth;
     let mut checkers = BTreeMap::from([(owner, SpellChecker::new(cfg))]);
     let mut files = Vec::new();
@@ -46,9 +49,14 @@ pub(crate) fn cmd_spell(args: &[String]) -> u8 {
             .parent()
             .and_then(SpellConfig::package_root)
             .unwrap_or_else(|| base_dir.clone());
-        let checker = checkers
-            .entry(owner.clone())
-            .or_insert_with(|| SpellChecker::new(spell_config(args, &owner, &base_dir)));
+        if !checkers.contains_key(&owner) {
+            let loaded = match spell_config(args, &owner, &base_dir, json_mode) {
+                Ok(cfg) => cfg,
+                Err(code) => return code,
+            };
+            checkers.insert(owner.clone(), SpellChecker::new(loaded));
+        }
+        let checker = &checkers[&owner];
         let label = absolute
             .strip_prefix(&owner)
             .unwrap_or(&absolute)
@@ -195,8 +203,31 @@ impl SpellReport {
     }
 }
 
-fn spell_config(args: &[String], owner: &Path, base_dir: &Path) -> prpl_spell::SpellConfig {
-    let mut cfg = prpl_spell::SpellConfig::for_package(owner);
+fn spell_config(
+    args: &[String],
+    owner: &Path,
+    base_dir: &Path,
+    json: bool,
+) -> Result<prpl_spell::SpellConfig, u8> {
+    let manifest = owner.join(prpl_constants::MANIFEST_FILE);
+    let mut cfg = if manifest.is_file() {
+        let raw = fs::read_to_string(&manifest).map_err(|error| {
+            eprintln!(cli_message!(spell_read), manifest.display(), error);
+            3
+        })?;
+        let Some(mut parsed) = prpl_spell::SpellConfig::from_manifest(&raw) else {
+            if let Err(diag) = prpl_pkg::load_manifest(owner) {
+                print_diags(&[*diag], json);
+            } else {
+                eprintln!(cli_message!(option_value), "[spell]");
+            }
+            return Err(3);
+        };
+        parsed.load_dictionary_file(owner);
+        parsed
+    } else {
+        prpl_spell::SpellConfig::default()
+    };
     if let Some(dictionary) = find_flag_value(args, "--dict") {
         cfg.load_explicit_dictionary(&base_dir.join(dictionary));
     }
@@ -216,7 +247,7 @@ fn spell_config(args: &[String], owner: &Path, base_dir: &Path) -> prpl_spell::S
         }
         i += 1;
     }
-    cfg
+    Ok(cfg)
 }
 
 fn emit_spell_report(

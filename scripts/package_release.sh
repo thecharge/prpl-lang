@@ -235,8 +235,11 @@ rm -f "$OUT_DIR/prpl.1"
 (cd "$OUT_DIR" && sha256sum "$ARCHIVE_NAME" "$WASM_ARCHIVE" "$JQ_ARCHIVE" "$GREP_ARCHIVE" "$TASK_ARCHIVE" install.sh "prpl-v${VERSION}.sbom.cdx.json" "prpl-v${VERSION}.slsa.intoto.jsonl" "RELEASE_NOTES_v${VERSION}.md" > SHA256SUMS.txt)
 
 python3 "$ROOT/scripts/verify_release_assets.py" "$OUT_DIR" "$VERSION" --compiler-sha256 "$BIN_SHA1"
+python3 -B "$ROOT/scripts/render_package_manifests.py" --check
+bash "$ROOT/scripts/cross_release.sh" manifests --tag "v${VERSION}" --allow-placeholders --out-dir "$OUT_DIR/packaging" >/dev/null
 
 if [[ "$VERIFY_ONLY" == "1" ]]; then
+  PRPL_BIN="$BIN1" python3 -B "$ROOT/tests/hooks/test_cross_targets.py"
   python3 - "$OUT_DIR" "$VERSION" "$ARCHIVE_SHA" <<'PY'
 import json, sys
 out, ver, sha = sys.argv[1], sys.argv[2], sys.argv[3]

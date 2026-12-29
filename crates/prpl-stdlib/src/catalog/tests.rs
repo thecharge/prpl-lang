@@ -69,6 +69,7 @@ fn callable_metadata_covers_the_entire_catalog() {
             ("http", "HttpError"),
             ("http", "Response"),
             ("mem", "MemoryError"),
+            ("net", "NetError"),
             ("queue", "Ring"),
         ]
     );

@@ -1,0 +1,314 @@
+"""Real multi-architecture and multi-OS cross-compilation verification suite."""
+
+from pathlib import Path
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+PRPL_BIN = Path(os.environ.get("PRPL_BIN", str(ROOT / "target/debug/prpl")))
+ZIG_BIN_DIR = Path("/home/thecharge/.local/bin")
+EXAMPLE_PROGRAM = ROOT / "tests/language/bit_patterns.prpl"
+
+# (triple, suffix, expected_format, expected_machine, machine_name)
+LINKABLE_TARGETS = [
+    ("x86_64-linux-musl", "", "ELF64", 62, "EM_X86_64"),
+    ("aarch64-linux-musl", "", "ELF64", 183, "EM_AARCH64"),
+    ("armv7-linux-musleabihf", "", "ELF32", 40, "EM_ARM"),
+    ("riscv64-linux-musl", "", "ELF64", 243, "EM_RISCV"),
+    ("x86_64-windows-gnu", ".exe", "PE32+", 0x8664, "IMAGE_FILE_MACHINE_AMD64"),
+    ("aarch64-windows-gnu", ".exe", "PE32+", 0xAA64, "IMAGE_FILE_MACHINE_ARM64"),
+    ("aarch64-macos", "", "Mach-O 64", 0x0100000C, "CPU_TYPE_ARM64"),
+    ("x86_64-macos", "", "Mach-O 64", 0x01000007, "CPU_TYPE_X86_64"),
+]
+
+# BSD targets recognized by CrossTarget; Zig 0.14 requires an external BSD sysroot for libc.
+BSD_TARGETS = [
+    ("x86_64-freebsd", "ELF64", 62),
+    ("aarch64-freebsd", "ELF64", 183),
+    ("x86_64-netbsd", "ELF64", 62),
+    ("x86_64-openbsd", "ELF64", 62),
+]
+
+
+def build_env():
+    env = os.environ.copy()
+    if ZIG_BIN_DIR.is_dir():
+        env["PATH"] = f"{ZIG_BIN_DIR}:{env.get('PATH', '')}"
+    return env
+
+
+def parse_elf_header(data):
+    if len(data) < 20 or data[:4] != b"\x7fELF":
+        raise ValueError("not an ELF binary")
+    ei_class, ei_data, _ei_ver, ei_osabi = data[4], data[5], data[6], data[7]
+    fmt = "ELF32" if ei_class == 1 else "ELF64" if ei_class == 2 else f"ELF?({ei_class})"
+    endian = "<" if ei_data == 1 else ">"
+    e_type, e_machine = struct.unpack_from(f"{endian}HH", data, 16)
+    return {
+        "format": fmt,
+        "endian": "LE" if ei_data == 1 else "BE",
+        "osabi": ei_osabi,
+        "type": e_type,
+        "machine": e_machine,
+    }
+
+
+def parse_pe_header(data):
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        raise ValueError("not a PE binary (missing MZ)")
+    pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
+    if len(data) < pe_offset + 26 or data[pe_offset : pe_offset + 4] != b"PE\x00\x00":
+        raise ValueError("not a PE binary (missing PE signature)")
+    machine = struct.unpack_from("<H", data, pe_offset + 4)[0]
+    opt_magic = struct.unpack_from("<H", data, pe_offset + 24)[0]
+    fmt = "PE32+" if opt_magic == 0x20B else "PE32" if opt_magic == 0x10B else f"PE?({opt_magic:#x})"
+    return {
+        "format": fmt,
+        "endian": "LE",
+        "osabi": "Windows",
+        "machine": machine,
+    }
+
+
+def parse_macho_header(data):
+    if len(data) < 16:
+        raise ValueError("truncated Mach-O binary")
+    magic, cputype, cpusubtype, filetype = struct.unpack_from("<IIII", data, 0)
+    if magic != 0xFEEDFACF:
+        raise ValueError(f"unexpected Mach-O magic {magic:#x}")
+    return {
+        "format": "Mach-O 64",
+        "endian": "LE",
+        "osabi": "Darwin",
+        "machine": cputype,
+        "cpusubtype": cpusubtype,
+        "filetype": filetype,
+    }
+
+
+def parse_binary_header(data):
+    if data[:4] == b"\x7fELF":
+        return parse_elf_header(data)
+    if data[:2] == b"MZ":
+        return parse_pe_header(data)
+    if len(data) >= 4 and struct.unpack_from("<I", data, 0)[0] == 0xFEEDFACF:
+        return parse_macho_header(data)
+    raise ValueError(f"unrecognized binary magic: {data[:4]!r}")
+
+
+class CrossTargetTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not PRPL_BIN.is_file():
+            raise unittest.SkipTest(f"PRPL binary not found at {PRPL_BIN}")
+        cls.env = build_env()
+        cls.temp = tempfile.TemporaryDirectory(prefix="prpl_cross_test_")
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.work = Path(cls.temp.name)
+        cls.src = EXAMPLE_PROGRAM
+
+    def build_target(self, triple, suffix=""):
+        out = self.work / f"fib_{triple}{suffix}"
+        res = subprocess.run(
+            [str(PRPL_BIN), "build", "--target", triple, "-o", str(out), str(self.src)],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        return out, res
+
+    def test_all_zero_sdk_cross_targets_emit_valid_binaries(self):
+        rows = []
+        for triple, suffix, exp_fmt, exp_machine, machine_name in LINKABLE_TARGETS:
+            with self.subTest(target=triple):
+                out, res = self.build_target(triple, suffix)
+                self.assertEqual(res.returncode, 0, f"{triple} failed:\n{res.stderr}")
+                self.assertTrue(out.is_file(), f"missing binary for {triple}")
+                data = out.read_bytes()
+                self.assertGreater(len(data), 0)
+                hdr = parse_binary_header(data)
+                self.assertEqual(hdr["format"], exp_fmt, f"{triple}: {hdr}")
+                self.assertEqual(hdr["endian"], "LE", f"{triple}: {hdr}")
+                self.assertEqual(hdr["machine"], exp_machine, f"{triple}: {hdr}")
+                rows.append((triple, len(data), hdr["format"], f"{machine_name} ({exp_machine:#x})"))
+
+        host_bin = self.work / "fib_x86_64-linux-musl"
+        run = subprocess.run([str(host_bin)], capture_output=True, text=True, timeout=15)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(
+            run.stdout.strip().splitlines(),
+            ["8", "-3", "1", "-2", "-9223372036854775808", "0"],
+        )
+
+        print("\nVerified Cross-Compilation Matrix:")
+        print(f"{'Target Triple':<24} {'Bytes':>10} {'Format':<12} {'Machine ID'}")
+        for triple, size, fmt, mach in rows:
+            print(f"{triple:<24} {size:>10} {fmt:<12} {mach}")
+
+    def test_bsd_targets_are_recognized_by_driver(self):
+        for triple, exp_fmt, exp_machine in BSD_TARGETS:
+            with self.subTest(target=triple):
+                out, res = self.build_target(triple)
+                if res.returncode == 0:
+                    hdr = parse_binary_header(out.read_bytes())
+                    self.assertEqual(hdr["format"], exp_fmt)
+                    self.assertEqual(hdr["machine"], exp_machine)
+                else:
+                    # Must reach zig cc linker/libc check rather than failing as unknown target.
+                    self.assertNotIn("unsupported", res.stderr.lower(), res.stderr)
+                    self.assertIn("c11 compile failed", res.stderr.lower(), res.stderr)
+
+    def test_invalid_target_fails_closed(self):
+        out = self.work / "fib_invalid"
+        res = subprocess.run(
+            [str(PRPL_BIN), "build", "--target", "bogus-unknown-os", "-o", str(out), str(self.src)],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertNotEqual(res.returncode, 0, "invalid target must fail closed")
+        self.assertFalse(out.exists(), "invalid target must not emit output file")
+        self.assertTrue(res.stderr.strip(), "invalid target must report an error")
+
+
+class PackagingManifestTests(unittest.TestCase):
+    def test_repo_manifests_and_workflow_have_zero_drift(self):
+        script = ROOT / "scripts/render_package_manifests.py"
+        res = subprocess.run(
+            [sys.executable, str(script), "--check"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+        wf = yaml.safe_load((ROOT / ".github/workflows/cross-release.yml").read_text(encoding="utf-8"))
+        triggers = wf.get("on", wf.get(True))
+        self.assertEqual(list(triggers.keys()), ["workflow_dispatch"])
+        self.assertIn("publish-homebrew-tap", wf["jobs"])
+
+    def test_drift_check_fails_closed_when_workflow_or_manifest_changes(self):
+        script = ROOT / "scripts/render_package_manifests.py"
+        with tempfile.TemporaryDirectory(prefix="prpl_drift_test_") as td:
+            work = Path(td)
+            render = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--allow-placeholders",
+                    "--render-workflow",
+                    "--root",
+                    str(work),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(render.returncode, 0, render.stderr)
+            wf_out = work / ".github/workflows/cross-release.yml"
+            wf_out.write_text(wf_out.read_text(encoding="utf-8") + "\n# drifted\n", encoding="utf-8")
+            drifted = subprocess.run(
+                [sys.executable, str(script), "--check", "--root", str(work)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertNotEqual(drifted.returncode, 0)
+            self.assertIn("DRIFT:", drifted.stderr)
+
+    def test_render_and_validate_all_package_manifests(self):
+        script = ROOT / "scripts/render_package_manifests.py"
+        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        tag = f"v{version}"
+        shas = {
+            "macos-aarch64.tar.gz": "1" * 64,
+            "macos-x86_64.tar.gz": "2" * 64,
+            "linux-aarch64.tar.gz": "3" * 64,
+            "linux-x86_64.tar.gz": "4" * 64,
+            "windows-x86_64.zip": "a" * 64,
+        }
+        with tempfile.TemporaryDirectory(prefix="prpl_pkg_test_") as td:
+            work = Path(td)
+            sums = work / "SHA256SUMS.txt"
+            sums.write_text(
+                "\n".join(f"{digest}  prpl-{tag}-{suffix}" for suffix, digest in shas.items()) + "\n",
+                encoding="utf-8",
+            )
+            res = subprocess.run(
+                [sys.executable, str(script), "--tag", tag, "--checksums", str(sums), "--root", str(work)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+
+            formula_path = work / "Formula/prpl.rb"
+            formula = formula_path.read_text(encoding="utf-8")
+            self.assertIn("class Prpl < Formula", formula)
+            self.assertIn("livecheck do", formula)
+            self.assertIn("strategy :github_releases", formula)
+            self.assertIn('bin.install "prpl-task"', formula)
+            self.assertIn(f'version "{version}"', formula)
+            for key in ("macos-aarch64.tar.gz", "macos-x86_64.tar.gz", "linux-aarch64.tar.gz", "linux-x86_64.tar.gz"):
+                self.assertIn(shas[key], formula)
+            if shutil.which("ruby"):
+                rb = subprocess.run(["ruby", "-c", str(formula_path)], capture_output=True, text=True)
+                self.assertEqual(rb.returncode, 0, rb.stderr)
+
+            scoop = json.loads((work / "bucket/prpl.json").read_text(encoding="utf-8"))
+            self.assertEqual(scoop["version"], version)
+            self.assertEqual(scoop["architecture"]["64bit"]["hash"], shas["windows-x86_64.zip"])
+            self.assertEqual(scoop["bin"], ["prpl.exe", "prpl-task.exe"])
+            self.assertEqual(scoop["autoupdate"]["hash"]["url"], "$baseurl/SHA256SUMS.txt")
+
+            winget = yaml.safe_load((work / "packaging/winget/thecharge.prpl.yaml").read_text(encoding="utf-8"))
+            self.assertEqual(winget["PackageIdentifier"], "thecharge.prpl")
+            self.assertEqual(winget["PackageVersion"], version)
+            self.assertEqual(winget["Installers"][0]["InstallerSha256"], shas["windows-x86_64.zip"].upper())
+
+            ps1 = (work / "packaging/windows/install.ps1").read_text(encoding="utf-8")
+            self.assertIn(tag, ps1)
+            self.assertIn(shas["windows-x86_64.zip"], ps1)
+            self.assertIn("Get-FileHash", ps1)
+
+            snap = yaml.safe_load((work / "packaging/snap/snapcraft.yaml").read_text(encoding="utf-8"))
+            self.assertEqual(snap["name"], "prpl")
+            self.assertEqual(snap["version"], version)
+            self.assertEqual(snap["grade"], "devel" if "-" in version else "stable")
+            self.assertEqual(snap["parts"]["prpl"]["plugin"], "dump")
+            self.assertIn("prpl", snap["apps"])
+            self.assertIn("prpl-task", snap["apps"])
+            self.assertIn("amd64", snap["platforms"])
+            self.assertIn("arm64", snap["platforms"])
+            checksums = snap["parts"]["prpl"]["source-checksum"]
+            self.assertIn({"on amd64": f"sha256/{shas['linux-x86_64.tar.gz']}"}, checksums)
+            self.assertIn({"on arm64": f"sha256/{shas['linux-aarch64.tar.gz']}"}, checksums)
+
+    def test_missing_checksums_fails_closed(self):
+        script = ROOT / "scripts/render_package_manifests.py"
+        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        with tempfile.TemporaryDirectory(prefix="prpl_pkg_bad_") as td:
+            work = Path(td)
+            sums = work / "SHA256SUMS.txt"
+            sums.write_text("0" * 64 + f"  prpl-v{version}-linux-x86_64.tar.gz\n", encoding="utf-8")
+            res = subprocess.run(
+                [sys.executable, str(script), "--checksums", str(sums), "--out-dir", str(work / "out")],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("missing checksums", res.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

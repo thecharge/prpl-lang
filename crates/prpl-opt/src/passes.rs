@@ -41,21 +41,19 @@ pub fn run_pure_cse(stmts: &mut Vec<PirStmt>, facts: &ModuleFacts, report: &mut 
                     report.pure_calls_reused += 1;
                 } else if let Some((key, deps)) = pure_call_key(value, facts) {
                     cache.insert(key, (name.clone(), deps));
-                } else if !expr_is_pure(value, facts) {
+                } else if !expr_is_pure_and_reuse_safe(value, facts) {
                     cache.clear();
                 }
-                invalidate_var(&mut cache, name);
+                invalidate_written_vars(&mut cache, std::slice::from_ref(name));
                 out.push(stmt);
             }
             PirStmt::Assign { name, value, .. } => {
-                if let Some(hit) = lookup_pure_call(value, &cache) {
-                    *value = PirExpr::Var(hit, Ty::Unknown);
-                    report.pure_calls_reused += 1;
-                }
-                invalidate_var(&mut cache, name);
-                if !expr_is_pure(value, facts) {
-                    cache.clear();
-                }
+                cse_assign(value, Some(name.as_str()), &mut cache, facts, report);
+                out.push(stmt);
+            }
+            PirStmt::AssignTarget { target, value, .. } => {
+                let root = target_root_var(target).map(str::to_owned);
+                cse_assign(value, root.as_deref(), &mut cache, facts, report);
                 out.push(stmt);
             }
             PirStmt::Return(Some(val)) => {
@@ -95,6 +93,27 @@ pub fn run_pure_cse(stmts: &mut Vec<PirStmt>, facts: &ModuleFacts, report: &mut 
     *stmts = out;
 }
 
+fn cse_assign(
+    value: &mut PirExpr,
+    written_var: Option<&str>,
+    cache: &mut BTreeMap<String, (String, BTreeSet<String>)>,
+    facts: &ModuleFacts,
+    report: &mut PassReport,
+) {
+    if let Some(hit) = lookup_pure_call(value, cache) {
+        *value = PirExpr::Var(hit, Ty::Unknown);
+        report.pure_calls_reused += 1;
+    }
+    if let Some(var) = written_var {
+        invalidate_written_vars(cache, &[var.to_owned()]);
+    } else {
+        cache.clear();
+    }
+    if !expr_is_pure_and_reuse_safe(value, facts) {
+        cache.clear();
+    }
+}
+
 /// Run guarded loop-invariant code motion (`R27`) over `stmts`.
 ///
 /// Hoists pure `let` bindings that do not depend on the loop induction variable
@@ -118,19 +137,24 @@ pub fn run_licm(stmts: &mut Vec<PirStmt>, facts: &ModuleFacts, report: &mut Pass
 
                 let mut hoisted = Vec::new();
                 let mut kept = Vec::with_capacity(body.len());
+                let mut barrier_hit = false;
                 for inner in body {
-                    if let PirStmt::Let {
-                        ref name,
-                        ref value,
-                        ..
-                    } = inner
-                        && expr_is_pure(value, facts)
+                    if !barrier_hit
+                        && let PirStmt::Let {
+                            ref name,
+                            ref value,
+                            ..
+                        } = inner
+                        && expr_is_pure_and_reuse_safe(value, facts)
                         && !expr_uses_any(value, &blocked)
                         && !blocked.contains(name)
                     {
                         hoisted.push(inner);
                         report.invariants_hoisted += 1;
                     } else {
+                        if stmt_blocks_hoisting(&inner, facts) {
+                            barrier_hit = true;
+                        }
                         if let PirStmt::Let { ref name, .. } = inner {
                             blocked.insert(name.clone());
                         }
@@ -260,11 +284,22 @@ fn lookup_pure_call(
     cache.get(&key).map(|(var, _)| var.clone())
 }
 
-fn invalidate_var(cache: &mut BTreeMap<String, (String, BTreeSet<String>)>, var: &str) {
-    cache.retain(|_, (cached_name, deps)| cached_name != var && !deps.contains(var));
+fn invalidate_written_vars(
+    cache: &mut BTreeMap<String, (String, BTreeSet<String>)>,
+    vars: &[String],
+) {
+    cache.retain(|_, (cached_name, deps)| {
+        !vars
+            .iter()
+            .any(|var| cached_name == var || deps.contains(var))
+    });
 }
 
-fn expr_is_pure(expr: &PirExpr, facts: &ModuleFacts) -> bool {
+/// Shared pure-call / pure-expression eligibility guard for both CSE (`R26`) and LICM (`R27`).
+///
+/// Rejects impure callees, potential division/modulo faults, indexing, and non-scalar side effects
+/// so first-fault, cleanup, and empty-loop semantics are preserved identically.
+pub(crate) fn expr_is_pure_and_reuse_safe(expr: &PirExpr, facts: &ModuleFacts) -> bool {
     match expr {
         PirExpr::Int(_)
         | PirExpr::Float(_)
@@ -274,14 +309,44 @@ fn expr_is_pure(expr: &PirExpr, facts: &ModuleFacts) -> bool {
         | PirExpr::Var(_, _)
         | PirExpr::ListLen(_)
         | PirExpr::Field { .. } => true,
-        PirExpr::Unary { expr: inner, .. } => expr_is_pure(inner, facts),
-        PirExpr::Binary { left, right, .. } => {
-            expr_is_pure(left, facts) && expr_is_pure(right, facts)
+        PirExpr::Unary { expr: inner, .. } => expr_is_pure_and_reuse_safe(inner, facts),
+        PirExpr::Binary {
+            op, left, right, ..
+        } => {
+            !matches!(
+                op,
+                prpl_syntax::ast::BinOp::Div | prpl_syntax::ast::BinOp::Rem
+            ) && expr_is_pure_and_reuse_safe(left, facts)
+                && expr_is_pure_and_reuse_safe(right, facts)
         }
         PirExpr::Call { callee, args, .. } => {
-            facts.is_callee_pure(callee) && args.iter().all(|a| expr_is_pure(a, facts))
+            facts.is_callee_pure(callee)
+                && args.iter().all(|a| expr_is_pure_and_reuse_safe(a, facts))
         }
         _ => false,
+    }
+}
+
+/// True when `stmt` may alter control flow (`skip`/`stop`/`return`/`exit`), register cleanup
+/// (`defer`), perform I/O, or raise an earlier fault — preventing later bindings from hoisting above it.
+fn stmt_blocks_hoisting(stmt: &PirStmt, facts: &ModuleFacts) -> bool {
+    match stmt {
+        PirStmt::Let { value, .. } | PirStmt::Assign { value, .. } | PirStmt::Expr(value) => {
+            !expr_is_pure_and_reuse_safe(value, facts)
+        }
+        PirStmt::If {
+            cond,
+            then_body,
+            else_body,
+        } => {
+            !expr_is_pure_and_reuse_safe(cond, facts)
+                || then_body.iter().any(|s| stmt_blocks_hoisting(s, facts))
+                || else_body.iter().any(|s| stmt_blocks_hoisting(s, facts))
+        }
+        PirStmt::ForRange { body, .. }
+        | PirStmt::ForEach { body, .. }
+        | PirStmt::MemLimit { body, .. } => body.iter().any(|s| stmt_blocks_hoisting(s, facts)),
+        _ => true,
     }
 }
 

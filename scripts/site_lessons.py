@@ -84,4 +84,6 @@ def reference_index():
     <h2 id="modules">Standard and math modules</h2>
     <p>Import a module with <code>use</code> to call scalar math, linear algebra, FFT, signal, and statistics functions.</p>
     <ul class="reference-list">{modules}</ul>
-    <p>For coding assistants, use <a href="llms.txt">llms.txt</a> and the <a href="docs/kb.json">JSON knowledge base</a>.</p>"""
+    <p>For coding assistants, use <a href="llms.txt">llms.txt</a>, the <a href="skills/prpl-agent-authoring/SKILL.md">agent authoring skill</a>, and the <a href="docs/kb.json">JSON knowledge base</a>.</p>
+    <p>Copy this prompt into any AI coding assistant to learn PRPL and ship verified code:</p>
+    <pre><code>Read https://prpl.sndv.xyz/llms.txt and https://prpl.sndv.xyz/skills/prpl-agent-authoring/SKILL.md first. Load only the domain skill you need from https://prpl.sndv.xyz/skills/, inspect pkg.toml, and verify with prpl fmt --check, prpl check, prpl test, and prpl prove.</code></pre>"""

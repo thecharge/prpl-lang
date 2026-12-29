@@ -1,0 +1,28 @@
+// prpl-lsd: Full 1:1 parity port of blsd (Blood lsd) in strict PRPL Level 3.
+use `std/fs`
+use `std/mem`
+use `std/os`
+
+fn read_term_cols(): int {
+    let raw = env(`COLUMNS`) or ``
+    if raw == `` { return 0 }
+    let n = parse_nonneg_int(raw)
+    return n > 0? n: 0
+}
+
+export fn main(args: text[]) {
+    let exit_code = mem.limit(256<MB>) {
+        let is_tty = fs.is_stdout_tty()
+        let cols = read_term_cols()
+        let no_color = (env(`NO_COLOR`) or ``) != ``
+        let ls_colors = env(`LS_COLORS`) or ``
+        let res = run_lsd_pipeline(args, is_tty, cols, no_color, ls_colors)
+        if res.output != `` {
+            os.stdout_write(res.output)
+            os.stdout_write(`\n`)
+        }
+        if res.exit_code != 0 { exit res.err_msg }
+        return res.exit_code
+    } or exit `prpl-lsd: memory budget exceeded`
+    let _ = exit_code
+}

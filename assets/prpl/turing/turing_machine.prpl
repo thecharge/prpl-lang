@@ -1,0 +1,201 @@
+// Universal Turing Machine (UTM) simulator in pure, mutation-free PRPL Level 3.
+// Witness programs: Binary Incrementer, Unary Addition, and Busy Beaver BB(3).
+
+use `std/mem`
+
+enum Dir {
+    Left,
+    Right,
+}
+
+type Transition = {
+    state: int,
+    read_sym: int,
+    write_sym: int,
+    dir: Dir,
+    next_state: int,
+}
+
+type MachineConfig = {
+    tape: int[],
+    head: int,
+    state: int,
+    steps: int,
+    halted: bool,
+}
+
+type MachineResult = {
+    name: text,
+    halted: bool,
+    final_state: int,
+    steps: int,
+    ones: int,
+    checksum: int,
+    tape_bits: text,
+}
+
+fn find_transition(rules: Transition[], state: int, sym: int): Transition? {
+    for rule in rules {
+        if rule.state == state && rule.read_sym == sym {
+            return rule
+        }
+    }
+    return null
+}
+
+fn write_cell(tape: int[], pos: int, sym: int): int[] {
+    return [...tape[..pos], sym, ...tape[pos + 1..]]
+}
+
+fn step_machine(rules: Transition[], cfg: MachineConfig, max_steps: int): MachineConfig {
+    if cfg.halted || cfg.steps >= max_steps {
+        return cfg
+    }
+    let sym = cfg.tape[cfg.head]
+    let rule = find_transition(rules, cfg.state, sym)
+    if rule == null {
+        return { ...cfg, halted: true }
+    }
+    let next_tape = write_cell(cfg.tape, cfg.head, rule.write_sym)
+    let next_head = rule.dir is Dir.Right? cfg.head + 1: cfg.head - 1
+    let is_halted = rule.next_state < 0
+    let next_cfg: MachineConfig = {
+        tape: next_tape,
+        head: next_head,
+        state: rule.next_state,
+        steps: cfg.steps + 1,
+        halted: is_halted,
+    }
+    return step_machine(rules, next_cfg, max_steps)
+}
+
+fn first_one(tape: int[], idx: int): int {
+    if idx >= len(tape) {
+        return -1
+    }
+    if tape[idx] != 0 {
+        return idx
+    }
+    return first_one(tape, idx + 1)
+}
+
+fn last_one(tape: int[], idx: int): int {
+    if idx < 0 {
+        return -1
+    }
+    if tape[idx] != 0 {
+        return idx
+    }
+    return last_one(tape, idx - 1)
+}
+
+fn trim_tape(tape: int[]): int[] {
+    let start = first_one(tape, 0)
+    if start < 0 {
+        return []
+    }
+    let stop_idx = last_one(tape, len(tape) - 1)
+    return tape[start..=stop_idx]
+}
+
+fn count_ones(cells: int[], idx: int, one_sym: int): int {
+    if idx >= len(cells) {
+        return 0
+    }
+    let bit = cells[idx] == one_sym? 1: 0
+    return bit + count_ones(cells, idx + 1, one_sym)
+}
+
+fn tape_checksum(cells: int[], idx: int, acc: int): int {
+    if idx >= len(cells) {
+        return acc
+    }
+    let next_acc = acc * 31 + cells[idx] + 1
+    return tape_checksum(cells, idx + 1, next_acc)
+}
+
+fn format_bits(cells: int[], idx: int, one_sym: int, acc: text): text {
+    if idx >= len(cells) {
+        return acc
+    }
+    let ch = cells[idx] == one_sym? `1`: `0`
+    return format_bits(cells, idx + 1, one_sym, `{acc}{ch}`)
+}
+
+fn run_witness(
+    name: text,
+    rules: Transition[],
+    init_tape: int[],
+    init_head: int,
+    max_steps: int,
+    one_sym: int,
+): MachineResult {
+    let start: MachineConfig = {
+        tape: init_tape,
+        head: init_head,
+        state: 0,
+        steps: 0,
+        halted: false,
+    }
+    let final_cfg = step_machine(rules, start, max_steps)
+    let trimmed = trim_tape(final_cfg.tape)
+    return {
+        name: name,
+        halted: final_cfg.halted,
+        final_state: final_cfg.state,
+        steps: final_cfg.steps,
+        ones: count_ones(trimmed, 0, one_sym),
+        checksum: tape_checksum(trimmed, 0, 17),
+        tape_bits: format_bits(trimmed, 0, one_sym, ``),
+    }
+}
+
+fn print_result(res: MachineResult): void {
+    print(
+        `{res.name}: halted={res.halted} state={res.final_state} steps={res.steps} ones={res.ones} checksum={res.checksum} tape={res.tape_bits}`,
+    )
+}
+
+// 1. Binary incrementer: 10111 -> 11000 (alphabet: 0=blank, 1='0', 2='1')
+let inc_rules: Transition[] = [
+    { state: 0, read_sym: 1, write_sym: 1, dir: Dir.Right, next_state: 0 },
+    { state: 0, read_sym: 2, write_sym: 2, dir: Dir.Right, next_state: 0 },
+    { state: 0, read_sym: 0, write_sym: 0, dir: Dir.Left, next_state: 1 },
+    { state: 1, read_sym: 2, write_sym: 1, dir: Dir.Left, next_state: 1 },
+    { state: 1, read_sym: 1, write_sym: 2, dir: Dir.Left, next_state: -1 },
+    { state: 1, read_sym: 0, write_sym: 2, dir: Dir.Left, next_state: -1 },
+]
+let inc_tape = [0, 0, 2, 1, 2, 2, 2, 0, 0]
+
+// 2. Unary addition: 111011 -> 11111 (3 + 2 = 5)
+let add_rules: Transition[] = [
+    { state: 0, read_sym: 1, write_sym: 1, dir: Dir.Right, next_state: 0 },
+    { state: 0, read_sym: 0, write_sym: 1, dir: Dir.Right, next_state: 1 },
+    { state: 1, read_sym: 1, write_sym: 1, dir: Dir.Right, next_state: 1 },
+    { state: 1, read_sym: 0, write_sym: 0, dir: Dir.Left, next_state: 2 },
+    { state: 2, read_sym: 1, write_sym: 0, dir: Dir.Left, next_state: -1 },
+]
+let add_tape = [0, 0, 1, 1, 1, 0, 1, 1, 0, 0]
+
+// 3. Busy Beaver BB(3): 3-state, 2-symbol machine halting in 14 steps with 6 ones
+let bb3_rules: Transition[] = [
+    { state: 0, read_sym: 0, write_sym: 1, dir: Dir.Right, next_state: 1 },
+    { state: 0, read_sym: 1, write_sym: 1, dir: Dir.Right, next_state: -1 },
+    { state: 1, read_sym: 0, write_sym: 0, dir: Dir.Right, next_state: 2 },
+    { state: 1, read_sym: 1, write_sym: 1, dir: Dir.Right, next_state: 1 },
+    { state: 2, read_sym: 0, write_sym: 1, dir: Dir.Left, next_state: 2 },
+    { state: 2, read_sym: 1, write_sym: 1, dir: Dir.Left, next_state: 0 },
+]
+let bb3_tape = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+let inc_res = mem.limit(2_000_000, () => run_witness(`binary_inc`, inc_rules, inc_tape, 2, 32, 2)) or exit `oom`
+let add_res = mem.limit(2_000_000, () => run_witness(`unary_add`, add_rules, add_tape, 2, 32, 1)) or exit `oom`
+let bb3_res = mem.limit(2_000_000, () => run_witness(`busy_beaver_3`, bb3_rules, bb3_tape, 8, 32, 1)) or exit `oom`
+
+assert(inc_res.halted && inc_res.tape_bits == `11000`, `binary incrementer mismatch`)
+assert(add_res.halted && add_res.tape_bits == `11111` && add_res.ones == 5, `unary add mismatch`)
+assert(bb3_res.halted && bb3_res.steps == 14 && bb3_res.ones == 6, `BB(3) mismatch`)
+
+print_result(inc_res)
+print_result(add_res)
+print_result(bb3_res)

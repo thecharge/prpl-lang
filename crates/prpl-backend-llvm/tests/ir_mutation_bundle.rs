@@ -49,13 +49,34 @@ const FLOATS: &str = "double 6.000000e+00, double 2.000000e+00";
 const EQUAL_FLOATS: &str = "double -2.000000e+00, double -2.000000e+00";
 
 const SITES: [Site; 27] = [
-    site("int_sum", "add i64", "sub i64", INTS, "i64", [18, 8]),
-    site("int_difference", "sub i64", "add i64", INTS, "i64", [8, 18]),
-    site("int_product", "mul i64", "add i64", INTS, "i64", [65, 18]),
+    site(
+        "int_sum",
+        "@llvm.sadd.with.overflow.i64",
+        "@llvm.ssub.with.overflow.i64",
+        INTS,
+        "i64",
+        [18, 8],
+    ),
+    site(
+        "int_difference",
+        "@llvm.ssub.with.overflow.i64",
+        "@llvm.sadd.with.overflow.i64",
+        INTS,
+        "i64",
+        [8, 18],
+    ),
+    site(
+        "int_product",
+        "@llvm.smul.with.overflow.i64",
+        "@llvm.sadd.with.overflow.i64",
+        INTS,
+        "i64",
+        [65, 18],
+    ),
     site(
         "int_negative",
-        "sub i64",
-        "add i64",
+        "@llvm.ssub.with.overflow.i64",
+        "@llvm.sadd.with.overflow.i64",
         "i64 4",
         "i64",
         [-4, 4],

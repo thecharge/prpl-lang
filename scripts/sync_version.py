@@ -69,22 +69,6 @@ def _sync_rules(ver: str) -> list[tuple[str, list[tuple[str, str]]]]:
             ],
         ),
         (
-            "packaging/homebrew/prpl.rb",
-            [
-                (rf"PRPL v{PRPL_VER_RE}", f"PRPL {tag}"),
-                (r'(?m)^(\s*version ")[^"]+(")$', rf"\g<1>{ver}\g<2>"),
-                (rf"releases/download/v{PRPL_VER_RE}/prpl-v{PRPL_VER_RE}-", f"releases/download/{tag}/prpl-{tag}-"),
-                (rf'assert_match "prpl {PRPL_VER_RE}"', f'assert_match "prpl {ver}"'),
-            ],
-        ),
-        (
-            "packaging/winget/prpl.yaml",
-            [
-                (r"(?m)^(PackageVersion:\s*).*$", rf"\g<1>{ver}"),
-                (rf"releases/download/v{PRPL_VER_RE}/prpl-v{PRPL_VER_RE}-", f"releases/download/{tag}/prpl-{tag}-"),
-            ],
-        ),
-        (
             "scripts/install.sh",
             [
                 (rf'\$\{{PRPL_VERSION:-v{PRPL_VER_RE}\}}', f"${{PRPL_VERSION:-{tag}}}"),

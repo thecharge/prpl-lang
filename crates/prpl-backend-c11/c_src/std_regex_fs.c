@@ -435,6 +435,34 @@ static prpl_val_t pv_directory_lock(int argc, const prpl_val_t *argv) {
     return pv_bool(argc == 1 && argv[0].tag == PV_TEXT && prpl_lock_directory(argv[0].as.s));
 }
 
+#if !defined(__wasm__) && !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD) &&           \
+    !defined(_WIN32)
+static prpl_val_t pv_std_fs_hosted(const char *method, int argc, const prpl_val_t *argv) {
+    if (strcmp(method, "is_stdin_pipe") == 0)
+        return pv_bool(isatty(STDIN_FILENO) == 0);
+    if (strcmp(method, "is_stdout_tty") == 0)
+        return pv_bool(isatty(STDOUT_FILENO) != 0);
+    const char *path = (argc >= 1) ? pv_to_str(argv[0]) : "";
+    bool follow = (argc >= 2 && argv[1].tag == PV_BOOL && argv[1].as.b);
+    if (strcmp(method, "list_entries") == 0)
+        return pv_fs_list_entries(path, follow);
+    if (strcmp(method, "stat_entry") == 0)
+        return pv_fs_stat_entry(path, follow);
+    if (strcmp(method, "walk") == 0 || strcmp(method, "walk_opts") == 0)
+        return prpl_walk_path(path, method, argc, argv);
+    if (!strcmp(method, "sha256"))
+        return pv_file_digest(path);
+    bool handled = false;
+    prpl_val_t mres = pv_std_fs_ops_mut(method, path, argc, argv, &handled);
+    if (handled)
+        return mres;
+    prpl_val_t eres = pv_std_fs_ops_ext(method, path, argc, argv, &handled);
+    if (handled)
+        return eres;
+    return pv_fs_stat(path, method);
+}
+#endif
+
 static prpl_val_t pv_std_fs(const char *method, int argc, const prpl_val_t *argv) {
     if (!strcmp(method, "lock_directory"))
         return pv_directory_lock(argc, argv);
@@ -442,27 +470,15 @@ static prpl_val_t pv_std_fs(const char *method, int argc, const prpl_val_t *argv
         return pv_safe_path(argc, argv);
 #if !defined(__wasm__) && !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD) &&           \
     !defined(_WIN32)
-    if (strcmp(method, "is_stdin_pipe") == 0) {
-        return pv_bool(isatty(STDIN_FILENO) == 0);
-    }
-    if (strcmp(method, "is_stdout_tty") == 0) {
-        return pv_bool(isatty(STDOUT_FILENO) != 0);
-    }
-    const char *path = (argc >= 1) ? pv_to_str(argv[0]) : "";
-    if (strcmp(method, "walk") == 0 || strcmp(method, "walk_opts") == 0) {
-        return prpl_walk_path(path, method, argc, argv);
-    }
-    if (!strcmp(method, "sha256"))
-        return pv_file_digest(path);
-    return pv_fs_stat(path, method);
+    return pv_std_fs_hosted(method, argc, argv);
 #else
-    (void)method;
     (void)argc;
     (void)argv;
     if (strcmp(method, "is_stdin_pipe") == 0 || strcmp(method, "is_stdout_tty") == 0)
         return pv_bool(false);
-    if (strcmp(method, "walk") == 0 || strcmp(method, "walk_opts") == 0)
+    if (strcmp(method, "walk") == 0 || strcmp(method, "walk_opts") == 0 ||
+        strcmp(method, "list_entries") == 0 || strcmp(method, "list_names") == 0)
         return pv_list_new();
+    return pv_err("IoError", PRPL_MSG_CANNOT_READ_FILE);
 #endif
-    return pv_null();
 }

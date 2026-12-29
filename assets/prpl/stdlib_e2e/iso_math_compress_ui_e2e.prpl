@@ -1,0 +1,53 @@
+use `std/compress`
+use `std/iso`
+use `std/json`
+use `std/math`
+use `std/ui`
+
+fn main() {
+    let d = iso.iso8601_duration_parse(`P1Y2M3DT4H5M6S`) or exit `dur parse failed`
+    print(`dur`, d.years, d.months, d.days, d.hours, d.minutes, d.seconds)
+    print(`dur_fmt`, iso.iso8601_duration_format(d))
+    let wd = iso.iso8601_week_date(2026, 12, 29) or exit `week date failed`
+    let od = iso.iso8601_ordinal_date(2026, 12, 29) or exit `ord date failed`
+    print(`dates`, wd, od)
+    let sub = iso.subdivision(`us-ca`) or exit `subdivision failed`
+    let lang = iso.language(`en`) or exit `lang failed`
+    print(`geo`, sub, lang.alpha2, lang.alpha3, lang.name)
+    let m97 = iso.mod97_compute(`123456`) or exit `mod97 failed`
+    print(`mod97`, m97, iso.mod97_check(`12345676`))
+    let u5 = iso.uuid_v5(`6ba7b810-9dad-11d1-80b4-00c04fd430c8`, `prpl.sndv.xyz`) or exit `uuid_v5 failed`
+    print(`uuid_v5`, u5)
+    let ul = iso.ulid_new() or exit `ulid_new failed`
+    print(`ulid_len`, len(ul))
+    let ipc = iso.ip_canonical(`2001:0db8:0000:0000:0000:0000:0000:0001`) or exit `ip_canonical failed`
+    let cin = iso.cidr_contains(`10.0.0.0/8`, `10.42.1.7`) or exit `cidr_contains failed`
+    let cout = iso.cidr_contains(`10.0.0.0/8`, `192.168.1.1`) or exit `cidr_contains out failed`
+    print(`ip`, ipc, cin, cout)
+    let sv1 = iso.semver_satisfies(`1.4.2`, `^1.2.0`) or exit `semver 1 failed`
+    let sv2 = iso.semver_satisfies(`2.0.0`, `^1.2.0`) or exit `semver 2 failed`
+    print(`semver`, sv1, sv2)
+
+    print(`pi`, math.round(math.pi() * 10000.0))
+    print(`tau`, math.round(math.tau() * 10000.0))
+    print(`e`, math.round(math.e() * 10000.0))
+    print(`math_ops`, math.round(2.6), math.fract(3.25), math.sign(-9.0), math.clamp(12.0, 0.0, 10.0), math.lerp(10.0, 20.0, 0.25), math.fmod(7.5, 2.0))
+    print(`gcd_lcm`, math.gcd(48, 18), math.lcm(12, 18))
+    print(`angles`, math.round(math.to_degrees(math.to_radians(180.0))))
+    print(`finite`, math.is_nan(1.0), math.is_inf(1.0), math.is_finite(1.0))
+
+    let raw = `PRPL deterministic compression round-trip payload 0123456789 PRPL PRPL!`
+    let def_hex = compress.deflate(raw)
+    let inf_txt = compress.inflate(def_hex) or exit `inflate failed`
+    print(`deflate_ok`, inf_txt == raw)
+    let gz_hex = compress.gzip(raw)
+    let gunz_txt = compress.gunzip(gz_hex) or exit `gunzip failed`
+    print(`gzip_ok`, gunz_txt == raw)
+
+    let dtcg = `\{\"color\":\{\"\$type\":\"color\",\"brand\":\{\"\$value\":\"#7c3aed\"\},\"accent\":\{\"\$value\":\"\{color.brand\}\"\}\}\}`
+    let toks = ui.tokens_load(dtcg) or exit `tokens_load failed`
+    print(`tok_accent`, ui.tokens_resolve(toks, `color.accent`))
+    print(`css_vars`, ui.tokens_css_vars(toks).trim())
+    let styled = ui.ansi_style(`PRPL`, `bold #7c3aed`)
+    print(`ansi_stripped`, ui.strip_ansi(styled))
+}

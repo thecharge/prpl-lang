@@ -26,12 +26,34 @@ macro_rules! scalar_catalog {
             name:stringify!($name),symbols:[stringify!($wide),stringify!($single)],
             kernel:Kernel::$kind(libm::$wide,libm::$single)
         },)*];
-        /// All public methods including explicit binary32 forms.
+        /// All public scalar libm methods including explicit binary32 forms.
         pub const NAMES:&[&str]=&[$(stringify!($name),concat!(stringify!($name),"_f32"),)*];
+        /// All public `std/math` methods including Wave B2 constants and utilities.
+        pub const ALL_NAMES:&[&str]=&[$(stringify!($name),concat!(stringify!($name),"_f32"),)*
+            "pi","tau","e","round","fract","sign","clamp","lerp","fmod",
+            "gcd","lcm","to_radians","to_degrees","is_nan","is_inf","is_finite",
+        ];
         pub(crate) const MEMBERS:&[StdMemberSpec]=&[$(
             std_m(stringify!($name),concat!("math.",stringify!($name),$sig),$doc),
             std_m(concat!(stringify!($name),"_f32"),concat!("math.",stringify!($name),"_f32",$sig),concat!($doc," Round input and output to binary32.")),
-        )*];
+        )*
+            std_m("pi","math.pi(): float","Archimedes constant pi (3.141592653589793)."),
+            std_m("tau","math.tau(): float","Full circle constant tau = 2*pi (6.283185307179586)."),
+            std_m("e","math.e(): float","Euler number e (2.718281828459045)."),
+            std_m("round","math.round(x: float): float","Round half away from zero."),
+            std_m("fract","math.fract(x: float): float","Fractional part x - trunc(x)."),
+            std_m("sign","math.sign(x: float): float","Signum returning -1.0, 0.0, or 1.0 (NaN propagates)."),
+            std_m("clamp","math.clamp(x: float, lo: float, hi: float): float","Clamp x to the closed interval [lo, hi]."),
+            std_m("lerp","math.lerp(a: float, b: float, t: float): float","Linear interpolation a + (b - a) * t."),
+            std_m("fmod","math.fmod(x: float, y: float): float","IEEE 754 floating-point remainder."),
+            std_m("gcd","math.gcd(a: int, b: int): int","Greatest common divisor of two integers."),
+            std_m("lcm","math.lcm(a: int, b: int): int","Least common multiple of two integers."),
+            std_m("to_radians","math.to_radians(deg: float): float","Convert degrees to radians."),
+            std_m("to_degrees","math.to_degrees(rad: float): float","Convert radians to degrees."),
+            std_m("is_nan","math.is_nan(x: float): bool","Return true when x is IEEE 754 NaN."),
+            std_m("is_inf","math.is_inf(x: float): bool","Return true when x is positive or negative infinity."),
+            std_m("is_finite","math.is_finite(x: float): bool","Return true when x is neither NaN nor infinite."),
+        ];
     }
 }
 

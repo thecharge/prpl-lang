@@ -199,6 +199,7 @@ fn broken_link_is_distinct_from_a_missing_manifest() {
     let uri = format!("file://{}/main.prpl", dir.path().display());
     let path = dir.path().join("pkg.toml");
     let mut server = LspServer::default();
+    server.handle_message(&json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}));
     let source = "print(2)";
     let opened = open(&mut server, &uri, source);
     assert!(errors(&opened, &uri).is_empty(), "{opened:?}");

@@ -4,7 +4,7 @@
 //! and `@verify(pre, post)` declarations, plus unambiguous crossed-argument warnings.
 
 use prpl_diag::Diagnostic;
-use prpl_syntax::ast::{Decorator, ElseBranch, Expr, FnDecl, Item, Pattern, Program, Stmt};
+use prpl_syntax::ast::{Decorator, Expr, FnDecl, Item, Pattern, Program, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
 const IMPURE_CALLEES: &[&str] = &[
@@ -227,50 +227,40 @@ fn check_stmt_lints(
     fn_params: &BTreeMap<String, Vec<String>>,
     diags: &mut Vec<Diagnostic>,
 ) {
-    match stmt {
-        Stmt::Let { value, line, .. }
-        | Stmt::Assign { value, line, .. }
-        | Stmt::Expr { expr: value, line } => {
-            check_expr_crossed(value, *line, file, fn_params, diags);
-        }
-        Stmt::Return {
-            value: Some(e),
-            line,
-        } => check_expr_crossed(e, *line, file, fn_params, diags),
-        Stmt::If {
-            cond,
-            then_block,
-            else_branch,
-            line,
-        } => {
-            check_expr_crossed(cond, *line, file, fn_params, diags);
-            for s in &then_block.stmts {
-                check_stmt_lints(s, file, fn_params, diags);
-            }
-            if let Some(eb) = else_branch {
-                match eb {
-                    ElseBranch::Block(b) => {
-                        for s in &b.stmts {
-                            check_stmt_lints(s, file, fn_params, diags);
-                        }
-                    }
-                    ElseBranch::ElseIf(s) => check_stmt_lints(s, file, fn_params, diags),
-                }
-            }
-        }
-        _ => {}
+    use prpl_syntax::AstVisitor;
+    struct CrossedVisitor<'a> {
+        file: &'a str,
+        fn_params: &'a BTreeMap<String, Vec<String>>,
+        diags: &'a mut Vec<Diagnostic>,
     }
+    impl AstVisitor for CrossedVisitor<'_> {
+        fn visit_expr(&mut self, expr: &Expr) {
+            if let Expr::Call {
+                callee, args, line, ..
+            } = expr
+            {
+                check_call_crossed(callee, args, *line, self.file, self.fn_params, self.diags);
+            }
+            prpl_syntax::walk_expr(self, expr);
+        }
+    }
+    let mut visitor = CrossedVisitor {
+        file,
+        fn_params,
+        diags,
+    };
+    visitor.visit_stmt(stmt);
 }
 
-fn check_expr_crossed(
-    expr: &Expr,
+fn check_call_crossed(
+    callee: &Expr,
+    args: &[(bool, Expr)],
     line: usize,
     file: &str,
     fn_params: &BTreeMap<String, Vec<String>>,
     diags: &mut Vec<Diagnostic>,
 ) {
-    if let Expr::Call { callee, args, .. } = expr
-        && let Expr::Ident { name, .. } = callee.as_ref()
+    if let Expr::Ident { name, .. } = callee
         && let Some(params) = fn_params.get(name)
         && params.len() == args.len()
         && params.len() >= 2

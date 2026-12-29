@@ -16,6 +16,7 @@ pub mod readme;
 pub mod release;
 pub mod spell;
 pub mod starter;
+pub mod svd;
 
 use prpl_constants::{
     DEFAULT_SKIP_DIRS, PRPL_AUTHOR, PRPL_LICENSE, PRPL_WEBSITE, SECRET_REDACT_KEYS,

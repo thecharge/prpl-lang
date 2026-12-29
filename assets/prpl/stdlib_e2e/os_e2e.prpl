@@ -1,0 +1,37 @@
+use `std/os`
+
+fn main() {
+    assert(os.pid() > 0, `pid positive`)
+    assert(os.ppid() > 0, `ppid positive`)
+    assert(os.uid() >= 0, `uid non-negative`)
+    assert(os.gid() >= 0, `gid non-negative`)
+    assert(len(os.hostname()) > 0, `hostname non-empty`)
+    assert(os.cpu_count() >= 1, `cpu_count >= 1`)
+    print(`platform`, os.platform())
+    print(`arch`, os.arch())
+
+    os.set_env(`PRPL_E2E_VAR`, `alpha88`)
+    let v1 = os.env(`PRPL_E2E_VAR`) or `missing`
+    print(`env_set`, v1)
+    let all = os.env_all()
+    assert(all.has(`PRPL_E2E_VAR`), `env_all has key`)
+    os.unset_env(`PRPL_E2E_VAR`)
+    let v2 = os.env(`PRPL_E2E_VAR`) or `missing`
+    print(`env_unset`, v2)
+
+    let orig = os.cwd() or exit `cwd failed`
+    os.chdir(`/tmp`) or exit `chdir failed`
+    let after = os.cwd() or exit `cwd after failed`
+    assert(len(after) > 0, `cwd after non-empty`)
+    os.chdir(orig) or exit `chdir restore failed`
+
+    let r1 = os.run_opts(`/bin/sh`, [`-c`, `echo "$GREET"; cat; echo "err_msg" >&2`], {
+        env: { GREET: `hi_prpl` },
+        stdin: `from_stdin`,
+        timeout_ms: 5000
+    })
+    print(`run_exit`, r1.exit)
+    print(`run_out`, r1.stdout.trim())
+    print(`run_err`, r1.stderr.trim())
+    os.stdout_write(`raw_ok\n`)
+}

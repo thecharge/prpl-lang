@@ -4,6 +4,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#if !defined(PRPL_EMBEDDED_MMIO_H) && !defined(PRPL_EMBEDDED_COMBINED_HEADER)
+#include "embedded_mmio.h"
+#endif
 
 typedef struct {
     uint32_t span_id;

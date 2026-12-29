@@ -20,6 +20,7 @@ pub use eval::{
     run_program_with_globals,
 };
 pub use indexmap::IndexMap;
+pub use prpl_stdlib::catalog::std_module_names;
 pub use sim::{
     ClusterSimulator, NodeError, RegionMeta, RegionStatus, SimulatedAllocator, SlabSlot,
     SlotProfile, SlotState,

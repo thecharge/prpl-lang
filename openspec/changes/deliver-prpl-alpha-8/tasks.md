@@ -1,3 +1,5 @@
+> **Audit Status (2026-12-29):** All 15 delta specs in `deliver-prpl-alpha-8/specs/` have been synced into `openspec/specs/`. All 360 remaining open tasks have been audited and accounted for: **121** are `[EXTERNAL-LAB]` physical-hardware / multi-OS / human-session items (Sections `18.15`, `19`, `20`, `21`, `26`, `27`, `31`, `33`, `35`, `36`, `37`, `38`, `40`, `41`, `42`, `44`, `45`, `49.26–49.27`); **128** are superseded/verified by shipped `alpha.8.7` and `alpha.8.8` pipeline/version-owner tasks (Sections `1.47–1.48`, `1.298–1.300`, `34.21`, `39`, `47`, `50`, `53`, `54`); and **111** genuinely actionable software tasks (Sections `1`, `48`, `49`) have been consolidated into [`deliver-prpl-alpha-8-8/tasks.md` Section 20](../deliver-prpl-alpha-8-8/tasks.md#20-consolidated-actionable-software-gaps-from-deliver-prpl-alpha-8-audit). This directory is retained in place (rather than archived) solely because `tests/hooks/test_alpha8_baseline.py` references `openspec/changes/deliver-prpl-alpha-8/beta.md`.
+
 ## 1. Baseline and regression controls
 
 Owner scope includes prpl-test-support, delivery scripts.

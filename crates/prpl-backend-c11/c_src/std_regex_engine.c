@@ -39,6 +39,11 @@ typedef struct {
     uint8_t lit[256];
     size_t lit_len;
     bool ok;
+    bool bp_ok;
+    uint64_t bp_start;
+    uint64_t bp_match;
+    uint64_t bp_mask[256];
+    uint64_t bp_next[64];
     uint8_t extended_literal[];
 } prpl_rx_prog_t;
 
@@ -650,6 +655,93 @@ static bool prpl_rx_prefilter_safe(const char *pat, size_t plen) {
     return true;
 }
 
+static uint64_t prpl_rx_bp_eps(const prpl_rx_prog_t *p, int start) {
+    uint64_t visited = 0u, result = 0u;
+    int stack[64];
+    int sp = 0;
+    if (start >= 0 && start < p->count)
+        stack[sp++] = start;
+    while (sp > 0) {
+        int s = stack[--sp];
+        uint64_t bit = UINT64_C(1) << (unsigned)s;
+        if (visited & bit)
+            continue;
+        visited |= bit;
+        const prpl_rx_inst_t *in = &p->insts[s];
+        if (in->op == RX_SPLIT) {
+            if (in->out2 >= 0 && in->out2 < p->count)
+                stack[sp++] = in->out2;
+            if (in->out1 >= 0 && in->out1 < p->count)
+                stack[sp++] = in->out1;
+        } else {
+            result |= bit;
+        }
+    }
+    return result;
+}
+
+static bool prpl_rx_bp_fill_class(prpl_rx_prog_t *p, int i, uint64_t bit) {
+    const prpl_rx_inst_t *in = &p->insts[i];
+    if (in->negated || in->ranges != 0u || in->exclude != 0u)
+        return false;
+    for (uint8_t c = 0u; c < 128u; ++c) {
+        bool hit = (prpl_rx_flags[c] & in->include) || prpl_rx_bit_get(in->bits, c);
+        if (!hit && in->icase) {
+            uint8_t low = prpl_ascii_low(c);
+            uint8_t up = (low >= 'a' && low <= 'z') ? (uint8_t)(low - 32u) : low;
+            hit = prpl_rx_bit_get(in->bits, low) || prpl_rx_bit_get(in->bits, up);
+        }
+        if (hit && in->icase && (prpl_rx_flags[c] & PRPL_RX_WIDE_ALIAS))
+            return false;
+        if (hit)
+            p->bp_mask[c] |= bit;
+    }
+    return true;
+}
+
+static bool prpl_rx_bp_fill_inst(prpl_rx_prog_t *p, int i) {
+    const prpl_rx_inst_t *in = &p->insts[i];
+    uint64_t bit = UINT64_C(1) << (unsigned)i;
+    if (in->op == RX_SPLIT || in->op == RX_MATCH)
+        return true;
+    if (in->op == RX_CLASS)
+        return prpl_rx_bp_fill_class(p, i, bit);
+    if (in->op != RX_SCALAR || in->ch >= 128u)
+        return false;
+    uint8_t c = (uint8_t)in->ch;
+    if (in->icase && (prpl_rx_flags[c] & PRPL_RX_WIDE_ALIAS))
+        return false;
+    p->bp_mask[c] |= bit;
+    if (in->icase && c >= 'a' && c <= 'z')
+        p->bp_mask[c - 32u] |= bit;
+    else if (in->icase && c >= 'A' && c <= 'Z')
+        p->bp_mask[c + 32u] |= bit;
+    return true;
+}
+
+static void prpl_rx_bp_compile(prpl_rx_prog_t *p) {
+    if (!p->ok || p->is_pure_lit || p->count <= 0 || p->count > 64)
+        return;
+    int match_id = -1;
+    for (int i = 0; i < p->count; ++i) {
+        if (p->insts[i].op == RX_MATCH)
+            match_id = i;
+        if (!prpl_rx_bp_fill_inst(p, i)) {
+            memset(p->bp_mask, 0, sizeof(p->bp_mask));
+            return;
+        }
+    }
+    if (match_id < 0)
+        return;
+    p->bp_start = prpl_rx_bp_eps(p, p->start);
+    p->bp_match = UINT64_C(1) << (unsigned)match_id;
+    for (int i = 0; i < p->count; ++i) {
+        if (p->insts[i].op == RX_SCALAR || p->insts[i].op == RX_CLASS)
+            p->bp_next[i] = prpl_rx_bp_eps(p, p->insts[i].out1);
+    }
+    p->bp_ok = true;
+}
+
 static bool prpl_rx_compile_n(prpl_rx_prog_t *prog, const char *pat, size_t plen, bool icase,
                               bool fixed) {
     memset(prog, 0, sizeof(*prog));
@@ -682,6 +774,8 @@ static bool prpl_rx_compile_n(prpl_rx_prog_t *prog, const char *pat, size_t plen
     if (prog->ok && complete && !prog->scoped_flags && prpl_rx_prefilter_safe(pat, plen)) {
         prpl_rx_extract_prefilter(prog, pat, plen, icase);
     }
+    if (prog->ok)
+        prpl_rx_bp_compile(prog);
     return prog->ok;
 }
 

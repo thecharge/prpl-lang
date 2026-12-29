@@ -49,13 +49,28 @@ fn eval_std_collections_call(module: &str, func: &str, args: &[Value]) -> Option
     }
 }
 
+fn eval_std_wave_b2_module(module: &str, func: &str, args: &[Value]) -> Option<Value> {
+    match module {
+        "cert" => super::wave_b2_calls::eval_std_cert_call(func, args),
+        "compress" => super::wave_b2_calls::eval_std_compress_call(func, args),
+        "ui" => super::wave_b2_calls::eval_std_ui_call(func, args),
+        _ => None,
+    }
+}
+
 pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Option<Value> {
-    if let Some(v) = eval_std_collections_call(module, func, args) {
+    if let Some(v) = eval_std_collections_call(module, func, args)
+        .or_else(|| eval_std_wave_b2_module(module, func, args))
+        .or_else(|| super::wave_c3_calls::eval_std_wave_c3_module(module, func, args))
+    {
         return Some(v);
     }
     match (module, func) {
         ("bits", f) => eval_bits_call(f, args),
-        ("math", f) => eval_math_call(f, args),
+        ("path", f) => eval_std_path_call(f, args),
+        ("math", f) => {
+            eval_math_call(f, args).or_else(|| super::wave_b2_calls::eval_math_ext_call(f, args))
+        }
         ("html", "escape") => Some(Value::Text(html::escape(&show_value(
             args.first().unwrap_or(&Value::Void),
         )))),
@@ -70,6 +85,30 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
             format: "csv".to_owned(),
             raw: show_value(args.first().unwrap_or(&Value::Void)),
         }),
+        _ => None,
+    }
+}
+
+fn eval_std_path_call(func: &str, args: &[Value]) -> Option<Value> {
+    let a = args.first().map_or_else(String::new, show_value);
+    let b = args.get(1).map_or_else(String::new, show_value);
+    match func {
+        "sep" => Some(Value::Text(prpl_stdlib::path::sep().to_owned())),
+        "is_abs" => Some(Value::Bool(prpl_stdlib::path::is_abs(&a))),
+        "join" => Some(Value::Text(prpl_stdlib::path::join(&a, &b))),
+        "dirname" => Some(Value::Text(prpl_stdlib::path::dirname(&a))),
+        "basename" => Some(Value::Text(prpl_stdlib::path::basename(&a))),
+        "ext" => Some(Value::Text(prpl_stdlib::path::ext(&a))),
+        "stem" => Some(Value::Text(prpl_stdlib::path::stem(&a))),
+        "normalize" => Some(Value::Text(prpl_stdlib::path::normalize(&a))),
+        "relative" => Some(Value::Text(prpl_stdlib::path::relative(&a, &b))),
+        "split" => Some(Value::List(
+            prpl_stdlib::path::split(&a)
+                .into_iter()
+                .map(Value::Text)
+                .collect(),
+        )),
+        "with_ext" => Some(Value::Text(prpl_stdlib::path::with_ext(&a, &b))),
         _ => None,
     }
 }
@@ -223,7 +262,10 @@ fn eval_std_iso_call(func: &str, args: &[Value]) -> Option<Value> {
         "url" => prpl_stdlib::iso::url(&raw),
         "ip_addr" => prpl_stdlib::iso::ip_addr(&raw),
         "semver" => prpl_stdlib::iso::semver(&raw),
-        _ => return super::registry::call(func, &raw, args.get(1)),
+        _ => {
+            return super::wave_b2_calls::eval_std_iso_ext_call(func, args)
+                .or_else(|| super::registry::call(func, &raw, args.get(1)));
+        }
     };
     Some(match res {
         Ok(text) => Value::Text(text),

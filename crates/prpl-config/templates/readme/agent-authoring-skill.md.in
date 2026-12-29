@@ -1,22 +1,12 @@
 ---
 name: prpl-agent-authoring
-description: Author, verify, prove, and repair PRPL packages using the closed-loop human-agent workflow.
+description: Inspect pkg.toml and prpl sig, follow PRPL guardrails, and load only needed skills.
 ---
 
 # Author PRPL Code as an AI Agent
 
-PRPL is co-designed for humans and AI coding agents.
-Follow this loop to produce code that passes static, formal, security, and runtime checks on the first pass.
-
-## 1. Inspect Context Under 2,000 Tokens
-
-Create a package with `prpl init hello`, set `level = 2` in `hello/pkg.toml`, and add `hello/verify.prpl`.
-
-```prpl
-{source}
-```
-
-Read the package API and manifest before editing any file.
+Inspect `pkg.toml` first (`level`, `[capabilities]`, `[compliance]`, `[ui]`, `[spell]`).
+Read the compact package API signature before editing any file:
 
 ```bash
 prpl sig hello
@@ -26,82 +16,19 @@ prpl sig hello
 {sig}
 ```
 
-Check `[capabilities]` and `[compliance]` in `pkg.toml`.
-Do not add capabilities or weaken schemas without human approval.
+## Core Guardrails
 
-## 2. Core Syntax Rules
+- ALWAYS use backticks for text (`E001` rejects quotes); use `let`/`let mut` and `div(a, b)`.
+- ALWAYS define strict `type`/`enum` schemas and decode via `std/data` + `as Type or ...`.
+- ALWAYS load UI tokens/templates from `assets/ui/`; never hardcode HTML, `<style>`, or `#hex`.
+- NEVER weaken types to `any`, add capabilities without approval, or delete `prove` checks.
+- Inspect diagnostics with `prpl diag <code>` and auto-repair with `prpl fix <file.prpl>`.
 
-- Use backticks for all text literals: `` `hello {{name}}` ``. Double quotes cause `E001`.
-- Use `let x = 1` for immutable bindings and `let mut x = 1` for mutable bindings.
-- Use `div(a, b)` for integer division. The `/` operator always returns `float`.
-- Use `for` for every loop (`for x in xs`, `for cond`, `for`, or `for x in xs cap 8`).
-- Handle fallible operations explicitly with `or` (`or return`, `or exit`, or a fallback value).
-- Validate external data at the boundary with `as Type or ...`.
-- Bound memory on untrusted or large workloads with `mem.limit(bytes, () => {{ ... }})`.
-- Follow canonical `tests/grammar/prpl.gbnf` formatting.
+## Load Only Needed Skills (`<= 500` Tokens Each)
 
-## 3. Closed-Loop Verification Protocol
+- `prpl-agent-verify-loop`: live `fmt`, `check`, `test`, `prove`, `sec` loop outputs.
+- `prpl-syntax-types`, `prpl-testing`, `prpl-pipes-and-data`, `prpl-concurrency-async`, `prpl-decorators`.
+- `prpl-http-apis`, `prpl-distributed-cluster`, `prpl-verification-security`, `prpl-ffi-interop`, `prpl-packages-config`.
+- `prpl-stdlib`, `prpl-design-ui`, `prpl-graph`, `prpl-cpu-native`, `prpl-gpu`, `prpl-wasm`, `prpl-embedded-mcu`, `prpl-cli-tooling`.
 
-Run these commands after every edit. Each output below is captured live from `prpl`.
-
-```bash
-prpl fmt --check hello/verify.prpl
-```
-
-```text
-{fmt}
-```
-
-```bash
-prpl check --json hello/verify.prpl
-```
-
-```text
-{check}
-```
-
-```bash
-prpl test --vm --json hello/verify.prpl
-```
-
-```text
-{test}
-```
-
-```bash
-prpl prove hello/verify.prpl
-```
-
-```text
-{prove}
-```
-
-```bash
-prpl sec --json hello/verify.prpl
-```
-
-```text
-{sec}
-```
-
-When `prpl check --json` reports a diagnostic code, inspect its exact rule with `prpl diag <code>`.
-Apply automated diagnostic repairs with `prpl fix hello/verify.prpl`.
-Never silence errors by broadening types to `any` or removing `prove` assertions.
-
-## 4. Repository-Scale Verification
-
-Before committing or releasing in a multi-package workspace, run the embedded hypergraph gates:
-
-```bash
-prpl graph index
-```
-
-```bash
-prpl graph gates
-```
-
-```bash
-prpl graph triage --limit 10 --json
-```
-
-Use [docs/DESIGN.md](../../DESIGN.md) for the full human–agent contract model and [docs/llms.txt](../../llms.txt) for the complete CLI reference.
+See [docs/DESIGN.md](../../DESIGN.md) and [docs/llms.txt](../../llms.txt).

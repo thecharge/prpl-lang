@@ -420,7 +420,10 @@ PRPL_INLINE prpl_val_t *pv_list_items(prpl_vlist_t *l) {
 }
 
 static int64_t pv_compact_next_cap(int64_t cap, int64_t minimum) {
-    int64_t ncap = cap == 0 ? 8 : (cap < 1048576 ? cap * 2 : cap + cap / 4);
+    int64_t ncap =
+        cap == 0
+            ? 8
+            : (cap < 1048576 ? cap * 2 : (cap <= INT64_MAX - cap / 4 ? cap + cap / 4 : INT64_MAX));
     return ncap < minimum ? minimum : ncap;
 }
 
@@ -449,30 +452,16 @@ static bool pv_raw_extend(void *ptr, size_t old_bytes, size_t new_bytes) {
 }
 
 #ifdef PRPL_RESIZABLE_OWNER
-static void *pv_compact_owner_alloc(prpl_vlist_t *l, size_t bytes) {
-    if (l->buffer)
-        return prpl_owner_grow(&l->buffer, bytes);
-    prpl_owner *owner = (prpl_owner *)prpl_rt_alloc(sizeof(prpl_owner));
-    void *mem = prpl_owner_resize(owner, bytes);
-    if (!mem)
-        return NULL;
-    owner->next = prpl_owners;
-    owner->growing = true;
-    owner->bytes = mem;
-    owner->capacity = bytes;
-    prpl_owners = owner;
-    prpl_owned_bytes += (int64_t)bytes;
-    prpl_charge_raw(bytes);
-    prpl_slots_take(bytes);
-    l->buffer = owner;
-    return mem;
+static bool pv_can_owner_grow(const prpl_vlist_t *l, size_t bytes) {
+    return !l->indexed && !l->shared && bytes >= PRPL_TREE_PAGE_BYTES;
 }
 #endif
 
 static void pv_int_list_grow(prpl_vlist_t *l, int64_t minimum) {
     int64_t ncap = pv_compact_next_cap(l->cap, minimum);
-    size_t bytes =
-        ((sizeof(prpl_int_buffer) + (size_t)ncap * sizeof(int64_t)) + 15u) & ~(size_t)15u;
+    size_t bytes = 0;
+    if (!pv_checked_list_bytes(ncap, sizeof(prpl_int_buffer), sizeof(int64_t), &bytes))
+        return;
     if (l->integers && !l->buffer && !l->shared &&
         pv_raw_extend(l->integers, sizeof(prpl_int_buffer) + (size_t)l->cap * sizeof(int64_t),
                       bytes)) {
@@ -481,9 +470,9 @@ static void pv_int_list_grow(prpl_vlist_t *l, int64_t minimum) {
         return;
     }
 #ifdef PRPL_RESIZABLE_OWNER
-    if (!l->indexed && !l->shared && bytes >= PRPL_TREE_PAGE_BYTES) {
+    if (pv_can_owner_grow(l, bytes)) {
         bool had_owner = l->buffer != NULL;
-        void *mem = pv_compact_owner_alloc(l, bytes);
+        void *mem = prpl_owner_grow(&l->buffer, bytes);
         if (mem) {
             prpl_int_buffer *buf = (prpl_int_buffer *)mem;
             if (!had_owner) {
@@ -509,16 +498,18 @@ static void pv_int_list_grow(prpl_vlist_t *l, int64_t minimum) {
 
 static void pv_float_list_grow(prpl_vlist_t *l, int64_t minimum) {
     int64_t ncap = pv_compact_next_cap(l->cap, minimum);
-    size_t bytes = ((size_t)ncap * sizeof(double) + 15u) & ~(size_t)15u;
+    size_t bytes = 0;
+    if (!pv_checked_list_bytes(ncap, 0u, sizeof(double), &bytes))
+        return;
     if (l->numbers && !l->buffer && !l->shared &&
         pv_raw_extend(l->numbers, (size_t)l->cap * sizeof(double), bytes)) {
         l->cap = ncap;
         return;
     }
 #ifdef PRPL_RESIZABLE_OWNER
-    if (!l->indexed && !l->shared && bytes >= PRPL_TREE_PAGE_BYTES) {
+    if (pv_can_owner_grow(l, bytes)) {
         bool had_owner = l->buffer != NULL;
-        void *mem = pv_compact_owner_alloc(l, bytes);
+        void *mem = prpl_owner_grow(&l->buffer, bytes);
         if (mem) {
             if (!had_owner && l->numbers && l->len > 0)
                 memcpy(mem, l->numbers, (size_t)l->len * sizeof(double));

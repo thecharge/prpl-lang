@@ -34,14 +34,19 @@ def inputs(root):
     return {path: digest(root/path) for path in FILES}
 
 
-def counts(root):
-    with (root/MATRIX).open() as source:
-        methods = [r for r in csv.DictReader(source, delimiter="\t") if r["operation"].startswith("math.")]
+def _vector_counts(root):
     cells = Counter()
     for line in (root/VECTORS).read_text().splitlines():
         name, width, *_ = line.split()
         cells["math."+name+("_f32" if width == "32" else "")] += 1
-    if len(methods) != 76 or sum(cells.values()) != 816:
+    return cells
+
+
+def counts(root):
+    cells = _vector_counts(root)
+    with (root/MATRIX).open() as source:
+        methods = [r for r in csv.DictReader(source, delimiter="\t") if r["operation"] in cells]
+    if len(methods) != 76 or len(cells) != 76 or sum(cells.values()) != 816:
         raise ValueError("Incomplete scalar corpus")
     if set(cells) != {row["operation"] for row in methods}:
         raise ValueError("Missing or repeated scalar method")

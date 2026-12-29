@@ -27,6 +27,7 @@ pub(crate) mod http_pool;
 mod http_transport;
 #[cfg(not(target_arch = "wasm32"))]
 mod http_upload;
+mod http_url_ws;
 mod inference;
 mod integrate;
 mod interpolate;
@@ -34,8 +35,10 @@ mod io;
 pub(crate) mod json_output;
 mod linalg;
 mod ndimage;
+pub(crate) mod net_calls;
 mod num;
 mod optimize;
+mod os_calls;
 mod plot;
 pub(crate) mod pure_calls;
 mod registry;
@@ -48,6 +51,8 @@ mod state_calls;
 mod std_calls;
 mod temporal;
 mod testing_calls;
+mod wave_b2_calls;
+mod wave_c3_calls;
 
 use crate::eval::{Control, Vm};
 use crate::value::{Value, VmFault, show_value};

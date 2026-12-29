@@ -117,8 +117,31 @@ pub struct Manifest {
     /// Optional `[mutation]` test exclusion settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mutation: Option<MutationConfig>,
+    /// Optional `[ui]` design system and template asset settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<UiConfig>,
     /// Optional `[workspace]` monorepo configuration.
     pub workspace: Option<WorkspaceConfig>,
+}
+
+/// Optional `[ui]` manifest section for design tokens and UI template assets.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UiConfig {
+    /// Directory containing reusable UI templates and stylesheets (e.g. `assets/ui`).
+    #[serde(default)]
+    pub assets_dir: Option<String>,
+    /// Path to DTCG JSON design tokens (e.g. `assets/ui/tokens.json`).
+    #[serde(default)]
+    pub tokens: Option<String>,
+    /// Default UI theme (`dark` or `light`).
+    #[serde(default)]
+    pub theme: Option<String>,
+    /// Default UI contrast (`standard` or `more`).
+    #[serde(default)]
+    pub contrast: Option<String>,
+    /// Live dashboard refresh interval in seconds (`0` disables auto-refresh).
+    #[serde(default)]
+    pub refresh_sec: Option<u64>,
 }
 
 /// Optional `[mutation]` manifest section.

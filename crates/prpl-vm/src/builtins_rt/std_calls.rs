@@ -9,6 +9,20 @@ use indexmap::IndexMap;
 use std::collections::BTreeMap;
 
 impl Vm<'_> {
+    fn eval_std_fs_state(
+        &mut self,
+        func: &str,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
+        match func {
+            "lock_directory" => self.lock_directory(args, line).map(Some),
+            "modified_seconds" => self.modified_seconds(args, line).map(Some),
+            "sha256" => self.file_digest(args, line).map(Some),
+            _ => Ok(self.eval_std_fs(func, args)),
+        }
+    }
+
     pub(super) fn eval_std_state_call(
         &mut self,
         module: &str,
@@ -17,16 +31,21 @@ impl Vm<'_> {
         line: usize,
     ) -> Result<Option<Value>, Control> {
         match module {
-            "fs" if func == "lock_directory" => self.lock_directory(args, line).map(Some),
-            "fs" if func == "modified_seconds" => self.modified_seconds(args, line).map(Some),
-            "fs" if func == "sha256" => self.file_digest(args, line).map(Some),
+            "fs" => self.eval_std_fs_state(func, args, line),
             "queue" => self.eval_std_queue_call(func, args, line),
             "board" => self.eval_std_board_call(func, args, line),
             "log" => self.eval_std_log_call(func, args, line),
             "regex" => self.eval_std_regex(func, args, line),
             "http" => self.eval_std_http_call(func, args, line),
+            "net" => Ok(self.eval_std_net_call(func, args)),
             "testing" => self.eval_std_testing_call(func, args, line),
-            "os" if func == "run" => Ok(Some(eval_os_run(args))),
+            "os" => {
+                if func == "run" {
+                    Ok(Some(eval_os_run(args)))
+                } else {
+                    Ok(self.eval_std_os_ext(func, args))
+                }
+            }
             _ => Ok(self.eval_std_host_call(module, func, args)),
         }
     }
@@ -95,22 +114,36 @@ impl Vm<'_> {
         Ok(Some(Value::Text(line)))
     }
 
+    fn http_method_verb(func: &str) -> Option<&'static str> {
+        match func {
+            "post" => Some("POST"),
+            "put" => Some("PUT"),
+            "patch" => Some("PATCH"),
+            "head" => Some("HEAD"),
+            "options" => Some("OPTIONS"),
+            "delete" => Some("DELETE"),
+            _ => None,
+        }
+    }
+
     fn eval_std_http_call(
         &mut self,
         func: &str,
         args: &[Value],
         line: usize,
     ) -> Result<Option<Value>, Control> {
-        if let Some(built) = super::http_helpers::eval_http_builder(func, args) {
+        if let Some(built) = super::http_helpers::eval_http_builder(func, args)
+            .or_else(|| super::http_url_ws::eval_http_url_ws(func, args))
+        {
             return Ok(Some(built));
+        }
+        if let Some(verb) = Self::http_method_verb(func) {
+            return self.eval_http_method(verb, args, line).map(Some);
         }
         match func {
             "Router" => self.compile_http_router(args, line).map(Some),
             "route" => Ok(Some(self.resolve_http_route(args))),
             "get" => self.eval_http_get(args, line).map(Some),
-            "post" => self.eval_http_method("POST", args, line).map(Some),
-            "put" => self.eval_http_method("PUT", args, line).map(Some),
-            "delete" => self.eval_http_method("DELETE", args, line).map(Some),
             "request" => self.eval_http_request(args, line).map(Some),
             "fetch" => self.eval_http_fetch(args, false, line).map(Some),
             "fetch_stream" => self.eval_http_fetch(args, true, line).map(Some),

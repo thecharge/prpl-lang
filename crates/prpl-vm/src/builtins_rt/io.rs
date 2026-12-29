@@ -62,7 +62,10 @@ impl Vm<'_> {
             }
             "env" => {
                 let key = show_value(args.first().unwrap_or(&Value::Void));
-                let val = self.cfg.environment(&key);
+                let val = match self.env_overrides.get(&key) {
+                    Some(v) => v.clone(),
+                    None => self.cfg.environment(&key),
+                };
                 Some(val.map_or(Value::Null, Value::Text))
             }
             _ => None,

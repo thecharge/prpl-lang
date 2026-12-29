@@ -137,7 +137,9 @@ export function createCommandRunner({state, fileUri, postNativeApi, renderFileTr
     if (!current(opts)) return;
     applyEdits(cmd, opts.fileName, res, res.count > 0);
     const code = res.exit_code ?? 0;
-    const label = opts.coverage ? "test --coverage" : cmd;
+    const label = cmd === "test"
+      ? `test --level ${opts.level}${opts.coverage ? " --coverage" : ""}`
+      : (opts.coverage ? "test --coverage" : cmd);
     appendOutput(messages.commandHeader(label, opts.fileName, `exit ${code}`), res.output || messages.noOutput, code === 0 ? "" : "err");
   }
 

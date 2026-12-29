@@ -8,6 +8,7 @@
 //!   native C11, LLVM IR, GPU, VM, WASM, container, and embedded targets)
 //! - Bounded integer return ranges with widening at the iteration limit.
 
+use crate::value_facts::{IntRange, compute_scc_return_ranges};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,41 +23,82 @@ pub enum EffectClass {
     Impure,
 }
 
+/// Explicit builtin purity lookup (`20.2`, `R25`).
+///
+/// Returns `Some(EffectClass)` for every cataloged PRPL builtin and `std/*` export,
+/// and `None` for unknown or external callees (which [`classify_builtin`] fails closed to `Impure`).
+#[must_use]
+pub fn classify_builtin_explicit(name: &str) -> Option<EffectClass> {
+    if let Some(eff) = classify_core_builtin(name) {
+        return Some(eff);
+    }
+    classify_std_module_builtin(name)
+}
+
 /// Complete builtin purity catalog (`R25`). Unknown or external callees default to [`EffectClass::Impure`].
 #[must_use]
 pub fn classify_builtin(name: &str) -> EffectClass {
+    classify_builtin_explicit(name).unwrap_or(EffectClass::Impure)
+}
+
+fn classify_core_builtin(name: &str) -> Option<EffectClass> {
     match name {
         "abs" | "min" | "max" | "clamp" | "sqrt" | "sin" | "cos" | "tan" | "asin" | "acos"
         | "atan" | "atan2" | "exp" | "ln" | "log" | "log2" | "log10" | "pow" | "floor" | "ceil"
-        | "round" | "trunc" | "div" | "int" | "float" | "text" | "bool" | "len" | "dot_i8"
-        | "norm2_i8" | "bits.and" | "bits.or" | "bits.xor" | "bits.not" | "bits.shl"
-        | "bits.shr" | "bits.ushr" | "bits.popcount" | "bits.clz" | "bits.ctz"
-        | "text.byte_len" | "text.byte_at" | "text.upper" | "text.lower" | "text.trim"
-        | "text.split" | "text.contains" | "text.starts_with" | "text.ends_with" => {
-            EffectClass::Pure
+        | "round" | "trunc" | "div" | "int" | "float" | "decimal" | "text" | "bool" | "len"
+        | "byte_len" | "dot_i8" | "norm2_i8" | "sum" | "mean" | "map" | "filter" | "take"
+        | "collect" | "first" | "sort" | "upper" | "lower" | "range" | "is_ok" | "is_err"
+        | "sizeof" | "offsetof" | "crc32" | "fill" | "matmul" | "any" | "assume" => {
+            Some(EffectClass::Pure)
         }
-        "board.get" | "board.keys" | "board.has" => EffectClass::ReadOnly,
-        _ => classify_std_module_builtin(name),
+        "env" | "now" | "now_ms" | "now_ns" => Some(EffectClass::ReadOnly),
+        "print" | "read" | "read_line" | "read_lines" | "read_chunks" | "write" | "write_csv"
+        | "write_psv" | "write_tsv" | "write_json" | "write_jsonl" | "open" | "create"
+        | "close" | "assert" | "sleep" | "alloc_bytes" => Some(EffectClass::Impure),
+        _ => None,
     }
 }
 
-fn classify_std_module_builtin(name: &str) -> EffectClass {
-    let Some((module, op)) = name.split_once('.') else {
-        return EffectClass::Impure;
-    };
+fn classify_std_module_builtin(name: &str) -> Option<EffectClass> {
+    let (module, op) = name.split_once('.')?;
     match module {
         "math" | "stats" | "linalg" | "fft" | "signal" | "interpolate" | "sparse" | "spatial"
-        | "ndimage" | "integrate" | "optimize" => EffectClass::Pure,
-        "array" => match op {
+        | "ndimage" | "integrate" | "optimize" | "sort" | "search" | "bits" | "text"
+        | "decimal" | "iso" | "map" | "graph" | "path" | "set" | "buf" | "bytes" | "bpe"
+        | "encoding" | "csv" | "data" | "json" | "html" | "regex" | "compress" | "ui" | "pqc"
+        | "cert" | "crypto" => Some(classify_mostly_pure_module(module, op)),
+        "time" => Some(match op {
+            "now" | "now_ms" | "now_ns" | "local_zone" => EffectClass::ReadOnly,
+            "sleep" | "sleep_ms" => EffectClass::Impure,
+            _ => EffectClass::Pure,
+        }),
+        "array" => Some(match op {
             "load_npy" | "save_npy" | "load_npz" | "save_npz" => EffectClass::Impure,
             _ => EffectClass::Pure,
-        },
-        "frame" => match op {
+        }),
+        "frame" => Some(match op {
             "read_csv" | "write_csv" | "read_parquet" | "write_parquet" | "read_json"
             | "write_json" => EffectClass::Impure,
             _ => EffectClass::Pure,
-        },
-        _ => EffectClass::Impure,
+        }),
+        "board" => Some(match op {
+            "get" | "keys" | "has" => EffectClass::ReadOnly,
+            _ => EffectClass::Impure,
+        }),
+        "plot" | "queue" | "meta" | "once" | "hid" | "usb" | "sdio" | "ram" | "ble" | "wifi"
+        | "mqtt" | "coap" | "quic" | "grpc" | "rpc" | "http" | "net" | "db" | "fs" | "os"
+        | "mem" | "pool" | "gpu" | "testing" | "probe" | "log" => Some(EffectClass::Impure),
+        _ => None,
+    }
+}
+
+fn classify_mostly_pure_module(module: &str, op: &str) -> EffectClass {
+    match (module, op) {
+        ("crypto", "random_bytes" | "ed25519_keygen" | "x25519_keygen")
+        | ("iso", "uuid_v4" | "ulid_new")
+        | ("pqc", "ml_kem_768_keygen" | "ml_dsa_65_keygen" | "slh_dsa_keygen")
+        | ("ui", "term_width" | "term_height") => EffectClass::Impure,
+        _ => EffectClass::Pure,
     }
 }
 
@@ -79,6 +121,8 @@ pub struct FnFacts {
     pub scc_id: usize,
     /// True when the function is part of a recursive cycle.
     pub is_recursive: bool,
+    /// Proven integer return range computed across the function's SCC with widening (`20.2`).
+    pub return_range: Option<IntRange>,
 }
 
 /// Module-wide PIR fact catalog (`R31`, `C13`).
@@ -88,6 +132,8 @@ pub struct ModuleFacts {
     pub functions: BTreeMap<String, FnFacts>,
     /// Tarjan SCC groups in reverse topological order (callees before callers).
     pub sccs: Vec<Vec<String>>,
+    /// Reverse call graph (`callee -> callers`) for selective downstream invalidation (`20.2`).
+    pub reverse_call_graph: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl ModuleFacts {
@@ -101,10 +147,17 @@ impl ModuleFacts {
             .collect();
 
         let mut call_graph: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut reverse_call_graph: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut loop_callees: BTreeSet<String> = BTreeSet::new();
         for f in &module.functions {
             let mut callees = BTreeSet::new();
             collect_callees_stmts(&f.body, false, &mut callees, &mut loop_callees);
+            for callee in &callees {
+                reverse_call_graph
+                    .entry(callee.clone())
+                    .or_default()
+                    .insert(f.name.clone());
+            }
             call_graph.insert(f.name.clone(), callees);
         }
         let mut main_callees = BTreeSet::new();
@@ -125,6 +178,7 @@ impl ModuleFacts {
                     .is_some_and(|m| call_graph.get(m).is_some_and(|cs| cs.contains(m)));
             let scc_set: BTreeSet<&str> = members.iter().map(String::as_str).collect();
             let scc_effect = compute_scc_effect(members, &fn_map, &call_graph, &scc_set, &facts);
+            let scc_ranges = compute_scc_return_ranges(members, &fn_map, &facts);
 
             for name in members {
                 let Some(f) = fn_map.get(name.as_str()) else {
@@ -144,6 +198,7 @@ impl ModuleFacts {
                         readonly_params,
                         scc_id,
                         is_recursive,
+                        return_range: scc_ranges.get(name).copied().flatten(),
                     },
                 );
             }
@@ -152,7 +207,42 @@ impl ModuleFacts {
         Self {
             functions: facts,
             sccs,
+            reverse_call_graph,
         }
+    }
+
+    /// Compute the selective set of functions invalidated when `changed_fns` change (`20.2`).
+    ///
+    /// Includes every changed function, all peers in its SCC, and all transitive callers,
+    /// leaving unrelated functions and SCCs untouched.
+    #[must_use]
+    pub fn affected_by_change(&self, changed_fns: &[&str]) -> BTreeSet<String> {
+        let mut affected = BTreeSet::new();
+        let mut queue: Vec<String> = Vec::new();
+        for &name in changed_fns {
+            if affected.insert(name.to_owned()) {
+                queue.push(name.to_owned());
+            }
+            if let Some(ff) = self.functions.get(name)
+                && let Some(members) = self.sccs.get(ff.scc_id)
+            {
+                for peer in members {
+                    if affected.insert(peer.clone()) {
+                        queue.push(peer.clone());
+                    }
+                }
+            }
+        }
+        while let Some(callee) = queue.pop() {
+            if let Some(callers) = self.reverse_call_graph.get(&callee) {
+                for caller in callers {
+                    if affected.insert(caller.clone()) {
+                        queue.push(caller.clone());
+                    }
+                }
+            }
+        }
+        affected
     }
 
     /// Write compiler-inferred facts into every [`PirFn::markers`] so all backends
@@ -588,7 +678,10 @@ fn strongconnect(st: &mut TarjanState<'_>, v: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{EffectClass, classify_builtin};
+    use super::{EffectClass, ModuleFacts, classify_builtin, classify_builtin_explicit};
+    use crate::value_facts::IntRange;
+    use prpl_pir::lower_program;
+    use prpl_syntax::parse;
 
     #[test]
     fn classifies_all_std_math_and_science_modules_as_pure_except_io() {
@@ -618,5 +711,62 @@ mod tests {
         ] {
             assert_eq!(classify_builtin(io_op), EffectClass::Impure, "{io_op}");
         }
+    }
+
+    #[test]
+    fn exhaustive_stdlib_builtin_catalog_classification_and_fail_closed_unknown() {
+        let all_names = prpl_check::all_stdlib_builtin_names();
+        assert!(!all_names.is_empty());
+        let missing: Vec<String> = all_names
+            .into_iter()
+            .filter(|name| classify_builtin_explicit(name).is_none())
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "builtins missing explicit EffectClass classification: {missing:?}"
+        );
+        for unknown in ["ffi.custom_call", "unknown_builtin", "external_mod.op"] {
+            assert_eq!(classify_builtin_explicit(unknown), None);
+            assert_eq!(classify_builtin(unknown), EffectClass::Impure);
+        }
+    }
+
+    #[test]
+    fn cyclic_scc_converges_with_widening_and_invalidates_selectively() {
+        let src = concat!(
+            "fn ping(n: int): int {\n",
+            "    if n <= 0 { return 0 }\n",
+            "    return pong(n - 1) + 1\n",
+            "}\n",
+            "fn pong(n: int): int {\n",
+            "    if n <= 0 { return 0 }\n",
+            "    return ping(n - 1) + 1\n",
+            "}\n",
+            "fn caller(n: int): int { return ping(n) }\n",
+            "fn unrelated(x: int): int { return x + 7 }\n",
+        );
+        let parsed = parse(src, "scc.prpl");
+        let checked = prpl_check::check_program(&parsed.program, "scc.prpl");
+        let pir = lower_program(&parsed.program, &checked);
+        let facts = ModuleFacts::analyze(&pir);
+
+        assert!(facts.functions["ping"].is_recursive);
+        assert!(facts.functions["pong"].is_recursive);
+        assert_eq!(
+            facts.functions["ping"].scc_id,
+            facts.functions["pong"].scc_id
+        );
+        assert_eq!(
+            facts.functions["ping"].return_range,
+            Some(IntRange {
+                min: Some(0),
+                max: None
+            })
+        );
+        let affected = facts.affected_by_change(&["pong"]);
+        assert!(affected.contains("pong"));
+        assert!(affected.contains("ping"));
+        assert!(affected.contains("caller"));
+        assert!(!affected.contains("unrelated"));
     }
 }

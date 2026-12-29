@@ -1,6 +1,8 @@
 //! Resolve one math call while generating C. No method-name switch survives in the binary.
 pub(super) fn scalar(method: &str, count: &str, args: &str, line: usize) -> String {
-    let (op, single) = prpl_stdlib::math::lookup(method).expect("catalog verified math operation");
+    let Some((op, single)) = prpl_stdlib::math::lookup(method) else {
+        return format!("pv_std_math_ext(\"{method}\", {count}, {args})");
+    };
     let cast = if single { "(float)" } else { "" };
     let operand = |i: usize| format!("{cast}pv_as_quantity({args}[{i}]).val");
     let value = match op.name {

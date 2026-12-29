@@ -49,6 +49,9 @@ export const messages = {
   initFailed: "Initialization failed",
   closeFile: name => `Close ${name}`,
   loadedProject: name => `$ loaded project: ${name}`,
+  unsavedEditsWarning: "You have unsaved PRPL edits in this session.",
+  unsavedEditsConfirm: name => `Discard unsaved edits in ${name} and switch projects?`,
+  emptyMutationPopulation: "No mutants generated (empty mutation population is not a passing score).\n",
   guaranteeBadge: kind => ({
     compile_time_safety: "Compile-Time Safety",
     validated_input: "Validated Input",

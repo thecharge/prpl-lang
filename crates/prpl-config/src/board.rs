@@ -13,7 +13,8 @@ mod ports;
 
 /// Built-in freestanding MCU silicon targets supported by PRPL.
 pub const SUPPORTED_MCUS: &[&str] = &[
-    "esp32c3", "esp32c6", "esp32c61", "stm32f4", "stm32h7", "rp2040", "ch32v003", "ch32v307",
+    "esp32c3", "esp32c6", "esp32c61", "stm32f4", "stm32h7", "rp2040", "rp2350", "nrf52840",
+    "ch32v003", "ch32v307",
 ];
 
 /// Top-level external board definition parsed from a TOML file.

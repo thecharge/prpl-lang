@@ -363,6 +363,8 @@ pub(crate) struct Vm<'a> {
     pub(crate) written_files: BTreeMap<String, String>,
     pub(crate) log_level: u8,
     pub(crate) tail_call_eligible: bool,
+    pub(crate) env_overrides: BTreeMap<String, Option<String>>,
+    pub(crate) net_state: crate::builtins_rt::net_calls::NetState,
 }
 
 #[derive(Debug, Clone)]
@@ -522,6 +524,14 @@ fn entry_arguments(cfg: &VmConfig, no_parameters: bool) -> Vec<Value> {
 }
 
 impl<'a> Vm<'a> {
+    pub(crate) fn write_raw(&mut self, text: &str) {
+        if let Some(output) = self.output.as_mut() {
+            let _ = output.write_all(text.as_bytes());
+        } else {
+            self.stdout.push_str(text);
+        }
+    }
+
     pub(crate) fn write_line(&mut self, text: &str, line: usize) -> Result<(), Control> {
         if let Some(output) = self.output.as_mut() {
             writeln!(output, "{text}").map_err(|error| {
@@ -625,6 +635,8 @@ impl<'a> Vm<'a> {
                 }
             },
             tail_call_eligible: false,
+            env_overrides: BTreeMap::new(),
+            net_state: crate::builtins_rt::net_calls::NetState::default(),
         }
     }
 

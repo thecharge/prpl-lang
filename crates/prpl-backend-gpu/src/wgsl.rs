@@ -66,6 +66,46 @@ pub fn emit_wgsl(spec: &GpuKernelSpec) -> Result<String, String> {
                  }}\n"
             )
         }
+        GpuKernelKind::ReduceSumF32 => emit_wgsl_reduce_sum_f32(wg, &name)?,
+        GpuKernelKind::WarpReduceSumF32 => {
+            return Err(prpl_diag::error_text!(invalid_kernel).to_owned());
+        }
     };
     Ok(body)
+}
+
+fn emit_wgsl_reduce_sum_f32(wg: u32, name: &str) -> Result<String, String> {
+    if !wg.is_power_of_two() {
+        return Err(prpl_diag::error_text!(invalid_kernel).to_owned());
+    }
+    let half = wg >> 1;
+    Ok(format!(
+        "@group(0) @binding(0) var<storage, read> x: array<f32>;\n\
+         @group(0) @binding(1) var<storage, read_write> y: array<f32>;\n\
+         var<workgroup> smem: array<f32, {wg}>;\n\n\
+         @compute @workgroup_size({wg})\n\
+         fn {name}(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>, @builtin(workgroup_id) wid: vec3<u32>) {{\n\
+             let tid = lid.x;\n\
+             var acc: f32 = 0.0;\n\
+             if (gid.x < arrayLength(&x)) {{\n\
+                 acc = x[gid.x];\n\
+             }}\n\
+             smem[tid] = acc;\n\
+             workgroupBarrier();\n\
+             var stride: u32 = {half}u;\n\
+             loop {{\n\
+                 if (stride == 0u) {{\n\
+                     break;\n\
+                 }}\n\
+                 if (tid < stride) {{\n\
+                     smem[tid] = smem[tid] + smem[tid + stride];\n\
+                 }}\n\
+                 workgroupBarrier();\n\
+                 stride = stride >> 1u;\n\
+             }}\n\
+             if (tid == 0u && wid.x < arrayLength(&y)) {{\n\
+                 y[wid.x] = smem[0];\n\
+             }}\n\
+         }}\n"
+    ))
 }

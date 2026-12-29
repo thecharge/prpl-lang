@@ -12,6 +12,66 @@
     }
   });
   document.querySelectorAll(".code-block > pre").forEach(pre => codeWidth.observe(pre));
+
+  // 0. Copy-to-clipboard buttons for every <pre> code block site-wide
+  async function writeClipboard(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  }
+
+  function makeCopyButton(pre) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "copy-code-btn";
+    btn.textContent = "Copy";
+    btn.setAttribute("aria-label", "Copy code to clipboard");
+    let resetTimer = null;
+    btn.addEventListener("click", async () => {
+      const code = pre.querySelector("code");
+      const text = (code ? code.textContent : pre.textContent) || "";
+      try {
+        await writeClipboard(text.trimEnd());
+        btn.textContent = "Copied";
+        btn.classList.add("copied");
+      } catch {
+        btn.textContent = "Failed";
+      }
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => {
+        btn.textContent = "Copy";
+        btn.classList.remove("copied");
+      }, 1600);
+    });
+    return btn;
+  }
+
+  document.querySelectorAll("pre").forEach(pre => {
+    if (pre.dataset.copyWired || pre.closest(".mermaid-wrap") || pre.classList.contains("no-copy")) return;
+    pre.dataset.copyWired = "1";
+    const btn = makeCopyButton(pre);
+    const block = pre.closest(".code-block");
+    const bar = block ? block.querySelector(".code-bar") : null;
+    if (bar) {
+      bar.appendChild(btn);
+      return;
+    }
+    const wrap = document.createElement("div");
+    wrap.className = "pre-copy-wrap";
+    pre.parentNode.insertBefore(wrap, pre);
+    wrap.appendChild(pre);
+    wrap.appendChild(btn);
+  });
   const finder = document.querySelector(".syntax-finder");
   if (finder) {
     const query = finder.querySelector("input");

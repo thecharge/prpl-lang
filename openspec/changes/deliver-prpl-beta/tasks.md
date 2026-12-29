@@ -2150,3 +2150,49 @@ Keep every earlier time, memory, durability, search and VM budget. This supersed
 - [ ] A5-486 **Make the durable hypergraph storage backend configurable behind a `HyperGraphBackend` trait (keeping SQLite as the default backend).**
   - Owner: `crates/prpl-query/src/sqlite_store/`, `crates/prpl-config/src/manifest.rs`, `crates/prpl-cli/src/commands_graph.rs`.
   - Verify: `[graph] backend = "sqlite"` remains the zero-config default; alternate pluggable backends (e.g., RocksDB, DuckDB, PostgreSQL, or remote content-addressed store) pass the identical `PackedCsrGraph` bijection, `EvidenceReceipt`, and Merkle snapshot conformance suite.
+
+### Windows & Apple Cross-Compilation Vision (see `docs/dev/CROSS_COMPILATION_VISION.md`)
+
+- [ ] A5-487 **Add Windows MSVC cross-targets (`x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`) via `clang-cl` + `lld-link` + `xwin` alongside `zig cc` GNU targets.**
+  - Owner: `crates/prpl-backend-c11/src/cross.rs`, `crates/prpl-cli/src/commands_build.rs`.
+  - Verify: Positive: `prpl build --target x86_64-pc-windows-gnu` and `--target x86_64-pc-windows-msvc` / `aarch64-pc-windows-msvc` emit deterministic PE binaries (`SOURCE_DATE_EPOCH=0`, `/Brepro`). Negative: missing `xwin` sysroot fails with actionable diagnostic. Recovery: pointing to a valid sysroot succeeds cleanly.
+- [ ] A5-488 **Implement Windows IOCP async reactor (`CreateIoCompletionPort`, `GetQueuedCompletionStatusEx`, overlapped I/O) and Win32 fibers or x64 Windows ABI `prpl_ctx_swap` (`xmm6..xmm15`, TIB stack limits).**
+  - Owner: `crates/prpl-backend-c11/c_src/async_reactor.c`.
+  - Verify: Positive: concurrent socket and timer tests pass on `windows-latest` with zero `xmm6..xmm15` corruption and valid SEH stack bounds. Negative: invalid handle/closed socket returns typed I/O error without crash. Recovery: reactor drains and accepts new tasks after fault.
+- [ ] A5-489 **Implement Win32 UTF-16 `std/fs` (`FindFirstFileW`, `FindNextFileW`, `GetFileAttributesExW`, `CreateFileW`) and `std/os` (`CreateProcessW`, Job Objects) in the C11 runtime.**
+  - Owner: `crates/prpl-backend-c11/c_src/host_files.c`, `std_fs_entries.c`, `std_system.c`.
+  - Verify: Positive: Unicode filenames, long paths, directory walks, and child process termination via Job Objects match VM output on `windows-latest`. Negative: missing path and traversal paths fail with typed errors. Recovery: creating the target path succeeds on retry.
+- [ ] A5-490 **Implement Winsock2 (`WSAStartup`, IOCP) `std/net`, Schannel/rustls `std/http` TLS, and `BCryptGenRandom` `std/crypto` on Windows.**
+  - Owner: `crates/prpl-backend-c11/c_src/http_pool.c`, `http_client.c`, `http_tls.c`, `std_crypto.c`.
+  - Verify: Positive: loopback HTTP/HTTPS client and server tests and `BCryptGenRandom` entropy checks pass on `windows-latest`. Negative: untrusted TLS certificate and refused port fail with typed errors. Recovery: valid trust store and live listener succeed.
+- [ ] A5-491 **Implement Windows AppContainer and Restricted Token sandboxing with policy parity to Linux Landlock LSM.**
+  - Owner: `crates/prpl-backend-c11/c_src/std_system.c`, `crates/prpl-check/`.
+  - Verify: Positive: sandboxed binary reads allowed directory and exits `0` on `windows-latest`. Negative: unauthorized filesystem or network access is denied by OS policy. Recovery: granting the declared capability restores exit `0`.
+- [ ] A5-492 **Verify Windows GPU backend targets (DX12, SPIR-V, WGSL, CUDA PTX, ROCm HIP) in `prpl-backend-gpu` and `prpl-backend-c11`.**
+  - Owner: `crates/prpl-backend-gpu/src/`, `crates/prpl-backend-c11/c_src/std_gpu.c`.
+  - Verify: Positive: kernel emitters produce valid modules for DX12/SPIR-V/WGSL/PTX/HIP and pass validation tests on `windows-latest`. Negative: invalid workgroup dimensions or impure kernel operations fail compile-time validation. Recovery: fixing kernel bounds passes cleanly.
+- [ ] A5-493 **Deliver Windows `.zip`, `.msi`, and `winget` packaging with Authenticode signing, `SHA256SUMS.txt`, SLSA v1.0, CycloneDX SBOM, and `windows-latest` matrix CI.**
+  - Owner: `.github/workflows/release-matrix.yml`, `packaging/windows/`.
+  - Verify: Positive: `windows-latest` CI builds, signs, packages, and executes the extracted `prpl.exe` with verified `SHA256SUMS.txt`, SLSA provenance, and CycloneDX SBOM. Negative: tampered archive fails checksum/signature gate. Recovery: clean rebuild passes all release gates.
+- [ ] A5-494 **Add Apple Universal2 (`lipo`) and iOS `aarch64-apple-ios` staticlib targets in `CrossTarget` and enforce Apple SDK / `osxcross` licensing boundaries.**
+  - Owner: `crates/prpl-backend-c11/src/cross.rs`, `crates/prpl-cli/src/commands_build.rs`.
+  - Verify: Positive: `aarch64-apple-darwin`, `x86_64-apple-darwin`, Universal2, and `aarch64-apple-ios` staticlib emit valid Mach-O / `.a` outputs on `macos-15`; repo contains zero redistributed Apple SDK files. Negative: unconfigured Linux SDK path fails with clear licensing/setup diagnostic. Recovery: supplying a local SDK or running on macOS succeeds.
+- [ ] A5-495 **Complete Darwin `kqueue` async reactor (`EVFILT_READ`, `EVFILT_WRITE`, `EVFILT_TIMER`, `EVFILT_PROC`) and `aarch64` Darwin ABI `prpl_ctx_swap` preserving `x18`.**
+  - Owner: `crates/prpl-backend-c11/c_src/async_reactor.c`.
+  - Verify: Positive: concurrent socket, timer, and child-exit tests pass on `macos-14` / `macos-15` Apple Silicon with `x18` preserved across 10,000 context swaps. Negative: closed descriptor and expired deadline return typed errors. Recovery: reactor resumes cleanly on subsequent requests.
+- [ ] A5-496 **Implement Darwin native stdlib bindings (`opendir`/`readdir`/`lstat`/`getattrlistbulk`, `Security.framework`/rustls TLS, `SecRandomCopyBytes`, `os_unfair_lock`).**
+  - Owner: `crates/prpl-backend-c11/c_src/std_fs_entries.c`, `http_tls.c`, `std_crypto.c`, `cap_pool.c`.
+  - Verify: Positive: directory listing, TLS handshake, entropy generation, and contended lock tests match VM output on `macos-14` / `macos-15`. Negative: invalid path or bad TLS trust fails with typed errors. Recovery: valid inputs pass parity checks.
+- [ ] A5-497 **Implement macOS `sandbox-exec` and Entitlements policy enforcement with parity to Linux Landlock LSM.**
+  - Owner: `crates/prpl-backend-c11/c_src/std_system.c`, `crates/prpl-check/`.
+  - Verify: Positive: sandboxed macOS binary runs allowed operations cleanly on `macos-15`. Negative: undeclared filesystem or network access is blocked by Darwin sandbox policy. Recovery: adding the declared capability restores exit `0`.
+- [ ] A5-498 **Implement Metal Shading Language (MSL) emitter (`crates/prpl-backend-gpu/src/msl.rs`) and verify MSL + WGSL execution on Apple Silicon.**
+  - Owner: `crates/prpl-backend-gpu/src/msl.rs`, `lib.rs`, `wgsl.rs`.
+  - Verify: Positive: `msl.rs` emits valid Metal compute kernels that compile with `xcrun metal` and execute on Apple Silicon alongside `wgsl.rs`. Negative: unsupported types or invalid workgroup sizes fail with catalog diagnostics. Recovery: correcting kernel parameters passes validation and execution.
+- [ ] A5-499 **Build and verify Apple Universal2 fat binaries (`lipo`) with `codesign`, Apple `notarytool` notarization, and Homebrew formula (`brew install prpl`).**
+  - Owner: `.github/workflows/release-matrix.yml`, `packaging/homebrew/`.
+  - Verify: Positive: `lipo -info` reports both `arm64` and `x86_64`, `codesign --verify --strict` and `notarytool` succeed, and `brew install --build-from-source` / bottle installs cleanly. Negative: unsigned or single-arch binary fails release verification. Recovery: full signed Universal2 build passes.
+- [ ] A5-500 **Automate `macos-14` / `macos-15` CI release pipeline with `SHA256SUMS.txt`, SLSA v1.0 provenance, CycloneDX SBOM, and native candidate test replay.**
+  - Owner: `.github/workflows/release-matrix.yml`.
+  - Verify: Positive: `macos-14` and `macos-15` runners build, test, checksum, and attach SLSA v1.0 provenance and CycloneDX SBOM to release artifacts. Negative: checksum mismatch or failed native smoke test aborts publication. Recovery: clean rerun publishes verified artifacts.
+

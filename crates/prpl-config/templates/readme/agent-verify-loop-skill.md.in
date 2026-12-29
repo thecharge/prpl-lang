@@ -1,0 +1,56 @@
+---
+name: prpl-agent-verify-loop
+description: Run the live-verified PRPL agent check loop (fmt, check, test, prove, sec) after every edit.
+---
+
+# PRPL Closed-Loop Verification Protocol
+
+Create `hello` with `prpl init hello`, set `level = 2` in `hello/pkg.toml`, and add `hello/verify.prpl`:
+
+```prpl
+{source}
+```
+
+Run these commands after every edit (outputs captured live from `prpl`):
+
+```bash
+prpl fmt --check hello/verify.prpl
+```
+
+```text
+{fmt}
+```
+
+```bash
+prpl check --json hello/verify.prpl
+```
+
+```text
+{check}
+```
+
+```bash
+prpl test --vm --json hello/verify.prpl
+```
+
+```text
+{test}
+```
+
+```bash
+prpl prove hello/verify.prpl
+```
+
+```text
+{prove}
+```
+
+```bash
+prpl sec --json hello/verify.prpl
+```
+
+```text
+{sec}
+```
+
+Run `prpl mutate`, `prpl spell --check`, and `prpl graph gates` before release; keep `prpl.lock` synced.

@@ -183,3 +183,13 @@ static void prpl_charge_raw(size_t n) {
     }
     pv_mem_account((int64_t)(((n ? n : 1u) + 15u) & ~(size_t)15u));
 }
+
+static bool pv_checked_list_bytes(int64_t cap, size_t header, size_t elem, size_t *out) {
+    if (cap < 0 || elem == 0u || header > SIZE_MAX - 15u ||
+        (uint64_t)cap > (SIZE_MAX - header - 15u) / elem) {
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_LIST_CAPACITY_OVERFLOW, g_prpl_allocation_line);
+        return false;
+    }
+    *out = ((header + (size_t)cap * elem) + 15u) & ~(size_t)15u;
+    return true;
+}

@@ -37,7 +37,10 @@ See the [task runner guide](docs/guides/taskfile-runner.md) to trace a task or i
 ## Build your first project
 
 {quickstart}
-{recipes}## Documentation and Capability Guides
+{recipes}## Repository LoC & Footprint
+
+{footprint}
+## Documentation and Capability Guides
 
 - Human–Agent Co-Design Specification: [docs/DESIGN.md](docs/DESIGN.md).
 - LLM Quick Reference & Skills: [docs/llms.txt](docs/llms.txt), [docs/skills/prpl-agent-authoring/SKILL.md](docs/skills/prpl-agent-authoring/SKILL.md), and [prpl.gbnf](https://prpl.sndv.xyz/prpl.gbnf).

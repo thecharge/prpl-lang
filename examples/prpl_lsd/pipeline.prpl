@@ -1,0 +1,139 @@
+// Pipeline coordinator for prpl-lsd (operand stat, zero-stat fast path, pipe transforms).
+use `std/fs`
+use `std/meta`
+use `std/text`
+use `std/time`
+
+fn append_lines(base: text[], extra: text[]): text[] {
+    let total = base.len + extra.len
+    return for i in 0..total {
+        yield i < base.len? base[i]: extra[i - base.len]
+    }
+}
+
+fn append_entries_fast(base: FileEntry[], extra: FileEntry[]): FileEntry[] {
+    let total = base.len + extra.len
+    return for i in 0..total {
+        yield i < base.len? base[i]: extra[i - base.len]
+    }
+}
+
+fn execute_tree_ops(all_ops: FileEntry[], cfg: CliConfig, theme: ThemeStyle, now_sec: int): text {
+    let widths = measure_column_widths(all_ops, cfg, theme, now_sec)
+    let chunks = for e in all_ops {
+        let row = format_row(e, cfg, theme, now_sec, widths, false, ``)
+        let sub_out = ((e.kind is EntryKind.Dir) && cfg.depth > 0)? render_tree_dir(e.path, cfg, theme, now_sec, 0, []).output: ``
+        yield sub_out != ``? `{row}\n{sub_out}`: row
+    }
+    let body = text.join(chunks, `\n`)
+    if cfg.header {
+        let h = format_header_line(cfg, widths, 0)
+        return body != ``? `{h}\n{body}`: h
+    }
+    return body
+}
+
+fn partition_rec(paths: text[], idx: int, cfg: CliConfig, files: FileEntry[], dirs: FileEntry[], errs: text[]): { files: FileEntry[], dirs: FileEntry[], errs: text[], exit_code: int } {
+    if idx >= paths.len { return { files: files, dirs: dirs, errs: errs, exit_code: errs.len > 0? 2: 0 } }
+    let p = paths[idx]
+    let st = stat_single_path(p, cfg, p)
+    if st == null {
+        return partition_rec(paths, idx + 1, cfg, files, dirs, errs.push(`prpl-lsd: cannot access '{p}': No such file or directory`))
+    }
+    if (st.kind is EntryKind.Dir) && (!cfg.dirs_only || (cfg.layout is LayoutMode.Tree)) {
+        return partition_rec(paths, idx + 1, cfg, files, dirs.push(st), errs)
+    }
+    return partition_rec(paths, idx + 1, cfg, files.push(st), dirs, errs)
+}
+
+fn collect_dir_results(sorted_dirs: FileEntry[], multi: bool, cfg: CliConfig, theme: ThemeStyle, now_sec: int): { blocks: text[], errs: text[] } {
+    let dir_results = for d in sorted_dirs {
+        yield { path: d.path, res: render_recursive_dir(d.path, cfg, theme, now_sec, 0, multi || cfg.recursive) }
+    }
+    let blocks = for item in dir_results {
+        if item.res.ok && item.res.output != `` { yield item.res.output }
+    }
+    let errs = for item in dir_results {
+        if !item.res.ok { yield `prpl-lsd: cannot open directory '{item.path}'` }
+    }
+    return { blocks: blocks, errs: errs }
+}
+
+fn fast_oneline_literal_ok(names: text[], joined: text, cfg: CliConfig): bool {
+    if !cfg.literal || cfg.show_all || cfg.reverse || cfg.ignores.len > 0 { return false }
+    if !joined_has_no_ctrl(names, joined) { return false }
+    if (cfg.sort_by is SortBy.None) || (cfg.sort_by is SortBy.NameCase) { return true }
+    return (cfg.sort_by is SortBy.Name) && text.lower(joined) == joined
+}
+
+fn render_fast_single_oneline_or_grid(p: text, cfg: CliConfig): text {
+    if (cfg.layout is LayoutMode.Oneline) && cfg.literal && !cfg.show_all && !cfg.reverse && cfg.ignores.len == 0 {
+        let raw = fs.list_names(p, cfg.almost_all)
+        if raw.len == 0 { return `` }
+        let joined = text.join(raw, `\n`)
+        if fast_oneline_literal_ok(raw, joined, cfg) { return joined }
+        return raw |> sort_names_fast(cfg) |> render_names_fast(cfg)
+    }
+    return scan_names_fast_unchecked(p, cfg) |> render_names_fast(cfg)
+}
+
+fn try_fast_single_dir(cfg: CliConfig): { handled: bool, exit_code: int, output: text, err_msg: text } {
+    if cfg.paths.len != 1 || cfg.recursive || !can_use_fast_names_core(cfg) {
+        return { handled: false, exit_code: 0, output: ``, err_msg: `` }
+    }
+    let p = cfg.paths[0]
+    if !fs.is_dir(p) {
+        return { handled: false, exit_code: 0, output: ``, err_msg: `` }
+    }
+    if cfg.layout is LayoutMode.Tree {
+        let root_row = escape_name(p, cfg.literal)
+        let sub = cfg.depth > 0? render_tree_dir_fast(p, cfg, 0, []).output: ``
+        let out = sub != ``? `{root_row}\n{sub}`: root_row
+        return { handled: true, exit_code: 0, output: out, err_msg: `` }
+    }
+    if (cfg.layout is LayoutMode.Oneline) || (cfg.layout is LayoutMode.Grid) {
+        let out = render_fast_single_oneline_or_grid(p, cfg)
+        return { handled: true, exit_code: 0, output: out, err_msg: `` }
+    }
+    return { handled: false, exit_code: 0, output: ``, err_msg: `` }
+}
+
+fn execute_listing(cfg: CliConfig, ls_colors: text): { exit_code: int, output: text, err_msg: text } {
+    let fast = try_fast_single_dir(cfg)
+    if fast.handled {
+        return { exit_code: fast.exit_code, output: fast.output, err_msg: fast.err_msg }
+    }
+    let theme = default_theme(ls_colors)
+    let now_sec = time.to_unix_secs(time.utc_now_ms())
+    let part = partition_rec(cfg.paths, 0, cfg, [], [], [])
+    if cfg.layout is LayoutMode.Tree {
+        let out = append_entries_fast(part.files, part.dirs) |> sort_entries(cfg) |> execute_tree_ops(cfg, theme, now_sec)
+        return { exit_code: part.exit_code, output: out, err_msg: text.join(part.errs, `\n`) }
+    }
+    let is_json = cfg.layout is LayoutMode.Json
+    let sep = is_json? `,\n`: `\n`
+    let file_out = part.files.len > 0? text.join(render_listing_lines(sort_entries(part.files, cfg), cfg, theme, now_sec, 0), sep): ``
+    let sorted_dirs = sort_entries(part.dirs, cfg)
+    let dr = collect_dir_results(sorted_dirs, (part.files.len + sorted_dirs.len) > 1, cfg, theme, now_sec)
+    let block_sep = is_json? `,\n`: `\n\n`
+    let all_blocks = file_out != ``? append_lines([file_out], dr.blocks): dr.blocks
+    let joined = text.join(all_blocks, block_sep)
+    let all_errs = append_lines(part.errs, dr.errs)
+    let code = (part.exit_code != 0 || dr.errs.len > 0)? 2: 0
+    return { exit_code: code, output: is_json? `[{joined}]`: joined, err_msg: text.join(all_errs, `\n`) }
+}
+
+@span(`prpl_lsd_run`)
+fn run_lsd_pipeline(args: text[], is_tty: bool, term_cols: int, no_color: bool, ls_colors: text): { exit_code: int, output: text, err_msg: text } {
+    let parsed = parse_cli(args)
+    if !parsed.ok {
+        return { exit_code: 2, output: ``, err_msg: `prpl-lsd: {parsed.err_msg}` }
+    }
+    let cfg0 = parsed.config
+    if cfg0.action is CliAction.Help { return { exit_code: 0, output: help_text(), err_msg: `` } }
+    if cfg0.action is CliAction.Version { return { exit_code: 0, output: `prpl-lsd {meta.version()}`, err_msg: `` } }
+    if cfg0.action is CliAction.GenerateConfig { return { exit_code: 0, output: default_config_yaml(), err_msg: `` } }
+    let resolved = resolve_config(cfg0, is_tty, term_cols, no_color)
+    if !resolved.ok { return { exit_code: 2, output: ``, err_msg: resolved.err_msg } }
+    return execute_listing(resolved.config, ls_colors)
+}

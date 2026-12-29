@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import html
 
+from distribution import load_distribution, release_tag_url, site_url
 from site_markdown import extract_md_title
-from site_sources import ROOT, public_file, workspace_version
+from site_sources import ROOT, public_file
 
 CSP_META = (
     "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
@@ -187,9 +188,16 @@ def page_shell(
         scripts.append(f'<script type="module" src="{prefix}{s}"></script>')
     script_block = "\n  ".join(scripts)
 
-    prpl_ver = workspace_version()
+    dist = load_distribution()
+    prpl_ver = html.escape(dist.version)
+    repo_url = html.escape(dist.repository, quote=True)
+    tag_url = html.escape(release_tag_url(dist), quote=True)
+    homepage_url = html.escape(dist.homepage, quote=True)
+    homepage_label = html.escape(dist.homepage_label)
+    author = html.escape(dist.author)
+    license_name = html.escape(dist.license_name)
 
-    canonical_url = f"https://prpl.sndv.xyz/{current_rel}"
+    canonical_url = site_url(dist, current_rel)
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -204,10 +212,10 @@ def page_shell(
 <body data-prefix="{prefix}" data-section="{section}">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="{prefix}index.html">PRPL <span class="brand-ver">v{html.escape(prpl_ver)}</span></a>
+    <a class="brand-link" href="{prefix}index.html">PRPL <span class="brand-ver">v{prpl_ver}</span></a>
     <nav aria-label="Sections">
       {"".join(destinations)}
-      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="gh-link" href="{repo_url}" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="{prefix}ide/index.html">Browser IDE ↗</a>
     </nav>
   </header>
@@ -222,7 +230,10 @@ def page_shell(
       {crumbs}
 {body_html}
 {f"      {pager_html}" if pager_html else ""}
-      <footer class="site-footer">PRPL v{html.escape(prpl_ver)} (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v{html.escape(prpl_ver)}" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">
+        <div>PRPL v{prpl_ver} (created by {author} · <a href="{homepage_url}" target="_blank" rel="noopener">{homepage_label}</a>) · <a href="{repo_url}" target="_blank" rel="noopener">GitHub</a> · <a href="{tag_url}" target="_blank" rel="noopener">Releases</a> · {license_name}</div>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the {license_name} without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by {author} and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+      </footer>
     </main>
     {toc_html}
   </div>

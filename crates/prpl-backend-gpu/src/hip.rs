@@ -27,6 +27,8 @@ pub fn emit_hip(kernel: &GpuKernelSpec) -> Result<String, String> {
             format!("y[i] = y[i] {symbol} x[i];")
         }
         GpuKernelKind::AffineI64 { scale, bias } => affine(scale, bias),
+        GpuKernelKind::ReduceSumF32 => return emit_reduce_hip(&entry, &params, width),
+        GpuKernelKind::WarpReduceSumF32 => return emit_warp_reduce_hip(&entry, &params, width),
     };
     Ok(format!(
         r#"#pragma clang fp contract(off)
@@ -36,6 +38,91 @@ void {entry}({params}) {{
                                + __builtin_amdgcn_workitem_id_x();
     if (i >= n) return;
     {operation}
+}}
+"#
+    ))
+}
+
+fn emit_reduce_hip(entry: &str, params: &str, width: u32) -> Result<String, String> {
+    if !width.is_power_of_two() {
+        return Err(prpl_diag::error_text!(invalid_kernel).to_owned());
+    }
+    let half = width >> 1;
+    Ok(format!(
+        r#"#pragma clang fp contract(off)
+#ifndef __shared__
+#define __shared__ __attribute__((shared))
+#endif
+static __attribute__((device)) inline void __syncthreads(void) {{
+    __builtin_amdgcn_s_barrier();
+}}
+extern "C" __attribute__((global)) __attribute__((amdgpu_flat_work_group_size({width}, {width})))
+void {entry}({params}) {{
+    __shared__ float smem[{width}];
+    const unsigned tid = __builtin_amdgcn_workitem_id_x();
+    const unsigned bid = __builtin_amdgcn_workgroup_id_x();
+    const unsigned long long i = (unsigned long long)bid * {width}ull + tid;
+    smem[tid] = (i < n) ? x[i] : 0.0f;
+    __syncthreads();
+    for (unsigned stride = {half}u; stride > 0u; stride >>= 1) {{
+        if (tid < stride) {{
+            smem[tid] = smem[tid] + smem[tid + stride];
+        }}
+        __syncthreads();
+    }}
+    if (tid == 0u) {{
+        y[bid] = smem[0];
+    }}
+}}
+"#
+    ))
+}
+
+fn emit_warp_reduce_hip(entry: &str, params: &str, width: u32) -> Result<String, String> {
+    if width < 32 || !width.is_power_of_two() {
+        return Err(prpl_diag::error_text!(invalid_kernel).to_owned());
+    }
+    Ok(format!(
+        r#"#pragma clang fp contract(off)
+#ifndef __shared__
+#define __shared__ __attribute__((shared))
+#endif
+static __attribute__((device)) inline void __syncthreads(void) {{
+    __builtin_amdgcn_s_barrier();
+}}
+static __attribute__((device)) inline float __shfl_xor(float v, unsigned mask) {{
+    const unsigned lane = __builtin_amdgcn_workitem_id_x() & (__AMDGCN_WAVEFRONT_SIZE - 1u);
+    int bits;
+    __builtin_memcpy(&bits, &v, sizeof(bits));
+    int peer = __builtin_amdgcn_ds_bpermute((int)((lane ^ mask) << 2), bits);
+    float out;
+    __builtin_memcpy(&out, &peer, sizeof(out));
+    return out;
+}}
+extern "C" __attribute__((global)) __attribute__((amdgpu_flat_work_group_size({width}, {width})))
+void {entry}({params}) {{
+    __shared__ float wsum[32];
+    const unsigned tid = __builtin_amdgcn_workitem_id_x();
+    const unsigned bid = __builtin_amdgcn_workgroup_id_x();
+    const unsigned long long i = (unsigned long long)bid * {width}ull + tid;
+    float val = (i < n) ? x[i] : 0.0f;
+    for (unsigned offset = __AMDGCN_WAVEFRONT_SIZE >> 1; offset > 0u; offset >>= 1) {{
+        val = val + __shfl_xor(val, offset);
+    }}
+    const unsigned lane = tid & (__AMDGCN_WAVEFRONT_SIZE - 1u);
+    const unsigned wave = tid / __AMDGCN_WAVEFRONT_SIZE;
+    const unsigned waves = ({width}u + __AMDGCN_WAVEFRONT_SIZE - 1u) / __AMDGCN_WAVEFRONT_SIZE;
+    if (lane == 0u) {{
+        wsum[wave] = val;
+    }}
+    __syncthreads();
+    if (tid == 0u) {{
+        float total = 0.0f;
+        for (unsigned w = 0u; w < waves; ++w) {{
+            total = total + wsum[w];
+        }}
+        y[bid] = total;
+    }}
 }}
 "#
     ))

@@ -51,7 +51,7 @@ from site_experiments import HOME, write_experiments
 from site_demos import build_demos_html
 from site_opentui_rune import build_opentui_rune_html
 from site_pulse import build_pulse_html
-from site_showcase import render_intro
+from site_showcase import render_intro, render_setup_txt
 from gauntlet_lab import gauntlet_table
 from router_lab import router_table
 from vector_evidence import engine_rows, reviewed_comparison
@@ -787,12 +787,18 @@ def write_search_index(out_dir: Path, sections: dict[str, str]) -> None:
     shutil.copy2(ROOT / "crates/prpl-stdlib/src/iso/UNICODE-LICENSE", out_dir / "UNICODE-LICENSE")
     if (ROOT / "docs" / "llms.txt").is_file():
         shutil.copy2(ROOT / "docs" / "llms.txt", out_dir / "llms.txt")
+    (out_dir / "setup.txt").write_text(render_setup_txt(), encoding="utf-8")
     if (ROOT / "tests" / "grammar" / "prpl.gbnf").is_file():
         shutil.copy2(ROOT / "tests" / "grammar" / "prpl.gbnf", out_dir / "prpl.gbnf")
     (out_dir / "docs").mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "docs" / "kb.json", out_dir / "docs" / "kb.json")
     if (ROOT / "docs" / "DESIGN.md").is_file():
         shutil.copy2(ROOT / "docs" / "DESIGN.md", out_dir / "docs" / "DESIGN.md")
+        shutil.copy2(ROOT / "docs" / "DESIGN.md", out_dir / "DESIGN.md")
+    (out_dir / "guides").mkdir(parents=True, exist_ok=True)
+    for guide_md in sorted((ROOT / "docs" / "guides").glob("*.md")):
+        if public_file(guide_md):
+            shutil.copy2(guide_md, out_dir / "guides" / guide_md.name)
     search_index = []
     tag_re = re.compile(r"<[^>]+>")
     for html_page in sorted(out_dir.rglob("*.html")):

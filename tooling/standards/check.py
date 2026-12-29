@@ -29,6 +29,49 @@ RS_RAW_RE = re.compile(r'r(#+)"(.*?)"\1', re.S)
 JS_TMPL_RE = re.compile(r"`([^`]{40,})`", re.S)
 INLINE_PRPL_SKIP = ("site/", "web/pkg/", "web/vendor/", "assets/prpl/", "tooling/standards/")
 RUST_ONLY_RE = re.compile(r"\bpub\s+fn\b|#\[test\]|\)\s*->\s*|\bstd::")
+RAW_UI_HTML_RE = re.compile(
+    r"(?:<!doctype\s+html|<style\b|<html\b|<head\b|<body\b|<table\b|<tr>\s*<td)",
+    re.I,
+)
+HARDCODED_UI_HEX_RE = re.compile(
+    r"(?:background(?:-color)?|color|border(?:-color|-bottom|-top)?)\s*:\s*#[0-9a-fA-F]{3,8}\b",
+    re.I,
+)
+PRPL_UI_ALLOWLIST = (
+    "examples/prpl_task/ui.prpl",
+    "examples/design_tokens_tui/main.prpl",
+)
+PRPL_UI_SKIP_PREFIXES = ("tests/", "site/", "web/", "assets/")
+
+
+def scan_prpl_raw_ui(path, source):
+    if Path(path).suffix != ".prpl":
+        return []
+    if path in PRPL_UI_ALLOWLIST or path.endswith("_test.prpl"):
+        return []
+    if any(path.startswith(prefix) for prefix in PRPL_UI_SKIP_PREFIXES):
+        return []
+    findings = []
+    for idx, line in enumerate(source.splitlines(), 1):
+        if line.lstrip().startswith("//"):
+            continue
+        if RAW_UI_HTML_RE.search(line):
+            findings.append(
+                Finding(
+                    path,
+                    idx,
+                    "raw-ui-string-concat (use assets/ui/ templates + typed UiNode primitives)",
+                )
+            )
+        if HARDCODED_UI_HEX_RE.search(line):
+            findings.append(
+                Finding(
+                    path,
+                    idx,
+                    "hardcoded-ui-hex (load DTCG colors via assets/ui/tokens.json + DesignTokens)",
+                )
+            )
+    return findings
 
 
 def scan_inline_prpl(path, source):
@@ -312,7 +355,7 @@ def main():
         if path in vendor:
             continue
         has_ast_rule = any(applicable(path, r) for r in rules)
-        has_prpl_rule = Path(path).suffix in {".py", ".rs", ".mjs", ".js"}
+        has_prpl_rule = Path(path).suffix in {".py", ".rs", ".mjs", ".js", ".prpl"}
         if not has_ast_rule and not has_prpl_rule:
             continue
         if not args.staged and not Path(path).exists():
@@ -320,6 +363,7 @@ def main():
         source = read_source(path, args.staged)
         issues = scan(path, source, rules) if has_ast_rule else []
         issues.extend(scan_inline_prpl(path, source))
+        issues.extend(scan_prpl_raw_ui(path, source))
         for issue in sorted(set(issues)):
             print(f"{issue.path}:{issue.line}: {issue.rule}")
             count += 1

@@ -42,9 +42,9 @@ def check_mapping(register, mapping):
     entries = [(line[6:].split()[0], str(n)) for n, line in enumerate(register.splitlines(), 1)
                if line.startswith("- [ ] ")]
     links = LINK.findall(mapping)
-    if len(set(key for key, _ in entries)) != 242 or sorted(entries) != sorted(links):
+    if len(set(key for key, _ in entries)) != 247 or sorted(entries) != sorted(links):
         raise ValueError("beta ID or line mismatch")
-    if len(links) != 242:
+    if len(links) != 247:
         raise ValueError("unexpected number of beta IDs")
 
 

@@ -1,0 +1,30 @@
+/// Checked 32-bit MMIO register descriptors and wrap-safe hardware timer helpers.
+/// Matches `embedded_mmio.h` alignment and bitfield update semantics.
+
+export type MmioReg = { base: int, offset: int }
+
+/// Validate that a register address is non-zero and 4-byte aligned within 32-bit space.
+export fn mmio_address(reg: MmioReg): int? {
+    let addr = reg.base + reg.offset
+    if addr <= 0 || addr > 4294967292 { return null }
+    if addr % 4 != 0 { return null }
+    return addr
+}
+
+/// Compute a 32-bit clear/set register update `(cur & ~clear_mask) | set_mask`.
+export fn mmio_modify_bits(current: int, clear_mask: int, set_mask: int): int? {
+    if current < 0 || current > 4294967295 { return null }
+    if clear_mask < 0 || clear_mask > 4294967295 { return null }
+    if set_mask < 0 || set_mask > 4294967295 { return null }
+    let cleared = current & (4294967295 ^ clear_mask)
+    return cleared | set_mask
+}
+
+/// Check whether a 32-bit hardware counter has reached `start + delay` across wrap-around.
+export fn hw_timer_due(start: int, delay: int, now: int): bool? {
+    if start < 0 || start > 4294967295 { return null }
+    if now < 0 || now > 4294967295 { return null }
+    if delay < 0 || delay >= 2147483648 { return null }
+    let elapsed = (now - start + 4294967296) % 4294967296
+    return elapsed >= delay
+}

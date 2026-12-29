@@ -340,6 +340,14 @@ pub fn render_help() -> String {
 
 /// Render the developer reference using the same tested starter as the README.
 pub fn developer_reference(quickstart: &str) -> String {
+    developer_reference_with_stdlib(
+        quickstart,
+        "See `docs/skills/prpl-stdlib/SKILL.md` for the full `std/*` catalog.",
+    )
+}
+
+/// Render the developer reference with the live `std/*` module catalog.
+pub fn developer_reference_with_stdlib(quickstart: &str, stdlib_modules: &str) -> String {
     let mut commands = String::new();
     for cmd in CLI_COMMANDS {
         let _ = writeln!(commands, "- `{}` — {}.", cmd.usage, cmd.summary);
@@ -349,6 +357,7 @@ pub fn developer_reference(quickstart: &str) -> String {
         version = env!("CARGO_PKG_VERSION"),
         author = PRPL_AUTHOR,
         license = PRPL_LICENSE,
+        stdlib_modules = stdlib_modules.trim_end(),
         quickstart = quickstart.trim_end(),
         commands = commands.trim_end(),
     )

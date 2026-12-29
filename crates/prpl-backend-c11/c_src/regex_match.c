@@ -247,12 +247,51 @@ static bool prpl_rx_scan(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm, const uint8_
     return best != SIZE_MAX;
 }
 
+static bool prpl_rx_bp_match(const prpl_rx_prog_t *p, const uint8_t *buf, size_t len) {
+    uint64_t start = p->bp_start;
+    uint64_t match = p->bp_match;
+    if (start & match)
+        return true;
+    const uint64_t *mask = p->bp_mask;
+    const uint64_t *next_tab = p->bp_next;
+    uint64_t state = start;
+    size_t i = 0u;
+    while (i < len) {
+        if (state == start) {
+            while (i + 4u <= len &&
+                   ((mask[buf[i]] | mask[buf[i + 1u]] | mask[buf[i + 2u]] | mask[buf[i + 3u]]) &
+                    start) == 0u) {
+                i += 4u;
+            }
+            if (i >= len)
+                break;
+        }
+        uint64_t matched = state & mask[buf[i++]];
+        if (!matched) {
+            state = start;
+            continue;
+        }
+        uint64_t nxt = start;
+        do {
+            unsigned bit = (unsigned)__builtin_ctzll(matched);
+            nxt |= next_tab[bit];
+            matched &= matched - 1u;
+        } while (matched);
+        if (nxt & match)
+            return true;
+        state = nxt;
+    }
+    return false;
+}
+
 static bool prpl_rx_match_line(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm, const uint8_t *buf,
                                size_t len) {
     if (p->is_pure_lit)
         return !p->lit_len || prpl_rx_literal_hit(p, buf, len) != NULL;
     if (p->lit_len && !p->scoped_flags && !prpl_rx_literal_hit(p, buf, len))
         return false;
+    if (p->bp_ok)
+        return prpl_rx_bp_match(p, buf, len);
 
     return prpl_rx_scan(p, vm, buf, len, 0, false, false, NULL, NULL, NULL);
 }
@@ -265,6 +304,8 @@ static bool prpl_rx_find_span(const prpl_rx_prog_t *p, prpl_rx_span_vm_t *vm, co
     if (p->is_pure_lit)
         return prpl_rx_literal_span(p, buf, len, from, word, line, out_s, out_e);
     if (p->lit_len && !p->scoped_flags && !prpl_rx_literal_hit(p, buf + from, len - from))
+        return false;
+    if (p->bp_ok && !word && !line && !prpl_rx_bp_match(p, buf + from, len - from))
         return false;
 
     return prpl_rx_scan(p, &vm->active, buf, len, from, word, line, out_s, out_e, vm);

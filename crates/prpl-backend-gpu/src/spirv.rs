@@ -1,5 +1,6 @@
 //! Binary SPIR-V 1.3 compute shader codegen & structural validator (`Task 15.8`, `S-L3-5`).
 
+use crate::spirv_reduce::{emit_reduce_sum_f32_spirv, emit_warp_reduce_sum_f32_spirv};
 use crate::{GpuBinOp, GpuKernelKind, GpuKernelSpec, SPIRV_MAGIC};
 use rspirv::binary::Assemble;
 use rspirv::dr::{Builder, Operand};
@@ -8,17 +9,17 @@ use rspirv::spirv::{
     FunctionControl, MemoryModel, SelectionControl, StorageClass,
 };
 
-struct CommonIds {
-    void: u32,
-    fn_ty: u32,
-    bool_ty: u32,
-    u32_ty: u32,
-    f32_ty: u32,
-    ptr_in_u32: u32,
-    ptr_pc_count: u32,
-    ptr_pc_scalar: u32,
-    gid_var: u32,
-    pc_var: u32,
+pub(crate) struct CommonIds {
+    pub(crate) void: u32,
+    pub(crate) fn_ty: u32,
+    pub(crate) bool_ty: u32,
+    pub(crate) u32_ty: u32,
+    pub(crate) f32_ty: u32,
+    pub(crate) ptr_in_u32: u32,
+    pub(crate) ptr_pc_count: u32,
+    pub(crate) ptr_pc_scalar: u32,
+    pub(crate) gid_var: u32,
+    pub(crate) pc_var: u32,
 }
 
 fn declare_common(b: &mut Builder) -> CommonIds {
@@ -62,7 +63,7 @@ fn declare_common(b: &mut Builder) -> CommonIds {
     }
 }
 
-fn declare_ssbo_pair(b: &mut Builder, elem_ty: u32, stride: u32) -> (u32, u32, u32) {
+pub(crate) fn declare_ssbo_pair(b: &mut Builder, elem_ty: u32, stride: u32) -> (u32, u32, u32) {
     let rt_arr = b.type_runtime_array(elem_ty);
     b.decorate(
         rt_arr,
@@ -149,6 +150,10 @@ pub fn emit_spirv_words(kernel: &GpuKernelSpec) -> Result<Vec<u32>, String> {
     if matches!(kernel.kind, GpuKernelKind::AffineI64 { .. }) {
         b.capability(Capability::Int64);
     }
+    if matches!(kernel.kind, GpuKernelKind::WarpReduceSumF32) {
+        b.capability(Capability::GroupNonUniform);
+        b.capability(Capability::GroupNonUniformShuffle);
+    }
     b.memory_model(AddressingModel::Logical, MemoryModel::GLSL450);
 
     let c = declare_common(&mut b);
@@ -162,7 +167,84 @@ pub fn emit_spirv_words(kernel: &GpuKernelSpec) -> Result<Vec<u32>, String> {
         }
         GpuKernelKind::SaxpyF32 => emit_saxpy_f32_spirv(b, &c, c0_u32, c1_u32, kernel),
         GpuKernelKind::BinaryArrayF32 { op } => emit_bin_f32_spirv(b, &c, c0_u32, *op, kernel),
+        GpuKernelKind::ReduceSumF32 => emit_reduce_sum_f32_spirv(b, &c, c0_u32, c1_u32, kernel),
+        GpuKernelKind::WarpReduceSumF32 => {
+            emit_warp_reduce_sum_f32_spirv(b, &c, c0_u32, c1_u32, kernel)
+        }
     }
+}
+
+fn emit_checked_affine_op(
+    b: &mut Builder,
+    c: &CommonIds,
+    types: [u32; 2],
+    consts: [u32; 4],
+    val: u32,
+    bias: i64,
+) -> Result<(u32, u32), String> {
+    let [i64_ty, pair_ty] = types;
+    let [c_scale, c_bias, c63_u32, c_false] = consts;
+    let mul_pair = b
+        .s_mul_extended(pair_ty, None, val, c_scale)
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_imul), e))?;
+    let scaled = b
+        .composite_extract(i64_ty, None, mul_pair, [0])
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_imul), e))?;
+    let hi = b
+        .composite_extract(i64_ty, None, mul_pair, [1])
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_imul), e))?;
+    let sign = b
+        .shift_right_arithmetic(i64_ty, None, scaled, c63_u32)
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_imul), e))?;
+    let mul_ovf = b
+        .i_not_equal(c.bool_ty, None, hi, sign)
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?;
+    let res = b
+        .i_add(i64_ty, None, scaled, c_bias)
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_iadd), e))?;
+    let add_ovf = match bias.cmp(&0) {
+        std::cmp::Ordering::Greater => b
+            .s_less_than(c.bool_ty, None, res, scaled)
+            .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?,
+        std::cmp::Ordering::Less => b
+            .s_greater_than(c.bool_ty, None, res, scaled)
+            .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?,
+        std::cmp::Ordering::Equal => c_false,
+    };
+    let ovf = b
+        .logical_or(c.bool_ty, None, mul_ovf, add_ovf)
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?;
+    let no_ovf = b
+        .logical_not(c.bool_ty, None, ovf)
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?;
+    Ok((res, no_ovf))
+}
+
+fn emit_conditional_store(
+    b: &mut Builder,
+    cond: u32,
+    out_buf: u32,
+    ptr_elem: u32,
+    indices: [u32; 2],
+    val: u32,
+) -> Result<(), String> {
+    let (store_lbl, after_lbl) = (b.id(), b.id());
+    b.selection_merge(after_lbl, SelectionControl::NONE)
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_selection_merge), e))?;
+    b.branch_conditional(cond, store_lbl, after_lbl, [])
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_branch_conditional), e))?;
+    b.begin_block(Some(store_lbl))
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_body_block), e))?;
+    let out_ptr = b
+        .access_chain(ptr_elem, None, out_buf, indices)
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_output_access), e))?;
+    b.store(out_ptr, val, None, [])
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_store), e))?;
+    b.branch(after_lbl)
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_branch_merge), e))?;
+    b.begin_block(Some(after_lbl))
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_merge_block), e))?;
+    Ok(())
 }
 
 fn emit_affine_i64_spirv(
@@ -174,9 +256,12 @@ fn emit_affine_i64_spirv(
     kernel: &GpuKernelSpec,
 ) -> Result<Vec<u32>, String> {
     let i64_ty = b.type_int(64, 1);
+    let pair_ty = b.type_struct(vec![i64_ty, i64_ty]);
     let (in_buf, out_buf, ptr_elem) = declare_ssbo_pair(&mut b, i64_ty, 8);
     let c_scale = b.constant_bit64(i64_ty, scale.cast_unsigned());
     let c_bias = b.constant_bit64(i64_ty, bias.cast_unsigned());
+    let c63_u32 = b.constant_bit32(c.u32_ty, 63);
+    let c_false = b.constant_false(c.bool_ty);
 
     let func = b
         .begin_function(c.void, None, FunctionControl::NONE, c.fn_ty)
@@ -191,17 +276,15 @@ fn emit_affine_i64_spirv(
     let val = b
         .load(i64_ty, None, in_ptr, None, [])
         .map_err(|e| format!(prpl_diag::error_text!(spirv_input_load), e))?;
-    let scaled = b
-        .i_mul(i64_ty, None, val, c_scale)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_imul), e))?;
-    let res = b
-        .i_add(i64_ty, None, scaled, c_bias)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_iadd), e))?;
-    let out_ptr = b
-        .access_chain(ptr_elem, None, out_buf, [c0_u32, gid_x])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_output_access), e))?;
-    b.store(out_ptr, res, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_store), e))?;
+    let (res, no_ovf) = emit_checked_affine_op(
+        &mut b,
+        c,
+        [i64_ty, pair_ty],
+        [c_scale, c_bias, c63_u32, c_false],
+        val,
+        bias,
+    )?;
+    emit_conditional_store(&mut b, no_ovf, out_buf, ptr_elem, [c0_u32, gid_x], res)?;
 
     finish_bounds_and_fn(b, merge_lbl, func, c.gid_var, kernel)
 }

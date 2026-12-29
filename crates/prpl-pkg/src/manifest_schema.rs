@@ -18,6 +18,7 @@ const TOP_KEYS: &[&str] = &[
     "registries",
     "release",
     "spell",
+    "ui",
     "workspace",
 ];
 
@@ -124,6 +125,7 @@ const SPELL_KEYS: &[&str] = &[
 ];
 const MUTATION_KEYS: &[&str] = &["exclude"];
 const MUTATION_EXCLUDE_KEYS: &[&str] = &["file", "line", "reason"];
+const UI_KEYS: &[&str] = &["assets_dir", "contrast", "refresh_sec", "theme", "tokens"];
 const WORKSPACE_KEYS: &[&str] = &[
     "compliance",
     "dependencies",
@@ -208,6 +210,7 @@ fn check_sections(
         ("memory", MEMORY_KEYS),
         ("capabilities", CAPABILITIES_KEYS),
         ("ntp", NTP_KEYS),
+        ("ui", UI_KEYS),
         ("compliance", COMPLIANCE_KEYS),
         ("build", BUILD_KEYS),
         ("spell", SPELL_KEYS),

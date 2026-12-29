@@ -78,6 +78,20 @@ print(url.scheme, url.authority, url.path, url.query, url.fragment)
 print(addr.version, addr.bytes)
 print(release.major, release.minor, release.patch, release.prerelease, release.build)
 print(iso.semver_compare(`1.0.0-alpha.8`, `1.0.0-alpha.10`) or exit)
+let dur = iso.iso8601_duration_parse(`P1Y2M3DT4H5M6S`) or exit
+assert(iso.iso8601_duration_format(dur) == `P1Y2M3DT4H5M6S`)
+assert((iso.iso8601_week_date(2026, 12, 29) or exit) == `2026-W53-2`)
+assert((iso.iso8601_ordinal_date(2026, 12, 29) or exit) == `2026-363`)
+assert((iso.subdivision(`us-ca`) or exit) == `US-CA`)
+let lang = iso.language(`en`) or exit
+assert(lang.alpha3 == `eng`)
+assert((iso.mod97_compute(`123456`) or exit) == 76)
+assert(iso.mod97_check(`12345676`))
+assert((iso.uuid_v5(`6ba7b810-9dad-11d1-80b4-00c04fd430c8`, `prpl.sndv.xyz`) or exit) == `9b55daaf-4305-5ec5-a647-0912593038a5`)
+assert((iso.ulid_new() or exit).len == 26)
+assert((iso.ip_canonical(`2001:0db8:0000:0000:0000:0000:0000:0001`) or exit) == `2001:db8::1`)
+assert(iso.cidr_contains(`10.0.0.0/8`, `10.1.2.3`) or exit)
+assert(iso.semver_satisfies(`1.4.2`, `^1.2.0`) or exit)
 // expect: zh-Hant-TW
 // expect: 01ARZ3NDEKTSV4RRFFQ69G5FAV
 // expect: 2001:db8::1/64

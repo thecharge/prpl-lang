@@ -16,6 +16,7 @@ pub mod group;
 mod hip;
 pub mod ptx;
 pub mod spirv;
+mod spirv_reduce;
 pub mod wgsl;
 
 pub use arguments::{LaunchArguments, Parameter};
@@ -83,6 +84,11 @@ pub enum GpuKernelKind {
         /// Elementwise operator.
         op: GpuBinOp,
     },
+    /// Workgroup tree reduction summing `x[0..n]` into per-block partial sums `y[block_id]`
+    /// using workgroup shared memory and barriers.
+    ReduceSumF32,
+    /// Warp/wavefront/subgroup butterfly shuffle reduction summing `x[0..n]` into `y[block_id]`.
+    WarpReduceSumF32,
 }
 
 /// Verified GPU compute kernel specification lowered from a `@gpu fn`.
@@ -178,6 +184,24 @@ impl GpuKernelSpec {
         Self {
             name: name.into(),
             kind: GpuKernelKind::SaxpyF32,
+            local_size_x,
+        }
+    }
+
+    /// Construct a shared-memory + barrier `f32` sum reduction kernel specification.
+    pub fn reduce_sum_f32(name: impl Into<String>, local_size_x: u32) -> Self {
+        Self {
+            name: name.into(),
+            kind: GpuKernelKind::ReduceSumF32,
+            local_size_x,
+        }
+    }
+
+    /// Construct a warp/wavefront butterfly shuffle `f32` sum reduction kernel specification.
+    pub fn warp_reduce_sum_f32(name: impl Into<String>, local_size_x: u32) -> Self {
+        Self {
+            name: name.into(),
+            kind: GpuKernelKind::WarpReduceSumF32,
             local_size_x,
         }
     }
@@ -550,6 +574,24 @@ pub fn execute_saxpy_f32_software(
         *yv += a * *xv;
     }
     Ok(())
+}
+
+/// Deterministic CPU fallback runner matching `ReduceSumF32` / `WarpReduceSumF32` per-workgroup
+/// partial sum semantics.
+pub fn execute_reduce_sum_f32_software(
+    input: &HostStagingBuffer<f32>,
+    local_size_x: u32,
+) -> Result<HostStagingBuffer<f32>, String> {
+    if local_size_x == 0 || !local_size_x.is_power_of_two() {
+        return Err(prpl_diag::error_text!(invalid_kernel).to_owned());
+    }
+    let width = local_size_x as usize;
+    let out = input
+        .as_slice()
+        .chunks(width)
+        .map(|chunk| chunk.iter().copied().sum())
+        .collect();
+    Ok(HostStagingBuffer::from_vec(out))
 }
 
 #[test]

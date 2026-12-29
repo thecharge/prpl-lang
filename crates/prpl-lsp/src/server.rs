@@ -21,6 +21,7 @@ pub struct LspServer {
     kb: Vec<KbHoverDoc>,
     query_db: prpl_query::QueryDb,
     level: u8,
+    initialized: bool,
     shutdown_requested: bool,
 }
 
@@ -43,6 +44,7 @@ impl Default for LspServer {
             kb: parse_kb_json(EMBEDDED_KB_JSON),
             query_db: prpl_query::QueryDb::new(compiler),
             level: 2,
+            initialized: false,
             shutdown_requested: false,
         }
     }
@@ -72,14 +74,39 @@ impl LspServer {
         self.shutdown_requested
     }
 
+    /// Handle one raw JSON-RPC text payload, returning `-32700` on malformed JSON.
+    pub fn handle_raw_json(&mut self, raw: &str) -> Vec<Value> {
+        match serde_json::from_str::<Value>(raw) {
+            Ok(msg) => self.handle_message(&msg),
+            Err(_) => vec![error_response(Value::Null, -32700, "Parse error")],
+        }
+    }
+
     /// Handle one decoded JSON-RPC message and return zero or more outgoing JSON-RPC messages.
     pub fn handle_message(&mut self, msg: &Value) -> Vec<Value> {
-        let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
+        if !msg.is_object() {
+            return vec![error_response(Value::Null, -32600, "Invalid Request")];
+        }
         let id = msg.get("id").cloned();
+        let Some(method) = msg
+            .get("method")
+            .and_then(Value::as_str)
+            .filter(|m| !m.is_empty())
+        else {
+            return vec![error_response(
+                id.unwrap_or(Value::Null),
+                -32600,
+                "Invalid Request: missing method",
+            )];
+        };
+        if let Some(early) = self.check_lifecycle(method, id.as_ref()) {
+            return early;
+        }
         let params = msg.get("params").cloned().unwrap_or(Value::Null);
 
         match method {
             "initialize" => {
+                self.initialized = true;
                 self.configure_level(&params["initializationOptions"]);
                 vec![ok_response(id, initialize_capabilities())]
             }
@@ -94,7 +121,7 @@ impl LspServer {
                 self.shutdown_requested = true;
                 vec![ok_response(id, Value::Null)]
             }
-            "$/cancelRequest" | "$/setTrace" => Vec::new(),
+            "initialized" | "$/cancelRequest" | "$/setTrace" => Vec::new(),
             "textDocument/didOpen" => self.on_did_open(&params),
             "textDocument/didChange" => self.on_did_change(&params),
             "textDocument/didSave" => {
@@ -104,6 +131,47 @@ impl LspServer {
             "textDocument/didClose" => self.on_did_close(&params),
             _ => self.document_request(method, &params, id),
         }
+    }
+
+    fn check_lifecycle(&self, method: &str, id: Option<&Value>) -> Option<Vec<Value>> {
+        let req_id = id.filter(|v| !v.is_null());
+        if self.shutdown_requested {
+            if method == "exit" {
+                return Some(Vec::new());
+            }
+            return Some(req_id.map_or_else(Vec::new, |rid| {
+                vec![error_response(
+                    rid.clone(),
+                    -32600,
+                    "Invalid Request: server is shutting down",
+                )]
+            }));
+        }
+        if !self.initialized {
+            if method == "initialize" {
+                return None;
+            }
+            if method == "exit" {
+                return Some(Vec::new());
+            }
+            return Some(req_id.map_or_else(Vec::new, |rid| {
+                vec![error_response(
+                    rid.clone(),
+                    -32002,
+                    "Server not initialized",
+                )]
+            }));
+        }
+        if method == "initialize" {
+            return Some(req_id.map_or_else(Vec::new, |rid| {
+                vec![error_response(
+                    rid.clone(),
+                    -32600,
+                    "Invalid Request: server already initialized",
+                )]
+            }));
+        }
+        None
     }
 
     fn refresh_documents(&mut self, changed: Option<&Vec<Value>>) -> Vec<Value> {
@@ -408,7 +476,14 @@ pub fn run_stdio_server(kb_json: Option<&str>) -> std::io::Result<()> {
     let mut writer = stdout.lock();
     let mut server = LspServer::with_kb_json(kb_json);
 
-    while let Some(msg) = read_lsp_frame(&mut reader)? {
+    while let Some(bytes) = read_lsp_frame_bytes(&mut reader)? {
+        let Ok(msg) = serde_json::from_slice::<Value>(&bytes) else {
+            write_lsp_frame(
+                &mut writer,
+                &error_response(Value::Null, -32700, "Parse error"),
+            )?;
+            continue;
+        };
         if msg.get("method").and_then(Value::as_str) == Some("exit") {
             if !server.is_shutdown() {
                 return Err(std::io::Error::other(prpl_diag::error_text!(
@@ -424,11 +499,7 @@ pub fn run_stdio_server(kb_json: Option<&str>) -> std::io::Result<()> {
                     if id.is_null() {
                         Vec::new()
                     } else {
-                        vec![json!({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "error": { "code": -32603, "message": "Internal analysis error" }
-                        })]
+                        vec![error_response(id, -32603, "Internal analysis error")]
                     }
                 });
         for resp in responses {
@@ -438,8 +509,7 @@ pub fn run_stdio_server(kb_json: Option<&str>) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Read one `Content-Length`-framed JSON-RPC payload.
-pub fn read_lsp_frame<R: BufRead>(reader: &mut R) -> std::io::Result<Option<Value>> {
+fn read_lsp_frame_bytes<R: BufRead>(reader: &mut R) -> std::io::Result<Option<Vec<u8>>> {
     let mut content_len: Option<usize> = None;
     loop {
         let mut line = String::new();
@@ -468,6 +538,14 @@ pub fn read_lsp_frame<R: BufRead>(reader: &mut R) -> std::io::Result<Option<Valu
     }
     let mut buf = vec![0u8; len];
     reader.read_exact(&mut buf)?;
+    Ok(Some(buf))
+}
+
+/// Read one `Content-Length`-framed JSON-RPC payload.
+pub fn read_lsp_frame<R: BufRead>(reader: &mut R) -> std::io::Result<Option<Value>> {
+    let Some(buf) = read_lsp_frame_bytes(reader)? else {
+        return Ok(None);
+    };
     let val = serde_json::from_slice(&buf).unwrap_or(Value::Null);
     Ok(Some(val))
 }
@@ -484,6 +562,17 @@ fn doc_uri(params: &Value) -> String {
         .as_str()
         .unwrap_or("")
         .to_owned()
+}
+
+fn error_response(id: Value, code: i64, message: impl Into<String>) -> Value {
+    let mut map = serde_json::Map::new();
+    map.insert("jsonrpc".to_owned(), Value::String("2.0".to_owned()));
+    map.insert("id".to_owned(), id);
+    map.insert(
+        "error".to_owned(),
+        json!({ "code": code, "message": message.into() }),
+    );
+    Value::Object(map)
 }
 
 fn ok_response(id: Option<Value>, result: Value) -> Value {
@@ -567,9 +656,17 @@ mod document_version_tests {
         assert_eq!(server.hypergraph().edges_for_key("status:miss").len(), 2);
     }
 
+    fn initialized_server() -> LspServer {
+        let mut server = LspServer::default();
+        let _ = server.handle_message(&json!({
+            "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}
+        }));
+        server
+    }
+
     #[test]
     fn equal_versions_and_unversioned_echoes_do_not_replace_the_buffer_or_publish() {
-        let mut server = LspServer::default();
+        let mut server = initialized_server();
         check_publication(&open(&mut server, "print(1)", Some(7)), Some(7));
         assert!(change(&mut server, "print(2)", Some(7)).is_empty());
         assert!(change(&mut server, "print(1)", None).is_empty());
@@ -581,7 +678,7 @@ mod document_version_tests {
 
     #[test]
     fn changed_unversioned_text_and_reopen_start_fresh_version_sequences() {
-        let mut server = LspServer::default();
+        let mut server = initialized_server();
         check_publication(&open(&mut server, "print(1)", Some(8)), Some(8));
         check_publication(&change(&mut server, "print(2)", None), None);
         check_publication(&change(&mut server, "print(3)", Some(2)), Some(2));

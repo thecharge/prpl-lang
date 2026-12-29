@@ -18,9 +18,99 @@ pub(crate) fn verified_quickstart() -> Result<String, Vec<Diagnostic>> {
     render(starter::GREETING, starter::MAIN, starter::UNIT)
 }
 
+fn locate_repo_root() -> PathBuf {
+    let mut dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    for _ in 0..6 {
+        if dir.join("crates").is_dir() && dir.join("Cargo.toml").is_file() {
+            return dir;
+        }
+        if !dir.pop() {
+            break;
+        }
+    }
+    PathBuf::from(".")
+}
+
+fn count_lines_in_dir(dir: &Path, exts: &[&str], files: &mut usize, lines: &mut usize) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    paths.sort();
+    for path in paths {
+        if path.is_dir() {
+            count_lines_in_dir(&path, exts, files, lines);
+        } else if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| exts.contains(&e))
+            && let Ok(text) = fs::read_to_string(&path)
+        {
+            *files += 1;
+            *lines += text.lines().count();
+        }
+    }
+}
+
+fn format_commas(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (i, ch) in s.chars().rev().enumerate() {
+        if i > 0 && i % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out.chars().rev().collect()
+}
+
+/// Compute deterministic repository `LoC` and footprint statistics directly from workspace files.
+pub(crate) fn compute_repo_footprint_markdown(std_mods: usize) -> String {
+    let root = locate_repo_root();
+    let (mut rs_f, mut rs_l) = (0, 0);
+    count_lines_in_dir(&root.join("crates"), &["rs"], &mut rs_f, &mut rs_l);
+    let (mut c_f, mut c_l) = (0, 0);
+    count_lines_in_dir(
+        &root.join("crates/prpl-backend-c11/c_src"),
+        &["c", "h"],
+        &mut c_f,
+        &mut c_l,
+    );
+    count_lines_in_dir(&root.join("runtime/c11"), &["c", "h"], &mut c_f, &mut c_l);
+    let (mut ex_f, mut ex_l) = (0, 0);
+    count_lines_in_dir(&root.join("examples"), &["prpl"], &mut ex_f, &mut ex_l);
+    let (mut as_f, mut as_l) = (0, 0);
+    count_lines_in_dir(&root.join("assets/prpl"), &["prpl"], &mut as_f, &mut as_l);
+    let (mut smt_f, mut smt_l) = (0, 0);
+    count_lines_in_dir(&root.join("formal/smt"), &["smt2"], &mut smt_f, &mut smt_l);
+
+    format!(
+        "Auto-computed by `prpl doc --readme` from live repository sources:\n\n\
+| Component | Files / Count | Lines of Code |\n\
+| --- | ---: | ---: |\n\
+| Rust compiler & tooling (`crates/**/*.rs`) | {} | {} |\n\
+| Pure-MIT ISO C11 runtime (`c_src/`, `runtime/c11/`) | {} | {} |\n\
+| Shipped PRPL examples (`examples/**/*.prpl`) | {} | {} |\n\
+| Conformance & E2E PRPL assets (`assets/prpl/**/*.prpl`) | {} | {} |\n\
+| Standard library modules (`std/*`) | {} modules | — |\n\
+| Formal Z3 SMT-LIB proofs (`formal/smt/*.smt2`) | {} | {} |\n",
+        format_commas(rs_f),
+        format_commas(rs_l),
+        format_commas(c_f),
+        format_commas(c_l),
+        format_commas(ex_f),
+        format_commas(ex_l),
+        format_commas(as_f),
+        format_commas(as_l),
+        std_mods,
+        format_commas(smt_f),
+        format_commas(smt_l),
+    )
+}
+
 /// Run the closed-loop agent verification commands against a fresh temporary PRPL
-/// project and render `docs/skills/prpl-agent-authoring/SKILL.md` from their live outputs.
-pub(crate) fn verified_agent_loop() -> Result<String, Vec<Diagnostic>> {
+/// project and render both `prpl-agent-authoring` and `prpl-agent-verify-loop` skills.
+pub(crate) fn verified_agent_loop() -> Result<(String, String), Vec<Diagnostic>> {
     let cli = locate_prpl_cli();
     let workspace = TempWorkspace::new("prpl-agent-loop")?;
     run_cli(&cli, workspace.path(), &["init", "hello"])?;
@@ -58,15 +148,17 @@ pub(crate) fn verified_agent_loop() -> Result<String, Vec<Diagnostic>> {
         &["sec", "--json", "hello/verify.prpl"],
     )?;
 
-    Ok(prpl_config::readme::agent_authoring_skill(
-        &AgentLoopOutputs {
-            sig: &sig,
-            fmt: &fmt,
-            check: &check,
-            test: &test,
-            prove: &prove,
-            sec: &sec,
-        },
+    let outputs = AgentLoopOutputs {
+        sig: &sig,
+        fmt: &fmt,
+        check: &check,
+        test: &test,
+        prove: &prove,
+        sec: &sec,
+    };
+    Ok((
+        prpl_config::readme::agent_authoring_skill(&outputs),
+        prpl_config::readme::agent_verify_loop_skill(&outputs),
     ))
 }
 

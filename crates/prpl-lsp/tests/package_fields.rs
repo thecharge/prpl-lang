@@ -5,11 +5,17 @@ use serde_json::{Value, json};
 const SOURCE: &str = "let user: User = { name: `Ada` }\nprint(user.name)\n";
 const SCHEMA: &str = "type User = { name: text }\n";
 
+fn initialized() -> LspServer {
+    let mut server = LspServer::default();
+    server.handle_message(&json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}));
+    server
+}
+
 #[test]
 fn projected_fields_resolve_to_the_original_key() {
     let uri = "untitled:labels.prpl";
     let source = "type Row = { `🟣`: int, waiting: int }\ntype Labels<T> = { readonly [k in keyof T as `label_{k}`]: text }\nlet labels: Labels<Row> = { `label_🟣`: `P`, label_waiting: `W` }\nprint(labels.label_waiting)\n";
-    let mut server = LspServer::default();
+    let mut server = initialized();
     open(&mut server, uri, source);
     let mut request = |method: &str| {
         let reply = server.handle_message(&json!({
@@ -81,7 +87,7 @@ fn rename_covers_a_closed_caller_in_the_same_package() {
     std::fs::write(path.join("main.prpl"), source).unwrap();
     let caller = format!("file://{}/main.prpl", path.display());
     let function = format!("file://{}/helper.prpl", path.display());
-    let mut server = LspServer::default();
+    let mut server = initialized();
     open(&mut server, &function, "fn answer(): int { return 42 }");
     open(&mut server, &caller, source);
     server.handle_message(
@@ -113,7 +119,7 @@ fn disk_declarations_follow_unsaved_edits_and_recover_on_close() {
     let main = format!("file://{}/main.prpl", path.display());
     let schema = format!("file://{}/user.prpl", path.display());
     std::fs::write(path.join("user.prpl"), SCHEMA).unwrap();
-    let mut server = LspServer::default();
+    let mut server = initialized();
     open(&mut server, &main, SOURCE);
     assert!(!fields(&mut server, &main).contains(&"name".to_owned()));
     std::fs::copy(
@@ -198,7 +204,7 @@ fn sibling_errors_do_not_underline_the_active_buffer() {
 
 #[test]
 fn completions_observe_the_cursor_siblings_and_function_boundaries() {
-    let mut server = LspServer::default();
+    let mut server = initialized();
     let uri = "file:///workspace/locals.prpl";
     let source = "let before = 1\nfn read(input: int): int {\n let current = input\n let later = 2\n return current\n}\nlet after = 3\n";
     open(&mut server, uri, source);
@@ -216,7 +222,7 @@ fn completions_observe_the_cursor_siblings_and_function_boundaries() {
 
 #[test]
 fn hover_at_local_use_returns_semantic_type_and_utf16_range() {
-    let mut server = LspServer::default();
+    let mut server = initialized();
     let uri = "file:///workspace/locals.prpl";
     open(&mut server, uri, "let count = 42\nprint(`🌍`, count)\n");
     let response = server.handle_message(&json!({"method":"textDocument/hover","id":7,
@@ -238,7 +244,7 @@ fn hover_at_local_use_returns_semantic_type_and_utf16_range() {
 #[test]
 fn locals_do_not_leak_between_functions_or_repeat_ignored_bindings() {
     let uri = "file:///workspace/local-scope.prpl";
-    let mut server = LspServer::default();
+    let mut server = initialized();
     let source = "let [head, ..._] = [1, 2]\nfn hidden(secret: int): int { return secret }\nfn read(value: int): int {\n let only = value\n return only\n}\n";
     open(&mut server, uri, source);
     let response = server.handle_message(&json!({"method":"textDocument/completion","id":11,
@@ -255,7 +261,7 @@ fn locals_do_not_leak_between_functions_or_repeat_ignored_bindings() {
 
 #[test]
 fn watched_dictionary_changes_refresh_only_its_package() {
-    let mut server = LspServer::default();
+    let mut server = initialized();
     let main = "file:///guide/main.prpl";
     let other = "file:///notes/main.prpl";
     let dictionary = "file:///guide/terms.txt";
@@ -357,7 +363,7 @@ fn import_permissions_follow_the_active_manifest() {
 
 #[test]
 fn import_rename_edits_only_resolved_receivers_and_types() {
-    let mut server = LspServer::default();
+    let mut server = initialized();
     let uri = "file:///workspace/alias.prpl";
     let text = "use `money` as usd\nlet row: usd.Row = { amount: 1 }\nfn local(usd: Row): int { return usd.amount }\nprint(`💶 usd.amount`, usd.amount(row)) // usd\n";
     open(&mut server, uri, text);
@@ -409,7 +415,7 @@ fn loose_files_do_not_load_unopened_definitions_or_refresh_peers() {
 
 #[test]
 fn overdeep_operator_chain_reports_once_and_recovers_in_the_same_editor() {
-    let mut server = LspServer::default();
+    let mut server = initialized();
     let uri = "untitled:chain.prpl";
     let source = format!("// chain\nlet x=1{}\n", "+1".repeat(20_000));
     let opened = open(&mut server, uri, &source);
@@ -441,7 +447,7 @@ fn overdeep_operator_chain_reports_once_and_recovers_in_the_same_editor() {
 
 #[test]
 fn mutable_arguments_survive_formatting_and_rechecking_in_the_editor() {
-    let mut server = LspServer::default();
+    let mut server = initialized();
     let uri = "untitled:mutable.prpl";
     let source = "fn increase(mut n: int) { n += 1 }\nlet mut n=1\nincrease(mut n)\nincrease(n)\n";
     let opened = open(&mut server, uri, source);

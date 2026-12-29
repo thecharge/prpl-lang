@@ -314,7 +314,7 @@ pub(super) fn eval_std_crypto_call(func: &str, args: &[Value]) -> Option<Value> 
                 Err(msg) => validation_err("", msg),
             })
         }
-        _ => None,
+        _ => super::wave_b2_calls::eval_std_crypto_ext_call(func, args),
     }
 }
 

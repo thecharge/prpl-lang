@@ -224,6 +224,71 @@ pub(crate) const ISO_MEMBERS: &[StdMemberSpec] = &[
         "iso.semver(raw: text): text or ValidationError",
         "Check three numeric version components before the first hyphen or plus sign.",
     ),
+    std_m(
+        "iso8601_duration_parse",
+        "iso.iso8601_duration_parse(raw: text): record or ValidationError",
+        "Parse an ISO 8601 duration string (e.g. P1Y2M3DT4H5M6S) into structured fields.",
+    ),
+    std_m(
+        "iso8601_duration_format",
+        "iso.iso8601_duration_format(dur: record): text",
+        "Format a structured duration record into canonical ISO 8601 duration text.",
+    ),
+    std_m(
+        "iso8601_week_date",
+        "iso.iso8601_week_date(year: int, month: int, day: int): text or ValidationError",
+        "Convert a calendar date to ISO 8601 week date format (YYYY-Www-D).",
+    ),
+    std_m(
+        "iso8601_ordinal_date",
+        "iso.iso8601_ordinal_date(year: int, month: int, day: int): text or ValidationError",
+        "Convert a calendar date to ISO 8601 ordinal date format (YYYY-DDD).",
+    ),
+    std_m(
+        "subdivision",
+        "iso.subdivision(raw: text): text or ValidationError",
+        "Validate and canonicalize an ISO 3166-2 country subdivision code.",
+    ),
+    std_m(
+        "language",
+        "iso.language(raw: text): record or ValidationError",
+        "Look up an ISO 639 language code and return its alpha-2, alpha-3, and English name.",
+    ),
+    std_m(
+        "mod97_compute",
+        "iso.mod97_compute(input: text): int or ValidationError",
+        "Compute the ISO 7064 Mod 97-10 check digits (01..98) for an alphanumeric payload.",
+    ),
+    std_m(
+        "mod97_check",
+        "iso.mod97_check(input: text): bool",
+        "Verify an ISO 7064 Mod 97-10 payload including its trailing two check digits.",
+    ),
+    std_m(
+        "uuid_v5",
+        "iso.uuid_v5(namespace_uuid: text, name: text): text or ValidationError",
+        "Compute a deterministic RFC 9562 SHA-1 UUIDv5 from namespace UUID and name.",
+    ),
+    std_m(
+        "ulid_new",
+        "iso.ulid_new(): text or ValidationError",
+        "Generate a fresh 26-character Crockford Base32 ULID.",
+    ),
+    std_m(
+        "ip_canonical",
+        "iso.ip_canonical(raw: text): text or ValidationError",
+        "Parse and format an IPv4 or RFC 5952 compressed IPv6 address.",
+    ),
+    std_m(
+        "cidr_contains",
+        "iso.cidr_contains(cidr: text, ip: text): bool or ValidationError",
+        "Return true when ip falls inside the IPv4 or IPv6 CIDR block.",
+    ),
+    std_m(
+        "semver_satisfies",
+        "iso.semver_satisfies(version: text, range: text): bool or ValidationError",
+        "Check whether a semantic version satisfies a range (^, ~, >=, <=, >, <, =, ||, space-AND).",
+    ),
 ];
 
 /// Canonical method names for `std/graph`.
@@ -556,6 +621,116 @@ pub(crate) const CRYPTO_MEMBERS: &[StdMemberSpec] = &[
         "random_hex",
         "crypto.random_hex(byte_len: int): text or ValidationError",
         "Generate `byte_len` cryptographically secure random bytes as lowercase hex.",
+    ),
+    std_m(
+        "sha512",
+        "crypto.sha512(data: text): text",
+        "Compute the lowercase hex FIPS 180-4 SHA-512 digest.",
+    ),
+    std_m(
+        "blake3",
+        "crypto.blake3(data: text): text",
+        "Compute the lowercase hex 256-bit BLAKE3 digest.",
+    ),
+    std_m(
+        "hmac_sha512",
+        "crypto.hmac_sha512(key: text, data: text): text",
+        "Compute the lowercase hex RFC 2104 HMAC-SHA512 authentication tag.",
+    ),
+    std_m(
+        "pbkdf2_sha256",
+        "crypto.pbkdf2_sha256(password: text, salt: text, iterations: int, dk_len: int): text or ValidationError",
+        "Derive key material using RFC 2898 PBKDF2-HMAC-SHA256 (returned as lowercase hex).",
+    ),
+    std_m(
+        "aes256_gcm_encrypt",
+        "crypto.aes256_gcm_encrypt(key_hex: text, nonce_hex: text, plaintext: text, aad?: text): text or ValidationError",
+        "Encrypt and authenticate UTF-8 plaintext with NIST SP 800-38D AES-256-GCM.",
+    ),
+    std_m(
+        "aes256_gcm_decrypt",
+        "crypto.aes256_gcm_decrypt(key_hex: text, nonce_hex: text, sealed_hex: text, aad?: text): text or ValidationError",
+        "Verify tag and decrypt AES-256-GCM ciphertext back into UTF-8 plaintext.",
+    ),
+    std_m(
+        "ed25519_keygen",
+        "crypto.ed25519_keygen(): record or ValidationError",
+        "Generate an RFC 8032 Ed25519 keypair `{ private_hex, public_hex }`.",
+    ),
+    std_m(
+        "ed25519_sign",
+        "crypto.ed25519_sign(private_hex: text, message: text): text or ValidationError",
+        "Sign message with a 32-byte hex Ed25519 private seed and return a 64-byte hex signature.",
+    ),
+    std_m(
+        "ed25519_verify",
+        "crypto.ed25519_verify(public_hex: text, message: text, sig_hex: text): bool or ValidationError",
+        "Verify an RFC 8032 Ed25519 signature against a 32-byte hex public key.",
+    ),
+    std_m(
+        "x25519_keygen",
+        "crypto.x25519_keygen(): record or ValidationError",
+        "Generate an RFC 7748 X25519 keypair `{ private_hex, public_hex }`.",
+    ),
+    std_m(
+        "x25519_shared_secret",
+        "crypto.x25519_shared_secret(private_hex: text, peer_public_hex: text): text or ValidationError",
+        "Compute an RFC 7748 X25519 Diffie-Hellman shared secret as lowercase hex.",
+    ),
+    std_m(
+        "random_bytes",
+        "crypto.random_bytes(byte_len: int): text or ValidationError",
+        "Generate `byte_len` cryptographically secure OS CSPRNG bytes as lowercase hex.",
+    ),
+    std_m(
+        "jwt_sign_hs256",
+        "crypto.jwt_sign_hs256(payload_json: text, secret: text): text or ValidationError",
+        "Sign a JSON payload string as an RFC 7519 HS256 JWT.",
+    ),
+    std_m(
+        "jwt_verify_hs256",
+        "crypto.jwt_verify_hs256(token: text, secret: text): text or ValidationError",
+        "Verify an RFC 7519 HS256 JWT signature and return its decoded payload JSON.",
+    ),
+    std_m(
+        "jwt_eddsa_sign",
+        "crypto.jwt_eddsa_sign(payload_json: text, private_hex: text): text or ValidationError",
+        "Sign a JSON payload as an RFC 8037 EdDSA (Ed25519) compact JWT.",
+    ),
+    std_m(
+        "jwt_eddsa_verify",
+        "crypto.jwt_eddsa_verify(token: text, public_hex: text, now_unix?: int): text or ValidationError",
+        "Verify an RFC 8037 EdDSA JWT and optional `exp` timestamp, returning its decoded payload JSON.",
+    ),
+    std_m(
+        "jwks_export_ed25519",
+        "crypto.jwks_export_ed25519(kid: text, public_hex: text): text or ValidationError",
+        "Export a 32-byte hex Ed25519 public key as an RFC 7517 OKP JWKS JSON document.",
+    ),
+    std_m(
+        "jwks_verify_jwt",
+        "crypto.jwks_verify_jwt(jwks_json: text, kid: text, token: text, now_unix?: int): text or ValidationError",
+        "Look up an Ed25519 key by `kid` in a JWKS document and verify an EdDSA JWT.",
+    ),
+    std_m(
+        "paseto_v4_public_sign",
+        "crypto.paseto_v4_public_sign(private_hex: text, message: text, footer?: text, implicit?: text): text or ValidationError",
+        "Sign a message with PASETO v4.public (Ed25519 + PAE) and optional footer and implicit assertion.",
+    ),
+    std_m(
+        "paseto_v4_public_verify",
+        "crypto.paseto_v4_public_verify(public_hex: text, token: text, implicit?: text): record or ValidationError",
+        "Verify a PASETO v4.public token and return `{ message, footer }`.",
+    ),
+    std_m(
+        "paseto_v4_local_encrypt",
+        "crypto.paseto_v4_local_encrypt(key_hex: text, nonce_hex: text, message: text, footer?: text, implicit?: text): text or ValidationError",
+        "Encrypt and authenticate a message with PASETO v4.local (XChaCha20 + BLAKE2b).",
+    ),
+    std_m(
+        "paseto_v4_local_decrypt",
+        "crypto.paseto_v4_local_decrypt(key_hex: text, token: text, implicit?: text): record or ValidationError",
+        "Authenticate and decrypt a PASETO v4.local token, returning `{ message, footer }`.",
     ),
 ];
 

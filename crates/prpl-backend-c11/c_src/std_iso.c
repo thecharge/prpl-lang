@@ -364,9 +364,11 @@ static prpl_val_t pv_iso_semver(const char *raw) {
 #ifdef PRPL_REGISTRY_DATA
 static prpl_val_t pv_iso_parts(const char *method, const char *raw, const char *other);
 #endif
+#if !defined(PRPL_EMBEDDED_NO_STD)
+static prpl_val_t pv_std_iso_ext(const char *method, int argc, const prpl_val_t *argv);
+#endif
 
-static prpl_val_t pv_std_iso(const char *method, int argc, const prpl_val_t *argv) {
-    const char *raw = argc > 0 ? pv_to_str(argv[0]) : "";
+static prpl_val_t pv_std_iso_core(const char *method, const char *raw) {
     if (strcmp(method, "email") == 0)
         return pv_iso_email(raw);
     if (strcmp(method, "e164") == 0)
@@ -389,6 +391,19 @@ static prpl_val_t pv_std_iso(const char *method, int argc, const prpl_val_t *arg
         return pv_iso_ip_addr(raw);
     if (strcmp(method, "semver") == 0)
         return pv_iso_semver(raw);
+    return pv_null();
+}
+
+static prpl_val_t pv_std_iso(const char *method, int argc, const prpl_val_t *argv) {
+    const char *raw = argc > 0 ? pv_to_str(argv[0]) : "";
+    prpl_val_t core = pv_std_iso_core(method, raw);
+    if (core.tag != PV_NULL)
+        return core;
+#if !defined(PRPL_EMBEDDED_NO_STD)
+    prpl_val_t ext = pv_std_iso_ext(method, argc, argv);
+    if (ext.tag != PV_NULL)
+        return ext;
+#endif
 #ifdef PRPL_REGISTRY_DATA
     return pv_iso_parts(method, raw, argc > 1 ? pv_to_str(argv[1]) : "");
 #else

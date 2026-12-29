@@ -170,6 +170,27 @@ const wasmTools = new Map([
   ["prove", (src, file, _level, files) => prpl_prove(src, file, files)],
 ]);
 
+function normalizeToolResult(cmd, res, lvl, coverage) {
+  if (cmd === "test") {
+    res.level = lvl;
+    const emptyCov = coverage && res.exit_code === 0
+      && typeof res.output === "string"
+      && /coverage:\s*0\s+of\s+0\s+statements ran/.test(res.output);
+    if (emptyCov) {
+      res.exit_code = 1;
+      res.empty_population = true;
+    }
+  }
+  if (cmd === "mutate" && res.exit_code === 0 && Number(res.total ?? 0) === 0) {
+    res.exit_code = 1;
+    res.empty_population = true;
+    if (typeof res.output === "string" && !res.output.includes("not measured")) {
+      res.output += messages.emptyMutationPopulation;
+    }
+  }
+  return res;
+}
+
 export function runPrplTool(
   cmd,
   source,
@@ -180,7 +201,8 @@ export function runPrplTool(
   try {
     const run = wasmTools.get(cmd);
     if (!run) return { exit_code: 3, output: messages.unknownCommand(cmd) };
-    return JSON.parse(run(source, fileName, lvl, filesJson, tier, Boolean(coverage)));
+    const res = JSON.parse(run(source, fileName, lvl, filesJson, tier, Boolean(coverage)));
+    return normalizeToolResult(cmd, res, lvl, Boolean(coverage));
   } catch (err) {
     return {
       exit_code: 2,
@@ -237,12 +259,41 @@ export function stopPrplWorker(reason = "Execution stopped by user.") {
   workerPending.clear();
 }
 
-export async function runInWorker(kind, payload, timeoutMs = 15000) {
+export function cancelWorkerRequests(cancelKey) {
+  if (!cancelKey) return 0;
+  let cancelled = 0;
+  for (const [id, entry] of workerPending.entries()) {
+    if (entry.cancelKey !== cancelKey) continue;
+    workerPending.delete(id);
+    clearTimeout(entry.timer);
+    cancelled++;
+    entry.resolve({
+      cancelled: true,
+      exit_code: 124,
+      stdout: "",
+      stderr: "",
+      output: "",
+      diagnostics: [],
+      written_files: {},
+      steps: 0,
+      bytes: 0,
+      peak_bytes: 0,
+      elapsedMs: 0,
+      wasmSize: 0,
+      compileMs: 0,
+      wat: "",
+    });
+  }
+  return cancelled;
+}
+
+export async function runInWorker(kind, payload, timeoutMs = 15000, cancelKey = null) {
   if (typeof Worker === "undefined") {
     if (kind === "vm") return runPrplVm(payload.source, payload.options || {});
     if (kind === "jit") return runPrplWasmJit(payload.source, payload.options || {});
     return runPrplTool(payload.cmd, payload.source, payload.options || {});
   }
+  if (cancelKey) cancelWorkerRequests(cancelKey);
   const worker = getOrSpawnWorker();
   const id = ++workerReqId;
   return new Promise((resolve, reject) => {
@@ -250,7 +301,7 @@ export async function runInWorker(kind, payload, timeoutMs = 15000) {
       if (!workerPending.has(id)) return;
       stopPrplWorker(`Execution timed out after ${Math.round(timeoutMs / 1000)}s (F006).`);
     }, timeoutMs);
-    workerPending.set(id, { resolve, reject, timer });
+    workerPending.set(id, { resolve, reject, timer, cancelKey });
     worker.postMessage({ id, kind, payload });
   });
 }

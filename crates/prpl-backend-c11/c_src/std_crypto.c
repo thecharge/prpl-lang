@@ -427,9 +427,12 @@ static prpl_val_t pv_crypto_ct_eq(const char *a, const char *b) {
     return pv_bool(diff == 0u);
 }
 
-static prpl_val_t pv_std_crypto(const char *method, int argc, const prpl_val_t *argv) {
-    const char *a0 = argc > 0 ? pv_to_str(argv[0]) : "";
-    const char *a1 = argc > 1 ? pv_to_str(argv[1]) : "";
+#if !defined(PRPL_EMBEDDED_NO_STD)
+static prpl_val_t pv_std_crypto_ext(const char *method, int argc, const prpl_val_t *argv);
+#endif
+
+static prpl_val_t pv_std_crypto_core(const char *method, const char *a0, const char *a1, int argc,
+                                     const prpl_val_t *argv) {
     if (strcmp(method, "sha256") == 0) {
         uint8_t digest[32];
         pv_sha256_raw((const uint8_t *)a0, strlen(a0), digest);
@@ -451,4 +454,17 @@ static prpl_val_t pv_std_crypto(const char *method, int argc, const prpl_val_t *
     if (strcmp(method, "random_hex") == 0)
         return pv_crypto_random_hex((argc > 0 && argv[0].tag == PV_INT) ? argv[0].as.i : 0);
     return pv_null();
+}
+
+static prpl_val_t pv_std_crypto(const char *method, int argc, const prpl_val_t *argv) {
+    const char *a0 = argc > 0 ? pv_to_str(argv[0]) : "";
+    const char *a1 = argc > 1 ? pv_to_str(argv[1]) : "";
+    prpl_val_t core = pv_std_crypto_core(method, a0, a1, argc, argv);
+    if (core.tag != PV_NULL)
+        return core;
+#if !defined(PRPL_EMBEDDED_NO_STD)
+    return pv_std_crypto_ext(method, argc, argv);
+#else
+    return pv_null();
+#endif
 }

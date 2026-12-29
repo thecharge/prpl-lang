@@ -1,12 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runTarget } from "./commands.js";
 import { messages } from "./messages.js";
+import { decodeShareHash, encodeShareProject, encodeShareSnippet } from "./share.js";
 import {
   WasmLspClient,
+  cancelWorkerRequests,
   initPrplWasm,
   runPrplTool,
   runPrplVm,
@@ -609,4 +612,120 @@ test("WASM browser enforces fuel limits, infinite-loop truncation, memory bounds
   const jitGen = await runPrplWasmJit(loadPrpl("gen_yield.prpl"));
   assert.equal(jitGen.exit_code, 3);
   assert.match(jitGen.stderr, /wasm-lite:.*unsupported feature/);
+});
+
+test("browser tests report selected level and treat empty coverage/mutation populations as non-success", () => {
+  const emptyMutate = runPrplTool("mutate", "test `noop` {\n    assert(true)\n}\n", { fileName: "empty.prpl" });
+  assert.equal(emptyMutate.total, 0);
+  assert.equal(emptyMutate.exit_code, 1);
+  assert.equal(emptyMutate.empty_population, true);
+  assert.ok(!emptyMutate.output.includes("100%"), `Empty mutation must never report 100%: ${emptyMutate.output}`);
+
+  const emptyCov = runPrplTool("test", "test `empty` {\n    assert(true)\n}\n", {
+    fileName: "cov.prpl",
+    level: 2,
+    coverage: true,
+  });
+  assert.equal(emptyCov.level, 2);
+  if (/coverage:\s*0\s+of\s+0\s+statements ran/.test(emptyCov.output)) {
+    assert.equal(emptyCov.exit_code, 1);
+    assert.equal(emptyCov.empty_population, true);
+  }
+  assert.ok(!emptyCov.output.includes("0 of 0 statements ran (100"), emptyCov.output);
+
+  const levelTest = runPrplTool("test", "use `std/queue`\ntest `q` {\n    assert(true)\n}\n", {
+    fileName: "lvl_test.prpl",
+    level: 1,
+  });
+  assert.equal(levelTest.level, 1);
+  assert.equal(levelTest.exit_code, 3);
+  assert.match(levelTest.output, /E030/);
+});
+
+test("worker cancelKey cancels obsolete in-flight requests and drops late replies", async (t) => {
+  const { runInWorker, stopPrplWorker } = await import("./wasm-bridge.js");
+  const workers = [];
+  class FakeWorker {
+    messages = [];
+    stopped = false;
+    constructor() { workers.push(this); }
+    postMessage(data) { this.messages.push(data); }
+    terminate() { this.stopped = true; }
+  }
+  globalThis.Worker = FakeWorker;
+  t.after(() => { stopPrplWorker(); delete globalThis.Worker; });
+  const first = runInWorker("tool", { cmd: "ast", source: "let a = 1\n" }, 15000, "ast");
+  const second = runInWorker("tool", { cmd: "ast", source: "let a = 2\n" }, 15000, "ast");
+  const firstResult = await first;
+  assert.equal(firstResult.cancelled, true);
+  assert.equal(firstResult.exit_code, 124);
+  const [worker] = workers;
+  const firstId = worker.messages[0].id;
+  const secondId = worker.messages[1].id;
+  // Late reply for cancelled first request is silently dropped; second resolves normally
+  worker.onmessage({ data: { id: firstId, ok: true, result: { output: "stale" } } });
+  worker.onmessage({ data: { id: secondId, ok: true, result: { output: "fresh" } } });
+  assert.deepEqual(await second, { output: "fresh" });
+  assert.equal(cancelWorkerRequests("nonexistent"), 0);
+});
+
+test("Share snippet and multi-file project round-trip executes identically", () => {
+  const snippet = "let msg = `Καλημέρα 🌍`\nprint(msg)\n";
+  const snippetHash = encodeShareSnippet(snippet, 3);
+  const decodedSnippet = decodeShareHash(snippetHash);
+  assert.deepEqual(decodedSnippet, { kind: "snippet", code: snippet, level: 3 });
+  assert.equal(runPrplVm(decodedSnippet.code, { level: decodedSnippet.level }).stdout, "Καλημέρα 🌍\n");
+
+  const projectFiles = {
+    "pkg.toml": '[package]\nname = "shared_demo"\n',
+    "helper.prpl": "fn double_val(n: int): int {\n    return n * 2\n}\n",
+    "main.prpl": "print(double_val(21))\n",
+  };
+  const projHash = encodeShareProject(projectFiles, "main.prpl", 2);
+  const decodedProj = decodeShareHash(projHash);
+  assert.deepEqual(decodedProj, {
+    kind: "project",
+    files: projectFiles,
+    activeFile: "main.prpl",
+    level: 2,
+  });
+  const res = runPrplVm(decodedProj.files[decodedProj.activeFile], {
+    fileName: decodedProj.activeFile,
+    files: decodedProj.files,
+    level: decodedProj.level,
+  });
+  assert.equal(res.exit_code, 0, res.stderr);
+  assert.equal(res.stdout, "42\n");
+  assert.equal(decodeShareHash("#files=!!!not-valid!!!"), null);
+  assert.equal(decodeShareHash(""), null);
+});
+
+test("web/pkg WASM artifact metadata and exports match the candidate build contract", () => {
+  assert.deepEqual(Array.from(WASM_BYTES.subarray(0, 8)), [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  assert.ok(WASM_BYTES.length > 100_000, `Unexpectedly small WASM artifact: ${WASM_BYTES.length}`);
+  const sha256 = crypto.createHash("sha256").update(WASM_BYTES).digest("hex");
+  assert.match(sha256, /^[0-9a-f]{64}$/);
+
+  const jsGlue = fs.readFileSync(path.join(HERE, "pkg", "prpl_wasm_web.js"), "utf8");
+  for (const sym of [
+    "PrplWasmLsp",
+    "prpl_run_vm_with_flags",
+    "prpl_compile_wasm_lite",
+    "prpl_check",
+    "prpl_fix",
+    "prpl_fmt",
+    "prpl_project_ast",
+    "prpl_sec",
+    "prpl_project_shake",
+    "prpl_profile",
+    "prpl_test_vm",
+    "prpl_mutate",
+    "prpl_prove",
+  ]) {
+    assert.ok(jsGlue.includes(sym), `Missing required WASM export in web/pkg/prpl_wasm_web.js: ${sym}`);
+  }
+
+  const rootVersion = fs.readFileSync(path.join(HERE, "..", "VERSION"), "utf8").trim();
+  const probe = runPrplTool("test", "test `v` {\n    assert(1 == 1)\n}\n", { fileName: "v.prpl" });
+  assert.equal(probe.compiler_version, rootVersion);
 });

@@ -17,7 +17,8 @@ pub use regex_fs::{
 };
 pub use system::{
     PRPL_VAL_RUNTIME_DB, PRPL_VAL_RUNTIME_OTEL_TYPES, PRPL_VAL_RUNTIME_PART4B,
-    PRPL_VAL_RUNTIME_PART4B_CORE, PRPL_VAL_RUNTIME_PART4B_HTTP, PRPL_VAL_RUNTIME_STAGE_RPC,
+    PRPL_VAL_RUNTIME_PART4B_CORE, PRPL_VAL_RUNTIME_PART4B_HTTP, PRPL_VAL_RUNTIME_PATH,
+    PRPL_VAL_RUNTIME_REACTOR, PRPL_VAL_RUNTIME_STAGE_RPC,
 };
 
 /// Bitmask selecting which optional C11 stdlib runtime sections to emit.
@@ -123,6 +124,8 @@ pub fn push_c_runtime_std_for(out: &mut String, features: StdRuntimeFeatures) {
     if features.has(StdRuntimeFeatures::BPE) {
         bpe::emit(out);
     }
+    out.push_str(PRPL_VAL_RUNTIME_PATH);
+    out.push_str(PRPL_VAL_RUNTIME_REACTOR);
     if features.has(StdRuntimeFeatures::HTTP) {
         out.push_str(PRPL_VAL_RUNTIME_PART4B_HTTP);
     }

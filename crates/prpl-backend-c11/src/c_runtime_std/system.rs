@@ -3,6 +3,12 @@
 /// `OTel` runtime types (required before HTTP and system runtimes).
 pub const PRPL_VAL_RUNTIME_OTEL_TYPES: &str = include_str!("../../c_src/otel_types.c");
 
+/// Pure C11 `std/path` runtime (`TargetSupport::ALL`, works on Native, LLVM, WASM, and `no_std`).
+pub const PRPL_VAL_RUNTIME_PATH: &str = include_str!("../../c_src/std_path.c");
+
+/// Top-level async fiber reactor (`prpl_reactor_ensure`, `prpl_async_wait_fd`, `prpl_async_yield_timer`).
+pub const PRPL_VAL_RUNTIME_REACTOR: &str = include_str!("../../c_src/async_reactor.c");
+
 /// Optional HTTP, TLS, epoll, and RESP server C11 runtime (emitted when HTTP/net is imported).
 pub const PRPL_VAL_RUNTIME_PART4B_HTTP: &str = concat!(
     "#define PRPL_ENABLE_HTTP 1\n",
@@ -10,7 +16,7 @@ pub const PRPL_VAL_RUNTIME_PART4B_HTTP: &str = concat!(
     "\n",
     include_str!("../../c_src/http_fixed.c"),
     "\n",
-    include_str!("../../c_src/async_reactor.c"),
+    include_str!("../../c_src/http_url_ws.c"),
     "\n",
     include_str!("../../c_src/http_input.c"),
     include_str!("../../c_src/http_tokens.c"),
@@ -34,8 +40,14 @@ pub const PRPL_VAL_RUNTIME_PART4B_HTTP: &str = concat!(
     include_str!("../../c_src/resp_server.c"),
 );
 
-/// Core Part 4B of the pure-MIT ISO C11 runtime: system and `OTel`.
-pub const PRPL_VAL_RUNTIME_PART4B_CORE: &str = include_str!("../../c_src/std_system.c");
+/// Core Part 4B of the pure-MIT ISO C11 runtime: `std/os`, `std/net`, system and `OTel`.
+pub const PRPL_VAL_RUNTIME_PART4B_CORE: &str = concat!(
+    include_str!("../../c_src/std_os.c"),
+    "\n",
+    include_str!("../../c_src/std_net.c"),
+    "\n",
+    include_str!("../../c_src/std_system.c"),
+);
 
 /// Native-socket `std/db` (`PostgreSQL` v3 SCRAM-SHA-256 + TLS + pool, Redis RESP2).
 pub const PRPL_VAL_RUNTIME_DB: &str = concat!(
@@ -58,7 +70,11 @@ pub const PRPL_VAL_RUNTIME_PART4B: &str = concat!(
     "\n",
     include_str!("../../c_src/http_fixed.c"),
     "\n",
+    include_str!("../../c_src/std_path.c"),
+    "\n",
     include_str!("../../c_src/async_reactor.c"),
+    "\n",
+    include_str!("../../c_src/http_url_ws.c"),
     "\n",
     include_str!("../../c_src/http_input.c"),
     include_str!("../../c_src/http_tokens.c"),
@@ -83,6 +99,11 @@ pub const PRPL_VAL_RUNTIME_PART4B: &str = concat!(
     include_str!("../../c_src/std_db.c"),
     "\n",
     include_str!("../../c_src/std_db_ext.c"),
+    "\n",
+    include_str!("../../c_src/std_os.c"),
+    "\n",
+    include_str!("../../c_src/std_net.c"),
+    "\n",
     include_str!("../../c_src/std_system.c"),
     "\n",
     include_str!("../../c_src/checkpoint_io.c"),

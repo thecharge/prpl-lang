@@ -1,0 +1,35 @@
+[board]
+name = "raspberrypi-rp2350-pico2"
+mcu = "rp2350"
+arch = "arm-cortex-m"
+clock_hz = 150_000_000
+ram_bytes = 532_480
+flash_bytes = 4_194_304
+stack_bytes = 8192
+
+[pins]
+led = { pin = 25, mode = "output", active_low = false, description = "Onboard green LED (GPIO25)" }
+adc0 = { pin = 26, mode = "analog", description = "ADC0 input (GPIO26)" }
+
+[ports.uart0]
+kind = "uart"
+tx = 0
+rx = 1
+baud = 115_200
+description = "UART0 console (GP0/GP1)"
+
+[ports.i2c0]
+kind = "i2c"
+sda = 4
+scl = 5
+freq_hz = 400_000
+description = "I2C0 bus (GP4/GP5)"
+
+[ports.spi0]
+kind = "spi"
+sck = 18
+mosi = 19
+miso = 16
+cs = 17
+freq_hz = 12_000_000
+description = "SPI0 bus (GP16..GP19)"

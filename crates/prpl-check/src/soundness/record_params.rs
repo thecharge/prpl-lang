@@ -107,3 +107,45 @@ impl SoundnessCtx<'_> {
         }
     }
 }
+
+pub(super) fn explicit_field<'a>(
+    expr: &'a prpl_syntax::ast::Expr,
+    key: &str,
+) -> Option<&'a prpl_syntax::ast::Expr> {
+    use prpl_syntax::ast::{Expr, RecordFieldInit};
+    let Expr::Record { fields, .. } = expr else {
+        return None;
+    };
+    for field in fields.iter().rev() {
+        match field {
+            RecordFieldInit::Field { name, value } if name == key => return Some(value),
+            RecordFieldInit::Spread(_) => break,
+            RecordFieldInit::Field { .. } => {}
+        }
+    }
+    None
+}
+
+pub(super) fn refine_guarded_fields(
+    actual: &mut super::SoundTy,
+    guards: &prpl_syntax::record_ranges::FieldGuards,
+) {
+    use prpl_syntax::record_ranges::FieldCheck;
+    let super::SoundTy::Record { fields, .. } = actual else {
+        return;
+    };
+    for guard in guards.values() {
+        let Some(field) = fields.get_mut(&guard.name) else {
+            continue;
+        };
+        match &guard.check {
+            FieldCheck::Record(children) => refine_guarded_fields(field, children),
+            FieldCheck::Integer(limits) if matches!(field, super::SoundTy::Int(..)) => {
+                if let Some((lo, hi)) = prpl_syntax::aliases::integer_endpoints(limits) {
+                    *field = super::SoundTy::Int(Some(lo), Some(hi));
+                }
+            }
+            FieldCheck::Integer(_) => {}
+        }
+    }
+}

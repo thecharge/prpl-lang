@@ -1,0 +1,30 @@
+use `std/net`
+
+fn main() {
+    let ips = net.dns_lookup(`127.0.0.1`) or exit `dns failed`
+    assert(len(ips) >= 1, `dns returned ip`)
+    print(`dns`, ips[0])
+
+    let u1 = net.udp_bind(`127.0.0.1:0`) or exit `udp_bind 1 failed`
+    let u2 = net.udp_bind(`127.0.0.1:0`) or exit `udp_bind 2 failed`
+    let u1_addr = net.local_addr(u1) or exit `local_addr u1 failed`
+    let sent = net.udp_send_to(u2, u1_addr, `ping_udp`) or exit `udp_send_to failed`
+    print(`udp_sent`, sent)
+    let pkt = net.udp_recv_from(u1, 1024) or exit `udp_recv_from failed`
+    print(`udp_recv`, pkt.data)
+    net.udp_close(u1)
+    net.udp_close(u2)
+
+    let srv = net.tcp_listen(`127.0.0.1:0`) or exit `tcp_listen failed`
+    let srv_addr = net.local_addr(srv) or exit `local_addr srv failed`
+    let cli = net.tcp_connect(srv_addr, 2000) or exit `tcp_connect failed`
+    let acc = net.tcp_accept(srv) or exit `tcp_accept failed`
+    let nw = net.tcp_write(cli, `hello_tcp`) or exit `tcp_write failed`
+    print(`tcp_written`, nw)
+    let got = net.tcp_read(acc, 1024) or exit `tcp_read failed`
+    print(`tcp_read`, got)
+    net.tcp_close(cli)
+    net.tcp_close(acc)
+    net.tcp_close(srv)
+    print(`net_e2e_ok`)
+}
