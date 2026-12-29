@@ -25,6 +25,10 @@ test `double handles zero and negatives` {
     assert(double(-3) == -6, `negative`)
 }
 
+// Narrow enum results with `if r is Enum.Variant(var_name)` — bind a variable name, then assert:
+// let r = classify(8080)
+// if r is Status.Ok(port) { assert(port == 8080, `ok`) } else { assert(false, `expected Ok`) }
+
 @unit
 test `double({row.x}) == {row.want}` for row in [{ x: 1, want: 2 }, { x: 5, want: 10 }] {
     assert(double(row.x) == row.want, `each row matches`)

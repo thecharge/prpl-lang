@@ -224,11 +224,43 @@ fn resolve_self_bin(): text {
     return r.exit == 0? text.trim(r.stdout): ``
 }
 
+fn clamp_default_jobs(cpus: int): int {
+    let quarter = div(cpus, 4)
+    let at_least_two = quarter > 2? quarter: 2
+    return at_least_two < 4? at_least_two: 4
+}
+
+fn detect_cpu_count(): int {
+    let r = os.run(`nproc`, [])
+    if r.exit == 0 {
+        let parsed = text.trim(r.stdout) as int or 4
+        if parsed > 0 {
+            return parsed
+        }
+    }
+    return 4
+}
+
+fn default_concurrency(): int {
+    return clamp_default_jobs(detect_cpu_count())
+}
+
 fn parse_concurrency(args: text[]): int {
-    let env_jobs = env(`PRPL_TASK_JOBS`) or `4`
-    let raw = flag_value(args, `-C`, `--concurrency`, env_jobs)
-    let val = raw as int or 4
-    return val > 0? val: 4
+    let cli_raw = flag_value(args, `-C`, `--concurrency`, ``)
+    if cli_raw.len > 0 {
+        let cli_val = cli_raw as int or 0
+        if cli_val > 0 {
+            return cli_val
+        }
+    }
+    let env_raw = env(`PRPL_TASK_JOBS`) or ``
+    if env_raw.len > 0 {
+        let env_val = env_raw as int or 0
+        if env_val > 0 {
+            return env_val
+        }
+    }
+    return default_concurrency()
 }
 
 fn resolve_output_mode(raw: text): OutputMode {

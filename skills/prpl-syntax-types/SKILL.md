@@ -10,11 +10,11 @@ Use backticks for text (`E001` rejects quotes), `let`/`let mut`, and `div(a, b)`
 
 ## Core Type and Control Idioms
 
-- **Refined / constrained types (`where`-style predicates)**: `int(1, 65535)`, `text(2, 32)`, or `int check(n => n % 2 == 0, \`even\`)`.
-- **Tagged unions (`enum` + `match` via `if ... is`)**: narrow variants exhaustively with `if res is Lookup.Ok(v)`.
-- **Record spread (`...`)**: extend records cleanly without mutation using `{ ...base, role: \`admin\` }`.
-- **Error recovery (`or`)**: propagate with `or return` or supply a fallback with `or default`.
-- **Bounded memory & comprehensions**: guard work with `mem.limit(14<MB>) { ... } or fallback` and build lists with `for x in xs { yield ... }`.
+- **Refined (`where`-style) types**: `int(1, 65535)`, `text(2, 32)`, `int check(n => n % 2 == 0, \`even\`)`. Narrow `int` via `let port: Port = p as Port or return ...`.
+- **Tagged unions (`enum` + `if ... is`)**: bind a variable name `v` in `if res is Lookup.Ok(v) { ... }` (never a literal inside `Variant(...)`).
+- **Record spread (`...`)**: `{ ...base, role: \`admin\` }`.
+- **Error recovery (`or`)**: `or return` or `or default`.
+- **Bounded memory & comprehensions**: `mem.limit(14<MB>) { ... } or fallback` and `for x in xs { yield ... }`.
 
 ```prpl
 use `std/mem`
@@ -33,6 +33,14 @@ let admin = { ...base, role: `admin` }
 let res = Lookup.Ok(base)
 if res is Lookup.Ok(u) {
     assert(u.port == 8080 && admin.role == `admin`, `spread and match`)
+} else {
+    assert(false, `expected Ok`)
+}
+let miss = Lookup.Miss(`not found`)
+if miss is Lookup.Miss(msg) {
+    assert(msg == `not found`, `miss variant binds variable msg`)
+} else {
+    assert(false, `expected Miss`)
 }
 let evens = mem.limit(14<MB>) {
     let n: Even = 4
