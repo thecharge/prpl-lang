@@ -1,83 +1,69 @@
 // Complete 1:1 blsd CLI flag parser and option resolver in strict PRPL Level 3.
 use `std/text`
 
-fn help_lines_flags(): text[] {
-    return [
-        `prpl-lsd 1.0.0 — list directory contents (1:1 blsd parity port in PRPL Level 3)`,
-        `Usage: prpl-lsd [options] [--] [files...]`,
-        `  -a, --all                        -A, --almost-all`,
-        `  -d, --directory-only             -l, --long`,
-        `  -n, --numeric-uid-gid            -1, --oneline`,
-        `      --grid                       -R, --recursive`,
-        `      --tree                       -F, --classify`,
-        `  -p, --slash                          --file-type`,
-        `  -h, --human-readable                 --si`,
-        `  -s, --allocated-size                 --total-size`,
-        `  -S, --sizesort                   -t, --timesort`,
-        `  -X, --extensionsort              -v, --versionsort`,
-        `  -G, --gitsort                        --namesort`,
-        `  -U, --no-sort                    -f  (all, no sort)`,
-        `  -r, --reverse                        --group-directories-first`,
-        `  -i, --inode                      -Z, --context`,
-        `  -L, --dereference                -H, --dereference-command-line`,
-        `  -g, --git                            --gitignore`,
-        `      --no-xattr                       --header`,
-        `  -N, --literal                        --no-symlink`,
-        `      --classic                        --json`,
-        `      --ignore-config                  --generate-config`,
-        `  -V, --version                        --help`,
-    ]
-}
-
-fn help_lines_opts(): text[] {
-    return [
-        `  -w, --width N                        --depth N`,
-        `      --max-shown N                    --truncate-owner-after N`,
-        `      --truncate-owner-marker TEXT     --icon-separator TEXT`,
-        `      --config-file TEXT`,
-        `      --indicator-style none|slash|file-type|classify`,
-        `      --size default|short|iec|si|bytes`,
-        `      --size-separator none|en`,
-        `      --sort name|Name|size|time|version|extension|Extension|git|git-status|none`,
-        `      --ftime mtime|btime|ctime|atime`,
-        `      --group-dirs none|first|last`,
-        `      --color auto|always|never`,
-        `      --icon auto|always|never`,
-        `      --icon-theme fancy|unicode`,
-        `      --hyperlink auto|always|never`,
-        `      --permission rwx|octal|attributes|disable`,
-        `      --date date|iso|locale|relative|+FORMAT`,
-        `  -I, --ignore-glob glob               --tree-filter glob`,
-        `      --blocks permission,user,group,context,size,allocated_size,size_value,date,name,inode,links,git`,
-    ]
-}
-
 fn help_text(): text {
-    return `{text.join(help_lines_flags(), `\n`)}\n{text.join(help_lines_opts(), `\n`)}`
+    return `prpl-lsd 1.0.0 — list directory contents (1:1 blsd parity port in PRPL Level 3)
+Usage: prpl-lsd [options] [--] [files...]
+  -a, --all                        -A, --almost-all
+  -d, --directory-only             -l, --long
+  -n, --numeric-uid-gid            -1, --oneline
+      --grid                       -R, --recursive
+      --tree                       -F, --classify
+  -p, --slash                          --file-type
+  -h, --human-readable                 --si
+  -s, --allocated-size                 --total-size
+  -S, --sizesort                   -t, --timesort
+  -X, --extensionsort              -v, --versionsort
+  -G, --gitsort                        --namesort
+  -U, --no-sort                    -f  (all, no sort)
+  -r, --reverse                        --group-directories-first
+  -i, --inode                      -Z, --context
+  -L, --dereference                -H, --dereference-command-line
+  -g, --git                            --gitignore
+      --no-xattr                       --header
+  -N, --literal                        --no-symlink
+      --classic                        --json
+      --ignore-config                  --generate-config
+  -V, --version                        --help
+  -w, --width N                        --depth N
+      --max-shown N                    --truncate-owner-after N
+      --truncate-owner-marker TEXT     --icon-separator TEXT
+      --config-file TEXT
+      --indicator-style none|slash|file-type|classify
+      --size default|short|iec|si|bytes
+      --size-separator none|en
+      --sort name|Name|size|time|version|extension|Extension|git|git-status|none
+      --ftime mtime|btime|ctime|atime
+      --group-dirs none|first|last
+      --color auto|always|never
+      --icon auto|always|never
+      --icon-theme fancy|unicode
+      --hyperlink auto|always|never
+      --permission rwx|octal|attributes|disable
+      --date date|iso|locale|relative|+FORMAT
+  -I, --ignore-glob glob               --tree-filter glob
+      --blocks permission,user,group,context,size,allocated_size,size_value,date,name,inode,links,git`
 }
 
 fn default_config_yaml(): text {
-    let lines = [
-        `classic: false`,
-        `blocks: [permission, user, group, size, date, name]`,
-        `color:`,
-        `  when: auto`,
-        `  theme: default`,
-        `icons:`,
-        `  when: auto`,
-        `  theme: fancy`,
-        `  separator: " "`,
-        `layout: grid`,
-        `sorting:`,
-        `  column: name`,
-        `  reverse: false`,
-        `  dir-grouping: none`,
-        `size: default`,
-        `permission: rwx`,
-        `symlink-arrow: ⇒`,
-        `hyperlink: never`,
-    ]
-    return text.join(lines, `\n`)
+    return `classic: false
+blocks: [permission, user, group, size, date, name]
+color:
+  when: auto
+  theme: default
+icons:
+  when: auto
+  theme: fancy
+  separator: " "
+layout: grid
+sorting:
+  column: name
+  reverse: false
+  dir-grouping: none
+size: default
+permission: rwx
+symlink-arrow: ⇒
+hyperlink: never`
 }
 
 fn parse_nonneg_rec(s: text, i: int, n: int, acc: int): int {
@@ -430,18 +416,7 @@ fn apply_value_option(cfg: CliConfig, key: text, val: text): ParseResult {
 }
 
 fn is_value_option_key(key: text): bool {
-    let known = [
-        `width`, `depth`, `max-shown`, `truncate-owner-after`,
-        `truncate-owner-marker`, `icon-separator`, `config-file`,
-        `indicator-style`, `size`, `size-separator`, `sort`,
-        `ftime`, `group-dirs`, `color`, `icon`, `icon-theme`,
-        `hyperlink`, `permission`, `date`, `ignore-glob`,
-        `tree-filter`, `blocks`,
-    ]
-    for k in known {
-        if k == key { return true }
-    }
-    return false
+    return text.contains(`|width|depth|max-shown|truncate-owner-after|truncate-owner-marker|icon-separator|config-file|indicator-style|size|size-separator|sort|ftime|group-dirs|color|icon|icon-theme|hyperlink|permission|date|ignore-glob|tree-filter|blocks|`, `|{key}|`)
 }
 
 fn split_long_opt(raw: text): text[] {
