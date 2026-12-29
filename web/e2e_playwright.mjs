@@ -129,6 +129,10 @@ try {
 
   // 2. Verify Interactive 1.00 GiB Benchmark & OTel Trace Explorer (`site/benchmarks.html`)
   await page.goto(`${baseUrl}/benchmarks.html`, { waitUntil: "networkidle" });
+  const streamsSummary = page.locator("#dossier-streams summary").first();
+  if (await streamsSummary.count()) {
+    await streamsSummary.click();
+  }
   await page.waitForFunction(
     () =>
       document.querySelectorAll("#chart-rss svg").length === 1 &&
