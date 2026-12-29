@@ -114,7 +114,12 @@ try {
   assert.deepEqual(links, [...entries, ...modules]);
   await page.goto(url + "/docs.html");
   await page.locator('main a[href="ide/#project=starter"]').click();
-  await page.waitForFunction(() => document.querySelector("#output").textContent.includes("Hello, PRPL!"));
+  await page.waitForFunction(
+    () =>
+      document.querySelector("#output")?.textContent.includes("Hello, PRPL!") &&
+      document.querySelector("#files .file.on")?.textContent.includes("main.prpl") &&
+      window.monaco?.editor?.getEditors()?.[0]?.getValue().includes("greet"),
+  );
   await page.evaluate(() => {
     const editor = window.monaco.editor.getEditors()[0];
     editor.setPosition(editor.getModel().getPositionAt(editor.getValue().indexOf("greet") + 2));
