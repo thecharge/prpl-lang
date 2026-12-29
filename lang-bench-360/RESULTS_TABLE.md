@@ -1,7 +1,7 @@
 # Language comparison
 
-Generated 2026-12-29T19:17:50Z on AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics with CPUs 0-7.
-Compiler `prpl 1.0.0-alpha.8.8` with SHA-256 `ac7bee2a80dd9ae6479ff91e0d41f6706182ebec6c3aaf1b67f53e03c9fc43c8`.
+Generated 2026-12-29T19:30:53Z on AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics with CPUs 0-7.
+Compiler `prpl 1.0.0-alpha.8.8` with SHA-256 `9eeb95d29348d9e1255caf8a0df1cb14588429ee96be589e936e1969f2a256bb`.
 See [methodology](METHODOLOGY.md) and [raw measurements](results.json).
 
 Times show baseline and optimized medians in milliseconds.
@@ -16,7 +16,7 @@ Assurance levels describe features. Only the PRPL transfer helpers have a record
 | Zig | 1979.043 / 321.879 | 23.662 / 19.661 | 12.328 / 11.104 | 58.459 / 6.417 | 0.615 / 0.579 | 12.412 / 13.32 | 5.6 / 1684 | 10373.7 / 9741.2 | 9200 / 3 / 6.5 | L1–L2 | Explicit allocators |
 | C3 | 546.029 / 316.156 | 20.638 / 18.597 | 12.546 / 11.157 | 63.246 / 5.634 | 0.398 / 0.399 | 12.109 / 13.648 | 14.7 / 1672 | 1170.6 / 1168.0 | 7900 / 3 / 5.5 | L1–L3 | Function contracts |
 | Odin | 1323.889 / 350.965 | 20.926 / 19.89 | 12.432 / 11.291 | 33.984 / 6.301 | 0.641 / 0.558 | 13.872 / 15.397 | 210.2 / 2004 | 2477.7 / 2474.9 | 6900 / 2 / 4.0 | L1–L2 | Data layout control |
-| PRPL | 533.049 / 29.4 | 11.69 / 12.443 | 8.361 / 8.116 | 4.252 / 4.195 | 0.2 / 0.18 | 13.658 / 5.994 | 80.8 / 324 | 2096.7 / 9.8 | 10100 / 4 / 8.0 | L1–L4 | Transfer helper proof |
+| PRPL | 541.966 / 29.676 | 12.123 / 12.532 | 8.813 / 8.715 | 4.345 / 4.122 | 0.188 / 0.194 | 14.232 / 6.01 | 80.8 / 260 | 2173.2 / 10.1 | 10100 / 4 / 8.0 | L1–L4 | Transfer helper proof |
 | Blood | 656.55 / 440.148 | 21.287 / 22.323 | 11.45 / 11.364 | 14.154 / 16.379 | 0.552 / 0.556 | 21.198 / 22.129 | 85.2 / 1480 | 1230.2 / 6.7 | 9000 / 2 / 6.0 | L1–L3 | Typed effects |
 
 ## Toolchains
@@ -45,8 +45,8 @@ Assurance levels describe features. Only the PRPL transfer helpers have a record
 | Rust | optimized | 10 | 385.026 | 418.183 | 349.8404 | 1571.86 `MiB/s` | 621736 | 339704 | 154964 | 1891.3 | 1816.1 |
 | Zig | baseline | 10 | 1979.043 | 1997.567 | 140.542 | 305.81 `MiB/s` | 1924 | 529472 | 195010 | 11915.7 | 9346.3 |
 | Zig | optimized | 10 | 321.879 | 342.336 | 105.6627 | 1880.24 `MiB/s` | 623472 | 515016 | 180240 | 9591.2 | 9707.1 |
-| PRPL | baseline | 10 | 533.049 | 551.165 | 47.6913 | 1135.37 `MiB/s` | 324 | 197712 | 92625 | 11046.6 | 14.8 |
-| PRPL | optimized | 10 | 29.4 | 38.82 | 9.248 | 20585.33 `MiB/s` | 772 | 179632 | 85273 | 8126.3 | 9.0 |
+| PRPL | baseline | 10 | 541.966 | 550.477 | 34.428 | 1116.69 `MiB/s` | 260 | 197712 | 92625 | 11244.1 | 16.3 |
+| PRPL | optimized | 10 | 29.676 | 31.221 | 0.4017 | 20393.87 `MiB/s` | 1156 | 179632 | 85273 | 8497.9 | 11.3 |
 
 ## w2_signal
 
@@ -64,8 +64,8 @@ Assurance levels describe features. Only the PRPL transfer helpers have a record
 | Rust | optimized | 10 | 21.533 | 23.188 | 0.5944 | 92.88 `Mev/s` | 1840 | 297776 | 137528 | 1644.2 | 1617.2 |
 | Zig | baseline | 10 | 23.662 | 26.459 | 2.204 | 84.52 `Mev/s` | 1476 | 532808 | 194462 | 9547.2 | 9331.6 |
 | Zig | optimized | 10 | 19.661 | 23.183 | 2.465 | 101.72 `Mev/s` | 1748 | 15672 | 4260 | 150.3 | 155.0 |
-| PRPL | baseline | 10 | 11.69 | 12.226 | 0.1486 | 171.09 `Mev/s` | 320 | 114416 | 58931 | 1132.4 | 15.7 |
-| PRPL | optimized | 10 | 12.443 | 14.293 | 1.3041 | 160.73 `Mev/s` | 324 | 132144 | 65108 | 2136.5 | 10.6 |
+| PRPL | baseline | 10 | 12.123 | 12.853 | 0.3021 | 164.98 `Mev/s` | 324 | 114416 | 58931 | 1156.9 | 15.0 |
+| PRPL | optimized | 10 | 12.532 | 12.945 | 0.2313 | 159.59 `Mev/s` | 324 | 132144 | 65108 | 2210.3 | 11.4 |
 
 ## w3_ledger
 
@@ -83,8 +83,8 @@ Assurance levels describe features. Only the PRPL transfer helpers have a record
 | Rust | optimized | 10 | 9.563 | 11.028 | 0.5179 | 104.57 `Mtx/s` | 2076 | 297064 | 137219 | 1609.5 | 1585.0 |
 | Zig | baseline | 10 | 12.328 | 12.726 | 0.2156 | 81.12 `Mtx/s` | 2168 | 626728 | 194716 | 9296.5 | 9271.6 |
 | Zig | optimized | 10 | 11.104 | 11.919 | 0.2136 | 90.06 `Mtx/s` | 1988 | 547352 | 180739 | 10373.7 | 9741.2 |
-| PRPL | baseline | 10 | 8.361 | 9.653 | 0.2613 | 119.6 `Mtx/s` | 256 | 112736 | 58197 | 1103.1 | 15.4 |
-| PRPL | optimized | 10 | 8.116 | 10.028 | 0.5421 | 123.21 `Mtx/s` | 324 | 130064 | 64447 | 2096.7 | 9.8 |
+| PRPL | baseline | 10 | 8.813 | 10.82 | 0.7835 | 113.47 `Mtx/s` | 256 | 112736 | 58197 | 1170.1 | 15.2 |
+| PRPL | optimized | 10 | 8.715 | 10.688 | 1.1492 | 114.74 `Mtx/s` | 260 | 130064 | 64447 | 2173.2 | 10.1 |
 
 ## w4_concurrent
 
@@ -102,8 +102,8 @@ Assurance levels describe features. Only the PRPL transfer helpers have a record
 | Rust | optimized | 10 | 7.183 | 9.267 | 0.7864 | 556.87 `Mops/s` | 1984 | 345032 | 157111 | 1877.0 | 1893.8 |
 | Zig | baseline | 10 | 58.459 | 61.689 | 2.8281 | 68.42 `Mops/s` | 4272 | 596104 | 214056 | 9889.4 | 9939.4 |
 | Zig | optimized | 10 | 6.417 | 7.127 | 0.1044 | 623.34 `Mops/s` | 3896 | 521904 | 181435 | 9797.3 | 9589.9 |
-| PRPL | baseline | 10 | 4.252 | 5.213 | 0.1092 | 940.73 `Mops/s` | 1280 | 147264 | 73532 | 1304.2 | 7.8 |
-| PRPL | optimized | 10 | 4.195 | 4.367 | 0.0202 | 953.52 `Mops/s` | 1284 | 178864 | 85482 | 2626.2 | 7.4 |
+| PRPL | baseline | 10 | 4.345 | 4.395 | 0.0021 | 920.6 `Mops/s` | 1280 | 147264 | 73532 | 1364.2 | 9.0 |
+| PRPL | optimized | 10 | 4.122 | 8.908 | 2.3024 | 970.4 `Mops/s` | 1284 | 178864 | 85482 | 2710.2 | 8.2 |
 
 ## w5_edge
 
@@ -121,8 +121,8 @@ Assurance levels describe features. Only the PRPL transfer helpers have a record
 | Rust | optimized | 30 | 0.557 | 0.997 | 0.0239 | 1795.33 `inv/s` | 1992 | 285152 | 131004 | 1482.0 | 1440.7 |
 | Zig | baseline | 30 | 0.615 | 0.916 | 0.0135 | 1626.02 `inv/s` | 1824 | 526296 | 193558 | 9229.2 | 9563.2 |
 | Zig | optimized | 30 | 0.579 | 0.789 | 0.0117 | 1727.12 `inv/s` | 1684 | 5744 | 2082 | 1563.9 | 79.0 |
-| PRPL | baseline | 30 | 0.2 | 0.355 | 0.0048 | 5000.0 `inv/s` | 320 | 78528 | 40440 | 632.0 | 12.4 |
-| PRPL | optimized | 30 | 0.18 | 0.313 | 0.0017 | 5555.56 `inv/s` | 324 | 82688 | 41019 | 1433.4 | 8.3 |
+| PRPL | baseline | 30 | 0.188 | 0.345 | 0.0047 | 5319.15 `inv/s` | 132 | 78528 | 40440 | 654.5 | 11.5 |
+| PRPL | optimized | 30 | 0.194 | 0.359 | 0.0056 | 5154.64 `inv/s` | 260 | 82688 | 41019 | 1439.1 | 7.8 |
 
 ## w6_radix
 
@@ -140,5 +140,5 @@ Assurance levels describe features. Only the PRPL transfer helpers have a record
 | Rust | optimized | 10 | 14.19 | 17.308 | 3.1428 | 70.47 `Mpx/s` | 9788 | 297336 | 137060 | 1676.4 | 1657.8 |
 | Zig | baseline | 10 | 12.412 | 13.713 | 0.4377 | 80.57 `Mpx/s` | 9552 | 528936 | 194561 | 9710.8 | 10455.8 |
 | Zig | optimized | 10 | 13.32 | 16.743 | 2.5678 | 75.08 `Mpx/s` | 9684 | 12728 | 4683 | 161.7 | 162.6 |
-| PRPL | baseline | 10 | 13.658 | 16.687 | 1.5758 | 73.22 `Mpx/s` | 15668 | 114224 | 58828 | 1097.9 | 13.6 |
-| PRPL | optimized | 10 | 5.994 | 6.893 | 0.2784 | 166.83 `Mpx/s` | 15732 | 144256 | 71472 | 2336.2 | 8.0 |
+| PRPL | baseline | 10 | 14.232 | 16.279 | 1.1962 | 70.26 `Mpx/s` | 15664 | 114224 | 58828 | 1144.8 | 14.2 |
+| PRPL | optimized | 10 | 6.01 | 6.744 | 0.1877 | 166.39 `Mpx/s` | 15348 | 144256 | 71472 | 2390.3 | 9.1 |
