@@ -133,11 +133,73 @@ fn serialized_vars(vars: any): text {
     return json.format(items)
 }
 
-fn compute_verifier_digest(path: text, task: record): text {
+fn is_redirect_token(tok: text): bool {
+    return tok == `>` || tok == `>>` || tok == `1>` || tok == `2>` || tok == `&>` || tok == `1>>` || tok == `2>>`
+}
+
+fn is_generated_path(candidate: text, generates: any, vars: any, dir: text): bool {
+    if !is_list(generates) {
+        return false
+    }
+    for g in generates {
+        if resolve_source_path(render_template(`{g}`, vars), dir) == candidate {
+            return true
+        }
+    }
+    return false
+}
+
+fn hash_cmd_token(part: text, generates: any, vars: any, dir: text, seen: Board<text>) {
+    let tok = text.trim(text.replace(text.replace(part, `'`, ``), `"`, ``))
+    if tok.len == 0 || text.starts_with(tok, `-`) {
+        return
+    }
+    let candidate = resolve_source_path(tok, dir)
+    if is_generated_path(candidate, generates, vars, dir) {
+        return
+    }
+    if fs.is_file(candidate) {
+        board.put(seen, hash_source_path(candidate), `1`)
+    }
+}
+
+fn collect_cmd_entry_hashes(raw: text, generates: any, vars: any, dir: text, seen: Board<text>) {
+    let parts = text.split(render_template(raw, vars), ` `)
+    for i in 0..parts.len {
+        let prev_redir = i > 0 && is_redirect_token(text.trim(parts[i - 1]))
+        if !prev_redir && !is_redirect_token(text.trim(parts[i])) {
+            hash_cmd_token(parts[i], generates, vars, dir, seen)
+        }
+    }
+}
+
+fn collect_cmd_script_hashes(entries: any, generates: any, vars: any, dir: text, seen: Board<text>) {
+    if !is_list(entries) {
+        return
+    }
+    for entry in entries {
+        let cmd_field = str_or(any_get(entry, `cmd`), ``)
+        let raw = cmd_field.len > 0? cmd_field: `{entry}`
+        if raw.len > 0 {
+            collect_cmd_entry_hashes(raw, generates, vars, dir, seen)
+        }
+    }
+}
+
+fn compute_cmd_scripts_digest(task: record, vars: any, dir: text): text {
+    let seen: Board<text> = board.open()
+    let generates = rec_get(task, `generates`)
+    collect_cmd_script_hashes(rec_get(task, `cmds`), generates, vars, dir, seen)
+    collect_cmd_script_hashes(rec_get(task, `status`), generates, vars, dir, seen)
+    return crypto.sha256(json.format(sort(board.keys(seen))))
+}
+
+fn compute_verifier_digest(path: text, task: record, vars: any, dir: text): text {
     let file = hash_source_path(path)
     let cmds = json.format(rec_get(task, `cmds`))
     let status = json.format(rec_get(task, `status`))
-    return crypto.sha256(json.format([file, cmds, status]))
+    let scripts = compute_cmd_scripts_digest(task, vars, dir)
+    return crypto.sha256(json.format([file, cmds, status, scripts]))
 }
 
 fn compute_env_digest(env_map: Board<text>, dotenv_digest: text): text {
@@ -154,6 +216,7 @@ fn compute_toolchain_digest(): text {
 
 fn task_checksum(doc: record, task: record, vars: any, path: text, method: text, dir: text, env_map: Board<text>): text {
     let dotenv_digest = compute_dotenv_digest(doc, task, vars, dir)
+    let scripts_digest = compute_cmd_scripts_digest(task, vars, dir)
     if method == `hypergraph` {
         let closure = hypergraph_sources_digest(rec_get(task, `sources`), vars, dir)
         if closure.len == 0 {
@@ -163,7 +226,7 @@ fn task_checksum(doc: record, task: record, vars: any, path: text, method: text,
         let cmds = json.format(rec_get(task, `cmds`))
         let values = serialized_vars(vars)
         let env_json = serialized_env(env_map)
-        return crypto.sha256(json.format([file, cmds, values, closure, dir, env_json, dotenv_digest]))
+        return crypto.sha256(json.format([file, cmds, scripts_digest, values, closure, dir, env_json, dotenv_digest]))
     }
     if method != `checksum` {
         return ``
@@ -175,7 +238,7 @@ fn task_checksum(doc: record, task: record, vars: any, path: text, method: text,
     let file = hash_source_path(path)
     let values = serialized_vars(vars)
     let env_json = serialized_env(env_map)
-    return crypto.sha256(json.format([file, values, sources, dir, env_json, dotenv_digest]))
+    return crypto.sha256(json.format([file, scripts_digest, values, sources, dir, env_json, dotenv_digest]))
 }
 
 fn with_products(sum: text, task: record, vars: any, dir: text): text {

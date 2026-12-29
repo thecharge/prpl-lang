@@ -172,7 +172,7 @@
 <li>Run <code>prpl graph gates</code> and <code>prpl graph triage --json</code> to check repository-wide invariants before release.</li>
 </ol>
 <h3 id="deterministic-execution-and-bounded-resources">Deterministic Execution and Bounded Resources</h3>
-<p>PRPL avoids hidden allocator churn, implicit numeric casts, and function-colour async splits.</p>
+<p>PRPL avoids hidden allocator churn, implicit numeric casts, and function-color async splits.</p>
 <p>Errors propagate explicitly through <code>or</code> and typed <code>Fault</code> values.</p>
 <p>Bounded <code>for ... cap N</code> loops and M:N async reactors keep concurrency safe by construction.</p>
 <p>The same source runs on the Tier-0 VM, native C11, LLVM, WebAssembly, GPU, and embedded MCUs.</p>

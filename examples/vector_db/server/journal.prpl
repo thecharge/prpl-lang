@@ -1,5 +1,5 @@
 // Publish the active segment list before removing any retired files.
-let journal: Board<text> = board.open()
+export let journal: Board<text> = board.open()
 let replay_queue: Board<int[]> = board.open()
 
 type Operation = { sequence: int, method: text, path: text, document: text, checksum?: text }
