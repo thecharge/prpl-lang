@@ -101,6 +101,7 @@ try {
         if (await page.locator(".mermaid").count()) {
           await page.waitForFunction(() => !document.querySelector(".mermaid:not([data-processed])"));
         }
+        await page.waitForLoadState("load");
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
         const layout = await page.evaluate(() => {
           const doc = document.documentElement;
