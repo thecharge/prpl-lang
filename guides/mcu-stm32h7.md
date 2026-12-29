@@ -37,7 +37,7 @@ stm32h7_sum=797
 
 | Section | Bytes | Contents |
 | --- | ---: | --- |
-| Text | 8006 | Code and read-only data |
+| Text | 7772 | Code and read-only data |
 | Data | 0 | Initialized writable data |
 | BSS | 71086 | Storage cleared at startup |
 
