@@ -14,73 +14,83 @@
 <header id="top">
   <h1 class="brand" aria-label="PRPL Browser IDE"><span class="logo">PRPL</span><span class="sub">v1.0.0-alpha.8.8</span></h1>
   <button id="toggle-side" type="button" class="mobile-only" aria-controls="side" aria-expanded="false">Files</button>
-  <label class="field">Project
+  <label class="field" title="Choose a starter or sample PRPL project">Project
     <select id="project"></select>
   </label>
-  <label class="field" title="Toggle between the Rust Tier-0 VM (WASM) and live Browser WASM-JIT">Engine
-    <select id="engine">
-      <option value="vm" selected>Rust Tier-0 VM (WASM)</option>
-      <option value="jit">Browser WASM-JIT (WebAssembly.compile)</option>
-    </select>
-  </label>
-  <div class="sep"></div>
+  <div class="sep" aria-hidden="true"></div>
   <div class="toolbar" id="toolbar">
-    <button data-cmd="run" class="ds-control primary" title="Run (Ctrl+Enter)">Run</button>
-    <button id="stop-btn" type="button" title="Stop running program" hidden>Stop</button>
-    <button data-cmd="test" class="ds-control" title="Run tests in the Rust WASM VM">Test</button>
-    <button data-cmd="prove" class="ds-control" title="Verify prove blocks">Prove</button>
-    <button data-cmd="check" class="ds-control" title="Run full Rust static checker">Check</button>
-    <button data-cmd="fmt" class="ds-control" title="Format to canonical PRPL">Fmt</button>
-    <details id="more-tools" class="more-tools">
-      <summary title="Open advanced analysis tools and runtime options">Tools &amp; Options</summary>
-      <div class="drawer" id="tools-drawer">
-        <div class="drawer-row">
-          <button data-cmd="test" data-coverage="1" title="Run tests with statement coverage">Coverage</button>
-          <button data-cmd="fix" title="Apply automated checker patches">Fix</button>
-          <button data-cmd="mutate" title="Run AST mutation tests">Mutate</button>
-          <button data-cmd="shake" title="Dead-code reachability analysis">Shake</button>
-          <button data-cmd="sec" title="Security, taint, secrets, and crypto scan">Sec</button>
-          <button data-cmd="profile" title="Memory peaks and call profile">Profile</button>
-          <button data-cmd="ast" title="Structured AST metadata JSON">AST</button>
+    <div class="toolbar-group toolbar-primary" role="group" aria-label="Primary actions">
+      <button data-cmd="run" class="ds-control primary" title="Run the active file or project (Ctrl+Enter)">Run</button>
+      <button id="stop-btn" type="button" title="Stop the currently running program" hidden>Stop</button>
+      <button data-cmd="test" class="ds-control" title="Run test blocks in this project using the Rust WASM VM">Test</button>
+      <button data-cmd="check" class="ds-control" title="Check syntax, types, and static safety rules without executing">Check</button>
+      <button data-cmd="fmt" class="ds-control" title="Reformat the active file to canonical PRPL style">Format</button>
+    </div>
+    <div class="sep" aria-hidden="true"></div>
+    <div class="toolbar-group toolbar-secondary" role="group" aria-label="Engine and advanced tools">
+      <label class="field" title="Select execution engine: Rust Tier-0 VM supports all PRPL features; Browser WASM-JIT compiles numeric code directly to WebAssembly">Engine
+        <select id="engine">
+          <option value="vm" selected>Rust Tier-0 VM (WASM)</option>
+          <option value="jit">Browser WASM-JIT (WebAssembly.compile)</option>
+        </select>
+      </label>
+      <button data-cmd="prove" class="ds-control" title="Verify prove blocks and contracts with bounded sampling or SMT">Prove</button>
+      <details id="more-tools" class="more-tools">
+        <summary title="Open advanced analysis tools (Coverage, Fix, Mutate, Shake, Sec, Profile, AST) and runtime options (Level, Tier, Inputs, Trace)">Tools &amp; Options</summary>
+        <div class="drawer" id="tools-drawer">
+          <div class="drawer-label">Analysis Tools</div>
+          <div class="drawer-row">
+            <button data-cmd="test" data-coverage="1" title="Run tests and report statement coverage">Coverage</button>
+            <button data-cmd="fix" title="Apply automated static checker fixes to the active file">Fix</button>
+            <button data-cmd="mutate" title="Run AST mutation tests to measure test suite strength">Mutate</button>
+            <button data-cmd="shake" title="Analyze dead-code reachability across project files">Shake</button>
+            <button data-cmd="sec" title="Scan for security issues, taint flows, secrets, and weak crypto">Sec</button>
+            <button data-cmd="profile" title="Inspect memory peaks and function call profile">Profile</button>
+            <button data-cmd="ast" title="Inspect structured AST metadata JSON for the active file">AST</button>
+          </div>
+          <div class="drawer-label">Runtime &amp; Compiler Options</div>
+          <div class="drawer-row">
+            <label class="field" title="PRPL language level (1: basics, 2: modules &amp; tests, 3: contracts, proofs, stages, GPU)">Level
+              <select id="level">
+                <option value="1">1</option>
+                <option value="2" selected>2</option>
+                <option value="3">3</option>
+              </select>
+            </label>
+            <label class="field" title="Filter which test tier to run (all, unit, integration, or e2e)">Tier
+              <select id="tier">
+                <option value="">all</option>
+                <option value="unit">unit</option>
+                <option value="integration">integration</option>
+                <option value="e2e">e2e</option>
+              </select>
+            </label>
+            <label class="field" title="Space-separated CLI arguments passed to fn main(args: text[])">Inputs
+              <input id="args" size="8" placeholder="a b c">
+            </label>
+            <label class="field" title="Level 3 fault injection: force a @stage to fail with NodeError">Fail stage
+              <input id="fail-stage" size="6" placeholder="none">
+            </label>
+            <label class="field check" title="Remove unreachable functions before execution or compilation"><input type="checkbox" id="tree-shake"> Tree shake</label>
+            <label class="field check" title="Enable extra WASM-JIT optimizations (Browser WASM-JIT only)"><input type="checkbox" id="optimize" disabled> Optimize compiled code</label>
+            <label class="field check" title="Emit detailed execution and OpenTelemetry trace spans"><input type="checkbox" id="trace"> Trace</label>
+          </div>
         </div>
-        <div class="drawer-row">
-          <label class="field">Level
-            <select id="level">
-              <option value="1">1</option>
-              <option value="2" selected>2</option>
-              <option value="3">3</option>
-            </select>
-          </label>
-          <label class="field">Tier
-            <select id="tier">
-              <option value="">all</option>
-              <option value="unit">unit</option>
-              <option value="integration">integration</option>
-              <option value="e2e">e2e</option>
-            </select>
-          </label>
-          <label class="field" title="Space-separated CLI args passed to fn main(args: text[])">Inputs
-            <input id="args" size="8" placeholder="a b c">
-          </label>
-          <label class="field" title="Level 3: force a @stage to fail with NodeError">Fail stage
-            <input id="fail-stage" size="6" placeholder="none">
-          </label>
-          <label class="field check"><input type="checkbox" id="tree-shake"> Tree shake</label>
-          <label class="field check"><input type="checkbox" id="optimize" disabled> Optimize compiled code</label>
-          <label class="field check"><input type="checkbox" id="trace"> Trace</label>
-        </div>
-      </div>
-    </details>
+      </details>
+    </div>
   </div>
   <div class="grow"></div>
-  <button id="share-btn" type="button" title="Copy this file and level only. Other files and arguments stay here.">Share</button>
-  <button id="toggle-docs" title="Show or hide side documentation panel">Docs</button>
-  <a class="top-link" id="lesson-return" href="../docs.html">Guides</a>
+  <button id="share-btn" type="button" title="Copy a shareable link containing the active file and language level">Share</button>
+  <button id="toggle-docs" type="button" title="Show or hide the side documentation panel">Docs</button>
+  <a class="top-link" id="lesson-return" href="../docs.html" title="Browse PRPL guides and lessons">Guides</a>
+  <a class="top-link" href="../README.html" title="Read the PRPL project overview and quickstart">README</a>
+  <a class="top-link" href="../PRPL-Syntax.html" title="Open the full PRPL syntax reference">Syntax</a>
+  <a class="top-link top-link-setup" href="../guides/editor-and-ide-setup.html" title="Install PRPL locally and set up VS Code, Neovim, Helix, or Zed">Editor &amp; Local Setup ↗</a>
   <a class="top-link" href="../benchmarks.html" title="Open Interactive Benchmark &amp; OTel Explorer">Benchmarks ↗</a>
   <a class="top-link" href="../index.html" title="Open Full PRPL Documentation Portal">Portal ↗</a>
   <a class="top-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" title="PRPL Repository on GitHub">GitHub ↗</a>
-  <span id="wasm-status" class="pill off" title="Compiled Rust WASM engine">WASM…</span>
-  <span id="lsp-status" class="pill off" title="Rust LSP in WASM">LSP…</span>
+  <span id="wasm-status" class="pill off" title="Status of the compiled Rust WASM runtime">WASM…</span>
+  <span id="lsp-status" class="pill off" title="Status of the in-browser Rust Language Server">LSP…</span>
 </header>
 <main id="layout" tabindex="-1">
   <aside id="side">
@@ -129,6 +139,15 @@
     <div id="doc-view" class="markdown"></div>
   </aside>
 </main>
+<footer id="status-bar" class="status-bar" role="status" aria-live="polite">
+  <span id="status-engine" class="status-item vm" title="Active execution engine">Engine: Tier-0 WASM VM</span>
+  <span class="status-sep" aria-hidden="true">·</span>
+  <span id="status-level" class="status-item" title="Active PRPL language level">Level 2</span>
+  <span class="status-sep status-file-sep" aria-hidden="true">·</span>
+  <span id="status-file" class="status-item status-file" title="Active file">00_hello.prpl</span>
+  <span class="status-grow"></span>
+  <span id="status-shortcut" class="status-item status-hint"><kbd>Ctrl+Enter</kbd> to Run</span>
+</footer>
 <script src="./vendor/marked.umd.js"></script>
 <script src="./vendor/mermaid.min.js"></script>
 <script src="./vendor/vs/loader.js"></script>

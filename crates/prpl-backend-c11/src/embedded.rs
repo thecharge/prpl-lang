@@ -9,7 +9,8 @@
 //!   and QEMU-runnable ARM / RISC-V targets (`arm-linux-musleabihf`, `riscv64-linux-musl`)
 
 use crate::embedded_stack::{
-    StackPlanConfig, StackPlanError, StackUsageSource, plan_embedded_stack_with_su,
+    StackPlanConfig, StackPlanError, StackUsageSource,
+    plan_embedded_stack_with_su_and_extern_budget,
 };
 use crate::{emit_c11_internal, push_freestanding_program};
 use prpl_backend::toolchain;
@@ -425,8 +426,15 @@ pub fn compile_embedded_object_with_stack_budget(
         preemption_levels: 1,
         reservation_bytes: stack_budget_bytes,
     };
-    let stack_report = plan_embedded_stack_with_su(module, stack_cfg, su_text.as_deref())
-        .map_err(format_stack_plan_error)?;
+    // Declared `extern fn` hooks have already passed `audit_zero_syscalls` and hosted-symbol
+    // rejection; reserve a conservative 128-byte frame budget for each audited driver hook.
+    let stack_report = plan_embedded_stack_with_su_and_extern_budget(
+        module,
+        stack_cfg,
+        su_text.as_deref(),
+        Some(128),
+    )
+    .map_err(format_stack_plan_error)?;
 
     let mut header_text = String::with_capacity(EMBEDDED_C_HEADER.len() + 96);
     header_text.push_str(EMBEDDED_C_HEADER);

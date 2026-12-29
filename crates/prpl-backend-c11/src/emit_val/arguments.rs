@@ -128,15 +128,26 @@ pub(super) fn outer_self_push_item<'a>(name: &str, value: &'a PirExpr) -> Option
     let PirExpr::Var(base, prpl_check::Ty::List(elem)) = receiver.as_ref() else {
         return None;
     };
-    if !matches!(
-        elem.as_ref(),
-        prpl_check::Ty::Int | prpl_check::Ty::Float | prpl_check::Ty::Bool
-    ) {
-        return None;
-    }
     let [item] = args.as_slice() else {
         return None;
     };
+    let elem_is_scalar = matches!(
+        elem.as_ref(),
+        prpl_check::Ty::Int | prpl_check::Ty::Float | prpl_check::Ty::Bool
+    );
+    let item_is_scalar = matches!(
+        item,
+        PirExpr::Int(_)
+            | PirExpr::Float(_)
+            | PirExpr::Bool(_)
+            | PirExpr::Var(
+                _,
+                prpl_check::Ty::Int | prpl_check::Ty::Float | prpl_check::Ty::Bool
+            )
+    );
+    if !elem_is_scalar && !item_is_scalar {
+        return None;
+    }
     (method == "push" && base == name && !matches!(item, PirExpr::Spread(_))).then_some(item)
 }
 

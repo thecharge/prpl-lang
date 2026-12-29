@@ -287,7 +287,7 @@ pub(crate) const ISO_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "semver_satisfies",
         "iso.semver_satisfies(version: text, range: text): bool or ValidationError",
-        "Check whether a semantic version satisfies a range (^, ~, >=, <=, >, <, =, ||, space-AND).",
+        "Check whether a semantic version satisfies a range (^, ~, >=, <=, >, <, =, OR, space-AND).",
     ),
 ];
 

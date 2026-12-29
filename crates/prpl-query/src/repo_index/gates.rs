@@ -5,8 +5,9 @@ use crate::loop_leak::check_loop_memory_leaks;
 use crate::red_green::QueryDb;
 use crate::sqlite_store::SqliteHyperGraph;
 use prpl_constants::graph::{
-    EDGE_IDX_ENV_READ, EDGE_IDX_FN, EDGE_IDX_FORMAL, EDGE_IDX_STRIDE, MAX_CYCLOMATIC_COMPLEXITY,
-    MAX_FILE_LINES, MAX_FN_LINES, MAX_NESTING_DEPTH, OWNERSHIP_TOML_REL, STRIDE_TOML_REL,
+    EDGE_IDX_ENV_READ, EDGE_IDX_FILE, EDGE_IDX_FN, EDGE_IDX_FORMAL, EDGE_IDX_MUT_SITE,
+    EDGE_IDX_STRIDE, MAX_CYCLOMATIC_COMPLEXITY, MAX_FILE_LINES, MAX_FN_LINES, MAX_NESTING_DEPTH,
+    OWNERSHIP_TOML_REL, STRIDE_TOML_REL,
 };
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,7 +33,8 @@ pub fn run_quality_gates(
     check_production_loop_leaks(store, &vendor_paths, &mut violations)?;
     check_version_consistency(root, &mut violations);
 
-    let stats = store.stats().map_err(err_io)?;
+    let indexed_files = count_edge_kind(store, EDGE_IDX_FILE)?;
+    let mutable_sites = count_edge_kind(store, EDGE_IDX_MUT_SITE)?;
     let stride_controls = count_edge_kind(store, EDGE_IDX_STRIDE)?;
     let formal_artifacts = count_edge_kind(store, EDGE_IDX_FORMAL)?;
     if stride_controls == 0 {
@@ -55,8 +57,7 @@ pub fn run_quality_gates(
     let gate_status = if passed { "ok" } else { "error" };
     let input_digest = QueryDb::digest_bytes(
         format!(
-            "files:{}:muts:{}:stride:{}:formal:{}",
-            stats.indexed_files, stats.mutable_sites, stride_controls, formal_artifacts
+            "files:{indexed_files}:muts:{mutable_sites}:stride:{stride_controls}:formal:{formal_artifacts}"
         )
         .as_bytes(),
     );
@@ -65,16 +66,16 @@ pub fn run_quality_gates(
         &input_digest,
         compiler_digest,
         gate_status,
-        stats.indexed_files,
+        indexed_files,
         elapsed_ns,
     );
 
     Ok(QualityGateReport {
         passed,
-        files_checked: stats.indexed_files,
+        files_checked: indexed_files,
         stride_controls,
         formal_artifacts,
-        mutable_sites: stats.mutable_sites,
+        mutable_sites,
         violations,
         elapsed_ms: elapsed_ns / 1_000_000,
     })

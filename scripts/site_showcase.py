@@ -82,17 +82,21 @@ def render_intro() -> str:
           <span class="install-label">Install to <code>~/.local/bin/prpl</code> (Linux x86_64 · SHA-256 checked) · <a href="README.html#install-and-hello-world">Install guide</a> · <a href="guides/building-from-source.html">Build from source</a></span>
           <pre><code>{escape(cmds["posix_curl"])}</code></pre>
         </div>
-        <div class="hero-cross">
-          <span class="install-label">macOS &amp; Linux (Homebrew · <code>arm64/x64</code>) · <a href="{tag_url}" target="_blank" rel="noopener">All release binaries ↗</a></span>
-          <pre><code>{escape(cmds["homebrew"])}</code></pre>
-        </div>
-        <div class="hero-cross">
-          <span class="install-label">Windows (Scoop · <code>x64/arm64</code>)</span>
-          <pre><code>{escape(cmds["scoop"])}</code></pre>
-        </div>
-        <div class="hero-cross">
-          <span class="install-label">Windows (PowerShell SHA-256 installer · or Winget)</span>
-          <pre><code>{escape(cmds["windows_ps1"])}</code></pre>
+        <div class="hero-cross" role="group" aria-label="Cross-platform installers">
+          <input class="cross-radio" type="radio" name="cross-os" id="os-brew" checked>
+          <input class="cross-radio" type="radio" name="cross-os" id="os-scoop">
+          <input class="cross-radio" type="radio" name="cross-os" id="os-ps1">
+          <div class="cross-bar">
+            <span class="install-label">More platforms · <a href="{tag_url}" target="_blank" rel="noopener">All release binaries ↗</a></span>
+            <div class="cross-tabs">
+              <label class="cross-tab" for="os-brew">macOS / Brew</label>
+              <label class="cross-tab" for="os-scoop">Windows Scoop</label>
+              <label class="cross-tab" for="os-ps1">Windows PowerShell</label>
+            </div>
+          </div>
+          <div class="cross-pane cross-0"><pre><code>{escape(cmds["homebrew"])}</code></pre></div>
+          <div class="cross-pane cross-1"><pre><code>{escape(cmds["scoop"])}</code></pre></div>
+          <div class="cross-pane cross-2"><pre><code>{escape(cmds["windows_ps1"])}</code></pre></div>
         </div>
         <div class="hero-agent">
           <span class="install-label">Or tell your AI model to set up &amp; learn PRPL · <a href="setup.txt">setup.txt</a> · <a href="llms.txt">llms.txt</a> · <a href="skills/prpl-programming/SKILL.md">Agent Skills</a></span>

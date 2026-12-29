@@ -1,4 +1,4 @@
-"""Render the unified 15-suite interactive story stage, verified table, and attributions."""
+"""Render the unified 17-suite interactive story stage, verified table, prpl-lsd dossier, and attributions."""
 import json
 import math
 from site_alpha6_benchmarks import alpha6_story_suites, alpha6_summary_rows
@@ -35,8 +35,8 @@ def _story_suites(prpl_s, prpl_p, qdrant_s, qdrant_p, gateway, redis, etl, wasm)
             "why": "Contiguous arena-allocated SQ8 vector slabs eliminate allocator fragmentation and GC/heap overhead while keeping dot-product loops cache-resident.",
             "repro": "./benchmarks/run_gauntlet.sh --suite vector_db",
             "ideHref": "ide/index.html#project=vector_db",
-            "jsonHref": "#vector-comparison",
-            "source": "Source: prpl-rest-sq8-m64-ef512.json & qdrant-rest-sq8-m64-ef512.json",
+            "jsonHref": "benchmarks/candidate.json",
+            "source": "Source: benchmarks/candidate.json & benchmarks/reference.json",
             "bars": [
                 {"label": "PRPL · Peak RAM", "value": prpl_mib, "unit": "MiB", "decimals": 0, "focus": True},
                 {"label": "Qdrant · Peak RAM", "value": qdrant_mib, "unit": "MiB", "decimals": 0, "focus": False},
@@ -155,7 +155,8 @@ def gauntlet_table(root, reference):
     extra_rows = alpha6_summary_rows(root)
     return f"""
     <section class="bench-panel" id="gauntlet">
-      <h2>Choose a workload</h2>
+      <h2>Choose a workload (Suites 01–17)</h2>
+      <p>Select any tab below to inspect one same-host benchmark at a time. Each chart labels its exact unit and direction (<strong>Lower is better</strong> or <strong>Higher is better</strong>) and links directly to the raw JSON receipt and local reproduction command.</p>
       <div class="story-tabs" role="tablist" aria-label="Benchmark suites">
         <button type="button" class="story-tab ds-control" role="tab" aria-selected="true" data-suite="vector_db"><span class="story-tab-num">01</span> Vector DB</button>
         <button type="button" class="story-tab ds-control" role="tab" aria-selected="false" data-suite="gateway"><span class="story-tab-num">02</span> HTTP Gateway</button>
@@ -191,6 +192,7 @@ def gauntlet_table(root, reference):
         <div class="story-axis">
           <span id="story-axis-label">Peak RSS (MiB · lower is better) &amp; Parallel Throughput</span>
           <span class="story-legend" aria-label="Color legend">
+            <span class="legend-item" id="story-direction" style="font-weight:700;color:var(--c-ink);">Lower is better · Higher is better</span>
             <span class="legend-item"><span class="legend-swatch legend-swatch-focus"></span>PRPL (focus)</span>
             <span class="legend-item"><span class="legend-swatch legend-swatch-base"></span>Baseline / target</span>
           </span>
@@ -202,7 +204,7 @@ def gauntlet_table(root, reference):
             <p id="story-how" style="margin:0.35rem 0 0;"></p>
           </div>
           <div class="method-card">
-            <span class="eyebrow">Why PRPL wins</span>
+            <span class="eyebrow">Mechanism &amp; trade-offs</span>
             <p id="story-why" style="margin:0.35rem 0 0;"></p>
           </div>
           <div class="method-card">
@@ -213,15 +215,15 @@ def gauntlet_table(root, reference):
         <div class="story-foot">
           <div class="story-actions">
             <a class="btn-primary" id="story-ide-link" href="ide/index.html#project=vector_db">Try in Web IDE →</a>
-            <a class="btn-secondary" id="story-json-link" href="#vector-comparison">Inspect data</a>
+            <a class="btn-secondary" id="story-json-link" href="benchmarks/candidate.json">Raw JSON receipt</a>
             <button type="button" class="lab-replay-btn" id="lab-replay-btn">Replay</button>
           </div>
-          <span class="story-source" id="story-source">Source: prpl-rest-sq8-m64-ef512.json</span>
+          <span class="story-source" id="story-source">Source: benchmarks/candidate.json &amp; benchmarks/reference.json</span>
         </div>
       </div>
       <script id="gauntlet-story-data" type="application/json">{story_json}</script>
       <div class="table-scroll" tabindex="0">
-        <table><caption>All 15 verified suites (click any row to inspect in the interactive chart above)</caption>
+        <table><caption>All 17 verified suites (click any row to inspect in the interactive chart above)</caption>
         <thead><tr><th>Suite / Guide</th><th>Interactive focus</th><th>Measured result &amp; receipt</th></tr></thead>
         <tbody>
         <tr data-suite-row="vector_db"><td><a href="ide/index.html#project=vector_db">Vector search</a></td><td>Query coordinates</td>
@@ -237,11 +239,12 @@ def gauntlet_table(root, reference):
         {extra_rows}
         </tbody></table>
       </div>
-      <p>The browser IDE runs sandboxed exercises without sockets. Native C11 runs verify all 15 Alpha.8 suites across services, finance, mechanics, and TUI.</p>
-      <details class="bench-disclosure"><summary>Repeat all 15 unified benchmark suites</summary>
-      <p>Run the 5-suite gauntlet and the 10 Alpha.8 production monorepo suites from the repository root.</p>
+      <p>The browser IDE runs sandboxed exercises without sockets. Native C11/LLVM runs verify all 17 suites across services, CLI tools, finance, mechanics, and TUI.</p>
+      <details class="bench-disclosure"><summary>Repeat all 17 unified benchmark suites</summary>
+      <p>Run the 5-suite gauntlet, the production monorepo suites, and the 3-way <code>prpl-lsd</code> suite from the repository root.</p>
       <pre><code>./benchmarks/run_gauntlet.sh
-python3 benchmarks/run_all.py --suite=all</code></pre></details>
+python3 benchmarks/run_all.py --suite=all
+bash benchmarks/prpl_lsd/run.sh</code></pre></details>
       <div class="callout callout-accent" id="gauntlet-attributions">
         <span class="eyebrow">Independent Showcase &amp; Trademark Attributions</span>
         <ul>
@@ -251,5 +254,32 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
           <li><strong>W3C WASI:</strong> The WASM Edge workload targets WebAssembly and WASI. WebAssembly and WASI are trademarks of the World Wide Web Consortium (W3C).</li>
         </ul>
       </div>
+    </section>
+    """
+
+
+def prpl_lsd_dossier_html() -> str:
+    return """
+    <section class="bench-panel" id="prpl-lsd-benchmarks">
+      <p>Same-host Linux x86_64 3-way comparison (<code>kernel 6.17.0-1033-oem</code>, median of 9 runs after 2 warmups, zero subprocesses verified under empty <code>PATH=""</code>): <strong>PRPL <code>prpl-lsd</code></strong> vs <strong>Rust <code>lsd 1.2.0</code></strong> vs <strong>Blood <code>blsd 0.1.0</code></strong> vs GNU <code>/bin/ls</code>.</p>
+      <p style="font-size:0.88rem;color:var(--c-muted);">
+        <strong>Where PRPL wins:</strong> fastest on <code>1k --grid</code> (<strong>1.64 ms</strong> vs 1.87 ms <code>blsd</code>, 2.54 ms GNU <code>ls</code>, 9.07 ms Rust <code>lsd</code>), 4.7× faster than Rust <code>lsd</code> on <code>1k -1</code> (1.92 ms LLVM / 1.95 ms C11 vs 9.00 ms; tied with 1.90 ms <code>blsd</code>), 4.5× faster compile &amp; 3.8× smaller binary than Rust <code>lsd</code> (9.97 s / 922 KiB vs 44.54 s / 3.42 MiB), and lowest Peak RSS on 4 of 5 workloads (672 KiB on <code>1k -1</code>). <strong>Where competitors still lead:</strong> Blood <code>blsd</code> leads on <code>1k -la</code> (4.86 ms vs PRPL 15.44 ms; GNU <code>ls</code> 6.65 ms, Rust <code>lsd</code> 12.20 ms), <code>2k --tree</code> (2.33 ms vs PRPL 3.64 ms LLVM), <code>crates/ --tree</code> (1.43 ms vs 1.64 ms LLVM), and compile speed/size (2.81 s / 817 KiB).
+      </p>
+      <div class="table-scroll" tabindex="0">
+        <table>
+          <caption>Same-host Linux x86_64 3-way timings &amp; Peak RSS (Lower is better)</caption>
+          <thead>
+            <tr><th>Workload</th><th>PRPL C11</th><th>PRPL LLVM</th><th>Rust lsd 1.2.0</th><th>Blood blsd 0.1.0</th><th>GNU /bin/ls</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>1k -1</code> (piped)</td><td><strong>1.95 ms</strong> · 672 KiB</td><td><strong>1.92 ms</strong> · 2,780 KiB</td><td>9.00 ms · 4,452 KiB</td><td>1.90 ms · 2,608 KiB</td><td>2.38 ms · 3,096 KiB</td></tr>
+            <tr><td><code>1k -la</code> (piped)</td><td>15.44 ms · 6,440 KiB</td><td>15.53 ms · 8,832 KiB</td><td>12.20 ms · 5,464 KiB</td><td><strong>4.86 ms</strong> · 2,968 KiB</td><td>6.65 ms · 3,080 KiB</td></tr>
+            <tr><td><code>1k --grid -w 100</code></td><td><strong>1.64 ms</strong> · 1,056 KiB</td><td>2.22 ms · 2,872 KiB</td><td>9.07 ms · 4,428 KiB</td><td>1.87 ms · 2,516 KiB</td><td>2.54 ms · 3,044 KiB</td></tr>
+            <tr><td><code>2k --tree --depth 2</code></td><td>3.94 ms · 1,952 KiB</td><td>3.64 ms · 3,732 KiB</td><td>17.70 ms · 5,424 KiB</td><td><strong>2.33 ms</strong> · 2,548 KiB</td><td>2.56 ms · 2,532 KiB</td></tr>
+            <tr><td><code>crates/ --tree</code></td><td>1.95 ms · 800 KiB</td><td>1.64 ms · 2,684 KiB</td><td>2.65 ms · 4,020 KiB</td><td>1.43 ms · 2,392 KiB</td><td><strong>1.40 ms</strong> · 2,968 KiB</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><a class="btn-secondary" href="benchmarks/prpl_lsd_receipt.json">Inspect raw JSON receipt</a> · Reproduce locally with <code>bash benchmarks/prpl_lsd/run.sh</code>.</p>
     </section>
     """

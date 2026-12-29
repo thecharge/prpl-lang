@@ -9,6 +9,12 @@
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
+#ifndef EPOLLIN
+#define EPOLLIN POLLIN
+#endif
+#ifndef EPOLLOUT
+#define EPOLLOUT POLLOUT
+#endif
 
 #define PRPL_NET_SLOTS 128
 

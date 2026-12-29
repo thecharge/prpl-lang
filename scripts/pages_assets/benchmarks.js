@@ -2,6 +2,7 @@ import { renderKpis, renderBarCharts } from "./benchmark-summary.js";
 import { renderTimeline, renderTopologyAndWaterfall } from "./benchmark-trace.js";
 import { renderGrepBench } from "./benchmark-grep.js";
 import { renderLevenshteinBench } from "./benchmark-levenshtein.js";
+import { observeVisibility } from "./benchmark-chart.js";
 
 async function loadReport(filename, id) {
   const response = await fetch("./benchmarks/" + filename);
@@ -15,7 +16,19 @@ async function loadReport(filename, id) {
   return JSON.parse(raw.replace(/("(?:start|end)_time_unix_nano":\s*)(\d+)/g, '$1"$2"'));
 }
 
-async function init() {
+function pauseStreamAnimations() {
+  const levBtn = document.getElementById("lev-play");
+  if (levBtn && levBtn.textContent === "Pause") levBtn.click();
+  const tlBtn = document.getElementById("timeline-play");
+  if (tlBtn && tlBtn.textContent === "Pause") tlBtn.click();
+}
+
+let streamsLoaded = false;
+let streamsLoading = false;
+
+async function loadStreamsDossier() {
+  if (streamsLoaded || streamsLoading) return;
+  streamsLoading = true;
   const status = document.getElementById("bench-status");
   try {
     const report = await loadReport("benchmark_report.json", "chart-topology");
@@ -29,12 +42,14 @@ async function init() {
   } catch {
     const missing = "Scan evidence unavailable. Reload to try again.";
     if (status) status.textContent = missing;
-    document.getElementById("otel-meta-header").textContent = missing;
+    const meta = document.getElementById("otel-meta-header");
+    if (meta) meta.textContent = missing;
   }
   try {
     renderGrepBench(await loadReport("grep_report.json", "grep-otel-meta"));
   } catch {
-    document.getElementById("grep-otel-meta").textContent = "Grep evidence unavailable. Reload to try again.";
+    const grepMeta = document.getElementById("grep-otel-meta");
+    if (grepMeta) grepMeta.textContent = "Grep evidence unavailable. Reload to try again.";
   }
   try {
     const lr = await fetch("./benchmarks/levenshtein_report.json");
@@ -44,7 +59,25 @@ async function init() {
   } catch (_err) {
     /* optional levenshtein report */
   }
+  streamsLoaded = true;
+  streamsLoading = false;
 }
 
+function initLazyStreams() {
+  const dossier = document.getElementById("dossier-streams");
+  if (!dossier) {
+    const anchor = document.getElementById("bench-status");
+    observeVisibility(anchor, loadStreamsDossier, pauseStreamAnimations);
+    return;
+  }
+  if (dossier.open) loadStreamsDossier();
+  dossier.addEventListener("toggle", () => {
+    if (dossier.open) loadStreamsDossier();
+    else pauseStreamAnimations();
+  });
+  observeVisibility(dossier, () => {
+    if (dossier.open) loadStreamsDossier();
+  }, pauseStreamAnimations);
+}
 
-init();
+initLazyStreams();

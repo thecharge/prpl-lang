@@ -8,6 +8,7 @@ import {
   renderProblemsView,
   renderTabsView,
   resizePane,
+  updateStatusBar,
 } from "./layout.js";
 import { appendOutput, clearNode } from "./telemetry.js";
 import { loadMonaco, registerMonacoLspProviders } from "./monaco-lsp.js";
@@ -16,6 +17,7 @@ import { decodeShareHash, encodeShareProject, encodeShareSnippet } from "./share
 import { EDITOR_OPTIONS, defineSndvTheme, initMermaid } from "./theme.js";
 import {
   WasmLspClient,
+  cancelWorkerRequests,
   initPrplWasm,
   runInWorker,
   runPrplTool,
@@ -89,6 +91,14 @@ function setPill(id, text, cls) {
 }
 
 let astRequest = 0;
+let astTimer = null;
+function scheduleAstRefresh(immediate = false) {
+  clearTimeout(astTimer);
+  if (!$("#panel-ast").classList.contains("on")) return;
+  if (immediate) return refreshAst();
+  astTimer = setTimeout(refreshAst, 120);
+}
+
 async function refreshAst() {
   const request = ++astRequest;
   const model = state.editor?.getModel();
@@ -127,7 +137,7 @@ async function refreshAst() {
 function showPanel(name) {
   $$("#bottom .ptabs button").forEach((b) => b.classList.toggle("on", b.dataset.panel === name));
   $$("#bottom .panel").forEach((p) => p.classList.toggle("on", p.id === `panel-${name}`));
-  if (name === "ast") return refreshAst();
+  if (name === "ast") return scheduleAstRefresh(true);
 }
 
 function isTestSnippet(snippet) {
@@ -195,8 +205,10 @@ function renderProblems() {
   renderProblemsView(state, $, fileUri);
 }
 
+let outlineFrame = 0;
 function renderOutline() {
-  renderOutlineView(state, $, fileUri);
+  cancelAnimationFrame(outlineFrame);
+  outlineFrame = requestAnimationFrame(() => renderOutlineView(state, $, fileUri));
 }
 
 function renderFileTree() {
@@ -220,7 +232,7 @@ function ensureModel(name) {
     clearTimeout(timer);
     state.pendingChanges.delete(model);
     state.lsp.didChange(uriStr, model.getValue());
-    if (model === state.editor.getModel()) refreshAst();
+    if (model === state.editor.getModel()) scheduleAstRefresh();
     renderOutline();
   }
   model.onWillDispose(() => {
@@ -288,27 +300,36 @@ function openFile(name) {
   if (!state.openTabs.includes(name)) state.openTabs.push(name);
   configureRunTarget(name);
   state.activeFile = name;
+  const uriStr = fileUri(name);
+  const existed = state.models.has(uriStr);
   const model = ensureModel(name);
   state.editor.setModel(model);
-  refreshAst();
-  if (name.endsWith(".prpl") && state.lsp) {
-    state.lsp.didChange(fileUri(name), model.getValue());
+  scheduleAstRefresh();
+  if (existed && state.pendingChanges.has(model)) {
+    state.pendingChanges.get(model)();
   }
   renderFileTree();
   renderTabs();
   renderProblems();
   renderOutline();
+  updateStatusBar(state, $);
 }
 
 function renderProjectList() {
   const ul = $("#project-list");
   if (!ul) return;
+  const activeId = state.currentProject?.id || "";
+  if (ul.children.length === state.projects.length) {
+    for (const li of ul.children) li.className = li.dataset.projectId === activeId ? "on" : "";
+    return;
+  }
   clearNode(ul);
+  const frag = document.createDocumentFragment();
   for (const p of state.projects) {
     const li = document.createElement("li");
     const count = Object.keys(p.files || {}).length;
-    const isActive = state.currentProject && state.currentProject.id === p.id;
-    li.className = isActive ? "on" : "";
+    li.dataset.projectId = p.id;
+    li.className = activeId === p.id ? "on" : "";
     li.title = `${p.name} (${count} files)`;
     const label = document.createElement("span");
     label.className = "proj-name";
@@ -323,8 +344,9 @@ function renderProjectList() {
       if (sel) sel.value = p.id;
       loadProject(p.id);
     };
-    ul.appendChild(li);
+    frag.appendChild(li);
   }
+  ul.appendChild(frag);
 }
 
 function closeProjectModels() {
@@ -341,18 +363,21 @@ function closeProjectModels() {
 // Keep the entry file interactive while Monaco and the language server index
 // the remaining files. A new project always owns a new files object.
 function indexProjectFiles(files) {
-  const sources = Object.keys(files).filter(name => name.endsWith(".prpl"));
+  const sources = Object.keys(files).filter((name) => name.endsWith(".prpl") && name !== state.activeFile);
   let next = 0;
+  const schedule = typeof requestIdleCallback === "function"
+    ? (fn) => requestIdleCallback(fn, { timeout: 120 })
+    : (fn) => setTimeout(fn, 50);
   function step() {
     if (files !== state.files) return;
     const start = performance.now();
     while (next < sources.length) {
       ensureModel(sources[next++]);
-      if (performance.now() - start >= 8) break;
+      if (performance.now() - start >= 6) break;
     }
-    if (next < sources.length) setTimeout(step, 50);
+    if (next < sources.length) schedule(step);
   }
-  setTimeout(step, 50);
+  if (sources.length) schedule(step);
 }
 
 function confirmProjectDiscard(nextId, confirm) {
@@ -392,6 +417,8 @@ function loadProject(projId, { confirm = state.confirmProjectSwitch } = {}) {
   state.generatedFiles = new Set(draft?.generated);
   state.revision++;
   state.openTabs = [];
+  clearTimeout(astTimer);
+  cancelWorkerRequests("ast");
   closeProjectModels();
   $("#args").value = proj.default_args || "";
   $("#tier").value = "";
@@ -430,6 +457,8 @@ function openSharedProject(files, activeFile, explicitLevel) {
   state.generatedFiles = new Set();
   state.revision++;
   state.openTabs = [];
+  clearTimeout(astTimer);
+  cancelWorkerRequests("ast");
   closeProjectModels();
   configureProjectSpelling();
   const target = activeFile && activeFile in state.files ? activeFile : Object.keys(state.files)[0];
@@ -558,10 +587,12 @@ function bindProjectAndToolbarEvents() {
     if (mode === "native") setPill("#wasm-status", messages.nativeReady, "on");
     else if (mode === "jit") setPill("#wasm-status", messages.jitActive, "jit");
     else setPill("#wasm-status", messages.wasmReady, "on");
+    updateStatusBar(state, $);
   };
   $("#level").onchange = () => {
     if (state.lsp) state.lsp.setLevel(Number($("#level").value));
     renderProblems();
+    updateStatusBar(state, $);
   };
   $("#new-file").onclick = () => {
     const name = window.prompt(messages.newFilePrompt, "demo.prpl");

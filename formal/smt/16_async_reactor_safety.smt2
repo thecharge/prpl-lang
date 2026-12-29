@@ -1,17 +1,19 @@
 ; Proof 16: Cooperative Async Fiber Reactor Safety & RwLock Deadlock Freedom
 ; Inductive proof over the PRPL cooperative fiber reactor state machine:
 ;   Fiber lifecycle: FREE -> READY -> WAIT_FD / WAIT_TIMER -> READY -> DONE -> FREE
-; Properties proved inductively across all transitions:
+; Properties proved inductively across all 14 transitions:
+;   (0) Base case: initial empty reactor state satisfies `inv`.
 ;   (1) Bounded fiber count: 0 <= active <= 128, where
 ;       active = n_ready + n_wait_fd + n_wait_timer + n_done.
-;   (2) Zero leaked fibers on timeout/cancellation/destroy:
-;       - timeout/cancel moves a fiber to DONE; reap returns DONE -> FREE.
-;       - destroy reclaims all active fibers (active' = 0) and releases all rwlocks.
+;   (2) Strict fiber conservation & zero leaks:
+;       - internal state moves (`op in 1..7`) conserve `active' = active`.
+;       - `spawn` (`op = 0`) increments `active` by 1; `reap` (`op = 8`) decrements by 1.
+;       - `destroy` (`op = 13`) reclaims all active fibers (`active' = 0`) and releases all rwlocks.
 ;   (3) RwLock mutual exclusion and cooperative deadlock freedom:
 ;       - Mutual exclusion: not (writer and readers > 0).
 ;       - Non-blocking lock discipline: ONLY READY fibers may hold read/write locks
 ;         (readers <= n_ready and (writer => n_ready >= 1)), so parked/DONE/FREE
-;         fibers never hold a lock and a lock holder is always runnable.
+;         fibers never hold a lock and a lock holder is always runnable (release enabled).
 ;
 ; Expected result: unsat (negation of inductive invariant is unsatisfiable).
 
@@ -207,19 +209,26 @@
          (= writer_p false))
 ))
 
-; Assert negation of inductive preservation or zero-leak destroy/reap guarantees:
+(define-fun active_pre () Int (active n_ready n_wait_fd n_wait_timer n_done))
+(define-fun active_post () Int (active n_ready_p n_wait_fd_p n_wait_timer_p n_done_p))
+
+; Assert negation of base case, inductive preservation, conservation, or progress:
 (assert (or
-    ; Main inductive invariant violated in post-state
+    ; (0) Base case fails
+    (not (inv 0 0 0 0 0 false))
+    ; (1) Main inductive invariant violated in post-state
     (not (inv n_ready_p n_wait_fd_p n_wait_timer_p n_done_p readers_p writer_p))
-    ; Destroy leaked any active fiber or lock
-    (and (= op 13)
-         (or (not (= (active n_ready_p n_wait_fd_p n_wait_timer_p n_done_p) 0))
-             (not (= readers_p 0))
-             writer_p))
-    ; Reap failed to decrease active fiber count
-    (and (= op 8)
-         (not (= (active n_ready_p n_wait_fd_p n_wait_timer_p n_done_p)
-                 (- (active n_ready n_wait_fd n_wait_timer n_done) 1))))
+    ; (2a) Spawn failed to increment active count by exactly 1
+    (and (= op 0) (not (= active_post (+ active_pre 1))))
+    ; (2b) Internal fiber/lock transitions failed to conserve active count
+    (and (or (and (>= op 1) (<= op 7)) (and (>= op 9) (<= op 12)))
+         (not (= active_post active_pre)))
+    ; (2c) Reap failed to decrease active fiber count by exactly 1
+    (and (= op 8) (not (= active_post (- active_pre 1))))
+    ; (2d) Destroy leaked any active fiber or lock
+    (and (= op 13) (or (not (= active_post 0)) (not (= readers_p 0)) writer_p))
+    ; (3) Lock held in post-state with zero runnable READY fibers (cooperative deadlock)
+    (and (or (> readers_p 0) writer_p) (= n_ready_p 0))
 ))
 
 (check-sat)

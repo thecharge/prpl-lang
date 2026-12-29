@@ -299,15 +299,26 @@ impl SqliteHyperGraph {
             |entry, cnt| entry.files += cnt,
         )?;
         self.accumulate_lang_counts(
-            "SELECT CAST(n_lang.key AS TEXT), COUNT(*)
-             FROM incidence i0
-             JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0 AND n0.key = X'6964783a666e'
-             JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
-             JOIN incidence if0 ON if0.node_id = i1.node_id AND if0.position = 1
-             JOIN incidence ifk ON ifk.edge_id = if0.edge_id AND ifk.position = 0
-             JOIN nodes nfk ON nfk.id = ifk.node_id AND nfk.key = X'6964783a66696c65'
-             JOIN incidence ifl ON ifl.edge_id = if0.edge_id AND ifl.position = 2
-             JOIN nodes n_lang ON n_lang.id = ifl.node_id
+            "WITH file_langs(file_nid, lang_nid) AS MATERIALIZED (
+                 SELECT i1.node_id, i2.node_id
+                 FROM nodes n0
+                 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+                 CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+                 CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+                 WHERE n0.key = X'6964783a66696c65'
+             ),
+             fn_counts(file_nid, cnt) AS MATERIALIZED (
+                 SELECT i1.node_id, COUNT(*)
+                 FROM nodes n0
+                 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+                 CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+                 WHERE n0.key = X'6964783a666e'
+                 GROUP BY i1.node_id
+             )
+             SELECT CAST(n_lang.key AS TEXT), SUM(fc.cnt)
+             FROM fn_counts fc
+             JOIN file_langs fl ON fl.file_nid = fc.file_nid
+             JOIN nodes n_lang ON n_lang.id = fl.lang_nid
              GROUP BY n_lang.key",
             &mut cov,
             |entry, cnt| entry.functions += cnt,

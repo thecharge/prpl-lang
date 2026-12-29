@@ -98,3 +98,69 @@ fn loop_leak_indexer_exercises_all_ast_forms() {
     assert!(!violations.is_empty());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn sqlite_covering_index_and_range_delete_preserve_sibling_vectors() {
+    let dir = std::env::temp_dir().join(format!("prpl-perf-plan-{}", uuid_v7()));
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/a.rs"), "pub fn alpha() -> i32 { 1 }\n").unwrap();
+    fs::write(dir.join("src/a_other.rs"), "pub fn beta() -> i32 { 2 }\n").unwrap();
+
+    let mut store = SqliteHyperGraph::open(&dir.join("graph.sqlite")).unwrap();
+    let idx = index_repo(&mut store, &dir).unwrap();
+    assert_eq!(idx.parser_coverage.get("rust").map(|c| c.files), Some(2));
+    assert_eq!(
+        idx.parser_coverage.get("rust").map(|c| c.functions),
+        Some(2)
+    );
+
+    let has_pos_idx: i64 = store
+        .conn()
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='incidence_by_node_pos'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        has_pos_idx, 1,
+        "covering index incidence_by_node_pos must exist"
+    );
+
+    // Verify BLOB range-scan delete removes only src/a.rs vectors and preserves src/a_other.rs.
+    let before_other: i64 = store
+        .conn()
+        .query_row(
+            "SELECT COUNT(*) FROM node_vectors nv JOIN nodes n ON n.id = nv.node_id \
+             WHERE CAST(n.key AS TEXT) LIKE 'fn:src/a_other.rs::%'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    store.delete_static_file_edges("file:src/a.rs").unwrap();
+    let after_a: i64 = store
+        .conn()
+        .query_row(
+            "SELECT COUNT(*) FROM node_vectors nv JOIN nodes n ON n.id = nv.node_id \
+             WHERE CAST(n.key AS TEXT) LIKE 'fn:src/a.rs::%'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let after_other: i64 = store
+        .conn()
+        .query_row(
+            "SELECT COUNT(*) FROM node_vectors nv JOIN nodes n ON n.id = nv.node_id \
+             WHERE CAST(n.key AS TEXT) LIKE 'fn:src/a_other.rs::%'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(after_a, 0, "deleted file vectors must be removed");
+    assert_eq!(
+        after_other, before_other,
+        "sibling file vectors must survive range delete"
+    );
+
+    fs::remove_dir_all(dir).unwrap();
+}

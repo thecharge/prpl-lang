@@ -91,6 +91,7 @@
 <li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
@@ -115,6 +116,7 @@
 <li><a href="guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
 <li><a href="guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
 <li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
 <li><a href="guides/turing-completeness.html">Turing-Completeness Gate</a></li>
@@ -161,17 +163,21 @@
           <span class="install-label">Install to <code>~/.local/bin/prpl</code> (Linux x86_64 · SHA-256 checked) · <a href="README.html#install-and-hello-world">Install guide</a> · <a href="guides/building-from-source.html">Build from source</a></span>
           <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.8/install.sh | bash</code></pre>
         </div>
-        <div class="hero-cross">
-          <span class="install-label">macOS &amp; Linux (Homebrew · <code>arm64/x64</code>) · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">All release binaries ↗</a></span>
-          <pre><code>brew tap thecharge/prpl-lang https://github.com/thecharge/prpl-lang.git &amp;&amp; brew install thecharge/prpl-lang/prpl</code></pre>
-        </div>
-        <div class="hero-cross">
-          <span class="install-label">Windows (Scoop · <code>x64/arm64</code>)</span>
-          <pre><code>scoop bucket add prpl https://github.com/thecharge/prpl-lang &amp;&amp; scoop install prpl/prpl</code></pre>
-        </div>
-        <div class="hero-cross">
-          <span class="install-label">Windows (PowerShell SHA-256 installer · or Winget)</span>
-          <pre><code>irm https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.8/install.ps1 | iex</code></pre>
+        <div class="hero-cross" role="group" aria-label="Cross-platform installers">
+          <input class="cross-radio" type="radio" name="cross-os" id="os-brew" checked>
+          <input class="cross-radio" type="radio" name="cross-os" id="os-scoop">
+          <input class="cross-radio" type="radio" name="cross-os" id="os-ps1">
+          <div class="cross-bar">
+            <span class="install-label">More platforms · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">All release binaries ↗</a></span>
+            <div class="cross-tabs">
+              <label class="cross-tab" for="os-brew">macOS / Brew</label>
+              <label class="cross-tab" for="os-scoop">Windows Scoop</label>
+              <label class="cross-tab" for="os-ps1">Windows PowerShell</label>
+            </div>
+          </div>
+          <div class="cross-pane cross-0"><pre><code>brew tap thecharge/prpl-lang https://github.com/thecharge/prpl-lang.git &amp;&amp; brew install thecharge/prpl-lang/prpl</code></pre></div>
+          <div class="cross-pane cross-1"><pre><code>scoop bucket add prpl https://github.com/thecharge/prpl-lang &amp;&amp; scoop install prpl/prpl</code></pre></div>
+          <div class="cross-pane cross-2"><pre><code>irm https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.8/install.ps1 | iex</code></pre></div>
         </div>
         <div class="hero-agent">
           <span class="install-label">Or tell your AI model to set up &amp; learn PRPL · <a href="setup.txt">setup.txt</a> · <a href="llms.txt">llms.txt</a> · <a href="skills/prpl-programming/SKILL.md">Agent Skills</a></span>

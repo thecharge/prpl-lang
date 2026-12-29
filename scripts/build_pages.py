@@ -52,7 +52,7 @@ from site_demos import build_demos_html
 from site_opentui_rune import build_opentui_rune_html
 from site_pulse import build_pulse_html
 from site_showcase import render_intro, render_setup_txt
-from gauntlet_lab import gauntlet_table
+from gauntlet_lab import gauntlet_table, prpl_lsd_dossier_html
 from router_lab import router_table
 from vector_evidence import engine_rows, reviewed_comparison
 from vector_reports import validate_soak
@@ -99,13 +99,13 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <div class="lab-hero-copy">
         <span class="lab-hero-eyebrow"><span class="lab-hero-dot"></span>Verified Benchmarks · Golden-Hash Checked</span>
         <h1>Performance Lab</h1>
-        <p class="lab-hero-lead">Explore 15 PRPL workloads and compare 7 languages on 6 shared tasks. Open the raw results to check the measurements.</p>
+        <p class="lab-hero-lead">Explore 17 same-host PRPL workloads and compare 7 languages on 6 shared tasks. Every chart reports exact units, methodology, wins, and competitor leads—with direct links to raw JSON receipts.</p>
       </div>
       """ + lang_bench_results.kpi_strip(ROOT) + """
     </header>
     <nav class="lab-links" aria-label="Performance Lab sections">
       <a href="#vector-comparison">Vector 100K</a>
-      <a href="#gauntlet">15 Workloads</a>
+      <a href="#gauntlet">17 Workloads</a>
       <a href="#language-comparison">360° Languages</a>
       <a href="guides/incremental-native-builds.html#hypergraph">Source hypergraph</a>
       <a href="#deep-dives">Evidence Workbench</a>
@@ -118,15 +118,19 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <div class="lb-head">
         <div>
           <h2>Unified Evidence Workbench</h2>
-          <p>Filter by category or expand any dossier to inspect live replays, OTel waterfalls, and reproducible receipts.</p>
+          <p>Each collapsed dossier loads on demand to keep this page responsive. Expand any dossier to inspect same-host hardware limits, methodology, OTel spans, and raw JSON receipts—including both where PRPL leads (memory bounds, startup, binary size, vector RAM, <code>prpl-lsd --grid</code>) and where competitors still lead (<code>Blood blsd</code> on <code>prpl-lsd -la</code> &amp; <code>2k --tree</code>, <code>ripgrep</code> on W3 regex alternation, <code>jq</code> query breadth).</p>
         </div>
         <div class="lab-filter-bar" role="group" aria-label="Filter evidence dossiers">
-          <button type="button" class="ds-control lab-filter-btn" data-filter="all" aria-pressed="true">All (11)</button>
+          <button type="button" class="ds-control lab-filter-btn" data-filter="all" aria-pressed="true">All (12)</button>
           <button type="button" class="ds-control lab-filter-btn" data-filter="web" aria-pressed="false">Vector &amp; Web</button>
           <button type="button" class="ds-control lab-filter-btn" data-filter="streams" aria-pressed="false">Streams &amp; Data</button>
           <button type="button" class="ds-control lab-filter-btn" data-filter="systems" aria-pressed="false">Math, TUI &amp; MCU</button>
         </div>
       </div>
+      <details class="bench-disclosure" id="dossier-prpl-lsd" data-cat="systems">
+        <summary>17 · prpl-lsd 3-Way Benchmarks (PRPL vs Rust lsd 1.2.0 &amp; Blood blsd 0.1.0)</summary>
+        """ + prpl_lsd_dossier_html() + """
+      </details>
       <details class="bench-disclosure" id="dossier-taskfile" data-cat="systems">
         <summary>00 · Pure-PRPL Taskfile v3 Runner (prpl-task vs go-task v3.42.1)</summary>
         """ + taskfile_results.section(ROOT) + """
@@ -356,7 +360,7 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
     </section>
     """
     toc = [
-        (2, "16 Interactive Workloads", "gauntlet"),
+        (2, "17 Interactive Workloads", "gauntlet"),
         (2, "7-Language 360° Comparison", "language-comparison"),
         (2, "Unified Evidence Workbench", "deep-dives"),
     ]

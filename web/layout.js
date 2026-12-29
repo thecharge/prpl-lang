@@ -83,6 +83,29 @@ export function lessonLink($) {
   back.classList.add("return");
 }
 
+export function updateStatusBar(state, $) {
+  const engineEl = $("#status-engine");
+  const levelEl = $("#status-level");
+  const fileEl = $("#status-file");
+  const mode = $("#engine")?.value || "vm";
+  if (engineEl) {
+    engineEl.textContent =
+      mode === "jit"
+        ? messages.statusEngineJit
+        : mode === "native"
+          ? messages.statusEngineNative
+          : messages.statusEngineVm;
+    engineEl.className = `status-item ${mode}`;
+  }
+  if (levelEl) {
+    levelEl.textContent = messages.statusLevel($("#level")?.value || 2);
+  }
+  if (fileEl) {
+    fileEl.textContent = state.activeFile || "";
+    fileEl.title = state.activeFile || "";
+  }
+}
+
 export function renderProblemsView(state, $, fileUri) {
   const ul = $("#problems");
   clearNode(ul);
@@ -96,6 +119,7 @@ export function renderProblemsView(state, $, fileUri) {
     ul.appendChild(li);
     return;
   }
+  const frag = document.createDocumentFragment();
   for (const d of diags) {
     const li = document.createElement("li");
     const line = (d.range?.start?.line ?? 0) + 1;
@@ -112,8 +136,9 @@ export function renderProblemsView(state, $, fileUri) {
       else state.editor.setPosition({ lineNumber: line, column: 1 });
       state.editor.focus();
     };
-    ul.appendChild(li);
+    frag.appendChild(li);
   }
+  ul.appendChild(frag);
 }
 
 export function renderOutlineView(state, $, fileUri) {
@@ -124,6 +149,7 @@ export function renderOutlineView(state, $, fileUri) {
     state.lsp.request("textDocument/documentSymbol", {
       textDocument: { uri: fileUri(state.activeFile) },
     }) || [];
+  const frag = document.createDocumentFragment();
   for (const s of syms) {
     const li = document.createElement("li");
     const line = ((s.location ? s.location.range : s.range)?.start?.line ?? 0) + 1;
@@ -137,13 +163,15 @@ export function renderOutlineView(state, $, fileUri) {
       state.editor.setPosition({ lineNumber: line, column: 1 });
       state.editor.focus();
     };
-    ul.appendChild(li);
+    frag.appendChild(li);
   }
+  ul.appendChild(frag);
 }
 
 export function renderFileTreeView(state, $, selectFile) {
   const ul = $("#files");
   clearNode(ul);
+  const frag = document.createDocumentFragment();
   for (const name of Object.keys(state.files).sort()) {
     const li = document.createElement("li");
     li.className = name === state.activeFile ? "file on" : "file";
@@ -163,13 +191,15 @@ export function renderFileTreeView(state, $, selectFile) {
         selectFile(name);
       }
     };
-    ul.appendChild(li);
+    frag.appendChild(li);
   }
+  ul.appendChild(frag);
 }
 
 export function renderTabsView(state, $, openFile, renderTabs) {
   const bar = $("#tabs");
   clearNode(bar);
+  const frag = document.createDocumentFragment();
   for (const name of state.openTabs) {
     const div = document.createElement("div");
     div.className = name === state.activeFile ? "tab on" : "tab";
@@ -190,6 +220,7 @@ export function renderTabsView(state, $, openFile, renderTabs) {
       div.appendChild(closeBtn);
     }
     div.onclick = () => openFile(name);
-    bar.appendChild(div);
+    frag.appendChild(div);
   }
+  bar.appendChild(frag);
 }

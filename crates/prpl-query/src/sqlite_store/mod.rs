@@ -26,6 +26,8 @@ const SCHEMA_SQL: &str = "
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 PRAGMA temp_store = MEMORY;
+PRAGMA cache_size = -65536;
+PRAGMA mmap_size = 268435456;
 CREATE TABLE IF NOT EXISTS nodes (
     id  TEXT PRIMARY KEY,
     key BLOB UNIQUE NOT NULL
@@ -43,6 +45,8 @@ CREATE TABLE IF NOT EXISTS incidence (
 );
 CREATE INDEX IF NOT EXISTS incidence_by_node
     ON incidence(node_id, edge_id);
+CREATE INDEX IF NOT EXISTS incidence_by_node_pos
+    ON incidence(node_id, position, edge_id);
 CREATE TABLE IF NOT EXISTS node_vectors (
     node_id      TEXT NOT NULL,
     vec_kind     TEXT NOT NULL,

@@ -707,7 +707,7 @@ static prpl_val_t pv_jp_owned_text(char *s) {
     if (!s) {
         return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
     }
-    prpl_val_t v = pv_text_copy_n(s, strlen(s));
+    prpl_val_t v = pv_text_copy_n((const uint8_t *)s, strlen(s));
     free(s);
     return v;
 }
@@ -718,7 +718,7 @@ static prpl_val_t pv_jp_paseto_rec(const char *hdr, const char *tok, uint8_t *ms
     (void)prpl_paseto_split(tok, hdr, &body, &blen, &ftr, &flen);
     prpl_val_t rec = pv_rec_new();
     pv_rec_set_mut(rec.as.rec, "message", pv_text_copy_n(msg, mlen));
-    pv_rec_set_mut(rec.as.rec, "footer", pv_text_copy_n(ftr ? (const char *)ftr : "", flen));
+    pv_rec_set_mut(rec.as.rec, "footer", pv_text_copy_n(ftr ? ftr : (const uint8_t *)"", flen));
     free(body);
     free(ftr);
     free(msg);

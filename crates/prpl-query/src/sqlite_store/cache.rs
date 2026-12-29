@@ -41,12 +41,19 @@ impl SqliteHyperGraph {
         };
         delete_edge_batch(&tx, &edge_ids)?;
         if let Some(rel) = file_key.strip_prefix("file:") {
-            let fn_prefix = format!("fn:{rel}::%");
-            let mut_prefix = format!("mut:{rel}::%");
+            let fn_lo = format!("fn:{rel}::");
+            let fn_hi = format!("fn:{rel}:;");
+            let mut_lo = format!("mut:{rel}::");
+            let mut_hi = format!("mut:{rel}:;");
             tx.execute(
                 "DELETE FROM node_vectors WHERE node_id IN \
-                 (SELECT id FROM nodes WHERE CAST(key AS TEXT) LIKE ?1 OR CAST(key AS TEXT) LIKE ?2)",
-                params![fn_prefix, mut_prefix],
+                 (SELECT id FROM nodes WHERE (key >= ?1 AND key < ?2) OR (key >= ?3 AND key < ?4))",
+                params![
+                    fn_lo.as_bytes(),
+                    fn_hi.as_bytes(),
+                    mut_lo.as_bytes(),
+                    mut_hi.as_bytes()
+                ],
             )?;
         }
         tx.commit()?;

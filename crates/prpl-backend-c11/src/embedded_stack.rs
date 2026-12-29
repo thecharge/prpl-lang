@@ -133,6 +133,7 @@ fn chain_bytes(
     frames: &BTreeMap<String, usize>,
     edges: &BTreeMap<String, BTreeSet<String>>,
     externs: &BTreeSet<String>,
+    extern_frame_bytes: Option<usize>,
     visiting: &mut BTreeSet<String>,
     memo: &mut BTreeMap<String, usize>,
 ) -> Result<usize, StackPlanError> {
@@ -140,7 +141,7 @@ fn chain_bytes(
         return Ok(cached);
     }
     if externs.contains(name) {
-        return Err(StackPlanError::UnknownExternal(name.to_owned()));
+        return extern_frame_bytes.ok_or_else(|| StackPlanError::UnknownExternal(name.to_owned()));
     }
     if !visiting.insert(name.to_owned()) {
         return Err(StackPlanError::Recursion(name.to_owned()));
@@ -150,7 +151,15 @@ fn chain_bytes(
     if let Some(callees) = edges.get(name) {
         for callee in callees {
             if frames.contains_key(callee) || externs.contains(callee) {
-                let child = chain_bytes(callee, frames, edges, externs, visiting, memo)?;
+                let child = chain_bytes(
+                    callee,
+                    frames,
+                    edges,
+                    externs,
+                    extern_frame_bytes,
+                    visiting,
+                    memo,
+                )?;
                 max_child = max_child.max(child);
             }
         }
@@ -218,6 +227,17 @@ pub fn plan_embedded_stack_with_su(
     config: StackPlanConfig,
     su_text: Option<&str>,
 ) -> Result<StackPlanReport, StackPlanError> {
+    plan_embedded_stack_with_su_and_extern_budget(module, config, su_text, None)
+}
+
+/// Like [`plan_embedded_stack_with_su`], with an optional conservative per-call frame budget
+/// (in bytes) for audited board driver `extern fn` hooks that already passed zero-syscall audit.
+pub fn plan_embedded_stack_with_su_and_extern_budget(
+    module: &PirModule,
+    config: StackPlanConfig,
+    su_text: Option<&str>,
+    extern_frame_bytes: Option<usize>,
+) -> Result<StackPlanReport, StackPlanError> {
     let su_frames = match su_text {
         Some(text) => parse_stack_usage_su(text)?,
         None => BTreeMap::new(),
@@ -231,6 +251,7 @@ pub fn plan_embedded_stack_with_su(
     let mut fn_frames = BTreeMap::new();
     let mut edges = BTreeMap::new();
     let align = stack_align(config.arch);
+    let aligned_extern = extern_frame_bytes.map(|b| align_up(b, align));
     for f in &module.functions {
         let (static_frame, callees) = scan_function(f, config.arch);
         let measured = lookup_su_frame(&su_frames, &f.name).map_or(0, |b| align_up(b, align));
@@ -246,6 +267,7 @@ pub fn plan_embedded_stack_with_su(
             &fn_frames,
             &edges,
             &externs,
+            aligned_extern,
             &mut visiting,
             &mut memo,
         )?;

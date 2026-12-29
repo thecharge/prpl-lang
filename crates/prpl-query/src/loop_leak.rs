@@ -529,7 +529,7 @@ fn is_outer_mutating_method(dotted: &str, managed: &BTreeSet<String>) -> bool {
 
 const LOOP_LEAK_CTE_SQL: &str = "
 WITH RECURSIVE
-kind_nodes AS (
+kind_nodes AS MATERIALIZED (
     SELECT
         (SELECT id FROM nodes WHERE key = ?1) AS k_rewind,
         (SELECT id FROM nodes WHERE key = ?2) AS k_non_rewind,
@@ -538,15 +538,15 @@ kind_nodes AS (
         (SELECT id FROM nodes WHERE key = ?5) AS k_fn_alloc,
         (SELECT id FROM nodes WHERE key = ?6) AS k_loop
 ),
-non_rewinding_loops(file_nid, fn_nid, loop_nid, reason_nid) AS (
+non_rewinding_loops(file_nid, fn_nid, loop_nid, reason_nid) AS MATERIALIZED (
     SELECT i1.node_id, i2.node_id, i3.node_id, i5.node_id
     FROM kind_nodes kn
-    JOIN incidence i0 ON i0.node_id = kn.k_rewind AND i0.position = 0
-    JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4 AND i4.node_id = kn.k_non_rewind
-    JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
-    JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
-    JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3
-    JOIN incidence i5 ON i5.edge_id = i0.edge_id AND i5.position = 5
+    CROSS JOIN incidence i0 ON i0.node_id = kn.k_rewind AND i0.position = 0
+    CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4 AND i4.node_id = kn.k_non_rewind
+    CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+    CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+    CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3
+    CROSS JOIN incidence i5 ON i5.edge_id = i0.edge_id AND i5.position = 5
 ),
 loop_seeds(loop_nid, target_nid) AS (
     SELECT loop_nid, loop_nid FROM non_rewinding_loops
@@ -554,9 +554,9 @@ loop_seeds(loop_nid, target_nid) AS (
     SELECT nrl.loop_nid, i4.node_id
     FROM non_rewinding_loops nrl
     CROSS JOIN kind_nodes kn
-    JOIN incidence i3 ON i3.node_id = nrl.loop_nid AND i3.position = 3
-    JOIN incidence i0 ON i0.edge_id = i3.edge_id AND i0.position = 0 AND i0.node_id = kn.k_call_loop
-    JOIN incidence i4 ON i4.edge_id = i3.edge_id AND i4.position = 4
+    CROSS JOIN incidence i3 ON i3.node_id = nrl.loop_nid AND i3.position = 3
+    CROSS JOIN incidence i0 ON i0.edge_id = i3.edge_id AND i0.position = 0 AND i0.node_id = kn.k_call_loop
+    CROSS JOIN incidence i4 ON i4.edge_id = i3.edge_id AND i4.position = 4
 ),
 loop_reach(loop_nid, target_nid) AS (
     SELECT loop_nid, target_nid FROM loop_seeds
@@ -564,9 +564,9 @@ loop_reach(loop_nid, target_nid) AS (
     SELECT lr.loop_nid, i3.node_id
     FROM loop_reach lr
     CROSS JOIN kind_nodes kn
-    JOIN incidence i2 ON i2.node_id = lr.target_nid AND i2.position = 2
-    JOIN incidence i0 ON i0.edge_id = i2.edge_id AND i0.position = 0 AND i0.node_id = kn.k_fn_call
-    JOIN incidence i3 ON i3.edge_id = i2.edge_id AND i3.position = 3
+    CROSS JOIN incidence i2 ON i2.node_id = lr.target_nid AND i2.position = 2
+    CROSS JOIN incidence i0 ON i0.edge_id = i2.edge_id AND i0.position = 0 AND i0.node_id = kn.k_fn_call
+    CROSS JOIN incidence i3 ON i3.edge_id = i2.edge_id AND i3.position = 3
 )
 SELECT DISTINCT
     CAST(n_file.key AS TEXT),
@@ -576,23 +576,23 @@ SELECT DISTINCT
     CAST(n_reason.key AS TEXT),
     CAST(n_alloc_owner.key AS TEXT),
     CAST(n_alloc_kind.key AS TEXT)
-FROM non_rewinding_loops nrl
+FROM loop_reach lr
 CROSS JOIN kind_nodes kn
-JOIN loop_reach lr     ON lr.loop_nid = nrl.loop_nid
-JOIN incidence ia2     ON ia2.node_id = lr.target_nid AND ia2.position = 2
-JOIN incidence ia0     ON ia0.edge_id = ia2.edge_id AND ia0.position = 0 AND ia0.node_id = kn.k_fn_alloc
-JOIN incidence ia3     ON ia3.edge_id = ia2.edge_id AND ia3.position = 3
-JOIN incidence il3     ON il3.node_id = nrl.loop_nid AND il3.position = 3
-JOIN incidence il0     ON il0.edge_id = il3.edge_id AND il0.position = 0 AND il0.node_id = kn.k_loop
-JOIN incidence il4     ON il4.edge_id = il3.edge_id AND il4.position = 4
-JOIN incidence il5     ON il5.edge_id = il3.edge_id AND il5.position = 5
-JOIN nodes n_file        ON n_file.id = nrl.file_nid
-JOIN nodes n_fn          ON n_fn.id = nrl.fn_nid
-JOIN nodes n_kind        ON n_kind.id = il4.node_id
-JOIN nodes n_line        ON n_line.id = il5.node_id
-JOIN nodes n_reason      ON n_reason.id = nrl.reason_nid
-JOIN nodes n_alloc_owner ON n_alloc_owner.id = lr.target_nid
-JOIN nodes n_alloc_kind  ON n_alloc_kind.id = ia3.node_id
+CROSS JOIN incidence ia2 ON ia2.node_id = lr.target_nid AND ia2.position = 2
+CROSS JOIN incidence ia0 ON ia0.edge_id = ia2.edge_id AND ia0.position = 0 AND ia0.node_id = kn.k_fn_alloc
+CROSS JOIN incidence ia3 ON ia3.edge_id = ia2.edge_id AND ia3.position = 3
+JOIN non_rewinding_loops nrl ON nrl.loop_nid = lr.loop_nid
+CROSS JOIN incidence il3 ON il3.node_id = nrl.loop_nid AND il3.position = 3
+CROSS JOIN incidence il0 ON il0.edge_id = il3.edge_id AND il0.position = 0 AND il0.node_id = kn.k_loop
+CROSS JOIN incidence il4 ON il4.edge_id = il3.edge_id AND il4.position = 4
+CROSS JOIN incidence il5 ON il5.edge_id = il3.edge_id AND il5.position = 5
+CROSS JOIN nodes n_file        ON n_file.id = nrl.file_nid
+CROSS JOIN nodes n_fn          ON n_fn.id = nrl.fn_nid
+CROSS JOIN nodes n_kind        ON n_kind.id = il4.node_id
+CROSS JOIN nodes n_line        ON n_line.id = il5.node_id
+CROSS JOIN nodes n_reason      ON n_reason.id = nrl.reason_nid
+CROSS JOIN nodes n_alloc_owner ON n_alloc_owner.id = lr.target_nid
+CROSS JOIN nodes n_alloc_kind  ON n_alloc_kind.id = ia3.node_id
 ORDER BY 1, 2, 4, 6, 7";
 
 /// Run the recursive `SQLite` CTE detecting non-rewinding loops that transitively allocate.

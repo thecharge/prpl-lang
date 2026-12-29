@@ -1151,10 +1151,9 @@ main img, main canvas, main svg { max-width: 100%; }
   border-bottom: 1px solid var(--c-line);
 }
 .poster-code-wrap {
-  flex: 1;
+  flex: 1 1 0;
   padding: .85rem .95rem;
-  min-height: clamp(22rem, 52vh, 34rem);
-  max-height: 38rem;
+  min-height: 22rem;
   overflow: auto;
   background: var(--c-paper);
 }
@@ -1323,6 +1322,32 @@ main img, main canvas, main svg { max-width: 100%; }
 
 /* Copy-to-clipboard controls for all code blocks */
 .hero-cross, .hero-agent { margin-top: 0.85rem; }
+.cross-radio { position: absolute; opacity: 0; pointer-events: none; }
+.cross-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; }
+.cross-bar .install-label { margin-bottom: 0; }
+.cross-tabs { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
+.cross-tab {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.5rem;
+  border-radius: 5px;
+  border: 1px solid currentColor;
+  opacity: 0.75;
+}
+#os-brew:checked ~ .cross-bar label[for="os-brew"],
+#os-scoop:checked ~ .cross-bar label[for="os-scoop"],
+#os-ps1:checked ~ .cross-bar label[for="os-ps1"] {
+  background: var(--c-bg);
+  color: var(--c-accent);
+  border-color: var(--c-bg);
+  opacity: 1;
+}
+.cross-pane { display: none; }
+#os-brew:checked ~ .cross-0,
+#os-scoop:checked ~ .cross-1,
+#os-ps1:checked ~ .cross-2 { display: block; }
 .hero-cross pre, .hero-agent pre {
   margin: 0.35rem 0 0;
   padding: 0.65rem 0.9rem;
