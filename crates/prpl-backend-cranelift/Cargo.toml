@@ -21,6 +21,7 @@ prpl-syntax = { workspace = true }
 prpl-vm = { workspace = true }
 
 [dev-dependencies]
+prpl-backend-c11 = { workspace = true }
 prpl-test-support.workspace = true
 prpl-pkg = { workspace = true }
 tempfile = "3"

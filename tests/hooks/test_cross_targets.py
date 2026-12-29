@@ -154,17 +154,47 @@ class CrossTargetTests(unittest.TestCase):
             print(f"{triple:<24} {size:>10} {fmt:<12} {mach}")
 
     def test_bsd_targets_are_recognized_by_driver(self):
-        for triple, exp_fmt, exp_machine in BSD_TARGETS:
+        spy_dir = self.work / "zig_spy_bin"
+        spy_dir.mkdir(exist_ok=True)
+        spy_log = self.work / "zig_spy_argv.json"
+        spy_zig = spy_dir / "zig"
+        spy_zig.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, pathlib, sys\n"
+            "args = sys.argv[1:]\n"
+            f"pathlib.Path({str(spy_log)!r}).write_text(json.dumps(args), encoding='utf-8')\n"
+            "if '-o' in args:\n"
+            "    out = pathlib.Path(args[args.index('-o') + 1])\n"
+            "    out.parent.mkdir(parents=True, exist_ok=True)\n"
+            "    out.write_bytes(b'BSD_DRIVER_VERIFIED')\n"
+            "sys.exit(0)\n",
+            encoding="utf-8",
+        )
+        spy_zig.chmod(0o755)
+        spy_env = dict(self.env, PRPL_NO_CACHE="1", PATH=f"{spy_dir}:{self.env.get('PATH', '')}")
+
+        for triple, _exp_fmt, _exp_machine in BSD_TARGETS:
             with self.subTest(target=triple):
-                out, res = self.build_target(triple)
-                if res.returncode == 0:
-                    hdr = parse_binary_header(out.read_bytes())
-                    self.assertEqual(hdr["format"], exp_fmt)
-                    self.assertEqual(hdr["machine"], exp_machine)
-                else:
-                    # Must reach zig cc linker/libc check rather than failing as unknown target.
-                    self.assertNotIn("unsupported", res.stderr.lower(), res.stderr)
-                    self.assertIn("c11 compile failed", res.stderr.lower(), res.stderr)
+                if spy_log.exists():
+                    spy_log.unlink()
+                out = self.work / f"bsd_{triple}"
+                res = subprocess.run(
+                    [str(PRPL_BIN), "build", "--target", triple, "-o", str(out), str(self.src)],
+                    env=spy_env,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                self.assertEqual(res.returncode, 0, f"{triple} driver failed:\n{res.stderr}")
+                self.assertTrue(spy_log.is_file(), f"{triple}: driver did not invoke zig")
+                argv = json.loads(spy_log.read_text(encoding="utf-8"))
+                self.assertEqual(argv[0], "cc", argv)
+                self.assertIn("-target", argv, argv)
+                self.assertEqual(argv[argv.index("-target") + 1], triple, argv)
+                self.assertIn("-std=c11", argv, argv)
+                self.assertIn("-lm", argv, argv)
+                self.assertNotIn("-ldl", argv, argv)
+                self.assertTrue(out.is_file() and out.read_bytes() == b"BSD_DRIVER_VERIFIED")
 
     def test_invalid_target_fails_closed(self):
         out = self.work / "fib_invalid"
@@ -193,7 +223,11 @@ class PackagingManifestTests(unittest.TestCase):
 
         wf = yaml.safe_load((ROOT / ".github/workflows/cross-release.yml").read_text(encoding="utf-8"))
         triggers = wf.get("on", wf.get(True))
-        self.assertEqual(list(triggers.keys()), ["workflow_dispatch"])
+        self.assertEqual(set(triggers.keys()), {"push", "workflow_dispatch"})
+        self.assertEqual(triggers["push"]["tags"], ["v*"])
+        wf_text = (ROOT / ".github/workflows/cross-release.yml").read_text(encoding="utf-8")
+        for bundled in ("prpl-task", "prpl-jq", "prpl-grep", "man/prpl.1"):
+            self.assertIn(bundled, wf_text)
         self.assertIn("publish-homebrew-tap", wf["jobs"])
 
     def test_drift_check_fails_closed_when_workflow_or_manifest_changes(self):
@@ -279,6 +313,8 @@ class PackagingManifestTests(unittest.TestCase):
             self.assertIn(tag, ps1)
             self.assertIn(shas["windows-x86_64.zip"], ps1)
             self.assertIn("Get-FileHash", ps1)
+            self.assertIn("SHA-256 verification required", ps1)
+            self.assertNotIn('-not $ExpectedSha256.StartsWith("REPLACE_WITH_")', ps1)
 
             snap = yaml.safe_load((work / "packaging/snap/snapcraft.yaml").read_text(encoding="utf-8"))
             self.assertEqual(snap["name"], "prpl")

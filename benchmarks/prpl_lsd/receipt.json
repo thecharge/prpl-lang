@@ -1,6 +1,7 @@
 {
   "benchmark": "prpl_lsd_3way",
-  "generated_at": "2026-12-29T18:58:48Z",
+  "generated_at": "2026-12-29T19:51:40Z",
+  "compiler_sha256": "9eeb95d29348d9e1255caf8a0df1cb14588429ee96be589e936e1969f2a256bb",
   "host": {
     "os": "Linux",
     "arch": "x86_64",
@@ -18,19 +19,19 @@
     "prpl_lsd": {
       "language": "PRPL (Level 3)",
       "provenance": "measured_same_host",
-      "source_loc_non_test": 2582,
-      "source_loc_total": 2779,
+      "source_loc_non_test": 2722,
+      "source_loc_total": 2919,
       "c11_build": {
         "backend": "c11",
-        "compile_ms": 8959.59,
-        "binary_bytes": 817040,
+        "compile_ms": 2707.68,
+        "binary_bytes": 659896,
         "stdout": ""
       },
       "llvm_build": {
         "backend": "llvm",
-        "compile_ms": 12590.98,
-        "binary_bytes": 946032,
-        "stdout": "Built Tier-2 LLVM binary /home/thecharge/workspace/prpl-lang/target/bin/prpl-lsd-llvm (946032 bytes, sha256=1ecb304aac09, flags=-std=c11 -ffp-contract=off -pthread -DPRPL_MEM_ENGINE_TREE=1 -DPRPL_SPILL_FORBID=1 -O3 -g0 -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-s -flto -fvectorize -fslp-vectorize)"
+        "compile_ms": 13352.96,
+        "binary_bytes": 979072,
+        "stdout": "Built Tier-2 LLVM binary /home/thecharge/workspace/prpl-lang/target/bin/prpl-lsd-llvm (979072 bytes, sha256=81bb42c86fe3, flags=-std=c11 -ffp-contract=off -pthread -DPRPL_MEM_ENGINE_TREE=1 -DPRPL_SPILL_FORBID=1 -O3 -g0 -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-s -flto -fvectorize -fslp-vectorize)"
       }
     },
     "blood_blsd": {
@@ -58,37 +59,37 @@
       "label": "1,000 files default (-1, piped)",
       "entries": 1000,
       "prpl_c11": {
-        "median_ms": 1.83,
-        "peak_rss_kib": 676,
-        "throughput_entries_per_sec": 546448.1,
+        "median_ms": 1.27,
+        "peak_rss_kib": 804,
+        "throughput_entries_per_sec": 787401.6,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "prpl_llvm": {
-        "median_ms": 1.86,
-        "peak_rss_kib": 2652,
-        "throughput_entries_per_sec": 537634.4,
+        "median_ms": 1.63,
+        "peak_rss_kib": 2840,
+        "throughput_entries_per_sec": 613496.9,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "gnu_ls": {
-        "median_ms": 2.53,
-        "peak_rss_kib": 2912,
-        "throughput_entries_per_sec": 395256.9,
+        "median_ms": 2.43,
+        "peak_rss_kib": 2660,
+        "throughput_entries_per_sec": 411522.6,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "rust_lsd": {
-        "median_ms": 9.72,
-        "peak_rss_kib": 4380,
-        "throughput_entries_per_sec": 102880.7,
+        "median_ms": 9.41,
+        "peak_rss_kib": 4504,
+        "throughput_entries_per_sec": 106269.9,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "blood_blsd": {
-        "median_ms": 1.87,
-        "peak_rss_kib": 2496,
-        "throughput_entries_per_sec": 534759.4,
+        "median_ms": 1.96,
+        "peak_rss_kib": 2456,
+        "throughput_entries_per_sec": 510204.1,
         "runs": 9,
         "provenance": "measured_same_host"
       }
@@ -98,37 +99,37 @@
       "label": "1,000 files long (-la, piped)",
       "entries": 1002,
       "prpl_c11": {
-        "median_ms": 5.03,
-        "peak_rss_kib": 2092,
-        "throughput_entries_per_sec": 199204.8,
+        "median_ms": 4.81,
+        "peak_rss_kib": 2120,
+        "throughput_entries_per_sec": 208316.0,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "prpl_llvm": {
-        "median_ms": 5.29,
-        "peak_rss_kib": 4668,
-        "throughput_entries_per_sec": 189414.0,
+        "median_ms": 4.55,
+        "peak_rss_kib": 4560,
+        "throughput_entries_per_sec": 220219.8,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "gnu_ls": {
-        "median_ms": 6.32,
-        "peak_rss_kib": 3356,
-        "throughput_entries_per_sec": 158544.3,
+        "median_ms": 6.46,
+        "peak_rss_kib": 3228,
+        "throughput_entries_per_sec": 155108.4,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "rust_lsd": {
-        "median_ms": 12.15,
-        "peak_rss_kib": 5444,
-        "throughput_entries_per_sec": 82469.1,
+        "median_ms": 12.14,
+        "peak_rss_kib": 5388,
+        "throughput_entries_per_sec": 82537.1,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "blood_blsd": {
-        "median_ms": 4.54,
-        "peak_rss_kib": 2976,
-        "throughput_entries_per_sec": 220704.8,
+        "median_ms": 4.6,
+        "peak_rss_kib": 2800,
+        "throughput_entries_per_sec": 217826.1,
         "runs": 9,
         "provenance": "measured_same_host"
       }
@@ -138,37 +139,37 @@
       "label": "1,000 files grid (--grid -w 100)",
       "entries": 1000,
       "prpl_c11": {
-        "median_ms": 2.28,
-        "peak_rss_kib": 932,
-        "throughput_entries_per_sec": 438596.5,
+        "median_ms": 2.45,
+        "peak_rss_kib": 840,
+        "throughput_entries_per_sec": 408163.3,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "prpl_llvm": {
-        "median_ms": 2.08,
-        "peak_rss_kib": 2644,
-        "throughput_entries_per_sec": 480769.2,
+        "median_ms": 1.91,
+        "peak_rss_kib": 2796,
+        "throughput_entries_per_sec": 523560.2,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "gnu_ls": {
-        "median_ms": 2.66,
-        "peak_rss_kib": 3056,
-        "throughput_entries_per_sec": 375939.8,
+        "median_ms": 2.49,
+        "peak_rss_kib": 3084,
+        "throughput_entries_per_sec": 401606.4,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "rust_lsd": {
-        "median_ms": 9.89,
-        "peak_rss_kib": 4260,
-        "throughput_entries_per_sec": 101112.2,
+        "median_ms": 9.54,
+        "peak_rss_kib": 4364,
+        "throughput_entries_per_sec": 104821.8,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "blood_blsd": {
-        "median_ms": 1.95,
-        "peak_rss_kib": 2480,
-        "throughput_entries_per_sec": 512820.5,
+        "median_ms": 2.13,
+        "peak_rss_kib": 2608,
+        "throughput_entries_per_sec": 469483.6,
         "runs": 9,
         "provenance": "measured_same_host"
       }
@@ -178,37 +179,37 @@
       "label": "2,000-file broad tree (50x40, --tree --depth 2)",
       "entries": 2050,
       "prpl_c11": {
-        "median_ms": 3.39,
-        "peak_rss_kib": 1572,
-        "throughput_entries_per_sec": 604719.8,
+        "median_ms": 3.13,
+        "peak_rss_kib": 1096,
+        "throughput_entries_per_sec": 654952.1,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "prpl_llvm": {
-        "median_ms": 3.62,
-        "peak_rss_kib": 3444,
-        "throughput_entries_per_sec": 566298.3,
+        "median_ms": 2.68,
+        "peak_rss_kib": 3104,
+        "throughput_entries_per_sec": 764925.4,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "gnu_ls": {
-        "median_ms": 3.24,
+        "median_ms": 3.23,
         "peak_rss_kib": 2528,
-        "throughput_entries_per_sec": 632716.0,
+        "throughput_entries_per_sec": 634674.9,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "rust_lsd": {
-        "median_ms": 19.61,
-        "peak_rss_kib": 5264,
-        "throughput_entries_per_sec": 104538.5,
+        "median_ms": 17.89,
+        "peak_rss_kib": 5276,
+        "throughput_entries_per_sec": 114589.2,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "blood_blsd": {
-        "median_ms": 2.32,
-        "peak_rss_kib": 2480,
-        "throughput_entries_per_sec": 883620.7,
+        "median_ms": 2.3,
+        "peak_rss_kib": 2548,
+        "throughput_entries_per_sec": 891304.3,
         "runs": 9,
         "provenance": "measured_same_host"
       }
@@ -218,37 +219,37 @@
       "label": "PRPL repo crates/ (--tree --depth 2)",
       "entries": 26,
       "prpl_c11": {
-        "median_ms": 1.52,
-        "peak_rss_kib": 676,
-        "throughput_entries_per_sec": 17105.3,
+        "median_ms": 1.6,
+        "peak_rss_kib": 712,
+        "throughput_entries_per_sec": 16250.0,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "prpl_llvm": {
-        "median_ms": 1.66,
-        "peak_rss_kib": 2812,
-        "throughput_entries_per_sec": 15662.7,
+        "median_ms": 1.65,
+        "peak_rss_kib": 2848,
+        "throughput_entries_per_sec": 15757.6,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "gnu_ls": {
-        "median_ms": 1.28,
-        "peak_rss_kib": 2940,
-        "throughput_entries_per_sec": 20312.5,
+        "median_ms": 1.36,
+        "peak_rss_kib": 2972,
+        "throughput_entries_per_sec": 19117.6,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "rust_lsd": {
-        "median_ms": 2.49,
-        "peak_rss_kib": 3992,
-        "throughput_entries_per_sec": 10441.8,
+        "median_ms": 2.68,
+        "peak_rss_kib": 3856,
+        "throughput_entries_per_sec": 9701.5,
         "runs": 9,
         "provenance": "measured_same_host"
       },
       "blood_blsd": {
-        "median_ms": 1.35,
-        "peak_rss_kib": 2544,
-        "throughput_entries_per_sec": 19259.3,
+        "median_ms": 0.91,
+        "peak_rss_kib": 2480,
+        "throughput_entries_per_sec": 28571.4,
         "runs": 9,
         "provenance": "measured_same_host"
       }
@@ -260,23 +261,23 @@
     "spans": [
       {
         "name": "lsd_render",
-        "duration_ns": 310208,
-        "rss_peak_bytes": 864256,
-        "arena_resets": 36,
+        "duration_ns": 369720,
+        "rss_peak_bytes": 983040,
+        "arena_resets": 54,
         "status": "ok"
       },
       {
         "name": "prpl_lsd_run",
-        "duration_ns": 451766,
-        "rss_peak_bytes": 864256,
-        "arena_resets": 36,
+        "duration_ns": 483485,
+        "rss_peak_bytes": 983040,
+        "arena_resets": 54,
         "status": "ok"
       },
       {
         "name": "program",
-        "duration_ns": 495088,
-        "rss_peak_bytes": 864256,
-        "arena_resets": 37,
+        "duration_ns": 635032,
+        "rss_peak_bytes": 983040,
+        "arena_resets": 55,
         "status": "ok"
       }
     ]

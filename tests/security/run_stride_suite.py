@@ -16,8 +16,9 @@ plus offensive-security audit regression vectors:
 
 from __future__ import annotations
 
-import json
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 import subprocess
 import sys
@@ -397,6 +398,15 @@ def test_d5_stage_and_http_socket_timeouts_enforced() -> None:
     assert src.count("SO_SNDTIMEO") >= 2, "both client and accepted server sockets must set SO_SNDTIMEO"
 
 
+def _run_one(item: tuple[str, object]) -> tuple[str, str | None]:
+    name, fn = item
+    try:
+        fn()
+        return name, None
+    except Exception as exc:  # noqa: BLE001
+        return name, str(exc)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the PRPL STRIDE security regression suite.")
     parser.add_argument("--write-docs", action="store_true")
@@ -408,13 +418,16 @@ def main() -> int:
     validate_controls(groups, tests)
     passed = 0
     failed = 0
-    for fn in tests.values():
-        try:
-            fn()
-            print(f"  PASS  {fn.__name__}")
+    items = list(tests.items())
+    workers = min(8, os.cpu_count() or 1, max(1, len(items)))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(_run_one, items))
+    for name, err in results:
+        if err is None:
+            print(f"  PASS  {name}")
             passed += 1
-        except Exception as exc:  # noqa: BLE001
-            print(f"  FAIL  {fn.__name__}: {exc}", file=sys.stderr)
+        else:
+            print(f"  FAIL  {name}: {err}", file=sys.stderr)
             failed += 1
     print(f"\nSTRIDE Security Regression Suite: {passed} passed, {failed} failed (binary: {PRPL})")
     if not failed:

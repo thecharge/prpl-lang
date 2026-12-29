@@ -14,5 +14,7 @@
   "peak_rss_kb": 159328,
   "post_arena_bytes": 0,
   "reference_budget_120hz_us": 8333.3,
-  "headroom_vs_120hz_x": 478.1
+  "headroom_vs_120hz_x": 478.1,
+  "generated_at": "2026-12-29T19:48:13Z",
+  "compiler_sha256": "9eeb95d29348d9e1255caf8a0df1cb14588429ee96be589e936e1969f2a256bb"
 }

@@ -125,6 +125,53 @@ pub struct FnFacts {
     pub return_range: Option<IntRange>,
 }
 
+/// Cross-module callee summary imported from `prpl-query` (`prpl-hypergraph.sqlite`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExternalCalleeFact {
+    /// Proven effect class of the external callee.
+    pub effect: EffectClass,
+    /// Per-parameter read-only non-escaping borrow flags.
+    pub readonly_params: Vec<bool>,
+}
+
+/// Cross-module callee summary table keyed by symbol or qualified function key.
+pub type ExternalSummaries = BTreeMap<String, ExternalCalleeFact>;
+
+/// Load cross-module callee purity/borrow summaries from `prpl-hypergraph.sqlite`.
+///
+/// Fails closed to an empty map if `db_path` does not exist or cannot be queried.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn load_hypergraph_summaries(db_path: &std::path::Path) -> ExternalSummaries {
+    if !db_path.is_file() {
+        return ExternalSummaries::new();
+    }
+    let Ok(store) = prpl_query::SqliteHyperGraph::open(db_path) else {
+        return ExternalSummaries::new();
+    };
+    let Ok(raw) = store.query_callee_summaries() else {
+        return ExternalSummaries::new();
+    };
+    raw.into_iter()
+        .map(|(key, summary)| {
+            let effect = if summary.is_pure {
+                EffectClass::Pure
+            } else if summary.is_readonly {
+                EffectClass::ReadOnly
+            } else {
+                EffectClass::Impure
+            };
+            (
+                key,
+                ExternalCalleeFact {
+                    effect,
+                    readonly_params: summary.readonly_params,
+                },
+            )
+        })
+        .collect()
+}
+
 /// Module-wide PIR fact catalog (`R31`, `C13`).
 #[derive(Debug, Clone, Default)]
 pub struct ModuleFacts {
@@ -134,12 +181,20 @@ pub struct ModuleFacts {
     pub sccs: Vec<Vec<String>>,
     /// Reverse call graph (`callee -> callers`) for selective downstream invalidation (`20.2`).
     pub reverse_call_graph: BTreeMap<String, BTreeSet<String>>,
+    /// Cross-module callee summaries loaded from `prpl-hypergraph.sqlite`.
+    pub external_callees: ExternalSummaries,
 }
 
 impl ModuleFacts {
     /// Compute unified PIR facts for every function in `module`.
     #[must_use]
     pub fn analyze(module: &PirModule) -> Self {
+        Self::analyze_with_external(module, &ExternalSummaries::new())
+    }
+
+    /// Compute unified PIR facts for `module` enriched with cross-module hypergraph summaries.
+    #[must_use]
+    pub fn analyze_with_external(module: &PirModule, external: &ExternalSummaries) -> Self {
         let fn_map: BTreeMap<&str, &PirFn> = module
             .functions
             .iter()
@@ -177,14 +232,15 @@ impl ModuleFacts {
                     .first()
                     .is_some_and(|m| call_graph.get(m).is_some_and(|cs| cs.contains(m)));
             let scc_set: BTreeSet<&str> = members.iter().map(String::as_str).collect();
-            let scc_effect = compute_scc_effect(members, &fn_map, &call_graph, &scc_set, &facts);
+            let scc_effect =
+                compute_scc_effect(members, &fn_map, &call_graph, &scc_set, &facts, external);
             let scc_ranges = compute_scc_return_ranges(members, &fn_map, &facts);
 
             for name in members {
                 let Some(f) = fn_map.get(name.as_str()) else {
                     continue;
                 };
-                let readonly_params = compute_readonly_params(f, &facts);
+                let readonly_params = compute_readonly_params(f, &facts, external);
                 let is_auto_hot = f.markers.is_hot || loop_callees.contains(name);
                 let is_auto_cold =
                     f.markers.is_cold || (!is_auto_hot && body_always_exits(&f.body));
@@ -208,6 +264,7 @@ impl ModuleFacts {
             functions: facts,
             sccs,
             reverse_call_graph,
+            external_callees: external.clone(),
         }
     }
 
@@ -264,15 +321,21 @@ impl ModuleFacts {
         if let Some(f) = self.functions.get(callee) {
             return f.is_pure;
         }
+        if let Some(ext) = self.external_callees.get(callee) {
+            return ext.effect == EffectClass::Pure;
+        }
         classify_builtin(callee) == EffectClass::Pure
     }
 
     /// True when parameter `idx` of `callee` is a proven read-only non-escaping borrow.
     #[must_use]
     pub fn is_param_readonly(&self, callee: &str, idx: usize) -> bool {
-        self.functions
+        if let Some(f) = self.functions.get(callee) {
+            return f.readonly_params.get(idx).copied().unwrap_or(false);
+        }
+        self.external_callees
             .get(callee)
-            .and_then(|f| f.readonly_params.get(idx).copied())
+            .and_then(|ext| ext.readonly_params.get(idx).copied())
             .unwrap_or(false)
     }
 }
@@ -283,6 +346,7 @@ fn compute_scc_effect(
     call_graph: &BTreeMap<String, BTreeSet<String>>,
     scc_set: &BTreeSet<&str>,
     resolved: &BTreeMap<String, FnFacts>,
+    external: &ExternalSummaries,
 ) -> EffectClass {
     let mut worst = EffectClass::Pure;
     for name in members {
@@ -308,6 +372,7 @@ fn compute_scc_effect(
                 let eff = resolved
                     .get(callee)
                     .and_then(|ff| ff.effect)
+                    .or_else(|| external.get(callee).map(|ext| ext.effect))
                     .unwrap_or_else(|| classify_builtin(callee));
                 worst = join_effect(worst, eff);
                 if worst == EffectClass::Impure {
@@ -327,7 +392,11 @@ const fn join_effect(a: EffectClass, b: EffectClass) -> EffectClass {
     }
 }
 
-fn compute_readonly_params(f: &PirFn, resolved: &BTreeMap<String, FnFacts>) -> Vec<bool> {
+fn compute_readonly_params(
+    f: &PirFn,
+    resolved: &BTreeMap<String, FnFacts>,
+    external: &ExternalSummaries,
+) -> Vec<bool> {
     // Generators, distributed @stage handlers, and @checkpoint frames may suspend; keep conservative.
     if f.is_generator || f.stage_name.is_some() || f.is_checkpoint {
         return vec![false; f.params.len()];
@@ -339,7 +408,7 @@ fn compute_readonly_params(f: &PirFn, resolved: &BTreeMap<String, FnFacts>) -> V
             if f.mut_params.get(idx).copied().unwrap_or(false) {
                 return false;
             }
-            !param_escapes_or_mutates(&f.body, name, resolved)
+            !param_escapes_or_mutates(&f.body, name, resolved, external)
         })
         .collect()
 }
@@ -352,40 +421,46 @@ fn param_escapes_or_mutates(
     stmts: &[PirStmt],
     param: &str,
     resolved: &BTreeMap<String, FnFacts>,
+    external: &ExternalSummaries,
 ) -> bool {
     for stmt in stmts {
-        if stmt_escapes_param(stmt, param, resolved) {
+        if stmt_escapes_param(stmt, param, resolved, external) {
             return true;
         }
     }
     false
 }
 
-fn stmt_escapes_param(stmt: &PirStmt, param: &str, resolved: &BTreeMap<String, FnFacts>) -> bool {
+fn stmt_escapes_param(
+    stmt: &PirStmt,
+    param: &str,
+    resolved: &BTreeMap<String, FnFacts>,
+    external: &ExternalSummaries,
+) -> bool {
     match stmt {
         PirStmt::Let { value, .. } | PirStmt::Return(Some(value)) | PirStmt::Yield(value) => {
-            expr_escapes_param(value, param, true, resolved)
+            expr_escapes_param(value, param, true, resolved, external)
         }
         PirStmt::Assign { name, value, .. } => {
-            name == param || expr_escapes_param(value, param, true, resolved)
+            name == param || expr_escapes_param(value, param, true, resolved, external)
         }
         PirStmt::AssignTarget { target, value, .. } => {
-            expr_escapes_param(target, param, true, resolved)
-                || expr_escapes_param(value, param, true, resolved)
+            expr_escapes_param(target, param, true, resolved, external)
+                || expr_escapes_param(value, param, true, resolved, external)
         }
         PirStmt::Return(None) | PirStmt::Skip | PirStmt::Stop | PirStmt::Exit(_) => false,
-        PirStmt::Expr(e) => expr_escapes_param(e, param, false, resolved),
+        PirStmt::Expr(e) => expr_escapes_param(e, param, false, resolved, external),
         PirStmt::If {
             cond,
             then_body,
             else_body,
         } => {
-            expr_escapes_param(cond, param, false, resolved)
-                || param_escapes_or_mutates(then_body, param, resolved)
-                || param_escapes_or_mutates(else_body, param, resolved)
+            expr_escapes_param(cond, param, false, resolved, external)
+                || param_escapes_or_mutates(then_body, param, resolved, external)
+                || param_escapes_or_mutates(else_body, param, resolved, external)
         }
         PirStmt::ForRange { .. } | PirStmt::ForEach { .. } | PirStmt::MemLimit { .. } => {
-            loop_escapes_param(stmt, param, resolved)
+            loop_escapes_param(stmt, param, resolved, external)
         }
         other => stmt_mentions_var(other, param),
     }
@@ -407,20 +482,25 @@ fn stmt_mentions_var(stmt: &PirStmt, target: &str) -> bool {
     prpl_pir::visit::walk_stmt(&mut Finder(target), stmt).is_err()
 }
 
-fn loop_escapes_param(stmt: &PirStmt, param: &str, resolved: &BTreeMap<String, FnFacts>) -> bool {
+fn loop_escapes_param(
+    stmt: &PirStmt,
+    param: &str,
+    resolved: &BTreeMap<String, FnFacts>,
+    external: &ExternalSummaries,
+) -> bool {
     match stmt {
         PirStmt::ForRange {
             start, end, body, ..
         } => {
-            expr_escapes_param(start, param, false, resolved)
-                || expr_escapes_param(end, param, false, resolved)
-                || param_escapes_or_mutates(body, param, resolved)
+            expr_escapes_param(start, param, false, resolved, external)
+                || expr_escapes_param(end, param, false, resolved, external)
+                || param_escapes_or_mutates(body, param, resolved, external)
         }
         PirStmt::ForEach { iter, body, .. } => {
-            expr_escapes_param(iter, param, false, resolved)
-                || param_escapes_or_mutates(body, param, resolved)
+            expr_escapes_param(iter, param, false, resolved, external)
+                || param_escapes_or_mutates(body, param, resolved, external)
         }
-        PirStmt::MemLimit { body, .. } => param_escapes_or_mutates(body, param, resolved),
+        PirStmt::MemLimit { body, .. } => param_escapes_or_mutates(body, param, resolved, external),
         _ => true,
     }
 }
@@ -430,6 +510,7 @@ fn expr_escapes_param(
     param: &str,
     escaping_context: bool,
     resolved: &BTreeMap<String, FnFacts>,
+    external: &ExternalSummaries,
 ) -> bool {
     match expr {
         PirExpr::Var(name, _) => escaping_context && name == param,
@@ -440,22 +521,26 @@ fn expr_escapes_param(
         | PirExpr::Bool(_)
         | PirExpr::Text(_)
         | PirExpr::Null => false,
-        PirExpr::Unary { expr: inner, .. } => expr_escapes_param(inner, param, false, resolved),
+        PirExpr::Unary { expr: inner, .. } => {
+            expr_escapes_param(inner, param, false, resolved, external)
+        }
         PirExpr::Binary { left, right, .. }
         | PirExpr::Index {
             base: left,
             index: right,
             ..
         } => {
-            expr_escapes_param(left, param, false, resolved)
-                || expr_escapes_param(right, param, false, resolved)
+            expr_escapes_param(left, param, false, resolved, external)
+                || expr_escapes_param(right, param, false, resolved, external)
         }
-        PirExpr::Call { callee, args, .. } => call_escapes_param(callee, args, param, resolved),
+        PirExpr::Call { callee, args, .. } => {
+            call_escapes_param(callee, args, param, resolved, external)
+        }
         PirExpr::List { items, .. } => items
             .iter()
-            .any(|(_, item)| expr_escapes_param(item, param, true, resolved)),
+            .any(|(_, item)| expr_escapes_param(item, param, true, resolved, external)),
         PirExpr::CheckContract { expr: inner, .. } | PirExpr::CheckRecord { expr: inner, .. } => {
-            expr_escapes_param(inner, param, escaping_context, resolved)
+            expr_escapes_param(inner, param, escaping_context, resolved, external)
         }
         other => expr_mentions_var(other, param),
     }
@@ -466,6 +551,7 @@ fn call_escapes_param(
     args: &[PirExpr],
     param: &str,
     resolved: &BTreeMap<String, FnFacts>,
+    external: &ExternalSummaries,
 ) -> bool {
     let pure_builtin = matches!(
         classify_builtin(callee),
@@ -478,9 +564,14 @@ fn call_escapes_param(
             !resolved
                 .get(callee)
                 .and_then(|ff| ff.readonly_params.get(i).copied())
+                .or_else(|| {
+                    external
+                        .get(callee)
+                        .and_then(|ext| ext.readonly_params.get(i).copied())
+                })
                 .unwrap_or(false)
         };
-        expr_escapes_param(arg, param, arg_escapes, resolved)
+        expr_escapes_param(arg, param, arg_escapes, resolved, external)
     })
 }
 

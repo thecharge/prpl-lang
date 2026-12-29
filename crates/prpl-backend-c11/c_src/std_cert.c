@@ -452,7 +452,7 @@ static void prpl_der_utc_time(prpl_der_buf *out, int64_t epoch) {
     int day = (int)(doy - (153 * mp + 2) / 5 + 1);
     int mon = (int)(mp < 10 ? mp + 3 : mp - 9);
     y += (mon <= 2);
-    char s[24];
+    char s[64];
     snprintf(s, sizeof(s), "%04lld%02d%02d%02d%02d%02dZ", (long long)y, mon, day, hour, min, sec);
     prpl_db_tlv(out, 0x18u, (const uint8_t *)s, 15u);
 }
@@ -582,20 +582,14 @@ static prpl_val_t prpl_build_x509_pem(const char *subj_cn, const char *iss_cn,
     return pem;
 }
 
-static prpl_val_t pv_cert_parse_record(const char *pem) {
-    uint8_t *der = NULL;
-    size_t dlen = 0;
-    if (!prpl_pem_decode(pem, &der, &dlen)) {
-        return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
-    }
+static prpl_val_t pv_cert_parse_der_bytes(const uint8_t *der, size_t dlen) {
     prpl_x509_parsed c;
     bool ok = prpl_x509_parse_der(der, dlen, &c);
-    uint8_t dig[32];
-    pv_sha256_raw(der, dlen, dig);
-    free(der);
     if (!ok) {
         return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
     }
+    uint8_t dig[32];
+    pv_sha256_raw(der, dlen, dig);
     char subj[264], iss[264];
     snprintf(subj, sizeof(subj), "CN=%s", c.subject_cn);
     snprintf(iss, sizeof(iss), "CN=%s", c.issuer_cn);
@@ -611,6 +605,41 @@ static prpl_val_t pv_cert_parse_record(const char *pem) {
     pv_rec_set_mut(rec.as.rec, "not_after", pv_int(c.not_after));
     pv_rec_set_mut(rec.as.rec, "sans", sans);
     pv_rec_set_mut(rec.as.rec, "fingerprint_sha256", pv_crypto_to_hex(dig, 32u));
+    return rec;
+}
+
+static prpl_val_t pv_cert_parse_record(const char *pem) {
+    uint8_t *der = NULL;
+    size_t dlen = 0;
+    if (!prpl_pem_decode(pem, &der, &dlen)) {
+        return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
+    }
+    prpl_val_t rec = pv_cert_parse_der_bytes(der, dlen);
+    free(der);
+    return rec;
+}
+
+static prpl_val_t pv_cert_parse_der_hex(const char *hex) {
+    size_t hlen = strlen(hex);
+    if ((hlen & 1u) != 0u || hlen == 0u) {
+        return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
+    }
+    size_t dlen = hlen / 2u;
+    uint8_t *der = (uint8_t *)malloc(dlen);
+    if (!der) {
+        return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
+    }
+    for (size_t i = 0; i < dlen; i++) {
+        int hi = pv_hex_nibble(hex[2u * i]);
+        int lo = pv_hex_nibble(hex[2u * i + 1u]);
+        if (hi < 0 || lo < 0) {
+            free(der);
+            return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
+        }
+        der[i] = (uint8_t)((hi << 4) | lo);
+    }
+    prpl_val_t rec = pv_cert_parse_der_bytes(der, dlen);
+    free(der);
     return rec;
 }
 
@@ -772,6 +801,9 @@ static prpl_val_t pv_std_cert(const char *method, int argc, const prpl_val_t *ar
     const char *a1 = argc > 1 ? pv_to_str(argv[1]) : "";
     if (strcmp(method, "parse_pem") == 0 || strcmp(method, "inspect_pem") == 0) {
         return pv_cert_parse_record(a0);
+    }
+    if (strcmp(method, "parse_der") == 0) {
+        return pv_cert_parse_der_hex(a0);
     }
     if (strcmp(method, "fingerprint_sha256") == 0 || strcmp(method, "is_valid_at") == 0 ||
         strcmp(method, "verify_hostname") == 0) {

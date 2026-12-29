@@ -319,6 +319,223 @@ static prpl_val_t pv_ui_ansi_call(const char *method, int argc, const prpl_val_t
     return res;
 }
 
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) &&                             \
+    !defined(PRPL_EMBEDDED_NO_STD)
+#include <sys/ioctl.h>
+#endif
+
+static int64_t pv_ui_term_dim(bool width) {
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) &&                             \
+    !defined(PRPL_EMBEDDED_NO_STD)
+    struct winsize ws;
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+        int v = width ? (int)ws.ws_col : (int)ws.ws_row;
+        if (v > 0)
+            return (int64_t)v;
+    }
+    const char *env = getenv(width ? "COLUMNS" : "LINES");
+    if (env && *env) {
+        long v = strtol(env, NULL, 10);
+        if (v > 0)
+            return (int64_t)v;
+    }
+#endif
+    return width ? 80 : 24;
+}
+
+static size_t pv_ui_visible_len(const char *s) {
+    char *plain = prpl_ui_strip_ansi(s ? s : "");
+    size_t n = 0u;
+    if (plain) {
+        for (const unsigned char *p = (const unsigned char *)plain; *p; p++) {
+            if ((*p & 0xc0u) != 0x80u)
+                n++;
+        }
+        free(plain);
+    }
+    return n;
+}
+
+static char *pv_ui_strdup(const char *s) {
+    const char *src = s ? s : "";
+    size_t n = strlen(src);
+    char *copy = (char *)malloc(n + 1u);
+    if (copy)
+        memcpy(copy, src, n + 1u);
+    return copy;
+}
+
+static char *pv_ui_render_str(prpl_val_t node);
+
+static size_t pv_ui_line_vis(const char *p, size_t ll) {
+    char *tmp = (char *)malloc(ll + 1u);
+    if (!tmp)
+        return 0u;
+    memcpy(tmp, p, ll);
+    tmp[ll] = '\0';
+    size_t vis = pv_ui_visible_len(tmp);
+    free(tmp);
+    return vis;
+}
+
+static size_t pv_ui_box_measure(const char *title, const char *bstr) {
+    size_t width = pv_ui_visible_len(title);
+    for (const char *p = bstr; *p;) {
+        const char *nl = strchr(p, '\n');
+        size_t ll = nl ? (size_t)(nl - p) : strlen(p);
+        size_t vis = pv_ui_line_vis(p, ll);
+        if (vis > width)
+            width = vis;
+        p = nl ? nl + 1 : p + ll;
+    }
+    return width;
+}
+
+static void pv_ui_box_emit_frame(prpl_sbuf_t *out, const char *title, const char *bstr,
+                                 size_t width) {
+    sb_append(out, "+");
+    if (*title) {
+        sb_append(out, "-");
+        sb_append(out, title);
+        for (size_t i = pv_ui_visible_len(title); i < width; i++)
+            sb_append_n(out, "-", 1u);
+        sb_append(out, "-+\n");
+    } else {
+        for (size_t i = 0; i < width + 2u; i++)
+            sb_append_n(out, "-", 1u);
+        sb_append(out, "+\n");
+    }
+    for (const char *p = bstr; *p;) {
+        const char *nl = strchr(p, '\n');
+        size_t ll = nl ? (size_t)(nl - p) : strlen(p);
+        size_t vis = pv_ui_line_vis(p, ll);
+        sb_append(out, "| ");
+        sb_append_n(out, p, ll);
+        for (size_t i = vis; i < width; i++)
+            sb_append_n(out, " ", 1u);
+        sb_append(out, " |\n");
+        p = nl ? nl + 1 : p + ll;
+    }
+    sb_append(out, "+");
+    for (size_t i = 0; i < width + 2u; i++)
+        sb_append_n(out, "-", 1u);
+    sb_append(out, "+");
+}
+
+static char *pv_ui_render_box(const prpl_vrec_t *rec) {
+    prpl_val_t box = {.tag = PV_REC, .as.rec = (prpl_vrec_t *)rec};
+    prpl_val_t tv = pv_rec_get_field(box, "title");
+    prpl_val_t bv = pv_rec_get_field(box, "border");
+    prpl_val_t cv = pv_rec_get_field(box, "children");
+    const char *title = tv.tag == PV_TEXT && tv.as.s ? tv.as.s : "";
+    bool border = !(bv.tag == PV_BOOL && !bv.as.b);
+    prpl_sbuf_t body = {0};
+    if (cv.tag == PV_LIST && cv.as.list) {
+        for (int64_t i = 0; i < cv.as.list->len; i++) {
+            if (i > 0)
+                sb_append_n(&body, "\n", 1u);
+            char *part = pv_ui_render_str(pv_at(cv.as.list, i));
+            sb_append(&body, part ? part : "");
+            free(part);
+        }
+    }
+    const char *bstr = body.data ? body.data : "";
+    prpl_sbuf_t out = {0};
+    if (!border) {
+        if (*title) {
+            sb_append(&out, title);
+            sb_append_n(&out, "\n", 1u);
+        }
+        sb_append(&out, bstr);
+        return pv_ui_strdup(out.data);
+    }
+    pv_ui_box_emit_frame(&out, title, bstr, pv_ui_box_measure(title, bstr));
+    return pv_ui_strdup(out.data);
+}
+
+static char *pv_ui_render_flex(prpl_val_t node, bool is_row) {
+    prpl_val_t gv = pv_rec_get_field(node, "gap");
+    int64_t gap = (gv.tag == PV_INT && gv.as.i > 0) ? (gv.as.i > 64 ? 64 : gv.as.i) : 0;
+    prpl_val_t cv = pv_rec_get_field(node, "children");
+    prpl_sbuf_t out = {0};
+    if (cv.tag == PV_LIST && cv.as.list) {
+        const char *sep = is_row ? " " : "\n";
+        int64_t count = is_row ? gap : gap + 1;
+        for (int64_t i = 0; i < cv.as.list->len; i++) {
+            for (int64_t g = 0; i > 0 && g < count; g++)
+                sb_append_n(&out, sep, 1u);
+            char *part = pv_ui_render_str(pv_at(cv.as.list, i));
+            sb_append(&out, part ? part : "");
+            free(part);
+        }
+    }
+    return pv_ui_strdup(out.data);
+}
+
+static char *pv_ui_render_str(prpl_val_t node) {
+    if (node.tag != PV_REC || !node.as.rec)
+        return pv_ui_strdup(pv_to_str(node));
+    prpl_val_t kv = pv_rec_get_field(node, "kind");
+    const char *kind = kv.tag == PV_TEXT && kv.as.s ? kv.as.s : "";
+    if (strcmp(kind, "text") == 0) {
+        prpl_val_t cv = pv_rec_get_field(node, "content");
+        prpl_val_t sv = pv_rec_get_field(node, "style");
+        const char *c = cv.tag == PV_TEXT && cv.as.s ? cv.as.s : "";
+        const char *st = sv.tag == PV_TEXT && sv.as.s ? sv.as.s : "";
+        return *st ? prpl_ui_ansi_style(c, st) : pv_ui_strdup(c);
+    }
+    if (strcmp(kind, "row") == 0 || strcmp(kind, "col") == 0)
+        return pv_ui_render_flex(node, strcmp(kind, "row") == 0);
+    if (strcmp(kind, "box") == 0)
+        return pv_ui_render_box(node.as.rec);
+    return pv_ui_strdup(pv_to_str(node));
+}
+
+static prpl_val_t pv_ui_make_box_node(int argc, const prpl_val_t *argv) {
+    prpl_val_t r = pv_rec_new();
+    pv_rec_set_mut(r.as.rec, "kind", pv_text("box"));
+    pv_rec_set_mut(r.as.rec, "title", pv_text(argc > 0 ? prpl_rt_strdup(pv_to_str(argv[0])) : ""));
+    pv_rec_set_mut(r.as.rec, "children",
+                   (argc > 1 && argv[1].tag == PV_LIST) ? argv[1] : pv_list_new());
+    bool border = !(argc > 2 && argv[2].tag == PV_BOOL && !argv[2].as.b);
+    pv_rec_set_mut(r.as.rec, "border", pv_bool(border));
+    return r;
+}
+
+static prpl_val_t pv_ui_make_flex_node(const char *kind, int argc, const prpl_val_t *argv) {
+    prpl_val_t r = pv_rec_new();
+    pv_rec_set_mut(r.as.rec, "kind", pv_text(kind));
+    pv_rec_set_mut(r.as.rec, "children",
+                   (argc > 0 && argv[0].tag == PV_LIST) ? argv[0] : pv_list_new());
+    int64_t gap = (argc > 1 && argv[1].tag == PV_INT) ? argv[1].as.i : 0;
+    gap = gap < 0 ? 0 : (gap > 64 ? 64 : gap);
+    pv_rec_set_mut(r.as.rec, "gap", pv_int(gap));
+    return r;
+}
+
+static prpl_val_t pv_ui_node_call(const char *method, int argc, const prpl_val_t *argv) {
+    if (strcmp(method, "text_node") == 0) {
+        prpl_val_t r = pv_rec_new();
+        pv_rec_set_mut(r.as.rec, "kind", pv_text("text"));
+        pv_rec_set_mut(r.as.rec, "content",
+                       pv_text(argc > 0 ? prpl_rt_strdup(pv_to_str(argv[0])) : ""));
+        pv_rec_set_mut(r.as.rec, "style",
+                       pv_text(argc > 1 ? prpl_rt_strdup(pv_to_str(argv[1])) : ""));
+        return r;
+    }
+    if (strcmp(method, "box_node") == 0)
+        return pv_ui_make_box_node(argc, argv);
+    if (strcmp(method, "row_node") == 0 || strcmp(method, "col_node") == 0)
+        return pv_ui_make_flex_node(strcmp(method, "row_node") == 0 ? "row" : "col", argc, argv);
+    if (strcmp(method, "render") == 0) {
+        char *s = argc > 0 ? pv_ui_render_str(argv[0]) : pv_ui_strdup("");
+        prpl_val_t res = pv_text(s ? prpl_rt_strdup(s) : "");
+        free(s);
+        return res;
+    }
+    return pv_null();
+}
+
 static prpl_val_t pv_std_ui(const char *method, int argc, const prpl_val_t *argv) {
     if (strcmp(method, "tokens_load") == 0) {
         return pv_ui_tokens_load(argc > 0 ? argv[0] : pv_text(""));
@@ -334,6 +551,10 @@ static prpl_val_t pv_std_ui(const char *method, int argc, const prpl_val_t *argv
     if (strcmp(method, "ansi_style") == 0 || strcmp(method, "strip_ansi") == 0) {
         return pv_ui_ansi_call(method, argc, argv);
     }
-    return pv_null();
+    if (strcmp(method, "term_width") == 0)
+        return pv_int(pv_ui_term_dim(true));
+    if (strcmp(method, "term_height") == 0)
+        return pv_int(pv_ui_term_dim(false));
+    return pv_ui_node_call(method, argc, argv);
 }
 #endif

@@ -8,6 +8,7 @@ mod queries;
 mod vectors;
 
 pub use cache::MutantRunRecord;
+pub use queries::CalleeSummary;
 pub use vectors::{CloneCluster, SupplyChainReport, TriageEntry, Type3CloneReport};
 
 use crate::graph::HyperGraph;

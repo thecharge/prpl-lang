@@ -10,10 +10,14 @@ build_cargo_target() (
   export PATH="$(release_tool_path)"
   # cc-rs supplies the operation (cq or s). Only pass the deterministic modifier.
   local jobs="${CARGO_BUILD_JOBS:-$(nproc 2>/dev/null || echo 4)}"
+  local lld_flag=""
+  if command -v ld.lld >/dev/null 2>&1 || command -v lld >/dev/null 2>&1; then
+    lld_flag=" -C link-arg=-fuse-ld=lld"
+  fi
   run_release_compiler ARFLAGS=-D CMAKE_BUILD_PARALLEL_LEVEL="$jobs" CARGO_BUILD_JOBS="$jobs" \
   RUSTC="$(type -P rustc)" RUSTC_WRAPPER="" RUSTC_WORKSPACE_WRAPPER="" \
   CARGO_TARGET_DIR="$tdir" \
-  RUSTFLAGS="--remap-path-prefix=${HOME}=/home --remap-path-prefix=${ROOT}=/src --remap-path-prefix=${tdir}=/target -C codegen-units=4 -C link-arg=-Wl,--build-id=none" \
+  RUSTFLAGS="--remap-path-prefix=${HOME}=/home --remap-path-prefix=${ROOT}=/src --remap-path-prefix=${tdir}=/target -C codegen-units=4${lld_flag} -C link-arg=-Wl,--build-id=none" \
   CXXFLAGS="-ffile-prefix-map=${ROOT}=/src -ffile-prefix-map=${HOME}=/home -frandom-seed=prpl" \
   CFLAGS="-frandom-seed=prpl" \
     cargo build --release --locked -q "$@"

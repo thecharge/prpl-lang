@@ -926,3 +926,56 @@ static prpl_val_t pv_std_json(const char *method, int argc, const prpl_val_t *ar
     }
     return pv_null();
 }
+
+static void pv_csv_append_cell(prpl_sbuf_t *sb, const char *s) {
+    bool quote = false;
+    for (const char *p = s; *p; p++) {
+        if (*p == ',' || *p == '"' || *p == '\n' || *p == '\r') {
+            quote = true;
+            break;
+        }
+    }
+    if (!quote) {
+        sb_append(sb, s);
+        return;
+    }
+    sb_append_n(sb, "\"", 1u);
+    for (const char *p = s; *p; p++) {
+        if (*p == '"')
+            sb_append_n(sb, "\"\"", 2u);
+        else
+            sb_append_n(sb, p, 1u);
+    }
+    sb_append_n(sb, "\"", 1u);
+}
+
+static void pv_csv_append_row(prpl_sbuf_t *sb, prpl_vrec_t *hdr, prpl_val_t row) {
+    bool is_rec = row.tag == PV_REC && row.as.rec;
+    for (int64_t c = 0; c < hdr->len; c++) {
+        if (c > 0)
+            sb_append_n(sb, ",", 1u);
+        prpl_val_t cell = is_rec ? pv_rec_get_field(row, hdr->entries[c].key) : pv_null();
+        pv_csv_append_cell(sb, cell.tag == PV_NULL ? "" : pv_to_str(cell));
+    }
+    sb_append_n(sb, "\n", 1u);
+}
+
+static prpl_val_t pv_std_csv_write(int argc, const prpl_val_t *argv) {
+    if (argc < 1 || argv[0].tag != PV_LIST || !argv[0].as.list || argv[0].as.list->len == 0)
+        return pv_text("");
+    prpl_vlist_t *rows = argv[0].as.list;
+    prpl_val_t first = pv_at(rows, 0);
+    if (first.tag != PV_REC || !first.as.rec)
+        return pv_text("");
+    prpl_vrec_t *hdr = first.as.rec;
+    prpl_sbuf_t sb = {0};
+    for (int64_t c = 0; c < hdr->len; c++) {
+        if (c > 0)
+            sb_append_n(&sb, ",", 1u);
+        pv_csv_append_cell(&sb, hdr->entries[c].key);
+    }
+    sb_append_n(&sb, "\n", 1u);
+    for (int64_t r = 0; r < rows->len; r++)
+        pv_csv_append_row(&sb, hdr, pv_at(rows, r));
+    return pv_text(sb.data ? sb.data : "");
+}

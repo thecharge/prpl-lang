@@ -1,0 +1,78 @@
+# PRPL
+
+> PRPL is a typed systems language for humans and AI agents targeting C11, LLVM, WASM, GPU, and MCUs.
+
+PRPL uses backticks for all text literals, explicit `or` error handling, zero garbage collection, and built-in Z3 formal proofs.
+Every code block in the PRPL Language Book and Standard Library reference is verified end-to-end.
+
+## Language Book (16 Chapters)
+
+- [PRPL Language Guide Index](docs/language/index.md): Table of contents for levels, grammar, all 16 chapters, and sub-lessons.
+- [Language Levels (0-3) and Core Grammar](docs/language/00-levels-and-grammar.md): Plain-English guide to `--level 0/1/2/3` and the core PRPL grammar.
+- [Chapter 1: Install and Hello World](docs/language/01-hello-and-install.md): Install PRPL, run the three-command quickstart, and write your first typed function.
+- [Chapter 2: Bindings and Checked Math](docs/language/02-bindings-and-math.md): Immutable `let`, `let mut`, ranged integers, `div(a, b)`, and checked operators.
+- [Chapter 3: Unified Backtick Strings](docs/language/03-strings-and-text.md): Single-line and multiline backtick strings, `{expr}` templates, and `std/text`.
+- [Chapter 4: Slices, Spreads, and Destructuring](docs/language/04-slices-and-destructuring.md): Immutable lists, slices, spreads, and nested record/list destructuring.
+- [Chapter 5: Schemas and Safe Validation](docs/language/05-schemas-and-validation.md): Multi-type record spreads, `std/data`, and `ValidationError` recovery.
+- [Chapter 6: Errors, Enums, and Pattern Narrowing](docs/language/06-errors-enums-and-is.md): Explicit `or` handling, `enum` payloads, `if x is Variant(v)`, and `std/map`.
+- [Chapter 7: Memory, Ring, and Board](docs/language/07-memory-ring-and-board.md): Zero-GC `mem.limit`, fixed-capacity `Ring<T>`, and MVCC `Board<T>`.
+- [Chapter 8: Bounded Parallelism with cap](docs/language/08-cap-concurrency.md): Order-preserving `for ... cap N` loops, `W005` safety, and worker traces.
+- [Chapter 9: Lazy Streams and JSONL Pipelines](docs/language/09-streams-and-pipelines.md): O(1) `: yield T` generators, `|>` pipe chains, and `write_jsonl`.
+- [Chapter 10: Physical Units and Decimal Math](docs/language/10-physical-units.md): Compile-time SI units (`<m>`, `<s>`, `<m/s>`) and exact base-10 `decimal` math.
+- [Chapter 11: Proofs, Fuzzing, and Targets](docs/language/11-proofs-and-targets.md): Testing tiers, `--fuzz`, Z3 `prove` blocks, `prpl sec`, and multi-target builds.
+- [Chapter 12: HTTP Services, JWT, OpenAPI, and TLS](docs/language/12-http-services.md): Built-in route decorators, `@validate`, HS256 JWT auth, OpenAPI 3.1, and `std/cert`.
+- [Chapter 13: GPU Compute Kernels](docs/language/13-gpu-kernels.md): Portable `@gpu` kernels targeting WGSL, SPIR-V, CUDA PTX, and ROCm HIP.
+- [Chapter 14: Bare-Metal Embedded MCUs](docs/language/14-embedded-mcus.md): Static slab arenas, `std/ram` DMA alignment, and ARM/RISC-V presets.
+- [Chapter 15: Distributed Stages and Checkpoints](docs/language/15-distributed-stages.md): Multi-node `@stage`, `@checkpoint`, `@span`, and `NodeError` fallbacks.
+- [Chapter 16: Native Sort and Search Algorithms](docs/language/16-native-algorithms.md): Parallel radix sort, `sort.topk`, `sort.nth`, and Eytzinger cache-friendly search.
+
+## Standard Library Reference (65 Modules)
+
+- [Standard Library Index (`docs/std/`)](docs/std/index.md): Rust `std`-style index and per-module reference pages for all 65 `std/*` modules.
+- [Full Built-ins and Stdlib Reference](docs/guides/stdlib-reference.md): Built-in functions, properties, methods, and target compatibility matrix.
+- [Standard Library Cookbook](docs/guides/stdlib-cookbook.md): Task-oriented recipes across all 65 standard library modules.
+
+## Production Guides
+
+- [Embedded Microcontrollers and Board Definitions Guide](docs/guides/embedded-and-boards.md): MCU presets, `boards/*.toml`, CMSIS-SVD, MMIO/DMA, WCET stack proofs, QEMU, and flashing.
+- [Production GPU Programming Guide](docs/guides/gpu-programming.md): `@gpu` rules, WGSL/SPIR-V/PTX/ROCm compilation, shared memory, staging, readback, and profiling.
+- [TUI and Unified Design System Guide](docs/guides/design-system-and-tui.md): DTCG tokens in `assets/ui/`, `std/ui` APIs, dual TUI/WASM views, themes, and Z3 proofs.
+- [CLI Reference](docs/guides/cli-reference.md): Complete reference for `prpl` subcommands and flags.
+- [HTTP Services Guide](docs/guides/http-services.md): Production routing, middleware, TLS, SSE, and OpenAPI.
+- [Packages and Dependencies Guide](docs/guides/packages-and-deps.md): `pkg.toml`, capabilities, workspaces, and `prpl.lock`.
+- [Decorators and Quality Levels](docs/guides/decorators-and-quality.md): Quality levels 1–4, mutation testing, and formal verification.
+- [Editor, LSP, and DAP Setup](docs/guides/editor-and-ide-setup.md): VS Code, Neovim, Vim, Browser IDE, `prpl lsp`, and `prpl dap`.
+- [Targets and OS Support](docs/guides/targets-and-os.md): Native C11, LLVM SIMD, WASM, GPU, MCU, and OCI container targets.
+
+## Modular Agent Skills (agentskills.io, <= 500 Tokens Each)
+
+- [prpl-agent-authoring](docs/skills/prpl-agent-authoring/SKILL.md): Package inspection (`prpl sig`), guardrails, and skill routing.
+- [prpl-agent-verify-loop](docs/skills/prpl-agent-verify-loop/SKILL.md): Live-captured `fmt`, `check`, `test`, `prove`, and `sec` verification loop.
+- [prpl-programming](docs/skills/prpl-programming/SKILL.md): Starter package, `pkg.toml`, and VM/native quickstart loop.
+- [prpl-syntax-types](docs/skills/prpl-syntax-types/SKILL.md): Core syntax, refined types, `enum`, `if ... is`, spreads, and `or`.
+- [prpl-testing](docs/skills/prpl-testing/SKILL.md): `@unit`, `@integration`, `@e2e`, `@property`, and table-driven tests.
+- [prpl-pipes-and-data](docs/skills/prpl-pipes-and-data/SKILL.md): Pipe `|>` chains, `yield` generators, and `std/data` codecs.
+- [prpl-concurrency-async](docs/skills/prpl-concurrency-async/SKILL.md): `for ... cap N`, `W005`, `Board<T>`, `Ring<T>`, and async I/O.
+- [prpl-distributed-cluster](docs/skills/prpl-distributed-cluster/SKILL.md): `@stage`, `@checkpoint`, `prpl resume`, and rootless OCI containers.
+- [prpl-verification-security](docs/skills/prpl-verification-security/SKILL.md): Z3 `prove`, `@verify`, `prpl sec`, `prpl mutate`, and `prpl spell`.
+- [prpl-decorators](docs/skills/prpl-decorators/SKILL.md): Built-in PRPL decorators and sandbox rules.
+- [prpl-http-apis](docs/skills/prpl-http-apis/SKILL.md): `http.serve`, route decorators, typed validation, and `@span`.
+- [prpl-ffi-interop](docs/skills/prpl-ffi-interop/SKILL.md): `extern fn`, `--shared` C11/C++/Python `ctypes`, and Arrow/Parquet interop.
+- [prpl-packages-config](docs/skills/prpl-packages-config/SKILL.md): `pkg.toml`, `prpl.lock`, workspaces, `export`, and `audit`.
+- [prpl-cli-tooling](docs/skills/prpl-cli-tooling/SKILL.md): `repl`, `lsp`, `dap`, `learn`, `otlp`, `ast`, `shake`, and `doc`.
+- [prpl-stdlib](docs/skills/prpl-stdlib/SKILL.md): Complete 65-module `std/*` catalog and key signatures.
+- [prpl-design-ui](docs/skills/prpl-design-ui/SKILL.md): `assets/ui/` DTCG tokens and typed `UiNode` primitives.
+- [prpl-graph](docs/skills/prpl-graph/SKILL.md): `std/graph`, `prpl graph` subcommands, impact analysis, and gates.
+- [prpl-cpu-native](docs/skills/prpl-cpu-native/SKILL.md): Native C11/LLVM SIMD backends, `SoA`, `sort.topk`, and `prpl profile`.
+- [prpl-gpu](docs/skills/prpl-gpu/SKILL.md): Portable `@gpu` kernels for WGSL, SPIR-V, CUDA PTX, and ROCm HIP.
+- [prpl-wasm](docs/skills/prpl-wasm/SKILL.md): `wasm-lite` emitter, `wasm32-wasip1`, and browser WASM bounds.
+- [prpl-embedded-mcu](docs/skills/prpl-embedded-mcu/SKILL.md): ARM Cortex-M and RISC-V freestanding firmware with slab bounds.
+
+## Optional
+
+- [PRPL Design Specification](docs/DESIGN.md): Architecture, memory model, and design principles.
+- [PRPL Syntax Reference](docs/PRPL-Syntax.md): Complete grammar, keywords, and operator precedence.
+- [Compiler Internals Guide](docs/internals/index.md): Frontend CST, typed SSA PIR, C11 runtime, and SMT/WASM lowering.
+- [Embedded Hover Knowledge Base](docs/kb.json): Machine-readable JSON hover index for `prpl lsp`.
+- [Agent Authoring E2E Doc Test](docs/agent_authoring_doc_test.prpl): Executable doc test verifying `prpl-agent-authoring` guardrails and token cap.
+- [Full Concatenated Documentation Bundle](llms-full.txt): Single-file Markdown bundle of core PRPL docs for one-shot LLM ingestion.

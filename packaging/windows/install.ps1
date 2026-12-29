@@ -17,17 +17,24 @@ try {
     Write-Host "Downloading PRPL 1.0.0-alpha.8.8 ($DownloadUrl)..."
     Invoke-WebRequest -Uri $DownloadUrl -OutFile $ZipPath -UseBasicParsing
 
-    if ($ExpectedSha256 -and -not $ExpectedSha256.StartsWith("REPLACE_WITH_")) {
-        $ActualSha256 = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($ActualSha256 -ne $ExpectedSha256.ToLowerInvariant()) {
-            throw "SHA-256 mismatch: expected $ExpectedSha256, got $ActualSha256"
-        }
+    if ([string]::IsNullOrWhiteSpace($ExpectedSha256) -or $ExpectedSha256 -notmatch '^[0-9a-fA-F]{64}$') {
+        throw "SHA-256 verification required: invalid or placeholder ExpectedSha256 '$ExpectedSha256'. Supply a verified 64-character hex SHA-256 digest."
+    }
+    $ActualSha256 = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($ActualSha256 -ne $ExpectedSha256.ToLowerInvariant()) {
+        throw "SHA-256 mismatch: expected $ExpectedSha256, got $ActualSha256"
     }
 
     Expand-Archive -Path $ZipPath -DestinationPath $TempDir -Force
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
-    $ExeSrc = Join-Path $TempDir "prpl-$Version-windows-x86_64\prpl.exe"
-    Copy-Item -Path $ExeSrc -Destination (Join-Path $InstallDir "prpl.exe") -Force
+    foreach ($BinName in @("prpl.exe", "prpl-task.exe", "prpl-jq.exe", "prpl-grep.exe")) {
+        $BinSrc = Join-Path $TempDir "prpl-$Version-windows-x86_64\$BinName"
+        if (Test-Path $BinSrc) {
+            Copy-Item -Path $BinSrc -Destination (Join-Path $InstallDir $BinName) -Force
+        } elseif ($BinName -eq "prpl.exe") {
+            throw "Missing required binary $BinName in archive"
+        }
+    }
 
     $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
     if ($UserPath -notlike "*$InstallDir*") {

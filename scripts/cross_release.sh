@@ -134,8 +134,12 @@ mode_host_cli() {
     local stage_root
     stage_root="$(mktemp -d)"
     local pkg_name="prpl-${TAG}-${target}"
-    mkdir -p "${stage_root}/${pkg_name}"
-    cp "$ROOT_DIR/target/${target}/release/prpl" "${stage_root}/${pkg_name}/"
+    mkdir -p "${stage_root}/${pkg_name}/man"
+    local prpl_bin="$ROOT_DIR/target/${target}/release/prpl"
+    cp "$prpl_bin" "${stage_root}/${pkg_name}/"
+    if [[ -f "$ROOT_DIR/man/prpl.1" ]]; then
+      cp "$ROOT_DIR/man/prpl.1" "${stage_root}/${pkg_name}/man/prpl.1"
+    fi
     cp "$ROOT_DIR/LICENSE" "${stage_root}/${pkg_name}/"
     tar -czf "${OUT_DIR}/${pkg_name}.tar.gz" -C "$stage_root" "$pkg_name"
     rm -rf "$stage_root"

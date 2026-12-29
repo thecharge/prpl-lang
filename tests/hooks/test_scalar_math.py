@@ -104,15 +104,20 @@ class Scalar(unittest.TestCase):
 
     def test_device(self):
         source = self.root / "hosted.prpl"
-        source.write_text("use `std/math`\nprint(math.sqrt_f32(9.0))\n")
+        source.write_text("use `std/fs`\nprint(fs.exists(`a`))\n")
         for chip in ("esp32c3", "esp32c6", "ch32v003", "ch32v307", "stm32f4", "stm32h7", "rp2040"):
             output = self.root / f"{chip}.o"
             result = subprocess.run([CLI, "build", "--mcu", chip, source, "-o", output],
                                     text=True, capture_output=True, timeout=30)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("E015", result.stderr)
-            self.assertIn("std/math", result.stderr)
+            self.assertIn("std/fs", result.stderr)
             self.assertFalse(output.exists())
+        math_src = self.root / "mcu_math.prpl"
+        math_src.write_text("use `std/math`\nlet x = math.sqrt_f32(9.0)\n")
+        check_res = subprocess.run([CLI, "check", "--mcu", "stm32f4", math_src],
+                                   text=True, capture_output=True, timeout=15)
+        self.assertEqual(check_res.returncode, 0, check_res.stderr)
         gpu_template = asset_text("hooks/test_scalar_math/gpu_template.prpl")
         for method in ["not_real", "sqrt", "sqrt_f32"]:
             path = self.root / "gpu.prpl"

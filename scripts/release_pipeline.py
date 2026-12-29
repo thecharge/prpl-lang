@@ -20,6 +20,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_RECEIPTS_PATH = ROOT / "target" / "delivery" / "release-receipts.jsonl"
 REQUIRED_PROVED_GATES = frozenset({"gate-formal", "gate-standards"})
 VALID_EVIDENCE = frozenset({"proved", "bounded", "tested", "unknown", "failed"})
 
@@ -127,6 +128,10 @@ def _extract_jsonl_receipt(row: object) -> dict | None:
 
 
 def load_receipts_file(path: Path) -> list[dict]:
+    if not path.is_file():
+        raise SystemExit(
+            f"Release evidence authorization failed:\n  - evidence receipts file not found: {path}"
+        )
     raw = path.read_text(encoding="utf-8").strip()
     if not raw:
         return []
@@ -134,6 +139,12 @@ def load_receipts_file(path: Path) -> list[dict]:
         return _extract_json_receipts(json.loads(raw))
     items = (_extract_jsonl_receipt(json.loads(line)) for line in raw.splitlines() if line.strip())
     return [item for item in items if item is not None]
+
+
+def enforce_release_receipts(receipts_arg: str | None, cold: bool = False) -> None:
+    path = Path(receipts_arg) if receipts_arg else DEFAULT_RECEIPTS_PATH
+    receipts = load_receipts_file(path)
+    authorize_release_receipts(receipts, cold=cold)
 
 
 def apply_cold_mode(plan: dict) -> dict:
@@ -375,12 +386,13 @@ def main(argv: list[str] | None = None) -> int:
     if cold:
         plan = apply_cold_mode(plan)
     if args.receipts:
-        receipts = load_receipts_file(Path(args.receipts))
-        authorize_release_receipts(receipts, cold=cold)
+        enforce_release_receipts(args.receipts, cold=cold)
     print(json.dumps(plan, indent=2))
     if args.dry_run:
         return 0 if plan["gates_passed"] else 1
 
+    # Mandatory fail-closed evidence receipt gate on every non-dry-run release.
+    enforce_release_receipts(args.receipts, cold=cold)
     prepare_artifacts(args, prpl_bin, plan, tag, cold=cold)
     publish_artifacts(args, prpl_bin, plan, tag)
     print(f"Release {tag} completed cleanly.")

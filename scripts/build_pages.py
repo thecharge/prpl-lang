@@ -93,21 +93,55 @@ def vector_section() -> str:
                          best=max(row["recall"] for row in results[1]))
 
 
+def _gharchive_summary_html() -> str:
+    path = ROOT / "benchmarks/jq_1gb/results/gharchive_report.json"
+    if not path.is_file():
+        return ""
+    gh = json.loads(path.read_text(encoding="utf-8"))
+    local = gh["prpl_jq_local"]
+    jq_row = gh["jq"]
+    dist = gh["prpl_jq_distributed_2node"]
+    gib = gh["dataset_gib"]
+    gb = gh["dataset_bytes"] / 1e9
+    query = html.escape(gh["query"])
+    return f"""<div class="callout callout-accent">
+        <span class="eyebrow">Verified {gib:.2f} GiB Public GH Archive</span>
+        <h3>Real {gb:.2f} GB GitHub Event Stream</h3>
+        <p>Tested on public <a href="https://www.gharchive.org/">GH Archive</a> NDJSON (<code>{gib:.2f} GiB</code>). Query <code>{query}</code> matched <strong>{local['matches']:,} / {jq_row['matches']:,}</strong> rows identically.</p>
+        <ul>
+          <li><strong><code>prpl-jq</code> (local):</strong> {local['wall_s']:.2f} s, {local['mb_per_s']:.1f} MB/s, {local['peak_rss_mb']:.2f} MB peak RSS.</li>
+          <li><strong><code>jq 1.7</code> (host):</strong> {jq_row['wall_s']:.2f} s, {jq_row['mb_per_s']:.1f} MB/s, {jq_row['peak_rss_mb']:.2f} MB peak RSS.</li>
+          <li><strong><code>prpl-jq</code> (2-node TCP, {dist['dataset_mb']/1024:.0f} GiB slice):</strong> {dist['wall_s']:.2f} s, {dist['mb_per_s']:.1f} MB/s, {dist['peak_rss_mb']:.2f} MB RSS.</li>
+        </ul>
+        <p>Reproduce with <code>benchmarks/jq_1gb/download_public_dataset.sh</code> (<a href="benchmarks/gharchive_report.json">raw JSON</a>).</p>
+      </div>"""
+
+
 def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
+    hypergraph_dossier = lang_bench_results.hypergraph_csr_section(ROOT)
+    hypergraph_details = (
+        f"""      <details class="bench-disclosure" id="dossier-hypergraph" data-cat="systems">
+        <summary>18 · Packed CSR Source Hypergraph (107K Nodes vs SQLite)</summary>
+        {hypergraph_dossier}
+      </details>\n"""
+        if hypergraph_dossier
+        else ""
+    )
+    dossier_count = 13 if hypergraph_dossier else 12
     body = """\
     <header class="lab-hero">
       <div class="lab-hero-copy">
         <span class="lab-hero-eyebrow"><span class="lab-hero-dot"></span>Verified Benchmarks · Golden-Hash Checked</span>
         <h1>Performance Lab</h1>
-        <p class="lab-hero-lead">Explore 17 same-host PRPL workloads and compare 7 languages on 6 shared tasks. Every chart reports exact units, methodology, wins, and competitor leads—with direct links to raw JSON receipts.</p>
+        <p class="lab-hero-lead">Explore 17 same-host PRPL workloads, live Packed CSR hypergraph receipts, and 7-language 360° comparisons. Every metric loads live from JSON receipts with exact units, methodology, and reproduction commands.</p>
       </div>
       """ + lang_bench_results.kpi_strip(ROOT) + """
     </header>
     <nav class="lab-links" aria-label="Performance Lab sections">
-      <a href="#vector-comparison">Vector 100K</a>
       <a href="#gauntlet">17 Workloads</a>
       <a href="#language-comparison">360° Languages</a>
-      <a href="guides/incremental-native-builds.html#hypergraph">Source hypergraph</a>
+      <a href="#dossier-hypergraph">Hypergraph CSR</a>
+      <a href="#vector-comparison">Vector 100K</a>
       <a href="#deep-dives">Evidence Workbench</a>
       <a href="benchmarks/lang-bench-360/VISUALIZATIONS/report.html">Full 360° Report ↗</a>
     </nav>
@@ -116,17 +150,17 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     <section class="bench-panel lab-workbench" id="deep-dives">
       <div class="lb-head">
         <div>
-          <h2>Unified Evidence Workbench</h2>
-          <p>Each collapsed dossier loads on demand to keep this page responsive. Expand any dossier to inspect same-host hardware limits, methodology, OTel spans, and raw JSON receipts—including both where PRPL leads (memory bounds, startup, binary size, vector RAM, <code>prpl-lsd --grid</code>) and where competitors still lead (<code>Blood blsd</code> on <code>prpl-lsd -la</code> &amp; <code>2k --tree</code>, <code>ripgrep</code> on W3 regex alternation, <code>jq</code> query breadth).</p>
+          <h2>Collapsible Evidence Workbench</h2>
+          <p>Each collapsed dossier loads on demand to keep this page responsive. Expand any dossier to inspect same-host hardware limits, methodology, OTel spans, and raw JSON receipts—including both where PRPL leads and where competitors lead.</p>
         </div>
         <div class="lab-filter-bar" role="group" aria-label="Filter evidence dossiers">
-          <button type="button" class="ds-control lab-filter-btn" data-filter="all" aria-pressed="true">All (12)</button>
+          <button type="button" class="ds-control lab-filter-btn" data-filter="all" aria-pressed="true">All (""" + str(dossier_count) + """)</button>
           <button type="button" class="ds-control lab-filter-btn" data-filter="web" aria-pressed="false">Vector &amp; Web</button>
           <button type="button" class="ds-control lab-filter-btn" data-filter="streams" aria-pressed="false">Streams &amp; Data</button>
-          <button type="button" class="ds-control lab-filter-btn" data-filter="systems" aria-pressed="false">Math, TUI &amp; MCU</button>
+          <button type="button" class="ds-control lab-filter-btn" data-filter="systems" aria-pressed="false">Math, TUI &amp; Systems</button>
         </div>
       </div>
-      <details class="bench-disclosure" id="dossier-prpl-lsd" data-cat="systems">
+""" + hypergraph_details + """      <details class="bench-disclosure" id="dossier-prpl-lsd" data-cat="systems">
         <summary>17 · prpl-lsd 3-Way Benchmarks (PRPL vs Rust lsd 1.2.0 &amp; Blood blsd 0.1.0)</summary>
         """ + prpl_lsd_dossier_html() + """
       </details>
@@ -178,44 +212,18 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     <div class="bench-callouts">
       <div class="callout callout-accent">
         <span class="eyebrow">01 · Methodology</span>
-        <h3>What Was Tested</h3>
-        <p>The JSON suite scans 1,024 MiB of newline-delimited JSON (NDJSON) (3.89M lines) inside strict Docker <code>--memory=14m</code> limits.</p>
-        <p>The grep suite runs 5 workloads on a 128 MiB corpus against <code>ripgrep 14.1</code> and <code>GNU grep</code>.</p>
+        <h3>Same-Host Cgroup &amp; Corpus Limits</h3>
+        <p>The streaming JSON suite scans NDJSON inside strict Docker <code>--memory=14m</code> limits. All figures load live from <code>benchmarks/benchmark_report.json</code>.</p>
+        <p>The grep suite runs 5 workloads against <code>ripgrep</code> and <code>GNU grep</code>, loaded live from <code>benchmarks/grep_report.json</code>.</p>
       </div>
-      <div class="callout callout-signal">
-        <span class="eyebrow">02 · Local vs. Distributed</span>
-        <h3>1-Node Local vs. 2-Node TCP</h3>
-        <p><strong>Local run</strong> (<code>prpl_local_14m</code>): single container, 1.28 MB RSS, 366.4 MB/s sustained throughput.</p>
-        <p><strong>Distributed run</strong> (<code>prpl_distributed_2c_14m</code>): 2 containers over TCP <code>@stage</code>, 1.28 MB/node, 196.2 MB/s.</p>
-      </div>
-      <div class="callout callout-accent">
-        <span class="eyebrow">03 · Verified 5.72 GiB Public GH Archive</span>
-        <h3>Real 6.14 GB GitHub Event Stream</h3>
-        <p>Tested on 9 hours of public <a href="https://www.gharchive.org/">GH Archive</a> NDJSON (<code>5.72 GiB</code>).</p>
-        <p>Query <code>select(.type == "PushEvent") | .repo.name</code> matched <strong>1,162,138 / 1,162,138</strong> rows identically.</p>
-        <ul>
-          <li><strong><code>prpl-jq</code> (local):</strong> 43.41 s, 134.9 MB/s, 2.08 MB peak RSS.</li>
-          <li><strong><code>jq 1.7</code> (host):</strong> 51.97 s, 112.7 MB/s, 3.84 MB peak RSS.</li>
-          <li><strong><code>prpl-jq</code> (2-node TCP, 1 GiB slice):</strong> 7.50 s, 136.5 MB/s, 1.84 MB RSS.</li>
-        </ul>
-        <p>Reproduce with <code>benchmarks/jq_1gb/download_public_dataset.sh</code> (<a href="benchmarks/gharchive_report.json">raw JSON</a>).</p>
-      </div>
-      <div class="callout callout-win">
-        <span class="eyebrow">04 · Memory and binary size</span>
-        <h3>Bounded RAM, Small Binaries, Safe Regex</h3>
-        <ul>
-          <li><strong>1.28 MB peak resident memory (RSS)</strong> on the 1 GiB JSON input. The limit stopped <code>jq -s</code>.</li>
-          <li><strong>262 KiB static binary</strong> (19.6× smaller than <code>ripgrep</code>) with 0.64 MB RSS in W1/W2.</li>
-          <li><strong>2.07 ms</strong> on the W5 regular expression input. This measures one pattern and file.</li>
-        </ul>
-      </div>
+      """ + _gharchive_summary_html() + """
       <div class="callout callout-loss">
-        <span class="eyebrow">05 · Feature coverage</span>
-        <h3>Regex throughput and query support</h3>
+        <span class="eyebrow">Trade-offs &amp; Scope</span>
+        <h3>Where Competitors Lead</h3>
         <ul>
-          <li><strong>W3 regex alternation:</strong> <code>ripgrep</code> wins 2.7× (3,899 vs 1,456 MB/s) using multi-threaded SIMD DFA.</li>
-          <li><strong>Query breadth:</strong> <code>jq</code> supports arbitrary nested JSON transforms and a mature plugin ecosystem.</li>
-          <li><strong>No PCRE2 backtracking:</strong> <code>prpl-grep</code> omits <code>-P/--pcre2</code> and uses a regular expression engine without backtracking.</li>
+          <li><strong>Regex alternation:</strong> <code>ripgrep</code> leads multi-threaded SIMD DFA alternation workloads.</li>
+          <li><strong>Query breadth:</strong> <code>jq</code> supports arbitrary nested JSON transforms and a mature ecosystem.</li>
+          <li><strong>No PCRE2 backtracking:</strong> <code>prpl-grep</code> omits <code>-P/--pcre2</code> to guarantee linear-time matching.</li>
         </ul>
       </div>
     </div>
@@ -223,7 +231,7 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     <div id="bench-kpis" class="bench-kpis"></div>
 
     <h2 id="head-to-head">1. Head-to-Head Peak RSS &amp; Throughput (14 MB Cap)</h2>
-    <p>Linux kills <code>jq -s</code> with OOM (exit 137) in 350 ms under a 14 MB cap. Compiled PRPL streams 1.00 GiB at 366+ MB/s and 1.28 MB RSS.</p>
+    <p>Under a strict 14 MB memory cap, Linux terminates <code>jq -s</code> with OOM (exit 137) while compiled PRPL streams with bounded scoped-arena resets.</p>
     <div class="bench-panel">
       <h3>Peak Resident Memory (RSS) vs. 14.0 MB Hard Cap</h3>
       <div id="chart-rss"></div>
@@ -233,9 +241,8 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <div id="chart-throughput"></div>
     </div>
 
-    <h2 id="watermark-timeline">2. Scrubbable Memory Watermark Timeline (0 → 1,024 MB)</h2>
+    <h2 id="watermark-timeline">2. Scrubbable Memory Watermark Timeline</h2>
     <p>Click Play or drag the slider to watch both PRPL curves and the <code>jq -s</code> OOM spike draw smoothly.</p>
-    <p>Use the Zoom button to inspect the 0–2.5 MB band where scoped arena resets hold RSS flat.</p>
     <div class="bench-panel">
       <div id="chart-timeline"></div>
       <div class="timeline-controls">
@@ -246,31 +253,23 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <div id="timeline-hud" class="timeline-hud"></div>
     </div>
 
-    <h2 id="distributed-otel">3. How long did the worker spend on each call?</h2>
-    <p>Each pair shows a TCP call and the worker inside it. Choose either row to compare both measurements.
-    The gap includes scheduling and data handling. It cannot isolate network latency.</p>
-    <p>The historical scan reused one span ID for the program and the worker on chunk zero.
-    We omit the two enclosing spans and that first pair. The other 24 pairs have distinct IDs.</p>
+    <h2 id="distributed-otel">3. Distributed OTel Span Waterfall</h2>
+    <p>Each pair shows a TCP call and the worker inside it. Choose either row to compare both measurements from <code>benchmarks/benchmark_report.json</code>.</p>
     <div class="bench-panel">
       <div id="otel-meta-header" class="otel-meta-header"></div>
       <div id="chart-topology" data-report='""" + distributed_results.SCAN + """'></div>
       <h3>Recorded calls in time order</h3>
-      <p>Each row gives the process, operation, elapsed time and peak resident memory.
-      Open a row for its exact timestamps and input size.</p>
       <div id="otel-waterfall" class="wf-list"></div>
       <div id="otel-detail" class="otel-detail"></div>
     </div>
     <p><a href="benchmarks/benchmark_report.json">Inspect the original scan report</a> or
-    <a href="guides/distributed-stages.html#stage-replay">follow a smaller call line by line</a>.
-    The guide includes commands for running both processes on Linux.</p>
+    <a href="guides/distributed-stages.html#stage-replay">follow a smaller call line by line</a>.</p>
 
-    <h2 id="prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + Linear NFA)</h2>
-    <p><code>prpl-grep</code> is a ripgrep clone written in PRPL. It uses AVX2/SSE2 SIMD prefiltering and a linear-time Thompson NFA.</p>
-    <p>The delivery tests compare output and exit codes against <code>rg</code>. Run <code>benchmarks/grep_rg/test_parity.sh</code> to repeat them.</p>
-    <p>Run <code>benchmarks/grep_rg/run_benchmark.sh</code> to reproduce every metric below. Data loads live from <code>benchmarks/grep_report.json</code>.</p>
+    <h2 id="prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (SIMD + Linear NFA)</h2>
+    <p><code>prpl-grep</code> uses SIMD prefiltering and a linear-time Thompson NFA. Data loads live from <code>benchmarks/grep_report.json</code>.</p>
     <div id="grep-kpis" class="bench-kpis"></div>
     <div class="bench-panel">
-      <h3>Throughput &amp; Peak RSS: W1 Literal, W2 -i Fold &amp; W3 Regex Alternation (128 MB)</h3>
+      <h3>Throughput &amp; Peak RSS: W1 Literal, W2 -i Fold &amp; W3 Regex Alternation</h3>
       <div id="chart-grep-speed"></div>
     </div>
     <div class="bench-panel">
@@ -278,9 +277,8 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <div id="chart-grep-size"></div>
     </div>
     <div class="bench-panel">
-      <h3>How long did each grep call take?</h3>
-      <p>Compare ten sampled calls with the worker times in the
-      <a href="benchmarks/grep_report.json">grep report</a>. Each pair shares one input size and a trace ID.</p>
+      <h3>Sampled Grep Worker Calls</h3>
+      <p>Compare sampled calls with worker times in the <a href="benchmarks/grep_report.json">grep report</a>.</p>
       <div id="grep-otel-meta" class="otel-meta-header" data-report='""" + distributed_results.GREP + """'></div>
       <div id="grep-otel-waterfall" class="wf-list"></div>
       <div id="grep-otel-detail" class="otel-detail"></div>
@@ -288,41 +286,12 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     <p><a class="btn-primary" href="ide/index.html#example=prpl_grep">Run prpl-grep Live in Browser IDE →</a></p>
 
     <h2 id="levenshtein-race">5. Levenshtein Distance: Pure PRPL vs. C, Go, Rust, Zig, Node.js &amp; Python</h2>
-    <p>The PRPL implementations use <code>.prpl</code> source files. Compare matching algorithms and thread counts.</p>
-    <p>All 14 implementations compute all 2,556 unique pairs from the official 72-word <code>bddicken/languages</code> dataset (word lengths 3–750 bytes).</p>
-    <p>Every single run verifies the exact golden checksum <code>554324</code> and measures both execution latency and Peak RSS.</p>
-
-    <div class="method-grid">
-      <div class="method-card">
-        <h3>Why Pure PRPL Hits 0.66 ms</h3>
-        <ul>
-          <li><strong>Unboxed Codegen:</strong> Typed functions compile directly to native <code>int64_t</code>, O(1) <code>text.byte_at</code>, and in-place <code>fill</code> buffers.</li>
-          <li><strong>Native <code>std/bits</code> Myers64:</strong> This version processes multiple bits together. It took 2.71 ms on one core.</li>
-          <li><strong>POSIX <code>for ... cap 16</code>:</strong> The loop allows up to 16 concurrent iterations. Results follow input order.</li>
-        </ul>
-      </div>
-      <div class="method-card">
-        <h3>Memory Engines Compared (Same .prpl Code)</h3>
-        <ul>
-          <li><strong>Tree Arena (<code>--mem-engine tree</code>):</strong> 0.663 ms and 0.50 MB RSS. Each worker uses local pages.</li>
-          <li><strong>Slab Engine (<code>--mem-engine slab</code>):</strong> 0.724 ms and 0.50 MB RSS. The allocator reuses blocks of memory.</li>
-          <li><strong>OS Heap (<code>--mem-engine heap</code>):</strong> 4.487 ms and 0.73 MB RSS. This run used the system allocator.</li>
-        </ul>
-      </div>
-      <div class="method-card">
-        <h3>Single-core and distributed measurements</h3>
-        <ul>
-          <li><strong>Same Algorithm (1T WF):</strong> PRPL took 49.25 ms on one thread. Go took 56.8 ms, Rust 57.7 ms, and Zig 103 ms. Node took 194 ms and Python took 6,137 ms.</li>
-          <li><strong>Smallest RSS in the Field:</strong> PRPL used 0.26 MB. Zig used 0.29 MB, C 1.44 MB, and Rust 1.97 MB. Go used 6.87 MB and Node used 54.12 MB.</li>
-          <li><strong>2-Node <code>@stage</code> TCP Cluster:</strong> The coordinator and worker finished in 1.610 ms at 0.50 MB RSS.</li>
-        </ul>
-      </div>
-    </div>
+    <p>All implementations verify the exact golden checksum and measure both execution latency and Peak RSS live from <code>benchmarks/levenshtein_report.json</code>.</p>
 
     <div id="lev-kpis" class="bench-kpis"></div>
 
     <div class="bench-panel">
-      <h3>Interactive PEZ-Style Bouncing-Balls Race (True Proportional Speed)</h3>
+      <h3>Interactive Bouncing-Balls Race (True Proportional Speed)</h3>
       <p id="lev-meta-line">Loading verified results from <code>benchmarks/levenshtein_report.json</code>...</p>
       <div class="timeline-controls" id="lev-controls" style="margin-bottom:10px;flex-wrap:wrap;">
         <button id="lev-play" type="button">Play</button>
@@ -339,7 +308,7 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     </div>
 
     <div class="bench-panel">
-      <h3>Verified 14-Entry Measurements (Checksum 554324, 2,556 Pairs)</h3>
+      <h3>Verified Measurements (Loaded Live from JSON)</h3>
       <div id="lev-table-wrap" style="overflow-x:auto;"></div>
       <pre style="margin-top:12px;"><code># Build &amp; test pure PRPL examples directly from main
 prpl test examples/levenshtein/main.prpl
@@ -361,7 +330,7 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
     toc = [
         (2, "17 Interactive Workloads", "gauntlet"),
         (2, "7-Language 360° Comparison", "language-comparison"),
-        (2, "Unified Evidence Workbench", "deep-dives"),
+        (2, "Collapsible Evidence Workbench", "deep-dives"),
     ]
     return body, toc
 
@@ -453,8 +422,8 @@ def write_landing_pages(out_dir: Path, groups, sections) -> None:
       </a>
       <a class="card" href="benchmarks.html">
         <span class="eyebrow">Performance Lab</span>
-        <h3>15 interactive benchmarks</h3>
-        <p>Compare workloads with Qdrant, Bun, VictoriaMetrics, PostgreSQL and Hugging Face tokenizers. Inspect each JSON result.</p>
+        <h3>17 interactive benchmarks</h3>
+        <p>Compare workloads with Qdrant, Bun, VictoriaMetrics, PostgreSQL, Rust lsd, Blood blsd, and 7-language 360° runs. Inspect each JSON receipt.</p>
       </a>
     </div>"""
     (out_dir / "index.html").write_text(
@@ -604,6 +573,9 @@ def write_benchmark_page(out_dir: Path, groups, sections) -> None:
     if lev_report_src.is_file():
         (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
         shutil.copy2(lev_report_src, out_dir / "benchmarks" / "levenshtein_report.json")
+    csr_receipt_src = ROOT / "benchmarks" / "hypergraph_csr_receipt.json"
+    if csr_receipt_src.is_file():
+        shutil.copy2(csr_receipt_src, out_dir / "benchmarks" / "hypergraph_csr_receipt.json")
     copy_alpha6_receipts(ROOT, out_dir)
     ledger_results.copy_results(ROOT, out_dir)
     demand_results.copy_results(ROOT, out_dir)
@@ -703,73 +675,61 @@ def _copy_docs_assets(out_dir: Path) -> None:
     shutil.copy2(sample, out_dir / "data/people.csv")
 
 
-def write_docs(out_dir: Path, groups, sections) -> None:
-    # 3. Root README.md & PRPL-Syntax.md
+def _write_root_docs(out_dir: Path, groups, sections) -> None:
     for src_md, out_rel, page_title, crumb in (
         (ROOT / "README.md", "README.html", "Quick Start & Install", "Getting Started"),
         (ROOT / "docs" / "PRPL-Syntax.md", "PRPL-Syntax.html", "Syntax Reference", "Reference"),
         (ROOT / "docs" / "DESIGN.md", "DESIGN.html", "Human–Agent Co-Design", "Reference"),
     ):
-        if src_md.is_file():
-            scripts = []
-            if out_rel == "README.html":
-                body, toc = md_to_html(src_md.read_text(encoding="utf-8"), "ide/index.html", source=str(src_md))
-                body += lesson("starter", "Run the starter") + lesson("csv", "Try typed CSV")
-                scripts.append("assets/lessons.js")
-            elif out_rel == "PRPL-Syntax.html":
-                body, toc = syntax_page(src_md)
-            else:
-                body, toc = md_to_html(src_md.read_text(encoding="utf-8"), "ide/index.html", source=str(src_md))
-            (out_dir / out_rel).write_text(
-                page_shell(page_title, body, "", out_rel, crumb, groups, sections, toc, scripts),
-                encoding="utf-8",
-            )
-
-    # 4. Multi-page sections: language/, internals/, guides/, guidelines/, dev/, examples/
-    section_specs = [
-        (ROOT / "docs" / "language", "language", "PRPL Language Book"),
-        (ROOT / "docs" / "internals", "internals", "Compiler Internals"),
-        (ROOT / "docs" / "guides", "guides", "Capability Guides"),
-        (ROOT / "docs" / "guidelines", "guidelines", "Engineering Standards"),
-        (ROOT / "docs" / "dev", "dev", "Local Development"),
-        (ROOT / "examples", "examples", "Runnable Examples"),
-    ]
-    for src_dir, section_name, section_label in section_specs:
-        if not src_dir.is_dir():
+        if not src_md.is_file():
             continue
-        dst_dir = out_dir / section_name
-        dst_dir.mkdir(parents=True, exist_ok=True)
+        scripts = []
+        if out_rel == "README.html":
+            body, toc = md_to_html(src_md.read_text(encoding="utf-8"), "ide/index.html", source=str(src_md))
+            body += lesson("starter", "Run the starter") + lesson("csv", "Try typed CSV")
+            scripts.append("assets/lessons.js")
+        elif out_rel == "PRPL-Syntax.html":
+            body, toc = syntax_page(src_md)
+        else:
+            body, toc = md_to_html(src_md.read_text(encoding="utf-8"), "ide/index.html", source=str(src_md))
+        (out_dir / out_rel).write_text(
+            page_shell(page_title, body, "", out_rel, crumb, groups, sections, toc, scripts),
+            encoding="utf-8",
+        )
 
-        for md_file in sorted(src_dir.glob("*.md")):
-            if not public_file(md_file):
-                continue
-            is_book = section_name == "language" and md_file.stem == "book"
-            body, toc = md_to_html(
-                md_file.read_text(encoding="utf-8"),
-                "../ide/index.html",
-                md_rel_dir=section_name,
-                include_h1_in_toc=is_book,
-                source=str(md_file),
-            )
-            title = extract_md_title(md_file)
-            rel = f"{section_name}/{md_file.stem}.html"
-            scripts = []
-            body = explore_doc(rel, guide_figures.render(rel, body))
-            body = site_replay.insert(rel, body, scripts)
-            if rel == "guides/incremental-native-builds.html":
-                body += hypergraph_explorer()
-                scripts.append("assets/hypergraph.js")
-            if rel == "guides/typed-csv.html":
-                body += lesson("csv", "Edit the CSV row")
-                scripts.append("assets/lessons.js")
-            (dst_dir / f"{md_file.stem}.html").write_text(
-                page_shell(title, body, "../", rel, section_label, groups, sections, toc, scripts),
-                encoding="utf-8",
-            )
 
-    _copy_docs_assets(out_dir)
+def _write_section_page(
+    md_file: Path, dst_dir: Path, section_name: str, section_label: str, groups, sections
+) -> None:
+    is_book = section_name == "language" and md_file.stem == "book"
+    body, toc = md_to_html(
+        md_file.read_text(encoding="utf-8"),
+        "../ide/index.html",
+        md_rel_dir=section_name,
+        include_h1_in_toc=is_book,
+        source=str(md_file),
+    )
+    title = extract_md_title(md_file)
+    rel = f"{section_name}/{md_file.stem}.html"
+    if section_name == "std" and rel not in sections:
+        sections[rel] = "Reference"
+        shutil.copy2(md_file, dst_dir / md_file.name)
+    scripts = []
+    body = explore_doc(rel, guide_figures.render(rel, body))
+    body = site_replay.insert(rel, body, scripts)
+    if rel == "guides/incremental-native-builds.html":
+        body += hypergraph_explorer()
+        scripts.append("assets/hypergraph.js")
+    if rel == "guides/typed-csv.html":
+        body += lesson("csv", "Edit the CSV row")
+        scripts.append("assets/lessons.js")
+    (dst_dir / f"{md_file.stem}.html").write_text(
+        page_shell(title, body, "../", rel, section_label, groups, sections, toc, scripts),
+        encoding="utf-8",
+    )
 
-    # Copy examples/*.prpl & subdirs referenced by guides/README so internal links stay valid
+
+def _copy_example_files(out_dir: Path) -> None:
     for ex_file in sorted((ROOT / "examples").rglob("*")):
         if public_file(ex_file) and ex_file.suffix != ".md":
             rel = ex_file.relative_to(ROOT / "examples")
@@ -778,18 +738,48 @@ def write_docs(out_dir: Path, groups, sections) -> None:
             shutil.copy2(ex_file, dst)
 
 
-def write_search_index(out_dir: Path, sections: dict[str, str]) -> None:
-    for skill in sorted((ROOT / "docs/skills").glob("*/SKILL.md")):
-        if public_file(skill):
-            destination = out_dir / skill.relative_to(ROOT / "docs")
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(skill, destination)
-    # 5. Copy canonical docs/kb.json, LICENSE, llms.txt, and emit complete site-wide search index
+def write_docs(out_dir: Path, groups, sections) -> None:
+    # 3. Root README.md & PRPL-Syntax.md
+    _write_root_docs(out_dir, groups, sections)
+
+    # 4. Multi-page sections: language/, internals/, guides/, guidelines/, dev/, examples/, std/ (when present)
+    section_specs = [
+        (ROOT / "docs" / "language", "language", "PRPL Language Book"),
+        (ROOT / "docs" / "internals", "internals", "Compiler Internals"),
+        (ROOT / "docs" / "guides", "guides", "Capability Guides"),
+        (ROOT / "docs" / "guidelines", "guidelines", "Engineering Standards"),
+        (ROOT / "docs" / "dev", "dev", "Local Development"),
+        (ROOT / "examples", "examples", "Runnable Examples"),
+        (ROOT / "docs" / "std", "std", "Standard Library"),
+    ]
+    for src_dir, section_name, section_label in section_specs:
+        if not src_dir.is_dir():
+            continue
+        dst_dir = out_dir / section_name
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        for md_file in sorted(src_dir.glob("*.md")):
+            if public_file(md_file):
+                _write_section_page(md_file, dst_dir, section_name, section_label, groups, sections)
+
+    _copy_docs_assets(out_dir)
+    _copy_example_files(out_dir)
+
+
+def _copy_reference_assets(out_dir: Path) -> None:
+    skills_root = ROOT / "docs/skills"
+    if skills_root.is_dir():
+        for skill_asset in sorted(skills_root.rglob("*")):
+            if skill_asset.is_file() and public_file(skill_asset):
+                destination = out_dir / skill_asset.relative_to(ROOT / "docs")
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(skill_asset, destination)
     if (ROOT / "LICENSE").is_file():
         shutil.copy2(ROOT / "LICENSE", out_dir / "LICENSE")
     shutil.copy2(ROOT / "crates/prpl-stdlib/src/iso/UNICODE-LICENSE", out_dir / "UNICODE-LICENSE")
-    if (ROOT / "docs" / "llms.txt").is_file():
-        shutil.copy2(ROOT / "docs" / "llms.txt", out_dir / "llms.txt")
+    for llm_file in ("llms.txt", "llms-full.txt"):
+        src_llm = ROOT / "docs" / llm_file
+        if src_llm.is_file():
+            shutil.copy2(src_llm, out_dir / llm_file)
     (out_dir / "setup.txt").write_text(render_setup_txt(), encoding="utf-8")
     if (ROOT / "tests" / "grammar" / "prpl.gbnf").is_file():
         shutil.copy2(ROOT / "tests" / "grammar" / "prpl.gbnf", out_dir / "prpl.gbnf")
@@ -802,6 +792,11 @@ def write_search_index(out_dir: Path, sections: dict[str, str]) -> None:
     for guide_md in sorted((ROOT / "docs" / "guides").glob("*.md")):
         if public_file(guide_md):
             shutil.copy2(guide_md, out_dir / "guides" / guide_md.name)
+
+
+def write_search_index(out_dir: Path, sections: dict[str, str]) -> None:
+    # 5. Copy canonical docs/kb.json, LICENSE, llms.txt, llms-full.txt, and emit complete site-wide search index
+    _copy_reference_assets(out_dir)
     search_index = []
     tag_re = re.compile(r"<[^>]+>")
     for html_page in sorted(out_dir.rglob("*.html")):

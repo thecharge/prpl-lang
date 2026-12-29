@@ -34,6 +34,7 @@
 <summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/00-levels-and-grammar.html">Language Levels (--level 0/1/2/3) and Core Grammar</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
 <li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
@@ -89,12 +90,14 @@
 <li><a href="../guides/building-from-source.html" class="active" aria-current="page">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
+<li><a href="../guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/gpu-programming.html">Production GPU Programming Guide</a></li>
 <li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
@@ -160,7 +163,7 @@
   Grep --&gt; Search[&quot;prpl-grep&quot;]
   Rust --&gt; Task[&quot;prpl build --level 3 examples/prpl_task/main.prpl&quot;]
   Task --&gt; Runner[&quot;prpl-task&quot;]</div></div><details><summary>Check the source</summary>
-      <ul><li><code>scripts/package_release.sh</code></li><li><code>scripts/pack_cli_archive.sh</code></li><li><code>examples/prpl_jq/main.prpl</code></li><li><code>examples/prpl_task/main.prpl</code></li><li><code>benchmarks/grep_rg/prpl_grep.prpl</code></li></ul><p>Input revision SHA-256 <code>8334c2a7fc1a2e2c5fbf541cab45261dcfaed4c0cb672674a338be7d9aa48f40</code></p></details></figure>
+      <ul><li><code>scripts/package_release.sh</code></li><li><code>scripts/pack_cli_archive.sh</code></li><li><code>examples/prpl_jq/main.prpl</code></li><li><code>examples/prpl_task/main.prpl</code></li><li><code>benchmarks/grep_rg/prpl_grep.prpl</code></li></ul><p>Input revision SHA-256 <code>1726b510bf98212699bb1db0e0f8469be67997fd5eacfb7691b28fbd2583aa36</code></p></details></figure>
 <h2 id="which-tools-do-i-need">Which tools do I need?</h2>
 <p>PRPL separates the compiler host toolchain from compiled user programs.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Artifact</th><th>Linking Model</th><th>Runtime Dependencies</th></tr></thead><tbody><tr><td><code>prpl</code> compiler CLI</td><td>Dynamic ELF on Linux</td><td><code>libc</code>, <code>libm</code>, <code>libgcc_s</code>, <code>libstdc++</code> (for vendored Z3)</td></tr><tr><td><code>prpl build</code> AOT step</td><td>Shells out to C compiler</td><td><code>zig cc</code> (preferred static musl) or <code>gcc</code> / <code>clang</code></td></tr><tr><td>Compiled Linux programs</td><td>Static musl with Zig</td><td>Host GCC or Clang can produce binaries that need shared libraries.</td></tr><tr><td><code>prpl-jq</code>, <code>prpl-grep</code> and <code>prpl-task</code></td><td><strong>100% static musl ELF</strong></td><td><strong>Zero shared libraries</strong></td></tr><tr><td>Browser WASM IDE</td><td>Static <code>site/</code> files</td><td>Any modern browser with WebAssembly</td></tr></tbody></table></div>

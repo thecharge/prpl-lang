@@ -9,12 +9,8 @@ These results cover a negative number, the upper endpoint and a number above the
 use `std/map` as limits
 
 fn clamp_unit(x: int): int {
-    if x < 0 {
-        return 0
-    }
-    if x > 100 {
-        return 100
-    }
+    if x < 0 { return 0 }
+    if x > 100 { return 100 }
     return x
 }
 
@@ -32,4 +28,4 @@ Output:
 checked three inputs
 ```
 
-Verified test: `Check the limits of a function` (`38779fbc5164`).
+Verified test: `Check the limits of a function` (`ceafa00faa2c`).

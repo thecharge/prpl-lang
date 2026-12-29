@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Embedded Microcontrollers and Board Definitions Guide — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/embedded-and-boards.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../" data-section="Guides">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
+<ul class="nav-list">
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/00-levels-and-grammar.html">Language Levels (--level 0/1/2/3) and Core Grammar</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
+<ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/CROSS_COMPILATION_VISION.html">PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</a></li>
+<li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/embedded-and-boards.html" class="active" aria-current="page">Embedded Microcontrollers and Board Definitions Guide</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/gpu-programming.html">Production GPU Programming Guide</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
+<li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../demos.html">Interactive Demos</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
+<ul class="nav-list">
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Embedded Microcontrollers and Board Definitions Guide</strong></div>
+<h1 id="embedded-microcontrollers-and-board-definitions-guide">Embedded Microcontrollers and Board Definitions Guide</h1>
+<p>PRPL compiles typed programs to freestanding ARM Cortex-M and RISC-V microcontrollers with zero garbage collection.</p>
+<p>Use one codebase for host simulation, QEMU parity checks, stack budget proofs, and bare-metal flashing.</p>
+<h2 id="supported-mcu-presets">Supported MCU presets</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Preset</th><th>Architecture</th><th>Flash</th><th>RAM</th><th>Typical peripherals</th></tr></thead><tbody><tr><td><code>ch32v003</code></td><td>RV32EC</td><td>16 KiB</td><td>2 KiB</td><td>GPIO, TIM, UART, I2C, SPI</td></tr><tr><td><code>ch32v307</code></td><td>RV32IMACF</td><td>256 KiB</td><td>64 KiB</td><td>Ethernet, USB OTG, CAN, DMA</td></tr><tr><td><code>esp32c3</code></td><td>RV32IMC</td><td>4 MiB</td><td>400 KiB</td><td>Wi-Fi, BLE, USB Serial/JTAG</td></tr><tr><td><code>esp32c6</code></td><td>RV32IMAC</td><td>4 MiB</td><td>512 KiB</td><td>Wi-Fi 6, BLE 5, Thread/Zigbee</td></tr><tr><td><code>esp32c61</code></td><td>RV32IMAC</td><td>4 MiB</td><td>320 KiB</td><td>Wi-Fi 6, BLE 5, static slab</td></tr><tr><td><code>rp2040</code></td><td>Cortex-M0+</td><td>2 MiB</td><td>264 KiB</td><td>Dual-core, PIO, USB, DMA</td></tr><tr><td><code>stm32f4</code></td><td>Cortex-M4F</td><td>1 MiB</td><td>192 KiB</td><td>FPU, CAN, USB OTG, SPI, DMA</td></tr><tr><td><code>stm32h7</code></td><td>Cortex-M7</td><td>2 MiB</td><td>1 MiB</td><td>Dual-issue, CAN FD, Ethernet, DMA</td></tr></tbody></table></div>
+<p>See individual board notes in <code>docs/guides/mcu-*.md</code> and <a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs</a>.</p>
+<h2 id="drop-in-boards-toml-definitions">Drop-in <code>boards/*.toml</code> definitions</h2>
+<p>PRPL separates board wiring from application code using declarative <code>boards/*.toml</code> manifests.</p>
+<p>Inspect any board definition directly from the CLI before compiling:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> config <span class="tok-op">--board</span> boards/stm32f4.toml
+<span class="tok-kw">prpl</span> config <span class="tok-op">--json</span> <span class="tok-op">--board</span> boards/ch32v003.toml</code></pre></div>
+<p>A custom board manifest declares architecture, flash/RAM limits, clock speed, and named peripherals:</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[board]
+name = &quot;my_sensor_node&quot;
+arch = &quot;thumbv7em-none-eabihf&quot;
+flash_bytes = 524288
+ram_bytes = 131072
+stack_budget_bytes = 4096
+
+[peripherals.led]
+kind = &quot;gpio_out&quot;
+base = 0x40020000
+pin = 5
+
+[peripherals.uart0]
+kind = &quot;uart&quot;
+base = 0x40011000
+baud = 115200</code></pre></div>
+<p>Declare your target constraints in <code>pkg.toml</code> so the compiler checks RAM and capabilities on every build:</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[package]
+name = &quot;motor_ctrl&quot;
+version = &quot;0.1.0&quot;
+level = 3
+
+[memory]
+preferred = &quot;slab&quot;
+spill = &quot;deny&quot;
+
+[capabilities]
+fs = &quot;none&quot;
+net = false
+exec = false</code></pre></div>
+<h2 id="vendor-registers-with-cmsis-svd">Vendor registers with CMSIS-SVD</h2>
+<p>Import chip-vendor CMSIS-SVD XML files to map peripheral base addresses and bitfield masks without manual typos.</p>
+<p>Keep generated register constants in a dedicated board header and check pin assignments with <code>prpl config --board</code>.</p>
+<p>Never scatter raw magic addresses inside control loops.</p>
+<h2 id="volatile-mmio-dma-alignment-and-wire-codecs">Volatile MMIO, DMA alignment, and wire codecs</h2>
+<p>Bare-metal C11 output uses volatile memory-mapped I/O helpers (<code>embedded_mmio.h</code>) and fixed-size DMA rings (<code>prpl_dma_ring_t</code>).</p>
+<p>Size DMA buffers and static pools deterministically using <a href="../std/ram.html"><code>std/ram</code></a>:</p>
+<ul>
+<li><code>ram.align_up(size, align)</code> aligns buffers to 4-byte or 32-byte cache lines.</li>
+<li><code>ram.pool_layout(block_size, count, align)</code> computes total slab bytes and stride.</li>
+<li><code>ram.dma_checksum(payload_hex)</code> checks DMA transfer integrity before processing frames.</li>
+</ul>
+<p>Pair <code>std/ram</code> with freestanding-compatible protocol codecs: <a href="../std/bits.html"><code>std/bits</code></a>, <a href="../std/hid.html"><code>std/hid</code></a>, <a href="../std/usb.html"><code>std/usb</code></a>, <a href="../std/sdio.html"><code>std/sdio</code></a>, <a href="../std/ble.html"><code>std/ble</code></a>, and <a href="../std/wifi.html"><code>std/wifi</code></a>.</p>
+<h2 id="end-to-end-bounded-controller-example">End-to-end bounded controller example</h2>
+<p>Test exact fixed-point control math and DMA framing on the host VM before touching hardware:</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAp1c2UgYHN0ZC9yYW1gCnVzZSBgc3RkL2JpdHNgCgpmbiBjbGFtcF9wd20odmFsdWU6IGludCk6IGludCB7CiAgICBpZiB2YWx1ZSA8IDAgeyByZXR1cm4gMCB9CiAgICBpZiB2YWx1ZSA-IDEwMDAgeyByZXR1cm4gMTAwMCB9CiAgICByZXR1cm4gdmFsdWUKfQoKZm4gcGlkX3N0ZXAodGFyZ2V0OiBpbnQsIG1lYXN1cmVkOiBpbnQsIHByZXZfZXJyOiBpbnQpOiBpbnQgewogICAgbGV0IGVyciA9IHRhcmdldCAtIG1lYXN1cmVkCiAgICBsZXQgcmF3ID0gKGVyciAqIDQpICsgKGVyciAtIHByZXZfZXJyKQogICAgcmV0dXJuIGNsYW1wX3B3bShyYXcpCn0KCkB1bml0CnRlc3QgYGJvdW5kZWQgbW90b3IgY29udHJvbGxlciBtYXRjaGVzIHNsYWIgYW5kIERNQSBidWRnZXRzYCB7CiAgICBsZXQgZG1hX2J5dGVzID0gcmFtLmFsaWduX3VwKDI1MCwgMzIpIG9yIGV4aXQgYGFsaWduIGZhaWxlZGAKICAgIGxldCBzdGF0dXNfbWFzayA9IGJpdHMub3IoYml0cy5zaGwoMSwgMCksIGJpdHMuc2hsKDEsIDMpKQogICAgbGV0IGR1dHkgPSBtZW0ubGltaXQoMTY8S0I-KSB7CiAgICAgICAgcmV0dXJuIHBpZF9zdGVwKDUwMCwgNDIwLCA2MCkKICAgIH0gb3IgZXhpdCBgYXJlbmEgYnVkZ2V0IGV4Y2VlZGVkYAoKICAgIGFzc2VydChkbWFfYnl0ZXMgPT0gMjU2LCBgRE1BIGJ1ZmZlciBhbGlnbnMgdG8gMzItYnl0ZSBjYWNoZSBsaW5lYCkKICAgIGFzc2VydChzdGF0dXNfbWFzayA9PSA5LCBgc2V0cyBlbmFibGUgYW5kIHJlYWR5IGJpdHNgKQogICAgYXNzZXJ0KGR1dHkgPT0gMzQwLCBgUElEIG91dHB1dCBzdGF5cyBpbnNpZGUgMC4uMTAwMCBQV00gcmFuZ2VgKQogICAgcHJpbnQoYGRtYT17ZG1hX2J5dGVzfSBtYXNrPXtzdGF0dXNfbWFza30gZHV0eT17ZHV0eX1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/ram`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/bits`</span>
+
+<span class="tok-kw">fn</span> clamp_pwm(value: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> value <span class="tok-op">&lt;</span> <span class="tok-num">0</span> { <span class="tok-kw">return</span> <span class="tok-num">0</span> }
+    <span class="tok-kw">if</span> value <span class="tok-op">&gt;</span> <span class="tok-num">1000</span> { <span class="tok-kw">return</span> <span class="tok-num">1000</span> }
+    <span class="tok-kw">return</span> value
+}
+
+<span class="tok-kw">fn</span> pid_step(target: <span class="tok-ty">int</span>, measured: <span class="tok-ty">int</span>, prev_err: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> err <span class="tok-op">=</span> target <span class="tok-op">-</span> measured
+    <span class="tok-kw">let</span> raw <span class="tok-op">=</span> (err <span class="tok-op">*</span> <span class="tok-num">4</span>) <span class="tok-op">+</span> (err <span class="tok-op">-</span> prev_err)
+    <span class="tok-kw">return</span> clamp_pwm(raw)
+}
+
+<span class="tok-dec">@unit</span>
+<span class="tok-kw">test</span> <span class="tok-str">`bounded motor controller matches slab and DMA budgets`</span> {
+    <span class="tok-kw">let</span> dma_bytes <span class="tok-op">=</span> ram.align_up(<span class="tok-num">250</span>, <span class="tok-num">32</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`align failed`</span>
+    <span class="tok-kw">let</span> status_mask <span class="tok-op">=</span> bits.<span class="tok-kw">or</span>(bits.shl(<span class="tok-num">1</span>, <span class="tok-num">0</span>), bits.shl(<span class="tok-num">1</span>, <span class="tok-num">3</span>))
+    <span class="tok-kw">let</span> duty <span class="tok-op">=</span> mem.limit(<span class="tok-num">16</span><span class="tok-op">&lt;</span><span class="tok-tyid">KB</span><span class="tok-op">&gt;</span>) {
+        <span class="tok-kw">return</span> pid_step(<span class="tok-num">500</span>, <span class="tok-num">420</span>, <span class="tok-num">60</span>)
+    } <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`arena budget exceeded`</span>
+
+    <span class="tok-bi">assert</span>(dma_bytes <span class="tok-op">==</span> <span class="tok-num">256</span>, <span class="tok-str">`DMA buffer aligns to 32-byte cache line`</span>)
+    <span class="tok-bi">assert</span>(status_mask <span class="tok-op">==</span> <span class="tok-num">9</span>, <span class="tok-str">`sets enable and ready bits`</span>)
+    <span class="tok-bi">assert</span>(duty <span class="tok-op">==</span> <span class="tok-num">340</span>, <span class="tok-str">`PID output stays inside 0..1000 PWM range`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`dma=<span class="tok-interp">{dma_bytes}</span> mask=<span class="tok-interp">{status_mask}</span> duty=<span class="tok-interp">{duty}</span>`</span>)
+}</code></pre></div>
+<p>Run tests on the host first:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> check <span class="tok-op">--level</span> 3 motor_ctrl.prpl
+<span class="tok-kw">prpl</span> test <span class="tok-op">--vm</span> <span class="tok-op">--level</span> 3 motor_ctrl.prpl</code></pre></div>
+<h2 id="static-stack-budgets-wcet-and-chip-assurance-json">Static stack budgets, WCET, and <code>chip-assurance.json</code></h2>
+<p>Freestanding builds forbid unbounded recursion and dynamic heap growth.</p>
+<p>The C11 embedded backend measures worst-case call-graph stack frames using GCC/Clang <code>-fstack-usage</code> output.</p>
+<p>It aligns every function frame to the target ABI boundary and checks the sum against <code>stack_budget_bytes</code>.</p>
+<p>Record formal bounds alongside stack checks using Z3 <code>prove</code> blocks:</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=cHJvdmUgYGNsYW1wX3B3bSBzdGF5cyBpbnNpZGUgaGFyZHdhcmUgdGltZXIgcmFuZ2VgIHsKICAgIGxldCB4OiBpbnQgPSBhbnkoKQogICAgbGV0IHkgPSBjbGFtcF9wd20oeCkKICAgIGFzc2VydCh5ID49IDAgJiYgeSA8PSAxMDAwKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">prove</span> <span class="tok-str">`clamp_pwm stays inside hardware timer range`</span> {
+    <span class="tok-kw">let</span> x: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">let</span> y <span class="tok-op">=</span> clamp_pwm(x)
+    <span class="tok-bi">assert</span>(y <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> y <span class="tok-op">&lt;=</span> <span class="tok-num">1000</span>)
+}</code></pre></div>
+<p>Run <code>prpl prove motor_ctrl.prpl</code> to discharge integer range proofs mathematically before flashing.</p>
+<p>Release builds emit <code>chip-assurance.json</code> receipts capturing target arch, stack bytes, and proof pass status.</p>
+<h2 id="cross-compiling-and-qemu-parity-checks">Cross-compiling and QEMU parity checks</h2>
+<p>Compile freestanding object files directly with <code>--mcu</code>:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> stm32f4 <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_stm32f4.o
+<span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> ch32v003 <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_ch32v003.o
+<span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> esp32c3 <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_esp32c3.o
+<span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> rp2040 <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_rp2040.o</code></pre></div>
+<p>Check bit-for-bit parity between host native execution and QEMU user-mode or system emulation:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_host
+<span class="tok-kw">./motor_host</span> &gt; host.out
+qemu-arm ./motor_arm_elf &gt; qemu.out
+diff <span class="tok-op">-u</span> host.out qemu.out</code></pre></div>
+<p>Zero diff confirms identical integer arithmetic, checksums, and state transitions across host and target ISAs.</p>
+<h2 id="flashing-real-hardware">Flashing real hardware</h2>
+<p>Link the compiled <code>.o</code> file with your board startup script and flash with standard open-source tools:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Family</th><th>Flash tool</th><th>Example command</th></tr></thead><tbody><tr><td>ARM Cortex-M (<code>stm32f4</code>, <code>stm32h7</code>, <code>rp2040</code>)</td><td><code>probe-rs</code></td><td><code>probe-rs run --chip STM32F407VGTx firmware.elf</code></td></tr><tr><td>ARM Cortex-M (SWD/JTAG)</td><td><code>openocd</code></td><td><code>openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c &quot;program firmware.elf verify reset exit&quot;</code></td></tr><tr><td>Espressif RISC-V (<code>esp32c3</code>, <code>esp32c6</code>)</td><td><code>esptool.py</code></td><td><code>esptool.py --chip esp32c3 write_flash 0x0 firmware.bin</code></td></tr><tr><td>WCH RISC-V (<code>ch32v003</code>, <code>ch32v307</code>)</td><td><code>wlink</code></td><td><code>wlink flash firmware.bin</code></td></tr></tbody></table></div>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<ul>
+<li><strong>Stack overflow rejected at build time:</strong> Lower local array sizes or increase <code>stack_budget_bytes</code> after auditing ISR depth.</li>
+<li><strong>Unsupported <code>std/*</code> module error:</strong> Check the <code>Embedded</code> column in the <a href="../std/index.html">Standard Library Index</a>.</li>
+<li><strong>Unexpected RAM growth:</strong> Set <code>preferred = &quot;slab&quot;</code> and <code>spill = &quot;deny&quot;</code> in <code>pkg.toml</code> and wrap hot paths in <code>mem.limit(...)</code>.</li>
+</ul>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/editors-and-lsp.html"><span class="dir">← Previous</span><span class="title">Editors, LSP &amp; DAP Debugger</span></a><a class="next" href="../guides/ffi-and-interop.html"><span class="dir">Next →</span><span class="title">FFI &amp; Interop (C / Python)</span></a></nav>
+      <footer class="site-footer">
+        <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+      </footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#supported-mcu-presets">Supported MCU presets</a></li><li class="lvl2"><a href="#drop-in-boards-toml-definitions">Drop-in boards/*.toml definitions</a></li><li class="lvl2"><a href="#vendor-registers-with-cmsis-svd">Vendor registers with CMSIS-SVD</a></li><li class="lvl2"><a href="#volatile-mmio-dma-alignment-and-wire-codecs">Volatile MMIO, DMA alignment, and wire codecs</a></li><li class="lvl2"><a href="#end-to-end-bounded-controller-example">End-to-end bounded controller example</a></li><li class="lvl2"><a href="#static-stack-budgets-wcet-and-chip-assurance-json">Static stack budgets, WCET, and chip-assurance.json</a></li><li class="lvl2"><a href="#cross-compiling-and-qemu-parity-checks">Cross-compiling and QEMU parity checks</a></li><li class="lvl2"><a href="#flashing-real-hardware">Flashing real hardware</a></li><li class="lvl2"><a href="#troubleshooting">Troubleshooting</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
+</body>
+</html>

@@ -562,9 +562,119 @@ pub fn ws_frame_decode(frame: &[u8]) -> Result<WsFrame, &'static str> {
     })
 }
 
+/// Infer a canonical MIME Content-Type from a file path extension.
+#[must_use]
+pub fn guess_mime_type(path: &str) -> &'static str {
+    let ext = path
+        .rsplit('.')
+        .next()
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    match ext.as_str() {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "application/javascript; charset=utf-8",
+        "json" => "application/json",
+        "txt" | "md" | "prpl" => "text/plain; charset=utf-8",
+        "xml" => "application/xml",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "wasm" => "application/wasm",
+        "pdf" => "application/pdf",
+        _ => "application/octet-stream",
+    }
+}
+
+/// One parsed part from an RFC 7578 `multipart/form-data` payload.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MultipartPart {
+    /// Form field `name` attribute from `Content-Disposition`.
+    pub name: String,
+    /// Optional `filename` attribute from `Content-Disposition`.
+    pub filename: Option<String>,
+    /// Part `Content-Type` header value (defaults to `text/plain`).
+    pub content_type: String,
+    /// Raw part body text.
+    pub body: String,
+}
+
+fn extract_cd_param(header: &str, key: &str) -> Option<String> {
+    let needle = format!("{key}=\"");
+    let start = header.find(&needle)? + needle.len();
+    let rest = &header[start..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_owned())
+}
+
+/// Parse an RFC 7578 `multipart/form-data` body given its boundary token.
+pub fn parse_multipart(body: &str, boundary: &str) -> Result<Vec<MultipartPart>, &'static str> {
+    if boundary.is_empty() {
+        return Err(prpl_diag::error_text!(empty_multipart_boundary));
+    }
+    let delim = format!("--{boundary}");
+    let mut parts = Vec::new();
+    for raw_section in body.split(&delim).skip(1) {
+        if raw_section.starts_with("--") {
+            break;
+        }
+        let section = raw_section
+            .strip_prefix("\r\n")
+            .or_else(|| raw_section.strip_prefix('\n'))
+            .unwrap_or(raw_section);
+        let (head, rest) = if let Some((h, b)) = section.split_once("\r\n\r\n") {
+            (h, b.strip_suffix("\r\n").unwrap_or(b))
+        } else if let Some((h, b)) = section.split_once("\n\n") {
+            (h, b.strip_suffix('\n').unwrap_or(b))
+        } else {
+            continue;
+        };
+        let mut name = String::new();
+        let mut filename = None;
+        let mut content_type = "text/plain".to_owned();
+        for line in head.lines() {
+            if let Some((k, v)) = line.split_once(':') {
+                let kl = k.trim().to_ascii_lowercase();
+                let vt = v.trim();
+                if kl == "content-disposition" {
+                    if let Some(n) = extract_cd_param(vt, "name") {
+                        name = n;
+                    }
+                    filename = extract_cd_param(vt, "filename");
+                } else if kl == "content-type" {
+                    vt.clone_into(&mut content_type);
+                }
+            }
+        }
+        parts.push(MultipartPart {
+            name,
+            filename,
+            content_type,
+            body: rest.to_owned(),
+        });
+    }
+    Ok(parts)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn multipart_and_mime_parsing() {
+        assert_eq!(guess_mime_type("index.html"), "text/html; charset=utf-8");
+        assert_eq!(guess_mime_type("data.json"), "application/json");
+        let body = "--abc\r\nContent-Disposition: form-data; name=\"user\"\r\n\r\nalice\r\n--abc\r\nContent-Disposition: form-data; name=\"doc\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nhello world\r\n--abc--\r\n";
+        let parts = parse_multipart(body, "abc").expect("multipart");
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0].name, "user");
+        assert_eq!(parts[0].body, "alice");
+        assert_eq!(parts[1].name, "doc");
+        assert_eq!(parts[1].filename.as_deref(), Some("a.txt"));
+        assert_eq!(parts[1].body, "hello world");
+    }
 
     #[test]
     fn rfc6455_accept_key_and_frame_roundtrip() {

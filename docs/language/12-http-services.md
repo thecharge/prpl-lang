@@ -1,8 +1,6 @@
 # Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI
 Build production HTTP APIs with typed route decorators, cryptographic JWT auth, X.509 TLS, and zero external frameworks.
-
 ## Built-In HTTP Capabilities
-
 | Capability | Built-In API | Notes |
 | :--- | :--- | :--- |
 | Routing & Groups | `@get`, `@post`, `@put`, `@patch`, `@delete`, `@group` | Named `:id` path params and typed responses |
@@ -12,35 +10,22 @@ Build production HTTP APIs with typed route decorators, cryptographic JWT auth, 
 | TLS & Certificates | `http.serve_tls`, `cert.generate_self_signed`, `cert.verify_hostname` | Native HTTPS with PEM files or in-memory X.509 certs |
 | Streaming & Fetch | `@sse`, `@stream`, `http.fetch` | Server-Sent Events, chunked responses, web-standard fetch |
 
-## Deploying HTTPS with `http.serve_tls`, `std/cert`, and `pkg.toml`
-Grant network and read-only certificate access in `pkg.toml`:
-
-```toml
-[capabilities]
-net = true
-fs = "read"
-```
-
-Start the HTTPS server with certificate files on disk (or pass `cert_pem` and `key_pem` from `cert.generate_self_signed` for local TLS):
-
+Start HTTPS with certificate files on disk (`[capabilities] net = true, fs = "read"` in `pkg.toml`):
 ```prpl
-use `std/cert`
 use `std/http`
-
-fn serve_https() {
-    let _ = http.serve_tls(
-        `0.0.0.0:8443`,
-        { cert_path: `/etc/tls/fullchain.pem`, key_path: `/etc/tls/privkey.pem` },
-        http.app(),
-    )
-}
+fn serve_https() { let _ = http.serve_tls(`0.0.0.0:8443`, { cert_path: `/etc/tls/fullchain.pem`, key_path: `/etc/tls/privkey.pem` }, http.app()) }
 ```
-
+## Error Anatomy and Tracing
+Invalid JSON payloads fail at `@validate(Schema)` with HTTP `400` before your handler runs.
+Missing, expired, or tampered Bearer tokens fail at `@middleware` with HTTP `401`.
+Add `@span` to any route handler to emit linked OpenTelemetry spans automatically.
 ## Step-by-Step: End-to-End JWT Issuer, Middleware, Validation, OpenAPI 3.1, and TLS
-1. Expose `/auth/token` to verify credentials and mint a signed HS256 JWT with `iss`, `sub`, `role`, and `exp`.
-2. Protect `/api/v1` with `@middleware` that verifies the Bearer signature, checks the expected `iss`, and rejects expired tokens.
-3. Attach `@validate(CreateUser)` to reject invalid payloads with HTTP 400 before the handler runs.
-4. Exercise the full login, auth, validation, `http.openapi(...)`, and `std/cert` flow inside one `test` block.
+1. Expose `/auth/token` to verify credentials and mint a signed HS256 JWT.
+2. Protect `/api/v1` with `@middleware` that checks signature, issuer, and expiry.
+3. Attach `@validate(CreateUser)` to reject invalid payloads with HTTP 400.
+4. Exercise login, auth, validation, `http.openapi(...)`, and `std/cert` in one `test` block.
+## Exercise
+Add a `GET /api/v1/me` route that returns the authenticated `claims.sub` and `claims.role`.
 
 ```prpl
 use `std/http`
@@ -50,6 +35,10 @@ use `std/crypto`
 use `std/cert`
 
 use `std/json`
+
+use `std/text`
+
+use `std/data`
 
 type LoginRequest = { username: text(1, 32), password: text(1, 64) }
 
@@ -68,18 +57,14 @@ fn book_verify_bearer(req: record): record? {
     if payload is ValidationError { return null }
     let claims = json.decode(payload)
     if claims is ValidationError { return null }
-    if claims.iss != book_jwt_issuer() || claims.sub == `` || claims.role == `` || claims.exp <= book_now_unix() {
-        return null
-    }
+    if claims.iss != book_jwt_issuer() || claims.sub == `` || claims.role == `` || claims.exp <= book_now_unix() { return null }
     return { iss: claims.iss, sub: claims.sub, role: claims.role, exp: claims.exp }
 }
 
 @validate(LoginRequest)
 @post(`/auth/token`)
 fn book_issue_token(req: record): record {
-    if req.body.username != `ada` || req.body.password != `s3cr3t-pass` {
-        return http.json(401, { error: `invalid_credentials` })
-    }
+    if req.body.username != `ada` || req.body.password != `s3cr3t-pass` { return http.json(401, { error: `invalid_credentials` }) }
     let payload = json.format({ iss: book_jwt_issuer(), sub: req.body.username, role: `admin`, exp: book_now_unix() + 3600 })
     let token = crypto.jwt_sign_hs256(payload, book_jwt_secret())
     if token is ValidationError { return http.json(500, { error: `token_issue_failed` }) }
@@ -122,28 +107,18 @@ fn book_chunks(req: record): record { return http.stream([`a`, `b`], `text/plain
 test `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` {
     let app = http.app()
     let no_auth = { authorization: `` }
-
     let bad_login = app({ method: `POST`, path: `/auth/token`, headers: no_auth, body: { username: `ada`, password: `wrong` } })
     let good_login = app({ method: `POST`, path: `/auth/token`, headers: no_auth, body: { username: `ada`, password: `s3cr3t-pass` } })
     assert(bad_login.status == 401, `bad credentials return 401`)
     assert(good_login.status == 200, `valid credentials issue a JWT`)
-
     let issued = json.decode(good_login.body) or exit `decode token response failed`
     assert(issued.token_type == `Bearer` && issued.expires_in == 3600, `token response includes Bearer metadata`)
     let access_token = issued.access_token
     let auth_ok = { authorization: `Bearer {access_token}` }
-
-    let wrong_iss_token = crypto.jwt_sign_hs256(
-        json.format({ iss: `https://evil.example.com`, sub: `ada`, role: `admin`, exp: book_now_unix() + 3600 }),
-        book_jwt_secret(),
-    ) or exit `wrong issuer jwt sign failed`
-    let expired_token = crypto.jwt_sign_hs256(
-        json.format({ iss: book_jwt_issuer(), sub: `ada`, role: `admin`, exp: book_now_unix() - 60 }),
-        book_jwt_secret(),
-    ) or exit `expired jwt sign failed`
+    let wrong_iss_token = crypto.jwt_sign_hs256(json.format({ iss: `https://evil.example.com`, sub: `ada`, role: `admin`, exp: book_now_unix() + 3600 }), book_jwt_secret()) or exit `wrong issuer jwt sign failed`
+    let expired_token = crypto.jwt_sign_hs256(json.format({ iss: book_jwt_issuer(), sub: `ada`, role: `admin`, exp: book_now_unix() - 60 }), book_jwt_secret()) or exit `expired jwt sign failed`
     let tampered_token = `{access_token}x`
     let valid_user = { name: `Ada`, age: 36 }
-
     let health = app({ method: `GET`, path: `/health`, headers: no_auth })
     let missing = app({ method: `POST`, path: `/api/v1/users`, headers: no_auth, body: valid_user })
     let wrong_iss = app({ method: `POST`, path: `/api/v1/users`, headers: { authorization: `Bearer {wrong_iss_token}` }, body: valid_user })
@@ -154,7 +129,6 @@ test `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` {
     let fetched = app({ method: `GET`, path: `/api/v1/users/42`, headers: auth_ok })
     let ev = app({ method: `GET`, path: `/events`, headers: no_auth })
     let st = app({ method: `GET`, path: `/chunks`, headers: no_auth })
-
     assert(health.status == 200, `health endpoint returns 200`)
     assert(missing.status == 401, `middleware rejects missing bearer token`)
     assert(wrong_iss.status == 401, `middleware rejects untrusted JWT issuer`)
@@ -165,14 +139,11 @@ test `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` {
     assert(fetched.status == 200 && fetched.body.contains(`"id":"42"`) && fetched.body.contains(`"actor":"ada"`) && fetched.body.contains(`"role":"admin"`), `verified JWT claims flow to GET handler`)
     assert(ev.content_type == `text/event-stream`, `SSE sets event-stream content type`)
     assert(st.content_type == `text/plain`, `chunked stream preserves content type`)
-
     let spec = http.openapi(`Users API`, `1.0.0`)
     assert(spec.contains(`3.1.0`) && spec.contains(`/auth/token`) && spec.contains(`/api/v1/users`) && spec.contains(`/health`), `OpenAPI 3.1 spec lists declared routes`)
-
     let tls_cert = cert.generate_self_signed(`api.internal`, [`api.internal`], 365) or exit `cert generation failed`
     let host_ok = cert.verify_hostname(tls_cert.cert_pem, `api.internal`) or exit `hostname verification failed`
     assert(host_ok && tls_cert.cert_pem.contains(`BEGIN CERTIFICATE`), `X.509 certificate verified for serve_tls`)
-
     print(`http app ok: {good_login.status} {wrong_iss.status} {bad_body.status} {created.status} {fetched.status} {ev.content_type}`)
 }
 ```
@@ -183,4 +154,4 @@ Output:
 http app ok: 200 401 400 201 200 text/event-stream
 ```
 
-Verified test: `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` (`35fa115dd32d`).
+Verified test: `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` (`85753d9d0f51`).

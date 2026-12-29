@@ -84,6 +84,8 @@ bits.wrap_sub	true	true	true	true	bits.wrap_sub(a: int, b: int): int
 bits.xor	true	true	true	true	bits.xor(a: int, b: int): int
 ble.decode_adv	true	true	true	false	ble.decode_adv(frame_hex: text): record or ValidationError
 ble.encode_adv	true	true	true	false	ble.encode_adv(name: text, service_uuid_hex: text, flags: int): text or ValidationError
+ble.recv_adv	true	true	true	false	ble.recv_adv(sock: int, max_bytes?: int): record or NetError
+ble.send_adv	true	true	true	false	ble.send_adv(sock: int, addr: text, frame_hex: text): int or NetError
 board.Board	true	true	false	false	Board<T>
 board.delete	true	true	false	false	board.delete(mut b: Board<T>, key: text): bool
 board.get	true	true	false	false	board.get(b: Board<T>, key: text): T?
@@ -131,6 +133,7 @@ cert.fingerprint_sha256	true	true	false	false	cert.fingerprint_sha256(pem: text)
 cert.generate_self_signed	true	true	false	false	cert.generate_self_signed(cn: text, sans: text[], days: int): record or ValidationError
 cert.inspect_pem	true	true	false	false	cert.inspect_pem(pem: text): record or ValidationError
 cert.is_valid_at	true	true	false	false	cert.is_valid_at(pem: text, unix_secs: int): bool or ValidationError
+cert.parse_der	true	true	false	false	cert.parse_der(der_hex: text): record or ValidationError
 cert.parse_pem	true	true	false	false	cert.parse_pem(pem: text): record or ValidationError
 cert.sign_csr	true	true	false	false	cert.sign_csr(csr_pem: text, ca_cert_pem: text, ca_key_pem: text, days: int): text or ValidationError
 cert.verify_chain	true	true	false	false	cert.verify_chain(leaf_pem: text, ca_pem: text, now_secs: int): bool or ValidationError
@@ -138,11 +141,15 @@ cert.verify_hostname	true	true	false	false	cert.verify_hostname(pem: text, host:
 close	true	true	false	false	fn(file: File): void
 coap.decode_packet	true	true	true	false	coap.decode_packet(frame_hex: text): record or ValidationError
 coap.encode_packet	true	true	true	false	coap.encode_packet(msg_type: int, code: int, msg_id: int, path: text, payload: text): text or ValidationError
+coap.recv_packet	true	true	true	false	coap.recv_packet(sock: int, max_bytes?: int): record or NetError
+coap.send_packet	true	true	true	false	coap.send_packet(sock: int, addr: text, packet_hex: text): int or NetError
 collect	true	true	true	false	fn(xs: yield T): T[]
 compress.deflate	true	true	true	false	compress.deflate(data: text): text
 compress.gunzip	true	true	true	false	compress.gunzip(data_hex: text): text or ValidationError
 compress.gzip	true	true	true	false	compress.gzip(data: text): text
 compress.inflate	true	true	true	false	compress.inflate(data_hex: text): text or ValidationError
+compress.zstd_compress	true	true	true	false	compress.zstd_compress(data: text): text
+compress.zstd_decompress	true	true	true	false	compress.zstd_decompress(data_hex: text): text or ValidationError
 crc32	true	true	true	false	fn(seed: int, bytes: int[], size: int): int
 create	true	true	false	false	fn(path: text): File or IoError
 crypto.aes256_gcm_decrypt	true	true	true	false	crypto.aes256_gcm_decrypt(key_hex: text, nonce_hex: text, sealed_hex: text, aad?: text): text or ValidationError
@@ -307,6 +314,8 @@ graph.new	true	true	true	false	graph.new(): record
 graph.pack	true	true	true	false	graph.pack(g: record): record
 grpc.decode_frame	true	true	true	false	grpc.decode_frame(frame_hex: text): record or ValidationError
 grpc.encode_frame	true	true	true	false	grpc.encode_frame(payload_hex: text, compressed: bool): text or ValidationError
+grpc.recv_frame	true	true	true	false	grpc.recv_frame(conn: int): record or NetError
+grpc.send_frame	true	true	true	false	grpc.send_frame(conn: int, payload_hex: text, compressed: bool): int or NetError
 hid.checksum	true	true	true	false	hid.checksum(frame_hex: text): int or ValidationError
 hid.decode_report	true	true	true	false	hid.decode_report(frame_hex: text): record or ValidationError
 hid.encode_report	true	true	true	false	hid.encode_report(report_id: int, payload_hex: text): text or ValidationError
@@ -320,6 +329,7 @@ http.cors_headers	true	true	false	false	http.cors_headers(opts?: record): record
 http.delete	true	true	false	false	http.delete(url: text): Response or HttpError
 http.fetch	true	true	false	false	http.fetch(url: text, init?: record): Response or HttpError
 http.fetch_stream	true	true	false	false	http.fetch_stream(url: text, init?: record): text[] or HttpError
+http.file	true	true	false	false	http.file(path: text, content_type?: text): record or HttpError
 http.get	true	true	false	false	http.get(url: text): Response or HttpError
 http.head	true	true	false	false	http.head(url: text): Response or HttpError
 http.json	true	true	false	false	http.json(status: int, payload: any): record
@@ -327,6 +337,7 @@ http.openapi	true	true	false	false	http.openapi(title?: text, version?: text): t
 http.options	true	true	false	false	http.options(url: text): Response or HttpError
 http.params	true	true	false	false	http.params(pattern: text, path: text): record
 http.parse_cookies	true	true	false	false	http.parse_cookies(header: text): record
+http.parse_multipart	true	true	false	false	http.parse_multipart(body: text, boundary: text): record[] or HttpError
 http.patch	true	true	false	false	http.patch(url: text, body?: text): Response or HttpError
 http.post	true	true	false	false	http.post(url: text, body: text): Response or HttpError
 http.put	true	true	false	false	http.put(url: text, body: text): Response or HttpError
@@ -346,8 +357,12 @@ http.url_parse	true	true	false	false	http.url_parse(raw: text): record or HttpEr
 http.url_resolve	true	true	false	false	http.url_resolve(base: text, rel: text): text or HttpError
 http.with_params	true	true	false	false	http.with_params(req: record, pattern: text): record
 http.ws_accept_key	true	true	false	false	http.ws_accept_key(key: text): text
+http.ws_close	true	true	false	false	http.ws_close(conn: int, code?: int, reason?: text): void
 http.ws_frame_decode	true	true	false	false	http.ws_frame_decode(frame: int[]): record or HttpError
 http.ws_frame_encode	true	true	false	false	http.ws_frame_encode(opcode: int, payload: text, masked?: bool): int[]
+http.ws_recv	true	true	false	false	http.ws_recv(conn: int): record or HttpError
+http.ws_send	true	true	false	false	http.ws_send(conn: int, data: text, opcode?: int): int or HttpError
+http.ws_upgrade	true	true	false	false	http.ws_upgrade(conn: int, key: text): int or HttpError
 int	true	true	true	true	fn(x: float | text | bool): int
 integrate.quad	true	true	false	false	integrate.quad(f: fn(float): float, a: float, b: float, tolerance: float, limit: int): record
 integrate.solve_ivp	true	true	false	false	integrate.solve_ivp(f: fn(float, float): float, start: float, end: float, initial: float, tolerance: float, limit: int): record
@@ -429,98 +444,98 @@ map.new	true	true	true	false	map.new(): record
 map.remove	true	true	true	false	map.remove(m: record, key: text): record
 map.set	true	true	true	false	map.set(m: record, key: text, val: any): record
 map.values	true	true	true	false	map.values(m: record): any[]
-math.abs	true	true	false	false	math.abs(x: float): float
-math.abs_f32	true	true	false	true	math.abs_f32(x: float): float
-math.acos	true	true	false	false	math.acos(x: float): float
-math.acos_f32	true	true	false	false	math.acos_f32(x: float): float
-math.acosh	true	true	false	false	math.acosh(x: float): float
-math.acosh_f32	true	true	false	false	math.acosh_f32(x: float): float
-math.asin	true	true	false	false	math.asin(x: float): float
-math.asin_f32	true	true	false	false	math.asin_f32(x: float): float
-math.asinh	true	true	false	false	math.asinh(x: float): float
-math.asinh_f32	true	true	false	false	math.asinh_f32(x: float): float
-math.atan	true	true	false	false	math.atan(x: float): float
-math.atan2	true	true	false	false	math.atan2(y: float, x: float): float
-math.atan2_f32	true	true	false	false	math.atan2_f32(y: float, x: float): float
-math.atan_f32	true	true	false	false	math.atan_f32(x: float): float
-math.atanh	true	true	false	false	math.atanh(x: float): float
-math.atanh_f32	true	true	false	false	math.atanh_f32(x: float): float
-math.cbrt	true	true	false	false	math.cbrt(x: float): float
-math.cbrt_f32	true	true	false	false	math.cbrt_f32(x: float): float
-math.ceil	true	true	false	false	math.ceil(x: float): float
-math.ceil_f32	true	true	false	true	math.ceil_f32(x: float): float
-math.clamp	true	true	false	false	math.clamp(x: float, lo: float, hi: float): float
-math.copysign	true	true	false	false	math.copysign(x: float, y: float): float
-math.copysign_f32	true	true	false	true	math.copysign_f32(x: float, y: float): float
-math.cos	true	true	false	false	math.cos(x: float): float
-math.cos_f32	true	true	false	false	math.cos_f32(x: float): float
-math.cosh	true	true	false	false	math.cosh(x: float): float
-math.cosh_f32	true	true	false	false	math.cosh_f32(x: float): float
-math.e	true	true	false	false	math.e(): float
-math.erf	true	true	false	false	math.erf(x: float): float
-math.erf_f32	true	true	false	false	math.erf_f32(x: float): float
-math.erfc	true	true	false	false	math.erfc(x: float): float
-math.erfc_f32	true	true	false	false	math.erfc_f32(x: float): float
-math.exp	true	true	false	false	math.exp(x: float): float
-math.exp2	true	true	false	false	math.exp2(x: float): float
-math.exp2_f32	true	true	false	false	math.exp2_f32(x: float): float
-math.exp_f32	true	true	false	false	math.exp_f32(x: float): float
-math.expm1	true	true	false	false	math.expm1(x: float): float
-math.expm1_f32	true	true	false	false	math.expm1_f32(x: float): float
-math.floor	true	true	false	false	math.floor(x: float): float
-math.floor_f32	true	true	false	true	math.floor_f32(x: float): float
-math.fma	true	true	false	false	math.fma(x: float, y: float, z: float): float
-math.fma_f32	true	true	false	false	math.fma_f32(x: float, y: float, z: float): float
-math.fmod	true	true	false	false	math.fmod(x: float, y: float): float
-math.fract	true	true	false	false	math.fract(x: float): float
-math.frexp	true	true	false	false	math.frexp(x: float): record
-math.frexp_f32	true	true	false	false	math.frexp_f32(x: float): record
-math.gamma	true	true	false	false	math.gamma(x: float): float
-math.gamma_f32	true	true	false	false	math.gamma_f32(x: float): float
-math.gcd	true	true	false	false	math.gcd(a: int, b: int): int
-math.hypot	true	true	false	false	math.hypot(x: float, y: float): float
-math.hypot_f32	true	true	false	false	math.hypot_f32(x: float, y: float): float
-math.is_finite	true	true	false	false	math.is_finite(x: float): bool
-math.is_inf	true	true	false	false	math.is_inf(x: float): bool
-math.is_nan	true	true	false	false	math.is_nan(x: float): bool
-math.lcm	true	true	false	false	math.lcm(a: int, b: int): int
-math.ldexp	true	true	false	false	math.ldexp(x: float, exponent: int): float
-math.ldexp_f32	true	true	false	false	math.ldexp_f32(x: float, exponent: int): float
-math.lerp	true	true	false	false	math.lerp(a: float, b: float, t: float): float
-math.lgamma	true	true	false	false	math.lgamma(x: float): float
-math.lgamma_f32	true	true	false	false	math.lgamma_f32(x: float): float
-math.log	true	true	false	false	math.log(x: float): float
-math.log10	true	true	false	false	math.log10(x: float): float
-math.log10_f32	true	true	false	false	math.log10_f32(x: float): float
-math.log1p	true	true	false	false	math.log1p(x: float): float
-math.log1p_f32	true	true	false	false	math.log1p_f32(x: float): float
-math.log2	true	true	false	false	math.log2(x: float): float
-math.log2_f32	true	true	false	false	math.log2_f32(x: float): float
-math.log_f32	true	true	false	false	math.log_f32(x: float): float
-math.nextafter	true	true	false	false	math.nextafter(x: float, y: float): float
-math.nextafter_f32	true	true	false	true	math.nextafter_f32(x: float, y: float): float
-math.pi	true	true	false	false	math.pi(): float
-math.pow	true	true	false	false	math.pow(x: float, y: float): float
-math.pow_f32	true	true	false	false	math.pow_f32(x: float, y: float): float
-math.round	true	true	false	false	math.round(x: float): float
-math.round_even	true	true	false	false	math.round_even(x: float): float
-math.round_even_f32	true	true	false	true	math.round_even_f32(x: float): float
-math.sign	true	true	false	false	math.sign(x: float): float
-math.sin	true	true	false	false	math.sin(x: float): float
-math.sin_f32	true	true	false	false	math.sin_f32(x: float): float
-math.sinh	true	true	false	false	math.sinh(x: float): float
-math.sinh_f32	true	true	false	false	math.sinh_f32(x: float): float
-math.sqrt	true	true	false	false	math.sqrt(x: float): float
-math.sqrt_f32	true	true	false	true	math.sqrt_f32(x: float): float
-math.tan	true	true	false	false	math.tan(x: float): float
-math.tan_f32	true	true	false	false	math.tan_f32(x: float): float
-math.tanh	true	true	false	false	math.tanh(x: float): float
-math.tanh_f32	true	true	false	false	math.tanh_f32(x: float): float
-math.tau	true	true	false	false	math.tau(): float
-math.to_degrees	true	true	false	false	math.to_degrees(rad: float): float
-math.to_radians	true	true	false	false	math.to_radians(deg: float): float
-math.trunc	true	true	false	false	math.trunc(x: float): float
-math.trunc_f32	true	true	false	true	math.trunc_f32(x: float): float
+math.abs	true	true	true	false	math.abs(x: float): float
+math.abs_f32	true	true	true	true	math.abs_f32(x: float): float
+math.acos	true	true	true	false	math.acos(x: float): float
+math.acos_f32	true	true	true	false	math.acos_f32(x: float): float
+math.acosh	true	true	true	false	math.acosh(x: float): float
+math.acosh_f32	true	true	true	false	math.acosh_f32(x: float): float
+math.asin	true	true	true	false	math.asin(x: float): float
+math.asin_f32	true	true	true	false	math.asin_f32(x: float): float
+math.asinh	true	true	true	false	math.asinh(x: float): float
+math.asinh_f32	true	true	true	false	math.asinh_f32(x: float): float
+math.atan	true	true	true	false	math.atan(x: float): float
+math.atan2	true	true	true	false	math.atan2(y: float, x: float): float
+math.atan2_f32	true	true	true	false	math.atan2_f32(y: float, x: float): float
+math.atan_f32	true	true	true	false	math.atan_f32(x: float): float
+math.atanh	true	true	true	false	math.atanh(x: float): float
+math.atanh_f32	true	true	true	false	math.atanh_f32(x: float): float
+math.cbrt	true	true	true	false	math.cbrt(x: float): float
+math.cbrt_f32	true	true	true	false	math.cbrt_f32(x: float): float
+math.ceil	true	true	true	false	math.ceil(x: float): float
+math.ceil_f32	true	true	true	true	math.ceil_f32(x: float): float
+math.clamp	true	true	true	false	math.clamp(x: float, lo: float, hi: float): float
+math.copysign	true	true	true	false	math.copysign(x: float, y: float): float
+math.copysign_f32	true	true	true	true	math.copysign_f32(x: float, y: float): float
+math.cos	true	true	true	false	math.cos(x: float): float
+math.cos_f32	true	true	true	false	math.cos_f32(x: float): float
+math.cosh	true	true	true	false	math.cosh(x: float): float
+math.cosh_f32	true	true	true	false	math.cosh_f32(x: float): float
+math.e	true	true	true	false	math.e(): float
+math.erf	true	true	true	false	math.erf(x: float): float
+math.erf_f32	true	true	true	false	math.erf_f32(x: float): float
+math.erfc	true	true	true	false	math.erfc(x: float): float
+math.erfc_f32	true	true	true	false	math.erfc_f32(x: float): float
+math.exp	true	true	true	false	math.exp(x: float): float
+math.exp2	true	true	true	false	math.exp2(x: float): float
+math.exp2_f32	true	true	true	false	math.exp2_f32(x: float): float
+math.exp_f32	true	true	true	false	math.exp_f32(x: float): float
+math.expm1	true	true	true	false	math.expm1(x: float): float
+math.expm1_f32	true	true	true	false	math.expm1_f32(x: float): float
+math.floor	true	true	true	false	math.floor(x: float): float
+math.floor_f32	true	true	true	true	math.floor_f32(x: float): float
+math.fma	true	true	true	false	math.fma(x: float, y: float, z: float): float
+math.fma_f32	true	true	true	false	math.fma_f32(x: float, y: float, z: float): float
+math.fmod	true	true	true	false	math.fmod(x: float, y: float): float
+math.fract	true	true	true	false	math.fract(x: float): float
+math.frexp	true	true	true	false	math.frexp(x: float): record
+math.frexp_f32	true	true	true	false	math.frexp_f32(x: float): record
+math.gamma	true	true	true	false	math.gamma(x: float): float
+math.gamma_f32	true	true	true	false	math.gamma_f32(x: float): float
+math.gcd	true	true	true	false	math.gcd(a: int, b: int): int
+math.hypot	true	true	true	false	math.hypot(x: float, y: float): float
+math.hypot_f32	true	true	true	false	math.hypot_f32(x: float, y: float): float
+math.is_finite	true	true	true	false	math.is_finite(x: float): bool
+math.is_inf	true	true	true	false	math.is_inf(x: float): bool
+math.is_nan	true	true	true	false	math.is_nan(x: float): bool
+math.lcm	true	true	true	false	math.lcm(a: int, b: int): int
+math.ldexp	true	true	true	false	math.ldexp(x: float, exponent: int): float
+math.ldexp_f32	true	true	true	false	math.ldexp_f32(x: float, exponent: int): float
+math.lerp	true	true	true	false	math.lerp(a: float, b: float, t: float): float
+math.lgamma	true	true	true	false	math.lgamma(x: float): float
+math.lgamma_f32	true	true	true	false	math.lgamma_f32(x: float): float
+math.log	true	true	true	false	math.log(x: float): float
+math.log10	true	true	true	false	math.log10(x: float): float
+math.log10_f32	true	true	true	false	math.log10_f32(x: float): float
+math.log1p	true	true	true	false	math.log1p(x: float): float
+math.log1p_f32	true	true	true	false	math.log1p_f32(x: float): float
+math.log2	true	true	true	false	math.log2(x: float): float
+math.log2_f32	true	true	true	false	math.log2_f32(x: float): float
+math.log_f32	true	true	true	false	math.log_f32(x: float): float
+math.nextafter	true	true	true	false	math.nextafter(x: float, y: float): float
+math.nextafter_f32	true	true	true	true	math.nextafter_f32(x: float, y: float): float
+math.pi	true	true	true	false	math.pi(): float
+math.pow	true	true	true	false	math.pow(x: float, y: float): float
+math.pow_f32	true	true	true	false	math.pow_f32(x: float, y: float): float
+math.round	true	true	true	false	math.round(x: float): float
+math.round_even	true	true	true	false	math.round_even(x: float): float
+math.round_even_f32	true	true	true	true	math.round_even_f32(x: float): float
+math.sign	true	true	true	false	math.sign(x: float): float
+math.sin	true	true	true	false	math.sin(x: float): float
+math.sin_f32	true	true	true	false	math.sin_f32(x: float): float
+math.sinh	true	true	true	false	math.sinh(x: float): float
+math.sinh_f32	true	true	true	false	math.sinh_f32(x: float): float
+math.sqrt	true	true	true	false	math.sqrt(x: float): float
+math.sqrt_f32	true	true	true	true	math.sqrt_f32(x: float): float
+math.tan	true	true	true	false	math.tan(x: float): float
+math.tan_f32	true	true	true	false	math.tan_f32(x: float): float
+math.tanh	true	true	true	false	math.tanh(x: float): float
+math.tanh_f32	true	true	true	false	math.tanh_f32(x: float): float
+math.tau	true	true	true	false	math.tau(): float
+math.to_degrees	true	true	true	false	math.to_degrees(rad: float): float
+math.to_radians	true	true	true	false	math.to_radians(deg: float): float
+math.trunc	true	true	true	false	math.trunc(x: float): float
+math.trunc_f32	true	true	true	true	math.trunc_f32(x: float): float
 matmul	true	true	true	false	fn(a: float[M, K], b: float[K, N]): float[M, N]
 max	true	true	true	true	fn(xs: T[]): T?
 mean	true	true	true	false	fn(xs: int[] | float[]): float
@@ -539,6 +554,8 @@ min	true	true	true	true	fn(xs: T[]): T?
 mqtt.decode_publish	true	true	true	false	mqtt.decode_publish(frame_hex: text): record or ValidationError
 mqtt.encode_connect	true	true	true	false	mqtt.encode_connect(client_id: text, keep_alive: int): text or ValidationError
 mqtt.encode_publish	true	true	true	false	mqtt.encode_publish(topic: text, payload: text, qos: int): text or ValidationError
+mqtt.recv_frame	true	true	true	false	mqtt.recv_frame(conn: int, max_bytes?: int): text or NetError
+mqtt.send_frame	true	true	true	false	mqtt.send_frame(conn: int, frame_hex: text): int or NetError
 ndimage.gaussian_filter	true	true	false	false	ndimage.gaussian_filter(image: float[][], sigma: float, mode: text): float[][]
 ndimage.label	true	true	false	false	ndimage.label(image: float[][], connectivity: int): record
 net.NetError	true	false	false	false	NetError
@@ -549,11 +566,16 @@ net.tcp_close	true	false	false	false	net.tcp_close(conn: int): void
 net.tcp_connect	true	false	false	false	net.tcp_connect(addr: text, timeout_ms?: int): int or NetError
 net.tcp_listen	true	false	false	false	net.tcp_listen(addr: text): int or NetError
 net.tcp_read	true	false	false	false	net.tcp_read(conn: int, max_bytes?: int): text or NetError
+net.tcp_set_nodelay	true	false	false	false	net.tcp_set_nodelay(conn: int, enabled: bool): void or NetError
 net.tcp_write	true	false	false	false	net.tcp_write(conn: int, data: text): int or NetError
+net.tls_connect	true	false	false	false	net.tls_connect(addr: text, host?: text, ca_path?: text): int or NetError
 net.udp_bind	true	false	false	false	net.udp_bind(addr: text): int or NetError
 net.udp_close	true	false	false	false	net.udp_close(sock: int): void
 net.udp_recv_from	true	false	false	false	net.udp_recv_from(sock: int, max_bytes?: int): { data: text, addr: text } or NetError
 net.udp_send_to	true	false	false	false	net.udp_send_to(sock: int, addr: text, data: text): int or NetError
+net.unix_accept	true	false	false	false	net.unix_accept(listener: int): int or NetError
+net.unix_connect	true	false	false	false	net.unix_connect(path: text): int or NetError
+net.unix_listen	true	false	false	false	net.unix_listen(path: text): int or NetError
 norm2_i8	true	true	true	false	fn(a: int[]): int
 now	true	true	false	false	fn(): int
 now_ms	true	true	false	false	fn(): int
@@ -662,6 +684,8 @@ queue.ring	true	true	true	false	queue.ring(cap: int): Ring<T>
 quic.decode_varint	true	true	true	false	quic.decode_varint(hex: text): record or ValidationError
 quic.encode_initial_header	true	true	true	false	quic.encode_initial_header(version: int, dcid_hex: text, scid_hex: text): text or ValidationError
 quic.encode_varint	true	true	true	false	quic.encode_varint(n: int): text or ValidationError
+quic.recv_datagram	true	true	true	false	quic.recv_datagram(sock: int, max_bytes?: int): record or NetError
+quic.send_datagram	true	true	true	false	quic.send_datagram(sock: int, addr: text, payload_hex: text): int or NetError
 ram.align_up	true	true	true	false	ram.align_up(size: int, align: int): int or ValidationError
 ram.dma_checksum	true	true	true	false	ram.dma_checksum(payload_hex: text): int or ValidationError
 ram.pool_layout	true	true	true	false	ram.pool_layout(block_size: int, count: int, align: int): record or ValidationError
@@ -793,8 +817,16 @@ time.utc_now_ms	true	true	true	false	time.utc_now_ms(): int
 time.utc_now_ns	true	true	true	false	time.utc_now_ns(): int
 time.year	true	true	true	false	time.year(ms: int): int
 time.zoned	true	true	true	false	time.zoned(ms: int, zone: text): ZonedDateTime or ValidationError
+ui.UiNode	true	true	true	false	UiNode
 ui.ansi_style	true	true	true	false	ui.ansi_style(text: text, style: text): text
+ui.box_node	true	true	true	false	ui.box_node(title: text, children: UiNode[], border?: bool): UiNode
+ui.col_node	true	true	true	false	ui.col_node(children: UiNode[], gap?: int): UiNode
+ui.render	true	true	true	false	ui.render(node: UiNode): text
+ui.row_node	true	true	true	false	ui.row_node(children: UiNode[], gap?: int): UiNode
 ui.strip_ansi	true	true	true	false	ui.strip_ansi(text: text): text
+ui.term_height	true	true	true	false	ui.term_height(): int
+ui.term_width	true	true	true	false	ui.term_width(): int
+ui.text_node	true	true	true	false	ui.text_node(content: text, style?: text): UiNode
 ui.tokens_css_vars	true	true	true	false	ui.tokens_css_vars(tokens: record): text
 ui.tokens_load	true	true	true	false	ui.tokens_load(raw_json: text): record or ValidationError
 ui.tokens_resolve	true	true	true	false	ui.tokens_resolve(tokens: record, path: text): any
@@ -803,6 +835,8 @@ usb.crc16	true	true	true	false	usb.crc16(payload_hex: text): int or ValidationEr
 usb.crc5	true	true	true	false	usb.crc5(value: int): int or ValidationError
 usb.decode_setup	true	true	true	false	usb.decode_setup(frame_hex: text): record or ValidationError
 usb.encode_setup	true	true	true	false	usb.encode_setup(bm_request_type: int, b_request: int, w_value: int, w_index: int, w_length: int): text or ValidationError
+wifi.recv_frame	true	true	true	false	wifi.recv_frame(sock: int, max_bytes?: int): record or NetError
+wifi.send_frame	true	true	true	false	wifi.send_frame(sock: int, addr: text, frame_hex: text): int or NetError
 wifi.validate_ssid	true	true	true	false	wifi.validate_ssid(ssid: text): bool
 wifi.wpa2_pmk_hex	true	true	true	false	wifi.wpa2_pmk_hex(passphrase: text, ssid: text): text or ValidationError
 write	true	true	false	false	fn(path: text, content: text | text[], mode?: text): void or IoError

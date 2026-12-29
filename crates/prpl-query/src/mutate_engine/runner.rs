@@ -7,18 +7,33 @@ use super::report::{
 };
 use crate::sqlite_store::SqliteHyperGraph;
 use prpl_constants::graph::{MUTASTIC_REPORTS_REL, TOOL_CARGO_MUTASTIC};
+use std::collections::VecDeque;
 use std::io;
-use std::path::Path;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-struct CrateRunCtx<'a> {
-    store: &'a SqliteHyperGraph,
+struct UncachedJob {
+    slot: usize,
+    crate_name: String,
+    closure: String,
+}
+
+struct ExecOutcome {
+    slot: usize,
+    crate_name: String,
+    closure: String,
+    report_path: PathBuf,
+    output: Output,
+    elapsed_ns: u64,
+}
+
+struct WorkerEnv<'a> {
     root: &'a Path,
     base_rev: &'a str,
-    compiler_digest: &'a str,
-    jobs: usize,
-    min_score_pct: f64,
+    mutastic_workers: usize,
+    z3_cfgs: Option<&'a (String, String)>,
 }
 
 /// Run bundled-only Rust mutations on all crates changed since `base_rev`,
@@ -60,25 +75,21 @@ pub fn run_bundled_mutations_with_options(
     if prioritize {
         prioritize_crates_by_survivors(store, &mut dirty_crates);
     }
-    let ctx = CrateRunCtx {
-        store,
-        root,
-        base_rev,
-        compiler_digest,
-        jobs: jobs.max(1),
-        min_score_pct,
-    };
-    let mut results = Vec::new();
-    let mut all_passed = true;
 
-    for crate_name in dirty_crates {
-        let res = run_crate_bundle(&ctx, &crate_name)?;
+    let (mut slots, uncached) = partition_cached_crates(store, &dirty_crates, compiler_digest)?;
+    let mut outcomes = run_uncached_parallel(root, base_rev, jobs.max(1), uncached)?;
+    outcomes.sort_by_key(|o| o.slot);
+
+    let mut all_passed = true;
+    for out in outcomes {
+        let res = finalize_crate_outcome(store, out, compiler_digest, min_score_pct)?;
         if !res.cached && res.total > 0 && res.score_pct < min_score_pct {
             all_passed = false;
         }
-        results.push(res);
+        slots[res.slot] = Some(res.result);
     }
 
+    let results: Vec<CrateMutationResult> = slots.into_iter().flatten().collect();
     let elapsed_ns = u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
     let status = if all_passed { "ok" } else { "error" };
     let _ = store.record_gate_run(
@@ -95,6 +106,257 @@ pub fn run_bundled_mutations_with_options(
         passed: all_passed,
         crates: results,
         elapsed_ms: elapsed_ns / 1_000_000,
+    })
+}
+
+fn partition_cached_crates(
+    store: &SqliteHyperGraph,
+    dirty_crates: &[String],
+    compiler_digest: &str,
+) -> io::Result<(Vec<Option<CrateMutationResult>>, Vec<UncachedJob>)> {
+    let mut slots = vec![None; dirty_crates.len()];
+    let mut uncached = Vec::new();
+    for (slot, crate_name) in dirty_crates.iter().enumerate() {
+        let closure = store
+            .crate_closure_digest(crate_name)
+            .map_err(|e| io::Error::other(e.to_string()))?;
+        let gate_name = format!("mut_bundle:{crate_name}");
+        if store
+            .check_gate_cached(&gate_name, &closure, compiler_digest)
+            .map_err(|e| io::Error::other(e.to_string()))?
+            .is_some()
+        {
+            slots[slot] = Some(cached_crate_result(crate_name, closure));
+        } else {
+            uncached.push(UncachedJob {
+                slot,
+                crate_name: crate_name.clone(),
+                closure,
+            });
+        }
+    }
+    Ok((slots, uncached))
+}
+
+fn crate_worker_count(uncached_len: usize) -> usize {
+    if uncached_len == 0 {
+        return 0;
+    }
+    let nproc = std::thread::available_parallelism().map_or(4, usize::from);
+    (nproc / 4).clamp(2, 4).min(uncached_len)
+}
+
+fn prepare_worker_target_dir(worker_id: usize) -> Option<PathBuf> {
+    let shm = Path::new("/dev/shm");
+    if !shm.is_dir() {
+        return None;
+    }
+    let base_dir = shm.join("prpl-mut-base");
+    let worker_dir = shm.join(format!("prpl-mut-worker-{worker_id}"));
+    if !worker_dir.exists() {
+        if base_dir.is_dir() {
+            let seeded = Command::new("cp")
+                .args(["-a", "--reflink=auto"])
+                .arg(&base_dir)
+                .arg(&worker_dir)
+                .status()
+                .is_ok_and(|s| s.success());
+            if !seeded {
+                let _ = std::fs::create_dir_all(&worker_dir);
+            }
+        } else {
+            let _ = std::fs::create_dir_all(&worker_dir);
+        }
+    }
+    Some(worker_dir)
+}
+
+fn seed_base_target_if_missing(worker_dir: &Path) {
+    let base_dir = Path::new("/dev/shm/prpl-mut-base");
+    if base_dir.exists() || !worker_dir.is_dir() {
+        return;
+    }
+    let tmp_base = Path::new("/dev/shm/prpl-mut-base.seeding");
+    let _ = std::fs::remove_dir_all(tmp_base);
+    let copied = Command::new("cp")
+        .args(["-a", "--reflink=auto"])
+        .arg(worker_dir)
+        .arg(tmp_base)
+        .status()
+        .is_ok_and(|s| s.success());
+    if copied && std::fs::rename(tmp_base, base_dir).is_err() {
+        let _ = std::fs::remove_dir_all(tmp_base);
+    }
+}
+
+fn run_uncached_parallel(
+    root: &Path,
+    base_rev: &str,
+    jobs: usize,
+    uncached: Vec<UncachedJob>,
+) -> io::Result<Vec<ExecOutcome>> {
+    let workers = crate_worker_count(uncached.len());
+    if workers == 0 {
+        return Ok(Vec::new());
+    }
+    let z3_cfgs = cached_z3_cargo_configs(root);
+    let env = WorkerEnv {
+        root,
+        base_rev,
+        mutastic_workers: (jobs / workers).max(1),
+        z3_cfgs: z3_cfgs.as_ref(),
+    };
+    let queue = Arc::new(Mutex::new(VecDeque::from(uncached)));
+    let results: Arc<Mutex<Vec<io::Result<ExecOutcome>>>> = Arc::new(Mutex::new(Vec::new()));
+
+    std::thread::scope(|s| {
+        for worker_id in 0..workers {
+            let q = Arc::clone(&queue);
+            let res = Arc::clone(&results);
+            let env_ref = &env;
+            s.spawn(move || run_worker_loop(worker_id, &q, &res, env_ref));
+        }
+    });
+
+    let mut out = Vec::new();
+    let mut guard = results
+        .lock()
+        .map_err(|e| io::Error::other(format!(prpl_diag::error_text!(worker_lock_poisoned), e)))?;
+    for item in guard.drain(..) {
+        out.push(item?);
+    }
+    Ok(out)
+}
+
+fn run_worker_loop(
+    worker_id: usize,
+    queue: &Mutex<VecDeque<UncachedJob>>,
+    results: &Mutex<Vec<io::Result<ExecOutcome>>>,
+    env: &WorkerEnv<'_>,
+) {
+    let target_dir = prepare_worker_target_dir(worker_id);
+    let mut seeded_base = false;
+    loop {
+        let next = queue.lock().ok().and_then(|mut q| q.pop_front());
+        let Some(job) = next else { break };
+        let outcome = exec_mutastic_job(env, job, target_dir.as_deref());
+        if !seeded_base
+            && worker_id == 0
+            && outcome.is_ok()
+            && let Some(dir) = target_dir.as_deref()
+        {
+            seed_base_target_if_missing(dir);
+            seeded_base = true;
+        }
+        if let Ok(mut guard) = results.lock() {
+            guard.push(outcome);
+        }
+    }
+}
+
+fn exec_mutastic_job(
+    env: &WorkerEnv<'_>,
+    job: UncachedJob,
+    target_dir: Option<&Path>,
+) -> io::Result<ExecOutcome> {
+    let start = Instant::now();
+    let crate_dir = format!("crates/{}", job.crate_name);
+    let report_dir = env.root.join(MUTASTIC_REPORTS_REL);
+    std::fs::create_dir_all(&report_dir)?;
+    let report_path = report_dir.join(format!("{}.json", job.crate_name));
+    let _ = std::fs::remove_file(&report_path);
+    let report_arg = format!("--report=json:{}", report_path.display());
+    let since_arg = format!("--since={}", env.base_rev);
+    let workers_arg = format!("--workers={}", env.mutastic_workers);
+
+    let mut cmd = Command::new(TOOL_CARGO_MUTASTIC);
+    cmd.args([
+        "run",
+        &crate_dir,
+        &since_arg,
+        &workers_arg,
+        "--no-suggestions",
+        &report_arg,
+    ]);
+    if let Some(dir) = target_dir {
+        cmd.env(prpl_constants::env::CARGO_TARGET_DIR, dir);
+    }
+    if let Some((search_cfg, lib_cfg)) = env.z3_cfgs {
+        cmd.args(["--", "--config", search_cfg, "--config", lib_cfg]);
+    }
+    let output = cmd.current_dir(env.root).output()?;
+    let elapsed_ns = u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
+    Ok(ExecOutcome {
+        slot: job.slot,
+        crate_name: job.crate_name,
+        closure: job.closure,
+        report_path,
+        output,
+        elapsed_ns,
+    })
+}
+
+struct FinalizedCrate {
+    slot: usize,
+    cached: bool,
+    total: usize,
+    score_pct: f64,
+    result: CrateMutationResult,
+}
+
+fn finalize_crate_outcome(
+    store: &SqliteHyperGraph,
+    out: ExecOutcome,
+    compiler_digest: &str,
+    min_score_pct: f64,
+) -> io::Result<FinalizedCrate> {
+    let (total, killed, survived, timeout) = if out.report_path.is_file() {
+        parse_mutastic_report(
+            store,
+            &out.report_path,
+            &out.crate_name,
+            &out.closure,
+            compiler_digest,
+        )?
+    } else if out.output.status.success() {
+        (0, 0, 0, 0)
+    } else {
+        let stderr = String::from_utf8_lossy(&out.output.stderr);
+        if stderr.contains("0 mutants") || stderr.contains("No mutants") {
+            (0, 0, 0, 0)
+        } else {
+            return Err(io::Error::other(stderr.into_owned()));
+        }
+    };
+
+    let score_pct = compute_score_pct(killed, total);
+    let passed = total == 0 || score_pct >= min_score_pct;
+    let gate_name = format!("mut_bundle:{}", out.crate_name);
+    let _ = store.record_gate_run(
+        &gate_name,
+        &out.closure,
+        compiler_digest,
+        if passed { "ok" } else { "error" },
+        total as u64,
+        out.elapsed_ns,
+    );
+
+    Ok(FinalizedCrate {
+        slot: out.slot,
+        cached: false,
+        total,
+        score_pct,
+        result: CrateMutationResult {
+            crate_name: out.crate_name,
+            closure_digest: out.closure,
+            cached: false,
+            total,
+            killed,
+            survived,
+            timeout,
+            score_pct,
+            elapsed_ms: out.elapsed_ns / 1_000_000,
+        },
     })
 }
 
@@ -122,105 +384,4 @@ fn prioritize_crates_by_survivors(store: &SqliteHyperGraph, crates: &mut [String
         let cb = counts.get(b).copied().unwrap_or(0);
         cb.cmp(&ca).then_with(|| a.cmp(b))
     });
-}
-
-fn run_crate_bundle(ctx: &CrateRunCtx<'_>, crate_name: &str) -> io::Result<CrateMutationResult> {
-    let start = Instant::now();
-    let closure = ctx
-        .store
-        .crate_closure_digest(crate_name)
-        .map_err(|e| io::Error::other(e.to_string()))?;
-    let gate_name = format!("mut_bundle:{crate_name}");
-    if ctx
-        .store
-        .check_gate_cached(&gate_name, &closure, ctx.compiler_digest)
-        .map_err(|e| io::Error::other(e.to_string()))?
-        .is_some()
-    {
-        return Ok(cached_crate_result(crate_name, closure));
-    }
-
-    let (total, killed, survived, timeout) = exec_mutastic_crate(ctx, crate_name, &closure)?;
-    let score_pct = compute_score_pct(killed, total);
-    let elapsed_ns = u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
-    let passed = total == 0 || score_pct >= ctx.min_score_pct;
-    let _ = ctx.store.record_gate_run(
-        &gate_name,
-        &closure,
-        ctx.compiler_digest,
-        if passed { "ok" } else { "error" },
-        total as u64,
-        elapsed_ns,
-    );
-
-    Ok(CrateMutationResult {
-        crate_name: crate_name.to_string(),
-        closure_digest: closure,
-        cached: false,
-        total,
-        killed,
-        survived,
-        timeout,
-        score_pct,
-        elapsed_ms: elapsed_ns / 1_000_000,
-    })
-}
-
-fn exec_mutastic_crate(
-    ctx: &CrateRunCtx<'_>,
-    crate_name: &str,
-    closure: &str,
-) -> io::Result<(usize, usize, usize, usize)> {
-    let crate_dir = format!("crates/{crate_name}");
-    let report_dir = ctx.root.join(MUTASTIC_REPORTS_REL);
-    std::fs::create_dir_all(&report_dir)?;
-    let report_path = report_dir.join(format!("{crate_name}.json"));
-    let _ = std::fs::remove_file(&report_path);
-    let report_arg = format!("--report=json:{}", report_path.display());
-    let since_arg = format!("--since={}", ctx.base_rev);
-    let workers_arg = format!("--workers={}", ctx.jobs);
-
-    let mut cmd = Command::new(TOOL_CARGO_MUTASTIC);
-    cmd.args([
-        "run",
-        &crate_dir,
-        &since_arg,
-        &workers_arg,
-        "--no-suggestions",
-        &report_arg,
-    ]);
-    let shm = Path::new("/dev/shm");
-    let shm_target = if shm.is_dir() {
-        let target_dir = shm.join(format!("prpl-mut-{crate_name}"));
-        let _ = std::fs::create_dir_all(&target_dir);
-        cmd.env(prpl_constants::env::CARGO_TARGET_DIR, &target_dir);
-        Some(target_dir)
-    } else {
-        None
-    };
-    if let Some((search_cfg, lib_cfg)) = cached_z3_cargo_configs(ctx.root) {
-        cmd.args(["--", "--config", &search_cfg, "--config", &lib_cfg]);
-    }
-    let output = cmd.current_dir(ctx.root).output()?;
-    if let Some(dir) = shm_target {
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    if report_path.is_file() {
-        return parse_mutastic_report(
-            ctx.store,
-            &report_path,
-            crate_name,
-            closure,
-            ctx.compiler_digest,
-        );
-    }
-    if output.status.success() {
-        return Ok((0, 0, 0, 0));
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if stderr.contains("0 mutants") || stderr.contains("No mutants") {
-        return Ok((0, 0, 0, 0));
-    }
-    Err(io::Error::other(stderr.into_owned()))
 }

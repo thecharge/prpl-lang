@@ -12,5 +12,7 @@
   "total_bytes_with_id_maps": 57960067,
   "delta_100_add_delete_us": 23.69,
   "sqlite_parity_verified": true,
-  "topology_checksum": "c151eeae61935591415c8abca4e42492e1dbb55564eef4da292f9eb48658fff3"
+  "topology_checksum": "c151eeae61935591415c8abca4e42492e1dbb55564eef4da292f9eb48658fff3",
+  "generated_at": "2026-12-29T19:48:13Z",
+  "compiler_sha256": "9eeb95d29348d9e1255caf8a0df1cb14588429ee96be589e936e1969f2a256bb"
 }

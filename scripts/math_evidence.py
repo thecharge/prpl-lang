@@ -53,7 +53,7 @@ def counts(root):
     wgsl = {"math."+name+"_f32" for name in WEB_MATH}
     for row in methods:
         gpu = "true" if row["operation"] in wgsl else "false"
-        if [row[k] for k in ("native","wasm","embedded","gpu_listed")] != ["true","true","false",gpu]:
+        if [row[k] for k in ("native","wasm","embedded","gpu_listed")] != ["true","true","true",gpu]:
             raise ValueError("Changed scalar target declaration")
     return dict(cells)
 

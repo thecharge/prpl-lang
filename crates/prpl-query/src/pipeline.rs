@@ -283,9 +283,33 @@ impl AstIndexer<'_> {
             cc,
             fn_lines as u64,
         );
+        let fn_key = format!("fn:{}::{}", self.rel_file, fd.name);
+        let is_pure =
+            fd.decorators.iter().any(|d| d.name == "pure") && !fd.params.iter().any(|p| p.is_mut);
+        let effect_tag = if is_pure {
+            "effect:pure"
+        } else {
+            "effect:impure"
+        };
+        let ro_bits: String = fd
+            .params
+            .iter()
+            .map(|p| if is_pure && !p.is_mut { '1' } else { '0' })
+            .collect();
+        self.graph.add_edge(
+            &[
+                "idx:fn_summary",
+                &fn_key,
+                &format!("sym:{}", fd.name),
+                effect_tag,
+                &format!("readonly:{ro_bits}"),
+            ],
+            1,
+            0,
+        );
         let (qvec, body_t2_hash) = embed_function_struct(&body_src, cc, fn_lines, 1);
         self.vectors.push(NodeVectorRecord {
-            node_key: format!("fn:{}::{}", self.rel_file, fd.name),
+            node_key: fn_key,
             vec_kind: VEC_KIND_FN_STRUCT.to_string(),
             qvec,
             body_t2_hash,

@@ -41,6 +41,7 @@ pub const FS_NATIVE_NAMES: &[&str] = &[
 /// Canonical native-dispatched method names for `std/os` (excluding global builtins `env`/`args`).
 pub const OS_NATIVE_NAMES: &[&str] = &[
     "env",
+    "args",
     "run",
     "run_opts",
     "env_all",
@@ -70,6 +71,11 @@ pub const NET_NATIVE_NAMES: &[&str] = &[
     "tcp_read",
     "tcp_write",
     "tcp_close",
+    "tcp_set_nodelay",
+    "unix_listen",
+    "unix_accept",
+    "unix_connect",
+    "tls_connect",
     "udp_bind",
     "udp_send_to",
     "udp_recv_from",
@@ -97,10 +103,12 @@ pub const HTTP_NATIVE_NAMES: &[&str] = &[
     "route",
     "json",
     "text",
+    "file",
     "sse",
     "stream",
     "params",
     "with_params",
+    "parse_multipart",
     "url_parse",
     "url_format",
     "url_resolve",
@@ -112,6 +120,10 @@ pub const HTTP_NATIVE_NAMES: &[&str] = &[
     "ws_accept_key",
     "ws_frame_encode",
     "ws_frame_decode",
+    "ws_upgrade",
+    "ws_send",
+    "ws_recv",
+    "ws_close",
 ];
 
 /// Canonical catalog entries for `std/fs`.
@@ -400,6 +412,31 @@ pub const NET_MEMBERS: &[StdMemberSpec] = &[
         "Close a TCP listener or connection handle.",
     ),
     std_m(
+        "tcp_set_nodelay",
+        "net.tcp_set_nodelay(conn: int, enabled: bool): void or NetError",
+        "Enable or disable TCP_NODELAY (Nagle's algorithm) on a TCP connection handle.",
+    ),
+    std_m(
+        "unix_listen",
+        "net.unix_listen(path: text): int or NetError",
+        "Bind and listen on a Unix domain stream socket path, returning a listener handle.",
+    ),
+    std_m(
+        "unix_accept",
+        "net.unix_accept(listener: int): int or NetError",
+        "Accept an incoming connection on a Unix domain socket listener handle.",
+    ),
+    std_m(
+        "unix_connect",
+        "net.unix_connect(path: text): int or NetError",
+        "Connect to a Unix domain stream socket path, returning a stream handle.",
+    ),
+    std_m(
+        "tls_connect",
+        "net.tls_connect(addr: text, host?: text, ca_path?: text): int or NetError",
+        "Open a TLS 1.2/1.3 client stream over TCP with certificate verification.",
+    ),
+    std_m(
         "udp_bind",
         "net.udp_bind(addr: text): int or NetError",
         "Bind a non-blocking UDP socket, returning a socket handle.",
@@ -463,6 +500,16 @@ pub const HTTP_MEMBERS: &[StdMemberSpec] = &[
         "text",
         "http.text(status: int, body: text): record",
         "Build a text/plain HTTP response record.",
+    ),
+    std_m(
+        "file",
+        "http.file(path: text, content_type?: text): record or HttpError",
+        "Build an HTTP file response record with inferred or explicit Content-Type.",
+    ),
+    std_m(
+        "parse_multipart",
+        "http.parse_multipart(body: text, boundary: text): record[] or HttpError",
+        "Parse an RFC 7578 multipart/form-data body into a list of part records.",
     ),
     std_m(
         "sse",
@@ -603,6 +650,26 @@ pub const HTTP_MEMBERS: &[StdMemberSpec] = &[
         "ws_frame_decode",
         "http.ws_frame_decode(frame: int[]): record or HttpError",
         "Decode an RFC 6455 WebSocket frame into { fin, opcode, masked, payload, consumed }.",
+    ),
+    std_m(
+        "ws_upgrade",
+        "http.ws_upgrade(conn: int, key: text): int or HttpError",
+        "Write an RFC 6455 101 Switching Protocols upgrade response on a live TCP handle.",
+    ),
+    std_m(
+        "ws_send",
+        "http.ws_send(conn: int, data: text, opcode?: int): int or HttpError",
+        "Encode and send an RFC 6455 WebSocket frame over a live TCP handle.",
+    ),
+    std_m(
+        "ws_recv",
+        "http.ws_recv(conn: int): record or HttpError",
+        "Read and decode the next RFC 6455 WebSocket frame from a live TCP handle.",
+    ),
+    std_m(
+        "ws_close",
+        "http.ws_close(conn: int, code?: int, reason?: text): void",
+        "Send an RFC 6455 Close frame and close the WebSocket TCP handle.",
     ),
     std_m("HttpError", "HttpError", "HTTP request error type."),
     std_m("Response", "Response", "HTTP response record type."),

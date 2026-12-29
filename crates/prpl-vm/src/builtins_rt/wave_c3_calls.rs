@@ -475,3 +475,137 @@ pub(super) fn eval_std_wave_c3_module(module: &str, func: &str, args: &[Value]) 
         _ => None,
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+fn proto_net_err(msg: impl Into<String>) -> Value {
+    Value::Err {
+        kind: "NetError".to_owned(),
+        message: msg.into(),
+        fields: std::collections::BTreeMap::new(),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn proto_udp_send(net: &super::net_calls::NetState, args: &[Value]) -> Value {
+    let sock = as_i64(args.first());
+    let addr = s_arg(args, 1);
+    let Some(raw) = from_hex(&s_arg(args, 2)) else {
+        return proto_net_err("invalid hex frame");
+    };
+    match net.udp_send_bytes(sock, &addr, &raw) {
+        Ok(n) => Value::Int(i64::try_from(n).unwrap_or(0)),
+        Err(e) => proto_net_err(e),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn proto_udp_recv(net: &super::net_calls::NetState, args: &[Value], field: &str) -> Value {
+    let sock = as_i64(args.first());
+    let cap = usize::try_from(as_i64(args.get(1)).clamp(1, 65536)).unwrap_or(65536);
+    match net.udp_recv_bytes(sock, cap) {
+        Ok((bytes, addr)) => {
+            let mut rec = IndexMap::new();
+            rec.insert(field.to_owned(), Value::Text(to_hex(&bytes)));
+            rec.insert("addr".to_owned(), Value::Text(addr));
+            Value::Record(rec)
+        }
+        Err(e) => proto_net_err(e),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn proto_grpc_send(net: &mut super::net_calls::NetState, args: &[Value]) -> Value {
+    let conn = as_i64(args.first());
+    let Some(pay) = from_hex(&s_arg(args, 1)) else {
+        return proto_net_err("invalid grpc payload hex");
+    };
+    let comp = b_arg(args, 2);
+    let plen = u32::try_from(pay.len()).unwrap_or(0);
+    let mut frame = Vec::with_capacity(5 + pay.len());
+    frame.push(u8::from(comp));
+    frame.extend_from_slice(&plen.to_be_bytes());
+    frame.extend_from_slice(&pay);
+    match net.write_all_bytes(conn, &frame) {
+        Ok(n) => Value::Int(i64::try_from(n).unwrap_or(0)),
+        Err(e) => proto_net_err(e),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn proto_grpc_recv(net: &mut super::net_calls::NetState, args: &[Value]) -> Value {
+    let conn = as_i64(args.first());
+    let hdr = match net.read_exact_bytes(conn, 5) {
+        Ok(h) => h,
+        Err(e) => return proto_net_err(e),
+    };
+    if hdr[0] > 1 {
+        return proto_net_err("invalid grpc compression flag");
+    }
+    let plen = u32::from_be_bytes([hdr[1], hdr[2], hdr[3], hdr[4]]) as usize;
+    if plen > 4 * 1024 * 1024 {
+        return proto_net_err("grpc frame exceeds limit");
+    }
+    let pay = if plen == 0 {
+        Vec::new()
+    } else {
+        match net.read_exact_bytes(conn, plen) {
+            Ok(p) => p,
+            Err(e) => return proto_net_err(e),
+        }
+    };
+    let mut rec = IndexMap::new();
+    rec.insert("compressed".to_owned(), Value::Bool(hdr[0] == 1));
+    rec.insert(
+        "length".to_owned(),
+        Value::Int(i64::try_from(plen).unwrap_or(0)),
+    );
+    rec.insert("payload_hex".to_owned(), Value::Text(to_hex(&pay)));
+    Value::Record(rec)
+}
+
+/// Dispatch live socket transport hooks for `ble`, `wifi`, `mqtt`, `coap`, `quic`, and `grpc`.
+pub(super) fn eval_proto_transport(
+    net: &mut super::net_calls::NetState,
+    module: &str,
+    func: &str,
+    args: &[Value],
+) -> Option<Value> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (net, module, func, args);
+        return None;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    match (module, func) {
+        ("ble", "send_adv")
+        | ("wifi", "send_frame")
+        | ("coap", "send_packet")
+        | ("quic", "send_datagram") => Some(proto_udp_send(net, args)),
+        ("ble", "recv_adv") | ("wifi", "recv_frame") => {
+            Some(proto_udp_recv(net, args, "frame_hex"))
+        }
+        ("coap", "recv_packet") => Some(proto_udp_recv(net, args, "packet_hex")),
+        ("quic", "recv_datagram") => Some(proto_udp_recv(net, args, "payload_hex")),
+        ("mqtt", "send_frame") => {
+            let conn = as_i64(args.first());
+            let Some(raw) = from_hex(&s_arg(args, 1)) else {
+                return Some(proto_net_err("invalid mqtt frame hex"));
+            };
+            Some(match net.write_all_bytes(conn, &raw) {
+                Ok(n) => Value::Int(i64::try_from(n).unwrap_or(0)),
+                Err(e) => proto_net_err(e),
+            })
+        }
+        ("mqtt", "recv_frame") => {
+            let conn = as_i64(args.first());
+            let cap = usize::try_from(as_i64(args.get(1)).clamp(1, 1_048_576)).unwrap_or(65536);
+            Some(match net.read_bytes(conn, cap) {
+                Ok(bytes) => Value::Text(to_hex(&bytes)),
+                Err(e) => proto_net_err(e),
+            })
+        }
+        ("grpc", "send_frame") => Some(proto_grpc_send(net, args)),
+        ("grpc", "recv_frame") => Some(proto_grpc_recv(net, args)),
+        _ => None,
+    }
+}

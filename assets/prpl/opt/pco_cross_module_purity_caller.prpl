@@ -1,0 +1,12 @@
+extern fn ext_mix(x: int): int
+
+fn use_ext(x: int, n: int): int {
+    let a = ext_mix(x)
+    let b = ext_mix(x)
+    let mut acc = a + b
+    for i in 0..n {
+        let inv = ext_mix(x)
+        acc += inv + i
+    }
+    return acc
+}

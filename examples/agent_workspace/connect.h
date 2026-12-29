@@ -61,7 +61,7 @@ static void controller(int recv, int send, int archive, int edit, struct permiss
     char *file = strrchr(executable, '/');
     if (!file || (size_t)(file - executable) + sizeof("/prpl-chat") > sizeof(executable))
         _exit(125);
-    strcpy(file, "/prpl-chat");
+    memcpy(file, "/prpl-chat", sizeof("/prpl-chat"));
     snprintf(input, sizeof(input), "%d", recv);
     snprintf(output, sizeof(output), "%d", send);
     snprintf(journal_fd, sizeof(journal_fd), "%d", archive);

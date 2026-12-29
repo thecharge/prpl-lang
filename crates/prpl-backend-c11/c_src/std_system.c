@@ -204,6 +204,9 @@ static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *ar
     prpl_val_t server = pv_std_http_server(method, argc, argv, &handled);
     if (handled)
         return server;
+    prpl_val_t ext = pv_std_http_ext(method, argc, argv, &handled);
+    if (handled)
+        return ext;
     return pv_err("IoError", PRPL_MSG_UNSUPPORTED_HTTP_METHOD);
 }
 #else

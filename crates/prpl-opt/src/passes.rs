@@ -21,6 +21,32 @@ pub struct PassReport {
     pub egraph_rewrites: usize,
 }
 
+fn cse_let(
+    name: &str,
+    value: &mut PirExpr,
+    ty: &Ty,
+    cache: &mut BTreeMap<String, (String, BTreeSet<String>)>,
+    facts: &ModuleFacts,
+    report: &mut PassReport,
+) {
+    let scalar_safe = is_cse_value_ty(ty);
+    if scalar_safe && let Some(hit) = lookup_pure_call(value, cache) {
+        *value = PirExpr::Var(hit, ty.clone());
+        report.pure_calls_reused += 1;
+        invalidate_written_vars(cache, &[name.to_owned()]);
+    } else if scalar_safe && let Some((key, deps)) = pure_call_key(value, facts) {
+        invalidate_written_vars(cache, &[name.to_owned()]);
+        if !deps.contains(name) {
+            cache.insert(key, (name.to_owned(), deps));
+        }
+    } else {
+        if !expr_is_pure_and_reuse_safe(value, facts) {
+            cache.clear();
+        }
+        invalidate_written_vars(cache, &[name.to_owned()]);
+    }
+}
+
 /// Run block-local pure-call CSE (`R26`) over `stmts`.
 ///
 /// Reuses identical pure calls `(callee, args)` inside a straight-line block,
@@ -36,15 +62,7 @@ pub fn run_pure_cse(stmts: &mut Vec<PirStmt>, facts: &ModuleFacts, report: &mut 
             PirStmt::Let {
                 name, value, ty, ..
             } => {
-                if let Some(hit) = lookup_pure_call(value, &cache) {
-                    *value = PirExpr::Var(hit, ty.clone());
-                    report.pure_calls_reused += 1;
-                } else if let Some((key, deps)) = pure_call_key(value, facts) {
-                    cache.insert(key, (name.clone(), deps));
-                } else if !expr_is_pure_and_reuse_safe(value, facts) {
-                    cache.clear();
-                }
-                invalidate_written_vars(&mut cache, std::slice::from_ref(name));
+                cse_let(name, value, ty, &mut cache, facts, report);
                 out.push(stmt);
             }
             PirStmt::Assign { name, value, .. } => {
@@ -240,11 +258,19 @@ pub fn run_egraph_pass(stmts: &mut [PirStmt], report: &mut PassReport) {
     }
 }
 
+fn is_cse_value_ty(ty: &Ty) -> bool {
+    matches!(ty, Ty::Int | Ty::Float | Ty::Bool | Ty::Text | Ty::Unknown)
+}
+
+fn is_allocating_callee(callee: &str) -> bool {
+    matches!(callee, "fill" | "array" | "list" | "map" | "set")
+}
+
 fn pure_call_key(expr: &PirExpr, facts: &ModuleFacts) -> Option<(String, BTreeSet<String>)> {
     let PirExpr::Call { callee, args, .. } = expr else {
         return None;
     };
-    if !facts.is_callee_pure(callee) {
+    if !facts.is_callee_pure(callee) || is_allocating_callee(callee) {
         return None;
     }
     let mut deps = BTreeSet::new();
@@ -321,6 +347,7 @@ pub(crate) fn expr_is_pure_and_reuse_safe(expr: &PirExpr, facts: &ModuleFacts) -
         }
         PirExpr::Call { callee, args, .. } => {
             facts.is_callee_pure(callee)
+                && !is_allocating_callee(callee)
                 && args.iter().all(|a| expr_is_pure_and_reuse_safe(a, facts))
         }
         _ => false,

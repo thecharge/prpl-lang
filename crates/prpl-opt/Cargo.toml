@@ -11,6 +11,9 @@ prpl-check = { workspace = true }
 prpl-pir = { workspace = true }
 prpl-syntax = { workspace = true }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+prpl-query = { workspace = true }
+
 [dev-dependencies]
 prpl-backend-c11 = { workspace = true }
 prpl-vm = { workspace = true }

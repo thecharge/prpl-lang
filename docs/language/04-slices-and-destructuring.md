@@ -1,44 +1,55 @@
 # Chapter 4: Lists, Slices, Spreads, Records, and Destructuring
 A `list` is an ordered array (`[10, 20, 30]`).
 A `record` is a named-field object (`{ name: \`Ada\`, age: 36 }`).
-Both are immutable by default and support `...` spreads.
-
-## Step-by-Step: Slicing, Spreading, and Destructuring
-1. Slice with `arr[0..3]` (exclusive), `arr[1..=2]` (inclusive), or `arr[::-1]` (reverse).
-2. Combine lists with `[...a, ...b]` and extend records with `{ ...base, key: val }`.
-3. Unpack nested records and lists with `let { a, items: [head, ...tail] } = obj`.
+Both values are immutable by default and copy cleanly with `...` spreads.
+## Common Errors
+Indexing past the end of a list triggers fault `F002`.
+Using a step of zero (`arr[::0]`) triggers fault `F003`.
+## Step-by-Step: Order-Book Batching and Pagination
+1. Slice pages with `arr[start..stop]`, `arr[1..=2]`, or reverse with `arr[::-1]`.
+2. Merge batches with `[...a, ...b]` and update records with `{ ...base, key: val }`.
+3. Unpack nested records and rest items with `let { meta: { nested_id: id }, items: [_, ...tail] } = payload`.
+## Exercise
+Return page 1 of size 2 from `[10, 20, 30, 40, 50]` and assert `[30, 40]`.
 
 ```prpl
-test `Lists, Slices, Spreads, and Nested Destructuring` {
-    let arr = [10, 20, 30, 40, 50]
-    let combined = [...arr[0..2], 99, ...arr[-2..]]
-    assert(combined == [10, 20, 99, 40, 50], `list spread combines slices`)
-    assert(arr[1] == 20 && arr[-1] == 50, `positive and negative indexing`)
-    assert(arr[0..3] == [10, 20, 30] && arr[1..=2] == [20, 30], `half-open and inclusive slices`)
-    assert(arr[::-1] == [50, 40, 30, 20, 10], `full reverse step slice`)
-    assert(`prpl`[::-1] == `lprp`, `reverse text slice`)
+use `std/text`
 
+fn paginate_ids(items: int[], page: int, size: int): int[] {
+    let start = page * size
+    if start >= items.len { return [] }
+    let mut end_idx = start + size
+    if end_idx > items.len { end_idx = items.len }
+    return items[start..end_idx]
+}
+
+test `Lists, Slices, Spreads, and Nested Destructuring` {
+    let orders = [101, 102, 103, 104, 105]
+    let page0 = paginate_ids(orders, 0, 2)
+    let page1 = paginate_ids(orders, 1, 2)
+    let merged = [...page0, 999, ...orders[-2..]]
+    assert(page0 == [101, 102] && page1 == [103, 104], `pagination slices cleanly`)
+    assert(merged == [101, 102, 999, 104, 105], `list spread combines slices`)
+    assert(orders[1] == 102 && orders[-1] == 105, `positive and negative indexing`)
+    assert(orders[1..=2] == [102, 103], `inclusive slice keeps end index`)
+    assert(orders[::-1] == [105, 104, 103, 102, 101], `reverse step slice`)
+    assert(`prpl`[::-1] == `lprp`, `reverse text slice`)
     let base_rec = { tag: `ok`, version: 1 }
     let extended = { ...base_rec, version: 2, active: true }
-    let payload = {
-        tag: extended.tag,
-        meta: { nested_id: 99 },
-        items: [1, 2, 3, 4, 5],
-    }
+    let payload = { tag: extended.tag, meta: { nested_id: 99 }, items: [1, 2, 3, 4, 5] }
     let { tag, meta: { nested_id: id }, items: [_, ...tail] } = payload
-    let [head, ...mid, last] = arr
-
+    let [head, ...mid, last] = orders
     assert(extended.version == 2 && extended.active, `record spread overrides fields`)
     assert(tag == `ok` && id == 99 && tail == [2, 3, 4, 5], `nested record and list destructuring`)
-    assert(head == 10 && mid == [20, 30, 40] && last == 50, `middle rest destructuring`)
-    print(`id={id} tail={tail} combined={combined}`)
+    assert(head == 101 && mid == [102, 103, 104] && last == 105, `middle rest destructuring`)
+    print(`id={id} page1={page1} merged={merged}`)
 }
 ```
 
 Output:
 
 ```text
-id=99 tail=[2, 3, 4, 5] combined=[10, 20, 99, 40, 50]
+id=99 page1=[103, 104] merged=[101, 102, 999, 104, 105]
 ```
 
-Verified test: `Lists, Slices, Spreads, and Nested Destructuring` (`729fcd2d08a1`).
+Verified test: `Lists, Slices, Spreads, and Nested Destructuring` (`98df8fab7589`).

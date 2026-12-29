@@ -34,6 +34,7 @@
 <summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/00-levels-and-grammar.html">Language Levels (--level 0/1/2/3) and Core Grammar</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
 <li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
@@ -89,12 +90,14 @@
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
+<li><a href="../guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/gpu-programming.html">Production GPU Programming Guide</a></li>
 <li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
@@ -161,7 +164,7 @@
     W1 --&gt; W2[&quot;verify-wave-2 (parallel, fail-fast)\nrust | runtime-c11 | conformance | gpu-mcu | coverage | mutations&quot;]
     W2 --&gt; Site[&quot;site-verify + graph-status&quot;]
     Site --&gt; Pub[&quot;scripts/release_pipeline.py\nGitHub Release + gh-pages + Zenodo&quot;]</div></div><details><summary>Check the source</summary>
-      <ul><li><code>crates/prpl-query/src/release_plan.rs</code></li><li><code>scripts/release_pipeline.py</code></li><li><code>Taskfile.yml</code></li></ul><p>Input revision SHA-256 <code>2e41df50f593a1e9f8799233ea48c2bbb8231fc88ab54f26821fa774ef6b38ae</code></p></details></figure>
+      <ul><li><code>crates/prpl-query/src/release_plan.rs</code></li><li><code>scripts/release_pipeline.py</code></li><li><code>Taskfile.yml</code></li></ul><p>Input revision SHA-256 <code>0043885690721aa36636b8f8209bbbe367ef0737af6f0c0f1d4bb596c18e9ca5</code></p></details></figure>
 <h2 id="2-single-source-of-truth-for-versions">2. Single Source of Truth for Versions</h2>
 <p>The repository version lives in one file: <code>VERSION</code> at the repo root.</p>
 <ul>

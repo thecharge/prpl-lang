@@ -47,12 +47,102 @@ static void slh_wots_digits(const uint8_t msg[16], uint8_t d[35]) {
     d[34] = (uint8_t)(cs & 0x0fu);
 }
 
+static void slh_fors_indices(const uint8_t md[25], uint32_t out[33]) {
+    size_t bit_in = 0;
+    uint32_t total = 0;
+    size_t bits = 0;
+    for (size_t i = 0; i < 33; i++) {
+        while (bits < 6) {
+            total = (total << 8) | md[bit_in++];
+            bits += 8;
+        }
+        bits -= 6;
+        out[i] = (total >> bits) & 63u;
+    }
+}
+
+static void slh_fors_sign_tree(const uint8_t sks[16], const uint8_t pks[16], uint64_t tree,
+                               uint32_t kp, uint32_t tree_idx, uint32_t leaf_idx, uint8_t *sig_out,
+                               uint8_t root_out[16]) {
+    uint8_t adrs[32], sk_val[16], lvl[64][16], cat[32];
+    uint32_t base = tree_idx * 64u;
+    for (uint32_t i = 0; i < 64; i++) {
+        uint32_t idx = base + i;
+        slh_adrs(adrs, 0, tree, 6, kp, 0, idx);
+        slh_h(pks, adrs, sks, 16, sk_val);
+        if (i == leaf_idx) {
+            memcpy(sig_out, sk_val, 16);
+        }
+        slh_adrs(adrs, 0, tree, 3, kp, 0, idx);
+        slh_h(pks, adrs, sk_val, 16, lvl[i]);
+    }
+    uint32_t cur_len = 64u, pos = leaf_idx, base_lvl = base;
+    for (uint32_t h = 0; h < 6; h++) {
+        memcpy(sig_out + 16u * (h + 1u), lvl[pos ^ 1u], 16);
+        cur_len >>= 1;
+        base_lvl >>= 1;
+        for (uint32_t j = 0; j < cur_len; j++) {
+            memcpy(cat, lvl[2 * j], 16);
+            memcpy(cat + 16, lvl[2 * j + 1], 16);
+            slh_adrs(adrs, 0, tree, 3, kp, h + 1u, base_lvl + j);
+            slh_h(pks, adrs, cat, 32, lvl[j]);
+        }
+        pos >>= 1;
+    }
+    memcpy(root_out, lvl[0], 16);
+}
+
+static void slh_fors_sign(const uint8_t md[25], const uint8_t sks[16], const uint8_t pks[16],
+                          uint64_t tree, uint32_t kp, uint8_t *sig_out, uint8_t pk_fors[16]) {
+    uint32_t indices[33];
+    uint8_t roots[33 * 16], adrs[32];
+    slh_fors_indices(md, indices);
+    for (uint32_t i = 0; i < 33; i++) {
+        slh_fors_sign_tree(sks, pks, tree, kp, i, indices[i], sig_out + i * 7u * 16u,
+                           roots + i * 16u);
+    }
+    slh_adrs(adrs, 0, tree, 4, kp, 0, 0);
+    slh_h(pks, adrs, roots, sizeof(roots), pk_fors);
+}
+
+static void slh_fors_pk_from_sig(const uint8_t *sig_fors, const uint8_t md[25],
+                                 const uint8_t pks[16], uint64_t tree, uint32_t kp,
+                                 uint8_t pk_fors[16]) {
+    uint32_t indices[33];
+    uint8_t roots[33 * 16], adrs[32], node[16], cat[32];
+    slh_fors_indices(md, indices);
+    size_t off = 0;
+    for (uint32_t i = 0; i < 33; i++) {
+        uint32_t leaf_idx = indices[i];
+        uint32_t idx = i * 64u + leaf_idx;
+        slh_adrs(adrs, 0, tree, 3, kp, 0, idx);
+        slh_h(pks, adrs, sig_fors + off, 16, node);
+        off += 16;
+        for (uint32_t h = 1; h <= 6; h++) {
+            if (((leaf_idx >> (h - 1u)) & 1u) == 0u) {
+                memcpy(cat, node, 16);
+                memcpy(cat + 16, sig_fors + off, 16);
+            } else {
+                memcpy(cat, sig_fors + off, 16);
+                memcpy(cat + 16, node, 16);
+            }
+            off += 16;
+            idx >>= 1;
+            slh_adrs(adrs, 0, tree, 3, kp, h, idx);
+            slh_h(pks, adrs, cat, 32, node);
+        }
+        memcpy(roots + i * 16u, node, 16);
+    }
+    slh_adrs(adrs, 0, tree, 4, kp, 0, 0);
+    slh_h(pks, adrs, roots, sizeof(roots), pk_fors);
+}
+
 static void slh_xmss_root(const uint8_t sks[16], const uint8_t pks[16], uint32_t layer,
                           uint64_t tree, uint8_t root[16], uint8_t leaves[8][16]) {
     uint8_t adrs[32], sk_i[16], wbuf[35 * 16];
     for (uint32_t kp = 0; kp < 8; kp++) {
         for (uint32_t i = 0; i < 35; i++) {
-            slh_adrs(adrs, layer, tree, 6, kp, i, 0);
+            slh_adrs(adrs, layer, tree, 5, kp, i, 0);
             slh_h(pks, adrs, sks, 16, sk_i);
             slh_adrs(adrs, layer, tree, 0, kp, i, 0);
             slh_chain(sk_i, 0, 15, pks, adrs, wbuf + 16 * i);
@@ -89,24 +179,25 @@ static void prpl_slh_dsa_128f_keygen(const uint8_t sks[16], const uint8_t skp[16
 static void prpl_slh_dsa_128f_sign(const uint8_t sk[64], const uint8_t *msg, size_t mlen,
                                    uint8_t *sig) {
     const uint8_t *sks = sk, *skp = sk + 16, *pks = sk + 32, *pkr = sk + 48;
-    uint8_t dig[32], cur[16], adrs[32], sk_i[16], dig_w[35], root[16], leaves[8][16], lvl[8][16],
+    uint8_t dig[34], cur[16], adrs[32], sk_i[16], dig_w[35], root[16], leaves[8][16], lvl[8][16],
         nxt[8][16], cat[32];
     prpl_slice_t rp[3] = {{skp, 16}, {pks, 16}, {msg, mlen}};
     prpl_keccak_sponge(136, 0x1f, rp, 3, sig, 16);
     prpl_slice_t dp[4] = {{sig, 16}, {pks, 16}, {pkr, 16}, {msg, mlen}};
-    prpl_keccak_sponge(136, 0x1f, dp, 4, dig, 32);
-    memcpy(cur, dig, 16);
+    prpl_keccak_sponge(136, 0x1f, dp, 4, dig, 34);
     uint64_t tree = 0;
     for (int i = 0; i < 8; i++) {
-        tree = (tree << 8) | dig[16 + i];
+        tree = (tree << 8) | dig[25 + i];
     }
     tree &= (1ULL << 63) - 1ULL;
-    uint32_t leaf = dig[24] & 7u;
+    uint32_t leaf = dig[33] & 7u;
     size_t off = 16;
+    slh_fors_sign(dig, sks, pks, tree, leaf, sig + off, cur);
+    off += 33u * 7u * 16u;
     for (uint32_t layer = 0; layer < 22; layer++) {
         slh_wots_digits(cur, dig_w);
         for (uint32_t i = 0; i < 35; i++) {
-            slh_adrs(adrs, layer, tree, 6, leaf, i, 0);
+            slh_adrs(adrs, layer, tree, 5, leaf, i, 0);
             slh_h(pks, adrs, sks, 16, sk_i);
             slh_adrs(adrs, layer, tree, 0, leaf, i, 0);
             slh_chain(sk_i, 0, dig_w[i], pks, adrs, sig + off);
@@ -139,17 +230,18 @@ static bool prpl_slh_dsa_128f_verify(const uint8_t pk[32], const uint8_t *msg, s
         return false;
     }
     const uint8_t *pks = pk, *pkr = pk + 16;
-    uint8_t dig[32], cur[16], adrs[32], dig_w[35], wbuf[35 * 16], node[16], cat[32];
+    uint8_t dig[34], cur[16], adrs[32], dig_w[35], wbuf[35 * 16], node[16], cat[32];
     prpl_slice_t dp[4] = {{sig, 16}, {pks, 16}, {pkr, 16}, {msg, mlen}};
-    prpl_keccak_sponge(136, 0x1f, dp, 4, dig, 32);
-    memcpy(cur, dig, 16);
+    prpl_keccak_sponge(136, 0x1f, dp, 4, dig, 34);
     uint64_t tree = 0;
     for (int i = 0; i < 8; i++) {
-        tree = (tree << 8) | dig[16 + i];
+        tree = (tree << 8) | dig[25 + i];
     }
     tree &= (1ULL << 63) - 1ULL;
-    uint32_t leaf = dig[24] & 7u;
+    uint32_t leaf = dig[33] & 7u;
     size_t off = 16;
+    slh_fors_pk_from_sig(sig + off, dig, pks, tree, leaf, cur);
+    off += 33u * 7u * 16u;
     for (uint32_t layer = 0; layer < 22; layer++) {
         slh_wots_digits(cur, dig_w);
         for (uint32_t i = 0; i < 35; i++) {

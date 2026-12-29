@@ -13,7 +13,6 @@ let after = readings[3..]
 let fixed = [...before, 30, ...after]
 let report = { values: readings, checked: false }
 let reviewed = { ...report, values: fixed, checked: true }
-
 print(before)
 print(after)
 print(reviewed.values)
@@ -33,7 +32,7 @@ Output:
 50
 ```
 
-Verified test: `Save a corrected report` (`05f76a7994e2`).
+Verified test: `Save a corrected report` (`c79f2ee50789`).
 
 | Expression | Indices | Values |
 | --- | --- | --- |
@@ -188,39 +187,39 @@ type Port = int(1, 65535, `choose a port`)
 
 type TcpPort = Port
 
-fn service_port(): int {
-    return 443
-}
+fn service_port(): int { return 443 }
 
-fn next_port(port: TcpPort): TcpPort {
-    return port + 1
-}
+fn next_port(port: TcpPort): TcpPort { return port + 1 }
+
+fn bandwidth_kbps(ports: int, kbps_per_port: int): int { return ports * kbps_per_port }
 
 test `Bindings, Functions, and Checked Math` {
     let mut port: TcpPort = service_port()
-    assert(port == 443, `the computed port fits its declared range`)
+    assert(port == 443, `initial port fits TcpPort range`)
     port = next_port(port)
     port += 1
-    assert(port == 445, `the next port fits the same range`)
+    assert(port == 445, `updated port stays in range`)
     let channels: int(0b0001, 0x10) = 0B10_10
+    let total_kbps = bandwidth_kbps(channels, 64)
+    let half_kbps = div(total_kbps, 2)
     let pow_val = 2 ^ 3 ^ 2
     let poly = 3 + 4 ^ 2
-    let sign = -5 < 0? -1: 1
-    let half = div(20, 2)
-    let neg = -half
-    assert(channels == 10 && pow_val == 512 && poly == 19, `power and binary bounds`)
-    assert(sign == -1 && half == 10 && neg == -10, `ternary, div, and unary minus`)
-    print(`port={port} pow={pow_val} poly={poly} sign={sign}`)
+    let sign = -5 < 0 ? -1 : 1
+    let neg = -half_kbps
+    assert(channels == 10 && total_kbps == 640 && half_kbps == 320, `channel bandwidth math`)
+    assert(pow_val == 512 && poly == 19, `power precedence and right associativity`)
+    assert(sign == -1 && neg == -320, `ternary and unary negation`)
+    print(`port={port} kbps={total_kbps} pow={pow_val} poly={poly} sign={sign}`)
 }
 ```
 
 Output:
 
 ```text
-port=445 pow=512 poly=19 sign=-1
+port=445 kbps=640 pow=512 poly=19 sign=-1
 ```
 
-Verified test: `Bindings, Functions, and Checked Math` (`677686a9ef66`).
+Verified test: `Bindings, Functions, and Checked Math` (`2c7ccb999d11`).
 
 ## 5. Exhaustive Type System
 
@@ -359,34 +358,41 @@ Double quotes (`"`) and single quotes (`'`) are rejected with `E001`.
 Escape a literal backtick as `` \` `` and a literal brace as `\{`.
 
 ```prpl
+use `std/text`
+
+fn sanitize_slug(raw: text): text { return text.replace(text.lower(text.trim(raw)), ` `, `-`) }
+
 test `Unified Backtick Strings and Templating` {
     let lang = `PRPL`
     let path = `C:\\users\\ada\\\{literal}`
+    let raw_title = `  PRPL Systems Tour  `
+    let slug = sanitize_slug(raw_title)
+    let query = text.url_encode(`a b&c`)
     let banner = `Welcome to "{lang}" v1.0
 Single 'quotes' and "double" quotes need zero escaping.
-Path: {path}`
-
+Slug: {slug}`
     let mut upper_chars = 0
     for ch in lang {
-        if ch == ch.upper() {
-            upper_chars += 1
-        }
+        if ch == ch.upper() { upper_chars += 1 }
     }
     let chunks = `abcdef`.chunks(2)
     assert(path.contains(`\{literal}`), `escaped braces stay literal`)
+    assert(slug == `prpl-systems-tour`, `slug trims and lowers spaces`)
+    assert(query == `a%20b%26c`, `url_encode escapes spaces and ampersands`)
+    assert(lang.len == 4 && lang.byte_len == 4, `ASCII len matches byte_len`)
     assert(upper_chars == 4 && chunks == [`ab`, `cd`, `ef`], `iterable and chunkable text`)
     assert(banner.lines.len == 3, `multiline backtick text`)
-    print(`path={path} chunks={chunks}`)
+    print(`slug={slug} query={query} chunks={chunks}`)
 }
 ```
 
 Output:
 
 ```text
-path=C:\users\ada\{literal} chunks=["ab", "cd", "ef"]
+slug=prpl-systems-tour query=a%20b%26c chunks=["ab", "cd", "ef"]
 ```
 
-Verified test: `Unified Backtick Strings and Templating` (`0d6ce7322c2c`).
+Verified test: `Unified Backtick Strings and Templating` (`b627cc4c41b3`).
 
 ## 7. Lists, Slices, Destructuring, Spreads, and Records
 
@@ -405,6 +411,8 @@ The updated report replaces the readings and revision after spreading the origin
 The nested pattern takes the station name and both end readings. The absent unit defaults to Celsius.
 
 ```prpl
+use `std/text`
+
 type Station = { name: text, unit?: text }
 
 fn correct(values: int[], index: int, replacement: int): int[] {
@@ -420,7 +428,6 @@ test `Repair one bad reading` {
     assert(fixed[2..2] == [] && fixed[..] == fixed)
     assert(correct(readings, -1, 0) == readings)
     assert(correct(readings, 5, 0) == readings)
-
     let station: Station = { name: `west` }
     let report = { station: station, values: readings, revision: 1 }
     let updated = { ...report, values: fixed, revision: 2 }
@@ -440,7 +447,7 @@ west v2 10..50 C
 corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]
 ```
 
-Verified test: `Repair one bad reading` (`be8f4ac3d89c`).
+Verified test: `Repair one bad reading` (`b72e841bba4b`).
 
 ### Compare slice forms
 
@@ -448,39 +455,46 @@ Slices use `..` for an exclusive end and `..=` for an inclusive end.
 An index of `-1` selects the last value.
 
 ```prpl
-test `Lists, Slices, Spreads, and Nested Destructuring` {
-    let arr = [10, 20, 30, 40, 50]
-    let combined = [...arr[0..2], 99, ...arr[-2..]]
-    assert(combined == [10, 20, 99, 40, 50], `list spread combines slices`)
-    assert(arr[1] == 20 && arr[-1] == 50, `positive and negative indexing`)
-    assert(arr[0..3] == [10, 20, 30] && arr[1..=2] == [20, 30], `half-open and inclusive slices`)
-    assert(arr[::-1] == [50, 40, 30, 20, 10], `full reverse step slice`)
-    assert(`prpl`[::-1] == `lprp`, `reverse text slice`)
+use `std/text`
 
+fn paginate_ids(items: int[], page: int, size: int): int[] {
+    let start = page * size
+    if start >= items.len { return [] }
+    let mut end_idx = start + size
+    if end_idx > items.len { end_idx = items.len }
+    return items[start..end_idx]
+}
+
+test `Lists, Slices, Spreads, and Nested Destructuring` {
+    let orders = [101, 102, 103, 104, 105]
+    let page0 = paginate_ids(orders, 0, 2)
+    let page1 = paginate_ids(orders, 1, 2)
+    let merged = [...page0, 999, ...orders[-2..]]
+    assert(page0 == [101, 102] && page1 == [103, 104], `pagination slices cleanly`)
+    assert(merged == [101, 102, 999, 104, 105], `list spread combines slices`)
+    assert(orders[1] == 102 && orders[-1] == 105, `positive and negative indexing`)
+    assert(orders[1..=2] == [102, 103], `inclusive slice keeps end index`)
+    assert(orders[::-1] == [105, 104, 103, 102, 101], `reverse step slice`)
+    assert(`prpl`[::-1] == `lprp`, `reverse text slice`)
     let base_rec = { tag: `ok`, version: 1 }
     let extended = { ...base_rec, version: 2, active: true }
-    let payload = {
-        tag: extended.tag,
-        meta: { nested_id: 99 },
-        items: [1, 2, 3, 4, 5],
-    }
+    let payload = { tag: extended.tag, meta: { nested_id: 99 }, items: [1, 2, 3, 4, 5] }
     let { tag, meta: { nested_id: id }, items: [_, ...tail] } = payload
-    let [head, ...mid, last] = arr
-
+    let [head, ...mid, last] = orders
     assert(extended.version == 2 && extended.active, `record spread overrides fields`)
     assert(tag == `ok` && id == 99 && tail == [2, 3, 4, 5], `nested record and list destructuring`)
-    assert(head == 10 && mid == [20, 30, 40] && last == 50, `middle rest destructuring`)
-    print(`id={id} tail={tail} combined={combined}`)
+    assert(head == 101 && mid == [102, 103, 104] && last == 105, `middle rest destructuring`)
+    print(`id={id} page1={page1} merged={merged}`)
 }
 ```
 
 Output:
 
 ```text
-id=99 tail=[2, 3, 4, 5] combined=[10, 20, 99, 40, 50]
+id=99 page1=[103, 104] merged=[101, 102, 999, 104, 105]
 ```
 
-Verified test: `Lists, Slices, Spreads, and Nested Destructuring` (`729fcd2d08a1`).
+Verified test: `Lists, Slices, Spreads, and Nested Destructuring` (`98df8fab7589`).
 
 ## 8. Schemas, Multi-Type Spreads, and Custom Validation
 
@@ -489,25 +503,19 @@ Attach custom messages to limits (`int(1, 9999, \`id out of bounds\`)`) and `che
 Validate untrusted data with `as` and recover safely with `or`.
 
 ```prpl
-type Identity = {
-    id: int(1, 9999, `id must be between 1 and 9999`)
-}
+use `std/json`
 
-type Contact = {
-    email: text(3, 120, `email length out of bounds`)
-}
+use `std/text`
 
-type Account = {
-    ...Identity
-    ...Contact
-    active: bool = true
-}
+use `std/data`
 
-type Person = {
-    name: text(1, 50)
-    age: int(0, 150)
-    city: text = `unknown`
-}
+type Identity = { id: int(1, 9999, `id must be between 1 and 9999`) }
+
+type Contact = { email: text(3, 120, `email length out of bounds`) }
+
+type Account = { ...Identity, ...Contact, active: bool = true }
+
+type Person = { name: text(1, 50), age: int(0, 150), city: text = `unknown` }
 
 @e2e
 
@@ -515,18 +523,16 @@ test `Multi-Type Spreads and Custom Validation Messages` {
     let people = read(`data/people.csv`) as Person[] or []
     let mut adults = 0
     for p in people {
-        if p.age >= 18 {
-            adults += 1
-        }
+        if p.age >= 18 { adults += 1 }
     }
-    let acc: Account = { id: 42, email: `ada@prpl.dev` }
+    let raw_signup = `\{"id":42,"email":"ada@prpl.dev"}`
+    let decoded = data.parse(raw_signup, `json`) or exit `invalid signup json`
+    let acc = decoded as Account or exit `invalid signup account`
     let bad = { id: 0, email: `ada@prpl.dev` } as Account
     let mut err_msg = `ok`
-    if bad is ValidationError {
-        err_msg = bad.message
-    }
+    if bad is ValidationError { err_msg = bad.message }
     let recovered = bad or { id: 1, email: `guest@prpl.dev`, active: false }
-    assert(adults == 2 && acc.active, `CSV rows and default field`)
+    assert(adults == 2 && acc.active && acc.id == 42, `CSV rows and JSON signup validated`)
     assert(err_msg == `id must be between 1 and 9999`, `custom validation message`)
     assert(recovered.id == 1, `safe recovery without crashing`)
     print(`adults={adults} err={err_msg} recovered={recovered.id}`)
@@ -539,7 +545,7 @@ Output:
 adults=2 err=id must be between 1 and 9999 recovered=1
 ```
 
-Verified test: `Multi-Type Spreads and Custom Validation Messages` (`1ecd203dc141`).
+Verified test: `Multi-Type Spreads and Custom Validation Messages` (`215edb73b7b2`).
 
 ### Choose the keys a record accepts
 
@@ -553,6 +559,8 @@ A mapped record defines its own fields. Keep extra named fields in a separate re
 The patch below makes each field optional. The spread applies the patch after the saved counts.
 
 ```prpl
+use `std/text`
+
 type Test = { [`test`]: int, [key: text]: int | `value`, `key_name`: `value` }
 
 type Report = { test: int, key_name: `value`, counts: { [key: text]: int } }
@@ -584,7 +592,7 @@ Output:
 label=value retries=3 errors=0 waiting=2
 ```
 
-Verified test: `Choose keys for a report` (`a3280f725127`).
+Verified test: `Choose keys for a report` (`b024310e2373`).
 
 ## 9. Enums, Enum-Keyed Structures, and Error Recovery
 
@@ -594,63 +602,54 @@ Map enum states to structured permissions or handlers without null checks.
 ```prpl
 use `std/map`
 
-enum Role {
-    Admin
-    Editor
-    Viewer
-}
+use `std/text`
+
+enum Role { Admin, Editor, Viewer }
+
+enum ParseOutcome { Ready(int), Missing(text) }
 
 fn role_key(r: Role): text {
-    if r is Role.Admin {
-        return `admin`
-    }
-    if r is Role.Editor {
-        return `editor`
-    }
+    if r is Role.Admin { return `admin` }
+    if r is Role.Editor { return `editor` }
     return `viewer`
 }
 
 fn safe_delta(a: int, b: int): int {
-    if b <= 0 {
-        return 0
-    }
+    if b <= 0 { return 0 }
     return a - b
 }
 
-enum ParseOutcome {
-    Ready(int)
-    Missing(text)
+fn parse_timeout_ms(raw: int): ParseOutcome {
+    if raw <= 0 || raw > 60000 { return ParseOutcome.Missing(`timeout must be between 1 and 60000 ms`) }
+    return ParseOutcome.Ready(raw)
 }
 
 test `Explicit Errors, Enums, and Enum-Keyed Maps` {
-    let ok_val = safe_delta(50, 8)
+    let good_cfg = parse_timeout_ms(2500)
+    let bad_cfg = parse_timeout_ms(0)
+    let mut timeout = 1000
+    if good_cfg is ParseOutcome.Ready(v) { timeout = v }
+    let mut reason_text = ``
+    if bad_cfg is ParseOutcome.Missing(reason) { reason_text = reason }
+    let delta = safe_delta(50, 8)
     let fallback = safe_delta(50, 0)
-    let outcome = ParseOutcome.Ready(ok_val)
-    let mut extracted = 0
-    if outcome is ParseOutcome.Ready(v) {
-        extracted = v
-    } else if outcome is ParseOutcome.Missing(reason) {
-        assert(reason.len > 0, `missing values carry an explanation`)
-        extracted = fallback
-    }
-    let perms = map.new()
-        |> map.set(role_key(Role.Admin), `read-write`)
-        |> map.set(role_key(Role.Viewer), `read-only`)
+    let perms = map.new() |> map.set(role_key(Role.Admin), `read-write`) |> map.set(role_key(Role.Viewer), `read-only`)
     let admin_p = map.get(perms, role_key(Role.Admin)) or `none`
     let editor_p = map.get(perms, role_key(Role.Editor)) or `none`
-    assert(extracted == 42 && fallback == 0, `enum matching and safe fallback`)
-    assert(admin_p == `read-write` && editor_p == `none`, `enum-keyed map lookup and fallback`)
-    print(`extracted={extracted} admin={admin_p} editor={editor_p}`)
+    assert(timeout == 2500 && delta == 42 && fallback == 0, `config parse and delta fallback`)
+    assert(reason_text.contains(`1 and 60000`), `missing branch explains invalid timeout`)
+    assert(admin_p == `read-write` && editor_p == `none`, `enum-keyed RBAC policy lookup`)
+    print(`timeout={timeout} admin={admin_p} editor={editor_p}`)
 }
 ```
 
 Output:
 
 ```text
-extracted=42 admin=read-write editor=none
+timeout=2500 admin=read-write editor=none
 ```
 
-Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`363b4c4734d8`).
+Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`efed82b71cfd`).
 
 ## 10. Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`
 
@@ -665,38 +664,41 @@ use `std/queue`
 
 use `std/board`
 
+use `std/board` as counters
+
 test `Bounded Memory, Ring Buffer, and MVCC Board` {
     let bounded = mem.limit(14<MB>) {
         let mut total = 0
-        for i in 1..=10 {
-            total += i
-        }
+        for i in 1..=10 { total += i }
         return total
     } or exit `memory budget exceeded`
-
-    let mut r: Ring<int> = queue.ring(3)
-    queue.push(r, 10)
-    queue.push(r, 20)
-    queue.push(r, 30)
-    queue.push(r, 40)
-    let items = queue.items(r)
-
-    let mut b: Board<int> = board.open()
-    board.put(b, `hits`, 7)
-    let hits = board.get(b, `hits`) or 0
-
-    assert(bounded == 55 && items == [20, 30, 40] && hits == 7, `mem.limit, Ring, and Board`)
-    print(`bounded={bounded} ring={items} board={hits}`)
+    let mut latencies: Ring<int> = queue.ring(3)
+    queue.push(latencies, 10)
+    queue.push(latencies, 20)
+    queue.push(latencies, 30)
+    queue.push(latencies, 40)
+    let recent = queue.items(latencies)
+    let mut metrics: Board<int> = board.open()
+    board.put(metrics, `requests`, 7)
+    board.put(metrics, `p99_ms`, recent[-1])
+    let requests = board.get(metrics, `requests`) or 0
+    let p99 = board.get(metrics, `p99_ms`) or 0
+    let used_bytes = mem.used()
+    let peak_bytes = mem.peak()
+    assert(bounded == 55 && recent == [20, 30, 40], `mem.limit and ring eviction`)
+    assert(requests == 7 && p99 == 40, `board publishes telemetry counters`)
+    assert(used_bytes >= 0 && peak_bytes >= used_bytes, `memory counters stay monotonic`)
+    print(`bounded={bounded} ring={recent} requests={requests} p99={p99}`)
 }
 ```
 
 Output:
 
 ```text
-bounded=55 ring=[20, 30, 40] board=7
+bounded=55 ring=[20, 30, 40] requests=7 p99=40
 ```
 
-Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`b6f3dd1443fa`).
+Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`b99f59aaeecd`).
 
 ## 11. Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded
 
@@ -704,27 +706,33 @@ Bound parallel loops with `cap N` or `cap auto`.
 Scale across machines with `@stage` checkpoints, run `@gpu` kernels, or target embedded MCUs with board TOML definitions.
 
 ```prpl
-fn square(n: int): int {
-    return n * n
+fn score_log_batch(values: int[]): int {
+    let mut risk = 0
+    for v in values {
+        if v >= 500 { risk += 10 } else if v >= 400 { risk += 2 }
+    }
+    return risk
 }
 
 test `Bounded Parallel Loops with cap` {
-    let inputs = [2, 3, 4, 5]
-    let squares = for x in inputs cap 2 {
-        yield square(x)
+    let batches = [[200, 204, 404], [200, 500, 503], [400, 401, 200]]
+    let scores = for batch in batches cap 2 {
+        yield score_log_batch(batch)
     }
-    assert(squares == [4, 9, 16, 25], `deterministic parallel cap loop`)
-    print(`squares={squares}`)
+    let total_risk = scores.sum()
+    assert(scores == [2, 20, 4], `deterministic parallel cap loop preserves order`)
+    assert(total_risk == 26, `aggregated batch risk matches sum`)
+    print(`scores={scores} total_risk={total_risk}`)
 }
 ```
 
 Output:
 
 ```text
-squares=[4, 9, 16, 25]
+scores=[2, 20, 4] total_risk=26
 ```
 
-Verified test: `Bounded Parallel Loops with cap` (`a46b4f726dbe`).
+Verified test: `Bounded Parallel Loops with cap` (`af5c3250679a`).
 
 ## 12. Lazy Streams, Pipelines (`|>`), and Streaming Writers
 
@@ -736,17 +744,19 @@ use `std/map`
 
 use `std/json`
 
-type EventRow = {
-    id: int(1, 100000)
-    kind: text(1, 32)
-    amount: text(1, 32)
-}
+use `std/text`
+
+use `std/data`
+
+use `std/decimal`
+
+use `std/testing`
+
+type EventRow = { id: int(1, 100000), kind: text(1, 32), amount: text(1, 32) }
 
 fn even_numbers(limit: int): yield int {
     for i in 0..limit {
-        if i % 2 == 0 {
-            yield i
-        }
+        if i % 2 == 0 { yield i }
     }
 }
 
@@ -770,12 +780,13 @@ test `Lazy JSONL Streaming Pipeline and Safe Recovery` {
             total = total + amt
         }
     }
-    let top_three = even_numbers(20)
-        |> filter(x => x > 4)
-        |> map(x => x * 10)
-        |> take(3)
-        |> collect()
+    let dir = testing.tempdir() or exit `tempdir failed`
+    let out_path = `{dir}/summary.jsonl`
+    write_jsonl([{ purchases: purchases, skipped: skipped, total: `{total}` }], out_path) or exit `write_jsonl failed`
+    let saved = text(read(out_path) or exit `read summary failed`)
+    let top_three = even_numbers(20) |> filter(x => x > 4) |> map(x => x * 10) |> take(3) |> collect()
     assert(purchases == 2 && skipped == 1 && total == 69.94d, `lazy JSONL stream with safe recovery`)
+    assert(saved.contains(`"purchases":2`), `write_jsonl persisted summary row`)
     assert(top_three == [60, 80, 100], `lazy generator pipeline`)
     print(`purchases={purchases} skipped={skipped} total={total} top={top_three}`)
 }
@@ -787,7 +798,7 @@ Output:
 purchases=2 skipped=1 total=69.94 top=[60, 80, 100]
 ```
 
-Verified test: `Lazy JSONL Streaming Pipeline and Safe Recovery` (`cc71461b0e6a`).
+Verified test: `Lazy JSONL Streaming Pipeline and Safe Recovery` (`0d917984617c`).
 
 ## 13. Physical Units and Native `Decimal` Math
 
@@ -795,26 +806,32 @@ Attach SI units (`float<m/s^2>`) for compile-time dimensional checking.
 Use `decimal` literals (`19.99d`) directly in normal equations like `a + b^2` with zero `.add`/`.mul` boilerplate.
 
 ```prpl
+use `std/decimal`
+
 test `Physical Units and Native Decimal Equations` {
     let dist = 100.0<m>
     let elapsed = 10.0<s>
     let speed = dist / elapsed
+    let accel = speed / 2.0<s>
     let exact = 0.10d + 0.20d
-    let invoice = (19.99d * 3) * (1 + 0.08d)
+    let subtotal = (19.99d * 3) + (4.50d * 2)
+    let taxed = subtotal * (1 + 0.08d)
+    let rounded = decimal.round(`{taxed}`, 2) or `err`
     let quad = 1.5d + 2.5d ^ 2
-    assert(speed == 10.0<m/s>, `meters divided by seconds equals m/s`)
-    assert(exact == 0.3d && invoice == 64.7676d && quad == 7.75d, `exact base-10 math`)
-    print(`speed={speed} exact={exact} invoice={invoice} quad={quad}`)
+    assert(speed == 10.0<m/s> && accel == 5.0<m/s^2>, `dimensional algebra checked at compile time`)
+    assert(exact == 0.3d && quad == 7.75d, `exact base-10 arithmetic without drift`)
+    assert(subtotal == 68.97d && rounded == `74.49`, `multi-line taxed invoice rounded cleanly`)
+    print(`speed={speed} accel={accel} subtotal={subtotal} rounded={rounded}`)
 }
 ```
 
 Output:
 
 ```text
-speed=10.0 m/s exact=0.30 invoice=64.7676 quad=7.75
+speed=10.0 m/s accel=5.0 m/s^2 subtotal=68.97 rounded=74.49
 ```
 
-Verified test: `Physical Units and Native Decimal Equations` (`7c511cbe9370`).
+Verified test: `Physical Units and Native Decimal Equations` (`16951faaa7a9`).
 
 ## 14. Decorators Reference
 
@@ -845,31 +862,30 @@ PRPL builds four verification layers directly into the compiler:
 
 ```prpl
 fn clamp_unit(x: int): int {
-    if x < 0 {
-        return 0
-    }
-    if x > 100 {
-        return 100
-    }
+    if x < 0 { return 0 }
+    if x > 100 { return 100 }
     return x
 }
 
 test `Formal Invariants and Verified Clamping` {
-    let lo = clamp_unit(-40)
-    let mid = clamp_unit(42)
-    let hi = clamp_unit(250)
-    assert(lo == 0 && mid == 42 && hi == 100, `clamp_unit invariant holds`)
-    print(`clamped={lo},{mid},{hi}`)
+    let cases = [{ input: -40, expected: 0 }, { input: 0, expected: 0 }, { input: 42, expected: 42 }, { input: 100, expected: 100 }, { input: 250, expected: 100 }]
+    for c in cases {
+        let got = clamp_unit(c.input)
+        assert(got == c.expected, `clamp_unit matches expected boundary`)
+        assert(got >= 0 && got <= 100, `clamp_unit postcondition holds`)
+        assert(clamp_unit(got) == got, `clamp_unit is idempotent`)
+    }
+    print(`verified_cases={cases.len} bounds=0..100`)
 }
 ```
 
 Output:
 
 ```text
-clamped=0,42,100
+verified_cases=5 bounds=0..100
 ```
 
-Verified test: `Formal Invariants and Verified Clamping` (`e3560ea1a075`).
+Verified test: `Formal Invariants and Verified Clamping` (`96186cae6c68`).
 
 ## 16. HTTP Services, Validation, TLS, Auth, and OpenAPI
 
@@ -883,6 +899,10 @@ use `std/crypto`
 use `std/cert`
 
 use `std/json`
+
+use `std/text`
+
+use `std/data`
 
 type LoginRequest = { username: text(1, 32), password: text(1, 64) }
 
@@ -901,18 +921,14 @@ fn book_verify_bearer(req: record): record? {
     if payload is ValidationError { return null }
     let claims = json.decode(payload)
     if claims is ValidationError { return null }
-    if claims.iss != book_jwt_issuer() || claims.sub == `` || claims.role == `` || claims.exp <= book_now_unix() {
-        return null
-    }
+    if claims.iss != book_jwt_issuer() || claims.sub == `` || claims.role == `` || claims.exp <= book_now_unix() { return null }
     return { iss: claims.iss, sub: claims.sub, role: claims.role, exp: claims.exp }
 }
 
 @validate(LoginRequest)
 @post(`/auth/token`)
 fn book_issue_token(req: record): record {
-    if req.body.username != `ada` || req.body.password != `s3cr3t-pass` {
-        return http.json(401, { error: `invalid_credentials` })
-    }
+    if req.body.username != `ada` || req.body.password != `s3cr3t-pass` { return http.json(401, { error: `invalid_credentials` }) }
     let payload = json.format({ iss: book_jwt_issuer(), sub: req.body.username, role: `admin`, exp: book_now_unix() + 3600 })
     let token = crypto.jwt_sign_hs256(payload, book_jwt_secret())
     if token is ValidationError { return http.json(500, { error: `token_issue_failed` }) }
@@ -955,28 +971,18 @@ fn book_chunks(req: record): record { return http.stream([`a`, `b`], `text/plain
 test `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` {
     let app = http.app()
     let no_auth = { authorization: `` }
-
     let bad_login = app({ method: `POST`, path: `/auth/token`, headers: no_auth, body: { username: `ada`, password: `wrong` } })
     let good_login = app({ method: `POST`, path: `/auth/token`, headers: no_auth, body: { username: `ada`, password: `s3cr3t-pass` } })
     assert(bad_login.status == 401, `bad credentials return 401`)
     assert(good_login.status == 200, `valid credentials issue a JWT`)
-
     let issued = json.decode(good_login.body) or exit `decode token response failed`
     assert(issued.token_type == `Bearer` && issued.expires_in == 3600, `token response includes Bearer metadata`)
     let access_token = issued.access_token
     let auth_ok = { authorization: `Bearer {access_token}` }
-
-    let wrong_iss_token = crypto.jwt_sign_hs256(
-        json.format({ iss: `https://evil.example.com`, sub: `ada`, role: `admin`, exp: book_now_unix() + 3600 }),
-        book_jwt_secret(),
-    ) or exit `wrong issuer jwt sign failed`
-    let expired_token = crypto.jwt_sign_hs256(
-        json.format({ iss: book_jwt_issuer(), sub: `ada`, role: `admin`, exp: book_now_unix() - 60 }),
-        book_jwt_secret(),
-    ) or exit `expired jwt sign failed`
+    let wrong_iss_token = crypto.jwt_sign_hs256(json.format({ iss: `https://evil.example.com`, sub: `ada`, role: `admin`, exp: book_now_unix() + 3600 }), book_jwt_secret()) or exit `wrong issuer jwt sign failed`
+    let expired_token = crypto.jwt_sign_hs256(json.format({ iss: book_jwt_issuer(), sub: `ada`, role: `admin`, exp: book_now_unix() - 60 }), book_jwt_secret()) or exit `expired jwt sign failed`
     let tampered_token = `{access_token}x`
     let valid_user = { name: `Ada`, age: 36 }
-
     let health = app({ method: `GET`, path: `/health`, headers: no_auth })
     let missing = app({ method: `POST`, path: `/api/v1/users`, headers: no_auth, body: valid_user })
     let wrong_iss = app({ method: `POST`, path: `/api/v1/users`, headers: { authorization: `Bearer {wrong_iss_token}` }, body: valid_user })
@@ -987,7 +993,6 @@ test `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` {
     let fetched = app({ method: `GET`, path: `/api/v1/users/42`, headers: auth_ok })
     let ev = app({ method: `GET`, path: `/events`, headers: no_auth })
     let st = app({ method: `GET`, path: `/chunks`, headers: no_auth })
-
     assert(health.status == 200, `health endpoint returns 200`)
     assert(missing.status == 401, `middleware rejects missing bearer token`)
     assert(wrong_iss.status == 401, `middleware rejects untrusted JWT issuer`)
@@ -998,14 +1003,11 @@ test `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` {
     assert(fetched.status == 200 && fetched.body.contains(`"id":"42"`) && fetched.body.contains(`"actor":"ada"`) && fetched.body.contains(`"role":"admin"`), `verified JWT claims flow to GET handler`)
     assert(ev.content_type == `text/event-stream`, `SSE sets event-stream content type`)
     assert(st.content_type == `text/plain`, `chunked stream preserves content type`)
-
     let spec = http.openapi(`Users API`, `1.0.0`)
     assert(spec.contains(`3.1.0`) && spec.contains(`/auth/token`) && spec.contains(`/api/v1/users`) && spec.contains(`/health`), `OpenAPI 3.1 spec lists declared routes`)
-
     let tls_cert = cert.generate_self_signed(`api.internal`, [`api.internal`], 365) or exit `cert generation failed`
     let host_ok = cert.verify_hostname(tls_cert.cert_pem, `api.internal`) or exit `hostname verification failed`
     assert(host_ok && tls_cert.cert_pem.contains(`BEGIN CERTIFICATE`), `X.509 certificate verified for serve_tls`)
-
     print(`http app ok: {good_login.status} {wrong_iss.status} {bad_body.status} {created.status} {fetched.status} {ev.content_type}`)
 }
 ```
@@ -1016,7 +1018,7 @@ Output:
 http app ok: 200 401 400 201 200 text/event-stream
 ```
 
-Verified test: `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` (`35fa115dd32d`).
+Verified test: `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` (`85753d9d0f51`).
 
 ## 17. Packages and `pkg.toml` Configuration
 

@@ -9,12 +9,19 @@
 //! are compiled to verified CLIF IR and native machine-code object artifacts.
 
 pub mod clif_compiler;
+mod native_abi;
+pub mod native_eligible;
+mod native_lower;
+mod native_lower_expr;
+pub mod native_object;
 pub mod repl;
 
 pub use clif_compiler::{
     CompiledCraneliftArtifact, compile_module_with_cranelift, compile_single_fn_with_cranelift,
     is_cranelift_eligible,
 };
+pub use native_eligible::check_native_eligibility;
+pub use native_object::{NativeObjectArtifact, compile_native_object};
 pub use repl::ReplSession;
 
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};

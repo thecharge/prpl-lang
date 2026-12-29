@@ -121,7 +121,7 @@ production_only = true
 [[rule]]
 id = "native-diagnostic"
 language = "c"
-paths = ["crates/*/c_src/*.c", "crates/*/c_src/*.h", "runtime/c11/*.c", "runtime/c11/*.h"]
+paths = ["crates/*/c_src/*.c", "crates/*/c_src/*.h", "runtime/*.c", "runtime/*.h"]
 patterns = ["data_error($MSG)", "prpl_fault($CODE, $MSG, $LINE)", "pv_err($KIND, $MSG)", "pv_err_path($KIND, $MSG, $PATH)", "fprintf(stderr, $MSG, $$$ARGS)", "fprintf(stderr, $MSG)"]
 literal_arguments = ["MSG"]
 
@@ -136,14 +136,14 @@ literal_arguments = ["KEY"]
 [[rule]]
 id = "native-fault-code"
 language = "c"
-paths = ["crates/*/c_src/*.c", "crates/*/c_src/*.h", "runtime/c11/*.c", "runtime/c11/*.h"]
+paths = ["crates/*/c_src/*.c", "crates/*/c_src/*.h", "runtime/*.c", "runtime/*.h"]
 patterns = ["prpl_fault($CODE, $MSG, $LINE)"]
 literal_arguments = ["CODE"]
 
 [[rule]]
 id = "native-environment-key"
 language = "c"
-paths = ["crates/*/c_src/*.c", "crates/*/c_src/*.h", "runtime/c11/*.c", "runtime/c11/*.h"]
+paths = ["crates/*/c_src/*.c", "crates/*/c_src/*.h", "runtime/*.c", "runtime/*.h"]
 patterns = ["getenv($KEY)"]
 literal_arguments = ["KEY"]
 

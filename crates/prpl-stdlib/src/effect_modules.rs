@@ -128,7 +128,7 @@ pub const STD_MODULES: &[StdModuleSpec] = &[
         path: "std/math",
         effectful: false,
         capability: None,
-        targets: TargetSupport::HOSTED,
+        targets: TargetSupport::ALL,
         taint: TaintRole::Neutral,
     },
     // 14 Pure / Data modules (Task 5.2 + std/sort & std/search)

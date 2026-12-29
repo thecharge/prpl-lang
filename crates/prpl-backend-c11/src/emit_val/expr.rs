@@ -648,6 +648,32 @@ impl ValEmitter<'_> {
         }
     }
 
+    fn emit_native_method_special(
+        &mut self,
+        mname: &str,
+        method: &str,
+        an: &str,
+        av: &str,
+        argc: usize,
+        line: usize,
+    ) -> Option<String> {
+        match (mname, method, argc) {
+            ("math", _, _) => Some(super::math::scalar(method, an, av, line)),
+            ("stats", _, _) if prpl_stdlib::inference::arity(method).is_some() => Some(format!(
+                "pv_std_inference(\"{method}\", {an}, {av}, {line})"
+            )),
+            ("http", "route", 3) => {
+                self.uses_routes = true;
+                Some(format!(
+                    "prpl_route_lookup(prpl_routers, sizeof(prpl_routers)/sizeof(*prpl_routers)-1, {av})"
+                ))
+            }
+            ("board", "get", 2) => Some(format!("pv_indexed_get({av}[0], {av}[1])")),
+            ("csv", "write", _) => Some(format!("pv_std_csv_write({an}, {av})")),
+            _ => None,
+        }
+    }
+
     fn emit_native_method(
         &mut self,
         out: &mut String,
@@ -673,49 +699,18 @@ impl ValEmitter<'_> {
             return "pv_null()".into();
         }
         let (an, av) = self.emit_arg_list(out, pad, args);
-        if mname == "math" {
-            return super::math::scalar(method, &an, &av, line);
+        if let Some(special) =
+            self.emit_native_method_special(mname, method, &an, &av, args.len(), line)
+        {
+            return special;
         }
-        if mname == "stats" && prpl_stdlib::inference::arity(method).is_some() {
-            return format!("pv_std_inference(\"{method}\", {an}, {av}, {line})");
-        }
-        if (mname, method, args.len()) == ("http", "route", 3) {
-            self.uses_routes = true;
-            return format!(
-                "prpl_route_lookup(prpl_routers, sizeof(prpl_routers)/sizeof(*prpl_routers)-1, {av})"
-            );
-        }
-        if (mname, method, args.len()) == ("board", "get", 2) {
-            return format!("pv_indexed_get({av}[0], {av}[1])");
-        }
-        if mname == "http"
-            && method == "serve"
+        if (mname, method) == ("http", "serve")
             && let Some(schema) = self.http_schema(out, pad, args)
         {
             return format!("prpl_serve_args({an}, {av}, {schema})");
         }
         self.uses_data |= mname == "data";
-        let line_arg = if matches!(
-            mname,
-            "queue"
-                | "regex"
-                | "http"
-                | "testing"
-                | "array"
-                | "frame"
-                | "fft"
-                | "signal"
-                | "integrate"
-                | "optimize"
-                | "sort"
-                | "search"
-                | "plot"
-                | "linalg"
-                | "ndimage"
-                | "spatial"
-                | "sparse"
-                | "interpolate"
-        ) {
+        let line_arg = if super::data::LINE_ARG_MODS.contains(&mname) {
             format!(", {line}")
         } else {
             String::new()

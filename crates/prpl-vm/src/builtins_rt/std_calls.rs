@@ -153,7 +153,7 @@ impl Vm<'_> {
                 fields: BTreeMap::new(),
             })),
             "serve" => self.eval_http_serve(args, line).map(Some),
-            _ => Ok(None),
+            _ => self.eval_http_ext(func, args, line),
         }
     }
 
@@ -177,6 +177,9 @@ impl Vm<'_> {
             ("mem", "rss_bytes") => Some(Value::Int(read_process_rss_bytes(self.peak_bytes))),
             ("meta", name) => module_metadata(name),
             ("fs", _) => self.eval_std_fs(func, args),
+            ("ble" | "wifi" | "mqtt" | "coap" | "quic" | "grpc", _) => {
+                super::wave_c3_calls::eval_proto_transport(&mut self.net_state, module, func, args)
+            }
             _ => None,
         }
     }

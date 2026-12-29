@@ -206,6 +206,30 @@ static const char *prpl_os_arch_str(void) {
 #endif
 }
 
+static prpl_val_t pv_std_os_args_host(void) {
+    prpl_val_t list = pv_list_new();
+#if defined(__linux__)
+    FILE *fp = fopen("/proc/self/cmdline", "rb");
+    if (fp) {
+        prpl_sbuf_t cur = {0};
+        int ch, idx = 0;
+        while ((ch = fgetc(fp)) != EOF) {
+            if (ch == '\0') {
+                if (idx > 0)
+                    pv_list_push_mut(list.as.list, pv_text(cur.data ? cur.data : ""));
+                cur = (prpl_sbuf_t){0};
+                idx++;
+            } else {
+                char c = (char)ch;
+                sb_append_n(&cur, &c, 1u);
+            }
+        }
+        fclose(fp);
+    }
+#endif
+    return list;
+}
+
 static prpl_val_t pv_std_os_info_host(const char *method, bool *handled) {
     *handled = true;
     if (!strcmp(method, "pid"))
@@ -234,10 +258,11 @@ static prpl_val_t pv_std_os_info_host(const char *method, bool *handled) {
     }
     if (!strcmp(method, "cwd")) {
         char buf[4096];
-        if (getcwd(buf, sizeof(buf)))
-            return pv_text(prpl_rt_strdup(buf));
-        return pv_err("IoError", PRPL_MSG_CANNOT_READ_FILE);
+        return getcwd(buf, sizeof(buf)) ? pv_text(prpl_rt_strdup(buf))
+                                        : pv_err("IoError", PRPL_MSG_CANNOT_READ_FILE);
     }
+    if (!strcmp(method, "args"))
+        return pv_std_os_args_host();
     *handled = false;
     return pv_null();
 }

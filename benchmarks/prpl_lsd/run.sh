@@ -14,6 +14,7 @@ FIXTURE_ROOT="/tmp/prpl-lsd-bench"
 mkdir -p "$ROOT/target/bin" "$OUT_DIR"
 
 python3 - "$ROOT" "$PRPL_BIN" "$BIN_C11" "$BIN_LLVM" "$LSD_BIN" "$BLSD_BIN" "$OUT_DIR" "$FIXTURE_ROOT" <<'PY'
+import hashlib
 import json
 import os
 import platform
@@ -185,9 +186,12 @@ prpl_files = sorted((root_p / "examples/prpl_lsd").glob("*.prpl"))
 prpl_non_test_loc = sum(len(p.read_text().splitlines()) for p in prpl_files if not p.name.endswith("_test.prpl"))
 prpl_total_loc = sum(len(p.read_text().splitlines()) for p in prpl_files)
 
+compiler_sha256 = hashlib.sha256(Path(prpl_bin).read_bytes()).hexdigest()
+
 receipt = {
     "benchmark": "prpl_lsd_3way",
     "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    "compiler_sha256": compiler_sha256,
     "host": {
         "os": platform.system(),
         "arch": platform.machine(),

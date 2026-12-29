@@ -1,0 +1,52 @@
+use `std/data`
+use `std/ui`
+
+type PackageMeta = {
+    name: text(1, 64)
+    level: int(1, 4)
+    fs: text(1, 16)
+}
+
+enum GateStatus {
+    Passed(int)
+    Failed(text)
+}
+
+fn check_skill_budget(content: text, max_chars: int): GateStatus {
+    if content.byte_len <= max_chars {
+        return GateStatus.Passed(div(content.byte_len, 4))
+    }
+    return GateStatus.Failed(`skill exceeds 500-token budget`)
+}
+
+/// # Agent Authoring Workflow (E2E Doc Test)
+/// Verify the closed-loop agent authoring contract and token budget for
+/// `docs/skills/prpl-agent-authoring/SKILL.md`.
+@e2e
+@doc(`skills/prpl-agent-authoring`)
+test `Agent authoring guardrails and 500-token skill budget` {
+    let raw_meta = `\{"name":"hello","level":2,"fs":"none"}`
+    let parsed = data.parse(raw_meta, `json`) or exit `json parse failed`
+    let meta = parsed as PackageMeta or exit `schema validation failed`
+    assert(meta.name == `hello` && meta.level == 2 && meta.fs == `none`, `strict schema decoded`)
+
+    let styled = ui.ansi_style(`ok`, `green`)
+    assert(ui.strip_ansi(styled) == `ok`, `std/ui helpers round-trip cleanly`)
+
+    let skill_raw = read(`skills/prpl-agent-authoring/SKILL.md`) or exit `missing skill file`
+    let skill_text = text(skill_raw)
+    assert(skill_text.contains(`name: prpl-agent-authoring`), `frontmatter name matches directory`)
+    assert(skill_text.contains(`prpl sig hello`), `includes package signature inspection`)
+    assert(skill_text.contains(`Core Guardrails`), `includes core authoring guardrails`)
+    assert(skill_text.contains(`<= 500`), `documents 500-token skill cap`)
+
+    let budget = check_skill_budget(skill_text, 2000)
+    let mut est_tokens = 0
+    if budget is GateStatus.Passed(tokens) {
+        est_tokens = tokens
+    } else if budget is GateStatus.Failed(msg) {
+        assert(false, msg)
+    }
+    assert(est_tokens > 0 && est_tokens <= 500, `skill stays within 500 tokens`)
+    print(`agent_authoring_skill_ok tokens={est_tokens}`)
+}

@@ -16,6 +16,7 @@ mod grid;
 mod http_authority;
 #[cfg(not(target_arch = "wasm32"))]
 mod http_client_vm;
+mod http_ext;
 mod http_helpers;
 #[cfg(not(target_arch = "wasm32"))]
 mod http_input;

@@ -1,8 +1,23 @@
-" Vim 9 / vim-lsp configuration for PRPL (drop into ~/.vimrc or pack/*/start/prpl/)
+" Vim 9 / vim-lsp configuration for PRPL
+" Drop into ~/.vimrc (`source /path/to/prpl-lang/editors/vim/prpl.vim`)
+" or install `editors/vim/` as a package under ~/.vim/pack/prpl/start/prpl/.
+
+let s:prpl_vim_dir = expand('<sfile>:p:h')
+
+function! s:load_prpl_syntax() abort
+  if !exists('b:current_syntax')
+    let l:syntax_file = s:prpl_vim_dir . '/syntax/prpl.vim'
+    if filereadable(l:syntax_file)
+      execute 'source ' . fnameescape(l:syntax_file)
+    endif
+  endif
+endfunction
+
 augroup prpl_filetype
   autocmd!
   autocmd BufRead,BufNewFile *.prpl setfiletype prpl
-  autocmd FileType prpl setlocal shiftwidth=4 tabstop=4 expandtab commentstring=//\ %s
+  autocmd FileType prpl setlocal shiftwidth=4 tabstop=4 softtabstop=4 expandtab commentstring=//\ %s
+  autocmd FileType prpl call s:load_prpl_syntax()
 augroup END
 
 " Works with prabirshrestha/vim-lsp:

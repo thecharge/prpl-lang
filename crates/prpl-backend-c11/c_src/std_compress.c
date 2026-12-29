@@ -487,28 +487,320 @@ static prpl_val_t pv_compress_hex_decode_op(const char *hex, bool is_gzip) {
     return pv_text_n(buf, out_len);
 }
 
+static uint64_t prpl_xxh64_rotl(uint64_t x, unsigned r) { return (x << r) | (x >> (64u - r)); }
+
+static uint64_t prpl_xxh64_le64(const uint8_t *p) {
+    return (uint64_t)p[0] | ((uint64_t)p[1] << 8) | ((uint64_t)p[2] << 16) |
+           ((uint64_t)p[3] << 24) | ((uint64_t)p[4] << 32) | ((uint64_t)p[5] << 40) |
+           ((uint64_t)p[6] << 48) | ((uint64_t)p[7] << 56);
+}
+
+static uint32_t prpl_xxh64_le32(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static uint64_t prpl_xxh64_round(uint64_t acc, uint64_t in) {
+    acc += in * UINT64_C(0xC2B2AE3D27D4EB4F);
+    acc = prpl_xxh64_rotl(acc, 31u);
+    return acc * UINT64_C(0x9E3779B185EBCA87);
+}
+
+static uint64_t prpl_xxh64_merge(uint64_t acc, uint64_t val) {
+    acc ^= prpl_xxh64_round(0u, val);
+    return acc * UINT64_C(0x9E3779B185EBCA87) + UINT64_C(0x85EBCA77C2B2AE63);
+}
+
+static uint64_t prpl_xxh64(const uint8_t *data, size_t len) {
+    const uint64_t p1 = UINT64_C(0x9E3779B185EBCA87);
+    const uint64_t p2 = UINT64_C(0xC2B2AE3D27D4EB4F);
+    const uint64_t p3 = UINT64_C(0x165667B19E3779F9);
+    const uint64_t p4 = UINT64_C(0x85EBCA77C2B2AE63);
+    const uint64_t p5 = UINT64_C(0x27D4EB2F165667C5);
+    size_t i = 0;
+    uint64_t h;
+    if (len >= 32u) {
+        uint64_t v1 = p1 + p2, v2 = p2, v3 = 0u, v4 = 0u - p1;
+        while (i + 32u <= len) {
+            v1 = prpl_xxh64_round(v1, prpl_xxh64_le64(data + i));
+            v2 = prpl_xxh64_round(v2, prpl_xxh64_le64(data + i + 8u));
+            v3 = prpl_xxh64_round(v3, prpl_xxh64_le64(data + i + 16u));
+            v4 = prpl_xxh64_round(v4, prpl_xxh64_le64(data + i + 24u));
+            i += 32u;
+        }
+        h = prpl_xxh64_rotl(v1, 1u) + prpl_xxh64_rotl(v2, 7u) + prpl_xxh64_rotl(v3, 12u) +
+            prpl_xxh64_rotl(v4, 18u);
+        h = prpl_xxh64_merge(h, v1);
+        h = prpl_xxh64_merge(h, v2);
+        h = prpl_xxh64_merge(h, v3);
+        h = prpl_xxh64_merge(h, v4);
+    } else {
+        h = p5;
+    }
+    h += (uint64_t)len;
+    while (i + 8u <= len) {
+        h ^= prpl_xxh64_round(0u, prpl_xxh64_le64(data + i));
+        h = prpl_xxh64_rotl(h, 27u) * p1 + p4;
+        i += 8u;
+    }
+    if (i + 4u <= len) {
+        h ^= (uint64_t)prpl_xxh64_le32(data + i) * p1;
+        h = prpl_xxh64_rotl(h, 23u) * p2 + p3;
+        i += 4u;
+    }
+    while (i < len) {
+        h ^= (uint64_t)data[i] * p5;
+        h = prpl_xxh64_rotl(h, 11u) * p1;
+        i++;
+    }
+    h ^= h >> 33u;
+    h *= p2;
+    h ^= h >> 29u;
+    h *= p3;
+    return h ^ (h >> 32u);
+}
+
+static bool prpl_zstd_push_bytes(uint8_t **buf, size_t *len, size_t *cap, const uint8_t *src,
+                                 size_t n) {
+    if (*len + n > *cap) {
+        size_t nc = *cap ? *cap * 2u : 256u;
+        while (nc < *len + n)
+            nc *= 2u;
+        uint8_t *nb = (uint8_t *)realloc(*buf, nc);
+        if (!nb)
+            return false;
+        *buf = nb;
+        *cap = nc;
+    }
+    if (n > 0u)
+        memcpy(*buf + *len, src, n);
+    *len += n;
+    return true;
+}
+
+static bool prpl_zstd_has_run8(const uint8_t *in, size_t end, size_t max_end) {
+    if (end + 8u > max_end)
+        return false;
+    for (size_t k = 1u; k < 8u; k++) {
+        if (in[end + k] != in[end])
+            return false;
+    }
+    return true;
+}
+
+static bool prpl_zstd_emit_chunk(const uint8_t *in, size_t in_len, size_t *pos_io, uint8_t **buf,
+                                 size_t *len, size_t *cap) {
+    size_t pos = *pos_io;
+    size_t max_end = (pos + 131072u < in_len) ? (pos + 131072u) : in_len;
+    uint8_t b0 = in[pos];
+    size_t run = 1u;
+    while (pos + run < max_end && in[pos + run] == b0)
+        run++;
+    if (run >= 8u) {
+        uint32_t last = (pos + run >= in_len) ? 1u : 0u;
+        uint32_t h = last | (1u << 1u) | ((uint32_t)run << 3u);
+        uint8_t bh[4] = {(uint8_t)h, (uint8_t)(h >> 8u), (uint8_t)(h >> 16u), b0};
+        *pos_io = pos + run;
+        return prpl_zstd_push_bytes(buf, len, cap, bh, 4u);
+    }
+    size_t end = pos + run;
+    while (end < max_end && !prpl_zstd_has_run8(in, end, max_end))
+        end++;
+    uint32_t last = (end >= in_len) ? 1u : 0u;
+    uint32_t h = last | ((uint32_t)(end - pos) << 3u);
+    uint8_t bh[3] = {(uint8_t)h, (uint8_t)(h >> 8u), (uint8_t)(h >> 16u)};
+    *pos_io = end;
+    return prpl_zstd_push_bytes(buf, len, cap, bh, 3u) &&
+           prpl_zstd_push_bytes(buf, len, cap, in + pos, end - pos);
+}
+
+static bool prpl_zstd_compress(const uint8_t *in, size_t in_len, uint8_t **out, size_t *out_len) {
+    uint8_t *buf = NULL;
+    size_t len = 0u, cap = 0u;
+    uint8_t hdr[9] = {0x28u,
+                      0xb5u,
+                      0x2fu,
+                      0xfdu,
+                      0xa4u,
+                      (uint8_t)(in_len & 0xffu),
+                      (uint8_t)((in_len >> 8u) & 0xffu),
+                      (uint8_t)((in_len >> 16u) & 0xffu),
+                      (uint8_t)((in_len >> 24u) & 0xffu)};
+    if (!prpl_zstd_push_bytes(&buf, &len, &cap, hdr, 9u))
+        return false;
+    bool ok = true;
+    if (in_len == 0u) {
+        uint8_t bh[3] = {1u, 0u, 0u};
+        ok = prpl_zstd_push_bytes(&buf, &len, &cap, bh, 3u);
+    } else {
+        size_t pos = 0u;
+        while (ok && pos < in_len)
+            ok = prpl_zstd_emit_chunk(in, in_len, &pos, &buf, &len, &cap);
+    }
+    uint32_t csum = (uint32_t)prpl_xxh64(in, in_len);
+    uint8_t cs[4] = {(uint8_t)csum, (uint8_t)(csum >> 8u), (uint8_t)(csum >> 16u),
+                     (uint8_t)(csum >> 24u)};
+    if (!ok || !prpl_zstd_push_bytes(&buf, &len, &cap, cs, 4u)) {
+        free(buf);
+        return false;
+    }
+    *out = buf;
+    *out_len = len;
+    return true;
+}
+
+static bool prpl_zstd_parse_hdr(const uint8_t *in, size_t in_len, size_t *pos_out, bool *has_exp,
+                                uint64_t *exp_len, bool *has_csum) {
+    static const size_t kDictBytes[4] = {0u, 1u, 2u, 4u};
+    if (in_len < 5u || in[0] != 0x28u || in[1] != 0xb5u || in[2] != 0x2fu || in[3] != 0xfdu)
+        return false;
+    uint8_t fhd = in[4];
+    uint8_t fcs_flag = (fhd >> 6u) & 3u;
+    bool single_seg = (fhd & 0x20u) != 0u;
+    *has_csum = (fhd & 0x04u) != 0u;
+    size_t pos = (single_seg ? 5u : 6u) + kDictBytes[fhd & 3u];
+    const size_t fcs_table[4] = {single_seg ? 1u : 0u, 2u, 4u, 8u};
+    size_t fcs_size = fcs_table[fcs_flag];
+    if (pos + fcs_size > in_len)
+        return false;
+    *has_exp = fcs_size > 0u;
+    *exp_len = 0u;
+    if (fcs_size == 1u)
+        *exp_len = in[pos];
+    else if (fcs_size == 2u)
+        *exp_len = (uint64_t)(in[pos] | ((uint16_t)in[pos + 1u] << 8u)) + 256u;
+    else if (fcs_size == 4u)
+        *exp_len = prpl_xxh64_le32(in + pos);
+    else if (fcs_size == 8u)
+        *exp_len = prpl_xxh64_le64(in + pos);
+    *pos_out = pos + fcs_size;
+    return true;
+}
+
+static bool prpl_zstd_push_rle(uint8_t **buf, size_t *len, size_t *cap, uint8_t v, size_t bsize) {
+    if (*len + bsize > *cap) {
+        size_t nc = *cap ? *cap * 2u : 256u;
+        while (nc < *len + bsize)
+            nc *= 2u;
+        uint8_t *nb = (uint8_t *)realloc(*buf, nc);
+        if (!nb)
+            return false;
+        *buf = nb;
+        *cap = nc;
+    }
+    if (bsize > 0u)
+        memset(*buf + *len, v, bsize);
+    *len += bsize;
+    return true;
+}
+
+static bool prpl_zstd_read_block(const uint8_t *in, size_t in_len, size_t *pos_io, uint8_t **buf,
+                                 size_t *len, size_t *cap, bool *last_out) {
+    size_t pos = *pos_io;
+    if (pos + 3u > in_len)
+        return false;
+    uint32_t bh =
+        (uint32_t)in[pos] | ((uint32_t)in[pos + 1u] << 8u) | ((uint32_t)in[pos + 2u] << 16u);
+    pos += 3u;
+    *last_out = (bh & 1u) != 0u;
+    uint32_t btype = (bh >> 1u) & 3u;
+    size_t bsize = (size_t)(bh >> 3u);
+    if (*len + bsize > 64u * 1024u * 1024u)
+        return false;
+    if (btype == 0u) {
+        if (pos + bsize > in_len || !prpl_zstd_push_bytes(buf, len, cap, in + pos, bsize))
+            return false;
+        *pos_io = pos + bsize;
+        return true;
+    }
+    if (btype == 1u && pos < in_len) {
+        *pos_io = pos + 1u;
+        return prpl_zstd_push_rle(buf, len, cap, in[pos], bsize);
+    }
+    return false;
+}
+
+static bool prpl_zstd_decompress(const uint8_t *in, size_t in_len, uint8_t **out, size_t *out_len) {
+    size_t pos = 0u;
+    bool has_exp = false, has_csum = false;
+    uint64_t exp_len = 0u;
+    if (!prpl_zstd_parse_hdr(in, in_len, &pos, &has_exp, &exp_len, &has_csum))
+        return false;
+    uint8_t *buf = NULL;
+    size_t len = 0u, cap = 0u;
+    bool last = false;
+    while (!last) {
+        if (!prpl_zstd_read_block(in, in_len, &pos, &buf, &len, &cap, &last)) {
+            free(buf);
+            return false;
+        }
+    }
+    bool bad_len = has_exp && (uint64_t)len != exp_len;
+    bool bad_csum = has_csum && (pos + 4u > in_len ||
+                                 (uint32_t)prpl_xxh64(buf, len) != prpl_xxh64_le32(in + pos));
+    if (bad_len || bad_csum) {
+        free(buf);
+        return false;
+    }
+    *out = buf;
+    *out_len = len;
+    return true;
+}
+
+static prpl_val_t pv_zstd_hex_decompress(const char *a0) {
+    size_t hlen = strlen(a0);
+    if ((hlen & 1u) != 0u || hlen == 0u)
+        return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_LEN);
+    size_t raw_len = hlen / 2u;
+    uint8_t *raw = (uint8_t *)malloc(raw_len);
+    if (!raw)
+        return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_LEN);
+    for (size_t i = 0; i < raw_len; i++) {
+        int hi = pv_hex_nibble(a0[2u * i]);
+        int lo = pv_hex_nibble(a0[2u * i + 1u]);
+        if (hi < 0 || lo < 0) {
+            free(raw);
+            return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_LEN);
+        }
+        raw[i] = (uint8_t)((hi << 4) | lo);
+    }
+    uint8_t *out = NULL;
+    size_t out_len = 0u;
+    bool ok = prpl_zstd_decompress(raw, raw_len, &out, &out_len);
+    free(raw);
+    if (!ok)
+        return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_LEN);
+    char *buf = (char *)prpl_rt_alloc(out_len + 1u);
+    if (out_len > 0u && out)
+        memcpy(buf, out, out_len);
+    buf[out_len] = '\0';
+    free(out);
+    return pv_text_n(buf, out_len);
+}
+
 static prpl_val_t pv_std_compress(const char *method, int argc, const prpl_val_t *argv) {
     const char *a0 = argc > 0 ? pv_to_str(argv[0]) : "";
-    if (strcmp(method, "deflate") == 0 || strcmp(method, "gzip") == 0) {
-        bool is_gzip = strcmp(method, "gzip") == 0;
+    if (strcmp(method, "deflate") == 0 || strcmp(method, "gzip") == 0 ||
+        strcmp(method, "zstd_compress") == 0) {
         uint8_t *out = NULL;
         size_t out_len = 0;
         size_t in_len = (argc > 0 && argv[0].tag == PV_TEXT) ? pv_text_bytes(argv[0]) : strlen(a0);
-        bool ok = is_gzip ? prpl_gzip_compress((const uint8_t *)a0, in_len, &out, &out_len)
-                          : prpl_deflate_compress((const uint8_t *)a0, in_len, &out, &out_len);
-        if (!ok) {
+        bool ok = strcmp(method, "gzip") == 0
+                      ? prpl_gzip_compress((const uint8_t *)a0, in_len, &out, &out_len)
+                  : strcmp(method, "zstd_compress") == 0
+                      ? prpl_zstd_compress((const uint8_t *)a0, in_len, &out, &out_len)
+                      : prpl_deflate_compress((const uint8_t *)a0, in_len, &out, &out_len);
+        if (!ok)
             return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_LEN);
-        }
         prpl_val_t res = pv_crypto_to_hex(out, out_len);
         free(out);
         return res;
     }
-    if (strcmp(method, "inflate") == 0) {
+    if (strcmp(method, "inflate") == 0)
         return pv_compress_hex_decode_op(a0, false);
-    }
-    if (strcmp(method, "gunzip") == 0) {
+    if (strcmp(method, "gunzip") == 0)
         return pv_compress_hex_decode_op(a0, true);
-    }
+    if (strcmp(method, "zstd_decompress") == 0)
+        return pv_zstd_hex_decompress(a0);
     return pv_null();
 }
 #endif

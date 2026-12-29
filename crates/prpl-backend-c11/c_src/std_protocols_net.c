@@ -90,6 +90,13 @@ static prpl_val_t pv_ble_decode_adv(const char *frame_hex) {
     return rec;
 }
 
+static prpl_val_t prpl_proto_tcp_send_hex(int64_t conn, const char *hex);
+static prpl_val_t prpl_proto_tcp_recv_hex(int64_t conn, int64_t max_bytes);
+static prpl_val_t prpl_proto_grpc_send_frame(int64_t conn, const char *payload_hex, bool comp);
+static prpl_val_t prpl_proto_grpc_recv_frame(int64_t conn);
+static prpl_val_t prpl_proto_udp_send_hex(int64_t sock, const char *addr, const char *hex);
+static prpl_val_t prpl_proto_udp_recv_hex(int64_t sock, int64_t max_bytes, const char *field_name);
+
 static prpl_val_t pv_std_ble(const char *method, int argc, const prpl_val_t *argv) {
     if (strcmp(method, "encode_adv") == 0) {
         return pv_ble_encode_adv(argc > 0 ? pv_to_str(argv[0]) : "",
@@ -97,6 +104,14 @@ static prpl_val_t pv_std_ble(const char *method, int argc, const prpl_val_t *arg
     }
     if (strcmp(method, "decode_adv") == 0) {
         return pv_ble_decode_adv(argc > 0 ? pv_to_str(argv[0]) : "");
+    }
+    if (strcmp(method, "send_adv") == 0 && argc >= 3) {
+        return prpl_proto_udp_send_hex(pv_proto_i64(argc, argv, 0), pv_to_str(argv[1]),
+                                       pv_to_str(argv[2]));
+    }
+    if (strcmp(method, "recv_adv") == 0 && argc >= 1) {
+        int64_t cap = (argc > 1 && argv[1].tag == PV_INT) ? argv[1].as.i : 65536;
+        return prpl_proto_udp_recv_hex(pv_proto_i64(argc, argv, 0), cap, "frame_hex");
     }
     return pv_null();
 }
@@ -254,6 +269,14 @@ static prpl_val_t pv_std_wifi(const char *method, int argc, const prpl_val_t *ar
         size_t slen = (argc > 1 && argv[1].tag == PV_TEXT) ? pv_text_bytes(argv[1]) : strlen(ssid);
         return pv_wifi_wpa2_pmk(a0, len0, ssid, slen);
     }
+    if (strcmp(method, "send_frame") == 0 && argc >= 3) {
+        return prpl_proto_udp_send_hex(pv_proto_i64(argc, argv, 0), pv_to_str(argv[1]),
+                                       pv_to_str(argv[2]));
+    }
+    if (strcmp(method, "recv_frame") == 0 && argc >= 1) {
+        int64_t cap = (argc > 1 && argv[1].tag == PV_INT) ? argv[1].as.i : 65536;
+        return prpl_proto_udp_recv_hex(pv_proto_i64(argc, argv, 0), cap, "frame_hex");
+    }
     return pv_null();
 }
 
@@ -402,6 +425,13 @@ static prpl_val_t pv_std_mqtt(const char *method, int argc, const prpl_val_t *ar
     }
     if (strcmp(method, "decode_publish") == 0) {
         return pv_mqtt_decode_publish(argc > 0 ? pv_to_str(argv[0]) : "");
+    }
+    if (strcmp(method, "send_frame") == 0 && argc >= 2) {
+        return prpl_proto_tcp_send_hex(pv_proto_i64(argc, argv, 0), pv_to_str(argv[1]));
+    }
+    if (strcmp(method, "recv_frame") == 0 && argc >= 1) {
+        int64_t cap = (argc > 1 && argv[1].tag == PV_INT) ? argv[1].as.i : 65536;
+        return prpl_proto_tcp_recv_hex(pv_proto_i64(argc, argv, 0), cap);
     }
     return pv_null();
 }
@@ -571,6 +601,14 @@ static prpl_val_t pv_std_coap(const char *method, int argc, const prpl_val_t *ar
     if (strcmp(method, "decode_packet") == 0) {
         return pv_coap_decode_packet(argc > 0 ? pv_to_str(argv[0]) : "");
     }
+    if (strcmp(method, "send_packet") == 0 && argc >= 3) {
+        return prpl_proto_udp_send_hex(pv_proto_i64(argc, argv, 0), pv_to_str(argv[1]),
+                                       pv_to_str(argv[2]));
+    }
+    if (strcmp(method, "recv_packet") == 0 && argc >= 1) {
+        int64_t cap = (argc > 1 && argv[1].tag == PV_INT) ? argv[1].as.i : 65536;
+        return prpl_proto_udp_recv_hex(pv_proto_i64(argc, argv, 0), cap, "packet_hex");
+    }
     return pv_null();
 }
 
@@ -675,6 +713,14 @@ static prpl_val_t pv_std_quic(const char *method, int argc, const prpl_val_t *ar
                                              argc > 1 ? pv_to_str(argv[1]) : "",
                                              argc > 2 ? pv_to_str(argv[2]) : "");
     }
+    if (strcmp(method, "send_datagram") == 0 && argc >= 3) {
+        return prpl_proto_udp_send_hex(pv_proto_i64(argc, argv, 0), pv_to_str(argv[1]),
+                                       pv_to_str(argv[2]));
+    }
+    if (strcmp(method, "recv_datagram") == 0 && argc >= 1) {
+        int64_t cap = (argc > 1 && argv[1].tag == PV_INT) ? argv[1].as.i : 65536;
+        return prpl_proto_udp_recv_hex(pv_proto_i64(argc, argv, 0), cap, "payload_hex");
+    }
     return pv_null();
 }
 
@@ -731,6 +777,13 @@ static prpl_val_t pv_std_grpc(const char *method, int argc, const prpl_val_t *ar
     }
     if (strcmp(method, "decode_frame") == 0) {
         return pv_grpc_decode_frame(argc > 0 ? pv_to_str(argv[0]) : "");
+    }
+    if (strcmp(method, "send_frame") == 0 && argc >= 2) {
+        bool comp = (argc > 2 && argv[2].tag == PV_BOOL) ? argv[2].as.b : false;
+        return prpl_proto_grpc_send_frame(pv_proto_i64(argc, argv, 0), pv_to_str(argv[1]), comp);
+    }
+    if (strcmp(method, "recv_frame") == 0 && argc >= 1) {
+        return prpl_proto_grpc_recv_frame(pv_proto_i64(argc, argv, 0));
     }
     return pv_null();
 }

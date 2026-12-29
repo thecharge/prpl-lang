@@ -29,7 +29,7 @@ static void record_tool(struct timeline *log, const char *line) {
         while (n && ((unsigned char)line[n] & 0xc0) == 0x80)
             --n;
         memcpy(row, line, n);
-        strcpy(row + n, "...");
+        memcpy(row + n, "...", sizeof("..."));
     } else {
         memcpy(row, line, n + 1);
     }

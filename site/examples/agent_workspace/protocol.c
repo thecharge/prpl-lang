@@ -194,7 +194,7 @@ static int interactive(int argc, char **argv) {
     if (input < 3 || client.send < 3 || input == client.send ||
         !getcwd(client.cwd, sizeof(client.cwd)) || strlen(argv[3]) >= sizeof(client.session))
         return 125;
-    strcpy(client.session, argv[3]);
+    snprintf(client.session, sizeof(client.session), "%s", argv[3]);
     signal(SIGPIPE, SIG_IGN);
     if (prpl_controller_init(argc, argv))
         return 125;

@@ -24,7 +24,12 @@ pub use cost_model::{
     plan_dictionary_column, select_specialization,
 };
 pub use egraph::{EClassId, EGraph, ENode, saturate_int_expr};
-pub use facts::{EffectClass, FnFacts, ModuleFacts, classify_builtin, classify_builtin_explicit};
+#[cfg(not(target_arch = "wasm32"))]
+pub use facts::load_hypergraph_summaries;
+pub use facts::{
+    EffectClass, ExternalCalleeFact, ExternalSummaries, FnFacts, ModuleFacts, classify_builtin,
+    classify_builtin_explicit,
+};
 pub use passes::{PassReport, run_egraph_pass, run_licm, run_pure_cse};
 pub use pco::{
     OptCertificate, OptEvidence, OptKind, PcoLedger, certify_loop_rewind, certify_module,
@@ -120,10 +125,29 @@ pub fn optimize_pir_with_seed(
     module: &PirModule,
     chaos_seed: Option<u64>,
 ) -> Result<(PirModule, OptReport), String> {
+    optimize_pir_with_external(module, &ExternalSummaries::new(), chaos_seed)
+}
+
+/// Run all PIR optimization passes enriched with cross-module summaries from `prpl-hypergraph.sqlite`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn optimize_pir_with_hypergraph(
+    module: &PirModule,
+    db_path: &std::path::Path,
+) -> Result<(PirModule, OptReport), String> {
+    let summaries = load_hypergraph_summaries(db_path);
+    optimize_pir_with_external(module, &summaries, None)
+}
+
+/// Run all PIR optimization passes with explicit cross-module callee summaries.
+pub fn optimize_pir_with_external(
+    module: &PirModule,
+    external: &ExternalSummaries,
+    chaos_seed: Option<u64>,
+) -> Result<(PirModule, OptReport), String> {
     pir_verify(module)?;
     let mut out = module.clone();
     let mut report = OptReport::default();
-    let facts = ModuleFacts::analyze(&out);
+    let facts = ModuleFacts::analyze_with_external(&out, external);
 
     let mut pass_order = [0u8, 1, 2, 3, 4];
     if let Some(mut seed) = chaos_seed {
@@ -143,7 +167,7 @@ pub fn optimize_pir_with_seed(
     storage_reuse::lower_storage_reuse(&mut out, &mut pco_ledger, &mut report);
 
     // Re-analyze after passes and annotate PirFn::markers for all downstream backends.
-    let final_facts = ModuleFacts::analyze(&out);
+    let final_facts = ModuleFacts::analyze_with_external(&out, external);
     final_facts.annotate(&mut out);
 
     pir_verify(&out)?;

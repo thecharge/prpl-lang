@@ -15,6 +15,7 @@ export fn main(args: text[]) {
         let is_tty = fs.is_stdout_tty()
         let cols = read_term_cols()
         let no_color = (env(`NO_COLOR`) or ``) != ``
+        if try_stream_fast_tree(args, is_tty, cols, no_color) { return 0 }
         let ls_colors = env(`LS_COLORS`) or ``
         let res = run_lsd_pipeline(args, is_tty, cols, no_color, ls_colors)
         if res.output != `` {

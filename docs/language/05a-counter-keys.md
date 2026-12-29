@@ -7,6 +7,8 @@ When you know all the keys, list them once in `State`. The mapped type requires 
 The patch copies the value types and makes each key optional. Applying it changes only the waiting count.
 
 ```prpl
+use `std/text`
+
 type Test = { [`test`]: int, [key: text]: int | `value`, `key_name`: `value` }
 
 type Report = { test: int, key_name: `value`, counts: { [key: text]: int } }
@@ -38,4 +40,4 @@ Output:
 label=value retries=3 errors=0 waiting=2
 ```
 
-Verified test: `Choose keys for a report` (`a3280f725127`).
+Verified test: `Choose keys for a report` (`b024310e2373`).

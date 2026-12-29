@@ -528,16 +528,244 @@ pub fn gzip_decompress(input: &[u8]) -> Result<Vec<u8>, &'static str> {
     Ok(out)
 }
 
+const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
+const ZSTD_MAX_BLOCK: usize = 128 * 1024;
+const XXH64_P1: u64 = 0x9E37_79B1_85EB_CA87;
+const XXH64_P2: u64 = 0xC2B2_AE3D_27D4_EB4F;
+const XXH64_P3: u64 = 0x1656_67B1_9E37_79F9;
+const XXH64_P4: u64 = 0x85EB_CA77_C2B2_AE63;
+const XXH64_P5: u64 = 0x27D4_EB2F_1656_67C5;
+
+fn xxh64_round(acc: u64, input: u64) -> u64 {
+    acc.wrapping_add(input.wrapping_mul(XXH64_P2))
+        .rotate_left(31)
+        .wrapping_mul(XXH64_P1)
+}
+
+fn xxh64_merge(acc: u64, val: u64) -> u64 {
+    acc.bitxor(xxh64_round(0, val))
+        .wrapping_mul(XXH64_P1)
+        .wrapping_add(XXH64_P4)
+}
+
+fn read_le64(s: &[u8]) -> u64 {
+    u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]])
+}
+
+fn read_le32(s: &[u8]) -> u32 {
+    u32::from_le_bytes([s[0], s[1], s[2], s[3]])
+}
+
+/// Compute 64-bit xxHash (seed 0) for RFC 8878 Zstandard content checksums.
+pub fn xxh64(data: &[u8]) -> u64 {
+    let mut i = 0usize;
+    let mut h: u64 = if data.len() >= 32 {
+        let mut v1 = XXH64_P1.wrapping_add(XXH64_P2);
+        let mut v2 = XXH64_P2;
+        let mut v3 = 0u64;
+        let mut v4 = 0u64.wrapping_sub(XXH64_P1);
+        while i + 32 <= data.len() {
+            v1 = xxh64_round(v1, read_le64(&data[i..]));
+            v2 = xxh64_round(v2, read_le64(&data[i + 8..]));
+            v3 = xxh64_round(v3, read_le64(&data[i + 16..]));
+            v4 = xxh64_round(v4, read_le64(&data[i + 24..]));
+            i += 32;
+        }
+        let mut acc = v1
+            .rotate_left(1)
+            .wrapping_add(v2.rotate_left(7))
+            .wrapping_add(v3.rotate_left(12))
+            .wrapping_add(v4.rotate_left(18));
+        acc = xxh64_merge(acc, v1);
+        acc = xxh64_merge(acc, v2);
+        acc = xxh64_merge(acc, v3);
+        xxh64_merge(acc, v4)
+    } else {
+        XXH64_P5
+    };
+    h = h.wrapping_add(data.len() as u64);
+    while i + 8 <= data.len() {
+        h ^= xxh64_round(0, read_le64(&data[i..]));
+        h = h
+            .rotate_left(27)
+            .wrapping_mul(XXH64_P1)
+            .wrapping_add(XXH64_P4);
+        i += 8;
+    }
+    if i + 4 <= data.len() {
+        h ^= u64::from(read_le32(&data[i..])).wrapping_mul(XXH64_P1);
+        h = h
+            .rotate_left(23)
+            .wrapping_mul(XXH64_P2)
+            .wrapping_add(XXH64_P3);
+        i += 4;
+    }
+    while i < data.len() {
+        h ^= u64::from(data[i]).wrapping_mul(XXH64_P5);
+        h = h.rotate_left(11).wrapping_mul(XXH64_P1);
+        i += 1;
+    }
+    h ^= h >> 33;
+    h = h.wrapping_mul(XXH64_P2);
+    h ^= h >> 29;
+    h = h.wrapping_mul(XXH64_P3);
+    h ^ (h >> 32)
+}
+
+use std::ops::BitXor;
+
+fn push_zstd_block_header(out: &mut Vec<u8>, last: bool, btype: u32, size: usize) {
+    #[allow(clippy::cast_possible_truncation)]
+    let hdr = u32::from(last) | (btype << 1) | ((size as u32) << 3);
+    out.push((hdr & 0xff) as u8);
+    out.push(((hdr >> 8) & 0xff) as u8);
+    out.push(((hdr >> 16) & 0xff) as u8);
+}
+
+/// Compress bytes into a standard RFC 8878 Zstandard frame (RLE + Raw blocks + XXH64 checksum).
+pub fn zstd_compress(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len() + 16);
+    out.extend_from_slice(&ZSTD_MAGIC);
+    // FHD = 0xA4: Single_Segment_Flag=1, Content_Checksum_Flag=1, FCS_Field_Size=2 (4-byte LE)
+    out.push(0xa4);
+    #[allow(clippy::cast_possible_truncation)]
+    out.extend_from_slice(&(input.len() as u32).to_le_bytes());
+    if input.is_empty() {
+        push_zstd_block_header(&mut out, true, 0, 0);
+    } else {
+        let mut pos = 0usize;
+        while pos < input.len() {
+            let max_end = (pos + ZSTD_MAX_BLOCK).min(input.len());
+            let b0 = input[pos];
+            let mut run = 1usize;
+            while pos + run < max_end && input[pos + run] == b0 {
+                run += 1;
+            }
+            if run >= 8 {
+                let last = pos + run >= input.len();
+                push_zstd_block_header(&mut out, last, 1, run);
+                out.push(b0);
+                pos += run;
+            } else {
+                let mut end = pos + run;
+                while end < max_end {
+                    if end + 8 <= max_end && input[end..end + 8].iter().all(|&x| x == input[end]) {
+                        break;
+                    }
+                    end += 1;
+                }
+                let last = end >= input.len();
+                push_zstd_block_header(&mut out, last, 0, end - pos);
+                out.extend_from_slice(&input[pos..end]);
+                pos = end;
+            }
+        }
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let csum = xxh64(input) as u32;
+    out.extend_from_slice(&csum.to_le_bytes());
+    out
+}
+
+fn read_zstd_fcs(input: &[u8], pos: usize, fcs_size: usize) -> Option<u64> {
+    match fcs_size {
+        0 => None,
+        1 => Some(u64::from(input[pos])),
+        2 => Some(u64::from(u16::from_le_bytes([input[pos], input[pos + 1]])) + 256),
+        4 => Some(u64::from(read_le32(&input[pos..]))),
+        _ => Some(read_le64(&input[pos..])),
+    }
+}
+
+fn parse_zstd_header(input: &[u8]) -> Result<(usize, Option<u64>, bool), &'static str> {
+    if input.len() < 5 || input[0..4] != ZSTD_MAGIC {
+        return Err(prpl_diag::stdlib::GZIP_TRUNCATED_STREAM);
+    }
+    let fhd = input[4];
+    let fcs_flag = (fhd >> 6) & 3;
+    let single_seg = (fhd & 0x20) != 0;
+    let has_csum = (fhd & 0x04) != 0;
+    let dict_bytes = [0usize, 1, 2, 4][(fhd & 3) as usize];
+    let pos = 5 + usize::from(!single_seg) + dict_bytes;
+    let fcs_size = [usize::from(single_seg), 2, 4, 8][fcs_flag as usize];
+    if pos + fcs_size > input.len() {
+        return Err(prpl_diag::stdlib::GZIP_TRUNCATED_STREAM);
+    }
+    Ok((
+        pos + fcs_size,
+        read_zstd_fcs(input, pos, fcs_size),
+        has_csum,
+    ))
+}
+
+/// Decompress an RFC 8878 Zstandard frame, verifying frame content size and XXH64 checksum.
+pub fn zstd_decompress(input: &[u8]) -> Result<Vec<u8>, &'static str> {
+    let (mut pos, expected_len, has_csum) = parse_zstd_header(input)?;
+    let mut out = Vec::new();
+    loop {
+        if pos + 3 > input.len() {
+            return Err(prpl_diag::stdlib::GZIP_TRUNCATED_STREAM);
+        }
+        let hdr = u32::from(input[pos])
+            | (u32::from(input[pos + 1]) << 8)
+            | (u32::from(input[pos + 2]) << 16);
+        pos += 3;
+        let last = (hdr & 1) != 0;
+        let btype = (hdr >> 1) & 3;
+        let bsize = (hdr >> 3) as usize;
+        if out.len().saturating_add(bsize) > MAX_OUTPUT_BYTES {
+            return Err(prpl_diag::stdlib::GZIP_ISIZE_MISMATCH);
+        }
+        match btype {
+            0 => {
+                if pos + bsize > input.len() {
+                    return Err(prpl_diag::stdlib::GZIP_TRUNCATED_STREAM);
+                }
+                out.extend_from_slice(&input[pos..pos + bsize]);
+                pos += bsize;
+            }
+            1 => {
+                if pos >= input.len() {
+                    return Err(prpl_diag::stdlib::GZIP_TRUNCATED_STREAM);
+                }
+                out.resize(out.len() + bsize, input[pos]);
+                pos += 1;
+            }
+            _ => return Err(prpl_diag::stdlib::DEFLATE_INVALID_BLOCK_TYPE),
+        }
+        if last {
+            break;
+        }
+    }
+    if let Some(exp) = expected_len
+        && out.len() as u64 != exp
+    {
+        return Err(prpl_diag::stdlib::GZIP_ISIZE_MISMATCH);
+    }
+    if has_csum {
+        if pos + 4 > input.len() {
+            return Err(prpl_diag::stdlib::GZIP_TRUNCATED_STREAM);
+        }
+        let want = read_le32(&input[pos..]);
+        #[allow(clippy::cast_possible_truncation)]
+        if (xxh64(&out) as u32) != want {
+            return Err(prpl_diag::stdlib::GZIP_CRC_MISMATCH);
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn deflate_and_gzip_roundtrip() {
+    fn deflate_gzip_and_zstd_roundtrip() {
         let samples: &[&[u8]] = &[
             b"",
             b"hello",
             b"PRPL PRPL PRPL PRPL PRPL PRPL PRPL PRPL PRPL PRPL!",
+            &b"A".repeat(4096),
             &b"The quick brown fox jumps over the lazy dog. ".repeat(64),
         ];
         for &sample in samples {
@@ -545,7 +773,14 @@ mod tests {
             assert_eq!(deflate_decompress(&def).unwrap(), sample);
             let gz = gzip_compress(sample);
             assert_eq!(gzip_decompress(&gz).unwrap(), sample);
+            let zs = zstd_compress(sample);
+            assert_eq!(&zs[0..4], &ZSTD_MAGIC);
+            assert_eq!(zstd_decompress(&zs).unwrap(), sample);
         }
+        let rle = b"Z".repeat(4096);
+        let z_rle = zstd_compress(&rle);
+        assert!(z_rle.len() < 32);
+        assert_eq!(zstd_decompress(&z_rle).unwrap(), rle);
         let big = b"abcdefghij".repeat(500);
         let compressed = gzip_compress(&big);
         assert!(compressed.len() < big.len() / 5);
@@ -553,10 +788,15 @@ mod tests {
     }
 
     #[test]
-    fn gzip_rejects_corrupt_crc() {
+    fn gzip_and_zstd_reject_corrupt_checksum() {
         let mut gz = gzip_compress(b"integrity check");
         let last = gz.len() - 6;
         gz[last] ^= 0xff;
         assert!(gzip_decompress(&gz).is_err());
+
+        let mut zs = zstd_compress(b"zstd integrity check");
+        let zlast = zs.len() - 1;
+        zs[zlast] ^= 0xff;
+        assert!(zstd_decompress(&zs).is_err());
     }
 }

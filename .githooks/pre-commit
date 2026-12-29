@@ -47,6 +47,7 @@ if [[ ! -x "$ROOT/tooling/standards/run.sh" ]]; then
 fi
 
 tooling/standards/run.sh tooling/standards/check.py --staged
+tooling/standards/run.sh tooling/standards/hygiene.py --staged
 tooling/standards/run.sh tooling/standards/complexity.py --staged
 tooling/standards/run.sh tooling/standards/backend_parity.py
 if [[ -x "${CARGO_TARGET_DIR:-target}/debug/prpl" ]]; then

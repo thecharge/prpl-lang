@@ -22,6 +22,19 @@ SKILL_PATHS = (
 OLLAMA_URL = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
 RECEIPT_PATH = ROOT / "target" / "qualification" / "agent_skills_1b.json"
 
+PROFILE_1B_CANDIDATES = (
+    "llama3.2:1b",
+    "qwen2.5:1.5b",
+    "qwen2.5-coder:1.5b",
+    "gemma3:1b",
+    "smollm2:1.7b",
+)
+PROFILE_3B_CANDIDATES = (
+    "qwen2.5:3b",
+    "qwen2.5-coder:3b",
+    "llama3.2:3b",
+)
+
 TASK_PROMPT = r"""Write a complete, valid PRPL source file (output ONLY raw PRPL code inside a single ```prpl fenced block, no prose) that:
 1. Declares `type Port = int(1, 65535)`.
 2. Declares `enum Status { Ok(Port), Err(text) }`.
@@ -41,23 +54,77 @@ def resolve_prpl_bin() -> Path:
     raise RuntimeError("prpl binary not found in target/release/prpl or target/debug/prpl")
 
 
-def pick_small_model() -> str:
-    """Select PRPL_AGENT_SKILL_MODEL or the smallest installed 1B-3B Ollama model."""
-    override = os.environ.get("PRPL_AGENT_SKILL_MODEL", "").strip()
-    if override:
-        return override
+def list_installed_models() -> list[str]:
+    """Return generative Ollama models installed on the local daemon."""
     req = urllib.request.Request(f"{OLLAMA_URL}/api/tags", method="GET")
     with urllib.request.urlopen(req, timeout=10) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     models = [m.get("name", "") for m in data.get("models", [])]
-    candidates = [m for m in models if "embed" not in m.lower() and m]
-    for tag in ("1b", "1.5b", "2b", "3b"):
-        for name in candidates:
-            if tag in name.lower():
+    return [m for m in models if "embed" not in m.lower() and m]
+
+
+def classify_model_size(model: str) -> str:
+    """Classify an Ollama model tag into 1b-class, 3b-class, or other."""
+    low = model.lower()
+    if any(tag in low for tag in (":1b", ":1.5b", ":1.7b", "-1b", "-1.5b")):
+        return "1b-class"
+    if any(tag in low for tag in (":2b", ":3b", "-2b", "-3b")):
+        return "3b-class"
+    return "other"
+
+
+def _match_preferred(candidates: tuple[str, ...], installed: list[str]) -> str | None:
+    for preferred in candidates:
+        for name in installed:
+            if name.lower() == preferred or name.lower().startswith(preferred):
                 return name
-    if candidates:
-        return candidates[0]
+    return None
+
+
+def _pick_1b_model(installed: list[str], strict_1b: bool) -> str | None:
+    matched = _match_preferred(PROFILE_1B_CANDIDATES, installed)
+    if matched:
+        return matched
+    for name in installed:
+        if classify_model_size(name) == "1b-class":
+            return name
+    if strict_1b:
+        raise RuntimeError(
+            f"No 1B-class Ollama model installed (installed={installed}; "
+            "run `ollama pull qwen2.5:1.5b` or `ollama pull llama3.2:1b`)"
+        )
+    return None
+
+
+def _pick_fallback_model(profile: str, installed: list[str]) -> tuple[str, str]:
+    matched = _match_preferred(PROFILE_3B_CANDIDATES, installed)
+    if matched:
+        cls = "3b-class-fallback" if profile == "1b" else "3b-class"
+        return matched, cls
+    for tag in ("1b", "1.5b", "2b", "3b"):
+        for name in installed:
+            if tag in name.lower():
+                cls = classify_model_size(name)
+                if profile == "1b" and cls != "1b-class":
+                    cls = f"{cls}-fallback"
+                return name, cls
+    if installed:
+        return installed[0], "other-fallback"
     raise RuntimeError("No generative Ollama model installed (run `ollama pull qwen2.5:1.5b` or `qwen2.5:3b`)")
+
+
+def pick_small_model(profile: str = "1b", strict_1b: bool = False) -> tuple[str, str, list[str]]:
+    """Select PRPL_AGENT_SKILL_MODEL or the smallest installed model for the requested profile."""
+    override = os.environ.get("PRPL_AGENT_SKILL_MODEL", "").strip()
+    installed = list_installed_models()
+    if override:
+        return override, classify_model_size(override), installed
+    if profile == "1b":
+        picked = _pick_1b_model(installed, strict_1b)
+        if picked:
+            return picked, "1b-class", installed
+    name, cls = _pick_fallback_model(profile, installed)
+    return name, cls, installed
 
 
 def load_skills_context() -> str:
@@ -169,23 +236,42 @@ def verify_model_loop(prpl_bin: Path, model: str, skills_ctx: str, max_turns: in
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Entry point for gate-agent-skills."""
+    args = sys.argv[1:] if argv is None else argv
+    profile = "1b"
+    strict_1b = "--strict-1b" in args
+    if "--profile" in args:
+        idx = args.index("--profile")
+        if idx + 1 < len(args):
+            profile = args[idx + 1]
+
     try:
         prpl_bin = resolve_prpl_bin()
-        model = pick_small_model()
+        model, model_class, installed = pick_small_model(profile=profile, strict_1b=strict_1b)
         skills_ctx = load_skills_context()
         receipt = verify_model_loop(prpl_bin, model, skills_ctx, max_turns=3)
     except (RuntimeError, urllib.error.URLError, TimeoutError) as exc:
         print(f"FAIL gate-agent-skills: {exc}", file=sys.stderr)
         return 1
 
+    receipt["requested_profile"] = profile
+    receipt["model_class"] = model_class
+    receipt["installed_models"] = installed
+    receipt["turn1_zero_shot_passed"] = bool(
+        receipt["history"]
+        and receipt["history"][0]["check_rc"] == 0
+        and receipt["history"][0]["test_rc"] == 0
+    )
+
     RECEIPT_PATH.parent.mkdir(parents=True, exist_ok=True)
     RECEIPT_PATH.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
     status = "PASS" if receipt["passed"] else "FAIL"
     print(
-        f"{status} gate-agent-skills: model={receipt['model']} turns={receipt['turns']} "
+        f"{status} gate-agent-skills: profile={profile} model={receipt['model']} "
+        f"model_class={model_class} turns={receipt['turns']} "
+        f"turn1_zero_shot={receipt['turn1_zero_shot_passed']} "
         f"total_ms={receipt['total_ms']} receipt={RECEIPT_PATH.relative_to(ROOT)}"
     )
     if not receipt["passed"]:

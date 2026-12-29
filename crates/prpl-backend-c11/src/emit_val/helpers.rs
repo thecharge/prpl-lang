@@ -751,7 +751,18 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
     ("http", prpl_stdlib::catalog_sys::HTTP_NATIVE_NAMES),
     ("net", prpl_stdlib::catalog_sys::NET_NATIVE_NAMES),
     ("path", prpl_stdlib::path::NAMES),
-    ("db", &["query", "query_with", "exec", "redis"]),
+    (
+        "db",
+        &[
+            "query",
+            "query_with",
+            "exec",
+            "copy_in",
+            "listen",
+            "notify",
+            "redis",
+        ],
+    ),
     (
         "testing",
         &["mock", "mock_down", "tempdir", "run", "snapshot"],
@@ -914,9 +925,10 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
     ),
     ("stats", prpl_stdlib::inference::NAMES),
     ("json", &["parse", "decode", "format"]),
-    ("csv", &["parse"]),
+    ("csv", &["parse", "write"]),
     ("data", &["parse", "format"]),
     ("mem", &["rss_bytes", "used", "peak"]),
+    ("probe", &["steps", "bytes"]),
     (
         "meta",
         &[

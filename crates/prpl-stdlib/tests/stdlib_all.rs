@@ -27,7 +27,7 @@ fn all_builtins_are_registered_with_taint_metadata() {
 
 #[test]
 fn sort_and_search_support_all_targets() {
-    for universal in ["std/sort", "std/search"] {
+    for universal in ["std/sort", "std/search", "std/math"] {
         let spec = lookup_std_module(universal).unwrap();
         assert!(spec.targets.supports(TargetProfile::Native));
         assert!(spec.targets.supports(TargetProfile::Wasm));
@@ -51,7 +51,6 @@ fn all_std_modules_are_registered_with_target_support() {
         "std/plot",
         "std/linalg",
         "std/array",
-        "std/math",
     ] {
         assert_eq!(
             lookup_std_module(hosted).unwrap().targets,

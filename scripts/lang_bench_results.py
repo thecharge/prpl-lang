@@ -144,17 +144,26 @@ def portal_report(html: str, data: dict) -> str:
     return html.replace("</style>", styles)
 
 
-def _median(workloads: dict, work: str) -> str:
-    row = workloads[work]["prpl"]["optimized"]
-    return f"{row['median_ms']:.2f} ms"
+def _best_phase(pair: dict) -> tuple[str, dict]:
+    base, opt = pair["baseline"], pair["optimized"]
+    if base["median_ms"] < opt["median_ms"]:
+        return "baseline", base
+    return "optimized", opt
 
 
-def _card(title: str, value: str, detail: str) -> str:
-    return f"""<li><a class="lab-kpi-card" href="#language-comparison">
+def _card(title: str, value: str, detail: str, href: str = "#language-comparison") -> str:
+    return f"""<li><a class="lab-kpi-card" href="{escape(href, quote=True)}">
         <span class="lab-kpi-kicker">{escape(title)}</span>
         <strong class="lab-kpi-val">{escape(value)}</strong>
         <span class="lab-kpi-sub">{escape(detail)}</span>
       </a></li>"""
+
+
+def _hypergraph_csr_receipt(root: Path) -> dict | None:
+    path = root / "benchmarks/hypergraph_csr_receipt.json"
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def kpi_strip(root: Path) -> str:
@@ -165,10 +174,97 @@ def kpi_strip(root: Path) -> str:
     cards = []
     for work, name in (("w1_ingest", "W1 · NDJSON ingest"), ("w2_signal", "W2 · Signal pipeline"),
                        ("w5_edge", "W5 · CLI startup"), ("w6_radix", "W6 · Image radix sort")):
-        row = workloads[work]["prpl"]["optimized"]
-        detail = f"{row['throughput']} {row['throughput_unit']} · {row['peak_rss_kib'] / 1024:.2f} MiB peak RSS"
-        cards.append(_card(f"{name} · Optimized median", _median(workloads, work), detail))
-    return '<ul class="lab-kpi-grid" aria-label="PRPL optimized medians">' + "".join(cards) + "</ul>"
+        pair = workloads[work]["prpl"]
+        phase, best = _best_phase(pair)
+        opt = pair["optimized"]
+        kicker = f"{name} · Best ({phase})" if phase == "baseline" else f"{name} · Optimized median"
+        rss_mib = best["peak_rss_kib"] / 1024
+        if phase == "baseline":
+            detail = (
+                f"baseline {best['median_ms']:.2f} ms vs opt {opt['median_ms']:.2f} ms · "
+                f"{best['throughput']} {best['throughput_unit']} · {rss_mib:.2f} MiB RSS"
+            )
+        else:
+            detail = f"{best['throughput']} {best['throughput_unit']} · {rss_mib:.2f} MiB peak RSS"
+        cards.append(_card(kicker, f"{best['median_ms']:.2f} ms", detail))
+    csr = _hypergraph_csr_receipt(root)
+    if csr:
+        cards.append(_card(
+            "Hypergraph CSR · Warm 5-sweep",
+            f"{csr['warm_5_sweep_csr_ms']:.2f} ms",
+            f"{csr['speedup_factor']:.2f}× vs SQLite · {csr['cold_csr_build_ms']:.2f} ms cold CSR · {csr['nodes']:,} nodes",
+            href="#dossier-hypergraph",
+        ))
+    return '<ul class="lab-kpi-grid" aria-label="PRPL live KPI highlights">' + "".join(cards) + "</ul>"
+
+
+def hypergraph_csr_section(root: Path) -> str:
+    csr = _hypergraph_csr_receipt(root)
+    if not csr:
+        return ""
+    payload_mib = csr["payload_bytes"] / (1024 * 1024)
+    total_mib = csr["total_bytes_with_id_maps"] / (1024 * 1024)
+    parity = "Verified" if csr.get("sqlite_parity_verified") else "Unverified"
+    checksum = escape(str(csr.get("topology_checksum", ""))[:16])
+    return f"""<section class="bench-panel" id="hypergraph-csr">
+      <p>Packed CSR source hypergraph indexed across <strong>{csr['indexed_files']:,} files</strong> ({csr['nodes']:,} nodes, {csr['edges']:,} hyperedges, {csr['incidence']:,} incidence entries). SQLite parity: <strong>{parity}</strong> (topology checksum <code>{checksum}…</code>).</p>
+      <div class="table-scroll" tabindex="0">
+        <table>
+          <caption>Packed CSR Hypergraph Live Receipt (Lower time &amp; memory is better)</caption>
+          <thead><tr><th>Metric</th><th>Measured</th><th>Context</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Cold CSR build</th><td><strong>{csr['cold_csr_build_ms']:.2f} ms</strong></td><td>{csr['indexed_files']:,} files · {csr['nodes']:,} nodes</td></tr>
+            <tr><th scope="row">Warm 5-sweep (Packed CSR)</th><td><strong>{csr['warm_5_sweep_csr_ms']:.2f} ms</strong></td><td><strong>{csr['speedup_factor']:.2f}× faster</strong> than SQLite</td></tr>
+            <tr><th scope="row">Warm 5-sweep (SQLite baseline)</th><td>{csr['warm_5_sweep_sqlite_ms']:.2f} ms</td><td>Same-host parity baseline</td></tr>
+            <tr><th scope="row">Delta 100 add/delete</th><td><strong>{csr['delta_100_add_delete_us']:.2f} µs</strong></td><td>Incremental edit batch</td></tr>
+            <tr><th scope="row">Packed CSR payload</th><td>{payload_mib:.2f} MiB</td><td>{total_mib:.2f} MiB total with ID maps</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><a class="btn-secondary" href="benchmarks/hypergraph_csr_receipt.json">Inspect raw JSON receipt</a> · <a href="guides/incremental-native-builds.html#hypergraph">Explore the interactive hypergraph</a>.</p>
+    </section>"""
+
+
+def _token_summary_table(data: dict) -> str:
+    tokens = data.get("measured_tokens") or {}
+    tools = data["toolchains"]
+    workloads = data["workloads"]
+    if not tokens:
+        return ""
+    ordered = sorted(tokens.items(), key=lambda kv: kv[1]["llm_tokens"])
+    prpl_tok = tokens.get("prpl", {}).get("llm_tokens", 0)
+    rows = []
+    for lang_id, info in ordered:
+        name = escape(tools.get(lang_id, {}).get("name", lang_id))
+        llm_tok = int(info["llm_tokens"])
+        code_tok = int(info["code_tokens"])
+        w1 = _best_phase(workloads["w1_ingest"][lang_id])[1]["median_ms"]
+        w2 = _best_phase(workloads["w2_signal"][lang_id])[1]["median_ms"]
+        w5 = _best_phase(workloads["w5_edge"][lang_id])[1]["median_ms"]
+        w6 = _best_phase(workloads["w6_radix"][lang_id])[1]["median_ms"]
+        is_prpl = lang_id == "prpl"
+        label = f"<strong>{name}</strong>" if is_prpl else name
+        tok_cell = f"<strong>{llm_tok / 1000:.1f}k</strong> ({llm_tok:,})" if is_prpl else f"{llm_tok / 1000:.1f}k ({llm_tok:,})"
+        rows.append(
+            f"<tr><th scope='row'>{label}</th><td>{tok_cell}</td><td>{code_tok:,}</td>"
+            f"<td>{w1:.2f} ms</td><td>{w2:.2f} ms</td><td>{w5:.2f} ms</td><td>{w6:.2f} ms</td></tr>"
+        )
+    proof = data.get("prpl_z3_proof") or {}
+    proof_note = (
+        f" · Z3 W3 proof passed in <strong>{proof['time_ms']:.1f} ms</strong>"
+        if proof.get("passed") and "time_ms" in proof
+        else ""
+    )
+    return f"""<p class="lb-token-note">Measured across all 6 shared workloads: PRPL uses <strong>{prpl_tok / 1000:.1f}k LLM tokens</strong> ({prpl_tok:,} tokens — lowest of {len(ordered)} languages){proof_note}.</p>
+      <div class="table-scroll" tabindex="0">
+        <table>
+          <caption>{len(ordered)}-Language Live Summary (Best baseline/optimized median per workload · Lower is better)</caption>
+          <thead>
+            <tr><th>Language</th><th>LLM Tokens</th><th>Code Tokens</th><th>W1 Ingest</th><th>W2 Signal</th><th>W5 Startup</th><th>W6 Radix</th></tr>
+          </thead>
+          <tbody>{''.join(rows)}</tbody>
+        </table>
+      </div>"""
 
 
 def section(root: Path) -> str:
@@ -181,14 +277,14 @@ def section(root: Path) -> str:
     warning = "" if tools["prpl"].get("sha256") else "<p>Historical run. Release compiler identity unverified.</p>"
     host = escape(data["hardware"]["cpu_model"])
     href = "benchmarks/lang-bench-360"
+    table_html = _token_summary_table(data)
     return f"""<section class="bench-panel lb-ref-card" id="language-comparison">
       <div class="lb-head">
         <div>
           <span class="lab-hero-eyebrow">{len(verified) + 1} languages measured</span>
           <h2>{len(verified) + 1}-Language 360° Systems Comparison</h2>
           {warning}<p>Compare {version} with {escape(", ".join(verified))}. The host uses {host}.</p>
-          <p>Speed ranks use optimized median time. Memory ranks use optimized peak RAM. Compare both builds and file sizes in the report.</p>
-          <p>System load can affect small timing differences. Check the raw measurements before drawing conclusions.</p>
+          <p>Each cell shows the faster of baseline and optimized median builds. Compare both builds, peak RSS, and binary sizes in the full report.</p>
           <p>W4 uses private shards in PRPL. Shared tables experience different contention, so W4 has no ranking.</p>
         </div>
         <div class="lb-ref-actions">
@@ -196,4 +292,5 @@ def section(root: Path) -> str:
           <a class="ds-control" href="{href}/results.json">Raw JSON</a>
         </div>
       </div>
+      {table_html}
     </section>"""

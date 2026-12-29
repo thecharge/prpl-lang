@@ -98,6 +98,15 @@ pub(super) fn eval_std_cert_call(func: &str, args: &[Value]) -> Option<Value> {
             Ok(c) => cert_info_to_value(&c),
             Err(msg) => validation_err("", msg),
         }),
+        "parse_der" => {
+            let Some(raw) = from_hex(&a0) else {
+                return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
+            };
+            Some(match cert::parse_der(&raw) {
+                Ok(c) => cert_info_to_value(&c),
+                Err(msg) => validation_err("", msg),
+            })
+        }
         "fingerprint_sha256" => Some(match cert::parse_pem(&a0) {
             Ok(c) => Value::Text(cert::fingerprint_sha256(&c)),
             Err(msg) => validation_err("", msg),
@@ -151,28 +160,61 @@ pub(super) fn eval_std_compress_call(func: &str, args: &[Value]) -> Option<Value
                 Err(msg) => validation_err("", msg),
             })
         }
+        "zstd_compress" => Some(Value::Text(to_hex(&compress::zstd_compress(a0.as_bytes())))),
+        "zstd_decompress" => {
+            let Some(raw) = from_hex(&a0) else {
+                return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
+            };
+            Some(match compress::zstd_decompress(&raw) {
+                Ok(bytes) => Value::Text(String::from_utf8_lossy(&bytes).into_owned()),
+                Err(msg) => validation_err("", msg),
+            })
+        }
         _ => None,
     }
+}
+
+fn eval_ui_tokens_load(args: &[Value]) -> Value {
+    let raw = s_arg(args, 0);
+    match ui_tokens::DesignTokens::from_json(&raw) {
+        Ok(dt) => {
+            let mut rec = IndexMap::new();
+            for k in dt.keys() {
+                if let Some(tok) = dt.get(&k) {
+                    rec.insert(k, json_to_value(tok.value.clone()));
+                }
+            }
+            Value::Record(rec)
+        }
+        Err(msg) => validation_err("", &msg),
+    }
+}
+
+fn eval_ui_tokens_css_vars(args: &[Value]) -> Value {
+    let mut out = String::from(":root {\n");
+    if let Some(Value::Record(rec)) = args.first() {
+        let mut keys: Vec<&String> = rec.keys().collect();
+        keys.sort();
+        for k in keys {
+            if let Some(v) = rec.get(k) {
+                let var = k.replace('.', "-");
+                let s = show_value(v);
+                out.push_str("  --");
+                out.push_str(&var);
+                out.push_str(": ");
+                out.push_str(&s);
+                out.push_str(";\n");
+            }
+        }
+    }
+    out.push_str("}\n");
+    Value::Text(out)
 }
 
 /// Evaluate `std/ui` calls.
 pub(super) fn eval_std_ui_call(func: &str, args: &[Value]) -> Option<Value> {
     match func {
-        "tokens_load" => {
-            let raw = s_arg(args, 0);
-            Some(match ui_tokens::DesignTokens::from_json(&raw) {
-                Ok(dt) => {
-                    let mut rec = IndexMap::new();
-                    for k in dt.keys() {
-                        if let Some(tok) = dt.get(&k) {
-                            rec.insert(k, json_to_value(tok.value.clone()));
-                        }
-                    }
-                    Value::Record(rec)
-                }
-                Err(msg) => validation_err("", &msg),
-            })
-        }
+        "tokens_load" => Some(eval_ui_tokens_load(args)),
         "tokens_resolve" => {
             let path = s_arg(args, 1);
             match args.first() {
@@ -180,33 +222,176 @@ pub(super) fn eval_std_ui_call(func: &str, args: &[Value]) -> Option<Value> {
                 _ => Some(Value::Null),
             }
         }
-        "tokens_css_vars" => {
-            let mut out = String::from(":root {\n");
-            if let Some(Value::Record(rec)) = args.first() {
-                let mut keys: Vec<&String> = rec.keys().collect();
-                keys.sort();
-                for k in keys {
-                    if let Some(v) = rec.get(k) {
-                        let var = k.replace('.', "-");
-                        let s = show_value(v);
-                        out.push_str("  --");
-                        out.push_str(&var);
-                        out.push_str(": ");
-                        out.push_str(&s);
-                        out.push_str(";\n");
-                    }
-                }
-            }
-            out.push_str("}\n");
-            Some(Value::Text(out))
-        }
+        "tokens_css_vars" => Some(eval_ui_tokens_css_vars(args)),
         "ansi_style" => Some(Value::Text(ui_tokens::ansi_style(
             &s_arg(args, 0),
             &s_arg(args, 1),
         ))),
         "strip_ansi" => Some(Value::Text(ui_tokens::strip_ansi(&s_arg(args, 0)))),
+        "term_width" => Some(Value::Int(query_term_size().0)),
+        "term_height" => Some(Value::Int(query_term_size().1)),
+        "text_node" => Some(make_ui_text_node(args)),
+        "box_node" => Some(make_ui_box_node(args)),
+        "row_node" => Some(make_ui_flex_node("row", args)),
+        "col_node" => Some(make_ui_flex_node("col", args)),
+        "render" => Some(Value::Text(
+            args.first().map_or_else(String::new, render_ui_node),
+        )),
         _ => None,
     }
+}
+
+fn query_term_size() -> (i64, i64) {
+    let env_w = std::env::var(prpl_constants::env::COLUMNS)
+        .ok()
+        .and_then(|s| s.parse::<i64>().ok())
+        .filter(|&v| v > 0);
+    let env_h = std::env::var(prpl_constants::env::LINES)
+        .ok()
+        .and_then(|s| s.parse::<i64>().ok())
+        .filter(|&v| v > 0);
+    if let (Some(w), Some(h)) = (env_w, env_h) {
+        return (w, h);
+    }
+    #[cfg(unix)]
+    if std::io::IsTerminal::is_terminal(&std::io::stdout())
+        && let Ok(out) = std::process::Command::new("stty")
+            .arg("size")
+            .stdin(std::process::Stdio::inherit())
+            .output()
+        && out.status.success()
+    {
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut parts = text.split_whitespace();
+        if let (Some(r), Some(c)) = (
+            parts.next().and_then(|s| s.parse::<i64>().ok()),
+            parts.next().and_then(|s| s.parse::<i64>().ok()),
+        ) && r > 0
+            && c > 0
+        {
+            return (env_w.unwrap_or(c), env_h.unwrap_or(r));
+        }
+    }
+    (env_w.unwrap_or(80), env_h.unwrap_or(24))
+}
+
+fn make_ui_text_node(args: &[Value]) -> Value {
+    let mut rec = IndexMap::new();
+    rec.insert("kind".to_owned(), Value::Text("text".to_owned()));
+    rec.insert("content".to_owned(), Value::Text(s_arg(args, 0)));
+    rec.insert("style".to_owned(), Value::Text(s_arg(args, 1)));
+    Value::Record(rec)
+}
+
+fn make_ui_box_node(args: &[Value]) -> Value {
+    let mut rec = IndexMap::new();
+    rec.insert("kind".to_owned(), Value::Text("box".to_owned()));
+    rec.insert("title".to_owned(), Value::Text(s_arg(args, 0)));
+    let children = match args.get(1) {
+        Some(Value::List(xs)) => xs.clone(),
+        _ => Vec::new(),
+    };
+    rec.insert("children".to_owned(), Value::List(children));
+    let border = match args.get(2) {
+        Some(Value::Bool(b)) => *b,
+        _ => true,
+    };
+    rec.insert("border".to_owned(), Value::Bool(border));
+    Value::Record(rec)
+}
+
+fn make_ui_flex_node(kind: &str, args: &[Value]) -> Value {
+    let mut rec = IndexMap::new();
+    rec.insert("kind".to_owned(), Value::Text(kind.to_owned()));
+    let children = match args.first() {
+        Some(Value::List(xs)) => xs.clone(),
+        _ => Vec::new(),
+    };
+    rec.insert("children".to_owned(), Value::List(children));
+    let gap = as_i64(args.get(1)).clamp(0, 64);
+    rec.insert("gap".to_owned(), Value::Int(gap));
+    Value::Record(rec)
+}
+
+fn render_ui_node(node: &Value) -> String {
+    let Value::Record(rec) = node else {
+        return show_value(node);
+    };
+    let kind = rec.get("kind").map_or_else(String::new, show_value);
+    match kind.as_str() {
+        "text" => {
+            let content = rec.get("content").map_or_else(String::new, show_value);
+            let style = rec.get("style").map_or_else(String::new, show_value);
+            if style.is_empty() {
+                content
+            } else {
+                ui_tokens::ansi_style(&content, &style)
+            }
+        }
+        "row" => {
+            let gap = usize::try_from(as_i64(rec.get("gap")).clamp(0, 64)).unwrap_or(0);
+            let sep = " ".repeat(gap);
+            match rec.get("children") {
+                Some(Value::List(xs)) => {
+                    xs.iter().map(render_ui_node).collect::<Vec<_>>().join(&sep)
+                }
+                _ => String::new(),
+            }
+        }
+        "col" => {
+            let gap = usize::try_from(as_i64(rec.get("gap")).clamp(0, 64)).unwrap_or(0);
+            let sep = "\n".repeat(gap + 1);
+            match rec.get("children") {
+                Some(Value::List(xs)) => {
+                    xs.iter().map(render_ui_node).collect::<Vec<_>>().join(&sep)
+                }
+                _ => String::new(),
+            }
+        }
+        "box" => render_ui_box(rec),
+        _ => show_value(node),
+    }
+}
+
+fn render_ui_box(rec: &IndexMap<String, Value>) -> String {
+    use std::fmt::Write as _;
+    let title = rec.get("title").map_or_else(String::new, show_value);
+    let border = !matches!(rec.get("border"), Some(Value::Bool(false)));
+    let body = match rec.get("children") {
+        Some(Value::List(xs)) => xs.iter().map(render_ui_node).collect::<Vec<_>>().join("\n"),
+        _ => String::new(),
+    };
+    if !border {
+        return if title.is_empty() {
+            body
+        } else {
+            format!("{title}\n{body}")
+        };
+    }
+    let lines: Vec<&str> = if body.is_empty() {
+        vec![]
+    } else {
+        body.lines().collect()
+    };
+    let mut width = ui_tokens::strip_ansi(&title).chars().count();
+    for line in &lines {
+        width = width.max(ui_tokens::strip_ansi(line).chars().count());
+    }
+    let mut out = String::new();
+    let dash = "-".repeat(width + 2);
+    if title.is_empty() {
+        let _ = writeln!(out, "+{dash}+");
+    } else {
+        let pad = "-".repeat(width.saturating_sub(ui_tokens::strip_ansi(&title).chars().count()));
+        let _ = writeln!(out, "+-{title}{pad}-+");
+    }
+    for line in &lines {
+        let vis = ui_tokens::strip_ansi(line).chars().count();
+        let pad = " ".repeat(width.saturating_sub(vis));
+        let _ = writeln!(out, "| {line}{pad} |");
+    }
+    let _ = write!(out, "+{dash}+");
+    out
 }
 
 fn hex_32(hex: &str) -> Option<[u8; 32]> {

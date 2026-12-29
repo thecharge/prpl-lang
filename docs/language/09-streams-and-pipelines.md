@@ -1,32 +1,36 @@
 # Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers
 A `: yield T` function is a lazy generator that produces one item at a time.
 Chain streams with `|>` (`filter`, `map`, `take`) so memory stays O(1).
-
 ## True Streaming Validated File Writers
 Stream validated rows directly to disk without buffering the whole file in RAM:
 `write_csv`, `write_psv`, `write_tsv`, `write_json`, and `write_jsonl`.
-
-## Step-by-Step: Stream a Typed JSONL File
-1. Open a JSONL file lazily with `read_lines(path)`.
-2. Decode and validate each line with `json.decode(line)` and `as EventRow`, using `or skip` on bad lines.
-3. Filter and aggregate with O(1) memory.
+## Common Errors
+Unvalidated JSON lines fail `as EventRow`. Use `or skip` to count and bypass malformed rows safely.
+## Step-by-Step: Read JSONL, Aggregate, and Stream Output
+1. Open `data/events.jsonl` lazily with `read_lines(path)`.
+2. Decode and validate each line with `json.decode(line)` and `as EventRow`.
+3. Stream a typed summary record to disk with `write_jsonl` inside a temporary directory.
+## Exercise
+Change `take(3)` to `take(4)` on `even_numbers(20)` and assert `[60, 80, 100, 120]`.
 
 ```prpl
 use `std/map`
 
 use `std/json`
 
-type EventRow = {
-    id: int(1, 100000)
-    kind: text(1, 32)
-    amount: text(1, 32)
-}
+use `std/text`
+
+use `std/data`
+
+use `std/decimal`
+
+use `std/testing`
+
+type EventRow = { id: int(1, 100000), kind: text(1, 32), amount: text(1, 32) }
 
 fn even_numbers(limit: int): yield int {
     for i in 0..limit {
-        if i % 2 == 0 {
-            yield i
-        }
+        if i % 2 == 0 { yield i }
     }
 }
 
@@ -50,12 +54,13 @@ test `Lazy JSONL Streaming Pipeline and Safe Recovery` {
             total = total + amt
         }
     }
-    let top_three = even_numbers(20)
-        |> filter(x => x > 4)
-        |> map(x => x * 10)
-        |> take(3)
-        |> collect()
+    let dir = testing.tempdir() or exit `tempdir failed`
+    let out_path = `{dir}/summary.jsonl`
+    write_jsonl([{ purchases: purchases, skipped: skipped, total: `{total}` }], out_path) or exit `write_jsonl failed`
+    let saved = text(read(out_path) or exit `read summary failed`)
+    let top_three = even_numbers(20) |> filter(x => x > 4) |> map(x => x * 10) |> take(3) |> collect()
     assert(purchases == 2 && skipped == 1 && total == 69.94d, `lazy JSONL stream with safe recovery`)
+    assert(saved.contains(`"purchases":2`), `write_jsonl persisted summary row`)
     assert(top_three == [60, 80, 100], `lazy generator pipeline`)
     print(`purchases={purchases} skipped={skipped} total={total} top={top_three}`)
 }
@@ -67,4 +72,4 @@ Output:
 purchases=2 skipped=1 total=69.94 top=[60, 80, 100]
 ```
 
-Verified test: `Lazy JSONL Streaming Pipeline and Safe Recovery` (`cc71461b0e6a`).
+Verified test: `Lazy JSONL Streaming Pipeline and Safe Recovery` (`0d917984617c`).

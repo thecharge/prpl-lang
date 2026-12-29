@@ -6,6 +6,7 @@ use crate::catalog::{StdMemberSpec, std_m};
 /// Canonical method names for `std/cert`.
 pub const CERT_NAMES: &[&str] = &[
     "parse_pem",
+    "parse_der",
     "inspect_pem",
     "fingerprint_sha256",
     "is_valid_at",
@@ -22,6 +23,11 @@ pub const CERT_MEMBERS: &[StdMemberSpec] = &[
         "parse_pem",
         "cert.parse_pem(pem: text): record or ValidationError",
         "Parse a PEM-encoded X.509 certificate and return its metadata record.",
+    ),
+    std_m(
+        "parse_der",
+        "cert.parse_der(der_hex: text): record or ValidationError",
+        "Parse a hex-encoded DER X.509 certificate and return its metadata record.",
     ),
     std_m(
         "inspect_pem",
@@ -66,7 +72,14 @@ pub const CERT_MEMBERS: &[StdMemberSpec] = &[
 ];
 
 /// Canonical method names for `std/compress`.
-pub const COMPRESS_NAMES: &[&str] = &["deflate", "inflate", "gzip", "gunzip"];
+pub const COMPRESS_NAMES: &[&str] = &[
+    "deflate",
+    "inflate",
+    "gzip",
+    "gunzip",
+    "zstd_compress",
+    "zstd_decompress",
+];
 
 /// Canonical catalog entries for `std/compress`.
 pub const COMPRESS_MEMBERS: &[StdMemberSpec] = &[
@@ -90,6 +103,16 @@ pub const COMPRESS_MEMBERS: &[StdMemberSpec] = &[
         "compress.gunzip(data_hex: text): text or ValidationError",
         "Verify CRC-32/ISIZE and decompress hex-encoded RFC 1952 GZIP bytes into UTF-8 text.",
     ),
+    std_m(
+        "zstd_compress",
+        "compress.zstd_compress(data: text): text",
+        "Compress UTF-8 text into an RFC 8878 Zstandard frame with XXH64 checksum and return lowercase hex bytes.",
+    ),
+    std_m(
+        "zstd_decompress",
+        "compress.zstd_decompress(data_hex: text): text or ValidationError",
+        "Verify XXH64 checksum and decompress a hex-encoded RFC 8878 Zstandard frame into UTF-8 text.",
+    ),
 ];
 
 /// Canonical method names for `std/ui`.
@@ -99,6 +122,13 @@ pub const UI_NAMES: &[&str] = &[
     "tokens_css_vars",
     "ansi_style",
     "strip_ansi",
+    "term_width",
+    "term_height",
+    "text_node",
+    "box_node",
+    "row_node",
+    "col_node",
+    "render",
 ];
 
 /// Canonical catalog entries for `std/ui`.
@@ -128,6 +158,42 @@ pub const UI_MEMBERS: &[StdMemberSpec] = &[
         "ui.strip_ansi(text: text): text",
         "Strip ANSI CSI escape sequences from text.",
     ),
+    std_m(
+        "term_width",
+        "ui.term_width(): int",
+        "Query the active terminal width in columns (falls back to COLUMNS or 80).",
+    ),
+    std_m(
+        "term_height",
+        "ui.term_height(): int",
+        "Query the active terminal height in rows (falls back to LINES or 24).",
+    ),
+    std_m(
+        "text_node",
+        "ui.text_node(content: text, style?: text): UiNode",
+        "Construct a typed UiNode text leaf with optional ANSI style.",
+    ),
+    std_m(
+        "box_node",
+        "ui.box_node(title: text, children: UiNode[], border?: bool): UiNode",
+        "Construct a typed UiNode container with title and optional border.",
+    ),
+    std_m(
+        "row_node",
+        "ui.row_node(children: UiNode[], gap?: int): UiNode",
+        "Construct a typed UiNode horizontal row layout.",
+    ),
+    std_m(
+        "col_node",
+        "ui.col_node(children: UiNode[], gap?: int): UiNode",
+        "Construct a typed UiNode vertical column layout.",
+    ),
+    std_m(
+        "render",
+        "ui.render(node: UiNode): text",
+        "Render a typed UiNode tree into formatted terminal text.",
+    ),
+    std_m("UiNode", "UiNode", "Typed terminal UI layout node record."),
 ];
 
 /// Canonical method names for `std/math` Wave B2 extensions.

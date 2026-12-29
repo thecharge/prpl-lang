@@ -13,12 +13,20 @@ use prpl_query::hypervec_analysis::{
     FuzzTraceRecord, compute_cut_impact, compute_temporal_drift, diff_symbol_facets,
     ingest_fuzz_trace, propagate_risk, rank_fuzz_targets, record_snapshot_with_options,
 };
-use prpl_query::mutate_engine::{resolve_base_rev, run_bundled_mutations_with_options};
+use prpl_query::mutate_engine::{
+    resolve_base_rev, run_bundled_mutations_with_options, run_repo_schemata_campaign,
+};
 use prpl_query::packed_csr::verify_csr_parity;
 use prpl_query::release_plan::compute_release_plan;
 use prpl_query::repo_index::{IndexOptions, index_repo_with_options, run_quality_gates};
 use prpl_query::{SqliteHyperGraph, current_exe_sha256, default_repo_hypergraph_path};
 use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MutateMode {
+    Bundled { prioritize: bool },
+    Schemata { fail_fast: bool },
+}
 
 struct GraphOpts {
     db_path: PathBuf,
@@ -30,7 +38,7 @@ struct GraphOpts {
     steps: usize,
     clone_kind: String,
     limit: usize,
-    prioritize: bool,
+    mutate_mode: MutateMode,
     force: bool,
     json: bool,
     include_dirs: Vec<String>,
@@ -107,7 +115,7 @@ fn parse_opts(root: &Path, args: &[String]) -> Result<GraphOpts, String> {
         steps: DEFAULT_DIFFUSION_STEPS,
         clone_kind: "all".to_string(),
         limit: 25,
-        prioritize: false,
+        mutate_mode: MutateMode::Bundled { prioritize: false },
         force: false,
         json: false,
         include_dirs: Vec::new(),
@@ -211,7 +219,18 @@ fn apply_list_or_toggle_opt(
             2
         }
         "--prioritize" => {
-            opts.prioritize = true;
+            if let MutateMode::Bundled { prioritize } = &mut opts.mutate_mode {
+                *prioritize = true;
+            }
+            1
+        }
+        "--schemata" => {
+            let ff = matches!(opts.mutate_mode, MutateMode::Schemata { fail_fast: true });
+            opts.mutate_mode = MutateMode::Schemata { fail_fast: ff };
+            1
+        }
+        "--fail-fast" => {
+            opts.mutate_mode = MutateMode::Schemata { fail_fast: true };
             1
         }
         "--force" => {
@@ -322,6 +341,12 @@ fn run_mutate(root: &Path, opts: &GraphOpts) -> u8 {
         .clone()
         .unwrap_or_else(|| resolve_base_rev(root));
     let compiler = current_exe_sha256();
+    let prioritize = match opts.mutate_mode {
+        MutateMode::Schemata { fail_fast } => {
+            return run_mutate_schemata(&store, root, &base, compiler, opts, fail_fast);
+        }
+        MutateMode::Bundled { prioritize } => prioritize,
+    };
     match run_bundled_mutations_with_options(
         &store,
         root,
@@ -329,7 +354,7 @@ fn run_mutate(root: &Path, opts: &GraphOpts) -> u8 {
         compiler,
         opts.jobs,
         opts.min_score,
-        opts.prioritize,
+        prioritize,
     ) {
         Ok(report) => {
             if opts.json {
@@ -358,6 +383,45 @@ fn run_mutate(root: &Path, opts: &GraphOpts) -> u8 {
                         c.elapsed_ms
                     );
                 }
+            }
+            if report.passed { EXIT_OK } else { EXIT_FAIL }
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "mutate", err);
+            EXIT_FAIL
+        }
+    }
+}
+
+fn run_mutate_schemata(
+    store: &SqliteHyperGraph,
+    root: &Path,
+    base: &str,
+    compiler: &str,
+    opts: &GraphOpts,
+    fail_fast: bool,
+) -> u8 {
+    match run_repo_schemata_campaign(store, root, base, compiler, fail_fast) {
+        Ok(report) => {
+            if opts.json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report).unwrap_or_default()
+                );
+            } else {
+                println!(
+                    cli_message!(graph_mutate_schemata_summary),
+                    report.passed,
+                    base,
+                    report.builds,
+                    report.cached_hits,
+                    report.executed,
+                    report.killed,
+                    report.killed + report.survived,
+                    report.survived,
+                    report.score_pct,
+                    report.elapsed_ms
+                );
             }
             if report.passed { EXIT_OK } else { EXIT_FAIL }
         }

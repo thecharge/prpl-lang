@@ -151,6 +151,7 @@ define_templates! {
     graph_index_summary => "hypergraph index: scanned={} updated={} skipped={} unloaded={} elapsed={}ms",
     graph_gates_summary => "hypergraph gates: passed={} files={} stride={} formal={} mut_sites={} violations={} elapsed={}ms",
     graph_mutate_summary => "hypergraph mutate: passed={} base={} crates={} elapsed={}ms",
+    graph_mutate_schemata_summary => "hypergraph schemata mutate: passed={} base={} builds={} cached={} executed={} killed={}/{} survived={} score={:.1}% elapsed={}ms",
     graph_mutate_crate => "  {} cached={} score={:.1}% killed={}/{} survived={} timeout={} elapsed={}ms",
     graph_gc_summary => "hypergraph gc: unloaded_edges={} pruned_nodes={}",
     graph_status_summary => "=== PRPL Hypergraph Quality Readout ===\ngraph:   nodes={} edges={} incidence={}\nindex:   files={} stride_controls={} formal_proofs={} mut_sites={}\nmutants: runs={} killed={} survived={}\ngates:   recorded={}",
@@ -175,4 +176,8 @@ define_templates! {
     graph_verify_csr_summary => "verify-csr: passed={} nodes={} edges={} incidence={} payload_bytes={} total_bytes={} checksum={}",
     graph_diff_facets_summary => "diff-facets {}: baseline={} changed=[{}]",
     cap_ordered_warning => "W005: cap {} loop runs in order because parallel safety could not be proven ({})",
+    cranelift_error => "error: {}",
+    cranelift_tempdir => "error: failed to create temporary object directory: {}",
+    cranelift_write_object => "error: failed to write Cranelift object {}: {}",
+    cranelift_rt_archive => "error: failed to prepare libprpl_rt.a: {}",
 }

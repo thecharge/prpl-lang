@@ -113,7 +113,7 @@ pub const RAM_MEMBERS: &[StdMemberSpec] = &[
 ];
 
 /// Canonical method names for `std/ble`.
-pub const BLE_NAMES: &[&str] = &["encode_adv", "decode_adv"];
+pub const BLE_NAMES: &[&str] = &["encode_adv", "decode_adv", "send_adv", "recv_adv"];
 
 /// Canonical catalog entries for `std/ble`.
 pub const BLE_MEMBERS: &[StdMemberSpec] = &[
@@ -127,10 +127,20 @@ pub const BLE_MEMBERS: &[StdMemberSpec] = &[
         "ble.decode_adv(frame_hex: text): record or ValidationError",
         "Decode BLE GAP Advertising Data LTV structures into { name, service_uuid_hex, flags, ad_count }.",
     ),
+    std_m(
+        "send_adv",
+        "ble.send_adv(sock: int, addr: text, frame_hex: text): int or NetError",
+        "Send a hex-encoded BLE advertising frame over an async UDP/HCI socket handle.",
+    ),
+    std_m(
+        "recv_adv",
+        "ble.recv_adv(sock: int, max_bytes?: int): record or NetError",
+        "Receive a BLE advertising frame over an async UDP/HCI socket handle as { frame_hex, addr }.",
+    ),
 ];
 
 /// Canonical method names for `std/wifi`.
-pub const WIFI_NAMES: &[&str] = &["wpa2_pmk_hex", "validate_ssid"];
+pub const WIFI_NAMES: &[&str] = &["wpa2_pmk_hex", "validate_ssid", "send_frame", "recv_frame"];
 
 /// Canonical catalog entries for `std/wifi`.
 pub const WIFI_MEMBERS: &[StdMemberSpec] = &[
@@ -144,10 +154,26 @@ pub const WIFI_MEMBERS: &[StdMemberSpec] = &[
         "wifi.validate_ssid(ssid: text): bool",
         "Validate that an IEEE 802.11 SSID is 1..32 non-NUL UTF-8 bytes.",
     ),
+    std_m(
+        "send_frame",
+        "wifi.send_frame(sock: int, addr: text, frame_hex: text): int or NetError",
+        "Send a hex-encoded Wi-Fi management/data frame over an async UDP socket handle.",
+    ),
+    std_m(
+        "recv_frame",
+        "wifi.recv_frame(sock: int, max_bytes?: int): record or NetError",
+        "Receive a Wi-Fi frame over an async UDP socket handle as { frame_hex, addr }.",
+    ),
 ];
 
 /// Canonical method names for `std/mqtt`.
-pub const MQTT_NAMES: &[&str] = &["encode_publish", "decode_publish", "encode_connect"];
+pub const MQTT_NAMES: &[&str] = &[
+    "encode_publish",
+    "decode_publish",
+    "encode_connect",
+    "send_frame",
+    "recv_frame",
+];
 
 /// Canonical catalog entries for `std/mqtt`.
 pub const MQTT_MEMBERS: &[StdMemberSpec] = &[
@@ -166,10 +192,25 @@ pub const MQTT_MEMBERS: &[StdMemberSpec] = &[
         "mqtt.encode_connect(client_id: text, keep_alive: int): text or ValidationError",
         "Encode an MQTT 3.1.1 CONNECT packet with CleanSession flag and keep-alive seconds.",
     ),
+    std_m(
+        "send_frame",
+        "mqtt.send_frame(conn: int, frame_hex: text): int or NetError",
+        "Send a hex-encoded MQTT packet over a live async TCP connection handle.",
+    ),
+    std_m(
+        "recv_frame",
+        "mqtt.recv_frame(conn: int, max_bytes?: int): text or NetError",
+        "Receive raw MQTT packet bytes from a live async TCP connection handle as lowercase hex.",
+    ),
 ];
 
 /// Canonical method names for `std/coap`.
-pub const COAP_NAMES: &[&str] = &["encode_packet", "decode_packet"];
+pub const COAP_NAMES: &[&str] = &[
+    "encode_packet",
+    "decode_packet",
+    "send_packet",
+    "recv_packet",
+];
 
 /// Canonical catalog entries for `std/coap`.
 pub const COAP_MEMBERS: &[StdMemberSpec] = &[
@@ -183,10 +224,26 @@ pub const COAP_MEMBERS: &[StdMemberSpec] = &[
         "coap.decode_packet(frame_hex: text): record or ValidationError",
         "Decode an RFC 7252 CoAP packet into { msg_type, code, msg_id, path, payload }.",
     ),
+    std_m(
+        "send_packet",
+        "coap.send_packet(sock: int, addr: text, packet_hex: text): int or NetError",
+        "Send a hex-encoded CoAP datagram over an async UDP socket handle.",
+    ),
+    std_m(
+        "recv_packet",
+        "coap.recv_packet(sock: int, max_bytes?: int): record or NetError",
+        "Receive a CoAP datagram over an async UDP socket handle as { packet_hex, addr }.",
+    ),
 ];
 
 /// Canonical method names for `std/quic`.
-pub const QUIC_NAMES: &[&str] = &["encode_varint", "decode_varint", "encode_initial_header"];
+pub const QUIC_NAMES: &[&str] = &[
+    "encode_varint",
+    "decode_varint",
+    "encode_initial_header",
+    "send_datagram",
+    "recv_datagram",
+];
 
 /// Canonical catalog entries for `std/quic`.
 pub const QUIC_MEMBERS: &[StdMemberSpec] = &[
@@ -205,10 +262,20 @@ pub const QUIC_MEMBERS: &[StdMemberSpec] = &[
         "quic.encode_initial_header(version: int, dcid_hex: text, scid_hex: text): text or ValidationError",
         "Encode an RFC 9000 QUIC Initial long-header prefix.",
     ),
+    std_m(
+        "send_datagram",
+        "quic.send_datagram(sock: int, addr: text, payload_hex: text): int or NetError",
+        "Send a hex-encoded QUIC UDP datagram over an async UDP socket handle.",
+    ),
+    std_m(
+        "recv_datagram",
+        "quic.recv_datagram(sock: int, max_bytes?: int): record or NetError",
+        "Receive a QUIC UDP datagram over an async UDP socket handle as { payload_hex, addr }.",
+    ),
 ];
 
 /// Canonical method names for `std/grpc`.
-pub const GRPC_NAMES: &[&str] = &["encode_frame", "decode_frame"];
+pub const GRPC_NAMES: &[&str] = &["encode_frame", "decode_frame", "send_frame", "recv_frame"];
 
 /// Canonical catalog entries for `std/grpc`.
 pub const GRPC_MEMBERS: &[StdMemberSpec] = &[
@@ -221,6 +288,16 @@ pub const GRPC_MEMBERS: &[StdMemberSpec] = &[
         "decode_frame",
         "grpc.decode_frame(frame_hex: text): record or ValidationError",
         "Decode a gRPC Length-Prefixed-Message frame into { compressed, length, payload_hex }.",
+    ),
+    std_m(
+        "send_frame",
+        "grpc.send_frame(conn: int, payload_hex: text, compressed: bool): int or NetError",
+        "Encode and transmit a 5-byte Length-Prefixed gRPC frame over a live async TCP handle.",
+    ),
+    std_m(
+        "recv_frame",
+        "grpc.recv_frame(conn: int): record or NetError",
+        "Read and decode the next Length-Prefixed gRPC frame from a live async TCP handle.",
     ),
 ];
 

@@ -22,7 +22,7 @@ enum {
     PRPL_MLDSA65_SIG_LEN = 3309,
     PRPL_SLH_PK_LEN = 32,
     PRPL_SLH_SK_LEN = 64,
-    PRPL_SLH_SIG_LEN = 16 + 22 * (35 + 3) * 16
+    PRPL_SLH_SIG_LEN = 16 + 33 * 7 * 16 + 22 * (35 + 3) * 16
 };
 
 static bool prpl_pqc_ct_eq(const uint8_t *a, const uint8_t *b, size_t n) {

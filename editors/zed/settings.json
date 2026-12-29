@@ -1,0 +1,21 @@
+{
+  "lsp": {
+    "prpl-lsp": {
+      "binary": {
+        "path": "prpl",
+        "arguments": ["lsp"]
+      },
+      "initialization_options": {
+        "level": 2
+      }
+    }
+  },
+  "languages": {
+    "PRPL": {
+      "tab_size": 4,
+      "hard_tabs": false,
+      "format_on_save": "on",
+      "language_servers": ["prpl-lsp"]
+    }
+  }
+}

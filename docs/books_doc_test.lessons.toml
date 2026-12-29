@@ -1,6 +1,7 @@
 syntax_reference = true
 lessons = [
     "syntax/replace-reading",
+    "language/00-levels-and-grammar",
     "language/01-hello-and-install",
     "language/02-bindings-and-math",
     "language/02a-permission-flags",

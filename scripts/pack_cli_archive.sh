@@ -7,9 +7,19 @@ pack_cli_archive() {
   local stage="$stage_root/prpl-v${VERSION}"
   mkdir -p "$stage/man"
   cp "$bin_path" "$stage/prpl"
-  run_release_compiler "$bin_path" build --level 3 "$ROOT/examples/prpl_jq/main.prpl" -o "$stage/prpl-jq"
-  run_release_compiler "$bin_path" build --level 3 "$ROOT/benchmarks/grep_rg/prpl_grep.prpl" -o "$stage/prpl-grep"
-  run_release_compiler "$bin_path" build --level 3 "$ROOT/examples/prpl_task/main.prpl" -o "$stage/prpl-task"
+  run_release_compiler "$bin_path" build --level 3 "$ROOT/examples/prpl_jq/main.prpl" -o "$stage/prpl-jq" &
+  local pid_jq=$!
+  run_release_compiler "$bin_path" build --level 3 "$ROOT/benchmarks/grep_rg/prpl_grep.prpl" -o "$stage/prpl-grep" &
+  local pid_grep=$!
+  run_release_compiler "$bin_path" build --level 3 "$ROOT/examples/prpl_task/main.prpl" -o "$stage/prpl-task" &
+  local pid_task=$!
+  local rc=0
+  wait "$pid_jq" || rc=$?
+  wait "$pid_grep" || rc=$?
+  wait "$pid_task" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    return "$rc"
+  fi
   chmod 0755 "$stage/prpl-jq" "$stage/prpl-grep" "$stage/prpl-task"
   chmod 0755 "$stage/prpl"
   cp "$OUT_DIR/prpl.1" "$stage/man/prpl.1"

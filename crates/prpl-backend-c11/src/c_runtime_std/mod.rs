@@ -202,4 +202,172 @@ mod tests {
         }
         assert!(full.contains("prpl_board_"));
     }
+
+    fn track2_c11_program(fpath_s: &str, sock_s: &str, der_hex: &str) -> String {
+        let mut lines: Vec<String> = vec![
+            "use `std/probe`",
+            "use `std/cert`",
+            "use `std/compress`",
+            "use `std/ui`",
+            "use `std/http`",
+            "use `std/net`",
+            "use `std/ble`",
+            "use `std/wifi`",
+            "use `std/mqtt`",
+            "use `std/coap`",
+            "use `std/quic`",
+            "use `std/grpc`",
+            "use `std/pqc`",
+            "let s1 = probe.steps()",
+            "let s2 = probe.steps()",
+            "print(s2 > s1)",
+            "print(probe.bytes() >= 0)",
+        ]
+        .into_iter()
+        .map(ToOwned::to_owned)
+        .collect();
+        lines.push(format!(
+            "print(cert.parse_der(`{der_hex}`).subject == `CN=c11.local`)"
+        ));
+        lines.extend(
+            [
+                "let z = compress.zstd_compress(`BBBBBBBBBBBBhello c11 zstd`)",
+                "print(z.starts_with(`28b52ffd`))",
+                "print(compress.zstd_decompress(z))",
+                "print(ui.term_width() > 0 && ui.term_height() > 0)",
+                "let boxn = ui.box_node(`C11`, [ui.row_node([ui.text_node(`X`), ui.text_node(`Y`)], 1)], true)",
+                "print(ui.render(boxn).contains(`C11`) && ui.render(boxn).contains(`X Y`))",
+            ]
+            .into_iter()
+            .map(ToOwned::to_owned),
+        );
+        lines.push(format!("let hf = http.file(`{fpath_s}`)"));
+        lines.extend(
+            [
+                "print(hf.status)",
+                "print(hf.content_type)",
+                "let mp = http.parse_multipart(`--b\\r\\nContent-Disposition: form-data; name=\"a\"\\r\\n\\r\\n42\\r\\n--b--\\r\\n`, `b`)",
+                "print(mp[0].body)",
+            ]
+            .into_iter()
+            .map(ToOwned::to_owned),
+        );
+        lines.push(format!("let ul = net.unix_listen(`{sock_s}`)"));
+        lines.push(format!("let uc = net.unix_connect(`{sock_s}`)"));
+        lines.extend(track2_c11_transport_lines());
+        lines.join("\n")
+    }
+
+    fn track2_c11_transport_lines() -> Vec<String> {
+        [
+            "let ua = net.unix_accept(ul)",
+            "net.tcp_write(uc, `c11-unix`)",
+            "print(net.tcp_read(ua, 64))",
+            "net.tcp_close(ua)",
+            "net.tcp_close(uc)",
+            "net.tcp_close(ul)",
+            "let u1 = net.udp_bind(`127.0.0.1:0`)",
+            "let u2 = net.udp_bind(`127.0.0.1:0`)",
+            "let a2 = net.local_addr(u2)",
+            "ble.send_adv(u1, a2, ble.encode_adv(`C11BLE`, `180f`, 6))",
+            "print(ble.decode_adv(ble.recv_adv(u2, 256).frame_hex).name)",
+            "wifi.send_frame(u1, a2, `cafebabe`)",
+            "print(wifi.recv_frame(u2, 256).frame_hex)",
+            "coap.send_packet(u1, a2, coap.encode_packet(0, 1, 9, `k`, `v`))",
+            "print(coap.decode_packet(coap.recv_packet(u2, 256).packet_hex).payload)",
+            "quic.send_datagram(u1, a2, `aabbccdd`)",
+            "print(quic.recv_datagram(u2, 256).payload_hex)",
+            "net.udp_close(u1)",
+            "net.udp_close(u2)",
+            "let tl = net.tcp_listen(`127.0.0.1:0`)",
+            "let ta = net.local_addr(tl)",
+            "let tc = net.tcp_connect(ta)",
+            "let ts = net.tcp_accept(tl)",
+            "net.tcp_set_nodelay(tc, true)",
+            "http.ws_upgrade(ts, `dGhlIHNhbXBsZSBub25jZQ==`)",
+            "let hs = net.tcp_read(tc, 512)",
+            "print(hs.contains(`101 Switching Protocols`))",
+            "http.ws_send(ts, `ws-c11`, 1)",
+            "print(http.ws_recv(tc).payload)",
+            "mqtt.send_frame(tc, mqtt.encode_publish(`t/c`, `mq-c11`, 0))",
+            "print(mqtt.decode_publish(mqtt.recv_frame(ts, 256)).payload)",
+            "grpc.send_frame(tc, `7072706c`, false)",
+            "print(grpc.recv_frame(ts).payload_hex)",
+            "http.ws_close(ts, 1000, `done`)",
+            "net.tcp_close(tc)",
+            "net.tcp_close(tl)",
+            "let kp = pqc.slh_dsa_keygen(`000102030405060708090a0b0c0d0e0f`, `101112131415161718191a1b1c1d1e1f`, `202122232425262728292a2b2c2d2e2f`)",
+            "let sig = pqc.slh_dsa_sign(kp.sk, ``)",
+            "print(kp.pk)",
+            "print(sig.byte_len)",
+            "print(pqc.sha3_256(sig))",
+            "print(pqc.slh_dsa_verify(kp.pk, ``, sig))",
+        ]
+        .into_iter()
+        .map(ToOwned::to_owned)
+        .collect()
+    }
+
+    #[test]
+    fn track2_c11_native_e2e_parity() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let fpath = dir.path().join("sample.json");
+        std::fs::write(&fpath, r#"{"ok":1}"#).expect("write");
+        let fpath_s = fpath.to_string_lossy().replace('\\', "/");
+        let sock_path = dir.path().join("c11_test.sock");
+        let sock_s = sock_path.to_string_lossy().replace('\\', "/");
+        let (cert_pem, _) =
+            prpl_stdlib::pure_modules::cert::generate_self_signed("c11.local", &["c11.local"], 30)
+                .expect("gen cert");
+        let parsed_cert = prpl_stdlib::pure_modules::cert::parse_pem(&cert_pem).expect("parse pem");
+        let der_hex = prpl_stdlib::crypto::to_hex(&parsed_cert.raw_der);
+        let src = track2_c11_program(&fpath_s, &sock_s, &der_hex);
+        let parsed = prpl_syntax::parse(&src, "track2_c11.prpl");
+        assert!(parsed.diags.is_empty(), "parse: {:?}", parsed.diags);
+        let checked = prpl_check::check_program(&parsed.program, "track2_c11.prpl");
+        let pir = prpl_pir::lower_program(&parsed.program, &checked);
+        let c_code = crate::emit_c11(&pir, None).expect("emit_c11");
+        let bin = dir.path().join("track2_c11_bin");
+        crate::compile_c11_to_binary(&c_code, &bin).expect("compile_c11_to_binary");
+        let run = std::process::Command::new(&bin)
+            .output()
+            .expect("run c11 binary");
+        assert!(
+            run.status.success(),
+            "c11 binary failed: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let stdout: Vec<String> = String::from_utf8_lossy(&run.stdout)
+            .lines()
+            .map(ToOwned::to_owned)
+            .collect();
+        assert_eq!(
+            stdout,
+            vec![
+                "true",
+                "true",
+                "true",
+                "true",
+                "BBBBBBBBBBBBhello c11 zstd",
+                "true",
+                "true",
+                "200",
+                "application/json",
+                "42",
+                "c11-unix",
+                "C11BLE",
+                "cafebabe",
+                "v",
+                "aabbccdd",
+                "true",
+                "ws-c11",
+                "mq-c11",
+                "7072706c",
+                "202122232425262728292a2b2c2d2e2fa90e4715b9a925c332801767fd786371",
+                "34176",
+                "40e58c9d04dfa76f17feef7f7ec5ae68154b587ec890bf366ea424617af5993b",
+                "true",
+            ]
+        );
+    }
 }

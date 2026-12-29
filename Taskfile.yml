@@ -76,32 +76,41 @@ tasks:
       - PRPL_INSTALL_LOCAL=1 bash scripts/package_release.sh --verify "dist/{{.TAG}}"
 
   gate-standards:
-    desc: Full ownership rules, complexity <= 15, file length <= 1000, backend parity, clang-format, secrets, OpenSpec
+    desc: Full repo-wide ownership, hygiene (Rust/C/Py/JS/TS/PRPL), complexity <= 15, file length <= 1000, backend parity, clang-format, secrets, OpenSpec
     sources:
       - VERSION
+      - Cargo.toml
       - crates
       - runtime
       - tooling/standards
-      - examples/prpl_task
+      - scripts
+      - web
+      - editors
+      - examples
+      - lang-bench-360
       - openspec
       - scripts/sync_version.py
       - scripts/render_package_manifests.py
+      - editors/gen_grammars.py
       - scripts/cross_release.sh
       - Formula/prpl.rb
       - bucket/prpl.json
       - packaging
       - .github/workflows/cross-release.yml
+      - tests/hooks/test_packaging_manifests.py
       - scripts/verify_source_secrets.py
       - scripts/verify_baseline.sh
     cmds:
       - python3 -B scripts/sync_version.py --check
       - python3 -B scripts/render_package_manifests.py --check
+      - python3 -B tests/hooks/test_packaging_manifests.py
       - python3 -B editors/gen_grammars.py --check
       - target/release/prpl graph gates
       - target/release/prpl graph supply-chain --json >/dev/null
       - target/release/prpl graph triage --limit 5 --json >/dev/null
       - target/release/prpl graph propagate --limit 5 --json >/dev/null
       - tooling/standards/run.sh tooling/standards/check.py
+      - tooling/standards/run.sh tooling/standards/hygiene.py
       - tooling/standards/run.sh tooling/standards/complexity.py
       - tooling/standards/run.sh tooling/standards/backend_parity.py
       - tooling/standards/run.sh tooling/standards/native_format.py
@@ -288,6 +297,7 @@ tasks:
     sources:
       - tests/language
       - tests/hooks
+      - tooling/standards/run.sh
       - examples
       - crates/prpl-backend-llvm
       - crates/prpl-interop
@@ -342,6 +352,27 @@ tasks:
       - benchmarks/constrained_decoding
       - scripts/verify_embedded_qemu.sh
       - scripts/run_c11_sanitizer.sh
+      - tests/hooks/test_fft.py
+      - tests/hooks/test_signal.py
+      - tests/hooks/test_science.py
+      - tests/hooks/test_linalg.py
+      - tests/hooks/test_frame.py
+      - tests/hooks/test_mcu_presets.py
+      - tests/hooks/test_mcu_math.py
+      - tests/hooks/test_c61_sdk.py
+      - tests/hooks/test_c61_panel.py
+      - tests/hooks/test_c61_filter.py
+      - tests/hooks/test_embedded_uart.py
+      - tests/hooks/test_embedded_restart.py
+      - tests/hooks/test_embedded_media.py
+      - tests/hooks/test_embedded_streams.py
+      - tests/hooks/test_embedded_camera.py
+      - tests/hooks/test_embedded_cleanup.py
+      - tests/hooks/test_pwm_firmware.py
+      - tests/hooks/test_cortex_firmware.py
+      - tests/hooks/test_serial_bridges.py
+      - tests/hooks/test_cuda_loader.py
+      - tests/hooks/test_vulkan_dispatch.py
     cmds:
       - PRPL_BIN="$PWD/target/release/prpl" bash scripts/verify_embedded_qemu.sh
       - target/release/prpl fmt --check runtime/embedded

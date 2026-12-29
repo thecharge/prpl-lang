@@ -40,11 +40,15 @@ pub const PRPL_VAL_RUNTIME_PART4B_HTTP: &str = concat!(
     include_str!("../../c_src/resp_server.c"),
 );
 
-/// Core Part 4B of the pure-MIT ISO C11 runtime: `std/os`, `std/net`, system and `OTel`.
+/// Core Part 4B of the pure-MIT ISO C11 runtime: `std/os`, `std/net`, `std/probe`, system and `OTel`.
 pub const PRPL_VAL_RUNTIME_PART4B_CORE: &str = concat!(
     include_str!("../../c_src/std_os.c"),
     "\n",
     include_str!("../../c_src/std_net.c"),
+    "\n",
+    include_str!("../../c_src/std_probe.c"),
+    "\n",
+    include_str!("../../c_src/std_http_ext.c"),
     "\n",
     include_str!("../../c_src/std_system.c"),
 );
@@ -103,6 +107,10 @@ pub const PRPL_VAL_RUNTIME_PART4B: &str = concat!(
     include_str!("../../c_src/std_os.c"),
     "\n",
     include_str!("../../c_src/std_net.c"),
+    "\n",
+    include_str!("../../c_src/std_probe.c"),
+    "\n",
+    include_str!("../../c_src/std_http_ext.c"),
     "\n",
     include_str!("../../c_src/std_system.c"),
     "\n",

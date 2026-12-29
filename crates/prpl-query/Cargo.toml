@@ -11,6 +11,7 @@ description = "Pure-Rust 3-table UUIDv7 hypergraph and red-green incremental que
 
 [dependencies]
 prpl-constants.workspace = true
+prpl-diag.workspace = true
 prpl-stdlib.workspace = true
 prpl-syntax.workspace = true
 sha2.workspace = true

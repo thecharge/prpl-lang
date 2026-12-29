@@ -1,4 +1,4 @@
-//! Non-blocking `std/net` (TCP, UDP, DNS) runtime for `prpl-vm` (fail-closed on `wasm32`).
+//! Non-blocking `std/net` (TCP, Unix domain sockets, TLS client, UDP, DNS) runtime for `prpl-vm`.
 
 use crate::eval::Vm;
 use crate::value::{Value, show_value};
@@ -6,9 +6,13 @@ use indexmap::IndexMap;
 use std::collections::BTreeMap;
 
 #[cfg(not(target_arch = "wasm32"))]
+use native_tls::{Certificate, Protocol, TlsConnector, TlsStream};
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{Read, Write};
 #[cfg(not(target_arch = "wasm32"))]
 use std::net::{TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener, UnixStream};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
@@ -36,6 +40,11 @@ pub(crate) enum NetHandle {
     TcpListener(TcpListener),
     TcpStream(TcpStream),
     UdpSocket(UdpSocket),
+    #[cfg(unix)]
+    UnixListener(UnixListener),
+    #[cfg(unix)]
+    UnixStream(UnixStream),
+    TlsStream(Box<TlsStream<TcpStream>>),
 }
 
 /// Per-VM socket handle table.
@@ -53,6 +62,72 @@ impl NetState {
         let id = self.next_id;
         self.handles.insert(id, handle);
         id
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn read_bytes(&mut self, id: i64, cap: usize) -> Result<Vec<u8>, String> {
+        let mut buf = vec![0u8; cap];
+        let n = match self.handles.get_mut(&id) {
+            Some(NetHandle::TcpStream(s)) => s.read(&mut buf),
+            #[cfg(unix)]
+            Some(NetHandle::UnixStream(s)) => s.read(&mut buf),
+            Some(NetHandle::TlsStream(s)) => s.read(&mut buf),
+            _ => return Err(prpl_diag::error_text!(invalid_stream_handle).to_owned()),
+        }
+        .map_err(|e| e.to_string())?;
+        buf.truncate(n);
+        Ok(buf)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn read_exact_bytes(&mut self, id: i64, len: usize) -> Result<Vec<u8>, String> {
+        let mut buf = vec![0u8; len];
+        let res = match self.handles.get_mut(&id) {
+            Some(NetHandle::TcpStream(s)) => s.read_exact(&mut buf),
+            #[cfg(unix)]
+            Some(NetHandle::UnixStream(s)) => s.read_exact(&mut buf),
+            Some(NetHandle::TlsStream(s)) => s.read_exact(&mut buf),
+            _ => return Err(prpl_diag::error_text!(invalid_stream_handle).to_owned()),
+        };
+        res.map_err(|e| e.to_string())?;
+        Ok(buf)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn write_all_bytes(&mut self, id: i64, data: &[u8]) -> Result<usize, String> {
+        let res = match self.handles.get_mut(&id) {
+            Some(NetHandle::TcpStream(s)) => s.write_all(data),
+            #[cfg(unix)]
+            Some(NetHandle::UnixStream(s)) => s.write_all(data),
+            Some(NetHandle::TlsStream(s)) => s.write_all(data),
+            _ => return Err(prpl_diag::error_text!(invalid_stream_handle).to_owned()),
+        };
+        res.map_err(|e| e.to_string())?;
+        Ok(data.len())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn udp_send_bytes(&self, id: i64, addr: &str, data: &[u8]) -> Result<usize, String> {
+        let Some(NetHandle::UdpSocket(sock)) = self.handles.get(&id) else {
+            return Err(prpl_diag::error_text!(invalid_udp_handle).to_owned());
+        };
+        sock.send_to(data, addr).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn udp_recv_bytes(&self, id: i64, cap: usize) -> Result<(Vec<u8>, String), String> {
+        let Some(NetHandle::UdpSocket(sock)) = self.handles.get(&id) else {
+            return Err(prpl_diag::error_text!(invalid_udp_handle).to_owned());
+        };
+        let mut buf = vec![0u8; cap];
+        let (n, peer) = sock.recv_from(&mut buf).map_err(|e| e.to_string())?;
+        buf.truncate(n);
+        Ok((buf, peer.to_string()))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn close_handle(&mut self, id: i64) {
+        self.handles.remove(&id);
     }
 }
 
@@ -80,11 +155,129 @@ fn eval_tcp_ops(state: &mut NetState, func: &str, args: &[Value]) -> Option<Valu
         "tcp_connect" => Some(tcp_connect_host(state, &sarg(args, 0), iarg(args, 1, 5000))),
         "tcp_read" => Some(tcp_read_host(state, iarg(args, 0, 0), iarg(args, 1, 65536))),
         "tcp_write" => Some(tcp_write_host(state, iarg(args, 0, 0), &sarg(args, 1))),
+        "tcp_set_nodelay" => Some(tcp_set_nodelay_host(
+            state,
+            iarg(args, 0, 0),
+            matches!(args.get(1), Some(Value::Bool(true))),
+        )),
         "tcp_close" => {
             state.handles.remove(&iarg(args, 0, 0));
             Some(Value::Void)
         }
         _ => None,
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn eval_unix_tls_ops(state: &mut NetState, func: &str, args: &[Value]) -> Option<Value> {
+    match func {
+        "unix_listen" => Some(unix_listen_host(state, &sarg(args, 0))),
+        "unix_accept" => Some(unix_accept_host(state, iarg(args, 0, 0))),
+        "unix_connect" => Some(unix_connect_host(state, &sarg(args, 0))),
+        "tls_connect" => Some(tls_connect_host(state, args)),
+        _ => None,
+    }
+}
+
+#[cfg(unix)]
+fn unix_listen_host(state: &mut NetState, path: &str) -> Value {
+    match UnixListener::bind(path) {
+        Ok(l) => Value::Int(state.insert(NetHandle::UnixListener(l))),
+        Err(e) => net_err(e.to_string()),
+    }
+}
+
+#[cfg(not(unix))]
+#[cfg(not(target_arch = "wasm32"))]
+fn unix_listen_host(_state: &mut NetState, _path: &str) -> Value {
+    net_err("unix domain sockets require a unix host")
+}
+
+#[cfg(unix)]
+fn unix_accept_host(state: &mut NetState, id: i64) -> Value {
+    let Some(NetHandle::UnixListener(listener)) = state.handles.get(&id) else {
+        return net_err("invalid unix listener handle");
+    };
+    match listener.accept() {
+        Ok((stream, _)) => {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+            Value::Int(state.insert(NetHandle::UnixStream(stream)))
+        }
+        Err(e) => net_err(e.to_string()),
+    }
+}
+
+#[cfg(not(unix))]
+#[cfg(not(target_arch = "wasm32"))]
+fn unix_accept_host(_state: &mut NetState, _id: i64) -> Value {
+    net_err("unix domain sockets require a unix host")
+}
+
+#[cfg(unix)]
+fn unix_connect_host(state: &mut NetState, path: &str) -> Value {
+    match UnixStream::connect(path) {
+        Ok(stream) => {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+            Value::Int(state.insert(NetHandle::UnixStream(stream)))
+        }
+        Err(e) => net_err(e.to_string()),
+    }
+}
+
+#[cfg(not(unix))]
+#[cfg(not(target_arch = "wasm32"))]
+fn unix_connect_host(_state: &mut NetState, _path: &str) -> Value {
+    net_err("unix domain sockets require a unix host")
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn tls_connect_host(state: &mut NetState, args: &[Value]) -> Value {
+    let addr = sarg(args, 0);
+    let host_arg = sarg(args, 1);
+    let host = if host_arg.is_empty() {
+        addr.rsplit_once(':').map_or(addr.as_str(), |(h, _)| h)
+    } else {
+        host_arg.as_str()
+    };
+    let ca_path = sarg(args, 2);
+    let Ok(stream) = TcpStream::connect(&addr) else {
+        return net_err("tls tcp connect failed");
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    let mut builder = TlsConnector::builder();
+    builder.min_protocol_version(Some(Protocol::Tlsv12));
+    if !ca_path.is_empty() {
+        let Ok(pem) = std::fs::read(&ca_path) else {
+            return net_err("failed to read CA file");
+        };
+        let Ok(certs) = Certificate::stack_from_pem(&pem) else {
+            return net_err("invalid CA PEM");
+        };
+        builder.disable_built_in_roots(true);
+        for cert in certs {
+            builder.add_root_certificate(cert);
+        }
+    }
+    let Ok(connector) = builder.build() else {
+        return net_err("tls connector initialization failed");
+    };
+    match connector.connect(host, stream) {
+        Ok(tls) => Value::Int(state.insert(NetHandle::TlsStream(Box::new(tls)))),
+        Err(e) => net_err(e.to_string()),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn tcp_set_nodelay_host(state: &NetState, id: i64, enabled: bool) -> Value {
+    let Some(NetHandle::TcpStream(stream)) = state.handles.get(&id) else {
+        return net_err("invalid tcp stream handle");
+    };
+    match stream.set_nodelay(enabled) {
+        Ok(()) => Value::Void,
+        Err(e) => net_err(e.to_string()),
     }
 }
 
@@ -110,23 +303,23 @@ fn tcp_connect_host(state: &mut NetState, addr: &str, timeout_ms: i64) -> Value 
 
 #[cfg(not(target_arch = "wasm32"))]
 fn tcp_read_host(state: &mut NetState, id: i64, max_bytes: i64) -> Value {
-    let Some(NetHandle::TcpStream(stream)) = state.handles.get_mut(&id) else {
-        return net_err("invalid tcp stream handle");
-    };
     let cap = usize::try_from(max_bytes.clamp(1, 4 * 1024 * 1024)).unwrap_or(65536);
-    let mut buf = vec![0u8; cap];
-    match stream.read(&mut buf) {
-        Ok(n) => Value::Text(String::from_utf8_lossy(&buf[..n]).into_owned()),
-        Err(e) => net_err(e.to_string()),
+    match state.read_bytes(id, cap) {
+        Ok(buf) => Value::Text(String::from_utf8_lossy(&buf).into_owned()),
+        Err(e) => net_err(e),
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn tcp_write_host(state: &mut NetState, id: i64, data: &str) -> Value {
-    let Some(NetHandle::TcpStream(stream)) = state.handles.get_mut(&id) else {
-        return net_err("invalid tcp stream handle");
+    let res = match state.handles.get_mut(&id) {
+        Some(NetHandle::TcpStream(s)) => s.write(data.as_bytes()),
+        #[cfg(unix)]
+        Some(NetHandle::UnixStream(s)) => s.write(data.as_bytes()),
+        Some(NetHandle::TlsStream(s)) => s.write(data.as_bytes()),
+        _ => return net_err("invalid stream handle"),
     };
-    match stream.write(data.as_bytes()) {
+    match res {
         Ok(n) => Value::Int(i64::try_from(n).unwrap_or(0)),
         Err(e) => net_err(e.to_string()),
     }
@@ -144,14 +337,11 @@ fn eval_udp_dns_ops(state: &mut NetState, func: &str, args: &[Value]) -> Option<
         }),
         "udp_send_to" => {
             let id = iarg(args, 0, 0);
-            let Some(NetHandle::UdpSocket(sock)) = state.handles.get(&id) else {
-                return Some(net_err("invalid udp socket handle"));
-            };
             let target = sarg(args, 1);
             let data = sarg(args, 2);
-            Some(match sock.send_to(data.as_bytes(), &target) {
+            Some(match state.udp_send_bytes(id, &target, data.as_bytes()) {
                 Ok(n) => Value::Int(i64::try_from(n).unwrap_or(0)),
-                Err(e) => net_err(e.to_string()),
+                Err(e) => net_err(e),
             })
         }
         "udp_recv_from" => Some(udp_recv_host(state, iarg(args, 0, 0), iarg(args, 1, 65536))),
@@ -167,22 +357,18 @@ fn eval_udp_dns_ops(state: &mut NetState, func: &str, args: &[Value]) -> Option<
 
 #[cfg(not(target_arch = "wasm32"))]
 fn udp_recv_host(state: &NetState, id: i64, max_bytes: i64) -> Value {
-    let Some(NetHandle::UdpSocket(sock)) = state.handles.get(&id) else {
-        return net_err("invalid udp socket handle");
-    };
     let cap = usize::try_from(max_bytes.clamp(1, 65536)).unwrap_or(65536);
-    let mut buf = vec![0u8; cap];
-    match sock.recv_from(&mut buf) {
-        Ok((n, peer)) => {
+    match state.udp_recv_bytes(id, cap) {
+        Ok((buf, peer)) => {
             let mut rec = IndexMap::new();
             rec.insert(
                 "data".to_owned(),
-                Value::Text(String::from_utf8_lossy(&buf[..n]).into_owned()),
+                Value::Text(String::from_utf8_lossy(&buf).into_owned()),
             );
-            rec.insert("addr".to_owned(), Value::Text(peer.to_string()));
+            rec.insert("addr".to_owned(), Value::Text(peer));
             Value::Record(rec)
         }
-        Err(e) => net_err(e.to_string()),
+        Err(e) => net_err(e),
     }
 }
 
@@ -216,7 +402,8 @@ fn local_addr_host(state: &NetState, id: i64) -> Value {
         Some(NetHandle::TcpListener(l)) => l.local_addr(),
         Some(NetHandle::TcpStream(s)) => s.local_addr(),
         Some(NetHandle::UdpSocket(u)) => u.local_addr(),
-        None => return net_err("invalid network handle"),
+        Some(NetHandle::TlsStream(s)) => s.get_ref().local_addr(),
+        _ => return net_err("invalid network handle"),
     };
     match res {
         Ok(a) => Value::Text(a.to_string()),
@@ -235,6 +422,9 @@ impl Vm<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             if let Some(v) = eval_tcp_ops(&mut self.net_state, func, args) {
+                return Some(v);
+            }
+            if let Some(v) = eval_unix_tls_ops(&mut self.net_state, func, args) {
                 return Some(v);
             }
             eval_udp_dns_ops(&mut self.net_state, func, args)

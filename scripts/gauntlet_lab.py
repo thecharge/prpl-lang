@@ -150,9 +150,45 @@ def _load_metrics(root, reference):
     )
 
 
+def _enrich_prpl_lsd_story(root: Path, stories: list[dict]) -> list[dict]:
+    receipt_path = root / "benchmarks/prpl_lsd/receipt.json"
+    if not receipt_path.is_file():
+        return stories
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    impls = receipt["implementations"]
+    w1k = next((w for w in receipt.get("local_workloads", []) if w["id"] == "flat_1k_oneline"), None)
+    if not w1k:
+        return stories
+    pr_c11 = impls["prpl_lsd"]["c11_build"]
+    blsd = impls["blood_blsd"]
+    rlsd = impls["rust_lsd"]
+    for suite in stories:
+        if suite.get("id") != "prpl_lsd":
+            continue
+        suite["axis"] = "1k -1 Peak RSS (KiB), Binary Size (KiB), Compile Time (s), and Wall Time (ms) — lower is better"
+        suite["bars"] = [
+            {"label": "PRPL prpl-lsd (C11) · Peak RSS", "value": w1k["prpl_c11"]["peak_rss_kib"], "unit": "KiB RSS", "decimals": 0, "focus": True},
+            {"label": "Blood blsd 0.1.0 · Peak RSS", "value": w1k["blood_blsd"]["peak_rss_kib"], "unit": "KiB RSS", "decimals": 0, "focus": False},
+            {"label": "Rust lsd 1.2.0 · Peak RSS", "value": w1k["rust_lsd"]["peak_rss_kib"], "unit": "KiB RSS", "decimals": 0, "focus": False},
+            {"label": "PRPL prpl-lsd (C11) · Binary Size", "value": round(pr_c11["binary_bytes"] / 1024), "unit": "KiB bin", "decimals": 0, "focus": True},
+            {"label": "Blood blsd 0.1.0 · Binary Size", "value": round(blsd["binary_bytes"] / 1024), "unit": "KiB bin", "decimals": 0, "focus": False},
+            {"label": "Rust lsd 1.2.0 · Binary Size", "value": round(rlsd["binary_bytes"] / 1024), "unit": "KiB bin", "decimals": 0, "focus": False},
+            {"label": "Blood blsd 0.1.0 · Compile Time", "value": round(blsd["compile_ms"] / 1000.0, 2), "unit": "s", "decimals": 2, "focus": False},
+            {"label": "PRPL prpl-lsd (C11) · Compile Time", "value": round(pr_c11["compile_ms"] / 1000.0, 2), "unit": "s", "decimals": 2, "focus": True},
+            {"label": "Rust lsd 1.2.0 · Compile Time", "value": round(rlsd["compile_ms"] / 1000.0, 2), "unit": "s", "decimals": 2, "focus": False},
+            {"label": "PRPL prpl-lsd (C11) · 1k -1 Wall", "value": w1k["prpl_c11"]["median_ms"], "unit": "ms", "decimals": 2, "focus": True},
+            {"label": "Blood blsd 0.1.0 · 1k -1 Wall", "value": w1k["blood_blsd"]["median_ms"], "unit": "ms", "decimals": 2, "focus": False},
+            {"label": "Rust lsd 1.2.0 · 1k -1 Wall", "value": w1k["rust_lsd"]["median_ms"], "unit": "ms", "decimals": 2, "focus": False},
+        ]
+    return stories
+
+
 def gauntlet_table(root, reference):
     serial, parallel, qserial, qparallel, gateway, redis, etl, wasm = _load_metrics(root, reference)
-    stories = _story_suites(serial, parallel, qserial, qparallel, gateway, redis, etl, wasm) + alpha6_story_suites(root)
+    stories = _enrich_prpl_lsd_story(
+        root,
+        _story_suites(serial, parallel, qserial, qparallel, gateway, redis, etl, wasm) + alpha6_story_suites(root),
+    )
     story_json = json.dumps(stories).replace("</", "<\\/")
     extra_rows = alpha6_summary_rows(root)
     return f"""
@@ -302,12 +338,16 @@ def prpl_lsd_dossier_html() -> str:
     by_id = {w["id"]: w for w in workloads}
 
     c11_b = impls["prpl_lsd"]["c11_build"]
+    llvm_b = impls["prpl_lsd"]["llvm_build"]
     blsd_b = impls["blood_blsd"]
     lsd_b = impls["rust_lsd"]
     c11_kib = c11_b["binary_bytes"] / 1024.0
+    llvm_kib = llvm_b["binary_bytes"] / 1024.0
     blsd_kib = blsd_b["binary_bytes"] / 1024.0
     lsd_mib = lsd_b["binary_bytes"] / (1024.0 * 1024.0)
     c11_s = c11_b["compile_ms"] / 1000.0
+    llvm_s = llvm_b["compile_ms"] / 1000.0
+    blsd_s = blsd_b["compile_ms"] / 1000.0
     lsd_s = lsd_b["compile_ms"] / 1000.0
 
     w_one = by_id["flat_1k_oneline"]
@@ -327,6 +367,20 @@ def prpl_lsd_dossier_html() -> str:
       <p style="font-size:0.88rem;color:var(--c-muted);">
         <strong>Live receipt highlights:</strong> smallest static binary (<strong>{c11_kib:.1f} KiB</strong> C11 vs {blsd_kib:.1f} KiB <code>blsd</code> and {lsd_mib:.2f} MiB Rust <code>lsd</code>), lowest Peak RSS on <strong>{rss_wins} of {len(workloads)}</strong> workloads ({w_one['prpl_c11']['peak_rss_kib']:,} KiB on <code>1k -1</code>; {w_long['prpl_c11']['peak_rss_kib']:,} KiB on <code>1k -la</code> vs {w_long['blood_blsd']['peak_rss_kib']:,} KiB <code>blsd</code>), fastest on <code>1k -1</code> (<strong>{w_one['prpl_llvm']['median_ms']:.2f} ms</strong> LLVM / <strong>{w_one['prpl_c11']['median_ms']:.2f} ms</strong> C11 — {one_x:.1f}× faster than Rust <code>lsd</code> and faster than {w_one['blood_blsd']['median_ms']:.2f} ms <code>blsd</code>), {long_best:.2f} ms on <code>1k -la</code> (faster than GNU <code>ls</code> {w_long['gnu_ls']['median_ms']:.2f} ms and Rust <code>lsd</code> {w_long['rust_lsd']['median_ms']:.2f} ms), and {lsd_s / c11_s:.1f}× faster compile than Rust <code>lsd</code> ({c11_s:.2f} s vs {lsd_s:.2f} s).
       </p>
+      <div class="table-scroll" tabindex="0">
+        <table>
+          <caption>Build footprint: Binary size &amp; compile time (Lower is better)</caption>
+          <thead>
+            <tr><th>Implementation</th><th>Stripped Binary</th><th>Compile Time</th><th>Non-test LoC</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">PRPL prpl-lsd (C11)</th><td><strong>{c11_kib:.1f} KiB</strong></td><td>{c11_s:.2f} s</td><td><strong>{impls['prpl_lsd']['source_loc_non_test']:,}</strong></td></tr>
+            <tr><th scope="row">PRPL prpl-lsd (LLVM)</th><td>{llvm_kib:.1f} KiB</td><td>{llvm_s:.2f} s</td><td>{impls['prpl_lsd']['source_loc_non_test']:,}</td></tr>
+            <tr><th scope="row">Blood blsd 0.1.0</th><td>{blsd_kib:.1f} KiB</td><td><strong>{blsd_s:.2f} s</strong></td><td>{blsd_b['source_loc_non_test']:,}</td></tr>
+            <tr><th scope="row">Rust lsd 1.2.0</th><td>{lsd_mib:.2f} MiB</td><td>{lsd_s:.2f} s</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
       <div class="table-scroll" tabindex="0">
         <table>
           <caption>Same-host Linux x86_64 3-way timings &amp; Peak RSS (Lower is better)</caption>

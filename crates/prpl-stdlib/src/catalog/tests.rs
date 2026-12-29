@@ -71,6 +71,7 @@ fn callable_metadata_covers_the_entire_catalog() {
             ("mem", "MemoryError"),
             ("net", "NetError"),
             ("queue", "Ring"),
+            ("ui", "UiNode"),
         ]
     );
     for ty in ["list", "text", "int", "float", "bool", "record"] {

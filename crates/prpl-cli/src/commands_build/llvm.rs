@@ -5,6 +5,10 @@ use prpl_diag::cli_message;
 use std::path::Path;
 
 /// Apply package policy before hashing the native source, just as the C11 driver does.
+///
+/// Expects `pir` to have already been optimized by the caller (`commands_build.rs`),
+/// avoiding a redundant second `prpl_opt::optimize_pir()` pass, and emits sharded
+/// `NativeUnits` (`entry` + cached `runtime` + `functions`) for parallel `ThinLTO` builds.
 pub(super) fn compile_package(
     pir: &prpl_pir::PirModule,
     bin: &Path,
@@ -12,10 +16,9 @@ pub(super) fn compile_package(
     args: &[String],
     opts: &LlvmOptConfig,
 ) -> Result<prpl_backend_llvm::NativeOptReport, String> {
-    let (optimized, _) = prpl_opt::optimize_pir(pir)?;
-    let source = prpl_backend_c11::emit_c11(&optimized, None)?;
-    let configured = super::apply_manifest_c11_hardening(source, work_dir, args, true);
-    prpl_backend_llvm::compile_native_source(&configured, bin, opts)
+    let mut units = prpl_backend_c11::emit_native_units(pir)?;
+    units.entry = super::apply_manifest_c11_hardening(units.entry, work_dir, args, true);
+    prpl_backend_llvm::compile_native_units(&units, bin, opts)
 }
 
 pub(super) fn selection(args: &[String], work_dir: &Path) -> prpl_backend::BackendSelection {

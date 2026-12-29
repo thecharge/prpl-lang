@@ -2,6 +2,7 @@
 
 ## Chapters
 
+- [Language Levels (0-3) and Core Grammar](00-levels-and-grammar.md).
 - [Hello World and First Function](01-hello-and-install.md).
 - [Bindings, Functions, and Checked Math](02-bindings-and-math.md).
 - [Check file permissions](02a-permission-flags.md).

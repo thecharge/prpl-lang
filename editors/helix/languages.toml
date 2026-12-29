@@ -1,0 +1,22 @@
+# Helix editor language and LSP configuration for PRPL
+# Append to ~/.config/helix/languages.toml
+
+[language-server.prpl-lsp]
+command = "prpl"
+args = ["lsp"]
+
+[[language]]
+name = "prpl"
+scope = "source.prpl"
+injection-regex = "prpl"
+file-types = ["prpl"]
+roots = ["pkg.toml", "prpl.lock", ".git"]
+comment-token = "//"
+block-comment-tokens = { start = "/*", end = "*/" }
+indent = { tab-width = 4, unit = "    " }
+auto-format = true
+language-servers = ["prpl-lsp"]
+
+[[grammar]]
+name = "prpl"
+source = { git = "https://github.com/thecharge/prpl-lang", rev = "main", subpath = "editors/tree-sitter" }

@@ -138,7 +138,7 @@ static void test_tree_wipe_adoption_and_pool(void) {
     prpl_tree_init(&parent, app_pkg);
     prpl_tree_init(&child, app_pkg);
     char *msg = (char *)prpl_tree_alloc(&child, 32u);
-    strcpy(msg, "adopted");
+    memcpy(msg, "adopted", sizeof("adopted"));
     assert(prpl_tree_alloc(&child, 65536u) != NULL); /* forces 2nd page */
     assert(child.page_count == 2u);
     prpl_tree_adopt(&parent, &child);

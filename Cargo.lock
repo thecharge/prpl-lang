@@ -1306,6 +1306,7 @@ dependencies = [
  "cranelift-native",
  "cranelift-object",
  "prpl-backend",
+ "prpl-backend-c11",
  "prpl-check",
  "prpl-diag",
  "prpl-pir",
@@ -1524,6 +1525,7 @@ dependencies = [
  "prpl-backend-c11",
  "prpl-check",
  "prpl-pir",
+ "prpl-query",
  "prpl-syntax",
  "prpl-vm",
  "tempfile",
@@ -1570,6 +1572,7 @@ name = "prpl-query"
 version = "1.0.0-alpha.8.8"
 dependencies = [
  "prpl-constants",
+ "prpl-diag",
  "prpl-stdlib",
  "prpl-syntax",
  "prpl-test-support",

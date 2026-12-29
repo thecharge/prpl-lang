@@ -34,6 +34,7 @@
 <summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="language/index.html">Language Book Index</a></li>
+<li><a href="language/00-levels-and-grammar.html">Language Levels (--level 0/1/2/3) and Core Grammar</a></li>
 <li><a href="language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
 <li><a href="language/02a-permission-flags.html">Check file permissions</a></li>
@@ -89,12 +90,14 @@
 <li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
+<li><a href="guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
 <li><a href="guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="guides/gpu-programming.html">Production GPU Programming Guide</a></li>
 <li><a href="guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
 <li><a href="guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
@@ -249,7 +252,7 @@ Chen from Taipei is an adult
 <p>Verified test: <code>native csv validation matches oracle</code> (fingerprint <code>0e29f39ea472</code>).</p>
 <h2 id="repository-loc-footprint">Repository LoC &amp; Footprint</h2>
 <p>Auto-computed by <code>prpl doc --readme</code> from live repository sources:</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Component</th><th>Files / Count</th><th>Lines of Code</th></tr></thead><tbody><tr><td>Rust compiler &amp; tooling (<code>crates/**/*.rs</code>)</td><td>827</td><td>234,027</td></tr><tr><td>Pure-MIT ISO C11 runtime (<code>c_src/</code>, <code>runtime/c11/</code>)</td><td>225</td><td>61,160</td></tr><tr><td>Shipped PRPL examples (<code>examples/**/*.prpl</code>)</td><td>227</td><td>28,589</td></tr><tr><td>Conformance &amp; E2E PRPL assets (<code>assets/prpl/**/*.prpl</code>)</td><td>902</td><td>10,860</td></tr><tr><td>Standard library modules (<code>std/*</code>)</td><td>65 modules</td><td>—</td></tr><tr><td>Formal Z3 SMT-LIB proofs (<code>formal/smt/*.smt2</code>)</td><td>18</td><td>1,820</td></tr></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Component</th><th>Files / Count</th><th>Lines of Code</th></tr></thead><tbody><tr><td>Rust compiler &amp; tooling (<code>crates/**/*.rs</code>)</td><td>839</td><td>240,647</td></tr><tr><td>Pure-MIT ISO C11 runtime (<code>c_src/</code>, <code>runtime/c11/</code>)</td><td>228</td><td>63,022</td></tr><tr><td>Shipped PRPL examples (<code>examples/**/*.prpl</code>)</td><td>227</td><td>28,729</td></tr><tr><td>Conformance &amp; E2E PRPL assets (<code>assets/prpl/**/*.prpl</code>)</td><td>904</td><td>10,901</td></tr><tr><td>Standard library modules (<code>std/*</code>)</td><td>65 modules</td><td>—</td></tr><tr><td>Formal Z3 SMT-LIB proofs (<code>formal/smt/*.smt2</code>)</td><td>18</td><td>1,919</td></tr></tbody></table></div>
 <h2 id="documentation-and-capability-guides">Documentation and Capability Guides</h2>
 <ul>
 <li>Human–Agent Co-Design Specification: <a href="DESIGN.html">docs/DESIGN.md</a>.</li>

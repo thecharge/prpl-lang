@@ -12,8 +12,8 @@ mod runner;
 pub use discover::resolve_base_rev;
 pub use incremental::{
     CoverageSelection, FunctionMutantCacheKey, MutantExecOutcome, MutantVerdict,
-    SchemataCampaignReport, SchemataMutant, order_mutants_fail_fast, run_schemata_campaign,
-    select_covering_tests,
+    SchemataCampaignReport, SchemataMutant, discover_schemata_mutants, order_mutants_fail_fast,
+    run_repo_schemata_campaign, run_schemata_campaign, select_covering_tests,
 };
 pub use report::{CrateMutationResult, MutationCampaignReport, parse_mutastic_report};
 pub use runner::{run_bundled_mutations, run_bundled_mutations_with_options};

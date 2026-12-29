@@ -120,6 +120,12 @@
   border-left: 3px solid var(--c-accent);
 }
 
+.lb-token-note {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.9rem;
+  color: var(--c-ink);
+}
+
 .lb-ref-actions {
   display: flex;
   flex-wrap: wrap;

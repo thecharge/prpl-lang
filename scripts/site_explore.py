@@ -107,9 +107,28 @@ def chapter_map(body):
     <h2 id="chapters">Chapters</h2><nav aria-label="Book chapters"><ol class="chapter-grid">{''.join(cards)}</ol></nav>"""
 
 
+EXAMPLE_TRACKS = (
+    ("getting-started", "Getting Started"),
+    ("cli-systems", "CLI & Systems"),
+    ("http-apis-auth", "HTTP/APIs & Auth"),
+    ("data-streaming", "Data/Streaming"),
+    ("gpu", "GPU"),
+    ("embedded-mcu", "Embedded/MCU"),
+    ("tui-design-system", "TUI & Design System"),
+    ("distributed-cluster", "Distributed/Cluster"),
+    ("lab", "Live WASM Lab"),
+    ("source-library", "Source Library"),
+)
+
+
+def track_nav():
+    links = "".join(f'<a href="#{slug}">{label}</a>' for slug, label in EXAMPLE_TRACKS)
+    return f'<nav class="lab-links" aria-label="Example tracks">{links}</nav>'
+
+
 def explore_doc(rel, body):
     if rel == "examples/README.html":
-        return body.replace("</h1>", "</h1>" + showcase() + source_library(), 1)
+        return body.replace("</h1>", "</h1>" + track_nav(), 1) + showcase() + source_library()
     if rel == "language/index.html":
         return chapter_map(body)
     if re.match(r"language/\d\d[a-z]?-", rel):

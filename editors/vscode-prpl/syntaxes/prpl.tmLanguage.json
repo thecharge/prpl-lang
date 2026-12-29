@@ -39,6 +39,11 @@
         {
           "name": "comment.line.double-slash.prpl",
           "match": "//.*$"
+        },
+        {
+          "name": "comment.block.prpl",
+          "begin": "/\\*",
+          "end": "\\*/"
         }
       ]
     },
@@ -97,15 +102,23 @@
       "patterns": [
         {
           "name": "constant.numeric.hex.prpl",
-          "match": "\\b0x[0-9a-fA-F_]+\\b"
+          "match": "\\b0[xX][0-9a-fA-F_]+\\b"
+        },
+        {
+          "name": "constant.numeric.binary.prpl",
+          "match": "\\b0[bB][01_]+\\b"
+        },
+        {
+          "name": "constant.numeric.octal.prpl",
+          "match": "\\b0[oO][0-7_]+\\b"
         },
         {
           "name": "constant.numeric.float.prpl",
-          "match": "\\b[0-9][0-9_]*\\.[0-9][0-9_]*(?:<[a-zA-Z0-9_/*^]+>)?\\b"
+          "match": "\\b[0-9][0-9_]*\\.[0-9][0-9_]*(?:[eE][+-]?[0-9]+)?[dD]?(?:<[a-zA-Z0-9_/*^+-]+>)?\\b"
         },
         {
           "name": "constant.numeric.integer.prpl",
-          "match": "\\b[0-9][0-9_]*\\b"
+          "match": "\\b[0-9][0-9_]*[dD]?(?:<[a-zA-Z0-9_/*^+-]+>)?\\b"
         }
       ]
     },
@@ -113,7 +126,7 @@
       "patterns": [
         {
           "name": "keyword.control.prpl",
-          "match": "\\b(use|export|type|enum|fn|extern|let|mut|if|else|is|for|in|cap|return|yield|defer|skip|stop|exit|or|as|test|prove|true|false|null)\\b"
+          "match": "\\b(use|export|type|struct|enum|fn|extern|const|let|mut|if|else|is|for|in|while|match|cap|return|yield|defer|skip|stop|exit|assert|or|as|xor|test|prove|proof|contract|true|false|null)\\b"
         }
       ]
     },
@@ -133,7 +146,7 @@
       "patterns": [
         {
           "name": "keyword.operator.prpl",
-          "match": "(\\|>|=>|\\.\\.\\.|\\.\\.|==|!=|<=|>=|&&|\\|\\||\\+=|-=|\\*=|/=|[+\\-*/%^=<>!?:])"
+          "match": "(\\|>|=>|\\.\\.\\.|\\.\\.=|\\.\\.|<<<|>>>|<<|>>|==|!=|<=|>=|&&|\\|\\||\\+=|-=|\\*=|/=|[+\\-*/%^=<>!?:~&|])"
         }
       ]
     }

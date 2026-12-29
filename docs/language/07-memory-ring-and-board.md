@@ -1,20 +1,17 @@
 # Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`
-Keep three recent readings and a separate counter. Which values survive the fourth write?
-A ring has a fixed number of positions. A board associates a value with a name.
-
-## Follow the writes
-1. Add the integers from one through ten. The sum is 55.
-2. Push 10, 20 and 30 into the ring. All three positions are full.
-3. Push 40. It replaces 10. Reading from oldest to newest now gives 20, 30 and 40.
-4. Store 7 under `hits` on the board. The ring still contains the same three readings.
-
-## Limit the calculation
-`mem.limit` sets a budget for managed storage inside the block. The example uses 14 MB.
-The fallback ends the program if the calculation exceeds that budget.
-The ring and board are created after the block. They have separate lifetimes.
+PRPL runs without a tracing garbage collector.
+It pairs deterministic tree or slab arenas with fixed-capacity `Ring<T>` and MVCC `Board<T>`.
+## Follow the Telemetry Ring and Metrics Board
+1. Wrap batch aggregation inside `mem.limit(14<MB>)` to enforce a hard memory ceiling.
+2. Inspect live memory usage with `mem.used()` and `mem.peak()`.
+3. Push four latency readings into a 3-slot `Ring<int>`. The oldest reading drops automatically.
+4. Publish summary counters to a snapshot-isolated `Board<int>`.
+## Common Errors
+Exceeding `mem.limit(...)` returns `MemoryError`. Always handle it with `or`.
 
 [Compare four storage engines](../guides/memory-and-cluster.md#replay) with two ring sizes.
-Follow the copy of the first reading on the board after it leaves the ring.
+## Exercise
+Push `50` into the 3-slot ring and assert that `queue.items(r)` equals `[30, 40, 50]`.
 
 ```prpl
 use `std/mem`
@@ -23,35 +20,38 @@ use `std/queue`
 
 use `std/board`
 
+use `std/board` as counters
+
 test `Bounded Memory, Ring Buffer, and MVCC Board` {
     let bounded = mem.limit(14<MB>) {
         let mut total = 0
-        for i in 1..=10 {
-            total += i
-        }
+        for i in 1..=10 { total += i }
         return total
     } or exit `memory budget exceeded`
-
-    let mut r: Ring<int> = queue.ring(3)
-    queue.push(r, 10)
-    queue.push(r, 20)
-    queue.push(r, 30)
-    queue.push(r, 40)
-    let items = queue.items(r)
-
-    let mut b: Board<int> = board.open()
-    board.put(b, `hits`, 7)
-    let hits = board.get(b, `hits`) or 0
-
-    assert(bounded == 55 && items == [20, 30, 40] && hits == 7, `mem.limit, Ring, and Board`)
-    print(`bounded={bounded} ring={items} board={hits}`)
+    let mut latencies: Ring<int> = queue.ring(3)
+    queue.push(latencies, 10)
+    queue.push(latencies, 20)
+    queue.push(latencies, 30)
+    queue.push(latencies, 40)
+    let recent = queue.items(latencies)
+    let mut metrics: Board<int> = board.open()
+    board.put(metrics, `requests`, 7)
+    board.put(metrics, `p99_ms`, recent[-1])
+    let requests = board.get(metrics, `requests`) or 0
+    let p99 = board.get(metrics, `p99_ms`) or 0
+    let used_bytes = mem.used()
+    let peak_bytes = mem.peak()
+    assert(bounded == 55 && recent == [20, 30, 40], `mem.limit and ring eviction`)
+    assert(requests == 7 && p99 == 40, `board publishes telemetry counters`)
+    assert(used_bytes >= 0 && peak_bytes >= used_bytes, `memory counters stay monotonic`)
+    print(`bounded={bounded} ring={recent} requests={requests} p99={p99}`)
 }
 ```
 
 Output:
 
 ```text
-bounded=55 ring=[20, 30, 40] board=7
+bounded=55 ring=[20, 30, 40] requests=7 p99=40
 ```
 
-Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`b6f3dd1443fa`).
+Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`b99f59aaeecd`).

@@ -1,5 +1,6 @@
 //! Build, execution, and telemetry helpers for `prpl build` and `prpl run`.
 
+mod cranelift;
 mod embedded;
 pub(crate) mod fixture;
 mod gpu;
@@ -243,6 +244,7 @@ fn dispatch_non_c11_backend(
             None
         }
         "llvm" => Some(build_llvm_tier2(pir, path, work_dir, args, out_path)),
+        "cranelift" => Some(cranelift::build_cranelift_native(pir, path, out_path)),
         "gpu" => Some(gpu::build_gpu_target(
             prog,
             pir,

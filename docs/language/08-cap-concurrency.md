@@ -1,19 +1,14 @@
 # Chapter 8: Run independent work with `cap`
-
 Imagine calculating a square for every number in a list. Each calculation can start before its neighbor finishes.
 `cap 2` lets two workers share the calculations. The output list keeps the original order.
 The cap sets a maximum. A loop with shared effects can still run sequentially.
-
 ## Keep the results in order
 1. Write a pure function for one work item.
 2. Loop with `cap 2` and `yield` each result.
 3. Check that output preserves exact input order.
-
 ## See which CPUs ran the workers
-
 From the repository root on Linux, build the seven-square example.
 The first setting limits the native pool to two workers. The second prints a startup trace on standard error.
-
 ```sh
 prpl build --level 3 benchmarks/workers/squares.prpl -o ./squares
 PRPL_THREADS=2 PRPL_TRACE_WORKERS=1 ./squares
@@ -33,32 +28,41 @@ The operating system can move workers after startup. The trace cannot tell you w
 
 Try `PRPL_THREADS=1` and compare the results. Only the caller runs the work.
 With `cap auto`, the runtime uses the available CPU budget. Process affinity and CPU quotas can lower that budget.
-
 ## Work on other devices
-
 Use `@stage` to name distributed stages and configure peers in `cluster.toml`.
 Use `@gpu` for supported numeric kernels. Check the target guide before running on a device.
 For microcontrollers, select an embedded profile and verify the pins against your board.
+## Common Errors
+Mutating an outer variable inside a `cap` loop triggers warning `W005`.
+Yield each worker result instead and aggregate after the loop finishes.
+## Exercise
+Add a fourth batch `[500, 502]` and assert the returned scores list has length 4.
 
 ```prpl
-fn square(n: int): int {
-    return n * n
+fn score_log_batch(values: int[]): int {
+    let mut risk = 0
+    for v in values {
+        if v >= 500 { risk += 10 } else if v >= 400 { risk += 2 }
+    }
+    return risk
 }
 
 test `Bounded Parallel Loops with cap` {
-    let inputs = [2, 3, 4, 5]
-    let squares = for x in inputs cap 2 {
-        yield square(x)
+    let batches = [[200, 204, 404], [200, 500, 503], [400, 401, 200]]
+    let scores = for batch in batches cap 2 {
+        yield score_log_batch(batch)
     }
-    assert(squares == [4, 9, 16, 25], `deterministic parallel cap loop`)
-    print(`squares={squares}`)
+    let total_risk = scores.sum()
+    assert(scores == [2, 20, 4], `deterministic parallel cap loop preserves order`)
+    assert(total_risk == 26, `aggregated batch risk matches sum`)
+    print(`scores={scores} total_risk={total_risk}`)
 }
 ```
 
 Output:
 
 ```text
-squares=[4, 9, 16, 25]
+scores=[2, 20, 4] total_risk=26
 ```
 
-Verified test: `Bounded Parallel Loops with cap` (`a46b4f726dbe`).
+Verified test: `Bounded Parallel Loops with cap` (`af5c3250679a`).

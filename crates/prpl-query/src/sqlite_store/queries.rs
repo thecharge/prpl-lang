@@ -473,6 +473,126 @@ fn parser_kind_for_lang(lang: &str) -> &'static str {
     }
 }
 
+/// Cross-module callee purity and read-only parameter summary stored in `prpl-hypergraph.sqlite`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CalleeSummary {
+    /// Unqualified symbol name (e.g. `ext_hash`).
+    pub symbol: String,
+    /// Fully qualified function node key (e.g. `fn:lib/hash.prpl::ext_hash`).
+    pub fn_key: String,
+    /// True only when all indexed definitions of this symbol are proved pure.
+    pub is_pure: bool,
+    /// True when the callee is at worst read-only (never mutates external state).
+    pub is_readonly: bool,
+    /// Per-parameter read-only non-escaping borrow flags.
+    pub readonly_params: Vec<bool>,
+}
+
+impl SqliteHyperGraph {
+    /// Record a cross-module callee summary edge (`idx:fn_summary`) in the hypergraph.
+    pub fn record_callee_summary(
+        &self,
+        fn_key: &str,
+        symbol: &str,
+        effect: &str,
+        readonly_params: &[bool],
+    ) -> rusqlite::Result<String> {
+        let ro_bits: String = readonly_params
+            .iter()
+            .map(|&ro| if ro { '1' } else { '0' })
+            .collect();
+        self.record_edge(
+            &[
+                "idx:fn_summary",
+                fn_key,
+                &format!("sym:{symbol}"),
+                &format!("effect:{effect}"),
+                &format!("readonly:{ro_bits}"),
+            ],
+            1,
+            0,
+        )
+    }
+
+    /// Query cross-module callee summaries from `idx:fn_summary` edges.
+    ///
+    /// Multiple definitions with the same unqualified symbol name merge fail-closed:
+    /// `is_pure` remains true only if every definition is `effect:pure`, and
+    /// `readonly_params` intersects parameter flags conservatively.
+    pub fn query_callee_summaries(&self) -> rusqlite::Result<BTreeMap<String, CalleeSummary>> {
+        let sql = "SELECT CAST(n1.key AS TEXT), CAST(n2.key AS TEXT), \
+                          CAST(n3.key AS TEXT), CAST(n4.key AS TEXT) \
+                   FROM edges e \
+                   JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
+                   JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = CAST('idx:fn_summary' AS BLOB) \
+                   JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1 \
+                   JOIN nodes n1 ON n1.id = i1.node_id \
+                   JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2 \
+                   JOIN nodes n2 ON n2.id = i2.node_id \
+                   JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3 \
+                   JOIN nodes n3 ON n3.id = i3.node_id \
+                   JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4 \
+                   JOIN nodes n4 ON n4.id = i4.node_id";
+        let mut stmt = self.conn.prepare(sql)?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        })?;
+        let mut out: BTreeMap<String, CalleeSummary> = BTreeMap::new();
+        for row in rows.flatten() {
+            let (fn_key, sym_node, eff_node, ro_node) = row;
+            let symbol = sym_node
+                .strip_prefix("sym:")
+                .unwrap_or(&sym_node)
+                .to_string();
+            let effect = eff_node.strip_prefix("effect:").unwrap_or("impure");
+            let is_pure = effect == "pure";
+            let is_readonly = is_pure || effect == "readonly";
+            let ro_bits = ro_node.strip_prefix("readonly:").unwrap_or("");
+            let readonly_params: Vec<bool> = ro_bits.chars().map(|c| c == '1').collect();
+            let entry = CalleeSummary {
+                symbol: symbol.clone(),
+                fn_key: fn_key.clone(),
+                is_pure,
+                is_readonly,
+                readonly_params,
+            };
+            merge_callee_summary(&mut out, symbol, entry.clone());
+            merge_callee_summary(&mut out, fn_key, entry);
+        }
+        Ok(out)
+    }
+}
+
+fn merge_callee_summary(
+    out: &mut BTreeMap<String, CalleeSummary>,
+    key: String,
+    incoming: CalleeSummary,
+) {
+    out.entry(key)
+        .and_modify(|existing| {
+            existing.is_pure &= incoming.is_pure;
+            existing.is_readonly &= incoming.is_readonly;
+            let common = existing
+                .readonly_params
+                .len()
+                .min(incoming.readonly_params.len());
+            existing.readonly_params.truncate(common);
+            for (a, b) in existing
+                .readonly_params
+                .iter_mut()
+                .zip(incoming.readonly_params.iter())
+            {
+                *a &= *b;
+            }
+        })
+        .or_insert(incoming);
+}
+
 fn collect_files_sorted(dir: &Path, out: &mut BTreeSet<std::path::PathBuf>) -> io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;

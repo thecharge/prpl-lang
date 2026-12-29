@@ -1,0 +1,16 @@
+id = "prpl"
+name = "PRPL"
+description = "PRPL language support with Tree-sitter syntax highlighting and prpl lsp"
+version = "1.0.0-alpha.8.8"
+schema_version = 1
+authors = ["Radoslav Sandov <https://sndv.xyz>"]
+repository = "https://github.com/thecharge/prpl-lang"
+
+[grammars.prpl]
+repository = "https://github.com/thecharge/prpl-lang"
+rev = "main"
+path = "editors/tree-sitter"
+
+[language_servers.prpl-lsp]
+name = "PRPL Language Server"
+languages = ["PRPL"]

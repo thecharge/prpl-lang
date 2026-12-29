@@ -1,0 +1,29 @@
+use `std/mem`
+
+fn reuse_list_lit(): int {
+    let mut buf = [1, 2, 3]
+    buf = [10, 20, 30]
+    buf = [100, 200, 300]
+    return buf[0] + buf[1] + buf[2]
+}
+
+fn reuse_loop_body(): int {
+    let mut acc = 0
+    let mut buf = fill(128, 0)
+    for i in 0..200 {
+        buf = fill(128, i)
+        acc += buf[0] + buf[127]
+    }
+    return acc
+}
+
+fn reuse_under_tight_budget(): int {
+    return mem.limit(64<KB>) {
+        return reuse_loop_body()
+    } or -1
+}
+
+fn main() {
+    print(reuse_list_lit())
+    print(reuse_under_tight_budget())
+}

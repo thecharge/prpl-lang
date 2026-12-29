@@ -42,3 +42,24 @@ fn append_libyaml_impl(out: &mut String) {
     }
     out.push_str("\n#undef strdup\n");
 }
+
+pub(super) const LINE_ARG_MODS: &[&str] = &[
+    "queue",
+    "regex",
+    "http",
+    "testing",
+    "array",
+    "frame",
+    "fft",
+    "signal",
+    "integrate",
+    "optimize",
+    "sort",
+    "search",
+    "plot",
+    "linalg",
+    "ndimage",
+    "spatial",
+    "sparse",
+    "interpolate",
+];
