@@ -26,7 +26,7 @@ TASK_PROMPT = r"""Write a complete, valid PRPL source file (output ONLY raw PRPL
 1. Declares `type Port = int(1, 65535)`.
 2. Declares `enum Status { Ok(Port), Err(text) }`.
 3. Declares `fn classify_port(p: int): Status` that converts `p` to `Port` with `let port: Port = p as Port or return Status.Err(`out of range`)` and returns `Status.Ok(port)`.
-4. Declares a `@unit` `test` block verifying `classify_port(8080)` matches `if res is Status.Ok(port) { assert(port == 8080, `ok`) } else { assert(false, `expected Ok`) }` and `classify_port(0)` matches `if err is Status.Err(msg) { assert(msg == `out of range`, `err`) } else { assert(false, `expected Err`) }`.
+4. Declares a `@unit` `test` block that binds `let res = classify_port(8080)` and `let err = classify_port(0)`, then checks `if res is Status.Ok(port) { assert(port == 8080, `ok`) } else { assert(false, `expected Ok`) }` and `if err is Status.Err(msg) { assert(msg == `out of range`, `err`) } else { assert(false, `expected Err`) }`.
 Remember: PRPL uses backticks (`...`) for ALL text strings, NEVER single or double quotes."""
 
 
