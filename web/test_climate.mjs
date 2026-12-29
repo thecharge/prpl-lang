@@ -180,8 +180,10 @@ async function adoption() {
   await page.locator('main a[href="../benchmarks.html?suite=design_tokens_tui"]').click();
   const receipt = JSON.parse(await readFile("benchmarks/design_tokens_receipt.json"));
   const tab = page.locator(".ds-control[data-suite=design_tokens_tui]");
+  await page.waitForFunction(() => document.querySelector(".ds-control[data-suite=design_tokens_tui]")?.getAttribute("aria-selected") === "true");
   await tab.press("ArrowLeft");
   await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(() => document.querySelector(".ds-control[data-suite=design_tokens_tui]")?.getAttribute("aria-selected") === "true");
   assert.equal(await tab.getAttribute("aria-selected"), "true");
   assert.equal(await page.textContent("#story-win-value"), receipt.prpl.avg_render_emit_ms + " ms");
   assert.ok((await page.textContent("#story-win-sub")).includes(receipt.z3_obligations_proved + " proof obligations"));

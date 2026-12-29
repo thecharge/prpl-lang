@@ -361,7 +361,7 @@ main.content:has(.home-intro) { max-width: 1200px; }
 .home-intro {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  align-items: center;
+  align-items: stretch;
   gap: 1.75rem;
   padding: 2rem;
   background: var(--c-accent);
@@ -1151,8 +1151,10 @@ main img, main canvas, main svg { max-width: 100%; }
   border-bottom: 1px solid var(--c-line);
 }
 .poster-code-wrap {
+  flex: 1;
   padding: .85rem .95rem;
-  height: clamp(18rem, 43vh, 25rem);
+  min-height: clamp(22rem, 52vh, 34rem);
+  max-height: 38rem;
   overflow: auto;
   background: var(--c-paper);
 }
