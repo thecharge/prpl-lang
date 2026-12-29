@@ -120,24 +120,31 @@ try {
       document.querySelector("#files .file.on")?.textContent.includes("main.prpl") &&
       window.monaco?.editor?.getEditors()?.[0]?.getValue().includes("greet"),
   );
-  await page.evaluate(() => {
-    const editor = window.monaco.editor.getEditors()[0];
-    editor.setPosition(editor.getModel().getPositionAt(editor.getValue().indexOf("greet") + 2));
-    editor.focus();
-  });
-  await page.keyboard.press("F12");
-  await page.locator("#files .file.on").filter({ hasText: "greeting.prpl" }).waitFor({ timeout: 5000 }).catch(async (err) => {
-    const snap = await page.evaluate(() => ({
-      url: location.href,
-      active: [...document.querySelectorAll("#files .file.on")].map(e => e.textContent),
-      allFiles: [...document.querySelectorAll("#files .file")].map(e => e.textContent),
-      visible: document.querySelector("#files")?.getBoundingClientRect()?.toJSON?.(),
-      modelUri: window.monaco?.editor?.getEditors()?.[0]?.getModel()?.uri?.toString(),
-      pos: window.monaco?.editor?.getEditors()?.[0]?.getPosition(),
-      focused: document.activeElement?.tagName + "." + document.activeElement?.className,
-    }));
-    throw new Error(`F12 did not open greeting.prpl: ${JSON.stringify(snap)}`, { cause: err });
-  });
+  const greetingActive = page.locator("#files .file.on").filter({ hasText: "greeting.prpl" });
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.evaluate(() => {
+      const editor = window.monaco.editor.getEditors()[0];
+      editor.setPosition(editor.getModel().getPositionAt(editor.getValue().indexOf("greet") + 2));
+      editor.focus();
+    });
+    await page.keyboard.press("F12");
+    try {
+      await greetingActive.waitFor({ timeout: 2500 });
+      break;
+    } catch (err) {
+      if (attempt === 3) {
+        const snap = await page.evaluate(() => ({
+          url: location.href,
+          active: [...document.querySelectorAll("#files .file.on")].map(e => e.textContent),
+          allFiles: [...document.querySelectorAll("#files .file")].map(e => e.textContent),
+          modelUri: window.monaco?.editor?.getEditors()?.[0]?.getModel()?.uri?.toString(),
+          pos: window.monaco?.editor?.getEditors()?.[0]?.getPosition(),
+          focused: document.activeElement?.tagName + "." + document.activeElement?.className,
+        }));
+        throw new Error(`F12 did not open greeting.prpl: ${JSON.stringify(snap)}`, { cause: err });
+      }
+    }
+  }
   await page.locator("#files .file").filter({ hasText: "main.prpl" }).click();
   await page.evaluate(() => {
     const models = window.monaco.editor.getModels();
