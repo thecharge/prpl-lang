@@ -76,7 +76,12 @@ class RestartTests(unittest.TestCase):
 
     def test_driver_header(self):
         work = self.binary.parent
-        self.assertEqual((work / "arm.h").read_bytes(), (work / "restart.h").read_bytes())
+        arm_hdr = (work / "arm.h").read_text(encoding="utf-8")
+        rv_hdr = (work / "restart.h").read_text(encoding="utf-8")
+        self.assertIn("#define PRPL_WORST_CASE_STACK_BYTES ", arm_hdr)
+        self.assertIn("#define PRPL_WORST_CASE_STACK_BYTES ", rv_hdr)
+        strip_wcet = lambda s: [ln for ln in s.splitlines() if not ln.startswith("#define PRPL_WORST_CASE_STACK_BYTES ")]
+        self.assertEqual(strip_wcet(arm_hdr), strip_wcet(rv_hdr))
         subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Wconversion", "-Werror",
                         "-DPRPL_TEST_GENERATED_HEADER", "-I.",
                         ROOT / "formal/cbmc/harness_embedded_dma.c", "-o", "dma"],

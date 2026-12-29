@@ -36,7 +36,7 @@ esp32c6_last=6 missing=3
 
 | Section | Bytes | Contents |
 | --- | ---: | --- |
-| Text | 9187 | Code and read-only data |
+| Text | 9355 | Code and read-only data |
 | Data | 0 | Initialized writable data |
 | BSS | 38320 | Storage cleared at startup |
 

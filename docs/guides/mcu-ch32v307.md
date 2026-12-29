@@ -36,7 +36,7 @@ ch32v307_next=3 samples=8091011
 
 | Section | Bytes | Contents |
 | --- | ---: | --- |
-| Text | 9364 | Code and read-only data |
+| Text | 9520 | Code and read-only data |
 | Data | 0 | Initialized writable data |
 | BSS | 38320 | Storage cleared at startup |
 

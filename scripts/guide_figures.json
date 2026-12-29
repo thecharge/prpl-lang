@@ -23,7 +23,7 @@
     "question": "Which check reports each problem?",
     "sources": {
       "scripts/verify_spelling.py": "0e988f2d41bc8d132f510a4d02dd53b5c7c55417124263589e32ce4b2691a541",
-      "tests/hooks/test_candidate_cli.py": "51141a97a578b2af6cbdd5b5d06cd5024df84856cfa4a01938895fb20045405b"
+      "tests/hooks/test_candidate_cli.py": "126a50a56c9e7df22b8ff955532e24689b0414b12a273808bcb207485a7aa148"
     }
   },
   "http-services": {
@@ -49,7 +49,7 @@
     "sources": {
       "examples/21_payments_workspace/app/main.prpl": "3a40acc85db40641c6ee05f0b049a44f676c1f0839aab1a8961c498bce273c93",
       "examples/21_payments_workspace/pkg.toml": "db7397837ca860db4ad276f3e56b915790c7e5d4b4b327bd468636dd2957007e",
-      "tests/hooks/test_candidate_cli.py": "51141a97a578b2af6cbdd5b5d06cd5024df84856cfa4a01938895fb20045405b"
+      "tests/hooks/test_candidate_cli.py": "126a50a56c9e7df22b8ff955532e24689b0414b12a273808bcb207485a7aa148"
     }
   },
   "packaging-install": {

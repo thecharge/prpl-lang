@@ -36,7 +36,7 @@ stm32f4_filtered=153
 
 | Section | Bytes | Contents |
 | --- | ---: | --- |
-| Text | 28871 | Code and read-only data |
+| Text | 28553 | Code and read-only data |
 | Data | 0 | Initialized writable data |
 | BSS | 38595 | Storage cleared at startup |
 

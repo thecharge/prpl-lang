@@ -171,7 +171,7 @@ cc <span class="tok-op">-O2</span> <span class="tok-op">-ffreestanding</span> <s
 <p>Look for this output twice, once from the VM and once from the host executable.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">esp32c6_last=6 missing=3</code></pre></div>
 <h2 id="read-the-object-sizes">Read the object sizes</h2>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Section</th><th>Bytes</th><th>Contents</th></tr></thead><tbody><tr><td>Text</td><td>9187</td><td>Code and read-only data</td></tr><tr><td>Data</td><td>0</td><td>Initialized writable data</td></tr><tr><td>BSS</td><td>38320</td><td>Storage cleared at startup</td></tr></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Section</th><th>Bytes</th><th>Contents</th></tr></thead><tbody><tr><td>Text</td><td>9355</td><td>Code and read-only data</td></tr><tr><td>Data</td><td>0</td><td>Initialized writable data</td></tr><tr><td>BSS</td><td>38320</td><td>Storage cleared at startup</td></tr></tbody></table></div>
 <p>These sizes describe the relocatable object. The final image also needs startup code, linking and a stack.</p>
 <p>The <a href="gpu-and-embedded.html#run-the-esp32-images-in-ram">RAM examples</a> check application startup in a CPU emulator.</p>
 <p>Physical reset and serial output remain unverified.</p>
