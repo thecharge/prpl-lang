@@ -1,0 +1,95 @@
+// Unit tests for typed PRPL schemas, union types, Go Task v3 parsing, and HTML dashboard rendering.
+use `std/text`
+
+test `typed union types validate VarBinding, ForSpec, CmdStep, RunPolicy, and CacheMethod` {
+    let sv = decode_var_binding(`hello`)
+    assert(describe_var_binding(sv) == `static:hello`, `StaticVar variant`)
+    let dv = decode_var_binding({ sh: `echo hi` })
+    assert(describe_var_binding(dv) == `sh:echo hi`, `DynamicShVar variant`)
+    let rv = decode_var_binding({ ref: `.FOO` })
+    assert(describe_var_binding(rv) == `ref:.FOO`, `RefVar variant`)
+
+    let fl = decode_for_spec([`a`, `b`]) or exit `for list failed`
+    assert(describe_for_spec(fl) == `list(2)`, `ForSpec.List variant`)
+    let fv = decode_for_spec({ var: `ITEMS`, split: `,`, as: `X` }) or exit `for var failed`
+    assert(describe_for_spec(fv) == `var:ITEMS`, `ForSpec.Var variant`)
+    let fs_spec = decode_for_spec(`sources`) or exit `for sources failed`
+    assert(describe_for_spec(fs_spec) == `sources:sources`, `ForSpec.Sources variant`)
+
+    let sc = decode_cmd_step(`echo ok`) or exit `shell cmd failed`
+    assert(describe_cmd_step(sc) == `shell:echo ok`, `CmdStep.Shell variant`)
+    let tc = decode_cmd_step({ task: `build` }) or exit `task call failed`
+    assert(describe_cmd_step(tc) == `task:build`, `CmdStep.TaskCall variant`)
+    let dc = decode_cmd_step({ defer: { task: `cleanup` } }) or exit `defer failed`
+    assert(describe_cmd_step(dc) == `defer_task:cleanup`, `CmdStep.Defer variant`)
+    let lp = decode_cmd_step({ for: [`x`, `y`], cmd: `echo \{\{.ITEM}}` }) or exit `for loop failed`
+    assert(describe_cmd_step(lp) == `for:list(2)`, `CmdStep.ForLoop variant`)
+
+    let bad_run = validate_run_policy(`bogus`)
+    assert(bad_run is TaskErr.Message(_), `invalid run policy rejected`)
+    let bad_method = validate_cache_method(`bogus`)
+    assert(bad_method is TaskErr.Message(_), `invalid cache method rejected`)
+}
+
+test `Taskfile v3 decoder parses includes, preconditions, for, defer, platforms, prompt, and ignore_error` {
+    let sample = `version: '3'\nrun: once\nmethod: hypergraph\nincludes:\n  sub: ./sub/Taskfile.yml\n  flat:\n    taskfile: ./flat.yml\n    flatten: true\n    optional: true\ntasks:\n  deploy:\n    desc: Deploy app\n    summary: Full deploy summary\n    platforms: [linux/amd64, darwin]\n    prompt: Continue deploy?\n    ignore_error: true\n    interactive: true\n    preconditions:\n      - sh: test -f app.bin\n        msg: missing app.bin\n    deps:\n      - task: build\n        for: [a, b]\n    cmds:\n      - defer: echo done\n      - defer: \{ task: cleanup }\n      - for: \{ var: TARGETS, split: ',', as: T }\n        cmd: echo \{\{.T}}\n        ignore_error: true\n`
+    let doc = parse_taskfile_text(sample, `Taskfile.yml`) or exit `decode failed`
+    assert(doc.run == `once`, `root run policy`)
+    assert(doc.method == `hypergraph`, `root cache method`)
+    assert(doc.includes.len == 2, `two includes decoded`)
+    let dep: TaskSpec = doc.tasks.deploy
+    assert(dep.prompt == `Continue deploy?`, `prompt decoded`)
+    assert(dep.ignore_error && dep.interactive, `flags decoded`)
+    assert(dep.platforms.len == 2, `platforms decoded`)
+    assert(dep.preconditions.len == 1 && dep.preconditions[0].msg == `missing app.bin`, `preconditions decoded`)
+    assert(dep.deps.len == 1 && dep.deps[0].for_spec != null, `dep for_spec decoded`)
+    assert(dep.cmds.len == 3, `three cmd steps decoded`)
+}
+
+test `platform filter matches OS, arch, and OS/arch combinations` {
+    let linux_x64 = { os: `linux`, arch: `amd64` }
+    assert(platform_matches([], linux_x64), `empty platforms matches all`)
+    assert(platform_matches([`linux`], linux_x64), `matches OS`)
+    assert(platform_matches([`amd64`], linux_x64), `matches arch`)
+    assert(platform_matches([`linux/amd64`], linux_x64), `matches OS/arch`)
+    assert(!platform_matches([`darwin`, `windows/amd64`, `linux/arm64`], linux_x64), `rejects non-matching platforms`)
+}
+
+test `for-loop expansion handles lists, delimited vars, and sources` {
+    let sample = `version: '3'\ntasks:\n  t:\n    sources: [a.txt, b.txt]\n    cmds: [echo ok]\n`
+    let doc = parse_taskfile_text(sample, `Taskfile.yml`) or exit `parse failed`
+    let task: TaskSpec = doc.tasks.t
+    let vars = merge_vars({}, { LIST: `one, two, three` })
+    let fl = decode_for_spec([`x`, `y`]) or exit `for list`
+    assert(expand_for_spec(fl, task, vars, ``).len == 2, `list expansion`)
+    let fv = decode_for_spec({ var: `LIST`, split: `,`, as: `V` }) or exit `for var`
+    let items = expand_for_spec(fv, task, vars, ``)
+    assert(items.len == 3 && items[1] == `two`, `var split expansion`)
+    assert(for_spec_var_name(fv) == `V`, `custom as var name`)
+    let fs_spec = decode_for_spec(`sources`) or exit `for sources`
+    let srcs = expand_for_spec(fs_spec, task, vars, `src`)
+    assert(srcs.len == 2 && srcs[0] == `src/a.txt`, `sources expansion with dir`)
+}
+
+test `CLI flag parser decodes Go Task v3 flags into typed CliOptions` {
+    let opts = parse_cli([`-t`, `Custom.yml`, `-f`, `-n`, `-s`, `-y`, `--summary`, `--status`, `-p`, `-x`, `-C`, `8`, `-o`, `prefixed`, `--ui`, `out/dash.html`, `--sla`, `90`, `build`, `test`])
+    assert(opts.taskfile == `Custom.yml`, `taskfile flag`)
+    assert(opts.force && opts.dry && opts.silent && opts.yes, `boolean flags`)
+    assert(opts.summary && opts.status_only && opts.parallel && opts.exit_code, `parity flags`)
+    assert(opts.concurrency == 8 && opts.output_mode == `prefixed`, `concurrency and output mode`)
+    assert(opts.ui_path == `out/dash.html` && opts.time_limit == 90, `ui and sla`)
+    assert(opts.targets.len == 2 && opts.targets[0] == `build`, `targets extracted`)
+}
+
+test `live HTML dashboard renders status badges, logs, and OTel timeline with escaping` {
+    let entries = [
+        { name: `lint`, status: `PASS`, ms: 42, method: `checksum`, reason: `checksum_miss`, evidence: `tested`, logs: `ok <safe>` },
+        { name: `build`, status: `UP-TO-DATE`, ms: 5, method: `hypergraph`, reason: `hypergraph_hit`, evidence: `tested`, logs: `` },
+        { name: `win-only`, status: `SKIPPED`, ms: 1, method: `checksum`, reason: `platform_skipped`, evidence: `unknown`, logs: `` },
+    ]
+    let html = render_dashboard_html(`Taskfile.yml`, `abc123`, entries, 48)
+    assert(text.contains(html, `<meta http-equiv="refresh" content="1">`), `auto-refresh enabled`)
+    assert(text.contains(html, `OTel Span Timeline`), `OTel timeline section present`)
+    assert(text.contains(html, `UP-TO-DATE`) && text.contains(html, `SKIPPED`), `status badges present`)
+    assert(text.contains(html, `ok &lt;safe&gt;`), `logs are HTML-escaped`)
+}

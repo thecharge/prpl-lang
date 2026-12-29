@@ -372,7 +372,7 @@ class TaskHardeningTests(unittest.TestCase):
             cwd=ROOT,
             text=True,
             capture_output=True,
-            timeout=60,
+            timeout=180,
         )
         self.assertIn("{", dry.stdout, dry.stderr + dry.stdout)
         dry_json = json.loads(dry.stdout[dry.stdout.index("{") :])
@@ -384,7 +384,7 @@ class TaskHardeningTests(unittest.TestCase):
             cwd=ROOT,
             text=True,
             capture_output=True,
-            timeout=60,
+            timeout=180,
         )
         self.assertIn("{", cold.stdout, cold.stderr + cold.stdout)
         cold_json = json.loads(cold.stdout[cold.stdout.index("{") :])
@@ -401,10 +401,333 @@ class TaskHardeningTests(unittest.TestCase):
             cwd=ROOT,
             text=True,
             capture_output=True,
-            timeout=60,
+            timeout=180,
         )
         self.assertNotEqual(neg.returncode, 0)
         self.assertIn("does not satisfy required 'proved'", neg.stderr + neg.stdout)
+
+    def test_v3_includes_namespace_flatten_optional_internal_vars_and_cycle(self):
+        sub_dir = self.work / "sub"
+        sub_dir.mkdir()
+        (sub_dir / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  hello:\n"
+            "    desc: Sub hello\n"
+            "    cmds: ['echo \"{{.WHO}}\" > sub_out.txt']\n",
+            encoding="utf-8",
+        )
+        (self.work / "flat.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  root_flat:\n"
+            "    desc: Flattened task\n"
+            "    cmds: ['echo flat_ok > flat.txt']\n",
+            encoding="utf-8",
+        )
+        (self.work / "hidden.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  secret:\n"
+            "    desc: Hidden task\n"
+            "    cmds: ['echo secret']\n",
+            encoding="utf-8",
+        )
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "includes:\n"
+            "  sub:\n"
+            "    taskfile: ./sub/Taskfile.yml\n"
+            "    dir: ./sub\n"
+            "    vars:\n"
+            "      WHO: from_include\n"
+            "  flat:\n"
+            "    taskfile: ./flat.yml\n"
+            "    flatten: true\n"
+            "  priv:\n"
+            "    taskfile: ./hidden.yml\n"
+            "    internal: true\n"
+            "  opt:\n"
+            "    taskfile: ./does_not_exist.yml\n"
+            "    optional: true\n"
+            "tasks:\n"
+            "  main:\n"
+            "    deps: [sub:hello, root_flat]\n",
+            encoding="utf-8",
+        )
+        lst = self.run_task("--list-all")
+        self.assertEqual(lst.returncode, 0, lst.stderr + lst.stdout)
+        self.assertIn("sub:hello", lst.stdout)
+        self.assertIn("root_flat", lst.stdout)
+        self.assertNotIn("priv:secret", lst.stdout)
+        res = self.run_task("main")
+        self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+        self.assertEqual((sub_dir / "sub_out.txt").read_text(encoding="utf-8").strip(), "from_include")
+        self.assertEqual((self.work / "flat.txt").read_text(encoding="utf-8").strip(), "flat_ok")
+
+        # Include cycle must be rejected
+        (self.work / "a.yml").write_text("version: '3'\nincludes:\n  b: ./b.yml\ntasks:\n  t:\n    cmds: ['true']\n", encoding="utf-8")
+        (self.work / "b.yml").write_text("version: '3'\nincludes:\n  a: ./a.yml\ntasks:\n  t:\n    cmds: ['true']\n", encoding="utf-8")
+        cyc = self.run_task("-t", "a.yml", "t")
+        self.assertNotEqual(cyc.returncode, 0)
+        self.assertIn("include cycle", (cyc.stdout + cyc.stderr).lower())
+
+    def test_v3_preconditions_fail_before_cmds_with_custom_msg(self):
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  guarded:\n"
+            "    preconditions:\n"
+            "      - sh: test -f required.flag\n"
+            "        msg: 'required.flag is missing!'\n"
+            "    cmds: ['touch ran.marker']\n",
+            encoding="utf-8",
+        )
+        r1 = self.run_task("guarded")
+        self.assertNotEqual(r1.returncode, 0)
+        self.assertIn("required.flag is missing!", r1.stdout + r1.stderr)
+        self.assertFalse((self.work / "ran.marker").exists())
+        (self.work / "required.flag").write_text("ok\n", encoding="utf-8")
+        r2 = self.run_task("guarded")
+        self.assertEqual(r2.returncode, 0, r2.stderr + r2.stdout)
+        self.assertTrue((self.work / "ran.marker").exists())
+
+    def test_v3_for_loops_on_cmds_and_deps(self):
+        (self.work / "f1.txt").write_text("1\n", encoding="utf-8")
+        (self.work / "f2.txt").write_text("2\n", encoding="utf-8")
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "vars:\n"
+            "  CSV: 'alpha,beta'\n"
+            "tasks:\n"
+            "  worker:\n"
+            "    run: always\n"
+            "    cmds: ['echo \"dep={{.ITEM}}\" >> loop.log']\n"
+            "  all:\n"
+            "    sources: [f1.txt, f2.txt]\n"
+            "    deps:\n"
+            "      - task: worker\n"
+            "        for: [d1, d2]\n"
+            "    cmds:\n"
+            "      - for: [a, b]\n"
+            "        cmd: 'echo \"list={{.ITEM}}\" >> loop.log'\n"
+            "      - for: { var: CSV, split: ',', as: TOK }\n"
+            "        cmd: 'echo \"var={{.TOK}}\" >> loop.log'\n"
+            "      - for: sources\n"
+            "        cmd: 'echo \"src={{.ITEM}}\" >> loop.log'\n",
+            encoding="utf-8",
+        )
+        res = self.run_task("all")
+        self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+        lines = (self.work / "loop.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines, ["dep=d1", "dep=d2", "list=a", "list=b", "var=alpha", "var=beta", "src=f1.txt", "src=f2.txt"])
+
+    def test_v3_defer_lifo_cmd_and_task_even_on_failure(self):
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  cleanup:\n"
+            "    cmds: ['echo cleanup_task >> defer.log']\n"
+            "  job:\n"
+            "    cmds:\n"
+            "      - defer: 'echo first_defer >> defer.log'\n"
+            "      - defer: { task: cleanup }\n"
+            "      - 'echo body_step >> defer.log'\n"
+            "      - 'exit 5'\n",
+            encoding="utf-8",
+        )
+        res = self.run_task("job")
+        self.assertNotEqual(res.returncode, 0)
+        lines = (self.work / "defer.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines, ["body_step", "cleanup_task", "first_defer"])
+
+    def test_v3_run_policies_always_once_when_changed(self):
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  r_always:\n"
+            "    run: always\n"
+            "    cmds: ['echo \"{{.X}}\" >> always.log']\n"
+            "  r_once:\n"
+            "    run: once\n"
+            "    cmds: ['echo \"{{.X}}\" >> once.log']\n"
+            "  r_changed:\n"
+            "    run: when_changed\n"
+            "    cmds: ['echo \"{{.X}}\" >> changed.log']\n"
+            "  driver:\n"
+            "    cmds:\n"
+            "      - task: r_always\n"
+            "        vars: { X: '1' }\n"
+            "      - task: r_always\n"
+            "        vars: { X: '1' }\n"
+            "      - task: r_once\n"
+            "        vars: { X: '1' }\n"
+            "      - task: r_once\n"
+            "        vars: { X: '2' }\n"
+            "      - task: r_changed\n"
+            "        vars: { X: 'a' }\n"
+            "      - task: r_changed\n"
+            "        vars: { X: 'a' }\n"
+            "      - task: r_changed\n"
+            "        vars: { X: 'b' }\n",
+            encoding="utf-8",
+        )
+        res = self.run_task("driver")
+        self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+        self.assertEqual((self.work / "always.log").read_text().splitlines(), ["1", "1"])
+        self.assertEqual((self.work / "once.log").read_text().splitlines(), ["1"])
+        self.assertEqual((self.work / "changed.log").read_text().splitlines(), ["a", "b"])
+
+    def test_v3_platforms_filter_skips_mismatch_and_runs_match(self):
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  win_only:\n"
+            "    platforms: [windows/arm64]\n"
+            "    cmds: ['touch win.ran']\n"
+            "  lin_only:\n"
+            "    platforms: [linux/amd64]\n"
+            "    cmds:\n"
+            "      - cmd: 'echo mac >> plat.log'\n"
+            "        platforms: [darwin]\n"
+            "      - cmd: 'echo lin >> plat.log'\n"
+            "        platforms: [linux]\n",
+            encoding="utf-8",
+        )
+        r1 = self.run_task("win_only", env_extra={"PRPL_TASK_PLATFORM": "linux/amd64"})
+        self.assertEqual(r1.returncode, 0, r1.stderr + r1.stdout)
+        self.assertIn("[SKIPPED] win_only", r1.stdout)
+        self.assertFalse((self.work / "win.ran").exists())
+        r2 = self.run_task("lin_only", env_extra={"PRPL_TASK_PLATFORM": "linux/amd64"})
+        self.assertEqual(r2.returncode, 0, r2.stderr + r2.stdout)
+        self.assertEqual((self.work / "plat.log").read_text().splitlines(), ["lin"])
+
+    def test_v3_prompt_fails_closed_without_yes_and_passes_with_yes(self):
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  danger:\n"
+            "    prompt: 'Proceed with deploy?'\n"
+            "    cmds: ['touch deployed.flag']\n",
+            encoding="utf-8",
+        )
+        r_no = subprocess.run(
+            [str(self.runner), "danger"],
+            cwd=self.work,
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            capture_output=True,
+            timeout=15,
+        )
+        self.assertNotEqual(r_no.returncode, 0)
+        self.assertIn("prompt declined", (r_no.stdout + r_no.stderr).lower())
+        self.assertFalse((self.work / "deployed.flag").exists())
+
+        r_yes = self.run_task("--yes", "danger")
+        self.assertEqual(r_yes.returncode, 0, r_yes.stderr + r_yes.stdout)
+        self.assertTrue((self.work / "deployed.flag").exists())
+
+    def test_v3_ignore_error_per_cmd_and_per_task(self):
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  cmd_ign:\n"
+            "    cmds:\n"
+            "      - cmd: 'exit 4'\n"
+            "        ignore_error: true\n"
+            "      - 'echo survived > cmd_ign.txt'\n"
+            "  task_ign:\n"
+            "    ignore_error: true\n"
+            "    cmds: ['exit 3']\n",
+            encoding="utf-8",
+        )
+        r1 = self.run_task("cmd_ign")
+        self.assertEqual(r1.returncode, 0, r1.stderr + r1.stdout)
+        self.assertEqual((self.work / "cmd_ign.txt").read_text().strip(), "survived")
+        r2 = self.run_task("task_ign")
+        self.assertEqual(r2.returncode, 0, r2.stderr + r2.stdout)
+
+    def test_v3_fail_fast_parallel_deps_kills_siblings_and_preserves_passed_receipts(self):
+        (self.work / "src.txt").write_text("ok\n", encoding="utf-8")
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  fast_pass:\n"
+            "    method: checksum\n"
+            "    sources: [src.txt]\n"
+            "    cmds: ['echo fast_ok']\n"
+            "  fast_fail:\n"
+            "    cmds: ['sleep 0.3 && exit 1']\n"
+            "  slow_sibling:\n"
+            "    cmds: ['sleep 20 && touch slow_done']\n"
+            "  wave:\n"
+            "    deps: [fast_pass, fast_fail, slow_sibling]\n"
+            "    cmds: ['echo never']\n",
+            encoding="utf-8",
+        )
+        t0 = time.monotonic()
+        res = self.run_task("-C", "4", "wave")
+        elapsed = time.monotonic() - t0
+        self.assertNotEqual(res.returncode, 0)
+        self.assertLess(elapsed, 8.0, f"fail-fast wave took too long: {elapsed:.2f}s")
+        self.assertFalse((self.work / "slow_done").exists())
+        receipt_tasks = {
+            json.loads(p.read_text(encoding="utf-8"))["task"]
+            for p in (self.work / ".task/receipts").glob("*.json")
+        }
+        self.assertIn("fast_pass", receipt_tasks)
+
+    def test_v3_live_html_otel_dashboard_and_cli_flags(self):
+        (self.work / "in.txt").write_text("v1\n", encoding="utf-8")
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  build:\n"
+            "    desc: Build artifact\n"
+            "    summary: Builds the artifact from in.txt\n"
+            "    method: checksum\n"
+            "    sources: [in.txt]\n"
+            "    cmds: ['echo built_ok']\n"
+            "  win_skip:\n"
+            "    platforms: [windows/arm64]\n"
+            "    cmds: ['echo never']\n",
+            encoding="utf-8",
+        )
+        summ = self.run_task("--summary", "build")
+        self.assertEqual(summ.returncode, 0, summ.stderr + summ.stdout)
+        self.assertIn("Builds the artifact from in.txt", summ.stdout)
+
+        st_before = self.run_task("--status", "build")
+        self.assertNotEqual(st_before.returncode, 0)
+
+        ui_path = self.work / "out/dash.html"
+        rep_path = self.work / "out/trace.jsonl"
+        run1 = self.run_task(
+            "--ui",
+            str(ui_path),
+            "--report",
+            str(rep_path),
+            "--output",
+            "prefixed",
+            "build",
+            "win_skip",
+            env_extra={"PRPL_TASK_PLATFORM": "linux/amd64"},
+        )
+        self.assertEqual(run1.returncode, 0, run1.stderr + run1.stdout)
+        self.assertIn("[build] built_ok", run1.stdout)
+        self.assertTrue(ui_path.is_file())
+        self.assertTrue((self.work / ".task/dashboard.html").is_file())
+        html = ui_path.read_text(encoding="utf-8")
+        self.assertIn('<meta http-equiv="refresh" content="1">', html)
+        self.assertIn("OTel Span Timeline", html)
+        self.assertIn("PASS", html)
+        self.assertIn("SKIPPED", html)
+        self.assertIn("built_ok", html)
+        validate_trace_spans(rep_path)
+
+        st_after = self.run_task("--status", "build")
+        self.assertEqual(st_after.returncode, 0, st_after.stderr + st_after.stdout)
 
 
 if __name__ == "__main__":

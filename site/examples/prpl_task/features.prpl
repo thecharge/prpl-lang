@@ -1,0 +1,226 @@
+// Go Task v3 runtime parity features: platforms, for-loops, prompt, summary, status, watch, output.
+use `std/board`
+use `std/crypto`
+use `std/fs`
+use `std/json`
+use `std/os`
+use `std/text`
+
+fn normalize_os(raw: text): text {
+    let lower = text.lower(text.trim(raw))
+    if text.starts_with(lower, `linux`) {
+        return `linux`
+    }
+    if text.starts_with(lower, `darwin`) {
+        return `darwin`
+    }
+    if text.contains(lower, `win`) || text.contains(lower, `mingw`) || text.contains(lower, `msys`) {
+        return `windows`
+    }
+    return lower
+}
+
+fn normalize_arch(raw: text): text {
+    let lower = text.lower(text.trim(raw))
+    if lower == `x86_64` || lower == `amd64` {
+        return `amd64`
+    }
+    if lower == `aarch64` || lower == `arm64` {
+        return `arm64`
+    }
+    if lower == `i386` || lower == `i686` || lower == `386` {
+        return `386`
+    }
+    return lower
+}
+
+fn detect_host_platform(): record {
+    let override = env(`PRPL_TASK_PLATFORM`) or ``
+    if override.len > 0 {
+        if text.contains(override, `/`) {
+            let parts = text.split(override, `/`)
+            return { os: normalize_os(parts[0]), arch: normalize_arch(parts[1]) }
+        }
+        return { os: normalize_os(override), arch: `amd64` }
+    }
+    let os_res = os.run(`uname`, [`-s`])
+    let arch_res = os.run(`uname`, [`-m`])
+    let host_os = os_res.exit == 0? normalize_os(os_res.stdout): `linux`
+    let host_arch = arch_res.exit == 0? normalize_arch(arch_res.stdout): `amd64`
+    return { os: host_os, arch: host_arch }
+}
+
+fn platform_token_matches(spec: text, host: record): bool {
+    let norm = text.lower(text.trim(spec))
+    if norm.len == 0 {
+        return true
+    }
+    if text.contains(norm, `/`) {
+        let parts = text.split(norm, `/`)
+        return parts.len == 2 && normalize_os(parts[0]) == host.os && normalize_arch(parts[1]) == host.arch
+    }
+    return normalize_os(norm) == host.os || normalize_arch(norm) == host.arch
+}
+
+fn platform_matches(platforms: text[], host: record): bool {
+    if platforms.len == 0 {
+        return true
+    }
+    for p in platforms {
+        if platform_token_matches(p, host) {
+            return true
+        }
+    }
+    return false
+}
+
+fn split_non_empty(raw: text, delim: text): text[] {
+    let sep = delim.len > 0? delim: ` `
+    let normalized = delim.len > 0? raw: text.replace(text.replace(raw, `\n`, ` `), `\t`, ` `)
+    let parts = text.split(normalized, sep)
+    return for p in parts {
+        let trimmed = text.trim(p)
+        if trimmed.len > 0 {
+            yield trimmed
+        }
+    }
+}
+
+fn expand_for_spec(spec: ForSpec, task: TaskSpec, vars: any, dir: text): text[] {
+    if spec is ForSpec.List(fl) {
+        return for item in fl.for_items {
+            yield render_template(item, vars)
+        }
+    }
+    if spec is ForSpec.Var(fv) {
+        let raw_val = str_or(any_get(vars, fv.for_var), ``)
+        return split_non_empty(raw_val, fv.split)
+    }
+    if spec is ForSpec.Sources(fsrc) {
+        let list = fsrc.for_source_kind == `generates`? task.generates: task.sources
+        return for p in list {
+            yield resolve_source_path(render_template(p, vars), dir)
+        }
+    }
+    return []
+}
+
+fn for_spec_var_name(spec: ForSpec): text {
+    if spec is ForSpec.List(fl) {
+        return fl.as_var.len > 0? fl.as_var: `ITEM`
+    }
+    if spec is ForSpec.Var(fv) {
+        return fv.as_var.len > 0? fv.as_var: `ITEM`
+    }
+    if spec is ForSpec.Sources(fsrc) {
+        return fsrc.as_var.len > 0? fsrc.as_var: `ITEM`
+    }
+    return `ITEM`
+}
+
+fn with_single_var(vars: any, key: text, val: text): Board<text> {
+    let merged: Board<text> = board.open()
+    for k in any_keys(vars) {
+        board.put(merged, k, str_or(any_get(vars, k), ``))
+    }
+    board.put(merged, key, val)
+    return merged
+}
+
+fn confirm_task_prompt(task: TaskSpec, vars: any, opts: CliOptions): bool {
+    if task.prompt.len == 0 || opts.yes {
+        return true
+    }
+    let rendered = render_template(task.prompt, vars)
+    if opts.dry {
+        print(`  [dry prompt] {rendered}`)
+        return true
+    }
+    let script = `if read -r ans; then printf "%s" "$ans"; else exit 1; fi`
+    let res = os.run(`sh`, [`-c`, script])
+    if res.exit != 0 {
+        return false
+    }
+    let ans = text.lower(text.trim(res.stdout))
+    return ans == `y` || ans == `yes`
+}
+
+fn print_task_summary(doc: Taskfile, requested: text) {
+    let resolved = resolve_task_name(doc.tasks, requested)
+    if resolved == null {
+        print(msg_task_not_found(requested))
+        return
+    }
+    let task: TaskSpec = doc.tasks[resolved]
+    print(`task: {task.name}`)
+    if task.desc.len > 0 {
+        print(`desc: {task.desc}`)
+    }
+    if task.summary.len > 0 {
+        print(`summary:\n{task.summary}`)
+    }
+    if task.aliases.len > 0 {
+        print(`aliases: {text.join(task.aliases, `, `)}`)
+    }
+    if task.platforms.len > 0 {
+        print(`platforms: {text.join(task.platforms, `, `)}`)
+    }
+    if task.deps.len > 0 {
+        let dep_names = for d in task.deps { yield d.task }
+        print(`deps: {text.join(dep_names, `, `)}`)
+    }
+}
+
+fn format_prefixed_lines(prefix: text, body: text): text {
+    if body.len == 0 {
+        return ``
+    }
+    let lines = for line in body.lines {
+        yield `[{prefix}] {line}`
+    }
+    return text.join(lines, `\n`)
+}
+
+fn emit_cmd_output(task_name: text, stdout: text, stderr: text, mode: OutputMode) {
+    if mode == `prefixed` {
+        if stdout.len > 0 {
+            print(format_prefixed_lines(task_name, stdout))
+        }
+        if stderr.len > 0 {
+            print(format_prefixed_lines(task_name, stderr))
+        }
+        return
+    }
+    if stdout.len > 0 {
+        print(stdout)
+    }
+    if stderr.len > 0 {
+        print(stderr)
+    }
+}
+
+fn parse_interval_seconds(raw: text): int {
+    let trimmed = text.trim(raw)
+    if text.ends_with(trimmed, `ms`) {
+        return 1
+    }
+    let cleaned = text.ends_with(trimmed, `s`)? text.slice(trimmed, 0, trimmed.len - 1): trimmed
+    let secs = cleaned as int or 1
+    return secs > 0? secs: 1
+}
+
+fn compute_watch_fingerprint(doc: Taskfile, targets: text[], cli_vars: any, dir: text): text {
+    let tf_hash = hash_source_path(doc.source_file)
+    let hashes = for t in targets {
+        let resolved = resolve_task_name(doc.tasks, t)
+        if resolved != null {
+            let task: TaskSpec = doc.tasks[resolved]
+            let vars = resolve_task_vars(doc, task, cli_vars)
+            let eff_dir = task.dir.len > 0? render_template(task.dir, vars): dir
+            yield compute_sources_checksum(task.sources, vars, eff_dir)
+        } else {
+            yield ``
+        }
+    }
+    return crypto.sha256(json.format([tf_hash, ...hashes]))
+}

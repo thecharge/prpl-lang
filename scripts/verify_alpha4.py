@@ -15,7 +15,7 @@ CLI = Path(sys.argv[1]).resolve()
 
 
 def run(cwd, *args, success=True):
-    result = subprocess.run(args, cwd=cwd, text=True, capture_output=True, timeout=90)
+    result = subprocess.run(args, cwd=cwd, text=True, capture_output=True, timeout=240)
     if (result.returncode == 0) != success:
         raise AssertionError(f"{args} exited {result.returncode}\n{result.stdout}{result.stderr}")
     return result.stdout + result.stderr

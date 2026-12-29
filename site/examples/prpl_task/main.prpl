@@ -1,810 +1,106 @@
-// prpl-task runs the subset of Taskfile v3 used by the PRPL release.
+// prpl-task: Full Taskfile v3 runner with strict PRPL typing, hypergraph caching, OTel & live HTML dashboard.
 use `std/board`
-use `std/data`
-use `std/fs`
-use `std/map`
-use `std/meta`
 use `std/os`
 use `std/text`
 use `std/time`
 
-fn task_version(): text {
-    return meta.version()
+fn new_run_state(): record {
+    let ran_once: Board<text> = board.open()
+    let ran_changed: Board<text> = board.open()
+    let ui_board: Board<text> = board.open()
+    return {
+        ran_once: ran_once,
+        ran_changed: ran_changed,
+        ui_board: ui_board,
+        host: detect_host_platform(),
+        started_ns: time.monotonic_ns(),
+    }
 }
 
-fn is_rec(v: any): bool {
-    return v != null && v is record
-}
-
-fn is_list(v: any): bool {
-    return v != null && v is list
-}
-
-fn rec_get(r: any, k: text): any {
-    if !is_rec(r) {
-        return null
-    }
-    return r[k]
-}
-
-fn str_or(v: any, fallback: text): text {
-    if v == null {
-        return fallback
-    }
-    return `{v}`
-}
-
-fn bool_or(v: any, fallback: bool): bool {
-    if v == null {
-        return fallback
-    }
-    if v is bool {
-        return v
-    }
-    return `{v}` == `true`
-}
-
-fn any_keys(obj: any): text[] {
-    if obj == null {
-        return []
-    }
-    if obj is record {
-        return map.keys(obj)
-    }
-    return board.keys(obj)
-}
-
-fn any_get(obj: any, k: text): any {
-    if obj == null {
-        return null
-    }
-    if obj is record {
-        return obj[k]
-    }
-    return board.get(obj, k)
-}
-
-@allow_mutation(`apply template substitutions across keys`)
-fn render_template(input: text, vars: any): text {
-    if !text.contains(input, `\{\{`) {
-        return input
-    }
-    let mut out = input
-    for k in any_keys(vars) {
-        let val = str_or(any_get(vars, k), ``)
-        out = text.replace(out, `\{\{.{k}}}`, val)
-        out = text.replace(out, `\{\{ .{k} }}`, val)
-    }
-    return out
-}
-
-@span(`task.variable`)
-fn eval_var_value(raw: any, vars: any): text {
-    if is_rec(raw) {
-        let sh_cmd = rec_get(raw, `sh`)
-        if sh_cmd != null {
-            let rendered = render_template(`{sh_cmd}`, vars)
-            let res = os.run(`sh`, [`-c`, rendered])
-            return text.trim(res.stdout)
+fn check_targets_status(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: CliOptions, root: record): bool {
+    for t in targets {
+        let resolved = resolve_task_name(doc.tasks, t)
+        if resolved == null {
+            exit msg_task_not_found(t)
         }
-        let ref_key = rec_get(raw, `ref`)
-        if ref_key != null {
-            let cleaned = text.replace(`{ref_key}`, `.`, ``)
-            return str_or(any_get(vars, cleaned), ``)
-        }
-    }
-    return render_template(str_or(raw, ``), vars)
-}
-
-fn merge_vars(base: any, extra: any): Board<text> {
-    let merged: Board<text> = board.open()
-    for k in any_keys(base) {
-        board.put(merged, k, str_or(any_get(base, k), ``))
-    }
-    if is_rec(extra) {
-        for k in any_keys(extra) {
-            board.put(merged, k, eval_var_value(extra[k], base))
-        }
-    }
-    return merged
-}
-
-fn overlay_vars(base: any, overrides: any): Board<text> {
-    let merged: Board<text> = board.open()
-    for k in any_keys(base) {
-        board.put(merged, k, str_or(any_get(base, k), ``))
-    }
-    if overrides != null {
-        for k in any_keys(overrides) {
-            board.put(merged, k, str_or(any_get(overrides, k), ``))
-        }
-    }
-    return merged
-}
-
-fn resolve_task_vars(doc: record, task: record, cli_vars: any): Board<text> {
-    let with_doc = overlay_vars(merge_vars(cli_vars, rec_get(doc, `vars`)), cli_vars)
-    let with_task = merge_vars(with_doc, rec_get(task, `vars`))
-    return overlay_vars(with_task, cli_vars)
-}
-
-fn split_first_eq(entry: text): text[] {
-    let parts = text.split(entry, `=`)
-    if parts.len < 2 {
-        return []
-    }
-    let tail = for i in 1..parts.len {
-        yield parts[i]
-    }
-    return [parts[0], text.join(tail, `=`)]
-}
-
-fn load_dotenv_file(path: text, env_map: Board<text>) {
-    if !fs.is_file(path) {
-        return
-    }
-    let raw = read(path) as text or return
-    for line in raw.lines {
-        let trimmed = text.trim(line)
-        if trimmed.len > 0 && !text.starts_with(trimmed, `#`) && text.contains(trimmed, `=`) {
-            let kv = split_first_eq(trimmed)
-            if kv.len == 2 && text.trim(kv[0]).len > 0 {
-                board.put(env_map, text.trim(kv[0]), text.trim(kv[1]))
-            }
-        }
-    }
-}
-
-fn load_dotenv_list(files: any, vars: any, dir: text, env_map: Board<text>) {
-    if !is_list(files) {
-        return
-    }
-    for f in files {
-        let rendered = render_template(`{f}`, vars)
-        let path = resolve_source_path(rendered, dir)
-        load_dotenv_file(path, env_map)
-    }
-}
-
-fn build_task_env(doc: record, task: record, vars: any, dir: text): Board<text> {
-    let env_map: Board<text> = board.open()
-    load_dotenv_list(rec_get(doc, `dotenv`), vars, dir, env_map)
-    load_dotenv_list(rec_get(task, `dotenv`), vars, dir, env_map)
-    let env_root = rec_get(doc, `env`)
-    if is_rec(env_root) {
-        for k in any_keys(env_root) {
-            board.put(env_map, k, eval_var_value(env_root[k], vars))
-        }
-    }
-    let env_task = rec_get(task, `env`)
-    if is_rec(env_task) {
-        for k in any_keys(env_task) {
-            board.put(env_map, k, eval_var_value(env_task[k], vars))
-        }
-    }
-    return env_map
-}
-
-fn check_status_cmds(status_cmds: any, vars: record, parent: record): bool {
-    if !is_list(status_cmds) {
-        return false
-    }
-    for s in status_cmds {
-        let step = begin_step(parent, `status`)
-        let res = os.run(`sh`, [`-c`, render_template(`{s}`, vars)])
-        end_step(step, res.exit == 0? `PASS`: `FALSE`, res.exit)
-        if res.exit != 0 {
-            return false
-        }
-    }
-    return status_cmds.len > 0
-}
-
-fn check_preconditions(preconds: any, vars: record, parent: record): text {
-    if !is_list(preconds) {
-        return ``
-    }
-    for p in preconds {
-        let sh_cmd = is_rec(p)? str_or(rec_get(p, `sh`), ``): `{p}`
-        let msg = is_rec(p)? str_or(rec_get(p, `msg`), msg_precondition_failed()): msg_precondition_failed()
-        let step = begin_step(parent, `precondition`)
-        let res = os.run(`sh`, [`-c`, render_template(sh_cmd, vars)])
-        end_step(step, res.exit == 0? `PASS`: `FALSE`, res.exit)
-        if res.exit != 0 {
-            return render_template(msg, vars)
-        }
-    }
-    return ``
-}
-
-fn shell_literal(value: text): text {
-    let escaped = text.replace(value, `'`, `'"'"'`)
-    return `'{escaped}'`
-}
-
-fn build_shell_cmd(cmd: text, dir: text, env_map: Board<text>): text {
-    let exports = for k in board.keys(env_map) {
-        let value = board.get(env_map, k) or ``
-        let assignment = shell_literal(`{k}={value}`)
-        yield `export {assignment}`
-    }
-    let prefix = exports.len > 0? `{text.join(exports, `; `)}; `: ``
-    if dir.len > 0 {
-        return `{prefix}cd {shell_literal(dir)} && {cmd}`
-    }
-    return `{prefix}{cmd}`
-}
-
-fn has_alias(spec: any, requested: text): bool {
-    let aliases = rec_get(spec, `aliases`)
-    if !is_list(aliases) {
-        return false
-    }
-    for a in aliases {
-        if `{a}` == requested {
-            return true
-        }
-    }
-    return false
-}
-
-fn resolve_task_name(tasks: record, requested: text): text? {
-    if rec_get(tasks, requested) != null {
-        return requested
-    }
-    for k in any_keys(tasks) {
-        if has_alias(tasks[k], requested) {
-            return k
-        }
-    }
-    return null
-}
-
-@allow_mutation(`preserve the first failure while running every cleanup command`)
-@span(`task.cleanup`)
-fn run_defers(defers: text[], dir: text, env_map: Board<text>, dry: bool, silent: bool, parent: record): int {
-    let mut failure = 0
-    for idx in 0..defers.len {
-        let cmd = defers[defers.len - 1 - idx]
-        let step = begin_step(parent, `cleanup.{idx + 1}`)
-        if dry {
-            print(`  [dry defer] {cmd}`)
-            end_step(step, `DRY`, 0)
-        } else {
-            if !silent {
-                print(`  [defer] {cmd}`)
-            }
-            let res = os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
-            end_step(step, res.exit == 0? `PASS`: `FAIL`, res.exit)
-            if failure == 0 && res.exit != 0 {
-                failure = res.exit
-            }
-        }
-    }
-    return failure
-}
-
-fn exec_single_cmd(cmd_str: text, dir: text, env_map: Board<text>, dry: bool, silent: bool): record {
-    if dry {
-        print(`  [dry] {cmd_str}`)
-        return { exit: 0, stdout: `` }
-    }
-    if !silent {
-        print(`  $ {cmd_str}`)
-    }
-    let result = os.run(`sh`, [`-c`, build_shell_cmd(cmd_str, dir, env_map)])
-    if result.stdout != null && result.stdout.len > 0 {
-        print(result.stdout)
-    }
-    if result.stderr != null && result.stderr.len > 0 {
-        print(result.stderr)
-    }
-    return result
-}
-
-fn deps_all_plain(deps: any): bool {
-    if !is_list(deps) {
-        return false
-    }
-    for d in deps {
-        if is_rec(d) {
+        let task: TaskSpec = doc.tasks[resolved]
+        let vars = resolve_task_vars(doc, task, cli_vars)
+        let dir = task.dir.len > 0? render_template(task.dir, vars): opts.dir
+        let env_map = build_task_env(doc, task, vars, dir)
+        let tf_path = task.source_file.len > 0? task.source_file: opts.taskfile
+        let sum = with_products(task_checksum(doc, task, vars, tf_path, task.method, dir, env_map), task, vars, dir)
+        let meta = build_task_meta(`tested`, sum, compute_verifier_digest(tf_path, task, vars, dir), compute_env_digest(env_map, compute_dotenv_digest(doc, task, vars, dir)), compute_toolchain_digest(), ``, collect_closure_inventory(task.sources, vars, dir))
+        let res = evaluate_task_cache({ name: resolved, task: task, method: task.method, vars: vars, dir: dir, sum: sum, meta: meta, force: opts.force, no_cache: opts.no_cache }, root)
+        if !res.up_to_date {
+            print(msg_status_not_up_to_date(resolved))
             return false
         }
     }
     return true
 }
 
-fn build_parallel_deps_cmd(deps: any, opts: record, parent: record): text {
-    let force_flag = opts.force? ` -f`: ``
-    let silent_flag = opts.silent? ` -y`: ``
-    let timeout_prefix = opts.time_limit > 0? `timeout -k 5 {opts.time_limit} `: ``
-    let lines = for d in deps {
-        yield `while [ "$(jobs -rp | wc -l)" -ge "$MAX_JOBS" ]; do wait -n || FAIL=1; done\n{timeout_prefix}{shell_literal(opts.self_bin)} {child_trace(parent)}-t {shell_literal(opts.taskfile)}{force_flag}{silent_flag} {shell_literal(`{d}`)} & PIDS="$PIDS $!"`
+fn run_targets_seq(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: CliOptions, state: record, report_path: text, root: record) {
+    for t in targets {
+        let res = execute_task(doc, t, cli_vars, opts, state, root)
+        print(`[{res.status}] {res.name} ({res.ms} ms)`)
+        if res.exit != 0 {
+            if res.out.len > 0 {
+                print(res.out)
+            }
+            finish_report_status(report_path, root, res.exit, res.status == `CANCELLED`? `CANCELLED`: `FAIL`)
+            exit msg_task_failed(res.name)
+        }
     }
-    let body = text.join(lines, `\n`)
-    return `MAX_JOBS="$\{PRPL_TASK_JOBS:-4}"; PIDS=""; FAIL=0\n{body}\nfor p in $PIDS; do wait "$p" || FAIL=1; done\nexit $FAIL`
 }
 
-fn run_task_deps_parallel(deps: any, opts: record, parent: record): record {
-    let parallel_command = build_parallel_deps_cmd(deps, opts, parent)
-    let pr = os.run(`bash`, [`-c`, parallel_command])
-    if pr.stdout != null && pr.stdout.len > 0 {
-        print(pr.stdout)
+fn run_targets_once(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: CliOptions, state: record, report_path: text, root: record) {
+    let t_start = time.monotonic_ns()
+    if opts.parallel && targets.len > 1 && !opts.dry && opts.self_bin.len > 0 {
+        let pr = run_parallel_wave(targets, opts, root)
+        if pr.exit != 0 {
+            finish_report_status(report_path, root, pr.exit, `FAIL`)
+            exit msg_task_failed(text.join(targets, `, `))
+        }
+    } else {
+        run_targets_seq(doc, targets, cli_vars, opts, state, report_path, root)
     }
-    if pr.stderr != null && pr.stderr.len > 0 {
-        print(pr.stderr)
+    let total_ms = div(time.monotonic_ns() - t_start, 1000000)
+    if !check_time_limit(total_ms, opts.time_limit) {
+        print(`SLA BREACH: {total_ms} ms > {opts.time_limit * 1000} ms`)
+        finish_report_status(report_path, root, 1, `CANCELLED`)
+        exit msg_sla_breached()
     }
-    return { exit: pr.exit, out: `` }
+    finish_report(report_path, root, 0)
+    if opts.time_limit > 0 {
+        print(`=== SLA OK: {total_ms} ms <= {opts.time_limit * 1000} ms ===`)
+    }
 }
 
-fn collect_reachable_deps(tasks: record, name: text, seen: Board<text>) {
-    let resolved = resolve_task_name(tasks, name)
-    if resolved == null || (board.get(seen, resolved) or ``) == `1` {
+fn watch_step_rec(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: CliOptions, root: record, rem: int, prev_fp: text) {
+    if rem <= 0 {
         return
     }
-    board.put(seen, resolved, `1`)
-    let task = tasks[resolved]
-    for edge in collect_dep_edges(rec_get(task, `deps`)) {
-        collect_reachable_deps(tasks, edge, seen)
+    let interval = parse_interval_seconds(doc.interval)
+    let _ = os.run(`sleep`, [`{interval}`])
+    let cur_fp = compute_watch_fingerprint(doc, targets, cli_vars, opts.dir)
+    if cur_fp != prev_fp {
+        let next_state = new_run_state()
+        run_targets_once(doc, targets, cli_vars, opts, next_state, ``, root)
     }
+    watch_step_rec(doc, targets, cli_vars, opts, root, rem - 1, cur_fp)
 }
 
-fn has_shared_dep(doc: record, deps: any): bool {
-    let tasks = rec_get(doc, `tasks`)
-    if !is_rec(tasks) || !is_list(deps) || deps.len < 2 {
-        return false
-    }
-    let all_seen: Board<text> = board.open()
-    for d in deps {
-        let dep_name = is_rec(d)? str_or(rec_get(d, `task`), ``): `{d}`
-        let branch: Board<text> = board.open()
-        collect_reachable_deps(tasks, dep_name, branch)
-        for k in board.keys(branch) {
-            if (board.get(all_seen, k) or ``) == `1` {
-                return true
-            }
-            board.put(all_seen, k, `1`)
-        }
-    }
-    return false
-}
-
-fn can_parallel_deps(doc: record, deps: any, opts: record): bool {
-    return deps.len > 1 && !opts.dry && opts.self_bin.len > 0 && deps_all_plain(deps) && !has_shared_dep(doc, deps)
-}
-
-@span(`task.dependencies`)
-fn run_task_deps(doc: record, deps: any, vars: any, opts: record, parent: record): record {
-    if !is_list(deps) || deps.len == 0 {
-        return { exit: 0, out: `` }
-    }
-    if can_parallel_deps(doc, deps, opts) {
-        return run_task_deps_parallel(deps, opts, parent)
-    }
-    let dep_results = for d in deps cap 16 {
-        let dependency_name = is_rec(d)? str_or(rec_get(d, `task`), ``): `{d}`
-        let dvars = is_rec(d)? merge_vars(vars, rec_get(d, `vars`)): vars
-        yield execute_task(doc, dependency_name, dvars, opts, parent)
-    }
-    for dr in dep_results {
-        print(`  [{dr.status}] {dr.name} ({dr.ms} ms)`)
-        if dr.exit != 0 {
-            return { exit: dr.exit, out: dr.out }
-        }
-    }
-    return { exit: 0, out: `` }
-}
-
-fn collect_task_defers(task: record, vars: record): text[] {
-    let defer_list = rec_get(task, `defer`)
-    if !is_list(defer_list) {
-        return []
-    }
-    return for df in defer_list {
-        let defer_command = is_rec(df)? str_or(rec_get(df, `cmd`), ``): `{df}`
-        yield render_template(defer_command, vars)
-    }
-}
-
-fn condition_passes(spec: any, vars: record, dir: text, env_map: Board<text>, parent: record): bool {
-    let guard = rec_get(spec, `if`)
-    if guard == null {
-        return true
-    }
-    let cmd = render_template(`{guard}`, vars)
-    let step = begin_step(parent, `condition`)
-    let result = os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
-    end_step(step, result.exit == 0? `PASS`: `FALSE`, result.exit)
-    return result.exit == 0
-}
-
-fn command_scope(parent: record, env_map: Board<text>): Board<text> {
-    if parent.folder.len == 0 {
-        return env_map
-    }
-    let scope: Board<text> = board.open()
-    for key in board.keys(env_map) {
-        board.put(scope, key, board.get(env_map, key) or ``)
-    }
-    board.put(scope, `PRPL_TASK_TRACE_DIR`, parent.folder)
-    board.put(scope, `PRPL_TASK_TRACE_ID`, parent.id)
-    board.put(scope, `PRPL_TASK_PARENT`, parent.span)
-    return scope
-}
-
-fn validate_cmd_item(c: any): text {
-    if !is_rec(c) {
-        return ``
-    }
-    let has_task = rec_get(c, `task`) != null
-    let has_cmd = rec_get(c, `cmd`) != null
-    if !has_task && !has_cmd {
-        let keys = text.join(sort(any_keys(c)), `, `)
-        return msg_unsupported_cmd_entry(keys)
-    }
-    return ``
-}
-
-@span(`task.command`)
-fn run_one_cmd_item(doc: record, c: any, vars: record, context: record, env_map: Board<text>, opts: record, parent: record): record {
-    let cmd_err = validate_cmd_item(c)
-    if cmd_err.len > 0 {
-        return { exit: 2, out: cmd_err }
-    }
-    if !condition_passes(c, vars, context.dir, env_map, parent) {
-        return { exit: 0, out: ``, result: `SKIP` }
-    }
-    if is_rec(c) && rec_get(c, `task`) != null {
-        let sub_name = str_or(rec_get(c, `task`), ``)
-        let sub_vars = merge_vars(vars, rec_get(c, `vars`))
-        let sr = execute_task(doc, sub_name, sub_vars, opts, parent)
-        print(`  [{sr.status}] {sr.name} ({sr.ms} ms)`)
-        return { exit: sr.exit, out: sr.out }
-    }
-    let raw_c = is_rec(c)? str_or(rec_get(c, `cmd`), ``): `{c}`
-    let scope = command_scope(parent, env_map)
-    let cr = exec_single_cmd(render_template(raw_c, vars), context.dir, scope, opts.dry, context.silent)
-    return { exit: cr.exit, out: `` }
-}
-
-@allow_mutation(`execute sequential command list with fail-fast`)
-fn run_task_cmds(doc: record, cmds: any, vars: record, context: record, env_map: Board<text>, opts: record, parent: record): record {
-    if !is_list(cmds) {
-        return { exit: 0, out: `` }
-    }
-    let mut exit_code = 0
-    let mut err_out = ``
-    for index in 0..cmds.len {
-        if exit_code == 0 {
-            let step = begin_step(parent, `command.{index + 1}`)
-            let r = run_one_cmd_item(doc, cmds[index], vars, context, env_map, opts, step)
-            let outcome = r.exit != 0? `FAIL`: opts.dry? `DRY`: str_or(rec_get(r, `result`), `PASS`)
-            end_step(step, outcome, r.exit)
-            if r.exit != 0 {
-                exit_code = r.exit
-                err_out = r.out
-            }
-        }
-    }
-    return { exit: exit_code, out: err_out }
-}
-
-fn empty_task_meta(evidence: text, reason: text): record {
-    return {
-        evidence: evidence,
-        closure_digest: ``,
-        verifier_digest: ``,
-        env_digest: ``,
-        toolchain_digest: ``,
-        cache_reason: reason,
-        closure_inventory: [],
-    }
-}
-
-fn build_task_meta(evidence: text, sum: text, verifier_digest: text, env_digest: text, toolchain_digest: text, reason: text, inventory: text[]): record {
-    return {
-        evidence: evidence,
-        closure_digest: sum,
-        verifier_digest: verifier_digest,
-        env_digest: env_digest,
-        toolchain_digest: toolchain_digest,
-        cache_reason: reason,
-        closure_inventory: inventory,
-    }
-}
-
-@span(`task.execute`)
-fn execute_task(doc: record, name: text, cli_vars: any, opts: record, parent: record): record {
-    let step = begin_step(parent, `task.{name}`)
-    let result = run_task(doc, name, cli_vars, opts, step)
-    end_task_step(step, result.status, result.exit, result.meta)
-    return result
-}
-
-fn task_dedup_key(resolved: text, vars: any): text {
-    return `{resolved}:{serialized_vars(vars)}`
-}
-
-fn run_task(doc: record, name: text, cli_vars: any, opts: record, parent: record): record {
-    let t0 = time.monotonic_ns()
-    let resolved = resolve_task_name(doc.tasks, name)
-    if resolved == null {
-        return { name: name, status: `FAIL`, exit: 2, ms: 0, out: msg_task_not_found(name), meta: empty_task_meta(`failed`, `not_found`) }
-    }
-    let task = doc.tasks[resolved]
-    let vars = resolve_task_vars(doc, task, cli_vars)
-    let dedup_key = task_dedup_key(resolved, vars)
-    if (board.get(opts.completed, dedup_key) or ``) == `1` {
-        return { name: resolved, status: `UP-TO-DATE`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: ``, meta: empty_task_meta(`tested`, `run_dedup_hit`) }
-    }
-    let method = str_or(rec_get(task, `method`), str_or(rec_get(doc, `method`), `checksum`))
-    let silent = opts.silent || bool_or(rec_get(task, `silent`), bool_or(rec_get(doc, `silent`), false))
-    let dir = render_template(str_or(rec_get(task, `dir`), opts.dir), vars)
-    let env_map = build_task_env(doc, task, vars, dir)
-    if !condition_passes(task, vars, dir, env_map, parent) {
-        return { name: resolved, status: `SKIP`, exit: 0, ms: div(time.monotonic_ns() - t0, 1000000), out: ``, meta: empty_task_meta(`unknown`, `condition_false`) }
-    }
-    let pre_err = check_preconditions(rec_get(task, `preconditions`), vars, parent)
-    if pre_err.len > 0 {
-        return { name: resolved, status: `FAIL`, exit: 1, ms: div(time.monotonic_ns() - t0, 1000000), out: pre_err, meta: empty_task_meta(`failed`, `precondition_failed`) }
-    }
-    let dep_r = run_task_deps(doc, rec_get(task, `deps`), vars, opts, parent)
-    if dep_r.exit != 0 {
-        return { name: resolved, status: `FAIL`, exit: dep_r.exit, ms: div(time.monotonic_ns() - t0, 1000000), out: dep_r.out, meta: empty_task_meta(`failed`, `dep_failed`) }
-    }
-    return run_task_body(doc, resolved, task, vars, env_map, { method: method, silent: silent, dir: dir, t0: t0, dedup_key: dedup_key, parent: parent }, opts)
-}
-
-fn finish_task_execution(doc: record, resolved: text, task: record, vars: any, env_map: Board<text>, ctx: record, opts: record): record {
-    let defers = collect_task_defers(task, vars)
-    let cmd_r = run_task_cmds(doc, rec_get(task, `cmds`), vars, { dir: ctx.dir, silent: ctx.silent }, env_map, opts, ctx.parent)
-    let cleanup = run_defers(defers, ctx.dir, env_map, opts.dry, ctx.silent, ctx.parent)
-    let dt = div(time.monotonic_ns() - ctx.t0, 1000000)
-    if cmd_r.exit != 0 {
-        let fail_status = cmd_r.exit == 124 || cmd_r.exit == 137 || cmd_r.exit == 143? `CANCELLED`: `FAIL`
-        let fail_meta = build_task_meta(`failed`, ctx.previous, ctx.verifier_digest, ctx.env_digest, ctx.toolchain_digest, ctx.cache_reason, ctx.inventory)
-        return { name: resolved, status: fail_status, exit: cmd_r.exit, ms: dt, out: cmd_r.out, meta: fail_meta }
-    }
-    if cleanup != 0 {
-        let clean_meta = build_task_meta(`failed`, ctx.previous, ctx.verifier_digest, ctx.env_digest, ctx.toolchain_digest, ctx.cache_reason, ctx.inventory)
-        return { name: resolved, status: `FAIL`, exit: cleanup, ms: dt, out: msg_cleanup_failed(), meta: clean_meta }
-    }
-    let state = {
-        name: resolved,
-        method: ctx.method,
-        dir: ctx.dir,
-        before: ctx.sum,
-        elapsed_ns: time.monotonic_ns() - ctx.t0,
-        verifier_digest: ctx.verifier_digest,
-        env_digest: ctx.env_digest,
-        toolchain_digest: ctx.toolchain_digest,
-        inventory: ctx.inventory,
-    }
-    persist_task_result(doc, opts, task, vars, env_map, state)
-    board.put(opts.completed, ctx.dedup_key, `1`)
-    let final_sum = with_products(ctx.sum, task, vars, ctx.dir)
-    let pass_meta = build_task_meta(opts.dry? `unknown`: `tested`, final_sum, ctx.verifier_digest, ctx.env_digest, ctx.toolchain_digest, ctx.cache_reason, ctx.inventory)
-    return { name: resolved, status: `PASS`, exit: 0, ms: dt, out: ``, meta: pass_meta }
-}
-
-fn run_task_body(doc: record, resolved: text, task: record, vars: any, env_map: Board<text>, ctx: record, opts: record): record {
-    let sum = task_checksum(doc, task, vars, opts.taskfile, ctx.method, ctx.dir, env_map)
-    let previous = with_products(sum, task, vars, ctx.dir)
-    let inventory = collect_closure_inventory(rec_get(task, `sources`), vars, ctx.dir)
-    let dotenv_digest = compute_dotenv_digest(doc, task, vars, ctx.dir)
-    let verifier_digest = compute_verifier_digest(opts.taskfile, task, vars, ctx.dir)
-    let env_digest = compute_env_digest(env_map, dotenv_digest)
-    let toolchain_digest = compute_toolchain_digest()
-    let expected_meta = build_task_meta(`tested`, previous, verifier_digest, env_digest, toolchain_digest, ``, inventory)
-    let cache_res = evaluate_task_cache({
-            name: resolved,
-            task: task,
-            method: ctx.method,
-            vars: vars,
-            dir: ctx.dir,
-            sum: previous,
-            meta: expected_meta,
-            force: opts.force,
-            no_cache: opts.no_cache,
-        }, ctx.parent)
-    if cache_res.up_to_date {
-        board.put(opts.completed, ctx.dedup_key, `1`)
-        let hit_meta = build_task_meta(`tested`, previous, verifier_digest, env_digest, toolchain_digest, cache_res.reason, inventory)
-        return { name: resolved, status: `UP-TO-DATE`, exit: 0, ms: div(time.monotonic_ns() - ctx.t0, 1000000), out: ``, meta: hit_meta }
-    }
-    let exec_ctx = {
-        method: ctx.method,
-        silent: ctx.silent,
-        dir: ctx.dir,
-        t0: ctx.t0,
-        dedup_key: ctx.dedup_key,
-        parent: ctx.parent,
-        sum: sum,
-        previous: previous,
-        verifier_digest: verifier_digest,
-        env_digest: env_digest,
-        toolchain_digest: toolchain_digest,
-        cache_reason: cache_res.reason,
-        inventory: inventory,
-    }
-    return finish_task_execution(doc, resolved, task, vars, env_map, exec_ctx, opts)
-}
-
-fn list_tasks(doc: record, show_all: bool) {
-    print(`task: Available tasks for this project:`)
-    for k in any_keys(doc.tasks) {
-        let t = doc.tasks[k]
-        let desc = str_or(rec_get(t, `desc`), ``)
-        let internal = bool_or(rec_get(t, `internal`), false)
-        if !internal && (show_all || desc.len > 0) {
-            print(`* {k}:       {desc}`)
-        }
-    }
-}
-
-fn check_time_limit(total_ms: int, limit_seconds: int): bool {
-    return limit_seconds <= 0 || total_ms <= limit_seconds * 1000
-}
-
-fn has_flag(args: text[], short_f: text, long_f: text): bool {
-    for a in args {
-        if a == short_f || a == long_f {
-            return true
-        }
-    }
-    return false
-}
-
-fn flag_value(args: text[], short_f: text, long_f: text, fallback: text): text {
-    for i in 0..args.len {
-        if (args[i] == short_f || args[i] == long_f) && i + 1 < args.len {
-            return args[i + 1]
-        }
-    }
-    return fallback
-}
-
-fn is_value_flag(a: text): bool {
-    return a == `-t` || a == `--taskfile` || a == `-d` || a == `--dir` || a == `--sla` || a == `--report` || a == `--span-dir` || a == `--trace-id` || a == `--parent-id`
-}
-
-fn parse_cli_targets(args: text[]): text[] {
-    return for i in 0..args.len {
-        let a = args[i]
-        let prev_val = i > 0 && is_value_flag(args[i - 1])
-        if !prev_val && !text.starts_with(a, `-`) && !text.contains(a, `=`) {
-            yield a
-        }
-    }
-}
-
-fn collect_dep_edges(deps: any): text[] {
-    if !is_list(deps) {
-        return []
-    }
-    return for d in deps {
-        let dep_name = is_rec(d)? str_or(rec_get(d, `task`), ``): `{d}`
-        if dep_name.len > 0 {
-            yield dep_name
-        }
-    }
-}
-
-fn collect_cmd_task_edges(cmds: any): text[] {
-    if !is_list(cmds) {
-        return []
-    }
-    return for c in cmds {
-        if is_rec(c) && rec_get(c, `task`) != null {
-            let sub = str_or(rec_get(c, `task`), ``)
-            if sub.len > 0 {
-                yield sub
-            }
-        }
-    }
-}
-
-fn find_in_path(path: text[], target: text): int {
-    for i in 0..path.len {
-        if path[i] == target {
-            return i
-        }
-    }
-    return -1
-}
-
-fn format_cycle_path(path: text[], start: int, repeated: text): text {
-    let segment = for i in start..path.len {
-        yield path[i]
-    }
-    return text.join([...segment, repeated], ` -> `)
-}
-
-fn detect_cycle_from(tasks: record, name: text, path: text[], done: Board<text>): text {
-    let resolved = resolve_task_name(tasks, name)
-    if resolved == null {
-        return ``
-    }
-    let idx = find_in_path(path, resolved)
-    if idx >= 0 {
-        return format_cycle_path(path, idx, resolved)
-    }
-    if (board.get(done, resolved) or ``) == `1` {
-        return ``
-    }
-    let task = tasks[resolved]
-    let next_path = [...path, resolved]
-    let edges = [...collect_dep_edges(rec_get(task, `deps`)), ...collect_cmd_task_edges(rec_get(task, `cmds`))]
-    for edge in edges {
-        let cycle = detect_cycle_from(tasks, edge, next_path, done)
-        if cycle.len > 0 {
-            return cycle
-        }
-    }
-    board.put(done, resolved, `1`)
-    return ``
-}
-
-fn validate_task_dag(doc: record, targets: text[]): text {
-    let tasks = rec_get(doc, `tasks`)
-    if !is_rec(tasks) {
-        return ``
-    }
-    let done: Board<text> = board.open()
-    for t in targets {
-        let cycle = detect_cycle_from(tasks, t, [], done)
-        if cycle.len > 0 {
-            return msg_task_cycle(cycle)
-        }
-    }
-    return ``
-}
-
-fn parse_cli_vars(args: text[]): Board<text> {
-    let vars: Board<text> = board.open()
-    for i in 0..args.len {
-        let a = args[i]
-        let prev_val = i > 0 && is_value_flag(args[i - 1])
-        if !prev_val && !text.starts_with(a, `-`) && text.contains(a, `=`) {
-            let kv = split_first_eq(a)
-            if kv.len == 2 && kv[0].len > 0 {
-                board.put(vars, kv[0], kv[1])
-            }
-        }
-    }
-    return vars
-}
-
-fn resolve_self_bin(): text {
-    let r = os.run(`sh`, [`-c`, `readlink -f /proc/$PPID/exe`])
-    return r.exit == 0? text.trim(r.stdout): ``
-}
-
-fn parse_cli(args: text[]): record {
-    let limit_text = flag_value(args, `--sla`, `--sla`, `0`)
-    let no_cache = (env(`PRPL_NO_CACHE`) or ``) == `1`
-    let completed: Board<text> = board.open()
-    return {
-        self_bin: resolve_self_bin(),
-        taskfile: flag_value(args, `-t`, `--taskfile`, `Taskfile.yml`),
-        dir: flag_value(args, `-d`, `--dir`, ``),
-        list: has_flag(args, `-l`, `--list`) || has_flag(args, `-a`, `--list-all`),
-        list_all: has_flag(args, `-a`, `--list-all`),
-        force: has_flag(args, `-f`, `--force`),
-        no_cache: no_cache,
-        dry: has_flag(args, `-n`, `--dry`) || has_flag(args, `--dry-run`, `--dry-run`),
-        silent: has_flag(args, `-y`, `--silent`),
-        show_ver: has_flag(args, `-V`, `--version`),
-        time_limit: limit_text as int or 0,
-        targets: parse_cli_targets(args),
-        cli_vars: parse_cli_vars(args),
-        completed: completed,
-    }
+fn run_watch_loop(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: CliOptions, report_path: text, root: record) {
+    let prev_fp = compute_watch_fingerprint(doc, targets, cli_vars, opts.dir)
+    let state0 = new_run_state()
+    run_targets_once(doc, targets, cli_vars, opts, state0, ``, root)
+    watch_step_rec(doc, targets, cli_vars, opts, root, opts.watch_max, prev_fp)
+    finish_report(report_path, root, 0)
 }
 
 test `Taskfile v3 YAML parsing, templating, and alias resolution` {
     let sample = `version: '3'\nvars:\n  NAME: world\ntasks:\n  greet:\n    desc: say hello\n    aliases: [hi]\n    cmds:\n      - echo "hi \{\{.NAME}}"\n`
-    let doc = data.parse(sample, `yaml`) or exit `yaml parse failed`
+    let doc = parse_taskfile_text(sample, `Taskfile.yml`) or exit `yaml parse failed`
     assert(doc.version == `3`, `parses version 3`)
     assert((resolve_task_name(doc.tasks, `hi`) or ``) == `greet`, `resolves task alias`)
     let v = merge_vars({}, doc.vars)
@@ -819,7 +115,7 @@ test `hard SLA check enforces 120 second ceiling` {
 
 test `CLI KEY=val overrides YAML defaults and splits only on first equals` {
     let sample = `version: '3'\nvars:\n  V: root_default\n  MSG: "val=\{\{.V}}"\ntasks:\n  show:\n    vars:\n      V: task_default\n    cmds:\n      - echo "\{\{.V}}"\n`
-    let doc = data.parse(sample, `yaml`) or exit `yaml parse failed`
+    let doc = parse_taskfile_text(sample, `Taskfile.yml`) or exit `yaml parse failed`
     let cli = parse_cli_vars([`show`, `V=a=b=c`])
     assert((board.get(cli, `V`) or ``) == `a=b=c`, `splits only on first =`)
     let resolved = resolve_task_vars(doc, doc.tasks.show, cli)
@@ -829,20 +125,21 @@ test `CLI KEY=val overrides YAML defaults and splits only on first equals` {
 
 test `DAG cycle prevalidation catches cycles and allows diamond DAGs` {
     let cyclic = `version: '3'\ntasks:\n  a:\n    deps: [b]\n    cmds: [echo a]\n  b:\n    deps: [a]\n    cmds: [echo b]\n`
-    let cdoc = data.parse(cyclic, `yaml`) or exit `yaml parse failed`
+    let cdoc = parse_taskfile_text(cyclic, `Taskfile.yml`) or exit `yaml parse failed`
     let cerr = validate_task_dag(cdoc, [`a`])
     assert(text.contains(cerr, `a -> b -> a`), `reports exact cycle path`)
     let diamond = `version: '3'\ntasks:\n  root:\n    deps: [left, right]\n  left:\n    deps: [leaf]\n  right:\n    deps: [leaf]\n  leaf:\n    cmds: [echo leaf]\n`
-    let ddoc = data.parse(diamond, `yaml`) or exit `yaml parse failed`
+    let ddoc = parse_taskfile_text(diamond, `Taskfile.yml`) or exit `yaml parse failed`
     assert(validate_task_dag(ddoc, [`root`]) == ``, `diamond DAG is valid`)
 }
 
 test `unsupported cmds map entries are rejected with diagnostic` {
-    let bad = validate_cmd_item({ defer: `echo cleanup` })
-    assert(text.contains(bad, `defer`), `names unsupported key`)
+    let bad = validate_cmd_item({ bogus_key: `echo cleanup` })
+    assert(text.contains(bad, `bogus_key`), `names unsupported key`)
     assert(text.contains(bad, `unsupported cmds entry`), `reports schema error`)
     assert(validate_cmd_item({ cmd: `echo ok` }) == ``, `cmd map allowed`)
     assert(validate_cmd_item({ task: `lint` }) == ``, `task map allowed`)
+    assert(validate_cmd_item({ defer: `echo cleanup` }) == ``, `defer map allowed`)
     assert(validate_cmd_item(`echo ok`) == ``, `plain string cmd allowed`)
 }
 
@@ -860,53 +157,48 @@ test `serialized_env sorts keys and detects env value changes` {
     assert(serialized_env(e1) != serialized_env(e3), `changing env value changes serialized env`)
 }
 
-fn run_targets(doc: record, targets: text[], opts: record, report_path: text, root: record) {
-    let t_start = time.monotonic_ns()
-    for t in targets {
-        let res = execute_task(doc, t, opts.cli_vars, opts, root)
-        print(`[{res.status}] {res.name} ({res.ms} ms)`)
-        if res.exit != 0 {
-            if res.out.len > 0 {
-                print(res.out)
-            }
-            finish_report_status(report_path, root, res.exit, res.status == `CANCELLED`? `CANCELLED`: `FAIL`)
-            exit msg_task_failed(res.name)
-        }
-    }
-    let total_ms = div(time.monotonic_ns() - t_start, 1000000)
-    if !check_time_limit(total_ms, opts.time_limit) {
-        print(`SLA BREACH: {total_ms} ms > {opts.time_limit * 1000} ms`)
-        finish_report_status(report_path, root, 1, `CANCELLED`)
-        exit msg_sla_breached()
-    }
-    finish_report(report_path, root, 0)
-    if opts.time_limit > 0 {
-        print(`=== SLA OK: {total_ms} ms <= {opts.time_limit * 1000} ms ===`)
-    }
-}
-
 export fn main(args: text[]) {
-    let opts = parse_cli(args)
-    if opts.show_ver {
+    let raw_opts = parse_cli(args)
+    if raw_opts.show_ver {
         print(`prpl-task {task_version()}`)
         return
     }
-    let raw = read(opts.taskfile) as text or exit msg_cannot_read_file(opts.taskfile)
-    let dup_err = find_duplicate_task(raw)
-    if dup_err.len > 0 {
-        exit dup_err
+    let opts: CliOptions = raw_opts.list || raw_opts.summary? raw_opts: { ...raw_opts, self_bin: resolve_self_bin() }
+    let loaded = load_taskfile_with_includes(opts.taskfile, [])
+    if loaded is TaskErr.Message(msg) {
+        exit msg
     }
-    let doc = data.parse(raw, `yaml`) or exit msg_invalid_yaml(opts.taskfile)
+    let doc: Taskfile = loaded
     if opts.list {
         list_tasks(doc, opts.list_all)
         return
     }
     let targets: text[] = opts.targets.len > 0? opts.targets: [`default`]
+    if opts.summary {
+        for t in targets {
+            print_task_summary(doc, t)
+        }
+        return
+    }
     let dag_err = validate_task_dag(doc, targets)
     if dag_err.len > 0 {
         exit dag_err
     }
+    let cli_vars = parse_cli_vars(args)
     let report_path = select_report(args, targets)
     let root = begin_step(start_report(report_path, args), `prpl-task`)
-    run_targets(doc, targets, opts, report_path, root)
+    if opts.status_only {
+        let ok = check_targets_status(doc, targets, cli_vars, opts, root)
+        finish_report(report_path, root, ok? 0: 1)
+        if !ok {
+            exit `status check failed`
+        }
+        return
+    }
+    if opts.watch {
+        run_watch_loop(doc, targets, cli_vars, opts, report_path, root)
+        return
+    }
+    let state = new_run_state()
+    run_targets_once(doc, targets, cli_vars, opts, state, report_path, root)
 }

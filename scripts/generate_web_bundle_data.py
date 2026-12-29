@@ -223,7 +223,7 @@ def build_projects() -> list[dict]:
             "default_file": "main.prpl",
             "default_level": 3,
             "files": {name: (ex_dir / "prpl_task" / name).read_text(encoding="utf-8")
-                      for name in ("main.prpl", "parser.prpl", "cache.prpl", "messages.prpl", "report.prpl", "pkg.toml", "Taskfile.yml")},
+                      for name in ("main.prpl", "types.prpl", "cli.prpl", "parser.prpl", "features.prpl", "runner.prpl", "cache.prpl", "messages.prpl", "report.prpl", "pkg.toml", "Taskfile.yml")},
         },
         {
             "id": "x_algorithm",

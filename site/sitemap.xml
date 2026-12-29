@@ -35,6 +35,7 @@
   <url><loc>https://prpl.sndv.xyz/guides/ffi-and-interop.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/gpu-and-embedded.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/http-services.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/hypergraph-architecture.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/incremental-native-builds.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/logging-and-observability.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/mcu-ch32v003.html</loc></url>
@@ -52,6 +53,7 @@
   <url><loc>https://prpl.sndv.xyz/guides/packages-and-deps.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/packaging-install.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/production-readiness.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/release-pipeline.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/security-regression-tests.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/stdlib-reference.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/targets-and-os.html</loc></url>

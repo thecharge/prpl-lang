@@ -73,9 +73,41 @@ fn msg_task_cycle(cycle: text): text {
 }
 
 fn msg_unsupported_cmd_entry(keys: text): text {
-    return `unsupported cmds entry with keys [{keys}]; expected 'cmd' or 'task' (use task-level 'defer:' for cleanup)`
+    return `unsupported cmds entry with keys [{keys}]; expected 'cmd', 'task', or 'defer'`
 }
 
 fn msg_duplicate_task(name: text): text {
     return `duplicate task name in Taskfile: '{name}'`
+}
+
+fn msg_invalid_run_policy(raw: text): text {
+    return `invalid run policy '{raw}': expected always, once, or when_changed`
+}
+
+fn msg_invalid_cache_method(raw: text): text {
+    return `invalid cache method '{raw}': expected hypergraph, checksum, timestamp, or none`
+}
+
+fn msg_invalid_output_mode(raw: text): text {
+    return `invalid output mode '{raw}': expected interleaved, group, or prefixed`
+}
+
+fn msg_invalid_for_spec(raw: text): text {
+    return `invalid for specification: {raw}`
+}
+
+fn msg_include_cycle(cycle: text): text {
+    return `taskfile include cycle detected: {cycle}`
+}
+
+fn msg_include_not_found(ns: text, path: text): text {
+    return `included Taskfile '{ns}' not found at {path}`
+}
+
+fn msg_prompt_declined(name: text): text {
+    return `task '{name}' prompt declined (pass --yes / -y to confirm)`
+}
+
+fn msg_status_not_up_to_date(name: text): text {
+    return `task '{name}' is not up to date`
 }

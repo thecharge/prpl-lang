@@ -22,10 +22,10 @@ Unchanged tasks with `sources:` and `method: checksum` skip execution via SHA-25
 
 | Area | Supported Keys and Flags |
 | :--- | :--- |
-| Root schema | `version: '3'`, `method` (`checksum`, `timestamp`, `none`), `silent`, `vars`, `env`, `dotenv`, `tasks` |
-| Task keys | `desc`, `aliases`, `dir`, `env`, `vars`, `preconditions`, `status`, `sources`, `generates`, `deps`, `cmds`, `defer` |
-| Templating | `{{.VAR}}` interpolation, dynamic `sh:` variables, `ref:` references, CLI `KEY=VALUE` overrides |
-| CLI flags | `-t/--taskfile`, `-d/--dir`, `-l/--list`, `-a/--list-all`, `-f/--force`, `-n/--dry`, `-y/--silent`, `-V/--version`, `--report FILE`, `--sla` |
+| Root schema | `version: '3'`, `method` (`hypergraph`, `checksum`, `timestamp`, `none`), `silent`, `output`, `run`, `includes`, `vars`, `env`, `dotenv`, `tasks` |
+| Task keys | `desc`, `summary`, `aliases`, `dir`, `env`, `vars`, `preconditions`, `status`, `sources`, `generates`, `deps`, `cmds`, `defer`, `for`, `run`, `platforms`, `prompt`, `ignore_error`, `interactive`, `internal` |
+| Templating | `{{.VAR}}` interpolation, `{{.ITEM}}` loop items, dynamic `sh:` variables, `ref:` references, CLI `KEY=VALUE` overrides |
+| CLI flags | `-t/--taskfile`, `-d/--dir`, `-l/--list`, `-a/--list-all`, `-f/--force`, `-n/--dry`, `-s/--silent`, `-y/--yes`, `-C/--concurrency`, `-p/--parallel`, `-x/--exit-code`, `-o/--output`, `-w/--watch`, `--summary`, `--status`, `-V/--version`, `--report FILE`, `--ui FILE`, `--sla` |
 
 ## 3. Read a task report
 

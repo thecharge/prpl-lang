@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>How the Hypergraph Release Pipeline Works — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/release-pipeline.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../" data-section="Guides">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
+<ul class="nav-list">
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
+<ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html" class="active" aria-current="page">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../demos.html">Interactive Demos</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
+<ul class="nav-list">
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>How the Hypergraph Release Pipeline Works</strong></div>
+<h1 id="how-the-hypergraph-release-pipeline-works">How the Hypergraph Release Pipeline Works</h1>
+<p>PRPL uses one root <code>VERSION</code> file, one SQLite hypergraph, and <code>prpl-task</code>.</p>
+<p>Together they plan, qualify, cache, and publish every release without repeating unchanged work.</p>
+<h2 id="1-end-to-end-release-flow">1. End-to-End Release Flow</h2>
+<figure class="guide-figure" data-diagram="cff104946a74b497e8b18c62a76588df2d2a31ecfc7e0f98b4d1054b098fc5e6">
+      <figcaption>How does the hypergraph skip unchanged gates while failing fast?</figcaption><div class="mermaid-wrap"><div class="mermaid">flowchart TD
+    V[&quot;Root VERSION file\n(scripts/sync_version.py)&quot;] --&gt; Plan[&quot;prpl graph release-plan\n(computes dirty vs cached gates)&quot;]
+    Plan --&gt; Pre[&quot;preflight\n(build prpl, graph index, graph gates, spell)&quot;]
+    Pre --&gt; Pkg[&quot;package\n(dual /dev/shm bit-for-bit build -&gt; dist/vTAG)&quot;]
+    Pkg --&gt; W1[&quot;verify-wave-1 (parallel, fail-fast)\nstandards | security | formal | docs-site | wasm-browser&quot;]
+    W1 --&gt; W2[&quot;verify-wave-2 (parallel, fail-fast)\nrust | runtime-c11 | conformance | gpu-mcu | coverage | mutations&quot;]
+    W2 --&gt; Site[&quot;site-verify + graph-status&quot;]
+    Site --&gt; Pub[&quot;scripts/release_pipeline.py\nGitHub Release + gh-pages + Zenodo&quot;]</div></div><details><summary>Check the source</summary>
+      <ul><li><code>crates/prpl-query/src/release_plan.rs</code></li><li><code>scripts/release_pipeline.py</code></li><li><code>Taskfile.yml</code></li></ul><p>Input revision SHA-256 <code>fa44c633650bc4183aff308b02c9e76be3e420dad2cc1b62b5ee7a26d48084e0</code></p></details></figure>
+<h2 id="2-single-source-of-truth-for-versions">2. Single Source of Truth for Versions</h2>
+<p>The repository version lives in one file: <code>VERSION</code> at the repo root.</p>
+<ul>
+<li>Run <code>python3 -B scripts/sync_version.py</code> after changing <code>VERSION</code> to update all 18 managed manifests, scripts, and metadata files.</li>
+<li><code>python3 -B scripts/sync_version.py --check</code> and <code>prpl graph gates</code> fail immediately if any managed file drifts from <code>VERSION</code>.</li>
+</ul>
+<h2 id="3-how-prpl-task-caching-invalidation-work">3. How <code>prpl-task</code> Caching &amp; Invalidation Work</h2>
+<p>Every gate in <code>Taskfile.yml</code> runs under <code>method: hypergraph</code>. Before executing a gate, <code>prpl-task</code> computes a composite digest from five inputs:</p>
+<ol>
+<li><strong>Hypergraph source closure:</strong> <code>prpl graph closure &lt;sources...&gt;</code> hashes every declared input file and directory.</li>
+<li><strong>Command scripts:</strong> Local scripts referenced in <code>cmds:</code> or <code>status:</code> (like <code>sh check.sh</code>) are hashed automatically. Shell redirect targets (<code>&gt; out.txt</code>) and <code>generates:</code> outputs are excluded.</li>
+<li><strong>Environment and <code>.env</code> files:</strong> All task <code>env:</code> values, <code>vars:</code>, and <code>dotenv:</code> files are hashed.</li>
+<li><strong>Toolchain binary:</strong> The active <code>prpl</code> binary SHA-256 is included so rebuilding the compiler invalidates stale gate receipts.</li>
+<li><strong>Declared outputs (<code>generates:</code>):</strong> Missing or modified outputs force a rebuild even when sources are unchanged.</li>
+</ol>
+<p>When a gate passes, <code>prpl-task</code> atomically writes a signed <code>EvidenceReceipt</code> to <code>.task/receipts/</code>. On the next run:</p>
+<ul>
+<li>Unchanged gates print <code>[UP-TO-DATE]</code> and finish in milliseconds.</li>
+<li>Editing only docs skips <code>package</code> (the dual release build) and all Rust/C11 gates.</li>
+<li>Passing <code>--cold</code> or <code>PRPL_NO_CACHE=1</code> ignores cached reads so every gate runs fresh. Each passing gate still writes a fresh receipt.</li>
+</ul>
+<h2 id="4-fail-fast-parallel-waves-live-dashboard">4. Fail-Fast Parallel Waves &amp; Live Dashboard</h2>
+<p><code>verify-wave-1</code> and <code>verify-wave-2</code> run independent gates in parallel up to <code>PRPL_TASK_JOBS</code> (default 4):</p>
+<ul>
+<li><strong>Fail-fast abort:</strong> If any parallel gate exits non-zero, <code>prpl-task</code> stops immediately. It sends <code>SIGTERM</code> to all remaining sibling gates in that wave.</li>
+<li><strong>Resume where you stopped:</strong> Any sibling gate that already finished before the failure keeps its receipt in <code>.task/receipts/</code>. After you fix the failing gate and re-run, already-passed gates report <code>[UP-TO-DATE]</code> and only the failed/affected gate runs.</li>
+<li><strong>Observability:</strong> Pass <code>--report trace.jsonl</code> to record OpenTelemetry JSONL spans. Pass <code>--ui dashboard.html</code> to view live task states, elapsed times, and logs in a browser.</li>
+</ul>
+<h2 id="5-bit-for-bit-reproducible-packaging-package">5. Bit-for-Bit Reproducible Packaging (<code>package</code>)</h2>
+<p><code>scripts/package_release.sh --verify dist/v&lt;VERSION&gt;</code> proves reproducibility before any artifact is shipped:</p>
+<ol>
+<li>Compiles two completely independent release binaries (<code>build1</code> and <code>build2</code>) concurrently in <code>/dev/shm</code> using the pre-built vendored Z3 static archive.</li>
+<li>Asserts that <code>build1/release/prpl</code> and <code>build2/release/prpl</code> have the exact same SHA-256 hash.</li>
+<li>Packages static musl <code>prpl-jq</code>, <code>prpl-grep</code>, and <code>prpl-task</code>, plus the Browser WASM IDE bundle. It also writes the CycloneDX 1.5 SBOM and 5-subject SLSA v1.0 provenance.</li>
+<li>Verifies installation and execution inside a clean offline Docker container with zero Rust, Python, or Z3 installed.</li>
+</ol>
+<h2 id="6-inspecting-qualifying-and-publishing">6. Inspecting, Qualifying, and Publishing</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Goal</th><th>Command</th></tr></thead><tbody><tr><td>See what is cached vs dirty</td><td><code>target/debug/prpl graph release-plan --json</code></td></tr><tr><td>Run incremental qualification</td><td><code>target/bin/prpl-task verify-all --sla 1200</code></td></tr><tr><td>Run cold (no-cache) qualification</td><td><code>PRPL_NO_CACHE=1 target/bin/prpl-task verify-all --sla 1200</code></td></tr><tr><td>Dry-run full publication plan</td><td><code>python3 -B scripts/release_pipeline.py --dry-run</code></td></tr><tr><td>Publish (cached gates)</td><td><code>python3 -B scripts/release_pipeline.py --publish --zenodo</code></td></tr><tr><td>Publish (cold re-verify)</td><td><code>python3 -B scripts/release_pipeline.py --cold --publish --zenodo</code></td></tr><tr><td>Direct override (commit/push/release)</td><td><code>python3 -B scripts/release_pipeline.py --direct --publish --zenodo</code></td></tr></tbody></table></div>
+<p><code>scripts/release_pipeline.py</code> verifies evidence receipts before publishing to GitHub Releases, <code>gh-pages</code> (<code>https://prpl.sndv.xyz/</code>), and Zenodo.</p>
+<p>It reads the Zenodo token from <code>ZENODO_TOKEN</code> or <code>--zenodo-token-file</code> without ever printing or committing credentials.</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/production-readiness.html"><span class="dir">← Previous</span><span class="title">Production Readiness: Resilient, Idempotent, and Continuous Services</span></a><a class="next" href="../guides/security-regression-tests.html"><span class="dir">Next →</span><span class="title">Security regression tests</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-end-to-end-release-flow">1. End-to-End Release Flow</a></li><li class="lvl2"><a href="#2-single-source-of-truth-for-versions">2. Single Source of Truth for Versions</a></li><li class="lvl2"><a href="#3-how-prpl-task-caching-invalidation-work">3. How prpl-task Caching &amp; Invalidation Work</a></li><li class="lvl2"><a href="#4-fail-fast-parallel-waves-live-dashboard">4. Fail-Fast Parallel Waves &amp; Live Dashboard</a></li><li class="lvl2"><a href="#5-bit-for-bit-reproducible-packaging-package">5. Bit-for-Bit Reproducible Packaging (package)</a></li><li class="lvl2"><a href="#6-inspecting-qualifying-and-publishing">6. Inspecting, Qualifying, and Publishing</a></li></ul></aside>
+  </div>
+  <script src="../assets/mermaid.min.js" defer></script>
+  <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
+</body>
+</html>

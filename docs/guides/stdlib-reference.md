@@ -1225,6 +1225,7 @@ This table lists registered members and backend target compatibility for every s
 | `std/iso` | | | | | | | | `url_info`, `ip_info`, `semver_info`, `semver_compare`, `email`, `e164`, `country_code`, `currency`, `countries`, `country`, `currencies`, `currency_info` |
 | `std/iso` | | | | | | | | `country_currencies`, `iban`, `uuid`, `uuid_v7`, `uuid_v4`, `url`, `ip_addr`, `semver` |
 | `std/map` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `set`, `get`, `has`, `remove`, `keys`, `values`, `len`, `merge` |
+| `std/graph` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `add_node`, `add_edge`, `neighbors`, `affected`, `pack`, `len` |
 | `std/set` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `from_list`, `add`, `remove`, `has`, `len`, `union`, `intersection`, `difference` |
 | `std/buf` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `push`, `extend`, `len`, `is_empty`, `freeze`, `text_new`, `text_push`, `text_finish` |
 | `std/bytes` | None | Yes | Yes | Yes | Yes | - | Yes | `from_text`, `to_text`, `to_hex`, `from_hex`, `len`, `slice`, `concat`, `eq`, `crc32`, `char_code`, `from_char_code` |

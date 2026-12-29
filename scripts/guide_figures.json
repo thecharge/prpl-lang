@@ -5,7 +5,7 @@
     "sources": {
       "benchmarks/grep_rg/prpl_grep.prpl": "3f3cca9f41f52b85db5eeab2b43a2ae9505df77432cf28c612eea47cd2f95ec8",
       "examples/prpl_jq/main.prpl": "e250e38967e4286a3784b29b66ec6cd417530efec83e8845ecd05701e0d3cab1",
-      "examples/prpl_task/main.prpl": "de11bdacf0f7497f3c2a4767e6777d4a3001c83fc3c5e4dbde2d6ae43ee81345",
+      "examples/prpl_task/main.prpl": "77e98dbc63c38e812e161b11d53f99696e8a371f59d0d9178f56c2bbdb30fdab",
       "scripts/pack_cli_archive.sh": "f1e04865346cb3aa0ed7a0b4b33fbc98de34d0c30228964312883ae81ee91814",
       "scripts/package_release.sh": "8c6ed18859c5705a9cdad226d39c10eb0f8a423e663bf6c28529d07929fd309e"
     }
@@ -34,6 +34,15 @@
       "web/test_search_form.mjs": "5abb3247ba4ea48d2ad315f76608e0b9fa1891b30c9f7aea609911e3ce852b38"
     }
   },
+  "hypergraph-architecture": {
+    "diagram": "270932eefdc40920c7a9b15b4cd286c07d2da50cebc188123bbb9cfabc5eb02a",
+    "question": "How do SQLite, Packed CSR, and delta overlays stay in sync?",
+    "sources": {
+      "crates/prpl-query/src/evidence.rs": "6d4c2d29cc43cbe0c92c131f1cde2deda5973d92dc897213920067effa4fc061",
+      "crates/prpl-query/src/packed_csr.rs": "b27a8198d30f55b9bb17f2555814c5a293bbbf92ba16cb7e2fc858c294c1cc2a",
+      "crates/prpl-query/src/red_green.rs": "3da9faa7d8ade5b9e9b8ebdd1cef29ed087d9610d9518dc38ca981749b9d68c8"
+    }
+  },
   "packages-and-deps": {
     "diagram": "91dc1e0065ccf34f134e7514247f761a0d1aa99af1300c611458251f37c4ae80",
     "question": "Which file records the resolved versions?",
@@ -49,6 +58,15 @@
     "sources": {
       "scripts/install.sh": "16524812d4be95653ae7ff1d5276f9efce395c224141b336d054870450a85f77",
       "scripts/verify_linux_archive.sh": "7b050c135bd6ced46c6aebc2a0cbc6db8d58935c5002124f856f6c78d8a32e04"
+    }
+  },
+  "release-pipeline": {
+    "diagram": "cff104946a74b497e8b18c62a76588df2d2a31ecfc7e0f98b4d1054b098fc5e6",
+    "question": "How does the hypergraph skip unchanged gates while failing fast?",
+    "sources": {
+      "Taskfile.yml": "6226d570d3076f94a0cd3fd5924cd5d6e046a0d13a80ce226661363080b75ab3",
+      "crates/prpl-query/src/release_plan.rs": "41a2e61e74347caf4e177a913041521a7803200f1cf438d4a8049552e6f6b04d",
+      "scripts/release_pipeline.py": "f9d42ae03861627b8cc9ce8fe2d785988151ee3239d073e73a68da5e01ec0bb8"
     }
   },
   "stdlib-reference": {

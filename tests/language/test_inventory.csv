@@ -1,4 +1,5 @@
 source,template,case,tier,runs,expected
+crates/prpl-config/templates/readme/agent-verify.prpl,clamp keeps negative inputs at zero,clamp keeps negative inputs at zero,Unit,1,pass
 crates/prpl-config/templates/starter/main_test.prpl,greet returns greeting,greet returns greeting,Unit,1,pass
 docs/books_doc_test.prpl,Hello World and First Function,Hello World and First Function,Unit,1,pass
 docs/books_doc_test.prpl,"Bindings, Functions, and Checked Math","Bindings, Functions, and Checked Math",Unit,1,pass
@@ -25,8 +26,21 @@ docs/books_doc_test.prpl,GPU SAXPY Compute Kernel,GPU SAXPY Compute Kernel,Unit,
 docs/books_doc_test.prpl,Embedded PWM Ramp in Bounded Arena,Embedded PWM Ramp in Bounded Arena,Unit,1,pass
 docs/books_doc_test.prpl,Distributed Stage with Bounded Fallback,Distributed Stage with Bounded Fallback,Unit,1,pass
 docs/books_doc_test.prpl,Native Parallel Radix Sort and Eytzinger Search,Native Parallel Radix Sort and Eytzinger Search,Unit,1,pass
+examples/hypergraph_flow/main_test.prpl,hypergraph construction and csr packing,hypergraph construction and csr packing,Unit,1,pass
+examples/hypergraph_flow/main_test.prpl,hypergraph neighbors and transitive impact,hypergraph neighbors and transitive impact,Unit,1,pass
+examples/hypergraph_flow/main_test.prpl,hypergraph mem limit loop stability,hypergraph mem limit loop stability,Unit,1,pass
 examples/prpl_task/main.prpl,"Taskfile v3 YAML parsing, templating, and alias resolution","Taskfile v3 YAML parsing, templating, and alias resolution",Unit,1,pass
 examples/prpl_task/main.prpl,hard SLA check enforces 120 second ceiling,hard SLA check enforces 120 second ceiling,Unit,1,pass
+examples/prpl_task/main.prpl,CLI KEY=val overrides YAML defaults and splits only on first equals,CLI KEY=val overrides YAML defaults and splits only on first equals,Unit,1,pass
+examples/prpl_task/main.prpl,DAG cycle prevalidation catches cycles and allows diamond DAGs,DAG cycle prevalidation catches cycles and allows diamond DAGs,Unit,1,pass
+examples/prpl_task/main.prpl,unsupported cmds map entries are rejected with diagnostic,unsupported cmds map entries are rejected with diagnostic,Unit,1,pass
+examples/prpl_task/main.prpl,serialized_env sorts keys and detects env value changes,serialized_env sorts keys and detects env value changes,Unit,1,pass
+examples/prpl_task/parity_test.prpl,"typed union types validate VarBinding, ForSpec, CmdStep, RunPolicy, and CacheMethod","typed union types validate VarBinding, ForSpec, CmdStep, RunPolicy, and CacheMethod",Unit,1,pass
+examples/prpl_task/parity_test.prpl,"Taskfile v3 decoder parses includes, preconditions, for, defer, platforms, prompt, and ignore_error","Taskfile v3 decoder parses includes, preconditions, for, defer, platforms, prompt, and ignore_error",Unit,1,pass
+examples/prpl_task/parity_test.prpl,"platform filter matches OS, arch, and OS/arch combinations","platform filter matches OS, arch, and OS/arch combinations",Unit,1,pass
+examples/prpl_task/parity_test.prpl,"for-loop expansion handles lists, delimited vars, and sources","for-loop expansion handles lists, delimited vars, and sources",Unit,1,pass
+examples/prpl_task/parity_test.prpl,CLI flag parser decodes Go Task v3 flags into typed CliOptions,CLI flag parser decodes Go Task v3 flags into typed CliOptions,Unit,1,pass
+examples/prpl_task/parity_test.prpl,"live HTML dashboard renders status badges, logs, and OTel timeline with escaping","live HTML dashboard renders status badges, logs, and OTel timeline with escaping",Unit,1,pass
 docs/readme_doc_test.prpl,compiled native functions,compiled native functions,Unit,1,pass
 docs/readme_doc_test.prpl,native csv validation matches oracle,native csv validation matches oracle,Integration,1,pass
 examples/account_types/main.prpl,import applies defaults and validates both contact variants,import applies defaults and validates both contact variants,Unit,1,pass

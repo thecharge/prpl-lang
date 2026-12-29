@@ -1,5 +1,8 @@
-// YAML task definition validation and duplicate task name detection for prpl-task (5.3).
+// YAML task definition decoding, duplicate task detection, and cycle-safe includes for prpl-task.
 use `std/board`
+use `std/data`
+use `std/fs`
+use `std/map`
 use `std/text`
 
 fn count_leading_spaces(line: text, trimmed: text): int {
@@ -84,4 +87,562 @@ fn find_duplicate_task(raw: text): text {
         }
     }
     return board.get(state, `dup`) or ``
+}
+
+fn to_text_list(v: any): text[] {
+    if !is_list(v) {
+        return []
+    }
+    return for item in v {
+        yield `{item}`
+    }
+}
+
+fn rec_or_empty(v: any): record {
+    return is_rec(v)? v: map.new()
+}
+
+fn decode_var_binding(raw: any): VarBinding {
+    if is_rec(raw) {
+        let sh_val = rec_get(raw, `sh`)
+        if sh_val != null {
+            let dyn: DynamicShVar = { sh_cmd: `{sh_val}` }
+            return dyn
+        }
+        let ref_val = rec_get(raw, `ref`)
+        if ref_val != null {
+            let rf: RefVar = { ref_key: `{ref_val}` }
+            return rf
+        }
+    }
+    let st: StaticVar = { static_val: str_or(raw, ``) }
+    return st
+}
+
+fn decode_for_record(raw: record): ForSpec or TaskErr {
+    let as_var = str_or(rec_get(raw, `as`), ``)
+    let var_name = rec_get(raw, `var`)
+    if var_name != null {
+        let fv: ForVar = { for_var: `{var_name}`, split: str_or(rec_get(raw, `split`), ``), as_var: as_var }
+        return ForSpec.Var(fv)
+    }
+    let src_field = rec_get(raw, `sources`)
+    if src_field != null {
+        let fs: ForSources = { for_source_kind: `sources`, as_var: as_var }
+        return ForSpec.Sources(fs)
+    }
+    return TaskErr.Message(msg_invalid_for_spec(`{raw}`))
+}
+
+fn decode_for_spec(raw: any): ForSpec or TaskErr {
+    if is_list(raw) {
+        let fl: ForList = { for_items: to_text_list(raw), as_var: `` }
+        return ForSpec.List(fl)
+    }
+    if raw is text {
+        if raw == `sources` || raw == `generates` {
+            let fs: ForSources = { for_source_kind: raw, as_var: `` }
+            return ForSpec.Sources(fs)
+        }
+        let fv: ForVar = { for_var: raw, split: ``, as_var: `` }
+        return ForSpec.Var(fv)
+    }
+    if is_rec(raw) {
+        return decode_for_record(raw)
+    }
+    return TaskErr.Message(msg_invalid_for_spec(`{raw}`))
+}
+
+fn decode_defer_value(d: any, silent_outer: bool): DeferCmd {
+    if is_rec(d) {
+        let df: DeferCmd = {
+            defer_cmd: str_or(rec_get(d, `cmd`), ``),
+            defer_task: str_or(rec_get(d, `task`), ``),
+            defer_vars: rec_or_empty(rec_get(d, `vars`)),
+            silent: bool_or(rec_get(d, `silent`), silent_outer),
+        }
+        return df
+    }
+    let df: DeferCmd = { defer_cmd: `{d}`, defer_task: ``, defer_vars: map.new(), silent: silent_outer }
+    return df
+}
+
+fn decode_for_cmd_step(c: record): CmdStep or TaskErr {
+    let spec_res = decode_for_spec(rec_get(c, `for`))
+    if spec_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    let spec: ForSpec = spec_res
+    let body_cmd = str_or(rec_get(c, `cmd`), ``)
+    let body_task = str_or(rec_get(c, `task`), ``)
+    if body_cmd.len == 0 && body_task.len == 0 {
+        let keys = text.join(sort(any_keys(c)), `, `)
+        return TaskErr.Message(msg_unsupported_cmd_entry(keys))
+    }
+    let loop_step: CmdForLoop = {
+        loop_for: spec,
+        loop_cmd: body_cmd,
+        loop_task: body_task,
+        loop_vars: rec_or_empty(rec_get(c, `vars`)),
+        guard: str_or(rec_get(c, `if`), ``),
+        ignore_error: bool_or(rec_get(c, `ignore_error`), false),
+        silent: bool_or(rec_get(c, `silent`), false),
+        platforms: to_text_list(rec_get(c, `platforms`)),
+    }
+    return CmdStep.ForLoop(loop_step)
+}
+
+fn decode_cmd_step(c: any): CmdStep or TaskErr {
+    if !is_rec(c) {
+        let sc: ShellCmd = { sh_cmd: `{c}`, guard: ``, ignore_error: false, silent: false, platforms: [] }
+        return CmdStep.Shell(sc)
+    }
+    if rec_get(c, `defer`) != null {
+        return CmdStep.Defer(decode_defer_value(rec_get(c, `defer`), bool_or(rec_get(c, `silent`), false)))
+    }
+    if rec_get(c, `for`) != null {
+        return decode_for_cmd_step(c)
+    }
+    if rec_get(c, `task`) != null {
+        let tc: TaskCallCmd = {
+            call_task: str_or(rec_get(c, `task`), ``),
+            call_vars: rec_or_empty(rec_get(c, `vars`)),
+            guard: str_or(rec_get(c, `if`), ``),
+            ignore_error: bool_or(rec_get(c, `ignore_error`), false),
+            silent: bool_or(rec_get(c, `silent`), false),
+            platforms: to_text_list(rec_get(c, `platforms`)),
+        }
+        return CmdStep.TaskCall(tc)
+    }
+    if rec_get(c, `cmd`) != null {
+        let sc: ShellCmd = {
+            sh_cmd: str_or(rec_get(c, `cmd`), ``),
+            guard: str_or(rec_get(c, `if`), ``),
+            ignore_error: bool_or(rec_get(c, `ignore_error`), false),
+            silent: bool_or(rec_get(c, `silent`), false),
+            platforms: to_text_list(rec_get(c, `platforms`)),
+        }
+        return CmdStep.Shell(sc)
+    }
+    let keys = text.join(sort(any_keys(c)), `, `)
+    return TaskErr.Message(msg_unsupported_cmd_entry(keys))
+}
+
+fn decode_cmd_list(raw_cmds: any): CmdStep[] or TaskErr {
+    if !is_list(raw_cmds) {
+        return []
+    }
+    for c in raw_cmds {
+        let check = decode_cmd_step(c)
+        if check is TaskErr.Message(msg) {
+            return TaskErr.Message(msg)
+        }
+    }
+    return for c in raw_cmds {
+        let step = decode_cmd_step(c) or return
+        yield step
+    }
+}
+
+fn decode_dep_spec(d: any): DepSpec or TaskErr {
+    if !is_rec(d) {
+        let ds: DepSpec = { task: `{d}`, vars: map.new(), silent: false }
+        return ds
+    }
+    let raw_for = rec_get(d, `for`)
+    if raw_for != null {
+        let spec_res = decode_for_spec(raw_for)
+        if spec_res is TaskErr.Message(msg) {
+            return TaskErr.Message(msg)
+        }
+        let spec: ForSpec = spec_res
+        let ds: DepSpec = {
+            task: str_or(rec_get(d, `task`), ``),
+            vars: rec_or_empty(rec_get(d, `vars`)),
+            for_spec: spec,
+            silent: bool_or(rec_get(d, `silent`), false),
+        }
+        return ds
+    }
+    let ds: DepSpec = {
+        task: str_or(rec_get(d, `task`), ``),
+        vars: rec_or_empty(rec_get(d, `vars`)),
+        silent: bool_or(rec_get(d, `silent`), false),
+    }
+    return ds
+}
+
+fn decode_dep_list(raw_deps: any): DepSpec[] or TaskErr {
+    if !is_list(raw_deps) {
+        return []
+    }
+    for d in raw_deps {
+        let check = decode_dep_spec(d)
+        if check is TaskErr.Message(msg) {
+            return TaskErr.Message(msg)
+        }
+    }
+    return for d in raw_deps {
+        let dep = decode_dep_spec(d) or return
+        yield dep
+    }
+}
+
+fn decode_preconditions(raw_pre: any): Precondition[] {
+    if !is_list(raw_pre) {
+        return []
+    }
+    return for p in raw_pre {
+        let sh_cmd = is_rec(p)? str_or(rec_get(p, `sh`), ``): `{p}`
+        let msg = is_rec(p)? str_or(rec_get(p, `msg`), msg_precondition_failed()): msg_precondition_failed()
+        let item: Precondition = { sh: sh_cmd, msg: msg }
+        yield item
+    }
+}
+
+fn decode_task_defers(raw_defers: any): DeferCmd[] {
+    if !is_list(raw_defers) {
+        return []
+    }
+    return for df in raw_defers {
+        yield decode_defer_value(df, false)
+    }
+}
+
+fn decode_include_specs(raw_inc: any): IncludeSpec[] {
+    if !is_rec(raw_inc) {
+        return []
+    }
+    return for ns in any_keys(raw_inc) {
+        let v = raw_inc[ns]
+        if is_rec(v) {
+            let inc: IncludeSpec = {
+                ns: ns,
+                taskfile: str_or(rec_get(v, `taskfile`), ``),
+                dir: str_or(rec_get(v, `dir`), ``),
+                optional: bool_or(rec_get(v, `optional`), false),
+                internal: bool_or(rec_get(v, `internal`), false),
+                flatten: bool_or(rec_get(v, `flatten`), false),
+                vars: rec_or_empty(rec_get(v, `vars`)),
+            }
+            yield inc
+        } else {
+            let inc: IncludeSpec = {
+                ns: ns,
+                taskfile: `{v}`,
+                dir: ``,
+                optional: false,
+                internal: false,
+                flatten: false,
+                vars: map.new(),
+            }
+            yield inc
+        }
+    }
+}
+
+fn decode_task_validated(name: text, t: record, defaults: record, method: CacheMethod, run_pol: RunPolicy): TaskSpec or TaskErr {
+    let cmds_res = decode_cmd_list(rec_get(t, `cmds`))
+    if cmds_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    let deps_res = decode_dep_list(rec_get(t, `deps`))
+    if deps_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    let cmds: CmdStep[] = cmds_res
+    let deps: DepSpec[] = deps_res
+    let spec: TaskSpec = {
+        name: name,
+        desc: str_or(rec_get(t, `desc`), ``),
+        summary: str_or(rec_get(t, `summary`), ``),
+        aliases: to_text_list(rec_get(t, `aliases`)),
+        dir: str_or(rec_get(t, `dir`), ``),
+        method: method,
+        run: run_pol,
+        run_explicit: rec_get(t, `run`) != null,
+        silent: bool_or(rec_get(t, `silent`), defaults.silent),
+        internal: bool_or(rec_get(t, `internal`), false),
+        ignore_error: bool_or(rec_get(t, `ignore_error`), false),
+        interactive: bool_or(rec_get(t, `interactive`), false),
+        prompt: str_or(rec_get(t, `prompt`), ``),
+        guard: str_or(rec_get(t, `if`), ``),
+        platforms: to_text_list(rec_get(t, `platforms`)),
+        vars: rec_or_empty(rec_get(t, `vars`)),
+        env: rec_or_empty(rec_get(t, `env`)),
+        dotenv: to_text_list(rec_get(t, `dotenv`)),
+        sources: to_text_list(rec_get(t, `sources`)),
+        generates: to_text_list(rec_get(t, `generates`)),
+        status: to_text_list(rec_get(t, `status`)),
+        preconditions: decode_preconditions(rec_get(t, `preconditions`)),
+        deps: deps,
+        cmds: cmds,
+        defers: decode_task_defers(rec_get(t, `defer`)),
+        source_file: defaults.source_file,
+    }
+    return spec
+}
+
+fn decode_task_spec(name: text, raw: any, defaults: record): TaskSpec or TaskErr {
+    let t = is_rec(raw)? raw: map.new()
+    let m_res = validate_cache_method(str_or(rec_get(t, `method`), defaults.method))
+    if m_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    let r_res = validate_run_policy(str_or(rec_get(t, `run`), defaults.run))
+    if r_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    return decode_task_validated(name, t, defaults, m_res, r_res)
+}
+
+fn build_tasks_map_rec(raw_tasks: record, keys: text[], idx: int, acc: record, defaults: record): record or TaskErr {
+    if idx >= keys.len {
+        return acc
+    }
+    let k = keys[idx]
+    let spec_res = decode_task_spec(k, raw_tasks[k], defaults)
+    if spec_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    return build_tasks_map_rec(raw_tasks, keys, idx + 1, map.set(acc, k, spec_res), defaults)
+}
+
+fn decode_tasks_map(raw_tasks: any, defaults: record): record or TaskErr {
+    if !is_rec(raw_tasks) {
+        return map.new()
+    }
+    let keys = any_keys(raw_tasks)
+    return build_tasks_map_rec(raw_tasks, keys, 0, map.new(), defaults)
+}
+
+fn decode_taskfile_body(raw_doc: record, source_file: text, method: CacheMethod, run_pol: RunPolicy, output_mode: OutputMode): Taskfile or TaskErr {
+    let silent = bool_or(rec_get(raw_doc, `silent`), false)
+    let defaults = { method: method, run: run_pol, silent: silent, source_file: source_file }
+    let tasks_res = decode_tasks_map(rec_get(raw_doc, `tasks`), defaults)
+    if tasks_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    let tasks: record = tasks_res
+    let tf: Taskfile = {
+        version: str_or(rec_get(raw_doc, `version`), `3`),
+        method: method,
+        run: run_pol,
+        silent: silent,
+        output: output_mode,
+        interval: str_or(rec_get(raw_doc, `interval`), `1s`),
+        vars: rec_or_empty(rec_get(raw_doc, `vars`)),
+        env: rec_or_empty(rec_get(raw_doc, `env`)),
+        dotenv: to_text_list(rec_get(raw_doc, `dotenv`)),
+        includes: decode_include_specs(rec_get(raw_doc, `includes`)),
+        tasks: tasks,
+        source_file: source_file,
+    }
+    return tf
+}
+
+fn decode_taskfile(raw_doc: record, source_file: text): Taskfile or TaskErr {
+    let m_res = validate_cache_method(str_or(rec_get(raw_doc, `method`), `checksum`))
+    if m_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    let r_res = validate_run_policy(str_or(rec_get(raw_doc, `run`), `when_changed`))
+    if r_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    let o_res = validate_output_mode(str_or(rec_get(raw_doc, `output`), `interleaved`))
+    if o_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    return decode_taskfile_body(raw_doc, source_file, m_res, r_res, o_res)
+}
+
+fn parse_taskfile_text(raw: text, source_file: text): Taskfile or TaskErr {
+    let dup_err = find_duplicate_task(raw)
+    if dup_err.len > 0 {
+        return TaskErr.Message(dup_err)
+    }
+    let parsed = data.parse(raw, `yaml`) or return TaskErr.Message(msg_invalid_yaml(source_file))
+    if !is_rec(parsed) {
+        return TaskErr.Message(msg_invalid_yaml(source_file))
+    }
+    return decode_taskfile(parsed, source_file)
+}
+
+fn path_dirname(p: text): text {
+    if !text.contains(p, `/`) {
+        return ``
+    }
+    let parts = text.split(p, `/`)
+    let prefix = for i in 0..(parts.len - 1) {
+        yield parts[i]
+    }
+    return text.join(prefix, `/`)
+}
+
+fn normalize_rel_path(p: text): text {
+    let cleaned = text.replace(p, `//`, `/`)
+    if text.starts_with(cleaned, `./`) {
+        return normalize_rel_path(text.slice(cleaned, 2, cleaned.len))
+    }
+    return cleaned
+}
+
+fn join_rel_path(base_dir: text, target: text): text {
+    if target.len == 0 {
+        return normalize_rel_path(base_dir)
+    }
+    if base_dir.len == 0 || text.starts_with(target, `/`) {
+        return normalize_rel_path(target)
+    }
+    return normalize_rel_path(`{base_dir}/{target}`)
+}
+
+fn resolve_taskfile_candidate(path: text): text {
+    let norm = normalize_rel_path(path)
+    if fs.is_dir(norm) {
+        let yml = join_rel_path(norm, `Taskfile.yml`)
+        if fs.is_file(yml) {
+            return yml
+        }
+        let yaml = join_rel_path(norm, `Taskfile.yaml`)
+        if fs.is_file(yaml) {
+            return yaml
+        }
+        return yml
+    }
+    return norm
+}
+
+fn qualify_ref(name: text, ns: text, flatten: bool, child_tasks: record): text {
+    if flatten || text.contains(name, `:`) || !map.has(child_tasks, name) {
+        return name
+    }
+    return `{ns}:{name}`
+}
+
+fn qualify_cmd_step(step: CmdStep, ns: text, flatten: bool, child_tasks: record): CmdStep {
+    if step is CmdStep.TaskCall(tc) {
+        let updated: TaskCallCmd = { ...tc, call_task: qualify_ref(tc.call_task, ns, flatten, child_tasks) }
+        return CmdStep.TaskCall(updated)
+    }
+    if step is CmdStep.Defer(df) {
+        if df.defer_task.len > 0 {
+            let updated: DeferCmd = { ...df, defer_task: qualify_ref(df.defer_task, ns, flatten, child_tasks) }
+            return CmdStep.Defer(updated)
+        }
+        return step
+    }
+    if step is CmdStep.ForLoop(lp) {
+        if lp.loop_task.len > 0 {
+            let updated: CmdForLoop = { ...lp, loop_task: qualify_ref(lp.loop_task, ns, flatten, child_tasks) }
+            return CmdStep.ForLoop(updated)
+        }
+        return step
+    }
+    return step
+}
+
+fn merge_rec_maps_rec(extra: record, keys: text[], idx: int, acc: record): record {
+    if idx >= keys.len {
+        return acc
+    }
+    let k = keys[idx]
+    return merge_rec_maps_rec(extra, keys, idx + 1, map.set(acc, k, extra[k]))
+}
+
+fn merge_rec_maps(base: record, extra: record): record {
+    return merge_rec_maps_rec(extra, any_keys(extra), 0, base)
+}
+
+fn adapt_included_task(spec: TaskSpec, inc: IncludeSpec, inc_dir: text, child_doc: Taskfile): TaskSpec {
+    let q_name = inc.flatten? spec.name: `{inc.ns}:{spec.name}`
+    let q_aliases = for a in spec.aliases {
+        yield inc.flatten? a: `{inc.ns}:{a}`
+    }
+    let q_deps = for d in spec.deps {
+        let nd: DepSpec = { ...d, task: qualify_ref(d.task, inc.ns, inc.flatten, child_doc.tasks) }
+        yield nd
+    }
+    let q_cmds = for c in spec.cmds {
+        yield qualify_cmd_step(c, inc.ns, inc.flatten, child_doc.tasks)
+    }
+    let q_defers = for df in spec.defers {
+        let ndf: DeferCmd = df.defer_task.len > 0? { ...df, defer_task: qualify_ref(df.defer_task, inc.ns, inc.flatten, child_doc.tasks) }: df
+        yield ndf
+    }
+    let eff_dir = spec.dir.len > 0? join_rel_path(inc_dir, spec.dir): inc_dir
+    let adapted: TaskSpec = {
+        ...spec,
+        name: q_name,
+        aliases: q_aliases,
+        dir: eff_dir,
+        internal: inc.internal || spec.internal,
+        vars: merge_rec_maps(merge_rec_maps(child_doc.vars, inc.vars), spec.vars),
+        env: merge_rec_maps(child_doc.env, spec.env),
+        dotenv: [...child_doc.dotenv, ...spec.dotenv],
+        deps: q_deps,
+        cmds: q_cmds,
+        defers: q_defers,
+    }
+    return adapted
+}
+
+fn merge_included_rec(child_doc: Taskfile, keys: text[], idx: int, acc: record, inc: IncludeSpec, inc_dir: text): record {
+    if idx >= keys.len {
+        return acc
+    }
+    let k = keys[idx]
+    let adapted = adapt_included_task(child_doc.tasks[k], inc, inc_dir, child_doc)
+    let next_acc = map.has(acc, adapted.name)? acc: map.set(acc, adapted.name, adapted)
+    return merge_included_rec(child_doc, keys, idx + 1, next_acc, inc, inc_dir)
+}
+
+fn load_includes_rec(includes: IncludeSpec[], idx: int, acc: record, base_dir: text, next_seen: text[]): record or TaskErr {
+    if idx >= includes.len {
+        return acc
+    }
+    let inc = includes[idx]
+    let rel = inc.taskfile.len > 0? inc.taskfile: inc.dir
+    let target = resolve_taskfile_candidate(join_rel_path(base_dir, rel))
+    if !fs.is_file(target) {
+        if inc.optional {
+            return load_includes_rec(includes, idx + 1, acc, base_dir, next_seen)
+        }
+        return TaskErr.Message(msg_include_not_found(inc.ns, target))
+    }
+    let child_res = load_taskfile_with_includes(target, next_seen)
+    if child_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    let child: Taskfile = child_res
+    let inc_dir = inc.dir.len > 0? join_rel_path(base_dir, inc.dir): path_dirname(target)
+    let merged = merge_included_rec(child, any_keys(child.tasks), 0, acc, inc, inc_dir)
+    return load_includes_rec(includes, idx + 1, merged, base_dir, next_seen)
+}
+
+fn load_taskfile_with_includes(path: text, seen_path: text[]): Taskfile or TaskErr {
+    let resolved = resolve_taskfile_candidate(path)
+    let cyc_idx = find_in_path(seen_path, resolved)
+    if cyc_idx >= 0 {
+        return TaskErr.Message(msg_include_cycle(format_cycle_path(seen_path, cyc_idx, resolved)))
+    }
+    let raw = read(resolved) as text or return TaskErr.Message(msg_cannot_read_file(resolved))
+    let doc_res = parse_taskfile_text(raw, resolved)
+    if doc_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    let doc: Taskfile = doc_res
+    if doc.includes.len == 0 {
+        return doc
+    }
+    let base_dir = path_dirname(resolved)
+    let next_seen = [...seen_path, resolved]
+    let merged_res = load_includes_rec(doc.includes, 0, doc.tasks, base_dir, next_seen)
+    if merged_res is TaskErr.Message(msg) {
+        return TaskErr.Message(msg)
+    }
+    let merged_tasks: record = merged_res
+    let full_doc: Taskfile = { ...doc, tasks: merged_tasks }
+    return full_doc
 }
