@@ -93,6 +93,7 @@
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
 <li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
 <li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
 <li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
@@ -110,6 +111,7 @@
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
@@ -153,7 +155,7 @@
   Grep --&gt; Search[&quot;prpl-grep&quot;]
   Rust --&gt; Task[&quot;prpl build --level 3 examples/prpl_task/main.prpl&quot;]
   Task --&gt; Runner[&quot;prpl-task&quot;]</div></div><details><summary>Check the source</summary>
-      <ul><li><code>scripts/package_release.sh</code></li><li><code>scripts/pack_cli_archive.sh</code></li><li><code>examples/prpl_jq/main.prpl</code></li><li><code>examples/prpl_task/main.prpl</code></li><li><code>benchmarks/grep_rg/prpl_grep.prpl</code></li></ul><p>Input revision SHA-256 <code>f160ec6c5b6f59fd8c8ab1706faf58601a91601650036e0e440348cf4188563a</code></p></details></figure>
+      <ul><li><code>scripts/package_release.sh</code></li><li><code>scripts/pack_cli_archive.sh</code></li><li><code>examples/prpl_jq/main.prpl</code></li><li><code>examples/prpl_task/main.prpl</code></li><li><code>benchmarks/grep_rg/prpl_grep.prpl</code></li></ul><p>Input revision SHA-256 <code>c5d341690489dac1989643e787f9351a88121d01cafbde2c2aca983681cdb505</code></p></details></figure>
 <h2 id="which-tools-do-i-need">Which tools do I need?</h2>
 <p>PRPL separates the compiler host toolchain from compiled user programs.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Artifact</th><th>Linking Model</th><th>Runtime Dependencies</th></tr></thead><tbody><tr><td><code>prpl</code> compiler CLI</td><td>Dynamic ELF on Linux</td><td><code>libc</code>, <code>libm</code>, <code>libgcc_s</code>, <code>libstdc++</code> (for vendored Z3)</td></tr><tr><td><code>prpl build</code> AOT step</td><td>Shells out to C compiler</td><td><code>zig cc</code> (preferred static musl) or <code>gcc</code> / <code>clang</code></td></tr><tr><td>Compiled Linux programs</td><td>Static musl with Zig</td><td>Host GCC or Clang can produce binaries that need shared libraries.</td></tr><tr><td><code>prpl-jq</code>, <code>prpl-grep</code> and <code>prpl-task</code></td><td><strong>100% static musl ELF</strong></td><td><strong>Zero shared libraries</strong></td></tr><tr><td>Browser WASM IDE</td><td>Static <code>site/</code> files</td><td>Any modern browser with WebAssembly</td></tr></tbody></table></div>

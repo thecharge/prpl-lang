@@ -93,6 +93,7 @@
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
 <li><a href="../guides/http-services.html" class="active" aria-current="page">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
 <li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
 <li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
@@ -110,6 +111,7 @@
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
@@ -460,7 +462,7 @@ PRPL_HTTP_CA_FILE=&quot;$PWD/team.pem&quot; ./health</code></pre></div>
 <p>The VM handles one request at a time. Use the native build to try concurrent requests.</p>
 <h2 id="more-routes">More routes</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Goal</th><th>API</th><th>Example</th></tr></thead><tbody><tr><td>Test a request in memory</td><td><code>http.app()</code></td><td><code>examples/tasks_api/tasks_api_test.prpl</code></td></tr><tr><td>Select an integer path segment</td><td><code> @get(`/items/:int`) </code></td><td><code>examples/gateway/server.prpl</code></td></tr><tr><td>Read a named path parameter</td><td><code>req.params.id</code></td><td><code>examples/gateway/main.prpl</code></td></tr><tr><td>Send a list of events</td><td><code>@sse</code> and <code>http.sse</code></td><td><code>examples/tasks_api/server.prpl</code></td></tr><tr><td>Trace compiler and program time</td><td><code>--otel</code> and <code>PRPL_OTEL_MODE</code></td><td><a href="observability-otel.html">Trace a build</a></td></tr></tbody></table></div>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/gpu-and-embedded.html"><span class="dir">← Previous</span><span class="title">GPU &amp; Embedded MCU Boards</span></a><a class="next" href="../guides/incremental-native-builds.html"><span class="dir">Next →</span><span class="title">Rebuild a native workspace</span></a></nav>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/gpu-and-embedded.html"><span class="dir">← Previous</span><span class="title">GPU &amp; Embedded MCU Boards</span></a><a class="next" href="../guides/hypergraph-architecture.html"><span class="dir">Next →</span><span class="title">How the PRPL Hypergraph Works</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#start-the-server">Start the server</a></li><li class="lvl2"><a href="#try-a-request-and-repair-it">Try a request and repair it</a></li><li class="lvl2"><a href="#send-json">Send JSON</a></li><li class="lvl2"><a href="#submit-the-form-in-a-browser">Submit the form in a browser</a></li><li class="lvl2"><a href="#read-the-complete-program">Read the complete program</a></li><li class="lvl2"><a href="#distinguish-routing-failures">Distinguish routing failures</a></li><li class="lvl2"><a href="#stop-a-service-without-losing-a-reply">Stop a service without losing a reply</a></li><li class="lvl2"><a href="#call-a-service-with-a-private-certificate">Call a service with a private certificate</a></li><li class="lvl2"><a href="#forward-binary-data">Forward binary data</a></li><li class="lvl2"><a href="#download-a-large-report">Download a large report</a></li><li class="lvl2"><a href="#more-routes">More routes</a></li></ul></aside>

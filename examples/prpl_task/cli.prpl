@@ -1,0 +1,274 @@
+// Shared value helpers, template rendering, DAG cycle validation, and CLI option parsing for prpl-task.
+use `std/board`
+use `std/map`
+use `std/meta`
+use `std/os`
+use `std/text`
+
+fn task_version(): text {
+    return meta.version()
+}
+
+fn is_rec(v: any): bool {
+    return v != null && v is record
+}
+
+fn is_list(v: any): bool {
+    return v != null && v is list
+}
+
+fn rec_get(r: any, k: text): any {
+    if !is_rec(r) {
+        return null
+    }
+    return r[k]
+}
+
+fn str_or(v: any, fallback: text): text {
+    if v == null {
+        return fallback
+    }
+    return `{v}`
+}
+
+fn bool_or(v: any, fallback: bool): bool {
+    if v == null {
+        return fallback
+    }
+    if v is bool {
+        return v
+    }
+    return `{v}` == `true`
+}
+
+fn any_keys(obj: any): text[] {
+    if obj == null {
+        return []
+    }
+    if obj is record {
+        return map.keys(obj)
+    }
+    return board.keys(obj)
+}
+
+fn any_get(obj: any, k: text): any {
+    if obj == null {
+        return null
+    }
+    if obj is record {
+        return obj[k]
+    }
+    return board.get(obj, k)
+}
+
+@allow_mutation(`apply template substitutions across keys`)
+fn render_template(input: text, vars: any): text {
+    if !text.contains(input, `\{\{`) {
+        return input
+    }
+    let mut out = input
+    for k in any_keys(vars) {
+        let val = str_or(any_get(vars, k), ``)
+        out = text.replace(out, `\{\{.{k}}}`, val)
+        out = text.replace(out, `\{\{ .{k} }}`, val)
+    }
+    return out
+}
+
+fn split_first_eq(entry: text): text[] {
+    let parts = text.split(entry, `=`)
+    if parts.len < 2 {
+        return []
+    }
+    let tail = for i in 1..parts.len {
+        yield parts[i]
+    }
+    return [parts[0], text.join(tail, `=`)]
+}
+
+fn validate_cmd_item(c: any): text {
+    let res = decode_cmd_step(c)
+    if res is TaskErr.Message(msg) {
+        return msg
+    }
+    return ``
+}
+
+fn list_tasks(doc: Taskfile, show_all: bool) {
+    print(`task: Available tasks for this project:`)
+    for k in any_keys(doc.tasks) {
+        let t: TaskSpec = doc.tasks[k]
+        if !t.internal && (show_all || t.desc.len > 0) {
+            print(`* {k}:       {t.desc}`)
+        }
+    }
+}
+
+fn check_time_limit(total_ms: int, limit_seconds: int): bool {
+    return limit_seconds <= 0 || total_ms <= limit_seconds * 1000
+}
+
+fn has_flag(args: text[], short_f: text, long_f: text): bool {
+    for a in args {
+        if a == short_f || a == long_f {
+            return true
+        }
+    }
+    return false
+}
+
+fn flag_value(args: text[], short_f: text, long_f: text, fallback: text): text {
+    for i in 0..args.len {
+        if (args[i] == short_f || args[i] == long_f) && i + 1 < args.len {
+            return args[i + 1]
+        }
+    }
+    return fallback
+}
+
+fn is_io_value_flag(a: text): bool {
+    return a == `-t` || a == `--taskfile` || a == `-d` || a == `--dir` || a == `--report` || a == `--ui`
+}
+
+fn is_exec_value_flag(a: text): bool {
+    return a == `--sla` || a == `-C` || a == `--concurrency` || a == `-o` || a == `--output` || a == `--watch-max`
+}
+
+fn is_trace_value_flag(a: text): bool {
+    return a == `--span-dir` || a == `--trace-id` || a == `--parent-id`
+}
+
+fn is_value_flag(a: text): bool {
+    return is_io_value_flag(a) || is_exec_value_flag(a) || is_trace_value_flag(a)
+}
+
+fn parse_cli_targets(args: text[]): text[] {
+    return for i in 0..args.len {
+        let a = args[i]
+        let prev_val = i > 0 && is_value_flag(args[i - 1])
+        if !prev_val && !text.starts_with(a, `-`) && !text.contains(a, `=`) {
+            yield a
+        }
+    }
+}
+
+fn find_in_path(path: text[], target: text): int {
+    for i in 0..path.len {
+        if path[i] == target {
+            return i
+        }
+    }
+    return -1
+}
+
+fn format_cycle_path(path: text[], start: int, repeated: text): text {
+    let segment = for i in start..path.len {
+        yield path[i]
+    }
+    return text.join([...segment, repeated], ` -> `)
+}
+
+fn detect_cycle_from(tasks: record, name: text, path: text[], done: Board<text>): text {
+    let resolved = resolve_task_name(tasks, name)
+    if resolved == null {
+        return ``
+    }
+    let idx = find_in_path(path, resolved)
+    if idx >= 0 {
+        return format_cycle_path(path, idx, resolved)
+    }
+    if (board.get(done, resolved) or ``) == `1` {
+        return ``
+    }
+    let task: TaskSpec = tasks[resolved]
+    let next_path = [...path, resolved]
+    let edges = [...collect_dep_edges(task.deps), ...collect_cmd_task_edges(task.cmds)]
+    for edge in edges {
+        let cycle = detect_cycle_from(tasks, edge, next_path, done)
+        if cycle.len > 0 {
+            return cycle
+        }
+    }
+    board.put(done, resolved, `1`)
+    return ``
+}
+
+fn validate_task_dag(doc: Taskfile, targets: text[]): text {
+    let done: Board<text> = board.open()
+    for t in targets {
+        let cycle = detect_cycle_from(doc.tasks, t, [], done)
+        if cycle.len > 0 {
+            return msg_task_cycle(cycle)
+        }
+    }
+    return ``
+}
+
+fn parse_cli_vars(args: text[]): Board<text> {
+    let vars: Board<text> = board.open()
+    for i in 0..args.len {
+        let a = args[i]
+        let prev_val = i > 0 && is_value_flag(args[i - 1])
+        if !prev_val && !text.starts_with(a, `-`) && text.contains(a, `=`) {
+            let kv = split_first_eq(a)
+            if kv.len == 2 && kv[0].len > 0 {
+                board.put(vars, kv[0], kv[1])
+            }
+        }
+    }
+    return vars
+}
+
+fn resolve_self_bin(): text {
+    let r = os.run(`sh`, [`-c`, `readlink -f /proc/$PPID/exe`])
+    return r.exit == 0? text.trim(r.stdout): ``
+}
+
+fn parse_concurrency(args: text[]): int {
+    let env_jobs = env(`PRPL_TASK_JOBS`) or `4`
+    let raw = flag_value(args, `-C`, `--concurrency`, env_jobs)
+    let val = raw as int or 4
+    return val > 0? val: 4
+}
+
+fn resolve_output_mode(raw: text): OutputMode {
+    let parsed = validate_output_mode(raw)
+    if parsed is TaskErr.Message(_) {
+        return `interleaved`
+    }
+    return parsed
+}
+
+fn parse_cli(args: text[]): CliOptions {
+    let limit_text = flag_value(args, `--sla`, `--sla`, `0`)
+    let no_cache = (env(`PRPL_NO_CACHE`) or ``) == `1`
+    let out_mode = resolve_output_mode(flag_value(args, `-o`, `--output`, `interleaved`))
+    let env_watch_max = env(`PRPL_TASK_WATCH_MAX`) or `1000`
+    let watch_max = (flag_value(args, `--watch-max`, `--watch-max`, env_watch_max)) as int or 1000
+    let opts: CliOptions = {
+        self_bin: ``,
+        taskfile: flag_value(args, `-t`, `--taskfile`, `Taskfile.yml`),
+        dir: flag_value(args, `-d`, `--dir`, ``),
+        list: has_flag(args, `-l`, `--list`) || has_flag(args, `-a`, `--list-all`),
+        list_all: has_flag(args, `-a`, `--list-all`),
+        force: has_flag(args, `-f`, `--force`),
+        no_cache: no_cache,
+        dry: has_flag(args, `-n`, `--dry`) || has_flag(args, `--dry-run`, `--dry-run`),
+        silent: has_flag(args, `-s`, `--silent`),
+        yes: has_flag(args, `-y`, `--yes`),
+        summary: has_flag(args, `--summary`, `--summary`),
+        status_only: has_flag(args, `--status`, `--status`),
+        parallel: has_flag(args, `-p`, `--parallel`),
+        exit_code: has_flag(args, `-x`, `--exit-code`),
+        watch: has_flag(args, `-w`, `--watch`),
+        watch_max: watch_max,
+        concurrency: parse_concurrency(args),
+        output_mode: out_mode,
+        show_ver: has_flag(args, `-V`, `--version`),
+        time_limit: limit_text as int or 0,
+        ui_path: flag_value(args, `--ui`, `--ui`, ``),
+        report_path: flag_value(args, `--report`, `--report`, ``),
+        targets: parse_cli_targets(args),
+    }
+    return opts
+}

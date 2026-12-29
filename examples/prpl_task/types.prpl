@@ -1,0 +1,294 @@
+// Strict typed PRPL schemas, tagged unions, and record unions for Taskfile v3 domain.
+
+type RunPolicy = text check(v => v == `always` || v == `once` || v == `when_changed`, `run policy must be always, once, or when_changed`)
+
+type CacheMethod = text check(v => v == `hypergraph` || v == `checksum` || v == `timestamp` || v == `none`, `cache method must be hypergraph, checksum, timestamp, or none`)
+
+type OutputMode = text check(v => v == `interleaved` || v == `group` || v == `prefixed`, `output mode must be interleaved, group, or prefixed`)
+
+type EvidenceLevel = text check(v => v == `proved` || v == `tested` || v == `bounded` || v == `unknown` || v == `failed`, `invalid evidence level`)
+
+// Typed domain error for PRPL `T or TaskErr` error propagation.
+enum TaskErr {
+    Message(text)
+}
+
+// Variable binding record union: static string, dynamic shell command, or reference.
+type StaticVar = {
+    static_val: text,
+}
+
+type DynamicShVar = {
+    sh_cmd: text,
+}
+
+type RefVar = {
+    ref_key: text,
+}
+
+type VarBinding = StaticVar | DynamicShVar | RefVar
+
+// For-loop specification tagged union: explicit list, variable split, or sources/generates.
+type ForList = {
+    for_items: text[],
+    as_var: text,
+}
+
+type ForVar = {
+    for_var: text,
+    split: text,
+    as_var: text,
+}
+
+type ForSources = {
+    for_source_kind: text,
+    as_var: text,
+}
+
+enum ForSpec {
+    List(ForList)
+    Var(ForVar)
+    Sources(ForSources)
+}
+
+// Precondition check before running a task.
+type Precondition = {
+    sh: text,
+    msg: text,
+}
+
+// Command step tagged union: shell command, sub-task call, deferred cleanup, or for-loop.
+type ShellCmd = {
+    sh_cmd: text,
+    guard: text,
+    ignore_error: bool,
+    silent: bool,
+    platforms: text[],
+}
+
+type TaskCallCmd = {
+    call_task: text,
+    call_vars: record,
+    guard: text,
+    ignore_error: bool,
+    silent: bool,
+    platforms: text[],
+}
+
+type DeferCmd = {
+    defer_cmd: text,
+    defer_task: text,
+    defer_vars: record,
+    silent: bool,
+}
+
+type CmdForLoop = {
+    loop_for: ForSpec,
+    loop_cmd: text,
+    loop_task: text,
+    loop_vars: record,
+    guard: text,
+    ignore_error: bool,
+    silent: bool,
+    platforms: text[],
+}
+
+enum CmdStep {
+    Shell(ShellCmd)
+    TaskCall(TaskCallCmd)
+    Defer(DeferCmd)
+    ForLoop(CmdForLoop)
+}
+
+// Dependency entry (supports optional for-loop and var overrides).
+type DepSpec = {
+    task: text,
+    vars: record,
+    for_spec?: ForSpec,
+    silent: bool,
+}
+
+// Include entry for composing multiple Taskfiles.
+type IncludeSpec = {
+    ns: text,
+    taskfile: text,
+    dir: text,
+    optional: bool,
+    internal: bool,
+    flatten: bool,
+    vars: record,
+}
+
+// Fully typed Taskfile v3 task specification.
+type TaskSpec = {
+    name: text,
+    desc: text,
+    summary: text,
+    aliases: text[],
+    dir: text,
+    method: CacheMethod,
+    run: RunPolicy,
+    run_explicit: bool,
+    silent: bool,
+    internal: bool,
+    ignore_error: bool,
+    interactive: bool,
+    prompt: text,
+    guard: text,
+    platforms: text[],
+    vars: record,
+    env: record,
+    dotenv: text[],
+    sources: text[],
+    generates: text[],
+    status: text[],
+    preconditions: Precondition[],
+    deps: DepSpec[],
+    cmds: CmdStep[],
+    defers: DeferCmd[],
+    source_file: text,
+}
+
+// Root Taskfile v3 document.
+type Taskfile = {
+    version: text,
+    method: CacheMethod,
+    run: RunPolicy,
+    silent: bool,
+    output: OutputMode,
+    interval: text,
+    vars: record,
+    env: record,
+    dotenv: text[],
+    includes: IncludeSpec[],
+    tasks: record,
+    source_file: text,
+}
+
+// Typed CLI options (runtime mutable state boards are passed in RunState).
+type CliOptions = {
+    self_bin: text,
+    taskfile: text,
+    dir: text,
+    list: bool,
+    list_all: bool,
+    force: bool,
+    no_cache: bool,
+    dry: bool,
+    silent: bool,
+    yes: bool,
+    summary: bool,
+    status_only: bool,
+    parallel: bool,
+    exit_code: bool,
+    watch: bool,
+    watch_max: int,
+    concurrency: int,
+    output_mode: OutputMode,
+    show_ver: bool,
+    time_limit: int,
+    ui_path: text,
+    report_path: text,
+    targets: text[],
+}
+
+// Execution metadata attached to spans and outcomes.
+type TaskMeta = {
+    evidence: EvidenceLevel,
+    closure_digest: text,
+    verifier_digest: text,
+    env_digest: text,
+    toolchain_digest: text,
+    cache_reason: text,
+    closure_inventory: text[],
+}
+
+// Result of executing a single task.
+type TaskOutcome = {
+    name: text,
+    status: text,
+    exit: int,
+    ms: int,
+    out: text,
+    stdout: text,
+    stderr: text,
+    meta: TaskMeta,
+}
+
+// Tamper-evident cached execution receipt.
+type EvidenceReceipt = {
+    task: text,
+    method: CacheMethod,
+    evidence: EvidenceLevel,
+    closure_digest: text,
+    verifier_digest: text,
+    env_digest: text,
+    toolchain_digest: text,
+    cache_reason: text,
+    closure_inventory: text[],
+    receipt_digest: text,
+}
+
+fn task_err_text(err: TaskErr): text {
+    if err is TaskErr.Message(msg) {
+        return msg
+    }
+    return `task error`
+}
+
+fn validate_run_policy(raw: text): RunPolicy or TaskErr {
+    let val = raw as RunPolicy or return TaskErr.Message(msg_invalid_run_policy(raw))
+    return val
+}
+
+fn validate_cache_method(raw: text): CacheMethod or TaskErr {
+    let val = raw as CacheMethod or return TaskErr.Message(msg_invalid_cache_method(raw))
+    return val
+}
+
+fn validate_output_mode(raw: text): OutputMode or TaskErr {
+    let val = raw as OutputMode or return TaskErr.Message(msg_invalid_output_mode(raw))
+    return val
+}
+
+fn describe_var_binding(v: VarBinding): text {
+    if v is StaticVar {
+        return `static:{v.static_val}`
+    }
+    if v is DynamicShVar {
+        return `sh:{v.sh_cmd}`
+    }
+    if v is RefVar {
+        return `ref:{v.ref_key}`
+    }
+    return ``
+}
+
+fn describe_for_spec(spec: ForSpec): text {
+    if spec is ForSpec.List(fl) {
+        return `list({fl.for_items.len})`
+    }
+    if spec is ForSpec.Var(fv) {
+        return `var:{fv.for_var}`
+    }
+    if spec is ForSpec.Sources(fsrc) {
+        return `sources:{fsrc.for_source_kind}`
+    }
+    return ``
+}
+
+fn describe_cmd_step(step: CmdStep): text {
+    if step is CmdStep.Shell(sc) {
+        return `shell:{sc.sh_cmd}`
+    }
+    if step is CmdStep.TaskCall(tc) {
+        return `task:{tc.call_task}`
+    }
+    if step is CmdStep.Defer(df) {
+        return df.defer_task.len > 0? `defer_task:{df.defer_task}`: `defer_cmd:{df.defer_cmd}`
+    }
+    if step is CmdStep.ForLoop(lp) {
+        return `for:{describe_for_spec(lp.loop_for)}`
+    }
+    return ``
+}
