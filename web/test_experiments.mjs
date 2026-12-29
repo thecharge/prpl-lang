@@ -140,7 +140,8 @@ async function editAndRecover() {
 
 async function life() {
   await page.goto(baseUrl+"/examples/README.html");
-  await click("main p a[href='../yesterday.html']");
+  await page.locator(".ex-select button[aria-controls='view-yesterday']").click();
+  await click("#view-yesterday .btn-primary[href='../yesterday.html']");
   await ready();
   await sourceMatches("yesterday");
   await widths();
