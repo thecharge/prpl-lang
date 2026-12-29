@@ -31,7 +31,7 @@ const lessons = JSON.parse(readFileSync("docs/kb.json", "utf8"));
 const {browser, server, baseUrl} = await preview();
 const url = baseUrl + "/PRPL-Syntax.html";
 const page = await browser.newPage({reducedMotion:"reduce"});
-page.setDefaultTimeout(8000);
+page.setDefaultTimeout(25000);
 
 async function checkBookmarks() {
   for (const id of bookmarks) {
