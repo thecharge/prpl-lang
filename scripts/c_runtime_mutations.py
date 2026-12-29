@@ -65,7 +65,7 @@ SITES = [
     ("std_sort", '    if (parallel && n >= 65536) {', "n >= 65536", "n > 65536", "r"),
     ("std_sort", '        out.data[i] = buf[xs.len - 1 - i];', "xs.len - 1 - i", "i", "sort"),
     ("std_sort", '        if (prpl_uvec_i64_get(xs, i) < prpl_uvec_i64_get(xs, i - 1))', "prpl_uvec_i64_get(xs, i) < prpl_uvec_i64_get(xs, i - 1)", "prpl_uvec_i64_get(xs, i) <= prpl_uvec_i64_get(xs, i - 1)", "sort"),
-    ("std_sort", '        if (va < vb || (va == vb && idx[i] <= idx[j]))', "idx[i] <= idx[j]", "idx[i] > idx[j]", "sort"),
+    ("std_sort", '        tmp[k++] = (va < vb || (va == vb && idx[i] <= idx[j])) ? idx[i++] : idx[j++];', "idx[i] <= idx[j]", "idx[i] > idx[j]", "sort"),
     ("std_sort", '        int c = prpl_cmp_f64_total(vals[idx[i]], vals[idx[j]]);\n        if (c < 0 || (c == 0 && idx[i] <= idx[j]))', "idx[i] <= idx[j]", "idx[i] > idx[j]", "sort"),
     ("std_sort", '    if (!tmp) {\n        prpl_fault(PRPL_CODE_F008, PRPL_MSG_OUT_OF_MEMORY, 0);', "PRPL_CODE_F008", "PRPL_CODE_F005", "m"),
 ]
