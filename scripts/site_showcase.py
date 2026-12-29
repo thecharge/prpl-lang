@@ -83,10 +83,16 @@ def render_intro() -> str:
           <pre><code>{escape(cmds["posix_curl"])}</code></pre>
         </div>
         <div class="hero-cross">
-          <span class="install-label">Cross-compiled binaries: Linux <code>x86_64/arm64/armv7/riscv64</code> · macOS <code>arm64/x64</code> · Windows <code>x64/arm64</code> · <a href="{tag_url}" target="_blank" rel="noopener">All release binaries ↗</a></span>
-          <pre><code>{escape(cmds["homebrew"])}
-{escape(cmds["scoop"])}
-{escape(cmds["windows_ps1"])}   # Windows (or Winget)</code></pre>
+          <span class="install-label">macOS &amp; Linux (Homebrew · <code>arm64/x64</code>) · <a href="{tag_url}" target="_blank" rel="noopener">All release binaries ↗</a></span>
+          <pre><code>{escape(cmds["homebrew"])}</code></pre>
+        </div>
+        <div class="hero-cross">
+          <span class="install-label">Windows (Scoop · <code>x64/arm64</code>)</span>
+          <pre><code>{escape(cmds["scoop"])}</code></pre>
+        </div>
+        <div class="hero-cross">
+          <span class="install-label">Windows (PowerShell SHA-256 installer · or Winget)</span>
+          <pre><code>{escape(cmds["windows_ps1"])}</code></pre>
         </div>
         <div class="hero-agent">
           <span class="install-label">Or tell your AI model to set up &amp; learn PRPL · <a href="setup.txt">setup.txt</a> · <a href="llms.txt">llms.txt</a> · <a href="skills/prpl-programming/SKILL.md">Agent Skills</a></span>

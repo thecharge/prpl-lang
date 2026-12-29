@@ -1,8 +1,7 @@
 <!doctype html>
-<html lang="en" data-ds-theme="{{THEME}}" data-ds-contrast="{{CONTRAST}}">
+<html lang="en" data-ds-theme="{{THEME}}" data-ds-contrast="{{CONTRAST}}" data-refresh-sec="{{REFRESH}}">
 <head>
 <meta charset="utf-8">
-{{REFRESH}}
 <title>{{TITLE}}</title>
 <style>
 {{TOKENS_CSS}}
@@ -10,8 +9,36 @@
 </style>
 </head>
 <body>
-<main class="ds-shell">
+<main class="ds-shell" id="ds-shell">
 {{BODY}}
 </main>
+<script>
+(function () {
+  const sec = Number(document.documentElement.dataset.refreshSec || 0);
+  if (!sec || sec <= 0 || location.protocol === "file:") return;
+  let paused = false;
+  const bar = document.querySelector(".ds-meta");
+  if (bar) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "Pause live refresh";
+    btn.style.cssText = "background:var(--panel);color:var(--accent);border:1px solid var(--border);border-radius:var(--radius);padding:2px 8px;cursor:pointer;font:inherit";
+    btn.onclick = () => { paused = !paused; btn.textContent = paused ? "Resume live refresh" : "Pause live refresh"; };
+    bar.appendChild(btn);
+  }
+  setInterval(async () => {
+    if (paused || document.querySelector("details[open]")) return;
+    try {
+      const res = await fetch(location.href, { cache: "no-store" });
+      if (!res.ok) return;
+      const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+      const next = doc.getElementById("ds-shell");
+      const cur = document.getElementById("ds-shell");
+      if (next && cur) cur.replaceWith(next);
+      if (Number(doc.documentElement.dataset.refreshSec || 0) <= 0) paused = true;
+    } catch {}
+  }, sec * 1000);
+})();
+</script>
 </body>
 </html>

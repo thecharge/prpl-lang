@@ -24,7 +24,14 @@ fn fib(n: int): int {
     if n <= 1 {
         return n
     }
-    return fib(n - 1) + fib(n - 2)
+    let mut a = 0
+    let mut b = 1
+    for _ in 2..=n {
+        let next = a + b
+        a = b
+        b = next
+    }
+    return b
 }
 
 let mut readings = [10, 20, 30]
