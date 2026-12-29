@@ -2,6 +2,7 @@
 use `std/bits`
 use `std/fs`
 use `std/json`
+use `std/os`
 use `std/sort`
 use `std/text`
 use `std/time`
@@ -469,33 +470,39 @@ fn render_names_fast(names: text[], cfg: CliConfig): text {
     return text.join(escaped, `\n`)
 }
 
-fn format_tree_leaf_rows_clean(names: text[], joined: text, limit: int, edge_mid: text, edge_last: text): text {
+fn names_all_clean_lower(names: text[]): bool {
+    let flat = text.join(names, ``)
+    if text.contains(flat, `\n`) || text.contains(flat, `\r`) || text.contains(flat, `\t`) {
+        return false
+    }
+    return text.lower(flat) == flat
+}
+
+fn rows_all_clean_lower(rows: record[]): bool {
+    let names = for r in rows { yield r.name }
+    return names_all_clean_lower(names)
+}
+
+fn format_tree_leaf_rows_clean(names: text[], limit: int, edge_mid: text, edge_last: text): text {
     if limit <= 0 { return `` }
     if limit == 1 {
         let e0 = names.len == 1? edge_last: edge_mid
         return `{e0}{names[0]}`
     }
-    if limit == names.len && joined != `` {
+    if limit == names.len {
         let last = names[limit - 1]
-        let head = text.slice(joined, 0, text.byte_len(joined) - text.byte_len(last) - 1)
-        let body = text.replace(head, `\n`, `\n{edge_mid}`)
-        return `{edge_mid}{body}\n{edge_last}{last}`
+        let all = text.join(names, `\n{edge_mid}`)
+        let tail_len = text.byte_len(edge_mid) + text.byte_len(last)
+        let head = text.slice(all, 0, text.byte_len(all) - tail_len)
+        return `{edge_mid}{head}{edge_last}{last}`
     }
-    if limit < names.len {
-        let slice = for i in 0..limit { yield names[i] }
-        return `{edge_mid}{text.join(slice, `\n{edge_mid}`)}`
-    }
-    let init = for i in 0..(limit - 1) { yield names[i] }
-    return `{edge_mid}{text.join(init, `\n{edge_mid}`)}\n{edge_last}{names[limit - 1]}`
+    let slice = for i in 0..limit { yield names[i] }
+    return `{edge_mid}{text.join(slice, `\n{edge_mid}`)}`
 }
 
-fn format_tree_leaf_rows(names: text[], joined: text, limit: int, edge_mid: text, edge_last: text, literal: bool): text {
-    if joined != `` {
-        return format_tree_leaf_rows_clean(names, joined, limit, edge_mid, edge_last)
-    }
-    let j2 = literal? text.join(names, `\n`): ``
-    if literal && joined_has_no_ctrl(names, j2) {
-        return format_tree_leaf_rows_clean(names, j2, limit, edge_mid, edge_last)
+fn format_tree_leaf_rows(names: text[], clean: bool, limit: int, edge_mid: text, edge_last: text, literal: bool): text {
+    if clean {
+        return format_tree_leaf_rows_clean(names, limit, edge_mid, edge_last)
     }
     let chunks = for idx in 0..limit {
         let edge = (idx + 1 == names.len)? edge_last: edge_mid
@@ -515,7 +522,7 @@ fn render_tree_branch_rows(dir: text, names: text[], limit: int, edges: { mid: t
         let row = `{edge}{disp}`
         if nm != `.` && nm != `..` {
             let child = join_path(dir, nm)
-            let sub_out = fs.is_dir(child)? render_tree_dir_fast(child, cfg, depth + 1, is_last? p_last: p_mid).output: ``
+            let sub_out = render_tree_dir_fast(child, cfg, depth + 1, is_last? p_last: p_mid)
             yield sub_out != ``? `{row}\n{sub_out}`: row
         } else {
             yield row
@@ -524,33 +531,103 @@ fn render_tree_branch_rows(dir: text, names: text[], limit: int, edges: { mid: t
     return text.join(chunks, `\n`)
 }
 
-fn scan_tree_dir_names(dir: text, cfg: CliConfig): { names: text[], joined_clean: text, clean: bool } {
+fn scan_tree_dir_names(dir: text, cfg: CliConfig): { names: text[], clean: bool } {
     if cfg.literal && !cfg.show_all && !cfg.reverse && cfg.ignores.len == 0 {
         let raw = fs.list_names(dir, cfg.almost_all)
-        if raw.len == 0 { return { names: raw, joined_clean: ``, clean: true } }
-        let joined = text.join(raw, `\n`)
-        let clean = joined_has_no_ctrl(raw, joined)
-        if (cfg.sort_by is SortBy.None) || (cfg.sort_by is SortBy.NameCase) || ((cfg.sort_by is SortBy.Name) && text.lower(joined) == joined) {
-            return { names: raw, joined_clean: clean? joined: ``, clean: clean }
+        if raw.len == 0 { return { names: raw, clean: true } }
+        if names_all_clean_lower(raw) {
+            return { names: raw, clean: true }
         }
-        return { names: sort_names_fast(raw, cfg), joined_clean: ``, clean: clean }
+        if (cfg.sort_by is SortBy.None) || (cfg.sort_by is SortBy.NameCase) {
+            return { names: raw, clean: false }
+        }
+        return { names: sort_names_fast(raw, cfg), clean: false }
     }
-    return { names: scan_names_fast_unchecked(dir, cfg), joined_clean: ``, clean: false }
+    return { names: scan_names_fast_unchecked(dir, cfg), clean: false }
 }
 
-fn render_tree_dir_fast(dir: text, cfg: CliConfig, depth: int, prefix: text): { ok: bool, output: text } {
-    if depth >= cfg.depth { return { ok: true, output: `` } }
+fn stream_tree_leaf_with_header(header: text, dir: text, cfg: CliConfig, edge_mid: text, edge_last: text, sep_mid: text) {
     let scanned = scan_tree_dir_names(dir, cfg)
     let names = scanned.names
-    if names.len == 0 { return { ok: true, output: `` } }
+    if names.len == 0 {
+        os.stdout_write(header)
+        return
+    }
+    let limit = names.len < cfg.max_shown? names.len: cfg.max_shown
+    if scanned.clean && limit == names.len {
+        if limit == 1 {
+            os.stdout_write(`{header}{edge_last}{names[0]}\n`)
+            return
+        }
+        let last = names[limit - 1]
+        let all = text.join(names, sep_mid)
+        let tail_len = text.byte_len(edge_mid) + text.byte_len(last)
+        let head = text.slice(all, 0, text.byte_len(all) - tail_len)
+        os.stdout_write(`{header}{edge_mid}{head}{edge_last}{last}\n`)
+        return
+    }
+    os.stdout_write(header)
+    let out = format_tree_leaf_rows(names, scanned.clean, limit, edge_mid, edge_last, cfg.literal)
+    if out != `` { os.stdout_write(`{out}\n`) }
+    if names.len > limit { os.stdout_write(`{edge_last}... and {names.len - limit} more\n`) }
+}
+
+fn stream_tree_branch_rows(dir: text, names: text[], limit: int, edges: { mid: text, last: text, clean: bool }, cfg: CliConfig, depth: int, prefix: text) {
+    let p_mid = `{prefix}│   `
+    let p_last = `{prefix}    `
+    let leaf_next = depth + 2 >= cfg.depth
+    let cm = `{p_mid}├── `
+    let cl = `{p_mid}└── `
+    let cs = `\n{cm}`
+    let lm = `{p_last}├── `
+    let ll = `{p_last}└── `
+    let ls = `\n{lm}`
+    for idx in 0..limit {
+        let nm = names[idx]
+        let is_last = (idx + 1 == names.len)
+        let edge = is_last? edges.last: edges.mid
+        let disp = edges.clean? nm: escape_name(nm, cfg.literal)
+        let hdr = `{edge}{disp}\n`
+        if nm == `.` || nm == `..` {
+            os.stdout_write(hdr)
+        } else if leaf_next {
+            stream_tree_leaf_with_header(hdr, join_path(dir, nm), cfg, is_last? lm: cm, is_last? ll: cl, is_last? ls: cs)
+        } else {
+            os.stdout_write(hdr)
+            stream_tree_dir_fast(join_path(dir, nm), cfg, depth + 1, is_last? p_last: p_mid)
+        }
+    }
+}
+
+fn stream_tree_dir_fast(dir: text, cfg: CliConfig, depth: int, prefix: text) {
+    if depth >= cfg.depth { return }
+    let scanned = scan_tree_dir_names(dir, cfg)
+    let names = scanned.names
+    if names.len == 0 { return }
     let limit = names.len < cfg.max_shown? names.len: cfg.max_shown
     let edges = { mid: `{prefix}├── `, last: `{prefix}└── `, clean: scanned.clean }
-    let body = (depth + 1 >= cfg.depth)? format_tree_leaf_rows(names, scanned.joined_clean, limit, edges.mid, edges.last, cfg.literal): render_tree_branch_rows(dir, names, limit, edges, cfg, depth, prefix)
+    if depth + 1 >= cfg.depth {
+        let out = format_tree_leaf_rows(names, scanned.clean, limit, edges.mid, edges.last, cfg.literal)
+        if out != `` { os.stdout_write(`{out}\n`) }
+    } else {
+        stream_tree_branch_rows(dir, names, limit, edges, cfg, depth, prefix)
+    }
+    if names.len > limit { os.stdout_write(`{edges.last}... and {names.len - limit} more\n`) }
+}
+
+fn render_tree_dir_fast(dir: text, cfg: CliConfig, depth: int, prefix: text): text {
+    if depth >= cfg.depth { return `` }
+    let scanned = scan_tree_dir_names(dir, cfg)
+    let names = scanned.names
+    if names.len == 0 { return `` }
+    let limit = names.len < cfg.max_shown? names.len: cfg.max_shown
+    let edges = { mid: `{prefix}├── `, last: `{prefix}└── `, clean: scanned.clean }
+    let body = (depth + 1 >= cfg.depth)? format_tree_leaf_rows(names, scanned.clean, limit, edges.mid, edges.last, cfg.literal): render_tree_branch_rows(dir, names, limit, edges, cfg, depth, prefix)
     if names.len > limit {
         let more = `{edges.last}... and {names.len - limit} more`
-        return { ok: true, output: body != ``? `{body}\n{more}`: more }
+        return body != ``? `{body}\n{more}`: more
     }
-    return { ok: true, output: body }
+    return body
 }
 
 fn render_tree_dir(dir: text, cfg: CliConfig, theme: ThemeStyle, now_sec: int, depth: int, levels: bool[]): { ok: bool, output: text } {
@@ -690,15 +767,15 @@ fn reverse_records(xs: record[]): record[] {
     return for i in 0..n { yield xs[n - 1 - i] }
 }
 
-fn native_rows_already_sorted(rows: record[], cfg: CliConfig, joined: text): bool {
+fn native_rows_already_sorted(rows: record[], cfg: CliConfig, is_lower: bool): bool {
     if cfg.show_all && rows.len > 2 && text.byte_at(rows[2].name, 0) <= 46 { return false }
     if cfg.sort_by is SortBy.NameCase { return true }
-    return (cfg.sort_by is SortBy.Name) && text.lower(joined) == joined
+    return (cfg.sort_by is SortBy.Name) && is_lower
 }
 
-fn sort_native_rows_with_joined(rows: record[], cfg: CliConfig, joined: text): record[] {
+fn sort_native_rows_fast(rows: record[], cfg: CliConfig, is_lower: bool): record[] {
     if (cfg.sort_by is SortBy.None) || rows.len <= 1 { return rows }
-    if native_rows_already_sorted(rows, cfg, joined) {
+    if native_rows_already_sorted(rows, cfg, is_lower) {
         return cfg.reverse? reverse_records(rows): rows
     }
     let keys = for r in rows {
@@ -724,28 +801,90 @@ fn measure_native_long_widths(rows: record[], cfg: CliConfig, now_sec: int, ftim
     let mut max_g = 0
     let mut max_sz = 0
     let mut max_dt = 0
+    let mut last_uid = -1
+    let mut last_ul = 0
+    let mut last_gid = -1
+    let mut last_gl = 0
     let mut last_size = -1
     let mut last_sl = 0
     let mut last_sec = -999999999
     let mut last_dl = 0
     for r in rows {
-        let ul = text.byte_len(cfg.numeric_ids? `{r.uid}`: r.user)
-        let gl = text.byte_len(cfg.numeric_ids? `{r.gid}`: r.group)
+        if r.uid != last_uid {
+            last_uid = r.uid
+            last_ul = text.byte_len(cfg.numeric_ids? `{r.uid}`: r.user)
+            if last_ul > max_u { max_u = last_ul }
+        }
+        if r.gid != last_gid {
+            last_gid = r.gid
+            last_gl = text.byte_len(cfg.numeric_ids? `{r.gid}`: r.group)
+            if last_gl > max_g { max_g = last_gl }
+        }
         if r.size != last_size {
             last_size = r.size
             last_sl = text.byte_len(format_size(r.size, cfg.size_mode, cfg.size_sep_en, false))
+            if last_sl > max_sz { max_sz = last_sl }
         }
         let sec = native_time_by_id(r, ftime_id)
         if sec != last_sec {
             last_sec = sec
             last_dl = text.byte_len(format_date_str(sec, now_sec, cfg.date_mode))
+            if last_dl > max_dt { max_dt = last_dl }
         }
-        max_u = ul > max_u? ul: max_u
-        max_g = gl > max_g? gl: max_g
-        max_sz = last_sl > max_sz? last_sl: max_sz
-        max_dt = last_dl > max_dt? last_dl: max_dt
     }
     return { u: max_u, g: max_g, sz: max_sz, dt: max_dt }
+}
+
+fn build_long_row_prefix(r: record, cfg: CliConfig, w: { u: int, g: int, sz: int, dt: int }, now_sec: int, sec: int): text {
+    let perm = native_perm_str(r)
+    let u: text = cfg.numeric_ids? `{r.uid}`: r.user
+    let g: text = cfg.numeric_ids? `{r.gid}`: r.group
+    let sz = format_size(r.size, cfg.size_mode, cfg.size_sep_en, false)
+    let dt = format_date_str(sec, now_sec, cfg.date_mode)
+    let uc = `{u}{repeat_spaces(w.u - text.byte_len(u))}`
+    let gc = `{g}{repeat_spaces(w.g - text.byte_len(g))}`
+    let sc = `{repeat_spaces(w.sz - text.byte_len(sz))}{sz}`
+    let dc = `{dt}{repeat_spaces(w.dt - text.byte_len(dt))}`
+    return `{perm} {uc} {gc} {sc} {dc} `
+}
+
+fn find_uniform_long_tail(rows: record[], ftime_id: int): int {
+    let n = rows.len
+    if n < 8 { return n }
+    let last = rows[n - 1]
+    if last.kind == `symlink` { return n }
+    let lsec = native_time_by_id(last, ftime_id)
+    for k in 1..n {
+        let idx = n - 1 - k
+        let r = rows[idx]
+        if r.mode != last.mode || r.uid != last.uid || r.gid != last.gid || r.size != last.size || native_time_by_id(r, ftime_id) != lsec || r.kind == `symlink` {
+            return idx + 1
+        }
+    }
+    return 0
+}
+
+fn format_long_head_rows(rows: record[], count: int, cfg: CliConfig, w: { u: int, g: int, sz: int, dt: int }, now_sec: int, ftime_id: int, clean: bool): text {
+    if count <= 0 { return `` }
+    let lines = for i in 0..count {
+        let r = rows[i]
+        let pre = build_long_row_prefix(r, cfg, w, now_sec, native_time_by_id(r, ftime_id))
+        let nm = (clean && r.kind != `symlink`)? r.name: native_name_str(r, cfg, clean)
+        yield `{pre}{nm}`
+    }
+    return text.join(lines, `\n`)
+}
+
+fn try_format_uniform_long_rows(rows: record[], cfg: CliConfig, w: { u: int, g: int, sz: int, dt: int }, now_sec: int, ftime_id: int): text {
+    let split = find_uniform_long_tail(rows, ftime_id)
+    if rows.len - split < 8 { return `` }
+    let tail_ref = rows[split]
+    let tail_pre = build_long_row_prefix(tail_ref, cfg, w, now_sec, native_time_by_id(tail_ref, ftime_id))
+    let tail_names = for i in split..rows.len { yield rows[i].name }
+    let tail_out = `{tail_pre}{text.join(tail_names, `\n{tail_pre}`)}`
+    if split == 0 { return tail_out }
+    let head_out = format_long_head_rows(rows, split, cfg, w, now_sec, ftime_id, true)
+    return `{head_out}\n{tail_out}`
 }
 
 @allow_mutation(`zero-copy cached long listing formatter`)
@@ -753,45 +892,28 @@ fn format_native_long_rows(rows: record[], cfg: CliConfig, now_sec: int, clean: 
     if rows.len == 0 { return `` }
     let ftime_id = cfg.ftime == `atime`? 1: (cfg.ftime == `ctime`? 2: 0)
     let w = measure_native_long_widths(rows, cfg, now_sec, ftime_id)
+    if clean {
+        let fast = try_format_uniform_long_rows(rows, cfg, w, now_sec, ftime_id)
+        if fast != `` { return fast }
+    }
     let mut last_mode = -1
-    let mut last_perm = ``
-    let mut last_u = ``
-    let mut last_uc = ``
-    let mut last_g = ``
-    let mut last_gc = ``
+    let mut last_uid = -1
+    let mut last_gid = -1
     let mut last_size = -1
-    let mut last_sc = ``
     let mut last_sec = -999999999
-    let mut last_dc = ``
-    let mut lines: text[] = []
-    for r in rows {
-        if r.mode != last_mode {
-            last_mode = r.mode
-            last_perm = native_perm_str(r)
-        }
-        let u: text = cfg.numeric_ids? `{r.uid}`: r.user
-        if u != last_u {
-            last_u = u
-            last_uc = `{u}{repeat_spaces(w.u - text.byte_len(u))}`
-        }
-        let g: text = cfg.numeric_ids? `{r.gid}`: r.group
-        if g != last_g {
-            last_g = g
-            last_gc = `{g}{repeat_spaces(w.g - text.byte_len(g))}`
-        }
-        if r.size != last_size {
-            last_size = r.size
-            let sz = format_size(r.size, cfg.size_mode, cfg.size_sep_en, false)
-            last_sc = `{repeat_spaces(w.sz - text.byte_len(sz))}{sz}`
-        }
+    let mut last_prefix = ``
+    let lines = for r in rows {
         let sec = native_time_by_id(r, ftime_id)
-        if sec != last_sec {
+        if r.mode != last_mode || r.uid != last_uid || r.gid != last_gid || r.size != last_size || sec != last_sec {
+            last_mode = r.mode
+            last_uid = r.uid
+            last_gid = r.gid
+            last_size = r.size
             last_sec = sec
-            let dt = format_date_str(sec, now_sec, cfg.date_mode)
-            last_dc = `{dt}{repeat_spaces(w.dt - text.byte_len(dt))}`
+            last_prefix = build_long_row_prefix(r, cfg, w, now_sec, sec)
         }
         let nm = (clean && r.kind != `symlink`)? r.name: native_name_str(r, cfg, clean)
-        lines = lines.push(`{last_perm} {last_uc} {last_gc} {last_sc} {last_dc} {nm}`)
+        yield `{last_prefix}{nm}`
     }
     return text.join(lines, `\n`)
 }
@@ -801,9 +923,7 @@ fn render_fast_long_dir(dir: text, cfg: CliConfig): text {
     let now_sec = time.to_unix_secs(time.utc_now_ms())
     let raw = collect_native_long_rows(dir, cfg)
     if raw.len == 0 { return `` }
-    let names = for r in raw { yield r.name }
-    let joined = text.join(names, `\n`)
-    let rows = sort_native_rows_with_joined(raw, cfg, joined)
-    let clean = cfg.literal && joined_has_no_ctrl(names, joined)
-    return format_native_long_rows(rows, cfg, now_sec, clean)
+    let fast = rows_all_clean_lower(raw)
+    let rows = sort_native_rows_fast(raw, cfg, fast)
+    return format_native_long_rows(rows, cfg, now_sec, cfg.literal && fast)
 }

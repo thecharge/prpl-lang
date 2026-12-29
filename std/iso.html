@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>std/iso — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/std/iso.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../" data-section="Reference">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html" aria-current="location">Reference</a><a href="../docs.html">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
+<ul class="nav-list">
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/00-levels-and-grammar.html">Language Levels (--level 0/1/2/3) and Core Grammar</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
+<ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/CROSS_COMPILATION_VISION.html">PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</a></li>
+<li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/gpu-programming.html">Production GPU Programming Guide</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
+<li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../demos.html">Interactive Demos</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
+<ul class="nav-list">
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../PRPL-Syntax.html">Reference</a> / <strong>std/iso</strong></div>
+<h1 id="std-iso"><code>std/iso</code></h1>
+<p>ISO country, currency, IBAN, BIC, UUID, ULID, CIDR, email, URL, and SemVer validators.</p>
+<h2 id="when-to-use">When to use</h2>
+<p>Use <code>std/iso</code> to normalize and validate real-world standard identifiers.</p>
+<h2 id="capability-and-target-support">Capability and target support</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Capability</th><th>VM</th><th>C11</th><th>LLVM</th><th>WASM</th><th>GPU</th><th>Embedded</th></tr></thead><tbody><tr><td><code>None</code></td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>-</td><td>-</td></tr></tbody></table></div>
+<h2 id="public-members-and-signatures">Public members and signatures</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Member</th><th>Signature</th><th>Summary</th></tr></thead><tbody><tr><td><code>language_tag</code></td><td><code>iso.language_tag(raw: text): text or ValidationError</code></td><td>Check an ASCII language of two or three letters with optional script and region.</td></tr><tr><td><code>ulid</code></td><td><code>iso.ulid(raw: text): text or ValidationError</code></td><td>Check 26 Crockford digits and reject overflow before converting to uppercase.</td></tr><tr><td><code>cidr</code></td><td><code>iso.cidr(raw: text): text or ValidationError</code></td><td>Check an IPv4 or IPv6 address and its prefix length without masking host bits.</td></tr><tr><td><code>mac_addr</code></td><td><code>iso.mac_addr(raw: text): text or ValidationError</code></td><td>Normalize six hexadecimal octets with consistent colon or hyphen separators.</td></tr><tr><td><code>hostname</code></td><td><code>iso.hostname(raw: text): text or ValidationError</code></td><td>Lowercase an ASCII DNS host with labels of up to 63 characters.</td></tr><tr><td><code>mime_type</code></td><td><code>iso.mime_type(raw: text): text or ValidationError</code></td><td>Check a type and subtype without parameters and return lowercase text.</td></tr><tr><td><code>phone</code></td><td><code>iso.phone(raw: text): Phone or ValidationError</code></td><td>Separate an assigned geographic calling code from the remaining digits.</td></tr><tr><td><code>iban_info</code></td><td><code>iso.iban_info(raw: text): Iban or ValidationError</code></td><td>Return the assigned country, check digits and basic account number after Mod-97 validation.</td></tr><tr><td><code>bic</code></td><td><code>iso.bic(raw: text): text or ValidationError</code></td><td>Normalize an 8 or 11 character business identifier with an assigned country.</td></tr><tr><td><code>bic_info</code></td><td><code>iso.bic_info(raw: text): Bic or ValidationError</code></td><td>Read a business identifier with an optional branch.</td></tr><tr><td><code>email_info</code></td><td><code>iso.email_info(raw: text): Email or ValidationError</code></td><td>Preserve the local part and lowercase the domain of a simple ASCII mailbox.</td></tr><tr><td><code>uuid_info</code></td><td><code>iso.uuid_info(raw: text): Uuid or ValidationError</code></td><td>Read versions 1 to 8 with the RFC variant.</td></tr><tr><td><code>url_info</code></td><td><code>iso.url_info(raw: text): Url or ValidationError</code></td><td>Split a basic HTTP or HTTPS address without decoding escapes.</td></tr><tr><td><code>ip_info</code></td><td><code>iso.ip_info(raw: text): IpAddress or ValidationError</code></td><td>Read the network order bytes and address version.</td></tr><tr><td><code>semver_info</code></td><td><code>iso.semver_info(raw: text): Version or ValidationError</code></td><td>Check the numeric core, prerelease identifiers and build metadata.</td></tr><tr><td><code>semver_compare</code></td><td><code>iso.semver_compare(left: text, right: text): int or ValidationError</code></td><td>Compare complete versions by precedence, ignoring build metadata.</td></tr><tr><td><code>email</code></td><td><code>iso.email(raw: text): text or ValidationError</code></td><td>Check a simple ASCII mailbox and lowercase its domain.</td></tr><tr><td><code>e164</code></td><td><code>iso.e164(raw: text): text or ValidationError</code></td><td>Check a plus sign and 7 to 15 digits starting with a nonzero digit.</td></tr><tr><td><code>country_code</code></td><td><code>iso.country_code(raw: text): text or ValidationError</code></td><td>Uppercase two ASCII letters without checking assignment.</td></tr><tr><td><code>currency</code></td><td><code>iso.currency(raw: text): text or ValidationError</code></td><td>Uppercase three ASCII letters without checking assignment.</td></tr><tr><td><code>countries</code></td><td><code>iso.countries(): list&lt;Country&gt;</code></td><td>List assigned countries and territories in alpha-2 order.</td></tr><tr><td><code>country</code></td><td><code>iso.country(raw: text): Country or ValidationError</code></td><td>Look up a country by its two-letter code.</td></tr><tr><td><code>currencies</code></td><td><code>iso.currencies(): list&lt;CurrencyInfo&gt;</code></td><td>List current currency, fund and special codes in alphabetic order.</td></tr><tr><td><code>currency_info</code></td><td><code>iso.currency_info(raw: text): CurrencyInfo or ValidationError</code></td><td>Look up a code and its optional minor unit count.</td></tr><tr><td><code>country_currencies</code></td><td><code>iso.country_currencies(raw: text): list&lt;CurrencyPeriod&gt; or ValidationError</code></td><td>List recorded currency intervals for a country, including historical codes.</td></tr><tr><td><code>iban</code></td><td><code>iso.iban(raw: text): text or ValidationError</code></td><td>Validate and normalize an ISO 13616 IBAN using Mod-97 checksum verification.</td></tr><tr><td><code>uuid</code></td><td><code>iso.uuid(raw: text): text or ValidationError</code></td><td>Check the 8-4-4-4-12 hexadecimal pattern and lowercase the digits.</td></tr><tr><td><code>uuid_v7</code></td><td><code>iso.uuid_v7(): text</code></td><td>Generate a version 7 UUID with a millisecond timestamp.</td></tr><tr><td><code>uuid_v4</code></td><td><code>iso.uuid_v4(): text</code></td><td>Generate a version 4 UUID.</td></tr><tr><td><code>url</code></td><td><code>iso.url(raw: text): text or ValidationError</code></td><td>Check a basic HTTP or HTTPS address and reject spaces and control characters.</td></tr><tr><td><code>ip_addr</code></td><td><code>iso.ip_addr(raw: text): text or ValidationError</code></td><td>Validate an IPv4 or IPv6 network address.</td></tr><tr><td><code>semver</code></td><td><code>iso.semver(raw: text): text or ValidationError</code></td><td>Check three numeric version components before the first hyphen or plus sign.</td></tr><tr><td><code>iso8601_duration_parse</code></td><td><code>iso.iso8601_duration_parse(raw: text): record or ValidationError</code></td><td>Parse an ISO 8601 duration string (e.g. P1Y2M3DT4H5M6S) into structured fields.</td></tr><tr><td><code>iso8601_duration_format</code></td><td><code>iso.iso8601_duration_format(dur: record): text</code></td><td>Format a structured duration record into canonical ISO 8601 duration text.</td></tr><tr><td><code>iso8601_week_date</code></td><td><code>iso.iso8601_week_date(year: int, month: int, day: int): text or ValidationError</code></td><td>Convert a calendar date to ISO 8601 week date format (YYYY-Www-D).</td></tr><tr><td><code>iso8601_ordinal_date</code></td><td><code>iso.iso8601_ordinal_date(year: int, month: int, day: int): text or ValidationError</code></td><td>Convert a calendar date to ISO 8601 ordinal date format (YYYY-DDD).</td></tr><tr><td><code>subdivision</code></td><td><code>iso.subdivision(raw: text): text or ValidationError</code></td><td>Validate and canonicalize an ISO 3166-2 country subdivision code.</td></tr><tr><td><code>language</code></td><td><code>iso.language(raw: text): record or ValidationError</code></td><td>Look up an ISO 639 language code and return its alpha-2, alpha-3, and English name.</td></tr><tr><td><code>mod97_compute</code></td><td><code>iso.mod97_compute(input: text): int or ValidationError</code></td><td>Compute the ISO 7064 Mod 97-10 check digits (01..98) for an alphanumeric payload.</td></tr><tr><td><code>mod97_check</code></td><td><code>iso.mod97_check(input: text): bool</code></td><td>Verify an ISO 7064 Mod 97-10 payload including its trailing two check digits.</td></tr><tr><td><code>uuid_v5</code></td><td><code>iso.uuid_v5(namespace_uuid: text, name: text): text or ValidationError</code></td><td>Compute a deterministic RFC 9562 SHA-1 UUIDv5 from namespace UUID and name.</td></tr><tr><td><code>ulid_new</code></td><td><code>iso.ulid_new(): text or ValidationError</code></td><td>Generate a fresh 26-character Crockford Base32 ULID.</td></tr><tr><td><code>ip_canonical</code></td><td><code>iso.ip_canonical(raw: text): text or ValidationError</code></td><td>Parse and format an IPv4 or RFC 5952 compressed IPv6 address.</td></tr><tr><td><code>cidr_contains</code></td><td><code>iso.cidr_contains(cidr: text, ip: text): bool or ValidationError</code></td><td>Return true when ip falls inside the IPv4 or IPv6 CIDR block.</td></tr><tr><td><code>semver_satisfies</code></td><td><code>iso.semver_satisfies(version: text, range: text): bool or ValidationError</code></td><td>Check whether a semantic version satisfies a range (^, ~, &gt;=, &lt;=, &gt;, &lt;, =, OR, space-AND).</td></tr></tbody></table></div>
+<h2 id="errors-faults-and-complexity">Errors, faults, and complexity</h2>
+<ul>
+<li><strong>Errors and faults:</strong> Invalid identifiers or unknown ISO codes return <code>ValidationError</code>.</li>
+<li><strong>Complexity:</strong> Code lookups are <code>O(1)</code>. Format validators run in <code>O(n)</code>.</li>
+</ul>
+<h2 id="runnable-example">Runnable example</h2>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaXNvYApsZXQgbWFpbCA9IGlzby5lbWFpbChgYWRhQGV4YW1wbGUuY29tYCkgb3IgYGludmFsaWRgCmxldCB2ZXIgPSBpc28uc2VtdmVyKGAxLjIuM2ApIG9yIGBpbnZhbGlkYAphc3NlcnQobWFpbCAhPSBgaW52YWxpZGAgJiYgdmVyID09IGAxLjIuM2AsIGB2YWxpZGF0ZXMgZW1haWwgYW5kIHNlbXZlcmApCnByaW50KG1haWwsIHZlcik">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
+<span class="tok-kw">let</span> mail <span class="tok-op">=</span> iso.email(<span class="tok-str">`ada@example.com`</span>) <span class="tok-kw">or</span> <span class="tok-str">`invalid`</span>
+<span class="tok-kw">let</span> ver <span class="tok-op">=</span> iso.semver(<span class="tok-str">`1.2.3`</span>) <span class="tok-kw">or</span> <span class="tok-str">`invalid`</span>
+<span class="tok-bi">assert</span>(mail <span class="tok-op">!=</span> <span class="tok-str">`invalid`</span> <span class="tok-op">&amp;&amp;</span> ver <span class="tok-op">==</span> <span class="tok-str">`1.2.3`</span>, <span class="tok-str">`validates email and semver`</span>)
+<span class="tok-bi">print</span>(mail, ver)</code></pre></div>
+<p>Back to <a href="index.html">Standard Library Index</a>.</p>
+
+      <footer class="site-footer">
+        <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+      </footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#when-to-use">When to use</a></li><li class="lvl2"><a href="#capability-and-target-support">Capability and target support</a></li><li class="lvl2"><a href="#public-members-and-signatures">Public members and signatures</a></li><li class="lvl2"><a href="#errors-faults-and-complexity">Errors, faults, and complexity</a></li><li class="lvl2"><a href="#runnable-example">Runnable example</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
+</body>
+</html>

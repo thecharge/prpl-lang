@@ -29,5 +29,7 @@
       "observed_ms": 1335.95,
       "container_mem_usage": "0B / 0B"
     }
-  }
+  },
+  "generated_at": "2026-12-29T19:48:13Z",
+  "compiler_sha256": "9eeb95d29348d9e1255caf8a0df1cb14588429ee96be589e936e1969f2a256bb"
 }

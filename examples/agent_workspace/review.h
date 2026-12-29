@@ -85,7 +85,7 @@ static bool offer(struct connection *c, prpl_val_t event) {
     if (getrandom(&nonce, sizeof(nonce), 0) != sizeof(nonce))
         return false;
     snprintf(p.ticket, sizeof(p.ticket), "%08x", nonce);
-    strcpy(p.session, c->session);
+    snprintf(p.session, sizeof(p.session), "%s", c->session);
     r->proposal = p;
     show_edit(r);
     return true;

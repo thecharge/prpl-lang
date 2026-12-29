@@ -35,8 +35,10 @@
   <url><loc>https://prpl.sndv.xyz/guides/distributed-stages.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/editor-and-ide-setup.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/editors-and-lsp.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/embedded-and-boards.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/ffi-and-interop.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/gpu-and-embedded.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/gpu-programming.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/http-services.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/hypergraph-architecture.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/incremental-native-builds.html</loc></url>
@@ -73,6 +75,7 @@
   <url><loc>https://prpl.sndv.xyz/internals/03-c11-runtime.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/internals/04-smt-and-wasm.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/internals/index.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/language/00-levels-and-grammar.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/01-hello-and-install.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/02-bindings-and-math.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/02a-permission-flags.html</loc></url>
@@ -97,5 +100,71 @@
   <url><loc>https://prpl.sndv.xyz/language/index.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/opentui-rune.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/pulse.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/array.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/bits.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/ble.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/board.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/bpe.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/buf.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/bytes.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/cert.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/coap.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/compress.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/crypto.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/csv.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/data.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/db.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/decimal.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/encoding.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/fft.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/frame.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/fs.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/gpu.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/graph.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/grpc.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/hid.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/html.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/http.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/index.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/integrate.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/interpolate.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/iso.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/json.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/linalg.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/log.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/map.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/math.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/mem.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/meta.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/mqtt.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/ndimage.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/net.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/once.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/optimize.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/os.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/path.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/plot.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/pool.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/pqc.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/probe.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/queue.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/quic.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/ram.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/regex.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/rpc.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/sdio.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/search.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/set.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/signal.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/sort.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/sparse.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/spatial.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/stats.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/testing.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/text.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/time.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/ui.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/usb.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/std/wifi.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/yesterday.html</loc></url>
 </urlset>

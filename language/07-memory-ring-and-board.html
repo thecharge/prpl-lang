@@ -34,6 +34,7 @@
 <summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/00-levels-and-grammar.html">Language Levels (--level 0/1/2/3) and Core Grammar</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
 <li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
@@ -89,12 +90,14 @@
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
+<li><a href="../guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/gpu-programming.html">Production GPU Programming Guide</a></li>
 <li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
@@ -148,61 +151,63 @@
     </aside>
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../language/index.html">Learn</a> / <strong>Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</strong></div>
-<h1 id="chapter-7-zero-gc-memory-backends-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory Backends, <code>mem.limit</code>, <code>Ring</code>, and <code>Board</code></h1><nav aria-label="Chapter navigation" class="chapter-steps"><a href="01-hello-and-install.html" title="Chapter 1: Install and Hello World" aria-label="Chapter 1: Install and Hello World">01</a><a href="02-bindings-and-math.html" title="Chapter 2: Variables, Functions, Operators, and Checked Math" aria-label="Chapter 2: Variables, Functions, Operators, and Checked Math">02</a><a href="02a-permission-flags.html" title="Check file permissions" aria-label="Check file permissions">02a</a><a href="03-strings-and-text.html" title="Chapter 3: Unified Backtick Strings" aria-label="Chapter 3: Unified Backtick Strings">03</a><a href="04-slices-and-destructuring.html" title="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-label="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring">04</a><a href="04a-repair-readings.html" title="Repair one bad reading" aria-label="Repair one bad reading">04a</a><a href="05-schemas-and-validation.html" title="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation" aria-label="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation">05</a><a href="05a-counter-keys.html" title="Choose keys for a report" aria-label="Choose keys for a report">05a</a><a href="06-errors-enums-and-is.html" title="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps" aria-label="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps">06</a><a href="07-memory-ring-and-board.html" title="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-label="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-current="page">07</a><a href="07a-import-names.html" title="Give imports local names" aria-label="Give imports local names">07a</a><a href="08-cap-concurrency.html" title="Chapter 8: Run independent work with `cap`" aria-label="Chapter 8: Run independent work with `cap`">08</a><a href="09-streams-and-pipelines.html" title="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers" aria-label="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers">09</a><a href="10-physical-units.html" title="Chapter 10: Physical Units and Native `Decimal` Math" aria-label="Chapter 10: Physical Units and Native `Decimal` Math">10</a><a href="11-proofs-and-targets.html" title="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets" aria-label="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets">11</a><a href="12-http-services.html" title="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI" aria-label="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI">12</a><a href="13-gpu-kernels.html" title="Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)" aria-label="Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)">13</a><a href="14-embedded-mcus.html" title="Chapter 14: Bare-Metal Embedded MCUs and Static Arenas" aria-label="Chapter 14: Bare-Metal Embedded MCUs and Static Arenas">14</a><a href="15-distributed-stages.html" title="Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery" aria-label="Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery">15</a><a href="16-native-algorithms.html" title="Chapter 16: Native `std/sort` and `std/search` Algorithms" aria-label="Chapter 16: Native `std/sort` and `std/search` Algorithms">16</a></nav>
-<p>Keep three recent readings and a separate counter. Which values survive the fourth write?</p>
-<p>A ring has a fixed number of positions. A board associates a value with a name.</p>
-<h2 id="follow-the-writes">Follow the writes</h2>
+<h1 id="chapter-7-zero-gc-memory-backends-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory Backends, <code>mem.limit</code>, <code>Ring</code>, and <code>Board</code></h1><nav aria-label="Chapter navigation" class="chapter-steps"><a href="00-levels-and-grammar.html" title="Language Levels (`--level 0/1/2/3`) and Core Grammar" aria-label="Language Levels (`--level 0/1/2/3`) and Core Grammar">00</a><a href="01-hello-and-install.html" title="Chapter 1: Install and Hello World" aria-label="Chapter 1: Install and Hello World">01</a><a href="02-bindings-and-math.html" title="Chapter 2: Variables, Functions, Operators, and Checked Math" aria-label="Chapter 2: Variables, Functions, Operators, and Checked Math">02</a><a href="02a-permission-flags.html" title="Check file permissions" aria-label="Check file permissions">02a</a><a href="03-strings-and-text.html" title="Chapter 3: Unified Backtick Strings" aria-label="Chapter 3: Unified Backtick Strings">03</a><a href="04-slices-and-destructuring.html" title="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-label="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring">04</a><a href="04a-repair-readings.html" title="Repair one bad reading" aria-label="Repair one bad reading">04a</a><a href="05-schemas-and-validation.html" title="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation" aria-label="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation">05</a><a href="05a-counter-keys.html" title="Choose keys for a report" aria-label="Choose keys for a report">05a</a><a href="06-errors-enums-and-is.html" title="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps" aria-label="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps">06</a><a href="07-memory-ring-and-board.html" title="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-label="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-current="page">07</a><a href="07a-import-names.html" title="Give imports local names" aria-label="Give imports local names">07a</a><a href="08-cap-concurrency.html" title="Chapter 8: Run independent work with `cap`" aria-label="Chapter 8: Run independent work with `cap`">08</a><a href="09-streams-and-pipelines.html" title="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers" aria-label="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers">09</a><a href="10-physical-units.html" title="Chapter 10: Physical Units and Native `Decimal` Math" aria-label="Chapter 10: Physical Units and Native `Decimal` Math">10</a><a href="11-proofs-and-targets.html" title="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets" aria-label="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets">11</a><a href="12-http-services.html" title="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI" aria-label="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI">12</a><a href="13-gpu-kernels.html" title="Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)" aria-label="Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)">13</a><a href="14-embedded-mcus.html" title="Chapter 14: Bare-Metal Embedded MCUs and Static Arenas" aria-label="Chapter 14: Bare-Metal Embedded MCUs and Static Arenas">14</a><a href="15-distributed-stages.html" title="Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery" aria-label="Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery">15</a><a href="16-native-algorithms.html" title="Chapter 16: Native `std/sort` and `std/search` Algorithms" aria-label="Chapter 16: Native `std/sort` and `std/search` Algorithms">16</a></nav>
+<p>PRPL runs without a tracing garbage collector.</p>
+<p>It pairs deterministic tree or slab arenas with fixed-capacity <code>Ring&lt;T&gt;</code> and MVCC <code>Board&lt;T&gt;</code>.</p>
+<h2 id="follow-the-telemetry-ring-and-metrics-board">Follow the Telemetry Ring and Metrics Board</h2>
 <ol>
-<li>Add the integers from one through ten. The sum is 55.</li>
-<li>Push 10, 20 and 30 into the ring. All three positions are full.</li>
-<li>Push 40. It replaces 10. Reading from oldest to newest now gives 20, 30 and 40.</li>
-<li>Store 7 under <code>hits</code> on the board. The ring still contains the same three readings.</li>
+<li>Wrap batch aggregation inside <code>mem.limit(14&lt;MB&gt;)</code> to enforce a hard memory ceiling.</li>
+<li>Inspect live memory usage with <code>mem.used()</code> and <code>mem.peak()</code>.</li>
+<li>Push four latency readings into a 3-slot <code>Ring&lt;int&gt;</code>. The oldest reading drops automatically.</li>
+<li>Publish summary counters to a snapshot-isolated <code>Board&lt;int&gt;</code>.</li>
 </ol>
-<h2 id="limit-the-calculation">Limit the calculation</h2>
-<p><code>mem.limit</code> sets a budget for managed storage inside the block. The example uses 14 MB.</p>
-<p>The fallback ends the program if the calculation exceeds that budget.</p>
-<p>The ring and board are created after the block. They have separate lifetimes.</p>
+<h2 id="common-errors">Common Errors</h2>
+<p>Exceeding <code>mem.limit(...)</code> returns <code>MemoryError</code>. Always handle it with <code>or</code>.</p>
 <p><a href="../guides/memory-and-cluster.html#replay">Compare four storage engines</a> with two ring sizes.</p>
-<p>Follow the copy of the first reading on the board after it leaves the ring.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKdXNlIGBzdGQvcXVldWVgCgp1c2UgYHN0ZC9ib2FyZGAKCnRlc3QgYEJvdW5kZWQgTWVtb3J5LCBSaW5nIEJ1ZmZlciwgYW5kIE1WQ0MgQm9hcmRgIHsKICAgIGxldCBib3VuZGVkID0gbWVtLmxpbWl0KDE0PE1CPikgewogICAgICAgIGxldCBtdXQgdG90YWwgPSAwCiAgICAgICAgZm9yIGkgaW4gMS4uPTEwIHsKICAgICAgICAgICAgdG90YWwgKz0gaQogICAgICAgIH0KICAgICAgICByZXR1cm4gdG90YWwKICAgIH0gb3IgZXhpdCBgbWVtb3J5IGJ1ZGdldCBleGNlZWRlZGAKCiAgICBsZXQgbXV0IHI6IFJpbmc8aW50PiA9IHF1ZXVlLnJpbmcoMykKICAgIHF1ZXVlLnB1c2gociwgMTApCiAgICBxdWV1ZS5wdXNoKHIsIDIwKQogICAgcXVldWUucHVzaChyLCAzMCkKICAgIHF1ZXVlLnB1c2gociwgNDApCiAgICBsZXQgaXRlbXMgPSBxdWV1ZS5pdGVtcyhyKQoKICAgIGxldCBtdXQgYjogQm9hcmQ8aW50PiA9IGJvYXJkLm9wZW4oKQogICAgYm9hcmQucHV0KGIsIGBoaXRzYCwgNykKICAgIGxldCBoaXRzID0gYm9hcmQuZ2V0KGIsIGBoaXRzYCkgb3IgMAoKICAgIGFzc2VydChib3VuZGVkID09IDU1ICYmIGl0ZW1zID09IFsyMCwgMzAsIDQwXSAmJiBoaXRzID09IDcsIGBtZW0ubGltaXQsIFJpbmcsIGFuZCBCb2FyZGApCiAgICBwcmludChgYm91bmRlZD17Ym91bmRlZH0gcmluZz17aXRlbXN9IGJvYXJkPXtoaXRzfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
+<h2 id="exercise">Exercise</h2>
+<p>Push <code>50</code> into the 3-slot ring and assert that <code>queue.items(r)</code> equals <code>[30, 40, 50]</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKdXNlIGBzdGQvcXVldWVgCgp1c2UgYHN0ZC9ib2FyZGAKCnVzZSBgc3RkL2JvYXJkYCBhcyBjb3VudGVycwoKdGVzdCBgQm91bmRlZCBNZW1vcnksIFJpbmcgQnVmZmVyLCBhbmQgTVZDQyBCb2FyZGAgewogICAgbGV0IGJvdW5kZWQgPSBtZW0ubGltaXQoMTQ8TUI-KSB7CiAgICAgICAgbGV0IG11dCB0b3RhbCA9IDAKICAgICAgICBmb3IgaSBpbiAxLi49MTAgeyB0b3RhbCArPSBpIH0KICAgICAgICByZXR1cm4gdG90YWwKICAgIH0gb3IgZXhpdCBgbWVtb3J5IGJ1ZGdldCBleGNlZWRlZGAKICAgIGxldCBtdXQgbGF0ZW5jaWVzOiBSaW5nPGludD4gPSBxdWV1ZS5yaW5nKDMpCiAgICBxdWV1ZS5wdXNoKGxhdGVuY2llcywgMTApCiAgICBxdWV1ZS5wdXNoKGxhdGVuY2llcywgMjApCiAgICBxdWV1ZS5wdXNoKGxhdGVuY2llcywgMzApCiAgICBxdWV1ZS5wdXNoKGxhdGVuY2llcywgNDApCiAgICBsZXQgcmVjZW50ID0gcXVldWUuaXRlbXMobGF0ZW5jaWVzKQogICAgbGV0IG11dCBtZXRyaWNzOiBCb2FyZDxpbnQ-ID0gYm9hcmQub3BlbigpCiAgICBib2FyZC5wdXQobWV0cmljcywgYHJlcXVlc3RzYCwgNykKICAgIGJvYXJkLnB1dChtZXRyaWNzLCBgcDk5X21zYCwgcmVjZW50Wy0xXSkKICAgIGxldCByZXF1ZXN0cyA9IGJvYXJkLmdldChtZXRyaWNzLCBgcmVxdWVzdHNgKSBvciAwCiAgICBsZXQgcDk5ID0gYm9hcmQuZ2V0KG1ldHJpY3MsIGBwOTlfbXNgKSBvciAwCiAgICBsZXQgdXNlZF9ieXRlcyA9IG1lbS51c2VkKCkKICAgIGxldCBwZWFrX2J5dGVzID0gbWVtLnBlYWsoKQogICAgYXNzZXJ0KGJvdW5kZWQgPT0gNTUgJiYgcmVjZW50ID09IFsyMCwgMzAsIDQwXSwgYG1lbS5saW1pdCBhbmQgcmluZyBldmljdGlvbmApCiAgICBhc3NlcnQocmVxdWVzdHMgPT0gNyAmJiBwOTkgPT0gNDAsIGBib2FyZCBwdWJsaXNoZXMgdGVsZW1ldHJ5IGNvdW50ZXJzYCkKICAgIGFzc2VydCh1c2VkX2J5dGVzID49IDAgJiYgcGVha19ieXRlcyA-PSB1c2VkX2J5dGVzLCBgbWVtb3J5IGNvdW50ZXJzIHN0YXkgbW9ub3RvbmljYCkKICAgIHByaW50KGBib3VuZGVkPXtib3VuZGVkfSByaW5nPXtyZWNlbnR9IHJlcXVlc3RzPXtyZXF1ZXN0c30gcDk5PXtwOTl9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
 <span class="tok-kw">use</span> <span class="tok-str">`std/queue`</span>
 
 <span class="tok-kw">use</span> <span class="tok-str">`std/board`</span>
 
+<span class="tok-kw">use</span> <span class="tok-str">`std/board`</span> <span class="tok-kw">as</span> counters
+
 <span class="tok-kw">test</span> <span class="tok-str">`Bounded Memory, Ring Buffer, and MVCC Board`</span> {
     <span class="tok-kw">let</span> bounded <span class="tok-op">=</span> mem.limit(<span class="tok-num">14</span><span class="tok-op">&lt;</span><span class="tok-tyid">MB</span><span class="tok-op">&gt;</span>) {
         <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total <span class="tok-op">=</span> <span class="tok-num">0</span>
-        <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">10</span> {
-            total <span class="tok-op">+</span><span class="tok-op">=</span> i
-        }
+        <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">10</span> { total <span class="tok-op">+</span><span class="tok-op">=</span> i }
         <span class="tok-kw">return</span> total
     } <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`memory budget exceeded`</span>
-
-    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> r: <span class="tok-ty">Ring</span><span class="tok-op">&lt;</span><span class="tok-ty">int</span><span class="tok-op">&gt;</span> <span class="tok-op">=</span> queue.ring(<span class="tok-num">3</span>)
-    queue.push(r, <span class="tok-num">10</span>)
-    queue.push(r, <span class="tok-num">20</span>)
-    queue.push(r, <span class="tok-num">30</span>)
-    queue.push(r, <span class="tok-num">40</span>)
-    <span class="tok-kw">let</span> items <span class="tok-op">=</span> queue.items(r)
-
-    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> b: <span class="tok-ty">Board</span><span class="tok-op">&lt;</span><span class="tok-ty">int</span><span class="tok-op">&gt;</span> <span class="tok-op">=</span> board.<span class="tok-bi">open</span>()
-    board.put(b, <span class="tok-str">`hits`</span>, <span class="tok-num">7</span>)
-    <span class="tok-kw">let</span> hits <span class="tok-op">=</span> board.get(b, <span class="tok-str">`hits`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
-
-    <span class="tok-bi">assert</span>(bounded <span class="tok-op">==</span> <span class="tok-num">55</span> <span class="tok-op">&amp;&amp;</span> items <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> hits <span class="tok-op">==</span> <span class="tok-num">7</span>, <span class="tok-str">`mem.limit, Ring, and Board`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`bounded=<span class="tok-interp">{bounded}</span> ring=<span class="tok-interp">{items}</span> board=<span class="tok-interp">{hits}</span>`</span>)
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> latencies: <span class="tok-ty">Ring</span><span class="tok-op">&lt;</span><span class="tok-ty">int</span><span class="tok-op">&gt;</span> <span class="tok-op">=</span> queue.ring(<span class="tok-num">3</span>)
+    queue.push(latencies, <span class="tok-num">10</span>)
+    queue.push(latencies, <span class="tok-num">20</span>)
+    queue.push(latencies, <span class="tok-num">30</span>)
+    queue.push(latencies, <span class="tok-num">40</span>)
+    <span class="tok-kw">let</span> recent <span class="tok-op">=</span> queue.items(latencies)
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> metrics: <span class="tok-ty">Board</span><span class="tok-op">&lt;</span><span class="tok-ty">int</span><span class="tok-op">&gt;</span> <span class="tok-op">=</span> board.<span class="tok-bi">open</span>()
+    board.put(metrics, <span class="tok-str">`requests`</span>, <span class="tok-num">7</span>)
+    board.put(metrics, <span class="tok-str">`p99_ms`</span>, recent[<span class="tok-op">-</span><span class="tok-num">1</span>])
+    <span class="tok-kw">let</span> requests <span class="tok-op">=</span> board.get(metrics, <span class="tok-str">`requests`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> p99 <span class="tok-op">=</span> board.get(metrics, <span class="tok-str">`p99_ms`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> used_bytes <span class="tok-op">=</span> mem.used()
+    <span class="tok-kw">let</span> peak_bytes <span class="tok-op">=</span> mem.peak()
+    <span class="tok-bi">assert</span>(bounded <span class="tok-op">==</span> <span class="tok-num">55</span> <span class="tok-op">&amp;&amp;</span> recent <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>], <span class="tok-str">`mem.limit and ring eviction`</span>)
+    <span class="tok-bi">assert</span>(requests <span class="tok-op">==</span> <span class="tok-num">7</span> <span class="tok-op">&amp;&amp;</span> p99 <span class="tok-op">==</span> <span class="tok-num">40</span>, <span class="tok-str">`board publishes telemetry counters`</span>)
+    <span class="tok-bi">assert</span>(used_bytes <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> peak_bytes <span class="tok-op">&gt;=</span> used_bytes, <span class="tok-str">`memory counters stay monotonic`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`bounded=<span class="tok-interp">{bounded}</span> ring=<span class="tok-interp">{recent}</span> requests=<span class="tok-interp">{requests}</span> p99=<span class="tok-interp">{p99}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">bounded=55 ring=[20, 30, 40] board=7</code></pre></div>
-<p>Verified test: <code>Bounded Memory, Ring Buffer, and MVCC Board</code> (<code>b6f3dd1443fa</code>).</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">bounded=55 ring=[20, 30, 40] requests=7 p99=40</code></pre></div>
+<p>Verified test: <code>Bounded Memory, Ring Buffer, and MVCC Board</code> (<code>b99f59aaeecd</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/06-errors-enums-and-is.html"><span class="dir">← Previous</span><span class="title">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</span></a><a class="next" href="../language/07a-import-names.html"><span class="dir">Next →</span><span class="title">Give imports local names</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#follow-the-writes">Follow the writes</a></li><li class="lvl2"><a href="#limit-the-calculation">Limit the calculation</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#follow-the-telemetry-ring-and-metrics-board">Follow the Telemetry Ring and Metrics Board</a></li><li class="lvl2"><a href="#common-errors">Common Errors</a></li><li class="lvl2"><a href="#exercise">Exercise</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

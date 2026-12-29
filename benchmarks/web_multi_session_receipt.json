@@ -13,5 +13,7 @@
     "post_load_arena_bytes": 0,
     "os_vm_rss_bytes": 2048000,
     "os_vm_hwm_peak_rss_bytes": 2048000
-  }
+  },
+  "generated_at": "2026-12-29T19:48:13Z",
+  "compiler_sha256": "9eeb95d29348d9e1255caf8a0df1cb14588429ee96be589e936e1969f2a256bb"
 }

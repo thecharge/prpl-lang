@@ -1,7 +1,7 @@
 /* sndv.xyz motion-data choreography: axis first, bars+numbers second, focus marker last. */
 
 const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const LOWER_BETTER_UNITS = new Set(["ms", "µs", "MiB", "pages"]);
+const LOWER_BETTER_UNITS = new Set(["ms", "µs", "s", "MiB", "KiB", "KiB RSS", "KiB bin", "pages"]);
 
 function formatVal(v, decimals, unit) {
   const txt = decimals > 0

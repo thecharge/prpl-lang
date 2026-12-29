@@ -1,6 +1,8 @@
 // Pipeline coordinator for prpl-lsd (operand stat, zero-stat fast path, pipe transforms).
 use `std/fs`
+use `std/mem`
 use `std/meta`
+use `std/os`
 use `std/text`
 use `std/time`
 
@@ -97,7 +99,7 @@ fn try_fast_single_dir(cfg: CliConfig): { handled: bool, exit_code: int, output:
     }
     if cfg.layout is LayoutMode.Tree {
         let root_row = escape_name(p, cfg.literal)
-        let sub = cfg.depth > 0? render_tree_dir_fast(p, cfg, 0, ``).output: ``
+        let sub = cfg.depth > 0? render_tree_dir_fast(p, cfg, 0, ``): ``
         let out = sub != ``? `{root_row}\n{sub}`: root_row
         return { handled: true, exit_code: 0, output: out, err_msg: `` }
     }
@@ -131,6 +133,23 @@ fn execute_listing(cfg: CliConfig, ls_colors: text): { exit_code: int, output: t
     let all_errs = append_lines(part.errs, dr.errs)
     let code = (part.exit_code != 0 || dr.errs.len > 0)? 2: 0
     return { exit_code: code, output: is_json? `[{joined}]`: joined, err_msg: text.join(all_errs, `\n`) }
+}
+
+fn try_stream_fast_tree(args: text[], is_tty: bool, term_cols: int, no_color: bool): bool {
+    let parsed = parse_cli(args)
+    if !parsed.ok || !(parsed.config.action is CliAction.Run) { return false }
+    let resolved = resolve_config(parsed.config, is_tty, term_cols, no_color)
+    if !resolved.ok { return false }
+    let cfg = resolved.config
+    if cfg.paths.len != 1 || cfg.recursive || !(cfg.layout is LayoutMode.Tree) { return false }
+    let p = cfg.paths[0]
+    if !can_use_fast_names_core(cfg) || !fs.is_dir(p) { return false }
+    let ok = mem.limit(256<MB>) {
+        os.stdout_write(`{escape_name(p, cfg.literal)}\n`)
+        if cfg.depth > 0 { stream_tree_dir_fast(p, cfg, 0, ``) }
+        return true
+    } or return false
+    return ok
 }
 
 @span(`prpl_lsd_run`)
