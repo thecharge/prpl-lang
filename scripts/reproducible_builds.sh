@@ -3,6 +3,9 @@
 build_release_pair() {
     local left="$1" right="$2" first second result=0
     mkdir -m 700 -- "$left" "$right" || return 1
+    if ! python3 -B "$ROOT/scripts/native_dependency.py" verify >/dev/null 2>&1; then
+        python3 -B "$ROOT/scripts/native_dependency.py" prepare >/dev/null || return 1
+    fi
     echo "==> Starting independent release builds 1 and 2 concurrently"
     local cpus total jobs
     cpus="$(nproc 2>/dev/null || echo 4)"
