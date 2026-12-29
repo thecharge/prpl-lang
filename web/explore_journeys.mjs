@@ -34,7 +34,7 @@ export async function verifyExplore(browser, baseUrl) {
       assert.equal(await page.locator(".ex-slide:visible .btn-primary").getAttribute("href"), "../" + slug + ".html");
     }
     await page.goto(baseUrl + "/language/index.html");
-    const numbers = "01 02 02a 03 04 04a 05 05a 06 07 07a 08 09 10 11 12 13 14 15 16".split(" ");
+    const numbers = "00 01 02 02a 03 04 04a 05 05a 06 07 07a 08 09 10 11 12 13 14 15 16".split(" ");
     assert.deepEqual(await page.locator(".chapter-grid small").allTextContents(), numbers);
     await page.locator('.chapter-grid a[href="02a-permission-flags.html"]').click();
     assert.deepEqual(await page.locator(".chapter-steps a").allTextContents(), numbers);
@@ -50,19 +50,7 @@ export async function verifyExplore(browser, baseUrl) {
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await block.locator("code").textContent());
 
     await page.goto(baseUrl + "/benchmarks.html");
-    const chart = page.locator(".lens");
-    const series = JSON.parse(await chart.getAttribute("data-results"));
-    for (const clients of [1,100]) {
-      await chart.locator("select").last().selectOption(String(clients));
-      for (const [metric, factor] of [["p95_time",1000],["recall",100],["rps",1]]) {
-        await chart.locator("select").first().selectOption(metric);
-        for (const [engine, values] of Object.entries(series)) {
-          const expected = values.filter(v => v.parallel === clients).sort((a,b) => a.ef-b.ef)
-            .map(v => (v[metric] * factor).toFixed(metric === "rps" ? 0 : 2));
-          assert.deepEqual(await chart.locator("tr." + engine + " td").allTextContents(), expected);
-        }
-      }
-    }
+    assert.equal(await page.locator(".lens").count(), 0);
     const suites = JSON.parse(await page.locator("#gauntlet-story-data").textContent());
     assert.equal(suites.length, 17);
     const selected = page.getByRole("tab", {selected:true});

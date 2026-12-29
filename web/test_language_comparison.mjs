@@ -15,8 +15,8 @@ async function checkGraph(width) {
   await nav.getByText("Explore the hypergraph").click();
   const graph = page.locator("#hypergraph");
   await graph.locator("li").first().waitFor();
-  assert.match(await graph.locator("output").innerText(), /36 nodes · 17 of 17 hyperedges/);
-  assert.equal(await graph.locator("li").count(), 17);
+  assert.match(await graph.locator("output").innerText(), /43 nodes · 19 of 19 hyperedges/);
+  assert.equal(await graph.locator("li").count(), 19);
   await graph.locator("select").selectOption("idx:branch");
   const branches = graph.locator("li");
   assert.equal(await branches.count(), 3);
@@ -34,7 +34,7 @@ async function checkGraph(width) {
   assert.equal(await graph.getAttribute("data-state"), "ready");
   assert.doesNotMatch(await graph.innerText(), /decl_raw:file_ast:risk.prpl::risk_score/);
   await graph.locator("[data-reset]").click();
-  assert.equal(await branches.count(), 17);
+  assert.equal(await branches.count(), 19);
   await page.close();
 }
 
