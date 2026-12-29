@@ -1,0 +1,87 @@
+// YAML task definition validation and duplicate task name detection for prpl-task (5.3).
+use `std/board`
+use `std/text`
+
+fn count_leading_spaces(line: text, trimmed: text): int {
+    let parts = text.split(line, trimmed)
+    return parts.len > 0? parts[0].len: 0
+}
+
+fn strip_quotes(raw: text): text {
+    if raw.len >= 2 && text.starts_with(raw, `'`) && text.ends_with(raw, `'`) {
+        return text.slice(raw, 1, raw.len - 1)
+    }
+    if raw.len >= 2 && text.starts_with(raw, `"`) && text.ends_with(raw, `"`) {
+        return text.slice(raw, 1, raw.len - 1)
+    }
+    return raw
+}
+
+fn extract_yaml_key(trimmed: text): text {
+    if text.starts_with(trimmed, `-`) || !text.contains(trimmed, `:`) {
+        return ``
+    }
+    let parts = text.split(trimmed, `:`)
+    if parts.len < 2 {
+        return ``
+    }
+    return strip_quotes(text.trim(parts[0]))
+}
+
+fn is_tasks_header(trimmed: text): bool {
+    return trimmed == `tasks:` || text.starts_with(trimmed, `tasks: `) || text.starts_with(trimmed, `tasks:#`)
+}
+
+fn record_task_key(trimmed: text, seen: Board<text>, state: Board<text>) {
+    let key = extract_yaml_key(trimmed)
+    if key.len == 0 {
+        return
+    }
+    if (board.get(seen, key) or ``) == `1` {
+        board.put(state, `dup`, msg_duplicate_task(key))
+        return
+    }
+    board.put(seen, key, `1`)
+}
+
+fn scan_task_indent(indent: int, trimmed: text, seen: Board<text>, state: Board<text>) {
+    let cur = (board.get(state, `indent`) or `-1`) as int or -1
+    let expected = cur < 0? indent: cur
+    if cur < 0 {
+        board.put(state, `indent`, `{expected}`)
+    }
+    if indent < expected {
+        board.put(state, `in_tasks`, `0`)
+        return
+    }
+    if indent == expected {
+        record_task_key(trimmed, seen, state)
+    }
+}
+
+fn scan_yaml_line(line: text, seen: Board<text>, state: Board<text>) {
+    let trimmed = text.trim(line)
+    if trimmed.len == 0 || text.starts_with(trimmed, `#`) {
+        return
+    }
+    let indent = count_leading_spaces(line, trimmed)
+    if indent == 0 {
+        board.put(state, `in_tasks`, is_tasks_header(trimmed)? `1`: `0`)
+        board.put(state, `indent`, `-1`)
+        return
+    }
+    if (board.get(state, `in_tasks`) or `0`) == `1` {
+        scan_task_indent(indent, trimmed, seen, state)
+    }
+}
+
+fn find_duplicate_task(raw: text): text {
+    let seen: Board<text> = board.open()
+    let state: Board<text> = board.open()
+    for line in raw.lines {
+        if (board.get(state, `dup`) or ``).len == 0 {
+            scan_yaml_line(line, seen, state)
+        }
+    }
+    return board.get(state, `dup`) or ``
+}

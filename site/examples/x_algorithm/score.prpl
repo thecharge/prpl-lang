@@ -49,7 +49,7 @@ export fn keys(score: float[], mut out: int[]) {
 
 /// Negated sort keys so `sort.topk` selects the smallest `most` keys in exact ascending order.
 fn neg_keys(score: float[], mut out: int[]) {
-    for i in 0..len(score) { out[i] = -((int(score[i] * 17592186044416.0) << 11) + i) }
+    for i in 0..len(score) { out[i] = - ((int(score[i] * 17592186044416.0) << 11) + i) }
 }
 
 /// Extract low-11-bit candidate indices in a tight unboxed sequential loop.
