@@ -23,7 +23,7 @@ The host stages the report in `/dev/shm` unless `TMPDIR` overrides that path.
 Only the finished report goes into the benchmark directory.
 
 The harness checks the compiler digest inside Docker and on the host.
-It compares the version with `Cargo.toml` and reads the [roster](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.6/.agents/skills/lang-bench-360/languages.toml).
+It compares the version with `Cargo.toml` and reads the [roster](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.8/.agents/skills/lang-bench-360/languages.toml).
 [Raw results](results.json) record the Docker image ID, compiler digest, toolchain versions, dataset digest, hardware and kernel.
 The [tables](RESULTS_TABLE.md) and [report](VISUALIZATIONS/report.html) come from that file.
 
@@ -32,7 +32,7 @@ The [tables](RESULTS_TABLE.md) and [report](VISUALIZATIONS/report.html) come fro
 The image supplies GCC, Rust, Zig, C3, Odin and Blood.
 The host supplies PRPL.
 Every measured language has a baseline build and an optimized build.
-See [build recipes](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.6/lang-bench-360/harness/bench_runner.py) for exact flags.
+See [build recipes](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.8/lang-bench-360/harness/bench_runner.py) for exact flags.
 Some pairs use the same source with different compiler flags.
 PRPL uses default settings for the baseline and LLVM with AVX-512 and tree memory for optimized code.
 
@@ -42,7 +42,7 @@ A successful comparison contains 84 verified rows with 1,120 timed invocations.
 
 ## Verification
 
-The [Python models](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.6/lang-bench-360/harness/reference.py) determine the expected output independently of each timed executable.
+The [Python models](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.8/lang-bench-360/harness/reference.py) determine the expected output independently of each timed executable.
 Each build must pass every input for its workload before any timing starts.
 The RSS run checks the full output again.
 The raw file stores the expected outputs and tested arguments.
@@ -95,5 +95,7 @@ Speed scores normalize optimized median times to each comparable workload's fast
 The scorecard weights resident memory by 15% for W1, 30% for W5 and 10% for W6.
 W5 assigns another 25% to stripped size. Other weight goes to speed.
 Editorial ratings describe assurance, ergonomics and readiness.
-The [original effort estimates](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.6/lang-bench-360/harness/historical_estimates.json) predate the current replay.
-No token or authoring cost was measured during replay.
+Source token counts come from all six workload directories (`workloads/*/<lang>/`).
+Every language uses the same `round(chars / 4)` BPE estimator and lexical code-token counter.
+Results are stored under `measured_tokens` in `results.json`.
+The [original effort estimates](https://github.com/thecharge/prpl-lang/blob/v1.0.0-alpha.8.8/lang-bench-360/harness/historical_estimates.json) stay alongside `measured_tokens` for historical continuity.
