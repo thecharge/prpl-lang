@@ -20,7 +20,13 @@ static const char *pv_http_guess_mime(const char *path) {
         {"png", "image/png"},
         {"pdf", "application/pdf"},
     };
-    const char *dot = path ? strrchr(path, '.') : NULL;
+    const char *dot = NULL;
+    if (path) {
+        for (const char *p = path; *p; p++) {
+            if (*p == '.')
+                dot = p;
+        }
+    }
     if (!dot || !dot[1])
         return "application/octet-stream";
     const char *ext = dot + 1;

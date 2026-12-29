@@ -1,6 +1,8 @@
 source,template,case,tier,runs,expected
 crates/prpl-config/templates/readme/agent-verify.prpl,clamp keeps negative inputs at zero,clamp keeps negative inputs at zero,Unit,1,pass
 crates/prpl-config/templates/starter/main_test.prpl,greet returns greeting,greet returns greeting,Unit,1,pass
+docs/agent_authoring_doc_test.prpl,Agent authoring guardrails and 500-token skill budget,Agent authoring guardrails and 500-token skill budget,Unit,1,pass
+docs/books_doc_test.prpl,Language Levels (0-3) and Core Grammar,Language Levels (0-3) and Core Grammar,Unit,1,pass
 docs/books_doc_test.prpl,Hello World and First Function,Hello World and First Function,Unit,1,pass
 docs/books_doc_test.prpl,"Bindings, Functions, and Checked Math","Bindings, Functions, and Checked Math",Unit,1,pass
 docs/books_doc_test.prpl,Check file permissions,Check file permissions,Unit,1,pass
@@ -21,7 +23,7 @@ docs/books_doc_test.prpl,Check how expressions group,Check how expressions group
 docs/books_doc_test.prpl,Compare computed and constant masks,Compare computed and constant masks,Unit,1,pass
 docs/books_doc_test.prpl,Observe cleanup after skip,Observe cleanup after skip,Unit,1,pass
 docs/books_doc_test.prpl,Check the limits of a function,Check the limits of a function,Unit,1,pass
-docs/books_doc_test.prpl,"HTTP Route Decorators, Health, Validation, and Streams","HTTP Route Decorators, Health, Validation, and Streams",Unit,1,pass
+docs/books_doc_test.prpl,"HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS","HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS",Unit,1,pass
 docs/books_doc_test.prpl,GPU SAXPY Compute Kernel,GPU SAXPY Compute Kernel,Unit,1,pass
 docs/books_doc_test.prpl,Embedded PWM Ramp in Bounded Arena,Embedded PWM Ramp in Bounded Arena,Unit,1,pass
 docs/books_doc_test.prpl,Distributed Stage with Bounded Fallback,Distributed Stage with Bounded Fallback,Unit,1,pass

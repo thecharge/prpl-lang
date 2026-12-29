@@ -189,6 +189,7 @@ fn has_sci_import(imports: &[(String, String)]) -> bool {
                 | "std/fft"
                 | "std/signal"
                 | "std/inference"
+                | "std/stats"
                 | "std/interpolate"
                 | "std/linalg"
                 | "std/spectral"
