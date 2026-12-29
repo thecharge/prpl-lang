@@ -159,20 +159,20 @@
       </div>
       <ul class="lab-kpi-grid" aria-label="PRPL live KPI highlights"><li><a class="lab-kpi-card" href="#language-comparison">
         <span class="lab-kpi-kicker">W1 · NDJSON ingest · Optimized median</span>
-        <strong class="lab-kpi-val">28.04 ms</strong>
-        <span class="lab-kpi-sub">21582.99 MiB/s · 1.00 MiB peak RSS</span>
+        <strong class="lab-kpi-val">27.88 ms</strong>
+        <span class="lab-kpi-sub">21704.51 MiB/s · 1.00 MiB peak RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W2 · Signal pipeline · Best (baseline)</span>
-        <strong class="lab-kpi-val">11.95 ms</strong>
-        <span class="lab-kpi-sub">baseline 11.95 ms vs opt 12.12 ms · 167.42 Mev/s · 0.25 MiB RSS</span>
+        <span class="lab-kpi-kicker">W2 · Signal pipeline · Optimized median</span>
+        <strong class="lab-kpi-val">11.72 ms</strong>
+        <span class="lab-kpi-sub">170.71 Mev/s · 0.32 MiB peak RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
-        <span class="lab-kpi-kicker">W5 · CLI startup · Optimized median</span>
+        <span class="lab-kpi-kicker">W5 · CLI startup · Best (baseline)</span>
         <strong class="lab-kpi-val">0.17 ms</strong>
-        <span class="lab-kpi-sub">5847.95 inv/s · 0.31 MiB peak RSS</span>
+        <span class="lab-kpi-sub">baseline 0.17 ms vs opt 0.18 ms · 5747.13 inv/s · 0.25 MiB RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
         <span class="lab-kpi-kicker">W6 · Image radix sort · Optimized median</span>
-        <strong class="lab-kpi-val">6.62 ms</strong>
-        <span class="lab-kpi-sub">151.13 Mpx/s · 15.21 MiB peak RSS</span>
+        <strong class="lab-kpi-val">6.17 ms</strong>
+        <span class="lab-kpi-sub">161.94 Mpx/s · 15.03 MiB peak RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#dossier-hypergraph">
         <span class="lab-kpi-kicker">Hypergraph CSR · Warm 5-sweep</span>
         <strong class="lab-kpi-val">47.23 ms</strong>
@@ -313,14 +313,14 @@ bash benchmarks/prpl_lsd/run.sh</code></pre></details>
           <a class="ds-control" href="benchmarks/lang-bench-360/results.json">Raw JSON</a>
         </div>
       </div>
-      <p class="lb-token-note">Measured across all 6 shared workloads: PRPL uses <strong>5.9k LLM tokens</strong> (5,922 tokens — lowest of 7 languages) · Z3 W3 proof passed in <strong>139.1 ms</strong>.</p>
+      <p class="lb-token-note">Measured across all 6 shared workloads: PRPL uses <strong>5.9k LLM tokens</strong> (5,922 tokens — lowest of 7 languages) · Z3 W3 proof passed in <strong>137.7 ms</strong>.</p>
       <div class="table-scroll" tabindex="0">
         <table>
           <caption>7-Language Live Summary (Best baseline/optimized median per workload · Lower is better)</caption>
           <thead>
             <tr><th>Language</th><th>LLM Tokens</th><th>Code Tokens</th><th>W1 Ingest</th><th>W2 Signal</th><th>W5 Startup</th><th>W6 Radix</th></tr>
           </thead>
-          <tbody><tr><th scope='row'><strong>PRPL</strong></th><td><strong>5.9k</strong> (5,922)</td><td>7,715</td><td>28.04 ms</td><td>11.95 ms</td><td>0.17 ms</td><td>6.62 ms</td></tr><tr><th scope='row'>Blood</th><td>6.2k (6,243)</td><td>6,786</td><td>440.15 ms</td><td>21.29 ms</td><td>0.55 ms</td><td>21.20 ms</td></tr><tr><th scope='row'>Odin</th><td>6.8k (6,820)</td><td>7,453</td><td>350.96 ms</td><td>19.89 ms</td><td>0.56 ms</td><td>13.87 ms</td></tr><tr><th scope='row'>C3</th><td>7.3k (7,254)</td><td>8,292</td><td>316.16 ms</td><td>18.60 ms</td><td>0.40 ms</td><td>12.11 ms</td></tr><tr><th scope='row'>Rust</th><td>7.5k (7,537)</td><td>8,367</td><td>385.03 ms</td><td>21.53 ms</td><td>0.55 ms</td><td>12.03 ms</td></tr><tr><th scope='row'>Zig</th><td>8.4k (8,382)</td><td>9,880</td><td>321.88 ms</td><td>19.66 ms</td><td>0.58 ms</td><td>12.41 ms</td></tr><tr><th scope='row'>C</th><td>8.7k (8,743)</td><td>9,635</td><td>34.15 ms</td><td>19.76 ms</td><td>0.39 ms</td><td>12.08 ms</td></tr></tbody>
+          <tbody><tr><th scope='row'><strong>PRPL</strong></th><td><strong>5.9k</strong> (5,922)</td><td>7,715</td><td>27.88 ms</td><td>11.72 ms</td><td>0.17 ms</td><td>6.17 ms</td></tr><tr><th scope='row'>Blood</th><td>6.2k (6,243)</td><td>6,786</td><td>440.15 ms</td><td>21.29 ms</td><td>0.55 ms</td><td>21.20 ms</td></tr><tr><th scope='row'>Odin</th><td>6.8k (6,820)</td><td>7,453</td><td>350.96 ms</td><td>19.89 ms</td><td>0.56 ms</td><td>13.87 ms</td></tr><tr><th scope='row'>C3</th><td>7.3k (7,254)</td><td>8,292</td><td>316.16 ms</td><td>18.60 ms</td><td>0.40 ms</td><td>12.11 ms</td></tr><tr><th scope='row'>Rust</th><td>7.5k (7,537)</td><td>8,367</td><td>385.03 ms</td><td>21.53 ms</td><td>0.55 ms</td><td>12.03 ms</td></tr><tr><th scope='row'>Zig</th><td>8.4k (8,382)</td><td>9,880</td><td>321.88 ms</td><td>19.66 ms</td><td>0.58 ms</td><td>12.41 ms</td></tr><tr><th scope='row'>C</th><td>8.7k (8,743)</td><td>9,635</td><td>34.15 ms</td><td>19.76 ms</td><td>0.39 ms</td><td>12.08 ms</td></tr></tbody>
         </table>
       </div>
     </section>

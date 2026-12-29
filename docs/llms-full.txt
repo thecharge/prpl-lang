@@ -1,0 +1,2910 @@
+# PRPL — Full Documentation Bundle
+
+> Complete concatenated PRPL language book, standard library index, production guides, and agent skills.
+
+
+---
+
+## Index (`llms.txt`)
+
+# PRPL
+
+> PRPL is a typed systems language for humans and AI agents targeting C11, LLVM, WASM, GPU, and MCUs.
+
+PRPL uses backticks for all text literals, explicit `or` error handling, zero garbage collection, and built-in Z3 formal proofs.
+Every code block in the PRPL Language Book and Standard Library reference is verified end-to-end.
+
+## Language Book (16 Chapters)
+
+- [PRPL Language Guide Index](docs/language/index.md): Table of contents for levels, grammar, all 16 chapters, and sub-lessons.
+- [Language Levels (0-3) and Core Grammar](docs/language/00-levels-and-grammar.md): Plain-English guide to `--level 0/1/2/3` and the core PRPL grammar.
+- [Chapter 1: Install and Hello World](docs/language/01-hello-and-install.md): Install PRPL, run the three-command quickstart, and write your first typed function.
+- [Chapter 2: Bindings and Checked Math](docs/language/02-bindings-and-math.md): Immutable `let`, `let mut`, ranged integers, `div(a, b)`, and checked operators.
+- [Chapter 3: Unified Backtick Strings](docs/language/03-strings-and-text.md): Single-line and multiline backtick strings, `{expr}` templates, and `std/text`.
+- [Chapter 4: Slices, Spreads, and Destructuring](docs/language/04-slices-and-destructuring.md): Immutable lists, slices, spreads, and nested record/list destructuring.
+- [Chapter 5: Schemas and Safe Validation](docs/language/05-schemas-and-validation.md): Multi-type record spreads, `std/data`, and `ValidationError` recovery.
+- [Chapter 6: Errors, Enums, and Pattern Narrowing](docs/language/06-errors-enums-and-is.md): Explicit `or` handling, `enum` payloads, `if x is Variant(v)`, and `std/map`.
+- [Chapter 7: Memory, Ring, and Board](docs/language/07-memory-ring-and-board.md): Zero-GC `mem.limit`, fixed-capacity `Ring<T>`, and MVCC `Board<T>`.
+- [Chapter 8: Bounded Parallelism with cap](docs/language/08-cap-concurrency.md): Order-preserving `for ... cap N` loops, `W005` safety, and worker traces.
+- [Chapter 9: Lazy Streams and JSONL Pipelines](docs/language/09-streams-and-pipelines.md): O(1) `: yield T` generators, `|>` pipe chains, and `write_jsonl`.
+- [Chapter 10: Physical Units and Decimal Math](docs/language/10-physical-units.md): Compile-time SI units (`<m>`, `<s>`, `<m/s>`) and exact base-10 `decimal` math.
+- [Chapter 11: Proofs, Fuzzing, and Targets](docs/language/11-proofs-and-targets.md): Testing tiers, `--fuzz`, Z3 `prove` blocks, `prpl sec`, and multi-target builds.
+- [Chapter 12: HTTP Services, JWT, OpenAPI, and TLS](docs/language/12-http-services.md): Built-in route decorators, `@validate`, HS256 JWT auth, OpenAPI 3.1, and `std/cert`.
+- [Chapter 13: GPU Compute Kernels](docs/language/13-gpu-kernels.md): Portable `@gpu` kernels targeting WGSL, SPIR-V, CUDA PTX, and ROCm HIP.
+- [Chapter 14: Bare-Metal Embedded MCUs](docs/language/14-embedded-mcus.md): Static slab arenas, `std/ram` DMA alignment, and ARM/RISC-V presets.
+- [Chapter 15: Distributed Stages and Checkpoints](docs/language/15-distributed-stages.md): Multi-node `@stage`, `@checkpoint`, `@span`, and `NodeError` fallbacks.
+- [Chapter 16: Native Sort and Search Algorithms](docs/language/16-native-algorithms.md): Parallel radix sort, `sort.topk`, `sort.nth`, and Eytzinger cache-friendly search.
+
+## Standard Library Reference (65 Modules)
+
+- [Standard Library Index (`docs/std/`)](docs/std/index.md): Rust `std`-style index and per-module reference pages for all 65 `std/*` modules.
+- [Full Built-ins and Stdlib Reference](docs/guides/stdlib-reference.md): Built-in functions, properties, methods, and target compatibility matrix.
+- [Standard Library Cookbook](docs/guides/stdlib-cookbook.md): Task-oriented recipes across all 65 standard library modules.
+
+## Production Guides
+
+- [Embedded Microcontrollers and Board Definitions Guide](docs/guides/embedded-and-boards.md): MCU presets, `boards/*.toml`, CMSIS-SVD, MMIO/DMA, WCET stack proofs, QEMU, and flashing.
+- [Production GPU Programming Guide](docs/guides/gpu-programming.md): `@gpu` rules, WGSL/SPIR-V/PTX/ROCm compilation, shared memory, staging, readback, and profiling.
+- [TUI and Unified Design System Guide](docs/guides/design-system-and-tui.md): DTCG tokens in `assets/ui/`, `std/ui` APIs, dual TUI/WASM views, themes, and Z3 proofs.
+- [CLI Reference](docs/guides/cli-reference.md): Complete reference for `prpl` subcommands and flags.
+- [HTTP Services Guide](docs/guides/http-services.md): Production routing, middleware, TLS, SSE, and OpenAPI.
+- [Packages and Dependencies Guide](docs/guides/packages-and-deps.md): `pkg.toml`, capabilities, workspaces, and `prpl.lock`.
+- [Decorators and Quality Levels](docs/guides/decorators-and-quality.md): Quality levels 1–4, mutation testing, and formal verification.
+- [Editor, LSP, and DAP Setup](docs/guides/editor-and-ide-setup.md): VS Code, Neovim, Vim, Browser IDE, `prpl lsp`, and `prpl dap`.
+- [Targets and OS Support](docs/guides/targets-and-os.md): Native C11, LLVM SIMD, WASM, GPU, MCU, and OCI container targets.
+
+## Modular Agent Skills (agentskills.io, <= 500 Tokens Each)
+
+- [prpl-agent-authoring](docs/skills/prpl-agent-authoring/SKILL.md): Package inspection (`prpl sig`), guardrails, and skill routing.
+- [prpl-agent-verify-loop](docs/skills/prpl-agent-verify-loop/SKILL.md): Live-captured `fmt`, `check`, `test`, `prove`, and `sec` verification loop.
+- [prpl-programming](docs/skills/prpl-programming/SKILL.md): Starter package, `pkg.toml`, and VM/native quickstart loop.
+- [prpl-syntax-types](docs/skills/prpl-syntax-types/SKILL.md): Core syntax, refined types, `enum`, `if ... is`, spreads, and `or`.
+- [prpl-testing](docs/skills/prpl-testing/SKILL.md): `@unit`, `@integration`, `@e2e`, `@property`, and table-driven tests.
+- [prpl-pipes-and-data](docs/skills/prpl-pipes-and-data/SKILL.md): Pipe `|>` chains, `yield` generators, and `std/data` codecs.
+- [prpl-concurrency-async](docs/skills/prpl-concurrency-async/SKILL.md): `for ... cap N`, `W005`, `Board<T>`, `Ring<T>`, and async I/O.
+- [prpl-distributed-cluster](docs/skills/prpl-distributed-cluster/SKILL.md): `@stage`, `@checkpoint`, `prpl resume`, and rootless OCI containers.
+- [prpl-verification-security](docs/skills/prpl-verification-security/SKILL.md): Z3 `prove`, `@verify`, `prpl sec`, `prpl mutate`, and `prpl spell`.
+- [prpl-decorators](docs/skills/prpl-decorators/SKILL.md): Built-in PRPL decorators and sandbox rules.
+- [prpl-http-apis](docs/skills/prpl-http-apis/SKILL.md): `http.serve`, route decorators, typed validation, and `@span`.
+- [prpl-ffi-interop](docs/skills/prpl-ffi-interop/SKILL.md): `extern fn`, `--shared` C11/C++/Python `ctypes`, and Arrow/Parquet interop.
+- [prpl-packages-config](docs/skills/prpl-packages-config/SKILL.md): `pkg.toml`, `prpl.lock`, workspaces, `export`, and `audit`.
+- [prpl-cli-tooling](docs/skills/prpl-cli-tooling/SKILL.md): `repl`, `lsp`, `dap`, `learn`, `otlp`, `ast`, `shake`, and `doc`.
+- [prpl-stdlib](docs/skills/prpl-stdlib/SKILL.md): Complete 65-module `std/*` catalog and key signatures.
+- [prpl-design-ui](docs/skills/prpl-design-ui/SKILL.md): `assets/ui/` DTCG tokens and typed `UiNode` primitives.
+- [prpl-graph](docs/skills/prpl-graph/SKILL.md): `std/graph`, `prpl graph` subcommands, impact analysis, and gates.
+- [prpl-cpu-native](docs/skills/prpl-cpu-native/SKILL.md): Native C11/LLVM SIMD backends, `SoA`, `sort.topk`, and `prpl profile`.
+- [prpl-gpu](docs/skills/prpl-gpu/SKILL.md): Portable `@gpu` kernels for WGSL, SPIR-V, CUDA PTX, and ROCm HIP.
+- [prpl-wasm](docs/skills/prpl-wasm/SKILL.md): `wasm-lite` emitter, `wasm32-wasip1`, and browser WASM bounds.
+- [prpl-embedded-mcu](docs/skills/prpl-embedded-mcu/SKILL.md): ARM Cortex-M and RISC-V freestanding firmware with slab bounds.
+
+## Optional
+
+- [PRPL Design Specification](docs/DESIGN.md): Architecture, memory model, and design principles.
+- [PRPL Syntax Reference](docs/PRPL-Syntax.md): Complete grammar, keywords, and operator precedence.
+- [Compiler Internals Guide](docs/internals/index.md): Frontend CST, typed SSA PIR, C11 runtime, and SMT/WASM lowering.
+- [Embedded Hover Knowledge Base](docs/kb.json): Machine-readable JSON hover index for `prpl lsp`.
+- [Agent Authoring E2E Doc Test](docs/agent_authoring_doc_test.prpl): Executable doc test verifying `prpl-agent-authoring` guardrails and token cap.
+- [Full Concatenated Documentation Bundle](llms-full.txt): Single-file Markdown bundle of core PRPL docs for one-shot LLM ingestion.
+
+
+---
+
+## PRPL Language Book (`docs/language/book.md`)
+
+# PRPL Language Book
+
+# Language Levels (`--level 0/1/2/3`) and Core Grammar
+PRPL uses progressive levels so simple scripts stay lightweight while systems code gets strict safety checks.
+Set `level = 1`, `2`, or `3` in `pkg.toml`, or pass `--level N` to `prpl check`, `prpl run`, `prpl test`, or `prpl build`.
+## What Each Level Enables and Checks
+| Level | Profile | What It Enables | What It Checks |
+| :--- | :--- | :--- | :--- |
+| `--level 0` | Prototype | Relaxed prototyping and quick scripts | Syntax and type checks without strict compliance gates |
+| `--level 1` | Script (default) | `let`, `mut`, `fn`, `type`, `enum`, `if ... is`, `or`, `test`, core `std/*` | Blocks Level 2/3 features with `E030` |
+| `--level 2` | App | `export`, generics, `yield`, `defer`, `cap`, `prove`, `std/mem`, `Ring`, `Board` | Enforces `[compliance]` metrics (`E017`) and blocks Level 3 (`E030`) |
+| `--level 3` | System | `@gpu`, `std/gpu`, `std/pool`, `extern fn`, `@stage`, `@checkpoint`, `@pack`/`@align`/`@pin` | Enforces mutation audits (`E018`) requiring `@allow_mutation(...)` |
+
+Using a higher-level feature in a lower-level package reports `E030` with the exact level needed.
+## Core Grammar Cheat Sheet
+PRPL has 27 reserved keywords, zero semicolons, and one canonical format (`tests/grammar/prpl.gbnf`).
+See the full [Language Reference](../PRPL-Syntax.md) for every operator and precedence rule.
+```text
+program    := (use | type | enum | fn | extern | test | prove | stmt)*
+binding    := "let" ["mut"] IDENT [":" type_expr] "=" expr
+function   := ["export"] "fn" IDENT "(" params ")" [":" ["yield"] type_expr] "{" stmt* "}"
+schema     := "type" IDENT ["<" tparams ">"] "=" type_expr
+variant    := "enum" IDENT "{" (IDENT ["(" types ")"])+ "}"
+recovery   := expr "or" (expr | "return" [expr] | "skip" | "exit" [expr])
+narrowing  := "if" expr "is" (Type | Enum.Variant "(" IDENT ")") "{" stmt* "}"
+string     := "`" (char | "{" expr "}" | "\\{" | "\\`")* "`"
+```
+## Five Rules Every Reader and AI Agent Should Know
+1. End every statement with a newline (never use semicolons).
+2. Write all text literals in backticks (`` `hello {name}` ``); quotes fail with `E001`.
+3. Use `div(a, b)` for integer division because `/` returns a `float` or `decimal`.
+4. Validate untrusted `Data` with `val as Schema` and handle errors with `or`.
+5. Narrow enum payloads with `if x is Enum.Variant(v)` (bind a name, not a literal).
+
+```prpl
+test `Language Levels (0-3) and Core Grammar` {
+    let level1_val = div(20, 4)
+    let level2_ok = level1_val == 5
+    let msg = `PRPL levels 0..3 keep grammar uniform`
+    assert(level2_ok && msg.contains(`0..3`), `core grammar works identically across levels`)
+    print(`level_check={level1_val} grammar=canonical`)
+}
+```
+
+Output:
+
+```text
+level_check=5 grammar=canonical
+```
+
+Verified test: `Language Levels (0-3) and Core Grammar` (`2f822e91de9c`).
+
+# Chapter 1: Install and Hello World
+Install PRPL with one command, scaffold a project, and run verified tests.
+## Install PRPL
+Download `install.sh` on Linux or macOS, or use PowerShell on Windows.
+The installer verifies the archive SHA-256 digest before unpacking.
+```bash
+bash install.sh
+export PATH="$HOME/.local/bin:$PATH"
+prpl --version
+```
+## Three-Command Quickstart
+Create a package, run it in the VM, and execute its unit test:
+```bash
+prpl init hello
+prpl run --vm hello/main.prpl
+prpl test --vm hello/main_test.prpl
+```
+Start an interactive session at any time with `prpl repl`.
+## Common Errors
+Double quotes (`"Ada"`) and single quotes (`'Ada'`) fail with `E001`.
+Replace quotes with backticks (`` `Ada` ``).
+## Step-by-Step: Your First Typed App
+1. Write a typed helper function with `fn name(arg: type): return_type`.
+2. Compute a sum in a `for` loop and format a greeting banner.
+3. Verify every result with `assert(...)` inside a `test` block.
+
+See the [Standard Library Index](../std/index.md) and [Design System & TUI Guide](../guides/design-system-and-tui.md).
+## Exercise
+Write `fn cube(n: int): int` and assert that cubes of `1..=4` sum to `100`.
+
+```prpl
+use `std/text`
+
+fn square(n: int): int { return n * n }
+
+fn greet_banner(name: text, count: int): text { return `Hello, {name}! Processed {count} items.` }
+
+test `Hello World and First Function` {
+    let users = [`Ada`, `Linus`, `Grace`]
+    let mut total_squares = 0
+    for i in 1..6 { total_squares += square(i) }
+    let banner = greet_banner(users[0], users.len)
+    assert(total_squares == 55, `sum of squares 1..5 is 55`)
+    assert(banner == `Hello, Ada! Processed 3 items.`, `greeting formats name and count`)
+    print(`{banner} sum_of_squares={total_squares}`)
+}
+```
+
+Output:
+
+```text
+Hello, Ada! Processed 3 items. sum_of_squares=55
+```
+
+Verified test: `Hello World and First Function` (`a95600265739`).
+
+# Chapter 2: Variables, Functions, Operators, and Checked Math
+Use `let` for immutable bindings.
+Add `mut` (`let mut port = 443`) only when a value must change.
+End each statement with a newline.
+## Operators and Numeric Rules
+1. PRPL never coerces `int` and `float` silently. Convert explicitly when mixing them.
+2. Use `div(a, b)` for integer division because `/` returns a `float` or `decimal`.
+3. Power (`^`) is right-associative: `2 ^ 3 ^ 2` equals `512`.
+4. Use `cond ? a : b` for lazy single-line branches.
+## Common Errors
+Reassigning a `let` binding fails with `E003`. Add `mut` to allow updates.
+Mixing incompatible types fails with `E005`.
+## Step-by-Step: Port and Bandwidth Calculator
+1. Bind a ranged `TcpPort` and increment it safely within `1..65535`.
+2. Compute channel capacity using binary literals, power, and `div`.
+3. Check every boundary with `assert(...)`.
+
+See the [Language Reference](../PRPL-Syntax.html) for the full precedence table.
+## Exercise
+Compute total bandwidth for 8 channels at 128 kbps and assert `1024`.
+
+```prpl
+type Port = int(1, 65535, `choose a port`)
+
+type TcpPort = Port
+
+fn service_port(): int { return 443 }
+
+fn next_port(port: TcpPort): TcpPort { return port + 1 }
+
+fn bandwidth_kbps(ports: int, kbps_per_port: int): int { return ports * kbps_per_port }
+
+test `Bindings, Functions, and Checked Math` {
+    let mut port: TcpPort = service_port()
+    assert(port == 443, `initial port fits TcpPort range`)
+    port = next_port(port)
+    port += 1
+    assert(port == 445, `updated port stays in range`)
+    let channels: int(0b0001, 0x10) = 0B10_10
+    let total_kbps = bandwidth_kbps(channels, 64)
+    let half_kbps = div(total_kbps, 2)
+    let pow_val = 2 ^ 3 ^ 2
+    let poly = 3 + 4 ^ 2
+    let sign = -5 < 0 ? -1 : 1
+    let neg = -half_kbps
+    assert(channels == 10 && total_kbps == 640 && half_kbps == 320, `channel bandwidth math`)
+    assert(pow_val == 512 && poly == 19, `power precedence and right associativity`)
+    assert(sign == -1 && neg == -320, `ternary and unary negation`)
+    print(`port={port} kbps={total_kbps} pow={pow_val} poly={poly} sign={sign}`)
+}
+```
+
+Output:
+
+```text
+port=445 kbps=640 pow=512 poly=19 sign=-1
+```
+
+Verified test: `Bindings, Functions, and Checked Math` (`2c7ccb999d11`).
+
+# Check file permissions
+A permission mask stores several yes or no answers in one integer.
+Assign reading to bit zero and writing to bit one. A file with both permissions has mask three.
+Clear the write bit with `& ~write_bit`. Check the remaining mask before granting access.
+
+A plain Boolean combines conditions with `or` or `||`. An optional Boolean only takes the default when missing.
+In alpha.7, `false or true` returned false. Keep just the first operand to preserve the old result.
+
+```prpl
+test `Check file permissions` {
+    let read_bit = 1
+    let write_bit = 1 << 1
+    let flags = read_bit | write_bit
+    let limited = flags & ~write_bit
+    let can_read = (limited & read_bit) != 0
+    let can_write = (limited & write_bit) != 0
+    let override: bool? = false
+    let missing: bool? = null
+    let allowed = can_write or can_read
+    assert(allowed == (can_write || can_read))
+    assert((flags xor write_bit) == limited)
+    assert((override or allowed) == false)
+    assert(missing or allowed)
+    assert((-8 >> 2) == -2 && (-1 >>> 63) == 1)
+    print(`mask={limited} read={can_read} write={can_write} allowed={allowed}`)
+}
+```
+
+Output:
+
+```text
+mask=1 read=true write=false allowed=true
+```
+
+Verified test: `Check file permissions` (`a1528ddeb901`).
+
+# Chapter 3: Unified Backtick Strings
+PRPL uses one string literal form: backticks (`` `...` ``).
+Backtick strings span one or many lines and interpolate `{expr}` directly.
+Check character length with `.len` and UTF-8 byte size with `.byte_len`.
+## Common Errors
+Double quotes (`"`) and single quotes (`'`) fail with `E001`.
+Escape a literal opening brace as `\{` so the parser does not interpolate it.
+## Step-by-Step: Log Sanitizer and URL Slug Builder
+1. Trim, lowercase, and replace spaces using `std/text`.
+2. Encode query parameters safely with `text.url_encode`.
+3. Split fixed-size chunks with `.chunks(n)` and iterate characters with `for ch in s`.
+## Exercise
+Write a slug helper that trims `  PRPL Tour  ` and asserts `prpl-tour`.
+
+```prpl
+use `std/text`
+
+fn sanitize_slug(raw: text): text { return text.replace(text.lower(text.trim(raw)), ` `, `-`) }
+
+test `Unified Backtick Strings and Templating` {
+    let lang = `PRPL`
+    let path = `C:\\users\\ada\\\{literal}`
+    let raw_title = `  PRPL Systems Tour  `
+    let slug = sanitize_slug(raw_title)
+    let query = text.url_encode(`a b&c`)
+    let banner = `Welcome to "{lang}" v1.0
+Single 'quotes' and "double" quotes need zero escaping.
+Slug: {slug}`
+    let mut upper_chars = 0
+    for ch in lang {
+        if ch == ch.upper() { upper_chars += 1 }
+    }
+    let chunks = `abcdef`.chunks(2)
+    assert(path.contains(`\{literal}`), `escaped braces stay literal`)
+    assert(slug == `prpl-systems-tour`, `slug trims and lowers spaces`)
+    assert(query == `a%20b%26c`, `url_encode escapes spaces and ampersands`)
+    assert(lang.len == 4 && lang.byte_len == 4, `ASCII len matches byte_len`)
+    assert(upper_chars == 4 && chunks == [`ab`, `cd`, `ef`], `iterable and chunkable text`)
+    assert(banner.lines.len == 3, `multiline backtick text`)
+    print(`slug={slug} query={query} chunks={chunks}`)
+}
+```
+
+Output:
+
+```text
+slug=prpl-systems-tour query=a%20b%26c chunks=["ab", "cd", "ef"]
+```
+
+Verified test: `Unified Backtick Strings and Templating` (`b627cc4c41b3`).
+
+# Chapter 4: Lists, Slices, Spreads, Records, and Destructuring
+A `list` is an ordered array (`[10, 20, 30]`).
+A `record` is a named-field object (`{ name: \`Ada\`, age: 36 }`).
+Both values are immutable by default and copy cleanly with `...` spreads.
+## Common Errors
+Indexing past the end of a list triggers fault `F002`.
+Using a step of zero (`arr[::0]`) triggers fault `F003`.
+## Step-by-Step: Order-Book Batching and Pagination
+1. Slice pages with `arr[start..stop]`, `arr[1..=2]`, or reverse with `arr[::-1]`.
+2. Merge batches with `[...a, ...b]` and update records with `{ ...base, key: val }`.
+3. Unpack nested records and rest items with `let { meta: { nested_id: id }, items: [_, ...tail] } = payload`.
+## Exercise
+Return page 1 of size 2 from `[10, 20, 30, 40, 50]` and assert `[30, 40]`.
+
+```prpl
+use `std/text`
+
+fn paginate_ids(items: int[], page: int, size: int): int[] {
+    let start = page * size
+    if start >= items.len { return [] }
+    let mut end_idx = start + size
+    if end_idx > items.len { end_idx = items.len }
+    return items[start..end_idx]
+}
+
+test `Lists, Slices, Spreads, and Nested Destructuring` {
+    let orders = [101, 102, 103, 104, 105]
+    let page0 = paginate_ids(orders, 0, 2)
+    let page1 = paginate_ids(orders, 1, 2)
+    let merged = [...page0, 999, ...orders[-2..]]
+    assert(page0 == [101, 102] && page1 == [103, 104], `pagination slices cleanly`)
+    assert(merged == [101, 102, 999, 104, 105], `list spread combines slices`)
+    assert(orders[1] == 102 && orders[-1] == 105, `positive and negative indexing`)
+    assert(orders[1..=2] == [102, 103], `inclusive slice keeps end index`)
+    assert(orders[::-1] == [105, 104, 103, 102, 101], `reverse step slice`)
+    assert(`prpl`[::-1] == `lprp`, `reverse text slice`)
+    let base_rec = { tag: `ok`, version: 1 }
+    let extended = { ...base_rec, version: 2, active: true }
+    let payload = { tag: extended.tag, meta: { nested_id: 99 }, items: [1, 2, 3, 4, 5] }
+    let { tag, meta: { nested_id: id }, items: [_, ...tail] } = payload
+    let [head, ...mid, last] = orders
+    assert(extended.version == 2 && extended.active, `record spread overrides fields`)
+    assert(tag == `ok` && id == 99 && tail == [2, 3, 4, 5], `nested record and list destructuring`)
+    assert(head == 101 && mid == [102, 103, 104] && last == 105, `middle rest destructuring`)
+    print(`id={id} page1={page1} merged={merged}`)
+}
+```
+
+Output:
+
+```text
+id=99 page1=[103, 104] merged=[101, 102, 999, 104, 105]
+```
+
+Verified test: `Lists, Slices, Spreads, and Nested Destructuring` (`98df8fab7589`).
+
+# Repair one bad reading
+The sensor reported 300 instead of 30. The third reading has index two because indexing starts at zero.
+Copy the two readings before it with `[..2]`. Resume at index three with `[3..]`.
+Spread both slices into a new list with the correction between them. The original stays available for comparison.
+## Check the boundaries
+The end of `[..2]` is exclusive. Including index two with `[..=2]` would keep the bad reading.
+Equal endpoints give an empty slice. Omit both endpoints to copy the full list.
+A step of negative two takes every second reading from the end. A zero step causes `F003`.
+The function checks the index first so an invalid correction leaves the list unchanged.
+## Record the revision
+Fields after a spread replace earlier values. The revision changes while the nested station stays the same.
+Unpack the station and the readings in one statement. The missing unit defaults to Celsius.
+
+```prpl
+use `std/text`
+
+type Station = { name: text, unit?: text }
+
+fn correct(values: int[], index: int, replacement: int): int[] {
+    if index < 0 || index >= values.len { return values }
+    return [...values[..index], replacement, ...values[index + 1..]]
+}
+
+test `Repair one bad reading` {
+    let readings = [10, 20, 300, 40, 50]
+    let fixed = correct(readings, 2, 30)
+    assert(readings[..=2] == [10, 20, 300])
+    assert(fixed == [10, 20, 30, 40, 50])
+    assert(fixed[2..2] == [] && fixed[..] == fixed)
+    assert(correct(readings, -1, 0) == readings)
+    assert(correct(readings, 5, 0) == readings)
+    let station: Station = { name: `west` }
+    let report = { station: station, values: readings, revision: 1 }
+    let updated = { ...report, values: fixed, revision: 2 }
+    let { station: { name, unit }, values: [first, ...middle, last] } = updated
+    let scale = unit or `C`
+    assert(report.revision == 1 && updated.revision == 2)
+    assert(middle == [20, 30, 40] && scale == `C`)
+    print(`{name} v{updated.revision} {first}..{last} {scale}`)
+    print(`corrected={fixed} reverse_sample={fixed[::-2]}`)
+}
+```
+
+Output:
+
+```text
+west v2 10..50 C
+corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]
+```
+
+Verified test: `Repair one bad reading` (`b72e841bba4b`).
+
+# Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation
+External data from files, JSON, or HTTP arrives as untrusted `Data`.
+Compose schemas by spreading reusable types (`...Identity`, `...Contact`).
+Attach custom messages to bounds like `int(1, 9999, \`id must be between 1 and 9999\`)`.
+## Common Errors
+Using raw `Data` before validating with `as Schema` fails type checking (`E005`).
+Always inspect `ValidationError` or supply a safe `or` fallback.
+## Step-by-Step: Customer Signup and CSV Import Pipeline
+1. Load `data/people.csv` and validate rows into `Person[]`.
+2. Parse a JSON signup payload via `std/data` and validate into `Account`.
+3. Catch invalid bounds with `if bad is ValidationError` and recover cleanly with `or`.
+## Exercise
+Validate `{ id: 7, email: \`bob@prpl.dev\` }` as `Account` and assert `active == true`.
+
+```prpl
+use `std/json`
+
+use `std/text`
+
+use `std/data`
+
+type Identity = { id: int(1, 9999, `id must be between 1 and 9999`) }
+
+type Contact = { email: text(3, 120, `email length out of bounds`) }
+
+type Account = { ...Identity, ...Contact, active: bool = true }
+
+type Person = { name: text(1, 50), age: int(0, 150), city: text = `unknown` }
+
+@e2e
+
+test `Multi-Type Spreads and Custom Validation Messages` {
+    let people = read(`data/people.csv`) as Person[] or []
+    let mut adults = 0
+    for p in people {
+        if p.age >= 18 { adults += 1 }
+    }
+    let raw_signup = `\{"id":42,"email":"ada@prpl.dev"}`
+    let decoded = data.parse(raw_signup, `json`) or exit `invalid signup json`
+    let acc = decoded as Account or exit `invalid signup account`
+    let bad = { id: 0, email: `ada@prpl.dev` } as Account
+    let mut err_msg = `ok`
+    if bad is ValidationError { err_msg = bad.message }
+    let recovered = bad or { id: 1, email: `guest@prpl.dev`, active: false }
+    assert(adults == 2 && acc.active && acc.id == 42, `CSV rows and JSON signup validated`)
+    assert(err_msg == `id must be between 1 and 9999`, `custom validation message`)
+    assert(recovered.id == 1, `safe recovery without crashing`)
+    print(`adults={adults} err={err_msg} recovered={recovered.id}`)
+}
+```
+
+Output:
+
+```text
+adults=2 err=id must be between 1 and 9999 recovered=1
+```
+
+Verified test: `Multi-Type Spreads and Custom Validation Messages` (`215edb73b7b2`).
+
+# Choose keys for a report
+The index in `Test` applies to every field. An integer index would reject the text in `key_name`.
+Widen it to include the literal or separate the counters as in `Report`.
+A dynamic read can miss. Here a missing counter contributes zero.
+
+When you know all the keys, list them once in `State`. The mapped type requires one count per state.
+The patch copies the value types and makes each key optional. Applying it changes only the waiting count.
+
+```prpl
+use `std/text`
+
+type Test = { [`test`]: int, [key: text]: int | `value`, `key_name`: `value` }
+
+type Report = { test: int, key_name: `value`, counts: { [key: text]: int } }
+
+type State = `ready` | `waiting` | `failed`
+
+type Counts = { [key in State]: int }
+
+type Patch<T> = { [key in keyof T]?: T[key] }
+
+test `Choose keys for a report` {
+    let row: Test = { test: 2, key_name: `value`, retries: 3 }
+    let label: `value` = row[`key_name`]
+    let report: Report = { test: 2, key_name: label, counts: { retries: 3 } }
+    let retries = report.counts[`retries`] or 0
+    let errors = report.counts[`errors`] or 0
+    let saved: Counts = { ready: 3, waiting: 1, failed: 0 }
+    let patch: Patch<Counts> = { waiting: 2 }
+    let next: Counts = { ...saved, ...patch }
+    assert(retries == 3 && errors == 0)
+    assert(next.ready == 3 && next.waiting == 2 && next.failed == 0)
+    print(`label={label} retries={retries} errors={errors} waiting={next.waiting}`)
+}
+```
+
+Output:
+
+```text
+label=value retries=3 errors=0 waiting=2
+```
+
+Verified test: `Choose keys for a report` (`b024310e2373`).
+
+# Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps
+PRPL has no hidden exceptions and no silent null crashes.
+Handle fallible values at the call site with `or`, `or return`, or `or exit`.
+## Common Errors
+Putting a literal inside `Enum.Variant(...)` in an `if x is ...` check fails parsing.
+Bind a variable name like `if outcome is ParseOutcome.Ready(v)` and test `v` inside the block.
+## Step-by-Step: Config Parser and RBAC Policy Evaluator
+1. Return a closed `enum` (`ParseOutcome`) from a config parser.
+2. Narrow both `Ready(v)` and `Missing(reason)` branches explicitly.
+3. Map `Role` keys in `std/map` and default unknown roles with `or`.
+## Exercise
+Add a `Role.Editor` entry with `write-draft` and assert that lookup returns it.
+
+```prpl
+use `std/map`
+
+use `std/text`
+
+enum Role { Admin, Editor, Viewer }
+
+enum ParseOutcome { Ready(int), Missing(text) }
+
+fn role_key(r: Role): text {
+    if r is Role.Admin { return `admin` }
+    if r is Role.Editor { return `editor` }
+    return `viewer`
+}
+
+fn safe_delta(a: int, b: int): int {
+    if b <= 0 { return 0 }
+    return a - b
+}
+
+fn parse_timeout_ms(raw: int): ParseOutcome {
+    if raw <= 0 || raw > 60000 { return ParseOutcome.Missing(`timeout must be between 1 and 60000 ms`) }
+    return ParseOutcome.Ready(raw)
+}
+
+test `Explicit Errors, Enums, and Enum-Keyed Maps` {
+    let good_cfg = parse_timeout_ms(2500)
+    let bad_cfg = parse_timeout_ms(0)
+    let mut timeout = 1000
+    if good_cfg is ParseOutcome.Ready(v) { timeout = v }
+    let mut reason_text = ``
+    if bad_cfg is ParseOutcome.Missing(reason) { reason_text = reason }
+    let delta = safe_delta(50, 8)
+    let fallback = safe_delta(50, 0)
+    let perms = map.new() |> map.set(role_key(Role.Admin), `read-write`) |> map.set(role_key(Role.Viewer), `read-only`)
+    let admin_p = map.get(perms, role_key(Role.Admin)) or `none`
+    let editor_p = map.get(perms, role_key(Role.Editor)) or `none`
+    assert(timeout == 2500 && delta == 42 && fallback == 0, `config parse and delta fallback`)
+    assert(reason_text.contains(`1 and 60000`), `missing branch explains invalid timeout`)
+    assert(admin_p == `read-write` && editor_p == `none`, `enum-keyed RBAC policy lookup`)
+    print(`timeout={timeout} admin={admin_p} editor={editor_p}`)
+}
+```
+
+Output:
+
+```text
+timeout=2500 admin=read-write editor=none
+```
+
+Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`efed82b71cfd`).
+
+# Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`
+PRPL runs without a tracing garbage collector.
+It pairs deterministic tree or slab arenas with fixed-capacity `Ring<T>` and MVCC `Board<T>`.
+## Follow the Telemetry Ring and Metrics Board
+1. Wrap batch aggregation inside `mem.limit(14<MB>)` to enforce a hard memory ceiling.
+2. Inspect live memory usage with `mem.used()` and `mem.peak()`.
+3. Push four latency readings into a 3-slot `Ring<int>`. The oldest reading drops automatically.
+4. Publish summary counters to a snapshot-isolated `Board<int>`.
+## Common Errors
+Exceeding `mem.limit(...)` returns `MemoryError`. Always handle it with `or`.
+
+[Compare four storage engines](../guides/memory-and-cluster.md#replay) with two ring sizes.
+## Exercise
+Push `50` into the 3-slot ring and assert that `queue.items(r)` equals `[30, 40, 50]`.
+
+```prpl
+use `std/mem`
+
+use `std/queue`
+
+use `std/board`
+
+use `std/board` as counters
+
+test `Bounded Memory, Ring Buffer, and MVCC Board` {
+    let bounded = mem.limit(14<MB>) {
+        let mut total = 0
+        for i in 1..=10 { total += i }
+        return total
+    } or exit `memory budget exceeded`
+    let mut latencies: Ring<int> = queue.ring(3)
+    queue.push(latencies, 10)
+    queue.push(latencies, 20)
+    queue.push(latencies, 30)
+    queue.push(latencies, 40)
+    let recent = queue.items(latencies)
+    let mut metrics: Board<int> = board.open()
+    board.put(metrics, `requests`, 7)
+    board.put(metrics, `p99_ms`, recent[-1])
+    let requests = board.get(metrics, `requests`) or 0
+    let p99 = board.get(metrics, `p99_ms`) or 0
+    let used_bytes = mem.used()
+    let peak_bytes = mem.peak()
+    assert(bounded == 55 && recent == [20, 30, 40], `mem.limit and ring eviction`)
+    assert(requests == 7 && p99 == 40, `board publishes telemetry counters`)
+    assert(used_bytes >= 0 && peak_bytes >= used_bytes, `memory counters stay monotonic`)
+    print(`bounded={bounded} ring={recent} requests={requests} p99={p99}`)
+}
+```
+
+Output:
+
+```text
+bounded=55 ring=[20, 30, 40] requests=7 p99=40
+```
+
+Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`b99f59aaeecd`).
+
+# Give imports local names
+A report compares a configured limit with a live count.
+A map stores the limit and a board holds the count. Both modules provide a function named `get`.
+Use `as` to name each module for its job in this file.
+
+The first lookup reads the maximum number of requests. The second reads how many arrived.
+Each lookup handles an absent key. Subtract the count from the limit to find the remaining allowance.
+Renaming either import leaves its package path and required permissions unchanged.
+
+```prpl
+use `std/map` as limits
+
+use `std/board` as counters
+
+test `Give imports local names` {
+    let quota = limits.set(limits.new(), `west`, 10)
+    let hits: Board<int> = counters.open()
+    counters.put(hits, `west`, 7)
+    let maximum = limits.get(quota, `west`) or 0
+    let used = counters.get(hits, `west`) or 0
+    let remaining = maximum - used
+    assert(remaining == 3)
+    print(`west has {remaining} requests left`)
+}
+```
+
+Output:
+
+```text
+west has 3 requests left
+```
+
+Verified test: `Give imports local names` (`0503359a3cef`).
+
+# Chapter 8: Run independent work with `cap`
+Imagine calculating a square for every number in a list. Each calculation can start before its neighbor finishes.
+`cap 2` lets two workers share the calculations. The output list keeps the original order.
+The cap sets a maximum. A loop with shared effects can still run sequentially.
+## Keep the results in order
+1. Write a pure function for one work item.
+2. Loop with `cap 2` and `yield` each result.
+3. Check that output preserves exact input order.
+## See which CPUs ran the workers
+From the repository root on Linux, build the seven-square example.
+The first setting limits the native pool to two workers. The second prints a startup trace on standard error.
+```sh
+prpl build --level 3 benchmarks/workers/squares.prpl -o ./squares
+PRPL_THREADS=2 PRPL_TRACE_WORKERS=1 ./squares
+```
+
+The program prints `[1, 4, 9, 16, 25, 36, 49]`. Look for three kinds of trace lines.
+
+| Line | How to read it |
+| --- | --- |
+| `workers cap=4 allowance=2 active=2 queue=shared` | The program asks for four workers. The limit allows two, including the caller. They use one queue. |
+| `cpu id=1 socket=0 core=0 node=0 l3=0` | Logical CPU 1 belongs to processor package 0, core 0, memory node 0 and level-three cache 0. |
+| `worker id=1 cpu=0` | Worker 1 started on logical CPU 0. Match the CPU number to its row to find the memory node. |
+
+CPU numbers and worker order vary. Two logical CPUs with the same socket and core share a physical core.
+A socket can contain several memory nodes. A value of `-1` means the operating system did not supply that information.
+The operating system can move workers after startup. The trace cannot tell you where every later allocation lives.
+
+Try `PRPL_THREADS=1` and compare the results. Only the caller runs the work.
+With `cap auto`, the runtime uses the available CPU budget. Process affinity and CPU quotas can lower that budget.
+## Work on other devices
+Use `@stage` to name distributed stages and configure peers in `cluster.toml`.
+Use `@gpu` for supported numeric kernels. Check the target guide before running on a device.
+For microcontrollers, select an embedded profile and verify the pins against your board.
+## Common Errors
+Mutating an outer variable inside a `cap` loop triggers warning `W005`.
+Yield each worker result instead and aggregate after the loop finishes.
+## Exercise
+Add a fourth batch `[500, 502]` and assert the returned scores list has length 4.
+
+```prpl
+fn score_log_batch(values: int[]): int {
+    let mut risk = 0
+    for v in values {
+        if v >= 500 { risk += 10 } else if v >= 400 { risk += 2 }
+    }
+    return risk
+}
+
+test `Bounded Parallel Loops with cap` {
+    let batches = [[200, 204, 404], [200, 500, 503], [400, 401, 200]]
+    let scores = for batch in batches cap 2 {
+        yield score_log_batch(batch)
+    }
+    let total_risk = scores.sum()
+    assert(scores == [2, 20, 4], `deterministic parallel cap loop preserves order`)
+    assert(total_risk == 26, `aggregated batch risk matches sum`)
+    print(`scores={scores} total_risk={total_risk}`)
+}
+```
+
+Output:
+
+```text
+scores=[2, 20, 4] total_risk=26
+```
+
+Verified test: `Bounded Parallel Loops with cap` (`af5c3250679a`).
+
+# Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers
+A `: yield T` function is a lazy generator that produces one item at a time.
+Chain streams with `|>` (`filter`, `map`, `take`) so memory stays O(1).
+## True Streaming Validated File Writers
+Stream validated rows directly to disk without buffering the whole file in RAM:
+`write_csv`, `write_psv`, `write_tsv`, `write_json`, and `write_jsonl`.
+## Common Errors
+Unvalidated JSON lines fail `as EventRow`. Use `or skip` to count and bypass malformed rows safely.
+## Step-by-Step: Read JSONL, Aggregate, and Stream Output
+1. Open `data/events.jsonl` lazily with `read_lines(path)`.
+2. Decode and validate each line with `json.decode(line)` and `as EventRow`.
+3. Stream a typed summary record to disk with `write_jsonl` inside a temporary directory.
+## Exercise
+Change `take(3)` to `take(4)` on `even_numbers(20)` and assert `[60, 80, 100, 120]`.
+
+```prpl
+use `std/map`
+
+use `std/json`
+
+use `std/text`
+
+use `std/data`
+
+use `std/decimal`
+
+use `std/testing`
+
+type EventRow = { id: int(1, 100000), kind: text(1, 32), amount: text(1, 32) }
+
+fn even_numbers(limit: int): yield int {
+    for i in 0..limit {
+        if i % 2 == 0 { yield i }
+    }
+}
+
+@e2e
+
+test `Lazy JSONL Streaming Pipeline and Safe Recovery` {
+    let lines = read_lines(`data/events.jsonl`) or exit `missing events`
+    let mut purchases = 0
+    let mut skipped = 0
+    let mut total = 0d
+    for line in lines {
+        let obj = json.decode(line)
+        if is_err(obj) {
+            skipped += 1
+            skip
+        }
+        let row = obj as EventRow or skip
+        if row.kind == `purchase` {
+            purchases += 1
+            let amt = row.amount as decimal or 0d
+            total = total + amt
+        }
+    }
+    let dir = testing.tempdir() or exit `tempdir failed`
+    let out_path = `{dir}/summary.jsonl`
+    write_jsonl([{ purchases: purchases, skipped: skipped, total: `{total}` }], out_path) or exit `write_jsonl failed`
+    let saved = text(read(out_path) or exit `read summary failed`)
+    let top_three = even_numbers(20) |> filter(x => x > 4) |> map(x => x * 10) |> take(3) |> collect()
+    assert(purchases == 2 && skipped == 1 && total == 69.94d, `lazy JSONL stream with safe recovery`)
+    assert(saved.contains(`"purchases":2`), `write_jsonl persisted summary row`)
+    assert(top_three == [60, 80, 100], `lazy generator pipeline`)
+    print(`purchases={purchases} skipped={skipped} total={total} top={top_three}`)
+}
+```
+
+Output:
+
+```text
+purchases=2 skipped=1 total=69.94 top=[60, 80, 100]
+```
+
+Verified test: `Lazy JSONL Streaming Pipeline and Safe Recovery` (`0d917984617c`).
+
+# Chapter 10: Physical Units and Native `Decimal` Math
+Attach SI units (`<m>`, `<s>`, `<kg>`, `<m/s>`) directly to floats.
+The compiler checks dimensional algebra at compile time and erases units at runtime.
+## First-Class `Decimal` Literals and Financial Rounding
+Suffix exact base-10 numbers with `d` (`19.99d`, `10d`) or convert with `decimal(x)`.
+Use `+`, `-`, `*`, `/`, `^`, and comparisons directly without boilerplate calls.
+Round invoice totals to currency precision using `decimal.round(val, 2)`.
+## Common Errors
+Adding mismatched units (`10.0<m> + 5.0<s>`) fails at compile time with `E005`.
+## Step-by-Step: Kinematics and Multi-Line Taxed Invoice
+1. Compute speed (`<m/s>`) and acceleration (`<m/s^2>`) with checked SI units.
+2. Sum invoice line items in exact `decimal` and apply 8% tax.
+3. Round the final invoice to two decimal places with `decimal.round`.
+## Exercise
+Compute `250.0<m> / 25.0<s>` and assert `10.0<m/s>`.
+
+```prpl
+use `std/decimal`
+
+test `Physical Units and Native Decimal Equations` {
+    let dist = 100.0<m>
+    let elapsed = 10.0<s>
+    let speed = dist / elapsed
+    let accel = speed / 2.0<s>
+    let exact = 0.10d + 0.20d
+    let subtotal = (19.99d * 3) + (4.50d * 2)
+    let taxed = subtotal * (1 + 0.08d)
+    let rounded = decimal.round(`{taxed}`, 2) or `err`
+    let quad = 1.5d + 2.5d ^ 2
+    assert(speed == 10.0<m/s> && accel == 5.0<m/s^2>, `dimensional algebra checked at compile time`)
+    assert(exact == 0.3d && quad == 7.75d, `exact base-10 arithmetic without drift`)
+    assert(subtotal == 68.97d && rounded == `74.49`, `multi-line taxed invoice rounded cleanly`)
+    print(`speed={speed} accel={accel} subtotal={subtotal} rounded={rounded}`)
+}
+```
+
+Output:
+
+```text
+speed=10.0 m/s accel=5.0 m/s^2 subtotal=68.97 rounded=74.49
+```
+
+Verified test: `Physical Units and Native Decimal Equations` (`16951faaa7a9`).
+
+# Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets
+PRPL builds four verification layers directly into the compiler.
+
+| Layer | What It Checks | Command |
+| :--- | :--- | :--- |
+| `test` | Unit, integration, or E2E assertions | `prpl test app.prpl` |
+| `test ... for` | Parameterized table and property tests | `prpl test app.prpl` |
+| `--fuzz` | Type-driven boundary fuzzing | `prpl test --fuzz app.prpl` |
+| `prove` | Formal SMT proof over all inputs (vendored Z3) | `prpl prove app.prpl` |
+## Formal SMT Proof Example
+Discharge invariants over all integer inputs with `prove`, `any()`, and `assume(...)`:
+```prpl
+prove `clamp_unit always stays within 0..=100` {
+    let x: int = any()
+    let y = clamp_unit(x)
+    assert(y >= 0 && y <= 100)
+}
+```
+## Security, Mutation, and Multi-Target Builds
+Run `prpl sec app.prpl` for AppSec taint checks and `prpl mutate app.prpl` for mutation testing.
+Compile one source file to native, shared C ABI, WASM, GPU, or OCI container:
+```bash
+prpl build app.prpl -o app
+prpl build --shared lib.prpl -o libapp.so
+prpl build --target wasm32-wasip1 app.prpl -o app.wasm
+prpl build --container app.prpl -o oci_bundle
+```
+## Exercise
+Add a boundary case for `-1000` and `1000` and assert `clamp_unit` stays within `0..=100`.
+
+```prpl
+fn clamp_unit(x: int): int {
+    if x < 0 { return 0 }
+    if x > 100 { return 100 }
+    return x
+}
+
+test `Formal Invariants and Verified Clamping` {
+    let cases = [{ input: -40, expected: 0 }, { input: 0, expected: 0 }, { input: 42, expected: 42 }, { input: 100, expected: 100 }, { input: 250, expected: 100 }]
+    for c in cases {
+        let got = clamp_unit(c.input)
+        assert(got == c.expected, `clamp_unit matches expected boundary`)
+        assert(got >= 0 && got <= 100, `clamp_unit postcondition holds`)
+        assert(clamp_unit(got) == got, `clamp_unit is idempotent`)
+    }
+    print(`verified_cases={cases.len} bounds=0..100`)
+}
+```
+
+Output:
+
+```text
+verified_cases=5 bounds=0..100
+```
+
+Verified test: `Formal Invariants and Verified Clamping` (`96186cae6c68`).
+
+# Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI
+Build production HTTP APIs with typed route decorators, cryptographic JWT auth, X.509 TLS, and zero external frameworks.
+## Built-In HTTP Capabilities
+| Capability | Built-In API | Notes |
+| :--- | :--- | :--- |
+| Routing & Groups | `@get`, `@post`, `@put`, `@patch`, `@delete`, `@group` | Named `:id` path params and typed responses |
+| Validation | `@validate(Schema)` | Rejects invalid JSON with HTTP 400 automatically |
+| OpenAPI 3.1 | `http.openapi(title, version)` | Generates OpenAPI 3.1.0 JSON directly from declared routes |
+| JWT Auth | `crypto.jwt_sign_hs256`, `crypto.jwt_verify_hs256`, `crypto.jwt_eddsa_sign`, `crypto.jwt_eddsa_verify` | Native HMAC-SHA256 and Ed25519 signed Bearer tokens |
+| TLS & Certificates | `http.serve_tls`, `cert.generate_self_signed`, `cert.verify_hostname` | Native HTTPS with PEM files or in-memory X.509 certs |
+| Streaming & Fetch | `@sse`, `@stream`, `http.fetch` | Server-Sent Events, chunked responses, web-standard fetch |
+
+Start HTTPS with certificate files on disk (`[capabilities] net = true, fs = "read"` in `pkg.toml`):
+```prpl
+use `std/http`
+fn serve_https() { let _ = http.serve_tls(`0.0.0.0:8443`, { cert_path: `/etc/tls/fullchain.pem`, key_path: `/etc/tls/privkey.pem` }, http.app()) }
+```
+## Error Anatomy and Tracing
+Invalid JSON payloads fail at `@validate(Schema)` with HTTP `400` before your handler runs.
+Missing, expired, or tampered Bearer tokens fail at `@middleware` with HTTP `401`.
+Add `@span` to any route handler to emit linked OpenTelemetry spans automatically.
+## Step-by-Step: End-to-End JWT Issuer, Middleware, Validation, OpenAPI 3.1, and TLS
+1. Expose `/auth/token` to verify credentials and mint a signed HS256 JWT.
+2. Protect `/api/v1` with `@middleware` that checks signature, issuer, and expiry.
+3. Attach `@validate(CreateUser)` to reject invalid payloads with HTTP 400.
+4. Exercise login, auth, validation, `http.openapi(...)`, and `std/cert` in one `test` block.
+## Exercise
+Add a `GET /api/v1/me` route that returns the authenticated `claims.sub` and `claims.role`.
+
+```prpl
+use `std/http`
+
+use `std/crypto`
+
+use `std/cert`
+
+use `std/json`
+
+use `std/text`
+
+use `std/data`
+
+type LoginRequest = { username: text(1, 32), password: text(1, 64) }
+
+type CreateUser = { name: text(1, 32), age: int(18, 120) }
+
+fn book_jwt_secret(): text { return `prpl-book-hs256-signing-secret-v1` }
+
+fn book_jwt_issuer(): text { return `https://auth.example.com` }
+
+fn book_now_unix(): int { return 1750000000 }
+
+fn book_verify_bearer(req: record): record? {
+    let auth = req.headers.authorization
+    if !auth.starts_with(`Bearer `) { return null }
+    let payload = crypto.jwt_verify_hs256(auth[7..], book_jwt_secret())
+    if payload is ValidationError { return null }
+    let claims = json.decode(payload)
+    if claims is ValidationError { return null }
+    if claims.iss != book_jwt_issuer() || claims.sub == `` || claims.role == `` || claims.exp <= book_now_unix() { return null }
+    return { iss: claims.iss, sub: claims.sub, role: claims.role, exp: claims.exp }
+}
+
+@validate(LoginRequest)
+@post(`/auth/token`)
+fn book_issue_token(req: record): record {
+    if req.body.username != `ada` || req.body.password != `s3cr3t-pass` { return http.json(401, { error: `invalid_credentials` }) }
+    let payload = json.format({ iss: book_jwt_issuer(), sub: req.body.username, role: `admin`, exp: book_now_unix() + 3600 })
+    let token = crypto.jwt_sign_hs256(payload, book_jwt_secret())
+    if token is ValidationError { return http.json(500, { error: `token_issue_failed` }) }
+    return http.json(200, { access_token: token, token_type: `Bearer`, expires_in: 3600 })
+}
+
+@group(`/api/v1`)
+@middleware
+fn book_require_jwt(req: record): record? {
+    if book_verify_bearer(req) == null { return http.json(401, { error: `unauthorized` }) }
+    return null
+}
+
+@group(`/api/v1`)
+@get(`/users/:id`)
+fn book_get_user(req: record): record {
+    let claims = book_verify_bearer(req)
+    if claims == null { return http.json(401, { error: `unauthorized` }) }
+    return http.json(200, { id: req.params.id, actor: claims.sub, role: claims.role })
+}
+
+@group(`/api/v1`)
+@validate(CreateUser)
+@post(`/users`)
+fn book_create_user(req: record): record {
+    let claims = book_verify_bearer(req)
+    if claims == null { return http.json(401, { error: `unauthorized` }) }
+    return http.json(201, { created: req.body.name, actor: claims.sub, role: claims.role })
+}
+
+@get(`/health`)
+fn book_health(req: record): record { return http.json(200, { status: `ok` }) }
+
+@sse(`/events`)
+fn book_events(req: record): record { return http.sse([{ event: `tick`, data: `1` }]) }
+
+@stream(`/chunks`)
+fn book_chunks(req: record): record { return http.stream([`a`, `b`], `text/plain`) }
+
+test `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` {
+    let app = http.app()
+    let no_auth = { authorization: `` }
+    let bad_login = app({ method: `POST`, path: `/auth/token`, headers: no_auth, body: { username: `ada`, password: `wrong` } })
+    let good_login = app({ method: `POST`, path: `/auth/token`, headers: no_auth, body: { username: `ada`, password: `s3cr3t-pass` } })
+    assert(bad_login.status == 401, `bad credentials return 401`)
+    assert(good_login.status == 200, `valid credentials issue a JWT`)
+    let issued = json.decode(good_login.body) or exit `decode token response failed`
+    assert(issued.token_type == `Bearer` && issued.expires_in == 3600, `token response includes Bearer metadata`)
+    let access_token = issued.access_token
+    let auth_ok = { authorization: `Bearer {access_token}` }
+    let wrong_iss_token = crypto.jwt_sign_hs256(json.format({ iss: `https://evil.example.com`, sub: `ada`, role: `admin`, exp: book_now_unix() + 3600 }), book_jwt_secret()) or exit `wrong issuer jwt sign failed`
+    let expired_token = crypto.jwt_sign_hs256(json.format({ iss: book_jwt_issuer(), sub: `ada`, role: `admin`, exp: book_now_unix() - 60 }), book_jwt_secret()) or exit `expired jwt sign failed`
+    let tampered_token = `{access_token}x`
+    let valid_user = { name: `Ada`, age: 36 }
+    let health = app({ method: `GET`, path: `/health`, headers: no_auth })
+    let missing = app({ method: `POST`, path: `/api/v1/users`, headers: no_auth, body: valid_user })
+    let wrong_iss = app({ method: `POST`, path: `/api/v1/users`, headers: { authorization: `Bearer {wrong_iss_token}` }, body: valid_user })
+    let tampered = app({ method: `POST`, path: `/api/v1/users`, headers: { authorization: `Bearer {tampered_token}` }, body: valid_user })
+    let expired = app({ method: `POST`, path: `/api/v1/users`, headers: { authorization: `Bearer {expired_token}` }, body: valid_user })
+    let bad_body = app({ method: `POST`, path: `/api/v1/users`, headers: auth_ok, body: { name: ``, age: 12 } })
+    let created = app({ method: `POST`, path: `/api/v1/users`, headers: auth_ok, body: valid_user })
+    let fetched = app({ method: `GET`, path: `/api/v1/users/42`, headers: auth_ok })
+    let ev = app({ method: `GET`, path: `/events`, headers: no_auth })
+    let st = app({ method: `GET`, path: `/chunks`, headers: no_auth })
+    assert(health.status == 200, `health endpoint returns 200`)
+    assert(missing.status == 401, `middleware rejects missing bearer token`)
+    assert(wrong_iss.status == 401, `middleware rejects untrusted JWT issuer`)
+    assert(tampered.status == 401, `middleware rejects tampered JWT signature`)
+    assert(expired.status == 401, `middleware rejects expired JWT claims`)
+    assert(bad_body.status == 400, `schema validation rejects invalid payload`)
+    assert(created.status == 201 && created.body.contains(`"created":"Ada"`) && created.body.contains(`"actor":"ada"`), `valid payload creates resource with verified actor`)
+    assert(fetched.status == 200 && fetched.body.contains(`"id":"42"`) && fetched.body.contains(`"actor":"ada"`) && fetched.body.contains(`"role":"admin"`), `verified JWT claims flow to GET handler`)
+    assert(ev.content_type == `text/event-stream`, `SSE sets event-stream content type`)
+    assert(st.content_type == `text/plain`, `chunked stream preserves content type`)
+    let spec = http.openapi(`Users API`, `1.0.0`)
+    assert(spec.contains(`3.1.0`) && spec.contains(`/auth/token`) && spec.contains(`/api/v1/users`) && spec.contains(`/health`), `OpenAPI 3.1 spec lists declared routes`)
+    let tls_cert = cert.generate_self_signed(`api.internal`, [`api.internal`], 365) or exit `cert generation failed`
+    let host_ok = cert.verify_hostname(tls_cert.cert_pem, `api.internal`) or exit `hostname verification failed`
+    assert(host_ok && tls_cert.cert_pem.contains(`BEGIN CERTIFICATE`), `X.509 certificate verified for serve_tls`)
+    print(`http app ok: {good_login.status} {wrong_iss.status} {bad_body.status} {created.status} {fetched.status} {ev.content_type}`)
+}
+```
+
+Output:
+
+```text
+http app ok: 200 401 400 201 200 text/event-stream
+```
+
+Verified test: `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` (`85753d9d0f51`).
+
+# Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)
+Write portable compute kernels once with `@gpu`.
+Target NVIDIA CUDA PTX, AMD ROCm HIP, Vulkan SPIR-V, or WebGPU WGSL.
+## GPU Targets
+| Backend | Flag | Output |
+| :--- | :--- | :--- |
+| Vulkan | `--backend gpu --gpu-format spirv` | Binary `.spv` compute shader |
+| NVIDIA CUDA | `--backend gpu --gpu-format ptx` | Portable PTX assembly |
+| AMD ROCm | `--backend gpu --gpu-format rocm` | AMDGPU code object |
+| WebGPU | `--backend gpu --gpu-format wgsl` | Browser and native WGSL |
+## Kernel Rules and Common Errors
+Keep `@gpu` kernels pure numeric functions with no heap allocation or string formatting.
+Always annotate in-place output buffer mutations with `@allow_mutation(...)`.
+## Step-by-Step: SAXPY and Pixel Brightness with Host Parity Check
+1. Run `book_saxpy` over 4 lanes and compare each lane against a host reference formula.
+2. Run `book_brighten` over a pixel row with `255.0` saturation clamping.
+3. Compile the same file to WGSL, SPIR-V, PTX, or ROCm without changing kernel code.
+
+Read the full [GPU Programming Guide](../guides/gpu-programming.md) for `.shared` memory and profiling.
+## Exercise
+Change `gain` from `1.5` to `2.0` and assert that pixel `200.0` clamps to `255.0`.
+
+```prpl
+use `std/gpu`
+
+@gpu
+@allow_mutation(`in-place SAXPY output buffer update on GPU`)
+fn book_saxpy(i: int, a: float, x: float[], mut y: float[]) { y[i] = a * x[i] + y[i] }
+
+@gpu
+@allow_mutation(`in-place pixel brightness clamp on GPU`)
+fn book_brighten(i: int, gain: float, pixels: float[], mut out: float[]) {
+    let scaled = pixels[i] * gain
+    out[i] = scaled > 255.0 ? 255.0 : scaled
+}
+
+test `GPU SAXPY Compute Kernel` {
+    let x = [1.0, 2.0, 3.0, 4.0]
+    let y_init = [10.0, 20.0, 30.0, 40.0]
+    @allow_mutation(`host staging output vector for GPU SAXPY`)
+    let mut y = [10.0, 20.0, 30.0, 40.0]
+    gpu.run(book_saxpy, 4, 2.0, x, y)
+    for i in 0..4 {
+        let expected = 2.0 * x[i] + y_init[i]
+        assert(y[i] == expected, `GPU lane matches host reference`)
+    }
+    let pixels = [40.0, 120.0, 200.0, 250.0]
+    @allow_mutation(`host staging buffer for GPU brightness kernel`)
+    let mut bright = [0.0, 0.0, 0.0, 0.0]
+    gpu.run(book_brighten, 4, 1.5, pixels, bright)
+    assert(bright == [60.0, 180.0, 255.0, 255.0], `brightness kernel saturates at 255.0`)
+    print(`gpu_saxpy={y} bright={bright}`)
+}
+```
+
+Output:
+
+```text
+gpu_saxpy=[12.0, 24.0, 36.0, 48.0] bright=[60.0, 180.0, 255.0, 255.0]
+```
+
+Verified test: `GPU SAXPY Compute Kernel` (`75521e5b5711`).
+
+# Chapter 14: Bare-Metal Embedded MCUs and Static Arenas
+Compile typed PRPL code to bare-metal microcontrollers with zero GC and fixed RAM budgets.
+## Supported Board Presets
+| Family | Targets | Highlights |
+| :--- | :--- | :--- |
+| Espressif RISC-V | `esp32c3`, `esp32c6`, `esp32c61` | Static slab, UART, CAN, USB Serial/JTAG |
+| WCH RISC-V | `ch32v003`, `ch32v307` | Fits in 2 KiB RAM and 16 KiB flash |
+| ARM Cortex-M | `stm32f4`, `stm32h7`, `rp2040` | CAN FD, USB device/host, DMA-ready buffers |
+## Common Errors
+Unbounded heap allocations fail static slab checks on bare-metal profiles.
+Always bound controller loops inside `mem.limit(...)` and align DMA slabs with `std/ram`.
+## Step-by-Step: Bounded PID + PWM Controller with DMA Alignment
+1. Align a 512-byte DMA buffer to a 32-byte cache line with `ram.align_up`.
+2. Run an 11-step PWM duty ramp and a clamped PID loop inside `mem.limit(64<KB>)`.
+3. Build for a board with `prpl build --mcu stm32f4 main.prpl -o main.o`.
+
+Read the full [Embedded and Boards Guide](../guides/embedded-and-boards.md) for `boards/*.toml`, QEMU, and WCET proofs.
+## Exercise
+Compute `ram.align_up(100, 32)` and assert that it returns `128`.
+
+```prpl
+use `std/mem`
+
+use `std/ram`
+
+fn clamp_unit(x: int): int {
+    if x < 0 { return 0 }
+    if x > 100 { return 100 }
+    return x
+}
+
+fn book_pwm_duty(step: int, total_steps: int): int { return div(step * 1000, total_steps) }
+
+fn book_pid_step(target: int, measured: int, prev_err: int): int { return clamp_unit(((target - measured) * 3) + ((target - measured) - prev_err)) }
+
+test `Embedded PWM Ramp in Bounded Arena` {
+    let aligned_dma = ram.align_up(500, 32) or exit `align failed`
+    let checksum = ram.dma_checksum(`0a141e28`) or exit `checksum failed`
+    let result = mem.limit(64<KB>) {
+        @allow_mutation(`accumulate 11-step PWM duty ramp`)
+        let mut total = 0
+        for step in 0..=10 { total += book_pwm_duty(step, 10) }
+        let pid_out = book_pid_step(80, 60, 15)
+        return { duty_sum: total, pid_out: pid_out }
+    } or exit `embedded arena limit exceeded`
+    assert(aligned_dma == 512 && checksum > 0, `DMA slab aligned and checksummed`)
+    assert(result.duty_sum == 5500, `11-step ramp sums to 5500`)
+    assert(result.pid_out == 65, `PID controller clamps output cleanly`)
+    print(`mcu_pwm_sum={result.duty_sum} pid={result.pid_out} dma_bytes={aligned_dma}`)
+}
+```
+
+Output:
+
+```text
+mcu_pwm_sum=5500 pid=65 dma_bytes=512
+```
+
+Verified test: `Embedded PWM Ramp in Bounded Arena` (`7fa83a319c1d`).
+
+# Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery
+Scale from multi-core loops on one host to multi-node TCP pipelines with zero glue code.
+## Distributed Primitives
+| Primitive | Purpose | Failure Handling |
+| :--- | :--- | :--- |
+| `for x in xs cap N` | Bounded M:N parallel loop on one host | Preserves input order and stops on fault |
+| `@stage` | Remote TCP RPC worker stage | Caller handles `NodeError` with `or` |
+| `@checkpoint` | Persists stage return values to JSON | Resume with `prpl resume state.json` |
+| `@span` | Emits linked OpenTelemetry traces | Connects coordinator and worker spans |
+## Common Errors
+Calling a remote `@stage` without an `or` fallback leaves `NodeError` unhandled.
+Always attach `or fallback` so a dropped worker never crashes the coordinator.
+## Step-by-Step: Two-Stage `@stage`, `@checkpoint`, and `@span` Pipeline
+1. Fan out three batches across `book_score_batch` using `cap 2` and `or 0` fallback.
+2. Pass the ordered scores into `@checkpoint` stage `book_finalize_total`.
+3. Serve any stage over TCP with `./app --serve-stage book_score --listen 127.0.0.1:9001`.
+## Exercise
+Add a fourth batch `[10, 30]` and assert that `book_finalize_total` returns `400`.
+
+```prpl
+@stage(`book_score`)
+@span
+@allow_mutation(`sum integer values inside stage worker`)
+fn book_score_batch(values: int[]): int {
+    let mut sum = 0
+    for v in values { sum += v }
+    return sum
+}
+
+@stage(`book_finalize`)
+@checkpoint
+@span
+fn book_finalize_total(scores: int[]): int { return scores.sum() }
+
+test `Distributed Stage with Bounded Fallback` {
+    let batches = [[10, 20, 30], [40, 50], [60, 70, 80]]
+    let scores = for b in batches cap 2 {
+        yield book_score_batch(b) or 0
+    }
+    let total = book_finalize_total(scores) or 0
+    assert(scores == [60, 90, 210], `ordered per-batch stage totals`)
+    assert(total == 360, `checkpointed finalize stage sums all batches`)
+    print(`stage_scores={scores} stage_total={total}`)
+}
+```
+
+Output:
+
+```text
+stage_scores=[60, 90, 210] stage_total=360
+```
+
+Verified test: `Distributed Stage with Bounded Fallback` (`a522c9b1ecc2`).
+
+# Chapter 16: Native `std/sort` and `std/search` Algorithms
+Use cache-friendly sorting and searching compiled directly to native C11 and LLVM SIMD loops.
+## Built-In Algorithms and Complexity
+| Algorithm | Function | Time Complexity | Best For |
+| :--- | :--- | :--- | :--- |
+| Parallel Radix | `sort.radix_parallel` | `O(n)` | Large integer arrays across cores |
+| Stable Sort | `sort.stable` | `O(n log n)` | Preserving equal-key order |
+| Top-K / Nth | `sort.topk`, `sort.nth` | `O(n)` average | Latency percentiles and anomaly alerts |
+| Eytzinger Layout | `search.eytzinger_build`, `search.eytzinger` | `O(log n)` | L1-cache-friendly repeated lookups |
+## Profile Native Builds
+Compile with `--optimize` and inspect allocations or flamegraphs with `prpl profile`:
+```bash
+prpl build --optimize app.prpl -o app
+prpl profile --native app.prpl
+```
+## Step-by-Step: Top-K Anomaly Detector and Eytzinger Index
+1. Sort latency readings with `sort.radix_parallel` and verify with `sort.is_sorted`.
+2. Select the median via `sort.nth` and top 3 spikes via `sort.topk`.
+3. Build an Eytzinger index and compare its lookup against `search.binary`.
+## Exercise
+Find the top 2 readings from `raw` with `sort.topk(raw, 2)` and assert `[90, 80]`.
+
+```prpl
+use `std/sort`
+
+use `std/search`
+
+test `Native Parallel Radix Sort and Eytzinger Search` {
+    let raw = [90, 10, 50, 30, 70, 20, 80, 40, 60]
+    let sorted = sort.radix_parallel(raw)
+    let median = sort.nth(raw, 4)
+    let top3 = sort.topk(raw, 3)
+    let bin_pos = search.binary(sorted, 70)
+    let layout = search.eytzinger_build(sorted)
+    let eyt_pos = search.eytzinger(layout, 70)
+    assert(sort.is_sorted(sorted), `radix_parallel sorts ascending`)
+    assert(median == 50, `nth selects exact median`)
+    assert(top3 == [90, 80, 70], `topk returns highest three anomalies`)
+    assert(bin_pos == 6 && sorted[bin_pos] == 70, `binary search finds exact index`)
+    assert(eyt_pos > 0 && layout[eyt_pos] == 70, `eytzinger finds target key`)
+    print(`sorted_median={median} top3={top3} eytzinger_pos={eyt_pos}`)
+}
+```
+
+Output:
+
+```text
+sorted_median=50 top3=[90, 80, 70] eytzinger_pos=6
+```
+
+Verified test: `Native Parallel Radix Sort and Eytzinger Search` (`fddfce67c7af`).
+
+
+
+---
+
+## Standard Library Index (`docs/std/index.md`)
+
+# PRPL Standard Library (`docs/std/`)
+
+PRPL ships 65 standard library modules with zero external runtime dependencies.
+Import any module with ``use `std/<name>` `` before calling its functions.
+
+## When to use which module
+
+| Domain | Modules |
+| :--- | :--- |
+| **Data & Codecs** | [`std/bpe`](bpe.md), [`std/bytes`](bytes.md), [`std/compress`](compress.md), [`std/csv`](csv.md), [`std/data`](data.md), [`std/encoding`](encoding.md), [`std/frame`](frame.md), [`std/html`](html.md), [`std/iso`](iso.md), [`std/json`](json.md), [`std/regex`](regex.md), [`std/text`](text.md) |
+| **Collections & Sync** | [`std/array`](array.md), [`std/board`](board.md), [`std/buf`](buf.md), [`std/graph`](graph.md), [`std/map`](map.md), [`std/once`](once.md), [`std/pool`](pool.md), [`std/queue`](queue.md), [`std/search`](search.md), [`std/set`](set.md), [`std/sort`](sort.md) |
+| **System & I/O** | [`std/db`](db.md), [`std/fs`](fs.md), [`std/mem`](mem.md), [`std/os`](os.md), [`std/path`](path.md), [`std/time`](time.md) |
+| **Networking & Wire Protocols** | [`std/coap`](coap.md), [`std/grpc`](grpc.md), [`std/http`](http.md), [`std/mqtt`](mqtt.md), [`std/net`](net.md), [`std/quic`](quic.md), [`std/rpc`](rpc.md) |
+| **Crypto & Security** | [`std/cert`](cert.md), [`std/crypto`](crypto.md), [`std/pqc`](pqc.md) |
+| **Math & Scientific** | [`std/decimal`](decimal.md), [`std/fft`](fft.md), [`std/integrate`](integrate.md), [`std/interpolate`](interpolate.md), [`std/linalg`](linalg.md), [`std/math`](math.md), [`std/ndimage`](ndimage.md), [`std/optimize`](optimize.md), [`std/plot`](plot.md), [`std/signal`](signal.md), [`std/sparse`](sparse.md), [`std/spatial`](spatial.md), [`std/stats`](stats.md) |
+| **Hardware & Embedded** | [`std/bits`](bits.md), [`std/ble`](ble.md), [`std/gpu`](gpu.md), [`std/hid`](hid.md), [`std/ram`](ram.md), [`std/sdio`](sdio.md), [`std/usb`](usb.md), [`std/wifi`](wifi.md) |
+| **UI & Observability** | [`std/log`](log.md), [`std/meta`](meta.md), [`std/probe`](probe.md), [`std/testing`](testing.md), [`std/ui`](ui.md) |
+
+## All 65 standard modules
+
+| Module | Capability | VM | C11 | LLVM | WASM | GPU | Embedded | Summary |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| [`std/array`](array.md) | `None` | Yes | Yes | Yes | Yes | - | - | N-dimensional numeric arrays with vectorized math, views, quantization, and deterministic RNG. |
+| [`std/bits`](bits.md) | `None` | Yes | Yes | Yes | Yes | Yes | Yes | Fixed-width bitwise masks, rotations, leading/trailing zero counts, and wrapping arithmetic. |
+| [`std/ble`](ble.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Deterministic Bluetooth Low Energy advertising packet encoder and decoder. |
+| [`std/board`](board.md) | `None` | Yes | Yes | Yes | Yes | - | - | Snapshot-isolated MVCC key-value board for safe concurrent state sharing. |
+| [`std/bpe`](bpe.md) | `None` | Yes | Yes | Yes | Yes | - | - | Byte-Pair Encoding (BPE) tokenizer loader, encoder, and decoder for LLM workflows. |
+| [`std/buf`](buf.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Mutable list and text builders that freeze into immutable PRPL values. |
+| [`std/bytes`](bytes.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | UTF-8 byte buffers, hex conversion, slicing, equality, and IEEE CRC-32 checksums. |
+| [`std/cert`](cert.md) | `None` | Yes | Yes | Yes | Yes | - | - | X.509 PEM certificate parsing, chain verification, CSR signing, and self-signed generation. |
+| [`std/coap`](coap.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Deterministic RFC 7252 CoAP packet encoder and decoder for constrained devices. |
+| [`std/compress`](compress.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Pure-PRPL deflate, inflate, gzip, and gunzip compression for text and byte payloads. |
+| [`std/crypto`](crypto.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | SHA-256/512, BLAKE3, HKDF, AES-256-GCM, ChaCha20-Poly1305, Ed25519, X25519, JWT, and PASETO. |
+| [`std/csv`](csv.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | RFC 4180 CSV parser and serializer that pairs directly with typed `as Schema[]` validation. |
+| [`std/data`](data.md) | `None` | Yes | Yes | Yes | Yes | - | - | Unified multi-format codec (`json`, `jsonl`, `yaml`, `csv`, `psv`, `tsv`, `toml`) for `Data`. |
+| [`std/db`](db.md) | `fs:write` | Yes | Yes | Yes | - | - | - | SQL query, exec, COPY IN, LISTEN/NOTIFY, and Redis client helpers (`fs:write` capability). |
+| [`std/decimal`](decimal.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Exact base-10 arithmetic, parsing, comparison, and currency rounding with zero float drift. |
+| [`std/encoding`](encoding.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | RFC 4648 Base64, Base64URL, Base32, Hex, and HTTP Basic Auth encoders and decoders. |
+| [`std/fft`](fft.md) | `None` | Yes | Yes | Yes | Yes | - | - | Complex and real Fast Fourier Transforms (`fft`, `ifft`, `rfft`, `irfft`). |
+| [`std/frame`](frame.md) | `None` | Yes | Yes | Yes | Yes | - | - | Typed columnar DataFrames with null masks, joins, groupby, rolling windows, CSV, and Parquet. |
+| [`std/fs`](fs.md) | `fs:read` | Yes | Yes | Yes | Yes | - | - | Filesystem metadata, directory traversal, atomic writes, locks, and SHA-256 hashing. |
+| [`std/gpu`](gpu.md) | `gpu` | Yes | Yes | Yes | - | - | - | Portable `@gpu` kernel dispatch across host VM, Vulkan SPIR-V, CUDA PTX, ROCm, and WGSL. |
+| [`std/graph`](graph.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | In-memory directed dependency graph with neighbor queries, transitive impact, and packing. |
+| [`std/grpc`](grpc.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Length-prefixed gRPC message framing encoder and decoder. |
+| [`std/hid`](hid.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | USB Human Interface Device (HID) report framing, descriptor parsing, and XOR checksums. |
+| [`std/html`](html.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Context-safe HTML entity escaping to prevent XSS in rendered templates. |
+| [`std/http`](http.md) | `net` | Yes | Yes | Yes | Yes | - | - | Typed HTTP server, router, OpenAPI 3.1 generator, TLS, SSE, WebSockets, and `fetch` client. |
+| [`std/integrate`](integrate.md) | `None` | Yes | Yes | Yes | Yes | - | - | Adaptive numerical quadrature (`quad`) and initial-value ODE solver (`solve_ivp`). |
+| [`std/interpolate`](interpolate.md) | `None` | Yes | Yes | Yes | Yes | - | - | 1D linear and shape-preserving cubic Hermite (`pchip`) interpolation. |
+| [`std/iso`](iso.md) | `None` | Yes | Yes | Yes | Yes | - | - | ISO country, currency, IBAN, BIC, UUID, ULID, CIDR, email, URL, and SemVer validators. |
+| [`std/json`](json.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Strict RFC 8259 JSON parser, decoder, and serializer. |
+| [`std/linalg`](linalg.md) | `None` | Yes | Yes | Yes | Yes | - | - | Dense linear algebra: `solve`, `det`, `norm`, `cholesky`, `qr`, `svd`, `lstsq`, and `eigh`. |
+| [`std/log`](log.md) | `None` | Yes | Yes | Yes | Yes | - | - | Structured leveled logging (`debug`, `info`, `warn`, `error`) with child contexts. |
+| [`std/map`](map.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Immutable key-value dictionary with pipe-friendly `set`, `get`, `remove`, and `merge`. |
+| [`std/math`](math.md) | `None` | Yes | Yes | Yes | Yes | - | - | IEEE 754 binary64 and binary32 scalar math, trigonometry, FMA, and special functions. |
+| [`std/mem`](mem.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Zero-GC memory ceiling enforcement (`mem.limit`) and live heap/RSS telemetry. |
+| [`std/meta`](meta.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Compile-time compiler version, author, license, git revision, and lockfile digest. |
+| [`std/mqtt`](mqtt.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Deterministic MQTT v3.1.1 CONNECT and PUBLISH packet encoder and decoder. |
+| [`std/ndimage`](ndimage.md) | `None` | Yes | Yes | Yes | Yes | - | - | 2D image Gaussian filtering and connected-component labeling. |
+| [`std/net`](net.md) | `net` | Yes | Yes | Yes | - | - | - | TCP sockets, UDP datagrams, and DNS hostname resolution (`net` capability). |
+| [`std/once`](once.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Write-once initialization cells (`new`, `set`, `get`, `get_or`) for lazy singletons. |
+| [`std/optimize`](optimize.md) | `None` | Yes | Yes | Yes | Yes | - | - | Scalar root finding (`brentq`), unconstrained minimization, least squares, and curve fitting. |
+| [`std/os`](os.md) | `exec` | Yes | Yes | Yes | - | - | - | Environment variables, CLI arguments, process execution, host metadata, and stdio (`exec` capability). |
+| [`std/path`](path.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Cross-platform path joining, normalization, extension inspection, and relative resolution. |
+| [`std/plot`](plot.md) | `None` | Yes | Yes | Yes | Yes | - | - | Declarative 2D charts (`plot`, `scatter`, `bar`, `hist`, `imshow`) with SVG and PNG export. |
+| [`std/pool`](pool.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Bounded reusable object pool (`new`, `acquire`, `release`, `len`, `capacity`). |
+| [`std/pqc`](pqc.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | NIST post-quantum cryptography: SHA-3, SHAKE, ML-KEM-768, ML-DSA-65, and SLH-DSA. |
+| [`std/probe`](probe.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Deterministic execution step and allocation byte counters for profiling and budgets. |
+| [`std/queue`](queue.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Fixed-capacity `Ring<T>` circular buffer that overwrites the oldest item when full. |
+| [`std/quic`](quic.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | RFC 9000 QUIC variable-length integer codec and Initial packet header encoder. |
+| [`std/ram`](ram.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Power-of-two alignment, static slab pool layout calculation, and DMA checksums. |
+| [`std/regex`](regex.md) | `fs:read` | Yes | Yes | Yes | Yes | - | - | Linear-time regular expression matching, replacement, splitting, and file search. |
+| [`std/rpc`](rpc.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Binary RPC frame codec and W3C `traceparent` header creation and validation. |
+| [`std/sdio`](sdio.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | SDIO command frame encoder/decoder with CRC-7 command and CRC-16 data checks. |
+| [`std/search`](search.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Binary, lower/upper bound, interpolation, Eytzinger, and B-tree cache-friendly search. |
+| [`std/set`](set.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Immutable mathematical set with `add`, `remove`, `union`, `intersection`, and `difference`. |
+| [`std/signal`](signal.md) | `None` | Yes | Yes | Yes | Yes | - | - | 1D convolution, FFT convolution, cross-correlation, SOS IIR filtering, and peak detection. |
+| [`std/sort`](sort.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | Parallel radix sort, stable/unstable sorts, `argsort`, `nth` selection, and `topk`. |
+| [`std/sparse`](sparse.md) | `None` | Yes | Yes | Yes | Yes | - | - | Compressed Sparse Row (`csr`) matrices, sparse `matvec`, and Conjugate Gradient (`cg`). |
+| [`std/spatial`](spatial.md) | `None` | Yes | Yes | Yes | Yes | - | - | Pairwise distance matrices (`cdist`) and KD-tree nearest-neighbor queries (`kdtree`). |
+| [`std/stats`](stats.md) | `None` | Yes | Yes | Yes | Yes | - | `mean`, `median`, `variance`, `stddev` | Descriptive statistics, normal CDF, z-scores, Pearson correlation, t-tests, and linear regression. |
+| [`std/testing`](testing.md) | `None` | Yes | Yes | Yes | Yes | - | - | Test helpers for golden snapshots, temporary directories, subprocesses, and fault mocks. |
+| [`std/text`](text.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | UTF-8 string case folding, trimming, splitting, escaping, URL encoding, and SHA-256. |
+| [`std/time`](time.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | RFC 3339 timestamps, calendar dates, time zones, durations, and monotonic clocks. |
+| [`std/ui`](ui.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | DTCG design token loading, role resolution, CSS variable emission, and ANSI terminal styling. |
+| [`std/usb`](usb.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | USB control setup packet codec with hardware-exact CRC-5 and CRC-16 checksums. |
+| [`std/wifi`](wifi.md) | `None` | Yes | Yes | Yes | Yes | - | Yes | IEEE 802.11 SSID validation and WPA2 PBKDF2-SHA1 PMK derivation. |
+
+See also the [PRPL Language Guide](../language/index.md), [Embedded and Boards Guide](../guides/embedded-and-boards.md), and [GPU Programming Guide](../guides/gpu-programming.md).
+
+
+---
+
+## Embedded & Board Guide (`docs/guides/embedded-and-boards.md`)
+
+# Embedded Microcontrollers and Board Definitions Guide
+
+PRPL compiles typed programs to freestanding ARM Cortex-M and RISC-V microcontrollers with zero garbage collection.
+Use one codebase for host simulation, QEMU parity checks, stack budget proofs, and bare-metal flashing.
+
+## Supported MCU presets
+
+| Preset | Architecture | Flash | RAM | Typical peripherals |
+| :--- | :--- | :---: | :---: | :--- |
+| `ch32v003` | RV32EC | 16 KiB | 2 KiB | GPIO, TIM, UART, I2C, SPI |
+| `ch32v307` | RV32IMACF | 256 KiB | 64 KiB | Ethernet, USB OTG, CAN, DMA |
+| `esp32c3` | RV32IMC | 4 MiB | 400 KiB | Wi-Fi, BLE, USB Serial/JTAG |
+| `esp32c6` | RV32IMAC | 4 MiB | 512 KiB | Wi-Fi 6, BLE 5, Thread/Zigbee |
+| `esp32c61` | RV32IMAC | 4 MiB | 320 KiB | Wi-Fi 6, BLE 5, static slab |
+| `rp2040` | Cortex-M0+ | 2 MiB | 264 KiB | Dual-core, PIO, USB, DMA |
+| `stm32f4` | Cortex-M4F | 1 MiB | 192 KiB | FPU, CAN, USB OTG, SPI, DMA |
+| `stm32h7` | Cortex-M7 | 2 MiB | 1 MiB | Dual-issue, CAN FD, Ethernet, DMA |
+
+See individual board notes in `docs/guides/mcu-*.md` and [Chapter 14: Bare-Metal Embedded MCUs](../language/14-embedded-mcus.md).
+
+## Drop-in `boards/*.toml` definitions
+
+PRPL separates board wiring from application code using declarative `boards/*.toml` manifests.
+Inspect any board definition directly from the CLI before compiling:
+
+```bash
+prpl config --board boards/stm32f4.toml
+prpl config --json --board boards/ch32v003.toml
+```
+
+A custom board manifest declares architecture, flash/RAM limits, clock speed, and named peripherals:
+
+```toml
+[board]
+name = "my_sensor_node"
+arch = "thumbv7em-none-eabihf"
+flash_bytes = 524288
+ram_bytes = 131072
+stack_budget_bytes = 4096
+
+[peripherals.led]
+kind = "gpio_out"
+base = 0x40020000
+pin = 5
+
+[peripherals.uart0]
+kind = "uart"
+base = 0x40011000
+baud = 115200
+```
+
+Declare your target constraints in `pkg.toml` so the compiler checks RAM and capabilities on every build:
+
+```toml
+[package]
+name = "motor_ctrl"
+version = "0.1.0"
+level = 3
+
+[memory]
+preferred = "slab"
+spill = "deny"
+
+[capabilities]
+fs = "none"
+net = false
+exec = false
+```
+
+## Vendor registers with CMSIS-SVD
+
+Import chip-vendor CMSIS-SVD XML files to map peripheral base addresses and bitfield masks without manual typos.
+Keep generated register constants in a dedicated board header and check pin assignments with `prpl config --board`.
+Never scatter raw magic addresses inside control loops.
+
+## Volatile MMIO, DMA alignment, and wire codecs
+
+Bare-metal C11 output uses volatile memory-mapped I/O helpers (`embedded_mmio.h`) and fixed-size DMA rings (`prpl_dma_ring_t`).
+Size DMA buffers and static pools deterministically using [`std/ram`](../std/ram.md):
+
+- `ram.align_up(size, align)` aligns buffers to 4-byte or 32-byte cache lines.
+- `ram.pool_layout(block_size, count, align)` computes total slab bytes and stride.
+- `ram.dma_checksum(payload_hex)` checks DMA transfer integrity before processing frames.
+
+Pair `std/ram` with freestanding-compatible protocol codecs: [`std/bits`](../std/bits.md), [`std/hid`](../std/hid.md), [`std/usb`](../std/usb.md), [`std/sdio`](../std/sdio.md), [`std/ble`](../std/ble.md), and [`std/wifi`](../std/wifi.md).
+
+## End-to-end bounded controller example
+
+Test exact fixed-point control math and DMA framing on the host VM before touching hardware:
+
+```prpl
+use `std/mem`
+use `std/ram`
+use `std/bits`
+
+fn clamp_pwm(value: int): int {
+    if value < 0 { return 0 }
+    if value > 1000 { return 1000 }
+    return value
+}
+
+fn pid_step(target: int, measured: int, prev_err: int): int {
+    let err = target - measured
+    let raw = (err * 4) + (err - prev_err)
+    return clamp_pwm(raw)
+}
+
+@unit
+test `bounded motor controller matches slab and DMA budgets` {
+    let dma_bytes = ram.align_up(250, 32) or exit `align failed`
+    let status_mask = bits.or(bits.shl(1, 0), bits.shl(1, 3))
+    let duty = mem.limit(16<KB>) {
+        return pid_step(500, 420, 60)
+    } or exit `arena budget exceeded`
+
+    assert(dma_bytes == 256, `DMA buffer aligns to 32-byte cache line`)
+    assert(status_mask == 9, `sets enable and ready bits`)
+    assert(duty == 340, `PID output stays inside 0..1000 PWM range`)
+    print(`dma={dma_bytes} mask={status_mask} duty={duty}`)
+}
+```
+
+Run tests on the host first:
+
+```bash
+prpl check --level 3 motor_ctrl.prpl
+prpl test --vm --level 3 motor_ctrl.prpl
+```
+
+## Static stack budgets, WCET, and `chip-assurance.json`
+
+Freestanding builds forbid unbounded recursion and dynamic heap growth.
+The C11 embedded backend measures worst-case call-graph stack frames using GCC/Clang `-fstack-usage` output.
+It aligns every function frame to the target ABI boundary and checks the sum against `stack_budget_bytes`.
+
+Record formal bounds alongside stack checks using Z3 `prove` blocks:
+
+```prpl
+prove `clamp_pwm stays inside hardware timer range` {
+    let x: int = any()
+    let y = clamp_pwm(x)
+    assert(y >= 0 && y <= 1000)
+}
+```
+
+Run `prpl prove motor_ctrl.prpl` to discharge integer range proofs mathematically before flashing.
+Release builds emit `chip-assurance.json` receipts capturing target arch, stack bytes, and proof pass status.
+
+## Cross-compiling and QEMU parity checks
+
+Compile freestanding object files directly with `--mcu`:
+
+```bash
+prpl build --mcu stm32f4 --optimize motor_ctrl.prpl -o motor_stm32f4.o
+prpl build --mcu ch32v003 --optimize motor_ctrl.prpl -o motor_ch32v003.o
+prpl build --mcu esp32c3 --optimize motor_ctrl.prpl -o motor_esp32c3.o
+prpl build --mcu rp2040 --optimize motor_ctrl.prpl -o motor_rp2040.o
+```
+
+Check bit-for-bit parity between host native execution and QEMU user-mode or system emulation:
+
+```bash
+prpl build --optimize motor_ctrl.prpl -o motor_host
+./motor_host > host.out
+qemu-arm ./motor_arm_elf > qemu.out
+diff -u host.out qemu.out
+```
+
+Zero diff confirms identical integer arithmetic, checksums, and state transitions across host and target ISAs.
+
+## Flashing real hardware
+
+Link the compiled `.o` file with your board startup script and flash with standard open-source tools:
+
+| Family | Flash tool | Example command |
+| :--- | :--- | :--- |
+| ARM Cortex-M (`stm32f4`, `stm32h7`, `rp2040`) | `probe-rs` | `probe-rs run --chip STM32F407VGTx firmware.elf` |
+| ARM Cortex-M (SWD/JTAG) | `openocd` | `openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program firmware.elf verify reset exit"` |
+| Espressif RISC-V (`esp32c3`, `esp32c6`) | `esptool.py` | `esptool.py --chip esp32c3 write_flash 0x0 firmware.bin` |
+| WCH RISC-V (`ch32v003`, `ch32v307`) | `wlink` | `wlink flash firmware.bin` |
+
+## Troubleshooting
+
+- **Stack overflow rejected at build time:** Lower local array sizes or increase `stack_budget_bytes` after auditing ISR depth.
+- **Unsupported `std/*` module error:** Check the `Embedded` column in the [Standard Library Index](../std/index.md).
+- **Unexpected RAM growth:** Set `preferred = "slab"` and `spill = "deny"` in `pkg.toml` and wrap hot paths in `mem.limit(...)`.
+
+
+---
+
+## GPU Programming Guide (`docs/guides/gpu-programming.md`)
+
+# Production GPU Programming Guide
+
+PRPL lets you write data-parallel `@gpu` compute kernels once in typed PRPL code.
+Compile the same kernel to WebGPU WGSL, Vulkan SPIR-V, NVIDIA CUDA PTX, or AMD ROCm HIP.
+
+## Supported GPU backends
+
+| Backend | CLI flag | Output artifact | Typical hardware |
+| :--- | :--- | :--- | :--- |
+| WebGPU | `--backend gpu --gpu-format wgsl` | `.wgsl` shader | Browsers, Dawn, wgpu |
+| Vulkan | `--backend gpu --gpu-format spirv` | `.spv` binary | Linux/Windows/Android GPUs |
+| NVIDIA CUDA | `--backend gpu --gpu-format ptx` | `.ptx` assembly (`sm_89`/`sm_90`) | NVIDIA RTX / Hopper / Ada |
+| AMD ROCm | `--backend gpu --gpu-format rocm` | AMDGPU code object (`gfx942`) | AMD Instinct / Radeon |
+
+Declare Level 3 and GPU capability in `pkg.toml` before building kernels:
+
+```toml
+[package]
+name = "gpu_compute"
+version = "0.1.0"
+level = 3
+
+[capabilities]
+gpu = true
+```
+
+See [Chapter 13: GPU Compute Kernels](../language/13-gpu-kernels.md) and [`std/gpu`](../std/gpu.md) for quick reference.
+
+## Kernel rules and restrictions
+
+GPU hardware executes thousands of lanes in lockstep with no dynamic heap allocator.
+Follow four strict rules inside every `@gpu` function:
+
+1. **Pure numeric math only:** Use `int`, `float`, numeric slices, and supported binary32 `std/math` functions.
+2. **No heap allocation or I/O:** Do not allocate strings, maps, or call filesystem or network APIs inside `@gpu`.
+3. **Explicit mutation audits:** Annotate every `@gpu` kernel that writes to an output buffer with `@allow_mutation(...)`.
+4. **Indexed lane access:** Accept the lane index `i: int` as the first parameter and stay within dispatched bounds.
+
+## Writing and running a portable kernel
+
+Execute `@gpu` kernels directly through `gpu.run(kernel, count, ...)` in tests and host tools.
+The runtime checks lane bounds and executes identical math on host VM or compiled GPU backends.
+
+```prpl
+use `std/gpu`
+
+@gpu
+@allow_mutation(`write SAXPY output lane in place`)
+fn saxpy(i: int, alpha: float, x: float[], mut y: float[]) {
+    y[i] = alpha * x[i] + y[i]
+}
+
+@gpu
+@allow_mutation(`clamp scaled pixel luminance to 255.0`)
+fn brighten(i: int, gain: float, src: float[], mut dst: float[]) {
+    let v = src[i] * gain
+    if v > 255.0 {
+        dst[i] = 255.0
+    } else {
+        dst[i] = v
+    }
+}
+
+@unit
+test `GPU kernels match host reference math` {
+    let x = [1.0, 2.0, 3.0, 4.0]
+    let y0 = [10.0, 20.0, 30.0, 40.0]
+    @allow_mutation(`host staging buffer for SAXPY`)
+    let mut y = [10.0, 20.0, 30.0, 40.0]
+
+    gpu.run(saxpy, 4, 2.5, x, y)
+    for i in 0..4 {
+        assert(y[i] == 2.5 * x[i] + y0[i], `SAXPY lane matches reference`)
+    }
+
+    let pixels = [50.0, 120.0, 200.0, 255.0]
+    @allow_mutation(`host staging buffer for brighten`)
+    let mut out = [0.0, 0.0, 0.0, 0.0]
+    gpu.run(brighten, 4, 1.5, pixels, out)
+    assert(out == [75.0, 180.0, 255.0, 255.0], `brighten saturates at 255.0`)
+    print(`saxpy={y} bright={out}`)
+}
+```
+
+## Emitting shaders for all four targets
+
+Compile the same source file into each GPU backend artifact:
+
+```bash
+prpl build --level 3 --backend gpu --gpu-format wgsl kernel.prpl -o kernel.wgsl
+prpl build --level 3 --backend gpu --gpu-format spirv kernel.prpl -o kernel.spv
+prpl build --level 3 --backend gpu --gpu-format ptx kernel.prpl -o kernel.ptx
+prpl build --level 3 --backend gpu --gpu-format rocm kernel.prpl -o kernel.hsaco
+```
+
+Inspect the generated `.wgsl` or `.ptx` text directly to audit register pressure and loop structure.
+
+## Buffers, staging, and host readback
+
+Keep host-to-device transfers batched to avoid PCIe or browser staging bottlenecks:
+
+1. **Pack dense arrays:** Store numeric buffers as flat `float[]` or `int[]` slices (Struct-of-Arrays layout).
+2. **Reuse staging buffers:** Avoid reallocating input and output slices inside frame loops.
+3. **Batch dispatches:** Combine adjacent elementwise stages into one fused `@gpu` kernel whenever possible.
+4. **Minimize readback:** Copy results back to the CPU only at synchronization boundaries or frame checkpoints.
+
+## Shared memory, barriers, and reductions
+
+On CUDA PTX, ROCm HIP, SPIR-V, and WGSL, workgroups cooperate via fast on-chip shared memory:
+
+- **Tile size:** Choose workgroup sizes that are multiples of 32 (CUDA warp) or 64 (AMD wavefront).
+- **Barrier sync:** Synchronize all lanes in a workgroup before reading shared tiles written by neighbor lanes.
+- **Subgroup shuffles:** Use warp/wavefront reductions for dot products and histograms before writing one partial sum per group.
+- **Bank conflicts:** Pad 2D shared tiles by 1 element when transposing matrices.
+
+## Binary32 math and numerical parity testing
+
+GPUs run 32-bit floats (`binary32`) fastest.
+PRPL's [`std/math`](../std/math.md) provides explicit `_f32` variants (`sqrt_f32`, `fma_f32`, `sin_f32`, `cos_f32`, `exp_f32`, `log_f32`).
+Use them so CPU tests match exact 32-bit GPU rounding.
+
+Always write a parity test that compares GPU output against a host reference within a strict ULP or absolute tolerance:
+
+```prpl
+use `std/math`
+
+fn within_eps(a: float, b: float, eps: float): bool {
+    return math.abs(a - b) <= eps
+}
+```
+
+Run tests on both the VM and native builds before deploying to device hardware:
+
+```bash
+prpl check --level 3 kernel.prpl
+prpl test --vm --level 3 kernel.prpl
+prpl test --level 3 kernel.prpl
+```
+
+## Profiling and troubleshooting
+
+Profile host dispatch overhead and memory traffic with `prpl profile`:
+
+```bash
+prpl profile --native --slots kernel.prpl
+```
+
+Common driver and compiler issues:
+
+- **`E030: @gpu requires PRPL Level 3`:** Set `level = 3` in `pkg.toml` or pass `--level 3`.
+- **Missing `@allow_mutation`:** Add `@allow_mutation(\`reason\`)` on kernels and mutable staging buffers.
+- **Vulkan / CUDA loader not found:** Check `vulkaninfo --summary`, `nvidia-smi`, or `rocminfo` on your host PATH.
+- **Precision drift between CPU and GPU:** Switch host reference assertions to `std/math` `_f32` functions and check `within_eps`.
+
+
+---
+
+## TUI & Unified Design System Guide (`docs/guides/design-system-and-tui.md`)
+
+# TUI and Unified Design System Guide
+
+PRPL drives terminal UIs (TUIs), browser WebAssembly views, and documentation sites from one shared DTCG token system.
+Use [`std/ui`](../std/ui.md) and `assets/ui/` so colors, spacing, contrast, and motion stay consistent across every surface.
+
+## Why one unified design system
+
+Hardcoding raw ANSI escape sequences, inline `<style>` tags, or `#hex` colors creates drift across apps.
+PRPL enforces one source of truth:
+
+1. **DTCG tokens (`brand.tokens.json` / `assets/ui/`):** Define palette primitives, semantic roles, spacing, typography, and motion curves once.
+2. **Typed `std/ui` runtime:** Load tokens, resolve semantic roles, emit CSS custom properties, and style terminal text safely.
+3. **Shared state reducer:** Write one pure PRPL state machine and render it to both ANSI terminals and browser DOM/WASM.
+
+## Core `std/ui` APIs
+
+Import ``use `std/ui` `` (no special capabilities needed):
+
+| Function | Purpose |
+| :--- | :--- |
+| `ui.tokens_load(raw_json)` | Parse a DTCG token JSON document into a validated token map |
+| `ui.tokens_resolve(tokens, path)` | Resolve a semantic role reference such as `role.accent.dark` |
+| `ui.tokens_css_vars(tokens)` | Emit `:root { --token: value; }` CSS variables for web views |
+| `ui.ansi_style(label, style)` | Wrap terminal text with clean ANSI color or emphasis codes |
+| `ui.strip_ansi(styled)` | Strip ANSI escape codes for plain-text logs and golden test assertions |
+
+## Quick runnable TUI styling example
+
+Test terminal styling and plain-text stripping deterministically with `assert(...)`:
+
+```prpl
+use `std/ui`
+
+fn status_badge(label: text, ok: bool): text {
+    let color = ok ? `green` : `red`
+    return ui.ansi_style(`[{label}]`, color)
+}
+
+@unit
+test `TUI status badges style and strip cleanly` {
+    let pass_badge = status_badge(`PASS`, true)
+    let fail_badge = status_badge(`FAIL`, false)
+    assert(ui.strip_ansi(pass_badge) == `[PASS]`, `strips ANSI cleanly for logs`)
+    assert(ui.strip_ansi(fail_badge) == `[FAIL]`, `preserves plain text label`)
+    print(pass_badge, fail_badge)
+}
+```
+
+## Build a thermostat with two views
+
+Open the [climate controller](../design-system.html). Raise the temperature to 22 °C.
+The slider moves and the terminal bar grows by one block.
+Both views get the new temperature from [the PRPL program](../examples/design_tokens_tui/main.prpl).
+
+### Cancel a reset
+
+1. Focus **Control** and press the right arrow to open **Settings**.
+2. Enable **Eco mode** with Space. Move to **Heat** with the arrow keys.
+3. Enter `31` and press Enter. The field keeps focus and explains the valid range.
+4. Enter `22` and press Enter. Open **Reset** and press Escape.
+5. Check that the terminal still shows 22 °C on **Control**. Settings retains Eco and Heat.
+6. Open **Reset** again. Choose **Confirm reset** to return to 21 °C, Auto and Eco off.
+
+The example changes only its own state. It has no connection to a heating system.
+
+### Replay the same choices in the terminal
+
+Run these commands from the PRPL checkout. Each invocation starts at 21 °C and prints the final frame.
+
+```bash
+prpl run --vm examples/design_tokens_tui/main.prpl -- --terminal + settings eco heat reset cancel control
+prpl run --vm examples/design_tokens_tui/main.prpl -- --terminal + settings eco heat reset confirm
+```
+
+The first frame shows `22 °C`, a filled circle and `heat`. The second shows `21 °C`, an empty circle and `auto`.
+Omit the last word to inspect the preceding screen.
+
+Follow `action` in the program. It turns a key such as `+` into the intent `Intent.Increment`.
+The function `climate_step` applies that change and clamps the temperature.
+During reset it accepts only cancellation or confirmation.
+The browser passes each action to the same program in WebAssembly and updates existing controls to preserve focus.
+
+## Themes, contrast, locales, and motion
+
+Choose **Light theme** and then **More contrast**. The text changes to black in both views.
+Choose **Български** to check how longer labels fit. Change **Motion** to **Off** to skip movement.
+
+The [token source](../examples/design_tokens_tui/brand.tokens.json) defines colors, sizes, spacing and durations.
+A role connects a purpose to a color. For example, `role.accent.dark` points to `color.accent.dark`.
+Edit that reference to `{color.blue.dark}` to try the blue accent.
+Run the generator again after restoring your choice.
+
+```bash
+python3 scripts/design_tokens.py --write
+python3 scripts/design_tokens.py
+```
+
+The first command updates the PRPL palette and editor stylesheet.
+The second checks for stale output. The site builder reads the same roles for documentation and benchmarks.
+
+## Keep all showcase apps unified
+
+Apply the same token contract across every PRPL TUI and web app (`examples/design_tokens_tui/`, `examples/prpl_task/`, `examples/prpl_lsd/`):
+
+- Never hardcode `#hex` colors or inline CSS rules inside `.prpl` source files.
+- Resolve semantic roles (`accent`, `surface`, `danger`, `muted`) from `assets/ui/` tokens.
+- Use `ui.strip_ansi(...)` in `@unit` tests so terminal layout assertions stay portable across CI runners.
+
+## Source previews and formal limits
+
+Choose **Desktop** under **Source previews**. Move the slider and find the new value in `target-c`.
+The mobile samples use the selected surface color. The MCU snippet packs red, green and blue into 5, 6 and 5 bits.
+The motion table stores every second sample as an integer. Divide a value by 16384 to recover its approximate position.
+
+Run the full test, Z3 proof, and benchmark suite for the design system:
+
+```bash
+prpl test examples/design_tokens_tui/main.prpl
+prpl prove examples/design_tokens_tui/main.prpl
+python3 examples/design_tokens_tui/bench_design_system.py
+```
+
+The tests compare each channel with integer rounding.
+Z3 checks the packed RGB565 range and all three extracted channels for every 8-bit RGB input.
+It also checks the temperature clamp for inputs from −50 to 120 °C.
+
+The [benchmark](../benchmarks.html?suite=design_tokens_tui) times native process startup, terminal output and source generation together.
+See also [Chapter 1: Install and Hello World](../language/01-hello-and-install.md) and [`std/ui`](../std/ui.md).
+
+
+---
+
+## Skill: `prpl-agent-authoring` (`docs/skills/prpl-agent-authoring/SKILL.md`)
+
+---
+name: prpl-agent-authoring
+description: Inspect pkg.toml and prpl sig, follow PRPL guardrails, and load only needed skills.
+---
+
+# Author PRPL Code as an AI Agent
+
+Inspect `pkg.toml` first (`level`, `[capabilities]`, `[compliance]`, `[ui]`, `[spell]`).
+Read the compact package API signature before editing any file:
+
+```bash
+prpl sig hello
+```
+
+```text
+# package hello@0.1.0
+[memory: preferred=auto supported=[tree,slab,auto] spill=allow isolation=shared_owner_table]
+[capabilities: fs=none net=false exec=false env=false ffi=false gpu=false]
+```
+
+## Core Guardrails
+
+- ALWAYS use backticks for text (`E001` rejects quotes); use `let`/`let mut` and `div(a, b)`.
+- ALWAYS define strict `type`/`enum` schemas and decode via `std/data` + `as Type or ...`.
+- ALWAYS load UI tokens/templates from `assets/ui/`; never hardcode HTML, `<style>`, or `#hex`.
+- NEVER weaken types to `any`, add capabilities without approval, or delete `prove` checks.
+- Check language levels (`--level 0/1/2/3`) and core grammar in [00-levels-and-grammar.md](../../language/00-levels-and-grammar.md).
+- Inspect diagnostics with `prpl diag <code>` and auto-repair with `prpl fix <file.prpl>`.
+
+## Load Only Needed Skills (`<= 500` Tokens Each)
+
+- `prpl-agent-verify-loop`: live `fmt`, `check`, `test`, `prove`, `sec` loop outputs.
+- `prpl-syntax-types`, `prpl-testing`, `prpl-pipes-and-data`, `prpl-concurrency-async`, `prpl-decorators`.
+- `prpl-http-apis`, `prpl-distributed-cluster`, `prpl-verification-security`, `prpl-ffi-interop`, `prpl-packages-config`.
+- `prpl-stdlib`, `prpl-design-ui`, `prpl-graph`, `prpl-cpu-native`, `prpl-gpu`, `prpl-wasm`, `prpl-embedded-mcu`, `prpl-cli-tooling`.
+
+See [docs/DESIGN.md](../../DESIGN.md) and [docs/llms.txt](../../llms.txt).
+
+
+---
+
+## Skill: `prpl-agent-verify-loop` (`docs/skills/prpl-agent-verify-loop/SKILL.md`)
+
+---
+name: prpl-agent-verify-loop
+description: Run the live-verified PRPL agent check loop (fmt, check, test, prove, sec) after every edit.
+---
+
+# PRPL Closed-Loop Verification Protocol
+
+Create `hello` with `prpl init hello`, set `level = 2` in `hello/pkg.toml`, and add `hello/verify.prpl`:
+
+```prpl
+fn clamp_nonneg(x: int): int {
+    if x < 0 {
+        return 0
+    }
+    return x
+}
+
+test `clamp keeps negative inputs at zero` {
+    assert(clamp_nonneg(-5) == 0, `negative clamps to zero`)
+    assert(clamp_nonneg(7) == 7, `positive passes through`)
+}
+
+prove `clamp_nonneg is never negative` {
+    let x: int = any()
+    assert(clamp_nonneg(x) >= 0, `result is non-negative`)
+}
+```
+
+Run these commands after every edit (outputs captured live from `prpl`):
+
+```bash
+prpl fmt --check hello/verify.prpl
+```
+
+```text
+canonical
+```
+
+```bash
+prpl check --json hello/verify.prpl
+```
+
+```text
+[]
+```
+
+```bash
+prpl test --vm --json hello/verify.prpl
+```
+
+```text
+{"evidence":"TESTED","executions":{"vm":{"slab":1,"tree":1}},"cases":[{"name":"clamp keeps negative inputs at zero","tier":"Unit","passed":true,"runs":1,"stdout":"","stderr":"","error":null,"fault_code":null,"fault_line":null}],"coverage":{"covered_lines":0,"total_lines":0,"percent":100,"missed_by_file":{}},"drift":[],"diagnostics":[],"filter":null}
+```
+
+```bash
+prpl prove hello/verify.prpl
+```
+
+```text
+PROVED clamp_nonneg is never negative: 1 obligation(s)
+1 proved, 0 not proved
+```
+
+```bash
+prpl sec --json hello/verify.prpl
+```
+
+```text
+{
+  "findings": [],
+  "hatches": [],
+  "freezes": [],
+  "license_exceptions": [],
+  "capabilities": "fs=none net=false exec=false env=false ffi=false gpu=false stage=false",
+  "spill_policy": "allow"
+}
+```
+
+Run `prpl mutate`, `prpl spell --check`, and `prpl graph gates` before release; keep `prpl.lock` synced.
+
+
+---
+
+## Skill: `prpl-cli-tooling` (`docs/skills/prpl-cli-tooling/SKILL.md`)
+
+---
+name: prpl-cli-tooling
+description: Interactive PRPL CLI tools for REPL, LSP, DAP, learn, OTLP, AST, shake, doc, and help.
+---
+
+# PRPL CLI Tooling and Editor Integration
+
+PRPL ships a single self-contained CLI binary with interactive, editor, profiling, and documentation subcommands.
+
+## Interactive and Editor Commands
+
+- `prpl repl` — interactive stateful PRPL REPL.
+- `prpl lsp` — stdio JSON-RPC Language Server (VS Code, Neovim, and editors).
+- `prpl dap` — stdio Debug Adapter Protocol debugger.
+- `prpl learn [topic]` — interactive quick lessons with verified snippets.
+
+## Inspection, Telemetry, and Docs
+
+- `prpl ast --json <file.prpl>` — inspect AST structure and compliance metrics.
+- `prpl shake <file.prpl>` — report reachable and pruned symbols.
+- `prpl otlp <port>` — forward JSON trace lines from stdin to an OTLP HTTP receiver.
+- `prpl doc [--readme] [--check] [file]` — regenerate or drift-check E2E-verified docs.
+- `prpl about`, `prpl completions <bash|zsh|fish|powershell>`, `prpl help [--man]`.
+
+```bash
+prpl about
+```
+
+```bash
+prpl shake examples/01_hello.prpl
+```
+
+
+---
+
+## Skill: `prpl-concurrency-async` (`docs/skills/prpl-concurrency-async/SKILL.md`)
+
+---
+name: prpl-concurrency-async
+description: Use bounded for ... cap N concurrency, W005 safety rules, Board<T>, Ring<T>, and zero-color async I/O.
+---
+
+# PRPL Bounded Concurrency and Zero-Color Async
+
+PRPL provides structured concurrency without `async`/`await` coloring.
+Native builds schedule sockets and timers on an M:N `io_uring` / `epoll` / `kqueue` reactor with admission control and timeouts.
+
+## Concurrency Primitives
+
+- **Bounded fan-out (`for ... cap N`)**: runs up to `N` workers and yields results in deterministic input order (`cap auto` sizes to cores).
+- **Parallel safety (`W005`)**: if a `cap` body mutates shared outer state, the compiler fails closed to ordered execution with `W005`.
+- **State sharing**: use `Board<T>` (`std/board`) for MVCC snapshots and `Ring<T>` (`std/queue`) for fixed-memory channels.
+- **Zero-color async I/O**: `http.serve(addr, handler, max_req, opts)` handles concurrent connections cooperatively.
+
+```prpl
+use `std/board`
+use `std/queue`
+
+fn square(x: int): int {
+    return x * x
+}
+
+let squares = for n in 1..=6 cap 4 {
+    yield square(n)
+}
+assert(squares == [1, 4, 9, 16, 25, 36], `deterministic cap order`)
+
+let mut b: Board<int> = board.open()
+board.put(b, `done`, squares.len)
+assert((board.get(b, `done`) or 0) == 6, `mvcc board`)
+
+let mut r: Ring<int> = queue.ring(2)
+queue.push(r, 10)
+queue.push(r, 20)
+queue.push(r, 30)
+assert(queue.items(r) == [20, 30], `bounded ring`)
+```
+
+
+---
+
+## Skill: `prpl-cpu-native` (`docs/skills/prpl-cpu-native/SKILL.md`)
+
+---
+name: prpl-cpu-native
+description: Compile PRPL to C11 and LLVM binaries with SIMD, columnar layouts, PCO ledgers, and OTel.
+---
+
+# PRPL Native CPU Backends (C11 and LLVM)
+
+PRPL compiles to zero-GC native binaries via C11 or LLVM with SIMD auto-vectorization and `SoA` 32B alignment.
+
+## Build and Profiling Flags
+
+- `prpl build --backend c11 app.prpl -o app` (default native C11).
+- `prpl build --backend llvm --optimize --tree-shake app.prpl -o app` (LLVM SIMD).
+- `--emit-pco` writes a `PcoLedger` proof-carrying optimization receipt.
+- `prpl profile --native --otel stdout app.prpl` profiles wall timings, slab slots, and OTel spans.
+
+## Native Performance Primitives
+
+- Use `sort.topk(xs, k)` (`std/sort`) for bounded selection and `simd_dot` (`std/linalg`) on columnar `SoA` arrays.
+
+```prpl
+use `std/sort`
+
+let top3 = sort.topk([9, 2, 7, 1, 5], 3)
+assert(top3 == [9, 7, 5], `bounded topk selection`)
+```
+
+## Rules
+
+- ALWAYS keep pure hot loops free of hidden mutation (`E018`).
+- NEVER skip parity tests between `--vm` and native `--backend c11|llvm`.
+
+
+---
+
+## Skill: `prpl-decorators` (`docs/skills/prpl-decorators/SKILL.md`)
+
+---
+name: prpl-decorators
+description: Complete catalog of all PRPL built-in decorators, level rules, sandbox constraints, and escape hatches.
+---
+
+# PRPL Built-In Decorators
+
+Decorators apply above declarations (`@name` or `@name(args)`). Custom `@decorator` functions run in a pure, mutation-free sandbox.
+
+## Complete Compiler Catalog
+
+- **Testing**: `@unit`, `@integration`, `@e2e`, `@property`, `@mutate_skip(\`reason\`)`.
+- **HTTP routing**: `@get`, `@post`, `@put`, `@patch`, `@delete`, `@sse`, `@stream`, `@group`, `@middleware`, `@validate`, `@route`.
+- **Distributed & GPU**: `@stage(\`name\`)`, `@checkpoint`, `@gpu` (Level 3).
+- **Observability & resilience**: `@span(\`name\`)`, `@trace`, `@idempotent`, `@retry(N)`, `@isolate`.
+- **Compiler & layout**: `@pure`, `@const_eval`, `@hot`, `@cold`, `@verify(pre, post)`, `@pack`, `@align(N)`, `@pin`, `@decorator`.
+- **Audited escape hatches**: `@allow_mutation(\`reason\`)`, `@allow_unsafe(\`reason\`)`, `@ignore_metric(\`reason\`)` (need explicit justification).
+
+```prpl
+@pure
+@hot
+fn double_safe(x: int): int {
+    return x * 2
+}
+
+@idempotent
+@retry(2)
+fn fetch_code(n: int): int {
+    return n + 1
+}
+
+assert(double_safe(21) == 42, `pure hot fn`)
+assert(fetch_code(199) == 200, `idempotent retry`)
+```
+
+
+---
+
+## Skill: `prpl-design-ui` (`docs/skills/prpl-design-ui/SKILL.md`)
+
+---
+name: prpl-design-ui
+description: Author PRPL dashboards and UI views using assets/ui DTCG tokens and typed UiNode primitives.
+---
+
+# PRPL Design System and Typed UI
+
+Load design tokens, CSS, and HTML shells from `assets/ui/` and `pkg.toml`.
+Never embed raw `<style>` blocks, HTML documents, or `#hex` colors in `.prpl` files.
+
+## Configuration in `pkg.toml` (`[ui]`)
+
+- `assets_dir = "assets/ui"` (`tokens.json`, `dashboard.css`, `shell.html`).
+- `tokens = "assets/ui/tokens.json"` (DTCG 2025.10 JSON).
+- `theme = "dark"` (`dark` | `light`), `contrast = "standard"` (`standard` | `more`), `refresh_sec = 1`.
+
+## Typed Primitives
+
+- Resolve DTCG JSON into `DesignTokens` and emit CSS variables strictly from tokens.
+- Compose views with typed `UiNode` primitives (`UiPage`, `UiCard`, `UiTable`, `UiBadge`) and escape untrusted text.
+
+```prpl
+type DesignTokens = {
+    surface: text,
+    accent: text,
+}
+
+type UiNode = {
+    kind: text,
+    label: text,
+    tone: text,
+}
+
+fn badge(tokens: DesignTokens, text_val: text): UiNode {
+    return { kind: `badge`, label: text_val, tone: tokens.accent }
+}
+
+let tok: DesignTokens = { surface: `var(--bg)`, accent: `var(--accent)` }
+let node = badge(tok, `OK`)
+assert(node.kind == `badge` && node.tone == `var(--accent)`, `typed ui node`)
+```
+
+
+---
+
+## Skill: `prpl-distributed-cluster` (`docs/skills/prpl-distributed-cluster/SKILL.md`)
+
+---
+name: prpl-distributed-cluster
+description: Run @stage distributed pipelines, @checkpoint resume, fault injection, and rootless scratch OCI containers.
+---
+
+# PRPL Distributed Stages and Rootless OCI
+
+Scale PRPL functions across cluster nodes with `@stage` and persist crash-safe state with `@checkpoint`.
+Declare `stage = true` under `[capabilities]` in `pkg.toml` for Level 3 distributed builds.
+
+## Distributed Workflow and Fault Recovery
+
+- **`@stage(\`name\`)`**: marks an RPC stage boundary; serve workers with `--serve-stage <name> --listen host:port`.
+- **`@checkpoint` + `prpl resume <checkpoint.json>`**: saves SHA-256 authenticated checkpoints and resumes after faults.
+- **Fault injection**: test crash recovery deterministically with `--fail-stage <name>`.
+- **Rootless OCI + Landlock**: package static `FROM scratch` images with `prpl build --container app.prpl -o app.oci`; Landlock LSM enforces `[capabilities]`.
+
+```prpl
+@stage(`scan`)
+fn count_hits(lines: text[]): int {
+    let matched = for line in lines {
+        if line.contains(`ERR`) {
+            yield 1
+        }
+    }
+    return matched.len
+}
+
+@checkpoint
+fn run_batch(seed: int): int {
+    let hits = count_hits([`OK`, `ERR disk`, `ERR net`]) or 0
+    return seed + hits
+}
+
+assert(run_batch(10) == 12, `stage and checkpoint`)
+```
+
+## Rules
+
+- ALWAYS keep secrets in `[auth.<name>]` env vars (`E035`), never in `pkg.toml`.
+- NEVER disable capability confinement or skip `prpl sec --json` before container packaging.
+
+
+---
+
+## Skill: `prpl-embedded-mcu` (`docs/skills/prpl-embedded-mcu/SKILL.md`)
+
+---
+name: prpl-embedded-mcu
+description: Build freestanding PRPL firmware for ARM Cortex-M and RISC-V MCUs (including CH32V003) with slab bounds.
+---
+
+# PRPL Embedded and MCU Targets
+
+PRPL compiles freestanding `no_std` firmware for ARM Thumb and RISC-V microcontrollers with deterministic slab memory.
+Set `preferred = "slab"` and `spill_policy = "deny"` under `[memory]` in `pkg.toml`.
+
+## Supported MCU Targets
+
+- ARM Cortex-M: `prpl build --target thumb-freestanding-eabi --mcu <board> app.prpl -o fw.elf`.
+- RISC-V 32-bit (incl. CH32V003): `prpl build --target riscv32-freestanding-none --mcu ch32v003 app.prpl -o fw.elf`.
+- Inspect board peripheral declarations with `prpl config --board <file.toml>`.
+
+```prpl
+fn clamp_adc(raw: int, lo: int, hi: int): int {
+    if raw < lo {
+        return lo
+    }
+    if raw > hi {
+        return hi
+    }
+    return raw
+}
+
+assert(clamp_adc(420, 0, 255) == 255, `bounded sensor clamp`)
+```
+
+## Rules
+
+- ALWAYS prove register ranges with `prpl prove` before flashing.
+- NEVER import `std/db`, `std/http`, or `std/os` in freestanding MCU firmware (zero-DB symbol discipline).
+
+
+---
+
+## Skill: `prpl-ffi-interop` (`docs/skills/prpl-ffi-interop/SKILL.md`)
+
+---
+name: prpl-ffi-interop
+description: Call PRPL from C/C++/Python via --shared, extern fn, and Arrow, Parquet, or NPY data.
+---
+
+# PRPL FFI, Shared Libraries, and Data Interop
+
+PRPL exports C-ABI functions with auto-generated headers and imports C symbols via `extern fn` at Level 3.
+Declare `ffi = true` under `[capabilities]` in `pkg.toml` when calling external C libraries.
+
+## Export, Extern, and Scientific Interop
+
+- **Shared library**: `prpl build --shared --level 2 lib.prpl -o libmath.so` emits `libmath.so` and `libmath.h` for C11, C++, and Python `ctypes`.
+- **Importing C symbols**: declare `@allow_unsafe(\`reason\`)` on `extern fn c_abs(x: int): int` (Level 3).
+- **Zero-copy buffers**: pass strided numeric buffers across C++/NumPy. Exchange Arrow, Parquet, and NPY datasets with `std/frame` and `std/bytes`.
+
+```prpl
+@allow_unsafe(`C stdlib declaration example`)
+extern fn c_abs(x: int): int
+
+export fn add_scaled(a: int, b: int, scale: int): int {
+    return (a + b) * scale
+}
+
+assert(add_scaled(10, 5, 3) == 45, `exported C-ABI function`)
+```
+
+## Rules
+
+- ALWAYS audit `@allow_unsafe` declarations with `prpl sec --json` and `prpl audit`.
+- NEVER pass unvalidated foreign pointers into safe PRPL buffers.
+
+
+---
+
+## Skill: `prpl-gpu` (`docs/skills/prpl-gpu/SKILL.md`)
+
+---
+name: prpl-gpu
+description: Author and compile portable PRPL @gpu kernels for WGSL, SPIR-V, CUDA PTX, and ROCm HIP.
+---
+
+# PRPL GPU Backends
+
+PRPL compiles `@gpu` kernels once to WebGPU WGSL, Vulkan SPIR-V, NVIDIA CUDA PTX (`sm_52`, `sm_80`), and AMD ROCm HIP.
+Declare `gpu = true` under `[capabilities]` in `pkg.toml` (Level 3).
+
+## GPU Target Flags
+
+- `prpl build --backend gpu --gpu-format wgsl kernel.prpl -o k.wgsl` (WebGPU).
+- `--gpu-format spirv` (Vulkan), `--gpu-format ptx` (CUDA `sm_52`/`sm_80`), `--gpu-format hip` (ROCm).
+
+```prpl
+use `std/gpu`
+
+@gpu
+@allow_mutation(`in-place SAXPY output buffer update on GPU`)
+fn saxpy(i: int, a: float, x: float[], mut y: float[]) {
+    y[i] = a * x[i] + y[i]
+}
+
+let x = [1.0, 2.0, 3.0, 4.0]
+@allow_mutation(`host staging output vector`)
+let mut y = [10.0, 20.0, 30.0, 40.0]
+gpu.run(saxpy, 4, 2.0, x, y)
+assert(y == [12.0, 24.0, 36.0, 48.0], `gpu saxpy parity`)
+```
+
+## Rules
+
+- ALWAYS guard workgroup and tail thread indices against output buffer length.
+- NEVER allocate dynamically inside `@gpu` kernels or add `gpu = true` without approval.
+
+
+---
+
+## Skill: `prpl-graph` (`docs/skills/prpl-graph/SKILL.md`)
+
+---
+name: prpl-graph
+description: Use std/graph and prpl graph for hypergraph indexing, impact analysis, receipts, and gates.
+---
+
+# PRPL Embedded Hypergraph (`std/graph` and `prpl graph`)
+
+PRPL includes an embedded SQLite hypergraph (`.prpl/graph.db`) for closure digests, impact analysis, and tamper-evident `EvidenceLevel` receipts.
+
+## CLI Subcommands (`prpl graph`)
+
+- `index`, `gates`, `affected`, `closure`, `clones`, `impact`, `triage`, `fuzz-targets`, `mutate`, `release-plan`, `verify-csr`, `diff-facets`, `supply-chain`, `status`.
+- ALWAYS run `prpl graph index` before impact, closure, or drift queries.
+
+## In-Language `std/graph`
+
+```prpl
+use `std/graph`
+
+@allow_mutation(`build local hypergraph`)
+let mut g = graph.new()
+g = graph.add_node(g, `core`)
+g = graph.add_edge(g, [`core`, `parser`, `checker`], 3)
+let csr = graph.pack(g)
+let hit = graph.affected(g, [`core`])
+assert(graph.len(g) == 3 && csr.edge_count == 1 && hit.len == 3, `hypergraph impact`)
+```
+
+```bash
+prpl graph index
+```
+
+```bash
+prpl graph status --json
+```
+
+
+---
+
+## Skill: `prpl-http-apis` (`docs/skills/prpl-http-apis/SKILL.md`)
+
+---
+name: prpl-http-apis
+description: Build PRPL HTTP/1.1 JSON services with http.serve, route decorators, typed decoding, options, and OTel spans.
+---
+
+# PRPL HTTP Services and Clients
+
+Use `std/http` with `std/json` and `std/mem` for zero-color async services and HTTP clients (`http.get`, `http.post`, `http.request`).
+Declare `net = true` under `[capabilities]` in `pkg.toml`.
+
+## Routing, Options, and Tracing
+
+- **Routes & OpenAPI**: annotate handlers with `@get`, `@post`, `@validate(Schema)`, and `@span(\`op\`)`; serve via `http.serve(addr, http.app(), max_req, opts)` and `http.openapi(title, ver)`.
+- **Server options**: `max_body_bytes`, `stream_json`, `read_routes`, `api_key`, `download_dir`, `upload_dir`, plus `startup` and `maintenance` hooks.
+- **Typed JSON decoding**: decode `req.body` with `json.decode` and validate via `as Type or return http.json(400, ...)`.
+
+```prpl
+use `std/http`
+use `std/json`
+use `std/mem`
+
+type Ping = { msg: text(1, 64) }
+
+@span(`api.echo`)
+@post(`/echo`)
+export fn echo(req: record): record {
+    return mem.limit(1<MB>) {
+        let raw = json.decode(req.body) or return http.json(400, { err: `json` })
+        let p = raw as Ping or return http.json(400, { err: `schema` })
+        return http.json(200, { reply: p.msg })
+    } or http.json(503, { err: `oom` })
+}
+
+let res = echo({ body: `\{"msg":"hi"}` })
+assert(res.status == 200 && res.body.contains(`hi`), `typed http echo`)
+```
+
+
+---
+
+## Skill: `prpl-packages-config` (`docs/skills/prpl-packages-config/SKILL.md`)
+
+---
+name: prpl-packages-config
+description: Manage pkg.toml manifests, capabilities, workspaces, prpl.lock, export visibility, and release commands.
+---
+
+# PRPL Packages, Config, and Workspaces
+
+Every package starts with `pkg.toml`. Check it before editing code or adding dependencies.
+
+## Manifest Sections (`pkg.toml`)
+
+- `[package]`: `name`, `version`, `level` (`1` Script, `2` App, `3` System), `license`.
+- `[capabilities]`: least-privilege `fs`, `net`, `exec`, `env`, `ffi`, `gpu`, `stage`.
+- `[dependencies]` / `[workspace]`: path, Git, or registry deps and multi-package `members`.
+- `[ui]`, `[spell]`, `[ntp]`, `[compliance]`, `[auth.<name>]`: design assets, offline spell dict, NTP drift, and env-var-only secrets (`E035`).
+
+## Visibility and Package Commands
+
+- Top-level `let` bindings are file-private; use `export fn` / `export type` for public APIs (Level 2+).
+- `prpl lock [--check|--frozen|--offline]` syncs `prpl.lock` (`source_sha256`).
+- `prpl version --explain`, `prpl publish --registry <dir>`, `prpl config --json`, `prpl audit --sbom`.
+
+```prpl
+export type Money = { cents: int }
+
+let tax_bps = 500
+
+export fn with_tax(m: Money): int {
+    return m.cents + div(m.cents * tax_bps, 10000)
+}
+
+assert(with_tax({ cents: 2000 }) == 2100, `export uses private let`)
+```
+
+
+---
+
+## Skill: `prpl-pipes-and-data` (`docs/skills/prpl-pipes-and-data/SKILL.md`)
+
+---
+name: prpl-pipes-and-data
+description: Build PRPL pipe (|>) data pipelines, yield generators, and typed std/data codec decoders.
+---
+
+# PRPL Pipes, Generators, and Data Codecs
+
+Chain transformations left-to-right with `|>` and stream unbounded inputs lazily with `yield` generators.
+Never hand-split JSON, YAML, CSV, PSV, TSV, or TOML; decode with `std/data`, `std/json`, `std/text`, and `std/regex`.
+
+## Streaming and Typed Decoding
+
+- **Generators (`yield`)**: return `: yield T` to emit values lazily on demand.
+- **Pipe operator (`|>`)**: compose `filter`, `map`, `take`, and `collect` without intermediate copies.
+- **First-class `std/data`**: `data.parse(raw, fmt)` and `data.format(val, fmt)` support `json`, `jsonl`, `yaml`, `csv`, `psv`, `tsv`, and `toml` config workflows; validate immediately with `as Type or ...`.
+
+```prpl
+use `std/data`
+
+type Item = { name: text, qty: int }
+
+fn evens(limit: int): yield int {
+    for i in 0..limit {
+        if i % 2 == 0 {
+            yield i
+        }
+    }
+}
+
+let top = evens(12)
+    |> filter(x => x > 2)
+    |> map(x => x * 10)
+    |> take(3)
+    |> collect()
+assert(top == [40, 60, 80], `pipe generator`)
+
+let doc = data.parse(`name,qty\nbolt,4\nnut,9`, `csv`) or exit `bad csv`
+let rows = doc as Item[] or exit `bad schema`
+assert(rows[0].name == `bolt` && rows[0].qty == 4, `typed csv decode`)
+```
+
+
+---
+
+## Skill: `prpl-programming` (`docs/skills/prpl-programming/SKILL.md`)
+
+---
+name: prpl-programming
+description: Create a PRPL package, run it on the Tier-0 VM, and test its shared greeting function.
+---
+
+# Start a PRPL package
+
+Use the installed PRPL compiler. Choose an empty workspace to avoid overwriting existing files.
+Keep shared functions in the package so the program and its tests use the same implementation.
+
+Create a project in an empty directory.
+
+```bash
+prpl init hello
+```
+
+Run the new program.
+
+```bash
+prpl run --vm hello/main.prpl
+```
+
+```text
+Hello, PRPL!
+```
+
+Test the greeting.
+
+```bash
+prpl test --vm hello/main_test.prpl
+```
+
+```text
+PASS greet returns greeting
+```
+
+Build a standalone executable on Linux. Install Zig and put it on your PATH for native builds.
+
+```bash
+prpl build hello/main.prpl -o greet
+```
+
+```bash
+./greet
+```
+
+```text
+Hello, PRPL!
+```
+
+In `hello/main.prpl`, change the name in the call to ``greet(`Ada`)``. Run the VM command again.
+You should see `Hello, Ada!`. Rebuild to change the executable too.
+
+If you write `greet("Ada")`, the compiler reports `E001` on that line.
+Replace both quotes with backticks. Use backticks for multiline text too.
+
+The program and its test call the same function in `greeting.prpl`.
+
+```prpl
+fn greet(name: text): text {
+    return `Hello, {name}!`
+}
+```
+
+The unit test in `main_test.prpl` checks the greeting.
+
+```prpl
+@unit
+test `greet returns greeting` {
+    assert(greet(`PRPL`) == `Hello, PRPL!`, `greets caller`)
+}
+```
+
+After editing the greeting, update the expected result and rerun the test.
+Check the program output separately because the unit test checks only the function.
+
+
+---
+
+## Skill: `prpl-stdlib` (`docs/skills/prpl-stdlib/SKILL.md`)
+
+---
+name: prpl-stdlib
+description: Standard library catalog of all PRPL std/* modules, capability gates, and common call signatures.
+---
+
+# PRPL Standard Library (65 Modules)
+
+Import modules with backticks: ``use `std/data` ``. Check `pkg.toml` `[capabilities]` before adding `std/fs`, `std/http`, `std/os`, or `std/db`.
+
+## Live Catalog
+
+- **Data & codecs**: `std/csv`, `std/data`, `std/encoding`, `std/frame`, `std/html`, `std/json`, `std/regex`, `std/search`, `std/text`.
+- **Collections & sync**: `std/array`, `std/board`, `std/bpe`, `std/bytes`, `std/map`, `std/once`, `std/pool`, `std/queue`, `std/set`, `std/sort`.
+- **System & I/O**: `std/crypto`, `std/db`, `std/fs`, `std/graph`, `std/http`, `std/log`, `std/mem`, `std/meta`, `std/os`, `std/probe`, `std/testing`, `std/time`.
+- **Math & scientific**: `std/decimal`, `std/fft`, `std/gpu`, `std/integrate`, `std/interpolate`, `std/iso`, `std/linalg`, `std/math`, `std/ndimage`, `std/optimize`, `std/plot`, `std/signal`, `std/sparse`, `std/spatial`, `std/stats`.
+- **More**: `std/bits`, `std/ble`, `std/buf`, `std/cert`, `std/coap`, `std/compress`, `std/grpc`, `std/hid`, `std/mqtt`, `std/net`, `std/path`, `std/pqc`, `std/quic`, `std/ram`, `std/rpc`, `std/sdio`, `std/ui`, `std/usb`, `std/wifi`.
+
+## Key Signatures
+
+- `std/data`: `data.parse(raw, fmt)` / `data.format(val, fmt)` (`json`, `jsonl`, `yaml`, `csv`, `psv`, `tsv`).
+- `std/json`, `std/text`, `std/regex`, `std/sort` (`sort.topk`), `std/graph` (`graph.new`), `std/mem` (`mem.limit`).
+
+```prpl
+use `std/json`
+
+let obj = json.decode(`\{"tag":"core"}`) or { tag: `` }
+assert(obj.tag == `core`, `stdlib json decode`)
+```
+
+
+---
+
+## Skill: `prpl-syntax-types` (`docs/skills/prpl-syntax-types/SKILL.md`)
+
+---
+name: prpl-syntax-types
+description: PRPL core syntax, refined types, enum matching, record spread, or error recovery, mem.limit, and comprehensions.
+---
+
+# PRPL Core Syntax and Types
+
+Inspect `pkg.toml` first (`level = 2` enables `std/mem` and `yield`).
+Use backticks for text (`E001` rejects quotes), `let`/`let mut`, and `div(a, b)` for integer division.
+
+## Core Type and Control Idioms
+
+- **Refined (`where`-style) types**: `int(1, 65535)`, `text(2, 32)`, `int check(n => n % 2 == 0, \`even\`)`. Narrow `int` via `let port: Port = p as Port or return ...`.
+- **Tagged unions (`enum` + `if ... is`)**: bind a variable name `v` in `if res is Lookup.Ok(v) { ... }` (never a literal inside `Variant(...)`).
+- **Record spread (`...`)**: `{ ...base, role: \`admin\` }`.
+- **Error recovery (`or`)**: `or return` or `or default`.
+- **Bounded memory & comprehensions**: `mem.limit(14<MB>) { ... } or fallback` and `for x in xs { yield ... }`.
+
+```prpl
+use `std/mem`
+
+type Port = int(1, 65535)
+type Even = int check(n => n % 2 == 0, `must be even`)
+type User = { name: text(1, 32), port: Port }
+
+enum Lookup {
+    Ok(User),
+    Miss(text),
+}
+
+let base: User = { name: `ada`, port: 8080 }
+let admin = { ...base, role: `admin` }
+let res = Lookup.Ok(base)
+if res is Lookup.Ok(u) {
+    assert(u.port == 8080 && admin.role == `admin`, `spread and match`)
+} else {
+    assert(false, `expected Ok`)
+}
+let miss = Lookup.Miss(`not found`)
+if miss is Lookup.Miss(msg) {
+    assert(msg == `not found`, `miss variant binds variable msg`)
+} else {
+    assert(false, `expected Miss`)
+}
+let evens = mem.limit(14<MB>) {
+    let n: Even = 4
+    return for i in 1..=n {
+        yield i * 2
+    }
+} or []
+assert(evens == [2, 4, 6, 8], `mem.limit comprehension`)
+```
+
+
+---
+
+## Skill: `prpl-testing` (`docs/skills/prpl-testing/SKILL.md`)
+
+---
+name: prpl-testing
+description: Author PRPL @unit, @integration, @e2e, @property, and table-driven test suites.
+---
+
+# PRPL Testing Tiers and Table Suites
+
+PRPL runs tests on both `tree` and `slab` memory engines to catch lifetime and arena bugs.
+Run suites with `prpl test --vm --json --tier unit <file.prpl>` or add `--coverage` and `--fuzz --seed 42`.
+
+## Test Forms
+
+- **`@unit`**, **`@integration`**, **`@e2e`**: assign test tier decorators (default is `@unit`).
+- **`@property`**: express randomized property invariants checked with `--seed` and `--fuzz`.
+- **Table tests (`for ... in [...]`)**: test each row in one declaration without duplicating assertions.
+
+```prpl
+fn double(x: int): int {
+    return x * 2
+}
+
+@unit
+test `double handles zero and negatives` {
+    assert(double(0) == 0, `zero`)
+    assert(double(-3) == -6, `negative`)
+}
+
+// Narrow enum results with `if r is Enum.Variant(var_name)` — bind a variable name, then assert:
+// let r = classify(8080)
+// if r is Status.Ok(port) { assert(port == 8080, `ok`) } else { assert(false, `expected Ok`) }
+
+@unit
+test `double({row.x}) == {row.want}` for row in [{ x: 1, want: 2 }, { x: 5, want: 10 }] {
+    assert(double(row.x) == row.want, `each row matches`)
+}
+```
+
+## Rules
+
+- ALWAYS run `prpl test --vm` before native builds to verify memory-backend parity.
+- Use `--ci` in automation and `--update` only when intentionally refreshing snapshots.
+
+
+---
+
+## Skill: `prpl-verification-security` (`docs/skills/prpl-verification-security/SKILL.md`)
+
+---
+name: prpl-verification-security
+description: Discharge Z3 formal prove blocks, @verify contracts, EvidenceLevel receipts, AppSec sec, mutate, and spell checks.
+---
+
+# PRPL Formal Proofs and Security Gates
+
+PRPL links vendored Z3 for compile-time formal `proof` obligations and ships offline AppSec, mutation, and spell gates.
+
+## Formal Verification and Contracts
+
+- **`prove \`name\` { ... }`**: quantify inputs with `any()` and discharge assertions with `prpl prove <file.prpl>`.
+- **Contracts (`@verify`)**: attach `requires` / `ensures` preconditions and postconditions via `@verify(pre, post)`.
+- **5-State `EvidenceLevel`**: receipts record `PROVED`, `BOUNDED`, `TESTED`, `UNKNOWN`, or `FAILED` (`--accept-bounded` for bounded loops).
+
+```prpl
+fn clamp_unit(x: int): int {
+    if x < 0 {
+        return 0
+    }
+    if x > 100 {
+        return 100
+    }
+    return x
+}
+
+prove `clamp_unit stays in [0, 100]` {
+    let x: int = any()
+    let y = clamp_unit(x)
+    assert(y >= 0 && y <= 100, `in bounds`)
+}
+
+assert(clamp_unit(150) == 100 && clamp_unit(-5) == 0, `clamped`)
+```
+
+## Security and Quality CLI
+
+- `prpl sec --json <file>` — AppSec taint, secret (`E035`), crypto, freeze, and license audit.
+- `prpl mutate <file>` — mutation score with `E044` exclusion audit.
+- `prpl spell --check <path>` — offline spell check for code and docs.
+
+
+---
+
+## Skill: `prpl-wasm` (`docs/skills/prpl-wasm/SKILL.md`)
+
+---
+name: prpl-wasm
+description: Target wasm-lite 309-byte emitters, WASI Preview 1, and browser WASM runtimes with step and memory bounds.
+---
+
+# PRPL WebAssembly Backends
+
+PRPL targets ultra-small `wasm-lite` modules (down to 309 B), `wasm32-wasip1`, and the Browser WASM VM/JIT.
+Keep browser modules pure (`fs = "none"`, `exec = false`, `net = false`) in `pkg.toml`.
+
+## Target Commands and Sandbox Bounds
+
+- `prpl build --backend wasm-lite app.prpl -o app.wasm` (minimal 309-byte compute emitter).
+- `prpl build --target wasm32-wasip1 app.prpl -o app.wasm` (standard WASI Preview 1).
+- Bound linear memory with `mem.limit` and use host step budgets (`fuel`) for untrusted browser workloads.
+
+```prpl
+use `std/mem`
+
+@allow_mutation(`iterative fibonacci loop`)
+fn fib(n: int): int {
+    let mut a = 0
+    let mut b = 1
+    for _ in 0..n {
+        let next = a + b
+        a = b
+        b = next
+    }
+    return a
+}
+
+let f10 = mem.limit(1<MB>) {
+    return fib(10)
+} or -1
+assert(f10 == 55, `bounded wasm compute`)
+```
+
+## Rules
+
+- ALWAYS test pure logic with `prpl test --vm` before emitting WASM artifacts.
+- NEVER assume host filesystem or `std/os` access inside browser or `wasm-lite` targets.
