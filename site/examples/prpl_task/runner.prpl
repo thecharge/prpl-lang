@@ -259,7 +259,7 @@ fn build_parallel_wave_cmd(names: text[], opts: CliOptions, parent: record): tex
     let silent_flag = opts.silent? ` -s`: ``
     let yes_flag = opts.yes? ` -y`: ``
     let timeout_prefix = opts.time_limit > 0? `timeout -k 5 {opts.time_limit} `: ``
-    let max_jobs = opts.concurrency > 0? opts.concurrency: 4
+    let max_jobs = opts.concurrency > 0? opts.concurrency: default_concurrency()
     let lines = for d in names {
         yield `while [ "$(jobs -rp | wc -l)" -ge "$MAX_JOBS" ]; do wait -n || abort_wave; done\nsetsid {timeout_prefix}{shell_literal(opts.self_bin)} {child_trace(parent)}-t {shell_literal(opts.taskfile)}{force_flag}{silent_flag}{yes_flag} {shell_literal(d)} & PIDS="$PIDS $!"`
     }
@@ -632,13 +632,13 @@ fn finish_task_execution(rt: record, resolved: text, task: TaskSpec, vars: any, 
 
 fn run_task_body(rt: record, resolved: text, task: TaskSpec, vars: any, env_map: Board<text>, ctx: record): TaskOutcome {
     let tf_path = task.source_file.len > 0? task.source_file: rt.opts.taskfile
-    let sum = task_checksum(rt.doc, task, vars, tf_path, ctx.method, ctx.dir, env_map)
-    let previous = with_products(sum, task, vars, ctx.dir)
     let inventory = collect_closure_inventory(task.sources, vars, ctx.dir)
     let dotenv_digest = compute_dotenv_digest(rt.doc, task, vars, ctx.dir)
     let verifier_digest = compute_verifier_digest(tf_path, task, vars, ctx.dir)
     let env_digest = compute_env_digest(env_map, dotenv_digest)
     let toolchain_digest = compute_toolchain_digest()
+    let sum = task_checksum_with_digests(task, vars, ctx.method, ctx.dir, verifier_digest, env_digest, toolchain_digest)
+    let previous = with_products(sum, task, vars, ctx.dir)
     let expected_meta = build_task_meta(`tested`, previous, verifier_digest, env_digest, toolchain_digest, ``, inventory)
     let cache_res = evaluate_task_cache({
             name: resolved,
