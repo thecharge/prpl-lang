@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/dev/CROSS_COMPILATION_VISION.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../" data-section="Reference">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html" aria-current="location">Reference</a><a href="../docs.html">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
+<ul class="nav-list">
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Reference</summary>
+<ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/CROSS_COMPILATION_VISION.html" class="active" aria-current="page">PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</a></li>
+<li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
+<li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../demos.html">Interactive Demos</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
+<ul class="nav-list">
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../PRPL-Syntax.html">Reference</a> / <strong>PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</strong></div>
+<h1 id="prpl-multi-architecture-and-multi-os-cross-compilation-vision">PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</h1>
+<p>PRPL compiles single-file and workspace programs into fast native binaries.</p>
+<p>This document defines the architecture for Linux, BSD, Windows, and Apple targets.</p>
+<p>It covers toolchains, async runtimes, standard libraries, GPU emitters, multi-arch containers, packaging, and zero-cost CI verification.</p>
+<h2 id="1-support-matrix">1. Support Matrix</h2>
+<p>PRPL targets deterministic builds across Linux, BSD, desktop, server, and mobile platforms.</p>
+<p>PRPL cross-compiles all zero-SDK targets from Linux hosts using <code>zig cc</code>.</p>
+<p>Optional native runners add hardware smoke checks for OS-specific kernels and GPUs.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Platform</th><th>Target Triple</th><th>Artifact Type</th><th>Toolchain</th><th>CI Runner</th></tr></thead><tbody><tr><td>Linux x86_64 musl</td><td><code>x86_64-linux-musl</code></td><td>Static ELF64</td><td><code>zig cc</code></td><td><code>ubuntu-latest</code></td></tr><tr><td>Linux ARM64 musl</td><td><code>aarch64-linux-musl</code></td><td>Static ELF64 (NEON + LSE)</td><td><code>zig cc</code></td><td><code>ubuntu-latest</code> / <code>ubuntu-24.04-arm</code></td></tr><tr><td>Linux ARMv7 hard-float</td><td><code>armv7-linux-musleabihf</code></td><td>Static ELF32 (<code>arm-linux-musleabihf</code>)</td><td><code>zig cc</code></td><td><code>ubuntu-latest</code></td></tr><tr><td>Linux RISC-V 64 musl</td><td><code>riscv64-linux-musl</code></td><td>Static ELF64</td><td><code>zig cc</code></td><td><code>ubuntu-latest</code></td></tr><tr><td>FreeBSD x64 / ARM64</td><td><code>x86_64-freebsd</code>, <code>aarch64-freebsd</code></td><td>ELF64</td><td><code>zig cc</code> + BSD sysroot</td><td>Native FreeBSD or sysroot</td></tr><tr><td>OpenBSD / NetBSD x64</td><td><code>x86_64-openbsd</code>, <code>x86_64-netbsd</code></td><td>ELF64</td><td><code>zig cc</code> + BSD sysroot</td><td>Native BSD or sysroot</td></tr><tr><td>Windows x64 / ARM64 GNU</td><td><code>x86_64-windows-gnu</code>, <code>aarch64-windows-gnu</code></td><td>PE32+ <code>.exe</code></td><td><code>zig cc</code></td><td><code>ubuntu-latest</code> (optional <code>windows-latest</code>)</td></tr><tr><td>Windows x64 / ARM64 MSVC</td><td><code>x86_64-pc-windows-msvc</code>, <code>aarch64-pc-windows-msvc</code></td><td>PE32+ <code>.exe</code></td><td><code>clang-cl</code>, <code>lld-link</code>, <code>xwin</code></td><td><code>ubuntu-latest</code> (optional <code>windows-latest</code>)</td></tr><tr><td>macOS Apple Silicon</td><td><code>aarch64-macos</code> (<code>aarch64-apple-darwin</code>)</td><td><code>Mach-O</code> 64-bit</td><td><code>zig cc</code>, <code>lld</code></td><td><code>ubuntu-latest</code> (optional <code>macos-14</code>)</td></tr><tr><td>macOS Intel</td><td><code>x86_64-macos</code> (<code>x86_64-apple-darwin</code>)</td><td><code>Mach-O</code> 64-bit</td><td><code>zig cc</code>, <code>lld</code></td><td><code>ubuntu-latest</code> (optional <code>macos-14</code>)</td></tr><tr><td>macOS Universal2</td><td><code>universal2-apple-darwin</code></td><td>Universal <code>Mach-O</code> (<code>llvm-lipo</code>)</td><td><code>zig cc</code>, <code>llvm-lipo</code></td><td><code>ubuntu-latest</code> (optional <code>macos-14</code>)</td></tr><tr><td><code>iOS</code> ARM64</td><td><code>aarch64-apple-ios</code></td><td>Static library <code>.a</code></td><td><code>zig cc</code>, <code>llvm-ar</code></td><td><code>ubuntu-latest</code> (optional <code>macos-15</code>)</td></tr></tbody></table></div>
+<h2 id="1a-linux-multi-architecture-and-multi-arch-oci-containers">1A. Linux Multi-Architecture and Multi-Arch OCI Containers</h2>
+<p>PRPL treats Linux ARM64, ARMv7, and RISC-V 64 as first-class static musl targets alongside x86_64.</p>
+<p>All four targets link cleanly on any Linux host with zero external sysroot files via <code>zig cc</code>.</p>
+<ul>
+<li><strong>Linux ARM64 (<code>aarch64-linux-musl</code>)</strong>: Targets servers (AWS Graviton, Ampere Altra) and edge devices (Raspberry Pi 4/5). Baseline ARMv8-A includes mandatory NEON SIMD, and release tuning can enable Large System Extensions (LSE) atomics on ARMv8.1+ hosts.</li>
+<li><strong>Linux ARMv7 (<code>armv7-linux-musleabihf</code>)</strong>: Maps to <code>zig cc -target arm-linux-musleabihf -mcpu=generic+v7a</code> for 32-bit hard-float industrial gateways and single-board computers.</li>
+<li><strong>Linux RISC-V 64 (<code>riscv64-linux-musl</code>)</strong>: Produces deterministic static ELF64 binaries for RISC-V Linux boards and cloud instances.</li>
+<li><strong>Multi-arch OCI containers</strong>: <code>scripts/cross_release.sh oci</code> builds multi-architecture images for <code>linux/amd64,linux/arm64</code> via <code>docker buildx build --platform linux/amd64,linux/arm64</code>. Static musl binaries run inside <code>FROM scratch</code> or distroless layers with minimal attack surface.</li>
+</ul>
+<h2 id="1b-bsd-targets-freebsd-openbsd-netbsd">1B. BSD Targets (FreeBSD, OpenBSD, NetBSD)</h2>
+<p>PRPL recognizes <code>x86_64-freebsd</code>, <code>aarch64-freebsd</code>, <code>x86_64-openbsd</code>, and <code>x86_64-netbsd</code> in <code>crates/prpl-backend-c11/src/cross.rs</code>.</p>
+<p><code>zig cc</code> does not bundle BSD libc sysroots.</p>
+<p>Linking BSD executables requires a native BSD host or a local BSD sysroot passed to the linker.</p>
+<ul>
+<li><strong>Async reactor</strong>: All three BSD kernels share <code>kqueue</code> (<code>EVFILT_READ</code>, <code>EVFILT_WRITE</code>, <code>EVFILT_TIMER</code>, <code>EVFILT_PROC</code>), matching the Darwin event-loop design.</li>
+<li><strong>Capability sandboxing</strong>:</li>
+<li><strong>FreeBSD</strong>: Maps PRPL capability declarations to Capsicum (<code>cap_enter</code>, <code>cap_rights_limit</code>). Sandboxed processes cannot open file descriptors or sockets outside granted rights.</li>
+<li><strong>OpenBSD</strong>: Maps PRPL capabilities to <code>pledge(2)</code> promise sets and <code>unveil(2)</code> filesystem allowlists.</li>
+<li><strong>NetBSD</strong>: Uses POSIX/BSD resource limits and chroot/secmodel isolation where available.</li>
+</ul>
+<h2 id="2-windows-targets">2. Windows Targets</h2>
+<p>PRPL supports both GNU and MSVC targets on Windows.</p>
+<p>Developers can cross-compile from Linux or build natively on Windows hosts.</p>
+<h3 id="2-1-cross-compilation-toolchains">2.1 Cross-Compilation Toolchains</h3>
+<p>Linux hosts cross-compile Windows GNU binaries with <code>zig cc</code>.</p>
+<p>The driver in <code>crates/prpl-backend-c11/src/cross.rs</code> passes <code>-target x86_64-windows-gnu</code> or <code>-target aarch64-windows-gnu</code>.</p>
+<p>This path requires zero external Windows SDK files.</p>
+<p>Production enterprise builds also need the native MSVC ABI.</p>
+<p>PRPL supports <code>x86_64-pc-windows-msvc</code> and <code>aarch64-pc-windows-msvc</code> using <code>clang-cl</code> and <code>lld-link</code>.</p>
+<p>Linux hosts get MSVC CRT and Windows SDK headers through <code>xwin</code> into a local sysroot.</p>
+<p>Native Windows runners invoke <code>clang-cl</code> or Visual Studio build tools directly.</p>
+<p>Both drivers enforce <code>SOURCE_DATE_EPOCH=0</code>, <code>-ffile-prefix-map</code>, and <code>/Brepro</code> for deterministic PE outputs.</p>
+<h3 id="2-2-runtime-and-async-reactor">2.2 Runtime and Async Reactor</h3>
+<p>The C11 async runtime in <code>crates/prpl-backend-c11/c_src/async_reactor.c</code> uses <code>epoll</code> on Linux.</p>
+<p>On Windows, PRPL replaces <code>epoll</code> with Input/Output Completion Ports (IOCP).</p>
+<ul>
+<li>The reactor creates a handle with <code>CreateIoCompletionPort</code>.</li>
+<li>Worker threads dequeue batches with <code>GetQueuedCompletionStatusEx</code>.</li>
+<li>Sockets, pipes, and timers submit overlapped I/O operations (<code>OVERLAPPED</code>).</li>
+<li>Cooperative tasks use Win32 fibers (<code>ConvertThreadToFiber</code> and <code>SwitchToFiber</code>) by default.</li>
+<li>An optional assembly fast path provides <code>prpl_ctx_swap</code> for the Windows x64 ABI.</li>
+<li>That fast path saves non-volatile registers <code>xmm6</code> through <code>xmm15</code>.</li>
+<li>It also updates Thread Information Block (TIB) stack base and limit fields in <code>gs:[0x08]</code> and <code>gs:[0x10]</code>.</li>
+<li>Updating TIB bounds keeps Structured Exception Handling (SEH) and stack probes safe during context switches.</li>
+</ul>
+<h3 id="2-3-native-standard-library-mapping">2.3 Native Standard Library Mapping</h3>
+<p>PRPL avoids POSIX emulation layers on Windows.</p>
+<p>Every standard library module calls native Win32 APIs directly.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Module</th><th>Windows Native Implementation</th></tr></thead><tbody><tr><td><code>std/fs</code></td><td>UTF-16 <code>FindFirstFileW</code>, <code>FindNextFileW</code>, <code>GetFileAttributesExW</code>, <code>CreateFileW</code>, <code>MoveFileExW</code></td></tr><tr><td><code>std/net</code></td><td>Winsock2 (<code>WSAStartup</code>, <code>WSARecv</code>, <code>WSASend</code>, IOCP socket registration)</td></tr><tr><td><code>std/http</code></td><td>Native TLS via Windows <code>Schannel</code> or embedded <code>rustls</code></td></tr><tr><td><code>std/crypto</code></td><td>Cryptographic random bytes via <code>BCryptGenRandom</code></td></tr><tr><td><code>std/os</code></td><td>Process spawning via <code>CreateProcessW</code> and resource limits via Job Objects</td></tr><tr><td>Sandbox</td><td>Windows AppContainer and Restricted Tokens matching Linux Landlock LSM rules</td></tr></tbody></table></div>
+<p>All file paths convert UTF-8 PRPL text to UTF-16 wide strings at the Win32 boundary.</p>
+<p>Long paths use the <code>\\?\</code> prefix automatically when normalized.</p>
+<p>Job Objects guarantee child processes stop cleanly when parent stages exit or hit memory limits.</p>
+<h3 id="2-4-gpu-targets-on-windows">2.4 GPU Targets on Windows</h3>
+<p>The GPU backend in <code>crates/prpl-backend-gpu</code> compiles pure PRPL kernels to portable compute formats.</p>
+<p>On Windows, PRPL supports five compute paths:</p>
+<ul>
+<li><code>DirectX 12</code> (DX12) compute shaders via SPIR-V or WGSL translation.</li>
+<li>Vulkan SPIR-V (<code>spirv.rs</code>) for cross-vendor discrete and integrated GPUs.</li>
+<li>WebGPU (<code>wgsl.rs</code>) for portable desktop and browser workloads.</li>
+<li>NVIDIA CUDA PTX (<code>ptx.rs</code>) for datacenter and workstation GPUs.</li>
+<li>AMD ROCm HIP (<code>hip.rs</code>) for supported AMD GPUs.</li>
+</ul>
+<h3 id="2-5-windows-packaging-signing-and-ci">2.5 Windows Packaging, Signing, and CI</h3>
+<p>Every official Windows release ships verifiable installers and archives.</p>
+<ul>
+<li>Portable <code>.zip</code> archives match the layout used by <code>install.sh</code>.</li>
+<li>Enterprise installers ship as signed <code>.msi</code> packages and a <code>winget</code> manifest.</li>
+<li>Release binaries and installers receive <code>Authenticode</code> signatures.</li>
+<li>CI publishes <code>SHA256SUMS.txt</code>, SLSA v1.0 provenance, and a CycloneDX SBOM.</li>
+<li>GitHub Actions runs full build, unit, and native binary tests on <code>windows-latest</code>.</li>
+</ul>
+<h2 id="3-apple-targets">3. Apple Targets</h2>
+<p>PRPL treats Apple Silicon as a first-class native platform.</p>
+<p>Intel macOS and <code>iOS</code> static libraries share the same Darwin runtime foundation.</p>
+<h3 id="3-1-cross-compilation-native-ci-and-licensing-boundaries">3.1 Cross-Compilation, Native CI, and Licensing Boundaries</h3>
+<p>Apple <code>Xcode</code> SDK licenses restrict redistributing SDK headers and frameworks on non-Apple hardware.</p>
+<p>PRPL respects these licensing boundaries strictly.</p>
+<ul>
+<li>Linux hosts cross-compile <code>Mach-O</code> binaries with <code>zig cc</code> using built-in <code>libSystem</code> definitions and clean-room <code>.tbd</code> stubs.</li>
+<li>PRPL never bundles or redistributes Apple SDK files in the repository or release artifacts.</li>
+<li>Developers linking proprietary frameworks locally on Linux must supply their own <code>SDKROOT</code> from <code>Xcode</code>.</li>
+<li>Optional Apple-hosted <code>macos-14</code> and <code>macos-15</code> runners verify Gatekeeper, <code>Metal</code>, and <code>Xcode</code> integration natively.</li>
+</ul>
+<p>For <code>iOS</code>, <code>aarch64-apple-ios</code> emits a self-contained static library (<code>.a</code>) and C header.</p>
+<p>App developers link that static library into <code>Xcode</code> projects without embedding a VM.</p>
+<h3 id="3-2-runtime-and-async-reactor">3.2 Runtime and Async Reactor</h3>
+<p>On Darwin, <code>async_reactor.c</code> drives asynchronous I/O with <code>kqueue</code>.</p>
+<ul>
+<li>Network sockets register <code>EVFILT_READ</code> and <code>EVFILT_WRITE</code> events.</li>
+<li>Sleep and deadline timers use <code>EVFILT_TIMER</code> directly in the kernel event loop.</li>
+<li>Child process monitoring uses <code>EVFILT_PROC</code> with <code>NOTE_EXIT</code>.</li>
+<li>On <code>aarch64-apple-darwin</code>, <code>prpl_ctx_swap</code> strictly preserves the <code>x18</code> platform register.</li>
+<li>Never clobber <code>x18</code>, because Darwin reserves it for thread-local runtime state.</li>
+<li>Context frames keep 16-byte stack alignment and remain compatible with Apple pointer authentication (<code>PAC</code>).</li>
+</ul>
+<h3 id="3-3-native-standard-library-mapping">3.3 Native Standard Library Mapping</h3>
+<p>Darwin builds use native BSD and Apple framework interfaces for low overhead.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Module</th><th>Apple Native Implementation</th></tr></thead><tbody><tr><td><code>std/fs</code></td><td><code>opendir</code>, <code>readdir</code>, <code>lstat</code>, and <code>getattrlistbulk</code> for fast directory scans</td></tr><tr><td><code>std/http</code></td><td>Native TLS via <code>Security.framework</code> or embedded <code>rustls</code></td></tr><tr><td><code>std/crypto</code></td><td>Cryptographic random bytes via <code>SecRandomCopyBytes</code></td></tr><tr><td>Concurrency</td><td>Low-overhead mutual exclusion via <code>os_unfair_lock</code></td></tr><tr><td>Sandbox</td><td>Process isolation via <code>sandbox-exec</code> profiles and macOS/<code>iOS</code> Entitlements</td></tr></tbody></table></div>
+<p>Directory listing tools like <code>prpl_lsd</code> use <code>getattrlistbulk</code> on macOS to reduce per-file syscalls.</p>
+<p>Entitlements and sandbox profiles mirror the capability declarations checked by <code>prpl-check</code>.</p>
+<h3 id="3-4-gpu-targets-on-apple">3.4 GPU Targets on Apple</h3>
+<p>Apple platforms deprecate OpenCL and do not ship native Vulkan drivers.</p>
+<p>PRPL targets Apple GPUs through two native paths in <code>crates/prpl-backend-gpu</code>:</p>
+<ul>
+<li>A dedicated Metal Shading Language (MSL) emitter in <code>crates/prpl-backend-gpu/src/msl.rs</code>.</li>
+<li>WebGPU (<code>wgsl.rs</code>) compiled onto Metal through native WebGPU runtimes.</li>
+</ul>
+<p>The MSL emitter validates workgroup sizes, buffer bindings, and purity rules before code generation.</p>
+<p>Host dispatch compiles and executes MSL compute pipelines through Metal framework bindings on macOS and <code>iOS</code>.</p>
+<h3 id="3-5-apple-packaging-notarization-and-ci">3.5 Apple Packaging, Notarization, and CI</h3>
+<p>Official Apple releases follow Apple Gatekeeper and supply-chain standards.</p>
+<ul>
+<li>CI builds <code>aarch64-apple-darwin</code> and <code>x86_64-apple-darwin</code> slices separately on Linux.</li>
+<li><code>llvm-lipo</code> merges both slices into a single Universal2 multi-architecture binary.</li>
+<li><code>rcodesign</code> signs release binaries on Linux with Hardened Runtime flags.</li>
+<li><code>rcodesign notary-submit</code> notarizes and staples archives through Apple&#x27;s Notary REST API.</li>
+<li>Users install macOS builds via a maintained Homebrew formula (<code>brew install prpl</code>).</li>
+<li>CI publishes <code>SHA256SUMS.txt</code>, SLSA v1.0 provenance, and a CycloneDX SBOM for every release.</li>
+</ul>
+<h2 id="4-linux-only-zero-runner-cross-compilation-and-release-pipeline">4. Linux-Only Zero-Runner Cross-Compilation and Release Pipeline</h2>
+<p>PRPL can build, bundle, sign, notarize, and publish Windows and Apple releases from Linux.</p>
+<p>This zero-runner pipeline removes hard dependencies on Windows and macOS CI runners.</p>
+<p>Every step runs on standard <code>ubuntu-latest</code> or self-hosted Linux machines.</p>
+<h3 id="4-1-linux-only-toolchain-matrix">4.1 Linux-Only Toolchain Matrix</h3>
+<p>The table below lists legal, production-stable Linux tools for cross-compilation, linking, packaging, and signing.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Target</th><th>Compiler and Linker</th><th>SDK or Stub Source</th><th>Packaging</th><th>Signing and Notarization</th></tr></thead><tbody><tr><td>Windows x64/ARM64 GNU</td><td><code>zig cc</code> (<code>-target *-windows-gnu</code>)</td><td>Bundled MinGW-w64 (zero SDK)</td><td><code>.zip</code>, <code>wixl</code> <code>.msi</code>, <code>makensis</code></td><td><code>osslsigncode</code> (<code>Authenticode</code>)</td></tr><tr><td>Windows x64/ARM64 MSVC</td><td><code>cargo-xwin</code>, <code>clang-cl</code>, <code>lld-link</code></td><td><code>xwin</code> (explicit MS EULA)</td><td><code>.zip</code>, <code>wixl</code> <code>.msi</code>, <code>makensis</code></td><td><code>osslsigncode</code> (<code>Authenticode</code>)</td></tr><tr><td>macOS <code>arm64</code> / <code>x64</code></td><td><code>zig cc</code> (<code>-target *-macos</code>), <code>lld</code></td><td>Built-in <code>libSystem</code> + <code>.tbd</code> stubs</td><td><code>.tar.gz</code>, <code>.zip</code>, Homebrew tap</td><td><code>rcodesign</code> (<code>apple-codesign</code>)</td></tr><tr><td>macOS Universal2</td><td><code>zig cc</code> slices + <code>llvm-lipo</code></td><td>Built-in <code>libSystem</code> + <code>.tbd</code> stubs</td><td><code>.tar.gz</code>, <code>.zip</code>, Homebrew tap</td><td><code>rcodesign sign</code> + <code>notary-submit</code></td></tr><tr><td><code>iOS</code> ARM64 / Simulators</td><td><code>zig cc</code> (<code>-target *-ios*</code>), <code>llvm-ar</code></td><td>Freestanding C11 (zero SDK)</td><td>Static <code>.a</code> + C header <code>.h</code></td><td>Signed by downstream <code>Xcode</code> app</td></tr></tbody></table></div>
+<h3 id="4-2-legal-license-and-stability-boundaries">4.2 Legal, License, and Stability Boundaries</h3>
+<p>PRPL uses only legal, license-compliant, and production-stable release paths.</p>
+<p>PRPL rejects legally grey SDK mirrors, unauthorized macOS VMs, and fragile unmaintained hacks.</p>
+<h4 id="100-legal-and-production-stable-on-linux">100% Legal and Production-Stable on Linux</h4>
+<ul>
+<li><strong>Windows GNU (<code>zig cc</code>)</strong>: Zig bundles open-source MinGW-w64 headers and import libraries. Linux builds produce PE32+ binaries with zero Microsoft SDK files.</li>
+<li><strong>macOS (<code>zig cc</code> + clean-room <code>.tbd</code>)</strong>: Zig embeds <code>libSystem</code> definitions for <code>aarch64-macos</code> and <code>x86_64-macos</code>. Clean-room <code>libtapi</code> YAML <code>.tbd</code> stubs declare symbol names only, with zero Apple SDK files.</li>
+<li><strong><code>iOS</code> static libraries</strong>: <code>zig cc -target aarch64-ios -c</code> and <code>llvm-ar</code> emit freestanding C11 <code>.a</code> archives. Keeping the runtime free of Apple UI headers avoids <code>Xcode</code> dependencies on Linux.</li>
+<li><strong>Universal2 and packaging</strong>: <code>llvm-lipo</code> (Apache-2.0 with LLVM Exception) merges Darwin slices cleanly. <code>wixl</code> (<code>msitools</code>), <code>makensis</code>, <code>.zip</code>, and <code>.tar.gz</code> are mature Linux packaging tools.</li>
+<li><strong>Signing and notarization</strong>: <code>osslsigncode</code> signs PE and <code>.msi</code> files with RFC 3161 timestamps. <code>rcodesign</code> (<code>apple-codesign</code>, MPL-2.0) signs Mach-O binaries and calls Apple&#x27;s official Notary REST API directly.</li>
+<li><strong>Go parity model</strong>: Like Go <code>CGO_ENABLED=0</code> cross-builds, minimizing proprietary framework coupling enables clean single-host Linux releases.</li>
+</ul>
+<h4 id="explicit-license-boundaries-and-disallowed-shortcuts">Explicit License Boundaries and Disallowed Shortcuts</h4>
+<ul>
+<li><strong>Windows MSVC (<code>xwin</code> / <code>cargo-xwin</code>)</strong>: <code>xwin</code> fetches proprietary Microsoft CRT and Windows SDK packages from Microsoft servers. Operators must explicitly accept Microsoft&#x27;s Visual Studio and SDK license terms (<code>XWIN_ACCEPT_LICENSE=1</code>). PRPL never commits, mirrors, or redistributes Microsoft SDK files.</li>
+<li><strong>Apple <code>Xcode</code> SDKs</strong>: Apple&#x27;s EULA restricts <code>Xcode</code> SDK use to Apple hardware and forbids redistribution. PRPL never uses third-party macOS SDK tarballs or <code>osxcross</code> SDK extracts in Linux CI. Targets needing proprietary Apple framework headers (<code>Metal</code>, <code>Security.framework</code>, <code>UIKit</code>) build on Apple-hosted <code>macos-*</code> runners.</li>
+<li><strong>Disallowed unstable hacks</strong>: PRPL never uses unauthorized macOS VMs (<code>Docker-OSX</code>), fragile HFS+ <code>.dmg</code> hacks, or <code>darling</code> as a release gate. Linux macOS releases ship notarized <code>.tar.gz</code>/<code>.zip</code> archives and Homebrew formulas instead of hacked <code>.dmg</code> images.</li>
+</ul>
+<h3 id="4-3-end-to-end-linux-release-workflow">4.3 End-to-End Linux Release Workflow</h3>
+<p>A single Linux release job produces every signed artifact and updates package managers.</p>
+<ol>
+<li><strong>Compile targets</strong>: Cross-compile Windows GNU/MSVC binaries, macOS <code>arm64</code>/<code>x64</code> slices, and <code>iOS</code> <code>.a</code> archives on Linux.</li>
+<li><strong>Build Universal2</strong>: Merge Darwin slices with <code>llvm-lipo -create &lt;arm64&gt; &lt;x86_64&gt; -output prpl-universal</code>.</li>
+<li><strong>Package Windows</strong>: Create portable <code>.zip</code> archives, compile <code>.msi</code> installers via GNOME <code>msitools</code> (<code>wixl</code>), or build <code>.exe</code> installers via <code>makensis</code>.</li>
+<li><strong>Sign Windows</strong>: Run <code>osslsigncode sign</code> with PKCS#12 or PKCS#11 HSM keys and RFC 3161 SHA-256 timestamps (<code>-tr</code>, <code>-tsa sha256</code>).</li>
+<li><strong>Package macOS</strong>: Package Universal2 and single-arch binaries into <code>.tar.gz</code> and <code>.zip</code> archives on Linux.</li>
+<li><strong>Sign macOS</strong>: Run <code>rcodesign sign --code-signature-flags runtime</code> with exported Developer ID <code>.p12</code> credentials from CI secrets.</li>
+<li><strong>Notarize and staple macOS</strong>: Submit <code>.zip</code> archives with <code>rcodesign notary-submit --api-key-path &lt;json&gt; --wait</code>. <code>rcodesign</code> uses Apple&#x27;s official Notary REST API directly from Linux without <code>notarytool</code>.</li>
+<li><strong>Publish Homebrew and <code>winget</code></strong>: Render <code>Formula/prpl.rb</code> and <code>winget</code> manifests on Linux with updated SHA-256 digests. Validate formulas using Linuxbrew (<code>brew audit --strict</code>) and push directly to the tap repository.</li>
+<li><strong>Emit provenance</strong>: Generate <code>SHA256SUMS.txt</code>, SLSA v1.0 provenance, and CycloneDX SBOM files on Linux.</li>
+</ol>
+<h3 id="4-4-honest-verification-boundary">4.4 Honest Verification Boundary</h3>
+<p>Linux runners verify binary structure, signatures, and most runtime logic without proprietary VMs.</p>
+<p>Some kernel, security, and GPU paths still need optional native hardware checks.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Verification Layer</th><th>Verified 100% on Linux</th><th>Needs Optional Native Runner</th></tr></thead><tbody><tr><td>Binary format and ABI</td><td><code>llvm-readobj</code>, <code>llvm-objdump</code>, PE/Mach-O headers, Universal2 fat magic, import tables</td><td>Native loader edge cases</td></tr><tr><td>Code signatures</td><td><code>osslsigncode verify</code>, <code>rcodesign verify</code>, Hardened Runtime flags, Notary API receipts</td><td>Windows SmartScreen and macOS <code>spctl --assess</code></td></tr><tr><td>Windows execution</td><td><code>wine64</code> (and <code>box64</code> on ARM64 Linux) CLI smoke tests</td><td>IOCP high-load scaling, AppContainer, Schannel, DX12</td></tr><tr><td>Apple execution</td><td>Static Mach-O/ABI checks, C11 sanitizers, and QEMU cross-ISA parity</td><td>Apple Silicon <code>PAC</code>/<code>x18</code>, <code>kqueue</code>, <code>sandbox-exec</code>, Metal</td></tr><tr><td>Mobile linking</td><td><code>aarch64-apple-ios</code> static <code>.a</code> symbol and archive checks</td><td><code>Xcode</code> app linking and <code>iOS</code> device/simulator tests</td></tr></tbody></table></div>
+<ul>
+<li><strong>Wine and Box64</strong>: <code>wine64</code> runs cross-compiled Windows x64 CLI binaries directly on <code>ubuntu-latest</code>. ARM64 Linux hosts pair <code>box64</code> with <code>wine64</code> for x64 smoke checks.</li>
+<li><strong>No experimental macOS emulators</strong>: <code>darling</code> is unstable for headless CI and needs privileged kernel setup. PRPL relies on static Mach-O verification on Linux plus optional native Apple-hosted smoke runners.</li>
+<li><strong>Release policy</strong>: Linux CI gates every commit and release build. Optional native Windows and macOS runners execute hardware smoke suites before major releases.</li>
+</ul>
+<h2 id="4-5-zero-dollar-oss-release-tier">4.5 Zero-Dollar OSS Release Tier</h2>
+<p>PRPL ships full multi-platform open-source releases at zero infrastructure cost before paid enterprise code-signing certificates are needed.</p>
+<ul>
+<li><strong>Local zero-cost cross-builds</strong>: <code>scripts/cross_release.sh</code> builds all eight zero-SDK <code>zig cc</code> targets plus <code>SHA256SUMS.txt</code> on Linux. It also supports <code>docker buildx</code> multi-arch OCI builds (<code>linux/amd64,linux/arm64</code>).</li>
+<li><strong>On-demand free GitHub Actions</strong>: <code>.github/workflows/cross-release.yml</code> runs only on <code>workflow_dispatch</code> and never on <code>push</code> or <code>pull_request</code>. It uses free public runners (<code>ubuntu-latest</code>, <code>ubuntu-24.04-arm</code>, <code>macos-14</code>, <code>windows-latest</code>).</li>
+<li><strong>Ad-hoc Mach-O signing</strong>: Apple Silicon builds receive ad-hoc signatures (<code>codesign --force --sign -</code>). Binaries run locally without a paid Apple Developer certificate.</li>
+<li><strong>Zero-cost distribution</strong>: Linux and macOS users install via <code>install.sh</code>, Homebrew, or Snap. Windows users install via Scoop, Winget, or <code>install.ps1</code>.</li>
+<li><strong>Automated manifest rendering</strong>: <code>scripts/render_package_manifests.py</code> renders all package manifests from <code>SHA256SUMS.txt</code>. <code>scripts/cross_release.sh manifests</code> and <code>.github/workflows/cross-release.yml</code> invoke it automatically.</li>
+<li><strong>Cryptographic provenance</strong>: Every release generates <code>SHA256SUMS.txt</code> and free GitHub Artifact Attestations (<code>actions/attest-build-provenance</code>), verifiable offline with <code>gh attestation verify</code>.</li>
+</ul>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Channel</th><th>Platform</th><th>Manifest Path</th><th>Install Command</th></tr></thead><tbody><tr><td>Homebrew Tap</td><td>macOS (ARM64/x64), Linux (ARM64/x64)</td><td><code>Formula/prpl.rb</code></td><td><code>brew tap thecharge/prpl-lang https://github.com/thecharge/prpl-lang.git &amp;&amp; brew install thecharge/prpl-lang/prpl</code></td></tr><tr><td>Scoop Bucket</td><td>Windows x64</td><td><code>bucket/prpl.json</code></td><td><code>scoop bucket add prpl https://github.com/thecharge/prpl-lang &amp;&amp; scoop install prpl/prpl</code></td></tr><tr><td>Winget</td><td>Windows x64</td><td><code>packaging/winget/thecharge.prpl.yaml</code></td><td><code>winget install thecharge.prpl</code></td></tr><tr><td>PowerShell</td><td>Windows x64</td><td><code>packaging/windows/install.ps1</code></td><td><code>irm https://raw.githubusercontent.com/thecharge/prpl-lang/main/packaging/windows/install.ps1 | iex</code></td></tr><tr><td>Snap</td><td>Linux (<code>amd64</code>, <code>arm64</code>)</td><td><code>packaging/snap/snapcraft.yaml</code></td><td><code>snap install prpl --classic</code></td></tr><tr><td>Shell Installer</td><td>Linux, macOS</td><td><code>install.sh</code></td><td><code>curl -fsSL https://raw.githubusercontent.com/thecharge/prpl-lang/main/install.sh | sh</code></td></tr></tbody></table></div>
+<h2 id="5-verification-and-delivery-plan">5. Verification and Delivery Plan</h2>
+<p>All cross-compilation milestones are tracked as atomic tasks in <code>openspec/changes/deliver-prpl-beta/tasks.md</code>.</p>
+<ul>
+<li><code>tests/hooks/test_cross_targets.py</code> compiles a pure PRPL program across all supported <code>zig cc</code> targets. It verifies exact ELF32/ELF64, PE32+, and Mach-O 64-bit headers plus negative-control rejection.</li>
+<li>Tasks <code>A5-487</code> through <code>A5-493</code> deliver Windows toolchains, IOCP, Win32 stdlib, AppContainer, GPU, and CI packaging.</li>
+<li>Tasks <code>A5-494</code> through <code>A5-500</code> deliver Apple toolchains, <code>kqueue</code>, Darwin stdlib, MSL, Universal2 signing, and CI packaging.</li>
+<li>Every task requires positive, negative, and recovery verification against a real candidate binary.</li>
+</ul>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../dev/ARCHITECTURE_AND_DELIVERY.html"><span class="dir">← Previous</span><span class="title">PRPL Architecture and Standard Delivery Guide</span></a><a class="next" href="../dev/EMBEDDED_ECOSYSTEM_VISION.html"><span class="dir">Next →</span><span class="title">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</span></a></nav>
+      <footer class="site-footer">
+        <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+      </footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-support-matrix">1. Support Matrix</a></li><li class="lvl2"><a href="#1a-linux-multi-architecture-and-multi-arch-oci-containers">1A. Linux Multi-Architecture and Multi-Arch OCI Containers</a></li><li class="lvl2"><a href="#1b-bsd-targets-freebsd-openbsd-netbsd">1B. BSD Targets (FreeBSD, OpenBSD, NetBSD)</a></li><li class="lvl2"><a href="#2-windows-targets">2. Windows Targets</a></li><li class="lvl3"><a href="#2-1-cross-compilation-toolchains">2.1 Cross-Compilation Toolchains</a></li><li class="lvl3"><a href="#2-2-runtime-and-async-reactor">2.2 Runtime and Async Reactor</a></li><li class="lvl3"><a href="#2-3-native-standard-library-mapping">2.3 Native Standard Library Mapping</a></li><li class="lvl3"><a href="#2-4-gpu-targets-on-windows">2.4 GPU Targets on Windows</a></li><li class="lvl3"><a href="#2-5-windows-packaging-signing-and-ci">2.5 Windows Packaging, Signing, and CI</a></li><li class="lvl2"><a href="#3-apple-targets">3. Apple Targets</a></li><li class="lvl3"><a href="#3-1-cross-compilation-native-ci-and-licensing-boundaries">3.1 Cross-Compilation, Native CI, and Licensing Boundaries</a></li><li class="lvl3"><a href="#3-2-runtime-and-async-reactor">3.2 Runtime and Async Reactor</a></li><li class="lvl3"><a href="#3-3-native-standard-library-mapping">3.3 Native Standard Library Mapping</a></li><li class="lvl3"><a href="#3-4-gpu-targets-on-apple">3.4 GPU Targets on Apple</a></li><li class="lvl3"><a href="#3-5-apple-packaging-notarization-and-ci">3.5 Apple Packaging, Notarization, and CI</a></li><li class="lvl2"><a href="#4-linux-only-zero-runner-cross-compilation-and-release-pipeline">4. Linux-Only Zero-Runner Cross-Compilation and Release Pipeline</a></li><li class="lvl3"><a href="#4-1-linux-only-toolchain-matrix">4.1 Linux-Only Toolchain Matrix</a></li><li class="lvl3"><a href="#4-2-legal-license-and-stability-boundaries">4.2 Legal, License, and Stability Boundaries</a></li><li class="lvl3"><a href="#4-3-end-to-end-linux-release-workflow">4.3 End-to-End Linux Release Workflow</a></li><li class="lvl3"><a href="#4-4-honest-verification-boundary">4.4 Honest Verification Boundary</a></li><li class="lvl2"><a href="#4-5-zero-dollar-oss-release-tier">4.5 Zero-Dollar OSS Release Tier</a></li><li class="lvl2"><a href="#5-verification-and-delivery-plan">5. Verification and Delivery Plan</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
+</body>
+</html>

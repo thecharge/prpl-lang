@@ -1,4 +1,5 @@
 // Unit tests for typed PRPL schemas, union types, Go Task v3 parsing, and HTML dashboard rendering.
+use `std/board`
 use `std/text`
 
 test `typed union types validate VarBinding, ForSpec, CmdStep, RunPolicy, and CacheMethod` {
@@ -81,7 +82,23 @@ test `CLI flag parser decodes Go Task v3 flags into typed CliOptions` {
     assert(opts.targets.len == 2 && opts.targets[0] == `build`, `targets extracted`)
 }
 
-test `live HTML dashboard renders status badges, logs, and OTel timeline with escaping` {
+test `typed UiNode serializer escapes HTML and resolves DTCG token aliases` {
+    assert(ui_escape(`a < b & "c"`) == `a &lt; b &amp; &quot;c&quot;`, `escapes HTML entities`)
+    let badge: UiBadge = { label: `PASS`, tone: `ok` }
+    let rendered = render_ui_node(ui_badge(badge))
+    assert(text.contains(rendered, `ds-badge ds-tone-ok`) && text.contains(rendered, `PASS`), `renders typed UiBadge`)
+    let kv = parse_pkg_toml_kv(`[package]\nlevel = 3\n[ui]\ntheme = "light"\ncontrast = "more"\nrefresh_sec = 2\n`)
+    assert((board.get(kv, `package.level`) or ``) == `3`, `parses pkg.toml level`)
+    assert((board.get(kv, `ui.theme`) or ``) == `light`, `parses pkg.toml theme`)
+    assert((board.get(kv, `ui.contrast`) or ``) == `more`, `parses pkg.toml contrast`)
+}
+
+@integration
+test `live HTML dashboard loads assets/ui templates, DTCG tokens, and pkg.toml` {
+    let cfg = load_pkg_ui_config(`examples/prpl_task/pkg.toml`, ``)
+    assert(cfg.level == 3 && cfg.refresh_sec == 1, `loads pkg.toml ui config`)
+    let tokens = load_design_tokens(cfg.tokens_path, Theme.Dark, Contrast.Standard)
+    assert(tokens.bg == `#242424` && tokens.accent == `#f8bb5c`, `loads DTCG dark tokens from assets/ui/tokens.json`)
     let entries = [
         { name: `lint`, status: `PASS`, ms: 42, method: `checksum`, reason: `checksum_miss`, evidence: `tested`, logs: `ok <safe>` },
         { name: `build`, status: `UP-TO-DATE`, ms: 5, method: `hypergraph`, reason: `hypergraph_hit`, evidence: `tested`, logs: `` },
@@ -89,6 +106,7 @@ test `live HTML dashboard renders status badges, logs, and OTel timeline with es
     ]
     let html = render_dashboard_html(`Taskfile.yml`, `abc123`, entries, 48)
     assert(text.contains(html, `<meta http-equiv="refresh" content="1">`), `auto-refresh enabled`)
+    assert(text.contains(html, `--bg:#242424;`), `CSS custom properties emitted from DTCG tokens`)
     assert(text.contains(html, `OTel Span Timeline`), `OTel timeline section present`)
     assert(text.contains(html, `UP-TO-DATE`) && text.contains(html, `SKIPPED`), `status badges present`)
     assert(text.contains(html, `ok &lt;safe&gt;`), `logs are HTML-escaped`)

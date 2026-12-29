@@ -57,6 +57,7 @@ fn run_targets_once(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts:
     let t_start = time.monotonic_ns()
     if opts.parallel && targets.len > 1 && !opts.dry && opts.self_bin.len > 0 {
         let pr = run_parallel_wave(targets, opts, root)
+        flush_ui_dashboard(state, opts, root.id, root.folder)
         if pr.exit != 0 {
             finish_report_status(report_path, root, pr.exit, `FAIL`)
             exit msg_task_failed(text.join(targets, `, `))

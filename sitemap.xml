@@ -9,6 +9,8 @@
   <url><loc>https://prpl.sndv.xyz/demos.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/design-system.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/ARCHITECTURE_AND_DELIVERY.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/dev/CROSS_COMPILATION_VISION.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/dev/EMBEDDED_ECOSYSTEM_VISION.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/LOCAL_SETUP.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/REGEX_ENGINE_RESEARCH.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/WORKFLOW.html</loc></url>
@@ -58,6 +60,7 @@
   <url><loc>https://prpl.sndv.xyz/guides/stdlib-reference.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/targets-and-os.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/taskfile-runner.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/turing-completeness.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/typed-csv.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/types-and-conversions.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/hopf-loom.html</loc></url>

@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>PRPL Production Embedded Ecosystem and Chip-Assurance Vision — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/dev/EMBEDDED_ECOSYSTEM_VISION.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../" data-section="Reference">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html" aria-current="location">Reference</a><a href="../docs.html">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
+<ul class="nav-list">
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Reference</summary>
+<ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/CROSS_COMPILATION_VISION.html">PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</a></li>
+<li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html" class="active" aria-current="page">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
+<li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../demos.html">Interactive Demos</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
+<ul class="nav-list">
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../PRPL-Syntax.html">Reference</a> / <strong>PRPL Production Embedded Ecosystem and Chip-Assurance Vision</strong></div>
+<h1 id="prpl-production-embedded-ecosystem-and-chip-assurance-vision">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</h1>
+<p>PRPL compiles safe, zero-heap programs for bare-metal microcontrollers.</p>
+<p>This document defines the production embedded standard library, silicon matrix, and verification architecture.</p>
+<p>It also specifies the hypergraph chip-assurance certificate emitted on every microcontroller build.</p>
+<h2 id="1-out-of-the-box-embedded-standard-library">1. Out-of-the-Box Embedded Standard Library</h2>
+<p>Embedded developers often choose between easy scripting tools and safe low-level languages.</p>
+<p>PRPL delivers readable syntax with zero-heap native C11 execution and compile-time hardware checks.</p>
+<h3 id="1-1-ecosystem-comparison">1.1 Ecosystem Comparison</h3>
+<p>PRPL combines high-level ergonomics with static proof guarantees missing from existing embedded stacks.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Platform</th><th>Runtime Model</th><th>Memory Safety</th><th>Pin and MMIO Checks</th><th>Proof Certificate</th></tr></thead><tbody><tr><td><code>Arduino</code> Core</td><td>Native C++</td><td>Manual heap and stack</td><td>Runtime pin numbers</td><td>None</td></tr><tr><td><code>MicroPython</code> <code>machine</code></td><td>Bytecode VM</td><td>Garbage collected heap</td><td>Runtime exceptions</td><td>None</td></tr><tr><td><code>CircuitPython</code> <code>busio</code></td><td>Bytecode VM</td><td>Garbage collected heap</td><td>Runtime exceptions</td><td>None</td></tr><tr><td>Rust <code>embedded-hal</code> v1.0</td><td>Native <code>no_std</code></td><td>Borrow checker</td><td>Type-state generics</td><td>None</td></tr><tr><td><code>Zephyr</code> RTOS</td><td>Native C</td><td>Manual C buffers</td><td><code>Devicetree</code> macros</td><td>None</td></tr><tr><td>Vendor <code>HAL</code> SDKs (<code>STM32Cube</code>, <code>ESP-IDF</code>, <code>Pico SDK</code>, <code>WCH</code>)</td><td>Native C</td><td>Manual C pointers</td><td>Header constants</td><td>None</td></tr><tr><td>PRPL Embedded</td><td>Native freestanding C11</td><td>Static <code>FixedSlab</code> arena</td><td>Compile-time SVD and <code>board.toml</code></td><td><code>PROVED</code> + <code>TESTED</code> ledger</td></tr></tbody></table></div>
+<h3 id="1-2-standard-library-module-map">1.2 Standard Library Module Map</h3>
+<p>Every embedded module compiles to zero-allocation C11 calls in <code>crates/prpl-backend-c11/c_src/</code>.</p>
+<p>No module may import <code>malloc</code>, <code>free</code>, <code>socket</code>, or hosted POSIX symbols.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Module</th><th>Hardware Scope</th><th>Compile-Time Guarantees</th></tr></thead><tbody><tr><td><code>std/gpio</code></td><td>Digital input, output, pull resistors, active-low polarity, edge interrupts</td><td>Validated against <code>[pins]</code> in <code>board.toml</code></td></tr><tr><td><code>std/pwm</code></td><td>Duty cycle, frequency, timer channels, complementary dead-time</td><td>Timer channel and pin routing checked</td></tr><tr><td><code>std/adc</code></td><td>Single-sample and DMA-backed analog reads with fixed-point scaling</td><td>Channel range and bit width verified</td></tr><tr><td><code>std/i2c</code></td><td>Controller and target bus transfers with 7-bit or 10-bit addresses</td><td>Pull-up mode and bounded timeout required</td></tr><tr><td><code>std/spi</code></td><td>Full-duplex synchronous transfers, clock modes, DMA ring buffers</td><td>Bus pins and buffer length verified</td></tr><tr><td><code>std/uart</code></td><td>Hardware serial framing, baud calculation, <code>RS-485</code> enable, DMA rings</td><td>Baud error bounds and ring alignment checked</td></tr><tr><td><code>std/can</code></td><td>Classical <code>CAN 2.0</code> and <code>CAN FD</code> frames, filters, bounded queues</td><td>Bitrate and queue capacity verified</td></tr><tr><td><code>std/watchdog</code></td><td>Independent hardware watchdog with refresh windows</td><td>Refresh path checked against max interval</td></tr><tr><td><code>std/rtc</code></td><td>Calendar clock, wake alarms, low-power sleep domains</td><td>Clock source and alarm bounds verified</td></tr><tr><td><code>std/flash</code></td><td>Non-volatile sector erase and aligned page programming</td><td>Sector alignment and protected boot ranges enforced</td></tr><tr><td><code>std/neopixel</code></td><td>Cycle-accurate <code>WS2812</code> and <code>SK6812</code> output via <code>PIO</code>, <code>RMT</code>, or <code>SPI</code></td><td>Exact timing budget and LED count bounded</td></tr><tr><td><code>std/ble</code></td><td><code>BLE</code> advertising, <code>GATT</code> services, bounded packet rings</td><td>Requires <code>[capabilities] ble = true</code> and radio MCU</td></tr><tr><td><code>std/wifi</code></td><td>Station and access-point links with bounded TLS buffers</td><td>Requires <code>[capabilities] wifi = true</code> and radio MCU</td></tr></tbody></table></div>
+<p>Radio modules (<code>std/ble</code> and <code>std/wifi</code>) fail closed at compile time on non-radio chips.</p>
+<p>Existing <code>runtime/embedded/</code> drivers (<code>uart.prpl</code>, <code>can.prpl</code>, <code>bus.prpl</code>, <code>analog.prpl</code>) serve as the foundation for these modules.</p>
+<h3 id="1-3-maximum-safe-embedded-language-subset">1.3 Maximum Safe Embedded Language Subset</h3>
+<p>PRPL keeps the richest safe language subset working on bare-metal hardware.</p>
+<p>Cross-compilation via <code>zig cc</code>, <code>lld</code>, and vendor toolchains targets every MCU architecture from Linux, macOS, and Windows hosts.</p>
+<ul>
+<li><strong>Types and flow:</strong> Typed records, tagged unions, pattern matching, and <code>|&gt;</code> pipe chains compile to flat C11 code.</li>
+<li><strong>Memory safety:</strong> <code>mem.limit</code> scoped budgets and deterministic <code>FixedSlab</code> arenas replace dynamic heap allocation completely.</li>
+<li><strong>Pure utility modules:</strong> Scalar <code>std/math</code>, <code>std/bits</code>, <code>std/bytes</code>, and <code>std/path</code> work identically on host and MCU targets.</li>
+<li><strong>Hardware I/O:</strong> <code>std/gpio</code>, <code>std/i2c</code>, <code>std/spi</code>, <code>std/uart</code>, <code>std/pwm</code>, <code>std/adc</code>, and <code>std/can</code> bind directly to board definitions.</li>
+<li><strong>Zero-cost safety:</strong> Bounds checks, overflow guards, and capability gates stay active without garbage collection or OS threads.</li>
+</ul>
+<h2 id="2-production-vendor-and-architecture-matrix">2. Production Vendor and Architecture Matrix</h2>
+<p>PRPL currently ships eight built-in presets in <code>crates/prpl-config/src/board.rs</code>.</p>
+<p>These cover <code>esp32c3</code>, <code>esp32c6</code>, <code>esp32c61</code>, <code>stm32f4</code>, <code>stm32h7</code>, <code>rp2040</code>, <code>ch32v003</code>, and <code>ch32v307</code>.</p>
+<p>Beta expands this registry into a complete production matrix across three architecture families.</p>
+<h3 id="2-1-arm-cortex-m-targets">2.1 ARM Cortex-M Targets</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Vendor</th><th>Silicon Families</th><th>Core Architectures</th><th>Toolchain and Flasher</th></tr></thead><tbody><tr><td><code>STMicroelectronics</code></td><td><code>STM32</code> <code>F0</code>, <code>F1</code>, <code>F4</code>, <code>G4</code>, <code>H7</code>, <code>U5</code></td><td><code>Cortex-M0</code>, <code>M3</code>, <code>M4F</code>, <code>M7</code>, <code>M33</code></td><td><code>zig cc</code>, <code>probe-rs</code></td></tr><tr><td><code>Raspberry Pi</code></td><td><code>RP2040</code>, <code>RP2350</code></td><td><code>Cortex-M0+</code>, <code>Cortex-M33</code> + <code>Hazard3</code> <code>RV32IMAC</code></td><td><code>zig cc</code>, <code>picotool</code>, <code>probe-rs</code></td></tr><tr><td><code>Nordic</code></td><td><code>nRF52840</code>, <code>nRF5340</code>, <code>nRF54L</code></td><td><code>Cortex-M4F</code>, <code>Cortex-M33</code></td><td><code>zig cc</code>, <code>probe-rs</code></td></tr><tr><td><code>Renesas</code></td><td><code>RA4M1</code> (<code>Arduino Uno R4</code>)</td><td><code>Cortex-M4F</code></td><td><code>zig cc</code>, <code>probe-rs</code>, <code>bossac</code></td></tr><tr><td><code>Microchip</code></td><td><code>SAMD21</code>, <code>SAMD51</code></td><td><code>Cortex-M0+</code>, <code>Cortex-M4F</code></td><td><code>zig cc</code>, <code>probe-rs</code>, <code>uf2</code></td></tr><tr><td><code>NXP</code></td><td><code>i.MX RT</code> (<code>RT1010</code>, <code>RT1060</code>, <code>RT1170</code>)</td><td><code>Cortex-M7</code></td><td><code>zig cc</code>, <code>probe-rs</code></td></tr></tbody></table></div>
+<h3 id="2-2-risc-v-targets">2.2 RISC-V Targets</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Vendor</th><th>Silicon Families</th><th>Core Architectures</th><th>Toolchain and Flasher</th></tr></thead><tbody><tr><td><code>WCH</code></td><td><code>CH32V003</code>, <code>CH32V203</code>, <code>CH32V307</code></td><td><code>RV32EC</code>, <code>RV32IMAC</code>, <code>RV32IMAFC</code></td><td><code>zig cc</code>, <code>wlink</code></td></tr><tr><td><code>Espressif</code></td><td><code>ESP32-C3</code>, <code>ESP32-C6</code>, <code>ESP32-C61</code>, <code>ESP32-P4</code></td><td><code>RV32IMC</code>, <code>RV32IMAC</code>, <code>RV32IMAFC</code></td><td><code>zig cc</code>, <code>espflash</code></td></tr><tr><td><code>GigaDevice</code></td><td><code>GD32VF103</code></td><td><code>RV32IMAC</code> (<code>Bumblebee</code>)</td><td><code>zig cc</code>, <code>probe-rs</code>, <code>dfu-util</code></td></tr></tbody></table></div>
+<h3 id="2-3-xtensa-and-avr-targets">2.3 Xtensa and AVR Targets</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Vendor</th><th>Silicon Families</th><th>Core Architectures</th><th>Toolchain and Flasher</th></tr></thead><tbody><tr><td><code>Espressif</code></td><td><code>ESP32</code>, <code>ESP32-S3</code></td><td><code>Xtensa LX6</code>, <code>Xtensa LX7</code></td><td><code>esp-clang</code> or <code>xtensa-esp-elf-gcc</code>, <code>espflash</code></td></tr><tr><td><code>Microchip</code></td><td><code>ATmega328P</code> (<code>Arduino Uno</code> and <code>Nano</code>)</td><td><code>AVR</code> 8-bit</td><td><code>avr-gcc</code> or <code>clang --target=avr</code>, <code>avrdude</code></td></tr></tbody></table></div>
+<p>Each silicon target defines exact memory regions, vector tables, linker scripts, and startup stubs.</p>
+<p>Dual-architecture chips like <code>RP2350</code> let users select <code>--arch cortex-m33</code> or <code>--arch hazard3-rv32</code>.</p>
+<h3 id="2-4-declarative-user-modifiable-board-definitions">2.4 Declarative User-Modifiable Board Definitions</h3>
+<p>Developers can add or edit any board under <code>boards/&lt;vendor&gt;/&lt;chip&gt;.toml</code> without recompiling the PRPL compiler.</p>
+<p>Use <code>prpl config --board &lt;file.toml&gt;</code> to validate and select a board, then run <code>prpl build --board &lt;file.toml&gt;</code>.</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[board]
+name = &quot;stm32f401re-nucleo&quot;
+vendor = &quot;st&quot;
+mcu = &quot;stm32f401re&quot;
+family = &quot;stm32f4&quot;
+clock_hz = 84_000_000
+capabilities = [&quot;gpio&quot;, &quot;uart&quot;, &quot;spi&quot;, &quot;i2c&quot;, &quot;pwm&quot;, &quot;adc&quot;, &quot;dma&quot;]
+
+[memory]
+flash_origin = 0x0800_0000
+flash_bytes = 524_288
+ram_origin = 0x2000_0000
+ram_bytes = 98_304
+stack_bytes = 8_192
+slab_bytes = 32_768
+
+[isa]
+triple = &quot;thumbv7em-none-eabihf&quot;
+cpu = &quot;cortex-m4&quot;
+fpu = &quot;fpv4-sp-d16&quot;
+abi = &quot;eabihf&quot;
+endian = &quot;little&quot;
+
+[svd]
+path = &quot;svd/st/STM32F401.svd&quot;
+sha256 = &quot;e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855&quot;
+
+[mmio]
+ranges = [
+  { name = &quot;periph&quot;, start = 0x4000_0000, end = 0x5FFF_FFFF },
+  { name = &quot;ppb&quot;, start = 0xE000_0000, end = 0xE00F_FFFF },
+]
+
+[pins]
+led = { pin = 5, mode = &quot;output&quot;, active_low = false, description = &quot;User green LED (PA5)&quot; }
+button = { pin = 13, mode = &quot;input_pullup&quot;, active_low = true, description = &quot;Blue button (PC13)&quot; }
+
+[peripherals.uart0]
+kind = &quot;uart&quot;
+tx = 2
+rx = 3
+baud = 115_200
+dma_tx = 6
+irq = 38
+
+[peripherals.spi0]
+kind = &quot;spi&quot;
+sck = 5
+mosi = 7
+miso = 6
+cs = 4
+dma_rx = 0
+dma_tx = 3
+irq = 35
+
+[peripherals.i2c0]
+kind = &quot;i2c&quot;
+sda = 9
+scl = 8
+irq = 31
+
+[peripherals.pwm0]
+kind = &quot;pwm&quot;
+pin = 0
+irq = 28
+
+[peripherals.adc0]
+kind = &quot;adc&quot;
+pin = 1
+dma_rx = 0
+irq = 18
+
+[peripherals.can0]
+kind = &quot;can&quot;
+tx = 12
+rx = 11
+bitrate = 500_000
+irq = 20
+
+[linker]
+template = &quot;boards/linker/cortex_m_generic.ld.tmpl&quot;
+entry = &quot;Reset_Handler&quot;
+vector_table_offset = 0x0000_0000</code></pre></div>
+<p>The compiler reads <code>[memory]</code>, <code>[isa]</code>, <code>[mmio]</code>, <code>[pins]</code>, <code>[peripherals]</code>, and <code>[linker]</code> dynamically at build time.</p>
+<p>Invalid pin numbers, illegal MMIO addresses, or unknown IRQ vectors fail immediately during <code>prpl config --board</code>.</p>
+<h2 id="3-simulation-validation-and-chip-assurance-certificate">3. Simulation, Validation, and Chip-Assurance Certificate</h2>
+<p>Embedded teams need strong assurance that firmware will not brick a board or overflow memory.</p>
+<p>PRPL turns &quot;guaranteed to run on Chip X&quot; into a machine-verifiable build artifact.</p>
+<h3 id="3-1-cmsis-svd-ingestion">3.1 CMSIS-SVD Ingestion</h3>
+<p>Vendor <code>CMSIS-SVD</code> XML files describe every peripheral register on a chip.</p>
+<p>PRPL adds a deterministic importer (<code>prpl board import-svd &lt;file.svd&gt;</code>) that generates two artifacts:</p>
+<ul>
+<li>Typed board definitions under <code>boards/&lt;vendor&gt;/&lt;chip&gt;.toml</code> with flash, RAM, stack, and IRQ limits.</li>
+<li>Register and bit field nodes (<code>board:&lt;vendor&gt;:&lt;chip&gt;</code>) inside the compiler hypergraph.</li>
+</ul>
+<p>At compile time, <code>prpl-check</code> verifies every MMIO base address, offset, alignment, bit field mask, and access mode.</p>
+<p>Writing to a read-only register or an unmapped address fails the build immediately.</p>
+<h3 id="3-2-multi-tier-simulation-and-formal-verification">3.2 Multi-Tier Simulation and Formal Verification</h3>
+<p>PRPL verifies firmware across three distinct assurance tiers before hardware deployment.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Tier</th><th>Verification Tools</th><th>Coverage Scope</th><th>Evidence Label</th></tr></thead><tbody><tr><td>Tier 1: Formal</td><td><code>Z3</code> SMT, <code>zig cc -fstack-usage</code>, <code>CBMC</code></td><td>Arithmetic bounds, WCET stack depth, DMA rings, MMIO safety</td><td><code>PROVED</code></td></tr><tr><td>Tier 2: Simulation</td><td><code>Renode</code>, <code>QEMU</code>, <code>Unicorn</code>, <code>Wokwi</code> CI</td><td>Reset vector, peripheral registers, UART/SPI/I2C, LED timing</td><td><code>TESTED</code></td></tr><tr><td>Tier 3: Hardware</td><td><code>scripts/hil_mcu_verify.sh</code> (<code>probe-rs</code>, <code>espflash</code>, <code>picotool</code>, <code>wlink</code>)</td><td>Real silicon boot, clock jitter, physical UART/RTT checksum</td><td><code>TESTED</code> (<code>HIL</code>)</td></tr></tbody></table></div>
+<ul>
+<li><code>Renode</code> simulates full-board peripherals for <code>STM32</code>, <code>nRF52</code>, and <code>RISC-V</code> targets.</li>
+<li><code>QEMU</code> system mode validates <code>mps2-an386</code>, <code>lm3s6965evb</code>, <code>esp32c3</code>, and <code>virt</code> bare-metal images.</li>
+<li><code>Unicorn</code> executes <code>CH32V003</code> <code>RV32EC</code> instruction streams where <code>QEMU</code> lacks board models.</li>
+<li><code>Wokwi</code> CI runs headless circuit tests for interactive pins, displays, and <code>NeoPixel</code> strips.</li>
+<li><code>CBMC</code> proves zero out-of-bounds DMA writes and lock-free ring invariants in <code>formal/cbmc/</code>.</li>
+<li><code>embedded_stack.rs</code> combines <code>Z3</code> bounds with <code>.su</code> frame sizes to prove worst-case stack usage across IRQs.</li>
+</ul>
+<h3 id="3-3-hypergraph-and-pco-integration">3.3 Hypergraph and PCO Integration</h3>
+<p>PRPL models target hardware constraints inside its <code>UUIDv7</code> hypergraph (<code>crates/prpl-query/src/graph.rs</code>).</p>
+<p>Target facets link source functions to hardware nodes (<code>board:&lt;vendor&gt;:&lt;chip&gt;</code>, <code>mmio:&lt;periph&gt;:&lt;reg&gt;</code>, <code>irq:&lt;n&gt;</code>).</p>
+<p>The proof-carrying ledger (<code>crates/prpl-opt/src/pco.rs</code>) records every static check and test receipt.</p>
+<p>Every <code>prpl build --mcu &lt;chip&gt;</code> invocation emits a signed JSON <strong>Chip-Assurance Certificate</strong> (<code>chip-assurance.json</code>).</p>
+<ul>
+<li><code>PROVED</code> entries certify flash size, SRAM slab bounds, WCET stack depth, zero hosted symbols, and SVD MMIO validity.</li>
+<li><code>TESTED</code> entries attach <code>Renode</code>, <code>QEMU</code>, <code>Unicorn</code>, <code>Wokwi</code>, or HIL logs bound to the firmware SHA-256.</li>
+<li>The ledger is strictly fail-closed: <code>TESTED</code> or <code>BOUNDED</code> evidence never upgrades to <code>PROVED</code>.</li>
+</ul>
+<p>A dedicated section in <code>docs/research/hypergraph-vectors/</code> will formalize this model.</p>
+<p>It will define hardware-constraint hypergraph facets for both MCU and GPU targets alongside <code>PcoLedger</code> soundness proofs.</p>
+<h3 id="3-4-automated-skills-and-live-documentation">3.4 Automated Skills and Live Documentation</h3>
+<p>Maintaining manual documentation for many chips causes drift.</p>
+<p>PRPL generates documentation, guides, and agent skills directly from the <code>boards/**/*.toml</code> registry and <code>prpl config --board</code>.</p>
+<ul>
+<li><code>prpl doc --readme</code> regenerates the live board support matrix and board-authoring guide from verified <code>boards/**/*.toml</code> files.</li>
+<li><code>prpl doc --readme</code> also emits compact (<code>&lt;= 500</code>-token) per-MCU-family skill files under <code>docs/skills/prpl-mcu-&lt;family&gt;/SKILL.md</code>.</li>
+<li>Each generated skill lists pin rules, memory budgets, <code>prpl config --board</code> usage, supported stdlib modules, and exact flash commands.</li>
+</ul>
+<h2 id="4-verification-and-delivery-plan">4. Verification and Delivery Plan</h2>
+<p>All embedded ecosystem milestones are tracked as atomic Beta tasks in <code>openspec/changes/deliver-prpl-beta/tasks.md</code>.</p>
+<ul>
+<li>Tasks <code>A5-509</code> through <code>A5-511</code> deliver <code>CMSIS-SVD</code> ingestion and the full freestanding embedded standard library.</li>
+<li>Tasks <code>A5-512</code> through <code>A5-513</code> expand the ARM Cortex-M, RISC-V, Xtensa, and AVR silicon registry.</li>
+<li>Tasks <code>A5-514</code> through <code>A5-516</code> deliver multi-tier simulation, hypergraph chip-assurance certificates, the paper section, and automated skills.</li>
+<li>Every task requires positive, negative, and recovery verification against a real candidate binary.</li>
+</ul>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../dev/CROSS_COMPILATION_VISION.html"><span class="dir">← Previous</span><span class="title">PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</span></a><a class="next" href="../dev/LOCAL_SETUP.html"><span class="dir">Next →</span><span class="title">Local Development Setup</span></a></nav>
+      <footer class="site-footer">
+        <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+      </footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-out-of-the-box-embedded-standard-library">1. Out-of-the-Box Embedded Standard Library</a></li><li class="lvl3"><a href="#1-1-ecosystem-comparison">1.1 Ecosystem Comparison</a></li><li class="lvl3"><a href="#1-2-standard-library-module-map">1.2 Standard Library Module Map</a></li><li class="lvl3"><a href="#1-3-maximum-safe-embedded-language-subset">1.3 Maximum Safe Embedded Language Subset</a></li><li class="lvl2"><a href="#2-production-vendor-and-architecture-matrix">2. Production Vendor and Architecture Matrix</a></li><li class="lvl3"><a href="#2-1-arm-cortex-m-targets">2.1 ARM Cortex-M Targets</a></li><li class="lvl3"><a href="#2-2-risc-v-targets">2.2 RISC-V Targets</a></li><li class="lvl3"><a href="#2-3-xtensa-and-avr-targets">2.3 Xtensa and AVR Targets</a></li><li class="lvl3"><a href="#2-4-declarative-user-modifiable-board-definitions">2.4 Declarative User-Modifiable Board Definitions</a></li><li class="lvl2"><a href="#3-simulation-validation-and-chip-assurance-certificate">3. Simulation, Validation, and Chip-Assurance Certificate</a></li><li class="lvl3"><a href="#3-1-cmsis-svd-ingestion">3.1 CMSIS-SVD Ingestion</a></li><li class="lvl3"><a href="#3-2-multi-tier-simulation-and-formal-verification">3.2 Multi-Tier Simulation and Formal Verification</a></li><li class="lvl3"><a href="#3-3-hypergraph-and-pco-integration">3.3 Hypergraph and PCO Integration</a></li><li class="lvl3"><a href="#3-4-automated-skills-and-live-documentation">3.4 Automated Skills and Live Documentation</a></li><li class="lvl2"><a href="#4-verification-and-delivery-plan">4. Verification and Delivery Plan</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
+</body>
+</html>

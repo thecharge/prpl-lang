@@ -1,0 +1,133 @@
+// Typed Nerd Font (Fancy) and Unicode icon mapping tables for prpl-lsd.
+use `std/text`
+
+fn find_last_dot(name: text, idx: int): int {
+    if idx <= 0 { return -1 }
+    if text.byte_at(name, idx) == 46 { return idx }
+    return find_last_dot(name, idx - 1)
+}
+
+fn file_extension(name: text): text {
+    let n = text.byte_len(name)
+    if n <= 1 { return `` }
+    let dot = find_last_dot(name, n - 1)
+    return dot > 0? text.slice(name, dot + 1, n): ``
+}
+
+fn unicode_icon_for_entry(e: FileEntry): text {
+    if e.kind is EntryKind.Dir { return `📂` }
+    if e.kind is EntryKind.File { return is_exec_file(e)? `🏗️`: `📄` }
+    if e.kind is EntryKind.Pipe { return `📩` }
+    if e.kind is EntryKind.Socket { return `📬` }
+    if e.kind is EntryKind.Symlink { return e.links_dir? `🗂️`: `🔖` }
+    if e.kind is EntryKind.CharDev { return `🖨️` }
+    if e.kind is EntryKind.BlockDev { return `💽` }
+    return `📟`
+}
+
+fn fancy_kind_icon(e: FileEntry): text {
+    if e.kind is EntryKind.Dir { return `` }
+    if e.kind is EntryKind.File { return is_exec_file(e)? ``: `` }
+    if e.kind is EntryKind.Pipe { return `󰈲` }
+    if e.kind is EntryKind.Socket { return `󰆨` }
+    if e.kind is EntryKind.Symlink { return e.links_dir? ``: `` }
+    if e.kind is EntryKind.CharDev { return `` }
+    if e.kind is EntryKind.BlockDev { return `󰜫` }
+    return ``
+}
+
+fn lookup_pair(pairs: text[][], key: text): text {
+    for pair in pairs {
+        if pair[0] == key { return pair[1] }
+    }
+    return ``
+}
+
+fn fancy_dir_icon(low: text): text {
+    let table = [
+        [`.git`, ``], [`.github`, ``], [`.config`, ``], [`config`, ``],
+        [`node_modules`, ``], [`desktop`, ``], [`documents`, ``],
+        [`downloads`, ``], [`pictures`, ``], [`music`, ``], [`videos`, ``],
+    ]
+    return lookup_pair(table, low)
+}
+
+fn fancy_filename_icon(low: text): text {
+    let table = [
+        [`cargo.toml`, ``], [`cargo.lock`, ``], [`pkg.toml`, ``], [`prpl.lock`, ``],
+        [`makefile`, ``], [`taskfile.yml`, ``], [`taskfile.yaml`, ``],
+        [`dockerfile`, ``], [`docker-compose.yml`, ``], [`readme.md`, `󰂺`],
+        [`readme`, `󰂺`], [`license`, ``], [`license.md`, ``],
+        [`.gitignore`, ``], [`.gitmodules`, ``], [`package.json`, ``],
+        [`tsconfig.json`, ``], [`.env`, ``],
+    ]
+    return lookup_pair(table, low)
+}
+
+fn fancy_ext_icon_code(ext: text): text {
+    let table = [
+        [`prpl`, ``], [`rs`, ``], [`blood`, `󱚣`], [`c`, ``], [`h`, ``],
+        [`cpp`, ``], [`cc`, ``], [`hpp`, ``], [`py`, ``], [`pyi`, ``],
+        [`js`, ``], [`mjs`, ``], [`cjs`, ``], [`jsx`, ``], [`tsx`, ``],
+        [`ts`, ``], [`mts`, ``], [`go`, ``], [`java`, ``], [`rb`, ``],
+        [`lua`, ``], [`zig`, ``],
+    ]
+    return lookup_pair(table, ext)
+}
+
+fn fancy_ext_icon_data(ext: text): text {
+    let table = [
+        [`json`, ``], [`jsonl`, ``], [`toml`, ``], [`ini`, ``], [`cfg`, ``],
+        [`yaml`, ``], [`yml`, ``], [`md`, ``], [`markdown`, ``], [`txt`, ``],
+        [`csv`, ``], [`tsv`, ``], [`sql`, ``], [`db`, ``], [`html`, ``],
+        [`htm`, ``], [`css`, ``], [`scss`, ``], [`xml`, `󰗀`], [`svg`, `󰗀`],
+        [`sh`, ``], [`bash`, ``], [`zsh`, ``], [`fish`, ``],
+        [`wasm`, ``], [`lock`, ``], [`log`, ``],
+    ]
+    return lookup_pair(table, ext)
+}
+
+fn fancy_ext_icon_media(ext: text): text {
+    let table = [
+        [`png`, ``], [`jpg`, ``], [`jpeg`, ``], [`gif`, ``], [`webp`, ``],
+        [`mp3`, ``], [`wav`, ``], [`flac`, ``], [`ogg`, ``],
+        [`mp4`, ``], [`mkv`, ``], [`webm`, ``], [`mov`, ``],
+        [`zip`, ``], [`tar`, ``], [`gz`, ``], [`xz`, ``], [`zst`, ``],
+        [`pdf`, ``],
+    ]
+    return lookup_pair(table, ext)
+}
+
+fn lookup_ext_icon(ext: text): text {
+    let c = fancy_ext_icon_code(ext)
+    if c != `` { return c }
+    let d = fancy_ext_icon_data(ext)
+    if d != `` { return d }
+    return fancy_ext_icon_media(ext)
+}
+
+fn prefix_matches_log(low: text): bool {
+    if !text.starts_with(low, `log`) { return false }
+    let n = text.byte_len(low)
+    if n == 3 { return true }
+    let b = text.byte_at(low, 3)
+    return b == 46 || b == 45 || b == 95 || (b >= 48 && b <= 57)
+}
+
+fn resolve_icon(e: FileEntry, theme: IconTheme): text {
+    if theme is IconTheme.Unicode { return unicode_icon_for_entry(e) }
+    let low = text.lower(e.name)
+    if e.kind is EntryKind.Dir {
+        let d = fancy_dir_icon(low)
+        return d != ``? d: fancy_kind_icon(e)
+    }
+    if e.kind is EntryKind.File {
+        let by_name = fancy_filename_icon(low)
+        if by_name != `` { return by_name }
+        let ext = text.lower(file_extension(e.name))
+        let by_ext = ext != ``? lookup_ext_icon(ext): ``
+        if by_ext != `` { return by_ext }
+        if prefix_matches_log(low) { return `` }
+    }
+    return fancy_kind_icon(e)
+}

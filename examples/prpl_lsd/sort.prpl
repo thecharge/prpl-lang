@@ -1,0 +1,236 @@
+// Native SIMD/C11 argsort-powered O(N log N) sorting and glob matching for prpl-lsd.
+use `std/sort`
+use `std/text`
+
+fn is_ascii_digit(b: int): bool {
+    return b >= 48 && b <= 57
+}
+
+fn pad_fixed(val: int, width: int): text {
+    let s = `{val}`
+    let pad = width - text.byte_len(s)
+    if pad <= 0 { return s }
+    let zeros = for _ in 0..pad { yield `0` }
+    return `{text.join(zeros, ``)}{s}`
+}
+
+fn dot_rank_char(n: text): text {
+    if n == `.` { return `0` }
+    if n == `..` { return `1` }
+    if text.starts_with(n, `.`) { return `2` }
+    return `3`
+}
+
+fn version_key_rec(s: text, i: int, n: int, parts: text[]): text {
+    if i >= n { return text.join(parts, ``) }
+    let b = text.byte_at(s, i)
+    if is_ascii_digit(b) {
+        let end = scan_digit_end(s, i, n)
+        let num = text.slice(s, i, end)
+        let padded = pad_fixed(parse_nonneg_int(num), 12)
+        return version_key_rec(s, end, n, parts.push(padded))
+    }
+    return version_key_rec(s, i + 1, n, parts.push(text.slice(s, i, i + 1)))
+}
+
+fn scan_digit_end(s: text, i: int, n: int): int {
+    if i < n && is_ascii_digit(text.byte_at(s, i)) {
+        return scan_digit_end(s, i + 1, n)
+    }
+    return i
+}
+
+fn group_prefix(e: FileEntry, gd: GroupDirs, reverse: bool): text {
+    if gd is GroupDirs.None { return `` }
+    let is_d = is_dir_or_link_dir(e)
+    let first = gd is GroupDirs.First
+    let low = (is_d == first)
+    let put_first = reverse? !low: low
+    return put_first? `0\t`: `1\t`
+}
+
+fn primary_sort_key(e: FileEntry, sort_by: SortBy): text {
+    let low = text.lower(e.name)
+    if sort_by is SortBy.Size {
+        let inv = 999999999999999 - e.size
+        return `{pad_fixed(inv > 0 ? inv : 0, 15)}\t{low}\t{e.name}`
+    }
+    if sort_by is SortBy.Time {
+        let inv = 999999999999 - e.mtime_sec
+        return `{pad_fixed(inv > 0 ? inv : 0, 12)}\t{low}\t{e.name}`
+    }
+    if sort_by is SortBy.Git {
+        return `{pad_fixed(e.git_index * 16 + e.git_worktree, 3)}\t{low}\t{e.name}`
+    }
+    if sort_by is SortBy.Version {
+        return `{dot_rank_char(e.name)}{version_key_rec(e.name, 0, text.byte_len(e.name), [])}\t{e.name}`
+    }
+    if sort_by is SortBy.Extension {
+        return `{text.lower(file_extension(e.name))}\t{low}\t{e.name}`
+    }
+    if sort_by is SortBy.ExtensionCase {
+        return `{file_extension(e.name)}\t{low}\t{e.name}`
+    }
+    if sort_by is SortBy.NameCase { return e.name }
+    return `{low}\t{e.name}`
+}
+
+fn entry_sort_key(e: FileEntry, cfg: CliConfig): text {
+    let gp = group_prefix(e, cfg.group_dirs, cfg.reverse)
+    return `{gp}{primary_sort_key(e, cfg.sort_by)}`
+}
+
+@span(`lsd_sort`)
+fn sort_entries(entries: FileEntry[], cfg: CliConfig): FileEntry[] {
+    if (cfg.sort_by is SortBy.None) || entries.len <= 1 {
+        return entries
+    }
+    let keys = for e in entries {
+        yield entry_sort_key(e, cfg)
+    }
+    let order = sort.argsort(keys)
+    let n = order.len
+    if cfg.reverse {
+        return for i in 0..n {
+            yield entries[order[n - 1 - i]]
+        }
+    }
+    return for i in 0..n {
+        yield entries[order[i]]
+    }
+}
+
+fn is_name_only_sort(s: SortBy): bool {
+    if (s is SortBy.Name) || (s is SortBy.NameCase) || (s is SortBy.None) { return true }
+    return (s is SortBy.Extension) || (s is SortBy.ExtensionCase) || (s is SortBy.Version)
+}
+
+fn reverse_texts(xs: text[]): text[] {
+    let n = xs.len
+    return for i in 0..n {
+        yield xs[n - 1 - i]
+    }
+}
+
+fn needs_case_resort(names: text[]): bool {
+    let joined = text.join(names, `\n`)
+    return text.lower(joined) != joined
+}
+
+fn name_sort_key(name: text, sort_by: SortBy): text {
+    let low = text.lower(name)
+    if sort_by is SortBy.Version {
+        return `{dot_rank_char(name)}{version_key_rec(name, 0, text.byte_len(name), [])}\t{name}`
+    }
+    if sort_by is SortBy.Extension {
+        return `{text.lower(file_extension(name))}\t{low}\t{name}`
+    }
+    if sort_by is SortBy.ExtensionCase {
+        return `{file_extension(name)}\t{low}\t{name}`
+    }
+    if sort_by is SortBy.NameCase { return name }
+    return `{low}\t{name}`
+}
+
+fn apply_name_order(names: text[], order: int[], reverse: bool): text[] {
+    let n = order.len
+    if reverse {
+        return for i in 0..n { yield names[order[n - 1 - i]] }
+    }
+    return for i in 0..n { yield names[order[i]] }
+}
+
+fn is_already_sorted_names(names: text[], cfg: CliConfig): bool {
+    if cfg.sort_by is SortBy.NameCase { return true }
+    return (cfg.sort_by is SortBy.Name) && !cfg.show_all && !needs_case_resort(names)
+}
+
+@span(`lsd_sort`)
+fn sort_names_fast(names: text[], cfg: CliConfig): text[] {
+    if (cfg.sort_by is SortBy.None) || names.len <= 1 { return names }
+    if is_already_sorted_names(names, cfg) {
+        return cfg.reverse? reverse_texts(names): names
+    }
+    let keys = for name in names {
+        yield name_sort_key(name, cfg.sort_by)
+    }
+    return apply_name_order(names, sort.argsort(keys), cfg.reverse)
+}
+
+fn match_char_class_rec(pat: text, i: int, p_end: int, ch: int, hit: bool): bool {
+    if i >= p_end { return hit }
+    let lo = text.byte_at(pat, i)
+    if i + 2 < p_end && text.byte_at(pat, i + 1) == 45 {
+        let hi = text.byte_at(pat, i + 2)
+        return match_char_class_rec(pat, i + 3, p_end, ch, hit || (ch >= lo && ch <= hi))
+    }
+    return match_char_class_rec(pat, i + 1, p_end, ch, hit || ch == lo)
+}
+
+fn match_char_class(pat: text, p_start: int, p_end: int, ch: int): bool {
+    if p_start >= p_end || ch == 47 { return false }
+    let neg = text.byte_at(pat, p_start) == 33 || text.byte_at(pat, p_start) == 94
+    let hit = match_char_class_rec(pat, neg? p_start + 1: p_start, p_end, ch, false)
+    return neg? !hit: hit
+}
+
+fn find_bracket_end(pat: text, start: int, n: int): int {
+    for i in start..n {
+        if text.byte_at(pat, i) == 93 { return i }
+    }
+    return -1
+}
+
+fn match_single_token(pat: text, pi: int, pn: int, ch: int): { matched: bool, next_pi: int } {
+    if pi >= pn { return { matched: false, next_pi: pi } }
+    let pc = text.byte_at(pat, pi)
+    if pc == 63 { return { matched: ch != 47, next_pi: pi + 1 } }
+    if pc == 91 {
+        let end_b = find_bracket_end(pat, pi + 1, pn)
+        if end_b > pi + 1 {
+            return { matched: match_char_class(pat, pi + 1, end_b, ch), next_pi: end_b + 1 }
+        }
+        return { matched: false, next_pi: pi }
+    }
+    return { matched: pc == ch, next_pi: pi + 1 }
+}
+
+fn advance_star(pat: text, pi: int, pn: int): { next_pi: int, cross: bool } {
+    let is_double = (pi + 1 < pn) && text.byte_at(pat, pi + 1) == 42
+    let p1 = is_double? pi + 2: pi + 1
+    let p2 = (is_double && p1 < pn && text.byte_at(pat, p1) == 47)? p1 + 1: p1
+    return { next_pi: p2, cross: is_double }
+}
+
+fn trailing_stars_done(pat: text, pi: int, pn: int): bool {
+    if pi >= pn { return true }
+    if text.byte_at(pat, pi) == 42 { return trailing_stars_done(pat, pi + 1, pn) }
+    return false
+}
+
+fn glob_match_rec(pat: text, name: text, pi: int, ni: int, star_p: int, star_n: int, cross: bool): bool {
+    let pn = text.byte_len(pat)
+    let nn = text.byte_len(name)
+    if ni >= nn { return trailing_stars_done(pat, pi, pn) }
+    if pi < pn && text.byte_at(pat, pi) == 42 {
+        let st = advance_star(pat, pi, pn)
+        return glob_match_rec(pat, name, st.next_pi, ni, st.next_pi, ni, st.cross)
+    }
+    let step = match_single_token(pat, pi, pn, text.byte_at(name, ni))
+    if step.matched { return glob_match_rec(pat, name, step.next_pi, ni + 1, star_p, star_n, cross) }
+    if star_p >= 0 && (cross || text.byte_at(name, star_n) != 47) {
+        return glob_match_rec(pat, name, star_p, star_n + 1, star_p, star_n + 1, cross)
+    }
+    return false
+}
+
+fn glob_match(pat: text, name: text): bool {
+    return glob_match_rec(pat, name, 0, 0, -1, 0, false)
+}
+
+fn matches_any_glob(patterns: text[], name: text): bool {
+    for p in patterns {
+        if glob_match(p, name) { return true }
+    }
+    return false
+}

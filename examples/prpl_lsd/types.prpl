@@ -1,0 +1,312 @@
+// Strict PRPL Level 3 types and tagged enum unions for prpl-lsd (1:1 parity with blsd).
+use `std/bits`
+
+enum SortBy {
+    Name,
+    NameCase,
+    Size,
+    Time,
+    Version,
+    Extension,
+    ExtensionCase,
+    Git,
+    None,
+}
+
+enum GroupDirs {
+    None,
+    First,
+    Last,
+}
+
+enum ColorMode {
+    Auto,
+    Always,
+    Never,
+}
+
+enum IconMode {
+    Auto,
+    Always,
+    Never,
+}
+
+enum IconTheme {
+    Fancy,
+    Unicode,
+}
+
+enum LayoutMode {
+    Grid,
+    Oneline,
+    Tree,
+    Json,
+}
+
+enum IndicatorStyle {
+    None,
+    Slash,
+    FileType,
+    Classify,
+}
+
+enum SizeMode {
+    Default,
+    Short,
+    Iec,
+    Si,
+    Bytes,
+}
+
+enum PermMode {
+    Rwx,
+    Octal,
+    Attributes,
+    Disable,
+}
+
+enum EntryKind {
+    File,
+    Dir,
+    Symlink,
+    Pipe,
+    Socket,
+    CharDev,
+    BlockDev,
+    Special,
+}
+
+enum BlockKind {
+    Permission,
+    User,
+    Group,
+    Context,
+    Size,
+    AllocatedSize,
+    SizeValue,
+    Date,
+    Name,
+    Inode,
+    Links,
+    Git,
+}
+
+enum CliAction {
+    Run,
+    Help,
+    Version,
+    GenerateConfig,
+}
+
+type ThemeStyle = {
+    light: bool,
+    ls_colors: text,
+}
+
+type FileEntry = {
+    name: text,
+    path: text,
+    kind: EntryKind,
+    mode: int,
+    size: int,
+    links: int,
+    user: text,
+    group: text,
+    uid: int,
+    gid: int,
+    mtime_sec: int,
+    inode: int,
+    allocated: int,
+    target: text,
+    broken: bool,
+    links_dir: bool,
+    git_index: int,
+    git_worktree: int,
+    failed: bool,
+}
+
+type GitRule = {
+    base: text,
+    pattern: text,
+    negate: bool,
+    directory: bool,
+    anchored: bool,
+}
+
+type CliConfig = {
+    action: CliAction,
+    show_all: bool,
+    almost_all: bool,
+    dirs_only: bool,
+    long_fmt: bool,
+    numeric_ids: bool,
+    recursive: bool,
+    allocated: bool,
+    total_size: bool,
+    reverse: bool,
+    group_first_flag: bool,
+    inode: bool,
+    context: bool,
+    git: bool,
+    gitignore: bool,
+    no_xattr: bool,
+    header: bool,
+    literal: bool,
+    no_symlink: bool,
+    classic: bool,
+    json_out: bool,
+    ignore_config: bool,
+    human: bool,
+    deref_all: bool,
+    deref_args: bool,
+    layout_explicit: bool,
+    layout: LayoutMode,
+    sort_by: SortBy,
+    ftime: text,
+    group_dirs: GroupDirs,
+    color: ColorMode,
+    icon: IconMode,
+    icon_theme: IconTheme,
+    icon_sep: text,
+    hyperlink: ColorMode,
+    indicator: IndicatorStyle,
+    size_mode: SizeMode,
+    size_sep_en: bool,
+    perm_mode: PermMode,
+    date_mode: text,
+    arrow: text,
+    width: int,
+    depth: int,
+    max_shown: int,
+    truncate_owner: int,
+    truncate_marker: text,
+    config_file: text,
+    ignores: text[],
+    tree_filters: text[],
+    blocks: BlockKind[],
+    paths: text[],
+}
+
+type ParseResult = {
+    ok: bool,
+    err_msg: text,
+    config: CliConfig,
+}
+
+fn default_config(): CliConfig {
+    return {
+        action: CliAction.Run, show_all: false, almost_all: false, dirs_only: false,
+        long_fmt: false, numeric_ids: false, recursive: false, allocated: false,
+        total_size: false, reverse: false, group_first_flag: false, inode: false,
+        context: false, git: false, gitignore: false, no_xattr: false,
+        header: false, literal: false, no_symlink: false, classic: false,
+        json_out: false, ignore_config: false, human: false, deref_all: false,
+        deref_args: false, layout_explicit: false, layout: LayoutMode.Grid,
+        sort_by: SortBy.Name, ftime: `mtime`, group_dirs: GroupDirs.None,
+        color: ColorMode.Auto, icon: IconMode.Auto, icon_theme: IconTheme.Fancy,
+        icon_sep: ` `, hyperlink: ColorMode.Never, indicator: IndicatorStyle.None,
+        size_mode: SizeMode.Default, size_sep_en: false, perm_mode: PermMode.Rwx,
+        date_mode: `date`, arrow: `⇒`, width: 0, depth: 1000000,
+        max_shown: 1000000, truncate_owner: 1000000, truncate_marker: ``,
+        config_file: ``, ignores: [], tree_filters: [], blocks: [], paths: [],
+    }
+}
+
+fn default_theme(ls_colors: text): ThemeStyle {
+    return { light: false, ls_colors: ls_colors }
+}
+
+fn entry_kind_label(k: EntryKind): text {
+    if k is EntryKind.Dir { return `directory` }
+    if k is EntryKind.File { return `file` }
+    if k is EntryKind.Symlink { return `symlink` }
+    if k is EntryKind.Pipe { return `pipe` }
+    if k is EntryKind.Socket { return `socket` }
+    if k is EntryKind.CharDev { return `char-device` }
+    if k is EntryKind.BlockDev { return `block-device` }
+    return `special`
+}
+
+fn entry_kind_char(k: EntryKind): text {
+    if k is EntryKind.Dir { return `d` }
+    if k is EntryKind.File { return `.` }
+    if k is EntryKind.Symlink { return `l` }
+    if k is EntryKind.Pipe { return `|` }
+    if k is EntryKind.Socket { return `s` }
+    if k is EntryKind.CharDev { return `c` }
+    if k is EntryKind.BlockDev { return `b` }
+    return `?`
+}
+
+fn is_dir_entry(e: FileEntry): bool {
+    return e.kind is EntryKind.Dir
+}
+
+fn is_dir_or_link_dir(e: FileEntry): bool {
+    return (e.kind is EntryKind.Dir) || e.links_dir
+}
+
+fn is_exec_file(e: FileEntry): bool {
+    if !(e.kind is EntryKind.File) {
+        return false
+    }
+    return bits.and(e.mode, 73) != 0
+}
+
+fn block_label_a(b: BlockKind): text {
+    if b is BlockKind.Permission { return `Permissions` }
+    if b is BlockKind.User { return `User` }
+    if b is BlockKind.Group { return `Group` }
+    if b is BlockKind.Context { return `Context` }
+    if b is BlockKind.Size { return `Size` }
+    if b is BlockKind.AllocatedSize { return `Allocated Size` }
+    return ``
+}
+
+fn block_label(b: BlockKind): text {
+    let a = block_label_a(b)
+    if a != `` { return a }
+    if b is BlockKind.SizeValue { return `Size` }
+    if b is BlockKind.Date { return `Date Modified` }
+    if b is BlockKind.Inode { return `INode` }
+    if b is BlockKind.Links { return `Links` }
+    if b is BlockKind.Git { return `Git` }
+    return `Name`
+}
+
+fn is_right_aligned_block(b: BlockKind): bool {
+    if b is BlockKind.Links { return true }
+    if b is BlockKind.Inode { return true }
+    if b is BlockKind.Size { return true }
+    if b is BlockKind.AllocatedSize { return true }
+    return b is BlockKind.SizeValue
+}
+
+fn block_id(b: BlockKind): int {
+    if b is BlockKind.Permission { return 1 }
+    if b is BlockKind.User { return 2 }
+    if b is BlockKind.Group { return 3 }
+    if b is BlockKind.Context { return 4 }
+    if b is BlockKind.Size { return 5 }
+    if b is BlockKind.AllocatedSize { return 6 }
+    return block_id_b(b)
+}
+
+fn block_id_b(b: BlockKind): int {
+    if b is BlockKind.SizeValue { return 7 }
+    if b is BlockKind.Date { return 8 }
+    if b is BlockKind.Name { return 9 }
+    if b is BlockKind.Inode { return 10 }
+    if b is BlockKind.Links { return 11 }
+    return 12
+}
+
+fn has_block(blocks: BlockKind[], target: BlockKind): bool {
+    let tid = block_id(target)
+    for b in blocks {
+        if block_id(b) == tid {
+            return true
+        }
+    }
+    return false
+}

@@ -1,0 +1,603 @@
+// Complete 1:1 blsd CLI flag parser and option resolver in strict PRPL Level 3.
+use `std/text`
+
+fn help_lines_flags(): text[] {
+    return [
+        `prpl-lsd 1.0.0 — list directory contents (1:1 blsd parity port in PRPL Level 3)`,
+        `Usage: prpl-lsd [options] [--] [files...]`,
+        `  -a, --all                        -A, --almost-all`,
+        `  -d, --directory-only             -l, --long`,
+        `  -n, --numeric-uid-gid            -1, --oneline`,
+        `      --grid                       -R, --recursive`,
+        `      --tree                       -F, --classify`,
+        `  -p, --slash                          --file-type`,
+        `  -h, --human-readable                 --si`,
+        `  -s, --allocated-size                 --total-size`,
+        `  -S, --sizesort                   -t, --timesort`,
+        `  -X, --extensionsort              -v, --versionsort`,
+        `  -G, --gitsort                        --namesort`,
+        `  -U, --no-sort                    -f  (all, no sort)`,
+        `  -r, --reverse                        --group-directories-first`,
+        `  -i, --inode                      -Z, --context`,
+        `  -L, --dereference                -H, --dereference-command-line`,
+        `  -g, --git                            --gitignore`,
+        `      --no-xattr                       --header`,
+        `  -N, --literal                        --no-symlink`,
+        `      --classic                        --json`,
+        `      --ignore-config                  --generate-config`,
+        `  -V, --version                        --help`,
+    ]
+}
+
+fn help_lines_opts(): text[] {
+    return [
+        `  -w, --width N                        --depth N`,
+        `      --max-shown N                    --truncate-owner-after N`,
+        `      --truncate-owner-marker TEXT     --icon-separator TEXT`,
+        `      --config-file TEXT`,
+        `      --indicator-style none|slash|file-type|classify`,
+        `      --size default|short|iec|si|bytes`,
+        `      --size-separator none|en`,
+        `      --sort name|Name|size|time|version|extension|Extension|git|git-status|none`,
+        `      --ftime mtime|btime|ctime|atime`,
+        `      --group-dirs none|first|last`,
+        `      --color auto|always|never`,
+        `      --icon auto|always|never`,
+        `      --icon-theme fancy|unicode`,
+        `      --hyperlink auto|always|never`,
+        `      --permission rwx|octal|attributes|disable`,
+        `      --date date|iso|locale|relative|+FORMAT`,
+        `  -I, --ignore-glob glob               --tree-filter glob`,
+        `      --blocks permission,user,group,context,size,allocated_size,size_value,date,name,inode,links,git`,
+    ]
+}
+
+fn help_text(): text {
+    return `{text.join(help_lines_flags(), `\n`)}\n{text.join(help_lines_opts(), `\n`)}`
+}
+
+fn default_config_yaml(): text {
+    let lines = [
+        `classic: false`,
+        `blocks: [permission, user, group, size, date, name]`,
+        `color:`,
+        `  when: auto`,
+        `  theme: default`,
+        `icons:`,
+        `  when: auto`,
+        `  theme: fancy`,
+        `  separator: " "`,
+        `layout: grid`,
+        `sorting:`,
+        `  column: name`,
+        `  reverse: false`,
+        `  dir-grouping: none`,
+        `size: default`,
+        `permission: rwx`,
+        `symlink-arrow: ⇒`,
+        `hyperlink: never`,
+    ]
+    return text.join(lines, `\n`)
+}
+
+fn parse_nonneg_rec(s: text, i: int, n: int, acc: int): int {
+    if i >= n { return acc }
+    let b = text.byte_at(s, i)
+    if b < 48 || b > 57 { return -1 }
+    return parse_nonneg_rec(s, i + 1, n, acc * 10 + (b - 48))
+}
+
+fn parse_nonneg_int(s: text): int {
+    let n = text.byte_len(s)
+    if n == 0 { return -1 }
+    return parse_nonneg_rec(s, 0, n, 0)
+}
+
+fn parse_block_kind_a(name: text): BlockKind? {
+    if name == `permission` { return BlockKind.Permission }
+    if name == `user` { return BlockKind.User }
+    if name == `group` { return BlockKind.Group }
+    if name == `context` { return BlockKind.Context }
+    if name == `size` { return BlockKind.Size }
+    if name == `allocated_size` { return BlockKind.AllocatedSize }
+    return null
+}
+
+fn parse_block_kind(name: text): BlockKind? {
+    let a = parse_block_kind_a(name)
+    if a != null { return a }
+    if name == `size_value` { return BlockKind.SizeValue }
+    if name == `date` { return BlockKind.Date }
+    if name == `name` { return BlockKind.Name }
+    if name == `inode` { return BlockKind.Inode }
+    if name == `links` { return BlockKind.Links }
+    if name == `git` { return BlockKind.Git }
+    return null
+}
+
+fn parse_sort_by_a(val: text): SortBy? {
+    if val == `name` { return SortBy.Name }
+    if val == `Name` { return SortBy.NameCase }
+    if val == `size` { return SortBy.Size }
+    if val == `time` { return SortBy.Time }
+    if val == `version` { return SortBy.Version }
+    return null
+}
+
+fn parse_sort_by(val: text): SortBy? {
+    let a = parse_sort_by_a(val)
+    if a != null { return a }
+    if val == `extension` { return SortBy.Extension }
+    if val == `Extension` { return SortBy.ExtensionCase }
+    if val == `git` || val == `git-status` { return SortBy.Git }
+    if val == `none` { return SortBy.None }
+    return null
+}
+
+fn parse_color_mode(val: text): ColorMode? {
+    if val == `auto` { return ColorMode.Auto }
+    if val == `always` { return ColorMode.Always }
+    if val == `never` { return ColorMode.Never }
+    return null
+}
+
+fn parse_icon_mode(val: text): IconMode? {
+    if val == `auto` { return IconMode.Auto }
+    if val == `always` { return IconMode.Always }
+    if val == `never` { return IconMode.Never }
+    return null
+}
+
+fn parse_size_mode(val: text): SizeMode? {
+    if val == `default` { return SizeMode.Default }
+    if val == `short` { return SizeMode.Short }
+    if val == `iec` { return SizeMode.Iec }
+    if val == `si` { return SizeMode.Si }
+    if val == `bytes` { return SizeMode.Bytes }
+    return null
+}
+
+fn parse_perm_mode(val: text): PermMode? {
+    if val == `rwx` { return PermMode.Rwx }
+    if val == `octal` { return PermMode.Octal }
+    if val == `attributes` { return PermMode.Attributes }
+    if val == `disable` { return PermMode.Disable }
+    return null
+}
+
+fn parse_indicator(val: text): IndicatorStyle? {
+    if val == `none` { return IndicatorStyle.None }
+    if val == `slash` { return IndicatorStyle.Slash }
+    if val == `file-type` { return IndicatorStyle.FileType }
+    if val == `classify` { return IndicatorStyle.Classify }
+    return null
+}
+
+fn parse_group_dirs(val: text): GroupDirs? {
+    if val == `none` { return GroupDirs.None }
+    if val == `first` { return GroupDirs.First }
+    if val == `last` { return GroupDirs.Last }
+    return null
+}
+
+fn ok_cfg(cfg: CliConfig): ParseResult {
+    return { ok: true, err_msg: ``, config: cfg }
+}
+
+fn err_cfg(cfg: CliConfig, msg: text): ParseResult {
+    return { ok: false, err_msg: msg, config: cfg }
+}
+
+fn apply_toggle_d1(cfg: CliConfig, k: text): ParseResult {
+    if k == `a` || k == `all` { return ok_cfg({ ...cfg, show_all: true, almost_all: false }) }
+    if k == `A` || k == `almost-all` { return ok_cfg({ ...cfg, show_all: false, almost_all: true }) }
+    if k == `d` || k == `directory-only` { return ok_cfg({ ...cfg, dirs_only: true }) }
+    if k == `l` || k == `long` { return ok_cfg({ ...cfg, long_fmt: true }) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_toggle_d2(cfg: CliConfig, k: text): ParseResult {
+    if k == `n` || k == `numeric-uid-gid` || k == `numeric` { return ok_cfg({ ...cfg, numeric_ids: true }) }
+    if k == `1` || k == `oneline` { return ok_cfg({ ...cfg, layout_explicit: true, layout: LayoutMode.Oneline }) }
+    if k == `grid` { return ok_cfg({ ...cfg, layout_explicit: true, layout: LayoutMode.Grid }) }
+    if k == `R` || k == `recursive` { return ok_cfg({ ...cfg, recursive: true }) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_toggle_d3(cfg: CliConfig, k: text): ParseResult {
+    if k == `tree` { return ok_cfg({ ...cfg, layout_explicit: true, layout: LayoutMode.Tree }) }
+    if k == `F` || k == `classify` { return ok_cfg({ ...cfg, indicator: IndicatorStyle.Classify }) }
+    if k == `p` || k == `slash` { return ok_cfg({ ...cfg, indicator: IndicatorStyle.Slash }) }
+    if k == `file-type` { return ok_cfg({ ...cfg, indicator: IndicatorStyle.FileType }) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_toggle_s1(cfg: CliConfig, k: text): ParseResult {
+    if k == `h` || k == `human-readable` { return ok_cfg({ ...cfg, size_mode: SizeMode.Default, human: true }) }
+    if k == `si` { return ok_cfg({ ...cfg, size_mode: SizeMode.Si }) }
+    if k == `s` || k == `allocated-size` { return ok_cfg({ ...cfg, allocated: true }) }
+    if k == `total-size` { return ok_cfg({ ...cfg, total_size: true }) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_toggle_s2(cfg: CliConfig, k: text): ParseResult {
+    if k == `S` || k == `sizesort` { return ok_cfg({ ...cfg, sort_by: SortBy.Size }) }
+    if k == `t` || k == `timesort` { return ok_cfg({ ...cfg, sort_by: SortBy.Time }) }
+    if k == `X` || k == `extensionsort` { return ok_cfg({ ...cfg, sort_by: SortBy.ExtensionCase }) }
+    if k == `v` || k == `versionsort` { return ok_cfg({ ...cfg, sort_by: SortBy.Version }) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_toggle_s3(cfg: CliConfig, k: text): ParseResult {
+    if k == `G` || k == `gitsort` { return ok_cfg({ ...cfg, sort_by: SortBy.Git }) }
+    if k == `namesort` { return ok_cfg({ ...cfg, sort_by: SortBy.Name }) }
+    if k == `U` || k == `no-sort` { return ok_cfg({ ...cfg, sort_by: SortBy.None }) }
+    if k == `f` { return ok_cfg({ ...cfg, sort_by: SortBy.None, show_all: true, almost_all: false }) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_toggle_m1(cfg: CliConfig, k: text): ParseResult {
+    if k == `r` || k == `reverse` { return ok_cfg({ ...cfg, reverse: true }) }
+    if k == `group-directories-first` { return ok_cfg({ ...cfg, group_first_flag: true }) }
+    if k == `i` || k == `inode` { return ok_cfg({ ...cfg, inode: true }) }
+    if k == `Z` || k == `context` { return ok_cfg({ ...cfg, context: true }) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_toggle_m2(cfg: CliConfig, k: text): ParseResult {
+    if k == `L` || k == `dereference` { return ok_cfg({ ...cfg, deref_all: true }) }
+    if k == `H` || k == `dereference-command-line` { return ok_cfg({ ...cfg, deref_args: true }) }
+    if k == `g` || k == `git` { return ok_cfg({ ...cfg, git: true }) }
+    if k == `gitignore` { return ok_cfg({ ...cfg, gitignore: true }) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_toggle_m3(cfg: CliConfig, k: text): ParseResult {
+    if k == `no-xattr` { return ok_cfg({ ...cfg, no_xattr: true }) }
+    if k == `header` { return ok_cfg({ ...cfg, header: true }) }
+    if k == `N` || k == `literal` { return ok_cfg({ ...cfg, literal: true }) }
+    if k == `no-symlink` { return ok_cfg({ ...cfg, no_symlink: true }) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_toggle_m4(cfg: CliConfig, k: text): ParseResult {
+    if k == `classic` { return ok_cfg({ ...cfg, classic: true }) }
+    if k == `json` { return ok_cfg({ ...cfg, json_out: true }) }
+    if k == `ignore-config` { return ok_cfg({ ...cfg, ignore_config: true }) }
+    if k == `generate-config` { return ok_cfg({ ...cfg, action: CliAction.GenerateConfig }) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_toggle_m5(cfg: CliConfig, k: text): ParseResult {
+    if k == `V` || k == `version` { return ok_cfg({ ...cfg, action: CliAction.Version }) }
+    if k == `help` { return ok_cfg({ ...cfg, action: CliAction.Help }) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_toggle_a(cfg: CliConfig, k: text): ParseResult {
+    let r1 = apply_toggle_d1(cfg, k)
+    if r1.ok { return r1 }
+    let r2 = apply_toggle_d2(cfg, k)
+    if r2.ok { return r2 }
+    let r3 = apply_toggle_d3(cfg, k)
+    if r3.ok { return r3 }
+    let r4 = apply_toggle_s1(cfg, k)
+    if r4.ok { return r4 }
+    return apply_toggle_s2(cfg, k)
+}
+
+fn apply_toggle_b(cfg: CliConfig, k: text): ParseResult {
+    let r1 = apply_toggle_s3(cfg, k)
+    if r1.ok { return r1 }
+    let r2 = apply_toggle_m1(cfg, k)
+    if r2.ok { return r2 }
+    let r3 = apply_toggle_m2(cfg, k)
+    if r3.ok { return r3 }
+    let r4 = apply_toggle_m3(cfg, k)
+    if r4.ok { return r4 }
+    let r5 = apply_toggle_m4(cfg, k)
+    if r5.ok { return r5 }
+    return apply_toggle_m5(cfg, k)
+}
+
+fn apply_toggle(cfg: CliConfig, k: text): ParseResult {
+    let a = apply_toggle_a(cfg, k)
+    if a.ok { return a }
+    return apply_toggle_b(cfg, k)
+}
+
+fn apply_value_num(cfg: CliConfig, key: text, val: text): ParseResult {
+    let is_num = key == `width` || key == `depth` || key == `max-shown` || key == `truncate-owner-after`
+    if !is_num { return err_cfg(cfg, ``) }
+    let n = parse_nonneg_int(val)
+    if n < 0 { return err_cfg(cfg, `invalid numeric value for --{key}: {val}`) }
+    if key == `width` { return ok_cfg({ ...cfg, width: n }) }
+    if key == `depth` { return ok_cfg({ ...cfg, depth: n }) }
+    if key == `max-shown` { return ok_cfg({ ...cfg, max_shown: n }) }
+    return ok_cfg({ ...cfg, truncate_owner: n })
+}
+
+fn apply_value_modes_a(cfg: CliConfig, key: text, val: text): ParseResult {
+    if key == `indicator-style` {
+        let m = parse_indicator(val)
+        return m != null? ok_cfg({ ...cfg, indicator: m }): err_cfg(cfg, `invalid indicator-style: {val}`)
+    }
+    if key == `size` {
+        let m = parse_size_mode(val)
+        return m != null? ok_cfg({ ...cfg, size_mode: m, human: false }): err_cfg(cfg, `invalid size: {val}`)
+    }
+    if key == `size-separator` {
+        if val != `none` && val != `en` { return err_cfg(cfg, `invalid size-separator: {val}`) }
+        return ok_cfg({ ...cfg, size_sep_en: val == `en` })
+    }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_value_modes_b(cfg: CliConfig, key: text, val: text): ParseResult {
+    if key == `sort` {
+        let s = parse_sort_by(val)
+        return s != null? ok_cfg({ ...cfg, sort_by: s }): err_cfg(cfg, `invalid sort: {val}`)
+    }
+    if key == `ftime` {
+        let valid = val == `mtime` || val == `btime` || val == `ctime` || val == `atime`
+        return valid? ok_cfg({ ...cfg, ftime: val }): err_cfg(cfg, `invalid ftime: {val}`)
+    }
+    if key == `group-dirs` {
+        let g = parse_group_dirs(val)
+        return g != null? ok_cfg({ ...cfg, group_dirs: g }): err_cfg(cfg, `invalid group-dirs: {val}`)
+    }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_value_style_a(cfg: CliConfig, key: text, val: text): ParseResult {
+    if key == `color` {
+        let c = parse_color_mode(val)
+        return c != null? ok_cfg({ ...cfg, color: c }): err_cfg(cfg, `invalid color: {val}`)
+    }
+    if key == `icon` {
+        let ic = parse_icon_mode(val)
+        return ic != null? ok_cfg({ ...cfg, icon: ic }): err_cfg(cfg, `invalid icon: {val}`)
+    }
+    if key == `icon-theme` {
+        if val == `fancy` { return ok_cfg({ ...cfg, icon_theme: IconTheme.Fancy }) }
+        if val == `unicode` { return ok_cfg({ ...cfg, icon_theme: IconTheme.Unicode }) }
+        return err_cfg(cfg, `invalid icon-theme: {val}`)
+    }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_value_style_b(cfg: CliConfig, key: text, val: text): ParseResult {
+    if key == `hyperlink` {
+        let hl = parse_color_mode(val)
+        return hl != null? ok_cfg({ ...cfg, hyperlink: hl }): err_cfg(cfg, `invalid hyperlink: {val}`)
+    }
+    if key == `permission` {
+        let pm = parse_perm_mode(val)
+        return pm != null? ok_cfg({ ...cfg, perm_mode: pm }): err_cfg(cfg, `invalid permission: {val}`)
+    }
+    if key == `date` {
+        let ok = val == `date` || val == `iso` || val == `locale` || val == `relative` || text.starts_with(val, `+`)
+        return ok? ok_cfg({ ...cfg, date_mode: val }): err_cfg(cfg, `invalid date: {val}`)
+    }
+    return err_cfg(cfg, ``)
+}
+
+fn parse_blocks_rec(parts: text[], idx: int, acc: BlockKind[], cfg: CliConfig): ParseResult {
+    if idx >= parts.len { return ok_cfg({ ...cfg, blocks: acc }) }
+    let bk = parse_block_kind(parts[idx])
+    if bk == null { return err_cfg(cfg, `invalid block: {parts[idx]}`) }
+    return parse_blocks_rec(parts, idx + 1, acc.push(bk), cfg)
+}
+
+fn apply_blocks_opt(cfg: CliConfig, val: text): ParseResult {
+    return parse_blocks_rec(text.split(val, `,`), 0, cfg.blocks, cfg)
+}
+
+fn apply_value_text(cfg: CliConfig, key: text, val: text): ParseResult {
+    if key == `truncate-owner-marker` { return ok_cfg({ ...cfg, truncate_marker: val }) }
+    if key == `icon-separator` { return ok_cfg({ ...cfg, icon_sep: val }) }
+    if key == `config-file` {
+        return val != ``? ok_cfg({ ...cfg, config_file: val }): err_cfg(cfg, `empty config-file`)
+    }
+    if key == `ignore-glob` { return ok_cfg({ ...cfg, ignores: cfg.ignores.push(val) }) }
+    if key == `tree-filter` { return ok_cfg({ ...cfg, tree_filters: cfg.tree_filters.push(val) }) }
+    if key == `blocks` { return apply_blocks_opt(cfg, val) }
+    return err_cfg(cfg, ``)
+}
+
+fn apply_value_part_a(cfg: CliConfig, key: text, val: text): ParseResult {
+    let r1 = apply_value_num(cfg, key, val)
+    if r1.ok || r1.err_msg != `` { return r1 }
+    let r2 = apply_value_text(cfg, key, val)
+    if r2.ok || r2.err_msg != `` { return r2 }
+    return apply_value_modes_a(cfg, key, val)
+}
+
+fn apply_value_part_b(cfg: CliConfig, key: text, val: text): ParseResult {
+    let r4 = apply_value_modes_b(cfg, key, val)
+    if r4.ok || r4.err_msg != `` { return r4 }
+    let r5 = apply_value_style_a(cfg, key, val)
+    if r5.ok || r5.err_msg != `` { return r5 }
+    return apply_value_style_b(cfg, key, val)
+}
+
+fn apply_value_option(cfg: CliConfig, key: text, val: text): ParseResult {
+    let a = apply_value_part_a(cfg, key, val)
+    if a.ok || a.err_msg != `` { return a }
+    let b = apply_value_part_b(cfg, key, val)
+    if b.ok || b.err_msg != `` { return b }
+    return err_cfg(cfg, `unknown option: --{key}`)
+}
+
+fn is_value_option_key(key: text): bool {
+    let known = [
+        `width`, `depth`, `max-shown`, `truncate-owner-after`,
+        `truncate-owner-marker`, `icon-separator`, `config-file`,
+        `indicator-style`, `size`, `size-separator`, `sort`,
+        `ftime`, `group-dirs`, `color`, `icon`, `icon-theme`,
+        `hyperlink`, `permission`, `date`, `ignore-glob`,
+        `tree-filter`, `blocks`,
+    ]
+    for k in known {
+        if k == key { return true }
+    }
+    return false
+}
+
+fn split_long_opt(raw: text): text[] {
+    let n = text.byte_len(raw)
+    for i in 2..n {
+        if text.byte_at(raw, i) == 61 {
+            return [text.slice(raw, 2, i), text.slice(raw, i + 1, n)]
+        }
+    }
+    return [text.slice(raw, 2, n)]
+}
+
+fn parse_short_rec(cfg: CliConfig, arg: text, p: int, n: int, next_arg: text, has_next: bool): { ok: bool, err_msg: text, config: CliConfig, consumed_next: bool } {
+    if p >= n { return { ok: true, err_msg: ``, config: cfg, consumed_next: false } }
+    let ch = text.slice(arg, p, p + 1)
+    let tr = apply_toggle(cfg, ch)
+    if tr.ok { return parse_short_rec(tr.config, arg, p + 1, n, next_arg, has_next) }
+    if ch == `w` || ch == `I` {
+        let key = ch == `w`? `width`: `ignore-glob`
+        if p + 1 < n {
+            let vr = apply_value_option(cfg, key, text.slice(arg, p + 1, n))
+            return { ok: vr.ok, err_msg: vr.err_msg, config: vr.config, consumed_next: false }
+        }
+        if !has_next { return { ok: false, err_msg: `missing value for -{ch}`, config: cfg, consumed_next: false } }
+        let vr = apply_value_option(cfg, key, next_arg)
+        return { ok: vr.ok, err_msg: vr.err_msg, config: vr.config, consumed_next: true }
+    }
+    return { ok: false, err_msg: `invalid option: -{ch}`, config: cfg, consumed_next: false }
+}
+
+fn parse_long_arg(cfg: CliConfig, arg: text, next_arg: text, has_next: bool): { ok: bool, err_msg: text, config: CliConfig, consumed_next: bool } {
+    let parts = split_long_opt(arg)
+    let key = parts[0]
+    if parts.len == 2 {
+        let vr = apply_value_option(cfg, key, parts[1])
+        let msg = vr.err_msg != ``? vr.err_msg: `invalid option: {arg}`
+        return { ok: vr.ok, err_msg: vr.ok? ``: msg, config: vr.config, consumed_next: false }
+    }
+    let tr = apply_toggle(cfg, key)
+    if tr.ok { return { ok: true, err_msg: ``, config: tr.config, consumed_next: false } }
+    if !is_value_option_key(key) || !has_next {
+        return { ok: false, err_msg: `invalid option or missing value: {arg}`, config: cfg, consumed_next: false }
+    }
+    let vr = apply_value_option(cfg, key, next_arg)
+    return { ok: vr.ok, err_msg: vr.err_msg, config: vr.config, consumed_next: true }
+}
+
+fn parse_cli_rec(args: text[], i: int, positional: bool, cfg: CliConfig): ParseResult {
+    if i >= args.len { return ok_cfg(cfg) }
+    let arg = args[i]
+    if positional || arg == `-` || !text.starts_with(arg, `-`) {
+        return parse_cli_rec(args, i + 1, positional, { ...cfg, paths: cfg.paths.push(arg) })
+    }
+    if arg == `--` { return parse_cli_rec(args, i + 1, true, cfg) }
+    let has_next = (i + 1) < args.len
+    let next_arg = has_next? args[i + 1]: ``
+    let step = text.starts_with(arg, `--`)? parse_long_arg(cfg, arg, next_arg, has_next): parse_short_rec(cfg, arg, 1, text.byte_len(arg), next_arg, has_next)
+    if !step.ok { return err_cfg(cfg, step.err_msg) }
+    return parse_cli_rec(args, step.consumed_next? i + 2: i + 1, false, step.config)
+}
+
+fn parse_cli(args: text[]): ParseResult {
+    return parse_cli_rec(args, 0, false, default_config())
+}
+
+fn default_blocks_for(cfg: CliConfig): BlockKind[] {
+    if cfg.blocks.len > 0 { return cfg.blocks }
+    if cfg.long_fmt {
+        return [BlockKind.Permission, BlockKind.User, BlockKind.Group, BlockKind.Size, BlockKind.Date, BlockKind.Name]
+    }
+    return [BlockKind.Name]
+}
+
+fn prepend_extra_blocks(cfg: CliConfig, base: BlockKind[]): BlockKind[] {
+    let f1: BlockKind[] = (cfg.inode && !has_block(base, BlockKind.Inode))?[BlockKind.Inode]: []
+    return (cfg.allocated && !has_block(base, BlockKind.AllocatedSize))? f1.push(BlockKind.AllocatedSize): f1
+}
+
+fn fold_block_item(acc: BlockKind[], b: BlockKind, insert_git: bool, want_ctx: bool, perm_disabled: bool): BlockKind[] {
+    let a1 = ((b is BlockKind.Name) && insert_git)? acc.push(BlockKind.Git): acc
+    let a2 = (!(b is BlockKind.Permission) || !perm_disabled)? a1.push(b): a1
+    return (want_ctx && (b is BlockKind.Group))? a2.push(BlockKind.Context): a2
+}
+
+fn build_blocks_rec(base: BlockKind[], idx: int, acc: BlockKind[], cfg: CliConfig): BlockKind[] {
+    if idx >= base.len { return acc }
+    let insert_git = cfg.git && cfg.long_fmt && !has_block(base, BlockKind.Git)
+    let want_ctx = cfg.context && !has_block(base, BlockKind.Context)
+    let next = fold_block_item(acc, base[idx], insert_git, want_ctx, cfg.perm_mode is PermMode.Disable)
+    return build_blocks_rec(base, idx + 1, next, cfg)
+}
+
+fn build_resolved_blocks(cfg: CliConfig): BlockKind[] {
+    let base = default_blocks_for(cfg)
+    let fields = build_blocks_rec(base, 0, prepend_extra_blocks(cfg, base), cfg)
+    let insert_git = cfg.git && cfg.long_fmt && !has_block(base, BlockKind.Git)
+    return (insert_git && !has_block(fields, BlockKind.Git))? fields.push(BlockKind.Git): fields
+}
+
+fn apply_classic_preset(c: CliConfig): CliConfig {
+    if !c.classic { return c }
+    return {
+        ...c, color: ColorMode.Never, icon: IconMode.Never, hyperlink: ColorMode.Never,
+        group_dirs: GroupDirs.None, size_mode: SizeMode.Bytes, date_mode: `date`,
+        perm_mode: PermMode.Rwx, arrow: `->`,
+    }
+}
+
+fn resolve_layout_mode(c: CliConfig, is_tty: bool, term_cols: int): LayoutMode {
+    if c.layout_explicit { return c.layout }
+    let force_one = c.long_fmt || c.inode || c.context || c.blocks.len > 1 || c.allocated
+    if force_one || (c.width == 0 && (!is_tty || term_cols == 0)) { return LayoutMode.Oneline }
+    return LayoutMode.Grid
+}
+
+fn resolve_color_on(c: CliConfig, is_tty: bool, no_color_env: bool): bool {
+    if c.json_out || no_color_env { return false }
+    return (c.color is ColorMode.Always) || (is_tty && (c.color is ColorMode.Auto))
+}
+
+fn resolve_icon_on(c: CliConfig, is_tty: bool): bool {
+    if c.json_out { return false }
+    return (c.icon is IconMode.Always) || (is_tty && (c.icon is IconMode.Auto))
+}
+
+fn resolve_link_on(c: CliConfig, is_tty: bool): bool {
+    if c.json_out { return false }
+    return (c.hyperlink is ColorMode.Always) || (is_tty && (c.hyperlink is ColorMode.Auto))
+}
+
+fn resolve_width_cols(c: CliConfig, term_cols: int): int {
+    if c.width > 0 { return c.width }
+    return term_cols > 0? term_cols: 80
+}
+
+fn normalize_cli_flags(cfg: CliConfig, is_tty: bool): CliConfig {
+    let c0 = cfg.paths.len == 0? { ...cfg, paths: [`.`] }: cfg
+    let c1 = c0.numeric_ids? { ...c0, long_fmt: true }: c0
+    let c2 = c1.group_first_flag? { ...c1, group_dirs: GroupDirs.First }: c1
+    let c3 = apply_classic_preset(c2)
+    let c4 = c3.json_out? { ...c3, layout_explicit: true, layout: LayoutMode.Json }: c3
+    return !is_tty? { ...c4, literal: true }: c4
+}
+
+fn resolve_config(cfg: CliConfig, is_tty: bool, term_cols: int, no_color_env: bool): ParseResult {
+    let c = normalize_cli_flags(cfg, is_tty)
+    if c.recursive && (c.dirs_only || (c.layout is LayoutMode.Tree)) {
+        return err_cfg(c, `prpl-lsd: -R conflicts with -d and --tree`)
+    }
+    return ok_cfg({
+            ...c,
+            layout: resolve_layout_mode(c, is_tty, term_cols),
+            width: resolve_width_cols(c, term_cols),
+            blocks: build_resolved_blocks(c),
+            color: resolve_color_on(c, is_tty, no_color_env)? ColorMode.Always: ColorMode.Never,
+            icon: resolve_icon_on(c, is_tty)? IconMode.Always: IconMode.Never,
+            hyperlink: resolve_link_on(c, is_tty)? ColorMode.Always: ColorMode.Never,
+        })
+}
