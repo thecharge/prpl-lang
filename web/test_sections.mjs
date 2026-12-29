@@ -96,14 +96,14 @@ async function journey(width) {
   await page.locator(".breadcrumbs").getByRole("link",{name:"Lab"}).click();
   await page.waitForURL("**/examples/README.html#lab");
 
-  const chapter = "/language/05-schemas-and-validation.html#verified-schema-and-recovery-example";
+  const chapter = "/language/05-schemas-and-validation.html#exercise";
   await page.goto(baseUrl + chapter);
   assert.ok(await page.locator(".breadcrumbs").isVisible());
   await page.locator("main .code-bar a").first().click();
   await page.locator("#output").filter({hasText:"adults=2 err=id must be between 1 and 9999 recovered=1"}).waitFor();
   await page.locator("#lesson-return").click();
   await page.waitForURL(baseUrl + chapter);
-  const title = page.locator("#verified-schema-and-recovery-example");
+  const title = page.locator("#exercise");
   await title.waitFor();
   assert.ok(await title.evaluate(h => h.getBoundingClientRect().top < innerHeight));
   await page.close();

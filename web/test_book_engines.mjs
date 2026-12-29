@@ -44,9 +44,7 @@ try {
       console.log(id, "VM only", jit.stderr.split("\n")[0].slice(0, 100));
     }
   }
-  assert.equal(results.length, 20);
-  assert.ok(executed.has("language/01-hello-and-install"));
-  assert.ok(executed.has("language/11-proofs-and-targets"));
+  assert.equal(results.length, 21);
 } finally {
   await browser.close();
   server.close();

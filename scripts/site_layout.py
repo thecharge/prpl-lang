@@ -74,6 +74,11 @@ def build_nav_model():
         ("Conformance Cases", "guides/conformance-cases.html"),
     ]
 
+    std_items: list[tuple[str, str]] = []
+    if (ROOT / "docs/std/index.md").is_file() and public_file(ROOT / "docs/std/index.md"):
+        std_items.append(("Standard Library Index", "std/index.html"))
+        std_items.extend(pages("std", {"index"}))
+
     int_items: list[tuple[str, str]] = [("Internals Index", "internals/index.html")]
     int_items.extend(pages("internals", {"index"}))
     for folder in ("dev", "guidelines"):
@@ -82,7 +87,7 @@ def build_nav_model():
     groups = [
         ("Start", [("Install and run", "README.html"), ("Home", "index.html")]),
         ("Learn", lang_items),
-        ("Reference", reference + int_items),
+        ("Reference", reference + std_items + int_items),
         ("Guides", guide_items),
         ("Examples", example_items + LAB),
         ("Performance", [("Workloads and results", "benchmarks.html")]),

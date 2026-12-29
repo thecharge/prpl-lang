@@ -40,9 +40,9 @@ test `Explicit Errors, Enums, and Enum-Keyed Maps` {
     let good_cfg = parse_timeout_ms(2500)
     let bad_cfg = parse_timeout_ms(0)
     let mut timeout = 1000
-    if good_cfg is ParseOutcome.Ready(v) { timeout = v }
+    if good_cfg is ParseOutcome.Ready(v) { timeout = v } else if good_cfg is ParseOutcome.Missing(m) { timeout = 0 }
     let mut reason_text = ``
-    if bad_cfg is ParseOutcome.Missing(reason) { reason_text = reason }
+    if bad_cfg is ParseOutcome.Missing(reason) { reason_text = reason } else if bad_cfg is ParseOutcome.Ready(v) { reason_text = `` }
     let delta = safe_delta(50, 8)
     let fallback = safe_delta(50, 0)
     let perms = map.new() |> map.set(role_key(Role.Admin), `read-write`) |> map.set(role_key(Role.Viewer), `read-only`)
@@ -61,4 +61,4 @@ Output:
 timeout=2500 admin=read-write editor=none
 ```
 
-Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`efed82b71cfd`).
+Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`82960f724be0`).
