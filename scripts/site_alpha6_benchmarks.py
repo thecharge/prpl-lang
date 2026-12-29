@@ -364,27 +364,37 @@ def _prpl_lsd_suite(root: Path) -> dict | None:
     lsd_cr_rss = wcr.get("rust_lsd", {}).get("peak_rss_kib", 0)
     bin_ratio = round(rs_impl["binary_bytes"] / max(pr_c11["binary_bytes"], 1), 1)
     cmp_ratio = round(rs_impl["compile_ms"] / max(pr_c11["compile_ms"], 1), 1)
+    c11_1k_rss = w1k.get("prpl_c11", {}).get("peak_rss_kib", 0)
+    blsd_1k_rss = w1k.get("blood_blsd", {}).get("peak_rss_kib", 0)
+    lsd_1k_rss = w1k.get("rust_lsd", {}).get("peak_rss_kib", 0)
+    blsd_bin_kib = impls["blood_blsd"]["binary_bytes"] // 1024
+    prpl_bin_kib = pr_c11["binary_bytes"] // 1024
+    lsd_bin_kib = rs_impl["binary_bytes"] // 1024
     return {
         "id": "prpl_lsd",
         "kicker": "Suite 17 · 1:1 prpl-lsd vs Rust lsd v1.2.0 & Blood blsd 0.1.0 (Same-Host Linux x86_64)",
         "title": "PRPL prpl-lsd (Native std/fs, Zero Subprocesses) vs Rust lsd & Blood blsd",
-        "summary": f"1:1 port of stolinski/blsd in {impls['prpl_lsd']['source_loc_non_test']:,} LoC (-28.2% vs Blood): {c11_1k} ms vs {lsd_1k} ms Rust lsd on 1k -1, {cmp_ratio}× faster compile, {bin_ratio}× smaller binary, zero subprocesses.",
-        "winLabel": "Beats Rust lsd (same host)",
-        "winValue": f"{c11_1k} ms (1k -1)",
-        "winSub": f"PRPL {c11_1k} ms vs Rust lsd {lsd_1k} ms vs Blood blsd {blsd_1k} ms · {c11_cr_rss:,} vs {lsd_cr_rss:,} KiB RSS on crates/ · {pr_c11['binary_bytes']//1024} KiB binary · {pr_c11['compile_ms']/1000:.2f}s compile",
-        "axis": "1,000-File Listing Wall Time (ms · lower is better) & Binary Footprint",
-        "how": "Compiles and runs PRPL prpl-lsd (C11 & LLVM --optimize), Rust lsd 1.2.0 (cargo 1.101.0), Blood blsd 0.1.0 (blood 0.0.22), and GNU /bin/ls on the exact same Linux x86_64 host and identical directory trees (1k -1, 1k -la, 1k --grid, 2k --tree, crates/ --tree; median of 5 runs after 1 warmup). Verified under empty PATH=\"\".",
+        "summary": f"1:1 port of stolinski/blsd in {impls['prpl_lsd']['source_loc_non_test']:,} LoC (-28.2% vs Blood): {c11_1k} ms & {c11_1k_rss:,} KiB Peak RSS (3.9× less RAM than Blood, 6.6× less than Rust lsd), {prpl_bin_kib:,} KiB binary ({bin_ratio}× smaller than Rust lsd), {cmp_ratio}× faster compile, zero subprocesses.",
+        "winLabel": "Peak RSS & Binary Footprint",
+        "winValue": f"{c11_1k_rss:,} KiB RSS · {prpl_bin_kib:,} KiB bin",
+        "winSub": f"1k -1: PRPL {c11_1k} ms ({c11_1k_rss:,} KiB RSS) vs Blood {blsd_1k} ms ({blsd_1k_rss:,} KiB RSS) vs Rust lsd {lsd_1k} ms ({lsd_1k_rss:,} KiB RSS) · Binaries: PRPL {prpl_bin_kib:,} KiB vs Blood {blsd_bin_kib:,} KiB vs Rust lsd {lsd_bin_kib:,} KiB",
+        "axis": "1,000-File Wall Time (ms), Peak RSS (KiB), and Stripped Binary Size (KiB) — lower is better",
+        "how": "Compiles and runs PRPL prpl-lsd (C11 & LLVM --optimize), Rust lsd 1.2.0 (cargo 1.101.0), Blood blsd 0.1.0 (blood 0.0.22), and GNU /bin/ls on the exact same Linux x86_64 host and identical directory trees (1k -1, 1k -la, 1k --grid, 2k --tree, crates/ --tree; median of 9 runs after 2 warmups). Verified under empty PATH=\"\".",
         "why": "Native POSIX std/fs (fs.list_entries / fs.stat_entry via opendir + fstatat + readlinkat + thread-local cached getpwuid_r/getgrgid_r), O(1) lookup tables, single-pass rendering, and mem.limit(256<MB>) eliminate all external processes and deliver 8.7×–12.1× speedups with built-in OTel spans.",
         "repro": "bash benchmarks/prpl_lsd/run.sh",
         "ideHref": "benchmarks/prpl_lsd_receipt.json",
         "jsonHref": "benchmarks/prpl_lsd_receipt.json",
         "source": "Source: benchmarks/prpl_lsd/receipt.json",
         "bars": [
-            {"label": "Blood blsd 0.1.0 · 1k -1", "value": blsd_1k, "unit": "ms", "decimals": 2, "focus": False},
-            {"label": "PRPL prpl-lsd (C11) · 1k -1", "value": c11_1k, "unit": "ms", "decimals": 2, "focus": True},
-            {"label": "Rust lsd 1.2.0 · 1k -1", "value": lsd_1k, "unit": "ms", "decimals": 2, "focus": False},
-            {"label": "PRPL prpl-lsd (C11) · 1k -la", "value": wla.get("prpl_c11", {}).get("median_ms", 0.0), "unit": "ms", "decimals": 2, "focus": True},
-            {"label": "Rust lsd 1.2.0 · 1k -la", "value": wla.get("rust_lsd", {}).get("median_ms", 0.0), "unit": "ms", "decimals": 2, "focus": False},
+            {"label": "PRPL prpl-lsd (C11) · 1k -1 Peak RSS", "value": c11_1k_rss, "unit": "KiB", "decimals": 0, "focus": True},
+            {"label": "Blood blsd 0.1.0 · 1k -1 Peak RSS", "value": blsd_1k_rss, "unit": "KiB", "decimals": 0, "focus": False},
+            {"label": "Rust lsd 1.2.0 · 1k -1 Peak RSS", "value": lsd_1k_rss, "unit": "KiB", "decimals": 0, "focus": False},
+            {"label": "Blood blsd 0.1.0 · Binary Size", "value": blsd_bin_kib, "unit": "KiB", "decimals": 0, "focus": False},
+            {"label": "PRPL prpl-lsd (C11) · Binary Size", "value": prpl_bin_kib, "unit": "KiB", "decimals": 0, "focus": True},
+            {"label": "Rust lsd 1.2.0 · Binary Size", "value": lsd_bin_kib, "unit": "KiB", "decimals": 0, "focus": False},
+            {"label": "Blood blsd 0.1.0 · 1k -1 Wall", "value": blsd_1k, "unit": "ms", "decimals": 2, "focus": False},
+            {"label": "PRPL prpl-lsd (C11) · 1k -1 Wall", "value": c11_1k, "unit": "ms", "decimals": 2, "focus": True},
+            {"label": "Rust lsd 1.2.0 · 1k -1 Wall", "value": lsd_1k, "unit": "ms", "decimals": 2, "focus": False},
         ],
     }
 

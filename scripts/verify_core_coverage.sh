@@ -4,6 +4,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 mkdir -p target/delivery
+# Reclaim any orphaned coverage tmpfs dirs left behind by SIGKILLed prior runs.
+rm -rf "${TMPDIR:-$ROOT/target/delivery}"/coverage.* 2>/dev/null || true
 profiles="$(mktemp -d "${TMPDIR:-$ROOT/target/delivery}/coverage.XXXXXXXX")"
 cleanup() {
     local status=$?
@@ -13,7 +15,7 @@ cleanup() {
     rm -rf "$profiles"
     return "$status"
 }
-trap cleanup EXIT
+trap cleanup EXIT INT TERM
 export INSTA_PENDING_DIR="$ROOT/target/insta-pending"
 unset PRPL_BIN PRPL_COMPILER_SHA256
 # Reuse only the verified native archive. Keep every instrumented object private.
