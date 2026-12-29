@@ -121,10 +121,6 @@ def _sync_rules(ver: str) -> list[tuple[str, list[tuple[str, str]]]]:
             ".github/ISSUE_TEMPLATE/bug_report.yml",
             [(rf'"prpl {PRPL_VER_RE},', f'"prpl {ver},')],
         ),
-        (
-            ".github/workflows/release-matrix.yml",
-            [(rf"\(e\.g\. v{PRPL_VER_RE}\)", f"(e.g. {tag})")],
-        ),
     ]
 
 
