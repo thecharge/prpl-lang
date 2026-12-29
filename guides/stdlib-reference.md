@@ -1204,7 +1204,7 @@ This table lists registered members and backend target compatibility for every s
 | `std/array` | | | | | | | | `ones`, `full`, `zeros_like`, `zeros`, `arange`, `linspace`, `meshgrid`, `diag`, `eye`, `default_rng`, `words`, `uniform` |
 | `std/array` | | | | | | | | `normal`, `array`, `asarray`, `view`, `transpose`, `reverse`, `reshape`, `ravel`, `slice`, `take`, `mask`, `broadcast_to` |
 | `std/array` | | | | | | | | `values`, `assign` |
-| `std/math` | None | Yes | Yes | Yes | Yes | - | - | `abs`, `abs_f32`, `copysign`, `copysign_f32`, `floor`, `floor_f32`, `ceil`, `ceil_f32`, `trunc`, `trunc_f32`, `round_even`, `round_even_f32` |
+| `std/math` | None | Yes | Yes | Yes | Yes | - | Yes | `abs`, `abs_f32`, `copysign`, `copysign_f32`, `floor`, `floor_f32`, `ceil`, `ceil_f32`, `trunc`, `trunc_f32`, `round_even`, `round_even_f32` |
 | `std/math` | | | | | | | | `sqrt`, `sqrt_f32`, `cbrt`, `cbrt_f32`, `hypot`, `hypot_f32`, `fma`, `fma_f32`, `pow`, `pow_f32`, `exp`, `exp_f32` |
 | `std/math` | | | | | | | | `expm1`, `expm1_f32`, `exp2`, `exp2_f32`, `log`, `log_f32`, `log1p`, `log1p_f32`, `log2`, `log2_f32`, `log10`, `log10_f32` |
 | `std/math` | | | | | | | | `sin`, `sin_f32`, `cos`, `cos_f32`, `tan`, `tan_f32`, `asin`, `asin_f32`, `acos`, `acos_f32`, `atan`, `atan_f32` |
@@ -1246,28 +1246,30 @@ This table lists registered members and backend target compatibility for every s
 | `std/queue` | None | Yes | Yes | Yes | Yes | - | Yes | `ring`, `push`, `pop`, `items`, `len`, `Ring` |
 | `std/meta` | None | Yes | Yes | Yes | Yes | - | Yes | `version`, `author`, `about`, `license`, `git_rev`, `lock_sha256` |
 | `std/once` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `is_set`, `set`, `get`, `get_or` |
-| `std/cert` | None | Yes | Yes | Yes | Yes | - | - | `parse_pem`, `inspect_pem`, `fingerprint_sha256`, `is_valid_at`, `verify_hostname`, `verify_chain`, `generate_self_signed`, `create_csr`, `sign_csr` |
-| `std/compress` | None | Yes | Yes | Yes | Yes | - | Yes | `deflate`, `inflate`, `gzip`, `gunzip` |
-| `std/ui` | None | Yes | Yes | Yes | Yes | - | Yes | `tokens_load`, `tokens_resolve`, `tokens_css_vars`, `ansi_style`, `strip_ansi` |
+| `std/cert` | None | Yes | Yes | Yes | Yes | - | - | `parse_pem`, `parse_der`, `inspect_pem`, `fingerprint_sha256`, `is_valid_at`, `verify_hostname`, `verify_chain`, `generate_self_signed`, `create_csr`, `sign_csr` |
+| `std/compress` | None | Yes | Yes | Yes | Yes | - | Yes | `deflate`, `inflate`, `gzip`, `gunzip`, `zstd_compress`, `zstd_decompress` |
+| `std/ui` | None | Yes | Yes | Yes | Yes | - | Yes | `tokens_load`, `tokens_resolve`, `tokens_css_vars`, `ansi_style`, `strip_ansi`, `term_width`, `term_height`, `text_node`, `box_node`, `row_node`, `col_node`, `render` |
+| `std/ui` | | | | | | | | `UiNode` |
 | `std/hid` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_report`, `decode_report`, `parse_descriptor`, `checksum` |
 | `std/usb` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_setup`, `decode_setup`, `crc5`, `crc16` |
 | `std/sdio` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_cmd`, `decode_cmd`, `crc7`, `block_crc16` |
 | `std/ram` | None | Yes | Yes | Yes | Yes | - | Yes | `align_up`, `pool_layout`, `dma_checksum` |
-| `std/ble` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_adv`, `decode_adv` |
-| `std/wifi` | None | Yes | Yes | Yes | Yes | - | Yes | `wpa2_pmk_hex`, `validate_ssid` |
-| `std/mqtt` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_publish`, `decode_publish`, `encode_connect` |
-| `std/coap` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_packet`, `decode_packet` |
-| `std/quic` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_varint`, `decode_varint`, `encode_initial_header` |
-| `std/grpc` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_frame`, `decode_frame` |
+| `std/ble` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_adv`, `decode_adv`, `send_adv`, `recv_adv` |
+| `std/wifi` | None | Yes | Yes | Yes | Yes | - | Yes | `wpa2_pmk_hex`, `validate_ssid`, `send_frame`, `recv_frame` |
+| `std/mqtt` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_publish`, `decode_publish`, `encode_connect`, `send_frame`, `recv_frame` |
+| `std/coap` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_packet`, `decode_packet`, `send_packet`, `recv_packet` |
+| `std/quic` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_varint`, `decode_varint`, `encode_initial_header`, `send_datagram`, `recv_datagram` |
+| `std/grpc` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_frame`, `decode_frame`, `send_frame`, `recv_frame` |
 | `std/rpc` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_frame`, `decode_frame`, `new_traceparent`, `validate_traceparent` |
 | `std/pqc` | None | Yes | Yes | Yes | Yes | - | Yes | `sha3_256`, `sha3_512`, `shake128`, `shake256`, `mlkem768_keygen`, `mlkem768_encaps`, `mlkem768_decaps`, `mldsa65_keygen`, `mldsa65_sign`, `mldsa65_verify`, `slh_dsa_keygen`, `slh_dsa_sign` |
 | `std/pqc` | | | | | | | | `slh_dsa_verify` |
 | `std/regex` | fs:read | Yes | Yes | Yes | Yes | - | - | `is_match`, `is_match_i`, `find_all`, `replace`, `split`, `search_file`, `search_files` |
-| `std/http` | net | Yes | Yes | Yes | Yes | - | - | `Router`, `route`, `app`, `openapi`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post` |
-| `std/http` | | | | | | | | `put`, `patch`, `head`, `options`, `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls`, `serve_fixed`, `url_parse` |
-| `std/http` | | | | | | | | `url_format`, `url_resolve`, `query_parse`, `query_stringify`, `parse_cookies`, `set_cookie`, `cors_headers`, `ws_accept_key`, `ws_frame_encode`, `ws_frame_decode`, `HttpError`, `Response` |
-| `std/net` | net | Yes | Yes | Yes | - | - | - | `tcp_listen`, `tcp_accept`, `tcp_connect`, `tcp_read`, `tcp_write`, `tcp_close`, `udp_bind`, `udp_send_to`, `udp_recv_from`, `udp_close`, `dns_lookup`, `local_addr` |
-| `std/net` | | | | | | | | `NetError` |
+| `std/http` | net | Yes | Yes | Yes | Yes | - | - | `Router`, `route`, `app`, `openapi`, `json`, `text`, `file`, `parse_multipart`, `sse`, `stream`, `params`, `with_params` |
+| `std/http` | | | | | | | | `get`, `post`, `put`, `patch`, `head`, `options`, `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls` |
+| `std/http` | | | | | | | | `serve_fixed`, `url_parse`, `url_format`, `url_resolve`, `query_parse`, `query_stringify`, `parse_cookies`, `set_cookie`, `cors_headers`, `ws_accept_key`, `ws_frame_encode`, `ws_frame_decode` |
+| `std/http` | | | | | | | | `ws_upgrade`, `ws_send`, `ws_recv`, `ws_close`, `HttpError`, `Response` |
+| `std/net` | net | Yes | Yes | Yes | - | - | - | `tcp_listen`, `tcp_accept`, `tcp_connect`, `tcp_read`, `tcp_write`, `tcp_close`, `tcp_set_nodelay`, `unix_listen`, `unix_accept`, `unix_connect`, `tls_connect`, `udp_bind` |
+| `std/net` | | | | | | | | `udp_send_to`, `udp_recv_from`, `udp_close`, `dns_lookup`, `local_addr`, `NetError` |
 | `std/db` | fs:write | Yes | Yes | Yes | - | - | - | `query`, `query_with`, `exec`, `copy_in`, `listen`, `notify`, `redis`, `DbError` |
 | `std/fs` | fs:read | Yes | Yes | Yes | Yes | - | - | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds` |
 | `std/fs` | | | | | | | | `sha256`, `safe_path`, `list_entries`, `list_names`, `stat_entry`, `mkdir`, `mkdir_all`, `remove`, `remove_all`, `rename`, `copy`, `append` |
