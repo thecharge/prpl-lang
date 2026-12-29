@@ -150,8 +150,14 @@ fn finish_report_status(path: text, root: record, code: int, outcome: text) {
     let rows = for f in fs.walk(root.folder, `*.json`, true, true) {
         let body = read(f) as text or exit msg_read_span_failed()
         let span = json.decode(body) or exit msg_invalid_span()
-        assert(span.trace_id == root.id && span.status != `OPEN`, `incomplete task trace`)
-        yield body
+        assert(span.trace_id == root.id, `incomplete task trace`)
+        if span.status == `OPEN` {
+            assert(code != 0, `incomplete task trace`)
+            let closed = { ...span, status: `ERROR`, attributes: { outcome: `CANCELLED`, exit_code: code, task_status: `cancelled` } }
+            yield json.format(closed)
+        } else {
+            yield body
+        }
     }
     let cleanup = os.run(`rm`, [`-r`, `--`, root.folder])
     if cleanup.exit != 0 || rows.len == 0 {
