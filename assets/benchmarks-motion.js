@@ -1,6 +1,7 @@
 /* sndv.xyz motion-data choreography: axis first, bars+numbers second, focus marker last. */
 
 const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const LOWER_BETTER_UNITS = new Set(["ms", "µs", "MiB", "pages"]);
 
 function formatVal(v, decimals, unit) {
   const txt = decimals > 0
@@ -9,20 +10,41 @@ function formatVal(v, decimals, unit) {
   return unit ? `${txt} ${unit}` : txt;
 }
 
-function animateBarNumber(el, from, to, decimals, unit) {
-  if (REDUCED) {
-    el.textContent = formatVal(to, decimals, unit);
-    return;
+function directionLabel(unit) {
+  if (LOWER_BETTER_UNITS.has(unit)) return "Lower is better";
+  return "Higher is better";
+}
+
+function parseSlowDurationMs() {
+  const raw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--duration-slow"));
+  return Number.isFinite(raw) && raw > 0 ? raw : 420;
+}
+
+function buildBarRow(bar, maxVal, count, instant) {
+  const row = document.createElement("div");
+  row.className = "story-bar-row";
+  row.dataset.focus = bar.focus ? "true" : "false";
+
+  const label = document.createElement("span");
+  label.className = "story-bar-label";
+  label.textContent = bar.label;
+
+  const track = document.createElement("div");
+  track.className = "story-bar-track";
+  const fill = document.createElement("div");
+  fill.className = "story-bar-fill";
+  track.appendChild(fill);
+
+  const num = document.createElement("span");
+  num.className = "story-bar-num";
+  num.textContent = formatVal(instant ? bar.value : 0, bar.decimals || 0, bar.unit || "");
+
+  if (count > 1) row.append(label, track, num);
+  else {
+    row.classList.add("single-reading");
+    row.append(label, num);
   }
-  const duration = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--duration-slow"));
-  const start = performance.now();
-  function tick(now) {
-    const t = Math.min(1, (now - start) / duration);
-    const eased = 1 - Math.pow(1 - t, 3);
-    el.textContent = formatVal(from + (to - from) * eased, decimals, unit);
-    if (t < 1) requestAnimationFrame(tick);
-  }
-  requestAnimationFrame(tick);
+  return { row, bar, fill, num, pct: maxVal ? (100 * bar.value) / maxVal : 0 };
 }
 
 function wireStoryStage() {
@@ -42,6 +64,7 @@ function wireStoryStage() {
   const winValEl = document.getElementById("story-win-value");
   const winSubEl = document.getElementById("story-win-sub");
   const axisEl = document.getElementById("story-axis-label");
+  const dirEl = document.getElementById("story-direction");
   const barsEl = document.getElementById("story-bars");
   const ideLink = document.getElementById("story-ide-link");
   const jsonLink = document.getElementById("story-json-link");
@@ -51,9 +74,42 @@ function wireStoryStage() {
   const reproEl = document.getElementById("story-repro");
   const replayBtn = document.getElementById("lab-replay-btn");
 
+  const durationMs = parseSlowDurationMs();
+  const activeFrames = new Set();
+  let stageVisible = true;
   let activeId = new URL(location.href).searchParams.get("suite") || suites[0].id;
 
-  function describeSuite(suite) {
+  function cancelPendingFrames() {
+    for (const id of activeFrames) cancelAnimationFrame(id);
+    activeFrames.clear();
+  }
+
+  function animateBarNumber(el, from, to, decimals, unit) {
+    if (REDUCED || !stageVisible || document.hidden) {
+      el.textContent = formatVal(to, decimals, unit);
+      return;
+    }
+    const start = performance.now();
+    let frameId = 0;
+    function tick(now) {
+      activeFrames.delete(frameId);
+      if (!stageVisible || document.hidden) {
+        el.textContent = formatVal(to, decimals, unit);
+        return;
+      }
+      const t = Math.min(1, (now - start) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = formatVal(from + (to - from) * eased, decimals, unit);
+      if (t < 1) {
+        frameId = requestAnimationFrame(tick);
+        activeFrames.add(frameId);
+      }
+    }
+    frameId = requestAnimationFrame(tick);
+    activeFrames.add(frameId);
+  }
+
+  function describeSuite(suite, units) {
     kickerEl.textContent = suite.kicker;
     titleEl.textContent = suite.title;
     summaryEl.textContent = suite.summary;
@@ -61,9 +117,14 @@ function wireStoryStage() {
     winValEl.textContent = suite.winValue;
     winSubEl.textContent = suite.winSub;
     axisEl.textContent = suite.axis;
+    if (dirEl && units.length) {
+      const dirs = [...new Set(units.map(directionLabel))];
+      dirEl.textContent = dirs.join(" · ");
+    }
     ideLink.href = suite.ideHref;
     ideLink.textContent = suite.ideHref.includes("#project=") ? "Try in Web IDE →" :
-      suite.ideHref.endsWith(".toml") ? "View manifest →" : "Open guide →";
+      suite.ideHref.endsWith(".toml") ? "View manifest →" :
+      suite.ideHref.endsWith(".json") ? "Open JSON receipt →" : "Open guide →";
     jsonLink.href = suite.jsonHref;
     sourceEl.textContent = suite.source;
     if (howEl) howEl.textContent = suite.how || suite.summary;
@@ -72,6 +133,7 @@ function wireStoryStage() {
   }
 
   function renderSuite(id) {
+    cancelPendingFrames();
     const suite = suites.find((s) => s.id === id) || suites[0];
     activeId = suite.id;
 
@@ -84,64 +146,49 @@ function wireStoryStage() {
       row.classList.toggle("is-highlighted", row.dataset.suiteRow === suite.id);
     }
 
-    describeSuite(suite);
     const units = [...new Set(suite.bars.map(bar => bar.unit))];
+    describeSuite(suite, units);
     stage.classList.remove("is-animated");
 
-    barsEl.innerHTML = "";
+    const instant = REDUCED || !stageVisible || document.hidden;
+    const frag = document.createDocumentFragment();
     const barNodes = units.flatMap(unit => {
       const group = suite.bars.filter(bar => bar.unit === unit);
       const maximum = Math.max(...group.map(bar => bar.value));
       const axis = document.createElement("div");
       axis.className = "bar-unit";
-      axis.textContent = group.length > 1 ? "0 – " + formatVal(maximum, Math.max(...group.map(b => b.decimals || 0)), unit) : unit;
-      barsEl.appendChild(axis);
-      return group.map(bar => drawBar(bar, maximum, group.length));
+      const scaleText = group.length > 1
+        ? "0 – " + formatVal(maximum, Math.max(...group.map(b => b.decimals || 0)), unit)
+        : unit;
+      axis.textContent = `${scaleText} · ${directionLabel(unit)}`;
+      frag.appendChild(axis);
+      return group.map(bar => {
+        const node = buildBarRow(bar, maximum, group.length, instant);
+        frag.appendChild(node.row);
+        return node;
+      });
     });
+    barsEl.replaceChildren(frag);
 
-    function drawBar(bar, maxVal, count) {
-      const row = document.createElement("div");
-      row.className = "story-bar-row";
-      row.dataset.focus = bar.focus ? "true" : "false";
-
-      const label = document.createElement("span");
-      label.className = "story-bar-label";
-      label.textContent = bar.label;
-
-      const track = document.createElement("div");
-      track.className = "story-bar-track";
-      const fill = document.createElement("div");
-      fill.className = "story-bar-fill";
-      track.appendChild(fill);
-
-      const num = document.createElement("span");
-      num.className = "story-bar-num";
-      num.textContent = formatVal(REDUCED ? bar.value : 0, bar.decimals || 0, bar.unit || "");
-
-      if (count > 1) row.append(label, track, num);
-      else {
-        row.classList.add("single-reading");
-        row.append(label, num);
-      }
-      barsEl.appendChild(row);
-      return { bar, fill, num, pct: maxVal ? (100 * bar.value) / maxVal : 0 };
-    }
-
-    if (REDUCED) {
+    if (instant) {
       for (const n of barNodes) n.fill.style.width = `${n.pct.toFixed(1)}%`;
       stage.classList.add("is-animated");
       return;
     }
 
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
+    const outer = requestAnimationFrame(() => {
+      activeFrames.delete(outer);
+      const inner = requestAnimationFrame(() => {
+        activeFrames.delete(inner);
         for (const n of barNodes) {
           n.fill.style.width = `${n.pct.toFixed(1)}%`;
           animateBarNumber(n.num, 0, n.bar.value, n.bar.decimals || 0, n.bar.unit || "");
         }
         stage.classList.add("is-animated");
       });
+      activeFrames.add(inner);
     });
+    activeFrames.add(outer);
   }
 
   function choose(id) {
@@ -174,6 +221,17 @@ function wireStoryStage() {
   if (replayBtn) {
     replayBtn.addEventListener("click", () => renderSuite(activeId));
   }
+  if (typeof IntersectionObserver !== "undefined") {
+    new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        stageVisible = entry.isIntersecting;
+        if (!stageVisible) cancelPendingFrames();
+      }
+    }, { threshold: 0.01 }).observe(stage);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelPendingFrames();
+  });
 
   renderSuite(activeId);
 }

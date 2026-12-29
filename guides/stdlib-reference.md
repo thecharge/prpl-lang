@@ -2343,7 +2343,7 @@ A valid format alone cannot confirm account ownership, mailbox access or phone s
 | `iso.ulid_new(): text or ValidationError` | Generate a fresh 26-character Crockford Base32 ULID. |
 | `iso.ip_canonical(raw: text): text or ValidationError` | Parse and format an IPv4 or RFC 5952 compressed IPv6 address. |
 | `iso.cidr_contains(cidr: text, ip: text): bool or ValidationError` | Return true when ip falls inside the IPv4 or IPv6 CIDR block. |
-| `iso.semver_satisfies(version: text, range: text): bool or ValidationError` | Check whether a semantic version satisfies a range (^, ~, >=, <=, >, <, =, \|\|, space-AND). |
+| `iso.semver_satisfies(version: text, range: text): bool or ValidationError` | Check whether a semantic version satisfies a range (^, ~, >=, <=, >, <, =, OR, space-AND). |
 
 Check `is ValidationError` on a fallible result or choose a recovery action with `or`.
 An invalid constant or a field read before recovery stops compilation.

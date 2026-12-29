@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Types, conversions, and validation — PRPL Docs</title>
+  <title>Types, Conversions, and Validation — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/types-and-conversions.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -91,6 +91,7 @@
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
@@ -115,6 +116,7 @@
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
 <li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
@@ -145,168 +147,223 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../PRPL-Syntax.html">Reference</a> / <strong>Types, conversions, and validation</strong></div>
-<h1 id="types-conversions-and-validation">Types, conversions, and validation</h1>
-<h2 id="1-check-an-invoice-before-settlement">1. Check an invoice before settlement</h2>
-<p>Run the four sample invoices from the repository root.</p>
-<p>The fixture uses fixed exchange rates for repeatable results.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> test examples/finance_ledger/finance_test.prpl
-<span class="tok-kw">prpl</span> run examples/finance_ledger/main.prpl</code></pre></div>
-<p>The example totals <code>29381.318534244553</code> euros. The tests compare the result with a separate Python Decimal calculation.</p>
-<p>Both ledger columns use the same settlement amount. Their agreement alone cannot verify the calculation.</p>
-<p>The validator checks the IBAN checksum, BIC format, a simple email address, currency membership and a positive timestamp.</p>
-<p>It requires uppercase currency codes because those codes also select exchange rates.</p>
-<p>A missing or nonpositive rate stops settlement.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaXNvYAp1c2UgYHN0ZC9tYXBgCnVzZSBgc3RkL3RpbWVgCgpleHBvcnQgZm4gdmFsaWRhdGVfaW52b2ljZShpbnY6IHJlY29yZCk6IGJvb2wgewogICAgbGV0IGliYW4gPSBge21hcC5nZXQoaW52LCBgaWJhbmApIG9yIGBgfWAKICAgIGxldCBjY3kgPSBge21hcC5nZXQoaW52LCBgY3VycmVuY3lgKSBvciBgYH1gCiAgICBsZXQgZW1haWwgPSBge21hcC5nZXQoaW52LCBgY291bnRlcnBhcnR5X2VtYWlsYCkgb3IgYGB9YAogICAgbGV0IHRzID0gYHttYXAuZ2V0KGludiwgYGlzc3VlZF9hdGApIG9yIGBgfWAKICAgIGxldCBiaWMgPSBge21hcC5nZXQoaW52LCBgYmljYCkgb3IgYGB9YAogICAgaWYgaXNvLmliYW5faW5mbyhpYmFuKSBpcyBWYWxpZGF0aW9uRXJyb3IgewogICAgICAgIHJldHVybiBmYWxzZQogICAgfQogICAgaWYgaXNvLmJpY19pbmZvKGJpYykgaXMgVmFsaWRhdGlvbkVycm9yIHsKICAgICAgICByZXR1cm4gZmFsc2UKICAgIH0KICAgIGlmIGlzby5lbWFpbChlbWFpbCkgaXMgVmFsaWRhdGlvbkVycm9yIHsKICAgICAgICByZXR1cm4gZmFsc2UKICAgIH0KICAgIGxldCB1bml0ID0gaXNvLmN1cnJlbmN5X2luZm8oY2N5KSBvciByZXR1cm4gZmFsc2UKICAgIGlmIHVuaXQuY29kZSAhPSBjY3kgewogICAgICAgIHJldHVybiBmYWxzZQogICAgfQogICAgbGV0IHBhcnNlZF90cyA9IHRpbWUucGFyc2VfcmZjMzMzOSh0cykgb3IgcmV0dXJuIGZhbHNlCiAgICByZXR1cm4gcGFyc2VkX3RzID4gMAp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
-<span class="tok-kw">use</span> <span class="tok-str">`std/map`</span>
-<span class="tok-kw">use</span> <span class="tok-str">`std/time`</span>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../PRPL-Syntax.html">Reference</a> / <strong>Types, Conversions, and Validation</strong></div>
+<h1 id="types-conversions-and-validation">Types, Conversions, and Validation</h1>
+<p>PRPL checks types, numeric ranges, text lengths, and physical units before execution.</p>
+<p>Every binding is immutable by default.</p>
+<p>Every fallible conversion returns a value or an error that you handle with <code>or</code>.</p>
+<h2 id="1-primitive-and-fixed-width-types">1. Primitive and Fixed-Width Types</h2>
+<p>PRPL provides unbounded-intent <code>int</code> (<code>i64</code> in native code), fixed-width integers, floating-point numbers, exact decimals, booleans, text, and bytes.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Category</th><th>Types</th><th>Notes</th></tr></thead><tbody><tr><td>Default scalars</td><td><code>int</code>, <code>float</code>, <code>decimal</code>, <code>bool</code>, <code>text</code>, <code>bytes</code></td><td>Use <code>19.95d</code> for exact base-10 decimals</td></tr><tr><td>Signed fixed-width</td><td><code>i8</code>, <code>i16</code>, <code>i32</code>, <code>i64</code>, <code>i128</code>, <code>i256</code></td><td>Checked width bounds</td></tr><tr><td>Unsigned fixed-width</td><td><code>u8</code>, <code>u16</code>, <code>u32</code>, <code>u64</code>, <code>u128</code>, <code>u256</code></td><td>Non-negative fixed-width integers</td></tr><tr><td>Physical units</td><td><code>float&lt;m&gt;</code>, <code>float&lt;s&gt;</code>, <code>float&lt;m/s&gt;</code>, <code>float&lt;kg&gt;</code>, <code>int&lt;ms&gt;</code>, <code>int&lt;MB&gt;</code></td><td>Checked at compile time (<code>E012</code>)</td></tr></tbody></table></div>
+<p>Use <code>div(a, b)</code> for integer division. The <code>/</code> operator returns a <code>float</code>.</p>
+<p>Use backticks (<code> `...` </code>) for all text literals and <code>{expr}</code> for interpolation.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=bGV0IGNvdW50OiBpbnQgPSA0MgpsZXQgYnl0ZV92YWw6IHU4ID0gMjU1CmxldCBkZWx0YTogaTE2ID0gLTEyMApsZXQgcHJpY2U6IGRlY2ltYWwgPSAxOS45NWQKbGV0IHJhdGlvOiBmbG9hdCA9IDcuMCAvIDIuMApsZXQgd2hvbGU6IGludCA9IGRpdig3LCAyKQpsZXQgYWN0aXZlOiBib29sID0gdHJ1ZQpsZXQgbGFiZWw6IHRleHQgPSBgY291bnQ9e2NvdW50fSwgd2hvbGU9e3dob2xlfSwgcmF0aW89e3JhdGlvfWAKCmFzc2VydChieXRlX3ZhbCA9PSAyNTUgJiYgZGVsdGEgPT0gLTEyMCwgYGZpeGVkLXdpZHRoIGludGVnZXJzYCkKYXNzZXJ0KHByaWNlID09IDE5Ljk1ZCAmJiBhY3RpdmUsIGBkZWNpbWFsIGFuZCBib29sYCkKYXNzZXJ0KHdob2xlID09IDMgJiYgcmF0aW8gPT0gMy41LCBgZGl2IHZzIHNsYXNoYCkKcHJpbnQobGFiZWwp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">let</span> count: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-num">42</span>
+<span class="tok-kw">let</span> byte_val: <span class="tok-ty">u8</span> <span class="tok-op">=</span> <span class="tok-num">255</span>
+<span class="tok-kw">let</span> delta: <span class="tok-ty">i16</span> <span class="tok-op">=</span> <span class="tok-op">-</span><span class="tok-num">120</span>
+<span class="tok-kw">let</span> price: decimal <span class="tok-op">=</span> <span class="tok-num">19</span>.95d
+<span class="tok-kw">let</span> ratio: <span class="tok-ty">float</span> <span class="tok-op">=</span> <span class="tok-num">7.0</span> <span class="tok-op">/</span> <span class="tok-num">2.0</span>
+<span class="tok-kw">let</span> whole: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">div</span>(<span class="tok-num">7</span>, <span class="tok-num">2</span>)
+<span class="tok-kw">let</span> active: <span class="tok-ty">bool</span> <span class="tok-op">=</span> <span class="tok-kw">true</span>
+<span class="tok-kw">let</span> label: <span class="tok-ty">text</span> <span class="tok-op">=</span> <span class="tok-str">`count=<span class="tok-interp">{count}</span>, whole=<span class="tok-interp">{whole}</span>, ratio=<span class="tok-interp">{ratio}</span>`</span>
 
-<span class="tok-kw">export</span> <span class="tok-kw">fn</span> validate_invoice(inv: record): <span class="tok-ty">bool</span> {
-    <span class="tok-kw">let</span> iban <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>iban<span class="tok-str">`) or `</span><span class="tok-str">`}`</span>
-    <span class="tok-kw">let</span> ccy <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>currency<span class="tok-str">`) or `</span><span class="tok-str">`}`</span>
-    <span class="tok-kw">let</span> email <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>counterparty_email<span class="tok-str">`) or `</span><span class="tok-str">`}`</span>
-    <span class="tok-kw">let</span> ts <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>issued_at<span class="tok-str">`) or `</span><span class="tok-str">`}`</span>
-    <span class="tok-kw">let</span> bic <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>bic<span class="tok-str">`) or `</span><span class="tok-str">`}`</span>
-    <span class="tok-kw">if</span> iso.iban_info(iban) <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span> {
-        <span class="tok-kw">return</span> <span class="tok-kw">false</span>
-    }
-    <span class="tok-kw">if</span> iso.bic_info(bic) <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span> {
-        <span class="tok-kw">return</span> <span class="tok-kw">false</span>
-    }
-    <span class="tok-kw">if</span> iso.email(email) <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span> {
-        <span class="tok-kw">return</span> <span class="tok-kw">false</span>
-    }
-    <span class="tok-kw">let</span> unit <span class="tok-op">=</span> iso.currency_info(ccy) <span class="tok-kw">or</span> <span class="tok-kw">return</span> <span class="tok-kw">false</span>
-    <span class="tok-kw">if</span> unit.code <span class="tok-op">!=</span> ccy {
-        <span class="tok-kw">return</span> <span class="tok-kw">false</span>
-    }
-    <span class="tok-kw">let</span> parsed_ts <span class="tok-op">=</span> time.parse_rfc3339(ts) <span class="tok-kw">or</span> <span class="tok-kw">return</span> <span class="tok-kw">false</span>
-    <span class="tok-kw">return</span> parsed_ts <span class="tok-op">&gt;</span> <span class="tok-num">0</span>
-}</code></pre></div>
-<p>To compare native PRPL and Python on 10,000 settlements, run <code>python3 examples/finance_ledger/bench_finance.py</code>.</p>
-<p>This repeats four invoices 2,500 times. The benchmark records a local timing and checks the total to twelve decimal places.</p>
-<h2 id="2-classical-mechanics-physical-unit-conversions-examples-classical-mechanics">2. Classical Mechanics &amp; Physical Unit Conversions (<code>examples/classical_mechanics/</code>)</h2>
-<p>PRPL checks physical SI dimensions at compile time (<code>E012</code>).</p>
-<p>Adding <code>&lt;m&gt;</code> to <code>&lt;s&gt;</code> or passing <code>&lt;kg&gt;</code> into a <code>&lt;m/s&gt;</code> parameter fails before compilation finishes.</p>
-<h3 id="explicit-unit-conversion-matrix">Explicit Unit Conversion Matrix</h3>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Conversion</th><th>PRPL Function</th><th>Exact Factor / Formula</th></tr></thead><tbody><tr><td>Kilometers to meters</td><td><code>km_to_m(km: float&lt;km&gt;): float&lt;m&gt;</code></td><td><code>km * 1000.0&lt;m/km&gt;</code></td></tr><tr><td><code>km/h</code> to <code>m/s</code></td><td><code>kmh_to_ms(v: float&lt;km/h&gt;): float&lt;m/s&gt;</code></td><td><code>v * (1000.0&lt;m/km&gt; / 3600.0&lt;s/h&gt;)</code></td></tr><tr><td>Newtons to <code>kgf</code></td><td><code>newtons_to_kgf(f: float&lt;kg*m/s^2&gt;): float&lt;kg&gt;</code></td><td><code>f / 9.80665&lt;m/s^2&gt;</code></td></tr><tr><td>Celsius to Fahrenheit</td><td><code>celsius_to_fahrenheit(c: float): float</code></td><td><code>c * 9.0 / 5.0 + 32.0</code></td></tr><tr><td>Celsius to Kelvin</td><td><code>celsius_to_kelvin(c: float): float</code></td><td><code>c + 273.15</code></td></tr><tr><td>Pascals to <code>atm</code> / <code>bar</code></td><td><code>pa_to_atm(p: float&lt;kg/m/s^2&gt;): float</code></td><td><code>p / 101325.0&lt;kg/m/s^2&gt;</code></td></tr><tr><td>Joules to Watt-hours</td><td><code>joules_to_wh(j: float&lt;kg*m^2/s^2&gt;): float</code></td><td><code>j / 3600.0&lt;kg*m^2/s^2&gt;</code></td></tr></tbody></table></div>
-<h3 id="kinematics-energy-and-orbital-mechanics-calculators">Kinematics, Energy, and Orbital Mechanics Calculators</h3>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gUHJvamVjdGlsZSBtb3Rpb246IHJhbmdlID0gdjBeMiAqIHNpbigyKnRoZXRhKSAvIGcKZXhwb3J0IGZuIHByb2plY3RpbGVfcmFuZ2UodjA6IGZsb2F0PG0vcz4sIGFuZ2xlX2RlZzogZmxvYXQsIGc6IGZsb2F0PG0vc14yPik6IGZsb2F0PG0-IHsKICAgIGxldCByYWQgPSBhbmdsZV9kZWcgKiAzLjE0MTU5MjY1MzU4OTc5MyAvIDE4MC4wCiAgICByZXR1cm4gdjAgKiB2MCAqIHNpbl9yYWQoMi4wICogcmFkKSAvIGcKfQoKLy8gTmV3dG9uaWFuIGR5bmFtaWNzOiBGID0gbSphLCBXID0gRipkLCBFX2sgPSAwLjUqbSp2XjIsIFAgPSBXL2R0CmV4cG9ydCBmbiBuZXd0b25fZm9yY2UobWFzczogZmxvYXQ8a2c-LCBhY2NlbDogZmxvYXQ8bS9zXjI-KTogZmxvYXQ8a2cqbS9zXjI-IHsKICAgIHJldHVybiBtYXNzICogYWNjZWwKfQoKZXhwb3J0IGZuIGtpbmV0aWNfZW5lcmd5KG1hc3M6IGZsb2F0PGtnPiwgdmVsb2NpdHk6IGZsb2F0PG0vcz4pOiBmbG9hdDxrZyptXjIvc14yPiB7CiAgICByZXR1cm4gMC41ICogbWFzcyAqIHZlbG9jaXR5ICogdmVsb2NpdHkKfQoKZXhwb3J0IGZuIG1lY2hhbmljYWxfcG93ZXIod29yazogZmxvYXQ8a2cqbV4yL3NeMj4sIGR0OiBmbG9hdDxzPik6IGZsb2F0PGtnKm1eMi9zXjM-IHsKICAgIHJldHVybiB3b3JrIC8gZHQKfQoKLy8gT3JiaXRhbCBtZWNoYW5pY3M6IHZfb3JiID0gc3FydChHTSAvIHIpLCBGX2MgPSBtICogdl4yIC8gcgpleHBvcnQgZm4gY2lyY3VsYXJfb3JiaXRhbF92ZWxvY2l0eV9tcyhtdV9tM19zMjogZmxvYXQsIHJhZGl1c19tOiBmbG9hdCk6IGZsb2F0PG0vcz4gewogICAgcmV0dXJuIHNxcnQobXVfbTNfczIgLyByYWRpdXNfbSkgKiAxLjA8bS9zPgp9CgpleHBvcnQgZm4gY2VudHJpcGV0YWxfZm9yY2UobWFzczogZmxvYXQ8a2c-LCB2OiBmbG9hdDxtL3M-LCByOiBmbG9hdDxtPik6IGZsb2F0PGtnKm0vc14yPiB7CiAgICByZXR1cm4gbWFzcyAqIHYgKiB2IC8gcgp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// Projectile motion: range = v0^2 * sin(2*theta) / g</span>
-<span class="tok-kw">export</span> <span class="tok-kw">fn</span> projectile_range(v0: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>, angle_deg: <span class="tok-ty">float</span>, g: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">&gt;</span>): <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">&gt;</span> {
-    <span class="tok-kw">let</span> rad <span class="tok-op">=</span> angle_deg <span class="tok-op">*</span> <span class="tok-num">3.141592653589793</span> <span class="tok-op">/</span> <span class="tok-num">180.0</span>
-    <span class="tok-kw">return</span> v0 <span class="tok-op">*</span> v0 <span class="tok-op">*</span> sin_rad(<span class="tok-num">2.0</span> <span class="tok-op">*</span> rad) <span class="tok-op">/</span> g
+<span class="tok-bi">assert</span>(byte_val <span class="tok-op">==</span> <span class="tok-num">255</span> <span class="tok-op">&amp;&amp;</span> delta <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">120</span>, <span class="tok-str">`fixed-width integers`</span>)
+<span class="tok-bi">assert</span>(price <span class="tok-op">==</span> <span class="tok-num">19</span>.95d <span class="tok-op">&amp;&amp;</span> active, <span class="tok-str">`decimal and bool`</span>)
+<span class="tok-bi">assert</span>(whole <span class="tok-op">==</span> <span class="tok-num">3</span> <span class="tok-op">&amp;&amp;</span> ratio <span class="tok-op">==</span> <span class="tok-num">3.5</span>, <span class="tok-str">`div vs slash`</span>)
+<span class="tok-bi">print</span>(label)</code></pre></div>
+<h3 id="physical-units-at-compile-time-e012">Physical Units at Compile Time (<code>E012</code>)</h3>
+<p>Attach SI or data units to numeric literals and parameters.</p>
+<p>Adding <code>&lt;m&gt;</code> to <code>&lt;s&gt;</code> fails during type checking with <code>E012</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3BlZWRfbXMoZGlzdGFuY2U6IGZsb2F0PG0-LCBlbGFwc2VkOiBmbG9hdDxzPik6IGZsb2F0PG0vcz4gewogICAgcmV0dXJuIGRpc3RhbmNlIC8gZWxhcHNlZAp9CgpmbiBraW5ldGljX2VuZXJneShtYXNzOiBmbG9hdDxrZz4sIHZlbG9jaXR5OiBmbG9hdDxtL3M-KTogZmxvYXQ8a2cqbV4yL3NeMj4gewogICAgcmV0dXJuIDAuNSAqIG1hc3MgKiB2ZWxvY2l0eSAqIHZlbG9jaXR5Cn0KCmxldCB2ID0gc3BlZWRfbXMoMTAwLjA8bT4sIDEwLjA8cz4pCmxldCBlbmVyZ3kgPSBraW5ldGljX2VuZXJneSgyLjA8a2c-LCB2KQpsZXQgdGltZW91dCA9IDI1MDxtcz4KbGV0IGJ1ZGdldCA9IDE2PE1CPgoKYXNzZXJ0KHYgPT0gMTAuMDxtL3M-LCBgMTAwbSAvIDEwcyA9IDEwIG0vc2ApCmFzc2VydChlbmVyZ3kgPT0gMTAwLjA8a2cqbV4yL3NeMj4sIGAwLjUgKiAyICogMTAwID0gMTAwIEpgKQphc3NlcnQodGltZW91dCA9PSAyNTAgJiYgYnVkZ2V0ID09IDE2ICogMTAyNCAqIDEwMjQsIGBtcyBhbmQgTUIgdW5pdCBsaXRlcmFsc2ApCnByaW50KGB2PXt2fSwgZW5lcmd5PXtlbmVyZ3l9LCB0aW1lb3V0PXt0aW1lb3V0fSwgYnVkZ2V0PXtidWRnZXR9YCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> speed_ms(distance: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">&gt;</span>, elapsed: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>s<span class="tok-op">&gt;</span>): <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span> {
+    <span class="tok-kw">return</span> distance <span class="tok-op">/</span> elapsed
 }
 
-<span class="tok-com">// Newtonian dynamics: F = m*a, W = F*d, E_k = 0.5*m*v^2, P = W/dt</span>
-<span class="tok-kw">export</span> <span class="tok-kw">fn</span> newton_force(mass: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">&gt;</span>, accel: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">&gt;</span>): <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">*</span>m<span class="tok-op">/</span>s<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">&gt;</span> {
-    <span class="tok-kw">return</span> mass <span class="tok-op">*</span> accel
-}
-
-<span class="tok-kw">export</span> <span class="tok-kw">fn</span> kinetic_energy(mass: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">&gt;</span>, velocity: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>): <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">*</span>m<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">/</span>s<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">&gt;</span> {
+<span class="tok-kw">fn</span> kinetic_energy(mass: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">&gt;</span>, velocity: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>): <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">*</span>m<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">/</span>s<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">&gt;</span> {
     <span class="tok-kw">return</span> <span class="tok-num">0.5</span> <span class="tok-op">*</span> mass <span class="tok-op">*</span> velocity <span class="tok-op">*</span> velocity
 }
 
-<span class="tok-kw">export</span> <span class="tok-kw">fn</span> mechanical_power(work: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">*</span>m<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">/</span>s<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">&gt;</span>, dt: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>s<span class="tok-op">&gt;</span>): <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">*</span>m<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">/</span>s<span class="tok-op">^</span><span class="tok-num">3</span><span class="tok-op">&gt;</span> {
-    <span class="tok-kw">return</span> work <span class="tok-op">/</span> dt
+<span class="tok-kw">let</span> v <span class="tok-op">=</span> speed_ms(<span class="tok-num">100.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">&gt;</span>, <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>s<span class="tok-op">&gt;</span>)
+<span class="tok-kw">let</span> energy <span class="tok-op">=</span> kinetic_energy(<span class="tok-num">2.0</span><span class="tok-op">&lt;</span>kg<span class="tok-op">&gt;</span>, v)
+<span class="tok-kw">let</span> timeout <span class="tok-op">=</span> <span class="tok-num">250</span><span class="tok-op">&lt;</span>ms<span class="tok-op">&gt;</span>
+<span class="tok-kw">let</span> budget <span class="tok-op">=</span> <span class="tok-num">16</span><span class="tok-op">&lt;</span><span class="tok-tyid">MB</span><span class="tok-op">&gt;</span>
+
+<span class="tok-bi">assert</span>(v <span class="tok-op">==</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>, <span class="tok-str">`100m / 10s = 10 m/s`</span>)
+<span class="tok-bi">assert</span>(energy <span class="tok-op">==</span> <span class="tok-num">100.0</span><span class="tok-op">&lt;</span>kg<span class="tok-op">*</span>m<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">/</span>s<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">&gt;</span>, <span class="tok-str">`0.5 * 2 * 100 = 100 J`</span>)
+<span class="tok-bi">assert</span>(timeout <span class="tok-op">==</span> <span class="tok-num">250</span> <span class="tok-op">&amp;&amp;</span> budget <span class="tok-op">==</span> <span class="tok-num">16</span> <span class="tok-op">*</span> <span class="tok-num">1024</span> <span class="tok-op">*</span> <span class="tok-num">1024</span>, <span class="tok-str">`ms and MB unit literals`</span>)
+<span class="tok-bi">print</span>(<span class="tok-str">`v=<span class="tok-interp">{v}</span>, energy=<span class="tok-interp">{energy}</span>, timeout=<span class="tok-interp">{timeout}</span>, budget=<span class="tok-interp">{budget}</span>`</span>)</code></pre></div>
+<h2 id="2-refined-and-bounded-types">2. Refined and Bounded Types</h2>
+<p>Constrain <code>int</code>, <code>float</code>, and <code>text</code> types directly in their type definitions.</p>
+<p>Provide a minimum, a maximum, and an optional validation message.</p>
+<p>Use <code>check(...)</code> for custom predicates.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQb3J0ID0gaW50KDEsIDY1NTM1LCBgcG9ydCBtdXN0IHN0YXkgYmV0d2VlbiAxIGFuZCA2NTUzNWApCnR5cGUgTmFtZSA9IHRleHQoMiwgNjQsIGBuYW1lIG11c3QgaGF2ZSAyIHRvIDY0IGNoYXJhY3RlcnNgKQp0eXBlIEV2ZW4gPSBpbnQgY2hlY2sobiA9PiBuICUgMiA9PSAwLCBgbnVtYmVyIG11c3QgYmUgZXZlbmApCgp0eXBlIFNlcnZpY2UgPSB7CiAgICBuYW1lOiBOYW1lLAogICAgcG9ydDogUG9ydCwKICAgIHdvcmtlcnM6IEV2ZW4sCn0KCmxldCByYXdfb2sgPSB7IG5hbWU6IGBhcGktZWRnZWAsIHBvcnQ6IDgwODAsIHdvcmtlcnM6IDQgfQpsZXQgc3ZjID0gcmF3X29rIGFzIFNlcnZpY2Ugb3IgZXhpdCBgaW52YWxpZCBzZXJ2aWNlYAphc3NlcnQoc3ZjLm5hbWUgPT0gYGFwaS1lZGdlYCAmJiBzdmMucG9ydCA9PSA4MDgwICYmIHN2Yy53b3JrZXJzID09IDQsIGB2YWxpZCBzZXJ2aWNlYCkKCmxldCByYXdfYmFkID0geyBuYW1lOiBgeGAsIHBvcnQ6IDcwMDAwLCB3b3JrZXJzOiAzIH0KbGV0IGZhbGxiYWNrID0gcmF3X2JhZCBhcyBTZXJ2aWNlIG9yIHsgbmFtZTogYGRlZmF1bHRgLCBwb3J0OiA4MCwgd29ya2VyczogMiB9CmFzc2VydChmYWxsYmFjay5wb3J0ID09IDgwICYmIGZhbGxiYWNrLndvcmtlcnMgPT0gMiwgYHJlamVjdGVkIGJhZCBib3VuZHNgKQpwcmludChgc2VydmljZT17c3ZjLm5hbWV9OntzdmMucG9ydH0sIGZhbGxiYWNrPXtmYWxsYmFjay5uYW1lfTp7ZmFsbGJhY2sucG9ydH1gKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Port</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>, <span class="tok-str">`port must stay between 1 and 65535`</span>)
+<span class="tok-kw">type</span> <span class="tok-tyid">Name</span> <span class="tok-op">=</span> <span class="tok-ty">text</span>(<span class="tok-num">2</span>, <span class="tok-num">64</span>, <span class="tok-str">`name must have 2 to 64 characters`</span>)
+<span class="tok-kw">type</span> <span class="tok-tyid">Even</span> <span class="tok-op">=</span> <span class="tok-ty">int</span> <span class="tok-kw">check</span>(n <span class="tok-op">=&gt;</span> n <span class="tok-op">%</span> <span class="tok-num">2</span> <span class="tok-op">==</span> <span class="tok-num">0</span>, <span class="tok-str">`number must be even`</span>)
+
+<span class="tok-kw">type</span> <span class="tok-tyid">Service</span> <span class="tok-op">=</span> {
+    name: <span class="tok-tyid">Name</span>,
+    port: <span class="tok-tyid">Port</span>,
+    workers: <span class="tok-tyid">Even</span>,
 }
 
-<span class="tok-com">// Orbital mechanics: v_orb = sqrt(GM / r), F_c = m * v^2 / r</span>
-<span class="tok-kw">export</span> <span class="tok-kw">fn</span> circular_orbital_velocity_ms(mu_m3_s2: <span class="tok-ty">float</span>, radius_m: <span class="tok-ty">float</span>): <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span> {
-    <span class="tok-kw">return</span> <span class="tok-bi">sqrt</span>(mu_m3_s2 <span class="tok-op">/</span> radius_m) <span class="tok-op">*</span> <span class="tok-num">1.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>
+<span class="tok-kw">let</span> raw_ok <span class="tok-op">=</span> { name: <span class="tok-str">`api-edge`</span>, port: <span class="tok-num">8080</span>, workers: <span class="tok-num">4</span> }
+<span class="tok-kw">let</span> svc <span class="tok-op">=</span> raw_ok <span class="tok-kw">as</span> <span class="tok-tyid">Service</span> <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`invalid service`</span>
+<span class="tok-bi">assert</span>(svc.name <span class="tok-op">==</span> <span class="tok-str">`api-edge`</span> <span class="tok-op">&amp;&amp;</span> svc.port <span class="tok-op">==</span> <span class="tok-num">8080</span> <span class="tok-op">&amp;&amp;</span> svc.workers <span class="tok-op">==</span> <span class="tok-num">4</span>, <span class="tok-str">`valid service`</span>)
+
+<span class="tok-kw">let</span> raw_bad <span class="tok-op">=</span> { name: <span class="tok-str">`x`</span>, port: <span class="tok-num">70000</span>, workers: <span class="tok-num">3</span> }
+<span class="tok-kw">let</span> fallback <span class="tok-op">=</span> raw_bad <span class="tok-kw">as</span> <span class="tok-tyid">Service</span> <span class="tok-kw">or</span> { name: <span class="tok-str">`default`</span>, port: <span class="tok-num">80</span>, workers: <span class="tok-num">2</span> }
+<span class="tok-bi">assert</span>(fallback.port <span class="tok-op">==</span> <span class="tok-num">80</span> <span class="tok-op">&amp;&amp;</span> fallback.workers <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">`rejected bad bounds`</span>)
+<span class="tok-bi">print</span>(<span class="tok-str">`service=<span class="tok-interp">{svc.name}</span>:<span class="tok-interp">{svc.port}</span>, fallback=<span class="tok-interp">{fallback.name}</span>:<span class="tok-interp">{fallback.port}</span>`</span>)</code></pre></div>
+<h2 id="3-record-types-and-structural-spread">3. Record Types and Structural Spread (<code>...</code>)</h2>
+<p>Records are immutable by default.</p>
+<p>Create updated copies with structural spread (<code>{ ...base, field: next_value }</code>).</p>
+<p>Compose larger schemas by spreading reusable record types inside a <code>type</code> block.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBJZGVudGl0eSA9IHsKICAgIGlkOiBpbnQoMSwgMTAwMDAwMCksCiAgICBoYW5kbGU6IHRleHQoMiwgMzIpLAp9Cgp0eXBlIENvbnRhY3QgPSB7CiAgICBlbWFpbDogdGV4dCg1LCAxMjApLAp9Cgp0eXBlIEFjY291bnQgPSB7CiAgICAuLi5JZGVudGl0eSwKICAgIC4uLkNvbnRhY3QsCiAgICByb2xlOiB0ZXh0KDIsIDE2KSwKfQoKbGV0IHVzZXI6IEFjY291bnQgPSB7CiAgICBpZDogNywKICAgIGhhbmRsZTogYGFkYWAsCiAgICBlbWFpbDogYGFkYUBleGFtcGxlLnRlc3RgLAogICAgcm9sZTogYHZpZXdlcmAsCn0KCmxldCBwcm9tb3RlZCA9IHsgLi4udXNlciwgcm9sZTogYGFkbWluYCB9CmFzc2VydCh1c2VyLnJvbGUgPT0gYHZpZXdlcmAsIGBvcmlnaW5hbCBzdGF5cyB1bmNoYW5nZWRgKQphc3NlcnQocHJvbW90ZWQucm9sZSA9PSBgYWRtaW5gICYmIHByb21vdGVkLmhhbmRsZSA9PSBgYWRhYCwgYHNwcmVhZCBjb3BpZXMgZmllbGRzYCkKCmxldCB7IGhhbmRsZSwgcm9sZSB9ID0gcHJvbW90ZWQKbGV0IHJlYWRpbmdzID0gWzEwLCAyMCwgMzAwLCA0MF0KbGV0IGZpeGVkID0gWy4uLnJlYWRpbmdzWy4uMl0sIDMwLCAuLi5yZWFkaW5nc1szLi5dXQpsZXQgW2ZpcnN0LCAuLi5yZXN0XSA9IGZpeGVkCgphc3NlcnQoaGFuZGxlID09IGBhZGFgICYmIHJvbGUgPT0gYGFkbWluYCwgYHJlY29yZCBkZXN0cnVjdHVyaW5nYCkKYXNzZXJ0KGZpcnN0ID09IDEwICYmIHJlc3QgPT0gWzIwLCAzMCwgNDBdLCBgbGlzdCBzcHJlYWQgYW5kIHJlc3QgcGF0dGVybmApCnByaW50KGBwcm9tb3RlZD17aGFuZGxlfTp7cm9sZX0sIGZpeGVkPXtmaXhlZH1gKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Identity</span> <span class="tok-op">=</span> {
+    id: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">1000000</span>),
+    handle: <span class="tok-ty">text</span>(<span class="tok-num">2</span>, <span class="tok-num">32</span>),
 }
 
-<span class="tok-kw">export</span> <span class="tok-kw">fn</span> centripetal_force(mass: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">&gt;</span>, v: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>, r: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">&gt;</span>): <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">*</span>m<span class="tok-op">/</span>s<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">&gt;</span> {
-    <span class="tok-kw">return</span> mass <span class="tok-op">*</span> v <span class="tok-op">*</span> v <span class="tok-op">/</span> r
-}</code></pre></div>
-<h3 id="verified-physics-benchmark-benchmarks-classical-mechanics-receipt-json">Verified Physics Benchmark (<code>benchmarks/classical_mechanics_receipt.json</code>)</h3>
-<p>250,000 sweeps combining projectile range, vehicle kinetic energy (<code>km/h -&gt; m/s</code>), and ISS-class LEO orbital velocity &amp; centripetal force:</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Engine</th><th>Time (250k sweeps)</th><th>Throughput</th><th>Max Relative Error</th><th>Binary Size</th></tr></thead><tbody><tr><td><strong>PRPL LLVM (<code>--backend llvm --optimize</code>)</strong></td><td><strong><code>4.69 ms</code></strong></td><td><strong><code>53.3M sweeps/s</code> (<code>22.18×</code>)</strong></td><td><strong><code>4.51e-13</code></strong></td><td><strong><code>118 KB</code></strong></td></tr><tr><td>Python <code>math</code> reference</td><td><code>103.95 ms</code></td><td><code>2.40M sweeps/s</code> (<code>1.00×</code>)</td><td>baseline</td><td>CPython runtime</td></tr></tbody></table></div>
-<p>Run it yourself:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> test examples/classical_mechanics/mechanics_test.prpl
-<span class="tok-kw">python3</span> examples/classical_mechanics/bench_mechanics.py</code></pre></div>
-<h2 id="3-temporal-conversions-and-validation-std-time">3. Temporal Conversions and Validation (<code>std/time</code>)</h2>
-<p><code>std/time</code> separates monotonic clocks (<code>monotonic_ns</code>) from UTC wall clocks (<code>utc_now_ms</code>).</p>
-<p>Invalid calendar dates such as <code> `2023-02-29` </code> return <code>ValidationError</code> and recover cleanly with <code>or</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdGltZWAKCmxldCB0c19tcyAgID0gdGltZS5wYXJzZV9yZmMzMzM5KGAyMDI2LTEyLTIwVDA5OjMwOjAwKzAyOjAwYCkgb3IgZXhpdCBgYmFkIHRpbWVzdGFtcGAKbGV0IHVuaXhfcyAgPSB0aW1lLnRvX3VuaXhfc2Vjcyh0c19tcykKbGV0IHV0YyAgICAgPSB0aW1lLmZvcm1hdF9yZmMzMzM5KHRpbWUuZnJvbV91bml4X3NlY3ModW5peF9zKSkKbGV0IGlzb19kYXkgPSB0aW1lLmZvcm1hdF9kYXRlKHRzX21zKQovLyB1dGMgPSBgMjAyNi0xMi0yMFQwNzozMDowMFpgLCBpc29fZGF5ID0gYDIwMjYtMTItMjBg">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/time`</span>
+<span class="tok-kw">type</span> <span class="tok-tyid">Contact</span> <span class="tok-op">=</span> {
+    email: <span class="tok-ty">text</span>(<span class="tok-num">5</span>, <span class="tok-num">120</span>),
+}
 
-<span class="tok-kw">let</span> ts_ms   <span class="tok-op">=</span> time.parse_rfc3339(<span class="tok-str">`2026-12-20T09:30:00+02:00`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad timestamp`</span>
-<span class="tok-kw">let</span> unix_s  <span class="tok-op">=</span> time.to_unix_secs(ts_ms)
-<span class="tok-kw">let</span> utc     <span class="tok-op">=</span> time.format_rfc3339(time.from_unix_secs(unix_s))
-<span class="tok-kw">let</span> iso_day <span class="tok-op">=</span> time.format_date(ts_ms)
-<span class="tok-com">// utc = `2026-12-20T07:30:00Z`, iso_day = `2026-12-20`</span></code></pre></div>
-<h2 id="4-select-a-country-and-inspect-its-currency-history">4. Select a country and inspect its currency history</h2>
-<p>Use <code>iso.country_code</code> to normalize spelling and <code>iso.country</code> to check assignment.</p>
-<p>For example, the normalizer accepts <code>ZZ</code> and the lookup returns a <code>ValidationError</code>.</p>
-<p>The same distinction applies to <code>iso.currency</code> and <code>iso.currency_info</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaXNvYApsZXQgYmcgPSBpc28uY291bnRyeShpc28uQ291bnRyeUNvZGUuQkcpIG9yIGV4aXQKbGV0IGV1cm8gPSBpc28uY3VycmVuY3lfaW5mbyhpc28uQ3VycmVuY3lDb2RlLkVVUikgb3IgZXhpdApsZXQgaGlzdG9yeSA9IGlzby5jb3VudHJ5X2N1cnJlbmNpZXMoYmcuY29kZSkgb3IgZXhpdApsZXQgeWVuID0gaXNvLmN1cnJlbmN5X2luZm8oYEpQWWApIG9yIGV4aXQKbGV0IGdvbGQgPSBpc28uY3VycmVuY3lfaW5mbyhgWEFVYCkgb3IgZXhpdApwcmludChiZy5uYW1lLCBiZy5hbHBoYTMsIGJnLm51bWVyaWMpCnByaW50KGV1cm8ubmFtZSwgZXVyby5taW5vcl91bml0cykKZm9yIHBlcmlvZCBpbiBoaXN0b3J5IHsKICAgIGlmIHBlcmlvZC5jdXJyZW5jeSA9PSBgQkdOYCB7CiAgICAgICAgcHJpbnQocGVyaW9kLmN1cnJlbmN5LCBwZXJpb2QudG8pCiAgICB9Cn0KcHJpbnQoeWVuLm1pbm9yX3VuaXRzLCBnb2xkLm1pbm9yX3VuaXRzKQpwcmludChpc28uY291bnRyaWVzKCkubGVuLCBpc28uY3VycmVuY2llcygpLmxlbikKcHJpbnQoaXNvLmNvdW50cnkoYFpaYCkgaXMgVmFsaWRhdGlvbkVycm9yKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
-<span class="tok-kw">let</span> bg <span class="tok-op">=</span> iso.country(iso.<span class="tok-tyid">CountryCode</span>.<span class="tok-tyid">BG</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-kw">let</span> euro <span class="tok-op">=</span> iso.currency_info(iso.<span class="tok-tyid">CurrencyCode</span>.<span class="tok-tyid">EUR</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-kw">let</span> history <span class="tok-op">=</span> iso.country_currencies(bg.code) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-kw">let</span> yen <span class="tok-op">=</span> iso.currency_info(<span class="tok-str">`JPY`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-kw">let</span> gold <span class="tok-op">=</span> iso.currency_info(<span class="tok-str">`XAU`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-bi">print</span>(bg.name, bg.alpha3, bg.numeric)
-<span class="tok-bi">print</span>(euro.name, euro.minor_units)
-<span class="tok-kw">for</span> period <span class="tok-kw">in</span> history {
-    <span class="tok-kw">if</span> period.currency <span class="tok-op">==</span> <span class="tok-str">`BGN`</span> {
-        <span class="tok-bi">print</span>(period.currency, period.to)
+<span class="tok-kw">type</span> <span class="tok-tyid">Account</span> <span class="tok-op">=</span> {
+    <span class="tok-op">...</span><span class="tok-tyid">Identity</span>,
+    <span class="tok-op">...</span><span class="tok-tyid">Contact</span>,
+    role: <span class="tok-ty">text</span>(<span class="tok-num">2</span>, <span class="tok-num">16</span>),
+}
+
+<span class="tok-kw">let</span> user: <span class="tok-tyid">Account</span> <span class="tok-op">=</span> {
+    id: <span class="tok-num">7</span>,
+    handle: <span class="tok-str">`ada`</span>,
+    email: <span class="tok-str">`ada@example.test`</span>,
+    role: <span class="tok-str">`viewer`</span>,
+}
+
+<span class="tok-kw">let</span> promoted <span class="tok-op">=</span> { <span class="tok-op">...</span>user, role: <span class="tok-str">`admin`</span> }
+<span class="tok-bi">assert</span>(user.role <span class="tok-op">==</span> <span class="tok-str">`viewer`</span>, <span class="tok-str">`original stays unchanged`</span>)
+<span class="tok-bi">assert</span>(promoted.role <span class="tok-op">==</span> <span class="tok-str">`admin`</span> <span class="tok-op">&amp;&amp;</span> promoted.handle <span class="tok-op">==</span> <span class="tok-str">`ada`</span>, <span class="tok-str">`spread copies fields`</span>)
+
+<span class="tok-kw">let</span> { handle, role } <span class="tok-op">=</span> promoted
+<span class="tok-kw">let</span> readings <span class="tok-op">=</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">300</span>, <span class="tok-num">40</span>]
+<span class="tok-kw">let</span> fixed <span class="tok-op">=</span> [<span class="tok-op">...</span>readings[<span class="tok-op">..</span><span class="tok-num">2</span>], <span class="tok-num">30</span>, <span class="tok-op">...</span>readings[<span class="tok-num">3</span><span class="tok-op">..</span>]]
+<span class="tok-kw">let</span> [first, <span class="tok-op">...</span>rest] <span class="tok-op">=</span> fixed
+
+<span class="tok-bi">assert</span>(handle <span class="tok-op">==</span> <span class="tok-str">`ada`</span> <span class="tok-op">&amp;&amp;</span> role <span class="tok-op">==</span> <span class="tok-str">`admin`</span>, <span class="tok-str">`record destructuring`</span>)
+<span class="tok-bi">assert</span>(first <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> rest <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>], <span class="tok-str">`list spread and rest pattern`</span>)
+<span class="tok-bi">print</span>(<span class="tok-str">`promoted=<span class="tok-interp">{handle}</span>:<span class="tok-interp">{role}</span>, fixed=<span class="tok-interp">{fixed}</span>`</span>)</code></pre></div>
+<h2 id="4-compound-types-enum-narrowing-and-or-recovery">4. Compound Types, <code>enum</code> Narrowing, and <code>or</code> Recovery</h2>
+<p>Model closed states with <code>enum</code>.</p>
+<p>Narrow variants safely with <code>if value is Variant(payload)</code>.</p>
+<p>Represent optional values with <code>T?</code> and recover from missing values or errors with <code>or</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=ZW51bSBQYXJzZU91dGNvbWUgewogICAgVmFsaWQoaW50KSwKICAgIFJlamVjdGVkKHRleHQpLAp9CgpmbiBwYXJzZV9wb3J0KHJhdzogdGV4dCk6IFBhcnNlT3V0Y29tZSB7CiAgICBsZXQgbiA9IHJhdyBhcyBpbnQgb3IgcmV0dXJuIFBhcnNlT3V0Y29tZS5SZWplY3RlZChgbm90IGFuIGludGVnZXJgKQogICAgaWYgbiA8IDEgfHwgbiA-IDY1NTM1IHsKICAgICAgICByZXR1cm4gUGFyc2VPdXRjb21lLlJlamVjdGVkKGBvdXQgb2YgcmFuZ2VgKQogICAgfQogICAgcmV0dXJuIFBhcnNlT3V0Y29tZS5WYWxpZChuKQp9CgpmbiBkZXNjcmliZShvdXRjb21lOiBQYXJzZU91dGNvbWUpOiB0ZXh0IHsKICAgIGlmIG91dGNvbWUgaXMgUGFyc2VPdXRjb21lLlZhbGlkKHBvcnQpIHsKICAgICAgICByZXR1cm4gYHBvcnQ6e3BvcnR9YAogICAgfQogICAgaWYgb3V0Y29tZSBpcyBQYXJzZU91dGNvbWUuUmVqZWN0ZWQocmVhc29uKSB7CiAgICAgICAgcmV0dXJuIGBlcnI6e3JlYXNvbn1gCiAgICB9CiAgICByZXR1cm4gYHVua25vd25gCn0KCmZuIGZpbmRfbGFiZWwoZmxhZzogYm9vbCk6IHRleHQ_IHsKICAgIGlmIGZsYWcgewogICAgICAgIHJldHVybiBgcmVhZHlgCiAgICB9CiAgICByZXR1cm4gbnVsbAp9CgpsZXQgb2sgPSBwYXJzZV9wb3J0KGA0NDNgKQpsZXQgYmFkID0gcGFyc2VfcG9ydChgOTk5OTlgKQpsZXQgbGFiZWwgPSBmaW5kX2xhYmVsKGZhbHNlKSBvciBgZmFsbGJhY2tgCgphc3NlcnQoZGVzY3JpYmUob2spID09IGBwb3J0OjQ0M2AsIGB2YWxpZCBlbnVtIGJyYW5jaGApCmFzc2VydChkZXNjcmliZShiYWQpID09IGBlcnI6b3V0IG9mIHJhbmdlYCwgYHJlamVjdGVkIGVudW0gYnJhbmNoYCkKYXNzZXJ0KGxhYmVsID09IGBmYWxsYmFja2AsIGBvcHRpb25hbCBmYWxsYmFjayB3aXRoIG9yYCkKcHJpbnQoZGVzY3JpYmUob2spLCBkZXNjcmliZShiYWQpLCBsYWJlbCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">enum</span> <span class="tok-tyid">ParseOutcome</span> {
+    <span class="tok-tyid">Valid</span>(<span class="tok-ty">int</span>),
+    <span class="tok-tyid">Rejected</span>(<span class="tok-ty">text</span>),
+}
+
+<span class="tok-kw">fn</span> parse_port(raw: <span class="tok-ty">text</span>): <span class="tok-tyid">ParseOutcome</span> {
+    <span class="tok-kw">let</span> n <span class="tok-op">=</span> raw <span class="tok-kw">as</span> <span class="tok-ty">int</span> <span class="tok-kw">or</span> <span class="tok-kw">return</span> <span class="tok-tyid">ParseOutcome</span>.<span class="tok-tyid">Rejected</span>(<span class="tok-str">`not an integer`</span>)
+    <span class="tok-kw">if</span> n <span class="tok-op">&lt;</span> <span class="tok-num">1</span> <span class="tok-op">||</span> n <span class="tok-op">&gt;</span> <span class="tok-num">65535</span> {
+        <span class="tok-kw">return</span> <span class="tok-tyid">ParseOutcome</span>.<span class="tok-tyid">Rejected</span>(<span class="tok-str">`out of range`</span>)
     }
+    <span class="tok-kw">return</span> <span class="tok-tyid">ParseOutcome</span>.<span class="tok-tyid">Valid</span>(n)
 }
-<span class="tok-bi">print</span>(yen.minor_units, gold.minor_units)
-<span class="tok-bi">print</span>(iso.countries().len, iso.currencies().len)
-<span class="tok-bi">print</span>(iso.country(<span class="tok-str">`ZZ`</span>) <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span>)</code></pre></div>
-<p>Bulgaria&#x27;s history includes both the euro and the lev in January 2026.</p>
-<p>Panama has two open intervals for PAB and USD.</p>
-<p>Keep all matching rows when working with historical dates. Check <code>tender</code> before treating a row as legal tender.</p>
-<p>An absent start or end date means the snapshot supplies no date for that boundary.</p>
-<p>The offline tables use English names and currency histories from <a href="https://cldr.unicode.org/downloads/cldr-49">Unicode CLDR 49</a>.</p>
-<p>See the <a href="../UNICODE-LICENSE">Unicode notice</a> and the <a href="stdlib-reference.html#std-iso">complete running example</a>.</p>
-<h3 id="read-individual-parts">Read individual parts</h3>
-<p>The following example keeps identifiers as text so the original digits survive.</p>
-<p>The phone prefix identifies a numbering plan. Several countries can share one prefix.</p>
-<p>The IBAN check verifies an assigned country and a checksum. The basic account number starts after the check digits.</p>
-<p>The BIC check verifies its layout and country. Neither operation checks that a bank account exists.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaXNvYApsZXQgcGhvbmUgPSBpc28ucGhvbmUoYCszNTk4ODgwMDEyMzRgKSBvciBleGl0CmxldCBpYmFuID0gaXNvLmliYW5faW5mbyhgREU4OSAzNzA0IDAwNDQgMDUzMiAwMTMwIDAwYCkgb3IgZXhpdApsZXQgYmljID0gaXNvLmJpY19pbmZvKGBjb2JhZGVmZnh4eGApIG9yIGV4aXQKbGV0IG1haWwgPSBpc28uZW1haWxfaW5mbyhgQmlsbGluZ0BFWEFNUExFLkNPTWApIG9yIGV4aXQKbGV0IGlkID0gaXNvLnV1aWRfaW5mbyhgNTUwZTg0MDAtZTI5Yi00MWQ0LWE3MTYtNDQ2NjU1NDQwMDAwYCkgb3IgZXhpdApsZXQgdXJsID0gaXNvLnVybF9pbmZvKGBodHRwczovL2V4YW1wbGUudGVzdC9vbmUvdHdvP2N1cnJlbmN5PUVVUiNkZXRhaWxzYCkgb3IgZXhpdApsZXQgYWRkciA9IGlzby5pcF9pbmZvKGA6OmZmZmY6MTkyLjAuMi4xYCkgb3IgZXhpdApsZXQgcmVsZWFzZSA9IGlzby5zZW12ZXJfaW5mbyhgMS4wLjAtYWxwaGEuOCtsaW51eGApIG9yIGV4aXQKcHJpbnQocGhvbmUuY2FsbGluZ19jb2RlLCBwaG9uZS5uYXRpb25hbCkKcHJpbnQoaWJhbi5jb3VudHJ5LCBpYmFuLmNoZWNrX2RpZ2l0cywgaWJhbi5iYmFuKQpwcmludChiaWMuaW5zdGl0dXRpb24sIGJpYy5jb3VudHJ5LCBiaWMubG9jYXRpb24sIGJpYy5icmFuY2gpCnByaW50KG1haWwubG9jYWwsIG1haWwuZG9tYWluKQpwcmludChpZC52ZXJzaW9uLCBpZC52YXJpYW50KQpwcmludCh1cmwuc2NoZW1lLCB1cmwuYXV0aG9yaXR5LCB1cmwucGF0aCwgdXJsLnF1ZXJ5LCB1cmwuZnJhZ21lbnQpCnByaW50KGFkZHIudmVyc2lvbiwgYWRkci5ieXRlcykKcHJpbnQocmVsZWFzZS5tYWpvciwgcmVsZWFzZS5taW5vciwgcmVsZWFzZS5wYXRjaCwgcmVsZWFzZS5wcmVyZWxlYXNlLCByZWxlYXNlLmJ1aWxkKQpwcmludChpc28uc2VtdmVyX2NvbXBhcmUoYDEuMC4wLWFscGhhLjhgLCBgMS4wLjAtYWxwaGEuMTBgKSBvciBleGl0KQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
-<span class="tok-kw">let</span> phone <span class="tok-op">=</span> iso.phone(<span class="tok-str">`+359888001234`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-kw">let</span> iban <span class="tok-op">=</span> iso.iban_info(<span class="tok-str">`DE89 3704 0044 0532 0130 00`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-kw">let</span> bic <span class="tok-op">=</span> iso.bic_info(<span class="tok-str">`cobadeffxxx`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-kw">let</span> mail <span class="tok-op">=</span> iso.email_info(<span class="tok-str">`Billing@EXAMPLE.COM`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-kw">let</span> id <span class="tok-op">=</span> iso.uuid_info(<span class="tok-str">`550e8400-e29b-41d4-a716-446655440000`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-kw">let</span> url <span class="tok-op">=</span> iso.url_info(<span class="tok-str">`https://example.test/one/two?currency=EUR#details`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-kw">let</span> addr <span class="tok-op">=</span> iso.ip_info(<span class="tok-str">`::ffff:192.0.2.1`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-kw">let</span> release <span class="tok-op">=</span> iso.semver_info(<span class="tok-str">`1.0.0-alpha.8+linux`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-<span class="tok-bi">print</span>(phone.calling_code, phone.national)
-<span class="tok-bi">print</span>(iban.country, iban.check_digits, iban.bban)
-<span class="tok-bi">print</span>(bic.institution, bic.country, bic.location, bic.branch)
-<span class="tok-bi">print</span>(mail.local, mail.domain)
-<span class="tok-bi">print</span>(id.version, id.variant)
-<span class="tok-bi">print</span>(url.scheme, url.authority, url.path, url.query, url.fragment)
-<span class="tok-bi">print</span>(addr.version, addr.<span class="tok-ty">bytes</span>)
-<span class="tok-bi">print</span>(release.major, release.minor, release.patch, release.prerelease, release.build)
-<span class="tok-bi">print</span>(iso.semver_compare(<span class="tok-str">`1.0.0-alpha.8`</span>, <span class="tok-str">`1.0.0-alpha.10`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>)</code></pre></div>
-<p>The email result keeps <code>Billing</code> and lowercases the domain.</p>
-<p>The UUID parser accepts versions 1 through 8 with variant bits <code>10</code>.</p>
-<p>The URL parser preserves escapes. It returns an empty query for a trailing question mark and <code>null</code> for no question mark.</p>
-<p>The address has 16 bytes because the IPv4 suffix belongs to an IPv6 address.</p>
-<p>The last line prints <code>-1</code> because prerelease number 8 comes before 10.</p>
-<h2 id="5-type-to-type-conversions-collections-std-set-std-map-std-json">5. Type-to-Type Conversions &amp; Collections (<code>std/set</code>, <code>std/map</code>, <code>std/json</code>)</h2>
-<p>Primitive conversions are always explicit and recoverable with <code>or</code> defaults.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvanNvbmAKdXNlIGBzdGQvbWFwYAp1c2UgYHN0ZC9zZXRgCgpsZXQgcGFyc2VkX2ludCAgID0gaW50KGA0MDk2YCkgb3IgMApsZXQgcGFyc2VkX2Zsb2F0ID0gZmxvYXQoYDMuMTQxNTlgKSBvciAwLjAKbGV0IGZvcm1hdHRlZCAgICA9IGB7cGFyc2VkX2ludH06e3BhcnNlZF9mbG9hdH1gCmxldCB0YWdzICAgICAgICAgPSBzZXQuZnJvbV9saXN0KFtgZXVgLCBgc2VwYWAsIGBldWAsIGBmYXN0YF0pCmxldCBzdW1tYXJ5ICAgICAgPSBtYXAuc2V0KG1hcC5zZXQobWFwLm5ldygpLCBgY3VycmVuY3lgLCBgRVVSYCksIGB0YWdzYCwgdGFncykKcHJpbnQoanNvbi5mb3JtYXQoc3VtbWFyeSkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
+
+<span class="tok-kw">fn</span> describe(outcome: <span class="tok-tyid">ParseOutcome</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">if</span> outcome <span class="tok-kw">is</span> <span class="tok-tyid">ParseOutcome</span>.<span class="tok-tyid">Valid</span>(port) {
+        <span class="tok-kw">return</span> <span class="tok-str">`port:<span class="tok-interp">{port}</span>`</span>
+    }
+    <span class="tok-kw">if</span> outcome <span class="tok-kw">is</span> <span class="tok-tyid">ParseOutcome</span>.<span class="tok-tyid">Rejected</span>(reason) {
+        <span class="tok-kw">return</span> <span class="tok-str">`err:<span class="tok-interp">{reason}</span>`</span>
+    }
+    <span class="tok-kw">return</span> <span class="tok-str">`unknown`</span>
+}
+
+<span class="tok-kw">fn</span> find_label(flag: <span class="tok-ty">bool</span>): <span class="tok-ty">text</span><span class="tok-op">?</span> {
+    <span class="tok-kw">if</span> flag {
+        <span class="tok-kw">return</span> <span class="tok-str">`ready`</span>
+    }
+    <span class="tok-kw">return</span> <span class="tok-kw">null</span>
+}
+
+<span class="tok-kw">let</span> ok <span class="tok-op">=</span> parse_port(<span class="tok-str">`443`</span>)
+<span class="tok-kw">let</span> bad <span class="tok-op">=</span> parse_port(<span class="tok-str">`99999`</span>)
+<span class="tok-kw">let</span> label <span class="tok-op">=</span> find_label(<span class="tok-kw">false</span>) <span class="tok-kw">or</span> <span class="tok-str">`fallback`</span>
+
+<span class="tok-bi">assert</span>(describe(ok) <span class="tok-op">==</span> <span class="tok-str">`port:443`</span>, <span class="tok-str">`valid enum branch`</span>)
+<span class="tok-bi">assert</span>(describe(bad) <span class="tok-op">==</span> <span class="tok-str">`err:out of range`</span>, <span class="tok-str">`rejected enum branch`</span>)
+<span class="tok-bi">assert</span>(label <span class="tok-op">==</span> <span class="tok-str">`fallback`</span>, <span class="tok-str">`optional fallback with or`</span>)
+<span class="tok-bi">print</span>(describe(ok), describe(bad), label)</code></pre></div>
+<h3 id="explicit-primitive-conversions-and-collections">Explicit Primitive Conversions and Collections</h3>
+<p>Primitive conversions never fail silently. Supply a default with <code>or</code> or return early.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvanNvbmAKdXNlIGBzdGQvbWFwYAp1c2UgYHN0ZC9zZXRgCgpsZXQgcGFyc2VkX2ludCA9IGA0MDk2YCBhcyBpbnQgb3IgMApsZXQgYmFkX2ludCA9IGBub3QtYS1udW1iZXJgIGFzIGludCBvciAtMQpsZXQgcGFyc2VkX2Zsb2F0ID0gZmxvYXQocGFyc2VkX2ludCkgLyAxMDAwLjAKbGV0IHRhZ3MgPSBzZXQuZnJvbV9saXN0KFtgZXVgLCBgc2VwYWAsIGBldWAsIGBmYXN0YF0pCmxldCBzdW1tYXJ5ID0gbWFwLnNldChtYXAuc2V0KG1hcC5uZXcoKSwgYGxpbWl0YCwgcGFyc2VkX2ludCksIGB0YWdzYCwgdGFncykKCmFzc2VydChwYXJzZWRfaW50ID09IDQwOTYgJiYgYmFkX2ludCA9PSAtMSwgYHNhZmUgZmFsbGlibGUgaW50IGNvbnZlcnNpb25gKQphc3NlcnQocGFyc2VkX2Zsb2F0ID4gNC4wLCBgZXhwbGljaXQgaW50LXRvLWZsb2F0IGNvbnZlcnNpb25gKQpwcmludChqc29uLmZvcm1hdChzdW1tYXJ5KSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/map`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/set`</span>
 
-<span class="tok-kw">let</span> parsed_int   <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-str">`4096`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
-<span class="tok-kw">let</span> parsed_float <span class="tok-op">=</span> <span class="tok-ty">float</span>(<span class="tok-str">`3.14159`</span>) <span class="tok-kw">or</span> <span class="tok-num">0.0</span>
-<span class="tok-kw">let</span> formatted    <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{parsed_int}</span>:<span class="tok-interp">{parsed_float}</span>`</span>
-<span class="tok-kw">let</span> tags         <span class="tok-op">=</span> set.from_list([<span class="tok-str">`eu`</span>, <span class="tok-str">`sepa`</span>, <span class="tok-str">`eu`</span>, <span class="tok-str">`fast`</span>])
-<span class="tok-kw">let</span> summary      <span class="tok-op">=</span> map.set(map.set(map.new(), <span class="tok-str">`currency`</span>, <span class="tok-str">`EUR`</span>), <span class="tok-str">`tags`</span>, tags)
+<span class="tok-kw">let</span> parsed_int <span class="tok-op">=</span> <span class="tok-str">`4096`</span> <span class="tok-kw">as</span> <span class="tok-ty">int</span> <span class="tok-kw">or</span> <span class="tok-num">0</span>
+<span class="tok-kw">let</span> bad_int <span class="tok-op">=</span> <span class="tok-str">`not-a-number`</span> <span class="tok-kw">as</span> <span class="tok-ty">int</span> <span class="tok-kw">or</span> <span class="tok-op">-</span><span class="tok-num">1</span>
+<span class="tok-kw">let</span> parsed_float <span class="tok-op">=</span> <span class="tok-ty">float</span>(parsed_int) <span class="tok-op">/</span> <span class="tok-num">1000.0</span>
+<span class="tok-kw">let</span> tags <span class="tok-op">=</span> set.from_list([<span class="tok-str">`eu`</span>, <span class="tok-str">`sepa`</span>, <span class="tok-str">`eu`</span>, <span class="tok-str">`fast`</span>])
+<span class="tok-kw">let</span> summary <span class="tok-op">=</span> map.set(map.set(map.new(), <span class="tok-str">`limit`</span>, parsed_int), <span class="tok-str">`tags`</span>, tags)
+
+<span class="tok-bi">assert</span>(parsed_int <span class="tok-op">==</span> <span class="tok-num">4096</span> <span class="tok-op">&amp;&amp;</span> bad_int <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">1</span>, <span class="tok-str">`safe fallible int conversion`</span>)
+<span class="tok-bi">assert</span>(parsed_float <span class="tok-op">&gt;</span> <span class="tok-num">4.0</span>, <span class="tok-str">`explicit int-to-float conversion`</span>)
 <span class="tok-bi">print</span>(json.format(summary))</code></pre></div>
+<h2 id="5-pipes-and-comprehensions-for-yield">5. Pipes (<code>|&gt;</code>) and Comprehensions (<code>for ... yield</code>)</h2>
+<p>Build mutation-free data pipelines by combining <code>yield</code> generators with the pipe operator <code>|&gt;</code>.</p>
+<p>Wrap allocations in <code>mem.limit(...) { ... } or fallback</code> when bounding memory.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKZm4gbnVtYmVycyhsaW1pdDogaW50KTogeWllbGQgaW50IHsKICAgIGZvciBpIGluIDEuLj1saW1pdCB7CiAgICAgICAgeWllbGQgaQogICAgfQp9CgpsZXQgdG9wX3NxdWFyZXMgPSBudW1iZXJzKDEyKQogICAgfD4gZmlsdGVyKHggPT4geCAlIDIgPT0gMCkKICAgIHw-IG1hcCh4ID0-IHggKiB4KQogICAgfD4gdGFrZSg0KQogICAgfD4gY29sbGVjdCgpCgpsZXQgZG91YmxlZCA9IG1lbS5saW1pdCgxNDxNQj4pIHsKICAgIHJldHVybiBmb3IgbiBpbiB0b3Bfc3F1YXJlcyB7CiAgICAgICAgeWllbGQgbiAqIDIKICAgIH0KfSBvciBbXQoKYXNzZXJ0KHRvcF9zcXVhcmVzID09IFs0LCAxNiwgMzYsIDY0XSwgYGxhenkgcGlwZSBwaXBlbGluZWApCmFzc2VydChkb3VibGVkID09IFs4LCAzMiwgNzIsIDEyOF0sIGBib3VuZGVkIGNvbXByZWhlbnNpb25gKQpwcmludCh0b3Bfc3F1YXJlcywgZG91YmxlZCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
+
+<span class="tok-kw">fn</span> numbers(limit: <span class="tok-ty">int</span>): <span class="tok-kw">yield</span> <span class="tok-ty">int</span> {
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..=</span>limit {
+        <span class="tok-kw">yield</span> i
+    }
+}
+
+<span class="tok-kw">let</span> top_squares <span class="tok-op">=</span> numbers(<span class="tok-num">12</span>)
+    <span class="tok-op">|&gt;</span> <span class="tok-bi">filter</span>(x <span class="tok-op">=&gt;</span> x <span class="tok-op">%</span> <span class="tok-num">2</span> <span class="tok-op">==</span> <span class="tok-num">0</span>)
+    <span class="tok-op">|&gt;</span> <span class="tok-bi">map</span>(x <span class="tok-op">=&gt;</span> x <span class="tok-op">*</span> x)
+    <span class="tok-op">|&gt;</span> <span class="tok-bi">take</span>(<span class="tok-num">4</span>)
+    <span class="tok-op">|&gt;</span> <span class="tok-bi">collect</span>()
+
+<span class="tok-kw">let</span> doubled <span class="tok-op">=</span> mem.limit(<span class="tok-num">14</span><span class="tok-op">&lt;</span><span class="tok-tyid">MB</span><span class="tok-op">&gt;</span>) {
+    <span class="tok-kw">return</span> <span class="tok-kw">for</span> n <span class="tok-kw">in</span> top_squares {
+        <span class="tok-kw">yield</span> n <span class="tok-op">*</span> <span class="tok-num">2</span>
+    }
+} <span class="tok-kw">or</span> []
+
+<span class="tok-bi">assert</span>(top_squares <span class="tok-op">==</span> [<span class="tok-num">4</span>, <span class="tok-num">16</span>, <span class="tok-num">36</span>, <span class="tok-num">64</span>], <span class="tok-str">`lazy pipe pipeline`</span>)
+<span class="tok-bi">assert</span>(doubled <span class="tok-op">==</span> [<span class="tok-num">8</span>, <span class="tok-num">32</span>, <span class="tok-num">72</span>, <span class="tok-num">128</span>], <span class="tok-str">`bounded comprehension`</span>)
+<span class="tok-bi">print</span>(top_squares, doubled)</code></pre></div>
+<h2 id="6-iso-standards-and-temporal-validation-std-iso-std-time">6. ISO Standards and Temporal Validation (<code>std/iso</code>, <code>std/time</code>)</h2>
+<p>Validate timestamps, countries, currencies, IBANs, BICs, emails, UUIDs, and SemVer strings without external services.</p>
+<p>Invalid inputs return <code>ValidationError</code> so callers recover cleanly with <code>or</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaXNvYAp1c2UgYHN0ZC90aW1lYAoKbGV0IHRzX21zID0gdGltZS5wYXJzZV9yZmMzMzM5KGAyMDI2LTEyLTIwVDA5OjMwOjAwKzAyOjAwYCkgb3IgZXhpdCBgYmFkIHRpbWVzdGFtcGAKbGV0IHV0YyA9IHRpbWUuZm9ybWF0X3JmYzMzMzkodGltZS5mcm9tX3VuaXhfc2Vjcyh0aW1lLnRvX3VuaXhfc2Vjcyh0c19tcykpKQpsZXQgaXNvX2RheSA9IHRpbWUuZm9ybWF0X2RhdGUodHNfbXMpCmxldCBiYWRfZGF5ID0gdGltZS5wYXJzZV9yZmMzMzM5KGAyMDIzLTAyLTI5VDAwOjAwOjAwWmApCgpsZXQgZXVybyA9IGlzby5jdXJyZW5jeV9pbmZvKGBFVVJgKSBvciBleGl0IGBtaXNzaW5nIGN1cnJlbmN5YApsZXQgaWJhbiA9IGlzby5pYmFuX2luZm8oYERFODkgMzcwNCAwMDQ0IDA1MzIgMDEzMCAwMGApIG9yIGV4aXQgYGJhZCBpYmFuYApsZXQgbWFpbCA9IGlzby5lbWFpbF9pbmZvKGBCaWxsaW5nQEVYQU1QTEUuQ09NYCkgb3IgZXhpdCBgYmFkIGVtYWlsYApsZXQgY21wID0gaXNvLnNlbXZlcl9jb21wYXJlKGAxLjAuMC1hbHBoYS44YCwgYDEuMC4wLWFscGhhLjEwYCkgb3IgZXhpdCBgYmFkIHNlbXZlcmAKCmFzc2VydCh1dGMgPT0gYDIwMjYtMTItMjBUMDc6MzA6MDBaYCAmJiBpc29fZGF5ID09IGAyMDI2LTEyLTIwYCwgYFJGQyAzMzM5IFVUQ2ApCmFzc2VydChiYWRfZGF5IGlzIFZhbGlkYXRpb25FcnJvciwgYGludmFsaWQgbGVhcCBkYXkgcmVqZWN0ZWRgKQphc3NlcnQoKGV1cm8ubWlub3JfdW5pdHMgb3IgLTEpID09IDIgJiYgaWJhbi5jb3VudHJ5ID09IGBERWAsIGBJU08gY3VycmVuY3kgYW5kIElCQU5gKQphc3NlcnQobWFpbC5kb21haW4gPT0gYGV4YW1wbGUuY29tYCAmJiBjbXAgPT0gLTEsIGBlbWFpbCBub3JtYWxpemF0aW9uIGFuZCBTZW1WZXJgKQpwcmludCh1dGMsIGV1cm8uY29kZSwgaWJhbi5jb3VudHJ5LCBtYWlsLmRvbWFpbiwgY21wKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/time`</span>
+
+<span class="tok-kw">let</span> ts_ms <span class="tok-op">=</span> time.parse_rfc3339(<span class="tok-str">`2026-12-20T09:30:00+02:00`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad timestamp`</span>
+<span class="tok-kw">let</span> utc <span class="tok-op">=</span> time.format_rfc3339(time.from_unix_secs(time.to_unix_secs(ts_ms)))
+<span class="tok-kw">let</span> iso_day <span class="tok-op">=</span> time.format_date(ts_ms)
+<span class="tok-kw">let</span> bad_day <span class="tok-op">=</span> time.parse_rfc3339(<span class="tok-str">`2023-02-29T00:00:00Z`</span>)
+
+<span class="tok-kw">let</span> euro <span class="tok-op">=</span> iso.currency_info(<span class="tok-str">`EUR`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`missing currency`</span>
+<span class="tok-kw">let</span> iban <span class="tok-op">=</span> iso.iban_info(<span class="tok-str">`DE89 3704 0044 0532 0130 00`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad iban`</span>
+<span class="tok-kw">let</span> mail <span class="tok-op">=</span> iso.email_info(<span class="tok-str">`Billing@EXAMPLE.COM`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad email`</span>
+<span class="tok-kw">let</span> cmp <span class="tok-op">=</span> iso.semver_compare(<span class="tok-str">`1.0.0-alpha.8`</span>, <span class="tok-str">`1.0.0-alpha.10`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad semver`</span>
+
+<span class="tok-bi">assert</span>(utc <span class="tok-op">==</span> <span class="tok-str">`2026-12-20T07:30:00Z`</span> <span class="tok-op">&amp;&amp;</span> iso_day <span class="tok-op">==</span> <span class="tok-str">`2026-12-20`</span>, <span class="tok-str">`RFC 3339 UTC`</span>)
+<span class="tok-bi">assert</span>(bad_day <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span>, <span class="tok-str">`invalid leap day rejected`</span>)
+<span class="tok-bi">assert</span>((euro.minor_units <span class="tok-kw">or</span> <span class="tok-op">-</span><span class="tok-num">1</span>) <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> iban.country <span class="tok-op">==</span> <span class="tok-str">`DE`</span>, <span class="tok-str">`ISO currency and IBAN`</span>)
+<span class="tok-bi">assert</span>(mail.domain <span class="tok-op">==</span> <span class="tok-str">`example.com`</span> <span class="tok-op">&amp;&amp;</span> cmp <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">1</span>, <span class="tok-str">`email normalization and SemVer`</span>)
+<span class="tok-bi">print</span>(utc, euro.code, iban.country, mail.domain, cmp)</code></pre></div>
+<p>For full financial ledger and physics benchmarks, run these repository examples:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> test examples/finance_ledger/finance_test.prpl
+<span class="tok-kw">prpl</span> test examples/classical_mechanics/mechanics_test.prpl</code></pre></div>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../DESIGN.html"><span class="dir">← Previous</span><span class="title">Human–Agent Co-Design</span></a><a class="next" href="../guides/stdlib-reference.html"><span class="dir">Next →</span><span class="title">Standard library</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-check-an-invoice-before-settlement">1. Check an invoice before settlement</a></li><li class="lvl2"><a href="#2-classical-mechanics-physical-unit-conversions-examples-classical-mechanics">2. Classical Mechanics &amp; Physical Unit Conversions (examples/classical_mechanics/)</a></li><li class="lvl3"><a href="#explicit-unit-conversion-matrix">Explicit Unit Conversion Matrix</a></li><li class="lvl3"><a href="#kinematics-energy-and-orbital-mechanics-calculators">Kinematics, Energy, and Orbital Mechanics Calculators</a></li><li class="lvl3"><a href="#verified-physics-benchmark-benchmarks-classical-mechanics-receipt-json">Verified Physics Benchmark (benchmarks/classical_mechanics_receipt.json)</a></li><li class="lvl2"><a href="#3-temporal-conversions-and-validation-std-time">3. Temporal Conversions and Validation (std/time)</a></li><li class="lvl2"><a href="#4-select-a-country-and-inspect-its-currency-history">4. Select a country and inspect its currency history</a></li><li class="lvl3"><a href="#read-individual-parts">Read individual parts</a></li><li class="lvl2"><a href="#5-type-to-type-conversions-collections-std-set-std-map-std-json">5. Type-to-Type Conversions &amp; Collections (std/set, std/map, std/json)</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-primitive-and-fixed-width-types">1. Primitive and Fixed-Width Types</a></li><li class="lvl3"><a href="#physical-units-at-compile-time-e012">Physical Units at Compile Time (E012)</a></li><li class="lvl2"><a href="#2-refined-and-bounded-types">2. Refined and Bounded Types</a></li><li class="lvl2"><a href="#3-record-types-and-structural-spread">3. Record Types and Structural Spread (...)</a></li><li class="lvl2"><a href="#4-compound-types-enum-narrowing-and-or-recovery">4. Compound Types, enum Narrowing, and or Recovery</a></li><li class="lvl3"><a href="#explicit-primitive-conversions-and-collections">Explicit Primitive Conversions and Collections</a></li><li class="lvl2"><a href="#5-pipes-and-comprehensions-for-yield">5. Pipes (|&gt;) and Comprehensions (for ... yield)</a></li><li class="lvl2"><a href="#6-iso-standards-and-temporal-validation-std-iso-std-time">6. ISO Standards and Temporal Validation (std/iso, std/time)</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

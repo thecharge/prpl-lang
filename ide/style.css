@@ -269,6 +269,25 @@ input:not([type="checkbox"]):hover {
   flex-shrink: 0;
   align-items: center;
 }
+.toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.toolbar-primary {
+  padding: 1px 3px;
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  border: 1px solid var(--line-soft);
+}
+.top-link-setup {
+  border-color: var(--line);
+  color: var(--blue);
+}
+.top-link-setup:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .sep {
   width: 1px;
   height: 20px;
@@ -929,11 +948,69 @@ body.busy #toolbar button[data-cmd] {
   flex-direction: column;
   gap: 8px;
 }
+.drawer-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
 .drawer-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+}
+
+/* Bottom 1-line IDE status bar */
+.status-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  background: var(--charcoal);
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--dim);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.status-item {
+  white-space: nowrap;
+}
+#status-engine.vm,
+#status-engine.native {
+  color: var(--sage);
+}
+#status-engine.jit {
+  color: var(--blue);
+}
+.status-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.status-sep {
+  color: var(--line);
+}
+.status-grow {
+  flex: 1;
+  min-width: 4px;
+}
+.status-hint kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--ink);
 }
 
 /* OTel Spans tab + Live Cluster / Thread-Lane Topology SVG */
@@ -1107,8 +1184,13 @@ h1.brand { margin: 0; }
   #top > .field { flex: 1 1 60%; }
   #project, #engine { flex: 1; width: 0; max-width: 100%; }
   #toolbar { order: 2; width: 100%; flex-wrap: wrap; }
+  .toolbar-group { flex-wrap: wrap; max-width: 100%; }
+  .toolbar-secondary { width: 100%; }
+  .toolbar-secondary .field { flex: 1 1 140px; }
   #top .pill { font-size: 10px; }
   #tools-drawer { position: fixed; top: 142px; left: 3%; width: 94%; max-height: 55vh; overflow: auto; }
+  .status-bar { gap: 6px; padding: 3px 6px; font-size: 10px; flex-wrap: wrap; }
+  .status-file, .status-file-sep, .status-hint { display: none; }
   .ptabs { overflow-x: auto; }
   .ptabs button { flex-shrink: 0; }
   #output { white-space: pre-wrap; overflow-wrap: anywhere; }

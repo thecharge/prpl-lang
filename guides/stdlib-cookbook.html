@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Standard Library Cookbook — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/stdlib-cookbook.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../" data-section="Guides">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
+<ul class="nav-list">
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
+<ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/CROSS_COMPILATION_VISION.html">PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</a></li>
+<li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-cookbook.html" class="active" aria-current="page">Standard Library Cookbook</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
+<li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../demos.html">Interactive Demos</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
+<ul class="nav-list">
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Standard Library Cookbook</strong></div>
+<h1 id="standard-library-cookbook">Standard Library Cookbook</h1>
+<p>PRPL ships 65 <code>std/*</code> modules with zero external runtime dependencies.</p>
+<p>Import any module with backticks: <code>use `std/json` </code>.</p>
+<p>Check <code>pkg.toml</code> <code>[capabilities]</code> when using <code>std/fs</code>, <code>std/http</code>, <code>std/net</code>, <code>std/os</code>, <code>std/db</code>, or <code>std/regex</code> file search.</p>
+<h2 id="module-map-65-std-modules">Module Map (65 <code>std/*</code> Modules)</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Domain</th><th>Modules</th></tr></thead><tbody><tr><td>Files, paths, and OS</td><td><code>std/fs</code>, <code>std/path</code>, <code>std/os</code>, <code>std/mem</code>, <code>std/meta</code>, <code>std/log</code>, <code>std/probe</code>, <code>std/time</code></td></tr><tr><td>Data, text, and codecs</td><td><code>std/json</code>, <code>std/data</code>, <code>std/csv</code>, <code>std/compress</code>, <code>std/encoding</code>, <code>std/regex</code>, <code>std/text</code>, <code>std/html</code>, <code>std/bytes</code>, <code>std/buf</code>, <code>std/bpe</code>, <code>std/iso</code></td></tr><tr><td>Collections and sync</td><td><code>std/map</code>, <code>std/set</code>, <code>std/queue</code>, <code>std/board</code>, <code>std/once</code>, <code>std/pool</code>, <code>std/testing</code></td></tr><tr><td>Networking and web</td><td><code>std/http</code>, <code>std/net</code>, <code>std/rpc</code>, <code>std/db</code>, <code>std/quic</code>, <code>std/grpc</code>, <code>std/mqtt</code>, <code>std/coap</code></td></tr><tr><td>Crypto, certs, and PQC</td><td><code>std/crypto</code>, <code>std/cert</code>, <code>std/pqc</code></td></tr><tr><td>Graph and algorithms</td><td><code>std/graph</code>, <code>std/sort</code>, <code>std/search</code>, <code>std/bits</code>, <code>std/math</code>, <code>std/decimal</code>, <code>std/stats</code></td></tr><tr><td>Scientific and GPU</td><td><code>std/array</code>, <code>std/frame</code>, <code>std/linalg</code>, <code>std/fft</code>, <code>std/signal</code>, <code>std/sparse</code>, <code>std/spatial</code>, <code>std/integrate</code>, <code>std/interpolate</code>, <code>std/optimize</code>, <code>std/ndimage</code>, <code>std/plot</code>, <code>std/gpu</code></td></tr><tr><td>Hardware and embedded</td><td><code>std/hid</code>, <code>std/usb</code>, <code>std/sdio</code>, <code>std/ram</code>, <code>std/ble</code>, <code>std/wifi</code></td></tr><tr><td>Design system UI</td><td><code>std/ui</code></td></tr></tbody></table></div>
+<h2 id="1-files-paths-and-os-std-fs-std-path-std-os">1. Files, Paths, and OS (<code>std/fs</code>, <code>std/path</code>, <code>std/os</code>)</h2>
+<p>Normalize paths cleanly with <code>std/path</code>.</p>
+<p>Write, hash, and clean up temporary files with <code>std/fs</code>.</p>
+<p>Inspect host metadata and environment variables with <code>std/os</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZnNgCnVzZSBgc3RkL29zYAp1c2UgYHN0ZC9wYXRoYAoKbGV0IGpvaW5lZCA9IHBhdGgubm9ybWFsaXplKHBhdGguam9pbihgY29uZmlncy8uLi9jb25maWdzYCwgYHNlcnZpY2UudG9tbGApKQpsZXQgc3RlbSA9IHBhdGguc3RlbShqb2luZWQpCmxldCBqc29uX3BhdGggPSBwYXRoLndpdGhfZXh0KGpvaW5lZCwgYGpzb25gKQphc3NlcnQoc3RlbSA9PSBgc2VydmljZWAgJiYgcGF0aC5iYXNlbmFtZShqc29uX3BhdGgpID09IGBzZXJ2aWNlLmpzb25gLCBgcGF0aCBoZWxwZXJzYCkKCmxldCB0bXAgPSBmcy50ZW1wX2ZpbGUoYHBycGwtY29va2Jvb2stYCkgb3IgZXhpdCBgdGVtcCBmaWxlIGZhaWxlZGAKZnMud3JpdGUodG1wLCBgYWxwaGFcbmJldGFgKSBvciBleGl0IGB3cml0ZSBmYWlsZWRgCmxldCBib2R5ID0gZnMucmVhZCh0bXApIG9yIGV4aXQgYHJlYWQgZmFpbGVkYApsZXQgZGlnZXN0ID0gZnMuc2hhMjU2KHRtcCkgb3IgZXhpdCBgaGFzaCBmYWlsZWRgCmZzLnJlbW92ZSh0bXApIG9yIGV4aXQgYHJlbW92ZSBmYWlsZWRgCgphc3NlcnQoYm9keSA9PSBgYWxwaGFcbmJldGFgICYmIGRpZ2VzdC5sZW4gPT0gNjQsIGB0ZW1wIGZpbGUgcm91bmQtdHJpcGApCmFzc2VydChvcy5jcHVfY291bnQoKSA-PSAxICYmIG9zLnBsYXRmb3JtKCkubGVuID4gMCwgYGhvc3QgaW5mb2ApCnByaW50KG9zLnBsYXRmb3JtKCksIG9zLmFyY2goKSwgc3RlbSwgZGlnZXN0Wy4uMTJdKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/fs`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/os`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/path`</span>
+
+<span class="tok-kw">let</span> joined <span class="tok-op">=</span> path.normalize(path.join(<span class="tok-str">`configs/../configs`</span>, <span class="tok-str">`service.toml`</span>))
+<span class="tok-kw">let</span> stem <span class="tok-op">=</span> path.stem(joined)
+<span class="tok-kw">let</span> json_path <span class="tok-op">=</span> path.with_ext(joined, <span class="tok-str">`json`</span>)
+<span class="tok-bi">assert</span>(stem <span class="tok-op">==</span> <span class="tok-str">`service`</span> <span class="tok-op">&amp;&amp;</span> path.basename(json_path) <span class="tok-op">==</span> <span class="tok-str">`service.json`</span>, <span class="tok-str">`path helpers`</span>)
+
+<span class="tok-kw">let</span> tmp <span class="tok-op">=</span> fs.temp_file(<span class="tok-str">`prpl-cookbook-`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`temp file failed`</span>
+fs.<span class="tok-bi">write</span>(tmp, <span class="tok-str">`alpha<span class="tok-esc">\n</span>beta`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`write failed`</span>
+<span class="tok-kw">let</span> body <span class="tok-op">=</span> fs.<span class="tok-bi">read</span>(tmp) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`read failed`</span>
+<span class="tok-kw">let</span> digest <span class="tok-op">=</span> fs.sha256(tmp) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`hash failed`</span>
+fs.remove(tmp) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`remove failed`</span>
+
+<span class="tok-bi">assert</span>(body <span class="tok-op">==</span> <span class="tok-str">`alpha<span class="tok-esc">\n</span>beta`</span> <span class="tok-op">&amp;&amp;</span> digest.len <span class="tok-op">==</span> <span class="tok-num">64</span>, <span class="tok-str">`temp file round-trip`</span>)
+<span class="tok-bi">assert</span>(os.cpu_count() <span class="tok-op">&gt;=</span> <span class="tok-num">1</span> <span class="tok-op">&amp;&amp;</span> os.platform().len <span class="tok-op">&gt;</span> <span class="tok-num">0</span>, <span class="tok-str">`host info`</span>)
+<span class="tok-bi">print</span>(os.platform(), os.arch(), stem, digest[<span class="tok-op">..</span><span class="tok-num">12</span>])</code></pre></div>
+<h2 id="2-data-codecs-compression-and-regex-std-json-std-data-std-compress-std-regex">2. Data, Codecs, Compression, and Regex (<code>std/json</code>, <code>std/data</code>, <code>std/compress</code>, <code>std/regex</code>)</h2>
+<p>Decode untrusted JSON, YAML, CSV, PSV, or TSV with <code>std/json</code> and <code>std/data</code>, then validate with <code>as Type</code>.</p>
+<p>Compress text payloads with <code>std/compress</code> and extract structured tokens with <code>std/regex</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvY29tcHJlc3NgCnVzZSBgc3RkL2RhdGFgCnVzZSBgc3RkL2pzb25gCnVzZSBgc3RkL3JlZ2V4YAoKdHlwZSBSb3cgPSB7IHNrdTogdGV4dCwgcXR5OiBpbnQgfQoKbGV0IGNzdl9yYXcgPSBgc2t1LHF0eVxuYm9sdCwxMlxubnV0LDMwYApsZXQgcGFyc2VkX2NzdiA9IGRhdGEucGFyc2UoY3N2X3JhdywgYGNzdmApIG9yIGV4aXQgYGJhZCBjc3ZgCmxldCByb3dzID0gcGFyc2VkX2NzdiBhcyBSb3dbXSBvciBleGl0IGBiYWQgcm93IHNjaGVtYWAKYXNzZXJ0KHJvd3MubGVuID09IDIgJiYgcm93c1sxXS5za3UgPT0gYG51dGAgJiYgcm93c1sxXS5xdHkgPT0gMzAsIGB0eXBlZCBjc3ZgKQoKbGV0IHlhbWxfcmF3ID0gYHNlcnZpY2U6IGJpbGxpbmdcbnBvcnQ6IDg0NDNgCmxldCBjZmcgPSBkYXRhLnBhcnNlKHlhbWxfcmF3LCBgeWFtbGApIG9yIGV4aXQgYGJhZCB5YW1sYApsZXQgc2VyaWFsaXplZCA9IGpzb24uZm9ybWF0KGNmZykKbGV0IGd6ID0gY29tcHJlc3MuZ3ppcChzZXJpYWxpemVkKQpsZXQgcGxhaW4gPSBjb21wcmVzcy5ndW56aXAoZ3opIG9yIGV4aXQgYGd1bnppcCBmYWlsZWRgCmFzc2VydChwbGFpbiA9PSBzZXJpYWxpemVkLCBgZ3ppcCByb3VuZC10cmlwYCkKCmxldCBpZHMgPSByZWdleC5maW5kX2FsbChgW0EtWl0rLVswLTldK2AsIGB0aWNrZXRzOiBPUFMtMTIgYW5kIFNFQy00MDRgKQpsZXQgcmVkYWN0ZWQgPSByZWdleC5yZXBsYWNlKGBbMC05XStgLCBgaWQ9OTgyMWAsIGAqKipgKQphc3NlcnQoaWRzID09IFtgT1BTLTEyYCwgYFNFQy00MDRgXSAmJiByZWRhY3RlZCA9PSBgaWQ9KioqYCwgYHJlZ2V4IGV4dHJhY3QgYW5kIHJlcGxhY2VgKQpwcmludChyb3dzWzBdLnNrdSwgaWRzLCByZWRhY3RlZCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/compress`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/data`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/regex`</span>
+
+<span class="tok-kw">type</span> <span class="tok-tyid">Row</span> <span class="tok-op">=</span> { sku: <span class="tok-ty">text</span>, qty: <span class="tok-ty">int</span> }
+
+<span class="tok-kw">let</span> csv_raw <span class="tok-op">=</span> <span class="tok-str">`sku,qty<span class="tok-esc">\n</span>bolt,12<span class="tok-esc">\n</span>nut,30`</span>
+<span class="tok-kw">let</span> parsed_csv <span class="tok-op">=</span> data.parse(csv_raw, <span class="tok-str">`csv`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad csv`</span>
+<span class="tok-kw">let</span> rows <span class="tok-op">=</span> parsed_csv <span class="tok-kw">as</span> <span class="tok-tyid">Row</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad row schema`</span>
+<span class="tok-bi">assert</span>(rows.len <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> rows[<span class="tok-num">1</span>].sku <span class="tok-op">==</span> <span class="tok-str">`nut`</span> <span class="tok-op">&amp;&amp;</span> rows[<span class="tok-num">1</span>].qty <span class="tok-op">==</span> <span class="tok-num">30</span>, <span class="tok-str">`typed csv`</span>)
+
+<span class="tok-kw">let</span> yaml_raw <span class="tok-op">=</span> <span class="tok-str">`service: billing<span class="tok-esc">\n</span>port: 8443`</span>
+<span class="tok-kw">let</span> cfg <span class="tok-op">=</span> data.parse(yaml_raw, <span class="tok-str">`yaml`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad yaml`</span>
+<span class="tok-kw">let</span> serialized <span class="tok-op">=</span> json.format(cfg)
+<span class="tok-kw">let</span> gz <span class="tok-op">=</span> compress.gzip(serialized)
+<span class="tok-kw">let</span> plain <span class="tok-op">=</span> compress.gunzip(gz) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`gunzip failed`</span>
+<span class="tok-bi">assert</span>(plain <span class="tok-op">==</span> serialized, <span class="tok-str">`gzip round-trip`</span>)
+
+<span class="tok-kw">let</span> ids <span class="tok-op">=</span> regex.find_all(<span class="tok-str">`[A-Z]+-[0-9]+`</span>, <span class="tok-str">`tickets: OPS-12 and SEC-404`</span>)
+<span class="tok-kw">let</span> redacted <span class="tok-op">=</span> regex.replace(<span class="tok-str">`[0-9]+`</span>, <span class="tok-str">`id=9821`</span>, <span class="tok-str">`***`</span>)
+<span class="tok-bi">assert</span>(ids <span class="tok-op">==</span> [<span class="tok-str">`OPS-12`</span>, <span class="tok-str">`SEC-404`</span>] <span class="tok-op">&amp;&amp;</span> redacted <span class="tok-op">==</span> <span class="tok-str">`id=***`</span>, <span class="tok-str">`regex extract and replace`</span>)
+<span class="tok-bi">print</span>(rows[<span class="tok-num">0</span>].sku, ids, redacted)</code></pre></div>
+<h2 id="3-networking-web-and-rpc-std-http-std-net-std-rpc">3. Networking, Web, and RPC (<code>std/http</code>, <code>std/net</code>, <code>std/rpc</code>)</h2>
+<p>Build URLs, parse queries, route paths, and frame WebSocket packets with <code>std/http</code>.</p>
+<p>Frame binary RPC messages with W3C <code>traceparent</code> headers using <code>std/rpc</code>.</p>
+<p>For raw TCP, UDP, and DNS sockets, import <code>use `std/net` </code> and grant the <code>net</code> capability in <code>pkg.toml</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHR0cGAKdXNlIGBzdGQvcnBjYAoKbGV0IHJlc29sdmVkID0gaHR0cC51cmxfcmVzb2x2ZShgaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL2AsIGBvcmRlcnM_c3RhdHVzPW9wZW4mbGltaXQ9MTBgKSBvciBleGl0IGBiYWQgdXJsYApsZXQgcGFydHMgPSBodHRwLnVybF9wYXJzZShyZXNvbHZlZCkgb3IgZXhpdCBgcGFyc2UgZmFpbGVkYApsZXQgcGFyYW1zID0gaHR0cC5wYXJhbXMoYC92MS9vcmRlcnMvOmlkYCwgYC92MS9vcmRlcnMvb3JkLTQyYCkKbGV0IHdzX2FjY2VwdCA9IGh0dHAud3NfYWNjZXB0X2tleShgZEdobElITmhiWEJzWlNCdWIyNWpaUT09YCkKbGV0IHdzX3JhdyA9IGh0dHAud3NfZnJhbWVfZW5jb2RlKDEsIGBwaW5nYCkKbGV0IHdzX21zZyA9IGh0dHAud3NfZnJhbWVfZGVjb2RlKHdzX3Jhdykgb3IgZXhpdCBgd3MgZGVjb2RlIGZhaWxlZGAKCmFzc2VydChwYXJ0cy5ob3N0ID09IGBhcGkuZXhhbXBsZS50ZXN0YCAmJiBwYXJhbXMuaWQgPT0gYG9yZC00MmAsIGB1cmwgYW5kIHJvdXRlIHBhcmFtc2ApCmFzc2VydCh3c19hY2NlcHQgPT0gYHMzcFBMTUJpVHhhUTlrWUd6emhaUmJLK3hPbz1gLCBgUkZDIDY0NTUgYWNjZXB0IGtleWApCmFzc2VydCh3c19tc2cucGF5bG9hZCA9PSBgcGluZ2AsIGB3cyBmcmFtZSByb3VuZC10cmlwYCkKCmxldCB0cCA9IHJwYy5uZXdfdHJhY2VwYXJlbnQoYDRiZjkyZjM1NzdiMzRkYTZhM2NlOTI5ZDBlMGU0NzM2YCwgYDAwZjA2N2FhMGJhOTAyYjdgKSBvciBleGl0IGBiYWQgdHJhY2VwYXJlbnRgCmFzc2VydChycGMudmFsaWRhdGVfdHJhY2VwYXJlbnQodHApLCBgdmFsaWQgVzNDIHRyYWNlcGFyZW50YCkKbGV0IGZyYW1lID0gcnBjLmVuY29kZV9mcmFtZSg3LCBgbGVkZ2VyLnBvc3RgLCB0cCwgYGRlYWRiZWVmYCkgb3IgZXhpdCBgZW5jb2RlIGZhaWxlZGAKbGV0IGRlY29kZWQgPSBycGMuZGVjb2RlX2ZyYW1lKGZyYW1lKSBvciBleGl0IGBkZWNvZGUgZmFpbGVkYAphc3NlcnQoZGVjb2RlZC5yZXFfaWQgPT0gNyAmJiBkZWNvZGVkLm1ldGhvZCA9PSBgbGVkZ2VyLnBvc3RgLCBgcnBjIGZyYW1lIHJvdW5kLXRyaXBgKQpwcmludChwYXJ0cy5wYXRoLCBkZWNvZGVkLm1ldGhvZCwgdHAp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/rpc`</span>
+
+<span class="tok-kw">let</span> resolved <span class="tok-op">=</span> http.url_resolve(<span class="tok-str">`https://api.example.test/v1/`</span>, <span class="tok-str">`orders?status=open&amp;limit=10`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad url`</span>
+<span class="tok-kw">let</span> parts <span class="tok-op">=</span> http.url_parse(resolved) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`parse failed`</span>
+<span class="tok-kw">let</span> params <span class="tok-op">=</span> http.params(<span class="tok-str">`/v1/orders/:id`</span>, <span class="tok-str">`/v1/orders/ord-42`</span>)
+<span class="tok-kw">let</span> ws_accept <span class="tok-op">=</span> http.ws_accept_key(<span class="tok-str">`dGhlIHNhbXBsZSBub25jZQ==`</span>)
+<span class="tok-kw">let</span> ws_raw <span class="tok-op">=</span> http.ws_frame_encode(<span class="tok-num">1</span>, <span class="tok-str">`ping`</span>)
+<span class="tok-kw">let</span> ws_msg <span class="tok-op">=</span> http.ws_frame_decode(ws_raw) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`ws decode failed`</span>
+
+<span class="tok-bi">assert</span>(parts.host <span class="tok-op">==</span> <span class="tok-str">`api.example.test`</span> <span class="tok-op">&amp;&amp;</span> params.id <span class="tok-op">==</span> <span class="tok-str">`ord-42`</span>, <span class="tok-str">`url and route params`</span>)
+<span class="tok-bi">assert</span>(ws_accept <span class="tok-op">==</span> <span class="tok-str">`s3pPLMBiTxaQ9kYGzzhZRbK+xOo=`</span>, <span class="tok-str">`RFC 6455 accept key`</span>)
+<span class="tok-bi">assert</span>(ws_msg.payload <span class="tok-op">==</span> <span class="tok-str">`ping`</span>, <span class="tok-str">`ws frame round-trip`</span>)
+
+<span class="tok-kw">let</span> tp <span class="tok-op">=</span> rpc.new_traceparent(<span class="tok-str">`4bf92f3577b34da6a3ce929d0e0e4736`</span>, <span class="tok-str">`00f067aa0ba902b7`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad traceparent`</span>
+<span class="tok-bi">assert</span>(rpc.validate_traceparent(tp), <span class="tok-str">`valid W3C traceparent`</span>)
+<span class="tok-kw">let</span> frame <span class="tok-op">=</span> rpc.encode_frame(<span class="tok-num">7</span>, <span class="tok-str">`ledger.post`</span>, tp, <span class="tok-str">`deadbeef`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`encode failed`</span>
+<span class="tok-kw">let</span> decoded <span class="tok-op">=</span> rpc.decode_frame(frame) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`decode failed`</span>
+<span class="tok-bi">assert</span>(decoded.req_id <span class="tok-op">==</span> <span class="tok-num">7</span> <span class="tok-op">&amp;&amp;</span> decoded.method <span class="tok-op">==</span> <span class="tok-str">`ledger.post`</span>, <span class="tok-str">`rpc frame round-trip`</span>)
+<span class="tok-bi">print</span>(parts.path, decoded.method, tp)</code></pre></div>
+<h2 id="4-cryptography-certificates-and-post-quantum-std-crypto-std-cert-std-pqc">4. Cryptography, Certificates, and Post-Quantum (<code>std/crypto</code>, <code>std/cert</code>, <code>std/pqc</code>)</h2>
+<h3 id="authenticated-encryption-ed25519-eddsa-jwt-jwks-and-paseto-v4-std-crypto">Authenticated Encryption, Ed25519, EdDSA JWT/JWKS, and PASETO v4 (<code>std/crypto</code>)</h3>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvY3J5cHRvYAoKbGV0IGtleSA9IGNyeXB0by5yYW5kb21faGV4KDMyKSBvciBleGl0IGBrZXkgZmFpbGVkYApsZXQgbm9uY2UgPSBjcnlwdG8ucmFuZG9tX2hleCgxMikgb3IgZXhpdCBgbm9uY2UgZmFpbGVkYApsZXQgc2VhbGVkID0gY3J5cHRvLmFlczI1Nl9nY21fZW5jcnlwdChrZXksIG5vbmNlLCBgc2V0dGxlbWVudD00MjBgLCBgaGRyYCkgb3IgZXhpdCBgZW5jcnlwdCBmYWlsZWRgCmxldCBvcGVuZWQgPSBjcnlwdG8uYWVzMjU2X2djbV9kZWNyeXB0KGtleSwgbm9uY2UsIHNlYWxlZCwgYGhkcmApIG9yIGV4aXQgYGRlY3J5cHQgZmFpbGVkYAphc3NlcnQob3BlbmVkID09IGBzZXR0bGVtZW50PTQyMGAsIGBBRVMtMjU2LUdDTSByb3VuZC10cmlwYCkKCmxldCBrcCA9IGNyeXB0by5lZDI1NTE5X2tleWdlbigpIG9yIGV4aXQgYGtleWdlbiBmYWlsZWRgCmxldCBqd3QgPSBjcnlwdG8uand0X2VkZHNhX3NpZ24oYFx7InN1YiI6ImFkYSIsInJvbGUiOiJhZG1pbiJ9YCwga3AucHJpdmF0ZV9oZXgpIG9yIGV4aXQgYGp3dCBzaWduIGZhaWxlZGAKbGV0IGp3a3MgPSBjcnlwdG8uandrc19leHBvcnRfZWQyNTUxOShgazFgLCBrcC5wdWJsaWNfaGV4KSBvciBleGl0IGBqd2tzIGZhaWxlZGAKbGV0IGNsYWltcyA9IGNyeXB0by5qd2tzX3ZlcmlmeV9qd3QoandrcywgYGsxYCwgand0KSBvciBleGl0IGBqd2tzIHZlcmlmeSBmYWlsZWRgCmFzc2VydChjbGFpbXMuY29udGFpbnMoYGFkYWApLCBgRWREU0EgSldUIHZlcmlmaWVkIHZpYSBKV0tTYCkKCmxldCBwYXNldG8gPSBjcnlwdG8ucGFzZXRvX3Y0X3B1YmxpY19zaWduKGtwLnByaXZhdGVfaGV4LCBgaGVsbG8tcGFzZXRvYCwgYHYxYCkgb3IgZXhpdCBgcGFzZXRvIHNpZ24gZmFpbGVkYApsZXQgdmVyaWZpZWQgPSBjcnlwdG8ucGFzZXRvX3Y0X3B1YmxpY192ZXJpZnkoa3AucHVibGljX2hleCwgcGFzZXRvKSBvciBleGl0IGBwYXNldG8gdmVyaWZ5IGZhaWxlZGAKYXNzZXJ0KHZlcmlmaWVkLm1lc3NhZ2UgPT0gYGhlbGxvLXBhc2V0b2AsIGBQQVNFVE8gdjQgcHVibGljIHZlcmlmaWVkYCkKcHJpbnQoYGNyeXB0byBvazpgLCB2ZXJpZmllZC5tZXNzYWdlKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/crypto`</span>
+
+<span class="tok-kw">let</span> key <span class="tok-op">=</span> crypto.random_hex(<span class="tok-num">32</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`key failed`</span>
+<span class="tok-kw">let</span> nonce <span class="tok-op">=</span> crypto.random_hex(<span class="tok-num">12</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`nonce failed`</span>
+<span class="tok-kw">let</span> sealed <span class="tok-op">=</span> crypto.aes256_gcm_encrypt(key, nonce, <span class="tok-str">`settlement=420`</span>, <span class="tok-str">`hdr`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`encrypt failed`</span>
+<span class="tok-kw">let</span> opened <span class="tok-op">=</span> crypto.aes256_gcm_decrypt(key, nonce, sealed, <span class="tok-str">`hdr`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`decrypt failed`</span>
+<span class="tok-bi">assert</span>(opened <span class="tok-op">==</span> <span class="tok-str">`settlement=420`</span>, <span class="tok-str">`AES-256-GCM round-trip`</span>)
+
+<span class="tok-kw">let</span> kp <span class="tok-op">=</span> crypto.ed25519_keygen() <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`keygen failed`</span>
+<span class="tok-kw">let</span> jwt <span class="tok-op">=</span> crypto.jwt_eddsa_sign(<span class="tok-str">`<span class="tok-esc">\{</span>&quot;sub&quot;:&quot;ada&quot;,&quot;role&quot;:&quot;admin&quot;}`</span>, kp.private_hex) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`jwt sign failed`</span>
+<span class="tok-kw">let</span> jwks <span class="tok-op">=</span> crypto.jwks_export_ed25519(<span class="tok-str">`k1`</span>, kp.public_hex) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`jwks failed`</span>
+<span class="tok-kw">let</span> claims <span class="tok-op">=</span> crypto.jwks_verify_jwt(jwks, <span class="tok-str">`k1`</span>, jwt) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`jwks verify failed`</span>
+<span class="tok-bi">assert</span>(claims.contains(<span class="tok-str">`ada`</span>), <span class="tok-str">`EdDSA JWT verified via JWKS`</span>)
+
+<span class="tok-kw">let</span> paseto <span class="tok-op">=</span> crypto.paseto_v4_public_sign(kp.private_hex, <span class="tok-str">`hello-paseto`</span>, <span class="tok-str">`v1`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`paseto sign failed`</span>
+<span class="tok-kw">let</span> verified <span class="tok-op">=</span> crypto.paseto_v4_public_verify(kp.public_hex, paseto) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`paseto verify failed`</span>
+<span class="tok-bi">assert</span>(verified.message <span class="tok-op">==</span> <span class="tok-str">`hello-paseto`</span>, <span class="tok-str">`PASETO v4 public verified`</span>)
+<span class="tok-bi">print</span>(<span class="tok-str">`crypto ok:`</span>, verified.message)</code></pre></div>
+<h3 id="x-509-ca-csr-signing-and-chain-verification-std-cert">X.509 CA, CSR Signing, and Chain Verification (<code>std/cert</code>)</h3>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvY2VydGAKCmxldCBjYSA9IGNlcnQuZ2VuZXJhdGVfc2VsZl9zaWduZWQoYFBSUEwgVGVzdCBDQWAsIFtgY2EuaW50ZXJuYWxgXSwgMzY1KSBvciBleGl0IGBjYSBmYWlsZWRgCmxldCBjc3IgPSBjZXJ0LmNyZWF0ZV9jc3IoYGFwaS5pbnRlcm5hbGAsIFtgYXBpLmludGVybmFsYF0pIG9yIGV4aXQgYGNzciBmYWlsZWRgCmxldCBsZWFmX3BlbSA9IGNlcnQuc2lnbl9jc3IoY3NyLmNzcl9wZW0sIGNhLmNlcnRfcGVtLCBjYS5rZXlfcGVtLCA5MCkgb3IgZXhpdCBgc2lnbiBjc3IgZmFpbGVkYAoKbGV0IGhvc3Rfb2sgPSBjZXJ0LnZlcmlmeV9ob3N0bmFtZShsZWFmX3BlbSwgYGFwaS5pbnRlcm5hbGApIG9yIGV4aXQgYGhvc3RuYW1lIGNoZWNrIGZhaWxlZGAKbGV0IGZwID0gY2VydC5maW5nZXJwcmludF9zaGEyNTYobGVhZl9wZW0pIG9yIGV4aXQgYGZpbmdlcnByaW50IGZhaWxlZGAKYXNzZXJ0KGhvc3Rfb2sgJiYgZnAubGVuID09IDY0LCBgWC41MDkgaG9zdG5hbWUgYW5kIFNIQS0yNTYgZmluZ2VycHJpbnRgKQpwcmludChgY2VydCBmcDpgLCBmcFsuLjE2XSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/cert`</span>
+
+<span class="tok-kw">let</span> ca <span class="tok-op">=</span> cert.generate_self_signed(<span class="tok-str">`PRPL Test CA`</span>, [<span class="tok-str">`ca.internal`</span>], <span class="tok-num">365</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`ca failed`</span>
+<span class="tok-kw">let</span> csr <span class="tok-op">=</span> cert.create_csr(<span class="tok-str">`api.internal`</span>, [<span class="tok-str">`api.internal`</span>]) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`csr failed`</span>
+<span class="tok-kw">let</span> leaf_pem <span class="tok-op">=</span> cert.sign_csr(csr.csr_pem, ca.cert_pem, ca.key_pem, <span class="tok-num">90</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`sign csr failed`</span>
+
+<span class="tok-kw">let</span> host_ok <span class="tok-op">=</span> cert.verify_hostname(leaf_pem, <span class="tok-str">`api.internal`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`hostname check failed`</span>
+<span class="tok-kw">let</span> fp <span class="tok-op">=</span> cert.fingerprint_sha256(leaf_pem) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`fingerprint failed`</span>
+<span class="tok-bi">assert</span>(host_ok <span class="tok-op">&amp;&amp;</span> fp.len <span class="tok-op">==</span> <span class="tok-num">64</span>, <span class="tok-str">`X.509 hostname and SHA-256 fingerprint`</span>)
+<span class="tok-bi">print</span>(<span class="tok-str">`cert fp:`</span>, fp[<span class="tok-op">..</span><span class="tok-num">16</span>])</code></pre></div>
+<h3 id="nist-post-quantum-cryptography-std-pqc">NIST Post-Quantum Cryptography (<code>std/pqc</code>)</h3>
+<p>PRPL implements FIPS 203 (ML-KEM-768), FIPS 204 (ML-DSA-65), and FIPS 205 (SLH-DSA) directly in <code>std/pqc</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvcHFjYAoKbGV0IHNlZWQzMiA9IGAwMDAxMDIwMzA0MDUwNjA3MDgwOTBhMGIwYzBkMGUwZjEwMTExMjEzMTQxNTE2MTcxODE5MWExYjFjMWQxZTFmYApsZXQgc2VlZDMyX2IgPSBgMWYxZTFkMWMxYjFhMTkxODE3MTYxNTE0MTMxMjExMTAwZjBlMGQwYzBiMGEwOTA4MDcwNjA1MDQwMzAyMDEwMGAKbGV0IG1zZzMyID0gYGEwYTFhMmEzYTRhNWE2YTdhOGE5YWFhYmFjYWRhZWFmYjBiMWIyYjNiNGI1YjZiN2I4YjliYWJiYmNiZGJlYmZgCgpsZXQga2VtID0gcHFjLm1sa2VtNzY4X2tleWdlbihzZWVkMzIsIHNlZWQzMl9iKSBvciBleGl0IGBtbGtlbSBrZXlnZW4gZmFpbGVkYApsZXQgZW5jID0gcHFjLm1sa2VtNzY4X2VuY2FwcyhrZW0uZWssIG1zZzMyKSBvciBleGl0IGBtbGtlbSBlbmNhcHMgZmFpbGVkYApsZXQgc2hhcmVkID0gcHFjLm1sa2VtNzY4X2RlY2FwcyhrZW0uZGssIGVuYy5jdCkgb3IgZXhpdCBgbWxrZW0gZGVjYXBzIGZhaWxlZGAKYXNzZXJ0KHNoYXJlZCA9PSBlbmMuc3MsIGBGSVBTIDIwMyBNTC1LRU0tNzY4IHNoYXJlZCBzZWNyZXRgKQoKbGV0IGRzYSA9IHBxYy5tbGRzYTY1X2tleWdlbihzZWVkMzIpIG9yIGV4aXQgYG1sZHNhIGtleWdlbiBmYWlsZWRgCmxldCBkc2Ffc2lnID0gcHFjLm1sZHNhNjVfc2lnbihkc2Euc2ssIGByZWxlYXNlLXYxYCkgb3IgZXhpdCBgbWxkc2Egc2lnbiBmYWlsZWRgCmxldCBkc2Ffb2sgPSBwcWMubWxkc2E2NV92ZXJpZnkoZHNhLnBrLCBgcmVsZWFzZS12MWAsIGRzYV9zaWcpIG9yIGV4aXQgYG1sZHNhIHZlcmlmeSBmYWlsZWRgCmFzc2VydChkc2Ffb2ssIGBGSVBTIDIwNCBNTC1EU0EtNjUgc2lnbmF0dXJlYCkKCmxldCBzZWVkMTYgPSBgMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGZgCmxldCBzbGggPSBwcWMuc2xoX2RzYV9rZXlnZW4oc2VlZDE2LCBzZWVkMTYsIHNlZWQxNikgb3IgZXhpdCBgc2xoIGtleWdlbiBmYWlsZWRgCmxldCBzbGhfc2lnID0gcHFjLnNsaF9kc2Ffc2lnbihzbGguc2ssIGBmaXJtd2FyZS1oYXNoYCkgb3IgZXhpdCBgc2xoIHNpZ24gZmFpbGVkYApsZXQgc2xoX29rID0gcHFjLnNsaF9kc2FfdmVyaWZ5KHNsaC5waywgYGZpcm13YXJlLWhhc2hgLCBzbGhfc2lnKSBvciBleGl0IGBzbGggdmVyaWZ5IGZhaWxlZGAKYXNzZXJ0KHNsaF9vaywgYEZJUFMgMjA1IFNMSC1EU0Egc2lnbmF0dXJlYCkKcHJpbnQoYHBxYyBvazogbWxrZW0rbWxkc2Erc2xoYCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/pqc`</span>
+
+<span class="tok-kw">let</span> seed32 <span class="tok-op">=</span> <span class="tok-str">`000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`</span>
+<span class="tok-kw">let</span> seed32_b <span class="tok-op">=</span> <span class="tok-str">`1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100`</span>
+<span class="tok-kw">let</span> msg32 <span class="tok-op">=</span> <span class="tok-str">`a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf`</span>
+
+<span class="tok-kw">let</span> kem <span class="tok-op">=</span> pqc.mlkem768_keygen(seed32, seed32_b) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`mlkem keygen failed`</span>
+<span class="tok-kw">let</span> enc <span class="tok-op">=</span> pqc.mlkem768_encaps(kem.ek, msg32) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`mlkem encaps failed`</span>
+<span class="tok-kw">let</span> shared <span class="tok-op">=</span> pqc.mlkem768_decaps(kem.dk, enc.ct) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`mlkem decaps failed`</span>
+<span class="tok-bi">assert</span>(shared <span class="tok-op">==</span> enc.ss, <span class="tok-str">`FIPS 203 ML-KEM-768 shared secret`</span>)
+
+<span class="tok-kw">let</span> dsa <span class="tok-op">=</span> pqc.mldsa65_keygen(seed32) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`mldsa keygen failed`</span>
+<span class="tok-kw">let</span> dsa_sig <span class="tok-op">=</span> pqc.mldsa65_sign(dsa.sk, <span class="tok-str">`release-v1`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`mldsa sign failed`</span>
+<span class="tok-kw">let</span> dsa_ok <span class="tok-op">=</span> pqc.mldsa65_verify(dsa.pk, <span class="tok-str">`release-v1`</span>, dsa_sig) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`mldsa verify failed`</span>
+<span class="tok-bi">assert</span>(dsa_ok, <span class="tok-str">`FIPS 204 ML-DSA-65 signature`</span>)
+
+<span class="tok-kw">let</span> seed16 <span class="tok-op">=</span> <span class="tok-str">`000102030405060708090a0b0c0d0e0f`</span>
+<span class="tok-kw">let</span> slh <span class="tok-op">=</span> pqc.slh_dsa_keygen(seed16, seed16, seed16) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`slh keygen failed`</span>
+<span class="tok-kw">let</span> slh_sig <span class="tok-op">=</span> pqc.slh_dsa_sign(slh.sk, <span class="tok-str">`firmware-hash`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`slh sign failed`</span>
+<span class="tok-kw">let</span> slh_ok <span class="tok-op">=</span> pqc.slh_dsa_verify(slh.pk, <span class="tok-str">`firmware-hash`</span>, slh_sig) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`slh verify failed`</span>
+<span class="tok-bi">assert</span>(slh_ok, <span class="tok-str">`FIPS 205 SLH-DSA signature`</span>)
+<span class="tok-bi">print</span>(<span class="tok-str">`pqc ok: mlkem+mldsa+slh`</span>)</code></pre></div>
+<h2 id="5-hypergraph-and-algorithms-std-graph-std-sort-std-search-std-stats-std-math">5. Hypergraph and Algorithms (<code>std/graph</code>, <code>std/sort</code>, <code>std/search</code>, <code>std/stats</code>, <code>std/math</code>)</h2>
+<p>Track build or service impact with <code>std/graph</code>.</p>
+<p>Combine radix sort, <code>topk</code>, cache-friendly Eytzinger search, and <code>std/stats</code> regression without mutation.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZ3JhcGhgCnVzZSBgc3RkL21hdGhgCnVzZSBgc3RkL3NlYXJjaGAKdXNlIGBzdGQvc29ydGAKdXNlIGBzdGQvc3RhdHNgCgpsZXQgZzAgPSBncmFwaC5uZXcoKQpsZXQgZzEgPSBncmFwaC5hZGRfZWRnZShnMCwgW2Bjb3JlYCwgYGF1dGhgLCBgYXBpYF0sIDEpCmxldCBnMiA9IGdyYXBoLmFkZF9lZGdlKGcxLCBbYGFwaWAsIGB3ZWJgXSwgMSkKbGV0IGltcGFjdGVkID0gZ3JhcGguYWZmZWN0ZWQoZzIsIFtgY29yZWBdKQphc3NlcnQoaW1wYWN0ZWQubGVuID49IDMsIGBoeXBlcmdyYXBoIGltcGFjdCBhbmFseXNpc2ApCgpsZXQgcmF3ID0gWzQyLCA3LCAxOSwgOTksIDMsIDE1XQpsZXQgc29ydGVkID0gc29ydC5yYWRpeChyYXcpCmxldCB0b3AyID0gc29ydC50b3BrKHJhdywgMikKbGV0IGV5dHogPSBzZWFyY2guZXl0emluZ2VyX2J1aWxkKHNvcnRlZCkKbGV0IHBvcyA9IHNlYXJjaC5leXR6aW5nZXIoZXl0eiwgMTkpCmFzc2VydChzb3J0LmlzX3NvcnRlZChzb3J0ZWQpICYmIHRvcDIgPT0gWzk5LCA0Ml0gJiYgcG9zID49IDAsIGBzb3J0IGFuZCBleXR6aW5nZXJgKQoKbGV0IHhzID0gWzEuMCwgMi4wLCAzLjAsIDQuMF0KbGV0IHlzID0gWzIuMCwgNC4wLCA2LjAsIDguMF0KbGV0IHJlZyA9IHN0YXRzLmxpbnJlZ3Jlc3MoeHMsIHlzKQpsZXQgY2xhbXBlZCA9IG1hdGguY2xhbXAocmVnLnNsb3BlLCAwLjAsIDEwLjApCmFzc2VydChzdGF0cy5tZWFuKHlzKSA9PSA1LjAgJiYgY2xhbXBlZCA9PSAyLjAsIGBzdGF0cyBhbmQgbWF0aGApCnByaW50KGBpbXBhY3RlZD17aW1wYWN0ZWQubGVufSwgdG9wMj17dG9wMn0sIHNsb3BlPXtjbGFtcGVkfWAp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/graph`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/math`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/search`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/sort`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/stats`</span>
+
+<span class="tok-kw">let</span> g0 <span class="tok-op">=</span> graph.new()
+<span class="tok-kw">let</span> g1 <span class="tok-op">=</span> graph.add_edge(g0, [<span class="tok-str">`core`</span>, <span class="tok-str">`auth`</span>, <span class="tok-str">`api`</span>], <span class="tok-num">1</span>)
+<span class="tok-kw">let</span> g2 <span class="tok-op">=</span> graph.add_edge(g1, [<span class="tok-str">`api`</span>, <span class="tok-str">`web`</span>], <span class="tok-num">1</span>)
+<span class="tok-kw">let</span> impacted <span class="tok-op">=</span> graph.affected(g2, [<span class="tok-str">`core`</span>])
+<span class="tok-bi">assert</span>(impacted.len <span class="tok-op">&gt;=</span> <span class="tok-num">3</span>, <span class="tok-str">`hypergraph impact analysis`</span>)
+
+<span class="tok-kw">let</span> raw <span class="tok-op">=</span> [<span class="tok-num">42</span>, <span class="tok-num">7</span>, <span class="tok-num">19</span>, <span class="tok-num">99</span>, <span class="tok-num">3</span>, <span class="tok-num">15</span>]
+<span class="tok-kw">let</span> sorted <span class="tok-op">=</span> sort.radix(raw)
+<span class="tok-kw">let</span> top2 <span class="tok-op">=</span> sort.topk(raw, <span class="tok-num">2</span>)
+<span class="tok-kw">let</span> eytz <span class="tok-op">=</span> search.eytzinger_build(sorted)
+<span class="tok-kw">let</span> pos <span class="tok-op">=</span> search.eytzinger(eytz, <span class="tok-num">19</span>)
+<span class="tok-bi">assert</span>(sort.is_sorted(sorted) <span class="tok-op">&amp;&amp;</span> top2 <span class="tok-op">==</span> [<span class="tok-num">99</span>, <span class="tok-num">42</span>] <span class="tok-op">&amp;&amp;</span> pos <span class="tok-op">&gt;=</span> <span class="tok-num">0</span>, <span class="tok-str">`sort and eytzinger`</span>)
+
+<span class="tok-kw">let</span> xs <span class="tok-op">=</span> [<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">4.0</span>]
+<span class="tok-kw">let</span> ys <span class="tok-op">=</span> [<span class="tok-num">2.0</span>, <span class="tok-num">4.0</span>, <span class="tok-num">6.0</span>, <span class="tok-num">8.0</span>]
+<span class="tok-kw">let</span> reg <span class="tok-op">=</span> stats.linregress(xs, ys)
+<span class="tok-kw">let</span> clamped <span class="tok-op">=</span> math.clamp(reg.slope, <span class="tok-num">0.0</span>, <span class="tok-num">10.0</span>)
+<span class="tok-bi">assert</span>(stats.<span class="tok-bi">mean</span>(ys) <span class="tok-op">==</span> <span class="tok-num">5.0</span> <span class="tok-op">&amp;&amp;</span> clamped <span class="tok-op">==</span> <span class="tok-num">2.0</span>, <span class="tok-str">`stats and math`</span>)
+<span class="tok-bi">print</span>(<span class="tok-str">`impacted=<span class="tok-interp">{impacted.len}</span>, top2=<span class="tok-interp">{top2}</span>, slope=<span class="tok-interp">{clamped}</span>`</span>)</code></pre></div>
+<h2 id="6-hardware-embedded-and-wire-protocols">6. Hardware, Embedded, and Wire Protocols</h2>
+<p>PRPL ships deterministic wire codecs for embedded buses and network protocols.</p>
+<p>All ten modules below work without host hardware drivers so you can test firmware frames in CI.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvYmxlYAp1c2UgYHN0ZC9jb2FwYAp1c2UgYHN0ZC9ncnBjYAp1c2UgYHN0ZC9oaWRgCnVzZSBgc3RkL21xdHRgCnVzZSBgc3RkL3F1aWNgCnVzZSBgc3RkL3JhbWAKdXNlIGBzdGQvc2Rpb2AKdXNlIGBzdGQvdXNiYAp1c2UgYHN0ZC93aWZpYAoKbGV0IGhpZF9wa3QgPSBoaWQuZW5jb2RlX3JlcG9ydCgxLCBgMDEwMjAzYCkgb3IgZXhpdCBgaGlkIGZhaWxlZGAKbGV0IGhpZF9kZWMgPSBoaWQuZGVjb2RlX3JlcG9ydChoaWRfcGt0KSBvciBleGl0IGBoaWQgZGVjb2RlIGZhaWxlZGAKbGV0IHVzYl9wa3QgPSB1c2IuZW5jb2RlX3NldHVwKDEyOCwgNiwgMjU2LCAwLCAxOCkgb3IgZXhpdCBgdXNiIGZhaWxlZGAKbGV0IHVzYl9kZWMgPSB1c2IuZGVjb2RlX3NldHVwKHVzYl9wa3QpIG9yIGV4aXQgYHVzYiBkZWNvZGUgZmFpbGVkYApsZXQgc2RfY21kID0gc2Rpby5lbmNvZGVfY21kKDE3LCAwKSBvciBleGl0IGBzZGlvIGZhaWxlZGAKbGV0IHBvb2wgPSByYW0ucG9vbF9sYXlvdXQoNjQsIDE2LCAxNikgb3IgZXhpdCBgcmFtIGZhaWxlZGAKCmxldCBhZHYgPSBibGUuZW5jb2RlX2FkdihgUFJQTC1OT0RFYCwgYDE4MGZgLCA2KSBvciBleGl0IGBibGUgZmFpbGVkYApsZXQgcG1rID0gd2lmaS53cGEyX3Bta19oZXgoYHNlY3JldHBhc3NgLCBgbGFiLW5ldGApIG9yIGV4aXQgYHdpZmkgZmFpbGVkYApsZXQgbXEgPSBtcXR0LmVuY29kZV9wdWJsaXNoKGBzZW5zb3JzL3RlbXBgLCBgMjIuNWAsIDApIG9yIGV4aXQgYG1xdHQgZmFpbGVkYApsZXQgY3AgPSBjb2FwLmVuY29kZV9wYWNrZXQoMCwgMSwgMTAwMSwgYHRlbXBgLCBgMjIuNWApIG9yIGV4aXQgYGNvYXAgZmFpbGVkYApsZXQgcXYgPSBxdWljLmVuY29kZV92YXJpbnQoMTUyOTMpIG9yIGV4aXQgYHF1aWMgZmFpbGVkYApsZXQgZ2YgPSBncnBjLmVuY29kZV9mcmFtZShgMDgwMWAsIGZhbHNlKSBvciBleGl0IGBncnBjIGZhaWxlZGAKCmFzc2VydChoaWRfZGVjLnJlcG9ydF9pZCA9PSAxICYmIHVzYl9kZWMuYl9yZXF1ZXN0ID09IDYsIGBISUQgYW5kIFVTQiBzZXR1cGApCmFzc2VydChzZF9jbWQubGVuID09IDEyICYmIHBvb2wudG90YWxfYnl0ZXMgPj0gMTAyNCwgYFNESU8gYW5kIFJBTSBwb29sYCkKYXNzZXJ0KGFkdi5sZW4gPiAwICYmIHBtay5sZW4gPT0gNjQgJiYgd2lmaS52YWxpZGF0ZV9zc2lkKGBsYWItbmV0YCksIGBCTEUgYW5kIFdpRmlgKQphc3NlcnQobXEubGVuID4gMCAmJiBjcC5sZW4gPiAwICYmIHF2LmxlbiA-IDAgJiYgZ2YubGVuID4gMCwgYE1RVFQgQ29BUCBRVUlDIGdSUENgKQpwcmludChgaGFyZHdhcmUgY29kZWNzIG9rOmAsIHBvb2wudG90YWxfYnl0ZXMsIHBta1suLjEyXSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/ble`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/coap`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/grpc`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/hid`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/mqtt`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/quic`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/ram`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/sdio`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/usb`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/wifi`</span>
+
+<span class="tok-kw">let</span> hid_pkt <span class="tok-op">=</span> hid.encode_report(<span class="tok-num">1</span>, <span class="tok-str">`010203`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`hid failed`</span>
+<span class="tok-kw">let</span> hid_dec <span class="tok-op">=</span> hid.decode_report(hid_pkt) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`hid decode failed`</span>
+<span class="tok-kw">let</span> usb_pkt <span class="tok-op">=</span> usb.encode_setup(<span class="tok-num">128</span>, <span class="tok-num">6</span>, <span class="tok-num">256</span>, <span class="tok-num">0</span>, <span class="tok-num">18</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`usb failed`</span>
+<span class="tok-kw">let</span> usb_dec <span class="tok-op">=</span> usb.decode_setup(usb_pkt) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`usb decode failed`</span>
+<span class="tok-kw">let</span> sd_cmd <span class="tok-op">=</span> sdio.encode_cmd(<span class="tok-num">17</span>, <span class="tok-num">0</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`sdio failed`</span>
+<span class="tok-kw">let</span> pool <span class="tok-op">=</span> ram.pool_layout(<span class="tok-num">64</span>, <span class="tok-num">16</span>, <span class="tok-num">16</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`ram failed`</span>
+
+<span class="tok-kw">let</span> adv <span class="tok-op">=</span> ble.encode_adv(<span class="tok-str">`PRPL-NODE`</span>, <span class="tok-str">`180f`</span>, <span class="tok-num">6</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`ble failed`</span>
+<span class="tok-kw">let</span> pmk <span class="tok-op">=</span> wifi.wpa2_pmk_hex(<span class="tok-str">`secretpass`</span>, <span class="tok-str">`lab-net`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`wifi failed`</span>
+<span class="tok-kw">let</span> mq <span class="tok-op">=</span> mqtt.encode_publish(<span class="tok-str">`sensors/temp`</span>, <span class="tok-str">`22.5`</span>, <span class="tok-num">0</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`mqtt failed`</span>
+<span class="tok-kw">let</span> cp <span class="tok-op">=</span> coap.encode_packet(<span class="tok-num">0</span>, <span class="tok-num">1</span>, <span class="tok-num">1001</span>, <span class="tok-str">`temp`</span>, <span class="tok-str">`22.5`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`coap failed`</span>
+<span class="tok-kw">let</span> qv <span class="tok-op">=</span> quic.encode_varint(<span class="tok-num">15293</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`quic failed`</span>
+<span class="tok-kw">let</span> gf <span class="tok-op">=</span> grpc.encode_frame(<span class="tok-str">`0801`</span>, <span class="tok-kw">false</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`grpc failed`</span>
+
+<span class="tok-bi">assert</span>(hid_dec.report_id <span class="tok-op">==</span> <span class="tok-num">1</span> <span class="tok-op">&amp;&amp;</span> usb_dec.b_request <span class="tok-op">==</span> <span class="tok-num">6</span>, <span class="tok-str">`HID and USB setup`</span>)
+<span class="tok-bi">assert</span>(sd_cmd.len <span class="tok-op">==</span> <span class="tok-num">12</span> <span class="tok-op">&amp;&amp;</span> pool.total_bytes <span class="tok-op">&gt;=</span> <span class="tok-num">1024</span>, <span class="tok-str">`SDIO and RAM pool`</span>)
+<span class="tok-bi">assert</span>(adv.len <span class="tok-op">&gt;</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> pmk.len <span class="tok-op">==</span> <span class="tok-num">64</span> <span class="tok-op">&amp;&amp;</span> wifi.validate_ssid(<span class="tok-str">`lab-net`</span>), <span class="tok-str">`BLE and WiFi`</span>)
+<span class="tok-bi">assert</span>(mq.len <span class="tok-op">&gt;</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> cp.len <span class="tok-op">&gt;</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> qv.len <span class="tok-op">&gt;</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> gf.len <span class="tok-op">&gt;</span> <span class="tok-num">0</span>, <span class="tok-str">`MQTT CoAP QUIC gRPC`</span>)
+<span class="tok-bi">print</span>(<span class="tok-str">`hardware codecs ok:`</span>, pool.total_bytes, pmk[<span class="tok-op">..</span><span class="tok-num">12</span>])</code></pre></div>
+<h2 id="7-design-system-ui-std-ui">7. Design System UI (<code>std/ui</code>)</h2>
+<p>Load W3C Design Tokens Community Group (DTCG) JSON files, resolve token paths, emit CSS custom properties, and style terminal output.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdWlgCgpsZXQgcmF3ID0gYFx7ImNvbG9yIjpceyJhY2NlbnQiOlx7IiR2YWx1ZSI6IiM2ZDI4ZDkiLCIkdHlwZSI6ImNvbG9yIn19fWAKbGV0IHRva2VucyA9IHVpLnRva2Vuc19sb2FkKHJhdykgb3IgZXhpdCBgdG9rZW5zIGxvYWQgZmFpbGVkYApsZXQgYWNjZW50ID0gdWkudG9rZW5zX3Jlc29sdmUodG9rZW5zLCBgY29sb3IuYWNjZW50YCkKbGV0IGNzcyA9IHVpLnRva2Vuc19jc3NfdmFycyh0b2tlbnMpCmxldCBzdHlsZWQgPSB1aS5hbnNpX3N0eWxlKGBQQVNTYCwgYGdyZWVuYCkKbGV0IHBsYWluID0gdWkuc3RyaXBfYW5zaShzdHlsZWQpCgphc3NlcnQoYWNjZW50ID09IGAjNmQyOGQ5YCAmJiBjc3MuY29udGFpbnMoYC0tY29sb3ItYWNjZW50YCksIGBEVENHIHRva2VucyB0byBDU1NgKQphc3NlcnQocGxhaW4gPT0gYFBBU1NgLCBgQU5TSSBzdHlsZSBhbmQgc3RyaXBgKQpwcmludChhY2NlbnQsIHBsYWluKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/ui`</span>
+
+<span class="tok-kw">let</span> raw <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-esc">\{</span>&quot;color&quot;:<span class="tok-esc">\{</span>&quot;accent&quot;:<span class="tok-esc">\{</span>&quot;$value&quot;:&quot;#6d28d9&quot;,&quot;$type&quot;:&quot;color&quot;}}}`</span>
+<span class="tok-kw">let</span> tokens <span class="tok-op">=</span> ui.tokens_load(raw) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`tokens load failed`</span>
+<span class="tok-kw">let</span> accent <span class="tok-op">=</span> ui.tokens_resolve(tokens, <span class="tok-str">`color.accent`</span>)
+<span class="tok-kw">let</span> css <span class="tok-op">=</span> ui.tokens_css_vars(tokens)
+<span class="tok-kw">let</span> styled <span class="tok-op">=</span> ui.ansi_style(<span class="tok-str">`PASS`</span>, <span class="tok-str">`green`</span>)
+<span class="tok-kw">let</span> plain <span class="tok-op">=</span> ui.strip_ansi(styled)
+
+<span class="tok-bi">assert</span>(accent <span class="tok-op">==</span> <span class="tok-str">`#6d28d9`</span> <span class="tok-op">&amp;&amp;</span> css.contains(<span class="tok-str">`--color-accent`</span>), <span class="tok-str">`DTCG tokens to CSS`</span>)
+<span class="tok-bi">assert</span>(plain <span class="tok-op">==</span> <span class="tok-str">`PASS`</span>, <span class="tok-str">`ANSI style and strip`</span>)
+<span class="tok-bi">print</span>(accent, plain)</code></pre></div>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/security-regression-tests.html"><span class="dir">← Previous</span><span class="title">Security regression tests</span></a><a class="next" href="../guides/targets-and-os.html"><span class="dir">Next →</span><span class="title">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</span></a></nav>
+      <footer class="site-footer">
+        <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+      </footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#module-map-65-std-modules">Module Map (65 std/* Modules)</a></li><li class="lvl2"><a href="#1-files-paths-and-os-std-fs-std-path-std-os">1. Files, Paths, and OS (std/fs, std/path, std/os)</a></li><li class="lvl2"><a href="#2-data-codecs-compression-and-regex-std-json-std-data-std-compress-std-regex">2. Data, Codecs, Compression, and Regex (std/json, std/data, std/compress, std/regex)</a></li><li class="lvl2"><a href="#3-networking-web-and-rpc-std-http-std-net-std-rpc">3. Networking, Web, and RPC (std/http, std/net, std/rpc)</a></li><li class="lvl2"><a href="#4-cryptography-certificates-and-post-quantum-std-crypto-std-cert-std-pqc">4. Cryptography, Certificates, and Post-Quantum (std/crypto, std/cert, std/pqc)</a></li><li class="lvl3"><a href="#authenticated-encryption-ed25519-eddsa-jwt-jwks-and-paseto-v4-std-crypto">Authenticated Encryption, Ed25519, EdDSA JWT/JWKS, and PASETO v4 (std/crypto)</a></li><li class="lvl3"><a href="#x-509-ca-csr-signing-and-chain-verification-std-cert">X.509 CA, CSR Signing, and Chain Verification (std/cert)</a></li><li class="lvl3"><a href="#nist-post-quantum-cryptography-std-pqc">NIST Post-Quantum Cryptography (std/pqc)</a></li><li class="lvl2"><a href="#5-hypergraph-and-algorithms-std-graph-std-sort-std-search-std-stats-std-math">5. Hypergraph and Algorithms (std/graph, std/sort, std/search, std/stats, std/math)</a></li><li class="lvl2"><a href="#6-hardware-embedded-and-wire-protocols">6. Hardware, Embedded, and Wire Protocols</a></li><li class="lvl2"><a href="#7-design-system-ui-std-ui">7. Design System UI (std/ui)</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
+</body>
+</html>

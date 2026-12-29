@@ -33,6 +33,7 @@
   <url><loc>https://prpl.sndv.xyz/guides/design-system-and-tui.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/diagnostics.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/distributed-stages.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/editor-and-ide-setup.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/editors-and-lsp.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/ffi-and-interop.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/gpu-and-embedded.html</loc></url>
@@ -57,6 +58,7 @@
   <url><loc>https://prpl.sndv.xyz/guides/production-readiness.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/release-pipeline.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/security-regression-tests.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/stdlib-cookbook.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/stdlib-reference.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/targets-and-os.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/taskfile-runner.html</loc></url>

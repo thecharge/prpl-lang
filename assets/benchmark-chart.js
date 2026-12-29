@@ -77,3 +77,19 @@ export function makeKpiCard(labelText, valueText, subText, tone) {
   box.append(lbl, val, sub);
   return box;
 }
+
+export function observeVisibility(el, onVisible, onHidden) {
+  if (!el) return () => {};
+  if (typeof IntersectionObserver === "undefined") {
+    onVisible();
+    return () => {};
+  }
+  const obs = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) onVisible();
+      else if (onHidden) onHidden();
+    }
+  }, { rootMargin: "120px 0px", threshold: 0.01 });
+  obs.observe(el);
+  return () => obs.disconnect();
+}
