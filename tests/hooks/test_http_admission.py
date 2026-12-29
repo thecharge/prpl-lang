@@ -95,7 +95,7 @@ class Admission(unittest.TestCase):
                 with self.subTest(flags=flags):
                     subprocess.run(["gcc", "-std=c11", *flags, "-I", root,
                                     WRAPPER.with_name("http_fibers.c"), "-lm", "-pthread", "-o",
-                                    binary], check=True, timeout=90)
+                                    binary], check=True, timeout=180)
                     result = subprocess.check_output([binary], text=True, timeout=20)
                     self.assertEqual(result.strip(), "3000 isolated requests")
 

@@ -37,7 +37,7 @@ USB endpoint offset=9 address=129
 
 | Section | Bytes | Contents |
 | --- | ---: | --- |
-| Text | 71355 | Code and read-only data |
+| Text | 66551 | Code and read-only data |
 | Data | 0 | Initialized writable data |
 | BSS | 38608 | Storage cleared at startup |
 

@@ -433,16 +433,21 @@ tasks:
       - gate-wasm-browser
       - gate-agent-skills
 
-  verify-wave-2:
-    desc: Wave 2 — Rust workspace, C11/CBMC/Mull runtime, conformance/SIMD/fuzz, embedded/GPU/cluster, coverage, and mutations
+  verify-wave-2a:
+    desc: Wave 2a — mutation testing and line coverage (CPU-intensive pair, isolated from runtime/conformance)
+    method: none
+    deps:
+      - gate-coverage
+      - gate-mutations
+
+  verify-wave-2b:
+    desc: Wave 2b — Rust workspace, C11/CBMC/Mull runtime, conformance/SIMD/fuzz, and embedded/GPU/cluster
     method: none
     deps:
       - gate-rust
       - gate-runtime-c11
       - gate-conformance-examples
       - gate-embedded-gpu-cluster
-      - gate-coverage
-      - gate-mutations
 
   gate-perf:
     desc: Exclusive benchmark window — candidate-bound perf regression gate (zero parallel CPU contention)
@@ -459,7 +464,8 @@ tasks:
     method: none
     cmds:
       - task: verify-wave-1
-      - task: verify-wave-2
+      - task: verify-wave-2a
+      - task: verify-wave-2b
       - task: gate-perf
 
   site-verify:

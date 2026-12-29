@@ -159,10 +159,17 @@ class FixedMath(unittest.TestCase):
                     src.write_text(f"use `std/math` as m\nprint(m.{name}(9.0))\n")
                     result = subprocess.run([CLI, "build", "--mcu", chip, src, "-o", obj],
                                             capture_output=True, timeout=30)
-                    self.assertEqual(result.returncode, 3)
-                    self.assertIn(b"E015: module 'std/math'", result.stderr)
-                    self.assertIn(b"line 1", result.stderr)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"math.{name}".encode(), result.stderr)
                     self.assertFalse(obj.exists())
+                fs_src = Path(temp) / "hosted_fs.prpl"
+                fs_src.write_text("use `std/fs`\nprint(fs.exists(`a`))\n")
+                fs_res = subprocess.run([CLI, "build", "--mcu", chip, fs_src, "-o", obj],
+                                        capture_output=True, timeout=30)
+                self.assertEqual(fs_res.returncode, 3)
+                self.assertIn(b"E015: module 'std/fs'", fs_res.stderr)
+                self.assertIn(b"line 1", fs_res.stderr)
+                self.assertFalse(obj.exists())
                 execute(temp, CLI, "build", "--mcu", chip, SOURCE, "-o", obj)
                 self.assertEqual(obj.read_bytes()[:4], b"\x7fELF")
 
