@@ -126,9 +126,11 @@ jobs:
           fi
           STAGE="dist-stage/prpl-${TAG}-${{ matrix.asset_target }}"
           "$STAGE/prpl${{ matrix.ext }}" --version
-          "$STAGE/prpl${{ matrix.ext }}" check examples/hello.prpl
-          "$STAGE/prpl${{ matrix.ext }}" run examples/hello.prpl
+          "$STAGE/prpl${{ matrix.ext }}" check examples/01_hello.prpl
+          "$STAGE/prpl${{ matrix.ext }}" run examples/01_hello.prpl
           "$STAGE/prpl-task${{ matrix.ext }}" --help
+          printf '{"ok":true}\n' | "$STAGE/prpl-jq${{ matrix.ext }}" '.ok' | grep -F 'true'
+          "$STAGE/prpl-grep${{ matrix.ext }}" 'Hello' examples/01_hello.prpl | grep -F 'Hello'
 
       - uses: actions/upload-artifact@v4
         with:

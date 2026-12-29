@@ -39,7 +39,14 @@ class PackagingManifestSuite(unittest.TestCase):
         for binary in ("prpl-task", "prpl-jq", "prpl-grep", "man/prpl.1"):
             self.assertIn(binary, wf_text, f"workflow must bundle {binary}")
 
-        for smoke in ("--version", "check examples/hello.prpl", "run examples/hello.prpl", "--help"):
+        for smoke in (
+            "--version",
+            "check examples/01_hello.prpl",
+            "run examples/01_hello.prpl",
+            "--help",
+            "prpl-jq",
+            "prpl-grep",
+        ):
             self.assertIn(smoke, wf_text, f"workflow must run smoke test: {smoke}")
 
         self.assertIn("REPLACE_WITH_", wf_text, "publish job must reject placeholder digests")

@@ -71,7 +71,7 @@ run_stage_smt18() {
         smt18_manifest | xargs -P "$jobs" -n 2 bash -c '
             set -euo pipefail
             want="$1"; name="$2"
-            got="$(z3 "formal/smt/${name}.smt2" | head -n1)"
+            got="$(z3 "formal/smt/${name}.smt2" | awk 'NR==1{print}')"
             test "$got" = "$want" || { echo "FAIL: ${name}.smt2 got \"$got\", want \"$want\"" >&2; exit 1; }
         ' _
     else
@@ -80,7 +80,7 @@ run_stage_smt18() {
             xargs -P "$jobs" -n 2 bash -c '
                 set -euo pipefail
                 want="$1"; name="$2"
-                got="$(z3 "/workspace/formal/smt/${name}.smt2" | head -n1)"
+                got="$(z3 "/workspace/formal/smt/${name}.smt2" | awk 'NR==1{print}')"
                 test "$got" = "$want" || { echo "FAIL: ${name}.smt2 got \"$got\", want \"$want\"" >&2; exit 1; }
             ' _
     fi
