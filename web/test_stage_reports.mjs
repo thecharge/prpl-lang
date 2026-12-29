@@ -49,7 +49,9 @@ async function checkMissing(page) {
   });
   await page.route(grep, route => route.fulfill({ status: 404, body: "" }));
   await page.goto(path, { waitUntil: "networkidle" });
+  await page.locator("#dossier-streams summary").first().click();
   for (const id of ["#otel-meta-header", "#grep-otel-meta"]) {
+    await page.locator(id).filter({ hasText: /unavailable/ }).waitFor({ timeout: 10000 });
     assert.match(await page.locator(id).textContent(), /unavailable/);
   }
   assert.equal(await page.locator("#chart-topology svg, #otel-waterfall .wf-row, #grep-otel-waterfall .wf-row").count(), 0);
@@ -62,6 +64,7 @@ try {
   await checkMissing(page);
   await page.reload({ waitUntil: "networkidle" });
   await page.locator("#dossier-streams summary").first().click();
+  await page.locator("#chart-topology svg").waitFor({ timeout: 10000 });
   assert.equal(await page.locator("#chart-topology svg").count(), 1);
   await checkRows(page, "", report(scanFile).otel_trace.sampled_waterfall.slice(4));
   await checkRows(page, "grep-", report(grepFile).distributed.otel_spans);
