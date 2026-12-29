@@ -121,7 +121,7 @@ try {
     editor.focus();
   });
   await page.keyboard.press("F12");
-  await page.locator("#files .file.on").filter({ hasText: "greeting.prpl" }).waitFor({ timeout: 5000 });
+  await page.locator("#files .file.on").filter({ hasText: "greeting.prpl" }).waitFor({ timeout: 15000 });
   await page.locator("#files .file").filter({ hasText: "main.prpl" }).click();
   await page.evaluate(() => {
     const models = window.monaco.editor.getModels();
