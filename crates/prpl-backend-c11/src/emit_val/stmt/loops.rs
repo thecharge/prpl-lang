@@ -357,10 +357,6 @@ impl ValEmitter<'_> {
             return;
         }
         if cap != 1 {
-            eprintln!(
-                prpl_diag::cli_message!(cap_ordered_warning),
-                cap, "loop body mutates shared state or calls non-parallel-proven helper"
-            );
             out.push_str("#pragma message(PRPL_MSG_CAP_ORDERED)\n");
         }
         self.emit_cap_for_sequential(out, ctx, var, (start, end, inclusive), cap, body);
