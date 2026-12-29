@@ -210,8 +210,10 @@ class CandidateCliTests(unittest.TestCase):
         verify_greeting()
 
     def test_distributed_skill_reports_bad_commands_and_recovers(self):
+        shutil.copytree(ROOT / "docs/skills", self.root / "docs/skills")
+        shutil.copyfile(ROOT / "docs/llms.txt", self.root / "docs/llms.txt")
+        (self.root / "examples").symlink_to(ROOT / "examples")
         skill = self.root / STARTER_SKILL
-        skill.parent.mkdir(parents=True)
         original = (ROOT / STARTER_SKILL).read_text()
         for change, message in (
             (original.replace("prpl init hello", "prpl init stale"), "init stale"),
@@ -230,6 +232,10 @@ class CandidateCliTests(unittest.TestCase):
 
     def test_developer_reference_rejects_stale_staged_commands(self):
         shutil.copytree(ROOT / "docs/data", self.root / "docs/data")
+        shutil.copytree(ROOT / "docs/skills", self.root / "docs/skills")
+        for extra in ("crates", "runtime", "examples", "assets", "formal"):
+            if (ROOT / extra).is_dir():
+                (self.root / extra).symlink_to(ROOT / extra)
         for relative in (README_TEST, *OUTPUTS):
             destination = self.root / relative
             destination.parent.mkdir(exist_ok=True, parents=True)
