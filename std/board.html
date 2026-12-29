@@ -57,7 +57,7 @@
 <li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></details>
-<details class="nav-group">
+<details class="nav-group" open>
 <summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
 <li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
@@ -77,6 +77,72 @@
 <li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
 <li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
 <li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../std/index.html">Standard Library Index</a></li>
+<li><a href="../std/array.html">std/array</a></li>
+<li><a href="../std/bits.html">std/bits</a></li>
+<li><a href="../std/ble.html">std/ble</a></li>
+<li><a href="../std/board.html" class="active" aria-current="page">std/board</a></li>
+<li><a href="../std/bpe.html">std/bpe</a></li>
+<li><a href="../std/buf.html">std/buf</a></li>
+<li><a href="../std/bytes.html">std/bytes</a></li>
+<li><a href="../std/cert.html">std/cert</a></li>
+<li><a href="../std/coap.html">std/coap</a></li>
+<li><a href="../std/compress.html">std/compress</a></li>
+<li><a href="../std/crypto.html">std/crypto</a></li>
+<li><a href="../std/csv.html">std/csv</a></li>
+<li><a href="../std/data.html">std/data</a></li>
+<li><a href="../std/db.html">std/db</a></li>
+<li><a href="../std/decimal.html">std/decimal</a></li>
+<li><a href="../std/encoding.html">std/encoding</a></li>
+<li><a href="../std/fft.html">std/fft</a></li>
+<li><a href="../std/frame.html">std/frame</a></li>
+<li><a href="../std/fs.html">std/fs</a></li>
+<li><a href="../std/gpu.html">std/gpu</a></li>
+<li><a href="../std/graph.html">std/graph</a></li>
+<li><a href="../std/grpc.html">std/grpc</a></li>
+<li><a href="../std/hid.html">std/hid</a></li>
+<li><a href="../std/html.html">std/html</a></li>
+<li><a href="../std/http.html">std/http</a></li>
+<li><a href="../std/integrate.html">std/integrate</a></li>
+<li><a href="../std/interpolate.html">std/interpolate</a></li>
+<li><a href="../std/iso.html">std/iso</a></li>
+<li><a href="../std/json.html">std/json</a></li>
+<li><a href="../std/linalg.html">std/linalg</a></li>
+<li><a href="../std/log.html">std/log</a></li>
+<li><a href="../std/map.html">std/map</a></li>
+<li><a href="../std/math.html">std/math</a></li>
+<li><a href="../std/mem.html">std/mem</a></li>
+<li><a href="../std/meta.html">std/meta</a></li>
+<li><a href="../std/mqtt.html">std/mqtt</a></li>
+<li><a href="../std/ndimage.html">std/ndimage</a></li>
+<li><a href="../std/net.html">std/net</a></li>
+<li><a href="../std/once.html">std/once</a></li>
+<li><a href="../std/optimize.html">std/optimize</a></li>
+<li><a href="../std/os.html">std/os</a></li>
+<li><a href="../std/path.html">std/path</a></li>
+<li><a href="../std/plot.html">std/plot</a></li>
+<li><a href="../std/pool.html">std/pool</a></li>
+<li><a href="../std/pqc.html">std/pqc</a></li>
+<li><a href="../std/probe.html">std/probe</a></li>
+<li><a href="../std/queue.html">std/queue</a></li>
+<li><a href="../std/quic.html">std/quic</a></li>
+<li><a href="../std/ram.html">std/ram</a></li>
+<li><a href="../std/regex.html">std/regex</a></li>
+<li><a href="../std/rpc.html">std/rpc</a></li>
+<li><a href="../std/sdio.html">std/sdio</a></li>
+<li><a href="../std/search.html">std/search</a></li>
+<li><a href="../std/set.html">std/set</a></li>
+<li><a href="../std/signal.html">std/signal</a></li>
+<li><a href="../std/sort.html">std/sort</a></li>
+<li><a href="../std/sparse.html">std/sparse</a></li>
+<li><a href="../std/spatial.html">std/spatial</a></li>
+<li><a href="../std/stats.html">std/stats</a></li>
+<li><a href="../std/testing.html">std/testing</a></li>
+<li><a href="../std/text.html">std/text</a></li>
+<li><a href="../std/time.html">std/time</a></li>
+<li><a href="../std/ui.html">std/ui</a></li>
+<li><a href="../std/usb.html">std/usb</a></li>
+<li><a href="../std/wifi.html">std/wifi</a></li>
 <li><a href="../internals/index.html">Internals Index</a></li>
 <li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
 <li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
@@ -172,7 +238,7 @@ board.put(b, <span class="tok-str">`hits`</span>, <span class="tok-num">42</span
 <span class="tok-bi">assert</span>(hits <span class="tok-op">==</span> <span class="tok-num">42</span> <span class="tok-op">&amp;&amp;</span> board.<span class="tok-bi">len</span>(b) <span class="tok-op">==</span> <span class="tok-num">1</span>, <span class="tok-str">`board stores and reads key`</span>)
 <span class="tok-bi">print</span>(hits)</code></pre></div>
 <p>Back to <a href="index.html">Standard Library Index</a>.</p>
-
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../std/ble.html"><span class="dir">← Previous</span><span class="title">std/ble</span></a><a class="next" href="../std/bpe.html"><span class="dir">Next →</span><span class="title">std/bpe</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
