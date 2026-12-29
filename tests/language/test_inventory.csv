@@ -41,6 +41,8 @@ examples/prpl_task/main.prpl,CLI KEY=val overrides YAML defaults and splits only
 examples/prpl_task/main.prpl,DAG cycle prevalidation catches cycles and allows diamond DAGs,DAG cycle prevalidation catches cycles and allows diamond DAGs,Unit,1,pass
 examples/prpl_task/main.prpl,unsupported cmds map entries are rejected with diagnostic,unsupported cmds map entries are rejected with diagnostic,Unit,1,pass
 examples/prpl_task/main.prpl,serialized_env sorts keys and detects env value changes,serialized_env sorts keys and detects env value changes,Unit,1,pass
+examples/prpl_task/main.prpl,"resource-aware concurrency cap bounds default jobs to min(4, max(2, nproc/4))","resource-aware concurrency cap bounds default jobs to min(4, max(2, nproc/4))",Unit,1,pass
+examples/prpl_task/main.prpl,rendered command digest invalidates on referenced var and ignores unrelated global vars,rendered command digest invalidates on referenced var and ignores unrelated global vars,Integration,1,pass
 examples/prpl_task/parity_test.prpl,"typed union types validate VarBinding, ForSpec, CmdStep, RunPolicy, and CacheMethod","typed union types validate VarBinding, ForSpec, CmdStep, RunPolicy, and CacheMethod",Unit,1,pass
 examples/prpl_task/parity_test.prpl,"Taskfile v3 decoder parses includes, preconditions, for, defer, platforms, prompt, and ignore_error","Taskfile v3 decoder parses includes, preconditions, for, defer, platforms, prompt, and ignore_error",Unit,1,pass
 examples/prpl_task/parity_test.prpl,"platform filter matches OS, arch, and OS/arch combinations","platform filter matches OS, arch, and OS/arch combinations",Unit,1,pass
