@@ -491,10 +491,16 @@ pub(super) fn emit_for_each(
     let _ = writeln!(out, "{pad}    }}\n{pad}}}");
 }
 
-pub(in crate::emit_val) fn emit_boxed_bridge(out: &mut String, name: &str, sig: &UnboxedSig) {
+pub(in crate::emit_val) fn emit_boxed_bridge(
+    out: &mut String,
+    name: &str,
+    sig: &UnboxedSig,
+    external: bool,
+) {
+    let storage = if external { "" } else { "static " };
     let _ = writeln!(
         out,
-        "static prpl_val_t prpl_fn_{name}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv) {{"
+        "{storage}prpl_val_t prpl_fn_{name}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv) {{"
     );
     let _ = writeln!(out, "    (void)_env; (void)_argc; (void)_argv;");
     let needs_conv_mark = sig.params.iter().any(|(_, t)| {

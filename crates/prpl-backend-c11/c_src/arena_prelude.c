@@ -165,7 +165,19 @@ static void prpl_volatile_zero_rt(void *p, size_t n) {
 #define ASAN_UNPOISON_MEMORY_REGION(p, n) ((void)0)
 #endif
 
-static PRPL_TLS int g_prpl_allocation_line = 0;
+#ifdef PRPL_NATIVE_ROOT
+#define PRPL_ROOT_TLS PRPL_TLS
+#else
+#define PRPL_ROOT_TLS static PRPL_TLS
+#endif
+#if defined(PRPL_NATIVE_ROOT) && defined(__OPTIMIZE__) &&                                          \
+    (defined(__GNUC__) || defined(__clang__)) && !defined(PRPL_ADDRESS_SANITIZED) &&               \
+    !defined(__SANITIZE_ADDRESS__)
+#define PRPL_STD_INLINE __attribute__((always_inline)) inline
+#else
+#define PRPL_STD_INLINE
+#endif
+PRPL_ROOT_TLS int g_prpl_allocation_line = 0;
 static inline int prpl_allocation_site(int line) {
     volatile int previous = g_prpl_allocation_line;
     g_prpl_allocation_line = line;

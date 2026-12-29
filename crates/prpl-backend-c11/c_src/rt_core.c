@@ -695,7 +695,7 @@ static PRPL_TLS int g_prpl_otel_depth = 0;
 static void prpl_otel_unwind_to(int target_depth, bool is_error);
 static PRPL_TLS void *prpl_active_scope_ptr = NULL;
 static PRPL_TLS void (*prpl_unwind_scopes)(void *target) = NULL;
-static PRPL_TLS prpl_unwind_frame_t *g_prpl_unwind = NULL;
+PRPL_ROOT_TLS prpl_unwind_frame_t *g_prpl_unwind = NULL;
 static inline void prpl_enter_frame(prpl_unwind_frame_t *frame) {
 #ifdef PRPL_PACKAGE_COUNT
     frame->package = prpl_package_id;
@@ -728,7 +728,7 @@ static PRPL_TLS prpl_mem_budget_t *g_prpl_mem = NULL;
 static PRPL_TLS int64_t g_prpl_global_budget = PRPL_PACKAGE_BUDGET;
 
 static PRPL_TLS int64_t g_prpl_allocated_bytes = 0;
-static PRPL_TLS bool g_prpl_in_fault = false;
+PRPL_ROOT_TLS bool g_prpl_in_fault = false;
 static PRPL_TLS const char *g_prpl_fault_code = NULL;
 static PRPL_TLS char g_prpl_fault_msg[256];
 static PRPL_TLS int g_prpl_fault_line = 0;

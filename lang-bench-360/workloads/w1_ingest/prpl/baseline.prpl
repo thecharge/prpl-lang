@@ -2,102 +2,80 @@ use `std/mem`
 use `std/bits`
 use `std/text`
 
-type LogEvent = {
-    ts: int,
-    svc: text,
-    lvl: text,
-    lat: int,
-    bytes: int,
+type LogEvent = { ts: int, svc: text, lvl: text, lat: int, bytes: int }
+
+type Sum = { n: int, m: int, sl: int, ml: int, sb: int, h: int }
+
+fn mix64(x: int): int {
+    let a = bits.wrap_mul(bits.xor(x, bits.shr(x, 30)), -4658895280553007687)
+    let b = bits.wrap_mul(bits.xor(a, bits.shr(a, 27)), -7723592293110705685)
+    return bits.xor(b, bits.shr(b, 31))
 }
 
-type Summary = {
-    total: int,
-    matched: int,
-    sum_lat: int,
-    max_lat: int,
-    sum_bytes: int,
-    hash: int,
-}
-
-fn mix64(x0: int): int {
-    let x1 = bits.xor(x0, bits.shr(x0, 30))
-    let x2 = bits.wrap_mul(x1, -4658895280553007687)
-    let x3 = bits.xor(x2, bits.shr(x2, 27))
-    let x4 = bits.wrap_mul(x3, -7723592293110705685)
-    return bits.xor(x4, bits.shr(x4, 31))
-}
-
-@allow_mutation(`hex string formatting`)
+@allow_mutation(`hex`)
 fn hex64(v: int): text {
-    let digits = `0123456789abcdef`
+    let hex = `0123456789abcdef`
     let mut out = ``
     for i in 0..16 {
-        let shift = (15 - i) * 4
-        let d = bits.and(bits.shr(v, shift), 15)
-        out = out + text.slice(digits, d, d + 1)
+        let d = bits.and(bits.shr(v, (15 - i) * 4), 15)
+        out = out + text.slice(hex, d, d + 1)
     }
     return out
 }
 
-fn matches(ev: LogEvent): bool {
-    return (ev.lvl == `error` || ev.lvl == `warn`) && (ev.svc == `checkout` || ev.svc == `billing`) && ev.lat >= 250
+fn ok_ev(e: LogEvent): bool {
+    return (e.lvl == `error` || e.lvl == `warn`) && (e.svc == `checkout` || e.svc == `billing`) && e.lat >= 250
 }
 
-@allow_mutation(`streaming aggregation counters`)
-fn summarize(path: text, part: int, parts: int): Summary {
-    let mut total = 0
-    let mut matched = 0
-    let mut sum_lat = 0
-    let mut max_lat = 0
-    let mut sum_bytes = 0
-    let mut hash = 0
-
-    for line in read_lines(path, part, parts) {
+@allow_mutation(`stream`)
+fn scan(path: text, p: int): Sum {
+    let mut n = 0
+    let mut m = 0
+    let mut sl = 0
+    let mut ml = 0
+    let mut sb = 0
+    let mut h = 0
+    for line in read_lines(path, p, 8) {
         if text.byte_len(line) == 0 || text.byte_at(line, 0) != 123 { skip }
-        total = total + 1
-        // The fixed schema uses plain service names. Validate each candidate as a record.
+        n += 1
         if !line.contains(`checkout`) && !line.contains(`billing`) { skip }
         if !line.contains(`error`) && !line.contains(`warn`) { skip }
-        let ev = line as LogEvent or skip
-        if matches(ev) {
-            matched = matched + 1
-            sum_lat = sum_lat + ev.lat
-            if ev.lat > max_lat { max_lat = ev.lat }
-            sum_bytes = sum_bytes + ev.bytes
-            let k = bits.xor(bits.xor(ev.ts, bits.shl(ev.lat, 17)), bits.shl(ev.bytes, 33))
-            hash = bits.xor(hash, mix64(k))
+        let e = line as LogEvent or skip
+        if ok_ev(e) {
+            m += 1
+            sl += e.lat
+            if e.lat > ml { ml = e.lat }
+            sb += e.bytes
+            h = bits.xor(h, mix64(bits.xor(bits.xor(e.ts, bits.shl(e.lat, 17)), bits.shl(e.bytes, 33))))
         }
     }
-    return {total: total, matched: matched, sum_lat: sum_lat, max_lat: max_lat, sum_bytes: sum_bytes, hash: hash}
+    return { n: n, m: m, sl: sl, ml: ml, sb: sb, h: h }
 }
 
-@allow_mutation(`combine independent summaries`)
-fn run_ingest(path: text) {
-    let parts = 8
-    let summaries = for part in 0..parts cap 8 {
-        yield summarize(path, part, parts)
+@allow_mutation(`merge`)
+fn run(path: text) {
+    let rows = for p in 0..8 cap 8 { yield scan(path, p) }
+    let mut n = 0
+    let mut m = 0
+    let mut sl = 0
+    let mut ml = 0
+    let mut sb = 0
+    let mut h = 1469598103934665603
+    for r in rows {
+        n += r.n
+        m += r.m
+        sl += r.sl
+        if r.ml > ml { ml = r.ml }
+        sb += r.sb
+        h = bits.xor(h, r.h)
     }
-    let mut total = 0
-    let mut matched = 0
-    let mut sum_lat = 0
-    let mut max_lat = 0
-    let mut sum_bytes = 0
-    let mut hash = 1469598103934665603
-    for row in summaries {
-        total += row.total
-        matched += row.matched
-        sum_lat += row.sum_lat
-        if row.max_lat > max_lat { max_lat = row.max_lat }
-        sum_bytes += row.sum_bytes
-        hash = bits.xor(hash, row.hash)
-    }
-    print(`W1 total={total} matched={matched} sum_lat={sum_lat} max_lat={max_lat} sum_bytes={sum_bytes} hash={hex64(hash)}`)
+    print(`W1 total={n} matched={m} sum_lat={sl} max_lat={ml} sum_bytes={sb} hash={hex64(h)}`)
 }
 
 export fn main(args: text[]) {
     if len(args) < 1 { exit `usage: w1 <ndjson>` }
     mem.limit(32<MB>) {
-        run_ingest(args[0])
+        run(args[0])
         return true
     } or exit `memory limit exceeded`
 }

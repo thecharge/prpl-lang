@@ -8,6 +8,7 @@ mod arguments;
 mod comprehension;
 mod data;
 mod expr;
+mod features;
 mod guards;
 pub(crate) mod helpers;
 mod http_schema;
@@ -18,6 +19,7 @@ mod record_ranges;
 pub(crate) mod record_schema;
 pub(crate) mod record_store;
 mod router;
+mod shard_bridge;
 mod stmt;
 mod words;
 pub(crate) use stmt::array_matches;
@@ -27,12 +29,14 @@ pub(crate) use units::emit_units;
 mod unboxed;
 
 use crate::c_runtime::push_c_runtime_with_external_unicode;
-use crate::c_runtime_std::{StdRuntimeFeatures, push_c_runtime_std_for};
+#[cfg(test)]
+use crate::c_runtime_std::StdRuntimeFeatures;
+use crate::c_runtime_std::push_c_runtime_std_for;
 use crate::emit_val_ext::{c_fn_ident, emit_overload_dispatchers};
 use crate::{STATE_MACHINE_RUNTIME, emit_build_meta, escape_c_str, push_preamble};
 use helpers::needs_member_names;
 use helpers::{
-    emit_fn_wrapper, emit_stage_server_dispatch, fn_c_signature, fn_needs_wrapper,
+    emit_fn_wrapper, emit_stage_server_dispatch, fn_c_signature_linked, fn_needs_wrapper,
     fn_raw_c_signature, scalar_c_type,
 };
 use prpl_check::{RecordSchema, Ty};
@@ -287,6 +291,7 @@ pub(super) enum RuntimeLayout {
     Separate,
 }
 
+#[allow(clippy::struct_excessive_bools)]
 pub(crate) struct ValEmitter<'a> {
     pub(crate) module: &'a PirModule,
     fn_names: BTreeSet<String>,
@@ -295,6 +300,10 @@ pub(crate) struct ValEmitter<'a> {
     unboxed_sigs: BTreeMap<String, unboxed::UnboxedSig>,
     separate_units: BTreeSet<String>,
     pub(super) runtime_layout: RuntimeLayout,
+    pub(crate) shard_boxed_fns: bool,
+    pub(super) sharded_fns: Vec<(String, String)>,
+    pub(super) sharded_std_calls: BTreeSet<(String, String, bool)>,
+    pub(super) current_fn_prefix: Option<String>,
     routers: Vec<(prpl_stdlib::router::Router, Vec<String>)>,
     uses_routes: bool,
     hoisted_lambdas: String,
@@ -354,6 +363,10 @@ impl<'a> ValEmitter<'a> {
             unboxed_sigs,
             separate_units: BTreeSet::new(),
             runtime_layout: RuntimeLayout::Inline,
+            shard_boxed_fns: false,
+            sharded_fns: Vec::new(),
+            sharded_std_calls: BTreeSet::new(),
+            current_fn_prefix: None,
             routers: Vec::new(),
             uses_routes: false,
             hoisted_lambdas: String::new(),
@@ -386,6 +399,34 @@ impl<'a> ValEmitter<'a> {
         let id = self.tmp_counter;
         self.tmp_counter += 1;
         format!("_{prefix}{id}")
+    }
+
+    pub(super) fn next_lambda_name(&mut self) -> String {
+        let id = self.lambda_counter;
+        self.lambda_counter += 1;
+        match &self.current_fn_prefix {
+            Some(pfx) => format!("prpl_lam_{pfx}_{id}"),
+            None => format!("prpl_lam_{id}"),
+        }
+    }
+
+    pub(super) fn format_std_call(
+        &mut self,
+        mname: &str,
+        method: &str,
+        an: &str,
+        av: &str,
+        line_arg: &str,
+    ) -> String {
+        shard_bridge::format_std_call(
+            self.shard_boxed_fns,
+            &mut self.sharded_std_calls,
+            mname,
+            method,
+            an,
+            av,
+            line_arg,
+        )
     }
 
     fn emit_test(&mut self, main_buf: &mut String, idx: usize) -> Result<(), String> {
@@ -424,14 +465,15 @@ impl<'a> ValEmitter<'a> {
             head.insert_str(0, "#define PRPL_TEST_RUNNER 1\n");
         }
         let captured = module_bindings::captured(self.module);
+        let cap_storage = if self.shard_boxed_fns { "" } else { "static " };
         for name in &captured {
-            let _ = writeln!(head, "static prpl_val_t prpl_v_{name};");
+            let _ = writeln!(head, "{cap_storage}prpl_val_t prpl_v_{name};");
         }
 
         // Emit user function definitions + overload dispatchers
         let mut fns_buf = String::new();
         for f in &self.module.functions {
-            self.emit_fn_def(&mut fns_buf, f);
+            self.emit_fn_or_shard(&mut fns_buf, f);
         }
         emit_overload_dispatchers(self, &mut fns_buf);
 
@@ -491,6 +533,7 @@ impl<'a> ValEmitter<'a> {
             main_buf.insert_str(startup, &format!("#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)\n    int64_t workers = {width}; {auto} prpl_cap_start(workers);\n#endif\n"));
         }
         self.emit_routes(&mut out, app_router);
+        units::finalize_boxed_shards(self, &mut out, &mut fns_buf);
         out.push_str(&self.hoisted_lambdas);
         out.push_str(&schemas);
         out.push_str(&fns_buf);
@@ -499,210 +542,17 @@ impl<'a> ValEmitter<'a> {
     }
 
     fn module_uses_unicode_case(module: &PirModule) -> bool {
-        module.imports.iter().any(|(p, _)| {
-            matches!(
-                p.as_str(),
-                "std/text" | "std/http" | "std/grep" | "std/regex"
-            )
-        }) || Self::uses_method(module, &["upper", "lower", "to_upper", "to_lower"])
+        features::module_uses_unicode_case(module)
     }
 
-    fn uses_method(module: &PirModule, names: &[&str]) -> bool {
-        use prpl_pir::visit::Visitor;
-        struct Finder<'a>(&'a [&'a str]);
-        impl Visitor for Finder<'_> {
-            type Break = ();
-            fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
-                if matches!(
-                    expr,
-                    PirExpr::MethodCall { method, .. } | PirExpr::Call { callee: method, .. }
-                        if self.0.contains(&method.as_str())
-                ) {
-                    return Err(());
-                }
-                prpl_pir::visit::walk_expr(self, expr)
-            }
-        }
-        let mut finder = Finder(names);
-        finder.block(&module.main_stmts).is_err()
-            || module
-                .functions
-                .iter()
-                .any(|f| finder.block(&f.body).is_err())
-            || module.tests.iter().any(|t| finder.block(&t.body).is_err())
-    }
-
+    #[cfg(test)]
     fn module_needs_data_runtime(module: &PirModule) -> bool {
-        use prpl_pir::visit::Visitor;
-        struct DataFinder;
-        impl prpl_pir::visit::Visitor for DataFinder {
-            type Break = ();
-            fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
-                if matches!(
-                    stmt,
-                    PirStmt::ForEach { .. }
-                        | PirStmt::ForRange { .. }
-                        | PirStmt::While { .. }
-                        | PirStmt::Forever { .. }
-                        | PirStmt::LoadCsv { .. }
-                        | PirStmt::Defer(_)
-                        | PirStmt::MemLimit { .. }
-                        | PirStmt::AssignTarget { guard: Some(_), .. }
-                ) {
-                    return Err(());
-                }
-                prpl_pir::visit::walk_stmt(self, stmt)
-            }
-            fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
-                if matches!(
-                    expr,
-                    PirExpr::As { .. }
-                        | PirExpr::Quantity { .. }
-                        | PirExpr::CheckRange { .. }
-                        | PirExpr::CheckContract { .. }
-                        | PirExpr::CheckRecord { .. }
-                ) || matches!(
-                    expr,
-                    PirExpr::Call { callee, .. }
-                        if matches!(
-                            callee.as_str(),
-                            "open"
-                                | "create"
-                                | "close"
-                                | "read_line"
-                                | "write_csv"
-                                | "write_psv"
-                                | "write_tsv"
-                                | "write_json"
-                                | "write_jsonl"
-                        )
-                ) {
-                    return Err(());
-                }
-                prpl_pir::visit::walk_expr(self, expr)
-            }
-        }
-        let mut finder = DataFinder;
-        finder.block(&module.main_stmts).is_err()
-            || module
-                .functions
-                .iter()
-                .any(|f| f.is_generator || finder.block(&f.body).is_err())
+        features::module_needs_data_runtime(module)
     }
 
-    fn module_has_suspending_io(module: &PirModule) -> bool {
-        struct AsyncIoFinder(bool);
-        impl prpl_pir::visit::Visitor for AsyncIoFinder {
-            type Break = ();
-            fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
-                match expr {
-                    PirExpr::Call { callee, .. } if callee == "sleep" => {
-                        self.0 = true;
-                        return Err(());
-                    }
-                    PirExpr::MethodCall {
-                        receiver, method, ..
-                    } if matches!(receiver.as_ref(), PirExpr::Var(n, _) if n == "http")
-                        && matches!(
-                            method.as_str(),
-                            "get" | "post" | "put" | "delete" | "patch" | "head" | "request"
-                        ) =>
-                    {
-                        self.0 = true;
-                        return Err(());
-                    }
-                    PirExpr::MethodCall { receiver, .. } if matches!(receiver.as_ref(), PirExpr::Var(n, _) if n == "db") =>
-                    {
-                        self.0 = true;
-                        return Err(());
-                    }
-                    _ => {}
-                }
-                prpl_pir::visit::walk_expr(self, expr)
-            }
-        }
-        let mut finder = AsyncIoFinder(false);
-        let _ = prpl_pir::visit::Visitor::block(&mut finder, &module.main_stmts);
-        for f in &module.functions {
-            if finder.0 {
-                break;
-            }
-            let _ = prpl_pir::visit::Visitor::block(&mut finder, &f.body);
-        }
-        finder.0
-    }
-
-    fn needs_zone_data(module: &PirModule) -> bool {
-        let imports = &module.imports;
-        (imports.iter().any(|(p, _)| p == "std/time")
-            && Self::uses_method(
-                module,
-                &["zoned", "resolve", "add_calendar_days", "format", "parse"],
-            ))
-            || (imports.iter().any(|(p, _)| p == "std/frame")
-                && Self::uses_method(module, &["resample"]))
-    }
-
+    #[cfg(test)]
     fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
-        let imports = &module.imports;
-        let has_stage = module
-            .functions
-            .iter()
-            .any(|f| f.stage_name.is_some() || f.is_checkpoint);
-        let http = imports
-            .iter()
-            .any(|(p, _)| matches!(p.as_str(), "std/http" | "std/net" | "std/resp"));
-        let grep = imports
-            .iter()
-            .any(|(p, _)| matches!(p.as_str(), "std/grep" | "std/regex"));
-        let stage_rpc = http
-            || has_stage
-            || !module.tests.is_empty()
-            || imports
-                .iter()
-                .any(|(p, _)| matches!(p.as_str(), "std/log" | "std/stage"));
-        let regex_fs = http
-            || grep
-            || imports
-                .iter()
-                .any(|(p, _)| matches!(p.as_str(), "std/fs" | "std/crypto"));
-        let data = http
-            || stage_rpc
-            || !module.main_stmts.is_empty()
-            || !module.records.is_empty()
-            || !module.type_checks.is_empty()
-            || !module.imports.is_empty()
-            || Self::module_needs_data_runtime(module)
-            || module.functions.iter().any(|f| {
-                f.params.iter().any(|(_, ty)| {
-                    !matches!(ty, Ty::Int | Ty::Float | Ty::Bool | Ty::Text | Ty::List(_))
-                })
-            });
-        let imported = |name: &str| imports.iter().any(|(path, _)| path == name);
-        // Several imports can request the same runtime. Combine their flags as a set.
-        let features = [
-            (data, StdRuntimeFeatures::DATA),
-            (http, StdRuntimeFeatures::HTTP),
-            (stage_rpc, StdRuntimeFeatures::STAGE_RPC),
-            (regex_fs, StdRuntimeFeatures::REGEX_FS),
-            (grep, StdRuntimeFeatures::GREP),
-            (Self::needs_zone_data(module), StdRuntimeFeatures::ZONES),
-            (imported("std/frame"), StdRuntimeFeatures::FRAME),
-            (imported("std/plot"), StdRuntimeFeatures::PLOT),
-            (imported("std/integrate"), StdRuntimeFeatures::INTEGRATE),
-            (imported("std/optimize"), StdRuntimeFeatures::OPTIMIZE),
-            (imported("std/bpe"), StdRuntimeFeatures::BPE),
-            (imported("std/db"), StdRuntimeFeatures::DB),
-            (imported("std/iso"), StdRuntimeFeatures::REGISTRY),
-            (imported("std/sort"), StdRuntimeFeatures::SORT_SEARCH),
-            (imported("std/search"), StdRuntimeFeatures::SORT_SEARCH),
-            (imported("std/graph"), StdRuntimeFeatures::GRAPH),
-        ];
-        let bits = features
-            .into_iter()
-            .filter_map(|(enabled, flag)| enabled.then_some(flag))
-            .fold(0, std::ops::BitOr::bitor);
-        StdRuntimeFeatures::from_bits(bits)
+        features::std_runtime_features(module)
     }
 
     fn emit_preamble_and_decls(&self, headers: &str) -> String {
@@ -713,43 +563,79 @@ impl<'a> ValEmitter<'a> {
         if self.module.functions.iter().any(|f| f.is_generator) {
             head.push_str(STATE_MACHINE_RUNTIME);
         }
-        if Self::module_has_suspending_io(self.module) {
+        if features::module_has_suspending_io(self.module) {
             head.push_str("#define PRPL_MODULE_HAS_ASYNC 1\n");
         }
         push_c_runtime_with_external_unicode(
             &mut head,
-            Self::module_uses_unicode_case(self.module),
+            features::module_uses_unicode_case(self.module),
             self.runtime_layout == RuntimeLayout::Separate,
         );
-        push_c_runtime_std_for(&mut head, Self::std_runtime_features(self.module));
+        push_c_runtime_std_for(&mut head, features::std_runtime_features(self.module));
         for ex in &self.module.externs {
             crate::emit_extern_proto(&mut head, ex);
         }
         for schema in self.module.records.values() {
             self.emit_exact_struct(&mut head, schema);
         }
+        let fn_storage = if self.shard_boxed_fns { "" } else { "static " };
         for base in &self.overloaded_bases {
             let _ = writeln!(
                 head,
-                "static prpl_val_t prpl_fn_{base}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv);"
+                "{fn_storage}prpl_val_t prpl_fn_{base}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv);"
             );
         }
         for f in &self.module.functions {
             let base = f.name.split('$').next().unwrap_or(&f.name);
             let is_ov = self.overloaded_bases.contains(base);
-            let sig = fn_c_signature(f, is_ov);
+            let sig = fn_c_signature_linked(f, is_ov, self.shard_boxed_fns);
             let _ = writeln!(head, "{sig};");
-            if fn_needs_wrapper(f) || (self.module.build_meta.memory.is_some() && !f.is_generator) {
+            let needs_raw_decl =
+                fn_needs_wrapper(f) || (self.module.build_meta.memory.is_some() && !f.is_generator);
+            if needs_raw_decl && (!self.shard_boxed_fns || f.stage_name.is_some()) {
                 let cid = c_fn_ident(&f.name);
                 let _ = writeln!(head, "{};", fn_raw_c_signature(f, &cid));
             }
         }
         for (uname, usig) in &self.unboxed_sigs {
-            let signature = unboxed::signature(uname, usig, self.separate_units.contains(uname));
+            let signature = unboxed::signature(
+                uname,
+                usig,
+                self.separate_units.contains(uname) || self.shard_boxed_fns,
+            );
             let _ = writeln!(head, "{signature};");
         }
         head.push('\n');
         head
+    }
+
+    pub(super) fn emit_shared_decls(&self, out: &mut String, captured: &BTreeSet<String>) {
+        for ex in &self.module.externs {
+            crate::emit_extern_proto(out, ex);
+        }
+        for schema in self.module.records.values() {
+            self.emit_exact_struct(out, schema);
+        }
+        for name in captured {
+            let _ = writeln!(out, "extern prpl_val_t prpl_v_{name};");
+        }
+        for base in &self.overloaded_bases {
+            let _ = writeln!(
+                out,
+                "extern prpl_val_t prpl_fn_{base}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv);"
+            );
+        }
+        for f in &self.module.functions {
+            let base = f.name.split('$').next().unwrap_or(&f.name);
+            let is_ov = self.overloaded_bases.contains(base);
+            let sig = fn_c_signature_linked(f, is_ov, true);
+            let _ = writeln!(out, "extern {sig};");
+        }
+        for (uname, usig) in &self.unboxed_sigs {
+            let signature = unboxed::signature(uname, usig, true);
+            let _ = writeln!(out, "extern {signature};");
+        }
+        out.push('\n');
     }
 
     fn emit_exact_struct(&self, out: &mut String, schema: &RecordSchema) {
@@ -783,6 +669,50 @@ impl<'a> ValEmitter<'a> {
         let _ = writeln!(out, "}} prpl_rec_{};\n", schema.name);
     }
 
+    fn emit_fn_or_shard(&mut self, out: &mut String, f: &PirFn) {
+        if !self.shard_boxed_fns || f.is_generator || f.stage_name.is_some() {
+            self.emit_fn_def(out, f);
+            return;
+        }
+        let lam_mark = self.hoisted_lambdas.len();
+        let guard_mark = self.range_guards.len();
+        let schema_mark = self.schema_functions.len();
+        let router_mark = self.routers.len();
+        let had_routes = self.uses_routes;
+        let cap_mark = (self.cap_width, self.auto_cap);
+        let saved_tmp = self.tmp_counter;
+        let saved_lam = self.lambda_counter;
+        let saved_pfx = self.current_fn_prefix.replace(c_fn_ident(&f.name));
+        self.tmp_counter = 0;
+        self.lambda_counter = 0;
+        let mut fn_buf = String::new();
+        self.emit_fn_def(&mut fn_buf, f);
+        self.tmp_counter = saved_tmp;
+        self.lambda_counter = saved_lam;
+        self.current_fn_prefix = saved_pfx;
+        let lam_chunk = self.hoisted_lambdas.split_off(lam_mark);
+        let added_entry_state = self.range_guards.len() != guard_mark
+            || self.schema_functions.len() != schema_mark
+            || self.routers.len() != router_mark
+            || self.uses_routes != had_routes
+            || (self.cap_width, self.auto_cap) != cap_mark;
+        let combined = if lam_chunk.is_empty() {
+            fn_buf
+        } else {
+            format!("{lam_chunk}{fn_buf}")
+        };
+        if !added_entry_state && shard_bridge::is_shard_eligible(&combined) {
+            self.sharded_fns.push((f.name.clone(), combined));
+        } else {
+            self.hoisted_lambdas.push_str(&lam_chunk);
+            if lam_chunk.is_empty() {
+                out.push_str(&combined);
+            } else {
+                out.push_str(&combined[lam_chunk.len()..]);
+            }
+        }
+    }
+
     fn emit_fn_def(&mut self, out: &mut String, f: &PirFn) {
         if f.is_generator {
             crate::emit_coro::emit_generator_fn(self, out, f);
@@ -790,12 +720,12 @@ impl<'a> ValEmitter<'a> {
         }
         if let Some(usig) = self.unboxed_sigs.get(&f.name) {
             if !self.separate_units.contains(&f.name) {
-                unboxed::emit_native_body(out, f, usig, &self.unboxed_sigs, false);
+                unboxed::emit_native_body(out, f, usig, &self.unboxed_sigs, self.shard_boxed_fns);
             }
             if usig.has_mut_params() {
-                unboxed::mutable::emit_wrapper(out, f, usig);
+                unboxed::mutable::emit_wrapper(out, f, usig, self.shard_boxed_fns);
             } else {
-                unboxed::emit_boxed_bridge(out, &f.name, usig);
+                unboxed::emit_boxed_bridge(out, &f.name, usig, self.shard_boxed_fns);
             }
             return;
         }
@@ -811,7 +741,7 @@ impl<'a> ValEmitter<'a> {
         let sig = if needs_wrapper {
             fn_raw_c_signature(f, &cid)
         } else {
-            fn_c_signature(f, is_ov)
+            fn_c_signature_linked(f, is_ov, self.shard_boxed_fns)
         };
         let _ = writeln!(out, "{sig} {{");
         let _ = writeln!(out, "    size_t _prpl_cd = prpl_call_enter(1);");
@@ -852,7 +782,7 @@ impl<'a> ValEmitter<'a> {
         self.fn_arena_mark = saved_fmark;
 
         if needs_wrapper {
-            emit_fn_wrapper(out, f, is_ov, &cid, package);
+            emit_fn_wrapper(out, f, is_ov, &cid, package, self.shard_boxed_fns);
         }
     }
 

@@ -551,8 +551,9 @@ pub(super) fn emit_fn_wrapper(
     is_ov: bool,
     cid: &str,
     package: Option<usize>,
+    external: bool,
 ) {
-    let pub_sig = fn_c_signature(f, is_ov);
+    let pub_sig = fn_c_signature_linked(f, is_ov, external);
     let _ = writeln!(out, "{pub_sig} {{");
     let has_mut = f.mut_params.iter().any(|m| *m);
     if !has_mut {
@@ -652,16 +653,17 @@ fn emit_wrapper_epilogue(out: &mut String, f: &PirFn, has_span: bool) {
     out.push_str("    return _res;\n}\n\n");
 }
 
-pub(super) fn fn_c_signature(f: &PirFn, is_overload: bool) -> String {
+pub(super) fn fn_c_signature_linked(f: &PirFn, is_overload: bool, external: bool) -> String {
     let size = boxed_size_prefix(f);
+    let storage = if external { "" } else { "static " };
     let cid = c_fn_ident(&f.name);
     let suffix = if is_overload { "__impl" } else { "" };
     if f.mut_params.iter().any(|m| *m) {
         let params = super::arguments::mutable_parameters(f);
-        format!("{size}static prpl_val_t prpl_fn_{cid}{suffix}({params})")
+        format!("{size}{storage}prpl_val_t prpl_fn_{cid}{suffix}({params})")
     } else {
         format!(
-            "{size}static prpl_val_t prpl_fn_{cid}{suffix}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv)"
+            "{size}{storage}prpl_val_t prpl_fn_{cid}{suffix}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv)"
         )
     }
 }

@@ -1,34 +1,27 @@
 use `std/bits`
 use `std/text`
 
-@allow_mutation(`fnv1a loop`)
+@allow_mutation(`fnv1a`)
 fn fnv1a(s: text): int {
-    let n = text.byte_len(s)
     let mut h = -3750763034362895579
-    for i in 0..n {
-        let b = text.byte_at(s, i)
-        h = bits.wrap_mul(bits.xor(h, b), 1099511628211)
+    for i in 0..text.byte_len(s) {
+        h = bits.wrap_mul(h xor text.byte_at(s, i), 1099511628211)
     }
     return h
 }
 
-@allow_mutation(`hex formatting`)
+@allow_mutation(`hex`)
 fn hex64(v: int): text {
-    let digits = `0123456789abcdef`
+    let hex = `0123456789abcdef`
     let mut out = ``
     for i in 0..16 {
-        let shift = (15 - i) * 4
-        let d = bits.and(bits.shr(v, shift), 15)
-        out = out + text.slice(digits, d, d + 1)
+        let d = bits.shr(v, (15 - i) * 4) & 15
+        out = out + text.slice(hex, d, d + 1)
     }
     return out
 }
 
-@allow_mutation(`cli arg`)
 export fn main(args: text[]) {
-    let mut input = `prpl-lang-bench-360-edge-payload`
-    if len(args) > 0 { input = args[0] }
-    let n = text.byte_len(input)
-    let h = fnv1a(input)
-    print(`\{"workload":"W5","len":{n},"fnv1a":"{hex64(h)}"}`)
+    let s = len(args) > 0 ? args[0] : `prpl-lang-bench-360-edge-payload`
+    print(`\{"workload":"W5","len":{text.byte_len(s)},"fnv1a":"{hex64(fnv1a(s))}"}`)
 }

@@ -456,7 +456,8 @@ static prpl_val_t pv_std_crypto_core(const char *method, const char *a0, const c
     return pv_null();
 }
 
-static prpl_val_t pv_std_crypto(const char *method, int argc, const prpl_val_t *argv) {
+PRPL_STD_INLINE static prpl_val_t pv_std_crypto(const char *method, int argc,
+                                                const prpl_val_t *argv) {
     const char *a0 = argc > 0 ? pv_to_str(argv[0]) : "";
     const char *a1 = argc > 1 ? pv_to_str(argv[1]) : "";
     prpl_val_t core = pv_std_crypto_core(method, a0, a1, argc, argv);

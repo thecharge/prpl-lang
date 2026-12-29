@@ -158,8 +158,13 @@ fn emit_scalar_writebacks(out: &mut String, sig: &UnboxedSig) {
     }
 }
 
-pub(in crate::emit_val) fn emit_wrapper(out: &mut String, f: &PirFn, sig: &UnboxedSig) {
-    let header = super::super::helpers::fn_c_signature(f, false);
+pub(in crate::emit_val) fn emit_wrapper(
+    out: &mut String,
+    f: &PirFn,
+    sig: &UnboxedSig,
+    external: bool,
+) {
+    let header = super::super::helpers::fn_c_signature_linked(f, false, external);
     let _ = writeln!(out, "{header} {{");
     emit_mut_unbox(out, sig);
     let needs_conv_mark = sig

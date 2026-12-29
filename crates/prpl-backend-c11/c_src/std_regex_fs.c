@@ -437,7 +437,8 @@ static prpl_val_t pv_directory_lock(int argc, const prpl_val_t *argv) {
 
 #if !defined(__wasm__) && !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD) &&           \
     !defined(_WIN32)
-static prpl_val_t pv_std_fs_hosted(const char *method, int argc, const prpl_val_t *argv) {
+PRPL_STD_INLINE static prpl_val_t pv_std_fs_hosted(const char *method, int argc,
+                                                   const prpl_val_t *argv) {
     if (strcmp(method, "is_stdin_pipe") == 0)
         return pv_bool(isatty(STDIN_FILENO) == 0);
     if (strcmp(method, "is_stdout_tty") == 0)
@@ -463,7 +464,7 @@ static prpl_val_t pv_std_fs_hosted(const char *method, int argc, const prpl_val_
 }
 #endif
 
-static prpl_val_t pv_std_fs(const char *method, int argc, const prpl_val_t *argv) {
+PRPL_STD_INLINE static prpl_val_t pv_std_fs(const char *method, int argc, const prpl_val_t *argv) {
     if (!strcmp(method, "lock_directory"))
         return pv_directory_lock(argc, argv);
     if (!strcmp(method, "safe_path"))

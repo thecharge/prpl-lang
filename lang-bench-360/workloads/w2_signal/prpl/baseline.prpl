@@ -2,118 +2,166 @@ use `std/mem`
 use `std/bits`
 use `std/text`
 
-fn mix64(x0: int): int {
-    let x1 = bits.xor(x0, bits.shr(x0, 30))
-    let x2 = bits.wrap_mul(x1, -4658895280553007687)
-    let x3 = bits.xor(x2, bits.shr(x2, 27))
-    let x4 = bits.wrap_mul(x3, -7723592293110705685)
-    return bits.xor(x4, bits.shr(x4, 31))
+fn mix64(x: int): int {
+    let a = bits.wrap_mul(bits.xor(x, bits.shr(x, 30)), -4658895280553007687)
+    let b = bits.wrap_mul(bits.xor(a, bits.shr(a, 27)), -7723592293110705685)
+    return bits.xor(b, bits.shr(b, 31))
 }
 
-@allow_mutation(`hex formatting`)
+@allow_mutation(`hex`)
 fn hex64(v: int): text {
-    let digits = `0123456789abcdef`
+    let hex = `0123456789abcdef`
     let mut out = ``
     for i in 0..16 {
         let d = bits.and(bits.shr(v, (15 - i) * 4), 15)
-        out = out + text.slice(digits, d, d + 1)
+        out = out + text.slice(hex, d, d + 1)
     }
     return out
 }
 
-fn next_fsm_state(prev: int, is_anomaly: bool, cd: int): int {
-    if prev == 0 {
-        if is_anomaly { return 1 }
-        return 0
-    }
-    if prev == 1 {
-        if is_anomaly { return 2 }
-        return 0
-    }
-    if prev == 2 { return 3 }
-    if cd <= 1 { return 0 }
-    return 3
+fn ashr3(d: int): int {
+    return bits.wrap_sub(bits.xor(bits.shr(d, 3), 1152921504606846976), 1152921504606846976)
 }
 
-fn refill_tokens(cur: int, dt: int): int {
-    let nt = cur + div(dt, 20)
+fn refill(cur: int, dt: int): int {
+    let nt = bits.wrap_add(cur, div(dt, 20))
     if nt > 100 { return 100 }
     return nt
 }
 
-fn next_cooldown(prev: int, cd: int): int {
-    if prev == 2 { return 4 }
-    if prev == 3 { return cd - 1 }
-    return cd
+fn calc_val(rng: int, i: int): int {
+    let x = bits.shr(rng, 40)
+    let q = bits.shr(bits.wrap_mul(x, 1099511628), 40)
+    let b = bits.wrap_sub(x, bits.wrap_mul(q, 1000))
+    if bits.and(i, 255) < 12 { return bits.wrap_add(b, 900) }
+    return b
 }
 
-@allow_mutation(`stateful signal telemetry pipeline`)
-fn run_signal(n_events: int) {
-    let mut windows = fill(512, 0)
-    let mut win_sum = fill(16, 0)
-    let mut win_idx = fill(16, 0)
-    let mut win_count = fill(16, 0)
-    let mut ema_q16 = fill(16, 32768000)
-    let mut tokens = fill(16, 100)
-    let mut last_ts = fill(16, 0)
-    let mut state = fill(16, 0)
-    let mut cooldown = fill(16, 0)
-    let mut alerts = 0
-    let mut suppressed = 0
-    let mut transitions = 0
-    let mut checksum = -7046029254386353131
-    let mut rng = 1311768467463790320
+@allow_mutation(`fsm`)
+fn step_fsm(mut m: list < int >, mb: int, prev: int, anom: bool): int {
+    if prev == 1 {
+        if anom {
+            m[bits.or(mb, 6)] = 2
+            let tok = m[bits.or(mb, 4)]
+            if tok >= 10 {
+                m[bits.or(mb, 4)] = bits.wrap_sub(tok, 10)
+                return 2
+            }
+            return 3
+        }
+        m[bits.or(mb, 6)] = 0
+        return 1
+    }
+    if prev == 2 {
+        m[bits.or(mb, 6)] = 3
+        m[bits.or(mb, 7)] = 4
+        return 1
+    }
+    let cd = bits.wrap_sub(m[bits.or(mb, 7)], 1)
+    m[bits.or(mb, 7)] = cd
+    if cd <= 0 {
+        m[bits.or(mb, 6)] = 0
+        return 1
+    }
+    return 0
+}
 
-    for i in 0..n_events {
+@allow_mutation(`warmup`)
+fn warmup(mut win: list < int >, mut m: list < int >, sid: int, mb: int, val: int): int {
+    let idx = bits.and(m[bits.or(mb, 1)], 31)
+    let off = bits.or(bits.shl(sid, 5), idx)
+    let wc = m[bits.or(mb, 2)]
+    let mut ws = m[mb]
+    let mut avg = 0
+    if wc == 32 {
+        ws = bits.wrap_add(bits.wrap_sub(ws, win[off]), val)
+        avg = bits.shr(ws, 5)
+    } else {
+        ws = bits.wrap_add(ws, val)
+        m[bits.or(mb, 2)] = bits.wrap_add(wc, 1)
+        avg = div(ws, bits.wrap_add(wc, 1))
+    }
+    win[off] = val
+    m[mb] = ws
+    m[bits.or(mb, 1)] = bits.and(bits.wrap_add(idx, 1), 31)
+    return avg
+}
+
+@allow_mutation(`init`)
+fn init_m(mut m: list < int >) {
+    for s in 0..16 {
+        m[bits.or(bits.shl(s, 3), 3)] = 32768000
+        m[bits.or(bits.shl(s, 3), 4)] = 100
+    }
+}
+
+@allow_mutation(`report`)
+fn report(n: int, al: int, sup: int, tr: int, m: list < int >, cs: int) {
+    let mut tot = 0
+    for s in 0..16 { tot = tot + bits.shr(m[bits.or(bits.shl(s, 3), 3)], 16) }
+    print(`W2 events={n} alerts={al} suppressed={sup} transitions={tr} final_ema={tot} checksum={hex64(cs)}`)
+}
+
+@allow_mutation(`signal`)
+fn run(n: int) {
+    let mut win = fill(512, 0)
+    let mut m = fill(128, 0)
+    init_m(m)
+    let mut al = 0
+    let mut sup = 0
+    let mut tr = 0
+    let mut cs = -7046029254386353131
+    let mut rng = 1311768467463790320
+    let mut full = 0
+    for i in 0..n {
         rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
         let sid = bits.and(bits.shr(rng, 32), 15)
-        let mut val = bits.shr(rng, 40) % 1000
-        if bits.and(i, 255) < 12 { val = val + 900 }
-        let ts = i * 2
-        let dt = ts - last_ts[sid]
-        tokens[sid] = refill_tokens(tokens[sid], dt)
-        last_ts[sid] = dt >= 20 ? ts : last_ts[sid]
-        let window_index = win_idx[sid]
-        let window_offset = sid * 32 + window_index
-        // Unused slots contain zero until the window fills.
-        win_sum[sid] += val - windows[window_offset]
-        windows[window_offset] = val
-        win_idx[sid] = bits.and(window_index + 1, 31)
-        let mut win_avg = div(win_sum[sid], 32)
-        if win_count[sid] < 32 {
-            win_count[sid] += 1
-            win_avg = div(win_sum[sid], win_count[sid])
+        let mb = bits.shl(sid, 3)
+        let val = calc_val(rng, i)
+        let ts = bits.shl(i, 1)
+        let dt = bits.wrap_sub(ts, m[bits.or(mb, 5)])
+        m[bits.or(mb, 4)] = refill(m[bits.or(mb, 4)], dt)
+        let keep = bits.shr(bits.wrap_sub(dt, 20), 63)
+        m[bits.or(mb, 5)] = bits.wrap_sub(ts, bits.wrap_mul(dt, keep))
+        let mut avg = 0
+        if full == 16 {
+            let idx = bits.and(m[bits.or(mb, 1)], 31)
+            let off = bits.or(bits.shl(sid, 5), idx)
+            let ws = bits.wrap_add(bits.wrap_sub(m[mb], win[off]), val)
+            win[off] = val
+            m[mb] = ws
+            m[bits.or(mb, 1)] = bits.and(bits.wrap_add(idx, 1), 31)
+            avg = bits.shr(ws, 5)
+        } else {
+            let pwc = m[bits.or(mb, 2)]
+            avg = warmup(win, m, sid, mb, val)
+            if pwc == 31 { full = bits.wrap_add(full, 1) }
         }
-        ema_q16[sid] += (val * 65536 - ema_q16[sid]) >> 3
-        let ema_int = div(ema_q16[sid], 65536)
-
-        let prev = state[sid]
-        let next_state = next_fsm_state(prev, val > win_avg + 350 && ema_int > 520, cooldown[sid])
-        state[sid] = next_state
-        if next_state != prev { transitions = transitions + 1 }
-        if prev == 1 && next_state == 2 {
-            if tokens[sid] >= 10 {
-                tokens[sid] = tokens[sid] - 10
-                alerts = alerts + 1
-                checksum = bits.xor(checksum, mix64(bits.xor(bits.xor(i, bits.shl(sid, 24)), ema_int)))
-            } else {
-                suppressed = suppressed + 1
-            }
+        let ep = m[bits.or(mb, 3)]
+        let en = bits.wrap_add(ep, ashr3(bits.wrap_sub(bits.shl(val, 16), ep)))
+        m[bits.or(mb, 3)] = en
+        let ei = bits.shr(en, 16)
+        let prev = m[bits.or(mb, 6)]
+        let anom = bits.shr(bits.and(bits.wrap_sub(bits.wrap_add(avg, 350), val), bits.wrap_sub(520, ei)), 63)
+        if prev == 0 {
+            m[bits.or(mb, 6)] = anom
+            tr = bits.wrap_add(tr, anom)
+        } else {
+            let ev = step_fsm(m, mb, prev, anom == 1)
+            if ev > 0 { tr = bits.wrap_add(tr, 1) }
+            if ev == 2 {
+                al = bits.wrap_add(al, 1)
+                cs = bits.xor(cs, mix64(bits.xor(bits.xor(i, bits.shl(sid, 24)), ei)))
+            } else if ev == 3 { sup = bits.wrap_add(sup, 1) }
         }
-        cooldown[sid] = next_cooldown(prev, cooldown[sid])
     }
-
-    let mut final_ema = 0
-    for s in 0..16 { final_ema = final_ema + div(ema_q16[s], 65536) }
-    print(`W2 events={n_events} alerts={alerts} suppressed={suppressed} transitions={transitions} final_ema={final_ema} checksum={hex64(checksum)}`)
+    report(n, al, sup, tr, m, cs)
 }
 
-@allow_mutation(`cli arg parse`)
 export fn main(args: text[]) {
-    let mut n = 2000000
-    if len(args) > 0 { n = args[0] as int or 2000000 }
+    let n = len(args) > 0 ? args[0] as int or 2000000 : 2000000
     mem.limit(14<MB>) {
-        run_signal(n)
+        run(n)
         return true
     } or exit `memory limit exceeded`
 }

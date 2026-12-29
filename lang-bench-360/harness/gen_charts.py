@@ -297,17 +297,26 @@ def _radar_table(scores: dict) -> list[str]:
     return parts
 
 
-def make_pareto_svg(data: dict, scores: dict[str, list[float]]) -> str:
-    """Clean dark-paper quadrant scatter (no muddy colored quadrant boxes)."""
-    width, height = 980, 440
-    px, py, pw, ph = 84, 72, 856, 304
+def _pareto_points(data: dict, scores: dict[str, list[float]]) -> tuple[bool, list[tuple[str, int, float, int]]]:
+    measured = data.get("measured_tokens")
+    if isinstance(measured, dict) and all(l in measured for l in LANGUAGES):
+        pts = [(l, measured[l]["llm_tokens"], (scores[l][0] + scores[l][1]) / 2.0, 2) for l in LANGUAGES]
+        return True, pts
     tele = data["historical_estimates"]
-    pts_data = [
+    pts = [
         (l, tele[l]["est_input_tokens"] + tele[l]["est_output_tokens"],
          (scores[l][0] + scores[l][1]) / 2.0, tele[l]["iterations"])
         for l in LANGUAGES
     ]
-    min_tok, max_tok = 5000, 11000
+    return False, pts
+
+
+def make_pareto_svg(data: dict, scores: dict[str, list[float]]) -> str:
+    """Clean dark-paper quadrant scatter (no muddy colored quadrant boxes)."""
+    width, height = 980, 440
+    px, py, pw, ph = 84, 72, 856, 304
+    is_measured, pts_data = _pareto_points(data, scores)
+    min_tok, max_tok = (5000, 10000) if is_measured else (5000, 11000)
     min_sc, max_sc = 5.5, 10.0
 
     def sx(toks: float) -> float:
@@ -317,11 +326,17 @@ def make_pareto_svg(data: dict, scores: dict[str, list[float]]) -> str:
         return py + ph - max(0.06, min(0.94, (sc - min_sc) / (max_sc - min_sc))) * ph
 
     mx, my = sx(8000), sy(8.0)
+    title = "Measured workload tokens and current composite scores" if is_measured else "Estimated historical tokens and current composite scores"
+    subtitle = (
+        "Top-left is best (higher score, fewer tokens) · Measured across all 6 workloads (chars/4 BPE estimate)"
+        if is_measured else "Top-left is best (higher score, fewer tokens) · Dot size = compile iterations"
+    )
+    x_label = "Measured workload tokens (chars / 4 across W1–W6)" if is_measured else "Estimated tokens from original notes"
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" font-family="{FONT_SANS}">',
         f'<rect width="{width}" height="{height}" fill="{BG_PAPER}" rx="4" stroke="{BORDER_LINE}" stroke-width="1"/>',
-        f'<text x="20" y="30" fill="{TEXT_INK}" font-size="15.5" font-weight="700">Estimated historical tokens and current composite scores</text>',
-        f'<text x="20" y="50" fill="{TEXT_DIM}" font-size="11.5">Top-left is best (higher score, fewer tokens) · Dot size = compile iterations</text>',
+        f'<text x="20" y="30" fill="{TEXT_INK}" font-size="15.5" font-weight="700">{title}</text>',
+        f'<text x="20" y="50" fill="{TEXT_DIM}" font-size="11.5">{subtitle}</text>',
         f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" fill="{BG_SURFACE}" rx="4" stroke="{BORDER_LINE}" stroke-width="1"/>',
         f'<rect x="{px}" y="{py}" width="{mx - px:.1f}" height="{my - py:.1f}" fill="{ACCENT_TINT}" fill-opacity="0.35"/>',
         f'<line x1="{mx:.1f}" y1="{py}" x2="{mx:.1f}" y2="{py + ph}" stroke="{BORDER_LINE}" stroke-width="1" stroke-dasharray="4,4"/>',
@@ -330,10 +345,11 @@ def make_pareto_svg(data: dict, scores: dict[str, list[float]]) -> str:
         f'<text x="{mx + 12:.1f}" y="{py + 20}" fill="{TEXT_DIM}" font-size="11" font-weight="600">Q2 STRONG · Score ≥ 8.0, &gt; 8k tokens</text>',
         f'<text x="{px + 12}" y="{py + ph - 10}" fill="{TEXT_DIM}" font-size="11" font-weight="600">Q3 CHEAP · Score &lt; 8.0, ≤ 8k tokens</text>',
         f'<text x="{mx + 12:.1f}" y="{py + ph - 10}" fill="{TEXT_DIM}" font-size="11" font-weight="600">Q4 COSTLY · Score &lt; 8.0, &gt; 8k tokens</text>',
-        f'<text x="{px + pw / 2:.0f}" y="{height - 14}" fill="{TEXT_MUTED}" font-size="11.5" text-anchor="middle">Estimated tokens from original notes</text>',
+        f'<text x="{px + pw / 2:.0f}" y="{height - 14}" fill="{TEXT_MUTED}" font-size="11.5" text-anchor="middle">{x_label}</text>',
         f'<text x="24" y="{py + ph / 2:.0f}" fill="{TEXT_MUTED}" font-size="11.5" text-anchor="middle" transform="rotate(-90 24 {py + ph / 2:.0f})">Composite Score (50% Perf + 50% Safety)</text>',
     ]
-    for gx in [6000, 7000, 8000, 9000, 10000]:
+    ticks = [6000, 7000, 8000, 9000] if is_measured else [6000, 7000, 8000, 9000, 10000]
+    for gx in ticks:
         parts.append(f'<text x="{sx(gx):.1f}" y="{py + ph + 18}" fill="{TEXT_DIM}" font-size="10.5" font-family="{FONT_MONO}" text-anchor="middle">{gx // 1000}k</text>')
     for gy in [6.0, 7.0, 8.0, 9.0, 10.0]:
         parts.append(f'<text x="{px - 10}" y="{sy(gy) + 4:.1f}" fill="{TEXT_DIM}" font-size="10.5" font-family="{FONT_MONO}" text-anchor="end">{gy:.0f}</text>')
@@ -436,6 +452,11 @@ def make_report_html(data: dict, perf_svg: str, mem_svg: str, radar_svg: str, pa
     )
     proof = data["prpl_z3_proof"]
     proof_txt = f"PROVED ({proof['time_ms']} ms)" if proof["passed"] else "FAILED"
+    token_note = (
+        "Measured deterministically across all six workload directories (chars/4 BPE estimate)."
+        if isinstance(data.get("measured_tokens"), dict)
+        else "Token totals are historical estimates. This run measures existing code."
+    )
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -490,7 +511,7 @@ def make_report_html(data: dict, perf_svg: str, mem_svg: str, radar_svg: str, pa
     </section>
     <section class="report-card">
       <h2>4. LLM Token Quadrants (Top-Left = Best)</h2>
-      <p class="chart-note">Token totals are historical estimates. This run measures existing code.</p>
+      <p class="chart-note">{token_note}</p>
       {pareto_svg}
     </section>
     <section class="report-card">

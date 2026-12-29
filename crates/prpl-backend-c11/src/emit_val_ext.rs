@@ -491,9 +491,10 @@ pub(crate) fn emit_overload_dispatchers(em: &ValEmitter<'_>, out: &mut String) {
         if overloads.len() <= 1 {
             continue;
         }
+        let storage = if em.shard_boxed_fns { "" } else { "static " };
         let _ = writeln!(
             out,
-            "static prpl_val_t prpl_fn_{base}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv) {{"
+            "{storage}prpl_val_t prpl_fn_{base}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv) {{"
         );
         for ov in &overloads {
             let cid = c_fn_ident(&ov.name);

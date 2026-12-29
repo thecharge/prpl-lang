@@ -463,7 +463,7 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
     return pv_null();
 }
 
-static prpl_val_t pv_std_os(const char *method, int argc, const prpl_val_t *argv) {
+PRPL_STD_INLINE static prpl_val_t pv_std_os(const char *method, int argc, const prpl_val_t *argv) {
     if (!strcmp(method, "run") && argc >= 1) {
 #if defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD) || defined(_WIN32) ||                \
     defined(__wasm__)

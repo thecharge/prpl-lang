@@ -99,7 +99,7 @@ static size_t prpl_collect_style_codes(const char *style, char *codes, size_t ca
 
 /* Wrap `text` in ANSI SGR codes matching comma/whitespace-separated `style`. Caller frees result.
  */
-char *prpl_ui_ansi_style(const char *text, const char *style) {
+static char *prpl_ui_ansi_style(const char *text, const char *style) {
     if (!text) {
         return NULL;
     }
@@ -146,7 +146,7 @@ static size_t prpl_skip_ansi_seq(const char *text, size_t len, size_t i) {
 }
 
 /* Strip ANSI CSI and OSC escape sequences from `text`. Caller frees result. */
-char *prpl_ui_strip_ansi(const char *text) {
+static char *prpl_ui_strip_ansi(const char *text) {
     if (!text) {
         return NULL;
     }
@@ -186,7 +186,8 @@ static const char *prpl_dtcg_lookup_raw(const prpl_dtcg_entry *entries, size_t n
 }
 
 /* Resolve `{alias.path}` up to 16 hops with cycle protection. */
-const char *prpl_dtcg_resolve_alias(const prpl_dtcg_entry *entries, size_t n, const char *key) {
+static const char *prpl_dtcg_resolve_alias(const prpl_dtcg_entry *entries, size_t n,
+                                           const char *key) {
     const char *cur = prpl_dtcg_lookup_raw(entries, n, key);
     for (int depth = 0; cur && depth < 16; depth++) {
         size_t len = strlen(cur);

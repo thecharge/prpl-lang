@@ -5,19 +5,26 @@
 
 use super::StdRuntimeFeatures;
 
-// Keep a single copy of the complete public runtime. Frame profiling follows the time helpers.
+// Keep a single copy of the complete public runtime while allowing unused sections to be skipped.
 macro_rules! data_runtime {
-    ($head:expr, $frames:expr, $middle:expr, $profile:expr, $tail:expr $(,)?) => {
+    (
+        $core:expr,
+        $sci:expr,
+        $frames:expr,
+        $gpu:expr,
+        $time:expr,
+        $profile:expr,
+        $tail:expr $(,)?
+    ) => {
         /// Full data runtime, including frame operations and their dependencies.
-        pub const PRPL_VAL_RUNTIME_PART4A: &str = concat!($head, $frames, $middle, $profile, $tail);
+        pub const PRPL_VAL_RUNTIME_PART4A: &str =
+            concat!($core, $sci, $frames, $gpu, $time, $profile, $tail);
 
-        const WITHOUT_FRAMES: [&str; 3] = {
-            let (head, rest) = PRPL_VAL_RUNTIME_PART4A.split_at($head.len());
-            let (_, rest) = rest.split_at($frames.len());
-            let (middle, rest) = rest.split_at($middle.len());
-            let (_, tail) = rest.split_at($profile.len());
-            [head, middle, tail]
-        };
+        const CORE_DATA: &str = $core;
+        const SCI_DATA: &str = $sci;
+        const GPU_DATA: &str = $gpu;
+        const TIME_DATA: &str = $time;
+        const TAIL_DATA: &str = $tail;
     };
 }
 
@@ -35,6 +42,8 @@ data_runtime!(
         "\n",
         include_str!("../../c_src/std_data.c"),
         include_str!("../../c_src/std_bits.c"),
+    ),
+    concat!(
         include_str!("../../c_src/std_math.c"),
         include_str!("../../c_src/std_math_ext.c"),
         include_str!("../../c_src/std_num.c"),
@@ -74,6 +83,8 @@ data_runtime!(
         include_str!("../../c_src/gpu_hip.c"),
         include_str!("../../c_src/gpu_vulkan.c"),
         include_str!("../../c_src/std_gpu.c"),
+    ),
+    concat!(
         include_str!("../../c_src/std_time.c"),
         include_str!("../../c_src/time_ntp.c"),
         include_str!("../../c_src/time_wall.c"),
@@ -121,8 +132,17 @@ pub(super) fn emit(out: &mut String, features: StdRuntimeFeatures) {
     if features.has(StdRuntimeFeatures::FRAME) || features.has(StdRuntimeFeatures::PLOT) {
         out.push_str(PRPL_VAL_RUNTIME_PART4A);
     } else if features.has(StdRuntimeFeatures::DATA) {
-        for part in WITHOUT_FRAMES {
-            out.push_str(part);
+        out.push_str(CORE_DATA);
+        if features.has(StdRuntimeFeatures::SCI)
+            || features.has(StdRuntimeFeatures::INTEGRATE)
+            || features.has(StdRuntimeFeatures::OPTIMIZE)
+        {
+            out.push_str(SCI_DATA);
         }
+        if features.has(StdRuntimeFeatures::GPU) {
+            out.push_str(GPU_DATA);
+        }
+        out.push_str(TIME_DATA);
+        out.push_str(TAIL_DATA);
     }
 }

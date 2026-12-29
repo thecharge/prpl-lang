@@ -54,7 +54,8 @@ static prpl_val_t pv_std_sort_str(const char *method, prpl_val_t list, int line)
     return lst;
 }
 
-static prpl_val_t pv_std_sort(const char *method, int argc, const prpl_val_t *args, int line) {
+PRPL_STD_INLINE static prpl_val_t pv_std_sort(const char *method, int argc, const prpl_val_t *args,
+                                              int line) {
     if (argc < 1 || args[0].tag != PV_LIST) {
         prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
         return pv_null();

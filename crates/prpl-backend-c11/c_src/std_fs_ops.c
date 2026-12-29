@@ -302,8 +302,8 @@ static prpl_val_t pv_std_fs_ops_rw(const char *method, const char *path, int arg
     return pv_null();
 }
 
-static prpl_val_t pv_std_fs_ops_mut(const char *method, const char *path, int argc,
-                                    const prpl_val_t *argv, bool *handled) {
+PRPL_STD_INLINE static prpl_val_t pv_std_fs_ops_mut(const char *method, const char *path, int argc,
+                                                    const prpl_val_t *argv, bool *handled) {
     prpl_val_t rw = pv_std_fs_ops_rw(method, path, argc, argv, handled);
     if (*handled)
         return rw;
@@ -352,8 +352,8 @@ static prpl_val_t pv_fs_link_ops(const char *method, const char *path, int argc,
     return pv_null();
 }
 
-static prpl_val_t pv_std_fs_ops_ext(const char *method, const char *path, int argc,
-                                    const prpl_val_t *argv, bool *handled) {
+PRPL_STD_INLINE static prpl_val_t pv_std_fs_ops_ext(const char *method, const char *path, int argc,
+                                                    const prpl_val_t *argv, bool *handled) {
     prpl_val_t link_res = pv_fs_link_ops(method, path, argc, argv, handled);
     if (*handled)
         return link_res;

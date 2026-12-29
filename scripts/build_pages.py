@@ -46,7 +46,7 @@ import workspace_results
 from site_alpha6_benchmarks import copy_alpha6_receipts
 from design_tokens import brand_css
 from site_design_system import build_design_system_html
-from site_explore import explore_doc, lab_chart
+from site_explore import explore_doc
 from site_experiments import HOME, write_experiments
 from site_demos import build_demos_html
 from site_opentui_rune import build_opentui_rune_html
@@ -111,7 +111,6 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <a href="#deep-dives">Evidence Workbench</a>
       <a href="benchmarks/lang-bench-360/VISUALIZATIONS/report.html">Full 360° Report ↗</a>
     </nav>
-    """ + lab_chart(VECTOR_REFERENCE) + """
     """ + gauntlet_table(ROOT, VECTOR_ALPHA).strip() + """
     """ + lang_bench_results.section(ROOT) + """
     <section class="bench-panel lab-workbench" id="deep-dives">

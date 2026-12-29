@@ -65,6 +65,53 @@ impl Driver {
             .collect()
     }
 
+    fn entry_compile_flags(&self, opts: &BuildOptions, has_shards: bool) -> Vec<String> {
+        let base = self.compile_flags();
+        if !has_shards || opts.opt_level < 3 || opts.small || opts.sanitize || opts.tsan {
+            return base;
+        }
+        let mut out = Vec::with_capacity(base.len());
+        let mut skip_next = false;
+        for flag in base {
+            if skip_next {
+                skip_next = false;
+                continue;
+            }
+            if flag == "-mllvm" {
+                skip_next = true;
+                continue;
+            }
+            if flag == "-O3" {
+                out.push("-Os".into());
+            } else {
+                out.push(flag);
+            }
+        }
+        out
+    }
+
+    fn run_compile(&self, cflags: &[String], input: &str, output: &Path) -> Result<(), String> {
+        let mut command = Command::new(self.command.get_program());
+        command.envs(
+            self.command
+                .get_envs()
+                .filter_map(|(k, v)| v.map(|v| (k, v))),
+        );
+        command
+            .args(cflags)
+            .args(["-c", input, "-o", &safe_compiler_path(output)]);
+        let result = command
+            .output()
+            .map_err(|e| format!(prpl_diag::error_text!(spawn_program), self.program, e))?;
+        if !result.status.success() {
+            return Err(format!(
+                prpl_diag::error_text!(c11_compile),
+                String::from_utf8_lossy(&result.stderr)
+            ));
+        }
+        Ok(())
+    }
+
     fn run(&self, inputs: &[String], output: &Path, linking: bool) -> Result<(), String> {
         let mut command = Command::new(self.command.get_program());
         command.envs(
@@ -137,7 +184,7 @@ impl Driver {
         if !hit {
             let source = dir.join(format!("{index}.c"));
             std::fs::write(&source, body).map_err(|e| file_error(&e))?;
-            self.run(&[safe_compiler_path(&source)], &object, false)?;
+            self.run_compile(cflags, &safe_compiler_path(&source), &object)?;
             let _ = cas_cache::object::store_object(&key, &object);
         }
         let event = if hit { "hit" } else { "compile" };
@@ -158,14 +205,20 @@ impl Driver {
         units: &NativeUnits,
     ) -> Result<Vec<Object>, String> {
         let cflags = self.compile_flags();
+        let has_shards = units
+            .functions
+            .iter()
+            .any(|(name, _)| name.starts_with("shard_"));
+        let entry_cflags = self.entry_compile_flags(opts, has_shards);
         let cflags_ref = cflags.as_slice();
+        let entry_cflags_ref = entry_cflags.as_slice();
         let extras: Vec<(&str, &str)> = units
             .runtime
             .iter()
             .chain(units.functions.iter())
             .map(|(name, body)| (name.as_str(), body.as_str()))
             .collect();
-        let entry = || self.object(dir, opts, cflags_ref, 0, "entry", &units.entry);
+        let entry = || self.object(dir, opts, entry_cflags_ref, 0, "entry", &units.entry);
         std::thread::scope(|scope| {
             let worker = std::thread::Builder::new().spawn_scoped(scope, entry);
             let handles: Vec<_> = extras

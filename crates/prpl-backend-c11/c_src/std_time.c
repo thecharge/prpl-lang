@@ -291,10 +291,12 @@ static prpl_val_t pv_time_parse_or_format(const char *method, int argc, const pr
     return pv_null();
 }
 
-static prpl_val_t pv_time_civil(const char *method, int argc, const prpl_val_t *argv);
+PRPL_STD_INLINE static prpl_val_t pv_time_civil(const char *method, int argc,
+                                                const prpl_val_t *argv);
 static prpl_val_t pv_wall_read(const char *method);
 
-static prpl_val_t pv_std_time(const char *method, int argc, const prpl_val_t *argv) {
+PRPL_STD_INLINE static prpl_val_t pv_std_time(const char *method, int argc,
+                                              const prpl_val_t *argv) {
     int64_t a = argc > 0 ? argv[0].as.i : 0;
     int64_t b = argc > 1 ? argv[1].as.i : 0;
     prpl_val_t pf = pv_time_parse_or_format(method, argc, argv);

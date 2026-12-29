@@ -63,7 +63,7 @@ static bool prpl_apply_dur_unit(prpl_iso_duration *out, bool in_time, char unit,
     }
 }
 
-bool prpl_iso8601_duration_parse(const char *raw, prpl_iso_duration *out) {
+static bool prpl_iso8601_duration_parse(const char *raw, prpl_iso_duration *out) {
     if (!raw || !out) {
         return false;
     }
@@ -113,7 +113,7 @@ static size_t prpl_fmt_part(char *buf, size_t cap, size_t n, uint64_t val, char 
     return n + (size_t)snprintf(buf + n, cap - n, "%llu%c", (unsigned long long)val, unit);
 }
 
-size_t prpl_iso8601_duration_format(const prpl_iso_duration *d, char *buf, size_t cap) {
+static size_t prpl_iso8601_duration_format(const prpl_iso_duration *d, char *buf, size_t cap) {
     if (!d || !buf || cap < 8) {
         return 0;
     }
@@ -164,7 +164,7 @@ static int prpl_iso_weeks_in_year(int y) {
     return (jan1 == 4 || (jan1 == 3 && prpl_is_leap(y))) ? 53 : 52;
 }
 
-bool prpl_iso8601_ordinal_date(int y, int m, int d, char *buf, size_t cap) {
+static bool prpl_iso8601_ordinal_date(int y, int m, int d, char *buf, size_t cap) {
     if (m < 1 || m > 12 || d < 1 || d > prpl_days_in_month(y, m)) {
         return false;
     }
@@ -176,7 +176,7 @@ bool prpl_iso8601_ordinal_date(int y, int m, int d, char *buf, size_t cap) {
     return true;
 }
 
-bool prpl_iso8601_week_date(int y, int m, int d, char *buf, size_t cap) {
+static bool prpl_iso8601_week_date(int y, int m, int d, char *buf, size_t cap) {
     if (m < 1 || m > 12 || d < 1 || d > prpl_days_in_month(y, m)) {
         return false;
     }
@@ -224,7 +224,7 @@ static bool prpl_mod97_rem(const char *s, uint32_t *rem_out) {
     return true;
 }
 
-int prpl_iso_mod97_compute(const char *s) {
+static int prpl_iso_mod97_compute(const char *s) {
     uint32_t rem = 0;
     if (!prpl_mod97_rem(s, &rem)) {
         return -1;
@@ -233,13 +233,13 @@ int prpl_iso_mod97_compute(const char *s) {
     return (int)(98U - rem);
 }
 
-bool prpl_iso_mod97_check(const char *s) {
+static bool prpl_iso_mod97_check(const char *s) {
     uint32_t rem = 0;
     return prpl_mod97_rem(s, &rem) && rem == 1U;
 }
 
 /* ISO 3166-2 subdivision validation (`CC-XXX`). */
-bool prpl_iso_subdivision(const char *raw, char *out, size_t cap) {
+static bool prpl_iso_subdivision(const char *raw, char *out, size_t cap) {
     if (!raw || !out || cap < 8) {
         return false;
     }
@@ -299,7 +299,7 @@ static bool prpl_iso_parse_ipv4_raw(const char *s, uint8_t out[4]) {
 }
 #endif
 
-bool prpl_iso_ip_canonical(const char *raw, char *out, size_t cap) {
+static bool prpl_iso_ip_canonical(const char *raw, char *out, size_t cap) {
     uint8_t buf[16];
 #if (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)) && !defined(__wasm__)
     if (inet_pton(AF_INET, raw, buf) == 1) {
@@ -358,7 +358,7 @@ static uint64_t prpl_iso_dec_u64(const char *s, const char **end_out) {
     return v;
 }
 
-bool prpl_iso_cidr_contains(const char *cidr, const char *ip) {
+static bool prpl_iso_cidr_contains(const char *cidr, const char *ip) {
     const char *slash = strchr(cidr, '/');
     if (!slash) {
         return false;
@@ -377,7 +377,7 @@ bool prpl_iso_cidr_contains(const char *cidr, const char *ip) {
 }
 
 /* Crockford Base32 ULID encoder from 48-bit ms timestamp and 10-byte entropy. */
-void prpl_iso_ulid_encode(uint64_t ms, const uint8_t entropy[10], char out[27]) {
+static void prpl_iso_ulid_encode(uint64_t ms, const uint8_t entropy[10], char out[27]) {
     static const char alpha[33] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     uint8_t raw[16];
     for (int i = 0; i < 6; i++) {

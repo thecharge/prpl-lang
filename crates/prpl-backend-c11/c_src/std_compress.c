@@ -264,7 +264,8 @@ static void prpl_build_fixed(prpl_huff *lt, prpl_huff *dt) {
 }
 
 /* Decompress raw RFC 1951 DEFLATE bytes. Caller frees *out_buf. */
-bool prpl_deflate_decompress(const uint8_t *in, size_t in_len, uint8_t **out_buf, size_t *out_len) {
+static bool prpl_deflate_decompress(const uint8_t *in, size_t in_len, uint8_t **out_buf,
+                                    size_t *out_len) {
     prpl_bit_reader r = {in, in_len, 0, 0, 0};
     prpl_byte_vec out = {NULL, 0, 0};
     for (;;) {
@@ -341,7 +342,8 @@ static bool prpl_bw_fixed_lit(prpl_bit_writer *w, uint16_t sym) {
 }
 
 /* Compress raw bytes using RFC 1951 DEFLATE (fixed Huffman). Caller frees *out_buf. */
-bool prpl_deflate_compress(const uint8_t *in, size_t in_len, uint8_t **out_buf, size_t *out_len) {
+static bool prpl_deflate_compress(const uint8_t *in, size_t in_len, uint8_t **out_buf,
+                                  size_t *out_len) {
     prpl_bit_writer w = {{NULL, 0, 0}, 0, 0};
     if (!prpl_bw_bits(&w, 1, 1) || !prpl_bw_bits(&w, 1, 2)) {
         free(w.out.data);
@@ -367,7 +369,8 @@ bool prpl_deflate_compress(const uint8_t *in, size_t in_len, uint8_t **out_buf, 
 }
 
 /* Compress bytes into RFC 1952 GZIP stream. Caller frees *out_buf. */
-bool prpl_gzip_compress(const uint8_t *in, size_t in_len, uint8_t **out_buf, size_t *out_len) {
+static bool prpl_gzip_compress(const uint8_t *in, size_t in_len, uint8_t **out_buf,
+                               size_t *out_len) {
     uint8_t *def = NULL;
     size_t def_len = 0;
     if (!prpl_deflate_compress(in, in_len, &def, &def_len)) {
@@ -429,7 +432,8 @@ static bool prpl_skip_gzip_hdr(const uint8_t *in, size_t in_len, size_t *pos_out
 }
 
 /* Decompress RFC 1952 GZIP stream with CRC-32 and ISIZE verification. Caller frees *out_buf. */
-bool prpl_gzip_decompress(const uint8_t *in, size_t in_len, uint8_t **out_buf, size_t *out_len) {
+static bool prpl_gzip_decompress(const uint8_t *in, size_t in_len, uint8_t **out_buf,
+                                 size_t *out_len) {
     size_t pos = 0;
     if (!prpl_skip_gzip_hdr(in, in_len, &pos)) {
         return false;

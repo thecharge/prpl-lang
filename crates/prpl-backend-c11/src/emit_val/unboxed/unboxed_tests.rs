@@ -547,7 +547,7 @@ fn test_emit_boxed_bridge_cmark_cases() {
             allocates_locals: false,
         };
         let mut out = String::new();
-        emit_boxed_bridge(&mut out, "f", &sig);
+        emit_boxed_bridge(&mut out, "f", &sig, false);
         assert_eq!(out.contains("prpl_arena_mark_t _cmark"), expect_cmark);
     }
 }

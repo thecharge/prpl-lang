@@ -82,7 +82,16 @@ static prpl_val_t pv_plain_fields(const char *method, const char *s, int date, i
 static prpl_val_t pv_zones_call(const char *method, int argc, const prpl_val_t *argv);
 #endif
 
-static prpl_val_t pv_time_civil(const char *method, int argc, const prpl_val_t *argv) {
+#ifdef PRPL_ZONE_DATA
+static inline bool pv_is_zone_method(const char *method) {
+    return !strcmp(method, "zoned") || !strcmp(method, "resolve") ||
+           !strcmp(method, "add_calendar_days") || !strcmp(method, "format") ||
+           !strcmp(method, "parse");
+}
+#endif
+
+PRPL_STD_INLINE static prpl_val_t pv_time_civil(const char *method, int argc,
+                                                const prpl_val_t *argv) {
     if (argc == 2 && !strcmp(method, "instant"))
         return pv_time_exact(argv[0].as.i, pv_to_str(argv[1]), "epoch_ms");
     if (argc == 2 && !strcmp(method, "duration"))
@@ -94,8 +103,8 @@ static prpl_val_t pv_time_civil(const char *method, int argc, const prpl_val_t *
     if (argc == 1 && !strcmp(method, "plain_datetime"))
         return pv_plain_fields(method, pv_to_str(argv[0]), 1, 1);
 #ifdef PRPL_ZONE_DATA
-    return pv_zones_call(method, argc, argv);
-#else
-    return pv_null();
+    if (pv_is_zone_method(method))
+        return pv_zones_call(method, argc, argv);
 #endif
+    return pv_null();
 }

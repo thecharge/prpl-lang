@@ -1,6 +1,6 @@
 //! Separate arithmetic functions while keeping the allocator and fault handler in the entry unit.
 
-use super::{ValEmitter, unboxed};
+use super::{ValEmitter, module_bindings, shard_bridge, unboxed};
 use crate::{HOSTED_HEADERS, NativeUnits, push_preamble};
 use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirModule, PirStmt};
@@ -139,11 +139,76 @@ fn dependencies(emitter: &ValEmitter<'_>) -> BTreeMap<String, BTreeSet<String>> 
     }
 }
 
+const MIN_SHARD_FUNCTIONS: usize = 12;
+
+pub(super) fn finalize_boxed_shards(
+    emitter: &mut ValEmitter<'_>,
+    entry_out: &mut String,
+    fns_buf: &mut String,
+) {
+    if !emitter.shard_boxed_fns {
+        return;
+    }
+    shard_bridge::emit_entry_std_bridges(entry_out, &emitter.sharded_std_calls);
+    if emitter.sharded_fns.len() < MIN_SHARD_FUNCTIONS {
+        for (_, body) in emitter.sharded_fns.drain(..) {
+            fns_buf.push_str(&body);
+        }
+        return;
+    }
+    let mut used = BTreeSet::new();
+    for (_, body) in &emitter.sharded_fns {
+        shard_bridge::referenced_bridge_syms(body, &mut used);
+    }
+    shard_bridge::emit_entry_bridges(entry_out, &used);
+}
+
+fn build_boxed_shards(emitter: &ValEmitter<'_>) -> Vec<(String, String)> {
+    if emitter.sharded_fns.is_empty() {
+        return Vec::new();
+    }
+    let shard_count = (emitter.sharded_fns.len() / MIN_SHARD_FUNCTIONS).clamp(2, 8);
+    let mut buckets: Vec<Vec<&str>> = vec![Vec::new(); shard_count];
+    for (name, body) in &emitter.sharded_fns {
+        let idx = shard_bridge::shard_index(name, shard_count);
+        buckets[idx].push(body.as_str());
+    }
+    let captured = module_bindings::captured(emitter.module);
+    let mut shared_decls = String::with_capacity(4096);
+    emitter.emit_shared_decls(&mut shared_decls, &captured);
+    let mut shards = Vec::with_capacity(shard_count);
+    for (idx, bodies) in buckets.into_iter().enumerate() {
+        if bodies.is_empty() {
+            continue;
+        }
+        let mut used = BTreeSet::new();
+        let body_bytes: usize = bodies.iter().map(|b| b.len()).sum();
+        for body in &bodies {
+            shard_bridge::referenced_bridge_syms(body, &mut used);
+        }
+        let mut source = String::with_capacity(body_bytes + shared_decls.len() + 8192);
+        source.push_str("#define PRPL_NATIVE_UNIT 1\n#define PRPL_SHARD_UNIT 1\n");
+        push_preamble(&mut source, HOSTED_HEADERS);
+        source.push_str(include_str!("../../c_src/unboxed_views.h"));
+        source.push_str(include_str!("../../c_src/shard_api.h"));
+        shard_bridge::emit_shard_bridge_decls(&mut source, &used);
+        shard_bridge::emit_shard_std_decls(&mut source, &bodies, &emitter.sharded_std_calls);
+        source.push_str(&shared_decls);
+        for body in bodies {
+            source.push_str(body);
+        }
+        shards.push((format!("shard_{idx}"), source));
+    }
+    shards
+}
+
 pub(crate) fn emit_units(module: &PirModule) -> Result<NativeUnits, String> {
     let mut emitter = ValEmitter::new(module);
     let graph = dependencies(&emitter);
     emitter.separate_units = graph.keys().cloned().collect();
     emitter.runtime_layout = super::RuntimeLayout::Separate;
+    emitter.shard_boxed_fns =
+        module.build_meta.memory.is_none() && module.functions.len() >= MIN_SHARD_FUNCTIONS;
     let mut functions = Vec::new();
     for function in &module.functions {
         let Some(imports) = graph.get(&function.name) else {
@@ -162,6 +227,7 @@ pub(crate) fn emit_units(module: &PirModule) -> Result<NativeUnits, String> {
         functions.push((function.name.clone(), source));
     }
     let mut entry = emitter.emit_all(None, HOSTED_HEADERS, false)?;
+    functions.extend(build_boxed_shards(&emitter));
     if !functions.is_empty() {
         entry.insert_str(0, "#define PRPL_NATIVE_ROOT 1\n");
     }
@@ -351,6 +417,50 @@ fn weight(x: int): int { return adjust(x) }
         assert!(
             !names.contains(&"alloc_list"),
             "allocating fn must stay in entry"
+        );
+    }
+
+    #[test]
+    fn boxed_functions_shard_deterministically_and_isolate_single_function_edits() {
+        let mut src = String::new();
+        for i in 0..16 {
+            let _ = writeln!(
+                src,
+                "fn fmt_{i}(x: text): text {{\n    let items = [x, `v{i}`]\n    return items[0] + `:` + items[1]\n}}"
+            );
+        }
+        src.push_str("print(fmt_0(`a`) + `,` + fmt_15(`b`))\n");
+        let emit = |code: &str| {
+            let parsed = prpl_syntax::parse(code, "sharded.prpl");
+            assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+            let checked = prpl_check::check_program(&parsed.program, "sharded.prpl");
+            assert!(checked.diags.is_empty(), "{:?}", checked.diags);
+            let pir = prpl_pir::lower_program(&parsed.program, &checked);
+            emit_units(&pir).unwrap()
+        };
+        let a = emit(&src);
+        let b = emit(&src);
+        assert_eq!(a.entry, b.entry);
+        assert_eq!(a.functions, b.functions);
+        let shard_count = a
+            .functions
+            .iter()
+            .filter(|(n, _)| n.starts_with("shard_"))
+            .count();
+        assert!(shard_count >= 2, "expected boxed shards, got {shard_count}");
+        // Editing one function in-place must leave entry.c and all other shards byte-for-byte identical.
+        let edited = emit(&src.replace("`v0`", "`w0`"));
+        assert_eq!(a.entry, edited.entry);
+        let changed: Vec<&str> = a
+            .functions
+            .iter()
+            .zip(&edited.functions)
+            .filter_map(|((n, s1), (_, s2))| (s1 != s2).then_some(n.as_str()))
+            .collect();
+        assert_eq!(
+            changed.len(),
+            1,
+            "expected 1 changed shard, got {changed:?}"
         );
     }
 }

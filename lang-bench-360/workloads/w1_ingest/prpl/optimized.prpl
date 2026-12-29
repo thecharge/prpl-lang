@@ -2,29 +2,27 @@ use `std/mem`
 use `std/bits`
 use `std/text`
 
-fn mix64(x0: int): int {
-    let x1 = bits.xor(x0, bits.shr(x0, 30))
-    let x2 = bits.wrap_mul(x1, -4658895280553007687)
-    let x3 = bits.xor(x2, bits.shr(x2, 27))
-    let x4 = bits.wrap_mul(x3, -7723592293110705685)
-    return bits.xor(x4, bits.shr(x4, 31))
+fn mix64(x: int): int {
+    let a = bits.wrap_mul(bits.xor(x, bits.shr(x, 30)), -4658895280553007687)
+    let b = bits.wrap_mul(bits.xor(a, bits.shr(a, 27)), -7723592293110705685)
+    return bits.xor(b, bits.shr(b, 31))
 }
 
-@allow_mutation(`hex string formatting`)
+@allow_mutation(`hex`)
 fn hex64(v: int): text {
-    let digits = `0123456789abcdef`
+    let hex = `0123456789abcdef`
     let mut out = ``
     for i in 0..16 {
         let d = bits.and(bits.shr(v, (15 - i) * 4), 15)
-        out = out + text.slice(digits, d, d + 1)
+        out = out + text.slice(hex, d, d + 1)
     }
     return out
 }
 
-@allow_mutation(`zero-copy positional byte scanner`)
-fn parse_int_at(s: text, start: int, n: int): int {
+@allow_mutation(`parse`)
+fn num(s: text, i: int, n: int): int {
     let mut v = 0
-    for p in start..n {
+    for p in i..n {
         let b = text.byte_at(s, p)
         if b < 48 || b > 57 { return v }
         v = v * 10 + (b - 48)
@@ -32,120 +30,102 @@ fn parse_int_at(s: text, start: int, n: int): int {
     return v
 }
 
-fn skip_digits(s: text, start: int, n: int): int {
-    for p in start..n {
+fn end_num(s: text, i: int, n: int): int {
+    for p in i..n {
         let b = text.byte_at(s, p)
         if b < 48 || b > 57 { return p }
     }
     return n
 }
 
-fn decimal_pair(s: text, at: int): int {
-    // Subtract both ASCII zero offsets after combining the two digits.
-    return text.byte_at(s, at) * 10 + text.byte_at(s, at + 1) - 11 * 48
+fn p2(s: text, i: int): int {
+    return text.byte_at(s, i) * 10 + text.byte_at(s, i + 1) - 528
 }
 
-fn timestamp(line: text, n: int): int {
-    if text.byte_at(line, 16) != 44 { return parse_int_at(line, 6, n) }
-    let high = decimal_pair(line, 6) * 100 + decimal_pair(line, 8)
-    let low = decimal_pair(line, 10) * 10000 + decimal_pair(line, 12) * 100 + decimal_pair(line, 14)
-    return high * 1000000 + low
+fn ts_of(s: text, n: int): int {
+    if text.byte_at(s, 16) != 44 { return num(s, 6, n) }
+    return (p2(s, 6) * 100 + p2(s, 8)) * 1000000 + p2(s, 10) * 10000 + p2(s, 12) * 100 + p2(s, 14)
 }
 
-// Each service and level in the generator has a unique two-byte prefix.
-fn tag(line: text, at: int): int {
-    return bits.or (bits.shl(text.byte_at(line, at), 8), text.byte_at(line, at + 1))
+fn tag(s: text, i: int): int {
+    return (text.byte_at(s, i) << 8) | text.byte_at(s, i + 1)
 }
 
-fn latency_start(line: text, n: int): int {
-    // Common Unix timestamps have ten decimal digits. Fall back for other widths.
-    let p1 = text.byte_at(line, 16) == 44? 24: skip_digits(line, 6, n) + 8
-    let svc = tag(line, p1)
-    let p2 = p1 + (svc == tag(`checkout`, 0)? 17: 16)
-    let lvl = tag(line, p2)
-    let service_match = svc == tag(`billing`, 0) || svc == tag(`checkout`, 0)? 1: 0
-    let level_match = lvl == tag(`error`, 0) || lvl == tag(`warn`, 0)? 1: 0
-    if bits.and(service_match, level_match) == 0 { return 0 }
-    return p2 + (lvl == tag(`error`, 0)? 13: 12)
+fn lat_at(s: text, n: int): int {
+    let a = text.byte_at(s, 16) == 44 ? 24 : end_num(s, 6, n) + 8
+    let sv = tag(s, a)
+    let b = a + (sv == tag(`checkout`, 0) ? 17 : 16)
+    let lv = tag(s, b)
+    if (sv != tag(`billing`, 0) && sv != tag(`checkout`, 0)) || (lv != tag(`error`, 0) && lv != tag(`warn`, 0)) { return 0 }
+    return b + (lv == tag(`error`, 0) ? 13 : 12)
 }
 
-@allow_mutation(`parallel shard streaming aggregation`)
-fn ingest_shard(path: text, shard: int, total_shards: int): list < int > {
-    let mut total = 0
-    let mut matched = 0
-    let mut sum_lat = 0
-    let mut max_lat = 0
-    let mut sum_bytes = 0
-    let mut hash = 0
-
-    for line in read_lines(path, shard, total_shards) {
-        let n = text.byte_len(line)
-        if n < 40 || text.byte_at(line, 0) != 123 { skip }
-        total = total + 1
-        let p3 = latency_start(line, n)
-        if p3 == 0 { skip }
-        let lat = parse_int_at(line, p3, n)
+@allow_mutation(`shard`)
+fn scan(path: text, p: int): list < int > {
+    let mut tot = 0
+    let mut m = 0
+    let mut sl = 0
+    let mut ml = 0
+    let mut sb = 0
+    let mut h = 0
+    for s in read_lines(path, p, 8) {
+        let n = text.byte_len(s)
+        if n < 40 || text.byte_at(s, 0) != 123 { skip }
+        tot += 1
+        let k = lat_at(s, n)
+        if k == 0 { skip }
+        let lat = num(s, k, n)
         if lat >= 250 {
-            let ts = timestamp(line, n)
-            // A matching latency has at least three decimal digits.
-            let digits = lat < 1000? 3: lat < 10000? 4: skip_digits(line, p3, n) - p3
-            let bytes = parse_int_at(line, p3 + digits + 9, n)
-            matched = matched + 1
-            sum_lat = sum_lat + lat
-            if lat > max_lat { max_lat = lat }
-            sum_bytes = sum_bytes + bytes
-            hash = bits.xor(hash, mix64(bits.xor(bits.xor(ts, bits.shl(lat, 17)), bits.shl(bytes, 33))))
+            let ts = ts_of(s, n)
+            let d = lat < 1000 ? 3 : lat < 10000 ? 4 : end_num(s, k, n) - k
+            let by = num(s, k + d + 9, n)
+            m += 1
+            sl += lat
+            if lat > ml { ml = lat }
+            sb += by
+            h = bits.xor(h, mix64(bits.xor(bits.xor(ts, bits.shl(lat, 17)), bits.shl(by, 33))))
         }
     }
-    return [total, matched, sum_lat, max_lat, sum_bytes, hash]
+    return [tot, m, sl, ml, sb, h]
 }
 
-@allow_mutation(`merge one shard per worker`)
-fn run_ingest_fast(path: text) {
-    let parts = 8
-    let shards = for tid in 0..parts cap 8 {
-        yield ingest_shard(path, tid, parts)
+@allow_mutation(`merge`)
+fn run(path: text) {
+    let rows = for p in 0..8 cap 8 { yield scan(path, p) }
+    let mut n = 0
+    let mut m = 0
+    let mut sl = 0
+    let mut ml = 0
+    let mut sb = 0
+    let mut h = 1469598103934665603
+    for r in rows {
+        n += r[0]
+        m += r[1]
+        sl += r[2]
+        if r[3] > ml { ml = r[3] }
+        sb += r[4]
+        h = bits.xor(h, r[5])
     }
-    let mut total = 0
-    let mut matched = 0
-    let mut sum_lat = 0
-    let mut max_lat = 0
-    let mut sum_bytes = 0
-    let mut hash = 1469598103934665603
-    for r in shards {
-        total = total + r[0]
-        matched = matched + r[1]
-        sum_lat = sum_lat + r[2]
-        if r[3] > max_lat { max_lat = r[3] }
-        sum_bytes = sum_bytes + r[4]
-        hash = bits.xor(hash, r[5])
-    }
-    print(`W1 total={total} matched={matched} sum_lat={sum_lat} max_lat={max_lat} sum_bytes={sum_bytes} hash={hex64(hash)}`)
+    print(`W1 total={n} matched={m} sum_lat={sl} max_lat={ml} sum_bytes={sb} hash={hex64(h)}`)
 }
 
 test `fixed telemetry fields support different timestamp widths` {
-    let short = `\{"ts":9,"svc":"billing","lvl":"warn","lat":250,"bytes":104}`
-    let normal = `\{"ts":1700123456,"svc":"checkout","lvl":"error","lat":1200,"bytes":99}`
-    let long = `\{"ts":1234567890123,"svc":"billing","lvl":"error","lat":249,"bytes":11}`
-    assert(timestamp(short, text.byte_len(short)) == 9)
-    assert(timestamp(normal, text.byte_len(normal)) == 1700123456)
-    assert(timestamp(long, text.byte_len(long)) == 1234567890123)
-    for line in [short, normal, long] {
-        let n = text.byte_len(line)
-        let at = latency_start(line, n)
-        assert(at > 0)
-        assert(parse_int_at(line, at, n) == (line == short? 250: line == normal? 1200: 249))
-    }
-    let debug = `\{"ts":1700123456,"svc":"checkout","lvl":"debug","lat":1000,"bytes":99}`
-    let other = `\{"ts":1700123456,"svc":"ingest","lvl":"error","lat":1000,"bytes":99}`
-    assert(latency_start(debug, text.byte_len(debug)) == 0)
-    assert(latency_start(other, text.byte_len(other)) == 0)
+    let a = `\{"ts":9,"svc":"billing","lvl":"warn","lat":250,"bytes":104}`
+    let b = `\{"ts":1700123456,"svc":"checkout","lvl":"error","lat":1200,"bytes":99}`
+    let c = `\{"ts":1234567890123,"svc":"billing","lvl":"error","lat":249,"bytes":11}`
+    assert(ts_of(a, text.byte_len(a)) == 9 && ts_of(b, text.byte_len(b)) == 1700123456 && ts_of(c, text.byte_len(c)) == 1234567890123)
+    assert(num(a, lat_at(a, text.byte_len(a)), text.byte_len(a)) == 250)
+    assert(num(b, lat_at(b, text.byte_len(b)), text.byte_len(b)) == 1200)
+    assert(num(c, lat_at(c, text.byte_len(c)), text.byte_len(c)) == 249)
+    let x = `\{"ts":1700123456,"svc":"checkout","lvl":"debug","lat":1000,"bytes":99}`
+    let y = `\{"ts":1700123456,"svc":"ingest","lvl":"error","lat":1000,"bytes":99}`
+    assert(lat_at(x, text.byte_len(x)) == 0 && lat_at(y, text.byte_len(y)) == 0)
 }
 
 export fn main(args: text[]) {
     if len(args) < 1 { exit `usage: w1 <ndjson>` }
     mem.limit(14<MB>) {
-        run_ingest_fast(args[0])
+        run(args[0])
         return true
     } or exit `memory limit exceeded`
 }

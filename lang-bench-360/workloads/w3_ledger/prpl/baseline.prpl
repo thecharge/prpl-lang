@@ -2,13 +2,13 @@ use `std/mem`
 use `std/bits`
 use `std/text`
 
-fn checked_transfer_from(bf: int, bt: int, amt: int, max_balance: int): int {
-    if amt <= 0 || bf < amt || bt > max_balance - amt { return bf }
+fn checked_transfer_from(bf: int, bt: int, amt: int, lim: int): int {
+    if amt <= 0 || bf < amt || bt > lim - amt { return bf }
     return bf - amt
 }
 
-fn checked_transfer_to(bf: int, bt: int, amt: int, max_balance: int): int {
-    if amt <= 0 || bf < amt || bt > max_balance - amt { return bt }
+fn checked_transfer_to(bf: int, bt: int, amt: int, lim: int): int {
+    if amt <= 0 || bf < amt || bt > lim - amt { return bt }
     return bt + amt
 }
 
@@ -16,130 +16,128 @@ prove `ledger transfer preserves total supply and stays within [0, max_balance]`
     let bf: int = any()
     let bt: int = any()
     let amt: int = any()
-    let max_balance = 1000000000000
-    if bf >= 0 && bf <= max_balance && bt >= 0 && bt <= max_balance {
-        let nf = checked_transfer_from(bf, bt, amt, max_balance)
-        let nt = checked_transfer_to(bf, bt, amt, max_balance)
-        assert(nf >= 0 && nf <= max_balance, `sender stays in bounds`)
-        assert(nt >= 0 && nt <= max_balance, `receiver stays in bounds`)
+    let lim = 1000000000000
+    if bf >= 0 && bf <= lim && bt >= 0 && bt <= lim {
+        let nf = checked_transfer_from(bf, bt, amt, lim)
+        let nt = checked_transfer_to(bf, bt, amt, lim)
+        assert(nf >= 0 && nf <= lim, `sender stays in bounds`)
+        assert(nt >= 0 && nt <= lim, `receiver stays in bounds`)
         assert(nf + nt == bf + bt, `conservation of supply`)
     }
 }
 
-fn mix64(x0: int): int {
-    let x1 = bits.xor(x0, bits.shr(x0, 30))
-    let x2 = bits.wrap_mul(x1, -4658895280553007687)
-    let x3 = bits.xor(x2, bits.shr(x2, 27))
-    let x4 = bits.wrap_mul(x3, -7723592293110705685)
-    return bits.xor(x4, bits.shr(x4, 31))
+fn mix64(x: int): int {
+    let a = bits.wrap_mul(bits.xor(x, bits.shr(x, 30)), -4658895280553007687)
+    let b = bits.wrap_mul(bits.xor(a, bits.shr(a, 27)), -7723592293110705685)
+    return bits.xor(b, bits.shr(b, 31))
 }
 
-@allow_mutation(`hex formatting`)
+@allow_mutation(`hex`)
 fn hex64(v: int): text {
-    let digits = `0123456789abcdef`
+    let hex = `0123456789abcdef`
     let mut out = ``
     for i in 0..16 {
         let d = bits.and(bits.shr(v, (15 - i) * 4), 15)
-        out = out + text.slice(digits, d, d + 1)
+        out = out + text.slice(hex, d, d + 1)
     }
     return out
 }
 
-fn can_transfer(from: int, to: int, bf: int, bt: int, amt: int, f_frz: int, t_frz: int): bool {
-    return from != to && f_frz == 0 && t_frz == 0 && bf >= amt && bt <= 1000000000000 - amt
+fn can_xfer(f: int, t: int, bf: int, bt: int, amt: int): bool {
+    let rem = bits.wrap_sub(bf, amt)
+    let sp = bits.wrap_sub(1000000000000, bits.wrap_add(bt, amt))
+    return f != t && bits.or(bits.or(bf, bt), bits.or(rem, sp)) >= 0
 }
 
-fn chain_tx(chain: int, i: int, from: int, to: int, amt: int, extra: int): int {
-    return mix64(bits.xor(bits.xor(bits.xor(bits.xor(bits.xor(chain, i), bits.shl(from, 12)), bits.shl(to, 24)), amt), extra))
+fn can_mint(bt: int, amt: int, sup: int): bool {
+    return bt >= 0 && bt <= 1000000000000 - amt && sup <= 4096000000000000 - amt
 }
 
-fn can_mint(t_frz: int, bt: int, amt: int, supply: int): bool {
-    return t_frz == 0 && bt <= 1000000000000 - amt && supply <= 4096000000000000 - amt
+fn chain_tx(ch: int, i: int, f: int, t: int, amt: int, ex: int): int {
+    return mix64(bits.xor(bits.xor(bits.xor(bits.xor(bits.xor(ch, i), bits.shl(f, 12)), bits.shl(t, 24)), amt), ex))
 }
 
-fn freeze_flag(op: int): int {
+fn f_flag(op: int): int {
     if op < 96 { return 1 }
     return 0
 }
 
-fn freeze_tag(op: int): int {
+fn f_tag(op: int): int {
     if op < 96 { return 241 }
     return 240
 }
 
-@allow_mutation(`verify conservation`)
-fn verify_supply(balances: list < int >, supply: int) {
-    let mut check_supply = 0
-    for j in 0..4096 { check_supply = check_supply + balances[j] }
-    assert(check_supply == supply, `conservation invariant`)
+@allow_mutation(`verify`)
+fn verify_supply(bal: list < int >, sup: int) {
+    let mut s = 0
+    for j in 0..4096 { s = s + bits.and(bal[j], 9223372036854775807) }
+    assert(s == sup, `conservation invariant`)
 }
 
-@allow_mutation(`deterministic hash-chained ledger`)
-fn run_ledger(n_txns: int) {
-    let mut balances = fill(4096, 10000)
+@allow_mutation(`ledger`)
+fn run(n: int) {
+    let mut bal = fill(4096, 10000)
     let mut nonces = fill(4096, 0)
-    let mut frozen = fill(4096, 0)
-    let mut supply = 40960000
-    let mut accepted = 0
-    let mut rejected = 0
-    let mut chain = 5871781006564002453
+    let mut sup = 40960000
+    let mut acc = 0
+    let mut rej = 0
+    let mut ch = 5871781006564002453
     let mut rng = -3819410108451629448
-    for i in 0..n_txns {
-        rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
-        let op = bits.shr(rng, 32) % 100
-        let from = bits.and(bits.shr(rng, 40), 4095)
-        rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
-        let to = bits.and(bits.shr(rng, 32), 4095)
-        let amt = (bits.shr(rng, 44) % 5000) + 1
+    for i in 0..n {
+        let r1 = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
+        let op = bits.shr(r1, 32) % 100
+        let f = bits.and(bits.shr(r1, 40), 4095)
+        rng = bits.wrap_add(bits.wrap_mul(rng, 7520897724310334953), 1876011003808476466)
+        let t = bits.and(bits.shr(rng, 32), 4095)
+        let amt = bits.wrap_add(bits.shr(rng, 44) % 5000, 1)
         if bits.and(i, 63) == 0 {
-            rejected = rejected + 1
+            rej = bits.wrap_add(rej, 1)
             skip
         }
         if op < 70 {
-            let bf = balances[from]
-            let bt = balances[to]
-            if can_transfer(from, to, bf, bt, amt, frozen[from], frozen[to]) {
-                balances[from] = bf - amt
-                balances[to] = bt + amt
-                nonces[from] = nonces[from] + 1
-                accepted = accepted + 1
-                chain = chain_tx(chain, i, from, to, amt, bf - amt)
-            } else { rejected = rejected + 1 }
+            let bf = bal[f]
+            let bt = bal[t]
+            if can_xfer(f, t, bf, bt, amt) {
+                let nbf = bits.wrap_sub(bf, amt)
+                bal[f] = nbf
+                bal[t] = bits.wrap_add(bt, amt)
+                nonces[f] = bits.wrap_add(nonces[f], 1)
+                acc = bits.wrap_add(acc, 1)
+                ch = chain_tx(ch, i, f, t, amt, nbf)
+            } else { rej = bits.wrap_add(rej, 1) }
         } else if op < 82 {
-            let bt = balances[to]
-            if can_mint(frozen[to], bt, amt, supply) {
-                balances[to] = bt + amt
-                supply = supply + amt
-                nonces[from] = nonces[from] + 1
-                accepted = accepted + 1
-                chain = mix64(bits.xor(bits.xor(bits.xor(bits.xor(chain, i), bits.shl(to, 24)), amt), supply))
-            } else { rejected = rejected + 1 }
+            let bt = bal[t]
+            if can_mint(bt, amt, sup) {
+                bal[t] = bits.wrap_add(bt, amt)
+                sup = bits.wrap_add(sup, amt)
+                nonces[f] = bits.wrap_add(nonces[f], 1)
+                acc = bits.wrap_add(acc, 1)
+                ch = chain_tx(ch, i, 0, t, amt, sup)
+            } else { rej = bits.wrap_add(rej, 1) }
         } else if op < 92 {
-            let bf = balances[from]
-            if frozen[from] == 0 && bf >= amt {
-                balances[from] = bf - amt
-                supply = supply - amt
-                nonces[from] = nonces[from] + 1
-                accepted = accepted + 1
-                chain = mix64(bits.xor(bits.xor(bits.xor(bits.xor(chain, i), bits.shl(from, 12)), amt), supply))
-            } else { rejected = rejected + 1 }
+            let bf = bal[f]
+            if bf >= amt {
+                bal[f] = bits.wrap_sub(bf, amt)
+                sup = bits.wrap_sub(sup, amt)
+                nonces[f] = bits.wrap_add(nonces[f], 1)
+                acc = bits.wrap_add(acc, 1)
+                ch = chain_tx(ch, i, f, 0, amt, sup)
+            } else { rej = bits.wrap_add(rej, 1) }
         } else {
-            frozen[to] = freeze_flag(op)
-            nonces[from] = nonces[from] + 1
-            accepted = accepted + 1
-            chain = mix64(bits.xor(bits.xor(bits.xor(chain, i), bits.shl(to, 24)), freeze_tag(op)))
+            bal[t] = bits.or(bits.and(bal[t], 9223372036854775807), bits.shl(f_flag(op), 63))
+            nonces[f] = bits.wrap_add(nonces[f], 1)
+            acc = bits.wrap_add(acc, 1)
+            ch = chain_tx(ch, i, 0, t, 0, f_tag(op))
         }
     }
-    verify_supply(balances, supply)
-    print(`W3 txns={n_txns} accepted={accepted} rejected={rejected} supply={supply} chain={hex64(chain)}`)
+    verify_supply(bal, sup)
+    print(`W3 txns={n} accepted={acc} rejected={rej} supply={sup} chain={hex64(ch)}`)
 }
 
-@allow_mutation(`cli arg parse`)
 export fn main(args: text[]) {
-    let mut n = 1000000
-    if len(args) > 0 { n = args[0] as int or 1000000 }
+    let n = len(args) > 0 ? args[0] as int or 1000000 : 1000000
     mem.limit(14<MB>) {
-        run_ledger(n)
+        run(n)
         return true
     } or exit `memory limit exceeded`
 }

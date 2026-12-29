@@ -154,6 +154,7 @@ def build_specs() -> list[dict]:
         })
         # PRPL
         prpl_dir = WORKLOADS_DIR / w / "prpl"
+        opt_src = "optimized.prpl" if (prpl_dir / "optimized.prpl").is_file() else "baseline.prpl"
         specs.append({
             "lang": "prpl", "workload": w, "phase": "baseline",
             "cmd": f"prpl build baseline.prpl -o {BUILD_DIR}/prpl_{w}_base",
@@ -162,7 +163,7 @@ def build_specs() -> list[dict]:
         })
         specs.append({
             "lang": "prpl", "workload": w, "phase": "optimized",
-            "cmd": f"prpl build --backend llvm --simd avx512 --mem-engine tree optimized.prpl -o {BUILD_DIR}/prpl_{w}_opt",
+            "cmd": f"prpl build --backend llvm --simd avx512 --mem-engine tree {opt_src} -o {BUILD_DIR}/prpl_{w}_opt",
             "cwd": prpl_dir,
             "bin": BUILD_DIR / f"prpl_{w}_opt",
         })
@@ -198,6 +199,41 @@ def build_specs() -> list[dict]:
 def digest(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+CODE_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[^\s\w]")
+
+
+def measure_source_tokens(workloads_dir: Path, languages: tuple[str, ...]) -> dict[str, dict]:
+    """Measure deterministic source size, chars/4 BPE estimate, and lexical tokens per language."""
+    workloads = ("w1_ingest", "w2_signal", "w3_ledger", "w4_concurrent", "w5_edge", "w6_radix")
+    measured: dict[str, dict] = {}
+    for lang in languages:
+        total_chars = 0
+        total_code = 0
+        total_files = 0
+        by_workload: dict[str, dict] = {}
+        for work in workloads:
+            lang_dir = workloads_dir / work / lang
+            files = sorted(p for p in lang_dir.rglob("*") if p.is_file()) if lang_dir.is_dir() else []
+            chars = 0
+            code_toks = 0
+            for path in files:
+                src = path.read_text(encoding="utf-8")
+                chars += len(src)
+                code_toks += len(CODE_TOKEN_RE.findall(src))
+            by_workload[work] = {"chars": chars, "llm_tokens": round(chars / 4), "code_tokens": code_toks}
+            total_chars += chars
+            total_code += code_toks
+            total_files += len(files)
+        measured[lang] = {
+            "chars": total_chars,
+            "llm_tokens": round(total_chars / 4),
+            "code_tokens": total_code,
+            "files": total_files,
+            "by_workload": by_workload,
+        }
+    return measured
 
 
 def input_digests(root: Path) -> dict[str, str]:
@@ -560,6 +596,7 @@ def main() -> None:
         "prpl_z3_proof": proof,
         "verification_vectors": cases,
         "golden_outputs": {work: answers[next(reversed(answers))] for work, answers in cases.items()},
+        "measured_tokens": measure_source_tokens(WORKLOADS_DIR, tuple(tools)),
         "historical_estimates": json.loads((BENCH_DIR / "harness/historical_estimates.json").read_text()),
     }
     payload["workloads"] = run_matrix(specs, payload)

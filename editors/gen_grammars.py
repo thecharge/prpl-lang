@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GBNF_PATH = ROOT / "tests/grammar/prpl.gbnf"
 TM_OUT = ROOT / "editors/textmate/prpl.tmLanguage.json"
+VSCODE_TM_OUT = ROOT / "editors/vscode-prpl/syntaxes/prpl.tmLanguage.json"
 TS_OUT = ROOT / "editors/tree-sitter/grammar.js"
 
 KEYWORDS = [
@@ -54,12 +55,32 @@ def render_textmate(rules: list[str]) -> dict:
                 ]
             },
             "strings": {
-                "name": "string.quoted.double.prpl",
-                "begin": '"',
-                "end": '"',
+                "name": "string.template.prpl",
+                "begin": "`",
+                "end": "`",
                 "patterns": [
-                    {"name": "constant.character.escape.prpl", "match": r"\\."},
-                    {"name": "meta.embedded.expression.prpl", "match": r"\{[^}]*\}"},
+                    {
+                        "name": "constant.character.escape.prpl",
+                        "match": r"\\(?:u\{[0-9a-fA-F]+\}|.)",
+                    },
+                    {
+                        "name": "meta.embedded.expression.prpl",
+                        "begin": r"\{",
+                        "end": r"\}",
+                        "beginCaptures": {
+                            "0": {"name": "punctuation.section.embedded.begin.prpl"}
+                        },
+                        "endCaptures": {
+                            "0": {"name": "punctuation.section.embedded.end.prpl"}
+                        },
+                        "patterns": [
+                            {"include": "#strings"},
+                            {"include": "#numbers"},
+                            {"include": "#keywords"},
+                            {"include": "#types"},
+                            {"include": "#operators"},
+                        ],
+                    },
                 ],
             },
             "numbers": {
@@ -120,7 +141,18 @@ module.exports = grammar({{
       $.delimiter
     ),
     keyword: _ => choice({kw_list}),
-    string: _ => token(seq('"', repeat(choice(/[^"\\\\]/, /\\\\./)), '"')),
+    string: $ => seq(
+      "`",
+      repeat(choice(
+        $.string_content,
+        $.escape_sequence,
+        $.interpolation
+      )),
+      "`"
+    ),
+    string_content: _ => token.immediate(prec(1, /[^`\\\\{{]+/)),
+    escape_sequence: _ => token.immediate(/\\\\(?:u\\{{[0-9a-fA-F]+\\}}|.)/),
+    interpolation: $ => seq("{{", repeat($._token), "}}"),
     number: _ => token(choice(/0x[0-9a-fA-F_]+/, /[0-9][0-9_]*\\.[0-9][0-9_]*/, /[0-9][0-9_]*/)),
     identifier: _ => /[a-zA-Z_][a-zA-Z0-9_]*/,
     operator: _ => choice("|>", "=>", "...", "..", "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "+", "-", "*", "/", "%", "^", "=", "<", ">", "!", "?", ":"),
@@ -170,19 +202,34 @@ def verify_code_blocks(tm: dict) -> int:
     return blocks
 
 
+def check_outputs(expected: list[tuple[Path, str]]) -> int:
+    stale = [
+        str(path.relative_to(ROOT))
+        for path, content in expected
+        if not path.is_file() or path.read_text(encoding="utf-8") != content
+    ]
+    if stale:
+        print(f"Stale editor grammars: {', '.join(stale)}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main() -> int:
     gbnf = GBNF_PATH.read_text(encoding="utf-8")
     rules = extract_gbnf_rules(gbnf)
     tm = render_textmate(rules)
+    tm_json = json.dumps(tm, indent=2) + "\n"
     ts = render_tree_sitter(rules)
+    outputs = [(TM_OUT, tm_json), (VSCODE_TM_OUT, tm_json), (TS_OUT, ts)]
 
-    TM_OUT.parent.mkdir(parents=True, exist_ok=True)
-    TS_OUT.parent.mkdir(parents=True, exist_ok=True)
-    TM_OUT.write_text(json.dumps(tm, indent=2) + "\n", encoding="utf-8")
-    TS_OUT.write_text(ts, encoding="utf-8")
+    if "--check" in sys.argv:
+        return check_outputs(outputs)
+
+    for path, content in outputs:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
 
     if "--verify" in sys.argv:
-        # Validate grammar.js syntax with node if available
         blocks = verify_code_blocks(tm)
         print(f"Grammars generated from prpl.gbnf ({len(rules)} rules) and verified on {blocks} PRPL code blocks.")
     return 0

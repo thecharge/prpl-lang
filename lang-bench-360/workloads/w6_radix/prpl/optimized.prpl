@@ -3,76 +3,71 @@ use `std/bits`
 use `std/text`
 use `std/sort`
 
-@allow_mutation(`hex formatting`)
+@allow_mutation(`hex`)
 fn hex64(v: int): text {
-    let digits = `0123456789abcdef`
+    let hex = `0123456789abcdef`
     let mut out = ``
     for i in 0..16 {
         let d = bits.and(bits.shr(v, (15 - i) * 4), 15)
-        out = out + text.slice(digits, d, d + 1)
+        out = out + text.slice(hex, d, d + 1)
     }
     return out
 }
 
-@allow_mutation(`verify sortedness and checksum`)
-fn verify_sorted(arr: list < int >, n: int) {
-    let mut checksum = -7046029254386353131
-    let mut sorted = 1
+@allow_mutation(`verify`)
+fn verify(arr: list < int >, n: int) {
+    let mut s = -7046029254386353131
+    let mut ok = 1
     let mut prev = 0
-    let groups = div(n, 4)
-    for group in 0..groups {
-        let i = bits.shl(group, 2)
+    let grp = div(n, 4)
+    for g in 0..grp {
+        let i = bits.shl(g, 2)
         let a = arr[i]
         let b = arr[bits.or(i, 1)]
         let c = arr[bits.or(i, 2)]
         let d = arr[bits.or(i, 3)]
-        if a < prev || b < a || c < b || d < c { sorted = 0 }
+        if a < prev || b < a || c < b || d < c { ok = 0 }
         prev = d
-        // Evaluate four steps of the polynomial together, modulo 2^64.
-        let high = bits.wrap_add(bits.wrap_mul(a, 29791), bits.wrap_mul(b, 961))
-        let low = bits.wrap_add(bits.wrap_mul(c, 31), d)
-        checksum = bits.wrap_add(bits.wrap_mul(checksum, 923521), bits.wrap_add(high, low))
+        let hi = bits.wrap_add(bits.wrap_mul(a, 29791), bits.wrap_mul(b, 961))
+        let lo = bits.wrap_add(bits.wrap_mul(c, 31), d)
+        s = bits.wrap_add(bits.wrap_mul(s, 923521), bits.wrap_add(hi, lo))
     }
-    for i in bits.shl(groups, 2)..n {
+    for i in bits.shl(grp, 2)..n {
         let v = arr[i]
-        if v < prev { sorted = 0 }
+        if v < prev { ok = 0 }
         prev = v
-        checksum = bits.wrap_add(bits.wrap_mul(checksum, 31), v)
+        s = bits.wrap_add(bits.wrap_mul(s, 31), v)
     }
-    print(`W6 pixels={n} sorted={sorted} min={arr[0]} mid={arr[div(n, 2)]} max={arr[n - 1]} checksum={hex64(checksum)}`)
+    print(`W6 pixels={n} sorted={ok} min={arr[0]} mid={arr[div(n, 2)]} max={arr[n - 1]} checksum={hex64(s)}`)
 }
 
-@allow_mutation(`native multi-core auto-narrowing LSD radix sort`)
-fn run_radix_opt(n: int) {
+@allow_mutation(`radix opt`)
+fn run(n: int) {
     let mut a = fill(n, 0)
     let mut rng = 1311768467463790320
-    // Compose the generator's affine recurrence for offsets one through four.
-    let groups = div(n, 4)
-    for group in 0..groups {
-        let i = bits.shl(group, 2)
-        let first = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
-        let second = bits.wrap_add(bits.wrap_mul(rng, 7520897724310334953), 1876011003808476466)
-        let third = bits.wrap_add(bits.wrap_mul(rng, 793875393913628917), -7280499659394350823)
+    let grp = div(n, 4)
+    for g in 0..grp {
+        let i = bits.shl(g, 2)
+        let s1 = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
+        let s2 = bits.wrap_add(bits.wrap_mul(rng, 7520897724310334953), 1876011003808476466)
+        let s3 = bits.wrap_add(bits.wrap_mul(rng, 793875393913628917), -7280499659394350823)
         rng = bits.wrap_add(bits.wrap_mul(rng, -338549647893938671), 7401132627792533940)
-        a[i] = bits.shr(first, 32)
-        a[bits.or(i, 1)] = bits.shr(second, 32)
-        a[bits.or(i, 2)] = bits.shr(third, 32)
+        a[i] = bits.shr(s1, 32)
+        a[bits.or(i, 1)] = bits.shr(s2, 32)
+        a[bits.or(i, 2)] = bits.shr(s3, 32)
         a[bits.or(i, 3)] = bits.shr(rng, 32)
     }
-    for i in bits.shl(groups, 2)..n {
+    for i in bits.shl(grp, 2)..n {
         rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
         a[i] = bits.shr(rng, 32)
     }
-    let b = sort.radix_parallel(a)
-    verify_sorted(b, n)
+    verify(sort.radix_parallel(a), n)
 }
 
-@allow_mutation(`cli arg parse`)
 export fn main(args: text[]) {
-    let mut n = 1000000
-    if len(args) > 0 { n = args[0] as int or 1000000 }
+    let n = len(args) > 0 ? args[0] as int or 1000000 : 1000000
     mem.limit(32<MB>) {
-        run_radix_opt(n)
+        run(n)
         return true
     } or exit `memory limit exceeded`
 }

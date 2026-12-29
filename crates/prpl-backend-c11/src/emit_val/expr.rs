@@ -720,7 +720,7 @@ impl ValEmitter<'_> {
         } else {
             String::new()
         };
-        format!("pv_std_{mname}(\"{method}\", {an}, {av}{line_arg})")
+        self.format_std_call(mname, method, &an, &av, &line_arg)
     }
 
     fn emit_method_call(
@@ -904,9 +904,7 @@ impl ValEmitter<'_> {
         params: &[(String, Ty)],
         body: &[PirStmt],
     ) -> String {
-        let id = self.lambda_counter;
-        self.lambda_counter += 1;
-        let lname = format!("prpl_lam_{id}");
+        let lname = self.next_lambda_name();
 
         // Capture only visible local variables actually referenced by the lambda body.
         let referenced = super::stmt::collect_lambda_refs(body);

@@ -290,7 +290,8 @@ static prpl_val_t pv_std_os_env_host(const char *method, int argc, const prpl_va
     return pv_null();
 }
 
-static prpl_val_t pv_std_os_ext_host(const char *method, int argc, const prpl_val_t *argv) {
+PRPL_STD_INLINE static prpl_val_t pv_std_os_ext_host(const char *method, int argc,
+                                                     const prpl_val_t *argv) {
     bool handled = false;
     prpl_val_t info = pv_std_os_info_host(method, &handled);
     if (handled)

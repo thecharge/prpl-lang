@@ -5,7 +5,7 @@
   "fileTypes": [
     "prpl"
   ],
-  "comment": "Generated from prpl.gbnf (104 grammar rules).",
+  "comment": "Generated from prpl.gbnf (113 grammar rules).",
   "patterns": [
     {
       "include": "#comments"
@@ -51,17 +51,45 @@
       ]
     },
     "strings": {
-      "name": "string.quoted.double.prpl",
-      "begin": "\"",
-      "end": "\"",
+      "name": "string.template.prpl",
+      "begin": "`",
+      "end": "`",
       "patterns": [
         {
           "name": "constant.character.escape.prpl",
-          "match": "\\\\."
+          "match": "\\\\(?:u\\{[0-9a-fA-F]+\\}|.)"
         },
         {
           "name": "meta.embedded.expression.prpl",
-          "match": "\\{[^}]*\\}"
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.begin.prpl"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.end.prpl"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#strings"
+            },
+            {
+              "include": "#numbers"
+            },
+            {
+              "include": "#keywords"
+            },
+            {
+              "include": "#types"
+            },
+            {
+              "include": "#operators"
+            }
+          ]
         }
       ]
     },

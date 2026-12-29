@@ -23,54 +23,60 @@ pub use system::{
 
 /// Bitmask selecting which optional C11 stdlib runtime sections to emit.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct StdRuntimeFeatures(u16);
+pub struct StdRuntimeFeatures(u32);
 
 impl StdRuntimeFeatures {
     /// Include `std/json`, `std/data`, `std/csv`, `std/board`, and units/range helpers.
-    pub const DATA: u16 = 1 << 0;
+    pub const DATA: u32 = 1 << 0;
     /// Include `std/http`, TLS, epoll, and RESP server helpers.
-    pub const HTTP: u16 = 1 << 1;
+    pub const HTTP: u32 = 1 << 1;
     /// Include checkpoint, `@stage` RPC, and `std/log` helpers.
-    pub const STAGE_RPC: u16 = 1 << 2;
+    pub const STAGE_RPC: u32 = 1 << 2;
     /// Include `std/fs` and `std/regex` helpers.
-    pub const REGEX_FS: u16 = 1 << 3;
+    pub const REGEX_FS: u32 = 1 << 3;
     /// Include `std/grep` and `pv_std_regex` dispatch helpers.
-    pub const GREP: u16 = 1 << 4;
+    pub const GREP: u32 = 1 << 4;
     /// Include the reviewed country and currency tables.
-    pub const REGISTRY: u16 = 1 << 5;
+    pub const REGISTRY: u32 = 1 << 5;
     /// Include pinned zone transitions for local time conversion.
-    pub const ZONES: u16 = 1 << 6;
+    pub const ZONES: u32 = 1 << 6;
     /// Include the `PostgreSQL` and Redis clients for `std/db`.
-    pub const DB: u16 = 1 << 7;
+    pub const DB: u32 = 1 << 7;
 
     /// Include byte-level tokenization and Unicode tables.
-    pub const BPE: u16 = 1 << 8;
+    pub const BPE: u32 = 1 << 8;
 
     /// Include the embedded quadrature and RK45 rules.
-    pub const INTEGRATE: u16 = 1 << 9;
+    pub const INTEGRATE: u32 = 1 << 9;
 
     /// Include the numerical optimizers.
-    pub const OPTIMIZE: u16 = 1 << 10;
+    pub const OPTIMIZE: u32 = 1 << 10;
 
     /// Include scene builders, renderers and the HTML viewer.
-    pub const PLOT: u16 = 1 << 11;
+    pub const PLOT: u32 = 1 << 11;
 
     /// Include native `std/sort` and `std/search` SIMD/radix/B-tree kernels.
-    pub const SORT_SEARCH: u16 = 1 << 12;
+    pub const SORT_SEARCH: u32 = 1 << 12;
 
     /// Include structural frames, grouping, file formats and frame profiling.
-    pub const FRAME: u16 = 1 << 13;
+    pub const FRAME: u32 = 1 << 13;
 
     /// Include `std/graph` hypergraph and dual-orientation CSR runtime.
-    pub const GRAPH: u16 = 1 << 14;
+    pub const GRAPH: u32 = 1 << 14;
+
+    /// Include `std/math`, `std/num`, `std/fft`, `std/linalg`, `std/array`, and scientific modules.
+    pub const SCI: u32 = 1 << 15;
+
+    /// Include `std/gpu` CUDA/HIP/Vulkan stage dispatch runtime.
+    pub const GPU: u32 = 1 << 16;
 
     /// Construct a feature mask from raw flags.
     #[must_use]
-    pub const fn from_bits(bits: u16) -> Self {
+    pub const fn from_bits(bits: u32) -> Self {
         Self(bits)
     }
 
-    const fn has(self, bit: u16) -> bool {
+    const fn has(self, bit: u32) -> bool {
         (self.0 & bit) != 0
     }
 }

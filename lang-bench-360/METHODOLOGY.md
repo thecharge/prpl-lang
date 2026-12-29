@@ -95,5 +95,7 @@ Speed scores normalize optimized median times to each comparable workload's fast
 The scorecard weights resident memory by 15% for W1, 30% for W5 and 10% for W6.
 W5 assigns another 25% to stripped size. Other weight goes to speed.
 Editorial ratings describe assurance, ergonomics and readiness.
-The [original effort estimates](harness/historical_estimates.json) predate the current replay.
-No token or authoring cost was measured during replay.
+Source token counts come from all six workload directories (`workloads/*/<lang>/`).
+Every language uses the same `round(chars / 4)` BPE estimator and lexical code-token counter.
+Results are stored under `measured_tokens` in `results.json`.
+The [original effort estimates](harness/historical_estimates.json) stay alongside `measured_tokens` for historical continuity.

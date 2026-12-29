@@ -2,41 +2,41 @@ use `std/mem`
 use `std/bits`
 use `std/text`
 
-@allow_mutation(`hex formatting`)
+@allow_mutation(`hex`)
 fn hex64(v: int): text {
-    let digits = `0123456789abcdef`
+    let hex = `0123456789abcdef`
     let mut out = ``
     for i in 0..16 {
         let d = bits.and(bits.shr(v, (15 - i) * 4), 15)
-        out = out + text.slice(digits, d, d + 1)
+        out = out + text.slice(hex, d, d + 1)
     }
     return out
 }
 
-@allow_mutation(`8-bit radix pass`)
-fn radix_pass(src: list < int >, mut dst: list < int >, n: int, shift: int) {
-    let mut counts = fill(256, 0)
+@allow_mutation(`pass`)
+fn pass(src: list < int >, mut dst: list < int >, n: int, sh: int) {
+    let mut cnt = fill(256, 0)
     for i in 0..n {
-        let bucket = bits.and(bits.shr(src[i], shift), 255)
-        counts[bucket] += 1
+        let b = bits.and(bits.shr(src[i], sh), 255)
+        cnt[b] += 1
     }
-    let mut sum = 0
+    let mut s = 0
     for k in 0..256 {
-        let c = counts[k]
-        counts[k] = sum
-        sum += c
+        let c = cnt[k]
+        cnt[k] = s
+        s += c
     }
     for i in 0..n {
         let v = src[i]
-        let bucket = bits.and(bits.shr(v, shift), 255)
-        let pos = counts[bucket]
-        counts[bucket] = pos + 1
-        dst[pos] = v
+        let b = bits.and(bits.shr(v, sh), 255)
+        let p = cnt[b]
+        cnt[b] = p + 1
+        dst[p] = v
     }
 }
 
-@allow_mutation(`4-pass 8-bit LSD radix sort baseline`)
-fn run_radix_base(n: int) {
+@allow_mutation(`radix`)
+fn run(n: int) {
     let mut a = fill(n, 0)
     let mut b = fill(n, 0)
     let mut rng = 1311768467463790320
@@ -44,28 +44,26 @@ fn run_radix_base(n: int) {
         rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
         a[i] = bits.shr(rng, 32)
     }
-    radix_pass(a, b, n, 0)
-    radix_pass(b, a, n, 8)
-    radix_pass(a, b, n, 16)
-    radix_pass(b, a, n, 24)
-    let mut checksum = -7046029254386353131
-    let mut sorted = 1
+    pass(a, b, n, 0)
+    pass(b, a, n, 8)
+    pass(a, b, n, 16)
+    pass(b, a, n, 24)
+    let mut s = -7046029254386353131
+    let mut ok = 1
     let mut prev = 0
     for i in 0..n {
         let v = a[i]
-        if i > 0 && v < prev { sorted = 0 }
+        if i > 0 && v < prev { ok = 0 }
         prev = v
-        checksum = bits.wrap_add(bits.wrap_mul(checksum, 31), v)
+        s = bits.wrap_add(bits.wrap_mul(s, 31), v)
     }
-    print(`W6 pixels={n} sorted={sorted} min={a[0]} mid={a[div(n, 2)]} max={a[n - 1]} checksum={hex64(checksum)}`)
+    print(`W6 pixels={n} sorted={ok} min={a[0]} mid={a[div(n, 2)]} max={a[n - 1]} checksum={hex64(s)}`)
 }
 
-@allow_mutation(`cli arg parse`)
 export fn main(args: text[]) {
-    let mut n = 1000000
-    if len(args) > 0 { n = args[0] as int or 1000000 }
+    let n = len(args) > 0 ? args[0] as int or 1000000 : 1000000
     mem.limit(32<MB>) {
-        run_radix_base(n)
+        run(n)
         return true
     } or exit `memory limit exceeded`
 }
