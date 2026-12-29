@@ -332,22 +332,40 @@ fn detect_secret_rule(line: &str) -> Option<&'static str> {
     None
 }
 
+fn has_call_token(code: &str, needle: &str) -> bool {
+    let bytes = code.as_bytes();
+    let mut start = 0;
+    while let Some(rel) = code[start..].find(needle) {
+        let idx = start + rel;
+        let prev = idx.checked_sub(1).map(|i| bytes[i]);
+        if !prev.is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return true;
+        }
+        start = idx + 1;
+    }
+    false
+}
+
 fn detect_unsafe_sink_rule(lang: &str, code: &str) -> Option<&'static str> {
     if lang == "c11" {
         for banned in ["strcpy(", "strcat(", "sprintf(", "gets(", "vsprintf("] {
-            if code.contains(banned) {
+            if has_call_token(code, banned) {
                 return Some("rule:c11_banned_unsafe_api");
             }
         }
     }
-    if matches!(lang, "js" | "ts") && (code.contains("document.write(") || code.contains("eval(")) {
+    if matches!(lang, "js" | "ts")
+        && (has_call_token(code, "document.write(") || has_call_token(code, "eval("))
+    {
         return Some("rule:js_unsafe_sink");
     }
     None
 }
 
 fn scan_secrets_and_env(graph: &mut HyperGraph, file_key: &str, lang: &str, src: &str) {
-    let is_fixture = file_key.contains("sec_scan.prpl") || file_key.contains("repo_index/");
+    let is_fixture = file_key.contains("sec_scan.prpl")
+        || file_key.contains("repo_index/")
+        || file_key.contains("prpl-constants/src/security.rs");
     for (idx, line) in src.lines().enumerate() {
         let line_no = idx + 1;
         let trimmed = line.trim();

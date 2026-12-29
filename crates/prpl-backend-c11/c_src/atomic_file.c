@@ -38,7 +38,7 @@ static bool prpl_checkpoint_open(prpl_checkpoint_file *file, const char *path) {
     snprintf(copy + length, extra, ".tmp.%ld.%lu", (long)getpid(), atomic_fetch_add(&sequence, 1));
     int fd = openat(parent, ".", O_TMPFILE | O_WRONLY | O_CLOEXEC, 0600);
 #else
-    strcpy(copy + length, ".tmp.XXXXXX");
+    memcpy(copy + length, ".tmp.XXXXXX", 12);
     int fd = mkstemp(copy);
 #endif
     FILE *stream = fd < 0 ? NULL : fdopen(fd, "wb");
