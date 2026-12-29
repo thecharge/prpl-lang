@@ -303,8 +303,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: cross-release-${{{{ github.ref }}}}
+  cancel-in-progress: false
+
 jobs:
   build-matrix:
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -313,12 +318,29 @@ jobs:
     runs-on: ${{{{ matrix.os }}}}
     env:
       SOURCE_DATE_EPOCH: "0"
+      CARGO_BUILD_JOBS: ${{{{ runner.os == 'macOS' && '2' || '4' }}}}
+      CMAKE_BUILD_PARALLEL_LEVEL: ${{{{ runner.os == 'macOS' && '2' || '4' }}}}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust stable toolchain and target (zero third-party actions)
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustup target add ${{{{ matrix.target }}}}
+
+      - uses: actions/cache@v4
         with:
-          targets: ${{{{ matrix.target }}}}
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/${{{{ matrix.target }}}}/release/deps/
+            target/${{{{ matrix.target }}}}/release/build/
+          key: prpl-${{{{ runner.os }}}}-${{{{ matrix.target }}}}-${{{{ hashFiles('Cargo.lock') }}}}
+          restore-keys: |
+            prpl-${{{{ runner.os }}}}-${{{{ matrix.target }}}}-
 
       - name: Run cross-target unit tests
         if: (inputs.run_tests == true || github.event_name == 'push') && matrix.os == 'ubuntu-latest'
