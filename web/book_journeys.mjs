@@ -36,7 +36,7 @@ export async function verifyBookJourneys(browser, baseUrl) {
     const page = await browser.newPage();
     try {
       await page.goto(`${baseUrl}/${lesson.id}.html`);
-      await page.getByRole("link", { name: "Try in Browser IDE" }).first().click();
+      await page.getByRole("link", { name: "Try in Browser IDE" }).last().click();
       await expectLesson(page, lesson);
       await page.goto(`${baseUrl}/ide/index.html`);
       const code = page.locator("pre").filter({ has: page.locator("code.language-prpl") })
