@@ -215,4 +215,5 @@ chroot
 dollar
 graviton
 hoc
+loc
 scoop
