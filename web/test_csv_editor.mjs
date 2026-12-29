@@ -119,8 +119,8 @@ try {
     const editor = window.monaco.editor.getEditors()[0];
     editor.setPosition(editor.getModel().getPositionAt(editor.getValue().indexOf("greet") + 2));
     editor.focus();
+    editor.trigger("test", "editor.action.revealDefinition", null);
   });
-  await page.keyboard.press("F12");
   await page.locator("#files .file.on").filter({ hasText: "greeting.prpl" }).waitFor({ timeout: 15000 });
   await page.locator("#files .file").filter({ hasText: "main.prpl" }).click();
   await page.evaluate(() => {
