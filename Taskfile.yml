@@ -9,8 +9,6 @@ vars:
   VERSION:
     sh: tr -d ' \t\r\n' < VERSION
   TAG: "v{{.VERSION}}"
-  REV:
-    sh: git rev-parse HEAD
 
 tasks:
   graph-index:
@@ -57,7 +55,22 @@ tasks:
       - crates
       - examples/prpl_task
       - web/pkg
+      - site/ide
       - scripts/package_release.sh
+      - scripts/reproducible_builds.sh
+      - scripts/build_release_cli.sh
+      - scripts/pack_cli_archive.sh
+      - scripts/package_workspace.sh
+      - scripts/release_toolchain.sh
+    generates:
+      - target/release/prpl
+      - target/bin/prpl-task
+      - "dist/{{.TAG}}/prpl-{{.TAG}}-linux-x86_64.tar.gz"
+      - "dist/{{.TAG}}/prpl-{{.TAG}}-wasm-bundle.tar.gz"
+      - "dist/{{.TAG}}/prpl-jq-{{.TAG}}-linux-x86_64.tar.gz"
+      - "dist/{{.TAG}}/prpl-grep-{{.TAG}}-linux-x86_64.tar.gz"
+      - "dist/{{.TAG}}/prpl-task-{{.TAG}}-linux-x86_64.tar.gz"
+      - "dist/{{.TAG}}/SHA256SUMS.txt"
     cmds:
       - rm -rf "dist/{{.TAG}}"
       - PRPL_INSTALL_LOCAL=1 bash scripts/package_release.sh --verify "dist/{{.TAG}}"
@@ -221,7 +234,7 @@ tasks:
       - crates/prpl-backend-llvm
       - scripts/verify_wasm_targets.sh
     cmds:
-      - bash scripts/verify_wasm_targets.sh
+      - PRPL_BIN="$PWD/target/release/prpl" bash scripts/verify_wasm_targets.sh
       - |
         set -eu
         candidate="$PWD/target/release/prpl"
@@ -332,7 +345,7 @@ tasks:
       - scripts/verify_embedded_qemu.sh
       - scripts/run_c11_sanitizer.sh
     cmds:
-      - bash scripts/verify_embedded_qemu.sh
+      - PRPL_BIN="$PWD/target/release/prpl" bash scripts/verify_embedded_qemu.sh
       - target/release/prpl fmt --check runtime/embedded
       - ls runtime/embedded/*_test.prpl | xargs -P 6 -I{} sh -ec 'target/release/prpl test --vm "$1" && target/release/prpl test "$1"' _ {}
       - |
@@ -370,8 +383,18 @@ tasks:
       - python3 -B cluster/chaos_test.py
       - python3 -B benchmarks/constrained_decoding/run_benchmark.py --mode oracle
 
+  gate-agent-skills:
+    desc: Verify a small local LLM (1B-3B via Ollama) can author, type-check, and pass PRPL tests using only docs/skills
+    sources:
+      - docs/skills
+      - scripts/verify_agent_skills.py
+      - crates/prpl-syntax
+      - crates/prpl-check
+    cmds:
+      - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_agent_skills.py
+
   verify-wave-1:
-    desc: Wave 1 — standards, security, formal proofs, E2E docs, and WASM/Playwright (low-contention parallel)
+    desc: Wave 1 — standards, security, formal proofs, E2E docs, WASM/Playwright, and 1B-3B agent skills (low-contention parallel)
     method: none
     deps:
       - gate-standards
@@ -379,6 +402,7 @@ tasks:
       - gate-formal
       - gate-docs-site
       - gate-wasm-browser
+      - gate-agent-skills
 
   verify-wave-2:
     desc: Wave 2 — Rust workspace, C11/CBMC/Mull runtime, conformance/SIMD/fuzz, embedded/GPU/cluster, coverage, and mutations
@@ -402,7 +426,7 @@ tasks:
     desc: Verify the static site bundle for https://prpl.sndv.xyz in dry-run mode
     method: none
     cmds:
-      - bash scripts/publish_pages.sh --dry-run
+      - PRPL_BIN="$PWD/target/release/prpl" bash scripts/publish_pages.sh --dry-run
 
   verify-all:
     desc: End-to-end release + site verification with ALL 11 parallel gates and hypergraph quality readout (<= 20 min)
@@ -485,8 +509,7 @@ tasks:
       - task: gate-security
       - target/release/prpl graph mutate --jobs 8 --min-score 80 --prioritize
       - task: package-archive
-      - git push origin main
-      - git push origin "{{.TAG}}"
+      - git push --atomic origin main "{{.TAG}}"
       - python3 -B scripts/release_publication.py publish "dist/{{.TAG}}" "{{.TAG}}" "dist/{{.TAG}}/RELEASE_NOTES_{{.TAG}}.md"
       - bash scripts/publish_pages.sh --allow-pages-worktree
       - python3 -B scripts/verify_live_pages.py

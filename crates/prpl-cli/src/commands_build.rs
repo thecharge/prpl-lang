@@ -331,6 +331,7 @@ fn build_native_program(
                 prpl_pir::pir_verify(pir)?;
                 return Ok(prpl_backend_c11::NativeUnits {
                     entry: prpl_backend_c11::emit_val::emit_sync_val_module(pir, None)?,
+                    runtime: Vec::new(),
                     functions: Vec::new(),
                 });
             }

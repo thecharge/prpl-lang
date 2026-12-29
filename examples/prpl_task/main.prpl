@@ -158,6 +158,34 @@ test `serialized_env sorts keys and detects env value changes` {
     assert(serialized_env(e1) != serialized_env(e3), `changing env value changes serialized env`)
 }
 
+test `resource-aware concurrency cap bounds default jobs to min(4, max(2, nproc/4))` {
+    assert(clamp_default_jobs(1) == 2, `1 cpu clamps to 2`)
+    assert(clamp_default_jobs(4) == 2, `4 cpus clamps to 2`)
+    assert(clamp_default_jobs(8) == 2, `8 cpus yields 2`)
+    assert(clamp_default_jobs(12) == 3, `12 cpus yields 3`)
+    assert(clamp_default_jobs(16) == 4, `16 cpus yields 4`)
+    assert(clamp_default_jobs(64) == 4, `64 cpus clamps to 4`)
+    assert(parse_concurrency([`-C`, `6`, `build`]) == 6, `CLI -C overrides default`)
+}
+
+@integration
+test `rendered command digest invalidates on referenced var and ignores unrelated global vars` {
+    let sample = `version: '3'\nvars:\n  USED: v1\n  UNUSED: a\ntasks:\n  emit:\n    method: checksum\n    sources: [does_not_exist.txt]\n    cmds:\n      - echo "\{\{.USED}}"\n`
+    let doc = parse_taskfile_text(sample, `Taskfile.yml`) or exit `yaml parse failed`
+    let task: TaskSpec = doc.tasks.emit
+    let env_map: Board<text> = board.open()
+    let v_base = resolve_task_vars(doc, task, parse_cli_vars([]))
+    let v_unrelated = resolve_task_vars(doc, task, parse_cli_vars([`UNUSED=b`]))
+    let v_used = resolve_task_vars(doc, task, parse_cli_vars([`USED=v2`]))
+    let d_base = compute_verifier_digest(`Taskfile.yml`, task, v_base, ``)
+    let d_unrelated = compute_verifier_digest(`Taskfile.yml`, task, v_unrelated, ``)
+    let d_used = compute_verifier_digest(`Taskfile.yml`, task, v_used, ``)
+    assert(d_base.len > 0, `verifier digest computed`)
+    assert(d_base == d_unrelated, `unrelated global var does not invalidate verifier digest`)
+    assert(d_base != d_used, `referenced var change invalidates verifier digest`)
+    assert(task_checksum(doc, task, v_base, `Taskfile.yml`, `checksum`, ``, env_map) == ``, `missing source never hashes as valid closure`)
+}
+
 export fn main(args: text[]) {
     let raw_opts = parse_cli(args)
     if raw_opts.show_ver {

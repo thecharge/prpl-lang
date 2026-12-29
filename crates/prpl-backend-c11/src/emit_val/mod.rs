@@ -26,7 +26,7 @@ mod units_parse;
 pub(crate) use units::emit_units;
 mod unboxed;
 
-use crate::c_runtime::push_c_runtime_for;
+use crate::c_runtime::push_c_runtime_with_external_unicode;
 use crate::c_runtime_std::{StdRuntimeFeatures, push_c_runtime_std_for};
 use crate::emit_val_ext::{c_fn_ident, emit_overload_dispatchers};
 use crate::{STATE_MACHINE_RUNTIME, emit_build_meta, escape_c_str, push_preamble};
@@ -281,6 +281,12 @@ enum Cleanup {
     Unlink,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RuntimeLayout {
+    Inline,
+    Separate,
+}
+
 pub(crate) struct ValEmitter<'a> {
     pub(crate) module: &'a PirModule,
     fn_names: BTreeSet<String>,
@@ -288,6 +294,7 @@ pub(crate) struct ValEmitter<'a> {
     pub(crate) mut_functions: BTreeMap<String, &'a PirFn>,
     unboxed_sigs: BTreeMap<String, unboxed::UnboxedSig>,
     separate_units: BTreeSet<String>,
+    pub(super) runtime_layout: RuntimeLayout,
     routers: Vec<(prpl_stdlib::router::Router, Vec<String>)>,
     uses_routes: bool,
     hoisted_lambdas: String,
@@ -346,6 +353,7 @@ impl<'a> ValEmitter<'a> {
             mut_functions,
             unboxed_sigs,
             separate_units: BTreeSet::new(),
+            runtime_layout: RuntimeLayout::Inline,
             routers: Vec::new(),
             uses_routes: false,
             hoisted_lambdas: String::new(),
@@ -463,7 +471,11 @@ impl<'a> ValEmitter<'a> {
         }
         let mut out = head;
         if self.uses_data {
-            data::append_codecs(&mut out);
+            if self.runtime_layout == RuntimeLayout::Separate {
+                data::append_codecs_decl(&mut out);
+            } else {
+                data::append_codecs(&mut out);
+            }
         }
         self.emit_guards(&mut out);
         out.push_str(&schema_decls);
@@ -704,7 +716,11 @@ impl<'a> ValEmitter<'a> {
         if Self::module_has_suspending_io(self.module) {
             head.push_str("#define PRPL_MODULE_HAS_ASYNC 1\n");
         }
-        push_c_runtime_for(&mut head, Self::module_uses_unicode_case(self.module));
+        push_c_runtime_with_external_unicode(
+            &mut head,
+            Self::module_uses_unicode_case(self.module),
+            self.runtime_layout == RuntimeLayout::Separate,
+        );
         push_c_runtime_std_for(&mut head, Self::std_runtime_features(self.module));
         for ex in &self.module.externs {
             crate::emit_extern_proto(&mut head, ex);

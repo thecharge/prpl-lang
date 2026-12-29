@@ -143,6 +143,7 @@ pub(crate) fn emit_units(module: &PirModule) -> Result<NativeUnits, String> {
     let mut emitter = ValEmitter::new(module);
     let graph = dependencies(&emitter);
     emitter.separate_units = graph.keys().cloned().collect();
+    emitter.runtime_layout = super::RuntimeLayout::Separate;
     let mut functions = Vec::new();
     for function in &module.functions {
         let Some(imports) = graph.get(&function.name) else {
@@ -164,7 +165,21 @@ pub(crate) fn emit_units(module: &PirModule) -> Result<NativeUnits, String> {
     if !functions.is_empty() {
         entry.insert_str(0, "#define PRPL_NATIVE_ROOT 1\n");
     }
-    Ok(NativeUnits { entry, functions })
+    let mut runtime = Vec::new();
+    if ValEmitter::module_uses_unicode_case(module) {
+        runtime.push((
+            "unicode_case".to_owned(),
+            crate::c_runtime::PRPL_VAL_RUNTIME_UNICODE_CASE_UNIT.to_owned(),
+        ));
+    }
+    if emitter.uses_data {
+        runtime.push(("libyaml".to_owned(), super::data::libyaml_unit_source()));
+    }
+    Ok(NativeUnits {
+        entry,
+        runtime,
+        functions,
+    })
 }
 
 #[cfg(test)]

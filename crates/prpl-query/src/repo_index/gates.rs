@@ -27,7 +27,7 @@ pub fn run_quality_gates(
 
     check_file_lengths(store, &vendor_paths, &mut violations)?;
     check_function_complexity(store, &vendor_paths, &mut violations)?;
-    check_secret_findings(store, &mut violations)?;
+    check_secret_findings(store, &vendor_paths, &mut violations)?;
     check_unreviewed_env_reads(store, &vendor_paths, &mut violations)?;
     check_forbid_unsafe(root, &mut violations)?;
     check_production_loop_leaks(store, &vendor_paths, &mut violations)?;
@@ -268,6 +268,7 @@ fn push_bucket_violations(
 
 fn check_secret_findings(
     store: &SqliteHyperGraph,
+    vendors: &BTreeMap<String, String>,
     violations: &mut Vec<GateViolation>,
 ) -> io::Result<()> {
     let mut stmt = store
@@ -289,14 +290,20 @@ fn check_secret_findings(
     for row in rows {
         let (fkey, rule) = row.map_err(err_io)?;
         let rel = fkey.strip_prefix("file:").unwrap_or(&fkey);
-        if fkey.contains("sec_scan.prpl")
+        if is_vendor_or_generated(rel, vendors)
+            || fkey.contains("sec_scan.prpl")
             || fkey.contains("repo_index/")
             || is_test_or_example_path(rel)
         {
             continue;
         }
+        let violation_rule = if rule.starts_with("rule:hardcoded_") {
+            "secret"
+        } else {
+            "security_sink"
+        };
         violations.push(GateViolation {
-            rule: "secret".to_string(),
+            rule: violation_rule.to_string(),
             subject: fkey,
             detail: rule,
         });

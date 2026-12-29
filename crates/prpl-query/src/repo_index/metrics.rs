@@ -80,7 +80,7 @@ pub(super) fn index_single_file(
     }
 
     if is_code_lang(lang) {
-        scan_secrets_and_env(graph, file_key, &text);
+        scan_secrets_and_env(graph, file_key, lang, &text);
     }
 }
 
@@ -299,31 +299,89 @@ fn record_brace_mut_sites(
     }
 }
 
-fn scan_secrets_and_env(graph: &mut HyperGraph, file_key: &str, src: &str) {
+const SECRET_PATTERNS: &[(&[&str], &str)] = &[
+    (
+        &["ghp_", "github_pat_", "gho_", "ghs_"],
+        "rule:hardcoded_github_token",
+    ),
+    (
+        &["sk-live-", "sk-ant-", "xoxb-", "xoxp-"],
+        "rule:hardcoded_provider_token",
+    ),
+];
+
+fn is_private_key_header(line: &str) -> bool {
+    line.contains("-----BEGIN ") && line.contains("PRIVATE KEY-----")
+}
+
+fn detect_secret_rule(line: &str) -> Option<&'static str> {
+    if (line.contains("AKIA") || line.contains("ASIA"))
+        && line.len() >= 20
+        && !line.contains("EXAMPLE")
+    {
+        return Some("rule:hardcoded_aws_key");
+    }
+    if is_private_key_header(line) {
+        return Some("rule:hardcoded_private_key");
+    }
+    for (needles, rule) in SECRET_PATTERNS {
+        if needles.iter().any(|n| line.contains(n)) {
+            return Some(rule);
+        }
+    }
+    None
+}
+
+fn detect_unsafe_sink_rule(lang: &str, code: &str) -> Option<&'static str> {
+    if lang == "c11" {
+        for banned in ["strcpy(", "strcat(", "sprintf(", "gets(", "vsprintf("] {
+            if code.contains(banned) {
+                return Some("rule:c11_banned_unsafe_api");
+            }
+        }
+    }
+    if matches!(lang, "js" | "ts") && (code.contains("document.write(") || code.contains("eval(")) {
+        return Some("rule:js_unsafe_sink");
+    }
+    None
+}
+
+fn scan_secrets_and_env(graph: &mut HyperGraph, file_key: &str, lang: &str, src: &str) {
     let is_fixture = file_key.contains("sec_scan.prpl") || file_key.contains("repo_index/");
     for (idx, line) in src.lines().enumerate() {
         let line_no = idx + 1;
         let trimmed = line.trim();
-        if !is_fixture
-            && line.contains("AKIA")
-            && line.len() >= 20
-            && !trimmed.starts_with("//")
-            && !trimmed.contains("EXAMPLE")
-        {
-            graph.add_edge(
-                &[
-                    EDGE_IDX_SECURITY,
-                    file_key,
-                    "rule:hardcoded_aws_key",
-                    &format!("line:{line_no}"),
-                ],
-                1,
-                0,
-            );
+        if trimmed.starts_with("//") || trimmed.starts_with('#') || trimmed.starts_with('*') {
+            continue;
         }
-        if !trimmed.starts_with("//")
-            && (line.contains("std::env::var(\"") || line.contains("getenv(\""))
-        {
+        if !is_fixture {
+            if let Some(rule) = detect_secret_rule(line) {
+                graph.add_edge(
+                    &[
+                        EDGE_IDX_SECURITY,
+                        file_key,
+                        rule,
+                        &format!("line:{line_no}"),
+                    ],
+                    1,
+                    0,
+                );
+            }
+            let code = strip_quoted_strings(trimmed);
+            if let Some(rule) = detect_unsafe_sink_rule(lang, &code) {
+                graph.add_edge(
+                    &[
+                        EDGE_IDX_SECURITY,
+                        file_key,
+                        rule,
+                        &format!("line:{line_no}"),
+                    ],
+                    1,
+                    0,
+                );
+            }
+        }
+        if line.contains("std::env::var(\"") || line.contains("getenv(\"") {
             graph.add_edge(
                 &[EDGE_IDX_ENV_READ, file_key, &format!("line:{line_no}")],
                 1,

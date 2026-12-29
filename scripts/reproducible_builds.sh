@@ -4,9 +4,10 @@ build_release_pair() {
     local left="$1" right="$2" first second result=0
     mkdir -m 700 -- "$left" "$right" || return 1
     echo "==> Starting independent release builds 1 and 2 concurrently"
-    local cpus jobs
+    local cpus total jobs
     cpus="$(nproc 2>/dev/null || echo 4)"
-    jobs=$(( (cpus + 1) / 2 ))
+    total="${CARGO_BUILD_JOBS:-$cpus}"
+    jobs=$(( (total + 1) / 2 ))
     CARGO_BUILD_JOBS="$jobs" build_clean_release "$left" &
     first=$!
     CARGO_BUILD_JOBS="$jobs" build_clean_release "$right" &

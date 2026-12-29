@@ -327,3 +327,137 @@ fn llvm_cache_tracks_the_running_compiler_only_when_enabled() {
     fs::write(compiler, "replacement").unwrap();
     assert_ne!(key().unwrap(), first);
 }
+
+fn spawn_obj_cache_case(test: &str, mode: &str) {
+    use prpl_backend_c11::cas_cache::object::OBJ_CACHE_ENV;
+    let scratch = tempfile::tempdir().unwrap();
+    let mut child = Command::new(std::env::current_exe().unwrap());
+    child.current_dir(scratch.path()).env(CASE, mode);
+    for var in [
+        CACHE_DIR_ENV,
+        OBJ_CACHE_ENV,
+        "XDG_CACHE_HOME",
+        "HOME",
+        NO_CACHE,
+    ] {
+        child.env_remove(var);
+    }
+    child.env("HOME", scratch.path().join("home"));
+    child.env(OBJ_CACHE_ENV, scratch.path().join("obj-cache"));
+    if mode == "disabled" {
+        child.env(NO_CACHE, "1");
+    }
+    let out = child.args(["--exact", test]).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{mode}: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}
+
+#[test]
+fn object_cache_caches_runtime_c11_sources_and_respects_no_cache() {
+    use prpl_backend_c11::cas_cache::object::compile_c_object_cached;
+    const TEST: &str = "object_cache_caches_runtime_c11_sources_and_respects_no_cache";
+    let Ok(case) = std::env::var(CASE) else {
+        for mode in ["obj_cache", "disabled"] {
+            spawn_obj_cache_case(TEST, mode);
+        }
+        return;
+    };
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let rt = manifest.join("../../runtime/c11");
+    let src = rt.join("prpl_slab.c");
+    let hdr = rt.join("prpl_rt.h");
+    let compiler = prpl_backend::toolchain::command("zig").ok().map(|c| {
+        let p = Path::new(c.get_program()).to_path_buf();
+        (
+            p,
+            vec![
+                "cc".into(),
+                "-target".into(),
+                "native-linux-musl".into(),
+                "-std=c11".into(),
+                "-O2".into(),
+                format!("-I{}", rt.display()),
+            ],
+        )
+    });
+    let Some((cc, cflags)) = compiler else {
+        return;
+    };
+    let obj1 = Path::new("slab1.o");
+    let obj2 = Path::new("slab2.o");
+    let hit1 = compile_c_object_cached(
+        &src,
+        &[hdr.as_path()],
+        &cc,
+        &cflags,
+        "native-linux-musl",
+        obj1,
+    )
+    .unwrap();
+    let hit2 = compile_c_object_cached(
+        &src,
+        &[hdr.as_path()],
+        &cc,
+        &cflags,
+        "native-linux-musl",
+        obj2,
+    )
+    .unwrap();
+    assert!(!hit1, "first compile must be a miss");
+    assert_eq!(
+        hit2,
+        case == "obj_cache",
+        "second compile hit must match cache mode {case}"
+    );
+    assert_eq!(
+        fs::read(obj1).unwrap(),
+        fs::read(obj2).unwrap(),
+        "cached and fresh .o must be bit-identical"
+    );
+}
+
+#[test]
+fn runtime_units_unicode_case_reuses_cached_object_across_edits() {
+    if std::env::var_os(CASE).is_none() {
+        run_cache_case(
+            "runtime_units_unicode_case_reuses_cached_object_across_edits",
+            "custom",
+        );
+        return;
+    }
+    let build = |word: &str, expect_hit: bool, expected: &[u8]| {
+        let src = format!("print(`{word}`.upper())\n");
+        let parsed = prpl_syntax::parse(&src, "case.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let checked = prpl_check::check_program(&parsed.program, "case.prpl");
+        assert!(checked.diags.is_empty(), "{:?}", checked.diags);
+        let pir = prpl_pir::lower_program(&parsed.program, &checked);
+        let units = prpl_backend_c11::emit_native_units(&pir).unwrap();
+        assert!(units.runtime.iter().any(|(n, _)| n == "unicode_case"));
+        let bin = Path::new("./case_bin");
+        let mut tracer = prpl_pir::PassTracer::default();
+        prpl_backend_c11::compile_units(&units, bin, &BuildOptions::default(), &mut tracer)
+            .unwrap();
+        let expected_prefix = if expect_hit {
+            "c11.object.hit.unicode_case."
+        } else {
+            "c11.object.compile.unicode_case."
+        };
+        assert!(
+            tracer
+                .spans()
+                .iter()
+                .any(|s| s.name.starts_with(expected_prefix)),
+            "spans: {:?}",
+            tracer.spans().iter().map(|s| &s.name).collect::<Vec<_>>()
+        );
+        let result = Command::new(bin).output().unwrap();
+        assert!(result.status.success());
+        assert_eq!(result.stdout, expected);
+    };
+    build("hello", false, b"HELLO\n");
+    build("world", true, b"WORLD\n");
+}

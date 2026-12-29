@@ -13,7 +13,7 @@ build_cargo_target() (
   run_release_compiler ARFLAGS=-D CMAKE_BUILD_PARALLEL_LEVEL="$jobs" CARGO_BUILD_JOBS="$jobs" \
   RUSTC="$(type -P rustc)" RUSTC_WRAPPER="" RUSTC_WORKSPACE_WRAPPER="" \
   CARGO_TARGET_DIR="$tdir" \
-  RUSTFLAGS="--remap-path-prefix=${HOME}=/home --remap-path-prefix=${ROOT}=/src --remap-path-prefix=${tdir}=/target -C codegen-units=1 -C link-arg=-Wl,--build-id=none" \
+  RUSTFLAGS="--remap-path-prefix=${HOME}=/home --remap-path-prefix=${ROOT}=/src --remap-path-prefix=${tdir}=/target -C codegen-units=4 -C link-arg=-Wl,--build-id=none" \
   CXXFLAGS="-ffile-prefix-map=${ROOT}=/src -ffile-prefix-map=${HOME}=/home -frandom-seed=prpl" \
   CFLAGS="-frandom-seed=prpl" \
     cargo build --release --locked -q "$@"

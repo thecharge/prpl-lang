@@ -10,10 +10,12 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
 
-/// The entry unit owns runtime state, user functions can have independent objects.
+/// The entry unit owns runtime state, user functions and static runtime tables can have cached objects.
 pub struct NativeUnits {
     /// Runtime, entry point, and functions requiring local state.
     pub entry: String,
+    /// Self-contained C11 runtime and codec translation units compiled once and cached.
+    pub runtime: Vec<(String, String)>,
     /// Stable PRPL function names and their native definitions.
     pub functions: Vec<(String, String)>,
 }
@@ -26,6 +28,7 @@ pub fn emit_native_units(module: &PirModule) -> Result<NativeUnits, String> {
     } else {
         Ok(NativeUnits {
             entry: crate::emit_c11(module, None)?,
+            runtime: Vec::new(),
             functions: Vec::new(),
         })
     }
@@ -35,6 +38,7 @@ struct Driver {
     command: Command,
     flags: Vec<String>,
     program: &'static str,
+    is_linux_musl: bool,
 }
 
 impl Driver {
@@ -49,7 +53,16 @@ impl Driver {
             command,
             flags,
             program,
+            is_linux_musl: opts.target.is_linux_musl(),
         })
+    }
+
+    fn compile_flags(&self) -> Vec<String> {
+        self.flags
+            .iter()
+            .filter(|arg| !link_only(arg))
+            .cloned()
+            .collect()
     }
 
     fn run(&self, inputs: &[String], output: &Path, linking: bool) -> Result<(), String> {
@@ -68,6 +81,9 @@ impl Driver {
             .args(["-o", &safe_compiler_path(output)]);
         if linking {
             command.arg("-lm");
+            if self.is_linux_musl {
+                command.arg("-ldl");
+            }
         }
         let result = command
             .output()
@@ -102,23 +118,27 @@ impl Driver {
         &self,
         dir: &Path,
         opts: &BuildOptions,
+        cflags: &[String],
         index: usize,
         name: &str,
         body: &str,
     ) -> Result<Object, String> {
         let start = Instant::now();
-        let key = cas_cache::tool_key(
-            &cas_cache::content_hash(body, opts),
+        let key = cas_cache::object::object_key(
+            body,
+            "",
+            cflags,
+            opts.target.zig_triple(),
             Path::new(self.command.get_program()),
         )
         .map_err(|e| file_error(&e))?;
         let object = dir.join(format!("{index}.o"));
-        let hit = cas_cache::restore(&key, "o", &object, false);
+        let hit = cas_cache::object::restore_object(&key, &object);
         if !hit {
             let source = dir.join(format!("{index}.c"));
             std::fs::write(&source, body).map_err(|e| file_error(&e))?;
             self.run(&[safe_compiler_path(&source)], &object, false)?;
-            let _ = cas_cache::store(&key, "o", &object);
+            let _ = cas_cache::object::store_object(&key, &object);
         }
         let event = if hit { "hit" } else { "compile" };
         Ok(Object {
@@ -129,7 +149,7 @@ impl Driver {
         })
     }
 
-    // Compile the runtime and every independent function unit concurrently.
+    // Compile the entry, cached runtime units, and independent function units concurrently.
     // Always join every worker before reading outputs, including on compiler errors.
     fn objects(
         &self,
@@ -137,16 +157,24 @@ impl Driver {
         opts: &BuildOptions,
         units: &NativeUnits,
     ) -> Result<Vec<Object>, String> {
-        let entry = || self.object(dir, opts, 0, "entry", &units.entry);
+        let cflags = self.compile_flags();
+        let cflags_ref = cflags.as_slice();
+        let extras: Vec<(&str, &str)> = units
+            .runtime
+            .iter()
+            .chain(units.functions.iter())
+            .map(|(name, body)| (name.as_str(), body.as_str()))
+            .collect();
+        let entry = || self.object(dir, opts, cflags_ref, 0, "entry", &units.entry);
         std::thread::scope(|scope| {
             let worker = std::thread::Builder::new().spawn_scoped(scope, entry);
-            let handles: Vec<_> = units
-                .functions
+            let handles: Vec<_> = extras
                 .iter()
                 .enumerate()
-                .map(|(i, (name, body))| {
-                    std::thread::Builder::new()
-                        .spawn_scoped(scope, move || self.object(dir, opts, i + 1, name, body))
+                .map(|(i, &(name, body))| {
+                    std::thread::Builder::new().spawn_scoped(scope, move || {
+                        self.object(dir, opts, cflags_ref, i + 1, name, body)
+                    })
                 })
                 .collect();
             let first = match worker {
@@ -158,12 +186,12 @@ impl Driver {
             let mut results = Vec::with_capacity(1 + handles.len());
             results.push(first?);
             for (i, handle) in handles.into_iter().enumerate() {
-                let (name, body) = &units.functions[i];
+                let (name, body) = extras[i];
                 let obj = match handle {
                     Ok(thread) => thread
                         .join()
                         .unwrap_or_else(|error| std::panic::resume_unwind(error)),
-                    Err(_) => self.object(dir, opts, i + 1, name, body),
+                    Err(_) => self.object(dir, opts, cflags_ref, i + 1, name, body),
                 };
                 results.push(obj?);
             }
@@ -179,7 +207,7 @@ pub fn compile_units(
     opts: &BuildOptions,
     tracer: &mut PassTracer,
 ) -> Result<(), String> {
-    if units.functions.is_empty() {
+    if units.functions.is_empty() && units.runtime.is_empty() {
         return crate::compile_c11_with_options(&units.entry, out, opts);
     }
     let dir = tempfile::tempdir().map_err(|e| file_error(&e))?;

@@ -313,14 +313,40 @@ def prepare_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: 
     refresh_derived_artifacts(args, prpl_bin, plan)
 
 
+def seal_local_qualification() -> None:
+    candidate = ROOT / "target" / "release" / "prpl"
+    if not candidate.is_file():
+        return
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    run([
+        "python3",
+        "-B",
+        "scripts/release_receipts.py",
+        "seal",
+        "--root",
+        str(ROOT),
+        "--commit",
+        head,
+        "--candidate",
+        str(candidate),
+    ])
+
+
+def push_release_refs(tag: str, direct: bool) -> None:
+    if direct:
+        run(["git", "push", "--no-verify", "--atomic", "origin", "main", f"+refs/tags/{tag}"])
+        return
+    run(["git", "push", "--atomic", "origin", "main", tag])
+
+
 def publish_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: str) -> None:
     maybe_commit(args.commit)
     ensure_tag(tag)
     run([prpl_bin, "graph", "snapshot", tag], check=False)
 
-    push_flags = ["--no-verify"] if args.direct else []
-    run(["git", "push", *push_flags, "origin", "main"])
-    run(["git", "push", *push_flags, "-f" if args.direct else "--atomic", "origin", tag])
+    if not args.direct:
+        seal_local_qualification()
+    push_release_refs(tag, args.direct)
 
     notes = ROOT / "dist" / tag / f"RELEASE_NOTES_{tag}.md"
     run(["python3", "-B", "scripts/release_publication.py", "publish", f"dist/{tag}", tag, str(notes)])

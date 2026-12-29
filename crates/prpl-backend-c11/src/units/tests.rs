@@ -31,6 +31,7 @@ fn compiler_receives_only_phase_specific_flags() {
     let driver = Driver {
         command,
         program: "sh",
+        is_linux_musl: false,
         flags: vec![
             script.display().to_string(),
             "-O2".into(),
@@ -59,6 +60,7 @@ fn broken_object_and_link_preserve_previous_program_until_recovery() {
     let binary = dir.path().join("result");
     let mut units = NativeUnits {
         entry: "int a(void); int b(void); int main(void) { return a() + b(); }".into(),
+        runtime: Vec::new(),
         functions: vec![
             ("a".into(), "int a(void) { return 12; }".into()),
             ("b".into(), "int b(void) { return 30; }".into()),

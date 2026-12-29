@@ -31,19 +31,43 @@ check_proposed_tree() {
     fi
 }
 
+verify_local_seal() {
+    local candidate="$ROOT/target/release/prpl"
+    [[ -n "${proposed:-}" && -f "$ROOT/scripts/release_receipts.py" && -f "$candidate" ]] || return 1
+    python3 -B "$ROOT/scripts/release_receipts.py" verify \
+        --root "$ROOT" --commit "$proposed" --candidate "$candidate" >/dev/null 2>&1
+}
+
+run_task_verification() {
+    local runner="${PRPL_TASK_BIN:-$ROOT/target/bin/prpl-task}"
+    if [[ ! -x "$runner" ]]; then
+        runner="$(command -v prpl-task 2>/dev/null || true)"
+    fi
+    [[ -x "$runner" ]] || { echo "Missing prpl-task runner" >&2; exit 1; }
+    "$runner" -t "$ROOT/Taskfile.yml" verify-all --sla 1200
+}
+
+record_local_seal() {
+    local candidate="$ROOT/target/release/prpl"
+    [[ "${sealed:-0}" -eq 0 && -f "$ROOT/scripts/release_receipts.py" && -f "$candidate" ]] || return 0
+    python3 -B "$ROOT/scripts/release_receipts.py" seal \
+        --root "$ROOT" --commit "$proposed" --candidate "$candidate" >/dev/null 2>&1 || true
+}
+
 check_proposed_tree "$@"
 
 if [[ -x "$ROOT/scripts/clean.sh" ]]; then
     "$ROOT/scripts/clean.sh" --verify
 fi
 
+sealed=0
 if [[ -f "$ROOT/Taskfile.yml" && -f "$ROOT/Cargo.toml" ]]; then
-    runner="${PRPL_TASK_BIN:-$ROOT/target/bin/prpl-task}"
-    if [[ ! -x "$runner" ]]; then
-        runner="$(command -v prpl-task 2>/dev/null || true)"
+    if verify_local_seal; then
+        echo "pre-push: authenticated local qualification seal verified for $proposed" >&2
+        sealed=1
+    else
+        run_task_verification
     fi
-    [[ -x "$runner" ]] || { echo "Missing prpl-task runner" >&2; exit 1; }
-    "$runner" -t "$ROOT/Taskfile.yml" verify-all --sla 1200
 fi
 
 if [[ -n "${proposed:-}" ]]; then
@@ -52,5 +76,6 @@ if [[ -n "${proposed:-}" ]]; then
         echo "Source changed during verification. Check the new candidate." >&2
         exit 1
     }
+    record_local_seal
 fi
 exit 0

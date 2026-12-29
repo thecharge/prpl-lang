@@ -29,7 +29,7 @@ static size_t pv_encode_utf8(uint32_t cp, char out[4]) {
 }
 
 static uint8_t pv_case_ctx(uint32_t scalar) {
-    size_t lo = 0u, hi = sizeof(prpl_case_ctx) / sizeof(prpl_case_ctx[0]);
+    size_t lo = 0u, hi = prpl_case_ctx_len;
     while (lo < hi) {
         size_t mid = lo + (hi - lo) / 2u;
         const prpl_ctx_range *r = &prpl_case_ctx[mid];
@@ -97,8 +97,7 @@ static void pv_append_mapped_scalar(prpl_sbuf_t *result, const unsigned char *p,
         return;
     }
     const prpl_case_range *ranges = upper ? prpl_upper_ranges : prpl_lower_ranges;
-    size_t n_ranges = upper ? (sizeof(prpl_upper_ranges) / sizeof(prpl_upper_ranges[0]))
-                            : (sizeof(prpl_lower_ranges) / sizeof(prpl_lower_ranges[0]));
+    size_t n_ranges = upper ? prpl_upper_ranges_len : prpl_lower_ranges_len;
     uint32_t mapped_cp = 0u;
     if (pv_case_range_map(scalar, ranges, n_ranges, &mapped_cp)) {
         char buf[4];
@@ -106,8 +105,7 @@ static void pv_append_mapped_scalar(prpl_sbuf_t *result, const unsigned char *p,
         return;
     }
     const prpl_case_exc *excs = upper ? prpl_upper_exc : prpl_lower_exc;
-    size_t n_excs = upper ? (sizeof(prpl_upper_exc) / sizeof(prpl_upper_exc[0]))
-                          : (sizeof(prpl_lower_exc) / sizeof(prpl_lower_exc[0]));
+    size_t n_excs = upper ? prpl_upper_exc_len : prpl_lower_exc_len;
     const char *exc = pv_case_exc_map(scalar, excs, n_excs);
     if (exc)
         sb_append(result, exc);

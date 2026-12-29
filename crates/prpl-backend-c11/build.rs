@@ -50,16 +50,18 @@ fn emit_case_table() -> String {
         }
     }
 
-    let mut out = String::new();
+    let mut out =
+        String::from("#ifndef PRPL_CASE_STORAGE\n#define PRPL_CASE_STORAGE static\n#endif\n");
     write_case_ranges(&mut out, "prpl_lower_ranges", &lower_single);
     write_case_ranges(&mut out, "prpl_upper_ranges", &upper_single);
     write_case_excs(&mut out, "prpl_lower_exc", &lower_exc);
     write_case_excs(&mut out, "prpl_upper_exc", &upper_exc);
-    out.push_str("static const prpl_ctx_range prpl_case_ctx[] = {\n");
+    out.push_str("PRPL_CASE_STORAGE const prpl_ctx_range prpl_case_ctx[] = {\n");
     for (first, count, cls) in ctx_runs {
         writeln!(out, "{{{first}u,{count}u,{cls}u}},").unwrap();
     }
     out.push_str("};\n");
+    out.push_str("PRPL_CASE_STORAGE const size_t prpl_case_ctx_len = sizeof(prpl_case_ctx) / sizeof(prpl_case_ctx[0]);\n");
     out
 }
 
@@ -105,15 +107,20 @@ fn write_case_ranges(out: &mut String, name: &str, items: &[(u32, i32)]) {
         ranges.push((first, delta, count, step));
         i += usize::from(count);
     }
-    writeln!(out, "static const prpl_case_range {name}[] = {{").unwrap();
+    writeln!(out, "PRPL_CASE_STORAGE const prpl_case_range {name}[] = {{").unwrap();
     for (first, delta, count, step) in ranges {
         writeln!(out, "{{{first}u,{delta},{count}u,{step}u}},").unwrap();
     }
     out.push_str("};\n");
+    writeln!(
+        out,
+        "PRPL_CASE_STORAGE const size_t {name}_len = sizeof({name}) / sizeof({name}[0]);"
+    )
+    .unwrap();
 }
 
 fn write_case_excs(out: &mut String, name: &str, excs: &[(u32, String)]) {
-    writeln!(out, "static const prpl_case_exc {name}[] = {{").unwrap();
+    writeln!(out, "PRPL_CASE_STORAGE const prpl_case_exc {name}[] = {{").unwrap();
     if excs.is_empty() {
         out.push_str("{0xFFFFFFFFu,\"\"},\n");
     } else {
@@ -122,6 +129,11 @@ fn write_case_excs(out: &mut String, name: &str, excs: &[(u32, String)]) {
         }
     }
     out.push_str("};\n");
+    writeln!(
+        out,
+        "PRPL_CASE_STORAGE const size_t {name}_len = sizeof({name}) / sizeof({name}[0]);"
+    )
+    .unwrap();
 }
 
 fn main() {

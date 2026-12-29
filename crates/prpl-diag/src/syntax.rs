@@ -284,13 +284,18 @@ pub fn expected_name(
     context: &str,
     token: &str,
 ) -> Diagnostic {
+    let fix = if context == "name" {
+        "Write a valid variable name (in `if x is Enum.Variant(v)`, bind a variable name `v`, never a literal, then assert `v == ...` inside the `if` block).".to_string()
+    } else {
+        format!("Write a valid {context} name.")
+    };
     Diagnostic::error(
         crate::code::E001,
         source,
         source_line,
         format!("expected {context}"),
         format!("Found '{token}' instead of a name."),
-        format!("Write a valid {context} name."),
+        fix,
     )
 }
 

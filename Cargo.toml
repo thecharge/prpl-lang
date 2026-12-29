@@ -116,7 +116,7 @@ incremental = false
 
 [profile.release]
 strip = true
-codegen-units = 1
+codegen-units = 4
 
 [profile.wasm-release]
 inherits = "release"

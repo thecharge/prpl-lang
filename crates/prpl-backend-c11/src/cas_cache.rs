@@ -14,8 +14,9 @@ use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "linux")]
 mod identity;
+pub mod object;
 
-fn compiler_digest() -> &'static str {
+pub(super) fn compiler_digest() -> &'static str {
     #[cfg(target_os = "linux")]
     return identity::digest();
     #[cfg(not(target_os = "linux"))]
@@ -101,7 +102,7 @@ pub(crate) fn cache_dir() -> Option<PathBuf> {
     None
 }
 
-fn ensure_private_dir(dir: &Path) -> bool {
+pub(super) fn ensure_private_dir(dir: &Path) -> bool {
     if fs::create_dir_all(dir).is_err() {
         return false;
     }
@@ -193,7 +194,12 @@ pub fn output_directory(output: &Path) -> &Path {
         .unwrap_or(Path::new("."))
 }
 
-fn checked_copy(entry: &Path, checksum: &Path, output: &Path, executable: bool) -> io::Result<()> {
+pub(super) fn checked_copy(
+    entry: &Path,
+    checksum: &Path,
+    output: &Path,
+    executable: bool,
+) -> io::Result<()> {
     let parent = output_directory(output);
     let mut copy = tempfile::NamedTempFile::new_in(parent)?;
     validate_to(entry, checksum, &mut copy)?;
