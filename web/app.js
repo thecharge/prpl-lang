@@ -331,9 +331,9 @@ function indexProjectFiles(files) {
       ensureModel(sources[next++]);
       if (performance.now() - start >= 8) break;
     }
-    if (next < sources.length) setTimeout(step, 0);
+    if (next < sources.length) setTimeout(step, 50);
   }
-  setTimeout(step, 0);
+  setTimeout(step, 50);
 }
 
 function loadProject(projId) {
