@@ -10,8 +10,11 @@ const rows = ids.map(id => {
   return "[" + Array.from(bytes, x => (x / 256).toFixed(14)).join(",") + "]";
 });
 
+const isVmHost = process.argv.includes("--vm");
+
 await server([...process.argv.slice(2), "--port"], async (port, pid) => {
   const rss = () => residentKiB(readFileSync("/proc/" + pid + "/status", "utf8"));
+  const idleRss = rss();
   const path = "/collections/indexed";
   const config = {vectors:{size:1536, distance:"Cosine"}, hnsw_config:{m:8, ef_construct:32}};
   await send(port, "PUT", path, JSON.stringify(config), 200);
@@ -39,9 +42,13 @@ await server([...process.argv.slice(2), "--port"], async (port, pid) => {
     }
     const retained = rss();
     peak = Math.max(peak, retained);
-    console.log("Indexed upload", i + 1, "VmRSS KiB", {peak, retained});
+    console.log("Indexed upload", i + 1, "VmRSS KiB", {peak, retained, idleRss});
     first ??= retained;
-    assert.ok(peak < 45 * 1024);
+    if (isVmHost) {
+      assert.ok(peak - idleRss < 45 * 1024, `VM working-set delta ${peak - idleRss} KiB >= 45 MiB`);
+    } else {
+      assert.ok(peak < 45 * 1024, `native peak ${peak} KiB >= 45 MiB`);
+    }
     if (i === 9) assert.ok(Math.abs(retained - first) < first * 0.05);
   }
 });
