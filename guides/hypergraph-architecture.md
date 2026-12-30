@@ -142,3 +142,44 @@ critical_c11_sinks = ["system", "popen", "dlopen"]
 - Projects without spec folders emit zero false positives.
 - Adding new `STRIDE` controls to `stride_controls.toml` works automatically after `prpl graph index`.
 - Rust extensions implement `AnalysisStrategy` and register it with `AnalysisRegistry::with_builtins()`.
+
+## 9. Rolling Migrations, `.prplg` Snapshots, and Cached Crate Tests
+
+PRPL keeps local hypergraphs forward-compatible and fast across releases.
+
+### Rolling Schema Migrations (`prpl graph migrate`)
+
+`SqliteHyperGraph::open` runs idempotent rolling migrations in place on every open database.
+Migrations preserve cached unit-test and mutation receipts across schema upgrades.
+A cold-start database reaches the exact same schema as an upgraded database.
+Opening a database with a newer unsupported schema version fails closed without mutating data.
+
+```bash
+prpl graph migrate --json
+```
+
+### Compact Portable Snapshots (`.prplg`)
+
+Export the local SQLite hypergraph into a compact, deterministic `.prplg` archive.
+Each archive stores a fixed header, Gzip-compressed graph payload, and SHA-256 digest.
+`prpl graph import` verifies the magic header and checksum before modifying the target database.
+Importing an older snapshot automatically migrates it to the current schema version.
+
+```bash
+prpl graph export graph.prplg --json
+prpl graph inspect-snapshot graph.prplg --json
+prpl graph import graph.prplg --json
+```
+
+### Closure-Cached Crate Unit Tests (`prpl graph test-crates`)
+
+`prpl graph test-crates` shifts unit testing left by caching per-crate pass receipts in the hypergraph.
+Each receipt binds a crate's transitive source closure digest to the active compiler digest.
+Unchanged crates return cached pass results in zero milliseconds.
+Any transitive source or dependency edit invalidates the cache and reruns that crate.
+Omit `--crate` to test all crates changed since the release base revision.
+
+```bash
+prpl graph test-crates --json
+prpl graph test-crates --crate prpl-query --nextest --json
+```
