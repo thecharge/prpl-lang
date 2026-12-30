@@ -59,7 +59,8 @@ class PackagingManifestSuite(unittest.TestCase):
                 )
         matrix = wf["jobs"]["build-matrix"]["strategy"]["matrix"]["include"]
         oses = {entry["os"] for entry in matrix}
-        self.assertTrue({"ubuntu-latest", "ubuntu-24.04-arm", "macos-14", "windows-latest"}.issubset(oses))
+        self.assertTrue({"ubuntu-latest", "ubuntu-24.04-arm", "macos-15", "windows-latest"}.issubset(oses))
+        self.assertNotIn("macos-14", oses, "macos-14 is retired by GitHub Actions")
 
     def test_rendered_manifests_have_valid_schemas_and_zero_placeholders(self):
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()

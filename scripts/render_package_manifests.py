@@ -321,7 +321,7 @@ jobs:
       CARGO_BUILD_JOBS: ${{{{ startsWith(matrix.os, 'macos') && '2' || '4' }}}}
       CMAKE_BUILD_PARALLEL_LEVEL: ${{{{ startsWith(matrix.os, 'macos') && '2' || '4' }}}}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Rust stable toolchain and target (zero third-party actions)
         shell: bash
@@ -330,7 +330,7 @@ jobs:
           rustup default stable
           rustup target add ${{{{ matrix.target }}}}
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index/
@@ -344,6 +344,8 @@ jobs:
 
       - name: Run cross-target unit tests
         if: (inputs.run_tests == true || github.event_name == 'push') && matrix.os == 'ubuntu-latest'
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: ""
         shell: bash
         run: "cargo test --locked -p prpl-backend-c11 --lib cross::"
 
@@ -378,9 +380,13 @@ jobs:
           mkdir -p "$STAGE/man"
           PRPL_BIN="target/${{{{ matrix.target }}}}/release/prpl${{{{ matrix.ext }}}}"
           cp "$PRPL_BIN" "$STAGE/"
-          "$PRPL_BIN" build --level 3 examples/prpl_task/main.prpl -o "$STAGE/prpl-task${{{{ matrix.ext }}}}"
-          "$PRPL_BIN" build --level 3 examples/prpl_jq/main.prpl -o "$STAGE/prpl-jq${{{{ matrix.ext }}}}"
-          "$PRPL_BIN" build --level 3 benchmarks/grep_rg/prpl_grep.prpl -o "$STAGE/prpl-grep${{{{ matrix.ext }}}}"
+          TARGET_ARGS=()
+          if [ "${{{{ matrix.target }}}}" = "x86_64-apple-darwin" ]; then
+            TARGET_ARGS=(--target x86_64-macos)
+          fi
+          "$PRPL_BIN" build --level 3 "${{TARGET_ARGS[@]}}" examples/prpl_task/main.prpl -o "$STAGE/prpl-task${{{{ matrix.ext }}}}"
+          "$PRPL_BIN" build --level 3 "${{TARGET_ARGS[@]}}" examples/prpl_jq/main.prpl -o "$STAGE/prpl-jq${{{{ matrix.ext }}}}"
+          "$PRPL_BIN" build --level 3 "${{TARGET_ARGS[@]}}" benchmarks/grep_rg/prpl_grep.prpl -o "$STAGE/prpl-grep${{{{ matrix.ext }}}}"
           if [ "${{{{ runner.os }}}}" = "macOS" ]; then
             for bin in prpl prpl-task prpl-jq prpl-grep; do
               codesign --force --sign - "$STAGE/${{bin}}"
@@ -416,7 +422,7 @@ jobs:
           printf '{{"ok":true}}\\n' | "$STAGE/prpl-jq${{{{ matrix.ext }}}}" '.ok' | grep -F 'true'
           "$STAGE/prpl-grep${{{{ matrix.ext }}}}" 'Hello' examples/01_hello.prpl | grep -F 'Hello'
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: prpl-${{{{ matrix.asset_target }}}}
           path: |
@@ -431,9 +437,9 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
@@ -451,11 +457,34 @@ jobs:
           fi
           echo "tag=${{TAG}}" >> "$GITHUB_OUTPUT"
 
-      - name: Generate SHA256SUMS.txt
+      - name: Generate merged SHA256SUMS.txt (preserves existing release hashes)
+        env:
+          GH_TOKEN: ${{{{ github.token }}}}
+          TAG: ${{{{ steps.meta.outputs.tag }}}}
         shell: bash
         run: |
           cd release-assets
-          sha256sum prpl-*.tar.gz prpl-*.zip > SHA256SUMS.txt
+          gh release download "$TAG" -p SHA256SUMS.txt -O existing-SHA256SUMS.txt 2>/dev/null || true
+          sha256sum prpl-*.tar.gz prpl-*.zip > new-SHA256SUMS.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          entries = {{}}
+          existing = Path("existing-SHA256SUMS.txt")
+          if existing.exists():
+              for line in existing.read_text(encoding="utf-8").splitlines():
+                  parts = line.strip().split(None, 1)
+                  if len(parts) == 2:
+                      entries[parts[1].lstrip("*")] = parts[0]
+          for line in Path("new-SHA256SUMS.txt").read_text(encoding="utf-8").splitlines():
+              parts = line.strip().split(None, 1)
+              if len(parts) == 2:
+                  name = parts[1].lstrip("*")
+                  # Never overwrite an existing attested release asset digest.
+                  entries.setdefault(name, parts[0])
+          out = "\\n".join(f"{{digest}}  {{name}}" for name, digest in sorted(entries.items())) + "\\n"
+          Path("SHA256SUMS.txt").write_text(out, encoding="utf-8")
+          PY
+          rm -f existing-SHA256SUMS.txt new-SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Render root Formula/prpl.rb, bucket/prpl.json, Winget, PowerShell, and Snap manifests
@@ -551,7 +580,7 @@ jobs:
           PY
 
       - name: Generate free GitHub Artifact Attestations (SLSA provenance)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             release-assets/prpl-*.tar.gz
@@ -559,28 +588,45 @@ jobs:
             release-assets/SHA256SUMS.txt
 
       - name: Generate free GitHub SBOM Attestation (CycloneDX 1.5)
-        uses: actions/attest-sbom@v2
+        uses: actions/attest-sbom@v4
         with:
           subject-path: |
             release-assets/prpl-*.tar.gz
             release-assets/prpl-*.zip
           sbom-path: release-assets/prpl-${{{{ steps.meta.outputs.tag }}}}.sbom.cdx.json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: prpl-release-bundle-${{{{ steps.meta.outputs.tag }}}}
           path: release-assets/
 
-      - name: Publish to GitHub Release (opt-in)
+      - name: Publish to GitHub Release (opt-in, never clobbers existing attested assets)
         if: inputs.publish_release == true || github.event_name == 'push'
         env:
           GH_TOKEN: ${{{{ github.token }}}}
           TAG: ${{{{ steps.meta.outputs.tag }}}}
         shell: bash
         run: |
-          gh release upload "$TAG" release-assets/prpl-*.tar.gz release-assets/prpl-*.zip release-assets/prpl-*.sbom.cdx.json release-assets/SHA256SUMS.txt --clobber \\
-            || gh release create "$TAG" release-assets/prpl-*.tar.gz release-assets/prpl-*.zip release-assets/prpl-*.sbom.cdx.json release-assets/SHA256SUMS.txt \\
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            EXISTING="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+            TO_UPLOAD=()
+            for f in release-assets/prpl-*.tar.gz release-assets/prpl-*.zip release-assets/prpl-*.sbom.cdx.json; do
+              [ -f "$f" ] || continue
+              base="$(basename "$f")"
+              if printf '%s\\n' "$EXISTING" | grep -Fxq "$base"; then
+                echo "Preserving existing release asset: $base"
+              else
+                TO_UPLOAD+=("$f")
+              fi
+            done
+            if [ "${{#TO_UPLOAD[@]}}" -gt 0 ]; then
+              gh release upload "$TAG" "${{TO_UPLOAD[@]}}"
+            fi
+            gh release upload "$TAG" release-assets/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" release-assets/prpl-*.tar.gz release-assets/prpl-*.zip release-assets/prpl-*.sbom.cdx.json release-assets/SHA256SUMS.txt \\
               --title "{dist.display_name} ${{TAG}}" --generate-notes
+          fi
 
   publish-homebrew-tap:
     needs: attest-and-publish
@@ -589,7 +635,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
 
@@ -606,7 +652,7 @@ jobs:
           fi
           echo "tag=${{TAG}}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: prpl-release-bundle-${{{{ steps.meta.outputs.tag }}}}
           path: release-assets
