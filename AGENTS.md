@@ -1,6 +1,7 @@
 # PRPL project instructions
 
 Apply the [PRPL standards skill](.agents/skills/prpl-standards/SKILL.md) before changing implementation, tooling, or release code.
+Apply the [PRPL release actions skill](.agents/skills/prpl-release-actions/SKILL.md) for every release push. Enable Actions before push, wait for green runs, then disable Actions.
 Follow the [coding guide](docs/guidelines/CODING_GUIDELINES.md) and [local workflow](docs/dev/WORKFLOW.md).
 Keep quality gates active after archiving OpenSpec changes.
 
