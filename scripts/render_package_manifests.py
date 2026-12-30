@@ -344,10 +344,8 @@ jobs:
 
       - name: Run cross-target unit tests
         if: (inputs.run_tests == true || github.event_name == 'push') && matrix.os == 'ubuntu-latest'
-        env:
-          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: ""
         shell: bash
-        run: "cargo test --locked -p prpl-backend-c11 --lib cross::"
+        run: "cargo test --locked --config 'target.x86_64-unknown-linux-gnu.rustflags=[]' -p prpl-backend-c11 --lib cross::"
 
       - name: Build prpl-cli release binary
         shell: bash
@@ -358,7 +356,7 @@ jobs:
           else
             export RUSTFLAGS="${{REMAP_FLAGS}}"
           fi
-          cargo build --release --locked --target ${{{{ matrix.target }}}} -p prpl-cli
+          cargo build --release --locked --config 'target.x86_64-unknown-linux-gnu.rustflags=[]' --target ${{{{ matrix.target }}}} -p prpl-cli
 
       - name: Ad-hoc Mach-O code signing ($0 OSS tier)
         if: runner.os == 'macOS'
@@ -395,7 +393,7 @@ jobs:
           cp man/prpl.1 "$STAGE/man/prpl.1"
           cp LICENSE "$STAGE/"
           if [ "${{{{ matrix.archive }}}}" = "zip" ]; then
-            python3 -m zipfile -c "${{NAME}}.zip" "$STAGE"
+            (cd dist-stage && python3 -m zipfile -c "../${{NAME}}.zip" "$NAME")
           elif [ "${{{{ runner.os }}}}" = "Linux" ]; then
             tar --sort=name --mtime="@${{SOURCE_DATE_EPOCH:-1704067200}}" --owner=0 --group=0 --numeric-owner \
               -C dist-stage -cf - "$NAME" | gzip -n > "${{NAME}}.tar.gz"
