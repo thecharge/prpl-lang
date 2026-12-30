@@ -269,7 +269,7 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
         <button type="button" class="ds-control primary" data-next>Next</button>
       </div>
       <output hidden aria-live="polite"></output>
-      <article data-case="2" data-stamp="6fd709aa1c11d4e4ca2a419413eeac10de53a4ca6f6d2f55bdb8ca8bd2689a15">
+      <article data-case="2" data-stamp="8250645995c88fd1c8179954d8b39c50e218faded70c15b71322a6033845c2fc">
     <h3>Replace index 2</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">let readings = [10, 20, 300, 40, 50]</span><span data-line="2">let index = 2</span><span data-line="3">let positions = [0, 1, 2, 3, 4]</span><span data-line="4">let before = readings[..index]</span><span data-line="5">print(positions[..index], before)</span><span data-line="6">let after = readings[index + 1..]</span><span data-line="7">print(positions[index + 1..], after)</span><span data-line="8">let repaired = [...before, 30, ...after]</span><span data-line="9">print(repaired)</span><span data-line="10">print(readings)</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -281,11 +281,11 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>3ab446b9eddc301e2b4d6c501d157dd969330eb819dddd010d6ab9b9f84c0586</dd>
-      <dt>Input revision SHA-256</dt><dd>c1dd5013d1c0b5330cf6d86d262a79c13386385cce35fa7cf9569afac90a3fa6</dd>
-      <dt>Compiler SHA-256</dt><dd>f3aabc1baad6dcb38449185df3adf55c0141c7f2e20cd73abf35aae67e4dd543</dd>
+      <dt>Input revision SHA-256</dt><dd>8ad631a5b391340611aec65e2fac7c5c940d423a64772d677628d6d7d553cdae</dd>
+      <dt>Compiler SHA-256</dt><dd>7ede54738eebabd8144cffa8e7e97fd71f9703701a076f0bc83134b867e74a5a</dd>
       <dt>Program SHA-256</dt><dd>53172607ddf069384885d59c0ea734a1ba18194b7ffe48a19c7614cdb0155f8f</dd></dl>
     </details>
-    </article><article data-case="0" data-stamp="3caad4ae42d50959bbac13a8357dad5774597d429989ec8dc174da199505787e">
+    </article><article data-case="0" data-stamp="2260bac03c1cec95cca50677af88b90f70e58b3198729bf0a038a8f3a2fa0469">
     <h3>Replace index 0</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">let readings = [10, 20, 300, 40, 50]</span><span data-line="2">let index = 0</span><span data-line="3">let positions = [0, 1, 2, 3, 4]</span><span data-line="4">let before = readings[..index]</span><span data-line="5">print(positions[..index], before)</span><span data-line="6">let after = readings[index + 1..]</span><span data-line="7">print(positions[index + 1..], after)</span><span data-line="8">let repaired = [...before, 30, ...after]</span><span data-line="9">print(repaired)</span><span data-line="10">print(readings)</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -297,11 +297,11 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>196b20f0971b8d7c68e34f098d407c6441e322c993b2d62e2b2851184e334b5e</dd>
-      <dt>Input revision SHA-256</dt><dd>c1dd5013d1c0b5330cf6d86d262a79c13386385cce35fa7cf9569afac90a3fa6</dd>
-      <dt>Compiler SHA-256</dt><dd>f3aabc1baad6dcb38449185df3adf55c0141c7f2e20cd73abf35aae67e4dd543</dd>
+      <dt>Input revision SHA-256</dt><dd>8ad631a5b391340611aec65e2fac7c5c940d423a64772d677628d6d7d553cdae</dd>
+      <dt>Compiler SHA-256</dt><dd>7ede54738eebabd8144cffa8e7e97fd71f9703701a076f0bc83134b867e74a5a</dd>
       <dt>Program SHA-256</dt><dd>d720f8d8c71f142c6784d2f276efb1169a0669f61430342123b40475f876cf0b</dd></dl>
     </details>
-    </article><article data-case="4" data-stamp="361bb924552f0221ab6831f3cdb56db56a68b8fe4819312c786020f9ba316fd1">
+    </article><article data-case="4" data-stamp="d9775ff4923c719cc9ceac27302ca259114f8bbb9ba8384106315bbdb0b5c6eb">
     <h3>Replace index 4</h3>
     <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">let readings = [10, 20, 300, 40, 50]</span><span data-line="2">let index = 4</span><span data-line="3">let positions = [0, 1, 2, 3, 4]</span><span data-line="4">let before = readings[..index]</span><span data-line="5">print(positions[..index], before)</span><span data-line="6">let after = readings[index + 1..]</span><span data-line="7">print(positions[index + 1..], after)</span><span data-line="8">let repaired = [...before, 30, ...after]</span><span data-line="9">print(repaired)</span><span data-line="10">print(readings)</span></code></pre>
     <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
@@ -313,8 +313,8 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
     <details><summary>Build and source</summary>
       <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
       <dl><dt>Source SHA-256</dt><dd>10f7ebff7015294e588aae6029feaef95743aa4250b9677a5740e3c39f84401d</dd>
-      <dt>Input revision SHA-256</dt><dd>c1dd5013d1c0b5330cf6d86d262a79c13386385cce35fa7cf9569afac90a3fa6</dd>
-      <dt>Compiler SHA-256</dt><dd>f3aabc1baad6dcb38449185df3adf55c0141c7f2e20cd73abf35aae67e4dd543</dd>
+      <dt>Input revision SHA-256</dt><dd>8ad631a5b391340611aec65e2fac7c5c940d423a64772d677628d6d7d553cdae</dd>
+      <dt>Compiler SHA-256</dt><dd>7ede54738eebabd8144cffa8e7e97fd71f9703701a076f0bc83134b867e74a5a</dd>
       <dt>Program SHA-256</dt><dd>54c30c094237a3ee18e82d58cee09e189d3a6439f1d02c69fbedd40094697c1d</dd></dl>
     </details>
     </article>
