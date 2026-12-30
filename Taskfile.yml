@@ -209,7 +209,7 @@ tasks:
       - web/stryker.config.mjs
       - web/package.json
     cmds:
-      - target/release/prpl graph mutate --jobs 8 --min-score 80 --prioritize
+      - PATH="$PWD/target/release:$PATH" target/release/prpl graph mutate --jobs 8 --min-score 80 --prioritize
       - |
         set -euo pipefail
         python3 -B - <<'PY'
