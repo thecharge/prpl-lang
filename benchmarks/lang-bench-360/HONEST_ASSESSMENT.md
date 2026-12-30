@@ -1,7 +1,7 @@
 # Reading the language comparison
 
 The [measurements](RESULTS_TABLE.md) cover six workloads on one machine.
-The recommendations below are editorial judgments.
+The recommendations below are editorial views.
 The suite does not measure ecosystem size, service uptime or error recovery.
 
 ## Assurance
@@ -25,7 +25,7 @@ Agent effort estimates come from historical notes. They cannot establish a curre
 | Rust | Long-lived services with mature dependencies | Borrow checking gives useful compiler feedback. Ownership choices affect design and review time. | Review unsafe boundaries, build duration, binary size and tracing needs. |
 | Zig | Small native tools with explicit allocators | Visible allocation paths simplify review. Library changes can disrupt generated code. | Pin the toolchain and test each intended target. |
 | C3 | Teams extending C libraries with contracts | Contracts clarify intended use. Review which checks remain active in optimized builds. | Check bindings and package support before adoption. |
-| Odin | Data-oriented tools and simulations | Layout and allocation choices are visible. Reviewers must check pointer lifetimes. | Pin nightly versions and verify profiling and deployment tooling. |
+| Odin | Data-oriented tools and simulations | Layout and allocation choices are visible. Reviewers must check pointer lifetimes. | Pin development versions and verify profiling and deployment tooling. |
 | PRPL | Memory-limited pipelines and small kernels with explicit requirements | Capability manifests and proof blocks help reviewers inspect intent. Some functions need to be smaller to compile. | Check alpha dependencies, backend parity, error paths and observability with real inputs. |
 | Blood | Internal prototypes exploring effects and ownership | Explicit effects make failure handling visible. Compiler guidance helps with unfamiliar syntax. | Confirm dependency support, profiling and operational recovery on a real service. |
 
