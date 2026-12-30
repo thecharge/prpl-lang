@@ -588,3 +588,33 @@ fn record_guard_and_yield_loop_rewind_distinguish_scratch() {
     );
     assert!(nested_yield.contains("_lmark_") || nested_yield.contains("_lscope_"));
 }
+
+#[test]
+fn sharded_cap_workers_use_unique_function_prefixed_names() {
+    let mut src = String::new();
+    for i in 0..10 {
+        let _ = writeln!(src, "fn pad_{i}(x: int): int {{ return x + {i} }}");
+    }
+    src.push_str(
+        "fn worker_a(xs: int[]): int[] {\n    let ys = for i in 0..len(xs) cap 2 { yield xs[i] + 1 }\n    return ys\n}\n\
+fn worker_b(xs: int[]): int[] {\n    let ys = for i in 0..len(xs) cap 2 { yield xs[i] + 2 }\n    return ys\n}\n\
+print(pad_0(len(worker_a([1, 2])) + len(worker_b([3, 4]))))\n",
+    );
+    let parsed = parse(&src, "cap_multi_fn.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let checked = check_program(&parsed.program, "cap_multi_fn.prpl");
+    assert!(checked.diags.is_empty(), "{:?}", checked.diags);
+    let pir = lower_program(&parsed.program, &checked);
+
+    let units = emit_native_units(&pir).expect("emit_native_units");
+    let mut combined = units.entry.clone();
+    for (_, body) in &units.functions {
+        combined.push_str(body);
+    }
+    assert!(
+        combined.contains("_capw_worker_a_") && combined.contains("_capw_worker_b_"),
+        "expected distinct function-prefixed cap workers in sharded output"
+    );
+    let single = emit_c11(&pir, None).expect("emit_c11");
+    assert!(single.contains("_capw"));
+}

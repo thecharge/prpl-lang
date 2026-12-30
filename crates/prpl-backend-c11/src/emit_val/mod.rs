@@ -410,6 +410,15 @@ impl<'a> ValEmitter<'a> {
         }
     }
 
+    pub(super) fn next_cap_worker_name(&mut self) -> String {
+        let id = self.tmp_counter;
+        self.tmp_counter += 1;
+        match &self.current_fn_prefix {
+            Some(pfx) => format!("_capw_{pfx}_{id}"),
+            None => format!("_capw{id}"),
+        }
+    }
+
     pub(super) fn format_std_call(
         &mut self,
         mname: &str,

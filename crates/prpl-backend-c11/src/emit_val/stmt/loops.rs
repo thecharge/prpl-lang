@@ -465,7 +465,7 @@ impl ValEmitter<'_> {
         let _ = writeln!(out, "{pad}int64_t {lo} = ({sv}).as.i;");
         let hi = self.fresh("chi");
         let cnt = self.fresh("ccnt");
-        let wid = self.fresh("capw");
+        let wid = self.next_cap_worker_name();
 
         let mut referenced = BTreeSet::new();
         Self::collect_cap_vars(prefix, yield_expr, var, &mut referenced);
