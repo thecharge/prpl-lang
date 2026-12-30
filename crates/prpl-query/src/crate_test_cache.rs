@@ -123,6 +123,7 @@ impl CrateTestExecutor for CargoCrateTestExecutor {
                 crate_name,
                 "--retries",
                 "0",
+                "--no-tests=pass",
             ]);
         } else {
             cmd.args(["test", "--locked", "-p", crate_name]);

@@ -20,7 +20,10 @@ const SUB_TEST_CRATES: &str = "test-crates";
 const FLAG_JSON: &str = "--json";
 const FLAG_DB: &str = "--db";
 const FLAG_CRATE: &str = "--crate";
+const FLAG_ALL: &str = "--all";
 const FLAG_NEXTEST: &str = "--nextest";
+const CRATES_DIR: &str = "crates";
+const CARGO_TOML_NAME: &str = "Cargo.toml";
 const FLAG_PREFIX: &str = "--";
 
 const INITIAL_ARG_INDEX: usize = 0;
@@ -32,6 +35,7 @@ struct MigrateCliOpts {
     db_path: PathBuf,
     snapshot_path: Option<PathBuf>,
     crates: Vec<String>,
+    all_crates: bool,
     prefer_nextest: bool,
     json: bool,
 }
@@ -63,6 +67,7 @@ fn parse_opts(root: &Path, args: &[String]) -> Result<MigrateCliOpts, String> {
         db_path: default_repo_hypergraph_path(root),
         snapshot_path: None,
         crates: Vec::new(),
+        all_crates: false,
         prefer_nextest: false,
         json: false,
     };
@@ -76,6 +81,10 @@ fn parse_opts(root: &Path, args: &[String]) -> Result<MigrateCliOpts, String> {
             }
             FLAG_NEXTEST => {
                 opts.prefer_nextest = true;
+                i += SINGLE_ARG_STEP;
+            }
+            FLAG_ALL => {
+                opts.all_crates = true;
                 i += SINGLE_ARG_STEP;
             }
             FLAG_DB => {
@@ -218,7 +227,15 @@ fn run_test_crates(root: &Path, opts: &MigrateCliOpts) -> u8 {
             return EXIT_FAIL;
         }
     };
-    let crates = if opts.crates.is_empty() {
+    let crates = if opts.all_crates {
+        match discover_all_workspace_crates(root) {
+            Ok(list) => list,
+            Err(err) => {
+                eprintln!(cli_message!(graph_failed), SUB_TEST_CRATES, err);
+                return EXIT_FAIL;
+            }
+        }
+    } else if opts.crates.is_empty() {
         let base_rev = resolve_base_rev(root);
         match changed_crates_since(root, &base_rev) {
             Ok(list) => list,
@@ -258,4 +275,20 @@ fn print_crate_test_report(report: &CrateTestReport, json: bool) {
         "prpl graph test-crates: passed={} cached={} executed={} elapsed_ms={}",
         report.passed, report.cached_hits, report.executed, report.elapsed_ms
     );
+}
+
+fn discover_all_workspace_crates(root: &Path) -> std::io::Result<Vec<String>> {
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(root.join(CRATES_DIR))? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_dir()
+            && path.join(CARGO_TOML_NAME).is_file()
+            && let Some(name) = path.file_name().and_then(|n| n.to_str())
+        {
+            names.push(name.to_string());
+        }
+    }
+    names.sort();
+    Ok(names)
 }

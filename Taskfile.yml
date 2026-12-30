@@ -130,7 +130,7 @@ tasks:
       - cargo fmt --all -- --check
       - cargo clippy --workspace --all-targets -- -D warnings
       - cargo deny check
-      - cargo nextest run --workspace --no-tests=fail
+      - target/release/prpl graph test-crates --all --nextest
 
   gate-coverage:
     desc: Core crate coverage (>= 85% line, >= 80% branch) in tmpfs

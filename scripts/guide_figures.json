@@ -66,7 +66,7 @@
     "sources": {
       "crates/prpl-query/src/release_plan.rs": "41a2e61e74347caf4e177a913041521a7803200f1cf438d4a8049552e6f6b04d",
       "scripts/release_pipeline.py": "7c8285f877d9f31e89d8a863f483dcc15b5ba14be46ac6a56190678e79091b41",
-      "Taskfile.yml": "6fdd1cded4bee10ee3988e6d036f123dcd450860089cd8d21256b6bbcfc08a70"
+      "Taskfile.yml": "c210367a4fc3f7e91623a7eaf7a471ea7a050854769f819520e1ce3c7c518f6f"
     }
   },
   "stdlib-reference": {
