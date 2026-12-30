@@ -91,7 +91,7 @@ impl SqliteHyperGraph {
         let mut affected = BTreeSet::new();
         for seed in seed_units {
             let mut stmt = self.conn.prepare(
-                "WITH RECURSIVE rdeps(k) AS (
+                "WITH RECURSIVE rdeps(k) AS MATERIALIZED (
                     SELECT ?1
                     UNION
                     SELECT CAST(n_src.key AS TEXT)
@@ -164,7 +164,7 @@ impl SqliteHyperGraph {
         let mut stmt = self
             .conn
             .prepare(
-                "WITH RECURSIVE deps(k) AS (
+                "WITH RECURSIVE deps(k) AS MATERIALIZED (
                 SELECT ?1
                 UNION
                 SELECT CAST(n_dst.key AS TEXT)
