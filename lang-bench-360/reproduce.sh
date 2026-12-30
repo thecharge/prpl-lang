@@ -15,9 +15,8 @@ verify_candidate
 PRPL_VERSION="$(python3 -c 'import sys,tomllib; print(tomllib.load(open(sys.argv[1],"rb"))["workspace"]["package"]["version"])' "$REPO_ROOT/Cargo.toml")"
 if [[ -z "${BENCH_IMAGE_TAG:-}" ]]; then
   BENCH_IMAGE_TAG=prpl-lang-bench-360:latest
-  if ! docker image inspect "$BENCH_IMAGE_TAG" >/dev/null 2>&1; then
-    docker build --load -t "$BENCH_IMAGE_TAG" "$SCRIPT_DIR"
-  fi
+  REFRESH_KEY="${REFRESH_KEY:-$(date -u +%Y%m%d%H%M%S)}"
+  docker build --load --build-arg REFRESH_KEY="$REFRESH_KEY" -t "$BENCH_IMAGE_TAG" "$SCRIPT_DIR"
 fi
 BENCH_IMAGE_ID="$(docker image inspect -f '{{.Id}}' "$BENCH_IMAGE_TAG")"
 CACHE_DIR="$REPO_ROOT/target/qualification/lang-bench-360-cache"

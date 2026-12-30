@@ -4,4 +4,4 @@ version = "0.1.0"
 level = 2
 
 [spell]
-extra_words = ["ashr", "rng"]
+extra_words = ["anom", "ashr", "pwc", "rng", "sup", "tot"]

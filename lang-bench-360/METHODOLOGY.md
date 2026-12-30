@@ -11,8 +11,8 @@ export PRPL_COMPILER_SHA256=... # Digest from the matching pair
 ./lang-bench-360/reproduce.sh
 ```
 
-The script reuses the local Docker image and builds it only when missing.
-Set `BENCH_IMAGE_TAG` to an existing image ID to reuse the recorded toolchains.
+The script refreshes the Docker toolchain image with `REFRESH_KEY` on each run.
+Set `BENCH_IMAGE_TAG` to pin an existing image ID.
 Set `LANG_BENCH_NO_CACHE=1` to rebuild and measure all 84 variants.
 Otherwise each language can reuse its previous results when its compiler, image, hardware and source files match.
 The harness checks a digest of the cached rows before reuse. Missing or altered records need fresh measurements.

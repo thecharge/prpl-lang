@@ -3,7 +3,7 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PATH="/root/.cargo/bin:/root/.blood/bin:/opt/zig:/opt/c3:/opt/odin:/usr/local/bin:${PATH}"
 
-# Core system tools, C/C++ toolchains (GCC + Clang), perf/time/hyperfine, Python 3
+# Core system tools, base C/C++ toolchains, perf/time/hyperfine, Python 3
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     gcc \
@@ -16,6 +16,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     wget \
     ca-certificates \
+    gnupg \
+    lsb-release \
+    software-properties-common \
     xz-utils \
     gzip \
     zstd \
@@ -36,6 +39,46 @@ RUN set -eux; \
     tar -xzf /tmp/hyperfine.tar.gz -C /tmp; \
     cp /tmp/hyperfine-*/hyperfine /usr/local/bin/hyperfine; \
     rm -rf /tmp/hyperfine*
+
+# Cache-busting key for dynamic upstream toolchain installs
+ARG REFRESH_KEY=latest
+
+# 0a. Latest upstream GCC (Ubuntu toolchain PPA: gcc-15 / gcc-14, with clean fallback)
+RUN set -eux; \
+    : "${REFRESH_KEY}"; \
+    if add-apt-repository -y ppa:ubuntu-toolchain-r/test && apt-get update; then \
+      for ver in 15 14; do \
+        if apt-get install -y --no-install-recommends "gcc-${ver}" "g++-${ver}"; then \
+          ln -sf "/usr/bin/gcc-${ver}" /usr/local/bin/gcc; \
+          ln -sf "/usr/bin/g++-${ver}" /usr/local/bin/g++; \
+          ln -sf "/usr/bin/gcc-ar-${ver}" /usr/local/bin/gcc-ar || true; \
+          ln -sf "/usr/bin/gcc-nm-${ver}" /usr/local/bin/gcc-nm || true; \
+          ln -sf "/usr/bin/gcc-ranlib-${ver}" /usr/local/bin/gcc-ranlib || true; \
+          break; \
+        fi; \
+      done; \
+    fi; \
+    rm -rf /var/lib/apt/lists/*; \
+    gcc --version
+
+# 0b. Latest upstream Clang/LLVM (apt.llvm.org latest stable on noble, with clean fallback)
+RUN set -eux; \
+    : "${REFRESH_KEY}"; \
+    LLVM_VER=$(curl -fsSL https://apt.llvm.org/llvm.sh | sed -n 's/^CURRENT_LLVM_STABLE=//p' | head -n1 || true); \
+    LLVM_VER="${LLVM_VER:-21}"; \
+    if curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o /etc/apt/trusted.gpg.d/apt.llvm.org.asc; then \
+      for ver in "${LLVM_VER}" 21 20; do \
+        printf 'deb https://apt.llvm.org/noble/ llvm-toolchain-noble-%s main\n' "$ver" > /etc/apt/sources.list.d/llvm.list; \
+        if apt-get update && apt-get install -y --no-install-recommends "clang-${ver}" "lld-${ver}"; then \
+          ln -sf "/usr/bin/clang-${ver}" /usr/local/bin/clang; \
+          ln -sf "/usr/bin/clang++-${ver}" /usr/local/bin/clang++; \
+          ln -sf "/usr/bin/lld-${ver}" /usr/local/bin/lld; \
+          break; \
+        fi; \
+      done; \
+    fi; \
+    rm -rf /var/lib/apt/lists/*; \
+    clang --version
 
 # 1. Rust (latest stable via rustup)
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
