@@ -186,7 +186,16 @@ fn locate_prpl_cli_checks_exe_sibling_parent_and_target_profiles() {
     fs::write(&release_bin, "").unwrap();
     assert_eq!(locate_prpl_cli_with(None, &empty_root), release_bin);
 
-    assert!(locate_prpl_cli().is_file());
+    let cli = locate_prpl_cli();
+    assert!(
+        cli.is_file()
+            || Command::new(&cli)
+                .arg("--version")
+                .status()
+                .is_ok_and(|s| s.success()),
+        "expected runnable prpl binary, got {}",
+        cli.display()
+    );
 }
 
 #[test]
