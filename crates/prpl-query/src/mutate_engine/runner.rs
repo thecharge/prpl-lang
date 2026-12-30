@@ -101,12 +101,25 @@ pub fn run_bundled_mutations_with_options(
     outcomes.sort_by_key(|o| o.slot);
 
     let mut all_passed = true;
+    let mut first_err: Option<io::Error> = None;
     for out in outcomes {
-        let res = finalize_crate_outcome(store, out, compiler_digest, min_score_pct)?;
-        if !res.cached && res.total > 0 && res.score_pct < min_score_pct {
-            all_passed = false;
+        match finalize_crate_outcome(store, out, compiler_digest, min_score_pct) {
+            Ok(res) => {
+                if !res.cached && res.total > 0 && res.score_pct < min_score_pct {
+                    all_passed = false;
+                }
+                slots[res.slot] = Some(res.result);
+            }
+            Err(err) => {
+                all_passed = false;
+                if first_err.is_none() {
+                    first_err = Some(err);
+                }
+            }
         }
-        slots[res.slot] = Some(res.result);
+    }
+    if let Some(err) = first_err {
+        return Err(err);
     }
 
     let results: Vec<CrateMutationResult> = slots.into_iter().flatten().collect();

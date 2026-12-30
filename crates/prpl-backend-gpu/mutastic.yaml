@@ -1,0 +1,8 @@
+# Exclude Docker-backed Vulkan/SPIR-V container tests that cannot execute inside
+# cargo-mutastic's sandboxed process environment; both tests run in gate-rust
+# and gate-embedded-gpu-cluster.
+exclude-tests:
+  - test: gpu_spirv_ptx::spirv_ptx_and_lavapipe_vulkan_affine_and_saxpy_match_vm
+    reason: Invokes docker/toolchain-image which fails with PermissionDenied inside cargo-mutastic; verified in gate-rust and gate-embedded-gpu-cluster.
+  - test: reduce_and_targets::spirv_affine_i64_checks_signed_overflow_and_all_new_shaders_pass_spirv_val
+    reason: Invokes docker/toolchain-image for spirv-val which fails with PermissionDenied inside cargo-mutastic; verified in gate-rust and gate-embedded-gpu-cluster.

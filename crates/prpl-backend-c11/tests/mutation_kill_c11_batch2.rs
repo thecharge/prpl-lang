@@ -220,3 +220,69 @@ fn emit_test_runner_main_args_and_lambda_prefixes() {
     assert!(main_c.contains("prpl_fn_main(NULL, 1, _margv)"));
     assert!(main_c.contains("_cli_args"));
 }
+
+#[test]
+fn shared_abi_emits_arena_scoped_wrappers_for_all_return_types() {
+    let src = "\
+fn ret_int(a: int): int { return a + 1 }
+fn ret_float(a: float): float { return a + 1.5 }
+fn ret_bool(a: bool): bool { return !a }
+fn ret_text(a: text): text { return a }
+fn ret_list(n: int): int[] { return [n, n + 1] }
+fn ret_void(a: int) { print(a) }
+";
+    let parsed = parse(src, "shared_abi_types.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let checked = check_program(&parsed.program, "shared_abi_types.prpl");
+    assert!(checked.diags.is_empty(), "{:?}", checked.diags);
+    let pir = lower_program(&parsed.program, &checked);
+
+    let (c_src, hdr) =
+        prpl_backend_c11::shared_abi::emit_shared_c_and_header(&pir, &[], "PRPL_TEST_SHARED_H")
+            .expect("emit_shared_c_and_header");
+
+    for snippet in [
+        "prpl_arena_mark_t _mark = prpl_arena_save();",
+        "prpl_arena_rewind(_mark);",
+        "int64_t _out = _ret.tag == PV_INT ? _ret.as.i : 0;",
+        "double _out = _ret.tag == PV_FLOAT ? _ret.as.f : 0.0;",
+        "bool _out = pv_truthy(_ret);",
+        "const char *_s = pv_to_str(_ret);",
+        "size_t _n = strlen(_s);",
+        "char *_copy = (char *)malloc(_n + 1u);",
+        "if (_copy) memcpy(_copy, _s, _n + 1u);",
+        "return _copy;",
+        "if (_ret.tag == PV_LIST && _ret.as.list) {",
+        "int64_t _n = _ret.as.list->len;",
+        "if (_n > 0 && (uint64_t)_n <= PTRDIFF_MAX / sizeof(int32_t)) {",
+        "int32_t *_buf = (int32_t *)malloc((size_t)_n * sizeof(int32_t));",
+        "if (_buf) {",
+        "bool _ok = true;",
+        "INT32_MIN || _v.as.i > INT32_MAX",
+        "if (_ok) { if (out_ids) *out_ids = _buf; _out = _n; } else { free(_buf); }",
+        "(void)_ret;",
+        "return _out;",
+    ] {
+        assert!(
+            c_src.contains(snippet),
+            "missing C wrapper snippet: {snippet}"
+        );
+    }
+    for decl in [
+        "int64_t ret_int(int64_t a);",
+        "double ret_float(double a);",
+        "bool ret_bool(bool a);",
+        "char * ret_text(const char * a);",
+        "int64_t ret_list(int64_t n, int32_t **out_ids);",
+        "void ret_void(int64_t a);",
+    ] {
+        assert!(hdr.contains(decl), "missing header decl: {decl}");
+    }
+    assert_eq!(
+        c_src
+            .matches("prpl_arena_mark_t _mark = prpl_arena_save();")
+            .count(),
+        6
+    );
+    assert_eq!(c_src.matches("prpl_arena_rewind(_mark);").count(), 6);
+}
