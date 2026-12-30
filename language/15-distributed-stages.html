@@ -221,18 +221,10 @@
 <p>Scale from multi-core loops on one host to multi-node TCP pipelines with zero glue code.</p>
 <h2 id="distributed-primitives">Distributed Primitives</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Primitive</th><th>Purpose</th><th>Failure Handling</th></tr></thead><tbody><tr><td><code>for x in xs cap N</code></td><td>Bounded M:N parallel loop on one host</td><td>Preserves input order and stops on fault</td></tr><tr><td><code>@stage</code></td><td>Remote TCP RPC worker stage</td><td>Caller handles <code>NodeError</code> with <code>or</code></td></tr><tr><td><code>@checkpoint</code></td><td>Persists stage return values to JSON</td><td>Resume with <code>prpl resume state.json</code></td></tr><tr><td><code>@span</code></td><td>Emits linked OpenTelemetry traces</td><td>Connects coordinator and worker spans</td></tr></tbody></table></div>
-<h2 id="common-errors">Common Errors</h2>
-<p>Calling a remote <code>@stage</code> without an <code>or</code> fallback leaves <code>NodeError</code> unhandled.</p>
-<p>Always attach <code>or fallback</code> so a dropped worker never crashes the coordinator.</p>
-<h2 id="step-by-step-two-stage-stage-checkpoint-and-span-pipeline">Step-by-Step: Two-Stage <code>@stage</code>, <code>@checkpoint</code>, and <code>@span</code> Pipeline</h2>
-<ol>
-<li>Fan out three batches across <code>book_score_batch</code> using <code>cap 2</code> and <code>or 0</code> fallback.</li>
-<li>Pass the ordered scores into <code>@checkpoint</code> stage <code>book_finalize_total</code>.</li>
-<li>Serve any stage over TCP with <code>./app --serve-stage book_score --listen 127.0.0.1:9001</code>.</li>
-</ol>
+<p>Always attach <code>or fallback</code> to <code>@stage</code> calls so a dropped worker never crashes the coordinator. Serve any stage over TCP with <code>./app --serve-stage book_score --listen 127.0.0.1:9001</code>.</p>
 <h2 id="exercise">Exercise</h2>
 <p>Add a fourth batch <code>[10, 30]</code> and assert that <code>book_finalize_total</code> returns <code>400</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWdlKGBib29rX3Njb3JlYCkKQHNwYW4KQGFsbG93X211dGF0aW9uKGBzdW0gaW50ZWdlciB2YWx1ZXMgaW5zaWRlIHN0YWdlIHdvcmtlcmApCmZuIGJvb2tfc2NvcmVfYmF0Y2godmFsdWVzOiBpbnRbXSk6IGludCB7CiAgICBsZXQgbXV0IHN1bSA9IDAKICAgIGZvciB2IGluIHZhbHVlcyB7IHN1bSArPSB2IH0KICAgIHJldHVybiBzdW0KfQoKQHN0YWdlKGBib29rX2ZpbmFsaXplYCkKQGNoZWNrcG9pbnQKQHNwYW4KZm4gYm9va19maW5hbGl6ZV90b3RhbChzY29yZXM6IGludFtdKTogaW50IHsgcmV0dXJuIHNjb3Jlcy5zdW0oKSB9Cgp0ZXN0IGBEaXN0cmlidXRlZCBTdGFnZSB3aXRoIEJvdW5kZWQgRmFsbGJhY2tgIHsKICAgIGxldCBiYXRjaGVzID0gW1sxMCwgMjAsIDMwXSwgWzQwLCA1MF0sIFs2MCwgNzAsIDgwXV0KICAgIGxldCBzY29yZXMgPSBmb3IgYiBpbiBiYXRjaGVzIGNhcCAyIHsKICAgICAgICB5aWVsZCBib29rX3Njb3JlX2JhdGNoKGIpIG9yIDAKICAgIH0KICAgIGxldCB0b3RhbCA9IGJvb2tfZmluYWxpemVfdG90YWwoc2NvcmVzKSBvciAwCiAgICBhc3NlcnQoc2NvcmVzID09IFs2MCwgOTAsIDIxMF0sIGBvcmRlcmVkIHBlci1iYXRjaCBzdGFnZSB0b3RhbHNgKQogICAgYXNzZXJ0KHRvdGFsID09IDM2MCwgYGNoZWNrcG9pbnRlZCBmaW5hbGl6ZSBzdGFnZSBzdW1zIGFsbCBiYXRjaGVzYCkKICAgIHByaW50KGBzdGFnZV9zY29yZXM9e3Njb3Jlc30gc3RhZ2VfdG90YWw9e3RvdGFsfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@stage</span>(<span class="tok-str">`book_score`</span>)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWdlKGBib29rX3Njb3JlYCkKQHNwYW4KQGFsbG93X211dGF0aW9uKGBzdW0gaW50ZWdlciB2YWx1ZXMgaW5zaWRlIHN0YWdlIHdvcmtlcmApCmZuIGJvb2tfc2NvcmVfYmF0Y2godmFsdWVzOiBpbnRbXSk6IGludCB7CiAgICBsZXQgbXV0IHN1bSA9IDAKICAgIGZvciB2IGluIHZhbHVlcyB7IHN1bSArPSB2IH0KICAgIHJldHVybiBzdW0KfQoKQHN0YWdlKGBib29rX2ZpbmFsaXplYCkKQGNoZWNrcG9pbnQKQHNwYW4KZm4gYm9va19maW5hbGl6ZV90b3RhbChzY29yZXM6IGludFtdKTogaW50IHsgcmV0dXJuIHNjb3Jlcy5zdW0oKSB9Cgp0ZXN0IGBEaXN0cmlidXRlZCBTdGFnZSB3aXRoIEJvdW5kZWQgRmFsbGJhY2tgIHsKICAgIGxldCBiYXRjaGVzID0gW1sxMCwgMjAsIDMwXSwgWzQwLCA1MF0sIFs2MCwgNzAsIDgwXV0KICAgIGxldCBzY29yZXMgPSBmb3IgYiBpbiBiYXRjaGVzIGNhcCAyIHsgeWllbGQgYm9va19zY29yZV9iYXRjaChiKSBvciAwIH0KICAgIGxldCB0b3RhbCA9IGJvb2tfZmluYWxpemVfdG90YWwoc2NvcmVzKSBvciAwCiAgICBhc3NlcnQoc2NvcmVzID09IFs2MCwgOTAsIDIxMF0gJiYgdG90YWwgPT0gMzYwLCBgb3JkZXJlZCBzdGFnZSB0b3RhbHMgYW5kIGNoZWNrcG9pbnRlZCBmaW5hbGl6ZWApCiAgICBwcmludChgc3RhZ2Vfc2NvcmVzPXtzY29yZXN9IHN0YWdlX3RvdGFsPXt0b3RhbH1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@stage</span>(<span class="tok-str">`book_score`</span>)
 <span class="tok-dec">@span</span>
 <span class="tok-dec">@allow_mutation</span>(<span class="tok-str">`sum integer values inside stage worker`</span>)
 <span class="tok-kw">fn</span> book_score_batch(values: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span> {
@@ -248,24 +240,21 @@
 
 <span class="tok-kw">test</span> <span class="tok-str">`Distributed Stage with Bounded Fallback`</span> {
     <span class="tok-kw">let</span> batches <span class="tok-op">=</span> [[<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>], [<span class="tok-num">40</span>, <span class="tok-num">50</span>], [<span class="tok-num">60</span>, <span class="tok-num">70</span>, <span class="tok-num">80</span>]]
-    <span class="tok-kw">let</span> scores <span class="tok-op">=</span> <span class="tok-kw">for</span> b <span class="tok-kw">in</span> batches <span class="tok-kw">cap</span> <span class="tok-num">2</span> {
-        <span class="tok-kw">yield</span> book_score_batch(b) <span class="tok-kw">or</span> <span class="tok-num">0</span>
-    }
+    <span class="tok-kw">let</span> scores <span class="tok-op">=</span> <span class="tok-kw">for</span> b <span class="tok-kw">in</span> batches <span class="tok-kw">cap</span> <span class="tok-num">2</span> { <span class="tok-kw">yield</span> book_score_batch(b) <span class="tok-kw">or</span> <span class="tok-num">0</span> }
     <span class="tok-kw">let</span> total <span class="tok-op">=</span> book_finalize_total(scores) <span class="tok-kw">or</span> <span class="tok-num">0</span>
-    <span class="tok-bi">assert</span>(scores <span class="tok-op">==</span> [<span class="tok-num">60</span>, <span class="tok-num">90</span>, <span class="tok-num">210</span>], <span class="tok-str">`ordered per-batch stage totals`</span>)
-    <span class="tok-bi">assert</span>(total <span class="tok-op">==</span> <span class="tok-num">360</span>, <span class="tok-str">`checkpointed finalize stage sums all batches`</span>)
+    <span class="tok-bi">assert</span>(scores <span class="tok-op">==</span> [<span class="tok-num">60</span>, <span class="tok-num">90</span>, <span class="tok-num">210</span>] <span class="tok-op">&amp;&amp;</span> total <span class="tok-op">==</span> <span class="tok-num">360</span>, <span class="tok-str">`ordered stage totals and checkpointed finalize`</span>)
     <span class="tok-bi">print</span>(<span class="tok-str">`stage_scores=<span class="tok-interp">{scores}</span> stage_total=<span class="tok-interp">{total}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">stage_scores=[60, 90, 210] stage_total=360</code></pre></div>
-<p>Verified test: <code>Distributed Stage with Bounded Fallback</code> (<code>a522c9b1ecc2</code>).</p>
+<p>Verified test: <code>Distributed Stage with Bounded Fallback</code> (<code>d8ac95aa8b86</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/14-embedded-mcus.html"><span class="dir">← Previous</span><span class="title">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</span></a><a class="next" href="../language/16-native-algorithms.html"><span class="dir">Next →</span><span class="title">Chapter 16: Native std/sort and std/search Algorithms</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#distributed-primitives">Distributed Primitives</a></li><li class="lvl2"><a href="#common-errors">Common Errors</a></li><li class="lvl2"><a href="#step-by-step-two-stage-stage-checkpoint-and-span-pipeline">Step-by-Step: Two-Stage @stage, @checkpoint, and @span Pipeline</a></li><li class="lvl2"><a href="#exercise">Exercise</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#distributed-primitives">Distributed Primitives</a></li><li class="lvl2"><a href="#exercise">Exercise</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
