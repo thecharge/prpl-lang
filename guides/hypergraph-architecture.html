@@ -300,13 +300,33 @@
 <li>Programs that do not import <code>std/graph</code> link <strong>zero</strong> graph runtime code (<code>StdRuntimeFeatures::GRAPH</code>).</li>
 <li>See the complete runnable example in <code>examples/hypergraph_flow/</code>.</li>
 </ul>
+<h2 id="8-unified-multi-domain-analysis-prpl-graph-analyze">8. Unified Multi-Domain Analysis (<code>prpl graph analyze</code>)</h2>
+<p>PRPL turns the same hypergraph and <code>HyperVec</code> index into an extensible program analyzer.</p>
+<p>One shared <code>AnalysisContext</code> loads SQLite, Packed CSR, and SQ8 vectors once.</p>
+<p>Each registered <code>AnalysisStrategy</code> borrows that context without repeating traversals.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> graph analyze <span class="tok-op">--json</span>
+<span class="tok-kw">prpl</span> graph analyze <span class="tok-op">--domain</span> sast_cxast <span class="tok-op">--strict</span>
+<span class="tok-kw">prpl</span> graph analyze <span class="tok-op">--config</span> pkg.toml</code></pre></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Strategy ID</th><th>Domain</th><th>What It Checks</th></tr></thead><tbody><tr><td><code>sast_cxast</code></td><td>Security</td><td>Secret sinks, cross-crate env-to-sink paths, <code>unsafe</code> policy, and dynamic <code>STRIDE</code> test links</td></tr><tr><td><code>memory_leaks</code></td><td>Memory</td><td>Transitive non-rewinding loop leaks, allocation hotspots, and C11 memory sinks</td></tr><tr><td><code>perf_clones</code></td><td>Performance</td><td>High-complexity or high-fan-out functions and <code>HyperVec</code> Type-2/Type-3 clones</td></tr><tr><td><code>mutant_test_gaps</code></td><td>Quality</td><td>Production files with mutable sites and zero unit tests before mutation runs</td></tr><tr><td><code>spec_traceability</code></td><td>Specs</td><td>Requirement-to-code and test links across configured Markdown spec directories</td></tr></tbody></table></div>
+<h3 id="configure-without-openspec-or-hardcoded-rules">Configure Without OpenSpec or Hardcoded Rules</h3>
+<p>Add an optional <code>[analysis]</code> section to <code>pkg.toml</code> to tune thresholds, sinks, or spec directories:</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[analysis]
+spec_dirs = [&quot;specs&quot;, &quot;docs/requirements&quot;]
+disabled_strategies = []
+fail_on_severity = &quot;High&quot;
+critical_c11_sinks = [&quot;system&quot;, &quot;popen&quot;, &quot;dlopen&quot;]</code></pre></div>
+<ul>
+<li>Projects without spec folders emit zero false positives.</li>
+<li>Adding new <code>STRIDE</code> controls to <code>stride_controls.toml</code> works automatically after <code>prpl graph index</code>.</li>
+<li>Rust extensions implement <code>AnalysisStrategy</code> and register it with <code>AnalysisRegistry::with_builtins()</code>.</li>
+</ul>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/http-services.html"><span class="dir">← Previous</span><span class="title">Web · browser and HTTP server</span></a><a class="next" href="../guides/incremental-native-builds.html"><span class="dir">Next →</span><span class="title">Rebuild a native workspace</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-two-layers-durable-sqlite-fast-packed-csr">1. Two Layers: Durable SQLite + Fast Packed CSR</a></li><li class="lvl2"><a href="#2-how-incremental-indexing-red-green-cutoffs-work">2. How Incremental Indexing &amp; Red-Green Cutoffs Work</a></li><li class="lvl2"><a href="#3-five-state-evidence-lattice-proved-to-failed">3. Five-State Evidence Lattice (PROVED to FAILED)</a></li><li class="lvl2"><a href="#4-sq8-vector-interning-clone-detection">4. SQ8 Vector Interning &amp; Clone Detection</a></li><li class="lvl2"><a href="#5-incremental-mutation-testing-prpl-graph-mutate">5. Incremental Mutation Testing (prpl graph mutate)</a></li><li class="lvl2"><a href="#6-proof-carrying-optimization-pcoledger">6. Proof-Carrying Optimization (PcoLedger)</a></li><li class="lvl2"><a href="#7-using-std-graph-inside-prpl-programs">7. Using std/graph Inside PRPL Programs</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-two-layers-durable-sqlite-fast-packed-csr">1. Two Layers: Durable SQLite + Fast Packed CSR</a></li><li class="lvl2"><a href="#2-how-incremental-indexing-red-green-cutoffs-work">2. How Incremental Indexing &amp; Red-Green Cutoffs Work</a></li><li class="lvl2"><a href="#3-five-state-evidence-lattice-proved-to-failed">3. Five-State Evidence Lattice (PROVED to FAILED)</a></li><li class="lvl2"><a href="#4-sq8-vector-interning-clone-detection">4. SQ8 Vector Interning &amp; Clone Detection</a></li><li class="lvl2"><a href="#5-incremental-mutation-testing-prpl-graph-mutate">5. Incremental Mutation Testing (prpl graph mutate)</a></li><li class="lvl2"><a href="#6-proof-carrying-optimization-pcoledger">6. Proof-Carrying Optimization (PcoLedger)</a></li><li class="lvl2"><a href="#7-using-std-graph-inside-prpl-programs">7. Using std/graph Inside PRPL Programs</a></li><li class="lvl2"><a href="#8-unified-multi-domain-analysis-prpl-graph-analyze">8. Unified Multi-Domain Analysis (prpl graph analyze)</a></li><li class="lvl3"><a href="#configure-without-openspec-or-hardcoded-rules">Configure Without OpenSpec or Hardcoded Rules</a></li></ul></aside>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
