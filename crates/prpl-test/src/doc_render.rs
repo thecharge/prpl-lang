@@ -196,6 +196,10 @@ fn syntax_example(entry: &DocEntry) -> Option<String> {
 
 fn render_stdlib_catalog_summary() -> (usize, String) {
     let names: Vec<&str> = prpl_vm::std_module_names().collect();
+    render_stdlib_catalog_summary_for(&names)
+}
+
+fn render_stdlib_catalog_summary_for(names: &[&str]) -> (usize, String) {
     let mut out = String::new();
     let groups: &[(&str, &[&str])] = &[
         (
@@ -271,17 +275,6 @@ fn render_book_index(heading: &str, pages: &[(String, String)]) -> String {
     out
 }
 
-#[test]
-fn unrelated_lessons_cannot_supply_a_missing_syntax_example() {
-    let entry = DocEntry {
-        target: "language/unrelated".to_owned(),
-        test_name: "unrelated".to_owned(),
-        prose: vec!["Print an integer.".to_owned()],
-        recipe: "print(1)".to_owned(),
-        stdout: "1".to_owned(),
-        fingerprint: "abcdefabcdef".to_owned(),
-    };
-    assert!(render("lesson.prpl", std::slice::from_ref(&entry), false, true).is_err());
-    let pages = render("lesson.prpl", &[entry], false, false).unwrap();
-    assert!(!pages.contains_key(&PathBuf::from("docs/internals/index.md")));
-}
+#[cfg(test)]
+#[path = "doc_render_tests.rs"]
+mod tests;

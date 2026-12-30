@@ -19,7 +19,11 @@ pub(crate) fn verified_quickstart() -> Result<String, Vec<Diagnostic>> {
 }
 
 fn locate_repo_root() -> PathBuf {
-    let mut dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    locate_repo_root_from(dir)
+}
+
+fn locate_repo_root_from(mut dir: PathBuf) -> PathBuf {
     for _ in 0..6 {
         if dir.join("crates").is_dir() && dir.join("Cargo.toml").is_file() {
             return dir;
@@ -111,9 +115,12 @@ pub(crate) fn compute_repo_footprint_markdown(std_mods: usize) -> String {
 /// Run the closed-loop agent verification commands against a fresh temporary PRPL
 /// project and render both `prpl-agent-authoring` and `prpl-agent-verify-loop` skills.
 pub(crate) fn verified_agent_loop() -> Result<(String, String), Vec<Diagnostic>> {
-    let cli = locate_prpl_cli();
+    verified_agent_loop_with_cli(&locate_prpl_cli())
+}
+
+fn verified_agent_loop_with_cli(cli: &Path) -> Result<(String, String), Vec<Diagnostic>> {
     let workspace = TempWorkspace::new("prpl-agent-loop")?;
-    run_cli(&cli, workspace.path(), &["init", "hello"])?;
+    run_cli(cli, workspace.path(), &["init", "hello"])?;
 
     let manifest_path = workspace.path().join("hello/pkg.toml");
     let manifest = fs::read_to_string(&manifest_path)
@@ -125,25 +132,25 @@ pub(crate) fn verified_agent_loop() -> Result<(String, String), Vec<Diagnostic>>
     fs::write(&verify_path, AGENT_LOOP_SOURCE)
         .map_err(|e| agent_failure("hello/verify.prpl", &e.to_string()))?;
 
-    let sig = run_cli(&cli, workspace.path(), &["sig", "hello"])?;
+    let sig = run_cli(cli, workspace.path(), &["sig", "hello"])?;
     let fmt = run_cli(
-        &cli,
+        cli,
         workspace.path(),
         &["fmt", "--check", "hello/verify.prpl"],
     )?;
     let check = run_cli(
-        &cli,
+        cli,
         workspace.path(),
         &["check", "--json", "hello/verify.prpl"],
     )?;
     let test = run_cli(
-        &cli,
+        cli,
         workspace.path(),
         &["test", "--vm", "--json", "hello/verify.prpl"],
     )?;
-    let prove = run_cli(&cli, workspace.path(), &["prove", "hello/verify.prpl"])?;
+    let prove = run_cli(cli, workspace.path(), &["prove", "hello/verify.prpl"])?;
     let sec = run_cli(
-        &cli,
+        cli,
         workspace.path(),
         &["sec", "--json", "hello/verify.prpl"],
     )?;
@@ -163,8 +170,12 @@ pub(crate) fn verified_agent_loop() -> Result<(String, String), Vec<Diagnostic>>
 }
 
 fn locate_prpl_cli() -> PathBuf {
+    locate_prpl_cli_with(std::env::current_exe().ok(), &locate_repo_root())
+}
+
+fn locate_prpl_cli_with(current_exe: Option<PathBuf>, root: &Path) -> PathBuf {
     let bin_name = format!("prpl{}", std::env::consts::EXE_SUFFIX);
-    if let Ok(exe) = std::env::current_exe() {
+    if let Some(exe) = current_exe {
         if exe.file_stem().and_then(|s| s.to_str()) == Some("prpl") {
             return exe;
         }
@@ -179,6 +190,12 @@ fn locate_prpl_cli() -> PathBuf {
             .filter(|path| path.is_file())
         {
             return parent_bin;
+        }
+    }
+    for profile in ["release", "debug"] {
+        let candidate = root.join("target").join(profile).join(&bin_name);
+        if candidate.is_file() {
+            return candidate;
         }
     }
     PathBuf::from(bin_name)
@@ -281,29 +298,5 @@ fn render(implementation: &str, main: &str, unit: &str) -> Result<String, Vec<Di
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn quickstart_requires_a_passing_test_and_reports_the_actual_program_output() {
-        let implementation = "fn value(): int { return 7 }";
-        let main = "print(value())";
-        assert!(render(implementation, main, "").is_err());
-        assert!(
-            render(
-                implementation,
-                main,
-                "test `value` { assert(false, `wrong`) }"
-            )
-            .is_err()
-        );
-        let page = render(
-            implementation,
-            main,
-            "test `value` { assert(value() == 7, `seven`) }",
-        )
-        .unwrap();
-        assert!(page.contains("```text\n7\n```"));
-        assert!(page.contains("PASS value"));
-    }
-}
+#[path = "starter_doc_tests.rs"]
+mod tests;

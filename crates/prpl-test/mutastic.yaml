@@ -1,0 +1,6 @@
+# Exclude byte-for-byte README LoC count test because cargo-mutastic instruments
+# Rust source files, changing live crates/**/*.rs line counts; verified in
+# gate-rust and gate-docs-site.
+exclude-tests:
+  - test: test_and_docgen::docgen_matches_repo_readme_byte_for_byte
+    reason: Compares live workspace crates/**/*.rs line counts against README.md, which changes under cargo-mutastic instrumentation; verified in gate-rust and gate-docs-site.
