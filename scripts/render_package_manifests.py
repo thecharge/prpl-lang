@@ -326,6 +326,9 @@ jobs:
       - name: Install Rust stable toolchain and target (zero third-party actions)
         shell: bash
         run: |
+          if [ "${{{{ runner.os }}}}" = "Linux" ] && ! command -v mold >/dev/null 2>&1; then
+            rm -f .cargo/config.toml
+          fi
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
           rustup target add ${{{{ matrix.target }}}}
@@ -345,7 +348,7 @@ jobs:
       - name: Run cross-target unit tests
         if: (inputs.run_tests == true || github.event_name == 'push') && matrix.os == 'ubuntu-latest'
         shell: bash
-        run: "cargo test --locked --config 'target.x86_64-unknown-linux-gnu.rustflags=[]' -p prpl-backend-c11 --lib cross::"
+        run: "cargo test --locked -p prpl-backend-c11 --lib cross::"
 
       - name: Build prpl-cli release binary
         shell: bash
@@ -356,7 +359,7 @@ jobs:
           else
             export RUSTFLAGS="${{REMAP_FLAGS}}"
           fi
-          cargo build --release --locked --config 'target.x86_64-unknown-linux-gnu.rustflags=[]' --target ${{{{ matrix.target }}}} -p prpl-cli
+          cargo build --release --locked --target ${{{{ matrix.target }}}} -p prpl-cli
 
       - name: Ad-hoc Mach-O code signing ($0 OSS tier)
         if: runner.os == 'macOS'
