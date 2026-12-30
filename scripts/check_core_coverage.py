@@ -1,9 +1,11 @@
 """Measure each core crate from fresh Cargo artifacts and Rust LLVM counters."""
 
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 from xml.etree import ElementTree
@@ -12,6 +14,20 @@ ROOT = Path(__file__).resolve().parents[1]
 with (ROOT / "tooling/standards/coverage.toml").open("rb") as policy_file:
     POLICY = tomllib.load(policy_file)
 CORE_CRATES = tuple(POLICY["crates"])
+CACHE_INPUT_FILES = (
+    "Cargo.toml",
+    "Cargo.lock",
+    "tooling/standards/coverage.toml",
+    "scripts/verify_core_coverage.sh",
+    "scripts/check_core_coverage.py",
+    "scripts/coverage_rustc.sh",
+    "scripts/run_conformance.py",
+    "tests/hooks/test_candidate_cli.py",
+    "tests/hooks/test_language_book.py",
+)
+CACHE_SKIP_DIRS = frozenset({"target", ".git", "__pycache__", "node_modules"})
+DEFAULT_CACHE_PATH = ROOT / "target/delivery/coverage-cache.json"
+DEFAULT_ARTIFACT_PATH = ROOT / "target/delivery/coverage-current.json"
 
 
 def discover_crates():
@@ -168,16 +184,115 @@ def verify_export(exported):
     enforce(rows)
 
 
-if __name__ == "__main__":
-    if sys.argv[1:] == ["--rustc-crates"]:
+def _hash_file(digest, path, rel):
+    if not path.is_file():
+        digest.update(b"missing\0" + rel.encode("utf-8") + b"\0")
+        return
+    data = path.read_bytes()
+    digest.update(f"file\0{rel}\0{len(data)}\0".encode("utf-8"))
+    digest.update(data)
+    digest.update(b"\0")
+
+
+def _hash_tree(digest, base):
+    rel_base = base.relative_to(ROOT).as_posix()
+    if not base.is_dir():
+        digest.update(b"missing-dir\0" + rel_base.encode("utf-8") + b"\0")
+        return
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = sorted(d for d in dirnames if d not in CACHE_SKIP_DIRS)
+        for name in sorted(filenames):
+            path = Path(dirpath) / name
+            if path.is_file():
+                _hash_file(digest, path, path.relative_to(ROOT).as_posix())
+
+
+def coverage_cache_digests():
+    rustc_version = subprocess.check_output(["rustc", "-vV"], text=True)
+    rustc_digest = hashlib.sha256(rustc_version.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256()
+    digest.update(b"rustc-vV\0" + rustc_version.encode("utf-8") + b"\0")
+    for rel in CACHE_INPUT_FILES:
+        _hash_file(digest, ROOT / rel, rel)
+    _hash_tree(digest, ROOT / "tests/language")
+    for crate in sorted(CRATES):
+        _hash_tree(digest, ROOT / "crates" / crate)
+    return digest.hexdigest(), rustc_digest
+
+
+def verify_cache(cache_path=DEFAULT_CACHE_PATH, artifact_path=DEFAULT_ARTIFACT_PATH):
+    if not cache_path.is_file() or not artifact_path.is_file():
+        return False
+    try:
+        cached = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(cached, dict):
+        return False
+    input_digest, rustc_digest = coverage_cache_digests()
+    if cached.get("input_digest") != input_digest or cached.get("rustc_version_digest") != rustc_digest:
+        return False
+    artifact_bytes = artifact_path.read_bytes()
+    if cached.get("artifact_sha256") != hashlib.sha256(artifact_bytes).hexdigest():
+        return False
+    try:
+        verify_export(json.loads(artifact_bytes))
+    except (ValueError, KeyError, TypeError, IndexError):
+        return False
+    print(f"Coverage cache hit ({input_digest[:12]}): verified {artifact_path.name}")
+    return True
+
+
+def write_cache(cache_path=DEFAULT_CACHE_PATH, artifact_path=DEFAULT_ARTIFACT_PATH):
+    artifact_bytes = artifact_path.read_bytes()
+    input_digest, rustc_digest = coverage_cache_digests()
+    payload = {
+        "input_digest": input_digest,
+        "artifact_sha256": hashlib.sha256(artifact_bytes).hexdigest(),
+        "rustc_version_digest": rustc_digest,
+    }
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".coverage-cache.", suffix=".tmp", dir=cache_path.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+        os.replace(tmp_path, cache_path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _cache_paths(args):
+    cache_path = Path(args[0]).resolve() if len(args) >= 1 else DEFAULT_CACHE_PATH
+    artifact_path = Path(args[1]).resolve() if len(args) >= 2 else DEFAULT_ARTIFACT_PATH
+    return cache_path, artifact_path
+
+
+def main(argv):
+    if argv == ["--rustc-crates"]:
         print(" ".join(crate.replace("-", "_") for crate in CRATES))
-        raise SystemExit(0)
-    directory = Path(sys.argv[1]).resolve()
-    if sys.argv[2:] == ["--cli"]:
+        return 0
+    if argv == ["--cache-key"]:
+        print(coverage_cache_digests()[0])
+        return 0
+    if argv[:1] == ["--verify-cache"]:
+        return 0 if verify_cache(*_cache_paths(argv[1:])) else 1
+    if argv[:1] == ["--write-cache"]:
+        write_cache(*_cache_paths(argv[1:]))
+        return 0
+    directory = Path(argv[0]).resolve()
+    if argv[1:] == ["--cli"]:
         print(instrumented_cli(directory / "log"))
-    elif sys.argv[2:] == ["--configure"]:
+    elif argv[1:] == ["--configure"]:
         print(configure(directory))
-    elif sys.argv[2:] == ["--verify-tests"]:
+    elif argv[1:] == ["--verify-tests"]:
         (directory / "execution.json").write_text(json.dumps(verify_tests(directory)))
     else:
         report(directory)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

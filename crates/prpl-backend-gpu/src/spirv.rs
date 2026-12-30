@@ -89,31 +89,22 @@ pub(crate) fn declare_ssbo_pair(b: &mut Builder, elem_ty: u32, stride: u32) -> (
     (var0, var1, ptr_elem)
 }
 
-fn emit_bounds_preamble(b: &mut Builder, c: &CommonIds, c0_u32: u32) -> Result<(u32, u32), String> {
-    let gid_x_ptr = b
-        .access_chain(c.ptr_in_u32, None, c.gid_var, [c0_u32])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_gid_access), e))?;
-    let gid_x = b
-        .load(c.u32_ty, None, gid_x_ptr, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_gid_load), e))?;
-    let n_ptr = b
-        .access_chain(c.ptr_pc_count, None, c.pc_var, [c0_u32])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_length_access), e))?;
-    let n_val = b
-        .load(c.u32_ty, None, n_ptr, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_length_load), e))?;
-    let in_bounds = b
-        .u_less_than(c.bool_ty, None, gid_x, n_val)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?;
+pub(crate) fn spv<T, E: std::fmt::Display>(res: Result<T, E>) -> T {
+    res.unwrap_or_else(|e| unreachable!(prpl_diag::cli_message!(spirv_error), e))
+}
+
+fn emit_bounds_preamble(b: &mut Builder, c: &CommonIds, c0_u32: u32) -> (u32, u32) {
+    let gid_x_ptr = spv(b.access_chain(c.ptr_in_u32, None, c.gid_var, [c0_u32]));
+    let gid_x = spv(b.load(c.u32_ty, None, gid_x_ptr, None, []));
+    let n_ptr = spv(b.access_chain(c.ptr_pc_count, None, c.pc_var, [c0_u32]));
+    let n_val = spv(b.load(c.u32_ty, None, n_ptr, None, []));
+    let in_bounds = spv(b.u_less_than(c.bool_ty, None, gid_x, n_val));
     let body_lbl = b.id();
     let merge_lbl = b.id();
-    b.selection_merge(merge_lbl, SelectionControl::NONE)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_selection_merge), e))?;
-    b.branch_conditional(in_bounds, body_lbl, merge_lbl, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_branch_conditional), e))?;
-    b.begin_block(Some(body_lbl))
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_body_block), e))?;
-    Ok((gid_x, merge_lbl))
+    spv(b.selection_merge(merge_lbl, SelectionControl::NONE));
+    spv(b.branch_conditional(in_bounds, body_lbl, merge_lbl, []));
+    spv(b.begin_block(Some(body_lbl)));
+    (gid_x, merge_lbl)
 }
 
 fn finish_bounds_and_fn(
@@ -123,14 +114,10 @@ fn finish_bounds_and_fn(
     gid_var: u32,
     kernel: &GpuKernelSpec,
 ) -> Result<Vec<u32>, String> {
-    b.branch(merge_lbl)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_branch_merge), e))?;
-    b.begin_block(Some(merge_lbl))
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_merge_block), e))?;
-    b.ret()
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_return), e))?;
-    b.end_function()
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_end_function), e))?;
+    spv(b.branch(merge_lbl));
+    spv(b.begin_block(Some(merge_lbl)));
+    spv(b.ret());
+    spv(b.end_function());
 
     b.entry_point(ExecutionModel::GLCompute, func, &kernel.name, [gid_var]);
     b.execution_mode(func, ExecutionMode::LocalSize, [kernel.local_size_x, 1, 1]);
@@ -181,43 +168,23 @@ fn emit_checked_affine_op(
     consts: [u32; 4],
     val: u32,
     bias: i64,
-) -> Result<(u32, u32), String> {
+) -> (u32, u32) {
     let [i64_ty, pair_ty] = types;
     let [c_scale, c_bias, c63_u32, c_false] = consts;
-    let mul_pair = b
-        .s_mul_extended(pair_ty, None, val, c_scale)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_imul), e))?;
-    let scaled = b
-        .composite_extract(i64_ty, None, mul_pair, [0])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_imul), e))?;
-    let hi = b
-        .composite_extract(i64_ty, None, mul_pair, [1])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_imul), e))?;
-    let sign = b
-        .shift_right_arithmetic(i64_ty, None, scaled, c63_u32)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_imul), e))?;
-    let mul_ovf = b
-        .i_not_equal(c.bool_ty, None, hi, sign)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?;
-    let res = b
-        .i_add(i64_ty, None, scaled, c_bias)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_iadd), e))?;
+    let mul_pair = spv(b.s_mul_extended(pair_ty, None, val, c_scale));
+    let scaled = spv(b.composite_extract(i64_ty, None, mul_pair, [0]));
+    let hi = spv(b.composite_extract(i64_ty, None, mul_pair, [1]));
+    let sign = spv(b.shift_right_arithmetic(i64_ty, None, scaled, c63_u32));
+    let mul_ovf = spv(b.i_not_equal(c.bool_ty, None, hi, sign));
+    let res = spv(b.i_add(i64_ty, None, scaled, c_bias));
     let add_ovf = match bias.cmp(&0) {
-        std::cmp::Ordering::Greater => b
-            .s_less_than(c.bool_ty, None, res, scaled)
-            .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?,
-        std::cmp::Ordering::Less => b
-            .s_greater_than(c.bool_ty, None, res, scaled)
-            .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?,
+        std::cmp::Ordering::Greater => spv(b.s_less_than(c.bool_ty, None, res, scaled)),
+        std::cmp::Ordering::Less => spv(b.s_greater_than(c.bool_ty, None, res, scaled)),
         std::cmp::Ordering::Equal => c_false,
     };
-    let ovf = b
-        .logical_or(c.bool_ty, None, mul_ovf, add_ovf)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?;
-    let no_ovf = b
-        .logical_not(c.bool_ty, None, ovf)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?;
-    Ok((res, no_ovf))
+    let ovf = spv(b.logical_or(c.bool_ty, None, mul_ovf, add_ovf));
+    let no_ovf = spv(b.logical_not(c.bool_ty, None, ovf));
+    (res, no_ovf)
 }
 
 fn emit_conditional_store(
@@ -227,24 +194,15 @@ fn emit_conditional_store(
     ptr_elem: u32,
     indices: [u32; 2],
     val: u32,
-) -> Result<(), String> {
+) {
     let (store_lbl, after_lbl) = (b.id(), b.id());
-    b.selection_merge(after_lbl, SelectionControl::NONE)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_selection_merge), e))?;
-    b.branch_conditional(cond, store_lbl, after_lbl, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_branch_conditional), e))?;
-    b.begin_block(Some(store_lbl))
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_body_block), e))?;
-    let out_ptr = b
-        .access_chain(ptr_elem, None, out_buf, indices)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_output_access), e))?;
-    b.store(out_ptr, val, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_store), e))?;
-    b.branch(after_lbl)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_branch_merge), e))?;
-    b.begin_block(Some(after_lbl))
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_merge_block), e))?;
-    Ok(())
+    spv(b.selection_merge(after_lbl, SelectionControl::NONE));
+    spv(b.branch_conditional(cond, store_lbl, after_lbl, []));
+    spv(b.begin_block(Some(store_lbl)));
+    let out_ptr = spv(b.access_chain(ptr_elem, None, out_buf, indices));
+    spv(b.store(out_ptr, val, None, []));
+    spv(b.branch(after_lbl));
+    spv(b.begin_block(Some(after_lbl)));
 }
 
 fn emit_affine_i64_spirv(
@@ -263,19 +221,12 @@ fn emit_affine_i64_spirv(
     let c63_u32 = b.constant_bit32(c.u32_ty, 63);
     let c_false = b.constant_false(c.bool_ty);
 
-    let func = b
-        .begin_function(c.void, None, FunctionControl::NONE, c.fn_ty)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_function), e))?;
-    b.begin_block(None)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_block), e))?;
+    let func = spv(b.begin_function(c.void, None, FunctionControl::NONE, c.fn_ty));
+    spv(b.begin_block(None));
 
-    let (gid_x, merge_lbl) = emit_bounds_preamble(&mut b, c, c0_u32)?;
-    let in_ptr = b
-        .access_chain(ptr_elem, None, in_buf, [c0_u32, gid_x])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_input_access), e))?;
-    let val = b
-        .load(i64_ty, None, in_ptr, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_input_load), e))?;
+    let (gid_x, merge_lbl) = emit_bounds_preamble(&mut b, c, c0_u32);
+    let in_ptr = spv(b.access_chain(ptr_elem, None, in_buf, [c0_u32, gid_x]));
+    let val = spv(b.load(i64_ty, None, in_ptr, None, []));
     let (res, no_ovf) = emit_checked_affine_op(
         &mut b,
         c,
@@ -283,8 +234,8 @@ fn emit_affine_i64_spirv(
         [c_scale, c_bias, c63_u32, c_false],
         val,
         bias,
-    )?;
-    emit_conditional_store(&mut b, no_ovf, out_buf, ptr_elem, [c0_u32, gid_x], res)?;
+    );
+    emit_conditional_store(&mut b, no_ovf, out_buf, ptr_elem, [c0_u32, gid_x], res);
 
     finish_bounds_and_fn(b, merge_lbl, func, c.gid_var, kernel)
 }
@@ -298,39 +249,19 @@ fn emit_saxpy_f32_spirv(
 ) -> Result<Vec<u32>, String> {
     let (x_buf, y_buf, ptr_elem) = declare_ssbo_pair(&mut b, c.f32_ty, 4);
 
-    let func = b
-        .begin_function(c.void, None, FunctionControl::NONE, c.fn_ty)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_function), e))?;
-    b.begin_block(None)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_block), e))?;
+    let func = spv(b.begin_function(c.void, None, FunctionControl::NONE, c.fn_ty));
+    spv(b.begin_block(None));
 
-    let (gid_x, merge_lbl) = emit_bounds_preamble(&mut b, c, c0_u32)?;
-    let a_ptr = b
-        .access_chain(c.ptr_pc_scalar, None, c.pc_var, [c1_u32])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_factor_access), e))?;
-    let a_val = b
-        .load(c.f32_ty, None, a_ptr, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_factor_load), e))?;
-    let x_ptr = b
-        .access_chain(ptr_elem, None, x_buf, [c0_u32, gid_x])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_x_access), e))?;
-    let x_val = b
-        .load(c.f32_ty, None, x_ptr, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_x_load), e))?;
-    let y_ptr = b
-        .access_chain(ptr_elem, None, y_buf, [c0_u32, gid_x])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_access), e))?;
-    let y_val = b
-        .load(c.f32_ty, None, y_ptr, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_load), e))?;
-    let prod = b
-        .f_mul(c.f32_ty, None, a_val, x_val)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_fmul), e))?;
-    let res = b
-        .f_add(c.f32_ty, None, prod, y_val)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_fadd), e))?;
-    b.store(y_ptr, res, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_store), e))?;
+    let (gid_x, merge_lbl) = emit_bounds_preamble(&mut b, c, c0_u32);
+    let a_ptr = spv(b.access_chain(c.ptr_pc_scalar, None, c.pc_var, [c1_u32]));
+    let a_val = spv(b.load(c.f32_ty, None, a_ptr, None, []));
+    let x_ptr = spv(b.access_chain(ptr_elem, None, x_buf, [c0_u32, gid_x]));
+    let x_val = spv(b.load(c.f32_ty, None, x_ptr, None, []));
+    let y_ptr = spv(b.access_chain(ptr_elem, None, y_buf, [c0_u32, gid_x]));
+    let y_val = spv(b.load(c.f32_ty, None, y_ptr, None, []));
+    let prod = spv(b.f_mul(c.f32_ty, None, a_val, x_val));
+    let res = spv(b.f_add(c.f32_ty, None, prod, y_val));
+    spv(b.store(y_ptr, res, None, []));
 
     finish_bounds_and_fn(b, merge_lbl, func, c.gid_var, kernel)
 }
@@ -344,33 +275,20 @@ fn emit_bin_f32_spirv(
 ) -> Result<Vec<u32>, String> {
     let (x_buf, y_buf, ptr_elem) = declare_ssbo_pair(&mut b, c.f32_ty, 4);
 
-    let func = b
-        .begin_function(c.void, None, FunctionControl::NONE, c.fn_ty)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_function), e))?;
-    b.begin_block(None)
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_block), e))?;
+    let func = spv(b.begin_function(c.void, None, FunctionControl::NONE, c.fn_ty));
+    spv(b.begin_block(None));
 
-    let (gid_x, merge_lbl) = emit_bounds_preamble(&mut b, c, c0_u32)?;
-    let x_ptr = b
-        .access_chain(ptr_elem, None, x_buf, [c0_u32, gid_x])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_x_access), e))?;
-    let x_val = b
-        .load(c.f32_ty, None, x_ptr, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_x_load), e))?;
-    let y_ptr = b
-        .access_chain(ptr_elem, None, y_buf, [c0_u32, gid_x])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_access), e))?;
-    let y_val = b
-        .load(c.f32_ty, None, y_ptr, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_load), e))?;
-    let res = match op {
+    let (gid_x, merge_lbl) = emit_bounds_preamble(&mut b, c, c0_u32);
+    let x_ptr = spv(b.access_chain(ptr_elem, None, x_buf, [c0_u32, gid_x]));
+    let x_val = spv(b.load(c.f32_ty, None, x_ptr, None, []));
+    let y_ptr = spv(b.access_chain(ptr_elem, None, y_buf, [c0_u32, gid_x]));
+    let y_val = spv(b.load(c.f32_ty, None, y_ptr, None, []));
+    let res = spv(match op {
         GpuBinOp::Add => b.f_add(c.f32_ty, None, y_val, x_val),
         GpuBinOp::Sub => b.f_sub(c.f32_ty, None, y_val, x_val),
         GpuBinOp::Mul => b.f_mul(c.f32_ty, None, y_val, x_val),
-    }
-    .map_err(|e| format!(prpl_diag::error_text!(spirv_fbinop), e))?;
-    b.store(y_ptr, res, None, [])
-        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_store), e))?;
+    });
+    spv(b.store(y_ptr, res, None, []));
 
     finish_bounds_and_fn(b, merge_lbl, func, c.gid_var, kernel)
 }

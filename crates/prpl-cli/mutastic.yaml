@@ -1,0 +1,97 @@
+# Exclude heavy end-to-end language, stdlib, runtime, server, security, and docs
+# integration harnesses that kill zero prpl-cli mutants (and are verified in
+# gate-rust, gate-security, gate-docs-site, and gate-conformance-examples).
+# Keep fast bin unit tests and focused CLI tests.
+exclude-tests:
+  - test: alpha87_e2e_guarantees
+    reason: Language/backend E2E harness; verified in gate-rust.
+  - test: alpha88_wide_literals_and_shifts
+    reason: Multi-backend language E2E harness; verified in gate-rust.
+  - test: builtin_reference
+    reason: Builtin docs/conformance E2E harness; verified in gate-docs-site and gate-conformance-examples.
+  - test: checker_parity_e2e
+    reason: Checker parity E2E harness kills 0 prpl-cli mutants; verified in gate-rust.
+  - test: cli_options
+    reason: 4.5s all-options E2E harness (50+ subprocesses incl. zig/WASM/OCI) dominates mutation runtime (4m+ for 2 unique kills); covered by mutation_kill_cli and gate-rust.
+  - test: cli_p1_e2e
+    reason: Heavy multi-backend Phase P1 E2E harness; verified in gate-rust.
+  - test: cli_p4_dev_e2e
+    reason: Heavy REPL/LSP/dev E2E harness; verified in gate-rust.
+  - test: cli_p7_checkpoint_resume
+    reason: C11 PRCK checkpoint E2E harness; verified in gate-rust.
+  - test: decimal_native_math_e2e
+    reason: Multi-backend decimal math E2E harness; verified in gate-rust.
+  - test: delivery_e2e
+    reason: Heavy 12-test delivery E2E harness (3.5s, 2 kills); verified in gate-rust.
+  - test: doc_gen_e2e
+    reason: Normative doc generation E2E harness; verified in gate-docs-site.
+  - test: embedded_boards
+    reason: Embedded MCU/zig cross-compile E2E harness; verified in gate-rust.
+  - test: generated_c11
+    reason: C11 codegen E2E harness; verified in gate-rust.
+  - test: generated_parity
+    reason: Multi-backend parity E2E harness; verified in gate-rust.
+  - test: graph_cli_e2e::graph_gates_pass_and_fail_plain_and_json
+    reason: Redundant with mutation_kill_cli::graph_cli_gates_evidence_and_snapshot_json (which also checks JSON evidence); verified in gate-rust.
+  - test: graph_cli_e2e::graph_index_and_status_plain_and_json
+    reason: Slow multi-subprocess E2E test (50 covered, 3 kills); index/status covered by other graph_cli_e2e tests and gate-rust.
+  - test: graph_cli_e2e::graph_supply_chain_and_triage_plain_and_json
+    reason: Slow 0.43s multi-subprocess E2E test (43 covered, 4 kills); verified in gate-rust.
+  - test: http_fetch_e2e
+    reason: Live HTTP fetch E2E harness; verified in gate-rust.
+  - test: hypergraph_incremental_e2e
+    reason: Heavy 30s incremental build/native E2E harness (2 kills); verified in gate-rust.
+  - test: integer_ranges
+    reason: Language integer range E2E harness; verified in gate-rust.
+  - test: llvm_spill_flag
+    reason: LLVM backend flag E2E harness; verified in gate-rust.
+  - test: module_bindings
+    reason: Language module bindings E2E harness; verified in gate-rust.
+  - test: opencode_server_e2e
+    reason: OpenCode HTTP server E2E harness; verified in gate-rust.
+  - test: prpl_smith_differential
+    reason: Differential fuzzer E2E harness; verified in gate-rust.
+  - test: prpl_test_hypergraph_cache
+    reason: Redundant with fast mutation_kill_cli cache tests (including zig cc native C11 compile); verified in gate-rust.
+  - test: runtime_environment
+    reason: Runtime environment E2E harness; verified in gate-rust.
+  - test: runtime_parity
+    reason: Multi-backend runtime parity E2E harness; verified in gate-rust.
+  - test: shared_abi_e2e
+    reason: Shared ABI E2E harness kills 0 prpl-cli mutants; verified in gate-rust.
+  - test: std_bpe_e2e
+    reason: Stdlib BPE E2E harness; verified in gate-rust.
+  - test: std_bytes_buf_e2e
+    reason: Stdlib bytes/buf E2E harness; verified in gate-rust.
+  - test: std_collections_e2e
+    reason: Stdlib collections E2E harness; verified in gate-rust.
+  - test: std_crypto_e2e
+    reason: Stdlib crypto E2E harness; verified in gate-rust.
+  - test: std_db_e2e
+    reason: Stdlib DB E2E harness; verified in gate-rust.
+  - test: std_decimal_iso_e2e
+    reason: Stdlib decimal ISO E2E harness; verified in gate-rust.
+  - test: std_encoding_e2e
+    reason: Stdlib encoding E2E harness; verified in gate-rust.
+  - test: std_regex_e2e
+    reason: Stdlib regex E2E harness; verified in gate-rust.
+  - test: std_time_e2e
+    reason: Stdlib time E2E harness; verified in gate-rust.
+  - test: streaming_writers_and_spreads_e2e
+    reason: Language streaming writers E2E harness; verified in gate-rust.
+  - test: ternary_and_pow_e2e
+    reason: Language ternary/pow E2E harness; verified in gate-rust.
+  - test: text_format_e2e
+    reason: Language text formatting E2E harness; verified in gate-rust.
+  - test: types_and_conversions_e2e
+    reason: Language types/conversions E2E harness; verified in gate-rust.
+  - test: vertical_slice_e2e
+    reason: Heavy vertical-slice and README LoC drift E2E harness; verified in gate-rust and gate-docs-site.
+  - test: wave_a_security_regressions
+    reason: Security E2E harness; verified in gate-security.
+  - test: wave_c_otel
+    reason: OTLP telemetry E2E harness; verified in gate-rust.
+  - test: wave_c_stage_and_checkpoint
+    reason: Stage/checkpoint E2E harness; verified in gate-rust.
+  - test: web_multi_session_isolation_e2e
+    reason: Multi-session HTTP server E2E harness; verified in gate-rust.

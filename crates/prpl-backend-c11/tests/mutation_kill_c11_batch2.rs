@@ -285,4 +285,306 @@ fn ret_void(a: int) { print(a) }
         6
     );
     assert_eq!(c_src.matches("prpl_arena_rewind(_mark);").count(), 6);
+    assert_eq!(c_src.matches("    return _out;\n").count(), 4);
+    assert_eq!(c_src.matches("    int64_t _out = 0;\n").count(), 1);
+    assert!(c_src.contains(
+        "            }\n        }\n    }\n    prpl_arena_rewind(_mark);\n    return _out;\n"
+    ));
+}
+
+#[test]
+fn rt_archive_digest_and_atomic_build_paths() {
+    use prpl_backend_c11::rt_archive::{PRPL_RT_C_SRC, build_rt_archive_to, rt_archive_digest};
+    use sha2::{Digest, Sha256};
+
+    let mut hash = Sha256::new();
+    hash.update(b"prpl-clif-rt-v1");
+    hash.update([0]);
+    hash.update(std::env::consts::OS.as_bytes());
+    hash.update([0]);
+    hash.update(std::env::consts::ARCH.as_bytes());
+    hash.update([0]);
+    hash.update(PRPL_RT_C_SRC.as_bytes());
+    assert_eq!(rt_archive_digest(), format!("{:x}", hash.finalize()));
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let nested = dir.path().join("deep").join("sub").join("libprpl_rt.a");
+    build_rt_archive_to(&nested).expect("build_rt_archive_to nested");
+    assert!(nested.is_file());
+    assert!(std::fs::metadata(&nested).expect("meta").len() > 0);
+
+    let blocker = dir.path().join("not_a_dir");
+    std::fs::write(&blocker, b"file").expect("write blocker");
+    assert!(build_rt_archive_to(&blocker.join("libprpl_rt.a")).is_err());
+}
+
+fn emit_units_src(code: &str, name: &str) -> prpl_backend_c11::NativeUnits {
+    let parsed = parse(code, name);
+    assert!(parsed.diags.is_empty(), "{name}: {:?}", parsed.diags);
+    let checked = check_program(&parsed.program, name);
+    assert!(checked.diags.is_empty(), "{name}: {:?}", checked.diags);
+    let pir = lower_program(&parsed.program, &checked);
+    emit_native_units(&pir).expect("emit_native_units")
+}
+
+#[test]
+fn data_codec_inline_vs_separate_units() {
+    let data_src = "use `std/data`\nprint(data.format(42, `json`) or `err`)\n";
+    let single = emit_src(data_src, "data_inline.prpl");
+    assert!(single.contains("/* libyaml 0.2.5"));
+    assert!(single.contains("pv_std_data"));
+
+    let units = emit_units_src(data_src, "data_sep.prpl");
+    assert!(units.entry.contains("#define YAML_DECLARE_STATIC 1\n"));
+    assert!(units.entry.contains("typedef struct yaml_parser_s"));
+    assert!(units.entry.contains("pv_std_data"));
+    assert!(
+        !units.entry.contains("/* libyaml 0.2.5"),
+        "separate entry must not inline libyaml implementation"
+    );
+    let (_, libyaml_src) = units
+        .runtime
+        .iter()
+        .find(|(n, _)| n == "libyaml")
+        .expect("libyaml runtime unit");
+    assert!(libyaml_src.contains("#include <stdio.h>"));
+    assert!(libyaml_src.contains("/* libyaml 0.2.5"));
+}
+
+#[test]
+fn unicode_case_inline_vs_separate_units() {
+    let upper_src = "print(`abc`.upper())\n";
+    let upper_single = emit_src(upper_src, "upper_inline.prpl");
+    assert!(!upper_single.contains("pv_change_case(prpl_val_t t, bool u) { (void)u; return t; }"));
+    assert!(upper_single.contains(prpl_backend_c11::c_runtime::PRPL_VAL_RUNTIME_UNICODE_CASE));
+
+    let upper_units = emit_units_src(upper_src, "upper_sep.prpl");
+    assert!(
+        upper_units
+            .entry
+            .contains(prpl_backend_c11::c_runtime::PRPL_VAL_RUNTIME_UNICODE_CASE_DECL)
+    );
+    assert!(
+        !upper_units
+            .entry
+            .contains(prpl_backend_c11::c_runtime::PRPL_VAL_RUNTIME_UNICODE_CASE)
+    );
+    assert!(upper_units.runtime.iter().any(|(n, _)| n == "unicode_case"));
+
+    let plain_units = emit_units_src(
+        "fn id_txt(x: text): text { return x + `!` }\nprint(id_txt(`abc`))\n",
+        "plain_sep.prpl",
+    );
+    assert!(!plain_units.runtime.iter().any(|(n, _)| n == "unicode_case"));
+    assert!(
+        plain_units
+            .entry
+            .contains("pv_change_case(prpl_val_t t, bool u) { (void)u; return t; }")
+    );
+}
+
+#[test]
+fn sharded_units_exact_threshold_and_bridges() {
+    let mut below = String::from("let shared = 1\n");
+    for i in 0..11 {
+        let _ = writeln!(
+            below,
+            "fn b_{i}(x: text): text {{ return x + `!` + text(shared) }}"
+        );
+    }
+    below.push_str("print(b_0(`a`))\n");
+    let u_below = emit_units_src(&below, "below_12.prpl");
+    assert!(
+        !u_below
+            .functions
+            .iter()
+            .any(|(n, _)| n.starts_with("shard_"))
+    );
+    assert!(u_below.entry.contains("static prpl_val_t prpl_v_shared;"));
+
+    let mut exact = String::from(
+        "use `std/json`\nlet shared = 1\nfn ov(x: int): int { return x + shared }\nfn ov(x: text): text { return x + `!` }\n",
+    );
+    for i in 0..10 {
+        let _ = writeln!(
+            exact,
+            "fn s_{i}(x: text): text {{ return json.format(x) + text(shared) }}"
+        );
+    }
+    exact.push_str("print(s_0(`a`), ov(1), ov(`b`))\n");
+    let u_exact = emit_units_src(&exact, "exact_12.prpl");
+    let shards: Vec<&(String, String)> = u_exact
+        .functions
+        .iter()
+        .filter(|(n, _)| n.starts_with("shard_"))
+        .collect();
+    assert_eq!(shards.len(), 2, "12 fns must produce exactly 2 shards");
+    for marker in [
+        "\nprpl_val_t prpl_v_shared;\n",
+        "\nprpl_val_t prpl_fn_ov(prpl_vrec_t *_env",
+        "prpl_rt_",
+        "prpl_std_json__format(",
+    ] {
+        assert!(u_exact.entry.contains(marker), "entry missing {marker}");
+    }
+    assert!(!u_exact.entry.contains("static prpl_val_t prpl_v_shared;"));
+    for (name, body) in &shards {
+        for marker in [
+            "#include <stdio.h>",
+            "PRPL_PACK_ENUM_DEFINED",
+            "PRPL_SHARD_API_H",
+            "extern prpl_val_t prpl_v_shared;",
+            "extern prpl_val_t prpl_fn_ov(",
+            "prpl_rt_",
+            "#define ",
+        ] {
+            assert!(body.contains(marker), "{name} missing {marker}");
+        }
+    }
+}
+
+#[test]
+fn sharded_units_non_shardable_drain_and_lambdas() {
+    let mut drained =
+        String::from("fn gen0(): yield int { yield 1 }\nfn gen1(): yield int { yield 2 }\n");
+    for i in 0..10 {
+        let _ = writeln!(drained, "fn d_{i}(x: text): text {{ return x + `!` }}");
+    }
+    drained.push_str("print(d_0(`a`))\n");
+    let u_drained = emit_units_src(&drained, "drained_10.prpl");
+    assert!(
+        !u_drained
+            .functions
+            .iter()
+            .any(|(n, _)| n.starts_with("shard_")),
+        "10 shardable fns (< 12) must drain back into entry"
+    );
+    assert!(u_drained.entry.contains("prpl_fn_d_0"));
+
+    let mut with_lam = String::new();
+    for i in 0..12 {
+        let _ = writeln!(
+            with_lam,
+            "fn l_{i}(x: text): text {{\nlet f = (s: text) => s + `!`\nreturn f(x)\n}}"
+        );
+    }
+    with_lam.push_str("print(l_0(`a`))\n");
+    let u_lam = emit_units_src(&with_lam, "sharded_lam.prpl");
+    let lam_shards: Vec<&(String, String)> = u_lam
+        .functions
+        .iter()
+        .filter(|(n, _)| n.starts_with("shard_"))
+        .collect();
+    assert_eq!(lam_shards.len(), 2);
+    assert!(lam_shards.iter().any(|(_, b)| b.contains("prpl_lam_")));
+}
+
+#[test]
+fn feature_detection_zones_data_and_suspending_io() {
+    let time_fmt = emit_src(
+        "use `std/time`\nprint(time.zoned(0, `UTC`))\n",
+        "feat_time.prpl",
+    );
+    assert!(time_fmt.contains("#define PRPL_ZONE_DATA 1"));
+    let json_fmt = emit_src("use `std/json`\nprint(json.format(1))\n", "feat_json.prpl");
+    assert!(!json_fmt.contains("#define PRPL_ZONE_DATA 1"));
+
+    let fn_as = emit_src(
+        "fn conv(x: int): text { return (x as text) or `` }\n",
+        "feat_as.prpl",
+    );
+    assert!(fn_as.contains("pv_csv_"));
+    let fn_pure = emit_src("fn add1(x: int): int { return x + 1 }\n", "feat_pure.prpl");
+    assert!(!fn_pure.contains("pv_csv_"));
+
+    let fn_sleep = emit_src("fn wait() { sleep(1) }\n", "feat_sleep.prpl");
+    assert!(fn_sleep.contains("#define PRPL_MODULE_HAS_ASYNC 1"));
+
+    let http_get = emit_src(
+        "use `std/http`\nlet _ = http.get(`http://localhost`)\n",
+        "feat_http.prpl",
+    );
+    assert!(http_get.contains("#define PRPL_MODULE_HAS_ASYNC 1"));
+
+    let db_open = emit_src(
+        "use `std/db`\nlet _ = db.query(`:memory:`, `SELECT 1`)\n",
+        "feat_db.prpl",
+    );
+    assert!(db_open.contains("#define PRPL_MODULE_HAS_ASYNC 1"));
+
+    let non_http_get = emit_src(
+        "use `std/board`\nlet mut b: Board<int> = board.open()\nprint(board.get(b, `k`) or 0)\n",
+        "feat_board_get.prpl",
+    );
+    assert!(!non_http_get.contains("#define PRPL_MODULE_HAS_ASYNC 1"));
+}
+
+#[test]
+fn word_mask_checks_all_orientations_and_negative_controls() {
+    let shl_right = emit_src(
+        "let a: u256 = 8\nlet s: u256 = 3\nlet o: u256 = 1\nprint((a & (o << s)) != 0)\n",
+        "w_shl_r.prpl",
+    );
+    assert!(shl_right.contains("pv_bool(pv_word_and_shl_nonzero("));
+
+    let shl_left = emit_src(
+        "let a: u256 = 8\nlet s: u256 = 3\nlet o: u256 = 1\nprint(((o << s) & a) == 0)\n",
+        "w_shl_l.prpl",
+    );
+    assert!(shl_left.contains("pv_bool(!pv_word_and_shl_nonzero("));
+
+    let zero_left = emit_src(
+        "let a: u256 = 7\nlet b: u256 = 3\nprint(0 != (a & b))\n",
+        "w_z_l.prpl",
+    );
+    assert!(zero_left.contains("pv_bool(pv_word_and_nonzero("));
+
+    let nonzero_rhs = emit_src(
+        "let a: u256 = 7\nlet b: u256 = 3\nprint((a & b) != 1)\n",
+        "w_nz_r.prpl",
+    );
+    assert!(!nonzero_rhs.contains("pv_bool(pv_word_and_nonzero("));
+
+    let test_bit = emit_src(
+        "let a: u256 = 8\nlet s: u256 = 3\nprint(((a >> s) & 1) != 0)\n",
+        "w_tbit.prpl",
+    );
+    assert!(test_bit.contains("pv_bool(pv_word_test_bit("));
+
+    let not_one_bit = emit_src(
+        "let a: u256 = 8\nlet s: u256 = 3\nprint(((a >> s) & 2) != 0)\n",
+        "w_not1.prpl",
+    );
+    assert!(!not_one_bit.contains("pv_bool(pv_word_test_bit("));
+    assert!(not_one_bit.contains("pv_bool(pv_word_and_nonzero("));
+}
+
+#[test]
+fn record_guard_and_yield_loop_rewind_distinguish_scratch() {
+    let guard_c = emit_src(
+        "type Item = { req: int, opt?: text }\nfn check_item(v: any): bool { return v is Item }\nprint(check_item(1))\n",
+        "rec_guard.prpl",
+    );
+    assert!(guard_c.contains("pv_rec_get_field("));
+    assert!(guard_c.contains("\"req\").tag == PV_INT"));
+    assert!(!guard_c.contains("\"req\").tag == PV_NULL"));
+    assert!(guard_c.contains("\"opt\").tag == PV_NULL ||"));
+
+    let pure_yield = emit_src(
+        "let xs = for i in 0..4 { yield i * 2 }\nprint(len(xs))\n",
+        "yield_pure.prpl",
+    );
+    assert!(!pure_yield.contains("_lmark_"));
+
+    let scratch_call_yield = emit_src(
+        "fn fmt_i(n: int): int {\nlet s = text(n) + `!`\nreturn len(s)\n}\nlet xs = for i in 0..4 { yield fmt_i(i) }\nprint(len(xs))\n",
+        "yield_call.prpl",
+    );
+    assert!(scratch_call_yield.contains("_lmark_") || scratch_call_yield.contains("_lscope_"));
+
+    let nested_yield = emit_src(
+        "let xs = for i in 0..3 {\nlet mut s = 0\nfor j in 0..2 { s += j }\nyield s + i\n}\nprint(len(xs))\n",
+        "yield_nested.prpl",
+    );
+    assert!(nested_yield.contains("_lmark_") || nested_yield.contains("_lscope_"));
 }

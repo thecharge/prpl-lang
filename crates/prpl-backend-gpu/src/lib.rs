@@ -582,7 +582,7 @@ pub fn execute_reduce_sum_f32_software(
     input: &HostStagingBuffer<f32>,
     local_size_x: u32,
 ) -> Result<HostStagingBuffer<f32>, String> {
-    if local_size_x == 0 || !local_size_x.is_power_of_two() {
+    if !local_size_x.is_power_of_two() {
         return Err(prpl_diag::error_text!(invalid_kernel).to_owned());
     }
     let width = local_size_x as usize;

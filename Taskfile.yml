@@ -137,15 +137,17 @@ tasks:
     sources:
       - Cargo.toml
       - Cargo.lock
-      - crates/prpl-syntax
-      - crates/prpl-check
-      - crates/prpl-pir
-      - crates/prpl-vm
-      - crates/prpl-opt
-      - crates/prpl-query
-      - crates/prpl-expand
+      - crates
       - tooling/standards/coverage.toml
       - scripts/verify_core_coverage.sh
+      - scripts/check_core_coverage.py
+      - scripts/coverage_rustc.sh
+      - scripts/run_conformance.py
+      - tests/hooks/test_candidate_cli.py
+      - tests/hooks/test_language_book.py
+      - tests/language
+    generates:
+      - target/delivery/coverage-current.json
     cmds:
       - TMPDIR=/dev/shm bash scripts/verify_core_coverage.sh
 
@@ -205,9 +207,65 @@ tasks:
       - web/messages.js
       - web/app.js
       - web/stryker.config.mjs
+      - web/package.json
     cmds:
       - target/release/prpl graph mutate --jobs 8 --min-score 80 --prioritize
-      - npm --prefix web run mutate
+      - |
+        set -euo pipefail
+        python3 -B - <<'PY'
+        import hashlib, json, os, subprocess, tempfile
+        from pathlib import Path
+
+        cache = Path("target/delivery/web-mutate-cache.json")
+        node_ver = subprocess.check_output(["node", "-v"], text=True).strip()
+        h = hashlib.sha256()
+        h.update(b"node-v\0" + node_ver.encode("utf-8") + b"\0")
+        fixed = [
+            "web/wasm-bridge.js",
+            "web/messages.js",
+            "web/app.js",
+            "web/stryker.config.mjs",
+            "web/package.json",
+        ]
+        paths = [Path(p) for p in fixed] + sorted(Path("web").glob("test_*.mjs"))
+        for p in paths:
+            rel = p.as_posix()
+            if not p.is_file():
+                raise SystemExit(f"missing web mutation input: {rel}")
+            data = p.read_bytes()
+            h.update(f"file\0{rel}\0{len(data)}\0".encode("utf-8"))
+            h.update(data)
+            h.update(b"\0")
+        digest = h.hexdigest()
+
+        if os.environ.get("PRPL_NO_CACHE") != "1" and cache.is_file():
+            try:
+                cached = json.loads(cache.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                cached = None
+            if (
+                isinstance(cached, dict)
+                and cached.get("passed") is True
+                and cached.get("input_digest") == digest
+                and cached.get("node_version") == node_ver
+            ):
+                print(f"Web StrykerJS mutation cache hit ({digest[:12]}): skipping unchanged npm --prefix web run mutate")
+                raise SystemExit(0)
+
+        cache.unlink(missing_ok=True)
+        subprocess.run(["npm", "--prefix", "web", "run", "mutate"], check=True)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"input_digest": digest, "node_version": node_ver, "passed": True}
+        fd, tmp = tempfile.mkstemp(prefix=".web-mutate-cache.", suffix=".tmp", dir=cache.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle, indent=2, sort_keys=True)
+                handle.write("\n")
+            os.replace(tmp, cache)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        PY
 
   gate-docs-site:
     desc: E2E README, language/internals books, language book verifier, prose, and operator tables

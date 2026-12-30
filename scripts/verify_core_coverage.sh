@@ -4,6 +4,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 mkdir -p target/delivery
+if [[ "${PRPL_NO_CACHE:-0}" != "1" && -s target/delivery/coverage-cache.json && -s target/delivery/coverage-current.json ]]; then
+    if python3 -B scripts/check_core_coverage.py --verify-cache \
+        target/delivery/coverage-cache.json target/delivery/coverage-current.json; then
+        exit 0
+    fi
+fi
+rm -f target/delivery/coverage-cache.json
 # Reclaim any orphaned coverage tmpfs dirs left behind by SIGKILLed prior runs.
 rm -rf "${TMPDIR:-$ROOT/target/delivery}"/coverage.* 2>/dev/null || true
 profiles="$(mktemp -d "${TMPDIR:-$ROOT/target/delivery}/coverage.XXXXXXXX")"
@@ -67,3 +74,5 @@ unset RUSTC_WORKSPACE_WRAPPER
 test "$(python3 -B scripts/native_dependency.py verify)" = "$native"
 python3 -B scripts/check_core_coverage.py "$profiles"
 cp --remove-destination "$profiles/files.json" target/delivery/coverage-current.json
+python3 -B scripts/check_core_coverage.py --write-cache \
+    target/delivery/coverage-cache.json target/delivery/coverage-current.json
