@@ -171,16 +171,9 @@ jobs:
           PRPL_BIN="target/${RUST_TARGET}/release/prpl${BIN_EXT}"
           cp "$PRPL_BIN" "$STAGE/"
           if [ "$RUNNER_OS" = "Windows" ]; then
-            if [ -x /c/msys64/mingw64/bin/gcc.exe ]; then
-              export PATH="/c/msys64/mingw64/bin:/c/msys64/usr/bin:${PATH}"
-            elif [ -x /c/msys64/ucrt64/bin/gcc.exe ]; then
-              export PATH="/c/msys64/ucrt64/bin:/c/msys64/usr/bin:${PATH}"
-            fi
-            if ! printf 'int main(void){return 0;}\n' | gcc -x c - -o /tmp/cc_probe.exe 2>/dev/null; then
-              choco install -y --no-progress zig
-              export PATH="/c/ProgramData/chocolatey/bin:${PATH}"
-            fi
-            rm -f /tmp/cc_probe.exe
+            choco install -y --no-progress zig
+            export PATH="/c/ProgramData/chocolatey/bin:${PATH}"
+            zig version
           fi
           "$PRPL_BIN" build --level 3 examples/prpl_task/main.prpl -o "$STAGE/prpl-task${BIN_EXT}"
           "$PRPL_BIN" build --level 3 examples/prpl_jq/main.prpl -o "$STAGE/prpl-jq${BIN_EXT}"
@@ -223,7 +216,7 @@ jobs:
         shell: bash
         run: |
           python3 - Cargo.lock "prpl-${TAG}-${ASSET_TARGET}.sbom.cdx.json" "$TAG" <<'PY'
-          import json, pathlib, sys, tomllib
+          import json, pathlib, sys, tomllib, uuid
           lock_path, out_path, tag = sys.argv[1:4]
           version = tag.lstrip("v")
           lock = tomllib.loads(pathlib.Path(lock_path).read_text(encoding="utf-8"))
@@ -285,10 +278,13 @@ jobs:
               },
           ])
           sbom = {
+              "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
               "bomFormat": "CycloneDX",
               "specVersion": "1.5",
+              "serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, f'prpl:{tag}:{out_path}')}",
               "version": 1,
               "metadata": {
+                  "timestamp": "2026-01-01T00:00:00Z",
                   "authors": [{"name": "Radoslav Sandov"}],
                   "component": {
                       "type": "application",
