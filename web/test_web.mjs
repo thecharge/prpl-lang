@@ -742,3 +742,63 @@ test("web/pkg WASM artifact metadata and exports match the candidate build contr
   const probe = runPrplTool("test", "test `v` {\n    assert(1 == 1)\n}\n", { fileName: "v.prpl" });
   assert.equal(probe.compiler_version, rootVersion);
 });
+
+test("messages catalog exposes exact UI strings and formatters", () => {
+  assert.equal(messages.fuelExhausted, "F006: execution step/fuel limit exceeded (infinite loop trapped)\n");
+  assert.equal(messages.jitTrap(new Error("boom")), "F002/Trap: boom\n");
+  assert.equal(messages.jitError("bad"), "WASM-JIT error: bad\n");
+  assert.equal(messages.vmTrap("halt"), "WASM VM trap: halt\n");
+  assert.equal(messages.toolTrap("fmt", "oops"), "WASM tool trap (fmt): oops\n");
+  assert.equal(messages.unknownCommand("nope"), "Unknown command: nope\n");
+  assert.equal(messages.commandFailure("net"), "Command failed. Retry after checking the connection. net");
+  assert.equal(messages.projectOpened("a.prpl"), "Opened a.prpl. Press Run (Ctrl+Enter). JIT supports a subset of PRPL.");
+  assert.equal(messages.runEntry("a.prpl"), "Run a.prpl with the current project files and arguments (Ctrl+Enter)");
+  assert.equal(messages.formatStatus(true), "Already canonical.");
+  assert.equal(messages.formatStatus(false), "Formatted to canonical PRPL.");
+  assert.equal(messages.commandHeader("run", "a.prpl", "vm"), "$ prpl run a.prpl  [vm]");
+  assert.equal(messages.nativeExit(0), "native Docker | exit 0");
+  assert.equal(messages.vmStats({ steps: 3, peak_bytes: 64, elapsedMs: 2, exit_code: 0 }), "3 steps | 64 B peak | 2 ms | exit 0");
+  assert.equal(messages.jitStats({ wasmSize: 120, compileMs: 1, elapsedMs: 2, exit_code: 0 }), "120 bytes .wasm | compile 1 ms | exec 2 ms | exit 0");
+  assert.equal(messages.nativeRunStats(5, 0), "native Docker | 5 ms | exit 0");
+  assert.equal(messages.nativeRequestFailed("/run", 500), "Native API /run failed with HTTP 500");
+  assert.equal(messages.unknownWorkerRequest("x"), "Unknown worker request kind: x");
+  assert.equal(messages.statusLevel(2), "Level 2");
+  assert.equal(messages.shareCopied(42), "Copied shareable URL (42 chars) to clipboard.");
+  assert.equal(messages.shareUpdated("#abc"), "Updated address bar hash: #abc");
+  assert.equal(messages.closeFile("a.prpl"), "Close a.prpl");
+  assert.equal(messages.loadedProject("demo"), "$ loaded project: demo");
+  assert.equal(messages.unsavedEditsConfirm("demo"), "Discard unsaved edits in demo and switch projects?");
+  for (const [key, expected] of [
+    ["noOutput", "(no output)"],
+    ["lessonFilesUnavailable", "Could not load the lesson files."],
+    ["jitUnsupported", "This program uses features outside the WASM-JIT subset. Select Tier-0 VM and press Run."],
+    ["run", "Run"],
+    ["runVm", "Run with Tier-0 VM"],
+    ["runProject", "Run project"],
+    ["runFile", "Run (Ctrl+Enter)"],
+    ["running", "Running…"],
+    ["noFixes", "(no fixes needed)"],
+    ["noWat", "No WAT generated (check compilation error in Output)."],
+    ["noSpans", "No OpenTelemetry spans captured for this run."],
+    ["noProblems", "No problems in this file."],
+    ["tryInEditor", "Try in Editor"],
+    ["scrollTable", "Scrollable table"],
+    ["nativeRuntime", "Native prpl (Docker)"],
+    ["nativeReady", "Native prpl Ready"],
+    ["wasmReady", "Rust WASM Ready"],
+    ["jitActive", "WASM-JIT Active"],
+    ["lspReady", "LSP Ready"],
+    ["wasmError", "WASM Error"],
+    ["statusEngineVm", "Engine: Tier-0 WASM VM"],
+    ["statusEngineJit", "Engine: wasm-lite JIT"],
+    ["statusEngineNative", "Engine: Native prpl (Docker)"],
+    ["backToLesson", "← Back to lesson"],
+    ["executionStopped", "Execution stopped by user."],
+    ["newFilePrompt", "New virtual file name (e.g. demo.prpl or data.csv):"],
+    ["initFailed", "Initialization failed"],
+    ["unsavedEditsWarning", "You have unsaved PRPL edits in this session."],
+    ["emptyMutationPopulation", "No mutants generated (empty mutation population is not a passing score).\n"],
+  ]) {
+    assert.equal(messages[key], expected, `messages.${key}`);
+  }
+});
