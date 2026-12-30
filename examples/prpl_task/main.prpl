@@ -193,7 +193,7 @@ test `shell word tokenizer parses quotes, escapes, redirects, comments, and dyna
     assert(sq[0][0].val == `sh` && sq[0][1].val == `script with space.sh` && !sq[0][1].dynamic, `single-quoted token exact`)
 
     let dq = split_shell_commands(parse_shell_tokens(`FOO=1 env bash "script with space.sh" >> output.txt`))
-    assert(dq.len == 1 && find_cmd_head_rec(dq[0], 0) == 2, `skips env assignment and env wrapper`)
+    assert(dq.len == 1 && find_cmd_head(dq[0]) == 2, `skips env assignment and env wrapper`)
     assert(dq[0][2].val == `bash` && dq[0][3].val == `script with space.sh`, `double-quoted token exact`)
 
     let esc = split_shell_commands(parse_shell_tokens(`sh script\\ with\\ space.sh >output.txt`))
@@ -209,7 +209,7 @@ test `shell word tokenizer parses quotes, escapes, redirects, comments, and dyna
     assert(bt[0][1].dynamic, `backtick command substitution marked dynamic`)
 
     let commented = split_shell_commands(parse_shell_tokens(`# sh ignored.sh\nif true; then sh inner.sh; fi`))
-    assert(commented.len == 3 && commented[1][0].val == `then` && find_cmd_head_rec(commented[1], 0) == 1, `skips comments and control prefixes`)
+    assert(commented.len == 3 && commented[1][0].val == `then` && find_cmd_head(commented[1]) == 1, `skips comments and control prefixes`)
 }
 
 @integration
@@ -307,6 +307,18 @@ test `dynamic script dispatch fails closed and missing or tampered receipts reje
     let _ = os.run(`rm`, [`-f`, rpath, `.task/checksum/{checksum_file_name(tname)}`])
     let _ = os.run(`rmdir`, [`.task/receipts`, `.task/checksum`, `.task`])
     let _ = os.run(`rm`, [`-rf`, tmp])
+}
+
+test `long multi-command shell script tokenizes and splits without call depth overflow` {
+    let segs = for i in 0..80 {
+        yield `echo arg_{i} > /dev/null && printf item_{i}`
+    }
+    let long_cmd = text.join(segs, ` ; `)
+    assert(long_cmd.len > 2000, `command exceeds 2000 characters`)
+    let toks = parse_shell_tokens(long_cmd)
+    assert(toks.len > 400, `tokenizes hundreds of tokens without recursion overflow`)
+    let cmds = split_shell_commands(toks)
+    assert(cmds.len == 160, `splits all 160 chained commands iteratively`)
 }
 
 export fn main(args: text[]) {

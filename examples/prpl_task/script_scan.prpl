@@ -134,16 +134,10 @@ fn lex_step(st: record, ch: text): record {
     return lex_step_normal(st, ch)
 }
 
-fn lex_chars_rec(chars: text[], idx: int, st: record): record {
-    if idx >= chars.len {
-        return lex_flush(st)
-    }
-    return lex_chars_rec(chars, idx + 1, lex_step(st, chars[idx]))
-}
-
+@allow_mutation(`iterate lexer state without per-character call-stack recursion`)
 fn parse_shell_tokens(input: text): ShellToken[] {
     let empty_toks: ShellToken[] = []
-    let init_st: record = {
+    let mut st: record = {
         mode: 0,
         escaped: false,
         cur: ``,
@@ -151,54 +145,43 @@ fn parse_shell_tokens(input: text): ShellToken[] {
         cur_dyn: false,
         tokens: empty_toks,
     }
-    let done = lex_chars_rec(input.chars, 0, init_st)
+    for ch in input.chars {
+        st = lex_step(st, ch)
+    }
+    let done = lex_flush(st)
     return done.tokens
 }
 
-fn strip_redir_rec(tokens: ShellToken[], idx: int, skip_next: bool, acc: ShellToken[]): ShellToken[] {
-    if idx >= tokens.len {
-        return acc
-    }
-    let tok = tokens[idx]
-    if is_shell_redir_op(tok) {
-        return strip_redir_rec(tokens, idx + 1, true, acc)
-    }
-    if skip_next {
-        return strip_redir_rec(tokens, idx + 1, false, acc)
-    }
-    let next_acc = tok.is_op? acc: [...acc, tok]
-    return strip_redir_rec(tokens, idx + 1, false, next_acc)
-}
-
 fn strip_redirect_tokens(tokens: ShellToken[]): ShellToken[] {
-    let empty: ShellToken[] = []
-    return strip_redir_rec(tokens, 0, false, empty)
+    return for i in 0..tokens.len {
+        let tok = tokens[i]
+        let prev_redir = i > 0 && is_shell_redir_op(tokens[i - 1])
+        if !tok.is_op && !is_shell_redir_op(tok) && !prev_redir {
+            yield tok
+        }
+    }
 }
 
-fn append_cmd_if_nonempty(cmds: any[], cur: ShellToken[]): any[] {
-    if cur.len == 0 {
-        return cmds
+fn slice_cmd_tokens(tokens: ShellToken[], start: int, end_idx: int): ShellToken[] {
+    return for i in start..end_idx {
+        yield tokens[i]
     }
-    let words = strip_redirect_tokens(cur)
-    return words.len > 0?[...cmds, words]: cmds
-}
-
-fn split_cmds_rec(tokens: ShellToken[], idx: int, cur: ShellToken[], cmds: any[]): any[] {
-    if idx >= tokens.len {
-        return append_cmd_if_nonempty(cmds, cur)
-    }
-    let tok = tokens[idx]
-    if is_shell_cmd_sep(tok) {
-        let empty: ShellToken[] = []
-        return split_cmds_rec(tokens, idx + 1, empty, append_cmd_if_nonempty(cmds, cur))
-    }
-    return split_cmds_rec(tokens, idx + 1, [...cur, tok], cmds)
 }
 
 fn split_shell_commands(tokens: ShellToken[]): any[] {
-    let empty_cur: ShellToken[] = []
-    let empty_cmds: any[] = []
-    return split_cmds_rec(tokens, 0, empty_cur, empty_cmds)
+    let seps = for i in 0..tokens.len {
+        if is_shell_cmd_sep(tokens[i]) {
+            yield i
+        }
+    }
+    let bounds = [-1, ...seps, tokens.len]
+    return for k in 0..(bounds.len - 1) {
+        let raw = slice_cmd_tokens(tokens, bounds[k] + 1, bounds[k + 1])
+        let words = strip_redirect_tokens(raw)
+        if words.len > 0 {
+            yield words
+        }
+    }
 }
 
 fn text_in_list(val: text, items: text[]): bool {
@@ -286,15 +269,14 @@ fn is_shell_shebang(content: text): bool {
     return text.contains(head, `/sh`) || text.contains(head, `bash`) || text.contains(head, `dash`) || text.contains(head, `zsh`) || text.contains(head, `ksh`) || text.contains(head, `ash`) || text.ends_with(head, ` sh`)
 }
 
-fn find_cmd_head_rec(words: ShellToken[], idx: int): int {
-    if idx >= words.len {
-        return idx
+fn find_cmd_head(words: ShellToken[]): int {
+    for i in 0..words.len {
+        let w = words[i].val
+        if !is_shell_prefix_word(w) && !is_env_assignment(w) {
+            return i
+        }
     }
-    let w = words[idx].val
-    if is_shell_prefix_word(w) || is_env_assignment(w) {
-        return find_cmd_head_rec(words, idx + 1)
-    }
-    return idx
+    return words.len
 }
 
 fn resolve_script_candidate(raw_path: text, script_dir: text, work_dir: text): text {
@@ -333,24 +315,43 @@ fn scan_interp_target(tok: ShellToken, ctx: record): bool {
     return scan_script_file(cand, true, ctx)
 }
 
-fn scan_interp_args_rec(head: text, words: ShellToken[], idx: int, skip_val: bool, ctx: record): bool {
-    if idx >= words.len {
-        return true
+fn scan_interp_c_arg(words: ShellToken[], idx: int, ctx: record): bool {
+    if idx + 1 >= words.len || words[idx + 1].dynamic {
+        return false
     }
-    if skip_val {
-        return scan_interp_args_rec(head, words, idx + 1, false, ctx)
+    return scan_shell_text(words[idx + 1].val, ctx)
+}
+
+fn scan_interp_step(head: text, words: ShellToken[], i: int, st: Board<text>, ctx: record): text {
+    if (board.get(st, `s`) or ``) == `1` {
+        board.put(st, `s`, `0`)
+        return `next`
     }
-    let tok = words[idx]
+    let tok = words[i]
     if is_shell_interpreter(head) && tok.val == `-c` {
-        if idx + 1 >= words.len || words[idx + 1].dynamic {
-            return false
-        }
-        return scan_shell_text(words[idx + 1].val, ctx)
+        return scan_interp_c_arg(words, i, ctx)? `ok`: `fail`
     }
     if text.starts_with(tok.val, `-`) || text.starts_with(tok.val, `+`) {
-        return scan_interp_args_rec(head, words, idx + 1, option_takes_value(head, tok.val), ctx)
+        if option_takes_value(head, tok.val) {
+            board.put(st, `s`, `1`)
+        }
+        return `next`
     }
-    return scan_interp_target(tok, ctx)
+    return scan_interp_target(tok, ctx)? `ok`: `fail`
+}
+
+fn scan_interp_args(head: text, words: ShellToken[], start_idx: int, ctx: record): bool {
+    let st: Board<text> = board.open()
+    for i in start_idx..words.len {
+        let res = scan_interp_step(head, words, i, st, ctx)
+        if res == `ok` {
+            return true
+        }
+        if res == `fail` {
+            return false
+        }
+    }
+    return true
 }
 
 fn record_file_once(path: text, ctx: record) {
@@ -395,7 +396,7 @@ fn scan_head_file(head_val: text, ctx: record): bool {
 }
 
 fn scan_shell_command(words: ShellToken[], ctx: record): bool {
-    let head_idx = find_cmd_head_rec(words, 0)
+    let head_idx = find_cmd_head(words)
     if head_idx >= words.len {
         return true
     }
@@ -403,7 +404,7 @@ fn scan_shell_command(words: ShellToken[], ctx: record): bool {
     if head.val == `eval` || head.dynamic {
         return false
     }
-    let head_ok = is_script_interpreter(head.val)? scan_interp_args_rec(head.val, words, head_idx + 1, false, ctx): scan_head_file(head.val, ctx)
+    let head_ok = is_script_interpreter(head.val)? scan_interp_args(head.val, words, head_idx + 1, ctx): scan_head_file(head.val, ctx)
     if !head_ok {
         return false
     }
