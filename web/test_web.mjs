@@ -17,7 +17,20 @@ import {
 } from "./wasm-bridge.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ASSETS = path.join(HERE, "..", "assets", "prpl", "web");
+function locateRepoRoot(start) {
+  let dir = start;
+  for (let i = 0; i < 6; i += 1) {
+    if (fs.existsSync(path.join(dir, "VERSION")) && fs.existsSync(path.join(dir, "assets"))) {
+      return dir;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return path.join(start, "..");
+}
+const REPO_ROOT = locateRepoRoot(HERE);
+const ASSETS = path.join(REPO_ROOT, "assets", "prpl", "web");
 const loadPrpl = name => fs.readFileSync(path.join(ASSETS, name), "utf8");
 const WASM_BYTES = fs.readFileSync(path.join(HERE, "pkg", "prpl_wasm_web_bg.wasm"));
 const PROJECTS = JSON.parse(fs.readFileSync(path.join(HERE, "projects.json"), "utf8"));
@@ -725,7 +738,7 @@ test("web/pkg WASM artifact metadata and exports match the candidate build contr
     assert.ok(jsGlue.includes(sym), `Missing required WASM export in web/pkg/prpl_wasm_web.js: ${sym}`);
   }
 
-  const rootVersion = fs.readFileSync(path.join(HERE, "..", "VERSION"), "utf8").trim();
+  const rootVersion = fs.readFileSync(path.join(REPO_ROOT, "VERSION"), "utf8").trim();
   const probe = runPrplTool("test", "test `v` {\n    assert(1 == 1)\n}\n", { fileName: "v.prpl" });
   assert.equal(probe.compiler_version, rootVersion);
 });
