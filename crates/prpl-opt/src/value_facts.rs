@@ -6,7 +6,8 @@
 //!   consumed by `prpl-opt` and all target backends.
 
 use crate::facts::{EffectClass, FnFacts, ModuleFacts, classify_builtin};
-use prpl_pir::{PirExpr, PirFn, PirStmt};
+use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
+use prpl_pir::{PirExpr, PirFn, PirRecordField, PirStmt};
 use prpl_syntax::ast::{BinOp, UnaryOp};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -200,160 +201,119 @@ pub fn compute_value_facts(f: &PirFn, module_facts: &ModuleFacts) -> FunctionVal
         );
     }
 
-    collect_stmt_value_facts(
-        &f.body,
+    let mut state = ValueFactState {
         module_facts,
-        &mut env_ranges,
-        &last_uses,
-        &escaped,
-        &mut values,
-    );
+        env_ranges: &mut env_ranges,
+        last_uses: &last_uses,
+        escaped: &escaped,
+        values: &mut values,
+    };
+    state.collect_stmts(&f.body);
 
     FunctionValueFacts { values }
 }
 
-fn record_let_value_fact(
-    name: &str,
-    value: &PirExpr,
-    module_facts: &ModuleFacts,
-    env_ranges: &mut BTreeMap<String, IntRange>,
-    last_uses: &BTreeMap<String, usize>,
-    escaped: &BTreeSet<String>,
-    values: &mut BTreeMap<String, ValueFacts>,
-) {
-    let range = eval_expr_range(value, env_ranges, &module_facts.functions);
-    let effect = eval_expr_effect(value, module_facts);
-    let mut proof_deps = BTreeSet::new();
-    collect_expr_deps(value, &mut proof_deps);
-    let ownership = if escaped.contains(name) {
-        OwnershipKind::SharedEscaped
-    } else {
-        OwnershipKind::OwnedUnique
-    };
-    env_ranges.insert(name.to_owned(), range);
-    values.insert(
-        name.to_owned(),
-        ValueFacts {
-            range,
-            ownership,
-            effect,
-            last_use: last_uses.get(name).copied(),
-            proof_deps,
-        },
-    );
+struct ValueFactState<'a> {
+    module_facts: &'a ModuleFacts,
+    env_ranges: &'a mut BTreeMap<String, IntRange>,
+    last_uses: &'a BTreeMap<String, usize>,
+    escaped: &'a BTreeSet<String>,
+    values: &'a mut BTreeMap<String, ValueFacts>,
 }
 
-fn record_for_range_value_fact(
-    var: &str,
-    start: &PirExpr,
-    end: &PirExpr,
-    module_facts: &ModuleFacts,
-    env_ranges: &mut BTreeMap<String, IntRange>,
-    last_uses: &BTreeMap<String, usize>,
-    values: &mut BTreeMap<String, ValueFacts>,
-) {
-    let lo = eval_expr_range(start, env_ranges, &module_facts.functions).min;
-    let hi = eval_expr_range(end, env_ranges, &module_facts.functions).max;
-    let iter_range = IntRange { min: lo, max: hi };
-    env_ranges.insert(var.to_owned(), iter_range);
-    values.insert(
-        var.to_owned(),
-        ValueFacts {
-            range: iter_range,
-            ownership: OwnershipKind::OwnedUnique,
-            effect: EffectClass::Pure,
-            last_use: last_uses.get(var).copied(),
-            proof_deps: BTreeSet::new(),
-        },
-    );
-}
+impl ValueFactState<'_> {
+    fn record_let(&mut self, name: &str, value: &PirExpr) {
+        let range = eval_expr_range(value, self.env_ranges, &self.module_facts.functions);
+        let effect = eval_expr_effect(value, self.module_facts);
+        let mut proof_deps = BTreeSet::new();
+        collect_expr_deps(value, &mut proof_deps);
+        let ownership = if self.escaped.contains(name) {
+            OwnershipKind::SharedEscaped
+        } else {
+            OwnershipKind::OwnedUnique
+        };
+        self.env_ranges.insert(name.to_owned(), range);
+        self.values.insert(
+            name.to_owned(),
+            ValueFacts {
+                range,
+                ownership,
+                effect,
+                last_use: self.last_uses.get(name).copied(),
+                proof_deps,
+            },
+        );
+    }
 
-fn collect_stmt_value_facts(
-    stmts: &[PirStmt],
-    module_facts: &ModuleFacts,
-    env_ranges: &mut BTreeMap<String, IntRange>,
-    last_uses: &BTreeMap<String, usize>,
-    escaped: &BTreeSet<String>,
-    values: &mut BTreeMap<String, ValueFacts>,
-) {
-    for stmt in stmts {
-        match stmt {
-            PirStmt::Let { name, value, .. } => {
-                record_let_value_fact(
-                    name,
-                    value,
-                    module_facts,
-                    env_ranges,
-                    last_uses,
-                    escaped,
-                    values,
-                );
-            }
-            PirStmt::Assign { name, value, .. } => {
-                let next_range = eval_expr_range(value, env_ranges, &module_facts.functions);
-                let joined = env_ranges
-                    .get(name)
-                    .copied()
-                    .map_or(next_range, |prev| prev.join(next_range));
-                env_ranges.insert(name.clone(), joined);
-                if let Some(vf) = values.get_mut(name) {
-                    vf.range = joined;
-                    vf.effect = join_effect(vf.effect, eval_expr_effect(value, module_facts));
-                    collect_expr_deps(value, &mut vf.proof_deps);
+    fn record_for_range(&mut self, var: &str, start: &PirExpr, end: &PirExpr) {
+        let lo = eval_expr_range(start, self.env_ranges, &self.module_facts.functions).min;
+        let hi = eval_expr_range(end, self.env_ranges, &self.module_facts.functions).max;
+        let iter_range = IntRange { min: lo, max: hi };
+        self.env_ranges.insert(var.to_owned(), iter_range);
+        self.values.insert(
+            var.to_owned(),
+            ValueFacts {
+                range: iter_range,
+                ownership: OwnershipKind::OwnedUnique,
+                effect: EffectClass::Pure,
+                last_use: self.last_uses.get(var).copied(),
+                proof_deps: BTreeSet::new(),
+            },
+        );
+    }
+
+    fn record_assign(&mut self, name: &str, value: &PirExpr) {
+        let next_range = eval_expr_range(value, self.env_ranges, &self.module_facts.functions);
+        let joined = self
+            .env_ranges
+            .get(name)
+            .copied()
+            .map_or(next_range, |prev| prev.join(next_range));
+        self.env_ranges.insert(name.to_owned(), joined);
+        if let Some(vf) = self.values.get_mut(name) {
+            vf.range = joined;
+            vf.effect = join_effect(vf.effect, eval_expr_effect(value, self.module_facts));
+            collect_expr_deps(value, &mut vf.proof_deps);
+        }
+    }
+
+    fn collect_stmts(&mut self, stmts: &[PirStmt]) {
+        for stmt in stmts {
+            match stmt {
+                PirStmt::Let { name, value, .. } => self.record_let(name, value),
+                PirStmt::Assign { name, value, .. } => self.record_assign(name, value),
+                PirStmt::If {
+                    then_body,
+                    else_body,
+                    ..
+                } => {
+                    self.collect_stmts(then_body);
+                    self.collect_stmts(else_body);
                 }
-            }
-            PirStmt::If {
-                then_body,
-                else_body,
-                ..
-            } => {
-                for branch in [then_body, else_body] {
-                    collect_stmt_value_facts(
-                        branch,
-                        module_facts,
-                        env_ranges,
-                        last_uses,
-                        escaped,
-                        values,
-                    );
-                }
-            }
-            PirStmt::ForRange {
-                var,
-                start,
-                end,
-                body,
-                ..
-            } => {
-                record_for_range_value_fact(
+                PirStmt::ForRange {
                     var,
                     start,
                     end,
-                    module_facts,
-                    env_ranges,
-                    last_uses,
-                    values,
-                );
-                collect_stmt_value_facts(
                     body,
-                    module_facts,
-                    env_ranges,
-                    last_uses,
-                    escaped,
-                    values,
-                );
-            }
-            PirStmt::ForEach { body, .. } | PirStmt::MemLimit { body, .. } => {
-                collect_stmt_value_facts(
+                    ..
+                }
+                | PirStmt::CapFor {
+                    var,
+                    start,
+                    end,
                     body,
-                    module_facts,
-                    env_ranges,
-                    last_uses,
-                    escaped,
-                    values,
-                );
+                    ..
+                } => {
+                    self.record_for_range(var, start, end);
+                    self.collect_stmts(body);
+                }
+                PirStmt::ForEach { body, .. }
+                | PirStmt::While { body, .. }
+                | PirStmt::Forever { body }
+                | PirStmt::ForRecordList { body, .. }
+                | PirStmt::MemLimit { body, .. } => self.collect_stmts(body),
+                _ => {}
             }
-            _ => {}
         }
     }
 }
@@ -453,6 +413,10 @@ fn collect_return_range_stmts(
             }
             PirStmt::ForRange { body, .. }
             | PirStmt::ForEach { body, .. }
+            | PirStmt::While { body, .. }
+            | PirStmt::Forever { body }
+            | PirStmt::CapFor { body, .. }
+            | PirStmt::ForRecordList { body, .. }
             | PirStmt::MemLimit { body, .. } => {
                 if let Some(r) = collect_return_range_stmts(body, env, resolved, scc_ranges) {
                     acc = Some(acc.map_or(r, |prev| prev.join(r)));
@@ -563,33 +527,25 @@ const fn join_effect(a: EffectClass, b: EffectClass) -> EffectClass {
 }
 
 fn collect_expr_deps(expr: &PirExpr, out: &mut BTreeSet<String>) {
-    match expr {
-        PirExpr::Var(name, _) | PirExpr::ListLen(name) | PirExpr::Field { base: name, .. } => {
-            out.insert(name.clone());
-        }
-        PirExpr::Unary { expr: inner, .. } => collect_expr_deps(inner, out),
-        PirExpr::Binary { left, right, .. }
-        | PirExpr::Index {
-            base: left,
-            index: right,
-            ..
-        } => {
-            collect_expr_deps(left, out);
-            collect_expr_deps(right, out);
-        }
-        PirExpr::Call { callee, args, .. } => {
-            out.insert(format!("fn:{callee}"));
-            for arg in args {
-                collect_expr_deps(arg, out);
+    struct DepCollector<'a>(&'a mut BTreeSet<String>);
+    impl Visitor for DepCollector<'_> {
+        type Break = ();
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            match expr {
+                PirExpr::Var(name, _)
+                | PirExpr::ListLen(name)
+                | PirExpr::Field { base: name, .. } => {
+                    self.0.insert(name.clone());
+                }
+                PirExpr::Call { callee, .. } => {
+                    self.0.insert(format!("fn:{callee}"));
+                }
+                _ => {}
             }
+            walk_expr(self, expr)
         }
-        PirExpr::List { items, .. } => {
-            for (_, item) in items {
-                collect_expr_deps(item, out);
-            }
-        }
-        _ => {}
     }
+    let _ = DepCollector(out).expr(expr);
 }
 
 fn compute_last_uses(stmts: &[PirStmt]) -> BTreeMap<String, usize> {
@@ -624,63 +580,69 @@ fn collect_stmt_var_refs(stmt: &PirStmt, out: &mut BTreeSet<String>) {
 }
 
 fn collect_escaped_bindings(stmts: &[PirStmt], facts: &ModuleFacts) -> BTreeSet<String> {
-    let mut escaped = BTreeSet::new();
-    for stmt in stmts {
-        match stmt {
-            PirStmt::Return(Some(e)) | PirStmt::Yield(e) => collect_direct_vars(e, &mut escaped),
-            PirStmt::Let { value, .. } | PirStmt::Assign { value, .. } | PirStmt::Expr(value) => {
-                collect_call_escaped_vars(value, facts, &mut escaped);
+    struct EscapeCollector<'a> {
+        facts: &'a ModuleFacts,
+        escaped: BTreeSet<String>,
+    }
+
+    impl Visitor for EscapeCollector<'_> {
+        type Break = ();
+
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            match stmt {
+                PirStmt::Return(Some(e))
+                | PirStmt::Yield(e)
+                | PirStmt::AssignTarget { value: e, .. } => {
+                    collect_direct_vars(e, &mut self.escaped);
+                }
+                _ => {}
             }
-            PirStmt::If {
-                then_body,
-                else_body,
-                ..
-            } => {
-                escaped.extend(collect_escaped_bindings(then_body, facts));
-                escaped.extend(collect_escaped_bindings(else_body, facts));
+            walk_stmt(self, stmt)
+        }
+
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            match expr {
+                PirExpr::Call { callee, args, .. } => {
+                    for (idx, arg) in args.iter().enumerate() {
+                        if !self.facts.is_param_readonly(callee, idx)
+                            && !matches!(
+                                classify_builtin(callee),
+                                EffectClass::Pure | EffectClass::ReadOnly
+                            )
+                        {
+                            collect_direct_vars(arg, &mut self.escaped);
+                        }
+                    }
+                }
+                PirExpr::List { items, .. } => {
+                    for (_, item) in items {
+                        collect_direct_vars(item, &mut self.escaped);
+                    }
+                }
+                PirExpr::RecordLit { fields, .. } => {
+                    for field in fields {
+                        let (PirRecordField::Spread(v) | PirRecordField::Field { value: v, .. }) =
+                            field;
+                        collect_direct_vars(v, &mut self.escaped);
+                    }
+                }
+                _ => {}
             }
-            PirStmt::ForRange { body, .. }
-            | PirStmt::ForEach { body, .. }
-            | PirStmt::MemLimit { body, .. } => {
-                escaped.extend(collect_escaped_bindings(body, facts));
-            }
-            _ => {}
+            walk_expr(self, expr)
         }
     }
-    escaped
+
+    let mut collector = EscapeCollector {
+        facts,
+        escaped: BTreeSet::new(),
+    };
+    let _ = collector.block(stmts);
+    collector.escaped
 }
 
 fn collect_direct_vars(expr: &PirExpr, out: &mut BTreeSet<String>) {
     if let PirExpr::Var(name, _) = expr {
         out.insert(name.clone());
-    }
-}
-
-fn collect_call_escaped_vars(expr: &PirExpr, facts: &ModuleFacts, out: &mut BTreeSet<String>) {
-    match expr {
-        PirExpr::Call { callee, args, .. } => {
-            for (idx, arg) in args.iter().enumerate() {
-                if !facts.is_param_readonly(callee, idx)
-                    && !matches!(
-                        classify_builtin(callee),
-                        EffectClass::Pure | EffectClass::ReadOnly
-                    )
-                {
-                    collect_direct_vars(arg, out);
-                }
-                collect_call_escaped_vars(arg, facts, out);
-            }
-        }
-        PirExpr::List { items, .. } => {
-            for (_, item) in items {
-                collect_direct_vars(item, out);
-            }
-        }
-        PirExpr::Binary { left, right, .. } => {
-            collect_call_escaped_vars(left, facts, out);
-            collect_call_escaped_vars(right, facts, out);
-        }
-        _ => {}
     }
 }
 

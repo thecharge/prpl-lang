@@ -636,25 +636,22 @@ fn count_stack_promotable(stmts: &[PirStmt]) -> usize {
 }
 
 fn collect_returned_vars(stmts: &[PirStmt], out: &mut BTreeSet<String>) {
-    for s in stmts {
-        match s {
-            PirStmt::Return(Some(PirExpr::Var(n, _))) => {
-                out.insert(n.clone());
+    use prpl_pir::visit::{Visitor, walk_stmt};
+
+    struct ReturnVarCollector<'a>(&'a mut BTreeSet<String>);
+
+    impl Visitor for ReturnVarCollector<'_> {
+        type Break = ();
+
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            if let PirStmt::Return(Some(PirExpr::Var(n, _))) = stmt {
+                self.0.insert(n.clone());
             }
-            PirStmt::If {
-                then_body,
-                else_body,
-                ..
-            } => {
-                collect_returned_vars(then_body, out);
-                collect_returned_vars(else_body, out);
-            }
-            PirStmt::ForRange { body, .. } | PirStmt::While { body, .. } => {
-                collect_returned_vars(body, out);
-            }
-            _ => {}
+            walk_stmt(self, stmt)
         }
     }
+
+    let _ = ReturnVarCollector(out).block(stmts);
 }
 
 fn count_proven_bounds(stmts: &[PirStmt], proven: &BTreeSet<String>) -> usize {

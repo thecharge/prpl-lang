@@ -7,6 +7,7 @@
 use crate::egraph::saturate_int_expr;
 use crate::facts::ModuleFacts;
 use prpl_check::Ty;
+use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirStmt};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -97,6 +98,10 @@ pub fn run_pure_cse(stmts: &mut Vec<PirStmt>, facts: &ModuleFacts, report: &mut 
             }
             PirStmt::ForRange { body, .. }
             | PirStmt::ForEach { body, .. }
+            | PirStmt::While { body, .. }
+            | PirStmt::Forever { body }
+            | PirStmt::CapFor { body, .. }
+            | PirStmt::ForRecordList { body, .. }
             | PirStmt::MemLimit { body, .. } => {
                 run_pure_cse(body, facts, report);
                 cache.clear();
@@ -139,93 +144,103 @@ fn cse_assign(
 /// loops execute zero times and preserve first-fault semantics.
 pub fn run_licm(stmts: &mut Vec<PirStmt>, facts: &ModuleFacts, report: &mut PassReport) {
     let mut out = Vec::with_capacity(stmts.len());
-    for stmt in std::mem::take(stmts) {
-        match stmt {
-            PirStmt::ForRange {
-                var,
-                start,
-                end,
-                inclusive,
-                mut body,
-            } => {
-                run_licm(&mut body, facts, report);
-                let mut blocked = BTreeSet::new();
-                blocked.insert(var.clone());
-                collect_mutated_vars(&body, &mut blocked);
-
-                let mut hoisted = Vec::new();
-                let mut kept = Vec::with_capacity(body.len());
-                let mut barrier_hit = false;
-                for inner in body {
-                    if !barrier_hit
-                        && let PirStmt::Let {
-                            ref name,
-                            ref value,
-                            ..
-                        } = inner
-                        && expr_is_pure_and_reuse_safe(value, facts)
-                        && !expr_uses_any(value, &blocked)
-                        && !blocked.contains(name)
-                    {
-                        hoisted.push(inner);
-                        report.invariants_hoisted += 1;
-                    } else {
-                        if stmt_blocks_hoisting(&inner, facts) {
-                            barrier_hit = true;
-                        }
-                        if let PirStmt::Let { ref name, .. } = inner {
-                            blocked.insert(name.clone());
-                        }
-                        kept.push(inner);
-                    }
-                }
-                let loop_stmt = PirStmt::ForRange {
-                    var,
-                    start: start.clone(),
-                    end: end.clone(),
-                    inclusive,
-                    body: kept,
-                };
-                if hoisted.is_empty() {
-                    out.push(loop_stmt);
-                } else {
-                    let guard_op = if inclusive {
-                        prpl_syntax::ast::BinOp::Le
-                    } else {
-                        prpl_syntax::ast::BinOp::Lt
-                    };
-                    let mut guarded = hoisted;
-                    guarded.push(loop_stmt);
-                    out.push(PirStmt::If {
-                        cond: PirExpr::Binary {
-                            op: guard_op,
-                            left: Box::new(start),
-                            right: Box::new(end),
-                            ty: Ty::Bool,
-                            line: 0,
-                        },
-                        then_body: guarded,
-                        else_body: Vec::new(),
-                    });
-                }
+    for mut stmt in std::mem::take(stmts) {
+        match &mut stmt {
+            PirStmt::ForRange { .. } => {
+                out.push(licm_for_range(stmt, facts, report));
+                continue;
             }
             PirStmt::If {
-                cond,
-                mut then_body,
-                mut else_body,
+                then_body,
+                else_body,
+                ..
             } => {
-                run_licm(&mut then_body, facts, report);
-                run_licm(&mut else_body, facts, report);
-                out.push(PirStmt::If {
-                    cond,
-                    then_body,
-                    else_body,
-                });
+                run_licm(then_body, facts, report);
+                run_licm(else_body, facts, report);
             }
-            other => out.push(other),
+            PirStmt::While { body, .. }
+            | PirStmt::Forever { body }
+            | PirStmt::ForEach { body, .. }
+            | PirStmt::CapFor { body, .. }
+            | PirStmt::ForRecordList { body, .. }
+            | PirStmt::MemLimit { body, .. } => run_licm(body, facts, report),
+            _ => {}
         }
+        out.push(stmt);
     }
     *stmts = out;
+}
+
+fn licm_for_range(stmt: PirStmt, facts: &ModuleFacts, report: &mut PassReport) -> PirStmt {
+    let PirStmt::ForRange {
+        var,
+        start,
+        end,
+        inclusive,
+        mut body,
+    } = stmt
+    else {
+        return stmt;
+    };
+    run_licm(&mut body, facts, report);
+    let mut blocked = BTreeSet::new();
+    blocked.insert(var.clone());
+    collect_mutated_vars(&body, &mut blocked);
+
+    let mut hoisted = Vec::new();
+    let mut kept = Vec::with_capacity(body.len());
+    let mut barrier_hit = false;
+    for inner in body {
+        if !barrier_hit
+            && let PirStmt::Let {
+                ref name,
+                ref value,
+                ..
+            } = inner
+            && expr_is_pure_and_reuse_safe(value, facts)
+            && !expr_uses_any(value, &blocked)
+            && !blocked.contains(name)
+        {
+            hoisted.push(inner);
+            report.invariants_hoisted += 1;
+        } else {
+            if stmt_blocks_hoisting(&inner, facts) {
+                barrier_hit = true;
+            }
+            if let PirStmt::Let { ref name, .. } = inner {
+                blocked.insert(name.clone());
+            }
+            kept.push(inner);
+        }
+    }
+    let loop_stmt = PirStmt::ForRange {
+        var,
+        start: start.clone(),
+        end: end.clone(),
+        inclusive,
+        body: kept,
+    };
+    if hoisted.is_empty() {
+        return loop_stmt;
+    }
+    let guard_op = if inclusive {
+        prpl_syntax::ast::BinOp::Le
+    } else {
+        prpl_syntax::ast::BinOp::Lt
+    };
+    let mut guarded = hoisted;
+    guarded.push(loop_stmt);
+    PirStmt::If {
+        cond: PirExpr::Binary {
+            op: guard_op,
+            left: Box::new(start),
+            right: Box::new(end),
+            ty: Ty::Bool,
+            line: 0,
+        },
+        then_body: guarded,
+        else_body: Vec::new(),
+    }
 }
 
 /// Apply E-graph equality saturation to pure integer expressions in `stmts`.
@@ -252,6 +267,10 @@ pub fn run_egraph_pass(stmts: &mut [PirStmt], report: &mut PassReport) {
             }
             PirStmt::ForRange { body, .. }
             | PirStmt::ForEach { body, .. }
+            | PirStmt::While { body, .. }
+            | PirStmt::Forever { body }
+            | PirStmt::CapFor { body, .. }
+            | PirStmt::ForRecordList { body, .. }
             | PirStmt::MemLimit { body, .. } => run_egraph_pass(body, report),
             _ => {}
         }
@@ -378,63 +397,83 @@ fn stmt_blocks_hoisting(stmt: &PirStmt, facts: &ModuleFacts) -> bool {
 }
 
 fn collect_mutated_vars(stmts: &[PirStmt], out: &mut BTreeSet<String>) {
-    for stmt in stmts {
-        match stmt {
-            PirStmt::Assign { name, .. } => {
-                out.insert(name.clone());
-            }
-            PirStmt::AssignTarget { target, .. } => {
-                if let Some(root) = target_root_var(target) {
-                    out.insert(root.to_owned());
+    struct MutatedVarsCollector<'a>(&'a mut BTreeSet<String>);
+
+    impl Visitor for MutatedVarsCollector<'_> {
+        type Break = ();
+
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            match stmt {
+                PirStmt::Assign { name, .. }
+                | PirStmt::ForRange { var: name, .. }
+                | PirStmt::CapFor { var: name, .. }
+                | PirStmt::ForRecordList { var: name, .. }
+                | PirStmt::LoadCsv { var_name: name, .. } => {
+                    self.0.insert(name.clone());
                 }
+                PirStmt::AssignTarget { target, .. } => {
+                    if let Some(root) = target_root_var(target) {
+                        self.0.insert(root.to_owned());
+                    }
+                }
+                PirStmt::ForEach {
+                    pat_names: names, ..
+                }
+                | PirStmt::LetPattern { names, .. } => {
+                    self.0.extend(names.iter().cloned());
+                }
+                PirStmt::Let { .. }
+                | PirStmt::If { .. }
+                | PirStmt::While { .. }
+                | PirStmt::Forever { .. }
+                | PirStmt::MemLimit { .. }
+                | PirStmt::Skip
+                | PirStmt::Stop
+                | PirStmt::Defer(_)
+                | PirStmt::Yield(_)
+                | PirStmt::Return(_)
+                | PirStmt::Print(_)
+                | PirStmt::Assert { .. }
+                | PirStmt::Exit(_)
+                | PirStmt::Expr(_) => {}
             }
-            PirStmt::If {
-                then_body,
-                else_body,
-                ..
-            } => {
-                collect_mutated_vars(then_body, out);
-                collect_mutated_vars(else_body, out);
-            }
-            PirStmt::ForRange { var, body, .. } => {
-                out.insert(var.clone());
-                collect_mutated_vars(body, out);
-            }
-            PirStmt::ForEach {
-                pat_names, body, ..
-            } => {
-                out.extend(pat_names.iter().cloned());
-                collect_mutated_vars(body, out);
-            }
-            PirStmt::MemLimit { body, .. } => collect_mutated_vars(body, out),
-            _ => {}
+            walk_stmt(self, stmt)
         }
     }
+
+    let _ = MutatedVarsCollector(out).block(stmts);
 }
 
 fn target_root_var(expr: &PirExpr) -> Option<&str> {
     match expr {
         PirExpr::Var(name, _) => Some(name.as_str()),
-        PirExpr::Index { base, .. } => target_root_var(base),
+        PirExpr::Index { base, .. }
+        | PirExpr::FieldExpr { base, .. }
+        | PirExpr::Slice { base, .. } => target_root_var(base),
         PirExpr::Field { base, .. } => Some(base.as_str()),
         _ => None,
     }
 }
 
 fn expr_uses_any(expr: &PirExpr, vars: &BTreeSet<String>) -> bool {
-    match expr {
-        PirExpr::Var(name, _) | PirExpr::ListLen(name) | PirExpr::Field { base: name, .. } => {
-            vars.contains(name)
+    struct VarUseFinder<'a>(&'a BTreeSet<String>);
+
+    impl Visitor for VarUseFinder<'_> {
+        type Break = ();
+
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            match expr {
+                PirExpr::Var(name, _)
+                | PirExpr::ListLen(name)
+                | PirExpr::Field { base: name, .. }
+                    if self.0.contains(name) =>
+                {
+                    Err(())
+                }
+                _ => walk_expr(self, expr),
+            }
         }
-        PirExpr::Unary { expr: inner, .. } => expr_uses_any(inner, vars),
-        PirExpr::Binary { left, right, .. } => {
-            expr_uses_any(left, vars) || expr_uses_any(right, vars)
-        }
-        PirExpr::Index { base, index, .. } => {
-            expr_uses_any(base, vars) || expr_uses_any(index, vars)
-        }
-        PirExpr::Call { args, .. } => args.iter().any(|a| expr_uses_any(a, vars)),
-        PirExpr::List { items, .. } => items.iter().any(|(_, a)| expr_uses_any(a, vars)),
-        _ => false,
     }
+
+    VarUseFinder(vars).expr(expr).is_err()
 }

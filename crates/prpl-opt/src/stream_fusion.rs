@@ -91,7 +91,9 @@ impl FusionCtx<'_> {
                 PirStmt::ForRange { body, .. }
                 | PirStmt::ForEach { body, .. }
                 | PirStmt::While { body, .. }
+                | PirStmt::Forever { body }
                 | PirStmt::CapFor { body, .. }
+                | PirStmt::ForRecordList { body, .. }
                 | PirStmt::MemLimit { body, .. } => self.fuse_stmts(body),
                 _ => {}
             }

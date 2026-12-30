@@ -50,6 +50,10 @@ fn transform_stmts(stmts: &mut [PirStmt], report: &mut PolyhedralReport) {
             }
             PirStmt::ForRange { body, .. }
             | PirStmt::ForEach { body, .. }
+            | PirStmt::While { body, .. }
+            | PirStmt::Forever { body }
+            | PirStmt::CapFor { body, .. }
+            | PirStmt::ForRecordList { body, .. }
             | PirStmt::MemLimit { body, .. } => transform_stmts(body, report),
             _ => {}
         }

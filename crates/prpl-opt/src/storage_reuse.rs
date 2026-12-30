@@ -435,6 +435,10 @@ fn collect_aliased_buffers(stmts: &[PirStmt]) -> BTreeSet<String> {
                     value: PirExpr::Var(src, _),
                     ..
                 }
+                | PirStmt::AssignTarget {
+                    value: PirExpr::Var(src, _),
+                    ..
+                }
                 | PirStmt::Return(Some(PirExpr::Var(src, _)))
                 | PirStmt::Yield(PirExpr::Var(src, _)) => {
                     self.aliased.insert(src.clone());

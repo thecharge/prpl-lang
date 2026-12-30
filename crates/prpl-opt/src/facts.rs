@@ -9,6 +9,7 @@
 //! - Bounded integer return ranges with widening at the iteration limit.
 
 use crate::value_facts::{IntRange, compute_scc_return_ranges};
+use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -206,7 +207,7 @@ impl ModuleFacts {
         let mut loop_callees: BTreeSet<String> = BTreeSet::new();
         for f in &module.functions {
             let mut callees = BTreeSet::new();
-            collect_callees_stmts(&f.body, false, &mut callees, &mut loop_callees);
+            collect_callees_stmts(&f.body, &mut callees, &mut loop_callees);
             for callee in &callees {
                 reverse_call_graph
                     .entry(callee.clone())
@@ -216,12 +217,7 @@ impl ModuleFacts {
             call_graph.insert(f.name.clone(), callees);
         }
         let mut main_callees = BTreeSet::new();
-        collect_callees_stmts(
-            &module.main_stmts,
-            false,
-            &mut main_callees,
-            &mut loop_callees,
-        );
+        collect_callees_stmts(&module.main_stmts, &mut main_callees, &mut loop_callees);
 
         let sccs = tarjan_sccs(&call_graph);
         let mut facts = BTreeMap::new();
@@ -468,18 +464,28 @@ fn stmt_escapes_param(
 
 fn stmt_mentions_var(stmt: &PirStmt, target: &str) -> bool {
     struct Finder<'a>(&'a str);
-    impl prpl_pir::visit::Visitor for Finder<'_> {
+    impl Visitor for Finder<'_> {
         type Break = ();
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            match stmt {
+                PirStmt::Assign { name, .. } | PirStmt::ForRecordList { list_var: name, .. }
+                    if name == self.0 =>
+                {
+                    Err(())
+                }
+                _ => walk_stmt(self, stmt),
+            }
+        }
         fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
             if let PirExpr::Var(name, _) = expr
                 && name == self.0
             {
                 return Err(());
             }
-            prpl_pir::visit::walk_expr(self, expr)
+            walk_expr(self, expr)
         }
     }
-    prpl_pir::visit::walk_stmt(&mut Finder(target), stmt).is_err()
+    Finder(target).stmt(stmt).is_err()
 }
 
 fn loop_escapes_param(
@@ -592,107 +598,91 @@ fn expr_mentions_var(expr: &PirExpr, target: &str) -> bool {
 }
 
 fn stmts_have_side_effects(stmts: &[PirStmt]) -> bool {
-    stmts.iter().any(stmt_has_side_effect)
-}
-
-fn stmt_has_side_effect(stmt: &PirStmt) -> bool {
-    match stmt {
-        PirStmt::Print { .. } | PirStmt::Exit(_) | PirStmt::Defer(_) => true,
-        PirStmt::If {
-            then_body,
-            else_body,
-            ..
-        } => stmts_have_side_effects(then_body) || stmts_have_side_effects(else_body),
-        PirStmt::ForRange { body, .. }
-        | PirStmt::ForEach { body, .. }
-        | PirStmt::MemLimit { body, .. } => stmts_have_side_effects(body),
-        _ => false,
+    struct SideEffectFinder;
+    impl Visitor for SideEffectFinder {
+        type Break = ();
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            match stmt {
+                PirStmt::Print(_)
+                | PirStmt::Exit(_)
+                | PirStmt::Defer(_)
+                | PirStmt::LoadCsv { .. } => Err(()),
+                _ => walk_stmt(self, stmt),
+            }
+        }
     }
+    SideEffectFinder.block(stmts).is_err()
 }
 
 fn collect_callees_stmts(
     stmts: &[PirStmt],
-    in_loop: bool,
     out: &mut BTreeSet<String>,
     loop_out: &mut BTreeSet<String>,
 ) {
-    for stmt in stmts {
-        match stmt {
-            PirStmt::Let { value, .. }
-            | PirStmt::Assign { value, .. }
-            | PirStmt::Expr(value)
-            | PirStmt::Yield(value) => collect_callees_expr(value, in_loop, out, loop_out),
-            PirStmt::AssignTarget { target, value, .. } => {
-                collect_callees_expr(target, in_loop, out, loop_out);
-                collect_callees_expr(value, in_loop, out, loop_out);
-            }
-            PirStmt::Return(Some(e)) => collect_callees_expr(e, in_loop, out, loop_out),
-            PirStmt::If {
-                cond,
-                then_body,
-                else_body,
-            } => {
-                collect_callees_expr(cond, in_loop, out, loop_out);
-                collect_callees_stmts(then_body, in_loop, out, loop_out);
-                collect_callees_stmts(else_body, in_loop, out, loop_out);
-            }
-            PirStmt::ForRange {
-                start, end, body, ..
-            }
-            | PirStmt::CapFor {
-                start, end, body, ..
-            } => {
-                collect_callees_expr(start, in_loop, out, loop_out);
-                collect_callees_expr(end, in_loop, out, loop_out);
-                collect_callees_stmts(body, true, out, loop_out);
-            }
-            PirStmt::ForEach { iter, body, .. } => {
-                collect_callees_expr(iter, in_loop, out, loop_out);
-                collect_callees_stmts(body, true, out, loop_out);
-            }
-            PirStmt::While { cond, body } => {
-                collect_callees_expr(cond, true, out, loop_out);
-                collect_callees_stmts(body, true, out, loop_out);
-            }
-            PirStmt::Forever { body } => collect_callees_stmts(body, true, out, loop_out),
-            PirStmt::MemLimit { body, .. } => collect_callees_stmts(body, in_loop, out, loop_out),
-            _ => {}
-        }
+    struct CalleeCollector<'a> {
+        loop_depth: usize,
+        out: &'a mut BTreeSet<String>,
+        loop_out: &'a mut BTreeSet<String>,
     }
-}
 
-fn collect_callees_expr(
-    expr: &PirExpr,
-    in_loop: bool,
-    out: &mut BTreeSet<String>,
-    loop_out: &mut BTreeSet<String>,
-) {
-    match expr {
-        PirExpr::Call { callee, args, .. } => {
-            out.insert(callee.clone());
-            if in_loop {
-                loop_out.insert(callee.clone());
+    impl Visitor for CalleeCollector<'_> {
+        type Break = ();
+
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+            match stmt {
+                PirStmt::ForRange {
+                    start, end, body, ..
+                }
+                | PirStmt::CapFor {
+                    start, end, body, ..
+                } => {
+                    let _ = self.pair(start, end);
+                    self.loop_depth += 1;
+                    let _ = self.block(body);
+                    self.loop_depth -= 1;
+                    Ok(())
+                }
+                PirStmt::ForEach { iter, body, .. } => {
+                    let _ = self.expr(iter);
+                    self.loop_depth += 1;
+                    let _ = self.block(body);
+                    self.loop_depth -= 1;
+                    Ok(())
+                }
+                PirStmt::While { cond, body } => {
+                    self.loop_depth += 1;
+                    let _ = self.expr(cond);
+                    let _ = self.block(body);
+                    self.loop_depth -= 1;
+                    Ok(())
+                }
+                PirStmt::Forever { body } | PirStmt::ForRecordList { body, .. } => {
+                    self.loop_depth += 1;
+                    let _ = self.block(body);
+                    self.loop_depth -= 1;
+                    Ok(())
+                }
+                _ => walk_stmt(self, stmt),
             }
-            for a in args {
-                collect_callees_expr(a, in_loop, out, loop_out);
+        }
+
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            if let PirExpr::Call { callee, .. } = expr {
+                self.out.insert(callee.clone());
+                if self.loop_depth > 0 {
+                    self.loop_out.insert(callee.clone());
+                }
             }
+            walk_expr(self, expr)
         }
-        PirExpr::Binary { left, right, .. } => {
-            collect_callees_expr(left, in_loop, out, loop_out);
-            collect_callees_expr(right, in_loop, out, loop_out);
-        }
-        PirExpr::Unary { expr: inner, .. } => collect_callees_expr(inner, in_loop, out, loop_out),
-        PirExpr::Index { base, index, .. } => {
-            collect_callees_expr(base, in_loop, out, loop_out);
-            collect_callees_expr(index, in_loop, out, loop_out);
-        }
-        PirExpr::List { items, .. } => {
-            for (_, item) in items {
-                collect_callees_expr(item, in_loop, out, loop_out);
-            }
-        }
-        _ => {}
     }
+
+    let _ = CalleeCollector {
+        loop_depth: 0,
+        out,
+        loop_out,
+    }
+    .block(stmts);
 }
 
 struct TarjanState<'a> {
