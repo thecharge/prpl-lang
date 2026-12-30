@@ -8,7 +8,7 @@ use prpl_query::sqlite_store::migrations::{MigrationReport, migrate_db_at};
 use prpl_query::sqlite_store::snapshot::{
     SnapshotMetadata, export_snapshot_at, import_snapshot_at, inspect_snapshot,
 };
-use prpl_query::{SqliteHyperGraph, current_exe_sha256, default_repo_hypergraph_path};
+use prpl_query::{SqliteHyperGraph, default_repo_hypergraph_path, rustc_version_digest};
 use std::path::{Path, PathBuf};
 
 const SUB_MIGRATE: &str = "migrate";
@@ -251,7 +251,7 @@ fn run_test_crates(root: &Path, opts: &MigrateCliOpts) -> u8 {
         prefer_nextest: opts.prefer_nextest,
         ..CrateTestCacheConfig::default()
     };
-    match run_cached_crate_tests(&store, root, &crates, current_exe_sha256(), &cfg) {
+    match run_cached_crate_tests(&store, root, &crates, rustc_version_digest(), &cfg) {
         Ok(report) => {
             print_crate_test_report(&report, opts.json);
             if report.passed { EXIT_OK } else { EXIT_FAIL }

@@ -67,6 +67,28 @@ pub fn current_exe_sha256() -> &'static str {
     })
 }
 
+/// Compute and memoize `sha256(rustc -vV)` for Rust-crate test and mutation cache keys.
+///
+/// Rust crate unit tests and `cargo-mutastic` runs depend on `crate_closure_digest` and the
+/// `rustc` toolchain, not on the `prpl` binary digest. Failing closed to a fresh `UUIDv7`
+/// prevents cache reuse if `rustc` cannot be queried.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn rustc_version_digest() -> &'static str {
+    static DIGEST: OnceLock<String> = OnceLock::new();
+    DIGEST.get_or_init(|| {
+        let Ok(out) = std::process::Command::new("rustc").arg("-vV").output() else {
+            return uuid_v7();
+        };
+        if !out.status.success() || out.stdout.is_empty() {
+            return uuid_v7();
+        }
+        let mut h = Sha256::new();
+        h.update(&out.stdout);
+        format!("{:x}", h.finalize())
+    })
+}
+
 /// Resolve `$XDG_CACHE_HOME/prpl/hypergraph.sqlite` (respecting `PRPL_NO_CACHE=1` and `PRPL_CACHE_DIR`).
 #[cfg(not(target_arch = "wasm32"))]
 #[must_use]

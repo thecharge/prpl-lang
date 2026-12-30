@@ -19,7 +19,9 @@ use prpl_query::mutate_engine::{
 use prpl_query::packed_csr::verify_csr_parity;
 use prpl_query::release_plan::compute_release_plan;
 use prpl_query::repo_index::{IndexOptions, index_repo_with_options, run_quality_gates};
-use prpl_query::{SqliteHyperGraph, current_exe_sha256, default_repo_hypergraph_path};
+use prpl_query::{
+    SqliteHyperGraph, current_exe_sha256, default_repo_hypergraph_path, rustc_version_digest,
+};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -349,7 +351,7 @@ fn run_mutate(root: &Path, opts: &GraphOpts) -> u8 {
         .base_rev
         .clone()
         .unwrap_or_else(|| resolve_base_rev(root));
-    let compiler = current_exe_sha256();
+    let compiler = rustc_version_digest();
     let prioritize = match opts.mutate_mode {
         MutateMode::Schemata { fail_fast } => {
             return run_mutate_schemata(&store, root, &base, compiler, opts, fail_fast);
