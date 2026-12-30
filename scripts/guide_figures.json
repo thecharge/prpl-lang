@@ -64,7 +64,7 @@
     "diagram": "cff104946a74b497e8b18c62a76588df2d2a31ecfc7e0f98b4d1054b098fc5e6",
     "question": "How does the hypergraph skip unchanged gates while failing fast?",
     "sources": {
-      "Taskfile.yml": "61aaa1986a08b5cc84e53e15631e593fa22984b6fa844d8894059976f75a419f",
+      "Taskfile.yml": "10ede767a150f90cb97d82e750d7704297777bdeed5ef6e8833929bf2a154fdc",
       "crates/prpl-query/src/release_plan.rs": "41a2e61e74347caf4e177a913041521a7803200f1cf438d4a8049552e6f6b04d",
       "scripts/release_pipeline.py": "7c8285f877d9f31e89d8a863f483dcc15b5ba14be46ac6a56190678e79091b41"
     }

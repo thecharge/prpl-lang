@@ -211,7 +211,7 @@ tasks:
     cmds:
       - PATH="$PWD/target/release:$PATH" target/release/prpl graph mutate --jobs 8 --min-score 80 --prioritize
       - |
-        set -euo pipefail
+        set -eu
         python3 -B - <<'PY'
         import hashlib, json, os, subprocess, tempfile
         from pathlib import Path
