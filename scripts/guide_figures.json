@@ -1,85 +1,85 @@
 {
   "building-from-source": {
-    "question": "Which build creates each tool?",
     "diagram": "b7ce797735d91f10e465dfbb1b30a161dc14d79fce7a20f11325c75e1b907eb5",
+    "question": "Which build creates each tool?",
     "sources": {
-      "scripts/package_release.sh": "674b73ec3534b6f1f91fe28f1e062e923b8451f3e6908d08a142304517474f55",
-      "scripts/pack_cli_archive.sh": "323a632afa8ac940ab666f536610ea8bd7ffdc4d4afde612f2cc7c043a50172d",
+      "benchmarks/grep_rg/prpl_grep.prpl": "3f3cca9f41f52b85db5eeab2b43a2ae9505df77432cf28c612eea47cd2f95ec8",
       "examples/prpl_jq/main.prpl": "e250e38967e4286a3784b29b66ec6cd417530efec83e8845ecd05701e0d3cab1",
       "examples/prpl_task/main.prpl": "4fd91675bc89ff06f85558c0a9aeb99c3cc74ca018774d03a8ac57caf6c28ef3",
-      "benchmarks/grep_rg/prpl_grep.prpl": "3f3cca9f41f52b85db5eeab2b43a2ae9505df77432cf28c612eea47cd2f95ec8"
+      "scripts/pack_cli_archive.sh": "323a632afa8ac940ab666f536610ea8bd7ffdc4d4afde612f2cc7c043a50172d",
+      "scripts/package_release.sh": "674b73ec3534b6f1f91fe28f1e062e923b8451f3e6908d08a142304517474f55"
     }
   },
   "cli-reference": {
-    "question": "Which command prints the total?",
     "diagram": "b06846a940c9acedd3a2a85770c106e041ec880b70adca188029e5e22ad618f0",
+    "question": "Which command prints the total?",
     "sources": {
       "examples/14_distributed_stage_checkpoint.prpl": "18d7dc39156063cad01a6ecc1e3374a5e48d3a0693a1860b3f87389f47dd3731",
       "scripts/stage_capture.py": "acd100a8c9bedc1c5cb7f0b0693fb0d376310dc01d2adc4eea9f49995c892cf8"
     }
   },
   "decorators-and-quality": {
-    "question": "Which check reports each problem?",
     "diagram": "bbfb6ca15a1433109a0b1453bb3d3e45179b4955d6130bd9e185103f8fc62972",
+    "question": "Which check reports each problem?",
     "sources": {
-      "tests/hooks/test_candidate_cli.py": "126a50a56c9e7df22b8ff955532e24689b0414b12a273808bcb207485a7aa148",
-      "scripts/verify_spelling.py": "0e988f2d41bc8d132f510a4d02dd53b5c7c55417124263589e32ce4b2691a541"
+      "scripts/verify_spelling.py": "0e988f2d41bc8d132f510a4d02dd53b5c7c55417124263589e32ce4b2691a541",
+      "tests/hooks/test_candidate_cli.py": "126a50a56c9e7df22b8ff955532e24689b0414b12a273808bcb207485a7aa148"
     }
   },
   "http-services": {
-    "question": "What changes after you correct the limit?",
     "diagram": "921493ee3606c4caab2f10b6910efb7a409fefb8e13d4a49206c6bc21172d534",
+    "question": "What changes after you correct the limit?",
     "sources": {
       "tests/language/http_fields/main.prpl": "1de439a474475da3cedac346e9b8e8d11aced8e500bba62a30d9f5203ca57b07",
       "web/test_search_form.mjs": "5abb3247ba4ea48d2ad315f76608e0b9fa1891b30c9f7aea609911e3ce852b38"
     }
   },
   "hypergraph-architecture": {
-    "question": "How do SQLite, Packed CSR, and delta overlays stay in sync?",
     "diagram": "270932eefdc40920c7a9b15b4cd286c07d2da50cebc188123bbb9cfabc5eb02a",
+    "question": "How do SQLite, Packed CSR, and delta overlays stay in sync?",
     "sources": {
+      "crates/prpl-query/src/evidence.rs": "6d4c2d29cc43cbe0c92c131f1cde2deda5973d92dc897213920067effa4fc061",
       "crates/prpl-query/src/packed_csr.rs": "b27a8198d30f55b9bb17f2555814c5a293bbbf92ba16cb7e2fc858c294c1cc2a",
-      "crates/prpl-query/src/red_green.rs": "3da9faa7d8ade5b9e9b8ebdd1cef29ed087d9610d9518dc38ca981749b9d68c8",
-      "crates/prpl-query/src/evidence.rs": "6d4c2d29cc43cbe0c92c131f1cde2deda5973d92dc897213920067effa4fc061"
+      "crates/prpl-query/src/red_green.rs": "3da9faa7d8ade5b9e9b8ebdd1cef29ed087d9610d9518dc38ca981749b9d68c8"
     }
   },
   "packages-and-deps": {
-    "question": "Which file records the resolved versions?",
     "diagram": "91dc1e0065ccf34f134e7514247f761a0d1aa99af1300c611458251f37c4ae80",
+    "question": "Which file records the resolved versions?",
     "sources": {
-      "examples/21_payments_workspace/pkg.toml": "db7397837ca860db4ad276f3e56b915790c7e5d4b4b327bd468636dd2957007e",
       "examples/21_payments_workspace/app/main.prpl": "3a40acc85db40641c6ee05f0b049a44f676c1f0839aab1a8961c498bce273c93",
+      "examples/21_payments_workspace/pkg.toml": "db7397837ca860db4ad276f3e56b915790c7e5d4b4b327bd468636dd2957007e",
       "tests/hooks/test_candidate_cli.py": "126a50a56c9e7df22b8ff955532e24689b0414b12a273808bcb207485a7aa148"
     }
   },
   "packaging-install": {
-    "question": "What does the installer check before running the compiler?",
     "diagram": "ff261d8d4f5759a357f487a91177e672c2a7a8f49b647a93fde2332e8e4ca3f2",
+    "question": "What does the installer check before running the compiler?",
     "sources": {
       "scripts/install.sh": "16524812d4be95653ae7ff1d5276f9efce395c224141b336d054870450a85f77",
       "scripts/verify_linux_archive.sh": "7b050c135bd6ced46c6aebc2a0cbc6db8d58935c5002124f856f6c78d8a32e04"
     }
   },
   "release-pipeline": {
-    "question": "How does the hypergraph skip unchanged gates while failing fast?",
     "diagram": "cff104946a74b497e8b18c62a76588df2d2a31ecfc7e0f98b4d1054b098fc5e6",
+    "question": "How does the hypergraph skip unchanged gates while failing fast?",
     "sources": {
+      "Taskfile.yml": "61aaa1986a08b5cc84e53e15631e593fa22984b6fa844d8894059976f75a419f",
       "crates/prpl-query/src/release_plan.rs": "41a2e61e74347caf4e177a913041521a7803200f1cf438d4a8049552e6f6b04d",
-      "scripts/release_pipeline.py": "7c8285f877d9f31e89d8a863f483dcc15b5ba14be46ac6a56190678e79091b41",
-      "Taskfile.yml": "c210367a4fc3f7e91623a7eaf7a471ea7a050854769f819520e1ce3c7c518f6f"
+      "scripts/release_pipeline.py": "7c8285f877d9f31e89d8a863f483dcc15b5ba14be46ac6a56190678e79091b41"
     }
   },
   "stdlib-reference": {
-    "question": "Why does the order round up to six metres?",
     "diagram": "9839e48ce81d899a28ab9c1d95a2223bb34078dcff00beacb0b1fd125bdec447",
+    "question": "Why does the order round up to six metres?",
     "sources": {
-      "crates/prpl-config/templates/builtin-guide.md.in": "93fbb1ea5bc82f8f0d11bcbd14e089ec6f38bc3e4de57a309fe9a1e03fcca6de",
-      "crates/prpl-cli/tests/builtin_reference.rs": "8ecb63674761928daa55b36db05f10a86346c518564f8787bafd6fb98b550f8e"
+      "crates/prpl-cli/tests/builtin_reference.rs": "8ecb63674761928daa55b36db05f10a86346c518564f8787bafd6fb98b550f8e",
+      "crates/prpl-config/templates/builtin-guide.md.in": "93fbb1ea5bc82f8f0d11bcbd14e089ec6f38bc3e4de57a309fe9a1e03fcca6de"
     }
   },
   "targets-and-os": {
-    "question": "Which output needs a firmware linker?",
     "diagram": "1769fd7905f4470600a711057fb0caec6052d0c8dfb675ef4470625b4a73a5e3",
+    "question": "Which output needs a firmware linker?",
     "sources": {
       "crates/prpl-cli/tests/cli_options.rs": "bd5432bbdf424232e014d55a87db1603024ff85f3dc9d307b92f5f88c003fc21"
     }
