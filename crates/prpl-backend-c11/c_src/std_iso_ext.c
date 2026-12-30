@@ -675,6 +675,10 @@ static prpl_val_t pv_iso_ulid_new(void) {
     uint8_t ent[10] = {0};
 #if defined(__wasm__)
     uint64_t ms = 0;
+#elif defined(_WIN32)
+    struct timespec ts = {0, 0};
+    timespec_get(&ts, TIME_UTC);
+    uint64_t ms = (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000L);
 #else
     struct timespec ts = {0, 0};
     clock_gettime(CLOCK_REALTIME, &ts);

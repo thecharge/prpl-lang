@@ -111,6 +111,10 @@ pub(super) fn needs_member_names(schema: &prpl_check::RecordSchema) -> bool {
                     | "true"
                     | "false"
                     | "NULL"
+                    | "stdin"
+                    | "stdout"
+                    | "stderr"
+                    | "errno"
             )
     })
 }
@@ -519,7 +523,10 @@ mod tests {
         assert!(!needs_member_names(&mk_schema(&["x", "count_1", "_id"])));
         assert!(needs_member_names(&mk_schema(&["1bad"])));
         assert!(needs_member_names(&mk_schema(&["a-b"])));
-        for kw in ["int", "return", "NULL", "true", "false", "struct", "while"] {
+        for kw in [
+            "int", "return", "NULL", "true", "false", "struct", "while", "stdin", "stdout",
+            "stderr", "errno",
+        ] {
             assert!(needs_member_names(&mk_schema(&[kw])), "{kw}");
         }
     }
