@@ -615,7 +615,7 @@ test("WASM browser enforces fuel limits, infinite-loop truncation, memory bounds
   assert.equal(memResult.stdout, "10\nfull 4016/1000\n");
 
   const u512Src = fs.readFileSync(
-    path.join(HERE, "..", "assets", "prpl", "crates", "prpl-cli", "alpha88_u512_literal.prpl"),
+    path.join(REPO_ROOT, "assets", "prpl", "crates", "prpl-cli", "alpha88_u512_literal.prpl"),
     "utf8",
   );
   const jitU512 = await runPrplWasmJit(u512Src);
