@@ -1,16 +1,21 @@
 ---
 name: prpl-graph
-description: Use std/graph and prpl graph for hypergraph indexing, impact analysis, receipts, and gates.
+description: Use std/graph and prpl graph for hypergraph indexing, analysis, snapshots, caching, and gates.
 ---
 
 # PRPL Embedded Hypergraph (`std/graph` and `prpl graph`)
 
-PRPL includes an embedded SQLite hypergraph (`.prpl/graph.db`) for closure digests, impact analysis, and tamper-evident `EvidenceLevel` receipts.
+PRPL stores closure digests, analysis findings, and `EvidenceLevel` receipts in `.prpl/hypergraph.sqlite`.
 
-## CLI Subcommands (`prpl graph`)
+## Shift-Left CLI Workflow (`prpl graph`)
 
-- `index`, `gates`, `affected`, `closure`, `clones`, `impact`, `triage`, `fuzz-targets`, `mutate`, `release-plan`, `verify-csr`, `diff-facets`, `supply-chain`, `status`.
-- ALWAYS run `prpl graph index` before impact, closure, or drift queries.
+- Run `prpl graph index` before impact, closure, clone, or drift queries.
+- Run `prpl graph analyze [--config pkg.toml] [--domain <d>] [--strict] [--json]` for unified static analysis.
+- Configure analyzer thresholds and rules under `[analysis]` in `pkg.toml`.
+- Run `prpl graph migrate [--json]` to apply schema migrations cleanly.
+- Use `prpl graph export`, `inspect-snapshot`, and `import` with `.prplg` files for portable snapshots.
+- Run `prpl graph test-crates [--crate <name>] [--nextest]` for cached Rust workspace tests.
+- Run `prpl graph mutate`, `gates`, `affected`, `closure`, `clones`, `impact`, `triage`, `fuzz-targets`, `release-plan`, `verify-csr`, `diff-facets`, `supply-chain`, and `status`.
 
 ## In-Language `std/graph`
 

@@ -1,17 +1,17 @@
 Z3 Verification Log — PRPL Hypergraph & Vector Intelligence
 Binary: /tmp/titan-v2-z3-review/bin/z3
 Version: Z3 version 5.4.1 - 64 bit
-Date: 2026-12-28T21:42:00Z
+Date: 2026-12-30T06:06:00Z
 ============================================================
 
 --- 01_sq8_quantization_error_bound.smt2 ---
 unsat
- :time                         0.00
- :total-time                   0.01)
+ :time                         0.01
+ :total-time                   0.02)
 
 --- 02_hypergraph_closure_monotonicity.smt2 ---
 unsat
- :time                 0.00
+ :time                 0.01
  :total-time           0.01)
 
 --- 03_security_triage_fail_closed.smt2 ---
@@ -35,6 +35,7 @@ unsat
 
 --- 06_fuzz_loop_coverage_monotonicity.smt2 ---
 unsat
+ :time                0.00
  :total-time          0.01)
 
 --- 07_temporal_hed_vector_drift_metric.smt2 ---
@@ -69,5 +70,14 @@ unsat
 
 --- 13_unified_multi_domain_analysis_soundness.smt2 ---
 unsat
- :time                        0.02
- :total-time                  0.03)
+ :time                            0.01
+ :total-time                      0.02)
+
+--- 14_sqlite_keyset_and_blob_range_soundness.smt2 ---
+unsat
+ :time                        0.00
+ :total-time                  0.01)
+
+--- 15_graph_migration_and_snapshot_soundness.smt2 ---
+unsat
+ :total-time          0.01)

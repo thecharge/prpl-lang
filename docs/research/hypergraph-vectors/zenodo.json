@@ -10,7 +10,7 @@
         "affiliation": "PRPL Language Project"
       }
     ],
-    "description": "HyperVec is a language-agnostic static and dynamic analysis architecture that pairs an embedded 3-table UUIDv7 SQLite hypergraph with deterministic, offline 8-bit scalar quantized (SQ8) structural vector embeddings for polyglot codebases and compilers. We evaluate six foundational hypotheses, five extended pillars—unit-weight hypergraph Laplacian diffusion with [0, 1] clamp, closed-loop directed greybox fuzzing, a labeled-edge symmetric-difference temporal metric with SQ8 vector drift, structural graph-intervention reachability impact, and O(1) predictable-memory guarantees—and a Proof-Carrying Incremental Computation extension (dual-orientation packed CSR projection, 5-state typed evidence lattice with Merkle snapshot roots, SQ8 vector dictionary interning, and proof-carrying optimization) empirically on the polyglot prpl-lang repository (3,191 files, 16,219 functions, 61,170 nodes, 117,454 hyperedges). We separate claims into four evidence tiers and check twelve SMT-LIB2 model theorems and counterexamples in Z3 5.4.1 (11 unsat, 1 sat counterexample) in 0.12 s total.",
+    "description": "HyperVec is a language-agnostic static and dynamic analysis architecture that pairs an embedded 3-table UUIDv7 SQLite hypergraph with deterministic, offline 8-bit scalar quantized (SQ8) structural vector embeddings for polyglot codebases and compilers. We evaluate six foundational hypotheses, five extended pillars—unit-weight hypergraph Laplacian diffusion with [0, 1] clamp, closed-loop directed greybox fuzzing, a labeled-edge symmetric-difference temporal metric with SQ8 vector drift, structural graph-intervention reachability impact, and O(1) predictable-memory guarantees—and a Proof-Carrying Incremental Computation extension (dual-orientation packed CSR projection, 5-state typed evidence lattice with Merkle snapshot roots, SQ8 vector dictionary interning, proof-carrying optimization, unified multi-domain analysis, O(1) BLOB range-seek keyset storage, and backend-agnostic rolling migrations with portable .prplg snapshots) empirically on the polyglot prpl-lang repository (3,191 files, 16,219 functions, 61,170 nodes, 117,454 hyperedges). We separate claims into four evidence tiers and check fifteen SMT-LIB2 model theorems and counterexamples in Z3 5.4.1 (14 unsat, 1 sat counterexample) in 0.17 s total.",
     "access_right": "open",
     "license": "cc-by-4.0",
     "version": "1.0.2",
@@ -43,6 +43,6 @@
         "resource_type": "other"
       }
     ],
-    "notes": "Includes PAPER.md, standalone PAPER.html/PAPER.pdf, twelve Z3 5.4.1 verified SMT-LIB2 proof files (proofs/01..12*.smt2: 11 unsat + 1 sat), VERIFICATION_LOG.txt, CITATION.cff, and SHA256SUMS.txt."
+    "notes": "Includes PAPER.md, standalone PAPER.html/PAPER.pdf, fifteen Z3 5.4.1 verified SMT-LIB2 proof files (proofs/01..15*.smt2: 14 unsat + 1 sat), VERIFICATION_LOG.txt, CITATION.cff, and SHA256SUMS.txt."
   }
 }

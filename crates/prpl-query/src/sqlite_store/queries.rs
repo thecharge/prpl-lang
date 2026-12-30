@@ -1,6 +1,6 @@
 //! Recursive CTE dependency queries, Packed CSR affected traversal, closure digests, and stats.
 
-use super::{GateReadoutRow, GraphStats, LangParserCoverage, SqliteHyperGraph};
+use super::{GateReadoutRow, GraphStats, LangParserCoverage, QueryFactory, SqliteHyperGraph};
 use crate::packed_csr::{PackedCsrGraph, edge_kind};
 use crate::red_green::QueryDb;
 use prpl_constants::graph::{
@@ -16,21 +16,12 @@ use std::path::Path;
 impl SqliteHyperGraph {
     /// Look up the stored `file_sha:<sha>` digest for `file_key` if indexed.
     pub fn stored_file_sha(&self, file_key: &str) -> rusqlite::Result<Option<String>> {
-        self.conn
-            .query_row(
-                "SELECT CAST(n_sha.key AS TEXT)
-                 FROM incidence i0
-                 JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0 AND n0.key = X'6964783a66696c65'
-                 JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
-                 JOIN nodes n1 ON n1.id = i1.node_id AND n1.key = ?1
-                 JOIN incidence i_sha ON i_sha.edge_id = i0.edge_id
-                 JOIN nodes n_sha ON n_sha.id = i_sha.node_id
-                 WHERE CAST(n_sha.key AS TEXT) LIKE 'file_sha:%'
-                 LIMIT 1",
-                params![file_key.as_bytes()],
-                |row| row.get::<_, String>(0),
-            )
-            .optional()
+        let (sha_lo, sha_hi) = QueryFactory::prefix_bounds(b"file_sha:");
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_STORED_FILE_SHA)?;
+        stmt.query_row(params![file_key.as_bytes(), sha_lo, sha_hi], |row| {
+            row.get::<_, String>(0)
+        })
+        .optional()
     }
 
     /// Return all currently indexed `file:<rel> -> file_sha:<sha>` pairs in one query.
@@ -113,7 +104,9 @@ impl SqliteHyperGraph {
     }
 
     fn collect_seed_units(&self, changed_keys: &[String]) -> rusqlite::Result<BTreeSet<String>> {
+        let (crate_lo, crate_hi) = QueryFactory::prefix_bounds(b"crate:");
         let mut seed_units = BTreeSet::new();
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_COLLECT_SEED_UNITS)?;
         for key in changed_keys {
             if key.starts_with("crate:") {
                 seed_units.insert(key.clone());
@@ -124,15 +117,9 @@ impl SqliteHyperGraph {
             } else {
                 format!("file:{key}")
             };
-            let mut stmt = self.conn.prepare(
-                "SELECT DISTINCT CAST(n_u.key AS TEXT)
-                 FROM incidence i_f
-                 JOIN nodes n_f ON n_f.id = i_f.node_id AND n_f.key = ?1
-                 JOIN incidence i_u ON i_u.edge_id = i_f.edge_id
-                 JOIN nodes n_u ON n_u.id = i_u.node_id
-                 WHERE CAST(n_u.key AS TEXT) LIKE 'crate:%'",
-            )?;
-            for row in stmt.query_map(params![file_key.as_bytes()], |r| r.get::<_, String>(0))? {
+            for row in stmt.query_map(params![file_key.as_bytes(), &crate_lo, &crate_hi], |r| {
+                r.get::<_, String>(0)
+            })? {
                 seed_units.insert(row?);
             }
         }
@@ -143,6 +130,7 @@ impl SqliteHyperGraph {
     ///
     /// Fails closed with `io::ErrorKind::NotFound` if `crate:<crate_name>` is not indexed.
     pub fn crate_closure_digest(&self, crate_name: &str) -> io::Result<String> {
+        let (sha_lo, sha_hi) = QueryFactory::prefix_bounds(b"file_sha:");
         let seed = if crate_name.starts_with("crate:") {
             crate_name.to_string()
         } else {
@@ -161,39 +149,12 @@ impl SqliteHyperGraph {
             let msg = format!("crate '{seed}' is not indexed in the hypergraph");
             return Err(io::Error::new(io::ErrorKind::NotFound, msg));
         }
-        let mut stmt = self
-            .conn
-            .prepare(
-                "WITH RECURSIVE deps(k) AS MATERIALIZED (
-                SELECT ?1
-                UNION
-                SELECT CAST(n_dst.key AS TEXT)
-                FROM deps
-                JOIN nodes n_src ON n_src.key = CAST(deps.k AS BLOB)
-                JOIN incidence i_src ON i_src.node_id = n_src.id AND i_src.position = 1
-                JOIN incidence i_kind ON i_kind.edge_id = i_src.edge_id AND i_kind.position = 0
-                JOIN nodes n_kind ON n_kind.id = i_kind.node_id AND n_kind.key = X'6964783a646570'
-                JOIN incidence i_dst ON i_dst.edge_id = i_src.edge_id AND i_dst.position = 2
-                JOIN nodes n_dst ON n_dst.id = i_dst.node_id
-            )
-            SELECT CAST(n_f.key AS TEXT), CAST(n_sha.key AS TEXT)
-            FROM deps
-            JOIN nodes n_u ON n_u.key = CAST(deps.k AS BLOB)
-            JOIN incidence i_u ON i_u.node_id = n_u.id
-            JOIN incidence i_k ON i_k.edge_id = i_u.edge_id AND i_k.position = 0
-            JOIN nodes n_k ON n_k.id = i_k.node_id AND n_k.key = X'6964783a66696c65'
-            JOIN incidence i_f ON i_f.edge_id = i_u.edge_id AND i_f.position = 1
-            JOIN nodes n_f ON n_f.id = i_f.node_id
-            JOIN incidence i_sha ON i_sha.edge_id = i_u.edge_id
-            JOIN nodes n_sha ON n_sha.id = i_sha.node_id
-            WHERE CAST(n_sha.key AS TEXT) LIKE 'file_sha:%'
-            ORDER BY 1, 2",
-            )
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_CRATE_CLOSURE_DIGEST)
             .map_err(super::sqlite_to_io)?;
         let mut hasher = Sha256::new();
         hasher.update(seed.as_bytes());
         let rows = stmt
-            .query_map(params![seed], |r| {
+            .query_map(params![seed, sha_lo, sha_hi], |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
             })
             .map_err(super::sqlite_to_io)?;
@@ -520,20 +481,7 @@ impl SqliteHyperGraph {
     /// `is_pure` remains true only if every definition is `effect:pure`, and
     /// `readonly_params` intersects parameter flags conservatively.
     pub fn query_callee_summaries(&self) -> rusqlite::Result<BTreeMap<String, CalleeSummary>> {
-        let sql = "SELECT CAST(n1.key AS TEXT), CAST(n2.key AS TEXT), \
-                          CAST(n3.key AS TEXT), CAST(n4.key AS TEXT) \
-                   FROM edges e \
-                   JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
-                   JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = CAST('idx:fn_summary' AS BLOB) \
-                   JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1 \
-                   JOIN nodes n1 ON n1.id = i1.node_id \
-                   JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2 \
-                   JOIN nodes n2 ON n2.id = i2.node_id \
-                   JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3 \
-                   JOIN nodes n3 ON n3.id = i3.node_id \
-                   JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4 \
-                   JOIN nodes n4 ON n4.id = i4.node_id";
-        let mut stmt = self.conn.prepare(sql)?;
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_CALLEE_SUMMARIES)?;
         let rows = stmt.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,

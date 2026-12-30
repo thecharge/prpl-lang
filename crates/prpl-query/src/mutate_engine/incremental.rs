@@ -377,7 +377,7 @@ fn build_mutant_receipt(
     }
 }
 
-/// Discover indexed `idx:mut_site` mutants belonging to `dirty_crates` from `SqliteHyperGraph`.
+/// Discover indexed `idx:mut_site` mutants belonging to `dirty_crates` via keyset pagination.
 pub fn discover_schemata_mutants(
     store: &SqliteHyperGraph,
     dirty_crates: &[String],
@@ -386,61 +386,49 @@ pub fn discover_schemata_mutants(
     if dirty.is_empty() {
         return Ok(Vec::new());
     }
-    let sql = "SELECT CAST(n1.key AS TEXT), CAST(n2.key AS TEXT), \
-                      CAST(n5.key AS TEXT), CAST(n6.key AS TEXT) \
-               FROM edges e \
-               JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
-               JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = CAST('idx:mut_site' AS BLOB) \
-               JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1 \
-               JOIN nodes n1 ON n1.id = i1.node_id \
-               JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2 \
-               JOIN nodes n2 ON n2.id = i2.node_id \
-               JOIN incidence i5 ON i5.edge_id = e.id AND i5.position = 5 \
-               JOIN nodes n5 ON n5.id = i5.node_id \
-               JOIN incidence i6 ON i6.edge_id = e.id AND i6.position = 6 \
-               JOIN nodes n6 ON n6.id = i6.node_id";
-    let mut stmt = store.conn().prepare(sql).map_err(io::Error::other)?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, String>(3)?,
-            ))
-        })
-        .map_err(io::Error::other)?;
+    let mut cursor = crate::sqlite_store::KeysetCursor::default();
     let mut mutants = Vec::new();
-    for row in rows.flatten() {
-        let (file_node, fn_node, mut_node, line_node) = row;
-        let rel = file_node.strip_prefix("file:").unwrap_or(&file_node);
-        let Some(unit) = rel
-            .strip_prefix("crates/")
-            .and_then(|rest| rest.split('/').next())
-        else {
-            continue;
-        };
-        if !dirty.contains(unit) {
-            continue;
+    loop {
+        let page = store
+            .query_mut_sites_page(&cursor)
+            .map_err(io::Error::other)?;
+        for row in page.items {
+            let rel = row.file_key.strip_prefix("file:").unwrap_or(&row.file_key);
+            let Some(unit) = rel
+                .strip_prefix("crates/")
+                .and_then(|rest| rest.split('/').next())
+            else {
+                continue;
+            };
+            if !dirty.contains(unit) {
+                continue;
+            }
+            let mutant_id = row
+                .mut_key
+                .strip_prefix("mut_id:")
+                .unwrap_or(&row.mut_key)
+                .to_string();
+            let line = row
+                .line_key
+                .strip_prefix("line:")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            let fn_ir_digest =
+                QueryDb::digest_bytes(format!("{}|{rel}|{line}", row.fn_key).as_bytes());
+            mutants.push(SchemataMutant {
+                mutant_id,
+                unit: unit.to_string(),
+                fn_key: row.fn_key,
+                fn_ir_digest,
+                file: rel.to_string(),
+                line,
+                edited: true,
+            });
         }
-        let mutant_id = mut_node
-            .strip_prefix("mut_id:")
-            .unwrap_or(&mut_node)
-            .to_string();
-        let line = line_node
-            .strip_prefix("line:")
-            .and_then(|s| s.parse::<usize>().ok())
-            .unwrap_or(0);
-        let fn_ir_digest = QueryDb::digest_bytes(format!("{fn_node}|{rel}|{line}").as_bytes());
-        mutants.push(SchemataMutant {
-            mutant_id,
-            unit: unit.to_string(),
-            fn_key: fn_node,
-            fn_ir_digest,
-            file: rel.to_string(),
-            line,
-            edited: true,
-        });
+        if !page.has_more {
+            break;
+        }
+        cursor.after_id = page.next_cursor;
     }
     Ok(mutants)
 }

@@ -1,4 +1,5 @@
 //! Test CLI policy and reporting for the shared package runner.
+mod graph_cache;
 mod native;
 mod program;
 mod snapshots;
@@ -17,6 +18,13 @@ pub(crate) fn run(path: &Path, args: &[String]) -> u8 {
         eprintln!(cli_message!(test_usage));
         return 3;
     }
+    let cache = graph_cache::TestCacheContext::prepare(path, args);
+    if let Some(code) = cache
+        .as_ref()
+        .and_then(graph_cache::TestCacheContext::try_hit)
+    {
+        return code;
+    }
     let mut cfg = config(path, args, ci, update);
     let plan = match discover(path, args, &mut cfg) {
         Ok(plan) => plan,
@@ -31,6 +39,7 @@ pub(crate) fn run(path: &Path, args: &[String]) -> u8 {
     let file = path.display().to_string();
     let started = std::time::Instant::now();
     let rep = plan.run(&file, &cfg, executor, true);
+    let elapsed_ns = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
     crate::commands_build_shared::flush_cli_hypergraph(
         "surface:test",
         if vm {
@@ -45,13 +54,20 @@ pub(crate) fn run(path: &Path, args: &[String]) -> u8 {
             "ok"
         },
         rep.cases.len().max(1) as u64,
-        u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
+        elapsed_ns,
         args,
     );
-    if args.iter().any(|a| a == "--json") {
-        return report_json(&rep, cfg.name_filter.as_deref());
+    let exit_code = if args.iter().any(|a| a == "--json") {
+        report_json(&rep, cfg.name_filter.as_deref())
+    } else {
+        report_text(&file, &rep, vm, &cfg)
+    };
+    if exit_code == prpl_constants::graph::EXIT_OK
+        && let Some(ctx) = cache.as_ref()
+    {
+        ctx.record_pass(rep.cases.len() as u64, elapsed_ns);
     }
-    report_text(&file, &rep, vm, &cfg)
+    exit_code
 }
 
 fn report_text(file: &str, rep: &TestSuiteReport, vm: bool, cfg: &TestRunConfig) -> u8 {

@@ -1,15 +1,15 @@
 //! SQ8 vector sidecar persistence, Type-1/2/3 clone search, supply-chain summary,
 //! and fail-closed triage queries (`HyperVec`, Alpha 8.7 Section 18).
 
-use super::{SqliteHyperGraph, sqlite_to_io};
+use super::{QueryFactory, SqliteHyperGraph, sqlite_to_io};
 use crate::vector_embed::{NodeVectorRecord, bytes_to_sq8, sq8_to_bytes};
 use prpl_constants::graph::{
     EDGE_IDX_C11_SINK, EDGE_IDX_DECL_RAW, EDGE_IDX_EXT_DEP, EDGE_IDX_FN, HYPERVEC_DIM,
     VEC_KIND_FN_STRUCT,
 };
-use rusqlite::params;
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap};
 use std::io;
 
 /// Minimum function size (in lines) required before emitting heuristic clone triage entries.
@@ -81,31 +81,53 @@ pub struct TriageEntry {
 }
 
 impl SqliteHyperGraph {
-    /// Upsert a batch of SQ8 `node_vectors` rows inside one `SQLite` transaction.
+    /// Upsert a batch of SQ8 `node_vectors` rows inside one `BEGIN IMMEDIATE` transaction.
     pub fn flush_vectors(&mut self, vectors: &[NodeVectorRecord]) -> io::Result<()> {
         if vectors.is_empty() {
             return Ok(());
         }
-        let tx = self.conn.transaction().map_err(sqlite_to_io)?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(sqlite_to_io)?;
         {
+            let mut sel_node = tx
+                .prepare_cached("SELECT id FROM nodes WHERE key = ?1")
+                .map_err(sqlite_to_io)?;
             let mut ins_node = tx
                 .prepare_cached("INSERT OR IGNORE INTO nodes(id, key) VALUES(?1, ?2)")
                 .map_err(sqlite_to_io)?;
             let mut upsert = tx
                 .prepare_cached(
                     "INSERT OR REPLACE INTO node_vectors(node_id, vec_kind, dim, qvec, body_t2_hash) \
-                     VALUES((SELECT id FROM nodes WHERE key = ?1), ?2, ?3, ?4, ?5)",
+                     VALUES(?1, ?2, ?3, ?4, ?5)",
                 )
                 .map_err(sqlite_to_io)?;
+            let mut id_cache: HashMap<&str, String> = HashMap::with_capacity(vectors.len());
             for rec in vectors {
-                let id = prpl_stdlib::iso::uuid_v7();
-                ins_node
-                    .execute(params![id, rec.node_key.as_bytes()])
-                    .map_err(sqlite_to_io)?;
+                let node_id = if let Some(cached) = id_cache.get(rec.node_key.as_str()) {
+                    cached.clone()
+                } else {
+                    let existing = sel_node
+                        .query_row(params![rec.node_key.as_bytes()], |r| r.get::<_, String>(0))
+                        .optional()
+                        .map_err(sqlite_to_io)?;
+                    let resolved = if let Some(id) = existing {
+                        id
+                    } else {
+                        let id = prpl_stdlib::iso::uuid_v7();
+                        ins_node
+                            .execute(params![id, rec.node_key.as_bytes()])
+                            .map_err(sqlite_to_io)?;
+                        id
+                    };
+                    id_cache.insert(rec.node_key.as_str(), resolved.clone());
+                    resolved
+                };
                 let qbytes = sq8_to_bytes(&rec.qvec);
                 upsert
                     .execute(params![
-                        rec.node_key.as_bytes(),
+                        node_id,
                         rec.vec_kind,
                         i64::try_from(HYPERVEC_DIM).unwrap_or(64),
                         qbytes.as_slice(),
@@ -119,12 +141,9 @@ impl SqliteHyperGraph {
 
     /// Remove `node_vectors` rows belonging to functions in a modified or deleted file.
     pub fn delete_file_vectors(&self, rel_path: &str) -> rusqlite::Result<usize> {
-        let prefix = format!("fn:{rel_path}::%");
-        self.conn.execute(
-            "DELETE FROM node_vectors WHERE node_id IN \
-             (SELECT id FROM nodes WHERE CAST(key AS TEXT) LIKE ?1)",
-            params![prefix],
-        )
+        let (lo, hi) = QueryFactory::prefix_bounds(format!("fn:{rel_path}::").as_bytes());
+        self.conn
+            .execute(QueryFactory::SQL_DELETE_FILE_VECTORS_RANGE, params![lo, hi])
     }
 
     /// Count total persisted SQ8 vectors in `node_vectors`.
@@ -280,17 +299,7 @@ impl SqliteHyperGraph {
                 |r| r.get(0),
             )
             .map_err(sqlite_to_io)?;
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT CAST(n1.key AS TEXT), COUNT(*) \
-                 FROM edges e \
-                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
-                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = ?1 \
-                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1 \
-                 JOIN nodes n1 ON n1.id = i1.node_id \
-                 GROUP BY n1.key ORDER BY COUNT(*) DESC, n1.key ASC",
-            )
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_SUPPLY_CHAIN_C11_SINKS)
             .map_err(sqlite_to_io)?;
         let rows = stmt
             .query_map(params![EDGE_IDX_C11_SINK.as_bytes()], |r| {

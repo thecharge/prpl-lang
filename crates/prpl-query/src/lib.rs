@@ -2,6 +2,7 @@
 //!
 //! Reuses `prpl_stdlib::iso::uuid_v7` and works identically on native targets and `wasm32-unknown-unknown`.
 
+pub mod crate_test_cache;
 pub mod evidence;
 pub mod graph;
 #[cfg(not(target_arch = "wasm32"))]
@@ -30,8 +31,10 @@ pub use prpl_stdlib::iso::uuid_v7;
 pub use red_green::{QueryDb, QueryStatus};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sqlite_store::{
-    CalleeSummary, CloneCluster, GraphStats, SqliteHyperGraph, SupplyChainReport, TriageEntry,
-    Type3CloneReport,
+    BatchWriteStats, CalleeSummary, CloneCluster, DEFAULT_PAGE_SIZE, GraphStats,
+    HypergraphBatchWriter, KeysetCursor, KeysetPage, MAX_PAGE_SIZE, MutSitePageRow, QueryFactory,
+    SqliteHyperGraph, SqliteStorageConfig, SupplyChainReport, TriageEntry, Type3CloneReport,
+    VectorPageRow, blob_prefix_bounds,
 };
 
 #[cfg(not(target_arch = "wasm32"))]

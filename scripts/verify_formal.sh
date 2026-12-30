@@ -62,7 +62,10 @@ smt18_manifest() {
         "unsat 15_iso_mod97_and_semver_order" \
         "unsat 16_async_reactor_safety" \
         "unsat 17_http_url_header_injection" \
-        "unsat 18_cert_chain_and_expiry_soundness"
+        "unsat 18_cert_chain_and_expiry_soundness" \
+        "unsat 19_unified_multi_domain_analysis_soundness" \
+        "unsat 20_sqlite_keyset_and_blob_range_soundness" \
+        "unsat 21_graph_migration_and_snapshot_soundness"
 }
 
 run_stage_smt18() {
@@ -84,7 +87,7 @@ run_stage_smt18() {
                 test "$got" = "$want" || { echo "FAIL: ${name}.smt2 got \"$got\", want \"$want\"" >&2; exit 1; }
             ' _
     fi
-    echo "Z3 18/18 SMT-LIB2 proofs verified in parallel."
+    echo "Z3 21/21 SMT-LIB2 proofs verified in parallel."
 }
 
 run_stage_async_reactor() {

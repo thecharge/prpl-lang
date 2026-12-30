@@ -20,6 +20,7 @@ mod commands_core;
 mod commands_dev;
 mod commands_graph;
 mod commands_graph_analyze;
+mod commands_graph_migrate;
 mod commands_otlp;
 mod commands_pkg_ops;
 mod commands_spell;

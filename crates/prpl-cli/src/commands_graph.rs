@@ -56,6 +56,12 @@ pub fn cmd_graph(args: &[String]) -> u8 {
     if sub == "analyze" {
         return crate::commands_graph_analyze::cmd_graph_analyze(&root, rest);
     }
+    if matches!(
+        sub.as_str(),
+        "migrate" | "export" | "import" | "inspect-snapshot" | "test-crates"
+    ) {
+        return crate::commands_graph_migrate::cmd_graph_migrate(sub.as_str(), &root, rest);
+    }
     let opts = match parse_opts(&root, rest) {
         Ok(opts) => opts,
         Err(msg) => {

@@ -131,6 +131,7 @@ host_keys!(
     TAR_OPTIONS,
     GITHUB_TOKEN,
     CARGO_TARGET_DIR,
+    CARGO_BUILD_JOBS,
     COLUMNS,
     LINES
 );

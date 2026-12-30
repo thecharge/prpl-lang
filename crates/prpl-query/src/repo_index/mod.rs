@@ -120,16 +120,23 @@ pub fn index_repo_with_options(
     walker::index_cargo_deps(pass.store, root, &mut pass.batch)?;
     walker::index_stride_and_formal(pass.store, root, &mut pass.batch)?;
     walker::index_supply_chain(pass.store, root, &mut pass.batch)?;
-    if pass.batch.edge_count() > 0 {
-        pass.store.flush_graph(&pass.batch)?;
-    }
-    if !pass.vectors.is_empty() {
-        pass.store.flush_vectors(&pass.vectors)?;
-    }
+    flush_index_pass(&mut pass)?;
 
     pass.summary.parser_coverage = pass.store.parser_coverage().map_err(err_io)?;
     pass.summary.elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     Ok(pass.summary)
+}
+
+fn flush_index_pass(pass: &mut IndexPass<'_>) -> io::Result<()> {
+    if pass.batch.edge_count() > 0 {
+        let mut writer = pass.store.batch_writer().map_err(err_io)?;
+        writer.queue_hypergraph(&pass.batch);
+        writer.flush().map_err(err_io)?;
+    }
+    if !pass.vectors.is_empty() {
+        pass.store.flush_vectors(&pass.vectors)?;
+    }
+    Ok(())
 }
 
 fn unload_stale_file(store: &mut SqliteHyperGraph, stale: &str) -> io::Result<()> {

@@ -1,12 +1,18 @@
 ---
 name: prpl-testing
-description: Author PRPL @unit, @integration, @e2e, @property, and table-driven test suites.
+description: Author PRPL @unit, @integration, @e2e, @property, table-driven, and cached test suites.
 ---
 
-# PRPL Testing Tiers and Table Suites
+# PRPL Testing Tiers and Cached Runs
 
 PRPL runs tests on both `tree` and `slab` memory engines to catch lifetime and arena bugs.
 Run suites with `prpl test --vm --json --tier unit <file.prpl>` or add `--coverage` and `--fuzz --seed 42`.
+
+## Hypergraph Test Cache
+
+- Pass `--cached` to reuse verified receipts across `--vm`, C11, LLVM, and Cranelift backends.
+- PRPL keys receipts on source files, `pkg.toml`, execution profile, flags, and compiler digest.
+- Bypass the cache with `--no-cache`, `--update`, or `PRPL_NO_CACHE=1`.
 
 ## Test Forms
 

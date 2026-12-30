@@ -76,4 +76,5 @@ prpl sec --json hello/verify.prpl
 }
 ```
 
+For fast shift-left loops, run `prpl test --cached`, `prpl graph analyze`, and `prpl graph test-crates` to skip unchanged work.
 Run `prpl mutate`, `prpl spell --check`, and `prpl graph gates` before release; keep `prpl.lock` synced.

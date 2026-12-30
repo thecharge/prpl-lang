@@ -1,6 +1,6 @@
 //! Gate/mutant result caching, memo hydration, and stale-edge unloading/GC.
 
-use super::SqliteHyperGraph;
+use super::{QueryFactory, SqliteHyperGraph};
 use prpl_constants::graph::{EDGE_RUN_GATE, EDGE_RUN_MUTANT};
 use rusqlite::{OptionalExtension, params};
 use std::collections::BTreeMap;
@@ -26,34 +26,22 @@ pub struct MutantRunRecord<'a> {
 impl SqliteHyperGraph {
     /// Delete all static `idx:*` hyperedges incident to `file_key` for incremental re-indexing.
     pub fn delete_static_file_edges(&mut self, file_key: &str) -> rusqlite::Result<usize> {
+        let (idx_lo, idx_hi) = QueryFactory::prefix_bounds(b"idx:");
         let tx = self.conn.transaction()?;
         let edge_ids: Vec<String> = {
-            let mut stmt = tx.prepare_cached(
-                "SELECT DISTINCT i_file.edge_id
-                 FROM incidence i_file
-                 JOIN nodes n_file ON n_file.id = i_file.node_id AND n_file.key = ?1
-                 JOIN incidence i_kind ON i_kind.edge_id = i_file.edge_id AND i_kind.position = 0
-                 JOIN nodes n_kind ON n_kind.id = i_kind.node_id
-                 WHERE CAST(n_kind.key AS TEXT) LIKE 'idx:%'",
-            )?;
-            let rows = stmt.query_map(params![file_key.as_bytes()], |r| r.get::<_, String>(0))?;
+            let mut stmt = QueryFactory::prepare(&tx, QueryFactory::SQL_STATIC_FILE_EDGES)?;
+            let rows = stmt.query_map(params![file_key.as_bytes(), idx_lo, idx_hi], |r| {
+                r.get::<_, String>(0)
+            })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
         delete_edge_batch(&tx, &edge_ids)?;
         if let Some(rel) = file_key.strip_prefix("file:") {
-            let fn_lo = format!("fn:{rel}::");
-            let fn_hi = format!("fn:{rel}:;");
-            let mut_lo = format!("mut:{rel}::");
-            let mut_hi = format!("mut:{rel}:;");
+            let (fn_lo, fn_hi) = QueryFactory::prefix_bounds(format!("fn:{rel}::").as_bytes());
+            let (mut_lo, mut_hi) = QueryFactory::prefix_bounds(format!("mut:{rel}::").as_bytes());
             tx.execute(
-                "DELETE FROM node_vectors WHERE node_id IN \
-                 (SELECT id FROM nodes WHERE (key >= ?1 AND key < ?2) OR (key >= ?3 AND key < ?4))",
-                params![
-                    fn_lo.as_bytes(),
-                    fn_hi.as_bytes(),
-                    mut_lo.as_bytes(),
-                    mut_hi.as_bytes()
-                ],
+                QueryFactory::SQL_DELETE_FILE_VECTORS_DUAL_RANGE,
+                params![fn_lo, fn_hi, mut_lo, mut_hi],
             )?;
         }
         tx.commit()?;
@@ -309,17 +297,14 @@ impl SqliteHyperGraph {
 
     /// Unload/GC stale `run:*` and `pass:*` edges from old compilers and prune orphan nodes.
     pub fn gc_stale_edges(&mut self, active_compiler: &str) -> rusqlite::Result<(usize, usize)> {
+        let (comp_lo, comp_hi) = QueryFactory::prefix_bounds(b"compiler:");
         let active_key = format!("compiler:{active_compiler}");
         let tx = self.conn.transaction()?;
         let edge_ids: Vec<String> = {
-            let mut stmt = tx.prepare_cached(
-                "SELECT DISTINCT i.edge_id
-                 FROM incidence i
-                 JOIN nodes n ON n.id = i.node_id
-                 WHERE CAST(n.key AS TEXT) LIKE 'compiler:%'
-                   AND n.key != ?1",
-            )?;
-            let rows = stmt.query_map(params![active_key.as_bytes()], |r| r.get::<_, String>(0))?;
+            let mut stmt = QueryFactory::prepare(&tx, QueryFactory::SQL_GC_STALE_EDGES)?;
+            let rows = stmt.query_map(params![comp_lo, comp_hi, active_key.as_bytes()], |r| {
+                r.get::<_, String>(0)
+            })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
         delete_edge_batch(&tx, &edge_ids)?;
@@ -336,35 +321,31 @@ impl SqliteHyperGraph {
         &self,
         compiler_digest: &str,
     ) -> rusqlite::Result<BTreeMap<String, (String, String)>> {
+        let (pass_lo, pass_hi) = QueryFactory::prefix_bounds(b"pass:");
+        let (subj_lo, subj_hi) = QueryFactory::prefix_bounds(b"subject:");
+        let (out_lo, out_hi) = QueryFactory::prefix_bounds(b"out:");
         let comp = format!("compiler:{compiler_digest}");
-        let mut stmt = self.conn.prepare(
-            "SELECT CAST(n0.key AS TEXT), CAST(n1.key AS TEXT), CAST(n3.key AS TEXT),
-                    COALESCE(CAST(n5.key AS TEXT), '')
-             FROM edges e
-             JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
-             JOIN nodes n0 ON n0.id = i0.node_id
-             JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
-             JOIN nodes n1 ON n1.id = i1.node_id
-             JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
-             JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?1
-             JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3
-             JOIN nodes n3 ON n3.id = i3.node_id
-             LEFT JOIN incidence i5 ON i5.edge_id = e.id AND i5.position = 5
-             LEFT JOIN nodes n5 ON n5.id = i5.node_id
-             WHERE CAST(n0.key AS TEXT) LIKE 'pass:%'
-               AND CAST(n1.key AS TEXT) LIKE 'subject:%'
-               AND CAST(n3.key AS TEXT) LIKE 'out:%'
-             ORDER BY e.id ASC",
-        )?;
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_HYDRATE_QUERY_MEMOS)?;
         let mut out = BTreeMap::new();
-        for row in stmt.query_map(params![comp.as_bytes()], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, String>(3)?,
-            ))
-        })? {
+        for row in stmt.query_map(
+            params![
+                comp.as_bytes(),
+                pass_lo,
+                pass_hi,
+                subj_lo,
+                subj_hi,
+                out_lo,
+                out_hi
+            ],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            },
+        )? {
             let (pass, subj, out_k, in_k) = row?;
             let p = pass.strip_prefix("pass:").unwrap_or(&pass);
             let s = subj.strip_prefix("subject:").unwrap_or(&subj);

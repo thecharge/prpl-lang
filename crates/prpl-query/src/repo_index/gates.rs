@@ -3,7 +3,7 @@
 use super::{GateViolation, QualityGateReport, err_io};
 use crate::loop_leak::check_loop_memory_leaks;
 use crate::red_green::QueryDb;
-use crate::sqlite_store::SqliteHyperGraph;
+use crate::sqlite_store::{QueryFactory, SqliteHyperGraph};
 use prpl_constants::graph::{
     EDGE_IDX_ENV_READ, EDGE_IDX_FILE, EDGE_IDX_FN, EDGE_IDX_FORMAL, EDGE_IDX_MUT_SITE,
     EDGE_IDX_STRIDE, MAX_CYCLOMATIC_COMPLEXITY, MAX_FILE_LINES, MAX_FN_LINES, MAX_NESTING_DEPTH,
@@ -181,27 +181,9 @@ fn check_brace_fn_buckets(
     vendors: &BTreeMap<String, String>,
     violations: &mut Vec<GateViolation>,
 ) -> io::Result<()> {
-    let mut stmt = store
-        .conn()
-        .prepare(
-            "SELECT CAST(n1.key AS TEXT), CAST(n2.key AS TEXT),
-                    CAST(n3.key AS TEXT), CAST(n4.key AS TEXT), CAST(n5.key AS TEXT), e.samples
-             FROM edges e
-             JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
-             JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = ?1
-             JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
-             JOIN nodes n1 ON n1.id = i1.node_id
-             JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
-             JOIN nodes n2 ON n2.id = i2.node_id
-             JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3
-             JOIN nodes n3 ON n3.id = i3.node_id
-             JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4
-             JOIN nodes n4 ON n4.id = i4.node_id
-             JOIN incidence i5 ON i5.edge_id = e.id AND i5.position = 5
-             JOIN nodes n5 ON n5.id = i5.node_id
-             WHERE n3.key = ?2 OR n4.key = ?3 OR n5.key = ?4",
-        )
-        .map_err(err_io)?;
+    let mut stmt =
+        QueryFactory::prepare(store.conn(), QueryFactory::SQL_BRACE_FN_VIOLATING_BUCKETS)
+            .map_err(err_io)?;
     let rows = stmt
         .query_map(
             rusqlite::params![
@@ -271,21 +253,12 @@ fn check_secret_findings(
     vendors: &BTreeMap<String, String>,
     violations: &mut Vec<GateViolation>,
 ) -> io::Result<()> {
-    let mut stmt = store
-        .conn()
-        .prepare(
-            "SELECT CAST(n1.key AS TEXT), CAST(n2.key AS TEXT)
-             FROM edges e
-             JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
-             JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'6964783a7365637572697479'
-             JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
-             JOIN nodes n1 ON n1.id = i1.node_id
-             JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
-             JOIN nodes n2 ON n2.id = i2.node_id",
-        )
+    let mut stmt = QueryFactory::prepare(store.conn(), QueryFactory::SQL_TWO_SLOT_EDGES_BY_KIND)
         .map_err(err_io)?;
     let rows = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .query_map(rusqlite::params![b"idx:security".as_slice()], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
         .map_err(err_io)?;
     for row in rows {
         let (fkey, rule) = row.map_err(err_io)?;
@@ -316,18 +289,7 @@ fn check_unreviewed_env_reads(
     vendors: &BTreeMap<String, String>,
     violations: &mut Vec<GateViolation>,
 ) -> io::Result<()> {
-    let mut stmt = store
-        .conn()
-        .prepare(
-            "SELECT CAST(n1.key AS TEXT), CAST(n2.key AS TEXT)
-             FROM edges e
-             JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
-             JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = ?1
-             JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
-             JOIN nodes n1 ON n1.id = i1.node_id
-             JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
-             JOIN nodes n2 ON n2.id = i2.node_id",
-        )
+    let mut stmt = QueryFactory::prepare(store.conn(), QueryFactory::SQL_TWO_SLOT_EDGES_BY_KIND)
         .map_err(err_io)?;
     let rows = stmt
         .query_map(rusqlite::params![EDGE_IDX_ENV_READ.as_bytes()], |r| {

@@ -18,7 +18,8 @@ pub fn resolve_base_rev(root: &Path) -> String {
     "origin/main".to_string()
 }
 
-pub(super) fn changed_crates_since(root: &Path, base_rev: &str) -> io::Result<Vec<String>> {
+/// List workspace crates modified between `base_rev` and `HEAD`.
+pub fn changed_crates_since(root: &Path, base_rev: &str) -> io::Result<Vec<String>> {
     let range = format!("{base_rev}..HEAD");
     let out = Command::new(TOOL_GIT)
         .args(["diff", "--name-only", &range, "--", "crates"])

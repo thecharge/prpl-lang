@@ -45,6 +45,8 @@ REQUIRED_PROOFS = (
     "11_vector_interning_exact_equivalence.smt2",
     "12_proof_carrying_opt_soundness.smt2",
     "13_unified_multi_domain_analysis_soundness.smt2",
+    "14_sqlite_keyset_and_blob_range_soundness.smt2",
+    "15_graph_migration_and_snapshot_soundness.smt2",
 )
 ZENODO_URLS = {
     "sandbox": "https://sandbox.zenodo.org/api/deposit/depositions",
@@ -670,8 +672,8 @@ def validate_artifacts() -> dict:
     if "cff-version: 1.2.0" not in cff_text or md["title"] not in cff_text:
         raise SystemExit("CITATION.cff must declare cff-version: 1.2.0 and match zenodo.json title")
     log_text = log_path.read_text(encoding="utf-8")
-    if log_text.count("\nunsat") < 11 or "\nsat" not in log_text:
-        raise SystemExit("VERIFICATION_LOG.txt missing expected 11 unsat + 1 sat Z3 results")
+    if log_text.count("\nunsat") < 14 or "\nsat" not in log_text:
+        raise SystemExit("VERIFICATION_LOG.txt missing expected 14 unsat + 1 sat Z3 results")
     return meta
 
 

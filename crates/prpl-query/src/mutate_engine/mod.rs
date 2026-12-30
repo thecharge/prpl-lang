@@ -9,7 +9,7 @@ pub mod incremental;
 mod report;
 mod runner;
 
-pub use discover::resolve_base_rev;
+pub use discover::{changed_crates_since, resolve_base_rev};
 pub use incremental::{
     CoverageSelection, FunctionMutantCacheKey, MutantExecOutcome, MutantVerdict,
     SchemataCampaignReport, SchemataMutant, discover_schemata_mutants, order_mutants_fail_fast,

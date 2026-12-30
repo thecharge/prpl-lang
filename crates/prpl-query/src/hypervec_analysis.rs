@@ -674,16 +674,11 @@ fn load_property_hypergraph(store: &SqliteHyperGraph) -> io::Result<PropGraph> {
         idx
     };
 
-    let sql = "SELECT CAST(n0.key AS TEXT), CAST(n1.key AS TEXT), CAST(n2.key AS TEXT) \
-               FROM edges e \
-               JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
-               JOIN nodes n0 ON n0.id = i0.node_id \
-               JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1 \
-               JOIN nodes n1 ON n1.id = i1.node_id \
-               LEFT JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2 \
-               LEFT JOIN nodes n2 ON n2.id = i2.node_id \
-               WHERE n0.key IN (?1, ?2, ?3, ?4, ?5)";
-    let mut stmt = store.conn().prepare(sql).map_err(sqlite_to_io)?;
+    let mut stmt = crate::sqlite_store::QueryFactory::prepare(
+        store.conn(),
+        crate::sqlite_store::QueryFactory::SQL_PROPERTY_HYPERGRAPH,
+    )
+    .map_err(sqlite_to_io)?;
     let rows = stmt
         .query_map(
             params![
@@ -790,27 +785,14 @@ fn compute_centroid(vecs: &[(String, [i8; HYPERVEC_DIM])]) -> [i8; HYPERVEC_DIM]
 }
 
 fn load_static_edge_signatures(store: &SqliteHyperGraph) -> io::Result<BTreeSet<String>> {
-    let mut stmt = store
-        .conn()
-        .prepare(
-            "SELECT GROUP_CONCAT(CAST(n.key AS TEXT), '|') \
-             FROM ( \
-               SELECT i.edge_id, i.position, n.key \
-               FROM incidence i \
-               JOIN nodes n ON n.id = i.node_id \
-               WHERE i.edge_id IN ( \
-                 SELECT i0.edge_id FROM incidence i0 \
-                 JOIN nodes n0 ON n0.id = i0.node_id \
-                 WHERE i0.position = 0 AND CAST(n0.key AS TEXT) LIKE 'idx:%' \
-               ) \
-               ORDER BY i.edge_id, i.position \
-             ) sub \
-             JOIN nodes n ON n.key = sub.key \
-             GROUP BY sub.edge_id",
-        )
-        .map_err(sqlite_to_io)?;
+    let (idx_lo, idx_hi) = crate::sqlite_store::QueryFactory::prefix_bounds(b"idx:");
+    let mut stmt = crate::sqlite_store::QueryFactory::prepare(
+        store.conn(),
+        crate::sqlite_store::QueryFactory::SQL_STATIC_EDGE_SIGNATURES,
+    )
+    .map_err(sqlite_to_io)?;
     let rows = stmt
-        .query_map([], |r| r.get::<_, String>(0))
+        .query_map(params![idx_lo, idx_hi], |r| r.get::<_, String>(0))
         .map_err(sqlite_to_io)?;
     rows.collect::<rusqlite::Result<BTreeSet<_>>>()
         .map_err(sqlite_to_io)

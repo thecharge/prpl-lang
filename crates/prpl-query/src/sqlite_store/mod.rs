@@ -3,12 +3,31 @@
 //! Replaces subprocess `sqlite3`/`python3` piping with native `rusqlite` (`WAL` + `busy_timeout`),
 //! recursive CTE dirty-set queries, closure digests, gate/mutant caching, and stale-edge unloading.
 
+mod batch_writer;
 mod cache;
+pub mod migrations;
+mod pagination;
 mod queries;
+mod query_factory;
+mod schema;
+pub mod snapshot;
 mod vectors;
 
+pub use batch_writer::{
+    BATCH_EDGE_CHUNK_SIZE, BATCH_INCIDENCE_CHUNK_SIZE, BATCH_NODE_CHUNK_SIZE, BatchWriteStats,
+    HypergraphBatchWriter,
+};
 pub use cache::MutantRunRecord;
+pub use pagination::{
+    DEFAULT_PAGE_SIZE, KeysetCursor, KeysetPage, MAX_PAGE_SIZE, MutSitePageRow, VectorPageRow,
+};
 pub use queries::CalleeSummary;
+pub use query_factory::QueryFactory;
+pub use schema::{
+    GRAPH_SCHEMA_VERSION, SQLITE_CACHE_SIZE_KIB, SQLITE_JOURNAL_SIZE_LIMIT_BYTES,
+    SQLITE_MMAP_SIZE_BYTES, SQLITE_WAL_AUTOCHECKPOINT_PAGES, SqliteStorageConfig,
+    blob_prefix_bounds,
+};
 pub use vectors::{CloneCluster, SupplyChainReport, TriageEntry, Type3CloneReport};
 
 use crate::graph::HyperGraph;
@@ -19,57 +38,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
-
-/// Current `graph_snapshots` schema version (`Task 4.5`).
-pub const GRAPH_SCHEMA_VERSION: u32 = 1;
-
-const SCHEMA_SQL: &str = "
-PRAGMA journal_mode = WAL;
-PRAGMA synchronous = NORMAL;
-PRAGMA temp_store = MEMORY;
-PRAGMA cache_size = -65536;
-PRAGMA mmap_size = 268435456;
-CREATE TABLE IF NOT EXISTS nodes (
-    id  TEXT PRIMARY KEY,
-    key BLOB UNIQUE NOT NULL
-);
-CREATE TABLE IF NOT EXISTS edges (
-    id       TEXT PRIMARY KEY,
-    samples  INTEGER NOT NULL,
-    total_ns INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS incidence (
-    edge_id  TEXT NOT NULL,
-    node_id  TEXT NOT NULL,
-    position INTEGER NOT NULL,
-    PRIMARY KEY (edge_id, position)
-);
-CREATE INDEX IF NOT EXISTS incidence_by_node
-    ON incidence(node_id, edge_id);
-CREATE INDEX IF NOT EXISTS incidence_by_node_pos
-    ON incidence(node_id, position, edge_id);
-CREATE TABLE IF NOT EXISTS node_vectors (
-    node_id      TEXT NOT NULL,
-    vec_kind     TEXT NOT NULL,
-    dim          INTEGER NOT NULL,
-    qvec         BLOB NOT NULL,
-    body_t2_hash TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY (node_id, vec_kind)
-);
-CREATE INDEX IF NOT EXISTS idx_node_vectors_t2
-    ON node_vectors(body_t2_hash);
-CREATE TABLE IF NOT EXISTS graph_snapshots (
-    snap_id         TEXT PRIMARY KEY,
-    created_at      TEXT NOT NULL,
-    edges_json      TEXT NOT NULL,
-    vectors_json    TEXT NOT NULL,
-    git_commit      TEXT NOT NULL DEFAULT '',
-    compiler_digest TEXT NOT NULL DEFAULT '',
-    schema_version  INTEGER NOT NULL DEFAULT 1,
-    index_digest    TEXT NOT NULL DEFAULT '',
-    merkle_root     TEXT NOT NULL DEFAULT ''
-);
-";
 
 /// Per-language parser coverage and failure receipt (`Task 4.7`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -131,31 +99,48 @@ pub struct GraphStats {
 /// Native `SQLite`-backed 3-table `UUIDv7` hypergraph store.
 pub struct SqliteHyperGraph {
     pub(super) conn: Connection,
+    config: SqliteStorageConfig,
 }
 
 impl SqliteHyperGraph {
-    /// Open or create the 3-table `UUIDv7` hypergraph with fail-closed corruption recovery.
+    /// Open or create the 3-table `UUIDv7` hypergraph with default [`SqliteStorageConfig`].
     pub fn open(db_path: &Path) -> io::Result<Self> {
+        Self::open_with_config(db_path, SqliteStorageConfig::default())
+    }
+
+    /// Open or create the 3-table `UUIDv7` hypergraph with explicit [`SqliteStorageConfig`]
+    /// and fail-closed corruption recovery.
+    pub fn open_with_config(db_path: &Path, config: SqliteStorageConfig) -> io::Result<Self> {
         if let Some(parent) = db_path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        match Self::open_raw(db_path) {
-            Ok(store) => Ok(store),
+        let mut store = match Self::open_raw(db_path, config.clone()) {
+            Ok(store) => store,
             Err(err) if is_corrupt_err(&err) && is_regular_file(db_path) => {
                 let backup = db_path.with_extension(format!("{}.corrupt", uuid_v7()));
                 std::fs::rename(db_path, backup)?;
-                Self::open_raw(db_path).map_err(sqlite_to_io)
+                Self::open_raw(db_path, config).map_err(sqlite_to_io)?
             }
-            Err(err) => Err(sqlite_to_io(err)),
-        }
+            Err(err) => return Err(sqlite_to_io(err)),
+        };
+        migrations::run_migrations(
+            &mut store.conn,
+            &migrations::MigrationRegistry::default_registry(),
+        )?;
+        Ok(store)
     }
 
-    fn open_raw(db_path: &Path) -> rusqlite::Result<Self> {
+    fn open_raw(db_path: &Path, config: SqliteStorageConfig) -> rusqlite::Result<Self> {
         let conn = Connection::open(db_path)?;
         conn.busy_timeout(std::time::Duration::from_millis(SQLITE_BUSY_TIMEOUT_MS))?;
-        conn.execute_batch(SCHEMA_SQL)?;
-        migrate_snapshot_columns(&conn)?;
-        Ok(Self { conn })
+        schema::apply_optimal_pragmas(&conn, &config)?;
+        Ok(Self { conn, config })
+    }
+
+    /// Access the active [`SqliteStorageConfig`] for this store.
+    #[must_use]
+    pub const fn config(&self) -> &SqliteStorageConfig {
+        &self.config
     }
 
     /// Access the underlying `rusqlite::Connection` for custom SQL gate queries.
@@ -164,75 +149,37 @@ impl SqliteHyperGraph {
         &self.conn
     }
 
-    /// Persist an in-memory `HyperGraph` inside a single `SQLite` transaction.
+    /// Create a high-throughput `BEGIN IMMEDIATE` batch writer backed by this store.
+    pub fn batch_writer(&mut self) -> rusqlite::Result<HypergraphBatchWriter<'_>> {
+        HypergraphBatchWriter::new(self)
+    }
+
+    /// Persist an in-memory `HyperGraph` inside a single `BEGIN IMMEDIATE` batched transaction.
     pub fn flush_graph(&mut self, graph: &HyperGraph) -> io::Result<()> {
-        let tx = self.conn.transaction().map_err(sqlite_to_io)?;
-        {
-            let mut ins_node = tx
-                .prepare_cached("INSERT OR IGNORE INTO nodes(id, key) VALUES(?1, ?2)")
-                .map_err(sqlite_to_io)?;
-            for (id, key) in graph.nodes() {
-                ins_node.execute(params![id, key]).map_err(sqlite_to_io)?;
-            }
-            let mut ins_edge = tx
-                .prepare_cached(
-                    "INSERT OR REPLACE INTO edges(id, samples, total_ns) VALUES(?1, ?2, ?3)",
-                )
-                .map_err(sqlite_to_io)?;
-            let mut del_inc = tx
-                .prepare_cached("DELETE FROM incidence WHERE edge_id = ?1")
-                .map_err(sqlite_to_io)?;
-            let mut ins_inc = tx
-                .prepare_cached(
-                    "INSERT INTO incidence(edge_id, node_id, position) \
-                     VALUES(?1, (SELECT id FROM nodes WHERE key = ?2), ?3)",
-                )
-                .map_err(sqlite_to_io)?;
-            for edge in graph.edges() {
-                ins_edge
-                    .execute(params![
-                        edge.id,
-                        i64::try_from(edge.samples).unwrap_or(i64::MAX),
-                        i64::try_from(edge.total_ns).unwrap_or(i64::MAX)
-                    ])
-                    .map_err(sqlite_to_io)?;
-                del_inc.execute(params![edge.id]).map_err(sqlite_to_io)?;
-                for (pos, nid) in edge.nodes.iter().enumerate() {
-                    if let Some(key) = graph.node_key(nid) {
-                        ins_inc
-                            .execute(params![edge.id, key, i64::try_from(pos).unwrap_or(0)])
-                            .map_err(sqlite_to_io)?;
-                    }
-                }
-            }
-        }
-        tx.commit().map_err(sqlite_to_io)
+        let mut writer = self.batch_writer().map_err(sqlite_to_io)?;
+        writer.queue_hypergraph(graph);
+        writer.flush().map_err(sqlite_to_io)?;
+        Ok(())
     }
 
     /// Intern a node key and return its `UUIDv7` identifier.
     pub fn intern_node(&self, key: &str) -> rusqlite::Result<String> {
         let bytes = key.as_bytes();
-        if let Some(existing) = self
+        let mut sel = self
             .conn
-            .query_row(
-                "SELECT id FROM nodes WHERE key = ?1",
-                params![bytes],
-                |row| row.get::<_, String>(0),
-            )
+            .prepare_cached("SELECT id FROM nodes WHERE key = ?1")?;
+        if let Some(existing) = sel
+            .query_row(params![bytes], |row| row.get::<_, String>(0))
             .optional()?
         {
             return Ok(existing);
         }
         let id = uuid_v7();
-        self.conn.execute(
-            "INSERT OR IGNORE INTO nodes(id, key) VALUES(?1, ?2)",
-            params![id, bytes],
-        )?;
-        self.conn.query_row(
-            "SELECT id FROM nodes WHERE key = ?1",
-            params![bytes],
-            |row| row.get(0),
-        )
+        let mut ins = self
+            .conn
+            .prepare_cached("INSERT OR IGNORE INTO nodes(id, key) VALUES(?1, ?2)")?;
+        ins.execute(params![id, bytes])?;
+        sel.query_row(params![bytes], |row| row.get(0))
     }
 
     /// Insert an ordered hyperedge with `(samples, total_ns)` and return its `UUIDv7`.
@@ -243,60 +190,23 @@ impl SqliteHyperGraph {
         total_ns: u64,
     ) -> rusqlite::Result<String> {
         let eid = uuid_v7();
-        self.conn.execute(
-            "INSERT INTO edges(id, samples, total_ns) VALUES(?1, ?2, ?3)",
-            params![
-                eid,
-                i64::try_from(samples).unwrap_or(i64::MAX),
-                i64::try_from(total_ns).unwrap_or(i64::MAX)
-            ],
+        let mut ins_edge = self
+            .conn
+            .prepare_cached("INSERT INTO edges(id, samples, total_ns) VALUES(?1, ?2, ?3)")?;
+        ins_edge.execute(params![
+            eid,
+            i64::try_from(samples).unwrap_or(i64::MAX),
+            i64::try_from(total_ns).unwrap_or(i64::MAX)
+        ])?;
+        let mut ins_inc = self.conn.prepare_cached(
+            "INSERT INTO incidence(edge_id, node_id, position) VALUES(?1, ?2, ?3)",
         )?;
         for (pos, key) in keys.iter().enumerate() {
             let nid = self.intern_node(key)?;
-            self.conn.execute(
-                "INSERT INTO incidence(edge_id, node_id, position) VALUES(?1, ?2, ?3)",
-                params![eid, nid, i64::try_from(pos).unwrap_or(0)],
-            )?;
+            ins_inc.execute(params![eid, nid, i64::try_from(pos).unwrap_or(0)])?;
         }
         Ok(eid)
     }
-}
-
-fn migrate_snapshot_columns(conn: &Connection) -> rusqlite::Result<()> {
-    const MIGRATIONS: &[(&str, &str)] = &[
-        (
-            "git_commit",
-            "ALTER TABLE graph_snapshots ADD COLUMN git_commit TEXT NOT NULL DEFAULT ''",
-        ),
-        (
-            "compiler_digest",
-            "ALTER TABLE graph_snapshots ADD COLUMN compiler_digest TEXT NOT NULL DEFAULT ''",
-        ),
-        (
-            "schema_version",
-            "ALTER TABLE graph_snapshots ADD COLUMN schema_version INTEGER NOT NULL DEFAULT 1",
-        ),
-        (
-            "index_digest",
-            "ALTER TABLE graph_snapshots ADD COLUMN index_digest TEXT NOT NULL DEFAULT ''",
-        ),
-        (
-            "merkle_root",
-            "ALTER TABLE graph_snapshots ADD COLUMN merkle_root TEXT NOT NULL DEFAULT ''",
-        ),
-    ];
-    let mut existing = std::collections::BTreeSet::new();
-    let mut stmt = conn.prepare("PRAGMA table_info(graph_snapshots)")?;
-    let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
-    for col in rows {
-        existing.insert(col?);
-    }
-    for &(col, sql) in MIGRATIONS {
-        if !existing.contains(col) {
-            conn.execute(sql, [])?;
-        }
-    }
-    Ok(())
 }
 
 fn is_corrupt_err(err: &rusqlite::Error) -> bool {
