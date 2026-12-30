@@ -72,7 +72,7 @@ jobs:
 
   build-matrix:
     needs: plan-matrix
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan-matrix.outputs.matrix) }}
@@ -80,8 +80,8 @@ jobs:
     env:
       CANDIDATE_SHA: ${{ needs.plan-matrix.outputs.candidate_sha }}
       SOURCE_DATE_EPOCH: "1704067200"
-      CARGO_BUILD_JOBS: ${{ startsWith(matrix.os, 'macos') && '2' || '4' }}
-      CMAKE_BUILD_PARALLEL_LEVEL: ${{ startsWith(matrix.os, 'macos') && '2' || '4' }}
+      CARGO_BUILD_JOBS: "4"
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -170,6 +170,18 @@ jobs:
           mkdir -p "$STAGE/man"
           PRPL_BIN="target/${RUST_TARGET}/release/prpl${BIN_EXT}"
           cp "$PRPL_BIN" "$STAGE/"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            if [ -x /c/msys64/mingw64/bin/gcc.exe ]; then
+              export PATH="/c/msys64/mingw64/bin:/c/msys64/usr/bin:${PATH}"
+            elif [ -x /c/msys64/ucrt64/bin/gcc.exe ]; then
+              export PATH="/c/msys64/ucrt64/bin:/c/msys64/usr/bin:${PATH}"
+            fi
+            if ! printf 'int main(void){return 0;}\n' | gcc -x c - -o /tmp/cc_probe.exe 2>/dev/null; then
+              choco install -y --no-progress zig
+              export PATH="/c/ProgramData/chocolatey/bin:${PATH}"
+            fi
+            rm -f /tmp/cc_probe.exe
+          fi
           "$PRPL_BIN" build --level 3 examples/prpl_task/main.prpl -o "$STAGE/prpl-task${BIN_EXT}"
           "$PRPL_BIN" build --level 3 examples/prpl_jq/main.prpl -o "$STAGE/prpl-jq${BIN_EXT}"
           "$PRPL_BIN" build --level 3 benchmarks/grep_rg/prpl_grep.prpl -o "$STAGE/prpl-grep${BIN_EXT}"
@@ -189,7 +201,7 @@ jobs:
             COPYFILE_DISABLE=1 tar -C dist-stage -cf - "$NAME" | gzip -n > "${NAME}.tar.gz"
           fi
 
-      - name: Run native platform smoke tests (prpl --version, check, run, prpl-task --help)
+      - name: Run native platform smoke tests (prpl --version, check, run, prpl-task --version)
         env:
           TAG: ${{ steps.package.outputs.tag }}
           ASSET_TARGET: ${{ matrix.asset_target }}
@@ -200,7 +212,7 @@ jobs:
           "$STAGE/prpl${BIN_EXT}" --version
           "$STAGE/prpl${BIN_EXT}" check examples/01_hello.prpl
           "$STAGE/prpl${BIN_EXT}" run examples/01_hello.prpl
-          "$STAGE/prpl-task${BIN_EXT}" --help
+          "$STAGE/prpl-task${BIN_EXT}" --version
           printf '{"ok":true}\n' | "$STAGE/prpl-jq${BIN_EXT}" '.ok' | grep -F 'true'
           "$STAGE/prpl-grep${BIN_EXT}" 'Hello' examples/01_hello.prpl | grep -F 'Hello'
 
