@@ -45,6 +45,9 @@ examples/prpl_task/main.prpl,unsupported cmds map entries are rejected with diag
 examples/prpl_task/main.prpl,serialized_env sorts keys and detects env value changes,serialized_env sorts keys and detects env value changes,Unit,1,pass
 examples/prpl_task/main.prpl,"resource-aware concurrency cap bounds default jobs to min(4, max(2, nproc/4))","resource-aware concurrency cap bounds default jobs to min(4, max(2, nproc/4))",Unit,1,pass
 examples/prpl_task/main.prpl,rendered command digest invalidates on referenced var and ignores unrelated global vars,rendered command digest invalidates on referenced var and ignores unrelated global vars,Integration,1,pass
+examples/prpl_task/main.prpl,"shell word tokenizer parses quotes, escapes, redirects, comments, and dynamic tokens","shell word tokenizer parses quotes, escapes, redirects, comments, and dynamic tokens",Unit,1,pass
+examples/prpl_task/main.prpl,"transitive script closure invalidates nested, quoted-space, and cyclic scripts in checksum and hypergraph modes","transitive script closure invalidates nested, quoted-space, and cyclic scripts in checksum and hypergraph modes",Integration,1,pass
+examples/prpl_task/main.prpl,dynamic script dispatch fails closed and missing or tampered receipts reject cache hits,dynamic script dispatch fails closed and missing or tampered receipts reject cache hits,Integration,1,pass
 examples/prpl_task/parity_test.prpl,"typed union types validate VarBinding, ForSpec, CmdStep, RunPolicy, and CacheMethod","typed union types validate VarBinding, ForSpec, CmdStep, RunPolicy, and CacheMethod",Unit,1,pass
 examples/prpl_task/parity_test.prpl,"Taskfile v3 decoder parses includes, preconditions, for, defer, platforms, prompt, and ignore_error","Taskfile v3 decoder parses includes, preconditions, for, defer, platforms, prompt, and ignore_error",Unit,1,pass
 examples/prpl_task/parity_test.prpl,"platform filter matches OS, arch, and OS/arch combinations","platform filter matches OS, arch, and OS/arch combinations",Unit,1,pass
@@ -400,4 +403,6 @@ tests/language/native_scopes/main.prpl,fresh lists keep snapshots after mutation
 tests/language/native_scopes/main.prpl,pinned list rows follow resize rollback commit and deletion,pinned list rows follow resize rollback commit and deletion,Unit,1,pass
 tests/language/native_scopes/main.prpl,outer failure undoes committed child changes and ring eviction,outer failure undoes committed child changes and ring eviction,Unit,1,pass
 tests/language/native_scopes/main.prpl,packed arrays detach before updates and expand on append,packed arrays detach before updates and expand on append,Unit,1,pass
+tests/language/refinement_contracts.prpl,"named text check enforced at let, call, return, record, list, optional, union, lambda, and mutation","named text check enforced at let, call, return, record, list, optional, union, lambda, and mutation",Unit,1,pass
+tests/language/refinement_contracts.prpl,"multi-field record check enforced at let, call, return, and field mutation","multi-field record check enforced at let, call, return, and field mutation",Unit,1,pass
 tests/language/scalar_defaults.prpl,missing numeric and boolean fields use their declared defaults,missing numeric and boolean fields use their declared defaults,Unit,1,pass
