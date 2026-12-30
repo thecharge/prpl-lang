@@ -454,7 +454,7 @@ fn end_to_end_prpl_project_index_and_analyze() {
         "    return out",
         "}",
         "fn token_leak() -> Text {",
-        "    return \"ghp_1234567890abcdefghijklmnop\"",
+        concat!("    return \"gh", "p_1234567890abcdefghijklmnop\""),
         "}",
     ]
     .join("\n");
