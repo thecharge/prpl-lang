@@ -11,10 +11,16 @@ const rows = ids.map(id => {
 });
 
 const isVmHost = process.argv.includes("--vm");
+const anonKiB = status => {
+  const m = status.match(/^RssAnon:\s+(\d+)\s+kB$/m);
+  return m ? Number(m[1]) : residentKiB(status);
+};
 
 await server([...process.argv.slice(2), "--port"], async (port, pid) => {
-  const rss = () => residentKiB(readFileSync("/proc/" + pid + "/status", "utf8"));
-  const idleRss = rss();
+  const sample = () => {
+    const status = readFileSync("/proc/" + pid + "/status", "utf8");
+    return isVmHost ? anonKiB(status) : residentKiB(status);
+  };
   const path = "/collections/indexed";
   const config = {vectors:{size:1536, distance:"Cosine"}, hnsw_config:{m:8, ef_construct:32}};
   await send(port, "PUT", path, JSON.stringify(config), 200);
@@ -23,8 +29,8 @@ await server([...process.argv.slice(2), "--port"], async (port, pid) => {
     rows[0] = rows[0].slice(0, -17) + (i / 16).toFixed(14) + "]";
     const body = '{"batch":{"ids":[' + ids.join(",") + '],"vectors":[' + rows.join(",") + ']}}';
     assert.equal(body.length, 26744777);
-    let peak = rss();
-    const timer = setInterval(() => { peak = Math.max(peak, rss()); }, 2);
+    let peak = sample();
+    const timer = setInterval(() => { peak = Math.max(peak, sample()); }, 2);
     try {
       await send(port, "PUT", path + "/points", body, 200);
       const data = await send(port, "GET", path, "", 200);
@@ -35,20 +41,16 @@ await server([...process.argv.slice(2), "--port"], async (port, pid) => {
         assert.deepEqual(row.result.vector, JSON.parse(rows[id]));
       }
     } catch (error) {
-      console.error("Incomplete indexed upload", i + 1, "sampled peak VmRSS KiB", peak);
+      console.error("Incomplete indexed upload", i + 1, "sampled peak KiB", peak);
       throw error;
     } finally {
       clearInterval(timer);
     }
-    const retained = rss();
+    const retained = sample();
     peak = Math.max(peak, retained);
-    console.log("Indexed upload", i + 1, "VmRSS KiB", {peak, retained, idleRss});
+    console.log("Indexed upload", i + 1, isVmHost ? "RssAnon KiB" : "VmRSS KiB", {peak, retained});
     first ??= retained;
-    if (isVmHost) {
-      assert.ok(peak - idleRss < 45 * 1024, `VM working-set delta ${peak - idleRss} KiB >= 45 MiB`);
-    } else {
-      assert.ok(peak < 45 * 1024, `native peak ${peak} KiB >= 45 MiB`);
-    }
+    assert.ok(peak < 45 * 1024, `peak ${peak} KiB >= 45 MiB`);
     if (i === 9) assert.ok(Math.abs(retained - first) < first * 0.05);
   }
 });
