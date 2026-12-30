@@ -9,7 +9,7 @@ import stage_capture
 from release_receipts import fingerprint
 from site_sources import ROOT
 
-RECEIPT = "ee5361137158d96ed59829ceb761b420b7e0ee2b951109234d57485b3217fed5"
+RECEIPT = "4695e7f7b658a1206fcd976e99d341124fd17f464858e332c79764a4f45b24ef"
 REQUEST_RECEIPT = "f77e9c0a9bf1c444180fe567720e0bf927eb382fa4e8555e0d47122bcee8f6ed"
 STAGE_RECEIPT = "63a3c81b30b216c1223d99fc548c4cf70e8429c2e1b05bc7baa6581e59e4f90d"
 SCENARIOS = {**execution_capture.SCENARIOS, **request_capture.SCENARIOS, **stage_capture.SCENARIOS}
