@@ -52,8 +52,7 @@ static void pv_vk_run(prpl_vk_kernel kernel, float scale, prpl_val_t x, prpl_val
         prpl_vk_host host = {&pinned, pv_vk_pin, pv_vk_unpin, xs, ys, (uint32_t)n, scale};
         if (!pv_vk_execute(&kernel, host) || pinned)
             prpl_fault(PRPL_CODE_F002, PRPL_MSG_GPU_TRANSFER, line);
-        for (unsigned i = 0; i < (unsigned)n; ++i)
-            copy.as.list->items[i] = pv_float(ys[i]);
+        pv_gpu_write_back(copy, ys, (unsigned)n);
         prpl_arena_rewind(mark);
         *y = copy;
     }
