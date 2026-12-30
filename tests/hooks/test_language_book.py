@@ -116,8 +116,8 @@ class LanguageBookTests(unittest.TestCase):
         curriculum.write_text(original)
         self.assertEqual(self.generate().returncode, 0)
         self.assertEqual(published.read_bytes(), (ROOT / "docs/PRPL-Syntax.md").read_bytes())
-        self.assertIn("port=445 pow=512 poly=19 sign=-1", published.read_text())
-        published.write_text(published.read_text().replace("port=445 pow=512 poly=19 sign=-1", "port=999 pow=512 poly=19 sign=-1"))
+        self.assertIn("port=445 kbps=640 pow=512 poly=19 sign=-1", published.read_text())
+        published.write_text(published.read_text().replace("port=445 kbps=640 pow=512 poly=19 sign=-1", "port=999 kbps=640 pow=512 poly=19 sign=-1"))
         with self.assertRaisesRegex(ValueError, "PRPL-Syntax"):
             verify(self.cli, self.root)
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)

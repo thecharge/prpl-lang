@@ -11,31 +11,23 @@ Set `level = 1`, `2`, or `3` in `pkg.toml`, or pass `--level N` to `prpl check`,
 
 Using a higher-level feature in a lower-level package reports `E030` with the exact level needed.
 ## Core Grammar Cheat Sheet
-PRPL has 27 reserved keywords, zero semicolons, and one canonical format (`tests/grammar/prpl.gbnf`).
-See the full [Language Reference](../PRPL-Syntax.md) for every operator and precedence rule.
+PRPL has 27 reserved keywords, zero semicolons, and one canonical format (`tests/grammar/prpl.gbnf`; see [Language Reference](../PRPL-Syntax.md)).
 ```text
-program    := (use | type | enum | fn | extern | test | prove | stmt)*
-binding    := "let" ["mut"] IDENT [":" type_expr] "=" expr
-function   := ["export"] "fn" IDENT "(" params ")" [":" ["yield"] type_expr] "{" stmt* "}"
-schema     := "type" IDENT ["<" tparams ">"] "=" type_expr
-variant    := "enum" IDENT "{" (IDENT ["(" types ")"])+ "}"
-recovery   := expr "or" (expr | "return" [expr] | "skip" | "exit" [expr])
-narrowing  := "if" expr "is" (Type | Enum.Variant "(" IDENT ")") "{" stmt* "}"
-string     := "`" (char | "{" expr "}" | "\\{" | "\\`")* "`"
+program  := (use | type | enum | fn | extern | test | prove | stmt)*
+binding  := "let" ["mut"] IDENT [":" type_expr] "=" expr
+function := ["export"] "fn" IDENT "(" params ")" [":" ["yield"] type_expr] "{" stmt* "}"
+schema   := "type" IDENT ["<" tparams ">"] "=" type_expr | "enum" IDENT "{" (IDENT ["(" types ")"])+ "}"
+control  := expr "or" (expr | "return" [expr] | "skip" | "exit" [expr]) | "if" expr "is" (Type | Enum.Variant "(" IDENT ")") "{" stmt* "}"
+string   := "`" (char | "{" expr "}" | "\\{" | "\\`")* "`"
 ```
-## Five Rules Every Reader and AI Agent Should Know
-1. End every statement with a newline (never use semicolons).
-2. Write all text literals in backticks (`` `hello {name}` ``); quotes fail with `E001`.
-3. Use `div(a, b)` for integer division because `/` returns a `float` or `decimal`.
-4. Validate untrusted `Data` with `val as Schema` and handle errors with `or`.
-5. Narrow enum payloads with `if x is Enum.Variant(v)` (bind a name, not a literal).
+## Five Rules for Readers and AI Agents
+1. End statements with newlines (no semicolons). Write all text in backticks (`` `hello {name}` ``); quotes fail with `E001`.
+2. Use `div(a, b)` for integer division. Validate untrusted `Data` with `as`, handle errors with `or`, and narrow enums with `is`.
 
 ```prpl
 test `Language Levels (0-3) and Core Grammar` {
     let level1_val = div(20, 4)
-    let level2_ok = level1_val == 5
-    let msg = `PRPL levels 0..3 keep grammar uniform`
-    assert(level2_ok && msg.contains(`0..3`), `core grammar works identically across levels`)
+    assert(level1_val == 5 && `PRPL levels 0..3 keep grammar uniform`.contains(`0..3`), `core grammar works across levels`)
     print(`level_check={level1_val} grammar=canonical`)
 }
 ```
@@ -46,4 +38,4 @@ Output:
 level_check=5 grammar=canonical
 ```
 
-Verified test: `Language Levels (0-3) and Core Grammar` (`2f822e91de9c`).
+Verified test: `Language Levels (0-3) and Core Grammar` (`832ea43d5610`).

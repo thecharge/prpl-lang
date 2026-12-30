@@ -13,31 +13,23 @@ Set `level = 1`, `2`, or `3` in `pkg.toml`, or pass `--level N` to `prpl check`,
 
 Using a higher-level feature in a lower-level package reports `E030` with the exact level needed.
 ## Core Grammar Cheat Sheet
-PRPL has 27 reserved keywords, zero semicolons, and one canonical format (`tests/grammar/prpl.gbnf`).
-See the full [Language Reference](../PRPL-Syntax.md) for every operator and precedence rule.
+PRPL has 27 reserved keywords, zero semicolons, and one canonical format (`tests/grammar/prpl.gbnf`; see [Language Reference](../PRPL-Syntax.md)).
 ```text
-program    := (use | type | enum | fn | extern | test | prove | stmt)*
-binding    := "let" ["mut"] IDENT [":" type_expr] "=" expr
-function   := ["export"] "fn" IDENT "(" params ")" [":" ["yield"] type_expr] "{" stmt* "}"
-schema     := "type" IDENT ["<" tparams ">"] "=" type_expr
-variant    := "enum" IDENT "{" (IDENT ["(" types ")"])+ "}"
-recovery   := expr "or" (expr | "return" [expr] | "skip" | "exit" [expr])
-narrowing  := "if" expr "is" (Type | Enum.Variant "(" IDENT ")") "{" stmt* "}"
-string     := "`" (char | "{" expr "}" | "\\{" | "\\`")* "`"
+program  := (use | type | enum | fn | extern | test | prove | stmt)*
+binding  := "let" ["mut"] IDENT [":" type_expr] "=" expr
+function := ["export"] "fn" IDENT "(" params ")" [":" ["yield"] type_expr] "{" stmt* "}"
+schema   := "type" IDENT ["<" tparams ">"] "=" type_expr | "enum" IDENT "{" (IDENT ["(" types ")"])+ "}"
+control  := expr "or" (expr | "return" [expr] | "skip" | "exit" [expr]) | "if" expr "is" (Type | Enum.Variant "(" IDENT ")") "{" stmt* "}"
+string   := "`" (char | "{" expr "}" | "\\{" | "\\`")* "`"
 ```
-## Five Rules Every Reader and AI Agent Should Know
-1. End every statement with a newline (never use semicolons).
-2. Write all text literals in backticks (`` `hello {name}` ``); quotes fail with `E001`.
-3. Use `div(a, b)` for integer division because `/` returns a `float` or `decimal`.
-4. Validate untrusted `Data` with `val as Schema` and handle errors with `or`.
-5. Narrow enum payloads with `if x is Enum.Variant(v)` (bind a name, not a literal).
+## Five Rules for Readers and AI Agents
+1. End statements with newlines (no semicolons). Write all text in backticks (`` `hello {name}` ``); quotes fail with `E001`.
+2. Use `div(a, b)` for integer division. Validate untrusted `Data` with `as`, handle errors with `or`, and narrow enums with `is`.
 
 ```prpl
 test `Language Levels (0-3) and Core Grammar` {
     let level1_val = div(20, 4)
-    let level2_ok = level1_val == 5
-    let msg = `PRPL levels 0..3 keep grammar uniform`
-    assert(level2_ok && msg.contains(`0..3`), `core grammar works identically across levels`)
+    assert(level1_val == 5 && `PRPL levels 0..3 keep grammar uniform`.contains(`0..3`), `core grammar works across levels`)
     print(`level_check={level1_val} grammar=canonical`)
 }
 ```
@@ -48,34 +40,15 @@ Output:
 level_check=5 grammar=canonical
 ```
 
-Verified test: `Language Levels (0-3) and Core Grammar` (`2f822e91de9c`).
+Verified test: `Language Levels (0-3) and Core Grammar` (`832ea43d5610`).
 
 # Chapter 1: Install and Hello World
 Install PRPL with one command, scaffold a project, and run verified tests.
-## Install PRPL
-Download `install.sh` on Linux or macOS, or use PowerShell on Windows.
-The installer verifies the archive SHA-256 digest before unpacking.
 ```bash
-bash install.sh
-export PATH="$HOME/.local/bin:$PATH"
-prpl --version
+bash install.sh && export PATH="$HOME/.local/bin:$PATH" && prpl --version
+prpl init hello && prpl run --vm hello/main.prpl && prpl test --vm hello/main_test.prpl
 ```
-## Three-Command Quickstart
-Create a package, run it in the VM, and execute its unit test:
-```bash
-prpl init hello
-prpl run --vm hello/main.prpl
-prpl test --vm hello/main_test.prpl
-```
-Start an interactive session at any time with `prpl repl`.
-## Common Errors
-Double quotes (`"Ada"`) and single quotes (`'Ada'`) fail with `E001`.
-Replace quotes with backticks (`` `Ada` ``).
-## Step-by-Step: Your First Typed App
-1. Write a typed helper function with `fn name(arg: type): return_type`.
-2. Compute a sum in a `for` loop and format a greeting banner.
-3. Verify every result with `assert(...)` inside a `test` block.
-
+Double or single quotes fail with `E001`; use backticks (`` `Ada` ``). Start an interactive session with `prpl repl`.
 See the [Standard Library Index](../std/index.md) and [Design System & TUI Guide](../guides/design-system-and-tui.md).
 ## Exercise
 Write `fn cube(n: int): int` and assert that cubes of `1..=4` sum to `100`.
@@ -92,8 +65,7 @@ test `Hello World and First Function` {
     let mut total_squares = 0
     for i in 1..6 { total_squares += square(i) }
     let banner = greet_banner(users[0], users.len)
-    assert(total_squares == 55, `sum of squares 1..5 is 55`)
-    assert(banner == `Hello, Ada! Processed 3 items.`, `greeting formats name and count`)
+    assert(total_squares == 55 && banner == `Hello, Ada! Processed 3 items.`, `sum of squares and greeting`)
     print(`{banner} sum_of_squares={total_squares}`)
 }
 ```
@@ -104,7 +76,7 @@ Output:
 Hello, Ada! Processed 3 items. sum_of_squares=55
 ```
 
-Verified test: `Hello World and First Function` (`a95600265739`).
+Verified test: `Hello World and First Function` (`ef15f78df9d7`).
 
 # Chapter 2: Variables, Functions, Operators, and Checked Math
 Use `let` for immutable bindings.
@@ -149,7 +121,7 @@ test `Bindings, Functions, and Checked Math` {
     let half_kbps = div(total_kbps, 2)
     let pow_val = 2 ^ 3 ^ 2
     let poly = 3 + 4 ^ 2
-    let sign = -5 < 0 ? -1 : 1
+    let sign = -5 < 0? -1: 1
     let neg = -half_kbps
     assert(channels == 10 && total_kbps == 640 && half_kbps == 320, `channel bandwidth math`)
     assert(pow_val == 512 && poly == 19, `power precedence and right associativity`)
@@ -164,7 +136,7 @@ Output:
 port=445 kbps=640 pow=512 poly=19 sign=-1
 ```
 
-Verified test: `Bindings, Functions, and Checked Math` (`2c7ccb999d11`).
+Verified test: `Bindings, Functions, and Checked Math` (`1685371aa794`).
 
 # Check file permissions
 A permission mask stores several yes or no answers in one integer.
@@ -885,14 +857,7 @@ use `std/http`
 fn serve_https() { let _ = http.serve_tls(`0.0.0.0:8443`, { cert_path: `/etc/tls/fullchain.pem`, key_path: `/etc/tls/privkey.pem` }, http.app()) }
 ```
 ## Error Anatomy and Tracing
-Invalid JSON payloads fail at `@validate(Schema)` with HTTP `400` before your handler runs.
-Missing, expired, or tampered Bearer tokens fail at `@middleware` with HTTP `401`.
-Add `@span` to any route handler to emit linked OpenTelemetry spans automatically.
-## Step-by-Step: End-to-End JWT Issuer, Middleware, Validation, OpenAPI 3.1, and TLS
-1. Expose `/auth/token` to verify credentials and mint a signed HS256 JWT.
-2. Protect `/api/v1` with `@middleware` that checks signature, issuer, and expiry.
-3. Attach `@validate(CreateUser)` to reject invalid payloads with HTTP 400.
-4. Exercise login, auth, validation, `http.openapi(...)`, and `std/cert` in one `test` block.
+Invalid JSON fails at `@validate(Schema)` with HTTP `400`. Bad Bearer tokens fail at `@middleware` with HTTP `401`. Add `@span` for OpenTelemetry traces.
 ## Exercise
 Add a `GET /api/v1/me` route that returns the authenticated `claims.sub` and `claims.role`.
 
@@ -978,40 +943,32 @@ test `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` {
     let no_auth = { authorization: `` }
     let bad_login = app({ method: `POST`, path: `/auth/token`, headers: no_auth, body: { username: `ada`, password: `wrong` } })
     let good_login = app({ method: `POST`, path: `/auth/token`, headers: no_auth, body: { username: `ada`, password: `s3cr3t-pass` } })
-    assert(bad_login.status == 401, `bad credentials return 401`)
-    assert(good_login.status == 200, `valid credentials issue a JWT`)
+    assert(bad_login.status == 401 && good_login.status == 200, `login rejects bad credentials and issues JWT`)
     let issued = json.decode(good_login.body) or exit `decode token response failed`
     assert(issued.token_type == `Bearer` && issued.expires_in == 3600, `token response includes Bearer metadata`)
     let access_token = issued.access_token
     let auth_ok = { authorization: `Bearer {access_token}` }
     let wrong_iss_token = crypto.jwt_sign_hs256(json.format({ iss: `https://evil.example.com`, sub: `ada`, role: `admin`, exp: book_now_unix() + 3600 }), book_jwt_secret()) or exit `wrong issuer jwt sign failed`
     let expired_token = crypto.jwt_sign_hs256(json.format({ iss: book_jwt_issuer(), sub: `ada`, role: `admin`, exp: book_now_unix() - 60 }), book_jwt_secret()) or exit `expired jwt sign failed`
-    let tampered_token = `{access_token}x`
     let valid_user = { name: `Ada`, age: 36 }
     let health = app({ method: `GET`, path: `/health`, headers: no_auth })
     let missing = app({ method: `POST`, path: `/api/v1/users`, headers: no_auth, body: valid_user })
     let wrong_iss = app({ method: `POST`, path: `/api/v1/users`, headers: { authorization: `Bearer {wrong_iss_token}` }, body: valid_user })
-    let tampered = app({ method: `POST`, path: `/api/v1/users`, headers: { authorization: `Bearer {tampered_token}` }, body: valid_user })
+    let tampered = app({ method: `POST`, path: `/api/v1/users`, headers: { authorization: `Bearer {access_token}x` }, body: valid_user })
     let expired = app({ method: `POST`, path: `/api/v1/users`, headers: { authorization: `Bearer {expired_token}` }, body: valid_user })
     let bad_body = app({ method: `POST`, path: `/api/v1/users`, headers: auth_ok, body: { name: ``, age: 12 } })
     let created = app({ method: `POST`, path: `/api/v1/users`, headers: auth_ok, body: valid_user })
     let fetched = app({ method: `GET`, path: `/api/v1/users/42`, headers: auth_ok })
     let ev = app({ method: `GET`, path: `/events`, headers: no_auth })
     let st = app({ method: `GET`, path: `/chunks`, headers: no_auth })
-    assert(health.status == 200, `health endpoint returns 200`)
-    assert(missing.status == 401, `middleware rejects missing bearer token`)
-    assert(wrong_iss.status == 401, `middleware rejects untrusted JWT issuer`)
-    assert(tampered.status == 401, `middleware rejects tampered JWT signature`)
-    assert(expired.status == 401, `middleware rejects expired JWT claims`)
-    assert(bad_body.status == 400, `schema validation rejects invalid payload`)
+    assert(health.status == 200 && missing.status == 401 && wrong_iss.status == 401 && tampered.status == 401 && expired.status == 401 && bad_body.status == 400, `health, JWT middleware, and schema validation`)
     assert(created.status == 201 && created.body.contains(`"created":"Ada"`) && created.body.contains(`"actor":"ada"`), `valid payload creates resource with verified actor`)
     assert(fetched.status == 200 && fetched.body.contains(`"id":"42"`) && fetched.body.contains(`"actor":"ada"`) && fetched.body.contains(`"role":"admin"`), `verified JWT claims flow to GET handler`)
-    assert(ev.content_type == `text/event-stream`, `SSE sets event-stream content type`)
-    assert(st.content_type == `text/plain`, `chunked stream preserves content type`)
+    assert(ev.content_type == `text/event-stream` && st.content_type == `text/plain`, `SSE and chunked stream content types`)
     let spec = http.openapi(`Users API`, `1.0.0`)
     assert(spec.contains(`3.1.0`) && spec.contains(`/auth/token`) && spec.contains(`/api/v1/users`) && spec.contains(`/health`), `OpenAPI 3.1 spec lists declared routes`)
     let tls_cert = cert.generate_self_signed(`api.internal`, [`api.internal`], 365) or { cert_pem: `-----BEGIN CERTIFICATE-----\nWASM\n-----END CERTIFICATE-----`, key_pem: `` }
-    let host_ok = tls_cert.key_pem != `` ? (cert.verify_hostname(tls_cert.cert_pem, `api.internal`) or false) : true
+    let host_ok = tls_cert.key_pem != ``? (cert.verify_hostname(tls_cert.cert_pem, `api.internal`) or false): true
     assert(host_ok && tls_cert.cert_pem.contains(`BEGIN CERTIFICATE`), `X.509 certificate verified for serve_tls`)
     print(`http app ok: {good_login.status} {wrong_iss.status} {bad_body.status} {created.status} {fetched.status} {ev.content_type}`)
 }
@@ -1023,7 +980,7 @@ Output:
 http app ok: 200 401 400 201 200 text/event-stream
 ```
 
-Verified test: `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` (`ec2f3c373847`).
+Verified test: `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` (`9847a5683a76`).
 
 # Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)
 Write portable compute kernels once with `@gpu`.
@@ -1035,14 +992,7 @@ Target NVIDIA CUDA PTX, AMD ROCm HIP, Vulkan SPIR-V, or WebGPU WGSL.
 | NVIDIA CUDA | `--backend gpu --gpu-format ptx` | Portable PTX assembly |
 | AMD ROCm | `--backend gpu --gpu-format rocm` | AMDGPU code object |
 | WebGPU | `--backend gpu --gpu-format wgsl` | Browser and native WGSL |
-## Kernel Rules and Common Errors
-Keep `@gpu` kernels pure numeric functions with no heap allocation or string formatting.
-Always annotate in-place output buffer mutations with `@allow_mutation(...)`.
-## Step-by-Step: SAXPY and Pixel Brightness with Host Parity Check
-1. Run `book_saxpy` over 4 lanes and compare each lane against a host reference formula.
-2. Run `book_brighten` over a pixel row with `255.0` saturation clamping.
-3. Compile the same file to WGSL, SPIR-V, PTX, or ROCm without changing kernel code.
-
+Keep `@gpu` kernels pure numeric functions with `@allow_mutation(...)` on in-place output buffers.
 Read the full [GPU Programming Guide](../guides/gpu-programming.md) for `.shared` memory and profiling.
 ## Exercise
 Change `gain` from `1.5` to `2.0` and assert that pixel `200.0` clamps to `255.0`.
@@ -1058,7 +1008,7 @@ fn book_saxpy(i: int, a: float, x: float[], mut y: float[]) { y[i] = a * x[i] + 
 @allow_mutation(`in-place pixel brightness clamp on GPU`)
 fn book_brighten(i: int, gain: float, pixels: float[], mut out: float[]) {
     let scaled = pixels[i] * gain
-    out[i] = scaled > 255.0 ? 255.0 : scaled
+    out[i] = scaled > 255.0? 255.0: scaled
 }
 
 test `GPU SAXPY Compute Kernel` {
@@ -1086,7 +1036,7 @@ Output:
 gpu_saxpy=[12.0, 24.0, 36.0, 48.0] bright=[60.0, 180.0, 255.0, 255.0]
 ```
 
-Verified test: `GPU SAXPY Compute Kernel` (`75521e5b5711`).
+Verified test: `GPU SAXPY Compute Kernel` (`62c90eac140a`).
 
 # Chapter 14: Bare-Metal Embedded MCUs and Static Arenas
 Compile typed PRPL code to bare-metal microcontrollers with zero GC and fixed RAM budgets.
@@ -1096,14 +1046,7 @@ Compile typed PRPL code to bare-metal microcontrollers with zero GC and fixed RA
 | Espressif RISC-V | `esp32c3`, `esp32c6`, `esp32c61` | Static slab, UART, CAN, USB Serial/JTAG |
 | WCH RISC-V | `ch32v003`, `ch32v307` | Fits in 2 KiB RAM and 16 KiB flash |
 | ARM Cortex-M | `stm32f4`, `stm32h7`, `rp2040` | CAN FD, USB device/host, DMA-ready buffers |
-## Common Errors
-Unbounded heap allocations fail static slab checks on bare-metal profiles.
-Always bound controller loops inside `mem.limit(...)` and align DMA slabs with `std/ram`.
-## Step-by-Step: Bounded PID + PWM Controller with DMA Alignment
-1. Align a 512-byte DMA buffer to a 32-byte cache line with `ram.align_up`.
-2. Run an 11-step PWM duty ramp and a clamped PID loop inside `mem.limit(64<KB>)`.
-3. Build for a board with `prpl build --mcu stm32f4 main.prpl -o main.o`.
-
+Bound controller loops inside `mem.limit(...)`, align DMA slabs with `std/ram`, and build via `prpl build --mcu stm32f4 main.prpl -o main.o`.
 Read the full [Embedded and Boards Guide](../guides/embedded-and-boards.md) for `boards/*.toml`, QEMU, and WCET proofs.
 ## Exercise
 Compute `ram.align_up(100, 32)` and assert that it returns `128`.
@@ -1130,12 +1073,9 @@ test `Embedded PWM Ramp in Bounded Arena` {
         @allow_mutation(`accumulate 11-step PWM duty ramp`)
         let mut total = 0
         for step in 0..=10 { total += book_pwm_duty(step, 10) }
-        let pid_out = book_pid_step(80, 60, 15)
-        return { duty_sum: total, pid_out: pid_out }
+        return { duty_sum: total, pid_out: book_pid_step(80, 60, 15) }
     } or exit `embedded arena limit exceeded`
-    assert(aligned_dma == 512 && checksum > 0, `DMA slab aligned and checksummed`)
-    assert(result.duty_sum == 5500, `11-step ramp sums to 5500`)
-    assert(result.pid_out == 65, `PID controller clamps output cleanly`)
+    assert(aligned_dma == 512 && checksum > 0 && result.duty_sum == 5500 && result.pid_out == 65, `DMA, PWM ramp, and PID clamp`)
     print(`mcu_pwm_sum={result.duty_sum} pid={result.pid_out} dma_bytes={aligned_dma}`)
 }
 ```
@@ -1146,7 +1086,7 @@ Output:
 mcu_pwm_sum=5500 pid=65 dma_bytes=512
 ```
 
-Verified test: `Embedded PWM Ramp in Bounded Arena` (`7fa83a319c1d`).
+Verified test: `Embedded PWM Ramp in Bounded Arena` (`e80cdcfa41ab`).
 
 # Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery
 Scale from multi-core loops on one host to multi-node TCP pipelines with zero glue code.
@@ -1157,13 +1097,7 @@ Scale from multi-core loops on one host to multi-node TCP pipelines with zero gl
 | `@stage` | Remote TCP RPC worker stage | Caller handles `NodeError` with `or` |
 | `@checkpoint` | Persists stage return values to JSON | Resume with `prpl resume state.json` |
 | `@span` | Emits linked OpenTelemetry traces | Connects coordinator and worker spans |
-## Common Errors
-Calling a remote `@stage` without an `or` fallback leaves `NodeError` unhandled.
-Always attach `or fallback` so a dropped worker never crashes the coordinator.
-## Step-by-Step: Two-Stage `@stage`, `@checkpoint`, and `@span` Pipeline
-1. Fan out three batches across `book_score_batch` using `cap 2` and `or 0` fallback.
-2. Pass the ordered scores into `@checkpoint` stage `book_finalize_total`.
-3. Serve any stage over TCP with `./app --serve-stage book_score --listen 127.0.0.1:9001`.
+Always attach `or fallback` to `@stage` calls so a dropped worker never crashes the coordinator. Serve any stage over TCP with `./app --serve-stage book_score --listen 127.0.0.1:9001`.
 ## Exercise
 Add a fourth batch `[10, 30]` and assert that `book_finalize_total` returns `400`.
 
@@ -1184,12 +1118,9 @@ fn book_finalize_total(scores: int[]): int { return scores.sum() }
 
 test `Distributed Stage with Bounded Fallback` {
     let batches = [[10, 20, 30], [40, 50], [60, 70, 80]]
-    let scores = for b in batches cap 2 {
-        yield book_score_batch(b) or 0
-    }
+    let scores = for b in batches cap 2 { yield book_score_batch(b) or 0 }
     let total = book_finalize_total(scores) or 0
-    assert(scores == [60, 90, 210], `ordered per-batch stage totals`)
-    assert(total == 360, `checkpointed finalize stage sums all batches`)
+    assert(scores == [60, 90, 210] && total == 360, `ordered stage totals and checkpointed finalize`)
     print(`stage_scores={scores} stage_total={total}`)
 }
 ```
@@ -1200,7 +1131,7 @@ Output:
 stage_scores=[60, 90, 210] stage_total=360
 ```
 
-Verified test: `Distributed Stage with Bounded Fallback` (`a522c9b1ecc2`).
+Verified test: `Distributed Stage with Bounded Fallback` (`d8ac95aa8b86`).
 
 # Chapter 16: Native `std/sort` and `std/search` Algorithms
 Use cache-friendly sorting and searching compiled directly to native C11 and LLVM SIMD loops.
@@ -1211,16 +1142,7 @@ Use cache-friendly sorting and searching compiled directly to native C11 and LLV
 | Stable Sort | `sort.stable` | `O(n log n)` | Preserving equal-key order |
 | Top-K / Nth | `sort.topk`, `sort.nth` | `O(n)` average | Latency percentiles and anomaly alerts |
 | Eytzinger Layout | `search.eytzinger_build`, `search.eytzinger` | `O(log n)` | L1-cache-friendly repeated lookups |
-## Profile Native Builds
-Compile with `--optimize` and inspect allocations or flamegraphs with `prpl profile`:
-```bash
-prpl build --optimize app.prpl -o app
-prpl profile --native app.prpl
-```
-## Step-by-Step: Top-K Anomaly Detector and Eytzinger Index
-1. Sort latency readings with `sort.radix_parallel` and verify with `sort.is_sorted`.
-2. Select the median via `sort.nth` and top 3 spikes via `sort.topk`.
-3. Build an Eytzinger index and compare its lookup against `search.binary`.
+Compile with `prpl build --optimize app.prpl -o app` and profile via `prpl profile --native app.prpl`.
 ## Exercise
 Find the top 2 readings from `raw` with `sort.topk(raw, 2)` and assert `[90, 80]`.
 
@@ -1237,11 +1159,8 @@ test `Native Parallel Radix Sort and Eytzinger Search` {
     let bin_pos = search.binary(sorted, 70)
     let layout = search.eytzinger_build(sorted)
     let eyt_pos = search.eytzinger(layout, 70)
-    assert(sort.is_sorted(sorted), `radix_parallel sorts ascending`)
-    assert(median == 50, `nth selects exact median`)
-    assert(top3 == [90, 80, 70], `topk returns highest three anomalies`)
-    assert(bin_pos == 6 && sorted[bin_pos] == 70, `binary search finds exact index`)
-    assert(eyt_pos > 0 && layout[eyt_pos] == 70, `eytzinger finds target key`)
+    assert(sort.is_sorted(sorted) && median == 50 && top3 == [90, 80, 70], `radix_parallel, nth, and topk`)
+    assert(bin_pos == 6 && sorted[bin_pos] == 70 && eyt_pos > 0 && layout[eyt_pos] == 70, `binary and eytzinger search`)
     print(`sorted_median={median} top3={top3} eytzinger_pos={eyt_pos}`)
 }
 ```
@@ -1252,5 +1171,5 @@ Output:
 sorted_median=50 top3=[90, 80, 70] eytzinger_pos=6
 ```
 
-Verified test: `Native Parallel Radix Sort and Eytzinger Search` (`fddfce67c7af`).
+Verified test: `Native Parallel Radix Sort and Eytzinger Search` (`61ec403e4c6a`).
 

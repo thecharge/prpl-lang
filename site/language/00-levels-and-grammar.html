@@ -224,41 +224,33 @@
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Level</th><th>Profile</th><th>What It Enables</th><th>What It Checks</th></tr></thead><tbody><tr><td><code>--level 0</code></td><td>Prototype</td><td>Relaxed prototyping and quick scripts</td><td>Syntax and type checks without strict compliance gates</td></tr><tr><td><code>--level 1</code></td><td>Script (default)</td><td><code>let</code>, <code>mut</code>, <code>fn</code>, <code>type</code>, <code>enum</code>, <code>if ... is</code>, <code>or</code>, <code>test</code>, core <code>std/*</code></td><td>Blocks Level 2/3 features with <code>E030</code></td></tr><tr><td><code>--level 2</code></td><td>App</td><td><code>export</code>, generics, <code>yield</code>, <code>defer</code>, <code>cap</code>, <code>prove</code>, <code>std/mem</code>, <code>Ring</code>, <code>Board</code></td><td>Enforces <code>[compliance]</code> metrics (<code>E017</code>) and blocks Level 3 (<code>E030</code>)</td></tr><tr><td><code>--level 3</code></td><td>System</td><td><code>@gpu</code>, <code>std/gpu</code>, <code>std/pool</code>, <code>extern fn</code>, <code>@stage</code>, <code>@checkpoint</code>, <code>@pack</code>/<code>@align</code>/<code>@pin</code></td><td>Enforces mutation audits (<code>E018</code>) requiring <code>@allow_mutation(...)</code></td></tr></tbody></table></div>
 <p>Using a higher-level feature in a lower-level package reports <code>E030</code> with the exact level needed.</p>
 <h2 id="core-grammar-cheat-sheet">Core Grammar Cheat Sheet</h2>
-<p>PRPL has 27 reserved keywords, zero semicolons, and one canonical format (<code>tests/grammar/prpl.gbnf</code>).</p>
-<p>See the full <a href="../PRPL-Syntax.html">Language Reference</a> for every operator and precedence rule.</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">program    := (use | type | enum | fn | extern | test | prove | stmt)*
-binding    := &quot;let&quot; [&quot;mut&quot;] IDENT [&quot;:&quot; type_expr] &quot;=&quot; expr
-function   := [&quot;export&quot;] &quot;fn&quot; IDENT &quot;(&quot; params &quot;)&quot; [&quot;:&quot; [&quot;yield&quot;] type_expr] &quot;{&quot; stmt* &quot;}&quot;
-schema     := &quot;type&quot; IDENT [&quot;&lt;&quot; tparams &quot;&gt;&quot;] &quot;=&quot; type_expr
-variant    := &quot;enum&quot; IDENT &quot;{&quot; (IDENT [&quot;(&quot; types &quot;)&quot;])+ &quot;}&quot;
-recovery   := expr &quot;or&quot; (expr | &quot;return&quot; [expr] | &quot;skip&quot; | &quot;exit&quot; [expr])
-narrowing  := &quot;if&quot; expr &quot;is&quot; (Type | Enum.Variant &quot;(&quot; IDENT &quot;)&quot;) &quot;{&quot; stmt* &quot;}&quot;
-string     := &quot;`&quot; (char | &quot;{&quot; expr &quot;}&quot; | &quot;\\{&quot; | &quot;\\`&quot;)* &quot;`&quot;</code></pre></div>
-<h2 id="five-rules-every-reader-and-ai-agent-should-know">Five Rules Every Reader and AI Agent Should Know</h2>
+<p>PRPL has 27 reserved keywords, zero semicolons, and one canonical format (<code>tests/grammar/prpl.gbnf</code>; see <a href="../PRPL-Syntax.html">Language Reference</a>).</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">program  := (use | type | enum | fn | extern | test | prove | stmt)*
+binding  := &quot;let&quot; [&quot;mut&quot;] IDENT [&quot;:&quot; type_expr] &quot;=&quot; expr
+function := [&quot;export&quot;] &quot;fn&quot; IDENT &quot;(&quot; params &quot;)&quot; [&quot;:&quot; [&quot;yield&quot;] type_expr] &quot;{&quot; stmt* &quot;}&quot;
+schema   := &quot;type&quot; IDENT [&quot;&lt;&quot; tparams &quot;&gt;&quot;] &quot;=&quot; type_expr | &quot;enum&quot; IDENT &quot;{&quot; (IDENT [&quot;(&quot; types &quot;)&quot;])+ &quot;}&quot;
+control  := expr &quot;or&quot; (expr | &quot;return&quot; [expr] | &quot;skip&quot; | &quot;exit&quot; [expr]) | &quot;if&quot; expr &quot;is&quot; (Type | Enum.Variant &quot;(&quot; IDENT &quot;)&quot;) &quot;{&quot; stmt* &quot;}&quot;
+string   := &quot;`&quot; (char | &quot;{&quot; expr &quot;}&quot; | &quot;\\{&quot; | &quot;\\`&quot;)* &quot;`&quot;</code></pre></div>
+<h2 id="five-rules-for-readers-and-ai-agents">Five Rules for Readers and AI Agents</h2>
 <ol>
-<li>End every statement with a newline (never use semicolons).</li>
-<li>Write all text literals in backticks (<code> `hello {name}` </code>); quotes fail with <code>E001</code>.</li>
-<li>Use <code>div(a, b)</code> for integer division because <code>/</code> returns a <code>float</code> or <code>decimal</code>.</li>
-<li>Validate untrusted <code>Data</code> with <code>val as Schema</code> and handle errors with <code>or</code>.</li>
-<li>Narrow enum payloads with <code>if x is Enum.Variant(v)</code> (bind a name, not a literal).</li>
+<li>End statements with newlines (no semicolons). Write all text in backticks (<code> `hello {name}` </code>); quotes fail with <code>E001</code>.</li>
+<li>Use <code>div(a, b)</code> for integer division. Validate untrusted <code>Data</code> with <code>as</code>, handle errors with <code>or</code>, and narrow enums with <code>is</code>.</li>
 </ol>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgTGFuZ3VhZ2UgTGV2ZWxzICgwLTMpIGFuZCBDb3JlIEdyYW1tYXJgIHsKICAgIGxldCBsZXZlbDFfdmFsID0gZGl2KDIwLCA0KQogICAgbGV0IGxldmVsMl9vayA9IGxldmVsMV92YWwgPT0gNQogICAgbGV0IG1zZyA9IGBQUlBMIGxldmVscyAwLi4zIGtlZXAgZ3JhbW1hciB1bmlmb3JtYAogICAgYXNzZXJ0KGxldmVsMl9vayAmJiBtc2cuY29udGFpbnMoYDAuLjNgKSwgYGNvcmUgZ3JhbW1hciB3b3JrcyBpZGVudGljYWxseSBhY3Jvc3MgbGV2ZWxzYCkKICAgIHByaW50KGBsZXZlbF9jaGVjaz17bGV2ZWwxX3ZhbH0gZ3JhbW1hcj1jYW5vbmljYWxgKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Language Levels (0-3) and Core Grammar`</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgTGFuZ3VhZ2UgTGV2ZWxzICgwLTMpIGFuZCBDb3JlIEdyYW1tYXJgIHsKICAgIGxldCBsZXZlbDFfdmFsID0gZGl2KDIwLCA0KQogICAgYXNzZXJ0KGxldmVsMV92YWwgPT0gNSAmJiBgUFJQTCBsZXZlbHMgMC4uMyBrZWVwIGdyYW1tYXIgdW5pZm9ybWAuY29udGFpbnMoYDAuLjNgKSwgYGNvcmUgZ3JhbW1hciB3b3JrcyBhY3Jvc3MgbGV2ZWxzYCkKICAgIHByaW50KGBsZXZlbF9jaGVjaz17bGV2ZWwxX3ZhbH0gZ3JhbW1hcj1jYW5vbmljYWxgKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Language Levels (0-3) and Core Grammar`</span> {
     <span class="tok-kw">let</span> level1_val <span class="tok-op">=</span> <span class="tok-bi">div</span>(<span class="tok-num">20</span>, <span class="tok-num">4</span>)
-    <span class="tok-kw">let</span> level2_ok <span class="tok-op">=</span> level1_val <span class="tok-op">==</span> <span class="tok-num">5</span>
-    <span class="tok-kw">let</span> msg <span class="tok-op">=</span> <span class="tok-str">`PRPL levels 0..3 keep grammar uniform`</span>
-    <span class="tok-bi">assert</span>(level2_ok <span class="tok-op">&amp;&amp;</span> msg.contains(<span class="tok-str">`0..3`</span>), <span class="tok-str">`core grammar works identically across levels`</span>)
+    <span class="tok-bi">assert</span>(level1_val <span class="tok-op">==</span> <span class="tok-num">5</span> <span class="tok-op">&amp;&amp;</span> <span class="tok-str">`PRPL levels 0..3 keep grammar uniform`</span>.contains(<span class="tok-str">`0..3`</span>), <span class="tok-str">`core grammar works across levels`</span>)
     <span class="tok-bi">print</span>(<span class="tok-str">`level_check=<span class="tok-interp">{level1_val}</span> grammar=canonical`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">level_check=5 grammar=canonical</code></pre></div>
-<p>Verified test: <code>Language Levels (0-3) and Core Grammar</code> (<code>2f822e91de9c</code>).</p>
+<p>Verified test: <code>Language Levels (0-3) and Core Grammar</code> (<code>832ea43d5610</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/index.html"><span class="dir">← Previous</span><span class="title">Language Book Index</span></a><a class="next" href="../language/01-hello-and-install.html"><span class="dir">Next →</span><span class="title">Chapter 1: Install and Hello World</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#what-each-level-enables-and-checks">What Each Level Enables and Checks</a></li><li class="lvl2"><a href="#core-grammar-cheat-sheet">Core Grammar Cheat Sheet</a></li><li class="lvl2"><a href="#five-rules-every-reader-and-ai-agent-should-know">Five Rules Every Reader and AI Agent Should Know</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#what-each-level-enables-and-checks">What Each Level Enables and Checks</a></li><li class="lvl2"><a href="#core-grammar-cheat-sheet">Core Grammar Cheat Sheet</a></li><li class="lvl2"><a href="#five-rules-for-readers-and-ai-agents">Five Rules for Readers and AI Agents</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

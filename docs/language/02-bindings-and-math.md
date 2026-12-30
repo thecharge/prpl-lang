@@ -41,7 +41,7 @@ test `Bindings, Functions, and Checked Math` {
     let half_kbps = div(total_kbps, 2)
     let pow_val = 2 ^ 3 ^ 2
     let poly = 3 + 4 ^ 2
-    let sign = -5 < 0 ? -1 : 1
+    let sign = -5 < 0? -1: 1
     let neg = -half_kbps
     assert(channels == 10 && total_kbps == 640 && half_kbps == 320, `channel bandwidth math`)
     assert(pow_val == 512 && poly == 19, `power precedence and right associativity`)
@@ -56,4 +56,4 @@ Output:
 port=445 kbps=640 pow=512 poly=19 sign=-1
 ```
 
-Verified test: `Bindings, Functions, and Checked Math` (`2c7ccb999d11`).
+Verified test: `Bindings, Functions, and Checked Math` (`1685371aa794`).

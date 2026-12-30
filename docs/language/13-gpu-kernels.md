@@ -8,14 +8,7 @@ Target NVIDIA CUDA PTX, AMD ROCm HIP, Vulkan SPIR-V, or WebGPU WGSL.
 | NVIDIA CUDA | `--backend gpu --gpu-format ptx` | Portable PTX assembly |
 | AMD ROCm | `--backend gpu --gpu-format rocm` | AMDGPU code object |
 | WebGPU | `--backend gpu --gpu-format wgsl` | Browser and native WGSL |
-## Kernel Rules and Common Errors
-Keep `@gpu` kernels pure numeric functions with no heap allocation or string formatting.
-Always annotate in-place output buffer mutations with `@allow_mutation(...)`.
-## Step-by-Step: SAXPY and Pixel Brightness with Host Parity Check
-1. Run `book_saxpy` over 4 lanes and compare each lane against a host reference formula.
-2. Run `book_brighten` over a pixel row with `255.0` saturation clamping.
-3. Compile the same file to WGSL, SPIR-V, PTX, or ROCm without changing kernel code.
-
+Keep `@gpu` kernels pure numeric functions with `@allow_mutation(...)` on in-place output buffers.
 Read the full [GPU Programming Guide](../guides/gpu-programming.md) for `.shared` memory and profiling.
 ## Exercise
 Change `gain` from `1.5` to `2.0` and assert that pixel `200.0` clamps to `255.0`.
@@ -31,7 +24,7 @@ fn book_saxpy(i: int, a: float, x: float[], mut y: float[]) { y[i] = a * x[i] + 
 @allow_mutation(`in-place pixel brightness clamp on GPU`)
 fn book_brighten(i: int, gain: float, pixels: float[], mut out: float[]) {
     let scaled = pixels[i] * gain
-    out[i] = scaled > 255.0 ? 255.0 : scaled
+    out[i] = scaled > 255.0? 255.0: scaled
 }
 
 test `GPU SAXPY Compute Kernel` {
@@ -59,4 +52,4 @@ Output:
 gpu_saxpy=[12.0, 24.0, 36.0, 48.0] bright=[60.0, 180.0, 255.0, 255.0]
 ```
 
-Verified test: `GPU SAXPY Compute Kernel` (`75521e5b5711`).
+Verified test: `GPU SAXPY Compute Kernel` (`62c90eac140a`).

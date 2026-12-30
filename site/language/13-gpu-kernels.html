@@ -222,19 +222,11 @@
 <p>Target NVIDIA CUDA PTX, AMD ROCm HIP, Vulkan SPIR-V, or WebGPU WGSL.</p>
 <h2 id="gpu-targets">GPU Targets</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Backend</th><th>Flag</th><th>Output</th></tr></thead><tbody><tr><td>Vulkan</td><td><code>--backend gpu --gpu-format spirv</code></td><td>Binary <code>.spv</code> compute shader</td></tr><tr><td>NVIDIA CUDA</td><td><code>--backend gpu --gpu-format ptx</code></td><td>Portable PTX assembly</td></tr><tr><td>AMD ROCm</td><td><code>--backend gpu --gpu-format rocm</code></td><td>AMDGPU code object</td></tr><tr><td>WebGPU</td><td><code>--backend gpu --gpu-format wgsl</code></td><td>Browser and native WGSL</td></tr></tbody></table></div>
-<h2 id="kernel-rules-and-common-errors">Kernel Rules and Common Errors</h2>
-<p>Keep <code>@gpu</code> kernels pure numeric functions with no heap allocation or string formatting.</p>
-<p>Always annotate in-place output buffer mutations with <code>@allow_mutation(...)</code>.</p>
-<h2 id="step-by-step-saxpy-and-pixel-brightness-with-host-parity-check">Step-by-Step: SAXPY and Pixel Brightness with Host Parity Check</h2>
-<ol>
-<li>Run <code>book_saxpy</code> over 4 lanes and compare each lane against a host reference formula.</li>
-<li>Run <code>book_brighten</code> over a pixel row with <code>255.0</code> saturation clamping.</li>
-<li>Compile the same file to WGSL, SPIR-V, PTX, or ROCm without changing kernel code.</li>
-</ol>
+<p>Keep <code>@gpu</code> kernels pure numeric functions with <code>@allow_mutation(...)</code> on in-place output buffers.</p>
 <p>Read the full <a href="../guides/gpu-programming.html">GPU Programming Guide</a> for <code>.shared</code> memory and profiling.</p>
 <h2 id="exercise">Exercise</h2>
 <p>Change <code>gain</code> from <code>1.5</code> to <code>2.0</code> and assert that pixel <code>200.0</code> clamps to <code>255.0</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZ3B1YAoKQGdwdQpAYWxsb3dfbXV0YXRpb24oYGluLXBsYWNlIFNBWFBZIG91dHB1dCBidWZmZXIgdXBkYXRlIG9uIEdQVWApCmZuIGJvb2tfc2F4cHkoaTogaW50LCBhOiBmbG9hdCwgeDogZmxvYXRbXSwgbXV0IHk6IGZsb2F0W10pIHsgeVtpXSA9IGEgKiB4W2ldICsgeVtpXSB9CgpAZ3B1CkBhbGxvd19tdXRhdGlvbihgaW4tcGxhY2UgcGl4ZWwgYnJpZ2h0bmVzcyBjbGFtcCBvbiBHUFVgKQpmbiBib29rX2JyaWdodGVuKGk6IGludCwgZ2FpbjogZmxvYXQsIHBpeGVsczogZmxvYXRbXSwgbXV0IG91dDogZmxvYXRbXSkgewogICAgbGV0IHNjYWxlZCA9IHBpeGVsc1tpXSAqIGdhaW4KICAgIG91dFtpXSA9IHNjYWxlZCA-IDI1NS4wID8gMjU1LjAgOiBzY2FsZWQKfQoKdGVzdCBgR1BVIFNBWFBZIENvbXB1dGUgS2VybmVsYCB7CiAgICBsZXQgeCA9IFsxLjAsIDIuMCwgMy4wLCA0LjBdCiAgICBsZXQgeV9pbml0ID0gWzEwLjAsIDIwLjAsIDMwLjAsIDQwLjBdCiAgICBAYWxsb3dfbXV0YXRpb24oYGhvc3Qgc3RhZ2luZyBvdXRwdXQgdmVjdG9yIGZvciBHUFUgU0FYUFlgKQogICAgbGV0IG11dCB5ID0gWzEwLjAsIDIwLjAsIDMwLjAsIDQwLjBdCiAgICBncHUucnVuKGJvb2tfc2F4cHksIDQsIDIuMCwgeCwgeSkKICAgIGZvciBpIGluIDAuLjQgewogICAgICAgIGxldCBleHBlY3RlZCA9IDIuMCAqIHhbaV0gKyB5X2luaXRbaV0KICAgICAgICBhc3NlcnQoeVtpXSA9PSBleHBlY3RlZCwgYEdQVSBsYW5lIG1hdGNoZXMgaG9zdCByZWZlcmVuY2VgKQogICAgfQogICAgbGV0IHBpeGVscyA9IFs0MC4wLCAxMjAuMCwgMjAwLjAsIDI1MC4wXQogICAgQGFsbG93X211dGF0aW9uKGBob3N0IHN0YWdpbmcgYnVmZmVyIGZvciBHUFUgYnJpZ2h0bmVzcyBrZXJuZWxgKQogICAgbGV0IG11dCBicmlnaHQgPSBbMC4wLCAwLjAsIDAuMCwgMC4wXQogICAgZ3B1LnJ1bihib29rX2JyaWdodGVuLCA0LCAxLjUsIHBpeGVscywgYnJpZ2h0KQogICAgYXNzZXJ0KGJyaWdodCA9PSBbNjAuMCwgMTgwLjAsIDI1NS4wLCAyNTUuMF0sIGBicmlnaHRuZXNzIGtlcm5lbCBzYXR1cmF0ZXMgYXQgMjU1LjBgKQogICAgcHJpbnQoYGdwdV9zYXhweT17eX0gYnJpZ2h0PXticmlnaHR9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/gpu`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZ3B1YAoKQGdwdQpAYWxsb3dfbXV0YXRpb24oYGluLXBsYWNlIFNBWFBZIG91dHB1dCBidWZmZXIgdXBkYXRlIG9uIEdQVWApCmZuIGJvb2tfc2F4cHkoaTogaW50LCBhOiBmbG9hdCwgeDogZmxvYXRbXSwgbXV0IHk6IGZsb2F0W10pIHsgeVtpXSA9IGEgKiB4W2ldICsgeVtpXSB9CgpAZ3B1CkBhbGxvd19tdXRhdGlvbihgaW4tcGxhY2UgcGl4ZWwgYnJpZ2h0bmVzcyBjbGFtcCBvbiBHUFVgKQpmbiBib29rX2JyaWdodGVuKGk6IGludCwgZ2FpbjogZmxvYXQsIHBpeGVsczogZmxvYXRbXSwgbXV0IG91dDogZmxvYXRbXSkgewogICAgbGV0IHNjYWxlZCA9IHBpeGVsc1tpXSAqIGdhaW4KICAgIG91dFtpXSA9IHNjYWxlZCA-IDI1NS4wPyAyNTUuMDogc2NhbGVkCn0KCnRlc3QgYEdQVSBTQVhQWSBDb21wdXRlIEtlcm5lbGAgewogICAgbGV0IHggPSBbMS4wLCAyLjAsIDMuMCwgNC4wXQogICAgbGV0IHlfaW5pdCA9IFsxMC4wLCAyMC4wLCAzMC4wLCA0MC4wXQogICAgQGFsbG93X211dGF0aW9uKGBob3N0IHN0YWdpbmcgb3V0cHV0IHZlY3RvciBmb3IgR1BVIFNBWFBZYCkKICAgIGxldCBtdXQgeSA9IFsxMC4wLCAyMC4wLCAzMC4wLCA0MC4wXQogICAgZ3B1LnJ1bihib29rX3NheHB5LCA0LCAyLjAsIHgsIHkpCiAgICBmb3IgaSBpbiAwLi40IHsKICAgICAgICBsZXQgZXhwZWN0ZWQgPSAyLjAgKiB4W2ldICsgeV9pbml0W2ldCiAgICAgICAgYXNzZXJ0KHlbaV0gPT0gZXhwZWN0ZWQsIGBHUFUgbGFuZSBtYXRjaGVzIGhvc3QgcmVmZXJlbmNlYCkKICAgIH0KICAgIGxldCBwaXhlbHMgPSBbNDAuMCwgMTIwLjAsIDIwMC4wLCAyNTAuMF0KICAgIEBhbGxvd19tdXRhdGlvbihgaG9zdCBzdGFnaW5nIGJ1ZmZlciBmb3IgR1BVIGJyaWdodG5lc3Mga2VybmVsYCkKICAgIGxldCBtdXQgYnJpZ2h0ID0gWzAuMCwgMC4wLCAwLjAsIDAuMF0KICAgIGdwdS5ydW4oYm9va19icmlnaHRlbiwgNCwgMS41LCBwaXhlbHMsIGJyaWdodCkKICAgIGFzc2VydChicmlnaHQgPT0gWzYwLjAsIDE4MC4wLCAyNTUuMCwgMjU1LjBdLCBgYnJpZ2h0bmVzcyBrZXJuZWwgc2F0dXJhdGVzIGF0IDI1NS4wYCkKICAgIHByaW50KGBncHVfc2F4cHk9e3l9IGJyaWdodD17YnJpZ2h0fWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/gpu`</span>
 
 <span class="tok-dec">@gpu</span>
 <span class="tok-dec">@allow_mutation</span>(<span class="tok-str">`in-place SAXPY output buffer update on GPU`</span>)
@@ -244,7 +236,7 @@
 <span class="tok-dec">@allow_mutation</span>(<span class="tok-str">`in-place pixel brightness clamp on GPU`</span>)
 <span class="tok-kw">fn</span> book_brighten(i: <span class="tok-ty">int</span>, gain: <span class="tok-ty">float</span>, pixels: <span class="tok-ty">float</span>[], <span class="tok-kw">mut</span> out: <span class="tok-ty">float</span>[]) {
     <span class="tok-kw">let</span> scaled <span class="tok-op">=</span> pixels[i] <span class="tok-op">*</span> gain
-    out[i] <span class="tok-op">=</span> scaled <span class="tok-op">&gt;</span> <span class="tok-num">255.0</span> <span class="tok-op">?</span> <span class="tok-num">255.0</span> : scaled
+    out[i] <span class="tok-op">=</span> scaled <span class="tok-op">&gt;</span> <span class="tok-num">255.0</span><span class="tok-op">?</span> <span class="tok-num">255.0</span>: scaled
 }
 
 <span class="tok-kw">test</span> <span class="tok-str">`GPU SAXPY Compute Kernel`</span> {
@@ -266,14 +258,14 @@
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">gpu_saxpy=[12.0, 24.0, 36.0, 48.0] bright=[60.0, 180.0, 255.0, 255.0]</code></pre></div>
-<p>Verified test: <code>GPU SAXPY Compute Kernel</code> (<code>75521e5b5711</code>).</p>
+<p>Verified test: <code>GPU SAXPY Compute Kernel</code> (<code>62c90eac140a</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/12-http-services.html"><span class="dir">← Previous</span><span class="title">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</span></a><a class="next" href="../language/14-embedded-mcus.html"><span class="dir">Next →</span><span class="title">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#gpu-targets">GPU Targets</a></li><li class="lvl2"><a href="#kernel-rules-and-common-errors">Kernel Rules and Common Errors</a></li><li class="lvl2"><a href="#step-by-step-saxpy-and-pixel-brightness-with-host-parity-check">Step-by-Step: SAXPY and Pixel Brightness with Host Parity Check</a></li><li class="lvl2"><a href="#exercise">Exercise</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#gpu-targets">GPU Targets</a></li><li class="lvl2"><a href="#exercise">Exercise</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
