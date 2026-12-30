@@ -14,7 +14,7 @@ fn verify_sqlite_schema_and_uuids(db: &Path) -> (i64, i64, i64, i64) {
 import re, sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
 tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-assert tables == {"nodes", "edges", "incidence", "node_vectors", "graph_snapshots"}, f"unexpected tables: {tables}"
+assert tables == {"nodes", "edges", "incidence", "node_vectors", "graph_snapshots", "graph_migrations"}, f"unexpected tables: {tables}"
 cols = {
     t: [r[1] for r in c.execute(f"PRAGMA table_info({t})")]
     for t in ("nodes", "edges", "incidence")
@@ -23,7 +23,7 @@ assert cols["nodes"] == ["id", "key"], cols["nodes"]
 assert cols["edges"] == ["id", "samples", "total_ns"], cols["edges"]
 assert cols["incidence"] == ["edge_id", "node_id", "position"], cols["incidence"]
 idxs = {r[1] for r in c.execute("PRAGMA index_list(incidence)")}
-assert "incidence_by_node" in idxs, idxs
+assert "incidence_by_node_pos" in idxs, idxs
 uuid7 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 for (uid,) in c.execute("SELECT id FROM nodes UNION ALL SELECT id FROM edges"):
     assert uuid7.match(uid), f"non-UUIDv7 id: {uid}"
