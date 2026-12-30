@@ -50,6 +50,13 @@ class PackagingManifestSuite(unittest.TestCase):
             self.assertIn(smoke, wf_text, f"workflow must run smoke test: {smoke}")
 
         self.assertIn("REPLACE_WITH_", wf_text, "publish job must reject placeholder digests")
+        for job_name, job in wf["jobs"].items():
+            for env_key, env_val in (job.get("env") or {}).items():
+                self.assertNotIn(
+                    "runner.",
+                    str(env_val),
+                    f"job-level env {job_name}.{env_key} must not reference runner context (disallowed by GitHub Actions)",
+                )
         matrix = wf["jobs"]["build-matrix"]["strategy"]["matrix"]["include"]
         oses = {entry["os"] for entry in matrix}
         self.assertTrue({"ubuntu-latest", "ubuntu-24.04-arm", "macos-14", "windows-latest"}.issubset(oses))
